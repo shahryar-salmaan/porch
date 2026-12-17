@@ -1,5 +1,6 @@
 package com.porch.app.ui.people
 
+import androidx.compose.ui.unit.sp
 import com.porch.app.ui.components.shimmer
 import androidx.compose.foundation.layout.height
 import androidx.compose.foundation.layout.Box
@@ -286,7 +287,7 @@ fun FriendsScreen(onOpenProfile: (String) -> Unit, onFindPeople: () -> Unit) {
             PullToRefreshBox(isRefreshing = refreshing, onRefresh = { refreshing = true; scope.launch { load() } }, modifier = Modifier.fillMaxSize()) {
                 when {
                     error != null && rows == null -> ErrorState(error!!) { scope.launch { load() } }
-                    rows == null -> Loading()
+                    rows == null -> Column { repeat(6) { NotificationSkeleton() } }
                     else -> {
                         val list = when (tab) { 0 -> incoming; 1 -> friends; else -> outgoing }
                         LazyColumn(Modifier.fillMaxSize(), contentPadding = PaddingValues(bottom = 96.dp)) {
@@ -299,7 +300,24 @@ fun FriendsScreen(onOpenProfile: (String) -> Unit, onFindPeople: () -> Unit) {
                             }
                             items(list, key = { it.id }) { f ->
                                 val isBusy = busy[f.id] == true
-                                ListItem(
+                                if (f.relation == "incoming") Row(
+                                    Modifier.animateItem().fillMaxWidth().clickable { onOpenProfile(f.username) }.padding(horizontal = Space.lg, vertical = 10.dp),
+                                    verticalAlignment = Alignment.CenterVertically,
+                                ) {
+                                    Avatar(f.avatarUrl, f.displayName, 64.dp)
+                                    Spacer(Modifier.width(Space.md))
+                                    Column(Modifier.weight(1f)) {
+                                        NameLine(f.displayName, f.verified, f.isBot, style = MaterialTheme.typography.titleSmall.copy(fontSize = 16.sp))
+                                        Text("@${f.username}", style = MaterialTheme.typography.bodySmall, color = MaterialTheme.colorScheme.onSurfaceVariant, maxLines = 1)
+                                        Spacer(Modifier.height(Space.sm))
+                                        Row(horizontalArrangement = Arrangement.spacedBy(Space.sm)) {
+                                            com.porch.app.ui.components.ProfileButton("Confirm", { act(f.id) { Repo.respondFriendRequest(f.id, true) } },
+                                                Modifier.weight(1f), primary = true, enabled = !isBusy)
+                                            com.porch.app.ui.components.ProfileButton("Delete", { act(f.id) { Repo.respondFriendRequest(f.id, false) } },
+                                                Modifier.weight(1f), enabled = !isBusy)
+                                        }
+                                    }
+                                } else ListItem(
                                     modifier = Modifier.clickable { onOpenProfile(f.username) },
                                     leadingContent = { Avatar(f.avatarUrl, f.displayName, 48.dp) },
                                     headlineContent = { NameLine(f.displayName, f.verified, f.isBot) },
