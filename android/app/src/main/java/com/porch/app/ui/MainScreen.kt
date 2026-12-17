@@ -1,10 +1,11 @@
 package com.porch.app.ui
 
 import androidx.compose.animation.core.MutableTransitionState
-import androidx.compose.animation.core.EaseOutQuint
 import androidx.compose.animation.core.FastOutLinearInEasing
 import androidx.compose.animation.core.FastOutSlowInEasing
 import androidx.compose.animation.core.tween
+import androidx.compose.animation.core.LinearOutSlowInEasing
+import androidx.compose.animation.core.EaseOutCubic
 import androidx.compose.animation.slideInVertically
 import androidx.compose.animation.slideOutVertically
 import androidx.compose.foundation.layout.WindowInsets
@@ -271,21 +272,27 @@ fun MainScreen() {
         val tabPad = TabBarHeight + 0.5.dp + WindowInsets.navigationBars.asPaddingValues().calculateBottomPadding()
         NavHost(
             nav, startDestination = HomeRoute,
+            // Material "shared axis": the old screen steps aside and fades out quickly, then the
+            // new one slides a short way in and fades up, so the two never show through each other.
             enterTransition = {
                 if (initialState.isTab() && targetState.isTab()) fadeIn(tween(200, delayMillis = 60))
-                else slideInHorizontally(tween(320, easing = EaseOutQuint)) { it / 5 } + fadeIn(tween(220))
+                else slideInHorizontally(tween(300, easing = EaseOutCubic)) { (it * 0.08f).toInt() } +
+                    fadeIn(tween(210, delayMillis = 90, easing = LinearOutSlowInEasing))
             },
             exitTransition = {
                 if (initialState.isTab() && targetState.isTab()) fadeOut(tween(80))
-                else slideOutHorizontally(tween(320, easing = EaseOutQuint)) { -it / 12 } + fadeOut(tween(260), targetAlpha = 0.6f)
+                else slideOutHorizontally(tween(300, easing = EaseOutCubic)) { -(it * 0.08f).toInt() } +
+                    fadeOut(tween(90, easing = FastOutLinearInEasing))
             },
             popEnterTransition = {
                 if (initialState.isTab() && targetState.isTab()) fadeIn(tween(200, delayMillis = 60))
-                else slideInHorizontally(tween(300, easing = EaseOutQuint)) { -it / 12 } + fadeIn(tween(220), initialAlpha = 0.6f)
+                else slideInHorizontally(tween(300, easing = EaseOutCubic)) { -(it * 0.08f).toInt() } +
+                    fadeIn(tween(210, delayMillis = 90, easing = LinearOutSlowInEasing))
             },
             popExitTransition = {
                 if (initialState.isTab() && targetState.isTab()) fadeOut(tween(80))
-                else slideOutHorizontally(tween(260, easing = EaseOutQuint)) { it / 5 } + fadeOut(tween(180))
+                else slideOutHorizontally(tween(300, easing = EaseOutCubic)) { (it * 0.08f).toInt() } +
+                    fadeOut(tween(90, easing = FastOutLinearInEasing))
             },
         ) {
             composable<HomeRoute> { TabPage(tabPad) {
