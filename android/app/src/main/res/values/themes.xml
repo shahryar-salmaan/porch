@@ -4,7 +4,7 @@
     <style name="Theme.Porch.Starting" parent="Theme.SplashScreen">
         <item name="windowSplashScreenBackground">@color/porch_background</item>
         <item name="windowSplashScreenAnimatedIcon">@drawable/ic_launcher_foreground</item>
-        <item name="windowSplashScreenIconBackgroundColor">@color/porch_orange</item>
+        <item name="windowSplashScreenIconBackgroundColor">@color/porch_ink</item>
         <item name="postSplashScreenTheme">@style/Theme.Porch</item>
     </style>
     <style name="Theme.Porch" parent="android:Theme.Material.Light.NoActionBar">

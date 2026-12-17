@@ -47,10 +47,9 @@ The build checks that the APK is signed with your key and stops if it isn't.
 ## 3. Build the app
 
 **Test build (any time):** **Actions → Build Android app → Run workflow**.
-After about 10 minutes, open the finished run and download the artifact **Porch-…**. Inside are:
+After about 10 minutes, open the finished run and download the artifact **Porch-…**. Inside is:
 
 - `Porch-<version>.apk`: the real app, signed with your key. Give this one to testers.
-- `Porch-debug-<version>.apk`: a test build for you. It can't update the real app.
 
 **Release for testers:** make a version tag. On your computer:
 

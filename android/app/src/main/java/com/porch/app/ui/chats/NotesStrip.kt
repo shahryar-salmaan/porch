@@ -1,0 +1,202 @@
+package com.porch.app.ui.chats
+
+import androidx.compose.foundation.clickable
+import androidx.compose.foundation.layout.Arrangement
+import androidx.compose.foundation.layout.Box
+import androidx.compose.foundation.layout.Column
+import androidx.compose.foundation.layout.PaddingValues
+import androidx.compose.foundation.layout.Row
+import androidx.compose.foundation.layout.Spacer
+import androidx.compose.foundation.layout.fillMaxWidth
+import androidx.compose.foundation.layout.height
+import androidx.compose.foundation.layout.offset
+import androidx.compose.foundation.layout.padding
+import androidx.compose.foundation.layout.width
+import androidx.compose.foundation.layout.widthIn
+import androidx.compose.foundation.lazy.LazyRow
+import androidx.compose.foundation.lazy.items
+import androidx.compose.foundation.shape.RoundedCornerShape
+import androidx.compose.material3.AlertDialog
+import androidx.compose.material3.FilterChip
+import androidx.compose.material3.MaterialTheme
+import androidx.compose.material3.OutlinedTextField
+import androidx.compose.material3.Surface
+import androidx.compose.material3.Text
+import androidx.compose.material3.TextButton
+import androidx.compose.runtime.Composable
+import androidx.compose.runtime.LaunchedEffect
+import androidx.compose.runtime.getValue
+import androidx.compose.runtime.mutableStateOf
+import androidx.compose.runtime.remember
+import androidx.compose.runtime.rememberCoroutineScope
+import androidx.compose.runtime.setValue
+import androidx.compose.ui.Alignment
+import androidx.compose.ui.Modifier
+import androidx.compose.ui.draw.clip
+import androidx.compose.ui.text.style.TextAlign
+import androidx.compose.ui.text.style.TextOverflow
+import androidx.compose.ui.unit.dp
+import androidx.compose.ui.unit.sp
+import com.porch.app.data.AppState
+import com.porch.app.data.ChatSummary
+import com.porch.app.data.Errors
+import com.porch.app.data.Note
+import com.porch.app.data.Profile
+import com.porch.app.data.Repo
+import com.porch.app.ui.components.ActiveDot
+import com.porch.app.ui.components.Avatar
+import com.porch.app.ui.theme.Space
+import kotlinx.coroutines.launch
+
+private const val NOTE_MAX = 60
+
+/**
+ * The row at the top of Chats, like the website: your note, then friends' notes,
+ * then people from your chats who are around right now.
+ */
+@Composable
+fun NotesStrip(me: Profile, chats: List<ChatSummary>, active: Map<String, String>, reload: Int, onOpenChat: (String) -> Unit) {
+    var notes by remember { mutableStateOf<List<Note>>(emptyList()) }
+    var tick by remember { mutableStateOf(0) }
+    LaunchedEffect(reload, tick) { runCatching { Repo.notes() }.onSuccess { notes = it } }
+    var editing by remember { mutableStateOf(false) }
+    var viewing by remember { mutableStateOf<Note?>(null) }
+
+    val mine = notes.firstOrNull { it.profileId == me.id }
+    val others = notes.filter { it.profileId != me.id && it.profile != null }
+    val noted = others.map { it.profileId }.toSet()
+    val awake = chats.filter { it.kind == "direct" && it.otherId !in noted && active[it.otherId].let { s -> s == "online" || s == "playing" } }
+
+    LazyRow(
+        contentPadding = PaddingValues(horizontal = Space.md, vertical = Space.xs),
+        horizontalArrangement = Arrangement.spacedBy(Space.xs),
+    ) {
+        item(key = "me") {
+            StripItem(me.avatarUrl, me.displayName, "Your note", mine?.body ?: "Add a note", faint = mine == null, online = false) { editing = true }
+        }
+        items(others, key = { "n" + it.profileId }) { n ->
+            val p = n.profile!!
+            StripItem(p.avatarUrl, p.displayName, p.displayName.substringBefore(' '), n.body, faint = false,
+                online = active[p.id].let { s -> s == "online" || s == "playing" }) { viewing = n }
+        }
+        items(awake, key = { "a" + it.id }) { c ->
+            StripItem(c.picture, c.title, c.title.substringBefore(' '), null, faint = false, online = true) { onOpenChat(c.id) }
+        }
+    }
+
+    if (editing) MyNoteDialog(me, mine, onDone = { editing = false; tick++ })
+    viewing?.let { n -> FriendNoteDialog(me, n, onOpenChat, onDismiss = { viewing = null }) }
+}
+
+@Composable
+private fun StripItem(avatar: String?, name: String, label: String, note: String?, faint: Boolean, online: Boolean, onClick: () -> Unit) {
+    Column(
+        Modifier.width(76.dp).clip(RoundedCornerShape(12.dp)).clickable(onClick = onClick).padding(vertical = 4.dp),
+        horizontalAlignment = Alignment.CenterHorizontally,
+    ) {
+        Box(contentAlignment = Alignment.TopCenter) {
+            Box(Modifier.padding(top = 22.dp)) {
+                Avatar(avatar, name, 58.dp)
+                if (online) ActiveDot("online", 16.dp, Modifier.align(Alignment.BottomEnd).offset((-1).dp, (-1).dp))
+            }
+            // the note, in a little speech bubble over the picture
+            if (note != null) Surface(
+                shape = RoundedCornerShape(14.dp), shadowElevation = 2.dp,
+                color = MaterialTheme.colorScheme.surfaceContainerHighest,
+                modifier = Modifier.widthIn(max = 76.dp),
+            ) {
+                Text(
+                    note, maxLines = 2, overflow = TextOverflow.Ellipsis, textAlign = TextAlign.Center,
+                    fontSize = 11.sp, lineHeight = 13.sp,
+                    color = if (faint) MaterialTheme.colorScheme.onSurfaceVariant else MaterialTheme.colorScheme.onSurface,
+                    modifier = Modifier.padding(horizontal = 8.dp, vertical = 4.dp),
+                )
+            }
+        }
+        Spacer(Modifier.height(4.dp))
+        Text(label, style = MaterialTheme.typography.labelMedium, maxLines = 1, overflow = TextOverflow.Ellipsis,
+            color = MaterialTheme.colorScheme.onSurfaceVariant)
+    }
+}
+
+@Composable
+private fun MyNoteDialog(me: Profile, note: Note?, onDone: () -> Unit) {
+    val scope = rememberCoroutineScope()
+    var body by remember { mutableStateOf(note?.body ?: "") }
+    var audience by remember { mutableStateOf(note?.audience ?: if (me.isPage) "everyone" else "friends") }
+    var busy by remember { mutableStateOf(false) }
+    AlertDialog(
+        onDismissRequest = onDone,
+        title = { Text("Your note") },
+        text = {
+            Column {
+                Text("A short line friends see above your picture. It disappears after 24 hours.",
+                    style = MaterialTheme.typography.bodySmall, color = MaterialTheme.colorScheme.onSurfaceVariant)
+                Spacer(Modifier.height(Space.sm))
+                OutlinedTextField(body, { body = it.take(NOTE_MAX) }, singleLine = true, placeholder = { Text("What's on your mind?") },
+                    supportingText = { Text("${NOTE_MAX - body.length}") }, modifier = Modifier.fillMaxWidth())
+                if (!me.isPage) Row(horizontalArrangement = Arrangement.spacedBy(Space.sm)) {
+                    FilterChip(audience == "friends", { audience = "friends" }, label = { Text("Friends") })
+                    FilterChip(audience == "everyone", { audience = "everyone" }, label = { Text("Everyone") })
+                }
+            }
+        },
+        confirmButton = {
+            TextButton(enabled = !busy && body.isNotBlank(), onClick = {
+                busy = true
+                scope.launch {
+                    runCatching { Repo.saveNote(me.id, body, audience) }
+                        .onSuccess { onDone() }.onFailure { busy = false; AppState.toast(Errors.message(it)) }
+                }
+            }) { Text("Share") }
+        },
+        dismissButton = {
+            Row {
+                if (note != null) TextButton(enabled = !busy, onClick = {
+                    busy = true
+                    scope.launch {
+                        runCatching { Repo.deleteNote(me.id) }
+                            .onSuccess { onDone() }.onFailure { busy = false; AppState.toast(Errors.message(it)) }
+                    }
+                }) { Text("Delete", color = MaterialTheme.colorScheme.error) }
+                TextButton(onClick = onDone) { Text("Cancel") }
+            }
+        },
+    )
+}
+
+@Composable
+private fun FriendNoteDialog(me: Profile, note: Note, onOpenChat: (String) -> Unit, onDismiss: () -> Unit) {
+    val scope = rememberCoroutineScope()
+    val p = note.profile ?: return
+    var reply by remember { mutableStateOf("") }
+    var busy by remember { mutableStateOf(false) }
+    fun open(first: String?) {
+        busy = true
+        scope.launch {
+            runCatching {
+                val id = Repo.startDirectChat(p.id)
+                if (first != null) Repo.sendMessage(id, me.id, first)
+                id
+            }.onSuccess { onDismiss(); onOpenChat(it) }
+                .onFailure { busy = false; AppState.toast(Errors.message(it)) }
+        }
+    }
+    AlertDialog(
+        onDismissRequest = onDismiss,
+        icon = { Avatar(p.avatarUrl, p.displayName, 52.dp) },
+        title = { Text(p.displayName, maxLines = 1, overflow = TextOverflow.Ellipsis) },
+        text = {
+            Column(horizontalAlignment = Alignment.CenterHorizontally) {
+                Text(note.body, style = MaterialTheme.typography.titleMedium, textAlign = TextAlign.Center)
+                Spacer(Modifier.height(Space.md))
+                OutlinedTextField(reply, { reply = it.take(500) }, singleLine = true, placeholder = { Text("Reply to the note…") },
+                    modifier = Modifier.fillMaxWidth())
+            }
+        },
+        confirmButton = {
+            TextButton(enabled = !busy && reply.isNotBlank(), onClick = { open("Re your note \"${note.body}\": ${reply.trim()}") }) { Text("Send") }
+        },
+        dismissButton = { TextButton(enabled = !busy, onClick = { open(null) }) { Text("Message") } },
+    )
+}

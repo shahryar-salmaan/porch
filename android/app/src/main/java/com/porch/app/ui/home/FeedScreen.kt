@@ -442,7 +442,7 @@ fun ComposeScreen(communityId: String?, onDone: () -> Unit, quoteOf: Long? = nul
     Scaffold(
         topBar = {
             PorchTopBar(
-                title = { Text(when { quoteOf != null -> "Quote post"; communityId != null -> "Post in group"; else -> "New post" }) },
+                title = { com.porch.app.ui.components.BarTitle(when { quoteOf != null -> "Quote post"; communityId != null -> "Post in group"; else -> "New post" }) },
                 navigationIcon = { IconButton(onClick = onDone) { Icon(Icons.Filled.Close, "Close") } },
                 actions = {
                     Button(
@@ -733,7 +733,7 @@ fun PostScreen(postId: Long, onBack: () -> Unit, onOpenProfile: (String) -> Unit
         save(c)
     }
 
-    Scaffold(topBar = { PorchTopBar(title = { Text("Post") }, navigationIcon = { BackButton(onBack) }) }) { pad ->
+    Scaffold(topBar = { PorchTopBar(title = { com.porch.app.ui.components.BarTitle("Post") }, navigationIcon = { BackButton(onBack) }) }) { pad ->
         Column(Modifier.padding(pad).fillMaxSize().imePadding()) {
             when {
                 error != null && post == null -> ErrorState(error!!) { scope.launch { load() } }

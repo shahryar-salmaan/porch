@@ -129,7 +129,7 @@ private val sections = listOfNotNull(
 fun SettingsScreen(onBack: () -> Unit, onOpen: (String) -> Unit) {
     var confirmSignOut by remember { mutableStateOf(false) }
     val context = LocalContext.current
-    Scaffold(topBar = { PorchTopBar(title = { Text("Settings") }, navigationIcon = { BackButton(onBack) }) }) { pad ->
+    Scaffold(topBar = { PorchTopBar(title = { com.porch.app.ui.components.BarTitle("Settings") }, navigationIcon = { BackButton(onBack) }) }) { pad ->
         LazyColumn(
             Modifier.padding(pad).fillMaxSize(),
             contentPadding = PaddingValues(start = Space.lg, end = Space.lg, top = Space.sm, bottom = Space.xxl),
@@ -180,7 +180,7 @@ fun SettingsScreen(onBack: () -> Unit, onOpen: (String) -> Unit) {
 @Composable
 fun SettingsSectionScreen(section: String, onBack: () -> Unit, onEditProfile: () -> Unit, onOpenProfile: (String) -> Unit) {
     val title = sections.firstOrNull { it.key == section }?.title ?: "Settings"
-    Scaffold(topBar = { PorchTopBar(title = { Text(title) }, navigationIcon = { BackButton(onBack) }) }) { pad ->
+    Scaffold(topBar = { PorchTopBar(title = { com.porch.app.ui.components.BarTitle(title) }, navigationIcon = { BackButton(onBack) }) }) { pad ->
         Column(Modifier.padding(pad).fillMaxSize().imePadding().verticalScroll(rememberScrollState()).padding(bottom = Space.xl)) {
             when (section) {
                 "account" -> AccountSection()

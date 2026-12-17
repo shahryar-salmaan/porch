@@ -462,6 +462,7 @@ const en = {
   moreOptions: 'More options',
   shareProfile: 'Share profile link',
   linkCopied: 'Link copied',
+  shareLink: 'Share link',
   reportProfile: 'Report profile',
   badgeRemoved: 'Your verified badge was removed. You can ask for it again below.',
   np_browser: 'Notifications on this computer',

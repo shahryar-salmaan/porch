@@ -343,6 +343,20 @@ object Repo {
 
     // ------------------------------------------------------------ people
 
+    // Badges on a profile (Founder, Early member, ones staff give). The database works
+    // them out, so nobody can fake one; names and icons come from the badges table.
+    private var badgeCatalog: Map<String, BadgeInfo>? = null
+
+    suspend fun profileBadges(id: String): List<BadgeInfo> {
+        val keys = db.from("profile_badges").select { filter { eq("id", id) } }
+            .decodeList<ProfileBadgesRow>().firstOrNull()?.badges.orEmpty()
+        if (keys.isEmpty()) return emptyList()
+        val catalog = badgeCatalog?.takeIf { c -> keys.all { it in c } }
+            ?: db.from("badges").select(Columns.raw("key, name, description, icon"))
+                .decodeList<BadgeInfo>().associateBy { it.key }.also { badgeCatalog = it }
+        return keys.distinct().mapNotNull { catalog[it] }
+    }
+
     suspend fun profileByUsername(username: String): Profile? =
         db.from("profiles").select { filter { eq("username", username.lowercase()) } }.decodeList<Profile>().firstOrNull()
 
@@ -640,6 +654,29 @@ object Repo {
     }
 
     suspend fun deleteStory(id: Long) { db.from("stories").delete { filter { eq("id", id) } } }
+
+    // ------------------------------------------------------------ notes
+
+    /** Notes you may see (the database decides), newest first; expired ones left out. */
+    suspend fun notes(): List<Note> {
+        val now = java.time.Instant.now()
+        return db.from("notes")
+            .select(Columns.raw("profile_id, body, audience, created_at, expires_at, profile:profiles(id, username, display_name, avatar_url, verified)")) {
+                order("created_at", Order.DESCENDING)
+            }
+            .decodeList<Note>()
+            .filter { n -> runCatching { java.time.OffsetDateTime.parse(n.expiresAt).toInstant().isAfter(now) }.getOrDefault(false) }
+    }
+
+    suspend fun saveNote(me: String, body: String, audience: String) {
+        db.from("notes").upsert(buildJsonObject {
+            put("profile_id", me); put("body", body.trim().take(60)); put("audience", audience)
+        }) { onConflict = "profile_id" }
+    }
+
+    suspend fun deleteNote(me: String) {
+        db.from("notes").delete { filter { eq("profile_id", me) } }
+    }
 
     suspend fun startDirectChat(other: String): String = rpcText("start_direct_chat", buildJsonObject { put("p_other", other) })
 
