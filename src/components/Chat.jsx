@@ -257,6 +257,10 @@ export function ChatView({ chatId }) {
     );
   }, [chatId]);
 
+  const stickUntil = useRef(0);
+  const onMediaLoad = useCallback(() => {
+    if (Date.now() < stickUntil.current) bottomRef.current?.scrollIntoView();
+  }, []);
   // First load: chat, members and the newest messages.
   useEffect(() => {
     (async () => {
@@ -272,6 +276,9 @@ export function ChatView({ chatId }) {
         .limit(PAGE);
       setMessages((msgs || []).reverse());
       setHasMore((msgs || []).length === PAGE);
+      // Photos load after this and push the newest messages down: keep following
+      // the bottom for a few seconds unless the person scrolls up.
+      stickUntil.current = Date.now() + 4000;
       setTimeout(() => bottomRef.current?.scrollIntoView(), 50);
     })();
   }, [chatId, loadMembers]);
@@ -519,7 +526,7 @@ export function ChatView({ chatId }) {
 
       {showInfo && <ChatInfo chat={chat} members={members} onChanged={loadMembers} onClose={() => setShowInfo(false)} />}
 
-      <div className="messages">
+      <div className="messages" onWheel={() => { stickUntil.current = 0; }} onTouchMove={() => { stickUntil.current = 0; }}>
         {hasMore && !(mine?.cleared_id && messages[0]?.id <= mine.cleared_id) && (
           <button className="btn small ghost center-btn" onClick={loadEarlier}>{t('loadEarlier')}</button>
         )}
@@ -556,6 +563,7 @@ export function ChatView({ chatId }) {
                 onReact={(emoji) => react(m, emoji)}
                 onRetry={() => { const o = outbox.find((x) => x.id === m.id); if (o) deliver(o); }}
                 onDiscard={() => setOutbox((list) => list.filter((x) => x.id !== m.id))}
+                onMediaLoad={onMediaLoad}
               />
               {seenAt[m.id] && (
                 <div className={`seen-by ${fromMe ? 'mine' : ''}`}>
@@ -632,7 +640,7 @@ function chatTimeLabel(iso, t) {
   return d.toLocaleDateString([], { day: 'numeric', month: 'short', year: d.getFullYear() === today.getFullYear() ? undefined : 'numeric' }) + ` ${time}`;
 }
 
-function Message({ m, fromMe, sender, showSender, showAvatar, first, last, replied, repliedSender, members, onAction, reacts, meId, onReact, onRetry, onDiscard }) {
+function Message({ m, fromMe, sender, showSender, showAvatar, first, last, replied, repliedSender, members, onAction, reacts, meId, onReact, onRetry, onDiscard, onMediaLoad }) {
   const t = useT();
   const [menu, setMenu] = useState(false);
   const menuRef = useDismiss(menu, useCallback(() => setMenu(false), []));
@@ -667,7 +675,7 @@ function Message({ m, fromMe, sender, showSender, showAvatar, first, last, repli
             <em>{t('messageDeleted')}</em>
           ) : (
             <>
-              {m.image_url && <img className="msg-img" src={m.image_url} alt="" loading="lazy" />}
+              {m.image_url && <img className="msg-img" src={m.image_url} alt="" loading="lazy" onLoad={onMediaLoad} />}
               {m.audio_url && <VoicePlayer src={m.audio_url} ms={m.audio_ms} />}
               {m.body && <span className="msg-text"><Body text={m.body} members={members} /></span>}
             </>
