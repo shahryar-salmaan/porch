@@ -1,6 +1,7 @@
 <?xml version="1.0" encoding="utf-8"?>
 <resources>
     <color name="porch_orange">#FFD9692B</color>
+    <color name="porch_ink">#FF141414</color>
     <color name="porch_house">#FFFFFFFF</color>
     <color name="porch_background">#FFFFF8F5</color>
 </resources>
