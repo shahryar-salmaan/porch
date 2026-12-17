@@ -6,6 +6,7 @@ import { fetchBadges } from '../lib/util.js';
 import { Avatar, BadgeIcons, NameBadges, ProfileLink } from './Bits.jsx';
 import { ask, showError, toast } from '../lib/feedback.jsx';
 import { MentionInput, MentionText } from './Mentions.jsx';
+import { Icon } from './Icons.jsx';
 
 export default function PostCard({ post, badges, onChanged, startOpen = false, repostedBy = null, canModerate = false }) {
   const { me, can } = useApp();
@@ -79,7 +80,7 @@ export default function PostCard({ post, badges, onChanged, startOpen = false, r
     <article className="card post">
       {repostedBy && (
         <div className="repost-line">
-          🔁 {repostedBy.id === me.id ? t('youReposted') : t('nameReposted', { name: repostedBy.display_name })}
+          <Icon name="repost" size={14} /> {repostedBy.id === me.id ? t('youReposted') : t('nameReposted', { name: repostedBy.display_name })}
         </div>
       )}
       <div className="row top">
@@ -95,10 +96,10 @@ export default function PostCard({ post, badges, onChanged, startOpen = false, r
             <BadgeIcons badges={badges} />
             <span className="muted small">
               @{post.author.username} · {t.ago(post.created_at)} ·{' '}
-              <span title={post.audience === 'friends' ? t('aud_friends') : t('aud_public')}>{post.audience === 'friends' ? '👥' : '🌍'}</span>
+              <span className="aud" title={post.audience === 'friends' ? t('aud_friends') : t('aud_public')}><Icon name={post.audience === 'friends' ? 'friends' : 'globe'} size={13} /></span>
             </span>
             <div className="menu-wrap">
-              <button className="icon-btn" aria-label={t('postOptions')} onClick={() => setMenu(!menu)}>⋯</button>
+              <button className="icon-btn" aria-label={t('postOptions')} onClick={() => setMenu(!menu)}><Icon name="more" size={20} /></button>
               {menu && (
                 <div className="menu" onMouseLeave={() => setMenu(false)}>
                   {(mine || can('content.remove') || canModerate) && <button onClick={remove}>{t('deletePost')}</button>}
@@ -111,17 +112,17 @@ export default function PostCard({ post, badges, onChanged, startOpen = false, r
           {post.body && <p className="post-body"><MentionText text={post.body} /></p>}
           {post.image_url && <img className="post-img" src={post.image_url} alt="" loading="lazy" />}
           <div className="post-actions">
-            <button className={`action ${liked ? 'liked' : ''}`} onClick={toggleLike}>
-              {liked ? '❤️' : '🤍'} {t.num(likeCount)}
+            <button className={`action ${liked ? 'liked' : ''}`} onClick={toggleLike} aria-label={t('like')}>
+              <Icon name={liked ? 'heartFilled' : 'heart'} size={20} /> {likeCount > 0 && t.num(likeCount)}
             </button>
-            <button className="action" onClick={() => setOpen(!open)}>💬 {t.num(commentCount)}</button>
+            <button className="action" onClick={() => setOpen(!open)} aria-label={t('comments')}><Icon name="comment" size={20} /> {commentCount > 0 && t.num(commentCount)}</button>
             <button
               className={`action ${reposted ? 'reposted' : ''}`}
               onClick={toggleRepost}
               disabled={mine || post.audience === 'friends'}
               title={mine ? t('cantRepostOwn') : post.audience === 'friends' ? t('cantRepostFriends') : reposted ? t('undoRepost') : t('repost')}
             >
-              🔁 {t.num(repostCount)}
+              <Icon name="repost" size={20} /> {repostCount > 0 && t.num(repostCount)}
             </button>
           </div>
           {open && <Comments postId={post.id} postAuthor={post.author_id || post.author?.id} onChanged={onChanged} />}

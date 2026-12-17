@@ -1,5 +1,9 @@
 package com.porch.app.ui.components
 
+import com.porch.app.ui.theme.RepostGreen
+import com.porch.app.ui.theme.LikeRed
+import androidx.compose.material3.HorizontalDivider
+import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.clickable
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Column
@@ -17,7 +21,7 @@ import androidx.compose.foundation.text.KeyboardOptions
 import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.automirrored.outlined.Comment
 import androidx.compose.material.icons.filled.Favorite
-import androidx.compose.material.icons.filled.MoreVert
+import androidx.compose.material.icons.filled.MoreHoriz
 import androidx.compose.material.icons.filled.Repeat
 import androidx.compose.material.icons.outlined.FavoriteBorder
 import androidx.compose.material.icons.outlined.Group
@@ -200,12 +204,8 @@ fun PostCard(
     val mine = post.authorId == me.id
     val canRepost = !mine && post.audience == "public" && post.communityId == null
 
-    Card(
-        modifier = modifier.fillMaxWidth().padding(horizontal = Space.md, vertical = Space.xs),
-        colors = CardDefaults.cardColors(containerColor = MaterialTheme.colorScheme.surfaceContainerLow),
-        onClick = { onOpenPost(post.id) },
-    ) {
-        Column(Modifier.padding(Space.lg)) {
+    Column(modifier.fillMaxWidth().clickable { onOpenPost(post.id) }) {
+        Column(Modifier.padding(start = Space.lg, end = Space.sm, top = Space.md, bottom = Space.xs)) {
             Row(verticalAlignment = Alignment.CenterVertically) {
                 Avatar(post.authorAvatar, post.authorName, 42.dp, Modifier.clickable { onOpenProfile(post.authorUsername) })
                 Spacer(Modifier.width(Space.md))
@@ -226,10 +226,15 @@ fun PostCard(
                         )
                     }
                 }
-                IconButton(onClick = { menu = true }) { Icon(Icons.Filled.MoreVert, contentDescription = "More options") }
-                DropdownMenu(expanded = menu, onDismissRequest = { menu = false }) {
-                    if (mine) DropdownMenuItem(text = { Text("Delete post") }, onClick = { menu = false; confirmDelete = true })
-                    else DropdownMenuItem(text = { Text("Report post") }, onClick = { menu = false; reporting = true })
+                // The menu sits in the same Box as the button, so it opens right under the dots.
+                Box {
+                    IconButton(onClick = { menu = true }) {
+                        Icon(Icons.Filled.MoreHoriz, contentDescription = "More options", tint = MaterialTheme.colorScheme.onSurfaceVariant)
+                    }
+                    DropdownMenu(expanded = menu, onDismissRequest = { menu = false }) {
+                        if (mine) DropdownMenuItem(text = { Text("Delete post") }, onClick = { menu = false; confirmDelete = true })
+                        else DropdownMenuItem(text = { Text("Report post") }, onClick = { menu = false; reporting = true })
+                    }
                 }
             }
             if (post.body.isNotBlank()) {
@@ -265,13 +270,13 @@ fun PostCard(
                     Icon(
                         if (liked) Icons.Filled.Favorite else Icons.Outlined.FavoriteBorder,
                         contentDescription = if (liked) "Unlike" else "Like",
-                        tint = if (liked) MaterialTheme.colorScheme.error else MaterialTheme.colorScheme.onSurfaceVariant,
+                        tint = if (liked) LikeRed else MaterialTheme.colorScheme.onSurface,
                     )
                 }
                 if (likes > 0) Text("$likes", style = MaterialTheme.typography.labelLarge)
                 Spacer(Modifier.width(Space.sm))
                 IconButton(onClick = { onOpenPost(post.id) }) {
-                    Icon(Icons.AutoMirrored.Outlined.Comment, contentDescription = "Comments", tint = MaterialTheme.colorScheme.onSurfaceVariant)
+                    Icon(Icons.AutoMirrored.Outlined.Comment, contentDescription = "Comments", tint = MaterialTheme.colorScheme.onSurface)
                 }
                 if (post.commentCount > 0) Text("${post.commentCount}", style = MaterialTheme.typography.labelLarge)
                 if (canRepost) {
@@ -296,13 +301,14 @@ fun PostCard(
                         Icon(
                             Icons.Filled.Repeat,
                             contentDescription = if (reposted) "Undo repost" else "Repost",
-                            tint = if (reposted) MaterialTheme.colorScheme.primary else MaterialTheme.colorScheme.onSurfaceVariant,
+                            tint = if (reposted) RepostGreen else MaterialTheme.colorScheme.onSurface,
                         )
                     }
                     if (reposts > 0) Text("$reposts", style = MaterialTheme.typography.labelLarge)
                 }
             }
         }
+        HorizontalDivider(color = MaterialTheme.colorScheme.outlineVariant, thickness = 0.5.dp)
     }
 
     if (confirmDelete) {

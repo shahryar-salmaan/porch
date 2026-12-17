@@ -81,7 +81,7 @@ async function sendTo(token: string, data: Record<string, string>, collapseKey?:
       },
     }),
   });
-  if (res.ok) return;
+  if (res.ok) { console.log("sent to one phone"); return; }
   const text = await res.text();
   if (res.status === 404 || text.includes("UNREGISTERED") || (res.status === 400 && text.includes("registration token"))) {
     await db.from("push_devices").delete().eq("token", token);
@@ -95,26 +95,32 @@ async function sendTo(token: string, data: Record<string, string>, collapseKey?:
 
 /** Phones of the account that owns this profile, if its push settings allow this kind. */
 async function phonesFor(profileId: string, kind: string): Promise<string[]> {
-  const { data: prefs } = await db.from("notification_prefs").select("*").eq("profile_id", profileId).maybeSingle();
+  const { data: prefs, error: prefsError } = await db.from("notification_prefs").select("*").eq("profile_id", profileId).maybeSingle();
+  if (prefsError) console.error("couldn't read notification settings:", prefsError.message);
   if (prefs) {
-    if (prefs.push_enabled === false) return [];
+    if (prefs.push_enabled === false) { console.log(`skipped ${kind}: push is off for this person`); return []; }
     const column: Record<string, string> = {
       friend_request: "friend_requests", friend_accept: "friend_requests", mention: "mentions",
       comment: "comments", like: "reactions", repost: "reactions", follow: "follows",
       message: "messages", group_message: "group_messages",
     };
-    if (prefs[column[kind] ?? "account"] === false) return [];
+    if (prefs[column[kind] ?? "account"] === false) { console.log(`skipped ${kind}: turned off in settings`); return []; }
   }
-  const { data: owner } = await db.from("profile_owners").select("owner_id").eq("profile_id", profileId).maybeSingle();
-  if (!owner) return [];
+  const { data: owner, error: ownerError } = await db.from("profile_owners").select("owner_id").eq("profile_id", profileId).maybeSingle();
+  if (ownerError) console.error("couldn't read profile owner:", ownerError.message);
+  if (!owner) { console.log(`skipped ${kind}: no account for this profile (page or bot?)`); return []; }
   const { data: bans } = await db.from("banned_accounts").select("until").eq("owner_id", owner.owner_id);
-  if ((bans ?? []).some((b: Row) => !b.until || new Date(b.until as string) > new Date())) return [];
-  const { data: devices } = await db.from("push_devices").select("token").eq("owner_id", owner.owner_id);
-  return (devices ?? []).map((d: Row) => d.token as string);
+  if ((bans ?? []).some((b: Row) => !b.until || new Date(b.until as string) > new Date())) { console.log(`skipped ${kind}: account is banned`); return []; }
+  const { data: devices, error: devicesError } = await db.from("push_devices").select("token").eq("owner_id", owner.owner_id);
+  if (devicesError) console.error("couldn't read push_devices (was migration 003 run?):", devicesError.message);
+  const phones = (devices ?? []).map((d: Row) => d.token as string);
+  console.log(`${kind}: ${phones.length} phone(s) registered for this person`);
+  return phones;
 }
 
 async function profile(id: string) {
-  const { data } = await db.from("profiles").select("id, username, display_name, avatar_url, is_bot").eq("id", id).maybeSingle();
+  const { data, error } = await db.from("profiles").select("id, username, display_name, avatar_url, is_bot").eq("id", id).maybeSingle();
+  if (error) console.error("couldn't read a profile (run migration 004?):", error.message);
   return data as { id: string; username: string; display_name: string; avatar_url: string | null; is_bot: boolean } | null;
 }
 
@@ -124,12 +130,13 @@ const short = (s: string, n = 140) => (s.length > n ? s.slice(0, n - 1) + "…" 
 
 async function onMessage(m: Row) {
   if (m.deleted_at || !m.sender_id) return;
-  const [{ data: chat }, sender, { data: members }] = await Promise.all([
+  const [{ data: chat, error: chatError }, sender, { data: members, error: membersError }] = await Promise.all([
     db.from("chats").select("id, kind, name").eq("id", m.chat_id).maybeSingle(),
     profile(m.sender_id as string),
     db.from("chat_members").select("profile_id").eq("chat_id", m.chat_id),
   ]);
-  if (!chat || !sender) return;
+  if (chatError || membersError) console.error("couldn't read the chat (run migration 004?):", (chatError ?? membersError)!.message);
+  if (!chat || !sender) { console.log("skipped message: chat or sender not found"); return; }
   const kind = chat.kind === "group" ? "group_message" : "message";
   for (const member of members ?? []) {
     const to = member.profile_id as string;
@@ -137,7 +144,7 @@ async function onMessage(m: Row) {
     // Blocked people never reach each other.
     const { data: blocked } = await db.from("blocks").select("blocker")
       .or(`and(blocker.eq.${to},blocked.eq.${m.sender_id}),and(blocker.eq.${m.sender_id},blocked.eq.${to})`).limit(1);
-    if (blocked && blocked.length) continue;
+    if (blocked && blocked.length) { console.log("skipped message: blocked"); continue; }
     const phones = await phonesFor(to, kind);
     const data = {
       type: "message",
@@ -170,7 +177,7 @@ const words: Record<string, string> = {
 
 async function onNotification(n: Row) {
   // Mentions inside chats already arrive as message notifications.
-  if (n.kind === "mention" && n.chat_id) return;
+  if (n.kind === "mention" && n.chat_id) { console.log("skipped chat mention (sent as a message)"); return; }
   const kind = String(n.kind);
   const phones = await phonesFor(n.user_id as string, kind);
   if (!phones.length) return;

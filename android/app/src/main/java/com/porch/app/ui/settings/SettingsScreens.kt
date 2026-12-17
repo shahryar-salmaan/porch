@@ -105,7 +105,7 @@ import kotlinx.serialization.json.put
 
 private data class Section(val key: String, val title: String, val text: String, val icon: ImageVector)
 
-private val sections = listOf(
+private val sections = listOfNotNull(
     Section("account", "Account", "Email, sign out, delete account", Icons.Outlined.AccountCircle),
     Section("profile", "Profiles & pages", "Edit your profile, add a profile or page", Icons.Outlined.Person),
     Section("privacy", "Privacy", "Who can message you, blocked people", Icons.Outlined.Lock),
@@ -113,7 +113,7 @@ private val sections = listOf(
     Section("appearance", "Appearance", "Theme and colours", Icons.Outlined.Palette),
     Section("security", "Security", "Password and signed-in devices", Icons.Outlined.Security),
     Section("verification", "Verification", "Ask for a verified badge", Icons.Outlined.Verified),
-    Section("activity", "Activity sharing (experimental)", "Show what you're listening to or playing", Icons.Outlined.Science),
+    if (BuildConfig.ACTIVITY_SHARING) Section("activity", "Activity sharing (experimental)", "Show what you're listening to or playing", Icons.Outlined.Science) else null,
     Section("developer", "Developer", "App details and bots", Icons.Outlined.Code),
     Section("about", "About & updates", "Version and app updates", Icons.Outlined.Info),
 )
@@ -159,7 +159,7 @@ fun SettingsSectionScreen(section: String, onBack: () -> Unit, onEditProfile: ()
                 "appearance" -> AppearanceSection()
                 "security" -> SecuritySection()
                 "verification" -> VerificationSection()
-                "activity" -> ActivitySection()
+                "activity" -> if (BuildConfig.ACTIVITY_SHARING) ActivitySection()
                 "developer" -> DeveloperSection()
                 else -> AboutSection()
             }
@@ -401,7 +401,26 @@ private fun NotificationsSection() {
             runCatching { context.startActivity(i) }
         },
     )
-    if (Build.VERSION.SDK_INT >= 30) Note("Chat heads: when a message arrives, tap the bubble icon on the notification to keep that chat floating on screen. Android decides whether bubbles are allowed; you can change it in the settings above.")
+    if (Build.VERSION.SDK_INT >= 30) {
+        var bubbles by remember { mutableStateOf(Notifier.bubblesAllowed(context)) }
+        LifecycleEventEffect(Lifecycle.Event.ON_RESUME) { bubbles = Notifier.bubblesAllowed(context) }
+        ListItem(
+            headlineContent = { Text(if (bubbles) "Chat heads are on" else "Allow chat heads") },
+            supportingContent = {
+                Text(
+                    if (bubbles) "New messages can float on screen as a round picture. Tap the bubble icon on a message notification to open one."
+                    else "Off now. Tap, then choose \"All conversations can bubble\" so new messages can float on screen as a round picture."
+                )
+            },
+            modifier = Modifier.clickable {
+                runCatching {
+                    context.startActivity(Intent(Settings.ACTION_APP_NOTIFICATION_BUBBLE_SETTINGS).putExtra(Settings.EXTRA_APP_PACKAGE, context.packageName))
+                }.onFailure {
+                    runCatching { context.startActivity(Intent(Settings.ACTION_APP_NOTIFICATION_SETTINGS).putExtra(Settings.EXTRA_APP_PACKAGE, context.packageName)) }
+                }
+            },
+        )
+    }
     val p = prefs ?: run { Loading(Modifier.fillMaxWidth().height(80.dp)); return }
     SectionTitle("Tell me about (for ${me.active.displayName})")
     SwitchRow("Push notifications", "Turn off to stop all push for this profile", p.pushEnabled) { update(p.copy(pushEnabled = it)) }
