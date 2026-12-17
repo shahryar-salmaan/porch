@@ -90,6 +90,10 @@ class ScreenshotTest {
         }
     }
 
+    @Test fun settings() = shot("settings") { com.porch.app.ui.settings.SettingsScreen({}, {}) }
+
+    @Test fun auth() = shot("auth") { com.porch.app.ui.auth.AuthScreen() }
+
     @Test fun posts() = shot("posts") {
         Column(Modifier.fillMaxWidth()) { Fake.posts.forEach { PostCard(it, {}, {}, {}) } }
     }

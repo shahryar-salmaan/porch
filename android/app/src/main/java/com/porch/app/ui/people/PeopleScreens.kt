@@ -156,19 +156,17 @@ fun SearchScreen(onOpenProfile: (String) -> Unit, onOpenPost: (Long) -> Unit, on
 
     Scaffold(topBar = { PorchTopBar(title = { Text("Search") }, big = true) }) { pad ->
         Column(Modifier.padding(pad).fillMaxSize()) {
-            OutlinedTextField(
-                value = query, onValueChange = { query = it.take(80) },
-                placeholder = { Text("Search Porch") },
-                leadingIcon = { Icon(Icons.Filled.Search, null) },
-                trailingIcon = { if (query.isNotEmpty()) IconButton(onClick = { query = "" }) { Icon(Icons.Filled.Close, "Clear") } },
-                singleLine = true,
-                shape = MaterialTheme.shapes.extraLarge,
-                keyboardOptions = KeyboardOptions(imeAction = ImeAction.Search),
-                keyboardActions = KeyboardActions(onSearch = { remember(query) }),
-                modifier = Modifier.fillMaxWidth().padding(horizontal = Space.lg, vertical = Space.sm),
+            com.porch.app.ui.components.SearchField(
+                query, { query = it.take(80) }, "Search Porch",
+                Modifier.fillMaxWidth().padding(horizontal = Space.lg, vertical = Space.xs),
+                onSearch = { remember(query) },
             )
-            LazyRow(contentPadding = PaddingValues(horizontal = Space.lg), horizontalArrangement = Arrangement.spacedBy(Space.sm)) {
-                items(searchKinds) { (k, label) -> FilterChip(selected = kind == k, onClick = { kind = k }, label = { Text(label) }) }
+            com.porch.app.ui.components.PillTabs(searchKinds.map { it.second }, searchKinds.indexOfFirst { it.first == kind }, { kind = searchKinds[it].first })
+            // a thin line while searching, instead of a spinner jumping around
+            Box(Modifier.fillMaxWidth().height(2.dp)) {
+                androidx.compose.animation.AnimatedVisibility(loading, enter = androidx.compose.animation.fadeIn(), exit = androidx.compose.animation.fadeOut()) {
+                    androidx.compose.material3.LinearProgressIndicator(Modifier.fillMaxWidth().height(2.dp))
+                }
             }
             when {
                 query.isBlank() -> {
@@ -191,7 +189,7 @@ fun SearchScreen(onOpenProfile: (String) -> Unit, onOpenPost: (Long) -> Unit, on
                     }
                 }
                 error != null && results == null -> ErrorState(error!!) { val q = query; query = ""; query = q }
-                results == null -> Loading()
+                results == null -> Column { repeat(6) { NotificationSkeleton() } }
                 results!!.isEmpty() -> EmptyState(Icons.Filled.Search, "No results", "Try different words or another filter.")
                 else -> LazyColumn(contentPadding = PaddingValues(bottom = 96.dp)) {
                     items(results!!, key = { it.kind + it.id }) { r -> SearchRow(r) { open(r) } }
@@ -205,7 +203,6 @@ fun SearchScreen(onOpenProfile: (String) -> Unit, onOpenPost: (Long) -> Unit, on
                     }
                 }
             }
-            if (loading && results != null) SmallLoading()
         }
     }
 }

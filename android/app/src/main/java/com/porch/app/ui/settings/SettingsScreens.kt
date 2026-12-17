@@ -1,5 +1,11 @@
 package com.porch.app.ui.settings
 
+import androidx.compose.ui.text.font.FontWeight
+import androidx.compose.foundation.background
+import androidx.compose.foundation.layout.size
+import androidx.compose.foundation.layout.Box
+import androidx.compose.foundation.layout.PaddingValues
+import androidx.compose.material.icons.automirrored.filled.KeyboardArrowRight
 import android.content.Intent
 import android.net.Uri
 import android.os.Build
@@ -104,19 +110,19 @@ import kotlinx.coroutines.launch
 import kotlinx.serialization.json.buildJsonObject
 import kotlinx.serialization.json.put
 
-private data class Section(val key: String, val title: String, val text: String, val icon: ImageVector)
+private data class Section(val key: String, val title: String, val text: String, val icon: ImageVector, val tint: androidx.compose.ui.graphics.Color = androidx.compose.ui.graphics.Color(0xFF8E8E93), val group: Int = 0)
 
 private val sections = listOfNotNull(
-    Section("account", "Account", "Email, sign out, delete account", Icons.Outlined.AccountCircle),
-    Section("profile", "Profiles & pages", "Edit your profile, add a profile or page", Icons.Outlined.Person),
-    Section("privacy", "Privacy", "Who can message you, blocked people", Icons.Outlined.Lock),
-    Section("notifications", "Notifications", "Push, chat heads, what to be told about", Icons.Outlined.Notifications),
-    Section("appearance", "Appearance", "Theme and colours", Icons.Outlined.Palette),
-    Section("security", "Security", "Password and signed-in devices", Icons.Outlined.Security),
-    Section("verification", "Verification", "Ask for a verified badge", Icons.Outlined.Verified),
-    if (BuildConfig.ACTIVITY_SHARING) Section("activity", "Activity sharing (experimental)", "Show what you're listening to or playing", Icons.Outlined.Science) else null,
-    Section("developer", "Developer", "App details and bots", Icons.Outlined.Code),
-    Section("about", "About & updates", "Version and app updates", Icons.Outlined.Info),
+    Section("account", "Account", "Email, sign out, delete account", Icons.Outlined.AccountCircle, androidx.compose.ui.graphics.Color(0xFF8E8E93), 0),
+    Section("profile", "Profiles & pages", "Edit your profile, add a profile or page", Icons.Outlined.Person, androidx.compose.ui.graphics.Color(0xFF0A84FF), 0),
+    Section("privacy", "Privacy", "Who can message you, blocked people", Icons.Outlined.Lock, androidx.compose.ui.graphics.Color(0xFF34C759), 1),
+    Section("notifications", "Notifications", "Push, chat heads, what to be told about", Icons.Outlined.Notifications, androidx.compose.ui.graphics.Color(0xFFFF3B30), 1),
+    Section("appearance", "Appearance", "Theme and colours", Icons.Outlined.Palette, androidx.compose.ui.graphics.Color(0xFFAF52DE), 1),
+    Section("security", "Security", "Password and signed-in devices", Icons.Outlined.Security, androidx.compose.ui.graphics.Color(0xFF5856D6), 1),
+    Section("verification", "Verification", "Ask for a verified badge", Icons.Outlined.Verified, androidx.compose.ui.graphics.Color(0xFF1D9BF0), 2),
+    if (BuildConfig.ACTIVITY_SHARING) Section("activity", "Activity sharing (experimental)", "Show what you're listening to or playing", Icons.Outlined.Science, androidx.compose.ui.graphics.Color(0xFFFF9500), 2) else null,
+    Section("developer", "Developer", "App details and bots", Icons.Outlined.Code, androidx.compose.ui.graphics.Color(0xFF636366), 3),
+    Section("about", "About & updates", "Version and app updates", Icons.Outlined.Info, androidx.compose.ui.graphics.Color(0xFFE2683A), 3),
 )
 
 @Composable
@@ -124,22 +130,46 @@ fun SettingsScreen(onBack: () -> Unit, onOpen: (String) -> Unit) {
     var confirmSignOut by remember { mutableStateOf(false) }
     val context = LocalContext.current
     Scaffold(topBar = { PorchTopBar(title = { Text("Settings") }, navigationIcon = { BackButton(onBack) }) }) { pad ->
-        LazyColumn(Modifier.padding(pad).fillMaxSize()) {
-            items(sections, key = { it.key }) { s ->
-                ListItem(
-                    leadingContent = { Icon(s.icon, null) },
-                    headlineContent = { Text(s.title) },
-                    supportingContent = { Text(s.text) },
-                    modifier = Modifier.clickable { onOpen(s.key) },
-                )
+        LazyColumn(
+            Modifier.padding(pad).fillMaxSize(),
+            contentPadding = PaddingValues(start = Space.lg, end = Space.lg, top = Space.sm, bottom = Space.xxl),
+            verticalArrangement = Arrangement.spacedBy(Space.lg),
+        ) {
+            // You, at the top: tap to edit your profile.
+            AppState.me?.active?.let { p ->
+                item {
+                    SettingsGroup {
+                        Row(
+                            Modifier.fillMaxWidth().clickable { onOpen("profile") }.padding(Space.md),
+                            verticalAlignment = Alignment.CenterVertically,
+                        ) {
+                            com.porch.app.ui.components.Avatar(p.avatarUrl, p.displayName, 56.dp)
+                            Spacer(Modifier.width(Space.md))
+                            Column(Modifier.weight(1f)) {
+                                Text(p.displayName, style = MaterialTheme.typography.titleMedium.copy(fontWeight = FontWeight.Bold))
+                                Text("@${p.username} · Profiles & pages", style = MaterialTheme.typography.bodySmall, color = MaterialTheme.colorScheme.onSurfaceVariant)
+                            }
+                            Icon(Icons.AutoMirrored.Filled.KeyboardArrowRight, null, tint = MaterialTheme.colorScheme.outline)
+                        }
+                    }
+                }
+            }
+            sections.filter { it.key != "profile" }.groupBy { it.group }.values.forEach { group ->
+                item {
+                    SettingsGroup {
+                        group.forEachIndexed { i, s ->
+                            SettingsRow(s.icon, s.tint, s.title, s.text) { onOpen(s.key) }
+                            if (i < group.lastIndex) HorizontalDivider(Modifier.padding(start = 60.dp), thickness = 0.5.dp, color = MaterialTheme.colorScheme.outlineVariant)
+                        }
+                    }
+                }
             }
             item {
-                HorizontalDivider()
-                ListItem(
-                    leadingContent = { Icon(Icons.AutoMirrored.Outlined.Logout, null, tint = MaterialTheme.colorScheme.error) },
-                    headlineContent = { Text("Sign out", color = MaterialTheme.colorScheme.error) },
-                    modifier = Modifier.clickable { confirmSignOut = true },
-                )
+                SettingsGroup {
+                    Text("Sign out", color = MaterialTheme.colorScheme.error, style = MaterialTheme.typography.bodyLarge.copy(fontWeight = FontWeight.Medium),
+                        textAlign = androidx.compose.ui.text.style.TextAlign.Center,
+                        modifier = Modifier.fillMaxWidth().clickable { confirmSignOut = true }.padding(vertical = 14.dp))
+                }
             }
         }
     }
@@ -810,4 +840,34 @@ fun UpdateDialog(info: UpdateInfo, onDismiss: () -> Unit, onDownload: () -> Unit
         confirmButton = { Button(onClick = onDownload) { Text("Download") } },
         dismissButton = { TextButton(onClick = onDismiss) { Text("Later") } },
     )
+}
+
+/** A rounded card that holds a few settings rows, like on iPhone and Samsung phones. */
+@Composable
+fun SettingsGroup(content: @Composable () -> Unit) {
+    androidx.compose.material3.Surface(
+        color = MaterialTheme.colorScheme.surfaceContainer,
+        shape = androidx.compose.foundation.shape.RoundedCornerShape(18.dp),
+        modifier = Modifier.fillMaxWidth(),
+    ) { Column { content() } }
+}
+
+/** One settings row: a coloured icon tile, a title with a short line under it, and an arrow. */
+@Composable
+fun SettingsRow(icon: ImageVector, tint: androidx.compose.ui.graphics.Color, title: String, text: String? = null, onClick: () -> Unit) {
+    Row(
+        Modifier.fillMaxWidth().clickable(onClick = onClick).padding(horizontal = Space.md, vertical = 12.dp),
+        verticalAlignment = Alignment.CenterVertically,
+    ) {
+        Box(Modifier.size(32.dp).background(tint, androidx.compose.foundation.shape.RoundedCornerShape(9.dp)), contentAlignment = Alignment.Center) {
+            Icon(icon, null, Modifier.size(19.dp), tint = androidx.compose.ui.graphics.Color.White)
+        }
+        Spacer(Modifier.width(Space.md))
+        Column(Modifier.weight(1f)) {
+            Text(title, style = MaterialTheme.typography.bodyLarge.copy(fontWeight = FontWeight.Medium))
+            if (text != null) Text(text, style = MaterialTheme.typography.bodySmall, color = MaterialTheme.colorScheme.onSurfaceVariant, maxLines = 1,
+                overflow = androidx.compose.ui.text.style.TextOverflow.Ellipsis)
+        }
+        Icon(Icons.AutoMirrored.Filled.KeyboardArrowRight, null, tint = MaterialTheme.colorScheme.outline)
+    }
 }

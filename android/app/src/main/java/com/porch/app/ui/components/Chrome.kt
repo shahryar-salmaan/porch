@@ -1,5 +1,8 @@
 package com.porch.app.ui.components
 
+import androidx.compose.ui.focus.focusRequester
+import androidx.compose.material.icons.filled.Close
+import androidx.compose.material.icons.filled.Search
 import androidx.compose.animation.AnimatedContent
 import androidx.compose.animation.core.Animatable
 import androidx.compose.animation.core.Spring
@@ -227,3 +230,46 @@ fun PillTabs(labels: List<String>, selected: Int, onSelect: (Int) -> Unit, modif
 
 private fun Modifier.androidxBorder(color: androidx.compose.ui.graphics.Color) =
     this.then(Modifier.border(1.dp, color, RoundedCornerShape(50)))
+
+/** A soft grey search bar with a magnifier and a clear button (no outline box). */
+@Composable
+fun SearchField(
+    value: String,
+    onValueChange: (String) -> Unit,
+    placeholder: String,
+    modifier: Modifier = Modifier,
+    onSearch: () -> Unit = {},
+    focusRequester: androidx.compose.ui.focus.FocusRequester? = null,
+) {
+    val shape = RoundedCornerShape(14.dp)
+    androidx.compose.foundation.text.BasicTextField(
+        value = value,
+        onValueChange = onValueChange,
+        singleLine = true,
+        textStyle = MaterialTheme.typography.bodyLarge.copy(color = MaterialTheme.colorScheme.onSurface),
+        cursorBrush = androidx.compose.ui.graphics.SolidColor(MaterialTheme.colorScheme.onSurface),
+        keyboardOptions = androidx.compose.foundation.text.KeyboardOptions(imeAction = androidx.compose.ui.text.input.ImeAction.Search),
+        keyboardActions = androidx.compose.foundation.text.KeyboardActions(onSearch = { onSearch() }),
+        modifier = modifier.then(if (focusRequester != null) Modifier.focusRequester(focusRequester) else Modifier),
+        decorationBox = { inner ->
+            Row(
+                Modifier.fillMaxWidth().height(44.dp).clip(shape).background(MaterialTheme.colorScheme.surfaceContainerHigh).padding(horizontal = 12.dp),
+                verticalAlignment = Alignment.CenterVertically,
+            ) {
+                Icon(androidx.compose.material.icons.Icons.Filled.Search, null, Modifier.size(20.dp), tint = MaterialTheme.colorScheme.onSurfaceVariant)
+                androidx.compose.foundation.layout.Spacer(Modifier.size(8.dp))
+                Box(Modifier.weight(1f)) {
+                    if (value.isEmpty()) Text(placeholder, style = MaterialTheme.typography.bodyLarge, color = MaterialTheme.colorScheme.onSurfaceVariant, maxLines = 1)
+                    inner()
+                }
+                androidx.compose.animation.AnimatedVisibility(value.isNotEmpty(), enter = fadeIn() + scaleIn(), exit = fadeOut() + scaleOut()) {
+                    Box(
+                        Modifier.size(20.dp).clip(CircleShape).background(MaterialTheme.colorScheme.onSurfaceVariant)
+                            .clickable { onValueChange("") }.semantics { contentDescription = "Clear" },
+                        contentAlignment = Alignment.Center,
+                    ) { Icon(androidx.compose.material.icons.Icons.Filled.Close, null, Modifier.size(14.dp), tint = MaterialTheme.colorScheme.surfaceContainerHigh) }
+                }
+            }
+        },
+    )
+}
