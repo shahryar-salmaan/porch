@@ -1,9 +1,18 @@
-import { useCallback, useEffect, useState } from 'react';
+import { Fragment, useCallback, useEffect, useState } from 'react';
 import { supabase } from '../supabase.js';
 import { useApp } from '../lib/live.js';
 import { useT } from '../lib/i18n.jsx';
 import { acceptRequest, declineRequest, removeFriendship } from '../lib/friends.js';
 import { Avatar } from './Bits.jsx';
+import { Icon } from './Icons.jsx';
+
+// The small coloured sign on each picture, the same as the app.
+const SIGNS = {
+  like: ['heartFilled', '#ff3040'], comment: ['comment', '#0a84ff'], repost: ['repost', '#00ba7c'],
+  friend_request: ['addPerson', '#7c4dff'], friend_accept: ['addPerson', '#7c4dff'], follow: ['addPerson', '#7c4dff'],
+  mention: ['chat', '#0a84ff'], verified: ['verified', '#1d9bf0'], verify_declined: ['verified', '#1d9bf0'],
+  group_approved: ['people', '#e2683a'], tag: ['tag', '#e2683a'], tag_request: ['tag', '#e2683a'],
+};
 import { RelationshipRequest } from './ProfileAbout.jsx';
 import { ask, showError, toast } from '../lib/feedback.jsx';
 
@@ -13,6 +22,8 @@ export default function Notifications() {
   const { me, rel, refreshRel, refreshUnread, version } = useApp();
   const t = useT();
   const [items, setItems] = useState(null);
+  // What was unread when you opened the page (it is marked read straight away).
+  const [fresh, setFresh] = useState(() => new Set());
 
   const load = useCallback(async () => {
     const { data } = await supabase
@@ -24,6 +35,7 @@ export default function Notifications() {
       .order('created_at', { ascending: false })
       .limit(100);
     const rows = (data || []).filter((n) => n.actor);
+    setFresh((old) => new Set([...old, ...rows.filter((n) => !n.read).map((n) => n.id)]));
     setItems(rows);
     // Opening this page marks everything as read.
     if (rows.some((n) => !n.read)) {
@@ -67,14 +79,17 @@ export default function Notifications() {
 
   if (items === null) return <p className="muted center">{t('loading')}</p>;
 
+  const isNew = (n) => fresh.has(n.id) || Date.now() - new Date(n.created_at) < 86400000;
+  const firstOld = items.findIndex((n) => !isNew(n));
   return (
-    <section className="card">
-      <div className="row between">
-        <h3>{t('notifications')}</h3>
+    <section className="notifications-page">
+      <div className="row between page-head">
+        <h1 className="page-title">{t('notifications')}</h1>
         {items.length > 0 && <button className="btn small ghost" onClick={clearAll}>{t('clearAll')}</button>}
       </div>
-      {items.length === 0 && <p className="muted small">{t('noNotifications')}</p>}
-      {items.map((n) => {
+      {items.length === 0 && <p className="muted center empty">{t('noNotifications')}</p>}
+      {items.length > 0 && isNew(items[0]) && <h4 className="list-section">{t('newSection')}</h4>}
+      {items.map((n, i) => {
         const link = n.chat_id
           ? `#/c/${n.chat_id}`
           : n.post_id
@@ -87,16 +102,21 @@ export default function Notifications() {
         const label = n.kind === 'mention' && !n.chat_id ? 'n_mention_post' : `n_${n.kind}`;
         const snippet = n.post ? n.post.body || (n.post.image_url ? t('photo') : '') : '';
         const pending = n.kind === 'friend_request' && rel.incoming.includes(n.actor.id);
+        const [signIcon, signColor] = SIGNS[n.kind] || ['bell', '#6b6b70'];
         return (
-          <div key={n.id} className={`notification ${n.read ? '' : 'unread'}`}>
-            <a href={`#/u/${encodeURIComponent(n.actor.username)}`}>
-              <Avatar profile={n.actor} />
+          <Fragment key={n.id}>
+          {i === firstOld && <h4 className="list-section">{t('earlierSection')}</h4>}
+          <div className={`notification ${fresh.has(n.id) ? 'unread' : ''}`}>
+            <a className="note-pic" href={`#/u/${encodeURIComponent(n.actor.username)}`}>
+              <Avatar profile={{ ...n.actor, id: null }} size={52} />
+              <span className="note-sign" style={{ background: signColor }}><Icon name={signIcon} size={12} /></span>
             </a>
-            <a className="grow" href={link}>
+            <a className="grow note-text" href={link}>
               <strong>{n.actor.display_name}</strong> {t(label)}
-              {snippet && <span className="muted"> · "{snippet.length > 60 ? `${snippet.slice(0, 60)}…` : snippet}"</span>}
-              <div className="muted small">{t.ago(n.created_at)}</div>
+              {snippet && <span className="muted"> "{snippet.length > 60 ? `${snippet.slice(0, 60)}…` : snippet}"</span>}
+              <span className="muted"> · {t.ago(n.created_at)}</span>
             </a>
+            {fresh.has(n.id) && <span className="unread-dot" />}
             {n.kind === 'relationship' && <RelationshipRequest fromId={n.actor.id} />}
             {(n.kind === 'tag_request' || n.kind === 'tag') && n.post_id && (
               <div className="row">
@@ -113,6 +133,7 @@ export default function Notifications() {
               </div>
             )}
           </div>
+          </Fragment>
         );
       })}
     </section>

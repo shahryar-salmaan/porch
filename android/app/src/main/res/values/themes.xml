@@ -12,4 +12,13 @@
     </style>
     <!-- The chat bubble window. -->
     <style name="Theme.Porch.Bubble" parent="Theme.Porch" />
+    <!-- The chat window a Porch floating head opens, over other apps: see-through,
+         the app draws the dimmed background and the rounded window itself. -->
+    <style name="Theme.Porch.Floating" parent="Theme.Porch">
+        <item name="android:windowIsTranslucent">true</item>
+        <item name="android:windowBackground">@android:color/transparent</item>
+        <item name="android:windowNoTitle">true</item>
+        <item name="android:backgroundDimEnabled">false</item>
+        <item name="android:windowAnimationStyle">@null</item>
+    </style>
 </resources>

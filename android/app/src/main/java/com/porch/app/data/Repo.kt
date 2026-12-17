@@ -15,6 +15,8 @@ import kotlinx.serialization.json.put
 import kotlinx.serialization.json.putJsonArray
 import kotlinx.serialization.json.add
 import kotlinx.serialization.json.jsonPrimitive
+import kotlinx.serialization.json.longOrNull
+import kotlinx.serialization.json.contentOrNull
 import kotlinx.serialization.json.JsonNull
 import kotlinx.serialization.json.JsonPrimitive
 
@@ -142,6 +144,17 @@ object Repo {
         })
     }
 
+    /** Who is around right now, among the people the database lets you see (like the website: fresh within 70 s). */
+    suspend fun activeNow(): Map<String, String> {
+        val now = java.time.Instant.now()
+        return db.from("presence").select(Columns.raw("user_id, state, updated_at")).decodeList<PresenceRow>()
+            .filter { r ->
+                val t = runCatching { java.time.OffsetDateTime.parse(r.updatedAt).toInstant() }.getOrNull()
+                t != null && java.time.Duration.between(t, now).seconds < 70 && r.state != "invisible"
+            }
+            .associate { it.userId to it.state }
+    }
+
     // ------------------------------------------------------------ posts
 
     // Database update 006 added p_offset (For You is ranked, so it pages by
@@ -224,7 +237,7 @@ object Repo {
             hadOne -> db.from("likes").update(buildJsonObject { put("kind", kind) }) { filter { eq("post_id", postId); eq("user_id", me) } }
             else -> try {
                 // before update 006 there is no "kind": a plain like
-                val row = buildJsonObject { put("post_id", postId); put("user_id", me); if (kind != "like") put("kind", kind) }
+                val row = buildJsonObject { put("post_id", postId); put("user_id", me); put("kind", kind) }
                 db.from("likes").insert(row)
             } catch (e: io.github.jan.supabase.postgrest.exception.PostgrestRestException) {
                 if (e.code != "23505") throw e
@@ -322,6 +335,36 @@ object Repo {
 
     suspend fun followCounts(id: String): FollowCounts =
         db.rpc("follow_counts", buildJsonObject { put("p", id) }).decodeAs()
+
+    /** Names of the groups some posts were made in (id -> group). */
+    suspend fun groupsByIds(ids: Collection<String>): Map<String, Community> {
+        if (ids.isEmpty()) return emptyMap()
+        return db.from("communities").select(Columns.raw("id, slug, name")) { filter { isIn("id", ids.toList()) } }
+            .decodeList<Community>().associateBy { it.id }
+    }
+
+    /**
+     * Of these people, the ones to offer "Follow" to on For You: not you, not bots,
+     * not friends, not already followed, and only people who let anyone follow them.
+     */
+    suspend fun followSuggestions(me: String, ids: Collection<String>): Set<String> {
+        val want = ids.filter { it != me }.toSet()
+        if (want.isEmpty()) return emptySet()
+        val followed = db.from("follows").select(Columns.raw("followee")) {
+            filter { eq("follower", me); isIn("followee", want.toList()) }
+        }.decodeList<JsonObject>().mapNotNull { it["followee"]?.jsonPrimitive?.contentOrNull }
+        val friends = db.from("friendships").select(Columns.raw("requester, addressee")) {
+            filter { eq("status", "accepted"); or { eq("requester", me); eq("addressee", me) } }
+        }.decodeList<JsonObject>().mapNotNull { f ->
+            val a = f["requester"]?.jsonPrimitive?.contentOrNull
+            val b = f["addressee"]?.jsonPrimitive?.contentOrNull
+            if (a == me) b else a
+        }
+        val open = db.from("profiles").select(Columns.raw("id")) {
+            filter { isIn("id", want.toList()); eq("follow_privacy", "everyone"); eq("is_bot", false) }
+        }.decodeList<JsonObject>().mapNotNull { it["id"]?.jsonPrimitive?.contentOrNull }
+        return open.toSet() - followed.toSet() - friends.toSet()
+    }
 
     suspend fun isFollowing(me: String, other: String): Boolean =
         db.from("follows").select(Columns.raw("id")) { filter { eq("follower", me); eq("followee", other) } }
@@ -525,6 +568,62 @@ object Repo {
             filter { eq("chat_id", chatId); eq("profile_id", me); lt("last_read_id", lastId) }
         }
     }
+
+    // ------------------------------------------------------------------ stories
+
+    /** Stories you may see (the database decides), grouped by person: yours first, then unseen ones. */
+    suspend fun storyGroups(me: String): List<StoryGroup> {
+        val stories = db.from("stories").select(
+            Columns.raw("id, profile_id, image_url, text_body, bg, audience, created_at, author:profiles!stories_profile_id_fkey($MINI)"),
+        ) {
+            filter { gt("expires_at", java.time.Instant.now().toString()) }
+            order("created_at", Order.ASCENDING)
+            limit(300)
+        }.decodeList<Story>()
+        val seen = db.from("story_views").select(Columns.raw("story_id")) { filter { eq("viewer", me) } }
+            .decodeList<JsonObject>().mapNotNull { it["story_id"]?.jsonPrimitive?.longOrNull }.toSet()
+        val groups = stories.filter { it.author != null }.groupBy { it.profileId }
+            .map { (pid, list) -> StoryGroup(list.first().author!!, list, if (pid == me) list.map { it.id }.toSet() else seen) }
+        val mine = groups.firstOrNull { it.profile.id == me }
+        val others = groups.filter { it.profile.id != me }
+            .sortedWith(compareByDescending<StoryGroup> { it.unseen }.thenByDescending { it.stories.last().createdAt })
+        return listOfNotNull(mine) + others
+    }
+
+    /** One person's live stories (empty when none, or when you aren't allowed to see them). */
+    suspend fun storyGroupFor(me: String, profileId: String): StoryGroup? {
+        val stories = db.from("stories").select(
+            Columns.raw("id, profile_id, image_url, text_body, bg, audience, created_at, author:profiles!stories_profile_id_fkey($MINI)"),
+        ) {
+            filter { eq("profile_id", profileId); gt("expires_at", java.time.Instant.now().toString()) }
+            order("created_at", Order.ASCENDING)
+        }.decodeList<Story>().filter { it.author != null }
+        if (stories.isEmpty()) return null
+        val seen = if (profileId == me) stories.map { it.id }.toSet() else
+            db.from("story_views").select(Columns.raw("story_id")) {
+                filter { eq("viewer", me); isIn("story_id", stories.map { it.id }) }
+            }.decodeList<JsonObject>().mapNotNull { it["story_id"]?.jsonPrimitive?.longOrNull }.toSet()
+        return StoryGroup(stories.first().author!!, stories, seen)
+    }
+
+    suspend fun markStorySeen(storyId: Long, me: String) {
+        runCatching { db.from("story_views").insert(buildJsonObject { put("story_id", storyId); put("viewer", me) }) }
+    }
+
+    suspend fun storyViewers(storyId: Long): List<StoryView> =
+        db.from("story_views").select(Columns.raw("viewed_at, viewer:profiles!story_views_viewer_fkey($MINI)")) {
+            filter { eq("story_id", storyId) }
+            order("viewed_at", Order.DESCENDING)
+        }.decodeList()
+
+    suspend fun postStory(me: String, imageUrl: String?, text: String, bg: String, audience: String) {
+        db.from("stories").insert(buildJsonObject {
+            put("profile_id", me); put("image_url", imageUrl); put("text_body", text.trim().take(200))
+            put("bg", bg); put("audience", audience)
+        })
+    }
+
+    suspend fun deleteStory(id: Long) { db.from("stories").delete { filter { eq("id", id) } } }
 
     suspend fun startDirectChat(other: String): String = rpcText("start_direct_chat", buildJsonObject { put("p_other", other) })
 

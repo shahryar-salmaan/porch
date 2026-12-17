@@ -1,5 +1,7 @@
 package com.porch.app.ui.auth
 
+import androidx.compose.ui.text.withStyle
+import androidx.compose.ui.unit.sp
 import androidx.compose.animation.AnimatedContent
 import androidx.compose.foundation.Image
 import androidx.compose.foundation.layout.Arrangement
@@ -120,9 +122,15 @@ fun AuthScreen() {
         horizontalAlignment = Alignment.CenterHorizontally,
         verticalArrangement = Arrangement.Center,
     ) {
-        Image(painterResource(R.drawable.ic_porch_logo), contentDescription = null, modifier = Modifier.size(72.dp))
-        Spacer(Modifier.height(Space.md))
-        Text("Porch", style = MaterialTheme.typography.displaySmall)
+        Image(painterResource(R.drawable.ic_porch_logo), contentDescription = null, modifier = Modifier.size(64.dp))
+        Spacer(Modifier.height(Space.lg))
+        Text(
+            androidx.compose.ui.text.buildAnnotatedString {
+                append("porch")
+                withStyle(androidx.compose.ui.text.SpanStyle(color = com.porch.app.ui.theme.PorchOrange)) { append(".") }
+            },
+            style = MaterialTheme.typography.displaySmall.copy(fontWeight = androidx.compose.ui.text.font.FontWeight.Black, letterSpacing = (-1.5).sp),
+        )
         Text(
             "Your friends, your neighbourhood.",
             style = MaterialTheme.typography.bodyLarge,
@@ -132,20 +140,22 @@ fun AuthScreen() {
         Spacer(Modifier.height(Space.xl))
 
         Card(
-            colors = CardDefaults.cardColors(containerColor = MaterialTheme.colorScheme.surfaceContainerLow),
+            // no box around the form: just the fields on the page
+            colors = CardDefaults.cardColors(containerColor = androidx.compose.ui.graphics.Color.Transparent),
             modifier = Modifier.widthIn(max = 480.dp).fillMaxWidth(),
         ) {
             AnimatedContent(targetState = mode, label = "auth mode") { m ->
-                Column(Modifier.padding(Space.xl), verticalArrangement = Arrangement.spacedBy(Space.md)) {
+                Column(Modifier.padding(vertical = Space.md), verticalArrangement = Arrangement.spacedBy(Space.md)) {
                     Text(
                         when (m) { Mode.SignIn -> "Sign in"; Mode.SignUp -> "Create your account"; Mode.Reset -> "Reset your password" },
-                        style = MaterialTheme.typography.titleLarge,
+                        style = MaterialTheme.typography.titleLarge.copy(fontWeight = androidx.compose.ui.text.font.FontWeight.Bold),
                     )
                     if (m == Mode.SignUp) {
                         OutlinedTextField(
                             value = name, onValueChange = { name = it.take(40) }, label = { Text("Your name") }, singleLine = true,
                             keyboardOptions = KeyboardOptions(capitalization = KeyboardCapitalization.Words, imeAction = ImeAction.Next),
                             isError = triedSubmit && name.isBlank(),
+                            shape = androidx.compose.foundation.shape.RoundedCornerShape(14.dp),
                             modifier = Modifier.fillMaxWidth(),
                         )
                         OutlinedTextField(
@@ -164,6 +174,7 @@ fun AuthScreen() {
                                     },
                                 )
                             },
+                            shape = androidx.compose.foundation.shape.RoundedCornerShape(14.dp),
                             modifier = Modifier.fillMaxWidth(),
                         )
                     }
@@ -172,6 +183,7 @@ fun AuthScreen() {
                         keyboardOptions = KeyboardOptions(keyboardType = KeyboardType.Email, autoCorrectEnabled = false,
                             imeAction = if (m == Mode.Reset) ImeAction.Done else ImeAction.Next),
                         isError = triedSubmit && !emailOk,
+                        shape = androidx.compose.foundation.shape.RoundedCornerShape(14.dp),
                         modifier = Modifier.fillMaxWidth(),
                     )
                     if (m != Mode.Reset) {

@@ -1,4 +1,5 @@
 import { Fragment, useCallback, useEffect, useMemo, useRef, useState } from 'react';
+import { useDismiss } from '../lib/useDismiss.js';
 import { supabase } from '../supabase.js';
 import { useApp } from '../lib/live.js';
 import { useT } from '../lib/i18n.jsx';
@@ -52,10 +53,14 @@ export function ChatList() {
   return (
     <>
       <div className="row between chat-list-head">
-        <h2>{t('chats')}</h2>
-        <div className="row">
-          <button className="btn small" onClick={() => setMode(mode === 'direct' ? null : 'direct')}>{t('newChat')}</button>
-          <button className="btn small primary" onClick={() => setMode(mode === 'group' ? null : 'group')}>{t('newGroup')}</button>
+        <h1 className="page-title">{t('chats')}</h1>
+        <div className="row tight">
+          <button className={`round-btn ${mode === 'group' ? 'on' : ''}`} aria-label={t('newGroup')} title={t('newGroup')} onClick={() => setMode(mode === 'group' ? null : 'group')}>
+            <Icon name="people" size={21} />
+          </button>
+          <button className={`round-btn ${mode === 'direct' ? 'on' : ''}`} aria-label={t('newChat')} title={t('newChat')} onClick={() => setMode(mode === 'direct' ? null : 'direct')}>
+            <Icon name="edit" size={20} />
+          </button>
         </div>
       </div>
 
@@ -77,29 +82,26 @@ export function ChatList() {
             const pic = c.kind === 'group'
               ? { id: null, display_name: c.name, avatar_url: c.avatar_url }
               : { id: c.other_id, display_name: c.other_name, avatar_url: c.other_avatar };
-            const preview = c.last_has_audio ? t('voiceMessage') : c.last_has_image && !c.last_body ? t('photo') : c.last_body || '';
+            const said = c.last_has_audio ? t('voiceMessage') : c.last_has_image && !c.last_body ? t('photo') : c.last_body || '';
+            const preview = said && c.last_sender === me.id && c.last_kind !== 'system' ? `${t('youPrefix')}${said}` : said;
             const unread = Number(c.unread) > 0;
+            const muted = isMuted(c.muted_until);
             return (
-              <a key={c.id} className={`chat-row ${unread ? 'unread' : ''} ${isMuted(c.muted_until) ? 'muted' : ''}`} href={`#/c/${c.id}`}>
-                <Avatar profile={pic} size={46} />
+              <a key={c.id} className={`chat-row ${unread ? 'unread' : ''} ${muted ? 'muted' : ''}`} href={`#/c/${c.id}`}>
+                <Avatar profile={pic} size={56} />
                 <div className="grow">
-                  <div className="row between">
-                    <strong className="ellipsis">
-                      {title} {c.kind === 'direct' && <NameBadges profile={{ is_bot: c.other_is_bot, verified: c.other_verified }} />}
-                    </strong>
-                    <span className="muted small">{t.ago(c.last_message_at)}</span>
-                  </div>
-                  <div className="row between">
-                    <span className="muted small ellipsis">
-                      {c.kind === 'group' ? `${t('membersCount', { n: Number(c.member_count) })} · ` : ''}
-                      {preview}
-                    </span>
-                    <span className="row chat-row-end">
-                      {isMuted(c.muted_until) && <Icon name="bellOff" size={15} className="muted" label={t('mutedChat')} />}
-                      {unread && <span className="count">{t.num(Number(c.unread))}</span>}
-                    </span>
+                  <strong className="ellipsis chat-title">
+                    {title} {c.kind === 'direct' && <NameBadges profile={{ is_bot: c.other_is_bot, verified: c.other_verified }} />}
+                  </strong>
+                  <div className="chat-preview">
+                    <span className="ellipsis">{preview || (c.kind === 'group' ? t('membersCount', { n: Number(c.member_count) }) : '')}</span>
+                    {c.last_message_at && <span className="chat-time"> · {t.ago(c.last_message_at)}</span>}
                   </div>
                 </div>
+                <span className="row chat-row-end">
+                  {muted && <Icon name="bellOff" size={16} className="muted" label={t('mutedChat')} />}
+                  {unread && <span className={`unread-dot ${muted ? 'quiet' : ''}`} aria-label={t('unreadCount', { n: Number(c.unread) })} />}
+                </span>
                 <ChatMenu
                   chatId={c.id}
                   meId={me.id}
@@ -492,19 +494,27 @@ export function ChatView({ chatId }) {
         {shown.length === 0 && <p className="muted center empty">{t('sayHi')}</p>}
         {shown.map((m, i) => {
           const prev = shown[i - 1];
+          const next = shown[i + 1];
+          const timeLine = needsTimeLine(prev, m) ? <p className="chat-time-line">{chatTimeLabel(m.created_at, t)}</p> : null;
           if (m.kind === 'system') {
-            return <p key={m.id} className="chat-event">{m.body}</p>;
+            return <Fragment key={m.id}>{timeLine}<p className="chat-event">{m.body}</p></Fragment>;
           }
           const fromMe = m.sender_id === me.id;
           const sender = memberById[m.sender_id]?.profile;
-          const firstOfRun = !prev || prev.sender_id !== m.sender_id || new Date(m.created_at) - new Date(prev.created_at) > 5 * 60000;
+          // Messages from one person within a few minutes sit together, like the app.
+          const firstOfRun = Boolean(timeLine) || !sameRun(prev, m);
+          const lastOfRun = !sameRun(m, next) || (next && needsTimeLine(m, next));
           return (
             <Fragment key={m.id}>
+              {timeLine}
               <Message
+                first={firstOfRun}
+                last={lastOfRun}
                 m={m}
                 fromMe={fromMe}
                 sender={sender}
                 showSender={chat.kind === 'group' && !fromMe && firstOfRun}
+                showAvatar={!fromMe && lastOfRun}
                 replied={m.reply_to ? byId[m.reply_to] : null}
                 repliedSender={m.reply_to ? memberById[byId[m.reply_to]?.sender_id]?.profile : null}
                 members={memberById}
@@ -526,7 +536,9 @@ export function ChatView({ chatId }) {
           );
         })}
         {typingNames.length > 0 && (
-          <p className="typing">{t('typing', { names: typingNames.join(', ') })}</p>
+          <div className="typing-row" aria-label={t('typing', { names: typingNames.join(', ') })} title={t('typing', { names: typingNames.join(', ') })}>
+            <span className="typing-bubble"><i /><i /><i /></span>
+          </div>
         )}
         <div ref={bottomRef} />
       </div>
@@ -564,9 +576,32 @@ function Body({ text, members }) {
   );
 }
 
-function Message({ m, fromMe, sender, showSender, replied, repliedSender, members, onAction, reacts, meId, onReact }) {
+// Same person, both ordinary messages, less than 5 minutes apart.
+function sameRun(a, b) {
+  return Boolean(a && b && a.kind !== 'system' && b.kind !== 'system' && a.sender_id === b.sender_id &&
+    new Date(b.created_at) - new Date(a.created_at) < 5 * 60000);
+}
+// A centred time between messages after a 20-minute gap or a new day.
+function needsTimeLine(prev, m) {
+  if (!prev) return true;
+  const a = new Date(prev.created_at); const b = new Date(m.created_at);
+  return b - a >= 20 * 60000 || a.toDateString() !== b.toDateString();
+}
+function chatTimeLabel(iso, t) {
+  const d = new Date(iso);
+  const time = d.toLocaleTimeString([], { hour: 'numeric', minute: '2-digit' });
+  const today = new Date();
+  const yesterday = new Date(Date.now() - 86400000);
+  if (d.toDateString() === today.toDateString()) return t('todayAt', { time });
+  if (d.toDateString() === yesterday.toDateString()) return t('yesterdayAt', { time });
+  if (today - d < 6 * 86400000) return `${d.toLocaleDateString([], { weekday: 'short' })} ${time}`;
+  return d.toLocaleDateString([], { day: 'numeric', month: 'short', year: d.getFullYear() === today.getFullYear() ? undefined : 'numeric' }) + ` ${time}`;
+}
+
+function Message({ m, fromMe, sender, showSender, showAvatar, first, last, replied, repliedSender, members, onAction, reacts, meId, onReact }) {
   const t = useT();
   const [menu, setMenu] = useState(false);
+  const menuRef = useDismiss(menu, useCallback(() => setMenu(false), []));
   const deleted = Boolean(m.deleted_at);
   const myReact = reacts?.find((r) => r.profile_id === meId)?.emoji;
   // group the reactions: 👍 2 ❤️ 1, with who reacted in the tooltip
@@ -574,15 +609,19 @@ function Message({ m, fromMe, sender, showSender, replied, repliedSender, member
   for (const r of reacts || []) (groups[r.emoji] ||= []).push(members[r.profile_id]?.profile?.display_name || '');
 
   return (
-    <div className={`msg-row ${fromMe ? 'mine' : ''}`}>
-      {!fromMe && <span className="msg-avatar">{showSender && sender ? <a href={`#/u/${encodeURIComponent(sender.username)}`}><Avatar profile={sender} size={28} /></a> : null}</span>}
-      <div className="msg-col">
+    <div className={`msg-row ${fromMe ? 'mine' : ''} ${first ? 'first' : ''} ${last ? 'last' : ''}`}>
+      {!fromMe && <span className="msg-avatar">{showAvatar && sender ? <a href={`#/u/${encodeURIComponent(sender.username)}`}><Avatar profile={sender} size={28} /></a> : null}</span>}
+      <div className="msg-col" ref={menuRef}>
         {showSender && (
           <span className="msg-sender">
             {sender ? <a href={`#/u/${encodeURIComponent(sender.username)}`}>{sender.display_name}</a> : t('deletedUser')} <NameBadges profile={sender} />
           </span>
         )}
-        <div className={`bubble ${deleted ? 'deleted' : ''}`} onClick={() => !deleted && setMenu(!menu)}>
+        <div
+          className={`bubble ${deleted ? 'deleted' : ''} ${!m.body && m.image_url && !replied ? 'photo-only' : ''}`}
+          title={new Date(m.created_at).toLocaleString([], { weekday: 'short', hour: 'numeric', minute: '2-digit' })}
+          onClick={() => !deleted && setMenu(!menu)}
+        >
           {replied && (
             <div className="quote">
               <strong>{repliedSender?.display_name || ''}</strong>
@@ -599,10 +638,13 @@ function Message({ m, fromMe, sender, showSender, replied, repliedSender, member
               {m.body && <span className="msg-text"><Body text={m.body} members={members} /></span>}
             </>
           )}
-          <span className="msg-time">
-            {m.edited_at && !deleted ? `${t('edited')} · ` : ''}
-            {new Date(m.created_at).toLocaleTimeString([], { hour: 'numeric', minute: '2-digit' })}
-          </span>
+          {menu && !deleted && (
+            <span className="msg-time">
+              {m.edited_at ? `${t('edited')} · ` : ''}
+              {new Date(m.created_at).toLocaleTimeString([], { hour: 'numeric', minute: '2-digit' })}
+            </span>
+          )}
+          {!menu && m.edited_at && !deleted && <span className="msg-time">{t('edited')}</span>}
         </div>
         {!deleted && Object.keys(groups).length > 0 && (
           <div className="msg-reacts">
@@ -614,7 +656,7 @@ function Message({ m, fromMe, sender, showSender, replied, repliedSender, member
           </div>
         )}
         {menu && (
-          <div className="msg-actions" onMouseLeave={() => setMenu(false)}>
+          <div className="msg-actions">
             <div className="msg-react-pick">
               {REACTIONS.map(([key, emoji]) => (
                 <button key={key} className={myReact === key ? 'on' : ''} aria-label={t(`r_${key}`)} onClick={() => { setMenu(false); onReact(key); }}>

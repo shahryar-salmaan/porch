@@ -24,6 +24,7 @@ import androidx.compose.ui.unit.sp
 val PorchOrange = Color(0xFFE2683A)
 val LikeRed = Color(0xFFFF3040)
 val RepostGreen = Color(0xFF00BA7C)
+val UnreadBlue = Color(0xFF0A84FF)
 
 private val Light = lightColorScheme(
     primary = Color(0xFF0F0F10),
@@ -96,7 +97,7 @@ private val Dark = darkColorScheme(
 )
 
 private val PorchShapes = Shapes(
-    extraSmall = RoundedCornerShape(6.dp),
+    extraSmall = RoundedCornerShape(12.dp), // menus, text fields, snackbars
     small = RoundedCornerShape(10.dp),
     medium = RoundedCornerShape(16.dp),
     large = RoundedCornerShape(24.dp),

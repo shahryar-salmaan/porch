@@ -65,6 +65,9 @@ object ChatHeads {
 
     fun canDraw(context: Context): Boolean = Settings.canDrawOverlays(context)
 
+    /** Porch's own heads are switched on and allowed (then Android bubbles are left out). */
+    fun active(context: Context): Boolean = enabled(context) && canDraw(context)
+
     fun permissionIntent(context: Context): Intent =
         Intent(Settings.ACTION_MANAGE_OVERLAY_PERMISSION, Uri.parse("package:${context.packageName}"))
 
@@ -271,8 +274,8 @@ class ChatHeadService : Service() {
     }
 
     private fun openChat(chatId: String) {
-        val i = Intent(Intent.ACTION_VIEW, Notifier.deepLink("c/$chatId"), this, MainActivity::class.java)
-            .addFlags(Intent.FLAG_ACTIVITY_NEW_TASK or Intent.FLAG_ACTIVITY_CLEAR_TOP)
+        val i = Intent(Intent.ACTION_VIEW, Notifier.deepLink("c/$chatId"), this, com.porch.app.FloatingChatActivity::class.java)
+            .addFlags(Intent.FLAG_ACTIVITY_NEW_TASK or Intent.FLAG_ACTIVITY_MULTIPLE_TASK)
         runCatching { startActivity(i) }
         Notifier.clearChat(this, chatId)
         stopSelf()

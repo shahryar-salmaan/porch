@@ -60,6 +60,10 @@ object AppState {
     /** Goes up whenever something changes in the database that screens may show. */
     private val _version = MutableStateFlow(0)
     val version: StateFlow<Int> = _version.asStateFlow()
+    /** Goes up only when someone writes a new post (for the feed's "New posts" pill). */
+    val newPosts = MutableStateFlow(0)
+    /** profile id -> status ("online", "away", "dnd", "playing") for people active in the last minute. */
+    val activeNow = MutableStateFlow<Map<String, String>>(emptyMap())
     private val _chatVersion = MutableStateFlow(0)
     val chatVersion: StateFlow<Int> = _chatVersion.asStateFlow()
 
@@ -67,6 +71,9 @@ object AppState {
     val messages = MutableSharedFlow<String>(extraBufferCapacity = 8)
 
     val me: Me? get() = (status.value as? AppStatus.SignedIn)?.me
+
+    /** Only for screenshot tests: pretend someone is signed in, without a server. */
+    fun showForTests(status: AppStatus) { _status.value = status }
 
     private var started = false
     private var liveJob: Job? = null
@@ -185,6 +192,8 @@ object AppState {
         )
         liveJob = scope.launch {
             general.debounce(500).onEach { bump(); refreshCounters() }.launchIn(this)
+            channel.postgresChangeFlow<PostgresAction.Insert>(schema = "public") { table = "posts" }
+                .debounce(800).onEach { newPosts.value++ }.launchIn(this)
             chats.debounce(250).onEach { bumpChats(); refreshCounters() }.launchIn(this)
             runCatching { channel.subscribe() }.onFailure { Log.w("Porch", "live updates unavailable", it) }
             // While Porch is on screen, tell friends you're around (every 25 seconds, like the website).
@@ -194,6 +203,7 @@ object AppState {
                     if (active != null && !active.isPage && com.porch.app.notify.ChatHeads.appVisible) {
                         runCatching { Repo.savePresence(active) }
                     }
+                    if (com.porch.app.notify.ChatHeads.appVisible) runCatching { activeNow.value = Repo.activeNow() }
                     kotlinx.coroutines.delay(25_000)
                 }
             }

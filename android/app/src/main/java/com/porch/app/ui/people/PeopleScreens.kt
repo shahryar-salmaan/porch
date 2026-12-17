@@ -1,5 +1,25 @@
 package com.porch.app.ui.people
 
+import androidx.compose.ui.unit.sp
+import com.porch.app.ui.components.shimmer
+import androidx.compose.foundation.layout.height
+import androidx.compose.foundation.layout.Box
+import androidx.compose.ui.text.withStyle
+import androidx.compose.ui.text.font.FontWeight
+import androidx.compose.foundation.layout.offset
+import androidx.compose.foundation.background
+import androidx.compose.ui.draw.clip
+import androidx.compose.foundation.shape.CircleShape
+import androidx.compose.ui.graphics.Color
+import androidx.compose.material.icons.filled.Notifications
+import androidx.compose.material.icons.filled.Sell
+import androidx.compose.material.icons.filled.Groups
+import androidx.compose.material.icons.filled.Verified
+import androidx.compose.material.icons.filled.AlternateEmail
+import androidx.compose.material.icons.filled.PersonAdd
+import androidx.compose.material.icons.filled.Repeat
+import androidx.compose.material.icons.filled.ChatBubble
+import androidx.compose.material.icons.filled.Favorite
 import androidx.compose.material3.Button
 import androidx.compose.material3.OutlinedButton
 
@@ -69,6 +89,7 @@ import androidx.compose.ui.graphics.vector.ImageVector
 import androidx.compose.ui.text.input.ImeAction
 import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.dp
+import com.porch.app.ui.components.PorchTopBar
 import com.porch.app.PorchApp
 import com.porch.app.data.AppState
 import com.porch.app.data.Errors
@@ -134,21 +155,19 @@ fun SearchScreen(onOpenProfile: (String) -> Unit, onOpenPost: (Long) -> Unit, on
         }
     }
 
-    Scaffold(topBar = { TopAppBar(title = { Text("Search") }) }) { pad ->
+    Scaffold(topBar = { PorchTopBar(title = { Text("Search") }, big = true) }) { pad ->
         Column(Modifier.padding(pad).fillMaxSize()) {
-            OutlinedTextField(
-                value = query, onValueChange = { query = it.take(80) },
-                placeholder = { Text("Search Porch") },
-                leadingIcon = { Icon(Icons.Filled.Search, null) },
-                trailingIcon = { if (query.isNotEmpty()) IconButton(onClick = { query = "" }) { Icon(Icons.Filled.Close, "Clear") } },
-                singleLine = true,
-                shape = MaterialTheme.shapes.extraLarge,
-                keyboardOptions = KeyboardOptions(imeAction = ImeAction.Search),
-                keyboardActions = KeyboardActions(onSearch = { remember(query) }),
-                modifier = Modifier.fillMaxWidth().padding(horizontal = Space.lg, vertical = Space.sm),
+            com.porch.app.ui.components.SearchField(
+                query, { query = it.take(80) }, "Search Porch",
+                Modifier.fillMaxWidth().padding(horizontal = Space.lg, vertical = Space.xs),
+                onSearch = { remember(query) },
             )
-            LazyRow(contentPadding = PaddingValues(horizontal = Space.lg), horizontalArrangement = Arrangement.spacedBy(Space.sm)) {
-                items(searchKinds) { (k, label) -> FilterChip(selected = kind == k, onClick = { kind = k }, label = { Text(label) }) }
+            com.porch.app.ui.components.PillTabs(searchKinds.map { it.second }, searchKinds.indexOfFirst { it.first == kind }, { kind = searchKinds[it].first })
+            // a thin line while searching, instead of a spinner jumping around
+            Box(Modifier.fillMaxWidth().height(2.dp)) {
+                androidx.compose.animation.AnimatedVisibility(loading, enter = androidx.compose.animation.fadeIn(), exit = androidx.compose.animation.fadeOut()) {
+                    androidx.compose.material3.LinearProgressIndicator(Modifier.fillMaxWidth().height(2.dp))
+                }
             }
             when {
                 query.isBlank() -> {
@@ -171,7 +190,7 @@ fun SearchScreen(onOpenProfile: (String) -> Unit, onOpenPost: (Long) -> Unit, on
                     }
                 }
                 error != null && results == null -> ErrorState(error!!) { val q = query; query = ""; query = q }
-                results == null -> Loading()
+                results == null -> Column { repeat(6) { NotificationSkeleton() } }
                 results!!.isEmpty() -> EmptyState(Icons.Filled.Search, "No results", "Try different words or another filter.")
                 else -> LazyColumn(contentPadding = PaddingValues(bottom = 96.dp)) {
                     items(results!!, key = { it.kind + it.id }) { r -> SearchRow(r) { open(r) } }
@@ -185,7 +204,6 @@ fun SearchScreen(onOpenProfile: (String) -> Unit, onOpenPost: (Long) -> Unit, on
                     }
                 }
             }
-            if (loading && results != null) SmallLoading()
         }
     }
 }
@@ -257,22 +275,19 @@ fun FriendsScreen(onOpenProfile: (String) -> Unit, onFindPeople: () -> Unit) {
     val friends = rows.orEmpty().filter { it.relation == "friends" }
 
     Scaffold(topBar = {
-        TopAppBar(title = { Text("Friends") }, actions = {
+        PorchTopBar(title = { Text("Friends") }, big = true, actions = {
             IconButton(onClick = onFindPeople) { Icon(Icons.Outlined.PersonAdd, "Find people") }
         })
     }) { pad ->
         Column(Modifier.padding(pad).fillMaxSize()) {
-            SecondaryTabRow(selectedTabIndex = tab) {
-                Tab(selected = tab == 0, onClick = { tab = 0 }, text = {
-                    BadgedBox(badge = { if (incoming.isNotEmpty()) Badge { Text("${incoming.size}") } }) { Text("Requests") }
-                })
-                Tab(selected = tab == 1, onClick = { tab = 1 }, text = { Text("Friends (${friends.size})") })
-                Tab(selected = tab == 2, onClick = { tab = 2 }, text = { Text("Sent") })
-            }
+            com.porch.app.ui.components.PillTabs(
+                listOf("Requests", if (friends.isEmpty()) "Friends" else "Friends · ${friends.size}", "Sent"), tab, { tab = it },
+                badges = listOf(incoming.size, 0, 0),
+            )
             PullToRefreshBox(isRefreshing = refreshing, onRefresh = { refreshing = true; scope.launch { load() } }, modifier = Modifier.fillMaxSize()) {
                 when {
                     error != null && rows == null -> ErrorState(error!!) { scope.launch { load() } }
-                    rows == null -> Loading()
+                    rows == null -> Column { repeat(6) { NotificationSkeleton() } }
                     else -> {
                         val list = when (tab) { 0 -> incoming; 1 -> friends; else -> outgoing }
                         LazyColumn(Modifier.fillMaxSize(), contentPadding = PaddingValues(bottom = 96.dp)) {
@@ -285,7 +300,24 @@ fun FriendsScreen(onOpenProfile: (String) -> Unit, onFindPeople: () -> Unit) {
                             }
                             items(list, key = { it.id }) { f ->
                                 val isBusy = busy[f.id] == true
-                                ListItem(
+                                if (f.relation == "incoming") Row(
+                                    Modifier.animateItem().fillMaxWidth().clickable { onOpenProfile(f.username) }.padding(horizontal = Space.lg, vertical = 10.dp),
+                                    verticalAlignment = Alignment.CenterVertically,
+                                ) {
+                                    Avatar(f.avatarUrl, f.displayName, 64.dp)
+                                    Spacer(Modifier.width(Space.md))
+                                    Column(Modifier.weight(1f)) {
+                                        NameLine(f.displayName, f.verified, f.isBot, style = MaterialTheme.typography.titleSmall.copy(fontSize = 16.sp))
+                                        Text("@${f.username}", style = MaterialTheme.typography.bodySmall, color = MaterialTheme.colorScheme.onSurfaceVariant, maxLines = 1)
+                                        Spacer(Modifier.height(Space.sm))
+                                        Row(horizontalArrangement = Arrangement.spacedBy(Space.sm)) {
+                                            com.porch.app.ui.components.ProfileButton("Confirm", { act(f.id) { Repo.respondFriendRequest(f.id, true) } },
+                                                Modifier.weight(1f), primary = true, enabled = !isBusy)
+                                            com.porch.app.ui.components.ProfileButton("Delete", { act(f.id) { Repo.respondFriendRequest(f.id, false) } },
+                                                Modifier.weight(1f), enabled = !isBusy)
+                                        }
+                                    }
+                                } else ListItem(
                                     modifier = Modifier.clickable { onOpenProfile(f.username) },
                                     leadingContent = { Avatar(f.avatarUrl, f.displayName, 48.dp) },
                                     headlineContent = { NameLine(f.displayName, f.verified, f.isBot) },
@@ -316,7 +348,7 @@ fun FriendsScreen(onOpenProfile: (String) -> Unit, onFindPeople: () -> Unit) {
 }
 
 private fun notificationText(n: NotificationRow): String = when (n.kind) {
-    "like" -> "liked your post"
+    "like" -> "loved your post"
     "comment" -> "commented on your post"
     "repost" -> "shared your post"
     "friend_request" -> "sent you a friend request"
@@ -333,17 +365,6 @@ private fun notificationText(n: NotificationRow): String = when (n.kind) {
     else -> "sent you a notification"
 }
 
-private fun notificationIcon(kind: String): ImageVector = when (kind) {
-    "like" -> Icons.Outlined.Favorite
-    "comment" -> Icons.Outlined.ChatBubbleOutline
-    "repost" -> Icons.Outlined.Repeat
-    "friend_request", "friend_accept", "follow" -> Icons.Outlined.PersonAdd
-    "mention" -> Icons.Outlined.AlternateEmail
-    "verified", "verify_declined" -> Icons.Outlined.Verified
-    "group_approved" -> Icons.Outlined.Groups
-    "tag", "tag_request" -> Icons.Outlined.Sell
-    else -> Icons.Outlined.Notifications
-}
 
 @Composable
 fun NotificationsScreen(
@@ -373,7 +394,7 @@ fun NotificationsScreen(
     LaunchedEffect(version) { load() }
 
     Scaffold(topBar = {
-        TopAppBar(
+        PorchTopBar(
             title = { Text("Notifications") },
             navigationIcon = { com.porch.app.ui.components.BackButton(onBack) },
             actions = {
@@ -386,62 +407,40 @@ fun NotificationsScreen(
         PullToRefreshBox(isRefreshing = refreshing, onRefresh = { refreshing = true; scope.launch { load() } }, modifier = Modifier.padding(pad).fillMaxSize()) {
             when {
                 error != null && rows == null -> ErrorState(error!!) { scope.launch { load() } }
-                rows == null -> Loading()
+                rows == null -> Column { repeat(6) { NotificationSkeleton() } }
                 rows!!.isEmpty() -> EmptyState(Icons.Outlined.Notifications, "You're all caught up", "Likes, comments, mentions and friend requests show up here.")
-                else -> LazyColumn(Modifier.fillMaxSize()) {
-                    items(rows!!, key = { it.id }) { n ->
-                        val actorName = n.actor?.displayName ?: "Someone"
-                        val system = n.kind == "verified" || n.kind == "verify_declined"
-                        ListItem(
-                            colors = ListItemDefaults.colors(
-                                containerColor = if (n.read) MaterialTheme.colorScheme.surface else MaterialTheme.colorScheme.secondaryContainer.copy(alpha = 0.35f),
-                            ),
-                            modifier = Modifier.clickable {
-                                when {
-                                    n.chatId != null -> onOpenChat(n.chatId)
-                                    n.postId != null -> onOpenPost(n.postId)
-                                    n.kind == "friend_request" -> onOpenFriends()
-                                    system -> onOpenSettings()
-                                    n.actor != null -> onOpenProfile(n.actor.username)
-                                }
-                            },
-                            leadingContent = {
-                                BadgedBox(badge = {
-                                    Icon(notificationIcon(n.kind), null, Modifier.size(18.dp), tint = MaterialTheme.colorScheme.primary)
-                                }) { Avatar(n.actor?.avatarUrl, actorName, 44.dp) }
-                            },
-                            headlineContent = {
-                                Text(if (system) notificationText(n) else "$actorName ${notificationText(n)}", maxLines = 3)
-                            },
-                            supportingContent = {
-                                Column {
-                                    n.post?.body?.takeIf { it.isNotBlank() }?.let {
-                                        Text("“$it”", maxLines = 2, overflow = TextOverflow.Ellipsis, color = MaterialTheme.colorScheme.onSurfaceVariant)
+                else -> LazyColumn(Modifier.fillMaxSize(), contentPadding = PaddingValues(bottom = Space.xl)) {
+                    val (fresh, older) = rows!!.partition { !it.read }
+                    listOf("New" to fresh, "Earlier" to older).forEach { (label, list) ->
+                        if (list.isNotEmpty()) item(key = "h-$label") {
+                            Text(label, style = MaterialTheme.typography.titleMedium.copy(fontWeight = FontWeight.Bold),
+                                modifier = Modifier.padding(start = Space.lg, end = Space.lg, top = Space.lg, bottom = Space.xs))
+                        }
+                        items(list, key = { it.id }) { n ->
+                            NotificationItem(
+                                n, Modifier.animateItem(),
+                                onClick = {
+                                    val system = n.kind == "verified" || n.kind == "verify_declined"
+                                    when {
+                                        n.chatId != null -> onOpenChat(n.chatId)
+                                        n.postId != null -> onOpenPost(n.postId)
+                                        n.kind == "friend_request" -> onOpenFriends()
+                                        system -> onOpenSettings()
+                                        n.actor != null -> onOpenProfile(n.actor.username)
                                     }
-                                    Text(timeAgo(n.createdAt), style = MaterialTheme.typography.labelSmall)
-                                    // Tags: show it on your profile, or take your name off the post.
-                                    if ((n.kind == "tag" || n.kind == "tag_request") && n.postId != null) {
-                                        Row(horizontalArrangement = Arrangement.spacedBy(Space.sm), modifier = Modifier.padding(top = Space.xs)) {
-                                            if (n.kind == "tag_request") Button(onClick = {
-                                                scope.launch {
-                                                    attempt { Repo.respondTag(n.postId, true) }
-                                                        .onSuccess { AppState.toast("It now shows on your profile"); load() }
-                                                        .onFailure { AppState.toast(Errors.message(it)) }
-                                                }
-                                            }) { Text("Show on profile") }
-                                            OutlinedButton(onClick = {
-                                                scope.launch {
-                                                    attempt { Repo.respondTag(n.postId, false); Repo.deleteNotification(n.id) }
-                                                        .onSuccess { AppState.toast("Tag removed"); load() }
-                                                        .onFailure { AppState.toast(Errors.message(it)) }
-                                                }
-                                            }) { Text("Remove tag") }
-                                        }
+                                },
+                                onOpenActor = { n.actor?.let { onOpenProfile(it.username) } },
+                                onTag = { keep ->
+                                    scope.launch {
+                                        attempt {
+                                            Repo.respondTag(n.postId!!, keep)
+                                            if (!keep) Repo.deleteNotification(n.id)
+                                        }.onSuccess { AppState.toast(if (keep) "It now shows on your profile" else "Tag removed"); load() }
+                                            .onFailure { AppState.toast(Errors.message(it)) }
                                     }
-                                }
-                            },
-                        )
-                        HorizontalDivider()
+                                },
+                            )
+                        }
                     }
                 }
             }
@@ -449,3 +448,77 @@ fun NotificationsScreen(
     }
 }
 
+/** One notification: their photo with a small coloured sign, "Name did this. 2h", and a dot when new. */
+@Composable
+fun NotificationItem(n: NotificationRow, modifier: Modifier, onClick: () -> Unit, onOpenActor: () -> Unit, onTag: (Boolean) -> Unit) {
+    val actorName = n.actor?.displayName ?: "Someone"
+    val system = n.kind == "verified" || n.kind == "verify_declined"
+    val (sign, signColor) = notificationSign(n.kind)
+    Row(
+        modifier.fillMaxWidth().clickable(onClick = onClick).padding(horizontal = Space.lg, vertical = 10.dp),
+        verticalAlignment = Alignment.Top,
+    ) {
+        Box {
+            Box(Modifier.clip(CircleShape).clickable(onClick = onOpenActor)) { Avatar(n.actor?.avatarUrl, actorName, 48.dp) }
+            Box(
+                Modifier.align(Alignment.BottomEnd).offset(x = 4.dp, y = 4.dp).size(22.dp)
+                    .background(MaterialTheme.colorScheme.background, CircleShape).padding(2.dp)
+                    .background(signColor, CircleShape),
+                contentAlignment = Alignment.Center,
+            ) { Icon(sign, null, Modifier.size(11.dp), tint = Color.White) }
+        }
+        Spacer(Modifier.width(Space.md))
+        Column(Modifier.weight(1f).padding(top = 2.dp)) {
+            Text(
+                androidx.compose.ui.text.buildAnnotatedString {
+                    if (!system) {
+                        withStyle(androidx.compose.ui.text.SpanStyle(fontWeight = FontWeight.Bold)) { append(actorName) }
+                        append(" ")
+                    }
+                    append(notificationText(n))
+                    withStyle(androidx.compose.ui.text.SpanStyle(color = MaterialTheme.colorScheme.onSurfaceVariant)) { append("  " + timeAgo(n.createdAt)) }
+                },
+                style = MaterialTheme.typography.bodyMedium, maxLines = 3, overflow = TextOverflow.Ellipsis,
+            )
+            n.post?.body?.takeIf { it.isNotBlank() }?.let {
+                Text(it, maxLines = 1, overflow = TextOverflow.Ellipsis, style = MaterialTheme.typography.bodySmall,
+                    color = MaterialTheme.colorScheme.onSurfaceVariant, modifier = Modifier.padding(top = 2.dp))
+            }
+            // Tags: show it on your profile, or take your name off the post.
+            if ((n.kind == "tag" || n.kind == "tag_request") && n.postId != null) {
+                Row(horizontalArrangement = Arrangement.spacedBy(Space.sm), modifier = Modifier.padding(top = Space.sm)) {
+                    if (n.kind == "tag_request") com.porch.app.ui.components.ProfileButton("Show on profile", { onTag(true) }, primary = true)
+                    com.porch.app.ui.components.ProfileButton("Remove tag", { onTag(false) })
+                }
+            }
+        }
+        if (!n.read) Box(Modifier.padding(start = Space.sm, top = 18.dp).size(8.dp).background(com.porch.app.ui.theme.UnreadBlue, CircleShape))
+    }
+}
+
+/** The small sign on a notification's photo, and its colour. */
+private fun notificationSign(kind: String): Pair<ImageVector, Color> = when (kind) {
+    "like" -> Icons.Filled.Favorite to Color(0xFFFF3040)
+    "comment" -> Icons.Filled.ChatBubble to Color(0xFF0A84FF)
+    "repost" -> Icons.Filled.Repeat to Color(0xFF00BA7C)
+    "friend_request", "friend_accept", "follow" -> Icons.Filled.PersonAdd to Color(0xFF7C4DFF)
+    "mention" -> Icons.Filled.AlternateEmail to Color(0xFF0A84FF)
+    "verified", "verify_declined" -> Icons.Filled.Verified to Color(0xFF1D9BF0)
+    "group_approved" -> Icons.Filled.Groups to Color(0xFFE2683A)
+    "tag", "tag_request" -> Icons.Filled.Sell to Color(0xFFE2683A)
+    else -> Icons.Filled.Notifications to Color(0xFF6B6B70)
+}
+
+
+@Composable
+private fun NotificationSkeleton() {
+    Row(Modifier.fillMaxWidth().padding(horizontal = Space.lg, vertical = 10.dp), verticalAlignment = Alignment.CenterVertically) {
+        Box(Modifier.size(48.dp).clip(CircleShape).shimmer())
+        Spacer(Modifier.width(Space.md))
+        Column {
+            Box(Modifier.size(220.dp, 12.dp).clip(androidx.compose.foundation.shape.RoundedCornerShape(6.dp)).shimmer())
+            Spacer(Modifier.height(8.dp))
+            Box(Modifier.size(140.dp, 10.dp).clip(androidx.compose.foundation.shape.RoundedCornerShape(6.dp)).shimmer())
+        }
+    }
+}

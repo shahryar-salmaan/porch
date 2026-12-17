@@ -1,5 +1,28 @@
 package com.porch.app.ui
 
+import androidx.compose.animation.core.MutableTransitionState
+import androidx.compose.animation.core.FastOutLinearInEasing
+import androidx.compose.animation.core.FastOutSlowInEasing
+import androidx.compose.animation.core.tween
+import androidx.compose.animation.core.LinearOutSlowInEasing
+import androidx.compose.animation.core.EaseOutCubic
+import androidx.compose.animation.slideInVertically
+import androidx.compose.animation.slideOutVertically
+import androidx.compose.foundation.layout.WindowInsets
+import androidx.compose.foundation.layout.asPaddingValues
+import androidx.compose.foundation.layout.consumeWindowInsets
+import androidx.compose.foundation.layout.navigationBars
+import androidx.compose.foundation.layout.offset
+import androidx.compose.foundation.layout.size
+import androidx.compose.material.icons.outlined.FavoriteBorder
+import androidx.compose.ui.unit.Dp
+import androidx.compose.ui.unit.dp
+import androidx.navigation.NavBackStackEntry
+import com.porch.app.ui.components.CountBadge
+import com.porch.app.ui.components.NavTab
+import com.porch.app.ui.components.PorchTabBar
+import com.porch.app.ui.components.TabBarHeight
+import kotlinx.coroutines.flow.MutableSharedFlow
 import android.Manifest
 import android.net.Uri
 import android.os.Build
@@ -107,6 +130,9 @@ import kotlinx.coroutines.launch
 /** A porch:// link waiting to be opened (from a notification or another app). */
 object PendingLink { val uri = MutableStateFlow<Uri?>(null) }
 
+/** Tapping the tab you're already on: that screen scrolls back to the top (or refreshes). */
+object TabReselect { val events = MutableSharedFlow<Any>(extraBufferCapacity = 4) }
+
 private data class Tab(val route: Any, val label: String, val icon: ImageVector, val selectedIcon: ImageVector)
 
 private val tabs = listOf(
@@ -170,7 +196,7 @@ fun MainScreen() {
     val snackbar = remember { SnackbarHostState() }
     val entry by nav.currentBackStackEntryAsState()
     val dest = entry?.destination
-    val onTab = tabs.any { t -> dest?.hasRoute(t.route::class) == true }
+    val onTab = dest == null || tabs.any { t -> dest.hasRoute(t.route::class) }
     val unreadChats by AppState.unreadChats.collectAsState()
     val requests by AppState.incomingRequests.collectAsState()
     val unreadNotes by AppState.unreadNotifications.collectAsState()
@@ -213,56 +239,80 @@ fun MainScreen() {
     Scaffold(
         snackbarHost = { SnackbarHost(snackbar) },
         bottomBar = {
-            AnimatedVisibility(onTab, enter = fadeIn(), exit = fadeOut()) {
-                NavigationBar {
-                    tabs.forEach { t ->
-                        val selected = dest?.hasRoute(t.route::class) == true
-                        val badge = when (t.route) { ChatsRoute -> unreadChats; FriendsRoute -> requests; else -> 0 }
-                        NavigationBarItem(
-                            selected = selected,
-                            onClick = { nav.goTab(t.route) },
-                            icon = {
-                                BadgedBox(badge = { if (badge > 0) Badge { Text(if (badge > 99) "99+" else "$badge") } }) {
-                                    Icon(if (selected) t.selectedIcon else t.icon, contentDescription = t.label)
-                                }
-                            },
-                            label = { Text(t.label) },
-                        )
-                    }
-                }
+            // Slides away (instead of fading) when a screen opens on top, so nothing jumps.
+            // Starts visible, so it doesn't slide in when the app opens.
+            val barState = remember { MutableTransitionState(true) }
+            barState.targetState = onTab
+            AnimatedVisibility(
+                barState,
+                enter = slideInVertically(tween(260, easing = FastOutSlowInEasing)) { it },
+                exit = slideOutVertically(tween(200, easing = FastOutLinearInEasing)) { it },
+            ) {
+                val current = if (dest == null) HomeRoute else tabs.firstOrNull { t -> dest.hasRoute(t.route::class) }?.route
+                PorchTabBar(
+                    tabs.map { t ->
+                        NavTab(t.route, t.label, t.icon, t.selectedIcon, when (t.route) { ChatsRoute -> unreadChats; FriendsRoute -> requests; else -> 0 })
+                    },
+                    selected = current,
+                    avatarFor = MeRoute,
+                    onSelect = { t ->
+                        if (t.key == current) TabReselect.events.tryEmit(t.key) else nav.goTab(t.key)
+                    },
+                )
             }
         },
-    ) { pad ->
+    ) { _ ->  // each tab page keeps its own room for the tab bar (see TabPage)
         val back: () -> Unit = { if (!nav.popBackStack()) nav.goTab(HomeRoute) }
         val profile: (String) -> Unit = { nav.navigate(ProfileRoute(it)) }
         val post: (Long) -> Unit = { nav.navigate(PostRoute(it)) }
         val chat: (String) -> Unit = { nav.navigate(ChatRoute(it)) { launchSingleTop = true } }
         val group: (String) -> Unit = { nav.navigate(GroupRoute(it)) }
+        // The bottom bar's space is kept by each tab screen itself, so opening a screen
+        // on top never makes the page underneath jump while the bar slides away.
+        val tabPad = TabBarHeight + 0.5.dp + WindowInsets.navigationBars.asPaddingValues().calculateBottomPadding()
         NavHost(
             nav, startDestination = HomeRoute,
-            modifier = Modifier.padding(bottom = if (onTab) pad.calculateBottomPadding() else androidx.compose.ui.unit.Dp(0f)),
-            enterTransition = { fadeIn() + slideInHorizontally { it / 12 } },
-            exitTransition = { fadeOut() },
-            popEnterTransition = { fadeIn() },
-            popExitTransition = { fadeOut() + slideOutHorizontally { it / 12 } },
+            // Material "shared axis": the old screen steps aside and fades out quickly, then the
+            // new one slides a short way in and fades up, so the two never show through each other.
+            enterTransition = {
+                if (initialState.isTab() && targetState.isTab()) fadeIn(tween(200, delayMillis = 60))
+                else slideInHorizontally(tween(300, easing = EaseOutCubic)) { (it * 0.08f).toInt() } +
+                    fadeIn(tween(210, delayMillis = 90, easing = LinearOutSlowInEasing))
+            },
+            exitTransition = {
+                if (initialState.isTab() && targetState.isTab()) fadeOut(tween(80))
+                else slideOutHorizontally(tween(300, easing = EaseOutCubic)) { -(it * 0.08f).toInt() } +
+                    fadeOut(tween(90, easing = FastOutLinearInEasing))
+            },
+            popEnterTransition = {
+                if (initialState.isTab() && targetState.isTab()) fadeIn(tween(200, delayMillis = 60))
+                else slideInHorizontally(tween(300, easing = EaseOutCubic)) { -(it * 0.08f).toInt() } +
+                    fadeIn(tween(210, delayMillis = 90, easing = LinearOutSlowInEasing))
+            },
+            popExitTransition = {
+                if (initialState.isTab() && targetState.isTab()) fadeOut(tween(80))
+                else slideOutHorizontally(tween(300, easing = EaseOutCubic)) { (it * 0.08f).toInt() } +
+                    fadeOut(tween(90, easing = FastOutLinearInEasing))
+            },
         ) {
-            composable<HomeRoute> {
+            composable<HomeRoute> { TabPage(tabPad) {
                 FeedScreen(profile, post, onCompose = { nav.navigate(ComposeRoute()) }, topBarActions = {
                     IconButton(onClick = { nav.navigate(NotificationsRoute) }) {
-                        BadgedBox(badge = { if (unreadNotes > 0) Badge { Text(if (unreadNotes > 99) "99+" else "$unreadNotes") } }) {
-                            Icon(Icons.Outlined.Notifications, "Notifications")
+                        Box {
+                            Icon(Icons.Outlined.Notifications, "Notifications" + if (unreadNotes > 0) ", $unreadNotes new" else "", Modifier.size(26.dp))
+                            if (unreadNotes > 0) CountBadge(unreadNotes, Modifier.align(Alignment.TopEnd).offset(x = 8.dp, y = (-6).dp))
                         }
                     }
                 })
-            }
-            composable<SearchRoute> { SearchScreen(profile, post, group) }
-            composable<FriendsRoute> { FriendsScreen(profile, onFindPeople = { nav.goTab(SearchRoute) }) }
-            composable<ChatsRoute> { ChatsScreen(chat, onNewChat = { nav.navigate(NewChatRoute) }) }
-            composable<MeRoute> {
+            } }
+            composable<SearchRoute> { TabPage(tabPad) { SearchScreen(profile, post, group) } }
+            composable<FriendsRoute> { TabPage(tabPad) { FriendsScreen(profile, onFindPeople = { nav.goTab(SearchRoute) }) } }
+            composable<ChatsRoute> { TabPage(tabPad) { ChatsScreen(chat, onNewChat = { nav.navigate(NewChatRoute) }) } }
+            composable<MeRoute> { TabPage(tabPad) {
                 MeScreen(profile, post, onEditProfile = { nav.navigate(EditProfileRoute) },
                     onOpenSettings = { s -> nav.navigate(if (s == null) SettingsRoute else SettingsSectionRoute(s)) },
                     onOpenGroups = { nav.navigate(GroupsRoute) }, onOpenNotifications = { nav.navigate(NotificationsRoute) })
-            }
+            } }
             composable<ProfileRoute> {
                 val r = it.toRoute<ProfileRoute>()
                 ProfileScreen(r.username, back, profile, post, chat, onEditProfile = { nav.navigate(EditProfileRoute) },
@@ -306,6 +356,15 @@ fun MainScreen() {
         dismissButton = { TextButton(onClick = { askNotifications = false; scope.launch { PorchApp.settings.setAskedNotifications() } }) { Text("Not now") } },
     )
 }
+
+/** A main tab's page: leaves room for the tab bar, which the page's own bars then don't add again. */
+@Composable
+private fun TabPage(bottom: Dp, content: @Composable () -> Unit) {
+    Box(Modifier.fillMaxSize().padding(bottom = bottom).consumeWindowInsets(WindowInsets.navigationBars)) { content() }
+}
+
+private val tabRoutes = listOf(HomeRoute::class, SearchRoute::class, FriendsRoute::class, ChatsRoute::class, MeRoute::class)
+private fun NavBackStackEntry.isTab() = tabRoutes.any { destination.hasRoute(it) }
 
 /** Switch bottom tabs the usual Android way (each tab keeps its own place). */
 private fun NavHostController.goTab(route: Any) {

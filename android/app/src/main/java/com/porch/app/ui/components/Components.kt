@@ -1,5 +1,9 @@
 package com.porch.app.ui.components
 
+import androidx.compose.runtime.remember
+import androidx.compose.foundation.layout.PaddingValues
+import androidx.compose.foundation.shape.RoundedCornerShape
+import androidx.compose.ui.graphics.graphicsLayer
 import android.content.Context
 import android.graphics.Bitmap
 import android.graphics.BitmapFactory
@@ -83,6 +87,9 @@ private val avatarColors = listOf(
 )
 
 /** Profile picture, or coloured initials when there is none. */
+/** The colour someone's initials circle uses (also tints their profile when there's no cover). */
+fun avatarColor(name: String): Color = avatarColors[(name.hashCode() and 0x7fffffff) % avatarColors.size]
+
 @Composable
 fun Avatar(url: String?, name: String, size: Dp = 44.dp, modifier: Modifier = Modifier) {
     val initials = name.trim().split(Regex("\\s+")).filter { it.isNotEmpty() }.take(2)
@@ -114,7 +121,7 @@ fun NameBadges(verified: String?, isBot: Boolean = false, size: Dp = 16.dp) {
         Spacer(Modifier.width(4.dp))
         Icon(
             Icons.Filled.Verified,
-            contentDescription = "Verified ${verifiedLabel(verified).lowercase()}",
+            contentDescription = "Verified ${verifiedLabel(verified).lowercase()}".trim(),
             tint = if (verified == "official") Color(0xFFB08A1E) else Color(0xFF1D9BF0),
             modifier = Modifier.size(size),
         )
@@ -130,7 +137,7 @@ fun verifiedLabel(kind: String) = when (kind) {
     "creator" -> "Creator"
     "business" -> "Business"
     "official" -> "Official"
-    else -> kind
+    else -> ""
 }
 
 @Composable
@@ -211,6 +218,7 @@ fun PasswordField(
 ) {
     var visible by rememberSaveable { mutableStateOf(false) }
     OutlinedTextField(
+        shape = RoundedCornerShape(14.dp),
         value = value,
         onValueChange = onValueChange,
         label = { Text(label) },
@@ -299,6 +307,27 @@ fun PillButton(text: String, onClick: () -> Unit, primary: Boolean, enabled: Boo
     }
 }
 
+/**
+ * Instagram-style button for profiles: soft corners, equal widths in a row.
+ * [primary] is filled black (or white in dark mode); others are light grey.
+ */
+@Composable
+fun ProfileButton(text: String, onClick: () -> Unit, modifier: Modifier = Modifier, primary: Boolean = false, enabled: Boolean = true, icon: ImageVector? = null) {
+    val src = remember { androidx.compose.foundation.interaction.MutableInteractionSource() }
+    val press = pressedScale(src, 0.96f)
+    Button(
+        onClick = onClick, enabled = enabled, interactionSource = src,
+        modifier = modifier.height(38.dp).graphicsLayer { scaleX = press; scaleY = press },
+        shape = RoundedCornerShape(10.dp),
+        contentPadding = PaddingValues(horizontal = 12.dp),
+        colors = if (primary) ButtonDefaults.buttonColors() else ButtonDefaults.buttonColors(
+            containerColor = MaterialTheme.colorScheme.surfaceContainerHigh, contentColor = MaterialTheme.colorScheme.onSurface),
+    ) {
+        if (icon != null) { Icon(icon, null, Modifier.size(18.dp)); Spacer(Modifier.width(6.dp)) }
+        Text(text, style = MaterialTheme.typography.labelLarge.copy(fontWeight = FontWeight.SemiBold), maxLines = 1)
+    }
+}
+
 @Composable
 fun ClickableRow(onClick: () -> Unit, modifier: Modifier = Modifier, content: @Composable () -> Unit) {
     Row(
@@ -381,4 +410,21 @@ fun readPhoto(context: Context, uri: Uri, maxSize: Int = 1600): Pair<ByteArray, 
     val out = ByteArrayOutputStream()
     bitmap.compress(Bitmap.CompressFormat.JPEG, 82, out)
     return out.toByteArray() to false
+}
+
+/** A small green dot on someone's picture when they're active right now (amber when away, red for do-not-disturb). */
+@Composable
+fun ActiveDot(state: String?, size: Dp = 14.dp, modifier: Modifier = Modifier) {
+    androidx.compose.animation.AnimatedVisibility(
+        state != null,
+        enter = androidx.compose.animation.scaleIn() + androidx.compose.animation.fadeIn(),
+        exit = androidx.compose.animation.scaleOut() + androidx.compose.animation.fadeOut(),
+        modifier = modifier,
+    ) {
+        val color = when (state) { "away" -> Color(0xFFF5A623); "dnd" -> Color(0xFFFF453A); else -> Color(0xFF31C653) }
+        Box(
+            Modifier.size(size).clip(CircleShape).background(MaterialTheme.colorScheme.background)
+                .padding(size / 7).clip(CircleShape).background(color),
+        )
+    }
 }

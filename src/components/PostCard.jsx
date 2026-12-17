@@ -1,4 +1,5 @@
 import { Fragment, useCallback, useEffect, useRef, useState } from 'react';
+import { useDismiss } from '../lib/useDismiss.js';
 import { supabase } from '../supabase.js';
 import { useApp } from '../lib/live.js';
 import { useT } from '../lib/i18n.jsx';
@@ -9,7 +10,7 @@ import { MentionInput, MentionText } from './Mentions.jsx';
 import { Icon } from './Icons.jsx';
 import { AUDIENCES, REACTIONS, audienceIcon, loadPost, reactionEmoji, startQuote } from '../lib/posts.js';
 
-export default function PostCard({ post, badges, onChanged, startOpen = false, repostedBy = null, canModerate = false }) {
+export default function PostCard({ post, badges, onChanged, startOpen = false, repostedBy = null, canModerate = false, group = null, canFollow = false, onFollowed }) {
   const { me, can } = useApp();
   const t = useT();
   const [open, setOpen] = useState(startOpen);
@@ -19,8 +20,12 @@ export default function PostCard({ post, badges, onChanged, startOpen = false, r
   const [repostMenu, setRepostMenu] = useState(false);
   const [whoReacted, setWhoReacted] = useState(false);
   const [local, setLocal] = useState(null); // instant feedback before the reload
+  const [following, setFollowing] = useState(false);
   const holdTimer = useRef(null);
 
+  const menuRef = useDismiss(menu, useCallback(() => setMenu(false), []));
+  const repostRef = useDismiss(repostMenu, useCallback(() => setRepostMenu(false), []));
+  const pickerRef = useDismiss(picker, useCallback(() => setPicker(false), []));
   const mine = post.author_id === me.id;
   const reaction = local ? local.reaction : post.myReaction;
   const likeCount = local ? local.count : post.likeCount;
@@ -118,6 +123,15 @@ export default function PostCard({ post, badges, onChanged, startOpen = false, r
   const holdStart = () => { holdTimer.current = setTimeout(() => setPicker(true), 380); };
   const holdEnd = () => clearTimeout(holdTimer.current);
 
+  async function follow() {
+    setFollowing(true);
+    const { error } = await supabase.from('follows').insert({ follower: me.id, followee: post.author_id });
+    setFollowing(false);
+    if (error) { showError(error.code === '42501' ? t('cantFollow') : error); return; }
+    toast(t('nowFollowing', { name: post.author.display_name }));
+    onFollowed?.();
+  }
+
   return (
     <article className="card post">
       {repostedBy && (
@@ -138,6 +152,18 @@ export default function PostCard({ post, badges, onChanged, startOpen = false, r
                 </ProfileLink>
                 <NameBadges profile={post.author} />
                 <BadgeIcons badges={badges} />
+                {group && (
+                  <>
+                    <Icon name="chevron" size={14} className="in-group-arrow" />
+                    <a className="in-group" href={`#/g/${group.slug}`} title={t('postedInGroup', { name: group.name })}>{group.name}</a>
+                  </>
+                )}
+                {canFollow && !mine && (
+                  <>
+                    <span className="follow-dot" aria-hidden="true">·</span>
+                    <button className="follow-link" disabled={following} onClick={follow}>{t('follow')}</button>
+                  </>
+                )}
               </div>
               <div className="meta-line muted small">
                 <ProfileLink profile={post.author}><span className="handle">@{post.author.username}</span></ProfileLink>
@@ -146,10 +172,10 @@ export default function PostCard({ post, badges, onChanged, startOpen = false, r
                 {post.hidden && mine && <span title={t('hiddenFromProfile')}><Icon name="eye" size={13} /></span>}
               </div>
             </div>
-            <div className="menu-wrap">
+            <div className="menu-wrap" ref={menuRef}>
               <button className="icon-btn" aria-label={t('postOptions')} onClick={() => setMenu(!menu)}><Icon name="more" size={20} /></button>
               {menu && (
-                <div className="menu" onMouseLeave={() => setMenu(false)}>
+                <div className="menu">
                   {mine && !post.community_id && (
                     <>
                       <div className="menu-label">{t('whoCanSee')}</div>
@@ -175,14 +201,8 @@ export default function PostCard({ post, badges, onChanged, startOpen = false, r
           {post.body && <PostBody text={post.body} />}
           {post.image_url && <img className="post-img" src={post.image_url} alt="" loading="lazy" />}
           {post.quoteOf && <QuotedPost id={post.quoteOf} />}
-          {likeCount > 0 && (
-            <button className="reaction-summary" onClick={() => setWhoReacted(true)} aria-label={t('whoReacted')}>
-              <span className="reaction-stack">{top.map((k) => <span key={k}>{reactionEmoji(k)}</span>)}</span>
-              {t.num(likeCount)}
-            </button>
-          )}
           <div className="post-actions">
-            <div className="react-wrap" onMouseEnter={() => window.matchMedia('(hover: hover)').matches && setPicker(true)} onMouseLeave={() => setPicker(false)}>
+            <div className="react-wrap" ref={pickerRef} onMouseEnter={() => window.matchMedia('(hover: hover)').matches && setPicker(true)} onMouseLeave={() => setPicker(false)}>
               {picker && (
                 <div className="react-picker" role="menu">
                   {REACTIONS.map(([k, e]) => (
@@ -192,21 +212,29 @@ export default function PostCard({ post, badges, onChanged, startOpen = false, r
               )}
               <button
                 className={`action ${reaction ? `reacted r-${reaction}` : ''}`}
-                onClick={() => react(reaction || 'like')}
+                onClick={() => react(reaction || 'love')}
                 onPointerDown={holdStart}
                 onPointerUp={holdEnd}
                 onPointerLeave={holdEnd}
                 onContextMenu={(e) => e.preventDefault()}
-                aria-label={reaction ? t(`r_${reaction}`) : t('like')}
+                aria-label={reaction ? t(`r_${reaction}`) : t('r_love')}
               >
-                {reaction && reaction !== 'like' ? <span className="r-emoji">{reactionEmoji(reaction)}</span> : <Icon name={reaction ? 'heartFilled' : 'heart'} size={20} />}
-                <span className="action-label">{reaction ? t(`r_${reaction}`) : t('like')}</span>
+                {reaction && reaction !== 'love' ? <span className="r-emoji">{reactionEmoji(reaction)}</span> : <Icon name={reaction ? 'heartFilled' : 'heart'} size={20} />}
               </button>
+              {/* the count sits right next to the heart; other reactions show as small emojis */}
+              {likeCount > 0 && (
+                <button className="reaction-count" onClick={() => setWhoReacted(true)} aria-label={t('whoReacted')}>
+                  {top.some((k) => k !== 'love') && (
+                    <span className="reaction-stack">{top.map((k) => <span key={k}>{reactionEmoji(k)}</span>)}</span>
+                  )}
+                  {t.num(likeCount)}
+                </button>
+              )}
             </div>
             <button className="action" onClick={() => setOpen(!open)} aria-label={t('comments')}>
               <Icon name="comment" size={20} /> {post.commentCount > 0 && t.num(post.commentCount)}
             </button>
-            <div className="menu-wrap action-menu">
+            <div className="menu-wrap action-menu" ref={repostRef}>
               <button
                 className={`action ${post.repostedByMe ? 'reposted' : ''}`}
                 onClick={() => setRepostMenu(!repostMenu)}
@@ -216,7 +244,7 @@ export default function PostCard({ post, badges, onChanged, startOpen = false, r
                 <Icon name="repost" size={20} /> {post.repostCount > 0 && t.num(post.repostCount)}
               </button>
               {repostMenu && (
-                <div className="menu menu-left" onMouseLeave={() => setRepostMenu(false)}>
+                <div className="menu menu-left">
                   <button onClick={toggleRepost}><Icon name="repost" size={18} /> {post.repostedByMe ? t('undoRepost') : t('repost')}</button>
                   <button onClick={() => { setRepostMenu(false); startQuote(post.id); }}>
                     <Icon name="pen" size={18} /> {t('quotePost')}
@@ -286,7 +314,7 @@ function ReactionsList({ postId, onClose }) {
       if (!error) return setRows(data || []);
       // before database update 006
       const { data: old } = await supabase.from('likes').select('created_at, profile:profiles!likes_user_id_fkey(id, username, display_name, avatar_url, verified)').eq('post_id', postId);
-      setRows((old || []).filter((x) => x.profile).map((x) => ({ ...x.profile, profile_id: x.profile.id, kind: 'like' })));
+      setRows((old || []).filter((x) => x.profile).map((x) => ({ ...x.profile, profile_id: x.profile.id, kind: 'love' })));
     });
   }, [postId]);
   const kinds = rows ? [...new Set(rows.map((r) => r.kind))] : [];

@@ -234,7 +234,8 @@ object Notifier {
             PendingIntent.FLAG_UPDATE_CURRENT or PendingIntent.FLAG_MUTABLE,
         )
         val bubble = NotificationCompat.BubbleMetadata.Builder(bubbleIntent, icon)
-            .setDesiredHeight(640)
+            // As tall as the phone allows: Android trims it to the space it has.
+            .setDesiredHeight(context.resources.configuration.screenHeightDp.coerceAtLeast(640))
             .setSuppressNotification(false)
             .setAutoExpandBubble(false)
             .build()
@@ -249,7 +250,8 @@ object Notifier {
             .setContentIntent(openIntent(context, uri, code + 3))
             .setAutoCancel(true)
             .setOnlyAlertOnce(isUpdate)
-            .setBubbleMetadata(bubble)
+            // Only one kind of floating chat at a time: Porch's own heads, or Android's bubbles.
+            .setBubbleMetadata(if (ChatHeads.active(context)) null else bubble)
             .addAction(reply)
             .addAction(markRead)
             .setWhen(lines.lastOrNull()?.time ?: System.currentTimeMillis())

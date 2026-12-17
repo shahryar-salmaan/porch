@@ -99,7 +99,7 @@ data class PostReaction(
     @SerialName("display_name") val displayName: String = "",
     @SerialName("avatar_url") val avatarUrl: String? = null,
     val verified: String? = null,
-    val kind: String = "like",
+    val kind: String = "love",
 )
 
 /** Someone you know who is connected to a profile ("Friends with ..."). */
@@ -121,10 +121,11 @@ data class MessageReaction(
 )
 
 /** Reactions, in the same order as on the website. */
-val REACTIONS = listOf("like" to "👍", "love" to "❤️", "haha" to "😆", "wow" to "😮", "sad" to "😢", "angry" to "😡")
-fun reactionEmoji(kind: String?) = REACTIONS.firstOrNull { it.first == kind }?.second ?: "👍"
+// Hearts are the default; old "like" reactions show as hearts too.
+val REACTIONS = listOf("love" to "❤️", "haha" to "😆", "wow" to "😮", "sad" to "😢", "angry" to "😡")
+fun reactionEmoji(kind: String?) = REACTIONS.firstOrNull { it.first == kind }?.second ?: "❤️"
 fun reactionName(kind: String?) = when (kind) {
-    "love" -> "Love"; "haha" -> "Haha"; "wow" -> "Wow"; "sad" -> "Sad"; "angry" -> "Angry"; else -> "Like"
+    "haha" -> "Haha"; "wow" -> "Wow"; "sad" -> "Sad"; "angry" -> "Angry"; else -> "Love"
 }
 
 @Serializable
@@ -345,3 +346,34 @@ data class BotRow(
 
 @Serializable
 data class BanInfo(val reason: String = "", val until: String? = null)
+
+/** A photo or a line of text that disappears after 24 hours. */
+@Serializable
+data class Story(
+    val id: Long,
+    @SerialName("profile_id") val profileId: String,
+    @SerialName("image_url") val imageUrl: String? = null,
+    @SerialName("text_body") val textBody: String = "",
+    val bg: String = "#d9692b",
+    val audience: String = "friends",
+    @SerialName("created_at") val createdAt: String = "",
+    val author: MiniProfile? = null,
+)
+
+@Serializable
+data class StoryView(
+    @SerialName("viewed_at") val viewedAt: String = "",
+    val viewer: MiniProfile? = null,
+)
+
+/** One person's stories, oldest first, for the row at the top of the feed. */
+data class StoryGroup(val profile: MiniProfile, val stories: List<Story>, val seen: Set<Long>) {
+    val unseen: Boolean get() = stories.any { it.id !in seen }
+}
+
+@Serializable
+data class PresenceRow(
+    @SerialName("user_id") val userId: String,
+    val state: String = "online",
+    @SerialName("updated_at") val updatedAt: String = "",
+)

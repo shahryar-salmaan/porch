@@ -72,6 +72,16 @@
             android:windowSoftInputMode="adjustResize"
             tools:targetApi="r" />
 
+        <!-- The small chat window a Porch floating head opens over other apps. -->
+        <activity
+            android:name=".FloatingChatActivity"
+            android:exported="false"
+            android:excludeFromRecents="true"
+            android:taskAffinity=""
+            android:launchMode="singleTask"
+            android:theme="@style/Theme.Porch.Floating"
+            android:windowSoftInputMode="adjustResize" />
+
         <!-- Push messages from Firebase. -->
         <service
             android:name=".notify.PushService"

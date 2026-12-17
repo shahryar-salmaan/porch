@@ -1,4 +1,5 @@
-import { useState } from 'react';
+import { useCallback, useState } from 'react';
+import { useDismiss } from '../lib/useDismiss.js';
 import { Icon } from './Icons.jsx';
 import { friendlyError } from '../lib/util.js';
 import { supabase } from '../supabase.js';
@@ -109,14 +110,15 @@ export function ProfileMenu() {
   const { me, profiles, switchProfile } = useApp();
   const t = useT();
   const [open, setOpen] = useState(false);
+  const ref = useDismiss(open, useCallback(() => setOpen(false), []));
 
   return (
-    <div className="menu-wrap">
+    <div className="menu-wrap" ref={ref}>
       <button className="me-link plain" title={t('yourProfile')} onClick={() => setOpen(!open)}>
         <Avatar profile={me} size={34} />
       </button>
       {open && (
-        <div className="menu profile-menu" onMouseLeave={() => setOpen(false)}>
+        <div className="menu profile-menu">
           <a href={`#/u/${encodeURIComponent(me.username)}`} onClick={() => setOpen(false)}>
             <strong>{me.display_name}</strong>
             <div className="small muted">{t('viewProfile')}</div>

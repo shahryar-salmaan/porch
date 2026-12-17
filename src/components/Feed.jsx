@@ -10,19 +10,20 @@ import { Avatar } from './Bits.jsx';
 import PostCard, { QuotedPost } from './PostCard.jsx';
 import { AUDIENCES, loadPost, loadPosts } from '../lib/posts.js';
 import StoriesRow from './Stories.jsx';
+import { followSuggestions, groupNames } from '../lib/feedExtras.js';
 
 export default function Feed() {
   const t = useT();
   const [filter, setFilter] = useState('everyone'); // everyone (shown as "For You") | following | friends
   return (
     <>
+      <div className="pill-tabs" role="tablist">
+        {[['everyone', t('everyone')], ['following', t('followingTab')], ['friends', t('friends')]].map(([key, label]) => (
+          <button key={key} role="tab" aria-selected={filter === key} className={filter === key ? 'on' : ''} onClick={() => setFilter(key)}>{label}</button>
+        ))}
+      </div>
       <StoriesRow />
       <Composer />
-      <div className="segmented">
-        <button className={filter === 'everyone' ? 'on' : ''} onClick={() => setFilter('everyone')}>{t('everyone')}</button>
-        <button className={filter === 'following' ? 'on' : ''} onClick={() => setFilter('following')}>{t('followingTab')}</button>
-        <button className={filter === 'friends' ? 'on' : ''} onClick={() => setFilter('friends')}>{t('friends')}</button>
-      </div>
       <PostList friendsOnly={filter === 'friends'} followingOnly={filter === 'following'} />
     </>
   );
@@ -45,6 +46,9 @@ export function Composer({ communityId = null }) {
   const [quote, setQuote] = useState(() => Number(sessionStorage.getItem('porch-quote')) || null);
   const fileInput = useRef(null);
   const plain = !communityId && !me.is_page;
+  // Closed, the composer is one quiet line ("What's new?"); it opens when you start.
+  const [focused, setFocused] = useState(false);
+  const open = Boolean(focused || text || file || extra || quote || feeling || location || tagged.length);
 
   useEffect(() => {
     const onQuote = () => setQuote(Number(sessionStorage.getItem('porch-quote')) || null);
@@ -102,15 +106,20 @@ export function Composer({ communityId = null }) {
   const toggleIn = (list, set) => (p) => set(list.some((x) => x.id === p.id) ? list.filter((x) => x.id !== p.id) : [...list, p]);
 
   return (
-    <div className="card composer">
+    <div
+      className={`card composer ${open ? 'open' : 'closed'}`}
+      onFocus={() => setFocused(true)}
+      onBlur={(e) => { if (!e.currentTarget.contains(e.relatedTarget)) setFocused(false); }}
+    >
       <div className="row top">
         <Avatar profile={me} />
         <div className="grow">
+          <div className="composer-name">{me.display_name}</div>
           <MentionInput
             placeholder={quote ? t('sayAboutIt') : t('whatsHappening', { name: me.display_name.split(' ')[0] })}
             value={text}
             onChange={(e) => setText(e.target.value)}
-            rows={3}
+            rows={open ? 3 : 1}
           />
           {(feeling || location || tagged.length > 0) && (
             <p className="post-extras muted small">
@@ -120,6 +129,11 @@ export function Composer({ communityId = null }) {
             </p>
           )}
         </div>
+        {!open && (
+          <button type="button" className="icon-btn quick-photo" aria-label={t('photo')} onClick={() => fileInput.current?.click()}>
+            <Icon name="image" size={22} />
+          </button>
+        )}
       </div>
       {quote && (
         <div className="quote-box">
@@ -150,19 +164,19 @@ export function Composer({ communityId = null }) {
       {error && <p className="error">{error}</p>}
       <div className="row between composer-tools">
         <div className="row tight">
-          <label className="icon-btn photo-btn" title={t('photo')} aria-label={t('photo')}>
+          <label className="icon-btn photo-btn tool-green" title={t('photo')} aria-label={t('photo')}>
             <Icon name="image" size={22} />
             <input ref={fileInput} type="file" accept="image/*" hidden onChange={(e) => setFile(e.target.files?.[0] || null)} />
           </label>
           {plain && (
-            <button type="button" className={`icon-btn ${extra === 'tag' || tagged.length ? 'on' : ''}`} title={t('tagFriends')} aria-label={t('tagFriends')} onClick={() => setExtra(extra === 'tag' ? null : 'tag')}>
+            <button type="button" className={`icon-btn tool-blue ${extra === 'tag' || tagged.length ? 'on' : ''}`} title={t('tagFriends')} aria-label={t('tagFriends')} onClick={() => setExtra(extra === 'tag' ? null : 'tag')}>
               <Icon name="addPerson" size={22} />
             </button>
           )}
-          <button type="button" className={`icon-btn ${extra === 'feeling' || feeling ? 'on' : ''}`} title={t('feelingActivity')} aria-label={t('feelingActivity')} onClick={() => setExtra(extra === 'feeling' ? null : 'feeling')}>
+          <button type="button" className={`icon-btn tool-yellow ${extra === 'feeling' || feeling ? 'on' : ''}`} title={t('feelingActivity')} aria-label={t('feelingActivity')} onClick={() => setExtra(extra === 'feeling' ? null : 'feeling')}>
             <Icon name="star" size={22} />
           </button>
-          <button type="button" className={`icon-btn ${extra === 'location' || location ? 'on' : ''}`} title={t('addLocation')} aria-label={t('addLocation')} onClick={() => setExtra(extra === 'location' ? null : 'location')}>
+          <button type="button" className={`icon-btn tool-red ${extra === 'location' || location ? 'on' : ''}`} title={t('addLocation')} aria-label={t('addLocation')} onClick={() => setExtra(extra === 'location' ? null : 'location')}>
             <Icon name="pin" size={22} />
           </button>
         </div>
@@ -222,10 +236,12 @@ function FriendPicker({ ids, picked, onToggle, title }) {
 // Shared by the feed, profile, group and single-post pages.
 // On a profile, the person's reposts are mixed in, newest first.
 export function PostList({ authorId = null, friendsOnly = false, followingOnly = false, postId = null, communityId = null, canModerate = false }) {
-  const { version } = useApp();
+  const { version, me } = useApp();
   const t = useT();
   const [items, setItems] = useState(null);
   const [badges, setBadges] = useState({});
+  const [groups, setGroups] = useState({});
+  const [canFollow, setCanFollow] = useState(() => new Set());
   const [error, setError] = useState('');
   const [more, setMore] = useState(false);
   const [busy, setBusy] = useState(false);
@@ -237,6 +253,19 @@ export function PostList({ authorId = null, friendsOnly = false, followingOnly =
     const posts = await loadPosts({ tab, authorId, communityId, postId, offset: ranked ? offset : 0, before: ranked ? null : before, limit: PAGE });
     return posts.map((p) => ({ key: `p${p.id}`, post: p, at: p.created_at, repostedBy: null }));
   }, [tab, authorId, communityId, postId, ranked]);
+
+  // Group names for posts made in groups (not needed inside a group), and
+  // "Follow" offers on the For you feed. Failures just leave them out.
+  const loadExtras = useCallback(async (list, add) => {
+    const posts = list.map((i) => i.post);
+    if (!communityId) {
+      groupNames(posts.map((p) => p.community_id)).then((g) => setGroups((old) => ({ ...old, ...g }))).catch(() => {});
+    }
+    if (ranked) {
+      followSuggestions(me.id, posts.map((p) => p.author))
+        .then((s) => setCanFollow((old) => (add ? new Set([...old, ...s]) : s))).catch(() => {});
+    }
+  }, [communityId, ranked, me.id]);
 
   const load = useCallback(async () => {
     try {
@@ -257,11 +286,12 @@ export function PostList({ authorId = null, friendsOnly = false, followingOnly =
       }
       setItems(list);
       setError('');
+      loadExtras(list, false);
       setBadges(await fetchBadges(list.map((i) => i.post.author_id)));
     } catch (err) {
       console.error(err); setError(friendlyError(err));
     }
-  }, [fetchPage, authorId]);
+  }, [fetchPage, authorId, loadExtras]);
 
   useEffect(() => {
     load();
@@ -276,6 +306,7 @@ export function PostList({ authorId = null, friendsOnly = false, followingOnly =
       const add = next.filter((i) => !seen.has(i.key));
       setItems([...items, ...add]);
       setMore(next.length === PAGE);
+      loadExtras(add, true);
       const b = await fetchBadges(add.map((i) => i.post.author_id));
       setBadges((old) => ({ ...old, ...b }));
     } catch (err) {
@@ -305,6 +336,9 @@ export function PostList({ authorId = null, friendsOnly = false, followingOnly =
           onChanged={load}
           startOpen={Boolean(postId)}
           canModerate={canModerate}
+          group={communityId ? null : groups[i.post.community_id]}
+          canFollow={canFollow.has(i.post.author_id)}
+          onFollowed={() => setCanFollow((old) => { const n = new Set(old); n.delete(i.post.author_id); return n; })}
         />
       ))}
       {more && !postId && <button className="btn wide" disabled={busy} onClick={loadMore}>{busy ? t('loading') : t('loadMore')}</button>}

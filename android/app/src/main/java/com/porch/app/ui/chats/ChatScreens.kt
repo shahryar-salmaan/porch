@@ -1,7 +1,18 @@
 package com.porch.app.ui.chats
 
+import androidx.compose.material.icons.filled.KeyboardArrowDown
+import androidx.compose.runtime.derivedStateOf
+import androidx.compose.foundation.layout.isImeVisible
+import androidx.compose.material.icons.filled.Check
+import androidx.compose.animation.togetherWith
+import androidx.compose.ui.semantics.contentDescription
+import androidx.compose.ui.semantics.semantics
+import com.porch.app.ui.components.shimmer
+import androidx.compose.ui.platform.LocalHapticFeedback
+import androidx.compose.ui.hapticfeedback.HapticFeedbackType
 import androidx.compose.foundation.layout.offset
 import androidx.compose.ui.unit.sp
+import com.porch.app.ui.components.PorchTopBar
 import com.porch.app.data.MessageReaction
 import com.porch.app.data.REACTIONS
 import com.porch.app.data.reactionEmoji
@@ -148,6 +159,7 @@ fun ChatsScreen(onOpenChat: (String) -> Unit, onNewChat: () -> Unit) {
     var refreshing by remember { mutableStateOf(false) }
     val scope = rememberCoroutineScope()
     val version by AppState.chatVersion.collectAsState()
+    val active by AppState.activeNow.collectAsState()
     val me = AppState.me ?: return
 
     suspend fun load() {
@@ -161,59 +173,119 @@ fun ChatsScreen(onOpenChat: (String) -> Unit, onNewChat: () -> Unit) {
         refreshing = false
     }
     LaunchedEffect(version, me.id) { load() }
+    val chatList = rememberLazyListState()
+    LaunchedEffect(Unit) {
+        com.porch.app.ui.TabReselect.events.collect { if (it == com.porch.app.ui.ChatsRoute) chatList.animateScrollToItem(0) }
+    }
 
     Scaffold(
-        topBar = { TopAppBar(title = { Text("Chats") }) },
+        topBar = { PorchTopBar(title = { Text("Chats") }, big = true) },
         floatingActionButton = {
-            ExtendedFloatingActionButton(onClick = onNewChat, icon = { Icon(Icons.Outlined.Edit, null) }, text = { Text("New chat") })
+            ExtendedFloatingActionButton(onClick = onNewChat, icon = { Icon(Icons.Outlined.Edit, null) }, text = { Text("New chat") },
+                containerColor = MaterialTheme.colorScheme.onBackground, contentColor = MaterialTheme.colorScheme.background,
+                shape = RoundedCornerShape(20.dp))
         },
     ) { pad ->
         PullToRefreshBox(refreshing, { refreshing = true; scope.launch { load() } }, Modifier.padding(pad).fillMaxSize()) {
             when {
                 error != null && chats == null -> ErrorState(error!!) { scope.launch { load() } }
-                chats == null -> Loading()
+                chats == null -> Column { repeat(7) { ChatRowSkeleton() } }
                 chats!!.isEmpty() -> EmptyState(Icons.Outlined.ChatBubbleOutline, "No chats yet", "Message a friend or start a group.", "New chat", onNewChat)
-                else -> LazyColumn(Modifier.fillMaxSize(), contentPadding = PaddingValues(bottom = 96.dp)) {
-                    items(chats!!, key = { it.id }) { c ->
-                        val preview = when {
-                            c.lastKind == "system" -> c.lastBody.orEmpty()
-                            c.lastBody.isNullOrBlank() && c.lastHasAudio == true -> if (c.lastSender == me.id) "You sent a voice message" else "Voice message"
-                            c.lastBody.isNullOrBlank() && c.lastHasImage == true -> "Photo"
-                            c.lastBody.isNullOrBlank() -> if (c.kind == "group") "${c.memberCount} members" else "Say hello"
-                            c.lastSender == me.id -> "You: ${c.lastBody}"
-                            else -> c.lastBody
-                        }
-                        ListItem(
-                            modifier = Modifier.clickable { onOpenChat(c.id) },
-                            leadingContent = { Avatar(c.picture, c.title, 52.dp) },
-                            headlineContent = {
-                                NameLine(c.title, if (c.kind == "direct") c.otherVerified else null, c.otherIsBot == true,
-                                    style = if (c.unread > 0) MaterialTheme.typography.titleSmall.copy(fontWeight = FontWeight.Bold) else MaterialTheme.typography.titleSmall)
-                            },
-                            supportingContent = {
-                                Text(preview, maxLines = 1, overflow = TextOverflow.Ellipsis,
-                                    fontWeight = if (c.unread > 0) FontWeight.SemiBold else null)
-                            },
-                            trailingContent = {
-                                Row(verticalAlignment = Alignment.CenterVertically) {
-                                    Column(horizontalAlignment = Alignment.End) {
-                                        Text(timeAgo(c.lastMessageAt), style = MaterialTheme.typography.labelSmall)
-                                        Row(verticalAlignment = Alignment.CenterVertically) {
-                                            if (isMuted(c.mutedUntil)) Icon(Icons.Outlined.NotificationsOff, "Muted",
-                                                Modifier.size(16.dp), tint = MaterialTheme.colorScheme.onSurfaceVariant)
-                                            if (c.unread > 0) Badge(containerColor = if (isMuted(c.mutedUntil)) MaterialTheme.colorScheme.outline else MaterialTheme.colorScheme.error) {
-                                                Text(if (c.unread > 99) "99+" else "${c.unread}")
-                                            }
-                                        }
+                else -> LazyColumn(Modifier.fillMaxSize(), state = chatList, contentPadding = PaddingValues(bottom = 96.dp)) {
+                    // Messenger-style: people from your chats who are around right now.
+                    val awake = chats!!.filter { it.kind == "direct" && active[it.otherId].let { s -> s == "online" || s == "playing" } }
+                    if (awake.isNotEmpty()) item(key = "active") {
+                        androidx.compose.foundation.lazy.LazyRow(
+                            Modifier.animateItem(),
+                            contentPadding = PaddingValues(horizontal = Space.md, vertical = Space.sm),
+                            horizontalArrangement = Arrangement.spacedBy(Space.xs),
+                        ) {
+                            items(awake, key = { "a" + it.id }) { c ->
+                                Column(
+                                    Modifier.width(72.dp).clip(RoundedCornerShape(12.dp)).clickable { onOpenChat(c.id) }.padding(vertical = 4.dp)
+                                        .animateItem(),
+                                    horizontalAlignment = Alignment.CenterHorizontally,
+                                ) {
+                                    Box {
+                                        Avatar(c.picture, c.title, 56.dp)
+                                        com.porch.app.ui.components.ActiveDot("online", 16.dp, Modifier.align(Alignment.BottomEnd).offset((-1).dp, (-1).dp))
                                     }
-                                    ChatOptionsMenu(c.id, me.id, unread = c.unread > 0, mutedUntil = c.mutedUntil,
-                                        onChanged = { scope.launch { load() } })
+                                    Spacer(Modifier.height(4.dp))
+                                    Text(c.title.substringBefore(' '), style = MaterialTheme.typography.labelMedium, maxLines = 1,
+                                        overflow = TextOverflow.Ellipsis, color = MaterialTheme.colorScheme.onSurfaceVariant)
                                 }
-                            },
-                        )
+                            }
+                        }
+                    }
+                    items(chats!!, key = { it.id }) { c ->
+                        ChatRow(c, me.id, onOpen = { onOpenChat(c.id) }, onChanged = { scope.launch { load() } }, Modifier.animateItem())
                     }
                 }
             }
+        }
+    }
+}
+
+/** What a chat's last message says, in a few words. */
+fun chatPreview(c: ChatSummary, meId: String): String = when {
+    c.lastKind == "system" -> c.lastBody.orEmpty()
+    c.lastBody.isNullOrBlank() && c.lastHasAudio == true -> if (c.lastSender == meId) "You sent a voice message" else "Sent a voice message"
+    c.lastBody.isNullOrBlank() && c.lastHasImage == true -> if (c.lastSender == meId) "You sent a photo" else "Sent a photo"
+    c.lastBody.isNullOrBlank() -> if (c.kind == "group") "${c.memberCount} members" else "Say hello 👋"
+    c.lastSender == meId -> "You: ${c.lastBody}"
+    else -> c.lastBody
+}
+
+/**
+ * One chat in the list, like Messenger: photo, name, last message and time.
+ * Unread chats are bold with a blue dot. Press and hold for options.
+ */
+@OptIn(ExperimentalFoundationApi::class)
+@Composable
+fun ChatRow(c: ChatSummary, meId: String, onOpen: () -> Unit, onChanged: () -> Unit, modifier: Modifier = Modifier) {
+    val haptics = LocalHapticFeedback.current
+    val unread = c.unread > 0
+    val muted = isMuted(c.mutedUntil)
+    ChatOptionsMenu(c.id, meId, unread = unread, mutedUntil = c.mutedUntil, onChanged = onChanged) { openMenu ->
+        Row(
+            modifier.fillMaxWidth()
+                .combinedClickable(
+                    onClick = onOpen,
+                    onLongClick = { haptics.performHapticFeedback(HapticFeedbackType.LongPress); openMenu() },
+                    onLongClickLabel = "Chat options",
+                )
+                .padding(horizontal = Space.lg, vertical = 10.dp),
+            verticalAlignment = Alignment.CenterVertically,
+        ) {
+            val active by AppState.activeNow.collectAsState()
+            Box {
+                Avatar(c.picture, c.title, 56.dp)
+                com.porch.app.ui.components.ActiveDot(
+                    if (c.kind == "direct") active[c.otherId] else null, 16.dp,
+                    Modifier.align(Alignment.BottomEnd).offset(x = (-1).dp, y = (-1).dp),
+                )
+            }
+            Spacer(Modifier.width(Space.md))
+            Column(Modifier.weight(1f)) {
+                NameLine(c.title, if (c.kind == "direct") c.otherVerified else null, c.otherIsBot == true,
+                    style = MaterialTheme.typography.titleSmall.copy(fontSize = 16.sp, fontWeight = if (unread) FontWeight.Bold else FontWeight.Medium))
+                Spacer(Modifier.height(2.dp))
+                Row(verticalAlignment = Alignment.CenterVertically) {
+                    val color = if (unread) MaterialTheme.colorScheme.onSurface else MaterialTheme.colorScheme.onSurfaceVariant
+                    Text(chatPreview(c, meId), color = color, maxLines = 1, overflow = TextOverflow.Ellipsis,
+                        fontWeight = if (unread) FontWeight.SemiBold else FontWeight.Normal,
+                        style = MaterialTheme.typography.bodyMedium, modifier = Modifier.weight(1f, fill = false))
+                    if (c.lastMessageAt != null) Text(" · ${timeAgo(c.lastMessageAt)}", color = color, maxLines = 1,
+                        style = MaterialTheme.typography.bodyMedium)
+                }
+            }
+            if (muted) Icon(Icons.Outlined.NotificationsOff, "Muted", Modifier.padding(start = Space.sm).size(16.dp),
+                tint = MaterialTheme.colorScheme.onSurfaceVariant)
+            if (unread) Box(
+                Modifier.padding(start = Space.sm).size(10.dp)
+                    .background(if (muted) MaterialTheme.colorScheme.outline else com.porch.app.ui.theme.UnreadBlue, CircleShape)
+                    .semantics { contentDescription = "${c.unread} unread" },
+            )
         }
     }
 }
@@ -297,7 +369,8 @@ fun ChatScreen(chatId: String, onBack: () -> Unit, onOpenProfile: (String) -> Un
     suspend fun markRead() {
         val last = messages.lastOrNull()?.id ?: return
         attempt { Repo.markChatRead(chatId, me.id, last) }
-        Notifier.clearChat(context, chatId)
+        // In an Android bubble the notification must stay: removing it closes the bubble.
+        if (!inBubble) Notifier.clearChat(context, chatId)
         AppState.refreshCounters()
     }
 
@@ -357,7 +430,7 @@ fun ChatScreen(chatId: String, onBack: () -> Unit, onOpenProfile: (String) -> Un
     DisposableEffect(chatId, lifecycle) {
         val obs = LifecycleEventObserver { _, e ->
             when (e) {
-                Lifecycle.Event.ON_RESUME -> { Notifier.visibleChatId = chatId; Notifier.clearChat(context, chatId) }
+                Lifecycle.Event.ON_RESUME -> { Notifier.visibleChatId = chatId; if (!inBubble) Notifier.clearChat(context, chatId) }
                 Lifecycle.Event.ON_PAUSE -> if (Notifier.visibleChatId == chatId) Notifier.visibleChatId = null
                 else -> Unit
             }
@@ -402,19 +475,51 @@ fun ChatScreen(chatId: String, onBack: () -> Unit, onOpenProfile: (String) -> Un
         }
     }
 
+    // Who else is typing right now (live, nothing stored).
+    val typingState = rememberTyping(chatId, me.id)
+    val typers = typingState.typing
+    LaunchedEffect(text.text) { if (text.text.isNotBlank() && editing == null) typingState.ping(me.id) }
+    LaunchedEffect(shown.lastOrNull()?.id) { shown.lastOrNull()?.senderId?.let { typingState.who.remove(it) } }
+
+    // When the keyboard opens or closes, stay on the newest message if you were there.
+    val imeOpen = androidx.compose.foundation.layout.WindowInsets.isImeVisible
+    val nearEnd by remember {
+        derivedStateOf {
+            val info = listState.layoutInfo
+            (info.visibleItemsInfo.lastOrNull()?.index ?: 0) >= info.totalItemsCount - 2
+        }
+    }
+    var wasNearEnd by remember { mutableStateOf(true) }
+    LaunchedEffect(nearEnd) { if (!imeOpen) wasNearEnd = nearEnd }
+    LaunchedEffect(typers.isNotEmpty()) {
+        if (typers.isNotEmpty() && nearEnd) listState.animateScrollToItem((listState.layoutInfo.totalItemsCount - 1).coerceAtLeast(0))
+    }
+    LaunchedEffect(imeOpen) {
+        if (wasNearEnd && shown.isNotEmpty()) {
+            kotlinx.coroutines.delay(60)
+            listState.scrollToItem((listState.layoutInfo.totalItemsCount - 1).coerceAtLeast(0))
+        }
+    }
+
     Scaffold(
         topBar = {
-            TopAppBar(
+            PorchTopBar(
                 navigationIcon = { if (!inBubble) BackButton(onBack) },
                 title = {
                     Row(verticalAlignment = Alignment.CenterVertically,
                         modifier = Modifier.clickable(enabled = kind != "group" && username != null) { username?.let(onOpenProfile) }) {
-                        Avatar(avatarUrl, title.ifEmpty { " " }, 36.dp)
+                        val active by AppState.activeNow.collectAsState()
+                        val otherState = if (kind != "group") active[other?.profileId] else null
+                        Box {
+                            Avatar(avatarUrl, title.ifEmpty { " " }, 36.dp)
+                            com.porch.app.ui.components.ActiveDot(otherState, 12.dp, Modifier.align(Alignment.BottomEnd))
+                        }
                         Spacer(Modifier.width(Space.md))
                         Column {
                             if (title.isNotEmpty()) NameLine(title, verified, isBot)
                             val sub = when {
                                 kind == "group" && members.isNotEmpty() -> "${members.size} members"
+                                otherState == "online" || otherState == "playing" -> "Active now"
                                 kind != "group" && username != null -> "@$username"
                                 else -> null
                             }
@@ -450,78 +555,82 @@ fun ChatScreen(chatId: String, onBack: () -> Unit, onOpenProfile: (String) -> Un
                 error != null && messages.isEmpty() -> ErrorState(error!!) { scope.launch { loadAll() } }
                 !loaded && messages.isEmpty() -> ChatSkeleton(Modifier.weight(1f).fillMaxWidth())
                 else -> {
-                    LazyColumn(state = listState, modifier = Modifier.weight(1f).fillMaxWidth(),
+                    Box(Modifier.weight(1f).fillMaxWidth()) {
+                    LazyColumn(state = listState, modifier = Modifier.fillMaxSize(),
                         contentPadding = PaddingValues(horizontal = Space.md, vertical = Space.sm),
                         verticalArrangement = Arrangement.spacedBy(2.dp)) {
                         item { if (loadingOlder) SmallLoading() else if (shown.isEmpty()) EmptyState(Icons.Outlined.ChatBubbleOutline, "No messages yet", "Say hello!") }
                         items(shown, key = { it.id }) { m ->
                             val idx = shown.indexOf(m)
                             val prev = shown.getOrNull(idx - 1)
-                            if (prev == null || dateText(prev.createdAt) != dateText(m.createdAt)) {
-                                Text(dateText(m.createdAt), style = MaterialTheme.typography.labelSmall, color = MaterialTheme.colorScheme.onSurfaceVariant,
-                                    modifier = Modifier.fillMaxWidth().padding(vertical = Space.sm), textAlign = androidx.compose.ui.text.style.TextAlign.Center)
-                            }
-                            val mine = m.senderId == me.id
-                            val showName = info?.kind == "group" && !mine && (prev?.senderId != m.senderId || prev?.kind == "system")
-                            val quoted = m.replyTo?.let { r -> messages.firstOrNull { it.id == r } }
-                            if (m.kind == "system") ChatEventLine(m.body) else Row(Modifier.fillMaxWidth(), horizontalArrangement = if (mine) Arrangement.End else Arrangement.Start) {
-                                Column(horizontalAlignment = if (mine) Alignment.End else Alignment.Start, modifier = Modifier.widthIn(max = 300.dp)) {
-                                    if (showName) Text(nameOf(m.senderId) ?: "Someone", style = MaterialTheme.typography.labelMedium,
-                                        color = MaterialTheme.colorScheme.primary,
-                                        modifier = Modifier.padding(start = Space.sm, top = Space.sm).clickable {
-                                            members.firstOrNull { it.profileId == m.senderId }?.profile?.let { onOpenProfile(it.username) }
-                                        })
-                                    Surface(
-                                        color = if (mine) MaterialTheme.colorScheme.primary else MaterialTheme.colorScheme.surfaceContainerHigh,
-                                        contentColor = if (mine) MaterialTheme.colorScheme.onPrimary else MaterialTheme.colorScheme.onSurface,
-                                        shape = RoundedCornerShape(20.dp, 20.dp, if (mine) 6.dp else 20.dp, if (mine) 20.dp else 6.dp),
-                                        modifier = Modifier.combinedClickable(onClick = {}, onLongClick = { if (m.deletedAt == null) menuFor = m }),
-                                    ) {
-                                        Column(Modifier.padding(horizontal = Space.md, vertical = Space.sm)) {
-                                            if (quoted != null) {
-                                                Text("↪ ${nameOf(quoted.senderId) ?: ""}: ${quoted.body.ifBlank { if (quoted.audioUrl != null) "Voice message" else "Photo" }}",
-                                                    maxLines = 2, overflow = TextOverflow.Ellipsis, style = MaterialTheme.typography.labelSmall)
-                                            }
-                                            if (m.deletedAt != null) {
-                                                Text("Message deleted", style = MaterialTheme.typography.bodyMedium.copy(fontStyle = androidx.compose.ui.text.font.FontStyle.Italic))
-                                            } else {
-                                                m.imageUrl?.let {
-                                                    AsyncImage(it, "Photo", contentScale = ContentScale.Crop,
-                                                        modifier = Modifier.padding(vertical = Space.xs).heightIn(max = 260.dp).clip(MaterialTheme.shapes.medium))
-                                                }
-                                                m.audioUrl?.let { VoicePlayer(it, (m.audioMs ?: 0).toLong(), androidx.compose.material3.LocalContentColor.current) }
-                                                if (m.body.isNotBlank()) RichText(m.body, onMention = onOpenProfile, style = MaterialTheme.typography.bodyLarge)
-                                            }
-                                        }
-                                    }
-                                    val mr = reacts[m.id].orEmpty()
-                                    if (mr.isNotEmpty() && m.deletedAt == null) {
-                                        Row(
-                                            Modifier.offset(y = (-6).dp).padding(horizontal = Space.sm)
-                                                .clip(RoundedCornerShape(12.dp))
-                                                .background(MaterialTheme.colorScheme.surfaceContainerHighest)
-                                                .clickable { reactorsFor = m.id }
-                                                .padding(horizontal = 6.dp, vertical = 2.dp),
-                                            verticalAlignment = Alignment.CenterVertically,
-                                        ) {
-                                            mr.groupBy { it.emoji }.toList().sortedByDescending { it.second.size }.take(3)
-                                                .forEach { (e, _) -> Text(reactionEmoji(e), fontSize = 13.sp) }
-                                            if (mr.size > 1) Text(" ${mr.size}", style = MaterialTheme.typography.labelSmall)
-                                        }
-                                    }
+                            val next = shown.getOrNull(idx + 1)
+                            Column(Modifier.animateItem()) {
+                                val timeLine = needsTimeLine(prev, m)
+                                if (timeLine) ChatTimeLine(m.createdAt)
+                                val mine = m.senderId == me.id
+                                if (m.kind == "system") ChatEventLine(m.body) else {
+                                    val first = timeLine || !sameGroup(prev, m)
+                                    val lastInGroup = !sameGroup(m, next) || (next != null && needsTimeLine(m, next))
+                                    val sender = members.firstOrNull { it.profileId == m.senderId }?.profile
                                     val seen = mine && m == shown.last() && info?.kind == "direct" && (other?.lastReadId ?: 0) >= m.id
-                                    Text(clockText(m.createdAt) + (if (m.editedAt != null && m.deletedAt == null) " · edited" else "") + (if (seen) " · Seen" else ""),
-                                        style = MaterialTheme.typography.labelSmall, color = MaterialTheme.colorScheme.onSurfaceVariant,
-                                        modifier = Modifier.padding(horizontal = Space.sm))
+                                    MessageBubble(
+                                        m, mine, first = first, last = lastInGroup,
+                                        senderName = if (info?.kind == "group") nameOf(m.senderId) ?: "Someone" else null,
+                                        senderAvatar = sender?.avatarUrl ?: avatarUrl,
+                                        showAvatar = !mine,
+                                        quoted = m.replyTo?.let { r -> messages.firstOrNull { it.id == r } },
+                                        quotedName = m.replyTo?.let { r -> messages.firstOrNull { it.id == r } }?.let { q ->
+                                            if (q.senderId == me.id) "yourself".takeIf { mine } ?: "you" else nameOf(q.senderId)
+                                        },
+                                        reactions = reacts[m.id].orEmpty(),
+                                        footer = if (seen) "Seen" else null,
+                                        onLongPress = { menuFor = m },
+                                        onReply = { replyTo = m; editing = null },
+                                        onOpenReactions = { reactorsFor = m.id },
+                                        onOpenSender = { sender?.let { onOpenProfile(it.username) } },
+                                        onOpenProfile = onOpenProfile,
+                                    )
                                 }
                             }
                         }
+                        if (typers.isNotEmpty()) item(key = "typing") {
+                            val p = members.firstOrNull { it.profileId == typers.first() }?.profile
+                            TypingBubble(p?.avatarUrl ?: avatarUrl, nameOf(typers.first()) ?: "Someone", Modifier.animateItem())
+                        }
+                    }
+                    // Scrolled up to read older messages: a round button back to the newest.
+                    androidx.compose.animation.AnimatedVisibility(
+                        !nearEnd && shown.size > 8,
+                        enter = androidx.compose.animation.scaleIn() + androidx.compose.animation.fadeIn(),
+                        exit = androidx.compose.animation.scaleOut() + androidx.compose.animation.fadeOut(),
+                        modifier = Modifier.align(Alignment.BottomEnd).padding(Space.md),
+                    ) {
+                        Surface(
+                            onClick = { scope.launch { listState.animateScrollToItem((listState.layoutInfo.totalItemsCount - 1).coerceAtLeast(0)) } },
+                            shape = CircleShape, color = MaterialTheme.colorScheme.surfaceContainerHighest, shadowElevation = 4.dp,
+                            modifier = Modifier.size(40.dp),
+                        ) {
+                            Box(contentAlignment = Alignment.Center) { Icon(Icons.Filled.KeyboardArrowDown, "Newest messages") }
+                        }
+                    }
                     }
                     // Composer
-                    if (replyTo != null || editing != null) {
-                        Row(Modifier.fillMaxWidth().padding(horizontal = Space.md), verticalAlignment = Alignment.CenterVertically) {
-                            Text(if (editing != null) "Editing message" else "Replying to ${nameOf(replyTo?.senderId) ?: ""}: ${replyTo?.body?.ifBlank { "Voice message or photo" }}",
-                                maxLines = 1, overflow = TextOverflow.Ellipsis, style = MaterialTheme.typography.labelMedium, modifier = Modifier.weight(1f))
+                    androidx.compose.animation.AnimatedVisibility(replyTo != null || editing != null) {
+                        val r = replyTo
+                        Row(
+                            Modifier.fillMaxWidth().background(MaterialTheme.colorScheme.surfaceContainerLow)
+                                .padding(start = Space.lg, end = Space.xs, top = Space.xs, bottom = Space.xs),
+                            verticalAlignment = Alignment.CenterVertically,
+                        ) {
+                            Column(Modifier.weight(1f)) {
+                                Text(
+                                    if (editing != null) "Editing message" else "Replying to ${if (r?.senderId == me.id) "yourself" else nameOf(r?.senderId) ?: ""}",
+                                    style = MaterialTheme.typography.labelMedium.copy(fontWeight = FontWeight.SemiBold),
+                                )
+                                val body = (editing ?: r)?.let { it.body.ifBlank { if (it.audioUrl != null) "Voice message" else "Photo" } }.orEmpty()
+                                Text(body, maxLines = 1, overflow = TextOverflow.Ellipsis, style = MaterialTheme.typography.bodySmall,
+                                    color = MaterialTheme.colorScheme.onSurfaceVariant)
+                            }
                             IconButton(onClick = { replyTo = null; if (editing != null) { editing = null; text = TextFieldValue("") } }) { Icon(Icons.Filled.Close, "Cancel") }
                         }
                     }
@@ -539,18 +648,28 @@ fun ChatScreen(chatId: String, onBack: () -> Unit, onOpenProfile: (String) -> Un
                         FilledIconButton(onClick = { sendVoice() }) { Icon(Icons.AutoMirrored.Filled.Send, "Send voice message") }
                     } else Row(Modifier.fillMaxWidth().padding(horizontal = Space.sm, vertical = Space.sm), verticalAlignment = Alignment.CenterVertically) {
                         if (editing == null) IconButton(onClick = { pick.launch(PickVisualMediaRequest(ActivityResultContracts.PickVisualMedia.ImageOnly)) }) {
-                            Icon(Icons.Outlined.AddPhotoAlternate, "Add a photo or GIF", tint = MaterialTheme.colorScheme.primary)
+                            Icon(Icons.Outlined.AddPhotoAlternate, "Add a photo or GIF", tint = MaterialTheme.colorScheme.onSurface)
                         }
                         MentionTextField(text, { text = it }, "Message…", Modifier.weight(1f), chatId = chatId, maxLines = 5, maxLength = 2000, pill = true)
                         Spacer(Modifier.width(Space.xs))
-                        if (editing == null && text.text.isBlank() && photo == null) {
-                            IconButton(onClick = {
+                        // The mic turns into a send button as soon as there's something to send.
+                        val canRecord = editing == null && text.text.isBlank() && photo == null
+                        androidx.compose.animation.AnimatedContent(
+                            canRecord,
+                            transitionSpec = {
+                                (androidx.compose.animation.scaleIn(androidx.compose.animation.core.spring(dampingRatio = 0.6f), 0.6f) + androidx.compose.animation.fadeIn()) togetherWith
+                                    (androidx.compose.animation.scaleOut(targetScale = 0.6f) + androidx.compose.animation.fadeOut())
+                            },
+                            label = "send",
+                        ) { record ->
+                            if (record) IconButton(onClick = {
                                 if (androidx.core.content.ContextCompat.checkSelfPermission(context, android.Manifest.permission.RECORD_AUDIO) ==
                                     android.content.pm.PackageManager.PERMISSION_GRANTED) startRecording()
                                 else micPermission.launch(android.Manifest.permission.RECORD_AUDIO)
-                            }) { Icon(Icons.Outlined.Mic, "Record a voice message", tint = MaterialTheme.colorScheme.primary) }
-                        } else FilledIconButton(onClick = { send() }, enabled = !sending && (text.text.isNotBlank() || photo != null)) {
-                            Icon(Icons.AutoMirrored.Filled.Send, "Send")
+                            }) { Icon(Icons.Outlined.Mic, "Record a voice message", tint = MaterialTheme.colorScheme.onSurface) }
+                            else FilledIconButton(onClick = { send() }, enabled = !sending && (text.text.isNotBlank() || photo != null)) {
+                                Icon(if (editing != null) Icons.Filled.Check else Icons.AutoMirrored.Filled.Send, if (editing != null) "Save" else "Send", Modifier.size(20.dp))
+                            }
                         }
                     }
                 }
@@ -610,31 +729,16 @@ fun ChatScreen(chatId: String, onBack: () -> Unit, onOpenProfile: (String) -> Un
         )
     }
     menuFor?.let { m ->
-        val mine = m.senderId == me.id
-        AlertDialog(
-            onDismissRequest = { menuFor = null },
-            confirmButton = { TextButton(onClick = { menuFor = null }) { Text("Close") } },
-            text = {
-                Column {
-                    // quick reactions
-                    val myEmoji = reacts[m.id]?.firstOrNull { it.profileId == me.id }?.emoji
-                    Row(Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.SpaceBetween) {
-                        REACTIONS.forEach { (key, emoji) ->
-                            Box(
-                                Modifier.size(42.dp).clip(CircleShape)
-                                    .background(if (myEmoji == key) MaterialTheme.colorScheme.surfaceContainerHighest else androidx.compose.ui.graphics.Color.Transparent)
-                                    .clickable { react(m, key); menuFor = null },
-                                contentAlignment = Alignment.Center,
-                            ) { Text(emoji, fontSize = 22.sp) }
-                        }
-                    }
-                    ListItem(headlineContent = { Text("Reply") }, modifier = Modifier.clickable { replyTo = m; editing = null; menuFor = null })
-                    if (m.body.isNotBlank()) ListItem(headlineContent = { Text("Copy text") }, modifier = Modifier.clickable { clipboard.setText(AnnotatedString(m.body)); menuFor = null })
-                    if (mine && m.body.isNotBlank()) ListItem(headlineContent = { Text("Edit") }, modifier = Modifier.clickable { editing = m; replyTo = null; text = TextFieldValue(m.body); menuFor = null })
-                    if (mine) ListItem(headlineContent = { Text("Delete") }, modifier = Modifier.clickable { deleting = m; menuFor = null })
-                    if (!mine) ListItem(headlineContent = { Text("Report") }, modifier = Modifier.clickable { reporting = m; menuFor = null })
-                }
-            },
+        MessageSheet(
+            m, mine = m.senderId == me.id,
+            myEmoji = reacts[m.id]?.firstOrNull { it.profileId == me.id }?.emoji,
+            onDismiss = { menuFor = null },
+            onReact = { key -> react(m, key) },
+            onReply = { replyTo = m; editing = null },
+            onCopy = { clipboard.setText(AnnotatedString(m.body)); AppState.toast("Copied") },
+            onEdit = { editing = m; replyTo = null; text = TextFieldValue(m.body) },
+            onDelete = { deleting = m },
+            onReport = { reporting = m },
         )
     }
     deleting?.let { m ->
@@ -769,7 +873,7 @@ fun NewChatScreen(onBack: () -> Unit, onOpened: (String) -> Unit) {
         }
     }
 
-    Scaffold(topBar = { TopAppBar(title = { Text("New chat") }, navigationIcon = { BackButton(onBack) }) }) { pad ->
+    Scaffold(topBar = { PorchTopBar(title = { Text("New chat") }, navigationIcon = { BackButton(onBack) }) }) { pad ->
         Column(Modifier.padding(pad).fillMaxSize()) {
             ListItem(
                 leadingContent = { Icon(Icons.Outlined.GroupAdd, null) },
@@ -826,6 +930,20 @@ fun NewChatScreen(onBack: () -> Unit, onOpened: (String) -> Unit) {
 }
 
 
+/** Grey outline of a chat row while the list loads. */
+@Composable
+private fun ChatRowSkeleton() {
+    Row(Modifier.fillMaxWidth().padding(horizontal = Space.lg, vertical = 10.dp), verticalAlignment = Alignment.CenterVertically) {
+        Box(Modifier.size(56.dp).clip(CircleShape).shimmer())
+        Spacer(Modifier.width(Space.md))
+        Column {
+            Box(Modifier.size(140.dp, 13.dp).clip(RoundedCornerShape(6.dp)).shimmer())
+            Spacer(Modifier.height(8.dp))
+            Box(Modifier.size(200.dp, 11.dp).clip(RoundedCornerShape(6.dp)).shimmer())
+        }
+    }
+}
+
 /** Soft grey message shapes shown for a moment while a chat opens for the first time. */
 @Composable
 private fun ChatSkeleton(modifier: Modifier = Modifier) {
@@ -849,7 +967,12 @@ private fun ChatSkeleton(modifier: Modifier = Modifier) {
 
 /** The ⋯ menu for a chat: read/unread, mute, delete for me. Used in the list and the chat screen. */
 @Composable
-fun ChatOptionsMenu(chatId: String, meId: String, unread: Boolean, mutedUntil: String?, onChanged: () -> Unit, onDeleted: () -> Unit = onChanged) {
+fun ChatOptionsMenu(
+    chatId: String, meId: String, unread: Boolean, mutedUntil: String?, onChanged: () -> Unit, onDeleted: () -> Unit = onChanged,
+    trigger: @Composable (open: () -> Unit) -> Unit = { open ->
+        IconButton(onClick = open) { Icon(Icons.Filled.MoreHoriz, "Chat options", tint = MaterialTheme.colorScheme.onSurfaceVariant) }
+    },
+) {
     val scope = rememberCoroutineScope()
     var open by remember { mutableStateOf(false) }
     var muteOpen by remember { mutableStateOf(false) }
@@ -861,9 +984,7 @@ fun ChatOptionsMenu(chatId: String, meId: String, unread: Boolean, mutedUntil: S
         }
     }
     Box {
-        IconButton(onClick = { open = true }) {
-            Icon(Icons.Filled.MoreHoriz, "Chat options", tint = MaterialTheme.colorScheme.onSurfaceVariant)
-        }
+        trigger { open = true }
         DropdownMenu(expanded = open, onDismissRequest = { open = false; muteOpen = false }) {
             if (unread) DropdownMenuItem(text = { Text("Mark as read") }, leadingIcon = { Icon(Icons.Outlined.Drafts, null) },
                 onClick = { run { Repo.setChatUnread(chatId, meId, false) } })

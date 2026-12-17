@@ -5,6 +5,10 @@ import android.os.Bundle
 import androidx.activity.ComponentActivity
 import androidx.activity.compose.setContent
 import androidx.activity.enableEdgeToEdge
+import androidx.activity.SystemBarStyle
+import android.graphics.Color
+import androidx.compose.foundation.isSystemInDarkTheme
+import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.collectAsState
 import androidx.compose.runtime.getValue
 import androidx.core.splashscreen.SplashScreen.Companion.installSplashScreen
@@ -26,6 +30,14 @@ class MainActivity : ComponentActivity() {
         if (savedInstanceState == null) handleLink(intent)
         setContent {
             val settings by PorchApp.settings.flow.collectAsState(initial = DeviceSettings())
+            // Clock and battery icons follow Porch's theme, not only the phone's.
+            val systemDark = isSystemInDarkTheme()
+            val dark = when (settings.theme) { "dark" -> true; "light" -> false; else -> systemDark }
+            LaunchedEffect(dark) {
+                val style = if (dark) SystemBarStyle.dark(Color.TRANSPARENT)
+                    else SystemBarStyle.light(Color.TRANSPARENT, Color.TRANSPARENT)
+                enableEdgeToEdge(statusBarStyle = style, navigationBarStyle = style)
+            }
             PorchTheme(settings.theme, settings.dynamicColor) { PorchRoot() }
         }
     }

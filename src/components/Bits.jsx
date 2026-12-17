@@ -5,14 +5,28 @@ import { useApp } from '../lib/live.js';
 import { useT } from '../lib/i18n.jsx';
 import { loadBadgeCatalog } from '../lib/util.js';
 
+// Same colours and the same choice as the Android app, so a person looks the same everywhere.
+const AVATAR_COLORS = ['#d9692b', '#7b5cd6', '#2e9e5b', '#2b7bd9', '#c8412f', '#b08a1e', '#1e9aa8', '#9c4a8b'];
+function javaHash(s) {
+  let h = 0;
+  for (let i = 0; i < s.length; i++) h = (Math.imul(31, h) + s.charCodeAt(i)) | 0;
+  return h;
+}
+export const avatarColor = (name) => AVATAR_COLORS[(javaHash(name || '') & 0x7fffffff) % AVATAR_COLORS.length];
+
 export function Avatar({ profile, size = 40 }) {
   const { statusOf } = useApp();
   const t = useT();
   const live = profile?.id ? statusOf(profile.id) : null;
-  const initial = (profile?.display_name || profile?.username || '?').trim().charAt(0).toUpperCase();
+  const name = (profile?.display_name || profile?.username || '').trim();
+  const initials = name.split(/\s+/).filter(Boolean).slice(0, 2).map((w) => w[0].toUpperCase()).join('') || '?';
+  const photo = Boolean(profile?.avatar_url);
   return (
-    <span className="avatar" style={{ width: size, height: size, fontSize: size * 0.42 }}>
-      {profile?.avatar_url ? <img src={profile.avatar_url} alt="" /> : initial}
+    <span
+      className={`avatar ${photo ? '' : 'initials'}`}
+      style={{ width: size, height: size, fontSize: size * 0.38, background: photo ? undefined : avatarColor(name) }}
+    >
+      {photo ? <img src={profile.avatar_url} alt="" /> : initials}
       {live && (
         <span
           className="dot"
