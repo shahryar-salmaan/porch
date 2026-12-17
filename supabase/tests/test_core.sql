@@ -298,4 +298,37 @@ set role authenticated;
 select test.ok((select count(*) from public.messages) = 0, 'even the owner cannot read chats that were not reported');
 reset role;
 
+\echo '13. chat features: events, mute, nickname, delete for me, voice'
+select set_config('request.jwt.claim.sub', :'bob', false);
+set role authenticated;
+select test.ok((select count(*) from public.messages where chat_id = :'chat' and kind = 'system' and body = 'Bob created the group') = 1
+  or (select count(*) from public.messages where chat_id = :'chat' and kind = 'system') = 0, 'group created (event only for new groups)');
+select public.set_group_admin(:'chat', :'p_alice', true);
+select test.ok((select count(*) from public.messages where chat_id = :'chat' and kind = 'system' and body like '% made % an admin') = 1, 'admin event line');
+select public.set_group_admin(:'chat', :'p_alice', true);
+select test.ok((select count(*) from public.messages where chat_id = :'chat' and kind = 'system' and body like '% made % an admin') = 1, 'no repeat when nothing changed');
+select test.expect_error($$insert into public.messages (chat_id, sender_id, kind, body) values ('$$ || :'chat' || $$', public.me(), 'system', 'fake')$$, 'not_allowed');
+select public.set_chat_nickname(:'chat', :'p_alice', 'Ally');
+select test.ok((select nickname from public.chat_members where chat_id = :'chat' and profile_id = :'p_alice') = 'Ally', 'nickname set');
+update public.chat_members set muted_until = 'infinity' where chat_id = :'chat' and profile_id = public.me();
+select test.ok((select muted_until from public.my_chats() where id = :'chat') = 'infinity', 'muted');
+select test.expect_error($$update public.chat_members set role = 'admin' where profile_id = public.me()$$, 'permission denied');
+select public.clear_chat(:'chat');
+select test.ok(not exists (select 1 from public.my_chats() where id = :'chat'), 'deleted chat leaves my list');
+reset role;
+select set_config('request.jwt.claim.sub', :'alice', false);
+set role authenticated;
+select test.ok((select count(*) from public.messages where chat_id = :'chat') >= 3, 'alice keeps her messages');
+select test.expect_error($$update public.chat_members set nickname = 'x' where profile_id = public.me()$$, 'permission denied');
+insert into public.messages (chat_id, sender_id, body, audio_url, audio_ms)
+  values (:'chat', public.me(), '', 'https://abc.supabase.co/storage/v1/object/public/voice/x/1.webm', 3000);
+select test.expect_error($$insert into public.messages (chat_id, sender_id, body, audio_url) values ('$$ || :'chat' || $$', public.me(), '', 'https://evil.example/x.webm')$$, 'messages_audio_url_check');
+reset role;
+select set_config('request.jwt.claim.sub', :'bob', false);
+set role authenticated;
+select test.ok((select last_has_audio from public.my_chats() where id = :'chat'), 'chat is back after a new message, showing the voice clip');
+select test.ok((select count(*) from public.messages m join public.chat_members c on c.chat_id = m.chat_id and c.profile_id = public.me()
+  where m.chat_id = :'chat' and m.id > c.cleared_id) = 1, 'bob only sees what came after he deleted it');
+reset role;
+
 \echo 'core tests passed'

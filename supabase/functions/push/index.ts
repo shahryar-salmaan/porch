@@ -133,7 +133,7 @@ async function onMessage(m: Row) {
   const [{ data: chat, error: chatError }, sender, { data: members, error: membersError }] = await Promise.all([
     db.from("chats").select("id, kind, name").eq("id", m.chat_id).maybeSingle(),
     profile(m.sender_id as string),
-    db.from("chat_members").select("profile_id").eq("chat_id", m.chat_id),
+    db.from("chat_members").select("profile_id, muted_until").eq("chat_id", m.chat_id),
   ]);
   if (chatError || membersError) console.error("couldn't read the chat (run migration 004?):", (chatError ?? membersError)!.message);
   if (!chat || !sender) { console.log("skipped message: chat or sender not found"); return; }
@@ -141,6 +141,12 @@ async function onMessage(m: Row) {
   for (const member of members ?? []) {
     const to = member.profile_id as string;
     if (to === m.sender_id) continue;
+    // Muted chats stay quiet until the mute ends ("infinity" = until turned back on).
+    const mutedUntil = member.muted_until as string | null;
+    if (mutedUntil && (mutedUntil === "infinity" || new Date(mutedUntil).getTime() > Date.now())) {
+      console.log("skipped message: chat muted");
+      continue;
+    }
     // Blocked people never reach each other.
     const { data: blocked } = await db.from("blocks").select("blocker")
       .or(`and(blocker.eq.${to},blocked.eq.${m.sender_id}),and(blocker.eq.${m.sender_id},blocked.eq.${to})`).limit(1);
@@ -156,7 +162,8 @@ async function onMessage(m: Row) {
       sender_name: sender.display_name,
       sender_avatar: sender.avatar_url ?? "",
       recipient_id: to,
-      body: short(String(m.body ?? "")) || (m.image_url ? "Sent a photo" : ""),
+      body: short(String(m.body ?? "")) || (m.audio_url ? "Sent a voice message" : m.image_url ? "Sent a photo" : ""),
+      event: m.kind === "system" ? "1" : "",
     };
     await Promise.all(phones.map((t) => sendTo(t, data)));
   }
