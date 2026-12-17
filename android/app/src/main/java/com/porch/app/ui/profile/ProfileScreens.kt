@@ -783,7 +783,7 @@ fun GroupScreen(slug: String, onBack: () -> Unit, onOpenProfile: (String) -> Uni
                         }
                     }
                     if (canSee) {
-                        val model = viewModel(key = "group-${g.id}") { PostListModel { before -> Repo.groupPosts(g.id, before) } }
+                        val model = viewModel(key = "group-${g.id}") { PostListModel(load = { before -> Repo.groupPosts(g.id, before) }, showGroups = false) }
                         PostList(model, onOpenProfile, onOpenPost, "No posts yet", "Be the first to post in this group.", header = header)
                     } else Column { header(); EmptyState(Icons.Outlined.Groups, "This group is private", "Join to see its posts.") }
                 }

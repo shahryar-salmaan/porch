@@ -85,6 +85,7 @@ import androidx.compose.material3.Text
 import androidx.compose.material3.TextButton
 import androidx.compose.material3.TopAppBar
 import androidx.compose.material3.pulltorefresh.PullToRefreshBox
+import androidx.compose.runtime.mutableStateMapOf
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.collectAsState
@@ -109,6 +110,7 @@ import androidx.lifecycle.viewmodel.compose.viewModel
 import coil3.compose.AsyncImage
 import com.porch.app.data.AppState
 import com.porch.app.data.Comment
+import com.porch.app.data.Community
 import com.porch.app.data.Errors
 import com.porch.app.data.FeedPost
 import com.porch.app.data.Repo
@@ -143,9 +145,30 @@ const val POST_MAX = 5000
 class PostListModel(
     // For You is ranked, so its next page is "skip the ones I have", not "older than".
     private val loadAt: (suspend (offset: Int) -> List<FeedPost>)? = null,
+    // Feeds name the group a post was made in; For You also offers "Follow".
+    private val showGroups: Boolean = true,
+    private val suggestFollows: Boolean = false,
     private val load: suspend (before: String?) -> List<FeedPost>,
 ) : ViewModel() {
     val posts = mutableStateListOf<FeedPost>()
+    val groups = mutableStateMapOf<String, Community>()
+    val canFollow = mutableStateMapOf<String, Boolean>()
+
+    private fun loadExtras(page: List<FeedPost>) {
+        val me = AppState.me?.id ?: return
+        viewModelScope.launch {
+            if (showGroups) {
+                val ids = page.mapNotNull { it.communityId }.filter { it !in groups }.toSet()
+                if (ids.isNotEmpty()) runCatching { Repo.groupsByIds(ids) }.onSuccess { groups.putAll(it) }
+            }
+            if (suggestFollows) {
+                val ids = page.filter { !it.authorIsBot }.map { it.authorId }.toSet()
+                runCatching { Repo.followSuggestions(me, ids) }.onSuccess { ok -> ids.forEach { canFollow[it] = it in ok } }
+            }
+        }
+    }
+
+    fun followed(profileId: String) { canFollow[profileId] = false }
     var loading by mutableStateOf(false); private set
     var refreshing by mutableStateOf(false); private set
     var error by mutableStateOf<String?>(null); private set
@@ -159,7 +182,7 @@ class PostListModel(
         loading = true; refreshing = pull
         viewModelScope.launch {
             attempt { load(null) }
-                .onSuccess { posts.clear(); posts.addAll(it); endReached = it.size < 20; error = null }
+                .onSuccess { posts.clear(); posts.addAll(it); endReached = it.size < 20; error = null; loadExtras(it) }
                 .onFailure { if (posts.isEmpty()) error = Errors.message(it) else AppState.toast(Errors.message(it)) }
             loading = false; refreshing = false; loadedOnce = true
         }
@@ -173,6 +196,7 @@ class PostListModel(
                 .onSuccess { page ->
                     val fresh = page.filter { p -> posts.none { it.id == p.id } }
                     posts.addAll(fresh)
+                    loadExtras(fresh)
                     endReached = page.size < 20 || fresh.isEmpty()
                 }
                 .onFailure { AppState.toast(Errors.message(it)) }
@@ -208,7 +232,12 @@ fun PostList(
                 model.posts.isEmpty() -> item { EmptyState(Icons.Outlined.Article, emptyTitle, emptyText) }
             }
             items(model.posts, key = { it.id }) { p ->
-                PostCard(p, onOpenProfile, onOpenPost, onChanged = { model.replace(p.id, it) }, modifier = Modifier.animateItem())
+                PostCard(
+                    p, onOpenProfile, onOpenPost, onChanged = { model.replace(p.id, it) }, modifier = Modifier.animateItem(),
+                    group = p.communityId?.let { model.groups[it] },
+                    canFollow = model.canFollow[p.authorId] == true,
+                    onFollowed = { model.followed(p.authorId) },
+                )
             }
             if (model.loading && model.posts.isNotEmpty()) item { SmallLoading() }
         }
@@ -221,7 +250,11 @@ private val tabs = listOf("for_you" to "For You", "following" to "Following", "f
 fun FeedScreen(onOpenProfile: (String) -> Unit, onOpenPost: (Long) -> Unit, onCompose: () -> Unit, topBarActions: @Composable () -> Unit) {
     var tab by rememberSaveable { mutableStateOf(0) }
     val models = tabs.map { (key, _) -> viewModel(key = "feed-$key") {
-        PostListModel(loadAt = if (key == "for_you") { off -> Repo.feed(key, offset = off) } else null) { before -> Repo.feed(key, before) }
+        PostListModel(
+            loadAt = if (key == "for_you") { off -> Repo.feed(key, offset = off) } else null,
+            load = { before -> Repo.feed(key, before) },
+            suggestFollows = key == "for_you",
+        )
     } }
     val model = models[tab]
     val version by AppState.version.collectAsState()

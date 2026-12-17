@@ -16,6 +16,7 @@ import kotlinx.serialization.json.putJsonArray
 import kotlinx.serialization.json.add
 import kotlinx.serialization.json.jsonPrimitive
 import kotlinx.serialization.json.longOrNull
+import kotlinx.serialization.json.contentOrNull
 import kotlinx.serialization.json.JsonNull
 import kotlinx.serialization.json.JsonPrimitive
 
@@ -334,6 +335,36 @@ object Repo {
 
     suspend fun followCounts(id: String): FollowCounts =
         db.rpc("follow_counts", buildJsonObject { put("p", id) }).decodeAs()
+
+    /** Names of the groups some posts were made in (id -> group). */
+    suspend fun groupsByIds(ids: Collection<String>): Map<String, Community> {
+        if (ids.isEmpty()) return emptyMap()
+        return db.from("communities").select(Columns.raw("id, slug, name")) { filter { isIn("id", ids.toList()) } }
+            .decodeList<Community>().associateBy { it.id }
+    }
+
+    /**
+     * Of these people, the ones to offer "Follow" to on For You: not you, not bots,
+     * not friends, not already followed, and only people who let anyone follow them.
+     */
+    suspend fun followSuggestions(me: String, ids: Collection<String>): Set<String> {
+        val want = ids.filter { it != me }.toSet()
+        if (want.isEmpty()) return emptySet()
+        val followed = db.from("follows").select(Columns.raw("followee")) {
+            filter { eq("follower", me); isIn("followee", want.toList()) }
+        }.decodeList<JsonObject>().mapNotNull { it["followee"]?.jsonPrimitive?.contentOrNull }
+        val friends = db.from("friendships").select(Columns.raw("requester, addressee")) {
+            filter { eq("status", "accepted"); or { eq("requester", me); eq("addressee", me) } }
+        }.decodeList<JsonObject>().mapNotNull { f ->
+            val a = f["requester"]?.jsonPrimitive?.contentOrNull
+            val b = f["addressee"]?.jsonPrimitive?.contentOrNull
+            if (a == me) b else a
+        }
+        val open = db.from("profiles").select(Columns.raw("id")) {
+            filter { isIn("id", want.toList()); eq("follow_privacy", "everyone"); eq("is_bot", false) }
+        }.decodeList<JsonObject>().mapNotNull { it["id"]?.jsonPrimitive?.contentOrNull }
+        return open.toSet() - followed.toSet() - friends.toSet()
+    }
 
     suspend fun isFollowing(me: String, other: String): Boolean =
         db.from("follows").select(Columns.raw("id")) { filter { eq("follower", me); eq("followee", other) } }

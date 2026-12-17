@@ -8,6 +8,11 @@ import androidx.compose.animation.core.spring
 import androidx.compose.animation.core.tween
 import androidx.compose.foundation.interaction.MutableInteractionSource
 import androidx.compose.foundation.layout.offset
+import androidx.compose.animation.AnimatedVisibility
+import androidx.compose.animation.fadeIn
+import androidx.compose.animation.fadeOut
+import androidx.compose.animation.shrinkHorizontally
+import androidx.compose.material.icons.automirrored.filled.KeyboardArrowRight
 import androidx.compose.material.icons.automirrored.outlined.Send
 import androidx.compose.material.icons.outlined.ChatBubbleOutline
 import androidx.compose.material.icons.outlined.Repeat
@@ -275,6 +280,9 @@ fun PostCard(
     onChanged: (FeedPost?) -> Unit,
     modifier: Modifier = Modifier,
     expanded: Boolean = false,
+    group: com.porch.app.data.Community? = null,
+    canFollow: Boolean = false,
+    onFollowed: () -> Unit = {},
 ) {
     val me = AppState.me ?: return
     val scope = rememberCoroutineScope()
@@ -286,6 +294,7 @@ fun PostCard(
     var reposted by remember(post.id, post.repostedByMe) { mutableStateOf(post.repostedByMe) }
     var reposts by remember(post.id, post.repostCount) { mutableStateOf(post.repostCount) }
     var busy by remember { mutableStateOf(false) }
+    var following by remember { mutableStateOf(false) }
     var menu by remember { mutableStateOf(false) }
     var picker by remember { mutableStateOf(false) }
     var repostMenu by remember { mutableStateOf(false) }
@@ -333,8 +342,37 @@ fun PostCard(
                 Avatar(post.authorAvatar, post.authorName, 42.dp, Modifier.clip(CircleShape).clickable { onOpenProfile(post.authorUsername) })
                 Spacer(Modifier.width(Space.md))
                 Column(Modifier.weight(1f)) {
-                    Box(Modifier.clickable { onOpenProfile(post.authorUsername) }) {
-                        NameLine(post.authorName, post.authorVerified, post.authorIsBot)
+                    // Name, then "› Group" for group posts, then a blue "· Follow" on For You.
+                    Row(verticalAlignment = Alignment.CenterVertically) {
+                        Box(Modifier.weight(1f, fill = false).clickable { onOpenProfile(post.authorUsername) }) {
+                            NameLine(post.authorName, post.authorVerified, post.authorIsBot)
+                        }
+                        if (group != null) {
+                            Icon(
+                                Icons.AutoMirrored.Filled.KeyboardArrowRight, contentDescription = "posted in",
+                                modifier = Modifier.size(16.dp), tint = MaterialTheme.colorScheme.onSurfaceVariant,
+                            )
+                            Text(
+                                group.name, style = MaterialTheme.typography.titleSmall, maxLines = 1, overflow = TextOverflow.Ellipsis,
+                                modifier = Modifier.weight(1f, fill = false)
+                                    .clickable { com.porch.app.ui.PendingLink.uri.value = android.net.Uri.parse("porch://g/${group.slug}") },
+                            )
+                        }
+                        AnimatedVisibility(visible = canFollow && !mine, enter = fadeIn(), exit = fadeOut() + shrinkHorizontally()) {
+                            Text(
+                                " · Follow", style = MaterialTheme.typography.titleSmall, color = FollowBlue, maxLines = 1,
+                                modifier = Modifier.clickable(enabled = !following) {
+                                    following = true
+                                    haptics.performHapticFeedback(HapticFeedbackType.TextHandleMove)
+                                    scope.launch {
+                                        attempt { Repo.setFollowing(me.id, post.authorId, true) }
+                                            .onSuccess { onFollowed(); AppState.toast("You follow ${post.authorName} now") }
+                                            .onFailure { AppState.toast(Errors.message(it)) }
+                                        following = false
+                                    }
+                                },
+                            )
+                        }
                     }
                     // one line: a long username is cut with "…" instead of pushing things down
                     Row(verticalAlignment = Alignment.CenterVertically) {
@@ -725,3 +763,5 @@ fun ReportDialog(onDismiss: () -> Unit, send: suspend (String, String) -> Result
     )
 }
 
+/** The blue used for "Follow" links in the feed. */
+private val FollowBlue = androidx.compose.ui.graphics.Color(0xFF0095F6)
