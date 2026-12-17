@@ -884,3 +884,12 @@ select.audience { appearance: none; -webkit-appearance: none; font: inherit; fon
 .note-sign .icon { fill: currentColor; }
 .note-text { font-size: 14.5px; line-height: 1.35; }
 .notification .row .btn.small { border-radius: 10px; }
+
+/* Feed: group a post was made in, and "Follow" beside the name */
+.name-line .in-group-arrow { color: var(--muted); flex: none; margin: 0 1px; }
+.name-line .in-group { font-weight: 600; color: var(--ink); min-width: 0; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+.name-line .in-group:hover { text-decoration: underline; }
+.name-line .follow-dot { color: var(--muted); margin: 0 3px; }
+.follow-link { background: none; border: 0; padding: 0; font: inherit; font-weight: 600; color: #0095f6; cursor: pointer; flex: none; }
+.follow-link:hover { text-decoration: underline; }
+.follow-link:disabled { opacity: .5; cursor: default; }

@@ -305,6 +305,8 @@ const en = {
   replySent: 'Reply sent in chat.',
   next: 'Next',
   follow: 'Follow',
+  nowFollowing: 'You follow {name} now',
+  postedInGroup: 'Posted in {name}',
   followingBtn: 'Following',
   followersWord: 'followers',
   followerWord: 'follower',

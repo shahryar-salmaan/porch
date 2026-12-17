@@ -10,6 +10,7 @@ import { Avatar } from './Bits.jsx';
 import PostCard, { QuotedPost } from './PostCard.jsx';
 import { AUDIENCES, loadPost, loadPosts } from '../lib/posts.js';
 import StoriesRow from './Stories.jsx';
+import { followSuggestions, groupNames } from '../lib/feedExtras.js';
 
 export default function Feed() {
   const t = useT();
@@ -235,10 +236,12 @@ function FriendPicker({ ids, picked, onToggle, title }) {
 // Shared by the feed, profile, group and single-post pages.
 // On a profile, the person's reposts are mixed in, newest first.
 export function PostList({ authorId = null, friendsOnly = false, followingOnly = false, postId = null, communityId = null, canModerate = false }) {
-  const { version } = useApp();
+  const { version, me } = useApp();
   const t = useT();
   const [items, setItems] = useState(null);
   const [badges, setBadges] = useState({});
+  const [groups, setGroups] = useState({});
+  const [canFollow, setCanFollow] = useState(() => new Set());
   const [error, setError] = useState('');
   const [more, setMore] = useState(false);
   const [busy, setBusy] = useState(false);
@@ -250,6 +253,19 @@ export function PostList({ authorId = null, friendsOnly = false, followingOnly =
     const posts = await loadPosts({ tab, authorId, communityId, postId, offset: ranked ? offset : 0, before: ranked ? null : before, limit: PAGE });
     return posts.map((p) => ({ key: `p${p.id}`, post: p, at: p.created_at, repostedBy: null }));
   }, [tab, authorId, communityId, postId, ranked]);
+
+  // Group names for posts made in groups (not needed inside a group), and
+  // "Follow" offers on the For you feed. Failures just leave them out.
+  const loadExtras = useCallback(async (list, add) => {
+    const posts = list.map((i) => i.post);
+    if (!communityId) {
+      groupNames(posts.map((p) => p.community_id)).then((g) => setGroups((old) => ({ ...old, ...g }))).catch(() => {});
+    }
+    if (ranked) {
+      followSuggestions(me.id, posts.map((p) => p.author))
+        .then((s) => setCanFollow((old) => (add ? new Set([...old, ...s]) : s))).catch(() => {});
+    }
+  }, [communityId, ranked, me.id]);
 
   const load = useCallback(async () => {
     try {
@@ -270,11 +286,12 @@ export function PostList({ authorId = null, friendsOnly = false, followingOnly =
       }
       setItems(list);
       setError('');
+      loadExtras(list, false);
       setBadges(await fetchBadges(list.map((i) => i.post.author_id)));
     } catch (err) {
       console.error(err); setError(friendlyError(err));
     }
-  }, [fetchPage, authorId]);
+  }, [fetchPage, authorId, loadExtras]);
 
   useEffect(() => {
     load();
@@ -289,6 +306,7 @@ export function PostList({ authorId = null, friendsOnly = false, followingOnly =
       const add = next.filter((i) => !seen.has(i.key));
       setItems([...items, ...add]);
       setMore(next.length === PAGE);
+      loadExtras(add, true);
       const b = await fetchBadges(add.map((i) => i.post.author_id));
       setBadges((old) => ({ ...old, ...b }));
     } catch (err) {
@@ -318,6 +336,9 @@ export function PostList({ authorId = null, friendsOnly = false, followingOnly =
           onChanged={load}
           startOpen={Boolean(postId)}
           canModerate={canModerate}
+          group={communityId ? null : groups[i.post.community_id]}
+          canFollow={canFollow.has(i.post.author_id)}
+          onFollowed={() => setCanFollow((old) => { const n = new Set(old); n.delete(i.post.author_id); return n; })}
         />
       ))}
       {more && !postId && <button className="btn wide" disabled={busy} onClick={loadMore}>{busy ? t('loading') : t('loadMore')}</button>}

@@ -1,0 +1,32 @@
+// Extra details the feed shows beside a post: the group it was posted in,
+// and whether to offer "Follow" next to the author's name (For you only).
+// The database still decides everything: these are just reads it allows.
+import { supabase } from '../supabase.js';
+
+const groups = new Map(); // id -> { id, name, slug }
+
+export async function groupNames(ids) {
+  const want = [...new Set(ids.filter((id) => id && !groups.has(id)))];
+  if (want.length) {
+    const { data } = await supabase.from('communities').select('id, name, slug').in('id', want);
+    (data || []).forEach((g) => groups.set(g.id, g));
+  }
+  return Object.fromEntries(ids.filter((id) => groups.has(id)).map((id) => [id, groups.get(id)]));
+}
+
+// People (not pages you already follow, not friends, not bots, not you)
+// who let anyone follow them and whom you don't follow yet.
+export async function followSuggestions(meId, authors) {
+  const ids = [...new Set(authors.filter((a) => a && a.id !== meId && !a.is_bot).map((a) => a.id))];
+  if (!ids.length) return new Set();
+  const [follows, friends, open] = await Promise.all([
+    supabase.from('follows').select('followee').eq('follower', meId).in('followee', ids),
+    supabase.from('friendships').select('requester, addressee').eq('status', 'accepted')
+      .or(`requester.eq.${meId},addressee.eq.${meId}`),
+    supabase.from('profiles').select('id').in('id', ids).eq('follow_privacy', 'everyone'),
+  ]);
+  if (follows.error || open.error) return new Set();
+  const skip = new Set((follows.data || []).map((f) => f.followee));
+  (friends.data || []).forEach((f) => skip.add(f.requester === meId ? f.addressee : f.requester));
+  return new Set((open.data || []).map((p) => p.id).filter((id) => !skip.has(id)));
+}

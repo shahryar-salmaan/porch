@@ -10,7 +10,7 @@ import { MentionInput, MentionText } from './Mentions.jsx';
 import { Icon } from './Icons.jsx';
 import { AUDIENCES, REACTIONS, audienceIcon, loadPost, reactionEmoji, startQuote } from '../lib/posts.js';
 
-export default function PostCard({ post, badges, onChanged, startOpen = false, repostedBy = null, canModerate = false }) {
+export default function PostCard({ post, badges, onChanged, startOpen = false, repostedBy = null, canModerate = false, group = null, canFollow = false, onFollowed }) {
   const { me, can } = useApp();
   const t = useT();
   const [open, setOpen] = useState(startOpen);
@@ -20,6 +20,7 @@ export default function PostCard({ post, badges, onChanged, startOpen = false, r
   const [repostMenu, setRepostMenu] = useState(false);
   const [whoReacted, setWhoReacted] = useState(false);
   const [local, setLocal] = useState(null); // instant feedback before the reload
+  const [following, setFollowing] = useState(false);
   const holdTimer = useRef(null);
 
   const menuRef = useDismiss(menu, useCallback(() => setMenu(false), []));
@@ -122,6 +123,15 @@ export default function PostCard({ post, badges, onChanged, startOpen = false, r
   const holdStart = () => { holdTimer.current = setTimeout(() => setPicker(true), 380); };
   const holdEnd = () => clearTimeout(holdTimer.current);
 
+  async function follow() {
+    setFollowing(true);
+    const { error } = await supabase.from('follows').insert({ follower: me.id, followee: post.author_id });
+    setFollowing(false);
+    if (error) { showError(error.code === '42501' ? t('cantFollow') : error); return; }
+    toast(t('nowFollowing', { name: post.author.display_name }));
+    onFollowed?.();
+  }
+
   return (
     <article className="card post">
       {repostedBy && (
@@ -142,6 +152,18 @@ export default function PostCard({ post, badges, onChanged, startOpen = false, r
                 </ProfileLink>
                 <NameBadges profile={post.author} />
                 <BadgeIcons badges={badges} />
+                {group && (
+                  <>
+                    <Icon name="chevron" size={14} className="in-group-arrow" />
+                    <a className="in-group" href={`#/g/${group.slug}`} title={t('postedInGroup', { name: group.name })}>{group.name}</a>
+                  </>
+                )}
+                {canFollow && !mine && (
+                  <>
+                    <span className="follow-dot" aria-hidden="true">·</span>
+                    <button className="follow-link" disabled={following} onClick={follow}>{t('follow')}</button>
+                  </>
+                )}
               </div>
               <div className="meta-line muted small">
                 <ProfileLink profile={post.author}><span className="handle">@{post.author.username}</span></ProfileLink>
