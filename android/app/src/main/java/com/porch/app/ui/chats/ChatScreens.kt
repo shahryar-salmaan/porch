@@ -311,6 +311,21 @@ fun ChatScreen(chatId: String, onBack: () -> Unit, onOpenProfile: (String) -> Un
     val listState = rememberLazyListState()
     val version by AppState.chatVersion.collectAsState()
     val pick = rememberLauncherForActivityResult(ActivityResultContracts.PickVisualMedia()) { if (it != null) photo = it }
+    // Group photo (admins): pick, shrink, upload to your own folder, then the database sets it.
+    fun setGroupPhoto(uri: Uri?) {
+        scope.launch {
+            attempt {
+                val url = uri?.let {
+                    val (bytes, gif) = withContext(Dispatchers.IO) { readPhoto(context, it, 512) }
+                    Repo.uploadPhoto(me.id, bytes, gif)
+                }
+                Repo.setGroupPhoto(chatId, url)
+                url
+            }.onSuccess { url -> info = info?.copy(avatarUrl = url); AppState.bumpChats() }
+                .onFailure { AppState.toast(Errors.message(it)) }
+        }
+    }
+    val pickGroupPhoto = rememberLauncherForActivityResult(ActivityResultContracts.PickVisualMedia()) { if (it != null) setGroupPhoto(it) }
     val recorder = remember { VoiceRecorder(context) }
     var recording by remember { mutableStateOf(false) }
     var recordMs by remember { mutableStateOf(0L) }
@@ -335,7 +350,7 @@ fun ChatScreen(chatId: String, onBack: () -> Unit, onOpenProfile: (String) -> Un
     // Messages you sent that are still on their way (or didn't go): shown at once, at the end.
     val outbox = remember { mutableStateListOf<Outgoing>() }
     val shown = messages.filter { it.id > (mine?.clearedId ?: 0) } + outbox.map { it.asMessage(chatId, me.id) }
-    val avatarUrl = if (kind == "group") null else other?.profile?.avatarUrl ?: preview?.avatarUrl
+    val avatarUrl = if (kind == "group") info?.avatarUrl ?: preview?.avatarUrl else other?.profile?.avatarUrl ?: preview?.avatarUrl
     val username = other?.profile?.username ?: preview?.username
     val verified = if (kind == "group") null else other?.profile?.verified ?: preview?.verified
     val isBot = other?.profile?.isBot ?: preview?.isBot ?: false
@@ -584,6 +599,11 @@ fun ChatScreen(chatId: String, onBack: () -> Unit, onOpenProfile: (String) -> Un
                             if (info?.kind == "group") {
                                 DropdownMenuItem(text = { Text("Members") }, onClick = { topMenu = false; showMembers = true })
                                 if (amAdmin) DropdownMenuItem(text = { Text("Rename group") }, onClick = { topMenu = false; renaming = true })
+                                if (amAdmin) DropdownMenuItem(text = { Text(if (info?.avatarUrl != null) "Change group photo" else "Add group photo") }, onClick = {
+                                    topMenu = false
+                                    pickGroupPhoto.launch(PickVisualMediaRequest(ActivityResultContracts.PickVisualMedia.ImageOnly))
+                                })
+                                if (amAdmin && info?.avatarUrl != null) DropdownMenuItem(text = { Text("Remove group photo") }, onClick = { topMenu = false; setGroupPhoto(null) })
                                 DropdownMenuItem(text = { Text("Leave group") }, onClick = { topMenu = false; leaving = true })
                             } else if (other?.profile != null) {
                                 DropdownMenuItem(text = { Text("View profile") }, onClick = { topMenu = false; onOpenProfile(other.profile.username) })

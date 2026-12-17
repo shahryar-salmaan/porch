@@ -3,7 +3,8 @@
 <vector xmlns:android="http://schemas.android.com/apk/res/android"
     android:width="96dp" android:height="96dp" android:viewportWidth="512" android:viewportHeight="512">
     <path android:pathData="M112,0H400A112,112 0 0,1 512,112V400A112,112 0 0,1 400,512H112A112,112 0 0,1 0,400V112A112,112 0 0,1 112,0Z" android:fillColor="@color/porch_ink"/>
-    <path android:pathData="M131,212 a84,84 0 1,0 168,0 a84,84 0 1,0 -168,0" android:strokeColor="@color/porch_house" android:strokeWidth="56" android:fillColor="#00000000"/>
-    <path android:pathData="M131,212 V384" android:strokeColor="@color/porch_house" android:strokeWidth="56" android:strokeLineCap="round" android:fillColor="#00000000"/>
-    <path android:pathData="M347,294 a32,32 0 1,0 64,0 a32,32 0 1,0 -64,0" android:fillColor="@color/porch_orange"/>
+    <path android:pathData="M256,132 L384,236 V352 Q384,370 366,370 H214 L160,412 L166,370 H146 Q128,370 128,352 V236 Z" android:fillColor="@color/porch_house" android:strokeColor="@color/porch_house" android:strokeWidth="44" android:strokeLineJoin="round"/>
+    <path android:pathData="M182,300 a20,20 0 1,0 40,0 a20,20 0 1,0 -40,0" android:fillColor="@color/porch_orange"/>
+    <path android:pathData="M236,300 a20,20 0 1,0 40,0 a20,20 0 1,0 -40,0" android:fillColor="@color/porch_orange"/>
+    <path android:pathData="M290,300 a20,20 0 1,0 40,0 a20,20 0 1,0 -40,0" android:fillColor="@color/porch_orange"/>
 </vector>

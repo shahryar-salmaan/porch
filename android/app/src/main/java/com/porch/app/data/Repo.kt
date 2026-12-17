@@ -508,7 +508,7 @@ object Repo {
     suspend fun myChats(): List<ChatSummary> = rpcList("my_chats")
 
     suspend fun chatInfo(chatId: String): ChatInfo? =
-        db.from("chats").select(Columns.raw("id, kind, name")) { filter { eq("id", chatId) } }.decodeList<ChatInfo>().firstOrNull()
+        db.from("chats").select(Columns.raw("id, kind, name, avatar_url")) { filter { eq("id", chatId) } }.decodeList<ChatInfo>().firstOrNull()
 
     /** Members with nicknames and mute (falls back to the old columns until migration 005 is run). */
     suspend fun chatMembers(chatId: String): List<ChatMember> = runCatching {
@@ -689,6 +689,10 @@ object Repo {
     suspend fun leaveChat(chatId: String) { db.rpc("leave_chat", buildJsonObject { put("p_chat", chatId) }) }
     suspend fun renameGroupChat(chatId: String, name: String) {
         db.rpc("rename_group", buildJsonObject { put("p_chat", chatId); put("p_name", name) })
+    }
+    /** Admins only (the database checks): a photo they uploaded, or null to remove it. Needs database update 009. */
+    suspend fun setGroupPhoto(chatId: String, url: String?) {
+        db.rpc("set_group_photo", buildJsonObject { put("p_chat", chatId); put("p_url", url) })
     }
     suspend fun addGroupMember(chatId: String, profile: String) {
         db.rpc("add_group_member", buildJsonObject { put("p_chat", chatId); put("p_profile", profile) })

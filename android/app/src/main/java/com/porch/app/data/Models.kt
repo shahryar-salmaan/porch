@@ -248,7 +248,7 @@ fun isMuted(until: String?): Boolean = when {
 }
 
 @Serializable
-data class ChatInfo(val id: String, val kind: String, val name: String? = null)
+data class ChatInfo(val id: String, val kind: String, val name: String? = null, @SerialName("avatar_url") val avatarUrl: String? = null)
 
 @Serializable
 data class Community(

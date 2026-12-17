@@ -57,6 +57,10 @@ object Errors {
         return when {
             code == "23505" -> "That's already done."
             raw.contains("latest database update") -> "This needs the latest Porch update on the server. Please try again later."
+            raw.contains("set_group_photo") ->
+                "This needs the latest Porch update on the server. Please try again later."
+            raw.contains("bad_photo") -> "That photo couldn't be used. Please pick another."
+            raw.contains("not_group_admin") -> "Only group admins can do that."
             raw.contains("rate_limited") -> "You're doing that too fast. Please wait a little and try again."
             raw.contains("banned") -> "Your account is restricted, so you can't do this right now."
             raw.contains("not_allowed") || raw.contains("row-level security") || code == "42501" ->
