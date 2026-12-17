@@ -43,6 +43,7 @@ import androidx.compose.foundation.lazy.LazyColumn
 import androidx.compose.foundation.lazy.items
 import androidx.compose.foundation.rememberScrollState
 import androidx.compose.foundation.shape.CircleShape
+import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.foundation.verticalScroll
 import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.filled.MoreVert
@@ -474,39 +475,89 @@ fun EditProfileScreen(onBack: () -> Unit) {
         }
     }
 
+    val changed = name != p.displayName || username != p.username || bio != p.bio ||
+        avatar != null || cover != null || removeAvatar || removeCover
+    var askDiscard by remember { mutableStateOf(false) }
+    val leave = { if (changed && !busy) askDiscard = true else onBack() }
+    androidx.activity.compose.BackHandler(enabled = changed && !busy) { askDiscard = true }
+    val canSave = !busy && changed && name.isNotBlank() && usernameNote == null
+    val fieldShape = RoundedCornerShape(14.dp)
+
     Scaffold(topBar = {
-        PorchTopBar(title = { Text("Edit profile") }, navigationIcon = { BackButton(onBack) },
-            actions = { TextButton(onClick = { save() }, enabled = !busy && name.isNotBlank() && usernameNote == null) { Text("Save") } })
+        PorchTopBar(title = { Text("Edit profile") }, navigationIcon = { BackButton(leave) },
+            actions = {
+                androidx.compose.material3.Button(
+                    onClick = { save() }, enabled = canSave,
+                    modifier = Modifier.padding(end = Space.sm).height(36.dp),
+                    contentPadding = PaddingValues(horizontal = 18.dp),
+                ) {
+                    if (busy) androidx.compose.material3.CircularProgressIndicator(Modifier.size(16.dp), strokeWidth = 2.dp, color = MaterialTheme.colorScheme.onPrimary)
+                    else Text("Save", style = MaterialTheme.typography.labelLarge.copy(fontWeight = FontWeight.SemiBold))
+                }
+            })
     }) { pad ->
         Column(Modifier.padding(pad).imePadding().verticalScroll(rememberScrollState())) {
+            val tint = avatarColor(name.ifBlank { p.displayName })
             Box(Modifier.fillMaxWidth().height(190.dp)) {
-                Box(Modifier.fillMaxWidth().height(150.dp).background(MaterialTheme.colorScheme.primaryContainer).clickable { pickCover.launch(image) }) {
+                Box(
+                    Modifier.padding(horizontal = Space.md).fillMaxWidth().height(150.dp).clip(RoundedCornerShape(20.dp))
+                        .background(androidx.compose.ui.graphics.Brush.verticalGradient(listOf(tint.copy(alpha = 0.45f), tint.copy(alpha = 0.12f))))
+                        .clickable(onClickLabel = "Change cover photo") { pickCover.launch(image) },
+                ) {
                     val c: Any? = cover ?: if (removeCover) null else p.coverUrl
                     if (c != null) AsyncImage(c, "Cover photo", contentScale = ContentScale.Crop, modifier = Modifier.fillMaxSize())
-                    Icon(Icons.Outlined.CameraAlt, "Change cover photo", Modifier.align(Alignment.Center).size(32.dp))
+                    Row(
+                        Modifier.align(Alignment.BottomEnd).padding(Space.sm)
+                            .background(androidx.compose.ui.graphics.Color.Black.copy(alpha = 0.55f), RoundedCornerShape(50))
+                            .padding(horizontal = 12.dp, vertical = 6.dp),
+                        verticalAlignment = Alignment.CenterVertically,
+                    ) {
+                        Icon(Icons.Outlined.CameraAlt, null, Modifier.size(16.dp), tint = androidx.compose.ui.graphics.Color.White)
+                        Spacer(Modifier.width(6.dp))
+                        Text(if (c != null) "Change cover" else "Add cover", color = androidx.compose.ui.graphics.Color.White,
+                            style = MaterialTheme.typography.labelMedium)
+                    }
                 }
-                Box(Modifier.align(Alignment.BottomStart).offset(x = Space.lg).clickable { pickAvatar.launch(image) }) {
+                Box(Modifier.align(Alignment.BottomStart).offset(x = Space.lg + Space.md)
+                    .clickable(interactionSource = null, indication = null, onClickLabel = "Change profile picture") { pickAvatar.launch(image) }) {
                     if (avatar != null) AsyncImage(avatar, "Profile picture", contentScale = ContentScale.Crop,
-                        modifier = Modifier.size(96.dp).clip(CircleShape).border(4.dp, MaterialTheme.colorScheme.surface, CircleShape))
-                    else Avatar(if (removeAvatar) null else p.avatarUrl, name, 96.dp, Modifier.border(4.dp, MaterialTheme.colorScheme.surface, CircleShape))
-                    Icon(Icons.Outlined.CameraAlt, "Change profile picture", Modifier.align(Alignment.BottomEnd).background(MaterialTheme.colorScheme.surface, CircleShape).padding(4.dp))
+                        modifier = Modifier.size(96.dp).clip(CircleShape).border(4.dp, MaterialTheme.colorScheme.background, CircleShape))
+                    else Avatar(if (removeAvatar) null else p.avatarUrl, name, 96.dp, Modifier.border(4.dp, MaterialTheme.colorScheme.background, CircleShape))
+                    Box(
+                        Modifier.align(Alignment.BottomEnd).size(30.dp).background(MaterialTheme.colorScheme.onSurface, CircleShape)
+                            .border(3.dp, MaterialTheme.colorScheme.background, CircleShape),
+                        contentAlignment = Alignment.Center,
+                    ) { Icon(Icons.Outlined.CameraAlt, null, Modifier.size(15.dp), tint = MaterialTheme.colorScheme.surface) }
                 }
             }
             Row(Modifier.padding(horizontal = Space.lg), horizontalArrangement = Arrangement.spacedBy(Space.sm)) {
-                if (p.avatarUrl != null || avatar != null) TextButton(onClick = { avatar = null; removeAvatar = true }) { Text("Remove picture") }
-                if (p.coverUrl != null || cover != null) TextButton(onClick = { cover = null; removeCover = true }) { Text("Remove cover") }
+                if ((p.avatarUrl != null && !removeAvatar) || avatar != null) TextButton(onClick = { avatar = null; removeAvatar = true }) { Text("Remove picture") }
+                if ((p.coverUrl != null && !removeCover) || cover != null) TextButton(onClick = { cover = null; removeCover = true }) { Text("Remove cover") }
             }
             Column(Modifier.padding(Space.lg), verticalArrangement = Arrangement.spacedBy(Space.md)) {
-                OutlinedTextField(name, { name = it.take(50) }, label = { Text("Name") }, singleLine = true, modifier = Modifier.fillMaxWidth())
+                OutlinedTextField(name, { name = it.take(50) }, label = { Text("Name") }, singleLine = true, shape = fieldShape, modifier = Modifier.fillMaxWidth())
                 OutlinedTextField(username, { username = cleanUsername(it) }, label = { Text("Username") }, prefix = { Text("@") }, singleLine = true,
-                    isError = usernameNote != null, supportingText = { usernameNote?.let { Text(it) } }, modifier = Modifier.fillMaxWidth())
-                OutlinedTextField(bio, { bio = it.take(300) }, label = { Text("Bio") }, minLines = 3, maxLines = 6,
-                    supportingText = { Text("${bio.length}/300") }, modifier = Modifier.fillMaxWidth())
-                if (error != null) Text(error!!, color = MaterialTheme.colorScheme.error)
-                BusyButton("Save", busy, onClick = { save() }, enabled = name.isNotBlank() && usernameNote == null)
+                    shape = fieldShape, isError = usernameNote != null,
+                    supportingText = { Text(usernameNote ?: BuildConfig.SITE_URL.trimEnd('/').takeIf { it.startsWith("http") && username.isNotBlank() }
+                        ?.let { "${it.substringAfter("://")}/#/u/$username" } ?: "") },
+                    modifier = Modifier.fillMaxWidth())
+                OutlinedTextField(bio, { bio = it.take(300) }, label = { Text("Bio") }, minLines = 3, maxLines = 6, shape = fieldShape,
+                    placeholder = { Text("A few words about you") },
+                    supportingText = { Text("${bio.length}/300", Modifier.fillMaxWidth(), textAlign = androidx.compose.ui.text.style.TextAlign.End) },
+                    modifier = Modifier.fillMaxWidth())
+                androidx.compose.animation.AnimatedVisibility(error != null) {
+                    Text(error.orEmpty(), color = MaterialTheme.colorScheme.error)
+                }
             }
         }
     }
+    if (askDiscard) androidx.compose.material3.AlertDialog(
+        onDismissRequest = { askDiscard = false },
+        title = { Text("Discard changes?") },
+        text = { Text("Your edits to your profile won't be saved.") },
+        confirmButton = { TextButton(onClick = { askDiscard = false; onBack() }) { Text("Discard", color = MaterialTheme.colorScheme.error) } },
+        dismissButton = { TextButton(onClick = { askDiscard = false }) { Text("Keep editing") } },
+    )
 }
 
 // ------------------------------------------------------------------ groups

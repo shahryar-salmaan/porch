@@ -92,6 +92,8 @@ class ScreenshotTest {
 
     @Test fun settings() = shot("settings") { com.porch.app.ui.settings.SettingsScreen({}, {}) }
 
+    @Test fun editProfile() = shot("editProfile") { com.porch.app.ui.profile.EditProfileScreen({}) }
+
     @Test fun auth() = shot("auth") { com.porch.app.ui.auth.AuthScreen() }
 
     @Test fun darkMain() = shot("main", dark = true) { com.porch.app.ui.MainScreen() }
