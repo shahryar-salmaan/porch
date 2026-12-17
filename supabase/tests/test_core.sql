@@ -1,0 +1,301 @@
+-- Security and behaviour tests for Porch's database. Run with tests/run.sh.
+-- Each "as <user>" block switches to that account exactly as the apps do
+-- (role "authenticated" plus the account id), so row level security applies.
+\set ON_ERROR_STOP 1
+\set QUIET 1
+\pset tuples_only on
+\pset format unaligned
+set client_min_messages = warning;
+
+create schema if not exists test;
+grant usage on schema test to authenticated, anon;
+create or replace function test.expect_error(p_sql text, p_pattern text)
+returns void language plpgsql as $$
+declare failed boolean := false;
+begin
+  begin
+    execute p_sql;
+  exception when others then
+    failed := true;
+    if sqlerrm !~* p_pattern then
+      raise exception 'wrong error for [%]: "%" (expected /%/)', p_sql, sqlerrm, p_pattern;
+    end if;
+  end;
+  if not failed then raise exception 'expected error /%/ but [%] worked', p_pattern, p_sql; end if;
+end;
+$$;
+grant execute on function test.expect_error(text, text) to authenticated, anon;
+create or replace function test.ok(p boolean, p_what text) returns void language plpgsql as $$
+begin
+  if not coalesce(p, false) then raise exception 'FAILED: %', p_what; end if;
+end;
+$$;
+grant execute on function test.ok(boolean, text) to authenticated, anon;
+
+select id as owner from auth.users where email = 'owner@test' \gset
+select id as adam  from auth.users where email = 'adam@test' \gset
+select id as alice from auth.users where email = 'alice@test' \gset
+select id as bob   from auth.users where email = 'bob@test' \gset
+select id as carol from auth.users where email = 'carol@test' \gset
+select id as p_owner from public.profiles where username = 'shahryar' \gset
+select id as p_adam  from public.profiles where username = 'adam' \gset
+select id as p_alice from public.profiles where username = 'alice' \gset
+select id as p_bob   from public.profiles where username = 'bob' \gset
+select id as p_carol from public.profiles where username = 'carol' \gset
+
+\echo '1. upgrade kept data and turned old admins into staff'
+select test.ok((select role from public.staff_roles where owner_id = :'owner') = 'owner', 'founder admin became owner');
+select test.ok((select role from public.staff_roles where owner_id = :'adam') = 'admin', 'other admin became admin');
+select test.ok((select count(*) from public.posts) = 1, 'old post kept');
+select test.ok(to_regclass('public.invite_codes') is null and to_regclass('public.archived_invite_codes') is not null, 'invites archived');
+
+\echo '2. public sign-up without invite codes'
+insert into auth.users (email, raw_user_meta_data) values ('dave@test', '{"username":"dave","display_name":"Dave"}');
+select test.ok(exists (select 1 from public.profiles where username = 'dave'), 'dave signed up without a code');
+select test.expect_error($$insert into auth.users (email, raw_user_meta_data) values ('x@test', '{"username":"dave"}')$$, 'username_taken');
+select test.expect_error($$insert into auth.users (email, raw_user_meta_data) values ('y@test', '{"username":"no"}')$$, 'bad_username');
+select test.expect_error($$insert into auth.users (email, raw_user_meta_data) values ('z@test', '{"username":"sneakybot"}')$$, 'bad_username');
+insert into auth.users (email) values ('emma.r@test');
+select test.ok(exists (select 1 from public.profiles where username ~ '^emmar[0-9]{5}$'), 'username made from email when none given');
+set role anon;
+select test.ok(public.username_status('alice') = 'taken' and public.username_status('fresh.name') = 'ok', 'anon can check usernames');
+select test.expect_error($$select * from public.archived_invite_codes$$, 'permission denied');
+reset role;
+
+\echo '3. friend requests never error on double taps'
+select set_config('request.jwt.claim.sub', :'alice', false);
+set role authenticated;
+select test.expect_error($$select * from public.archived_invite_codes$$, 'permission denied');
+select test.ok(public.send_friend_request((select id from public.profiles where username = 'bob')) = 'requested', 'first tap');
+select test.ok(public.send_friend_request((select id from public.profiles where username = 'bob')) = 'requested', 'second tap is harmless');
+select test.ok(public.friend_state((select id from public.profiles where username = 'bob')) = 'requested', 'state requested');
+select test.expect_error($$select public.send_friend_request(public.me())$$, 'not_allowed');
+-- the raw insert is still protected by the unique key (the apps no longer use it)
+select test.expect_error($$insert into public.friendships (requester, addressee) values (public.me(), (select id from public.profiles where username = 'bob'))$$, 'duplicate key');
+reset role;
+select test.ok((select count(*) from public.notifications where user_id = :'p_bob' and kind = 'friend_request') = 1, 'one notification only');
+select set_config('request.jwt.claim.sub', :'bob', false);
+set role authenticated;
+select test.ok(public.friend_state((select id from public.profiles where username = 'alice')) = 'incoming', 'bob sees incoming');
+-- bob tapping "Add friend" on alice accepts her request
+select test.ok(public.send_friend_request((select id from public.profiles where username = 'alice')) = 'friends', 'crossing request accepts');
+select test.ok(public.respond_friend_request((select id from public.profiles where username = 'alice'), true) = 'friends', 'accept again harmless');
+select test.ok((select count(*) from public.friend_lists() where relation = 'friends') = 1, 'friend list');
+reset role;
+select test.ok((select count(*) from public.notifications where user_id = :'p_alice' and kind = 'friend_accept') = 1, 'accept notification');
+-- cancel then re-send: still one notification
+select set_config('request.jwt.claim.sub', :'carol', false);
+set role authenticated;
+select public.send_friend_request((select id from public.profiles where username = 'bob'));
+select public.remove_friend((select id from public.profiles where username = 'bob'));
+select public.send_friend_request((select id from public.profiles where username = 'bob'));
+reset role;
+select test.ok((select count(*) from public.notifications where user_id = :'p_bob' and actor_id = :'p_carol' and kind = 'friend_request') = 1, 'no duplicate after cancel');
+
+\echo '4. staff permissions are enforced by the database'
+select set_config('request.jwt.claim.sub', :'alice', false);
+set role authenticated;
+select test.expect_error($$select public.admin_overview()$$, 'not_allowed');
+select test.expect_error($$select * from public.admin_users()$$, 'not_allowed');
+select test.expect_error($$insert into public.staff_roles (owner_id, role) values (auth.uid(), 'owner')$$, 'permission denied');
+select test.expect_error($$update public.profiles set is_admin = true where id = public.me()$$, 'permission denied');
+select test.expect_error($$select public.set_staff_role(public.me(), 'admin')$$, 'cannot_change_own_role');
+select test.expect_error($$select public.set_staff_role((select id from public.profiles where username = 'bob'), 'moderator')$$, 'not_allowed');
+select test.ok(not public.is_admin() and public.staff_role() is null, 'alice is not staff');
+select test.ok((select count(*) from public.audit_log) = 0, 'alice cannot read the audit log');
+select test.ok((select count(*) from public.staff_roles) = 0, 'alice cannot list staff');
+reset role;
+
+select set_config('request.jwt.claim.sub', :'adam', false);
+set role authenticated;
+select test.expect_error($$select public.set_staff_role((select id from public.profiles where username = 'bob'), 'admin')$$, 'not_allowed');
+select public.set_staff_role((select id from public.profiles where username = 'carol'), 'moderator');
+select test.ok((select (public.admin_overview() ->> 'accounts')::int) >= 6, 'admin sees stats');
+select test.ok((select email from public.admin_users('alice') limit 1) = 'alice@test', 'admin sees emails');
+select test.expect_error($$select public.ban_profile_owner((select id from public.profiles where username = 'shahryar'), 'x')$$, 'not_allowed');
+reset role;
+
+select set_config('request.jwt.claim.sub', :'owner', false);
+set role authenticated;
+select public.set_staff_role((select id from public.profiles where username = 'dave'), 'admin');
+select public.set_staff_role((select id from public.profiles where username = 'dave'), null);
+select test.ok((select count(*) from public.staff_roles) = 3, 'owner sees staff');
+select test.ok((select count(*) from public.staff_list()) = 3, 'staff list');
+reset role;
+
+-- carol is now a moderator
+select set_config('request.jwt.claim.sub', :'bob', false);
+set role authenticated;
+insert into public.posts (author_id, body, audience) values (public.me(), 'Bob friends-only secret', 'friends');
+insert into public.posts (author_id, body) values (public.me(), 'Bob public spam');
+insert into public.reports (reporter, post_id, reason, category)
+  values (public.me(), (select id from public.posts where body = 'Hello from before the upgrade'), 'test', 'spam');
+reset role;
+select set_config('request.jwt.claim.sub', :'carol', false);
+set role authenticated;
+select test.ok(public.staff_role() = 'moderator' and not public.is_admin(), 'carol is moderator, not admin');
+select test.ok((select count(*) from public.mod_reports()) = 1, 'moderator sees the queue');
+select test.ok((select count(*) from public.admin_users('', 'all', 50, 0) where email is not null) = 0, 'moderators see no emails');
+select test.expect_error($$select public.ban_profile_owner((select id from public.profiles where username = 'alice'), 'x')$$, 'not_allowed');
+select test.expect_error($$select public.suspend_profile_owner((select id from public.profiles where username = 'adam'), 'x', 2)$$, 'not_allowed');
+select test.expect_error($$select public.set_staff_role((select id from public.profiles where username = 'bob'), 'support')$$, 'not_allowed');
+select test.expect_error($$select public.review_verification(1, true)$$, 'not_allowed');
+select test.ok((select count(*) from public.audit_log) = 0, 'moderators cannot read the audit log');
+select public.resolve_report((select id from public.mod_reports() limit 1), 'remove', 'spam');
+select test.ok((select count(*) from public.mod_reports()) = 0, 'report closed');
+select public.suspend_profile_owner((select id from public.profiles where username = 'alice'), 'cool off', 1);
+reset role;
+select test.ok(not exists (select 1 from public.posts where body = 'Hello from before the upgrade'), 'post removed');
+select set_config('request.jwt.claim.sub', :'alice', false);
+set role authenticated;
+select test.ok(public.is_banned(), 'alice suspended');
+select test.expect_error($$insert into public.posts (author_id, body) values (public.me(), 'while suspended')$$, 'row-level security');
+reset role;
+select set_config('request.jwt.claim.sub', :'carol', false);
+set role authenticated;
+select public.unban_profile_owner((select id from public.profiles where username = 'alice'));
+reset role;
+select test.ok((select count(*) from public.audit_log where action in ('report.remove', 'user.suspended', 'user.unbanned', 'staff.role_changed')) >= 5, 'actions audited');
+
+\echo '5. verification: request, status, no self-approval'
+select set_config('request.jwt.claim.sub', :'alice', false);
+set role authenticated;
+select test.expect_error($$select public.request_verification('person', 'short')$$, 'note_required');
+select test.expect_error($$select public.request_verification('person', 'I am Alice, a real person', 'not a link')$$, 'bad_link');
+select public.request_verification('person', 'I am Alice, a real person', 'https://example.com/alice');
+select test.expect_error($$select public.request_verification('person', 'I am Alice, a real person')$$, 'pending');
+select test.ok((select status from public.verification_requests where profile_id = public.me()) = 'pending', 'alice sees her status');
+reset role;
+select set_config('request.jwt.claim.sub', :'adam', false);
+set role authenticated;
+select public.request_verification('creator', 'Adam the admin wants a tick');
+select test.ok((select count(*) from public.verification_queue()) = 2, 'queue');
+select test.ok((select is_mine from public.verification_queue() where username = 'adam'), 'own request marked');
+select test.expect_error($$select public.review_verification((select id from public.verification_queue() where username = 'adam'), true)$$, 'cannot_review_own');
+select test.expect_error($$select public.set_verified(public.me(), 'person')$$, 'cannot_review_own');
+select public.review_verification((select id from public.verification_queue() where username = 'alice'), false, 'Please add a link to a public profile');
+reset role;
+select test.ok((select count(*) from public.notifications where user_id = :'p_alice' and kind = 'verify_declined') = 1, 'decline notified');
+select set_config('request.jwt.claim.sub', :'alice', false);
+set role authenticated;
+select test.ok((select decline_reason from public.verification_requests where profile_id = public.me()) like 'Please add%', 'reason visible');
+select test.expect_error($$select public.request_verification('person', 'I am Alice, a real person')$$, 'too_soon');
+reset role;
+select set_config('request.jwt.claim.sub', :'owner', false);
+set role authenticated;
+select public.review_verification((select id from public.verification_queue() where username = 'adam'), true);
+select public.request_verification('person', 'The owner of Porch asks too');
+select public.review_verification((select id from public.verification_queue() where username = 'shahryar'), true);
+reset role;
+select test.ok((select verified from public.profiles where username = 'adam') = 'creator', 'adam verified by owner');
+select test.ok((select verified from public.profiles where username = 'shahryar') = 'person', 'owner may approve own (logged)');
+select test.ok(exists (select 1 from public.audit_log where action = 'verification.approved' and (details ->> 'self')::boolean), 'self approval logged');
+
+\echo '6. mentions resolve to real profiles that can see the post'
+select set_config('request.jwt.claim.sub', :'bob', false);
+set role authenticated;
+insert into public.posts (author_id, body) values (public.me(), 'Hi @alice and @Nobody_here, email bob@alice.com, and @bob');
+insert into public.posts (author_id, body, audience) values (public.me(), 'Secret for friends @carol', 'friends');
+reset role;
+select test.ok((select count(*) from public.mentions m join public.posts p on p.id = m.post_id where p.body like 'Hi @alice%') = 1, 'only alice is mentioned');
+select test.ok((select count(*) from public.notifications where user_id = :'p_alice' and kind = 'mention') = 1, 'alice notified');
+select test.ok((select count(*) from public.mentions where mentioned = :'p_carol') = 0, 'carol cannot see friends-only post: no mention');
+select set_config('request.jwt.claim.sub', :'alice', false);
+set role authenticated;
+insert into public.comments (post_id, author_id, body) values ((select id from public.posts where body like 'Hi @alice%'), public.me(), 'thanks @bob and @dave');
+select test.ok((select count(*) from public.mention_suggestions('bo')) = 1, 'suggestions');
+reset role;
+select test.ok((select count(*) from public.notifications where user_id = (select id from public.profiles where username = 'dave') and kind = 'mention') = 1, 'comment mention');
+select test.ok((select count(*) from public.notifications where user_id = :'p_bob' and kind = 'mention') = 0, 'post author gets comment, not also mention');
+select test.ok((select count(*) from public.notifications where user_id = :'p_bob' and kind = 'comment') = 1, 'comment notification');
+-- group chat mention
+select set_config('request.jwt.claim.sub', :'bob', false);
+set role authenticated;
+select public.create_group('Test group', array[(select id from public.profiles where username = 'alice')]) as chat \gset
+insert into public.messages (chat_id, sender_id, body) values (:'chat', public.me(), 'hey @alice @carol');
+reset role;
+select test.ok((select count(*) from public.notifications where user_id = :'p_alice' and kind = 'mention' and chat_id = :'chat') = 1, 'group mention');
+select test.ok((select count(*) from public.notifications where user_id = :'p_carol' and kind = 'mention') = 0, 'non-member not notified');
+
+\echo '7. search respects privacy'
+select set_config('request.jwt.claim.sub', :'carol', false);
+set role authenticated;
+select test.ok((select count(*) from public.search_all('bob', 'people')) = 1, 'finds bob');
+select test.ok((select count(*) from public.search_all('secret', 'posts')) = 0, 'carol cannot find friends-only posts');
+select test.ok((select count(*) from public.search_all('spam', 'all')) = 1, 'finds public post');
+select test.ok((select count(*) from public.search_all('50%_', 'all')) = 0, 'wildcards are escaped');
+insert into public.blocks (blocker, blocked) values (public.me(), (select id from public.profiles where username = 'bob'));
+select test.ok((select count(*) from public.search_all('bob', 'all')) = 0, 'blocked people and their posts are hidden');
+select test.ok((select count(*) from public.feed_posts('for_you')) = 0 or not exists (select 1 from public.feed_posts('for_you') where author_username = 'bob'), 'feed hides blocked');
+reset role;
+select set_config('request.jwt.claim.sub', :'alice', false);
+set role authenticated;
+select test.ok((select count(*) from public.search_all('secret', 'posts')) = 2, 'friend alice can find both');
+select test.ok((select count(*) from public.feed_posts('friends')) >= 2, 'friends feed');
+select test.ok((select count(*) from public.feed_posts('following')) >= 2, 'following feed includes friends');
+select test.ok((select like_count from public.feed_posts('for_you') limit 1) = 0, 'counts');
+reset role;
+
+\echo '8. notification settings'
+select set_config('request.jwt.claim.sub', :'alice', false);
+set role authenticated;
+insert into public.notification_prefs (profile_id, reactions) values (public.me(), false);
+insert into public.posts (author_id, body) values (public.me(), 'like me');
+select test.expect_error($$insert into public.notification_prefs (profile_id) values ((select id from public.profiles where username = 'bob'))$$, 'row-level security');
+reset role;
+select set_config('request.jwt.claim.sub', :'bob', false);
+set role authenticated;
+insert into public.likes (post_id, user_id) values ((select id from public.posts where body = 'like me'), public.me());
+select test.ok((select count(*) from public.notification_prefs) = 0, 'cannot read others settings');
+reset role;
+select test.ok((select count(*) from public.notifications where user_id = :'p_alice' and kind = 'like') = 0, 'likes muted');
+
+\echo '9. push devices are private to their account'
+select set_config('request.jwt.claim.sub', :'alice', false);
+set role authenticated;
+select public.register_push_device('token-aaaaaaaaaaaaaaaaaaaaaaaa', 5, 'Pixel');
+select public.register_push_device('token-aaaaaaaaaaaaaaaaaaaaaaaa', 6, 'Pixel');
+select test.ok((select count(*) from public.push_devices) = 1, 'one row per phone');
+select test.expect_error($$insert into public.push_devices (owner_id, token) values (auth.uid(), 'token-bbbbbbbbbbbbbbbbbbbbbbbbbbbb')$$, 'permission denied');
+reset role;
+select set_config('request.jwt.claim.sub', :'bob', false);
+set role authenticated;
+select test.ok((select count(*) from public.push_devices) = 0, 'bob cannot see alice phone');
+select public.register_push_device('token-aaaaaaaaaaaaaaaaaaaaaaaa', 6, 'Pixel');
+reset role;
+select test.ok((select owner_id from public.push_devices) = :'bob', 'phone moved to bob after he signed in on it');
+
+\echo '10. rate limits'
+select set_config('request.jwt.claim.sub', (select id::text from auth.users where email = 'dave@test'), false);
+set role authenticated;
+select test.expect_error($q$do $x$ begin for i in 1..31 loop insert into public.posts (author_id, body) values (public.me(), 'flood ' || i); end loop; end $x$$q$, 'rate_limited');
+reset role;
+
+\echo '11. experimental activity sharing is opt-in'
+select set_config('request.jwt.claim.sub', :'alice', false);
+set role authenticated;
+select test.expect_error($$insert into public.shared_activity (profile_id, kind, app_name, title) values (public.me(), 'media', 'Spotify', 'Song')$$, 'row-level security');
+update public.profiles set share_app_activity = true where id = public.me();
+insert into public.shared_activity (profile_id, kind, app_name, title, artist) values (public.me(), 'media', 'Spotify', 'Song', 'Band');
+reset role;
+select set_config('request.jwt.claim.sub', :'bob', false);
+set role authenticated;
+select test.ok((select count(*) from public.shared_activity) = 1, 'friend sees it');
+reset role;
+select set_config('request.jwt.claim.sub', :'carol', false);
+set role authenticated;
+select test.ok((select count(*) from public.shared_activity) = 0, 'non-friend does not (status visible to friends only)');
+reset role;
+select set_config('request.jwt.claim.sub', :'alice', false);
+set role authenticated;
+update public.profiles set share_app_activity = false where id = public.me();
+reset role;
+select test.ok((select count(*) from public.shared_activity) = 0, 'turning it off deletes it');
+
+\echo '12. private chats stay private'
+select set_config('request.jwt.claim.sub', :'owner', false);
+set role authenticated;
+select test.ok((select count(*) from public.messages) = 0, 'even the owner cannot read chats that were not reported');
+reset role;
+
+\echo 'core tests passed'
