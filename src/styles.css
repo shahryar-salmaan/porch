@@ -946,3 +946,6 @@ select.audience { appearance: none; -webkit-appearance: none; font: inherit; fon
 
 /* Group photo in the chat info panel */
 .group-photo-row { display: flex; align-items: center; gap: 14px; margin: 6px 0 10px; }
+
+/* the composer's name is a link to your profile */
+a.composer-name { display: inline-block; color: inherit; }

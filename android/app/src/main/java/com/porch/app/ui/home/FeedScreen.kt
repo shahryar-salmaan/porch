@@ -327,10 +327,14 @@ fun FeedScreen(onOpenProfile: (String) -> Unit, onOpenPost: (Long) -> Unit, onCo
                                 Modifier.fillMaxWidth().clickable(onClick = onCompose).padding(horizontal = Space.lg, vertical = Space.md),
                                 verticalAlignment = Alignment.CenterVertically,
                             ) {
-                                Avatar(me.active.avatarUrl, me.active.displayName, 40.dp)
+                                // your picture and name open your profile; the rest opens the composer
+                                val openMe = { onOpenProfile(me.active.username) }
+                                Avatar(me.active.avatarUrl, me.active.displayName, 40.dp,
+                                    Modifier.clip(CircleShape).clickable(onClickLabel = "Open your profile", onClick = openMe))
                                 Spacer(Modifier.width(Space.md))
                                 Column(Modifier.weight(1f)) {
-                                    Text(me.active.displayName, style = MaterialTheme.typography.titleSmall)
+                                    Text(me.active.displayName, style = MaterialTheme.typography.titleSmall,
+                                        modifier = Modifier.clickable(onClick = openMe))
                                     Text("What's new?", color = MaterialTheme.colorScheme.onSurfaceVariant, style = MaterialTheme.typography.bodyMedium)
                                 }
                                 Icon(Icons.Outlined.Image, "Add a photo", tint = MaterialTheme.colorScheme.onSurfaceVariant)
