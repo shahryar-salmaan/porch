@@ -64,8 +64,8 @@ function GroupRow({ g, extra }) {
       </span>
       <span className="grow">
         <strong>{g.name}</strong>
-        <span className="small muted">
-          {' '}· {g.privacy === 'private' ? <><Icon name="lock" size={14} /> {t('privateGroup')}</> : <><Icon name="globe" size={14} /> {t('publicGroup')}</>}
+        <span className="small muted block group-meta">
+          {g.privacy === 'private' ? <><Icon name="lock" size={14} /> {t('privateGroup')}</> : <><Icon name="globe" size={14} /> {t('publicGroup')}</>}
           {g.members !== undefined ? ` · ${t('membersCount', { n: Number(g.members) })}` : ''}
         </span>
         {g.description && <span className="small muted block ellipsis">{g.description}</span>}
