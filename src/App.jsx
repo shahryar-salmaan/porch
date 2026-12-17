@@ -97,6 +97,7 @@ function SignedIn({ accountId }) {
   const [activeId, setActiveId] = useState(null);
   const [isAdmin, setIsAdmin] = useState(false);
   const [missing, setMissing] = useState(false);
+  const [loadError, setLoadError] = useState(null);
   const [rel, setRel] = useState({ friends: new Set(), incoming: [], outgoing: new Set() });
   const [unread, setUnread] = useState(0);
   const { version, chatVersion } = useLiveVersion(true);
@@ -116,7 +117,12 @@ function SignedIn({ accountId }) {
       supabase.rpc('is_admin'),
       supabase.from('page_admins').select('role, page:profiles!page_admins_page_id_fkey(*)').eq('owner_id', accountId),
     ]);
-    if (error) return;
+    if (error) {
+      // show the problem instead of loading forever
+      setLoadError(error.message);
+      return;
+    }
+    setLoadError(null);
     supabase.rpc('is_banned').then(({ data }) => setBanned(Boolean(data)));
     const list = (owned || [])
       .filter((o) => o.profile)
@@ -190,6 +196,20 @@ function SignedIn({ accountId }) {
         <div className="card narrow">
           <p>{t('noProfile')}</p>
           <button className="btn" onClick={() => supabase.auth.signOut()}>{t('signOut')}</button>
+        </div>
+      </div>
+    );
+  }
+  if (loadError && !me) {
+    return (
+      <div className="center-page">
+        <div className="card narrow">
+          <p>{t('loadFailed')}</p>
+          <p className="muted small">{loadError}</p>
+          <div className="row">
+            <button className="btn" onClick={() => { setLoadError(null); refreshMe(); }}>{t('tryAgain')}</button>
+            <button className="btn ghost" onClick={() => supabase.auth.signOut()}>{t('signOut')}</button>
+          </div>
         </div>
       </div>
     );

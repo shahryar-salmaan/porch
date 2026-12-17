@@ -13,6 +13,8 @@ const en = {
   yourProfile: 'Your profile',
   somethingWrong: 'Something went wrong',
   reload: 'Reload',
+  loadFailed: "Porch couldn't load your profile. Check your internet and try again.",
+  tryAgain: 'Try again',
   noProfile: 'Your account has no profile yet. Try signing out and signing up again with a valid invite code.',
   switchLang: 'বাংলা',
   language: 'Language',
