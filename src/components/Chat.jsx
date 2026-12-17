@@ -257,6 +257,29 @@ export function ChatView({ chatId }) {
     );
   }, [chatId]);
 
+  // Phone keyboards cover the page without shrinking it: size the chat to the part
+  // still visible, so the message box sits right above the keyboard.
+  useEffect(() => {
+    const vv = window.visualViewport;
+    if (!vv) return;
+    const root = document.documentElement;
+    const fit = () => {
+      const wasAtBottom = (() => {
+        const box = bottomRef.current?.parentElement;
+        return !box || box.scrollHeight - box.scrollTop - box.clientHeight < 80;
+      })();
+      root.style.setProperty('--chat-h', `${Math.round(vv.height)}px`);
+      // the browser may have scrolled the whole page to show the box: undo that
+      if (vv.height < window.innerHeight) window.scrollTo(0, 0);
+      if (wasAtBottom) requestAnimationFrame(() => bottomRef.current?.scrollIntoView());
+    };
+    fit();
+    vv.addEventListener('resize', fit);
+    return () => {
+      vv.removeEventListener('resize', fit);
+      root.style.removeProperty('--chat-h');
+    };
+  }, []);
   const stickUntil = useRef(0);
   const onMediaLoad = useCallback(() => {
     if (Date.now() < stickUntil.current) bottomRef.current?.scrollIntoView();
