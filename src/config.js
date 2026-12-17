@@ -3,6 +3,9 @@
 // All other words shown in the app are in src/lib/i18n.jsx (English and Bangla).
 export const APP = {
   name: 'Porch',
+  // Where friends download the Android app (a public page, e.g. your public
+  // releases repository's latest release). Set VITE_ANDROID_DOWNLOAD_URL.
+  androidDownloadUrl: import.meta.env.VITE_ANDROID_DOWNLOAD_URL || '',
 };
 
 // Badges are awarded by the database (see supabase/schema.sql).

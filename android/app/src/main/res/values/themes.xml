@@ -1,0 +1,15 @@
+<?xml version="1.0" encoding="utf-8"?>
+<resources>
+    <!-- Shown for a moment while the app starts, then Compose takes over. -->
+    <style name="Theme.Porch.Starting" parent="Theme.SplashScreen">
+        <item name="windowSplashScreenBackground">@color/porch_background</item>
+        <item name="windowSplashScreenAnimatedIcon">@drawable/ic_launcher_foreground</item>
+        <item name="windowSplashScreenIconBackgroundColor">@color/porch_orange</item>
+        <item name="postSplashScreenTheme">@style/Theme.Porch</item>
+    </style>
+    <style name="Theme.Porch" parent="android:Theme.Material.Light.NoActionBar">
+        <item name="android:windowBackground">@color/porch_background</item>
+    </style>
+    <!-- The chat bubble window. -->
+    <style name="Theme.Porch.Bubble" parent="Theme.Porch" />
+</resources>

@@ -1,0 +1,242 @@
+package com.porch.app.ui.auth
+
+import androidx.compose.animation.AnimatedContent
+import androidx.compose.foundation.Image
+import androidx.compose.foundation.layout.Arrangement
+import androidx.compose.foundation.layout.Column
+import androidx.compose.foundation.layout.Spacer
+import androidx.compose.foundation.layout.fillMaxSize
+import androidx.compose.foundation.layout.fillMaxWidth
+import androidx.compose.foundation.layout.height
+import androidx.compose.foundation.layout.imePadding
+import androidx.compose.foundation.layout.padding
+import androidx.compose.foundation.layout.safeDrawingPadding
+import androidx.compose.foundation.layout.size
+import androidx.compose.foundation.layout.widthIn
+import androidx.compose.foundation.rememberScrollState
+import androidx.compose.foundation.text.KeyboardOptions
+import androidx.compose.foundation.verticalScroll
+import androidx.compose.material3.Card
+import androidx.compose.material3.CardDefaults
+import androidx.compose.material3.MaterialTheme
+import androidx.compose.material3.OutlinedTextField
+import androidx.compose.material3.Text
+import androidx.compose.material3.TextButton
+import androidx.compose.runtime.Composable
+import androidx.compose.runtime.LaunchedEffect
+import androidx.compose.runtime.getValue
+import androidx.compose.runtime.mutableStateOf
+import androidx.compose.runtime.rememberCoroutineScope
+import androidx.compose.runtime.saveable.rememberSaveable
+import androidx.compose.runtime.setValue
+import androidx.compose.ui.Alignment
+import androidx.compose.ui.Modifier
+import androidx.compose.ui.res.painterResource
+import androidx.compose.ui.text.input.ImeAction
+import androidx.compose.ui.text.input.KeyboardCapitalization
+import androidx.compose.ui.text.input.KeyboardType
+import androidx.compose.ui.text.style.TextAlign
+import androidx.compose.ui.unit.dp
+import com.porch.app.R
+import com.porch.app.data.AppState
+import com.porch.app.data.Errors
+import com.porch.app.data.Repo
+import com.porch.app.data.attempt
+import com.porch.app.ui.components.BusyButton
+import com.porch.app.ui.components.PasswordField
+import com.porch.app.ui.components.cleanUsername
+import com.porch.app.ui.components.passwordProblem
+import com.porch.app.ui.components.validUsername
+import com.porch.app.ui.theme.Space
+import kotlinx.coroutines.delay
+import kotlinx.coroutines.launch
+
+private enum class Mode { SignIn, SignUp, Reset }
+
+/** Sign in, create an account (open to everyone), or get a password-reset email. */
+@Composable
+fun AuthScreen() {
+    var mode by rememberSaveable { mutableStateOf(Mode.SignIn) }
+    var email by rememberSaveable { mutableStateOf("") }
+    var password by rememberSaveable { mutableStateOf("") }
+    var name by rememberSaveable { mutableStateOf("") }
+    var username by rememberSaveable { mutableStateOf("") }
+    var usernameState by rememberSaveable { mutableStateOf("") }   // '', checking, ok, taken, bad_username
+    var busy by rememberSaveable { mutableStateOf(false) }
+    var error by rememberSaveable { mutableStateOf<String?>(null) }
+    var notice by rememberSaveable { mutableStateOf<String?>(null) }
+    var triedSubmit by rememberSaveable { mutableStateOf(false) }
+    val scope = rememberCoroutineScope()
+
+    // Check the username while typing (after a short pause).
+    LaunchedEffect(username, mode) {
+        if (mode != Mode.SignUp || username.isBlank()) { usernameState = ""; return@LaunchedEffect }
+        if (!validUsername(username)) { usernameState = "bad_username"; return@LaunchedEffect }
+        usernameState = "checking"
+        delay(400)
+        usernameState = runCatching { Repo.usernameStatus(username) }.getOrDefault("")
+    }
+
+    fun switchTo(m: Mode) { mode = m; error = null; notice = null; triedSubmit = false }
+
+    val emailOk = Regex("^[^@\\s]+@[^@\\s]+\\.[^@\\s]+$").matches(email.trim())
+    val pwProblem = if (mode == Mode.SignUp) passwordProblem(password) else if (password.isEmpty()) "Enter your password." else null
+
+    fun submit() {
+        triedSubmit = true
+        error = null; notice = null
+        if (!emailOk) { error = "Enter a valid email address."; return }
+        when (mode) {
+            Mode.SignIn -> if (password.isEmpty()) { error = "Enter your password."; return }
+            Mode.SignUp -> {
+                if (name.isBlank()) { error = "Enter your name."; return }
+                if (!validUsername(username)) { error = Errors.USERNAME_RULE; return }
+                if (usernameState == "taken") { error = "That username is taken. Try another."; return }
+                pwProblem?.let { error = it; return }
+            }
+            Mode.Reset -> Unit
+        }
+        busy = true
+        scope.launch {
+            val r = attempt {
+                when (mode) {
+                    Mode.SignIn -> { Repo.signIn(email, password); null }
+                    Mode.SignUp -> if (Repo.signUp(email, password, username, name)) "check" else null
+                    Mode.Reset -> { Repo.sendPasswordReset(email); "reset" }
+                }
+            }
+            busy = false
+            r.onSuccess {
+                when (it) {
+                    "check" -> { notice = "Almost done! We sent a link to $email. Open it to confirm your account, then sign in."; mode = Mode.SignIn }
+                    "reset" -> notice = "If an account uses $email, we sent it a link to choose a new password."
+                }
+            }.onFailure { error = Errors.message(it) }
+        }
+    }
+
+    Column(
+        Modifier.fillMaxSize().safeDrawingPadding().imePadding().verticalScroll(rememberScrollState()).padding(Space.xl),
+        horizontalAlignment = Alignment.CenterHorizontally,
+        verticalArrangement = Arrangement.Center,
+    ) {
+        Image(painterResource(R.drawable.ic_porch_logo), contentDescription = null, modifier = Modifier.size(72.dp))
+        Spacer(Modifier.height(Space.md))
+        Text("Porch", style = MaterialTheme.typography.displaySmall)
+        Text(
+            "Your friends, your neighbourhood.",
+            style = MaterialTheme.typography.bodyLarge,
+            color = MaterialTheme.colorScheme.onSurfaceVariant,
+            textAlign = TextAlign.Center,
+        )
+        Spacer(Modifier.height(Space.xl))
+
+        Card(
+            colors = CardDefaults.cardColors(containerColor = MaterialTheme.colorScheme.surfaceContainerLow),
+            modifier = Modifier.widthIn(max = 480.dp).fillMaxWidth(),
+        ) {
+            AnimatedContent(targetState = mode, label = "auth mode") { m ->
+                Column(Modifier.padding(Space.xl), verticalArrangement = Arrangement.spacedBy(Space.md)) {
+                    Text(
+                        when (m) { Mode.SignIn -> "Sign in"; Mode.SignUp -> "Create your account"; Mode.Reset -> "Reset your password" },
+                        style = MaterialTheme.typography.titleLarge,
+                    )
+                    if (m == Mode.SignUp) {
+                        OutlinedTextField(
+                            value = name, onValueChange = { name = it.take(40) }, label = { Text("Your name") }, singleLine = true,
+                            keyboardOptions = KeyboardOptions(capitalization = KeyboardCapitalization.Words, imeAction = ImeAction.Next),
+                            isError = triedSubmit && name.isBlank(),
+                            modifier = Modifier.fillMaxWidth(),
+                        )
+                        OutlinedTextField(
+                            value = username, onValueChange = { username = cleanUsername(it) }, label = { Text("Username") },
+                            prefix = { Text("@") }, singleLine = true,
+                            keyboardOptions = KeyboardOptions(autoCorrectEnabled = false, keyboardType = KeyboardType.Ascii, imeAction = ImeAction.Next),
+                            isError = usernameState == "taken" || usernameState == "bad_username",
+                            supportingText = {
+                                Text(
+                                    when (usernameState) {
+                                        "checking" -> "Checking…"
+                                        "ok" -> "✓ @$username is available"
+                                        "taken" -> "That username is taken"
+                                        "bad_username" -> if (username.endsWith("bot")) "Only bots can have usernames ending in \"bot\"" else Errors.USERNAME_RULE
+                                        else -> "This is how friends find you. You can change it later."
+                                    },
+                                )
+                            },
+                            modifier = Modifier.fillMaxWidth(),
+                        )
+                    }
+                    OutlinedTextField(
+                        value = email, onValueChange = { email = it.trim() }, label = { Text("Email") }, singleLine = true,
+                        keyboardOptions = KeyboardOptions(keyboardType = KeyboardType.Email, autoCorrectEnabled = false,
+                            imeAction = if (m == Mode.Reset) ImeAction.Done else ImeAction.Next),
+                        isError = triedSubmit && !emailOk,
+                        modifier = Modifier.fillMaxWidth(),
+                    )
+                    if (m != Mode.Reset) {
+                        PasswordField(
+                            value = password, onValueChange = { password = it },
+                            label = "Password", isNew = m == Mode.SignUp,
+                            supporting = if (m == Mode.SignUp) (if (password.isEmpty()) "At least 8 characters, with letters and numbers." else pwProblem ?: "✓ Good password") else null,
+                            isError = triedSubmit && pwProblem != null,
+                            onDone = { submit() },
+                        )
+                    }
+                    if (error != null) Text(error!!, color = MaterialTheme.colorScheme.error, style = MaterialTheme.typography.bodyMedium)
+                    if (notice != null) Text(notice!!, color = MaterialTheme.colorScheme.primary, style = MaterialTheme.typography.bodyMedium)
+                    BusyButton(
+                        text = when (m) { Mode.SignIn -> "Sign in"; Mode.SignUp -> "Create account"; Mode.Reset -> "Send reset link" },
+                        busy = busy,
+                        onClick = { submit() },
+                    )
+                    if (m == Mode.SignUp) {
+                        Text(
+                            "By creating an account you agree to be kind. Please confirm your email to finish.",
+                            style = MaterialTheme.typography.bodySmall,
+                            color = MaterialTheme.colorScheme.onSurfaceVariant,
+                        )
+                    }
+                }
+            }
+        }
+        Spacer(Modifier.height(Space.md))
+        if (mode != Mode.SignUp) TextButton(onClick = { switchTo(Mode.SignUp) }) { Text("New to Porch? Create an account") }
+        if (mode != Mode.SignIn) TextButton(onClick = { switchTo(Mode.SignIn) }) { Text("I already have an account") }
+        if (mode == Mode.SignIn) TextButton(onClick = { switchTo(Mode.Reset) }) { Text("Forgot your password?") }
+    }
+}
+
+/** Shown after opening a password-reset link. */
+@Composable
+fun NewPasswordScreen() {
+    var password by rememberSaveable { mutableStateOf("") }
+    var confirm by rememberSaveable { mutableStateOf("") }
+    var busy by rememberSaveable { mutableStateOf(false) }
+    var error by rememberSaveable { mutableStateOf<String?>(null) }
+    val scope = rememberCoroutineScope()
+    fun save() {
+        val problem = passwordProblem(password)
+        if (problem != null) { error = problem; return }
+        if (password != confirm) { error = "The two passwords don't match."; return }
+        busy = true
+        scope.launch {
+            attempt { Repo.setNewPassword(password) }
+                .onSuccess { AppState.passwordRecovery.value = false; AppState.toast("Password changed") }
+                .onFailure { error = Errors.message(it) }
+            busy = false
+        }
+    }
+    Column(
+        Modifier.fillMaxSize().safeDrawingPadding().imePadding().padding(Space.xl),
+        verticalArrangement = Arrangement.spacedBy(Space.md, Alignment.CenterVertically),
+    ) {
+        Text("Choose a new password", style = MaterialTheme.typography.headlineSmall)
+        PasswordField(password, { password = it }, "New password", isNew = true, imeAction = ImeAction.Next,
+            supporting = if (password.isEmpty()) "At least 8 characters, with letters and numbers." else passwordProblem(password) ?: "✓ Good password")
+        PasswordField(confirm, { confirm = it }, "Type it again", isNew = true, onDone = { save() })
+        if (error != null) Text(error!!, color = MaterialTheme.colorScheme.error)
+        BusyButton("Save password", busy, onClick = { save() })
+        TextButton(onClick = { AppState.passwordRecovery.value = false }) { Text("Not now") }
+    }
+}

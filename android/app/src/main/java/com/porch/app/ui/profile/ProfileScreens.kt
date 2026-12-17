@@ -1,0 +1,605 @@
+package com.porch.app.ui.profile
+
+import android.net.Uri
+import androidx.activity.compose.rememberLauncherForActivityResult
+import androidx.activity.result.PickVisualMediaRequest
+import androidx.activity.result.contract.ActivityResultContracts
+import androidx.compose.foundation.background
+import androidx.compose.foundation.border
+import androidx.compose.foundation.clickable
+import androidx.compose.foundation.layout.Arrangement
+import androidx.compose.foundation.layout.Box
+import androidx.compose.foundation.layout.Column
+import androidx.compose.foundation.layout.FlowRow
+import androidx.compose.foundation.layout.PaddingValues
+import androidx.compose.foundation.layout.Row
+import androidx.compose.foundation.layout.Spacer
+import androidx.compose.foundation.layout.fillMaxSize
+import androidx.compose.foundation.layout.fillMaxWidth
+import androidx.compose.foundation.layout.height
+import androidx.compose.foundation.layout.imePadding
+import androidx.compose.foundation.layout.offset
+import androidx.compose.foundation.layout.padding
+import androidx.compose.foundation.layout.size
+import androidx.compose.foundation.layout.width
+import androidx.compose.foundation.lazy.LazyColumn
+import androidx.compose.foundation.lazy.items
+import androidx.compose.foundation.rememberScrollState
+import androidx.compose.foundation.shape.CircleShape
+import androidx.compose.foundation.verticalScroll
+import androidx.compose.material.icons.Icons
+import androidx.compose.material.icons.filled.MoreVert
+import androidx.compose.material.icons.outlined.CameraAlt
+import androidx.compose.material.icons.outlined.Groups
+import androidx.compose.material.icons.outlined.MusicNote
+import androidx.compose.material.icons.outlined.Notifications
+import androidx.compose.material.icons.outlined.PersonOff
+import androidx.compose.material.icons.outlined.Settings
+import androidx.compose.material.icons.outlined.SportsEsports
+import androidx.compose.material.icons.outlined.SwapHoriz
+import androidx.compose.material.icons.outlined.Verified
+import androidx.compose.material3.AlertDialog
+import androidx.compose.material3.AssistChip
+import androidx.compose.material3.Badge
+import androidx.compose.material3.BadgedBox
+import androidx.compose.material3.Button
+import androidx.compose.material3.Card
+import androidx.compose.material3.CardDefaults
+import androidx.compose.material3.DropdownMenu
+import androidx.compose.material3.DropdownMenuItem
+import androidx.compose.material3.ExtendedFloatingActionButton
+import androidx.compose.material3.FilterChip
+import androidx.compose.material3.Icon
+import androidx.compose.material3.IconButton
+import androidx.compose.material3.ListItem
+import androidx.compose.material3.MaterialTheme
+import androidx.compose.material3.OutlinedButton
+import androidx.compose.material3.OutlinedTextField
+import androidx.compose.material3.RadioButton
+import androidx.compose.material3.Scaffold
+import androidx.compose.material3.Text
+import androidx.compose.material3.TextButton
+import androidx.compose.material3.TopAppBar
+import androidx.compose.runtime.Composable
+import androidx.compose.runtime.LaunchedEffect
+import androidx.compose.runtime.collectAsState
+import androidx.compose.runtime.getValue
+import androidx.compose.runtime.mutableStateOf
+import androidx.compose.runtime.remember
+import androidx.compose.runtime.rememberCoroutineScope
+import androidx.compose.runtime.setValue
+import androidx.compose.ui.Alignment
+import androidx.compose.ui.Modifier
+import androidx.compose.ui.draw.clip
+import androidx.compose.ui.layout.ContentScale
+import androidx.compose.ui.platform.LocalContext
+import androidx.compose.ui.text.style.TextOverflow
+import androidx.compose.ui.unit.dp
+import androidx.lifecycle.viewmodel.compose.viewModel
+import coil3.compose.AsyncImage
+import com.porch.app.data.AppState
+import com.porch.app.data.Community
+import com.porch.app.data.Errors
+import com.porch.app.data.FollowCounts
+import com.porch.app.data.MyCommunity
+import com.porch.app.data.Profile
+import com.porch.app.data.Repo
+import com.porch.app.data.SharedActivity
+import com.porch.app.data.attempt
+import com.porch.app.ui.components.Avatar
+import com.porch.app.ui.components.BackButton
+import com.porch.app.ui.components.BusyButton
+import com.porch.app.ui.components.ConfirmDialog
+import com.porch.app.ui.components.EmptyState
+import com.porch.app.ui.components.ErrorState
+import com.porch.app.ui.components.Loading
+import com.porch.app.ui.components.NameBadges
+import com.porch.app.ui.components.RichText
+import com.porch.app.ui.components.SectionTitle
+import com.porch.app.ui.components.cleanUsername
+import com.porch.app.ui.components.dateText
+import com.porch.app.ui.components.readPhoto
+import com.porch.app.ui.components.validUsername
+import com.porch.app.ui.components.verifiedLabel
+import com.porch.app.ui.home.PostList
+import com.porch.app.ui.home.PostListModel
+import com.porch.app.ui.theme.Space
+import kotlinx.coroutines.Dispatchers
+import kotlinx.coroutines.launch
+import kotlinx.coroutines.withContext
+import kotlinx.serialization.json.buildJsonObject
+import kotlinx.serialization.json.put
+
+/** Cover photo, picture, name, and buttons: shared by your own profile and others'. */
+@Composable
+private fun ProfileHeader(
+    p: Profile,
+    counts: FollowCounts?,
+    activity: SharedActivity?,
+    actions: @Composable () -> Unit,
+    onOpenProfile: (String) -> Unit,
+) {
+    Column {
+        Box(Modifier.fillMaxWidth().height(190.dp)) {
+            Box(Modifier.fillMaxWidth().height(150.dp).background(MaterialTheme.colorScheme.primaryContainer)) {
+                if (p.coverUrl != null) AsyncImage(p.coverUrl, "Cover photo", contentScale = ContentScale.Crop, modifier = Modifier.fillMaxSize())
+            }
+            Avatar(p.avatarUrl, p.displayName, 96.dp,
+                Modifier.align(Alignment.BottomStart).offset(x = Space.lg).border(4.dp, MaterialTheme.colorScheme.surface, CircleShape))
+        }
+        Column(Modifier.padding(horizontal = Space.lg)) {
+            Row(verticalAlignment = Alignment.CenterVertically) {
+                Text(p.displayName, style = MaterialTheme.typography.headlineSmall)
+                Spacer(Modifier.width(Space.xs))
+                NameBadges(p.verified, p.isBot, 20.dp)
+            }
+            Text("@${p.username}" + if (p.isPage && p.pageCategory.isNotBlank()) " · ${p.pageCategory}" else "",
+                color = MaterialTheme.colorScheme.onSurfaceVariant)
+            if (p.verified != null) Text(verifiedLabel(p.verified), style = MaterialTheme.typography.labelMedium, color = MaterialTheme.colorScheme.primary)
+            if (p.bio.isNotBlank()) RichText(p.bio, onMention = onOpenProfile, modifier = Modifier.padding(top = Space.sm), style = MaterialTheme.typography.bodyMedium)
+            if (activity != null) {
+                AssistChip(
+                    onClick = {},
+                    leadingIcon = { Icon(if (activity.kind == "music") Icons.Outlined.MusicNote else Icons.Outlined.SportsEsports, null) },
+                    label = {
+                        Text(
+                            when (activity.kind) {
+                                "music" -> "Listening to ${activity.title}" + if (activity.artist.isNotBlank()) " · ${activity.artist}" else ""
+                                "game" -> "Playing ${activity.appName}"
+                                else -> "Using ${activity.appName}"
+                            },
+                            maxLines = 1, overflow = TextOverflow.Ellipsis,
+                        )
+                    },
+                    modifier = Modifier.padding(top = Space.sm),
+                )
+            }
+            Row(Modifier.padding(vertical = Space.sm), horizontalArrangement = Arrangement.spacedBy(Space.lg)) {
+                Text("${counts?.followers ?: "–"} followers", style = MaterialTheme.typography.labelLarge)
+                Text("${counts?.following ?: "–"} following", style = MaterialTheme.typography.labelLarge)
+                p.createdAt?.let { Text("Joined ${dateText(it)}", style = MaterialTheme.typography.labelLarge, color = MaterialTheme.colorScheme.onSurfaceVariant) }
+            }
+            actions()
+        }
+    }
+}
+
+/** Someone's profile (or your own when it's you). */
+@Composable
+fun ProfileScreen(
+    username: String,
+    onBack: () -> Unit,
+    onOpenProfile: (String) -> Unit,
+    onOpenPost: (Long) -> Unit,
+    onOpenChat: (String) -> Unit,
+    onEditProfile: () -> Unit,
+    onOpenSettings: (String) -> Unit,
+) {
+    val me = AppState.me ?: return
+    var profile by remember(username) { mutableStateOf<Profile?>(null) }
+    var missing by remember(username) { mutableStateOf(false) }
+    var error by remember(username) { mutableStateOf<String?>(null) }
+    var counts by remember { mutableStateOf<FollowCounts?>(null) }
+    var friend by remember { mutableStateOf<String?>(null) }   // none | requested | incoming | friends | self
+    var following by remember { mutableStateOf(false) }
+    var blocked by remember { mutableStateOf(false) }
+    var activity by remember { mutableStateOf<SharedActivity?>(null) }
+    var busy by remember { mutableStateOf(false) }
+    var menu by remember { mutableStateOf(false) }
+    var confirmUnfriend by remember { mutableStateOf(false) }
+    var confirmBlock by remember { mutableStateOf(false) }
+    val scope = rememberCoroutineScope()
+    val version by AppState.version.collectAsState()
+
+    suspend fun load() {
+        attempt { Repo.profileByUsername(username) }
+            .onSuccess { p ->
+                profile = p; missing = p == null; error = null
+                if (p != null) {
+                    runCatching { counts = Repo.followCounts(p.id) }
+                    if (p.id != me.id) {
+                        runCatching { friend = Repo.friendState(p.id) }
+                        runCatching { following = Repo.isFollowing(me.id, p.id) }
+                        runCatching { blocked = Repo.isBlocked(me.id, p.id) }
+                    } else friend = "self"
+                    activity = runCatching { Repo.sharedActivity(p.id) }.getOrNull()
+                }
+            }
+            .onFailure { error = Errors.message(it) }
+    }
+    LaunchedEffect(username, version) { load() }
+
+    fun act(block: suspend () -> Unit) {
+        if (busy) return
+        busy = true
+        scope.launch {
+            attempt { block() }.onFailure { AppState.toast(Errors.message(it)) }
+            load(); AppState.refreshCounters(); busy = false
+        }
+    }
+
+    val p = profile
+    val isMe = p?.id == me.id || me.profiles.any { it.id == p?.id }
+    Scaffold(topBar = {
+        TopAppBar(
+            title = { Text(p?.displayName ?: "") },
+            navigationIcon = { BackButton(onBack) },
+            actions = {
+                if (p != null && !isMe) Box {
+                    IconButton(onClick = { menu = true }) { Icon(Icons.Filled.MoreVert, "More") }
+                    DropdownMenu(menu, { menu = false }) {
+                        if (friend == "friends") DropdownMenuItem(text = { Text("Unfriend") }, onClick = { menu = false; confirmUnfriend = true })
+                        DropdownMenuItem(text = { Text(if (blocked) "Unblock" else "Block") }, onClick = {
+                            menu = false
+                            if (blocked) act { Repo.setBlocked(me.id, p.id, false) } else confirmBlock = true
+                        })
+                    }
+                }
+            },
+        )
+    }) { pad ->
+        Box(Modifier.padding(pad).fillMaxSize()) {
+            when {
+                error != null && p == null -> ErrorState(error!!) { scope.launch { load() } }
+                missing -> EmptyState(Icons.Outlined.PersonOff, "Profile not found", "This profile doesn't exist or isn't available.")
+                p == null -> Loading()
+                else -> {
+                    val model = viewModel(key = "profile-${p.id}") { PostListModel { before -> Repo.profilePosts(p.id, before) } }
+                    PostList(model, onOpenProfile, onOpenPost, "No posts yet",
+                        if (isMe) "Share your first post from the Home tab." else "When ${p.displayName} posts, it shows here.",
+                        header = {
+                            ProfileHeader(p, counts, activity, onOpenProfile = onOpenProfile, actions = {
+                                FlowRow(horizontalArrangement = Arrangement.spacedBy(Space.sm), modifier = Modifier.padding(bottom = Space.md)) {
+                                    if (isMe) {
+                                        Button(onClick = onEditProfile) { Text("Edit profile") }
+                                        if (p.verified == null) OutlinedButton(onClick = { onOpenSettings("verification") }) {
+                                            Icon(Icons.Outlined.Verified, null); Spacer(Modifier.width(Space.xs)); Text("Get verified")
+                                        }
+                                    } else if (blocked) {
+                                        OutlinedButton(onClick = { act { Repo.setBlocked(me.id, p.id, false) } }, enabled = !busy) { Text("Unblock") }
+                                    } else {
+                                        if (!p.isPage && !p.isBot) when (friend) {
+                                            "none" -> Button(onClick = { act { Repo.sendFriendRequest(p.id) } }, enabled = !busy) { Text("Add friend") }
+                                            "requested" -> OutlinedButton(onClick = { act { Repo.removeFriend(p.id) } }, enabled = !busy) { Text("Requested · Cancel") }
+                                            "incoming" -> {
+                                                Button(onClick = { act { Repo.respondFriendRequest(p.id, true) } }, enabled = !busy) { Text("Accept") }
+                                                OutlinedButton(onClick = { act { Repo.respondFriendRequest(p.id, false) } }, enabled = !busy) { Text("Decline") }
+                                            }
+                                            "friends" -> OutlinedButton(onClick = { confirmUnfriend = true }, enabled = !busy) { Text("Friends ✓") }
+                                        }
+                                        OutlinedButton(onClick = { act { Repo.setFollowing(me.id, p.id, !following) } }, enabled = !busy) {
+                                            Text(if (following) "Following" else "Follow")
+                                        }
+                                        if (!p.isPage) OutlinedButton(onClick = {
+                                            act { onOpenChat(Repo.startDirectChat(p.id)) }
+                                        }, enabled = !busy) { Text("Message") }
+                                    }
+                                }
+                            })
+                        })
+                }
+            }
+        }
+    }
+    if (confirmUnfriend && p != null) ConfirmDialog("Unfriend ${p.displayName}?", "You can send a new request later.", "Unfriend", danger = true,
+        onConfirm = { act { Repo.removeFriend(p.id) } }, onDismiss = { confirmUnfriend = false })
+    if (confirmBlock && p != null) ConfirmDialog("Block ${p.displayName}?",
+        "They won't be able to see your posts or message you, and you won't see theirs. They are not told.", "Block", danger = true,
+        onConfirm = { act { Repo.setBlocked(me.id, p.id, true) } }, onDismiss = { confirmBlock = false })
+}
+
+/** The Profile tab: your profile, switching profiles, and links to settings. */
+@Composable
+fun MeScreen(
+    onOpenProfile: (String) -> Unit,
+    onOpenPost: (Long) -> Unit,
+    onEditProfile: () -> Unit,
+    onOpenSettings: (String?) -> Unit,
+    onOpenGroups: () -> Unit,
+    onOpenNotifications: () -> Unit,
+) {
+    val status by AppState.status.collectAsState()
+    val me = AppState.me ?: return
+    val unread by AppState.unreadNotifications.collectAsState()
+    var switching by remember { mutableStateOf(false) }
+    var counts by remember { mutableStateOf<FollowCounts?>(null) }
+    LaunchedEffect(me.id, status) { counts = runCatching { Repo.followCounts(me.id) }.getOrNull() }
+    val p = me.active
+    Scaffold(topBar = {
+        TopAppBar(title = { Text("Profile") }, actions = {
+            IconButton(onClick = onOpenNotifications) {
+                BadgedBox(badge = { if (unread > 0) Badge { Text("$unread") } }) { Icon(Icons.Outlined.Notifications, "Notifications") }
+            }
+            if (me.profiles.size > 1) IconButton(onClick = { switching = true }) { Icon(Icons.Outlined.SwapHoriz, "Switch profile") }
+            IconButton(onClick = { onOpenSettings(null) }) { Icon(Icons.Outlined.Settings, "Settings") }
+        })
+    }) { pad ->
+        Box(Modifier.padding(pad)) {
+            val model = viewModel(key = "me-${p.id}") { PostListModel { before -> Repo.profilePosts(p.id, before) } }
+            PostList(model, onOpenProfile, onOpenPost, "No posts yet", "Share your first post from the Home tab.", header = {
+                ProfileHeader(p, counts, null, onOpenProfile = onOpenProfile, actions = {
+                    FlowRow(horizontalArrangement = Arrangement.spacedBy(Space.sm), modifier = Modifier.padding(bottom = Space.md)) {
+                        Button(onClick = onEditProfile) { Text("Edit profile") }
+                        OutlinedButton(onClick = onOpenGroups) { Icon(Icons.Outlined.Groups, null); Spacer(Modifier.width(Space.xs)); Text("Groups") }
+                        if (p.verified == null) OutlinedButton(onClick = { onOpenSettings("verification") }) {
+                            Icon(Icons.Outlined.Verified, null); Spacer(Modifier.width(Space.xs)); Text("Get verified")
+                        }
+                    }
+                })
+            })
+        }
+    }
+    if (switching) AlertDialog(
+        onDismissRequest = { switching = false },
+        title = { Text("Switch profile") },
+        text = {
+            Column {
+                me.profiles.forEach { pr ->
+                    ListItem(
+                        leadingContent = { Avatar(pr.avatarUrl, pr.displayName, 40.dp) },
+                        headlineContent = { Text(pr.displayName) },
+                        supportingContent = { Text("@${pr.username}" + if (pr.isPage) " · Page" else "") },
+                        trailingContent = { RadioButton(pr.id == me.id, null) },
+                        modifier = Modifier.clickable { switching = false; if (pr.id != me.id) AppState.switchProfile(pr.id) },
+                    )
+                }
+            }
+        },
+        confirmButton = { TextButton(onClick = { switching = false }) { Text("Close") } },
+    )
+}
+
+/** Change name, @username, bio, picture and cover photo. */
+@Composable
+fun EditProfileScreen(onBack: () -> Unit) {
+    val me = AppState.me ?: return
+    val p = me.active
+    val context = LocalContext.current
+    var name by remember { mutableStateOf(p.displayName) }
+    var username by remember { mutableStateOf(p.username) }
+    var bio by remember { mutableStateOf(p.bio) }
+    var avatar by remember { mutableStateOf<Uri?>(null) }
+    var cover by remember { mutableStateOf<Uri?>(null) }
+    var removeAvatar by remember { mutableStateOf(false) }
+    var removeCover by remember { mutableStateOf(false) }
+    var usernameNote by remember { mutableStateOf<String?>(null) }
+    var busy by remember { mutableStateOf(false) }
+    var error by remember { mutableStateOf<String?>(null) }
+    val scope = rememberCoroutineScope()
+    val pickAvatar = rememberLauncherForActivityResult(ActivityResultContracts.PickVisualMedia()) { if (it != null) { avatar = it; removeAvatar = false } }
+    val pickCover = rememberLauncherForActivityResult(ActivityResultContracts.PickVisualMedia()) { if (it != null) { cover = it; removeCover = false } }
+    val image = PickVisualMediaRequest(ActivityResultContracts.PickVisualMedia.ImageOnly)
+
+    LaunchedEffect(username) {
+        usernameNote = when {
+            username == p.username -> null
+            !validUsername(username) -> "3–20 letters, numbers, dots, dashes or underscores. Can't end in \"bot\"."
+            else -> {
+                kotlinx.coroutines.delay(400)
+                when (runCatching { Repo.usernameStatus(username) }.getOrNull()) {
+                    "taken" -> "That username is taken."
+                    "ok", "available" -> null
+                    null -> null
+                    else -> "That username can't be used."
+                }
+            }
+        }
+    }
+
+    fun save() {
+        busy = true; error = null
+        scope.launch {
+            attempt {
+                val fields = buildJsonObject {
+                    put("display_name", name.trim())
+                    put("bio", bio.trim())
+                    if (username != p.username) put("username", username)
+                    if (avatar != null) {
+                        val (b, gif) = withContext(Dispatchers.IO) { readPhoto(context, avatar!!, 800) }
+                        put("avatar_url", Repo.uploadPhoto(p.id, b, gif))
+                    } else if (removeAvatar) put("avatar_url", null as String?)
+                    if (cover != null) {
+                        val (b, gif) = withContext(Dispatchers.IO) { readPhoto(context, cover!!) }
+                        put("cover_url", Repo.uploadPhoto(p.id, b, gif))
+                    } else if (removeCover) put("cover_url", null as String?)
+                }
+                Repo.updateProfile(p.id, fields)
+            }.onSuccess { AppState.reload(); AppState.bump(); AppState.toast("Profile saved"); onBack() }
+                .onFailure { error = Errors.message(it) }
+            busy = false
+        }
+    }
+
+    Scaffold(topBar = {
+        TopAppBar(title = { Text("Edit profile") }, navigationIcon = { BackButton(onBack) },
+            actions = { TextButton(onClick = { save() }, enabled = !busy && name.isNotBlank() && usernameNote == null) { Text("Save") } })
+    }) { pad ->
+        Column(Modifier.padding(pad).imePadding().verticalScroll(rememberScrollState())) {
+            Box(Modifier.fillMaxWidth().height(190.dp)) {
+                Box(Modifier.fillMaxWidth().height(150.dp).background(MaterialTheme.colorScheme.primaryContainer).clickable { pickCover.launch(image) }) {
+                    val c: Any? = cover ?: if (removeCover) null else p.coverUrl
+                    if (c != null) AsyncImage(c, "Cover photo", contentScale = ContentScale.Crop, modifier = Modifier.fillMaxSize())
+                    Icon(Icons.Outlined.CameraAlt, "Change cover photo", Modifier.align(Alignment.Center).size(32.dp))
+                }
+                Box(Modifier.align(Alignment.BottomStart).offset(x = Space.lg).clickable { pickAvatar.launch(image) }) {
+                    if (avatar != null) AsyncImage(avatar, "Profile picture", contentScale = ContentScale.Crop,
+                        modifier = Modifier.size(96.dp).clip(CircleShape).border(4.dp, MaterialTheme.colorScheme.surface, CircleShape))
+                    else Avatar(if (removeAvatar) null else p.avatarUrl, name, 96.dp, Modifier.border(4.dp, MaterialTheme.colorScheme.surface, CircleShape))
+                    Icon(Icons.Outlined.CameraAlt, "Change profile picture", Modifier.align(Alignment.BottomEnd).background(MaterialTheme.colorScheme.surface, CircleShape).padding(4.dp))
+                }
+            }
+            Row(Modifier.padding(horizontal = Space.lg), horizontalArrangement = Arrangement.spacedBy(Space.sm)) {
+                if (p.avatarUrl != null || avatar != null) TextButton(onClick = { avatar = null; removeAvatar = true }) { Text("Remove picture") }
+                if (p.coverUrl != null || cover != null) TextButton(onClick = { cover = null; removeCover = true }) { Text("Remove cover") }
+            }
+            Column(Modifier.padding(Space.lg), verticalArrangement = Arrangement.spacedBy(Space.md)) {
+                OutlinedTextField(name, { name = it.take(50) }, label = { Text("Name") }, singleLine = true, modifier = Modifier.fillMaxWidth())
+                OutlinedTextField(username, { username = cleanUsername(it) }, label = { Text("Username") }, prefix = { Text("@") }, singleLine = true,
+                    isError = usernameNote != null, supportingText = { usernameNote?.let { Text(it) } }, modifier = Modifier.fillMaxWidth())
+                OutlinedTextField(bio, { bio = it.take(300) }, label = { Text("Bio") }, minLines = 3, maxLines = 6,
+                    supportingText = { Text("${bio.length}/300") }, modifier = Modifier.fillMaxWidth())
+                if (error != null) Text(error!!, color = MaterialTheme.colorScheme.error)
+                BusyButton("Save", busy, onClick = { save() }, enabled = name.isNotBlank() && usernameNote == null)
+            }
+        }
+    }
+}
+
+// ------------------------------------------------------------------ groups
+
+@Composable
+fun GroupsScreen(onBack: () -> Unit, onOpenGroup: (String) -> Unit, onCreate: () -> Unit) {
+    var mine by remember { mutableStateOf<List<MyCommunity>?>(null) }
+    var discover by remember { mutableStateOf<List<Community>>(emptyList()) }
+    var error by remember { mutableStateOf<String?>(null) }
+    val scope = rememberCoroutineScope()
+    suspend fun load() {
+        attempt { Repo.myCommunities() to Repo.discoverCommunities() }
+            .onSuccess { (m, d) -> mine = m; discover = d.filter { c -> m.none { it.id == c.id } }; error = null }
+            .onFailure { error = Errors.message(it) }
+    }
+    LaunchedEffect(Unit) { load() }
+    Scaffold(
+        topBar = { TopAppBar(title = { Text("Groups") }, navigationIcon = { BackButton(onBack) }) },
+        floatingActionButton = { ExtendedFloatingActionButton(onClick = onCreate, icon = { Icon(Icons.Outlined.Groups, null) }, text = { Text("New group") }) },
+    ) { pad ->
+        Box(Modifier.padding(pad).fillMaxSize()) {
+            when {
+                error != null && mine == null -> ErrorState(error!!) { scope.launch { load() } }
+                mine == null -> Loading()
+                else -> LazyColumn(contentPadding = PaddingValues(bottom = 96.dp)) {
+                    item { SectionTitle("Your groups") }
+                    if (mine!!.isEmpty()) item { Text("You haven't joined any groups yet.", Modifier.padding(horizontal = Space.lg)) }
+                    items(mine!!, key = { "m" + it.id }) { c ->
+                        ListItem(
+                            leadingContent = { Avatar(c.coverUrl, c.name, 48.dp) },
+                            headlineContent = { Text(c.name) },
+                            supportingContent = { Text("${c.members} members · " + (if (c.status == "pending") "Waiting for approval" else if (c.role == "admin") "Admin" else "Member")) },
+                            modifier = Modifier.clickable { onOpenGroup(c.slug) },
+                        )
+                    }
+                    if (discover.isNotEmpty()) {
+                        item { SectionTitle("Discover") }
+                        items(discover, key = { "d" + it.id }) { c ->
+                            ListItem(
+                                leadingContent = { Avatar(c.coverUrl, c.name, 48.dp) },
+                                headlineContent = { Text(c.name) },
+                                supportingContent = { Text(c.description.ifBlank { if (c.privacy == "private") "Private group" else "Public group" }, maxLines = 2, overflow = TextOverflow.Ellipsis) },
+                                modifier = Modifier.clickable { onOpenGroup(c.slug) },
+                            )
+                        }
+                    }
+                }
+            }
+        }
+    }
+}
+
+@Composable
+fun GroupScreen(slug: String, onBack: () -> Unit, onOpenProfile: (String) -> Unit, onOpenPost: (Long) -> Unit, onCompose: (String) -> Unit) {
+    var group by remember { mutableStateOf<Community?>(null) }
+    var missing by remember { mutableStateOf(false) }
+    var membership by remember { mutableStateOf<MyCommunity?>(null) }
+    var count by remember { mutableStateOf(0L) }
+    var busy by remember { mutableStateOf(false) }
+    var error by remember { mutableStateOf<String?>(null) }
+    var confirmLeave by remember { mutableStateOf(false) }
+    val scope = rememberCoroutineScope()
+    suspend fun load() {
+        attempt { Repo.communityBySlug(slug) }
+            .onSuccess { c ->
+                group = c; missing = c == null; error = null
+                if (c != null) {
+                    membership = runCatching { Repo.myCommunities().firstOrNull { it.id == c.id } }.getOrNull()
+                    count = runCatching { Repo.communityMemberCount(c.id) }.getOrDefault(0)
+                }
+            }.onFailure { error = Errors.message(it) }
+    }
+    LaunchedEffect(slug) { load() }
+    fun act(block: suspend () -> Unit) {
+        busy = true
+        scope.launch { attempt { block() }.onFailure { AppState.toast(Errors.message(it)) }; load(); busy = false }
+    }
+    val g = group
+    val member = membership?.status == "member"
+    Scaffold(
+        topBar = { TopAppBar(title = { Text(g?.name ?: "Group") }, navigationIcon = { BackButton(onBack) }) },
+        floatingActionButton = { if (member && g != null) ExtendedFloatingActionButton(onClick = { onCompose(g.id) }, icon = { Icon(Icons.Outlined.Groups, null) }, text = { Text("Post") }) },
+    ) { pad ->
+        Box(Modifier.padding(pad).fillMaxSize()) {
+            when {
+                error != null && g == null -> ErrorState(error!!) { scope.launch { load() } }
+                missing -> EmptyState(Icons.Outlined.Groups, "Group not found", "It may have been deleted.")
+                g == null -> Loading()
+                else -> {
+                    val canSee = g.privacy == "public" || member
+                    val header = @Composable {
+                        Column {
+                            Box(Modifier.fillMaxWidth().height(140.dp).background(MaterialTheme.colorScheme.secondaryContainer)) {
+                                if (g.coverUrl != null) AsyncImage(g.coverUrl, "Group cover", contentScale = ContentScale.Crop, modifier = Modifier.fillMaxSize())
+                            }
+                            Column(Modifier.padding(Space.lg)) {
+                                Text(g.name, style = MaterialTheme.typography.headlineSmall)
+                                Text("${if (g.privacy == "private") "Private" else "Public"} group · $count members", color = MaterialTheme.colorScheme.onSurfaceVariant)
+                                if (g.description.isNotBlank()) Text(g.description, Modifier.padding(top = Space.sm))
+                                Spacer(Modifier.height(Space.md))
+                                when {
+                                    membership == null -> Button(onClick = { act { Repo.joinCommunity(g.id) } }, enabled = !busy) {
+                                        Text(if (g.privacy == "private") "Ask to join" else "Join group")
+                                    }
+                                    membership?.status == "pending" -> OutlinedButton(onClick = { act { Repo.leaveCommunity(g.id) } }, enabled = !busy) { Text("Requested · Cancel") }
+                                    else -> OutlinedButton(onClick = { confirmLeave = true }, enabled = !busy) { Text("Leave group") }
+                                }
+                            }
+                        }
+                    }
+                    if (canSee) {
+                        val model = viewModel(key = "group-${g.id}") { PostListModel { before -> Repo.groupPosts(g.id, before) } }
+                        PostList(model, onOpenProfile, onOpenPost, "No posts yet", "Be the first to post in this group.", header = header)
+                    } else Column { header(); EmptyState(Icons.Outlined.Groups, "This group is private", "Join to see its posts.") }
+                }
+            }
+        }
+    }
+    if (confirmLeave && g != null) ConfirmDialog("Leave ${g.name}?", "You can ask to join again later.", "Leave", danger = true,
+        onConfirm = { act { Repo.leaveCommunity(g.id) } }, onDismiss = { confirmLeave = false })
+}
+
+@Composable
+fun CreateGroupScreen(onBack: () -> Unit, onCreated: (String) -> Unit) {
+    var name by remember { mutableStateOf("") }
+    var slug by remember { mutableStateOf("") }
+    var slugTouched by remember { mutableStateOf(false) }
+    var description by remember { mutableStateOf("") }
+    var privacy by remember { mutableStateOf("public") }
+    var busy by remember { mutableStateOf(false) }
+    var error by remember { mutableStateOf<String?>(null) }
+    val scope = rememberCoroutineScope()
+    val autoSlug = name.lowercase().replace(Regex("[^a-z0-9]+"), "-").trim('-').take(30)
+    val finalSlug = if (slugTouched) slug else autoSlug
+    val slugOk = Regex("^[a-z0-9][a-z0-9-]{1,28}[a-z0-9]$").matches(finalSlug)
+    Scaffold(topBar = { TopAppBar(title = { Text("New group") }, navigationIcon = { BackButton(onBack) }) }) { pad ->
+        Column(Modifier.padding(pad).imePadding().verticalScroll(rememberScrollState()).padding(Space.lg), verticalArrangement = Arrangement.spacedBy(Space.md)) {
+            OutlinedTextField(name, { name = it.take(60) }, label = { Text("Group name") }, singleLine = true, modifier = Modifier.fillMaxWidth())
+            OutlinedTextField(finalSlug, { slug = it.lowercase().filter { c -> c.isLetterOrDigit() || c == '-' }.take(30); slugTouched = true },
+                label = { Text("Web address") }, prefix = { Text("g/") }, singleLine = true, isError = finalSlug.isNotEmpty() && !slugOk,
+                supportingText = { Text("3–30 lowercase letters, numbers or dashes") }, modifier = Modifier.fillMaxWidth())
+            OutlinedTextField(description, { description = it.take(300) }, label = { Text("What is it about?") }, minLines = 3, modifier = Modifier.fillMaxWidth())
+            Row(horizontalArrangement = Arrangement.spacedBy(Space.sm)) {
+                FilterChip(privacy == "public", { privacy = "public" }, label = { Text("Public: anyone can see posts") })
+                FilterChip(privacy == "private", { privacy = "private" }, label = { Text("Private: members only") })
+            }
+            if (error != null) Text(error!!, color = MaterialTheme.colorScheme.error)
+            BusyButton("Create group", busy, enabled = name.isNotBlank() && slugOk, onClick = {
+                busy = true; error = null
+                scope.launch {
+                    attempt { Repo.createCommunity(finalSlug, name.trim(), description.trim(), privacy) }
+                        .onSuccess { onCreated(finalSlug) }
+                        .onFailure { error = Errors.message(it) }
+                    busy = false
+                }
+            })
+        }
+    }
+}
+

@@ -3,6 +3,7 @@ import { supabase } from '../supabase.js';
 import { useApp } from '../lib/live.js';
 import { useT } from '../lib/i18n.jsx';
 import { Avatar } from './Bits.jsx';
+import { showError } from '../lib/feedback.jsx';
 
 const NOTE_MAX = 60;
 
@@ -96,7 +97,7 @@ function MyNoteSheet({ note, onClose, onSaved }) {
       .from('notes')
       .upsert({ profile_id: me.id, body: body.trim().slice(0, NOTE_MAX), audience }, { onConflict: 'profile_id' });
     setBusy(false);
-    if (error) return window.alert(error.message);
+    if (error) return showError(error);
     onSaved();
     onClose();
   }
@@ -153,13 +154,13 @@ function FriendSheet({ profile, note, onClose }) {
     const { data: chatId, error } = await supabase.rpc('start_direct_chat', { p_other: profile.id });
     if (error) {
       setBusy(false);
-      return window.alert(/not_allowed/.test(error.message) ? t('cantMessage') : error.message);
+      return showError(error, /not_allowed/.test(error.message) ? t('cantMessage') : null);
     }
     if (firstMessage) {
       const { error: err } = await supabase.from('messages').insert({ chat_id: chatId, sender_id: me.id, body: firstMessage });
       if (err) {
         setBusy(false);
-        return window.alert(err.message);
+        return showError(err);
       }
     }
     window.location.hash = `#/c/${chatId}`;

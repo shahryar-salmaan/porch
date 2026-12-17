@@ -1,0 +1,25 @@
+package com.porch.app.ui
+
+import kotlinx.serialization.Serializable
+
+// Every screen of the app. The ones with a "porch://" address can be opened
+// from notifications and links (porch://u/name, porch://p/12, porch://c/<chat>, porch://g/<group>).
+
+@Serializable data object HomeRoute
+@Serializable data object SearchRoute
+@Serializable data object FriendsRoute
+@Serializable data object ChatsRoute
+@Serializable data object MeRoute
+
+@Serializable data class ProfileRoute(val username: String)
+@Serializable data class PostRoute(val id: Long)
+@Serializable data class ChatRoute(val chatId: String)
+@Serializable data class GroupRoute(val slug: String)
+@Serializable data class ComposeRoute(val communityId: String? = null)
+@Serializable data object NewChatRoute
+@Serializable data object NotificationsRoute
+@Serializable data object EditProfileRoute
+@Serializable data object GroupsRoute
+@Serializable data object CreateGroupRoute
+@Serializable data object SettingsRoute
+@Serializable data class SettingsSectionRoute(val section: String)

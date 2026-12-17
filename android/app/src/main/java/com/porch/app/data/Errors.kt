@@ -1,0 +1,94 @@
+package com.porch.app.data
+
+import android.util.Log
+import io.github.jan.supabase.auth.exception.AuthRestException
+import io.github.jan.supabase.exceptions.HttpRequestException
+import io.github.jan.supabase.exceptions.RestException
+import io.github.jan.supabase.postgrest.exception.PostgrestRestException
+import kotlinx.coroutines.CancellationException
+import java.io.IOException
+
+/**
+ * Turns any error into a short, plain message people can act on. The full
+ * technical details only go to the developer log (adb logcat, tag "Porch"),
+ * never to the screen.
+ */
+object Errors {
+    fun message(t: Throwable): String {
+        if (t is CancellationException) return ""
+        Log.w("Porch", "error shown to user", t)
+        val raw = buildString {
+            append(t.message ?: "")
+            if (t is RestException) { append(' '); append(t.error); append(' '); append(t.description ?: "") }
+        }.lowercase()
+        val code = (t as? PostgrestRestException)?.code
+
+        // Connection problems
+        if (t is HttpRequestException || t is IOException || t.cause is IOException ||
+            raw.contains("unable to resolve host") || raw.contains("timeout") || raw.contains("failed to connect")
+        ) return "No internet connection. Check your connection and try again."
+
+        // Sign-in and sign-up
+        if (t is AuthRestException) {
+            return when {
+                raw.contains("invalid login credentials") || raw.contains("invalid_credentials") ->
+                    "Wrong email or password."
+                raw.contains("email not confirmed") ->
+                    "Please confirm your email first. Check your inbox for the link."
+                raw.contains("already registered") || raw.contains("user_already_exists") ->
+                    "An account with this email already exists. Try signing in."
+                raw.contains("weak") || raw.contains("password should") ->
+                    "Choose a stronger password: at least 8 characters, mixing letters and numbers."
+                raw.contains("rate limit") || raw.contains("too many") || raw.contains("over_email_send_rate_limit") ->
+                    "Too many tries. Please wait a few minutes and try again."
+                raw.contains("username_taken") || raw.contains("database error saving new user") ->
+                    "That username was just taken. Please pick another."
+                raw.contains("bad_username") -> USERNAME_RULE
+                raw.contains("invalid") && raw.contains("email") -> "That email address doesn't look right."
+                raw.contains("same_password") || raw.contains("different from the old") ->
+                    "Your new password must be different from the old one."
+                raw.contains("session") && (raw.contains("expired") || raw.contains("missing")) ->
+                    "Your sign-in has expired. Please sign in again."
+                else -> "Sign-in problem. Please try again."
+            }
+        }
+
+        // Codes and messages raised by Porch's own database functions
+        return when {
+            code == "23505" -> "That's already done."
+            raw.contains("rate_limited") -> "You're doing that too fast. Please wait a little and try again."
+            raw.contains("banned") -> "Your account is restricted, so you can't do this right now."
+            raw.contains("not_allowed") || raw.contains("row-level security") || code == "42501" ->
+                "You can't do that here."
+            raw.contains("username_taken") || raw.contains("'taken'") || raw == "taken" -> "That username is taken."
+            raw.contains("bad_username") -> USERNAME_RULE
+            raw.contains("already_verified") -> "This profile is already verified."
+            raw.contains("pending") -> "You already have a request waiting for review."
+            raw.contains("too_soon") -> "Your last request was declined less than a day ago. Please try again tomorrow."
+            raw.contains("note_required") -> "Please tell us a little more (at least 10 characters)."
+            raw.contains("bad_link") -> "That link doesn't look right. It should start with https://"
+            raw.contains("limit") -> "You've reached the limit for this."
+            raw.contains("name_required") -> "Please enter a name."
+            raw.contains("too_many") -> "That group is full."
+            raw.contains("jwt expired") || raw.contains("pgrst301") -> "Your sign-in has expired. Please sign in again."
+            raw.contains("payload too large") || raw.contains("exceeded the maximum") -> "That photo is too big. Try a smaller one."
+            raw.contains("mime type") -> "That kind of file can't be uploaded. Use a JPG, PNG, WEBP or GIF photo."
+            else -> "Something went wrong. Please try again."
+        }
+    }
+
+    const val USERNAME_RULE =
+        "Usernames are 3 to 20 lowercase letters, numbers, dots, dashes or underscores, " +
+            "start and end with a letter or number, and can't end in \"bot\"."
+}
+
+/** Runs [block] and returns either its value or a friendly message. */
+suspend inline fun <T> attempt(block: () -> T): Result<T> = try {
+    Result.success(block())
+} catch (e: CancellationException) {
+    throw e
+} catch (e: Throwable) {
+    Result.failure(e)
+}
+
+val Result<*>.errorText: String? get() = exceptionOrNull()?.let { Errors.message(it) }

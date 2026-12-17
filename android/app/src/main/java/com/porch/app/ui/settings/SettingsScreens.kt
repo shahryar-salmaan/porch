@@ -1,0 +1,743 @@
+package com.porch.app.ui.settings
+
+import android.content.Intent
+import android.net.Uri
+import android.os.Build
+import android.provider.Settings
+import androidx.compose.foundation.clickable
+import androidx.compose.foundation.layout.Arrangement
+import androidx.compose.foundation.layout.Column
+import androidx.compose.foundation.layout.Row
+import androidx.compose.foundation.layout.Spacer
+import androidx.compose.foundation.layout.fillMaxSize
+import androidx.compose.foundation.layout.fillMaxWidth
+import androidx.compose.foundation.layout.height
+import androidx.compose.foundation.layout.imePadding
+import androidx.compose.foundation.layout.padding
+import androidx.compose.foundation.layout.width
+import androidx.compose.foundation.lazy.LazyColumn
+import androidx.compose.foundation.lazy.items
+import androidx.compose.foundation.rememberScrollState
+import androidx.compose.foundation.verticalScroll
+import androidx.compose.material.icons.Icons
+import androidx.compose.material.icons.automirrored.outlined.Logout
+import androidx.compose.material.icons.outlined.AccountCircle
+import androidx.compose.material.icons.outlined.Code
+import androidx.compose.material.icons.outlined.Info
+import androidx.compose.material.icons.outlined.Lock
+import androidx.compose.material.icons.outlined.Notifications
+import androidx.compose.material.icons.outlined.Palette
+import androidx.compose.material.icons.outlined.Person
+import androidx.compose.material.icons.outlined.Science
+import androidx.compose.material.icons.outlined.Security
+import androidx.compose.material.icons.outlined.Verified
+import androidx.compose.material3.AlertDialog
+import androidx.compose.material3.Button
+import androidx.compose.material3.Card
+import androidx.compose.material3.CardDefaults
+import androidx.compose.material3.Checkbox
+import androidx.compose.material3.FilterChip
+import androidx.compose.material3.HorizontalDivider
+import androidx.compose.material3.Icon
+import androidx.compose.material3.ListItem
+import androidx.compose.material3.MaterialTheme
+import androidx.compose.material3.OutlinedButton
+import androidx.compose.material3.OutlinedTextField
+import androidx.compose.material3.RadioButton
+import androidx.compose.material3.Scaffold
+import androidx.compose.material3.Switch
+import androidx.compose.material3.Text
+import androidx.compose.material3.TextButton
+import androidx.compose.material3.TopAppBar
+import androidx.compose.runtime.Composable
+import androidx.compose.runtime.LaunchedEffect
+import androidx.compose.runtime.collectAsState
+import androidx.compose.runtime.getValue
+import androidx.compose.runtime.mutableIntStateOf
+import androidx.compose.runtime.mutableStateOf
+import androidx.compose.runtime.remember
+import androidx.compose.runtime.rememberCoroutineScope
+import androidx.compose.runtime.setValue
+import androidx.compose.ui.Alignment
+import androidx.compose.ui.Modifier
+import androidx.compose.ui.graphics.vector.ImageVector
+import androidx.compose.ui.platform.LocalClipboardManager
+import androidx.compose.ui.platform.LocalContext
+import androidx.compose.ui.text.AnnotatedString
+import androidx.compose.ui.unit.dp
+import androidx.lifecycle.Lifecycle
+import androidx.lifecycle.compose.LifecycleEventEffect
+import com.porch.app.BuildConfig
+import com.porch.app.PorchApp
+import com.porch.app.activity.ActivitySharing
+import com.porch.app.data.AppState
+import com.porch.app.data.BlockedRow
+import com.porch.app.data.BotRow
+import com.porch.app.data.DeviceSession
+import com.porch.app.data.DeviceSettings
+import com.porch.app.data.Errors
+import com.porch.app.data.MyPage
+import com.porch.app.data.NotificationPrefs
+import com.porch.app.data.Repo
+import com.porch.app.data.VerificationRequest
+import com.porch.app.data.attempt
+import com.porch.app.notify.Notifier
+import com.porch.app.notify.PushTokens
+import com.porch.app.ui.components.Avatar
+import com.porch.app.ui.components.BackButton
+import com.porch.app.ui.components.BusyButton
+import com.porch.app.ui.components.ConfirmDialog
+import com.porch.app.ui.components.Loading
+import com.porch.app.ui.components.PasswordField
+import com.porch.app.ui.components.SectionTitle
+import com.porch.app.ui.components.cleanUsername
+import com.porch.app.ui.components.dateText
+import com.porch.app.ui.components.passwordProblem
+import com.porch.app.ui.components.timeAgo
+import com.porch.app.ui.components.validUsername
+import com.porch.app.ui.components.verifiedLabel
+import com.porch.app.ui.theme.Space
+import com.porch.app.update.UpdateChecker
+import com.porch.app.update.UpdateInfo
+import kotlinx.coroutines.launch
+import kotlinx.serialization.json.buildJsonObject
+import kotlinx.serialization.json.put
+
+private data class Section(val key: String, val title: String, val text: String, val icon: ImageVector)
+
+private val sections = listOf(
+    Section("account", "Account", "Email, sign out, delete account", Icons.Outlined.AccountCircle),
+    Section("profile", "Profiles & pages", "Edit your profile, add a profile or page", Icons.Outlined.Person),
+    Section("privacy", "Privacy", "Who can message you, blocked people", Icons.Outlined.Lock),
+    Section("notifications", "Notifications", "Push, chat heads, what to be told about", Icons.Outlined.Notifications),
+    Section("appearance", "Appearance", "Theme and colours", Icons.Outlined.Palette),
+    Section("security", "Security", "Password and signed-in devices", Icons.Outlined.Security),
+    Section("verification", "Verification", "Ask for a verified badge", Icons.Outlined.Verified),
+    Section("activity", "Activity sharing (experimental)", "Show what you're listening to or playing", Icons.Outlined.Science),
+    Section("developer", "Developer", "App details and bots", Icons.Outlined.Code),
+    Section("about", "About & updates", "Version and app updates", Icons.Outlined.Info),
+)
+
+@Composable
+fun SettingsScreen(onBack: () -> Unit, onOpen: (String) -> Unit) {
+    var confirmSignOut by remember { mutableStateOf(false) }
+    val context = LocalContext.current
+    Scaffold(topBar = { TopAppBar(title = { Text("Settings") }, navigationIcon = { BackButton(onBack) }) }) { pad ->
+        LazyColumn(Modifier.padding(pad).fillMaxSize()) {
+            items(sections, key = { it.key }) { s ->
+                ListItem(
+                    leadingContent = { Icon(s.icon, null) },
+                    headlineContent = { Text(s.title) },
+                    supportingContent = { Text(s.text) },
+                    modifier = Modifier.clickable { onOpen(s.key) },
+                )
+            }
+            item {
+                HorizontalDivider()
+                ListItem(
+                    leadingContent = { Icon(Icons.AutoMirrored.Outlined.Logout, null, tint = MaterialTheme.colorScheme.error) },
+                    headlineContent = { Text("Sign out", color = MaterialTheme.colorScheme.error) },
+                    modifier = Modifier.clickable { confirmSignOut = true },
+                )
+            }
+        }
+    }
+    if (confirmSignOut) ConfirmDialog("Sign out?", "You'll stop getting notifications on this phone.", "Sign out",
+        onConfirm = { AppState.signOut { PushTokens.unregister(context) } }, onDismiss = { confirmSignOut = false })
+}
+
+@Composable
+fun SettingsSectionScreen(section: String, onBack: () -> Unit, onEditProfile: () -> Unit, onOpenProfile: (String) -> Unit) {
+    val title = sections.firstOrNull { it.key == section }?.title ?: "Settings"
+    Scaffold(topBar = { TopAppBar(title = { Text(title) }, navigationIcon = { BackButton(onBack) }) }) { pad ->
+        Column(Modifier.padding(pad).fillMaxSize().imePadding().verticalScroll(rememberScrollState()).padding(bottom = Space.xl)) {
+            when (section) {
+                "account" -> AccountSection()
+                "profile" -> ProfilesSection(onEditProfile, onOpenProfile)
+                "privacy" -> PrivacySection()
+                "notifications" -> NotificationsSection()
+                "appearance" -> AppearanceSection()
+                "security" -> SecuritySection()
+                "verification" -> VerificationSection()
+                "activity" -> ActivitySection()
+                "developer" -> DeveloperSection()
+                else -> AboutSection()
+            }
+        }
+    }
+}
+
+@Composable
+private fun Note(text: String) {
+    Text(text, style = MaterialTheme.typography.bodyMedium, color = MaterialTheme.colorScheme.onSurfaceVariant,
+        modifier = Modifier.padding(horizontal = Space.lg, vertical = Space.sm))
+}
+
+@Composable
+private fun SwitchRow(title: String, text: String?, checked: Boolean, enabled: Boolean = true, onChange: (Boolean) -> Unit) {
+    ListItem(
+        headlineContent = { Text(title) },
+        supportingContent = text?.let { { Text(it) } },
+        trailingContent = { Switch(checked, onChange, enabled = enabled) },
+        modifier = Modifier.clickable(enabled = enabled) { onChange(!checked) },
+    )
+}
+
+@Composable
+private fun Choice(title: String, options: List<Pair<String, String>>, value: String, onChange: (String) -> Unit) {
+    SectionTitle(title)
+    options.forEach { (k, label) ->
+        ListItem(
+            headlineContent = { Text(label) },
+            leadingContent = { RadioButton(value == k, null) },
+            modifier = Modifier.clickable { onChange(k) },
+        )
+    }
+}
+
+// ------------------------------------------------------------------ account
+
+@Composable
+private fun AccountSection() {
+    val me = AppState.me ?: return
+    val context = LocalContext.current
+    val scope = rememberCoroutineScope()
+    var email by remember { mutableStateOf("") }
+    var busy by remember { mutableStateOf(false) }
+    var note by remember { mutableStateOf<String?>(null) }
+    var deleting by remember { mutableStateOf(false) }
+    var typed by remember { mutableStateOf("") }
+    SectionTitle("Email")
+    Note("Signed in as ${Repo.currentEmail()}")
+    Column(Modifier.padding(horizontal = Space.lg), verticalArrangement = Arrangement.spacedBy(Space.sm)) {
+        OutlinedTextField(email, { email = it.trim() }, label = { Text("New email") }, singleLine = true, modifier = Modifier.fillMaxWidth())
+        BusyButton("Change email", busy, enabled = email.contains('@') && email.contains('.'), onClick = {
+            busy = true; note = null
+            scope.launch {
+                attempt { Repo.changeEmail(email) }
+                    .onSuccess { note = "Check both your old and new email to confirm the change."; email = "" }
+                    .onFailure { note = Errors.message(it) }
+                busy = false
+            }
+        })
+        note?.let { Text(it) }
+    }
+    SectionTitle("Sign out")
+    ListItem(headlineContent = { Text("Sign out of this phone") }, modifier = Modifier.clickable { AppState.signOut { PushTokens.unregister(context) } })
+    me.ban?.let {
+        SectionTitle("Account status")
+        Note("Your account is restricted" + (it.until?.let { u -> " until ${dateText(u)}" } ?: "") + (if (it.reason.isNotBlank()) ": ${it.reason}" else "."))
+    }
+    SectionTitle("Danger zone")
+    Note("Deleting your account removes all your profiles, pages, posts, photos and messages. This can't be undone.")
+    OutlinedButton(onClick = { deleting = true }, modifier = Modifier.padding(horizontal = Space.lg)) {
+        Text("Delete my account", color = MaterialTheme.colorScheme.error)
+    }
+    if (deleting) AlertDialog(
+        onDismissRequest = { deleting = false },
+        title = { Text("Delete your account?") },
+        text = {
+            Column {
+                Text("Type DELETE to confirm. Everything will be removed for good.")
+                OutlinedTextField(typed, { typed = it }, singleLine = true, modifier = Modifier.padding(top = Space.sm))
+            }
+        },
+        confirmButton = {
+            TextButton(enabled = typed == "DELETE", onClick = {
+                deleting = false
+                scope.launch {
+                    PushTokens.unregister(context)
+                    attempt { Repo.deleteMyAccount(me.profiles.map { it.id }) }
+                        .onSuccess { AppState.signOut() }
+                        .onFailure { AppState.toast(Errors.message(it)) }
+                }
+            }) { Text("Delete", color = MaterialTheme.colorScheme.error) }
+        },
+        dismissButton = { TextButton(onClick = { deleting = false }) { Text("Cancel") } },
+    )
+}
+
+// ------------------------------------------------------------------ profiles & pages
+
+@Composable
+private fun ProfilesSection(onEditProfile: () -> Unit, onOpenProfile: (String) -> Unit) {
+    val me = AppState.me ?: return
+    val scope = rememberCoroutineScope()
+    var pages by remember { mutableStateOf<List<MyPage>>(emptyList()) }
+    var creating by remember { mutableStateOf<String?>(null) }   // "profile" | "page"
+    LaunchedEffect(Unit) { pages = runCatching { Repo.myPages() }.getOrDefault(emptyList()) }
+    ListItem(headlineContent = { Text("Edit ${me.active.displayName}") }, supportingContent = { Text("Name, username, bio and photos") },
+        leadingContent = { Avatar(me.active.avatarUrl, me.active.displayName, 40.dp) }, modifier = Modifier.clickable(onClick = onEditProfile))
+    SectionTitle("Your profiles")
+    Note("You can have more than one profile on one account. Nobody else can see that they belong to the same account.")
+    me.profiles.forEach { p ->
+        ListItem(
+            leadingContent = { Avatar(p.avatarUrl, p.displayName, 40.dp) },
+            headlineContent = { Text(p.displayName) },
+            supportingContent = { Text("@${p.username}" + if (p.isPage) " · Page" else "") },
+            trailingContent = {
+                if (p.id == me.id) Text("In use", color = MaterialTheme.colorScheme.primary)
+                else TextButton(onClick = { AppState.switchProfile(p.id) }) { Text("Switch") }
+            },
+            modifier = Modifier.clickable { onOpenProfile(p.username) },
+        )
+    }
+    if (pages.isNotEmpty()) {
+        SectionTitle("Pages you manage")
+        pages.forEach { p ->
+            ListItem(leadingContent = { Avatar(p.avatarUrl, p.displayName, 40.dp) }, headlineContent = { Text(p.displayName) },
+                supportingContent = { Text("@${p.username} · ${p.role}") }, modifier = Modifier.clickable { onOpenProfile(p.username) })
+        }
+    }
+    Row(Modifier.padding(Space.lg), horizontalArrangement = Arrangement.spacedBy(Space.sm)) {
+        OutlinedButton(onClick = { creating = "profile" }) { Text("Add a profile") }
+        OutlinedButton(onClick = { creating = "page" }) { Text("Create a page") }
+    }
+    creating?.let { kind ->
+        var username by remember { mutableStateOf("") }
+        var name by remember { mutableStateOf("") }
+        var category by remember { mutableStateOf("") }
+        var busy by remember { mutableStateOf(false) }
+        var error by remember { mutableStateOf<String?>(null) }
+        AlertDialog(
+            onDismissRequest = { creating = null },
+            title = { Text(if (kind == "page") "Create a page" else "Add a profile") },
+            text = {
+                Column(verticalArrangement = Arrangement.spacedBy(Space.sm)) {
+                    OutlinedTextField(name, { name = it.take(50) }, label = { Text("Name") }, singleLine = true)
+                    OutlinedTextField(username, { username = cleanUsername(it) }, label = { Text("Username") }, prefix = { Text("@") }, singleLine = true,
+                        isError = username.isNotEmpty() && !validUsername(username))
+                    if (kind == "page") OutlinedTextField(category, { category = it.take(40) }, label = { Text("Category (e.g. Restaurant)") }, singleLine = true)
+                    error?.let { Text(it, color = MaterialTheme.colorScheme.error) }
+                }
+            },
+            confirmButton = {
+                TextButton(enabled = !busy && name.isNotBlank() && validUsername(username), onClick = {
+                    busy = true
+                    scope.launch {
+                        attempt { if (kind == "page") Repo.createPage(username, name.trim(), category.trim()) else Repo.createProfile(username, name.trim()) }
+                            .onSuccess { creating = null; AppState.reload(); AppState.toast("Created @$username") }
+                            .onFailure { error = Errors.message(it) }
+                        busy = false
+                    }
+                }) { Text("Create") }
+            },
+            dismissButton = { TextButton(onClick = { creating = null }) { Text("Cancel") } },
+        )
+    }
+}
+
+// ------------------------------------------------------------------ privacy
+
+@Composable
+private fun PrivacySection() {
+    val me = AppState.me ?: return
+    val scope = rememberCoroutineScope()
+    var p by remember { mutableStateOf(me.active) }
+    var blocked by remember { mutableStateOf<List<BlockedRow>?>(null) }
+    LaunchedEffect(me.id) { blocked = runCatching { Repo.blockedList(me.id) }.getOrDefault(emptyList()) }
+    fun save(field: String, value: String) {
+        scope.launch {
+            attempt { Repo.updateProfile(me.id, buildJsonObject { put(field, value) }) }
+                .onSuccess {
+                    p = when (field) {
+                        "message_privacy" -> p.copy(messagePrivacy = value)
+                        "follow_privacy" -> p.copy(followPrivacy = value)
+                        else -> p.copy(statusVisibility = value)
+                    }
+                    AppState.reload()
+                }.onFailure { AppState.toast(Errors.message(it)) }
+        }
+    }
+    Choice("Who can start a chat with you", listOf("everyone" to "Everyone", "friends" to "Friends only"), p.messagePrivacy) { save("message_privacy", it) }
+    Choice("Who can follow you", listOf("everyone" to "Everyone", "friends" to "Friends only"), p.followPrivacy) { save("follow_privacy", it) }
+    Choice("Who can see when you're online", listOf("everyone" to "Everyone", "friends" to "Friends", "nobody" to "Nobody"), p.statusVisibility) { save("status_visibility", it) }
+    SectionTitle("Blocked")
+    when {
+        blocked == null -> Loading(Modifier.fillMaxWidth().height(80.dp))
+        blocked!!.isEmpty() -> Note("You haven't blocked anyone.")
+        else -> blocked!!.forEach { b ->
+            ListItem(
+                leadingContent = { Avatar(b.profile?.avatarUrl, b.profile?.displayName ?: "?", 40.dp) },
+                headlineContent = { Text(b.profile?.displayName ?: "Someone") },
+                trailingContent = {
+                    TextButton(onClick = {
+                        scope.launch {
+                            attempt { Repo.setBlocked(me.id, b.blocked, false) }
+                                .onSuccess { blocked = blocked!!.filter { it.blocked != b.blocked } }
+                                .onFailure { AppState.toast(Errors.message(it)) }
+                        }
+                    }) { Text("Unblock") }
+                },
+            )
+        }
+    }
+}
+
+// ------------------------------------------------------------------ notifications
+
+@Composable
+private fun NotificationsSection() {
+    val me = AppState.me ?: return
+    val context = LocalContext.current
+    val scope = rememberCoroutineScope()
+    var prefs by remember { mutableStateOf<NotificationPrefs?>(null) }
+    var allowed by remember { mutableStateOf(Notifier.canNotify(context)) }
+    LifecycleEventEffect(Lifecycle.Event.ON_RESUME) { allowed = Notifier.canNotify(context) }
+    LaunchedEffect(me.id) { prefs = runCatching { Repo.notificationPrefs(me.id) }.getOrNull() ?: NotificationPrefs(me.id) }
+    fun update(p: NotificationPrefs) {
+        val old = prefs
+        prefs = p
+        scope.launch { attempt { Repo.saveNotificationPrefs(p) }.onFailure { prefs = old; AppState.toast(Errors.message(it)) } }
+    }
+    SectionTitle("On this phone")
+    if (!PushTokens.available(context)) Note("This copy of the app was built without push notifications (no Firebase settings). You'll see new things when you open the app.")
+    ListItem(
+        headlineContent = { Text(if (allowed) "Notifications are allowed" else "Notifications are turned off") },
+        supportingContent = { Text("Tap to open Android's notification settings for Porch, where you can also allow chat heads (bubbles).") },
+        modifier = Modifier.clickable {
+            val i = if (Build.VERSION.SDK_INT >= 26) Intent(Settings.ACTION_APP_NOTIFICATION_SETTINGS).putExtra(Settings.EXTRA_APP_PACKAGE, context.packageName)
+            else Intent(Settings.ACTION_APPLICATION_DETAILS_SETTINGS, Uri.parse("package:${context.packageName}"))
+            runCatching { context.startActivity(i) }
+        },
+    )
+    if (Build.VERSION.SDK_INT >= 30) Note("Chat heads: when a message arrives, tap the bubble icon on the notification to keep that chat floating on screen. Android decides whether bubbles are allowed; you can change it in the settings above.")
+    val p = prefs ?: run { Loading(Modifier.fillMaxWidth().height(80.dp)); return }
+    SectionTitle("Tell me about (for ${me.active.displayName})")
+    SwitchRow("Push notifications", "Turn off to stop all push for this profile", p.pushEnabled) { update(p.copy(pushEnabled = it)) }
+    val on = p.pushEnabled
+    SwitchRow("Messages", null, p.messages, on) { update(p.copy(messages = it)) }
+    SwitchRow("Group messages", null, p.groupMessages, on) { update(p.copy(groupMessages = it)) }
+    SwitchRow("Friend requests", "New requests and accepted requests", p.friendRequests, on) { update(p.copy(friendRequests = it)) }
+    SwitchRow("Mentions", "When someone @mentions you", p.mentions, on) { update(p.copy(mentions = it)) }
+    SwitchRow("Comments", null, p.comments, on) { update(p.copy(comments = it)) }
+    SwitchRow("Reactions", "Likes and shares of your posts", p.reactions, on) { update(p.copy(reactions = it)) }
+    SwitchRow("New followers", null, p.follows, on) { update(p.copy(follows = it)) }
+    SwitchRow("Account", "Verification, groups and pages", p.account, on) { update(p.copy(account = it)) }
+    Note("These also decide what appears in your notifications list.")
+}
+
+// ------------------------------------------------------------------ appearance
+
+@Composable
+private fun AppearanceSection() {
+    val settings by PorchApp.settings.flow.collectAsState(initial = DeviceSettings())
+    val scope = rememberCoroutineScope()
+    Choice("Theme", listOf("system" to "Same as phone", "light" to "Light", "dark" to "Dark"), settings.theme) { scope.launch { PorchApp.settings.setTheme(it) } }
+    if (Build.VERSION.SDK_INT >= 31) {
+        SectionTitle("Colours")
+        SwitchRow("Use wallpaper colours", "Match Porch to your phone's colours instead of Porch orange", settings.dynamicColor) {
+            scope.launch { PorchApp.settings.setDynamicColor(it) }
+        }
+    }
+}
+
+// ------------------------------------------------------------------ security
+
+@Composable
+private fun SecuritySection() {
+    val scope = rememberCoroutineScope()
+    var password by remember { mutableStateOf("") }
+    var confirm by remember { mutableStateOf("") }
+    var busy by remember { mutableStateOf(false) }
+    var note by remember { mutableStateOf<String?>(null) }
+    var sessions by remember { mutableStateOf<List<DeviceSession>?>(null) }
+    var refresh by remember { mutableIntStateOf(0) }
+    LaunchedEffect(refresh) { sessions = runCatching { Repo.mySessions() }.getOrDefault(emptyList()) }
+    SectionTitle("Change password")
+    Column(Modifier.padding(horizontal = Space.lg), verticalArrangement = Arrangement.spacedBy(Space.sm)) {
+        val problem = if (password.isEmpty()) null else passwordProblem(password)
+        PasswordField(password, { password = it }, "New password", isNew = true, supporting = problem, isError = problem != null)
+        PasswordField(confirm, { confirm = it }, "Type it again", isError = confirm.isNotEmpty() && confirm != password,
+            supporting = if (confirm.isNotEmpty() && confirm != password) "The passwords don't match." else null)
+        BusyButton("Change password", busy, enabled = password.isNotEmpty() && problem == null && confirm == password, onClick = {
+            busy = true; note = null
+            scope.launch {
+                attempt { Repo.setNewPassword(password) }
+                    .onSuccess { note = "Password changed."; password = ""; confirm = "" }
+                    .onFailure { note = Errors.message(it) }
+                busy = false
+            }
+        })
+        note?.let { Text(it) }
+    }
+    SectionTitle("Signed-in devices")
+    when {
+        sessions == null -> Loading(Modifier.fillMaxWidth().height(80.dp))
+        sessions!!.isEmpty() -> Note("No other devices.")
+        else -> sessions!!.forEach { s ->
+            ListItem(
+                headlineContent = { Text(deviceName(s.userAgent) + if (s.current) " (this phone)" else "") },
+                supportingContent = { Text("Last active ${timeAgo(s.lastActive ?: s.createdAt)}") },
+                trailingContent = {
+                    if (!s.current) TextButton(onClick = {
+                        scope.launch { attempt { Repo.endSession(s.id) }.onSuccess { refresh++ }.onFailure { AppState.toast(Errors.message(it)) } }
+                    }) { Text("Sign out") }
+                },
+            )
+        }
+    }
+    OutlinedButton(onClick = {
+        scope.launch { attempt { Repo.signOutOthers() }.onSuccess { AppState.toast("Signed out everywhere else"); refresh++ }.onFailure { AppState.toast(Errors.message(it)) } }
+    }, modifier = Modifier.padding(horizontal = Space.lg)) { Text("Sign out of all other devices") }
+}
+
+private fun deviceName(ua: String?): String {
+    val u = ua.orEmpty()
+    return when {
+        u.contains("okhttp", true) || u.contains("Ktor", true) -> "Porch Android app"
+        u.contains("Android") -> "Android browser"
+        u.contains("iPhone") -> "iPhone"
+        u.contains("Windows") -> "Windows computer"
+        u.contains("Mac OS") -> "Mac"
+        u.contains("Linux") -> "Linux computer"
+        u.isBlank() -> "Unknown device"
+        else -> "Web browser"
+    }
+}
+
+// ------------------------------------------------------------------ verification
+
+@Composable
+private fun VerificationSection() {
+    val me = AppState.me ?: return
+    val scope = rememberCoroutineScope()
+    var latest by remember { mutableStateOf<VerificationRequest?>(null) }
+    var loaded by remember { mutableStateOf(false) }
+    var kind by remember { mutableStateOf("person") }
+    var note by remember { mutableStateOf("") }
+    var link by remember { mutableStateOf("") }
+    var busy by remember { mutableStateOf(false) }
+    var error by remember { mutableStateOf<String?>(null) }
+    suspend fun load() { latest = runCatching { Repo.latestVerification(me.id) }.getOrNull(); loaded = true }
+    LaunchedEffect(me.id) { load() }
+    if (!loaded) { Loading(Modifier.fillMaxWidth().height(120.dp)); return }
+    val v = me.active.verified
+    if (v != null) {
+        Note("${me.active.displayName} is verified: ${verifiedLabel(v)}.")
+        return
+    }
+    latest?.let { r ->
+        Card(colors = CardDefaults.cardColors(containerColor = MaterialTheme.colorScheme.surfaceContainer), modifier = Modifier.fillMaxWidth().padding(Space.lg)) {
+            Column(Modifier.padding(Space.lg)) {
+                Text(when (r.status) { "pending" -> "Your request is waiting for review"; "declined" -> "Your last request was declined"; else -> "Your request was approved" },
+                    style = MaterialTheme.typography.titleSmall)
+                Text("Sent ${dateText(r.createdAt)} · ${verifiedLabel(r.kind)}")
+                if (r.status == "declined" && r.declineReason.isNotBlank()) Text("Reason: ${r.declineReason}", Modifier.padding(top = Space.xs))
+            }
+        }
+    }
+    if (latest?.status == "pending") return
+    SectionTitle("Ask to be verified")
+    Note("A verified badge shows people this profile is really who it says. Staff review every request.")
+    Row(Modifier.padding(horizontal = Space.lg), horizontalArrangement = Arrangement.spacedBy(Space.sm)) {
+        listOf("person" to "Person", "creator" to "Creator", "business" to "Business").forEach { (k, l) ->
+            FilterChip(kind == k, { kind = k }, label = { Text(l) })
+        }
+    }
+    Column(Modifier.padding(Space.lg), verticalArrangement = Arrangement.spacedBy(Space.sm)) {
+        OutlinedTextField(note, { note = it.take(500) }, label = { Text("Why should this profile be verified?") }, minLines = 3, modifier = Modifier.fillMaxWidth())
+        OutlinedTextField(link, { link = it.trim().take(300) }, label = { Text("A link that proves it (optional)") }, singleLine = true, modifier = Modifier.fillMaxWidth())
+        error?.let { Text(it, color = MaterialTheme.colorScheme.error) }
+        BusyButton("Send request", busy, enabled = note.isNotBlank(), onClick = {
+            busy = true; error = null
+            scope.launch {
+                attempt { Repo.requestVerification(kind, note.trim(), link) }
+                    .onSuccess { AppState.toast("Request sent"); note = ""; link = ""; load() }
+                    .onFailure { error = Errors.message(it) }
+                busy = false
+            }
+        })
+    }
+}
+
+// ------------------------------------------------------------------ activity sharing
+
+@Composable
+private fun ActivitySection() {
+    val me = AppState.me ?: return
+    val context = LocalContext.current
+    val scope = rememberCoroutineScope()
+    val settings by PorchApp.settings.flow.collectAsState(initial = DeviceSettings())
+    var notifAccess by remember { mutableStateOf(ActivitySharing.hasNotificationAccess(context)) }
+    var usageAccess by remember { mutableStateOf(ActivitySharing.hasUsageAccess(context)) }
+    var preview by remember { mutableStateOf<ActivitySharing.Preview?>(null) }
+    var apps by remember { mutableStateOf<List<Pair<String, String>>?>(null) }
+    var showApps by remember { mutableStateOf(false) }
+    var refresh by remember { mutableIntStateOf(0) }
+    LifecycleEventEffect(Lifecycle.Event.ON_RESUME) {
+        notifAccess = ActivitySharing.hasNotificationAccess(context); usageAccess = ActivitySharing.hasUsageAccess(context); refresh++
+    }
+    LaunchedEffect(refresh, settings) { preview = runCatching { ActivitySharing.preview(context) }.getOrNull() }
+    val sharingProfile = me.profiles.firstOrNull { it.id == settings.activityProfile }
+
+    fun turnOn(on: Boolean) {
+        scope.launch {
+            attempt { Repo.updateProfile(me.id, buildJsonObject { put("share_app_activity", on) }) }
+                .onSuccess {
+                    PorchApp.settings.setActivity(enabled = on, profile = if (on) me.id else "")
+                    ActivitySharing.schedule(context, on && (settings.activityApps || settings.activityGames))
+                    ActivitySharing.forgetLastSent()
+                    if (!on) attempt { Repo.clearSharedActivity(me.id) }
+                    AppState.reload()
+                }.onFailure { AppState.toast(Errors.message(it)) }
+        }
+    }
+
+    Card(colors = CardDefaults.cardColors(containerColor = MaterialTheme.colorScheme.tertiaryContainer), modifier = Modifier.fillMaxWidth().padding(Space.lg)) {
+        Column(Modifier.padding(Space.lg), verticalArrangement = Arrangement.spacedBy(Space.xs)) {
+            Text("Experimental", style = MaterialTheme.typography.titleSmall)
+            Text("Show friends what you're listening to or playing. It's off unless you turn it on, and only apps you tick are shared.")
+            Text("What is sent: the app's name, and for music the song title and artist. It disappears after 15 minutes. " +
+                "Porch never reads your messages, notification text, screen or microphone.")
+            Text("Honest note: Android's usage access only tells Porch which app is open. Song titles come from the music app's media controls, which needs notification access.")
+        }
+    }
+    SwitchRow("Share my activity", if (settings.activityEnabled) "Shared from ${sharingProfile?.displayName ?: "your profile"}, seen by people allowed to see your online status" else "Off",
+        settings.activityEnabled) { turnOn(it) }
+    if (!settings.activityEnabled) return
+
+    SectionTitle("What to share")
+    SwitchRow("Music and podcasts", if (notifAccess) "Song and artist from apps you tick" else "Needs notification access (tap to allow)", settings.activityMedia && notifAccess) { on ->
+        if (on && !notifAccess) runCatching { context.startActivity(ActivitySharing.notificationAccessIntent()) }
+        else scope.launch { PorchApp.settings.setActivity(media = on) }
+    }
+    SwitchRow("Games", if (usageAccess) "The name of the game you're playing" else "Needs usage access (tap to allow)", settings.activityGames && usageAccess) { on ->
+        if (on && !usageAccess) runCatching { context.startActivity(ActivitySharing.usageAccessIntent()) }
+        else scope.launch { PorchApp.settings.setActivity(games = on); ActivitySharing.schedule(context, on || settings.activityApps) }
+    }
+    SwitchRow("Other apps", if (usageAccess) "The name of the app you're using" else "Needs usage access (tap to allow)", settings.activityApps && usageAccess) { on ->
+        if (on && !usageAccess) runCatching { context.startActivity(ActivitySharing.usageAccessIntent()) }
+        else scope.launch { PorchApp.settings.setActivity(apps = on); ActivitySharing.schedule(context, on || settings.activityGames) }
+    }
+    SectionTitle("Allowed apps (${settings.activityAllowed.size})")
+    Note(if (settings.activityAllowed.isEmpty()) "No apps ticked yet, so nothing is shared." else settings.activityAllowed.joinToString { ActivitySharing.appLabel(context, it) })
+    OutlinedButton(onClick = { showApps = true; scope.launch { apps = ActivitySharing.launchableApps(context) } }, modifier = Modifier.padding(horizontal = Space.lg)) {
+        Text("Choose apps")
+    }
+    SectionTitle("Preview")
+    Note(preview?.let { p ->
+        when (p.kind) { "music" -> "Listening to ${p.title}" + (if (p.artist.isNotBlank()) " · ${p.artist}" else "") + " (${p.app})"; "game" -> "Playing ${p.app}"; else -> "Using ${p.app}" }
+    } ?: "Nothing would be shared right now.")
+    Row(Modifier.padding(horizontal = Space.lg), horizontalArrangement = Arrangement.spacedBy(Space.sm)) {
+        Button(enabled = preview != null, onClick = { ActivitySharing.forgetLastSent(); ActivitySharing.report(context, preview); AppState.toast("Shared") }) { Text("Share now") }
+        OutlinedButton(onClick = {
+            scope.launch { attempt { Repo.clearSharedActivity(me.id) }.onSuccess { ActivitySharing.forgetLastSent(); AppState.toast("Stopped sharing") } }
+        }) { Text("Stop sharing now") }
+    }
+    SectionTitle("Delete")
+    OutlinedButton(onClick = {
+        scope.launch {
+            attempt { Repo.clearSharedActivity(me.id); Repo.updateProfile(me.id, buildJsonObject { put("share_app_activity", false) }) }
+            PorchApp.settings.clearActivity(); ActivitySharing.schedule(context, false); ActivitySharing.forgetLastSent()
+            AppState.reload(); AppState.toast("Activity sharing turned off and its data deleted")
+        }
+    }, modifier = Modifier.padding(horizontal = Space.lg)) { Text("Turn off and delete all activity data", color = MaterialTheme.colorScheme.error) }
+
+    if (showApps) AlertDialog(
+        onDismissRequest = { showApps = false },
+        title = { Text("Apps that may be shared") },
+        text = {
+            val list = apps
+            if (list == null) Loading(Modifier.fillMaxWidth().height(120.dp))
+            else LazyColumn(Modifier.height(420.dp)) {
+                items(list, key = { it.first }) { (pkg, label) ->
+                    val on = pkg in settings.activityAllowed
+                    ListItem(
+                        headlineContent = { Text(label) },
+                        trailingContent = { Checkbox(on, null) },
+                        modifier = Modifier.clickable {
+                            scope.launch { PorchApp.settings.setActivity(allowed = if (on) settings.activityAllowed - pkg else settings.activityAllowed + pkg) }
+                        },
+                    )
+                }
+            }
+        },
+        confirmButton = { TextButton(onClick = { showApps = false }) { Text("Done") } },
+    )
+}
+
+// ------------------------------------------------------------------ developer
+
+@Composable
+private fun DeveloperSection() {
+    val me = AppState.me ?: return
+    val context = LocalContext.current
+    val clipboard = LocalClipboardManager.current
+    var bots by remember { mutableStateOf<List<BotRow>>(emptyList()) }
+    LaunchedEffect(Unit) { bots = runCatching { Repo.myBots(me.accountId) }.getOrDefault(emptyList()) }
+    SectionTitle("This app")
+    listOf(
+        "Version" to "${BuildConfig.VERSION_NAME} (${BuildConfig.VERSION_CODE})",
+        "App ID" to context.packageName,
+        "Build" to if (BuildConfig.DEBUG) "Debug" else "Release",
+        "Push notifications" to if (PushTokens.available(context)) "Set up" else "Not set up in this build",
+        "Update checks" to if (UpdateChecker.configured) "On" else "Not set up in this build",
+        "Profile ID" to me.id,
+    ).forEach { (k, v) ->
+        ListItem(headlineContent = { Text(k) }, supportingContent = { Text(v) },
+            modifier = Modifier.clickable { clipboard.setText(AnnotatedString(v)); AppState.toast("Copied") })
+    }
+    SectionTitle("Your bots")
+    if (bots.isEmpty()) Note("You have no bots. See BOTS.md in the Porch code for how to make one.")
+    bots.forEach { b ->
+        ListItem(
+            leadingContent = { Avatar(b.profile?.avatarUrl, b.profile?.displayName ?: "Bot", 36.dp) },
+            headlineContent = { Text(b.profile?.displayName ?: "Bot") },
+            supportingContent = { Text("Posting: ${b.canPost} · Reading the feed: ${b.canRead}") },
+        )
+    }
+    if (me.staffRole != null) {
+        SectionTitle("Staff")
+        Note("You are ${me.staffRole}. Staff tools are on the Porch website (Admin).")
+    }
+}
+
+// ------------------------------------------------------------------ about & updates
+
+@Composable
+private fun AboutSection() {
+    val context = LocalContext.current
+    val scope = rememberCoroutineScope()
+    var checking by remember { mutableStateOf(false) }
+    var result by remember { mutableStateOf<String?>(null) }
+    var update by remember { mutableStateOf<UpdateInfo?>(null) }
+    SectionTitle("Porch for Android")
+    Note("Version ${BuildConfig.VERSION_NAME} (${BuildConfig.VERSION_CODE})")
+    if (!UpdateChecker.configured) {
+        Note("This copy wasn't built with an update address, so it can't check for updates. Ask the person who gave you the app for new versions.")
+    } else {
+        BusyButton("Check for updates", checking, modifier = Modifier.padding(horizontal = Space.lg), onClick = {
+            checking = true; result = null
+            scope.launch {
+                runCatching { UpdateChecker.check() }
+                    .onSuccess { u -> update = u; if (u == null) result = "You have the newest version." }
+                    .onFailure { result = "Couldn't check for updates right now. Try again later." }
+                checking = false
+            }
+        })
+        result?.let { Note(it) }
+    }
+    Spacer(Modifier.height(Space.lg))
+    Note("Porch only installs updates when you choose to. Downloads open in your browser, and Android asks before installing.")
+    update?.let { UpdateDialog(it, onDismiss = { update = null }, onDownload = { UpdateChecker.openDownload(context, it); update = null }) }
+}
+
+@Composable
+fun UpdateDialog(info: UpdateInfo, onDismiss: () -> Unit, onDownload: () -> Unit) {
+    AlertDialog(
+        onDismissRequest = onDismiss,
+        title = { Text("Porch ${info.versionName.ifBlank { "${info.versionCode}" }} is ready") },
+        text = {
+            Column(Modifier.verticalScroll(rememberScrollState())) {
+                Text("You have ${BuildConfig.VERSION_NAME}.", style = MaterialTheme.typography.labelLarge)
+                if (info.notes.isNotBlank()) { Spacer(Modifier.height(Space.sm)); Text("What's new", style = MaterialTheme.typography.titleSmall); Text(info.notes) }
+                Spacer(Modifier.height(Space.sm))
+                Text("The download opens in your browser. When it finishes, open it and Android will ask you to confirm the update. Your account and chats stay as they are.",
+                    style = MaterialTheme.typography.bodySmall)
+            }
+        },
+        confirmButton = { Button(onClick = onDownload) { Text("Download") } },
+        dismissButton = { TextButton(onClick = onDismiss) { Text("Later") } },
+    )
+}

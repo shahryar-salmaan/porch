@@ -1,16 +1,17 @@
 import { useCallback, useEffect, useRef, useState } from 'react';
 import { supabase } from '../supabase.js';
+import { MentionInput } from './Mentions.jsx';
 import { POST_MAX } from '../config.js';
 import { useApp } from '../lib/live.js';
 import { useT } from '../lib/i18n.jsx';
-import { fetchBadges, uploadPhoto } from '../lib/util.js';
+import { fetchBadges, friendlyError, uploadPhoto } from '../lib/util.js';
 import { Avatar } from './Bits.jsx';
 import PostCard from './PostCard.jsx';
 import StoriesRow from './Stories.jsx';
 
 export default function Feed() {
   const t = useT();
-  const [filter, setFilter] = useState('everyone'); // everyone | following | friends
+  const [filter, setFilter] = useState('everyone'); // everyone (shown as "For You") | following | friends
   return (
     <>
       <StoriesRow />
@@ -57,7 +58,7 @@ export function Composer({ communityId = null }) {
       setFile(null);
       if (fileInput.current) fileInput.current.value = '';
     } catch (err) {
-      setError(err.message || String(err));
+      console.error(err); setError(friendlyError(err));
     } finally {
       setBusy(false);
     }
@@ -67,7 +68,7 @@ export function Composer({ communityId = null }) {
     <div className="card composer">
       <div className="row top">
         <Avatar profile={me} />
-        <textarea
+        <MentionInput
           placeholder={t('whatsHappening', { name: me.display_name.split(' ')[0] })}
           value={text}
           onChange={(e) => setText(e.target.value)}
@@ -145,7 +146,7 @@ export function PostList({ authorId = null, friendsOnly = false, followingOnly =
       : Promise.resolve({ data: [] });
 
     const [{ data, error: err }, { data: reposted }] = await Promise.all([q, reposts]);
-    if (err) return setError(err.message);
+    if (err) { console.error(err); return setError(friendlyError(err)); }
 
     const list = (data || [])
       .filter((p) => p.author)

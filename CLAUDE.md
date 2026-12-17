@@ -1,7 +1,7 @@
 # Porch: notes for Claude Code
 
-Porch is a social app for Bangladesh first (English UI by default), in testing
-with 10-20 invited people. The owner is a beginner programmer: explain changes
+Porch is a social app for Bangladesh first (English UI by default), open sign-up (18+),
+still small. The owner is a beginner programmer: explain changes
 in plain words and keep setup steps simple.
 
 ## Stack
@@ -9,7 +9,11 @@ in plain words and keep setup steps simple.
 - Supabase: Postgres with row level security, auth, storage (`photos` bucket), realtime.
 - The whole database is `supabase/schema.sql`, written to run once on an empty project.
   For a database that already exists, write a separate migration file instead of re-running it.
-- Android app: Capacitor, built by GitHub Actions (`.github/workflows/android.yml`).
+- Database updates go in numbered files in `supabase/migrations/`; they must be safe to re-run.
+  Test with `supabase/tests/run.sh` (local PostgreSQL).
+- Android app: native Kotlin + Jetpack Compose in `android/`, app ID `com.porch.app` (never change it).
+  Built and signed by GitHub Actions (`.github/workflows/android.yml`); guide in `ANDROID.md`.
+- Phone push: Edge Function `supabase/functions/push` (FCM), called by Database Webhooks.
 - Bots: `bot_*` SQL functions called with a secret key; guide in `BOTS.md`.
 
 ## Rules that matter
@@ -19,10 +23,14 @@ in plain words and keep setup steps simple.
   profile in use and `owns(p)` checks ownership. Never expose which profiles share an account,
   except to admins (`linked_profiles`). Photos are stored in folders named after the profile id.
 - Admins must not read private chats, only reported messages.
+- Staff roles (owner/admin/moderator/support) live in `staff_roles`; check powers with
+  `has_perm('...')` in the database. Log staff actions with `audit(...)`. Guide in `STAFF.md`.
+- Show errors with `showError`/`friendlyError` (`src/lib/feedback.jsx`, `src/lib/util.js`), never raw database text.
 - Bots chat freely; posting and reading the feed need admin approval. Bots never start chats.
 - All words shown in the app go in `src/lib/i18n.jsx` (`en`; Bangla `bn` is optional and falls back to English).
-- Name and branding: `src/config.js`, `index.html`, `public/manifest.webmanifest`, `capacitor.config.json`.
+- Name and branding: `src/config.js`, `index.html`, `public/manifest.webmanifest`, `android/app/src/main/res/values/strings.xml`.
 
 ## Commands
 - `npm install`, then `npm run dev` (needs `.env` with `VITE_SUPABASE_URL` and `VITE_SUPABASE_ANON_KEY`).
 - `npm run build` to check the app compiles.
+- Android: `cd android && ./gradlew assembleDebug` (needs JDK 21 and the Android SDK).

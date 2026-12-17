@@ -2,10 +2,11 @@ import { useCallback, useEffect, useState } from 'react';
 import { supabase } from '../supabase.js';
 import { useApp } from '../lib/live.js';
 import { useT } from '../lib/i18n.jsx';
-import { uploadPhoto } from '../lib/util.js';
+import { uploadPhoto, friendlyError } from '../lib/util.js';
 import { Avatar, NameBadges } from './Bits.jsx';
 import { Composer, PostList } from './Feed.jsx';
 import { ExploreTabs } from './People.jsx';
+import { ask, showError, toast } from '../lib/feedback.jsx';
 
 const slugify = (s) => s.toLowerCase().normalize('NFKD').replace(/[^a-z0-9]+/g, '-').replace(/^-+|-+$/g, '').slice(0, 40);
 
@@ -87,8 +88,8 @@ function NewCommunity() {
     });
     setBusy(false);
     if (error) {
-      const msg = /taken|unique/.test(error.message) ? t('groupAddressTaken') : /limit/.test(error.message) ? t('groupLimit') : error.message;
-      return window.alert(msg);
+      const msg = /taken|unique/.test(error.message) ? t('groupAddressTaken') : /limit/.test(error.message) ? t('groupLimit') : friendlyError(error);
+      return toast(msg);
     }
     window.location.hash = `#/g/${slug}`;
   }
@@ -148,15 +149,15 @@ export function GroupView({ slug }) {
 
   async function join() {
     const { data, error } = await supabase.rpc('join_community', { p_id: group.id });
-    if (error) return window.alert(error.message);
-    if (data === 'requested') window.alert(t('requestSent'));
+    if (error) return showError(error);
+    if (data === 'requested') toast(t('requestSent'));
     load();
   }
 
   async function leave() {
-    if (!window.confirm(membership?.status === 'requested' ? t('cancelJoinRequest') : t('confirmLeaveGroup'))) return;
+    if (!(await ask(membership?.status === 'requested' ? t('cancelJoinRequest') : t('confirmLeaveGroup')))) return;
     const { error } = await supabase.rpc('leave_community', { p_id: group.id });
-    if (error) return window.alert(/someone else admin/.test(error.message) ? t('makeAdminFirst') : error.message);
+    if (error) return showError(error, /someone else admin/.test(error.message) ? t('makeAdminFirst') : null);
     load();
   }
 
@@ -228,7 +229,7 @@ function Members({ group, myRole, onChanged }) {
 
   async function call(fn, args) {
     const { error } = await supabase.rpc(fn, args);
-    if (error) window.alert(error.message);
+    if (error) showError(error);
     load();
     onChanged();
   }
@@ -251,7 +252,7 @@ function Members({ group, myRole, onChanged }) {
             </select>
           )}
           {m.profile.id !== me.id && (myRole === 'admin' || (myRole === 'moderator' && m.role === 'member')) && (
-            <button className="btn small danger" onClick={() => window.confirm(t('confirmRemoveMember')) && call('remove_member', { p_id: group.id, p_profile: m.profile.id })}>
+            <button className="btn small danger" onClick={async () => (await ask(t('confirmRemoveMember'))) && call('remove_member', { p_id: group.id, p_profile: m.profile.id })}>
               {t('remove')}
             </button>
           )}
@@ -282,7 +283,7 @@ function Requests({ group, onChanged }) {
 
   async function decide(p, approve) {
     const { error } = await supabase.rpc('approve_member', { p_id: group.id, p_profile: p.id, p_approve: approve });
-    if (error) window.alert(error.message);
+    if (error) showError(error);
     load();
     onChanged();
   }
@@ -319,9 +320,9 @@ function GroupSettings({ group, onSaved }) {
       });
       if (error) throw error;
       onSaved();
-      window.alert(t('saved'));
+      toast(t('saved'));
     } catch (err) {
-      window.alert(err.message || String(err));
+      showError(err);
     } finally {
       setBusy(false);
     }

@@ -1,0 +1,220 @@
+// Porch push notifications (Supabase Edge Function).
+//
+// Supabase calls this through two Database Webhooks (see ANDROID.md):
+//   - INSERT on public.notifications  -> friend requests, comments, reactions, mentions, account news
+//   - INSERT on public.messages       -> direct and group messages
+// It looks up the phones of the people concerned and sends a Firebase (FCM)
+// "data" message; the Android app decides how to show it (chat heads, reply, etc).
+//
+// Secrets it needs (supabase secrets set ...):
+//   PUSH_WEBHOOK_SECRET    any long random text; the webhooks send it in the "x-webhook-secret" header
+//   FCM_SERVICE_ACCOUNT    the Firebase service-account JSON (one line)
+// SUPABASE_URL and SUPABASE_SERVICE_ROLE_KEY are provided by Supabase automatically.
+// The service-role key never leaves the server.
+
+import { createClient } from "npm:@supabase/supabase-js@2";
+
+const db = createClient(Deno.env.get("SUPABASE_URL")!, Deno.env.get("SUPABASE_SERVICE_ROLE_KEY")!, {
+  auth: { persistSession: false },
+});
+
+type Row = Record<string, unknown>;
+
+// ------------------------------------------------------------------ Firebase
+
+let cachedToken: { token: string; expires: number } | null = null;
+
+function b64url(data: ArrayBuffer | string): string {
+  const bytes = typeof data === "string" ? new TextEncoder().encode(data) : new Uint8Array(data);
+  let s = "";
+  bytes.forEach((b) => (s += String.fromCharCode(b)));
+  return btoa(s).replace(/\+/g, "-").replace(/\//g, "_").replace(/=+$/, "");
+}
+
+function serviceAccount() {
+  const raw = Deno.env.get("FCM_SERVICE_ACCOUNT");
+  if (!raw) throw new Error("FCM_SERVICE_ACCOUNT is not set");
+  return JSON.parse(raw) as { client_email: string; private_key: string; project_id: string };
+}
+
+async function accessToken(): Promise<string> {
+  if (cachedToken && cachedToken.expires > Date.now() + 60_000) return cachedToken.token;
+  const sa = serviceAccount();
+  const now = Math.floor(Date.now() / 1000);
+  const header = b64url(JSON.stringify({ alg: "RS256", typ: "JWT" }));
+  const claims = b64url(JSON.stringify({
+    iss: sa.client_email,
+    scope: "https://www.googleapis.com/auth/firebase.messaging",
+    aud: "https://oauth2.googleapis.com/token",
+    iat: now,
+    exp: now + 3600,
+  }));
+  const pem = sa.private_key.replace(/-----[^-]+-----/g, "").replace(/\s+/g, "");
+  const der = Uint8Array.from(atob(pem), (c) => c.charCodeAt(0));
+  const key = await crypto.subtle.importKey("pkcs8", der, { name: "RSASSA-PKCS1-v1_5", hash: "SHA-256" }, false, ["sign"]);
+  const sig = await crypto.subtle.sign("RSASSA-PKCS1-v1_5", key, new TextEncoder().encode(`${header}.${claims}`));
+  const res = await fetch("https://oauth2.googleapis.com/token", {
+    method: "POST",
+    headers: { "content-type": "application/x-www-form-urlencoded" },
+    body: new URLSearchParams({
+      grant_type: "urn:ietf:params:oauth:grant-type:jwt-bearer",
+      assertion: `${header}.${claims}.${b64url(sig)}`,
+    }),
+  });
+  if (!res.ok) throw new Error(`Google sign-in failed: ${res.status}`);
+  const j = await res.json();
+  cachedToken = { token: j.access_token, expires: Date.now() + j.expires_in * 1000 };
+  return cachedToken.token;
+}
+
+/** Sends one data message. Removes the phone's address if Firebase says it's no longer valid. */
+async function sendTo(token: string, data: Record<string, string>, collapseKey?: string) {
+  const sa = serviceAccount();
+  const res = await fetch(`https://fcm.googleapis.com/v1/projects/${sa.project_id}/messages:send`, {
+    method: "POST",
+    headers: { authorization: `Bearer ${await accessToken()}`, "content-type": "application/json" },
+    body: JSON.stringify({
+      message: {
+        token,
+        data,
+        android: { priority: "HIGH", ttl: "86400s", ...(collapseKey ? { collapse_key: collapseKey } : {}) },
+      },
+    }),
+  });
+  if (res.ok) return;
+  const text = await res.text();
+  if (res.status === 404 || text.includes("UNREGISTERED") || (res.status === 400 && text.includes("registration token"))) {
+    await db.from("push_devices").delete().eq("token", token);
+    console.log("removed an invalid push address");
+  } else {
+    console.error(`push failed ${res.status}: ${text.slice(0, 300)}`);
+  }
+}
+
+// ------------------------------------------------------------------ who gets it
+
+/** Phones of the account that owns this profile, if its push settings allow this kind. */
+async function phonesFor(profileId: string, kind: string): Promise<string[]> {
+  const { data: prefs } = await db.from("notification_prefs").select("*").eq("profile_id", profileId).maybeSingle();
+  if (prefs) {
+    if (prefs.push_enabled === false) return [];
+    const column: Record<string, string> = {
+      friend_request: "friend_requests", friend_accept: "friend_requests", mention: "mentions",
+      comment: "comments", like: "reactions", repost: "reactions", follow: "follows",
+      message: "messages", group_message: "group_messages",
+    };
+    if (prefs[column[kind] ?? "account"] === false) return [];
+  }
+  const { data: owner } = await db.from("profile_owners").select("owner_id").eq("profile_id", profileId).maybeSingle();
+  if (!owner) return [];
+  const { data: bans } = await db.from("banned_accounts").select("until").eq("owner_id", owner.owner_id);
+  if ((bans ?? []).some((b: Row) => !b.until || new Date(b.until as string) > new Date())) return [];
+  const { data: devices } = await db.from("push_devices").select("token").eq("owner_id", owner.owner_id);
+  return (devices ?? []).map((d: Row) => d.token as string);
+}
+
+async function profile(id: string) {
+  const { data } = await db.from("profiles").select("id, username, display_name, avatar_url, is_bot").eq("id", id).maybeSingle();
+  return data as { id: string; username: string; display_name: string; avatar_url: string | null; is_bot: boolean } | null;
+}
+
+const short = (s: string, n = 140) => (s.length > n ? s.slice(0, n - 1) + "…" : s);
+
+// ------------------------------------------------------------------ events
+
+async function onMessage(m: Row) {
+  if (m.deleted_at || !m.sender_id) return;
+  const [{ data: chat }, sender, { data: members }] = await Promise.all([
+    db.from("chats").select("id, kind, name").eq("id", m.chat_id).maybeSingle(),
+    profile(m.sender_id as string),
+    db.from("chat_members").select("profile_id").eq("chat_id", m.chat_id),
+  ]);
+  if (!chat || !sender) return;
+  const kind = chat.kind === "group" ? "group_message" : "message";
+  for (const member of members ?? []) {
+    const to = member.profile_id as string;
+    if (to === m.sender_id) continue;
+    // Blocked people never reach each other.
+    const { data: blocked } = await db.from("blocks").select("blocker")
+      .or(`and(blocker.eq.${to},blocked.eq.${m.sender_id}),and(blocker.eq.${m.sender_id},blocked.eq.${to})`).limit(1);
+    if (blocked && blocked.length) continue;
+    const phones = await phonesFor(to, kind);
+    const data = {
+      type: "message",
+      message_id: String(m.id),
+      chat_id: String(chat.id),
+      chat_kind: chat.kind,
+      chat_name: chat.name ?? "",
+      sender_id: sender.id,
+      sender_name: sender.display_name,
+      sender_avatar: sender.avatar_url ?? "",
+      recipient_id: to,
+      body: short(String(m.body ?? "")) || (m.image_url ? "Sent a photo" : ""),
+    };
+    await Promise.all(phones.map((t) => sendTo(t, data)));
+  }
+}
+
+const words: Record<string, string> = {
+  like: "liked your post",
+  comment: "commented on your post",
+  repost: "shared your post",
+  friend_request: "sent you a friend request",
+  friend_accept: "accepted your friend request",
+  mention: "mentioned you",
+  follow: "started following you",
+  relationship: "updated a relationship with you",
+  group_approved: "approved your request to join a group",
+  page_admin: "added you as a page admin",
+};
+
+async function onNotification(n: Row) {
+  // Mentions inside chats already arrive as message notifications.
+  if (n.kind === "mention" && n.chat_id) return;
+  const kind = String(n.kind);
+  const phones = await phonesFor(n.user_id as string, kind);
+  if (!phones.length) return;
+  const actor = await profile(n.actor_id as string);
+  let title = "Porch";
+  let text = "";
+  if (kind === "verified") text = "Your profile is now verified.";
+  else if (kind === "verify_declined") text = "Your verification request was declined. Open Settings to see why.";
+  else { title = actor?.display_name ?? "Someone"; text = `${title} ${words[kind] ?? "sent you a notification"}`; }
+  if (n.post_id && (kind === "comment" || kind === "mention")) {
+    const { data: post } = await db.from("posts").select("body").eq("id", n.post_id).maybeSingle();
+    if (post?.body) text += `: “${short(post.body, 80)}”`;
+  }
+  const link = n.post_id ? `p/${n.post_id}`
+    : kind === "friend_request" ? "friends"
+    : (kind === "friend_accept" || kind === "follow") && actor ? `u/${actor.username}`
+    : "notifications";
+  const data = {
+    type: "notification",
+    notification_id: String(n.id),
+    kind,
+    title,
+    text,
+    link,
+    actor_avatar: actor?.avatar_url ?? "",
+    recipient_id: String(n.user_id),
+  };
+  await Promise.all(phones.map((t) => sendTo(t, data, kind === "like" ? `like-${n.post_id}` : undefined)));
+}
+
+// ------------------------------------------------------------------ entry
+
+Deno.serve(async (req) => {
+  const secret = Deno.env.get("PUSH_WEBHOOK_SECRET");
+  if (!secret || req.headers.get("x-webhook-secret") !== secret) return new Response("forbidden", { status: 403 });
+  if (req.method !== "POST") return new Response("use POST", { status: 405 });
+  try {
+    const payload = await req.json();
+    if (payload.type !== "INSERT" || !payload.record) return new Response("ignored");
+    if (payload.table === "messages") await onMessage(payload.record);
+    else if (payload.table === "notifications") await onNotification(payload.record);
+    return new Response("ok");
+  } catch (e) {
+    console.error("push error", e instanceof Error ? e.message : e);
+    return new Response("error", { status: 500 });
+  }
+});

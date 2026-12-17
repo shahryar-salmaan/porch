@@ -2,15 +2,17 @@ import { useCallback, useEffect, useState } from 'react';
 import { supabase } from '../supabase.js';
 import { useApp } from '../lib/live.js';
 import { useT } from '../lib/i18n.jsx';
-import { fetchBadges, uploadPhoto } from '../lib/util.js';
-import { acceptRequest, relationTo, removeFriendship, sendRequest } from '../lib/friends.js';
+import { fetchBadges, uploadPhoto, friendlyError } from '../lib/util.js';
+import { acceptRequest, declineRequest, relationTo, removeFriendship, sendRequest } from '../lib/friends.js';
 import { Avatar, BadgeList, NameBadges, StatusLine } from './Bits.jsx';
 import { PostList } from './Feed.jsx';
 import { About, AboutEditor } from './ProfileAbout.jsx';
 import { UsernameHint, USERNAME_PATTERN, cleanUsername } from './UsernameHint.jsx';
 import { PageAdmins } from './Pages.jsx';
+import { ask, showError } from '../lib/feedback.jsx';
 
 export default function Profile({ username }) {
+  const [friendBusy, setFriendBusy] = useState(false);
   const { me, rel, refreshRel, version, isAdmin } = useApp();
   const t = useT();
   const [profile, setProfile] = useState(undefined);
@@ -46,15 +48,23 @@ export default function Profile({ username }) {
   const isMe = profile.id === me.id;
   const relation = relationTo(rel, profile.id);
 
+  // One friend action at a time: the buttons are disabled until it finishes,
+  // so a double tap can't send two requests.
   async function act(fn) {
-    const { error } = await fn();
-    if (error) window.alert(error.message);
-    refreshRel();
+    if (friendBusy) return;
+    setFriendBusy(true);
+    try {
+      const { error } = await fn();
+      if (error) showError(error);
+    } finally {
+      setFriendBusy(false);
+      refreshRel();
+    }
   }
 
   async function startChat() {
     const { data, error } = await supabase.rpc('start_direct_chat', { p_other: profile.id });
-    if (error) return window.alert(/not_allowed/.test(error.message) ? t('cantMessage') : error.message);
+    if (error) return showError(error, /not_allowed/.test(error.message) ? t('cantMessage') : null);
     window.location.hash = `#/c/${data}`;
   }
 
@@ -62,7 +72,7 @@ export default function Profile({ username }) {
     const { error } = following
       ? await supabase.from('follows').delete().match({ follower: me.id, followee: profile.id })
       : await supabase.from('follows').insert({ follower: me.id, followee: profile.id });
-    if (error) window.alert(/row-level security/.test(error.message) ? t('cantFollow') : error.message);
+    if (error) showError(error, /row-level security/.test(error.message) ? t('cantFollow') : null);
     load();
   }
 
@@ -70,7 +80,7 @@ export default function Profile({ username }) {
     if (blocked) {
       await supabase.from('blocks').delete().match({ blocker: me.id, blocked: profile.id });
     } else {
-      if (!window.confirm(t('confirmBlockProfile', { name: profile.display_name }))) return;
+      if (!(await ask(t('confirmBlockProfile', { name: profile.display_name })))) return;
       await supabase.from('blocks').insert({ blocker: me.id, blocked: profile.id });
     }
     refreshRel();
@@ -103,6 +113,9 @@ export default function Profile({ username }) {
                 {editing ? t('closeEditor') : t('editProfile')}
               </button>
             )}
+            {isMe && !profile.verified && !profile.is_bot && (
+              <a className="btn" href="#/settings/verification">✔ {t('getVerified')}</a>
+            )}
             {!isMe && !blocked && (
               <button className="btn primary" onClick={startChat}>{t('message')}</button>
             )}
@@ -112,21 +125,22 @@ export default function Profile({ username }) {
               </button>
             )}
             {!isMe && !blocked && !profile.is_bot && !profile.is_page && !me.is_page && relation === 'none' && (
-              <button className="btn primary" onClick={() => act(() => sendRequest(me.id, profile.id))}>{t('addFriend')}</button>
+              <button className="btn primary" disabled={friendBusy} onClick={() => act(() => sendRequest(me.id, profile.id))}>{t('addFriend')}</button>
             )}
             {!isMe && relation === 'sent' && (
-              <button className="btn" onClick={() => act(() => removeFriendship(me.id, profile.id))}>{t('cancelRequest')}</button>
+              <button className="btn" disabled={friendBusy} onClick={() => act(() => removeFriendship(me.id, profile.id))}>{t('cancelRequest')}</button>
             )}
             {!isMe && relation === 'received' && (
               <>
-                <button className="btn primary" onClick={() => act(() => acceptRequest(me.id, profile.id))}>{t('acceptRequest')}</button>
-                <button className="btn" onClick={() => act(() => removeFriendship(me.id, profile.id))}>{t('decline')}</button>
+                <button className="btn primary" disabled={friendBusy} onClick={() => act(() => acceptRequest(me.id, profile.id))}>{t('acceptRequest')}</button>
+                <button className="btn" disabled={friendBusy} onClick={() => act(() => declineRequest(me.id, profile.id))}>{t('decline')}</button>
               </>
             )}
             {!isMe && relation === 'friends' && (
               <button
                 className="btn"
-                onClick={() => window.confirm(t('confirmRemoveFriend')) && act(() => removeFriendship(me.id, profile.id))}
+                disabled={friendBusy}
+                onClick={async () => (await ask(t('confirmRemoveFriend'))) && act(() => removeFriendship(me.id, profile.id))}
               >
                 {t('friendsRemove')}
               </button>
@@ -173,13 +187,13 @@ function EditProfile({ onSaved }) {
       if (photo) changes.avatar_url = await uploadPhoto(me.id, photo, 512);
       if (cover) changes.cover_url = await uploadPhoto(me.id, cover, 1500);
       const { error: err } = await supabase.from('profiles').update(changes).eq('id', me.id);
-      if (err) throw new Error(err.code === '23505' ? t('err_taken') : err.message);
+      if (err) throw new Error(err.code === '23505' ? t('err_taken') : friendlyError(err));
       await refreshMe();
       // Username may have changed, so move to the new profile address.
       window.location.hash = `#/u/${encodeURIComponent(changes.username)}`;
       onSaved();
     } catch (err) {
-      setError(err.message || String(err));
+      console.error(err); setError(friendlyError(err));
     } finally {
       setBusy(false);
     }
@@ -245,7 +259,7 @@ function AdminTools({ profile, onChanged }) {
 
   async function call(fn, args) {
     const { error } = await supabase.rpc(fn, args);
-    if (error) window.alert(error.message);
+    if (error) showError(error);
     refresh();
     onChanged();
   }

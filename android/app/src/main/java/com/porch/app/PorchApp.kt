@@ -1,0 +1,39 @@
+package com.porch.app
+
+import android.app.Application
+import coil3.ImageLoader
+import coil3.PlatformContext
+import coil3.SingletonImageLoader
+import coil3.disk.DiskCache
+import coil3.disk.directory
+import coil3.memory.MemoryCache
+import coil3.request.crossfade
+import com.porch.app.data.AppState
+import com.porch.app.data.LocalSettings
+import com.porch.app.notify.Notifier
+
+/** Starts once when the app process starts. */
+class PorchApp : Application(), SingletonImageLoader.Factory {
+    override fun onCreate() {
+        super.onCreate()
+        instance = this
+        settings = LocalSettings(this)
+        Notifier.createChannels(this)
+        AppState.start()
+    }
+
+    // Pictures are cached in memory and on disk so scrolling stays smooth.
+    override fun newImageLoader(context: PlatformContext): ImageLoader =
+        ImageLoader.Builder(context)
+            .memoryCache { MemoryCache.Builder().maxSizePercent(context, 0.2).build() }
+            .diskCache { DiskCache.Builder().directory(cacheDir.resolve("images")).maxSizeBytes(150L * 1024 * 1024).build() }
+            .crossfade(true)
+            .build()
+
+    companion object {
+        lateinit var instance: PorchApp
+            private set
+        lateinit var settings: LocalSettings
+            private set
+    }
+}

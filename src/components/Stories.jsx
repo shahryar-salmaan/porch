@@ -4,6 +4,7 @@ import { useApp } from '../lib/live.js';
 import { useT } from '../lib/i18n.jsx';
 import { uploadPhoto } from '../lib/util.js';
 import { Avatar } from './Bits.jsx';
+import { ask, showError, toast } from '../lib/feedback.jsx';
 
 const STORY_MS = 5000;
 const COLORS = ['#d9692b', '#335577', '#2e9e5b', '#7b5cd6', '#c8412f', '#1f1d1a'];
@@ -149,7 +150,7 @@ function StoryViewer({ groups, start, onClose }) {
   }
 
   async function remove() {
-    if (!window.confirm(t('confirmDeleteStory'))) return;
+    if (!(await ask(t('confirmDeleteStory')))) return;
     await supabase.from('stories').delete().eq('id', story.id);
     onClose();
   }
@@ -159,17 +160,17 @@ function StoryViewer({ groups, start, onClose }) {
     const text = reply.trim();
     if (!text) return;
     const { data: chatId, error } = await supabase.rpc('start_direct_chat', { p_other: group.profile.id });
-    if (error) return window.alert(/not_allowed/.test(error.message) ? t('cantMessage') : error.message);
+    if (error) return showError(error, /not_allowed/.test(error.message) ? t('cantMessage') : null);
     const quote = story.text_body || t('photo');
     const { error: err } = await supabase.from('messages').insert({
       chat_id: chatId,
       sender_id: me.id,
       body: t('storyReplyText', { story: quote.slice(0, 60), reply: text }),
     });
-    if (err) return window.alert(err.message);
+    if (err) return showError(err);
     setReply('');
     setPaused(false);
-    window.alert(t('replySent'));
+    toast(t('replySent'));
   }
 
   if (!story) return null;
@@ -275,7 +276,7 @@ function StoryMaker({ onClose, onPosted }) {
       onPosted();
       onClose();
     } catch (err) {
-      window.alert(err.message || String(err));
+      showError(err);
     } finally {
       setBusy(false);
     }

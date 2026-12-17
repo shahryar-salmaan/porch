@@ -1,7 +1,9 @@
 import { useCallback, useEffect, useState } from 'react';
+import { friendlyError } from '../lib/util.js';
 import { supabase } from '../supabase.js';
 import { useApp } from '../lib/live.js';
 import { useT } from '../lib/i18n.jsx';
+import { ask, showError } from '../lib/feedback.jsx';
 
 const STATUSES = ['single', 'in_relationship', 'engaged', 'married', 'civil_union', 'domestic_partnership',
   'open', 'complicated', 'separated', 'divorced', 'widowed'];
@@ -130,11 +132,11 @@ export function AboutEditor() {
     const { error } = exists
       ? await supabase.from('profile_details').update(changes).eq('profile_id', profile_id)
       : await supabase.from('profile_details').insert(row);
-    if (error) return setNote(error.message);
+    if (error) return setNote(friendlyError(error));
     if (pick && !SOLO.includes(form.relationship_status)) {
       await supabase.from('relationship_requests').delete().eq('from_profile', me.id);
       const { error: err } = await supabase.from('relationship_requests').insert({ from_profile: me.id, to_profile: pick });
-      if (err) return setNote(err.message);
+      if (err) return setNote(friendlyError(err));
       setPick('');
     }
     setNote(t('saved'));
@@ -142,7 +144,7 @@ export function AboutEditor() {
   }
 
   async function endIt() {
-    if (!window.confirm(t('confirmEndRelationship'))) return;
+    if (!(await ask(t('confirmEndRelationship')))) return;
     await supabase.rpc('end_relationship');
     load();
   }
@@ -225,7 +227,7 @@ export function RelationshipRequest({ fromId }) {
     <div className="row">
       <button className="btn small primary" onClick={async () => {
         const { error } = await supabase.rpc('confirm_relationship', { p_request: req.id });
-        if (error) window.alert(error.message);
+        if (error) showError(error);
         setReq(null);
       }}>{t('confirm')}</button>
       <button className="btn small" onClick={async () => {

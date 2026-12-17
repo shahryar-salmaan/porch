@@ -1,0 +1,464 @@
+package com.porch.app.data
+
+import io.github.jan.supabase.auth.SignOutScope
+import io.github.jan.supabase.auth.auth
+import io.github.jan.supabase.auth.providers.builtin.Email
+import io.github.jan.supabase.postgrest.from
+import io.github.jan.supabase.postgrest.postgrest
+import io.github.jan.supabase.postgrest.query.Columns
+import io.github.jan.supabase.postgrest.query.Order
+import io.github.jan.supabase.storage.storage
+import io.ktor.http.ContentType
+import kotlinx.serialization.json.JsonObject
+import kotlinx.serialization.json.buildJsonObject
+import kotlinx.serialization.json.put
+import kotlinx.serialization.json.putJsonArray
+import kotlinx.serialization.json.add
+import kotlinx.serialization.json.jsonPrimitive
+import kotlinx.serialization.json.JsonNull
+import kotlinx.serialization.json.JsonPrimitive
+
+/**
+ * Every call the app makes to the database. Screens never talk to Supabase
+ * directly, so the rules for each action live in one place.
+ */
+object Repo {
+    private val sb get() = Backend.client
+    private val db get() = sb.postgrest
+
+    private const val MINI = "id, username, display_name, avatar_url, verified, is_bot"
+
+    private suspend inline fun <reified T : Any> rpcList(name: String, params: JsonObject = JsonObject(emptyMap())): List<T> =
+        db.rpc(name, params).decodeList<T>()
+
+    private suspend fun rpcText(name: String, params: JsonObject): String =
+        db.rpc(name, params).data.trim().trim('"')
+
+    // ------------------------------------------------------------ auth
+
+    suspend fun signIn(email: String, password: String) {
+        sb.auth.signInWith(Email) { this.email = email.trim(); this.password = password }
+    }
+
+    /** Returns true when the account still needs its email confirmed. */
+    suspend fun signUp(email: String, password: String, username: String, displayName: String): Boolean {
+        sb.auth.signUpWith(Email, redirectUrl = Backend.AUTH_REDIRECT) {
+            this.email = email.trim()
+            this.password = password
+            data = buildJsonObject {
+                put("username", username.trim().lowercase())
+                put("display_name", displayName.trim().ifBlank { username.trim().lowercase() })
+            }
+        }
+        return sb.auth.currentSessionOrNull() == null
+    }
+
+    suspend fun sendPasswordReset(email: String) =
+        sb.auth.resetPasswordForEmail(email.trim(), redirectUrl = Backend.AUTH_REDIRECT)
+
+    suspend fun setNewPassword(password: String) {
+        sb.auth.updateUser { this.password = password }
+    }
+
+    suspend fun changeEmail(email: String) {
+        sb.auth.updateUser(redirectUrl = Backend.AUTH_REDIRECT) { this.email = email.trim() }
+    }
+
+    suspend fun signOut() = sb.auth.signOut()
+    suspend fun signOutOthers() = sb.auth.signOut(SignOutScope.OTHERS)
+
+    fun currentEmail(): String = sb.auth.currentUserOrNull()?.email ?: ""
+    fun accountId(): String? = sb.auth.currentUserOrNull()?.id
+
+    /** 'ok', 'taken' or 'bad_username'. */
+    suspend fun usernameStatus(username: String): String =
+        rpcText("username_status", buildJsonObject { put("p_username", username) })
+
+    // ------------------------------------------------------------ me
+
+    suspend fun myProfiles(accountId: String): Pair<List<Profile>, String?> {
+        val owned = db.from("profile_owners")
+            .select(Columns.raw("is_main, profile:profiles(*)")) { filter { eq("owner_id", accountId) } }
+            .decodeList<OwnedProfileRow>()
+        val pages = db.from("page_admins")
+            .select(Columns.raw("role, page:profiles!page_admins_page_id_fkey(*)")) { filter { eq("owner_id", accountId) } }
+            .decodeList<PageAdminRow>()
+        val active = db.from("account_settings")
+            .select(Columns.raw("active_profile")) { filter { eq("owner_id", accountId) } }
+            .decodeList<JsonObject>().firstOrNull()?.get("active_profile")?.let { (it as? JsonPrimitive)?.contentOrNullSafe() }
+        val mains = owned.filter { it.profile != null }.sortedByDescending { it.isMain }.map { it.profile!! }
+        return (mains + pages.mapNotNull { it.page }) to active
+    }
+
+    suspend fun setActiveProfile(id: String) {
+        db.rpc("set_active_profile", buildJsonObject { put("p", id) })
+    }
+
+    suspend fun myStaff(): StaffInfo = db.rpc("my_staff").decodeAs<StaffInfo>()
+
+    suspend fun myBan(): BanInfo? = rpcList<BanInfo>("my_ban").firstOrNull()
+
+    suspend fun updateProfile(id: String, fields: JsonObject) {
+        db.from("profiles").update(fields) { filter { eq("id", id) } }
+    }
+
+    suspend fun createProfile(username: String, name: String): String =
+        rpcText("create_profile", buildJsonObject { put("p_username", username); put("p_display_name", name) })
+
+    suspend fun createPage(username: String, name: String, category: String): String =
+        rpcText("create_page", buildJsonObject { put("p_username", username); put("p_name", name); put("p_category", category) })
+
+    suspend fun deleteMyAccount(profileIds: List<String>) {
+        for (p in profileIds) {
+            runCatching {
+                val files = sb.storage.from("photos").list(p)
+                if (files.isNotEmpty()) sb.storage.from("photos").delete(files.map { "$p/${it.name}" })
+            }
+        }
+        db.rpc("delete_my_account")
+        runCatching { sb.auth.signOut() }
+    }
+
+    // ------------------------------------------------------------ photos
+
+    /** Uploads a JPEG/GIF into the profile's own folder; returns its public address. */
+    suspend fun uploadPhoto(profileId: String, bytes: ByteArray, gif: Boolean = false): String {
+        val name = "$profileId/${System.currentTimeMillis()}-${(100000..999999).random()}.${if (gif) "gif" else "jpg"}"
+        sb.storage.from("photos").upload(name, bytes) {
+            upsert = false
+            contentType = if (gif) ContentType.Image.GIF else ContentType.Image.JPEG
+        }
+        return sb.storage.from("photos").publicUrl(name)
+    }
+
+    // ------------------------------------------------------------ posts
+
+    suspend fun feed(tab: String, before: String? = null, limit: Int = 20): List<FeedPost> =
+        rpcList("feed_posts", buildJsonObject {
+            put("p_tab", tab); put("p_limit", limit)
+            if (before != null) put("p_before", before)
+        })
+
+    suspend fun profilePosts(authorId: String, before: String? = null): List<FeedPost> =
+        rpcList("feed_posts", buildJsonObject {
+            put("p_author", authorId); put("p_limit", 20)
+            if (before != null) put("p_before", before)
+        })
+
+    suspend fun groupPosts(communityId: String, before: String? = null): List<FeedPost> =
+        rpcList("feed_posts", buildJsonObject {
+            put("p_community", communityId); put("p_limit", 20)
+            if (before != null) put("p_before", before)
+        })
+
+    suspend fun post(id: Long): FeedPost? =
+        rpcList<FeedPost>("feed_posts", buildJsonObject { put("p_post", id); put("p_limit", 1) }).firstOrNull()
+
+    suspend fun createPost(authorId: String, body: String, audience: String, imageUrl: String?, communityId: String?) {
+        db.from("posts").insert(buildJsonObject {
+            put("author_id", authorId)
+            put("body", body.trim())
+            put("audience", audience)
+            put("image_url", imageUrl?.let { JsonPrimitive(it) } ?: JsonNull)
+            put("community_id", communityId?.let { JsonPrimitive(it) } ?: JsonNull)
+        })
+    }
+
+    suspend fun deletePost(id: Long) {
+        db.from("posts").delete { filter { eq("id", id) } }
+    }
+
+    suspend fun setLiked(postId: Long, me: String, liked: Boolean) {
+        if (liked) {
+            try {
+                db.from("likes").insert(buildJsonObject { put("post_id", postId); put("user_id", me) })
+            } catch (e: io.github.jan.supabase.postgrest.exception.PostgrestRestException) {
+                if (e.code != "23505") throw e   // already liked: fine
+            }
+        } else {
+            db.from("likes").delete { filter { eq("post_id", postId); eq("user_id", me) } }
+        }
+    }
+
+    suspend fun setReposted(postId: Long, me: String, reposted: Boolean) {
+        if (reposted) {
+            try {
+                db.from("reposts").insert(buildJsonObject { put("post_id", postId); put("profile_id", me) })
+            } catch (e: io.github.jan.supabase.postgrest.exception.PostgrestRestException) {
+                if (e.code != "23505") throw e
+            }
+        } else {
+            db.from("reposts").delete { filter { eq("post_id", postId); eq("profile_id", me) } }
+        }
+    }
+
+    suspend fun comments(postId: Long): List<Comment> =
+        db.from("comments")
+            .select(Columns.raw("id, post_id, author_id, body, created_at, author:profiles!comments_author_id_fkey($MINI)")) {
+                filter { eq("post_id", postId) }
+                order("created_at", Order.ASCENDING)
+                limit(300)
+            }.decodeList()
+
+    suspend fun addComment(postId: Long, me: String, body: String) {
+        db.from("comments").insert(buildJsonObject { put("post_id", postId); put("author_id", me); put("body", body.trim()) })
+    }
+
+    suspend fun deleteComment(id: Long) {
+        db.from("comments").delete { filter { eq("id", id) } }
+    }
+
+    suspend fun report(me: String, postId: Long? = null, commentId: Long? = null, messageId: Long? = null, category: String, reason: String) {
+        db.from("reports").insert(buildJsonObject {
+            put("reporter", me)
+            postId?.let { put("post_id", it) }
+            commentId?.let { put("comment_id", it) }
+            messageId?.let { put("message_id", it) }
+            put("category", category)
+            put("reason", reason.take(300))
+        })
+    }
+
+    // ------------------------------------------------------------ people
+
+    suspend fun profileByUsername(username: String): Profile? =
+        db.from("profiles").select { filter { eq("username", username.lowercase()) } }.decodeList<Profile>().firstOrNull()
+
+    suspend fun profileById(id: String): Profile? =
+        db.from("profiles").select { filter { eq("id", id) } }.decodeList<Profile>().firstOrNull()
+
+    suspend fun followCounts(id: String): FollowCounts =
+        db.rpc("follow_counts", buildJsonObject { put("p", id) }).decodeAs()
+
+    suspend fun isFollowing(me: String, other: String): Boolean =
+        db.from("follows").select(Columns.raw("id")) { filter { eq("follower", me); eq("followee", other) } }
+            .decodeList<JsonObject>().isNotEmpty()
+
+    suspend fun setFollowing(me: String, other: String, follow: Boolean) {
+        if (follow) {
+            try {
+                db.from("follows").insert(buildJsonObject { put("follower", me); put("followee", other) })
+            } catch (e: io.github.jan.supabase.postgrest.exception.PostgrestRestException) {
+                if (e.code != "23505") throw e
+            }
+        } else {
+            db.from("follows").delete { filter { eq("follower", me); eq("followee", other) } }
+        }
+    }
+
+    suspend fun isBlocked(me: String, other: String): Boolean =
+        db.from("blocks").select(Columns.raw("blocked")) { filter { eq("blocker", me); eq("blocked", other) } }
+            .decodeList<JsonObject>().isNotEmpty()
+
+    suspend fun setBlocked(me: String, other: String, block: Boolean) {
+        if (block) {
+            try {
+                db.from("blocks").insert(buildJsonObject { put("blocker", me); put("blocked", other) })
+            } catch (e: io.github.jan.supabase.postgrest.exception.PostgrestRestException) {
+                if (e.code != "23505") throw e
+            }
+        } else {
+            db.from("blocks").delete { filter { eq("blocker", me); eq("blocked", other) } }
+        }
+    }
+
+    suspend fun blockedList(me: String): List<BlockedRow> =
+        db.from("blocks").select(Columns.raw("blocked, profile:profiles!blocks_blocked_fkey($MINI)")) {
+            filter { eq("blocker", me) }
+        }.decodeList()
+
+    // Friends: every change goes through one database function, so tapping
+    // twice or two people asking at once never shows an error.
+    suspend fun friendState(other: String): String = rpcText("friend_state", buildJsonObject { put("p_other", other) })
+    suspend fun sendFriendRequest(other: String): String = rpcText("send_friend_request", buildJsonObject { put("p_other", other) })
+    suspend fun respondFriendRequest(other: String, accept: Boolean): String =
+        rpcText("respond_friend_request", buildJsonObject { put("p_other", other); put("p_accept", accept) })
+    suspend fun removeFriend(other: String): String = rpcText("remove_friend", buildJsonObject { put("p_other", other) })
+    suspend fun friendLists(): List<FriendRow> = rpcList("friend_lists")
+
+    suspend fun search(query: String, kind: String, offset: Int = 0): List<SearchResult> =
+        rpcList("search_all", buildJsonObject {
+            put("p_query", query); put("p_kind", kind); put("p_limit", 20); put("p_offset", offset)
+        })
+
+    suspend fun mentionSuggestions(query: String, chatId: String? = null): List<MentionSuggestion> =
+        rpcList("mention_suggestions", buildJsonObject {
+            put("p_query", query)
+            if (chatId != null) put("p_chat", chatId)
+        })
+
+    suspend fun sharedActivity(profileId: String): SharedActivity? =
+        db.from("shared_activity").select { filter { eq("profile_id", profileId) } }.decodeList<SharedActivity>().firstOrNull()
+
+    // ------------------------------------------------------------ notifications
+
+    suspend fun notifications(me: String): List<NotificationRow> =
+        db.from("notifications").select(
+            Columns.raw("id, kind, read, created_at, post_id, chat_id, actor:profiles!notifications_actor_id_fkey($MINI), post:posts!notifications_post_id_fkey(body, image_url)"),
+        ) {
+            filter { eq("user_id", me) }
+            order("created_at", Order.DESCENDING)
+            limit(100)
+        }.decodeList()
+
+    suspend fun unreadNotificationCount(me: String): Int =
+        db.from("notifications").select(Columns.raw("id")) {
+            filter { eq("user_id", me); eq("read", false) }
+            limit(100)
+        }.decodeList<JsonObject>().size
+
+    suspend fun markNotificationsRead(me: String) {
+        db.from("notifications").update(buildJsonObject { put("read", true) }) { filter { eq("user_id", me); eq("read", false) } }
+    }
+
+    suspend fun clearNotifications(me: String) {
+        db.from("notifications").delete { filter { eq("user_id", me) } }
+    }
+
+    suspend fun notificationPrefs(me: String): NotificationPrefs =
+        db.from("notification_prefs").select { filter { eq("profile_id", me) } }.decodeList<NotificationPrefs>().firstOrNull()
+            ?: NotificationPrefs(profileId = me)
+
+    suspend fun saveNotificationPrefs(p: NotificationPrefs) {
+        db.from("notification_prefs").upsert(p) { onConflict = "profile_id" }
+    }
+
+    suspend fun registerPushDevice(token: String, versionCode: Int, deviceName: String) {
+        db.rpc("register_push_device", buildJsonObject {
+            put("p_token", token); put("p_app_version", versionCode); put("p_device_name", deviceName.take(80))
+        })
+    }
+
+    suspend fun unregisterPushDevice(token: String) {
+        db.rpc("unregister_push_device", buildJsonObject { put("p_token", token) })
+    }
+
+    // ------------------------------------------------------------ chats
+
+    suspend fun myChats(): List<ChatSummary> = rpcList("my_chats")
+
+    suspend fun chatInfo(chatId: String): ChatInfo? =
+        db.from("chats").select(Columns.raw("id, kind, name")) { filter { eq("id", chatId) } }.decodeList<ChatInfo>().firstOrNull()
+
+    suspend fun chatMembers(chatId: String): List<ChatMember> =
+        db.from("chat_members").select(Columns.raw("profile_id, role, last_read_id, profile:profiles!chat_members_profile_id_fkey($MINI)")) {
+            filter { eq("chat_id", chatId) }
+        }.decodeList()
+
+    suspend fun messages(chatId: String, beforeId: Long? = null, limit: Int = 40): List<Message> =
+        db.from("messages").select {
+            filter {
+                eq("chat_id", chatId)
+                if (beforeId != null) lt("id", beforeId)
+            }
+            order("id", Order.DESCENDING)
+            limit(limit.toLong())
+        }.decodeList<Message>().reversed()
+
+    suspend fun messagesAfter(chatId: String, afterId: Long): List<Message> =
+        db.from("messages").select {
+            filter { eq("chat_id", chatId); gt("id", afterId) }
+            order("id", Order.ASCENDING)
+            limit(100)
+        }.decodeList()
+
+    suspend fun sendMessage(chatId: String, me: String, body: String, replyTo: Long? = null, imageUrl: String? = null): Message =
+        db.from("messages").insert(buildJsonObject {
+            put("chat_id", chatId); put("sender_id", me); put("body", body.trim())
+            if (replyTo != null) put("reply_to", replyTo)
+            if (imageUrl != null) put("image_url", imageUrl)
+        }) { select() }.decodeSingle()
+
+    suspend fun editMessage(id: Long, body: String) {
+        db.from("messages").update(buildJsonObject { put("body", body.trim()) }) { filter { eq("id", id) } }
+    }
+
+    suspend fun deleteMessage(id: Long) {
+        db.from("messages").update(buildJsonObject { put("deleted_at", java.time.Instant.now().toString()) }) { filter { eq("id", id) } }
+    }
+
+    suspend fun markChatRead(chatId: String, me: String, lastId: Long) {
+        db.from("chat_members").update(buildJsonObject { put("last_read_id", lastId) }) {
+            filter { eq("chat_id", chatId); eq("profile_id", me); lt("last_read_id", lastId) }
+        }
+    }
+
+    suspend fun startDirectChat(other: String): String = rpcText("start_direct_chat", buildJsonObject { put("p_other", other) })
+
+    suspend fun createGroupChat(name: String, members: List<String>): String =
+        rpcText("create_group", buildJsonObject {
+            put("p_name", name)
+            putJsonArray("p_members") { members.forEach { add(it) } }
+        })
+
+    suspend fun leaveChat(chatId: String) { db.rpc("leave_chat", buildJsonObject { put("p_chat", chatId) }) }
+    suspend fun renameGroupChat(chatId: String, name: String) {
+        db.rpc("rename_group", buildJsonObject { put("p_chat", chatId); put("p_name", name) })
+    }
+    suspend fun addGroupMember(chatId: String, profile: String) {
+        db.rpc("add_group_member", buildJsonObject { put("p_chat", chatId); put("p_profile", profile) })
+    }
+    suspend fun removeGroupMember(chatId: String, profile: String) {
+        db.rpc("remove_group_member", buildJsonObject { put("p_chat", chatId); put("p_profile", profile) })
+    }
+
+    // ------------------------------------------------------------ groups & pages
+
+    suspend fun myCommunities(): List<MyCommunity> = rpcList("my_communities")
+
+    suspend fun discoverCommunities(): List<Community> =
+        db.from("communities").select { order("created_at", Order.DESCENDING); limit(30) }.decodeList()
+
+    suspend fun communityBySlug(slug: String): Community? =
+        db.from("communities").select { filter { eq("slug", slug) } }.decodeList<Community>().firstOrNull()
+
+    suspend fun communityMemberCount(id: String): Long =
+        db.rpc("community_member_count", buildJsonObject { put("p_id", id) }).data.trim().toLongOrNull() ?: 0
+
+    suspend fun joinCommunity(id: String): String = rpcText("join_community", buildJsonObject { put("p_id", id) })
+    suspend fun leaveCommunity(id: String) { db.rpc("leave_community", buildJsonObject { put("p_id", id) }) }
+
+    suspend fun createCommunity(slug: String, name: String, description: String, privacy: String): String =
+        rpcText("create_community", buildJsonObject {
+            put("p_slug", slug); put("p_name", name); put("p_description", description); put("p_privacy", privacy)
+        })
+
+    suspend fun myPages(): List<MyPage> = rpcList("my_pages")
+
+    // ------------------------------------------------------------ settings
+
+    suspend fun mySessions(): List<DeviceSession> = rpcList("my_sessions")
+    suspend fun endSession(id: String) { db.rpc("end_session", buildJsonObject { put("p_session", id) }) }
+
+    suspend fun latestVerification(me: String): VerificationRequest? =
+        db.from("verification_requests").select(Columns.raw("id, kind, status, created_at, reviewed_at, decline_reason")) {
+            filter { eq("profile_id", me) }
+            order("created_at", Order.DESCENDING)
+            limit(1)
+        }.decodeList<VerificationRequest>().firstOrNull()
+
+    suspend fun requestVerification(kind: String, note: String, link: String) {
+        db.rpc("request_verification", buildJsonObject { put("p_kind", kind); put("p_note", note); put("p_link", link) })
+    }
+
+    suspend fun myBots(accountId: String): List<BotRow> =
+        db.from("bots").select(Columns.raw("profile_id, can_post, can_read, profile:profiles($MINI)")) {
+            filter { eq("owner_id", accountId) }
+        }.decodeList()
+
+    suspend fun setSharedActivity(profileId: String, kind: String, app: String, title: String, artist: String) {
+        db.from("shared_activity").upsert(buildJsonObject {
+            put("profile_id", profileId); put("kind", kind)
+            put("app_name", app.take(40)); put("title", title.take(100)); put("artist", artist.take(100))
+        }) { onConflict = "profile_id" }
+    }
+
+    suspend fun clearSharedActivity(profileId: String) {
+        db.from("shared_activity").delete { filter { eq("profile_id", profileId) } }
+    }
+}
+
+private fun JsonPrimitive.contentOrNullSafe(): String? = if (this is JsonNull) null else content
+
+@Suppress("unused")
+private fun JsonObject.str(key: String): String? = (this[key] as? JsonPrimitive)?.let { if (it is JsonNull) null else it.jsonPrimitive.content }

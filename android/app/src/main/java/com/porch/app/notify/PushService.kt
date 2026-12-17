@@ -1,0 +1,87 @@
+package com.porch.app.notify
+
+import android.content.Context
+import android.os.Build
+import android.util.Log
+import com.google.firebase.FirebaseApp
+import com.google.firebase.messaging.FirebaseMessaging
+import com.google.firebase.messaging.FirebaseMessagingService
+import com.google.firebase.messaging.RemoteMessage
+import com.porch.app.BuildConfig
+import com.porch.app.data.AppState
+import com.porch.app.data.Repo
+import kotlinx.coroutines.CoroutineScope
+import kotlinx.coroutines.Dispatchers
+import kotlinx.coroutines.SupervisorJob
+import kotlinx.coroutines.launch
+import kotlinx.coroutines.tasks.await
+
+/**
+ * Receives push messages from Firebase Cloud Messaging.
+ * The server (supabase/functions/push) sends "data" messages; this decides how to show them.
+ */
+class PushService : FirebaseMessagingService() {
+    override fun onNewToken(token: String) {
+        PushTokens.register(applicationContext, token)
+    }
+
+    override fun onMessageReceived(message: RemoteMessage) {
+        val d = message.data
+        when (d["type"]) {
+            "message" -> Notifier.showMessage(
+                applicationContext,
+                messageId = d["message_id"] ?: message.messageId ?: return,
+                chatId = d["chat_id"] ?: return,
+                chatKind = d["chat_kind"] ?: "direct",
+                chatName = d["chat_name"] ?: "Group",
+                senderId = d["sender_id"],
+                senderName = d["sender_name"] ?: "Someone",
+                senderAvatar = d["sender_avatar"],
+                body = d["body"] ?: "",
+                myProfileId = d["recipient_id"],
+            )
+            "notification" -> {
+                val kind = d["kind"] ?: ""
+                Notifier.showGeneral(
+                    applicationContext,
+                    key = d["notification_id"] ?: message.messageId ?: return,
+                    channel = if (kind == "verified" || kind == "verify_declined" || kind == "page_admin") Notifier.CH_ACCOUNT else Notifier.CH_SOCIAL,
+                    title = d["title"] ?: "Porch",
+                    text = d["text"] ?: "",
+                    link = d["link"] ?: "notifications",
+                    avatarUrl = d["actor_avatar"],
+                )
+            }
+            else -> Log.d("Porch", "unknown push type ${d["type"]}")
+        }
+        AppState.refreshCounters()
+    }
+}
+
+/** Saves this phone's push address on the server (one per phone; an account can have several phones). */
+object PushTokens {
+    private val scope = CoroutineScope(SupervisorJob() + Dispatchers.IO)
+
+    /** False when the app was built without Firebase settings (google-services.json). */
+    fun available(context: Context): Boolean = FirebaseApp.getApps(context).isNotEmpty()
+
+    fun register(context: Context, token: String? = null) {
+        if (!available(context)) return
+        scope.launch {
+            runCatching {
+                if (Repo.accountId() == null) return@launch
+                val t = token ?: FirebaseMessaging.getInstance().token.await()
+                Repo.registerPushDevice(t, BuildConfig.VERSION_CODE, "${Build.MANUFACTURER} ${Build.MODEL}".trim())
+            }.onFailure { Log.w("Porch", "push registration failed", it) }
+        }
+    }
+
+    /** Called before signing out so this phone stops getting that account's notifications. */
+    suspend fun unregister(context: Context) {
+        if (!available(context)) return
+        runCatching {
+            val t = FirebaseMessaging.getInstance().token.await()
+            Repo.unregisterPushDevice(t)
+        }.onFailure { Log.w("Porch", "push unregister failed", it) }
+    }
+}

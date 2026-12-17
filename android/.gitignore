@@ -1,0 +1,14 @@
+.gradle/
+build/
+local.properties
+*.iml
+.idea/
+captures/
+.externalNativeBuild/
+.cxx/
+# Firebase config is added by the build from a GitHub secret (or put here by you locally).
+app/google-services.json
+# Signing keys never go on GitHub.
+*.keystore
+*.jks
+keystore.properties

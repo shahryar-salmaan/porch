@@ -1,0 +1,276 @@
+package com.porch.app.data
+
+import kotlinx.serialization.SerialName
+import kotlinx.serialization.Serializable
+import kotlinx.serialization.json.JsonObject
+
+// Shapes of the rows Porch's database sends. Names match the database columns.
+
+@Serializable
+data class Profile(
+    val id: String,
+    val username: String = "",
+    @SerialName("display_name") val displayName: String = "",
+    val bio: String = "",
+    @SerialName("avatar_url") val avatarUrl: String? = null,
+    @SerialName("cover_url") val coverUrl: String? = null,
+    val verified: String? = null,
+    @SerialName("is_bot") val isBot: Boolean = false,
+    @SerialName("is_page") val isPage: Boolean = false,
+    @SerialName("page_category") val pageCategory: String = "",
+    @SerialName("is_founder") val isFounder: Boolean = false,
+    @SerialName("created_at") val createdAt: String? = null,
+    val status: String = "auto",
+    val activity: String = "",
+    @SerialName("status_visibility") val statusVisibility: String = "friends",
+    @SerialName("share_app_activity") val shareAppActivity: Boolean = false,
+    @SerialName("message_privacy") val messagePrivacy: String = "everyone",
+    @SerialName("follow_privacy") val followPrivacy: String = "everyone",
+)
+
+/** Small profile shape used inside other rows. */
+@Serializable
+data class MiniProfile(
+    val id: String,
+    val username: String = "",
+    @SerialName("display_name") val displayName: String = "",
+    @SerialName("avatar_url") val avatarUrl: String? = null,
+    val verified: String? = null,
+    @SerialName("is_bot") val isBot: Boolean = false,
+)
+
+@Serializable
+data class OwnedProfileRow(
+    @SerialName("is_main") val isMain: Boolean = false,
+    val profile: Profile? = null,
+)
+
+@Serializable
+data class PageAdminRow(val role: String = "admin", val page: Profile? = null)
+
+@Serializable
+data class StaffInfo(val role: String? = null, val permissions: List<String> = emptyList())
+
+@Serializable
+data class FeedPost(
+    val id: Long,
+    val body: String = "",
+    val audience: String = "public",
+    @SerialName("image_url") val imageUrl: String? = null,
+    @SerialName("created_at") val createdAt: String,
+    @SerialName("community_id") val communityId: String? = null,
+    @SerialName("author_id") val authorId: String,
+    @SerialName("author_username") val authorUsername: String = "",
+    @SerialName("author_name") val authorName: String = "",
+    @SerialName("author_avatar") val authorAvatar: String? = null,
+    @SerialName("author_verified") val authorVerified: String? = null,
+    @SerialName("author_is_bot") val authorIsBot: Boolean = false,
+    @SerialName("author_is_page") val authorIsPage: Boolean = false,
+    @SerialName("like_count") val likeCount: Long = 0,
+    @SerialName("comment_count") val commentCount: Long = 0,
+    @SerialName("repost_count") val repostCount: Long = 0,
+    @SerialName("liked_by_me") val likedByMe: Boolean = false,
+    @SerialName("reposted_by_me") val repostedByMe: Boolean = false,
+)
+
+@Serializable
+data class Comment(
+    val id: Long,
+    @SerialName("post_id") val postId: Long,
+    @SerialName("author_id") val authorId: String,
+    val body: String,
+    @SerialName("created_at") val createdAt: String,
+    val author: MiniProfile? = null,
+)
+
+@Serializable
+data class FriendRow(
+    val relation: String,
+    val since: String? = null,
+    val id: String,
+    val username: String = "",
+    @SerialName("display_name") val displayName: String = "",
+    @SerialName("avatar_url") val avatarUrl: String? = null,
+    val verified: String? = null,
+    @SerialName("is_bot") val isBot: Boolean = false,
+    val bio: String = "",
+)
+
+@Serializable
+data class SearchResult(
+    val kind: String,
+    val id: String,
+    val title: String = "",
+    val subtitle: String? = null,
+    val body: String? = null,
+    @SerialName("image_url") val imageUrl: String? = null,
+    val verified: String? = null,
+    @SerialName("created_at") val createdAt: String? = null,
+    val extra: JsonObject? = null,
+)
+
+@Serializable
+data class NotificationRow(
+    val id: Long,
+    val kind: String,
+    val read: Boolean = false,
+    @SerialName("created_at") val createdAt: String,
+    @SerialName("post_id") val postId: Long? = null,
+    @SerialName("chat_id") val chatId: String? = null,
+    val actor: MiniProfile? = null,
+    val post: PostSnippet? = null,
+)
+
+@Serializable
+data class PostSnippet(val body: String = "", @SerialName("image_url") val imageUrl: String? = null)
+
+@Serializable
+data class ChatSummary(
+    val id: String,
+    val kind: String,
+    val name: String? = null,
+    @SerialName("avatar_url") val avatarUrl: String? = null,
+    @SerialName("last_message_at") val lastMessageAt: String? = null,
+    @SerialName("other_id") val otherId: String? = null,
+    @SerialName("other_username") val otherUsername: String? = null,
+    @SerialName("other_name") val otherName: String? = null,
+    @SerialName("other_avatar") val otherAvatar: String? = null,
+    @SerialName("other_is_bot") val otherIsBot: Boolean? = null,
+    @SerialName("other_verified") val otherVerified: String? = null,
+    @SerialName("last_body") val lastBody: String? = null,
+    @SerialName("last_sender") val lastSender: String? = null,
+    @SerialName("last_has_image") val lastHasImage: Boolean? = null,
+    val unread: Long = 0,
+    @SerialName("member_count") val memberCount: Long = 0,
+) {
+    val title: String get() = if (kind == "group") name ?: "Group" else otherName ?: otherUsername ?: "Chat"
+    val picture: String? get() = if (kind == "group") avatarUrl else otherAvatar
+}
+
+@Serializable
+data class Message(
+    val id: Long,
+    @SerialName("chat_id") val chatId: String,
+    @SerialName("sender_id") val senderId: String? = null,
+    val body: String = "",
+    @SerialName("image_url") val imageUrl: String? = null,
+    @SerialName("reply_to") val replyTo: Long? = null,
+    @SerialName("created_at") val createdAt: String,
+    @SerialName("edited_at") val editedAt: String? = null,
+    @SerialName("deleted_at") val deletedAt: String? = null,
+)
+
+@Serializable
+data class ChatMember(
+    @SerialName("profile_id") val profileId: String,
+    val role: String = "member",
+    @SerialName("last_read_id") val lastReadId: Long = 0,
+    val profile: MiniProfile? = null,
+)
+
+@Serializable
+data class ChatInfo(val id: String, val kind: String, val name: String? = null)
+
+@Serializable
+data class Community(
+    val id: String,
+    val slug: String,
+    val name: String,
+    val description: String = "",
+    @SerialName("cover_url") val coverUrl: String? = null,
+    val privacy: String = "public",
+    @SerialName("created_at") val createdAt: String? = null,
+)
+
+@Serializable
+data class MyCommunity(
+    val id: String,
+    val slug: String,
+    val name: String,
+    val privacy: String = "public",
+    @SerialName("cover_url") val coverUrl: String? = null,
+    val role: String = "member",
+    val status: String = "member",
+    val members: Long = 0,
+)
+
+@Serializable
+data class MyPage(
+    val id: String,
+    val username: String,
+    @SerialName("display_name") val displayName: String,
+    @SerialName("avatar_url") val avatarUrl: String? = null,
+    @SerialName("page_category") val pageCategory: String = "",
+    val role: String = "admin",
+)
+
+@Serializable
+data class FollowCounts(val followers: Long = 0, val following: Long = 0)
+
+@Serializable
+data class VerificationRequest(
+    val id: Long,
+    val kind: String,
+    val status: String,
+    @SerialName("created_at") val createdAt: String,
+    @SerialName("reviewed_at") val reviewedAt: String? = null,
+    @SerialName("decline_reason") val declineReason: String = "",
+)
+
+@Serializable
+data class NotificationPrefs(
+    @SerialName("profile_id") val profileId: String,
+    @SerialName("push_enabled") val pushEnabled: Boolean = true,
+    @SerialName("friend_requests") val friendRequests: Boolean = true,
+    val messages: Boolean = true,
+    @SerialName("group_messages") val groupMessages: Boolean = true,
+    val mentions: Boolean = true,
+    val comments: Boolean = true,
+    val reactions: Boolean = true,
+    val follows: Boolean = true,
+    val account: Boolean = true,
+)
+
+@Serializable
+data class DeviceSession(
+    val id: String,
+    @SerialName("created_at") val createdAt: String? = null,
+    @SerialName("last_active") val lastActive: String? = null,
+    @SerialName("user_agent") val userAgent: String? = null,
+    val ip: String? = null,
+    val current: Boolean = false,
+)
+
+@Serializable
+data class BlockedRow(val blocked: String, val profile: MiniProfile? = null)
+
+@Serializable
+data class MentionSuggestion(
+    val id: String,
+    val username: String,
+    @SerialName("display_name") val displayName: String,
+    @SerialName("avatar_url") val avatarUrl: String? = null,
+    val verified: String? = null,
+    @SerialName("is_friend") val isFriend: Boolean = false,
+)
+
+@Serializable
+data class SharedActivity(
+    @SerialName("profile_id") val profileId: String,
+    val kind: String,
+    @SerialName("app_name") val appName: String = "",
+    val title: String = "",
+    val artist: String = "",
+    @SerialName("expires_at") val expiresAt: String? = null,
+)
+
+@Serializable
+data class BotRow(
+    @SerialName("profile_id") val profileId: String,
+    @SerialName("can_post") val canPost: String = "no",
+    @SerialName("can_read") val canRead: String = "no",
+    val profile: MiniProfile? = null,
+)
+
+@Serializable
+data class BanInfo(val reason: String = "", val until: String? = null)

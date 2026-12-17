@@ -5,10 +5,70 @@ import { LangSwitch, useT } from '../lib/i18n.jsx';
 import { ProfileLink } from './Bits.jsx';
 import { ProfilesSection } from './Profiles.jsx';
 import { AccountDetailsSection, AppearanceSection, DeveloperSection, DevicesSection, VerificationSection } from './SettingsMore.jsx';
+import { askText, showError, toast } from '../lib/feedback.jsx';
+import { APP } from '../config.js';
 
 
-export default function Settings() {
-  const { me, refreshMe, refreshRel, version, profiles } = useApp();
+const SECTIONS = ['account', 'profile', 'privacy', 'notifications', 'appearance', 'security', 'verification', 'activity', 'developer'];
+
+// Settings, split into categories: #/settings/<category>
+export default function Settings({ section }) {
+  const t = useT();
+  const current = SECTIONS.includes(section) ? section : 'account';
+  return (
+    <>
+      <nav className="card settings-nav" aria-label={t('settings')}>
+        {SECTIONS.map((key) => (
+          <a key={key} href={`#/settings/${key}`} className={`btn small ${current === key ? 'primary' : ''}`}
+             aria-current={current === key ? 'page' : undefined}>
+            {t(`set_${key}`)}
+          </a>
+        ))}
+      </nav>
+      {current === 'account' && <AccountCategory />}
+      {current === 'profile' && <ProfileCategory />}
+      {current === 'privacy' && <><Privacy /><BlockedSection /></>}
+      {current === 'notifications' && <NotificationPrefsSection />}
+      {current === 'appearance' && <><AppearanceSection /><LanguageSection /></>}
+      {current === 'security' && <DevicesSection />}
+      {current === 'verification' && <VerificationSection />}
+      {current === 'activity' && <ActivitySection />}
+      {current === 'developer' && <><DeveloperSection /><AndroidAppSection /></>}
+    </>
+  );
+}
+
+function AccountCategory() {
+  const { profiles } = useApp();
+  const t = useT();
+  async function deleteAccount() {
+    const typed = await askText(t('deletePrompt'), { danger: true, confirm: t('deleteAccount'), required: true });
+    if (typed !== 'DELETE') return;
+    // Remove your photo files first, then the account itself.
+    for (const p of profiles) {
+      const { data: files } = await supabase.storage.from('photos').list(p.id, { limit: 1000 });
+      if (files?.length) await supabase.storage.from('photos').remove(files.map((f) => `${p.id}/${f.name}`));
+    }
+    const { error } = await supabase.rpc('delete_my_account');
+    if (error) return showError(error);
+    await supabase.auth.signOut();
+  }
+  return (
+    <>
+      <AccountDetailsSection />
+      <section className="card">
+        <h3>{t('account')}</h3>
+        <div className="row wrap">
+          <button className="btn" onClick={() => supabase.auth.signOut()}>{t('signOut')}</button>
+          <button className="btn danger" onClick={deleteAccount}>{t('deleteAccount')}</button>
+        </div>
+      </section>
+    </>
+  );
+}
+
+function ProfileCategory() {
+  const { me, refreshMe } = useApp();
   const t = useT();
   const CHOICES = [
     { value: 'auto', label: t('mode_auto'), hint: t('mode_auto_hint') },
@@ -17,18 +77,6 @@ export default function Settings() {
   ];
   const [status, setStatus] = useState(me.status);
   const [activity, setActivity] = useState(me.activity);
-  const [saved, setSaved] = useState(false);
-  const [blocked, setBlocked] = useState([]);
-
-  useEffect(() => {
-    (async () => {
-      const { data } = await supabase
-        .from('blocks')
-        .select('blocked, profile:profiles!blocks_blocked_fkey(id, username, display_name)')
-        .eq('blocker', me.id);
-      setBlocked((data || []).filter((b) => b.profile));
-    })();
-  }, [me.id, version]);
 
   async function saveStatus(e) {
     e.preventDefault();
@@ -36,37 +84,18 @@ export default function Settings() {
       .from('profiles')
       .update({ status, activity: activity.trim().slice(0, 60) })
       .eq('id', me.id);
-    if (error) return window.alert(error.message);
+    if (error) return showError(error);
     await refreshMe();
-    setSaved(true);
-    setTimeout(() => setSaved(false), 2000);
-  }
-
-  async function unblock(id) {
-    await supabase.from('blocks').delete().match({ blocker: me.id, blocked: id });
-    setBlocked(blocked.filter((b) => b.blocked !== id));
-    refreshRel();
-  }
-
-  async function deleteAccount() {
-    const typed = window.prompt(
-      t('deletePrompt'),
-    );
-    if (typed !== 'DELETE') return;
-    // Remove your photo files first, then the account itself.
-    for (const p of profiles) {
-      const { data: files } = await supabase.storage.from('photos').list(p.id, { limit: 1000 });
-      if (files?.length) await supabase.storage.from('photos').remove(files.map((f) => `${p.id}/${f.name}`));
-    }
-    const { error } = await supabase.rpc('delete_my_account');
-    if (error) return window.alert(error.message);
-    await supabase.auth.signOut();
+    toast(t('saved'));
   }
 
   return (
     <>
+      <section className="card">
+        <h3>{t('yourProfile')}</h3>
+        <a className="btn" href={`#/u/${me.username}`}>{t('editProfile')}</a>
+      </section>
       <ProfilesSection />
-
       <form className="card form" onSubmit={saveStatus}>
         <h3>{t('yourStatus')}</h3>
         {CHOICES.map((c) => (
@@ -84,45 +113,147 @@ export default function Settings() {
         </label>
         <div className="row">
           <button className="btn primary">{t('saveStatus')}</button>
-          {saved && <span className="notice small">{t('saved')}</span>}
         </div>
       </form>
-
-      <Privacy />
-      <VerificationSection />
-      <AppearanceSection />
-      <DevicesSection />
-      <AccountDetailsSection />
-
-      <section className="card">
-        <h3>{t('blockedPeople')}</h3>
-        {blocked.length === 0 && <p className="muted small">{t('noBlocked')}</p>}
-        {blocked.map((b) => (
-          <div key={b.blocked} className="row between person">
-            <ProfileLink profile={b.profile}>{b.profile.display_name} (@{b.profile.username})</ProfileLink>
-            <button className="btn small" onClick={() => unblock(b.blocked)}>{t('unblock')}</button>
-          </div>
-        ))}
-      </section>
-
-      <section className="card">
-        <h3>{t('language')}</h3>
-        <div className="row">
-          <span>{t.lang === 'bn' ? 'বাংলা' : 'English'}</span>
-          <LangSwitch className="btn small" />
-        </div>
-      </section>
-
-      <DeveloperSection />
-
-      <section className="card">
-        <h3>{t('account')}</h3>
-        <div className="row wrap">
-          <button className="btn" onClick={() => supabase.auth.signOut()}>{t('signOut')}</button>
-          <button className="btn danger" onClick={deleteAccount}>{t('deleteAccount')}</button>
-        </div>
-      </section>
     </>
+  );
+}
+
+function BlockedSection() {
+  const { me, refreshRel, version } = useApp();
+  const t = useT();
+  const [blocked, setBlocked] = useState([]);
+  useEffect(() => {
+    (async () => {
+      const { data } = await supabase
+        .from('blocks')
+        .select('blocked, profile:profiles!blocks_blocked_fkey(id, username, display_name)')
+        .eq('blocker', me.id);
+      setBlocked((data || []).filter((b) => b.profile));
+    })();
+  }, [me.id, version]);
+  async function unblock(id) {
+    const { error } = await supabase.from('blocks').delete().match({ blocker: me.id, blocked: id });
+    if (error) return showError(error);
+    setBlocked(blocked.filter((b) => b.blocked !== id));
+    refreshRel();
+  }
+  return (
+    <section className="card">
+      <h3>{t('blockedPeople')}</h3>
+      {blocked.length === 0 && <p className="muted small">{t('noBlocked')}</p>}
+      {blocked.map((b) => (
+        <div key={b.blocked} className="row between person">
+          <ProfileLink profile={b.profile}>{b.profile.display_name} (@{b.profile.username})</ProfileLink>
+          <button className="btn small" onClick={() => unblock(b.blocked)}>{t('unblock')}</button>
+        </div>
+      ))}
+    </section>
+  );
+}
+
+function LanguageSection() {
+  const t = useT();
+  return (
+    <section className="card">
+      <h3>{t('language')}</h3>
+      <div className="row">
+        <span>{t.lang === 'bn' ? 'বাংলা' : 'English'}</span>
+        <LangSwitch className="btn small" />
+      </div>
+    </section>
+  );
+}
+
+const PREFS = [
+  ['messages', 'np_messages'], ['group_messages', 'np_group_messages'], ['friend_requests', 'np_friend_requests'],
+  ['mentions', 'np_mentions'], ['comments', 'np_comments'], ['reactions', 'np_reactions'], ['follows', 'np_follows'],
+  ['account', 'np_account'],
+];
+
+// What this profile is told about (in the app and as push on Android).
+function NotificationPrefsSection() {
+  const { me } = useApp();
+  const t = useT();
+  const [prefs, setPrefs] = useState(null);
+  useEffect(() => {
+    supabase.from('notification_prefs').select('*').eq('profile_id', me.id).maybeSingle().then(({ data, error }) => {
+      if (error) showError(error);
+      setPrefs(data || { profile_id: me.id, push_enabled: true, ...Object.fromEntries(PREFS.map(([k]) => [k, true])) });
+    });
+  }, [me.id]);
+  async function change(key, value) {
+    const next = { ...prefs, [key]: value };
+    setPrefs(next);
+    const { error } = await supabase.from('notification_prefs').upsert(next, { onConflict: 'profile_id' });
+    if (error) { showError(error); setPrefs(prefs); }
+  }
+  if (!prefs) return <p className="muted center">{t('loading')}</p>;
+  return (
+    <section className="card form">
+      <h3>{t('set_notifications')}</h3>
+      <p className="small muted">{t('np_help', { name: me.display_name })}</p>
+      <label className="toggle">
+        <input type="checkbox" checked={prefs.push_enabled} onChange={(e) => change('push_enabled', e.target.checked)} />
+        <span><strong>{t('np_push')}</strong><span className="muted small"> · {t('np_push_hint')}</span></span>
+      </label>
+      {PREFS.map(([key, label]) => (
+        <label key={key} className="toggle">
+          <input type="checkbox" checked={prefs[key]} onChange={(e) => change(key, e.target.checked)} />
+          <span>{t(label)}</span>
+        </label>
+      ))}
+    </section>
+  );
+}
+
+// Experimental: showing what you're listening to or playing. The sharing
+// itself happens in the Android app, which is the only place that can see it.
+function ActivitySection() {
+  const { me, refreshMe } = useApp();
+  const t = useT();
+  async function change(fields) {
+    const { error } = await supabase.from('profiles').update(fields).eq('id', me.id);
+    if (error) return showError(error);
+    if (fields.share_app_activity === false) await supabase.from('shared_activity').delete().eq('profile_id', me.id);
+    refreshMe();
+  }
+  async function clear() {
+    const { error } = await supabase.from('shared_activity').delete().eq('profile_id', me.id);
+    if (error) return showError(error);
+    toast(t('act_cleared'));
+  }
+  return (
+    <section className="card form">
+      <h3>{t('set_activity')}</h3>
+      <p className="small muted">{t('act_help')}</p>
+      <label className="toggle">
+        <input type="checkbox" checked={me.share_app_activity} onChange={(e) => change({ share_app_activity: e.target.checked })} />
+        <span><strong>{t('shareApp')}</strong><span className="muted small"> · {t('act_android_hint')}</span></span>
+      </label>
+      <label className="toggle">
+        <input type="checkbox" checked={me.share_web_activity} onChange={(e) => change({ share_web_activity: e.target.checked })} />
+        <span><strong>{t('shareWeb')}</strong><span className="muted small"> · {t('shareWebHint')}</span></span>
+      </label>
+      <div className="row">
+        <button type="button" className="btn small" onClick={clear}>{t('act_clear')}</button>
+      </div>
+    </section>
+  );
+}
+
+function AndroidAppSection() {
+  const t = useT();
+  return (
+    <section className="card">
+      <h3>{t('androidApp')}</h3>
+      <p className="small muted">{t('androidAppHelp')}</p>
+      {APP.androidDownloadUrl ? (
+        <a className="btn primary" href={APP.androidDownloadUrl} target="_blank" rel="noreferrer noopener">{t('androidDownload')}</a>
+      ) : (
+        <p className="small muted">{t('androidNoLink')}</p>
+      )}
+    </section>
   );
 }
 
@@ -136,7 +267,7 @@ function Privacy() {
     setBusy(true);
     const { error } = await supabase.from('profiles').update(fields).eq('id', me.id);
     setBusy(false);
-    if (error) return window.alert(error.message);
+    if (error) return showError(error);
     refreshMe();
   }
 
@@ -191,30 +322,6 @@ function Privacy() {
         </label>
       ))}
 
-      <label className="toggle">
-        <input
-          type="checkbox"
-          disabled={busy}
-          checked={me.share_app_activity}
-          onChange={(e) => change({ share_app_activity: e.target.checked })}
-        />
-        <span>
-          <strong>{t('shareApp')}</strong>
-          <span className="muted small"> · {t('shareAppHint')}</span>
-        </span>
-      </label>
-      <label className="toggle">
-        <input
-          type="checkbox"
-          disabled={busy}
-          checked={me.share_web_activity}
-          onChange={(e) => change({ share_web_activity: e.target.checked })}
-        />
-        <span>
-          <strong>{t('shareWeb')}</strong>
-          <span className="muted small"> · {t('shareWebHint')}</span>
-        </span>
-      </label>
     </section>
   );
 }

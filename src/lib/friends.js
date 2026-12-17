@@ -1,22 +1,24 @@
 import { supabase } from '../supabase.js';
 
-export async function sendRequest(myId, otherId) {
-  return supabase.from('friendships').insert({ requester: myId, addressee: otherId });
+// Every friend action goes through one database function. They are safe to
+// call twice (a double tap, or both people asking at the same time) and never
+// show a "duplicate" error. Each returns { data, error } like supabase calls.
+
+export async function sendRequest(_myId, otherId) {
+  return supabase.rpc('send_friend_request', { p_other: otherId });
 }
 
-export async function acceptRequest(myId, otherId) {
-  return supabase
-    .from('friendships')
-    .update({ status: 'accepted' })
-    .match({ requester: otherId, addressee: myId });
+export async function acceptRequest(_myId, otherId) {
+  return supabase.rpc('respond_friend_request', { p_other: otherId, p_accept: true });
 }
 
-// Declines a request, cancels one you sent, or removes a friend.
-export async function removeFriendship(myId, otherId) {
-  return supabase
-    .from('friendships')
-    .delete()
-    .or(`and(requester.eq.${myId},addressee.eq.${otherId}),and(requester.eq.${otherId},addressee.eq.${myId})`);
+export async function declineRequest(_myId, otherId) {
+  return supabase.rpc('respond_friend_request', { p_other: otherId, p_accept: false });
+}
+
+// Cancels a request you sent, or removes a friend.
+export async function removeFriendship(_myId, otherId) {
+  return supabase.rpc('remove_friend', { p_other: otherId });
 }
 
 export function relationTo(rel, otherId) {
