@@ -297,7 +297,8 @@ fun ChatScreen(chatId: String, onBack: () -> Unit, onOpenProfile: (String) -> Un
     suspend fun markRead() {
         val last = messages.lastOrNull()?.id ?: return
         attempt { Repo.markChatRead(chatId, me.id, last) }
-        Notifier.clearChat(context, chatId)
+        // In an Android bubble the notification must stay: removing it closes the bubble.
+        if (!inBubble) Notifier.clearChat(context, chatId)
         AppState.refreshCounters()
     }
 
@@ -357,7 +358,7 @@ fun ChatScreen(chatId: String, onBack: () -> Unit, onOpenProfile: (String) -> Un
     DisposableEffect(chatId, lifecycle) {
         val obs = LifecycleEventObserver { _, e ->
             when (e) {
-                Lifecycle.Event.ON_RESUME -> { Notifier.visibleChatId = chatId; Notifier.clearChat(context, chatId) }
+                Lifecycle.Event.ON_RESUME -> { Notifier.visibleChatId = chatId; if (!inBubble) Notifier.clearChat(context, chatId) }
                 Lifecycle.Event.ON_PAUSE -> if (Notifier.visibleChatId == chatId) Notifier.visibleChatId = null
                 else -> Unit
             }

@@ -460,7 +460,7 @@ private fun NotificationsSection() {
         SwitchRow(
             "Floating chat heads",
             if (headsOn && !canDraw) "Needs \"Display over other apps\". Tap to allow it."
-            else "New messages pop up as a round picture over other apps, like Messenger. Drag it onto the X to close it.",
+            else "Porch's own round pictures over other apps. Tap one to chat in a small window. While this is on, Android bubbles are not used, so you never get both.",
             headsOn && canDraw,
         ) { on ->
             if (on && !com.porch.app.notify.ChatHeads.canDraw(context)) {

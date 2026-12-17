@@ -249,7 +249,8 @@ object Notifier {
             .setContentIntent(openIntent(context, uri, code + 3))
             .setAutoCancel(true)
             .setOnlyAlertOnce(isUpdate)
-            .setBubbleMetadata(bubble)
+            // Only one kind of floating chat at a time: Porch's own heads, or Android's bubbles.
+            .setBubbleMetadata(if (ChatHeads.active(context)) null else bubble)
             .addAction(reply)
             .addAction(markRead)
             .setWhen(lines.lastOrNull()?.time ?: System.currentTimeMillis())
