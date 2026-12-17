@@ -331,4 +331,52 @@ select test.ok((select count(*) from public.messages m join public.chat_members 
   where m.chat_id = :'chat' and m.id > c.cleared_id) = 1, 'bob only sees what came after he deleted it');
 reset role;
 
+\echo '14. post privacy, restrictions, auto-follow, badges, presence'
+-- alice and bob are friends; carol is a friend of bob but not of alice
+select set_config('request.jwt.claim.sub', :'alice', false);
+set role authenticated;
+insert into public.posts (author_id, body, audience) values (public.me(), 'only me post', 'only_me');
+insert into public.posts (author_id, body, audience) values (public.me(), 'fof post', 'fof');
+insert into public.posts (author_id, body, audience) values (public.me(), 'custom post', 'custom');
+select public.set_post_options((select id from public.posts where body = 'custom post'), null, null, array[:'p_bob']::uuid[]);
+select test.expect_error($$insert into public.posts (author_id, body, boost) values (public.me(), 'boost me', 5)$$, 'row-level security');
+reset role;
+select set_config('request.jwt.claim.sub', :'bob', false);
+set role authenticated;
+select test.ok(not exists (select 1 from public.posts where body = 'only me post'), 'only me is private');
+select test.ok(exists (select 1 from public.posts where body = 'custom post'), 'custom: chosen friend sees it');
+select test.ok(exists (select 1 from public.posts where body = 'fof post'), 'fof: friend sees it');
+reset role;
+select set_config('request.jwt.claim.sub', :'owner', false);
+set role authenticated;
+select test.ok(not exists (select 1 from public.posts where body = 'custom post'), 'staff do not see private posts that were not reported');
+select test.ok(not exists (select 1 from public.posts where body = 'only me post'), 'staff do not see only-me posts');
+select public.set_restrictions(:'p_carol', false, true, true, 7, 'spam');
+reset role;
+select set_config('request.jwt.claim.sub', :'carol', false);
+set role authenticated;
+select test.expect_error($$insert into public.posts (author_id, body) values (public.me(), 'restricted')$$, 'row-level security');
+select test.ok(exists (select 1 from public.restrictions where profile_id = public.me()), 'carol sees her own restriction');
+reset role;
+select set_config('request.jwt.claim.sub', :'owner', false);
+set role authenticated;
+select public.set_restrictions(:'p_carol', false, false, false);
+reset role;
+select set_config('request.jwt.claim.sub', :'carol', false);
+set role authenticated;
+insert into public.posts (author_id, body) values (public.me(), 'free again');
+reset role;
+select set_config('request.jwt.claim.sub', :'alice', false);
+set role authenticated;
+select test.expect_error($$select public.set_restrictions('$$ || :'p_carol' || $$', true, true, true)$$, 'not_allowed');
+reset role;
+select test.ok(not exists (select 1 from public.profile_badges where 'photographer' = any (badges)), 'no random photographer badge');
+-- a friend request also follows
+select set_config('request.jwt.claim.sub', :'adam', false);
+set role authenticated;
+insert into public.friendships (requester, addressee) values (public.me(), :'p_carol') on conflict do nothing;
+reset role;
+select test.ok(exists (select 1 from public.follows where follower = :'p_adam' and followee = :'p_carol'), 'friend request follows');
+select test.ok((select count(*) from public.feed_posts('for_you')) >= 0, 'ranked feed runs');
+
 \echo 'core tests passed'
