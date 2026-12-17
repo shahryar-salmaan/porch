@@ -900,6 +900,23 @@ function ChatInfo({ chat, members, onChanged, onClose }) {
     window.location.reload();
   }
 
+  // Group photo: admins upload one (to their own photo folder) or remove it.
+  const photoInput = useRef(null);
+  const [photoBusy, setPhotoBusy] = useState(false);
+  async function setPhoto(file) {
+    setPhotoBusy(true);
+    try {
+      const url = file ? await uploadPhoto(me.id, file, 512) : null;
+      const { error } = await supabase.rpc('set_group_photo', { p_chat: chat.id, p_url: url });
+      if (error) return showError(error, /set_group_photo|schema cache/.test(error.message) ? t('needUpdate009') : null);
+      window.location.reload();
+    } catch (e) {
+      showError(e);
+    } finally {
+      setPhotoBusy(false);
+    }
+  }
+
   async function leave() {
     if (!(await ask(chat.kind === 'group' ? t('confirmLeave') : t('confirmHideChat')))) return;
     await supabase.rpc('leave_chat', { p_chat: chat.id });
@@ -914,6 +931,18 @@ function ChatInfo({ chat, members, onChanged, onClose }) {
       </div>
       {chat.kind === 'group' && (
         <>
+          <div className="group-photo-row">
+            <Avatar profile={{ display_name: chat.name, avatar_url: chat.avatar_url }} size={64} />
+            {isGroupAdmin && (
+              <div className="row wrap">
+                <button className="btn small" disabled={photoBusy} onClick={() => photoInput.current?.click()}>
+                  <Icon name="image" size={16} /> {photoBusy ? t('saving') : chat.avatar_url ? t('changeGroupPhoto') : t('addGroupPhoto')}
+                </button>
+                {chat.avatar_url && <button className="btn small" disabled={photoBusy} onClick={() => setPhoto(null)}>{t('removePhoto')}</button>}
+                <input ref={photoInput} type="file" accept="image/*" hidden onChange={(e) => { const f = e.target.files?.[0]; e.target.value = ''; if (f) setPhoto(f); }} />
+              </div>
+            )}
+          </div>
           <p className="small muted">{t('membersCount', { n: members.length })}</p>
           {members.map((m) => (
             <div key={m.profile.id} className="person">

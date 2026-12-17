@@ -943,3 +943,6 @@ select.audience { appearance: none; -webkit-appearance: none; font: inherit; fon
 /* Profile badges: icon and name on one line (icons are blocks by default) */
 .badge-chip { display: inline-flex; align-items: center; gap: 5px; white-space: nowrap; line-height: 1.3; }
 .badge-chip .icon { vertical-align: 0; }
+
+/* Group photo in the chat info panel */
+.group-photo-row { display: flex; align-items: center; gap: 14px; margin: 6px 0 10px; }

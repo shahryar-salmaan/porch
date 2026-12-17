@@ -416,4 +416,21 @@ reset role;
 select test.ok(exists (select 1 from public.comments where body = 'typo fixed'), 'someone else cannot edit it');
 select test.ok(exists (select 1 from pg_policies where tablename = 'objects' and policyname = 'list own voice'), 'voice clips can be read back after upload');
 
+\echo '16. group photo: only admins, only their own uploads'
+select set_config('request.jwt.claim.sub', :'carol', false);
+set role authenticated;
+select test.expect_error(format($$select public.set_group_photo(%L, 'https://x.supabase.co/storage/v1/object/public/photos/' || public.me() || '/a.jpg')$$, :'chat'), 'not_group_admin');
+reset role;
+select set_config('request.jwt.claim.sub', :'bob', false);
+set role authenticated;
+select public.set_group_photo(:'chat', 'https://x.supabase.co/storage/v1/object/public/photos/' || public.me() || '/g.jpg');
+select test.ok((select avatar_url like '%/photos/' || public.me() || '/g.jpg' from public.chats where id = :'chat'), 'admin sets the photo');
+select test.ok(exists (select 1 from public.messages where chat_id = :'chat' and kind = 'system' and body like '%changed the group photo'), 'members see that it changed');
+select test.expect_error(format($$select public.set_group_photo(%L, 'https://x.supabase.co/storage/v1/object/public/photos/' || %L || '/a.jpg')$$, :'chat', :'p_alice'), 'bad_photo');
+select test.expect_error(format($$select public.set_group_photo(%L, 'https://evil.example/photos/x.jpg')$$, :'chat'), 'bad_photo');
+select test.expect_error(format($$update public.chats set avatar_url = 'x' where id = %L$$, :'chat'), 'permission denied');
+select public.set_group_photo(:'chat', null);
+select test.ok((select avatar_url is null from public.chats where id = :'chat'), 'admin removes the photo');
+reset role;
+
 \echo 'core tests passed'
