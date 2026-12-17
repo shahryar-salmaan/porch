@@ -905,3 +905,17 @@ select.audience { appearance: none; -webkit-appearance: none; font: inherit; fon
 .chip-row::-webkit-scrollbar { display: none; }
 .chip-row > * { flex: none; }
 .group-meta { display: flex; align-items: center; gap: 4px; margin-top: 2px; }
+
+/* Double-tap a post photo: a big heart pops over it */
+.post-img-wrap { position: relative; touch-action: manipulation; user-select: none; -webkit-user-select: none; }
+.big-heart { position: absolute; inset: 0; display: flex; align-items: center; justify-content: center; pointer-events: none; color: #ff3040; filter: drop-shadow(0 4px 14px rgba(0,0,0,.35)); animation: big-heart .9s ease-out forwards; }
+.big-heart .icon { fill: currentColor; }
+@keyframes big-heart {
+  0% { transform: scale(0); opacity: 0; }
+  15% { transform: scale(1.2); opacity: 1; }
+  30% { transform: scale(.95); }
+  45% { transform: scale(1); opacity: 1; }
+  80% { transform: scale(1); opacity: 1; }
+  100% { transform: scale(.6); opacity: 0; }
+}
+@media (prefers-reduced-motion: reduce) { .big-heart { animation-duration: .01s; } }

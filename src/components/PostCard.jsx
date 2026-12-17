@@ -52,6 +52,18 @@ export default function PostCard({ post, badges, onChanged, startOpen = false, r
     onChanged();
   }
 
+  const lastTap = useRef(0);
+  const [burst, setBurst] = useState(0);
+  function photoTap(e) {
+    if (e.pointerType === 'mouse' && e.button !== 0) return;
+    const now = Date.now();
+    if (now - lastTap.current < 320) {
+      lastTap.current = 0;
+      setBurst((n) => n + 1);
+      if (!reaction) react('love');
+    } else lastTap.current = now;
+  }
+
   async function toggleRepost() {
     setRepostMenu(false);
     if (busy) return;
@@ -199,7 +211,13 @@ export default function PostCard({ post, badges, onChanged, startOpen = false, r
           </div>
           <PostExtras post={post} />
           {post.body && <PostBody text={post.body} />}
-          {post.image_url && <img className="post-img" src={post.image_url} alt="" loading="lazy" />}
+          {post.image_url && (
+            // double-tap (or double-click) a photo to love it, like the app
+            <div className="post-img-wrap" onPointerUp={photoTap}>
+              <img className="post-img" src={post.image_url} alt="" loading="lazy" draggable="false" />
+              {burst > 0 && <span key={burst} className="big-heart" aria-hidden="true"><Icon name="heartFilled" size={88} /></span>}
+            </div>
+          )}
           {post.quoteOf && <QuotedPost id={post.quoteOf} />}
           <div className="post-actions">
             <div className="react-wrap" ref={pickerRef} onMouseEnter={() => window.matchMedia('(hover: hover)').matches && setPicker(true)} onMouseLeave={() => setPicker(false)}>
