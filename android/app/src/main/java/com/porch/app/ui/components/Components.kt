@@ -218,6 +218,7 @@ fun PasswordField(
 ) {
     var visible by rememberSaveable { mutableStateOf(false) }
     OutlinedTextField(
+        shape = RoundedCornerShape(14.dp),
         value = value,
         onValueChange = onValueChange,
         label = { Text(label) },

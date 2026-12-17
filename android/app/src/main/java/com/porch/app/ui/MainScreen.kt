@@ -260,7 +260,7 @@ fun MainScreen() {
                 )
             }
         },
-    ) { pad ->
+    ) { _ ->  // each tab page keeps its own room for the tab bar (see TabPage)
         val back: () -> Unit = { if (!nav.popBackStack()) nav.goTab(HomeRoute) }
         val profile: (String) -> Unit = { nav.navigate(ProfileRoute(it)) }
         val post: (Long) -> Unit = { nav.navigate(PostRoute(it)) }
