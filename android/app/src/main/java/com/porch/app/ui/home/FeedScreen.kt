@@ -1,5 +1,8 @@
 package com.porch.app.ui.home
 
+import androidx.compose.material3.HorizontalDivider
+import androidx.compose.ui.text.TextRange
+import androidx.compose.ui.text.font.FontWeight
 import android.net.Uri
 import androidx.activity.compose.rememberLauncherForActivityResult
 import androidx.activity.result.PickVisualMediaRequest
@@ -358,42 +361,42 @@ fun PostScreen(postId: Long, onBack: () -> Unit, onOpenProfile: (String) -> Unit
                     LazyColumn(Modifier.weight(1f)) {
                         item { PostCard(post!!, onOpenProfile, onOpenPost = {}, onChanged = { if (it == null) onBack() }) }
                         item {
-                            Text("Comments", style = MaterialTheme.typography.titleSmall,
-                                modifier = Modifier.padding(horizontal = Space.lg, vertical = Space.sm))
+                            Text(
+                                if (comments.isNullOrEmpty()) "Comments" else "Comments · ${comments!!.size}",
+                                style = MaterialTheme.typography.titleSmall.copy(fontWeight = FontWeight.Bold),
+                                modifier = Modifier.padding(start = Space.lg, end = Space.lg, top = Space.md, bottom = Space.xs),
+                            )
                         }
                         if (comments.isNullOrEmpty()) item {
                             EmptyState(Icons.Outlined.ChatBubbleOutline, "No comments yet", "Start the conversation.")
                         }
                         items(comments.orEmpty(), key = { it.id }) { c ->
-                            Row(Modifier.fillMaxWidth().padding(horizontal = Space.lg, vertical = Space.sm)) {
-                                Avatar(c.author?.avatarUrl, c.author?.displayName ?: "?", 34.dp,
-                                    Modifier.clickable { c.author?.let { onOpenProfile(it.username) } })
-                                Spacer(Modifier.width(Space.md))
-                                Column(Modifier.weight(1f)) {
-                                    Card(colors = CardDefaults.cardColors(containerColor = MaterialTheme.colorScheme.surfaceContainerHigh)) {
-                                        Column(Modifier.padding(Space.md)) {
-                                            NameLine(c.author?.displayName ?: "Someone", c.author?.verified, c.author?.isBot == true,
-                                                style = MaterialTheme.typography.labelLarge)
-                                            RichText(c.body, onMention = onOpenProfile, style = MaterialTheme.typography.bodyMedium)
-                                        }
-                                    }
-                                    Row(horizontalArrangement = Arrangement.spacedBy(Space.md), verticalAlignment = Alignment.CenterVertically) {
-                                        Text(timeAgo(c.createdAt), style = MaterialTheme.typography.labelSmall, color = MaterialTheme.colorScheme.onSurfaceVariant,
-                                            modifier = Modifier.padding(start = Space.sm))
-                                        if (c.authorId == me.id || post?.authorId == me.id) {
-                                            TextButton(onClick = { deleting = c }) { Text("Delete") }
-                                        }
-                                        if (c.authorId != me.id) TextButton(onClick = { reporting = c }) { Text("Report") }
-                                        TextButton(onClick = { text = TextFieldValue("@${c.author?.username ?: ""} ") }) { Text("Reply") }
-                                    }
-                                }
-                            }
+                            CommentRow(
+                                c,
+                                canDelete = c.authorId == me.id || post?.authorId == me.id,
+                                canReport = c.authorId != me.id,
+                                onOpenProfile = onOpenProfile,
+                                onReply = { u -> text = TextFieldValue("@$u ", TextRange(u.length + 2)) },
+                                onDelete = { deleting = c },
+                                onReport = { reporting = c },
+                            )
                         }
+                        item { Spacer(Modifier.height(Space.lg)) }
                     }
-                    Row(Modifier.fillMaxWidth().padding(Space.sm), verticalAlignment = Alignment.Bottom) {
-                        MentionTextField(text, { text = it }, "Write a comment…", Modifier.weight(1f), maxLines = 4, maxLength = 500)
+                    HorizontalDivider(color = MaterialTheme.colorScheme.outlineVariant, thickness = 0.5.dp)
+                    // Comment box: your picture, a rounded field, and a send button, like Instagram.
+                    Row(
+                        Modifier.fillMaxWidth().padding(horizontal = Space.md, vertical = Space.sm),
+                        verticalAlignment = Alignment.CenterVertically,
+                    ) {
+                        Avatar(me.active.avatarUrl, me.active.displayName, 34.dp)
                         Spacer(Modifier.width(Space.sm))
-                        FilledIconButton(
+                        MentionTextField(
+                            text, { text = it }, "Add a comment for ${post?.authorName ?: "this post"}…",
+                            Modifier.weight(1f), maxLines = 4, maxLength = 500, pill = true,
+                        )
+                        Spacer(Modifier.width(Space.xs))
+                        IconButton(
                             enabled = text.text.isNotBlank() && !sending,
                             onClick = {
                                 sending = true
@@ -404,7 +407,10 @@ fun PostScreen(postId: Long, onBack: () -> Unit, onOpenProfile: (String) -> Unit
                                     sending = false
                                 }
                             },
-                        ) { Icon(Icons.AutoMirrored.Filled.Send, "Send comment") }
+                        ) {
+                            Icon(Icons.AutoMirrored.Filled.Send, "Send comment",
+                                tint = if (text.text.isNotBlank()) MaterialTheme.colorScheme.primary else MaterialTheme.colorScheme.outline)
+                        }
                     }
                 }
             }
@@ -417,5 +423,42 @@ fun PostScreen(postId: Long, onBack: () -> Unit, onOpenProfile: (String) -> Unit
     }
     reporting?.let { c ->
         ReportDialog(onDismiss = { reporting = null }) { cat, reason -> attempt { Repo.report(me.id, commentId = c.id, category = cat, reason = reason) } }
+    }
+}
+
+/** One comment: picture and bold name (both open the profile), the text, then small grey actions. */
+@Composable
+private fun CommentRow(
+    c: Comment,
+    canDelete: Boolean,
+    canReport: Boolean,
+    onOpenProfile: (String) -> Unit,
+    onReply: (String) -> Unit,
+    onDelete: () -> Unit,
+    onReport: () -> Unit,
+) {
+    val open = { c.author?.let { onOpenProfile(it.username) }; Unit }
+    val grey = MaterialTheme.colorScheme.onSurfaceVariant
+    Row(Modifier.fillMaxWidth().padding(horizontal = Space.lg, vertical = Space.sm)) {
+        Avatar(c.author?.avatarUrl, c.author?.displayName ?: "?", 36.dp, Modifier.clickable(onClick = open))
+        Spacer(Modifier.width(Space.md))
+        Column(Modifier.weight(1f)) {
+            Row(verticalAlignment = Alignment.CenterVertically) {
+                Box(Modifier.weight(1f, fill = false).clickable(onClick = open)) {
+                    NameLine(
+                        c.author?.displayName ?: "Someone", c.author?.verified, c.author?.isBot == true,
+                        style = MaterialTheme.typography.bodyMedium.copy(fontWeight = FontWeight.Bold),
+                    )
+                }
+                Text("  ${timeAgo(c.createdAt)}", style = MaterialTheme.typography.bodySmall, color = grey, maxLines = 1)
+            }
+            RichText(c.body, onMention = onOpenProfile, style = MaterialTheme.typography.bodyMedium)
+            Row(Modifier.padding(top = 4.dp), horizontalArrangement = Arrangement.spacedBy(Space.lg)) {
+                val action = MaterialTheme.typography.labelMedium.copy(fontWeight = FontWeight.SemiBold)
+                c.author?.username?.let { u -> Text("Reply", style = action, color = grey, modifier = Modifier.clickable { onReply(u) }) }
+                if (canReport) Text("Report", style = action, color = grey, modifier = Modifier.clickable(onClick = onReport))
+                if (canDelete) Text("Delete", style = action, color = MaterialTheme.colorScheme.error, modifier = Modifier.clickable(onClick = onDelete))
+            }
+        }
     }
 }

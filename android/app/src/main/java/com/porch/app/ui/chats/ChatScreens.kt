@@ -433,11 +433,11 @@ fun ChatScreen(chatId: String, onBack: () -> Unit, onOpenProfile: (String) -> Un
                             IconButton(onClick = { photo = null }, modifier = Modifier.align(Alignment.TopEnd)) { Icon(Icons.Filled.Close, "Remove photo") }
                         }
                     }
-                    Row(Modifier.fillMaxWidth().padding(Space.sm), verticalAlignment = Alignment.Bottom) {
+                    Row(Modifier.fillMaxWidth().padding(horizontal = Space.sm, vertical = Space.sm), verticalAlignment = Alignment.CenterVertically) {
                         if (editing == null) IconButton(onClick = { pick.launch(PickVisualMediaRequest(ActivityResultContracts.PickVisualMedia.ImageOnly)) }) {
-                            Icon(Icons.Outlined.AddPhotoAlternate, "Add a photo")
+                            Icon(Icons.Outlined.AddPhotoAlternate, "Add a photo", tint = MaterialTheme.colorScheme.primary)
                         }
-                        MentionTextField(text, { text = it }, "Message", Modifier.weight(1f), chatId = chatId, maxLines = 5, maxLength = 2000)
+                        MentionTextField(text, { text = it }, "Message…", Modifier.weight(1f), chatId = chatId, maxLines = 5, maxLength = 2000, pill = true)
                         Spacer(Modifier.width(Space.sm))
                         FilledIconButton(onClick = { send() }, enabled = !sending && (text.text.isNotBlank() || photo != null)) {
                             Icon(Icons.AutoMirrored.Filled.Send, "Send")

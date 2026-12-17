@@ -1,5 +1,10 @@
 package com.porch.app.ui.components
 
+import androidx.compose.ui.text.style.TextOverflow
+import androidx.compose.ui.graphics.Color
+import androidx.compose.foundation.shape.RoundedCornerShape
+import androidx.compose.material3.TextFieldDefaults
+import androidx.compose.material3.TextField
 import com.porch.app.ui.theme.RepostGreen
 import com.porch.app.ui.theme.LikeRed
 import androidx.compose.material3.HorizontalDivider
@@ -126,6 +131,7 @@ fun MentionTextField(
     minLines: Int = 1,
     maxLines: Int = 6,
     maxLength: Int = 4000,
+    pill: Boolean = false,
 ) {
     var suggestions by remember { mutableStateOf<List<MentionSuggestion>>(emptyList()) }
     // the "@word" being typed right before the cursor
@@ -170,7 +176,26 @@ fun MentionTextField(
                 }
             }
         }
-        OutlinedTextField(
+        if (pill) {
+            // A soft grey rounded box with no outline, like chat and comment boxes in modern apps.
+            TextField(
+                value = value,
+                onValueChange = { if (it.text.length <= maxLength) onValueChange(it) },
+                placeholder = { Text(placeholder, maxLines = 1, overflow = TextOverflow.Ellipsis) },
+                minLines = minLines,
+                maxLines = maxLines,
+                shape = RoundedCornerShape(24.dp),
+                colors = TextFieldDefaults.colors(
+                    focusedContainerColor = MaterialTheme.colorScheme.surfaceContainerHigh,
+                    unfocusedContainerColor = MaterialTheme.colorScheme.surfaceContainerHigh,
+                    focusedIndicatorColor = Color.Transparent,
+                    unfocusedIndicatorColor = Color.Transparent,
+                    disabledIndicatorColor = Color.Transparent,
+                ),
+                keyboardOptions = KeyboardOptions(capitalization = KeyboardCapitalization.Sentences),
+                modifier = Modifier.fillMaxWidth().heightIn(min = 44.dp),
+            )
+        } else OutlinedTextField(
             value = value,
             onValueChange = { if (it.text.length <= maxLength) onValueChange(it) },
             placeholder = { Text(placeholder) },
