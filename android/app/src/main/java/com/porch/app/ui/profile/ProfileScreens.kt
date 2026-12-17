@@ -373,7 +373,11 @@ fun MeScreen(
     }) { pad ->
         Box(Modifier.padding(pad)) {
             val model = viewModel(key = "me-${p.id}") { PostListModel { before -> Repo.profilePosts(p.id, before) } }
-            PostList(model, onOpenProfile, onOpenPost, "No posts yet", "Share your first post from the Home tab.", header = {
+            val list = androidx.compose.foundation.lazy.rememberLazyListState()
+            LaunchedEffect(Unit) {
+                com.porch.app.ui.TabReselect.events.collect { if (it == com.porch.app.ui.MeRoute) list.animateScrollToItem(0) }
+            }
+            PostList(model, onOpenProfile, onOpenPost, "No posts yet", "Share your first post from the Home tab.", state = list, header = {
                 ProfileHeader(p, counts, null, onOpenProfile = onOpenProfile, actions = {
                     val context = LocalContext.current
                     Row(Modifier.fillMaxWidth().padding(bottom = Space.sm), horizontalArrangement = Arrangement.spacedBy(Space.sm)) {

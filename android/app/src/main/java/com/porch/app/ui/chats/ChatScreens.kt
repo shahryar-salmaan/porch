@@ -172,6 +172,10 @@ fun ChatsScreen(onOpenChat: (String) -> Unit, onNewChat: () -> Unit) {
         refreshing = false
     }
     LaunchedEffect(version, me.id) { load() }
+    val chatList = rememberLazyListState()
+    LaunchedEffect(Unit) {
+        com.porch.app.ui.TabReselect.events.collect { if (it == com.porch.app.ui.ChatsRoute) chatList.animateScrollToItem(0) }
+    }
 
     Scaffold(
         topBar = { PorchTopBar(title = { Text("Chats") }, big = true) },
@@ -186,7 +190,7 @@ fun ChatsScreen(onOpenChat: (String) -> Unit, onNewChat: () -> Unit) {
                 error != null && chats == null -> ErrorState(error!!) { scope.launch { load() } }
                 chats == null -> Column { repeat(7) { ChatRowSkeleton() } }
                 chats!!.isEmpty() -> EmptyState(Icons.Outlined.ChatBubbleOutline, "No chats yet", "Message a friend or start a group.", "New chat", onNewChat)
-                else -> LazyColumn(Modifier.fillMaxSize(), contentPadding = PaddingValues(bottom = 96.dp)) {
+                else -> LazyColumn(Modifier.fillMaxSize(), state = chatList, contentPadding = PaddingValues(bottom = 96.dp)) {
                     items(chats!!, key = { it.id }) { c ->
                         ChatRow(c, me.id, onOpen = { onOpenChat(c.id) }, onChanged = { scope.launch { load() } }, Modifier.animateItem())
                     }
