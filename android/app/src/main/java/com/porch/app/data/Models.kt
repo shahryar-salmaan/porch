@@ -142,8 +142,12 @@ data class ChatSummary(
     @SerialName("last_has_image") val lastHasImage: Boolean? = null,
     val unread: Long = 0,
     @SerialName("member_count") val memberCount: Long = 0,
+    @SerialName("muted_until") val mutedUntil: String? = null,
+    @SerialName("other_nickname") val otherNickname: String? = null,
+    @SerialName("last_kind") val lastKind: String? = null,
+    @SerialName("last_has_audio") val lastHasAudio: Boolean? = null,
 ) {
-    val title: String get() = if (kind == "group") name ?: "Group" else otherName ?: otherUsername ?: "Chat"
+    val title: String get() = if (kind == "group") name ?: "Group" else otherNickname ?: otherName ?: otherUsername ?: "Chat"
     val picture: String? get() = if (kind == "group") avatarUrl else otherAvatar
 }
 
@@ -158,6 +162,9 @@ data class Message(
     @SerialName("created_at") val createdAt: String,
     @SerialName("edited_at") val editedAt: String? = null,
     @SerialName("deleted_at") val deletedAt: String? = null,
+    val kind: String = "text",   // "system" = a grey event line like "Ann added Bob"
+    @SerialName("audio_url") val audioUrl: String? = null,
+    @SerialName("audio_ms") val audioMs: Int? = null,
 )
 
 @Serializable
@@ -166,7 +173,17 @@ data class ChatMember(
     val role: String = "member",
     @SerialName("last_read_id") val lastReadId: Long = 0,
     val profile: MiniProfile? = null,
+    val nickname: String? = null,
+    @SerialName("muted_until") val mutedUntil: String? = null,
+    @SerialName("cleared_id") val clearedId: Long = 0,
 )
+
+/** True while a chat is muted ("infinity" = until turned back on). */
+fun isMuted(until: String?): Boolean = when {
+    until.isNullOrBlank() -> false
+    until == "infinity" -> true
+    else -> runCatching { java.time.OffsetDateTime.parse(until).toInstant().isAfter(java.time.Instant.now()) }.getOrDefault(false)
+}
 
 @Serializable
 data class ChatInfo(val id: String, val kind: String, val name: String? = null)

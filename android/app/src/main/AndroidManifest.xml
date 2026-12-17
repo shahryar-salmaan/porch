@@ -6,6 +6,8 @@
     <uses-permission android:name="android.permission.ACCESS_NETWORK_STATE" />
     <!-- Asked for after sign-in, not at first launch (Android 13+). -->
     <uses-permission android:name="android.permission.POST_NOTIFICATIONS" />
+    <!-- Voice messages: asked for only when you tap the microphone. -->
+    <uses-permission android:name="android.permission.RECORD_AUDIO" />
     <!-- Experimental activity sharing adds more here only when switched on: see src/activitySharing. -->
 
     <!-- Lets "Download update" open the browser. -->

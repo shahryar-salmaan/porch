@@ -22,6 +22,9 @@ import kotlinx.serialization.json.JsonPrimitive
  * Every call the app makes to the database. Screens never talk to Supabase
  * directly, so the rules for each action live in one place.
  */
+@kotlinx.serialization.Serializable
+data class IdOnly(val id: Long)
+
 object Repo {
     private val sb get() = Backend.client
     private val db get() = sb.postgrest
@@ -340,10 +343,56 @@ object Repo {
     suspend fun chatInfo(chatId: String): ChatInfo? =
         db.from("chats").select(Columns.raw("id, kind, name")) { filter { eq("id", chatId) } }.decodeList<ChatInfo>().firstOrNull()
 
-    suspend fun chatMembers(chatId: String): List<ChatMember> =
+    /** Members with nicknames and mute (falls back to the old columns until migration 005 is run). */
+    suspend fun chatMembers(chatId: String): List<ChatMember> = runCatching {
+        db.from("chat_members").select(Columns.raw("profile_id, role, last_read_id, nickname, muted_until, cleared_id, profile:profiles!chat_members_profile_id_fkey($MINI)")) {
+            filter { eq("chat_id", chatId) }
+        }.decodeList<ChatMember>()
+    }.getOrElse {
         db.from("chat_members").select(Columns.raw("profile_id, role, last_read_id, profile:profiles!chat_members_profile_id_fkey($MINI)")) {
             filter { eq("chat_id", chatId) }
         }.decodeList()
+    }
+
+    /** hours = null mutes until turned back on; unmute with [unmuteChat]. */
+    suspend fun muteChat(chatId: String, me: String, hours: Int?) {
+        val until = if (hours == null) "infinity" else java.time.Instant.now().plusSeconds(hours * 3600L).toString()
+        db.from("chat_members").update(buildJsonObject { put("muted_until", until) }) { filter { eq("chat_id", chatId); eq("profile_id", me) } }
+    }
+
+    suspend fun unmuteChat(chatId: String, me: String) {
+        db.from("chat_members").update(buildJsonObject { put("muted_until", kotlinx.serialization.json.JsonNull) }) {
+            filter { eq("chat_id", chatId); eq("profile_id", me) }
+        }
+    }
+
+    /** Marks everything read, or makes the newest message from someone else unread again. */
+    suspend fun setChatUnread(chatId: String, me: String, unread: Boolean) {
+        val newest = db.from("messages").select(Columns.raw("id")) {
+            filter { eq("chat_id", chatId); if (unread) neq("sender_id", me) }
+            order("id", Order.DESCENDING); limit(1)
+        }.decodeList<IdOnly>().firstOrNull()?.id ?: return
+        db.from("chat_members").update(buildJsonObject { put("last_read_id", if (unread) newest - 1 else newest) }) {
+            filter { eq("chat_id", chatId); eq("profile_id", me) }
+        }
+    }
+
+    /** Deletes a conversation for you only. */
+    suspend fun clearChat(chatId: String) { db.rpc("clear_chat", buildJsonObject { put("p_chat", chatId) }) }
+
+    suspend fun setNickname(chatId: String, profile: String, nickname: String?) {
+        db.rpc("set_chat_nickname", buildJsonObject { put("p_chat", chatId); put("p_profile", profile); put("p_nickname", nickname) })
+    }
+
+    suspend fun sendVoice(chatId: String, me: String, bytes: ByteArray, ms: Long, replyTo: Long? = null): Message {
+        val name = "$me/${System.currentTimeMillis()}-${(100000..999999).random()}.m4a"
+        sb.storage.from("voice").upload(name, bytes) { upsert = false; contentType = ContentType.parse("audio/mp4") }
+        val url = sb.storage.from("voice").publicUrl(name)
+        return db.from("messages").insert(buildJsonObject {
+            put("chat_id", chatId); put("sender_id", me); put("body", ""); put("audio_url", url); put("audio_ms", ms.coerceAtMost(600000))
+            if (replyTo != null) put("reply_to", replyTo)
+        }) { select() }.decodeSingle()
+    }
 
     suspend fun messages(chatId: String, beforeId: Long? = null, limit: Int = 40): List<Message> =
         db.from("messages").select {
