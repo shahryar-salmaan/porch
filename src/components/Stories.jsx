@@ -1,0 +1,336 @@
+import { useCallback, useEffect, useRef, useState } from 'react';
+import { supabase } from '../supabase.js';
+import { useApp } from '../lib/live.js';
+import { useT } from '../lib/i18n.jsx';
+import { uploadPhoto } from '../lib/util.js';
+import { Avatar } from './Bits.jsx';
+
+const STORY_MS = 5000;
+const COLORS = ['#d9692b', '#335577', '#2e9e5b', '#7b5cd6', '#c8412f', '#1f1d1a'];
+
+// The row of story rings at the top of the Feed.
+export default function StoriesRow() {
+  const { me, version, banned } = useApp();
+  const t = useT();
+  const [groups, setGroups] = useState([]);
+  const [viewing, setViewing] = useState(null); // index into groups
+  const [making, setMaking] = useState(false);
+
+  const load = useCallback(async () => {
+    const [{ data: stories }, { data: views }] = await Promise.all([
+      supabase
+        .from('stories')
+        .select('id, profile_id, image_url, text_body, bg, audience, created_at, author:profiles!stories_profile_id_fkey(id, username, display_name, avatar_url)')
+        .gt('expires_at', new Date().toISOString())
+        .order('created_at', { ascending: true })
+        .limit(300),
+      supabase.from('story_views').select('story_id').eq('viewer', me.id),
+    ]);
+    const seen = new Set((views || []).map((v) => v.story_id));
+    const byProfile = new Map();
+    for (const s of stories || []) {
+      if (!s.author) continue;
+      if (!byProfile.has(s.profile_id)) byProfile.set(s.profile_id, { profile: s.author, stories: [] });
+      byProfile.get(s.profile_id).stories.push({ ...s, seen: seen.has(s.id) || s.profile_id === me.id });
+    }
+    const mine = byProfile.get(me.id);
+    const others = [...byProfile.values()]
+      .filter((g) => g.profile.id !== me.id)
+      .map((g) => ({ ...g, unseen: g.stories.some((s) => !s.seen), latest: g.stories[g.stories.length - 1].created_at }))
+      .sort((a, b) => Number(b.unseen) - Number(a.unseen) || b.latest.localeCompare(a.latest));
+    setGroups(mine ? [{ ...mine, unseen: false }, ...others] : others);
+  }, [me.id]);
+
+  useEffect(() => {
+    load();
+  }, [load, version]);
+
+  const myGroup = groups[0]?.profile.id === me.id ? groups[0] : null;
+
+  return (
+    <>
+      <div className="stories-row">
+        <div className="story-item">
+          <button className={`story-ring ${myGroup ? 'seen' : 'none'}`} onClick={() => (myGroup ? setViewing(0) : !banned && setMaking(true))}>
+            <Avatar profile={{ ...me, id: null }} size={58} />
+          </button>
+          {!banned && <button className="story-add" aria-label={t('addStory')} onClick={() => setMaking(true)}>+</button>}
+          <span className="strip-name">{t('yourStory')}</span>
+        </div>
+        {groups.map((g, i) =>
+          g.profile.id === me.id ? null : (
+            <button key={g.profile.id} className="story-item" onClick={() => setViewing(i)}>
+              <span className={`story-ring ${g.unseen ? 'unseen' : 'seen'}`}>
+                <Avatar profile={{ ...g.profile, id: null }} size={58} />
+              </span>
+              <span className="strip-name">{g.profile.display_name.split(' ')[0]}</span>
+            </button>
+          ),
+        )}
+      </div>
+      {viewing !== null && groups[viewing] && (
+        <StoryViewer
+          groups={groups}
+          start={viewing}
+          onClose={() => {
+            setViewing(null);
+            load();
+          }}
+        />
+      )}
+      {making && <StoryMaker onClose={() => setMaking(false)} onPosted={load} />}
+    </>
+  );
+}
+
+function StoryViewer({ groups, start, onClose }) {
+  const { me } = useApp();
+  const t = useT();
+  const [gi, setGi] = useState(start);
+  const [si, setSi] = useState(() => Math.max(0, groups[start].stories.findIndex((s) => !s.seen)));
+  const [paused, setPaused] = useState(false);
+  const [reply, setReply] = useState('');
+  const [viewers, setViewers] = useState(null);
+  const [progress, setProgress] = useState(0);
+  const started = useRef(Date.now());
+
+  const group = groups[gi];
+  const story = group?.stories[si];
+  const mine = group?.profile.id === me.id;
+
+  const next = useCallback(() => {
+    if (si + 1 < group.stories.length) setSi(si + 1);
+    else if (gi + 1 < groups.length) {
+      setGi(gi + 1);
+      setSi(0);
+    } else onClose();
+  }, [si, gi, group, groups.length, onClose]);
+
+  const prev = () => {
+    if (si > 0) setSi(si - 1);
+    else if (gi > 0) {
+      setGi(gi - 1);
+      setSi(0);
+    }
+  };
+
+  // Mark as seen and reset the timer for each story.
+  useEffect(() => {
+    if (!story) return;
+    started.current = Date.now();
+    setProgress(0);
+    setViewers(null);
+    if (!mine && !story.seen) {
+      story.seen = true;
+      supabase.from('story_views').insert({ story_id: story.id, viewer: me.id }).then(() => {});
+    }
+  }, [story, mine, me.id]);
+
+  // Move on after 5 seconds, unless paused (typing a reply, looking at viewers).
+  useEffect(() => {
+    if (paused || viewers) return undefined;
+    started.current = Date.now() - progress * STORY_MS;
+    const timer = setInterval(() => {
+      const p = (Date.now() - started.current) / STORY_MS;
+      if (p >= 1) next();
+      else setProgress(p);
+    }, 80);
+    return () => clearInterval(timer);
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, [paused, viewers, next]);
+
+  async function showViewers() {
+    const { data } = await supabase
+      .from('story_views')
+      .select('viewed_at, viewer:profiles!story_views_viewer_fkey(id, username, display_name, avatar_url)')
+      .eq('story_id', story.id)
+      .order('viewed_at', { ascending: false });
+    setViewers(data || []);
+  }
+
+  async function remove() {
+    if (!window.confirm(t('confirmDeleteStory'))) return;
+    await supabase.from('stories').delete().eq('id', story.id);
+    onClose();
+  }
+
+  async function sendReply(e) {
+    e.preventDefault();
+    const text = reply.trim();
+    if (!text) return;
+    const { data: chatId, error } = await supabase.rpc('start_direct_chat', { p_other: group.profile.id });
+    if (error) return window.alert(/not_allowed/.test(error.message) ? t('cantMessage') : error.message);
+    const quote = story.text_body || t('photo');
+    const { error: err } = await supabase.from('messages').insert({
+      chat_id: chatId,
+      sender_id: me.id,
+      body: t('storyReplyText', { story: quote.slice(0, 60), reply: text }),
+    });
+    if (err) return window.alert(err.message);
+    setReply('');
+    setPaused(false);
+    window.alert(t('replySent'));
+  }
+
+  if (!story) return null;
+
+  return (
+    <div className="story-viewer" role="dialog" aria-label={t('stories')}>
+      <div className="story-bars">
+        {group.stories.map((s, i) => (
+          <span key={s.id} className="story-bar">
+            <span style={{ width: `${i < si ? 100 : i === si ? Math.min(100, progress * 100) : 0}%` }} />
+          </span>
+        ))}
+      </div>
+      <div className="story-top">
+        <Avatar profile={{ ...group.profile, id: null }} size={34} />
+        <a className="story-name" href={`#/u/${encodeURIComponent(group.profile.username)}`} onClick={onClose}>
+          {group.profile.display_name}
+        </a>
+        <span className="story-time">{t.ago(story.created_at)} · {story.audience === 'everyone' ? '🌍' : '👥'}</span>
+        <button className="story-close" aria-label={t('cancel')} onClick={onClose}>✕</button>
+      </div>
+
+      <div className="story-stage" style={story.image_url ? undefined : { background: story.bg }}>
+        {story.image_url && <img src={story.image_url} alt="" />}
+        {story.text_body && <p className={story.image_url ? 'story-caption' : 'story-text'}>{story.text_body}</p>}
+        <button className="story-tap left" aria-label={t('back')} onClick={prev} />
+        <button className="story-tap right" aria-label={t('next')} onClick={next} />
+      </div>
+
+      <div className="story-bottom">
+        {mine ? (
+          <div className="row between">
+            <button className="btn small" onClick={showViewers}>👁 {t('seenByCount')}</button>
+            <button className="btn small danger" onClick={remove}>{t('delete')}</button>
+          </div>
+        ) : (
+          <form className="row" onSubmit={sendReply}>
+            <input
+              className="grow"
+              placeholder={t('replyToStory', { name: group.profile.display_name.split(' ')[0] })}
+              value={reply}
+              onFocus={() => setPaused(true)}
+              onBlur={() => !reply && setPaused(false)}
+              onChange={(e) => setReply(e.target.value)}
+              maxLength={500}
+            />
+            <button className="btn primary" disabled={!reply.trim()}>{t('send')}</button>
+          </form>
+        )}
+      </div>
+
+      {viewers && (
+        <div className="sheet-backdrop" onClick={() => setViewers(null)}>
+          <div className="sheet card" onClick={(e) => e.stopPropagation()}>
+            <h3>{t('viewsCount', { n: viewers.length })}</h3>
+            {viewers.length === 0 && <p className="muted small">{t('noViewsYet')}</p>}
+            {viewers.map((v) => v.viewer && (
+              <div key={v.viewer.id} className="person">
+                <Avatar profile={{ ...v.viewer, id: null }} size={32} />
+                <span className="grow">{v.viewer.display_name}</span>
+                <span className="muted small">{t.ago(v.viewed_at)}</span>
+              </div>
+            ))}
+          </div>
+        </div>
+      )}
+    </div>
+  );
+}
+
+function StoryMaker({ onClose, onPosted }) {
+  const { me } = useApp();
+  const t = useT();
+  const [mode, setMode] = useState('photo');
+  const [file, setFile] = useState(null);
+  const [preview, setPreview] = useState(null);
+  const [text, setText] = useState('');
+  const [bg, setBg] = useState(COLORS[0]);
+  const [audience, setAudience] = useState(me.is_page ? 'everyone' : 'friends');
+  const [busy, setBusy] = useState(false);
+
+  useEffect(() => {
+    if (!file) return setPreview(null);
+    const url = URL.createObjectURL(file);
+    setPreview(url);
+    return () => URL.revokeObjectURL(url);
+  }, [file]);
+
+  const ready = mode === 'photo' ? Boolean(file) : text.trim().length > 0;
+
+  async function share() {
+    setBusy(true);
+    try {
+      const image_url = mode === 'photo' ? await uploadPhoto(me.id, file, 1280) : null;
+      const { error } = await supabase.from('stories').insert({
+        profile_id: me.id,
+        image_url,
+        text_body: text.trim().slice(0, 200),
+        bg,
+        audience,
+      });
+      if (error) throw error;
+      onPosted();
+      onClose();
+    } catch (err) {
+      window.alert(err.message || String(err));
+    } finally {
+      setBusy(false);
+    }
+  }
+
+  return (
+    <div className="sheet-backdrop" onClick={onClose}>
+      <div className="sheet card" onClick={(e) => e.stopPropagation()}>
+        <h3>{t('newStory')}</h3>
+        <div className="segmented">
+          <button type="button" className={mode === 'photo' ? 'on' : ''} onClick={() => setMode('photo')}>📷 {t('photoStory')}</button>
+          <button type="button" className={mode === 'text' ? 'on' : ''} onClick={() => setMode('text')}>Aa {t('textStory')}</button>
+        </div>
+        {mode === 'photo' ? (
+          <>
+            <input type="file" accept="image/*" onChange={(e) => setFile(e.target.files?.[0] || null)} />
+            {preview && <img className="story-preview" src={preview} alt="" />}
+            <input placeholder={t('addCaption')} value={text} maxLength={200} onChange={(e) => setText(e.target.value)} />
+          </>
+        ) : (
+          <>
+            <textarea
+              className="story-text-input"
+              style={{ background: bg }}
+              rows={4}
+              maxLength={200}
+              placeholder={t('storyTextPlaceholder')}
+              value={text}
+              onChange={(e) => setText(e.target.value)}
+            />
+            <div className="row">
+              {COLORS.map((c) => (
+                <button
+                  key={c}
+                  type="button"
+                  aria-label={c}
+                  className={`swatch ${bg === c ? 'on' : ''}`}
+                  style={{ background: c }}
+                  onClick={() => setBg(c)}
+                />
+              ))}
+            </div>
+          </>
+        )}
+        {!me.is_page && <div className="segmented">
+          <button type="button" className={audience === 'friends' ? 'on' : ''} onClick={() => setAudience('friends')}>👥 {t('vis_friends')}</button>
+          <button type="button" className={audience === 'everyone' ? 'on' : ''} onClick={() => setAudience('everyone')}>🌍 {t('vis_everyone')}</button>
+        </div>}
+        <div className="row between">
+          <button type="button" className="btn" onClick={onClose}>{t('cancel')}</button>
+          <button type="button" className="btn primary" disabled={!ready || busy} onClick={share}>
+            {busy ? t('posting') : t('shareStory')}
+          </button>
+        </div>
+      </div>
+    </div>
+  );
+}

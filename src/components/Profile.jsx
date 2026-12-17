@@ -1,0 +1,281 @@
+import { useCallback, useEffect, useState } from 'react';
+import { supabase } from '../supabase.js';
+import { useApp } from '../lib/live.js';
+import { useT } from '../lib/i18n.jsx';
+import { fetchBadges, uploadPhoto } from '../lib/util.js';
+import { acceptRequest, relationTo, removeFriendship, sendRequest } from '../lib/friends.js';
+import { Avatar, BadgeList, NameBadges, StatusLine } from './Bits.jsx';
+import { PostList } from './Feed.jsx';
+import { About, AboutEditor } from './ProfileAbout.jsx';
+import { PageAdmins } from './Pages.jsx';
+
+export default function Profile({ username }) {
+  const { me, rel, refreshRel, version, isAdmin } = useApp();
+  const t = useT();
+  const [profile, setProfile] = useState(undefined);
+  const [badges, setBadges] = useState([]);
+  const [blocked, setBlocked] = useState(false);
+  const [editing, setEditing] = useState(false);
+  const [counts, setCounts] = useState({ followers: 0, following: 0 });
+  const [following, setFollowing] = useState(false);
+
+  const load = useCallback(async () => {
+    const { data } = await supabase.from('profiles').select('*').eq('username', username).maybeSingle();
+    setProfile(data || null);
+    if (data) {
+      setBadges((await fetchBadges([data.id]))[data.id] || []);
+      const { data: b } = await supabase.from('blocks').select('blocked').eq('blocker', me.id).eq('blocked', data.id);
+      setBlocked((b || []).length > 0);
+      const [{ data: c }, { data: f }] = await Promise.all([
+        supabase.rpc('follow_counts', { p: data.id }),
+        supabase.from('follows').select('id').match({ follower: me.id, followee: data.id }),
+      ]);
+      if (c) setCounts(c);
+      setFollowing((f || []).length > 0);
+    }
+  }, [username, me.id]);
+
+  useEffect(() => {
+    load();
+  }, [load, version]);
+
+  if (profile === undefined) return <p className="muted center">{t('loading')}</p>;
+  if (profile === null) return <p className="muted center">{t('noUser')}</p>;
+
+  const isMe = profile.id === me.id;
+  const relation = relationTo(rel, profile.id);
+
+  async function act(fn) {
+    const { error } = await fn();
+    if (error) window.alert(error.message);
+    refreshRel();
+  }
+
+  async function startChat() {
+    const { data, error } = await supabase.rpc('start_direct_chat', { p_other: profile.id });
+    if (error) return window.alert(/not_allowed/.test(error.message) ? t('cantMessage') : error.message);
+    window.location.hash = `#/c/${data}`;
+  }
+
+  async function toggleFollow() {
+    const { error } = following
+      ? await supabase.from('follows').delete().match({ follower: me.id, followee: profile.id })
+      : await supabase.from('follows').insert({ follower: me.id, followee: profile.id });
+    if (error) window.alert(/row-level security/.test(error.message) ? t('cantFollow') : error.message);
+    load();
+  }
+
+  async function toggleBlock() {
+    if (blocked) {
+      await supabase.from('blocks').delete().match({ blocker: me.id, blocked: profile.id });
+    } else {
+      if (!window.confirm(t('confirmBlockProfile', { name: profile.display_name }))) return;
+      await supabase.from('blocks').insert({ blocker: me.id, blocked: profile.id });
+    }
+    refreshRel();
+    load();
+  }
+
+  return (
+    <>
+      <div className={`profile-cover ${profile.cover_url ? '' : 'empty'}`}>
+        {profile.cover_url && <img src={profile.cover_url} alt="" />}
+      </div>
+      <div className="card profile-head with-cover">
+        <Avatar profile={profile} size={92} />
+        <div className="grow">
+          <h2>
+            {profile.display_name} <NameBadges profile={profile} />
+          </h2>
+          <p className="muted">@{profile.username}{profile.is_page && profile.page_category ? ` · ${profile.page_category}` : ''}</p>
+          <p className="small follow-counts">
+            <strong>{t.num(counts.followers)}</strong> {counts.followers === 1 ? t('followerWord') : t('followersWord')} · <strong>{t.num(counts.following)}</strong> {t('followingWord')}
+          </p>
+          <StatusLine id={profile.id} />
+          {profile.bio && <p className="bio">{profile.bio}</p>}
+          <BadgeList badges={badges} />
+          <p className="small muted">{t('joined', { date: t.date(profile.created_at) })}</p>
+
+          <div className="row wrap">
+            {isMe && (
+              <button className="btn" onClick={() => setEditing(!editing)}>
+                {editing ? t('closeEditor') : t('editProfile')}
+              </button>
+            )}
+            {!isMe && !blocked && (
+              <button className="btn primary" onClick={startChat}>{t('message')}</button>
+            )}
+            {!isMe && !blocked && relation !== 'friends' && (
+              <button className={`btn ${following ? '' : 'primary'}`} onClick={toggleFollow}>
+                {following ? t('followingBtn') : t('follow')}
+              </button>
+            )}
+            {!isMe && !blocked && !profile.is_bot && !profile.is_page && !me.is_page && relation === 'none' && (
+              <button className="btn primary" onClick={() => act(() => sendRequest(me.id, profile.id))}>{t('addFriend')}</button>
+            )}
+            {!isMe && relation === 'sent' && (
+              <button className="btn" onClick={() => act(() => removeFriendship(me.id, profile.id))}>{t('cancelRequest')}</button>
+            )}
+            {!isMe && relation === 'received' && (
+              <>
+                <button className="btn primary" onClick={() => act(() => acceptRequest(me.id, profile.id))}>{t('acceptRequest')}</button>
+                <button className="btn" onClick={() => act(() => removeFriendship(me.id, profile.id))}>{t('decline')}</button>
+              </>
+            )}
+            {!isMe && relation === 'friends' && (
+              <button
+                className="btn"
+                onClick={() => window.confirm(t('confirmRemoveFriend')) && act(() => removeFriendship(me.id, profile.id))}
+              >
+                {t('friendsRemove')}
+              </button>
+            )}
+            {!isMe && (
+              <button className="btn ghost danger" onClick={toggleBlock}>{blocked ? t('unblock') : t('block')}</button>
+            )}
+          </div>
+        </div>
+      </div>
+
+      {isMe && editing && <EditProfile onSaved={() => setEditing(false)} />}
+      {isMe && editing && !profile.is_page && <AboutEditor />}
+      {isMe && profile.is_page && <PageAdmins page={profile} />}
+      {!blocked && <About profileId={profile.id} />}
+      {isAdmin && !isMe && <AdminTools profile={profile} onChanged={load} />}
+
+      <h3 className="section-title">{isMe ? t('yourPosts') : t('posts')}</h3>
+      {blocked ? <p className="muted center">{t('youBlocked')}</p> : <PostList authorId={profile.id} />}
+    </>
+  );
+}
+
+function EditProfile({ onSaved }) {
+  const { me, refreshMe } = useApp();
+  const t = useT();
+  const [form, setForm] = useState({ display_name: me.display_name, username: me.username, bio: me.bio });
+  const [photo, setPhoto] = useState(null);
+  const [cover, setCover] = useState(null);
+  const [busy, setBusy] = useState(false);
+  const [error, setError] = useState('');
+  const set = (k) => (e) => setForm({ ...form, [k]: e.target.value });
+
+  async function save(e) {
+    e.preventDefault();
+    setBusy(true);
+    setError('');
+    try {
+      const changes = {
+        display_name: form.display_name.trim(),
+        username: form.username.trim().toLowerCase(),
+        bio: form.bio.trim(),
+      };
+      if (photo) changes.avatar_url = await uploadPhoto(me.id, photo, 512);
+      if (cover) changes.cover_url = await uploadPhoto(me.id, cover, 1500);
+      const { error: err } = await supabase.from('profiles').update(changes).eq('id', me.id);
+      if (err) throw new Error(err.code === '23505' ? t('err_taken') : err.message);
+      await refreshMe();
+      // Username may have changed, so move to the new profile address.
+      window.location.hash = `#/u/${encodeURIComponent(changes.username)}`;
+      onSaved();
+    } catch (err) {
+      setError(err.message || String(err));
+    } finally {
+      setBusy(false);
+    }
+  }
+
+  return (
+    <form className="card form" onSubmit={save}>
+      <h3>{t('editProfile')}</h3>
+      <label>
+        {t('profilePhoto')}
+        <input type="file" accept="image/*" onChange={(e) => setPhoto(e.target.files?.[0] || null)} />
+      </label>
+      <label>
+        {t('coverPhoto')}
+        <input type="file" accept="image/*" onChange={(e) => setCover(e.target.files?.[0] || null)} />
+      </label>
+      <p className="small muted">{t('gifHint')}</p>
+      <label>
+        {t('name')}
+        <input value={form.display_name} onChange={set('display_name')} required maxLength={40} />
+      </label>
+      <label>
+        {t('username')}
+        <input
+          value={form.username}
+          onChange={set('username')}
+          required
+          pattern="[a-z0-9_]{3,20}"
+          title={t('usernameRule')}
+        />
+      </label>
+      <label>
+        {t('bio')} <span className="muted small">{t('charsLeft', { n: 160 - form.bio.length })}</span>
+        <textarea value={form.bio} onChange={set('bio')} maxLength={160} rows={3} />
+      </label>
+      {error && <p className="error">{error}</p>}
+      <button className="btn primary" disabled={busy}>{busy ? t('saving') : t('save')}</button>
+    </form>
+  );
+}
+
+// Admins only: verify, remove a tick, ban or unban the person behind this profile.
+function AdminTools({ profile, onChanged }) {
+  const t = useT();
+  const [banned, setBanned] = useState(null);
+  const [linked, setLinked] = useState([]);
+
+  const refresh = useCallback(async () => {
+    const [{ data: b }, { data: l }] = await Promise.all([
+      supabase.rpc('profile_is_banned', { p_profile: profile.id }),
+      supabase.rpc('linked_profiles', { p: profile.id }),
+    ]);
+    setBanned(Boolean(b));
+    setLinked((l || []).filter((x) => x.id !== profile.id));
+  }, [profile.id]);
+
+  useEffect(() => {
+    refresh();
+  }, [refresh]);
+
+  async function call(fn, args) {
+    const { error } = await supabase.rpc(fn, args);
+    if (error) window.alert(error.message);
+    refresh();
+    onChanged();
+  }
+
+  return (
+    <section className="card admin-tools">
+      <h3>{t('adminTools')}</h3>
+      {linked.length > 0 && (
+        <p className="linked">{t('samePerson', { list: linked.map((p) => `@${p.username}${p.is_main ? ' (main)' : ''}`).join(', ') })}</p>
+      )}
+      <div className="row wrap">
+        <select value={profile.verified || ''} onChange={(e) => call('set_verified', { p_profile: profile.id, p_kind: e.target.value || null })}>
+          <option value="">{t('noTick')}</option>
+          <option value="person">✔ {t('verified_person')}</option>
+          <option value="creator">✔ {t('verified_creator')}</option>
+          <option value="business">✔ {t('verified_business')}</option>
+          <option value="official">✔ {t('verified_official')}</option>
+        </select>
+        {banned === false && (
+          <button
+            className="btn small danger"
+            onClick={() => {
+              const reason = window.prompt(t('banPrompt'));
+              if (reason !== null) call('ban_profile_owner', { p_profile: profile.id, p_reason: reason });
+            }}
+          >
+            {t('ban')}
+          </button>
+        )}
+        {banned && (
+          <button className="btn small" onClick={() => call('unban_profile_owner', { p_profile: profile.id })}>{t('unban')}</button>
+        )}
+      </div>
+      {banned && <p className="error small">{t('isBanned')}</p>}
+    </section>
+  );
+}

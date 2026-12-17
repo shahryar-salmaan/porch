@@ -1,0 +1,711 @@
+import { Fragment, useCallback, useEffect, useMemo, useRef, useState } from 'react';
+import { supabase } from '../supabase.js';
+import { useApp } from '../lib/live.js';
+import { useT } from '../lib/i18n.jsx';
+import { uploadPhoto } from '../lib/util.js';
+import { Avatar, NameBadges } from './Bits.jsx';
+import ActiveStrip from './ActiveStrip.jsx';
+
+const PROFILE_FIELDS = 'id, username, display_name, avatar_url, is_bot, verified';
+const PAGE = 60;
+
+// "Typing…" signals. Everyone in a chat must join the SAME channel name to
+// hear each other, so there is one shared channel per chat, kept open for
+// the visit (closing and reopening the same name quickly can fail).
+const typingChannels = new Map();
+function typingChannel(chatId) {
+  if (!typingChannels.has(chatId)) {
+    const listeners = new Set();
+    const channel = supabase.channel(`typing:${chatId}`, { config: { broadcast: { self: false } } });
+    channel.on('broadcast', { event: 'typing' }, ({ payload }) => listeners.forEach((fn) => fn(payload)));
+    channel.subscribe();
+    typingChannels.set(chatId, { channel, listeners });
+  }
+  return typingChannels.get(chatId);
+}
+
+// ---------------------------------------------------------------- chat list
+
+export function ChatList() {
+  const { chatVersion } = useApp();
+  const t = useT();
+  const [chats, setChats] = useState(null);
+  const [mode, setMode] = useState(null); // null | 'direct' | 'group'
+
+  useEffect(() => {
+    supabase.rpc('my_chats').then(({ data }) => setChats(data || []));
+  }, [chatVersion]);
+
+  async function openDirect(person) {
+    const { data, error } = await supabase.rpc('start_direct_chat', { p_other: person.id });
+    if (error) return window.alert(/not_allowed/.test(error.message) ? t('cantMessage') : error.message);
+    window.location.hash = `#/c/${data}`;
+  }
+
+  return (
+    <>
+      <div className="row between chat-list-head">
+        <h2>{t('chats')}</h2>
+        <div className="row">
+          <button className="btn small" onClick={() => setMode(mode === 'direct' ? null : 'direct')}>{t('newChat')}</button>
+          <button className="btn small primary" onClick={() => setMode(mode === 'group' ? null : 'group')}>{t('newGroup')}</button>
+        </div>
+      </div>
+
+      <ActiveStrip />
+
+      {mode === 'direct' && (
+        <div className="card">
+          <PeoplePicker onPick={openDirect} />
+        </div>
+      )}
+      {mode === 'group' && <NewGroup onDone={() => setMode(null)} />}
+
+      {chats === null && <p className="muted center">{t('loading')}</p>}
+      {chats?.length === 0 && <p className="muted center empty">{t('noChats')}</p>}
+      {chats?.length > 0 && (
+        <div className="card chat-list">
+          {chats.map((c) => {
+            const title = c.kind === 'group' ? c.name : c.other_name || t('deletedUser');
+            const pic = c.kind === 'group'
+              ? { id: null, display_name: c.name, avatar_url: c.avatar_url }
+              : { id: c.other_id, display_name: c.other_name, avatar_url: c.other_avatar };
+            const preview = c.last_has_image && !c.last_body ? t('photo') : c.last_body || '';
+            return (
+              <a key={c.id} className={`chat-row ${Number(c.unread) > 0 ? 'unread' : ''}`} href={`#/c/${c.id}`}>
+                <Avatar profile={pic} size={46} />
+                <div className="grow">
+                  <div className="row between">
+                    <strong className="ellipsis">
+                      {title} {c.kind === 'direct' && <NameBadges profile={{ is_bot: c.other_is_bot, verified: c.other_verified }} />}
+                    </strong>
+                    <span className="muted small">{t.ago(c.last_message_at)}</span>
+                  </div>
+                  <div className="row between">
+                    <span className="muted small ellipsis">
+                      {c.kind === 'group' ? `${t('membersCount', { n: Number(c.member_count) })} · ` : ''}
+                      {preview}
+                    </span>
+                    {Number(c.unread) > 0 && <span className="count">{t.num(Number(c.unread))}</span>}
+                  </div>
+                </div>
+              </a>
+            );
+          })}
+        </div>
+      )}
+    </>
+  );
+}
+
+// Search for people (and bots) to chat with or add to a group.
+function PeoplePicker({ onPick, exclude = [], multi = false, picked = [] }) {
+  const { me } = useApp();
+  const t = useT();
+  const [query, setQuery] = useState('');
+  const [results, setResults] = useState([]);
+
+  useEffect(() => {
+    let alive = true;
+    const q = query.trim().toLowerCase().replace(/[%,()]/g, '');
+    const run = async () => {
+      let req = supabase.from('profiles').select(PROFILE_FIELDS).neq('id', me.id).order('display_name').limit(20);
+      if (q) req = req.or(`username.ilike.%${q}%,display_name.ilike.%${q}%`);
+      const { data } = await req;
+      if (alive) setResults((data || []).filter((p) => !exclude.includes(p.id)));
+    };
+    const timer = setTimeout(run, 250);
+    return () => {
+      alive = false;
+      clearTimeout(timer);
+    };
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, [query, me.id]);
+
+  return (
+    <div className="picker">
+      <input autoFocus placeholder={t('searchPeople')} value={query} onChange={(e) => setQuery(e.target.value)} />
+      <div className="picker-list">
+        {results.map((p) => {
+          const on = picked.includes(p.id);
+          return (
+            <button key={p.id} type="button" className={`picker-row ${on ? 'on' : ''}`} onClick={() => onPick(p)}>
+              <Avatar profile={p} size={32} />
+              <span className="grow">
+                {p.display_name} <NameBadges profile={p} /> <span className="muted small">@{p.username}</span>
+              </span>
+              {multi && <span>{on ? '✓' : '+'}</span>}
+            </button>
+          );
+        })}
+        {results.length === 0 && <p className="muted small">{t('noMatch')}</p>}
+      </div>
+    </div>
+  );
+}
+
+function NewGroup({ onDone }) {
+  const t = useT();
+  const [name, setName] = useState('');
+  const [members, setMembers] = useState([]);
+  const [busy, setBusy] = useState(false);
+
+  const toggle = (p) =>
+    setMembers((m) => (m.some((x) => x.id === p.id) ? m.filter((x) => x.id !== p.id) : [...m, p]));
+
+  async function create(e) {
+    e.preventDefault();
+    setBusy(true);
+    const { data, error } = await supabase.rpc('create_group', { p_name: name, p_members: members.map((m) => m.id) });
+    setBusy(false);
+    if (error) return window.alert(error.message);
+    onDone();
+    window.location.hash = `#/c/${data}`;
+  }
+
+  return (
+    <form className="card form" onSubmit={create}>
+      <label>
+        {t('groupName')}
+        <input value={name} onChange={(e) => setName(e.target.value)} required maxLength={60} />
+      </label>
+      {members.length > 0 && (
+        <p className="small">
+          {t('adding')}: {members.map((m) => m.display_name).join(', ')}
+        </p>
+      )}
+      <PeoplePicker multi picked={members.map((m) => m.id)} onPick={toggle} />
+      <p className="small muted">{t('groupAddHint')}</p>
+      <button className="btn primary" disabled={busy || !name.trim()}>{t('createGroup')}</button>
+    </form>
+  );
+}
+
+// ---------------------------------------------------------------- one chat
+
+export function ChatView({ chatId }) {
+  const { me, chatVersion, banned } = useApp();
+  const t = useT();
+  const [chat, setChat] = useState(undefined);
+  const [members, setMembers] = useState([]);
+  const [messages, setMessages] = useState([]);
+  const [hasMore, setHasMore] = useState(false);
+  const [replyTo, setReplyTo] = useState(null);
+  const [editing, setEditing] = useState(null);
+  const [typing, setTyping] = useState({});
+  const [showInfo, setShowInfo] = useState(false);
+  const bottomRef = useRef(null);
+
+  const [formerMembers, setFormerMembers] = useState({});
+  const memberById = useMemo(
+    () => ({ ...formerMembers, ...Object.fromEntries(members.map((m) => [m.profile.id, m])) }),
+    [members, formerMembers],
+  );
+  const byId = useMemo(() => Object.fromEntries(messages.map((m) => [m.id, m])), [messages]);
+  const mine = memberById[me.id];
+  const others = members.filter((m) => m.profile.id !== me.id);
+
+  // Messages from people who have left the group still show their name.
+  const missingIds = [...new Set(messages.map((m) => m.sender_id))]
+    .filter((id) => id && !members.some((m) => m.profile.id === id) && !formerMembers[id])
+    .sort()
+    .join(',');
+  useEffect(() => {
+    if (!missingIds || members.length === 0) return;
+    supabase
+      .from('profiles')
+      .select(PROFILE_FIELDS)
+      .in('id', missingIds.split(','))
+      .then(({ data }) => {
+        const add = {};
+        for (const p of data || []) add[p.id] = { profile: p, role: 'former', last_read_id: 0 };
+        setFormerMembers((f) => ({ ...f, ...add }));
+      });
+  }, [missingIds, members.length]);
+  const other = chat?.kind === 'direct' ? others[0]?.profile : null;
+
+  const loadMembers = useCallback(async () => {
+    const { data } = await supabase
+      .from('chat_members')
+      .select(`role, last_read_id, profile:profiles(${PROFILE_FIELDS})`)
+      .eq('chat_id', chatId);
+    setMembers((data || []).filter((m) => m.profile));
+  }, [chatId]);
+
+  // First load: chat, members and the newest messages.
+  useEffect(() => {
+    (async () => {
+      const { data } = await supabase.from('chats').select('id, kind, name, avatar_url').eq('id', chatId).maybeSingle();
+      setChat(data || null);
+      if (!data) return;
+      await loadMembers();
+      const { data: msgs } = await supabase
+        .from('messages')
+        .select('*')
+        .eq('chat_id', chatId)
+        .order('id', { ascending: false })
+        .limit(PAGE);
+      setMessages((msgs || []).reverse());
+      setHasMore((msgs || []).length === PAGE);
+      setTimeout(() => bottomRef.current?.scrollIntoView(), 50);
+    })();
+  }, [chatId, loadMembers]);
+
+  // Seen markers and member changes come through chatVersion.
+  useEffect(() => {
+    if (chat) loadMembers();
+  }, [chatVersion, chat, loadMembers]);
+
+  // Live: someone else typing.
+  useEffect(() => {
+    const tc = typingChannel(chatId);
+    const onTyping = (payload) => {
+      if (!payload?.id || payload.id === me.id) return;
+      setTyping((tp) => ({ ...tp, [payload.id]: Date.now() }));
+    };
+    tc.listeners.add(onTyping);
+    const sweep = setInterval(() => {
+      setTyping((tp) => Object.fromEntries(Object.entries(tp).filter(([, at]) => Date.now() - at < 4000)));
+    }, 1500);
+    return () => {
+      tc.listeners.delete(onTyping);
+      clearInterval(sweep);
+    };
+  }, [chatId, me.id]);
+
+  // Live: new and edited messages.
+  useEffect(() => {
+    const channel = supabase
+      .channel(`chat-${chatId}-${Math.random().toString(36).slice(2)}`)
+      .on('postgres_changes', { event: '*', schema: 'public', table: 'messages', filter: `chat_id=eq.${chatId}` }, (p) => {
+        if (!p.new?.id) return;
+        setMessages((list) => {
+          const i = list.findIndex((m) => m.id === p.new.id);
+          if (i >= 0) return list.map((m) => (m.id === p.new.id ? p.new : m));
+          return [...list, p.new].sort((a, b) => a.id - b.id);
+        });
+        setTyping((tp) => {
+          const c = { ...tp };
+          delete c[p.new.sender_id];
+          return c;
+        });
+      })
+      .subscribe();
+    return () => {
+      supabase.removeChannel(channel);
+    };
+  }, [chatId]);
+
+  // Mark everything on screen as seen, and keep the view at the bottom.
+  const newest = messages.length ? messages[messages.length - 1].id : 0;
+  useEffect(() => {
+    if (!newest || !mine || document.hidden) return;
+    if (newest > (mine.last_read_id || 0)) {
+      supabase
+        .from('chat_members')
+        .update({ last_read_id: newest })
+        .match({ chat_id: chatId, profile_id: me.id })
+        .then(() => {});
+    }
+    const box = bottomRef.current?.parentElement;
+    const nearBottom = !box || box.scrollHeight - box.scrollTop - box.clientHeight < 200;
+    if (nearBottom) bottomRef.current?.scrollIntoView({ behavior: 'smooth' });
+  }, [newest, mine, chatId, me.id]);
+
+  // Coming back to the app marks what's on screen as seen.
+  useEffect(() => {
+    const onVisible = () => {
+      if (document.hidden || !newest) return;
+      supabase.from('chat_members').update({ last_read_id: newest }).match({ chat_id: chatId, profile_id: me.id }).then(() => {});
+    };
+    document.addEventListener('visibilitychange', onVisible);
+    return () => document.removeEventListener('visibilitychange', onVisible);
+  }, [newest, chatId, me.id]);
+
+  async function loadEarlier() {
+    const oldest = messages[0]?.id;
+    const { data } = await supabase
+      .from('messages')
+      .select('*')
+      .eq('chat_id', chatId)
+      .lt('id', oldest)
+      .order('id', { ascending: false })
+      .limit(PAGE);
+    setMessages((list) => [...(data || []).reverse(), ...list]);
+    setHasMore((data || []).length === PAGE);
+  }
+
+  const lastTyping = useRef(0);
+  function sendTyping() {
+    if (Date.now() - lastTyping.current < 2000) return;
+    lastTyping.current = Date.now();
+    typingChannel(chatId).channel.send({ type: 'broadcast', event: 'typing', payload: { id: me.id } });
+  }
+
+  async function send({ body, file }) {
+    if (editing) {
+      const { error } = await supabase.from('messages').update({ body }).eq('id', editing.id);
+      if (error) return window.alert(error.message);
+      setEditing(null);
+      return;
+    }
+    const image_url = file ? await uploadPhoto(me.id, file) : null;
+    const { error } = await supabase
+      .from('messages')
+      .insert({ chat_id: chatId, sender_id: me.id, body, image_url, reply_to: replyTo?.id || null });
+    if (error) return window.alert(/row-level security/.test(error.message) ? t('cantSend') : error.message);
+    setReplyTo(null);
+  }
+
+  async function act(action, m) {
+    if (action === 'reply') setReplyTo(m);
+    if (action === 'edit') setEditing(m);
+    if (action === 'copy') navigator.clipboard?.writeText(m.body);
+    if (action === 'delete' && window.confirm(t('confirmDeleteMessage'))) {
+      await supabase.from('messages').update({ deleted_at: new Date().toISOString() }).eq('id', m.id);
+    }
+    if (action === 'report') {
+      const reason = window.prompt(t('reportPrompt'));
+      if (reason === null) return;
+      const { error } = await supabase.from('reports').insert({ reporter: me.id, message_id: m.id, reason: reason.slice(0, 300) });
+      window.alert(error ? error.message : t('reportThanks'));
+    }
+  }
+
+  if (chat === undefined) return <p className="muted center">{t('loading')}</p>;
+  if (chat === null) return <p className="muted center">{t('chatGone')}</p>;
+
+  // Seen markers: each other person's picture goes under the newest message they have seen.
+  const seenAt = {};
+  for (const m of others) {
+    const seen = [...messages].reverse().find((x) => x.id <= m.last_read_id);
+    if (seen) (seenAt[seen.id] ||= []).push(m.profile);
+  }
+  const typingNames = Object.keys(typing)
+    .map((id) => memberById[id]?.profile.display_name)
+    .filter(Boolean);
+
+  const title = chat.kind === 'group' ? chat.name : other?.display_name || t('deletedUser');
+
+  return (
+    <div className="chat">
+      <div className="chat-head">
+        <a className="icon-btn" href="#/chats" aria-label={t('back')}>←</a>
+        {chat.kind === 'direct' && other ? (
+          <a className="row grow" href={`#/u/${encodeURIComponent(other.username)}`}>
+            <Avatar profile={other} size={36} />
+            <span className="ellipsis">
+              <strong>{title}</strong> <NameBadges profile={other} />
+            </span>
+          </a>
+        ) : (
+          <button className="row grow plain" onClick={() => setShowInfo(!showInfo)}>
+            <Avatar profile={{ display_name: chat.name, avatar_url: chat.avatar_url }} size={36} />
+            <span className="ellipsis">
+              <strong>{title}</strong>
+              <span className="muted small"> · {t('membersCount', { n: members.length })}</span>
+            </span>
+          </button>
+        )}
+        <button className="icon-btn" aria-label={t('chatInfo')} onClick={() => setShowInfo(!showInfo)}>ⓘ</button>
+      </div>
+
+      {showInfo && <ChatInfo chat={chat} members={members} onChanged={loadMembers} onClose={() => setShowInfo(false)} />}
+
+      <div className="messages">
+        {hasMore && (
+          <button className="btn small ghost center-btn" onClick={loadEarlier}>{t('loadEarlier')}</button>
+        )}
+        {messages.length === 0 && <p className="muted center empty">{t('sayHi')}</p>}
+        {messages.map((m, i) => {
+          const prev = messages[i - 1];
+          const fromMe = m.sender_id === me.id;
+          const sender = memberById[m.sender_id]?.profile;
+          const firstOfRun = !prev || prev.sender_id !== m.sender_id || new Date(m.created_at) - new Date(prev.created_at) > 5 * 60000;
+          return (
+            <Fragment key={m.id}>
+              <Message
+                m={m}
+                fromMe={fromMe}
+                sender={sender}
+                showSender={chat.kind === 'group' && !fromMe && firstOfRun}
+                replied={m.reply_to ? byId[m.reply_to] : null}
+                repliedSender={m.reply_to ? memberById[byId[m.reply_to]?.sender_id]?.profile : null}
+                members={memberById}
+                onAction={act}
+              />
+              {seenAt[m.id] && (
+                <div className={`seen-by ${fromMe ? 'mine' : ''}`}>
+                  {seenAt[m.id].map((p) => (
+                    <span key={p.id} title={t('seenBy', { name: p.display_name })}>
+                      <Avatar profile={{ ...p, id: null }} size={16} />
+                    </span>
+                  ))}
+                </div>
+              )}
+            </Fragment>
+          );
+        })}
+        {typingNames.length > 0 && (
+          <p className="typing">{t('typing', { names: typingNames.join(', ') })}</p>
+        )}
+        <div ref={bottomRef} />
+      </div>
+
+      {banned ? (
+        <p className="muted center">{t('bannedNotice')}</p>
+      ) : (
+        <Composer
+          key={editing?.id || 'new'}
+          members={members.filter((x) => x.profile.id !== me.id).map((x) => x.profile)}
+          replyTo={replyTo}
+          replySender={replyTo ? memberById[replyTo.sender_id]?.profile : null}
+          editing={editing}
+          onCancel={() => {
+            setReplyTo(null);
+            setEditing(null);
+          }}
+          onTyping={sendTyping}
+          onSend={send}
+        />
+      )}
+    </div>
+  );
+}
+
+// Shows @mentions in bold.
+function Body({ text, members }) {
+  const names = new Set(Object.values(members).map((m) => m.profile.username));
+  return text.split(/(@[a-z0-9_]{3,20})/gi).map((part, i) =>
+    part.startsWith('@') && names.has(part.slice(1).toLowerCase()) ? (
+      <strong key={i} className="mention">{part}</strong>
+    ) : (
+      <Fragment key={i}>{part}</Fragment>
+    ),
+  );
+}
+
+function Message({ m, fromMe, sender, showSender, replied, repliedSender, members, onAction }) {
+  const t = useT();
+  const [menu, setMenu] = useState(false);
+  const deleted = Boolean(m.deleted_at);
+
+  return (
+    <div className={`msg-row ${fromMe ? 'mine' : ''}`}>
+      {!fromMe && <span className="msg-avatar">{showSender && sender ? <Avatar profile={sender} size={28} /> : null}</span>}
+      <div className="msg-col">
+        {showSender && (
+          <span className="msg-sender">
+            {sender?.display_name || t('deletedUser')} <NameBadges profile={sender} />
+          </span>
+        )}
+        <div className={`bubble ${deleted ? 'deleted' : ''}`} onClick={() => !deleted && setMenu(!menu)}>
+          {replied && (
+            <div className="quote">
+              <strong>{repliedSender?.display_name || ''}</strong>
+              <span>{replied.deleted_at ? t('messageDeleted') : replied.body || t('photo')}</span>
+            </div>
+          )}
+          {m.reply_to && !replied && <div className="quote">{t('earlierMessage')}</div>}
+          {deleted ? (
+            <em>{t('messageDeleted')}</em>
+          ) : (
+            <>
+              {m.image_url && <img className="msg-img" src={m.image_url} alt="" loading="lazy" />}
+              {m.body && <span className="msg-text"><Body text={m.body} members={members} /></span>}
+            </>
+          )}
+          <span className="msg-time">
+            {m.edited_at && !deleted ? `${t('edited')} · ` : ''}
+            {new Date(m.created_at).toLocaleTimeString([], { hour: 'numeric', minute: '2-digit' })}
+          </span>
+        </div>
+        {menu && (
+          <div className="msg-actions" onMouseLeave={() => setMenu(false)}>
+            <button onClick={() => { setMenu(false); onAction('reply', m); }}>{t('reply')}</button>
+            {m.body && <button onClick={() => { setMenu(false); onAction('copy', m); }}>{t('copy')}</button>}
+            {fromMe && m.body && <button onClick={() => { setMenu(false); onAction('edit', m); }}>{t('edit')}</button>}
+            {fromMe && <button onClick={() => { setMenu(false); onAction('delete', m); }}>{t('delete')}</button>}
+            {!fromMe && <button onClick={() => { setMenu(false); onAction('report', m); }}>{t('report')}</button>}
+          </div>
+        )}
+      </div>
+    </div>
+  );
+}
+
+function Composer({ members, replyTo, replySender, editing, onCancel, onTyping, onSend }) {
+  const t = useT();
+  const [text, setText] = useState(editing?.body || '');
+  const [file, setFile] = useState(null);
+  const [busy, setBusy] = useState(false);
+  const inputRef = useRef(null);
+
+  useEffect(() => {
+    if (replyTo || editing) inputRef.current?.focus();
+  }, [replyTo, editing]);
+
+  // @mention suggestions while typing a name
+  const match = /(^|\s)@([a-z0-9_]*)$/i.exec(text);
+  const suggestions = match
+    ? members.filter((p) => p.username.startsWith(match[2].toLowerCase()) || p.display_name.toLowerCase().startsWith(match[2].toLowerCase())).slice(0, 6)
+    : [];
+
+  function pickMention(p) {
+    setText(text.replace(/@([a-z0-9_]*)$/i, `@${p.username} `));
+    inputRef.current?.focus();
+  }
+
+  async function submit(e) {
+    e?.preventDefault();
+    const body = text.trim();
+    if ((!body && !file) || busy) return;
+    setBusy(true);
+    try {
+      await onSend({ body, file });
+      setText('');
+      setFile(null);
+    } catch (err) {
+      window.alert(err.message || String(err));
+    } finally {
+      setBusy(false);
+    }
+  }
+
+  return (
+    <form className="composer-bar" onSubmit={submit}>
+      {(replyTo || editing) && (
+        <div className="replying">
+          <span className="ellipsis">
+            {editing
+              ? t('editingMessage')
+              : `${t('replyingTo', { name: replySender?.display_name || '' })}: ${replyTo.body || t('photo')}`}
+          </span>
+          <button type="button" className="icon-btn small" onClick={onCancel} aria-label={t('cancel')}>✕</button>
+        </div>
+      )}
+      {file && (
+        <div className="replying">
+          <span>📷 {file.name}</span>
+          <button type="button" className="icon-btn small" onClick={() => setFile(null)} aria-label={t('removePhoto')}>✕</button>
+        </div>
+      )}
+      {suggestions.length > 0 && (
+        <div className="mention-list">
+          {suggestions.map((p) => (
+            <button type="button" key={p.id} onClick={() => pickMention(p)}>
+              <Avatar profile={{ ...p, id: null }} size={22} /> {p.display_name} <span className="muted small">@{p.username}</span>
+            </button>
+          ))}
+        </div>
+      )}
+      <div className="row">
+        {!editing && (
+          <label className="icon-btn" title={t('photo')}>
+            📷
+            <input type="file" accept="image/*" hidden onChange={(e) => setFile(e.target.files?.[0] || null)} />
+          </label>
+        )}
+        <textarea
+          ref={inputRef}
+          rows={1}
+          className="grow"
+          placeholder={t('typeMessage')}
+          value={text}
+          maxLength={4000}
+          onChange={(e) => {
+            setText(e.target.value);
+            onTyping();
+          }}
+          onKeyDown={(e) => {
+            if (e.key === 'Enter' && !e.shiftKey && window.matchMedia('(pointer: fine)').matches) submit(e);
+          }}
+        />
+        <button className="btn primary" disabled={busy || (!text.trim() && !file)}>
+          {editing ? t('save') : t('send')}
+        </button>
+      </div>
+    </form>
+  );
+}
+
+// ---------------------------------------------------------------- chat info
+
+function ChatInfo({ chat, members, onChanged, onClose }) {
+  const { me } = useApp();
+  const t = useT();
+  const [adding, setAdding] = useState(false);
+  const isGroupAdmin = chat.kind === 'group' && members.some((m) => m.profile.id === me.id && m.role === 'admin');
+
+  async function call(fn, args) {
+    const { error } = await supabase.rpc(fn, args);
+    if (error) window.alert(/not_allowed/.test(error.message) ? t('cantAdd') : error.message);
+    onChanged();
+  }
+
+  async function rename() {
+    const name = window.prompt(t('groupName'), chat.name);
+    if (!name || !name.trim() || name.trim() === chat.name) return;
+    const { error } = await supabase.rpc('rename_group', { p_chat: chat.id, p_name: name });
+    if (error) return window.alert(error.message);
+    window.location.reload();
+  }
+
+  async function leave() {
+    if (!window.confirm(chat.kind === 'group' ? t('confirmLeave') : t('confirmHideChat'))) return;
+    await supabase.rpc('leave_chat', { p_chat: chat.id });
+    window.location.hash = '#/chats';
+  }
+
+  return (
+    <div className="card chat-info">
+      <div className="row between">
+        <h3>{chat.kind === 'group' ? chat.name : t('chatInfo')}</h3>
+        <button className="icon-btn" onClick={onClose} aria-label={t('cancel')}>✕</button>
+      </div>
+      {chat.kind === 'group' && (
+        <>
+          <p className="small muted">{t('membersCount', { n: members.length })}</p>
+          {members.map((m) => (
+            <div key={m.profile.id} className="person">
+              <Avatar profile={m.profile} size={32} />
+              <div className="grow">
+                <a href={`#/u/${encodeURIComponent(m.profile.username)}`}>
+                  {m.profile.display_name} <NameBadges profile={m.profile} />
+                </a>
+                {m.role === 'admin' && <span className="pill small-pill">{t('groupAdmin')}</span>}
+              </div>
+              {isGroupAdmin && m.profile.id !== me.id && (
+                <div className="row">
+                  <button className="btn small" onClick={() => call('set_group_admin', { p_chat: chat.id, p_profile: m.profile.id, p_admin: m.role !== 'admin' })}>
+                    {m.role === 'admin' ? t('removeAdmin') : t('makeAdmin')}
+                  </button>
+                  <button className="btn small danger" onClick={() => window.confirm(t('confirmRemoveMember')) && call('remove_group_member', { p_chat: chat.id, p_profile: m.profile.id })}>
+                    {t('remove')}
+                  </button>
+                </div>
+              )}
+            </div>
+          ))}
+          {isGroupAdmin && (
+            <div className="row wrap">
+              <button className="btn small" onClick={() => setAdding(!adding)}>{t('addPeople')}</button>
+              <button className="btn small" onClick={rename}>{t('renameGroup')}</button>
+            </div>
+          )}
+          {adding && (
+            <PeoplePicker
+              exclude={members.map((m) => m.profile.id)}
+              onPick={(p) => call('add_group_member', { p_chat: chat.id, p_profile: p.id })}
+            />
+          )}
+        </>
+      )}
+      <div className="row wrap">
+        <button className="btn small danger" onClick={leave}>
+          {chat.kind === 'group' ? t('leaveGroup') : t('hideChat')}
+        </button>
+      </div>
+    </div>
+  );
+}

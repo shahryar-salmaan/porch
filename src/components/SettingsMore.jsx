@@ -1,0 +1,384 @@
+import { useCallback, useEffect, useState } from 'react';
+import { supabase } from '../supabase.js';
+import { useApp } from '../lib/live.js';
+import { useT } from '../lib/i18n.jsx';
+import { getTheme, setTheme } from '../lib/theme.js';
+import { Avatar, NameBadges } from './Bits.jsx';
+
+// ---------------------------------------------------------------- verification
+
+export function VerificationSection() {
+  const { me, version } = useApp();
+  const t = useT();
+  const [request, setRequest] = useState(undefined);
+  const [form, setForm] = useState({ kind: 'person', note: '', link: '' });
+  const [busy, setBusy] = useState(false);
+
+  const load = useCallback(async () => {
+    const { data } = await supabase
+      .from('verification_requests')
+      .select('id, kind, status, created_at')
+      .eq('profile_id', me.id)
+      .order('created_at', { ascending: false })
+      .limit(1);
+    setRequest(data?.[0] || null);
+  }, [me.id]);
+
+  useEffect(() => {
+    load();
+  }, [load, version]);
+
+  async function submit(e) {
+    e.preventDefault();
+    setBusy(true);
+    const { error } = await supabase.from('verification_requests').insert({
+      profile_id: me.id,
+      kind: form.kind,
+      note: form.note.trim().slice(0, 500),
+      link: form.link.trim().slice(0, 300),
+    });
+    setBusy(false);
+    if (error) return window.alert(error.message);
+    load();
+  }
+
+  if (request === undefined) return null;
+  return (
+    <section className="card form">
+      <h3>{t('verification')}</h3>
+      {me.verified ? (
+        <p>
+          <NameBadges profile={me} /> {t('youAreVerified', { kind: t(`verified_${me.verified}`) })}
+        </p>
+      ) : request?.status === 'pending' ? (
+        <p className="muted">{t('verificationPending')}</p>
+      ) : (
+        <form onSubmit={submit}>
+          <p className="small muted">{t('verificationHint')}</p>
+          {request?.status === 'declined' && <p className="small error">{t('verificationDeclined')}</p>}
+          <label>
+            {t('verifyAs')}
+            <select value={form.kind} onChange={(e) => setForm({ ...form, kind: e.target.value })}>
+              <option value="person">{t('verified_person')}</option>
+              <option value="creator">{t('verified_creator')}</option>
+              <option value="business">{t('verified_business')}</option>
+            </select>
+          </label>
+          <label>
+            {t('verifyNote')}
+            <textarea rows={2} maxLength={500} value={form.note} onChange={(e) => setForm({ ...form, note: e.target.value })} required />
+          </label>
+          <label>
+            {t('verifyLink')}
+            <input type="url" placeholder="https://" maxLength={300} value={form.link} onChange={(e) => setForm({ ...form, link: e.target.value })} />
+          </label>
+          <button className="btn primary" disabled={busy}>{t('requestVerification')}</button>
+        </form>
+      )}
+    </section>
+  );
+}
+
+// ---------------------------------------------------------------- devices
+
+function deviceName(ua = '') {
+  const os = /Android/i.test(ua) ? 'Android' : /iPhone|iPad/i.test(ua) ? 'iPhone / iPad' : /Windows/i.test(ua) ? 'Windows'
+    : /Mac OS/i.test(ua) ? 'Mac' : /Linux/i.test(ua) ? 'Linux' : '';
+  const app = /; wv\)/.test(ua) ? 'Porch app' : /Edg\//.test(ua) ? 'Edge' : /OPR\//.test(ua) ? 'Opera'
+    : /Firefox\//.test(ua) ? 'Firefox' : /Chrome\//.test(ua) ? 'Chrome' : /Safari\//.test(ua) ? 'Safari' : '';
+  return [app, os].filter(Boolean).join(' on ') || 'Unknown device';
+}
+
+export function DevicesSection() {
+  const t = useT();
+  const [sessions, setSessions] = useState(null);
+  const [error, setError] = useState('');
+
+  const load = useCallback(async () => {
+    const { data, error: err } = await supabase.rpc('my_sessions');
+    setError(err ? err.message : '');
+    setSessions(data || []);
+  }, []);
+
+  useEffect(() => {
+    load();
+  }, [load]);
+
+  async function logOut(s) {
+    if (!window.confirm(t('confirmLogOutDevice'))) return;
+    const { error } = await supabase.rpc('end_session', { p_session: s.id });
+    if (error) window.alert(error.message);
+    load();
+  }
+
+  async function logOutOthers() {
+    if (!window.confirm(t('confirmLogOutOthers'))) return;
+    const { error } = await supabase.auth.signOut({ scope: 'others' });
+    if (error) window.alert(error.message);
+    load();
+  }
+
+  return (
+    <section className="card">
+      <h3>{t('devices')}</h3>
+      <p className="small muted">{t('devicesHint')}</p>
+      {sessions === null && <p className="muted small">{t('loading')}</p>}
+      {error && <p className="error small">{error}</p>}
+      {sessions?.map((s) => (
+        <div key={s.id} className="person">
+          <span className="device-icon">{/Android|iPhone|iPad/i.test(s.user_agent || '') ? '📱' : '💻'}</span>
+          <div className="grow">
+            <strong>{deviceName(s.user_agent || '')}</strong>
+            {s.current && <span className="pill small-pill">{t('thisDevice')}</span>}
+            <div className="small muted">
+              {t('signedInOn', { date: t.date(s.created_at) })} · {t('lastActive', { time: t.ago(s.last_active) })}
+              {s.ip ? ` · ${s.ip}` : ''}
+            </div>
+          </div>
+          {!s.current && <button className="btn small" onClick={() => logOut(s)}>{t('logOut')}</button>}
+        </div>
+      ))}
+      {sessions?.length > 1 && (
+        <button className="btn small danger" onClick={logOutOthers}>{t('logOutOthers')}</button>
+      )}
+    </section>
+  );
+}
+
+// ---------------------------------------------------------------- appearance
+
+export function AppearanceSection() {
+  const t = useT();
+  const [theme, setLocal] = useState(getTheme());
+  const choose = (v) => {
+    setTheme(v);
+    setLocal(v);
+  };
+  return (
+    <section className="card">
+      <h3>{t('appearance')}</h3>
+      <div className="segmented">
+        {['auto', 'light', 'dark'].map((v) => (
+          <button key={v} type="button" className={theme === v ? 'on' : ''} onClick={() => choose(v)}>
+            {t(`theme_${v}`)}
+          </button>
+        ))}
+      </div>
+    </section>
+  );
+}
+
+// ---------------------------------------------------------------- account
+
+export function AccountDetailsSection() {
+  const { accountId, profiles } = useApp();
+  const t = useT();
+  const [email, setEmail] = useState('');
+  const [currentEmail, setCurrentEmail] = useState('');
+  const [password, setPassword] = useState('');
+  const [note, setNote] = useState('');
+
+  useEffect(() => {
+    supabase.auth.getUser().then(({ data }) => setCurrentEmail(data.user?.email || ''));
+  }, []);
+
+  async function changeEmail(e) {
+    e.preventDefault();
+    const { error } = await supabase.auth.updateUser({ email: email.trim() });
+    setNote(error ? error.message : t('emailChangeSent'));
+    if (!error) setEmail('');
+  }
+
+  async function changePassword(e) {
+    e.preventDefault();
+    if (password.length < 8) return setNote(t('pwShort'));
+    const { error } = await supabase.auth.updateUser({ password });
+    setNote(error ? error.message : t('passwordChanged'));
+    if (!error) setPassword('');
+  }
+
+  // Everything your profiles posted, liked, commented and sent, as a JSON file.
+  async function download() {
+    const ids = profiles.map((p) => p.id);
+    const [posts, comments, likes, reposts, messages, friends] = await Promise.all([
+      supabase.from('posts').select('*').in('author_id', ids),
+      supabase.from('comments').select('*').in('author_id', ids),
+      supabase.from('likes').select('*').in('user_id', ids),
+      supabase.from('reposts').select('*').in('profile_id', ids),
+      supabase.from('messages').select('id, chat_id, sender_id, body, image_url, created_at').in('sender_id', ids),
+      supabase.from('friendships').select('*'),
+    ]);
+    const data = {
+      exported_at: new Date().toISOString(),
+      account: { id: accountId, email: currentEmail },
+      profiles,
+      posts: posts.data,
+      comments: comments.data,
+      likes: likes.data,
+      reposts: reposts.data,
+      messages_sent: messages.data,
+      friendships: friends.data,
+    };
+    const blob = new Blob([JSON.stringify(data, null, 2)], { type: 'application/json' });
+    const a = document.createElement('a');
+    a.href = URL.createObjectURL(blob);
+    a.download = `porch-data-${new Date().toISOString().slice(0, 10)}.json`;
+    a.click();
+    URL.revokeObjectURL(a.href);
+  }
+
+  return (
+    <section className="card form">
+      <h3>{t('loginDetails')}</h3>
+      <p className="small muted">{t('currentEmail', { email: currentEmail })}</p>
+      <form className="row wrap" onSubmit={changeEmail}>
+        <input type="email" placeholder={t('newEmail')} value={email} onChange={(e) => setEmail(e.target.value)} required />
+        <button className="btn small">{t('changeEmail')}</button>
+      </form>
+      <form className="row wrap" onSubmit={changePassword}>
+        <input type="password" placeholder={t('newPasswordLabel')} value={password} onChange={(e) => setPassword(e.target.value)} autoComplete="new-password" required />
+        <button className="btn small">{t('changePassword')}</button>
+      </form>
+      {note && <p className="notice small">{note}</p>}
+      <div className="row wrap">
+        <button type="button" className="btn small" onClick={download}>{t('downloadData')}</button>
+      </div>
+    </section>
+  );
+}
+
+// ---------------------------------------------------------------- developer (bots)
+
+const ACCESS_LABEL = { no: 'accessNo', requested: 'accessRequested', yes: 'accessYes', declined: 'accessDeclined' };
+
+export function DeveloperSection() {
+  const t = useT();
+  const { accountId } = useApp();
+  const [bots, setBots] = useState(null);
+  const [form, setForm] = useState({ name: '', username: '' });
+  const [newKey, setNewKey] = useState(null);
+  const [open, setOpen] = useState(false);
+
+  const load = useCallback(async () => {
+    const { data } = await supabase
+      .from('bots')
+      .select('profile_id, can_post, can_read, created_at, profile:profiles(id, username, display_name, avatar_url, bio, is_bot)')
+      .eq('owner_id', accountId)
+      .order('created_at');
+    setBots((data || []).filter((b) => b.profile));
+  }, [accountId]);
+
+  useEffect(() => {
+    if (open) load();
+  }, [open, load]);
+
+  async function create(e) {
+    e.preventDefault();
+    const { data, error } = await supabase.rpc('create_bot', { p_username: form.username.trim().toLowerCase(), p_display_name: form.name });
+    if (error) {
+      const code = ['limit', 'bad_username', 'taken'].find((c) => error.message.includes(c));
+      return window.alert(code ? t(`bot_err_${code}`) : error.message);
+    }
+    setNewKey({ username: form.username.trim().toLowerCase(), key: data.key });
+    setForm({ name: '', username: '' });
+    load();
+  }
+
+  async function rotate(b) {
+    if (!window.confirm(t('confirmNewKey'))) return;
+    const { data, error } = await supabase.rpc('new_bot_secret', { p_bot: b.profile_id });
+    if (error) return window.alert(error.message);
+    setNewKey({ username: b.profile.username, key: data });
+  }
+
+  async function ask(b, what) {
+    const note = window.prompt(t('accessWhy'));
+    if (note === null) return;
+    const { error } = await supabase.rpc('request_bot_access', { p_bot: b.profile_id, p_what: what, p_note: note });
+    if (error) window.alert(error.message);
+    load();
+  }
+
+  async function remove(b) {
+    if (window.prompt(t('confirmDeleteBot', { username: b.profile.username })) !== b.profile.username) return;
+    const { error } = await supabase.rpc('delete_bot', { p_bot: b.profile_id });
+    if (error) window.alert(error.message);
+    load();
+  }
+
+  async function edit(b) {
+    const name = window.prompt(t('name'), b.profile.display_name);
+    if (name === null) return;
+    const bio = window.prompt(t('bio'), b.profile.bio || '');
+    if (bio === null) return;
+    const { error } = await supabase.rpc('update_bot', { p_bot: b.profile_id, p_display_name: name, p_bio: bio, p_avatar_url: null });
+    if (error) window.alert(error.message);
+    load();
+  }
+
+  return (
+    <section className="card form">
+      <div className="row between">
+        <h3>{t('developer')}</h3>
+        <button type="button" className="btn small" onClick={() => setOpen(!open)}>{open ? t('hide') : t('show')}</button>
+      </div>
+      <p className="small muted">{t('developerHint')}</p>
+      {open && (
+        <>
+          {newKey && (
+            <div className="key-box">
+              <p><strong>{t('botKeyFor', { username: newKey.username })}</strong></p>
+              <code className="key">{newKey.key}</code>
+              <p className="small error">{t('botKeyOnce')}</p>
+              <div className="row">
+                <button type="button" className="btn small" onClick={() => navigator.clipboard?.writeText(newKey.key)}>{t('copy')}</button>
+                <button type="button" className="btn small" onClick={() => setNewKey(null)}>{t('done')}</button>
+              </div>
+            </div>
+          )}
+          {bots === null && <p className="muted small">{t('loading')}</p>}
+          {bots?.map((b) => (
+            <div key={b.profile_id} className="person bot-row">
+              <Avatar profile={{ ...b.profile, id: null }} size={36} />
+              <div className="grow">
+                <a href={`#/u/${b.profile.username}`}>
+                  <strong>{b.profile.display_name}</strong> <NameBadges profile={b.profile} />
+                </a>
+                <div className="small muted">@{b.profile.username}</div>
+                <div className="small">
+                  {t('chatAccess')} · {t('postAccess')}: {t(ACCESS_LABEL[b.can_post])} · {t('readAccess')}: {t(ACCESS_LABEL[b.can_read])}
+                </div>
+                <div className="row wrap">
+                  {['no', 'declined'].includes(b.can_post) && <button type="button" className="btn small" onClick={() => ask(b, 'post')}>{t('askPost')}</button>}
+                  {['no', 'declined'].includes(b.can_read) && <button type="button" className="btn small" onClick={() => ask(b, 'read')}>{t('askRead')}</button>}
+                  <button type="button" className="btn small" onClick={() => edit(b)}>{t('editProfile')}</button>
+                  <button type="button" className="btn small" onClick={() => rotate(b)}>{t('newKey')}</button>
+                  <button type="button" className="btn small danger" onClick={() => remove(b)}>{t('delete')}</button>
+                </div>
+              </div>
+            </div>
+          ))}
+          {bots && bots.length < 3 && (
+            <form className="new-profile" onSubmit={create}>
+              <h4>{t('newBot')}</h4>
+              <div className="row wrap">
+                <input placeholder={t('name')} value={form.name} onChange={(e) => setForm({ ...form, name: e.target.value })} required maxLength={40} />
+                <input
+                  placeholder="something_bot"
+                  value={form.username}
+                  onChange={(e) => setForm({ ...form, username: e.target.value })}
+                  required
+                  pattern="[a-z0-9_]{0,17}bot"
+                  title={t('botUsernameRule')}
+                  autoCapitalize="none"
+                />
+                <button className="btn primary">{t('create')}</button>
+              </div>
+            </form>
+          )}
+          <p className="small muted">{t('botGuide')}</p>
+        </>
+      )}
+    </section>
+  );
+}

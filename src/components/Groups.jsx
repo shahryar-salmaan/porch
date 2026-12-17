@@ -1,0 +1,342 @@
+import { useCallback, useEffect, useState } from 'react';
+import { supabase } from '../supabase.js';
+import { useApp } from '../lib/live.js';
+import { useT } from '../lib/i18n.jsx';
+import { uploadPhoto } from '../lib/util.js';
+import { Avatar, NameBadges } from './Bits.jsx';
+import { Composer, PostList } from './Feed.jsx';
+import { ExploreTabs } from './People.jsx';
+
+const slugify = (s) => s.toLowerCase().normalize('NFKD').replace(/[^a-z0-9]+/g, '-').replace(/^-+|-+$/g, '').slice(0, 40);
+
+// ---------------------------------------------------------------- list
+
+export function GroupsList() {
+  const { version, me } = useApp();
+  const t = useT();
+  const [mine, setMine] = useState(null);
+  const [all, setAll] = useState([]);
+  const [query, setQuery] = useState('');
+  const [creating, setCreating] = useState(false);
+
+  useEffect(() => {
+    supabase.rpc('my_communities').then(({ data }) => setMine(data || []));
+  }, [version, me.id]);
+
+  useEffect(() => {
+    const q = query.trim().replace(/[%,()]/g, '');
+    let req = supabase.from('communities').select('id, slug, name, description, privacy, cover_url').order('created_at', { ascending: false }).limit(40);
+    if (q) req = req.ilike('name', `%${q}%`);
+    const timer = setTimeout(() => req.then(({ data }) => setAll(data || [])), 250);
+    return () => clearTimeout(timer);
+  }, [query, version]);
+
+  const mineIds = new Set((mine || []).map((g) => g.id));
+
+  return (
+    <>
+      <ExploreTabs active="groups" />
+      <div className="row between section-title">
+        <h3>{t('yourGroups')}</h3>
+        {!me.is_page && <button className="btn small primary" onClick={() => setCreating(!creating)}>{t('newGroupCommunity')}</button>}
+      </div>
+      {creating && <NewCommunity />}
+      {mine?.length === 0 && <p className="muted small">{t('noGroupsYet')}</p>}
+      {mine?.map((g) => <GroupRow key={g.id} g={g} extra={g.status === 'requested' ? t('requested') : g.role !== 'member' ? t(`role_${g.role}`) : null} />)}
+
+      <h3 className="section-title">{t('discoverGroups')}</h3>
+      <input placeholder={t('searchGroups')} value={query} onChange={(e) => setQuery(e.target.value)} />
+      <div className="group-grid">
+        {all.filter((g) => !mineIds.has(g.id)).map((g) => <GroupRow key={g.id} g={g} />)}
+      </div>
+    </>
+  );
+}
+
+function GroupRow({ g, extra }) {
+  const t = useT();
+  return (
+    <a className="card group-row" href={`#/g/${g.slug}`}>
+      <span className="group-thumb" style={g.cover_url ? { backgroundImage: `url(${g.cover_url})` } : undefined}>
+        {!g.cover_url && g.name.charAt(0).toUpperCase()}
+      </span>
+      <span className="grow">
+        <strong>{g.name}</strong>
+        <span className="small muted">
+          {' '}· {g.privacy === 'private' ? `🔒 ${t('privateGroup')}` : `🌍 ${t('publicGroup')}`}
+          {g.members !== undefined ? ` · ${t('membersCount', { n: Number(g.members) })}` : ''}
+        </span>
+        {g.description && <span className="small muted block ellipsis">{g.description}</span>}
+      </span>
+      {extra && <span className="pill small-pill">{extra}</span>}
+    </a>
+  );
+}
+
+function NewCommunity() {
+  const t = useT();
+  const [form, setForm] = useState({ name: '', slug: '', description: '', privacy: 'public' });
+  const [busy, setBusy] = useState(false);
+  const slug = form.slug || slugify(form.name);
+
+  async function create(e) {
+    e.preventDefault();
+    setBusy(true);
+    const { error } = await supabase.rpc('create_community', {
+      p_slug: slug, p_name: form.name, p_description: form.description, p_privacy: form.privacy,
+    });
+    setBusy(false);
+    if (error) {
+      const msg = /taken|unique/.test(error.message) ? t('groupAddressTaken') : /limit/.test(error.message) ? t('groupLimit') : error.message;
+      return window.alert(msg);
+    }
+    window.location.hash = `#/g/${slug}`;
+  }
+
+  return (
+    <form className="card form" onSubmit={create}>
+      <label>{t('groupName')}<input value={form.name} onChange={(e) => setForm({ ...form, name: e.target.value })} required maxLength={60} /></label>
+      <label>
+        {t('groupAddress')}
+        <input value={slug} onChange={(e) => setForm({ ...form, slug: slugify(e.target.value) })} pattern="[a-z0-9\-]{3,40}" required />
+        <span className="small muted">porch/#/g/{slug || '…'}</span>
+      </label>
+      <label>{t('groupDescription')}<textarea rows={2} maxLength={500} value={form.description} onChange={(e) => setForm({ ...form, description: e.target.value })} /></label>
+      <div className="segmented">
+        <button type="button" className={form.privacy === 'public' ? 'on' : ''} onClick={() => setForm({ ...form, privacy: 'public' })}>🌍 {t('publicGroup')}</button>
+        <button type="button" className={form.privacy === 'private' ? 'on' : ''} onClick={() => setForm({ ...form, privacy: 'private' })}>🔒 {t('privateGroup')}</button>
+      </div>
+      <p className="small muted">{form.privacy === 'public' ? t('publicGroupHint') : t('privateGroupHint')}</p>
+      <button className="btn primary" disabled={busy || !form.name.trim()}>{t('createGroup')}</button>
+    </form>
+  );
+}
+
+// ---------------------------------------------------------------- one group
+
+export function GroupView({ slug }) {
+  const { me, version, banned } = useApp();
+  const t = useT();
+  const [group, setGroup] = useState(undefined);
+  const [membership, setMembership] = useState(null); // { role, status } or null
+  const [count, setCount] = useState(0);
+  const [tab, setTab] = useState('posts');
+
+  const load = useCallback(async () => {
+    const { data: g } = await supabase.from('communities').select('*').eq('slug', slug).maybeSingle();
+    setGroup(g || null);
+    if (!g) return;
+    const [{ data: m }, { data: c }] = await Promise.all([
+      supabase.from('community_members').select('role, status').match({ community_id: g.id, profile_id: me.id }).maybeSingle(),
+      supabase.rpc('community_member_count', { p_id: g.id }),
+    ]);
+    setMembership(m || null);
+    setCount(Number(c || 0));
+  }, [slug, me.id]);
+
+  useEffect(() => {
+    load();
+  }, [load, version]);
+
+  if (group === undefined) return <p className="muted center">{t('loading')}</p>;
+  if (group === null) return <p className="muted center">{t('groupGone')}</p>;
+
+  const member = membership?.status === 'member';
+  const mod = member && ['admin', 'moderator'].includes(membership.role);
+  const admin = member && membership.role === 'admin';
+  const canSee = group.privacy === 'public' || member;
+
+  async function join() {
+    const { data, error } = await supabase.rpc('join_community', { p_id: group.id });
+    if (error) return window.alert(error.message);
+    if (data === 'requested') window.alert(t('requestSent'));
+    load();
+  }
+
+  async function leave() {
+    if (!window.confirm(membership?.status === 'requested' ? t('cancelJoinRequest') : t('confirmLeaveGroup'))) return;
+    const { error } = await supabase.rpc('leave_community', { p_id: group.id });
+    if (error) return window.alert(/someone else admin/.test(error.message) ? t('makeAdminFirst') : error.message);
+    load();
+  }
+
+  const tabs = [['posts', t('posts')], ['members', t('membersTab')]];
+  if (mod) tabs.push(['requests', t('requestsTab')]);
+  if (admin) tabs.push(['settings', t('settings')]);
+
+  return (
+    <>
+      <div className={`profile-cover ${group.cover_url ? '' : 'empty'}`}>
+        {group.cover_url && <img src={group.cover_url} alt="" />}
+      </div>
+      <div className="card group-head">
+        <h2>{group.name}</h2>
+        <p className="small muted">
+          {group.privacy === 'private' ? `🔒 ${t('privateGroup')}` : `🌍 ${t('publicGroup')}`} · {t('membersCount', { n: count })}
+        </p>
+        {group.description && <p className="bio">{group.description}</p>}
+        <div className="row wrap">
+          {!membership && !banned && !me.is_page && <button className="btn primary" onClick={join}>{group.privacy === 'private' ? t('askToJoin') : t('joinGroup')}</button>}
+          {membership?.status === 'requested' && <button className="btn" onClick={leave}>{t('requested')} · {t('cancel')}</button>}
+          {member && <button className="btn" onClick={leave}>{t('leaveGroup')}</button>}
+          {member && membership.role !== 'member' && <span className="pill">{t(`role_${membership.role}`)}</span>}
+        </div>
+      </div>
+
+      <div className="segmented">
+        {tabs.map(([k, label]) => (
+          <button key={k} className={tab === k ? 'on' : ''} onClick={() => setTab(k)}>{label}</button>
+        ))}
+      </div>
+
+      {tab === 'posts' && (
+        canSee ? (
+          <>
+            {member && !banned && <Composer communityId={group.id} />}
+            <PostList communityId={group.id} canModerate={mod} />
+          </>
+        ) : (
+          <p className="muted center empty">🔒 {t('privateGroupLocked')}</p>
+        )
+      )}
+      {tab === 'members' && (canSee ? <Members group={group} myRole={member ? membership.role : null} onChanged={load} /> : <p className="muted center empty">🔒 {t('privateGroupLocked')}</p>)}
+      {tab === 'requests' && mod && <Requests group={group} onChanged={load} />}
+      {tab === 'settings' && admin && <GroupSettings group={group} onSaved={load} />}
+    </>
+  );
+}
+
+function Members({ group, myRole, onChanged }) {
+  const { me, version } = useApp();
+  const t = useT();
+  const [members, setMembers] = useState(null);
+
+  const load = useCallback(async () => {
+    const { data } = await supabase
+      .from('community_members')
+      .select('role, joined_at, profile:profiles(id, username, display_name, avatar_url, verified, is_bot)')
+      .eq('community_id', group.id)
+      .eq('status', 'member')
+      .order('joined_at');
+    const order = { admin: 0, moderator: 1, member: 2 };
+    setMembers((data || []).filter((m) => m.profile).sort((a, b) => order[a.role] - order[b.role]));
+  }, [group.id]);
+
+  useEffect(() => {
+    load();
+  }, [load, version]);
+
+  async function call(fn, args) {
+    const { error } = await supabase.rpc(fn, args);
+    if (error) window.alert(error.message);
+    load();
+    onChanged();
+  }
+
+  return (
+    <section className="card">
+      {members === null && <p className="muted small">{t('loading')}</p>}
+      {members?.map((m) => (
+        <div key={m.profile.id} className="person">
+          <Avatar profile={m.profile} size={36} />
+          <div className="grow">
+            <a href={`#/u/${encodeURIComponent(m.profile.username)}`}>{m.profile.display_name} <NameBadges profile={m.profile} /></a>
+            {m.role !== 'member' && <span className="pill small-pill">{t(`role_${m.role}`)}</span>}
+          </div>
+          {m.profile.id !== me.id && myRole === 'admin' && (
+            <select value={m.role} onChange={(e) => call('set_member_role', { p_id: group.id, p_profile: m.profile.id, p_role: e.target.value })}>
+              <option value="member">{t('role_member')}</option>
+              <option value="moderator">{t('role_moderator')}</option>
+              <option value="admin">{t('role_admin')}</option>
+            </select>
+          )}
+          {m.profile.id !== me.id && (myRole === 'admin' || (myRole === 'moderator' && m.role === 'member')) && (
+            <button className="btn small danger" onClick={() => window.confirm(t('confirmRemoveMember')) && call('remove_member', { p_id: group.id, p_profile: m.profile.id })}>
+              {t('remove')}
+            </button>
+          )}
+        </div>
+      ))}
+    </section>
+  );
+}
+
+function Requests({ group, onChanged }) {
+  const { version } = useApp();
+  const t = useT();
+  const [items, setItems] = useState(null);
+
+  const load = useCallback(async () => {
+    const { data } = await supabase
+      .from('community_members')
+      .select('joined_at, profile:profiles(id, username, display_name, avatar_url, verified)')
+      .eq('community_id', group.id)
+      .eq('status', 'requested')
+      .order('joined_at');
+    setItems((data || []).filter((m) => m.profile));
+  }, [group.id]);
+
+  useEffect(() => {
+    load();
+  }, [load, version]);
+
+  async function decide(p, approve) {
+    const { error } = await supabase.rpc('approve_member', { p_id: group.id, p_profile: p.id, p_approve: approve });
+    if (error) window.alert(error.message);
+    load();
+    onChanged();
+  }
+
+  return (
+    <section className="card">
+      {items?.length === 0 && <p className="muted small">{t('nothingToReview')}</p>}
+      {items?.map((m) => (
+        <div key={m.profile.id} className="person">
+          <Avatar profile={m.profile} size={36} />
+          <a className="grow" href={`#/u/${encodeURIComponent(m.profile.username)}`}>{m.profile.display_name} <NameBadges profile={m.profile} /></a>
+          <button className="btn small primary" onClick={() => decide(m.profile, true)}>{t('approve')}</button>
+          <button className="btn small" onClick={() => decide(m.profile, false)}>{t('declineRequest')}</button>
+        </div>
+      ))}
+    </section>
+  );
+}
+
+function GroupSettings({ group, onSaved }) {
+  const { me } = useApp();
+  const t = useT();
+  const [form, setForm] = useState({ name: group.name, description: group.description, privacy: group.privacy });
+  const [cover, setCover] = useState(null);
+  const [busy, setBusy] = useState(false);
+
+  async function save(e) {
+    e.preventDefault();
+    setBusy(true);
+    try {
+      const cover_url = cover ? await uploadPhoto(me.id, cover, 1500) : null;
+      const { error } = await supabase.rpc('update_community', {
+        p_id: group.id, p_name: form.name, p_description: form.description, p_privacy: form.privacy, p_cover_url: cover_url,
+      });
+      if (error) throw error;
+      onSaved();
+      window.alert(t('saved'));
+    } catch (err) {
+      window.alert(err.message || String(err));
+    } finally {
+      setBusy(false);
+    }
+  }
+
+  return (
+    <form className="card form" onSubmit={save}>
+      <label>{t('groupName')}<input value={form.name} onChange={(e) => setForm({ ...form, name: e.target.value })} maxLength={60} required /></label>
+      <label>{t('groupDescription')}<textarea rows={3} maxLength={500} value={form.description} onChange={(e) => setForm({ ...form, description: e.target.value })} /></label>
+      <label>{t('coverPhoto')}<input type="file" accept="image/*" onChange={(e) => setCover(e.target.files?.[0] || null)} /></label>
+      <div className="segmented">
+        <button type="button" className={form.privacy === 'public' ? 'on' : ''} onClick={() => setForm({ ...form, privacy: 'public' })}>🌍 {t('publicGroup')}</button>
+        <button type="button" className={form.privacy === 'private' ? 'on' : ''} onClick={() => setForm({ ...form, privacy: 'private' })}>🔒 {t('privateGroup')}</button>
+      </div>
+      <button className="btn primary" disabled={busy}>{busy ? t('saving') : t('save')}</button>
+    </form>
+  );
+}

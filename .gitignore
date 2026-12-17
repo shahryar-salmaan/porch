@@ -1,0 +1,10 @@
+node_modules
+dist
+.env
+.env.local
+.DS_Store
+# The Android project is generated fresh by GitHub Actions on every build.
+android
+# Signing key files must never go on GitHub.
+*.keystore
+*.jks

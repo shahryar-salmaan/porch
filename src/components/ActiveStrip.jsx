@@ -1,0 +1,202 @@
+import { useCallback, useEffect, useState } from 'react';
+import { supabase } from '../supabase.js';
+import { useApp } from '../lib/live.js';
+import { useT } from '../lib/i18n.jsx';
+import { Avatar } from './Bits.jsx';
+
+const NOTE_MAX = 60;
+
+// The row at the top of Chats and the Feed: your note, then friends with
+// notes or who are active now. Like Messenger's active row + Instagram notes.
+export default function ActiveStrip() {
+  const { me, rel, version, statusOf, banned } = useApp();
+  const t = useT();
+  const [friends, setFriends] = useState([]);
+  const [notes, setNotes] = useState({});
+  const [open, setOpen] = useState(null); // { kind: 'mine' } | { kind: 'friend', profile }
+
+  const friendKey = [...rel.friends].sort().join(',');
+
+  const load = useCallback(async () => {
+    const ids = friendKey ? friendKey.split(',') : [];
+    const [{ data: people }, { data: noteRows }] = await Promise.all([
+      ids.length
+        ? supabase.from('profiles').select('id, username, display_name, avatar_url, verified').in('id', ids)
+        : Promise.resolve({ data: [] }),
+      supabase.from('notes').select('profile_id, body, audience, created_at, expires_at').in('profile_id', [me.id, ...ids]),
+    ]);
+    setFriends(people || []);
+    const map = {};
+    for (const n of noteRows || []) if (new Date(n.expires_at) > new Date()) map[n.profile_id] = n;
+    setNotes(map);
+  }, [friendKey, me.id]);
+
+  useEffect(() => {
+    load();
+  }, [load, version]);
+
+  const isActive = (id) => {
+    const s = statusOf(id);
+    return Boolean(s && s.state !== 'offline');
+  };
+  const shown = friends
+    .filter((p) => notes[p.id] || isActive(p.id))
+    .sort((a, b) => Number(Boolean(notes[b.id])) - Number(Boolean(notes[a.id])) || Number(isActive(b.id)) - Number(isActive(a.id)));
+
+  const myNote = notes[me.id];
+
+  return (
+    <>
+      <div className="active-strip" role="list">
+        <button className="strip-item" role="listitem" onClick={() => !banned && setOpen({ kind: 'mine' })}>
+          <span className={`note-bubble ${myNote ? '' : 'empty'}`}>{myNote ? myNote.body : t('addNote')}</span>
+          <Avatar profile={me} size={58} />
+          <span className="strip-name">{t('yourNote')}</span>
+        </button>
+        {shown.map((p) => (
+          <button key={p.id} className="strip-item" role="listitem" onClick={() => setOpen({ kind: 'friend', profile: p })}>
+            {notes[p.id] && <span className="note-bubble">{notes[p.id].body}</span>}
+            <Avatar profile={p} size={58} />
+            <span className="strip-name">{p.display_name.split(' ')[0]}</span>
+          </button>
+        ))}
+        {shown.length === 0 && <p className="strip-empty muted small">{t('noActiveFriends')}</p>}
+      </div>
+
+      {open?.kind === 'mine' && <MyNoteSheet note={myNote} onClose={() => setOpen(null)} onSaved={load} />}
+      {open?.kind === 'friend' && (
+        <FriendSheet profile={open.profile} note={notes[open.profile.id]} onClose={() => setOpen(null)} />
+      )}
+    </>
+  );
+}
+
+function Sheet({ children, onClose }) {
+  return (
+    <div className="sheet-backdrop" onClick={onClose}>
+      <div className="sheet card" onClick={(e) => e.stopPropagation()}>
+        {children}
+      </div>
+    </div>
+  );
+}
+
+function MyNoteSheet({ note, onClose, onSaved }) {
+  const { me } = useApp();
+  const t = useT();
+  const [body, setBody] = useState(note?.body || '');
+  const [audience, setAudience] = useState(note?.audience || (me.is_page ? 'everyone' : 'friends'));
+  const [busy, setBusy] = useState(false);
+
+  async function save(e) {
+    e.preventDefault();
+    if (!body.trim()) return;
+    setBusy(true);
+    const { error } = await supabase
+      .from('notes')
+      .upsert({ profile_id: me.id, body: body.trim().slice(0, NOTE_MAX), audience }, { onConflict: 'profile_id' });
+    setBusy(false);
+    if (error) return window.alert(error.message);
+    onSaved();
+    onClose();
+  }
+
+  async function remove() {
+    await supabase.from('notes').delete().eq('profile_id', me.id);
+    onSaved();
+    onClose();
+  }
+
+  return (
+    <Sheet onClose={onClose}>
+      <form onSubmit={save}>
+        <h3>{t('yourNote')}</h3>
+        <p className="small muted">{t('noteHint')}</p>
+        <div className="note-input">
+          <input
+            autoFocus
+            maxLength={NOTE_MAX}
+            placeholder={t('notePlaceholder')}
+            value={body}
+            onChange={(e) => setBody(e.target.value)}
+          />
+          <span className="counter">{NOTE_MAX - body.length}</span>
+        </div>
+        {!me.is_page && (
+          <div className="segmented">
+            <button type="button" className={audience === 'friends' ? 'on' : ''} onClick={() => setAudience('friends')}>{t('vis_friends')}</button>
+            <button type="button" className={audience === 'everyone' ? 'on' : ''} onClick={() => setAudience('everyone')}>{t('vis_everyone')}</button>
+          </div>
+        )}
+        {note && <p className="small muted">{t('noteSharedAgo', { time: t.ago(note.created_at) })}</p>}
+        <div className="row between">
+          {note ? <button type="button" className="btn small danger" onClick={remove}>{t('deleteNote')}</button> : <span />}
+          <div className="row">
+            <button type="button" className="btn" onClick={onClose}>{t('cancel')}</button>
+            <button className="btn primary" disabled={busy || !body.trim()}>{t('share')}</button>
+          </div>
+        </div>
+      </form>
+    </Sheet>
+  );
+}
+
+function FriendSheet({ profile, note, onClose }) {
+  const { me, statusOf } = useApp();
+  const t = useT();
+  const [reply, setReply] = useState('');
+  const [busy, setBusy] = useState(false);
+  const live = statusOf(profile.id);
+
+  async function openChat(firstMessage) {
+    setBusy(true);
+    const { data: chatId, error } = await supabase.rpc('start_direct_chat', { p_other: profile.id });
+    if (error) {
+      setBusy(false);
+      return window.alert(/not_allowed/.test(error.message) ? t('cantMessage') : error.message);
+    }
+    if (firstMessage) {
+      const { error: err } = await supabase.from('messages').insert({ chat_id: chatId, sender_id: me.id, body: firstMessage });
+      if (err) {
+        setBusy(false);
+        return window.alert(err.message);
+      }
+    }
+    window.location.hash = `#/c/${chatId}`;
+  }
+
+  return (
+    <Sheet onClose={onClose}>
+      <div className="row">
+        <Avatar profile={profile} size={52} />
+        <div className="grow">
+          <strong>{profile.display_name}</strong>
+          <div className="small muted">
+            {live && live.state !== 'offline' ? t(`st_${live.state}`) : ''}
+            {live?.activity ? ` · ${live.activity}` : ''}
+          </div>
+        </div>
+      </div>
+      {note && (
+        <>
+          <p className="note-big">{note.body}</p>
+          <p className="small muted">{t.ago(note.created_at)}</p>
+          <form
+            className="row"
+            onSubmit={(e) => {
+              e.preventDefault();
+              if (reply.trim()) openChat(t('noteReplyText', { note: note.body, reply: reply.trim() }));
+            }}
+          >
+            <input className="grow" placeholder={t('replyToNote')} value={reply} maxLength={500} onChange={(e) => setReply(e.target.value)} />
+            <button className="btn primary" disabled={busy || !reply.trim()}>{t('send')}</button>
+          </form>
+        </>
+      )}
+      <div className="row wrap">
+        <button className="btn" disabled={busy} onClick={() => openChat(null)}>{t('message')}</button>
+        <a className="btn" href={`#/u/${encodeURIComponent(profile.username)}`}>{t('viewProfile')}</a>
+      </div>
+    </Sheet>
+  );
+}

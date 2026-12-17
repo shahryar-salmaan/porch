@@ -1,0 +1,88 @@
+import { BADGES, STATUS_COLOR } from '../config.js';
+import { useApp } from '../lib/live.js';
+import { useT } from '../lib/i18n.jsx';
+
+export function Avatar({ profile, size = 40 }) {
+  const { statusOf } = useApp();
+  const t = useT();
+  const live = profile?.id ? statusOf(profile.id) : null;
+  const initial = (profile?.display_name || profile?.username || '?').trim().charAt(0).toUpperCase();
+  return (
+    <span className="avatar" style={{ width: size, height: size, fontSize: size * 0.42 }}>
+      {profile?.avatar_url ? <img src={profile.avatar_url} alt="" /> : initial}
+      {live && (
+        <span
+          className="dot"
+          title={t(`st_${live.state}`)}
+          style={{ background: STATUS_COLOR[live.state], width: size * 0.3, height: size * 0.3 }}
+        />
+      )}
+    </span>
+  );
+}
+
+export function BadgeIcons({ badges }) {
+  const t = useT();
+  if (!badges?.length) return null;
+  return (
+    <span className="badge-icons">
+      {badges.map((b) =>
+        BADGES[b] ? (
+          <span key={b} title={t(`b_${b}`)}>
+            {BADGES[b]}
+          </span>
+        ) : null,
+      )}
+    </span>
+  );
+}
+
+export function BadgeList({ badges }) {
+  const t = useT();
+  if (!badges?.length) return <p className="small muted">{t('noBadges')}</p>;
+  return (
+    <div className="badge-list">
+      {badges.map((b) =>
+        BADGES[b] ? (
+          <span key={b} className="badge-chip" title={t(`b_${b}_hint`)}>
+            {BADGES[b]} {t(`b_${b}`)}
+          </span>
+        ) : null,
+      )}
+    </div>
+  );
+}
+
+export function StatusLine({ id }) {
+  const { statusOf } = useApp();
+  const t = useT();
+  const live = statusOf(id);
+  if (!live) return null;
+  return (
+    <span className="status-line">
+      <span className="dot inline" style={{ background: STATUS_COLOR[live.state] }} />
+      {t(`st_${live.state}`)}
+      {live.activity && live.state !== 'offline' ? ` · ${live.activity}` : ''}
+    </span>
+  );
+}
+
+export function ProfileLink({ profile, children }) {
+  return <a href={`#/u/${encodeURIComponent(profile.username)}`}>{children}</a>;
+}
+
+// Blue tick for verified profiles and a BOT label for bots.
+export function NameBadges({ profile }) {
+  const t = useT();
+  if (!profile) return null;
+  return (
+    <>
+      {profile.verified && (
+        <span className="tick" title={t(`verified_${profile.verified}`)} aria-label={t(`verified_${profile.verified}`)}>
+          ✔
+        </span>
+      )}
+      {profile.is_bot && <span className="bot-tag">BOT</span>}
+    </>
+  );
+}

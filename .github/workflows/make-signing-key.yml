@@ -1,0 +1,51 @@
+# Run this ONCE to create the key that signs the Porch Android app.
+# Every app update must be signed with the same key, or phones refuse to update.
+#
+# Actions tab > "Make Android signing key (run once)" > Run workflow.
+# Then download the "porch-signing-key" file from the finished run and follow README.md.
+
+name: Make Android signing key (run once)
+
+on:
+  workflow_dispatch:
+
+jobs:
+  make-key:
+    runs-on: ubuntu-latest
+    steps:
+      - name: Only run on a private repository
+        if: ${{ !github.event.repository.private }}
+        run: |
+          echo "::error::Make this repository private first (Settings > General > Danger Zone), so nobody else can download your key."
+          exit 1
+
+      - uses: actions/setup-java@v4
+        with:
+          distribution: temurin
+          java-version: 21
+
+      - name: Create the key
+        run: |
+          PASS=$(openssl rand -base64 48 | tr -dc 'A-Za-z0-9' | head -c 24)
+          keytool -genkeypair -keystore porch.keystore -storetype PKCS12 -alias porch \
+            -keyalg RSA -keysize 2048 -validity 10000 \
+            -storepass "$PASS" -keypass "$PASS" -dname "CN=Porch, O=Porch, C=BD"
+          mkdir key
+          cp porch.keystore key/
+          base64 -w0 porch.keystore > key/ANDROID_KEYSTORE_BASE64.txt
+          printf '%s' "$PASS" > key/ANDROID_KEYSTORE_PASSWORD.txt
+          cat > key/READ-ME.txt <<'EOF'
+          1. In GitHub: Settings > Secrets and variables > Actions > New repository secret.
+          2. Make a secret named ANDROID_KEYSTORE_BASE64 and paste the text from ANDROID_KEYSTORE_BASE64.txt.
+          3. Make a secret named ANDROID_KEYSTORE_PASSWORD and paste the text from ANDROID_KEYSTORE_PASSWORD.txt.
+          4. Keep this whole folder somewhere safe and private (for example a private Google Drive folder).
+             If you lose the key, existing testers must uninstall Porch before installing new versions.
+          5. Delete this run's download from the Actions page after saving it.
+          EOF
+
+      - name: Save the key for you to download (kept 1 day)
+        uses: actions/upload-artifact@v4
+        with:
+          name: porch-signing-key
+          path: key/
+          retention-days: 1

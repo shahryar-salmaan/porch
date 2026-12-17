@@ -1,0 +1,75 @@
+import { supabase } from '../supabase.js';
+import { translate } from './i18n.jsx';
+
+// Shrinks a photo before upload so free storage lasts much longer.
+export async function shrinkImage(file, maxSize = 1280, quality = 0.82) {
+  const url = URL.createObjectURL(file);
+  try {
+    const img = await new Promise((resolve, reject) => {
+      const i = new Image();
+      i.onload = () => resolve(i);
+      i.onerror = () => reject(new Error(translate('err_bad_photo')));
+      i.src = url;
+    });
+    const scale = Math.min(1, maxSize / Math.max(img.width, img.height));
+    const canvas = document.createElement('canvas');
+    canvas.width = Math.round(img.width * scale);
+    canvas.height = Math.round(img.height * scale);
+    canvas.getContext('2d').drawImage(img, 0, 0, canvas.width, canvas.height);
+    return await new Promise((resolve, reject) =>
+      canvas.toBlob((b) => (b ? resolve(b) : reject(new Error('Could not process photo.'))), 'image/jpeg', quality),
+    );
+  } finally {
+    URL.revokeObjectURL(url);
+  }
+}
+
+// Uploads a photo into the person's own folder and returns its public address.
+// Photos go in a folder named after the profile (never the account), so a
+// photo's address can't link an alternative profile to the main one.
+export async function uploadPhoto(profileId, file, maxSize) {
+  // Animated GIFs are uploaded as they are so they keep moving (up to 5 MB).
+  const animated = file.type === 'image/gif';
+  if (animated && file.size > 5 * 1024 * 1024) throw new Error(translate('gifTooBig'));
+  const blob = animated ? file : await shrinkImage(file, maxSize);
+  const ext = animated ? 'gif' : 'jpg';
+  const path = `${profileId}/${Date.now()}-${Math.random().toString(36).slice(2, 8)}.${ext}`;
+  const { error } = await supabase.storage.from('photos').upload(path, blob, { contentType: animated ? 'image/gif' : 'image/jpeg' });
+  if (error) throw error;
+  return supabase.storage.from('photos').getPublicUrl(path).data.publicUrl;
+}
+
+// Fetches badges for a list of people: { [id]: ['founder', ...] }
+export async function fetchBadges(ids) {
+  const unique = [...new Set(ids)].filter(Boolean);
+  if (unique.length === 0) return {};
+  const { data } = await supabase.from('profile_badges').select('id, badges').in('id', unique);
+  const map = {};
+  for (const row of data || []) map[row.id] = row.badges || [];
+  return map;
+}
+
+// Friend ids (accepted only) and pending requests for the signed-in person.
+export async function fetchFriendships(myId) {
+  const { data } = await supabase
+    .from('friendships')
+    .select('requester, addressee, status')
+    .or(`requester.eq.${myId},addressee.eq.${myId}`);
+  const friends = new Set();
+  const incoming = [];
+  const outgoing = new Set();
+  for (const f of data || []) {
+    const other = f.requester === myId ? f.addressee : f.requester;
+    if (f.status === 'accepted') friends.add(other);
+    else if (f.addressee === myId) incoming.push(f.requester);
+    else outgoing.add(other);
+  }
+  return { friends, incoming, outgoing };
+}
+
+export function friendlyError(err) {
+  const msg = err?.message || String(err);
+  if (/Invalid invite code/i.test(msg) || /Database error saving new user/i.test(msg)) return translate('err_signup');
+  if (/Invalid login credentials/i.test(msg)) return translate('err_login');
+  return msg;
+}

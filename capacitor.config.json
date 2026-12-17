@@ -1,0 +1,8 @@
+{
+  "appId": "com.shahryar.socialapp",
+  "appName": "Porch",
+  "webDir": "dist",
+  "android": {
+    "allowMixedContent": false
+  }
+}
