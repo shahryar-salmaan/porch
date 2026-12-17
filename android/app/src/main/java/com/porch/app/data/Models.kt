@@ -99,7 +99,7 @@ data class PostReaction(
     @SerialName("display_name") val displayName: String = "",
     @SerialName("avatar_url") val avatarUrl: String? = null,
     val verified: String? = null,
-    val kind: String = "like",
+    val kind: String = "love",
 )
 
 /** Someone you know who is connected to a profile ("Friends with ..."). */
@@ -121,10 +121,11 @@ data class MessageReaction(
 )
 
 /** Reactions, in the same order as on the website. */
-val REACTIONS = listOf("like" to "👍", "love" to "❤️", "haha" to "😆", "wow" to "😮", "sad" to "😢", "angry" to "😡")
-fun reactionEmoji(kind: String?) = REACTIONS.firstOrNull { it.first == kind }?.second ?: "👍"
+// Hearts are the default; old "like" reactions show as hearts too.
+val REACTIONS = listOf("love" to "❤️", "haha" to "😆", "wow" to "😮", "sad" to "😢", "angry" to "😡")
+fun reactionEmoji(kind: String?) = REACTIONS.firstOrNull { it.first == kind }?.second ?: "❤️"
 fun reactionName(kind: String?) = when (kind) {
-    "love" -> "Love"; "haha" -> "Haha"; "wow" -> "Wow"; "sad" -> "Sad"; "angry" -> "Angry"; else -> "Like"
+    "haha" -> "Haha"; "wow" -> "Wow"; "sad" -> "Sad"; "angry" -> "Angry"; else -> "Love"
 }
 
 @Serializable

@@ -175,12 +175,6 @@ export default function PostCard({ post, badges, onChanged, startOpen = false, r
           {post.body && <PostBody text={post.body} />}
           {post.image_url && <img className="post-img" src={post.image_url} alt="" loading="lazy" />}
           {post.quoteOf && <QuotedPost id={post.quoteOf} />}
-          {likeCount > 0 && (
-            <button className="reaction-summary" onClick={() => setWhoReacted(true)} aria-label={t('whoReacted')}>
-              <span className="reaction-stack">{top.map((k) => <span key={k}>{reactionEmoji(k)}</span>)}</span>
-              {t.num(likeCount)}
-            </button>
-          )}
           <div className="post-actions">
             <div className="react-wrap" onMouseEnter={() => window.matchMedia('(hover: hover)').matches && setPicker(true)} onMouseLeave={() => setPicker(false)}>
               {picker && (
@@ -192,16 +186,24 @@ export default function PostCard({ post, badges, onChanged, startOpen = false, r
               )}
               <button
                 className={`action ${reaction ? `reacted r-${reaction}` : ''}`}
-                onClick={() => react(reaction || 'like')}
+                onClick={() => react(reaction || 'love')}
                 onPointerDown={holdStart}
                 onPointerUp={holdEnd}
                 onPointerLeave={holdEnd}
                 onContextMenu={(e) => e.preventDefault()}
-                aria-label={reaction ? t(`r_${reaction}`) : t('like')}
+                aria-label={reaction ? t(`r_${reaction}`) : t('r_love')}
               >
-                {reaction && reaction !== 'like' ? <span className="r-emoji">{reactionEmoji(reaction)}</span> : <Icon name={reaction ? 'heartFilled' : 'heart'} size={20} />}
-                <span className="action-label">{reaction ? t(`r_${reaction}`) : t('like')}</span>
+                {reaction && reaction !== 'love' ? <span className="r-emoji">{reactionEmoji(reaction)}</span> : <Icon name={reaction ? 'heartFilled' : 'heart'} size={20} />}
               </button>
+              {/* the count sits right next to the heart; other reactions show as small emojis */}
+              {likeCount > 0 && (
+                <button className="reaction-count" onClick={() => setWhoReacted(true)} aria-label={t('whoReacted')}>
+                  {top.some((k) => k !== 'love') && (
+                    <span className="reaction-stack">{top.map((k) => <span key={k}>{reactionEmoji(k)}</span>)}</span>
+                  )}
+                  {t.num(likeCount)}
+                </button>
+              )}
             </div>
             <button className="action" onClick={() => setOpen(!open)} aria-label={t('comments')}>
               <Icon name="comment" size={20} /> {post.commentCount > 0 && t.num(post.commentCount)}
@@ -286,7 +288,7 @@ function ReactionsList({ postId, onClose }) {
       if (!error) return setRows(data || []);
       // before database update 006
       const { data: old } = await supabase.from('likes').select('created_at, profile:profiles!likes_user_id_fkey(id, username, display_name, avatar_url, verified)').eq('post_id', postId);
-      setRows((old || []).filter((x) => x.profile).map((x) => ({ ...x.profile, profile_id: x.profile.id, kind: 'like' })));
+      setRows((old || []).filter((x) => x.profile).map((x) => ({ ...x.profile, profile_id: x.profile.id, kind: 'love' })));
     });
   }, [postId]);
   const kinds = rows ? [...new Set(rows.map((r) => r.kind))] : [];

@@ -4,7 +4,7 @@
 import { supabase } from '../supabase.js';
 
 export const REACTIONS = [
-  ['like', '👍'], ['love', '❤️'], ['haha', '😆'], ['wow', '😮'], ['sad', '😢'], ['angry', '😡'],
+  ['love', '❤️'], ['haha', '😆'], ['wow', '😮'], ['sad', '😢'], ['angry', '😡'],
 ];
 export const reactionEmoji = (k) => (REACTIONS.find(([key]) => key === k) || REACTIONS[0])[1];
 export const AUDIENCES = ['public', 'friends', 'fof', 'only_me', 'custom'];
@@ -27,9 +27,9 @@ export function normalize(r) {
     commentCount: Number(r.comment_count || 0),
     repostCount: Number(r.repost_count || 0),
     likedByMe: Boolean(r.liked_by_me),
-    myReaction: r.my_reaction || (r.liked_by_me ? 'like' : null),
+    myReaction: (r.my_reaction === 'like' ? 'love' : r.my_reaction) || (r.liked_by_me ? 'love' : null),
     repostedByMe: Boolean(r.reposted_by_me),
-    topReactions: r.top_reactions || (Number(r.like_count) > 0 ? ['like'] : []),
+    topReactions: [...new Set((r.top_reactions || (Number(r.like_count) > 0 ? ['love'] : [])).map((k) => (k === 'like' ? 'love' : k)))],
     hidden: Boolean(r.hidden_from_profile),
     feeling: r.feeling || null,
     location: r.location || null,

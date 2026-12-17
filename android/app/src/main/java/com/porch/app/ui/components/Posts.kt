@@ -263,7 +263,7 @@ fun PostCard(
     val scope = rememberCoroutineScope()
     val haptics = LocalHapticFeedback.current
     var reaction by remember(post.id, post.myReaction, post.likedByMe) {
-        mutableStateOf(post.myReaction ?: if (post.likedByMe) "like" else null)
+        mutableStateOf((post.myReaction ?: if (post.likedByMe) "love" else null)?.let { if (it == "like") "love" else it })
     }
     var likes by remember(post.id, post.likeCount) { mutableStateOf(post.likeCount) }
     var reposted by remember(post.id, post.repostedByMe) { mutableStateOf(post.repostedByMe) }
@@ -407,15 +407,15 @@ fun PostCard(
                 Box {
                     Box(
                         Modifier.size(44.dp).clip(CircleShape).combinedClickable(
-                            onClick = { react(if (reaction == null) "like" else null) },
+                            onClick = { react(if (reaction == null) "love" else null) },
                             onLongClick = { haptics.performHapticFeedback(HapticFeedbackType.LongPress); picker = true },
                             onLongClickLabel = "Choose a reaction",
                         ),
                         contentAlignment = Alignment.Center,
                     ) {
                         when (reaction) {
-                            null -> Icon(Icons.Outlined.FavoriteBorder, "Like (hold for more)", tint = MaterialTheme.colorScheme.onSurface)
-                            "like" -> Icon(Icons.Filled.Favorite, "Remove like", tint = LikeRed)
+                            null -> Icon(Icons.Outlined.FavoriteBorder, "Love (hold for more)", tint = MaterialTheme.colorScheme.onSurface)
+                            "love" -> Icon(Icons.Filled.Favorite, "Remove love", tint = LikeRed)
                             else -> Text(reactionEmoji(reaction), fontSize = 21.sp)
                         }
                     }
@@ -438,7 +438,9 @@ fun PostCard(
                         Modifier.clip(RoundedCornerShape(12.dp)).clickable { showReactions = true }.padding(horizontal = 4.dp, vertical = 6.dp),
                         verticalAlignment = Alignment.CenterVertically,
                     ) {
-                        val tops = post.topReactions.ifEmpty { listOfNotNull(reaction) }.filter { it != "like" || post.topReactions.size > 1 }
+                        // small emojis only when there's more than plain hearts
+                        val tops = post.topReactions.map { if (it == "like") "love" else it }.distinct().ifEmpty { listOfNotNull(reaction) }
+                            .let { l -> if (l.all { it == "love" }) emptyList() else l }
                         tops.take(3).forEach { Text(reactionEmoji(it), fontSize = 13.sp) }
                         if (tops.isNotEmpty()) Spacer(Modifier.width(3.dp))
                         Text("$likes", style = MaterialTheme.typography.labelLarge)

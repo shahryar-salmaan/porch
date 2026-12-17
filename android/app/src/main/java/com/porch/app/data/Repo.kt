@@ -224,7 +224,7 @@ object Repo {
             hadOne -> db.from("likes").update(buildJsonObject { put("kind", kind) }) { filter { eq("post_id", postId); eq("user_id", me) } }
             else -> try {
                 // before update 006 there is no "kind": a plain like
-                val row = buildJsonObject { put("post_id", postId); put("user_id", me); if (kind != "like") put("kind", kind) }
+                val row = buildJsonObject { put("post_id", postId); put("user_id", me); put("kind", kind) }
                 db.from("likes").insert(row)
             } catch (e: io.github.jan.supabase.postgrest.exception.PostgrestRestException) {
                 if (e.code != "23505") throw e
