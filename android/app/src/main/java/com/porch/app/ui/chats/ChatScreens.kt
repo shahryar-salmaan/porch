@@ -1,5 +1,8 @@
 package com.porch.app.ui.chats
 
+import androidx.compose.foundation.background
+import androidx.compose.foundation.layout.height
+import androidx.compose.animation.core.animateFloat
 import android.net.Uri
 import androidx.activity.compose.rememberLauncherForActivityResult
 import androidx.activity.result.PickVisualMediaRequest
@@ -110,6 +113,19 @@ import kotlinx.coroutines.withContext
 import kotlinx.serialization.json.contentOrNull
 import kotlinx.serialization.json.jsonPrimitive
 
+/**
+ * What we already know about a chat, so opening it shows the right name and the
+ * last messages at once instead of a blank "Chat" header and a spinner.
+ * Kept in memory only; the chat is always refreshed from the server too.
+ */
+object ChatCache {
+    data class Preview(val kind: String, val title: String, val avatarUrl: String?, val username: String?, val verified: String?, val isBot: Boolean)
+    data class Loaded(val info: ChatInfo?, val members: List<ChatMember>, val messages: List<Message>)
+    val previews = java.util.concurrent.ConcurrentHashMap<String, Preview>()
+    val loaded = java.util.concurrent.ConcurrentHashMap<String, Loaded>()
+    fun clear() { previews.clear(); loaded.clear() }
+}
+
 /** All of this profile's chats, newest first. */
 @Composable
 fun ChatsScreen(onOpenChat: (String) -> Unit, onNewChat: () -> Unit) {
@@ -121,7 +137,13 @@ fun ChatsScreen(onOpenChat: (String) -> Unit, onNewChat: () -> Unit) {
     val me = AppState.me ?: return
 
     suspend fun load() {
-        attempt { Repo.myChats() }.onSuccess { chats = it; error = null }.onFailure { error = Errors.message(it) }
+        attempt { Repo.myChats() }.onSuccess { list ->
+            chats = list; error = null
+            list.forEach { c ->
+                ChatCache.previews[c.id] = ChatCache.Preview(c.kind, c.title, if (c.kind == "direct") c.otherAvatar else c.avatarUrl,
+                    c.otherUsername, if (c.kind == "direct") c.otherVerified else null, c.otherIsBot == true)
+            }
+        }.onFailure { error = Errors.message(it) }
         refreshing = false
     }
     LaunchedEffect(version, me.id) { load() }
@@ -182,11 +204,13 @@ fun ChatScreen(chatId: String, onBack: () -> Unit, onOpenProfile: (String) -> Un
     val context = LocalContext.current
     val clipboard = LocalClipboardManager.current
     val scope = rememberCoroutineScope()
-    val messages = remember(chatId) { mutableStateListOf<Message>() }
-    var info by remember { mutableStateOf<ChatInfo?>(null) }
-    var members by remember { mutableStateOf<List<ChatMember>>(emptyList()) }
+    val cached = remember(chatId) { ChatCache.loaded[chatId] }
+    val preview = remember(chatId) { ChatCache.previews[chatId] }
+    val messages = remember(chatId) { mutableStateListOf<Message>().apply { cached?.messages?.let { addAll(it) } } }
+    var info by remember(chatId) { mutableStateOf(cached?.info) }
+    var members by remember(chatId) { mutableStateOf(cached?.members ?: emptyList()) }
     var error by remember { mutableStateOf<String?>(null) }
-    var loaded by remember { mutableStateOf(false) }
+    var loaded by remember(chatId) { mutableStateOf(false) }
     var olderDone by remember { mutableStateOf(false) }
     var loadingOlder by remember { mutableStateOf(false) }
     var text by remember { mutableStateOf(TextFieldValue("")) }
@@ -207,7 +231,12 @@ fun ChatScreen(chatId: String, onBack: () -> Unit, onOpenProfile: (String) -> Un
 
     val byId = members.associateBy { it.profileId }
     val other = members.firstOrNull { it.profileId != me.id }
-    val title = if (info?.kind == "group") info?.name ?: "Group" else other?.profile?.displayName ?: "Chat"
+    val kind = info?.kind ?: preview?.kind
+    val title = if (kind == "group") info?.name ?: preview?.title ?: "Group" else other?.profile?.displayName ?: preview?.title ?: ""
+    val avatarUrl = if (kind == "group") null else other?.profile?.avatarUrl ?: preview?.avatarUrl
+    val username = other?.profile?.username ?: preview?.username
+    val verified = if (kind == "group") null else other?.profile?.verified ?: preview?.verified
+    val isBot = other?.profile?.isBot ?: preview?.isBot ?: false
     val amAdmin = byId[me.id]?.role == "admin"
 
     fun merge(list: List<Message>) {
@@ -229,6 +258,7 @@ fun ChatScreen(chatId: String, onBack: () -> Unit, onOpenProfile: (String) -> Un
         attempt { Triple(Repo.chatInfo(chatId), Repo.chatMembers(chatId), Repo.messages(chatId)) }
             .onSuccess { (i, m, msgs) ->
                 info = i; members = m; messages.clear(); merge(msgs); olderDone = msgs.size < 40; error = null
+                ChatCache.loaded[chatId] = ChatCache.Loaded(i, m, msgs)
                 if (i == null) error = "This chat isn't available. You may have left it."
             }
             .onFailure { error = Errors.message(it) }
@@ -304,13 +334,17 @@ fun ChatScreen(chatId: String, onBack: () -> Unit, onOpenProfile: (String) -> Un
                 navigationIcon = { if (!inBubble) BackButton(onBack) },
                 title = {
                     Row(verticalAlignment = Alignment.CenterVertically,
-                        modifier = Modifier.clickable(enabled = info?.kind != "group" && other != null) { other?.profile?.let { onOpenProfile(it.username) } }) {
-                        Avatar(if (info?.kind == "group") null else other?.profile?.avatarUrl, title, 36.dp)
+                        modifier = Modifier.clickable(enabled = kind != "group" && username != null) { username?.let(onOpenProfile) }) {
+                        Avatar(avatarUrl, title.ifEmpty { " " }, 36.dp)
                         Spacer(Modifier.width(Space.md))
                         Column {
-                            NameLine(title, if (info?.kind == "group") null else other?.profile?.verified, other?.profile?.isBot == true)
-                            Text(if (info?.kind == "group") "${members.size} members" else "@${other?.profile?.username ?: ""}",
-                                style = MaterialTheme.typography.labelSmall, color = MaterialTheme.colorScheme.onSurfaceVariant)
+                            if (title.isNotEmpty()) NameLine(title, verified, isBot)
+                            val sub = when {
+                                kind == "group" && members.isNotEmpty() -> "${members.size} members"
+                                kind != "group" && username != null -> "@$username"
+                                else -> null
+                            }
+                            if (sub != null) Text(sub, style = MaterialTheme.typography.labelSmall, color = MaterialTheme.colorScheme.onSurfaceVariant)
                         }
                     }
                 },
@@ -334,7 +368,7 @@ fun ChatScreen(chatId: String, onBack: () -> Unit, onOpenProfile: (String) -> Un
         Column(Modifier.padding(pad).fillMaxSize().imePadding()) {
             when {
                 error != null && messages.isEmpty() -> ErrorState(error!!) { scope.launch { loadAll() } }
-                !loaded -> Loading(Modifier.weight(1f).fillMaxWidth())
+                !loaded && messages.isEmpty() -> ChatSkeleton(Modifier.weight(1f).fillMaxWidth())
                 else -> {
                     LazyColumn(state = listState, modifier = Modifier.weight(1f).fillMaxWidth(),
                         contentPadding = PaddingValues(horizontal = Space.md, vertical = Space.sm),
@@ -615,5 +649,26 @@ fun NewChatScreen(onBack: () -> Unit, onOpened: (String) -> Unit) {
             },
             dismissButton = { TextButton(onClick = { groupPeople = null; group = false }) { Text("Cancel") } },
         )
+    }
+}
+
+
+/** Soft grey message shapes shown for a moment while a chat opens for the first time. */
+@Composable
+private fun ChatSkeleton(modifier: Modifier = Modifier) {
+    val pulse = androidx.compose.animation.core.rememberInfiniteTransition(label = "skeleton")
+    val alpha by pulse.animateFloat(
+        0.35f, 0.7f,
+        androidx.compose.animation.core.infiniteRepeatable(androidx.compose.animation.core.tween(800), androidx.compose.animation.core.RepeatMode.Reverse),
+        label = "alpha",
+    )
+    val shape = MaterialTheme.shapes.large
+    val color = MaterialTheme.colorScheme.surfaceVariant.copy(alpha = alpha)
+    Column(modifier.padding(horizontal = Space.md, vertical = Space.lg), verticalArrangement = Arrangement.spacedBy(Space.sm, Alignment.Bottom)) {
+        listOf(0.55f to false, 0.4f to false, 0.62f to true, 0.35f to true, 0.5f to false).forEach { (w, mine) ->
+            Box(Modifier.fillMaxWidth(), contentAlignment = if (mine) Alignment.CenterEnd else Alignment.CenterStart) {
+                Box(Modifier.fillMaxWidth(w).height(36.dp).background(color, shape))
+            }
+        }
     }
 }

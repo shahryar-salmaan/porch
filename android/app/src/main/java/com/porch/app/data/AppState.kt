@@ -132,7 +132,7 @@ object AppState {
     fun switchProfile(id: String) {
         scope.launch {
             attempt { Repo.setActiveProfile(id) }
-                .onSuccess { reload(); bump(); bumpChats() }
+                .onSuccess { com.porch.app.ui.chats.ChatCache.clear(); reload(); bump(); bumpChats() }
                 .onFailure { toast(Errors.message(it)) }
         }
     }
@@ -149,6 +149,7 @@ object AppState {
     fun signOut(beforeSignOut: suspend () -> Unit = {}) {
         scope.launch {
             runCatching { beforeSignOut() }
+            com.porch.app.ui.chats.ChatCache.clear()
             runCatching { Repo.signOut() }
             stopLive()
             _status.value = AppStatus.SignedOut
