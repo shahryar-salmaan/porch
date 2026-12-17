@@ -219,6 +219,7 @@ private fun StoryViewer(groups: List<StoryGroup>, start: Int, onOpenProfile: (St
     var forward by remember { mutableStateOf(true) }
     var holding by remember { mutableStateOf(false) }
     var typing by remember { mutableStateOf(false) }
+    var dragging by remember { mutableStateOf(false) }
     var viewers by remember { mutableStateOf<List<StoryView>?>(null) }
     var confirmDelete by remember { mutableStateOf(false) }
     val seenNow = remember { mutableSetOf<Long>() }
@@ -248,7 +249,7 @@ private fun StoryViewer(groups: List<StoryGroup>, start: Int, onOpenProfile: (St
         val s = story ?: return@LaunchedEffect
         if (!mine && s.id !in group!!.seen && seenNow.add(s.id)) Repo.markStorySeen(s.id, me.id)
     }
-    val paused = holding || typing || viewers != null || confirmDelete
+    val paused = holding || dragging || typing || viewers != null || confirmDelete
     LaunchedEffect(gi, si, paused) {
         if (paused || story == null) return@LaunchedEffect
         val left = ((1f - progress.value) * STORY_MS).roundToInt()
@@ -272,13 +273,13 @@ private fun StoryViewer(groups: List<StoryGroup>, start: Int, onOpenProfile: (St
                     .graphicsLayer { val k = 1f - (dragY.value / 4000f).coerceIn(0f, 0.12f); scaleX = k; scaleY = k }
                     .pointerInput(Unit) {
                         detectVerticalDragGestures(
-                            onDragStart = { holding = true },
+                            onDragStart = { dragging = true },
                             onDragEnd = {
-                                holding = false
+                                dragging = false
                                 if (dragY.value > 140.dp.toPx()) onClose()
                                 else scope.launch { dragY.animateTo(0f, spring(dampingRatio = 0.8f)) }
                             },
-                            onDragCancel = { holding = false; scope.launch { dragY.animateTo(0f) } },
+                            onDragCancel = { dragging = false; scope.launch { dragY.animateTo(0f) } },
                         ) { _, dy -> scope.launch { dragY.snapTo((dragY.value + dy).coerceAtLeast(0f)) } }
                     },
             ) { g ->
