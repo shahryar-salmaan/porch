@@ -28,4 +28,4 @@ export const STATUS_COLOR = {
   offline: '#9aa0a6',
 };
 
-export const POST_MAX = 280;
+export const POST_MAX = 5000;

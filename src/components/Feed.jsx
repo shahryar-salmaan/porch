@@ -7,7 +7,8 @@ import { useApp } from '../lib/live.js';
 import { useT } from '../lib/i18n.jsx';
 import { fetchBadges, friendlyError, uploadPhoto } from '../lib/util.js';
 import { Avatar } from './Bits.jsx';
-import PostCard from './PostCard.jsx';
+import PostCard, { QuotedPost } from './PostCard.jsx';
+import { AUDIENCES, loadPost, loadPosts } from '../lib/posts.js';
 import StoriesRow from './Stories.jsx';
 
 export default function Feed() {
@@ -28,7 +29,7 @@ export default function Feed() {
 }
 
 export function Composer({ communityId = null }) {
-  const { me } = useApp();
+  const { me, rel } = useApp();
   const t = useT();
   const [text, setText] = useState('');
   const [audience, setAudience] = useState('public');
@@ -36,7 +37,20 @@ export function Composer({ communityId = null }) {
   const [preview, setPreview] = useState(null);
   const [busy, setBusy] = useState(false);
   const [error, setError] = useState('');
+  const [extra, setExtra] = useState(null); // null | 'feeling' | 'location' | 'tag' | 'custom'
+  const [feeling, setFeeling] = useState('');
+  const [location, setLocation] = useState('');
+  const [tagged, setTagged] = useState([]);
+  const [custom, setCustom] = useState([]);
+  const [quote, setQuote] = useState(() => Number(sessionStorage.getItem('porch-quote')) || null);
   const fileInput = useRef(null);
+  const plain = !communityId && !me.is_page;
+
+  useEffect(() => {
+    const onQuote = () => setQuote(Number(sessionStorage.getItem('porch-quote')) || null);
+    window.addEventListener('porch-quote', onQuote);
+    return () => window.removeEventListener('porch-quote', onQuote);
+  }, []);
 
   useEffect(() => {
     if (!file) return setPreview(null);
@@ -46,60 +60,124 @@ export function Composer({ communityId = null }) {
   }, [file]);
 
   const left = POST_MAX - text.length;
-  const canPost = !busy && left >= 0 && (text.trim().length > 0 || file);
+  const canPost = !busy && left >= 0 && (text.trim().length > 0 || file || quote) && !(audience === 'custom' && custom.length === 0);
+
+  function clearQuote() {
+    sessionStorage.removeItem('porch-quote');
+    setQuote(null);
+  }
 
   async function post() {
     setBusy(true);
     setError('');
     try {
       const image_url = file ? await uploadPhoto(me.id, file) : null;
-      const { error: err } = await supabase.from('posts').insert({ author_id: me.id, body: text.trim(), image_url, audience: communityId || me.is_page ? 'public' : audience, community_id: communityId });
+      const row = {
+        author_id: me.id, body: text.trim(), image_url, community_id: communityId,
+        audience: plain ? (quote && audience !== 'public' ? audience : audience) : 'public',
+      };
+      if (feeling.trim()) row.feeling = feeling.trim().slice(0, 60);
+      if (location.trim()) row.location = location.trim().slice(0, 80);
+      if (quote) row.quote_of = quote;
+      const { data, error: err } = await supabase.from('posts').insert(row).select('id').single();
       if (err) throw err;
-      setText('');
-      setFile(null);
+      if (audience === 'custom' && plain) {
+        const { error: e2 } = await supabase.rpc('set_post_options', { p_post: data.id, p_people: custom.map((p) => p.id) });
+        if (e2) throw e2;
+      }
+      if (tagged.length) {
+        const { error: e3 } = await supabase.rpc('tag_people', { p_post: data.id, p_people: tagged.map((p) => p.id) });
+        if (e3) throw e3;
+      }
+      setText(''); setFile(null); setFeeling(''); setLocation(''); setTagged([]); setCustom([]); setExtra(null);
+      clearQuote();
       if (fileInput.current) fileInput.current.value = '';
     } catch (err) {
-      console.error(err); setError(friendlyError(err));
+      console.error(err); setError(/column|function|does not exist/i.test(err?.message || '') ? t('needUpdate006') : friendlyError(err));
     } finally {
       setBusy(false);
     }
   }
 
+  const toggleIn = (list, set) => (p) => set(list.some((x) => x.id === p.id) ? list.filter((x) => x.id !== p.id) : [...list, p]);
+
   return (
     <div className="card composer">
       <div className="row top">
         <Avatar profile={me} />
-        <MentionInput
-          placeholder={t('whatsHappening', { name: me.display_name.split(' ')[0] })}
-          value={text}
-          onChange={(e) => setText(e.target.value)}
-          rows={3}
-        />
+        <div className="grow">
+          <MentionInput
+            placeholder={quote ? t('sayAboutIt') : t('whatsHappening', { name: me.display_name.split(' ')[0] })}
+            value={text}
+            onChange={(e) => setText(e.target.value)}
+            rows={3}
+          />
+          {(feeling || location || tagged.length > 0) && (
+            <p className="post-extras muted small">
+              {feeling && <span><Icon name="star" size={13} /> {t('feelingWord', { what: feeling })}</span>}
+              {location && <span><Icon name="pin" size={13} /> {location}</span>}
+              {tagged.length > 0 && <span><Icon name="tag" size={13} /> {t('withWord')} {tagged.map((p) => p.display_name).join(', ')}</span>}
+            </p>
+          )}
+        </div>
       </div>
+      {quote && (
+        <div className="quote-box">
+          <QuotedPost id={quote} />
+          <button className="icon-btn small" onClick={clearQuote} aria-label={t('cancel')}><Icon name="close" size={18} /></button>
+        </div>
+      )}
       {preview && (
         <div className="preview">
           <img src={preview} alt="" />
           <button className="btn small" onClick={() => setFile(null)}>{t('removePhoto')}</button>
         </div>
       )}
+      {extra === 'feeling' && (
+        <input className="extra-input" autoFocus maxLength={60} placeholder={t('feelingPlaceholder')} value={feeling} onChange={(e) => setFeeling(e.target.value)} />
+      )}
+      {extra === 'location' && (
+        <input className="extra-input" autoFocus maxLength={80} placeholder={t('locationPlaceholder')} value={location} onChange={(e) => setLocation(e.target.value)} />
+      )}
+      {(extra === 'tag' || extra === 'custom') && (
+        <FriendPicker
+          ids={[...rel.friends]}
+          picked={extra === 'tag' ? tagged : custom}
+          onToggle={extra === 'tag' ? toggleIn(tagged, setTagged) : toggleIn(custom, setCustom)}
+          title={extra === 'tag' ? t('tagFriends') : t('chooseWhoSees')}
+        />
+      )}
       {error && <p className="error">{error}</p>}
-      <div className="row between">
-        <label className="icon-btn photo-btn" title={t('photo')} aria-label={t('photo')}>
-          <Icon name="image" size={22} />
-          <input
-            ref={fileInput}
-            type="file"
-            accept="image/*"
-            hidden
-            onChange={(e) => setFile(e.target.files?.[0] || null)}
-          />
-        </label>
-        <div className="row">
-          {!communityId && !me.is_page && <select className="audience" value={audience} onChange={(e) => setAudience(e.target.value)} aria-label={t('whoCanSee')}>
-            <option value="public">{t('aud_public')}</option>
-            <option value="friends">{t('aud_friends')}</option>
-          </select>}
-          <span className={`counter ${left < 0 ? 'over' : left < 20 ? 'near' : ''}`}>{t.num(left)}</span>
+      <div className="row between composer-tools">
+        <div className="row tight">
+          <label className="icon-btn photo-btn" title={t('photo')} aria-label={t('photo')}>
+            <Icon name="image" size={22} />
+            <input ref={fileInput} type="file" accept="image/*" hidden onChange={(e) => setFile(e.target.files?.[0] || null)} />
+          </label>
+          {plain && (
+            <button type="button" className={`icon-btn ${extra === 'tag' || tagged.length ? 'on' : ''}`} title={t('tagFriends')} aria-label={t('tagFriends')} onClick={() => setExtra(extra === 'tag' ? null : 'tag')}>
+              <Icon name="addPerson" size={22} />
+            </button>
+          )}
+          <button type="button" className={`icon-btn ${extra === 'feeling' || feeling ? 'on' : ''}`} title={t('feelingActivity')} aria-label={t('feelingActivity')} onClick={() => setExtra(extra === 'feeling' ? null : 'feeling')}>
+            <Icon name="star" size={22} />
+          </button>
+          <button type="button" className={`icon-btn ${extra === 'location' || location ? 'on' : ''}`} title={t('addLocation')} aria-label={t('addLocation')} onClick={() => setExtra(extra === 'location' ? null : 'location')}>
+            <Icon name="pin" size={22} />
+          </button>
+        </div>
+        <div className="row tight">
+          {plain && (
+            <select
+              className="audience"
+              value={audience}
+              onChange={(e) => { setAudience(e.target.value); setExtra(e.target.value === 'custom' ? 'custom' : extra === 'custom' ? null : extra); }}
+              aria-label={t('whoCanSee')}
+            >
+              {AUDIENCES.map((a) => <option key={a} value={a}>{t(`aud_${a}`)}</option>)}
+            </select>
+          )}
+          {left < 500 && <span className={`counter ${left < 0 ? 'over' : left < 100 ? 'near' : ''}`}>{t.num(left)}</span>}
           <button className="btn primary" disabled={!canPost} onClick={post}>
             {busy ? t('posting') : t('post')}
           </button>
@@ -109,62 +187,105 @@ export function Composer({ communityId = null }) {
   );
 }
 
-const POST_FIELDS =
-  'id, body, audience, image_url, created_at, author_id, author:profiles!posts_author_id_fkey(id, username, display_name, avatar_url, is_bot, verified), likes(user_id), reposts(profile_id), comments(count)';
+// Tick friends (for tagging or a custom audience).
+function FriendPicker({ ids, picked, onToggle, title }) {
+  const t = useT();
+  const [people, setPeople] = useState(null);
+  const [q, setQ] = useState('');
+  const key = ids.sort().join(',');
+  useEffect(() => {
+    if (!key) return setPeople([]);
+    supabase.from('profiles').select('id, username, display_name, avatar_url, verified').in('id', key.split(',')).order('display_name')
+      .then(({ data }) => setPeople(data || []));
+  }, [key]);
+  const shown = (people || []).filter((p) => !q || p.display_name.toLowerCase().includes(q.toLowerCase()) || p.username.includes(q.toLowerCase()));
+  return (
+    <div className="friend-picker">
+      <div className="row between"><strong className="small">{title}</strong><span className="muted small">{picked.length || ''}</span></div>
+      <input placeholder={t('searchFriends')} value={q} onChange={(e) => setQ(e.target.value)} />
+      {people?.length === 0 && <p className="muted small">{t('noFriendsYet')}</p>}
+      <div className="friend-list">
+        {shown.map((p) => {
+          const on = picked.some((x) => x.id === p.id);
+          return (
+            <button type="button" key={p.id} className={`friend-pick ${on ? 'on' : ''}`} onClick={() => onToggle(p)}>
+              <Avatar profile={p} size={28} /> <span className="grow ellipsis">{p.display_name}</span>
+              <Icon name={on ? 'checkCircle' : 'plus'} size={18} />
+            </button>
+          );
+        })}
+      </div>
+    </div>
+  );
+}
 
-// Shared by the feed, profile and single-post pages.
+// Shared by the feed, profile, group and single-post pages.
 // On a profile, the person's reposts are mixed in, newest first.
 export function PostList({ authorId = null, friendsOnly = false, followingOnly = false, postId = null, communityId = null, canModerate = false }) {
-  const { me, rel, version } = useApp();
+  const { version } = useApp();
   const t = useT();
   const [items, setItems] = useState(null);
   const [badges, setBadges] = useState({});
   const [error, setError] = useState('');
+  const [more, setMore] = useState(false);
+  const [busy, setBusy] = useState(false);
+  const tab = friendsOnly ? 'friends' : followingOnly ? 'following' : 'for_you';
+  const ranked = tab === 'for_you' && !authorId && !postId && !communityId;
+  const PAGE = 20;
 
-  const friendKey = [...rel.friends].sort().join(',');
+  const fetchPage = useCallback(async (offset, before) => {
+    const posts = await loadPosts({ tab, authorId, communityId, postId, offset: ranked ? offset : 0, before: ranked ? null : before, limit: PAGE });
+    return posts.map((p) => ({ key: `p${p.id}`, post: p, at: p.created_at, repostedBy: null }));
+  }, [tab, authorId, communityId, postId, ranked]);
 
   const load = useCallback(async () => {
-    let q = supabase.from('posts').select(POST_FIELDS).order('created_at', { ascending: false }).limit(50);
-    if (authorId) q = q.eq('author_id', authorId);
-    if (postId) q = q.eq('id', postId);
-    // Group posts show only inside their group.
-    if (communityId) q = q.eq('community_id', communityId);
-    else if (!postId) q = q.is('community_id', null);
-    if (friendsOnly) q = q.in('author_id', [me.id, ...(friendKey ? friendKey.split(',') : [])]);
-    if (followingOnly) {
-      const { data: f } = await supabase.from('follows').select('followee').eq('follower', me.id);
-      // people you follow, plus your friends (friends aren't auto-followed)
-      q = q.in('author_id', [me.id, ...(f || []).map((x) => x.followee), ...(friendKey ? friendKey.split(',') : [])]);
-    }
-
-    const reposts = authorId
-      ? supabase
+    try {
+      let list = await fetchPage(0, null);
+      setMore(list.length === PAGE);
+      if (authorId) {
+        const { data: reposted } = await supabase
           .from('reposts')
-          .select(`created_at, reposter:profiles!reposts_profile_id_fkey(id, username, display_name), post:posts!reposts_post_id_fkey(${POST_FIELDS})`)
+          .select('created_at, post_id, reposter:profiles!reposts_profile_id_fkey(id, username, display_name)')
           .eq('profile_id', authorId)
           .order('created_at', { ascending: false })
-          .limit(50)
-      : Promise.resolve({ data: [] });
-
-    const [{ data, error: err }, { data: reposted }] = await Promise.all([q, reposts]);
-    if (err) { console.error(err); return setError(friendlyError(err)); }
-
-    const list = (data || [])
-      .filter((p) => p.author)
-      .map((p) => ({ key: `p${p.id}`, post: p, at: p.created_at, repostedBy: null }));
-    for (const r of reposted || []) {
-      if (r.post?.author) list.push({ key: `r${r.post.id}`, post: r.post, at: r.created_at, repostedBy: r.reposter });
+          .limit(20);
+        const extra = await Promise.all((reposted || []).map(async (r) => {
+          const p = await loadPost(r.post_id).catch(() => null);
+          return p ? { key: `r${p.id}`, post: p, at: r.created_at, repostedBy: r.reposter } : null;
+        }));
+        list = [...list, ...extra.filter(Boolean)].sort((a, b) => b.at.localeCompare(a.at));
+      }
+      setItems(list);
+      setError('');
+      setBadges(await fetchBadges(list.map((i) => i.post.author_id)));
+    } catch (err) {
+      console.error(err); setError(friendlyError(err));
     }
-    list.sort((a, b) => b.at.localeCompare(a.at));
-    setItems(list);
-    setBadges(await fetchBadges(list.map((i) => i.post.author_id)));
-  }, [authorId, friendsOnly, followingOnly, postId, communityId, friendKey, me.id]);
+  }, [fetchPage, authorId]);
 
   useEffect(() => {
     load();
   }, [load, version]);
 
-  if (error) return <p className="error">{error}</p>;
+  async function loadMore() {
+    setBusy(true);
+    try {
+      const own = items.filter((i) => !i.repostedBy);
+      const next = await fetchPage(own.length, own[own.length - 1]?.at);
+      const seen = new Set(items.map((i) => i.key));
+      const add = next.filter((i) => !seen.has(i.key));
+      setItems([...items, ...add]);
+      setMore(next.length === PAGE);
+      const b = await fetchBadges(add.map((i) => i.post.author_id));
+      setBadges((old) => ({ ...old, ...b }));
+    } catch (err) {
+      setError(friendlyError(err));
+    } finally {
+      setBusy(false);
+    }
+  }
+
+  if (error && !items) return <p className="error">{error}</p>;
   if (!items) return <p className="muted center">{t('loadingPosts')}</p>;
   if (items.length === 0) {
     return (
@@ -173,17 +294,22 @@ export function PostList({ authorId = null, friendsOnly = false, followingOnly =
       </p>
     );
   }
-  return items.map((i) => (
-    <PostCard
-      key={i.key}
-      post={i.post}
-      repostedBy={i.repostedBy}
-      badges={badges[i.post.author_id]}
-      onChanged={load}
-      startOpen={Boolean(postId)}
-      canModerate={canModerate}
-    />
-  ));
+  return (
+    <>
+      {items.map((i) => (
+        <PostCard
+          key={i.key}
+          post={i.post}
+          repostedBy={i.repostedBy}
+          badges={badges[i.post.author_id]}
+          onChanged={load}
+          startOpen={Boolean(postId)}
+          canModerate={canModerate}
+        />
+      ))}
+      {more && !postId && <button className="btn wide" disabled={busy} onClick={loadMore}>{busy ? t('loading') : t('loadMore')}</button>}
+    </>
+  );
 }
 
 // One post with its comments open, opened from a notification.

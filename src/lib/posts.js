@@ -1,0 +1,64 @@
+// Loads posts through the database's feed function (ranked "For you",
+// privacy, hidden-from-profile and tags are all decided there) and turns
+// each row into the shape PostCard uses.
+import { supabase } from '../supabase.js';
+
+export const REACTIONS = [
+  ['like', '👍'], ['love', '❤️'], ['haha', '😆'], ['wow', '😮'], ['sad', '😢'], ['angry', '😡'],
+];
+export const reactionEmoji = (k) => (REACTIONS.find(([key]) => key === k) || REACTIONS[0])[1];
+export const AUDIENCES = ['public', 'friends', 'fof', 'only_me', 'custom'];
+export const audienceIcon = (a) => ({ public: 'globe', friends: 'friends', fof: 'people', only_me: 'lock', custom: 'person' }[a] || 'globe');
+
+export function normalize(r) {
+  return {
+    id: r.id,
+    body: r.body || '',
+    audience: r.audience,
+    image_url: r.image_url,
+    created_at: r.created_at,
+    community_id: r.community_id,
+    author_id: r.author_id,
+    author: {
+      id: r.author_id, username: r.author_username, display_name: r.author_name, avatar_url: r.author_avatar,
+      verified: r.author_verified, is_bot: r.author_is_bot, is_page: r.author_is_page,
+    },
+    likeCount: Number(r.like_count || 0),
+    commentCount: Number(r.comment_count || 0),
+    repostCount: Number(r.repost_count || 0),
+    likedByMe: Boolean(r.liked_by_me),
+    myReaction: r.my_reaction || (r.liked_by_me ? 'like' : null),
+    repostedByMe: Boolean(r.reposted_by_me),
+    topReactions: r.top_reactions || (Number(r.like_count) > 0 ? ['like'] : []),
+    hidden: Boolean(r.hidden_from_profile),
+    feeling: r.feeling || null,
+    location: r.location || null,
+    quoteOf: r.quote_of || null,
+    tagged: r.tagged || [],
+    boost: r.boost ?? 1,
+  };
+}
+
+// tab: 'for_you' | 'following' | 'friends'. Uses an offset for the ranked feed
+// and "older than" for the others.
+export async function loadPosts({ tab = 'for_you', authorId = null, communityId = null, postId = null, offset = 0, before = null, limit = 20 }) {
+  const args = { p_tab: tab, p_limit: limit, p_author: authorId, p_community: communityId, p_post: postId, p_before: before };
+  let { data, error } = await supabase.rpc('feed_posts', { ...args, p_offset: offset });
+  // Before database update 006 the function has no offset.
+  if (error && /p_offset|function/i.test(error.message)) ({ data, error } = await supabase.rpc('feed_posts', args));
+  if (error) throw error;
+  return (data || []).map(normalize);
+}
+
+export async function loadPost(id) {
+  const list = await loadPosts({ postId: id, limit: 1 });
+  return list[0] || null;
+}
+
+// "Quote" on any post opens the composer on the feed with that post attached.
+export function startQuote(id) {
+  sessionStorage.setItem('porch-quote', String(id));
+  window.dispatchEvent(new Event('porch-quote'));
+  if (window.location.hash !== '#/' && window.location.hash !== '') window.location.hash = '#/';
+  window.scrollTo({ top: 0, behavior: 'smooth' });
+}

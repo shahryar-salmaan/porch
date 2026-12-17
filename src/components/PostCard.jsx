@@ -1,4 +1,4 @@
-import { useCallback, useEffect, useState } from 'react';
+import { Fragment, useCallback, useEffect, useRef, useState } from 'react';
 import { supabase } from '../supabase.js';
 import { useApp } from '../lib/live.js';
 import { useT } from '../lib/i18n.jsx';
@@ -7,6 +7,7 @@ import { Avatar, BadgeIcons, NameBadges, ProfileLink } from './Bits.jsx';
 import { ask, showError, toast } from '../lib/feedback.jsx';
 import { MentionInput, MentionText } from './Mentions.jsx';
 import { Icon } from './Icons.jsx';
+import { AUDIENCES, REACTIONS, audienceIcon, loadPost, reactionEmoji, startQuote } from '../lib/posts.js';
 
 export default function PostCard({ post, badges, onChanged, startOpen = false, repostedBy = null, canModerate = false }) {
   const { me, can } = useApp();
@@ -14,31 +15,48 @@ export default function PostCard({ post, badges, onChanged, startOpen = false, r
   const [open, setOpen] = useState(startOpen);
   const [menu, setMenu] = useState(false);
   const [busy, setBusy] = useState(false);
+  const [picker, setPicker] = useState(false);
+  const [repostMenu, setRepostMenu] = useState(false);
+  const [whoReacted, setWhoReacted] = useState(false);
+  const [local, setLocal] = useState(null); // instant feedback before the reload
+  const holdTimer = useRef(null);
 
   const mine = post.author_id === me.id;
-  const liked = post.likes.some((l) => l.user_id === me.id);
-  const likeCount = post.likes.length;
-  const reposted = (post.reposts || []).some((r) => r.profile_id === me.id);
-  const repostCount = (post.reposts || []).length;
-  const commentCount = post.comments?.[0]?.count ?? 0;
+  const reaction = local ? local.reaction : post.myReaction;
+  const likeCount = local ? local.count : post.likeCount;
+  const top = reaction && !post.topReactions.includes(reaction) ? [reaction, ...post.topReactions].slice(0, 3) : post.topReactions;
+  const canRepost = post.audience === 'public' && !post.community_id;
 
-  async function toggleLike() {
+  async function react(kind) {
+    setPicker(false);
     if (busy) return;
     setBusy(true);
-    if (liked) await supabase.from('likes').delete().match({ post_id: post.id, user_id: me.id });
-    else await supabase.from('likes').insert({ post_id: post.id, user_id: me.id });
+    const prev = reaction;
+    const next = prev === kind ? null : kind;
+    setLocal({ reaction: next, count: likeCount + (prev ? -1 : 0) + (next ? 1 : 0) });
+    let res;
+    if (!next) res = await supabase.from('likes').delete().match({ post_id: post.id, user_id: me.id });
+    else if (prev) res = await supabase.from('likes').update({ kind: next }).match({ post_id: post.id, user_id: me.id });
+    else res = await supabase.from('likes').insert({ post_id: post.id, user_id: me.id, kind: next });
+    // before database update 006 there is only "like"
+    if (res.error && /kind/.test(res.error.message) && next && !prev) {
+      res = await supabase.from('likes').insert({ post_id: post.id, user_id: me.id });
+    }
     setBusy(false);
+    if (res.error) { setLocal(null); return showError(res.error); }
     onChanged();
   }
 
   async function toggleRepost() {
-    if (busy || mine) return;
+    setRepostMenu(false);
+    if (busy) return;
     setBusy(true);
-    const { error } = reposted
+    const { error } = post.repostedByMe
       ? await supabase.from('reposts').delete().match({ post_id: post.id, profile_id: me.id })
       : await supabase.from('reposts').insert({ post_id: post.id, profile_id: me.id });
     setBusy(false);
     if (error) return showError(error);
+    toast(post.repostedByMe ? t('undoRepost') : t('reposted'));
     onChanged();
   }
 
@@ -55,6 +73,26 @@ export default function PostCard({ post, badges, onChanged, startOpen = false, r
       const path = post.image_url.split('/photos/')[1];
       if (path) await supabase.storage.from('photos').remove([decodeURIComponent(path)]);
     }
+    onChanged();
+  }
+
+  async function options(args, done) {
+    setMenu(false);
+    const { error } = await supabase.rpc('set_post_options', { p_post: post.id, ...args });
+    if (error) return showError(error, /function|does not exist/i.test(error.message) ? t('needUpdate006') : null);
+    if (done) toast(done);
+    onChanged();
+  }
+
+  async function boost() {
+    setMenu(false);
+    const v = window.prompt(t('boostPrompt'), String(post.boost ?? 1));
+    if (v === null) return;
+    const n = Number(v);
+    if (!Number.isFinite(n)) return;
+    const { error } = await supabase.rpc('set_post_boost', { p_post: post.id, p_boost: n });
+    if (error) return showError(error);
+    toast(t('saved'));
     onChanged();
   }
 
@@ -75,6 +113,10 @@ export default function PostCard({ post, badges, onChanged, startOpen = false, r
     if (error) return showError(error);
     onChanged();
   }
+
+  // Hold the like button (or hover on a computer) to pick a reaction.
+  const holdStart = () => { holdTimer.current = setTimeout(() => setPicker(true), 380); };
+  const holdEnd = () => clearTimeout(holdTimer.current);
 
   return (
     <article className="card post">
@@ -100,40 +142,180 @@ export default function PostCard({ post, badges, onChanged, startOpen = false, r
               <div className="meta-line muted small">
                 <ProfileLink profile={post.author}><span className="handle">@{post.author.username}</span></ProfileLink>
                 <span>· {t.ago(post.created_at)} ·</span>
-                <span className="aud" title={post.audience === 'friends' ? t('aud_friends') : t('aud_public')}><Icon name={post.audience === 'friends' ? 'friends' : 'globe'} size={13} /></span>
+                <span className="aud" title={t(`aud_${post.audience}`)}><Icon name={audienceIcon(post.audience)} size={13} /></span>
+                {post.hidden && mine && <span title={t('hiddenFromProfile')}><Icon name="eye" size={13} /></span>}
               </div>
             </div>
             <div className="menu-wrap">
               <button className="icon-btn" aria-label={t('postOptions')} onClick={() => setMenu(!menu)}><Icon name="more" size={20} /></button>
               {menu && (
                 <div className="menu" onMouseLeave={() => setMenu(false)}>
-                  {(mine || can('content.remove') || canModerate) && <button onClick={remove}>{t('deletePost')}</button>}
-                  {!mine && <button onClick={report}>{t('reportPost')}</button>}
-                  {!mine && <button onClick={block}>{t('blockName', { name: post.author.display_name })}</button>}
+                  {mine && !post.community_id && (
+                    <>
+                      <div className="menu-label">{t('whoCanSee')}</div>
+                      {AUDIENCES.filter((a) => a !== 'custom').map((a) => (
+                        <button key={a} className={post.audience === a ? 'on' : ''} onClick={() => options({ p_audience: a }, t('saved'))}>
+                          <Icon name={audienceIcon(a)} size={18} /> {t(`aud_${a}`)}
+                        </button>
+                      ))}
+                      <button onClick={() => options({ p_hidden: !post.hidden }, post.hidden ? t('shownOnProfile') : t('hiddenFromProfileDone'))}>
+                        <Icon name="eye" size={18} /> {post.hidden ? t('showOnProfile') : t('hideFromProfile')}
+                      </button>
+                    </>
+                  )}
+                  {can('content.boost') && <button onClick={boost}><Icon name="star" size={18} /> {t('boostPost')}</button>}
+                  {(mine || can('content.remove') || canModerate) && <button className="danger-text" onClick={remove}><Icon name="trash" size={18} /> {t('deletePost')}</button>}
+                  {!mine && <button onClick={report}><Icon name="flag" size={18} /> {t('reportPost')}</button>}
+                  {!mine && <button onClick={block}><Icon name="close" size={18} /> {t('blockName', { name: post.author.display_name })}</button>}
                 </div>
               )}
             </div>
           </div>
+          <PostExtras post={post} />
           {post.body && <PostBody text={post.body} />}
           {post.image_url && <img className="post-img" src={post.image_url} alt="" loading="lazy" />}
+          {post.quoteOf && <QuotedPost id={post.quoteOf} />}
+          {likeCount > 0 && (
+            <button className="reaction-summary" onClick={() => setWhoReacted(true)} aria-label={t('whoReacted')}>
+              <span className="reaction-stack">{top.map((k) => <span key={k}>{reactionEmoji(k)}</span>)}</span>
+              {t.num(likeCount)}
+            </button>
+          )}
           <div className="post-actions">
-            <button className={`action ${liked ? 'liked' : ''}`} onClick={toggleLike} aria-label={t('like')}>
-              <Icon name={liked ? 'heartFilled' : 'heart'} size={20} /> {likeCount > 0 && t.num(likeCount)}
+            <div className="react-wrap" onMouseEnter={() => window.matchMedia('(hover: hover)').matches && setPicker(true)} onMouseLeave={() => setPicker(false)}>
+              {picker && (
+                <div className="react-picker" role="menu">
+                  {REACTIONS.map(([k, e]) => (
+                    <button key={k} title={t(`r_${k}`)} aria-label={t(`r_${k}`)} onClick={() => react(k)}>{e}</button>
+                  ))}
+                </div>
+              )}
+              <button
+                className={`action ${reaction ? `reacted r-${reaction}` : ''}`}
+                onClick={() => react(reaction || 'like')}
+                onPointerDown={holdStart}
+                onPointerUp={holdEnd}
+                onPointerLeave={holdEnd}
+                onContextMenu={(e) => e.preventDefault()}
+                aria-label={reaction ? t(`r_${reaction}`) : t('like')}
+              >
+                {reaction && reaction !== 'like' ? <span className="r-emoji">{reactionEmoji(reaction)}</span> : <Icon name={reaction ? 'heartFilled' : 'heart'} size={20} />}
+                <span className="action-label">{reaction ? t(`r_${reaction}`) : t('like')}</span>
+              </button>
+            </div>
+            <button className="action" onClick={() => setOpen(!open)} aria-label={t('comments')}>
+              <Icon name="comment" size={20} /> {post.commentCount > 0 && t.num(post.commentCount)}
             </button>
-            <button className="action" onClick={() => setOpen(!open)} aria-label={t('comments')}><Icon name="comment" size={20} /> {commentCount > 0 && t.num(commentCount)}</button>
-            <button
-              className={`action ${reposted ? 'reposted' : ''}`}
-              onClick={toggleRepost}
-              disabled={mine || post.audience === 'friends'}
-              title={mine ? t('cantRepostOwn') : post.audience === 'friends' ? t('cantRepostFriends') : reposted ? t('undoRepost') : t('repost')}
-            >
-              <Icon name="repost" size={20} /> {repostCount > 0 && t.num(repostCount)}
-            </button>
+            <div className="menu-wrap action-menu">
+              <button
+                className={`action ${post.repostedByMe ? 'reposted' : ''}`}
+                onClick={() => setRepostMenu(!repostMenu)}
+                disabled={!canRepost}
+                title={canRepost ? t('repost') : t('cantRepostFriends')}
+              >
+                <Icon name="repost" size={20} /> {post.repostCount > 0 && t.num(post.repostCount)}
+              </button>
+              {repostMenu && (
+                <div className="menu menu-left" onMouseLeave={() => setRepostMenu(false)}>
+                  <button onClick={toggleRepost}><Icon name="repost" size={18} /> {post.repostedByMe ? t('undoRepost') : t('repost')}</button>
+                  <button onClick={() => { setRepostMenu(false); startQuote(post.id); }}>
+                    <Icon name="pen" size={18} /> {t('quotePost')}
+                  </button>
+                </div>
+              )}
+            </div>
           </div>
           {open && <Comments postId={post.id} postAuthor={post.author_id || post.author?.id} onChanged={onChanged} />}
         </div>
       </div>
+      {whoReacted && <ReactionsList postId={post.id} onClose={() => setWhoReacted(false)} />}
     </article>
+  );
+}
+
+// "feeling happy · at Dhaka · with Rafi and Nadia"
+function PostExtras({ post }) {
+  const t = useT();
+  if (!post.feeling && !post.location && !post.tagged?.length) return null;
+  return (
+    <p className="post-extras muted small">
+      {post.feeling && <span><Icon name="star" size={13} /> {t('feelingWord', { what: post.feeling })}</span>}
+      {post.location && <span><Icon name="pin" size={13} /> {post.location}</span>}
+      {post.tagged?.length > 0 && (
+        <span>
+          <Icon name="tag" size={13} /> {t('withWord')}{' '}
+          {post.tagged.map((p, i) => (
+            <Fragment key={p.id}>
+              {i > 0 && (i === post.tagged.length - 1 ? ` ${t('andWord')} ` : ', ')}
+              <a className="link" href={`#/u/${encodeURIComponent(p.username)}`}>{p.display_name}</a>
+            </Fragment>
+          ))}
+        </span>
+      )}
+    </p>
+  );
+}
+
+// The post being quoted, shown small inside the new post.
+export function QuotedPost({ id }) {
+  const t = useT();
+  const [p, setP] = useState(undefined);
+  useEffect(() => { loadPost(id).then(setP).catch(() => setP(null)); }, [id]);
+  if (p === undefined) return <div className="quoted muted small">{t('loading')}</div>;
+  if (!p) return <div className="quoted muted small">{t('postGone')}</div>;
+  return (
+    <a className="quoted" href={`#/p/${p.id}`}>
+      <div className="row">
+        <Avatar profile={p.author} size={20} />
+        <strong className="small">{p.author.display_name}</strong>
+        <span className="muted small">@{p.author.username} · {t.ago(p.created_at)}</span>
+      </div>
+      {p.body && <p className="small clamp-4">{p.body}</p>}
+      {p.image_url && <img src={p.image_url} alt="" loading="lazy" />}
+    </a>
+  );
+}
+
+// Who reacted, with a tab per reaction.
+function ReactionsList({ postId, onClose }) {
+  const t = useT();
+  const [rows, setRows] = useState(null);
+  const [tab, setTab] = useState('all');
+  useEffect(() => {
+    supabase.rpc('post_reactions', { p_post: postId }).then(async ({ data, error }) => {
+      if (!error) return setRows(data || []);
+      // before database update 006
+      const { data: old } = await supabase.from('likes').select('created_at, profile:profiles!likes_user_id_fkey(id, username, display_name, avatar_url, verified)').eq('post_id', postId);
+      setRows((old || []).filter((x) => x.profile).map((x) => ({ ...x.profile, profile_id: x.profile.id, kind: 'like' })));
+    });
+  }, [postId]);
+  const kinds = rows ? [...new Set(rows.map((r) => r.kind))] : [];
+  const shown = rows?.filter((r) => tab === 'all' || r.kind === tab) || [];
+  return (
+    <div className="modal-back" onClick={onClose}>
+      <div className="modal card" onClick={(e) => e.stopPropagation()} role="dialog" aria-label={t('whoReacted')}>
+        <div className="row between">
+          <h3>{t('whoReacted')}</h3>
+          <button className="icon-btn" onClick={onClose} aria-label={t('cancel')}><Icon name="close" size={20} /></button>
+        </div>
+        <div className="segmented small-seg">
+          <button className={tab === 'all' ? 'on' : ''} onClick={() => setTab('all')}>{t('allWord')} {rows?.length || ''}</button>
+          {kinds.map((k) => (
+            <button key={k} className={tab === k ? 'on' : ''} onClick={() => setTab(k)}>{reactionEmoji(k)} {rows.filter((r) => r.kind === k).length}</button>
+          ))}
+        </div>
+        {!rows && <p className="muted center">{t('loading')}</p>}
+        {shown.map((r) => (
+          <a key={r.profile_id} className="person" href={`#/u/${encodeURIComponent(r.username)}`} onClick={onClose}>
+            <span className="avatar-react">
+              <Avatar profile={{ id: r.profile_id, display_name: r.display_name, avatar_url: r.avatar_url }} size={36} />
+              <span className="mini-react">{reactionEmoji(r.kind)}</span>
+            </span>
+            <span className="grow"><strong>{r.display_name}</strong> <NameBadges profile={r} /><span className="muted small"> @{r.username}</span></span>
+          </a>
+        ))}
+      </div>
+    </div>
   );
 }
 
