@@ -6,6 +6,7 @@ import android.media.MediaRecorder
 import android.os.Build
 import androidx.compose.foundation.background
 import androidx.compose.foundation.clickable
+import androidx.compose.foundation.combinedClickable
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.Column
@@ -99,7 +100,7 @@ class VoiceRecorder(private val context: Context) {
 
 /** A voice clip inside a chat bubble: play/pause, progress and length. */
 @Composable
-fun VoicePlayer(url: String, ms: Long, color: Color) {
+fun VoicePlayer(url: String, ms: Long, color: Color, onLongPress: (() -> Unit)? = null) {
     var player by remember(url) { mutableStateOf<MediaPlayer?>(null) }
     var playing by remember(url) { mutableStateOf(false) }
     var progress by remember(url) { mutableFloatStateOf(0f) }
@@ -113,7 +114,11 @@ fun VoicePlayer(url: String, ms: Long, color: Color) {
     }
     Row(verticalAlignment = Alignment.CenterVertically, modifier = Modifier.widthIn(min = 180.dp).padding(vertical = 2.dp)) {
         Box(
-            Modifier.size(34.dp).clip(CircleShape).background(color).clickable {
+            Modifier.size(34.dp).clip(CircleShape).background(color).combinedClickable(
+                // holding the play button opens reactions, like the rest of the bubble
+                onLongClick = onLongPress,
+                onLongClickLabel = if (onLongPress != null) "More options" else null,
+            ) {
                 val p = player
                 if (p == null) {
                     val mp = MediaPlayer()

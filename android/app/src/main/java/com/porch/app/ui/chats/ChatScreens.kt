@@ -411,20 +411,42 @@ fun ChatScreen(chatId: String, onBack: () -> Unit, onOpenProfile: (String) -> Un
         }
     }
 
+    // Open on the newest message, straight away (no animation), before anything else
+    // may move the list. Until then, older messages are not fetched: that used to
+    // cancel the jump and leave long chats showing their oldest messages.
+    var settled by remember(chatId) { mutableStateOf(false) }
+    LaunchedEffect(chatId, messages.isNotEmpty(), loaded) {
+        if (settled) return@LaunchedEffect
+        if (messages.isNotEmpty()) {
+            listState.scrollToItem(shown.size)
+            kotlinx.coroutines.delay(50)
+            listState.scrollToItem((listState.layoutInfo.totalItemsCount - 1).coerceAtLeast(0))
+            settled = true
+        } else if (loaded) settled = true
+    }
     // Scroll to the newest message when one arrives and the person is near the bottom.
     LaunchedEffect(messages.lastOrNull()?.id) {
-        if (messages.isNotEmpty()) {
+        if (settled && messages.isNotEmpty()) {
             val atBottom = listState.layoutInfo.visibleItemsInfo.lastOrNull()?.index?.let { it >= listState.layoutInfo.totalItemsCount - 3 } ?: true
             if (atBottom || messages.last().senderId == me.id) listState.animateScrollToItem(messages.size)
         }
     }
     // Load older messages when scrolled to the top.
     val atTop by remember(listState) { derivedStateOf { listState.firstVisibleItemIndex == 0 } }
-    LaunchedEffect(atTop, loaded, olderDone, messages.firstOrNull()?.id) {
-        if (loaded && !olderDone && !loadingOlder && atTop && messages.isNotEmpty()) {
+    LaunchedEffect(atTop, loaded, settled, olderDone, messages.firstOrNull()?.id) {
+        if (loaded && settled && !olderDone && !loadingOlder && atTop && messages.isNotEmpty()) {
             loadingOlder = true
             attempt { Repo.messages(chatId, beforeId = messages.first().id) }
-                .onSuccess { older -> olderDone = older.size < 40; merge(older); if (older.isNotEmpty()) listState.scrollToItem(older.size) }
+                .onSuccess { older ->
+                    olderDone = older.size < 40
+                    // keep the message you were reading in the same place
+                    val idx = listState.firstVisibleItemIndex
+                    val off = listState.firstVisibleItemScrollOffset
+                    val before = messages.size
+                    merge(older)
+                    val added = messages.size - before
+                    if (added > 0) listState.scrollToItem(idx + added, off)
+                }
             loadingOlder = false
         }
     }
