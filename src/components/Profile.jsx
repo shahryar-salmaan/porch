@@ -1,4 +1,5 @@
 import { useCallback, useEffect, useState } from 'react';
+import { useDismiss } from '../lib/useDismiss.js';
 import { Composer } from './Feed.jsx';
 import { Icon } from './Icons.jsx';
 import { supabase } from '../supabase.js';
@@ -337,11 +338,12 @@ function ProfileMenu({ profile, isMe, blocked, friends, onUnfriend, onBlock }) {
     const { error } = await supabase.from('reports').insert({ reporter: me.id, profile_id: profile.id, reason: reason.slice(0, 300) });
     (error ? showError(error) : toast(t('reportThanks')));
   }
+  const ref = useDismiss(open, useCallback(() => setOpen(false), []));
   return (
-    <div className="menu-wrap profile-more">
+    <div className="menu-wrap profile-more" ref={ref}>
       <button className="btn icon-only" aria-label={t('moreOptions')} onClick={() => setOpen(!open)}><Icon name="more" size={20} /></button>
       {open && (
-        <div className="menu" onMouseLeave={() => setOpen(false)}>
+        <div className="menu">
           <button onClick={share}><Icon name="link" size={18} /> {t('shareProfile')}</button>
           {!isMe && friends && <button onClick={() => { setOpen(false); onUnfriend(); }}><Icon name="friends" size={18} /> {t('unfriend')}</button>}
           {!isMe && <button onClick={report}><Icon name="flag" size={18} /> {t('reportProfile')}</button>}

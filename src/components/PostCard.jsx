@@ -1,4 +1,5 @@
 import { Fragment, useCallback, useEffect, useRef, useState } from 'react';
+import { useDismiss } from '../lib/useDismiss.js';
 import { supabase } from '../supabase.js';
 import { useApp } from '../lib/live.js';
 import { useT } from '../lib/i18n.jsx';
@@ -21,6 +22,9 @@ export default function PostCard({ post, badges, onChanged, startOpen = false, r
   const [local, setLocal] = useState(null); // instant feedback before the reload
   const holdTimer = useRef(null);
 
+  const menuRef = useDismiss(menu, useCallback(() => setMenu(false), []));
+  const repostRef = useDismiss(repostMenu, useCallback(() => setRepostMenu(false), []));
+  const pickerRef = useDismiss(picker, useCallback(() => setPicker(false), []));
   const mine = post.author_id === me.id;
   const reaction = local ? local.reaction : post.myReaction;
   const likeCount = local ? local.count : post.likeCount;
@@ -146,10 +150,10 @@ export default function PostCard({ post, badges, onChanged, startOpen = false, r
                 {post.hidden && mine && <span title={t('hiddenFromProfile')}><Icon name="eye" size={13} /></span>}
               </div>
             </div>
-            <div className="menu-wrap">
+            <div className="menu-wrap" ref={menuRef}>
               <button className="icon-btn" aria-label={t('postOptions')} onClick={() => setMenu(!menu)}><Icon name="more" size={20} /></button>
               {menu && (
-                <div className="menu" onMouseLeave={() => setMenu(false)}>
+                <div className="menu">
                   {mine && !post.community_id && (
                     <>
                       <div className="menu-label">{t('whoCanSee')}</div>
@@ -176,7 +180,7 @@ export default function PostCard({ post, badges, onChanged, startOpen = false, r
           {post.image_url && <img className="post-img" src={post.image_url} alt="" loading="lazy" />}
           {post.quoteOf && <QuotedPost id={post.quoteOf} />}
           <div className="post-actions">
-            <div className="react-wrap" onMouseEnter={() => window.matchMedia('(hover: hover)').matches && setPicker(true)} onMouseLeave={() => setPicker(false)}>
+            <div className="react-wrap" ref={pickerRef} onMouseEnter={() => window.matchMedia('(hover: hover)').matches && setPicker(true)} onMouseLeave={() => setPicker(false)}>
               {picker && (
                 <div className="react-picker" role="menu">
                   {REACTIONS.map(([k, e]) => (
@@ -208,7 +212,7 @@ export default function PostCard({ post, badges, onChanged, startOpen = false, r
             <button className="action" onClick={() => setOpen(!open)} aria-label={t('comments')}>
               <Icon name="comment" size={20} /> {post.commentCount > 0 && t.num(post.commentCount)}
             </button>
-            <div className="menu-wrap action-menu">
+            <div className="menu-wrap action-menu" ref={repostRef}>
               <button
                 className={`action ${post.repostedByMe ? 'reposted' : ''}`}
                 onClick={() => setRepostMenu(!repostMenu)}
@@ -218,7 +222,7 @@ export default function PostCard({ post, badges, onChanged, startOpen = false, r
                 <Icon name="repost" size={20} /> {post.repostCount > 0 && t.num(post.repostCount)}
               </button>
               {repostMenu && (
-                <div className="menu menu-left" onMouseLeave={() => setRepostMenu(false)}>
+                <div className="menu menu-left">
                   <button onClick={toggleRepost}><Icon name="repost" size={18} /> {post.repostedByMe ? t('undoRepost') : t('repost')}</button>
                   <button onClick={() => { setRepostMenu(false); startQuote(post.id); }}>
                     <Icon name="pen" size={18} /> {t('quotePost')}

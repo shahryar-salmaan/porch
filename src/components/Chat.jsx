@@ -1,4 +1,5 @@
 import { Fragment, useCallback, useEffect, useMemo, useRef, useState } from 'react';
+import { useDismiss } from '../lib/useDismiss.js';
 import { supabase } from '../supabase.js';
 import { useApp } from '../lib/live.js';
 import { useT } from '../lib/i18n.jsx';
@@ -600,6 +601,7 @@ function chatTimeLabel(iso, t) {
 function Message({ m, fromMe, sender, showSender, showAvatar, first, last, replied, repliedSender, members, onAction, reacts, meId, onReact }) {
   const t = useT();
   const [menu, setMenu] = useState(false);
+  const menuRef = useDismiss(menu, useCallback(() => setMenu(false), []));
   const deleted = Boolean(m.deleted_at);
   const myReact = reacts?.find((r) => r.profile_id === meId)?.emoji;
   // group the reactions: 👍 2 ❤️ 1, with who reacted in the tooltip
@@ -609,7 +611,7 @@ function Message({ m, fromMe, sender, showSender, showAvatar, first, last, repli
   return (
     <div className={`msg-row ${fromMe ? 'mine' : ''} ${first ? 'first' : ''} ${last ? 'last' : ''}`}>
       {!fromMe && <span className="msg-avatar">{showAvatar && sender ? <a href={`#/u/${encodeURIComponent(sender.username)}`}><Avatar profile={sender} size={28} /></a> : null}</span>}
-      <div className="msg-col">
+      <div className="msg-col" ref={menuRef}>
         {showSender && (
           <span className="msg-sender">
             {sender ? <a href={`#/u/${encodeURIComponent(sender.username)}`}>{sender.display_name}</a> : t('deletedUser')} <NameBadges profile={sender} />
@@ -654,7 +656,7 @@ function Message({ m, fromMe, sender, showSender, showAvatar, first, last, repli
           </div>
         )}
         {menu && (
-          <div className="msg-actions" onMouseLeave={() => setMenu(false)}>
+          <div className="msg-actions">
             <div className="msg-react-pick">
               {REACTIONS.map(([key, emoji]) => (
                 <button key={key} className={myReact === key ? 'on' : ''} aria-label={t(`r_${key}`)} onClick={() => { setMenu(false); onReact(key); }}>
