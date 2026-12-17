@@ -35,7 +35,7 @@ The build checks that the APK is signed with your key and stops if it isn't.
 
 ## 2. Supabase settings for the app (once)
 
-1. Run the database updates `supabase/migrations/003_public_launch.sql`, `004_push_access.sql` and `005_chat_features.sql` if you haven't yet (see README). 005 adds voice messages, mute, nicknames, delete-for-me and group event lines; after running it, redeploy the `push` function so muted chats stay quiet.
+1. Run the database updates `supabase/migrations/003_public_launch.sql`, `004_push_access.sql`, `005_chat_features.sql` and `006_social_upgrade.sql` if you haven't yet (see README). 005 adds voice messages, mute, nicknames, delete-for-me and group event lines; after running it, redeploy the `push` function so muted chats stay quiet. 006 adds post privacy (friends of friends, only me, specific friends), reactions, quotes, tags, feeling and location, the ranked For You feed, Idle and Invisible status, staff restrictions and badges.
 2. In Supabase open **Authentication → URL Configuration → Redirect URLs** and add:
 
    ```

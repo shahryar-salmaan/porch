@@ -180,6 +180,8 @@ fun MainScreen() {
     val scope = rememberCoroutineScope()
 
     LaunchedEffect(Unit) { AppState.messages.collect { snackbar.showSnackbar(it) } }
+    LaunchedEffect(Unit) { AppState.quoteRequests.collect { nav.navigate(ComposeRoute(quoteOf = it)) } }
+    LaunchedEffect(Unit) { AppState.composeRequests.collect { nav.navigate(ComposeRoute()) } }
 
     // Push: save this phone's address, and ask for permission once, after sign-in (not at first launch).
     val permission = rememberLauncherForActivityResult(ActivityResultContracts.RequestPermission()) { PushTokens.register(context) }
@@ -269,7 +271,7 @@ fun MainScreen() {
             composable<PostRoute> { PostScreen(it.toRoute<PostRoute>().id, back, profile) }
             composable<ChatRoute> { ChatScreen(it.toRoute<ChatRoute>().chatId, back, profile) }
             composable<GroupRoute> { GroupScreen(it.toRoute<GroupRoute>().slug, back, profile, post, onCompose = { id -> nav.navigate(ComposeRoute(id)) }) }
-            composable<ComposeRoute> { ComposeScreen(it.toRoute<ComposeRoute>().communityId, onDone = back) }
+            composable<ComposeRoute> { val r = it.toRoute<ComposeRoute>(); ComposeScreen(r.communityId, onDone = back, quoteOf = r.quoteOf) }
             composable<NewChatRoute> {
                 NewChatScreen(back, onOpened = { id -> nav.navigate(ChatRoute(id)) { popUpTo<NewChatRoute> { inclusive = true } } })
             }

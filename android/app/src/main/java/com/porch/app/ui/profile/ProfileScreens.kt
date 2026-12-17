@@ -1,5 +1,13 @@
 package com.porch.app.ui.profile
 
+import android.content.Intent
+import androidx.compose.foundation.layout.heightIn
+import androidx.compose.material.icons.outlined.Flag
+import androidx.compose.material.icons.outlined.Share
+import com.porch.app.BuildConfig
+import com.porch.app.data.MutualRow
+import com.porch.app.ui.components.NameLine
+import com.porch.app.ui.components.ReportDialog
 import android.net.Uri
 import androidx.activity.compose.rememberLauncherForActivityResult
 import androidx.activity.result.PickVisualMediaRequest
@@ -188,6 +196,9 @@ fun ProfileScreen(
     var menu by remember { mutableStateOf(false) }
     var confirmUnfriend by remember { mutableStateOf(false) }
     var confirmBlock by remember { mutableStateOf(false) }
+    var reporting by remember { mutableStateOf(false) }
+    var mutuals by remember(username) { mutableStateOf<List<MutualRow>>(emptyList()) }
+    val context = LocalContext.current
     val scope = rememberCoroutineScope()
     val version by AppState.version.collectAsState()
 
@@ -201,6 +212,7 @@ fun ProfileScreen(
                         runCatching { friend = Repo.friendState(p.id) }
                         runCatching { following = Repo.isFollowing(me.id, p.id) }
                         runCatching { blocked = Repo.isBlocked(me.id, p.id) }
+                        mutuals = Repo.mutualConnections(p.id)
                     } else friend = "self"
                     activity = runCatching { Repo.sharedActivity(p.id) }.getOrNull()
                 }
@@ -225,11 +237,15 @@ fun ProfileScreen(
             title = { Text(p?.displayName ?: "") },
             navigationIcon = { BackButton(onBack) },
             actions = {
-                if (p != null && !isMe) Box {
+                if (p != null) Box {
                     IconButton(onClick = { menu = true }) { Icon(Icons.Filled.MoreVert, "More") }
                     DropdownMenu(menu, { menu = false }) {
-                        if (friend == "friends") DropdownMenuItem(text = { Text("Unfriend") }, onClick = { menu = false; confirmUnfriend = true })
-                        DropdownMenuItem(text = { Text(if (blocked) "Unblock" else "Block") }, onClick = {
+                        DropdownMenuItem(text = { Text("Share profile link") }, leadingIcon = { Icon(Icons.Outlined.Share, null) },
+                            onClick = { menu = false; shareProfile(context, p) })
+                        if (!isMe) DropdownMenuItem(text = { Text("Report profile") }, leadingIcon = { Icon(Icons.Outlined.Flag, null) },
+                            onClick = { menu = false; reporting = true })
+                        if (!isMe && friend == "friends") DropdownMenuItem(text = { Text("Unfriend") }, onClick = { menu = false; confirmUnfriend = true })
+                        if (!isMe) DropdownMenuItem(text = { Text(if (blocked) "Unblock" else "Block") }, onClick = {
                             menu = false
                             if (blocked) act { Repo.setBlocked(me.id, p.id, false) } else confirmBlock = true
                         })
@@ -249,6 +265,7 @@ fun ProfileScreen(
                         if (isMe) "Share your first post from the Home tab." else "When ${p.displayName} posts, it shows here.",
                         header = {
                             ProfileHeader(p, counts, activity, onOpenProfile = onOpenProfile, actions = {
+                                if (!isMe && mutuals.isNotEmpty()) MutualLine(mutuals, onOpenProfile)
                                 FlowRow(horizontalArrangement = Arrangement.spacedBy(Space.sm), modifier = Modifier.padding(bottom = Space.md)) {
                                     if (isMe) {
                                         Button(onClick = onEditProfile) { Text("Edit profile") }
@@ -275,11 +292,15 @@ fun ProfileScreen(
                                         }, enabled = !busy) { Text("Message") }
                                     }
                                 }
+                                if (isMe) ComposePrompt()
                             })
                         })
                 }
             }
         }
+    }
+    if (reporting && p != null) ReportDialog(onDismiss = { reporting = false }) { category, reason ->
+        attempt { Repo.report(me.id, profileId = p.id, category = category, reason = reason) }
     }
     if (confirmUnfriend && p != null) ConfirmDialog("Unfriend ${p.displayName}?", "You can send a new request later.", "Unfriend", danger = true,
         onConfirm = { act { Repo.removeFriend(p.id) } }, onDismiss = { confirmUnfriend = false })
@@ -325,6 +346,7 @@ fun MeScreen(
                             Icon(Icons.Outlined.Verified, null); Spacer(Modifier.width(Space.xs)); Text("Get verified")
                         }
                     }
+                    ComposePrompt()
                 })
             })
         }
@@ -603,3 +625,76 @@ fun CreateGroupScreen(onBack: () -> Unit, onCreated: (String) -> Unit) {
     }
 }
 
+
+/** Opens the share sheet with a link to this profile. */
+private fun shareProfile(context: android.content.Context, p: Profile) {
+    val site = BuildConfig.SITE_URL.trimEnd('/')
+    val link = if (site.startsWith("http")) "$site/#/u/${p.username}" else "porch://u/${p.username}"
+    val send = Intent(Intent.ACTION_SEND).apply { type = "text/plain"; putExtra(Intent.EXTRA_TEXT, link) }
+    context.startActivity(Intent.createChooser(send, "Share ${p.displayName}"))
+}
+
+/** "What's on your mind?" on your own profile, so you can post from there. */
+@Composable
+private fun ComposePrompt() {
+    val me = AppState.me ?: return
+    Card(
+        onClick = { AppState.compose() },
+        colors = CardDefaults.cardColors(containerColor = MaterialTheme.colorScheme.surfaceContainer),
+        modifier = Modifier.fillMaxWidth().padding(bottom = Space.md),
+    ) {
+        Row(Modifier.padding(Space.md), verticalAlignment = Alignment.CenterVertically) {
+            Avatar(me.active.avatarUrl, me.active.displayName, 32.dp)
+            Spacer(Modifier.width(Space.md))
+            Text("What's on your mind?", color = MaterialTheme.colorScheme.onSurfaceVariant)
+        }
+    }
+}
+
+/** "Friends with Rina, Sami and 12 others". Tap for everyone. */
+@Composable
+private fun MutualLine(rows: List<MutualRow>, onOpenProfile: (String) -> Unit) {
+    var open by remember { mutableStateOf(false) }
+    val friends = rows.filter { it.relation == "friends" }
+    val lead = friends.ifEmpty { rows }
+    val names = lead.take(2).map { it.displayName }
+    val rest = rows.size - names.size
+    val list = if (rest > 0) names.joinToString(", ") + " and $rest others" else names.joinToString(" and ")
+    Row(
+        Modifier.fillMaxWidth().clip(MaterialTheme.shapes.small).clickable { open = true }.padding(bottom = Space.sm),
+        verticalAlignment = Alignment.CenterVertically,
+    ) {
+        Box(Modifier.width((20 + 14 * (rows.take(3).size - 1)).dp)) {
+            rows.take(3).forEachIndexed { i, r -> Avatar(r.avatarUrl, r.displayName, 22.dp, Modifier.padding(start = (14 * i).dp)) }
+        }
+        Spacer(Modifier.width(Space.sm))
+        Text(
+            (if (friends.isNotEmpty()) "Friends with " else "Followed by ") + list,
+            style = MaterialTheme.typography.bodySmall,
+            color = MaterialTheme.colorScheme.onSurfaceVariant,
+        )
+    }
+    if (open) AlertDialog(
+        onDismissRequest = { open = false },
+        title = { Text("People you know · ${rows.size}") },
+        text = {
+            LazyColumn(Modifier.heightIn(max = 420.dp)) {
+                items(rows, key = { it.id }) { r ->
+                    Row(
+                        Modifier.fillMaxWidth().clickable { open = false; onOpenProfile(r.username) }.padding(vertical = Space.sm),
+                        verticalAlignment = Alignment.CenterVertically,
+                    ) {
+                        Avatar(r.avatarUrl, r.displayName, 36.dp)
+                        Spacer(Modifier.width(Space.md))
+                        Column(Modifier.weight(1f)) {
+                            NameLine(r.displayName, r.verified, style = MaterialTheme.typography.bodyLarge)
+                            Text("@${r.username}", style = MaterialTheme.typography.bodySmall, color = MaterialTheme.colorScheme.onSurfaceVariant)
+                        }
+                        if (r.relation == "friends") Text("Friends", style = MaterialTheme.typography.labelSmall, color = MaterialTheme.colorScheme.onSurfaceVariant)
+                    }
+                }
+            }
+        },
+        confirmButton = { TextButton(onClick = { open = false }) { Text("Close") } },
+    )
+}

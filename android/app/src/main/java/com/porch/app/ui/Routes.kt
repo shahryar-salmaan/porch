@@ -15,7 +15,7 @@ import kotlinx.serialization.Serializable
 @Serializable data class PostRoute(val id: Long)
 @Serializable data class ChatRoute(val chatId: String)
 @Serializable data class GroupRoute(val slug: String)
-@Serializable data class ComposeRoute(val communityId: String? = null)
+@Serializable data class ComposeRoute(val communityId: String? = null, val quoteOf: Long? = null)
 @Serializable data object NewChatRoute
 @Serializable data object NotificationsRoute
 @Serializable data object EditProfileRoute

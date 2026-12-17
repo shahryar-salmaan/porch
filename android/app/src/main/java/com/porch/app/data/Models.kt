@@ -26,6 +26,8 @@ data class Profile(
     @SerialName("share_app_activity") val shareAppActivity: Boolean = false,
     @SerialName("message_privacy") val messagePrivacy: String = "everyone",
     @SerialName("follow_privacy") val followPrivacy: String = "everyone",
+    @SerialName("review_tags") val reviewTags: Boolean = false,
+    @SerialName("share_tags") val shareTags: Boolean = true,
 )
 
 /** Small profile shape used inside other rows. */
@@ -71,7 +73,59 @@ data class FeedPost(
     @SerialName("repost_count") val repostCount: Long = 0,
     @SerialName("liked_by_me") val likedByMe: Boolean = false,
     @SerialName("reposted_by_me") val repostedByMe: Boolean = false,
+    // added by database update 006 (older databases leave these empty)
+    @SerialName("my_reaction") val myReaction: String? = null,
+    @SerialName("top_reactions") val topReactions: List<String> = emptyList(),
+    @SerialName("hidden_from_profile") val hiddenFromProfile: Boolean = false,
+    val feeling: String? = null,
+    val location: String? = null,
+    @SerialName("quote_of") val quoteOf: Long? = null,
+    val boost: Float = 1f,
+    val tagged: List<TagRef> = emptyList(),
 )
+
+@Serializable
+data class TagRef(
+    val id: String,
+    val username: String = "",
+    @SerialName("display_name") val displayName: String = "",
+)
+
+/** One person's reaction to a post. */
+@Serializable
+data class PostReaction(
+    @SerialName("profile_id") val profileId: String,
+    val username: String = "",
+    @SerialName("display_name") val displayName: String = "",
+    @SerialName("avatar_url") val avatarUrl: String? = null,
+    val verified: String? = null,
+    val kind: String = "like",
+)
+
+/** Someone you know who is connected to a profile ("Friends with ..."). */
+@Serializable
+data class MutualRow(
+    val id: String,
+    val username: String = "",
+    @SerialName("display_name") val displayName: String = "",
+    @SerialName("avatar_url") val avatarUrl: String? = null,
+    val verified: String? = null,
+    val relation: String = "follows",
+)
+
+@Serializable
+data class MessageReaction(
+    @SerialName("message_id") val messageId: Long,
+    @SerialName("profile_id") val profileId: String,
+    val emoji: String,
+)
+
+/** Reactions, in the same order as on the website. */
+val REACTIONS = listOf("like" to "👍", "love" to "❤️", "haha" to "😆", "wow" to "😮", "sad" to "😢", "angry" to "😡")
+fun reactionEmoji(kind: String?) = REACTIONS.firstOrNull { it.first == kind }?.second ?: "👍"
+fun reactionName(kind: String?) = when (kind) {
+    "love" -> "Love"; "haha" -> "Haha"; "wow" -> "Wow"; "sad" -> "Sad"; "angry" -> "Angry"; else -> "Like"
+}
 
 @Serializable
 data class Comment(

@@ -134,37 +134,125 @@ object Repo {
         return sb.storage.from("photos").publicUrl(name)
     }
 
+    /** "I'm here": keeps your status dot fresh while Porch is open (the database sets the time). */
+    suspend fun savePresence(profile: Profile) {
+        val state = if (profile.status in listOf("dnd", "playing", "invisible", "away")) profile.status else "online"
+        db.from("presence").upsert(buildJsonObject {
+            put("user_id", profile.id); put("state", state); put("activity", profile.activity.take(60)); put("source", "manual")
+        })
+    }
+
     // ------------------------------------------------------------ posts
 
-    suspend fun feed(tab: String, before: String? = null, limit: Int = 20): List<FeedPost> =
-        rpcList("feed_posts", buildJsonObject {
+    // Database update 006 added p_offset (For You is ranked, so it pages by
+    // position). Older databases don't know it: try again without.
+    private suspend fun feedRpc(params: JsonObject): List<FeedPost> = try {
+        rpcList("feed_posts", params)
+    } catch (e: Exception) {
+        if (params.containsKey("p_offset") && (e.message ?: "").contains("feed_posts")) {
+            rpcList("feed_posts", JsonObject(params - "p_offset"))
+        } else throw e
+    }
+
+    suspend fun feed(tab: String, before: String? = null, offset: Int = 0, limit: Int = 20): List<FeedPost> =
+        feedRpc(buildJsonObject {
             put("p_tab", tab); put("p_limit", limit)
-            if (before != null) put("p_before", before)
+            if (tab == "for_you") { if (offset > 0) put("p_offset", offset) }
+            else if (before != null) put("p_before", before)
         })
 
     suspend fun profilePosts(authorId: String, before: String? = null): List<FeedPost> =
-        rpcList("feed_posts", buildJsonObject {
+        feedRpc(buildJsonObject {
             put("p_author", authorId); put("p_limit", 20)
             if (before != null) put("p_before", before)
         })
 
     suspend fun groupPosts(communityId: String, before: String? = null): List<FeedPost> =
-        rpcList("feed_posts", buildJsonObject {
+        feedRpc(buildJsonObject {
             put("p_community", communityId); put("p_limit", 20)
             if (before != null) put("p_before", before)
         })
 
     suspend fun post(id: Long): FeedPost? =
-        rpcList<FeedPost>("feed_posts", buildJsonObject { put("p_post", id); put("p_limit", 1) }).firstOrNull()
+        feedRpc(buildJsonObject { put("p_post", id); put("p_limit", 1) }).firstOrNull()
 
-    suspend fun createPost(authorId: String, body: String, audience: String, imageUrl: String?, communityId: String?) {
-        db.from("posts").insert(buildJsonObject {
+    /** Writes a post and returns its id. Custom audience and tags are set right after. */
+    suspend fun createPost(
+        authorId: String, body: String, audience: String, imageUrl: String?, communityId: String?,
+        feeling: String? = null, location: String? = null, quoteOf: Long? = null,
+        people: List<String> = emptyList(), tags: List<String> = emptyList(),
+    ): Long {
+        val id = db.from("posts").insert(buildJsonObject {
             put("author_id", authorId)
             put("body", body.trim())
             put("audience", audience)
             put("image_url", imageUrl?.let { JsonPrimitive(it) } ?: JsonNull)
             put("community_id", communityId?.let { JsonPrimitive(it) } ?: JsonNull)
+            feeling?.trim()?.takeIf { it.isNotEmpty() }?.let { put("feeling", it.take(60)) }
+            location?.trim()?.takeIf { it.isNotEmpty() }?.let { put("location", it.take(80)) }
+            quoteOf?.let { put("quote_of", it) }
+        }) { select(Columns.raw("id")) }.decodeSingle<IdOnly>().id
+        if (audience == "custom") setPostOptions(id, people = people)
+        if (tags.isNotEmpty()) tagPeople(id, tags)
+        return id
+    }
+
+    suspend fun setPostOptions(postId: Long, audience: String? = null, hidden: Boolean? = null, people: List<String>? = null) {
+        db.rpc("set_post_options", buildJsonObject {
+            put("p_post", postId)
+            audience?.let { put("p_audience", it) }
+            hidden?.let { put("p_hidden", it) }
+            people?.let { list -> putJsonArray("p_people") { list.forEach { add(it) } } }
         })
+    }
+
+    suspend fun tagPeople(postId: Long, people: List<String>) {
+        db.rpc("tag_people", buildJsonObject {
+            put("p_post", postId)
+            putJsonArray("p_people") { people.forEach { add(it) } }
+        })
+    }
+
+    suspend fun respondTag(postId: Long, accept: Boolean) {
+        db.rpc("respond_tag", buildJsonObject { put("p_post", postId); put("p_accept", accept) })
+    }
+
+    /** React to a post (like, love, haha...). null takes the reaction away. */
+    suspend fun setReaction(postId: Long, me: String, kind: String?, hadOne: Boolean) {
+        when {
+            kind == null -> db.from("likes").delete { filter { eq("post_id", postId); eq("user_id", me) } }
+            hadOne -> db.from("likes").update(buildJsonObject { put("kind", kind) }) { filter { eq("post_id", postId); eq("user_id", me) } }
+            else -> try {
+                // before update 006 there is no "kind": a plain like
+                val row = buildJsonObject { put("post_id", postId); put("user_id", me); if (kind != "like") put("kind", kind) }
+                db.from("likes").insert(row)
+            } catch (e: io.github.jan.supabase.postgrest.exception.PostgrestRestException) {
+                if (e.code != "23505") throw e
+            }
+        }
+    }
+
+    suspend fun postReactions(postId: Long): List<PostReaction> =
+        rpcList("post_reactions", buildJsonObject { put("p_post", postId) })
+
+    suspend fun mutualConnections(profileId: String): List<MutualRow> =
+        runCatching { rpcList<MutualRow>("mutual_connections", buildJsonObject { put("p_profile", profileId) }) }.getOrDefault(emptyList())
+
+    suspend fun messageReactions(ids: List<Long>): List<MessageReaction> =
+        if (ids.isEmpty()) emptyList() else runCatching {
+            db.from("message_reactions").select(Columns.raw("message_id, profile_id, emoji")) {
+                filter { isIn("message_id", ids) }
+            }.decodeList<MessageReaction>()
+        }.getOrDefault(emptyList())
+
+    suspend fun setMessageReaction(messageId: Long, me: String, emoji: String?) {
+        if (emoji == null) {
+            db.from("message_reactions").delete { filter { eq("message_id", messageId); eq("profile_id", me) } }
+        } else {
+            db.from("message_reactions").upsert(buildJsonObject {
+                put("message_id", messageId); put("profile_id", me); put("emoji", emoji)
+            })
+        }
     }
 
     suspend fun deletePost(id: Long) {
@@ -211,10 +299,12 @@ object Repo {
         db.from("comments").delete { filter { eq("id", id) } }
     }
 
-    suspend fun report(me: String, postId: Long? = null, commentId: Long? = null, messageId: Long? = null, category: String, reason: String) {
+    suspend fun report(me: String, postId: Long? = null, commentId: Long? = null, messageId: Long? = null, category: String, reason: String,
+                       profileId: String? = null) {
         db.from("reports").insert(buildJsonObject {
             put("reporter", me)
             postId?.let { put("post_id", it) }
+            profileId?.let { put("profile_id", it) }
             commentId?.let { put("comment_id", it) }
             messageId?.let { put("message_id", it) }
             put("category", category)
@@ -312,6 +402,10 @@ object Repo {
 
     suspend fun markNotificationsRead(me: String) {
         db.from("notifications").update(buildJsonObject { put("read", true) }) { filter { eq("user_id", me); eq("read", false) } }
+    }
+
+    suspend fun deleteNotification(id: Long) {
+        db.from("notifications").delete { filter { eq("id", id) } }
     }
 
     suspend fun clearNotifications(me: String) {

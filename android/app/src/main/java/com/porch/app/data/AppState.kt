@@ -97,6 +97,12 @@ object AppState {
         }
     }
 
+    /** Someone tapped "Quote" on a post: MainScreen opens the composer with it. */
+    val quoteRequests = MutableSharedFlow<Long>(extraBufferCapacity = 1)
+    fun quote(postId: Long) { quoteRequests.tryEmit(postId) }
+    val composeRequests = MutableSharedFlow<Unit>(extraBufferCapacity = 1)
+    fun compose() { composeRequests.tryEmit(Unit) }
+
     fun toast(text: String) { if (text.isNotBlank()) messages.tryEmit(text) }
 
     fun bump() { _version.value++ }
@@ -175,11 +181,22 @@ object AppState {
         val chats = merge(
             channel.postgresChangeFlow<PostgresAction>(schema = "public") { table = "messages" },
             channel.postgresChangeFlow<PostgresAction>(schema = "public") { table = "chat_members" },
+            channel.postgresChangeFlow<PostgresAction>(schema = "public") { table = "message_reactions" },
         )
         liveJob = scope.launch {
             general.debounce(500).onEach { bump(); refreshCounters() }.launchIn(this)
             chats.debounce(250).onEach { bumpChats(); refreshCounters() }.launchIn(this)
             runCatching { channel.subscribe() }.onFailure { Log.w("Porch", "live updates unavailable", it) }
+            // While Porch is on screen, tell friends you're around (every 25 seconds, like the website).
+            launch {
+                while (true) {
+                    val active = me?.active
+                    if (active != null && !active.isPage && com.porch.app.notify.ChatHeads.appVisible) {
+                        runCatching { Repo.savePresence(active) }
+                    }
+                    kotlinx.coroutines.delay(25_000)
+                }
+            }
         }
         Log.d("Porch", "live updates for $profileId")
     }

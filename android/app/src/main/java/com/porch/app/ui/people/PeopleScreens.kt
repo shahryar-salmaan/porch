@@ -1,5 +1,12 @@
 package com.porch.app.ui.people
 
+import androidx.compose.material3.Button
+import androidx.compose.material3.OutlinedButton
+
+import androidx.compose.material.icons.outlined.Sell
+
+import androidx.compose.foundation.border
+import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.foundation.clickable
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Column
@@ -195,7 +202,11 @@ private fun SearchRow(r: SearchResult, onClick: () -> Unit) {
                 else -> Avatar(r.imageUrl, r.title, 44.dp)
             }
         },
-        overlineContent = { Text(label) },
+        // the kind sits on the right, so names line up on the left
+        trailingContent = {
+            Text(label, style = MaterialTheme.typography.labelSmall, color = MaterialTheme.colorScheme.onSurfaceVariant,
+                modifier = Modifier.border(1.dp, MaterialTheme.colorScheme.outlineVariant, RoundedCornerShape(50)).padding(horizontal = 8.dp, vertical = 2.dp))
+        },
         headlineContent = {
             Row(verticalAlignment = Alignment.CenterVertically) {
                 Text(r.title, maxLines = 1, overflow = TextOverflow.Ellipsis, modifier = Modifier.weight(1f, fill = false))
@@ -317,6 +328,8 @@ private fun notificationText(n: NotificationRow): String = when (n.kind) {
     "relationship" -> "updated a relationship with you"
     "group_approved" -> "approved your request to join a group"
     "page_admin" -> "added you as a page admin"
+    "tag" -> "tagged you in a post"
+    "tag_request" -> "tagged you in a post. Show it on your profile?"
     else -> "sent you a notification"
 }
 
@@ -328,6 +341,7 @@ private fun notificationIcon(kind: String): ImageVector = when (kind) {
     "mention" -> Icons.Outlined.AlternateEmail
     "verified", "verify_declined" -> Icons.Outlined.Verified
     "group_approved" -> Icons.Outlined.Groups
+    "tag", "tag_request" -> Icons.Outlined.Sell
     else -> Icons.Outlined.Notifications
 }
 
@@ -405,6 +419,25 @@ fun NotificationsScreen(
                                         Text("“$it”", maxLines = 2, overflow = TextOverflow.Ellipsis, color = MaterialTheme.colorScheme.onSurfaceVariant)
                                     }
                                     Text(timeAgo(n.createdAt), style = MaterialTheme.typography.labelSmall)
+                                    // Tags: show it on your profile, or take your name off the post.
+                                    if ((n.kind == "tag" || n.kind == "tag_request") && n.postId != null) {
+                                        Row(horizontalArrangement = Arrangement.spacedBy(Space.sm), modifier = Modifier.padding(top = Space.xs)) {
+                                            if (n.kind == "tag_request") Button(onClick = {
+                                                scope.launch {
+                                                    attempt { Repo.respondTag(n.postId, true) }
+                                                        .onSuccess { AppState.toast("It now shows on your profile"); load() }
+                                                        .onFailure { AppState.toast(Errors.message(it)) }
+                                                }
+                                            }) { Text("Show on profile") }
+                                            OutlinedButton(onClick = {
+                                                scope.launch {
+                                                    attempt { Repo.respondTag(n.postId, false); Repo.deleteNotification(n.id) }
+                                                        .onSuccess { AppState.toast("Tag removed"); load() }
+                                                        .onFailure { AppState.toast(Errors.message(it)) }
+                                                }
+                                            }) { Text("Remove tag") }
+                                        }
+                                    }
                                 }
                             },
                         )

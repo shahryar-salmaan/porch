@@ -1,5 +1,10 @@
 package com.porch.app.ui.chats
 
+import androidx.compose.foundation.layout.offset
+import androidx.compose.ui.unit.sp
+import com.porch.app.data.MessageReaction
+import com.porch.app.data.REACTIONS
+import com.porch.app.data.reactionEmoji
 import androidx.compose.foundation.shape.CircleShape
 import androidx.compose.material.icons.outlined.Mic
 import com.porch.app.data.isMuted
@@ -240,6 +245,10 @@ fun ChatScreen(chatId: String, onBack: () -> Unit, onOpenProfile: (String) -> Un
     var replyTo by remember { mutableStateOf<Message?>(null) }
     var editing by remember { mutableStateOf<Message?>(null) }
     var menuFor by remember { mutableStateOf<Message?>(null) }
+    // reactions on the messages on screen: message id -> list
+    var reacts by remember(chatId) { mutableStateOf<Map<Long, List<MessageReaction>>>(emptyMap()) }
+    var reactTick by remember { mutableStateOf(0) }
+    var reactorsFor by remember { mutableStateOf<Long?>(null) }
     var deleting by remember { mutableStateOf<Message?>(null) }
     var reporting by remember { mutableStateOf<Message?>(null) }
     var topMenu by remember { mutableStateOf(false) }
@@ -313,6 +322,20 @@ fun ChatScreen(chatId: String, onBack: () -> Unit, onOpenProfile: (String) -> Un
         attempt { Repo.chatMembers(chatId) }.onSuccess { members = it }
         markRead()
     }
+    // Reactions: reload when messages change, chat activity arrives, or you react.
+    LaunchedEffect(messages.size, messages.lastOrNull()?.id, version, reactTick) {
+        val ids = messages.takeLast(200).map { it.id }
+        reacts = Repo.messageReactions(ids).groupBy { it.messageId }
+    }
+    fun react(m: Message, emoji: String) {
+        val had = reacts[m.id]?.firstOrNull { it.profileId == me.id }?.emoji
+        scope.launch {
+            attempt { Repo.setMessageReaction(m.id, me.id, if (had == emoji) null else emoji) }
+                .onSuccess { reactTick++ }
+                .onFailure { AppState.toast(Errors.message(it)) }
+        }
+    }
+
     // Scroll to the newest message when one arrives and the person is near the bottom.
     LaunchedEffect(messages.lastOrNull()?.id) {
         if (messages.isNotEmpty()) {
@@ -444,7 +467,10 @@ fun ChatScreen(chatId: String, onBack: () -> Unit, onOpenProfile: (String) -> Un
                             if (m.kind == "system") ChatEventLine(m.body) else Row(Modifier.fillMaxWidth(), horizontalArrangement = if (mine) Arrangement.End else Arrangement.Start) {
                                 Column(horizontalAlignment = if (mine) Alignment.End else Alignment.Start, modifier = Modifier.widthIn(max = 300.dp)) {
                                     if (showName) Text(nameOf(m.senderId) ?: "Someone", style = MaterialTheme.typography.labelMedium,
-                                        color = MaterialTheme.colorScheme.primary, modifier = Modifier.padding(start = Space.sm, top = Space.sm))
+                                        color = MaterialTheme.colorScheme.primary,
+                                        modifier = Modifier.padding(start = Space.sm, top = Space.sm).clickable {
+                                            members.firstOrNull { it.profileId == m.senderId }?.profile?.let { onOpenProfile(it.username) }
+                                        })
                                     Surface(
                                         color = if (mine) MaterialTheme.colorScheme.primary else MaterialTheme.colorScheme.surfaceContainerHigh,
                                         contentColor = if (mine) MaterialTheme.colorScheme.onPrimary else MaterialTheme.colorScheme.onSurface,
@@ -466,6 +492,21 @@ fun ChatScreen(chatId: String, onBack: () -> Unit, onOpenProfile: (String) -> Un
                                                 m.audioUrl?.let { VoicePlayer(it, (m.audioMs ?: 0).toLong(), androidx.compose.material3.LocalContentColor.current) }
                                                 if (m.body.isNotBlank()) RichText(m.body, onMention = onOpenProfile, style = MaterialTheme.typography.bodyLarge)
                                             }
+                                        }
+                                    }
+                                    val mr = reacts[m.id].orEmpty()
+                                    if (mr.isNotEmpty() && m.deletedAt == null) {
+                                        Row(
+                                            Modifier.offset(y = (-6).dp).padding(horizontal = Space.sm)
+                                                .clip(RoundedCornerShape(12.dp))
+                                                .background(MaterialTheme.colorScheme.surfaceContainerHighest)
+                                                .clickable { reactorsFor = m.id }
+                                                .padding(horizontal = 6.dp, vertical = 2.dp),
+                                            verticalAlignment = Alignment.CenterVertically,
+                                        ) {
+                                            mr.groupBy { it.emoji }.toList().sortedByDescending { it.second.size }.take(3)
+                                                .forEach { (e, _) -> Text(reactionEmoji(e), fontSize = 13.sp) }
+                                            if (mr.size > 1) Text(" ${mr.size}", style = MaterialTheme.typography.labelSmall)
                                         }
                                     }
                                     val seen = mine && m == shown.last() && info?.kind == "direct" && (other?.lastReadId ?: 0) >= m.id
@@ -546,6 +587,28 @@ fun ChatScreen(chatId: String, onBack: () -> Unit, onOpenProfile: (String) -> Un
         },
         onDismiss = { deleteChat = false })
 
+    reactorsFor?.let { id ->
+        val list = reacts[id].orEmpty()
+        AlertDialog(
+            onDismissRequest = { reactorsFor = null },
+            confirmButton = { TextButton(onClick = { reactorsFor = null }) { Text("Close") } },
+            title = { Text("Reactions") },
+            text = {
+                Column {
+                    list.forEach { r ->
+                        val who = members.firstOrNull { it.profile?.id == r.profileId }?.profile
+                        Row(Modifier.fillMaxWidth().clickable { reactorsFor = null; who?.let { onOpenProfile(it.username) } }.padding(vertical = Space.sm),
+                            verticalAlignment = Alignment.CenterVertically) {
+                            Avatar(who?.avatarUrl, who?.displayName ?: "?", 32.dp)
+                            Spacer(Modifier.width(Space.md))
+                            Text(if (r.profileId == me.id) "You" else (nameOf(r.profileId) ?: "Someone"), Modifier.weight(1f))
+                            Text(reactionEmoji(r.emoji), fontSize = 18.sp)
+                        }
+                    }
+                }
+            },
+        )
+    }
     menuFor?.let { m ->
         val mine = m.senderId == me.id
         AlertDialog(
@@ -553,6 +616,18 @@ fun ChatScreen(chatId: String, onBack: () -> Unit, onOpenProfile: (String) -> Un
             confirmButton = { TextButton(onClick = { menuFor = null }) { Text("Close") } },
             text = {
                 Column {
+                    // quick reactions
+                    val myEmoji = reacts[m.id]?.firstOrNull { it.profileId == me.id }?.emoji
+                    Row(Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.SpaceBetween) {
+                        REACTIONS.forEach { (key, emoji) ->
+                            Box(
+                                Modifier.size(42.dp).clip(CircleShape)
+                                    .background(if (myEmoji == key) MaterialTheme.colorScheme.surfaceContainerHighest else androidx.compose.ui.graphics.Color.Transparent)
+                                    .clickable { react(m, key); menuFor = null },
+                                contentAlignment = Alignment.Center,
+                            ) { Text(emoji, fontSize = 22.sp) }
+                        }
+                    }
                     ListItem(headlineContent = { Text("Reply") }, modifier = Modifier.clickable { replyTo = m; editing = null; menuFor = null })
                     if (m.body.isNotBlank()) ListItem(headlineContent = { Text("Copy text") }, modifier = Modifier.clickable { clipboard.setText(AnnotatedString(m.body)); menuFor = null })
                     if (mine && m.body.isNotBlank()) ListItem(headlineContent = { Text("Edit") }, modifier = Modifier.clickable { editing = m; replyTo = null; text = TextFieldValue(m.body); menuFor = null })
