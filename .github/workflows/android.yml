@@ -1,108 +1,172 @@
-# Builds the Porch Android app (APK) on GitHub's computers.
+# Builds the native Porch Android app (package com.porch.app) on GitHub's computers.
 #
-# Run it from the Actions tab ("Build Android app" > "Run workflow"),
-# or push a version tag such as v0.1.0 to also publish it on the Releases page.
-# Needs the repository secrets listed in README.md ("Android app").
+# - Every push to main that changes android/ (and "Run workflow" in the Actions tab)
+#   builds a debug APK and a signed release APK, saved under the run's "Artifacts".
+# - Pushing a version tag such as v2.0.0 also makes a GitHub Release, and (if set up)
+#   publishes the APK and latest.json to your PUBLIC releases repository, which is
+#   what the in-app update checker reads. Friends never need access to this private repo.
+#
+# Secrets (Settings > Secrets and variables > Actions). See ANDROID.md for details.
+#   Required:  VITE_SUPABASE_URL, VITE_SUPABASE_ANON_KEY,
+#              ANDROID_KEYSTORE_BASE64, ANDROID_KEYSTORE_PASSWORD   (your existing signing key)
+#   Optional:  VITE_SITE_URL
+#              GOOGLE_SERVICES_JSON   (Firebase file for push notifications)
+#              RELEASES_REPO          (e.g. yourname/porch-releases, a PUBLIC repo)
+#              RELEASES_TOKEN         (fine-grained token with "Contents: read and write" on RELEASES_REPO only)
 
 name: Build Android app
 
 on:
   workflow_dispatch:
   push:
+    branches: [main]
+    paths: ['android/**', '.github/workflows/android.yml']
     tags: ['v*']
 
 permissions:
   contents: write
 
+concurrency:
+  group: android-${{ github.ref }}
+  cancel-in-progress: true
+
 jobs:
   build:
     runs-on: ubuntu-latest
+    timeout-minutes: 45
+    env:
+      SUPABASE_URL: ${{ secrets.VITE_SUPABASE_URL }}
+      SUPABASE_ANON_KEY: ${{ secrets.VITE_SUPABASE_ANON_KEY }}
+      SITE_URL: ${{ secrets.VITE_SITE_URL }}
+      RELEASES_REPO: ${{ secrets.RELEASES_REPO }}
     steps:
       - uses: actions/checkout@v4
 
-      - name: Check that all secrets are set
+      - name: Check that the required secrets are set
         env:
-          VITE_SUPABASE_URL: ${{ secrets.VITE_SUPABASE_URL }}
-          VITE_SUPABASE_ANON_KEY: ${{ secrets.VITE_SUPABASE_ANON_KEY }}
-          VITE_SITE_URL: ${{ secrets.VITE_SITE_URL }}
-          ANDROID_KEYSTORE_BASE64: ${{ secrets.ANDROID_KEYSTORE_BASE64 }}
-          ANDROID_KEYSTORE_PASSWORD: ${{ secrets.ANDROID_KEYSTORE_PASSWORD }}
+          KS_B64: ${{ secrets.ANDROID_KEYSTORE_BASE64 }}
+          KS_PASS: ${{ secrets.ANDROID_KEYSTORE_PASSWORD }}
         run: |
           missing=0
-          for v in VITE_SUPABASE_URL VITE_SUPABASE_ANON_KEY VITE_SITE_URL ANDROID_KEYSTORE_BASE64 ANDROID_KEYSTORE_PASSWORD; do
-            if [ -z "${!v}" ]; then echo "::error::Secret $v is missing. See README.md, section 'Android app'."; missing=1; fi
-          done
+          [ -z "$SUPABASE_URL" ] && { echo "::error::Secret VITE_SUPABASE_URL is missing (see ANDROID.md)."; missing=1; }
+          [ -z "$SUPABASE_ANON_KEY" ] && { echo "::error::Secret VITE_SUPABASE_ANON_KEY is missing (see ANDROID.md)."; missing=1; }
+          [ -z "$KS_B64" ] && { echo "::error::Secret ANDROID_KEYSTORE_BASE64 is missing. Use the same key as before; don't make a new one."; missing=1; }
+          [ -z "$KS_PASS" ] && { echo "::error::Secret ANDROID_KEYSTORE_PASSWORD is missing."; missing=1; }
           exit $missing
-
-      - uses: actions/setup-node@v4
-        with:
-          node-version: 22
 
       - uses: actions/setup-java@v4
         with:
           distribution: temurin
           java-version: 21
 
-      - name: Install packages
-        run: npm install
+      - uses: gradle/actions/setup-gradle@v4
 
-      - name: Build the website part
+      - name: Install the Android SDK parts Porch needs
+        run: |
+          yes | "$ANDROID_HOME/cmdline-tools/latest/bin/sdkmanager" --licenses > /dev/null || true
+          "$ANDROID_HOME/cmdline-tools/latest/bin/sdkmanager" "platforms;android-37.2" "build-tools;37.0.0" > /dev/null
+
+      - name: Version number
+        id: version
+        run: |
+          # versionCode: minutes since 1 Jan 2024. Always higher than any earlier build
+          # (including the old Capacitor app's run numbers), so updates always install.
+          CODE=$(( ( $(date -u +%s) - 1704067200 ) / 60 ))
+          if [[ "$GITHUB_REF" == refs/tags/v* ]]; then NAME="${GITHUB_REF_NAME#v}"; else NAME="1.0.0-build.$GITHUB_RUN_NUMBER"; fi
+          echo "code=$CODE" >> "$GITHUB_OUTPUT"
+          echo "name=$NAME" >> "$GITHUB_OUTPUT"
+          echo "Building version $NAME ($CODE)"
+
+      - name: Firebase settings (push notifications)
         env:
-          VITE_SUPABASE_URL: ${{ secrets.VITE_SUPABASE_URL }}
-          VITE_SUPABASE_ANON_KEY: ${{ secrets.VITE_SUPABASE_ANON_KEY }}
-          VITE_SITE_URL: ${{ secrets.VITE_SITE_URL }}
-        run: npm run build
-
-      - name: Create the Android project
-        run: npx cap add android
-
-      - name: App icon and splash screen
-        continue-on-error: true
-        run: npx capacitor-assets generate --android
-
-      - name: Copy the website into the app
-        run: npx cap sync android
-
-      - name: Set version number
+          GOOGLE_SERVICES_JSON: ${{ secrets.GOOGLE_SERVICES_JSON }}
         run: |
-          CODE=${{ github.run_number }}
-          if [[ "$GITHUB_REF" == refs/tags/v* ]]; then NAME="${GITHUB_REF_NAME#v}"; else NAME="0.0.$CODE-test"; fi
-          sed -i -E "s/versionCode [0-9]+/versionCode $CODE/; s/versionName \"[^\"]*\"/versionName \"$NAME\"/" android/app/build.gradle
-          grep -E "versionCode|versionName" android/app/build.gradle
+          if [ -n "$GOOGLE_SERVICES_JSON" ]; then
+            printf '%s' "$GOOGLE_SERVICES_JSON" > android/app/google-services.json
+            echo "Push notifications: on"
+          else
+            echo "::warning::GOOGLE_SERVICES_JSON is not set, so this build has no push notifications (everything else works)."
+          fi
 
-      - name: Build the APK
-        working-directory: android
-        run: |
-          chmod +x gradlew
-          ./gradlew assembleRelease --no-daemon
-
-      - name: Sign the APK
+      - name: Signing key
         env:
           KS_B64: ${{ secrets.ANDROID_KEYSTORE_BASE64 }}
-          KS_PASS: ${{ secrets.ANDROID_KEYSTORE_PASSWORD }}
         run: |
-          echo "$KS_B64" | base64 -d > porch.keystore
-          BT=$(ls -d "$ANDROID_HOME"/build-tools/* | sort -V | tail -1)
-          IN=android/app/build/outputs/apk/release/app-release-unsigned.apk
-          "$BT/zipalign" -p -f 4 "$IN" aligned.apk
-          "$BT/apksigner" sign --ks porch.keystore --ks-key-alias porch \
-            --ks-pass env:KS_PASS --key-pass env:KS_PASS --out Porch.apk aligned.apk
-          "$BT/apksigner" verify Porch.apk
-          rm porch.keystore aligned.apk
+          echo "$KS_B64" | base64 -d > "$RUNNER_TEMP/porch.keystore"
+          echo "ANDROID_KEYSTORE_FILE=$RUNNER_TEMP/porch.keystore" >> "$GITHUB_ENV"
 
-      - name: Save the APK (Actions tab download)
+      - name: Build debug and release APKs
+        working-directory: android
+        env:
+          ANDROID_KEYSTORE_PASSWORD: ${{ secrets.ANDROID_KEYSTORE_PASSWORD }}
+          ANDROID_KEY_ALIAS: porch
+          PORCH_VERSION_CODE: ${{ steps.version.outputs.code }}
+          PORCH_VERSION_NAME: ${{ steps.version.outputs.name }}
+        run: |
+          if [ -n "$RELEASES_REPO" ]; then
+            export UPDATE_MANIFEST_URL="https://github.com/$RELEASES_REPO/releases/latest/download/latest.json"
+          fi
+          chmod +x gradlew
+          ./gradlew assembleDebug assembleRelease --no-daemon --stacktrace
+
+      - name: Check the signature and package name
+        run: |
+          BT="$ANDROID_HOME/build-tools/37.0.0"
+          APK=android/app/build/outputs/apk/release/app-release.apk
+          "$BT/apksigner" verify --print-certs "$APK" | tee certs.txt
+          PKG=$("$BT/aapt2" dump packagename "$APK")
+          [ "$PKG" = "com.porch.app" ] || { echo "::error::Package is $PKG, expected com.porch.app"; exit 1; }
+          # The key must be the same one as before: compare with the key in the secret.
+          KEY_SHA=$(keytool -list -v -keystore "$ANDROID_KEYSTORE_FILE" -storetype pkcs12 -storepass:env KS_PASS -alias porch \
+                    | grep -m1 'SHA256:' | sed 's/.*SHA256: //; s/://g' | tr 'A-F' 'a-f')
+          grep -qi "$KEY_SHA" <(sed 's/://g' certs.txt) || { echo "::error::APK is not signed with the Porch key"; exit 1; }
+          mkdir -p out
+          cp "$APK" "out/Porch-${{ steps.version.outputs.name }}.apk"
+          cp android/app/build/outputs/apk/debug/app-debug.apk "out/Porch-debug-${{ steps.version.outputs.name }}.apk"
+          sha256sum out/*.apk
+        env:
+          KS_PASS: ${{ secrets.ANDROID_KEYSTORE_PASSWORD }}
+
+      - name: Remove the signing key file
+        if: always()
+        run: rm -f "$RUNNER_TEMP/porch.keystore" android/app/google-services.json
+
+      - name: Save the APKs (download from this run's Artifacts)
         uses: actions/upload-artifact@v4
         with:
-          name: Porch-apk
-          path: Porch.apk
+          name: Porch-${{ steps.version.outputs.name }}
+          path: out/*.apk
+          retention-days: 30
 
-      - name: Publish on the Releases page
+      - name: Release notes
+        if: startsWith(github.ref, 'refs/tags/v')
+        run: |
+          # Uses the tag's message (git tag -a v2.0.0 -m "What's new") if there is one.
+          NOTES=$(git for-each-ref --format='%(contents)' "refs/tags/$GITHUB_REF_NAME" | sed '/-----BEGIN PGP/,$d')
+          [ -z "$NOTES" ] && NOTES="Improvements and fixes."
+          printf '%s\n' "$NOTES" > notes.txt
+
+      - name: GitHub Release (in this repository)
         if: startsWith(github.ref, 'refs/tags/v')
         uses: softprops/action-gh-release@v2
         with:
-          files: Porch.apk
-          body: |
-            Porch test build. To install on Android:
-            1. Download Porch.apk below on your phone.
-            2. Open it. If asked, allow your browser to install unknown apps.
-            3. Sign in with your Porch account.
+          files: out/Porch-${{ steps.version.outputs.name }}.apk
+          body_path: notes.txt
+
+      - name: Publish to the public releases repository (for friends and the update checker)
+        if: startsWith(github.ref, 'refs/tags/v') && env.RELEASES_REPO != ''
+        env:
+          GH_TOKEN: ${{ secrets.RELEASES_TOKEN }}
+          TAG: ${{ github.ref_name }}
+          NAME: ${{ steps.version.outputs.name }}
+          CODE: ${{ steps.version.outputs.code }}
+        run: |
+          if [ -z "$GH_TOKEN" ]; then echo "::error::RELEASES_TOKEN is missing (see ANDROID.md)."; exit 1; fi
+          APK="out/Porch-$NAME.apk"
+          SHA=$(sha256sum "$APK" | cut -d' ' -f1)
+          jq -n --argjson code "$CODE" --arg name "$NAME" --rawfile notes notes.txt \
+                --arg url "https://github.com/$RELEASES_REPO/releases/download/$TAG/Porch-$NAME.apk" \
+                --arg sha "$SHA" --arg at "$(date -u +%Y-%m-%dT%H:%M:%SZ)" \
+                '{versionCode: $code, versionName: $name, notes: ($notes | rtrimstr("\n")), apkUrl: $url, sha256: $sha, publishedAt: $at}' > latest.json
+          cat latest.json
+          gh release create "$TAG" "$APK" latest.json --repo "$RELEASES_REPO" --title "Porch $NAME" --notes-file notes.txt --latest

@@ -58,11 +58,13 @@ android {
 
     signingConfigs {
         if (keystorePath.isNotBlank()) {
+            val ksFile = file(keystorePath)
+            val alias = keyAlias
             create("porch") {
-                storeFile = file(keystorePath)
+                storeFile = ksFile
                 storePassword = keystorePassword
                 keyPassword = keystorePassword
-                this.keyAlias = keyAlias
+                keyAlias = alias
                 storeType = "pkcs12"
             }
         }
@@ -115,8 +117,14 @@ kotlin {
 
 // Push notifications need the Firebase file. Without it the app still builds
 // and works; it just can't receive push notifications.
-if (file("google-services.json").exists()) {
+val firebaseFile = file("google-services.json")
+if (firebaseFile.exists()) {
     apply(plugin = "com.google.gms.google-services")
+    // The debug app is "com.porch.app.debug". If the Firebase file doesn't list it,
+    // the debug build simply has no push (the release build still does).
+    if (!firebaseFile.readText().contains("\"com.porch.app.debug\"")) {
+        tasks.matching { it.name == "processDebugGoogleServices" }.configureEach { enabled = false }
+    }
 }
 
 dependencies {
