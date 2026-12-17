@@ -121,7 +121,7 @@ fun NameBadges(verified: String?, isBot: Boolean = false, size: Dp = 16.dp) {
         Spacer(Modifier.width(4.dp))
         Icon(
             Icons.Filled.Verified,
-            contentDescription = "Verified ${verifiedLabel(verified).lowercase()}",
+            contentDescription = "Verified ${verifiedLabel(verified).lowercase()}".trim(),
             tint = if (verified == "official") Color(0xFFB08A1E) else Color(0xFF1D9BF0),
             modifier = Modifier.size(size),
         )
@@ -137,7 +137,7 @@ fun verifiedLabel(kind: String) = when (kind) {
     "creator" -> "Creator"
     "business" -> "Business"
     "official" -> "Official"
-    else -> kind
+    else -> ""
 }
 
 @Composable

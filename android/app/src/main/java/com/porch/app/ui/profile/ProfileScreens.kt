@@ -166,9 +166,15 @@ internal fun ProfileHeader(
                 Spacer(Modifier.width(Space.xs))
                 NameBadges(p.verified, p.isBot, 20.dp)
             }
-            Text("@${p.username}" + if (p.isPage && p.pageCategory.isNotBlank()) " · ${p.pageCategory}" else "",
-                color = MaterialTheme.colorScheme.onSurfaceVariant, style = MaterialTheme.typography.bodyMedium)
-            if (p.verified != null) Text(verifiedLabel(p.verified), style = MaterialTheme.typography.labelMedium, color = MaterialTheme.colorScheme.onSurfaceVariant)
+            val kind = p.verified?.let { verifiedLabel(it) }.orEmpty()
+            Text(
+                listOfNotNull(
+                    "@${p.username}",
+                    p.pageCategory.takeIf { p.isPage && it.isNotBlank() },
+                    kind.takeIf { it.isNotBlank() }?.let { "Verified ${it.lowercase()}" },
+                ).joinToString(" · "),
+                color = MaterialTheme.colorScheme.onSurfaceVariant, style = MaterialTheme.typography.bodyMedium,
+            )
             if (p.bio.isNotBlank()) RichText(p.bio, onMention = onOpenProfile, modifier = Modifier.padding(top = Space.sm), style = MaterialTheme.typography.bodyLarge)
             if (activity != null) {
                 AssistChip(
