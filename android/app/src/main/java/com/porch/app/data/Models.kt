@@ -224,6 +224,9 @@ data class Message(
     val kind: String = "text",   // "system" = a grey event line like "Ann added Bob"
     @SerialName("audio_url") val audioUrl: String? = null,
     @SerialName("audio_ms") val audioMs: Int? = null,
+    // only on this phone: a message you sent that is still on its way, or didn't go
+    @kotlinx.serialization.Transient val sending: Boolean = false,
+    @kotlinx.serialization.Transient val failed: Boolean = false,
 )
 
 @Serializable

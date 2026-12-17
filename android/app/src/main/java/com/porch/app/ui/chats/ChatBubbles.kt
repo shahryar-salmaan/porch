@@ -34,6 +34,7 @@ import androidx.compose.material3.Surface
 import androidx.compose.material3.Text
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.getValue
+import androidx.compose.material.icons.outlined.ErrorOutline
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
 import androidx.compose.runtime.rememberCoroutineScope
@@ -173,6 +174,8 @@ fun MessageBubble(
     onOpenSender: () -> Unit,
     onOpenProfile: (String) -> Unit,
     modifier: Modifier = Modifier,
+    onRetry: () -> Unit = {},
+    onDiscard: () -> Unit = {},
 ) {
     val haptics = LocalHapticFeedback.current
     val scope = rememberCoroutineScope()
@@ -190,8 +193,10 @@ fun MessageBubble(
     val shape = if (mine) RoundedCornerShape(big, if (first) big else small, if (last) big else small, big)
     else RoundedCornerShape(if (first) big else small, big, big, if (last) big else small)
 
+    val fade by androidx.compose.animation.core.animateFloatAsState(if (m.sending) 0.55f else 1f, label = "sending")
     Column(
         modifier.fillMaxWidth().padding(top = if (first) 6.dp else 1.dp)
+            .graphicsLayer { alpha = fade }
             .semantics {
                 customActions = listOf(
                     CustomAccessibilityAction("Reply") { onReply(); true },
@@ -300,7 +305,20 @@ fun MessageBubble(
         }
         viewing?.let { url -> com.porch.app.ui.components.PhotoViewer(url, onDismiss = { viewing = null }) }
         // time on tap, and "Seen"/"edited" under the last message
+        // Didn't go: say so, with Retry and Delete, like Messenger.
+        if (m.failed) Row(
+            Modifier.fillMaxWidth().padding(top = 3.dp, end = 4.dp),
+            horizontalArrangement = Arrangement.End, verticalAlignment = Alignment.CenterVertically,
+        ) {
+            Icon(Icons.Outlined.ErrorOutline, null, Modifier.size(14.dp), tint = MaterialTheme.colorScheme.error)
+            Text(" Not sent", style = MaterialTheme.typography.labelSmall, color = MaterialTheme.colorScheme.error)
+            Text("   Retry", style = MaterialTheme.typography.labelSmall.copy(fontWeight = androidx.compose.ui.text.font.FontWeight.Bold),
+                color = MaterialTheme.colorScheme.primary, modifier = Modifier.clickable(onClick = onRetry).padding(vertical = 4.dp))
+            Text("   Delete", style = MaterialTheme.typography.labelSmall, color = MaterialTheme.colorScheme.onSurfaceVariant,
+                modifier = Modifier.clickable(onClick = onDiscard).padding(vertical = 4.dp))
+        }
         val extra = listOfNotNull(
+            if (m.sending) "Sending…" else null,
             if (showTime) chatTimeLabel(m.createdAt) else null,
             if (m.editedAt != null && !deleted) "Edited" else null,
             footer,

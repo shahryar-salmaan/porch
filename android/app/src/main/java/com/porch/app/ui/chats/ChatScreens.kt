@@ -351,7 +351,9 @@ fun ChatScreen(chatId: String, onBack: () -> Unit, onOpenProfile: (String) -> Un
     val kind = info?.kind ?: preview?.kind
     val title = if (kind == "group") info?.name ?: preview?.title ?: "Group" else other?.nickname ?: other?.profile?.displayName ?: preview?.title ?: ""
     val mine = byId[me.id]
-    val shown = messages.filter { it.id > (mine?.clearedId ?: 0) }
+    // Messages you sent that are still on their way (or didn't go): shown at once, at the end.
+    val outbox = remember { mutableStateListOf<Outgoing>() }
+    val shown = messages.filter { it.id > (mine?.clearedId ?: 0) } + outbox.map { it.asMessage(chatId, me.id) }
     val avatarUrl = if (kind == "group") null else other?.profile?.avatarUrl ?: preview?.avatarUrl
     val username = other?.profile?.username ?: preview?.username
     val verified = if (kind == "group") null else other?.profile?.verified ?: preview?.verified
@@ -440,40 +442,63 @@ fun ChatScreen(chatId: String, onBack: () -> Unit, onOpenProfile: (String) -> Un
         onDispose { lifecycle.removeObserver(obs); if (Notifier.visibleChatId == chatId) Notifier.visibleChatId = null }
     }
 
+    // Sends one queued message; on failure it stays in the list marked "Not sent".
+    fun deliver(o: Outgoing) {
+        val i = outbox.indexOfFirst { it.id == o.id }
+        if (i >= 0) outbox[i] = o.copy(failed = false)
+        scope.launch {
+            attempt {
+                when {
+                    o.voice != null -> Repo.sendVoice(chatId, me.id, o.voice.first, o.voice.second, o.replyTo)
+                    else -> {
+                        val url = o.photo?.let { uri ->
+                            val (bytes, gif) = withContext(Dispatchers.IO) { readPhoto(context, uri) }
+                            Repo.uploadPhoto(me.id, bytes, gif)
+                        }
+                        Repo.sendMessage(chatId, me.id, o.body, o.replyTo, url)
+                    }
+                }
+            }.onSuccess { sent ->
+                outbox.removeAll { it.id == o.id }
+                merge(listOf(sent)); markRead()
+            }.onFailure {
+                val k = outbox.indexOfFirst { it.id == o.id }
+                if (k >= 0) outbox[k] = outbox[k].copy(failed = true)
+            }
+        }
+    }
+
+    fun queue(o: Outgoing) {
+        outbox.add(o)
+        replyTo = null
+        scope.launch { kotlinx.coroutines.delay(30); listState.animateScrollToItem((listState.layoutInfo.totalItemsCount - 1).coerceAtLeast(0)) }
+        deliver(o)
+    }
+
     fun sendVoice() {
         val clip = recorder.stop(true)
         recording = false
-        if (clip == null) return
-        sending = true
-        scope.launch {
-            attempt { Repo.sendVoice(chatId, me.id, clip.first, clip.second, replyTo?.id) }
-                .onSuccess { merge(listOf(it)); replyTo = null; markRead() }
-                .onFailure { AppState.toast(Errors.message(it)) }
-            sending = false
-        }
+        if (clip == null) { AppState.toast("Hold on a little longer to record a voice message."); return }
+        queue(Outgoing(-System.nanoTime(), "", null, clip, replyTo?.id, java.time.Instant.now().toString()))
     }
 
     fun send() {
         val body = text.text.trim()
-        if ((body.isEmpty() && photo == null) || sending) return
-        sending = true
-        scope.launch {
-            val editingNow = editing
-            attempt {
-                if (editingNow != null) {
-                    Repo.editMessage(editingNow.id, body)
-                    merge(listOf(editingNow.copy(body = body, editedAt = java.time.Instant.now().toString())))
-                } else {
-                    val url = photo?.let { uri ->
-                        val (bytes, gif) = withContext(Dispatchers.IO) { readPhoto(context, uri) }
-                        Repo.uploadPhoto(me.id, bytes, gif)
-                    }
-                    merge(listOf(Repo.sendMessage(chatId, me.id, body, replyTo?.id, url)))
-                }
-            }.onSuccess { text = TextFieldValue(""); photo = null; replyTo = null; editing = null; markRead() }
-                .onFailure { AppState.toast(Errors.message(it)) }
-            sending = false
+        if (body.isEmpty() && photo == null) return
+        val editingNow = editing
+        if (editingNow != null) {
+            // Edit: change it on screen at once, put it back if saving fails.
+            text = TextFieldValue(""); editing = null
+            merge(listOf(editingNow.copy(body = body, editedAt = java.time.Instant.now().toString())))
+            scope.launch {
+                attempt { Repo.editMessage(editingNow.id, body) }
+                    .onFailure { merge(listOf(editingNow)); AppState.toast(Errors.message(it)) }
+            }
+            return
         }
+        val o = Outgoing(-System.nanoTime(), body, photo, null, replyTo?.id, java.time.Instant.now().toString())
+        text = TextFieldValue(""); photo = null
+        queue(o)
     }
 
     // Who else is typing right now (live, nothing stored).
@@ -573,7 +598,7 @@ fun ChatScreen(chatId: String, onBack: () -> Unit, onOpenProfile: (String) -> Un
                                     val first = timeLine || !sameGroup(prev, m)
                                     val lastInGroup = !sameGroup(m, next) || (next != null && needsTimeLine(m, next))
                                     val sender = members.firstOrNull { it.profileId == m.senderId }?.profile
-                                    val seen = mine && m == shown.last() && info?.kind == "direct" && (other?.lastReadId ?: 0) >= m.id
+                                    val seen = mine && m.id > 0 && m == shown.last() && info?.kind == "direct" && (other?.lastReadId ?: 0) >= m.id
                                     MessageBubble(
                                         m, mine, first = first, last = lastInGroup,
                                         senderName = if (info?.kind == "group") nameOf(m.senderId) ?: "Someone" else null,
@@ -585,7 +610,9 @@ fun ChatScreen(chatId: String, onBack: () -> Unit, onOpenProfile: (String) -> Un
                                         },
                                         reactions = reacts[m.id].orEmpty(),
                                         footer = if (seen) "Seen" else null,
-                                        onLongPress = { menuFor = m },
+                                        onLongPress = { if (m.id > 0) menuFor = m },
+                                        onRetry = { outbox.firstOrNull { it.id == m.id }?.let { deliver(it) } },
+                                        onDiscard = { outbox.removeAll { it.id == m.id } },
                                         onReply = { replyTo = m; editing = null },
                                         onOpenReactions = { reactorsFor = m.id },
                                         onOpenSender = { sender?.let { onOpenProfile(it.username) } },
@@ -1019,4 +1046,22 @@ fun ChatOptionsMenu(
             },
             onDismiss = { confirmDelete = false })
     }
+}
+
+/** A message on its way: kept on this phone until the server has it. */
+internal data class Outgoing(
+    val id: Long,
+    val body: String,
+    val photo: android.net.Uri?,
+    val voice: Pair<ByteArray, Long>?,
+    val replyTo: Long?,
+    val createdAt: String,
+    val failed: Boolean = false,
+) {
+    fun asMessage(chatId: String, me: String) = Message(
+        id = id, chatId = chatId, senderId = me,
+        body = if (voice != null) "🎤 Voice message · ${voiceTime(voice.second)}" else body,
+        imageUrl = photo?.toString(), replyTo = replyTo, createdAt = createdAt,
+        sending = !failed, failed = failed,
+    )
 }
