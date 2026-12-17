@@ -170,6 +170,7 @@ fun MentionTextField(
     maxLines: Int = 6,
     maxLength: Int = 4000,
     pill: Boolean = false,
+    fieldModifier: Modifier = Modifier,
 ) {
     var suggestions by remember { mutableStateOf<List<MentionSuggestion>>(emptyList()) }
     // the "@word" being typed right before the cursor
@@ -231,7 +232,7 @@ fun MentionTextField(
                     disabledIndicatorColor = Color.Transparent,
                 ),
                 keyboardOptions = KeyboardOptions(capitalization = KeyboardCapitalization.Sentences),
-                modifier = Modifier.fillMaxWidth().heightIn(min = 44.dp),
+                modifier = fieldModifier.fillMaxWidth().heightIn(min = 44.dp),
             )
         } else OutlinedTextField(
             value = value,
@@ -470,7 +471,7 @@ fun PostCard(
                         }
                     }
                 }
-                ActionPill(onClick = { onOpenPost(post.id) }, label = "Comments", count = post.commentCount) {
+                ActionPill(onClick = { com.porch.app.ui.home.CommentFocus.postId = post.id; onOpenPost(post.id) }, label = "Comments", count = post.commentCount) {
                     Icon(Icons.Outlined.ChatBubbleOutline, null, Modifier.size(21.dp))
                 }
                 if (canRepost) {

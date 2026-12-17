@@ -75,6 +75,21 @@ class ScreenshotTest {
         }
     }
 
+    @Test fun notifications() = shot("notifications") {
+        val now = java.time.Instant.now()
+        fun at(m: Long) = now.minusSeconds(m * 60).toString()
+        val nadia = com.porch.app.data.MiniProfile("a", "nadia", "Nadia Rahman")
+        val rafi = com.porch.app.data.MiniProfile("b", "rafi", "Rafi Ahmed")
+        Column(Modifier.fillMaxWidth()) {
+            listOf(
+                com.porch.app.data.NotificationRow(1, "like", false, at(3), postId = 1, actor = nadia, post = com.porch.app.data.PostSnippet("Shipping a new version of Porch today")),
+                com.porch.app.data.NotificationRow(2, "comment", false, at(50), postId = 1, actor = rafi, post = com.porch.app.data.PostSnippet("Shipping a new version of Porch today")),
+                com.porch.app.data.NotificationRow(3, "friend_request", true, at(600), actor = rafi),
+                com.porch.app.data.NotificationRow(4, "tag_request", true, at(3000), postId = 2, actor = nadia),
+            ).forEach { com.porch.app.ui.people.NotificationItem(it, Modifier, {}, {}, {}) }
+        }
+    }
+
     @Test fun posts() = shot("posts") {
         Column(Modifier.fillMaxWidth()) { Fake.posts.forEach { PostCard(it, {}, {}, {}) } }
     }

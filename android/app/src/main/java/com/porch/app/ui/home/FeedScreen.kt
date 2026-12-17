@@ -1,5 +1,7 @@
 package com.porch.app.ui.home
 
+import androidx.compose.foundation.shape.CircleShape
+import androidx.compose.ui.focus.focusRequester
 import androidx.compose.material.icons.outlined.Image
 import androidx.compose.material3.TopAppBarDefaults
 import androidx.compose.ui.input.nestedscroll.nestedScroll
@@ -283,6 +285,9 @@ fun FeedScreen(onOpenProfile: (String) -> Unit, onOpenPost: (Long) -> Unit, onCo
     }
 }
 
+/** Set just before opening a post with the comment button, so the comment box gets the keyboard. */
+object CommentFocus { var postId: Long? = null }
+
 /** "porch." in bold, with the dot in Porch orange. */
 @Composable
 fun Wordmark() {
@@ -501,6 +506,10 @@ fun FriendPickerDialog(title: String, chosen: List<FriendRow>, onDone: (List<Fri
 @Composable
 fun PostScreen(postId: Long, onBack: () -> Unit, onOpenProfile: (String) -> Unit) {
     val me = AppState.me ?: return
+    val focus = remember { androidx.compose.ui.focus.FocusRequester() }
+    val list = rememberLazyListState()
+    // Opened with the comment button: the keyboard is ready to write.
+    val wantFocus = remember { CommentFocus.postId == postId }.also { CommentFocus.postId = null }
     var post by remember { mutableStateOf<FeedPost?>(null) }
     var gone by remember { mutableStateOf(false) }
     var comments by remember { mutableStateOf<List<Comment>?>(null) }
@@ -524,9 +533,10 @@ fun PostScreen(postId: Long, onBack: () -> Unit, onOpenProfile: (String) -> Unit
             when {
                 error != null && post == null -> ErrorState(error!!) { scope.launch { load() } }
                 gone -> EmptyState(Icons.Outlined.Article, "This post isn't available", "It may have been deleted, or you can't see it.")
-                post == null -> Loading()
+                post == null -> Column(Modifier.weight(1f)) { com.porch.app.ui.components.PostSkeleton() }
                 else -> {
-                    LazyColumn(Modifier.weight(1f)) {
+                    LaunchedEffect(Unit) { if (wantFocus) runCatching { focus.requestFocus() } }
+                    LazyColumn(Modifier.weight(1f), state = list) {
                         item { PostCard(post!!, onOpenProfile, onOpenPost = {}, onChanged = { if (it == null) onBack() else post = it }, expanded = true) }
                         item {
                             Text(
@@ -540,11 +550,11 @@ fun PostScreen(postId: Long, onBack: () -> Unit, onOpenProfile: (String) -> Unit
                         }
                         items(comments.orEmpty(), key = { it.id }) { c ->
                             CommentRow(
-                                c,
+                                c, modifier = Modifier.animateItem(),
                                 canDelete = c.authorId == me.id || post?.authorId == me.id,
                                 canReport = c.authorId != me.id,
                                 onOpenProfile = onOpenProfile,
-                                onReply = { u -> text = TextFieldValue("@$u ", TextRange(u.length + 2)) },
+                                onReply = { u -> text = TextFieldValue("@$u ", TextRange(u.length + 2)); runCatching { focus.requestFocus() } },
                                 onDelete = { deleting = c },
                                 onReport = { reporting = c },
                             )
@@ -562,6 +572,7 @@ fun PostScreen(postId: Long, onBack: () -> Unit, onOpenProfile: (String) -> Unit
                         MentionTextField(
                             text, { text = it }, "Add a comment for ${post?.authorName ?: "this post"}…",
                             Modifier.weight(1f), maxLines = 4, maxLength = 500, pill = true,
+                            fieldModifier = Modifier.focusRequester(focus),
                         )
                         Spacer(Modifier.width(Space.xs))
                         IconButton(
@@ -570,7 +581,11 @@ fun PostScreen(postId: Long, onBack: () -> Unit, onOpenProfile: (String) -> Unit
                                 sending = true
                                 scope.launch {
                                     attempt { Repo.addComment(postId, me.id, text.text) }
-                                        .onSuccess { text = TextFieldValue(""); load() }
+                                        .onSuccess {
+                                            text = TextFieldValue(""); load()
+                                            // show the new comment
+                                            list.animateScrollToItem((list.layoutInfo.totalItemsCount - 1).coerceAtLeast(0))
+                                        }
                                         .onFailure { AppState.toast(Errors.message(it)) }
                                     sending = false
                                 }
@@ -598,6 +613,7 @@ fun PostScreen(postId: Long, onBack: () -> Unit, onOpenProfile: (String) -> Unit
 @Composable
 private fun CommentRow(
     c: Comment,
+    modifier: Modifier = Modifier,
     canDelete: Boolean,
     canReport: Boolean,
     onOpenProfile: (String) -> Unit,
@@ -607,8 +623,8 @@ private fun CommentRow(
 ) {
     val open = { c.author?.let { onOpenProfile(it.username) }; Unit }
     val grey = MaterialTheme.colorScheme.onSurfaceVariant
-    Row(Modifier.fillMaxWidth().padding(horizontal = Space.lg, vertical = Space.sm)) {
-        Avatar(c.author?.avatarUrl, c.author?.displayName ?: "?", 36.dp, Modifier.clickable(onClick = open))
+    Row(modifier.fillMaxWidth().padding(horizontal = Space.lg, vertical = Space.sm)) {
+        Avatar(c.author?.avatarUrl, c.author?.displayName ?: "?", 36.dp, Modifier.clip(CircleShape).clickable(onClick = open))
         Spacer(Modifier.width(Space.md))
         Column(Modifier.weight(1f)) {
             Row(verticalAlignment = Alignment.CenterVertically) {
