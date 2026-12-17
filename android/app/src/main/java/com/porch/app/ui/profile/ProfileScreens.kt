@@ -156,8 +156,8 @@ internal fun ProfileHeader(
             ) {
                 if (p.coverUrl != null) AsyncImage(p.coverUrl, "Cover photo", contentScale = ContentScale.Crop, modifier = Modifier.fillMaxSize())
             }
-            Avatar(p.avatarUrl, p.displayName, 88.dp,
-                Modifier.align(Alignment.BottomStart).offset(x = Space.lg).border(4.dp, MaterialTheme.colorScheme.background, CircleShape))
+            com.porch.app.ui.home.StoryAvatar(p.id, p.avatarUrl, p.displayName, 88.dp, onOpenProfile,
+                Modifier.align(Alignment.BottomStart).offset(x = Space.lg))
         }
         Column(Modifier.padding(horizontal = Space.lg)) {
             Spacer(Modifier.height(Space.sm))

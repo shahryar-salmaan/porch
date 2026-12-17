@@ -165,6 +165,38 @@ fun StoriesRow(onOpenProfile: (String) -> Unit) {
     if (making) StoryMaker(onClose = { making = false }, onPosted = { scope.launch { load() } })
 }
 
+/**
+ * A profile picture with a story ring when that person has a live story; tapping it opens the story.
+ * Without a story it is just the picture.
+ */
+@Composable
+fun StoryAvatar(profileId: String, url: String?, name: String, size: androidx.compose.ui.unit.Dp, onOpenProfile: (String) -> Unit, modifier: Modifier = Modifier) {
+    val me = AppState.me
+    val version by AppState.version.collectAsState()
+    var group by remember(profileId) { mutableStateOf<StoryGroup?>(null) }
+    var open by remember { mutableStateOf(false) }
+    val scope = rememberCoroutineScope()
+    LaunchedEffect(profileId, version) {
+        if (me != null) attempt { Repo.storyGroupFor(me.id, profileId) }.onSuccess { group = it }
+    }
+    val g = group
+    val ring = when {
+        g == null -> Modifier.border(4.dp, MaterialTheme.colorScheme.background, CircleShape)
+        g.unseen -> Modifier.border(BorderStroke(3.dp, UnseenRing), CircleShape).padding(3.dp)
+            .border(2.dp, MaterialTheme.colorScheme.background, CircleShape)
+        else -> Modifier.border(2.dp, MaterialTheme.colorScheme.outlineVariant, CircleShape).padding(3.dp)
+            .border(2.dp, MaterialTheme.colorScheme.background, CircleShape)
+    }
+    Box(
+        modifier.clip(CircleShape).background(MaterialTheme.colorScheme.background).then(ring)
+            .then(if (g != null) Modifier.clickable(onClickLabel = "Open story") { open = true } else Modifier),
+    ) { Avatar(url, name, size) }
+    if (open && g != null) StoryViewer(listOf(g), 0, onOpenProfile, onClose = {
+        open = false
+        scope.launch { me?.let { m -> attempt { Repo.storyGroupFor(m.id, profileId) }.onSuccess { group = it } } }
+    })
+}
+
 private enum class RingKind { None, Seen, Unseen }
 
 @Composable
@@ -212,7 +244,7 @@ private fun StoryCircleSkeleton() {
 /** Full-screen stories: tap right for next, left for back, hold to pause, swipe down to close. */
 @OptIn(ExperimentalMaterial3Api::class)
 @Composable
-private fun StoryViewer(groups: List<StoryGroup>, start: Int, onOpenProfile: (String) -> Unit, onClose: () -> Unit) {
+internal fun StoryViewer(groups: List<StoryGroup>, start: Int, onOpenProfile: (String) -> Unit, onClose: () -> Unit) {
     val me = AppState.me ?: return
     var gi by remember { mutableIntStateOf(start) }
     var si by remember { mutableIntStateOf(groups[start].stories.indexOfFirst { it.id !in groups[start].seen }.coerceAtLeast(0)) }

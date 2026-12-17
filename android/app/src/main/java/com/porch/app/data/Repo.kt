@@ -559,6 +559,22 @@ object Repo {
         return listOfNotNull(mine) + others
     }
 
+    /** One person's live stories (empty when none, or when you aren't allowed to see them). */
+    suspend fun storyGroupFor(me: String, profileId: String): StoryGroup? {
+        val stories = db.from("stories").select(
+            Columns.raw("id, profile_id, image_url, text_body, bg, audience, created_at, author:profiles!stories_profile_id_fkey($MINI)"),
+        ) {
+            filter { eq("profile_id", profileId); gt("expires_at", java.time.Instant.now().toString()) }
+            order("created_at", Order.ASCENDING)
+        }.decodeList<Story>().filter { it.author != null }
+        if (stories.isEmpty()) return null
+        val seen = if (profileId == me) stories.map { it.id }.toSet() else
+            db.from("story_views").select(Columns.raw("story_id")) {
+                filter { eq("viewer", me); isIn("story_id", stories.map { it.id }) }
+            }.decodeList<JsonObject>().mapNotNull { it["story_id"]?.jsonPrimitive?.longOrNull }.toSet()
+        return StoryGroup(stories.first().author!!, stories, seen)
+    }
+
     suspend fun markStorySeen(storyId: Long, me: String) {
         runCatching { db.from("story_views").insert(buildJsonObject { put("story_id", storyId); put("viewer", me) }) }
     }
