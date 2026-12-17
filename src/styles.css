@@ -741,3 +741,146 @@ select.audience { appearance: none; -webkit-appearance: none; font: inherit; fon
 .staff-inline { display: flex; align-items: center; gap: 8px; margin-top: 10px; }
 .badge-row { gap: 10px; padding: 6px 0; border-bottom: 1px solid var(--line); }
 .icon-pick { gap: 6px; margin-top: 6px; }
+
+/* ==========================================================
+   2026, part 2: the same look as the Android app.
+   ========================================================== */
+.avatar.initials { color: #fff; font-weight: 600; letter-spacing: 0; }
+
+/* Wordmark: "porch." with an orange dot, like the Android app (shown on phones) */
+.brand .wordmark { display: none; font-size: 27px; font-weight: 900; letter-spacing: -0.06em; line-height: 1; }
+.brand .wordmark i { font-style: normal; color: var(--accent); }
+.tab.phone-only { display: none; }
+.top-icon { position: relative; }
+.top-icon .count { top: -2px; right: -4px; }
+@media (max-width: 640px) {
+  .brand img, .brand > span:not(.wordmark) { display: none !important; }
+  .brand .wordmark { display: inline; }
+  .tab.phone-only { display: inline-flex; }
+  .topbar-inner > .menu-wrap { display: none; }   /* your picture lives in the bottom bar on phones */
+  .topbar { border-bottom-color: transparent; }
+  .tabs { padding-top: 4px; }
+  .tab { padding: 10px 12px; }
+  .tab:active .tab-icon { transform: scale(0.88); }
+  .tab-icon { transition: transform 0.15s ease; }
+  .tab-me .avatar { box-shadow: 0 0 0 2px var(--bg); }
+  .tab-me.active .avatar { box-shadow: 0 0 0 2px var(--bg), 0 0 0 3.5px var(--ink); }
+}
+
+/* Feed: black pill tabs at the top, like the app */
+.pill-tabs { display: flex; gap: 8px; padding: 6px 0 4px; overflow-x: auto; scrollbar-width: none; }
+.pill-tabs::-webkit-scrollbar { display: none; }
+.pill-tabs button {
+  flex: none; border: 1px solid var(--line); background: transparent; color: var(--ink);
+  font: inherit; font-size: 14.5px; font-weight: 600; padding: 8px 16px; border-radius: 999px; cursor: pointer;
+  transition: background 0.2s, color 0.2s, border-color 0.2s, transform 0.1s;
+}
+.pill-tabs button:active { transform: scale(0.96); }
+.pill-tabs button.on { background: var(--ink); border-color: var(--ink); color: var(--bg); }
+
+/* Composer: one quiet line until you start writing */
+.composer-name { font-weight: 650; font-size: 14.5px; line-height: 1.2; }
+.composer .mention-wrap textarea, .composer textarea { padding: 2px 0 6px; min-height: 0; transition: none; }
+.composer.closed { padding-top: 12px; padding-bottom: 12px; cursor: text; }
+.composer.closed .composer-tools, .composer.closed .counter { display: none; }
+.composer.closed textarea { overflow: hidden; }
+.composer .quick-photo { align-self: center; }
+.composer.open .composer-tools { animation: toolsIn 0.18s ease-out; }
+@keyframes toolsIn { from { opacity: 0; transform: translateY(-4px); } }
+.composer-tools .icon-btn { width: 38px; height: 38px; transition: background 0.15s, transform 0.1s; }
+.composer-tools .icon-btn:active { transform: scale(0.88); }
+.composer-tools .tool-green { color: #34c759; }
+.composer-tools .tool-blue { color: #0a84ff; }
+.composer-tools .tool-yellow { color: #f5a623; }
+.composer-tools .tool-red { color: #ff453a; }
+.composer-tools .tool-green.on { background: rgba(52, 199, 89, 0.14); color: #34c759; }
+.composer-tools .tool-blue.on { background: rgba(10, 132, 255, 0.14); color: #0a84ff; }
+.composer-tools .tool-yellow.on { background: rgba(245, 166, 35, 0.16); color: #f5a623; }
+.composer-tools .tool-red.on { background: rgba(255, 69, 58, 0.14); color: #ff453a; }
+.stories-row { border-bottom: 1px solid var(--line); }
+.story-add { background: var(--ink); color: var(--bg); border-color: var(--bg); line-height: 15px; }
+
+/* Page titles and round icon buttons */
+.page-title { font-size: 28px; font-weight: 800; letter-spacing: -0.03em; margin: 0; }
+.row.tight { gap: 6px; }
+.round-btn {
+  width: 40px; height: 40px; border-radius: 50%; border: 0; display: inline-grid; place-items: center; cursor: pointer;
+  background: var(--soft); color: var(--ink); transition: background 0.15s, transform 0.1s;
+}
+.round-btn:hover { background: var(--line); }
+.round-btn:active { transform: scale(0.9); }
+.round-btn.on { background: var(--ink); color: var(--bg); }
+
+/* Chat list rows, like the app: big picture, "message · time", blue dot when unread */
+.chat-list-head { margin: 10px 0 6px; }
+.chat-row { gap: 12px; padding: 8px 12px; transition: background 0.15s; }
+.chat-row:active { background: var(--soft); }
+.chat-title { display: block; font-size: 16px; font-weight: 550; }
+.chat-row.unread .chat-title { font-weight: 750; }
+.chat-preview { display: flex; min-width: 0; font-size: 14px; color: var(--muted); margin-top: 1px; }
+.chat-preview .ellipsis { flex: 0 1 auto; }
+.chat-time { flex: none; white-space: pre; }
+.chat-row.unread .chat-preview { color: var(--ink); font-weight: 600; }
+.chat-row.unread.muted .chat-preview { color: var(--muted); font-weight: 400; }
+.unread-dot { width: 12px; height: 12px; border-radius: 50%; background: #0a84ff; flex: none; }
+.unread-dot.quiet { background: var(--line); }
+.chat-row.unread strong, .chat-row.unread .muted { font-weight: inherit; }
+
+/* One chat: grouped bubbles (rounder outside, tighter where they join), time lines, typing dots */
+.messages { gap: 2px; padding: 10px 2px 14px; }
+.chat-time-line { text-align: center; font-size: 12px; font-weight: 600; color: var(--muted); margin: 14px 0 8px; }
+.msg-row + .msg-row.first { margin-top: 8px; }
+.bubble { border-radius: 20px; padding: 8px 14px; font-size: 15px; line-height: 1.35; transition: filter 0.15s, transform 0.1s; }
+.bubble:active { transform: scale(0.985); }
+.msg-row:not(.mine):not(.first) .bubble { border-top-left-radius: 6px; }
+.msg-row:not(.mine):not(.last) .bubble { border-bottom-left-radius: 6px; }
+.msg-row.mine:not(.first) .bubble { border-top-right-radius: 6px; }
+.msg-row.mine:not(.last) .bubble { border-bottom-right-radius: 6px; }
+.msg-row.mine .bubble.deleted, .msg-row .bubble.deleted { background: transparent; color: var(--muted); box-shadow: inset 0 0 0 1px var(--line); }
+.bubble.photo-only { padding: 0; background: transparent !important; overflow: hidden; }
+.bubble.photo-only .msg-img { margin: 0; border-radius: inherit; }
+.msg-time { opacity: 0.75; font-size: 11px; margin-top: 2px; }
+.msg-avatar { width: 28px; align-self: flex-end; }
+.typing-row { display: flex; padding: 6px 0 0 34px; }
+.typing-bubble { display: inline-flex; gap: 5px; background: var(--soft); border-radius: 20px; padding: 13px 16px; }
+.typing-bubble i { width: 7px; height: 7px; border-radius: 50%; background: var(--muted); animation: typingDot 1.1s ease-in-out infinite; }
+.typing-bubble i:nth-child(2) { animation-delay: 0.15s; }
+.typing-bubble i:nth-child(3) { animation-delay: 0.3s; }
+@keyframes typingDot { 0%, 60%, 100% { transform: translateY(0); opacity: 0.45; } 30% { transform: translateY(-5px); opacity: 1; } }
+.chat-head { padding: 6px 0 10px; gap: 10px; }
+.chat-head strong { font-weight: 650; }
+@media (max-width: 640px) {
+  .topbar.in-chat { display: none; }
+  .container.chat-page { padding-top: 0; }
+  .chat-page .chat { height: 100dvh; }
+}
+
+/* Profile: flat, like the app. Full-width cover (or a wash of the person's colour), big picture over it. */
+.profile-cover { margin: -8px -16px 0; height: 150px; border-radius: 0; }
+.profile-cover.empty { background: linear-gradient(180deg, color-mix(in srgb, var(--tint, var(--accent)) 45%, var(--bg)), color-mix(in srgb, var(--tint, var(--accent)) 12%, var(--bg))); }
+.card.profile-head.with-cover { background: transparent; border: 0; border-radius: 0; padding: 0; margin: 0 0 6px; display: block; }
+.profile-head.with-cover > .avatar { margin-top: -48px; border: 4px solid var(--bg); }
+.profile-name { font-size: 25px; font-weight: 850; letter-spacing: -0.03em; margin: 10px 0 2px; }
+.profile-handle { margin: 0 0 6px; }
+.profile-head .bio { margin: 6px 0; font-size: 15.5px; }
+.follow-counts { color: var(--muted); margin: 8px 0 2px; font-size: 14.5px; }
+.follow-counts strong { color: var(--ink); }
+.follow-counts .sep { margin: 0 8px; }
+.joined-line { display: flex; align-items: center; gap: 6px; margin: 4px 0 0; }
+.profile-actions { flex-wrap: nowrap; gap: 8px; margin-top: 14px; }
+.profile-actions > .btn { flex: 1; justify-content: center; border: 0; background: var(--soft); border-radius: 10px; height: 38px; padding: 0 10px; font-size: 14px; white-space: nowrap; }
+.profile-actions > .btn.primary { background: var(--ink); color: var(--bg); }
+.profile-actions > .menu-wrap { flex: none; margin-left: 0; }
+.profile-actions > .menu-wrap > .btn, .profile-actions .icon-only { width: 38px; height: 38px; border: 0; background: var(--soft); border-radius: 10px; }
+@media (max-width: 640px) { .profile-cover { margin: -8px -16px 0; } }
+
+/* Notifications, like the app: sections, a coloured sign on each picture, blue dot for new */
+.page-head { margin: 10px 0 4px; }
+.list-section { font-size: 16px; font-weight: 750; margin: 14px 0 4px; }
+.notification { gap: 12px; padding: 10px 4px; border-top: 0; border-radius: 12px; }
+.notification.unread { background: transparent; }
+.note-pic { position: relative; flex: none; }
+.note-sign { position: absolute; right: -3px; bottom: -3px; width: 22px; height: 22px; border-radius: 50%; display: grid; place-items: center; color: #fff; border: 2px solid var(--bg); }
+.note-sign .icon { fill: currentColor; }
+.note-text { font-size: 14.5px; line-height: 1.35; }
+.notification .row .btn.small { border-radius: 10px; }

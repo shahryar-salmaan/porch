@@ -16,13 +16,13 @@ export default function Feed() {
   const [filter, setFilter] = useState('everyone'); // everyone (shown as "For You") | following | friends
   return (
     <>
+      <div className="pill-tabs" role="tablist">
+        {[['everyone', t('everyone')], ['following', t('followingTab')], ['friends', t('friends')]].map(([key, label]) => (
+          <button key={key} role="tab" aria-selected={filter === key} className={filter === key ? 'on' : ''} onClick={() => setFilter(key)}>{label}</button>
+        ))}
+      </div>
       <StoriesRow />
       <Composer />
-      <div className="segmented">
-        <button className={filter === 'everyone' ? 'on' : ''} onClick={() => setFilter('everyone')}>{t('everyone')}</button>
-        <button className={filter === 'following' ? 'on' : ''} onClick={() => setFilter('following')}>{t('followingTab')}</button>
-        <button className={filter === 'friends' ? 'on' : ''} onClick={() => setFilter('friends')}>{t('friends')}</button>
-      </div>
       <PostList friendsOnly={filter === 'friends'} followingOnly={filter === 'following'} />
     </>
   );
@@ -45,6 +45,9 @@ export function Composer({ communityId = null }) {
   const [quote, setQuote] = useState(() => Number(sessionStorage.getItem('porch-quote')) || null);
   const fileInput = useRef(null);
   const plain = !communityId && !me.is_page;
+  // Closed, the composer is one quiet line ("What's new?"); it opens when you start.
+  const [focused, setFocused] = useState(false);
+  const open = Boolean(focused || text || file || extra || quote || feeling || location || tagged.length);
 
   useEffect(() => {
     const onQuote = () => setQuote(Number(sessionStorage.getItem('porch-quote')) || null);
@@ -102,15 +105,20 @@ export function Composer({ communityId = null }) {
   const toggleIn = (list, set) => (p) => set(list.some((x) => x.id === p.id) ? list.filter((x) => x.id !== p.id) : [...list, p]);
 
   return (
-    <div className="card composer">
+    <div
+      className={`card composer ${open ? 'open' : 'closed'}`}
+      onFocus={() => setFocused(true)}
+      onBlur={(e) => { if (!e.currentTarget.contains(e.relatedTarget)) setFocused(false); }}
+    >
       <div className="row top">
         <Avatar profile={me} />
         <div className="grow">
+          <div className="composer-name">{me.display_name}</div>
           <MentionInput
             placeholder={quote ? t('sayAboutIt') : t('whatsHappening', { name: me.display_name.split(' ')[0] })}
             value={text}
             onChange={(e) => setText(e.target.value)}
-            rows={3}
+            rows={open ? 3 : 1}
           />
           {(feeling || location || tagged.length > 0) && (
             <p className="post-extras muted small">
@@ -120,6 +128,11 @@ export function Composer({ communityId = null }) {
             </p>
           )}
         </div>
+        {!open && (
+          <button type="button" className="icon-btn quick-photo" aria-label={t('photo')} onClick={() => fileInput.current?.click()}>
+            <Icon name="image" size={22} />
+          </button>
+        )}
       </div>
       {quote && (
         <div className="quote-box">
@@ -150,19 +163,19 @@ export function Composer({ communityId = null }) {
       {error && <p className="error">{error}</p>}
       <div className="row between composer-tools">
         <div className="row tight">
-          <label className="icon-btn photo-btn" title={t('photo')} aria-label={t('photo')}>
+          <label className="icon-btn photo-btn tool-green" title={t('photo')} aria-label={t('photo')}>
             <Icon name="image" size={22} />
             <input ref={fileInput} type="file" accept="image/*" hidden onChange={(e) => setFile(e.target.files?.[0] || null)} />
           </label>
           {plain && (
-            <button type="button" className={`icon-btn ${extra === 'tag' || tagged.length ? 'on' : ''}`} title={t('tagFriends')} aria-label={t('tagFriends')} onClick={() => setExtra(extra === 'tag' ? null : 'tag')}>
+            <button type="button" className={`icon-btn tool-blue ${extra === 'tag' || tagged.length ? 'on' : ''}`} title={t('tagFriends')} aria-label={t('tagFriends')} onClick={() => setExtra(extra === 'tag' ? null : 'tag')}>
               <Icon name="addPerson" size={22} />
             </button>
           )}
-          <button type="button" className={`icon-btn ${extra === 'feeling' || feeling ? 'on' : ''}`} title={t('feelingActivity')} aria-label={t('feelingActivity')} onClick={() => setExtra(extra === 'feeling' ? null : 'feeling')}>
+          <button type="button" className={`icon-btn tool-yellow ${extra === 'feeling' || feeling ? 'on' : ''}`} title={t('feelingActivity')} aria-label={t('feelingActivity')} onClick={() => setExtra(extra === 'feeling' ? null : 'feeling')}>
             <Icon name="star" size={22} />
           </button>
-          <button type="button" className={`icon-btn ${extra === 'location' || location ? 'on' : ''}`} title={t('addLocation')} aria-label={t('addLocation')} onClick={() => setExtra(extra === 'location' ? null : 'location')}>
+          <button type="button" className={`icon-btn tool-red ${extra === 'location' || location ? 'on' : ''}`} title={t('addLocation')} aria-label={t('addLocation')} onClick={() => setExtra(extra === 'location' ? null : 'location')}>
             <Icon name="pin" size={22} />
           </button>
         </div>

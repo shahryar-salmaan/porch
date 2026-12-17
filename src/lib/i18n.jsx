@@ -201,7 +201,9 @@ const en = {
   deletePrompt: 'This permanently deletes your account, all your profiles, posts, photos, comments and likes. Type DELETE to confirm.',
 
   // notifications
-  n_like: 'liked your post',
+  n_like: 'loved your post',
+  newSection: 'New',
+  earlierSection: 'Earlier',
   n_comment: 'commented on your post',
   n_friend_request: 'sent you a friend request',
   n_friend_accept: 'accepted your friend request',
@@ -376,6 +378,8 @@ const en = {
   newChat: 'New chat',
   newGroup: 'New group',
   noChats: 'No chats yet. Start one with "New chat", or tap Message on someone\'s profile.',
+  youPrefix: 'You: ',
+  unreadCount: '{n} unread',
   deletedUser: 'Deleted account',
   membersCount: '{n} members',
   searchPeople: 'Search people and bots',
@@ -394,6 +398,9 @@ const en = {
   sayHi: 'No messages yet. Say hi!',
   seenBy: 'Seen by {name}',
   typing: '{names} typing…',
+  todayAt: 'Today {time}',
+  yesterdayAt: 'Yesterday {time}',
+  seen: 'Seen',
   earlierMessage: 'Earlier message',
   messageDeleted: 'Message deleted',
   edited: 'edited',
@@ -848,7 +855,7 @@ const bn = {
   deleteAccount: 'আমার অ্যাকাউন্ট মুছে ফেলুন',
   deletePrompt: 'এতে আপনার অ্যাকাউন্ট, পোস্ট, ছবি, মন্তব্য আর লাইক চিরতরে মুছে যাবে। নিশ্চিত করতে ইংরেজিতে DELETE লিখুন।',
 
-  n_like: 'আপনার পোস্টে লাইক দিয়েছেন',
+  n_like: 'আপনার পোস্টে ভালোবাসা দিয়েছেন',
   n_comment: 'আপনার পোস্টে মন্তব্য করেছেন',
   n_friend_request: 'আপনাকে বন্ধুত্বের রিকোয়েস্ট পাঠিয়েছেন',
   n_friend_accept: 'আপনার বন্ধুত্বের রিকোয়েস্ট গ্রহণ করেছেন',

@@ -6,7 +6,7 @@ import { useApp } from '../lib/live.js';
 import { useT } from '../lib/i18n.jsx';
 import { fetchBadges, uploadPhoto, friendlyError } from '../lib/util.js';
 import { acceptRequest, declineRequest, relationTo, removeFriendship, sendRequest } from '../lib/friends.js';
-import { Avatar, BadgeList, NameBadges, StatusLine } from './Bits.jsx';
+import { Avatar, BadgeList, NameBadges, StatusLine, avatarColor } from './Bits.jsx';
 import { PostList } from './Feed.jsx';
 import { About, AboutEditor } from './ProfileAbout.jsx';
 import { UsernameHint, USERNAME_PATTERN, cleanUsername } from './UsernameHint.jsx';
@@ -93,26 +93,36 @@ export default function Profile({ username }) {
 
   return (
     <>
-      <div className={`profile-cover ${profile.cover_url ? '' : 'empty'}`}>
+      {/* A cover photo, or a soft wash of the person's colour, like the app */}
+      <div
+        className={`profile-cover ${profile.cover_url ? '' : 'empty'}`}
+        style={profile.cover_url ? undefined : { '--tint': avatarColor(profile.display_name) }}
+      >
         {profile.cover_url && <img src={profile.cover_url} alt="" />}
       </div>
       <div className="card profile-head with-cover">
-        <Avatar profile={profile} size={92} />
+        <Avatar profile={profile} size={88} />
         <div className="grow">
-          <h2>
+          <h2 className="profile-name">
             {profile.display_name} <NameBadges profile={profile} />
           </h2>
-          <p className="muted">@{profile.username}{profile.is_page && profile.page_category ? ` · ${profile.page_category}` : ''}</p>
-          <p className="small follow-counts">
-            <strong>{t.num(counts.followers)}</strong> {counts.followers === 1 ? t('followerWord') : t('followersWord')} · <strong>{t.num(counts.following)}</strong> {t('followingWord')}
+          <p className="muted profile-handle">
+            @{profile.username}
+            {profile.is_page && profile.page_category ? ` · ${profile.page_category}` : ''}
+            {profile.verified ? ` · ${t(`verified_${profile.verified}`)}` : ''}
+          </p>
+          {profile.bio && <p className="bio">{profile.bio}</p>}
+          {!profile.is_page && <StatusLine id={profile.id} />}
+          <p className="follow-counts">
+            <strong>{t.num(counts.followers)}</strong> {counts.followers === 1 ? t('followerWord') : t('followersWord')}
+            <span className="sep">·</span>
+            <strong>{t.num(counts.following)}</strong> {t('followingWord')}
           </p>
           {!isMe && <MutualLine profileId={profile.id} />}
-          {!profile.is_page && <StatusLine id={profile.id} />}
-          {profile.bio && <p className="bio">{profile.bio}</p>}
           <BadgeList badges={badges} />
-          <p className="small muted">{t('joined', { date: t.date(profile.created_at) })}</p>
+          <p className="small muted joined-line"><Icon name="clock" size={15} /> {t('joined', { date: t.date(profile.created_at) })}</p>
 
-          <div className="row wrap">
+          <div className="row wrap profile-actions">
             {isMe && (
               <button className="btn" onClick={() => setEditing(!editing)}>
                 {editing ? t('closeEditor') : t('editProfile')}
