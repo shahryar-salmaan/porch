@@ -46,6 +46,15 @@ import androidx.compose.foundation.shape.CircleShape
 import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.foundation.verticalScroll
 import androidx.compose.material.icons.Icons
+import androidx.compose.material3.HorizontalDivider
+import androidx.compose.material.icons.outlined.Add
+import androidx.compose.material.icons.outlined.Edit
+import androidx.compose.material.icons.outlined.Lock
+import androidx.compose.material.icons.outlined.Public
+import androidx.compose.foundation.selection.selectable
+import androidx.compose.ui.unit.sp
+import com.porch.app.ui.components.compactCount
+import com.porch.app.ui.components.shimmer
 import androidx.compose.material.icons.filled.MoreVert
 import androidx.compose.material.icons.outlined.CameraAlt
 import androidx.compose.material.icons.outlined.Groups
@@ -567,6 +576,7 @@ fun GroupsScreen(onBack: () -> Unit, onOpenGroup: (String) -> Unit, onCreate: ()
     var mine by remember { mutableStateOf<List<MyCommunity>?>(null) }
     var discover by remember { mutableStateOf<List<Community>>(emptyList()) }
     var error by remember { mutableStateOf<String?>(null) }
+    var joining by remember { mutableStateOf<String?>(null) }
     val scope = rememberCoroutineScope()
     suspend fun load() {
         attempt { Repo.myCommunities() to Repo.discoverCommunities() }
@@ -576,36 +586,109 @@ fun GroupsScreen(onBack: () -> Unit, onOpenGroup: (String) -> Unit, onCreate: ()
     LaunchedEffect(Unit) { load() }
     Scaffold(
         topBar = { PorchTopBar(title = { Text("Groups") }, navigationIcon = { BackButton(onBack) }) },
-        floatingActionButton = { ExtendedFloatingActionButton(onClick = onCreate, icon = { Icon(Icons.Outlined.Groups, null) }, text = { Text("New group") }) },
+        floatingActionButton = {
+            ExtendedFloatingActionButton(onClick = onCreate, icon = { Icon(Icons.Outlined.Add, null) }, text = { Text("New group") },
+                containerColor = MaterialTheme.colorScheme.onBackground, contentColor = MaterialTheme.colorScheme.background,
+                shape = RoundedCornerShape(20.dp))
+        },
     ) { pad ->
         Box(Modifier.padding(pad).fillMaxSize()) {
             when {
                 error != null && mine == null -> ErrorState(error!!) { scope.launch { load() } }
-                mine == null -> Loading()
+                mine == null -> Column { repeat(6) { GroupRowSkeleton() } }
                 else -> LazyColumn(contentPadding = PaddingValues(bottom = 96.dp)) {
                     item { SectionTitle("Your groups") }
-                    if (mine!!.isEmpty()) item { Text("You haven't joined any groups yet.", Modifier.padding(horizontal = Space.lg)) }
+                    if (mine!!.isEmpty()) item {
+                        Column(
+                            Modifier.padding(horizontal = Space.lg, vertical = Space.sm).fillMaxWidth()
+                                .background(MaterialTheme.colorScheme.surfaceContainer, RoundedCornerShape(20.dp)).padding(Space.lg),
+                            horizontalAlignment = Alignment.CenterHorizontally,
+                        ) {
+                            Icon(Icons.Outlined.Groups, null, Modifier.size(36.dp), tint = MaterialTheme.colorScheme.onSurfaceVariant)
+                            Spacer(Modifier.height(Space.sm))
+                            Text("No groups yet", fontWeight = FontWeight.Bold)
+                            Text("Join one below, or start your own.", color = MaterialTheme.colorScheme.onSurfaceVariant,
+                                style = MaterialTheme.typography.bodyMedium)
+                        }
+                    }
                     items(mine!!, key = { "m" + it.id }) { c ->
-                        ListItem(
-                            leadingContent = { Avatar(c.coverUrl, c.name, 48.dp) },
-                            headlineContent = { Text(c.name) },
-                            supportingContent = { Text("${c.members} members · " + (if (c.status == "pending") "Waiting for approval" else if (c.role == "admin") "Admin" else "Member")) },
-                            modifier = Modifier.clickable { onOpenGroup(c.slug) },
-                        )
+                        GroupRow(c.coverUrl, c.name,
+                            "${compactCount(c.members)} members · " + (if (c.status == "pending") "Waiting for approval" else if (c.role == "admin") "Admin" else "Member"),
+                            onClick = { onOpenGroup(c.slug) }, modifier = Modifier.animateItem())
                     }
                     if (discover.isNotEmpty()) {
                         item { SectionTitle("Discover") }
                         items(discover, key = { "d" + it.id }) { c ->
-                            ListItem(
-                                leadingContent = { Avatar(c.coverUrl, c.name, 48.dp) },
-                                headlineContent = { Text(c.name) },
-                                supportingContent = { Text(c.description.ifBlank { if (c.privacy == "private") "Private group" else "Public group" }, maxLines = 2, overflow = TextOverflow.Ellipsis) },
-                                modifier = Modifier.clickable { onOpenGroup(c.slug) },
-                            )
+                            GroupRow(c.coverUrl, c.name,
+                                c.description.ifBlank { if (c.privacy == "private") "Private group" else "Public group" },
+                                onClick = { onOpenGroup(c.slug) }, modifier = Modifier.animateItem(),
+                                private = c.privacy == "private",
+                            ) {
+                                ProfileButton(if (c.privacy == "private") "Ask" else "Join", enabled = joining == null, primary = true, onClick = {
+                                    joining = c.id
+                                    scope.launch {
+                                        attempt { Repo.joinCommunity(c.id) }
+                                            .onSuccess { AppState.toast(if (c.privacy == "private") "Request sent" else "Joined ${c.name}") }
+                                            .onFailure { AppState.toast(Errors.message(it)) }
+                                        load(); joining = null
+                                    }
+                                })
+                            }
                         }
                     }
                 }
             }
+        }
+    }
+}
+
+/** A group's picture: a rounded square (people are circles, groups are squares). */
+@Composable
+fun GroupIcon(url: String?, name: String, size: androidx.compose.ui.unit.Dp, modifier: Modifier = Modifier) {
+    val tint = avatarColor(name)
+    Box(
+        modifier.size(size).clip(RoundedCornerShape(size * 0.28f))
+            .background(androidx.compose.ui.graphics.Brush.linearGradient(listOf(tint, tint.copy(alpha = 0.7f)))),
+        contentAlignment = Alignment.Center,
+    ) {
+        Text(name.trim().firstOrNull()?.uppercase() ?: "#", color = androidx.compose.ui.graphics.Color.White,
+            fontWeight = FontWeight.Bold, fontSize = (size.value * 0.42f).sp)
+        if (!url.isNullOrBlank()) AsyncImage(url, null, contentScale = ContentScale.Crop, modifier = Modifier.fillMaxSize())
+    }
+}
+
+@Composable
+private fun GroupRow(
+    cover: String?, name: String, line: String, onClick: () -> Unit, modifier: Modifier = Modifier,
+    private: Boolean = false, trailing: (@Composable () -> Unit)? = null,
+) {
+    Row(
+        modifier.fillMaxWidth().clickable(onClick = onClick).padding(horizontal = Space.lg, vertical = 10.dp),
+        verticalAlignment = Alignment.CenterVertically,
+    ) {
+        GroupIcon(cover, name, 52.dp)
+        Spacer(Modifier.width(Space.md))
+        Column(Modifier.weight(1f)) {
+            Row(verticalAlignment = Alignment.CenterVertically) {
+                Text(name, fontWeight = FontWeight.SemiBold, maxLines = 1, overflow = TextOverflow.Ellipsis, modifier = Modifier.weight(1f, fill = false))
+                if (private) Icon(Icons.Outlined.Lock, "Private", Modifier.padding(start = 4.dp).size(14.dp), tint = MaterialTheme.colorScheme.onSurfaceVariant)
+            }
+            Text(line, color = MaterialTheme.colorScheme.onSurfaceVariant, style = MaterialTheme.typography.bodyMedium,
+                maxLines = 2, overflow = TextOverflow.Ellipsis)
+        }
+        if (trailing != null) { Spacer(Modifier.width(Space.sm)); trailing() }
+    }
+}
+
+@Composable
+private fun GroupRowSkeleton() {
+    Row(Modifier.fillMaxWidth().padding(horizontal = Space.lg, vertical = 10.dp), verticalAlignment = Alignment.CenterVertically) {
+        Box(Modifier.size(52.dp).clip(RoundedCornerShape(14.dp)).shimmer())
+        Spacer(Modifier.width(Space.md))
+        Column {
+            Box(Modifier.size(140.dp, 13.dp).clip(RoundedCornerShape(6.dp)).shimmer())
+            Spacer(Modifier.height(8.dp))
+            Box(Modifier.size(200.dp, 11.dp).clip(RoundedCornerShape(6.dp)).shimmer())
         }
     }
 }
@@ -637,9 +720,14 @@ fun GroupScreen(slug: String, onBack: () -> Unit, onOpenProfile: (String) -> Uni
     }
     val g = group
     val member = membership?.status == "member"
+    val context = LocalContext.current
     Scaffold(
         topBar = { PorchTopBar(title = { Text(g?.name ?: "Group") }, navigationIcon = { BackButton(onBack) }) },
-        floatingActionButton = { if (member && g != null) ExtendedFloatingActionButton(onClick = { onCompose(g.id) }, icon = { Icon(Icons.Outlined.Groups, null) }, text = { Text("Post") }) },
+        floatingActionButton = {
+            if (member && g != null) ExtendedFloatingActionButton(onClick = { onCompose(g.id) }, icon = { Icon(Icons.Outlined.Edit, null) }, text = { Text("Post") },
+                containerColor = MaterialTheme.colorScheme.onBackground, contentColor = MaterialTheme.colorScheme.background,
+                shape = RoundedCornerShape(20.dp))
+        },
     ) { pad ->
         Box(Modifier.padding(pad).fillMaxSize()) {
             when {
@@ -650,22 +738,42 @@ fun GroupScreen(slug: String, onBack: () -> Unit, onOpenProfile: (String) -> Uni
                     val canSee = g.privacy == "public" || member
                     val header = @Composable {
                         Column {
-                            Box(Modifier.fillMaxWidth().height(140.dp).background(MaterialTheme.colorScheme.secondaryContainer)) {
-                                if (g.coverUrl != null) AsyncImage(g.coverUrl, "Group cover", contentScale = ContentScale.Crop, modifier = Modifier.fillMaxSize())
+                            val tint = avatarColor(g.name)
+                            Box(Modifier.fillMaxWidth().height(170.dp)) {
+                                Box(
+                                    Modifier.padding(horizontal = Space.md).fillMaxWidth().height(140.dp).clip(RoundedCornerShape(20.dp))
+                                        .background(androidx.compose.ui.graphics.Brush.verticalGradient(listOf(tint.copy(alpha = 0.5f), tint.copy(alpha = 0.12f)))),
+                                ) {
+                                    if (g.coverUrl != null) AsyncImage(g.coverUrl, "Group cover", contentScale = ContentScale.Crop, modifier = Modifier.fillMaxSize())
+                                }
+                                GroupIcon(g.coverUrl, g.name, 64.dp,
+                                    Modifier.align(Alignment.BottomStart).offset(x = Space.lg + Space.md)
+                                        .border(3.dp, MaterialTheme.colorScheme.background, RoundedCornerShape(18.dp)))
                             }
-                            Column(Modifier.padding(Space.lg)) {
-                                Text(g.name, style = MaterialTheme.typography.headlineSmall)
-                                Text("${if (g.privacy == "private") "Private" else "Public"} group · $count members", color = MaterialTheme.colorScheme.onSurfaceVariant)
+                            Column(Modifier.padding(horizontal = Space.lg, vertical = Space.md)) {
+                                Text(g.name, style = MaterialTheme.typography.headlineSmall, fontWeight = FontWeight.ExtraBold)
+                                Row(verticalAlignment = Alignment.CenterVertically, modifier = Modifier.padding(top = 2.dp)) {
+                                    Icon(if (g.privacy == "private") Icons.Outlined.Lock else Icons.Outlined.Public, null,
+                                        Modifier.size(15.dp), tint = MaterialTheme.colorScheme.onSurfaceVariant)
+                                    Spacer(Modifier.width(4.dp))
+                                    Text("${if (g.privacy == "private") "Private" else "Public"} group · ", color = MaterialTheme.colorScheme.onSurfaceVariant)
+                                    Text(compactCount(count), fontWeight = FontWeight.Bold)
+                                    Text(if (count == 1L) " member" else " members", color = MaterialTheme.colorScheme.onSurfaceVariant)
+                                }
                                 if (g.description.isNotBlank()) Text(g.description, Modifier.padding(top = Space.sm))
                                 Spacer(Modifier.height(Space.md))
                                 when {
-                                    membership == null -> Button(onClick = { act { Repo.joinCommunity(g.id) } }, enabled = !busy) {
-                                        Text(if (g.privacy == "private") "Ask to join" else "Join group")
+                                    membership == null -> ProfileButton(if (g.privacy == "private") "Ask to join" else "Join group",
+                                        { act { Repo.joinCommunity(g.id) } }, Modifier.fillMaxWidth(), primary = true, enabled = !busy, icon = Icons.Outlined.Add)
+                                    membership?.status == "pending" -> ProfileButton("Requested · Cancel",
+                                        { act { Repo.leaveCommunity(g.id) } }, Modifier.fillMaxWidth(), enabled = !busy)
+                                    else -> Row(horizontalArrangement = Arrangement.spacedBy(Space.sm)) {
+                                        ProfileButton("Joined", { confirmLeave = true }, Modifier.weight(1f), enabled = !busy, icon = Icons.Outlined.Check)
+                                        ProfileButton("Share", { shareGroup(context, g) }, Modifier.weight(1f), icon = Icons.Outlined.Share)
                                     }
-                                    membership?.status == "pending" -> OutlinedButton(onClick = { act { Repo.leaveCommunity(g.id) } }, enabled = !busy) { Text("Requested · Cancel") }
-                                    else -> OutlinedButton(onClick = { confirmLeave = true }, enabled = !busy) { Text("Leave group") }
                                 }
                             }
+                            HorizontalDivider(color = MaterialTheme.colorScheme.outlineVariant.copy(alpha = 0.5f))
                         }
                     }
                     if (canSee) {
@@ -693,31 +801,83 @@ fun CreateGroupScreen(onBack: () -> Unit, onCreated: (String) -> Unit) {
     val autoSlug = name.lowercase().replace(Regex("[^a-z0-9]+"), "-").trim('-').take(30)
     val finalSlug = if (slugTouched) slug else autoSlug
     val slugOk = Regex("^[a-z0-9][a-z0-9-]{1,28}[a-z0-9]$").matches(finalSlug)
-    Scaffold(topBar = { PorchTopBar(title = { Text("New group") }, navigationIcon = { BackButton(onBack) }) }) { pad ->
-        Column(Modifier.padding(pad).imePadding().verticalScroll(rememberScrollState()).padding(Space.lg), verticalArrangement = Arrangement.spacedBy(Space.md)) {
-            OutlinedTextField(name, { name = it.take(60) }, label = { Text("Group name") }, singleLine = true, modifier = Modifier.fillMaxWidth())
-            OutlinedTextField(finalSlug, { slug = it.lowercase().filter { c -> c.isLetterOrDigit() || c == '-' }.take(30); slugTouched = true },
-                label = { Text("Web address") }, prefix = { Text("g/") }, singleLine = true, isError = finalSlug.isNotEmpty() && !slugOk,
-                supportingText = { Text("3–30 lowercase letters, numbers or dashes") }, modifier = Modifier.fillMaxWidth())
-            OutlinedTextField(description, { description = it.take(300) }, label = { Text("What is it about?") }, minLines = 3, modifier = Modifier.fillMaxWidth())
-            Row(horizontalArrangement = Arrangement.spacedBy(Space.sm)) {
-                FilterChip(privacy == "public", { privacy = "public" }, label = { Text("Public: anyone can see posts") })
-                FilterChip(privacy == "private", { privacy = "private" }, label = { Text("Private: members only") })
+    val canCreate = !busy && name.isNotBlank() && slugOk
+    val fieldShape = RoundedCornerShape(14.dp)
+    fun create() {
+        busy = true; error = null
+        scope.launch {
+            attempt { Repo.createCommunity(finalSlug, name.trim(), description.trim(), privacy) }
+                .onSuccess { onCreated(finalSlug) }
+                .onFailure { error = Errors.message(it) }
+            busy = false
+        }
+    }
+    Scaffold(topBar = {
+        PorchTopBar(title = { Text("New group") }, navigationIcon = { BackButton(onBack) }, actions = {
+            androidx.compose.material3.Button(
+                onClick = { create() }, enabled = canCreate,
+                modifier = Modifier.padding(end = Space.sm).height(36.dp),
+                contentPadding = PaddingValues(horizontal = 18.dp),
+            ) {
+                if (busy) androidx.compose.material3.CircularProgressIndicator(Modifier.size(16.dp), strokeWidth = 2.dp, color = MaterialTheme.colorScheme.onPrimary)
+                else Text("Create", style = MaterialTheme.typography.labelLarge.copy(fontWeight = FontWeight.SemiBold))
             }
-            if (error != null) Text(error!!, color = MaterialTheme.colorScheme.error)
-            BusyButton("Create group", busy, enabled = name.isNotBlank() && slugOk, onClick = {
-                busy = true; error = null
-                scope.launch {
-                    attempt { Repo.createCommunity(finalSlug, name.trim(), description.trim(), privacy) }
-                        .onSuccess { onCreated(finalSlug) }
-                        .onFailure { error = Errors.message(it) }
-                    busy = false
+        })
+    }) { pad ->
+        Column(Modifier.padding(pad).imePadding().verticalScroll(rememberScrollState()).padding(Space.lg), verticalArrangement = Arrangement.spacedBy(Space.md)) {
+            Row(verticalAlignment = Alignment.CenterVertically) {
+                GroupIcon(null, name.ifBlank { "#" }, 64.dp)
+                Spacer(Modifier.width(Space.md))
+                Column(Modifier.weight(1f)) {
+                    Text(name.ifBlank { "Your new group" }, style = MaterialTheme.typography.titleMedium, fontWeight = FontWeight.Bold,
+                        maxLines = 1, overflow = TextOverflow.Ellipsis,
+                        color = if (name.isBlank()) MaterialTheme.colorScheme.onSurfaceVariant else MaterialTheme.colorScheme.onSurface)
+                    Text("g/${finalSlug.ifBlank { "…" }}", color = MaterialTheme.colorScheme.onSurfaceVariant, style = MaterialTheme.typography.bodyMedium)
                 }
-            })
+            }
+            OutlinedTextField(name, { name = it.take(60) }, label = { Text("Group name") }, singleLine = true, shape = fieldShape, modifier = Modifier.fillMaxWidth())
+            OutlinedTextField(finalSlug, { slug = it.lowercase().filter { c -> c.isLetterOrDigit() || c == '-' }.take(30); slugTouched = true },
+                label = { Text("Web address") }, prefix = { Text("g/") }, singleLine = true, shape = fieldShape, isError = finalSlug.isNotEmpty() && !slugOk,
+                supportingText = { Text("3–30 lowercase letters, numbers or dashes") }, modifier = Modifier.fillMaxWidth())
+            OutlinedTextField(description, { description = it.take(300) }, label = { Text("What is it about?") }, minLines = 3, shape = fieldShape, modifier = Modifier.fillMaxWidth())
+            Text("Who can see posts?", fontWeight = FontWeight.SemiBold, modifier = Modifier.padding(top = Space.sm))
+            PrivacyOption(Icons.Outlined.Public, "Public", "Anyone can see posts. Anyone can join.", privacy == "public") { privacy = "public" }
+            PrivacyOption(Icons.Outlined.Lock, "Private", "Only members see posts. You approve who joins.", privacy == "private") { privacy = "private" }
+            androidx.compose.animation.AnimatedVisibility(error != null) { Text(error.orEmpty(), color = MaterialTheme.colorScheme.error) }
         }
     }
 }
 
+@Composable
+private fun PrivacyOption(icon: androidx.compose.ui.graphics.vector.ImageVector, title: String, line: String, selected: Boolean, onClick: () -> Unit) {
+    val border by androidx.compose.animation.animateColorAsState(
+        if (selected) MaterialTheme.colorScheme.onSurface else MaterialTheme.colorScheme.outlineVariant, label = "border")
+    Row(
+        Modifier.fillMaxWidth().clip(RoundedCornerShape(16.dp))
+            .border(if (selected) 2.dp else 1.dp, border, RoundedCornerShape(16.dp))
+            .selectable(selected, onClick = onClick, role = androidx.compose.ui.semantics.Role.RadioButton)
+            .padding(Space.md),
+        verticalAlignment = Alignment.CenterVertically,
+    ) {
+        Box(Modifier.size(40.dp).background(MaterialTheme.colorScheme.surfaceContainerHigh, CircleShape), contentAlignment = Alignment.Center) {
+            Icon(icon, null, Modifier.size(20.dp))
+        }
+        Spacer(Modifier.width(Space.md))
+        Column(Modifier.weight(1f)) {
+            Text(title, fontWeight = FontWeight.SemiBold)
+            Text(line, color = MaterialTheme.colorScheme.onSurfaceVariant, style = MaterialTheme.typography.bodyMedium)
+        }
+        androidx.compose.material3.RadioButton(selected, null)
+    }
+}
+
+/** Opens the share sheet with a link to this group. */
+private fun shareGroup(context: android.content.Context, g: Community) {
+    val site = BuildConfig.SITE_URL.trimEnd('/')
+    val link = if (site.startsWith("http")) "$site/#/g/${g.slug}" else g.name
+    val send = Intent(Intent.ACTION_SEND).apply { type = "text/plain"; putExtra(Intent.EXTRA_TEXT, link) }
+    context.startActivity(Intent.createChooser(send, "Share ${g.name}"))
+}
 
 /** Opens the share sheet with a link to this profile. */
 private fun shareProfile(context: android.content.Context, p: Profile) {
