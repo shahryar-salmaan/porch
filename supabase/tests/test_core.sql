@@ -433,4 +433,37 @@ select public.set_group_photo(:'chat', null);
 select test.ok((select avatar_url is null from public.chats where id = :'chat'), 'admin removes the photo');
 reset role;
 
+\echo '17. staff dashboard: right people only, no private content'
+select set_config('request.jwt.claim.sub', :'bob', false);
+set role authenticated;
+select test.expect_error($$select * from public.admin_activity(7)$$, 'not_allowed');
+select test.expect_error($$select * from public.admin_posts('', null, 10, 0)$$, 'not_allowed');
+select test.expect_error($$select public.admin_user_detail(public.me())$$, 'not_allowed');
+select test.expect_error($$select public.set_announcement('hi')$$, 'not_allowed');
+select test.expect_error($$insert into public.site_announcement (body) values ('sneaky')$$, 'permission denied');
+reset role;
+select set_config('request.jwt.claim.sub', :'carol', false);
+set role authenticated;
+select test.ok((select count(*) from public.admin_activity(14)) = 14, 'moderator sees daily counts');
+select test.ok(not exists (select 1 from public.admin_posts('secret', null, 50, 0)), 'friends-only posts never listed');
+select test.ok(exists (select 1 from public.admin_posts('', null, 50, 0)), 'public posts listed');
+select test.expect_error($$select public.admin_delete_group(gen_random_uuid())$$, 'not_allowed');
+select test.expect_error($$select public.set_announcement('hi')$$, 'not_allowed');
+reset role;
+select set_config('request.jwt.claim.sub', :'adam', false);
+set role authenticated;
+select test.ok((select public.admin_user_detail(:'p_bob')->>'username') = 'bob', 'admin sees a person in full');
+select test.expect_error($$select public.set_announcement('hi')$$, 'not_allowed');
+reset role;
+select set_config('request.jwt.claim.sub', :'owner', false);
+set role authenticated;
+select public.set_announcement('Porch is down for 5 minutes tonight', null, 'warning');
+select test.expect_error($$select public.set_announcement('x', 'http://not-https.example')$$, 'bad_link');
+reset role;
+select set_config('request.jwt.claim.sub', :'bob', false);
+set role authenticated;
+select test.ok((select body from public.site_announcement) like 'Porch is down%', 'everyone sees the announcement');
+reset role;
+select test.ok(exists (select 1 from public.audit_log where action = 'announcement.set'), 'announcement is in the audit log');
+
 \echo 'core tests passed'

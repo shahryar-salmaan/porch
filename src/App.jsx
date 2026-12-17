@@ -12,7 +12,7 @@ import Profile from './components/Profile.jsx';
 import People from './components/People.jsx';
 import Search from './components/Search.jsx';
 import Settings from './components/Settings.jsx';
-import Admin from './components/Admin.jsx';
+import Admin, { AnnouncementBar } from './components/Admin.jsx';
 import Notifications from './components/Notifications.jsx';
 import { SinglePost } from './components/Feed.jsx';
 import { ChatList, ChatView } from './components/Chat.jsx';
@@ -258,7 +258,32 @@ function SignedIn({ accountId }) {
     <AppContext.Provider value={ctx}>
       <Header page={route.page} />
       {banned && <div className="banned-bar">{t('bannedNotice')}</div>}
-      <main className={`container ${route.page === 'c' ? 'chat-page' : ''}`}>{page}</main>
+      <main className={`container ${route.page === 'c' ? 'chat-page' : ''} ${route.page === 'admin' ? 'admin-page' : ''}`}>
+        {route.page !== 'c' && route.page !== 'admin' && <SiteAnnouncement />}
+        {page}
+      </main>
     </AppContext.Provider>
+  );
+}
+
+// The owner's message to everyone (set in the staff dashboard). Closing it hides
+// that version of the message on this device; a new message shows again.
+function SiteAnnouncement() {
+  const [a, setA] = useState(null);
+  const [hidden, setHidden] = useState(() => localStorage.getItem('porch.announce.hidden'));
+  useEffect(() => {
+    const load = () => supabase.from('site_announcement').select('body, link, tone, updated_at').maybeSingle()
+      .then(({ data }) => setA(data || null)); // before update 010 the table is missing: show nothing
+    load();
+    const ch = supabase.channel('site-announcement')
+      .on('postgres_changes', { event: '*', schema: 'public', table: 'site_announcement' }, load)
+      .subscribe();
+    return () => { supabase.removeChannel(ch); };
+  }, []);
+  if (!a || hidden === a.updated_at) return null;
+  return (
+    <div className="app-announce">
+      <AnnouncementBar a={a} onClose={() => { localStorage.setItem('porch.announce.hidden', a.updated_at); setHidden(a.updated_at); }} />
+    </div>
   );
 }

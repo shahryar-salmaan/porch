@@ -1,10 +1,11 @@
-import { useCallback, useEffect, useState } from 'react';
+import { useCallback, useEffect, useMemo, useState } from 'react';
 import { supabase } from '../supabase.js';
 import { useApp } from '../lib/live.js';
 import { useT } from '../lib/i18n.jsx';
 import { ask, askText, showError, toast } from '../lib/feedback.jsx';
-import { Avatar } from './Bits.jsx';
-import { BadgeManager } from './StaffTools.jsx';
+import { Avatar, BadgeList } from './Bits.jsx';
+import { Icon } from './Icons.jsx';
+import { BadgeManager, BadgeTools, ReachTool, RestrictTools } from './StaffTools.jsx';
 
 // The staff dashboard. Every list and action here is a database function that
 // checks the person's staff role itself, so hiding a tab is only for tidiness:
@@ -12,102 +13,256 @@ import { BadgeManager } from './StaffTools.jsx';
 // Private chats are never shown here, only messages someone reported.
 
 const TABS = [
-  ['overview', 'stats.view'],
-  ['users', 'users.view'],
-  ['reports', 'reports.view'],
-  ['verification', 'verification.review'],
-  ['staff', 'roles.view'],
-  ['bots', 'bots.review'],
-  ['badges', 'badges.manage'],
-  ['audit', 'audit.view'],
+  ['overview', 'stats.view', 'home'],
+  ['users', 'users.view', 'people'],
+  ['reports', 'reports.view', 'shield'],
+  ['content', 'content.remove', 'page'],
+  ['groups', 'content.remove', 'friends'],
+  ['verification', 'verification.review', 'verified'],
+  ['bots', 'bots.review', 'bot'],
+  ['announce', 'platform.config', 'bell'],
+  ['badges', 'badges.manage', 'award'],
+  ['staff', 'roles.view', 'crown'],
+  ['audit', 'audit.view', 'eye'],
 ];
 
-export default function Admin() {
-  const t = useT();
-  const { can, staff } = useApp();
-  const tabs = TABS.filter(([, perm]) => can(perm));
-  const [tab, setTab] = useState(tabs[0]?.[0] || 'overview');
-  return (
-    <>
-      <section className="card">
-        <h2>{t('adm_title')}</h2>
-        <p className="muted small">{t('adm_yourRole', { role: t(`role_${staff.role}`) })}</p>
-        <div className="row wrap admin-tabs">
-          {tabs.map(([key]) => (
-            <button key={key} className={`btn small ${tab === key ? 'primary' : ''}`} onClick={() => setTab(key)}>
-              {t(`adm_tab_${key}`)}
-            </button>
-          ))}
-        </div>
-      </section>
-      {tab === 'overview' && <Overview go={setTab} />}
-      {tab === 'users' && <Users />}
-      {tab === 'reports' && <Reports />}
-      {tab === 'verification' && <Verification />}
-      {tab === 'staff' && <Staff />}
-      {tab === 'bots' && <Bots />}
-      {tab === 'badges' && <BadgeManager />}
-      {tab === 'audit' && <Audit />}
-    </>
-  );
-}
-
-async function rpc(fn, args) {
+async function rpc(fn, args, fallback) {
   const { data, error } = await supabase.rpc(fn, args);
   if (error) {
-    showError(error);
+    showError(error, /Could not find the function|schema cache/.test(error.message) ? fallback : null);
     return { ok: false };
   }
   return { ok: true, data };
 }
 
-// ------------------------------------------------------------------ overview
-
-function Overview({ go }) {
+export default function Admin() {
   const t = useT();
-  const { version } = useApp();
-  const [s, setS] = useState(null);
+  const { can, staff, version } = useApp();
+  const tabs = TABS.filter(([, perm]) => can(perm));
+  const [tab, setTab] = useState(tabs[0]?.[0] || 'overview');
+  const [person, setPerson] = useState(null); // profile id open in the side panel
+  const [counts, setCounts] = useState({});
+
+  // Little numbers on the menu: what is waiting for someone.
   useEffect(() => {
-    rpc('admin_overview').then((r) => r.ok && setS(r.data));
-  }, [version]);
-  if (!s) return <p className="muted center">{t('loading')}</p>;
-  const tiles = [
-    ['accounts', s.accounts, `+${s.new_accounts_7d} ${t('adm_this_week')}`],
-    ['active_7d', s.active_7d],
-    ['profiles', s.profiles],
-    ['posts', s.posts, `+${s.posts_7d} ${t('adm_this_week')}`],
-    ['comments', s.comments],
-    ['groups', s.groups],
-    ['pages', s.pages],
-    ['bots', s.bots],
-    ['open_reports', s.open_reports, null, 'reports'],
-    ['pending_verification', s.pending_verification, null, 'verification'],
-    ['banned', s.banned, null, 'users'],
-    ['staff', s.staff, null, 'staff'],
-  ];
+    if (!can('stats.view')) return;
+    (async () => {
+      const r = await supabase.rpc('admin_overview');
+      const { count } = await supabase.from('bots').select('profile_id', { count: 'exact', head: true })
+        .or('can_post.eq.requested,can_read.eq.requested');
+      if (!r.error) setCounts({ reports: r.data.open_reports, verification: r.data.pending_verification, bots: count || 0 });
+    })();
+  }, [version, can]);
+
   return (
-    <section className="stat-grid">
-      {tiles.map(([key, value, sub, link]) => (
-        <button key={key} className="card stat" onClick={() => link && go(link)} disabled={!link}>
-          <span className="stat-value">{Number(value || 0).toLocaleString()}</span>
-          <span className="stat-label">{t(`adm_stat_${key}`)}</span>
-          {sub && <span className="muted small">{sub}</span>}
-        </button>
-      ))}
-    </section>
+    <div className="admin">
+      <aside className="admin-nav">
+        <div className="admin-brand">
+          <strong>{t('adm_title')}</strong>
+          <span className="pill">{t(`role_${staff.role}`)}</span>
+        </div>
+        <nav>
+          {tabs.map(([key, , icon]) => (
+            <button key={key} className={tab === key ? 'on' : ''} onClick={() => setTab(key)}>
+              <Icon name={icon} size={18} />
+              <span>{t(`adm_tab_${key}`)}</span>
+              {counts[key] > 0 && <span className="admin-count">{counts[key]}</span>}
+            </button>
+          ))}
+        </nav>
+        <p className="muted small admin-privacy"><Icon name="lock" size={13} /> {t('adm_privacyShort')}</p>
+      </aside>
+      <main className="admin-main">
+        {tab === 'overview' && <Overview go={setTab} counts={counts} openPerson={setPerson} />}
+        {tab === 'users' && <Users openPerson={setPerson} />}
+        {tab === 'reports' && <Reports openPerson={setPerson} />}
+        {tab === 'content' && <Content openPerson={setPerson} />}
+        {tab === 'groups' && <Groups />}
+        {tab === 'verification' && <Verification />}
+        {tab === 'bots' && <Bots />}
+        {tab === 'announce' && <Announcement />}
+        {tab === 'badges' && <BadgeManager />}
+        {tab === 'staff' && <Staff openPerson={setPerson} />}
+        {tab === 'audit' && <Audit />}
+      </main>
+      {person && <PersonPanel id={person} onClose={() => setPerson(null)} />}
+    </div>
   );
 }
 
-// ------------------------------------------------------------------ users
+function Head({ title, sub, children }) {
+  return (
+    <div className="admin-head">
+      <div>
+        <h2>{title}</h2>
+        {sub && <p className="muted small">{sub}</p>}
+      </div>
+      {children && <div className="row wrap">{children}</div>}
+    </div>
+  );
+}
 
-function Users() {
+function Seg({ value, options, onChange }) {
+  return (
+    <div className="segmented">
+      {options.map(([v, label]) => (
+        <button key={v} type="button" className={value === v ? 'on' : ''} onClick={() => onChange(v)}>{label}</button>
+      ))}
+    </div>
+  );
+}
+
+function PersonLine({ p, onOpen, children }) {
+  return (
+    <button className="admin-person" onClick={() => onOpen?.(p.id)}>
+      <Avatar profile={p} size={40} />
+      <span className="grow">
+        <strong>{p.display_name}</strong> <span className="muted small">@{p.username}</span>
+        {children}
+      </span>
+      <Icon name="chevron" size={16} />
+    </button>
+  );
+}
+
+// ------------------------------------------------------------------ overview
+
+function Overview({ go, counts, openPerson }) {
+  const t = useT();
+  const { version, can } = useApp();
+  const [s, setS] = useState(null);
+  const [days, setDays] = useState(null);
+  const [recent, setRecent] = useState([]);
+  useEffect(() => {
+    rpc('admin_overview').then((r) => r.ok && setS(r.data));
+    supabase.rpc('admin_activity', { p_days: 14 }).then(({ data, error }) => setDays(error ? [] : data));
+    if (can('users.view')) supabase.rpc('admin_users', { p_query: '', p_filter: 'people', p_limit: 6, p_offset: 0 }).then(({ data }) => setRecent(data || []));
+  }, [version, can]);
+  if (!s) return <p className="muted center">{t('loading')}</p>;
+
+  const waiting = [
+    ['reports', counts.reports, 'adm_wait_reports', 'shield'],
+    ['verification', counts.verification, 'adm_wait_verification', 'verified'],
+    ['bots', counts.bots, 'adm_wait_bots', 'bot'],
+  ].filter(([key]) => TABS.find(([k, p]) => k === key && can(p)));
+  const tiles = [
+    ['accounts', s.accounts, `+${s.new_accounts_7d} ${t('adm_this_week')}`, 'people'],
+    ['active_7d', s.active_7d, null, 'zap'],
+    ['posts', s.posts, `+${s.posts_7d} ${t('adm_this_week')}`, 'page'],
+    ['comments', s.comments, null, 'comment'],
+    ['groups', s.groups, null, 'friends'],
+    ['pages', s.pages, null, 'globe'],
+    ['bots', s.bots, null, 'bot'],
+    ['banned', s.banned, null, 'ban'],
+  ];
+
+  return (
+    <>
+      <Head title={t('adm_tab_overview')} sub={t('adm_overviewSub')} />
+      <div className="admin-waiting">
+        {waiting.map(([key, n, label, icon]) => (
+          <button key={key} className={`admin-wait ${n > 0 ? 'hot' : ''}`} onClick={() => go(key)}>
+            <Icon name={icon} size={20} />
+            <span className="grow">{t(label)}</span>
+            <strong>{n || 0}</strong>
+            <Icon name="chevron" size={16} />
+          </button>
+        ))}
+      </div>
+      <section className="stat-grid">
+        {tiles.map(([key, value, sub, icon]) => (
+          <div key={key} className="card stat">
+            <span className="stat-icon"><Icon name={icon} size={18} /></span>
+            <span className="stat-value">{Number(value || 0).toLocaleString()}</span>
+            <span className="stat-label">{t(`adm_stat_${key}`)}</span>
+            {sub && <span className="muted small">{sub}</span>}
+          </div>
+        ))}
+      </section>
+      {days === null ? null : days.length === 0 ? (
+        <p className="muted small">{t('needUpdate010')}</p>
+      ) : (
+        <div className="chart-grid">
+          <BarChart title={t('adm_chart_signups')} rows={days} field="signups" />
+          <BarChart title={t('adm_chart_posts')} rows={days} field="posts" />
+          <BarChart title={t('adm_chart_comments')} rows={days} field="comments" />
+          <BarChart title={t('adm_chart_messages')} rows={days} field="messages" />
+        </div>
+      )}
+      {recent.length > 0 && (
+        <section className="card">
+          <h3>{t('adm_newest')}</h3>
+          {recent.map((u) => (
+            <PersonLine key={u.id} p={u} onOpen={openPerson}>
+              <span className="muted small"> · {t.ago(u.created_at)}</span>
+            </PersonLine>
+          ))}
+        </section>
+      )}
+    </>
+  );
+}
+
+// One measure over the last days: thin bars, rounded tops, a tooltip on hover,
+// and the same numbers as a table for screen readers and anyone who prefers it.
+function BarChart({ title, rows, field }) {
+  const t = useT();
+  const [hover, setHover] = useState(null);
+  const max = Math.max(1, ...rows.map((r) => Number(r[field])));
+  const total = rows.reduce((a, r) => a + Number(r[field]), 0);
+  const W = 280, H = 92, gap = 2, bw = (W - gap * (rows.length - 1)) / rows.length;
+  const day = (d) => new Date(`${d}T00:00:00`).toLocaleDateString([], { day: 'numeric', month: 'short' });
+  return (
+    <figure className="card chart">
+      <figcaption>
+        <span className="muted small">{title}</span>
+        <strong>{total.toLocaleString()}</strong>
+        <span className="muted small">{t('adm_last14')}</span>
+      </figcaption>
+      <div className="chart-plot" onMouseLeave={() => setHover(null)}>
+        <svg viewBox={`0 0 ${W} ${H}`} preserveAspectRatio="none" role="img" aria-label={`${title}: ${total}`}>
+          <line x1="0" x2={W} y1={H - 0.5} y2={H - 0.5} className="chart-base" />
+          {rows.map((r, i) => {
+            const v = Number(r[field]);
+            const h = v === 0 ? 0 : Math.max(3, (v / max) * (H - 6));
+            const x = i * (bw + gap);
+            const rad = Math.min(4, bw / 2, h);
+            return (
+              <g key={r.day} onMouseEnter={() => setHover(i)}>
+                <rect x={x} y="0" width={bw + gap} height={H} fill="transparent" />
+                {h > 0 && (
+                  <path className={`chart-bar ${hover === i ? 'on' : ''}`}
+                    d={`M${x},${H} V${H - h + rad} Q${x},${H - h} ${x + rad},${H - h} H${x + bw - rad} Q${x + bw},${H - h} ${x + bw},${H - h + rad} V${H} Z`} />
+                )}
+              </g>
+            );
+          })}
+        </svg>
+        {hover !== null && (
+          <div className="chart-tip" style={{ left: `${((hover + 0.5) / rows.length) * 100}%` }}>
+            <strong>{Number(rows[hover][field]).toLocaleString()}</strong> {day(rows[hover].day)}
+          </div>
+        )}
+      </div>
+      <div className="chart-axis muted"><span>{day(rows[0].day)}</span><span>{t('today')}</span></div>
+      <details className="chart-table small">
+        <summary>{t('adm_showTable')}</summary>
+        <table><tbody>{rows.map((r) => <tr key={r.day}><td>{day(r.day)}</td><td>{Number(r[field])}</td></tr>)}</tbody></table>
+      </details>
+    </figure>
+  );
+}
+
+// ------------------------------------------------------------------ people
+
+function Users({ openPerson }) {
   const t = useT();
   const { can } = useApp();
   const [q, setQ] = useState('');
   const [filter, setFilter] = useState('all');
   const [rows, setRows] = useState(null);
   const load = useCallback(async () => {
-    const r = await rpc('admin_users', { p_query: q.trim(), p_filter: filter, p_limit: 50, p_offset: 0 });
+    const r = await rpc('admin_users', { p_query: q.trim(), p_filter: filter, p_limit: 100, p_offset: 0 });
     setRows(r.ok ? r.data : []);
   }, [q, filter]);
   useEffect(() => {
@@ -115,77 +270,218 @@ function Users() {
     return () => clearTimeout(id);
   }, [load]);
 
-  async function suspend(u) {
-    const days = await askText(t('adm_suspendDays', { name: u.display_name }), { placeholder: '7', required: true });
-    if (days === null) return;
-    const n = Math.min(30, Math.max(1, parseInt(days, 10) || 7));
-    const reason = await askText(t('adm_reasonPrompt'), { required: true });
-    if (reason === null) return;
-    if ((await rpc('suspend_profile_owner', { p_profile: u.id, p_reason: reason, p_days: n })).ok) { toast(t('adm_done')); load(); }
-  }
-  async function ban(u) {
-    const reason = await askText(t('adm_banPrompt', { name: u.display_name }), { danger: true, required: true, confirm: t('ban') });
-    if (reason === null) return;
-    if ((await rpc('ban_profile_owner', { p_profile: u.id, p_reason: reason })).ok) { toast(t('adm_done')); load(); }
-  }
-  async function unban(u) {
-    if (!(await ask(t('adm_unbanConfirm', { name: u.display_name }), { danger: false }))) return;
-    if ((await rpc('unban_profile_owner', { p_profile: u.id })).ok) { toast(t('adm_done')); load(); }
-  }
-
   return (
-    <section className="card">
-      <div className="row wrap">
-        <input value={q} onChange={(e) => setQ(e.target.value)} placeholder={t(can('users.email') ? 'adm_searchUsersEmail' : 'adm_searchUsers')} style={{ flex: 1, minWidth: 200 }} />
-        <select value={filter} onChange={(e) => setFilter(e.target.value)}>
-          {['all', 'people', 'new', 'reported', 'suspended', 'banned', 'staff', 'pages', 'bots'].map((f) => (
-            <option key={f} value={f}>{t(`adm_filter_${f}`)}</option>
-          ))}
-        </select>
+    <>
+      <Head title={t('adm_tab_users')} sub={t('adm_usersSub')} />
+      <div className="admin-search">
+        <Icon name="search" size={18} />
+        <input value={q} onChange={(e) => setQ(e.target.value)} placeholder={t(can('users.email') ? 'adm_searchUsersEmail' : 'adm_searchUsers')} />
       </div>
-      {rows === null && <p className="muted small">{t('loading')}</p>}
-      {rows?.length === 0 && <p className="muted small">{t('adm_noUsers')}</p>}
-      {rows?.map((u) => (
-        <div key={u.id} className="admin-row">
-          <a href={`#/u/${u.username}`}><Avatar profile={u} size={40} /></a>
-          <div className="grow">
-            <div>
-              <a href={`#/u/${u.username}`}><strong>{u.display_name}</strong></a>{' '}
-              <span className="muted small">@{u.username}</span>
+      <div className="chip-row">
+        {['all', 'people', 'new', 'reported', 'suspended', 'banned', 'staff', 'pages', 'bots'].map((f) => (
+          <button key={f} className={`chip ${filter === f ? 'on' : ''}`} onClick={() => setFilter(f)}>{t(`adm_filter_${f}`)}</button>
+        ))}
+      </div>
+      <section className="card admin-list">
+        {rows === null && <p className="muted small">{t('loading')}</p>}
+        {rows?.length === 0 && <p className="muted small">{t('adm_noUsers')}</p>}
+        {rows?.map((u) => (
+          <PersonLine key={u.id} p={u} onOpen={openPerson}>
+            <span className="admin-tags">
               {u.role && <span className="pill">{t(`role_${u.role}`)}</span>}
               {u.is_page && <span className="pill">{t('adm_page')}</span>}
               {u.is_bot && <span className="pill">{t('adm_bot')}</span>}
               {!u.is_main && !u.is_page && !u.is_bot && <span className="pill">{t('adm_altProfile')}</span>}
               {u.ban_state !== 'none' && <span className="pill danger">{t(`adm_state_${u.ban_state}`)}</span>}
-            </div>
-            <div className="muted small">
+              {u.report_count > 0 && <span className="pill danger">{t('adm_reportsN', { n: u.report_count })}</span>}
+            </span>
+            <span className="muted small block">
               {u.email && <>{u.email} · </>}
               {t('adm_joined', { date: t.date(u.created_at) })}
               {u.last_sign_in_at && <> · {t('adm_lastSeen', { when: t.ago(u.last_sign_in_at) })}</>}
-              {' · '}{t('adm_postsReports', { posts: u.post_count, reports: u.report_count })}
-              {u.ban_state === 'suspended' && u.ban_until && <> · {t('adm_until', { date: t.date(u.ban_until) })}</>}
-              {u.ban_reason && u.ban_state !== 'none' && <> · “{u.ban_reason}”</>}
+              {' · '}{t('adm_postsN', { n: u.post_count })}
+            </span>
+          </PersonLine>
+        ))}
+      </section>
+    </>
+  );
+}
+
+// Everything about one person, and everything staff can do about them.
+function PersonPanel({ id, onClose }) {
+  const t = useT();
+  const { can, staff, me } = useApp();
+  const [d, setD] = useState(null);
+  const [posts, setPosts] = useState([]);
+  const [linked, setLinked] = useState(null);
+  const load = useCallback(async () => {
+    const r = await rpc('admin_user_detail', { p_profile: id }, t('needUpdate010'));
+    if (!r.ok) return onClose();
+    setD(r.data);
+    if (can('content.remove')) supabase.rpc('admin_posts', { p_query: '', p_author: id, p_limit: 10, p_offset: 0 }).then(({ data }) => setPosts(data || []));
+  }, [id, can, onClose, t]);
+  useEffect(() => { load(); }, [load]);
+  useEffect(() => {
+    const esc = (e) => e.key === 'Escape' && onClose();
+    window.addEventListener('keydown', esc);
+    return () => window.removeEventListener('keydown', esc);
+  }, [onClose]);
+
+  if (!d) return <div className="admin-panel-backdrop" onClick={onClose}><aside className="admin-panel"><p className="muted center">{t('loading')}</p></aside></div>;
+  const isSelf = d.id === me.id;
+
+  async function suspend() {
+    const days = await askText(t('adm_suspendDays', { name: d.display_name }), { placeholder: '7', required: true });
+    if (days === null) return;
+    const n = Math.min(30, Math.max(1, parseInt(days, 10) || 7));
+    const reason = await askText(t('adm_reasonPrompt'), { required: true });
+    if (reason === null) return;
+    if ((await rpc('suspend_profile_owner', { p_profile: d.id, p_reason: reason, p_days: n })).ok) { toast(t('adm_done')); load(); }
+  }
+  async function ban() {
+    const reason = await askText(t('adm_banPrompt', { name: d.display_name }), { danger: true, required: true, confirm: t('ban') });
+    if (reason === null) return;
+    if ((await rpc('ban_profile_owner', { p_profile: d.id, p_reason: reason })).ok) { toast(t('adm_done')); load(); }
+  }
+  async function unban() {
+    if (!(await ask(t('adm_unbanConfirm', { name: d.display_name }), { danger: false }))) return;
+    if ((await rpc('unban_profile_owner', { p_profile: d.id })).ok) { toast(t('adm_done')); load(); }
+  }
+  async function verify(kind) {
+    if ((await rpc('set_verified', { p_profile: d.id, p_kind: kind || null })).ok) { toast(t('saved')); load(); }
+  }
+  async function role(newRole) {
+    const text = newRole ? t('adm_roleConfirm', { name: d.display_name, role: t(`role_${newRole}`) }) : t('adm_roleRemoveConfirm', { name: d.display_name });
+    if (!(await ask(text, { danger: !newRole }))) return;
+    if ((await rpc('set_staff_role', { p_profile: d.id, p_role: newRole || null })).ok) { toast(t('adm_done')); load(); }
+  }
+  async function removePost(p) {
+    const reason = await askText(t('adm_removePostAsk'), { placeholder: t('adm_notePlaceholder'), danger: true, confirm: t('adm_remove') });
+    if (reason === null) return;
+    if ((await rpc('mod_remove_post', { p_post: p.id, p_reason: reason })).ok) { toast(t('adm_done')); load(); }
+  }
+  async function showLinked() {
+    const r = await rpc('linked_profiles', { p: d.id });
+    if (r.ok) setLinked(r.data);
+  }
+  const assignable = ['admin', 'moderator', 'support'].filter((r) => r !== 'admin' || can('roles.manage_admins'));
+
+  return (
+    <div className="admin-panel-backdrop" onClick={onClose}>
+      <aside className="admin-panel" onClick={(e) => e.stopPropagation()} role="dialog" aria-label={d.display_name}>
+        <div className="admin-panel-cover" style={d.cover_url ? { backgroundImage: `url(${d.cover_url})` } : undefined}>
+          <button className="icon-btn" onClick={onClose} aria-label={t('close')}><Icon name="close" size={20} /></button>
+        </div>
+        <div className="admin-panel-body">
+          <div className="admin-panel-id">
+            <Avatar profile={d} size={76} />
+            <div>
+              <h3>{d.display_name}</h3>
+              <a className="muted small" href={`#/u/${encodeURIComponent(d.username)}`} onClick={onClose}>@{d.username} · {t('viewProfile')}</a>
             </div>
           </div>
-          <div className="row">
-            {u.ban_state === 'none' ? (
-              <>
-                {can('users.suspend') && <button className="btn small" onClick={() => suspend(u)}>{t('adm_suspend')}</button>}
-                {can('users.ban') && <button className="btn small danger" onClick={() => ban(u)}>{t('ban')}</button>}
-              </>
-            ) : (
-              (can('users.suspend') || can('users.ban')) && <button className="btn small" onClick={() => unban(u)}>{t('unban')}</button>
-            )}
+          <div className="admin-tags">
+            {d.role && <span className="pill">{t(`role_${d.role}`)}</span>}
+            {d.verified && <span className="pill">{t(`verified_${d.verified}`)}</span>}
+            {d.is_page && <span className="pill">{t('adm_page')}</span>}
+            {d.is_bot && <span className="pill">{t('adm_bot')}</span>}
+            {d.ban_state && d.ban_state !== 'none' && <span className="pill danger">{t(`adm_state_${d.ban_state}`)}{d.ban_until ? ` · ${t('adm_until', { date: t.date(d.ban_until) })}` : ''}</span>}
+            {d.restriction && <span className="pill danger">{t('adm_restricted')}</span>}
           </div>
+          {d.bio && <p className="small">{d.bio}</p>}
+          <BadgeList badges={d.badges} />
+
+          <div className="admin-mini-stats">
+            {[['posts', d.posts], ['comments', d.comments], ['friends', d.friends], ['followers', d.followers],
+              ['reports_against', d.reports_against], ['reports_made', d.reports_made]].map(([k, v]) => (
+              <div key={k}><strong>{Number(v || 0).toLocaleString()}</strong><span className="muted small">{t(`adm_ps_${k}`)}</span></div>
+            ))}
+          </div>
+          <p className="muted small">
+            {d.email && <>{d.email} · </>}
+            {t('adm_joined', { date: t.date(d.created_at) })}
+            {d.last_sign_in_at && <> · {t('adm_lastSeen', { when: t.ago(d.last_sign_in_at) })}</>}
+            {d.ban_reason && d.ban_state !== 'none' && <> · “{d.ban_reason}”</>}
+          </p>
+
+          {!isSelf && (can('users.suspend') || can('users.ban')) && (
+            <div className="staff-block">
+              <h4><Icon name="ban" size={16} /> {t('adm_account')}</h4>
+              <div className="row wrap">
+                {!d.ban_state || d.ban_state === 'none' ? (
+                  <>
+                    {can('users.suspend') && <button className="btn small" onClick={suspend}>{t('adm_suspend')}</button>}
+                    {can('users.ban') && <button className="btn small danger" onClick={ban}>{t('ban')}</button>}
+                  </>
+                ) : (
+                  <button className="btn small" onClick={unban}>{t('unban')}</button>
+                )}
+              </div>
+            </div>
+          )}
+          {!isSelf && can('users.restrict') && <RestrictTools profile={d} />}
+          {can('content.boost') && (
+            <div className="staff-block">
+              <h4><Icon name="zap" size={16} /> {t('adm_reach')}</h4>
+              <ReachTool profile={d} onChanged={load} />
+            </div>
+          )}
+          {can('verification.review') && (
+            <div className="staff-block">
+              <h4><Icon name="verified" size={16} /> {t('adm_verification')}</h4>
+              <div className="segmented wrap">
+                {['', 'person', 'creator', 'business', 'official'].map((k) => (
+                  <button key={k || 'none'} className={(d.verified || '') === k ? 'on' : ''} onClick={() => verify(k)}>
+                    {k ? t(`verified_${k}`) : t('adm_notVerified')}
+                  </button>
+                ))}
+              </div>
+            </div>
+          )}
+          {can('badges.manage') && <BadgeTools profile={d} badges={d.badges || []} onChanged={load} />}
+          {!isSelf && can('roles.manage') && d.role !== 'owner' && (d.role !== 'admin' || can('roles.manage_admins')) && !d.is_bot && !d.is_page && (
+            <div className="staff-block">
+              <h4><Icon name="crown" size={16} /> {t('adm_staffRole')}</h4>
+              <div className="segmented wrap">
+                <button className={!d.role ? 'on' : ''} onClick={() => d.role && role(null)}>{t('adm_noRole')}</button>
+                {assignable.map((r) => <button key={r} className={d.role === r ? 'on' : ''} onClick={() => d.role !== r && role(r)}>{t(`role_${r}`)}</button>)}
+              </div>
+            </div>
+          )}
+          {(staff.role === 'owner' || staff.role === 'admin') && (
+            <div className="staff-block">
+              <h4><Icon name="link" size={16} /> {t('adm_linked')}</h4>
+              {linked === null ? (
+                <button className="btn small" onClick={showLinked}>{t('adm_showLinked')}</button>
+              ) : (
+                <ul className="small">{linked.map((l) => <li key={l.id}><a href={`#/u/${l.username}`} onClick={onClose}>@{l.username}</a> {l.is_main ? `(${t('adm_mainProfile')})` : ''}</li>)}</ul>
+              )}
+            </div>
+          )}
+          {posts.length > 0 && (
+            <div className="staff-block">
+              <h4><Icon name="page" size={16} /> {t('adm_recentPublicPosts')}</h4>
+              {posts.map((p) => (
+                <div key={p.id} className="admin-post">
+                  <a href={`#/p/${p.id}`} onClick={onClose} className="grow">
+                    <span className="clamp2">{p.body || t('photo')}</span>
+                    <span className="muted small">{t.ago(p.created_at)} · ❤ {p.likes} · 💬 {p.comments}{p.reports > 0 ? ` · ⚑ ${p.reports}` : ''}</span>
+                  </a>
+                  <button className="icon-btn" onClick={() => removePost(p)} aria-label={t('adm_remove')}><Icon name="trash" size={18} /></button>
+                </div>
+              ))}
+            </div>
+          )}
         </div>
-      ))}
-    </section>
+      </aside>
+    </div>
   );
 }
 
 // ------------------------------------------------------------------ reports
 
-function Reports() {
+function Reports({ openPerson }) {
   const t = useT();
   const { version, can } = useApp();
   const [open, setOpen] = useState(true);
@@ -205,19 +501,14 @@ function Reports() {
   }
 
   return (
-    <section className="card">
-      <div className="row between">
-        <h3>{t('adm_tab_reports')}</h3>
-        <div className="row">
-          <button className={`btn small ${open ? 'primary' : ''}`} onClick={() => setOpen(true)}>{t('adm_open')}</button>
-          <button className={`btn small ${!open ? 'primary' : ''}`} onClick={() => setOpen(false)}>{t('adm_resolved')}</button>
-        </div>
-      </div>
-      <p className="muted small">{t('adm_privacyNote')}</p>
+    <>
+      <Head title={t('adm_tab_reports')} sub={t('adm_privacyNote')}>
+        <Seg value={open} onChange={setOpen} options={[[true, t('adm_open')], [false, t('adm_resolved')]]} />
+      </Head>
       {rows === null && <p className="muted small">{t('loading')}</p>}
-      {rows?.length === 0 && <p className="muted small">{t('nothingToReview')}</p>}
+      {rows?.length === 0 && <div className="card admin-empty"><Icon name="checkCircle" size={28} /><p>{t('nothingToReview')}</p></div>}
       {rows?.map((r) => (
-        <div key={r.id} className="report">
+        <section key={r.id} className="card report">
           <p className="small muted">
             <span className="pill">{t(`adm_kind_${r.kind}`)}</span>
             {r.category && <span className="pill">{t(`rcat_${r.category}`)}</span>}
@@ -226,11 +517,11 @@ function Reports() {
           </p>
           <blockquote>
             {r.author_username && (
-              <>
-                <a href={`#/u/${r.author_username}`}><strong>{r.author_name}</strong></a>{' '}
+              <p>
+                <button className="link-btn" onClick={() => r.author_id && openPerson(r.author_id)}><strong>{r.author_name}</strong></button>{' '}
                 <span className="muted small">@{r.author_username}</span>
                 {r.author_open_reports > 1 && <span className="pill danger">{t('adm_moreReports', { n: r.author_open_reports })}</span>}
-              </>
+              </p>
             )}
             {r.reported_body && <p>{r.reported_body}</p>}
             {r.reported_image && <img className="post-img" src={r.reported_image} alt="" />}
@@ -240,15 +531,208 @@ function Reports() {
           {open && can('reports.resolve') && (
             <div className="row">
               {r.still_exists && can('content.remove') && (
-                <button className="btn small danger" onClick={() => resolve(r, 'remove')}>{t('adm_removeAndClose')}</button>
+                <button className="btn small danger" onClick={() => resolve(r, 'remove')}><Icon name="trash" size={15} /> {t('adm_removeAndClose')}</button>
               )}
               <button className="btn small" onClick={() => resolve(r, 'dismiss')}>{t('dismiss')}</button>
             </div>
           )}
           {!open && r.resolution && <p className="muted small">{t('adm_resolution', { what: r.resolution, when: t.ago(r.resolved_at) })}</p>}
-        </div>
+        </section>
       ))}
-    </section>
+    </>
+  );
+}
+
+// ------------------------------------------------------------------ content
+
+function Content({ openPerson }) {
+  const t = useT();
+  const { can } = useApp();
+  const [kind, setKind] = useState('posts');
+  const [q, setQ] = useState('');
+  const [rows, setRows] = useState(null);
+  const load = useCallback(async () => {
+    const r = await rpc(kind === 'posts' ? 'admin_posts' : 'admin_comments', { p_query: q.trim(), p_author: null, p_limit: 50, p_offset: 0 }, t('needUpdate010'));
+    setRows(r.ok ? r.data : []);
+  }, [kind, q, t]);
+  useEffect(() => {
+    const id = setTimeout(load, 300);
+    return () => clearTimeout(id);
+  }, [load]);
+
+  async function remove(item) {
+    const reason = await askText(t(kind === 'posts' ? 'adm_removePostAsk' : 'adm_removeCommentAsk'), { placeholder: t('adm_notePlaceholder'), danger: true, confirm: t('adm_remove') });
+    if (reason === null) return;
+    const ok = kind === 'posts'
+      ? (await rpc('mod_remove_post', { p_post: item.id, p_reason: reason })).ok
+      : (await rpc('mod_remove_comment', { p_comment: item.id, p_reason: reason })).ok;
+    if (ok) { toast(t('adm_done')); setRows((list) => list.filter((x) => x.id !== item.id)); }
+  }
+  async function boost(item, v) {
+    if ((await rpc('set_post_boost', { p_post: item.id, p_boost: v })).ok) {
+      toast(t('saved'));
+      setRows((list) => list.map((x) => (x.id === item.id ? { ...x, boost: v } : x)));
+    }
+  }
+
+  return (
+    <>
+      <Head title={t('adm_tab_content')} sub={t('adm_contentSub')}>
+        <Seg value={kind} onChange={(k) => { setRows(null); setKind(k); }} options={[['posts', t('adm_posts')], ['comments', t('adm_comments')]]} />
+      </Head>
+      <div className="admin-search">
+        <Icon name="search" size={18} />
+        <input value={q} onChange={(e) => setQ(e.target.value)} placeholder={t('adm_searchContent')} />
+      </div>
+      <section className="card admin-list">
+        {rows === null && <p className="muted small">{t('loading')}</p>}
+        {rows?.length === 0 && <p className="muted small">{t('adm_nothingFound')}</p>}
+        {rows?.map((p) => (
+          <div key={p.id} className="admin-item">
+            <button className="avatar-btn" onClick={() => openPerson(p.author_id)}>
+              <Avatar profile={{ display_name: p.author_name, avatar_url: p.author_avatar }} size={36} />
+            </button>
+            <div className="grow">
+              <div className="small">
+                <button className="link-btn" onClick={() => openPerson(p.author_id)}><strong>{p.author_name}</strong></button>
+                <span className="muted"> @{p.author_username} · {t.ago(p.created_at)}{p.community_name ? ` · ${p.community_name}` : ''}</span>
+              </div>
+              <a className="admin-item-body" href={`#/p/${kind === 'posts' ? p.id : p.post_id}`}>
+                {p.body && <span className="clamp3">{p.body}</span>}
+                {p.image_url && <img src={p.image_url} alt="" loading="lazy" />}
+              </a>
+              {kind === 'posts' && (
+                <div className="muted small row wrap">
+                  <span>❤ {p.likes}</span><span>💬 {p.comments}</span>
+                  {p.reports > 0 && <span className="error">⚑ {t('adm_reportsN', { n: p.reports })}</span>}
+                  {can('content.boost') && (
+                    <label className="staff-inline">{t('adm_boost')}{' '}
+                      <select value={String(p.boost)} onChange={(e) => boost(p, Number(e.target.value))}>
+                        {[0, 0.5, 1, 2, 3].map((v) => <option key={v} value={String(v)}>{t(`reach_${String(v).replace('.', '')}`)}</option>)}
+                        {![0, 0.5, 1, 2, 3].includes(p.boost) && <option value={String(p.boost)}>{p.boost}</option>}
+                      </select>
+                    </label>
+                  )}
+                </div>
+              )}
+            </div>
+            <button className="icon-btn" onClick={() => remove(p)} aria-label={t('adm_remove')} title={t('adm_remove')}><Icon name="trash" size={18} /></button>
+          </div>
+        ))}
+      </section>
+    </>
+  );
+}
+
+// ------------------------------------------------------------------ groups
+
+function Groups() {
+  const t = useT();
+  const { staff } = useApp();
+  const [q, setQ] = useState('');
+  const [rows, setRows] = useState(null);
+  const load = useCallback(async () => {
+    const r = await rpc('admin_groups', { p_query: q.trim(), p_limit: 100 }, t('needUpdate010'));
+    setRows(r.ok ? r.data : []);
+  }, [q, t]);
+  useEffect(() => {
+    const id = setTimeout(load, 300);
+    return () => clearTimeout(id);
+  }, [load]);
+  const canDelete = staff.role === 'owner' || staff.role === 'admin';
+
+  async function remove(g) {
+    const reason = await askText(t('adm_deleteGroupAsk', { name: g.name }), { placeholder: t('adm_notePlaceholder'), danger: true, confirm: t('delete') });
+    if (reason === null) return;
+    if ((await rpc('admin_delete_group', { p_group: g.id, p_reason: reason })).ok) { toast(t('adm_done')); load(); }
+  }
+
+  return (
+    <>
+      <Head title={t('adm_tab_groups')} sub={t('adm_groupsSub')} />
+      <div className="admin-search">
+        <Icon name="search" size={18} />
+        <input value={q} onChange={(e) => setQ(e.target.value)} placeholder={t('adm_searchGroups')} />
+      </div>
+      <section className="card admin-list">
+        {rows === null && <p className="muted small">{t('loading')}</p>}
+        {rows?.length === 0 && <p className="muted small">{t('adm_nothingFound')}</p>}
+        {rows?.map((g) => (
+          <div key={g.id} className="admin-item">
+            <span className="group-thumb" style={g.cover_url ? { backgroundImage: `url(${g.cover_url})` } : undefined}>{!g.cover_url && g.name[0]}</span>
+            <a className="grow" href={`#/g/${g.slug}`}>
+              <strong>{g.name}</strong> {g.privacy === 'private' && <Icon name="lock" size={13} />}
+              <span className="muted small block">
+                {t('adm_groupStats', { members: g.members, posts: g.posts })} · {t.ago(g.created_at)}{g.creator_username ? ` · @${g.creator_username}` : ''}
+              </span>
+            </a>
+            {canDelete && <button className="icon-btn" onClick={() => remove(g)} aria-label={t('delete')} title={t('delete')}><Icon name="trash" size={18} /></button>}
+          </div>
+        ))}
+      </section>
+    </>
+  );
+}
+
+// ------------------------------------------------------------------ announcement
+
+function Announcement() {
+  const t = useT();
+  const [form, setForm] = useState({ body: '', link: '', tone: 'info' });
+  const [current, setCurrent] = useState(undefined);
+  const [busy, setBusy] = useState(false);
+  const load = useCallback(async () => {
+    const { data, error } = await supabase.from('site_announcement').select('body, link, tone, updated_at').maybeSingle();
+    if (error) return setCurrent(null);
+    setCurrent(data);
+    if (data) setForm({ body: data.body, link: data.link || '', tone: data.tone });
+  }, []);
+  useEffect(() => { load(); }, [load]);
+
+  async function save(clear) {
+    setBusy(true);
+    const r = await rpc('set_announcement', { p_body: clear ? '' : form.body, p_link: form.link, p_tone: form.tone }, t('needUpdate010'));
+    setBusy(false);
+    if (r.ok) { toast(clear ? t('adm_announceCleared') : t('adm_announceLive')); if (clear) setForm({ body: '', link: '', tone: 'info' }); load(); }
+  }
+
+  return (
+    <>
+      <Head title={t('adm_tab_announce')} sub={t('adm_announceSub')} />
+      <section className="card form">
+        <label>{t('adm_announceText')}
+          <textarea rows={3} maxLength={300} value={form.body} onChange={(e) => setForm({ ...form, body: e.target.value })} placeholder={t('adm_announcePlaceholder')} />
+        </label>
+        <label>{t('adm_announceLink')}
+          <input value={form.link} onChange={(e) => setForm({ ...form, link: e.target.value })} placeholder="https://" />
+        </label>
+        <Seg value={form.tone} onChange={(tone) => setForm({ ...form, tone })}
+          options={[['info', t('adm_tone_info')], ['warning', t('adm_tone_warning')], ['celebrate', t('adm_tone_celebrate')]]} />
+        {form.body.trim() && (
+          <>
+            <span className="muted small">{t('adm_preview')}</span>
+            <AnnouncementBar a={{ body: form.body, link: form.link, tone: form.tone }} />
+          </>
+        )}
+        <div className="row">
+          <button className="btn primary" disabled={busy || !form.body.trim()} onClick={() => save(false)}>{t('adm_announcePublish')}</button>
+          {current && <button className="btn" disabled={busy} onClick={() => save(true)}>{t('adm_announceClear')}</button>}
+        </div>
+        {current && <p className="muted small">{t('adm_announceNow', { when: t.ago(current.updated_at) })}</p>}
+      </section>
+    </>
+  );
+}
+
+// The banner itself, also used at the top of the app (see App.jsx).
+export function AnnouncementBar({ a, onClose }) {
+  const icon = a.tone === 'warning' ? 'info' : a.tone === 'celebrate' ? 'sparkles' : 'bell';
+  return (
+    <div className={`announce announce-${a.tone}`} role="status">
+      <Icon name={icon} size={18} />
+      <span className="grow">{a.body}{a.link && <> <a href={a.link} target="_blank" rel="noreferrer noopener">{new URL(a.link, 'https://x').hostname}</a></>}</span>
+      {onClose && <button className="icon-btn" onClick={onClose} aria-label="Close"><Icon name="close" size={16} /></button>}
+    </div>
   );
 }
 
@@ -274,14 +758,14 @@ function Verification() {
   }
 
   return (
-    <section className="card">
-      <h3>{t('verificationRequests')}</h3>
+    <>
+      <Head title={t('verificationRequests')} />
       {rows === null && <p className="muted small">{t('loading')}</p>}
-      {rows?.length === 0 && <p className="muted small">{t('nothingToReview')}</p>}
+      {rows?.length === 0 && <div className="card admin-empty"><Icon name="checkCircle" size={28} /><p>{t('nothingToReview')}</p></div>}
       {rows?.map((r) => (
-        <div key={r.id} className="report">
+        <section key={r.id} className="card report">
           <div className="row">
-            <a href={`#/u/${r.username}`}><Avatar profile={r} size={40} /></a>
+            <a href={`#/u/${r.username}`}><Avatar profile={r} size={44} /></a>
             <div className="grow">
               <a href={`#/u/${r.username}`}><strong>{r.display_name}</strong></a> <span className="muted small">@{r.username}</span>
               <div className="muted small">
@@ -296,13 +780,13 @@ function Verification() {
             <p className="muted small">{t('adm_ownRequest')}</p>
           ) : (
             <div className="row">
-              <button className="btn small primary" onClick={() => review(r, true)}>{t('approve')}</button>
+              <button className="btn small primary" onClick={() => review(r, true)}><Icon name="check" size={15} /> {t('approve')}</button>
               <button className="btn small" onClick={() => review(r, false)}>{t('declineRequest')}</button>
             </div>
           )}
-        </div>
+        </section>
       ))}
-    </section>
+    </>
   );
 }
 
@@ -310,7 +794,7 @@ function Verification() {
 
 const ROLES = ['owner', 'admin', 'moderator', 'support'];
 
-function Staff() {
+function Staff({ openPerson }) {
   const t = useT();
   const { can, staff } = useApp();
   const [rows, setRows] = useState(null);
@@ -321,62 +805,53 @@ function Staff() {
     setRows(r.ok ? r.data : []);
   }, []);
   useEffect(() => { load(); }, [load]);
-
   const assignable = ROLES.filter((r) => r !== 'owner' && (r !== 'admin' || can('roles.manage_admins')));
-
-  async function setStaffRole(profileId, newRole, name) {
-    const text = newRole ? t('adm_roleConfirm', { name, role: t(`role_${newRole}`) }) : t('adm_roleRemoveConfirm', { name });
-    if (!(await ask(text, { danger: !newRole }))) return;
-    if ((await rpc('set_staff_role', { p_profile: profileId, p_role: newRole })).ok) { toast(t('adm_done')); load(); }
-  }
 
   async function add(e) {
     e.preventDefault();
     const name = username.trim().replace(/^@/, '').toLowerCase();
     const { data: p } = await supabase.from('profiles').select('id, display_name').eq('username', name).maybeSingle();
     if (!p) return toast(t('noUser'), 'error');
-    await setStaffRole(p.id, role, p.display_name);
-    setUsername('');
+    if (!(await ask(t('adm_roleConfirm', { name: p.display_name, role: t(`role_${role}`) }), { danger: false }))) return;
+    if ((await rpc('set_staff_role', { p_profile: p.id, p_role: role })).ok) { toast(t('adm_done')); setUsername(''); load(); }
   }
 
   return (
-    <section className="card">
-      <h3>{t('adm_tab_staff')}</h3>
-      <p className="muted small">{t('adm_rolesHelp')}</p>
-      <ul className="small muted">
-        {ROLES.map((r) => <li key={r}><strong>{t(`role_${r}`)}</strong>: {t(`role_${r}_help`)}</li>)}
-      </ul>
-      {rows === null && <p className="muted small">{t('loading')}</p>}
-      {rows?.map((s) => (
-        <div key={s.profile_id} className="admin-row">
-          <a href={`#/u/${s.username}`}><Avatar profile={s} size={36} /></a>
-          <div className="grow">
-            <a href={`#/u/${s.username}`}><strong>{s.display_name}</strong></a> <span className="muted small">@{s.username}</span>
-            <div className="muted small">
-              {t(`role_${s.role}`)} · {t.ago(s.granted_at)}{s.granted_by_username ? ` · ${t('adm_grantedBy', { user: s.granted_by_username })}` : ''}
-            </div>
+    <>
+      <Head title={t('adm_tab_staff')} sub={t('adm_rolesHelp')} />
+      <div className="role-cards">
+        {ROLES.map((r) => (
+          <div key={r} className="card role-card">
+            <strong>{t(`role_${r}`)}</strong>
+            <span className="muted small">{t(`role_${r}_help`)}</span>
           </div>
-          {can('roles.manage') && s.role !== 'owner' && (s.role !== 'admin' || can('roles.manage_admins')) && (
-            <div className="row">
-              <select value={s.role} onChange={(e) => setStaffRole(s.profile_id, e.target.value, s.display_name)}>
-                {assignable.map((r) => <option key={r} value={r}>{t(`role_${r}`)}</option>)}
-              </select>
-              <button className="btn small danger" onClick={() => setStaffRole(s.profile_id, null, s.display_name)}>{t('adm_removeRole')}</button>
-            </div>
-          )}
-        </div>
-      ))}
+        ))}
+      </div>
+      <section className="card admin-list">
+        {rows === null && <p className="muted small">{t('loading')}</p>}
+        {rows?.map((s) => (
+          <PersonLine key={s.profile_id} p={{ ...s, id: s.profile_id }} onOpen={openPerson}>
+            <span className="muted small block">
+              {t(`role_${s.role}`)} · {t.ago(s.granted_at)}{s.granted_by_username ? ` · ${t('adm_grantedBy', { user: s.granted_by_username })}` : ''}
+            </span>
+          </PersonLine>
+        ))}
+      </section>
       {can('roles.manage') && (
-        <form className="row wrap" onSubmit={add}>
-          <input value={username} onChange={(e) => setUsername(e.target.value)} placeholder={t('adm_usernamePlaceholder')} required />
-          <select value={role} onChange={(e) => setRole(e.target.value)}>
-            {assignable.map((r) => <option key={r} value={r}>{t(`role_${r}`)}</option>)}
-          </select>
-          <button className="btn primary">{t('adm_addStaff')}</button>
-        </form>
+        <section className="card">
+          <h3>{t('adm_addStaff')}</h3>
+          <form className="row wrap" onSubmit={add}>
+            <input value={username} onChange={(e) => setUsername(e.target.value)} placeholder={t('adm_usernamePlaceholder')} required style={{ flex: 1, minWidth: 180 }} />
+            <select value={role} onChange={(e) => setRole(e.target.value)}>
+              {assignable.map((r) => <option key={r} value={r}>{t(`role_${r}`)}</option>)}
+            </select>
+            <button className="btn primary">{t('adm_addStaff')}</button>
+          </form>
+          <p className="muted small">{t('adm_tapPerson')}</p>
+        </section>
       )}
       {staff.role === 'owner' && <p className="muted small">{t('adm_ownerNote')}</p>}
-    </section>
+    </>
   );
 }
 
@@ -399,24 +874,29 @@ function Bots() {
     if ((await rpc('review_bot_access', { p_bot: b.profile_id, p_what: what, p_approve: approve })).ok) load();
   }
   return (
-    <section className="card">
-      <h3>{t('botRequests')}</h3>
+    <>
+      <Head title={t('botRequests')} />
       {rows === null && <p className="muted small">{t('loading')}</p>}
-      {rows?.length === 0 && <p className="muted small">{t('nothingToReview')}</p>}
+      {rows?.length === 0 && <div className="card admin-empty"><Icon name="checkCircle" size={28} /><p>{t('nothingToReview')}</p></div>}
       {rows?.map((b) => (
-        <div key={b.profile_id} className="report">
-          <a href={`#/u/${b.profile?.username}`}><strong>{b.profile?.display_name}</strong></a> <span className="muted small">@{b.profile?.username}</span>
+        <section key={b.profile_id} className="card report">
+          <div className="row">
+            <Avatar profile={b.profile} size={40} />
+            <div className="grow">
+              <a href={`#/u/${b.profile?.username}`}><strong>{b.profile?.display_name}</strong></a> <span className="muted small">@{b.profile?.username}</span>
+            </div>
+          </div>
           {b.request_note && <blockquote>{b.request_note}</blockquote>}
           {['post', 'read'].map((what) => (b[`can_${what}`] === 'requested') && (
-            <div key={what} className="row">
-              <span className="small">{t(`adm_botWants_${what}`)}</span>
+            <div key={what} className="row wrap">
+              <span className="small grow">{t(`adm_botWants_${what}`)}</span>
               <button className="btn small primary" onClick={() => review(b, what, true)}>{t('approve')}</button>
               <button className="btn small" onClick={() => review(b, what, false)}>{t('declineRequest')}</button>
             </div>
           ))}
-        </div>
+        </section>
       ))}
-    </section>
+    </>
   );
 }
 
@@ -426,13 +906,14 @@ function Audit() {
   const t = useT();
   const [rows, setRows] = useState(null);
   const [names, setNames] = useState({});
+  const [q, setQ] = useState('');
   useEffect(() => {
     (async () => {
       const { data, error } = await supabase
         .from('audit_log')
         .select('id, created_at, actor_profile, actor_role, action, target_profile, details, result')
         .order('created_at', { ascending: false })
-        .limit(200);
+        .limit(300);
       if (error) showError(error);
       const list = data || [];
       const ids = [...new Set(list.flatMap((r) => [r.actor_profile, r.target_profile]).filter(Boolean))];
@@ -443,24 +924,38 @@ function Audit() {
       setRows(list);
     })();
   }, []);
-  const who = (id) => (id ? (names[id] ? `@${names[id]}` : t('adm_deletedProfile')) : '—');
+  const who = (id) => (id ? (names[id] ? `@${names[id]}` : t('adm_deletedProfile')) : '');
+  const shown = useMemo(() => {
+    const s = q.trim().toLowerCase();
+    if (!rows || !s) return rows;
+    return rows.filter((r) => `${r.action} ${who(r.actor_profile)} ${who(r.target_profile)} ${JSON.stringify(r.details || {})}`.toLowerCase().includes(s));
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, [rows, q, names]);
   return (
-    <section className="card">
-      <h3>{t('adm_tab_audit')}</h3>
-      <p className="muted small">{t('adm_auditHelp')}</p>
-      {rows === null && <p className="muted small">{t('loading')}</p>}
-      {rows?.length === 0 && <p className="muted small">{t('adm_auditEmpty')}</p>}
-      <div className="audit">
-        {rows?.map((r) => (
-          <div key={r.id} className="audit-row small">
-            <span className="muted">{t.ago(r.created_at)}</span>
-            <span><strong>{who(r.actor_profile)}</strong>{r.actor_role ? ` (${t(`role_${r.actor_role}`)})` : ''}</span>
-            <code>{r.action}</code>
-            <span>{r.target_profile ? who(r.target_profile) : ''}</span>
-            <span className="muted">{Object.keys(r.details || {}).length ? JSON.stringify(r.details) : ''}</span>
+    <>
+      <Head title={t('adm_tab_audit')} sub={t('adm_auditHelp')} />
+      <div className="admin-search">
+        <Icon name="search" size={18} />
+        <input value={q} onChange={(e) => setQ(e.target.value)} placeholder={t('adm_searchAudit')} />
+      </div>
+      <section className="card admin-list">
+        {shown === null && <p className="muted small">{t('loading')}</p>}
+        {shown?.length === 0 && <p className="muted small">{t('adm_auditEmpty')}</p>}
+        {shown?.map((r) => (
+          <div key={r.id} className="audit-item">
+            <span className={`audit-dot ${r.result !== 'ok' ? 'bad' : ''}`} />
+            <div className="grow small">
+              <strong>{who(r.actor_profile) || t('adm_system')}</strong>
+              {r.actor_role ? <span className="muted"> ({t(`role_${r.actor_role}`)})</span> : ''}{' '}
+              <code>{r.action}</code>{r.target_profile ? <> → <strong>{who(r.target_profile)}</strong></> : ''}
+              {Object.keys(r.details || {}).length > 0 && (
+                <span className="muted block">{Object.entries(r.details).map(([k, v]) => `${k}: ${typeof v === 'object' ? JSON.stringify(v) : v}`).join(' · ')}</span>
+              )}
+            </div>
+            <span className="muted small nowrap">{t.ago(r.created_at)}</span>
           </div>
         ))}
-      </div>
-    </section>
+      </section>
+    </>
   );
 }
