@@ -1,6 +1,7 @@
 import { useCallback, useEffect, useRef, useState } from 'react';
 import { supabase } from '../supabase.js';
 import { MentionInput } from './Mentions.jsx';
+import { Icon } from './Icons.jsx';
 import { POST_MAX } from '../config.js';
 import { useApp } from '../lib/live.js';
 import { useT } from '../lib/i18n.jsx';
@@ -83,8 +84,8 @@ export function Composer({ communityId = null }) {
       )}
       {error && <p className="error">{error}</p>}
       <div className="row between">
-        <label className="btn ghost small">
-          {t('photo')}
+        <label className="icon-btn photo-btn" title={t('photo')} aria-label={t('photo')}>
+          <Icon name="image" size={22} />
           <input
             ref={fileInput}
             type="file"
@@ -95,8 +96,8 @@ export function Composer({ communityId = null }) {
         </label>
         <div className="row">
           {!communityId && !me.is_page && <select className="audience" value={audience} onChange={(e) => setAudience(e.target.value)} aria-label={t('whoCanSee')}>
-            <option value="public">🌍 {t('aud_public')}</option>
-            <option value="friends">👥 {t('aud_friends')}</option>
+            <option value="public">{t('aud_public')}</option>
+            <option value="friends">{t('aud_friends')}</option>
           </select>}
           <span className={`counter ${left < 0 ? 'over' : left < 20 ? 'near' : ''}`}>{t.num(left)}</span>
           <button className="btn primary" disabled={!canPost} onClick={post}>

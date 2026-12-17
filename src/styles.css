@@ -436,3 +436,166 @@ label.check input { width: auto; margin-top: 3px; }
 .mention-list button.on { background: var(--accent-soft); }
 a.mention { color: var(--accent); font-weight: 600; text-decoration: none; }
 a.mention:hover { text-decoration: underline; }
+
+/* ==========================================================
+   2026 redesign: clean black-and-white, in the spirit of
+   modern social apps. Colours, type and spacing live here;
+   the rules above keep the layout.
+   ========================================================== */
+:root {
+  --bg: #ffffff;
+  --card: #ffffff;
+  --ink: #0f0f10;
+  --muted: #8a8a8e;
+  --line: #ececee;
+  --soft: #f4f4f5;
+  --accent: #e2683a;          /* Porch orange, used sparingly */
+  --accent-soft: #f4f4f5;
+  --link: #0f0f10;
+  --like: #ff3040;
+  --radius: 18px;
+  --shadow: 0 8px 30px rgba(0, 0, 0, 0.08);
+  font-family: -apple-system, BlinkMacSystemFont, 'Segoe UI', Roboto, 'Helvetica Neue', 'Noto Sans Bengali', sans-serif;
+  -webkit-font-smoothing: antialiased;
+}
+@media (prefers-color-scheme: dark) {
+  :root:not([data-theme='light']) {
+    --bg: #0a0a0a; --card: #101010; --ink: #f3f5f7; --muted: #777779;
+    --line: #262628; --soft: #1c1c1e; --accent-soft: #1c1c1e; --link: #f3f5f7;
+    --shadow: 0 8px 30px rgba(0, 0, 0, 0.5);
+  }
+}
+:root[data-theme='dark'] {
+  --bg: #0a0a0a; --card: #101010; --ink: #f3f5f7; --muted: #777779;
+  --line: #262628; --soft: #1c1c1e; --accent-soft: #1c1c1e; --link: #f3f5f7;
+  --shadow: 0 8px 30px rgba(0, 0, 0, 0.5);
+}
+
+body { font-size: 15px; letter-spacing: -0.01em; background: var(--bg); }
+h1, h2, h3 { letter-spacing: -0.02em; font-weight: 700; }
+h1 { font-size: 28px; }
+.icon { display: block; flex: none; }
+
+/* Cards: softer, no heavy outlines */
+.card { border-radius: var(--radius); border-color: var(--line); padding: 16px; }
+
+/* Buttons: solid black pill (white in dark mode), like modern apps */
+.btn { border-color: var(--line); background: transparent; padding: 8px 16px; font-weight: 600; transition: transform 0.08s ease, opacity 0.15s; }
+.btn:active:not(:disabled) { transform: scale(0.97); }
+.btn.primary { background: var(--ink); border-color: var(--ink); color: var(--bg); }
+.btn.primary.danger { background: var(--danger); border-color: var(--danger); color: #fff; }
+.btn.small { padding: 6px 14px; }
+.btn.wide { padding: 12px 16px; border-radius: 12px; }
+.link { color: var(--ink); font-weight: 600; }
+.icon-btn { color: var(--muted); padding: 4px; border-radius: 50%; display: inline-grid; place-items: center; }
+.icon-btn:hover { background: var(--soft); color: var(--ink); }
+
+/* Fields: filled, rounded, no harsh outline */
+input, textarea { background: var(--soft); border: 1px solid transparent; border-radius: 12px; padding: 11px 13px; transition: border-color 0.15s, background 0.15s; }
+input:focus, textarea:focus { outline: none; border-color: var(--ink); background: var(--bg); }
+label { font-weight: 600; font-size: 13.5px; color: var(--ink); }
+
+/* Top bar */
+.topbar { background: color-mix(in srgb, var(--bg) 85%, transparent); backdrop-filter: saturate(180%) blur(20px); border-bottom: 1px solid var(--line); }
+.topbar-inner { max-width: 680px; padding: 10px 16px; }
+.brand { font-size: 21px; letter-spacing: -0.03em; }
+.tabs { gap: 4px; }
+.tab { color: var(--muted); padding: 8px 10px; border-radius: 12px; transition: background 0.15s, color 0.15s; }
+.tab:hover { background: var(--soft); color: var(--ink); }
+.tab.active { background: transparent; color: var(--ink); }
+.tab-icon { display: block; }
+.tab-label { display: none; }
+.count { background: var(--like); font-weight: 700; position: absolute; top: 2px; right: 0; margin: 0; min-width: 18px; text-align: center; line-height: 16px; padding: 0 5px; border: 2px solid var(--bg); }
+.top-actions { display: none; align-items: center; gap: 2px; }
+.top-icon { color: var(--ink); padding: 6px; border-radius: 50%; display: grid; place-items: center; }
+.top-icon:hover { background: var(--soft); }
+
+@media (max-width: 640px) {
+  .topbar { background: color-mix(in srgb, var(--bg) 90%, transparent); }
+  .topbar-inner { padding: 8px 12px; }
+  .brand span { display: inline; }
+  .tabs { background: color-mix(in srgb, var(--bg) 92%, transparent); backdrop-filter: saturate(180%) blur(20px); border-top: 1px solid var(--line); padding: 6px 8px calc(6px + env(safe-area-inset-bottom)); }
+  .tab { padding: 8px 12px; min-width: 0; flex: 1; align-items: center; }
+  .tab.desk-only { display: none; }
+  .tab .count { top: 2px; right: calc(50% - 22px); }
+  .top-actions { display: flex; margin-left: auto; }
+}
+
+/* Container: narrow column, generous room */
+.container { max-width: 680px; padding: 8px 16px 80px; }
+
+/* Avatars: neutral placeholder */
+.avatar { background: var(--soft); color: var(--muted); }
+.avatar .dot { border-color: var(--bg); }
+
+/* Feed: posts as a clean list separated by hairlines */
+.composer { border: 0; border-bottom: 1px solid var(--line); border-radius: 0; margin: 0 -16px 0; padding: 14px 16px; }
+.segmented { background: transparent; border-bottom: 1px solid var(--line); border-radius: 0; padding: 0; margin: 0 -16px 0; gap: 0; }
+.segmented button { border-radius: 0; padding: 12px 6px; color: var(--muted); border-bottom: 1.5px solid transparent; margin-bottom: -1px; }
+.segmented button.on { background: transparent; color: var(--ink); border-bottom-color: var(--ink); }
+article.card.post, .post.card { border: 0; border-bottom: 1px solid var(--line); border-radius: 0; margin: 0 -16px; padding: 14px 16px; }
+.post-head strong { font-weight: 650; }
+.post-head .muted.small { display: inline-flex; align-items: center; gap: 4px; }
+.aud { display: inline-flex; opacity: 0.8; }
+.post-body { font-size: 15px; line-height: 1.45; margin: 2px 0 4px; }
+.post-img { border-radius: 14px; border: 1px solid var(--line); margin-top: 10px; width: 100%; }
+.post-actions { gap: 18px; margin: 10px 0 0 -6px; }
+.action { display: inline-flex; align-items: center; gap: 5px; color: var(--ink); font-size: 13.5px; padding: 6px; border-radius: 999px; transition: background 0.15s, transform 0.1s; }
+.action:hover:not(:disabled) { background: var(--soft); }
+.action:active:not(:disabled) { transform: scale(0.9); }
+.action:disabled { color: var(--muted); opacity: 0.6; }
+.action.liked { color: var(--like); }
+.action.liked .icon { animation: pop 0.3s ease; }
+.action.reposted { color: #00ba7c; }
+@keyframes pop { 0% { transform: scale(1); } 40% { transform: scale(1.25); } 100% { transform: scale(1); } }
+.repost-line { display: flex; align-items: center; gap: 6px; margin: 0 0 8px 48px; }
+.comments { border-top: 0; padding-top: 4px; }
+.menu { border-radius: 14px; box-shadow: var(--shadow); border: 1px solid var(--line); overflow: hidden; }
+
+/* Stories: gradient ring for new stories */
+.story-ring { background: var(--line); }
+.story-ring.unseen { background: linear-gradient(45deg, #feda75, #fa7e1e, #d62976, #962fbf, #4f5bd5); }
+.stories-row { padding: 12px 0 14px; border-bottom: 1px solid var(--line); margin: 0 -16px; padding-left: 12px; padding-right: 12px; }
+
+/* Lists: people, notifications, chats */
+.person, .notification, .chat-row { border-top-color: var(--line); }
+.notification { border-radius: 0; padding: 12px 4px; }
+.chat-row { padding: 12px 4px; }
+.chat-row:hover, .notification:hover { background: var(--soft); }
+
+/* Chat bubbles: grey for them, solid for you */
+.bubble { background: var(--soft); border: 0; border-radius: 20px; padding: 8px 13px 6px; }
+.msg-row.mine .bubble, .mine .bubble { background: var(--ink); color: var(--bg); }
+.composer-bar { background: var(--bg); }
+
+/* Chips, pills, badges */
+.pill, .badge-chip { background: var(--soft); }
+.tick { background: #0095f6; }
+
+/* Sign-in page */
+.center-page .card.narrow { border: 0; box-shadow: none; background: transparent; }
+.brand-big { flex-direction: column; text-align: center; gap: 14px; margin-bottom: 22px; }
+.brand-big img { width: 72px; height: 72px; border-radius: 20px; }
+.auth h1 { font-size: 30px; }
+
+/* Toasts and dialogs */
+.toast, .modal { border-radius: 16px; box-shadow: var(--shadow); }
+.composer textarea { resize: none; }
+.photo-btn { cursor: pointer; margin: 0; color: var(--muted); }
+.photo-btn:hover { color: var(--ink); }
+select.audience { appearance: none; -webkit-appearance: none; font: inherit; font-size: 13px; font-weight: 600; color: var(--muted); background: var(--soft); border: 0; border-radius: 999px; padding: 7px 12px; cursor: pointer; }
+@media (max-width: 640px) {
+  /* A blur on the top bar would trap the bottom tab bar inside it. */
+  .topbar { backdrop-filter: none; -webkit-backdrop-filter: none; background: var(--bg); }
+}
+@media (max-width: 640px) {
+  .topbar-inner { justify-content: flex-start; }
+}
+.card.chat-list, .chat-list { border: 0; padding: 0; background: transparent; margin: 0 -12px; }
+.chat-row { border-radius: 14px; border-top: 0; padding: 10px 12px; }
+.topbar-inner > .menu-wrap { margin-left: 4px; }
+@media (min-width: 641px) { .topbar-inner > .menu-wrap { margin-left: 8px; } }
+/* Settings sections: one scrolling row of pills, like app filters */
+.card.settings-nav { flex-wrap: nowrap; overflow-x: auto; scrollbar-width: none; border: 0; padding: 4px 0 10px; margin: 0 -16px 8px; padding-left: 16px; padding-right: 16px; background: transparent; border-radius: 0; border-bottom: 1px solid var(--line); }
+.card.settings-nav::-webkit-scrollbar { display: none; }
+.settings-nav .btn { white-space: nowrap; flex: none; }

@@ -77,7 +77,7 @@ const en = {
 
   // feed
   whatsHappening: "What's happening, {name}?",
-  photo: '📷 Photo',
+  photo: 'Photo',
   removePhoto: 'Remove photo',
   post: 'Post',
   posting: 'Posting…',
@@ -496,6 +496,7 @@ const en = {
   shareWebHint: 'Browser extension, popular sites only. Coming soon',
   // errors and dialogs (plain words only; details go to the developer console)
   ok: 'OK',
+  comments: 'Comments', like: 'Like',
   crashHelp: 'Please reload the page. If it keeps happening, tell the Porch team what you were doing.',
   err_network: "Can't reach Porch. Check your internet connection and try again.",
   err_email_unconfirmed: 'Please confirm your email first. Check your inbox for the link.',
@@ -657,7 +658,7 @@ const bn = {
   savePassword: 'পাসওয়ার্ড সেভ করুন',
 
   whatsHappening: '{name}, কী খবর?',
-  photo: '📷 ছবি',
+  photo: 'ছবি',
   removePhoto: 'ছবি সরান',
   post: 'পোস্ট করুন',
   posting: 'পোস্ট হচ্ছে…',
