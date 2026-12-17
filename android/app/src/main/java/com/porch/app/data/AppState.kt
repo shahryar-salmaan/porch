@@ -1,0 +1,193 @@
+package com.porch.app.data
+
+import android.util.Log
+import io.github.jan.supabase.auth.auth
+import io.github.jan.supabase.auth.status.SessionStatus
+import io.github.jan.supabase.realtime.PostgresAction
+import io.github.jan.supabase.realtime.RealtimeChannel
+import io.github.jan.supabase.realtime.channel
+import io.github.jan.supabase.realtime.postgresChangeFlow
+import io.github.jan.supabase.realtime.realtime
+import kotlinx.coroutines.CoroutineScope
+import kotlinx.coroutines.Dispatchers
+import kotlinx.coroutines.FlowPreview
+import kotlinx.coroutines.Job
+import kotlinx.coroutines.SupervisorJob
+import kotlinx.coroutines.flow.MutableSharedFlow
+import kotlinx.coroutines.flow.MutableStateFlow
+import kotlinx.coroutines.flow.StateFlow
+import kotlinx.coroutines.flow.asStateFlow
+import kotlinx.coroutines.flow.debounce
+import kotlinx.coroutines.flow.launchIn
+import kotlinx.coroutines.flow.merge
+import kotlinx.coroutines.flow.onEach
+import kotlinx.coroutines.launch
+
+/** The signed-in person, their profiles, and what they may do. */
+data class Me(
+    val accountId: String,
+    val profiles: List<Profile>,
+    val active: Profile,
+    val staffRole: String?,
+    val ban: BanInfo?,
+) {
+    val id get() = active.id
+}
+
+sealed interface AppStatus {
+    data object Starting : AppStatus
+    data object NotConfigured : AppStatus
+    data object SignedOut : AppStatus
+    data class LoadFailed(val message: String) : AppStatus
+    data object NoProfile : AppStatus
+    data class SignedIn(val me: Me) : AppStatus
+}
+
+object AppState {
+    private val scope = CoroutineScope(SupervisorJob() + Dispatchers.Main.immediate)
+
+    private val _status = MutableStateFlow<AppStatus>(AppStatus.Starting)
+    val status: StateFlow<AppStatus> = _status.asStateFlow()
+
+    /** True after opening a password-reset link: the app asks for a new password. */
+    val passwordRecovery = MutableStateFlow(false)
+
+    /** Counters for the navigation badges. */
+    val unreadNotifications = MutableStateFlow(0)
+    val unreadChats = MutableStateFlow(0)
+    val incomingRequests = MutableStateFlow(0)
+
+    /** Goes up whenever something changes in the database that screens may show. */
+    private val _version = MutableStateFlow(0)
+    val version: StateFlow<Int> = _version.asStateFlow()
+    private val _chatVersion = MutableStateFlow(0)
+    val chatVersion: StateFlow<Int> = _chatVersion.asStateFlow()
+
+    /** Tells screens to show a short message (a "snackbar"). */
+    val messages = MutableSharedFlow<String>(extraBufferCapacity = 8)
+
+    val me: Me? get() = (status.value as? AppStatus.SignedIn)?.me
+
+    private var started = false
+    private var liveJob: Job? = null
+    private var liveChannel: RealtimeChannel? = null
+
+    fun start() {
+        if (started) return
+        started = true
+        if (!Backend.isConfigured) {
+            _status.value = AppStatus.NotConfigured
+            return
+        }
+        scope.launch {
+            Backend.client.auth.sessionStatus.collect { s ->
+                when (s) {
+                    is SessionStatus.Authenticated -> if (me?.accountId != s.session.user?.id) reload()
+                    is SessionStatus.NotAuthenticated -> {
+                        stopLive()
+                        _status.value = AppStatus.SignedOut
+                    }
+                    is SessionStatus.RefreshFailure -> {
+                        // No connection while refreshing: keep showing what we have.
+                        if (me == null) _status.value = AppStatus.LoadFailed("No internet connection. Check your connection and try again.")
+                    }
+                    SessionStatus.Initializing -> Unit
+                }
+            }
+        }
+    }
+
+    fun toast(text: String) { if (text.isNotBlank()) messages.tryEmit(text) }
+
+    fun bump() { _version.value++ }
+    fun bumpChats() { _chatVersion.value++ }
+
+    /** Loads (or reloads) the signed-in person's profiles. */
+    fun reload() {
+        scope.launch {
+            val accountId = Repo.accountId() ?: run { _status.value = AppStatus.SignedOut; return@launch }
+            val result = attempt {
+                val (profiles, activeId) = Repo.myProfiles(accountId)
+                val staff = runCatching { Repo.myStaff() }.getOrNull()
+                val ban = runCatching { Repo.myBan() }.getOrNull()
+                Triple(profiles, activeId, staff to ban)
+            }
+            result.onSuccess { (profiles, activeId, extra) ->
+                if (profiles.isEmpty()) {
+                    _status.value = AppStatus.NoProfile
+                    return@onSuccess
+                }
+                val active = profiles.firstOrNull { it.id == activeId } ?: profiles.first()
+                val me = Me(accountId, profiles, active, extra.first?.role, extra.second)
+                val changedProfile = this@AppState.me?.id != me.id
+                _status.value = AppStatus.SignedIn(me)
+                if (changedProfile) startLive(me.id)
+                refreshCounters()
+            }.onFailure {
+                if (me == null) _status.value = AppStatus.LoadFailed(Errors.message(it))
+            }
+        }
+    }
+
+    fun switchProfile(id: String) {
+        scope.launch {
+            attempt { Repo.setActiveProfile(id) }
+                .onSuccess { reload(); bump(); bumpChats() }
+                .onFailure { toast(Errors.message(it)) }
+        }
+    }
+
+    fun refreshCounters() {
+        val id = me?.id ?: return
+        scope.launch {
+            runCatching { unreadNotifications.value = Repo.unreadNotificationCount(id) }
+            runCatching { unreadChats.value = Repo.myChats().sumOf { it.unread }.toInt() }
+            runCatching { incomingRequests.value = Repo.friendLists().count { it.relation == "incoming" } }
+        }
+    }
+
+    fun signOut(beforeSignOut: suspend () -> Unit = {}) {
+        scope.launch {
+            runCatching { beforeSignOut() }
+            runCatching { Repo.signOut() }
+            stopLive()
+            _status.value = AppStatus.SignedOut
+        }
+    }
+
+    /**
+     * One live connection for the whole app. The database only sends changes
+     * this person is allowed to see (row level security).
+     */
+    @OptIn(FlowPreview::class)
+    private fun startLive(profileId: String) {
+        stopLive()
+        val channel = Backend.client.channel("porch-app-${System.currentTimeMillis()}")
+        liveChannel = channel
+        val general = merge(
+            channel.postgresChangeFlow<PostgresAction>(schema = "public") { table = "notifications" },
+            channel.postgresChangeFlow<PostgresAction>(schema = "public") { table = "friendships" },
+            channel.postgresChangeFlow<PostgresAction>(schema = "public") { table = "posts" },
+            channel.postgresChangeFlow<PostgresAction>(schema = "public") { table = "likes" },
+            channel.postgresChangeFlow<PostgresAction>(schema = "public") { table = "comments" },
+        )
+        val chats = merge(
+            channel.postgresChangeFlow<PostgresAction>(schema = "public") { table = "messages" },
+            channel.postgresChangeFlow<PostgresAction>(schema = "public") { table = "chat_members" },
+        )
+        liveJob = scope.launch {
+            general.debounce(500).onEach { bump(); refreshCounters() }.launchIn(this)
+            chats.debounce(250).onEach { bumpChats(); refreshCounters() }.launchIn(this)
+            runCatching { channel.subscribe() }.onFailure { Log.w("Porch", "live updates unavailable", it) }
+        }
+        Log.d("Porch", "live updates for $profileId")
+    }
+
+    private fun stopLive() {
+        liveJob?.cancel()
+        liveJob = null
+        val c = liveChannel ?: return
+        liveChannel = null
+        scope.launch { runCatching { Backend.client.realtime.removeChannel(c) } }
+    }
+}

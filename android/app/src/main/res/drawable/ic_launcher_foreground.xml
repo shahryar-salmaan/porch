@@ -1,0 +1,10 @@
+<?xml version="1.0" encoding="utf-8"?>
+<vector xmlns:android="http://schemas.android.com/apk/res/android"
+    android:width="108dp" android:height="108dp" android:viewportWidth="512" android:viewportHeight="512">
+    <group android:scaleX="0.62" android:scaleY="0.62" android:pivotX="256" android:pivotY="256" android:translateY="8">
+        <path android:pathData="M96,248 L256,120 L416,248" android:strokeColor="@color/porch_house" android:strokeWidth="36" android:strokeLineCap="round" android:strokeLineJoin="round" android:fillColor="#00000000"/>
+        <path android:pathData="M148,236 V392 H364 V236" android:strokeColor="@color/porch_house" android:strokeWidth="36" android:strokeLineJoin="round" android:fillColor="#00000000"/>
+        <path android:pathData="M120,392 H392" android:strokeColor="@color/porch_house" android:strokeWidth="36" android:strokeLineCap="round" android:fillColor="#00000000"/>
+        <path android:pathData="M222,300 a34,34 0 1,0 68,0 a34,34 0 1,0 -68,0" android:fillColor="@color/porch_house"/>
+    </group>
+</vector>

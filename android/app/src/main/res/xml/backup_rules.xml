@@ -1,0 +1,5 @@
+<?xml version="1.0" encoding="utf-8"?>
+<!-- Sign-in details are not backed up to the cloud or moved to a new phone: people sign in again. -->
+<full-backup-content>
+    <exclude domain="sharedpref" path="." />
+</full-backup-content>

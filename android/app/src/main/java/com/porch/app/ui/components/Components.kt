@@ -1,0 +1,384 @@
+package com.porch.app.ui.components
+
+import android.content.Context
+import android.graphics.Bitmap
+import android.graphics.BitmapFactory
+import android.graphics.ImageDecoder
+import android.net.Uri
+import android.os.Build
+import androidx.compose.foundation.background
+import androidx.compose.foundation.clickable
+import androidx.compose.foundation.layout.Arrangement
+import androidx.compose.foundation.layout.Box
+import androidx.compose.foundation.layout.Column
+import androidx.compose.foundation.layout.Row
+import androidx.compose.foundation.layout.Spacer
+import androidx.compose.foundation.layout.fillMaxSize
+import androidx.compose.foundation.layout.fillMaxWidth
+import androidx.compose.foundation.layout.height
+import androidx.compose.foundation.layout.padding
+import androidx.compose.foundation.layout.size
+import androidx.compose.foundation.layout.width
+import androidx.compose.foundation.shape.CircleShape
+import androidx.compose.foundation.text.KeyboardOptions
+import androidx.compose.material.icons.Icons
+import androidx.compose.material.icons.automirrored.filled.ArrowBack
+import androidx.compose.material.icons.filled.CloudOff
+import androidx.compose.material.icons.filled.Verified
+import androidx.compose.material.icons.filled.Visibility
+import androidx.compose.material.icons.filled.VisibilityOff
+import androidx.compose.material.icons.outlined.SmartToy
+import androidx.compose.material3.AlertDialog
+import androidx.compose.material3.Button
+import androidx.compose.material3.ButtonDefaults
+import androidx.compose.material3.CircularWavyProgressIndicator
+import androidx.compose.material3.ContainedLoadingIndicator
+import androidx.compose.material3.Icon
+import androidx.compose.material3.IconButton
+import androidx.compose.material3.LoadingIndicator
+import androidx.compose.material3.MaterialTheme
+import androidx.compose.material3.OutlinedButton
+import androidx.compose.material3.OutlinedTextField
+import androidx.compose.material3.Surface
+import androidx.compose.material3.Text
+import androidx.compose.material3.TextButton
+import androidx.compose.runtime.Composable
+import androidx.compose.runtime.getValue
+import androidx.compose.runtime.mutableStateOf
+import androidx.compose.runtime.saveable.rememberSaveable
+import androidx.compose.runtime.setValue
+import androidx.compose.ui.Alignment
+import androidx.compose.ui.Modifier
+import androidx.compose.ui.draw.clip
+import androidx.compose.ui.graphics.Color
+import androidx.compose.ui.graphics.vector.ImageVector
+import androidx.compose.ui.layout.ContentScale
+import androidx.compose.ui.semantics.contentDescription
+import androidx.compose.ui.semantics.semantics
+import androidx.compose.ui.text.font.FontWeight
+import androidx.compose.ui.text.input.ImeAction
+import androidx.compose.ui.text.input.KeyboardType
+import androidx.compose.ui.text.input.PasswordVisualTransformation
+import androidx.compose.ui.text.input.VisualTransformation
+import androidx.compose.ui.text.style.TextAlign
+import androidx.compose.ui.text.style.TextOverflow
+import androidx.compose.ui.unit.Dp
+import androidx.compose.ui.unit.dp
+import androidx.compose.ui.unit.sp
+import coil3.compose.AsyncImage
+import com.porch.app.ui.theme.Space
+import java.io.ByteArrayOutputStream
+import java.time.Duration
+import java.time.Instant
+import java.time.ZoneId
+import java.time.format.DateTimeFormatter
+import java.time.format.FormatStyle
+import kotlin.math.max
+
+// ------------------------------------------------------------------ avatar
+
+private val avatarColors = listOf(
+    Color(0xFFD9692B), Color(0xFF7B5CD6), Color(0xFF2E9E5B), Color(0xFF2B7BD9),
+    Color(0xFFC8412F), Color(0xFFB08A1E), Color(0xFF1E9AA8), Color(0xFF9C4A8B),
+)
+
+/** Profile picture, or coloured initials when there is none. */
+@Composable
+fun Avatar(url: String?, name: String, size: Dp = 44.dp, modifier: Modifier = Modifier) {
+    val initials = name.trim().split(Regex("\\s+")).filter { it.isNotEmpty() }.take(2)
+        .joinToString("") { it.first().uppercase() }.ifEmpty { "?" }
+    val color = avatarColors[(name.hashCode() and 0x7fffffff) % avatarColors.size]
+    Box(
+        modifier
+            .size(size)
+            .clip(CircleShape)
+            .background(color),
+        contentAlignment = Alignment.Center,
+    ) {
+        Text(initials, color = Color.White, fontWeight = FontWeight.SemiBold, fontSize = (size.value * 0.38f).sp)
+        if (!url.isNullOrBlank()) {
+            AsyncImage(
+                model = url,
+                contentDescription = null,
+                contentScale = ContentScale.Crop,
+                modifier = Modifier.fillMaxSize(),
+            )
+        }
+    }
+}
+
+/** Blue tick (verified), or a small robot for bots. */
+@Composable
+fun NameBadges(verified: String?, isBot: Boolean = false, size: Dp = 16.dp) {
+    if (verified != null) {
+        Spacer(Modifier.width(4.dp))
+        Icon(
+            Icons.Filled.Verified,
+            contentDescription = "Verified ${verifiedLabel(verified).lowercase()}",
+            tint = if (verified == "official") Color(0xFFB08A1E) else Color(0xFF1D9BF0),
+            modifier = Modifier.size(size),
+        )
+    }
+    if (isBot) {
+        Spacer(Modifier.width(4.dp))
+        Icon(Icons.Outlined.SmartToy, contentDescription = "Bot", tint = MaterialTheme.colorScheme.onSurfaceVariant, modifier = Modifier.size(size))
+    }
+}
+
+fun verifiedLabel(kind: String) = when (kind) {
+    "person" -> "Person"
+    "creator" -> "Creator"
+    "business" -> "Business"
+    "official" -> "Official"
+    else -> kind
+}
+
+@Composable
+fun NameLine(name: String, verified: String?, isBot: Boolean = false, style: androidx.compose.ui.text.TextStyle = MaterialTheme.typography.titleSmall) {
+    Row(verticalAlignment = Alignment.CenterVertically) {
+        Text(name, style = style, maxLines = 1, overflow = TextOverflow.Ellipsis, modifier = Modifier.weight(1f, fill = false))
+        NameBadges(verified, isBot)
+    }
+}
+
+// ------------------------------------------------------------------ states
+
+@Composable
+fun Loading(modifier: Modifier = Modifier.fillMaxSize()) {
+    Box(modifier, contentAlignment = Alignment.Center) {
+        LoadingIndicator(modifier = Modifier.semantics { contentDescription = "Loading" })
+    }
+}
+
+@Composable
+fun SmallLoading() {
+    Box(Modifier.fillMaxWidth().padding(Space.lg), contentAlignment = Alignment.Center) {
+        CircularWavyProgressIndicator(modifier = Modifier.size(28.dp))
+    }
+}
+
+@Composable
+fun EmptyState(icon: ImageVector, title: String, text: String = "", action: String? = null, onAction: () -> Unit = {}) {
+    Column(
+        Modifier.fillMaxWidth().padding(horizontal = Space.xxl, vertical = 48.dp),
+        horizontalAlignment = Alignment.CenterHorizontally,
+    ) {
+        Surface(shape = CircleShape, color = MaterialTheme.colorScheme.secondaryContainer, modifier = Modifier.size(72.dp)) {
+            Box(contentAlignment = Alignment.Center) {
+                Icon(icon, null, tint = MaterialTheme.colorScheme.onSecondaryContainer, modifier = Modifier.size(34.dp))
+            }
+        }
+        Spacer(Modifier.height(Space.lg))
+        Text(title, style = MaterialTheme.typography.titleMedium, textAlign = TextAlign.Center)
+        if (text.isNotBlank()) {
+            Spacer(Modifier.height(Space.xs))
+            Text(text, style = MaterialTheme.typography.bodyMedium, color = MaterialTheme.colorScheme.onSurfaceVariant, textAlign = TextAlign.Center)
+        }
+        if (action != null) {
+            Spacer(Modifier.height(Space.lg))
+            Button(onClick = onAction) { Text(action) }
+        }
+    }
+}
+
+@Composable
+fun ErrorState(message: String, onRetry: () -> Unit) {
+    EmptyState(Icons.Filled.CloudOff, "Couldn't load this", message, action = "Try again", onAction = onRetry)
+}
+
+/** A full-width button that shows a spinner and can't be pressed twice while busy. */
+@Composable
+fun BusyButton(text: String, busy: Boolean, onClick: () -> Unit, modifier: Modifier = Modifier.fillMaxWidth(), enabled: Boolean = true) {
+    Button(onClick = onClick, enabled = enabled && !busy, modifier = modifier.height(52.dp)) {
+        if (busy) ContainedLoadingIndicator(modifier = Modifier.size(28.dp)) else Text(text, style = MaterialTheme.typography.titleSmall)
+    }
+}
+
+// ------------------------------------------------------------------ inputs
+
+/** Password box with an eye button. Showing or hiding never clears what was typed. */
+@Composable
+fun PasswordField(
+    value: String,
+    onValueChange: (String) -> Unit,
+    label: String,
+    modifier: Modifier = Modifier.fillMaxWidth(),
+    isNew: Boolean = false,
+    supporting: String? = null,
+    isError: Boolean = false,
+    imeAction: ImeAction = ImeAction.Done,
+    onDone: () -> Unit = {},
+) {
+    var visible by rememberSaveable { mutableStateOf(false) }
+    OutlinedTextField(
+        value = value,
+        onValueChange = onValueChange,
+        label = { Text(label) },
+        singleLine = true,
+        isError = isError,
+        supportingText = supporting?.let { { Text(it) } },
+        visualTransformation = if (visible) VisualTransformation.None else PasswordVisualTransformation(),
+        keyboardOptions = KeyboardOptions(
+            keyboardType = if (visible) KeyboardType.Text else KeyboardType.Password,
+            autoCorrectEnabled = false,
+            imeAction = imeAction,
+        ),
+        keyboardActions = androidx.compose.foundation.text.KeyboardActions(onDone = { onDone() }, onGo = { onDone() }),
+        trailingIcon = {
+            IconButton(onClick = { visible = !visible }) {
+                Icon(
+                    if (visible) Icons.Filled.VisibilityOff else Icons.Filled.Visibility,
+                    contentDescription = if (visible) "Hide password" else "Show password",
+                )
+            }
+        },
+        modifier = modifier.semantics { if (isNew) contentDescription = label },
+    )
+}
+
+fun passwordProblem(p: String): String? = when {
+    p.length < 8 -> "Use at least 8 characters."
+    p.length > 72 -> "Use at most 72 characters."
+    !p.any { it.isLetter() } || !p.any { it.isDigit() } -> "Mix letters and numbers."
+    else -> null
+}
+
+val usernameRegex = Regex("^[a-z0-9][a-z0-9._-]{1,18}[a-z0-9]$")
+fun validUsername(u: String) = usernameRegex.matches(u) && !Regex("[._-]{2}").containsMatchIn(u) && !u.endsWith("bot")
+fun cleanUsername(v: String) = v.lowercase().filter { !it.isWhitespace() }.take(20)
+
+// ------------------------------------------------------------------ dialogs
+
+@Composable
+fun ConfirmDialog(
+    title: String,
+    text: String,
+    confirm: String,
+    danger: Boolean = false,
+    onConfirm: () -> Unit,
+    onDismiss: () -> Unit,
+) {
+    AlertDialog(
+        onDismissRequest = onDismiss,
+        title = { Text(title) },
+        text = { Text(text) },
+        confirmButton = {
+            Button(
+                onClick = { onConfirm(); onDismiss() },
+                colors = if (danger) ButtonDefaults.buttonColors(
+                    containerColor = MaterialTheme.colorScheme.error,
+                    contentColor = MaterialTheme.colorScheme.onError,
+                ) else ButtonDefaults.buttonColors(),
+            ) { Text(confirm) }
+        },
+        dismissButton = { TextButton(onClick = onDismiss) { Text("Cancel") } },
+    )
+}
+
+@Composable
+fun BackButton(onBack: () -> Unit) {
+    IconButton(onClick = onBack) { Icon(Icons.AutoMirrored.Filled.ArrowBack, contentDescription = "Back") }
+}
+
+@Composable
+fun SectionTitle(text: String, modifier: Modifier = Modifier) {
+    Text(
+        text,
+        style = MaterialTheme.typography.labelLarge,
+        color = MaterialTheme.colorScheme.primary,
+        modifier = modifier.padding(start = Space.lg, end = Space.lg, top = Space.xl, bottom = Space.sm),
+    )
+}
+
+@Composable
+fun PillButton(text: String, onClick: () -> Unit, primary: Boolean, enabled: Boolean = true, modifier: Modifier = Modifier) {
+    if (primary) {
+        Button(onClick = onClick, enabled = enabled, modifier = modifier, contentPadding = ButtonDefaults.ContentPadding) { Text(text) }
+    } else {
+        OutlinedButton(onClick = onClick, enabled = enabled, modifier = modifier) { Text(text) }
+    }
+}
+
+@Composable
+fun ClickableRow(onClick: () -> Unit, modifier: Modifier = Modifier, content: @Composable () -> Unit) {
+    Row(
+        modifier.fillMaxWidth().clickable(onClick = onClick).padding(horizontal = Space.lg, vertical = Space.md),
+        verticalAlignment = Alignment.CenterVertically,
+        horizontalArrangement = Arrangement.spacedBy(Space.md),
+    ) { content() }
+}
+
+// ------------------------------------------------------------------ time
+
+fun timeAgo(iso: String?): String {
+    if (iso.isNullOrBlank()) return ""
+    val then = runCatching { Instant.parse(normalizeIso(iso)) }.getOrNull() ?: return ""
+    val d = Duration.between(then, Instant.now())
+    return when {
+        d.seconds < 60 -> "now"
+        d.toMinutes() < 60 -> "${d.toMinutes()}m"
+        d.toHours() < 24 -> "${d.toHours()}h"
+        d.toDays() < 7 -> "${d.toDays()}d"
+        else -> DateTimeFormatter.ofLocalizedDate(FormatStyle.MEDIUM).withZone(ZoneId.systemDefault()).format(then)
+    }
+}
+
+fun dateText(iso: String?): String {
+    val then = runCatching { Instant.parse(normalizeIso(iso ?: "")) }.getOrNull() ?: return ""
+    return DateTimeFormatter.ofLocalizedDate(FormatStyle.LONG).withZone(ZoneId.systemDefault()).format(then)
+}
+
+fun clockText(iso: String?): String {
+    val then = runCatching { Instant.parse(normalizeIso(iso ?: "")) }.getOrNull() ?: return ""
+    return DateTimeFormatter.ofLocalizedTime(FormatStyle.SHORT).withZone(ZoneId.systemDefault()).format(then)
+}
+
+/** Postgres sends "2026-01-02 10:11:12.123+00"; java.time wants ISO-8601. */
+fun normalizeIso(s: String): String {
+    var x = s.trim().replace(' ', 'T')
+    if (Regex("[+-]\\d\\d$").containsMatchIn(x)) x += ":00"
+    return x
+}
+
+// ------------------------------------------------------------------ photos
+
+/**
+ * Reads a picked photo and shrinks it (longest side [maxSize] px, JPEG) so
+ * uploads are quick on slow connections. GIFs are kept as they are so they
+ * keep moving. Returns the bytes and whether it is a GIF.
+ */
+fun readPhoto(context: Context, uri: Uri, maxSize: Int = 1600): Pair<ByteArray, Boolean> {
+    val resolver = context.contentResolver
+    val type = resolver.getType(uri) ?: ""
+    if (type == "image/gif") {
+        val bytes = resolver.openInputStream(uri)?.use { it.readBytes() } ?: error("Couldn't read that photo.")
+        if (bytes.size > 5 * 1024 * 1024) error("That GIF is too big (over 5 MB).")
+        return bytes to true
+    }
+    val bitmap: Bitmap = if (Build.VERSION.SDK_INT >= 28) {
+        ImageDecoder.decodeBitmap(ImageDecoder.createSource(resolver, uri)) { decoder, info, _ ->
+            val longest = max(info.size.width, info.size.height)
+            if (longest > maxSize) {
+                val scale = maxSize.toFloat() / longest
+                decoder.setTargetSize((info.size.width * scale).toInt(), (info.size.height * scale).toInt())
+            }
+            decoder.allocator = ImageDecoder.ALLOCATOR_SOFTWARE
+        }
+    } else {
+        val opts = BitmapFactory.Options().apply { inJustDecodeBounds = true }
+        resolver.openInputStream(uri)?.use { BitmapFactory.decodeStream(it, null, opts) }
+        var sample = 1
+        while (max(opts.outWidth, opts.outHeight) / sample > maxSize * 2) sample *= 2
+        val raw = resolver.openInputStream(uri)?.use {
+            BitmapFactory.decodeStream(it, null, BitmapFactory.Options().apply { inSampleSize = sample })
+        } ?: error("Couldn't read that photo.")
+        val longest = max(raw.width, raw.height)
+        if (longest > maxSize) {
+            val scale = maxSize.toFloat() / longest
+            Bitmap.createScaledBitmap(raw, (raw.width * scale).toInt(), (raw.height * scale).toInt(), true)
+        } else raw
+    }
+    val out = ByteArrayOutputStream()
+    bitmap.compress(Bitmap.CompressFormat.JPEG, 82, out)
+    return out.toByteArray() to false
+}

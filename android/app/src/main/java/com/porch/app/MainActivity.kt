@@ -1,0 +1,55 @@
+package com.porch.app
+
+import android.content.Intent
+import android.os.Bundle
+import androidx.activity.ComponentActivity
+import androidx.activity.compose.setContent
+import androidx.activity.enableEdgeToEdge
+import androidx.compose.runtime.collectAsState
+import androidx.compose.runtime.getValue
+import androidx.core.splashscreen.SplashScreen.Companion.installSplashScreen
+import com.porch.app.data.AppState
+import com.porch.app.data.AppStatus
+import com.porch.app.data.Backend
+import com.porch.app.data.DeviceSettings
+import com.porch.app.ui.PendingLink
+import com.porch.app.ui.PorchRoot
+import com.porch.app.ui.theme.PorchTheme
+import io.github.jan.supabase.auth.handleDeeplinks
+
+class MainActivity : ComponentActivity() {
+    override fun onCreate(savedInstanceState: Bundle?) {
+        val splash = installSplashScreen()
+        super.onCreate(savedInstanceState)
+        splash.setKeepOnScreenCondition { AppState.status.value == AppStatus.Starting }
+        enableEdgeToEdge()
+        if (savedInstanceState == null) handleLink(intent)
+        setContent {
+            val settings by PorchApp.settings.flow.collectAsState(initial = DeviceSettings())
+            PorchTheme(settings.theme, settings.dynamicColor) { PorchRoot() }
+        }
+    }
+
+    override fun onNewIntent(intent: Intent) {
+        super.onNewIntent(intent)
+        handleLink(intent)
+    }
+
+    private fun handleLink(intent: Intent?) {
+        val uri = intent?.data ?: return
+        if (uri.scheme != "porch") return
+        if (uri.host == Backend.AUTH_HOST) {
+            // A sign-in link from an email (confirm address, or reset password).
+            if (!Backend.isConfigured) return
+            val recovery = (uri.fragment ?: "").contains("type=recovery") || (uri.query ?: "").contains("type=recovery")
+            runCatching {
+                Backend.client.handleDeeplinks(intent) {
+                    if (recovery) AppState.passwordRecovery.value = true
+                    AppState.reload()
+                }
+            }
+            return
+        }
+        PendingLink.uri.value = uri
+    }
+}
