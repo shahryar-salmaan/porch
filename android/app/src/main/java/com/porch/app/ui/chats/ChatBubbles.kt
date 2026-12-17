@@ -281,7 +281,12 @@ fun MessageBubble(
                                     m.imageUrl?.let {
                                         AsyncImage(it, "Photo", contentScale = ContentScale.Crop,
                                             modifier = Modifier.padding(bottom = 6.dp).heightIn(max = 260.dp).clip(RoundedCornerShape(14.dp))
-                                                .clickable { viewing = it })
+                                                // hold the photo for reactions and options, like the rest of the bubble
+                                                .combinedClickable(
+                                                    onClick = { viewing = it },
+                                                    onLongClick = { haptics.performHapticFeedback(HapticFeedbackType.LongPress); onLongPress() },
+                                                    onLongClickLabel = "More options",
+                                                ))
                                     }
                                     m.audioUrl?.let { VoicePlayer(it, (m.audioMs ?: 0).toLong(), LocalContentColor.current) }
                                     if (m.body.isNotBlank()) RichText(m.body, onMention = onOpenProfile, style = MaterialTheme.typography.bodyLarge)
@@ -293,7 +298,7 @@ fun MessageBubble(
                 }
             }
         }
-        viewing?.let { url -> com.porch.app.ui.components.PhotoViewer(url) { viewing = null } }
+        viewing?.let { url -> com.porch.app.ui.components.PhotoViewer(url, onDismiss = { viewing = null }) }
         // time on tap, and "Seen"/"edited" under the last message
         val extra = listOfNotNull(
             if (showTime) chatTimeLabel(m.createdAt) else null,

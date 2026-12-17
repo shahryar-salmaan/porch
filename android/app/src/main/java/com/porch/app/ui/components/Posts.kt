@@ -472,7 +472,29 @@ fun PostCard(
                     )
                     BigHeart(heart)
                 }
-                if (viewing) PhotoViewer(post.imageUrl) { viewing = false }
+                // Full screen: love it from there too (double-tap there zooms).
+                if (viewing) PhotoViewer(post.imageUrl, onDismiss = { viewing = false }) {
+                    Row(verticalAlignment = Alignment.CenterVertically) {
+                        Row(
+                            Modifier.clip(CircleShape).clickable {
+                                val next = if (reaction == null) "love" else null
+                                if (next != null) { haptics.performHapticFeedback(HapticFeedbackType.LongPress); pop++ }
+                                react(next)
+                            }.padding(horizontal = 10.dp, vertical = 8.dp),
+                            verticalAlignment = Alignment.CenterVertically,
+                        ) {
+                            when (val r = reaction) {
+                                null -> Icon(Icons.Outlined.FavoriteBorder, "Love", Modifier.size(26.dp), tint = Color.White)
+                                "love" -> Icon(Icons.Filled.Favorite, "Remove reaction", Modifier.size(26.dp), tint = LikeRed)
+                                else -> Text(reactionEmoji(r), fontSize = 22.sp)
+                            }
+                            if (likes > 0) Text("  ${compactCount(likes)}", color = Color.White, style = MaterialTheme.typography.titleSmall)
+                        }
+                        Spacer(Modifier.width(8.dp))
+                        Text(post.authorName, color = Color.White.copy(alpha = 0.85f), style = MaterialTheme.typography.bodyMedium,
+                            maxLines = 1, overflow = TextOverflow.Ellipsis)
+                    }
+                }
             }
             post.quoteOf?.let { q ->
                 Spacer(Modifier.height(Space.sm))

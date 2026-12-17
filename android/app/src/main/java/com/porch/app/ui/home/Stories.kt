@@ -45,6 +45,7 @@ import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.automirrored.filled.Send
 import androidx.compose.material.icons.filled.Add
 import androidx.compose.material.icons.filled.Close
+import androidx.compose.material.icons.filled.Favorite
 import androidx.compose.material.icons.outlined.DeleteOutline
 import androidx.compose.material.icons.outlined.Group
 import androidx.compose.material.icons.outlined.Image
@@ -471,6 +472,22 @@ private fun StoryReply(name: String, onFocus: (Boolean) -> Unit, onSend: suspend
                 inner()
             },
         )
+        // Nothing typed: a heart sends a quick ❤️ to their messages, like Instagram.
+        androidx.compose.animation.AnimatedVisibility(text.isBlank()) {
+            val pop = remember { androidx.compose.animation.core.Animatable(1f) }
+            IconButton(enabled = !sending, onClick = {
+                sending = true
+                scope.launch {
+                    launch { pop.snapTo(1.4f); pop.animateTo(1f, androidx.compose.animation.core.spring(dampingRatio = 0.4f)) }
+                    val err = onSend("❤️")
+                    note = err ?: "Sent ❤️"
+                    sending = false
+                }
+            }) {
+                Icon(Icons.Filled.Favorite, "Send a heart", tint = Color.White,
+                    modifier = Modifier.size(28.dp).graphicsLayer { scaleX = pop.value; scaleY = pop.value })
+            }
+        }
         androidx.compose.animation.AnimatedVisibility(text.isNotBlank()) {
             IconButton(enabled = !sending, onClick = {
                 sending = true
