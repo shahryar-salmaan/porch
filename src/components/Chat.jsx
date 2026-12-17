@@ -152,7 +152,7 @@ function PeoplePicker({ onPick, exclude = [], multi = false, picked = [] }) {
               <span className="grow">
                 {p.display_name} <NameBadges profile={p} /> <span className="muted small">@{p.username}</span>
               </span>
-              {multi && <span>{on ? '✓' : '+'}</span>}
+              {multi && <Icon name={on ? 'check' : 'plus'} size={18} />}
             </button>
           );
         })}

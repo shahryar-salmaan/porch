@@ -637,3 +637,12 @@ select.audience { appearance: none; -webkit-appearance: none; font: inherit; fon
 .nick-box { margin: 10px 0; }
 .nick-box summary { cursor: pointer; font-weight: 600; padding: 6px 0; }
 .btn .icon { vertical-align: -3px; }
+/* Blue verified badge (filled, white check) and icon rows */
+.tick { background: none !important; width: auto; height: auto; margin: 0 1px 0 3px; vertical-align: -3px; }
+.tick svg { fill: #0095f6; color: #fff; }
+.badge-icons { display: inline-flex; gap: 3px; vertical-align: -2px; color: var(--muted); }
+.badge-chip .icon { vertical-align: -3px; }
+.about-row { align-items: center; }
+.about-row .icon { flex: none; }
+.username-hint .icon, .muted .icon, .pill .icon, .seg button .icon, .chip .icon { vertical-align: -2px; }
+.story-time .icon { vertical-align: -2px; }

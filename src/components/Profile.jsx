@@ -1,4 +1,5 @@
 import { useCallback, useEffect, useState } from 'react';
+import { Icon } from './Icons.jsx';
 import { supabase } from '../supabase.js';
 import { useApp } from '../lib/live.js';
 import { useT } from '../lib/i18n.jsx';
@@ -114,7 +115,7 @@ export default function Profile({ username }) {
               </button>
             )}
             {isMe && !profile.verified && !profile.is_bot && (
-              <a className="btn" href="#/settings/verification">✔ {t('getVerified')}</a>
+              <a className="btn" href="#/settings/verification"><Icon name="verified" size={18} /> {t('getVerified')}</a>
             )}
             {!isMe && !blocked && (
               <button className="btn primary" onClick={startChat}>{t('message')}</button>
@@ -273,10 +274,10 @@ function AdminTools({ profile, onChanged }) {
       <div className="row wrap">
         <select value={profile.verified || ''} onChange={(e) => call('set_verified', { p_profile: profile.id, p_kind: e.target.value || null })}>
           <option value="">{t('noTick')}</option>
-          <option value="person">✔ {t('verified_person')}</option>
-          <option value="creator">✔ {t('verified_creator')}</option>
-          <option value="business">✔ {t('verified_business')}</option>
-          <option value="official">✔ {t('verified_official')}</option>
+          <option value="person">{t('verified_person')}</option>
+          <option value="creator">{t('verified_creator')}</option>
+          <option value="business">{t('verified_business')}</option>
+          <option value="official">{t('verified_official')}</option>
         </select>
         {banned === false && (
           <button

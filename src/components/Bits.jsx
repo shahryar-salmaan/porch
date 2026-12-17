@@ -1,4 +1,5 @@
 import { BADGES, STATUS_COLOR } from '../config.js';
+import { Icon } from './Icons.jsx';
 import { useApp } from '../lib/live.js';
 import { useT } from '../lib/i18n.jsx';
 
@@ -29,7 +30,7 @@ export function BadgeIcons({ badges }) {
       {badges.map((b) =>
         BADGES[b] ? (
           <span key={b} title={t(`b_${b}`)}>
-            {BADGES[b]}
+            <Icon name={BADGES[b]} size={15} />
           </span>
         ) : null,
       )}
@@ -45,7 +46,7 @@ export function BadgeList({ badges }) {
       {badges.map((b) =>
         BADGES[b] ? (
           <span key={b} className="badge-chip" title={t(`b_${b}_hint`)}>
-            {BADGES[b]} {t(`b_${b}`)}
+            <Icon name={BADGES[b]} size={15} /> {t(`b_${b}`)}
           </span>
         ) : null,
       )}
@@ -78,8 +79,8 @@ export function NameBadges({ profile }) {
   return (
     <>
       {profile.verified && (
-        <span className="tick" title={t(`verified_${profile.verified}`)} aria-label={t(`verified_${profile.verified}`)}>
-          ✔
+        <span className="tick" title={t(`verified_${profile.verified}`)}>
+          <Icon name="verified" size={16} strokeWidth={2.2} label={t(`verified_${profile.verified}`)} />
         </span>
       )}
       {profile.is_bot && <span className="bot-tag">BOT</span>}

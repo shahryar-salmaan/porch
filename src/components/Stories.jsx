@@ -1,4 +1,5 @@
 import { useCallback, useEffect, useRef, useState } from 'react';
+import { Icon } from './Icons.jsx';
 import { supabase } from '../supabase.js';
 import { useApp } from '../lib/live.js';
 import { useT } from '../lib/i18n.jsx';
@@ -189,8 +190,8 @@ function StoryViewer({ groups, start, onClose }) {
         <a className="story-name" href={`#/u/${encodeURIComponent(group.profile.username)}`} onClick={onClose}>
           {group.profile.display_name}
         </a>
-        <span className="story-time">{t.ago(story.created_at)} · {story.audience === 'everyone' ? '🌍' : '👥'}</span>
-        <button className="story-close" aria-label={t('cancel')} onClick={onClose}>✕</button>
+        <span className="story-time">{t.ago(story.created_at)} · <Icon name={story.audience === 'everyone' ? 'globe' : 'friends'} size={13} /></span>
+        <button className="story-close" aria-label={t('cancel')} onClick={onClose}><Icon name="close" size={22} /></button>
       </div>
 
       <div className="story-stage" style={story.image_url ? undefined : { background: story.bg }}>
@@ -203,7 +204,7 @@ function StoryViewer({ groups, start, onClose }) {
       <div className="story-bottom">
         {mine ? (
           <div className="row between">
-            <button className="btn small" onClick={showViewers}>👁 {t('seenByCount')}</button>
+            <button className="btn small" onClick={showViewers}><Icon name="eye" size={16} /> {t('seenByCount')}</button>
             <button className="btn small danger" onClick={remove}>{t('delete')}</button>
           </div>
         ) : (
@@ -287,7 +288,7 @@ function StoryMaker({ onClose, onPosted }) {
       <div className="sheet card" onClick={(e) => e.stopPropagation()}>
         <h3>{t('newStory')}</h3>
         <div className="segmented">
-          <button type="button" className={mode === 'photo' ? 'on' : ''} onClick={() => setMode('photo')}>📷 {t('photoStory')}</button>
+          <button type="button" className={mode === 'photo' ? 'on' : ''} onClick={() => setMode('photo')}><Icon name="camera" size={16} /> {t('photoStory')}</button>
           <button type="button" className={mode === 'text' ? 'on' : ''} onClick={() => setMode('text')}>Aa {t('textStory')}</button>
         </div>
         {mode === 'photo' ? (
@@ -322,8 +323,8 @@ function StoryMaker({ onClose, onPosted }) {
           </>
         )}
         {!me.is_page && <div className="segmented">
-          <button type="button" className={audience === 'friends' ? 'on' : ''} onClick={() => setAudience('friends')}>👥 {t('vis_friends')}</button>
-          <button type="button" className={audience === 'everyone' ? 'on' : ''} onClick={() => setAudience('everyone')}>🌍 {t('vis_everyone')}</button>
+          <button type="button" className={audience === 'friends' ? 'on' : ''} onClick={() => setAudience('friends')}><Icon name="friends" size={16} /> {t('vis_friends')}</button>
+          <button type="button" className={audience === 'everyone' ? 'on' : ''} onClick={() => setAudience('everyone')}><Icon name="globe" size={16} /> {t('vis_everyone')}</button>
         </div>}
         <div className="row between">
           <button type="button" className="btn" onClick={onClose}>{t('cancel')}</button>

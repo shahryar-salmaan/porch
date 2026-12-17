@@ -11,12 +11,12 @@ export const APP = {
 // Badges are awarded by the database (see supabase/schema.sql).
 // This list only sets each one's icon; names are in i18n.jsx (b_<badge>).
 export const BADGES = {
-  founder: '👑',
-  early_member: '🌱',
-  top_poster: '✍️',
-  photographer: '📷',
-  conversationalist: '💬',
-  popular: '⭐',
+  founder: 'crown',
+  early_member: 'sprout',
+  top_poster: 'pen',
+  photographer: 'camera',
+  conversationalist: 'chat',
+  popular: 'star',
 };
 
 // Status dot colours; names are in i18n.jsx (st_<state>).

@@ -1,4 +1,5 @@
 import { useCallback, useEffect, useState } from 'react';
+import { Icon } from './Icons.jsx';
 import { friendlyError } from '../lib/util.js';
 import { supabase } from '../supabase.js';
 import { useApp } from '../lib/live.js';
@@ -30,7 +31,7 @@ export function About({ profileId }) {
   if (!d) return null;
   const rows = [];
   if (d.relationship_status) {
-    rows.push(['❤️', (
+    rows.push(['heart', (
       <>
         {t(`rel_${d.relationship_status}`)}
         {partner && !SOLO.includes(d.relationship_status) && (
@@ -39,20 +40,20 @@ export function About({ profileId }) {
       </>
     )]);
   }
-  if (d.current_city) rows.push(['🏠', t('livesIn', { place: d.current_city })]);
-  if (d.hometown) rows.push(['📍', t('fromPlace', { place: d.hometown })]);
-  if (d.work) rows.push(['💼', d.work]);
-  if (d.education) rows.push(['🎓', d.education]);
-  if (d.birthday) rows.push(['🎂', new Date(`${d.birthday}T00:00:00`).toLocaleDateString(t.lang === 'bn' ? 'bn-BD' : 'en-GB', { day: 'numeric', month: 'long' })]);
-  if (d.website) rows.push(['🔗', <a className="link" href={d.website} target="_blank" rel="noreferrer noopener nofollow">{d.website.replace(/^https?:\/\//, '')}</a>]);
-  if (d.places?.length) rows.push(['🗺️', t('placesLived', { list: d.places.join(', ') })]);
+  if (d.current_city) rows.push(['home', t('livesIn', { place: d.current_city })]);
+  if (d.hometown) rows.push(['pin', t('fromPlace', { place: d.hometown })]);
+  if (d.work) rows.push(['work', d.work]);
+  if (d.education) rows.push(['school', d.education]);
+  if (d.birthday) rows.push(['cake', new Date(`${d.birthday}T00:00:00`).toLocaleDateString(t.lang === 'bn' ? 'bn-BD' : 'en-GB', { day: 'numeric', month: 'long' })]);
+  if (d.website) rows.push(['link', <a className="link" href={d.website} target="_blank" rel="noreferrer noopener nofollow">{d.website.replace(/^https?:\/\//, '')}</a>]);
+  if (d.places?.length) rows.push(['map', t('placesLived', { list: d.places.join(', ') })]);
   if (rows.length === 0 && !d.hobbies?.length) return null;
 
   return (
     <section className="card about">
       <h3>{t('about')}</h3>
       {rows.map(([icon, text], i) => (
-        <p key={i} className="about-row"><span>{icon}</span><span>{text}</span></p>
+        <p key={i} className="about-row"><Icon name={icon} size={20} className="muted" /><span>{text}</span></p>
       ))}
       {d.hobbies?.length > 0 && (
         <div className="badge-list">

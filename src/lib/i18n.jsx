@@ -88,7 +88,7 @@ const en = {
   noPosts: 'No posts yet. Say hello!',
   postGone: 'This post was deleted or is not available.',
   badLink: 'That post link is not valid.',
-  backToFeed: '← Back to feed',
+  backToFeed: 'Back to feed',
 
   // post
   postOptions: 'Post options',
@@ -114,7 +114,7 @@ const en = {
   acceptRequest: 'Accept request',
   accept: 'Accept',
   decline: 'Decline',
-  friendsRemove: 'Friends ✓ · Remove',
+  friendsRemove: 'Friends · Remove',
   confirmRemoveFriend: 'Remove this friend?',
   block: 'Block',
   unblock: 'Unblock',
@@ -259,7 +259,7 @@ const en = {
   replySent: 'Reply sent in chat.',
   next: 'Next',
   follow: 'Follow',
-  followingBtn: 'Following ✓',
+  followingBtn: 'Following',
   followersWord: 'followers',
   followerWord: 'follower',
   followingWord: 'following',
@@ -345,7 +345,7 @@ const en = {
   back: 'Back',
   chatInfo: 'Chat info',
   loadEarlier: 'Load earlier messages',
-  sayHi: 'No messages yet. Say hi! 👋',
+  sayHi: 'No messages yet. Say hi!',
   seenBy: 'Seen by {name}',
   typing: '{names} typing…',
   earlierMessage: 'Earlier message',
@@ -397,7 +397,7 @@ const en = {
   leaveGroup: 'Leave group',
   hideChat: 'Remove from my chats',
   n_mention: 'mentioned you in a group chat',
-  n_verified: 'verified your profile ✔',
+  n_verified: 'verified your profile',
   bannedNotice: 'Your account is banned. You can look around but not post, comment or send messages.',
 
   // verification
@@ -693,7 +693,7 @@ const bn = {
   noPosts: 'এখনো কোনো পোস্ট নেই। সবাইকে হ্যালো বলুন!',
   postGone: 'পোস্টটি মুছে ফেলা হয়েছে, বা দেখা যাচ্ছে না।',
   badLink: 'পোস্টের লিংকটি সঠিক নয়।',
-  backToFeed: '← ফিডে ফিরে যান',
+  backToFeed: 'ফিডে ফিরে যান',
 
   postOptions: 'পোস্টের অপশন',
   deletePost: 'পোস্ট মুছুন',
@@ -717,7 +717,7 @@ const bn = {
   acceptRequest: 'রিকোয়েস্ট গ্রহণ করুন',
   accept: 'গ্রহণ করুন',
   decline: 'বাতিল',
-  friendsRemove: 'বন্ধু ✓ · সরান',
+  friendsRemove: 'বন্ধু · সরান',
   confirmRemoveFriend: 'এই বন্ধুকে সরিয়ে দেবেন?',
   block: 'ব্লক',
   unblock: 'আনব্লক',

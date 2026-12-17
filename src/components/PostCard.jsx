@@ -198,7 +198,7 @@ function Comments({ postId, postAuthor, onChanged }) {
             <p className="comment-body"><MentionText text={c.body} /></p>
           </div>
           {(c.author_id === me.id || postAuthor === me.id || can('content.remove')) && (
-            <button className="icon-btn small" aria-label={t('deleteComment')} onClick={() => remove(c.id)}>✕</button>
+            <button className="icon-btn small" aria-label={t('deleteComment')} onClick={() => remove(c.id)}><Icon name="close" size={16} /></button>
           )}
         </div>
       ))}
