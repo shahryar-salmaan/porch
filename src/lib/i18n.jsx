@@ -420,6 +420,8 @@ const en = {
   posting: 'Posting…',
   notPosted: "Couldn't post",
   retry: 'Retry',
+  sending: 'Sending…',
+  notSent: 'Not sent',
   editingComment: 'Editing your comment',
   boostPrompt: 'How far should this post reach in For You? 0 = hide it, 0.5 = less, 1 = normal, 2 or 3 = boost.',
   boostPost: 'Boost or lower in For You',

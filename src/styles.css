@@ -932,3 +932,9 @@ select.audience { appearance: none; -webkit-appearance: none; font: inherit; fon
 .comment-failed .link-btn { font-weight: 600; }
 .comment-edit { padding: 0; margin-top: 2px; }
 .comment-editing { display: flex; align-items: center; gap: 6px; margin: 4px 0; }
+
+/* Chat: a message on its way is faded; one that didn't go says so, with Retry */
+.msg-row.is-sending .bubble { opacity: .55; transition: opacity .2s; }
+.msg-status { display: flex; align-items: center; gap: 6px; font-size: 12px; color: var(--muted); margin-top: 2px; }
+.msg-row.mine .msg-status { justify-content: flex-end; }
+.msg-status.failed { color: var(--danger); }
