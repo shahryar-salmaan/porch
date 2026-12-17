@@ -43,6 +43,8 @@ alter table public.profiles add column if not exists reach real not null default
 alter table public.profiles drop constraint if exists profiles_reach_range;
 alter table public.profiles add constraint profiles_reach_range check (reach between 0 and 5);
 alter table public.profiles add column if not exists review_tags boolean not null default false;
+-- Like Facebook: friends of a tagged person can also see a friends-only post they're tagged in.
+alter table public.profiles add column if not exists share_tags boolean not null default true;
 
 -- Chosen people for "Custom" posts. Only the author sees the list.
 create table if not exists public.post_audience (
@@ -56,6 +58,18 @@ create policy "author sees custom audience" on public.post_audience for select t
   using (public.owns(public.post_author(post_id)));
 revoke insert, update, delete on public.post_audience from anon, authenticated;
 
+-- Is the viewer a friend of someone tagged in this post who shares their tags with friends?
+-- (post_tags is created further down; the body is only checked when it runs.)
+create or replace function public.friend_of_tagged(p_viewer uuid, p_post bigint)
+returns boolean language plpgsql stable security definer set search_path = public as $$
+begin
+  return exists (select 1 from public.post_tags t join public.profiles tp on tp.id = t.profile_id
+                  where t.post_id = p_post and t.status = 'accepted' and tp.share_tags
+                    and public.are_friends(p_viewer, t.profile_id));
+end;
+$$;
+revoke execute on function public.friend_of_tagged(uuid, bigint) from public, anon, authenticated;
+
 -- One place that decides who can see a post.
 create or replace function public.can_see_post_as(p_viewer uuid, p_post bigint)
 returns boolean language plpgsql stable security definer set search_path = public as $$
@@ -66,6 +80,10 @@ begin
   if v_author is null or p_viewer is null then return false; end if;
   if v_author = p_viewer then return true; end if;
   if public.blocked_either(p_viewer, v_author) then return false; end if;
+  -- people tagged in a post can always see it (unless it's "only me")
+  if v_audience <> 'only_me' and exists (select 1 from public.post_tags where post_id = p_post and profile_id = p_viewer) then
+    return true;
+  end if;
   if v_community is not null then
     return (select privacy from public.communities where id = v_community) = 'public'
         or exists (select 1 from public.community_members where community_id = v_community
@@ -73,8 +91,8 @@ begin
   end if;
   return case v_audience
     when 'public'  then true
-    when 'friends' then public.are_friends(p_viewer, v_author)
-    when 'fof'     then public.are_friends(p_viewer, v_author) or exists (
+    when 'friends' then public.are_friends(p_viewer, v_author) or public.friend_of_tagged(p_viewer, p_post)
+    when 'fof'     then public.are_friends(p_viewer, v_author) or public.friend_of_tagged(p_viewer, p_post) or exists (
                           select 1 from public.friendships a
                           join public.friendships b on b.status = 'accepted'
                            and (case when b.requester = v_author then b.addressee else b.requester end)
@@ -622,3 +640,25 @@ begin
     end if;
   end loop;
 end $$;
+
+-- ============================================================ 11. status choices and tag review setting
+
+-- New status choices: Idle (shows as away) and Invisible (shows as offline).
+alter table public.profiles drop constraint if exists profiles_status_check;
+alter table public.profiles add constraint profiles_status_check
+  check (status in ('auto', 'dnd', 'playing', 'away', 'invisible'));
+
+-- Online status is only ever shown to friends ("everyone" now means friends).
+create or replace function public.can_see_status(p uuid)
+returns boolean language sql stable security definer set search_path = public as $$
+  select public.owns(p) or (
+    not public.blocked_either(public.me(), p)
+    and (select status_visibility from public.profiles where id = p) in ('everyone', 'friends')
+    and public.are_friends(public.me(), p)
+  );
+$$;
+revoke execute on function public.can_see_status(uuid) from public, anon;
+grant execute on function public.can_see_status(uuid) to authenticated;
+
+-- People may switch "review tags first" on and off themselves.
+grant update (review_tags, share_tags) on public.profiles to authenticated;

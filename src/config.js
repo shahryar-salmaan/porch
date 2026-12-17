@@ -13,11 +13,12 @@ export const APP = {
 export const BADGES = {
   founder: 'crown',
   early_member: 'sprout',
-  top_poster: 'pen',
-  photographer: 'camera',
-  conversationalist: 'chat',
-  popular: 'star',
+  bot_developer: 'bot',
 };
+
+// Icons staff can pick for a new badge.
+export const BADGE_ICONS = ['star', 'award', 'trophy', 'crown', 'sprout', 'bot', 'zap', 'heart', 'camera', 'pen',
+  'music', 'code', 'gamepad', 'sparkles', 'flame', 'rocket', 'shield', 'verified'];
 
 // Status dot colours; names are in i18n.jsx (st_<state>).
 export const STATUS_COLOR = {
@@ -26,6 +27,7 @@ export const STATUS_COLOR = {
   dnd: '#d64545',
   playing: '#7b5cd6',
   offline: '#9aa0a6',
+  invisible: '#9aa0a6',
 };
 
 export const POST_MAX = 5000;

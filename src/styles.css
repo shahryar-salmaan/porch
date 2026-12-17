@@ -718,3 +718,25 @@ select.audience { appearance: none; -webkit-appearance: none; font: inherit; fon
 .quoted .row strong { white-space: nowrap; }
 .quoted .row .muted { overflow: hidden; text-overflow: ellipsis; white-space: nowrap; min-width: 0; }
 .composer .audience { max-width: 150px; }
+
+/* ---- chat reactions ---- */
+.msg-react-pick { display: flex; gap: 2px; width: 100%; margin-bottom: 2px; }
+.msg-actions .msg-react-pick button { border: 0; background: transparent; font-size: 20px; padding: 2px 6px; transition: transform .12s; }
+.msg-actions .msg-react-pick button:hover { transform: scale(1.25); }
+.msg-actions .msg-react-pick button.on { background: var(--line); }
+.msg-reacts { display: flex; gap: 4px; margin-top: -6px; position: relative; z-index: 1; }
+.msg-row.mine .msg-reacts { justify-content: flex-end; }
+.msg-reacts button { border: 1px solid var(--line); background: var(--card); color: var(--ink); border-radius: 999px; padding: 1px 7px; font: inherit; font-size: 13px; cursor: pointer; }
+.msg-reacts button.mine { border-color: var(--ink); }
+
+/* ---- profile: people you know, staff tools ---- */
+.mutual-line { display: flex; align-items: center; gap: 8px; border: 0; background: none; padding: 2px 0; margin: 2px 0 6px; color: var(--muted); cursor: pointer; font: inherit; text-align: left; }
+.mutual-line:hover span.small { text-decoration: underline; }
+.mutual-faces { display: inline-flex; }
+.mutual-faces > * { margin-right: -6px; border-radius: 50%; box-shadow: 0 0 0 2px var(--card); }
+.mutual-faces > *:last-child { margin-right: 0; }
+.staff-block { border-top: 1px solid var(--line); padding-top: 10px; margin-top: 10px; }
+.staff-block h4 { display: flex; align-items: center; gap: 6px; margin: 0 0 6px; }
+.staff-inline { display: flex; align-items: center; gap: 8px; margin-top: 10px; }
+.badge-row { gap: 10px; padding: 6px 0; border-bottom: 1px solid var(--line); }
+.icon-pick { gap: 6px; margin-top: 6px; }

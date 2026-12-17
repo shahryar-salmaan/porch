@@ -1,7 +1,9 @@
+import { useEffect, useState } from 'react';
 import { BADGES, STATUS_COLOR } from '../config.js';
 import { Icon } from './Icons.jsx';
 import { useApp } from '../lib/live.js';
 import { useT } from '../lib/i18n.jsx';
+import { loadBadgeCatalog } from '../lib/util.js';
 
 export function Avatar({ profile, size = 40 }) {
   const { statusOf } = useApp();
@@ -40,16 +42,28 @@ export function BadgeIcons({ badges }) {
 
 export function BadgeList({ badges }) {
   const t = useT();
-  if (!badges?.length) return <p className="small muted">{t('noBadges')}</p>;
+  const [catalog, setCatalog] = useState({});
+  useEffect(() => {
+    let alive = true;
+    loadBadgeCatalog().then((c) => alive && setCatalog(c));
+    return () => { alive = false; };
+  }, []);
+  if (!badges?.length) return null;
   return (
     <div className="badge-list">
-      {badges.map((b) =>
-        BADGES[b] ? (
-          <span key={b} className="badge-chip" title={t(`b_${b}_hint`)}>
-            <Icon name={BADGES[b]} size={15} /> {t(`b_${b}`)}
+      {badges.map((b) => {
+        // built-in badges have translated names; staff-made ones use their own
+        const known = BADGES[b];
+        const c = catalog[b];
+        if (!known && !c) return null;
+        const name = known ? t(`b_${b}`) : c.name;
+        const hint = known ? t(`b_${b}_hint`) : c.description;
+        return (
+          <span key={b} className="badge-chip" title={hint}>
+            <Icon name={c?.icon || known} size={15} /> {name}
           </span>
-        ) : null,
-      )}
+        );
+      })}
     </div>
   );
 }

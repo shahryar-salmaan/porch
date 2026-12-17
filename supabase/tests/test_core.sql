@@ -378,5 +378,24 @@ insert into public.friendships (requester, addressee) values (public.me(), :'p_c
 reset role;
 select test.ok(exists (select 1 from public.follows where follower = :'p_adam' and followee = :'p_carol'), 'friend request follows');
 select test.ok((select count(*) from public.feed_posts('for_you')) >= 0, 'ranked feed runs');
+-- tags: friends of a tagged person see a friends-only post, unless they turn that off
+insert into public.friendships (requester, addressee, status) values (:'p_bob', :'p_carol', 'accepted');
+select set_config('request.jwt.claim.sub', :'alice', false);
+set role authenticated;
+insert into public.posts (author_id, body, audience) values (public.me(), 'tagged friends post', 'friends');
+select public.tag_people((select id from public.posts where body = 'tagged friends post'), array[:'p_bob']::uuid[]);
+reset role;
+select set_config('request.jwt.claim.sub', :'carol', false);
+set role authenticated;
+select test.ok(exists (select 1 from public.posts where body = 'tagged friends post'), 'friend of a tagged person sees it');
+reset role;
+select set_config('request.jwt.claim.sub', :'bob', false);
+set role authenticated;
+update public.profiles set share_tags = false, review_tags = true, status = 'invisible' where id = public.me();
+reset role;
+select set_config('request.jwt.claim.sub', :'carol', false);
+set role authenticated;
+select test.ok(not exists (select 1 from public.posts where body = 'tagged friends post'), 'not after they turn sharing off');
+reset role;
 
 \echo 'core tests passed'

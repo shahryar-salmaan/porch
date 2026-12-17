@@ -59,7 +59,7 @@ export function usePresence(me) {
   const save = async () => {
     if (!id) return;
     const s = stateRef.current;
-    const state = s.status === 'dnd' ? 'dnd' : s.status === 'playing' ? 'playing' : document.hidden ? 'away' : 'online';
+    const state = ['dnd', 'playing', 'invisible', 'away'].includes(s.status) ? s.status : document.hidden ? 'away' : 'online';
     await supabase.from('presence').upsert({ user_id: id, state, activity: s.activity || '', source: 'manual' });
   };
 

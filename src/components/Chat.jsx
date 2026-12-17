@@ -9,6 +9,7 @@ import { ask, showError, toast } from '../lib/feedback.jsx';
 import { Icon } from './Icons.jsx';
 import { ChatMenu, VoicePlayer, useVoiceRecorder } from './ChatBits.jsx';
 import { isMuted, uploadVoice } from '../lib/chatActions.js';
+import { REACTIONS, reactionEmoji } from '../lib/posts.js';
 
 const PROFILE_FIELDS = 'id, username, display_name, avatar_url, is_bot, verified';
 const PAGE = 60;
@@ -273,6 +274,40 @@ export function ChatView({ chatId }) {
     })();
   }, [chatId, loadMembers]);
 
+  // Reactions on the messages on screen; reloaded when someone reacts.
+  const [reactions, setReactions] = useState({});
+  const [reactTick, setReactTick] = useState(0);
+  const msgIdsKey = messages.map((m) => m.id).join(',');
+  useEffect(() => {
+    const ids = msgIdsKey ? msgIdsKey.split(',').map(Number) : [];
+    if (ids.length === 0) return;
+    let alive = true;
+    supabase.from('message_reactions').select('message_id, profile_id, emoji').in('message_id', ids.slice(-200))
+      .then(({ data, error }) => {
+        if (!alive || error) return; // before database update 006: no reactions yet
+        const map = {};
+        for (const r of data || []) (map[r.message_id] ||= []).push(r);
+        setReactions(map);
+      });
+    return () => { alive = false; };
+  }, [msgIdsKey, reactTick]);
+  useEffect(() => {
+    const channel = supabase
+      .channel(`reacts-${chatId}-${Math.random().toString(36).slice(2)}`)
+      .on('postgres_changes', { event: '*', schema: 'public', table: 'message_reactions' }, () => setReactTick((n) => n + 1))
+      .subscribe();
+    return () => { supabase.removeChannel(channel); };
+  }, [chatId]);
+
+  async function react(m, emoji) {
+    const mineNow = (reactions[m.id] || []).find((r) => r.profile_id === me.id);
+    const { error } = mineNow?.emoji === emoji
+      ? await supabase.from('message_reactions').delete().match({ message_id: m.id, profile_id: me.id })
+      : await supabase.from('message_reactions').upsert({ message_id: m.id, profile_id: me.id, emoji });
+    if (error) return showError(error);
+    setReactTick((n) => n + 1);
+  }
+
   // Seen markers and member changes come through chatVersion.
   useEffect(() => {
     if (chat) loadMembers();
@@ -474,6 +509,9 @@ export function ChatView({ chatId }) {
                 repliedSender={m.reply_to ? memberById[byId[m.reply_to]?.sender_id]?.profile : null}
                 members={memberById}
                 onAction={act}
+                reacts={reactions[m.id]}
+                meId={me.id}
+                onReact={(emoji) => react(m, emoji)}
               />
               {seenAt[m.id] && (
                 <div className={`seen-by ${fromMe ? 'mine' : ''}`}>
@@ -526,18 +564,22 @@ function Body({ text, members }) {
   );
 }
 
-function Message({ m, fromMe, sender, showSender, replied, repliedSender, members, onAction }) {
+function Message({ m, fromMe, sender, showSender, replied, repliedSender, members, onAction, reacts, meId, onReact }) {
   const t = useT();
   const [menu, setMenu] = useState(false);
   const deleted = Boolean(m.deleted_at);
+  const myReact = reacts?.find((r) => r.profile_id === meId)?.emoji;
+  // group the reactions: 👍 2 ❤️ 1, with who reacted in the tooltip
+  const groups = {};
+  for (const r of reacts || []) (groups[r.emoji] ||= []).push(members[r.profile_id]?.profile?.display_name || '');
 
   return (
     <div className={`msg-row ${fromMe ? 'mine' : ''}`}>
-      {!fromMe && <span className="msg-avatar">{showSender && sender ? <Avatar profile={sender} size={28} /> : null}</span>}
+      {!fromMe && <span className="msg-avatar">{showSender && sender ? <a href={`#/u/${encodeURIComponent(sender.username)}`}><Avatar profile={sender} size={28} /></a> : null}</span>}
       <div className="msg-col">
         {showSender && (
           <span className="msg-sender">
-            {sender?.display_name || t('deletedUser')} <NameBadges profile={sender} />
+            {sender ? <a href={`#/u/${encodeURIComponent(sender.username)}`}>{sender.display_name}</a> : t('deletedUser')} <NameBadges profile={sender} />
           </span>
         )}
         <div className={`bubble ${deleted ? 'deleted' : ''}`} onClick={() => !deleted && setMenu(!menu)}>
@@ -562,8 +604,24 @@ function Message({ m, fromMe, sender, showSender, replied, repliedSender, member
             {new Date(m.created_at).toLocaleTimeString([], { hour: 'numeric', minute: '2-digit' })}
           </span>
         </div>
+        {!deleted && Object.keys(groups).length > 0 && (
+          <div className="msg-reacts">
+            {Object.entries(groups).map(([e, names]) => (
+              <button key={e} className={myReact === e ? 'mine' : ''} title={names.filter(Boolean).join(', ')} onClick={() => onReact(e)}>
+                {reactionEmoji(e)}{names.length > 1 ? ` ${names.length}` : ''}
+              </button>
+            ))}
+          </div>
+        )}
         {menu && (
           <div className="msg-actions" onMouseLeave={() => setMenu(false)}>
+            <div className="msg-react-pick">
+              {REACTIONS.map(([key, emoji]) => (
+                <button key={key} className={myReact === key ? 'on' : ''} aria-label={t(`r_${key}`)} onClick={() => { setMenu(false); onReact(key); }}>
+                  {emoji}
+                </button>
+              ))}
+            </div>
             <button onClick={() => { setMenu(false); onAction('reply', m); }}>{t('reply')}</button>
             {m.body && <button onClick={() => { setMenu(false); onAction('copy', m); }}>{t('copy')}</button>}
             {fromMe && m.body && <button onClick={() => { setMenu(false); onAction('edit', m); }}>{t('edit')}</button>}
@@ -757,7 +815,7 @@ function ChatInfo({ chat, members, onChanged, onClose }) {
           <p className="small muted">{t('membersCount', { n: members.length })}</p>
           {members.map((m) => (
             <div key={m.profile.id} className="person">
-              <Avatar profile={m.profile} size={32} />
+              <a href={`#/u/${encodeURIComponent(m.profile.username)}`}><Avatar profile={m.profile} size={32} /></a>
               <div className="grow">
                 <a href={`#/u/${encodeURIComponent(m.profile.username)}`}>
                   {m.profile.display_name} <NameBadges profile={m.profile} />

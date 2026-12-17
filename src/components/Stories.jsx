@@ -186,7 +186,7 @@ function StoryViewer({ groups, start, onClose }) {
         ))}
       </div>
       <div className="story-top">
-        <Avatar profile={{ ...group.profile, id: null }} size={34} />
+        <a href={`#/u/${encodeURIComponent(group.profile.username)}`} onClick={onClose}><Avatar profile={{ ...group.profile, id: null }} size={34} /></a>
         <a className="story-name" href={`#/u/${encodeURIComponent(group.profile.username)}`} onClick={onClose}>
           {group.profile.display_name}
         </a>
@@ -229,11 +229,11 @@ function StoryViewer({ groups, start, onClose }) {
             <h3>{t('viewsCount', { n: viewers.length })}</h3>
             {viewers.length === 0 && <p className="muted small">{t('noViewsYet')}</p>}
             {viewers.map((v) => v.viewer && (
-              <div key={v.viewer.id} className="person">
+              <a key={v.viewer.id} className="person" href={`#/u/${encodeURIComponent(v.viewer.username)}`} onClick={onClose}>
                 <Avatar profile={{ ...v.viewer, id: null }} size={32} />
                 <span className="grow">{v.viewer.display_name}</span>
                 <span className="muted small">{t.ago(v.viewed_at)}</span>
-              </div>
+              </a>
             ))}
           </div>
         </div>

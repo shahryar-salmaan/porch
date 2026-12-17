@@ -240,7 +240,7 @@ function Members({ group, myRole, onChanged }) {
       {members === null && <p className="muted small">{t('loading')}</p>}
       {members?.map((m) => (
         <div key={m.profile.id} className="person">
-          <Avatar profile={m.profile} size={36} />
+          <a href={`#/u/${encodeURIComponent(m.profile.username)}`}><Avatar profile={m.profile} size={36} /></a>
           <div className="grow">
             <a href={`#/u/${encodeURIComponent(m.profile.username)}`}>{m.profile.display_name} <NameBadges profile={m.profile} /></a>
             {m.role !== 'member' && <span className="pill small-pill">{t(`role_${m.role}`)}</span>}
@@ -294,7 +294,7 @@ function Requests({ group, onChanged }) {
       {items?.length === 0 && <p className="muted small">{t('nothingToReview')}</p>}
       {items?.map((m) => (
         <div key={m.profile.id} className="person">
-          <Avatar profile={m.profile} size={36} />
+          <a href={`#/u/${encodeURIComponent(m.profile.username)}`}><Avatar profile={m.profile} size={36} /></a>
           <a className="grow" href={`#/u/${encodeURIComponent(m.profile.username)}`}>{m.profile.display_name} <NameBadges profile={m.profile} /></a>
           <button className="btn small primary" onClick={() => decide(m.profile, true)}>{t('approve')}</button>
           <button className="btn small" onClick={() => decide(m.profile, false)}>{t('declineRequest')}</button>

@@ -12,10 +12,12 @@ import { About, AboutEditor } from './ProfileAbout.jsx';
 import { UsernameHint, USERNAME_PATTERN, cleanUsername } from './UsernameHint.jsx';
 import { PageAdmins } from './Pages.jsx';
 import { ask, showError, toast } from '../lib/feedback.jsx';
+import { BadgeTools, ReachTool, RestrictTools } from './StaffTools.jsx';
 
 export default function Profile({ username }) {
   const [friendBusy, setFriendBusy] = useState(false);
-  const { me, rel, refreshRel, version, isAdmin } = useApp();
+  const { me, rel, refreshRel, version, isAdmin, can } = useApp();
+  const staffTools = isAdmin || can('users.restrict') || can('content.boost') || can('badges.manage');
   const t = useT();
   const [profile, setProfile] = useState(undefined);
   const [badges, setBadges] = useState([]);
@@ -104,7 +106,8 @@ export default function Profile({ username }) {
           <p className="small follow-counts">
             <strong>{t.num(counts.followers)}</strong> {counts.followers === 1 ? t('followerWord') : t('followersWord')} · <strong>{t.num(counts.following)}</strong> {t('followingWord')}
           </p>
-          <StatusLine id={profile.id} />
+          {!isMe && <MutualLine profileId={profile.id} />}
+          {!profile.is_page && <StatusLine id={profile.id} />}
           {profile.bio && <p className="bio">{profile.bio}</p>}
           <BadgeList badges={badges} />
           <p className="small muted">{t('joined', { date: t.date(profile.created_at) })}</p>
@@ -157,7 +160,7 @@ export default function Profile({ username }) {
       {isMe && editing && !profile.is_page && <AboutEditor />}
       {isMe && profile.is_page && <PageAdmins page={profile} />}
       {!blocked && <About profileId={profile.id} />}
-      {isAdmin && !isMe && <AdminTools profile={profile} onChanged={load} />}
+      {staffTools && !isMe && <AdminTools profile={profile} badges={badges} onChanged={load} />}
 
       {isMe && !editing && <Composer />}
       <h3 className="section-title">{isMe ? t('yourPosts') : t('posts')}</h3>
@@ -241,8 +244,9 @@ function EditProfile({ onSaved }) {
 }
 
 // Admins only: verify, remove a tick, ban or unban the person behind this profile.
-function AdminTools({ profile, onChanged }) {
+function AdminTools({ profile, badges, onChanged }) {
   const t = useT();
+  const { can, isAdmin } = useApp();
   const [banned, setBanned] = useState(null);
   const [linked, setLinked] = useState([]);
 
@@ -269,10 +273,10 @@ function AdminTools({ profile, onChanged }) {
   return (
     <section className="card admin-tools">
       <h3>{t('adminTools')}</h3>
-      {linked.length > 0 && (
+      {isAdmin && linked.length > 0 && (
         <p className="linked">{t('samePerson', { list: linked.map((p) => `@${p.username}${p.is_main ? ' (main)' : ''}`).join(', ') })}</p>
       )}
-      <div className="row wrap">
+      {isAdmin && <div className="row wrap">
         <select value={profile.verified || ''} onChange={(e) => call('set_verified', { p_profile: profile.id, p_kind: e.target.value || null })}>
           <option value="">{t('noTick')}</option>
           <option value="person">{t('verified_person')}</option>
@@ -294,8 +298,11 @@ function AdminTools({ profile, onChanged }) {
         {banned && (
           <button className="btn small" onClick={() => call('unban_profile_owner', { p_profile: profile.id })}>{t('unban')}</button>
         )}
-      </div>
-      {banned && <p className="error small">{t('isBanned')}</p>}
+      </div>}
+      {isAdmin && banned && <p className="error small">{t('isBanned')}</p>}
+      {can('content.boost') && <ReachTool profile={profile} onChanged={onChanged} />}
+      {can('users.restrict') && <RestrictTools profile={profile} />}
+      {can('badges.manage') && <BadgeTools profile={profile} badges={badges} onChanged={onChanged} />}
     </section>
   );
 }
@@ -332,5 +339,54 @@ function ProfileMenu({ profile, isMe, blocked, friends, onUnfriend, onBlock }) {
         </div>
       )}
     </div>
+  );
+}
+
+// "Friends with Rina, Sami and 12 others": people you know who are connected
+// to this profile. Tap it to see the whole list (no limit).
+function MutualLine({ profileId }) {
+  const t = useT();
+  const [rows, setRows] = useState([]);
+  const [open, setOpen] = useState(false);
+  useEffect(() => {
+    let alive = true;
+    supabase.rpc('mutual_connections', { p_profile: profileId }).then(({ data }) => alive && setRows(data || []));
+    return () => { alive = false; };
+  }, [profileId]);
+  if (rows.length === 0) return null;
+  const friends = rows.filter((r) => r.relation === 'friends');
+  const lead = friends.length ? friends : rows;
+  const names = lead.slice(0, 2).map((r) => r.display_name);
+  const rest = rows.length - names.length;
+  const list = rest > 0 ? t('andOthers', { list: names.join(', '), n: t.num(rest) }) : names.join(` ${t('andWord')} `);
+  return (
+    <>
+      <button className="mutual-line" onClick={() => setOpen(true)}>
+        <span className="mutual-faces">
+          {rows.slice(0, 3).map((r) => <Avatar key={r.id} profile={r} size={22} />)}
+        </span>
+        <span className="small">{t(friends.length ? 'mutualFriends' : 'mutualFollows', { names: list })}</span>
+      </button>
+      {open && (
+        <div className="modal-back" onClick={() => setOpen(false)}>
+          <div className="modal card" onClick={(e) => e.stopPropagation()} role="dialog" aria-label={t('mutualTitle')}>
+            <div className="row between">
+              <h3>{t('mutualTitle')} · {t.num(rows.length)}</h3>
+              <button className="icon-btn" onClick={() => setOpen(false)} aria-label={t('cancel')}><Icon name="close" size={20} /></button>
+            </div>
+            {rows.map((r) => (
+              <a key={r.id} className="person" href={`#/u/${encodeURIComponent(r.username)}`} onClick={() => setOpen(false)}>
+                <Avatar profile={r} size={36} />
+                <span className="grow">
+                  <strong>{r.display_name}</strong> <NameBadges profile={r} />
+                  <span className="muted small"> @{r.username}</span>
+                </span>
+                {r.relation === 'friends' && <span className="muted small">{t('friendsWord')}</span>}
+              </a>
+            ))}
+          </div>
+        </div>
+      )}
+    </>
   );
 }

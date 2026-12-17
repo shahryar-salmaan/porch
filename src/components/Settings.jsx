@@ -73,8 +73,10 @@ function ProfileCategory() {
   const t = useT();
   const CHOICES = [
     { value: 'auto', label: t('mode_auto'), hint: t('mode_auto_hint') },
+    { value: 'away', label: t('st_away'), hint: t('mode_idle_hint') },
     { value: 'dnd', label: t('st_dnd'), hint: t('mode_dnd_hint') },
     { value: 'playing', label: t('st_playing'), hint: t('mode_playing_hint') },
+    { value: 'invisible', label: t('st_invisible'), hint: t('mode_invisible_hint') },
   ];
   const [status, setStatus] = useState(me.status);
   const [activity, setActivity] = useState(me.activity);
@@ -294,7 +296,6 @@ function Privacy() {
   }
 
   const options = [
-    { value: 'everyone', label: t('vis_everyone') },
     { value: 'friends', label: t('vis_friends') },
     { value: 'nobody', label: t('vis_nobody') },
   ];
@@ -309,12 +310,39 @@ function Privacy() {
             type="radio"
             name="visibility"
             disabled={busy}
-            checked={me.status_visibility === o.value}
+            checked={(me.status_visibility === 'everyone' ? 'friends' : me.status_visibility) === o.value}
             onChange={() => change({ status_visibility: o.value })}
           />
           <span>{o.label}</span>
         </label>
       ))}
+
+      <p className="small muted">{t('tagsHeading')}</p>
+      <label className="radio">
+        <input
+          type="checkbox"
+          disabled={busy}
+          checked={!!me.review_tags}
+          onChange={(e) => change({ review_tags: e.target.checked })}
+        />
+        <span>
+          <strong>{t('reviewTags')}</strong>
+          <span className="muted small"> · {t('reviewTagsHint')}</span>
+        </span>
+      </label>
+
+      <label className="radio">
+        <input
+          type="checkbox"
+          disabled={busy}
+          checked={me.share_tags !== false}
+          onChange={(e) => change({ share_tags: e.target.checked })}
+        />
+        <span>
+          <strong>{t('shareTags')}</strong>
+          <span className="muted small"> · {t('shareTagsHint')}</span>
+        </span>
+      </label>
 
       <p className="small muted">{t('whoCanFollow')}</p>
       {['everyone', 'friends'].map((v) => (

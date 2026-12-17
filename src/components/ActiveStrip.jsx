@@ -169,9 +169,9 @@ function FriendSheet({ profile, note, onClose }) {
   return (
     <Sheet onClose={onClose}>
       <div className="row">
-        <Avatar profile={profile} size={52} />
+        <a href={`#/u/${encodeURIComponent(profile.username)}`} onClick={onClose}><Avatar profile={profile} size={52} /></a>
         <div className="grow">
-          <strong>{profile.display_name}</strong>
+          <a href={`#/u/${encodeURIComponent(profile.username)}`} onClick={onClose}><strong>{profile.display_name}</strong></a>
           <div className="small muted">
             {live && live.state !== 'offline' ? t(`st_${live.state}`) : ''}
             {live?.activity ? ` · ${live.activity}` : ''}
