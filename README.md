@@ -25,7 +25,7 @@ will be wrapped as an Android app. Everything is free at this size.
 - Chat: one-to-one and group chats with replies, @mentions (with a notification), photos, edit and delete, typing indicators, and small profile pictures showing who has seen each message. Group admins add, remove and promote members and can add bots
 - Active friends row (top of Chats): friends who are online now, plus Notes, a short 60-character line above your picture that lasts 24 hours, for friends or everyone. Tap a friend's note to reply privately
 - Stories: photo (GIFs stay animated) or text stories that disappear after 24 hours, as rings at the top of the Feed. Reply in chat, see who viewed yours
-- Follow system: follow anyone (or only friends, if they choose). Friends follow each other automatically. Posts can be Public or Friends only; the Feed has Everyone / Following / Friends tabs
+- Follow system: follow anyone (or only friends, if they choose). Friends see each other's posts without following. Posts can be Public or Friends only; the Feed has Everyone / Following / Friends tabs
 - Profile cover photo, animated profile pictures, and an About section: relationship status (the partner must confirm), current city, hometown, places lived, work, education, hobbies, website, birthday. Each person chooses who sees it
 - Groups: public (anyone sees posts and joins) or private (findable, but posts are members-only; admins approve who joins). Admins and moderators remove posts and members. Find them under People → Groups
 - Pages for businesses, creators and causes: people follow them (no friend requests), several admins can run one, and you switch into a page to post and reply to messages as it. Find them under People → Pages
