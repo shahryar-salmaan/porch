@@ -899,3 +899,42 @@ select.audience { appearance: none; -webkit-appearance: none; font: inherit; fon
 .reaction-others { margin-left: auto; display: inline-flex; align-items: center; border: 0; background: none; padding: 4px 6px; cursor: pointer; font-size: 17px; line-height: 1; }
 .reaction-others span + span { margin-left: -4px; }
 .reaction-others:hover { transform: scale(1.08); }
+
+/* Search filters stay on one line and scroll sideways on small phones */
+.chip-row { flex-wrap: nowrap; overflow-x: auto; scrollbar-width: none; margin-top: 12px; padding-bottom: 2px; }
+.chip-row::-webkit-scrollbar { display: none; }
+.chip-row > * { flex: none; }
+.group-meta { display: flex; align-items: center; gap: 4px; margin-top: 2px; }
+
+/* Double-tap a post photo: a big heart pops over it */
+.post-img-wrap { position: relative; touch-action: manipulation; user-select: none; -webkit-user-select: none; }
+.big-heart { position: absolute; inset: 0; display: flex; align-items: center; justify-content: center; pointer-events: none; color: #ff3040; filter: drop-shadow(0 4px 14px rgba(0,0,0,.35)); animation: big-heart .9s ease-out forwards; }
+.big-heart .icon { fill: currentColor; }
+@keyframes big-heart {
+  0% { transform: scale(0); opacity: 0; }
+  15% { transform: scale(1.2); opacity: 1; }
+  30% { transform: scale(.95); }
+  45% { transform: scale(1); opacity: 1; }
+  80% { transform: scale(1); opacity: 1; }
+  100% { transform: scale(.6); opacity: 0; }
+}
+@media (prefers-reduced-motion: reduce) { .big-heart { animation-duration: .01s; } }
+
+/* "New posts" button that floats at the top of the feed */
+.new-posts-pill { position: sticky; top: 70px; z-index: 20; display: flex; align-items: center; gap: 6px; margin: 0 auto 8px; padding: 9px 16px;
+  border: 0; border-radius: 999px; background: var(--ink); color: var(--bg); font: inherit; font-weight: 600; font-size: 14px; cursor: pointer;
+  box-shadow: 0 6px 20px rgba(0,0,0,.18); animation: pill-in .25s ease-out; }
+@keyframes pill-in { from { transform: translateY(-10px); opacity: 0; } to { transform: none; opacity: 1; } }
+
+/* Comments: faded while posting, a red line with Retry if it failed */
+.comment.is-pending { opacity: .55; transition: opacity .2s; }
+.comment-failed { display: flex; align-items: center; gap: 6px; color: var(--danger); margin: 2px 0 0; }
+.comment-failed .link-btn { font-weight: 600; }
+.comment-edit { padding: 0; margin-top: 2px; }
+.comment-editing { display: flex; align-items: center; gap: 6px; margin: 4px 0; }
+
+/* Chat: a message on its way is faded; one that didn't go says so, with Retry */
+.msg-row.is-sending .bubble { opacity: .55; transition: opacity .2s; }
+.msg-status { display: flex; align-items: center; gap: 6px; font-size: 12px; color: var(--muted); margin-top: 2px; }
+.msg-row.mine .msg-status { justify-content: flex-end; }
+.msg-status.failed { color: var(--danger); }

@@ -70,7 +70,7 @@ export default function Search({ initial = '' }) {
         <form onSubmit={(e) => { e.preventDefault(); opened(); }}>
           <input type="search" autoFocus value={q} onChange={(e) => setQ(e.target.value)} placeholder={t('searchPlaceholder')} aria-label={t('search')} maxLength={80} />
         </form>
-        <div className="row wrap">
+        <div className="row chip-row">
           {KINDS.map((k) => (
             <button key={k} className={`btn small ${kind === k ? 'primary' : ''}`} onClick={() => setKind(k)}>{t(`sk_${k}`)}</button>
           ))}

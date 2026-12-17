@@ -2,7 +2,7 @@
 // They are from Lucide (lucide.dev), a free open-source icon set used by many
 // modern apps. Use: <Icon name="heart" size={20} />. Add a new one to the list below.
 import {
-  ArrowLeft, Award, BadgeCheck, Ban, Bot, Code, EyeOff, Flame, Gamepad2, Moon, Music, Rocket, Smile, Sparkles, Trophy, Zap, Bell, BellOff, Briefcase, Cake, Camera, Check, ChevronLeft, ChevronRight, CircleCheck, Clock, Copy,
+  ArrowLeft, ArrowUp, Award, BadgeCheck, Ban, Bot, Code, EyeOff, Flame, Gamepad2, Moon, Music, Rocket, Smile, Sparkles, Trophy, Zap, Bell, BellOff, Briefcase, Cake, Camera, Check, ChevronLeft, ChevronRight, CircleCheck, Clock, Copy,
   Crown, Ellipsis, Eye, FileText, Flag, Globe, GraduationCap, Heart, House, Image, ImagePlay, Info, Laptop, Link,
   Lock, LogOut, Mail, MailOpen, Map, MapPin, MessageCircle, Mic, PenLine, Pause, Pencil, Play, Plus, Repeat2,
   Reply, Search, Send, Settings, Shield, Smartphone, Sprout, Square, Star, Tag, Trash2, UserPlus, UserRound,
@@ -33,6 +33,7 @@ const icons = {
   back: ChevronLeft,
   chevron: ChevronRight,
   arrowBack: ArrowLeft,
+  arrowUp: ArrowUp,
   close: X,
   check: Check,
   checkCircle: CircleCheck,

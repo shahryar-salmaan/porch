@@ -117,19 +117,44 @@ class FloatingChatActivity : BubbleActivity() {
         })
     }
 
-    override fun close() { shown.targetState = false }
+    override fun close() {
+        if (!shown.targetState) return
+        shown.targetState = false
+        com.porch.app.notify.ChatHeadService.current?.chatClosed()
+    }
+
+    // While this window is on screen the heads sit in a row above it; when it
+    // leaves (closed, home button, another app) they go back where they were.
+    override fun onStart() {
+        super.onStart()
+        intent?.data?.lastPathSegment?.let { com.porch.app.notify.ChatHeadService.current?.chatShown(it) }
+        // Tapping this chat's head again puts the chat away.
+        com.porch.app.notify.ChatHeadService.minimize = { runOnUiThread { close() } }
+    }
+
+    override fun onStop() {
+        com.porch.app.notify.ChatHeadService.current?.chatClosed()
+        super.onStop()
+    }
+
+    override fun onDestroy() {
+        if (isFinishing) com.porch.app.notify.ChatHeadService.minimize = null
+        super.onDestroy()
+    }
 
     @Composable
     override fun Frame(content: @Composable () -> Unit) {
         // Finish once the slide-down has played.
         LaunchedEffect(shown.currentState, shown.isIdle) { if (shown.isIdle && !shown.currentState) finish() }
-        FloatingChatFrame(shown, ::close, content)
+        // Leave room at the top for the row of chat heads.
+        val gap = if (com.porch.app.notify.ChatHeadService.current != null) 76.dp else 8.dp
+        FloatingChatFrame(shown, ::close, gap, content)
     }
 }
 
 /** The dimmed backdrop and the rounded, full-width window of a floating chat. */
 @Composable
-fun FloatingChatFrame(shown: MutableTransitionState<Boolean>, onClose: () -> Unit, content: @Composable () -> Unit) {
+fun FloatingChatFrame(shown: MutableTransitionState<Boolean>, onClose: () -> Unit, topGap: androidx.compose.ui.unit.Dp = 8.dp, content: @Composable () -> Unit) {
     val scrim by animateFloatAsState(if (shown.targetState) 0.45f else 0f, tween(250), label = "scrim")
     var drag by remember { mutableFloatStateOf(0f) }
     val dragged by animateFloatAsState(drag, label = "drag")
@@ -147,7 +172,7 @@ fun FloatingChatFrame(shown: MutableTransitionState<Boolean>, onClose: () -> Uni
             Column(
                 Modifier.fillMaxSize()
                     .windowInsetsPadding(WindowInsets.statusBars)
-                    .padding(top = 8.dp)
+                    .padding(top = topGap)
                     .consumeWindowInsets(WindowInsets.statusBars)
                     .graphicsLayer { translationY = dragged }
                     .clip(RoundedCornerShape(topStart = 24.dp, topEnd = 24.dp))

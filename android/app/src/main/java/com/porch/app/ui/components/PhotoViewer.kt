@@ -7,6 +7,8 @@ import androidx.compose.foundation.gestures.detectTapGestures
 import androidx.compose.foundation.gestures.detectTransformGestures
 import androidx.compose.foundation.gestures.detectVerticalDragGestures
 import androidx.compose.foundation.layout.Box
+import androidx.compose.foundation.layout.fillMaxWidth
+import androidx.compose.foundation.layout.navigationBarsPadding
 import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.safeDrawingPadding
@@ -44,7 +46,7 @@ import kotlin.math.abs
  * around, and swipe down (or tap X) to close.
  */
 @Composable
-fun PhotoViewer(url: String, onDismiss: () -> Unit) {
+fun PhotoViewer(url: String, onDismiss: () -> Unit, footer: (@Composable () -> Unit)? = null) {
     Dialog(onDismissRequest = onDismiss, properties = DialogProperties(usePlatformDefaultWidth = false, decorFitsSystemWindows = false)) {
         var scale by remember { mutableFloatStateOf(1f) }
         var offset by remember { mutableStateOf(Offset.Zero) }
@@ -84,6 +86,12 @@ fun PhotoViewer(url: String, onDismiss: () -> Unit) {
             IconButton(onClick = onDismiss, modifier = Modifier.align(Alignment.TopStart).safeDrawingPadding().padding(8.dp)) {
                 Icon(Icons.Filled.Close, "Close", tint = Color.White)
             }
+            // e.g. a post's love button, on a soft dark fade at the bottom
+            if (footer != null && scale == 1f) Box(
+                Modifier.align(Alignment.BottomCenter).fillMaxWidth()
+                    .background(androidx.compose.ui.graphics.Brush.verticalGradient(listOf(Color.Transparent, Color.Black.copy(alpha = 0.6f))))
+                    .navigationBarsPadding().padding(horizontal = 12.dp, vertical = 10.dp),
+            ) { footer() }
         }
     }
 }

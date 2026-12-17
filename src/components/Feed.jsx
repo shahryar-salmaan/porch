@@ -295,7 +295,47 @@ export function PostList({ authorId = null, friendsOnly = false, followingOnly =
 
   useEffect(() => {
     load();
-  }, [load, version]);
+  }, [load]);
+
+  // Something changed (a reaction, comment, new post…): update the posts on
+  // screen in place, without reordering them under the reader's eyes. New
+  // posts wait behind a "New posts" button unless the reader is at the top.
+  const itemsRef = useRef(items);
+  itemsRef.current = items;
+  const [newPosts, setNewPosts] = useState(false);
+  const refreshInPlace = useCallback(async () => {
+    const shown = itemsRef.current;
+    if (!shown) return;
+    if (shown.length <= PAGE && window.scrollY < 150) { load(); return; }
+    try {
+      const own = shown.filter((i) => !i.repostedBy).length;
+      const fresh = await loadPosts({ tab, authorId, communityId, postId, offset: 0, limit: Math.min(50, Math.max(PAGE, own)) });
+      const byId = new Map(fresh.map((p) => [p.id, p]));
+      setItems((old) => old && old.map((i) => (byId.has(i.post.id) ? { ...i, post: byId.get(i.post.id) } : i)));
+      const have = new Set(shown.map((i) => i.post.id));
+      const newest = shown.reduce((m, i) => (i.post.created_at > m ? i.post.created_at : m), '');
+      if (fresh.some((p) => !have.has(p.id) && p.created_at > newest)) setNewPosts(true);
+    } catch { /* keep what's shown */ }
+  }, [load, tab, authorId, communityId, postId]);
+
+  const firstVersion = useRef(version);
+  useEffect(() => {
+    if (version === firstVersion.current) return;
+    refreshInPlace();
+  }, [version, refreshInPlace]);
+
+  // A post asks for a refresh after a change; a deleted post or blocked person just leaves the list.
+  const changed = useCallback((what) => {
+    if (what?.removed) setItems((old) => old && old.filter((i) => i.post.id !== what.removed));
+    else if (what?.blocked) setItems((old) => old && old.filter((i) => i.post.author_id !== what.blocked));
+    else refreshInPlace();
+  }, [refreshInPlace]);
+
+  function showNew() {
+    setNewPosts(false);
+    window.scrollTo({ top: 0, behavior: 'smooth' });
+    load();
+  }
 
   async function loadMore() {
     setBusy(true);
@@ -327,13 +367,16 @@ export function PostList({ authorId = null, friendsOnly = false, followingOnly =
   }
   return (
     <>
+      {newPosts && (
+        <button className="new-posts-pill" onClick={showNew}><Icon name="arrowUp" size={16} /> {t('newPostsPill')}</button>
+      )}
       {items.map((i) => (
         <PostCard
           key={i.key}
           post={i.post}
           repostedBy={i.repostedBy}
           badges={badges[i.post.author_id]}
-          onChanged={load}
+          onChanged={changed}
           startOpen={Boolean(postId)}
           canModerate={canModerate}
           group={communityId ? null : groups[i.post.community_id]}

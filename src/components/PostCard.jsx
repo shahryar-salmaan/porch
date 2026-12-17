@@ -20,6 +20,8 @@ export default function PostCard({ post, badges, onChanged, startOpen = false, r
   const [repostMenu, setRepostMenu] = useState(false);
   const [whoReacted, setWhoReacted] = useState(false);
   const [local, setLocal] = useState(null); // instant feedback before the reload
+  // fresh numbers from the server replace the instant feedback
+  useEffect(() => { setLocal(null); }, [post.likeCount, post.myReaction]);
   const [following, setFollowing] = useState(false);
   const holdTimer = useRef(null);
 
@@ -52,6 +54,18 @@ export default function PostCard({ post, badges, onChanged, startOpen = false, r
     onChanged();
   }
 
+  const lastTap = useRef(0);
+  const [burst, setBurst] = useState(0);
+  function photoTap(e) {
+    if (e.pointerType === 'mouse' && e.button !== 0) return;
+    const now = Date.now();
+    if (now - lastTap.current < 320) {
+      lastTap.current = 0;
+      setBurst((n) => n + 1);
+      if (!reaction) react('love');
+    } else lastTap.current = now;
+  }
+
   async function toggleRepost() {
     setRepostMenu(false);
     if (busy) return;
@@ -78,7 +92,7 @@ export default function PostCard({ post, badges, onChanged, startOpen = false, r
       const path = post.image_url.split('/photos/')[1];
       if (path) await supabase.storage.from('photos').remove([decodeURIComponent(path)]);
     }
-    onChanged();
+    onChanged({ removed: post.id });
   }
 
   async function options(args, done) {
@@ -116,7 +130,7 @@ export default function PostCard({ post, badges, onChanged, startOpen = false, r
     if (!(await ask(t('confirmBlock', { name: post.author.display_name })))) return;
     const { error } = await supabase.from('blocks').insert({ blocker: me.id, blocked: post.author_id });
     if (error) return showError(error);
-    onChanged();
+    onChanged({ blocked: post.author_id });
   }
 
   // Hold the like button (or hover on a computer) to pick a reaction.
@@ -199,7 +213,13 @@ export default function PostCard({ post, badges, onChanged, startOpen = false, r
           </div>
           <PostExtras post={post} />
           {post.body && <PostBody text={post.body} />}
-          {post.image_url && <img className="post-img" src={post.image_url} alt="" loading="lazy" />}
+          {post.image_url && (
+            // double-tap (or double-click) a photo to love it, like the app
+            <div className="post-img-wrap" onPointerUp={photoTap}>
+              <img className="post-img" src={post.image_url} alt="" loading="lazy" draggable="false" />
+              {burst > 0 && <span key={burst} className="big-heart" aria-hidden="true"><Icon name="heartFilled" size={88} /></span>}
+            </div>
+          )}
           {post.quoteOf && <QuotedPost id={post.quoteOf} />}
           <div className="post-actions">
             <div className="react-wrap" ref={pickerRef} onMouseEnter={() => window.matchMedia('(hover: hover)').matches && setPicker(true)} onMouseLeave={() => setPicker(false)}>
@@ -356,14 +376,15 @@ function Comments({ postId, postAuthor, onChanged }) {
   const [items, setItems] = useState(null);
   const [badges, setBadges] = useState({});
   const [text, setText] = useState('');
-  const [busy, setBusy] = useState(false);
+  // comments you just wrote: shown at once, faded while saving, with Retry if it failed
+  const [pending, setPending] = useState([]);
+  const [editing, setEditing] = useState(null);
 
   const load = useCallback(async () => {
-    const { data } = await supabase
-      .from('comments')
-      .select('id, body, created_at, author_id, author:profiles!comments_author_id_fkey(id, username, display_name, avatar_url, is_bot, verified)')
-      .eq('post_id', postId)
-      .order('created_at', { ascending: true });
+    const cols = 'id, body, created_at, author_id, author:profiles!comments_author_id_fkey(id, username, display_name, avatar_url, is_bot, verified)';
+    let { data, error } = await supabase.from('comments').select(`${cols}, edited_at`).eq('post_id', postId).order('created_at', { ascending: true });
+    // before database update 008 there is no "edited_at"
+    if (error && /edited_at/.test(error.message)) ({ data } = await supabase.from('comments').select(cols).eq('post_id', postId).order('created_at', { ascending: true }));
     const rows = (data || []).filter((c) => c.author);
     setItems(rows);
     setBadges(await fetchBadges(rows.map((c) => c.author_id)));
@@ -373,36 +394,61 @@ function Comments({ postId, postAuthor, onChanged }) {
     load();
   }, [load, version]);
 
+  async function save(c) {
+    setPending((list) => list.map((x) => (x.id === c.id ? { ...x, failed: false } : x)));
+    const { error } = await supabase.from('comments').insert({ post_id: postId, author_id: me.id, body: c.body });
+    if (error) {
+      setPending((list) => list.map((x) => (x.id === c.id ? { ...x, failed: true } : x)));
+      return;
+    }
+    await load();
+    setPending((list) => list.filter((x) => x.id !== c.id));
+    onChanged();
+  }
+
   async function send(e) {
     e.preventDefault();
     const body = text.trim();
-    if (!body || busy) return;
-    setBusy(true);
-    const { error } = await supabase.from('comments').insert({ post_id: postId, author_id: me.id, body });
-    setBusy(false);
-    if (error) return showError(error);
+    if (!body) return;
     setText('');
-    load();
-    onChanged();
+    if (editing) {
+      // change it on screen at once; put it back if saving fails
+      const before = items;
+      const id = editing;
+      setEditing(null);
+      setItems((list) => list.map((c) => (c.id === id ? { ...c, body, edited_at: new Date().toISOString() } : c)));
+      const { data, error } = await supabase.from('comments').update({ body }).eq('id', id).select('id');
+      if (error || !data?.length) { setItems(before); showError(error || new Error('not saved'), error ? null : t('needUpdate008')); }
+      return;
+    }
+    const c = { id: `tmp${Date.now()}`, body, created_at: new Date().toISOString(), author_id: me.id, author: me, pending: true };
+    setPending((list) => [...list, c]);
+    save(c);
+  }
+
+  function startEdit(c) {
+    setEditing(c.id);
+    setText(c.body);
   }
 
   async function remove(id) {
     if (!(await ask(t('confirmDeleteComment')))) return;
     const c = items?.find((x) => x.id === id);
     const own = c?.author_id === me.id || postAuthor === me.id;
+    const before = items;
+    setItems((list) => list.filter((x) => x.id !== id));
     const { error } = !own && can('content.remove')
       ? await supabase.rpc('mod_remove_comment', { p_comment: id })
       : await supabase.from('comments').delete().eq('id', id);
-    if (error) return showError(error);
-    load();
+    if (error) { setItems(before); return showError(error); }
     onChanged();
   }
 
   return (
     <div className="comments">
       {items === null && <p className="muted small">{t('loading')}</p>}
-      {items?.map((c) => (
-        <div key={c.id} className="comment">
+      {[...(items || []), ...pending].map((c) => (
+        <div key={c.id} className={`comment ${c.pending && !c.failed ? 'is-pending' : ''}`}>
           <ProfileLink profile={c.author}>
             <Avatar profile={c.author} size={28} />
           </ProfileLink>
@@ -412,14 +458,30 @@ function Comments({ postId, postAuthor, onChanged }) {
             </ProfileLink>
             <NameBadges profile={c.author} />
             <BadgeIcons badges={badges[c.author_id]} />
-            <span className="muted small"> · {t.ago(c.created_at)}</span>
+            {!c.failed && <span className="muted small"> · {c.pending ? t('posting') : t.ago(c.created_at)}{c.edited_at ? ` · ${t('edited')}` : ''}</span>}
             <p className="comment-body"><MentionText text={c.body} /></p>
+            {c.failed && (
+              <p className="comment-failed small">
+                <Icon name="info" size={14} /> {t('notPosted')}
+                <button type="button" className="link-btn" onClick={() => save(c)}>{t('retry')}</button>
+                <button type="button" className="link-btn muted" onClick={() => setPending((l) => l.filter((x) => x.id !== c.id))}>{t('remove')}</button>
+              </p>
+            )}
+            {!c.pending && c.author_id === me.id && (
+              <button type="button" className="link-btn muted small comment-edit" onClick={() => startEdit(c)}>{t('edit')}</button>
+            )}
           </div>
-          {(c.author_id === me.id || postAuthor === me.id || can('content.remove')) && (
+          {!c.pending && (c.author_id === me.id || postAuthor === me.id || can('content.remove')) && (
             <button className="icon-btn small" aria-label={t('deleteComment')} onClick={() => remove(c.id)}><Icon name="close" size={16} /></button>
           )}
         </div>
       ))}
+      {editing && (
+        <p className="comment-editing small muted">
+          <Icon name="pen" size={14} /> {t('editingComment')}
+          <button type="button" className="link-btn" onClick={() => { setEditing(null); setText(''); }}>{t('cancel')}</button>
+        </p>
+      )}
       <form className="row" onSubmit={send}>
         <MentionInput
           as="input"
@@ -429,7 +491,7 @@ function Comments({ postId, postAuthor, onChanged }) {
           maxLength={500}
           onChange={(e) => setText(e.target.value)}
         />
-        <button className="btn small primary" disabled={!text.trim() || busy}>{t('send')}</button>
+        <button className="btn small primary" disabled={!text.trim()}>{editing ? t('save') : t('send')}</button>
       </form>
     </div>
   );

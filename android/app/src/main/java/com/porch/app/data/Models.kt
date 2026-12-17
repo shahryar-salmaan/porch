@@ -136,6 +136,10 @@ data class Comment(
     val body: String,
     @SerialName("created_at") val createdAt: String,
     val author: MiniProfile? = null,
+    @SerialName("edited_at") val editedAt: String? = null,
+    // only on this phone: shown at once while it's still being saved, or if saving failed
+    @kotlinx.serialization.Transient val pending: Boolean = false,
+    @kotlinx.serialization.Transient val failed: Boolean = false,
 )
 
 @Serializable
@@ -220,6 +224,9 @@ data class Message(
     val kind: String = "text",   // "system" = a grey event line like "Ann added Bob"
     @SerialName("audio_url") val audioUrl: String? = null,
     @SerialName("audio_ms") val audioMs: Int? = null,
+    // only on this phone: a message you sent that is still on its way, or didn't go
+    @kotlinx.serialization.Transient val sending: Boolean = false,
+    @kotlinx.serialization.Transient val failed: Boolean = false,
 )
 
 @Serializable

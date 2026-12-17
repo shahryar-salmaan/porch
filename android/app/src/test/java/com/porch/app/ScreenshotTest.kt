@@ -46,6 +46,8 @@ class ScreenshotTest {
             com.porch.app.data.Message(5, "c", "a", "Just yourself", createdAt = at(30), replyTo = 4),
             com.porch.app.data.Message(6, "c", "a", "😂🎉", createdAt = at(29)),
             com.porch.app.data.Message(7, "c", "me", "See you there then. I'll message when I'm close.", createdAt = at(5)),
+            com.porch.app.data.Message(-1, "c", "me", "On my way!", createdAt = at(1), failed = true),
+            com.porch.app.data.Message(-2, "c", "me", "Traffic is bad 🙈", createdAt = at(0), sending = true),
         )
         val react = mapOf(3L to listOf(com.porch.app.data.MessageReaction(3, "a", "love")))
         Column(Modifier.fillMaxWidth().padding(horizontal = 12.dp)) {

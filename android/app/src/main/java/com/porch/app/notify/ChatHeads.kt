@@ -79,11 +79,16 @@ object ChatHeads {
         app.registerActivityLifecycleCallbacks(object : Application.ActivityLifecycleCallbacks {
             var started = 0
             override fun onActivityStarted(a: Activity) {
+                // The chat window a head opens keeps the heads on screen.
+                if (a is com.porch.app.FloatingChatActivity) return
                 started++; appVisible = true
-                // Opening Porch puts the heads away.
+                // Opening Porch itself puts the heads away.
                 a.stopService(Intent(a, ChatHeadService::class.java))
             }
-            override fun onActivityStopped(a: Activity) { started--; appVisible = started > 0 }
+            override fun onActivityStopped(a: Activity) {
+                if (a is com.porch.app.FloatingChatActivity) return
+                started--; appVisible = started > 0
+            }
             override fun onActivityCreated(a: Activity, b: Bundle?) {}
             override fun onActivityResumed(a: Activity) {}
             override fun onActivityPaused(a: Activity) {}
@@ -113,13 +118,28 @@ object ChatHeads {
 }
 
 class ChatHeadService : Service() {
+    companion object {
+        /** The running service (same process), so the chat window can tell it when it closes. */
+        @Volatile var current: ChatHeadService? = null
+            private set
+        /** Set by the open chat window: tapping its head again puts the chat away. */
+        @Volatile var minimize: (() -> Unit)? = null
+    }
+
     private lateinit var wm: WindowManager
+    /** The chat open in the window, or null when the heads float freely. */
+    private var openId: String? = null
+    /** Where each head was before they lined up at the top. */
+    private val home = HashMap<String, Pair<Int, Int>>()
     private val main = Handler(Looper.getMainLooper())
     private val heads = LinkedHashMap<String, Head>()
     private var closeTarget: View? = null
 
     private inner class Head(val chatId: String, val view: FrameLayout, val image: ImageView, val badge: TextView,
-                             val params: WindowManager.LayoutParams) { var count = 0 }
+                             val params: WindowManager.LayoutParams) {
+        var count = 0
+        var moving: android.animation.ValueAnimator? = null
+    }
 
     private fun dp(v: Int) = TypedValue.applyDimension(TypedValue.COMPLEX_UNIT_DIP, v.toFloat(), resources.displayMetrics).toInt()
     private val overlayType get() = if (Build.VERSION.SDK_INT >= 26) WindowManager.LayoutParams.TYPE_APPLICATION_OVERLAY
@@ -130,6 +150,7 @@ class ChatHeadService : Service() {
     override fun onCreate() {
         super.onCreate()
         wm = getSystemService(WindowManager::class.java)
+        current = this
         ChatHeads.createChannel(this)
         val open = android.app.PendingIntent.getActivity(this, 0, Intent(this, MainActivity::class.java),
             android.app.PendingIntent.FLAG_IMMUTABLE)
@@ -148,7 +169,10 @@ class ChatHeadService : Service() {
     override fun onStartCommand(intent: Intent?, flags: Int, startId: Int): Int {
         val chatId = intent?.getStringExtra("chat_id")
         if (chatId == null || !Settings.canDrawOverlays(this)) { if (heads.isEmpty()) stopSelf(); return START_NOT_STICKY }
+        val isNew = chatId !in heads
         val head = heads[chatId] ?: addHead(chatId)
+        if (isNew && openId != null) { home[chatId] = head.params.x to head.params.y; lineUp() }
+        if (chatId == openId) return START_NOT_STICKY
         head.count++
         head.badge.text = if (head.count > 9) "9+" else "${head.count}"
         head.badge.visibility = View.VISIBLE
@@ -204,6 +228,7 @@ class ChatHeadService : Service() {
         frame.setOnTouchListener { _, e ->
             when (e.actionMasked) {
                 MotionEvent.ACTION_DOWN -> {
+                    head.moving?.cancel()
                     downX = e.rawX; downY = e.rawY; startX = params.x; startY = params.y; moved = false
                     frame.animate().scaleX(0.92f).scaleY(0.92f).setDuration(80).start()
                 }
@@ -222,8 +247,10 @@ class ChatHeadService : Service() {
                     hideClose()
                     when {
                         close -> removeHead(chatId)
+                        moved && openId != null -> lineUp()
                         moved -> snapToEdge(head)
-                        e.actionMasked == MotionEvent.ACTION_UP -> openChat(chatId)
+                        e.actionMasked == MotionEvent.ACTION_UP ->
+                            if (chatId == openId) minimize?.invoke() else openChat(chatId)
                     }
                 }
             }
@@ -235,6 +262,7 @@ class ChatHeadService : Service() {
     }
 
     private fun snapToEdge(h: Head) {
+        h.moving?.cancel()
         val w = resources.displayMetrics.widthPixels
         val target = if (h.params.x + dp(34) < w / 2) -dp(4) else w - dp(64)
         val from = h.params.x
@@ -273,20 +301,78 @@ class ChatHeadService : Service() {
         closeTarget = null
     }
 
+    /** Opens the chat in the floating window; the heads line up in a row above it, like Messenger. */
     private fun openChat(chatId: String) {
         val i = Intent(Intent.ACTION_VIEW, Notifier.deepLink("c/$chatId"), this, com.porch.app.FloatingChatActivity::class.java)
-            .addFlags(Intent.FLAG_ACTIVITY_NEW_TASK or Intent.FLAG_ACTIVITY_MULTIPLE_TASK)
-        runCatching { startActivity(i) }
+            .addFlags(Intent.FLAG_ACTIVITY_NEW_TASK)
+        if (runCatching { startActivity(i) }.isFailure) return
         Notifier.clearChat(this, chatId)
-        stopSelf()
+    }
+
+    /** The chat window is on screen with this chat: line the heads up above it. */
+    fun chatShown(chatId: String) = main.post {
+        main.removeCallbacks(goHome) // switching chats: stay lined up
+        heads[chatId]?.let { it.count = 0; it.badge.visibility = View.GONE }
+        if (openId == null) heads.forEach { (id, h) -> home[id] = h.params.x to h.params.y }
+        openId = chatId
+        lineUp()
+    }
+
+    /** The chat window closed: the heads go back to where they were. */
+    fun chatClosed() { main.removeCallbacks(goHome); main.postDelayed(goHome, 150) }
+
+    private val goHome = Runnable {
+        if (openId == null) return@Runnable
+        openId = null
+        heads.forEach { (id, h) ->
+            val (x, y) = home[id] ?: return@forEach
+            moveTo(h, x, y)
+            h.view.animate().scaleX(1f).scaleY(1f).setDuration(200).start()
+        }
+        home.clear()
+    }
+
+    // A row along the top, right to left, newest on the right; the open chat's head is raised a little.
+    private fun lineUp() {
+        val w = resources.displayMetrics.widthPixels
+        val top = statusBarHeight() + dp(6)
+        heads.values.reversed().forEachIndexed { i, h ->
+            moveTo(h, w - dp(72) - i * dp(64), top)
+            h.view.animate().scaleX(if (h.chatId == openId) 1f else 0.86f).scaleY(if (h.chatId == openId) 1f else 0.86f).setDuration(200).start()
+        }
+    }
+
+    private fun moveTo(h: Head, x: Int, y: Int) {
+        h.moving?.cancel()
+        val fx = h.params.x; val fy = h.params.y
+        val anim = android.animation.ValueAnimator.ofFloat(0f, 1f).setDuration(260)
+        h.moving = anim
+        anim.interpolator = android.view.animation.DecelerateInterpolator(1.6f)
+        anim.addUpdateListener {
+            val f = it.animatedValue as Float
+            h.params.x = (fx + (x - fx) * f).toInt(); h.params.y = (fy + (y - fy) * f).toInt()
+            runCatching { wm.updateViewLayout(h.view, h.params) }
+        }
+        anim.start()
+    }
+
+    @SuppressLint("InternalInsetResource", "DiscouragedApi")
+    private fun statusBarHeight(): Int {
+        val id = resources.getIdentifier("status_bar_height", "dimen", "android")
+        return if (id > 0) resources.getDimensionPixelSize(id) else dp(24)
     }
 
     private fun removeHead(chatId: String) {
         heads.remove(chatId)?.let { runCatching { wm.removeView(it.view) } }
+        home.remove(chatId)
+        if (chatId == openId) minimize?.invoke()
+        else if (openId != null) lineUp()
         if (heads.isEmpty()) stopSelf()
     }
 
     override fun onDestroy() {
+        if (current === this) current = null
+        main.removeCallbacks(goHome)
         hideClose()
         heads.values.forEach { runCatching { wm.removeView(it.view) } }
         heads.clear()

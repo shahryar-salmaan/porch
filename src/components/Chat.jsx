@@ -401,25 +401,51 @@ export function ChatView({ chatId }) {
     typingChannel(chatId).channel.send({ type: 'broadcast', event: 'typing', payload: { id: me.id } });
   }
 
+  // Messages you sent that are still on their way (or didn't go): shown at once,
+  // faded with "Sending…", or "Not sent" with Retry and Delete.
+  const [outbox, setOutbox] = useState([]);
+
+  async function deliver(o) {
+    setOutbox((list) => list.map((x) => (x.id === o.id ? { ...x, failed: false } : x)));
+    try {
+      let row;
+      if (o.voice) {
+        const audio_url = await uploadVoice(me.id, o.voice.blob);
+        row = { chat_id: chatId, sender_id: me.id, body: '', audio_url, audio_ms: Math.round(o.voice.ms), reply_to: o.reply_to };
+      } else {
+        const image_url = o.file ? await uploadPhoto(me.id, o.file) : null;
+        row = { chat_id: chatId, sender_id: me.id, body: o.body, image_url, reply_to: o.reply_to };
+      }
+      const { data, error } = await supabase.from('messages').insert(row).select().single();
+      if (error) throw error;
+      setOutbox((list) => list.filter((x) => x.id !== o.id));
+      setMessages((list) => (list.some((m) => m.id === data.id) ? list : [...list, data].sort((a, b) => a.id - b.id)));
+    } catch (err) {
+      console.error('[Porch]', err);
+      setOutbox((list) => list.map((x) => (x.id === o.id ? { ...x, failed: true } : x)));
+    }
+  }
+
   async function send({ body, file, voice }) {
-    if (voice) {
-      const audio_url = await uploadVoice(me.id, voice.blob);
-      const { error } = await supabase.from('messages').insert({ chat_id: chatId, sender_id: me.id, body: '', audio_url, audio_ms: Math.round(voice.ms) });
-      if (error) return showError(error, /audio|column/.test(error.message) ? t('needUpdate005') : null);
-      return;
-    }
     if (editing) {
-      const { error } = await supabase.from('messages').update({ body }).eq('id', editing.id);
-      if (error) return showError(error);
+      // change it on screen at once; put it back if saving fails
+      const before = editing;
       setEditing(null);
+      setMessages((list) => list.map((m) => (m.id === before.id ? { ...m, body, edited_at: new Date().toISOString() } : m)));
+      const { error } = await supabase.from('messages').update({ body }).eq('id', before.id);
+      if (error) {
+        setMessages((list) => list.map((m) => (m.id === before.id ? before : m)));
+        showError(error);
+      }
       return;
     }
-    const image_url = file ? await uploadPhoto(me.id, file) : null;
-    const { error } = await supabase
-      .from('messages')
-      .insert({ chat_id: chatId, sender_id: me.id, body, image_url, reply_to: replyTo?.id || null });
-    if (error) return showError(error, /row-level security/.test(error.message) ? t('cantSend') : null);
+    const o = {
+      id: `tmp${Date.now()}${Math.random().toString(36).slice(2, 6)}`, body: body || '', file, voice,
+      preview: file ? URL.createObjectURL(file) : null, reply_to: replyTo?.id || null, created_at: new Date().toISOString(),
+    };
     setReplyTo(null);
+    setOutbox((list) => [...list, o]);
+    deliver(o);
   }
 
   async function act(action, m) {
@@ -451,7 +477,13 @@ export function ChatView({ chatId }) {
     .filter(Boolean);
 
   const title = chat.kind === 'group' ? chat.name : other?.display_name || t('deletedUser');
-  const shown = messages.filter((m) => m.id > (mine?.cleared_id || 0));
+  const shown = [
+    ...messages.filter((m) => m.id > (mine?.cleared_id || 0)),
+    ...outbox.map((o) => ({
+      id: o.id, sender_id: me.id, body: o.voice ? `🎤 ${t('voiceMessage')}` : o.body, image_url: o.preview,
+      reply_to: o.reply_to, created_at: o.created_at, sending: !o.failed, failed: o.failed,
+    })),
+  ];
 
   return (
     <div className="chat">
@@ -522,6 +554,8 @@ export function ChatView({ chatId }) {
                 reacts={reactions[m.id]}
                 meId={me.id}
                 onReact={(emoji) => react(m, emoji)}
+                onRetry={() => { const o = outbox.find((x) => x.id === m.id); if (o) deliver(o); }}
+                onDiscard={() => setOutbox((list) => list.filter((x) => x.id !== m.id))}
               />
               {seenAt[m.id] && (
                 <div className={`seen-by ${fromMe ? 'mine' : ''}`}>
@@ -598,7 +632,7 @@ function chatTimeLabel(iso, t) {
   return d.toLocaleDateString([], { day: 'numeric', month: 'short', year: d.getFullYear() === today.getFullYear() ? undefined : 'numeric' }) + ` ${time}`;
 }
 
-function Message({ m, fromMe, sender, showSender, showAvatar, first, last, replied, repliedSender, members, onAction, reacts, meId, onReact }) {
+function Message({ m, fromMe, sender, showSender, showAvatar, first, last, replied, repliedSender, members, onAction, reacts, meId, onReact, onRetry, onDiscard }) {
   const t = useT();
   const [menu, setMenu] = useState(false);
   const menuRef = useDismiss(menu, useCallback(() => setMenu(false), []));
@@ -609,7 +643,7 @@ function Message({ m, fromMe, sender, showSender, showAvatar, first, last, repli
   for (const r of reacts || []) (groups[r.emoji] ||= []).push(members[r.profile_id]?.profile?.display_name || '');
 
   return (
-    <div className={`msg-row ${fromMe ? 'mine' : ''} ${first ? 'first' : ''} ${last ? 'last' : ''}`}>
+    <div className={`msg-row ${fromMe ? 'mine' : ''} ${first ? 'first' : ''} ${last ? 'last' : ''} ${m.sending ? 'is-sending' : ''}`}>
       {!fromMe && <span className="msg-avatar">{showAvatar && sender ? <a href={`#/u/${encodeURIComponent(sender.username)}`}><Avatar profile={sender} size={28} /></a> : null}</span>}
       <div className="msg-col" ref={menuRef}>
         {showSender && (
@@ -620,7 +654,7 @@ function Message({ m, fromMe, sender, showSender, showAvatar, first, last, repli
         <div
           className={`bubble ${deleted ? 'deleted' : ''} ${!m.body && m.image_url && !replied ? 'photo-only' : ''}`}
           title={new Date(m.created_at).toLocaleString([], { weekday: 'short', hour: 'numeric', minute: '2-digit' })}
-          onClick={() => !deleted && setMenu(!menu)}
+          onClick={() => !deleted && !m.sending && !m.failed && setMenu(!menu)}
         >
           {replied && (
             <div className="quote">
@@ -646,6 +680,14 @@ function Message({ m, fromMe, sender, showSender, showAvatar, first, last, repli
           )}
           {!menu && m.edited_at && !deleted && <span className="msg-time">{t('edited')}</span>}
         </div>
+        {m.sending && <span className="msg-status">{t('sending')}</span>}
+        {m.failed && (
+          <span className="msg-status failed">
+            <Icon name="info" size={13} /> {t('notSent')}
+            <button type="button" className="link-btn" onClick={onRetry}>{t('retry')}</button>
+            <button type="button" className="link-btn muted" onClick={onDiscard}>{t('delete')}</button>
+          </span>
+        )}
         {!deleted && Object.keys(groups).length > 0 && (
           <div className="msg-reacts">
             {Object.entries(groups).map(([e, names]) => (
@@ -695,14 +737,7 @@ function Composer({ members, replyTo, replySender, editing, onCancel, onTyping, 
   async function finishVoice(keep) {
     const clip = await voice.stop(keep);
     if (!clip || clip.ms < 600) return;
-    setBusy(true);
-    try {
-      await onSend({ voice: clip });
-    } catch (err) {
-      showError(err);
-    } finally {
-      setBusy(false);
-    }
+    onSend({ voice: clip });
   }
 
   useEffect(() => {
@@ -723,17 +758,11 @@ function Composer({ members, replyTo, replySender, editing, onCancel, onTyping, 
   async function submit(e) {
     e?.preventDefault();
     const body = text.trim();
-    if ((!body && !file) || busy) return;
-    setBusy(true);
-    try {
-      await onSend({ body, file });
-      setText('');
-      setFile(null);
-    } catch (err) {
-      showError(err);
-    } finally {
-      setBusy(false);
-    }
+    if (!body && !file) return;
+    // clear the box at once: the message shows in the chat as "Sending…"
+    setText('');
+    setFile(null);
+    onSend({ body, file });
   }
 
   return (
