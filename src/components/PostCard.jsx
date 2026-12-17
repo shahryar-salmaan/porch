@@ -89,15 +89,20 @@ export default function PostCard({ post, badges, onChanged, startOpen = false, r
         </ProfileLink>
         <div className="grow">
           <div className="post-head">
-            <ProfileLink profile={post.author}>
-              <strong>{post.author.display_name}</strong>
-            </ProfileLink>
-            <NameBadges profile={post.author} />
-            <BadgeIcons badges={badges} />
-            <span className="muted small">
-              @{post.author.username} · {t.ago(post.created_at)} ·{' '}
-              <span className="aud" title={post.audience === 'friends' ? t('aud_friends') : t('aud_public')}><Icon name={post.audience === 'friends' ? 'friends' : 'globe'} size={13} /></span>
-            </span>
+            <div className="post-who">
+              <div className="name-line">
+                <ProfileLink profile={post.author}>
+                  <strong>{post.author.display_name}</strong>
+                </ProfileLink>
+                <NameBadges profile={post.author} />
+                <BadgeIcons badges={badges} />
+              </div>
+              <div className="meta-line muted small">
+                <ProfileLink profile={post.author}><span className="handle">@{post.author.username}</span></ProfileLink>
+                <span>· {t.ago(post.created_at)} ·</span>
+                <span className="aud" title={post.audience === 'friends' ? t('aud_friends') : t('aud_public')}><Icon name={post.audience === 'friends' ? 'friends' : 'globe'} size={13} /></span>
+              </div>
+            </div>
             <div className="menu-wrap">
               <button className="icon-btn" aria-label={t('postOptions')} onClick={() => setMenu(!menu)}><Icon name="more" size={20} /></button>
               {menu && (
@@ -109,7 +114,7 @@ export default function PostCard({ post, badges, onChanged, startOpen = false, r
               )}
             </div>
           </div>
-          {post.body && <p className="post-body"><MentionText text={post.body} /></p>}
+          {post.body && <PostBody text={post.body} />}
           {post.image_url && <img className="post-img" src={post.image_url} alt="" loading="lazy" />}
           <div className="post-actions">
             <button className={`action ${liked ? 'liked' : ''}`} onClick={toggleLike} aria-label={t('like')}>
@@ -214,5 +219,20 @@ function Comments({ postId, postAuthor, onChanged }) {
         <button className="btn small primary" disabled={!text.trim() || busy}>{t('send')}</button>
       </form>
     </div>
+  );
+}
+
+// Long posts are cut short with "Show more", like Facebook.
+const SHORT = 420;
+function PostBody({ text }) {
+  const t = useT();
+  const [full, setFull] = useState(false);
+  const long = text.length > SHORT + 80 || text.split('\n').length > 9;
+  if (!long || full) return <p className="post-body"><MentionText text={text} /></p>;
+  const cut = text.split('\n').slice(0, 8).join('\n').slice(0, SHORT).replace(/\s+\S*$/, '');
+  return (
+    <p className="post-body">
+      <MentionText text={cut} />… <button type="button" className="link-btn" onClick={() => setFull(true)}>{t('showMore')}</button>
+    </p>
   );
 }

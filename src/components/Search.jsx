@@ -105,8 +105,7 @@ export default function Search({ initial = '' }) {
                 ? <Avatar profile={{ id: r.extra?.author_id, display_name: r.title, avatar_url: r.extra?.avatar_url }} size={40} />
                 : <Avatar profile={{ display_name: r.title, avatar_url: r.image_url }} size={40} />}
               <div className="grow">
-                <div>
-                  <span className="pill">{t(`sr_${r.kind}`)}</span>
+                <div className="ellipsis">
                   <strong>{r.title}</strong> <NameBadges profile={{ verified: r.verified, is_bot: r.extra?.is_bot }} />
                   <span className="muted small"> {r.kind === 'group' ? (r.subtitle === 'private' ? t('privateGroup') : t('publicGroup')) : r.subtitle}</span>
                 </div>
@@ -114,6 +113,7 @@ export default function Search({ initial = '' }) {
                 {r.body && <div className="small clamp-2">{r.body}</div>}
                 {r.kind === 'post' && r.created_at && <div className="muted small">{t.ago(r.created_at)}</div>}
               </div>
+              <span className="kind-tag">{t(`sr_${r.kind}`)}</span>
             </a>
           ))}
           {more && <button className="btn wide" disabled={busy} onClick={loadMore}>{busy ? t('loading') : t('loadMore')}</button>}

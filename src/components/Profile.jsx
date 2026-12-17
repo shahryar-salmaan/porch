@@ -1,4 +1,5 @@
 import { useCallback, useEffect, useState } from 'react';
+import { Composer } from './Feed.jsx';
 import { Icon } from './Icons.jsx';
 import { supabase } from '../supabase.js';
 import { useApp } from '../lib/live.js';
@@ -10,7 +11,7 @@ import { PostList } from './Feed.jsx';
 import { About, AboutEditor } from './ProfileAbout.jsx';
 import { UsernameHint, USERNAME_PATTERN, cleanUsername } from './UsernameHint.jsx';
 import { PageAdmins } from './Pages.jsx';
-import { ask, showError } from '../lib/feedback.jsx';
+import { ask, showError, toast } from '../lib/feedback.jsx';
 
 export default function Profile({ username }) {
   const [friendBusy, setFriendBusy] = useState(false);
@@ -138,17 +139,16 @@ export default function Profile({ username }) {
               </>
             )}
             {!isMe && relation === 'friends' && (
-              <button
-                className="btn"
-                disabled={friendBusy}
-                onClick={async () => (await ask(t('confirmRemoveFriend'))) && act(() => removeFriendship(me.id, profile.id))}
-              >
-                {t('friendsRemove')}
-              </button>
+              <span className="btn static"><Icon name="friends" size={18} /> {t('friendsWord')}</span>
             )}
-            {!isMe && (
-              <button className="btn ghost danger" onClick={toggleBlock}>{blocked ? t('unblock') : t('block')}</button>
-            )}
+            <ProfileMenu
+              profile={profile}
+              isMe={isMe}
+              blocked={blocked}
+              friends={relation === 'friends'}
+              onUnfriend={async () => (await ask(t('confirmRemoveFriend'))) && act(() => removeFriendship(me.id, profile.id))}
+              onBlock={toggleBlock}
+            />
           </div>
         </div>
       </div>
@@ -159,6 +159,7 @@ export default function Profile({ username }) {
       {!blocked && <About profileId={profile.id} />}
       {isAdmin && !isMe && <AdminTools profile={profile} onChanged={load} />}
 
+      {isMe && !editing && <Composer />}
       <h3 className="section-title">{isMe ? t('yourPosts') : t('posts')}</h3>
       {blocked ? <p className="muted center">{t('youBlocked')}</p> : <PostList authorId={profile.id} />}
     </>
@@ -296,5 +297,40 @@ function AdminTools({ profile, onChanged }) {
       </div>
       {banned && <p className="error small">{t('isBanned')}</p>}
     </section>
+  );
+}
+
+// The "⋯" next to the profile buttons: share link, report, unfriend, block.
+function ProfileMenu({ profile, isMe, blocked, friends, onUnfriend, onBlock }) {
+  const t = useT();
+  const { me } = useApp();
+  const [open, setOpen] = useState(false);
+  const link = `${window.location.origin}/#/u/${encodeURIComponent(profile.username)}`;
+  async function share() {
+    setOpen(false);
+    try {
+      if (navigator.share) await navigator.share({ title: profile.display_name, url: link });
+      else { await navigator.clipboard.writeText(link); toast(t('linkCopied')); }
+    } catch { /* closed the share sheet */ }
+  }
+  async function report() {
+    setOpen(false);
+    const reason = window.prompt(t('reportPrompt'));
+    if (reason === null) return;
+    const { error } = await supabase.from('reports').insert({ reporter: me.id, profile_id: profile.id, reason: reason.slice(0, 300) });
+    (error ? showError(error) : toast(t('reportThanks')));
+  }
+  return (
+    <div className="menu-wrap profile-more">
+      <button className="btn icon-only" aria-label={t('moreOptions')} onClick={() => setOpen(!open)}><Icon name="more" size={20} /></button>
+      {open && (
+        <div className="menu" onMouseLeave={() => setOpen(false)}>
+          <button onClick={share}><Icon name="link" size={18} /> {t('shareProfile')}</button>
+          {!isMe && friends && <button onClick={() => { setOpen(false); onUnfriend(); }}><Icon name="friends" size={18} /> {t('unfriend')}</button>}
+          {!isMe && <button onClick={report}><Icon name="flag" size={18} /> {t('reportProfile')}</button>}
+          {!isMe && <button className="danger-text" onClick={() => { setOpen(false); onBlock(); }}><Icon name="close" size={18} /> {blocked ? t('unblock') : t('block')}</button>}
+        </div>
+      )}
+    </div>
   );
 }
