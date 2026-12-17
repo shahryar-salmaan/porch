@@ -2,6 +2,7 @@ import { Component, useCallback, useEffect, useMemo, useState } from 'react';
 import { supabase, isConfigured } from './supabase.js';
 import { APP } from './config.js';
 import { AppContext, useLiveVersion, usePresence } from './lib/live.js';
+import { useBrowserNotifications } from './lib/browserNotify.js';
 import { fetchFriendships, friendlyError } from './lib/util.js';
 import { translate, useT } from './lib/i18n.jsx';
 import Auth, { NewPassword } from './components/Auth.jsx';
@@ -122,6 +123,13 @@ function SignedIn({ accountId }) {
   const can = useCallback((perm) => staff.permissions.includes(perm), [staff]);
   const isAdmin = staff.role === 'owner' || staff.role === 'admin';
   const presence = usePresence(me);
+  useBrowserNotifications(me);
+  // Unread counts in the browser tab title, like "(3) Porch".
+  useEffect(() => {
+    const n = (unread || 0) + (chatUnread || 0);
+    const base = document.title.replace(/^\(\d+\+?\) /, '');
+    document.title = n > 0 ? `(${n > 99 ? '99+' : n}) ${base}` : base;
+  }, [unread, chatUnread]);
   const myId = me?.id;
 
   const refreshMe = useCallback(async () => {

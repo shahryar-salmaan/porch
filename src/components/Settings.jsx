@@ -1,4 +1,5 @@
 import { useEffect, useState } from 'react';
+import { browserNotifyOn, browserNotifySupported, setBrowserNotify } from '../lib/browserNotify.js';
 import { supabase } from '../supabase.js';
 import { useApp } from '../lib/live.js';
 import { LangSwitch, useT } from '../lib/i18n.jsx';
@@ -172,6 +173,26 @@ const PREFS = [
 ];
 
 // What this profile is told about (in the app and as push on Android).
+function BrowserNotifyToggle() {
+  const t = useT();
+  const [on, setOn] = useState(browserNotifyOn());
+  if (!browserNotifySupported()) return null;
+  return (
+    <label className="toggle">
+      <input
+        type="checkbox"
+        checked={on}
+        onChange={async (e) => {
+          const ok = await setBrowserNotify(e.target.checked);
+          setOn(ok);
+          if (e.target.checked && !ok) toast(t('np_browser_blocked'));
+        }}
+      />
+      <span><strong>{t('np_browser')}</strong><span className="muted small"> · {t('np_browser_hint')}</span></span>
+    </label>
+  );
+}
+
 function NotificationPrefsSection() {
   const { me } = useApp();
   const t = useT();
@@ -193,6 +214,7 @@ function NotificationPrefsSection() {
     <section className="card form">
       <h3>{t('set_notifications')}</h3>
       <p className="small muted">{t('np_help', { name: me.display_name })}</p>
+      <BrowserNotifyToggle />
       <label className="toggle">
         <input type="checkbox" checked={prefs.push_enabled} onChange={(e) => change('push_enabled', e.target.checked)} />
         <span><strong>{t('np_push')}</strong><span className="muted small"> · {t('np_push_hint')}</span></span>
