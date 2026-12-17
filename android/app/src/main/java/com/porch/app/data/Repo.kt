@@ -15,6 +15,7 @@ import kotlinx.serialization.json.put
 import kotlinx.serialization.json.putJsonArray
 import kotlinx.serialization.json.add
 import kotlinx.serialization.json.jsonPrimitive
+import kotlinx.serialization.json.longOrNull
 import kotlinx.serialization.json.JsonNull
 import kotlinx.serialization.json.JsonPrimitive
 
@@ -525,6 +526,46 @@ object Repo {
             filter { eq("chat_id", chatId); eq("profile_id", me); lt("last_read_id", lastId) }
         }
     }
+
+    // ------------------------------------------------------------------ stories
+
+    /** Stories you may see (the database decides), grouped by person: yours first, then unseen ones. */
+    suspend fun storyGroups(me: String): List<StoryGroup> {
+        val stories = db.from("stories").select(
+            Columns.raw("id, profile_id, image_url, text_body, bg, audience, created_at, author:profiles!stories_profile_id_fkey($MINI)"),
+        ) {
+            filter { gt("expires_at", java.time.Instant.now().toString()) }
+            order("created_at", Order.ASCENDING)
+            limit(300)
+        }.decodeList<Story>()
+        val seen = db.from("story_views").select(Columns.raw("story_id")) { filter { eq("viewer", me) } }
+            .decodeList<JsonObject>().mapNotNull { it["story_id"]?.jsonPrimitive?.longOrNull }.toSet()
+        val groups = stories.filter { it.author != null }.groupBy { it.profileId }
+            .map { (pid, list) -> StoryGroup(list.first().author!!, list, if (pid == me) list.map { it.id }.toSet() else seen) }
+        val mine = groups.firstOrNull { it.profile.id == me }
+        val others = groups.filter { it.profile.id != me }
+            .sortedWith(compareByDescending<StoryGroup> { it.unseen }.thenByDescending { it.stories.last().createdAt })
+        return listOfNotNull(mine) + others
+    }
+
+    suspend fun markStorySeen(storyId: Long, me: String) {
+        runCatching { db.from("story_views").insert(buildJsonObject { put("story_id", storyId); put("viewer", me) }) }
+    }
+
+    suspend fun storyViewers(storyId: Long): List<StoryView> =
+        db.from("story_views").select(Columns.raw("viewed_at, viewer:profiles!story_views_viewer_fkey($MINI)")) {
+            filter { eq("story_id", storyId) }
+            order("viewed_at", Order.DESCENDING)
+        }.decodeList()
+
+    suspend fun postStory(me: String, imageUrl: String?, text: String, bg: String, audience: String) {
+        db.from("stories").insert(buildJsonObject {
+            put("profile_id", me); put("image_url", imageUrl); put("text_body", text.trim().take(200))
+            put("bg", bg); put("audience", audience)
+        })
+    }
+
+    suspend fun deleteStory(id: Long) { db.from("stories").delete { filter { eq("id", id) } } }
 
     suspend fun startDirectChat(other: String): String = rpcText("start_direct_chat", buildJsonObject { put("p_other", other) })
 

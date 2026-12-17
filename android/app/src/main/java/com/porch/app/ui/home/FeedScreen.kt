@@ -283,6 +283,8 @@ fun FeedScreen(onOpenProfile: (String) -> Unit, onOpenPost: (Long) -> Unit, onCo
                     state = listState,
                     header = {
                         if (me != null) {
+                            StoriesRow(onOpenProfile)
+                            HorizontalDivider(thickness = 0.5.dp, color = MaterialTheme.colorScheme.outlineVariant)
                             // Threads-style: your picture and a quiet prompt, no grey box.
                             Row(
                                 Modifier.fillMaxWidth().clickable(onClick = onCompose).padding(horizontal = Space.lg, vertical = Space.md),

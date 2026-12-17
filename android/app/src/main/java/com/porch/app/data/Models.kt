@@ -346,3 +346,27 @@ data class BotRow(
 
 @Serializable
 data class BanInfo(val reason: String = "", val until: String? = null)
+
+/** A photo or a line of text that disappears after 24 hours. */
+@Serializable
+data class Story(
+    val id: Long,
+    @SerialName("profile_id") val profileId: String,
+    @SerialName("image_url") val imageUrl: String? = null,
+    @SerialName("text_body") val textBody: String = "",
+    val bg: String = "#d9692b",
+    val audience: String = "friends",
+    @SerialName("created_at") val createdAt: String = "",
+    val author: MiniProfile? = null,
+)
+
+@Serializable
+data class StoryView(
+    @SerialName("viewed_at") val viewedAt: String = "",
+    val viewer: MiniProfile? = null,
+)
+
+/** One person's stories, oldest first, for the row at the top of the feed. */
+data class StoryGroup(val profile: MiniProfile, val stories: List<Story>, val seen: Set<Long>) {
+    val unseen: Boolean get() = stories.any { it.id !in seen }
+}
