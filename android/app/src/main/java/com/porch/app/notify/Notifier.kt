@@ -234,7 +234,8 @@ object Notifier {
             PendingIntent.FLAG_UPDATE_CURRENT or PendingIntent.FLAG_MUTABLE,
         )
         val bubble = NotificationCompat.BubbleMetadata.Builder(bubbleIntent, icon)
-            .setDesiredHeight(640)
+            // As tall as the phone allows: Android trims it to the space it has.
+            .setDesiredHeight(context.resources.configuration.screenHeightDp.coerceAtLeast(640))
             .setSuppressNotification(false)
             .setAutoExpandBubble(false)
             .build()

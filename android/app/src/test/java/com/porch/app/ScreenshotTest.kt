@@ -3,6 +3,9 @@ package com.porch.app
 import androidx.compose.foundation.layout.Column
 import androidx.compose.ui.Modifier
 import androidx.compose.foundation.layout.fillMaxWidth
+import androidx.compose.foundation.layout.fillMaxSize
+import androidx.compose.foundation.background
+import com.github.takahirom.roborazzi.captureRoboImage
 import androidx.compose.foundation.layout.padding
 import androidx.compose.ui.unit.dp
 import com.porch.app.ui.components.PostCard
@@ -96,6 +99,16 @@ class ScreenshotTest {
     @Test fun editProfile() = shot("editProfile") { com.porch.app.ui.profile.EditProfileScreen({}) }
 
     @Test fun createGroup() = shot("createGroup") { com.porch.app.ui.profile.CreateGroupScreen({}, {}) }
+
+    @Test fun floatingChat() = captureRoboImage("build/shots/floatingChat.png") {
+        com.porch.app.ui.theme.PorchTheme(theme = "light") {
+            androidx.compose.foundation.layout.Box(Modifier.fillMaxSize().background(androidx.compose.ui.graphics.Color(0xFF3D5A80))) {
+                FloatingChatFrame(androidx.compose.animation.core.MutableTransitionState(true), {}) {
+                    androidx.compose.material3.Text("Chat goes here", Modifier.padding(24.dp))
+                }
+            }
+        }
+    }
 
     @Test fun auth() = shot("auth") { com.porch.app.ui.auth.AuthScreen() }
 
