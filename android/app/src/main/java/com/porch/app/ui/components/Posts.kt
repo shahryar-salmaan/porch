@@ -1,5 +1,18 @@
 package com.porch.app.ui.components
 
+import androidx.compose.animation.Crossfade
+import androidx.compose.animation.core.Animatable
+import androidx.compose.animation.core.Spring
+import androidx.compose.animation.core.spring
+import androidx.compose.animation.core.tween
+import androidx.compose.foundation.interaction.MutableInteractionSource
+import androidx.compose.foundation.layout.offset
+import androidx.compose.material.icons.automirrored.outlined.Send
+import androidx.compose.material.icons.outlined.ChatBubbleOutline
+import androidx.compose.material.icons.outlined.Repeat
+import androidx.compose.ui.graphics.graphicsLayer
+import androidx.compose.ui.platform.LocalContext
+import kotlinx.coroutines.delay
 import androidx.compose.foundation.BorderStroke
 import androidx.compose.foundation.ExperimentalFoundationApi
 import androidx.compose.foundation.background
@@ -274,6 +287,8 @@ fun PostCard(
     var repostMenu by remember { mutableStateOf(false) }
     var showReactions by remember { mutableStateOf(false) }
     var more by remember(post.id) { mutableStateOf(expanded) }
+    var pop by remember { mutableStateOf(0) }
+    val context = LocalContext.current
     var confirmDelete by remember { mutableStateOf(false) }
     var reporting by remember { mutableStateOf(false) }
     val mine = post.authorId == me.id
@@ -346,6 +361,10 @@ fun PostCard(
                         Icon(Icons.Filled.MoreHoriz, contentDescription = "More options", tint = MaterialTheme.colorScheme.onSurfaceVariant)
                     }
                     DropdownMenu(expanded = menu, onDismissRequest = { menu = false }) {
+                        if (likes > 0) {
+                            DropdownMenuItem(text = { Text("See reactions") }, leadingIcon = { Icon(Icons.Outlined.FavoriteBorder, null) },
+                                onClick = { menu = false; showReactions = true })
+                        }
                         if (mine) {
                             if (post.communityId == null) {
                                 Text("Who can see this", style = MaterialTheme.typography.labelMedium,
@@ -402,69 +421,68 @@ fun PostCard(
                 QuotedPost(q, onOpenPost)
             }
             Spacer(Modifier.height(Space.xs))
-            Row(verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(Space.xs)) {
-                // Tap: like (or take your reaction away). Hold: choose a reaction.
+            // Threads-style row: each action is one round touch area with its count beside it.
+            Row(Modifier.offset(x = (-10).dp), verticalAlignment = Alignment.CenterVertically) {
+                // Tap: love (or take your reaction away). Hold: choose another reaction.
                 Box {
-                    Box(
-                        Modifier.size(44.dp).clip(CircleShape).combinedClickable(
-                            onClick = { react(if (reaction == null) "love" else null) },
-                            onLongClick = { haptics.performHapticFeedback(HapticFeedbackType.LongPress); picker = true },
-                            onLongClickLabel = "Choose a reaction",
-                        ),
-                        contentAlignment = Alignment.Center,
+                    ActionPill(
+                        onClick = {
+                            val next = if (reaction == null) "love" else null
+                            if (next != null) { haptics.performHapticFeedback(HapticFeedbackType.LongPress); pop++ }
+                            react(next)
+                        },
+                        label = if (reaction == null) "Love" else "Remove reaction",
+                        count = likes,
+                        onLongClick = { haptics.performHapticFeedback(HapticFeedbackType.LongPress); picker = true },
+                        longClickLabel = "Choose a reaction",
+                        pop = pop,
                     ) {
-                        when (reaction) {
-                            null -> Icon(Icons.Outlined.FavoriteBorder, "Love (hold for more)", tint = MaterialTheme.colorScheme.onSurface)
-                            "love" -> Icon(Icons.Filled.Favorite, "Remove love", tint = LikeRed)
-                            else -> Text(reactionEmoji(reaction), fontSize = 21.sp)
+                        Crossfade(reaction, animationSpec = tween(150), label = "reaction") { r ->
+                            when (r) {
+                                null -> Icon(Icons.Outlined.FavoriteBorder, null, Modifier.size(22.dp))
+                                "love" -> Icon(Icons.Filled.Favorite, null, Modifier.size(22.dp), tint = LikeRed)
+                                else -> Text(reactionEmoji(r), fontSize = 18.sp)
+                            }
                         }
                     }
                     DropdownMenu(expanded = picker, onDismissRequest = { picker = false }, shape = RoundedCornerShape(28.dp)) {
                         Row(Modifier.padding(horizontal = Space.sm)) {
-                            REACTIONS.forEach { (key, emoji) ->
+                            REACTIONS.forEachIndexed { i, (key, emoji) ->
+                                // each emoji pops in a moment after the one before
+                                val appear = remember { Animatable(0f) }
+                                LaunchedEffect(Unit) { delay(i * 35L); appear.animateTo(1f, spring(dampingRatio = 0.45f, stiffness = Spring.StiffnessMediumLow)) }
+                                val src = remember { MutableInteractionSource() }
+                                val press = pressedScale(src, 1.25f)
                                 Box(
-                                    Modifier.size(44.dp).clip(CircleShape)
+                                    Modifier.size(48.dp).graphicsLayer { scaleX = appear.value * press; scaleY = appear.value * press; alpha = appear.value.coerceIn(0f, 1f) }
+                                        .clip(CircleShape)
                                         .background(if (reaction == key) MaterialTheme.colorScheme.surfaceContainerHighest else Color.Transparent)
-                                        .clickable { picker = false; react(if (reaction == key) null else key) }
+                                        .clickable(interactionSource = src, indication = null) {
+                                            picker = false
+                                            val next = if (reaction == key) null else key
+                                            if (next != null) pop++
+                                            react(next)
+                                        }
                                         .semantics { contentDescription = reactionName(key) },
                                     contentAlignment = Alignment.Center,
-                                ) { Text(emoji, fontSize = 24.sp) }
+                                ) { Text(emoji, fontSize = 26.sp) }
                             }
                         }
                     }
                 }
-                if (likes > 0) {
-                    Row(
-                        Modifier.clip(RoundedCornerShape(12.dp)).clickable { showReactions = true }.padding(horizontal = 4.dp, vertical = 6.dp),
-                        verticalAlignment = Alignment.CenterVertically,
-                    ) {
-                        // small emojis only when there's more than plain hearts
-                        val tops = post.topReactions.map { if (it == "like") "love" else it }.distinct().ifEmpty { listOfNotNull(reaction) }
-                            .let { l -> if (l.all { it == "love" }) emptyList() else l }
-                        tops.take(3).forEach { Text(reactionEmoji(it), fontSize = 13.sp) }
-                        if (tops.isNotEmpty()) Spacer(Modifier.width(3.dp))
-                        Text("$likes", style = MaterialTheme.typography.labelLarge)
-                    }
+                ActionPill(onClick = { onOpenPost(post.id) }, label = "Comments", count = post.commentCount) {
+                    Icon(Icons.Outlined.ChatBubbleOutline, null, Modifier.size(21.dp))
                 }
-                Spacer(Modifier.width(Space.sm))
-                IconButton(onClick = { onOpenPost(post.id) }) {
-                    Icon(Icons.AutoMirrored.Outlined.Comment, contentDescription = "Comments", tint = MaterialTheme.colorScheme.onSurface)
-                }
-                if (post.commentCount > 0) Text("${post.commentCount}", style = MaterialTheme.typography.labelLarge)
                 if (canRepost) {
-                    Spacer(Modifier.width(Space.sm))
                     Box {
-                        IconButton(onClick = { repostMenu = true }, enabled = !busy) {
-                            Icon(
-                                Icons.Filled.Repeat,
-                                contentDescription = "Repost or quote",
-                                tint = if (reposted) RepostGreen else MaterialTheme.colorScheme.onSurface,
-                            )
-                        }
+                        ActionPill(
+                            onClick = { repostMenu = true }, label = "Repost or quote", count = reposts, enabled = !busy,
+                            tint = if (reposted) RepostGreen else MaterialTheme.colorScheme.onSurface,
+                        ) { Icon(Icons.Outlined.Repeat, null, Modifier.size(22.dp)) }
                         DropdownMenu(expanded = repostMenu, onDismissRequest = { repostMenu = false }) {
                             DropdownMenuItem(
                                 text = { Text(if (reposted) "Undo repost" else "Repost") },
-                                leadingIcon = { Icon(Icons.Filled.Repeat, null) },
+                                leadingIcon = { Icon(Icons.Outlined.Repeat, null) },
                                 onClick = {
                                     repostMenu = false
                                     val want = !reposted
@@ -488,7 +506,20 @@ fun PostCard(
                             )
                         }
                     }
-                    if (reposts > 0) Text("$reposts", style = MaterialTheme.typography.labelLarge)
+                }
+                if (post.audience == "public") {
+                    ActionPill(onClick = { sharePost(context, post.id, post.body) }, label = "Share", count = 0) {
+                        Icon(Icons.AutoMirrored.Outlined.Send, null, Modifier.size(20.dp))
+                    }
+                }
+                // Other reactions than hearts: tap the little faces to see who reacted.
+                val tops = post.topReactions.map { if (it == "like") "love" else it }.distinct().filter { it != "love" }
+                if (likes > 0 && tops.isNotEmpty()) {
+                    Spacer(Modifier.weight(1f))
+                    Row(
+                        Modifier.clip(RoundedCornerShape(50)).clickable { showReactions = true }.padding(horizontal = 8.dp, vertical = 8.dp),
+                        horizontalArrangement = Arrangement.spacedBy((-4).dp),
+                    ) { tops.take(3).forEach { Text(reactionEmoji(it), fontSize = 14.sp) } }
                 }
             }
         }

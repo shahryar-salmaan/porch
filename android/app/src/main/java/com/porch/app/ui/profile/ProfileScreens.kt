@@ -4,6 +4,7 @@ import android.content.Intent
 import androidx.compose.foundation.layout.heightIn
 import androidx.compose.material.icons.outlined.Flag
 import androidx.compose.material.icons.outlined.Share
+import com.porch.app.ui.components.PorchTopBar
 import com.porch.app.BuildConfig
 import com.porch.app.data.MutualRow
 import com.porch.app.ui.components.NameLine
@@ -233,7 +234,7 @@ fun ProfileScreen(
     val p = profile
     val isMe = p?.id == me.id || me.profiles.any { it.id == p?.id }
     Scaffold(topBar = {
-        TopAppBar(
+        PorchTopBar(
             title = { Text(p?.displayName ?: "") },
             navigationIcon = { BackButton(onBack) },
             actions = {
@@ -327,9 +328,9 @@ fun MeScreen(
     LaunchedEffect(me.id, status) { counts = runCatching { Repo.followCounts(me.id) }.getOrNull() }
     val p = me.active
     Scaffold(topBar = {
-        TopAppBar(title = { Text("Profile") }, actions = {
+        PorchTopBar(title = { Text(p.username.ifBlank { "Profile" }) }, big = true, actions = {
             IconButton(onClick = onOpenNotifications) {
-                BadgedBox(badge = { if (unread > 0) Badge { Text("$unread") } }) { Icon(Icons.Outlined.Notifications, "Notifications") }
+                Box { Icon(Icons.Outlined.Notifications, "Notifications"); if (unread > 0) com.porch.app.ui.components.CountBadge(unread, Modifier.align(Alignment.TopEnd).offset(x = 8.dp, y = (-6).dp)) }
             }
             if (me.profiles.size > 1) IconButton(onClick = { switching = true }) { Icon(Icons.Outlined.SwapHoriz, "Switch profile") }
             IconButton(onClick = { onOpenSettings(null) }) { Icon(Icons.Outlined.Settings, "Settings") }
@@ -433,7 +434,7 @@ fun EditProfileScreen(onBack: () -> Unit) {
     }
 
     Scaffold(topBar = {
-        TopAppBar(title = { Text("Edit profile") }, navigationIcon = { BackButton(onBack) },
+        PorchTopBar(title = { Text("Edit profile") }, navigationIcon = { BackButton(onBack) },
             actions = { TextButton(onClick = { save() }, enabled = !busy && name.isNotBlank() && usernameNote == null) { Text("Save") } })
     }) { pad ->
         Column(Modifier.padding(pad).imePadding().verticalScroll(rememberScrollState())) {
@@ -482,7 +483,7 @@ fun GroupsScreen(onBack: () -> Unit, onOpenGroup: (String) -> Unit, onCreate: ()
     }
     LaunchedEffect(Unit) { load() }
     Scaffold(
-        topBar = { TopAppBar(title = { Text("Groups") }, navigationIcon = { BackButton(onBack) }) },
+        topBar = { PorchTopBar(title = { Text("Groups") }, navigationIcon = { BackButton(onBack) }) },
         floatingActionButton = { ExtendedFloatingActionButton(onClick = onCreate, icon = { Icon(Icons.Outlined.Groups, null) }, text = { Text("New group") }) },
     ) { pad ->
         Box(Modifier.padding(pad).fillMaxSize()) {
@@ -545,7 +546,7 @@ fun GroupScreen(slug: String, onBack: () -> Unit, onOpenProfile: (String) -> Uni
     val g = group
     val member = membership?.status == "member"
     Scaffold(
-        topBar = { TopAppBar(title = { Text(g?.name ?: "Group") }, navigationIcon = { BackButton(onBack) }) },
+        topBar = { PorchTopBar(title = { Text(g?.name ?: "Group") }, navigationIcon = { BackButton(onBack) }) },
         floatingActionButton = { if (member && g != null) ExtendedFloatingActionButton(onClick = { onCompose(g.id) }, icon = { Icon(Icons.Outlined.Groups, null) }, text = { Text("Post") }) },
     ) { pad ->
         Box(Modifier.padding(pad).fillMaxSize()) {
@@ -600,7 +601,7 @@ fun CreateGroupScreen(onBack: () -> Unit, onCreated: (String) -> Unit) {
     val autoSlug = name.lowercase().replace(Regex("[^a-z0-9]+"), "-").trim('-').take(30)
     val finalSlug = if (slugTouched) slug else autoSlug
     val slugOk = Regex("^[a-z0-9][a-z0-9-]{1,28}[a-z0-9]$").matches(finalSlug)
-    Scaffold(topBar = { TopAppBar(title = { Text("New group") }, navigationIcon = { BackButton(onBack) }) }) { pad ->
+    Scaffold(topBar = { PorchTopBar(title = { Text("New group") }, navigationIcon = { BackButton(onBack) }) }) { pad ->
         Column(Modifier.padding(pad).imePadding().verticalScroll(rememberScrollState()).padding(Space.lg), verticalArrangement = Arrangement.spacedBy(Space.md)) {
             OutlinedTextField(name, { name = it.take(60) }, label = { Text("Group name") }, singleLine = true, modifier = Modifier.fillMaxWidth())
             OutlinedTextField(finalSlug, { slug = it.lowercase().filter { c -> c.isLetterOrDigit() || c == '-' }.take(30); slugTouched = true },

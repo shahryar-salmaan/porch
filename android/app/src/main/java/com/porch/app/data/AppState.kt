@@ -68,6 +68,9 @@ object AppState {
 
     val me: Me? get() = (status.value as? AppStatus.SignedIn)?.me
 
+    /** Only for screenshot tests: pretend someone is signed in, without a server. */
+    fun showForTests(status: AppStatus) { _status.value = status }
+
     private var started = false
     private var liveJob: Job? = null
     private var liveChannel: RealtimeChannel? = null

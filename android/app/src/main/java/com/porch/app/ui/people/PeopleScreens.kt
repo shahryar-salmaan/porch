@@ -69,6 +69,7 @@ import androidx.compose.ui.graphics.vector.ImageVector
 import androidx.compose.ui.text.input.ImeAction
 import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.dp
+import com.porch.app.ui.components.PorchTopBar
 import com.porch.app.PorchApp
 import com.porch.app.data.AppState
 import com.porch.app.data.Errors
@@ -134,7 +135,7 @@ fun SearchScreen(onOpenProfile: (String) -> Unit, onOpenPost: (Long) -> Unit, on
         }
     }
 
-    Scaffold(topBar = { TopAppBar(title = { Text("Search") }) }) { pad ->
+    Scaffold(topBar = { PorchTopBar(title = { Text("Search") }, big = true) }) { pad ->
         Column(Modifier.padding(pad).fillMaxSize()) {
             OutlinedTextField(
                 value = query, onValueChange = { query = it.take(80) },
@@ -257,18 +258,15 @@ fun FriendsScreen(onOpenProfile: (String) -> Unit, onFindPeople: () -> Unit) {
     val friends = rows.orEmpty().filter { it.relation == "friends" }
 
     Scaffold(topBar = {
-        TopAppBar(title = { Text("Friends") }, actions = {
+        PorchTopBar(title = { Text("Friends") }, big = true, actions = {
             IconButton(onClick = onFindPeople) { Icon(Icons.Outlined.PersonAdd, "Find people") }
         })
     }) { pad ->
         Column(Modifier.padding(pad).fillMaxSize()) {
-            SecondaryTabRow(selectedTabIndex = tab) {
-                Tab(selected = tab == 0, onClick = { tab = 0 }, text = {
-                    BadgedBox(badge = { if (incoming.isNotEmpty()) Badge { Text("${incoming.size}") } }) { Text("Requests") }
-                })
-                Tab(selected = tab == 1, onClick = { tab = 1 }, text = { Text("Friends (${friends.size})") })
-                Tab(selected = tab == 2, onClick = { tab = 2 }, text = { Text("Sent") })
-            }
+            com.porch.app.ui.components.PillTabs(
+                listOf("Requests", if (friends.isEmpty()) "Friends" else "Friends · ${friends.size}", "Sent"), tab, { tab = it },
+                badges = listOf(incoming.size, 0, 0),
+            )
             PullToRefreshBox(isRefreshing = refreshing, onRefresh = { refreshing = true; scope.launch { load() } }, modifier = Modifier.fillMaxSize()) {
                 when {
                     error != null && rows == null -> ErrorState(error!!) { scope.launch { load() } }
@@ -373,7 +371,7 @@ fun NotificationsScreen(
     LaunchedEffect(version) { load() }
 
     Scaffold(topBar = {
-        TopAppBar(
+        PorchTopBar(
             title = { Text("Notifications") },
             navigationIcon = { com.porch.app.ui.components.BackButton(onBack) },
             actions = {

@@ -1,5 +1,10 @@
 package com.porch.app.ui.home
 
+import androidx.compose.material.icons.outlined.Image
+import androidx.compose.material3.TopAppBarDefaults
+import androidx.compose.ui.input.nestedscroll.nestedScroll
+import androidx.compose.ui.unit.sp
+import androidx.compose.ui.text.withStyle
 import androidx.compose.foundation.layout.size
 import androidx.compose.material.icons.outlined.EmojiEmotions
 import androidx.compose.material.icons.outlined.PersonAdd
@@ -9,6 +14,7 @@ import androidx.compose.material3.Checkbox
 import androidx.compose.material3.LocalContentColor
 import androidx.compose.material3.OutlinedTextField
 import androidx.compose.ui.text.style.TextOverflow
+import com.porch.app.ui.components.PorchTopBar
 import com.porch.app.data.FriendRow
 import com.porch.app.ui.components.AUDIENCES
 import com.porch.app.ui.components.QuotedPost
@@ -183,7 +189,7 @@ fun PostList(
             item { header() }
             when {
                 model.error != null && model.posts.isEmpty() -> item { ErrorState(model.error!!) { model.refresh() } }
-                !model.loadedOnce -> item { Loading(Modifier.fillMaxWidth().height(240.dp)) }
+                !model.loadedOnce -> items(4) { com.porch.app.ui.components.PostSkeleton() }
                 model.posts.isEmpty() -> item { EmptyState(Icons.Outlined.Article, emptyTitle, emptyText) }
             }
             items(model.posts, key = { it.id }) { p ->
@@ -211,13 +217,32 @@ fun FeedScreen(onOpenProfile: (String) -> Unit, onOpenPost: (Long) -> Unit, onCo
         if (version > 0 && listState.firstVisibleItemIndex == 0) model.refresh()
     }
     val me = AppState.me
+    val scope = rememberCoroutineScope()
+    // The top bar hides while you scroll down and comes back as soon as you scroll up.
+    val bar = TopAppBarDefaults.enterAlwaysScrollBehavior()
+    // Tapping Home again: back to the top; if already there, look for new posts.
+    LaunchedEffect(Unit) {
+        com.porch.app.ui.TabReselect.events.collect { key ->
+            if (key != com.porch.app.ui.HomeRoute) return@collect
+            if (listState.firstVisibleItemIndex == 0 && listState.firstVisibleItemScrollOffset == 0) model.refresh(pull = true)
+            else {
+                if (listState.firstVisibleItemIndex > 12) listState.scrollToItem(8)
+                listState.animateScrollToItem(0)
+                bar.state.heightOffset = 0f
+            }
+        }
+    }
     Scaffold(
+        modifier = Modifier.nestedScroll(bar.nestedScrollConnection),
         topBar = {
-            TopAppBar(title = { Text("Porch", style = MaterialTheme.typography.headlineSmall) }, actions = { topBarActions() })
+            PorchTopBar(title = { Wordmark() }, actions = { topBarActions() }, scrollBehavior = bar)
         },
         floatingActionButton = {
             androidx.compose.material3.ExtendedFloatingActionButton(
                 onClick = onCompose,
+                containerColor = MaterialTheme.colorScheme.onBackground,
+                contentColor = MaterialTheme.colorScheme.background,
+                shape = androidx.compose.foundation.shape.RoundedCornerShape(20.dp),
                 icon = { Icon(Icons.Outlined.Edit, null) },
                 text = { Text("Post") },
                 expanded = listState.firstVisibleItemIndex == 0,
@@ -225,13 +250,7 @@ fun FeedScreen(onOpenProfile: (String) -> Unit, onOpenPost: (Long) -> Unit, onCo
         },
     ) { pad ->
         Column(Modifier.padding(pad)) {
-            SecondaryTabRow(selectedTabIndex = tab) {
-                tabs.forEachIndexed { i, (_, label) ->
-                    Tab(selected = tab == i, onClick = {
-                        if (tab == i) model.refresh() else tab = i
-                    }, text = { Text(label) })
-                }
-            }
+            com.porch.app.ui.components.PillTabs(tabs.map { it.second }, tab, { i -> if (tab == i) model.refresh(pull = true) else tab = i })
             PostList(
                 model, onOpenProfile, onOpenPost,
                 emptyTitle = when (tab) { 0 -> "No posts yet"; 1 -> "Nothing from people you follow"; else -> "Nothing from friends yet" },
@@ -243,25 +262,37 @@ fun FeedScreen(onOpenProfile: (String) -> Unit, onOpenPost: (Long) -> Unit, onCo
                 state = listState,
                 header = {
                     if (me != null) {
-                        Card(
-                            onClick = onCompose,
-                            colors = CardDefaults.cardColors(containerColor = MaterialTheme.colorScheme.surfaceContainer),
-                            modifier = Modifier.fillMaxWidth().padding(Space.md),
+                        // Threads-style: your picture and a quiet prompt, no grey box.
+                        Row(
+                            Modifier.fillMaxWidth().clickable(onClick = onCompose).padding(horizontal = Space.lg, vertical = Space.md),
+                            verticalAlignment = Alignment.CenterVertically,
                         ) {
-                            Row(Modifier.padding(Space.md), verticalAlignment = Alignment.CenterVertically) {
-                                Avatar(me.active.avatarUrl, me.active.displayName, 36.dp)
-                                Spacer(Modifier.width(Space.md))
-                                Text(
-                                    "What's on your mind, ${me.active.displayName.substringBefore(' ')}?",
-                                    color = MaterialTheme.colorScheme.onSurfaceVariant,
-                                )
+                            Avatar(me.active.avatarUrl, me.active.displayName, 40.dp)
+                            Spacer(Modifier.width(Space.md))
+                            Column(Modifier.weight(1f)) {
+                                Text(me.active.displayName, style = MaterialTheme.typography.titleSmall)
+                                Text("What's new?", color = MaterialTheme.colorScheme.onSurfaceVariant, style = MaterialTheme.typography.bodyMedium)
                             }
+                            Icon(Icons.Outlined.Image, "Add a photo", tint = MaterialTheme.colorScheme.onSurfaceVariant)
                         }
+                        HorizontalDivider(thickness = 0.5.dp, color = MaterialTheme.colorScheme.outlineVariant)
                     }
                 },
             )
         }
     }
+}
+
+/** "porch." in bold, with the dot in Porch orange. */
+@Composable
+fun Wordmark() {
+    Text(
+        androidx.compose.ui.text.buildAnnotatedString {
+            append("porch")
+            withStyle(androidx.compose.ui.text.SpanStyle(color = com.porch.app.ui.theme.PorchOrange)) { append(".") }
+        },
+        style = MaterialTheme.typography.headlineSmall.copy(fontWeight = FontWeight.Black, letterSpacing = (-1.2).sp, fontSize = 27.sp),
+    )
 }
 
 /** Write a post (optionally inside a group, or quoting another post). */
@@ -311,7 +342,7 @@ fun ComposeScreen(communityId: String?, onDone: () -> Unit, quoteOf: Long? = nul
 
     Scaffold(
         topBar = {
-            TopAppBar(
+            PorchTopBar(
                 title = { Text(when { quoteOf != null -> "Quote post"; communityId != null -> "Post in group"; else -> "New post" }) },
                 navigationIcon = { IconButton(onClick = onDone) { Icon(Icons.Filled.Close, "Close") } },
                 actions = {
@@ -488,7 +519,7 @@ fun PostScreen(postId: Long, onBack: () -> Unit, onOpenProfile: (String) -> Unit
     }
     LaunchedEffect(postId, version) { load() }
 
-    Scaffold(topBar = { TopAppBar(title = { Text("Post") }, navigationIcon = { BackButton(onBack) }) }) { pad ->
+    Scaffold(topBar = { PorchTopBar(title = { Text("Post") }, navigationIcon = { BackButton(onBack) }) }) { pad ->
         Column(Modifier.padding(pad).fillMaxSize().imePadding()) {
             when {
                 error != null && post == null -> ErrorState(error!!) { scope.launch { load() } }

@@ -2,6 +2,7 @@ package com.porch.app.ui.chats
 
 import androidx.compose.foundation.layout.offset
 import androidx.compose.ui.unit.sp
+import com.porch.app.ui.components.PorchTopBar
 import com.porch.app.data.MessageReaction
 import com.porch.app.data.REACTIONS
 import com.porch.app.data.reactionEmoji
@@ -163,7 +164,7 @@ fun ChatsScreen(onOpenChat: (String) -> Unit, onNewChat: () -> Unit) {
     LaunchedEffect(version, me.id) { load() }
 
     Scaffold(
-        topBar = { TopAppBar(title = { Text("Chats") }) },
+        topBar = { PorchTopBar(title = { Text("Chats") }, big = true) },
         floatingActionButton = {
             ExtendedFloatingActionButton(onClick = onNewChat, icon = { Icon(Icons.Outlined.Edit, null) }, text = { Text("New chat") })
         },
@@ -405,7 +406,7 @@ fun ChatScreen(chatId: String, onBack: () -> Unit, onOpenProfile: (String) -> Un
 
     Scaffold(
         topBar = {
-            TopAppBar(
+            PorchTopBar(
                 navigationIcon = { if (!inBubble) BackButton(onBack) },
                 title = {
                     Row(verticalAlignment = Alignment.CenterVertically,
@@ -770,7 +771,7 @@ fun NewChatScreen(onBack: () -> Unit, onOpened: (String) -> Unit) {
         }
     }
 
-    Scaffold(topBar = { TopAppBar(title = { Text("New chat") }, navigationIcon = { BackButton(onBack) }) }) { pad ->
+    Scaffold(topBar = { PorchTopBar(title = { Text("New chat") }, navigationIcon = { BackButton(onBack) }) }) { pad ->
         Column(Modifier.padding(pad).fillMaxSize()) {
             ListItem(
                 leadingContent = { Icon(Icons.Outlined.GroupAdd, null) },
