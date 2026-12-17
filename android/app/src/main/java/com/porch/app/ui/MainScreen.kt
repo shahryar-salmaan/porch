@@ -18,6 +18,7 @@ import androidx.compose.material.icons.outlined.FavoriteBorder
 import androidx.compose.ui.unit.Dp
 import androidx.compose.ui.unit.dp
 import androidx.navigation.NavBackStackEntry
+import androidx.compose.foundation.background
 import com.porch.app.ui.components.CountBadge
 import com.porch.app.ui.components.NavTab
 import com.porch.app.ui.components.PorchTabBar
@@ -83,6 +84,7 @@ import androidx.compose.ui.text.style.TextAlign
 import androidx.navigation.NavDestination.Companion.hasRoute
 import androidx.navigation.NavGraph.Companion.findStartDestination
 import androidx.navigation.NavHostController
+import androidx.navigation.NavGraphBuilder
 import androidx.navigation.compose.NavHost
 import androidx.navigation.compose.composable
 import androidx.navigation.compose.currentBackStackEntryAsState
@@ -272,30 +274,29 @@ fun MainScreen() {
         val tabPad = TabBarHeight + 0.5.dp + WindowInsets.navigationBars.asPaddingValues().calculateBottomPadding()
         NavHost(
             nav, startDestination = HomeRoute,
-            // Material "shared axis": the old screen steps aside and fades out quickly, then the
-            // new one slides a short way in and fades up, so the two never show through each other.
+            // Like Instagram and Messenger: a new screen slides in from the right over the
+            // old one, which drifts a little to the left. Going back does the reverse: the
+            // screen slides off to the right and the page underneath is already fully there,
+            // so a back swipe (which plays this along with your finger) never shows two
+            // half-faded screens.
             enterTransition = {
                 if (initialState.isTab() && targetState.isTab()) fadeIn(tween(200, delayMillis = 60))
-                else slideInHorizontally(tween(300, easing = EaseOutCubic)) { (it * 0.08f).toInt() } +
-                    fadeIn(tween(210, delayMillis = 90, easing = LinearOutSlowInEasing))
+                else slideInHorizontally(tween(320, easing = EaseOutCubic)) { it }
             },
             exitTransition = {
                 if (initialState.isTab() && targetState.isTab()) fadeOut(tween(80))
-                else slideOutHorizontally(tween(300, easing = EaseOutCubic)) { -(it * 0.08f).toInt() } +
-                    fadeOut(tween(90, easing = FastOutLinearInEasing))
+                else slideOutHorizontally(tween(320, easing = EaseOutCubic)) { -(it * 0.25f).toInt() }
             },
             popEnterTransition = {
                 if (initialState.isTab() && targetState.isTab()) fadeIn(tween(200, delayMillis = 60))
-                else slideInHorizontally(tween(300, easing = EaseOutCubic)) { -(it * 0.08f).toInt() } +
-                    fadeIn(tween(210, delayMillis = 90, easing = LinearOutSlowInEasing))
+                else slideInHorizontally(tween(320, easing = EaseOutCubic)) { -(it * 0.25f).toInt() }
             },
             popExitTransition = {
                 if (initialState.isTab() && targetState.isTab()) fadeOut(tween(80))
-                else slideOutHorizontally(tween(300, easing = EaseOutCubic)) { (it * 0.08f).toInt() } +
-                    fadeOut(tween(90, easing = FastOutLinearInEasing))
+                else slideOutHorizontally(tween(320, easing = EaseOutCubic)) { it }
             },
         ) {
-            composable<HomeRoute> { TabPage(tabPad) {
+            page<HomeRoute> { TabPage(tabPad) {
                 FeedScreen(profile, post, onCompose = { nav.navigate(ComposeRoute()) }, topBarActions = {
                     IconButton(onClick = { nav.navigate(NotificationsRoute) }) {
                         Box {
@@ -305,37 +306,37 @@ fun MainScreen() {
                     }
                 })
             } }
-            composable<SearchRoute> { TabPage(tabPad) { SearchScreen(profile, post, group) } }
-            composable<FriendsRoute> { TabPage(tabPad) { FriendsScreen(profile, onFindPeople = { nav.goTab(SearchRoute) }) } }
-            composable<ChatsRoute> { TabPage(tabPad) { ChatsScreen(chat, onNewChat = { nav.navigate(NewChatRoute) }) } }
-            composable<MeRoute> { TabPage(tabPad) {
+            page<SearchRoute> { TabPage(tabPad) { SearchScreen(profile, post, group) } }
+            page<FriendsRoute> { TabPage(tabPad) { FriendsScreen(profile, onFindPeople = { nav.goTab(SearchRoute) }) } }
+            page<ChatsRoute> { TabPage(tabPad) { ChatsScreen(chat, onNewChat = { nav.navigate(NewChatRoute) }) } }
+            page<MeRoute> { TabPage(tabPad) {
                 MeScreen(profile, post, onEditProfile = { nav.navigate(EditProfileRoute) },
                     onOpenSettings = { s -> nav.navigate(if (s == null) SettingsRoute else SettingsSectionRoute(s)) },
                     onOpenGroups = { nav.navigate(GroupsRoute) }, onOpenNotifications = { nav.navigate(NotificationsRoute) })
             } }
-            composable<ProfileRoute> {
+            page<ProfileRoute> {
                 val r = it.toRoute<ProfileRoute>()
                 ProfileScreen(r.username, back, profile, post, chat, onEditProfile = { nav.navigate(EditProfileRoute) },
                     onOpenSettings = { s -> nav.navigate(SettingsSectionRoute(s)) })
             }
-            composable<PostRoute> { PostScreen(it.toRoute<PostRoute>().id, back, profile) }
-            composable<ChatRoute> { ChatScreen(it.toRoute<ChatRoute>().chatId, back, profile) }
-            composable<GroupRoute> { GroupScreen(it.toRoute<GroupRoute>().slug, back, profile, post, onCompose = { id -> nav.navigate(ComposeRoute(id)) }) }
-            composable<ComposeRoute> { val r = it.toRoute<ComposeRoute>(); ComposeScreen(r.communityId, onDone = back, quoteOf = r.quoteOf) }
-            composable<NewChatRoute> {
+            page<PostRoute> { PostScreen(it.toRoute<PostRoute>().id, back, profile) }
+            page<ChatRoute> { ChatScreen(it.toRoute<ChatRoute>().chatId, back, profile) }
+            page<GroupRoute> { GroupScreen(it.toRoute<GroupRoute>().slug, back, profile, post, onCompose = { id -> nav.navigate(ComposeRoute(id)) }) }
+            page<ComposeRoute> { val r = it.toRoute<ComposeRoute>(); ComposeScreen(r.communityId, onDone = back, quoteOf = r.quoteOf) }
+            page<NewChatRoute> {
                 NewChatScreen(back, onOpened = { id -> nav.navigate(ChatRoute(id)) { popUpTo<NewChatRoute> { inclusive = true } } })
             }
-            composable<NotificationsRoute> {
+            page<NotificationsRoute> {
                 NotificationsScreen(back, profile, post, chat, onOpenFriends = { nav.goTab(FriendsRoute) },
                     onOpenSettings = { nav.navigate(SettingsSectionRoute("verification")) })
             }
-            composable<EditProfileRoute> { EditProfileScreen(back) }
-            composable<GroupsRoute> { GroupsScreen(back, group, onCreate = { nav.navigate(CreateGroupRoute) }) }
-            composable<CreateGroupRoute> {
+            page<EditProfileRoute> { EditProfileScreen(back) }
+            page<GroupsRoute> { GroupsScreen(back, group, onCreate = { nav.navigate(CreateGroupRoute) }) }
+            page<CreateGroupRoute> {
                 CreateGroupScreen(back, onCreated = { slug -> nav.navigate(GroupRoute(slug)) { popUpTo<CreateGroupRoute> { inclusive = true } } })
             }
-            composable<SettingsRoute> { SettingsScreen(back, onOpen = { s -> nav.navigate(SettingsSectionRoute(s)) }) }
-            composable<SettingsSectionRoute> {
+            page<SettingsRoute> { SettingsScreen(back, onOpen = { s -> nav.navigate(SettingsSectionRoute(s)) }) }
+            page<SettingsSectionRoute> {
                 SettingsSectionScreen(it.toRoute<SettingsSectionRoute>().section, back, onEditProfile = { nav.navigate(EditProfileRoute) }, onOpenProfile = profile)
             }
         }
@@ -361,6 +362,16 @@ fun MainScreen() {
 @Composable
 private fun TabPage(bottom: Dp, content: @Composable () -> Unit) {
     Box(Modifier.fillMaxSize().padding(bottom = bottom).consumeWindowInsets(WindowInsets.navigationBars)) { content() }
+}
+
+/** A screen in the app: drawn on a solid background, so screens sliding over each other never show through. */
+private inline fun <reified T : Any> NavGraphBuilder.page(
+    noinline content: @Composable androidx.compose.animation.AnimatedContentScope.(NavBackStackEntry) -> Unit,
+) {
+    composable<T> { entry ->
+        val anim = this
+        Box(Modifier.fillMaxSize().background(MaterialTheme.colorScheme.background)) { anim.content(entry) }
+    }
 }
 
 private val tabRoutes = listOf(HomeRoute::class, SearchRoute::class, FriendsRoute::class, ChatsRoute::class, MeRoute::class)
