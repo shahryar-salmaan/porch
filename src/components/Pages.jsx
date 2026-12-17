@@ -4,6 +4,7 @@ import { useApp } from '../lib/live.js';
 import { useT } from '../lib/i18n.jsx';
 import { Avatar, NameBadges } from './Bits.jsx';
 import { ExploreTabs } from './People.jsx';
+import { UsernameHint, USERNAME_PATTERN, cleanUsername } from './UsernameHint.jsx';
 
 const CATEGORIES = ['Business', 'Shop', 'Restaurant', 'Brand', 'Creator', 'Artist', 'Musician', 'Public figure',
   'Community', 'Education', 'News and media', 'Sports', 'Gaming', 'Cause', 'Other'];
@@ -59,7 +60,8 @@ export function PagesList() {
           <label>{t('pageName')}<input value={form.name} onChange={(e) => setForm({ ...form, name: e.target.value })} required maxLength={40} /></label>
           <label>
             {t('username')}
-            <input value={form.username} onChange={(e) => setForm({ ...form, username: e.target.value })} required pattern="[a-z0-9_]{3,20}" title={t('usernameRule')} autoCapitalize="none" />
+            <input value={form.username} onChange={(e) => setForm({ ...form, username: cleanUsername(e.target.value) })} required maxLength={20} pattern={USERNAME_PATTERN} title={t('usernameRule')} autoCapitalize="none" />
+            <UsernameHint value={form.username} />
           </label>
           <label>
             {t('pageCategory')}

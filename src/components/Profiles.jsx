@@ -3,6 +3,7 @@ import { supabase } from '../supabase.js';
 import { useApp } from '../lib/live.js';
 import { useT } from '../lib/i18n.jsx';
 import { Avatar } from './Bits.jsx';
+import { UsernameHint, USERNAME_PATTERN, cleanUsername } from './UsernameHint.jsx';
 
 const MAX_ALTERNATIVES = 3;
 
@@ -81,14 +82,16 @@ export function ProfilesSection() {
             <input
               placeholder={t('username')}
               value={form.username}
-              onChange={(e) => setForm({ ...form, username: e.target.value })}
+              onChange={(e) => setForm({ ...form, username: cleanUsername(e.target.value) })}
               required
-              pattern="[a-z0-9_]{3,20}"
+              maxLength={20}
+              pattern={USERNAME_PATTERN}
               title={t('usernameRule')}
               autoCapitalize="none"
             />
             <button className="btn primary" disabled={busy}>{t('createProfile')}</button>
           </div>
+          <UsernameHint value={form.username} />
           {error && <p className="error">{error}</p>}
         </form>
       ) : (

@@ -476,7 +476,7 @@ export function ChatView({ chatId }) {
 // Shows @mentions in bold.
 function Body({ text, members }) {
   const names = new Set(Object.values(members).map((m) => m.profile.username));
-  return text.split(/(@[a-z0-9_]{3,20})/gi).map((part, i) =>
+  return text.split(/(@[a-z0-9][a-z0-9._-]{1,18}[a-z0-9])/gi).map((part, i) =>
     part.startsWith('@') && names.has(part.slice(1).toLowerCase()) ? (
       <strong key={i} className="mention">{part}</strong>
     ) : (
@@ -546,13 +546,13 @@ function Composer({ members, replyTo, replySender, editing, onCancel, onTyping, 
   }, [replyTo, editing]);
 
   // @mention suggestions while typing a name
-  const match = /(^|\s)@([a-z0-9_]*)$/i.exec(text);
+  const match = /(^|\s)@([a-z0-9._-]*)$/i.exec(text);
   const suggestions = match
     ? members.filter((p) => p.username.startsWith(match[2].toLowerCase()) || p.display_name.toLowerCase().startsWith(match[2].toLowerCase())).slice(0, 6)
     : [];
 
   function pickMention(p) {
-    setText(text.replace(/@([a-z0-9_]*)$/i, `@${p.username} `));
+    setText(text.replace(/@([a-z0-9._-]*)$/i, `@${p.username} `));
     inputRef.current?.focus();
   }
 

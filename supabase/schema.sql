@@ -9,6 +9,15 @@
 -- 1. Tables
 -- ------------------------------------------------------------
 
+-- Usernames: 3 to 20 characters, lowercase English letters, numbers, dots,
+-- dashes and underscores. They start and end with a letter or number and
+-- never have two of . - _ in a row (so "shahryar.salmaan" works,
+-- ".ali", "ali." and "ali..x" don't).
+create function public.valid_username(u text)
+returns boolean language sql immutable set search_path = public as $$
+  select coalesce(u ~ '^[a-z0-9][a-z0-9._-]{1,18}[a-z0-9]$' and u !~ '[._-]{2}', false);
+$$;
+
 -- Invite codes: people need one to sign up while Porch is in testing.
 create table public.invite_codes (
   code        text primary key,
@@ -21,7 +30,7 @@ create table public.invite_codes (
 -- only the owner and admins can read, so nobody else can link them.
 create table public.profiles (
   id            uuid primary key default gen_random_uuid(),
-  username      text not null unique check (username ~ '^[a-z0-9_]{3,20}$'),
+  username      text not null unique check (public.valid_username(username)),
   display_name  text not null check (char_length(display_name) between 1 and 40),
   bio           text not null default '' check (char_length(bio) <= 160),
   avatar_url    text check (avatar_url ~ '^https://[a-z0-9-]+\.supabase\.co/storage/v1/object/public/photos/'),
@@ -318,13 +327,26 @@ begin
                  where code = upper(trim(p_code)) and uses_left > 0) then
     return 'bad_code';
   end if;
-  if p_username !~ '^[a-z0-9_]{3,20}$' or p_username ~ 'bot$' then
+  if not public.valid_username(p_username) or p_username ~ 'bot$' then
     return 'bad_username';
   end if;
   if exists (select 1 from public.profiles where username = p_username) then
     return 'taken';
   end if;
   return null;
+end;
+$$;
+
+-- Live check while typing a username: 'ok', 'bad_username' or 'taken'.
+-- (Usernames are public anyway, so this reveals nothing private.)
+create function public.username_status(p_username text)
+returns text language plpgsql stable security definer set search_path = public as $$
+declare
+  v text := lower(trim(p_username));
+begin
+  if not public.valid_username(v) or v ~ 'bot$' then return 'bad_username'; end if;
+  if exists (select 1 from public.profiles where username = v) then return 'taken'; end if;
+  return 'ok';
 end;
 $$;
 
@@ -390,7 +412,7 @@ begin
   if public.is_banned() then
     raise exception 'banned';
   end if;
-  if v_username !~ '^[a-z0-9_]{3,20}$' or v_username ~ 'bot$' then
+  if not public.valid_username(v_username) or v_username ~ 'bot$' then
     raise exception 'bad_username';
   end if;
   if exists (select 1 from public.profiles where username = v_username) then
@@ -457,7 +479,7 @@ grant execute on function public.me(), public.owns(uuid), public.blocked_either(
   public.has_blocked(uuid, uuid), public.post_author(bigint), public.is_admin(),
   public.delete_my_account(), public.create_profile(text, text), public.set_active_profile(uuid),
   public.delete_profile(uuid), public.linked_profiles(uuid) to authenticated;
-grant execute on function public.check_signup(text, text) to anon, authenticated;
+grant execute on function public.check_signup(text, text), public.username_status(text) to anon, authenticated;
 
 
 -- ------------------------------------------------------------
@@ -1284,12 +1306,12 @@ begin
   update public.chat_members set last_read_id = new.id where chat_id = new.chat_id and profile_id = new.sender_id;
   -- a hidden one-to-one chat comes back to the top when a new message arrives
   update public.chat_members set hidden = false where chat_id = new.chat_id and hidden;
-  if v_kind = 'group' and new.body ~ '@[a-z0-9_]{3,20}' then
+  if v_kind = 'group' and new.body ~ '@[A-Za-z0-9]' then
     for v_user in
       select m.profile_id from public.chat_members m
       join public.profiles p on p.id = m.profile_id
       where m.chat_id = new.chat_id
-        and p.username in (select lower(x[1]) from regexp_matches(new.body, '@([A-Za-z0-9_]{3,20})', 'g') as x)
+        and p.username in (select lower(x[1]) from regexp_matches(new.body, '@([A-Za-z0-9][A-Za-z0-9._-]{1,18}[A-Za-z0-9])', 'g') as x)
     loop
       perform public.notify(v_user, new.sender_id, 'mention', null, new.chat_id);
     end loop;
@@ -1650,7 +1672,7 @@ declare
 begin
   if auth.uid() is null or public.is_banned() then raise exception 'not_allowed'; end if;
   if (select count(*) from public.bots where owner_id = auth.uid()) >= 3 then raise exception 'limit'; end if;
-  if v_username !~ '^[a-z0-9_]{3,20}$' or v_username !~ 'bot$' then raise exception 'bad_username'; end if;
+  if not public.valid_username(v_username) or v_username !~ 'bot$' then raise exception 'bad_username'; end if;
   if exists (select 1 from public.profiles where username = v_username) then raise exception 'taken'; end if;
   insert into public.profiles (username, display_name, is_bot, status_visibility)
   values (v_username, coalesce(nullif(left(trim(p_display_name), 40), ''), v_username), true, 'everyone')
@@ -1886,7 +1908,7 @@ begin
   if (select count(*) from public.page_admins where owner_id = auth.uid() and role = 'owner') >= 5 then
     raise exception 'limit';
   end if;
-  if v_username !~ '^[a-z0-9_]{3,20}$' or v_username ~ 'bot$' then raise exception 'bad_username'; end if;
+  if not public.valid_username(v_username) or v_username ~ 'bot$' then raise exception 'bad_username'; end if;
   if exists (select 1 from public.profiles where username = v_username) then raise exception 'taken'; end if;
   insert into public.profiles (username, display_name, is_page, page_category, status_visibility)
   values (v_username, coalesce(nullif(left(trim(p_name), 40), ''), v_username), true, left(coalesce(p_category, ''), 40), 'nobody')

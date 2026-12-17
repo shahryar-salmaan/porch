@@ -3,6 +3,7 @@ import { supabase, siteUrl } from '../supabase.js';
 import { APP } from '../config.js';
 import { friendlyError } from '../lib/util.js';
 import { useT } from '../lib/i18n.jsx';
+import { UsernameHint, USERNAME_PATTERN, cleanUsername } from './UsernameHint.jsx';
 
 export default function Auth() {
   const t = useT();
@@ -91,12 +92,16 @@ export default function Auth() {
               {t('username')}
               <input
                 value={form.username}
-                onChange={set('username')}
+                onChange={(e) => setForm({ ...form, username: cleanUsername(e.target.value) })}
                 required
-                pattern="[a-z0-9_]{3,20}"
+                maxLength={20}
+                pattern={USERNAME_PATTERN}
                 title={t('usernameRule')}
                 autoCapitalize="none"
+                autoCorrect="off"
+                spellCheck={false}
               />
+              <UsernameHint value={form.username} />
             </label>
           </>
         )}

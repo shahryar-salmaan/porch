@@ -7,6 +7,7 @@ import { acceptRequest, relationTo, removeFriendship, sendRequest } from '../lib
 import { Avatar, BadgeList, NameBadges, StatusLine } from './Bits.jsx';
 import { PostList } from './Feed.jsx';
 import { About, AboutEditor } from './ProfileAbout.jsx';
+import { UsernameHint, USERNAME_PATTERN, cleanUsername } from './UsernameHint.jsx';
 import { PageAdmins } from './Pages.jsx';
 
 export default function Profile({ username }) {
@@ -204,11 +205,14 @@ function EditProfile({ onSaved }) {
         {t('username')}
         <input
           value={form.username}
-          onChange={set('username')}
+          onChange={(e) => setForm({ ...form, username: cleanUsername(e.target.value) })}
           required
-          pattern="[a-z0-9_]{3,20}"
+          maxLength={20}
+          pattern={USERNAME_PATTERN}
           title={t('usernameRule')}
+          autoCapitalize="none"
         />
+        <UsernameHint value={form.username} current={me.username} />
       </label>
       <label>
         {t('bio')} <span className="muted small">{t('charsLeft', { n: 160 - form.bio.length })}</span>

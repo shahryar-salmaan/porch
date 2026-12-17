@@ -366,9 +366,10 @@ export function DeveloperSection() {
                 <input
                   placeholder="something_bot"
                   value={form.username}
-                  onChange={(e) => setForm({ ...form, username: e.target.value })}
+                  onChange={(e) => setForm({ ...form, username: e.target.value.toLowerCase().replace(/\s+/g, '') })}
                   required
-                  pattern="[a-z0-9_]{0,17}bot"
+                  maxLength={20}
+                  pattern="([a-z0-9][a-z0-9._\-]{0,16})?bot"
                   title={t('botUsernameRule')}
                   autoCapitalize="none"
                 />

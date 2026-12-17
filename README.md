@@ -127,6 +127,12 @@ From now on, every push to GitHub updates the website automatically.
 
 3. Refresh Porch. You now have the 👑 Founder badge and an **Admin** tab.
 
+### Updating the database later
+
+When Porch gets new features, the changes come as numbered files in `supabase/migrations`.
+Run each new one once, in order, in Supabase > SQL Editor (paste the whole file, press Run).
+Never re-run `schema.sql` on a database that already has data.
+
 ### 7. Invite testers
 
 On the **Admin** tab, create an invite code (for example `FAMILY-2027`, 10 uses) and send it with your Vercel link.

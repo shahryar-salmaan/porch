@@ -384,3 +384,8 @@ a.on, .segmented a { flex: 1; text-align: center; padding: 7px; border-radius: 9
 .group-head h2 { margin-bottom: 2px; }
 a.card.person { color: inherit; }
 .card.person { padding: 10px 12px; margin-bottom: 8px; }
+
+/* live username check */
+.username-hint { margin: 4px 0 0; font-weight: 500; }
+.username-hint.ok { color: #1f9d55; }
+.username-hint.bad { color: var(--danger, #d64545); }
