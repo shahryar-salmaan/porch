@@ -20,6 +20,8 @@ export default function PostCard({ post, badges, onChanged, startOpen = false, r
   const [repostMenu, setRepostMenu] = useState(false);
   const [whoReacted, setWhoReacted] = useState(false);
   const [local, setLocal] = useState(null); // instant feedback before the reload
+  // fresh numbers from the server replace the instant feedback
+  useEffect(() => { setLocal(null); }, [post.likeCount, post.myReaction]);
   const [following, setFollowing] = useState(false);
   const holdTimer = useRef(null);
 
@@ -90,7 +92,7 @@ export default function PostCard({ post, badges, onChanged, startOpen = false, r
       const path = post.image_url.split('/photos/')[1];
       if (path) await supabase.storage.from('photos').remove([decodeURIComponent(path)]);
     }
-    onChanged();
+    onChanged({ removed: post.id });
   }
 
   async function options(args, done) {
@@ -128,7 +130,7 @@ export default function PostCard({ post, badges, onChanged, startOpen = false, r
     if (!(await ask(t('confirmBlock', { name: post.author.display_name })))) return;
     const { error } = await supabase.from('blocks').insert({ blocker: me.id, blocked: post.author_id });
     if (error) return showError(error);
-    onChanged();
+    onChanged({ blocked: post.author_id });
   }
 
   // Hold the like button (or hover on a computer) to pick a reaction.

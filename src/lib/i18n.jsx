@@ -306,6 +306,7 @@ const en = {
   next: 'Next',
   follow: 'Follow',
   nowFollowing: 'You follow {name} now',
+  newPostsPill: 'New posts',
   postedInGroup: 'Posted in {name}',
   followingBtn: 'Following',
   followersWord: 'followers',
