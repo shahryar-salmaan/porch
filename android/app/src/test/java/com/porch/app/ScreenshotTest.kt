@@ -3,6 +3,8 @@ package com.porch.app
 import androidx.compose.foundation.layout.Column
 import androidx.compose.ui.Modifier
 import androidx.compose.foundation.layout.fillMaxWidth
+import androidx.compose.foundation.layout.padding
+import androidx.compose.ui.unit.dp
 import com.porch.app.ui.components.PostCard
 import org.junit.Before
 import org.junit.Test
@@ -18,6 +20,46 @@ class ScreenshotTest {
     @Before fun setUp() = Fake.signIn()
 
     @Test fun main() = shot("main") { com.porch.app.ui.MainScreen() }
+
+    @Test fun chats() = shot("chats") {
+        Column(Modifier.fillMaxWidth()) {
+            listOf(
+                com.porch.app.data.ChatSummary("1", "direct", otherName = "Nadia Rahman", otherVerified = "blue", lastBody = "See you at the book fair!", lastSender = "a", unread = 2, lastMessageAt = "2026-12-17T10:50:00Z"),
+                com.porch.app.data.ChatSummary("2", "group", name = "Dhaka foodies", lastBody = "Biryani on Friday?", lastSender = "me", memberCount = 8, lastMessageAt = "2026-12-17T08:00:00Z"),
+                com.porch.app.data.ChatSummary("3", "direct", otherName = "Rafi Ahmed", lastHasAudio = true, lastSender = "b", unread = 1, mutedUntil = "infinity", lastMessageAt = "2026-12-16T08:00:00Z"),
+            ).forEach { com.porch.app.ui.chats.ChatRow(it, "me", {}, {}) }
+        }
+    }
+
+    @Test fun conversation() = shot("conversation") {
+        val now = java.time.Instant.now()
+        fun at(minAgo: Long) = now.minusSeconds(minAgo * 60).toString()
+        val msgs = listOf(
+            com.porch.app.data.Message(1, "c", "a", "Assalamu alaikum! Are you coming to the book fair?", createdAt = at(130)),
+            com.porch.app.data.Message(2, "c", "a", "We're meeting at 4", createdAt = at(129)),
+            com.porch.app.data.Message(3, "c", "me", "Yes! I'll be there", createdAt = at(60)),
+            com.porch.app.data.Message(4, "c", "me", "Should I bring anything?", createdAt = at(59)),
+            com.porch.app.data.Message(5, "c", "a", "Just yourself", createdAt = at(30), replyTo = 4),
+            com.porch.app.data.Message(6, "c", "a", "😂🎉", createdAt = at(29)),
+            com.porch.app.data.Message(7, "c", "me", "See you there then. I'll message when I'm close.", createdAt = at(5)),
+        )
+        val react = mapOf(3L to listOf(com.porch.app.data.MessageReaction(3, "a", "love")))
+        Column(Modifier.fillMaxWidth().padding(horizontal = 12.dp)) {
+            msgs.forEachIndexed { i, m ->
+                val prev = msgs.getOrNull(i - 1); val next = msgs.getOrNull(i + 1)
+                val tl = com.porch.app.ui.chats.needsTimeLine(prev, m)
+                if (tl) com.porch.app.ui.chats.ChatTimeLine(m.createdAt)
+                com.porch.app.ui.chats.MessageBubble(
+                    m, m.senderId == "me", first = tl || !com.porch.app.ui.chats.sameGroup(prev, m),
+                    last = !com.porch.app.ui.chats.sameGroup(m, next) || (next != null && com.porch.app.ui.chats.needsTimeLine(m, next)),
+                    senderName = null, senderAvatar = null, showAvatar = m.senderId != "me",
+                    quoted = m.replyTo?.let { r -> msgs.first { it.id == r } }, quotedName = "you",
+                    reactions = react[m.id].orEmpty(), footer = if (i == msgs.lastIndex) "Seen" else null,
+                    onLongPress = {}, onReply = {}, onOpenReactions = {}, onOpenSender = {}, onOpenProfile = {},
+                )
+            }
+        }
+    }
 
     @Test fun posts() = shot("posts") {
         Column(Modifier.fillMaxWidth()) { Fake.posts.forEach { PostCard(it, {}, {}, {}) } }

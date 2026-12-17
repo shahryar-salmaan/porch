@@ -1,0 +1,409 @@
+package com.porch.app.ui.chats
+
+import androidx.compose.animation.core.Animatable
+import androidx.compose.animation.core.Spring
+import androidx.compose.animation.core.spring
+import androidx.compose.foundation.ExperimentalFoundationApi
+import androidx.compose.foundation.background
+import androidx.compose.foundation.clickable
+import androidx.compose.foundation.combinedClickable
+import androidx.compose.foundation.gestures.detectHorizontalDragGestures
+import androidx.compose.foundation.layout.Arrangement
+import androidx.compose.foundation.layout.Box
+import androidx.compose.foundation.layout.Column
+import androidx.compose.foundation.layout.IntrinsicSize
+import androidx.compose.foundation.layout.Row
+import androidx.compose.foundation.layout.Spacer
+import androidx.compose.foundation.layout.fillMaxHeight
+import androidx.compose.foundation.layout.fillMaxWidth
+import androidx.compose.foundation.layout.height
+import androidx.compose.foundation.layout.heightIn
+import androidx.compose.foundation.layout.offset
+import androidx.compose.foundation.layout.padding
+import androidx.compose.foundation.layout.size
+import androidx.compose.foundation.layout.width
+import androidx.compose.foundation.layout.widthIn
+import androidx.compose.foundation.shape.CircleShape
+import androidx.compose.foundation.shape.RoundedCornerShape
+import androidx.compose.material.icons.Icons
+import androidx.compose.material.icons.automirrored.outlined.Reply
+import androidx.compose.material3.Icon
+import androidx.compose.material3.LocalContentColor
+import androidx.compose.material3.MaterialTheme
+import androidx.compose.material3.Surface
+import androidx.compose.material3.Text
+import androidx.compose.runtime.Composable
+import androidx.compose.runtime.getValue
+import androidx.compose.runtime.mutableStateOf
+import androidx.compose.runtime.remember
+import androidx.compose.runtime.rememberCoroutineScope
+import androidx.compose.runtime.setValue
+import androidx.compose.ui.Alignment
+import androidx.compose.ui.Modifier
+import androidx.compose.ui.draw.alpha
+import androidx.compose.ui.draw.clip
+import androidx.compose.ui.graphics.Color
+import androidx.compose.ui.graphics.graphicsLayer
+import androidx.compose.ui.hapticfeedback.HapticFeedbackType
+import androidx.compose.ui.input.pointer.pointerInput
+import androidx.compose.ui.layout.ContentScale
+import androidx.compose.ui.platform.LocalDensity
+import androidx.compose.ui.platform.LocalHapticFeedback
+import androidx.compose.ui.semantics.CustomAccessibilityAction
+import androidx.compose.ui.semantics.customActions
+import androidx.compose.ui.semantics.semantics
+import androidx.compose.ui.semantics.contentDescription
+import androidx.compose.material.icons.outlined.ContentCopy
+import androidx.compose.material.icons.outlined.Delete
+import androidx.compose.material.icons.outlined.Edit
+import androidx.compose.material.icons.outlined.Flag
+import androidx.compose.ui.text.font.FontStyle
+import androidx.compose.ui.text.font.FontWeight
+import androidx.compose.ui.text.style.TextAlign
+import androidx.compose.ui.text.style.TextOverflow
+import androidx.compose.ui.unit.IntOffset
+import androidx.compose.ui.unit.dp
+import androidx.compose.ui.unit.sp
+import coil3.compose.AsyncImage
+import com.porch.app.data.Message
+import com.porch.app.data.MessageReaction
+import com.porch.app.data.reactionEmoji
+import com.porch.app.ui.components.Avatar
+import com.porch.app.ui.components.RichText
+import com.porch.app.ui.components.normalizeIso
+import com.porch.app.ui.theme.Space
+import kotlinx.coroutines.launch
+import java.time.Duration
+import java.time.Instant
+import java.time.LocalDate
+import java.time.ZoneId
+import java.time.format.DateTimeFormatter
+import java.time.format.FormatStyle
+import kotlin.math.roundToInt
+
+/*
+ * Message bubbles, Messenger style: messages from the same person close
+ * together share one rounded block, times only show up between gaps, and
+ * you can swipe a message to the right to reply to it.
+ */
+
+private fun instant(iso: String?): Instant? = runCatching { Instant.parse(normalizeIso(iso ?: "")) }.getOrNull()
+
+/** Two messages belong to one group when the same person sent them within 5 minutes. */
+fun sameGroup(a: Message?, b: Message?): Boolean {
+    if (a == null || b == null || a.kind == "system" || b.kind == "system" || a.senderId != b.senderId) return false
+    val ta = instant(a.createdAt) ?: return false
+    val tb = instant(b.createdAt) ?: return false
+    return Duration.between(ta, tb).abs().toMinutes() < 5
+}
+
+/** Show a time line above a message after a gap of 20 minutes or a new day. */
+fun needsTimeLine(prev: Message?, m: Message): Boolean {
+    if (prev == null) return true
+    val a = instant(prev.createdAt) ?: return false
+    val b = instant(m.createdAt) ?: return false
+    val zone = ZoneId.systemDefault()
+    return Duration.between(a, b).toMinutes() >= 20 || a.atZone(zone).toLocalDate() != b.atZone(zone).toLocalDate()
+}
+
+/** "Today 3:40 PM", "Yesterday 9:02 AM", "Mon 8:15 PM", "12 Mar 2025, 4:00 PM". */
+fun chatTimeLabel(iso: String?): String {
+    val t = instant(iso) ?: return ""
+    val zone = ZoneId.systemDefault()
+    val d = t.atZone(zone).toLocalDate()
+    val today = LocalDate.now(zone)
+    val clock = DateTimeFormatter.ofLocalizedTime(FormatStyle.SHORT).withZone(zone).format(t)
+    return when {
+        d == today -> "Today $clock"
+        d == today.minusDays(1) -> "Yesterday $clock"
+        d.isAfter(today.minusDays(7)) -> DateTimeFormatter.ofPattern("EEE").withZone(zone).format(t) + " $clock"
+        d.year == today.year -> DateTimeFormatter.ofPattern("d MMM").withZone(zone).format(t) + ", $clock"
+        else -> DateTimeFormatter.ofPattern("d MMM yyyy").withZone(zone).format(t) + ", $clock"
+    }
+}
+
+@Composable
+fun ChatTimeLine(iso: String?) {
+    Text(
+        chatTimeLabel(iso),
+        style = MaterialTheme.typography.labelSmall.copy(fontWeight = FontWeight.Medium),
+        color = MaterialTheme.colorScheme.onSurfaceVariant,
+        textAlign = TextAlign.Center,
+        modifier = Modifier.fillMaxWidth().padding(top = Space.lg, bottom = Space.sm),
+    )
+}
+
+/** True for short messages made only of emoji (they're shown big, without a bubble). */
+fun onlyEmoji(s: String): Boolean {
+    val t = s.trim()
+    if (t.isEmpty() || t.codePointCount(0, t.length) > 8) return false
+    var i = 0
+    while (i < t.length) {
+        val cp = t.codePointAt(i)
+        val type = Character.getType(cp)
+        val emojiLike = type == Character.OTHER_SYMBOL.toInt() || type == Character.SURROGATE.toInt() ||
+            cp == 0x200D || cp in 0xFE00..0xFE0F || cp in 0x1F3FB..0x1F3FF || Character.isWhitespace(cp)
+        if (!emojiLike) return false
+        i += Character.charCount(cp)
+    }
+    return true
+}
+
+/**
+ * One message. [first]/[last] say where it sits in its group, which shapes
+ * its corners and decides whether the sender's picture and name show.
+ */
+@OptIn(ExperimentalFoundationApi::class)
+@Composable
+fun MessageBubble(
+    m: Message,
+    mine: Boolean,
+    first: Boolean,
+    last: Boolean,
+    senderName: String?,
+    senderAvatar: String?,
+    showAvatar: Boolean,
+    quoted: Message?,
+    quotedName: String?,
+    reactions: List<MessageReaction>,
+    footer: String?,
+    onLongPress: () -> Unit,
+    onReply: () -> Unit,
+    onOpenReactions: () -> Unit,
+    onOpenSender: () -> Unit,
+    onOpenProfile: (String) -> Unit,
+    modifier: Modifier = Modifier,
+) {
+    val haptics = LocalHapticFeedback.current
+    val scope = rememberCoroutineScope()
+    val density = LocalDensity.current
+    val limit = with(density) { 72.dp.toPx() }
+    val drag = remember { Animatable(0f) }
+    var armed by remember { mutableStateOf(false) }
+    var showTime by remember { mutableStateOf(false) }
+    val deleted = m.deletedAt != null
+
+    val big = 20.dp
+    val small = 5.dp
+    // corners on the sender's side tighten where the group continues
+    val shape = if (mine) RoundedCornerShape(big, if (first) big else small, if (last) big else small, big)
+    else RoundedCornerShape(if (first) big else small, big, big, if (last) big else small)
+
+    Column(
+        modifier.fillMaxWidth().padding(top = if (first) 6.dp else 1.dp)
+            .semantics {
+                customActions = listOf(
+                    CustomAccessibilityAction("Reply") { onReply(); true },
+                    CustomAccessibilityAction("More options") { onLongPress(); true },
+                )
+            },
+    ) {
+        if (senderName != null && first && !mine) {
+            Text(senderName, style = MaterialTheme.typography.labelSmall, color = MaterialTheme.colorScheme.onSurfaceVariant,
+                modifier = Modifier.padding(start = 48.dp, bottom = 2.dp).clickable(onClick = onOpenSender))
+        }
+        Box(Modifier.fillMaxWidth()) {
+            // the reply arrow that appears while swiping
+            val progress = (drag.value / limit).coerceIn(0f, 1f)
+            Icon(
+                Icons.AutoMirrored.Outlined.Reply, null,
+                Modifier.align(Alignment.CenterStart).padding(start = 8.dp).size(22.dp)
+                    .graphicsLayer { alpha = progress; scaleX = 0.6f + 0.4f * progress; scaleY = 0.6f + 0.4f * progress },
+                tint = MaterialTheme.colorScheme.onSurfaceVariant,
+            )
+            Row(
+                Modifier.fillMaxWidth()
+                    .offset { IntOffset(drag.value.roundToInt(), 0) }
+                    .pointerInput(m.id, deleted) {
+                        if (deleted) return@pointerInput
+                        detectHorizontalDragGestures(
+                            onDragEnd = {
+                                if (armed) onReply()
+                                armed = false
+                                scope.launch { drag.animateTo(0f, spring(dampingRatio = Spring.DampingRatioMediumBouncy, stiffness = Spring.StiffnessMedium)) }
+                            },
+                            onDragCancel = { armed = false; scope.launch { drag.animateTo(0f) } },
+                        ) { change, amount ->
+                            val next = (drag.value + amount * 0.55f).coerceIn(0f, limit * 1.15f)
+                            if (next > 0f) change.consume()
+                            scope.launch { drag.snapTo(next) }
+                            if (!armed && next >= limit) { armed = true; haptics.performHapticFeedback(HapticFeedbackType.LongPress) }
+                            if (armed && next < limit * 0.8f) armed = false
+                        }
+                    },
+                horizontalArrangement = if (mine) Arrangement.End else Arrangement.Start,
+                verticalAlignment = Alignment.Bottom,
+            ) {
+                if (!mine) {
+                    Box(Modifier.width(36.dp)) {
+                        if (showAvatar && last) Box(Modifier.clickable(onClick = onOpenSender)) { Avatar(senderAvatar, senderName ?: "?", 28.dp) }
+                    }
+                    Spacer(Modifier.width(6.dp))
+                }
+                Column(horizontalAlignment = if (mine) Alignment.End else Alignment.Start, modifier = Modifier.widthIn(max = 290.dp)) {
+                    if (quoted != null) QuotedLine(quoted, quotedName, mine)
+                    val emojiOnly = !deleted && m.imageUrl == null && m.audioUrl == null && onlyEmoji(m.body)
+                    val click = Modifier.combinedClickable(
+                        onClick = { showTime = !showTime },
+                        onLongClick = { if (!deleted) { haptics.performHapticFeedback(HapticFeedbackType.LongPress); onLongPress() } },
+                        onLongClickLabel = "More options",
+                    )
+                    if (emojiOnly) {
+                        Text(m.body.trim(), fontSize = 40.sp, lineHeight = 48.sp, modifier = Modifier.clip(RoundedCornerShape(12.dp)).then(click).padding(2.dp))
+                    } else if (!deleted && m.imageUrl != null && m.body.isBlank() && m.audioUrl == null) {
+                        // a photo alone: no bubble around it, just rounded corners
+                        AsyncImage(m.imageUrl, "Photo", contentScale = ContentScale.Crop,
+                            modifier = Modifier.heightIn(max = 300.dp).clip(shape).then(click))
+                    } else {
+                        Surface(
+                            color = when {
+                                deleted -> Color.Transparent
+                                mine -> MaterialTheme.colorScheme.primary
+                                else -> MaterialTheme.colorScheme.surfaceContainerHigh
+                            },
+                            contentColor = when {
+                                deleted -> MaterialTheme.colorScheme.onSurfaceVariant
+                                mine -> MaterialTheme.colorScheme.onPrimary
+                                else -> MaterialTheme.colorScheme.onSurface
+                            },
+                            border = if (deleted) androidx.compose.foundation.BorderStroke(1.dp, MaterialTheme.colorScheme.outlineVariant) else null,
+                            shape = shape,
+                            modifier = Modifier.clip(shape).then(click),
+                        ) {
+                            Column(Modifier.padding(horizontal = 14.dp, vertical = 9.dp)) {
+                                if (deleted) {
+                                    Text("Message deleted", style = MaterialTheme.typography.bodyMedium.copy(fontStyle = FontStyle.Italic))
+                                } else {
+                                    m.imageUrl?.let {
+                                        AsyncImage(it, "Photo", contentScale = ContentScale.Crop,
+                                            modifier = Modifier.padding(bottom = 6.dp).heightIn(max = 260.dp).clip(RoundedCornerShape(14.dp)))
+                                    }
+                                    m.audioUrl?.let { VoicePlayer(it, (m.audioMs ?: 0).toLong(), LocalContentColor.current) }
+                                    if (m.body.isNotBlank()) RichText(m.body, onMention = onOpenProfile, style = MaterialTheme.typography.bodyLarge)
+                                }
+                            }
+                        }
+                    }
+                    if (reactions.isNotEmpty() && !deleted) ReactionChip(reactions, onOpenReactions)
+                }
+            }
+        }
+        // time on tap, and "Seen"/"edited" under the last message
+        val extra = listOfNotNull(
+            if (showTime) chatTimeLabel(m.createdAt) else null,
+            if (m.editedAt != null && !deleted) "Edited" else null,
+            footer,
+        )
+        androidx.compose.animation.AnimatedVisibility(extra.isNotEmpty()) {
+            Text(
+                extra.joinToString(" · "),
+                style = MaterialTheme.typography.labelSmall,
+                color = MaterialTheme.colorScheme.onSurfaceVariant,
+                textAlign = if (mine) TextAlign.End else TextAlign.Start,
+                modifier = Modifier.fillMaxWidth().padding(start = if (mine) 0.dp else 48.dp, end = 4.dp, top = 2.dp),
+            )
+        }
+    }
+}
+
+/** "Replying to Nadia: see you there" shown above a reply, with a bar on the side. */
+@Composable
+private fun QuotedLine(q: Message, name: String?, mine: Boolean) {
+    val text = when {
+        q.deletedAt != null -> "Message deleted"
+        q.body.isNotBlank() -> q.body
+        q.audioUrl != null -> "Voice message"
+        else -> "Photo"
+    }
+    Row(Modifier.padding(bottom = 2.dp).height(IntrinsicSize.Min).alpha(0.85f), horizontalArrangement = Arrangement.spacedBy(6.dp)) {
+        if (!mine) Box(Modifier.width(3.dp).fillMaxHeight().background(MaterialTheme.colorScheme.outline, RoundedCornerShape(2.dp)))
+        Column(horizontalAlignment = if (mine) Alignment.End else Alignment.Start) {
+            Text("Replied to ${name ?: "a message"}", style = MaterialTheme.typography.labelSmall, color = MaterialTheme.colorScheme.onSurfaceVariant)
+            Surface(color = MaterialTheme.colorScheme.surfaceContainer, shape = RoundedCornerShape(14.dp)) {
+                Text(text, maxLines = 2, overflow = TextOverflow.Ellipsis, style = MaterialTheme.typography.bodySmall,
+                    color = MaterialTheme.colorScheme.onSurfaceVariant, modifier = Modifier.padding(horizontal = 10.dp, vertical = 6.dp))
+            }
+        }
+        if (mine) Box(Modifier.width(3.dp).fillMaxHeight().background(MaterialTheme.colorScheme.outline, RoundedCornerShape(2.dp)))
+    }
+}
+
+/** Little round chip under a bubble: the reactions and how many. */
+@Composable
+private fun ReactionChip(list: List<MessageReaction>, onClick: () -> Unit) {
+    Row(
+        Modifier.offset(y = (-6).dp).padding(horizontal = 6.dp)
+            .background(MaterialTheme.colorScheme.background, RoundedCornerShape(50)).padding(2.dp)
+            .clip(RoundedCornerShape(50))
+            .background(MaterialTheme.colorScheme.surfaceContainerHighest)
+            .clickable(onClick = onClick)
+            .padding(horizontal = 6.dp, vertical = 2.dp),
+        verticalAlignment = Alignment.CenterVertically,
+    ) {
+        list.groupBy { it.emoji }.toList().sortedByDescending { it.second.size }.take(3)
+            .forEach { (e, _) -> Text(reactionEmoji(e), fontSize = 12.sp) }
+        if (list.size > 1) Text(" ${list.size}", style = MaterialTheme.typography.labelSmall)
+    }
+}
+
+/** What you can do with a message you're holding: react, reply, copy, edit, delete or report. */
+@Composable
+fun MessageSheet(
+    m: Message, mine: Boolean, myEmoji: String?,
+    onDismiss: () -> Unit, onReact: (String) -> Unit, onReply: () -> Unit, onCopy: () -> Unit,
+    onEdit: () -> Unit, onDelete: () -> Unit, onReport: () -> Unit,
+) {
+    val state = androidx.compose.material3.rememberModalBottomSheetState(skipPartiallyExpanded = true)
+    val scope = rememberCoroutineScope()
+    fun close(then: () -> Unit) {
+        scope.launch { state.hide() }.invokeOnCompletion { onDismiss(); then() }
+    }
+    androidx.compose.material3.ModalBottomSheet(onDismissRequest = onDismiss, sheetState = state, containerColor = MaterialTheme.colorScheme.surfaceContainerLow) {
+        // the message itself, so you see what you're acting on
+        if (m.body.isNotBlank()) Text(
+            m.body, maxLines = 3, overflow = TextOverflow.Ellipsis, style = MaterialTheme.typography.bodyMedium,
+            color = MaterialTheme.colorScheme.onSurfaceVariant, textAlign = TextAlign.Center,
+            modifier = Modifier.fillMaxWidth().padding(horizontal = Space.xl, vertical = Space.sm),
+        )
+        Row(Modifier.fillMaxWidth().padding(horizontal = Space.lg, vertical = Space.sm), horizontalArrangement = Arrangement.SpaceEvenly) {
+            com.porch.app.data.REACTIONS.forEachIndexed { i, (key, emoji) ->
+                val appear = remember { Animatable(0f) }
+                androidx.compose.runtime.LaunchedEffect(Unit) {
+                    kotlinx.coroutines.delay(40L * i)
+                    appear.animateTo(1f, spring(dampingRatio = 0.45f, stiffness = Spring.StiffnessMediumLow))
+                }
+                Box(
+                    Modifier.size(52.dp).graphicsLayer { scaleX = appear.value; scaleY = appear.value }
+                        .clip(CircleShape)
+                        .background(if (myEmoji == key) MaterialTheme.colorScheme.surfaceContainerHighest else Color.Transparent)
+                        .clickable { close { onReact(key) } }
+                        .semantics { this.contentDescription = com.porch.app.data.reactionName(key) },
+                    contentAlignment = Alignment.Center,
+                ) { Text(emoji, fontSize = 28.sp) }
+            }
+        }
+        Spacer(Modifier.height(Space.sm))
+        Surface(color = MaterialTheme.colorScheme.surfaceContainerHigh, shape = RoundedCornerShape(18.dp), modifier = Modifier.padding(horizontal = Space.lg)) {
+            Column {
+                SheetAction(Icons.AutoMirrored.Outlined.Reply, "Reply") { close(onReply) }
+                if (m.body.isNotBlank()) SheetAction(androidx.compose.material.icons.Icons.Outlined.ContentCopy, "Copy text") { close(onCopy) }
+                if (mine && m.body.isNotBlank()) SheetAction(androidx.compose.material.icons.Icons.Outlined.Edit, "Edit") { close(onEdit) }
+                if (mine) SheetAction(androidx.compose.material.icons.Icons.Outlined.Delete, "Delete", danger = true) { close(onDelete) }
+                if (!mine) SheetAction(androidx.compose.material.icons.Icons.Outlined.Flag, "Report", danger = true) { close(onReport) }
+            }
+        }
+        Spacer(Modifier.height(Space.xl))
+    }
+}
+
+@Composable
+fun SheetAction(icon: androidx.compose.ui.graphics.vector.ImageVector, label: String, danger: Boolean = false, onClick: () -> Unit) {
+    val color = if (danger) MaterialTheme.colorScheme.error else MaterialTheme.colorScheme.onSurface
+    Row(
+        Modifier.fillMaxWidth().clickable(onClick = onClick).padding(horizontal = Space.lg, vertical = 14.dp),
+        verticalAlignment = Alignment.CenterVertically,
+    ) {
+        Text(label, color = color, style = MaterialTheme.typography.bodyLarge, modifier = Modifier.weight(1f))
+        Icon(icon, null, tint = color, modifier = Modifier.size(22.dp))
+    }
+}

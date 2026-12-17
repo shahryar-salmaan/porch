@@ -24,6 +24,7 @@ import androidx.compose.ui.unit.sp
 val PorchOrange = Color(0xFFE2683A)
 val LikeRed = Color(0xFFFF3040)
 val RepostGreen = Color(0xFF00BA7C)
+val UnreadBlue = Color(0xFF0A84FF)
 
 private val Light = lightColorScheme(
     primary = Color(0xFF0F0F10),
