@@ -1,7 +1,7 @@
 # Builds the native Porch Android app (package com.porch.app) on GitHub's computers.
 #
 # - Every push to main that changes android/ (and "Run workflow" in the Actions tab)
-#   builds a debug APK and a signed release APK, saved under the run's "Artifacts".
+#   builds the signed release APK, saved under the run's "Artifacts".
 # - Pushing a version tag such as v2.0.0 also makes a GitHub Release, and (if set up)
 #   publishes the APK and latest.json to your PUBLIC releases repository, which is
 #   what the in-app update checker reads. Friends never need access to this private repo.
@@ -95,7 +95,7 @@ jobs:
           echo "$KS_B64" | base64 -d > "$RUNNER_TEMP/porch.keystore"
           echo "ANDROID_KEYSTORE_FILE=$RUNNER_TEMP/porch.keystore" >> "$GITHUB_ENV"
 
-      - name: Build debug and release APKs
+      - name: Build the release APK
         working-directory: android
         env:
           ANDROID_KEYSTORE_PASSWORD: ${{ secrets.ANDROID_KEYSTORE_PASSWORD }}
@@ -107,7 +107,7 @@ jobs:
             export UPDATE_MANIFEST_URL="https://github.com/$RELEASES_REPO/releases/latest/download/latest.json"
           fi
           chmod +x gradlew
-          ./gradlew assembleDebug assembleRelease --no-daemon --stacktrace
+          ./gradlew assembleRelease --no-daemon --stacktrace
 
       - name: Check the signature and package name
         run: |
@@ -122,7 +122,6 @@ jobs:
           grep -qi "$KEY_SHA" <(sed 's/://g' certs.txt) || { echo "::error::APK is not signed with the Porch key"; exit 1; }
           mkdir -p out
           cp "$APK" "out/Porch-${{ steps.version.outputs.name }}.apk"
-          cp android/app/build/outputs/apk/debug/app-debug.apk "out/Porch-debug-${{ steps.version.outputs.name }}.apk"
           sha256sum out/*.apk
         env:
           KS_PASS: ${{ secrets.ANDROID_KEYSTORE_PASSWORD }}
