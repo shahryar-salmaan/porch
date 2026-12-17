@@ -405,7 +405,7 @@ private fun NotificationsSection() {
         var bubbles by remember { mutableStateOf(Notifier.bubblesAllowed(context)) }
         LifecycleEventEffect(Lifecycle.Event.ON_RESUME) { bubbles = Notifier.bubblesAllowed(context) }
         ListItem(
-            headlineContent = { Text(if (bubbles) "Chat heads are on" else "Allow chat heads") },
+            headlineContent = { Text(if (bubbles) "Android bubbles are on" else "Allow Android bubbles") },
             supportingContent = {
                 Text(
                     if (bubbles) "New messages can float on screen as a round picture. Tap the bubble icon on a message notification to open one."
@@ -420,6 +420,32 @@ private fun NotificationsSection() {
                 }
             },
         )
+    }
+    // Floating chat heads, the old Messenger way (works even where Android bubbles don't).
+    run {
+        var headsOn by remember { mutableStateOf(com.porch.app.notify.ChatHeads.enabled(context)) }
+        var canDraw by remember { mutableStateOf(com.porch.app.notify.ChatHeads.canDraw(context)) }
+        LifecycleEventEffect(Lifecycle.Event.ON_RESUME) {
+            canDraw = com.porch.app.notify.ChatHeads.canDraw(context)
+            // Came back from Android's settings after allowing it: switch on.
+            if (canDraw && context.getSharedPreferences("chat_heads", android.content.Context.MODE_PRIVATE).getBoolean("pending", false)) {
+                context.getSharedPreferences("chat_heads", android.content.Context.MODE_PRIVATE).edit().putBoolean("pending", false).apply()
+                com.porch.app.notify.ChatHeads.setEnabled(context, true); headsOn = true
+            }
+        }
+        SwitchRow(
+            "Floating chat heads",
+            if (headsOn && !canDraw) "Needs \"Display over other apps\". Tap to allow it."
+            else "New messages pop up as a round picture over other apps, like Messenger. Drag it onto the X to close it.",
+            headsOn && canDraw,
+        ) { on ->
+            if (on && !com.porch.app.notify.ChatHeads.canDraw(context)) {
+                context.getSharedPreferences("chat_heads", android.content.Context.MODE_PRIVATE).edit().putBoolean("pending", true).apply()
+                runCatching { context.startActivity(com.porch.app.notify.ChatHeads.permissionIntent(context)) }
+            } else {
+                com.porch.app.notify.ChatHeads.setEnabled(context, on); headsOn = on
+            }
+        }
     }
     val p = prefs ?: run { Loading(Modifier.fillMaxWidth().height(80.dp)); return }
     SectionTitle("Tell me about (for ${me.active.displayName})")
