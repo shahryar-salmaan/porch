@@ -97,7 +97,7 @@ private val Dark = darkColorScheme(
 )
 
 private val PorchShapes = Shapes(
-    extraSmall = RoundedCornerShape(6.dp),
+    extraSmall = RoundedCornerShape(12.dp), // menus, text fields, snackbars
     small = RoundedCornerShape(10.dp),
     medium = RoundedCornerShape(16.dp),
     large = RoundedCornerShape(24.dp),
