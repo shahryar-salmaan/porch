@@ -22,9 +22,10 @@ class ScreenshotTest {
     @Test fun main() = shot("main") { com.porch.app.ui.MainScreen() }
 
     @Test fun chats() = shot("chats") {
+        com.porch.app.data.AppState.activeNow.value = mapOf("nadia" to "online")
         Column(Modifier.fillMaxWidth()) {
             listOf(
-                com.porch.app.data.ChatSummary("1", "direct", otherName = "Nadia Rahman", otherVerified = "blue", lastBody = "See you at the book fair!", lastSender = "a", unread = 2, lastMessageAt = "2026-12-17T10:50:00Z"),
+                com.porch.app.data.ChatSummary("1", "direct", otherId = "nadia", otherName = "Nadia Rahman", otherVerified = "blue", lastBody = "See you at the book fair!", lastSender = "a", unread = 2, lastMessageAt = "2026-12-17T10:50:00Z"),
                 com.porch.app.data.ChatSummary("2", "group", name = "Dhaka foodies", lastBody = "Biryani on Friday?", lastSender = "me", memberCount = 8, lastMessageAt = "2026-12-17T08:00:00Z"),
                 com.porch.app.data.ChatSummary("3", "direct", otherName = "Rafi Ahmed", lastHasAudio = true, lastSender = "b", unread = 1, mutedUntil = "infinity", lastMessageAt = "2026-12-16T08:00:00Z"),
             ).forEach { com.porch.app.ui.chats.ChatRow(it, "me", {}, {}) }

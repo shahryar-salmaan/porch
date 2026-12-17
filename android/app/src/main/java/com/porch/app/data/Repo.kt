@@ -143,6 +143,17 @@ object Repo {
         })
     }
 
+    /** Who is around right now, among the people the database lets you see (like the website: fresh within 70 s). */
+    suspend fun activeNow(): Map<String, String> {
+        val now = java.time.Instant.now()
+        return db.from("presence").select(Columns.raw("user_id, state, updated_at")).decodeList<PresenceRow>()
+            .filter { r ->
+                val t = runCatching { java.time.OffsetDateTime.parse(r.updatedAt).toInstant() }.getOrNull()
+                t != null && java.time.Duration.between(t, now).seconds < 70 && r.state != "invisible"
+            }
+            .associate { it.userId to it.state }
+    }
+
     // ------------------------------------------------------------ posts
 
     // Database update 006 added p_offset (For You is ranked, so it pages by

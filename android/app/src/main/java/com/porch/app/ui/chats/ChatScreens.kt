@@ -231,7 +231,14 @@ fun ChatRow(c: ChatSummary, meId: String, onOpen: () -> Unit, onChanged: () -> U
                 .padding(horizontal = Space.lg, vertical = 10.dp),
             verticalAlignment = Alignment.CenterVertically,
         ) {
-            Avatar(c.picture, c.title, 56.dp)
+            val active by AppState.activeNow.collectAsState()
+            Box {
+                Avatar(c.picture, c.title, 56.dp)
+                com.porch.app.ui.components.ActiveDot(
+                    if (c.kind == "direct") active[c.otherId] else null, 16.dp,
+                    Modifier.align(Alignment.BottomEnd).offset(x = (-1).dp, y = (-1).dp),
+                )
+            }
             Spacer(Modifier.width(Space.md))
             Column(Modifier.weight(1f)) {
                 NameLine(c.title, if (c.kind == "direct") c.otherVerified else null, c.otherIsBot == true,
@@ -475,12 +482,18 @@ fun ChatScreen(chatId: String, onBack: () -> Unit, onOpenProfile: (String) -> Un
                 title = {
                     Row(verticalAlignment = Alignment.CenterVertically,
                         modifier = Modifier.clickable(enabled = kind != "group" && username != null) { username?.let(onOpenProfile) }) {
-                        Avatar(avatarUrl, title.ifEmpty { " " }, 36.dp)
+                        val active by AppState.activeNow.collectAsState()
+                        val otherState = if (kind != "group") active[other?.profileId] else null
+                        Box {
+                            Avatar(avatarUrl, title.ifEmpty { " " }, 36.dp)
+                            com.porch.app.ui.components.ActiveDot(otherState, 12.dp, Modifier.align(Alignment.BottomEnd))
+                        }
                         Spacer(Modifier.width(Space.md))
                         Column {
                             if (title.isNotEmpty()) NameLine(title, verified, isBot)
                             val sub = when {
                                 kind == "group" && members.isNotEmpty() -> "${members.size} members"
+                                otherState == "online" || otherState == "playing" -> "Active now"
                                 kind != "group" && username != null -> "@$username"
                                 else -> null
                             }

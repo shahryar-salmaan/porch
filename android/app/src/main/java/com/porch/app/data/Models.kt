@@ -370,3 +370,10 @@ data class StoryView(
 data class StoryGroup(val profile: MiniProfile, val stories: List<Story>, val seen: Set<Long>) {
     val unseen: Boolean get() = stories.any { it.id !in seen }
 }
+
+@Serializable
+data class PresenceRow(
+    @SerialName("user_id") val userId: String,
+    val state: String = "online",
+    @SerialName("updated_at") val updatedAt: String = "",
+)

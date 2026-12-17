@@ -411,3 +411,20 @@ fun readPhoto(context: Context, uri: Uri, maxSize: Int = 1600): Pair<ByteArray, 
     bitmap.compress(Bitmap.CompressFormat.JPEG, 82, out)
     return out.toByteArray() to false
 }
+
+/** A small green dot on someone's picture when they're active right now (amber when away, red for do-not-disturb). */
+@Composable
+fun ActiveDot(state: String?, size: Dp = 14.dp, modifier: Modifier = Modifier) {
+    androidx.compose.animation.AnimatedVisibility(
+        state != null,
+        enter = androidx.compose.animation.scaleIn() + androidx.compose.animation.fadeIn(),
+        exit = androidx.compose.animation.scaleOut() + androidx.compose.animation.fadeOut(),
+        modifier = modifier,
+    ) {
+        val color = when (state) { "away" -> Color(0xFFF5A623); "dnd" -> Color(0xFFFF453A); else -> Color(0xFF31C653) }
+        Box(
+            Modifier.size(size).clip(CircleShape).background(MaterialTheme.colorScheme.background)
+                .padding(size / 7).clip(CircleShape).background(color),
+        )
+    }
+}

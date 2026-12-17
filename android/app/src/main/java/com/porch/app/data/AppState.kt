@@ -62,6 +62,8 @@ object AppState {
     val version: StateFlow<Int> = _version.asStateFlow()
     /** Goes up only when someone writes a new post (for the feed's "New posts" pill). */
     val newPosts = MutableStateFlow(0)
+    /** profile id -> status ("online", "away", "dnd", "playing") for people active in the last minute. */
+    val activeNow = MutableStateFlow<Map<String, String>>(emptyMap())
     private val _chatVersion = MutableStateFlow(0)
     val chatVersion: StateFlow<Int> = _chatVersion.asStateFlow()
 
@@ -201,6 +203,7 @@ object AppState {
                     if (active != null && !active.isPage && com.porch.app.notify.ChatHeads.appVisible) {
                         runCatching { Repo.savePresence(active) }
                     }
+                    if (com.porch.app.notify.ChatHeads.appVisible) runCatching { activeNow.value = Repo.activeNow() }
                     kotlinx.coroutines.delay(25_000)
                 }
             }
