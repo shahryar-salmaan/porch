@@ -1,9 +1,11 @@
 import { useState } from 'react';
+import { friendlyError } from '../lib/util.js';
 import { supabase } from '../supabase.js';
 import { useApp } from '../lib/live.js';
 import { useT } from '../lib/i18n.jsx';
 import { Avatar } from './Bits.jsx';
 import { UsernameHint, USERNAME_PATTERN, cleanUsername } from './UsernameHint.jsx';
+import { ask, showError } from '../lib/feedback.jsx';
 
 const MAX_ALTERNATIVES = 3;
 
@@ -28,10 +30,10 @@ export function ProfilesSection() {
     setBusy(false);
     if (err) {
       const code = ['limit', 'bad_username', 'taken'].find((c) => err.message.includes(c));
-      return setError(code ? t(code === 'limit' ? 'err_limit' : `err_${code}`) : err.message);
+      return setError(code ? t(code === 'limit' ? 'err_limit' : `err_${code}`) : friendlyError(err));
     }
     setForm({ name: '', username: '' });
-    if (window.confirm(t('switchNow'))) switchProfile(id);
+    if ((await ask(t('switchNow')))) switchProfile(id);
     else refreshMe();
   }
 
@@ -39,7 +41,7 @@ export function ProfilesSection() {
     const typed = window.prompt(t('confirmDeleteProfile', { username: p.username }));
     if (typed !== p.username) return;
     const { error: err } = await supabase.rpc('delete_profile', { p: p.id });
-    if (err) return window.alert(err.message);
+    if (err) return showError(err);
     if (p.id === me.id) switchProfile(profiles.find((x) => x.is_main).id);
     else refreshMe();
   }
@@ -125,7 +127,7 @@ export function ProfileMenu() {
                 {t('switchTo', { name: p.display_name })} <span className="muted small">{p.is_page ? `📄 ${t('pageWord')}` : `@${p.username}`}</span>
               </button>
             ))}
-          <a href="#/settings" onClick={() => setOpen(false)}>{t('manageProfiles')}</a>
+          <a href="#/settings/profile" onClick={() => setOpen(false)}>{t('manageProfiles')}</a>
         </div>
       )}
     </div>

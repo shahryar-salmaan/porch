@@ -4,8 +4,9 @@ import { useApp } from '../lib/live.js';
 import { useT } from '../lib/i18n.jsx';
 import { APP } from '../config.js';
 import { fetchBadges } from '../lib/util.js';
-import { acceptRequest, relationTo, removeFriendship, sendRequest } from '../lib/friends.js';
+import { acceptRequest, declineRequest, relationTo, removeFriendship, sendRequest } from '../lib/friends.js';
 import { Avatar, BadgeIcons, NameBadges, ProfileLink, StatusLine } from './Bits.jsx';
+import { showError } from '../lib/feedback.jsx';
 
 // Switch between People, Groups and Pages.
 export function ExploreTabs({ active }) {
@@ -20,6 +21,7 @@ export function ExploreTabs({ active }) {
 }
 
 export default function People() {
+  const [friendBusy, setFriendBusy] = useState(false);
   const { me, rel, refreshRel, version } = useApp();
   const t = useT();
   const [people, setPeople] = useState(null);
@@ -40,10 +42,18 @@ export default function People() {
     })();
   }, [version]);
 
+  // One friend action at a time: the buttons are disabled until it finishes,
+  // so a double tap can't send two requests.
   async function act(fn) {
-    const { error } = await fn();
-    if (error) window.alert(error.message);
-    refreshRel();
+    if (friendBusy) return;
+    setFriendBusy(true);
+    try {
+      const { error } = await fn();
+      if (error) showError(error);
+    } finally {
+      setFriendBusy(false);
+      refreshRel();
+    }
   }
 
   if (!people) return <p className="muted center">{t('loading')}</p>;
@@ -86,8 +96,8 @@ export default function People() {
           {incoming.map((p) =>
             person(p, (
               <>
-                <button className="btn small primary" onClick={() => act(() => acceptRequest(me.id, p.id))}>{t('accept')}</button>
-                <button className="btn small" onClick={() => act(() => removeFriendship(me.id, p.id))}>{t('decline')}</button>
+                <button className="btn small primary" disabled={friendBusy} onClick={() => act(() => acceptRequest(me.id, p.id))}>{t('accept')}</button>
+                <button className="btn small" disabled={friendBusy} onClick={() => act(() => declineRequest(me.id, p.id))}>{t('decline')}</button>
               </>
             )),
           )}
@@ -108,11 +118,11 @@ export default function People() {
           return person(
             p,
             r === 'sent' ? (
-              <button className="btn small" onClick={() => act(() => removeFriendship(me.id, p.id))}>{t('requested')}</button>
+              <button className="btn small" disabled={friendBusy} onClick={() => act(() => removeFriendship(me.id, p.id))}>{t('requested')}</button>
             ) : r === 'received' ? (
-              <button className="btn small primary" onClick={() => act(() => acceptRequest(me.id, p.id))}>{t('accept')}</button>
+              <button className="btn small primary" disabled={friendBusy} onClick={() => act(() => acceptRequest(me.id, p.id))}>{t('accept')}</button>
             ) : (
-              <button className="btn small primary" onClick={() => act(() => sendRequest(me.id, p.id))}>{t('addFriend')}</button>
+              <button className="btn small primary" disabled={friendBusy} onClick={() => act(() => sendRequest(me.id, p.id))}>{t('addFriend')}</button>
             ),
           );
         })}

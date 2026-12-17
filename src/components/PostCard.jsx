@@ -4,9 +4,11 @@ import { useApp } from '../lib/live.js';
 import { useT } from '../lib/i18n.jsx';
 import { fetchBadges } from '../lib/util.js';
 import { Avatar, BadgeIcons, NameBadges, ProfileLink } from './Bits.jsx';
+import { ask, showError, toast } from '../lib/feedback.jsx';
+import { MentionInput, MentionText } from './Mentions.jsx';
 
 export default function PostCard({ post, badges, onChanged, startOpen = false, repostedBy = null, canModerate = false }) {
-  const { me, isAdmin } = useApp();
+  const { me, can } = useApp();
   const t = useT();
   const [open, setOpen] = useState(startOpen);
   const [menu, setMenu] = useState(false);
@@ -35,15 +37,18 @@ export default function PostCard({ post, badges, onChanged, startOpen = false, r
       ? await supabase.from('reposts').delete().match({ post_id: post.id, profile_id: me.id })
       : await supabase.from('reposts').insert({ post_id: post.id, profile_id: me.id });
     setBusy(false);
-    if (error) return window.alert(error.message);
+    if (error) return showError(error);
     onChanged();
   }
 
   async function remove() {
     setMenu(false);
-    if (!window.confirm(t('confirmDeletePost'))) return;
-    const { error } = await supabase.from('posts').delete().eq('id', post.id);
-    if (error) return window.alert(error.message);
+    if (!(await ask(t('confirmDeletePost')))) return;
+    // Your own posts (and group admins) delete directly; staff use the logged moderation function.
+    const { error } = !mine && !canModerate && can('content.remove')
+      ? await supabase.rpc('mod_remove_post', { p_post: post.id })
+      : await supabase.from('posts').delete().eq('id', post.id);
+    if (error) return showError(error);
     // Also remove the photo file when it is your own.
     if (mine && post.image_url) {
       const path = post.image_url.split('/photos/')[1];
@@ -59,14 +64,14 @@ export default function PostCard({ post, badges, onChanged, startOpen = false, r
     const { error } = await supabase
       .from('reports')
       .insert({ reporter: me.id, post_id: post.id, reason: reason.slice(0, 300) });
-    window.alert(error ? error.message : t('reportThanks'));
+    (error ? showError(error) : toast(t('reportThanks')));
   }
 
   async function block() {
     setMenu(false);
-    if (!window.confirm(t('confirmBlock', { name: post.author.display_name }))) return;
+    if (!(await ask(t('confirmBlock', { name: post.author.display_name })))) return;
     const { error } = await supabase.from('blocks').insert({ blocker: me.id, blocked: post.author_id });
-    if (error) return window.alert(error.message);
+    if (error) return showError(error);
     onChanged();
   }
 
@@ -96,14 +101,14 @@ export default function PostCard({ post, badges, onChanged, startOpen = false, r
               <button className="icon-btn" aria-label={t('postOptions')} onClick={() => setMenu(!menu)}>⋯</button>
               {menu && (
                 <div className="menu" onMouseLeave={() => setMenu(false)}>
-                  {(mine || isAdmin || canModerate) && <button onClick={remove}>{t('deletePost')}</button>}
+                  {(mine || can('content.remove') || canModerate) && <button onClick={remove}>{t('deletePost')}</button>}
                   {!mine && <button onClick={report}>{t('reportPost')}</button>}
                   {!mine && <button onClick={block}>{t('blockName', { name: post.author.display_name })}</button>}
                 </div>
               )}
             </div>
           </div>
-          {post.body && <p className="post-body">{post.body}</p>}
+          {post.body && <p className="post-body"><MentionText text={post.body} /></p>}
           {post.image_url && <img className="post-img" src={post.image_url} alt="" loading="lazy" />}
           <div className="post-actions">
             <button className={`action ${liked ? 'liked' : ''}`} onClick={toggleLike}>
@@ -119,15 +124,15 @@ export default function PostCard({ post, badges, onChanged, startOpen = false, r
               🔁 {t.num(repostCount)}
             </button>
           </div>
-          {open && <Comments postId={post.id} onChanged={onChanged} />}
+          {open && <Comments postId={post.id} postAuthor={post.author_id || post.author?.id} onChanged={onChanged} />}
         </div>
       </div>
     </article>
   );
 }
 
-function Comments({ postId, onChanged }) {
-  const { me, version, isAdmin } = useApp();
+function Comments({ postId, postAuthor, onChanged }) {
+  const { me, version, can } = useApp();
   const t = useT();
   const [items, setItems] = useState(null);
   const [badges, setBadges] = useState({});
@@ -156,15 +161,20 @@ function Comments({ postId, onChanged }) {
     setBusy(true);
     const { error } = await supabase.from('comments').insert({ post_id: postId, author_id: me.id, body });
     setBusy(false);
-    if (error) return window.alert(error.message);
+    if (error) return showError(error);
     setText('');
     load();
     onChanged();
   }
 
   async function remove(id) {
-    if (!window.confirm(t('confirmDeleteComment'))) return;
-    await supabase.from('comments').delete().eq('id', id);
+    if (!(await ask(t('confirmDeleteComment')))) return;
+    const c = items?.find((x) => x.id === id);
+    const own = c?.author_id === me.id || postAuthor === me.id;
+    const { error } = !own && can('content.remove')
+      ? await supabase.rpc('mod_remove_comment', { p_comment: id })
+      : await supabase.from('comments').delete().eq('id', id);
+    if (error) return showError(error);
     load();
     onChanged();
   }
@@ -184,15 +194,16 @@ function Comments({ postId, onChanged }) {
             <NameBadges profile={c.author} />
             <BadgeIcons badges={badges[c.author_id]} />
             <span className="muted small"> · {t.ago(c.created_at)}</span>
-            <p className="comment-body">{c.body}</p>
+            <p className="comment-body"><MentionText text={c.body} /></p>
           </div>
-          {(c.author_id === me.id || isAdmin) && (
+          {(c.author_id === me.id || postAuthor === me.id || can('content.remove')) && (
             <button className="icon-btn small" aria-label={t('deleteComment')} onClick={() => remove(c.id)}>✕</button>
           )}
         </div>
       ))}
       <form className="row" onSubmit={send}>
-        <input
+        <MentionInput
+          as="input"
           className="grow"
           placeholder={t('writeComment')}
           value={text}

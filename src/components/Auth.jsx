@@ -4,11 +4,12 @@ import { APP } from '../config.js';
 import { friendlyError } from '../lib/util.js';
 import { useT } from '../lib/i18n.jsx';
 import { UsernameHint, USERNAME_PATTERN, cleanUsername } from './UsernameHint.jsx';
+import PasswordInput from './PasswordInput.jsx';
 
 export default function Auth() {
   const t = useT();
   const [mode, setMode] = useState('signin'); // signin | signup | reset
-  const [form, setForm] = useState({ email: '', password: '', invite: '', username: '', name: '' });
+  const [form, setForm] = useState({ email: '', password: '', username: '', name: '' });
   const [busy, setBusy] = useState(false);
   const [error, setError] = useState('');
   const [notice, setNotice] = useState('');
@@ -34,20 +35,18 @@ export default function Auth() {
         if (err) throw err;
       } else if (mode === 'signup') {
         const username = form.username.trim().toLowerCase();
-        const invite = form.invite.trim().toUpperCase();
-        const { data: problem, error: rpcErr } = await supabase.rpc('check_signup', {
-          p_code: invite,
-          p_username: username,
-        });
+        const { data: status, error: rpcErr } = await supabase.rpc('username_status', { p_username: username });
         if (rpcErr) throw rpcErr;
-        if (problem) throw new Error(t(`err_${problem}`));
+        if (status === 'taken') throw new Error(t('err_taken'));
+        if (status !== 'ok') throw new Error(t('err_bad_username'));
         if (form.password.length < 8) throw new Error(t('pwShort'));
+        if (!form.adult) throw new Error(t('mustBeAdult'));
 
         const { data, error: err } = await supabase.auth.signUp({
           email: form.email.trim(),
           password: form.password,
           options: {
-            data: { invite_code: invite, username, display_name: form.name.trim() || username },
+            data: { username, display_name: form.name.trim() || username },
             emailRedirectTo: siteUrl,
           },
         });
@@ -81,10 +80,6 @@ export default function Auth() {
         {mode === 'signup' && (
           <>
             <label>
-              {t('inviteCode')}
-              <input value={form.invite} onChange={set('invite')} required autoCapitalize="characters" />
-            </label>
-            <label>
               {t('yourName')}
               <input value={form.name} onChange={set('name')} required maxLength={40} />
             </label>
@@ -114,8 +109,7 @@ export default function Auth() {
         {mode !== 'reset' && (
           <label>
             {t('password')}
-            <input
-              type="password"
+            <PasswordInput
               value={form.password}
               onChange={set('password')}
               required
@@ -125,7 +119,12 @@ export default function Auth() {
           </label>
         )}
 
-        {mode === 'signup' && <p className="small muted">{t('inviteOnly')}</p>}
+        {mode === 'signup' && (
+          <label className="check">
+            <input type="checkbox" checked={!!form.adult} onChange={(e) => setForm({ ...form, adult: e.target.checked })} />
+            {t('adultCheck')}
+          </label>
+        )}
 
         {error && <p className="error">{error}</p>}
         {notice && <p className="notice">{notice}</p>}
@@ -136,7 +135,7 @@ export default function Auth() {
 
         <div className="auth-links">
           {mode !== 'signin' && <button type="button" className="link" onClick={() => switchTo('signin')}>{t('haveAccount')}</button>}
-          {mode !== 'signup' && <button type="button" className="link" onClick={() => switchTo('signup')}>{t('haveInvite')}</button>}
+          {mode !== 'signup' && <button type="button" className="link" onClick={() => switchTo('signup')}>{t('createAccountLink')}</button>}
           {mode === 'signin' && <button type="button" className="link" onClick={() => switchTo('reset')}>{t('forgot')}</button>}
         </div>
       </form>
@@ -156,7 +155,7 @@ export function NewPassword({ onDone }) {
     setBusy(true);
     const { error: err } = await supabase.auth.updateUser({ password });
     setBusy(false);
-    if (err) setError(err.message);
+    if (err) setError(friendlyError(err));
     else onDone();
   }
 
@@ -166,7 +165,7 @@ export function NewPassword({ onDone }) {
         <h2>{t('newPassword')}</h2>
         <label>
           {t('newPasswordLabel')}
-          <input type="password" value={password} onChange={(e) => setPassword(e.target.value)} autoComplete="new-password" />
+          <PasswordInput value={password} onChange={(e) => setPassword(e.target.value)} autoComplete="new-password" />
         </label>
         {error && <p className="error">{error}</p>}
         <button className="btn primary wide" disabled={busy}>{t('savePassword')}</button>

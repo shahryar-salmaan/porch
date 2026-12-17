@@ -67,9 +67,37 @@ export async function fetchFriendships(myId) {
   return { friends, incoming, outgoing };
 }
 
+// Turns any error into words a person can understand. Database and server
+// details are never shown; they are logged to the developer console instead.
+const errorRules = [
+  [/Failed to fetch|NetworkError|Load failed|network/i, 'err_network'],
+  [/Invalid login credentials/i, 'err_login'],
+  [/Email not confirmed/i, 'err_email_unconfirmed'],
+  [/User already registered|already been registered/i, 'err_already_registered'],
+  [/Password should be|weak.?password/i, 'err_weak_password'],
+  [/rate limit|too many requests|over_email_send_rate_limit|rate_limited/i, 'err_rate_limited'],
+  [/username_taken|err_taken|duplicate key value.*username/i, 'err_taken'],
+  [/bad_username/i, 'err_bad_username'],
+  [/Database error saving new user/i, 'err_signup'],
+  [/account_banned|banned/i, 'err_banned'],
+  [/already_verified/i, 'err_already_verified'],
+  [/verification.*pending|\bpending\b/i, 'err_verify_pending'],
+  [/too_soon/i, 'err_too_soon'],
+  [/note_required/i, 'err_note_required'],
+  [/bad_link/i, 'err_bad_link'],
+  [/not_group_admin/i, 'err_not_group_admin'],
+  [/self_role|cannot change your own/i, 'err_self_role'],
+  [/not_allowed|row-level security|permission denied|42501/i, 'err_not_allowed'],
+  [/JWT expired|invalid JWT|refresh_token/i, 'err_session'],
+];
+
 export function friendlyError(err) {
-  const msg = err?.message || String(err);
-  if (/Invalid invite code/i.test(msg) || /Database error saving new user/i.test(msg)) return translate('err_signup');
-  if (/Invalid login credentials/i.test(msg)) return translate('err_login');
-  return msg;
+  if (!err) return '';
+  const msg = String(err?.message || err?.error_description || err);
+  if (err?.code === '23505') return translate('err_duplicate');
+  if (err?.code === '23514' || err?.code === '22001') return translate('err_invalid');
+  for (const [re, key] of errorRules) if (re.test(msg) || re.test(String(err?.code || ''))) return translate(key);
+  // Our own app errors (not from the database) are already plain words.
+  if (err instanceof Error && !err.code && !/[_{}]|\bsql\b|relation|column|function|violat/i.test(msg) && msg.length < 160) return msg;
+  return translate('err_generic');
 }

@@ -5,6 +5,7 @@ import { useT } from '../lib/i18n.jsx';
 import { Avatar, NameBadges } from './Bits.jsx';
 import { ExploreTabs } from './People.jsx';
 import { UsernameHint, USERNAME_PATTERN, cleanUsername } from './UsernameHint.jsx';
+import { ask, showError, toast } from '../lib/feedback.jsx';
 
 const CATEGORIES = ['Business', 'Shop', 'Restaurant', 'Brand', 'Creator', 'Artist', 'Musician', 'Public figure',
   'Community', 'Education', 'News and media', 'Sports', 'Gaming', 'Cause', 'Other'];
@@ -38,9 +39,9 @@ export function PagesList() {
     });
     if (error) {
       const code = ['limit', 'bad_username', 'taken'].find((c) => error.message.includes(c));
-      return window.alert(code ? t(`page_err_${code}`) : error.message);
+      return showError(error, code ? t(`page_err_${code}`) : null);
     }
-    if (window.confirm(t('pageCreatedSwitch'))) return switchProfile(id);
+    if ((await ask(t('pageCreatedSwitch')))) return switchProfile(id);
     setCreating(false);
     setForm({ name: '', username: '', category: 'Business' });
     loadMine();
@@ -123,24 +124,24 @@ export function PageAdmins({ page }) {
   async function add(e) {
     e.preventDefault();
     const { data: p } = await supabase.from('profiles').select('id').eq('username', username.trim().toLowerCase()).maybeSingle();
-    if (!p) return window.alert(t('noUser'));
+    if (!p) return toast(t('noUser'));
     const { error } = await supabase.rpc('add_page_admin', { p_page: page.id, p_profile: p.id });
-    if (error) return window.alert(/friends/.test(error.message) ? t('adminMustBeFriend') : error.message);
+    if (error) return showError(error, /friends/.test(error.message) ? t('adminMustBeFriend') : null);
     setUsername('');
     load();
   }
 
   async function remove(row) {
-    if (!window.confirm(t('confirmRemoveAdmin'))) return;
+    if (!(await ask(t('confirmRemoveAdmin')))) return;
     const { error } = await supabase.rpc('remove_page_admin', { p_page: page.id, p_admin_row: row.id });
-    if (error) window.alert(error.message);
+    if (error) showError(error);
     load();
   }
 
   async function deletePage() {
     if (window.prompt(t('confirmDeletePage', { username: page.username })) !== page.username) return;
     const { error } = await supabase.rpc('delete_page', { p_page: page.id });
-    if (error) return window.alert(error.message);
+    if (error) return showError(error);
     window.location.hash = '#/pages';
     window.location.reload();
   }

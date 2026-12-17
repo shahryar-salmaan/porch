@@ -1,9 +1,12 @@
 import { useCallback, useEffect, useState } from 'react';
+import { friendlyError } from '../lib/util.js';
 import { supabase } from '../supabase.js';
 import { useApp } from '../lib/live.js';
 import { useT } from '../lib/i18n.jsx';
 import { getTheme, setTheme } from '../lib/theme.js';
 import { Avatar, NameBadges } from './Bits.jsx';
+import { ask, showError, toast } from '../lib/feedback.jsx';
+import PasswordInput from './PasswordInput.jsx';
 
 // ---------------------------------------------------------------- verification
 
@@ -17,7 +20,7 @@ export function VerificationSection() {
   const load = useCallback(async () => {
     const { data } = await supabase
       .from('verification_requests')
-      .select('id, kind, status, created_at')
+      .select('id, kind, status, created_at, decline_reason')
       .eq('profile_id', me.id)
       .order('created_at', { ascending: false })
       .limit(1);
@@ -31,20 +34,22 @@ export function VerificationSection() {
   async function submit(e) {
     e.preventDefault();
     setBusy(true);
-    const { error } = await supabase.from('verification_requests').insert({
-      profile_id: me.id,
-      kind: form.kind,
-      note: form.note.trim().slice(0, 500),
-      link: form.link.trim().slice(0, 300),
+    // The database checks everything: one request at a time, a day's wait after
+    // a decline, a note, and a safe link.
+    const { error } = await supabase.rpc('request_verification', {
+      p_kind: form.kind,
+      p_note: form.note.trim().slice(0, 500),
+      p_link: form.link.trim().slice(0, 300),
     });
     setBusy(false);
-    if (error) return window.alert(error.message);
+    if (error) return showError(error);
+    toast(t('verificationSent'));
     load();
   }
 
   if (request === undefined) return null;
   return (
-    <section className="card form">
+    <section className="card form" id="verification">
       <h3>{t('verification')}</h3>
       {me.verified ? (
         <p>
@@ -55,7 +60,12 @@ export function VerificationSection() {
       ) : (
         <form onSubmit={submit}>
           <p className="small muted">{t('verificationHint')}</p>
-          {request?.status === 'declined' && <p className="small error">{t('verificationDeclined')}</p>}
+          {request?.status === 'declined' && (
+            <p className="small error">
+              {t('verificationDeclined')}
+              {request.decline_reason ? ` ${t('declineReasonWas', { reason: request.decline_reason })}` : ''}
+            </p>
+          )}
           <label>
             {t('verifyAs')}
             <select value={form.kind} onChange={(e) => setForm({ ...form, kind: e.target.value })}>
@@ -96,7 +106,7 @@ export function DevicesSection() {
 
   const load = useCallback(async () => {
     const { data, error: err } = await supabase.rpc('my_sessions');
-    setError(err ? err.message : '');
+    setError(err ? friendlyError(err) : '');
     setSessions(data || []);
   }, []);
 
@@ -105,16 +115,16 @@ export function DevicesSection() {
   }, [load]);
 
   async function logOut(s) {
-    if (!window.confirm(t('confirmLogOutDevice'))) return;
+    if (!(await ask(t('confirmLogOutDevice')))) return;
     const { error } = await supabase.rpc('end_session', { p_session: s.id });
-    if (error) window.alert(error.message);
+    if (error) showError(error);
     load();
   }
 
   async function logOutOthers() {
-    if (!window.confirm(t('confirmLogOutOthers'))) return;
+    if (!(await ask(t('confirmLogOutOthers')))) return;
     const { error } = await supabase.auth.signOut({ scope: 'others' });
-    if (error) window.alert(error.message);
+    if (error) showError(error);
     load();
   }
 
@@ -185,7 +195,7 @@ export function AccountDetailsSection() {
   async function changeEmail(e) {
     e.preventDefault();
     const { error } = await supabase.auth.updateUser({ email: email.trim() });
-    setNote(error ? error.message : t('emailChangeSent'));
+    setNote(error ? friendlyError(error) : t('emailChangeSent'));
     if (!error) setEmail('');
   }
 
@@ -193,7 +203,7 @@ export function AccountDetailsSection() {
     e.preventDefault();
     if (password.length < 8) return setNote(t('pwShort'));
     const { error } = await supabase.auth.updateUser({ password });
-    setNote(error ? error.message : t('passwordChanged'));
+    setNote(error ? friendlyError(error) : t('passwordChanged'));
     if (!error) setPassword('');
   }
 
@@ -236,7 +246,7 @@ export function AccountDetailsSection() {
         <button className="btn small">{t('changeEmail')}</button>
       </form>
       <form className="row wrap" onSubmit={changePassword}>
-        <input type="password" placeholder={t('newPasswordLabel')} value={password} onChange={(e) => setPassword(e.target.value)} autoComplete="new-password" required />
+        <PasswordInput placeholder={t('newPasswordLabel')} value={password} onChange={(e) => setPassword(e.target.value)} autoComplete="new-password" />
         <button className="btn small">{t('changePassword')}</button>
       </form>
       {note && <p className="notice small">{note}</p>}
@@ -277,7 +287,7 @@ export function DeveloperSection() {
     const { data, error } = await supabase.rpc('create_bot', { p_username: form.username.trim().toLowerCase(), p_display_name: form.name });
     if (error) {
       const code = ['limit', 'bad_username', 'taken'].find((c) => error.message.includes(c));
-      return window.alert(code ? t(`bot_err_${code}`) : error.message);
+      return showError(error, code ? t(`bot_err_${code}`) : null);
     }
     setNewKey({ username: form.username.trim().toLowerCase(), key: data.key });
     setForm({ name: '', username: '' });
@@ -285,9 +295,9 @@ export function DeveloperSection() {
   }
 
   async function rotate(b) {
-    if (!window.confirm(t('confirmNewKey'))) return;
+    if (!(await ask(t('confirmNewKey')))) return;
     const { data, error } = await supabase.rpc('new_bot_secret', { p_bot: b.profile_id });
-    if (error) return window.alert(error.message);
+    if (error) return showError(error);
     setNewKey({ username: b.profile.username, key: data });
   }
 
@@ -295,14 +305,14 @@ export function DeveloperSection() {
     const note = window.prompt(t('accessWhy'));
     if (note === null) return;
     const { error } = await supabase.rpc('request_bot_access', { p_bot: b.profile_id, p_what: what, p_note: note });
-    if (error) window.alert(error.message);
+    if (error) showError(error);
     load();
   }
 
   async function remove(b) {
     if (window.prompt(t('confirmDeleteBot', { username: b.profile.username })) !== b.profile.username) return;
     const { error } = await supabase.rpc('delete_bot', { p_bot: b.profile_id });
-    if (error) window.alert(error.message);
+    if (error) showError(error);
     load();
   }
 
@@ -312,7 +322,7 @@ export function DeveloperSection() {
     const bio = window.prompt(t('bio'), b.profile.bio || '');
     if (bio === null) return;
     const { error } = await supabase.rpc('update_bot', { p_bot: b.profile_id, p_display_name: name, p_bio: bio, p_avatar_url: null });
-    if (error) window.alert(error.message);
+    if (error) showError(error);
     load();
   }
 

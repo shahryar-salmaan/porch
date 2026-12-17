@@ -5,6 +5,7 @@ import { useT } from '../lib/i18n.jsx';
 import { uploadPhoto } from '../lib/util.js';
 import { Avatar, NameBadges } from './Bits.jsx';
 import ActiveStrip from './ActiveStrip.jsx';
+import { ask, showError, toast } from '../lib/feedback.jsx';
 
 const PROFILE_FIELDS = 'id, username, display_name, avatar_url, is_bot, verified';
 const PAGE = 60;
@@ -38,7 +39,7 @@ export function ChatList() {
 
   async function openDirect(person) {
     const { data, error } = await supabase.rpc('start_direct_chat', { p_other: person.id });
-    if (error) return window.alert(/not_allowed/.test(error.message) ? t('cantMessage') : error.message);
+    if (error) return showError(error, /not_allowed/.test(error.message) ? t('cantMessage') : null);
     window.location.hash = `#/c/${data}`;
   }
 
@@ -158,7 +159,7 @@ function NewGroup({ onDone }) {
     setBusy(true);
     const { data, error } = await supabase.rpc('create_group', { p_name: name, p_members: members.map((m) => m.id) });
     setBusy(false);
-    if (error) return window.alert(error.message);
+    if (error) return showError(error);
     onDone();
     window.location.hash = `#/c/${data}`;
   }
@@ -345,7 +346,7 @@ export function ChatView({ chatId }) {
   async function send({ body, file }) {
     if (editing) {
       const { error } = await supabase.from('messages').update({ body }).eq('id', editing.id);
-      if (error) return window.alert(error.message);
+      if (error) return showError(error);
       setEditing(null);
       return;
     }
@@ -353,7 +354,7 @@ export function ChatView({ chatId }) {
     const { error } = await supabase
       .from('messages')
       .insert({ chat_id: chatId, sender_id: me.id, body, image_url, reply_to: replyTo?.id || null });
-    if (error) return window.alert(/row-level security/.test(error.message) ? t('cantSend') : error.message);
+    if (error) return showError(error, /row-level security/.test(error.message) ? t('cantSend') : null);
     setReplyTo(null);
   }
 
@@ -361,14 +362,14 @@ export function ChatView({ chatId }) {
     if (action === 'reply') setReplyTo(m);
     if (action === 'edit') setEditing(m);
     if (action === 'copy') navigator.clipboard?.writeText(m.body);
-    if (action === 'delete' && window.confirm(t('confirmDeleteMessage'))) {
+    if (action === 'delete' && (await ask(t('confirmDeleteMessage')))) {
       await supabase.from('messages').update({ deleted_at: new Date().toISOString() }).eq('id', m.id);
     }
     if (action === 'report') {
       const reason = window.prompt(t('reportPrompt'));
       if (reason === null) return;
       const { error } = await supabase.from('reports').insert({ reporter: me.id, message_id: m.id, reason: reason.slice(0, 300) });
-      window.alert(error ? error.message : t('reportThanks'));
+      (error ? showError(error) : toast(t('reportThanks')));
     }
   }
 
@@ -566,7 +567,7 @@ function Composer({ members, replyTo, replySender, editing, onCancel, onTyping, 
       setText('');
       setFile(null);
     } catch (err) {
-      window.alert(err.message || String(err));
+      showError(err);
     } finally {
       setBusy(false);
     }
@@ -639,7 +640,7 @@ function ChatInfo({ chat, members, onChanged, onClose }) {
 
   async function call(fn, args) {
     const { error } = await supabase.rpc(fn, args);
-    if (error) window.alert(/not_allowed/.test(error.message) ? t('cantAdd') : error.message);
+    if (error) showError(error, /not_allowed/.test(error.message) ? t('cantAdd') : null);
     onChanged();
   }
 
@@ -647,12 +648,12 @@ function ChatInfo({ chat, members, onChanged, onClose }) {
     const name = window.prompt(t('groupName'), chat.name);
     if (!name || !name.trim() || name.trim() === chat.name) return;
     const { error } = await supabase.rpc('rename_group', { p_chat: chat.id, p_name: name });
-    if (error) return window.alert(error.message);
+    if (error) return showError(error);
     window.location.reload();
   }
 
   async function leave() {
-    if (!window.confirm(chat.kind === 'group' ? t('confirmLeave') : t('confirmHideChat'))) return;
+    if (!(await ask(chat.kind === 'group' ? t('confirmLeave') : t('confirmHideChat')))) return;
     await supabase.rpc('leave_chat', { p_chat: chat.id });
     window.location.hash = '#/chats';
   }
@@ -680,7 +681,7 @@ function ChatInfo({ chat, members, onChanged, onClose }) {
                   <button className="btn small" onClick={() => call('set_group_admin', { p_chat: chat.id, p_profile: m.profile.id, p_admin: m.role !== 'admin' })}>
                     {m.role === 'admin' ? t('removeAdmin') : t('makeAdmin')}
                   </button>
-                  <button className="btn small danger" onClick={() => window.confirm(t('confirmRemoveMember')) && call('remove_group_member', { p_chat: chat.id, p_profile: m.profile.id })}>
+                  <button className="btn small danger" onClick={async () => (await ask(t('confirmRemoveMember'))) && call('remove_group_member', { p_chat: chat.id, p_profile: m.profile.id })}>
                     {t('remove')}
                   </button>
                 </div>

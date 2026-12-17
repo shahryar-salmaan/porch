@@ -2,12 +2,14 @@ import { useCallback, useEffect, useState } from 'react';
 import { supabase } from '../supabase.js';
 import { useApp } from '../lib/live.js';
 import { useT } from '../lib/i18n.jsx';
-import { acceptRequest, removeFriendship } from '../lib/friends.js';
+import { acceptRequest, declineRequest, removeFriendship } from '../lib/friends.js';
 import { Avatar } from './Bits.jsx';
 import { RelationshipRequest } from './ProfileAbout.jsx';
+import { ask, showError } from '../lib/feedback.jsx';
 
 
 export default function Notifications() {
+  const [friendBusy, setFriendBusy] = useState(false);
   const { me, rel, refreshRel, refreshUnread, version } = useApp();
   const t = useT();
   const [items, setItems] = useState(null);
@@ -35,15 +37,23 @@ export default function Notifications() {
   }, [load, version]);
 
   async function clearAll() {
-    if (!window.confirm(t('confirmClear'))) return;
+    if (!(await ask(t('confirmClear')))) return;
     await supabase.from('notifications').delete().eq('user_id', me.id);
     load();
   }
 
+  // One friend action at a time: the buttons are disabled until it finishes,
+  // so a double tap can't send two requests.
   async function act(fn) {
-    const { error } = await fn();
-    if (error) window.alert(error.message);
-    refreshRel();
+    if (friendBusy) return;
+    setFriendBusy(true);
+    try {
+      const { error } = await fn();
+      if (error) showError(error);
+    } finally {
+      setFriendBusy(false);
+      refreshRel();
+    }
   }
 
   if (items === null) return <p className="muted center">{t('loading')}</p>;
@@ -62,7 +72,10 @@ export default function Notifications() {
             ? `#/p/${n.post_id}`
             : n.kind === 'verified'
               ? `#/u/${encodeURIComponent(me.username)}`
-              : `#/u/${encodeURIComponent(n.actor.username)}`;
+              : n.kind === 'verify_declined'
+                ? '#/settings/verification'
+                : `#/u/${encodeURIComponent(n.actor.username)}`;
+        const label = n.kind === 'mention' && !n.chat_id ? 'n_mention_post' : `n_${n.kind}`;
         const snippet = n.post ? n.post.body || (n.post.image_url ? t('photo') : '') : '';
         const pending = n.kind === 'friend_request' && rel.incoming.includes(n.actor.id);
         return (
@@ -71,15 +84,15 @@ export default function Notifications() {
               <Avatar profile={n.actor} />
             </a>
             <a className="grow" href={link}>
-              <strong>{n.actor.display_name}</strong> {t(`n_${n.kind}`)}
+              <strong>{n.actor.display_name}</strong> {t(label)}
               {snippet && <span className="muted"> · "{snippet.length > 60 ? `${snippet.slice(0, 60)}…` : snippet}"</span>}
               <div className="muted small">{t.ago(n.created_at)}</div>
             </a>
             {n.kind === 'relationship' && <RelationshipRequest fromId={n.actor.id} />}
             {pending && (
               <div className="row">
-                <button className="btn small primary" onClick={() => act(() => acceptRequest(me.id, n.actor.id))}>{t('accept')}</button>
-                <button className="btn small" onClick={() => act(() => removeFriendship(me.id, n.actor.id))}>{t('decline')}</button>
+                <button className="btn small primary" disabled={friendBusy} onClick={() => act(() => acceptRequest(me.id, n.actor.id))}>{t('accept')}</button>
+                <button className="btn small" disabled={friendBusy} onClick={() => act(() => declineRequest(me.id, n.actor.id))}>{t('decline')}</button>
               </div>
             )}
           </div>

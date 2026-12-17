@@ -4,7 +4,7 @@ import { useT } from '../lib/i18n.jsx';
 import { ProfileMenu } from './Profiles.jsx';
 
 export default function Header({ page }) {
-  const { rel, unread, isAdmin, chatUnread } = useApp();
+  const { rel, unread, staff, chatUnread } = useApp();
   const t = useT();
   const count = (n) => (n > 0 ? <span className="count">{n > 99 ? t('num99') : t.num(n)}</span> : null);
   const tab = (name, href, icon, label, extra = null) => (
@@ -23,10 +23,11 @@ export default function Header({ page }) {
         </a>
         <nav className="tabs">
           {tab('feed', '#/', '🏠', t('feed'))}
+          {tab('search', '#/search', '🔍', t('searchTab'))}
           {tab('chats', '#/chats', '💬', t('chats'), count(chatUnread))}
           {tab('people', '#/people', '👥', t('people'), count(rel.incoming.length))}
           {tab('alerts', '#/alerts', '🔔', t('notifications'), count(unread))}
-          {isAdmin && tab('admin', '#/admin', '🛡️', t('admin'))}
+          {staff?.role && tab('admin', '#/admin', '🛡️', t('admin'))}
           {tab('settings', '#/settings', '⚙️', t('settings'))}
         </nav>
         <ProfileMenu />

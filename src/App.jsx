@@ -2,13 +2,14 @@ import { Component, useCallback, useEffect, useMemo, useState } from 'react';
 import { supabase, isConfigured } from './supabase.js';
 import { APP } from './config.js';
 import { AppContext, useLiveVersion, usePresence } from './lib/live.js';
-import { fetchFriendships } from './lib/util.js';
+import { fetchFriendships, friendlyError } from './lib/util.js';
 import { translate, useT } from './lib/i18n.jsx';
 import Auth, { NewPassword } from './components/Auth.jsx';
 import Header from './components/Header.jsx';
 import Feed from './components/Feed.jsx';
 import Profile from './components/Profile.jsx';
 import People from './components/People.jsx';
+import Search from './components/Search.jsx';
 import Settings from './components/Settings.jsx';
 import Admin from './components/Admin.jsx';
 import Notifications from './components/Notifications.jsx';
@@ -16,9 +17,15 @@ import { SinglePost } from './components/Feed.jsx';
 import { ChatList, ChatView } from './components/Chat.jsx';
 import { GroupsList, GroupView } from './components/Groups.jsx';
 import { PagesList } from './components/Pages.jsx';
+import { FeedbackHost, showError } from './lib/feedback.jsx';
 
 export default function App() {
-  return <ErrorBoundary>{isConfigured ? <Root /> : <SetupNeeded />}</ErrorBoundary>;
+  return (
+    <ErrorBoundary>
+      {isConfigured ? <Root /> : <SetupNeeded />}
+      <FeedbackHost />
+    </ErrorBoundary>
+  );
 }
 
 // Shows a friendly message instead of a blank screen if something crashes.
@@ -30,13 +37,16 @@ class ErrorBoundary extends Component {
   static getDerivedStateFromError(error) {
     return { error };
   }
+  componentDidCatch(error, info) {
+    console.error('[Porch] crash', error, info?.componentStack);
+  }
   render() {
     if (!this.state.error) return this.props.children;
     return (
       <div className="center-page">
         <div className="card narrow">
           <h2>{translate('somethingWrong')}</h2>
-          <p className="muted small">{String(this.state.error?.message || this.state.error)}</p>
+          <p className="muted small">{translate('crashHelp')}</p>
           <button className="btn primary" onClick={() => window.location.reload()}>{translate('reload')}</button>
         </div>
       </div>
@@ -95,7 +105,9 @@ function useHashRoute() {
 function SignedIn({ accountId }) {
   const [profiles, setProfiles] = useState(null); // all of this account's profiles
   const [activeId, setActiveId] = useState(null);
-  const [isAdmin, setIsAdmin] = useState(false);
+  // Staff role and permissions. Only used to show or hide buttons: the
+  // database checks every action itself.
+  const [staff, setStaff] = useState({ role: null, permissions: [] });
   const [missing, setMissing] = useState(false);
   const [loadError, setLoadError] = useState(null);
   const [rel, setRel] = useState({ friends: new Set(), incoming: [], outgoing: new Set() });
@@ -107,6 +119,8 @@ function SignedIn({ accountId }) {
   const t = useT();
 
   const me = profiles?.find((p) => p.id === activeId) || null;
+  const can = useCallback((perm) => staff.permissions.includes(perm), [staff]);
+  const isAdmin = staff.role === 'owner' || staff.role === 'admin';
   const presence = usePresence(me);
   const myId = me?.id;
 
@@ -114,12 +128,13 @@ function SignedIn({ accountId }) {
     const [{ data: owned, error }, { data: settings }, { data: admin }, { data: pages }] = await Promise.all([
       supabase.from('profile_owners').select('is_main, profile:profiles(*)').eq('owner_id', accountId),
       supabase.from('account_settings').select('active_profile').eq('owner_id', accountId).maybeSingle(),
-      supabase.rpc('is_admin'),
+      supabase.rpc('my_staff'),
       supabase.from('page_admins').select('role, page:profiles!page_admins_page_id_fkey(*)').eq('owner_id', accountId),
     ]);
     if (error) {
       // show the problem instead of loading forever
-      setLoadError(error.message);
+      console.error('[Porch] profile load failed', error);
+      setLoadError(friendlyError(error));
       return;
     }
     setLoadError(null);
@@ -134,13 +149,13 @@ function SignedIn({ accountId }) {
     setProfiles(list);
     const active = list.find((p) => p.id === settings?.active_profile) || list.find((p) => p.is_main) || list[0];
     setActiveId(active.id);
-    setIsAdmin(Boolean(admin));
+    setStaff({ role: admin?.role || null, permissions: admin?.permissions || [] });
   }, [accountId]);
 
   // Switching profile: save it, then reload so every screen starts fresh.
   const switchProfile = useCallback(async (profileId) => {
     const { error } = await supabase.rpc('set_active_profile', { p: profileId });
-    if (error) return window.alert(error.message);
+    if (error) return showError(error);
     window.location.hash = '#/';
     window.location.reload();
   }, []);
@@ -183,10 +198,10 @@ function SignedIn({ accountId }) {
 
   const ctx = useMemo(
     () => ({
-      me, profiles, accountId, isAdmin, switchProfile, banned,
+      me, profiles, accountId, isAdmin, staff, can, switchProfile, banned,
       refreshMe, rel, refreshRel, version, chatVersion, chatUnread, statusOf, unread, refreshUnread,
     }),
-    [me, profiles, accountId, isAdmin, switchProfile, banned, refreshMe, rel, refreshRel, version, chatVersion, chatUnread,
+    [me, profiles, accountId, isAdmin, staff, can, switchProfile, banned, refreshMe, rel, refreshRel, version, chatVersion, chatUnread,
      statusOf, unread, refreshUnread],
   );
 
@@ -223,11 +238,12 @@ function SignedIn({ accountId }) {
   else if (route.page === 'chats') page = <ChatList />;
   else if (route.page === 'c' && route.param) page = <ChatView key={route.param} chatId={route.param} />;
   else if (route.page === 'people') page = <People />;
+  else if (route.page === 'search') page = <Search initial={route.param || ''} />;
   else if (route.page === 'groups') page = <GroupsList />;
   else if (route.page === 'g' && route.param) page = <GroupView key={route.param} slug={route.param} />;
   else if (route.page === 'pages') page = <PagesList />;
-  else if (route.page === 'settings') page = <Settings />;
-  else if (route.page === 'admin' && isAdmin) page = <Admin />;
+  else if (route.page === 'settings') page = <Settings section={route.param} />;
+  else if (route.page === 'admin' && staff.role) page = <Admin />;
   else page = <Feed />;
 
   return (
