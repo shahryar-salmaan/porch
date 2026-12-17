@@ -371,8 +371,7 @@ private fun StoryViewer(groups: List<StoryGroup>, start: Int, onOpenProfile: (St
                         attempt {
                             val chat = Repo.startDirectChat(group.profile.id)
                             Repo.sendMessage(chat, me.id, "Re your story \"$quote\": $text")
-                        }.onSuccess { AppState.toast("Reply sent"); AppState.bumpChats() }
-                            .onFailure { AppState.toast(Errors.message(it)) }
+                        }.onSuccess { AppState.bumpChats() }.map { null }.getOrElse { Errors.message(it) }
                     })
             }
         }
@@ -414,11 +413,19 @@ private fun StoryViewer(groups: List<StoryGroup>, start: Int, onOpenProfile: (St
 }
 
 @Composable
-private fun StoryReply(name: String, onFocus: (Boolean) -> Unit, onSend: suspend (String) -> Unit) {
+private fun StoryReply(name: String, onFocus: (Boolean) -> Unit, onSend: suspend (String) -> String?) {
     var text by remember { mutableStateOf("") }
+    // shown in place of the hint for a moment (the app's usual messages sit behind this full-screen view)
+    var note by remember { mutableStateOf<String?>(null) }
+    LaunchedEffect(note) { if (note != null) { kotlinx.coroutines.delay(2500); note = null } }
     var sending by remember { mutableStateOf(false) }
     val scope = rememberCoroutineScope()
     val focus = LocalFocusManager.current
+    Column {
+    androidx.compose.animation.AnimatedVisibility(note != null, Modifier.align(Alignment.CenterHorizontally)) {
+        Text(note.orEmpty(), color = Color.Black, style = MaterialTheme.typography.labelLarge,
+            modifier = Modifier.padding(bottom = 8.dp).background(Color.White, RoundedCornerShape(50)).padding(horizontal = 14.dp, vertical = 6.dp))
+    }
     Row(verticalAlignment = Alignment.CenterVertically) {
         BasicTextField(
             text, { text = it.take(500) }, singleLine = true,
@@ -427,20 +434,26 @@ private fun StoryReply(name: String, onFocus: (Boolean) -> Unit, onSend: suspend
             modifier = Modifier.weight(1f).onFocusChanged { onFocus(it.isFocused) }
                 .border(1.dp, Color.White.copy(alpha = 0.55f), RoundedCornerShape(50)).padding(horizontal = 18.dp, vertical = 13.dp),
             decorationBox = { inner ->
-                if (text.isEmpty()) Text("Reply to $name…", color = Color.White.copy(alpha = 0.7f), style = MaterialTheme.typography.bodyLarge)
+                if (text.isEmpty()) Text("Reply to $name…", color = Color.White.copy(alpha = 0.7f),
+                    style = MaterialTheme.typography.bodyLarge, maxLines = 1, overflow = TextOverflow.Ellipsis)
                 inner()
             },
         )
         androidx.compose.animation.AnimatedVisibility(text.isNotBlank()) {
             IconButton(enabled = !sending, onClick = {
                 sending = true
-                scope.launch { onSend(text.trim()); text = ""; sending = false; focus.clearFocus() }
+                scope.launch {
+                    val err = onSend(text.trim())
+                    if (err == null) { text = ""; note = "Reply sent ✓"; focus.clearFocus() } else note = err
+                    sending = false
+                }
             }) {
                 if (sending) CircularProgressIndicator(Modifier.size(20.dp), color = Color.White, strokeWidth = 2.dp)
                 else Icon(Icons.AutoMirrored.Filled.Send, "Send", tint = Color.White)
             }
         }
     }
+}
 }
 
 /** Make a story: a photo with an optional caption, or a line of text on a colour. */
