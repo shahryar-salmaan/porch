@@ -384,3 +384,10 @@ data class PresenceRow(
     val state: String = "online",
     @SerialName("updated_at") val updatedAt: String = "",
 )
+
+/** A badge as the badges table describes it. */
+@Serializable
+data class BadgeInfo(val key: String, val name: String, val description: String = "", val icon: String = "star")
+
+@Serializable
+data class ProfileBadgesRow(val id: String, val badges: List<String> = emptyList())

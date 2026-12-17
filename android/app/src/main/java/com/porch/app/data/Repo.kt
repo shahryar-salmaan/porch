@@ -343,6 +343,20 @@ object Repo {
 
     // ------------------------------------------------------------ people
 
+    // Badges on a profile (Founder, Early member, ones staff give). The database works
+    // them out, so nobody can fake one; names and icons come from the badges table.
+    private var badgeCatalog: Map<String, BadgeInfo>? = null
+
+    suspend fun profileBadges(id: String): List<BadgeInfo> {
+        val keys = db.from("profile_badges").select { filter { eq("id", id) } }
+            .decodeList<ProfileBadgesRow>().firstOrNull()?.badges.orEmpty()
+        if (keys.isEmpty()) return emptyList()
+        val catalog = badgeCatalog?.takeIf { c -> keys.all { it in c } }
+            ?: db.from("badges").select(Columns.raw("key, name, description, icon"))
+                .decodeList<BadgeInfo>().associateBy { it.key }.also { badgeCatalog = it }
+        return keys.distinct().mapNotNull { catalog[it] }
+    }
+
     suspend fun profileByUsername(username: String): Profile? =
         db.from("profiles").select { filter { eq("username", username.lowercase()) } }.decodeList<Profile>().firstOrNull()
 
