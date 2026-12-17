@@ -268,7 +268,8 @@ fun FeedScreen(onOpenProfile: (String) -> Unit, onOpenPost: (Long) -> Unit, onCo
     }
     // Someone posted while you're further down: offer a pill instead of moving things under your finger.
     LaunchedEffect(fresh) { if (fresh > 0 && listState.firstVisibleItemIndex > 0) newPosts = true }
-    LaunchedEffect(listState.firstVisibleItemIndex == 0) { if (listState.firstVisibleItemIndex == 0 && newPosts) { newPosts = false; model.refresh() } }
+    val atTop by remember(listState) { derivedStateOf { listState.firstVisibleItemIndex == 0 } }
+    LaunchedEffect(atTop) { if (atTop && newPosts) { newPosts = false; model.refresh() } }
     val me = AppState.me
     val scope = rememberCoroutineScope()
     // The top bar hides while you scroll down and comes back as soon as you scroll up.
@@ -298,7 +299,7 @@ fun FeedScreen(onOpenProfile: (String) -> Unit, onOpenPost: (Long) -> Unit, onCo
                 shape = androidx.compose.foundation.shape.RoundedCornerShape(20.dp),
                 icon = { Icon(Icons.Outlined.Edit, null) },
                 text = { Text("Post") },
-                expanded = listState.firstVisibleItemIndex == 0,
+                expanded = atTop,
             )
         },
     ) { pad ->

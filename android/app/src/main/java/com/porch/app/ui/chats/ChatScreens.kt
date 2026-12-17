@@ -417,8 +417,9 @@ fun ChatScreen(chatId: String, onBack: () -> Unit, onOpenProfile: (String) -> Un
         }
     }
     // Load older messages when scrolled to the top.
-    LaunchedEffect(listState.firstVisibleItemIndex, loaded) {
-        if (loaded && !olderDone && !loadingOlder && listState.firstVisibleItemIndex == 0 && messages.isNotEmpty()) {
+    val atTop by remember(listState) { derivedStateOf { listState.firstVisibleItemIndex == 0 } }
+    LaunchedEffect(atTop, loaded, olderDone, messages.firstOrNull()?.id) {
+        if (loaded && !olderDone && !loadingOlder && atTop && messages.isNotEmpty()) {
             loadingOlder = true
             attempt { Repo.messages(chatId, beforeId = messages.first().id) }
                 .onSuccess { older -> olderDone = older.size < 40; merge(older); if (older.isNotEmpty()) listState.scrollToItem(older.size) }
