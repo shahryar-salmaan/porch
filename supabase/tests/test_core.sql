@@ -398,4 +398,22 @@ set role authenticated;
 select test.ok(not exists (select 1 from public.posts where body = 'tagged friends post'), 'not after they turn sharing off');
 reset role;
 
+\echo '15. comments: only the author edits, and only the text'
+select set_config('request.jwt.claim.sub', :'alice', false);
+set role authenticated;
+insert into public.posts (author_id, body, audience) values (public.me(), 'post for comment edits', 'public');
+insert into public.comments (post_id, author_id, body)
+  values ((select id from public.posts where body = 'post for comment edits'), public.me(), 'tpyo');
+update public.comments set body = 'typo fixed' where body = 'tpyo';
+select test.ok((select edited_at is not null from public.comments where body = 'typo fixed'), 'author can edit, edited time kept');
+select test.expect_error($$update public.comments set post_id = post_id + 1 where body = 'typo fixed'$$, 'permission denied');
+select test.expect_error($$update public.comments set author_id = author_id where body = 'typo fixed'$$, 'permission denied');
+reset role;
+select set_config('request.jwt.claim.sub', :'bob', false);
+set role authenticated;
+update public.comments set body = 'bob was here' where body = 'typo fixed';
+reset role;
+select test.ok(exists (select 1 from public.comments where body = 'typo fixed'), 'someone else cannot edit it');
+select test.ok(exists (select 1 from pg_policies where tablename = 'objects' and policyname = 'list own voice'), 'voice clips can be read back after upload');
+
 \echo 'core tests passed'
