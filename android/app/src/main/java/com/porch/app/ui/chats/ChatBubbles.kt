@@ -176,6 +176,7 @@ fun MessageBubble(
     modifier: Modifier = Modifier,
     onRetry: () -> Unit = {},
     onDiscard: () -> Unit = {},
+    avatarName: String? = null,
 ) {
     val haptics = LocalHapticFeedback.current
     val scope = rememberCoroutineScope()
@@ -242,7 +243,7 @@ fun MessageBubble(
             ) {
                 if (!mine) {
                     Box(Modifier.width(36.dp)) {
-                        if (showAvatar && last) Box(Modifier.clickable(onClick = onOpenSender)) { Avatar(senderAvatar, senderName ?: "?", 28.dp) }
+                        if (showAvatar && last) Box(Modifier.clickable(onClick = onOpenSender)) { Avatar(senderAvatar, avatarName ?: senderName ?: "?", 28.dp) }
                     }
                     Spacer(Modifier.width(6.dp))
                 }

@@ -176,7 +176,8 @@ internal fun ProfileHeader(
         Column(Modifier.padding(horizontal = Space.lg)) {
             Spacer(Modifier.height(Space.sm))
             Row(verticalAlignment = Alignment.CenterVertically) {
-                Text(p.displayName, style = MaterialTheme.typography.headlineSmall.copy(fontWeight = FontWeight.ExtraBold, letterSpacing = (-0.4).sp))
+                Text(p.displayName, style = MaterialTheme.typography.headlineSmall.copy(fontWeight = FontWeight.ExtraBold, letterSpacing = (-0.4).sp),
+                    maxLines = 2, overflow = TextOverflow.Ellipsis, modifier = Modifier.weight(1f, fill = false))
                 Spacer(Modifier.width(Space.xs))
                 NameBadges(p.verified, p.isBot, 20.dp)
             }
@@ -349,7 +350,7 @@ fun ProfileScreen(
     val isMe = p?.id == me.id || me.profiles.any { it.id == p?.id }
     Scaffold(topBar = {
         PorchTopBar(
-            title = { Text(p?.displayName ?: "") },
+            title = { com.porch.app.ui.components.BarTitle(p?.displayName ?: "") },
             navigationIcon = { BackButton(onBack) },
             actions = {
                 if (p != null) Box {
@@ -562,7 +563,7 @@ fun EditProfileScreen(onBack: () -> Unit) {
     val fieldShape = RoundedCornerShape(14.dp)
 
     Scaffold(topBar = {
-        PorchTopBar(title = { Text("Edit profile") }, navigationIcon = { BackButton(leave) },
+        PorchTopBar(title = { com.porch.app.ui.components.BarTitle("Edit profile") }, navigationIcon = { BackButton(leave) },
             actions = {
                 androidx.compose.material3.Button(
                     onClick = { save() }, enabled = canSave,
@@ -654,7 +655,7 @@ fun GroupsScreen(onBack: () -> Unit, onOpenGroup: (String) -> Unit, onCreate: ()
     }
     LaunchedEffect(Unit) { load() }
     Scaffold(
-        topBar = { PorchTopBar(title = { Text("Groups") }, navigationIcon = { BackButton(onBack) }) },
+        topBar = { PorchTopBar(title = { com.porch.app.ui.components.BarTitle("Groups") }, navigationIcon = { BackButton(onBack) }) },
         floatingActionButton = {
             ExtendedFloatingActionButton(onClick = onCreate, icon = { Icon(Icons.Outlined.Add, null) }, text = { Text("New group") },
                 containerColor = MaterialTheme.colorScheme.onBackground, contentColor = MaterialTheme.colorScheme.background,
@@ -791,7 +792,7 @@ fun GroupScreen(slug: String, onBack: () -> Unit, onOpenProfile: (String) -> Uni
     val member = membership?.status == "member"
     val context = LocalContext.current
     Scaffold(
-        topBar = { PorchTopBar(title = { Text(g?.name ?: "Group") }, navigationIcon = { BackButton(onBack) }) },
+        topBar = { PorchTopBar(title = { com.porch.app.ui.components.BarTitle(g?.name ?: "Group") }, navigationIcon = { BackButton(onBack) }) },
         floatingActionButton = {
             if (member && g != null) ExtendedFloatingActionButton(onClick = { onCompose(g.id) }, icon = { Icon(Icons.Outlined.Edit, null) }, text = { Text("Post") },
                 containerColor = MaterialTheme.colorScheme.onBackground, contentColor = MaterialTheme.colorScheme.background,
@@ -882,7 +883,7 @@ fun CreateGroupScreen(onBack: () -> Unit, onCreated: (String) -> Unit) {
         }
     }
     Scaffold(topBar = {
-        PorchTopBar(title = { Text("New group") }, navigationIcon = { BackButton(onBack) }, actions = {
+        PorchTopBar(title = { com.porch.app.ui.components.BarTitle("New group") }, navigationIcon = { BackButton(onBack) }, actions = {
             androidx.compose.material3.Button(
                 onClick = { create() }, enabled = canCreate,
                 modifier = Modifier.padding(end = Space.sm).height(36.dp),

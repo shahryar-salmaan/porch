@@ -155,7 +155,7 @@ fun SearchScreen(onOpenProfile: (String) -> Unit, onOpenPost: (Long) -> Unit, on
         }
     }
 
-    Scaffold(topBar = { PorchTopBar(title = { Text("Search") }, big = true) }) { pad ->
+    Scaffold(topBar = { PorchTopBar(title = { com.porch.app.ui.components.BarTitle("Search") }, big = true) }) { pad ->
         Column(Modifier.padding(pad).fillMaxSize()) {
             com.porch.app.ui.components.SearchField(
                 query, { query = it.take(80) }, "Search Porch",
@@ -275,7 +275,7 @@ fun FriendsScreen(onOpenProfile: (String) -> Unit, onFindPeople: () -> Unit) {
     val friends = rows.orEmpty().filter { it.relation == "friends" }
 
     Scaffold(topBar = {
-        PorchTopBar(title = { Text("Friends") }, big = true, actions = {
+        PorchTopBar(title = { com.porch.app.ui.components.BarTitle("Friends") }, big = true, actions = {
             IconButton(onClick = onFindPeople) { Icon(Icons.Outlined.PersonAdd, "Find people") }
         })
     }) { pad ->
@@ -395,7 +395,7 @@ fun NotificationsScreen(
 
     Scaffold(topBar = {
         PorchTopBar(
-            title = { Text("Notifications") },
+            title = { com.porch.app.ui.components.BarTitle("Notifications") },
             navigationIcon = { com.porch.app.ui.components.BackButton(onBack) },
             actions = {
                 if (!rows.isNullOrEmpty()) TextButton(onClick = {

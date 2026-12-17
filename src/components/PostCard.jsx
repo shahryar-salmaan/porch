@@ -79,6 +79,16 @@ export default function PostCard({ post, badges, onChanged, startOpen = false, r
     onChanged();
   }
 
+  // A link anyone can open: the phone's share sheet where there is one, else copy it.
+  async function shareLink() {
+    setMenu(false);
+    const url = `${window.location.origin}${window.location.pathname}#/p/${post.id}`;
+    if (navigator.share && window.matchMedia('(pointer: coarse)').matches) {
+      try { await navigator.share({ url }); return; } catch (e) { if (e?.name === 'AbortError') return; }
+    }
+    try { await navigator.clipboard.writeText(url); toast(t('linkCopied')); } catch { window.prompt(t('shareLink'), url); }
+  }
+
   async function remove() {
     setMenu(false);
     if (!(await ask(t('confirmDeletePost')))) return;
@@ -190,6 +200,7 @@ export default function PostCard({ post, badges, onChanged, startOpen = false, r
               <button className="icon-btn" aria-label={t('postOptions')} onClick={() => setMenu(!menu)}><Icon name="more" size={20} /></button>
               {menu && (
                 <div className="menu">
+                  <button onClick={shareLink}><Icon name="link" size={18} /> {t('shareLink')}</button>
                   {mine && !post.community_id && (
                     <>
                       <div className="menu-label">{t('whoCanSee')}</div>

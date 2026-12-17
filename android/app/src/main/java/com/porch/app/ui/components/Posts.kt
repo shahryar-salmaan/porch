@@ -145,7 +145,8 @@ fun RichText(
             for (m in tokenRegex.findAll(text)) {
                 append(text.substring(last, m.range.first))
                 val mention = m.groups[1]?.value
-                val styles = TextLinkStyles(SpanStyle(color = linkColor, fontWeight = FontWeight.Medium))
+                // @mentions and links in bold, so they stand apart from the rest of the text
+                val styles = TextLinkStyles(SpanStyle(color = linkColor, fontWeight = FontWeight.Bold))
                 if (mention != null) {
                     withLink(LinkAnnotation.Clickable("m:$mention", styles) { onMention(mention.lowercase()) }) { append(m.value) }
                 } else {
