@@ -442,6 +442,12 @@ fun ChatScreen(chatId: String, onBack: () -> Unit, onOpenProfile: (String) -> Un
         }
     }
 
+    // Who else is typing right now (live, nothing stored).
+    val typingState = rememberTyping(chatId, me.id)
+    val typers = typingState.typing
+    LaunchedEffect(text.text) { if (text.text.isNotBlank() && editing == null) typingState.ping(me.id) }
+    LaunchedEffect(shown.lastOrNull()?.id) { shown.lastOrNull()?.senderId?.let { typingState.who.remove(it) } }
+
     // When the keyboard opens or closes, stay on the newest message if you were there.
     val imeOpen = androidx.compose.foundation.layout.WindowInsets.isImeVisible
     val nearEnd by remember {
@@ -452,6 +458,9 @@ fun ChatScreen(chatId: String, onBack: () -> Unit, onOpenProfile: (String) -> Un
     }
     var wasNearEnd by remember { mutableStateOf(true) }
     LaunchedEffect(nearEnd) { if (!imeOpen) wasNearEnd = nearEnd }
+    LaunchedEffect(typers.isNotEmpty()) {
+        if (typers.isNotEmpty() && nearEnd) listState.animateScrollToItem((listState.layoutInfo.totalItemsCount - 1).coerceAtLeast(0))
+    }
     LaunchedEffect(imeOpen) {
         if (wasNearEnd && shown.isNotEmpty()) {
             kotlinx.coroutines.delay(60)
@@ -544,6 +553,10 @@ fun ChatScreen(chatId: String, onBack: () -> Unit, onOpenProfile: (String) -> Un
                                     )
                                 }
                             }
+                        }
+                        if (typers.isNotEmpty()) item(key = "typing") {
+                            val p = members.firstOrNull { it.profileId == typers.first() }?.profile
+                            TypingBubble(p?.avatarUrl ?: avatarUrl, nameOf(typers.first()) ?: "Someone", Modifier.animateItem())
                         }
                     }
                     // Scrolled up to read older messages: a round button back to the newest.
