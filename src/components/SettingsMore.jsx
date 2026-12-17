@@ -61,6 +61,7 @@ export function VerificationSection() {
       ) : (
         <form onSubmit={submit}>
           <p className="small muted">{t('verificationHint')}</p>
+          {request?.status === 'approved' && <p className="small muted">{t('badgeRemoved')}</p>}
           {request?.status === 'declined' && (
             <p className="small error">
               {t('verificationDeclined')}

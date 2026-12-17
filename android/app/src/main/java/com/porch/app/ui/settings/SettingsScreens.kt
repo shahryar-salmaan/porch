@@ -565,9 +565,9 @@ private fun VerificationSection() {
     latest?.let { r ->
         Card(colors = CardDefaults.cardColors(containerColor = MaterialTheme.colorScheme.surfaceContainer), modifier = Modifier.fillMaxWidth().padding(Space.lg)) {
             Column(Modifier.padding(Space.lg)) {
-                Text(when (r.status) { "pending" -> "Your request is waiting for review"; "declined" -> "Your last request was declined"; else -> "Your request was approved" },
+                Text(when (r.status) { "pending" -> "Your request is waiting for review"; "declined" -> "Your last request was declined"; else -> "Your badge was removed. You can ask again below." },
                     style = MaterialTheme.typography.titleSmall)
-                Text("Sent ${dateText(r.createdAt)} · ${verifiedLabel(r.kind)}")
+                if (r.status != "approved") Text("Sent ${dateText(r.createdAt)} · ${verifiedLabel(r.kind)}")
                 if (r.status == "declined" && r.declineReason.isNotBlank()) Text("Reason: ${r.declineReason}", Modifier.padding(top = Space.xs))
             }
         }

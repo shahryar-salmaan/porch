@@ -359,6 +359,7 @@ const en = {
   cancel: 'Cancel',
   typeMessage: 'Message…',
   markRead: 'Mark as read',
+  badgeRemoved: 'Your verified badge was removed. You can ask for it again below.',
   np_browser: 'Notifications on this computer',
   np_browser_hint: 'show new messages and alerts while Porch is open in a tab',
   np_browser_blocked: 'Your browser blocked notifications for Porch. Allow them in the site settings (the lock icon next to the address).',
