@@ -1,5 +1,6 @@
 package com.porch.app.ui.components
 
+import androidx.compose.material3.LocalTextStyle
 import androidx.compose.animation.Crossfade
 import androidx.compose.animation.core.Animatable
 import androidx.compose.animation.core.Spring
@@ -171,6 +172,7 @@ fun MentionTextField(
     maxLength: Int = 4000,
     pill: Boolean = false,
     fieldModifier: Modifier = Modifier,
+    plain: Boolean = false,   // no box at all: just text on the page (the post writer)
 ) {
     var suggestions by remember { mutableStateOf<List<MentionSuggestion>>(emptyList()) }
     // the "@word" being typed right before the cursor
@@ -215,18 +217,19 @@ fun MentionTextField(
                 }
             }
         }
-        if (pill) {
+        if (pill || plain) {
             // A soft grey rounded box with no outline, like chat and comment boxes in modern apps.
             TextField(
                 value = value,
                 onValueChange = { if (it.text.length <= maxLength) onValueChange(it) },
-                placeholder = { Text(placeholder, maxLines = 1, overflow = TextOverflow.Ellipsis) },
+                placeholder = { Text(placeholder, maxLines = if (plain) 3 else 1, overflow = TextOverflow.Ellipsis) },
+                textStyle = if (plain) MaterialTheme.typography.bodyLarge.copy(fontSize = 17.sp, lineHeight = 24.sp) else LocalTextStyle.current,
                 minLines = minLines,
                 maxLines = maxLines,
                 shape = RoundedCornerShape(24.dp),
                 colors = TextFieldDefaults.colors(
-                    focusedContainerColor = MaterialTheme.colorScheme.surfaceContainerHigh,
-                    unfocusedContainerColor = MaterialTheme.colorScheme.surfaceContainerHigh,
+                    focusedContainerColor = if (plain) Color.Transparent else MaterialTheme.colorScheme.surfaceContainerHigh,
+                    unfocusedContainerColor = if (plain) Color.Transparent else MaterialTheme.colorScheme.surfaceContainerHigh,
                     focusedIndicatorColor = Color.Transparent,
                     unfocusedIndicatorColor = Color.Transparent,
                     disabledIndicatorColor = Color.Transparent,
@@ -241,7 +244,7 @@ fun MentionTextField(
             minLines = minLines,
             maxLines = maxLines,
             keyboardOptions = KeyboardOptions(capitalization = KeyboardCapitalization.Sentences),
-            modifier = Modifier.fillMaxWidth(),
+            modifier = fieldModifier.fillMaxWidth(),
         )
     }
 }

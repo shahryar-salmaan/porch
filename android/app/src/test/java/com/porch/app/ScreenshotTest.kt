@@ -100,6 +100,8 @@ class ScreenshotTest {
     }
     @Test fun darkSettings() = shot("settings", dark = true) { com.porch.app.ui.settings.SettingsScreen({}, {}) }
 
+    @Test fun compose() = shot("compose") { com.porch.app.ui.home.ComposeScreen(null, {}) }
+
     @Test fun posts() = shot("posts") {
         Column(Modifier.fillMaxWidth()) { Fake.posts.forEach { PostCard(it, {}, {}, {}) } }
     }

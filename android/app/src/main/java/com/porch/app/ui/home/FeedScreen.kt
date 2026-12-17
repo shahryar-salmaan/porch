@@ -1,5 +1,6 @@
 package com.porch.app.ui.home
 
+import androidx.compose.material3.Button
 import androidx.compose.material.icons.filled.ArrowUpward
 import androidx.compose.foundation.shape.CircleShape
 import androidx.compose.ui.focus.focusRequester
@@ -379,7 +380,14 @@ fun ComposeScreen(communityId: String?, onDone: () -> Unit, quoteOf: Long? = nul
                 title = { Text(when { quoteOf != null -> "Quote post"; communityId != null -> "Post in group"; else -> "New post" }) },
                 navigationIcon = { IconButton(onClick = onDone) { Icon(Icons.Filled.Close, "Close") } },
                 actions = {
-                    TextButton(onClick = { post() }, enabled = canPost) { Text(if (busy) "Posting…" else "Post") }
+                    Button(
+                        onClick = { post() }, enabled = canPost,
+                        modifier = Modifier.padding(end = Space.sm).height(36.dp),
+                        contentPadding = PaddingValues(horizontal = 18.dp),
+                    ) {
+                        if (busy) androidx.compose.material3.CircularProgressIndicator(Modifier.size(16.dp), strokeWidth = 2.dp, color = MaterialTheme.colorScheme.onPrimary)
+                        else Text("Post", style = MaterialTheme.typography.labelLarge.copy(fontWeight = FontWeight.SemiBold))
+                    }
                 },
             )
         },
@@ -416,10 +424,14 @@ fun ComposeScreen(communityId: String?, onDone: () -> Unit, quoteOf: Long? = nul
                 }
             }
             Spacer(Modifier.height(Space.md))
+            // The keyboard opens straight away, ready to write.
+            val writeFocus = remember { androidx.compose.ui.focus.FocusRequester() }
+            LaunchedEffect(Unit) { runCatching { writeFocus.requestFocus() } }
             MentionTextField(
                 text, { text = it },
-                if (quoteOf != null) "Say something about this…" else "What's happening? Type @ to mention someone.",
-                minLines = 5, maxLines = 14, maxLength = POST_MAX + 20,
+                if (quoteOf != null) "Say something about this…" else "What's new? Type @ to mention someone.",
+                minLines = 4, maxLines = 20, maxLength = POST_MAX + 20, plain = true,
+                fieldModifier = Modifier.focusRequester(writeFocus),
             )
             if (left < 500) Text(
                 "$left",
@@ -474,8 +486,6 @@ fun ComposeScreen(communityId: String?, onDone: () -> Unit, quoteOf: Long? = nul
                 }
             }
             if (error != null) Text(error!!, color = MaterialTheme.colorScheme.error)
-            Spacer(Modifier.height(Space.lg))
-            BusyButton("Post", busy, onClick = { post() }, enabled = canPost)
         }
     }
 
