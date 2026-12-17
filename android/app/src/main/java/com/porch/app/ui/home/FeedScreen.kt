@@ -334,7 +334,18 @@ fun Wordmark() {
 fun ComposeScreen(communityId: String?, onDone: () -> Unit, quoteOf: Long? = null) {
     val me = AppState.me ?: return
     val context = LocalContext.current
-    var text by remember { mutableStateOf(TextFieldValue("")) }
+    // An unfinished post is kept as a draft (on this phone only) until it's posted.
+    val drafts = remember { context.getSharedPreferences("drafts", android.content.Context.MODE_PRIVATE) }
+    val draftKey = if (quoteOf == null && communityId == null) "post-${me.id}" else null
+    var text by remember {
+        val d = draftKey?.let { drafts.getString(it, null) }.orEmpty()
+        mutableStateOf(TextFieldValue(d, TextRange(d.length)))
+    }
+    LaunchedEffect(text.text) {
+        if (draftKey == null) return@LaunchedEffect
+        kotlinx.coroutines.delay(400)
+        drafts.edit().apply { if (text.text.isBlank()) remove(draftKey) else putString(draftKey, text.text) }.apply()
+    }
     var audience by rememberSaveable { mutableStateOf("public") }
     var photo by remember { mutableStateOf<Uri?>(null) }
     var busy by remember { mutableStateOf(false) }
@@ -368,7 +379,11 @@ fun ComposeScreen(communityId: String?, onDone: () -> Unit, quoteOf: Long? = nul
                     feeling = feeling, location = location, quoteOf = quoteOf,
                     people = people.map { it.id }, tags = tagged.map { it.id },
                 )
-            }.onSuccess { AppState.toast("Posted"); AppState.bump(); onDone() }
+            }.onSuccess {
+                draftKey?.let { drafts.edit().remove(it).apply() }
+                text = TextFieldValue("")
+                AppState.toast("Posted"); AppState.bump(); onDone()
+            }
                 .onFailure { error = Errors.message(it) }
             busy = false
         }
