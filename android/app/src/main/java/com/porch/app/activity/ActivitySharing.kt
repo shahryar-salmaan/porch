@@ -1,5 +1,6 @@
 package com.porch.app.activity
 
+import com.porch.app.BuildConfig
 import android.app.AppOpsManager
 import android.app.usage.UsageEvents
 import android.app.usage.UsageStatsManager
@@ -128,6 +129,7 @@ object ActivitySharing {
 
     /** Sends a preview (or clears it), only if sharing is fully turned on. */
     fun report(context: Context, p: Preview?) {
+        if (!BuildConfig.ACTIVITY_SHARING) return
         scope.launch {
             try {
                 val s = PorchApp.settings.current()
@@ -150,7 +152,7 @@ object ActivitySharing {
     /** Starts or stops the background check of the open app (every 15 minutes, Android's minimum). */
     fun schedule(context: Context, on: Boolean) {
         val wm = WorkManager.getInstance(context)
-        if (on) wm.enqueueUniquePeriodicWork("porch-activity", ExistingPeriodicWorkPolicy.UPDATE,
+        if (on && BuildConfig.ACTIVITY_SHARING) wm.enqueueUniquePeriodicWork("porch-activity", ExistingPeriodicWorkPolicy.UPDATE,
             PeriodicWorkRequestBuilder<AppUsageWorker>(15, TimeUnit.MINUTES).build())
         else wm.cancelUniqueWork("porch-activity")
     }
@@ -212,6 +214,7 @@ class MediaListener : NotificationListenerService() {
 /** Every 15 minutes: which allowed app or game is open (app name only). */
 class AppUsageWorker(context: Context, params: WorkerParameters) : CoroutineWorker(context, params) {
     override suspend fun doWork(): Result {
+        if (!BuildConfig.ACTIVITY_SHARING) return Result.success()
         val s = PorchApp.settings.current()
         if (!s.activityEnabled || !(s.activityApps || s.activityGames)) return Result.success()
         if (!ActivitySharing.hasUsageAccess(applicationContext)) return Result.success()

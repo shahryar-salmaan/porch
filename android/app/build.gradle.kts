@@ -33,6 +33,11 @@ val autoVersionCode = ((Instant.now().epochSecond - 1_704_067_200L) / 60L).toInt
 val porchVersionCode = setting("PORCH_VERSION_CODE").toIntOrNull() ?: autoVersionCode
 val porchVersionName = setting("PORCH_VERSION_NAME", default = "1.0.0-dev")
 
+// Experimental activity sharing (usage access + media listener). Off by default:
+// Google Play Protect blocks or warns about apps that can ask for that access.
+// Build with PORCH_ACTIVITY_SHARING=true to switch it on.
+val activitySharing = setting("PORCH_ACTIVITY_SHARING").equals("true", ignoreCase = true)
+
 val keystorePath = setting("ANDROID_KEYSTORE_FILE")
 val keystorePassword = setting("ANDROID_KEYSTORE_PASSWORD")
 val keyAlias = setting("ANDROID_KEY_ALIAS", default = "porch")
@@ -54,6 +59,7 @@ android {
         buildConfigField("String", "SUPABASE_ANON_KEY", quoted(setting("SUPABASE_ANON_KEY", "VITE_SUPABASE_ANON_KEY")))
         buildConfigField("String", "SITE_URL", quoted(setting("SITE_URL", "VITE_SITE_URL")))
         buildConfigField("String", "UPDATE_MANIFEST_URL", quoted(setting("UPDATE_MANIFEST_URL")))
+        buildConfigField("boolean", "ACTIVITY_SHARING", activitySharing.toString())
     }
 
     signingConfigs {
@@ -112,6 +118,15 @@ kotlin {
             "-opt-in=androidx.compose.material3.ExperimentalMaterial3ExpressiveApi",
             "-opt-in=androidx.compose.foundation.layout.ExperimentalLayoutApi",
         )
+    }
+}
+
+// The permissions and service for activity sharing are only added when it's switched on.
+if (activitySharing) {
+    androidComponents {
+        onVariants { variant ->
+            variant.sources.manifests.addStaticManifestFile("src/activitySharing/AndroidManifest.xml")
+        }
     }
 }
 

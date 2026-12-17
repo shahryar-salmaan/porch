@@ -161,7 +161,13 @@ account in the Android Developer Console and register `com.porch.app` there.
 
 ## 7. Activity sharing (experimental)
 
-In **Settings → Activity sharing** people can show friends what they're doing, for example
+**Not in the normal app for now.** Google Play Protect blocks or warns about apps that *can* ask for
+usage or notification access, even if they never use it, so the feature is left out of normal builds.
+To build it in, set `PORCH_ACTIVITY_SHARING=true` (a Gradle property, environment variable or line in
+`android/local.properties`). The code is in `android/app/src/main/java/com/porch/app/activity/` and the extra
+permissions in `android/app/src/activitySharing/AndroidManifest.xml`.
+
+When it is built in, **Settings → Activity sharing** lets people show friends what they're doing, for example
 "Listening on Spotify" or "Using Ludo King". It is **off** until they turn it on, and nothing is sent until then.
 
 - **Music:** uses Android's media sessions. Needs the person to allow "Notification access" for Porch.

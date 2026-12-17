@@ -105,7 +105,7 @@ import kotlinx.serialization.json.put
 
 private data class Section(val key: String, val title: String, val text: String, val icon: ImageVector)
 
-private val sections = listOf(
+private val sections = listOfNotNull(
     Section("account", "Account", "Email, sign out, delete account", Icons.Outlined.AccountCircle),
     Section("profile", "Profiles & pages", "Edit your profile, add a profile or page", Icons.Outlined.Person),
     Section("privacy", "Privacy", "Who can message you, blocked people", Icons.Outlined.Lock),
@@ -113,7 +113,7 @@ private val sections = listOf(
     Section("appearance", "Appearance", "Theme and colours", Icons.Outlined.Palette),
     Section("security", "Security", "Password and signed-in devices", Icons.Outlined.Security),
     Section("verification", "Verification", "Ask for a verified badge", Icons.Outlined.Verified),
-    Section("activity", "Activity sharing (experimental)", "Show what you're listening to or playing", Icons.Outlined.Science),
+    if (BuildConfig.ACTIVITY_SHARING) Section("activity", "Activity sharing (experimental)", "Show what you're listening to or playing", Icons.Outlined.Science) else null,
     Section("developer", "Developer", "App details and bots", Icons.Outlined.Code),
     Section("about", "About & updates", "Version and app updates", Icons.Outlined.Info),
 )
@@ -159,7 +159,7 @@ fun SettingsSectionScreen(section: String, onBack: () -> Unit, onEditProfile: ()
                 "appearance" -> AppearanceSection()
                 "security" -> SecuritySection()
                 "verification" -> VerificationSection()
-                "activity" -> ActivitySection()
+                "activity" -> if (BuildConfig.ACTIVITY_SHARING) ActivitySection()
                 "developer" -> DeveloperSection()
                 else -> AboutSection()
             }

@@ -6,16 +6,10 @@
     <uses-permission android:name="android.permission.ACCESS_NETWORK_STATE" />
     <!-- Asked for after sign-in, not at first launch (Android 13+). -->
     <uses-permission android:name="android.permission.POST_NOTIFICATIONS" />
-    <!-- Experimental activity sharing only: the person must also allow it in Android settings. -->
-    <uses-permission android:name="android.permission.PACKAGE_USAGE_STATS"
-        tools:ignore="ProtectedPermissions" />
+    <!-- Experimental activity sharing adds more here only when switched on: see src/activitySharing. -->
 
-    <!-- Lets the activity-sharing allow list show apps with a home-screen icon (not every app). -->
+    <!-- Lets "Download update" open the browser. -->
     <queries>
-        <intent>
-            <action android:name="android.intent.action.MAIN" />
-            <category android:name="android.intent.category.LAUNCHER" />
-        </intent>
         <intent>
             <action android:name="android.intent.action.VIEW" />
             <data android:scheme="https" />
@@ -85,17 +79,6 @@
         <receiver
             android:name=".notify.ReplyReceiver"
             android:exported="false" />
-
-        <!-- Experimental activity sharing: reads media controls only; never reads notifications. -->
-        <service
-            android:name=".activity.MediaListener"
-            android:exported="true"
-            android:label="@string/activity_listener_label"
-            android:permission="android.permission.BIND_NOTIFICATION_LISTENER_SERVICE">
-            <intent-filter>
-                <action android:name="android.service.notification.NotificationListenerService" />
-            </intent-filter>
-        </service>
 
         <meta-data
             android:name="com.google.firebase.messaging.default_notification_channel_id"
