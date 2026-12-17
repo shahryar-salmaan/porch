@@ -1,5 +1,6 @@
 package com.porch.app.ui.home
 
+import androidx.compose.material.icons.filled.ArrowUpward
 import androidx.compose.foundation.shape.CircleShape
 import androidx.compose.ui.focus.focusRequester
 import androidx.compose.material.icons.outlined.Image
@@ -214,10 +215,15 @@ fun FeedScreen(onOpenProfile: (String) -> Unit, onOpenPost: (Long) -> Unit, onCo
     val version by AppState.version.collectAsState()
     val states = tabs.map { rememberLazyListState() }
     val listState = states[tab]
+    var newPosts by remember { mutableStateOf(false) }
+    val fresh by AppState.newPosts.collectAsState()
     LaunchedEffect(version) {
         // New activity: refresh quietly if the person is looking at the top.
         if (version > 0 && listState.firstVisibleItemIndex == 0) model.refresh()
     }
+    // Someone posted while you're further down: offer a pill instead of moving things under your finger.
+    LaunchedEffect(fresh) { if (fresh > 0 && listState.firstVisibleItemIndex > 0) newPosts = true }
+    LaunchedEffect(listState.firstVisibleItemIndex == 0) { if (listState.firstVisibleItemIndex == 0 && newPosts) { newPosts = false; model.refresh() } }
     val me = AppState.me
     val scope = rememberCoroutineScope()
     // The top bar hides while you scroll down and comes back as soon as you scroll up.
@@ -253,34 +259,56 @@ fun FeedScreen(onOpenProfile: (String) -> Unit, onOpenPost: (Long) -> Unit, onCo
     ) { pad ->
         Column(Modifier.padding(pad)) {
             com.porch.app.ui.components.PillTabs(tabs.map { it.second }, tab, { i -> if (tab == i) model.refresh(pull = true) else tab = i })
-            PostList(
-                model, onOpenProfile, onOpenPost,
-                emptyTitle = when (tab) { 0 -> "No posts yet"; 1 -> "Nothing from people you follow"; else -> "Nothing from friends yet" },
-                emptyText = when (tab) {
-                    0 -> "Be the first to share something."
-                    1 -> "Follow people or add friends to see their posts here."
-                    else -> "Add friends to see their posts here."
-                },
-                state = listState,
-                header = {
-                    if (me != null) {
-                        // Threads-style: your picture and a quiet prompt, no grey box.
-                        Row(
-                            Modifier.fillMaxWidth().clickable(onClick = onCompose).padding(horizontal = Space.lg, vertical = Space.md),
-                            verticalAlignment = Alignment.CenterVertically,
-                        ) {
-                            Avatar(me.active.avatarUrl, me.active.displayName, 40.dp)
-                            Spacer(Modifier.width(Space.md))
-                            Column(Modifier.weight(1f)) {
-                                Text(me.active.displayName, style = MaterialTheme.typography.titleSmall)
-                                Text("What's new?", color = MaterialTheme.colorScheme.onSurfaceVariant, style = MaterialTheme.typography.bodyMedium)
+            Box {
+                PostList(
+                    model, onOpenProfile, onOpenPost,
+                    emptyTitle = when (tab) { 0 -> "No posts yet"; 1 -> "Nothing from people you follow"; else -> "Nothing from friends yet" },
+                    emptyText = when (tab) {
+                        0 -> "Be the first to share something."
+                        1 -> "Follow people or add friends to see their posts here."
+                        else -> "Add friends to see their posts here."
+                    },
+                    state = listState,
+                    header = {
+                        if (me != null) {
+                            // Threads-style: your picture and a quiet prompt, no grey box.
+                            Row(
+                                Modifier.fillMaxWidth().clickable(onClick = onCompose).padding(horizontal = Space.lg, vertical = Space.md),
+                                verticalAlignment = Alignment.CenterVertically,
+                            ) {
+                                Avatar(me.active.avatarUrl, me.active.displayName, 40.dp)
+                                Spacer(Modifier.width(Space.md))
+                                Column(Modifier.weight(1f)) {
+                                    Text(me.active.displayName, style = MaterialTheme.typography.titleSmall)
+                                    Text("What's new?", color = MaterialTheme.colorScheme.onSurfaceVariant, style = MaterialTheme.typography.bodyMedium)
+                                }
+                                Icon(Icons.Outlined.Image, "Add a photo", tint = MaterialTheme.colorScheme.onSurfaceVariant)
                             }
-                            Icon(Icons.Outlined.Image, "Add a photo", tint = MaterialTheme.colorScheme.onSurfaceVariant)
+                            HorizontalDivider(thickness = 0.5.dp, color = MaterialTheme.colorScheme.outlineVariant)
                         }
-                        HorizontalDivider(thickness = 0.5.dp, color = MaterialTheme.colorScheme.outlineVariant)
+                    },
+                )
+                // "New posts" pill: back to the top and load them.
+                androidx.compose.animation.AnimatedVisibility(
+                    newPosts,
+                    enter = androidx.compose.animation.slideInVertically { -it } + androidx.compose.animation.fadeIn(),
+                    exit = androidx.compose.animation.slideOutVertically { -it } + androidx.compose.animation.fadeOut(),
+                    modifier = Modifier.align(Alignment.TopCenter).padding(top = Space.sm),
+                ) {
+                    androidx.compose.material3.Surface(
+                        onClick = { scope.launch { listState.animateScrollToItem(0) } },
+                        shape = androidx.compose.foundation.shape.RoundedCornerShape(50),
+                        color = MaterialTheme.colorScheme.onBackground, contentColor = MaterialTheme.colorScheme.background,
+                        shadowElevation = 6.dp,
+                    ) {
+                        Row(Modifier.padding(horizontal = 14.dp, vertical = 8.dp), verticalAlignment = Alignment.CenterVertically) {
+                            Icon(Icons.Filled.ArrowUpward, null, Modifier.size(16.dp))
+                            Spacer(Modifier.width(6.dp))
+                            Text("New posts", style = MaterialTheme.typography.labelLarge)
+                        }
                     }
-                },
-            )
+                }
+            }
         }
     }
 }

@@ -94,6 +94,12 @@ class ScreenshotTest {
 
     @Test fun auth() = shot("auth") { com.porch.app.ui.auth.AuthScreen() }
 
+    @Test fun darkMain() = shot("main", dark = true) { com.porch.app.ui.MainScreen() }
+    @Test fun darkPosts() = shot("posts", dark = true) {
+        Column(Modifier.fillMaxWidth()) { Fake.posts.forEach { PostCard(it, {}, {}, {}) } }
+    }
+    @Test fun darkSettings() = shot("settings", dark = true) { com.porch.app.ui.settings.SettingsScreen({}, {}) }
+
     @Test fun posts() = shot("posts") {
         Column(Modifier.fillMaxWidth()) { Fake.posts.forEach { PostCard(it, {}, {}, {}) } }
     }

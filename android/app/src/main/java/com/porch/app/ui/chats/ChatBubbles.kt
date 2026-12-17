@@ -181,6 +181,7 @@ fun MessageBubble(
     val drag = remember { Animatable(0f) }
     var armed by remember { mutableStateOf(false) }
     var showTime by remember { mutableStateOf(false) }
+    var viewing by remember { mutableStateOf<String?>(null) }
     val deleted = m.deletedAt != null
 
     val big = 20.dp
@@ -253,7 +254,10 @@ fun MessageBubble(
                     } else if (!deleted && m.imageUrl != null && m.body.isBlank() && m.audioUrl == null) {
                         // a photo alone: no bubble around it, just rounded corners
                         AsyncImage(m.imageUrl, "Photo", contentScale = ContentScale.Crop,
-                            modifier = Modifier.heightIn(max = 300.dp).clip(shape).then(click))
+                            modifier = Modifier.heightIn(max = 300.dp).clip(shape).combinedClickable(
+                                onClick = { viewing = m.imageUrl },
+                                onLongClick = { haptics.performHapticFeedback(HapticFeedbackType.LongPress); onLongPress() },
+                            ))
                     } else {
                         Surface(
                             color = when {
@@ -276,7 +280,8 @@ fun MessageBubble(
                                 } else {
                                     m.imageUrl?.let {
                                         AsyncImage(it, "Photo", contentScale = ContentScale.Crop,
-                                            modifier = Modifier.padding(bottom = 6.dp).heightIn(max = 260.dp).clip(RoundedCornerShape(14.dp)))
+                                            modifier = Modifier.padding(bottom = 6.dp).heightIn(max = 260.dp).clip(RoundedCornerShape(14.dp))
+                                                .clickable { viewing = it })
                                     }
                                     m.audioUrl?.let { VoicePlayer(it, (m.audioMs ?: 0).toLong(), LocalContentColor.current) }
                                     if (m.body.isNotBlank()) RichText(m.body, onMention = onOpenProfile, style = MaterialTheme.typography.bodyLarge)
@@ -288,6 +293,7 @@ fun MessageBubble(
                 }
             }
         }
+        viewing?.let { url -> com.porch.app.ui.components.PhotoViewer(url) { viewing = null } }
         // time on tap, and "Seen"/"edited" under the last message
         val extra = listOfNotNull(
             if (showTime) chatTimeLabel(m.createdAt) else null,

@@ -31,7 +31,7 @@ object Fake {
 fun shot(name: String, dark: Boolean = false, content: @Composable () -> Unit) {
     captureRoboImage("build/shots/$name${if (dark) "-dark" else ""}.png") {
         PorchTheme(theme = if (dark) "dark" else "light") {
-            Box(Modifier.background(MaterialTheme.colorScheme.background)) { content() }
+            androidx.compose.material3.Surface(color = MaterialTheme.colorScheme.background) { content() }
         }
     }
 }

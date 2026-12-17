@@ -289,6 +289,8 @@ fun PostCard(
     var showReactions by remember { mutableStateOf(false) }
     var more by remember(post.id) { mutableStateOf(expanded) }
     var pop by remember { mutableStateOf(0) }
+    var heart by remember { mutableStateOf(0) }
+    var viewing by remember { mutableStateOf(false) }
     val context = LocalContext.current
     var confirmDelete by remember { mutableStateOf(false) }
     var reporting by remember { mutableStateOf(false) }
@@ -410,12 +412,26 @@ fun PostCard(
             PostExtras(post, onOpenProfile)
             if (post.imageUrl != null) {
                 Spacer(Modifier.height(Space.sm))
-                AsyncImage(
-                    model = post.imageUrl,
-                    contentDescription = "Photo",
-                    contentScale = ContentScale.FillWidth,
-                    modifier = Modifier.fillMaxWidth().heightIn(max = 480.dp).clip(MaterialTheme.shapes.medium),
-                )
+                // Tap: see it full screen. Double-tap: love it, with a big heart.
+                Box(contentAlignment = Alignment.Center) {
+                    AsyncImage(
+                        model = post.imageUrl,
+                        contentDescription = "Photo",
+                        contentScale = ContentScale.FillWidth,
+                        modifier = Modifier.fillMaxWidth().heightIn(max = 480.dp).clip(MaterialTheme.shapes.medium)
+                            .combinedClickable(
+                                onClick = { viewing = true },
+                                onClickLabel = "View photo",
+                                onDoubleClick = {
+                                    heart++
+                                    haptics.performHapticFeedback(HapticFeedbackType.LongPress)
+                                    if (reaction == null) { pop++; react("love") }
+                                },
+                            ),
+                    )
+                    BigHeart(heart)
+                }
+                if (viewing) PhotoViewer(post.imageUrl) { viewing = false }
             }
             post.quoteOf?.let { q ->
                 Spacer(Modifier.height(Space.sm))

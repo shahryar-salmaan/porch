@@ -60,6 +60,8 @@ object AppState {
     /** Goes up whenever something changes in the database that screens may show. */
     private val _version = MutableStateFlow(0)
     val version: StateFlow<Int> = _version.asStateFlow()
+    /** Goes up only when someone writes a new post (for the feed's "New posts" pill). */
+    val newPosts = MutableStateFlow(0)
     private val _chatVersion = MutableStateFlow(0)
     val chatVersion: StateFlow<Int> = _chatVersion.asStateFlow()
 
@@ -188,6 +190,8 @@ object AppState {
         )
         liveJob = scope.launch {
             general.debounce(500).onEach { bump(); refreshCounters() }.launchIn(this)
+            channel.postgresChangeFlow<PostgresAction.Insert>(schema = "public") { table = "posts" }
+                .debounce(800).onEach { newPosts.value++ }.launchIn(this)
             chats.debounce(250).onEach { bumpChats(); refreshCounters() }.launchIn(this)
             runCatching { channel.subscribe() }.onFailure { Log.w("Porch", "live updates unavailable", it) }
             // While Porch is on screen, tell friends you're around (every 25 seconds, like the website).
