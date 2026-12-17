@@ -6,6 +6,10 @@ import { uploadPhoto } from '../lib/util.js';
 import { Avatar, NameBadges } from './Bits.jsx';
 import ActiveStrip from './ActiveStrip.jsx';
 import { ask, showError, toast } from '../lib/feedback.jsx';
+import { Icon } from './Icons.jsx';
+import { ChatMenu, VoicePlayer, useVoiceRecorder } from './ChatBits.jsx';
+import { isMuted, uploadVoice } from '../lib/chatActions.js';
+import { REACTIONS, reactionEmoji } from '../lib/posts.js';
 
 const PROFILE_FIELDS = 'id, username, display_name, avatar_url, is_bot, verified';
 const PAGE = 60;
@@ -33,9 +37,11 @@ export function ChatList() {
   const [chats, setChats] = useState(null);
   const [mode, setMode] = useState(null); // null | 'direct' | 'group'
 
+  const [reload, setReload] = useState(0);
+  const { me } = useApp();
   useEffect(() => {
     supabase.rpc('my_chats').then(({ data }) => setChats(data || []));
-  }, [chatVersion]);
+  }, [chatVersion, reload]);
 
   async function openDirect(person) {
     const { data, error } = await supabase.rpc('start_direct_chat', { p_other: person.id });
@@ -67,13 +73,14 @@ export function ChatList() {
       {chats?.length > 0 && (
         <div className="card chat-list">
           {chats.map((c) => {
-            const title = c.kind === 'group' ? c.name : c.other_name || t('deletedUser');
+            const title = c.kind === 'group' ? c.name : c.other_nickname || c.other_name || t('deletedUser');
             const pic = c.kind === 'group'
               ? { id: null, display_name: c.name, avatar_url: c.avatar_url }
               : { id: c.other_id, display_name: c.other_name, avatar_url: c.other_avatar };
-            const preview = c.last_has_image && !c.last_body ? t('photo') : c.last_body || '';
+            const preview = c.last_has_audio ? t('voiceMessage') : c.last_has_image && !c.last_body ? t('photo') : c.last_body || '';
+            const unread = Number(c.unread) > 0;
             return (
-              <a key={c.id} className={`chat-row ${Number(c.unread) > 0 ? 'unread' : ''}`} href={`#/c/${c.id}`}>
+              <a key={c.id} className={`chat-row ${unread ? 'unread' : ''} ${isMuted(c.muted_until) ? 'muted' : ''}`} href={`#/c/${c.id}`}>
                 <Avatar profile={pic} size={46} />
                 <div className="grow">
                   <div className="row between">
@@ -87,9 +94,20 @@ export function ChatList() {
                       {c.kind === 'group' ? `${t('membersCount', { n: Number(c.member_count) })} · ` : ''}
                       {preview}
                     </span>
-                    {Number(c.unread) > 0 && <span className="count">{t.num(Number(c.unread))}</span>}
+                    <span className="row chat-row-end">
+                      {isMuted(c.muted_until) && <Icon name="bellOff" size={15} className="muted" label={t('mutedChat')} />}
+                      {unread && <span className="count">{t.num(Number(c.unread))}</span>}
+                    </span>
                   </div>
                 </div>
+                <ChatMenu
+                  chatId={c.id}
+                  meId={me.id}
+                  unread={unread}
+                  mutedUntil={c.muted_until}
+                  onChanged={() => setReload((n) => n + 1)}
+                  onDeleted={() => setReload((n) => n + 1)}
+                />
               </a>
             );
           })}
@@ -135,7 +153,7 @@ function PeoplePicker({ onPick, exclude = [], multi = false, picked = [] }) {
               <span className="grow">
                 {p.display_name} <NameBadges profile={p} /> <span className="muted small">@{p.username}</span>
               </span>
-              {multi && <span>{on ? '✓' : '+'}</span>}
+              {multi && <Icon name={on ? 'check' : 'plus'} size={18} />}
             </button>
           );
         })}
@@ -226,11 +244,15 @@ export function ChatView({ chatId }) {
   const other = chat?.kind === 'direct' ? others[0]?.profile : null;
 
   const loadMembers = useCallback(async () => {
-    const { data } = await supabase
-      .from('chat_members')
-      .select(`role, last_read_id, profile:profiles(${PROFILE_FIELDS})`)
-      .eq('chat_id', chatId);
-    setMembers((data || []).filter((m) => m.profile));
+    const base = `role, last_read_id, profile:profiles(${PROFILE_FIELDS})`;
+    let { data, error } = await supabase.from('chat_members').select(`${base}, nickname, muted_until, cleared_id`).eq('chat_id', chatId);
+    if (error) ({ data } = await supabase.from('chat_members').select(base).eq('chat_id', chatId));
+    // A nickname replaces the shown name everywhere in this chat.
+    setMembers(
+      (data || [])
+        .filter((m) => m.profile)
+        .map((m) => ({ ...m, profile: { ...m.profile, real_name: m.profile.display_name, display_name: m.nickname || m.profile.display_name } })),
+    );
   }, [chatId]);
 
   // First load: chat, members and the newest messages.
@@ -251,6 +273,40 @@ export function ChatView({ chatId }) {
       setTimeout(() => bottomRef.current?.scrollIntoView(), 50);
     })();
   }, [chatId, loadMembers]);
+
+  // Reactions on the messages on screen; reloaded when someone reacts.
+  const [reactions, setReactions] = useState({});
+  const [reactTick, setReactTick] = useState(0);
+  const msgIdsKey = messages.map((m) => m.id).join(',');
+  useEffect(() => {
+    const ids = msgIdsKey ? msgIdsKey.split(',').map(Number) : [];
+    if (ids.length === 0) return;
+    let alive = true;
+    supabase.from('message_reactions').select('message_id, profile_id, emoji').in('message_id', ids.slice(-200))
+      .then(({ data, error }) => {
+        if (!alive || error) return; // before database update 006: no reactions yet
+        const map = {};
+        for (const r of data || []) (map[r.message_id] ||= []).push(r);
+        setReactions(map);
+      });
+    return () => { alive = false; };
+  }, [msgIdsKey, reactTick]);
+  useEffect(() => {
+    const channel = supabase
+      .channel(`reacts-${chatId}-${Math.random().toString(36).slice(2)}`)
+      .on('postgres_changes', { event: '*', schema: 'public', table: 'message_reactions' }, () => setReactTick((n) => n + 1))
+      .subscribe();
+    return () => { supabase.removeChannel(channel); };
+  }, [chatId]);
+
+  async function react(m, emoji) {
+    const mineNow = (reactions[m.id] || []).find((r) => r.profile_id === me.id);
+    const { error } = mineNow?.emoji === emoji
+      ? await supabase.from('message_reactions').delete().match({ message_id: m.id, profile_id: me.id })
+      : await supabase.from('message_reactions').upsert({ message_id: m.id, profile_id: me.id, emoji });
+    if (error) return showError(error);
+    setReactTick((n) => n + 1);
+  }
 
   // Seen markers and member changes come through chatVersion.
   useEffect(() => {
@@ -343,7 +399,13 @@ export function ChatView({ chatId }) {
     typingChannel(chatId).channel.send({ type: 'broadcast', event: 'typing', payload: { id: me.id } });
   }
 
-  async function send({ body, file }) {
+  async function send({ body, file, voice }) {
+    if (voice) {
+      const audio_url = await uploadVoice(me.id, voice.blob);
+      const { error } = await supabase.from('messages').insert({ chat_id: chatId, sender_id: me.id, body: '', audio_url, audio_ms: Math.round(voice.ms) });
+      if (error) return showError(error, /audio|column/.test(error.message) ? t('needUpdate005') : null);
+      return;
+    }
     if (editing) {
       const { error } = await supabase.from('messages').update({ body }).eq('id', editing.id);
       if (error) return showError(error);
@@ -387,11 +449,12 @@ export function ChatView({ chatId }) {
     .filter(Boolean);
 
   const title = chat.kind === 'group' ? chat.name : other?.display_name || t('deletedUser');
+  const shown = messages.filter((m) => m.id > (mine?.cleared_id || 0));
 
   return (
     <div className="chat">
       <div className="chat-head">
-        <a className="icon-btn" href="#/chats" aria-label={t('back')}>←</a>
+        <a className="icon-btn" href="#/chats" aria-label={t('back')}><Icon name="back" size={24} /></a>
         {chat.kind === 'direct' && other ? (
           <a className="row grow" href={`#/u/${encodeURIComponent(other.username)}`}>
             <Avatar profile={other} size={36} />
@@ -408,18 +471,30 @@ export function ChatView({ chatId }) {
             </span>
           </button>
         )}
-        <button className="icon-btn" aria-label={t('chatInfo')} onClick={() => setShowInfo(!showInfo)}>ⓘ</button>
+        {isMuted(mine?.muted_until) && <Icon name="bellOff" size={18} className="muted" label={t('mutedChat')} />}
+        <button className="icon-btn" aria-label={t('chatInfo')} onClick={() => setShowInfo(!showInfo)}><Icon name="info" size={22} /></button>
+        <ChatMenu
+          chatId={chatId}
+          meId={me.id}
+          unread={false}
+          mutedUntil={mine?.muted_until}
+          onChanged={loadMembers}
+          onDeleted={() => { window.location.hash = '#/chats'; }}
+        />
       </div>
 
       {showInfo && <ChatInfo chat={chat} members={members} onChanged={loadMembers} onClose={() => setShowInfo(false)} />}
 
       <div className="messages">
-        {hasMore && (
+        {hasMore && !(mine?.cleared_id && messages[0]?.id <= mine.cleared_id) && (
           <button className="btn small ghost center-btn" onClick={loadEarlier}>{t('loadEarlier')}</button>
         )}
-        {messages.length === 0 && <p className="muted center empty">{t('sayHi')}</p>}
-        {messages.map((m, i) => {
-          const prev = messages[i - 1];
+        {shown.length === 0 && <p className="muted center empty">{t('sayHi')}</p>}
+        {shown.map((m, i) => {
+          const prev = shown[i - 1];
+          if (m.kind === 'system') {
+            return <p key={m.id} className="chat-event">{m.body}</p>;
+          }
           const fromMe = m.sender_id === me.id;
           const sender = memberById[m.sender_id]?.profile;
           const firstOfRun = !prev || prev.sender_id !== m.sender_id || new Date(m.created_at) - new Date(prev.created_at) > 5 * 60000;
@@ -434,6 +509,9 @@ export function ChatView({ chatId }) {
                 repliedSender={m.reply_to ? memberById[byId[m.reply_to]?.sender_id]?.profile : null}
                 members={memberById}
                 onAction={act}
+                reacts={reactions[m.id]}
+                meId={me.id}
+                onReact={(emoji) => react(m, emoji)}
               />
               {seenAt[m.id] && (
                 <div className={`seen-by ${fromMe ? 'mine' : ''}`}>
@@ -486,25 +564,29 @@ function Body({ text, members }) {
   );
 }
 
-function Message({ m, fromMe, sender, showSender, replied, repliedSender, members, onAction }) {
+function Message({ m, fromMe, sender, showSender, replied, repliedSender, members, onAction, reacts, meId, onReact }) {
   const t = useT();
   const [menu, setMenu] = useState(false);
   const deleted = Boolean(m.deleted_at);
+  const myReact = reacts?.find((r) => r.profile_id === meId)?.emoji;
+  // group the reactions: 👍 2 ❤️ 1, with who reacted in the tooltip
+  const groups = {};
+  for (const r of reacts || []) (groups[r.emoji] ||= []).push(members[r.profile_id]?.profile?.display_name || '');
 
   return (
     <div className={`msg-row ${fromMe ? 'mine' : ''}`}>
-      {!fromMe && <span className="msg-avatar">{showSender && sender ? <Avatar profile={sender} size={28} /> : null}</span>}
+      {!fromMe && <span className="msg-avatar">{showSender && sender ? <a href={`#/u/${encodeURIComponent(sender.username)}`}><Avatar profile={sender} size={28} /></a> : null}</span>}
       <div className="msg-col">
         {showSender && (
           <span className="msg-sender">
-            {sender?.display_name || t('deletedUser')} <NameBadges profile={sender} />
+            {sender ? <a href={`#/u/${encodeURIComponent(sender.username)}`}>{sender.display_name}</a> : t('deletedUser')} <NameBadges profile={sender} />
           </span>
         )}
         <div className={`bubble ${deleted ? 'deleted' : ''}`} onClick={() => !deleted && setMenu(!menu)}>
           {replied && (
             <div className="quote">
               <strong>{repliedSender?.display_name || ''}</strong>
-              <span>{replied.deleted_at ? t('messageDeleted') : replied.body || t('photo')}</span>
+              <span>{replied.deleted_at ? t('messageDeleted') : replied.body || (replied.audio_url ? t('voiceMessage') : t('photo'))}</span>
             </div>
           )}
           {m.reply_to && !replied && <div className="quote">{t('earlierMessage')}</div>}
@@ -513,6 +595,7 @@ function Message({ m, fromMe, sender, showSender, replied, repliedSender, member
           ) : (
             <>
               {m.image_url && <img className="msg-img" src={m.image_url} alt="" loading="lazy" />}
+              {m.audio_url && <VoicePlayer src={m.audio_url} ms={m.audio_ms} />}
               {m.body && <span className="msg-text"><Body text={m.body} members={members} /></span>}
             </>
           )}
@@ -521,8 +604,24 @@ function Message({ m, fromMe, sender, showSender, replied, repliedSender, member
             {new Date(m.created_at).toLocaleTimeString([], { hour: 'numeric', minute: '2-digit' })}
           </span>
         </div>
+        {!deleted && Object.keys(groups).length > 0 && (
+          <div className="msg-reacts">
+            {Object.entries(groups).map(([e, names]) => (
+              <button key={e} className={myReact === e ? 'mine' : ''} title={names.filter(Boolean).join(', ')} onClick={() => onReact(e)}>
+                {reactionEmoji(e)}{names.length > 1 ? ` ${names.length}` : ''}
+              </button>
+            ))}
+          </div>
+        )}
         {menu && (
           <div className="msg-actions" onMouseLeave={() => setMenu(false)}>
+            <div className="msg-react-pick">
+              {REACTIONS.map(([key, emoji]) => (
+                <button key={key} className={myReact === key ? 'on' : ''} aria-label={t(`r_${key}`)} onClick={() => { setMenu(false); onReact(key); }}>
+                  {emoji}
+                </button>
+              ))}
+            </div>
             <button onClick={() => { setMenu(false); onAction('reply', m); }}>{t('reply')}</button>
             {m.body && <button onClick={() => { setMenu(false); onAction('copy', m); }}>{t('copy')}</button>}
             {fromMe && m.body && <button onClick={() => { setMenu(false); onAction('edit', m); }}>{t('edit')}</button>}
@@ -541,6 +640,28 @@ function Composer({ members, replyTo, replySender, editing, onCancel, onTyping, 
   const [file, setFile] = useState(null);
   const [busy, setBusy] = useState(false);
   const inputRef = useRef(null);
+  const voice = useVoiceRecorder();
+
+  async function startVoice() {
+    try {
+      await voice.start();
+    } catch {
+      showError(new Error(t('micBlocked')), t('micBlocked'));
+    }
+  }
+
+  async function finishVoice(keep) {
+    const clip = await voice.stop(keep);
+    if (!clip || clip.ms < 600) return;
+    setBusy(true);
+    try {
+      await onSend({ voice: clip });
+    } catch (err) {
+      showError(err);
+    } finally {
+      setBusy(false);
+    }
+  }
 
   useEffect(() => {
     if (replyTo || editing) inputRef.current?.focus();
@@ -582,13 +703,13 @@ function Composer({ members, replyTo, replySender, editing, onCancel, onTyping, 
               ? t('editingMessage')
               : `${t('replyingTo', { name: replySender?.display_name || '' })}: ${replyTo.body || t('photo')}`}
           </span>
-          <button type="button" className="icon-btn small" onClick={onCancel} aria-label={t('cancel')}>✕</button>
+          <button type="button" className="icon-btn small" onClick={onCancel} aria-label={t('cancel')}><Icon name="close" size={18} /></button>
         </div>
       )}
       {file && (
         <div className="replying">
-          <span>📷 {file.name}</span>
-          <button type="button" className="icon-btn small" onClick={() => setFile(null)} aria-label={t('removePhoto')}>✕</button>
+          <span className="row"><Icon name="image" size={18} /> {file.name}</span>
+          <button type="button" className="icon-btn small" onClick={() => setFile(null)} aria-label={t('removePhoto')}><Icon name="close" size={18} /></button>
         </div>
       )}
       {suggestions.length > 0 && (
@@ -600,32 +721,57 @@ function Composer({ members, replyTo, replySender, editing, onCancel, onTyping, 
           ))}
         </div>
       )}
-      <div className="row">
-        {!editing && (
-          <label className="icon-btn" title={t('photo')}>
-            📷
-            <input type="file" accept="image/*" hidden onChange={(e) => setFile(e.target.files?.[0] || null)} />
-          </label>
-        )}
-        <textarea
-          ref={inputRef}
-          rows={1}
-          className="grow"
-          placeholder={t('typeMessage')}
-          value={text}
-          maxLength={4000}
-          onChange={(e) => {
-            setText(e.target.value);
-            onTyping();
-          }}
-          onKeyDown={(e) => {
-            if (e.key === 'Enter' && !e.shiftKey && window.matchMedia('(pointer: fine)').matches) submit(e);
-          }}
-        />
-        <button className="btn primary" disabled={busy || (!text.trim() && !file)}>
-          {editing ? t('save') : t('send')}
-        </button>
-      </div>
+      {voice.recording ? (
+        <div className="row composer-row recording-row">
+          <button type="button" className="icon-btn" onClick={() => finishVoice(false)} aria-label={t('cancel')}>
+            <Icon name="trash" size={20} />
+          </button>
+          <span className="rec-dot" />
+          <span className="grow">{t('recording', { time: voice.elapsed })}</span>
+          <button type="button" className="send-btn" onClick={() => finishVoice(true)} aria-label={t('sendVoice')}>
+            <Icon name="send" size={20} />
+          </button>
+        </div>
+      ) : (
+        <div className="row composer-row">
+          {!editing && (
+            <>
+              <label className="icon-btn accent" title={t('sendPhoto')} aria-label={t('sendPhoto')}>
+                <Icon name="image" size={22} />
+                <input type="file" accept="image/*" hidden onChange={(e) => setFile(e.target.files?.[0] || null)} />
+              </label>
+              <label className="icon-btn accent" title={t('sendGif')} aria-label={t('sendGif')}>
+                <Icon name="gif" size={22} />
+                <input type="file" accept="image/gif" hidden onChange={(e) => setFile(e.target.files?.[0] || null)} />
+              </label>
+            </>
+          )}
+          <textarea
+            ref={inputRef}
+            rows={1}
+            className="grow"
+            placeholder={t('typeMessage')}
+            value={text}
+            maxLength={4000}
+            onChange={(e) => {
+              setText(e.target.value);
+              onTyping();
+            }}
+            onKeyDown={(e) => {
+              if (e.key === 'Enter' && !e.shiftKey && window.matchMedia('(pointer: fine)').matches) submit(e);
+            }}
+          />
+          {!editing && !text.trim() && !file && window.MediaRecorder ? (
+            <button type="button" className="icon-btn accent" onClick={startVoice} aria-label={t('recordVoice')} title={t('recordVoice')}>
+              <Icon name="mic" size={22} />
+            </button>
+          ) : (
+            <button className="send-btn" disabled={busy || (!text.trim() && !file)} aria-label={editing ? t('save') : t('send')}>
+              <Icon name={editing ? 'check' : 'send'} size={20} />
+            </button>
+          )}
+        </div>
+      )}
     </form>
   );
 }
@@ -662,14 +808,14 @@ function ChatInfo({ chat, members, onChanged, onClose }) {
     <div className="card chat-info">
       <div className="row between">
         <h3>{chat.kind === 'group' ? chat.name : t('chatInfo')}</h3>
-        <button className="icon-btn" onClick={onClose} aria-label={t('cancel')}>✕</button>
+        <button className="icon-btn" onClick={onClose} aria-label={t('cancel')}><Icon name="close" size={20} /></button>
       </div>
       {chat.kind === 'group' && (
         <>
           <p className="small muted">{t('membersCount', { n: members.length })}</p>
           {members.map((m) => (
             <div key={m.profile.id} className="person">
-              <Avatar profile={m.profile} size={32} />
+              <a href={`#/u/${encodeURIComponent(m.profile.username)}`}><Avatar profile={m.profile} size={32} /></a>
               <div className="grow">
                 <a href={`#/u/${encodeURIComponent(m.profile.username)}`}>
                   {m.profile.display_name} <NameBadges profile={m.profile} />
@@ -702,6 +848,30 @@ function ChatInfo({ chat, members, onChanged, onClose }) {
           )}
         </>
       )}
+      <details className="nick-box">
+        <summary>{t('nicknames')}</summary>
+        {members.map((m) => (
+          <div key={m.profile.id} className="person">
+            <Avatar profile={m.profile} size={28} />
+            <div className="grow">
+              {m.profile.display_name}
+              {m.nickname && <span className="muted small"> · {m.profile.real_name}</span>}
+            </div>
+            <button
+              className="btn small"
+              onClick={async () => {
+                const nick = window.prompt(t('nicknamePrompt', { name: m.profile.real_name }), m.nickname || '');
+                if (nick === null) return;
+                const { error } = await supabase.rpc('set_chat_nickname', { p_chat: chat.id, p_profile: m.profile.id, p_nickname: nick });
+                if (error) return showError(error, /function|does not exist/.test(error.message) ? t('needUpdate005') : null);
+                onChanged();
+              }}
+            >
+              <Icon name="edit" size={16} /> {t('setNickname')}
+            </button>
+          </div>
+        ))}
+      </details>
       <div className="row wrap">
         <button className="btn small danger" onClick={leave}>
           {chat.kind === 'group' ? t('leaveGroup') : t('hideChat')}

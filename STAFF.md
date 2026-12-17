@@ -16,6 +16,9 @@ Everything is checked by the database, not by the app, so hiding a button never 
 | Make moderators and support staff | ✓ | ✓ | | |
 | Make or remove admins | ✓ | | | |
 | Read the audit log | ✓ | ✓ | | |
+| Restrict someone from messages, comments or posts | ✓ | ✓ | ✓ | |
+| Change how much a post or profile shows in For You | ✓ | ✓ | | |
+| Create badges and give or take them | ✓ | ✓ | | |
 
 Rules the database enforces:
 
@@ -23,6 +26,9 @@ Rules the database enforces:
 - **Nobody, not even the owner, can read private chats.** Staff only see a message when someone reports it.
 - Staff can't approve their own verification request (except the owner, who has nobody above them).
 - Every staff action (role changes, bans, removals, verification decisions) goes into the **audit log**.
+- **Staff can't see friends-only, only-me or specific-friends posts or stories**, unless the post was reported.
+- Restrictions cover every profile of that account. A staff member can't restrict someone with a role equal to or above their own.
+- Founder, Early member and Bot developer badges are given automatically and can't be given by hand.
 - Group admins, group moderators and page admins are separate. Being a group admin gives no staff power.
 
 ## Making yourself the owner
@@ -41,3 +47,13 @@ on conflict (owner_id) do update set role = 'owner';
 ```
 
 Refresh Porch: the **Admin** tab appears. Add other staff from **Admin → Staff**.
+
+## Restrictions, For You reach and badges (database update 006)
+
+Open someone's profile on the website. Staff see a **staff tools** box under it:
+
+- **Restrictions**: tick No messages, No comments or No posts. Put a number of days, or leave it empty to keep it until you lift it.
+  Untick everything and save to lift it.
+- **For You reach**: Hidden, Less, Normal, More or Much more. It changes how often their posts show in For You.
+  A single post can be boosted the same way from its ⋯ menu.
+- **Badges**: tap a badge to give it, tap again to take it away. Create badges in **Admin → Badges**.

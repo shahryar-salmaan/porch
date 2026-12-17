@@ -5,7 +5,7 @@ import { useT } from '../lib/i18n.jsx';
 import { acceptRequest, declineRequest, removeFriendship } from '../lib/friends.js';
 import { Avatar } from './Bits.jsx';
 import { RelationshipRequest } from './ProfileAbout.jsx';
-import { ask, showError } from '../lib/feedback.jsx';
+import { ask, showError, toast } from '../lib/feedback.jsx';
 
 
 export default function Notifications() {
@@ -56,6 +56,15 @@ export default function Notifications() {
     }
   }
 
+  // Tag requests: show the post on your profile, or take your name off it.
+  async function tagAnswer(n, accept) {
+    const { error } = await supabase.rpc('respond_tag', { p_post: n.post_id, p_accept: accept });
+    if (error) return showError(error);
+    toast(t(accept ? 'tagAllowed' : 'tagRemoved'));
+    if (!accept) await supabase.from('notifications').delete().eq('id', n.id);
+    load();
+  }
+
   if (items === null) return <p className="muted center">{t('loading')}</p>;
 
   return (
@@ -89,6 +98,14 @@ export default function Notifications() {
               <div className="muted small">{t.ago(n.created_at)}</div>
             </a>
             {n.kind === 'relationship' && <RelationshipRequest fromId={n.actor.id} />}
+            {(n.kind === 'tag_request' || n.kind === 'tag') && n.post_id && (
+              <div className="row">
+                {n.kind === 'tag_request' && (
+                  <button className="btn small primary" onClick={() => tagAnswer(n, true)}>{t('allowTag')}</button>
+                )}
+                <button className="btn small" onClick={() => tagAnswer(n, false)}>{t('removeTag')}</button>
+              </div>
+            )}
             {pending && (
               <div className="row">
                 <button className="btn small primary" disabled={friendBusy} onClick={() => act(() => acceptRequest(me.id, n.actor.id))}>{t('accept')}</button>

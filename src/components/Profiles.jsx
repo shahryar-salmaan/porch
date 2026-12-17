@@ -1,4 +1,5 @@
 import { useState } from 'react';
+import { Icon } from './Icons.jsx';
 import { friendlyError } from '../lib/util.js';
 import { supabase } from '../supabase.js';
 import { useApp } from '../lib/live.js';
@@ -64,7 +65,7 @@ export function ProfilesSection() {
               <button className="btn small primary" onClick={() => switchProfile(p.id)}>{t('use')}</button>
             )}
             {!p.is_main && (
-              <button className="icon-btn" aria-label={t('deleteProfile')} onClick={() => remove(p)}>✕</button>
+              <button className="icon-btn" aria-label={t('deleteProfile')} onClick={() => remove(p)}><Icon name="close" size={18} /></button>
             )}
           </div>
         </div>
@@ -124,7 +125,7 @@ export function ProfileMenu() {
             .filter((p) => p.id !== me.id)
             .map((p) => (
               <button key={p.id} onClick={() => switchProfile(p.id)}>
-                {t('switchTo', { name: p.display_name })} <span className="muted small">{p.is_page ? `📄 ${t('pageWord')}` : `@${p.username}`}</span>
+                {t('switchTo', { name: p.display_name })} <span className="muted small">{p.is_page ? t('pageWord') : `@${p.username}`}</span>
               </button>
             ))}
           <a href="#/settings/profile" onClick={() => setOpen(false)}>{t('manageProfiles')}</a>

@@ -1,4 +1,6 @@
 import { useCallback, useEffect, useState } from 'react';
+import { Composer } from './Feed.jsx';
+import { Icon } from './Icons.jsx';
 import { supabase } from '../supabase.js';
 import { useApp } from '../lib/live.js';
 import { useT } from '../lib/i18n.jsx';
@@ -9,11 +11,13 @@ import { PostList } from './Feed.jsx';
 import { About, AboutEditor } from './ProfileAbout.jsx';
 import { UsernameHint, USERNAME_PATTERN, cleanUsername } from './UsernameHint.jsx';
 import { PageAdmins } from './Pages.jsx';
-import { ask, showError } from '../lib/feedback.jsx';
+import { ask, showError, toast } from '../lib/feedback.jsx';
+import { BadgeTools, ReachTool, RestrictTools } from './StaffTools.jsx';
 
 export default function Profile({ username }) {
   const [friendBusy, setFriendBusy] = useState(false);
-  const { me, rel, refreshRel, version, isAdmin } = useApp();
+  const { me, rel, refreshRel, version, isAdmin, can } = useApp();
+  const staffTools = isAdmin || can('users.restrict') || can('content.boost') || can('badges.manage');
   const t = useT();
   const [profile, setProfile] = useState(undefined);
   const [badges, setBadges] = useState([]);
@@ -102,7 +106,8 @@ export default function Profile({ username }) {
           <p className="small follow-counts">
             <strong>{t.num(counts.followers)}</strong> {counts.followers === 1 ? t('followerWord') : t('followersWord')} · <strong>{t.num(counts.following)}</strong> {t('followingWord')}
           </p>
-          <StatusLine id={profile.id} />
+          {!isMe && <MutualLine profileId={profile.id} />}
+          {!profile.is_page && <StatusLine id={profile.id} />}
           {profile.bio && <p className="bio">{profile.bio}</p>}
           <BadgeList badges={badges} />
           <p className="small muted">{t('joined', { date: t.date(profile.created_at) })}</p>
@@ -114,7 +119,7 @@ export default function Profile({ username }) {
               </button>
             )}
             {isMe && !profile.verified && !profile.is_bot && (
-              <a className="btn" href="#/settings/verification">✔ {t('getVerified')}</a>
+              <a className="btn" href="#/settings/verification"><Icon name="verified" size={18} /> {t('getVerified')}</a>
             )}
             {!isMe && !blocked && (
               <button className="btn primary" onClick={startChat}>{t('message')}</button>
@@ -137,17 +142,16 @@ export default function Profile({ username }) {
               </>
             )}
             {!isMe && relation === 'friends' && (
-              <button
-                className="btn"
-                disabled={friendBusy}
-                onClick={async () => (await ask(t('confirmRemoveFriend'))) && act(() => removeFriendship(me.id, profile.id))}
-              >
-                {t('friendsRemove')}
-              </button>
+              <span className="btn static"><Icon name="friends" size={18} /> {t('friendsWord')}</span>
             )}
-            {!isMe && (
-              <button className="btn ghost danger" onClick={toggleBlock}>{blocked ? t('unblock') : t('block')}</button>
-            )}
+            <ProfileMenu
+              profile={profile}
+              isMe={isMe}
+              blocked={blocked}
+              friends={relation === 'friends'}
+              onUnfriend={async () => (await ask(t('confirmRemoveFriend'))) && act(() => removeFriendship(me.id, profile.id))}
+              onBlock={toggleBlock}
+            />
           </div>
         </div>
       </div>
@@ -156,8 +160,9 @@ export default function Profile({ username }) {
       {isMe && editing && !profile.is_page && <AboutEditor />}
       {isMe && profile.is_page && <PageAdmins page={profile} />}
       {!blocked && <About profileId={profile.id} />}
-      {isAdmin && !isMe && <AdminTools profile={profile} onChanged={load} />}
+      {staffTools && !isMe && <AdminTools profile={profile} badges={badges} onChanged={load} />}
 
+      {isMe && !editing && <Composer />}
       <h3 className="section-title">{isMe ? t('yourPosts') : t('posts')}</h3>
       {blocked ? <p className="muted center">{t('youBlocked')}</p> : <PostList authorId={profile.id} />}
     </>
@@ -239,8 +244,9 @@ function EditProfile({ onSaved }) {
 }
 
 // Admins only: verify, remove a tick, ban or unban the person behind this profile.
-function AdminTools({ profile, onChanged }) {
+function AdminTools({ profile, badges, onChanged }) {
   const t = useT();
+  const { can, isAdmin } = useApp();
   const [banned, setBanned] = useState(null);
   const [linked, setLinked] = useState([]);
 
@@ -267,16 +273,16 @@ function AdminTools({ profile, onChanged }) {
   return (
     <section className="card admin-tools">
       <h3>{t('adminTools')}</h3>
-      {linked.length > 0 && (
+      {isAdmin && linked.length > 0 && (
         <p className="linked">{t('samePerson', { list: linked.map((p) => `@${p.username}${p.is_main ? ' (main)' : ''}`).join(', ') })}</p>
       )}
-      <div className="row wrap">
+      {isAdmin && <div className="row wrap">
         <select value={profile.verified || ''} onChange={(e) => call('set_verified', { p_profile: profile.id, p_kind: e.target.value || null })}>
           <option value="">{t('noTick')}</option>
-          <option value="person">✔ {t('verified_person')}</option>
-          <option value="creator">✔ {t('verified_creator')}</option>
-          <option value="business">✔ {t('verified_business')}</option>
-          <option value="official">✔ {t('verified_official')}</option>
+          <option value="person">{t('verified_person')}</option>
+          <option value="creator">{t('verified_creator')}</option>
+          <option value="business">{t('verified_business')}</option>
+          <option value="official">{t('verified_official')}</option>
         </select>
         {banned === false && (
           <button
@@ -292,8 +298,95 @@ function AdminTools({ profile, onChanged }) {
         {banned && (
           <button className="btn small" onClick={() => call('unban_profile_owner', { p_profile: profile.id })}>{t('unban')}</button>
         )}
-      </div>
-      {banned && <p className="error small">{t('isBanned')}</p>}
+      </div>}
+      {isAdmin && banned && <p className="error small">{t('isBanned')}</p>}
+      {can('content.boost') && <ReachTool profile={profile} onChanged={onChanged} />}
+      {can('users.restrict') && <RestrictTools profile={profile} />}
+      {can('badges.manage') && <BadgeTools profile={profile} badges={badges} onChanged={onChanged} />}
     </section>
+  );
+}
+
+// The "⋯" next to the profile buttons: share link, report, unfriend, block.
+function ProfileMenu({ profile, isMe, blocked, friends, onUnfriend, onBlock }) {
+  const t = useT();
+  const { me } = useApp();
+  const [open, setOpen] = useState(false);
+  const link = `${window.location.origin}/#/u/${encodeURIComponent(profile.username)}`;
+  async function share() {
+    setOpen(false);
+    try {
+      if (navigator.share) await navigator.share({ title: profile.display_name, url: link });
+      else { await navigator.clipboard.writeText(link); toast(t('linkCopied')); }
+    } catch { /* closed the share sheet */ }
+  }
+  async function report() {
+    setOpen(false);
+    const reason = window.prompt(t('reportPrompt'));
+    if (reason === null) return;
+    const { error } = await supabase.from('reports').insert({ reporter: me.id, profile_id: profile.id, reason: reason.slice(0, 300) });
+    (error ? showError(error) : toast(t('reportThanks')));
+  }
+  return (
+    <div className="menu-wrap profile-more">
+      <button className="btn icon-only" aria-label={t('moreOptions')} onClick={() => setOpen(!open)}><Icon name="more" size={20} /></button>
+      {open && (
+        <div className="menu" onMouseLeave={() => setOpen(false)}>
+          <button onClick={share}><Icon name="link" size={18} /> {t('shareProfile')}</button>
+          {!isMe && friends && <button onClick={() => { setOpen(false); onUnfriend(); }}><Icon name="friends" size={18} /> {t('unfriend')}</button>}
+          {!isMe && <button onClick={report}><Icon name="flag" size={18} /> {t('reportProfile')}</button>}
+          {!isMe && <button className="danger-text" onClick={() => { setOpen(false); onBlock(); }}><Icon name="close" size={18} /> {blocked ? t('unblock') : t('block')}</button>}
+        </div>
+      )}
+    </div>
+  );
+}
+
+// "Friends with Rina, Sami and 12 others": people you know who are connected
+// to this profile. Tap it to see the whole list (no limit).
+function MutualLine({ profileId }) {
+  const t = useT();
+  const [rows, setRows] = useState([]);
+  const [open, setOpen] = useState(false);
+  useEffect(() => {
+    let alive = true;
+    supabase.rpc('mutual_connections', { p_profile: profileId }).then(({ data }) => alive && setRows(data || []));
+    return () => { alive = false; };
+  }, [profileId]);
+  if (rows.length === 0) return null;
+  const friends = rows.filter((r) => r.relation === 'friends');
+  const lead = friends.length ? friends : rows;
+  const names = lead.slice(0, 2).map((r) => r.display_name);
+  const rest = rows.length - names.length;
+  const list = rest > 0 ? t('andOthers', { list: names.join(', '), n: t.num(rest) }) : names.join(` ${t('andWord')} `);
+  return (
+    <>
+      <button className="mutual-line" onClick={() => setOpen(true)}>
+        <span className="mutual-faces">
+          {rows.slice(0, 3).map((r) => <Avatar key={r.id} profile={r} size={22} />)}
+        </span>
+        <span className="small">{t(friends.length ? 'mutualFriends' : 'mutualFollows', { names: list })}</span>
+      </button>
+      {open && (
+        <div className="modal-back" onClick={() => setOpen(false)}>
+          <div className="modal card" onClick={(e) => e.stopPropagation()} role="dialog" aria-label={t('mutualTitle')}>
+            <div className="row between">
+              <h3>{t('mutualTitle')} · {t.num(rows.length)}</h3>
+              <button className="icon-btn" onClick={() => setOpen(false)} aria-label={t('cancel')}><Icon name="close" size={20} /></button>
+            </div>
+            {rows.map((r) => (
+              <a key={r.id} className="person" href={`#/u/${encodeURIComponent(r.username)}`} onClick={() => setOpen(false)}>
+                <Avatar profile={r} size={36} />
+                <span className="grow">
+                  <strong>{r.display_name}</strong> <NameBadges profile={r} />
+                  <span className="muted small"> @{r.username}</span>
+                </span>
+                {r.relation === 'friends' && <span className="muted small">{t('friendsWord')}</span>}
+              </a>
+            ))}
+          </div>
+        </div>
+      )}
+    </>
   );
 }

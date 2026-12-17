@@ -4,6 +4,7 @@ import { useApp } from '../lib/live.js';
 import { useT } from '../lib/i18n.jsx';
 import { ask, askText, showError, toast } from '../lib/feedback.jsx';
 import { Avatar } from './Bits.jsx';
+import { BadgeManager } from './StaffTools.jsx';
 
 // The staff dashboard. Every list and action here is a database function that
 // checks the person's staff role itself, so hiding a tab is only for tidiness:
@@ -17,6 +18,7 @@ const TABS = [
   ['verification', 'verification.review'],
   ['staff', 'roles.view'],
   ['bots', 'bots.review'],
+  ['badges', 'badges.manage'],
   ['audit', 'audit.view'],
 ];
 
@@ -44,6 +46,7 @@ export default function Admin() {
       {tab === 'verification' && <Verification />}
       {tab === 'staff' && <Staff />}
       {tab === 'bots' && <Bots />}
+      {tab === 'badges' && <BadgeManager />}
       {tab === 'audit' && <Audit />}
     </>
   );
@@ -278,7 +281,7 @@ function Verification() {
       {rows?.map((r) => (
         <div key={r.id} className="report">
           <div className="row">
-            <Avatar profile={r} size={40} />
+            <a href={`#/u/${r.username}`}><Avatar profile={r} size={40} /></a>
             <div className="grow">
               <a href={`#/u/${r.username}`}><strong>{r.display_name}</strong></a> <span className="muted small">@{r.username}</span>
               <div className="muted small">
@@ -346,7 +349,7 @@ function Staff() {
       {rows === null && <p className="muted small">{t('loading')}</p>}
       {rows?.map((s) => (
         <div key={s.profile_id} className="admin-row">
-          <Avatar profile={s} size={36} />
+          <a href={`#/u/${s.username}`}><Avatar profile={s} size={36} /></a>
           <div className="grow">
             <a href={`#/u/${s.username}`}><strong>{s.display_name}</strong></a> <span className="muted small">@{s.username}</span>
             <div className="muted small">

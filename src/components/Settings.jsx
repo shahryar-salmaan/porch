@@ -1,4 +1,5 @@
 import { useEffect, useState } from 'react';
+import { browserNotifyOn, browserNotifySupported, setBrowserNotify } from '../lib/browserNotify.js';
 import { supabase } from '../supabase.js';
 import { useApp } from '../lib/live.js';
 import { LangSwitch, useT } from '../lib/i18n.jsx';
@@ -72,8 +73,10 @@ function ProfileCategory() {
   const t = useT();
   const CHOICES = [
     { value: 'auto', label: t('mode_auto'), hint: t('mode_auto_hint') },
+    { value: 'away', label: t('st_away'), hint: t('mode_idle_hint') },
     { value: 'dnd', label: t('st_dnd'), hint: t('mode_dnd_hint') },
     { value: 'playing', label: t('st_playing'), hint: t('mode_playing_hint') },
+    { value: 'invisible', label: t('st_invisible'), hint: t('mode_invisible_hint') },
   ];
   const [status, setStatus] = useState(me.status);
   const [activity, setActivity] = useState(me.activity);
@@ -172,6 +175,26 @@ const PREFS = [
 ];
 
 // What this profile is told about (in the app and as push on Android).
+function BrowserNotifyToggle() {
+  const t = useT();
+  const [on, setOn] = useState(browserNotifyOn());
+  if (!browserNotifySupported()) return null;
+  return (
+    <label className="toggle">
+      <input
+        type="checkbox"
+        checked={on}
+        onChange={async (e) => {
+          const ok = await setBrowserNotify(e.target.checked);
+          setOn(ok);
+          if (e.target.checked && !ok) toast(t('np_browser_blocked'));
+        }}
+      />
+      <span><strong>{t('np_browser')}</strong><span className="muted small"> · {t('np_browser_hint')}</span></span>
+    </label>
+  );
+}
+
 function NotificationPrefsSection() {
   const { me } = useApp();
   const t = useT();
@@ -193,6 +216,7 @@ function NotificationPrefsSection() {
     <section className="card form">
       <h3>{t('set_notifications')}</h3>
       <p className="small muted">{t('np_help', { name: me.display_name })}</p>
+      <BrowserNotifyToggle />
       <label className="toggle">
         <input type="checkbox" checked={prefs.push_enabled} onChange={(e) => change('push_enabled', e.target.checked)} />
         <span><strong>{t('np_push')}</strong><span className="muted small"> · {t('np_push_hint')}</span></span>
@@ -272,7 +296,6 @@ function Privacy() {
   }
 
   const options = [
-    { value: 'everyone', label: t('vis_everyone') },
     { value: 'friends', label: t('vis_friends') },
     { value: 'nobody', label: t('vis_nobody') },
   ];
@@ -287,12 +310,39 @@ function Privacy() {
             type="radio"
             name="visibility"
             disabled={busy}
-            checked={me.status_visibility === o.value}
+            checked={(me.status_visibility === 'everyone' ? 'friends' : me.status_visibility) === o.value}
             onChange={() => change({ status_visibility: o.value })}
           />
           <span>{o.label}</span>
         </label>
       ))}
+
+      <p className="small muted">{t('tagsHeading')}</p>
+      <label className="radio">
+        <input
+          type="checkbox"
+          disabled={busy}
+          checked={!!me.review_tags}
+          onChange={(e) => change({ review_tags: e.target.checked })}
+        />
+        <span>
+          <strong>{t('reviewTags')}</strong>
+          <span className="muted small"> · {t('reviewTagsHint')}</span>
+        </span>
+      </label>
+
+      <label className="radio">
+        <input
+          type="checkbox"
+          disabled={busy}
+          checked={me.share_tags !== false}
+          onChange={(e) => change({ share_tags: e.target.checked })}
+        />
+        <span>
+          <strong>{t('shareTags')}</strong>
+          <span className="muted small"> · {t('shareTagsHint')}</span>
+        </span>
+      </label>
 
       <p className="small muted">{t('whoCanFollow')}</p>
       {['everyone', 'friends'].map((v) => (

@@ -49,6 +49,20 @@ export async function fetchBadges(ids) {
   return map;
 }
 
+// Every badge that exists (name, meaning, icon), loaded once per visit.
+// Staff can add new ones; see BadgeManager in StaffTools.jsx.
+let badgeCatalog = null;
+export function loadBadgeCatalog(fresh = false) {
+  if (!badgeCatalog || fresh) {
+    badgeCatalog = supabase.from('badges').select('key, name, description, icon, automatic').order('created_at')
+      .then(({ data, error }) => {
+        if (error) { badgeCatalog = null; return {}; } // before database update 006
+        return Object.fromEntries((data || []).map((b) => [b.key, b]));
+      });
+  }
+  return badgeCatalog;
+}
+
 // Friend ids (accepted only) and pending requests for the signed-in person.
 export async function fetchFriendships(myId) {
   const { data } = await supabase

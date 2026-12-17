@@ -26,6 +26,8 @@ data class Profile(
     @SerialName("share_app_activity") val shareAppActivity: Boolean = false,
     @SerialName("message_privacy") val messagePrivacy: String = "everyone",
     @SerialName("follow_privacy") val followPrivacy: String = "everyone",
+    @SerialName("review_tags") val reviewTags: Boolean = false,
+    @SerialName("share_tags") val shareTags: Boolean = true,
 )
 
 /** Small profile shape used inside other rows. */
@@ -71,7 +73,59 @@ data class FeedPost(
     @SerialName("repost_count") val repostCount: Long = 0,
     @SerialName("liked_by_me") val likedByMe: Boolean = false,
     @SerialName("reposted_by_me") val repostedByMe: Boolean = false,
+    // added by database update 006 (older databases leave these empty)
+    @SerialName("my_reaction") val myReaction: String? = null,
+    @SerialName("top_reactions") val topReactions: List<String> = emptyList(),
+    @SerialName("hidden_from_profile") val hiddenFromProfile: Boolean = false,
+    val feeling: String? = null,
+    val location: String? = null,
+    @SerialName("quote_of") val quoteOf: Long? = null,
+    val boost: Float = 1f,
+    val tagged: List<TagRef> = emptyList(),
 )
+
+@Serializable
+data class TagRef(
+    val id: String,
+    val username: String = "",
+    @SerialName("display_name") val displayName: String = "",
+)
+
+/** One person's reaction to a post. */
+@Serializable
+data class PostReaction(
+    @SerialName("profile_id") val profileId: String,
+    val username: String = "",
+    @SerialName("display_name") val displayName: String = "",
+    @SerialName("avatar_url") val avatarUrl: String? = null,
+    val verified: String? = null,
+    val kind: String = "like",
+)
+
+/** Someone you know who is connected to a profile ("Friends with ..."). */
+@Serializable
+data class MutualRow(
+    val id: String,
+    val username: String = "",
+    @SerialName("display_name") val displayName: String = "",
+    @SerialName("avatar_url") val avatarUrl: String? = null,
+    val verified: String? = null,
+    val relation: String = "follows",
+)
+
+@Serializable
+data class MessageReaction(
+    @SerialName("message_id") val messageId: Long,
+    @SerialName("profile_id") val profileId: String,
+    val emoji: String,
+)
+
+/** Reactions, in the same order as on the website. */
+val REACTIONS = listOf("like" to "👍", "love" to "❤️", "haha" to "😆", "wow" to "😮", "sad" to "😢", "angry" to "😡")
+fun reactionEmoji(kind: String?) = REACTIONS.firstOrNull { it.first == kind }?.second ?: "👍"
+fun reactionName(kind: String?) = when (kind) {
+    "love" -> "Love"; "haha" -> "Haha"; "wow" -> "Wow"; "sad" -> "Sad"; "angry" -> "Angry"; else -> "Like"
+}
 
 @Serializable
 data class Comment(
@@ -142,8 +196,12 @@ data class ChatSummary(
     @SerialName("last_has_image") val lastHasImage: Boolean? = null,
     val unread: Long = 0,
     @SerialName("member_count") val memberCount: Long = 0,
+    @SerialName("muted_until") val mutedUntil: String? = null,
+    @SerialName("other_nickname") val otherNickname: String? = null,
+    @SerialName("last_kind") val lastKind: String? = null,
+    @SerialName("last_has_audio") val lastHasAudio: Boolean? = null,
 ) {
-    val title: String get() = if (kind == "group") name ?: "Group" else otherName ?: otherUsername ?: "Chat"
+    val title: String get() = if (kind == "group") name ?: "Group" else otherNickname ?: otherName ?: otherUsername ?: "Chat"
     val picture: String? get() = if (kind == "group") avatarUrl else otherAvatar
 }
 
@@ -158,6 +216,9 @@ data class Message(
     @SerialName("created_at") val createdAt: String,
     @SerialName("edited_at") val editedAt: String? = null,
     @SerialName("deleted_at") val deletedAt: String? = null,
+    val kind: String = "text",   // "system" = a grey event line like "Ann added Bob"
+    @SerialName("audio_url") val audioUrl: String? = null,
+    @SerialName("audio_ms") val audioMs: Int? = null,
 )
 
 @Serializable
@@ -166,7 +227,17 @@ data class ChatMember(
     val role: String = "member",
     @SerialName("last_read_id") val lastReadId: Long = 0,
     val profile: MiniProfile? = null,
+    val nickname: String? = null,
+    @SerialName("muted_until") val mutedUntil: String? = null,
+    @SerialName("cleared_id") val clearedId: Long = 0,
 )
+
+/** True while a chat is muted ("infinity" = until turned back on). */
+fun isMuted(until: String?): Boolean = when {
+    until.isNullOrBlank() -> false
+    until == "infinity" -> true
+    else -> runCatching { java.time.OffsetDateTime.parse(until).toInstant().isAfter(java.time.Instant.now()) }.getOrDefault(false)
+}
 
 @Serializable
 data class ChatInfo(val id: String, val kind: String, val name: String? = null)

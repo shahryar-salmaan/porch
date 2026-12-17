@@ -343,15 +343,39 @@ private fun PrivacySection() {
                     p = when (field) {
                         "message_privacy" -> p.copy(messagePrivacy = value)
                         "follow_privacy" -> p.copy(followPrivacy = value)
+                        "status" -> p.copy(status = value)
                         else -> p.copy(statusVisibility = value)
                     }
+                    AppState.reload()
+                    if (field == "status") runCatching { Repo.savePresence(p) }
+                }.onFailure { AppState.toast(Errors.message(it)) }
+        }
+    }
+    fun saveFlag(field: String, value: Boolean) {
+        scope.launch {
+            attempt { Repo.updateProfile(me.id, buildJsonObject { put(field, value) }) }
+                .onSuccess {
+                    p = if (field == "review_tags") p.copy(reviewTags = value) else p.copy(shareTags = value)
                     AppState.reload()
                 }.onFailure { AppState.toast(Errors.message(it)) }
         }
     }
+    if (!p.isPage) {
+        Choice("Your status", listOf(
+            "auto" to "Automatic: online while you use Porch",
+            "away" to "Idle",
+            "dnd" to "Do not disturb",
+            "invisible" to "Invisible: you look offline",
+        ), if (p.status == "playing") "auto" else p.status) { save("status", it) }
+        // Online status is only ever shown to friends.
+        Choice("Who can see when you're online", listOf("friends" to "Friends", "nobody" to "Nobody"),
+            if (p.statusVisibility == "everyone") "friends" else p.statusVisibility) { save("status_visibility", it) }
+    }
     Choice("Who can start a chat with you", listOf("everyone" to "Everyone", "friends" to "Friends only"), p.messagePrivacy) { save("message_privacy", it) }
     Choice("Who can follow you", listOf("everyone" to "Everyone", "friends" to "Friends only"), p.followPrivacy) { save("follow_privacy", it) }
-    Choice("Who can see when you're online", listOf("everyone" to "Everyone", "friends" to "Friends", "nobody" to "Nobody"), p.statusVisibility) { save("status_visibility", it) }
+    SectionTitle("Posts you are tagged in")
+    SwitchRow("Review tags first", "Tagged posts only show on your profile after you allow them", p.reviewTags) { saveFlag("review_tags", it) }
+    SwitchRow("Friends can see posts I'm tagged in", "Your friends can see friends-only posts you are tagged in", p.shareTags) { saveFlag("share_tags", it) }
     SectionTitle("Blocked")
     when {
         blocked == null -> Loading(Modifier.fillMaxWidth().height(80.dp))
@@ -405,7 +429,7 @@ private fun NotificationsSection() {
         var bubbles by remember { mutableStateOf(Notifier.bubblesAllowed(context)) }
         LifecycleEventEffect(Lifecycle.Event.ON_RESUME) { bubbles = Notifier.bubblesAllowed(context) }
         ListItem(
-            headlineContent = { Text(if (bubbles) "Chat heads are on" else "Allow chat heads") },
+            headlineContent = { Text(if (bubbles) "Android bubbles are on" else "Allow Android bubbles") },
             supportingContent = {
                 Text(
                     if (bubbles) "New messages can float on screen as a round picture. Tap the bubble icon on a message notification to open one."
@@ -420,6 +444,32 @@ private fun NotificationsSection() {
                 }
             },
         )
+    }
+    // Floating chat heads, the old Messenger way (works even where Android bubbles don't).
+    run {
+        var headsOn by remember { mutableStateOf(com.porch.app.notify.ChatHeads.enabled(context)) }
+        var canDraw by remember { mutableStateOf(com.porch.app.notify.ChatHeads.canDraw(context)) }
+        LifecycleEventEffect(Lifecycle.Event.ON_RESUME) {
+            canDraw = com.porch.app.notify.ChatHeads.canDraw(context)
+            // Came back from Android's settings after allowing it: switch on.
+            if (canDraw && context.getSharedPreferences("chat_heads", android.content.Context.MODE_PRIVATE).getBoolean("pending", false)) {
+                context.getSharedPreferences("chat_heads", android.content.Context.MODE_PRIVATE).edit().putBoolean("pending", false).apply()
+                com.porch.app.notify.ChatHeads.setEnabled(context, true); headsOn = true
+            }
+        }
+        SwitchRow(
+            "Floating chat heads",
+            if (headsOn && !canDraw) "Needs \"Display over other apps\". Tap to allow it."
+            else "New messages pop up as a round picture over other apps, like Messenger. Drag it onto the X to close it.",
+            headsOn && canDraw,
+        ) { on ->
+            if (on && !com.porch.app.notify.ChatHeads.canDraw(context)) {
+                context.getSharedPreferences("chat_heads", android.content.Context.MODE_PRIVATE).edit().putBoolean("pending", true).apply()
+                runCatching { context.startActivity(com.porch.app.notify.ChatHeads.permissionIntent(context)) }
+            } else {
+                com.porch.app.notify.ChatHeads.setEnabled(context, on); headsOn = on
+            }
+        }
     }
     val p = prefs ?: run { Loading(Modifier.fillMaxWidth().height(80.dp)); return }
     SectionTitle("Tell me about (for ${me.active.displayName})")
@@ -539,9 +589,9 @@ private fun VerificationSection() {
     latest?.let { r ->
         Card(colors = CardDefaults.cardColors(containerColor = MaterialTheme.colorScheme.surfaceContainer), modifier = Modifier.fillMaxWidth().padding(Space.lg)) {
             Column(Modifier.padding(Space.lg)) {
-                Text(when (r.status) { "pending" -> "Your request is waiting for review"; "declined" -> "Your last request was declined"; else -> "Your request was approved" },
+                Text(when (r.status) { "pending" -> "Your request is waiting for review"; "declined" -> "Your last request was declined"; else -> "Your badge was removed. You can ask again below." },
                     style = MaterialTheme.typography.titleSmall)
-                Text("Sent ${dateText(r.createdAt)} · ${verifiedLabel(r.kind)}")
+                if (r.status != "approved") Text("Sent ${dateText(r.createdAt)} · ${verifiedLabel(r.kind)}")
                 if (r.status == "declined" && r.declineReason.isNotBlank()) Text("Reason: ${r.declineReason}", Modifier.padding(top = Space.xs))
             }
         }

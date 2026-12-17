@@ -39,7 +39,15 @@ class PushService : FirebaseMessagingService() {
                 senderAvatar = d["sender_avatar"],
                 body = d["body"] ?: "",
                 myProfileId = d["recipient_id"],
-            )
+            ).also {
+                // Floating chat head (if turned on), not for the grey event lines.
+                if (d["event"] != "1") ChatHeads.show(
+                    applicationContext,
+                    chatId = d["chat_id"] ?: return,
+                    title = if (d["chat_kind"] == "group") d["chat_name"] ?: "Group" else d["sender_name"] ?: "Someone",
+                    avatarUrl = if (d["chat_kind"] == "group") null else d["sender_avatar"],
+                )
+            }
             "notification" -> {
                 val kind = d["kind"] ?: ""
                 Notifier.showGeneral(

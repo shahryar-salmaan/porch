@@ -1,4 +1,5 @@
 import { useCallback, useEffect, useState } from 'react';
+import { Icon } from './Icons.jsx';
 import { supabase } from '../supabase.js';
 import { useApp } from '../lib/live.js';
 import { useT } from '../lib/i18n.jsx';
@@ -64,7 +65,7 @@ function GroupRow({ g, extra }) {
       <span className="grow">
         <strong>{g.name}</strong>
         <span className="small muted">
-          {' '}· {g.privacy === 'private' ? `🔒 ${t('privateGroup')}` : `🌍 ${t('publicGroup')}`}
+          {' '}· {g.privacy === 'private' ? <><Icon name="lock" size={14} /> {t('privateGroup')}</> : <><Icon name="globe" size={14} /> {t('publicGroup')}</>}
           {g.members !== undefined ? ` · ${t('membersCount', { n: Number(g.members) })}` : ''}
         </span>
         {g.description && <span className="small muted block ellipsis">{g.description}</span>}
@@ -104,8 +105,8 @@ function NewCommunity() {
       </label>
       <label>{t('groupDescription')}<textarea rows={2} maxLength={500} value={form.description} onChange={(e) => setForm({ ...form, description: e.target.value })} /></label>
       <div className="segmented">
-        <button type="button" className={form.privacy === 'public' ? 'on' : ''} onClick={() => setForm({ ...form, privacy: 'public' })}>🌍 {t('publicGroup')}</button>
-        <button type="button" className={form.privacy === 'private' ? 'on' : ''} onClick={() => setForm({ ...form, privacy: 'private' })}>🔒 {t('privateGroup')}</button>
+        <button type="button" className={form.privacy === 'public' ? 'on' : ''} onClick={() => setForm({ ...form, privacy: 'public' })}><Icon name="globe" size={16} /> {t('publicGroup')}</button>
+        <button type="button" className={form.privacy === 'private' ? 'on' : ''} onClick={() => setForm({ ...form, privacy: 'private' })}><Icon name="lock" size={16} /> {t('privateGroup')}</button>
       </div>
       <p className="small muted">{form.privacy === 'public' ? t('publicGroupHint') : t('privateGroupHint')}</p>
       <button className="btn primary" disabled={busy || !form.name.trim()}>{t('createGroup')}</button>
@@ -173,7 +174,7 @@ export function GroupView({ slug }) {
       <div className="card group-head">
         <h2>{group.name}</h2>
         <p className="small muted">
-          {group.privacy === 'private' ? `🔒 ${t('privateGroup')}` : `🌍 ${t('publicGroup')}`} · {t('membersCount', { n: count })}
+          {group.privacy === 'private' ? <><Icon name="lock" size={14} /> {t('privateGroup')}</> : <><Icon name="globe" size={14} /> {t('publicGroup')}</>} · {t('membersCount', { n: count })}
         </p>
         {group.description && <p className="bio">{group.description}</p>}
         <div className="row wrap">
@@ -197,10 +198,10 @@ export function GroupView({ slug }) {
             <PostList communityId={group.id} canModerate={mod} />
           </>
         ) : (
-          <p className="muted center empty">🔒 {t('privateGroupLocked')}</p>
+          <p className="muted center empty"><Icon name="lock" size={16} /> {t('privateGroupLocked')}</p>
         )
       )}
-      {tab === 'members' && (canSee ? <Members group={group} myRole={member ? membership.role : null} onChanged={load} /> : <p className="muted center empty">🔒 {t('privateGroupLocked')}</p>)}
+      {tab === 'members' && (canSee ? <Members group={group} myRole={member ? membership.role : null} onChanged={load} /> : <p className="muted center empty"><Icon name="lock" size={16} /> {t('privateGroupLocked')}</p>)}
       {tab === 'requests' && mod && <Requests group={group} onChanged={load} />}
       {tab === 'settings' && admin && <GroupSettings group={group} onSaved={load} />}
     </>
@@ -239,7 +240,7 @@ function Members({ group, myRole, onChanged }) {
       {members === null && <p className="muted small">{t('loading')}</p>}
       {members?.map((m) => (
         <div key={m.profile.id} className="person">
-          <Avatar profile={m.profile} size={36} />
+          <a href={`#/u/${encodeURIComponent(m.profile.username)}`}><Avatar profile={m.profile} size={36} /></a>
           <div className="grow">
             <a href={`#/u/${encodeURIComponent(m.profile.username)}`}>{m.profile.display_name} <NameBadges profile={m.profile} /></a>
             {m.role !== 'member' && <span className="pill small-pill">{t(`role_${m.role}`)}</span>}
@@ -293,7 +294,7 @@ function Requests({ group, onChanged }) {
       {items?.length === 0 && <p className="muted small">{t('nothingToReview')}</p>}
       {items?.map((m) => (
         <div key={m.profile.id} className="person">
-          <Avatar profile={m.profile} size={36} />
+          <a href={`#/u/${encodeURIComponent(m.profile.username)}`}><Avatar profile={m.profile} size={36} /></a>
           <a className="grow" href={`#/u/${encodeURIComponent(m.profile.username)}`}>{m.profile.display_name} <NameBadges profile={m.profile} /></a>
           <button className="btn small primary" onClick={() => decide(m.profile, true)}>{t('approve')}</button>
           <button className="btn small" onClick={() => decide(m.profile, false)}>{t('declineRequest')}</button>
@@ -334,8 +335,8 @@ function GroupSettings({ group, onSaved }) {
       <label>{t('groupDescription')}<textarea rows={3} maxLength={500} value={form.description} onChange={(e) => setForm({ ...form, description: e.target.value })} /></label>
       <label>{t('coverPhoto')}<input type="file" accept="image/*" onChange={(e) => setCover(e.target.files?.[0] || null)} /></label>
       <div className="segmented">
-        <button type="button" className={form.privacy === 'public' ? 'on' : ''} onClick={() => setForm({ ...form, privacy: 'public' })}>🌍 {t('publicGroup')}</button>
-        <button type="button" className={form.privacy === 'private' ? 'on' : ''} onClick={() => setForm({ ...form, privacy: 'private' })}>🔒 {t('privateGroup')}</button>
+        <button type="button" className={form.privacy === 'public' ? 'on' : ''} onClick={() => setForm({ ...form, privacy: 'public' })}><Icon name="globe" size={16} /> {t('publicGroup')}</button>
+        <button type="button" className={form.privacy === 'private' ? 'on' : ''} onClick={() => setForm({ ...form, privacy: 'private' })}><Icon name="lock" size={16} /> {t('privateGroup')}</button>
       </div>
       <button className="btn primary" disabled={busy}>{busy ? t('saving') : t('save')}</button>
     </form>

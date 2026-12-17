@@ -1,5 +1,35 @@
 package com.porch.app.ui.components
 
+import androidx.compose.foundation.BorderStroke
+import androidx.compose.foundation.ExperimentalFoundationApi
+import androidx.compose.foundation.background
+import androidx.compose.foundation.combinedClickable
+import androidx.compose.foundation.shape.CircleShape
+import androidx.compose.material.icons.filled.Check
+import androidx.compose.material.icons.outlined.Delete
+import androidx.compose.material.icons.outlined.EditNote
+import androidx.compose.material.icons.outlined.Flag
+import androidx.compose.material.icons.outlined.Groups
+import androidx.compose.material.icons.outlined.Lock
+import androidx.compose.material.icons.outlined.Person
+import androidx.compose.material.icons.outlined.Visibility
+import androidx.compose.material.icons.outlined.VisibilityOff
+import androidx.compose.ui.graphics.vector.ImageVector
+import androidx.compose.ui.hapticfeedback.HapticFeedbackType
+import androidx.compose.ui.platform.LocalHapticFeedback
+import androidx.compose.ui.semantics.contentDescription
+import androidx.compose.ui.semantics.semantics
+import androidx.compose.ui.text.withStyle
+import androidx.compose.ui.unit.sp
+import com.porch.app.data.PostReaction
+import com.porch.app.data.REACTIONS
+import com.porch.app.data.reactionEmoji
+import com.porch.app.data.reactionName
+import androidx.compose.ui.text.style.TextOverflow
+import androidx.compose.ui.graphics.Color
+import androidx.compose.foundation.shape.RoundedCornerShape
+import androidx.compose.material3.TextFieldDefaults
+import androidx.compose.material3.TextField
 import com.porch.app.ui.theme.RepostGreen
 import com.porch.app.ui.theme.LikeRed
 import androidx.compose.material3.HorizontalDivider
@@ -126,6 +156,7 @@ fun MentionTextField(
     minLines: Int = 1,
     maxLines: Int = 6,
     maxLength: Int = 4000,
+    pill: Boolean = false,
 ) {
     var suggestions by remember { mutableStateOf<List<MentionSuggestion>>(emptyList()) }
     // the "@word" being typed right before the cursor
@@ -170,7 +201,26 @@ fun MentionTextField(
                 }
             }
         }
-        OutlinedTextField(
+        if (pill) {
+            // A soft grey rounded box with no outline, like chat and comment boxes in modern apps.
+            TextField(
+                value = value,
+                onValueChange = { if (it.text.length <= maxLength) onValueChange(it) },
+                placeholder = { Text(placeholder, maxLines = 1, overflow = TextOverflow.Ellipsis) },
+                minLines = minLines,
+                maxLines = maxLines,
+                shape = RoundedCornerShape(24.dp),
+                colors = TextFieldDefaults.colors(
+                    focusedContainerColor = MaterialTheme.colorScheme.surfaceContainerHigh,
+                    unfocusedContainerColor = MaterialTheme.colorScheme.surfaceContainerHigh,
+                    focusedIndicatorColor = Color.Transparent,
+                    unfocusedIndicatorColor = Color.Transparent,
+                    disabledIndicatorColor = Color.Transparent,
+                ),
+                keyboardOptions = KeyboardOptions(capitalization = KeyboardCapitalization.Sentences),
+                modifier = Modifier.fillMaxWidth().heightIn(min = 44.dp),
+            )
+        } else OutlinedTextField(
             value = value,
             onValueChange = { if (it.text.length <= maxLength) onValueChange(it) },
             placeholder = { Text(placeholder) },
@@ -182,7 +232,24 @@ fun MentionTextField(
     }
 }
 
-/** One post in a list: author, text, photo, and like / comment / repost. */
+/** Who can see a post, with its icon and words. */
+val AUDIENCES = listOf(
+    "public" to "Public", "friends" to "Friends", "fof" to "Friends of friends",
+    "only_me" to "Only me", "custom" to "Specific friends",
+)
+fun audienceLabel(a: String) = AUDIENCES.firstOrNull { it.first == a }?.second ?: "Public"
+fun audienceIcon(a: String): ImageVector = when (a) {
+    "friends" -> Icons.Outlined.Group
+    "fof" -> Icons.Outlined.Groups
+    "only_me" -> Icons.Outlined.Lock
+    "custom" -> Icons.Outlined.Person
+    else -> Icons.Outlined.Public
+}
+
+private const val SHORT = 420
+
+/** One post in a list: author, text, photo, reactions, comments and reposts. */
+@OptIn(ExperimentalFoundationApi::class)
 @Composable
 fun PostCard(
     post: FeedPost,
@@ -190,40 +257,87 @@ fun PostCard(
     onOpenPost: (Long) -> Unit,
     onChanged: (FeedPost?) -> Unit,
     modifier: Modifier = Modifier,
+    expanded: Boolean = false,
 ) {
     val me = AppState.me ?: return
     val scope = rememberCoroutineScope()
-    var liked by remember(post.id, post.likedByMe) { mutableStateOf(post.likedByMe) }
+    val haptics = LocalHapticFeedback.current
+    var reaction by remember(post.id, post.myReaction, post.likedByMe) {
+        mutableStateOf(post.myReaction ?: if (post.likedByMe) "like" else null)
+    }
     var likes by remember(post.id, post.likeCount) { mutableStateOf(post.likeCount) }
     var reposted by remember(post.id, post.repostedByMe) { mutableStateOf(post.repostedByMe) }
     var reposts by remember(post.id, post.repostCount) { mutableStateOf(post.repostCount) }
     var busy by remember { mutableStateOf(false) }
     var menu by remember { mutableStateOf(false) }
+    var picker by remember { mutableStateOf(false) }
+    var repostMenu by remember { mutableStateOf(false) }
+    var showReactions by remember { mutableStateOf(false) }
+    var more by remember(post.id) { mutableStateOf(expanded) }
     var confirmDelete by remember { mutableStateOf(false) }
     var reporting by remember { mutableStateOf(false) }
     val mine = post.authorId == me.id
-    val canRepost = !mine && post.audience == "public" && post.communityId == null
+    val canRepost = post.audience == "public" && post.communityId == null
+
+    fun react(kind: String?) {
+        if (busy) return
+        val before = reaction
+        busy = true
+        reaction = kind
+        likes += (if (kind != null) 1 else 0) - (if (before != null) 1 else 0)
+        scope.launch {
+            attempt { Repo.setReaction(post.id, me.id, kind, hadOne = before != null) }.onFailure {
+                reaction = before
+                likes += (if (before != null) 1 else 0) - (if (kind != null) 1 else 0)
+                AppState.toast(Errors.message(it))
+            }
+            busy = false
+        }
+    }
+
+    fun changeOptions(audience: String? = null, hidden: Boolean? = null) {
+        scope.launch {
+            attempt { Repo.setPostOptions(post.id, audience, hidden) }
+                .onSuccess {
+                    onChanged(post.copy(audience = audience ?: post.audience, hiddenFromProfile = hidden ?: post.hiddenFromProfile))
+                    AppState.toast(if (hidden != null) (if (hidden) "Hidden from your profile" else "Shown on your profile") else "Saved")
+                }
+                .onFailure { AppState.toast(Errors.message(it)) }
+        }
+    }
 
     Column(modifier.fillMaxWidth().clickable { onOpenPost(post.id) }) {
         Column(Modifier.padding(start = Space.lg, end = Space.sm, top = Space.md, bottom = Space.xs)) {
             Row(verticalAlignment = Alignment.CenterVertically) {
-                Avatar(post.authorAvatar, post.authorName, 42.dp, Modifier.clickable { onOpenProfile(post.authorUsername) })
+                Avatar(post.authorAvatar, post.authorName, 42.dp, Modifier.clip(CircleShape).clickable { onOpenProfile(post.authorUsername) })
                 Spacer(Modifier.width(Space.md))
-                Column(Modifier.weight(1f).clickable { onOpenProfile(post.authorUsername) }) {
-                    NameLine(post.authorName, post.authorVerified, post.authorIsBot)
+                Column(Modifier.weight(1f)) {
+                    Box(Modifier.clickable { onOpenProfile(post.authorUsername) }) {
+                        NameLine(post.authorName, post.authorVerified, post.authorIsBot)
+                    }
+                    // one line: a long username is cut with "…" instead of pushing things down
                     Row(verticalAlignment = Alignment.CenterVertically) {
                         Text(
-                            "@${post.authorUsername} · ${timeAgo(post.createdAt)}",
+                            "@${post.authorUsername}",
                             style = MaterialTheme.typography.bodySmall,
                             color = MaterialTheme.colorScheme.onSurfaceVariant,
+                            maxLines = 1, overflow = TextOverflow.Ellipsis,
+                            modifier = Modifier.weight(1f, fill = false),
                         )
-                        Spacer(Modifier.width(4.dp))
+                        Text(
+                            " · ${timeAgo(post.createdAt)} · ",
+                            style = MaterialTheme.typography.bodySmall,
+                            color = MaterialTheme.colorScheme.onSurfaceVariant,
+                            maxLines = 1,
+                        )
                         Icon(
-                            if (post.audience == "friends") Icons.Outlined.Group else Icons.Outlined.Public,
-                            contentDescription = if (post.audience == "friends") "Friends only" else "Public",
-                            modifier = Modifier.size(14.dp),
-                            tint = MaterialTheme.colorScheme.onSurfaceVariant,
+                            audienceIcon(post.audience), contentDescription = audienceLabel(post.audience),
+                            modifier = Modifier.size(14.dp), tint = MaterialTheme.colorScheme.onSurfaceVariant,
                         )
+                        if (mine && post.hiddenFromProfile) {
+                            Spacer(Modifier.width(4.dp))
+                            Icon(Icons.Outlined.VisibilityOff, "Hidden from your profile", Modifier.size(14.dp), tint = MaterialTheme.colorScheme.onSurfaceVariant)
+                        }
                     }
                 }
                 // The menu sits in the same Box as the button, so it opens right under the dots.
@@ -232,15 +346,48 @@ fun PostCard(
                         Icon(Icons.Filled.MoreHoriz, contentDescription = "More options", tint = MaterialTheme.colorScheme.onSurfaceVariant)
                     }
                     DropdownMenu(expanded = menu, onDismissRequest = { menu = false }) {
-                        if (mine) DropdownMenuItem(text = { Text("Delete post") }, onClick = { menu = false; confirmDelete = true })
-                        else DropdownMenuItem(text = { Text("Report post") }, onClick = { menu = false; reporting = true })
+                        if (mine) {
+                            if (post.communityId == null) {
+                                Text("Who can see this", style = MaterialTheme.typography.labelMedium,
+                                    color = MaterialTheme.colorScheme.onSurfaceVariant, modifier = Modifier.padding(horizontal = Space.md, vertical = Space.xs))
+                                AUDIENCES.filter { it.first != "custom" || post.audience == "custom" }.forEach { (key, label) ->
+                                    DropdownMenuItem(
+                                        text = { Text(label) },
+                                        leadingIcon = { Icon(audienceIcon(key), null) },
+                                        trailingIcon = { if (post.audience == key) Icon(Icons.Filled.Check, "Chosen") },
+                                        onClick = { menu = false; if (key != post.audience) changeOptions(audience = key) },
+                                    )
+                                }
+                                HorizontalDivider()
+                                DropdownMenuItem(
+                                    text = { Text(if (post.hiddenFromProfile) "Show on my profile" else "Hide from my profile") },
+                                    leadingIcon = { Icon(if (post.hiddenFromProfile) Icons.Outlined.Visibility else Icons.Outlined.VisibilityOff, null) },
+                                    onClick = { menu = false; changeOptions(hidden = !post.hiddenFromProfile) },
+                                )
+                            }
+                            DropdownMenuItem(text = { Text("Delete post") }, leadingIcon = { Icon(Icons.Outlined.Delete, null) },
+                                onClick = { menu = false; confirmDelete = true })
+                        } else {
+                            DropdownMenuItem(text = { Text("Report post") }, leadingIcon = { Icon(Icons.Outlined.Flag, null) },
+                                onClick = { menu = false; reporting = true })
+                        }
                     }
                 }
             }
             if (post.body.isNotBlank()) {
                 Spacer(Modifier.height(Space.sm))
-                RichText(post.body, onMention = onOpenProfile)
+                val long = post.body.length > SHORT + 40
+                RichText(if (long && !more) post.body.take(SHORT).trimEnd() + "…" else post.body, onMention = onOpenProfile)
+                if (long) {
+                    Text(
+                        if (more) "Show less" else "Show more",
+                        style = MaterialTheme.typography.labelLarge,
+                        color = MaterialTheme.colorScheme.onSurfaceVariant,
+                        modifier = Modifier.clickable { more = !more }.padding(vertical = Space.xs),
+                    )
+                }
             }
+            PostExtras(post, onOpenProfile)
             if (post.imageUrl != null) {
                 Spacer(Modifier.height(Space.sm))
                 AsyncImage(
@@ -250,30 +397,53 @@ fun PostCard(
                     modifier = Modifier.fillMaxWidth().heightIn(max = 480.dp).clip(MaterialTheme.shapes.medium),
                 )
             }
+            post.quoteOf?.let { q ->
+                Spacer(Modifier.height(Space.sm))
+                QuotedPost(q, onOpenPost)
+            }
             Spacer(Modifier.height(Space.xs))
             Row(verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(Space.xs)) {
-                IconToggleButton(
-                    checked = liked,
-                    enabled = !busy,
-                    onCheckedChange = { want ->
-                        busy = true
-                        liked = want; likes += if (want) 1 else -1   // show it straight away
-                        scope.launch {
-                            attempt { Repo.setLiked(post.id, me.id, want) }.onFailure {
-                                liked = !want; likes += if (want) -1 else 1
-                                AppState.toast(Errors.message(it))
-                            }
-                            busy = false
+                // Tap: like (or take your reaction away). Hold: choose a reaction.
+                Box {
+                    Box(
+                        Modifier.size(44.dp).clip(CircleShape).combinedClickable(
+                            onClick = { react(if (reaction == null) "like" else null) },
+                            onLongClick = { haptics.performHapticFeedback(HapticFeedbackType.LongPress); picker = true },
+                            onLongClickLabel = "Choose a reaction",
+                        ),
+                        contentAlignment = Alignment.Center,
+                    ) {
+                        when (reaction) {
+                            null -> Icon(Icons.Outlined.FavoriteBorder, "Like (hold for more)", tint = MaterialTheme.colorScheme.onSurface)
+                            "like" -> Icon(Icons.Filled.Favorite, "Remove like", tint = LikeRed)
+                            else -> Text(reactionEmoji(reaction), fontSize = 21.sp)
                         }
-                    },
-                ) {
-                    Icon(
-                        if (liked) Icons.Filled.Favorite else Icons.Outlined.FavoriteBorder,
-                        contentDescription = if (liked) "Unlike" else "Like",
-                        tint = if (liked) LikeRed else MaterialTheme.colorScheme.onSurface,
-                    )
+                    }
+                    DropdownMenu(expanded = picker, onDismissRequest = { picker = false }, shape = RoundedCornerShape(28.dp)) {
+                        Row(Modifier.padding(horizontal = Space.sm)) {
+                            REACTIONS.forEach { (key, emoji) ->
+                                Box(
+                                    Modifier.size(44.dp).clip(CircleShape)
+                                        .background(if (reaction == key) MaterialTheme.colorScheme.surfaceContainerHighest else Color.Transparent)
+                                        .clickable { picker = false; react(if (reaction == key) null else key) }
+                                        .semantics { contentDescription = reactionName(key) },
+                                    contentAlignment = Alignment.Center,
+                                ) { Text(emoji, fontSize = 24.sp) }
+                            }
+                        }
+                    }
                 }
-                if (likes > 0) Text("$likes", style = MaterialTheme.typography.labelLarge)
+                if (likes > 0) {
+                    Row(
+                        Modifier.clip(RoundedCornerShape(12.dp)).clickable { showReactions = true }.padding(horizontal = 4.dp, vertical = 6.dp),
+                        verticalAlignment = Alignment.CenterVertically,
+                    ) {
+                        val tops = post.topReactions.ifEmpty { listOfNotNull(reaction) }.filter { it != "like" || post.topReactions.size > 1 }
+                        tops.take(3).forEach { Text(reactionEmoji(it), fontSize = 13.sp) }
+                        if (tops.isNotEmpty()) Spacer(Modifier.width(3.dp))
+                        Text("$likes", style = MaterialTheme.typography.labelLarge)
+                    }
+                }
                 Spacer(Modifier.width(Space.sm))
                 IconButton(onClick = { onOpenPost(post.id) }) {
                     Icon(Icons.AutoMirrored.Outlined.Comment, contentDescription = "Comments", tint = MaterialTheme.colorScheme.onSurface)
@@ -281,28 +451,40 @@ fun PostCard(
                 if (post.commentCount > 0) Text("${post.commentCount}", style = MaterialTheme.typography.labelLarge)
                 if (canRepost) {
                     Spacer(Modifier.width(Space.sm))
-                    IconToggleButton(
-                        checked = reposted,
-                        enabled = !busy,
-                        onCheckedChange = { want ->
-                            busy = true
-                            reposted = want; reposts += if (want) 1 else -1
-                            scope.launch {
-                                attempt { Repo.setReposted(post.id, me.id, want) }
-                                    .onSuccess { AppState.toast(if (want) "Reposted to your profile" else "Repost removed") }
-                                    .onFailure {
-                                        reposted = !want; reposts += if (want) -1 else 1
-                                        AppState.toast(Errors.message(it))
+                    Box {
+                        IconButton(onClick = { repostMenu = true }, enabled = !busy) {
+                            Icon(
+                                Icons.Filled.Repeat,
+                                contentDescription = "Repost or quote",
+                                tint = if (reposted) RepostGreen else MaterialTheme.colorScheme.onSurface,
+                            )
+                        }
+                        DropdownMenu(expanded = repostMenu, onDismissRequest = { repostMenu = false }) {
+                            DropdownMenuItem(
+                                text = { Text(if (reposted) "Undo repost" else "Repost") },
+                                leadingIcon = { Icon(Icons.Filled.Repeat, null) },
+                                onClick = {
+                                    repostMenu = false
+                                    val want = !reposted
+                                    busy = true
+                                    reposted = want; reposts += if (want) 1 else -1
+                                    scope.launch {
+                                        attempt { Repo.setReposted(post.id, me.id, want) }
+                                            .onSuccess { AppState.toast(if (want) "Reposted to your profile" else "Repost removed") }
+                                            .onFailure {
+                                                reposted = !want; reposts += if (want) -1 else 1
+                                                AppState.toast(Errors.message(it))
+                                            }
+                                        busy = false
                                     }
-                                busy = false
-                            }
-                        },
-                    ) {
-                        Icon(
-                            Icons.Filled.Repeat,
-                            contentDescription = if (reposted) "Undo repost" else "Repost",
-                            tint = if (reposted) RepostGreen else MaterialTheme.colorScheme.onSurface,
-                        )
+                                },
+                            )
+                            DropdownMenuItem(
+                                text = { Text("Quote: add your own words") },
+                                leadingIcon = { Icon(Icons.Outlined.EditNote, null) },
+                                onClick = { repostMenu = false; AppState.quote(post.id) },
+                            )
+                        }
                     }
                     if (reposts > 0) Text("$reposts", style = MaterialTheme.typography.labelLarge)
                 }
@@ -311,10 +493,11 @@ fun PostCard(
         HorizontalDivider(color = MaterialTheme.colorScheme.outlineVariant, thickness = 0.5.dp)
     }
 
+    if (showReactions) ReactionsDialog(post.id, onOpenProfile) { showReactions = false }
     if (confirmDelete) {
         ConfirmDialog(
             title = "Delete this post?",
-            text = "It will be gone for everyone, with its likes and comments.",
+            text = "It will be gone for everyone, with its reactions and comments.",
             confirm = "Delete",
             danger = true,
             onConfirm = {
@@ -330,6 +513,117 @@ fun PostCard(
     if (reporting) ReportDialog(onDismiss = { reporting = false }) { category, reason ->
         attempt { Repo.report(me.id, postId = post.id, category = category, reason = reason) }
     }
+}
+
+/** "feeling happy · at Dhaka · with Rina and Sami" under the text. */
+@Composable
+private fun PostExtras(post: FeedPost, onOpenProfile: (String) -> Unit) {
+    val feeling = post.feeling?.takeIf { it.isNotBlank() }
+    val place = post.location?.takeIf { it.isNotBlank() }
+    if (feeling == null && place == null && post.tagged.isEmpty()) return
+    val grey = MaterialTheme.colorScheme.onSurfaceVariant
+    val strong = MaterialTheme.colorScheme.onSurface
+    val text = buildAnnotatedString {
+        val parts = mutableListOf<() -> Unit>()
+        if (feeling != null) parts += { append("feeling "); withStyle(SpanStyle(color = strong, fontWeight = FontWeight.Medium)) { append(feeling) } }
+        if (place != null) parts += { append("at "); withStyle(SpanStyle(color = strong, fontWeight = FontWeight.Medium)) { append(place) } }
+        if (post.tagged.isNotEmpty()) parts += {
+            append("with ")
+            post.tagged.forEachIndexed { i, t ->
+                if (i > 0) append(if (i == post.tagged.lastIndex) " and " else ", ")
+                withLink(LinkAnnotation.Clickable("t:${t.username}", TextLinkStyles(SpanStyle(color = strong, fontWeight = FontWeight.Medium))) {
+                    onOpenProfile(t.username)
+                }) { append(t.displayName) }
+            }
+        }
+        parts.forEachIndexed { i, p -> if (i > 0) append(" · "); p() }
+    }
+    Spacer(Modifier.height(Space.xs))
+    Text(text, style = MaterialTheme.typography.bodyMedium, color = grey)
+}
+
+/** A small box showing the post that was quoted. */
+@Composable
+fun QuotedPost(id: Long, onOpenPost: (Long) -> Unit) {
+    var p by remember(id) { mutableStateOf<FeedPost?>(null) }
+    var gone by remember(id) { mutableStateOf(false) }
+    LaunchedEffect(id) {
+        runCatching { Repo.post(id) }.onSuccess { p = it; gone = it == null }.onFailure { gone = true }
+    }
+    Surface(
+        shape = MaterialTheme.shapes.medium,
+        border = BorderStroke(1.dp, MaterialTheme.colorScheme.outlineVariant),
+        modifier = Modifier.fillMaxWidth().clip(MaterialTheme.shapes.medium).clickable(enabled = p != null) { onOpenPost(id) },
+    ) {
+        Column(Modifier.padding(Space.md)) {
+            val q = p
+            when {
+                gone -> Text("This post isn't available", style = MaterialTheme.typography.bodySmall, color = MaterialTheme.colorScheme.onSurfaceVariant)
+                q == null -> Text("Loading…", style = MaterialTheme.typography.bodySmall, color = MaterialTheme.colorScheme.onSurfaceVariant)
+                else -> {
+                    Row(verticalAlignment = Alignment.CenterVertically) {
+                        Avatar(q.authorAvatar, q.authorName, 20.dp)
+                        Spacer(Modifier.width(Space.xs))
+                        Text(q.authorName, style = MaterialTheme.typography.labelLarge, maxLines = 1, overflow = TextOverflow.Ellipsis,
+                            modifier = Modifier.weight(1f, fill = false))
+                        Text(" · ${timeAgo(q.createdAt)}", style = MaterialTheme.typography.bodySmall, color = MaterialTheme.colorScheme.onSurfaceVariant)
+                    }
+                    if (q.body.isNotBlank()) {
+                        Spacer(Modifier.height(4.dp))
+                        Text(q.body, style = MaterialTheme.typography.bodyMedium, maxLines = 4, overflow = TextOverflow.Ellipsis)
+                    }
+                    if (q.imageUrl != null) {
+                        Spacer(Modifier.height(Space.xs))
+                        AsyncImage(q.imageUrl, "Photo", contentScale = ContentScale.Crop,
+                            modifier = Modifier.fillMaxWidth().heightIn(max = 180.dp).clip(MaterialTheme.shapes.small))
+                    }
+                }
+            }
+        }
+    }
+}
+
+/** Everyone who reacted, with a tab per reaction. */
+@Composable
+fun ReactionsDialog(postId: Long, onOpenProfile: (String) -> Unit, onDismiss: () -> Unit) {
+    var rows by remember { mutableStateOf<List<PostReaction>?>(null) }
+    var tab by remember { mutableStateOf<String?>(null) }
+    LaunchedEffect(postId) { rows = runCatching { Repo.postReactions(postId) }.getOrDefault(emptyList()) }
+    AlertDialog(
+        onDismissRequest = onDismiss,
+        title = { Text("Reactions") },
+        text = {
+            Column {
+                val list = rows
+                if (list == null) { SmallLoading(); return@Column }
+                if (list.isEmpty()) { Text("Nothing to show"); return@Column }
+                val kinds = list.groupBy { it.kind }.toList().sortedByDescending { it.second.size }
+                androidx.compose.foundation.layout.FlowRow(horizontalArrangement = Arrangement.spacedBy(Space.xs)) {
+                    FilterChip(selected = tab == null, onClick = { tab = null }, label = { Text("All ${list.size}") })
+                    kinds.forEach { (k, l) -> FilterChip(selected = tab == k, onClick = { tab = k }, label = { Text("${reactionEmoji(k)} ${l.size}") }) }
+                }
+                LazyColumn(Modifier.heightIn(max = 380.dp)) {
+                    items(list.filter { tab == null || it.kind == tab }, key = { it.profileId }) { r ->
+                        Row(
+                            Modifier.fillMaxWidth().clickable { onDismiss(); onOpenProfile(r.username) }.padding(vertical = Space.sm),
+                            verticalAlignment = Alignment.CenterVertically,
+                        ) {
+                            Box {
+                                Avatar(r.avatarUrl, r.displayName, 38.dp)
+                                Text(reactionEmoji(r.kind), fontSize = 13.sp, modifier = Modifier.align(Alignment.BottomEnd))
+                            }
+                            Spacer(Modifier.width(Space.md))
+                            Column(Modifier.weight(1f)) {
+                                NameLine(r.displayName, r.verified, style = MaterialTheme.typography.bodyLarge)
+                                Text("@${r.username}", style = MaterialTheme.typography.bodySmall, color = MaterialTheme.colorScheme.onSurfaceVariant)
+                            }
+                        }
+                    }
+                }
+            }
+        },
+        confirmButton = { TextButton(onClick = onDismiss) { Text("Close") } },
+    )
 }
 
 private val reportCategories = listOf(

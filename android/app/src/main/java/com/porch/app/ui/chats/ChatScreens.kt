@@ -1,5 +1,19 @@
 package com.porch.app.ui.chats
 
+import androidx.compose.foundation.layout.offset
+import androidx.compose.ui.unit.sp
+import com.porch.app.data.MessageReaction
+import com.porch.app.data.REACTIONS
+import com.porch.app.data.reactionEmoji
+import androidx.compose.foundation.shape.CircleShape
+import androidx.compose.material.icons.outlined.Mic
+import com.porch.app.data.isMuted
+import androidx.compose.material.icons.filled.MoreHoriz
+import androidx.compose.material.icons.outlined.Delete
+import androidx.compose.material.icons.outlined.MarkEmailUnread
+import androidx.compose.material.icons.outlined.Drafts
+import androidx.compose.material.icons.outlined.Notifications
+import androidx.compose.material.icons.outlined.NotificationsOff
 import androidx.compose.foundation.background
 import androidx.compose.foundation.layout.height
 import androidx.compose.animation.core.animateFloat
@@ -162,6 +176,8 @@ fun ChatsScreen(onOpenChat: (String) -> Unit, onNewChat: () -> Unit) {
                 else -> LazyColumn(Modifier.fillMaxSize(), contentPadding = PaddingValues(bottom = 96.dp)) {
                     items(chats!!, key = { it.id }) { c ->
                         val preview = when {
+                            c.lastKind == "system" -> c.lastBody.orEmpty()
+                            c.lastBody.isNullOrBlank() && c.lastHasAudio == true -> if (c.lastSender == me.id) "You sent a voice message" else "Voice message"
                             c.lastBody.isNullOrBlank() && c.lastHasImage == true -> "Photo"
                             c.lastBody.isNullOrBlank() -> if (c.kind == "group") "${c.memberCount} members" else "Say hello"
                             c.lastSender == me.id -> "You: ${c.lastBody}"
@@ -179,9 +195,19 @@ fun ChatsScreen(onOpenChat: (String) -> Unit, onNewChat: () -> Unit) {
                                     fontWeight = if (c.unread > 0) FontWeight.SemiBold else null)
                             },
                             trailingContent = {
-                                Column(horizontalAlignment = Alignment.End) {
-                                    Text(timeAgo(c.lastMessageAt), style = MaterialTheme.typography.labelSmall)
-                                    if (c.unread > 0) Badge { Text(if (c.unread > 99) "99+" else "${c.unread}") }
+                                Row(verticalAlignment = Alignment.CenterVertically) {
+                                    Column(horizontalAlignment = Alignment.End) {
+                                        Text(timeAgo(c.lastMessageAt), style = MaterialTheme.typography.labelSmall)
+                                        Row(verticalAlignment = Alignment.CenterVertically) {
+                                            if (isMuted(c.mutedUntil)) Icon(Icons.Outlined.NotificationsOff, "Muted",
+                                                Modifier.size(16.dp), tint = MaterialTheme.colorScheme.onSurfaceVariant)
+                                            if (c.unread > 0) Badge(containerColor = if (isMuted(c.mutedUntil)) MaterialTheme.colorScheme.outline else MaterialTheme.colorScheme.error) {
+                                                Text(if (c.unread > 99) "99+" else "${c.unread}")
+                                            }
+                                        }
+                                    }
+                                    ChatOptionsMenu(c.id, me.id, unread = c.unread > 0, mutedUntil = c.mutedUntil,
+                                        onChanged = { scope.launch { load() } })
                                 }
                             },
                         )
@@ -219,6 +245,10 @@ fun ChatScreen(chatId: String, onBack: () -> Unit, onOpenProfile: (String) -> Un
     var replyTo by remember { mutableStateOf<Message?>(null) }
     var editing by remember { mutableStateOf<Message?>(null) }
     var menuFor by remember { mutableStateOf<Message?>(null) }
+    // reactions on the messages on screen: message id -> list
+    var reacts by remember(chatId) { mutableStateOf<Map<Long, List<MessageReaction>>>(emptyMap()) }
+    var reactTick by remember { mutableStateOf(0) }
+    var reactorsFor by remember { mutableStateOf<Long?>(null) }
     var deleting by remember { mutableStateOf<Message?>(null) }
     var reporting by remember { mutableStateOf<Message?>(null) }
     var topMenu by remember { mutableStateOf(false) }
@@ -228,11 +258,28 @@ fun ChatScreen(chatId: String, onBack: () -> Unit, onOpenProfile: (String) -> Un
     val listState = rememberLazyListState()
     val version by AppState.chatVersion.collectAsState()
     val pick = rememberLauncherForActivityResult(ActivityResultContracts.PickVisualMedia()) { if (it != null) photo = it }
+    val recorder = remember { VoiceRecorder(context) }
+    var recording by remember { mutableStateOf(false) }
+    var recordMs by remember { mutableStateOf(0L) }
+    var nicknames by remember { mutableStateOf(false) }
+    var muteDialog by remember { mutableStateOf(false) }
+    var deleteChat by remember { mutableStateOf(false) }
+    LaunchedEffect(recording) { while (recording) { recordMs = System.currentTimeMillis() - recorder.startedAt; delay(250) } }
+    DisposableEffect(Unit) { onDispose { recorder.stop(false) } }
+    fun startRecording() {
+        runCatching { recorder.start() }.onSuccess { recording = true }.onFailure { AppState.toast("Couldn't start recording.") }
+    }
+    val micPermission = rememberLauncherForActivityResult(ActivityResultContracts.RequestPermission()) { ok ->
+        if (ok) startRecording() else AppState.toast("Allow the microphone to send voice messages.")
+    }
 
     val byId = members.associateBy { it.profileId }
+    fun nameOf(id: String?): String? = byId[id]?.let { it.nickname ?: it.profile?.displayName }
     val other = members.firstOrNull { it.profileId != me.id }
     val kind = info?.kind ?: preview?.kind
-    val title = if (kind == "group") info?.name ?: preview?.title ?: "Group" else other?.profile?.displayName ?: preview?.title ?: ""
+    val title = if (kind == "group") info?.name ?: preview?.title ?: "Group" else other?.nickname ?: other?.profile?.displayName ?: preview?.title ?: ""
+    val mine = byId[me.id]
+    val shown = messages.filter { it.id > (mine?.clearedId ?: 0) }
     val avatarUrl = if (kind == "group") null else other?.profile?.avatarUrl ?: preview?.avatarUrl
     val username = other?.profile?.username ?: preview?.username
     val verified = if (kind == "group") null else other?.profile?.verified ?: preview?.verified
@@ -275,6 +322,20 @@ fun ChatScreen(chatId: String, onBack: () -> Unit, onOpenProfile: (String) -> Un
         attempt { Repo.chatMembers(chatId) }.onSuccess { members = it }
         markRead()
     }
+    // Reactions: reload when messages change, chat activity arrives, or you react.
+    LaunchedEffect(messages.size, messages.lastOrNull()?.id, version, reactTick) {
+        val ids = messages.takeLast(200).map { it.id }
+        reacts = Repo.messageReactions(ids).groupBy { it.messageId }
+    }
+    fun react(m: Message, emoji: String) {
+        val had = reacts[m.id]?.firstOrNull { it.profileId == me.id }?.emoji
+        scope.launch {
+            attempt { Repo.setMessageReaction(m.id, me.id, if (had == emoji) null else emoji) }
+                .onSuccess { reactTick++ }
+                .onFailure { AppState.toast(Errors.message(it)) }
+        }
+    }
+
     // Scroll to the newest message when one arrives and the person is near the bottom.
     LaunchedEffect(messages.lastOrNull()?.id) {
         if (messages.isNotEmpty()) {
@@ -303,6 +364,19 @@ fun ChatScreen(chatId: String, onBack: () -> Unit, onOpenProfile: (String) -> Un
         }
         lifecycle.addObserver(obs)
         onDispose { lifecycle.removeObserver(obs); if (Notifier.visibleChatId == chatId) Notifier.visibleChatId = null }
+    }
+
+    fun sendVoice() {
+        val clip = recorder.stop(true)
+        recording = false
+        if (clip == null) return
+        sending = true
+        scope.launch {
+            attempt { Repo.sendVoice(chatId, me.id, clip.first, clip.second, replyTo?.id) }
+                .onSuccess { merge(listOf(it)); replyTo = null; markRead() }
+                .onFailure { AppState.toast(Errors.message(it)) }
+            sending = false
+        }
     }
 
     fun send() {
@@ -352,6 +426,12 @@ fun ChatScreen(chatId: String, onBack: () -> Unit, onOpenProfile: (String) -> Un
                     if (info != null) Box {
                         IconButton(onClick = { topMenu = true }) { Icon(Icons.Filled.MoreVert, "More") }
                         DropdownMenu(topMenu, { topMenu = false }) {
+                            if (isMuted(mine?.mutedUntil)) DropdownMenuItem(text = { Text("Unmute") }, onClick = {
+                                topMenu = false
+                                scope.launch { attempt { Repo.unmuteChat(chatId, me.id) }.onSuccess { members = Repo.chatMembers(chatId) } }
+                            }) else DropdownMenuItem(text = { Text("Mute") }, onClick = { topMenu = false; muteDialog = true })
+                            DropdownMenuItem(text = { Text("Nicknames") }, onClick = { topMenu = false; nicknames = true })
+                            DropdownMenuItem(text = { Text("Delete conversation") }, onClick = { topMenu = false; deleteChat = true })
                             if (info?.kind == "group") {
                                 DropdownMenuItem(text = { Text("Members") }, onClick = { topMenu = false; showMembers = true })
                                 if (amAdmin) DropdownMenuItem(text = { Text("Rename group") }, onClick = { topMenu = false; renaming = true })
@@ -373,22 +453,24 @@ fun ChatScreen(chatId: String, onBack: () -> Unit, onOpenProfile: (String) -> Un
                     LazyColumn(state = listState, modifier = Modifier.weight(1f).fillMaxWidth(),
                         contentPadding = PaddingValues(horizontal = Space.md, vertical = Space.sm),
                         verticalArrangement = Arrangement.spacedBy(2.dp)) {
-                        item { if (loadingOlder) SmallLoading() else if (messages.isEmpty()) EmptyState(Icons.Outlined.ChatBubbleOutline, "No messages yet", "Say hello!") }
-                        items(messages, key = { it.id }) { m ->
-                            val idx = messages.indexOf(m)
-                            val prev = messages.getOrNull(idx - 1)
+                        item { if (loadingOlder) SmallLoading() else if (shown.isEmpty()) EmptyState(Icons.Outlined.ChatBubbleOutline, "No messages yet", "Say hello!") }
+                        items(shown, key = { it.id }) { m ->
+                            val idx = shown.indexOf(m)
+                            val prev = shown.getOrNull(idx - 1)
                             if (prev == null || dateText(prev.createdAt) != dateText(m.createdAt)) {
                                 Text(dateText(m.createdAt), style = MaterialTheme.typography.labelSmall, color = MaterialTheme.colorScheme.onSurfaceVariant,
                                     modifier = Modifier.fillMaxWidth().padding(vertical = Space.sm), textAlign = androidx.compose.ui.text.style.TextAlign.Center)
                             }
                             val mine = m.senderId == me.id
-                            val sender = byId[m.senderId]?.profile
-                            val showName = info?.kind == "group" && !mine && prev?.senderId != m.senderId
+                            val showName = info?.kind == "group" && !mine && (prev?.senderId != m.senderId || prev?.kind == "system")
                             val quoted = m.replyTo?.let { r -> messages.firstOrNull { it.id == r } }
-                            Row(Modifier.fillMaxWidth(), horizontalArrangement = if (mine) Arrangement.End else Arrangement.Start) {
+                            if (m.kind == "system") ChatEventLine(m.body) else Row(Modifier.fillMaxWidth(), horizontalArrangement = if (mine) Arrangement.End else Arrangement.Start) {
                                 Column(horizontalAlignment = if (mine) Alignment.End else Alignment.Start, modifier = Modifier.widthIn(max = 300.dp)) {
-                                    if (showName) Text(sender?.displayName ?: "Someone", style = MaterialTheme.typography.labelMedium,
-                                        color = MaterialTheme.colorScheme.primary, modifier = Modifier.padding(start = Space.sm, top = Space.sm))
+                                    if (showName) Text(nameOf(m.senderId) ?: "Someone", style = MaterialTheme.typography.labelMedium,
+                                        color = MaterialTheme.colorScheme.primary,
+                                        modifier = Modifier.padding(start = Space.sm, top = Space.sm).clickable {
+                                            members.firstOrNull { it.profileId == m.senderId }?.profile?.let { onOpenProfile(it.username) }
+                                        })
                                     Surface(
                                         color = if (mine) MaterialTheme.colorScheme.primary else MaterialTheme.colorScheme.surfaceContainerHigh,
                                         contentColor = if (mine) MaterialTheme.colorScheme.onPrimary else MaterialTheme.colorScheme.onSurface,
@@ -397,7 +479,7 @@ fun ChatScreen(chatId: String, onBack: () -> Unit, onOpenProfile: (String) -> Un
                                     ) {
                                         Column(Modifier.padding(horizontal = Space.md, vertical = Space.sm)) {
                                             if (quoted != null) {
-                                                Text("↪ ${byId[quoted.senderId]?.profile?.displayName ?: ""}: ${quoted.body.ifBlank { "Photo" }}",
+                                                Text("↪ ${nameOf(quoted.senderId) ?: ""}: ${quoted.body.ifBlank { if (quoted.audioUrl != null) "Voice message" else "Photo" }}",
                                                     maxLines = 2, overflow = TextOverflow.Ellipsis, style = MaterialTheme.typography.labelSmall)
                                             }
                                             if (m.deletedAt != null) {
@@ -407,11 +489,27 @@ fun ChatScreen(chatId: String, onBack: () -> Unit, onOpenProfile: (String) -> Un
                                                     AsyncImage(it, "Photo", contentScale = ContentScale.Crop,
                                                         modifier = Modifier.padding(vertical = Space.xs).heightIn(max = 260.dp).clip(MaterialTheme.shapes.medium))
                                                 }
+                                                m.audioUrl?.let { VoicePlayer(it, (m.audioMs ?: 0).toLong(), androidx.compose.material3.LocalContentColor.current) }
                                                 if (m.body.isNotBlank()) RichText(m.body, onMention = onOpenProfile, style = MaterialTheme.typography.bodyLarge)
                                             }
                                         }
                                     }
-                                    val seen = mine && m == messages.last() && info?.kind == "direct" && (other?.lastReadId ?: 0) >= m.id
+                                    val mr = reacts[m.id].orEmpty()
+                                    if (mr.isNotEmpty() && m.deletedAt == null) {
+                                        Row(
+                                            Modifier.offset(y = (-6).dp).padding(horizontal = Space.sm)
+                                                .clip(RoundedCornerShape(12.dp))
+                                                .background(MaterialTheme.colorScheme.surfaceContainerHighest)
+                                                .clickable { reactorsFor = m.id }
+                                                .padding(horizontal = 6.dp, vertical = 2.dp),
+                                            verticalAlignment = Alignment.CenterVertically,
+                                        ) {
+                                            mr.groupBy { it.emoji }.toList().sortedByDescending { it.second.size }.take(3)
+                                                .forEach { (e, _) -> Text(reactionEmoji(e), fontSize = 13.sp) }
+                                            if (mr.size > 1) Text(" ${mr.size}", style = MaterialTheme.typography.labelSmall)
+                                        }
+                                    }
+                                    val seen = mine && m == shown.last() && info?.kind == "direct" && (other?.lastReadId ?: 0) >= m.id
                                     Text(clockText(m.createdAt) + (if (m.editedAt != null && m.deletedAt == null) " · edited" else "") + (if (seen) " · Seen" else ""),
                                         style = MaterialTheme.typography.labelSmall, color = MaterialTheme.colorScheme.onSurfaceVariant,
                                         modifier = Modifier.padding(horizontal = Space.sm))
@@ -422,7 +520,7 @@ fun ChatScreen(chatId: String, onBack: () -> Unit, onOpenProfile: (String) -> Un
                     // Composer
                     if (replyTo != null || editing != null) {
                         Row(Modifier.fillMaxWidth().padding(horizontal = Space.md), verticalAlignment = Alignment.CenterVertically) {
-                            Text(if (editing != null) "Editing message" else "Replying to ${byId[replyTo?.senderId]?.profile?.displayName ?: ""}: ${replyTo?.body}",
+                            Text(if (editing != null) "Editing message" else "Replying to ${nameOf(replyTo?.senderId) ?: ""}: ${replyTo?.body?.ifBlank { "Voice message or photo" }}",
                                 maxLines = 1, overflow = TextOverflow.Ellipsis, style = MaterialTheme.typography.labelMedium, modifier = Modifier.weight(1f))
                             IconButton(onClick = { replyTo = null; if (editing != null) { editing = null; text = TextFieldValue("") } }) { Icon(Icons.Filled.Close, "Cancel") }
                         }
@@ -433,13 +531,25 @@ fun ChatScreen(chatId: String, onBack: () -> Unit, onOpenProfile: (String) -> Un
                             IconButton(onClick = { photo = null }, modifier = Modifier.align(Alignment.TopEnd)) { Icon(Icons.Filled.Close, "Remove photo") }
                         }
                     }
-                    Row(Modifier.fillMaxWidth().padding(Space.sm), verticalAlignment = Alignment.Bottom) {
-                        if (editing == null) IconButton(onClick = { pick.launch(PickVisualMediaRequest(ActivityResultContracts.PickVisualMedia.ImageOnly)) }) {
-                            Icon(Icons.Outlined.AddPhotoAlternate, "Add a photo")
-                        }
-                        MentionTextField(text, { text = it }, "Message", Modifier.weight(1f), chatId = chatId, maxLines = 5, maxLength = 2000)
+                    if (recording) Row(Modifier.fillMaxWidth().padding(horizontal = Space.sm, vertical = Space.sm), verticalAlignment = Alignment.CenterVertically) {
+                        IconButton(onClick = { recorder.stop(false); recording = false }) { Icon(Icons.Outlined.Delete, "Cancel recording") }
+                        Box(Modifier.size(10.dp).clip(CircleShape).background(com.porch.app.ui.theme.LikeRed))
                         Spacer(Modifier.width(Space.sm))
-                        FilledIconButton(onClick = { send() }, enabled = !sending && (text.text.isNotBlank() || photo != null)) {
+                        Text("Recording ${voiceTime(recordMs)}", modifier = Modifier.weight(1f))
+                        FilledIconButton(onClick = { sendVoice() }) { Icon(Icons.AutoMirrored.Filled.Send, "Send voice message") }
+                    } else Row(Modifier.fillMaxWidth().padding(horizontal = Space.sm, vertical = Space.sm), verticalAlignment = Alignment.CenterVertically) {
+                        if (editing == null) IconButton(onClick = { pick.launch(PickVisualMediaRequest(ActivityResultContracts.PickVisualMedia.ImageOnly)) }) {
+                            Icon(Icons.Outlined.AddPhotoAlternate, "Add a photo or GIF", tint = MaterialTheme.colorScheme.primary)
+                        }
+                        MentionTextField(text, { text = it }, "Message…", Modifier.weight(1f), chatId = chatId, maxLines = 5, maxLength = 2000, pill = true)
+                        Spacer(Modifier.width(Space.xs))
+                        if (editing == null && text.text.isBlank() && photo == null) {
+                            IconButton(onClick = {
+                                if (androidx.core.content.ContextCompat.checkSelfPermission(context, android.Manifest.permission.RECORD_AUDIO) ==
+                                    android.content.pm.PackageManager.PERMISSION_GRANTED) startRecording()
+                                else micPermission.launch(android.Manifest.permission.RECORD_AUDIO)
+                            }) { Icon(Icons.Outlined.Mic, "Record a voice message", tint = MaterialTheme.colorScheme.primary) }
+                        } else FilledIconButton(onClick = { send() }, enabled = !sending && (text.text.isNotBlank() || photo != null)) {
                             Icon(Icons.AutoMirrored.Filled.Send, "Send")
                         }
                     }
@@ -448,6 +558,57 @@ fun ChatScreen(chatId: String, onBack: () -> Unit, onOpenProfile: (String) -> Un
         }
     }
 
+    if (nicknames) NicknamesDialog(chatId, members, onChanged = { scope.launch { attempt { Repo.chatMembers(chatId) }.onSuccess { members = it } } },
+        onDismiss = { nicknames = false })
+    if (muteDialog) AlertDialog(
+        onDismissRequest = { muteDialog = false },
+        title = { Text("Mute notifications") },
+        confirmButton = { TextButton(onClick = { muteDialog = false }) { Text("Cancel") } },
+        text = {
+            Column {
+                listOf("For 1 hour" to 1, "For 8 hours" to 8, "For 1 week" to 168, "Until I turn it back on" to null).forEach { (label, h) ->
+                    ListItem(headlineContent = { Text(label) }, modifier = Modifier.clickable {
+                        muteDialog = false
+                        scope.launch {
+                            attempt { Repo.muteChat(chatId, me.id, h) }.onSuccess { members = Repo.chatMembers(chatId) }
+                                .onFailure { AppState.toast(Errors.message(it)) }
+                        }
+                    })
+                }
+            }
+        },
+    )
+    if (deleteChat) ConfirmDialog("Delete conversation?", "It's cleared for you only. The others still have it.", "Delete", danger = true,
+        onConfirm = {
+            scope.launch {
+                attempt { Repo.clearChat(chatId) }.onSuccess { ChatCache.loaded.remove(chatId); onBack() }
+                    .onFailure { AppState.toast(Errors.message(it)) }
+            }
+        },
+        onDismiss = { deleteChat = false })
+
+    reactorsFor?.let { id ->
+        val list = reacts[id].orEmpty()
+        AlertDialog(
+            onDismissRequest = { reactorsFor = null },
+            confirmButton = { TextButton(onClick = { reactorsFor = null }) { Text("Close") } },
+            title = { Text("Reactions") },
+            text = {
+                Column {
+                    list.forEach { r ->
+                        val who = members.firstOrNull { it.profile?.id == r.profileId }?.profile
+                        Row(Modifier.fillMaxWidth().clickable { reactorsFor = null; who?.let { onOpenProfile(it.username) } }.padding(vertical = Space.sm),
+                            verticalAlignment = Alignment.CenterVertically) {
+                            Avatar(who?.avatarUrl, who?.displayName ?: "?", 32.dp)
+                            Spacer(Modifier.width(Space.md))
+                            Text(if (r.profileId == me.id) "You" else (nameOf(r.profileId) ?: "Someone"), Modifier.weight(1f))
+                            Text(reactionEmoji(r.emoji), fontSize = 18.sp)
+                        }
+                    }
+                }
+            },
+        )
+    }
     menuFor?.let { m ->
         val mine = m.senderId == me.id
         AlertDialog(
@@ -455,6 +616,18 @@ fun ChatScreen(chatId: String, onBack: () -> Unit, onOpenProfile: (String) -> Un
             confirmButton = { TextButton(onClick = { menuFor = null }) { Text("Close") } },
             text = {
                 Column {
+                    // quick reactions
+                    val myEmoji = reacts[m.id]?.firstOrNull { it.profileId == me.id }?.emoji
+                    Row(Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.SpaceBetween) {
+                        REACTIONS.forEach { (key, emoji) ->
+                            Box(
+                                Modifier.size(42.dp).clip(CircleShape)
+                                    .background(if (myEmoji == key) MaterialTheme.colorScheme.surfaceContainerHighest else androidx.compose.ui.graphics.Color.Transparent)
+                                    .clickable { react(m, key); menuFor = null },
+                                contentAlignment = Alignment.Center,
+                            ) { Text(emoji, fontSize = 22.sp) }
+                        }
+                    }
                     ListItem(headlineContent = { Text("Reply") }, modifier = Modifier.clickable { replyTo = m; editing = null; menuFor = null })
                     if (m.body.isNotBlank()) ListItem(headlineContent = { Text("Copy text") }, modifier = Modifier.clickable { clipboard.setText(AnnotatedString(m.body)); menuFor = null })
                     if (mine && m.body.isNotBlank()) ListItem(headlineContent = { Text("Edit") }, modifier = Modifier.clickable { editing = m; replyTo = null; text = TextFieldValue(m.body); menuFor = null })
@@ -670,5 +843,58 @@ private fun ChatSkeleton(modifier: Modifier = Modifier) {
                 Box(Modifier.fillMaxWidth(w).height(36.dp).background(color, shape))
             }
         }
+    }
+}
+
+
+/** The ⋯ menu for a chat: read/unread, mute, delete for me. Used in the list and the chat screen. */
+@Composable
+fun ChatOptionsMenu(chatId: String, meId: String, unread: Boolean, mutedUntil: String?, onChanged: () -> Unit, onDeleted: () -> Unit = onChanged) {
+    val scope = rememberCoroutineScope()
+    var open by remember { mutableStateOf(false) }
+    var muteOpen by remember { mutableStateOf(false) }
+    var confirmDelete by remember { mutableStateOf(false) }
+    fun run(block: suspend () -> Unit) {
+        open = false; muteOpen = false
+        scope.launch {
+            attempt { block() }.onSuccess { onChanged() }.onFailure { AppState.toast(Errors.message(it)) }
+        }
+    }
+    Box {
+        IconButton(onClick = { open = true }) {
+            Icon(Icons.Filled.MoreHoriz, "Chat options", tint = MaterialTheme.colorScheme.onSurfaceVariant)
+        }
+        DropdownMenu(expanded = open, onDismissRequest = { open = false; muteOpen = false }) {
+            if (unread) DropdownMenuItem(text = { Text("Mark as read") }, leadingIcon = { Icon(Icons.Outlined.Drafts, null) },
+                onClick = { run { Repo.setChatUnread(chatId, meId, false) } })
+            else DropdownMenuItem(text = { Text("Mark as unread") }, leadingIcon = { Icon(Icons.Outlined.MarkEmailUnread, null) },
+                onClick = { run { Repo.setChatUnread(chatId, meId, true) } })
+            if (isMuted(mutedUntil)) DropdownMenuItem(text = { Text("Unmute") }, leadingIcon = { Icon(Icons.Outlined.Notifications, null) },
+                onClick = { run { Repo.unmuteChat(chatId, meId) } })
+            else DropdownMenuItem(text = { Text("Mute") }, leadingIcon = { Icon(Icons.Outlined.NotificationsOff, null) },
+                onClick = { muteOpen = !muteOpen })
+            if (muteOpen) {
+                listOf("For 1 hour" to 1, "For 8 hours" to 8, "For 1 week" to 168, "Until I turn it back on" to null).forEach { (label, h) ->
+                    DropdownMenuItem(text = { Text(label, style = MaterialTheme.typography.bodyMedium) }, modifier = Modifier.padding(start = Space.lg),
+                        onClick = { run { Repo.muteChat(chatId, meId, h) } })
+                }
+            }
+            DropdownMenuItem(
+                text = { Text("Delete conversation", color = MaterialTheme.colorScheme.error) },
+                leadingIcon = { Icon(Icons.Outlined.Delete, null, tint = MaterialTheme.colorScheme.error) },
+                onClick = { open = false; confirmDelete = true },
+            )
+        }
+    }
+    if (confirmDelete) {
+        ConfirmDialog("Delete conversation?", "It's cleared for you only. The others still have it.", "Delete", danger = true,
+            onConfirm = {
+                scope.launch {
+                    attempt { Repo.clearChat(chatId) }
+                        .onSuccess { ChatCache.loaded.remove(chatId); onDeleted() }
+                        .onFailure { AppState.toast(Errors.message(it)) }
+                }
+            },
+            onDismiss = { confirmDelete = false })
     }
 }

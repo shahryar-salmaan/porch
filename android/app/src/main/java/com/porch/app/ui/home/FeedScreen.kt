@@ -1,5 +1,22 @@
 package com.porch.app.ui.home
 
+import androidx.compose.foundation.layout.size
+import androidx.compose.material.icons.outlined.EmojiEmotions
+import androidx.compose.material.icons.outlined.PersonAdd
+import androidx.compose.material.icons.outlined.Place
+import androidx.compose.material3.AlertDialog
+import androidx.compose.material3.Checkbox
+import androidx.compose.material3.LocalContentColor
+import androidx.compose.material3.OutlinedTextField
+import androidx.compose.ui.text.style.TextOverflow
+import com.porch.app.data.FriendRow
+import com.porch.app.ui.components.AUDIENCES
+import com.porch.app.ui.components.QuotedPost
+import com.porch.app.ui.components.audienceIcon
+import com.porch.app.ui.components.audienceLabel
+import androidx.compose.material3.HorizontalDivider
+import androidx.compose.ui.text.TextRange
+import androidx.compose.ui.text.font.FontWeight
 import android.net.Uri
 import androidx.activity.compose.rememberLauncherForActivityResult
 import androidx.activity.result.PickVisualMediaRequest
@@ -95,11 +112,18 @@ import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.launch
 import kotlinx.coroutines.withContext
 
+/** Longest post allowed (the database allows 5000). Long posts get "Show more". */
+const val POST_MAX = 5000
+
 /**
  * A list of posts that loads 20 at a time. Used by the feed, profiles and groups.
  * [load] gets the next page: posts older than the given time (null = newest).
  */
-class PostListModel(private val load: suspend (before: String?) -> List<FeedPost>) : ViewModel() {
+class PostListModel(
+    // For You is ranked, so its next page is "skip the ones I have", not "older than".
+    private val loadAt: (suspend (offset: Int) -> List<FeedPost>)? = null,
+    private val load: suspend (before: String?) -> List<FeedPost>,
+) : ViewModel() {
     val posts = mutableStateListOf<FeedPost>()
     var loading by mutableStateOf(false); private set
     var refreshing by mutableStateOf(false); private set
@@ -124,8 +148,12 @@ class PostListModel(private val load: suspend (before: String?) -> List<FeedPost
         if (loading || endReached || posts.isEmpty()) return
         loading = true
         viewModelScope.launch {
-            attempt { load(posts.last().createdAt) }
-                .onSuccess { page -> posts.addAll(page.filter { p -> posts.none { it.id == p.id } }); endReached = page.size < 20 }
+            attempt { loadAt?.invoke(posts.size) ?: load(posts.last().createdAt) }
+                .onSuccess { page ->
+                    val fresh = page.filter { p -> posts.none { it.id == p.id } }
+                    posts.addAll(fresh)
+                    endReached = page.size < 20 || fresh.isEmpty()
+                }
                 .onFailure { AppState.toast(Errors.message(it)) }
             loading = false
         }
@@ -171,7 +199,9 @@ private val tabs = listOf("for_you" to "For You", "following" to "Following", "f
 @Composable
 fun FeedScreen(onOpenProfile: (String) -> Unit, onOpenPost: (Long) -> Unit, onCompose: () -> Unit, topBarActions: @Composable () -> Unit) {
     var tab by rememberSaveable { mutableStateOf(0) }
-    val models = tabs.map { (key, _) -> viewModel(key = "feed-$key") { PostListModel { before -> Repo.feed(key, before) } } }
+    val models = tabs.map { (key, _) -> viewModel(key = "feed-$key") {
+        PostListModel(loadAt = if (key == "for_you") { off -> Repo.feed(key, offset = off) } else null) { before -> Repo.feed(key, before) }
+    } }
     val model = models[tab]
     val version by AppState.version.collectAsState()
     val states = tabs.map { rememberLazyListState() }
@@ -234,9 +264,9 @@ fun FeedScreen(onOpenProfile: (String) -> Unit, onOpenPost: (Long) -> Unit, onCo
     }
 }
 
-/** Write a post (optionally inside a group). */
+/** Write a post (optionally inside a group, or quoting another post). */
 @Composable
-fun ComposeScreen(communityId: String?, onDone: () -> Unit) {
+fun ComposeScreen(communityId: String?, onDone: () -> Unit, quoteOf: Long? = null) {
     val me = AppState.me ?: return
     val context = LocalContext.current
     var text by remember { mutableStateOf(TextFieldValue("")) }
@@ -245,11 +275,20 @@ fun ComposeScreen(communityId: String?, onDone: () -> Unit) {
     var busy by remember { mutableStateOf(false) }
     var error by remember { mutableStateOf<String?>(null) }
     var audienceMenu by remember { mutableStateOf(false) }
+    var feeling by rememberSaveable { mutableStateOf("") }
+    var location by rememberSaveable { mutableStateOf("") }
+    var showFeeling by rememberSaveable { mutableStateOf(false) }
+    var showLocation by rememberSaveable { mutableStateOf(false) }
+    // chosen friends: who can see it ("Specific friends") and who is tagged
+    var people by remember { mutableStateOf<List<FriendRow>>(emptyList()) }
+    var tagged by remember { mutableStateOf<List<FriendRow>>(emptyList()) }
+    var picking by remember { mutableStateOf<String?>(null) }   // "audience" or "tags"
     val scope = rememberCoroutineScope()
     val pick = rememberLauncherForActivityResult(ActivityResultContracts.PickVisualMedia()) { if (it != null) photo = it }
-    val left = 280 - text.text.length
-    val canPost = !busy && left >= 0 && (text.text.isNotBlank() || photo != null)
-    val fixedPublic = communityId != null || me.active.isPage
+    val left = POST_MAX - text.text.length
+    val canPost = !busy && left >= 0 && (text.text.isNotBlank() || photo != null || quoteOf != null) &&
+        (audience != "custom" || people.isNotEmpty())
+    val fixedPublic = communityId != null || me.active.isPage || quoteOf != null
 
     fun post() {
         busy = true; error = null
@@ -259,7 +298,11 @@ fun ComposeScreen(communityId: String?, onDone: () -> Unit) {
                     val (bytes, gif) = withContext(Dispatchers.IO) { readPhoto(context, uri) }
                     Repo.uploadPhoto(me.id, bytes, gif)
                 }
-                Repo.createPost(me.id, text.text, if (fixedPublic) "public" else audience, url, communityId)
+                Repo.createPost(
+                    me.id, text.text, if (fixedPublic) "public" else audience, url, communityId,
+                    feeling = feeling, location = location, quoteOf = quoteOf,
+                    people = people.map { it.id }, tags = tagged.map { it.id },
+                )
             }.onSuccess { AppState.toast("Posted"); AppState.bump(); onDone() }
                 .onFailure { error = Errors.message(it) }
             busy = false
@@ -269,7 +312,7 @@ fun ComposeScreen(communityId: String?, onDone: () -> Unit) {
     Scaffold(
         topBar = {
             TopAppBar(
-                title = { Text(if (communityId != null) "Post in group" else "New post") },
+                title = { Text(when { quoteOf != null -> "Quote post"; communityId != null -> "Post in group"; else -> "New post" }) },
                 navigationIcon = { IconButton(onClick = onDone) { Icon(Icons.Filled.Close, "Close") } },
                 actions = {
                     TextButton(onClick = { post() }, enabled = canPost) { Text(if (busy) "Posting…" else "Post") }
@@ -287,25 +330,57 @@ fun ComposeScreen(communityId: String?, onDone: () -> Unit) {
                         Box {
                             FilterChip(
                                 selected = true, onClick = { audienceMenu = true },
-                                label = { Text(if (audience == "public") "Public" else "Friends only") },
+                                leadingIcon = { Icon(audienceIcon(audience), null, Modifier.size(18.dp)) },
+                                label = {
+                                    Text(if (audience == "custom" && people.isNotEmpty()) "${people.size} friends" else audienceLabel(audience))
+                                },
                             )
                             DropdownMenu(expanded = audienceMenu, onDismissRequest = { audienceMenu = false }) {
-                                DropdownMenuItem(text = { Text("Public: anyone on Porch") }, onClick = { audience = "public"; audienceMenu = false })
-                                DropdownMenuItem(text = { Text("Friends only") }, onClick = { audience = "friends"; audienceMenu = false })
+                                AUDIENCES.forEach { (key, label) ->
+                                    DropdownMenuItem(
+                                        text = { Text(label) },
+                                        leadingIcon = { Icon(audienceIcon(key), null) },
+                                        onClick = {
+                                            audience = key; audienceMenu = false
+                                            if (key == "custom") picking = "audience"
+                                        },
+                                    )
+                                }
                             }
                         }
                     }
                 }
             }
             Spacer(Modifier.height(Space.md))
-            MentionTextField(text, { text = it }, "What's happening? Type @ to mention someone.", minLines = 5, maxLines = 12, maxLength = 300)
-            Text(
+            MentionTextField(
+                text, { text = it },
+                if (quoteOf != null) "Say something about this…" else "What's happening? Type @ to mention someone.",
+                minLines = 5, maxLines = 14, maxLength = POST_MAX + 20,
+            )
+            if (left < 500) Text(
                 "$left",
                 color = if (left < 0) MaterialTheme.colorScheme.error else MaterialTheme.colorScheme.onSurfaceVariant,
                 style = MaterialTheme.typography.labelMedium,
                 modifier = Modifier.align(Alignment.End).padding(top = Space.xs),
             )
+            if (showFeeling) OutlinedTextField(
+                feeling, { feeling = it.take(60) }, label = { Text("Feeling") }, placeholder = { Text("happy, excited, tired…") },
+                singleLine = true, modifier = Modifier.fillMaxWidth().padding(top = Space.sm),
+            )
+            if (showLocation) OutlinedTextField(
+                location, { location = it.take(80) }, label = { Text("Where are you?") }, placeholder = { Text("Dhaka, a café, home…") },
+                singleLine = true, modifier = Modifier.fillMaxWidth().padding(top = Space.sm),
+            )
+            if (tagged.isNotEmpty()) {
+                Text(
+                    "With " + tagged.joinToString { it.displayName },
+                    style = MaterialTheme.typography.bodyMedium,
+                    color = MaterialTheme.colorScheme.onSurfaceVariant,
+                    modifier = Modifier.padding(top = Space.sm).clickable { picking = "tags" },
+                )
+            }
             if (photo != null) {
+                Spacer(Modifier.height(Space.sm))
                 Box {
                     AsyncImage(photo, "Chosen photo", contentScale = ContentScale.Crop,
                         modifier = Modifier.fillMaxWidth().heightIn(max = 320.dp).clip(MaterialTheme.shapes.medium))
@@ -314,16 +389,81 @@ fun ComposeScreen(communityId: String?, onDone: () -> Unit) {
                     }
                 }
             }
-            TextButton(onClick = { pick.launch(PickVisualMediaRequest(ActivityResultContracts.PickVisualMedia.ImageOnly)) }) {
-                Icon(Icons.Outlined.AddPhotoAlternate, null)
-                Spacer(Modifier.width(Space.sm))
-                Text(if (photo == null) "Add a photo" else "Change photo")
+            if (quoteOf != null) {
+                Spacer(Modifier.height(Space.sm))
+                QuotedPost(quoteOf) {}
+            }
+            Spacer(Modifier.height(Space.sm))
+            // tools: photo, tag friends, feeling, place
+            Row(horizontalArrangement = Arrangement.spacedBy(Space.xs)) {
+                IconButton(onClick = { pick.launch(PickVisualMediaRequest(ActivityResultContracts.PickVisualMedia.ImageOnly)) }) {
+                    Icon(Icons.Outlined.AddPhotoAlternate, if (photo == null) "Add a photo" else "Change photo")
+                }
+                if (communityId == null && !me.active.isPage) IconButton(onClick = { picking = "tags" }) {
+                    Icon(Icons.Outlined.PersonAdd, "Tag friends")
+                }
+                IconButton(onClick = { showFeeling = !showFeeling }) {
+                    Icon(Icons.Outlined.EmojiEmotions, "Feeling", tint = if (showFeeling) MaterialTheme.colorScheme.primary else LocalContentColor.current)
+                }
+                IconButton(onClick = { showLocation = !showLocation }) {
+                    Icon(Icons.Outlined.Place, "Location", tint = if (showLocation) MaterialTheme.colorScheme.primary else LocalContentColor.current)
+                }
             }
             if (error != null) Text(error!!, color = MaterialTheme.colorScheme.error)
             Spacer(Modifier.height(Space.lg))
             BusyButton("Post", busy, onClick = { post() }, enabled = canPost)
         }
     }
+
+    picking?.let { what ->
+        FriendPickerDialog(
+            title = if (what == "tags") "Tag friends" else "Who can see this?",
+            chosen = if (what == "tags") tagged else people,
+            onDone = { list ->
+                if (what == "tags") tagged = list
+                else { people = list; if (list.isEmpty()) audience = "friends" }
+                picking = null
+            },
+        )
+    }
+}
+
+/** Choose some of your friends (for tags or a "Specific friends" post). */
+@Composable
+fun FriendPickerDialog(title: String, chosen: List<FriendRow>, onDone: (List<FriendRow>) -> Unit) {
+    var friends by remember { mutableStateOf<List<FriendRow>?>(null) }
+    var picked by remember { mutableStateOf(chosen.map { it.id }.toSet()) }
+    var query by remember { mutableStateOf("") }
+    LaunchedEffect(Unit) { friends = runCatching { Repo.friendLists().filter { it.relation == "friends" } }.getOrDefault(emptyList()) }
+    AlertDialog(
+        onDismissRequest = { onDone(chosen) },
+        title = { Text(title) },
+        text = {
+            Column {
+                OutlinedTextField(query, { query = it }, placeholder = { Text("Search friends") }, singleLine = true, modifier = Modifier.fillMaxWidth())
+                val list = friends
+                when {
+                    list == null -> SmallLoading()
+                    list.isEmpty() -> Text("Add friends first.", modifier = Modifier.padding(top = Space.md))
+                    else -> LazyColumn(Modifier.heightIn(max = 360.dp)) {
+                        items(list.filter { query.isBlank() || it.displayName.contains(query, true) || it.username.contains(query, true) }, key = { it.id }) { f ->
+                            Row(
+                                Modifier.fillMaxWidth().clickable { picked = if (f.id in picked) picked - f.id else picked + f.id }.padding(vertical = Space.xs),
+                                verticalAlignment = Alignment.CenterVertically,
+                            ) {
+                                Checkbox(checked = f.id in picked, onCheckedChange = { picked = if (it) picked + f.id else picked - f.id })
+                                Avatar(f.avatarUrl, f.displayName, 32.dp)
+                                Spacer(Modifier.width(Space.sm))
+                                Text(f.displayName, maxLines = 1, overflow = TextOverflow.Ellipsis)
+                            }
+                        }
+                    }
+                }
+            }
+        },
+        confirmButton = { TextButton(onClick = { onDone(friends.orEmpty().filter { it.id in picked }) }) { Text("Done (${picked.size})") } },
+        dismissButton = { TextButton(onClick = { onDone(chosen) }) { Text("Cancel") } },
+    )
 }
 
 /** One post with all its comments. */
@@ -356,44 +496,44 @@ fun PostScreen(postId: Long, onBack: () -> Unit, onOpenProfile: (String) -> Unit
                 post == null -> Loading()
                 else -> {
                     LazyColumn(Modifier.weight(1f)) {
-                        item { PostCard(post!!, onOpenProfile, onOpenPost = {}, onChanged = { if (it == null) onBack() }) }
+                        item { PostCard(post!!, onOpenProfile, onOpenPost = {}, onChanged = { if (it == null) onBack() else post = it }, expanded = true) }
                         item {
-                            Text("Comments", style = MaterialTheme.typography.titleSmall,
-                                modifier = Modifier.padding(horizontal = Space.lg, vertical = Space.sm))
+                            Text(
+                                if (comments.isNullOrEmpty()) "Comments" else "Comments · ${comments!!.size}",
+                                style = MaterialTheme.typography.titleSmall.copy(fontWeight = FontWeight.Bold),
+                                modifier = Modifier.padding(start = Space.lg, end = Space.lg, top = Space.md, bottom = Space.xs),
+                            )
                         }
                         if (comments.isNullOrEmpty()) item {
                             EmptyState(Icons.Outlined.ChatBubbleOutline, "No comments yet", "Start the conversation.")
                         }
                         items(comments.orEmpty(), key = { it.id }) { c ->
-                            Row(Modifier.fillMaxWidth().padding(horizontal = Space.lg, vertical = Space.sm)) {
-                                Avatar(c.author?.avatarUrl, c.author?.displayName ?: "?", 34.dp,
-                                    Modifier.clickable { c.author?.let { onOpenProfile(it.username) } })
-                                Spacer(Modifier.width(Space.md))
-                                Column(Modifier.weight(1f)) {
-                                    Card(colors = CardDefaults.cardColors(containerColor = MaterialTheme.colorScheme.surfaceContainerHigh)) {
-                                        Column(Modifier.padding(Space.md)) {
-                                            NameLine(c.author?.displayName ?: "Someone", c.author?.verified, c.author?.isBot == true,
-                                                style = MaterialTheme.typography.labelLarge)
-                                            RichText(c.body, onMention = onOpenProfile, style = MaterialTheme.typography.bodyMedium)
-                                        }
-                                    }
-                                    Row(horizontalArrangement = Arrangement.spacedBy(Space.md), verticalAlignment = Alignment.CenterVertically) {
-                                        Text(timeAgo(c.createdAt), style = MaterialTheme.typography.labelSmall, color = MaterialTheme.colorScheme.onSurfaceVariant,
-                                            modifier = Modifier.padding(start = Space.sm))
-                                        if (c.authorId == me.id || post?.authorId == me.id) {
-                                            TextButton(onClick = { deleting = c }) { Text("Delete") }
-                                        }
-                                        if (c.authorId != me.id) TextButton(onClick = { reporting = c }) { Text("Report") }
-                                        TextButton(onClick = { text = TextFieldValue("@${c.author?.username ?: ""} ") }) { Text("Reply") }
-                                    }
-                                }
-                            }
+                            CommentRow(
+                                c,
+                                canDelete = c.authorId == me.id || post?.authorId == me.id,
+                                canReport = c.authorId != me.id,
+                                onOpenProfile = onOpenProfile,
+                                onReply = { u -> text = TextFieldValue("@$u ", TextRange(u.length + 2)) },
+                                onDelete = { deleting = c },
+                                onReport = { reporting = c },
+                            )
                         }
+                        item { Spacer(Modifier.height(Space.lg)) }
                     }
-                    Row(Modifier.fillMaxWidth().padding(Space.sm), verticalAlignment = Alignment.Bottom) {
-                        MentionTextField(text, { text = it }, "Write a comment…", Modifier.weight(1f), maxLines = 4, maxLength = 500)
+                    HorizontalDivider(color = MaterialTheme.colorScheme.outlineVariant, thickness = 0.5.dp)
+                    // Comment box: your picture, a rounded field, and a send button, like Instagram.
+                    Row(
+                        Modifier.fillMaxWidth().padding(horizontal = Space.md, vertical = Space.sm),
+                        verticalAlignment = Alignment.CenterVertically,
+                    ) {
+                        Avatar(me.active.avatarUrl, me.active.displayName, 34.dp)
                         Spacer(Modifier.width(Space.sm))
-                        FilledIconButton(
+                        MentionTextField(
+                            text, { text = it }, "Add a comment for ${post?.authorName ?: "this post"}…",
+                            Modifier.weight(1f), maxLines = 4, maxLength = 500, pill = true,
+                        )
+                        Spacer(Modifier.width(Space.xs))
+                        IconButton(
                             enabled = text.text.isNotBlank() && !sending,
                             onClick = {
                                 sending = true
@@ -404,7 +544,10 @@ fun PostScreen(postId: Long, onBack: () -> Unit, onOpenProfile: (String) -> Unit
                                     sending = false
                                 }
                             },
-                        ) { Icon(Icons.AutoMirrored.Filled.Send, "Send comment") }
+                        ) {
+                            Icon(Icons.AutoMirrored.Filled.Send, "Send comment",
+                                tint = if (text.text.isNotBlank()) MaterialTheme.colorScheme.primary else MaterialTheme.colorScheme.outline)
+                        }
                     }
                 }
             }
@@ -417,5 +560,42 @@ fun PostScreen(postId: Long, onBack: () -> Unit, onOpenProfile: (String) -> Unit
     }
     reporting?.let { c ->
         ReportDialog(onDismiss = { reporting = null }) { cat, reason -> attempt { Repo.report(me.id, commentId = c.id, category = cat, reason = reason) } }
+    }
+}
+
+/** One comment: picture and bold name (both open the profile), the text, then small grey actions. */
+@Composable
+private fun CommentRow(
+    c: Comment,
+    canDelete: Boolean,
+    canReport: Boolean,
+    onOpenProfile: (String) -> Unit,
+    onReply: (String) -> Unit,
+    onDelete: () -> Unit,
+    onReport: () -> Unit,
+) {
+    val open = { c.author?.let { onOpenProfile(it.username) }; Unit }
+    val grey = MaterialTheme.colorScheme.onSurfaceVariant
+    Row(Modifier.fillMaxWidth().padding(horizontal = Space.lg, vertical = Space.sm)) {
+        Avatar(c.author?.avatarUrl, c.author?.displayName ?: "?", 36.dp, Modifier.clickable(onClick = open))
+        Spacer(Modifier.width(Space.md))
+        Column(Modifier.weight(1f)) {
+            Row(verticalAlignment = Alignment.CenterVertically) {
+                Box(Modifier.weight(1f, fill = false).clickable(onClick = open)) {
+                    NameLine(
+                        c.author?.displayName ?: "Someone", c.author?.verified, c.author?.isBot == true,
+                        style = MaterialTheme.typography.bodyMedium.copy(fontWeight = FontWeight.Bold),
+                    )
+                }
+                Text("  ${timeAgo(c.createdAt)}", style = MaterialTheme.typography.bodySmall, color = grey, maxLines = 1)
+            }
+            RichText(c.body, onMention = onOpenProfile, style = MaterialTheme.typography.bodyMedium)
+            Row(Modifier.padding(top = 4.dp), horizontalArrangement = Arrangement.spacedBy(Space.lg)) {
+                val action = MaterialTheme.typography.labelMedium.copy(fontWeight = FontWeight.SemiBold)
+                c.author?.username?.let { u -> Text("Reply", style = action, color = grey, modifier = Modifier.clickable { onReply(u) }) }
+                if (canReport) Text("Report", style = action, color = grey, modifier = Modifier.clickable(onClick = onReport))
+                if (canDelete) Text("Delete", style = action, color = MaterialTheme.colorScheme.error, modifier = Modifier.clickable(onClick = onDelete))
+            }
+        }
     }
 }

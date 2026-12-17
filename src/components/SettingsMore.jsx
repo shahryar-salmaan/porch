@@ -1,4 +1,5 @@
 import { useCallback, useEffect, useState } from 'react';
+import { Icon } from './Icons.jsx';
 import { friendlyError } from '../lib/util.js';
 import { supabase } from '../supabase.js';
 import { useApp } from '../lib/live.js';
@@ -60,6 +61,7 @@ export function VerificationSection() {
       ) : (
         <form onSubmit={submit}>
           <p className="small muted">{t('verificationHint')}</p>
+          {request?.status === 'approved' && <p className="small muted">{t('badgeRemoved')}</p>}
           {request?.status === 'declined' && (
             <p className="small error">
               {t('verificationDeclined')}
@@ -136,7 +138,7 @@ export function DevicesSection() {
       {error && <p className="error small">{error}</p>}
       {sessions?.map((s) => (
         <div key={s.id} className="person">
-          <span className="device-icon">{/Android|iPhone|iPad/i.test(s.user_agent || '') ? '📱' : '💻'}</span>
+          <span className="device-icon"><Icon name={/Android|iPhone|iPad/i.test(s.user_agent || '') ? 'phone' : 'laptop'} size={22} /></span>
           <div className="grow">
             <strong>{deviceName(s.user_agent || '')}</strong>
             {s.current && <span className="pill small-pill">{t('thisDevice')}</span>}
