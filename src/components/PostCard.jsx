@@ -221,12 +221,9 @@ export default function PostCard({ post, badges, onChanged, startOpen = false, r
               >
                 {reaction && reaction !== 'love' ? <span className="r-emoji">{reactionEmoji(reaction)}</span> : <Icon name={reaction ? 'heartFilled' : 'heart'} size={20} />}
               </button>
-              {/* the count sits right next to the heart; other reactions show as small emojis */}
+              {/* the count sits right next to the heart, as in the app */}
               {likeCount > 0 && (
                 <button className="reaction-count" onClick={() => setWhoReacted(true)} aria-label={t('whoReacted')}>
-                  {top.some((k) => k !== 'love') && (
-                    <span className="reaction-stack">{top.map((k) => <span key={k}>{reactionEmoji(k)}</span>)}</span>
-                  )}
                   {t.num(likeCount)}
                 </button>
               )}
@@ -252,6 +249,12 @@ export default function PostCard({ post, badges, onChanged, startOpen = false, r
                 </div>
               )}
             </div>
+            {/* other reactions (haha, wow…) as small emojis at the far right */}
+            {likeCount > 0 && top.some((k) => k !== 'love') && (
+              <button className="reaction-others" onClick={() => setWhoReacted(true)} aria-label={t('whoReacted')}>
+                {top.filter((k) => k !== 'love').map((k) => <span key={k}>{reactionEmoji(k)}</span>)}
+              </button>
+            )}
           </div>
           {open && <Comments postId={post.id} postAuthor={post.author_id || post.author?.id} onChanged={onChanged} />}
         </div>

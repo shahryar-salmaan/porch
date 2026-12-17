@@ -893,3 +893,9 @@ select.audience { appearance: none; -webkit-appearance: none; font: inherit; fon
 .follow-link { background: none; border: 0; padding: 0; font: inherit; font-weight: 600; color: #0095f6; cursor: pointer; flex: none; }
 .follow-link:hover { text-decoration: underline; }
 .follow-link:disabled { opacity: .5; cursor: default; }
+
+/* Reactions like the app: count beside the heart, other emojis at the far right */
+.post-actions { align-items: center; }
+.reaction-others { margin-left: auto; display: inline-flex; align-items: center; border: 0; background: none; padding: 4px 6px; cursor: pointer; font-size: 17px; line-height: 1; }
+.reaction-others span + span { margin-left: -4px; }
+.reaction-others:hover { transform: scale(1.08); }
