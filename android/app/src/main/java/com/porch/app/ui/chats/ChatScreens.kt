@@ -424,6 +424,21 @@ fun ChatScreen(chatId: String, onBack: () -> Unit, onOpenProfile: (String) -> Un
             settled = true
         } else if (loaded) settled = true
     }
+    // Photos load after the jump and make the list taller: keep following the newest
+    // message for a few seconds, until the person touches the list.
+    LaunchedEffect(settled) {
+        if (!settled) return@LaunchedEffect
+        var touched = false
+        val watch = launch {
+            listState.interactionSource.interactions.collect { if (it is androidx.compose.foundation.interaction.DragInteraction.Start) touched = true }
+        }
+        val until = System.currentTimeMillis() + 4000
+        while (!touched && System.currentTimeMillis() < until) {
+            delay(250)
+            if (!touched && listState.canScrollForward) listState.scrollToItem((listState.layoutInfo.totalItemsCount - 1).coerceAtLeast(0), Int.MAX_VALUE)
+        }
+        watch.cancel()
+    }
     // Scroll to the newest message when one arrives and the person is near the bottom.
     LaunchedEffect(messages.lastOrNull()?.id) {
         if (settled && messages.isNotEmpty()) {
