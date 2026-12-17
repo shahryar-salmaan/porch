@@ -35,7 +35,7 @@ The build checks that the APK is signed with your key and stops if it isn't.
 
 ## 2. Supabase settings for the app (once)
 
-1. Run the database update `supabase/migrations/003_public_launch.sql` if you haven't yet (see README).
+1. Run the database updates `supabase/migrations/003_public_launch.sql` and `004_push_access.sql` if you haven't yet (see README).
 2. In Supabase open **Authentication → URL Configuration → Redirect URLs** and add:
 
    ```

@@ -119,7 +119,8 @@ async function phonesFor(profileId: string, kind: string): Promise<string[]> {
 }
 
 async function profile(id: string) {
-  const { data } = await db.from("profiles").select("id, username, display_name, avatar_url, is_bot").eq("id", id).maybeSingle();
+  const { data, error } = await db.from("profiles").select("id, username, display_name, avatar_url, is_bot").eq("id", id).maybeSingle();
+  if (error) console.error("couldn't read a profile (run migration 004?):", error.message);
   return data as { id: string; username: string; display_name: string; avatar_url: string | null; is_bot: boolean } | null;
 }
 
@@ -129,11 +130,12 @@ const short = (s: string, n = 140) => (s.length > n ? s.slice(0, n - 1) + "…" 
 
 async function onMessage(m: Row) {
   if (m.deleted_at || !m.sender_id) return;
-  const [{ data: chat }, sender, { data: members }] = await Promise.all([
+  const [{ data: chat, error: chatError }, sender, { data: members, error: membersError }] = await Promise.all([
     db.from("chats").select("id, kind, name").eq("id", m.chat_id).maybeSingle(),
     profile(m.sender_id as string),
     db.from("chat_members").select("profile_id").eq("chat_id", m.chat_id),
   ]);
+  if (chatError || membersError) console.error("couldn't read the chat (run migration 004?):", (chatError ?? membersError)!.message);
   if (!chat || !sender) { console.log("skipped message: chat or sender not found"); return; }
   const kind = chat.kind === "group" ? "group_message" : "message";
   for (const member of members ?? []) {
