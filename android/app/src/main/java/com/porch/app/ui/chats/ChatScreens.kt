@@ -1,5 +1,8 @@
 package com.porch.app.ui.chats
 
+import androidx.compose.material.icons.filled.KeyboardArrowDown
+import androidx.compose.runtime.derivedStateOf
+import androidx.compose.foundation.layout.isImeVisible
 import androidx.compose.material.icons.filled.Check
 import androidx.compose.animation.togetherWith
 import androidx.compose.ui.semantics.contentDescription
@@ -435,6 +438,23 @@ fun ChatScreen(chatId: String, onBack: () -> Unit, onOpenProfile: (String) -> Un
         }
     }
 
+    // When the keyboard opens or closes, stay on the newest message if you were there.
+    val imeOpen = androidx.compose.foundation.layout.WindowInsets.isImeVisible
+    val nearEnd by remember {
+        derivedStateOf {
+            val info = listState.layoutInfo
+            (info.visibleItemsInfo.lastOrNull()?.index ?: 0) >= info.totalItemsCount - 2
+        }
+    }
+    var wasNearEnd by remember { mutableStateOf(true) }
+    LaunchedEffect(nearEnd) { if (!imeOpen) wasNearEnd = nearEnd }
+    LaunchedEffect(imeOpen) {
+        if (wasNearEnd && shown.isNotEmpty()) {
+            kotlinx.coroutines.delay(60)
+            listState.scrollToItem((listState.layoutInfo.totalItemsCount - 1).coerceAtLeast(0))
+        }
+    }
+
     Scaffold(
         topBar = {
             PorchTopBar(
@@ -483,7 +503,8 @@ fun ChatScreen(chatId: String, onBack: () -> Unit, onOpenProfile: (String) -> Un
                 error != null && messages.isEmpty() -> ErrorState(error!!) { scope.launch { loadAll() } }
                 !loaded && messages.isEmpty() -> ChatSkeleton(Modifier.weight(1f).fillMaxWidth())
                 else -> {
-                    LazyColumn(state = listState, modifier = Modifier.weight(1f).fillMaxWidth(),
+                    Box(Modifier.weight(1f).fillMaxWidth()) {
+                    LazyColumn(state = listState, modifier = Modifier.fillMaxSize(),
                         contentPadding = PaddingValues(horizontal = Space.md, vertical = Space.sm),
                         verticalArrangement = Arrangement.spacedBy(2.dp)) {
                         item { if (loadingOlder) SmallLoading() else if (shown.isEmpty()) EmptyState(Icons.Outlined.ChatBubbleOutline, "No messages yet", "Say hello!") }
@@ -520,6 +541,22 @@ fun ChatScreen(chatId: String, onBack: () -> Unit, onOpenProfile: (String) -> Un
                                 }
                             }
                         }
+                    }
+                    // Scrolled up to read older messages: a round button back to the newest.
+                    androidx.compose.animation.AnimatedVisibility(
+                        !nearEnd && shown.size > 8,
+                        enter = androidx.compose.animation.scaleIn() + androidx.compose.animation.fadeIn(),
+                        exit = androidx.compose.animation.scaleOut() + androidx.compose.animation.fadeOut(),
+                        modifier = Modifier.align(Alignment.BottomEnd).padding(Space.md),
+                    ) {
+                        Surface(
+                            onClick = { scope.launch { listState.animateScrollToItem((listState.layoutInfo.totalItemsCount - 1).coerceAtLeast(0)) } },
+                            shape = CircleShape, color = MaterialTheme.colorScheme.surfaceContainerHighest, shadowElevation = 4.dp,
+                            modifier = Modifier.size(40.dp),
+                        ) {
+                            Box(contentAlignment = Alignment.Center) { Icon(Icons.Filled.KeyboardArrowDown, "Newest messages") }
+                        }
+                    }
                     }
                     // Composer
                     androidx.compose.animation.AnimatedVisibility(replyTo != null || editing != null) {
