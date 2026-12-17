@@ -159,6 +159,7 @@ fun ChatsScreen(onOpenChat: (String) -> Unit, onNewChat: () -> Unit) {
     var refreshing by remember { mutableStateOf(false) }
     val scope = rememberCoroutineScope()
     val version by AppState.chatVersion.collectAsState()
+    val active by AppState.activeNow.collectAsState()
     val me = AppState.me ?: return
 
     suspend fun load() {
@@ -191,6 +192,31 @@ fun ChatsScreen(onOpenChat: (String) -> Unit, onNewChat: () -> Unit) {
                 chats == null -> Column { repeat(7) { ChatRowSkeleton() } }
                 chats!!.isEmpty() -> EmptyState(Icons.Outlined.ChatBubbleOutline, "No chats yet", "Message a friend or start a group.", "New chat", onNewChat)
                 else -> LazyColumn(Modifier.fillMaxSize(), state = chatList, contentPadding = PaddingValues(bottom = 96.dp)) {
+                    // Messenger-style: people from your chats who are around right now.
+                    val awake = chats!!.filter { it.kind == "direct" && active[it.otherId].let { s -> s == "online" || s == "playing" } }
+                    if (awake.isNotEmpty()) item(key = "active") {
+                        androidx.compose.foundation.lazy.LazyRow(
+                            Modifier.animateItem(),
+                            contentPadding = PaddingValues(horizontal = Space.md, vertical = Space.sm),
+                            horizontalArrangement = Arrangement.spacedBy(Space.xs),
+                        ) {
+                            items(awake, key = { "a" + it.id }) { c ->
+                                Column(
+                                    Modifier.width(72.dp).clip(RoundedCornerShape(12.dp)).clickable { onOpenChat(c.id) }.padding(vertical = 4.dp)
+                                        .animateItem(),
+                                    horizontalAlignment = Alignment.CenterHorizontally,
+                                ) {
+                                    Box {
+                                        Avatar(c.picture, c.title, 56.dp)
+                                        com.porch.app.ui.components.ActiveDot("online", 16.dp, Modifier.align(Alignment.BottomEnd).offset((-1).dp, (-1).dp))
+                                    }
+                                    Spacer(Modifier.height(4.dp))
+                                    Text(c.title.substringBefore(' '), style = MaterialTheme.typography.labelMedium, maxLines = 1,
+                                        overflow = TextOverflow.Ellipsis, color = MaterialTheme.colorScheme.onSurfaceVariant)
+                                }
+                            }
+                        }
+                    }
                     items(chats!!, key = { it.id }) { c ->
                         ChatRow(c, me.id, onOpen = { onOpenChat(c.id) }, onChanged = { scope.launch { load() } }, Modifier.animateItem())
                     }
