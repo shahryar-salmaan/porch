@@ -81,6 +81,16 @@ object Notifier {
         ))
     }
 
+    /** True when Android lets Porch show chat heads (bubbles) for at least some conversations. */
+    fun bubblesAllowed(context: Context): Boolean {
+        val nm = context.getSystemService(NotificationManager::class.java) ?: return false
+        return when {
+            Build.VERSION.SDK_INT >= 31 -> nm.bubblePreference != NotificationManager.BUBBLE_PREFERENCE_NONE
+            Build.VERSION.SDK_INT >= 29 -> @Suppress("DEPRECATION") nm.areBubblesAllowed()
+            else -> false
+        }
+    }
+
     fun canNotify(context: Context): Boolean =
         (Build.VERSION.SDK_INT < 33 ||
             ContextCompat.checkSelfPermission(context, android.Manifest.permission.POST_NOTIFICATIONS) == PackageManager.PERMISSION_GRANTED) &&

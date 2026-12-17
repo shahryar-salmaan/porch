@@ -401,7 +401,26 @@ private fun NotificationsSection() {
             runCatching { context.startActivity(i) }
         },
     )
-    if (Build.VERSION.SDK_INT >= 30) Note("Chat heads: when a message arrives, tap the bubble icon on the notification to keep that chat floating on screen. Android decides whether bubbles are allowed; you can change it in the settings above.")
+    if (Build.VERSION.SDK_INT >= 30) {
+        var bubbles by remember { mutableStateOf(Notifier.bubblesAllowed(context)) }
+        LifecycleEventEffect(Lifecycle.Event.ON_RESUME) { bubbles = Notifier.bubblesAllowed(context) }
+        ListItem(
+            headlineContent = { Text(if (bubbles) "Chat heads are on" else "Allow chat heads") },
+            supportingContent = {
+                Text(
+                    if (bubbles) "New messages can float on screen as a round picture. Tap the bubble icon on a message notification to open one."
+                    else "Off now. Tap, then choose \"All conversations can bubble\" so new messages can float on screen as a round picture."
+                )
+            },
+            modifier = Modifier.clickable {
+                runCatching {
+                    context.startActivity(Intent(Settings.ACTION_APP_NOTIFICATION_BUBBLE_SETTINGS).putExtra(Settings.EXTRA_APP_PACKAGE, context.packageName))
+                }.onFailure {
+                    runCatching { context.startActivity(Intent(Settings.ACTION_APP_NOTIFICATION_SETTINGS).putExtra(Settings.EXTRA_APP_PACKAGE, context.packageName)) }
+                }
+            },
+        )
+    }
     val p = prefs ?: run { Loading(Modifier.fillMaxWidth().height(80.dp)); return }
     SectionTitle("Tell me about (for ${me.active.displayName})")
     SwitchRow("Push notifications", "Turn off to stop all push for this profile", p.pushEnabled) { update(p.copy(pushEnabled = it)) }
