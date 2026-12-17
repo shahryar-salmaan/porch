@@ -92,6 +92,18 @@ export default function Profile({ username }) {
     load();
   }
 
+  // Editing takes the whole page: the preview at the top of the editor shows
+  // how the profile will look.
+  if (isMe && editing) {
+    const done = () => { setEditing(false); window.scrollTo(0, 0); };
+    return (
+      <>
+        <EditProfile onSaved={done} />
+        {!profile.is_page && <AboutEditor />}
+      </>
+    );
+  }
+
   return (
     <>
       {/* A cover photo, or a soft wash of the person's colour, like the app */}
@@ -125,7 +137,7 @@ export default function Profile({ username }) {
 
           <div className="row wrap profile-actions">
             {isMe && (
-              <button className="btn" onClick={() => setEditing(!editing)}>
+              <button className="btn" onClick={() => { setEditing(true); window.scrollTo(0, 0); }}>
                 {editing ? t('closeEditor') : t('editProfile')}
               </button>
             )}
@@ -167,8 +179,6 @@ export default function Profile({ username }) {
         </div>
       </div>
 
-      {isMe && editing && <EditProfile onSaved={() => setEditing(false)} />}
-      {isMe && editing && !profile.is_page && <AboutEditor />}
       {isMe && profile.is_page && <PageAdmins page={profile} />}
       {!blocked && <About profileId={profile.id} />}
       {staffTools && !isMe && <AdminTools profile={profile} badges={badges} onChanged={load} />}
@@ -183,12 +193,28 @@ export default function Profile({ username }) {
 function EditProfile({ onSaved }) {
   const { me, refreshMe } = useApp();
   const t = useT();
-  const [form, setForm] = useState({ display_name: me.display_name, username: me.username, bio: me.bio });
-  const [photo, setPhoto] = useState(null);
-  const [cover, setCover] = useState(null);
+  const [form, setForm] = useState({ display_name: me.display_name, username: me.username, bio: me.bio || '' });
+  // undefined = unchanged, null = remove, File = new picture
+  const [photo, setPhoto] = useState(undefined);
+  const [cover, setCover] = useState(undefined);
   const [busy, setBusy] = useState(false);
   const [error, setError] = useState('');
   const set = (k) => (e) => setForm({ ...form, [k]: e.target.value });
+  const photoUrl = useObjectUrl(photo, me.avatar_url);
+  const coverUrl = useObjectUrl(cover, me.cover_url);
+  const changed = photo !== undefined || cover !== undefined || form.display_name !== me.display_name
+    || form.username !== me.username || form.bio !== (me.bio || '');
+
+  function pick(setter) {
+    return (e) => {
+      const f = e.target.files?.[0];
+      e.target.value = '';
+      if (!f) return;
+      if (!f.type.startsWith('image/')) return setError(t('err_notImage'));
+      setError('');
+      setter(f);
+    };
+  }
 
   async function save(e) {
     e.preventDefault();
@@ -200,11 +226,12 @@ function EditProfile({ onSaved }) {
         username: form.username.trim().toLowerCase(),
         bio: form.bio.trim(),
       };
-      if (photo) changes.avatar_url = await uploadPhoto(me.id, photo, 512);
-      if (cover) changes.cover_url = await uploadPhoto(me.id, cover, 1500);
+      if (photo !== undefined) changes.avatar_url = photo ? await uploadPhoto(me.id, photo, 512) : null;
+      if (cover !== undefined) changes.cover_url = cover ? await uploadPhoto(me.id, cover, 1500) : null;
       const { error: err } = await supabase.from('profiles').update(changes).eq('id', me.id);
       if (err) throw new Error(err.code === '23505' ? t('err_taken') : friendlyError(err));
       await refreshMe();
+      toast(t('profileSaved'));
       // Username may have changed, so move to the new profile address.
       window.location.hash = `#/u/${encodeURIComponent(changes.username)}`;
       onSaved();
@@ -216,42 +243,85 @@ function EditProfile({ onSaved }) {
   }
 
   return (
-    <form className="card form" onSubmit={save}>
-      <h3>{t('editProfile')}</h3>
-      <label>
-        {t('profilePhoto')}
-        <input type="file" accept="image/*" onChange={(e) => setPhoto(e.target.files?.[0] || null)} />
-      </label>
-      <label>
-        {t('coverPhoto')}
-        <input type="file" accept="image/*" onChange={(e) => setCover(e.target.files?.[0] || null)} />
-      </label>
-      <p className="small muted">{t('gifHint')}</p>
-      <label>
-        {t('name')}
-        <input value={form.display_name} onChange={set('display_name')} required maxLength={40} />
-      </label>
-      <label>
-        {t('username')}
-        <input
-          value={form.username}
-          onChange={(e) => setForm({ ...form, username: cleanUsername(e.target.value) })}
-          required
-          maxLength={20}
-          pattern={USERNAME_PATTERN}
-          title={t('usernameRule')}
-          autoCapitalize="none"
-        />
-        <UsernameHint value={form.username} current={me.username} />
-      </label>
-      <label>
-        {t('bio')} <span className="muted small">{t('charsLeft', { n: 160 - form.bio.length })}</span>
-        <textarea value={form.bio} onChange={set('bio')} maxLength={160} rows={3} />
-      </label>
+    <form className="card edit-profile" onSubmit={save}>
+      <div className="ep-head">
+        <h3>{t('editProfile')}</h3>
+        <button type="button" className="icon-btn" onClick={onSaved} aria-label={t('cancel')}><Icon name="close" size={20} /></button>
+      </div>
+
+      <div className="ep-cover" style={coverUrl ? { backgroundImage: `url(${coverUrl})` } : undefined}>
+        <div className="ep-cover-actions">
+          <label className="ep-chip">
+            <Icon name="camera" size={16} /> {coverUrl ? t('changeCover') : t('addCover')}
+            <input type="file" accept="image/*" hidden onChange={pick(setCover)} />
+          </label>
+          {coverUrl && <button type="button" className="ep-chip" onClick={() => setCover(null)} aria-label={t('removeCover')}><Icon name="trash" size={16} /></button>}
+        </div>
+      </div>
+      <div className="ep-photo-row">
+        <label className="ep-photo" title={t('changePhoto')}>
+          {photoUrl ? <img src={photoUrl} alt="" /> : <Avatar profile={{ display_name: form.display_name || me.display_name }} size={96} />}
+          <span className="ep-photo-cam"><Icon name="camera" size={18} /></span>
+          <input type="file" accept="image/*" hidden onChange={pick(setPhoto)} />
+        </label>
+        <div className="ep-photo-text">
+          <strong>{t('profilePhoto')}</strong>
+          <span className="muted small">{t('photoHelp')}</span>
+          <div className="row">
+            <label className="btn small">{photoUrl ? t('changePhoto') : t('addPhoto')}<input type="file" accept="image/*" hidden onChange={pick(setPhoto)} /></label>
+            {photoUrl && <button type="button" className="btn small ghost" onClick={() => setPhoto(null)}>{t('remove')}</button>}
+          </div>
+        </div>
+      </div>
+
+      <div className="ep-fields">
+        <label className="ep-field">
+          <span className="ep-label">{t('name')} <span className="muted">{form.display_name.length}/40</span></span>
+          <input value={form.display_name} onChange={set('display_name')} required maxLength={40} />
+        </label>
+        <label className="ep-field">
+          <span className="ep-label">{t('username')}</span>
+          <span className="ep-at">
+            <span className="muted">@</span>
+            <input
+              value={form.username}
+              onChange={(e) => setForm({ ...form, username: cleanUsername(e.target.value) })}
+              required
+              maxLength={20}
+              pattern={USERNAME_PATTERN}
+              title={t('usernameRule')}
+              autoCapitalize="none"
+            />
+          </span>
+          <UsernameHint value={form.username} current={me.username} />
+        </label>
+        <label className="ep-field">
+          <span className="ep-label">{t('bio')} <span className={`muted ${form.bio.length > 150 ? 'error' : ''}`}>{form.bio.length}/160</span></span>
+          <textarea value={form.bio} onChange={set('bio')} maxLength={160} rows={3} placeholder={t('bioPlaceholder')} />
+        </label>
+        <p className="small muted">{t('gifHint')}</p>
+      </div>
+
       {error && <p className="error">{error}</p>}
-      <button className="btn primary" disabled={busy}>{busy ? t('saving') : t('save')}</button>
+      <div className="ep-actions">
+        <button type="button" className="btn" onClick={onSaved}>{t('cancel')}</button>
+        <button className="btn primary" disabled={busy || !changed}>{busy ? t('saving') : t('save')}</button>
+      </div>
     </form>
   );
+}
+
+// A preview address for a picked file (or the saved picture, or nothing).
+function useObjectUrl(file, saved) {
+  const [url, setUrl] = useState(null);
+  useEffect(() => {
+    if (!(file instanceof File)) return setUrl(null);
+    const u = URL.createObjectURL(file);
+    setUrl(u);
+    return () => URL.revokeObjectURL(u);
+  }, [file]);
+  if (file === null) return null;
+  return file === undefined ? saved || null : url;
 }
 
 // Admins only: verify, remove a tick, ban or unban the person behind this profile.
