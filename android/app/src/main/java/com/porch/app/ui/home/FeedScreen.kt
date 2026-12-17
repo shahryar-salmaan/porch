@@ -3,6 +3,17 @@ package com.porch.app.ui.home
 import androidx.compose.material3.Button
 import androidx.compose.material.icons.filled.ArrowUpward
 import androidx.compose.foundation.shape.CircleShape
+import androidx.compose.foundation.background
+import androidx.compose.foundation.shape.RoundedCornerShape
+import androidx.compose.animation.scaleOut
+import androidx.compose.animation.scaleIn
+import androidx.compose.animation.fadeOut
+import androidx.compose.animation.fadeIn
+import androidx.compose.foundation.layout.navigationBarsPadding
+import androidx.compose.foundation.layout.consumeWindowInsets
+import androidx.compose.ui.graphics.Color
+import androidx.compose.ui.graphics.graphicsLayer
+import androidx.compose.ui.graphics.vector.ImageVector
 import androidx.compose.ui.focus.focusRequester
 import androidx.compose.material.icons.outlined.Image
 import androidx.compose.material3.TopAppBarDefaults
@@ -407,7 +418,8 @@ fun ComposeScreen(communityId: String?, onDone: () -> Unit, quoteOf: Long? = nul
             )
         },
     ) { pad ->
-        Column(Modifier.padding(pad).imePadding().verticalScroll(rememberScrollState()).padding(Space.lg)) {
+        Column(Modifier.padding(pad).consumeWindowInsets(pad).imePadding()) {
+        Column(Modifier.weight(1f).verticalScroll(rememberScrollState()).padding(Space.lg)) {
             Row(verticalAlignment = Alignment.CenterVertically) {
                 Avatar(me.active.avatarUrl, me.active.displayName, 40.dp)
                 Spacer(Modifier.width(Space.md))
@@ -448,20 +460,14 @@ fun ComposeScreen(communityId: String?, onDone: () -> Unit, quoteOf: Long? = nul
                 minLines = 4, maxLines = 20, maxLength = POST_MAX + 20, plain = true,
                 fieldModifier = Modifier.focusRequester(writeFocus),
             )
-            if (left < 500) Text(
-                "$left",
-                color = if (left < 0) MaterialTheme.colorScheme.error else MaterialTheme.colorScheme.onSurfaceVariant,
-                style = MaterialTheme.typography.labelMedium,
-                modifier = Modifier.align(Alignment.End).padding(top = Space.xs),
-            )
-            if (showFeeling) OutlinedTextField(
-                feeling, { feeling = it.take(60) }, label = { Text("Feeling") }, placeholder = { Text("happy, excited, tired…") },
-                singleLine = true, modifier = Modifier.fillMaxWidth().padding(top = Space.sm),
-            )
-            if (showLocation) OutlinedTextField(
-                location, { location = it.take(80) }, label = { Text("Where are you?") }, placeholder = { Text("Dhaka, a café, home…") },
-                singleLine = true, modifier = Modifier.fillMaxWidth().padding(top = Space.sm),
-            )
+            androidx.compose.animation.AnimatedVisibility(showFeeling) {
+                ComposerExtra(Icons.Outlined.EmojiEmotions, ToolYellow, feeling, { feeling = it.take(60) }, "Feeling… happy, excited, tired",
+                    onClear = { feeling = ""; showFeeling = false })
+            }
+            androidx.compose.animation.AnimatedVisibility(showLocation) {
+                ComposerExtra(Icons.Outlined.Place, ToolRed, location, { location = it.take(80) }, "Where are you? Dhaka, a café, home…",
+                    onClear = { location = ""; showLocation = false })
+            }
             if (tagged.isNotEmpty()) {
                 Text(
                     "With " + tagged.joinToString { it.displayName },
@@ -474,33 +480,34 @@ fun ComposeScreen(communityId: String?, onDone: () -> Unit, quoteOf: Long? = nul
                 Spacer(Modifier.height(Space.sm))
                 Box {
                     AsyncImage(photo, "Chosen photo", contentScale = ContentScale.Crop,
-                        modifier = Modifier.fillMaxWidth().heightIn(max = 320.dp).clip(MaterialTheme.shapes.medium))
-                    FilledIconButton(onClick = { photo = null }, modifier = Modifier.align(Alignment.TopEnd).padding(Space.sm)) {
-                        Icon(Icons.Filled.Close, "Remove photo")
-                    }
+                        modifier = Modifier.fillMaxWidth().heightIn(max = 360.dp).clip(RoundedCornerShape(16.dp)))
+                    Box(
+                        Modifier.align(Alignment.TopEnd).padding(Space.sm).size(30.dp).clip(CircleShape)
+                            .background(Color.Black.copy(alpha = 0.6f)).clickable(onClickLabel = "Remove photo") { photo = null },
+                        contentAlignment = Alignment.Center,
+                    ) { Icon(Icons.Filled.Close, "Remove photo", Modifier.size(18.dp), tint = Color.White) }
                 }
             }
             if (quoteOf != null) {
                 Spacer(Modifier.height(Space.sm))
                 QuotedPost(quoteOf) {}
             }
-            Spacer(Modifier.height(Space.sm))
-            // tools: photo, tag friends, feeling, place
-            Row(horizontalArrangement = Arrangement.spacedBy(Space.xs)) {
-                IconButton(onClick = { pick.launch(PickVisualMediaRequest(ActivityResultContracts.PickVisualMedia.ImageOnly)) }) {
-                    Icon(Icons.Outlined.AddPhotoAlternate, if (photo == null) "Add a photo" else "Change photo")
-                }
-                if (communityId == null && !me.active.isPage) IconButton(onClick = { picking = "tags" }) {
-                    Icon(Icons.Outlined.PersonAdd, "Tag friends")
-                }
-                IconButton(onClick = { showFeeling = !showFeeling }) {
-                    Icon(Icons.Outlined.EmojiEmotions, "Feeling", tint = if (showFeeling) MaterialTheme.colorScheme.primary else LocalContentColor.current)
-                }
-                IconButton(onClick = { showLocation = !showLocation }) {
-                    Icon(Icons.Outlined.Place, "Location", tint = if (showLocation) MaterialTheme.colorScheme.primary else LocalContentColor.current)
-                }
+            androidx.compose.animation.AnimatedVisibility(error != null) {
+                Text(error.orEmpty(), color = MaterialTheme.colorScheme.error, modifier = Modifier.padding(top = Space.sm))
             }
-            if (error != null) Text(error!!, color = MaterialTheme.colorScheme.error)
+        }
+        // Tools sit just above the keyboard: photo, tag friends, feeling, place, and how much room is left.
+        HorizontalDivider(color = MaterialTheme.colorScheme.outlineVariant.copy(alpha = 0.5f))
+        Row(Modifier.fillMaxWidth().navigationBarsPadding().padding(horizontal = Space.sm, vertical = 4.dp), verticalAlignment = Alignment.CenterVertically) {
+            ComposerTool(Icons.Outlined.AddPhotoAlternate, if (photo == null) "Add a photo" else "Change photo", ToolGreen, photo != null) {
+                pick.launch(PickVisualMediaRequest(ActivityResultContracts.PickVisualMedia.ImageOnly))
+            }
+            if (communityId == null && !me.active.isPage) ComposerTool(Icons.Outlined.PersonAdd, "Tag friends", ToolBlue, tagged.isNotEmpty()) { picking = "tags" }
+            ComposerTool(Icons.Outlined.EmojiEmotions, "Feeling", ToolYellow, showFeeling) { if (showFeeling) feeling = ""; showFeeling = !showFeeling }
+            ComposerTool(Icons.Outlined.Place, "Location", ToolRed, showLocation) { if (showLocation) location = ""; showLocation = !showLocation }
+            Spacer(Modifier.weight(1f))
+            CharRing(left, POST_MAX)
+        }
         }
     }
 
@@ -514,6 +521,75 @@ fun ComposeScreen(communityId: String?, onDone: () -> Unit, quoteOf: Long? = nul
                 picking = null
             },
         )
+    }
+}
+
+private val ToolGreen = Color(0xFF34C759)
+private val ToolBlue = Color(0xFF0A84FF)
+private val ToolYellow = Color(0xFFF5A623)
+private val ToolRed = Color(0xFFFF453A)
+
+@Composable
+private fun ComposerTool(icon: ImageVector, label: String, tint: Color, active: Boolean, onClick: () -> Unit) {
+    val bg by androidx.compose.animation.animateColorAsState(if (active) tint.copy(alpha = 0.14f) else Color.Transparent, label = "toolBg")
+    val src = remember { androidx.compose.foundation.interaction.MutableInteractionSource() }
+    Box(
+        Modifier.size(44.dp).pressedScaleMod(src)
+            .clip(CircleShape).background(bg)
+            .clickable(interactionSource = src, indication = androidx.compose.material3.ripple(bounded = true), onClickLabel = label, onClick = onClick),
+        contentAlignment = Alignment.Center,
+    ) { Icon(icon, label, Modifier.size(23.dp), tint = tint) }
+}
+
+@Composable
+private fun Modifier.pressedScaleMod(src: androidx.compose.foundation.interaction.MutableInteractionSource): Modifier {
+    val s = com.porch.app.ui.components.pressedScale(src, 0.88f)
+    return graphicsLayer { scaleX = s; scaleY = s }
+}
+
+/** A small ring that fills up as the post gets longer; shows a number near the end. */
+@Composable
+private fun CharRing(left: Int, max: Int) {
+    val used = ((max - left).toFloat() / max).coerceIn(0f, 1f)
+    val p by androidx.compose.animation.core.animateFloatAsState(used, label = "ring")
+    val color = when { left < 0 -> MaterialTheme.colorScheme.error; left < 100 -> ToolYellow; else -> MaterialTheme.colorScheme.onSurfaceVariant }
+    androidx.compose.animation.AnimatedVisibility(left < max, enter = fadeIn() + scaleIn(), exit = fadeOut() + scaleOut()) {
+        Row(verticalAlignment = Alignment.CenterVertically, modifier = Modifier.padding(end = Space.sm)) {
+            if (left < 100) Text("$left", color = color, style = MaterialTheme.typography.labelMedium, modifier = Modifier.padding(end = 6.dp))
+            Box(contentAlignment = Alignment.Center) {
+                androidx.compose.material3.CircularProgressIndicator(
+                    progress = { 1f }, modifier = Modifier.size(22.dp), strokeWidth = 2.5.dp,
+                    color = MaterialTheme.colorScheme.outlineVariant.copy(alpha = 0.6f), trackColor = Color.Transparent,
+                )
+                androidx.compose.material3.CircularProgressIndicator(
+                    progress = { p }, modifier = Modifier.size(22.dp), strokeWidth = 2.5.dp, color = color, trackColor = Color.Transparent,
+                    strokeCap = androidx.compose.ui.graphics.StrokeCap.Round,
+                )
+            }
+        }
+    }
+}
+
+/** A light rounded line under the writing box for a feeling or a place, with a clear button. */
+@Composable
+private fun ComposerExtra(icon: ImageVector, tint: Color, value: String, onChange: (String) -> Unit, hint: String, onClear: () -> Unit) {
+    Row(
+        Modifier.padding(top = Space.sm).fillMaxWidth().clip(RoundedCornerShape(14.dp))
+            .background(MaterialTheme.colorScheme.surfaceContainer).padding(start = 12.dp),
+        verticalAlignment = Alignment.CenterVertically,
+    ) {
+        Icon(icon, null, Modifier.size(20.dp), tint = tint)
+        androidx.compose.foundation.text.BasicTextField(
+            value, onChange, singleLine = true,
+            textStyle = MaterialTheme.typography.bodyLarge.copy(color = MaterialTheme.colorScheme.onSurface),
+            cursorBrush = androidx.compose.ui.graphics.SolidColor(MaterialTheme.colorScheme.onSurface),
+            modifier = Modifier.weight(1f).padding(horizontal = 10.dp, vertical = 14.dp),
+            decorationBox = { inner ->
+                if (value.isEmpty()) Text(hint, color = MaterialTheme.colorScheme.onSurfaceVariant, style = MaterialTheme.typography.bodyLarge, maxLines = 1)
+                inner()
+            },
+        )
+        IconButton(onClick = onClear) { Icon(Icons.Filled.Close, "Remove", Modifier.size(18.dp)) }
     }
 }
 
