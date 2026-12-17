@@ -1,14 +1,14 @@
 # Porch
 
 A friendly social app: a feed, profiles, friends, badges and live status dots.
-This is the **test version**: invite-only, for a small group of friends and family.
-
-It runs as a website, can be installed to an Android home screen, and later
-will be wrapped as an Android app. Everything is free at this size.
+Anyone can sign up (18+). It runs as a website and as a native Android app
+(see [ANDROID.md](ANDROID.md)). Everything is free at this size.
 
 | Part | Service |
 | --- | --- |
 | Website code | React + Vite (this folder) |
+| Android app | Kotlin + Jetpack Compose (`android/`) |
+| Phone notifications | Firebase Cloud Messaging + a Supabase Edge Function |
 | Accounts, database, photos, live updates | Supabase (free plan) |
 | Website hosting | Vercel (free plan) |
 | Code and bug reports | GitHub |
@@ -17,15 +17,17 @@ will be wrapped as an Android app. Everything is free at this size.
 
 ## What works in this version
 
-- Sign up with an invite code, sign in, reset a forgotten password
-- Feed with posts up to 280 characters and one photo, Everyone / Friends tabs
+- Sign up (no invite code; 18+), sign in, reset a forgotten password, show/hide password
+- Feed with posts up to 280 characters and one photo, For You / Following / Friends tabs
+- @mentions in posts and comments: suggestions while you type, the name becomes a link, and the person gets a notification
+- Search for posts, people, pages and groups in one place (🔍 tab)
 - Likes, comments and 🔁 reposts (a repost puts the post on your profile; there is no Share button), all updating live without refreshing
 - Profiles with photo, bio, badges and your own posts; change your username
 - Friend requests: send, accept, decline, remove
 - Chat: one-to-one and group chats with replies, @mentions (with a notification), photos, edit and delete, typing indicators, and small profile pictures showing who has seen each message. Group admins add, remove and promote members and can add bots
 - Active friends row (top of Chats): friends who are online now, plus Notes, a short 60-character line above your picture that lasts 24 hours, for friends or everyone. Tap a friend's note to reply privately
 - Stories: photo (GIFs stay animated) or text stories that disappear after 24 hours, as rings at the top of the Feed. Reply in chat, see who viewed yours
-- Follow system: follow anyone (or only friends, if they choose). Friends see each other's posts without following. Posts can be Public or Friends only; the Feed has Everyone / Following / Friends tabs
+- Follow system: follow anyone (or only friends, if they choose). Friends see each other's posts without following. Posts can be Public or Friends only
 - Profile cover photo, animated profile pictures, and an About section: relationship status (the partner must confirm), current city, hometown, places lived, work, education, hobbies, website, birthday. Each person chooses who sees it
 - Groups: public (anyone sees posts and joins) or private (findable, but posts are members-only; admins approve who joins). Admins and moderators remove posts and members. Find them under People → Groups
 - Pages for businesses, creators and causes: people follow them (no friend requests), several admins can run one, and you switch into a page to post and reply to messages as it. Find them under People → Pages
@@ -39,16 +41,16 @@ will be wrapped as an Android app. Everything is free at this size.
 - Bots: developers make chat bots in Settings → Developer (see BOTS.md). Posting and reading the feed need admin approval
 - Block people, report posts, delete your own posts and comments
 - Delete your account and everything in it
-- Admin: review reported posts and chat messages, remove them, ban people (covers all their profiles and bots), give or remove blue ticks, approve verification and bot requests, manage invite codes. Admins can't read private chats, only messages that someone reports
-- Installable to the Android home screen
+- Staff roles (owner, admin, moderator, support) with an Admin dashboard: overview, users (search, suspend, ban, unban), reports, verification, staff, bots and an audit log. Nobody can read private chats, only messages that someone reports. See [STAFF.md](STAFF.md)
+- Spam limits: one account can only post, comment, message and send friend requests so fast
+- Error messages in plain words (technical details go to the browser console only)
+- Installable to the Android home screen, or as the native Android app
 - English by default. Bangla is an optional setting under Settings → Language
 - Light and dark mode, follows the phone's setting
 
-- Android app (APK), built automatically by GitHub and published on your Releases page
+- Native Android app (APK), built automatically by GitHub: push notifications, chat heads, quick reply, update notices, experimental activity sharing. See [ANDROID.md](ANDROID.md)
 
-- 🔔 Notifications for likes, comments and friend requests, with an unread count
-
-Not yet: push notifications on the phone, and the separate Messenger app with chat heads.
+- 🔔 Notifications for likes, comments, friend requests and mentions, with an unread count; choose which ones you get in Settings → Notifications
 
 ---
 
@@ -65,10 +67,12 @@ Not yet: push notifications on the phone, and the separate Messenger app with ch
 1. In Supabase, click **New project**. Pick the **Singapore** region (closest to Bangladesh). Save the database password somewhere safe.
 2. When it's ready, open **SQL Editor → New query**.
 3. Open `supabase/schema.sql` from this folder, copy all of it, paste it in, and press **Run**. You should see "Success".
+   Then do the same, one at a time and in order, with each file in `supabase/migrations/`
+   (`001_…`, `002_…`, `003_…`). If `003` ever stops with an error, run `001` again and then `003` again.
 4. Open **Authentication → URL Configuration**. For now set **Site URL** to `http://localhost:5173`. You will change it after step 5.
 5. Optional for testing: Supabase's built-in email can only send a few emails per hour. If testers get stuck waiting for confirmation emails, go to **Authentication → Sign In / Providers → Email** and turn off **Confirm email**.
 
-When it finishes, the results panel shows **Your first invite code** (8 random letters and numbers, usable 5 times). Copy it; you need it in step 6. If you lose it, find it under **Table Editor → invite_codes**.
+(`schema.sql` still prints an invite code. You can ignore it: migration `003` switches invite codes off.)
 
 ### 3. Get your two keys
 
@@ -116,27 +120,37 @@ Never copy the **service_role** / **secret** key into this project or GitHub.
 
 From now on, every push to GitHub updates the website automatically.
 
-### 6. Make yourself the Founder
+### 6. Make yourself the owner
 
-1. Open your Vercel address and sign up with your first invite code. Every account must sign up through the app: accounts made with Supabase's **Add user** button are refused because they have no invite code.
+1. Open your Vercel address and sign up. Make accounts through the app, not with Supabase's **Add user** button.
 2. In Supabase **SQL Editor**, run (with your username):
 
    ```sql
-   update public.profiles set is_founder = true, is_admin = true where username = 'yourusername';
+   update public.profiles set is_founder = true where username = 'yourusername';
+   insert into public.staff_roles (owner_id, role)
+   select po.owner_id, 'owner'
+     from public.profile_owners po join public.profiles p on p.id = po.profile_id
+    where p.username = 'yourusername'
+   on conflict (owner_id) do update set role = 'owner';
    ```
 
-3. Refresh Porch. You now have the 👑 Founder badge and an **Admin** tab.
+3. Refresh Porch. You now have the 👑 Founder badge and an **Admin** tab. Add other staff there (see [STAFF.md](STAFF.md)).
 
 ### Updating the database later
 
 When Porch gets new features, the changes come as numbered files in `supabase/migrations`.
 Run each new one once, in order, in Supabase > SQL Editor (paste the whole file, press Run).
-Never re-run `schema.sql` on a database that already has data.
+They are safe to run twice. Never re-run `schema.sql` on a database that already has data.
 
-### 7. Invite testers
+**Already running Porch from before?** Run `supabase/migrations/003_public_launch.sql` now. It keeps every
+account, post and message, switches invite codes off (old codes are archived), adds staff roles (your Founder
+account becomes the owner), spam limits, mentions, search, notification settings and phone push support.
 
-On the **Admin** tab, create an invite code (for example `FAMILY-2027`, 10 uses) and send it with your Vercel link.
-Turn a code off any time.
+### 7. Invite people
+
+Send them your Vercel link (and the Android link from [ANDROID.md](ANDROID.md)). No code is needed.
+To keep sign-ups real, leave **Confirm email** on in Supabase (**Authentication → Sign In / Providers → Email**);
+for more than a few emails an hour, add your own email sender under **Authentication → Emails → SMTP Settings**.
 
 ### 8. Install on an Android phone
 
@@ -145,51 +159,13 @@ Porch then opens full-screen like a normal app.
 
 ---
 
-## Android app (APK)
+## Android app
 
-GitHub builds the Android app for you, so you don't need Android Studio.
-The app is the same Porch website inside an app wrapper (Capacitor), so every
-feature works the same and every website update can go into a new APK.
+The Android app is now a native app (Kotlin) in the `android/` folder, with app ID `com.porch.app`.
+Building, push notifications, chat heads, update notices and installing are all explained in **[ANDROID.md](ANDROID.md)**.
 
-### One-time setup
-
-1. **Keep the GitHub repository private for now.** The key-making step refuses to run on a public one, so nobody else can download your key.
-2. **Check the app ID** in `capacitor.config.json` (`com.shahryar.socialapp`). Change it now if you want; after testers install the app it should never change.
-3. **Make the signing key:** on GitHub open **Actions → Make Android signing key (run once) → Run workflow**.
-   When it finishes (about 1 minute), open the run and download **porch-signing-key**. Unzip it and follow its `READ-ME.txt`.
-   Keep that folder safe and private: every future update must be signed with this same key.
-4. **Add the website secrets:** in **Settings → Secrets and variables → Actions**, add:
-   - `VITE_SUPABASE_URL` = your Supabase Project URL
-   - `VITE_SUPABASE_ANON_KEY` = your anon / publishable key
-   - `VITE_SITE_URL` = your Vercel address, for example `https://porch-yourname.vercel.app`
-
-   With the two key secrets from step 3, that makes five secrets in total.
-
-### Build a new version
-
-- **Test build:** **Actions → Build Android app → Run workflow**. After about 5 to 10 minutes, download **Porch-apk** from the finished run.
-- **Release for testers:** create a version tag, for example on GitHub **Releases → Draft a new release → Choose a tag → type `v0.1.0` → Create new tag → Publish**.
-  The build runs by itself and adds `Porch.apk` to that release.
-
-### Getting the APK to testers
-
-Releases of a **private** repository can't be opened by anyone except you. Pick one:
-
-- **Make the repository public** (Settings → General → Danger Zone → Change visibility) *after* you have saved the signing key and added it as a secret.
-  Secrets stay hidden even on a public repository, and the Supabase keys in the app are the public ones, so this is safe. Then send testers the release link.
-- **Or keep it private** and share `Porch.apk` another way: download it from the release (or the Actions run), upload it to Google Drive, and send the Drive link.
-
-Each build gets a higher version number automatically, so testers can install updates over the old version without losing their sign-in.
-
-### Installing on a phone
-
-Testers open the link on their phone, download `Porch.apk`, open it, and allow their browser to
-"install unknown apps" when Android asks. Email links (sign-up confirmation, password reset) open the website;
-after that, people sign in inside the app as usual.
-
-Google is rolling out a rule that Android apps from outside the Play Store must come from a registered developer,
-reaching all countries during 2027. Before it reaches Bangladesh, register a free **limited distribution** account
-in the Android Developer Console (up to 50 devices, no fee) and register the app ID there, so installs keep working normally.
+To link the website's Settings → Developer page to the download, add `VITE_ANDROID_DOWNLOAD_URL`
+(for example `https://github.com/yourname/porch-releases/releases/latest`) to Vercel's environment variables.
 
 ---
 
@@ -204,36 +180,44 @@ in the Android Developer Console (up to 50 devices, no fee) and register the app
 - **Switching profile applies to all your devices.** If you switch to an alternative profile on your phone, your laptop switches too after it reloads.
 - **Admins see linked profiles on reports.** When a post is reported, the Admin page shows the other profiles of the same person, so a ban can't be dodged with an alternative profile.
 
-- **Status privacy is enforced by the database.** Each person picks in Settings → Privacy who sees their status and activity: everyone, only friends (the default), or nobody. Sharing the app or website someone is using is off until they switch it on (those two features are coming next).
+- **Status privacy is enforced by the database.** Each person picks in Settings → Privacy who sees their status and activity: everyone, only friends (the default), or nobody. Sharing activity is off until they switch it on (on Android: Settings → Activity sharing).
 
 - **The free Supabase project pauses after a week with too little activity.** Supabase emails a warning first; opening the project dashboard keeps it awake.
 - **Photos are shrunk before upload** (to 1280 px, profile photos 512 px) so the 1 GB free storage lasts.
-- **Renaming the app later:** change `src/config.js`, the `<title>` in `index.html`, `public/manifest.webmanifest` and `capacitor.config.json`.
-- **Changing any wording:** every word shown in the app is in `src/lib/i18n.jsx`, English first, then Bangla. Edit both.
+- **Renaming the app later:** change `src/config.js`, the `<title>` in `index.html`, `public/manifest.webmanifest`, and `app_name` in `android/app/src/main/res/values/strings.xml`. Never change the Android app ID.
+- **Changing any wording:** every word shown on the website is in `src/lib/i18n.jsx`, English first, then Bangla (optional; missing Bangla falls back to English). The Android app's words are in its screen files under `android/app/src/main/java/com/porch/app/ui/`.
 - **Changing badge rules:** edit the `profile_badges` view in `supabase/schema.sql` and run the new version of that part in the SQL Editor.
 - **Bugs:** ask testers to report them in your GitHub repository's **Issues** tab.
 
 ## Where things are
 
 ```
-supabase/schema.sql      database tables, security rules, badges, invite codes, photo storage
+supabase/schema.sql      the whole database, for a brand-new project
+supabase/migrations/     database updates, run in order (003 = public launch, staff roles, push)
+supabase/functions/push/ sends phone notifications (see ANDROID.md)
+supabase/tests/          database tests (run.sh, needs a local PostgreSQL)
 src/config.js            app name, badge icons, status colours
-src/lib/i18n.jsx         every word in the app, in English and Bangla
+src/lib/i18n.jsx         every word on the website, in English and Bangla
+src/lib/feedback.jsx     pop-up messages and confirm boxes
+src/lib/util.js          friendlyError: turns errors into plain words
 src/App.jsx              sign-in check and page switching
 src/components/
   Auth.jsx               sign in, sign up, password reset
   Feed.jsx               new-post box and the feed
   PostCard.jsx           one post, likes, comments, report / block / delete
+  Mentions.jsx           @mention suggestions and links
+  Search.jsx             search for posts, people, pages and groups
   Profile.jsx            profile page and profile editor
   People.jsx             friend requests, friends, everyone
-  Settings.jsx           status, blocked people, sign out, delete account
-  Admin.jsx              reports and invite codes
-src/components/Chat.jsx  chat list, conversations, groups
-src/components/SettingsMore.jsx  verification, devices, theme, login details, bots
+  Settings.jsx           settings sections (account, privacy, notifications ...)
+  SettingsMore.jsx       verification, devices, theme, login details, bots
+  Admin.jsx              staff dashboard
+  Chat.jsx               chat list, conversations, groups
 src/lib/live.js          live updates and status dots
+android/                 the native Android app (ANDROID.md)
+ANDROID.md               build, push, updates and installing the Android app
+STAFF.md                 staff roles and permissions
 BOTS.md                  guide for bot developers
-public/                  app icon and home-screen install settings
-assets/                  Android app icon and splash screen images
-capacitor.config.json    Android app name and app ID
-.github/workflows/       GitHub Actions: build the APK, make the signing key
+public/                  website icon and home-screen install settings
+.github/workflows/       GitHub Actions: build the Android app, make the signing key
 ```
