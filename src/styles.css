@@ -276,7 +276,8 @@ code.key { display: block; word-break: break-all; padding: 8px; margin: 6px 0; }
 
 /* One chat */
 .container.chat-page { padding-bottom: 0; }
-.chat { display: flex; flex-direction: column; height: calc(100dvh - 64px); }
+/* --chat-h is the space above the phone keyboard (set in Chat.jsx) */
+.chat { display: flex; flex-direction: column; height: calc(var(--chat-h, 100dvh) - 64px); }
 .chat-head { display: flex; align-items: center; gap: 8px; padding: 6px 0 8px; border-bottom: 1px solid var(--line); }
 .chat-head .row { gap: 8px; min-width: 0; }
 .chat-info { margin: 8px 0; max-height: 50vh; overflow-y: auto; }
