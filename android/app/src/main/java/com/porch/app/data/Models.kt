@@ -136,6 +136,10 @@ data class Comment(
     val body: String,
     @SerialName("created_at") val createdAt: String,
     val author: MiniProfile? = null,
+    @SerialName("edited_at") val editedAt: String? = null,
+    // only on this phone: shown at once while it's still being saved, or if saving failed
+    @kotlinx.serialization.Transient val pending: Boolean = false,
+    @kotlinx.serialization.Transient val failed: Boolean = false,
 )
 
 @Serializable

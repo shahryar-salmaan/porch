@@ -296,16 +296,32 @@ object Repo {
         }
     }
 
-    suspend fun comments(postId: Long): List<Comment> =
-        db.from("comments")
-            .select(Columns.raw("id, post_id, author_id, body, created_at, author:profiles!comments_author_id_fkey($MINI)")) {
-                filter { eq("post_id", postId) }
-                order("created_at", Order.ASCENDING)
-                limit(300)
-            }.decodeList()
+    private fun commentColumns(edited: Boolean) =
+        Columns.raw("id, post_id, author_id, body, created_at, ${if (edited) "edited_at, " else ""}author:profiles!comments_author_id_fkey($MINI)")
+
+    suspend fun comments(postId: Long): List<Comment> {
+        suspend fun get(edited: Boolean) = db.from("comments").select(commentColumns(edited)) {
+            filter { eq("post_id", postId) }
+            order("created_at", Order.ASCENDING)
+            limit(300)
+        }.decodeList<Comment>()
+        // before database update 008 there is no "edited_at"
+        return try { get(true) } catch (e: io.github.jan.supabase.postgrest.exception.PostgrestRestException) {
+            if (e.message.orEmpty().contains("edited_at")) get(false) else throw e
+        }
+    }
 
     suspend fun addComment(postId: Long, me: String, body: String) {
         db.from("comments").insert(buildJsonObject { put("post_id", postId); put("author_id", me); put("body", body.trim()) })
+    }
+
+    /** Fix the text of your own comment (database update 008). */
+    suspend fun editComment(id: Long, body: String) {
+        val saved = db.from("comments").update(buildJsonObject { put("body", body.trim()) }) {
+            select(Columns.raw("id")); filter { eq("id", id) }
+        }.decodeList<JsonObject>()
+        // nothing changed: the database doesn't allow edits yet (update 008 not run)
+        if (saved.isEmpty()) throw IllegalStateException("Editing comments needs the latest database update.")
     }
 
     suspend fun deleteComment(id: Long) {

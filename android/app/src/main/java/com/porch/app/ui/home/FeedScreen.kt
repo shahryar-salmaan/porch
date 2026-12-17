@@ -69,6 +69,9 @@ import androidx.compose.material.icons.outlined.AddPhotoAlternate
 import androidx.compose.material.icons.outlined.Article
 import androidx.compose.material.icons.outlined.ChatBubbleOutline
 import androidx.compose.material.icons.outlined.Edit
+import androidx.compose.material.icons.outlined.ErrorOutline
+import androidx.compose.material.icons.filled.Check
+import androidx.compose.foundation.layout.offset
 import androidx.compose.material3.Card
 import androidx.compose.material3.CardDefaults
 import androidx.compose.material3.DropdownMenu
@@ -683,6 +686,9 @@ fun PostScreen(postId: Long, onBack: () -> Unit, onOpenProfile: (String) -> Unit
     var sending by remember { mutableStateOf(false) }
     var deleting by remember { mutableStateOf<Comment?>(null) }
     var reporting by remember { mutableStateOf<Comment?>(null) }
+    var editing by remember { mutableStateOf<Comment?>(null) }
+    // Comments you just wrote: shown at once, greyed while saving, with "Retry" if it failed.
+    var mine by remember { mutableStateOf<List<Comment>>(emptyList()) }
     val scope = rememberCoroutineScope()
     val version by AppState.version.collectAsState()
 
@@ -692,6 +698,40 @@ fun PostScreen(postId: Long, onBack: () -> Unit, onOpenProfile: (String) -> Unit
             .onFailure { error = Errors.message(it) }
     }
     LaunchedEffect(postId, version) { load() }
+
+    fun save(c: Comment) {
+        mine = mine.map { if (it.id == c.id) it.copy(pending = true, failed = false) else it }
+        scope.launch {
+            attempt { Repo.addComment(postId, me.id, c.body) }
+                .onSuccess { load(); mine = mine.filter { it.id != c.id } }
+                .onFailure { mine = mine.map { x -> if (x.id == c.id) x.copy(pending = false, failed = true) else x } }
+        }
+    }
+
+    fun submit() {
+        val body = text.text.trim()
+        if (body.isEmpty()) return
+        val e = editing
+        text = TextFieldValue("")
+        if (e != null) {
+            // Edit: change it on screen at once, put it back if saving fails.
+            editing = null
+            val before = comments
+            comments = comments?.map { if (it.id == e.id) it.copy(body = body, editedAt = java.time.Instant.now().toString()) else it }
+            scope.launch {
+                attempt { Repo.editComment(e.id, body) }.onFailure { comments = before; AppState.toast(Errors.message(it)) }
+            }
+            return
+        }
+        val c = Comment(
+            id = -System.nanoTime(), postId = postId, authorId = me.id, body = body,
+            createdAt = java.time.Instant.now().toString(), pending = true,
+            author = com.porch.app.data.MiniProfile(me.active.id, me.active.username, me.active.displayName, me.active.avatarUrl, me.active.verified, me.active.isBot),
+        )
+        mine = mine + c
+        scope.launch { kotlinx.coroutines.delay(50); list.animateScrollToItem((list.layoutInfo.totalItemsCount - 1).coerceAtLeast(0)) }
+        save(c)
+    }
 
     Scaffold(topBar = { PorchTopBar(title = { Text("Post") }, navigationIcon = { BackButton(onBack) }) }) { pad ->
         Column(Modifier.padding(pad).fillMaxSize().imePadding()) {
@@ -710,23 +750,35 @@ fun PostScreen(postId: Long, onBack: () -> Unit, onOpenProfile: (String) -> Unit
                                 modifier = Modifier.padding(start = Space.lg, end = Space.lg, top = Space.md, bottom = Space.xs),
                             )
                         }
-                        if (comments.isNullOrEmpty()) item {
+                        if (comments.isNullOrEmpty() && mine.isEmpty()) item {
                             EmptyState(Icons.Outlined.ChatBubbleOutline, "No comments yet", "Start the conversation.")
                         }
-                        items(comments.orEmpty(), key = { it.id }) { c ->
+                        items(comments.orEmpty() + mine, key = { it.id }) { c ->
                             CommentRow(
                                 c, modifier = Modifier.animateItem(),
-                                canDelete = c.authorId == me.id || post?.authorId == me.id,
+                                canDelete = c.id > 0 && (c.authorId == me.id || post?.authorId == me.id),
+                                canEdit = c.id > 0 && c.authorId == me.id,
                                 canReport = c.authorId != me.id,
                                 onOpenProfile = onOpenProfile,
                                 onReply = { u -> text = TextFieldValue("@$u ", TextRange(u.length + 2)); runCatching { focus.requestFocus() } },
+                                onEdit = { editing = c; text = TextFieldValue(c.body, TextRange(c.body.length)); runCatching { focus.requestFocus() } },
                                 onDelete = { deleting = c },
                                 onReport = { reporting = c },
+                                onRetry = { save(c) },
+                                onDiscard = { mine = mine.filter { it.id != c.id } },
                             )
                         }
                         item { Spacer(Modifier.height(Space.lg)) }
                     }
                     HorizontalDivider(color = MaterialTheme.colorScheme.outlineVariant, thickness = 0.5.dp)
+                    androidx.compose.animation.AnimatedVisibility(editing != null) {
+                        Row(Modifier.fillMaxWidth().padding(start = Space.lg, end = Space.sm, top = Space.xs), verticalAlignment = Alignment.CenterVertically) {
+                            Icon(Icons.Outlined.Edit, null, Modifier.size(16.dp), tint = MaterialTheme.colorScheme.onSurfaceVariant)
+                            Text("  Editing your comment", style = MaterialTheme.typography.labelMedium, color = MaterialTheme.colorScheme.onSurfaceVariant,
+                                modifier = Modifier.weight(1f))
+                            TextButton(onClick = { editing = null; text = TextFieldValue("") }) { Text("Cancel") }
+                        }
+                    }
                     // Comment box: your picture, a rounded field, and a send button, like Instagram.
                     Row(
                         Modifier.fillMaxWidth().padding(horizontal = Space.md, vertical = Space.sm),
@@ -740,23 +792,9 @@ fun PostScreen(postId: Long, onBack: () -> Unit, onOpenProfile: (String) -> Unit
                             fieldModifier = Modifier.focusRequester(focus),
                         )
                         Spacer(Modifier.width(Space.xs))
-                        IconButton(
-                            enabled = text.text.isNotBlank() && !sending,
-                            onClick = {
-                                sending = true
-                                scope.launch {
-                                    attempt { Repo.addComment(postId, me.id, text.text) }
-                                        .onSuccess {
-                                            text = TextFieldValue(""); load()
-                                            // show the new comment
-                                            list.animateScrollToItem((list.layoutInfo.totalItemsCount - 1).coerceAtLeast(0))
-                                        }
-                                        .onFailure { AppState.toast(Errors.message(it)) }
-                                    sending = false
-                                }
-                            },
-                        ) {
-                            Icon(Icons.AutoMirrored.Filled.Send, "Send comment",
+                        IconButton(enabled = text.text.isNotBlank(), onClick = { submit() }) {
+                            Icon(if (editing != null) Icons.Filled.Check else Icons.AutoMirrored.Filled.Send,
+                                if (editing != null) "Save comment" else "Send comment",
                                 tint = if (text.text.isNotBlank()) MaterialTheme.colorScheme.primary else MaterialTheme.colorScheme.outline)
                         }
                     }
@@ -766,7 +804,11 @@ fun PostScreen(postId: Long, onBack: () -> Unit, onOpenProfile: (String) -> Unit
     }
     deleting?.let { c ->
         ConfirmDialog("Delete comment?", "This can't be undone.", "Delete", danger = true,
-            onConfirm = { scope.launch { attempt { Repo.deleteComment(c.id) }.onFailure { AppState.toast(Errors.message(it)) }; load() } },
+            onConfirm = {
+                val before = comments
+                comments = comments?.filter { it.id != c.id }
+                scope.launch { attempt { Repo.deleteComment(c.id) }.onFailure { comments = before; AppState.toast(Errors.message(it)) } }
+            },
             onDismiss = { deleting = null })
     }
     reporting?.let { c ->
@@ -785,10 +827,16 @@ private fun CommentRow(
     onReply: (String) -> Unit,
     onDelete: () -> Unit,
     onReport: () -> Unit,
+    canEdit: Boolean = false,
+    onEdit: () -> Unit = {},
+    onRetry: () -> Unit = {},
+    onDiscard: () -> Unit = {},
 ) {
     val open = { c.author?.let { onOpenProfile(it.username) }; Unit }
     val grey = MaterialTheme.colorScheme.onSurfaceVariant
-    Row(modifier.fillMaxWidth().padding(horizontal = Space.lg, vertical = Space.sm)) {
+    // greyed while it's still being saved
+    val fade by androidx.compose.animation.core.animateFloatAsState(if (c.pending) 0.5f else 1f, label = "pending")
+    Row(modifier.fillMaxWidth().graphicsLayer { alpha = fade }.padding(horizontal = Space.lg, vertical = Space.sm)) {
         Avatar(c.author?.avatarUrl, c.author?.displayName ?: "?", 36.dp, Modifier.clip(CircleShape).clickable(onClick = open))
         Spacer(Modifier.width(Space.md))
         Column(Modifier.weight(1f)) {
@@ -799,12 +847,24 @@ private fun CommentRow(
                         style = MaterialTheme.typography.bodyMedium.copy(fontWeight = FontWeight.Bold),
                     )
                 }
-                Text("  ${timeAgo(c.createdAt)}", style = MaterialTheme.typography.bodySmall, color = grey, maxLines = 1)
+                val time = when {
+                    c.pending -> "Posting…"
+                    c.failed -> ""
+                    c.editedAt != null -> "${timeAgo(c.createdAt)} · Edited"
+                    else -> timeAgo(c.createdAt)
+                }
+                Text("  $time", style = MaterialTheme.typography.bodySmall, color = grey, maxLines = 1)
             }
             RichText(c.body, onMention = onOpenProfile, style = MaterialTheme.typography.bodyMedium)
-            Row(Modifier.padding(top = 4.dp), horizontalArrangement = Arrangement.spacedBy(Space.lg)) {
-                val action = MaterialTheme.typography.labelMedium.copy(fontWeight = FontWeight.SemiBold)
+            val action = MaterialTheme.typography.labelMedium.copy(fontWeight = FontWeight.SemiBold)
+            if (c.failed) Row(Modifier.padding(top = 4.dp), horizontalArrangement = Arrangement.spacedBy(Space.lg), verticalAlignment = Alignment.CenterVertically) {
+                Icon(Icons.Outlined.ErrorOutline, null, Modifier.size(15.dp), tint = MaterialTheme.colorScheme.error)
+                Text("Couldn't post", style = action, color = MaterialTheme.colorScheme.error, modifier = Modifier.offset(x = (-12).dp))
+                Text("Retry", style = action, color = MaterialTheme.colorScheme.primary, modifier = Modifier.clickable(onClick = onRetry))
+                Text("Remove", style = action, color = grey, modifier = Modifier.clickable(onClick = onDiscard))
+            } else if (!c.pending) Row(Modifier.padding(top = 4.dp), horizontalArrangement = Arrangement.spacedBy(Space.lg)) {
                 c.author?.username?.let { u -> Text("Reply", style = action, color = grey, modifier = Modifier.clickable { onReply(u) }) }
+                if (canEdit) Text("Edit", style = action, color = grey, modifier = Modifier.clickable(onClick = onEdit))
                 if (canReport) Text("Report", style = action, color = grey, modifier = Modifier.clickable(onClick = onReport))
                 if (canDelete) Text("Delete", style = action, color = MaterialTheme.colorScheme.error, modifier = Modifier.clickable(onClick = onDelete))
             }
