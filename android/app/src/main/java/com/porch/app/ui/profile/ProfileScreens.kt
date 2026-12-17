@@ -1,5 +1,13 @@
 package com.porch.app.ui.profile
 
+import androidx.compose.ui.text.withStyle
+import androidx.compose.ui.unit.sp
+import androidx.compose.ui.text.font.FontWeight
+import com.porch.app.ui.components.avatarColor
+import com.porch.app.ui.components.ProfileButton
+import androidx.compose.material.icons.outlined.Check
+import androidx.compose.material.icons.outlined.PersonAdd
+import androidx.compose.material.icons.outlined.CalendarMonth
 import android.content.Intent
 import androidx.compose.foundation.layout.heightIn
 import androidx.compose.material.icons.outlined.Flag
@@ -121,7 +129,7 @@ import kotlinx.serialization.json.put
 
 /** Cover photo, picture, name, and buttons: shared by your own profile and others'. */
 @Composable
-private fun ProfileHeader(
+internal fun ProfileHeader(
     p: Profile,
     counts: FollowCounts?,
     activity: SharedActivity?,
@@ -129,23 +137,29 @@ private fun ProfileHeader(
     onOpenProfile: (String) -> Unit,
 ) {
     Column {
-        Box(Modifier.fillMaxWidth().height(190.dp)) {
-            Box(Modifier.fillMaxWidth().height(150.dp).background(MaterialTheme.colorScheme.primaryContainer)) {
+        Box(Modifier.fillMaxWidth().height(176.dp)) {
+            // A cover photo, or a soft wash of the person's colour when there isn't one.
+            val tint = avatarColor(p.displayName)
+            Box(
+                Modifier.fillMaxWidth().height(132.dp)
+                    .background(androidx.compose.ui.graphics.Brush.verticalGradient(listOf(tint.copy(alpha = 0.45f), tint.copy(alpha = 0.12f)))),
+            ) {
                 if (p.coverUrl != null) AsyncImage(p.coverUrl, "Cover photo", contentScale = ContentScale.Crop, modifier = Modifier.fillMaxSize())
             }
-            Avatar(p.avatarUrl, p.displayName, 96.dp,
-                Modifier.align(Alignment.BottomStart).offset(x = Space.lg).border(4.dp, MaterialTheme.colorScheme.surface, CircleShape))
+            Avatar(p.avatarUrl, p.displayName, 88.dp,
+                Modifier.align(Alignment.BottomStart).offset(x = Space.lg).border(4.dp, MaterialTheme.colorScheme.background, CircleShape))
         }
         Column(Modifier.padding(horizontal = Space.lg)) {
+            Spacer(Modifier.height(Space.sm))
             Row(verticalAlignment = Alignment.CenterVertically) {
-                Text(p.displayName, style = MaterialTheme.typography.headlineSmall)
+                Text(p.displayName, style = MaterialTheme.typography.headlineSmall.copy(fontWeight = FontWeight.ExtraBold, letterSpacing = (-0.4).sp))
                 Spacer(Modifier.width(Space.xs))
                 NameBadges(p.verified, p.isBot, 20.dp)
             }
             Text("@${p.username}" + if (p.isPage && p.pageCategory.isNotBlank()) " · ${p.pageCategory}" else "",
-                color = MaterialTheme.colorScheme.onSurfaceVariant)
-            if (p.verified != null) Text(verifiedLabel(p.verified), style = MaterialTheme.typography.labelMedium, color = MaterialTheme.colorScheme.primary)
-            if (p.bio.isNotBlank()) RichText(p.bio, onMention = onOpenProfile, modifier = Modifier.padding(top = Space.sm), style = MaterialTheme.typography.bodyMedium)
+                color = MaterialTheme.colorScheme.onSurfaceVariant, style = MaterialTheme.typography.bodyMedium)
+            if (p.verified != null) Text(verifiedLabel(p.verified), style = MaterialTheme.typography.labelMedium, color = MaterialTheme.colorScheme.onSurfaceVariant)
+            if (p.bio.isNotBlank()) RichText(p.bio, onMention = onOpenProfile, modifier = Modifier.padding(top = Space.sm), style = MaterialTheme.typography.bodyLarge)
             if (activity != null) {
                 AssistChip(
                     onClick = {},
@@ -163,14 +177,35 @@ private fun ProfileHeader(
                     modifier = Modifier.padding(top = Space.sm),
                 )
             }
-            Row(Modifier.padding(vertical = Space.sm), horizontalArrangement = Arrangement.spacedBy(Space.lg)) {
-                Text("${counts?.followers ?: "–"} followers", style = MaterialTheme.typography.labelLarge)
-                Text("${counts?.following ?: "–"} following", style = MaterialTheme.typography.labelLarge)
-                p.createdAt?.let { Text("Joined ${dateText(it)}", style = MaterialTheme.typography.labelLarge, color = MaterialTheme.colorScheme.onSurfaceVariant) }
+            // "128 followers · 56 following": numbers bold, words grey
+            Row(Modifier.padding(top = Space.md, bottom = Space.xs), verticalAlignment = Alignment.CenterVertically) {
+                Stat(counts?.followers, if (counts?.followers == 1L) "follower" else "followers")
+                Text("  ·  ", color = MaterialTheme.colorScheme.onSurfaceVariant)
+                Stat(counts?.following, "following")
+            }
+            p.createdAt?.let {
+                Row(verticalAlignment = Alignment.CenterVertically, modifier = Modifier.padding(bottom = Space.md)) {
+                    Icon(Icons.Outlined.CalendarMonth, null, Modifier.size(15.dp), tint = MaterialTheme.colorScheme.onSurfaceVariant)
+                    Spacer(Modifier.width(6.dp))
+                    Text("Joined ${dateText(it)}", style = MaterialTheme.typography.bodySmall, color = MaterialTheme.colorScheme.onSurfaceVariant)
+                }
             }
             actions()
         }
     }
+}
+
+@Composable
+private fun Stat(n: Long?, label: String) {
+    Text(
+        androidx.compose.ui.text.buildAnnotatedString {
+            withStyle(androidx.compose.ui.text.SpanStyle(fontWeight = FontWeight.Bold, color = MaterialTheme.colorScheme.onSurface)) {
+                append(n?.let { com.porch.app.ui.components.compactCount(it) } ?: "–")
+            }
+            append(" $label")
+        },
+        style = MaterialTheme.typography.bodyMedium, color = MaterialTheme.colorScheme.onSurfaceVariant,
+    )
 }
 
 /** Someone's profile (or your own when it's you). */
@@ -267,31 +302,31 @@ fun ProfileScreen(
                         header = {
                             ProfileHeader(p, counts, activity, onOpenProfile = onOpenProfile, actions = {
                                 if (!isMe && mutuals.isNotEmpty()) MutualLine(mutuals, onOpenProfile)
-                                FlowRow(horizontalArrangement = Arrangement.spacedBy(Space.sm), modifier = Modifier.padding(bottom = Space.md)) {
+                                Row(Modifier.fillMaxWidth().padding(bottom = Space.md), horizontalArrangement = Arrangement.spacedBy(Space.sm)) {
+                                    val w = Modifier.weight(1f)
                                     if (isMe) {
-                                        Button(onClick = onEditProfile) { Text("Edit profile") }
-                                        if (p.verified == null) OutlinedButton(onClick = { onOpenSettings("verification") }) {
-                                            Icon(Icons.Outlined.Verified, null); Spacer(Modifier.width(Space.xs)); Text("Get verified")
-                                        }
+                                        ProfileButton("Edit profile", onEditProfile, w)
+                                        ProfileButton("Share profile", { shareProfile(context, p) }, w)
                                     } else if (blocked) {
-                                        OutlinedButton(onClick = { act { Repo.setBlocked(me.id, p.id, false) } }, enabled = !busy) { Text("Unblock") }
+                                        ProfileButton("Unblock", { act { Repo.setBlocked(me.id, p.id, false) } }, w, enabled = !busy)
                                     } else {
                                         if (!p.isPage && !p.isBot) when (friend) {
-                                            "none" -> Button(onClick = { act { Repo.sendFriendRequest(p.id) } }, enabled = !busy) { Text("Add friend") }
-                                            "requested" -> OutlinedButton(onClick = { act { Repo.removeFriend(p.id) } }, enabled = !busy) { Text("Requested · Cancel") }
+                                            "none" -> ProfileButton("Add friend", { act { Repo.sendFriendRequest(p.id) } }, w, primary = true, enabled = !busy, icon = Icons.Outlined.PersonAdd)
+                                            "requested" -> ProfileButton("Requested", { act { Repo.removeFriend(p.id) } }, w, enabled = !busy)
                                             "incoming" -> {
-                                                Button(onClick = { act { Repo.respondFriendRequest(p.id, true) } }, enabled = !busy) { Text("Accept") }
-                                                OutlinedButton(onClick = { act { Repo.respondFriendRequest(p.id, false) } }, enabled = !busy) { Text("Decline") }
+                                                ProfileButton("Accept", { act { Repo.respondFriendRequest(p.id, true) } }, w, primary = true, enabled = !busy)
+                                                ProfileButton("Decline", { act { Repo.respondFriendRequest(p.id, false) } }, w, enabled = !busy)
                                             }
-                                            "friends" -> OutlinedButton(onClick = { confirmUnfriend = true }, enabled = !busy) { Text("Friends ✓") }
+                                            "friends" -> ProfileButton("Friends", { confirmUnfriend = true }, w, enabled = !busy, icon = Icons.Outlined.Check)
                                         }
-                                        OutlinedButton(onClick = { act { Repo.setFollowing(me.id, p.id, !following) } }, enabled = !busy) {
-                                            Text(if (following) "Following" else "Follow")
-                                        }
-                                        if (!p.isPage) OutlinedButton(onClick = {
-                                            act { onOpenChat(Repo.startDirectChat(p.id)) }
-                                        }, enabled = !busy) { Text("Message") }
+                                        if (friend != "incoming") ProfileButton(if (following) "Following" else "Follow",
+                                            { act { Repo.setFollowing(me.id, p.id, !following) } }, w,
+                                            primary = !following && (p.isPage || p.isBot || friend == "friends"), enabled = !busy)
+                                        if (!p.isPage) ProfileButton("Message", { act { onOpenChat(Repo.startDirectChat(p.id)) } }, w, enabled = !busy)
                                     }
+                                }
+                                if (isMe && p.verified == null) {
+                                    ProfileButton("Get verified", { onOpenSettings("verification") }, Modifier.fillMaxWidth().padding(bottom = Space.md), icon = Icons.Outlined.Verified)
                                 }
                                 if (isMe) ComposePrompt()
                             })
@@ -340,12 +375,14 @@ fun MeScreen(
             val model = viewModel(key = "me-${p.id}") { PostListModel { before -> Repo.profilePosts(p.id, before) } }
             PostList(model, onOpenProfile, onOpenPost, "No posts yet", "Share your first post from the Home tab.", header = {
                 ProfileHeader(p, counts, null, onOpenProfile = onOpenProfile, actions = {
-                    FlowRow(horizontalArrangement = Arrangement.spacedBy(Space.sm), modifier = Modifier.padding(bottom = Space.md)) {
-                        Button(onClick = onEditProfile) { Text("Edit profile") }
-                        OutlinedButton(onClick = onOpenGroups) { Icon(Icons.Outlined.Groups, null); Spacer(Modifier.width(Space.xs)); Text("Groups") }
-                        if (p.verified == null) OutlinedButton(onClick = { onOpenSettings("verification") }) {
-                            Icon(Icons.Outlined.Verified, null); Spacer(Modifier.width(Space.xs)); Text("Get verified")
-                        }
+                    val context = LocalContext.current
+                    Row(Modifier.fillMaxWidth().padding(bottom = Space.sm), horizontalArrangement = Arrangement.spacedBy(Space.sm)) {
+                        ProfileButton("Edit profile", onEditProfile, Modifier.weight(1f))
+                        ProfileButton("Share profile", { shareProfile(context, p) }, Modifier.weight(1f))
+                    }
+                    Row(Modifier.fillMaxWidth().padding(bottom = Space.md), horizontalArrangement = Arrangement.spacedBy(Space.sm)) {
+                        ProfileButton("Groups", onOpenGroups, Modifier.weight(1f), icon = Icons.Outlined.Groups)
+                        if (p.verified == null) ProfileButton("Get verified", { onOpenSettings("verification") }, Modifier.weight(1f), icon = Icons.Outlined.Verified)
                     }
                     ComposePrompt()
                 })

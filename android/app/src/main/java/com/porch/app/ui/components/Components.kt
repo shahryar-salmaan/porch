@@ -1,5 +1,9 @@
 package com.porch.app.ui.components
 
+import androidx.compose.runtime.remember
+import androidx.compose.foundation.layout.PaddingValues
+import androidx.compose.foundation.shape.RoundedCornerShape
+import androidx.compose.ui.graphics.graphicsLayer
 import android.content.Context
 import android.graphics.Bitmap
 import android.graphics.BitmapFactory
@@ -83,6 +87,9 @@ private val avatarColors = listOf(
 )
 
 /** Profile picture, or coloured initials when there is none. */
+/** The colour someone's initials circle uses (also tints their profile when there's no cover). */
+fun avatarColor(name: String): Color = avatarColors[(name.hashCode() and 0x7fffffff) % avatarColors.size]
+
 @Composable
 fun Avatar(url: String?, name: String, size: Dp = 44.dp, modifier: Modifier = Modifier) {
     val initials = name.trim().split(Regex("\\s+")).filter { it.isNotEmpty() }.take(2)
@@ -296,6 +303,27 @@ fun PillButton(text: String, onClick: () -> Unit, primary: Boolean, enabled: Boo
         Button(onClick = onClick, enabled = enabled, modifier = modifier, contentPadding = ButtonDefaults.ContentPadding) { Text(text) }
     } else {
         OutlinedButton(onClick = onClick, enabled = enabled, modifier = modifier) { Text(text) }
+    }
+}
+
+/**
+ * Instagram-style button for profiles: soft corners, equal widths in a row.
+ * [primary] is filled black (or white in dark mode); others are light grey.
+ */
+@Composable
+fun ProfileButton(text: String, onClick: () -> Unit, modifier: Modifier = Modifier, primary: Boolean = false, enabled: Boolean = true, icon: ImageVector? = null) {
+    val src = remember { androidx.compose.foundation.interaction.MutableInteractionSource() }
+    val press = pressedScale(src, 0.96f)
+    Button(
+        onClick = onClick, enabled = enabled, interactionSource = src,
+        modifier = modifier.height(38.dp).graphicsLayer { scaleX = press; scaleY = press },
+        shape = RoundedCornerShape(10.dp),
+        contentPadding = PaddingValues(horizontal = 12.dp),
+        colors = if (primary) ButtonDefaults.buttonColors() else ButtonDefaults.buttonColors(
+            containerColor = MaterialTheme.colorScheme.surfaceContainerHigh, contentColor = MaterialTheme.colorScheme.onSurface),
+    ) {
+        if (icon != null) { Icon(icon, null, Modifier.size(18.dp)); Spacer(Modifier.width(6.dp)) }
+        Text(text, style = MaterialTheme.typography.labelLarge.copy(fontWeight = FontWeight.SemiBold), maxLines = 1)
     }
 }
 

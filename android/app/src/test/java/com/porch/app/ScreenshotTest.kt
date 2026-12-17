@@ -61,6 +61,20 @@ class ScreenshotTest {
         }
     }
 
+    @Test fun profile() = shot("profile") {
+        Column(Modifier.fillMaxWidth()) {
+            com.porch.app.ui.profile.ProfileHeader(
+                Fake.me.copy(createdAt = "2026-01-10T10:00:00Z"), com.porch.app.data.FollowCounts(1284, 56), null,
+                onOpenProfile = {}, actions = {
+                    androidx.compose.foundation.layout.Row(Modifier.fillMaxWidth(), horizontalArrangement = androidx.compose.foundation.layout.Arrangement.spacedBy(8.dp)) {
+                        com.porch.app.ui.components.ProfileButton("Add friend", {}, Modifier.weight(1f), primary = true)
+                        com.porch.app.ui.components.ProfileButton("Follow", {}, Modifier.weight(1f))
+                        com.porch.app.ui.components.ProfileButton("Message", {}, Modifier.weight(1f))
+                    }
+                })
+        }
+    }
+
     @Test fun posts() = shot("posts") {
         Column(Modifier.fillMaxWidth()) { Fake.posts.forEach { PostCard(it, {}, {}, {}) } }
     }
