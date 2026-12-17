@@ -99,9 +99,20 @@ fun PorchTopBar(
     }
 }
 
-/** Plain text title that never wraps onto two lines. */
+/** Title that never wraps onto two lines: long text gets a bit smaller, then "…". */
 @Composable
-fun BarTitle(text: String) = Text(text, maxLines = 1, overflow = TextOverflow.Ellipsis)
+fun BarTitle(text: String) {
+    val style = androidx.compose.material3.LocalTextStyle.current
+    val shrink = when {
+        text.length > 20 -> 0.78f
+        text.length > 14 -> 0.88f
+        else -> 1f
+    }
+    Text(
+        text, maxLines = 1, overflow = TextOverflow.Ellipsis,
+        style = if (shrink < 1f) style.copy(fontSize = style.fontSize * shrink) else style,
+    )
+}
 
 data class NavTab(val key: Any, val label: String, val icon: ImageVector, val selectedIcon: ImageVector, val badge: Int = 0)
 
