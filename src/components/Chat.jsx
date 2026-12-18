@@ -1,3 +1,4 @@
+import { parseNoteReply } from '../lib/notes.js';
 import { Fragment, useCallback, useEffect, useMemo, useRef, useState } from 'react';
 import { useDismiss } from '../lib/useDismiss.js';
 import { supabase } from '../supabase.js';
@@ -83,7 +84,7 @@ export function ChatList() {
             const pic = c.kind === 'group'
               ? { id: null, display_name: c.name, avatar_url: c.avatar_url }
               : { id: c.other_id, display_name: c.other_name, avatar_url: c.other_avatar };
-            const said = c.last_has_audio ? t('voiceMessage') : c.last_has_image && !c.last_body ? t('photo') : (sharedPostId(c.last_body) ? t('sharedAPost') : c.last_body || '');
+            const said = c.last_has_audio ? t('voiceMessage') : c.last_has_image && !c.last_body ? t('photo') : (sharedPostId(c.last_body) ? t('sharedAPost') : parseNoteReply(c.last_body)?.reply || c.last_body || '');
             const preview = said && c.last_sender === me.id && c.last_kind !== 'system' ? `${t('youPrefix')}${said}` : said;
             const unread = Number(c.unread) > 0;
             const muted = isMuted(c.muted_until);
@@ -664,10 +665,13 @@ function chatTimeLabel(iso, t) {
   return d.toLocaleDateString([], { day: 'numeric', month: 'short', year: d.getFullYear() === today.getFullYear() ? undefined : 'numeric' }) + ` ${time}`;
 }
 
-function Message({ m, fromMe, sender, showSender, showAvatar, first, last, replied, repliedSender, members, onAction, reacts, meId, onReact, onRetry, onDiscard, onMediaLoad }) {
+function Message({ m: msg, fromMe, sender, showSender, showAvatar, first, last, replied, repliedSender, members, onAction, reacts, meId, onReact, onRetry, onDiscard, onMediaLoad }) {
   const t = useT();
   const [menu, setMenu] = useState(false);
   const menuRef = useDismiss(menu, useCallback(() => setMenu(false), []));
+  // A reply to a note: the note shows as a small quote above, the reply as the message.
+  const note = !msg.deleted_at && !msg.image_url && !msg.audio_url ? parseNoteReply(msg.body) : null;
+  const m = note ? { ...msg, body: note.reply } : msg;
   const deleted = Boolean(m.deleted_at);
   const myReact = reacts?.find((r) => r.profile_id === meId)?.emoji;
   // group the reactions: 👍 2 ❤️ 1, with who reacted in the tooltip
@@ -682,6 +686,12 @@ function Message({ m, fromMe, sender, showSender, showAvatar, first, last, repli
           <span className="msg-sender">
             {sender ? <a href={`#/u/${encodeURIComponent(sender.username)}`}>{sender.display_name}</a> : t('deletedUser')} <NameBadges profile={sender} />
           </span>
+        )}
+        {note && (
+          <div className="note-quote">
+            <span className="small muted">{fromMe ? t('youRepliedToNote') : t('repliedToYourNote')}</span>
+            <span className="note-quote-pill">{note.note}</span>
+          </div>
         )}
         <div
           className={`bubble ${deleted ? 'deleted' : ''} ${!m.body && m.image_url && !replied ? 'photo-only' : ''} ${!deleted && !replied && sharedPostId(m.body) ? 'post-only' : ''}`}

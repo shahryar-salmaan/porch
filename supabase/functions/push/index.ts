@@ -126,6 +126,12 @@ async function profile(id: string) {
 
 const short = (s: string, n = 140) => (s.length > n ? s.slice(0, n - 1) + "…" : s);
 
+// A reply to a note: "Replied to your note: 🤩" (the note itself is left out).
+function noteReply(body: string): string | null {
+  const g = /^Replied to your note: \u201c[\s\S]*?\u201d\n([\s\S]+)$/.exec(body) ?? /^Re your note "[\s\S]*?": ([\s\S]+)$/.exec(body);
+  return g ? short("Replied to your note: " + g[1]) : null;
+}
+
 // ------------------------------------------------------------------ events
 
 async function onMessage(m: Row) {
@@ -165,7 +171,8 @@ async function onMessage(m: Row) {
       // A message that is only a link to a Porch post is a shared post (the Send button).
       body: /^https?:\/\/\S+\/#\/p\/\d+$/.test(String(m.body ?? "").trim())
         ? "Sent a post"
-        : short(String(m.body ?? "")) || (m.audio_url ? "Sent a voice message" : m.image_url ? "Sent a photo" : ""),
+        : noteReply(String(m.body ?? ""))
+        ?? (short(String(m.body ?? "")) || (m.audio_url ? "Sent a voice message" : m.image_url ? "Sent a photo" : "")),
       event: m.kind === "system" ? "1" : "",
     };
     await Promise.all(phones.map((t) => sendTo(t, data)));

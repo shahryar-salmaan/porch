@@ -421,7 +421,8 @@ const en = {
   deleteNote: 'Delete note',
   share: 'Share',
   replyToNote: 'Reply privately…',
-  noteReplyText: 'Re your note "{note}": {reply}',
+  repliedToYourNote: 'Replied to your note',
+  youRepliedToNote: 'You replied to their note',
   noActiveFriends: 'Friends who are online or share a note show up here.',
   // chat
   chats: 'Chats',

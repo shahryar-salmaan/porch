@@ -1,3 +1,4 @@
+import { writeNoteReply } from '../lib/notes.js';
 import { useCallback, useEffect, useState } from 'react';
 import { supabase } from '../supabase.js';
 import { useApp } from '../lib/live.js';
@@ -186,7 +187,7 @@ function FriendSheet({ profile, note, onClose }) {
             className="row"
             onSubmit={(e) => {
               e.preventDefault();
-              if (reply.trim()) openChat(t('noteReplyText', { note: note.body, reply: reply.trim() }));
+              if (reply.trim()) openChat(writeNoteReply(note.body, reply));
             }}
           >
             <input className="grow" placeholder={t('replyToNote')} value={reply} maxLength={500} onChange={(e) => setReply(e.target.value)} />
