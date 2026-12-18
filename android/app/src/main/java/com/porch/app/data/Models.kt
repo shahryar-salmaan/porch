@@ -248,6 +248,8 @@ data class Message(
     // only on this phone: a message you sent that is still on its way, or didn't go
     @kotlinx.serialization.Transient val sending: Boolean = false,
     @kotlinx.serialization.Transient val failed: Boolean = false,
+    // no internet: it waits on the phone and goes when the connection is back
+    @kotlinx.serialization.Transient val waiting: Boolean = false,
 )
 
 @Serializable
@@ -255,6 +257,8 @@ data class ChatMember(
     @SerialName("profile_id") val profileId: String,
     val role: String = "member",
     @SerialName("last_read_id") val lastReadId: Long = 0,
+    // newest message that reached one of their devices (database update 017)
+    @SerialName("last_delivered_id") val lastDeliveredId: Long = 0,
     val profile: MiniProfile? = null,
     val nickname: String? = null,
     @SerialName("muted_until") val mutedUntil: String? = null,

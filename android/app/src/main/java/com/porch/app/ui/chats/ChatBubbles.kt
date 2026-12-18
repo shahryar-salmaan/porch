@@ -335,6 +335,7 @@ fun MessageBubble(
         }
         val extra = listOfNotNull(
             if (m.sending) "Sending…" else null,
+            if (m.waiting) "Waiting for internet · sends by itself" else null,
             if (showTime) chatTimeLabel(m.createdAt) else null,
             if (m.editedAt != null && !deleted) "Edited" else null,
             footer,

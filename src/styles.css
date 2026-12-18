@@ -1283,3 +1283,4 @@ a:focus-visible, button:focus-visible { outline: 2px solid var(--accent); outlin
 .crop-zoom { display: flex; align-items: center; gap: 10px; width: 100%; max-width: 300px; }
 .crop-zoom input { flex: 1; accent-color: var(--accent); }
 .crop-actions { justify-content: flex-end; width: 100%; }
+.msg-delivery { text-align: right; font-size: 11.5px; color: var(--muted); margin: 1px 4px 4px; }

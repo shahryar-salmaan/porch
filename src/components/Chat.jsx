@@ -46,6 +46,8 @@ export function ChatList() {
   const { me } = useApp();
   useEffect(() => {
     supabase.rpc('my_chats').then(({ data }) => setChats(data || []));
+    // "Delivered": your messages reached this browser (quietly skipped before update 017)
+    supabase.rpc('mark_delivered').then(() => {});
   }, [chatVersion, reload]);
 
   async function openDirect(person) {
@@ -251,7 +253,9 @@ export function ChatView({ chatId }) {
 
   const loadMembers = useCallback(async () => {
     const base = `role, last_read_id, profile:profiles(${PROFILE_FIELDS})`;
-    let { data, error } = await supabase.from('chat_members').select(`${base}, nickname, muted_until, cleared_id`).eq('chat_id', chatId);
+    let { data, error } = await supabase.from('chat_members').select(`${base}, nickname, muted_until, cleared_id, last_delivered_id`).eq('chat_id', chatId);
+    // before update 017 (no "last_delivered_id"), then before 005
+    if (error) ({ data, error } = await supabase.from('chat_members').select(`${base}, nickname, muted_until, cleared_id`).eq('chat_id', chatId));
     if (error) ({ data } = await supabase.from('chat_members').select(base).eq('chat_id', chatId));
     // A nickname replaces the shown name everywhere in this chat.
     setMembers(
@@ -522,6 +526,10 @@ export function ChatView({ chatId }) {
     const seen = [...messages].reverse().find((x) => x.id <= m.last_read_id);
     if (seen) (seenAt[seen.id] ||= []).push(m.profile);
   }
+  // Under your newest message until someone has seen it: Sent, then Delivered (like Messenger).
+  const myLast = [...messages].reverse().find((x) => x.sender_id === me.id && x.id > 0 && !x.sending && !x.failed);
+  const myLastState = !myLast || others.some((o) => (o.last_read_id || 0) >= myLast.id) ? null
+    : others.some((o) => (o.last_delivered_id || 0) >= myLast.id) ? t('delivered') : t('sent');
   const typingNames = Object.keys(typing)
     .map((id) => memberById[id]?.profile.display_name)
     .filter(Boolean);
@@ -608,6 +616,7 @@ export function ChatView({ chatId }) {
                 onDiscard={() => setOutbox((list) => list.filter((x) => x.id !== m.id))}
                 onMediaLoad={onMediaLoad}
               />
+              {myLastState && m.id === myLast.id && <div className="msg-delivery">{myLastState}</div>}
               {seenAt[m.id] && (
                 <div className={`seen-by ${fromMe ? 'mine' : ''}`}>
                   {seenAt[m.id].map((p) => (

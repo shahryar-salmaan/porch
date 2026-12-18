@@ -14,6 +14,13 @@ import java.io.IOException
  * never to the screen.
  */
 object Errors {
+    /** True when it failed only because there's no internet (worth trying again later). */
+    fun isOffline(t: Throwable): Boolean {
+        val raw = (t.message ?: "").lowercase()
+        return t is HttpRequestException || t is IOException || t.cause is IOException ||
+            raw.contains("unable to resolve host") || raw.contains("timeout") || raw.contains("failed to connect")
+    }
+
     fun message(t: Throwable): String {
         if (t is CancellationException) return ""
         Log.w("Porch", "error shown to user", t)

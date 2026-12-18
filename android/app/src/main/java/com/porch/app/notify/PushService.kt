@@ -29,7 +29,13 @@ class PushService : FirebaseMessagingService() {
         val d = message.data
         // A new message: any open chat (in the app or a chat head) fetches it now,
         // even if the live connection is a moment behind.
-        if (d["type"] == "message") com.porch.app.data.AppState.bumpChats()
+        if (d["type"] == "message") {
+            com.porch.app.data.AppState.bumpChats()
+            // "Delivered": tell the sender it reached this phone (needs the saved sign-in; quietly skips if not)
+            kotlinx.coroutines.CoroutineScope(kotlinx.coroutines.Dispatchers.IO).launch {
+                if (com.porch.app.data.Backend.ensureSession(waitMillis = 3000)) com.porch.app.data.Repo.markDelivered()
+            }
+        }
         when (d["type"]) {
             "message" -> Notifier.showMessage(
                 applicationContext,

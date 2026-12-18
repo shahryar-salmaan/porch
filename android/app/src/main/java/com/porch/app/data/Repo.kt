@@ -658,10 +658,17 @@ object Repo {
 
     /** Members with nicknames and mute (falls back to the old columns until migration 005 is run). */
     suspend fun chatMembers(chatId: String): List<ChatMember> = runCatching {
+        db.from("chat_members").select(Columns.raw("profile_id, role, last_read_id, last_delivered_id, nickname, muted_until, cleared_id, profile:profiles!chat_members_profile_id_fkey($MINI)")) {
+            filter { eq("chat_id", chatId) }
+        }.decodeList<ChatMember>()
+    }.recoverCatching {
+        if (Errors.isOffline(it)) throw it
+        // before database update 017 there is no "last_delivered_id"
         db.from("chat_members").select(Columns.raw("profile_id, role, last_read_id, nickname, muted_until, cleared_id, profile:profiles!chat_members_profile_id_fkey($MINI)")) {
             filter { eq("chat_id", chatId) }
         }.decodeList<ChatMember>()
     }.getOrElse {
+        if (Errors.isOffline(it)) throw it
         db.from("chat_members").select(Columns.raw("profile_id, role, last_read_id, profile:profiles!chat_members_profile_id_fkey($MINI)")) {
             filter { eq("chat_id", chatId) }
         }.decodeList()
@@ -737,6 +744,11 @@ object Repo {
 
     suspend fun deleteMessage(id: Long) {
         db.from("messages").update(buildJsonObject { put("deleted_at", java.time.Instant.now().toString()) }) { filter { eq("id", id) } }
+    }
+
+    /** "Your messages reached my device": quietly does nothing before database update 017 or offline. */
+    suspend fun markDelivered() {
+        runCatching { db.rpc("mark_delivered") }
     }
 
     suspend fun markChatRead(chatId: String, me: String, lastId: Long) {
