@@ -27,6 +27,9 @@ class PushService : FirebaseMessagingService() {
 
     override fun onMessageReceived(message: RemoteMessage) {
         val d = message.data
+        // A new message: any open chat (in the app or a chat head) fetches it now,
+        // even if the live connection is a moment behind.
+        if (d["type"] == "message") com.porch.app.data.AppState.bumpChats()
         when (d["type"]) {
             "message" -> Notifier.showMessage(
                 applicationContext,

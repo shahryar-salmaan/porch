@@ -215,6 +215,7 @@ fun MainScreen() {
     androidx.lifecycle.compose.LifecycleEventEffect(androidx.lifecycle.Lifecycle.Event.ON_RESUME) {
         if (com.porch.app.ui.components.Setup.finishPending(context)) AppState.toast("Chat heads are on")
         AppState.recheck()
+        AppState.bumpChats()   // catch up on messages that came while away
     }
     LaunchedEffect(Unit) { AppState.quoteRequests.collect { nav.navigate(ComposeRoute(quoteOf = it)) } }
     LaunchedEffect(Unit) { AppState.composeRequests.collect { nav.navigate(ComposeRoute()) } }

@@ -17,6 +17,8 @@ import kotlinx.coroutines.flow.MutableSharedFlow
 import kotlinx.coroutines.flow.MutableStateFlow
 import kotlinx.coroutines.flow.StateFlow
 import kotlinx.coroutines.flow.asStateFlow
+import kotlinx.coroutines.delay
+import kotlinx.coroutines.flow.conflate
 import kotlinx.coroutines.flow.debounce
 import kotlinx.coroutines.flow.launchIn
 import kotlinx.coroutines.flow.merge
@@ -220,10 +222,12 @@ object AppState {
             channel.postgresChangeFlow<PostgresAction>(schema = "public") { table = "message_reactions" },
         )
         liveJob = scope.launch {
-            general.debounce(500).onEach { bump(); refreshCounters() }.launchIn(this)
+            // Act on the first change straight away, then at most twice a second. (Waiting for a
+            // quiet moment instead could hold a new message back while a chat stays busy.)
+            general.conflate().onEach { bump(); refreshCounters(); delay(500) }.launchIn(this)
             channel.postgresChangeFlow<PostgresAction.Insert>(schema = "public") { table = "posts" }
                 .debounce(800).onEach { newPosts.value++ }.launchIn(this)
-            chats.debounce(250).onEach { bumpChats(); refreshCounters() }.launchIn(this)
+            chats.conflate().onEach { bumpChats(); refreshCounters(); delay(250) }.launchIn(this)
             runCatching { channel.subscribe() }.onFailure { Log.w("Porch", "live updates unavailable", it) }
             // While Porch is on screen, tell friends you're around (every 25 seconds, like the website).
             launch {

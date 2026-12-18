@@ -422,56 +422,30 @@ fun ChatScreen(chatId: String, onBack: () -> Unit, onOpenProfile: (String) -> Un
         }
     }
 
-    // Open on the newest message, straight away (no animation), before anything else
-    // may move the list. Until then, older messages are not fetched: that used to
-    // cancel the jump and leave long chats showing their oldest messages.
+    // The list is drawn from the bottom (newest first, like Messenger): it opens on the
+    // newest message by itself, and the keyboard, new messages and photos that load late
+    // push older messages up instead of moving what you are reading.
     var settled by remember(chatId) { mutableStateOf(false) }
-    LaunchedEffect(chatId, messages.isNotEmpty(), loaded) {
-        if (settled) return@LaunchedEffect
-        if (messages.isNotEmpty()) {
-            listState.scrollToItem(shown.size)
-            kotlinx.coroutines.delay(50)
-            listState.scrollToItem((listState.layoutInfo.totalItemsCount - 1).coerceAtLeast(0))
-            settled = true
-        } else if (loaded) settled = true
-    }
-    // Photos load after the jump and make the list taller: keep following the newest
-    // message for a few seconds, until the person touches the list.
-    LaunchedEffect(settled) {
-        if (!settled) return@LaunchedEffect
-        var touched = false
-        val watch = launch {
-            listState.interactionSource.interactions.collect { if (it is androidx.compose.foundation.interaction.DragInteraction.Start) touched = true }
-        }
-        val until = System.currentTimeMillis() + 4000
-        while (!touched && System.currentTimeMillis() < until) {
-            delay(250)
-            if (!touched && listState.canScrollForward) listState.scrollToItem((listState.layoutInfo.totalItemsCount - 1).coerceAtLeast(0), Int.MAX_VALUE)
-        }
-        watch.cancel()
-    }
+    LaunchedEffect(chatId, messages.isNotEmpty(), loaded) { if (messages.isNotEmpty() || loaded) settled = true }
     // Scroll to the newest message when one arrives and the person is near the bottom.
     LaunchedEffect(messages.lastOrNull()?.id) {
         if (settled && messages.isNotEmpty()) {
-            val atBottom = listState.layoutInfo.visibleItemsInfo.lastOrNull()?.index?.let { it >= listState.layoutInfo.totalItemsCount - 3 } ?: true
-            if (atBottom || messages.last().senderId == me.id) listState.animateScrollToItem(messages.size)
+            val atBottom = listState.firstVisibleItemIndex <= 2
+            if (atBottom || messages.last().senderId == me.id) listState.animateScrollToItem(0)
         }
     }
     // Load older messages when scrolled to the top.
-    val atTop by remember(listState) { derivedStateOf { listState.firstVisibleItemIndex == 0 } }
+    val atTop by remember(listState) {
+        derivedStateOf { (listState.layoutInfo.visibleItemsInfo.lastOrNull()?.index ?: 0) >= listState.layoutInfo.totalItemsCount - 1 }
+    }
     LaunchedEffect(atTop, loaded, settled, olderDone, messages.firstOrNull()?.id) {
         if (loaded && settled && !olderDone && !loadingOlder && atTop && messages.isNotEmpty()) {
             loadingOlder = true
             attempt { Repo.messages(chatId, beforeId = messages.first().id) }
                 .onSuccess { older ->
                     olderDone = older.size < 40
-                    // keep the message you were reading in the same place
-                    val idx = listState.firstVisibleItemIndex
-                    val off = listState.firstVisibleItemScrollOffset
-                    val before = messages.size
+                    // older messages go on top; what you are reading stays put
                     merge(older)
-                    val added = messages.size - before
-                    if (added > 0) listState.scrollToItem(idx + added, off)
                 }
             loadingOlder = false
         }
@@ -519,7 +493,7 @@ fun ChatScreen(chatId: String, onBack: () -> Unit, onOpenProfile: (String) -> Un
     fun queue(o: Outgoing) {
         outbox.add(o)
         replyTo = null
-        scope.launch { kotlinx.coroutines.delay(30); listState.animateScrollToItem((listState.layoutInfo.totalItemsCount - 1).coerceAtLeast(0)) }
+        scope.launch { kotlinx.coroutines.delay(30); listState.animateScrollToItem(0) }
         deliver(o)
     }
 
@@ -555,24 +529,13 @@ fun ChatScreen(chatId: String, onBack: () -> Unit, onOpenProfile: (String) -> Un
     LaunchedEffect(text.text) { if (text.text.isNotBlank() && editing == null) typingState.ping(me.id) }
     LaunchedEffect(shown.lastOrNull()?.id) { shown.lastOrNull()?.senderId?.let { typingState.who.remove(it) } }
 
-    // When the keyboard opens or closes, stay on the newest message if you were there.
-    val imeOpen = androidx.compose.foundation.layout.WindowInsets.isImeVisible
     val nearEnd by remember {
         derivedStateOf {
-            val info = listState.layoutInfo
-            (info.visibleItemsInfo.lastOrNull()?.index ?: 0) >= info.totalItemsCount - 2
+            listState.firstVisibleItemIndex <= 1
         }
     }
-    var wasNearEnd by remember { mutableStateOf(true) }
-    LaunchedEffect(nearEnd) { if (!imeOpen) wasNearEnd = nearEnd }
     LaunchedEffect(typers.isNotEmpty()) {
-        if (typers.isNotEmpty() && nearEnd) listState.animateScrollToItem((listState.layoutInfo.totalItemsCount - 1).coerceAtLeast(0))
-    }
-    LaunchedEffect(imeOpen) {
-        if (wasNearEnd && shown.isNotEmpty()) {
-            kotlinx.coroutines.delay(60)
-            listState.scrollToItem((listState.layoutInfo.totalItemsCount - 1).coerceAtLeast(0))
-        }
+        if (typers.isNotEmpty() && nearEnd) listState.animateScrollToItem(0)
     }
 
     Scaffold(
@@ -635,17 +598,22 @@ fun ChatScreen(chatId: String, onBack: () -> Unit, onOpenProfile: (String) -> Un
                 !loaded && messages.isEmpty() -> ChatSkeleton(Modifier.weight(1f).fillMaxWidth())
                 else -> {
                     Box(Modifier.weight(1f).fillMaxWidth()) {
-                    LazyColumn(state = listState, modifier = Modifier.fillMaxSize(),
+                    LazyColumn(state = listState, modifier = Modifier.fillMaxSize(), reverseLayout = true,
                         contentPadding = PaddingValues(horizontal = Space.md, vertical = Space.sm),
-                        verticalArrangement = Arrangement.spacedBy(2.dp)) {
-                        item { if (loadingOlder) SmallLoading() else if (shown.isEmpty()) EmptyState(Icons.Outlined.ChatBubbleOutline, "No messages yet", "Say hello!") }
+                        verticalArrangement = Arrangement.spacedBy(2.dp, Alignment.Bottom)) {
+                        // Drawn from the bottom: the first item here is the lowest on screen.
+                        if (typers.isNotEmpty()) item(key = "typing") {
+                            val p = members.firstOrNull { it.profileId == typers.first() }?.profile
+                            TypingBubble(p?.avatarUrl ?: avatarUrl, nameOf(typers.first()) ?: "Someone", Modifier.animateItem())
+                        }
                         // Seen: each other person's picture under the newest message they have read (like the website).
                         val seenAt = members.filter { it.profileId != me.id && it.lastReadId > 0 }.mapNotNull { mem ->
                             shown.lastOrNull { it.id in 1..mem.lastReadId }?.let { it.id to mem }
                         }.groupBy({ it.first }, { it.second })
-                        itemsIndexed(shown, key = { _, m -> m.id }) { idx, m ->
-                            val prev = shown.getOrNull(idx - 1)
-                            val next = shown.getOrNull(idx + 1)
+                        itemsIndexed(shown.asReversed(), key = { _, m -> m.id }) { idx, m ->
+                            val at = shown.lastIndex - idx   // its place from the oldest
+                            val prev = shown.getOrNull(at - 1)
+                            val next = shown.getOrNull(at + 1)
                             Column(Modifier.animateItem()) {
                                 val timeLine = needsTimeLine(prev, m)
                                 if (timeLine) ChatTimeLine(m.createdAt)
@@ -680,10 +648,7 @@ fun ChatScreen(chatId: String, onBack: () -> Unit, onOpenProfile: (String) -> Un
                                 }
                             }
                         }
-                        if (typers.isNotEmpty()) item(key = "typing") {
-                            val p = members.firstOrNull { it.profileId == typers.first() }?.profile
-                            TypingBubble(p?.avatarUrl ?: avatarUrl, nameOf(typers.first()) ?: "Someone", Modifier.animateItem())
-                        }
+                        item(key = "top") { if (loadingOlder) SmallLoading() else if (shown.isEmpty()) EmptyState(Icons.Outlined.ChatBubbleOutline, "No messages yet", "Say hello!") }
                     }
                     // Scrolled up to read older messages: a round button back to the newest.
                     androidx.compose.animation.AnimatedVisibility(
@@ -693,7 +658,7 @@ fun ChatScreen(chatId: String, onBack: () -> Unit, onOpenProfile: (String) -> Un
                         modifier = Modifier.align(Alignment.BottomEnd).padding(Space.md),
                     ) {
                         Surface(
-                            onClick = { scope.launch { listState.animateScrollToItem((listState.layoutInfo.totalItemsCount - 1).coerceAtLeast(0)) } },
+                            onClick = { scope.launch { listState.animateScrollToItem(0) } },
                             shape = CircleShape, color = MaterialTheme.colorScheme.surfaceContainerHighest, shadowElevation = 4.dp,
                             modifier = Modifier.size(40.dp),
                         ) {
