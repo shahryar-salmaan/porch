@@ -854,6 +854,19 @@ private fun AboutSection() {
     }
     Spacer(Modifier.height(Space.lg))
     Note("Porch only installs updates when you choose to. Downloads open in your browser, and Android asks before installing.")
+    Spacer(Modifier.height(Space.lg))
+    SectionTitle("Legal")
+    androidx.compose.foundation.layout.Box(Modifier.padding(horizontal = Space.lg)) { SettingsGroup {
+        fun open(page: String) {
+            runCatching {
+                context.startActivity(android.content.Intent(android.content.Intent.ACTION_VIEW,
+                    android.net.Uri.parse(BuildConfig.SITE_URL.trimEnd('/') + "/#/" + page)))
+            }.onFailure { AppState.toast("Couldn't open your browser.") }
+        }
+        SettingsRow(Icons.Outlined.Info, androidx.compose.ui.graphics.Color(0xFF8E8E93), "Terms of Service", "The rules for using Porch") { open("terms") }
+        HorizontalDivider(Modifier.padding(start = 60.dp), thickness = 0.5.dp, color = MaterialTheme.colorScheme.outlineVariant)
+        SettingsRow(Icons.Outlined.Lock, androidx.compose.ui.graphics.Color(0xFF34C759), "Privacy Policy", "What we keep and why") { open("privacy") }
+    } }
     update?.let { UpdateDialog(it, onDismiss = { update = null }) }
 }
 
