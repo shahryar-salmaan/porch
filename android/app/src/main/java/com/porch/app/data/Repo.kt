@@ -10,6 +10,9 @@ import io.github.jan.supabase.postgrest.query.Order
 import io.github.jan.supabase.storage.storage
 import io.ktor.http.ContentType
 import kotlinx.serialization.json.JsonObject
+import kotlinx.serialization.json.JsonArray
+import kotlinx.coroutines.coroutineScope
+import kotlinx.coroutines.async
 import kotlinx.serialization.json.buildJsonObject
 import kotlinx.serialization.json.put
 import kotlinx.serialization.json.putJsonArray
@@ -351,6 +354,31 @@ object Repo {
 
     suspend fun modRemoveComment(id: Long, reason: String = "") {
         db.rpc("mod_remove_comment", buildJsonObject { put("p_comment", id); put("p_reason", reason) })
+    }
+
+    /** Everything your profiles posted, liked, commented and sent, as JSON (same file as the website's Download my data). */
+    suspend fun exportMyData(accountId: String, email: String, profileIds: List<String>): String = coroutineScope {
+        suspend fun rows(table: String, column: String?, cols: String = "*") =
+            db.from(table).select(Columns.raw(cols)) { if (column != null) filter { isIn(column, profileIds) } }.decodeList<JsonObject>()
+        val profiles = async { rows("profiles", "id") }
+        val posts = async { rows("posts", "author_id") }
+        val comments = async { rows("comments", "author_id") }
+        val likes = async { rows("likes", "user_id") }
+        val reposts = async { rows("reposts", "profile_id") }
+        val messages = async { rows("messages", "sender_id", "id, chat_id, sender_id, body, image_url, created_at") }
+        val friendships = async { rows("friendships", null) }
+        val data = buildJsonObject {
+            put("exported_at", java.time.Instant.now().toString())
+            put("account", buildJsonObject { put("id", accountId); put("email", email) })
+            put("profiles", JsonArray(profiles.await()))
+            put("posts", JsonArray(posts.await()))
+            put("comments", JsonArray(comments.await()))
+            put("likes", JsonArray(likes.await()))
+            put("reposts", JsonArray(reposts.await()))
+            put("messages_sent", JsonArray(messages.await()))
+            put("friendships", JsonArray(friendships.await()))
+        }
+        kotlinx.serialization.json.Json { prettyPrint = true }.encodeToString(JsonObject.serializer(), data)
     }
 
     suspend fun deleteComment(id: Long) {

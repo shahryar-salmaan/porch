@@ -261,6 +261,27 @@ private fun AccountSection() {
         })
         note?.let { Text(it) }
     }
+    SectionTitle("Your data")
+    Note("Download everything your profiles posted, liked, commented and sent, as one file.")
+    var exporting by remember { mutableStateOf(false) }
+    val saveFile = androidx.activity.compose.rememberLauncherForActivityResult(
+        androidx.activity.result.contract.ActivityResultContracts.CreateDocument("application/json")
+    ) { uri ->
+        if (uri == null) return@rememberLauncherForActivityResult
+        exporting = true
+        scope.launch {
+            attempt {
+                val text = Repo.exportMyData(me.accountId, Repo.currentEmail(), me.profiles.map { it.id })
+                kotlinx.coroutines.withContext(kotlinx.coroutines.Dispatchers.IO) {
+                    context.contentResolver.openOutputStream(uri)?.use { it.write(text.toByteArray()) } ?: error("no file")
+                }
+            }.onSuccess { AppState.toast("Your data is saved") }.onFailure { AppState.toast("Couldn't save your data. Please try again.") }
+            exporting = false
+        }
+    }
+    BusyButton("Download my data", exporting, modifier = Modifier.padding(horizontal = Space.lg), onClick = {
+        saveFile.launch("porch-data-${java.time.LocalDate.now()}.json")
+    })
     SectionTitle("Sign out")
     ListItem(headlineContent = { Text("Sign out of this phone") }, modifier = Modifier.clickable { AppState.signOut { PushTokens.unregister(context) } })
     me.ban?.let {
