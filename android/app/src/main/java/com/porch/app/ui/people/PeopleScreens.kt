@@ -509,8 +509,31 @@ fun NotificationItem(n: NotificationRow, modifier: Modifier, onClick: () -> Unit
                     com.porch.app.ui.components.ProfileButton("Decline", { onFollowRequest(false) })
                 }
             }
+            // Someone named you as their partner: confirm it (shows on both profiles) or not.
+            if (n.kind == "relationship" && n.actor != null) PartnerAsk(n.actor.id)
         }
         if (!n.read) Box(Modifier.padding(start = Space.sm, top = 18.dp).size(8.dp).background(com.porch.app.ui.theme.UnreadBlue, CircleShape))
+    }
+}
+
+@Composable
+private fun PartnerAsk(fromId: String) {
+    val me = AppState.me ?: return
+    var request by remember(fromId) { mutableStateOf<Long?>(null) }
+    val scope = rememberCoroutineScope()
+    LaunchedEffect(fromId) { request = runCatching { Repo.partnerAskFrom(fromId, me.id) }.getOrNull() }
+    val id = request ?: return
+    fun answer(yes: Boolean) {
+        request = null
+        scope.launch {
+            attempt { Repo.answerPartnerAsk(id, yes) }
+                .onSuccess { AppState.toast(if (yes) "Confirmed. It shows on both profiles." else "Declined"); AppState.bump() }
+                .onFailure { AppState.toast(Errors.message(it)) }
+        }
+    }
+    Row(horizontalArrangement = Arrangement.spacedBy(Space.sm), modifier = Modifier.padding(top = Space.sm)) {
+        com.porch.app.ui.components.ProfileButton("Confirm", { answer(true) }, primary = true)
+        com.porch.app.ui.components.ProfileButton("Decline", { answer(false) })
     }
 }
 

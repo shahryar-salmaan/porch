@@ -786,6 +786,51 @@ object Repo {
 
     suspend fun myPages(): List<MyPage> = rpcList("my_pages")
 
+    // ---------------------------------------------------------------- About details
+
+    suspend fun profileDetails(id: String): ProfileDetails? =
+        db.from("profile_details").select { filter { eq("profile_id", id) } }.decodeList<ProfileDetails>().firstOrNull()
+
+    suspend fun saveProfileDetails(d: ProfileDetails, exists: Boolean) {
+        val row = buildJsonObject {
+            put("visibility", d.visibility)
+            put("current_city", d.currentCity); put("hometown", d.hometown)
+            putJsonArray("places") { d.places.forEach { add(it) } }
+            put("work", d.work); put("education", d.education)
+            putJsonArray("hobbies") { d.hobbies.forEach { add(it) } }
+            put("website", d.website)
+            put("birthday", d.birthday?.let { JsonPrimitive(it) } ?: JsonNull)
+            put("relationship_status", d.relationshipStatus?.let { JsonPrimitive(it) } ?: JsonNull)
+        }
+        if (exists) db.from("profile_details").update(row) { filter { eq("profile_id", d.profileId) } }
+        else db.from("profile_details").insert(JsonObject(row + ("profile_id" to JsonPrimitive(d.profileId))))
+    }
+
+    suspend fun myRelationshipRequest(me: String): RelationshipRequest? =
+        db.from("relationship_requests").select(Columns.raw("id, to_profile, to:profiles!relationship_requests_to_profile_fkey(display_name)")) {
+            filter { eq("from_profile", me) }
+        }.decodeList<RelationshipRequest>().firstOrNull()
+
+    /** Asks a friend to confirm they're your partner (replaces any earlier ask). */
+    suspend fun askPartner(me: String, partner: String) {
+        db.from("relationship_requests").delete { filter { eq("from_profile", me) } }
+        db.from("relationship_requests").insert(buildJsonObject { put("from_profile", me); put("to_profile", partner) })
+    }
+
+    suspend fun cancelPartnerAsk(me: String) { db.from("relationship_requests").delete { filter { eq("from_profile", me) } } }
+
+    suspend fun endRelationship() { db.rpc("end_relationship") }
+
+    /** Someone named you as their partner: the request waiting for your answer, if any. */
+    suspend fun partnerAskFrom(from: String, me: String): Long? =
+        db.from("relationship_requests").select(Columns.raw("id")) { filter { eq("from_profile", from); eq("to_profile", me) } }
+            .decodeList<IdOnly>().firstOrNull()?.id
+
+    suspend fun answerPartnerAsk(id: Long, yes: Boolean) {
+        if (yes) db.rpc("confirm_relationship", buildJsonObject { put("p_request", id) })
+        else db.from("relationship_requests").delete { filter { eq("id", id) } }
+    }
+
     suspend fun pageAdmins(page: String): List<PageAdminInfo> = rpcList("page_admin_list", buildJsonObject { put("p_page", page) })
 
     /** Adds a friend as an admin of a page, by their username. */

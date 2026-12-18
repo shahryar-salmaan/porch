@@ -268,6 +268,33 @@ data class Community(
     @SerialName("created_at") val createdAt: String? = null,
 )
 
+/** A profile's About details (city, work, relationship…). Who sees them is decided by the database. */
+@Serializable
+data class ProfileDetails(
+    @SerialName("profile_id") val profileId: String,
+    val visibility: String = "friends",
+    @SerialName("current_city") val currentCity: String = "",
+    val hometown: String = "",
+    val places: List<String> = emptyList(),
+    val work: String = "",
+    val education: String = "",
+    val hobbies: List<String> = emptyList(),
+    val website: String = "",
+    val birthday: String? = null,
+    @SerialName("relationship_status") val relationshipStatus: String? = null,
+    val partner: String? = null,
+)
+
+@Serializable
+data class RelationshipRequest(
+    val id: Long,
+    @SerialName("to_profile") val toProfile: String,
+    val to: MiniName? = null,
+)
+
+@Serializable
+data class MiniName(@SerialName("display_name") val displayName: String = "")
+
 @Serializable
 data class GroupMember(
     val role: String = "member",

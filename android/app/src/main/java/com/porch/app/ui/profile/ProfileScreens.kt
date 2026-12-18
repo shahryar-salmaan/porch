@@ -435,6 +435,7 @@ fun ProfileScreen(
                                 if (isMe && p.id == me.id && p.verified == null) {
                                     ProfileButton("Get verified", { onOpenSettings("verification") }, Modifier.fillMaxWidth().padding(bottom = Space.md), icon = Icons.Outlined.Verified)
                                 }
+                                if (canSee && !blocked && !p.isPage) AboutCard(p.id, onOpenProfile)
                                 if (p.id == me.id) ComposePrompt()
                             })
                         })
@@ -667,6 +668,8 @@ fun EditProfileScreen(onBack: () -> Unit) {
                     Text(error.orEmpty(), color = MaterialTheme.colorScheme.error)
                 }
             }
+            // City, work, relationship…: saved on their own, like the website.
+            if (!p.isPage) AboutEditor()
         }
     }
     if (askDiscard) androidx.compose.material3.AlertDialog(
