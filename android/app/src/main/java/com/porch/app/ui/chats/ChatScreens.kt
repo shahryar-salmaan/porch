@@ -85,6 +85,7 @@ import androidx.compose.material3.pulltorefresh.PullToRefreshBox
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.DisposableEffect
 import androidx.compose.runtime.LaunchedEffect
+import androidx.compose.runtime.snapshotFlow
 import androidx.compose.runtime.collectAsState
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableStateListOf
@@ -427,12 +428,13 @@ fun ChatScreen(chatId: String, onBack: () -> Unit, onOpenProfile: (String) -> Un
     // push older messages up instead of moving what you are reading.
     var settled by remember(chatId) { mutableStateOf(false) }
     LaunchedEffect(chatId, messages.isNotEmpty(), loaded) { if (messages.isNotEmpty() || loaded) settled = true }
-    // Scroll to the newest message when one arrives and the person is near the bottom.
-    LaunchedEffect(messages.lastOrNull()?.id) {
-        if (settled && messages.isNotEmpty()) {
-            val atBottom = listState.firstVisibleItemIndex <= 2
-            if (atBottom || messages.last().senderId == me.id) listState.animateScrollToItem(0)
-        }
+    // Are you reading the newest messages? Only your own scrolling changes this. (Index alone
+    // can't tell: when new messages arrive the list keeps the message you saw in place, so
+    // it moves up by one for each new message, even though you never scrolled.)
+    var stick by remember(chatId) { mutableStateOf(true) }
+    LaunchedEffect(listState) {
+        snapshotFlow { listState.isScrollInProgress to (listState.firstVisibleItemIndex == 0 && listState.firstVisibleItemScrollOffset < 48) }
+            .collect { (scrolling, bottom) -> if (scrolling) stick = bottom }
     }
     // Load older messages when scrolled to the top.
     val atTop by remember(listState) {
@@ -534,8 +536,14 @@ fun ChatScreen(chatId: String, onBack: () -> Unit, onOpenProfile: (String) -> Un
             listState.firstVisibleItemIndex <= 1
         }
     }
-    LaunchedEffect(typers.isNotEmpty()) {
-        if (typers.isNotEmpty() && nearEnd) listState.animateScrollToItem(0)
+    // Something new at the bottom (fresh messages after the saved copy, a new message, someone
+    // typing): if you were reading the newest, follow it; your own messages always do.
+    LaunchedEffect(shown.lastOrNull()?.id, typers.isNotEmpty(), loaded) {
+        val last = shown.lastOrNull() ?: return@LaunchedEffect
+        if (stick || last.senderId == me.id) {
+            if (listState.firstVisibleItemIndex > 6 || !settled) listState.scrollToItem(0) else listState.animateScrollToItem(0)
+            stick = true
+        }
     }
 
     Scaffold(
