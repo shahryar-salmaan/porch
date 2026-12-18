@@ -61,6 +61,23 @@ object Notifier {
 
     data class ChatLine(val text: String, val time: Long, val senderId: String?, val senderName: String, val avatar: Bitmap?)
 
+    /**
+     * After an update, forget the chat shortcuts older versions made: Android keeps their
+     * pictures (an old logo, for example) until they're replaced. New messages make fresh ones.
+     */
+    fun refreshShortcutsAfterUpdate(context: Context) {
+        val prefs = context.getSharedPreferences("shortcuts", Context.MODE_PRIVATE)
+        val version = com.porch.app.BuildConfig.VERSION_CODE
+        if (prefs.getInt("version", -1) == version) return
+        runCatching {
+            val flags = ShortcutManagerCompat.FLAG_MATCH_DYNAMIC or ShortcutManagerCompat.FLAG_MATCH_CACHED
+            val ids = ShortcutManagerCompat.getShortcuts(context, flags).map { it.id }
+            ShortcutManagerCompat.removeAllDynamicShortcuts(context)
+            if (ids.isNotEmpty()) ShortcutManagerCompat.removeLongLivedShortcuts(context, ids)
+        }
+        prefs.edit().putInt("version", version).apply()
+    }
+
     fun createChannels(context: Context) {
         if (Build.VERSION.SDK_INT < 26) return
         val nm = context.getSystemService(NotificationManager::class.java)
