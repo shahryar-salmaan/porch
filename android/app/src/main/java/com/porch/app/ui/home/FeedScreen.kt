@@ -154,9 +154,12 @@ class PostListModel(
     // Feeds name the group a post was made in; For You also offers "Follow".
     private val showGroups: Boolean = true,
     private val suggestFollows: Boolean = false,
+    // set for the home feeds: the first page is saved on the phone so it opens offline
+    private val offlineKey: String? = null,
     private val load: suspend (before: String?) -> List<FeedPost>,
 ) : ViewModel() {
     val posts = mutableStateListOf<FeedPost>()
+    private val savedPosts = kotlinx.serialization.builtins.ListSerializer(FeedPost.serializer())
     val groups = mutableStateMapOf<String, Community>()
     val canFollow = mutableStateMapOf<String, Boolean>()
 
@@ -181,15 +184,35 @@ class PostListModel(
     var endReached by mutableStateOf(false); private set
     var loadedOnce by mutableStateOf(false); private set
 
-    init { refresh() }
+    init {
+        val me = AppState.me?.id
+        val app = com.porch.app.data.OfflineStore.app
+        if (offlineKey != null && me != null && app != null) {
+            com.porch.app.data.OfflineStore.load(app, me, offlineKey, savedPosts)?.let { posts.addAll(it) }
+        }
+        refresh()
+    }
 
     fun refresh(pull: Boolean = false) {
         if (loading) return
         loading = true; refreshing = pull
         viewModelScope.launch {
             attempt { load(null) }
-                .onSuccess { posts.clear(); posts.addAll(it); endReached = it.size < 20; error = null; loadExtras(it) }
-                .onFailure { if (posts.isEmpty()) error = Errors.message(it) else AppState.toast(Errors.message(it)) }
+                .onSuccess {
+                    posts.clear(); posts.addAll(it); endReached = it.size < 20; error = null; loadExtras(it)
+                    val me = AppState.me?.id
+                    val app = com.porch.app.data.OfflineStore.app
+                    if (offlineKey != null && me != null && app != null) viewModelScope.launch(kotlinx.coroutines.Dispatchers.IO) {
+                        com.porch.app.data.OfflineStore.save(app, me, offlineKey, savedPosts, it)
+                    }
+                }
+                .onFailure {
+                    when {
+                        posts.isEmpty() -> error = Errors.message(it)
+                        // offline with saved posts: the "No internet" note already says so
+                        !Errors.isOffline(it) -> AppState.toast(Errors.message(it))
+                    }
+                }
             loading = false; refreshing = false; loadedOnce = true
         }
     }
@@ -262,6 +285,7 @@ fun FeedScreen(onOpenProfile: (String) -> Unit, onOpenPost: (Long) -> Unit, onCo
             loadAt = if (key == "for_you") { off -> Repo.feed(key, offset = off) } else null,
             load = { before -> Repo.feed(key, before) },
             suggestFollows = key == "for_you",
+            offlineKey = "feed-$key",
         )
     } }
     val model = models[tab]
@@ -1073,8 +1097,8 @@ private fun AddPhotoCard() {
     var later by remember(me.id) { mutableStateOf(prefs.getBoolean(me.id, false)) }
     var busy by remember { mutableStateOf(false) }
     val scope = rememberCoroutineScope()
-    val pick = rememberLauncherForActivityResult(ActivityResultContracts.PickVisualMedia()) { uri ->
-        if (uri == null) return@rememberLauncherForActivityResult
+    var cropping by remember { mutableStateOf<android.net.Uri?>(null) }
+    fun upload(uri: android.net.Uri) {
         busy = true
         scope.launch {
             attempt {
@@ -1085,6 +1109,14 @@ private fun AddPhotoCard() {
                 .onFailure { AppState.toast(Errors.message(it)) }
             busy = false
         }
+    }
+    val pick = rememberLauncherForActivityResult(ActivityResultContracts.PickVisualMedia()) { uri ->
+        if (uri == null) return@rememberLauncherForActivityResult
+        // position it in the circle first (GIFs stay as they are so they keep moving)
+        if (com.porch.app.ui.components.isGif(context, uri)) upload(uri) else cropping = uri
+    }
+    cropping?.let { u ->
+        com.porch.app.ui.components.PhotoCropDialog(u, onDone = { cropping = null; upload(it) }, onCancel = { cropping = null })
     }
     val p = me.active
     if (p.avatarUrl != null || p.isPage || p.isBot || later) return

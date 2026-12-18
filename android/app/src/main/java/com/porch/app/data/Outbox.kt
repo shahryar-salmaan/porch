@@ -1,0 +1,173 @@
+package com.porch.app.data
+
+import android.content.Context
+import android.util.Log
+import androidx.compose.runtime.mutableStateListOf
+import androidx.work.Constraints
+import androidx.work.CoroutineWorker
+import androidx.work.ExistingWorkPolicy
+import androidx.work.NetworkType
+import androidx.work.OneTimeWorkRequestBuilder
+import androidx.work.WorkManager
+import androidx.work.WorkerParameters
+import com.porch.app.PorchApp
+import kotlinx.coroutines.CoroutineScope
+import kotlinx.coroutines.Dispatchers
+import kotlinx.coroutines.SupervisorJob
+import kotlinx.coroutines.flow.MutableSharedFlow
+import kotlinx.coroutines.launch
+import kotlinx.coroutines.sync.Mutex
+import kotlinx.coroutines.sync.withLock
+import kotlinx.coroutines.withContext
+import kotlinx.serialization.Serializable
+import kotlinx.serialization.builtins.ListSerializer
+import java.io.File
+
+/**
+ * Messages you wrote that haven't reached the server yet, like Messenger.
+ * Kept on the phone, so with no internet they wait ("Waiting for internet") and go by
+ * themselves when the connection is back, even if Porch was closed in between.
+ * A message the server refuses (not just no internet) shows "Not sent" with Retry.
+ */
+@Serializable
+data class Pending(
+    val id: Long,                 // negative, so it never clashes with a real message
+    val chatId: String,
+    val profileId: String,
+    val body: String = "",
+    val photoPath: String? = null, // a shrunk copy, made when you pressed send
+    val voicePath: String? = null,
+    val voiceMs: Long = 0,
+    val replyTo: Long? = null,
+    val createdAt: String,
+    val failed: Boolean = false,
+    val waiting: Boolean = false,  // no internet: will go when it's back
+)
+
+object Outbox {
+    val items = mutableStateListOf<Pending>()
+    /** temp id -> the real message, so an open chat can swap one for the other. */
+    val sent = MutableSharedFlow<Pair<Long, Message>>(extraBufferCapacity = 16)
+
+    private val scope = CoroutineScope(SupervisorJob() + Dispatchers.IO)
+    private val lock = Mutex()
+    private var loaded = false
+    private val ctx get() = PorchApp.instance
+    private val store get() = File(ctx.filesDir, "outbox/outbox.json")
+    private val serializer = ListSerializer(Pending.serializer())
+
+    fun load() {
+        if (loaded) return
+        loaded = true
+        val saved = runCatching { Backend.json.decodeFromString(serializer, store.readText()) }.getOrDefault(emptyList())
+        // after a restart nothing is mid-way any more: waiting ones go again
+        items.addAll(saved)
+    }
+
+    private fun persist() {
+        runCatching {
+            store.parentFile?.mkdirs()
+            val tmp = File(store.parentFile, "outbox.tmp")
+            tmp.writeText(Backend.json.encodeToString(serializer, items.toList()))
+            tmp.renameTo(store)
+        }
+    }
+
+    private fun update(id: Long, f: (Pending) -> Pending) {
+        val i = items.indexOfFirst { it.id == id }
+        if (i >= 0) { items[i] = f(items[i]); persist() }
+    }
+
+    /** Copies a photo or voice clip next to the outbox, so it can still be sent later. */
+    fun keepFile(bytes: ByteArray, ext: String): String {
+        val dir = File(ctx.filesDir, "outbox").apply { mkdirs() }
+        val f = File(dir, "${System.nanoTime()}.$ext")
+        f.writeBytes(bytes)
+        return f.absolutePath
+    }
+
+    fun add(p: Pending) {
+        load()
+        items.add(p.copy(waiting = !Connectivity.online.value))
+        persist()
+        flush()
+    }
+
+    fun retry(id: Long) {
+        update(id) { it.copy(failed = false, waiting = false) }
+        flush()
+    }
+
+    fun discard(id: Long) {
+        val p = items.firstOrNull { it.id == id } ?: return
+        items.removeAll { it.id == id }
+        persist()
+        cleanup(p)
+    }
+
+    private fun cleanup(p: Pending) {
+        p.photoPath?.let { runCatching { File(it).delete() } }
+        p.voicePath?.let { runCatching { File(it).delete() } }
+    }
+
+    /** Tries to send everything that isn't marked "Not sent". Safe to call often. */
+    fun flush() {
+        scope.launch { flushNow() }
+    }
+
+    /** Sends what it can, oldest first. Returns true when nothing is left waiting. */
+    suspend fun flushNow(): Boolean = lock.withLock {
+        load()
+        for (p in items.toList()) {
+            if (p.failed) continue
+            if (!Backend.ensureSession(waitMillis = 3000)) return@withLock false
+            val result = runCatching { send(p) }
+            result.onSuccess { msg ->
+                withContext(Dispatchers.Main) {
+                    items.removeAll { it.id == p.id }
+                    persist()
+                }
+                cleanup(p)
+                sent.tryEmit(p.id to msg)
+                AppState.bumpChats()
+            }.onFailure { t ->
+                val offline = Errors.isOffline(t)
+                Log.i("Porch", "outbox: ${if (offline) "waiting for internet" else "refused"}: ${t.message}")
+                withContext(Dispatchers.Main) { update(p.id) { it.copy(waiting = offline, failed = !offline) } }
+                if (offline) {
+                    scheduleWhenOnline()
+                    return@withLock false   // no point trying the rest right now
+                }
+            }
+        }
+        items.none { !it.failed }
+    }
+
+    private suspend fun send(p: Pending): Message = when {
+        p.voicePath != null -> Repo.sendVoice(p.chatId, p.profileId, File(p.voicePath).readBytes(), p.voiceMs, p.replyTo)
+        else -> {
+            val url = p.photoPath?.let { Repo.uploadPhoto(p.profileId, File(it).readBytes(), it.endsWith(".gif")) }
+            Repo.sendMessage(p.chatId, p.profileId, p.body, p.replyTo, url)
+        }
+    }
+
+    /** Lets Android send waiting messages once there's internet, even with Porch closed. */
+    fun scheduleWhenOnline() {
+        val req = OneTimeWorkRequestBuilder<OutboxWorker>()
+            .setConstraints(Constraints.Builder().setRequiredNetworkType(NetworkType.CONNECTED).build())
+            .build()
+        WorkManager.getInstance(ctx).enqueueUniqueWork("porch-outbox", ExistingWorkPolicy.REPLACE, req)
+    }
+
+    /** Signing out: nothing waiting should go as the next person. */
+    fun clear() {
+        items.toList().forEach(::cleanup)
+        items.clear()
+        persist()
+    }
+}
+
+class OutboxWorker(context: Context, params: WorkerParameters) : CoroutineWorker(context, params) {
+    override suspend fun doWork(): Result =
+        if (runCatching { Outbox.flushNow() }.getOrDefault(false)) Result.success() else Result.retry()
+}

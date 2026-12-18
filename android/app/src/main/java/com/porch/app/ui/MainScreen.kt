@@ -1,5 +1,9 @@
 package com.porch.app.ui
 
+import androidx.compose.foundation.layout.width
+import androidx.compose.foundation.layout.Spacer
+import androidx.compose.foundation.layout.Row
+import androidx.compose.material.icons.outlined.CloudOff
 import androidx.compose.ui.layout.onPlaced
 import androidx.compose.ui.layout.positionInParent
 import androidx.compose.ui.draw.drawBehind
@@ -268,7 +272,28 @@ fun MainScreen() {
     }
 
     Scaffold(
-        snackbarHost = { SnackbarHost(snackbar) },
+        snackbarHost = {
+            Column(horizontalAlignment = Alignment.CenterHorizontally) {
+                // No internet: say so, quietly, like YouTube and Messenger (saved chats still open)
+                val online by com.porch.app.data.Connectivity.online.collectAsState()
+                AnimatedVisibility(!online, enter = androidx.compose.animation.fadeIn() + slideInVertically { it / 2 },
+                    exit = androidx.compose.animation.fadeOut()) {
+                    androidx.compose.material3.Surface(
+                        shape = androidx.compose.foundation.shape.RoundedCornerShape(50),
+                        color = MaterialTheme.colorScheme.inverseSurface,
+                        modifier = Modifier.padding(bottom = 8.dp),
+                    ) {
+                        Row(Modifier.padding(horizontal = 14.dp, vertical = 8.dp), verticalAlignment = Alignment.CenterVertically) {
+                            Icon(Icons.Outlined.CloudOff, null, Modifier.size(16.dp), tint = MaterialTheme.colorScheme.inverseOnSurface)
+                            Spacer(Modifier.width(8.dp))
+                            Text("No internet · messages you send will wait", style = MaterialTheme.typography.labelMedium,
+                                color = MaterialTheme.colorScheme.inverseOnSurface)
+                        }
+                    }
+                }
+                SnackbarHost(snackbar)
+            }
+        },
         bottomBar = {
             // Slides away (instead of fading) when a screen opens on top, so nothing jumps.
             // Starts visible, so it doesn't slide in when the app opens.

@@ -663,4 +663,25 @@ set role authenticated;
 select test.ok((select count(*) from public.reaction_sets) = 0, 'nobody else can see your reaction set');
 reset role;
 
+-- 25. Delivered (migration 017): mark_delivered moves only your own markers forward.
+select set_config('request.jwt.claim.sub', :'bob', false);
+set role authenticated;
+insert into public.messages (chat_id, sender_id, body) values (:'chat', public.me(), 'delivered?') returning id as dmsg \gset
+reset role;
+update public.chat_members set last_delivered_id = 0 where chat_id = :'chat';
+select set_config('request.jwt.claim.sub', :'alice', false);
+set role authenticated;
+select public.mark_delivered();
+reset role;
+select test.ok((select last_delivered_id from public.chat_members where chat_id = :'chat' and profile_id = :'p_alice') = :'dmsg'::bigint, 'your device marks the newest message delivered');
+select test.ok((select last_delivered_id from public.chat_members where chat_id = :'chat' and profile_id = :'p_bob') = 0, 'nobody else is marked');
+select set_config('request.jwt.claim.sub', :'alice', false);
+set role authenticated;
+select public.mark_delivered();
+reset role;
+select test.ok((select last_delivered_id from public.chat_members where chat_id = :'chat' and profile_id = :'p_alice') = :'dmsg'::bigint, 'running it again changes nothing');
+set role anon;
+select test.expect_error($$select public.mark_delivered()$$, 'permission denied');
+reset role;
+
 \echo 'core tests passed'

@@ -1270,3 +1270,17 @@ a:focus-visible, button:focus-visible { outline: 2px solid var(--accent); outlin
 .rx-grid button { border: 0; background: none; font-size: 24px; height: 40px; border-radius: 10px; cursor: pointer; }
 .rx-grid button:hover { background: var(--accent-soft); }
 .rx-grid button.on { background: var(--accent-soft); box-shadow: inset 0 0 0 2px var(--accent); }
+
+/* Position your photo (PhotoCrop.jsx) */
+.crop-backdrop { z-index: 80; }
+.crop-sheet { display: flex; flex-direction: column; align-items: center; gap: 10px; text-align: center; max-width: 380px; }
+.crop-sheet h3 { margin: 0; }
+.crop-sheet p { margin: 0; }
+.crop-view { position: relative; overflow: hidden; border-radius: 12px; background: #111; touch-action: none; cursor: grab; user-select: none; outline-offset: 3px; }
+.crop-view:active { cursor: grabbing; }
+.crop-view img { position: absolute; max-width: none; pointer-events: none; }
+.crop-ring { position: absolute; inset: 0; border-radius: 50%; box-shadow: 0 0 0 9999px rgba(0, 0, 0, .55); border: 2px solid rgba(255, 255, 255, .85); pointer-events: none; }
+.crop-zoom { display: flex; align-items: center; gap: 10px; width: 100%; max-width: 300px; }
+.crop-zoom input { flex: 1; accent-color: var(--accent); }
+.crop-actions { justify-content: flex-end; width: 100%; }
+.msg-delivery { text-align: right; font-size: 11.5px; color: var(--muted); margin: 1px 4px 4px; }

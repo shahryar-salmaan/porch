@@ -1,3 +1,4 @@
+import { PhotoCrop } from './PhotoCrop.jsx';
 import { useCallback, useEffect, useRef, useState } from 'react';
 import { supabase } from '../supabase.js';
 import { MentionInput } from './Mentions.jsx';
@@ -38,6 +39,7 @@ function AddPhotoCard() {
   const key = `porch.addphoto.later.${me?.id}`;
   const [hidden, setHidden] = useState(() => localStorage.getItem(key) === '1');
   const [busy, setBusy] = useState(false);
+  const [cropping, setCropping] = useState(null);
   const input = useRef(null);
   if (!me || me.avatar_url || me.is_page || me.is_bot || hidden) return null;
   const pick = async (file) => {
@@ -57,6 +59,7 @@ function AddPhotoCard() {
   };
   return (
     <section className="card add-photo">
+      {cropping && <PhotoCrop file={cropping} onCancel={() => setCropping(null)} onDone={(f) => { setCropping(null); pick(f); }} />}
       <button className="add-photo-avatar" onClick={() => input.current?.click()} disabled={busy} aria-label={t('addPhotoBtn')}>
         <Avatar profile={{ ...me, id: null }} size={56} />
         <span className="add-photo-plus"><Icon name="camera" size={14} /></span>
@@ -69,7 +72,7 @@ function AddPhotoCard() {
           <button className="btn small" onClick={() => { localStorage.setItem(key, '1'); setHidden(true); }}>{t('notNow')}</button>
         </div>
       </div>
-      <input ref={input} type="file" accept="image/*" hidden onChange={(e) => pick(e.target.files?.[0])} />
+      <input ref={input} type="file" accept="image/*" hidden onChange={(e) => { const f = e.target.files?.[0]; e.target.value = ''; if (f) (f.type === 'image/gif' ? pick(f) : setCropping(f)); }} />
     </section>
   );
 }

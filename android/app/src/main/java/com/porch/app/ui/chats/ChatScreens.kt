@@ -114,6 +114,8 @@ import com.porch.app.data.ChatSummary
 import com.porch.app.data.Errors
 import com.porch.app.data.Message
 import com.porch.app.data.Repo
+import com.porch.app.data.Outbox
+import com.porch.app.data.Pending
 import com.porch.app.data.SearchResult
 import com.porch.app.data.attempt
 import com.porch.app.notify.Notifier
@@ -147,7 +149,21 @@ import kotlinx.serialization.json.jsonPrimitive
  */
 object ChatCache {
     data class Preview(val kind: String, val title: String, val avatarUrl: String?, val username: String?, val verified: String?, val isBot: Boolean)
+    @kotlinx.serialization.Serializable
     data class Loaded(val info: ChatInfo?, val members: List<ChatMember>, val messages: List<Message>)
+
+    /** What we had last time: from memory, or from the phone's offline copy. */
+    fun saved(context: android.content.Context, profileId: String, chatId: String): Loaded? =
+        loaded[chatId] ?: com.porch.app.data.OfflineStore.load(context, profileId, "chat-$chatId", Loaded.serializer())?.also { loaded[chatId] = it }
+
+    /** Keeps a copy on the phone (the newest messages) so the chat opens offline. */
+    fun keep(context: android.content.Context, profileId: String, chatId: String, value: Loaded) {
+        loaded[chatId] = value
+        val small = value.copy(messages = value.messages.takeLast(80))
+        kotlinx.coroutines.CoroutineScope(kotlinx.coroutines.Dispatchers.IO).launch {
+            com.porch.app.data.OfflineStore.save(context, profileId, "chat-$chatId", Loaded.serializer(), small)
+        }
+    }
     val previews = java.util.concurrent.ConcurrentHashMap<String, Preview>()
     val loaded = java.util.concurrent.ConcurrentHashMap<String, Loaded>()
     fun clear() { previews.clear(); loaded.clear() }
@@ -156,7 +172,9 @@ object ChatCache {
 /** All of this profile's chats, newest first. */
 @Composable
 fun ChatsScreen(onOpenChat: (String) -> Unit, onNewChat: () -> Unit) {
-    var chats by remember { mutableStateOf<List<ChatSummary>?>(null) }
+    val context = LocalContext.current
+    // last time's list, saved on the phone, so Chats opens at once and works offline
+    var chats by remember { mutableStateOf(AppState.me?.id?.let { com.porch.app.data.OfflineStore.load(context, it, "chats", kotlinx.serialization.builtins.ListSerializer(ChatSummary.serializer())) }) }
     var error by remember { mutableStateOf<String?>(null) }
     var refreshing by remember { mutableStateOf(false) }
     var loads by remember { mutableStateOf(0) }
@@ -168,6 +186,10 @@ fun ChatsScreen(onOpenChat: (String) -> Unit, onNewChat: () -> Unit) {
     suspend fun load() {
         attempt { Repo.myChats() }.onSuccess { list ->
             chats = list; error = null
+            scope.launch(Dispatchers.IO) {
+                com.porch.app.data.OfflineStore.save(context, me.id, "chats", kotlinx.serialization.builtins.ListSerializer(ChatSummary.serializer()), list)
+                Repo.markDelivered()
+            }
             list.forEach { c ->
                 ChatCache.previews[c.id] = ChatCache.Preview(c.kind, c.title, if (c.kind == "direct") c.otherAvatar else c.avatarUrl,
                     c.otherUsername, if (c.kind == "direct") c.otherVerified else null, c.otherIsBot == true)
@@ -287,7 +309,7 @@ fun ChatScreen(chatId: String, onBack: () -> Unit, onOpenProfile: (String) -> Un
     val context = LocalContext.current
     val clipboard = LocalClipboardManager.current
     val scope = rememberCoroutineScope()
-    val cached = remember(chatId) { ChatCache.loaded[chatId] }
+    val cached = remember(chatId) { ChatCache.saved(context, me.id, chatId) }
     val preview = remember(chatId) { ChatCache.previews[chatId] }
     val messages = remember(chatId) { mutableStateListOf<Message>().apply { cached?.messages?.let { addAll(it) } } }
     var info by remember(chatId) { mutableStateOf(cached?.info) }
@@ -329,7 +351,14 @@ fun ChatScreen(chatId: String, onBack: () -> Unit, onOpenProfile: (String) -> Un
                 .onFailure { AppState.toast(Errors.message(it)) }
         }
     }
-    val pickGroupPhoto = rememberLauncherForActivityResult(ActivityResultContracts.PickVisualMedia()) { if (it != null) setGroupPhoto(it) }
+    var croppingGroup by remember { mutableStateOf<Uri?>(null) }
+    val pickGroupPhoto = rememberLauncherForActivityResult(ActivityResultContracts.PickVisualMedia()) {
+        if (it == null) return@rememberLauncherForActivityResult
+        if (com.porch.app.ui.components.isGif(context, it)) setGroupPhoto(it) else croppingGroup = it
+    }
+    croppingGroup?.let { u ->
+        com.porch.app.ui.components.PhotoCropDialog(u, onDone = { croppingGroup = null; setGroupPhoto(it) }, onCancel = { croppingGroup = null })
+    }
     val recorder = remember { VoiceRecorder(context) }
     var recording by remember { mutableStateOf(false) }
     var recordMs by remember { mutableStateOf(0L) }
@@ -352,11 +381,14 @@ fun ChatScreen(chatId: String, onBack: () -> Unit, onOpenProfile: (String) -> Un
     val title = if (kind == "group") info?.name ?: preview?.title ?: "Group" else other?.nickname ?: other?.profile?.displayName ?: preview?.title ?: ""
     val mine = byId[me.id]
     // Messages you sent that are still on their way (or didn't go): shown at once, at the end.
-    val outbox = remember { mutableStateListOf<Outgoing>() }
+    // (kept in the phone's outbox, so they survive no internet and closing the app)
     // Worked out again only when the messages change (not on every keystroke or scroll).
     val clearedId = mine?.clearedId ?: 0
     val shown by remember(chatId, clearedId) {
-        derivedStateOf { messages.filter { it.id > clearedId } + outbox.map { it.asMessage(chatId, me.id) } }
+        derivedStateOf {
+            val have = messages.filter { it.id > clearedId }
+            have + Outbox.items.filter { it.chatId == chatId && it.profileId == me.id }.map { it.asMessage() }
+        }
     }
     val messageById by remember(messages) { derivedStateOf { messages.associateBy { it.id } } }
     val avatarUrl = if (kind == "group") info?.avatarUrl ?: preview?.avatarUrl else other?.profile?.avatarUrl ?: preview?.avatarUrl
@@ -385,12 +417,13 @@ fun ChatScreen(chatId: String, onBack: () -> Unit, onOpenProfile: (String) -> Un
         attempt { Triple(Repo.chatInfo(chatId), Repo.chatMembers(chatId), Repo.messages(chatId)) }
             .onSuccess { (i, m, msgs) ->
                 info = i; members = m; messages.clear(); merge(msgs); olderDone = msgs.size < 40; error = null
-                ChatCache.loaded[chatId] = ChatCache.Loaded(i, m, msgs)
+                ChatCache.keep(context, me.id, chatId, ChatCache.Loaded(i, m, msgs))
                 if (i == null) error = "This chat isn't available. You may have left it."
             }
             .onFailure { error = Errors.message(it) }
         loaded = true
         markRead()
+        Repo.markDelivered()
     }
 
     LaunchedEffect(chatId, me.id) { loadAll() }
@@ -465,37 +498,27 @@ fun ChatScreen(chatId: String, onBack: () -> Unit, onOpenProfile: (String) -> Un
         onDispose { lifecycle.removeObserver(obs); if (Notifier.visibleChatId == chatId) Notifier.visibleChatId = null }
     }
 
-    // Sends one queued message; on failure it stays in the list marked "Not sent".
-    fun deliver(o: Outgoing) {
-        val i = outbox.indexOfFirst { it.id == o.id }
-        if (i >= 0) outbox[i] = o.copy(failed = false)
+    // Your message goes into the phone's outbox at once: it is sent straight away, or,
+    // with no internet, waits there and goes by itself when the connection is back.
+    fun queue(o: Outgoing) {
+        replyTo = null
         scope.launch {
-            attempt {
-                when {
-                    o.voice != null -> Repo.sendVoice(chatId, me.id, o.voice.first, o.voice.second, o.replyTo)
-                    else -> {
-                        val url = o.photo?.let { uri ->
-                            val (bytes, gif) = withContext(Dispatchers.IO) { readPhoto(context, uri) }
-                            Repo.uploadPhoto(me.id, bytes, gif)
-                        }
-                        Repo.sendMessage(chatId, me.id, o.body, o.replyTo, url)
-                    }
+            withContext(Dispatchers.IO) {
+                runCatching {
+                    Pending(
+                        id = o.id, chatId = chatId, profileId = me.id, body = o.body,
+                        photoPath = o.photo?.let { val (b, gif) = readPhoto(context, it); Outbox.keepFile(b, if (gif) "gif" else "jpg") },
+                        voicePath = o.voice?.let { Outbox.keepFile(it.first, "voice") }, voiceMs = o.voice?.second ?: 0,
+                        replyTo = o.replyTo, createdAt = o.createdAt,
+                    )
                 }
-            }.onSuccess { sent ->
-                outbox.removeAll { it.id == o.id }
-                merge(listOf(sent)); markRead()
-            }.onFailure {
-                val k = outbox.indexOfFirst { it.id == o.id }
-                if (k >= 0) outbox[k] = outbox[k].copy(failed = true)
-            }
+            }.onSuccess { Outbox.add(it) }.onFailure { AppState.toast(Errors.message(it)) }
+            kotlinx.coroutines.delay(30); listState.animateScrollToItem(0)
         }
     }
-
-    fun queue(o: Outgoing) {
-        outbox.add(o)
-        replyTo = null
-        scope.launch { kotlinx.coroutines.delay(30); listState.animateScrollToItem(0) }
-        deliver(o)
+    // Sent from the outbox (now, or later when the internet came back): show the real message.
+    LaunchedEffect(chatId) {
+        Outbox.sent.collect { (_, msg) -> if (msg.chatId == chatId) { merge(listOf(msg)); markRead() } }
     }
 
     fun sendVoice() {
@@ -617,6 +640,16 @@ fun ChatScreen(chatId: String, onBack: () -> Unit, onOpenProfile: (String) -> Un
                         val seenAt = members.filter { it.profileId != me.id && it.lastReadId > 0 }.mapNotNull { mem ->
                             shown.lastOrNull { it.id in 1..mem.lastReadId }?.let { it.id to mem }
                         }.groupBy({ it.first }, { it.second })
+                        // Under your newest message, until someone has seen it: Sent, then Delivered (like Messenger).
+                        val myLast = shown.lastOrNull { it.senderId == me.id && it.id > 0 }
+                        val others = members.filter { it.profileId != me.id }
+                        val myLastState = myLast?.let { ml ->
+                            when {
+                                others.any { it.lastReadId >= ml.id } -> null   // their picture shows instead
+                                others.any { it.lastDeliveredId >= ml.id } -> "Delivered"
+                                else -> "Sent"
+                            }
+                        }
                         itemsIndexed(shown.asReversed(), key = { _, m -> m.id }) { idx, m ->
                             val at = shown.lastIndex - idx   // its place from the oldest
                             val prev = shown.getOrNull(at - 1)
@@ -641,10 +674,11 @@ fun ChatScreen(chatId: String, onBack: () -> Unit, onOpenProfile: (String) -> Un
                                             if (q.senderId == me.id) "yourself".takeIf { mine } ?: "you" else nameOf(q.senderId)
                                         },
                                         reactions = reacts[m.id].orEmpty(),
+                                        footer = if (m.id == myLast?.id) myLastState else null,
                                         onLongPress = { if (m.id > 0) menuFor = m },
                                         onDoubleTap = { react(m, com.porch.app.data.MyReactions.quickKind) },
-                                        onRetry = { outbox.firstOrNull { it.id == m.id }?.let { deliver(it) } },
-                                        onDiscard = { outbox.removeAll { it.id == m.id } },
+                                        onRetry = { Outbox.retry(m.id) },
+                                        onDiscard = { Outbox.discard(m.id) },
                                         onOpenPost = onOpenPost,
                                         onReply = { replyTo = m; editing = null },
                                         onOpenReactions = { reactorsFor = m.id },
@@ -1080,6 +1114,14 @@ fun ChatOptionsMenu(
 }
 
 /** A message on its way: kept on this phone until the server has it. */
+/** A message in the phone's outbox, drawn like any other (faded, with its state underneath). */
+internal fun Pending.asMessage() = Message(
+    id = id, chatId = chatId, senderId = profileId,
+    body = if (voicePath != null) "🎤 Voice message · ${voiceTime(voiceMs)}" else body,
+    imageUrl = photoPath?.let { android.net.Uri.fromFile(java.io.File(it)).toString() }, replyTo = replyTo, createdAt = createdAt,
+    sending = !failed && !waiting, failed = failed, waiting = waiting && !failed,
+)
+
 internal data class Outgoing(
     val id: Long,
     val body: String,

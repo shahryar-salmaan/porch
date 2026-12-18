@@ -1,3 +1,4 @@
+import { PhotoCrop } from './PhotoCrop.jsx';
 import { parseNoteReply } from '../lib/notes.js';
 import { Fragment, useCallback, useEffect, useMemo, useRef, useState } from 'react';
 import { useDismiss } from '../lib/useDismiss.js';
@@ -45,6 +46,8 @@ export function ChatList() {
   const { me } = useApp();
   useEffect(() => {
     supabase.rpc('my_chats').then(({ data }) => setChats(data || []));
+    // "Delivered": your messages reached this browser (quietly skipped before update 017)
+    supabase.rpc('mark_delivered').then(() => {});
   }, [chatVersion, reload]);
 
   async function openDirect(person) {
@@ -250,7 +253,9 @@ export function ChatView({ chatId }) {
 
   const loadMembers = useCallback(async () => {
     const base = `role, last_read_id, profile:profiles(${PROFILE_FIELDS})`;
-    let { data, error } = await supabase.from('chat_members').select(`${base}, nickname, muted_until, cleared_id`).eq('chat_id', chatId);
+    let { data, error } = await supabase.from('chat_members').select(`${base}, nickname, muted_until, cleared_id, last_delivered_id`).eq('chat_id', chatId);
+    // before update 017 (no "last_delivered_id"), then before 005
+    if (error) ({ data, error } = await supabase.from('chat_members').select(`${base}, nickname, muted_until, cleared_id`).eq('chat_id', chatId));
     if (error) ({ data } = await supabase.from('chat_members').select(base).eq('chat_id', chatId));
     // A nickname replaces the shown name everywhere in this chat.
     setMembers(
@@ -521,6 +526,10 @@ export function ChatView({ chatId }) {
     const seen = [...messages].reverse().find((x) => x.id <= m.last_read_id);
     if (seen) (seenAt[seen.id] ||= []).push(m.profile);
   }
+  // Under your newest message until someone has seen it: Sent, then Delivered (like Messenger).
+  const myLast = [...messages].reverse().find((x) => x.sender_id === me.id && x.id > 0 && !x.sending && !x.failed);
+  const myLastState = !myLast || others.some((o) => (o.last_read_id || 0) >= myLast.id) ? null
+    : others.some((o) => (o.last_delivered_id || 0) >= myLast.id) ? t('delivered') : t('sent');
   const typingNames = Object.keys(typing)
     .map((id) => memberById[id]?.profile.display_name)
     .filter(Boolean);
@@ -607,6 +616,7 @@ export function ChatView({ chatId }) {
                 onDiscard={() => setOutbox((list) => list.filter((x) => x.id !== m.id))}
                 onMediaLoad={onMediaLoad}
               />
+              {myLastState && m.id === myLast.id && <div className="msg-delivery">{myLastState}</div>}
               {seenAt[m.id] && (
                 <div className={`seen-by ${fromMe ? 'mine' : ''}`}>
                   {seenAt[m.id].map((p) => (
@@ -951,6 +961,7 @@ function ChatInfo({ chat, members, onChanged, onClose }) {
   // Group photo: admins upload one (to their own photo folder) or remove it.
   const photoInput = useRef(null);
   const [photoBusy, setPhotoBusy] = useState(false);
+  const [cropping, setCropping] = useState(null);
   async function setPhoto(file) {
     setPhotoBusy(true);
     try {
@@ -987,7 +998,8 @@ function ChatInfo({ chat, members, onChanged, onClose }) {
                   <Icon name="image" size={16} /> {photoBusy ? t('saving') : chat.avatar_url ? t('changeGroupPhoto') : t('addGroupPhoto')}
                 </button>
                 {chat.avatar_url && <button className="btn small" disabled={photoBusy} onClick={() => setPhoto(null)}>{t('removePhoto')}</button>}
-                <input ref={photoInput} type="file" accept="image/*" hidden onChange={(e) => { const f = e.target.files?.[0]; e.target.value = ''; if (f) setPhoto(f); }} />
+                <input ref={photoInput} type="file" accept="image/*" hidden onChange={(e) => { const f = e.target.files?.[0]; e.target.value = ''; if (f) (f.type === 'image/gif' ? setPhoto(f) : setCropping(f)); }} />
+                {cropping && <PhotoCrop file={cropping} onCancel={() => setCropping(null)} onDone={(f) => { setCropping(null); setPhoto(f); }} />}
               </div>
             )}
           </div>

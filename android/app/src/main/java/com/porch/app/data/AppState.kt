@@ -96,8 +96,13 @@ object AppState {
                 when (s) {
                     is SessionStatus.Authenticated -> if (me?.accountId != s.session.user?.id) reload()
                     is SessionStatus.NotAuthenticated -> {
-                        stopLive()
-                        _status.value = AppStatus.SignedOut
+                        // Coming back to Porch, the library reloads the saved sign-in and says
+                        // "nobody" for a moment. Only show sign-in after a real sign-out, or when
+                        // there truly is no saved sign-in (this used to flash the login screen).
+                        if (s.isSignOut || me == null || !Backend.ensureSession(waitMillis = 3000)) {
+                            stopLive()
+                            _status.value = AppStatus.SignedOut
+                        }
                     }
                     is SessionStatus.RefreshFailure -> {
                         // No connection while refreshing: keep showing what we have.
@@ -146,7 +151,10 @@ object AppState {
     /** Loads (or reloads) the signed-in person's profiles. */
     fun reload() {
         scope.launch {
-            val accountId = Repo.accountId() ?: run { _status.value = AppStatus.SignedOut; return@launch }
+            // the saved sign-in may still be loading (just back in the app): wait for it first
+            val accountId = Repo.accountId()
+                ?: (if (Backend.ensureSession(waitMillis = 3000)) Repo.accountId() else null)
+                ?: run { if (me == null) _status.value = AppStatus.SignedOut; return@launch }
             val result = attempt {
                 val (profiles, activeId) = Repo.myProfiles(accountId)
                 val staff = runCatching { Repo.myStaff() }.getOrNull()
@@ -197,6 +205,9 @@ object AppState {
         scope.launch {
             runCatching { beforeSignOut() }
             com.porch.app.ui.chats.ChatCache.clear()
+            // nothing saved for offline, or waiting to be sent, stays for the next person
+            Outbox.clear()
+            OfflineStore.clearAll(com.porch.app.PorchApp.instance)
             runCatching { Repo.signOut() }
             stopLive()
             _status.value = AppStatus.SignedOut
