@@ -137,6 +137,7 @@ import com.porch.app.ui.components.readPhoto
 import com.porch.app.ui.components.timeAgo
 import com.porch.app.ui.theme.Space
 import kotlinx.coroutines.Dispatchers
+import kotlinx.coroutines.async
 import kotlinx.coroutines.delay
 import kotlinx.coroutines.launch
 import kotlinx.coroutines.withContext
@@ -197,7 +198,10 @@ object ChatCache {
     /** Seen within the last few minutes: coming back only needs what is new since then. */
     fun isFresh(chatId: String) = loaded.containsKey(chatId) &&
         System.currentTimeMillis() - (freshAt[chatId] ?: 0) < 5 * 60_000
-    fun clear() { previews.clear(); loaded.clear(); freshAt.clear() }
+    /** The chat list as last loaded, and whose it is. */
+    @Volatile var list: List<ChatSummary>? = null
+    @Volatile var listOf: String? = null
+    fun clear() { previews.clear(); loaded.clear(); reactions.clear(); freshAt.clear(); list = null; listOf = null }
 }
 
 /** All of this profile's chats, newest first. */
@@ -205,7 +209,13 @@ object ChatCache {
 fun ChatsScreen(onOpenChat: (String) -> Unit, onNewChat: () -> Unit) {
     val context = LocalContext.current
     // last time's list, saved on the phone, so Chats opens at once and works offline
-    var chats by remember { mutableStateOf(AppState.me?.id?.let { com.porch.app.data.OfflineStore.load(context, it, "chats", kotlinx.serialization.builtins.ListSerializer(ChatSummary.serializer())) }) }
+    // (kept in memory too, so going back to the list from a chat is instant)
+    var chats by remember {
+        mutableStateOf(AppState.me?.id?.let { id ->
+            ChatCache.list.takeIf { ChatCache.listOf == id }
+                ?: com.porch.app.data.OfflineStore.load(context, id, "chats", kotlinx.serialization.builtins.ListSerializer(ChatSummary.serializer()))
+        })
+    }
     var error by remember { mutableStateOf<String?>(null) }
     var refreshing by remember { mutableStateOf(false) }
     var loads by remember { mutableStateOf(0) }
@@ -217,6 +227,7 @@ fun ChatsScreen(onOpenChat: (String) -> Unit, onNewChat: () -> Unit) {
     suspend fun load() {
         attempt { Repo.myChats() }.onSuccess { list ->
             chats = list; error = null
+            ChatCache.list = list; ChatCache.listOf = me.id
             scope.launch(Dispatchers.IO) {
                 com.porch.app.data.OfflineStore.save(context, me.id, "chats", kotlinx.serialization.builtins.ListSerializer(ChatSummary.serializer()), list)
                 Repo.markDelivered()
@@ -463,9 +474,13 @@ fun ChatScreen(chatId: String, onBack: () -> Unit, onOpenProfile: (String) -> Un
         // what came in since (and who has read what), not the whole chat again.
         if (!loaded && messages.isNotEmpty() && info != null && ChatCache.isFresh(chatId)) {
             val last = messages.lastOrNull { it.id > 0 }?.id ?: 0
-            val ok = attempt { Repo.messagesAfter(chatId, last) to Repo.chatMembers(chatId) }
-                .onSuccess { (newer, m) -> merge(newer); members = m; error = null }
-                .isSuccess
+            val ok = attempt {
+                kotlinx.coroutines.coroutineScope {
+                    val newer = async { Repo.messagesAfter(chatId, last) }
+                    val m = async { Repo.chatMembers(chatId) }
+                    newer.await() to m.await()
+                }
+            }.onSuccess { (newer, m) -> merge(newer); members = m; error = null }.isSuccess
             if (ok) {
                 loaded = true
                 markRead()
@@ -473,7 +488,15 @@ fun ChatScreen(chatId: String, onBack: () -> Unit, onOpenProfile: (String) -> Un
                 return
             }
         }
-        attempt { Triple(Repo.chatInfo(chatId), Repo.chatMembers(chatId), Repo.messages(chatId)) }
+        // the three asks go together (not one after another): about a third of the wait
+        attempt {
+            kotlinx.coroutines.coroutineScope {
+                val i = async { Repo.chatInfo(chatId) }
+                val m = async { Repo.chatMembers(chatId) }
+                val msgs = async { Repo.messages(chatId) }
+                Triple(i.await(), m.await(), msgs.await())
+            }
+        }
             .onSuccess { (i, m, msgs) ->
                 info = i; members = m
                 // Update the saved copy in place (not clear-and-refill), so messages you already
@@ -492,22 +515,28 @@ fun ChatScreen(chatId: String, onBack: () -> Unit, onOpenProfile: (String) -> Un
     }
 
     LaunchedEffect(chatId, me.id) { loadAll() }
-    // Leaving the chat: remember it as it is now (with what was sent and received meanwhile),
-    // so coming back shows it at once.
+    // Keep the copy in memory up to date while the chat is open (messages you send and get,
+    // edits, members), so coming back to it (another chat head and back) shows exactly what
+    // you saw last, not the copy from when you first opened it. Saved on the phone on leaving.
+    LaunchedEffect(chatId) {
+        snapshotFlow { if (loaded && info != null) ChatCache.Loaded(info, members, messages.filter { it.id > 0 }.takeLast(300)) else null }
+            .collect { if (it != null) ChatCache.loaded[chatId] = it }
+    }
     DisposableEffect(chatId) {
-        onDispose {
-            val i = info
-            if (i != null && messages.isNotEmpty()) {
-                ChatCache.keep(context, me.id, chatId, ChatCache.Loaded(i, members, messages.filter { it.id > 0 }.takeLast(200)))
-            }
-        }
+        onDispose { ChatCache.loaded[chatId]?.let { ChatCache.keep(context, me.id, chatId, it) } }
     }
     LaunchedEffect(version) {
         if (!loaded || version == 0) return@LaunchedEffect
         val last = messages.lastOrNull()?.id ?: 0
-        attempt { Repo.messagesAfter(chatId, last) to Repo.messages(chatId) }
-            .onSuccess { (newer, recent) -> merge(recent); merge(newer) }
-        attempt { Repo.chatMembers(chatId) }.onSuccess { members = it }
+        kotlinx.coroutines.coroutineScope {
+            val mem = async { attempt { Repo.chatMembers(chatId) } }
+            attempt {
+                val newer = async { Repo.messagesAfter(chatId, last) }
+                val recent = async { Repo.messages(chatId) }
+                recent.await() to newer.await()
+            }.onSuccess { (recent, newer) -> merge(recent); merge(newer) }
+            mem.await().onSuccess { members = it }
+        }
         markRead()
     }
     // Reactions: reload when messages change, chat activity arrives, or you react.

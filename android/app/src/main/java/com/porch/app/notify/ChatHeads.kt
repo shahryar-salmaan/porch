@@ -537,6 +537,11 @@ class ChatHeadService : Service() {
 
     /** Opens the chat (or the chat list) in the floating window; the heads line up in a row above it, like Messenger. */
     private fun openChat(chatId: String) {
+        // The window is already on screen: just swap the chat in it (no trip through Android)
+        if (com.porch.app.FloatingChatActivity.showIfOpen(chatId)) {
+            if (chatId != LIST) Notifier.clearChat(this, chatId)
+            return
+        }
         val i = Intent(Intent.ACTION_VIEW, Notifier.deepLink("c/$chatId"), this, com.porch.app.FloatingChatActivity::class.java)
             .addFlags(Intent.FLAG_ACTIVITY_NEW_TASK)
         if (runCatching { startActivity(i) }.isFailure) return

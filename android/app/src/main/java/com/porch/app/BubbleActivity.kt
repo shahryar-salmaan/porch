@@ -84,7 +84,8 @@ open class BubbleActivity : ComponentActivity() {
                                     if (initialState != LIST && targetState != LIST) {
                                         // one chat head to another: a quick crossfade, like Messenger
                                         // (the new chat is ready from the phone's copy, so no sliding is needed)
-                                        fadeIn(tween(160, delayMillis = 40)) togetherWith fadeOut(tween(110))
+                                        // (the old chat stays solid underneath while the new one fades in on top: no see-through dip)
+                                        fadeIn(tween(150, easing = EaseOutCubic)) togetherWith androidx.compose.animation.ExitTransition.KeepUntilTransitionsFinished
                                     } else {
                                         // into a chat: slides in from the right; back to the list: the reverse
                                         val forward = targetState != LIST
@@ -154,6 +155,13 @@ class FloatingChatActivity : BubbleActivity() {
         @Volatile private var current: java.lang.ref.WeakReference<FloatingChatActivity>? = null
         /** All chat heads were closed: close the window for good too. */
         fun closeForGood() { current?.get()?.let { a -> a.runOnUiThread { a.finish() } } }
+        /** Shows [chatId] at once if the window is on screen now; false if it has to be opened. */
+        fun showIfOpen(chatId: String): Boolean {
+            val a = current?.get() ?: return false
+            if (a.isFinishing || !a.lifecycle.currentState.isAtLeast(androidx.lifecycle.Lifecycle.State.STARTED) || !a.shown.targetState) return false
+            a.openChat(chatId)
+            return true
+        }
     }
     override val inAndroidBubble = false
 
@@ -171,7 +179,7 @@ class FloatingChatActivity : BubbleActivity() {
             if (!moveTaskToBack(true)) finish()
         } else finish()
     }
-    private val shown = MutableTransitionState(false).apply { targetState = true }
+    internal val shown = MutableTransitionState(false).apply { targetState = true }
 
     override fun setUpWindow() {
         enableEdgeToEdge()
@@ -183,7 +191,7 @@ class FloatingChatActivity : BubbleActivity() {
     // Like Messenger: back from a chat shows your chats; back from there closes the window.
     override fun back() { if (screen != LIST) openChat(LIST) else close() }
 
-    override fun openChat(chatId: String) {
+    public override fun openChat(chatId: String) {
         if (!shown.targetState) shown.targetState = true
         screen = chatId
         com.porch.app.notify.ChatHeadService.current?.chatShown(chatId)
