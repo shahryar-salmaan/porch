@@ -5,11 +5,12 @@ import { friendlyError } from '../lib/util.js';
 import { useT } from '../lib/i18n.jsx';
 import { UsernameHint, USERNAME_PATTERN, cleanUsername } from './UsernameHint.jsx';
 import PasswordInput from './PasswordInput.jsx';
+import { TERMS_VERSION } from './Legal.jsx';
 
 export default function Auth() {
   const t = useT();
   const [mode, setMode] = useState('signin'); // signin | signup | reset
-  const [form, setForm] = useState({ email: '', password: '', username: '', name: '' });
+  const [form, setForm] = useState({ email: '', password: '', username: '', name: '', terms: true }); // Terms box starts ticked (owner's choice); unticking blocks sign-up
   const [busy, setBusy] = useState(false);
   const [error, setError] = useState('');
   const [notice, setNotice] = useState('');
@@ -41,12 +42,13 @@ export default function Auth() {
         if (status !== 'ok') throw new Error(t('err_bad_username'));
         if (form.password.length < 8) throw new Error(t('pwShort'));
         if (!form.adult) throw new Error(t('mustBeAdult'));
+        if (!form.terms) throw new Error(t('mustAcceptTerms'));
 
         const { data, error: err } = await supabase.auth.signUp({
           email: form.email.trim(),
           password: form.password,
           options: {
-            data: { username, display_name: form.name.trim() || username },
+            data: { username, display_name: form.name.trim() || username, terms_accepted_at: new Date().toISOString(), terms_version: TERMS_VERSION },
             emailRedirectTo: siteUrl,
           },
         });
@@ -125,6 +127,15 @@ export default function Auth() {
             {t('adultCheck')}
           </label>
         )}
+        {mode === 'signup' && (
+          <label className="check">
+            <input type="checkbox" checked={!!form.terms} onChange={(e) => setForm({ ...form, terms: e.target.checked })} />
+            <span>
+              {t('termsCheckA')} <a href="#/terms" target="_blank" rel="noreferrer">{t('termsTitle')}</a> {t('termsCheckB')}{' '}
+              <a href="#/privacy" target="_blank" rel="noreferrer">{t('privacyTitle')}</a>
+            </span>
+          </label>
+        )}
 
         {error && <p className="error">{error}</p>}
         {notice && <p className="notice">{notice}</p>}
@@ -139,6 +150,7 @@ export default function Auth() {
           {mode === 'signin' && <button type="button" className="link" onClick={() => switchTo('reset')}>{t('forgot')}</button>}
         </div>
       </form>
+      <p className="auth-legal small muted"><a href="#/terms">{t('termsTitle')}</a> · <a href="#/privacy">{t('privacyTitle')}</a></p>
       <a className="auth-get-app" href="#/download"><img src="/icon.svg" alt="" /> {t('dl_barTitle')}</a>
     </div>
   );

@@ -1,0 +1,144 @@
+import { APP } from '../config.js';
+import { useT } from '../lib/i18n.jsx';
+
+// Terms of Service and Privacy Policy. Plain words on purpose.
+// When you change either one in a way that matters, bump TERMS_VERSION and
+// the date: new accounts record which version they agreed to.
+export const TERMS_VERSION = '2026-12-18';
+const UPDATED = '18 December 2026';
+
+function Page({ title, signedIn, children }) {
+  const t = useT();
+  return (
+    <article className="legal card">
+      {!signedIn && <p><a href="#/">← {t('back')}</a></p>}
+      <h1>{title}</h1>
+      <p className="muted small">{t('legalUpdated', { date: UPDATED })}</p>
+      {children}
+    </article>
+  );
+}
+
+export function Terms({ signedIn }) {
+  const app = APP.name;
+  return (
+    <Page title={`${app} Terms of Service`} signedIn={signedIn}>
+      <p>
+        These terms are the agreement between you and {app}. By creating an account or using {app} on the website or the
+        Android app, you agree to them. If you don't agree, please don't use {app}.
+      </p>
+
+      <h2>1. Who can use {app}</h2>
+      <ul>
+        <li>You must be at least 18 years old.</li>
+        <li>One person, one account. You may add extra profiles and pages inside your account, but each must follow these terms.</li>
+        <li>Give true information when you sign up, and keep your password to yourself. You are responsible for what happens on your account.</li>
+        <li>If we have banned you, you may not make a new account.</li>
+      </ul>
+
+      <h2>2. What you must not do</h2>
+      <ul>
+        <li>Harass, threaten, bully or impersonate anyone, or share someone's private information without permission.</li>
+        <li>Post hate speech, violent threats, sexual content involving minors, sexual content without consent, or anything illegal in Bangladesh.</li>
+        <li>Scam people, spam, sell fake goods, or spread false information meant to harm or mislead.</li>
+        <li>Upload things you don't have the right to share (other people's photos, music, or work).</li>
+        <li>Try to break into accounts, get around blocks or bans, collect other people's data, or disrupt {app} with bots or attacks.</li>
+      </ul>
+
+      <h2>3. Your content</h2>
+      <p>
+        What you post stays yours. You give {app} permission to store it, show it to the people you chose, and make the copies
+        needed to run the service (for example, smaller versions of photos). When you delete something, we remove it from {app},
+        though copies may stay in backups for a short time and in reports that were made about it.
+      </p>
+
+      <h2>4. Keeping {app} safe</h2>
+      <p>
+        We can remove content, limit features, suspend or ban accounts that break these terms or the law, or that put people at
+        risk. Where we can, we tell you why.
+      </p>
+      <p>
+        <strong>Messages and investigations.</strong> Your chats are private: other people, and {app}'s moderators and admins,
+        cannot read them. Staff only see a message when someone in the chat reports it. In serious cases the owner of {app}
+        may read the chats of an account under investigation: for example, after reports of scams, threats, abuse, child
+        safety risks, or a legal request. Each time this happens it requires a written reason and is permanently recorded in
+        an internal audit log. It is never done out of curiosity or for advertising, and doing so without a valid reason is
+        itself a breach of these terms.
+      </p>
+      <p>We may share information with the police or courts when Bangladeshi law requires it, or to protect someone from serious harm.</p>
+
+      <h2>5. Verification, badges and pages</h2>
+      <p>Badges and verification are given at our discretion and can be removed if they are misused or the details change.</p>
+
+      <h2>6. The app and updates</h2>
+      <p>
+        The Android app is offered as a download from our website. It can tell you when a new version is out; it never installs
+        anything without you agreeing on your phone.
+      </p>
+
+      <h2>7. No guarantees</h2>
+      <p>
+        {app} is a young service run by a small team. We work hard to keep it running and safe, but we provide it "as is" and
+        can't promise it will always be available or free of mistakes. As far as the law allows, we are not responsible for
+        what other people post or for losses caused by using {app}.
+      </p>
+
+      <h2>8. Leaving</h2>
+      <p>
+        You can delete your account at any time in Settings → Account. This removes your profiles, posts and photos.
+      </p>
+
+      <h2>9. Changes</h2>
+      <p>
+        We may update these terms. If a change matters, we will tell you in the app before it takes effect. Using {app}
+        after that means you accept the new terms.
+      </p>
+
+      <h2>10. Contact</h2>
+      <p>Questions or complaints: message the official <a href="#/u/porch">@porch</a> page, or report something from its ⋯ menu.</p>
+    </Page>
+  );
+}
+
+export function Privacy({ signedIn }) {
+  const app = APP.name;
+  return (
+    <Page title={`${app} Privacy Policy`} signedIn={signedIn}>
+      <p>This explains what {app} collects, why, and the choices you have.</p>
+
+      <h2>What we collect</h2>
+      <ul>
+        <li><strong>Account:</strong> your email address, password (stored scrambled, we can't read it), and your date of agreeing to the terms.</li>
+        <li><strong>Profile:</strong> name, @username, photo, cover, bio, and any details you add (school, work, city…).</li>
+        <li><strong>What you share:</strong> posts, comments, reactions, stories, chats, photos and voice messages.</li>
+        <li><strong>Activity you turn on:</strong> online status and "what you're doing" only if you switch them on in Settings.</li>
+        <li><strong>Technical:</strong> a notification token for your phone, the app version, and basic logs needed to keep the service secure.</li>
+      </ul>
+      <p>We do not collect your contacts, location, screen contents or microphone in the background, and we don't sell your data or use it for advertising.</p>
+
+      <h2>Who can see what</h2>
+      <ul>
+        <li>Posts go to the audience you pick (everyone, friends, a custom list or a group). A private profile shows its posts only to friends and approved followers.</li>
+        <li>Chats are seen only by the people in them. See "Messages and investigations" in the Terms for the rare cases the owner may look, which are always logged with a reason.</li>
+        <li>Moderators see content that has been reported to them.</li>
+      </ul>
+
+      <h2>Where it is kept</h2>
+      <p>
+        {app} uses Supabase (database, storage, sign-in) and Google Firebase (phone notifications). Your data may be stored on
+        their servers outside Bangladesh. We keep it while your account exists; deleting your account removes it, except
+        what we must keep for safety reports or the law.
+      </p>
+
+      <h2>Your choices</h2>
+      <ul>
+        <li>Change who can follow you, message you or see your status in Settings → Privacy, or make your profile private.</li>
+        <li>Turn notifications on or off in Settings → Notifications.</li>
+        <li>Delete your data by deleting your account in Settings → Account. For a copy of your data, message the official <a href="#/u/porch">@porch</a> page.</li>
+      </ul>
+
+      <h2>Changes</h2>
+      <p>If we change this policy in a way that matters, we'll tell you in the app first.</p>
+    </Page>
+  );
+}

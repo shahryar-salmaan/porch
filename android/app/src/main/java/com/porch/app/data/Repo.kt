@@ -46,6 +46,9 @@ object Repo {
     }
 
     /** Returns true when the account still needs its email confirmed. */
+    /** Same as the website's TERMS_VERSION (src/components/Legal.jsx). */
+    const val TERMS_VERSION = "2026-12-18"
+
     suspend fun signUp(email: String, password: String, username: String, displayName: String): Boolean {
         sb.auth.signUpWith(Email, redirectUrl = Backend.AUTH_REDIRECT) {
             this.email = email.trim()
@@ -53,6 +56,8 @@ object Repo {
             data = buildJsonObject {
                 put("username", username.trim().lowercase())
                 put("display_name", displayName.trim().ifBlank { username.trim().lowercase() })
+                put("terms_accepted_at", java.time.Instant.now().toString())
+                put("terms_version", TERMS_VERSION)
             }
         }
         return sb.auth.currentSessionOrNull() == null

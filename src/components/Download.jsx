@@ -1,4 +1,6 @@
 import { useEffect, useState } from 'react';
+import QRCode from 'qrcode';
+import { toast } from '../lib/feedback.jsx';
 import { APP } from '../config.js';
 import { useT } from '../lib/i18n.jsx';
 import { Icon } from './Icons.jsx';
@@ -63,7 +65,7 @@ export default function Download({ signedIn }) {
             {rel.version && <p className="muted small">
               {t('dl_version', { v: rel.version })}{mb ? ` · ${mb} MB` : ''}{rel.date ? ` · ${t.date(rel.date)}` : ''}
             </p>}
-            {!isAndroid() && <p className="download-note small">{t('dl_notAndroid', { url: `${window.location.origin}/#/download` })}</p>}
+            {!isAndroid() && <OnComputer />}
           </>
         )}
       </section>
@@ -111,6 +113,32 @@ export function GetAppBar() {
       <button className="icon-btn" aria-label={t('close')} onClick={() => { localStorage.setItem('porch.getapp.hidden', '1'); setHidden(true); }}>
         <Icon name="close" size={16} />
       </button>
+    </div>
+  );
+}
+
+// On a computer: a QR code to scan with the phone's camera, and the link to copy.
+function OnComputer() {
+  const t = useT();
+  const url = `${window.location.origin}/#/download`;
+  const [qr, setQr] = useState(null);
+  useEffect(() => {
+    QRCode.toDataURL(url, { margin: 1, width: 280, color: { dark: '#141414', light: '#ffffff' } }).then(setQr, () => setQr(null));
+  }, [url]);
+  async function copy() {
+    try { await navigator.clipboard.writeText(url); toast(t('linkCopied')); } catch { window.prompt(t('dl_copyLink'), url); }
+  }
+  return (
+    <div className="download-computer">
+      {qr && <img className="download-qr" src={qr} alt="" width="140" height="140" />}
+      <div className="download-computer-text">
+        <strong>{t('dl_onComputer')}</strong>
+        <span className="muted small">{t('dl_onComputerHelp')}</span>
+        <div className="download-link-row">
+          <code>{url.replace(/^https?:\/\//, '')}</code>
+          <button className="btn small" onClick={copy}><Icon name="copy" size={16} /> {t('dl_copyLink')}</button>
+        </div>
+      </div>
     </div>
   );
 }

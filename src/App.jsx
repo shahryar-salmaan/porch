@@ -20,6 +20,7 @@ import { GroupsList, GroupView } from './components/Groups.jsx';
 import { PagesList } from './components/Pages.jsx';
 import { FeedbackHost, showError } from './lib/feedback.jsx';
 import Download, { GetAppBar } from './components/Download.jsx';
+import { Privacy, Terms } from './components/Legal.jsx';
 
 export default function App() {
   return (
@@ -89,6 +90,8 @@ function Root() {
   if (recovery) return <NewPassword onDone={() => setRecovery(false)} />;
   // The download page is public: friends can get the app before they have an account.
   if (!session && route.page === 'download') return <main className="container"><Download /></main>;
+  if (!session && route.page === 'terms') return <main className="container"><Terms /></main>;
+  if (!session && route.page === 'privacy') return <main className="container"><Privacy /></main>;
   if (!session) return <Auth />;
   return <SignedIn accountId={session.user.id} />;
 }
@@ -257,6 +260,8 @@ function SignedIn({ accountId }) {
   else if (route.page === 'settings') page = <Settings section={route.param} />;
   else if (route.page === 'admin' && staff.role) page = <Admin />;
   else if (route.page === 'download') page = <Download signedIn />;
+  else if (route.page === 'terms') page = <Terms signedIn />;
+  else if (route.page === 'privacy') page = <Privacy signedIn />;
   else page = <Feed />;
 
   return (

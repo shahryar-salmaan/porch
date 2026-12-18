@@ -1182,3 +1182,28 @@ a.composer-name { display: inline-block; color: inherit; }
 .shared-post-head { display: flex; align-items: center; gap: 8px; font-size: 14px; }
 .shared-post-text { font-size: 14px; line-height: 1.35; white-space: pre-wrap; }
 .shared-post.gone, .shared-post.loading { flex-direction: row; align-items: center; color: var(--muted); font-size: 14px; }
+
+/* Owner investigations */
+.investigate { border: 1px dashed var(--line); border-radius: 14px; padding: 12px; }
+.inv-chat { width: 100%; text-align: left; background: none; border: 0; cursor: pointer; font: inherit; color: inherit; }
+.inv-messages { max-height: 50vh; overflow-y: auto; display: flex; flex-direction: column; gap: 10px; margin: 8px 0; }
+.inv-msg p { margin: 2px 0 0; white-space: pre-wrap; overflow-wrap: anywhere; }
+.inv-msg audio { width: 100%; height: 36px; margin-top: 4px; }
+
+/* Download page on a computer: QR code + link */
+.download-computer { display: flex; align-items: center; gap: 18px; text-align: left; background: var(--card); border: 1px solid var(--line); border-radius: 18px; padding: 16px; max-width: 520px; margin: 14px auto 0; }
+.download-qr { border-radius: 10px; background: #fff; padding: 6px; flex-shrink: 0; }
+.download-computer-text { display: flex; flex-direction: column; gap: 6px; min-width: 0; }
+.download-link-row { display: flex; align-items: center; gap: 8px; flex-wrap: wrap; margin-top: 4px; }
+.download-link-row code { background: var(--soft); border-radius: 8px; padding: 6px 10px; font-size: 13px; overflow-wrap: anywhere; }
+.download-link-row .btn { display: inline-flex; align-items: center; gap: 6px; }
+@media (max-width: 480px) { .download-computer { flex-direction: column; text-align: center; } .download-link-row { justify-content: center; } }
+
+/* Terms and privacy */
+.legal { max-width: 720px; margin: 0 auto; padding: 24px 22px; line-height: 1.6; }
+.legal h1 { font-size: 26px; margin: 4px 0; letter-spacing: -0.02em; }
+.legal h2 { font-size: 17px; margin: 22px 0 6px; }
+.legal ul { padding-left: 20px; }
+.legal li { margin: 4px 0; }
+.auth-legal { text-align: center; margin: 8px 0 0; }
+.check a, .auth-legal a { text-decoration: underline; text-underline-offset: 2px; }

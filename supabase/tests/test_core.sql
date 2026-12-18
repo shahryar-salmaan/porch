@@ -533,4 +533,23 @@ select test.ok(exists (select 1 from public.stories where text_body = 'carol sto
 reset role;
 update public.profiles set is_private = false where id = :'p_carol';
 
+-- 20. Owner investigations (013): owner only, a reason is required, every look is logged.
+select set_config('request.jwt.claim.sub', :'adam', false);
+set role authenticated;
+select test.expect_error(format($$select * from public.owner_investigate_chats(%L, 'checking a report about spam')$$, :'p_alice'), 'not_allowed');
+select test.expect_error(format($$select * from public.owner_investigate_messages(%L, 'checking a report about spam')$$, :'chat'), 'not_allowed');
+reset role;
+select set_config('request.jwt.claim.sub', :'alice', false);
+set role authenticated;
+select test.expect_error(format($$select * from public.owner_investigate_messages(%L, 'checking a report about spam')$$, :'chat'), 'not_allowed');
+reset role;
+select set_config('request.jwt.claim.sub', :'owner', false);
+set role authenticated;
+select test.expect_error(format($$select * from public.owner_investigate_messages(%L, 'because')$$, :'chat'), 'reason_required');
+select test.ok((select count(*) from public.owner_investigate_chats(:'p_alice', 'checking a report about spam')) >= 1, 'owner lists the chats');
+select test.ok((select count(*) from public.owner_investigate_messages(:'chat', 'checking a report about spam')) >= 1, 'owner reads the messages');
+reset role;
+select test.ok((select count(*) from public.audit_log where action = 'chat.investigate_read' and details->>'reason' = 'checking a report about spam') = 1, 'the read is logged with its reason');
+select test.ok((select count(*) from public.audit_log where action = 'chat.investigate_list') = 1, 'the list is logged');
+
 \echo 'core tests passed'

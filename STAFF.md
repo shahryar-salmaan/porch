@@ -23,7 +23,10 @@ Everything is checked by the database, not by the app, so hiding a button never 
 Rules the database enforces:
 
 - There is only **one owner**. Nobody can change their own role, and nobody can give a role higher than their own.
-- **Nobody, not even the owner, can read private chats.** Staff only see a message when someone reports it.
+- **Admins, moderators and support cannot read private chats.** Staff only see a message when someone reports it.
+- **The owner can investigate** (Admin → People → a person → "Investigate chats"). Each time asks for a written
+  reason and saves it in the audit log (`chat.investigate_list`, `chat.investigate_read`). Use it only for real
+  cases (scams, threats, abuse, legal requests): the Terms of Service tell users it exists and that misuse is a breach.
 - Staff can't approve their own verification request (except the owner, who has nobody above them).
 - Every staff action (role changes, bans, removals, verification decisions) goes into the **audit log**.
 - **Staff can't see friends-only, only-me or specific-friends posts or stories**, unless the post was reported.
