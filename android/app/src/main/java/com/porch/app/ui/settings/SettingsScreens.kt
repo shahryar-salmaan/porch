@@ -513,7 +513,7 @@ private fun NotificationsSection() {
     if (!PushTokens.available(context)) Note("This copy of the app was built without push notifications (no Firebase settings). You'll see new things when you open the app.")
     ListItem(
         headlineContent = { Text(if (allowed) "Notifications are allowed" else "Notifications are turned off") },
-        supportingContent = { Text("Tap to open Android's notification settings for Porch, where you can also allow chat heads (bubbles).") },
+        supportingContent = { Text("Tap to open Android's notification settings for Porch.") },
         modifier = Modifier.clickable {
             val i = if (Build.VERSION.SDK_INT >= 26) Intent(Settings.ACTION_APP_NOTIFICATION_SETTINGS).putExtra(Settings.EXTRA_APP_PACKAGE, context.packageName)
             else Intent(Settings.ACTION_APPLICATION_DETAILS_SETTINGS, Uri.parse("package:${context.packageName}"))
@@ -552,7 +552,7 @@ private fun NotificationsSection() {
         SwitchRow(
             "Floating chat heads",
             if (headsOn && !canDraw) "Needs \"Display over other apps\". Tap to allow it."
-            else "Round pictures of your friends float over other apps when they message you. Tap one to chat in a small window; the Porch head opens all your chats.",
+            else "Your friends' pictures float over other apps in one neat stack when they message you, the newest in front. Tap the stack to chat in a small window; drag it onto the X to close it.",
             headsOn && canDraw,
         ) { on ->
             if (on && !com.porch.app.notify.ChatHeads.canDraw(context)) {
