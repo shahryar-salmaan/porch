@@ -628,8 +628,9 @@ select test.expect_error(format($$update public.comment_reactions set profile_id
 reset role;
 select author_id as c1_author from public.comments where id = :'c1' \gset
 select test.ok(exists (select 1 from public.notifications where user_id = :'c1_author' and kind = 'comment_reaction'), 'the comment author hears about the reaction');
--- alice is the post's author, so she gets "commented", not a second "replied" notice
-select test.ok(not exists (select 1 from public.notifications where user_id = :'c1_author' and kind = 'comment_reply'), 'no double notice for the post author');
+-- alice is the post's author and wrote the comment: she hears "replied", not also "commented" (migration 018)
+select test.ok(exists (select 1 from public.notifications where user_id = :'c1_author' and kind = 'comment_reply' and post_id = :'p15'), 'the post author hears "replied to your comment"');
+select test.ok(not exists (select 1 from public.notifications where user_id = :'c1_author' and kind = 'comment' and post_id = :'p15'), 'no double notice for the post author');
 -- someone blocked can't see or react to the comment
 insert into public.blocks (blocker, blocked) values (:'c1_author', :'p_carol') on conflict do nothing;
 select set_config('request.jwt.claim.sub', :'carol', false);
@@ -682,6 +683,49 @@ reset role;
 select test.ok((select last_delivered_id from public.chat_members where chat_id = :'chat' and profile_id = :'p_alice') = :'dmsg'::bigint, 'running it again changes nothing');
 set role anon;
 select test.expect_error($$select public.mark_delivered()$$, 'permission denied');
+reset role;
+
+-- 26. Comment notifications reach the right person (migration 018).
+reset role;
+update public.notification_prefs set reactions = true, comments = true, mentions = true where profile_id in (:'p_bob', :'p_dave', :'p_alice');
+delete from public.blocks where (blocker in (:'p_bob', :'p_dave', :'p_alice') and blocked in (:'p_bob', :'p_dave', :'p_alice'));
+select coalesce(max(id), 0) as nmark from public.notifications \gset
+select set_config('request.jwt.claim.sub', :'bob', false);
+set role authenticated;
+insert into public.comments (post_id, author_id, body) values (:'p15', public.me(), 'bob starts a thread') returning id as cb \gset
+reset role;
+select set_config('request.jwt.claim.sub', :'dave', false);
+set role authenticated;
+insert into public.comments (post_id, author_id, body, reply_to) values (:'p15', public.me(), 'dave answers bob', :'cb') returning id as cd \gset
+reset role;
+select test.ok((select count(*) from public.notifications where id > :nmark and user_id = :'p_bob' and kind = 'comment_reply') = 1, 'the thread starter hears the reply');
+select test.ok((select count(*) from public.notifications where id > :nmark and user_id = :'p_alice' and kind = 'comment') = 2, 'the post author still hears about each comment');
+select set_config('request.jwt.claim.sub', :'bob', false);
+set role authenticated;
+-- answering dave's reply: stored under bob's first comment, dave named with @
+insert into public.comments (post_id, author_id, body, reply_to) values (:'p15', public.me(), '@dave thanks', :'cb');
+insert into public.comments (post_id, author_id, body, reply_to) values (:'p15', public.me(), '@dave and again', :'cb');
+reset role;
+select test.ok((select count(*) from public.notifications where id > :nmark and user_id = :'p_dave' and kind = 'comment_reply') = 2, 'the person answered hears every reply in a back-and-forth');
+select test.ok(not exists (select 1 from public.notifications where id > :nmark and user_id = :'p_dave' and kind = 'mention'), 'no second "mentioned you" for the same reply');
+select test.ok(not exists (select 1 from public.notifications where id > :nmark and user_id = :'p_bob' and actor_id = :'p_bob'), 'nobody is told about their own reply');
+-- reactions: told again after the earlier notice was read, not while it is unread
+select set_config('request.jwt.claim.sub', :'dave', false);
+set role authenticated;
+insert into public.comment_reactions (comment_id, profile_id, emoji) values (:'cb', public.me(), '👍');
+delete from public.comment_reactions where comment_id = :'cb' and profile_id = public.me();
+insert into public.comment_reactions (comment_id, profile_id, emoji) values (:'cb', public.me(), '😂');
+reset role;
+select test.ok((select count(*) from public.notifications where id > :nmark and user_id = :'p_bob' and kind = 'comment_reaction') = 1, 'one notice while it is unread');
+update public.notifications set read = true where user_id = :'p_bob' and kind = 'comment_reaction';
+select set_config('request.jwt.claim.sub', :'dave', false);
+set role authenticated;
+delete from public.comment_reactions where comment_id = :'cb' and profile_id = public.me();
+insert into public.comment_reactions (comment_id, profile_id, emoji) values (:'cb', public.me(), '🔥');
+reset role;
+select test.ok((select count(*) from public.notifications where id > :nmark and user_id = :'p_bob' and kind = 'comment_reaction') = 2, 'a new reaction is told again once the old notice was read');
+set role authenticated;
+select test.expect_error($$select public.comment_reply_targets(1, '', null, 1)$$, 'permission denied');
 reset role;
 
 \echo 'core tests passed'

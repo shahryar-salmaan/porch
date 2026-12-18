@@ -275,12 +275,12 @@ object Repo {
     suspend fun mutualConnections(profileId: String): List<MutualRow> =
         runCatching { rpcList<MutualRow>("mutual_connections", buildJsonObject { put("p_profile", profileId) }) }.getOrDefault(emptyList())
 
+    /** Reactions on these messages; throws if they couldn't be loaded (then keep what you have). */
     suspend fun messageReactions(ids: List<Long>): List<MessageReaction> =
-        if (ids.isEmpty()) emptyList() else runCatching {
+        if (ids.isEmpty()) emptyList() else
             db.from("message_reactions").select(Columns.raw("message_id, profile_id, emoji")) {
                 filter { isIn("message_id", ids) }
             }.decodeList<MessageReaction>()
-        }.getOrDefault(emptyList())
 
     suspend fun setMessageReaction(messageId: Long, me: String, emoji: String?) {
         if (emoji == null) {

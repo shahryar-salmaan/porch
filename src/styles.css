@@ -301,7 +301,7 @@ code.key { display: block; word-break: break-all; padding: 8px; margin: 6px 0; }
 .msg-row.mine .bubble { background: var(--accent); border-color: var(--accent); color: #fff; }
 .bubble.deleted { background: transparent; color: var(--muted); cursor: default; }
 .msg-row.mine .bubble.deleted { background: transparent; border-color: var(--line); color: var(--muted); }
-.msg-img { display: block; border-radius: 12px; max-height: 320px; margin: 2px 0 4px; }
+.msg-img { display: block; border-radius: 12px; width: min(240px, 100%); height: auto; object-fit: cover; margin: 2px 0 4px; background: var(--line); }
 .msg-time { display: block; font-size: 10.5px; opacity: 0.7; text-align: right; margin-top: 2px; }
 .mention { color: inherit; font-weight: 700; text-decoration: none; }
 .quote { border-left: 3px solid currentColor; opacity: 0.8; font-size: 13px; padding: 2px 8px; margin-bottom: 4px; display: flex; flex-direction: column; max-height: 54px; overflow: hidden; }
@@ -547,7 +547,7 @@ article.card.post, .post.card { border: 0; border-bottom: 1px solid var(--line);
 .post-head .muted.small { display: inline-flex; align-items: center; gap: 4px; }
 .aud { display: inline-flex; opacity: 0.8; }
 .post-body { font-size: 15px; line-height: 1.45; margin: 2px 0 4px; }
-.post-img { border-radius: 14px; border: 1px solid var(--line); margin-top: 10px; width: 100%; }
+.post-img { border-radius: 14px; border: 1px solid var(--line); margin-top: 10px; width: 100%; height: auto; max-height: none; object-fit: cover; background: var(--line); }
 .post-actions { gap: 18px; margin: 10px 0 0 -6px; }
 .action { display: inline-flex; align-items: center; gap: 5px; color: var(--ink); font-size: 13.5px; padding: 6px; border-radius: 999px; transition: background 0.15s, transform 0.1s; }
 .action:hover:not(:disabled) { background: var(--soft); }
@@ -1303,3 +1303,24 @@ a:focus-visible, button:focus-visible { outline: 2px solid var(--accent); outlin
 .rx-more { display: inline-grid; place-items: center; border: 0; width: 30px; height: 30px; margin: auto 2px; border-radius: 999px; background: var(--line) !important; color: var(--muted); cursor: pointer; font-size: 18px !important; line-height: 1; padding: 0 !important; }
 .rx-more:hover { color: var(--ink); }
 .comment-react-btn { display: inline-flex; align-items: center; gap: 4px; }
+
+/* Loading outlines */
+.skel { display: inline-block; background: var(--line); border-radius: 999px; animation: skel-pulse 1.2s ease-in-out infinite; }
+.skel-circle { width: 36px; height: 36px; flex-shrink: 0; }
+.skel-line { height: 14px; }
+.skel-bubble { height: 34px; border-radius: 18px; }
+.skel-msgs { display: flex; flex-direction: column; gap: 8px; padding: 16px 12px; justify-content: flex-end; flex: 1; }
+.skel-row { display: flex; }
+.skel-row.mine { justify-content: flex-end; }
+@keyframes skel-pulse { 50% { opacity: .5; } }
+@media (prefers-reduced-motion: reduce) { .skel { animation: none; } }
+.skel-chat { display: flex; align-items: center; gap: 12px; padding: 10px 12px; }
+.skel-avatar { width: 48px; height: 48px; flex-shrink: 0; }
+.skel-lines { display: flex; flex-direction: column; gap: 7px; flex: 1; }
+.skel-line.short { width: 35%; height: 11px; }
+
+/* Profile loading: the shapes of the header, not the word "Loading" */
+.skel-profile { display: flex; flex-direction: column; gap: 8px; }
+.skel-profile .skel { display: block; }
+.skel-cover { margin: -8px -16px 0; height: 150px; border-radius: 0; }
+.skel-profile-avatar { width: 88px; height: 88px; margin: -44px 0 6px 0; border: 4px solid var(--bg); box-sizing: content-box; }

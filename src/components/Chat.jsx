@@ -1,6 +1,6 @@
 import { PhotoCrop } from './PhotoCrop.jsx';
 import { parseNoteReply } from '../lib/notes.js';
-import { Fragment, useCallback, useEffect, useMemo, useRef, useState } from 'react';
+import { Fragment, useCallback, useEffect, useLayoutEffect, useMemo, useRef, useState } from 'react';
 import { useDismiss } from '../lib/useDismiss.js';
 import { supabase } from '../supabase.js';
 import { useApp } from '../lib/live.js';
@@ -15,6 +15,7 @@ import { isMuted, uploadVoice } from '../lib/chatActions.js';
 import { reactionEmoji, reactionLabel } from '../lib/posts.js';
 import { useReactionSet, toKind } from '../lib/reactions.js';
 import { EmojiPicker } from './EmojiPicker.jsx';
+import { rememberShape, shapeOf } from '../lib/photoShapes.js';
 import { SharedPostCard, sharedPostId } from './SendPost.jsx';
 
 const PROFILE_FIELDS = 'id, username, display_name, avatar_url, is_bot, verified';
@@ -37,16 +38,31 @@ function typingChannel(chatId) {
 
 // ---------------------------------------------------------------- chat list
 
+// Chats seen lately, kept in memory (this tab only) so going back to one shows it at
+// once and only asks the server for what is new, instead of loading it all again.
+const chatMemory = new Map(); // "profile:chat" -> { chat, members, messages, hasMore, reactions, at }
+const FRESH_MS = 5 * 60 * 1000;
+let listMemory = null; // { owner, chats }
+
+function remember(key, value) {
+  chatMemory.delete(key);
+  chatMemory.set(key, value);
+  if (chatMemory.size > 30) chatMemory.delete(chatMemory.keys().next().value); // the oldest goes
+}
+
 export function ChatList() {
-  const { chatVersion } = useApp();
+  const { chatVersion, me } = useApp();
   const t = useT();
-  const [chats, setChats] = useState(null);
+  const [chats, setChats] = useState(listMemory?.owner === me.id ? listMemory.chats : null);
   const [mode, setMode] = useState(null); // null | 'direct' | 'group'
 
   const [reload, setReload] = useState(0);
-  const { me } = useApp();
   useEffect(() => {
-    supabase.rpc('my_chats').then(({ data }) => setChats(data || []));
+    supabase.rpc('my_chats').then(({ data, error }) => {
+      if (error && listMemory?.owner === me.id) return; // keep what we had
+      setChats(data || []);
+      listMemory = { owner: me.id, chats: data || [] };
+    });
     // "Delivered": your messages reached this browser (quietly skipped before update 017)
     supabase.rpc('mark_delivered').then(() => {});
   }, [chatVersion, reload]);
@@ -80,7 +96,13 @@ export function ChatList() {
       )}
       {mode === 'group' && <NewGroup onDone={() => setMode(null)} />}
 
-      {chats === null && <p className="muted center">{t('loading')}</p>}
+      {chats === null && (
+        <div className="card chat-list" aria-busy="true" aria-label={t('loading')}>
+          {[70, 52, 64, 46, 58].map((w, i) => (
+            <div key={i} className="skel-chat"><span className="skel skel-avatar" /><span className="skel-lines"><span className="skel skel-line" style={{ width: `${w}%` }} /><span className="skel skel-line short" /></span></div>
+          ))}
+        </div>
+      )}
       {chats?.length === 0 && <p className="muted center empty">{t('noChats')}</p>}
       {chats?.length > 0 && (
         <div className="card chat-list">
@@ -214,10 +236,12 @@ function NewGroup({ onDone }) {
 export function ChatView({ chatId }) {
   const { me, chatVersion, banned } = useApp();
   const t = useT();
-  const [chat, setChat] = useState(undefined);
-  const [members, setMembers] = useState([]);
-  const [messages, setMessages] = useState([]);
-  const [hasMore, setHasMore] = useState(false);
+  const memKey = `${me.id}:${chatId}`;
+  const [mem] = useState(() => chatMemory.get(memKey)); // this chat as you left it, if lately
+  const [chat, setChat] = useState(mem ? mem.chat : undefined);
+  const [members, setMembers] = useState(mem?.members || []);
+  const [messages, setMessages] = useState(mem?.messages || []);
+  const [hasMore, setHasMore] = useState(mem?.hasMore || false);
   const [replyTo, setReplyTo] = useState(null);
   const [editing, setEditing] = useState(null);
   const [typing, setTyping] = useState({});
@@ -293,9 +317,30 @@ export function ChatView({ chatId }) {
   const onMediaLoad = useCallback(() => {
     if (Date.now() < stickUntil.current) bottomRef.current?.scrollIntoView();
   }, []);
-  // First load: chat, members and the newest messages.
+  // From memory: open straight at the newest message, before the first paint.
+  useLayoutEffect(() => {
+    if (mem) bottomRef.current?.scrollIntoView();
+  }, [mem]);
+
+  // First load: chat, members and the newest messages. Back in a chat you saw in the last
+  // few minutes: only what came in since, and who has read what.
   useEffect(() => {
     (async () => {
+      if (mem?.chat && mem.messages.length && Date.now() - mem.at < FRESH_MS) {
+        const last = mem.messages[mem.messages.length - 1].id;
+        const [{ data: newer, error }] = await Promise.all([
+          supabase.from('messages').select('*').eq('chat_id', chatId).gt('id', last).order('id', { ascending: true }).limit(PAGE),
+          loadMembers(),
+        ]);
+        if (!error && (newer || []).length < PAGE) {
+          if (newer.length) {
+            setMessages((list) => [...list.filter((m) => !newer.some((n) => n.id === m.id)), ...newer].sort((a, b) => a.id - b.id));
+            setTimeout(() => bottomRef.current?.scrollIntoView(), 50);
+          }
+          return;
+        }
+        // a lot happened while you were away: load it fresh below
+      }
       const { data } = await supabase.from('chats').select('id, kind, name, avatar_url').eq('id', chatId).maybeSingle();
       setChat(data || null);
       if (!data) return;
@@ -316,7 +361,13 @@ export function ChatView({ chatId }) {
   }, [chatId, loadMembers]);
 
   // Reactions on the messages on screen; reloaded when someone reacts.
-  const [reactions, setReactions] = useState({});
+  const [reactions, setReactions] = useState(mem?.reactions || {});
+  // Remember this chat as it is now (live updates included) for coming back to it.
+  useEffect(() => {
+    if (!chat) return;
+    remember(memKey, { chat, members, messages: messages.filter((m) => m.id > 0 && !m.sending && !m.failed), hasMore, reactions, at: Date.now() });
+  }, [memKey, chat, members, messages, hasMore, reactions]);
+  useEffect(() => () => { const e = chatMemory.get(memKey); if (e) e.at = Date.now(); }, [memKey]);
   const [reactTick, setReactTick] = useState(0);
   const msgIdsKey = messages.map((m) => m.id).join(',');
   useEffect(() => {
@@ -459,6 +510,9 @@ export function ChatView({ chatId }) {
   // Messages you sent that are still on their way (or didn't go): shown at once,
   // faded with "Sending…", or "Not sent" with Retry and Delete.
   const [outbox, setOutbox] = useState([]);
+  // A sent message keeps the place (and the photo already on screen) of its "Sending…" copy,
+  // so it isn't rebuilt and its picture isn't downloaded again: real id -> { key, preview }.
+  const sentKeys = useRef(new Map());
 
   async function deliver(o) {
     setOutbox((list) => list.map((x) => (x.id === o.id ? { ...x, failed: false } : x)));
@@ -473,6 +527,7 @@ export function ChatView({ chatId }) {
       }
       const { data, error } = await supabase.from('messages').insert(row).select().single();
       if (error) throw error;
+      sentKeys.current.set(data.id, { key: o.id, preview: o.preview });
       setOutbox((list) => list.filter((x) => x.id !== o.id));
       setMessages((list) => (list.some((m) => m.id === data.id) ? list : [...list, data].sort((a, b) => a.id - b.id)));
     } catch (err) {
@@ -518,7 +573,7 @@ export function ChatView({ chatId }) {
     }
   }
 
-  if (chat === undefined) return <p className="muted center">{t('loading')}</p>;
+  if (chat === undefined) return <ChatSkeleton label={t('loading')} />;
   if (chat === null) return <p className="muted center">{t('chatGone')}</p>;
 
   // Seen markers: each other person's picture goes under the newest message they have seen.
@@ -537,7 +592,10 @@ export function ChatView({ chatId }) {
 
   const title = chat.kind === 'group' ? chat.name : other?.display_name || t('deletedUser');
   const shown = [
-    ...messages.filter((m) => m.id > (mine?.cleared_id || 0)),
+    ...messages.filter((m) => m.id > (mine?.cleared_id || 0)).map((m) => {
+      const sent = sentKeys.current.get(m.id);
+      return sent?.preview && m.image_url ? { ...m, image_url: sent.preview } : m;
+    }),
     ...outbox.map((o) => ({
       id: o.id, sender_id: me.id, body: o.voice ? `🎤 ${t('voiceMessage')}` : o.body, image_url: o.preview,
       reply_to: o.reply_to, created_at: o.created_at, sending: !o.failed, failed: o.failed,
@@ -596,7 +654,7 @@ export function ChatView({ chatId }) {
           const firstOfRun = Boolean(timeLine) || !sameRun(prev, m);
           const lastOfRun = !sameRun(m, next) || (next && needsTimeLine(m, next));
           return (
-            <Fragment key={m.id}>
+            <Fragment key={sentKeys.current.get(m.id)?.key || m.id}>
               {timeLine}
               <Message
                 first={firstOfRun}
@@ -742,7 +800,7 @@ function Message({ m: msg, fromMe, sender, showSender, showAvatar, first, last, 
             <em>{t('messageDeleted')}</em>
           ) : (
             <>
-              {m.image_url && <img className="msg-img" src={m.image_url} alt="" loading="lazy" onLoad={onMediaLoad} />}
+              {m.image_url && <ChatPhoto src={m.image_url} onLoad={onMediaLoad} />}
               {m.audio_url && <VoicePlayer src={m.audio_url} ms={m.audio_ms} />}
               {m.body && (sharedPostId(m.body)
                 ? <SharedPostCard id={sharedPostId(m.body)} onLoad={onMediaLoad} />
@@ -815,6 +873,36 @@ function Message({ m: msg, fromMe, sender, showSender, showAvatar, first, last, 
             {!fromMe && <button onClick={() => { setMenu(false); onAction('report', m); }}>{t('report')}</button>}
           </div>
         )}
+      </div>
+    </div>
+  );
+}
+
+// A photo in a chat: a steady size from the first frame (its shape is remembered in this
+// browser), with a soft placeholder while it loads, so the chat doesn't jump.
+function ChatPhoto({ src, onLoad }) {
+  const [ratio, setRatio] = useState(() => shapeOf(src) || 1);
+  const [ready, setReady] = useState(false);
+  return (
+    <img className={`msg-img ${ready ? 'ready' : ''}`} src={src} alt="" loading="lazy"
+      style={{ aspectRatio: Math.min(2.2, Math.max(0.75, ratio)) }}
+      onLoad={(e) => {
+        const { naturalWidth: w, naturalHeight: h } = e.currentTarget;
+        if (w && h) { setRatio(w / h); rememberShape(src, w / h); }
+        setReady(true);
+        onLoad?.();
+      }} />
+  );
+}
+
+// While a chat loads for the first time: the outline of a conversation, softly pulsing.
+function ChatSkeleton({ label }) {
+  const rows = [['', 62], ['mine', 44], ['mine', 70], ['', 38], ['', 56], ['mine', 50]];
+  return (
+    <div className="chat chat-skeleton" aria-busy="true" aria-label={label}>
+      <div className="chat-head"><span className="skel skel-circle" /><span className="skel skel-line" style={{ width: 120 }} /></div>
+      <div className="skel-msgs">
+        {rows.map(([side, w], i) => <div key={i} className={`skel-row ${side}`}><span className="skel skel-bubble" style={{ width: `${w}%` }} /></div>)}
       </div>
     </div>
   );

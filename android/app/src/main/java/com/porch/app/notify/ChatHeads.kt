@@ -78,6 +78,9 @@ object ChatHeads {
     @Volatile var appVisible = false
         private set
 
+    /** Is the chat window a head opens on screen? Chatting there counts as using Porch (green dot). */
+    @Volatile var windowVisible = false
+
     fun watchApp(app: Application) {
         app.registerActivityLifecycleCallbacks(object : Application.ActivityLifecycleCallbacks {
             var started = 0
@@ -178,6 +181,13 @@ class ChatHeadService : Service() {
 
     private fun watchPresence() {
         if (presenceJob?.isActive == true) return
+        // While the chat window is open the app checks who's active (every 25 s): use the same
+        // answer, so the heads and the chat always agree.
+        work.launch {
+            com.porch.app.data.AppState.activeNow.collect { a ->
+                if (a.isNotEmpty() || ChatHeads.windowVisible) main.post { active = a; showDots() }
+            }
+        }
         presenceJob = work.launch {
             while (true) {
                 // (the heads belong to the main thread: look at them there)
@@ -537,6 +547,11 @@ class ChatHeadService : Service() {
 
     /** Opens the chat (or the chat list) in the floating window; the heads line up in a row above it, like Messenger. */
     private fun openChat(chatId: String) {
+        // The window is already on screen: just swap the chat in it (no trip through Android)
+        if (com.porch.app.FloatingChatActivity.showIfOpen(chatId)) {
+            if (chatId != LIST) Notifier.clearChat(this, chatId)
+            return
+        }
         val i = Intent(Intent.ACTION_VIEW, Notifier.deepLink("c/$chatId"), this, com.porch.app.FloatingChatActivity::class.java)
             .addFlags(Intent.FLAG_ACTIVITY_NEW_TASK)
         if (runCatching { startActivity(i) }.isFailure) return
@@ -646,6 +661,7 @@ class ChatHeadService : Service() {
 
     override fun onDestroy() {
         if (current === this) current = null
+        com.porch.app.FloatingChatActivity.closeForGood()
         stopFollow()
         work.cancel()
         main.removeCallbacks(goHome)

@@ -9,6 +9,7 @@ import androidx.compose.foundation.background
 import androidx.compose.foundation.clickable
 import androidx.compose.foundation.combinedClickable
 import androidx.compose.foundation.gestures.detectHorizontalDragGestures
+import androidx.compose.foundation.layout.aspectRatio
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.Column
@@ -275,8 +276,8 @@ fun MessageBubble(
                         Text(m.body.trim(), fontSize = 40.sp, lineHeight = 48.sp, modifier = Modifier.clip(RoundedCornerShape(12.dp)).then(click).padding(2.dp))
                     } else if (!deleted && m.imageUrl != null && m.body.isBlank() && m.audioUrl == null) {
                         // a photo alone: no bubble around it, just rounded corners
-                        AsyncImage(m.imageUrl, "Photo", contentScale = ContentScale.Crop,
-                            modifier = Modifier.heightIn(max = 300.dp).clip(shape).combinedClickable(
+                        ChatPhoto(m.imageUrl, 300.dp,
+                            modifier = Modifier.clip(shape).combinedClickable(
                                 onClick = { viewing = m.imageUrl },
                                 onLongClick = { haptics.performHapticFeedback(HapticFeedbackType.LongPress); onLongPress() },
                             ))
@@ -301,8 +302,8 @@ fun MessageBubble(
                                     Text("Message deleted", style = MaterialTheme.typography.bodyMedium.copy(fontStyle = FontStyle.Italic))
                                 } else {
                                     m.imageUrl?.let {
-                                        AsyncImage(it, "Photo", contentScale = ContentScale.Crop,
-                                            modifier = Modifier.padding(bottom = 6.dp).heightIn(max = 260.dp).clip(RoundedCornerShape(14.dp))
+                                        ChatPhoto(it, 260.dp,
+                                            modifier = Modifier.padding(bottom = 6.dp).clip(RoundedCornerShape(14.dp))
                                                 // hold the photo for reactions and options, like the rest of the bubble
                                                 .combinedClickable(
                                                     onClick = { viewing = it },
@@ -503,4 +504,43 @@ object NoteReply {
         val g = (NEW.matchEntire(body) ?: OLD.matchEntire(body))?.groupValues ?: return null
         return Parts(g[1], g[2])
     }
+}
+
+/**
+ * Each chat photo's shape (width ÷ height), remembered on the phone, so a photo takes its
+ * real size from the first frame instead of popping open and pushing the chat around.
+ */
+object PhotoShapes {
+    private val known = java.util.concurrent.ConcurrentHashMap<String, Float>()
+    private val prefs get() = runCatching { com.porch.app.PorchApp.instance.getSharedPreferences("porch_photo_shapes", 0) }.getOrNull()
+    private fun key(url: String) = url.substringBefore('?').hashCode().toString()
+
+    fun of(url: String): Float? = known[url] ?: prefs?.getFloat(key(url), 0f)?.takeIf { it > 0f }?.also { known[url] = it }
+
+    fun remember(url: String, ratio: Float) {
+        if (ratio <= 0f || ratio.isNaN() || known[url] == ratio) return
+        known[url] = ratio
+        prefs?.edit()?.putFloat(key(url), ratio)?.apply()
+    }
+}
+
+/** A photo in a chat: a steady size (a soft placeholder while it loads), cropped to fit. */
+@Composable
+fun ChatPhoto(url: String, maxHeight: androidx.compose.ui.unit.Dp, modifier: Modifier = Modifier) {
+    val width = 228.dp
+    var ratio by remember(url) { mutableStateOf(PhotoShapes.of(url)) }
+    val shown = (ratio ?: 1f).coerceIn(width.value / maxHeight.value, 2.2f)
+    AsyncImage(
+        url, "Photo", contentScale = ContentScale.Crop,
+        onSuccess = { s ->
+            val size = s.painter.intrinsicSize
+            if (size.width > 0f && size.height > 0f) {
+                val r = size.width / size.height
+                PhotoShapes.remember(url, r)
+                ratio = r
+            }
+        },
+        modifier = modifier.width(width).aspectRatio(shown)
+            .background(MaterialTheme.colorScheme.surfaceContainerHighest),
+    )
 }
