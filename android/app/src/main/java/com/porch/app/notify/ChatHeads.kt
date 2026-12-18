@@ -183,7 +183,7 @@ class ChatHeadService : Service() {
         val url = intent.getStringExtra("avatar")
         thread {
             val bmp = Notifier.loadBitmap(this, url)
-            main.post { head.image.setImageBitmap(bmp?.let(::circle) ?: letter(intent.getStringExtra("title") ?: "?")) }
+            main.post { head.image.setImageBitmap(bmp?.let { circle(it, dp(60)) } ?: letter(intent.getStringExtra("title") ?: "?")) }
         }
         return START_NOT_STICKY
     }
@@ -196,8 +196,15 @@ class ChatHeadService : Service() {
         val image = ImageView(this).apply {
             layoutParams = FrameLayout.LayoutParams(size, size)
             elevation = dp(6).toFloat()
-            background = GradientDrawable().apply { shape = GradientDrawable.OVAL; setColor(Color.WHITE) }
-            clipToOutline = true
+            // The picture itself is already a smooth circle (see circle()). No white backing and no
+            // outline clipping: both left a jagged, pale ring around the photo. The oval outline is
+            // only for the soft shadow.
+            outlineProvider = object : android.view.ViewOutlineProvider() {
+                override fun getOutline(view: android.view.View, outline: android.graphics.Outline) {
+                    outline.setOval(0, 0, view.width, view.height)
+                }
+            }
+            scaleType = ImageView.ScaleType.FIT_XY
         }
         val badge = TextView(this).apply {
             setTextColor(Color.WHITE)
@@ -379,15 +386,20 @@ class ChatHeadService : Service() {
         super.onDestroy()
     }
 
-    private fun circle(src: Bitmap): Bitmap {
-        val s = minOf(src.width, src.height)
-        val out = Bitmap.createBitmap(s, s, Bitmap.Config.ARGB_8888)
-        val paint = Paint(Paint.ANTI_ALIAS_FLAG).apply {
+    /** The photo as a smooth circle drawn at exactly [size] pixels, so nothing is scaled afterwards. */
+    private fun circle(src: Bitmap, size: Int): Bitmap {
+        val s = minOf(src.width, src.height).toFloat()
+        val scale = size / s
+        val out = Bitmap.createBitmap(size, size, Bitmap.Config.ARGB_8888)
+        val paint = Paint(Paint.ANTI_ALIAS_FLAG or Paint.FILTER_BITMAP_FLAG or Paint.DITHER_FLAG).apply {
             shader = BitmapShader(src, Shader.TileMode.CLAMP, Shader.TileMode.CLAMP).also {
-                it.setLocalMatrix(android.graphics.Matrix().apply { setTranslate(-(src.width - s) / 2f, -(src.height - s) / 2f) })
+                it.setLocalMatrix(android.graphics.Matrix().apply {
+                    setScale(scale, scale)
+                    postTranslate(-(src.width - s) / 2f * scale, -(src.height - s) / 2f * scale)
+                })
             }
         }
-        Canvas(out).drawCircle(s / 2f, s / 2f, s / 2f, paint)
+        Canvas(out).drawCircle(size / 2f, size / 2f, size / 2f, paint)
         return out
     }
 

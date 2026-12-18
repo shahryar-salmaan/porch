@@ -110,12 +110,12 @@ object Notifier {
         )
 
     /** Downloads a profile picture for a notification (gives up after 4 seconds). */
-    fun loadBitmap(context: Context, url: String?): Bitmap? {
+    fun loadBitmap(context: Context, url: String?, size: Int = 256): Bitmap? {
         if (url.isNullOrBlank()) return null
         return runCatching {
             runBlocking {
                 withTimeoutOrNull(4000) {
-                    val req = ImageRequest.Builder(context).data(url).size(192).allowHardware(false).build()
+                    val req = ImageRequest.Builder(context).data(url).size(size).allowHardware(false).build()
                     SingletonImageLoader.get(context).execute(req).image?.toBitmap()
                 }
             }
@@ -127,12 +127,19 @@ object Notifier {
         else IconCompat.createWithResource(context, R.mipmap.ic_launcher)
 
     private fun circleSafe(b: Bitmap): Bitmap {
-        // Adaptive icons crop the edges, so put the photo on a slightly larger canvas.
-        val size = (maxOf(b.width, b.height) * 1.5f).toInt()
+        // An adaptive icon is 108 units wide, and Android shows the middle 72 as the round bubble.
+        // Fit the photo's centre square into that middle part, so the bubble shows the same
+        // picture as the round avatar in the app, sharp and not stretched. The outer ring is
+        // the same photo, larger, for phones whose mask is not a circle.
+        val size = 432
         val out = Bitmap.createBitmap(size, size, Bitmap.Config.ARGB_8888)
         val canvas = android.graphics.Canvas(out)
-        val scaled = Bitmap.createScaledBitmap(b, size, size, true)
-        canvas.drawBitmap(scaled, 0f, 0f, null)
+        val paint = android.graphics.Paint(android.graphics.Paint.FILTER_BITMAP_FLAG or android.graphics.Paint.DITHER_FLAG)
+        val side = minOf(b.width, b.height)
+        val crop = android.graphics.Rect((b.width - side) / 2, (b.height - side) / 2, (b.width + side) / 2, (b.height + side) / 2)
+        canvas.drawBitmap(b, crop, android.graphics.Rect(0, 0, size, size), paint)
+        val inset = size / 6   // (108 - 72) / 2 / 108
+        canvas.drawBitmap(b, crop, android.graphics.Rect(inset, inset, size - inset, size - inset), paint)
         return out
     }
 
