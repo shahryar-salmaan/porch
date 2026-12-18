@@ -51,6 +51,7 @@ import androidx.compose.foundation.layout.widthIn
 import androidx.compose.foundation.layout.width
 import androidx.compose.foundation.lazy.LazyColumn
 import androidx.compose.foundation.lazy.items
+import androidx.compose.foundation.lazy.itemsIndexed
 import androidx.compose.foundation.lazy.rememberLazyListState
 import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.material.icons.Icons
@@ -342,7 +343,7 @@ fun ChatScreen(chatId: String, onBack: () -> Unit, onOpenProfile: (String) -> Un
         if (ok) startRecording() else AppState.toast("Allow the microphone to send voice messages.")
     }
 
-    val byId = members.associateBy { it.profileId }
+    val byId = remember(members) { members.associateBy { it.profileId } }
     fun nameOf(id: String?): String? = byId[id]?.let { it.nickname ?: it.profile?.displayName }
     val other = members.firstOrNull { it.profileId != me.id }
     val kind = info?.kind ?: preview?.kind
@@ -350,7 +351,12 @@ fun ChatScreen(chatId: String, onBack: () -> Unit, onOpenProfile: (String) -> Un
     val mine = byId[me.id]
     // Messages you sent that are still on their way (or didn't go): shown at once, at the end.
     val outbox = remember { mutableStateListOf<Outgoing>() }
-    val shown = messages.filter { it.id > (mine?.clearedId ?: 0) } + outbox.map { it.asMessage(chatId, me.id) }
+    // Worked out again only when the messages change (not on every keystroke or scroll).
+    val clearedId = mine?.clearedId ?: 0
+    val shown by remember(chatId, clearedId) {
+        derivedStateOf { messages.filter { it.id > clearedId } + outbox.map { it.asMessage(chatId, me.id) } }
+    }
+    val messageById by remember(messages) { derivedStateOf { messages.associateBy { it.id } } }
     val avatarUrl = if (kind == "group") info?.avatarUrl ?: preview?.avatarUrl else other?.profile?.avatarUrl ?: preview?.avatarUrl
     val username = other?.profile?.username ?: preview?.username
     val verified = if (kind == "group") null else other?.profile?.verified ?: preview?.verified
@@ -625,8 +631,7 @@ fun ChatScreen(chatId: String, onBack: () -> Unit, onOpenProfile: (String) -> Un
                         contentPadding = PaddingValues(horizontal = Space.md, vertical = Space.sm),
                         verticalArrangement = Arrangement.spacedBy(2.dp)) {
                         item { if (loadingOlder) SmallLoading() else if (shown.isEmpty()) EmptyState(Icons.Outlined.ChatBubbleOutline, "No messages yet", "Say hello!") }
-                        items(shown, key = { it.id }) { m ->
-                            val idx = shown.indexOf(m)
+                        itemsIndexed(shown, key = { _, m -> m.id }) { idx, m ->
                             val prev = shown.getOrNull(idx - 1)
                             val next = shown.getOrNull(idx + 1)
                             Column(Modifier.animateItem()) {
@@ -636,8 +641,8 @@ fun ChatScreen(chatId: String, onBack: () -> Unit, onOpenProfile: (String) -> Un
                                 if (m.kind == "system") ChatEventLine(m.body) else {
                                     val first = timeLine || !sameGroup(prev, m)
                                     val lastInGroup = !sameGroup(m, next) || (next != null && needsTimeLine(m, next))
-                                    val sender = members.firstOrNull { it.profileId == m.senderId }?.profile
-                                    val seen = mine && m.id > 0 && m == shown.last() && info?.kind == "direct" && (other?.lastReadId ?: 0) >= m.id
+                                    val sender = byId[m.senderId]?.profile
+                                    val seen = mine && m.id > 0 && idx == shown.lastIndex && info?.kind == "direct" && (other?.lastReadId ?: 0) >= m.id
                                     MessageBubble(
                                         m, mine, first = first, last = lastInGroup,
                                         senderName = if (info?.kind == "group") nameOf(m.senderId) ?: "Someone" else null,
@@ -645,8 +650,8 @@ fun ChatScreen(chatId: String, onBack: () -> Unit, onOpenProfile: (String) -> Un
                                         // the person's initials when they have no photo (never "?")
                                         avatarName = nameOf(m.senderId) ?: sender?.displayName ?: title,
                                         showAvatar = !mine,
-                                        quoted = m.replyTo?.let { r -> messages.firstOrNull { it.id == r } },
-                                        quotedName = m.replyTo?.let { r -> messages.firstOrNull { it.id == r } }?.let { q ->
+                                        quoted = m.replyTo?.let { messageById[it] },
+                                        quotedName = m.replyTo?.let { messageById[it] }?.let { q ->
                                             if (q.senderId == me.id) "yourself".takeIf { mine } ?: "you" else nameOf(q.senderId)
                                         },
                                         reactions = reacts[m.id].orEmpty(),
