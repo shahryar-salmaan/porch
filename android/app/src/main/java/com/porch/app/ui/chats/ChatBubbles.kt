@@ -349,6 +349,7 @@ fun MessageBubble(
 private fun QuotedLine(q: Message, name: String?, mine: Boolean) {
     val text = when {
         q.deletedAt != null -> "Message deleted"
+        com.porch.app.ui.components.sharedPostId(q.body) != null -> "Shared a post"
         q.body.isNotBlank() -> q.body
         q.audioUrl != null -> "Voice message"
         else -> "Photo"

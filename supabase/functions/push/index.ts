@@ -162,7 +162,10 @@ async function onMessage(m: Row) {
       sender_name: sender.display_name,
       sender_avatar: sender.avatar_url ?? "",
       recipient_id: to,
-      body: short(String(m.body ?? "")) || (m.audio_url ? "Sent a voice message" : m.image_url ? "Sent a photo" : ""),
+      // A message that is only a link to a Porch post is a shared post (the Send button).
+      body: /^https?:\/\/\S+\/#\/p\/\d+$/.test(String(m.body ?? "").trim())
+        ? "Sent a post"
+        : short(String(m.body ?? "")) || (m.audio_url ? "Sent a voice message" : m.image_url ? "Sent a photo" : ""),
       event: m.kind === "system" ? "1" : "",
     };
     await Promise.all(phones.map((t) => sendTo(t, data)));
