@@ -8,6 +8,7 @@ import { Avatar, BadgeIcons, NameBadges, ProfileLink } from './Bits.jsx';
 import { ask, showError, toast } from '../lib/feedback.jsx';
 import { MentionInput, MentionText } from './Mentions.jsx';
 import { Icon } from './Icons.jsx';
+import { SendPostSheet } from './SendPost.jsx';
 import { AUDIENCES, REACTIONS, audienceIcon, loadPost, reactionEmoji, startQuote } from '../lib/posts.js';
 
 export default function PostCard({ post, badges, onChanged, startOpen = false, repostedBy = null, canModerate = false, group = null, canFollow = false, onFollowed }) {
@@ -18,6 +19,7 @@ export default function PostCard({ post, badges, onChanged, startOpen = false, r
   const [busy, setBusy] = useState(false);
   const [picker, setPicker] = useState(false);
   const [repostMenu, setRepostMenu] = useState(false);
+  const [sending, setSending] = useState(false);
   const [whoReacted, setWhoReacted] = useState(false);
   const [local, setLocal] = useState(null); // instant feedback before the reload
   // fresh numbers from the server replace the instant feedback
@@ -280,6 +282,10 @@ export default function PostCard({ post, badges, onChanged, startOpen = false, r
                 </div>
               )}
             </div>
+            <button className="action" onClick={() => setSending(true)} aria-label={t('sendPost')} title={t('sendPost')}>
+              <Icon name="send" size={20} />
+            </button>
+            {sending && <SendPostSheet post={post} onClose={() => setSending(false)} />}
             {/* other reactions (haha, wow…) as small emojis at the far right */}
             {likeCount > 0 && top.some((k) => k !== 'love') && (
               <button className="reaction-others" onClick={() => setWhoReacted(true)} aria-label={t('whoReacted')}>
