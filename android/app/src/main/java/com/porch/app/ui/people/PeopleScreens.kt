@@ -451,6 +451,7 @@ fun NotificationsScreen(
 /** One notification: their photo with a small coloured sign, "Name did this. 2h", and a dot when new. */
 @Composable
 fun NotificationItem(n: NotificationRow, modifier: Modifier, onClick: () -> Unit, onOpenActor: () -> Unit, onTag: (Boolean) -> Unit) {
+    if (n.kind == "broadcast" && n.broadcast != null) return BroadcastItem(n, n.broadcast, modifier)
     val actorName = n.actor?.displayName ?: "Someone"
     val system = n.kind == "verified" || n.kind == "verify_declined"
     val (sign, signColor) = notificationSign(n.kind)
@@ -491,6 +492,32 @@ fun NotificationItem(n: NotificationRow, modifier: Modifier, onClick: () -> Unit
                     com.porch.app.ui.components.ProfileButton("Remove tag", { onTag(false) })
                 }
             }
+        }
+        if (!n.read) Box(Modifier.padding(start = Space.sm, top = 18.dp).size(8.dp).background(com.porch.app.ui.theme.UnreadBlue, CircleShape))
+    }
+}
+
+/** A message from the Porch team to everyone: the Porch logo, a title and the whole message. */
+@Composable
+private fun BroadcastItem(n: NotificationRow, b: com.porch.app.data.BroadcastSnippet, modifier: Modifier) {
+    val uri = androidx.compose.ui.platform.LocalUriHandler.current
+    val link = b.link?.takeIf { it.startsWith("https://") }
+    Row(
+        modifier.fillMaxWidth()
+            .then(if (link != null) Modifier.clickable { runCatching { uri.openUri(link) } } else Modifier)
+            .padding(horizontal = Space.lg, vertical = 12.dp),
+        verticalAlignment = Alignment.Top,
+    ) {
+        androidx.compose.foundation.Image(androidx.compose.ui.res.painterResource(com.porch.app.R.drawable.ic_porch_logo), null, Modifier.size(48.dp))
+        Spacer(Modifier.width(Space.md))
+        Column(Modifier.weight(1f).padding(top = 2.dp)) {
+            Row(verticalAlignment = Alignment.CenterVertically) {
+                Text(b.title, style = MaterialTheme.typography.bodyMedium, fontWeight = FontWeight.Bold, modifier = Modifier.weight(1f, fill = false))
+                Text("  From Porch", style = MaterialTheme.typography.labelSmall, color = MaterialTheme.colorScheme.onSurfaceVariant)
+            }
+            Text(b.body, style = MaterialTheme.typography.bodyMedium, modifier = Modifier.padding(top = 2.dp))
+            if (link != null) Text("Open link", style = MaterialTheme.typography.labelLarge, color = MaterialTheme.colorScheme.primary, modifier = Modifier.padding(top = 4.dp))
+            Text(timeAgo(n.createdAt), style = MaterialTheme.typography.bodySmall, color = MaterialTheme.colorScheme.onSurfaceVariant, modifier = Modifier.padding(top = 2.dp))
         }
         if (!n.read) Box(Modifier.padding(start = Space.sm, top = 18.dp).size(8.dp).background(com.porch.app.ui.theme.UnreadBlue, CircleShape))
     }

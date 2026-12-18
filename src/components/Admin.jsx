@@ -20,7 +20,7 @@ const TABS = [
   ['groups', 'content.remove', 'friends'],
   ['verification', 'verification.review', 'verified'],
   ['bots', 'bots.review', 'bot'],
-  ['announce', 'platform.config', 'bell'],
+  ['announce', 'announce', 'bell'],
   ['badges', 'badges.manage', 'award'],
   ['staff', 'roles.view', 'crown'],
   ['audit', 'audit.view', 'eye'],
@@ -38,7 +38,9 @@ async function rpc(fn, args, fallback) {
 export default function Admin() {
   const t = useT();
   const { can, staff, version } = useApp();
-  const tabs = TABS.filter(([, perm]) => can(perm));
+  // Announcements: the banner is the owner's; messages to everyone are for admins too.
+  const allowed = (perm) => (perm === 'announce' ? can('platform.config') || staff.role === 'admin' : can(perm));
+  const tabs = TABS.filter(([, perm]) => allowed(perm));
   const [tab, setTab] = useState(tabs[0]?.[0] || 'overview');
   const [person, setPerson] = useState(null); // profile id open in the side panel
   const [counts, setCounts] = useState({});
@@ -144,7 +146,7 @@ function Overview({ go, counts, openPerson }) {
     ['reports', counts.reports, 'adm_wait_reports', 'shield'],
     ['verification', counts.verification, 'adm_wait_verification', 'verified'],
     ['bots', counts.bots, 'adm_wait_bots', 'bot'],
-  ].filter(([key]) => TABS.find(([k, p]) => k === key && can(p)));
+  ].filter(([key]) => TABS.find(([k, p]) => k === key && p !== 'announce' && can(p)));
   const tiles = [
     ['accounts', s.accounts, `+${s.new_accounts_7d} ${t('adm_this_week')}`, 'people'],
     ['active_7d', s.active_7d, null, 'zap'],
@@ -678,6 +680,93 @@ function Groups() {
 
 function Announcement() {
   const t = useT();
+  const { can, staff } = useApp();
+  return (
+    <>
+      <Head title={t('adm_tab_announce')} sub={t('adm_announceTabSub')} />
+      {(staff.role === 'owner' || staff.role === 'admin') && <Broadcast />}
+      {can('platform.config') && <Banner />}
+    </>
+  );
+}
+
+// A message to everyone: it goes to their notifications and to their phones.
+function Broadcast() {
+  const t = useT();
+  const [form, setForm] = useState({ title: '', body: '', link: '' });
+  const [sent, setSent] = useState(null);
+  const [busy, setBusy] = useState(false);
+  const load = useCallback(async () => {
+    const { data, error } = await supabase.rpc('admin_broadcasts', { p_limit: 10 });
+    setSent(error ? [] : data);
+  }, []);
+  useEffect(() => { load(); }, [load]);
+
+  async function send() {
+    if (!(await ask(t('adm_bcConfirm'), { danger: false, confirm: t('adm_bcSend') }))) return;
+    setBusy(true);
+    const { data, error } = await supabase.rpc('send_broadcast', { p_title: form.title, p_body: form.body, p_link: form.link });
+    setBusy(false);
+    if (error) {
+      const msg = /broadcast_too_soon/.test(error.message) ? t('adm_bcTooSoon')
+        : /Could not find the function|schema cache/.test(error.message) ? t('needUpdate011') : null;
+      return showError(error, msg);
+    }
+    toast(t('adm_bcSent', { n: data }));
+    setForm({ title: '', body: '', link: '' });
+    load();
+  }
+
+  return (
+    <section className="card form">
+      <h3><Icon name="send" size={18} /> {t('adm_bcTitle')}</h3>
+      <p className="muted small">{t('adm_bcHelp')}</p>
+      <label>{t('adm_bcHeading')}
+        <input value={form.title} maxLength={80} onChange={(e) => setForm({ ...form, title: e.target.value })} placeholder={t('adm_bcHeadingPh')} />
+      </label>
+      <label>{t('adm_announceText')} <span className="muted small">{form.body.length}/500</span>
+        <textarea rows={4} maxLength={500} value={form.body} onChange={(e) => setForm({ ...form, body: e.target.value })} placeholder={t('adm_bcBodyPh')} />
+      </label>
+      <label>{t('adm_announceLink')}
+        <input value={form.link} onChange={(e) => setForm({ ...form, link: e.target.value })} placeholder="https://" />
+      </label>
+      {form.title.trim() && form.body.trim() && (
+        <>
+          <span className="muted small">{t('adm_preview')}</span>
+          <div className="bc-preview">
+            <img src="/icon.svg" alt="" />
+            <div><strong>{form.title}</strong><span className="block small">{form.body}</span></div>
+          </div>
+        </>
+      )}
+      <div className="row">
+        <button className="btn primary" disabled={busy || !form.title.trim() || !form.body.trim()} onClick={send}>
+          <Icon name="send" size={15} /> {t('adm_bcSend')}
+        </button>
+      </div>
+      {sent?.length > 0 && (
+        <div className="staff-block">
+          <h4>{t('adm_bcHistory')}</h4>
+          {sent.map((b) => (
+            <div key={b.id} className="admin-post">
+              <div className="grow">
+                <strong className="small">{b.title}</strong>
+                <span className="clamp2 small">{b.body}</span>
+                <span className="muted small">
+                  {t.ago(b.created_at)}{b.sent_by_username ? ` · @${b.sent_by_username}` : ''} · {t('adm_bcStats', { n: b.recipients, read: b.read_count })}
+                </span>
+              </div>
+            </div>
+          ))}
+        </div>
+      )}
+    </section>
+  );
+}
+
+// The banner at the top of the app (owner only).
+function Banner() {
+  const t = useT();
   const [form, setForm] = useState({ body: '', link: '', tone: 'info' });
   const [current, setCurrent] = useState(undefined);
   const [busy, setBusy] = useState(false);
@@ -698,8 +787,9 @@ function Announcement() {
 
   return (
     <>
-      <Head title={t('adm_tab_announce')} sub={t('adm_announceSub')} />
       <section className="card form">
+        <h3><Icon name="bell" size={18} /> {t('adm_bannerTitle')}</h3>
+        <p className="muted small">{t('adm_announceSub')}</p>
         <label>{t('adm_announceText')}
           <textarea rows={3} maxLength={300} value={form.body} onChange={(e) => setForm({ ...form, body: e.target.value })} placeholder={t('adm_announcePlaceholder')} />
         </label>

@@ -128,31 +128,45 @@ How it behaves:
 - People choose what they get in **Settings → Notifications**. Blocked people never trigger notifications.
 - Privacy note: to show a message preview, the message text passes through Google's push service on its way to the phone.
 
-## 5. Update notices for testers
+## 5. Download page and in-app updates
 
-Your main repository can stay private. Testers download from a separate **public** repository that holds only APKs.
+Your main repository stays private. The APKs go to a separate **public** repository that holds only APKs.
+Once this is set up, **every merge to `main` that changes the app** is published there automatically:
 
-1. Create a new **public** repository, for example `porch-releases`. It can be empty.
-2. Create a token: GitHub **Settings → Developer settings → Fine-grained tokens → Generate new token**,
-   access to only `porch-releases`, permission **Contents: Read and write**.
-3. Add the secrets `RELEASES_REPO` = `yourname/porch-releases` and `RELEASES_TOKEN` = the token.
-4. Build a release with a tag (step 3).
+- the website's download page, `https://your-site/#/download`, always offers the newest APK;
+- the app checks for a newer version (at start, at most twice a day, and in **Settings → About**),
+  downloads it **inside the app**, checks its fingerprint, and opens Android's installer.
+  Android always asks the person to tap **Install**; nothing installs silently.
 
-The app checks `https://github.com/yourname/porch-releases/releases/latest/download/latest.json`
-at most twice a day (and under **Settings → About → Check for updates**).
-When there is a newer version it shows the notes and a **Download** button that opens the browser.
-It never installs anything by itself, and if GitHub can't be reached it just tries again later.
+One-time setup (about 5 minutes):
 
-Send testers this link once: `https://github.com/yourname/porch-releases/releases/latest`
+1. Create a new **public** repository named `porch-releases`. It can be empty (tick "Add a README" so it has a first commit).
+2. Create a token: GitHub **Settings → Developer settings → Personal access tokens → Fine-grained tokens → Generate new token**.
+   Repository access: **Only select repositories → porch-releases**. Permissions: **Contents: Read and write**. Nothing else.
+3. In the private `porch` repository: **Settings → Secrets and variables → Actions → New repository secret**:
+   `RELEASES_REPO` = `yourname/porch-releases`, and `RELEASES_TOKEN` = the token.
+4. If your releases repository has a different name, also set `VITE_RELEASES_REPO` to it in Vercel
+   (the website's download page reads it; the default is `shahryar-salmaan/porch-releases`).
+5. Run the build once from **Actions → Build Android app → Run workflow** on `main`.
+
+The app reads `https://github.com/yourname/porch-releases/releases/latest/download/latest.json`.
+Apps installed **before** this was set up don't know that address yet, so install the first published APK by hand
+from the download page; after that, updates come through the app.
+
+**Why Android shows a warning.** Apps from outside Google Play get one warning the first time:
+"install unknown apps" (allow it for your browser once) and sometimes Google Play Protect's
+"unrecognised developer" screen (**More details → Install anyway**). It can't be switched off from the app.
+The only full fix is publishing Porch on Google Play (a one-time $25 developer account). Updates installed
+from inside the app, signed with the same key, don't show the Play Protect screen again in normal cases.
 
 ## 6. Installing on a phone
 
-1. Open the release link on the phone and tap `Porch-<version>.apk`.
+1. Open the website's download page (`#/download`) on the phone and tap **Download for Android**.
 2. Open the downloaded file. If Android asks, allow your browser to **install unknown apps**.
 3. Tap **Install**, then open Porch and sign in.
 4. (Moving from the old app) Long-press the old Porch icon → **Uninstall**.
 
-**Updating:** tap **Download** in the update notice (or open the link again) and install. Your sign-in is kept.
+**Updating:** tap **Update now** in the update notice, then **Install**. Your sign-in is kept.
 
 Google is rolling out a rule that apps from outside the Play Store must come from a registered developer,
 reaching all countries during 2027. Before it reaches Bangladesh, register a free **limited distribution**

@@ -26,14 +26,14 @@ export default function Notifications() {
   const [fresh, setFresh] = useState(() => new Set());
 
   const load = useCallback(async () => {
-    const { data } = await supabase
-      .from('notifications')
-      .select(
-        'id, kind, read, created_at, post_id, chat_id, actor:profiles!notifications_actor_id_fkey(id, username, display_name, avatar_url), post:posts!notifications_post_id_fkey(body, image_url)',
-      )
+    const base = 'id, kind, read, created_at, post_id, chat_id, actor:profiles!notifications_actor_id_fkey(id, username, display_name, avatar_url), post:posts!notifications_post_id_fkey(body, image_url)';
+    const query = (cols) => supabase.from('notifications').select(cols)
       .eq('user_id', me.id)
       .order('created_at', { ascending: false })
       .limit(100);
+    // Messages to everyone need database update 011; without it, load the rest as before.
+    let { data, error } = await query(`${base}, broadcast:broadcasts(title, body, link)`);
+    if (error) ({ data } = await query(base));
     const rows = (data || []).filter((n) => n.actor);
     setFresh((old) => new Set([...old, ...rows.filter((n) => !n.read).map((n) => n.id)]));
     setItems(rows);
@@ -90,6 +90,23 @@ export default function Notifications() {
       {items.length === 0 && <p className="muted center empty">{t('noNotifications')}</p>}
       {items.length > 0 && isNew(items[0]) && <h4 className="list-section">{t('newSection')}</h4>}
       {items.map((n, i) => {
+        if (n.kind === 'broadcast' && n.broadcast) {
+          return (
+            <Fragment key={n.id}>
+            {i === firstOld && <h4 className="list-section">{t('earlierSection')}</h4>}
+            <div className={`notification broadcast-note ${fresh.has(n.id) ? 'unread' : ''}`}>
+              <span className="note-pic broadcast-pic"><img src="/icon.svg" alt="" /></span>
+              <div className="grow note-text">
+                <strong>{n.broadcast.title}</strong> <span className="pill">{t('fromPorch')}</span>
+                <span className="block broadcast-body">{n.broadcast.body}</span>
+                {n.broadcast.link && <a className="small" href={n.broadcast.link} target="_blank" rel="noreferrer noopener">{t('openLink')}</a>}
+                <span className="muted small block">{t.ago(n.created_at)}</span>
+              </div>
+              {fresh.has(n.id) && <span className="unread-dot" />}
+            </div>
+            </Fragment>
+          );
+        }
         const link = n.chat_id
           ? `#/c/${n.chat_id}`
           : n.post_id

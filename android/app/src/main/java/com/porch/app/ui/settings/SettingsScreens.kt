@@ -820,25 +820,71 @@ private fun AboutSection() {
     }
     Spacer(Modifier.height(Space.lg))
     Note("Porch only installs updates when you choose to. Downloads open in your browser, and Android asks before installing.")
-    update?.let { UpdateDialog(it, onDismiss = { update = null }, onDownload = { UpdateChecker.openDownload(context, it); update = null }) }
+    update?.let { UpdateDialog(it, onDismiss = { update = null }) }
 }
 
 @Composable
-fun UpdateDialog(info: UpdateInfo, onDismiss: () -> Unit, onDownload: () -> Unit) {
+fun UpdateDialog(info: UpdateInfo, onDismiss: () -> Unit, @Suppress("UNUSED_PARAMETER") onDownload: () -> Unit = {}) {
+    val context = androidx.compose.ui.platform.LocalContext.current
+    val scope = rememberCoroutineScope()
+    // null = not started, 0..1 = downloading, 2 = downloaded
+    var progress by remember { mutableStateOf<Float?>(null) }
+    var file by remember { mutableStateOf<java.io.File?>(null) }
+    var failed by remember { mutableStateOf(false) }
+
+    fun installNow() {
+        val f = file ?: return
+        if (!UpdateChecker.canInstall(context)) {
+            AppState.toast("Allow Porch to install updates, then come back and tap Install.")
+            UpdateChecker.openInstallPermission(context)
+        } else UpdateChecker.install(context, f)
+    }
+    fun start() {
+        failed = false
+        progress = 0f
+        scope.launch {
+            runCatching { UpdateChecker.download(context, info) { p -> progress = p } }
+                .onSuccess { file = it; progress = 2f; installNow() }
+                .onFailure { failed = true; progress = null }
+        }
+    }
+
     AlertDialog(
-        onDismissRequest = onDismiss,
+        onDismissRequest = { if (progress == null || progress == 2f) onDismiss() },
         title = { Text("Porch ${info.versionName.ifBlank { "${info.versionCode}" }} is ready") },
         text = {
             Column(Modifier.verticalScroll(rememberScrollState())) {
                 Text("You have ${BuildConfig.VERSION_NAME}.", style = MaterialTheme.typography.labelLarge)
                 if (info.notes.isNotBlank()) { Spacer(Modifier.height(Space.sm)); Text("What's new", style = MaterialTheme.typography.titleSmall); Text(info.notes) }
-                Spacer(Modifier.height(Space.sm))
-                Text("The download opens in your browser. When it finishes, open it and Android will ask you to confirm the update. Your account and chats stay as they are.",
-                    style = MaterialTheme.typography.bodySmall)
+                Spacer(Modifier.height(Space.md))
+                val p = progress
+                when {
+                    failed -> Text("The download didn't finish. Check your internet and try again, or download it in your browser.",
+                        color = MaterialTheme.colorScheme.error, style = MaterialTheme.typography.bodySmall)
+                    p != null && p < 2f -> {
+                        androidx.compose.material3.LinearProgressIndicator(progress = { p }, modifier = Modifier.fillMaxWidth())
+                        Spacer(Modifier.height(Space.xs))
+                        Text("Downloading… ${(p * 100).toInt()}%", style = MaterialTheme.typography.bodySmall)
+                    }
+                    p == 2f -> Text("Downloaded. Tap Install and confirm. Your account and chats stay as they are.",
+                        style = MaterialTheme.typography.bodySmall)
+                    else -> Text("Takes a few seconds. Android asks you to confirm before it installs. Your account and chats stay as they are.",
+                        style = MaterialTheme.typography.bodySmall)
+                }
             }
         },
-        confirmButton = { Button(onClick = onDownload) { Text("Download") } },
-        dismissButton = { TextButton(onClick = onDismiss) { Text("Later") } },
+        confirmButton = {
+            val p = progress
+            when {
+                p == 2f -> Button(onClick = { installNow() }) { Text("Install") }
+                p != null -> Button(onClick = {}, enabled = false) { Text("Downloading…") }
+                else -> Button(onClick = { start() }) { Text(if (failed) "Try again" else "Update now") }
+            }
+        },
+        dismissButton = {
+            if (failed) TextButton(onClick = { UpdateChecker.openDownload(context, info); onDismiss() }) { Text("Use browser") }
+            else if (progress == null || progress == 2f) TextButton(onClick = onDismiss) { Text("Later") }
+        },
     )
 }
 

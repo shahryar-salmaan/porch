@@ -272,11 +272,7 @@ function AndroidAppSection() {
     <section className="card">
       <h3>{t('androidApp')}</h3>
       <p className="small muted">{t('androidAppHelp')}</p>
-      {APP.androidDownloadUrl ? (
-        <a className="btn primary" href={APP.androidDownloadUrl} target="_blank" rel="noreferrer noopener">{t('androidDownload')}</a>
-      ) : (
-        <p className="small muted">{t('androidNoLink')}</p>
-      )}
+      <a className="btn primary" href="#/download">{t('androidDownload')}</a>
     </section>
   );
 }

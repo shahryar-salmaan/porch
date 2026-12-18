@@ -3,6 +3,10 @@ package com.porch.app.update
 import android.content.Context
 import android.content.Intent
 import android.net.Uri
+import android.provider.Settings
+import androidx.core.content.FileProvider
+import java.io.File
+import java.security.MessageDigest
 import android.util.Log
 import androidx.work.Constraints
 import androidx.work.CoroutineWorker
@@ -66,11 +70,76 @@ object UpdateChecker {
         }
     }
 
-    /** Opens the download in the browser. Android then asks the person before installing. */
+    /** Opens the download in the browser (used only if the in-app download fails). */
     fun openDownload(context: Context, info: UpdateInfo) {
         runCatching {
             context.startActivity(Intent(Intent.ACTION_VIEW, Uri.parse(info.apkUrl)).addFlags(Intent.FLAG_ACTIVITY_NEW_TASK))
         }
+    }
+
+    /**
+     * Downloads the new APK into the app's own cache, reporting progress from 0 to 1.
+     * If the update file gives a fingerprint (sha256), the download must match it.
+     */
+    suspend fun download(context: Context, info: UpdateInfo, progress: (Float) -> Unit): File = withContext(Dispatchers.IO) {
+        val dir = File(context.cacheDir, "updates").apply { mkdirs() }
+        dir.listFiles()?.forEach { it.delete() } // only ever keep one
+        val file = File(dir, "Porch-${info.versionCode}.apk")
+        val conn = URL(info.apkUrl).openConnection() as HttpURLConnection
+        conn.connectTimeout = 15_000
+        conn.readTimeout = 30_000
+        conn.instanceFollowRedirects = true
+        try {
+            if (conn.responseCode != 200) error("download returned ${conn.responseCode}")
+            // Redirects must stay on https.
+            if (conn.url.protocol != "https") error("insecure download")
+            val total = conn.contentLengthLong
+            val digest = MessageDigest.getInstance("SHA-256")
+            conn.inputStream.use { input ->
+                file.outputStream().use { out ->
+                    val buf = ByteArray(64 * 1024)
+                    var done = 0L
+                    while (true) {
+                        val n = input.read(buf)
+                        if (n < 0) break
+                        out.write(buf, 0, n)
+                        digest.update(buf, 0, n)
+                        done += n
+                        if (total > 0) progress((done.toFloat() / total).coerceIn(0f, 1f))
+                    }
+                }
+            }
+            val sha = digest.digest().joinToString("") { "%02x".format(it) }
+            if (info.sha256.isNotBlank() && !sha.equals(info.sha256, ignoreCase = true)) {
+                file.delete()
+                error("download did not match its fingerprint")
+            }
+            file
+        } finally {
+            conn.disconnect()
+        }
+    }
+
+    /** Android asks once whether Porch may install updates. */
+    fun canInstall(context: Context) = context.packageManager.canRequestPackageInstalls()
+
+    fun openInstallPermission(context: Context) {
+        runCatching {
+            context.startActivity(
+                Intent(Settings.ACTION_MANAGE_UNKNOWN_APP_SOURCES, Uri.parse("package:${context.packageName}"))
+                    .addFlags(Intent.FLAG_ACTIVITY_NEW_TASK),
+            )
+        }
+    }
+
+    /** Hands the downloaded file to Android's installer, which asks the person to confirm. */
+    fun install(context: Context, file: File) {
+        val uri = FileProvider.getUriForFile(context, "${context.packageName}.updates", file)
+        context.startActivity(
+            Intent(Intent.ACTION_VIEW)
+                .setDataAndType(uri, "application/vnd.android.package-archive")
+                .addFlags(Intent.FLAG_GRANT_READ_URI_PERMISSION or Intent.FLAG_ACTIVITY_NEW_TASK),
+        )
     }
 
     /** Checks about once a day in the background and shows a notification if there's a new version. */

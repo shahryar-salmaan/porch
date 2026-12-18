@@ -150,6 +150,8 @@ private val tabs = listOf(
 fun PorchRoot() {
     val status by AppState.status.collectAsState()
     val recovering by AppState.passwordRecovery.collectAsState()
+    // Everything sits on the theme's background, so text is never black on dark.
+    androidx.compose.material3.Surface(Modifier.fillMaxSize(), color = MaterialTheme.colorScheme.background) {
     when {
         recovering && status is AppStatus.SignedIn -> NewPasswordScreen()
         else -> when (val s = status) {
@@ -163,6 +165,7 @@ fun PorchRoot() {
             AppStatus.NoProfile -> FirstProfileScreen()
             is AppStatus.SignedIn -> MainScreen()
         }
+    }
     }
 }
 
@@ -342,7 +345,7 @@ fun MainScreen() {
         }
     }
 
-    update?.let { u -> UpdateDialog(u, onDismiss = { update = null }, onDownload = { UpdateChecker.openDownload(context, u); update = null }) }
+    update?.let { u -> UpdateDialog(u, onDismiss = { update = null }) }
     if (askNotifications) AlertDialog(
         onDismissRequest = { askNotifications = false; scope.launch { PorchApp.settings.setAskedNotifications() } },
         title = { Text("Turn on notifications?") },

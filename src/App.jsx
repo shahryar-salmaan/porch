@@ -19,6 +19,7 @@ import { ChatList, ChatView } from './components/Chat.jsx';
 import { GroupsList, GroupView } from './components/Groups.jsx';
 import { PagesList } from './components/Pages.jsx';
 import { FeedbackHost, showError } from './lib/feedback.jsx';
+import Download, { GetAppBar } from './components/Download.jsx';
 
 export default function App() {
   return (
@@ -71,6 +72,7 @@ function SetupNeeded() {
 }
 
 function Root() {
+  const route = useHashRoute();
   const [session, setSession] = useState(undefined);
   const [recovery, setRecovery] = useState(false);
 
@@ -85,6 +87,8 @@ function Root() {
 
   if (session === undefined) return <div className="center-page muted">{translate('loading')}</div>;
   if (recovery) return <NewPassword onDone={() => setRecovery(false)} />;
+  // The download page is public: friends can get the app before they have an account.
+  if (!session && route.page === 'download') return <main className="container"><Download /></main>;
   if (!session) return <Auth />;
   return <SignedIn accountId={session.user.id} />;
 }
@@ -252,6 +256,7 @@ function SignedIn({ accountId }) {
   else if (route.page === 'pages') page = <PagesList />;
   else if (route.page === 'settings') page = <Settings section={route.param} />;
   else if (route.page === 'admin' && staff.role) page = <Admin />;
+  else if (route.page === 'download') page = <Download signedIn />;
   else page = <Feed />;
 
   return (
@@ -260,6 +265,7 @@ function SignedIn({ accountId }) {
       {banned && <div className="banned-bar">{t('bannedNotice')}</div>}
       <main className={`container ${route.page === 'c' ? 'chat-page' : ''} ${route.page === 'admin' ? 'admin-page' : ''}`}>
         {route.page !== 'c' && route.page !== 'admin' && <SiteAnnouncement />}
+        {route.page === 'feed' && <GetAppBar />}
         {page}
       </main>
     </AppContext.Provider>
