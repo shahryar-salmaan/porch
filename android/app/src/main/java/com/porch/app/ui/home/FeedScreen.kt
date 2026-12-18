@@ -995,20 +995,29 @@ private fun CommentRow(
                 var picking by remember { mutableStateOf(false) }
                 var allEmojis by remember { mutableStateOf(false) }
                 Box {
-                    Text(
-                        when {
-                            mineR == null -> if (quick == "love") "Love" else "${com.porch.app.data.reactionEmoji(quick)} React"
-                            mineR in setOf("love", "haha", "wow", "sad", "angry") -> com.porch.app.data.reactionName(mineR)
-                            else -> com.porch.app.data.reactionEmoji(mineR)
-                        },
-                        style = action,
-                        color = when (mineR) { null -> grey; "love" -> androidx.compose.ui.graphics.Color(0xFFFF3040); else -> MaterialTheme.colorScheme.primary },
-                        modifier = Modifier.combinedClickable(
+                    // Not reacted: a grey smiley and "React". Reacted: your emoji and its name, in colour.
+                    val reactColor = when (mineR) { null -> grey; "love" -> androidx.compose.ui.graphics.Color(0xFFFF3040); else -> MaterialTheme.colorScheme.primary }
+                    Row(
+                        Modifier.clip(RoundedCornerShape(8.dp)).combinedClickable(
                             onClick = { onReact(if (mineR == null) quick else null) },
                             onLongClick = { picking = true },
+                            onClickLabel = if (mineR == null) "React with ${com.porch.app.data.reactionName(quick)}" else "Remove reaction",
                             onLongClickLabel = "Pick a reaction",
                         ),
-                    )
+                        verticalAlignment = Alignment.CenterVertically,
+                    ) {
+                        if (mineR == null) {
+                            Icon(Icons.Outlined.EmojiEmotions, null, Modifier.size(15.dp), tint = grey)
+                            Spacer(Modifier.width(4.dp))
+                            Text("React", style = action, color = grey)
+                        } else {
+                            Text(com.porch.app.data.reactionEmoji(mineR), fontSize = 13.sp)
+                            if (mineR in setOf("love", "haha", "wow", "sad", "angry", "like")) {
+                                Spacer(Modifier.width(4.dp))
+                                Text(com.porch.app.data.reactionName(mineR), style = action, color = reactColor)
+                            }
+                        }
+                    }
                     DropdownMenu(picking, { picking = false }, shape = androidx.compose.foundation.shape.RoundedCornerShape(28.dp)) {
                         Row(Modifier.padding(horizontal = Space.sm)) {
                             com.porch.app.data.MyReactions.set.forEach { (key, emoji) ->

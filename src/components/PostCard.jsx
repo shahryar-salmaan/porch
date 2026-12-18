@@ -662,7 +662,10 @@ function CommentRow({ c, isReply, badges, reactions, canDelete, onReact, onReply
                 onPointerLeave={holdEnd}
                 onContextMenu={(e) => e.preventDefault()}
               >
-                {mine ? `${reactionEmoji(mine)} ${REACT_NAMES.has(mine) ? t(`r_${mine}`) : ''}`.trim() : reactSet[0].kind === 'love' ? t('r_love') : `${reactSet[0].emoji} ${t('reactToMessage')}`}
+                {/* Not reacted: a smiley and "React". Reacted: your emoji and its name. */}
+                {mine
+                  ? `${reactionEmoji(mine)} ${REACT_NAMES.has(mine) ? t(`r_${mine}`) : ''}`.trim()
+                  : <span className="comment-react-btn"><Icon name="smile" size={14} /> {t('reactToMessage')}</span>}
               </button>
             </span>
             <button type="button" className="link-btn muted" onClick={onReply}>{t('reply')}</button>
