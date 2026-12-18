@@ -238,6 +238,7 @@ object AppState {
         scope.launch {
             runCatching { beforeSignOut() }
             com.porch.app.ui.chats.ChatCache.clear()
+            com.porch.app.ui.profile.ProfileMemory.clear()
             // nothing saved for offline, or waiting to be sent, stays for the next person
             Outbox.clear()
             OfflineStore.clearAll(com.porch.app.PorchApp.instance)

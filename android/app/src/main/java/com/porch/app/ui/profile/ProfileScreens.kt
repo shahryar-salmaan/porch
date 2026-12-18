@@ -146,6 +146,7 @@ import com.porch.app.ui.home.PostList
 import com.porch.app.ui.home.PostListModel
 import com.porch.app.ui.theme.Space
 import kotlinx.coroutines.Dispatchers
+import kotlinx.coroutines.async
 import kotlinx.coroutines.launch
 import kotlinx.coroutines.withContext
 import kotlinx.serialization.json.buildJsonObject
@@ -302,15 +303,17 @@ fun ProfileScreen(
     onOpenSettings: (String) -> Unit,
 ) {
     val me = AppState.me ?: return
-    var profile by remember(username) { mutableStateOf<Profile?>(null) }
+    // the last view of this profile (this session), shown at once while it is checked again
+    val seen = remember(username) { ProfileMemory.get(me.id, username) }
+    var profile by remember(username) { mutableStateOf(seen?.profile) }
     var missing by remember(username) { mutableStateOf(false) }
     var error by remember(username) { mutableStateOf<String?>(null) }
-    var counts by remember { mutableStateOf<FollowCounts?>(null) }
-    var friend by remember { mutableStateOf<String?>(null) }   // none | requested | incoming | friends | self
-    var following by remember { mutableStateOf(false) }
-    var canSee by remember(username) { mutableStateOf(true) }   // false: a private profile you aren't let into
-    var blocked by remember { mutableStateOf(false) }
-    var activity by remember { mutableStateOf<SharedActivity?>(null) }
+    var counts by remember(username) { mutableStateOf(seen?.counts) }
+    var friend by remember(username) { mutableStateOf(seen?.friend) }   // none | requested | incoming | friends | self
+    var following by remember(username) { mutableStateOf(seen?.following ?: false) }
+    var canSee by remember(username) { mutableStateOf(seen?.canSee ?: true) }   // false: a private profile you aren't let into
+    var blocked by remember(username) { mutableStateOf(seen?.blocked ?: false) }
+    var activity by remember(username) { mutableStateOf(seen?.activity) }
     var busy by remember { mutableStateOf(false) }
     var menu by remember { mutableStateOf(false) }
     var confirmUnfriend by remember { mutableStateOf(false) }
@@ -318,7 +321,7 @@ fun ProfileScreen(
     var reporting by remember { mutableStateOf(false) }
     var editingBadges by remember { mutableStateOf(false) }
     var staffTools by remember { mutableStateOf(false) }
-    var mutuals by remember(username) { mutableStateOf<List<MutualRow>>(emptyList()) }
+    var mutuals by remember(username) { mutableStateOf(seen?.mutuals ?: emptyList()) }
     val context = LocalContext.current
     val scope = rememberCoroutineScope()
     val version by AppState.version.collectAsState()
@@ -327,17 +330,29 @@ fun ProfileScreen(
         attempt { Repo.profileByUsername(username) }
             .onSuccess { p ->
                 profile = p; missing = p == null; error = null
-                if (p != null) {
-                    runCatching { counts = Repo.followCounts(p.id) }
+                if (p != null) kotlinx.coroutines.coroutineScope {
+                    // everything else about them at the same time (not one question after another)
+                    val c = async { runCatching { Repo.followCounts(p.id) }.getOrNull() }
+                    val act = async { runCatching { Repo.sharedActivity(p.id) }.getOrNull() }
                     if (p.id != me.id) {
-                        runCatching { friend = Repo.friendState(p.id) }
-                        runCatching { following = Repo.isFollowing(me.id, p.id) && counts?.requested != true }
-                        canSee = Repo.canSeePrivate(me.id, p.id)
-                        runCatching { blocked = Repo.isBlocked(me.id, p.id) }
-                        mutuals = Repo.mutualConnections(p.id)
-                    } else { friend = "self"; canSee = true }
-                    activity = runCatching { Repo.sharedActivity(p.id) }.getOrNull()
-                }
+                        val f = async { runCatching { Repo.friendState(p.id) }.getOrNull() }
+                        val fol = async { runCatching { Repo.isFollowing(me.id, p.id) }.getOrNull() }
+                        val see = async { Repo.canSeePrivate(me.id, p.id) }
+                        val bl = async { runCatching { Repo.isBlocked(me.id, p.id) }.getOrNull() }
+                        val mu = async { Repo.mutualConnections(p.id) }
+                        c.await()?.let { counts = it }
+                        f.await()?.let { friend = it }
+                        fol.await()?.let { following = it && counts?.requested != true }
+                        canSee = see.await()
+                        bl.await()?.let { blocked = it }
+                        mutuals = mu.await()
+                    } else {
+                        c.await()?.let { counts = it }
+                        friend = "self"; canSee = true
+                    }
+                    activity = act.await()
+                    ProfileMemory.put(me.id, username, ProfileMemory.Seen(p, counts, friend, following, canSee, blocked, activity, mutuals))
+                } else ProfileMemory.forget(me.id, username)
             }
             .onFailure { error = Errors.message(it) }
     }
@@ -1127,4 +1142,20 @@ private fun BadgeEditor(p: Profile, onDone: () -> Unit) {
         },
         confirmButton = { TextButton(onClick = onDone) { Text("Done") } },
     )
+}
+
+/** The last view of each profile you opened (memory only, this session), so going back is instant. */
+object ProfileMemory {
+    data class Seen(
+        val profile: Profile, val counts: FollowCounts?, val friend: String?, val following: Boolean,
+        val canSee: Boolean, val blocked: Boolean, val activity: SharedActivity?, val mutuals: List<MutualRow>,
+    )
+    private val seen = object : LinkedHashMap<String, Seen>(32, 0.75f, true) {
+        override fun removeEldestEntry(eldest: MutableMap.MutableEntry<String, Seen>?) = size > 40
+    }
+    // keyed by the profile in use too: what one of your profiles sees is never shown to another
+    @Synchronized fun get(viewer: String, username: String) = seen["$viewer/${username.lowercase()}"]
+    @Synchronized fun put(viewer: String, username: String, s: Seen) { seen["$viewer/${username.lowercase()}"] = s }
+    @Synchronized fun forget(viewer: String, username: String) { seen.remove("$viewer/${username.lowercase()}") }
+    @Synchronized fun clear() = seen.clear()
 }
