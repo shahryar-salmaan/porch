@@ -431,7 +431,7 @@ fun MessageSheet(
             modifier = Modifier.fillMaxWidth().padding(horizontal = Space.xl, vertical = Space.sm),
         )
         Row(Modifier.fillMaxWidth().padding(horizontal = Space.lg, vertical = Space.sm), horizontalArrangement = Arrangement.SpaceEvenly) {
-            com.porch.app.data.REACTIONS.forEachIndexed { i, (key, emoji) ->
+            com.porch.app.data.MyReactions.set.forEachIndexed { i, (key, emoji) ->
                 val appear = remember { Animatable(0f) }
                 androidx.compose.runtime.LaunchedEffect(Unit) {
                     kotlinx.coroutines.delay(40L * i)

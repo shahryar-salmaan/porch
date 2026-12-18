@@ -1,0 +1,83 @@
+package com.porch.app.data
+
+import androidx.compose.runtime.getValue
+import androidx.compose.runtime.mutableStateOf
+import androidx.compose.runtime.setValue
+import com.porch.app.PorchApp
+
+/**
+ * Your own reactions, like Messenger: the emojis in your picker, in order.
+ * The first is your quick reaction (a tap or double-tap gives it).
+ * Saved in the database (reaction_sets, update 016) so the website and the app share it,
+ * and kept on the phone too so pickers open at once.
+ */
+object MyReactions {
+    val DEFAULT: List<String> = REACTIONS.map { it.second }
+    const val MAX = 7
+
+    /** Emojis to choose from in Settings (any other emoji can be typed in too). */
+    val CHOICES = listOf(
+        "❤️", "🧡", "💛", "💚", "💙", "💜", "🖤", "🤍", "🩷", "💖", "💯", "🔥",
+        "👍", "👎", "👏", "🙌", "🙏", "💪", "🤝", "👌", "✌️", "🫶", "🤌", "👀",
+        "😆", "😂", "🤣", "😊", "😍", "🥰", "😘", "😎", "🤩", "🥳", "😇", "🤗",
+        "😮", "😱", "🤯", "😢", "😭", "🥺", "😡", "🤬", "😤", "🙄", "😴", "🤔",
+        "🌹", "🌸", "⭐", "✨", "🎉", "🎂", "☕", "🍵", "⚽", "🏏", "🇧🇩", "✅",
+    )
+
+    var emojis by mutableStateOf(DEFAULT)
+        private set
+    private var owner: String? = null
+
+    /** Your set as (saved kind, emoji) pairs. */
+    val set: List<Pair<String, String>> get() = emojis.map { reactionKind(it) to it }
+    val quickKind: String get() = reactionKind(emojis.first())
+    val quickEmoji: String get() = emojis.first()
+
+    private val prefs get() = PorchApp.instance.getSharedPreferences("porch_reactions", 0)
+
+    suspend fun load(profileId: String) {
+        if (owner != profileId) {
+            owner = profileId
+            emojis = prefs.getString(profileId, null)?.split('\n')?.filter { it.isNotEmpty() }?.takeIf { it.isNotEmpty() } ?: DEFAULT
+        }
+        val saved = runCatching { Repo.reactionSet(profileId) }.getOrElse { return } // before update 016: keep the phone's copy
+        if (owner != profileId) return
+        remember(profileId, saved ?: DEFAULT)
+    }
+
+    /** Saves your set; throws if the database says no. */
+    suspend fun save(profileId: String, list: List<String>) {
+        val before = emojis
+        remember(profileId, list)
+        try {
+            Repo.saveReactionSet(profileId, list.takeUnless { it == DEFAULT })
+        } catch (t: Throwable) {
+            // before update 016 there is no table: keep it on this phone
+            if (t.message.orEmpty().let { "schema cache" in it || "does not exist" in it }) return
+            remember(profileId, before)
+            throw t
+        }
+    }
+
+    private fun remember(profileId: String, list: List<String>) {
+        emojis = list
+        prefs.edit().putString(profileId, list.joinToString("\n")).apply()
+    }
+
+    private val EMOJI = Regex("^[\\u00A9\\u00AE\\u203C\\u2049\\u2122\\u2139\\u2194-\\u2BFF\\u3030\\u303D\\u3297\\u3299\\uFE0F\\u200D\\u20E3\\x{1F000}-\\x{1FAFF}\\x{E0020}-\\x{E007F}]{1,16}$")
+    fun isEmoji(s: String) = s.isNotEmpty() && s.codePointCount(0, s.length) <= 16 && EMOJI.matches(s)
+
+    /** The first emoji in some typed text, or null. */
+    fun firstEmoji(text: String): String? {
+        val it = java.text.BreakIterator.getCharacterInstance()
+        it.setText(text)
+        var start = it.first()
+        var end = it.next()
+        while (end != java.text.BreakIterator.DONE) {
+            val g = text.substring(start, end)
+            if (isEmoji(g)) return g
+            start = end; end = it.next()
+        }
+        return null
+    }
+}

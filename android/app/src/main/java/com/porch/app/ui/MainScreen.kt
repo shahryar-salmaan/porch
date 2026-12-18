@@ -236,6 +236,8 @@ fun MainScreen() {
 
     // Push: save this phone's address, and ask for permission once, after sign-in (not at first launch).
     val permission = rememberLauncherForActivityResult(ActivityResultContracts.RequestPermission()) { PushTokens.register(context) }
+    // your own reaction set (Settings > Your reactions), shared with the website
+    LaunchedEffect(AppState.me?.id) { AppState.me?.id?.let { com.porch.app.data.MyReactions.load(it) } }
     LaunchedEffect(AppState.me?.accountId) {
         PushTokens.register(context)
         val s = PorchApp.settings.current()

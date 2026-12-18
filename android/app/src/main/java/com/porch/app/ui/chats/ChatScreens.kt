@@ -14,7 +14,6 @@ import androidx.compose.foundation.layout.offset
 import androidx.compose.ui.unit.sp
 import com.porch.app.ui.components.PorchTopBar
 import com.porch.app.data.MessageReaction
-import com.porch.app.data.REACTIONS
 import com.porch.app.data.reactionEmoji
 import androidx.compose.foundation.shape.CircleShape
 import androidx.compose.material.icons.outlined.Mic
@@ -643,7 +642,7 @@ fun ChatScreen(chatId: String, onBack: () -> Unit, onOpenProfile: (String) -> Un
                                         },
                                         reactions = reacts[m.id].orEmpty(),
                                         onLongPress = { if (m.id > 0) menuFor = m },
-                                        onDoubleTap = { react(m, "love") },
+                                        onDoubleTap = { react(m, com.porch.app.data.MyReactions.quickKind) },
                                         onRetry = { outbox.firstOrNull { it.id == m.id }?.let { deliver(it) } },
                                         onDiscard = { outbox.removeAll { it.id == m.id } },
                                         onOpenPost = onOpenPost,

@@ -953,7 +953,7 @@ private fun CommentRow(
                 Row(Modifier.padding(top = 3.dp).clip(androidx.compose.foundation.shape.RoundedCornerShape(50))
                     .background(MaterialTheme.colorScheme.surfaceContainerHigh).padding(horizontal = 7.dp, vertical = 1.dp),
                     verticalAlignment = Alignment.CenterVertically) {
-                    top.forEach { (k, _) -> Text(com.porch.app.data.REACTIONS.firstOrNull { it.first == k }?.second ?: "❤️", fontSize = 12.sp) }
+                    top.forEach { (k, _) -> Text(com.porch.app.data.reactionEmoji(k), fontSize = 12.sp) }
                     if (reactions.size > 1) Text(" ${reactions.size}", style = MaterialTheme.typography.labelSmall, color = grey)
                 }
             }
@@ -964,23 +964,28 @@ private fun CommentRow(
                 Text("Retry", style = action, color = MaterialTheme.colorScheme.primary, modifier = Modifier.clickable(onClick = onRetry))
                 Text("Remove", style = action, color = grey, modifier = Modifier.clickable(onClick = onDiscard))
             } else if (!c.pending) Row(Modifier.padding(top = 4.dp), horizontalArrangement = Arrangement.spacedBy(Space.lg), verticalAlignment = Alignment.CenterVertically) {
-                // React: tap for ❤️ (tap again to take it back), hold to pick another.
+                // React: tap for your quick reaction (tap again to take it back), hold to pick another.
                 val mineR = reactions.firstOrNull { it.profileId == meId }?.emoji
+                val quick = com.porch.app.data.MyReactions.quickKind
                 var picking by remember { mutableStateOf(false) }
                 Box {
                     Text(
-                        if (mineR == null) "Love" else com.porch.app.data.reactionName(mineR),
+                        when {
+                            mineR == null -> if (quick == "love") "Love" else "${com.porch.app.data.reactionEmoji(quick)} React"
+                            mineR in setOf("love", "haha", "wow", "sad", "angry") -> com.porch.app.data.reactionName(mineR)
+                            else -> mineR
+                        },
                         style = action,
-                        color = if (mineR == null) grey else androidx.compose.ui.graphics.Color(0xFFFF3040),
+                        color = when (mineR) { null -> grey; "love" -> androidx.compose.ui.graphics.Color(0xFFFF3040); else -> MaterialTheme.colorScheme.primary },
                         modifier = Modifier.combinedClickable(
-                            onClick = { onReact(if (mineR == null) "love" else null) },
+                            onClick = { onReact(if (mineR == null) quick else null) },
                             onLongClick = { picking = true },
                             onLongClickLabel = "Pick a reaction",
                         ),
                     )
                     DropdownMenu(picking, { picking = false }, shape = androidx.compose.foundation.shape.RoundedCornerShape(28.dp)) {
                         Row(Modifier.padding(horizontal = Space.sm)) {
-                            com.porch.app.data.REACTIONS.forEach { (key, emoji) ->
+                            com.porch.app.data.MyReactions.set.forEach { (key, emoji) ->
                                 Text(emoji, fontSize = 26.sp, modifier = Modifier.clip(CircleShape)
                                     .clickable(onClickLabel = com.porch.app.data.reactionName(key)) { picking = false; onReact(if (mineR == key) null else key) }
                                     .padding(6.dp))

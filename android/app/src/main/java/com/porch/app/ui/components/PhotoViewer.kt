@@ -17,6 +17,7 @@ import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.filled.Close
 import androidx.compose.material.icons.filled.Favorite
 import androidx.compose.material3.Icon
+import androidx.compose.material3.Text
 import androidx.compose.material3.IconButton
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.LaunchedEffect
@@ -34,6 +35,7 @@ import androidx.compose.ui.graphics.graphicsLayer
 import androidx.compose.ui.input.pointer.pointerInput
 import androidx.compose.ui.layout.ContentScale
 import androidx.compose.ui.unit.dp
+import androidx.compose.ui.unit.sp
 import androidx.compose.ui.window.Dialog
 import androidx.compose.ui.window.DialogProperties
 import coil3.compose.AsyncImage
@@ -107,8 +109,9 @@ fun BigHeart(key: Int, modifier: Modifier = Modifier) {
         kotlinx.coroutines.delay(350)
         s.animateTo(0f, spring(stiffness = 600f))
     }
-    if (s.value > 0.01f) Icon(
-        Icons.Filled.Favorite, null, tint = LikeRed,
-        modifier = modifier.size(96.dp).graphicsLayer { scaleX = s.value; scaleY = s.value; alpha = s.value.coerceIn(0f, 1f) },
-    )
+    if (s.value <= 0.01f) return
+    val m = modifier.graphicsLayer { scaleX = s.value; scaleY = s.value; alpha = s.value.coerceIn(0f, 1f) }
+    // your quick reaction pops up (a heart unless you chose another in Settings)
+    if (com.porch.app.data.MyReactions.quickKind == "love") Icon(Icons.Filled.Favorite, null, tint = LikeRed, modifier = m.size(96.dp))
+    else Text(com.porch.app.data.MyReactions.quickEmoji, fontSize = 80.sp, modifier = m)
 }

@@ -18,6 +18,7 @@ import kotlinx.serialization.json.put
 import kotlinx.serialization.json.putJsonArray
 import kotlinx.serialization.json.add
 import kotlinx.serialization.json.jsonPrimitive
+import kotlinx.serialization.json.jsonArray
 import kotlinx.serialization.json.longOrNull
 import kotlinx.serialization.json.contentOrNull
 import kotlinx.serialization.json.JsonNull
@@ -350,6 +351,33 @@ object Repo {
     }
 
     /** Reactions on these comments (empty before database update 015). */
+    /** Your saved reaction set (null = the usual five). Throws before database update 016. */
+    suspend fun reactionSet(profileId: String): List<String>? =
+        db.from("reaction_sets").select(Columns.list("emojis")) { filter { eq("profile_id", profileId) } }
+            .decodeList<JsonObject>().firstOrNull()?.get("emojis")?.jsonArray?.map { it.jsonPrimitive.content }?.takeIf { it.isNotEmpty() }
+
+    /** Saves your reaction set; null goes back to the usual five. Not an upsert: only the emojis may change. */
+    suspend fun saveReactionSet(profileId: String, emojis: List<String>?) {
+        if (emojis == null) {
+            db.from("reaction_sets").delete { filter { eq("profile_id", profileId) } }
+            return
+        }
+        val row = buildJsonObject {
+            put("emojis", JsonArray(emojis.map { JsonPrimitive(it) }))
+            put("updated_at", java.time.Instant.now().toString())
+        }
+        val changed = db.from("reaction_sets").update(row) {
+            select(Columns.list("profile_id"))
+            filter { eq("profile_id", profileId) }
+        }.decodeList<JsonObject>()
+        if (changed.isEmpty()) {
+            db.from("reaction_sets").insert(buildJsonObject {
+                put("profile_id", profileId)
+                row.forEach { (k, v) -> put(k, v) }
+            })
+        }
+    }
+
     suspend fun commentReactions(ids: List<Long>): List<CommentReaction> {
         if (ids.isEmpty()) return emptyList()
         return runCatching {

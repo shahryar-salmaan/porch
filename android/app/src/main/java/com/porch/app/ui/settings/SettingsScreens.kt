@@ -1,5 +1,12 @@
 package com.porch.app.ui.settings
 
+import androidx.compose.ui.unit.sp
+import androidx.compose.foundation.layout.offset
+import androidx.compose.foundation.border
+import androidx.compose.foundation.shape.CircleShape
+import androidx.compose.foundation.shape.RoundedCornerShape
+import androidx.compose.material.icons.outlined.Close
+import androidx.compose.material.icons.outlined.EmojiEmotions
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.foundation.background
 import androidx.compose.foundation.layout.size
@@ -123,6 +130,7 @@ private val sections = listOfNotNull(
     Section("privacy", "Privacy", "Who can message you, blocked people", Icons.Outlined.Lock, androidx.compose.ui.graphics.Color(0xFF34C759), 1),
     Section("notifications", "Notifications", "Push, chat heads, what to be told about", Icons.Outlined.Notifications, androidx.compose.ui.graphics.Color(0xFFFF3B30), 1),
     Section("appearance", "Appearance", "Theme and colours", Icons.Outlined.Palette, androidx.compose.ui.graphics.Color(0xFFAF52DE), 1),
+    Section("reactions", "Your reactions", "Pick the emojis you react with", Icons.Outlined.EmojiEmotions, androidx.compose.ui.graphics.Color(0xFFFFB300), 1),
     Section("security", "Security", "Password and signed-in devices", Icons.Outlined.Security, androidx.compose.ui.graphics.Color(0xFF5856D6), 1),
     Section("verification", "Verification", "Ask for a verified badge", Icons.Outlined.Verified, androidx.compose.ui.graphics.Color(0xFF1D9BF0), 2),
     if (BuildConfig.ACTIVITY_SHARING) Section("activity", "Activity sharing (experimental)", "Show what you're listening to or playing", Icons.Outlined.Science, androidx.compose.ui.graphics.Color(0xFFFF9500), 2) else null,
@@ -195,6 +203,7 @@ fun SettingsSectionScreen(section: String, onBack: () -> Unit, onEditProfile: ()
                 "privacy" -> PrivacySection()
                 "notifications" -> NotificationsSection()
                 "appearance" -> AppearanceSection()
+                "reactions" -> ReactionsSection()
                 "security" -> SecuritySection()
                 "verification" -> VerificationSection()
                 "activity" -> if (BuildConfig.ACTIVITY_SHARING) ActivitySection()
@@ -589,6 +598,93 @@ private fun AppearanceSection() {
         SwitchRow("Use wallpaper colours", "Match Porch to your phone's colours instead of Porch orange", settings.dynamicColor) {
             scope.launch { PorchApp.settings.setDynamicColor(it) }
         }
+    }
+}
+
+// ------------------------------------------------------------------ your reactions
+
+/** Like Messenger: choose the emojis in your picker. The first is your quick reaction. Shared with the website. */
+@OptIn(androidx.compose.foundation.layout.ExperimentalLayoutApi::class)
+@Composable
+private fun ReactionsSection() {
+    val me = AppState.me ?: return
+    val scope = rememberCoroutineScope()
+    val saved = com.porch.app.data.MyReactions.emojis
+    var list by remember { mutableStateOf<List<String>?>(null) }
+    var typed by remember { mutableStateOf("") }
+    var busy by remember { mutableStateOf(false) }
+    val shown = list ?: saved
+    val max = com.porch.app.data.MyReactions.MAX
+    val default = com.porch.app.data.MyReactions.DEFAULT
+
+    fun toggle(e: String) {
+        list = when {
+            e in shown -> if (shown.size > 1) shown - e else shown
+            shown.size >= max -> { AppState.toast("You can have up to $max. Remove one first."); shown }
+            else -> shown + e
+        }
+    }
+    fun save(next: List<String>) {
+        busy = true
+        scope.launch {
+            runCatching { com.porch.app.data.MyReactions.save(me.id, next) }
+                .onSuccess { list = null; AppState.toast("Your reactions are saved") }
+                .onFailure { AppState.toast(com.porch.app.data.Errors.message(it)) }
+            busy = false
+        }
+    }
+
+    Note("Choose the emojis you react with on posts, comments and messages. The first one is your quick reaction: a tap or double-tap gives it. Your choice is shared with the website.")
+    androidx.compose.foundation.layout.FlowRow(
+        Modifier.fillMaxWidth().padding(horizontal = Space.lg, vertical = Space.sm),
+        horizontalArrangement = Arrangement.spacedBy(10.dp), verticalArrangement = Arrangement.spacedBy(10.dp),
+    ) {
+        shown.forEachIndexed { i, e ->
+            Column(horizontalAlignment = Alignment.CenterHorizontally) {
+                Box {
+                    Box(
+                        Modifier.size(52.dp).clip(RoundedCornerShape(16.dp))
+                            .background(if (i == 0) MaterialTheme.colorScheme.primaryContainer else MaterialTheme.colorScheme.surfaceContainerHigh)
+                            .then(if (i == 0) Modifier.border(2.dp, MaterialTheme.colorScheme.primary, RoundedCornerShape(16.dp)) else Modifier)
+                            .clickable(enabled = i > 0, onClickLabel = "Make this your quick reaction") { list = listOf(e) + (shown - e) },
+                        contentAlignment = Alignment.Center,
+                    ) { Text(e, fontSize = 28.sp) }
+                    if (shown.size > 1) Box(
+                        Modifier.align(Alignment.TopEnd).offset(x = 6.dp, y = (-6).dp).size(22.dp).clip(CircleShape)
+                            .background(MaterialTheme.colorScheme.inverseSurface).clickable(onClickLabel = "Remove $e") { toggle(e) },
+                        contentAlignment = Alignment.Center,
+                    ) { Icon(Icons.Outlined.Close, "Remove", Modifier.size(14.dp), tint = MaterialTheme.colorScheme.inverseOnSurface) }
+                }
+                if (i == 0) Text("Quick", style = MaterialTheme.typography.labelSmall, color = MaterialTheme.colorScheme.primary)
+            }
+        }
+    }
+    Note("Tap emojis to add or remove them (up to $max). Tap one above to make it your quick reaction.")
+    androidx.compose.foundation.layout.FlowRow(
+        Modifier.fillMaxWidth().padding(horizontal = Space.md),
+        horizontalArrangement = Arrangement.SpaceBetween,
+    ) {
+        com.porch.app.data.MyReactions.CHOICES.forEach { e ->
+            val on = e in shown
+            Box(
+                Modifier.padding(2.dp).size(44.dp).clip(RoundedCornerShape(12.dp))
+                    .background(if (on) MaterialTheme.colorScheme.primaryContainer else androidx.compose.ui.graphics.Color.Transparent)
+                    .clickable(onClickLabel = if (on) "Remove $e" else "Add $e") { toggle(e) },
+                contentAlignment = Alignment.Center,
+            ) { Text(e, fontSize = 24.sp) }
+        }
+    }
+    Row(Modifier.fillMaxWidth().padding(horizontal = Space.lg, vertical = Space.sm), verticalAlignment = Alignment.CenterVertically) {
+        OutlinedTextField(typed, { typed = it.take(32) }, Modifier.weight(1f), placeholder = { Text("Or type any emoji") }, singleLine = true)
+        Spacer(Modifier.width(Space.sm))
+        TextButton(enabled = typed.isNotBlank(), onClick = {
+            val e = com.porch.app.data.MyReactions.firstEmoji(typed)
+            if (e == null) AppState.toast("That is not an emoji.") else { typed = ""; if (e !in shown) toggle(e) }
+        }) { Text("Add") }
+    }
+    Row(Modifier.fillMaxWidth().padding(horizontal = Space.lg), horizontalArrangement = Arrangement.spacedBy(Space.sm)) {
+        Button(enabled = !busy && list != null && list != saved, onClick = { list?.let(::save) }) { Text("Save") }
+        OutlinedButton(enabled = !busy && shown != default, onClick = { save(default) }) { Text("Back to the usual ones") }
     }
 }
 
