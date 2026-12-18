@@ -1153,3 +1153,12 @@ a.composer-name { display: inline-block; color: inherit; }
 .auth-get-app { display: inline-flex; align-items: center; gap: 8px; margin-top: 18px; font-weight: 600; color: var(--muted); }
 .auth-get-app img { width: 24px; height: 24px; border-radius: 7px; }
 .card.form > h3 { display: flex; flex-direction: row; align-items: center; gap: 8px; margin: 0; }
+
+/* Private profiles */
+.private-lock { display: inline-flex; vertical-align: middle; margin-left: 6px; color: var(--muted); }
+.private-card { text-align: center; padding: 28px 20px; }
+.private-card-icon { display: inline-grid; place-items: center; width: 58px; height: 58px; border-radius: 50%; border: 2px solid var(--text); margin-bottom: 10px; }
+.private-card h3 { margin: 0 0 6px; }
+.private-card p { margin: 0; }
+.request-row { gap: 10px; padding: 8px 0; align-items: center; }
+.request-row + .request-row { border-top: 1px solid var(--line); }

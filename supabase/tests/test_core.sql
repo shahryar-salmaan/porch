@@ -491,4 +491,46 @@ select test.ok(exists (select 1 from public.notifications n join public.broadcas
 reset role;
 select test.ok(exists (select 1 from public.audit_log where action = 'broadcast.sent'), 'broadcast is in the audit log');
 
+\echo '19. private profiles and follow requests'
+delete from public.friendships where (requester = :'p_adam' and addressee = :'p_carol') or (requester = :'p_carol' and addressee = :'p_adam');
+delete from public.follows where follower = :'p_adam' and followee = :'p_carol';
+update public.profiles set follow_privacy = 'everyone' where id = :'p_carol';
+delete from public.blocks where (blocker = :'p_alice' and blocked = :'p_carol') or (blocker = :'p_carol' and blocked = :'p_alice');
+delete from public.friendships where (requester = :'p_alice' and addressee = :'p_carol') or (requester = :'p_carol' and addressee = :'p_alice');
+insert into public.friendships (requester, addressee, status) values (:'p_alice', :'p_carol', 'accepted');
+select set_config('request.jwt.claim.sub', :'carol', false);
+set role authenticated;
+insert into public.posts (author_id, body, audience) values (:'p_carol', 'carol private-test post', 'public');
+insert into public.stories (profile_id, text_body, audience) values (:'p_carol', 'carol story', 'everyone');
+update public.profiles set is_private = true where id = :'p_carol';
+reset role;
+select set_config('request.jwt.claim.sub', :'adam', false);
+set role authenticated;
+select test.ok(not exists (select 1 from public.posts where body = 'carol private-test post'), 'stranger cannot see a private profile''s posts');
+select test.ok(not exists (select 1 from public.stories where text_body = 'carol story'), 'stranger cannot see its stories');
+select test.ok(exists (select 1 from public.profiles where id = :'p_carol' and display_name is not null), 'stranger still sees the name and photo');
+insert into public.follows (follower, followee, status) values (:'p_adam', :'p_carol', 'accepted');
+select test.ok((select status from public.follows where follower = :'p_adam' and followee = :'p_carol') = 'pending', 'following a private profile is only a request');
+select test.ok((public.follow_counts(:'p_carol')->>'requested')::boolean, 'requester sees "requested"');
+select test.ok(not exists (select 1 from public.posts where body = 'carol private-test post'), 'a pending request still sees nothing');
+select test.expect_error(format($$select public.respond_follow_request(%L, %L, true)$$, :'p_carol', :'p_adam'), 'not_allowed');
+select test.expect_error(format($$update public.follows set status = 'accepted' where follower = %L$$, :'p_adam'), 'permission denied');
+reset role;
+select set_config('request.jwt.claim.sub', :'alice', false);
+set role authenticated;
+select test.ok(exists (select 1 from public.posts where body = 'carol private-test post'), 'friends still see everything');
+reset role;
+select set_config('request.jwt.claim.sub', :'carol', false);
+set role authenticated;
+select test.ok(exists (select 1 from public.notifications where user_id = :'p_carol' and kind = 'follow_request'), 'owner is told about the request');
+select test.ok((select count(*) from public.follow_requests(:'p_carol')) = 1, 'owner sees the request');
+select public.respond_follow_request(:'p_carol', :'p_adam', true);
+reset role;
+select set_config('request.jwt.claim.sub', :'adam', false);
+set role authenticated;
+select test.ok(exists (select 1 from public.posts where body = 'carol private-test post'), 'approved follower sees the posts');
+select test.ok(exists (select 1 from public.stories where text_body = 'carol story'), 'approved follower sees the stories');
+reset role;
+update public.profiles set is_private = false where id = :'p_carol';
+
 \echo 'core tests passed'
