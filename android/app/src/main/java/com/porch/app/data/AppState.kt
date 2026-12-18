@@ -285,7 +285,8 @@ object AppState {
             var wasVisible = false
             var next = 0L
             while (true) {
-                val visible = com.porch.app.notify.ChatHeads.appVisible
+                // Porch on screen, or chatting in a chat head's window (that counts as using Porch too)
+                val visible = com.porch.app.notify.ChatHeads.appVisible || com.porch.app.notify.ChatHeads.windowVisible
                 if (visible && (!wasVisible || System.currentTimeMillis() >= next || refreshActive)) {
                     refreshActive = false
                     next = System.currentTimeMillis() + 25_000

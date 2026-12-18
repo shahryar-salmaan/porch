@@ -208,12 +208,14 @@ class FloatingChatActivity : BubbleActivity() {
     // leaves (closed, home button, another app) they go back where they were.
     override fun onStart() {
         super.onStart()
+        com.porch.app.notify.ChatHeads.windowVisible = true
         screen?.let { com.porch.app.notify.ChatHeadService.current?.chatShown(it) }
         // Tapping this chat's head again puts the chat away.
         com.porch.app.notify.ChatHeadService.minimize = { runOnUiThread { close() } }
     }
 
     override fun onStop() {
+        com.porch.app.notify.ChatHeads.windowVisible = false
         com.porch.app.notify.ChatHeadService.current?.chatClosed()
         super.onStop()
     }

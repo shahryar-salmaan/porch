@@ -78,6 +78,9 @@ object ChatHeads {
     @Volatile var appVisible = false
         private set
 
+    /** Is the chat window a head opens on screen? Chatting there counts as using Porch (green dot). */
+    @Volatile var windowVisible = false
+
     fun watchApp(app: Application) {
         app.registerActivityLifecycleCallbacks(object : Application.ActivityLifecycleCallbacks {
             var started = 0
@@ -178,6 +181,13 @@ class ChatHeadService : Service() {
 
     private fun watchPresence() {
         if (presenceJob?.isActive == true) return
+        // While the chat window is open the app checks who's active (every 25 s): use the same
+        // answer, so the heads and the chat always agree.
+        work.launch {
+            com.porch.app.data.AppState.activeNow.collect { a ->
+                if (a.isNotEmpty() || ChatHeads.windowVisible) main.post { active = a; showDots() }
+            }
+        }
         presenceJob = work.launch {
             while (true) {
                 // (the heads belong to the main thread: look at them there)
