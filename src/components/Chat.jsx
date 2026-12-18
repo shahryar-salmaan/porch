@@ -334,11 +334,27 @@ export function ChatView({ chatId }) {
   }, [chatId]);
 
   async function react(m, emoji) {
-    const mineNow = (reactions[m.id] || []).find((r) => r.profile_id === me.id);
-    const { error } = mineNow?.emoji === emoji
-      ? await supabase.from('message_reactions').delete().match({ message_id: m.id, profile_id: me.id })
-      : await supabase.from('message_reactions').upsert({ message_id: m.id, profile_id: me.id, emoji });
-    if (error) return showError(error);
+    if (!(m.id > 0)) return; // still sending
+    const before = reactions;
+    const mineNow = (before[m.id] || []).find((r) => r.profile_id === me.id);
+    const next = mineNow?.emoji === emoji ? null : emoji;
+    // Show it straight away; put it back if the database says no.
+    const others = (before[m.id] || []).filter((r) => r.profile_id !== me.id);
+    setReactions({ ...before, [m.id]: next ? [...others, { message_id: m.id, profile_id: me.id, emoji: next }] : others });
+    let error;
+    if (!next) {
+      ({ error } = await supabase.from('message_reactions').delete().match({ message_id: m.id, profile_id: me.id }));
+    } else {
+      // Not an upsert: people may only change the emoji, and an upsert asks to rewrite every
+      // column, so the database refused it. Change yours if there is one, otherwise add it.
+      const res = await supabase.from('message_reactions').update({ emoji: next })
+        .match({ message_id: m.id, profile_id: me.id }).select('message_id');
+      error = res.error;
+      if (!error && !(res.data || []).length) {
+        ({ error } = await supabase.from('message_reactions').insert({ message_id: m.id, profile_id: me.id, emoji: next }));
+      }
+    }
+    if (error) { setReactions(before); return showError(error); }
     setReactTick((n) => n + 1);
   }
 
@@ -668,7 +684,8 @@ function chatTimeLabel(iso, t) {
 function Message({ m: msg, fromMe, sender, showSender, showAvatar, first, last, replied, repliedSender, members, onAction, reacts, meId, onReact, onRetry, onDiscard, onMediaLoad }) {
   const t = useT();
   const [menu, setMenu] = useState(false);
-  const menuRef = useDismiss(menu, useCallback(() => setMenu(false), []));
+  const [pick, setPick] = useState(false); // the quick reaction row (the 😊 next to a message)
+  const menuRef = useDismiss(menu || pick, useCallback(() => { setMenu(false); setPick(false); }, []));
   // A reply to a note: the note shows as a small quote above, the reply as the message.
   const note = !msg.deleted_at && !msg.image_url && !msg.audio_url ? parseNoteReply(msg.body) : null;
   const m = note ? { ...msg, body: note.reply } : msg;
@@ -697,6 +714,7 @@ function Message({ m: msg, fromMe, sender, showSender, showAvatar, first, last, 
           className={`bubble ${deleted ? 'deleted' : ''} ${!m.body && m.image_url && !replied ? 'photo-only' : ''} ${!deleted && !replied && sharedPostId(m.body) ? 'post-only' : ''}`}
           title={new Date(m.created_at).toLocaleString([], { weekday: 'short', hour: 'numeric', minute: '2-digit' })}
           onClick={() => !deleted && !m.sending && !m.failed && setMenu(!menu)}
+          onDoubleClick={(e) => { if (deleted || m.sending || m.failed) return; e.preventDefault(); setMenu(false); onReact('love'); }}
         >
           {replied && (
             <div className="quote">
@@ -724,6 +742,21 @@ function Message({ m: msg, fromMe, sender, showSender, showAvatar, first, last, 
           )}
           {!menu && m.edited_at && !deleted && <span className="msg-time">{t('edited')}</span>}
         </div>
+        {!deleted && !m.sending && !m.failed && !menu && (
+          <button type="button" className="msg-quick" aria-label={t('reactToMessage')} title={t('reactToMessage')}
+            onClick={(e) => { e.stopPropagation(); setPick(!pick); }}>
+            <Icon name="smile" size={16} />
+          </button>
+        )}
+        {pick && !menu && (
+          <div className="msg-quick-pick" role="menu">
+            {REACTIONS.map(([key, emoji]) => (
+              <button key={key} className={myReact === key ? 'on' : ''} aria-label={t(`r_${key}`)} onClick={() => { setPick(false); onReact(key); }}>
+                {emoji}
+              </button>
+            ))}
+          </div>
+        )}
         {m.sending && <span className="msg-status">{t('sending')}</span>}
         {m.failed && (
           <span className="msg-status failed">
