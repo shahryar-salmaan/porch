@@ -13,6 +13,7 @@ import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.FlowPreview
 import kotlinx.coroutines.Job
 import kotlinx.coroutines.SupervisorJob
+import kotlinx.coroutines.async
 import kotlinx.coroutines.flow.MutableSharedFlow
 import kotlinx.coroutines.flow.MutableStateFlow
 import kotlinx.coroutines.flow.StateFlow
@@ -26,6 +27,7 @@ import kotlinx.coroutines.flow.onEach
 import kotlinx.coroutines.launch
 
 /** The signed-in person, their profiles, and what they may do. */
+@kotlinx.serialization.Serializable
 data class Me(
     val accountId: String,
     val profiles: List<Profile>,
@@ -94,13 +96,19 @@ object AppState {
         scope.launch {
             Backend.client.auth.sessionStatus.collect { s ->
                 when (s) {
-                    is SessionStatus.Authenticated -> if (me?.accountId != s.session.user?.id) reload()
+                    is SessionStatus.Authenticated -> {
+                        // Opening Porch (or a chat head) after Android closed it: show your saved
+                        // profile at once, then check it with the server in the background.
+                        val account = s.session.user?.id
+                        if (me == null && account != null) restore(account)
+                        if (me?.accountId != account || !checkedOnce) reload()
+                    }
                     is SessionStatus.NotAuthenticated -> {
                         // Coming back to Porch, the library reloads the saved sign-in and says
                         // "nobody" for a moment. Only show sign-in after a real sign-out, or when
                         // there truly is no saved sign-in (this used to flash the login screen).
                         if (s.isSignOut || me == null || !Backend.ensureSession(waitMillis = 3000)) {
-                            stopLive()
+                            stopLive(); forgetMe()
                             _status.value = AppStatus.SignedOut
                         }
                     }
@@ -148,6 +156,26 @@ object AppState {
         reload()
     }
 
+    // ---- your profile kept on the phone, so the app and chat heads open without waiting
+    @Volatile private var checkedOnce = false
+    private val saveJson = kotlinx.serialization.json.Json { ignoreUnknownKeys = true }
+    private val mePrefs get() = com.porch.app.PorchApp.instance.getSharedPreferences("porch_me", 0)
+
+    private fun restore(accountId: String) {
+        val saved = runCatching {
+            mePrefs.getString("me", null)?.let { saveJson.decodeFromString(Me.serializer(), it) }
+        }.getOrNull() ?: return
+        if (saved.accountId != accountId) return   // someone else's: never shown
+        _status.value = AppStatus.SignedIn(saved)
+        startLive(saved.id)
+    }
+
+    private fun saveMe(m: Me) {
+        runCatching { mePrefs.edit().putString("me", saveJson.encodeToString(Me.serializer(), m)).apply() }
+    }
+
+    private fun forgetMe() { runCatching { mePrefs.edit().clear().apply() } }
+
     /** Loads (or reloads) the signed-in person's profiles. */
     fun reload() {
         scope.launch {
@@ -156,10 +184,13 @@ object AppState {
                 ?: (if (Backend.ensureSession(waitMillis = 3000)) Repo.accountId() else null)
                 ?: run { if (me == null) _status.value = AppStatus.SignedOut; return@launch }
             val result = attempt {
-                val (profiles, activeId) = Repo.myProfiles(accountId)
-                val staff = runCatching { Repo.myStaff() }.getOrNull()
-                val ban = runCatching { Repo.myBan() }.getOrNull()
-                Triple(profiles, activeId, staff to ban)
+                // all three at once (not one after another)
+                kotlinx.coroutines.coroutineScope {
+                    val staffQ = async { runCatching { Repo.myStaff() }.getOrNull() }
+                    val banQ = async { runCatching { Repo.myBan() }.getOrNull() }
+                    val (profiles, activeId) = Repo.myProfiles(accountId)
+                    Triple(profiles, activeId, staffQ.await() to banQ.await())
+                }
             }
             result.onSuccess { (profiles, activeId, extra) ->
                 if (profiles.isEmpty()) {
@@ -168,6 +199,8 @@ object AppState {
                 }
                 val active = profiles.firstOrNull { it.id == activeId } ?: profiles.first()
                 val me = Me(accountId, profiles, active, extra.first?.role, extra.second, extra.first?.permissions.orEmpty())
+                checkedOnce = true
+                saveMe(me)
                 val before = this@AppState.me
                 val changedProfile = before?.id != me.id
                 if (changedProfile && before != null && !switching) {
@@ -209,7 +242,7 @@ object AppState {
             Outbox.clear()
             OfflineStore.clearAll(com.porch.app.PorchApp.instance)
             runCatching { Repo.signOut() }
-            stopLive()
+            stopLive(); forgetMe()
             _status.value = AppStatus.SignedOut
         }
     }

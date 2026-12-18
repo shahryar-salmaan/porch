@@ -81,10 +81,16 @@ open class BubbleActivity : ComponentActivity() {
                             androidx.compose.animation.AnimatedContent(
                                 targetState = current,
                                 transitionSpec = {
-                                    // into a chat: slides in from the right; back to the list: the reverse
-                                    val forward = targetState != LIST
-                                    (androidx.compose.animation.slideInHorizontally(tween(260, easing = EaseOutCubic)) { w -> if (forward) w / 4 else -w / 4 } + fadeIn(tween(200))) togetherWith
-                                        (androidx.compose.animation.slideOutHorizontally(tween(200)) { w -> if (forward) -w / 8 else w / 8 } + fadeOut(tween(140)))
+                                    if (initialState != LIST && targetState != LIST) {
+                                        // one chat head to another: a quick crossfade, like Messenger
+                                        // (the new chat is ready from the phone's copy, so no sliding is needed)
+                                        fadeIn(tween(160, delayMillis = 40)) togetherWith fadeOut(tween(110))
+                                    } else {
+                                        // into a chat: slides in from the right; back to the list: the reverse
+                                        val forward = targetState != LIST
+                                        (androidx.compose.animation.slideInHorizontally(tween(260, easing = EaseOutCubic)) { w -> if (forward) w / 4 else -w / 4 } + fadeIn(tween(200))) togetherWith
+                                            (androidx.compose.animation.slideOutHorizontally(tween(200)) { w -> if (forward) -w / 8 else w / 8 } + fadeOut(tween(140)))
+                                    }
                                 },
                                 label = "floating",
                             ) { target ->

@@ -49,6 +49,16 @@ object Outbox {
     /** temp id -> the real message, so an open chat can swap one for the other. */
     val sent = MutableSharedFlow<Pair<Long, Message>>(extraBufferCapacity = 16)
 
+    /**
+     * Messages just sent from here, shown the moment the "sending" copy goes (in the same
+     * frame), so the bubble never blinks out and back in while the chat catches up.
+     */
+    val justSent = mutableStateListOf<Message>()
+    // real message id -> the id it had while sending: the chat keeps the same bubble for it
+    private val keys = java.util.concurrent.ConcurrentHashMap<Long, Long>()
+    /** The id to keep a message's place on screen by (its sending id, once it has been sent). */
+    fun keyOf(id: Long): Long = keys[id] ?: id
+
     private val scope = CoroutineScope(SupervisorJob() + Dispatchers.IO)
     private val lock = Mutex()
     private var loaded = false
@@ -124,6 +134,10 @@ object Outbox {
             val result = runCatching { send(p) }
             result.onSuccess { msg ->
                 withContext(Dispatchers.Main) {
+                    // swap the sending copy for the real message in one go (no blink)
+                    keys[msg.id] = p.id
+                    justSent.add(msg)
+                    if (justSent.size > 60) justSent.removeAt(0)
                     items.removeAll { it.id == p.id }
                     persist()
                 }
@@ -163,6 +177,7 @@ object Outbox {
     fun clear() {
         items.toList().forEach(::cleanup)
         items.clear()
+        justSent.clear(); keys.clear()
         persist()
     }
 }

@@ -170,7 +170,7 @@ object ChatCache {
      * now, so opening the chat (or its chat head) shows it at once, not the old copy first.
      */
     suspend fun catchUp(context: android.content.Context, profileId: String, chatId: String) {
-        val have = saved(context, profileId, chatId) ?: return   // never opened: it loads in full anyway
+        val have = saved(context, profileId, chatId) ?: return prefetch(context, profileId, chatId)
         val last = have.messages.lastOrNull { it.id > 0 }?.id ?: return
         val newer = runCatching { com.porch.app.data.Repo.messagesAfter(chatId, last) }.getOrNull().orEmpty()
         if (newer.isEmpty()) return
@@ -180,8 +180,17 @@ object ChatCache {
         keep(context, profileId, chatId, now.copy(messages = merged))
     }
 
+    /** Loads a chat you haven't opened yet in the background, so it opens at once (a new chat head). */
+    suspend fun prefetch(context: android.content.Context, profileId: String, chatId: String) {
+        if (saved(context, profileId, chatId) != null) return
+        runCatching { Triple(com.porch.app.data.Repo.chatInfo(chatId), com.porch.app.data.Repo.chatMembers(chatId), com.porch.app.data.Repo.messages(chatId)) }
+            .onSuccess { (i, m, msgs) -> if (i != null && loaded[chatId] == null) keep(context, profileId, chatId, Loaded(i, m, msgs)) }
+    }
+
     val previews = java.util.concurrent.ConcurrentHashMap<String, Preview>()
     val loaded = java.util.concurrent.ConcurrentHashMap<String, Loaded>()
+    /** Reactions on each chat's messages as last seen (memory only). */
+    val reactions = java.util.concurrent.ConcurrentHashMap<String, Map<Long, List<MessageReaction>>>()
     fun clear() { previews.clear(); loaded.clear() }
 }
 
@@ -343,7 +352,9 @@ fun ChatScreen(chatId: String, onBack: () -> Unit, onOpenProfile: (String) -> Un
     var menuFor by remember { mutableStateOf<Message?>(null) }
     var allEmojisFor by remember { mutableStateOf<Message?>(null) }
     // reactions on the messages on screen: message id -> list
-    var reacts by remember(chatId) { mutableStateOf<Map<Long, List<MessageReaction>>>(emptyMap()) }
+    // reactions as last seen, so their little chips are there from the first frame (no jump)
+    var reacts by remember(chatId) { mutableStateOf<Map<Long, List<MessageReaction>>>(ChatCache.reactions[chatId] ?: emptyMap()) }
+    LaunchedEffect(chatId, reacts) { ChatCache.reactions[chatId] = reacts }
     var reactTick by remember { mutableStateOf(0) }
     var reactorsFor by remember { mutableStateOf<Long?>(null) }
     var deleting by remember { mutableStateOf<Message?>(null) }
@@ -405,7 +416,11 @@ fun ChatScreen(chatId: String, onBack: () -> Unit, onOpenProfile: (String) -> Un
     val shown by remember(chatId, clearedId) {
         derivedStateOf {
             val have = messages.filter { it.id > clearedId }
-            have + Outbox.items.filter { it.chatId == chatId && it.profileId == me.id }.map { it.asMessage() }
+            val ids = have.mapTo(HashSet()) { it.id }
+            // just sent from here but not in the list yet: show it already (no blink)
+            val sentNow = Outbox.justSent.filter { it.chatId == chatId && it.id > clearedId && it.id !in ids }
+            val real = if (sentNow.isEmpty()) have else (have + sentNow).sortedBy { it.id }
+            real + Outbox.items.filter { it.chatId == chatId && it.profileId == me.id }.map { it.asMessage() }
         }
     }
     val messageById by remember(messages) { derivedStateOf { messages.associateBy { it.id } } }
@@ -415,12 +430,18 @@ fun ChatScreen(chatId: String, onBack: () -> Unit, onOpenProfile: (String) -> Un
     val isBot = other?.profile?.isBot ?: preview?.isBot ?: false
     val amAdmin = byId[me.id]?.role == "admin"
 
+    // Adds new messages and changes edited ones. Unchanged ones are left alone, so the
+    // list isn't redrawn for nothing (a refresh that finds nothing new changes nothing).
     fun merge(list: List<Message>) {
+        if (list.isEmpty()) return
+        val at = HashMap<Long, Int>(messages.size * 2).apply { messages.forEachIndexed { i, m -> put(m.id, i) } }
+        var added = false
         list.forEach { m ->
-            val i = messages.indexOfFirst { it.id == m.id }
-            if (i >= 0) messages[i] = m else messages.add(m)
+            val i = at[m.id]
+            if (i == null) { messages.add(m); at[m.id] = messages.lastIndex; added = true }
+            else if (messages[i] != m) messages[i] = m
         }
-        messages.sortBy { it.id }
+        if (added && messages.zipWithNext().any { (a, b) -> a.id > b.id }) messages.sortBy { it.id }
     }
 
     suspend fun markRead() {
@@ -461,8 +482,9 @@ fun ChatScreen(chatId: String, onBack: () -> Unit, onOpenProfile: (String) -> Un
     }
     // Reactions: reload when messages change, chat activity arrives, or you react.
     LaunchedEffect(messages.size, messages.lastOrNull()?.id, version, reactTick) {
-        val ids = messages.takeLast(200).map { it.id }
-        reacts = Repo.messageReactions(ids).groupBy { it.messageId }
+        val ids = messages.takeLast(200).map { it.id }.filter { it > 0 }
+        if (ids.isEmpty()) return@LaunchedEffect
+        runCatching { Repo.messageReactions(ids) }.onSuccess { reacts = it.groupBy { r -> r.messageId } }
     }
     fun react(m: Message, emoji: String) {
         if (m.id <= 0) return   // still sending
@@ -680,7 +702,7 @@ fun ChatScreen(chatId: String, onBack: () -> Unit, onOpenProfile: (String) -> Un
                                 else -> "Sent"
                             }
                         }
-                        itemsIndexed(shown.asReversed(), key = { _, m -> m.id }) { idx, m ->
+                        itemsIndexed(shown.asReversed(), key = { _, m -> Outbox.keyOf(m.id) }) { idx, m ->
                             val at = shown.lastIndex - idx   // its place from the oldest
                             val prev = shown.getOrNull(at - 1)
                             val next = shown.getOrNull(at + 1)
