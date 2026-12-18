@@ -149,7 +149,28 @@ open class BubbleActivity : ComponentActivity() {
  * view of the app you were in. Tap the dim area, swipe it down or press back to close.
  */
 class FloatingChatActivity : BubbleActivity() {
+    companion object {
+        /** The window, kept (hidden) between uses so a chat head opens at once. */
+        @Volatile private var current: java.lang.ref.WeakReference<FloatingChatActivity>? = null
+        /** All chat heads were closed: close the window for good too. */
+        fun closeForGood() { current?.get()?.let { a -> a.runOnUiThread { a.finish() } } }
+    }
     override val inAndroidBubble = false
+
+    override fun onCreate(savedInstanceState: android.os.Bundle?) {
+        super.onCreate(savedInstanceState)
+        current = java.lang.ref.WeakReference(this)
+    }
+
+    /**
+     * After the close animation: hide the window (kept ready for the next tap, like Messenger)
+     * while chat heads are up; otherwise close it.
+     */
+    private fun putAway() {
+        if (com.porch.app.notify.ChatHeadService.current != null && !isFinishing) {
+            if (!moveTaskToBack(true)) finish()
+        } else finish()
+    }
     private val shown = MutableTransitionState(false).apply { targetState = true }
 
     override fun setUpWindow() {
@@ -190,14 +211,15 @@ class FloatingChatActivity : BubbleActivity() {
     }
 
     override fun onDestroy() {
+        if (current?.get() === this) current = null
         if (isFinishing) com.porch.app.notify.ChatHeadService.minimize = null
         super.onDestroy()
     }
 
     @Composable
     override fun Frame(content: @Composable () -> Unit) {
-        // Finish once the slide-down has played.
-        LaunchedEffect(shown.currentState, shown.isIdle) { if (shown.isIdle && !shown.currentState) finish() }
+        // Put the window away once the closing animation has played.
+        LaunchedEffect(shown.currentState, shown.isIdle) { if (shown.isIdle && !shown.currentState) putAway() }
         // Leave room at the top for the row of chat heads.
         val gap = if (com.porch.app.notify.ChatHeadService.current != null) 76.dp else 8.dp
         // The window grows out of the chat's head at the top and shrinks back into it, like Messenger.

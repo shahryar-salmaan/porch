@@ -646,6 +646,7 @@ class ChatHeadService : Service() {
 
     override fun onDestroy() {
         if (current === this) current = null
+        com.porch.app.FloatingChatActivity.closeForGood()
         stopFollow()
         work.cancel()
         main.removeCallbacks(goHome)
