@@ -410,7 +410,7 @@ data class PresenceRow(
 
 /** A badge as the badges table describes it. */
 @Serializable
-data class BadgeInfo(val key: String, val name: String, val description: String = "", val icon: String = "star")
+data class BadgeInfo(val key: String, val name: String, val description: String = "", val icon: String = "star", val automatic: Boolean = false)
 
 @Serializable
 data class ProfileBadgesRow(val id: String, val badges: List<String> = emptyList())

@@ -316,6 +316,7 @@ fun ProfileScreen(
     var confirmUnfriend by remember { mutableStateOf(false) }
     var confirmBlock by remember { mutableStateOf(false) }
     var reporting by remember { mutableStateOf(false) }
+    var editingBadges by remember { mutableStateOf(false) }
     var mutuals by remember(username) { mutableStateOf<List<MutualRow>>(emptyList()) }
     val context = LocalContext.current
     val scope = rememberCoroutineScope()
@@ -362,6 +363,9 @@ fun ProfileScreen(
                     DropdownMenu(menu, { menu = false }) {
                         DropdownMenuItem(text = { Text("Share profile link") }, leadingIcon = { Icon(Icons.Outlined.Share, null) },
                             onClick = { menu = false; shareProfile(context, p) })
+                        if (me.staffRole == "owner" || me.staffRole == "admin") DropdownMenuItem(
+                            text = { Text("Badges") }, leadingIcon = { Icon(Icons.Outlined.Verified, null) },
+                            onClick = { menu = false; editingBadges = true })
                         if (!isMe) DropdownMenuItem(text = { Text("Report profile") }, leadingIcon = { Icon(Icons.Outlined.Flag, null) },
                             onClick = { menu = false; reporting = true })
                         if (!isMe && friend == "friends") DropdownMenuItem(text = { Text("Unfriend") }, onClick = { menu = false; confirmUnfriend = true })
@@ -433,6 +437,7 @@ fun ProfileScreen(
             }
         }
     }
+    if (editingBadges && p != null) BadgeEditor(p) { editingBadges = false; AppState.bump() }
     if (reporting && p != null) ReportDialog(onDismiss = { reporting = false }) { category, reason ->
         attempt { Repo.report(me.id, profileId = p.id, category = category, reason = reason) }
     }
@@ -1048,5 +1053,54 @@ private fun MutualLine(rows: List<MutualRow>, onOpenProfile: (String) -> Unit) {
             }
         },
         confirmButton = { TextButton(onClick = { open = false }) { Text("Close") } },
+    )
+}
+
+/** Owner and admins: give or take away badges. Automatic ones (Founder, Early member…) are worked out by the database. */
+@Composable
+private fun BadgeEditor(p: Profile, onDone: () -> Unit) {
+    var all by remember { mutableStateOf<List<com.porch.app.data.BadgeInfo>?>(null) }
+    var has by remember { mutableStateOf<Set<String>>(emptySet()) }
+    var busy by remember { mutableStateOf<String?>(null) }
+    val scope = rememberCoroutineScope()
+    LaunchedEffect(p.id) {
+        attempt { Repo.allBadges() to Repo.badgeKeys(p.id) }
+            .onSuccess { (a, h) -> all = a; has = h }
+            .onFailure { AppState.toast(Errors.message(it)); onDone() }
+    }
+    AlertDialog(
+        onDismissRequest = onDone,
+        title = { Text("Badges for ${p.displayName}") },
+        text = {
+            val list = all
+            if (list == null) Loading(Modifier.fillMaxWidth().height(80.dp))
+            else Column(Modifier.verticalScroll(androidx.compose.foundation.rememberScrollState())) {
+                val manual = list.filter { !it.automatic }
+                if (manual.isEmpty()) Text("No badges yet. Create them on the website: Admin → Badges.")
+                manual.forEach { b ->
+                    val on = b.key in has
+                    ListItem(
+                        headlineContent = { Text(b.name) },
+                        supportingContent = { if (b.description.isNotBlank()) Text(b.description) },
+                        trailingContent = {
+                            androidx.compose.material3.Switch(on, enabled = busy == null, onCheckedChange = { give ->
+                                busy = b.key
+                                scope.launch {
+                                    attempt { Repo.giveBadge(p.id, b.key, give) }
+                                        .onSuccess { has = if (give) has + b.key else has - b.key }
+                                        .onFailure { AppState.toast(Errors.message(it)) }
+                                    busy = null
+                                }
+                            })
+                        },
+                    )
+                }
+                val auto = list.filter { it.automatic && it.key in has }
+                if (auto.isNotEmpty()) Text("Automatic: " + auto.joinToString { it.name },
+                    style = MaterialTheme.typography.bodySmall, color = MaterialTheme.colorScheme.onSurfaceVariant,
+                    modifier = Modifier.padding(top = 8.dp))
+            }
+        },
+        confirmButton = { TextButton(onClick = onDone) { Text("Done") } },
     )
 }

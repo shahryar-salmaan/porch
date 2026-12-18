@@ -377,6 +377,19 @@ object Repo {
         return keys.distinct().mapNotNull { catalog[it] }
     }
 
+    /** Staff: every badge, and the keys this profile has. */
+    suspend fun allBadges(): List<BadgeInfo> =
+        db.from("badges").select(Columns.raw("key, name, description, icon, automatic")).decodeList()
+
+    suspend fun badgeKeys(id: String): Set<String> =
+        db.from("profile_badges").select { filter { eq("id", id) } }.decodeList<ProfileBadgesRow>().firstOrNull()?.badges.orEmpty().toSet()
+
+    /** Owner and admins (the database checks): give or take away a badge. */
+    suspend fun giveBadge(profile: String, key: String, give: Boolean) {
+        db.rpc("give_badge", buildJsonObject { put("p_profile", profile); put("p_key", key); put("p_give", give) })
+        badgeCatalog = null
+    }
+
     suspend fun profileByUsername(username: String): Profile? =
         db.from("profiles").select { filter { eq("username", username.lowercase()) } }.decodeList<Profile>().firstOrNull()
 
