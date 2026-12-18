@@ -56,6 +56,7 @@ class PushService : FirebaseMessagingService() {
                     title = if (d["chat_kind"] == "group") d["chat_name"] ?: "Group" else d["sender_name"] ?: "Someone",
                     avatarUrl = if (d["chat_kind"] == "group") null else d["sender_avatar"],
                     preview = headPreview(d),
+                    personId = if (d["chat_kind"] == "group") null else d["sender_id"],
                 )
             }
             "notification" -> {
