@@ -183,7 +183,9 @@ object Notifier {
         val lines = synchronized(history) {
             history.getOrPut(chatId) { ArrayDeque() }.also { q -> q.addLast(line); while (q.size > 6) q.removeFirst() }.toList()
         }
-        postConversation(context, chatId, chatKind, chatName, lines, myProfileId, isUpdate = false)
+        // With chat heads on screen the head shows the message (Messenger style), so the
+        // notification goes quietly into the shade without a pop-up banner or its own sound.
+        postConversation(context, chatId, chatKind, chatName, lines, myProfileId, isUpdate = false, quiet = ChatHeads.willShow(context))
     }
 
     /** Adds the person's own reply to the notification after they reply from it. */
@@ -198,7 +200,7 @@ object Notifier {
 
     private fun postConversation(
         context: Context, chatId: String, chatKind: String, chatName: String,
-        lines: List<ChatLine>, myProfileId: String?, isUpdate: Boolean,
+        lines: List<ChatLine>, myProfileId: String?, isUpdate: Boolean, quiet: Boolean = false,
     ) {
         val me = Person.Builder().setName("You").setKey("me").build()
         val style = NotificationCompat.MessagingStyle(me)
@@ -261,6 +263,7 @@ object Notifier {
             .setContentIntent(openIntent(context, uri, code + 3))
             .setAutoCancel(true)
             .setOnlyAlertOnce(isUpdate)
+            .setSilent(quiet)
             // No Android bubbles: Porch's own chat heads do this, Messenger style.
             .addAction(reply)
             .addAction(markRead)

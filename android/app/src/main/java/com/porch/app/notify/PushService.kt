@@ -49,6 +49,7 @@ class PushService : FirebaseMessagingService() {
                     chatId = d["chat_id"] ?: return,
                     title = if (d["chat_kind"] == "group") d["chat_name"] ?: "Group" else d["sender_name"] ?: "Someone",
                     avatarUrl = if (d["chat_kind"] == "group") null else d["sender_avatar"],
+                    preview = headPreview(d),
                 )
             }
             "notification" -> {
@@ -66,6 +67,14 @@ class PushService : FirebaseMessagingService() {
             else -> Log.d("Porch", "unknown push type ${d["type"]}")
         }
         AppState.refreshCounters()
+    }
+
+    /** The words in a chat head's speech bubble: "Name: text" in groups, a short note for photos and voice. */
+    private fun headPreview(d: Map<String, String>): String {
+        val raw = d["body"].orEmpty()
+        val text = com.porch.app.ui.chats.NoteReply.parse(raw)?.let { "Replied to your note: ${it.reply}" }
+            ?: raw.ifBlank { "Sent a photo" }
+        return if (d["chat_kind"] == "group") "${d["sender_name"] ?: "Someone"}: $text" else text
     }
 }
 
@@ -95,4 +104,5 @@ object PushTokens {
             Repo.unregisterPushDevice(t)
         }.onFailure { Log.w("Porch", "push unregister failed", it) }
     }
+
 }
