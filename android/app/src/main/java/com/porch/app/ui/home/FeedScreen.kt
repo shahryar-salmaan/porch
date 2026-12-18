@@ -764,7 +764,7 @@ fun PostScreen(postId: Long, onBack: () -> Unit, onOpenProfile: (String) -> Unit
                         items(comments.orEmpty() + mine, key = { it.id }) { c ->
                             CommentRow(
                                 c, modifier = Modifier.animateItem(),
-                                canDelete = c.id > 0 && (c.authorId == me.id || post?.authorId == me.id),
+                                canDelete = c.id > 0 && (c.authorId == me.id || post?.authorId == me.id || me.can("content.remove")),
                                 canEdit = c.id > 0 && c.authorId == me.id,
                                 canReport = c.authorId != me.id,
                                 onOpenProfile = onOpenProfile,
@@ -815,7 +815,12 @@ fun PostScreen(postId: Long, onBack: () -> Unit, onOpenProfile: (String) -> Unit
             onConfirm = {
                 val before = comments
                 comments = comments?.filter { it.id != c.id }
-                scope.launch { attempt { Repo.deleteComment(c.id) }.onFailure { comments = before; AppState.toast(Errors.message(it)) } }
+                // your own comments, or on your own post, delete directly; staff use the logged moderation function
+                val asStaff = c.authorId != me.id && post?.authorId != me.id
+                scope.launch {
+                    attempt { if (asStaff) Repo.modRemoveComment(c.id) else Repo.deleteComment(c.id) }
+                        .onFailure { comments = before; AppState.toast(Errors.message(it)) }
+                }
             },
             onDismiss = { deleting = null })
     }

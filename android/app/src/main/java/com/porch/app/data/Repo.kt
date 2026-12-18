@@ -344,6 +344,15 @@ object Repo {
         if (saved.isEmpty()) throw IllegalStateException("Editing comments needs the latest database update.")
     }
 
+    /** Staff removal of someone else's post or comment: the database checks the permission and logs it. */
+    suspend fun modRemovePost(id: Long, reason: String = "") {
+        db.rpc("mod_remove_post", buildJsonObject { put("p_post", id); put("p_reason", reason) })
+    }
+
+    suspend fun modRemoveComment(id: Long, reason: String = "") {
+        db.rpc("mod_remove_comment", buildJsonObject { put("p_comment", id); put("p_reason", reason) })
+    }
+
     suspend fun deleteComment(id: Long) {
         db.from("comments").delete { filter { eq("id", id) } }
     }
