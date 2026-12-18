@@ -41,7 +41,7 @@ import androidx.compose.ui.semantics.semantics
 import androidx.compose.ui.text.withStyle
 import androidx.compose.ui.unit.sp
 import com.porch.app.data.PostReaction
-import com.porch.app.data.REACTIONS
+import com.porch.app.data.MyReactions
 import com.porch.app.data.reactionEmoji
 import com.porch.app.data.reactionName
 import androidx.compose.ui.text.style.TextOverflow
@@ -477,7 +477,7 @@ fun PostCard(
                                 onDoubleClick = {
                                     heart++
                                     haptics.performHapticFeedback(HapticFeedbackType.LongPress)
-                                    if (reaction == null) { pop++; react("love") }
+                                    if (reaction == null) { pop++; react(MyReactions.quickKind) }
                                 },
                             ),
                     )
@@ -488,14 +488,15 @@ fun PostCard(
                     Row(verticalAlignment = Alignment.CenterVertically) {
                         Row(
                             Modifier.clip(CircleShape).clickable {
-                                val next = if (reaction == null) "love" else null
+                                val next = if (reaction == null) MyReactions.quickKind else null
                                 if (next != null) { haptics.performHapticFeedback(HapticFeedbackType.LongPress); pop++ }
                                 react(next)
                             }.padding(horizontal = 10.dp, vertical = 8.dp),
                             verticalAlignment = Alignment.CenterVertically,
                         ) {
                             when (val r = reaction) {
-                                null -> Icon(Icons.Outlined.FavoriteBorder, "Love", Modifier.size(26.dp), tint = Color.White)
+                                null -> if (MyReactions.quickKind == "love") Icon(Icons.Outlined.FavoriteBorder, "Love", Modifier.size(26.dp), tint = Color.White)
+                                    else Text(MyReactions.quickEmoji, fontSize = 22.sp)
                                 "love" -> Icon(Icons.Filled.Favorite, "Remove reaction", Modifier.size(26.dp), tint = LikeRed)
                                 else -> Text(reactionEmoji(r), fontSize = 22.sp)
                             }
@@ -518,11 +519,11 @@ fun PostCard(
                 Box {
                     ActionPill(
                         onClick = {
-                            val next = if (reaction == null) "love" else null
+                            val next = if (reaction == null) MyReactions.quickKind else null
                             if (next != null) { haptics.performHapticFeedback(HapticFeedbackType.LongPress); pop++ }
                             react(next)
                         },
-                        label = if (reaction == null) "Love" else "Remove reaction",
+                        label = if (reaction == null) reactionName(MyReactions.quickKind) else "Remove reaction",
                         count = likes,
                         onLongClick = { haptics.performHapticFeedback(HapticFeedbackType.LongPress); picker = true },
                         longClickLabel = "Choose a reaction",
@@ -530,7 +531,9 @@ fun PostCard(
                     ) {
                         Crossfade(reaction, animationSpec = tween(150), label = "reaction") { r ->
                             when (r) {
-                                null -> Icon(Icons.Outlined.FavoriteBorder, null, Modifier.size(22.dp))
+                                null -> if (MyReactions.quickKind == "love") Icon(Icons.Outlined.FavoriteBorder, null, Modifier.size(22.dp))
+                                    // your quick reaction, greyed until you use it
+                                    else Text(MyReactions.quickEmoji, fontSize = 18.sp, modifier = Modifier.graphicsLayer { alpha = 0.55f })
                                 "love" -> Icon(Icons.Filled.Favorite, null, Modifier.size(22.dp), tint = LikeRed)
                                 else -> Text(reactionEmoji(r), fontSize = 18.sp)
                             }
@@ -538,7 +541,7 @@ fun PostCard(
                     }
                     DropdownMenu(expanded = picker, onDismissRequest = { picker = false }, shape = RoundedCornerShape(28.dp)) {
                         Row(Modifier.padding(horizontal = Space.sm)) {
-                            REACTIONS.forEachIndexed { i, (key, emoji) ->
+                            MyReactions.set.forEachIndexed { i, (key, emoji) ->
                                 // each emoji pops in a moment after the one before
                                 val appear = remember { Animatable(0f) }
                                 LaunchedEffect(Unit) { delay(i * 35L); appear.animateTo(1f, spring(dampingRatio = 0.45f, stiffness = Spring.StiffnessMediumLow)) }

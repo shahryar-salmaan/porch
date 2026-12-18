@@ -143,13 +143,13 @@ object UpdateChecker {
         )
     }
 
-    /** Checks about once a day in the background and shows a notification if there's a new version. */
+    /** Checks every 6 hours in the background and shows a notification if there's a new version. */
     fun schedule(context: Context) {
         if (!configured) return
-        val req = PeriodicWorkRequestBuilder<UpdateWorker>(1, TimeUnit.DAYS)
+        val req = PeriodicWorkRequestBuilder<UpdateWorker>(6, TimeUnit.HOURS)
             .setConstraints(Constraints.Builder().setRequiredNetworkType(NetworkType.CONNECTED).build())
             .build()
-        WorkManager.getInstance(context).enqueueUniquePeriodicWork("porch-update-check", ExistingPeriodicWorkPolicy.KEEP, req)
+        WorkManager.getInstance(context).enqueueUniquePeriodicWork("porch-update-check", ExistingPeriodicWorkPolicy.UPDATE, req)
     }
 }
 
@@ -160,7 +160,7 @@ class UpdateWorker(context: Context, params: WorkerParameters) : CoroutineWorker
             Result.success()
         } catch (t: Throwable) {
             Log.i("Porch", "update check failed: ${t.message}")
-            Result.success() // try again tomorrow; never bother the person about it
+            Result.success() // try again later; never bother the person about it
         }
     }
 }

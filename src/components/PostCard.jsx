@@ -9,11 +9,14 @@ import { ask, showError, toast } from '../lib/feedback.jsx';
 import { MentionInput, MentionText } from './Mentions.jsx';
 import { Icon } from './Icons.jsx';
 import { SendPostSheet } from './SendPost.jsx';
-import { AUDIENCES, REACTIONS, audienceIcon, loadPost, reactionEmoji, startQuote } from '../lib/posts.js';
+import { AUDIENCES, audienceIcon, loadPost, reactionEmoji, reactionLabel, startQuote } from '../lib/posts.js';
+import { useReactionSet } from '../lib/reactions.js';
 
 export default function PostCard({ post, badges, onChanged, startOpen = false, repostedBy = null, canModerate = false, group = null, canFollow = false, onFollowed }) {
   const { me, can } = useApp();
   const t = useT();
+  const reactSet = useReactionSet(me?.id);
+  const quick = reactSet[0];
   const [open, setOpen] = useState(startOpen);
   const [menu, setMenu] = useState(false);
   const [busy, setBusy] = useState(false);
@@ -64,7 +67,7 @@ export default function PostCard({ post, badges, onChanged, startOpen = false, r
     if (now - lastTap.current < 320) {
       lastTap.current = 0;
       setBurst((n) => n + 1);
-      if (!reaction) react('love');
+      if (!reaction) react(quick.kind);
     } else lastTap.current = now;
   }
 
@@ -230,7 +233,7 @@ export default function PostCard({ post, badges, onChanged, startOpen = false, r
             // double-tap (or double-click) a photo to love it, like the app
             <div className="post-img-wrap" onPointerUp={photoTap}>
               <img className="post-img" src={post.image_url} alt="" loading="lazy" draggable="false" />
-              {burst > 0 && <span key={burst} className="big-heart" aria-hidden="true"><Icon name="heartFilled" size={88} /></span>}
+              {burst > 0 && <span key={burst} className="big-heart" aria-hidden="true">{quick.kind === 'love' ? <Icon name="heartFilled" size={88} /> : <span className="big-emoji">{quick.emoji}</span>}</span>}
             </div>
           )}
           {post.quoteOf && <QuotedPost id={post.quoteOf} />}
@@ -238,21 +241,23 @@ export default function PostCard({ post, badges, onChanged, startOpen = false, r
             <div className="react-wrap" ref={pickerRef} onMouseEnter={() => window.matchMedia('(hover: hover)').matches && setPicker(true)} onMouseLeave={() => setPicker(false)}>
               {picker && (
                 <div className="react-picker" role="menu">
-                  {REACTIONS.map(([k, e]) => (
-                    <button key={k} title={t(`r_${k}`)} aria-label={t(`r_${k}`)} onClick={() => react(k)}>{e}</button>
+                  {reactSet.map(({ kind: k, emoji: e }) => (
+                    <button key={k} className={reaction === k ? 'on' : ''} title={reactionLabel(t, k)} aria-label={reactionLabel(t, k)} onClick={() => react(k)}>{e}</button>
                   ))}
                 </div>
               )}
               <button
                 className={`action ${reaction ? `reacted r-${reaction}` : ''}`}
-                onClick={() => react(reaction || 'love')}
+                onClick={() => react(reaction || quick.kind)}
                 onPointerDown={holdStart}
                 onPointerUp={holdEnd}
                 onPointerLeave={holdEnd}
                 onContextMenu={(e) => e.preventDefault()}
-                aria-label={reaction ? t(`r_${reaction}`) : t('r_love')}
+                aria-label={reactionLabel(t, reaction || quick.kind)}
               >
-                {reaction && reaction !== 'love' ? <span className="r-emoji">{reactionEmoji(reaction)}</span> : <Icon name={reaction ? 'heartFilled' : 'heart'} size={20} />}
+                {reaction && reaction !== 'love' ? <span className="r-emoji">{reactionEmoji(reaction)}</span>
+                  : reaction || quick.kind === 'love' ? <Icon name={reaction ? 'heartFilled' : 'heart'} size={20} />
+                  : <span className="r-emoji idle">{quick.emoji}</span>}
               </button>
               {/* the count sits right next to the heart, as in the app */}
               {likeCount > 0 && (
@@ -389,6 +394,7 @@ function ReactionsList({ postId, onClose }) {
 
 const COMMENT_COLS = 'id, body, created_at, author_id, author:profiles!comments_author_id_fkey(id, username, display_name, avatar_url, is_bot, verified)';
 const SHOWN_REPLIES = 2;
+const REACT_NAMES = new Set(['love', 'haha', 'wow', 'sad', 'angry']);
 
 function Comments({ postId, postAuthor, onChanged }) {
   const { me, version, can } = useApp();
@@ -590,6 +596,7 @@ function Comments({ postId, postAuthor, onChanged }) {
 function CommentRow({ c, isReply, badges, reactions, canDelete, onReact, onReply, onEdit, onDelete, onRetry, onDrop }) {
   const { me } = useApp();
   const t = useT();
+  const reactSet = useReactionSet(me.id);
   const [pick, setPick] = useState(false);
   const pickRef = useDismiss(pick, () => setPick(false));
   const hold = useRef(null);
@@ -628,27 +635,27 @@ function CommentRow({ c, isReply, badges, reactions, canDelete, onReact, onReply
             <span className="comment-react" ref={pickRef} onMouseEnter={() => window.matchMedia('(hover: hover)').matches && setPick(true)} onMouseLeave={() => setPick(false)}>
               {pick && (
                 <span className="react-picker comment-picker" role="menu">
-                  {REACTIONS.map(([k, e]) => (
-                    <button key={k} type="button" title={t(`r_${k}`)} aria-label={t(`r_${k}`)} onClick={() => { setPick(false); onReact(k); }}>{e}</button>
+                  {reactSet.map(({ kind: k, emoji: e }) => (
+                    <button key={k} type="button" className={mine === k ? 'on' : ''} title={reactionLabel(t, k)} aria-label={reactionLabel(t, k)} onClick={() => { setPick(false); onReact(k); }}>{e}</button>
                   ))}
                 </span>
               )}
               <button
                 type="button"
                 className={`link-btn ${mine ? `reacted r-${mine}` : 'muted'}`}
-                onClick={() => { if (hold.current === 'done') { hold.current = null; return; } onReact(mine || 'love'); }}
+                onClick={() => { if (hold.current === 'done') { hold.current = null; return; } onReact(mine || reactSet[0].kind); }}
                 onPointerDown={holdStart}
                 onPointerUp={holdEnd}
                 onPointerLeave={holdEnd}
                 onContextMenu={(e) => e.preventDefault()}
               >
-                {mine ? `${reactionEmoji(mine)} ${t(`r_${mine}`)}` : t('r_love')}
+                {mine ? `${reactionEmoji(mine)} ${REACT_NAMES.has(mine) ? t(`r_${mine}`) : ''}`.trim() : reactSet[0].kind === 'love' ? t('r_love') : `${reactSet[0].emoji} ${t('reactToMessage')}`}
               </button>
             </span>
             <button type="button" className="link-btn muted" onClick={onReply}>{t('reply')}</button>
             {c.author_id === me.id && <button type="button" className="link-btn muted" onClick={onEdit}>{t('edit')}</button>}
             {reactions.length > 0 && (
-              <span className="comment-react-sum" title={top.map((k) => t(`r_${k}`)).join(', ')}>
+              <span className="comment-react-sum" title={top.map((k) => reactionLabel(t, k)).join(', ')}>
                 {top.map((k) => reactionEmoji(k)).join('')} {reactions.length}
               </span>
             )}

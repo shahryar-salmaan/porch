@@ -124,11 +124,15 @@ data class MessageReaction(
 
 /** Reactions, in the same order as on the website. */
 // Hearts are the default; old "like" reactions show as hearts too.
+// Since database update 016 a reaction can also be any emoji, saved as the emoji itself.
 val REACTIONS = listOf("love" to "❤️", "haha" to "😆", "wow" to "😮", "sad" to "😢", "angry" to "😡")
-fun reactionEmoji(kind: String?) = REACTIONS.firstOrNull { it.first == kind }?.second ?: "❤️"
+fun reactionEmoji(kind: String?) = REACTIONS.firstOrNull { it.first == kind }?.second
+    ?: if (kind.isNullOrEmpty() || kind == "like") "❤️" else kind
 fun reactionName(kind: String?) = when (kind) {
-    "haha" -> "Haha"; "wow" -> "Wow"; "sad" -> "Sad"; "angry" -> "Angry"; else -> "Love"
+    null, "", "like", "love" -> "Love"; "haha" -> "Haha"; "wow" -> "Wow"; "sad" -> "Sad"; "angry" -> "Angry"; else -> kind
 }
+/** What gets saved: the old names for the five built-in emojis (older app versions understand them), else the emoji. */
+fun reactionKind(emoji: String) = REACTIONS.firstOrNull { it.second == emoji }?.first ?: emoji
 
 @Serializable
 data class Comment(

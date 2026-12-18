@@ -213,9 +213,15 @@ fun MainScreen() {
     val requests by AppState.incomingRequests.collectAsState()
     val unreadNotes by AppState.unreadNotifications.collectAsState()
     val link by PendingLink.uri.collectAsState()
-    var update by remember { mutableStateOf<UpdateInfo?>(null) }
-    var askNotifications by remember { mutableStateOf(false) }
     val scope = rememberCoroutineScope()
+    var update by remember { mutableStateOf<UpdateInfo?>(null) }
+    // a version you closed with "Later" isn't offered again until the app restarts
+    var skipped by remember { mutableStateOf(0L) }
+    fun checkForUpdate() = scope.launch {
+        if (update != null || System.currentTimeMillis() - PorchApp.settings.current().lastUpdateCheck < 3600_000L) return@launch
+        runCatching { UpdateChecker.check() }.getOrNull()?.takeIf { it.versionCode != skipped }?.let { update = it }
+    }
+    var askNotifications by remember { mutableStateOf(false) }
 
     LaunchedEffect(Unit) { AppState.messages.collect { snackbar.showSnackbar(it) } }
     // Came back from "Display over other apps" after allowing it: chat heads go on.
@@ -223,12 +229,15 @@ fun MainScreen() {
         if (com.porch.app.ui.components.Setup.finishPending(context)) AppState.toast("Chat heads are on")
         AppState.recheck()
         AppState.bumpChats()   // catch up on messages that came while away
+        checkForUpdate()       // each time the app opens, at most once an hour
     }
     LaunchedEffect(Unit) { AppState.quoteRequests.collect { nav.navigate(ComposeRoute(quoteOf = it)) } }
     LaunchedEffect(Unit) { AppState.composeRequests.collect { nav.navigate(ComposeRoute()) } }
 
     // Push: save this phone's address, and ask for permission once, after sign-in (not at first launch).
     val permission = rememberLauncherForActivityResult(ActivityResultContracts.RequestPermission()) { PushTokens.register(context) }
+    // your own reaction set (Settings > Your reactions), shared with the website
+    LaunchedEffect(AppState.me?.id) { AppState.me?.id?.let { com.porch.app.data.MyReactions.load(it) } }
     LaunchedEffect(AppState.me?.accountId) {
         PushTokens.register(context)
         val s = PorchApp.settings.current()
@@ -238,9 +247,8 @@ fun MainScreen() {
             com.porch.app.ui.components.Setup.markShown(context)
             askNotifications = true
         }
-        // Updates: check at most every 12 hours; quietly skip if the server can't be reached.
+        // Updates: also checked in the background; quietly skipped if the server can't be reached.
         UpdateChecker.schedule(context)
-        if (System.currentTimeMillis() - s.lastUpdateCheck > 12 * 3600_000L) update = runCatching { UpdateChecker.check() }.getOrNull()
     }
 
     // Open links from notifications: porch://u/<username>, p/<post>, c/<chat>, g/<group>, notifications, update.
@@ -363,7 +371,7 @@ fun MainScreen() {
         }
     }
 
-    update?.let { u -> UpdateDialog(u, onDismiss = { update = null }) }
+    update?.let { u -> UpdateDialog(u, onDismiss = { skipped = u.versionCode; update = null }) }
     if (askNotifications) com.porch.app.ui.components.SetupSheet(onDismiss = {
         askNotifications = false
         scope.launch { PorchApp.settings.setAskedNotifications() }

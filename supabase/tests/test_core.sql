@@ -639,4 +639,28 @@ select test.expect_error(format($$insert into public.comment_reactions (comment_
 reset role;
 delete from public.blocks where blocker = :'c1_author' and blocked = :'p_carol';
 
+-- 24. Choose your own reactions (migration 016): any emoji, but nothing else; reaction sets are private.
+select set_config('request.jwt.claim.sub', :'dave', false);
+set role authenticated;
+update public.comment_reactions set emoji = '👍' where comment_id = :'c1' and profile_id = public.me();
+select test.ok((select emoji from public.comment_reactions where comment_id = :'c1' and profile_id = public.me()) = '👍', 'any emoji works as a reaction');
+select test.expect_error(format($$update public.comment_reactions set emoji = '<b>hi</b>' where comment_id = %s$$, :'c1'), 'reaction_check');
+select test.expect_error(format($$update public.comment_reactions set emoji = 'love you' where comment_id = %s$$, :'c1'), 'reaction_check');
+insert into public.likes (post_id, user_id, kind) values (:'p15', public.me(), '🫶');
+select test.ok((select kind from public.likes where post_id = :'p15' and user_id = public.me()) = '🫶', 'posts take any emoji too');
+select test.ok(public.is_reaction('love') and public.is_reaction('👍🏽') and not public.is_reaction('a') and not public.is_reaction(''), 'old names and emojis pass, text does not');
+insert into public.reaction_sets (profile_id, emojis) values (public.me(), array['👍','😂','🔥']);
+update public.reaction_sets set emojis = array['💙','😂'] where profile_id = public.me();
+select test.ok((select emojis from public.reaction_sets where profile_id = public.me()) = array['💙','😂'], 'save and change your reaction set');
+select test.expect_error($$update public.reaction_sets set emojis = array['💙','💙'] where profile_id = public.me()$$, 'reaction_sets_emojis_check');
+select test.expect_error($$update public.reaction_sets set emojis = array['x'] where profile_id = public.me()$$, 'reaction_sets_emojis_check');
+select test.expect_error($$update public.reaction_sets set emojis = '{}' where profile_id = public.me()$$, 'reaction_sets_emojis_check');
+select test.expect_error(format($$insert into public.reaction_sets (profile_id, emojis) values ('%s', array['👍'])$$, :'p_alice'), 'row-level security');
+select test.expect_error(format($$update public.reaction_sets set profile_id = '%s'$$, :'p_alice'), 'permission denied');
+reset role;
+select set_config('request.jwt.claim.sub', :'carol', false);
+set role authenticated;
+select test.ok((select count(*) from public.reaction_sets) = 0, 'nobody else can see your reaction set');
+reset role;
+
 \echo 'core tests passed'

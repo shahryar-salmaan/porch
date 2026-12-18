@@ -1252,3 +1252,20 @@ a:focus-visible, button:focus-visible { outline: 2px solid var(--accent); outlin
 .comment-react-sum { margin-left: auto; background: var(--accent-soft); border-radius: 999px; padding: 1px 7px; font-size: 12px; color: var(--muted); }
 .comment-more { display: block; margin: -4px 0 10px 36px; padding: 0; font-weight: 600; }
 .comment-picker::after { content: ''; position: absolute; left: 0; right: 0; top: 100%; height: 8px; }
+.r-emoji.idle { filter: grayscale(1); opacity: .7; }
+.action:hover .r-emoji.idle { filter: none; opacity: 1; }
+.big-emoji { font-size: 80px; line-height: 1; }
+.react-picker button.on, .msg-quick-pick button.on { background: var(--accent-soft); }
+
+/* Settings: your reactions */
+.rx-set { display: flex; flex-wrap: wrap; gap: 8px; margin: 4px 0; }
+.rx-slot { position: relative; display: inline-flex; flex-direction: column; align-items: center; }
+.rx-emoji { width: 46px; height: 46px; border-radius: 16px; border: 1px solid var(--line); background: var(--card); font-size: 28px; line-height: 1; cursor: pointer; transition: transform .12s; }
+.rx-emoji:hover { transform: scale(1.06); }
+.rx-slot.quick .rx-emoji { border: 2px solid var(--accent); background: var(--accent-soft); cursor: default; }
+.rx-tag { font-size: 11px; font-weight: 600; color: var(--accent); margin-top: 2px; }
+.rx-remove { position: absolute; top: -6px; right: -6px; width: 20px; height: 20px; border-radius: 50%; border: 0; background: var(--ink); color: var(--card); font-size: 14px; line-height: 20px; padding: 0; cursor: pointer; }
+.rx-grid { display: grid; grid-template-columns: repeat(auto-fill, minmax(40px, 1fr)); gap: 4px; }
+.rx-grid button { border: 0; background: none; font-size: 24px; height: 40px; border-radius: 10px; cursor: pointer; }
+.rx-grid button:hover { background: var(--accent-soft); }
+.rx-grid button.on { background: var(--accent-soft); box-shadow: inset 0 0 0 2px var(--accent); }
