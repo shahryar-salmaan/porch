@@ -459,6 +459,9 @@ export function ChatView({ chatId }) {
   // Messages you sent that are still on their way (or didn't go): shown at once,
   // faded with "Sending…", or "Not sent" with Retry and Delete.
   const [outbox, setOutbox] = useState([]);
+  // A sent message keeps the place (and the photo already on screen) of its "Sending…" copy,
+  // so it isn't rebuilt and its picture isn't downloaded again: real id -> { key, preview }.
+  const sentKeys = useRef(new Map());
 
   async function deliver(o) {
     setOutbox((list) => list.map((x) => (x.id === o.id ? { ...x, failed: false } : x)));
@@ -473,6 +476,7 @@ export function ChatView({ chatId }) {
       }
       const { data, error } = await supabase.from('messages').insert(row).select().single();
       if (error) throw error;
+      sentKeys.current.set(data.id, { key: o.id, preview: o.preview });
       setOutbox((list) => list.filter((x) => x.id !== o.id));
       setMessages((list) => (list.some((m) => m.id === data.id) ? list : [...list, data].sort((a, b) => a.id - b.id)));
     } catch (err) {
@@ -537,7 +541,10 @@ export function ChatView({ chatId }) {
 
   const title = chat.kind === 'group' ? chat.name : other?.display_name || t('deletedUser');
   const shown = [
-    ...messages.filter((m) => m.id > (mine?.cleared_id || 0)),
+    ...messages.filter((m) => m.id > (mine?.cleared_id || 0)).map((m) => {
+      const sent = sentKeys.current.get(m.id);
+      return sent?.preview && m.image_url ? { ...m, image_url: sent.preview } : m;
+    }),
     ...outbox.map((o) => ({
       id: o.id, sender_id: me.id, body: o.voice ? `🎤 ${t('voiceMessage')}` : o.body, image_url: o.preview,
       reply_to: o.reply_to, created_at: o.created_at, sending: !o.failed, failed: o.failed,
@@ -596,7 +603,7 @@ export function ChatView({ chatId }) {
           const firstOfRun = Boolean(timeLine) || !sameRun(prev, m);
           const lastOfRun = !sameRun(m, next) || (next && needsTimeLine(m, next));
           return (
-            <Fragment key={m.id}>
+            <Fragment key={sentKeys.current.get(m.id)?.key || m.id}>
               {timeLine}
               <Message
                 first={firstOfRun}
