@@ -10,7 +10,8 @@ import { MentionInput, MentionText } from './Mentions.jsx';
 import { Icon } from './Icons.jsx';
 import { SendPostSheet } from './SendPost.jsx';
 import { AUDIENCES, audienceIcon, loadPost, reactionEmoji, reactionLabel, startQuote } from '../lib/posts.js';
-import { useReactionSet } from '../lib/reactions.js';
+import { useReactionSet, toKind } from '../lib/reactions.js';
+import { EmojiPicker } from './EmojiPicker.jsx';
 
 export default function PostCard({ post, badges, onChanged, startOpen = false, repostedBy = null, canModerate = false, group = null, canFollow = false, onFollowed }) {
   const { me, can } = useApp();
@@ -21,6 +22,8 @@ export default function PostCard({ post, badges, onChanged, startOpen = false, r
   const [menu, setMenu] = useState(false);
   const [busy, setBusy] = useState(false);
   const [picker, setPicker] = useState(false);
+  const [allEmojis, setAllEmojis] = useState(false); // the + : every emoji
+  const closeAllEmojis = useCallback(() => setAllEmojis(false), []);
   const [repostMenu, setRepostMenu] = useState(false);
   const [sending, setSending] = useState(false);
   const [whoReacted, setWhoReacted] = useState(false);
@@ -244,7 +247,11 @@ export default function PostCard({ post, badges, onChanged, startOpen = false, r
                   {reactSet.map(({ kind: k, emoji: e }) => (
                     <button key={k} className={reaction === k ? 'on' : ''} title={reactionLabel(t, k)} aria-label={reactionLabel(t, k)} onClick={() => react(k)}>{e}</button>
                   ))}
+                  <button type="button" className="rx-more" title={t('ep_more')} aria-label={t('ep_more')} onClick={() => { setPicker(false); setAllEmojis(true); }}><Icon name="plus" size={16} /></button>
                 </div>
+              )}
+              {allEmojis && (
+                <EmojiPicker meId={me?.id} selected={reaction ? reactionEmoji(reaction) : null} onClose={closeAllEmojis} onPick={(e) => react(toKind(e))} />
               )}
               <button
                 className={`action ${reaction ? `reacted r-${reaction}` : ''}`}
@@ -598,6 +605,8 @@ function CommentRow({ c, isReply, badges, reactions, canDelete, onReact, onReply
   const t = useT();
   const reactSet = useReactionSet(me.id);
   const [pick, setPick] = useState(false);
+  const [allEmojis, setAllEmojis] = useState(false);
+  const closeAllEmojis = useCallback(() => setAllEmojis(false), []);
   const pickRef = useDismiss(pick, () => setPick(false));
   const hold = useRef(null);
   const mine = reactions.find((r) => r.profile_id === me.id)?.emoji;
@@ -638,7 +647,11 @@ function CommentRow({ c, isReply, badges, reactions, canDelete, onReact, onReply
                   {reactSet.map(({ kind: k, emoji: e }) => (
                     <button key={k} type="button" className={mine === k ? 'on' : ''} title={reactionLabel(t, k)} aria-label={reactionLabel(t, k)} onClick={() => { setPick(false); onReact(k); }}>{e}</button>
                   ))}
+                  <button type="button" className="rx-more" title={t('ep_more')} aria-label={t('ep_more')} onClick={() => { setPick(false); setAllEmojis(true); }}><Icon name="plus" size={14} /></button>
                 </span>
+              )}
+              {allEmojis && (
+                <EmojiPicker meId={me.id} selected={mine ? reactionEmoji(mine) : null} onClose={closeAllEmojis} onPick={(e) => onReact(toKind(e))} />
               )}
               <button
                 type="button"

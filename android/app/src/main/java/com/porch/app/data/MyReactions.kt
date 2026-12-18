@@ -59,6 +59,19 @@ object MyReactions {
         }
     }
 
+    /** Emojis you picked lately from the full emoji sheet (newest first, kept on this phone). */
+    private var recentList by mutableStateOf<List<String>?>(null)
+    private val stored by lazy {
+        runCatching { prefs.getString("recent", null) }.getOrNull()?.split('\n')?.filter { it.isNotEmpty() } ?: emptyList()
+    }
+    val recent: List<String> get() = recentList ?: stored
+
+    fun used(emoji: String) {
+        recentList = (listOf(emoji) + recent.filter { it != emoji }).take(16)
+        val recent = recentList.orEmpty()
+        prefs.edit().putString("recent", recent.joinToString("\n")).apply()
+    }
+
     private fun remember(profileId: String, list: List<String>) {
         emojis = list
         prefs.edit().putString(profileId, list.joinToString("\n")).apply()

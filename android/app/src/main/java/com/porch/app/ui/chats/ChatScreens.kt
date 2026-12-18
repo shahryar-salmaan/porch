@@ -89,6 +89,7 @@ import androidx.compose.runtime.collectAsState
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableStateListOf
 import androidx.compose.runtime.mutableStateOf
+import androidx.compose.runtime.mutableIntStateOf
 import androidx.compose.runtime.remember
 import androidx.compose.runtime.rememberCoroutineScope
 import androidx.compose.runtime.setValue
@@ -303,7 +304,7 @@ fun ChatRow(c: ChatSummary, meId: String, onOpen: () -> Unit, onChanged: () -> U
  */
 @OptIn(ExperimentalFoundationApi::class)
 @Composable
-fun ChatScreen(chatId: String, onBack: () -> Unit, onOpenProfile: (String) -> Unit, inBubble: Boolean = false, onOpenPost: (Long) -> Unit = {}) {
+fun ChatScreen(chatId: String, onBack: () -> Unit, onOpenProfile: (String) -> Unit, inBubble: Boolean = false, onOpenPost: (Long) -> Unit = {}, onOpenSettings: ((String) -> Unit)? = null) {
     val me = AppState.me
     if (me == null) { Loading(); return }
     val context = LocalContext.current
@@ -324,6 +325,7 @@ fun ChatScreen(chatId: String, onBack: () -> Unit, onOpenProfile: (String) -> Un
     var replyTo by remember { mutableStateOf<Message?>(null) }
     var editing by remember { mutableStateOf<Message?>(null) }
     var menuFor by remember { mutableStateOf<Message?>(null) }
+    var allEmojisFor by remember { mutableStateOf<Message?>(null) }
     // reactions on the messages on screen: message id -> list
     var reacts by remember(chatId) { mutableStateOf<Map<Long, List<MessageReaction>>>(emptyMap()) }
     var reactTick by remember { mutableStateOf(0) }
@@ -416,7 +418,13 @@ fun ChatScreen(chatId: String, onBack: () -> Unit, onOpenProfile: (String) -> Un
     suspend fun loadAll() {
         attempt { Triple(Repo.chatInfo(chatId), Repo.chatMembers(chatId), Repo.messages(chatId)) }
             .onSuccess { (i, m, msgs) ->
-                info = i; members = m; messages.clear(); merge(msgs); olderDone = msgs.size < 40; error = null
+                info = i; members = m
+                // Update the saved copy in place (not clear-and-refill), so messages you already
+                // had don't leave and come back. Drop only ones that are gone (deleted, cleared).
+                val fresh = msgs.map { it.id }.toSet()
+                val from = msgs.firstOrNull()?.id
+                if (from == null) messages.clear() else messages.removeAll { it.id >= from && it.id !in fresh }
+                merge(msgs); olderDone = msgs.size < 40; error = null
                 ChatCache.keep(context, me.id, chatId, ChatCache.Loaded(i, m, msgs))
                 if (i == null) error = "This chat isn't available. You may have left it."
             }
@@ -460,6 +468,12 @@ fun ChatScreen(chatId: String, onBack: () -> Unit, onOpenProfile: (String) -> Un
     // push older messages up instead of moving what you are reading.
     var settled by remember(chatId) { mutableStateOf(false) }
     LaunchedEffect(chatId, messages.isNotEmpty(), loaded) { if (messages.isNotEmpty() || loaded) settled = true }
+    // Opening a chat: the messages you already had (saved copy, then the fresh load) just appear,
+    // with no sliding in. Only what arrives once the chat is open moves like a new message.
+    // Same when you come back to the app: what came in while you were away is already "seen".
+    var live by remember(chatId) { mutableStateOf(false) }
+    var resumes by remember(chatId) { mutableIntStateOf(0) }
+    LaunchedEffect(chatId, loaded, resumes) { live = false; if (loaded) { kotlinx.coroutines.delay(800); live = true } }
     // Are you reading the newest messages? Only your own scrolling changes this. (Index alone
     // can't tell: when new messages arrive the list keeps the message you saw in place, so
     // it moves up by one for each new message, even though you never scrolled.)
@@ -489,7 +503,7 @@ fun ChatScreen(chatId: String, onBack: () -> Unit, onOpenProfile: (String) -> Un
     DisposableEffect(chatId, lifecycle) {
         val obs = LifecycleEventObserver { _, e ->
             when (e) {
-                Lifecycle.Event.ON_RESUME -> { Notifier.visibleChatId = chatId; if (!inBubble) Notifier.clearChat(context, chatId) }
+                Lifecycle.Event.ON_RESUME -> { resumes++; Notifier.visibleChatId = chatId; if (!inBubble) Notifier.clearChat(context, chatId) }
                 Lifecycle.Event.ON_PAUSE -> if (Notifier.visibleChatId == chatId) Notifier.visibleChatId = null
                 else -> Unit
             }
@@ -563,7 +577,7 @@ fun ChatScreen(chatId: String, onBack: () -> Unit, onOpenProfile: (String) -> Un
     LaunchedEffect(shown.lastOrNull()?.id, typers.isNotEmpty(), loaded) {
         val last = shown.lastOrNull() ?: return@LaunchedEffect
         if (stick || last.senderId == me.id) {
-            if (listState.firstVisibleItemIndex > 6 || !settled) listState.scrollToItem(0) else listState.animateScrollToItem(0)
+            if (listState.firstVisibleItemIndex > 6 || !live) listState.scrollToItem(0) else listState.animateScrollToItem(0)
             stick = true
         }
     }
@@ -634,7 +648,7 @@ fun ChatScreen(chatId: String, onBack: () -> Unit, onOpenProfile: (String) -> Un
                         // Drawn from the bottom: the first item here is the lowest on screen.
                         if (typers.isNotEmpty()) item(key = "typing") {
                             val p = members.firstOrNull { it.profileId == typers.first() }?.profile
-                            TypingBubble(p?.avatarUrl ?: avatarUrl, nameOf(typers.first()) ?: "Someone", Modifier.animateItem())
+                            TypingBubble(p?.avatarUrl ?: avatarUrl, nameOf(typers.first()) ?: "Someone", if (live) Modifier.animateItem() else Modifier)
                         }
                         // Seen: each other person's picture under the newest message they have read (like the website).
                         val seenAt = members.filter { it.profileId != me.id && it.lastReadId > 0 }.mapNotNull { mem ->
@@ -654,7 +668,7 @@ fun ChatScreen(chatId: String, onBack: () -> Unit, onOpenProfile: (String) -> Un
                             val at = shown.lastIndex - idx   // its place from the oldest
                             val prev = shown.getOrNull(at - 1)
                             val next = shown.getOrNull(at + 1)
-                            Column(Modifier.animateItem()) {
+                            Column(if (live) Modifier.animateItem() else Modifier) {
                                 val timeLine = needsTimeLine(prev, m)
                                 if (timeLine) ChatTimeLine(m.createdAt)
                                 val mine = m.senderId == me.id
@@ -827,11 +841,21 @@ fun ChatScreen(chatId: String, onBack: () -> Unit, onOpenProfile: (String) -> Un
             myEmoji = reacts[m.id]?.firstOrNull { it.profileId == me.id }?.emoji,
             onDismiss = { menuFor = null },
             onReact = { key -> react(m, key) },
+            onMore = { allEmojisFor = m },
             onReply = { replyTo = m; editing = null },
             onCopy = { clipboard.setText(AnnotatedString(m.body)); AppState.toast("Copied") },
             onEdit = { editing = m; replyTo = null; text = TextFieldValue(m.body) },
             onDelete = { deleting = m },
             onReport = { reporting = m },
+        )
+    }
+    allEmojisFor?.let { m ->
+        val had = reacts[m.id]?.firstOrNull { it.profileId == me.id }?.emoji
+        com.porch.app.ui.components.EmojiPickerSheet(
+            selected = had?.let { com.porch.app.data.reactionEmoji(it) },
+            onPick = { e -> react(m, com.porch.app.data.reactionKind(e)) },
+            onDismiss = { allEmojisFor = null },
+            onCustomize = onOpenSettings?.let { open -> { open("reactions") } },
         )
     }
     deleting?.let { m ->

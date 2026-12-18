@@ -1,0 +1,177 @@
+package com.porch.app.ui.components
+
+import androidx.compose.foundation.background
+import androidx.compose.foundation.clickable
+import androidx.compose.foundation.layout.Arrangement
+import androidx.compose.foundation.layout.Box
+import androidx.compose.foundation.layout.Column
+import androidx.compose.foundation.layout.Row
+import androidx.compose.foundation.layout.Spacer
+import androidx.compose.foundation.layout.aspectRatio
+import androidx.compose.foundation.layout.fillMaxHeight
+import androidx.compose.foundation.layout.fillMaxWidth
+import androidx.compose.foundation.layout.height
+import androidx.compose.foundation.layout.padding
+import androidx.compose.foundation.layout.size
+import androidx.compose.foundation.layout.width
+import androidx.compose.foundation.lazy.LazyRow
+import androidx.compose.foundation.lazy.grid.GridCells
+import androidx.compose.foundation.lazy.grid.GridItemSpan
+import androidx.compose.foundation.lazy.grid.LazyGridScope
+import androidx.compose.foundation.lazy.grid.LazyVerticalGrid
+import androidx.compose.foundation.lazy.grid.items
+import androidx.compose.foundation.lazy.grid.rememberLazyGridState
+import androidx.compose.foundation.lazy.itemsIndexed
+import androidx.compose.foundation.shape.CircleShape
+import androidx.compose.foundation.shape.RoundedCornerShape
+import androidx.compose.foundation.text.BasicTextField
+import androidx.compose.material.icons.Icons
+import androidx.compose.material.icons.filled.Close
+import androidx.compose.material.icons.filled.Search
+import androidx.compose.material3.ExperimentalMaterial3Api
+import androidx.compose.material3.Icon
+import androidx.compose.material3.MaterialTheme
+import androidx.compose.material3.ModalBottomSheet
+import androidx.compose.material3.Text
+import androidx.compose.material3.TextButton
+import androidx.compose.material3.rememberModalBottomSheetState
+import androidx.compose.runtime.Composable
+import androidx.compose.runtime.derivedStateOf
+import androidx.compose.runtime.getValue
+import androidx.compose.runtime.mutableStateOf
+import androidx.compose.runtime.remember
+import androidx.compose.runtime.rememberCoroutineScope
+import androidx.compose.runtime.setValue
+import androidx.compose.ui.Alignment
+import androidx.compose.ui.Modifier
+import androidx.compose.ui.draw.clip
+import androidx.compose.ui.graphics.Color
+import androidx.compose.ui.graphics.SolidColor
+import androidx.compose.ui.semantics.contentDescription
+import androidx.compose.ui.semantics.semantics
+import androidx.compose.ui.text.font.FontWeight
+import androidx.compose.ui.unit.dp
+import androidx.compose.ui.unit.sp
+import com.porch.app.data.EmojiData
+import com.porch.app.data.MyReactions
+import com.porch.app.ui.theme.Space
+import kotlinx.coroutines.launch
+
+/**
+ * Every emoji, like Messenger's "+" in the reaction bar: search, your reactions (with a
+ * link to change them), the ones you used lately, then all of them by group.
+ * [selected] is the emoji you reacted with already (tapping it again takes it off).
+ */
+@OptIn(ExperimentalMaterial3Api::class)
+@Composable
+fun EmojiPickerSheet(
+    selected: String?,
+    onPick: (String) -> Unit,
+    onDismiss: () -> Unit,
+    onCustomize: (() -> Unit)? = null,
+) {
+    val state = rememberModalBottomSheetState(skipPartiallyExpanded = true)
+    val scope = rememberCoroutineScope()
+    fun close(then: () -> Unit) {
+        scope.launch { state.hide() }.invokeOnCompletion { onDismiss(); then() }
+    }
+    fun pick(e: String) { MyReactions.used(e); close { onPick(e) } }
+
+    var query by remember { mutableStateOf("") }
+    val results by remember { derivedStateOf { EmojiData.search(query) } }
+    val grid = rememberLazyGridState()
+    val mine = MyReactions.emojis
+    val recent = MyReactions.recent.filter { it !in mine }.take(16)
+
+    // Where each group's heading is in the grid, to jump there from the tabs.
+    val headerAt = remember(mine, recent) {
+        var i = 1 + mine.size + (if (recent.isNotEmpty()) 1 + recent.size else 0)
+        EmojiData.groups.map { g -> i.also { i += 1 + g.emojis.size } }
+    }
+    val current by remember(headerAt) {
+        derivedStateOf { headerAt.indexOfLast { it <= grid.firstVisibleItemIndex }.coerceAtLeast(0) }
+    }
+
+    ModalBottomSheet(onDismissRequest = onDismiss, sheetState = state, containerColor = MaterialTheme.colorScheme.surfaceContainerLow) {
+        Column(Modifier.fillMaxHeight(0.88f)) {
+            // Search
+            Row(
+                Modifier.padding(horizontal = Space.lg).fillMaxWidth().clip(RoundedCornerShape(50))
+                    .background(MaterialTheme.colorScheme.surfaceContainerHighest).padding(horizontal = Space.md, vertical = 10.dp),
+                verticalAlignment = Alignment.CenterVertically,
+            ) {
+                Icon(Icons.Filled.Search, null, tint = MaterialTheme.colorScheme.onSurfaceVariant, modifier = Modifier.size(20.dp))
+                Spacer(Modifier.width(Space.sm))
+                Box(Modifier.weight(1f)) {
+                    if (query.isEmpty()) Text("Search emoji", color = MaterialTheme.colorScheme.onSurfaceVariant, style = MaterialTheme.typography.bodyLarge)
+                    BasicTextField(
+                        query, { query = it }, singleLine = true,
+                        textStyle = MaterialTheme.typography.bodyLarge.copy(color = MaterialTheme.colorScheme.onSurface),
+                        cursorBrush = SolidColor(MaterialTheme.colorScheme.primary),
+                        modifier = Modifier.fillMaxWidth(),
+                    )
+                }
+                if (query.isNotEmpty()) Icon(Icons.Filled.Close, "Clear", Modifier.size(20.dp).clip(CircleShape).clickable { query = "" },
+                    tint = MaterialTheme.colorScheme.onSurfaceVariant)
+            }
+            // Jump to a group (hidden while searching)
+            if (query.isBlank()) LazyRow(Modifier.padding(top = Space.sm), contentPadding = androidx.compose.foundation.layout.PaddingValues(horizontal = Space.md)) {
+                itemsIndexed(EmojiData.groups) { i, g ->
+                    Box(
+                        Modifier.size(40.dp).clip(CircleShape)
+                            .background(if (i == current) MaterialTheme.colorScheme.surfaceContainerHighest else Color.Transparent)
+                            .clickable { scope.launch { grid.scrollToItem(headerAt[i]) } }
+                            .semantics { contentDescription = g.label },
+                        contentAlignment = Alignment.Center,
+                    ) { Text(g.emojis.first().first, fontSize = 20.sp) }
+                }
+            }
+            LazyVerticalGrid(
+                GridCells.Adaptive(46.dp), state = grid, modifier = Modifier.weight(1f).fillMaxWidth(),
+                contentPadding = androidx.compose.foundation.layout.PaddingValues(start = Space.md, end = Space.md, bottom = Space.xl),
+            ) {
+                if (query.isNotBlank()) {
+                    if (results.isEmpty()) item(span = { GridItemSpan(maxLineSpan) }) {
+                        Text("No emoji found", color = MaterialTheme.colorScheme.onSurfaceVariant,
+                            modifier = Modifier.padding(Space.xl), style = MaterialTheme.typography.bodyMedium)
+                    }
+                    emojis(results, selected, ::pick)
+                } else {
+                    item(span = { GridItemSpan(maxLineSpan) }) {
+                        Row(verticalAlignment = Alignment.CenterVertically) {
+                            Heading("Your reactions", Modifier.weight(1f))
+                            if (onCustomize != null) TextButton(onClick = { close(onCustomize) }) { Text("Customize") }
+                        }
+                    }
+                    emojis(mine, selected, ::pick)
+                    if (recent.isNotEmpty()) {
+                        item(span = { GridItemSpan(maxLineSpan) }) { Heading("Recently used") }
+                        emojis(recent, selected, ::pick)
+                    }
+                    EmojiData.groups.forEach { g ->
+                        item(span = { GridItemSpan(maxLineSpan) }, key = "h-${g.key}") { Heading(g.label) }
+                        emojis(g.emojis.map { it.first }, selected, ::pick)
+                    }
+                }
+            }
+        }
+    }
+}
+
+@Composable
+private fun Heading(text: String, modifier: Modifier = Modifier) {
+    Text(text, style = MaterialTheme.typography.labelLarge, fontWeight = FontWeight.SemiBold,
+        color = MaterialTheme.colorScheme.onSurfaceVariant,
+        modifier = modifier.padding(start = Space.xs, top = Space.md, bottom = Space.xs).height(24.dp))
+}
+
+private fun LazyGridScope.emojis(list: List<String>, selected: String?, onPick: (String) -> Unit) {
+    items(list) { e ->
+        Box(
+            Modifier.aspectRatio(1f).padding(2.dp).clip(CircleShape)
+                .background(if (e == selected) MaterialTheme.colorScheme.surfaceContainerHighest else Color.Transparent)
+                .clickable { onPick(e) },
+            contentAlignment = Alignment.Center,
+        ) { Text(e, fontSize = 28.sp) }
+    }
+}

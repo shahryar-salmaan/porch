@@ -24,6 +24,7 @@ import androidx.compose.foundation.ExperimentalFoundationApi
 import androidx.compose.foundation.background
 import androidx.compose.foundation.combinedClickable
 import androidx.compose.foundation.shape.CircleShape
+import androidx.compose.material.icons.filled.Add
 import androidx.compose.material.icons.filled.Check
 import androidx.compose.material.icons.outlined.Delete
 import androidx.compose.material.icons.outlined.EditNote
@@ -299,6 +300,7 @@ fun PostCard(
     var following by remember { mutableStateOf(false) }
     var menu by remember { mutableStateOf(false) }
     var picker by remember { mutableStateOf(false) }
+    var allEmojis by remember { mutableStateOf(false) }
     var repostMenu by remember { mutableStateOf(false) }
     var showReactions by remember { mutableStateOf(false) }
     var more by remember(post.id) { mutableStateOf(expanded) }
@@ -548,7 +550,7 @@ fun PostCard(
                                 val src = remember { MutableInteractionSource() }
                                 val press = pressedScale(src, 1.25f)
                                 Box(
-                                    Modifier.size(48.dp).graphicsLayer { scaleX = appear.value * press; scaleY = appear.value * press; alpha = appear.value.coerceIn(0f, 1f) }
+                                    Modifier.size(if (MyReactions.set.size > 5) 42.dp else 48.dp).graphicsLayer { scaleX = appear.value * press; scaleY = appear.value * press; alpha = appear.value.coerceIn(0f, 1f) }
                                         .clip(CircleShape)
                                         .background(if (reaction == key) MaterialTheme.colorScheme.surfaceContainerHighest else Color.Transparent)
                                         .clickable(interactionSource = src, indication = null) {
@@ -561,9 +563,26 @@ fun PostCard(
                                     contentAlignment = Alignment.Center,
                                 ) { Text(emoji, fontSize = 26.sp) }
                             }
+                            // + : every emoji
+                            Box(
+                                Modifier.size(if (MyReactions.set.size > 5) 42.dp else 48.dp).padding(5.dp).clip(CircleShape)
+                                    .background(MaterialTheme.colorScheme.surfaceContainerHighest)
+                                    .clickable { picker = false; allEmojis = true },
+                                contentAlignment = Alignment.Center,
+                            ) { Icon(Icons.Filled.Add, "More emojis", tint = MaterialTheme.colorScheme.onSurfaceVariant) }
                         }
                     }
                 }
+                if (allEmojis) EmojiPickerSheet(
+                    selected = reaction?.let { reactionEmoji(it) },
+                    onPick = { e ->
+                        val key = com.porch.app.data.reactionKind(e)
+                        val next = if (reaction == key) null else key
+                        if (next != null) pop++
+                        react(next)
+                    },
+                    onDismiss = { allEmojis = false },
+                )
                 ActionPill(onClick = { com.porch.app.ui.home.CommentFocus.postId = post.id; onOpenPost(post.id) }, label = "Comments", count = post.commentCount) {
                     Icon(Icons.Outlined.ChatBubbleOutline, null, Modifier.size(21.dp))
                 }
