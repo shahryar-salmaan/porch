@@ -14,6 +14,9 @@ import androidx.compose.foundation.clickable
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.Row
+import androidx.compose.foundation.layout.windowInsetsPadding
+import androidx.compose.foundation.layout.navigationBars
+import androidx.compose.material.icons.outlined.Delete
 import androidx.compose.foundation.layout.Spacer
 import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.fillMaxWidth
@@ -296,7 +299,11 @@ private fun ProfilesSection(onEditProfile: () -> Unit, onOpenProfile: (String) -
     val scope = rememberCoroutineScope()
     var pages by remember { mutableStateOf<List<MyPage>>(emptyList()) }
     var creating by remember { mutableStateOf<String?>(null) }   // "profile" | "page"
-    LaunchedEffect(Unit) { pages = runCatching { Repo.myPages() }.getOrDefault(emptyList()) }
+    var managingPage by remember { mutableStateOf<MyPage?>(null) }
+    var deletingProfile by remember { mutableStateOf<com.porch.app.data.Profile?>(null) }
+    var pagesTick by remember { mutableStateOf(0) }
+    fun reloadPages() { pagesTick++ }
+    LaunchedEffect(pagesTick) { pages = runCatching { Repo.myPages() }.getOrDefault(emptyList()) }
     ListItem(headlineContent = { Text("Edit ${me.active.displayName}") }, supportingContent = { Text("Name, username, bio and photos") },
         leadingContent = { Avatar(me.active.avatarUrl, me.active.displayName, 40.dp) }, modifier = Modifier.clickable(onClick = onEditProfile))
     SectionTitle("Your profiles")
@@ -307,8 +314,14 @@ private fun ProfilesSection(onEditProfile: () -> Unit, onOpenProfile: (String) -
             headlineContent = { Text(p.displayName) },
             supportingContent = { Text("@${p.username}" + if (p.isPage) " · Page" else "") },
             trailingContent = {
-                if (p.id == me.id) Text("In use", color = MaterialTheme.colorScheme.primary)
-                else TextButton(onClick = { AppState.switchProfile(p.id) }) { Text("Switch") }
+                Row(verticalAlignment = Alignment.CenterVertically) {
+                    if (p.id == me.id) Text("In use", color = MaterialTheme.colorScheme.primary)
+                    else TextButton(onClick = { AppState.switchProfile(p.id) }) { Text("Switch") }
+                    // an extra profile (not your first one, not the one in use) can be deleted
+                    if (!p.isPage && p.id != me.id && p.id != me.profiles.firstOrNull()?.id) {
+                        androidx.compose.material3.IconButton(onClick = { deletingProfile = p }) { Icon(androidx.compose.material.icons.Icons.Outlined.Delete, "Delete @${p.username}") }
+                    }
+                }
             },
             modifier = Modifier.clickable { onOpenProfile(p.username) },
         )
@@ -317,8 +330,26 @@ private fun ProfilesSection(onEditProfile: () -> Unit, onOpenProfile: (String) -
         SectionTitle("Pages you manage")
         pages.forEach { p ->
             ListItem(leadingContent = { Avatar(p.avatarUrl, p.displayName, 40.dp) }, headlineContent = { Text(p.displayName) },
-                supportingContent = { Text("@${p.username} · ${p.role}") }, modifier = Modifier.clickable { onOpenProfile(p.username) })
+                supportingContent = { Text("@${p.username} · " + if (p.role == "owner") "Owner" else "Admin") },
+                trailingContent = { TextButton(onClick = { managingPage = p }) { Text("Admins") } },
+                modifier = Modifier.clickable { onOpenProfile(p.username) })
         }
+    }
+    managingPage?.let { pg -> PageAdminsSheet(pg, onDismiss = { managingPage = null }, onDeleted = { managingPage = null; reloadPages(); AppState.reload() }) }
+    deletingProfile?.let { p ->
+        TypeToConfirm(
+            title = "Delete @${p.username}?",
+            text = "Its posts, chats and followers are deleted for good. Type the username to confirm.",
+            word = p.username,
+            onConfirm = {
+                scope.launch {
+                    attempt { Repo.deleteProfile(p.id) }
+                        .onSuccess { AppState.toast("Deleted @${p.username}"); AppState.reload() }
+                        .onFailure { AppState.toast(Errors.message(it)) }
+                }
+            },
+            onDismiss = { deletingProfile = null },
+        )
     }
     Row(Modifier.padding(Space.lg), horizontalArrangement = Arrangement.spacedBy(Space.sm)) {
         OutlinedButton(onClick = { creating = "profile" }) { Text("Add a profile") }
@@ -919,4 +950,95 @@ fun SettingsRow(icon: ImageVector, tint: androidx.compose.ui.graphics.Color, tit
         }
         Icon(Icons.AutoMirrored.Filled.KeyboardArrowRight, null, tint = MaterialTheme.colorScheme.outline)
     }
+}
+
+
+/** Who runs a page: add friends as admins, remove them, or delete the page (owner only). */
+@OptIn(androidx.compose.material3.ExperimentalMaterial3Api::class)
+@Composable
+private fun PageAdminsSheet(page: MyPage, onDismiss: () -> Unit, onDeleted: () -> Unit) {
+    val owner = page.role == "owner"
+    var admins by remember { mutableStateOf<List<com.porch.app.data.PageAdminInfo>?>(null) }
+    var username by remember { mutableStateOf("") }
+    var busy by remember { mutableStateOf(false) }
+    var removing by remember { mutableStateOf<com.porch.app.data.PageAdminInfo?>(null) }
+    var deleting by remember { mutableStateOf(false) }
+    val scope = rememberCoroutineScope()
+    suspend fun load() { admins = runCatching { Repo.pageAdmins(page.id) }.getOrDefault(emptyList()) }
+    LaunchedEffect(page.id) { load() }
+    fun act(block: suspend () -> Unit) {
+        busy = true
+        scope.launch { attempt { block() }.onFailure { AppState.toast(Errors.message(it)) }; load(); busy = false }
+    }
+    androidx.compose.material3.ModalBottomSheet(onDismissRequest = onDismiss, containerColor = MaterialTheme.colorScheme.surfaceContainerLow,
+        sheetState = androidx.compose.material3.rememberModalBottomSheetState(skipPartiallyExpanded = true)) {
+        Column(Modifier.windowInsetsPadding(androidx.compose.foundation.layout.WindowInsets.Companion.navigationBars).padding(horizontal = Space.lg).padding(bottom = Space.lg)) {
+            Text("${page.displayName}: admins", style = MaterialTheme.typography.titleLarge)
+            Note("Admins can post and chat as the page. Only friends can be added.")
+            when (val list = admins) {
+                null -> Loading(Modifier.fillMaxWidth().height(80.dp))
+                else -> list.forEach { a ->
+                    ListItem(
+                        headlineContent = { Text(a.displayName ?: "Deleted user") },
+                        supportingContent = { Text((a.username?.let { "@$it · " } ?: "") + if (a.role == "owner") "Owner" else "Admin") },
+                        trailingContent = {
+                            if (owner && a.role != "owner") TextButton(onClick = { removing = a }, enabled = !busy) {
+                                Text("Remove", color = MaterialTheme.colorScheme.error)
+                            }
+                        },
+                        colors = androidx.compose.material3.ListItemDefaults.colors(containerColor = androidx.compose.ui.graphics.Color.Transparent),
+                    )
+                }
+            }
+            if (owner) {
+                Row(verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(Space.sm)) {
+                    OutlinedTextField(username, { username = cleanUsername(it) }, Modifier.weight(1f), prefix = { Text("@") },
+                        placeholder = { Text("Friend's username") }, singleLine = true)
+                    Button(onClick = { act { Repo.addPageAdmin(page.id, username); username = ""; AppState.toast("Added") } },
+                        enabled = !busy && validUsername(username)) { Text("Add") }
+                }
+                Spacer(Modifier.height(Space.lg))
+                TextButton(onClick = { deleting = true }) { Text("Delete this page", color = MaterialTheme.colorScheme.error) }
+            }
+        }
+    }
+    removing?.let { a ->
+        ConfirmDialog("Remove ${a.displayName ?: "this admin"}?", "They will no longer be able to use the page.", "Remove", danger = true,
+            onConfirm = { act { Repo.removePageAdmin(page.id, a.id) } }, onDismiss = { removing = null })
+    }
+    if (deleting) TypeToConfirm(
+        title = "Delete @${page.username}?",
+        text = "The page, its posts and its chats are deleted for good. Type the username to confirm.",
+        word = page.username,
+        onConfirm = {
+            scope.launch {
+                attempt { Repo.deletePage(page.id) }
+                    .onSuccess { AppState.toast("Deleted @${page.username}"); onDeleted() }
+                    .onFailure { AppState.toast(Errors.message(it)) }
+            }
+        },
+        onDismiss = { deleting = false },
+    )
+}
+
+/** A careful yes: type a word (like the username) before the red button works. */
+@Composable
+private fun TypeToConfirm(title: String, text: String, word: String, onConfirm: () -> Unit, onDismiss: () -> Unit) {
+    var typed by remember { mutableStateOf("") }
+    AlertDialog(
+        onDismissRequest = onDismiss,
+        title = { Text(title) },
+        text = {
+            Column(verticalArrangement = Arrangement.spacedBy(Space.sm)) {
+                Text(text)
+                OutlinedTextField(typed, { typed = it.trim() }, placeholder = { Text(word) }, singleLine = true)
+            }
+        },
+        confirmButton = {
+            TextButton(enabled = typed.equals(word, ignoreCase = true), onClick = { onDismiss(); onConfirm() }) {
+                Text("Delete", color = MaterialTheme.colorScheme.error)
+            }
+        },
+        dismissButton = { TextButton(onClick = onDismiss) { Text("Cancel") } },
+    )
 }

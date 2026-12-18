@@ -61,6 +61,10 @@ object Errors {
                 "This needs the latest Porch update on the server. Please try again later."
             raw.contains("bad_photo") -> "That photo couldn't be used. Please pick another."
             raw.contains("not_group_admin") -> "Only group admins can do that."
+            raw.contains("no one has that username") -> "No one has that username."
+            raw.contains("only add friends") -> "You can only add friends as page admins."
+            raw.contains("only the page owner") -> "Only the page's owner can do that."
+            raw.contains("not an alternative profile") -> "Your main profile can't be deleted here. Use Delete account instead."
             raw.contains("rate_limited") -> "You're doing that too fast. Please wait a little and try again."
             raw.contains("banned") -> "Your account is restricted, so you can't do this right now."
             raw.contains("not_allowed") || raw.contains("row-level security") || code == "42501" ->

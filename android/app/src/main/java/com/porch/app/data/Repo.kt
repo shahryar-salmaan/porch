@@ -786,6 +786,23 @@ object Repo {
 
     suspend fun myPages(): List<MyPage> = rpcList("my_pages")
 
+    suspend fun pageAdmins(page: String): List<PageAdminInfo> = rpcList("page_admin_list", buildJsonObject { put("p_page", page) })
+
+    /** Adds a friend as an admin of a page, by their username. */
+    suspend fun addPageAdmin(page: String, username: String) {
+        val id = profileByUsername(username.trim().lowercase())?.id ?: throw IllegalStateException("No one has that username.")
+        db.rpc("add_page_admin", buildJsonObject { put("p_page", page); put("p_profile", id) })
+    }
+
+    suspend fun removePageAdmin(page: String, row: Long) {
+        db.rpc("remove_page_admin", buildJsonObject { put("p_page", page); put("p_admin_row", row) })
+    }
+
+    suspend fun deletePage(page: String) { db.rpc("delete_page", buildJsonObject { put("p_page", page) }) }
+
+    /** Deletes one of your extra profiles (never your main one). */
+    suspend fun deleteProfile(id: String) { db.rpc("delete_profile", buildJsonObject { put("p", id) }) }
+
     // ------------------------------------------------------------ settings
 
     suspend fun mySessions(): List<DeviceSession> = rpcList("my_sessions")

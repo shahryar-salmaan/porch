@@ -287,6 +287,15 @@ data class MyCommunity(
 )
 
 @Serializable
+data class PageAdminInfo(
+    val id: Long,
+    val role: String = "admin",
+    val username: String? = null,
+    @SerialName("display_name") val displayName: String? = null,
+    @SerialName("is_me") val isMe: Boolean = false,
+)
+
+@Serializable
 data class MyPage(
     val id: String,
     val username: String,
