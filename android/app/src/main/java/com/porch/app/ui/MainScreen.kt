@@ -1,5 +1,12 @@
 package com.porch.app.ui
 
+import androidx.compose.ui.layout.onPlaced
+import androidx.compose.ui.layout.positionInParent
+import androidx.compose.ui.draw.drawBehind
+import androidx.compose.ui.geometry.Offset
+import androidx.compose.ui.geometry.Size
+import androidx.compose.ui.graphics.Brush
+import androidx.compose.ui.graphics.Color
 import androidx.compose.animation.core.MutableTransitionState
 import androidx.compose.animation.core.FastOutLinearInEasing
 import androidx.compose.animation.core.FastOutSlowInEasing
@@ -295,19 +302,19 @@ fun MainScreen() {
             // half-faded screens.
             enterTransition = {
                 if (initialState.isTab() && targetState.isTab()) fadeIn(tween(200, delayMillis = 60))
-                else slideInHorizontally(tween(320, easing = EaseOutCubic)) { it }
+                else slideInHorizontally(tween(340, easing = Emphasized)) { it }
             },
             exitTransition = {
                 if (initialState.isTab() && targetState.isTab()) fadeOut(tween(80))
-                else slideOutHorizontally(tween(320, easing = EaseOutCubic)) { -(it * 0.25f).toInt() }
+                else slideOutHorizontally(tween(340, easing = Emphasized)) { -(it * 0.3f).toInt() }
             },
             popEnterTransition = {
                 if (initialState.isTab() && targetState.isTab()) fadeIn(tween(200, delayMillis = 60))
-                else slideInHorizontally(tween(320, easing = EaseOutCubic)) { -(it * 0.25f).toInt() }
+                else slideInHorizontally(tween(300, easing = Emphasized)) { -(it * 0.3f).toInt() }
             },
             popExitTransition = {
                 if (initialState.isTab() && targetState.isTab()) fadeOut(tween(80))
-                else slideOutHorizontally(tween(320, easing = EaseOutCubic)) { it }
+                else slideOutHorizontally(tween(300, easing = Emphasized)) { it }
             },
         ) {
             page<HomeRoute> { TabPage(tabPad) {
@@ -363,6 +370,9 @@ fun MainScreen() {
     })
 }
 
+/** Material's "emphasized" curve: quick to start, long gentle settle (what Android itself uses for screens). */
+private val Emphasized = androidx.compose.animation.core.CubicBezierEasing(0.2f, 0f, 0f, 1f)
+
 /** A main tab's page: leaves room for the tab bar, which the page's own bars then don't add again. */
 @Composable
 private fun TabPage(bottom: Dp, content: @Composable () -> Unit) {
@@ -375,7 +385,26 @@ private inline fun <reified T : Any> NavGraphBuilder.page(
 ) {
     composable<T> { entry ->
         val anim = this
-        Box(Modifier.fillMaxSize().background(MaterialTheme.colorScheme.background)) { anim.content(entry) }
+        // Depth while screens slide (also during a back swipe, following the finger): the
+        // screen on top casts a soft shadow on its left edge, and the page underneath is
+        // dimmed a little, brightening as the top screen moves away.
+        var shift by remember { androidx.compose.runtime.mutableFloatStateOf(0f) }
+        Box(
+            Modifier.fillMaxSize()
+                .onPlaced { shift = it.positionInParent().x }
+                .drawBehind {
+                    if (shift > 0f && shift < size.width) {
+                        val covered = 1f - shift / size.width
+                        drawRect(Color.Black.copy(alpha = 0.28f * covered), topLeft = Offset(-shift, 0f), size = Size(shift, size.height))
+                        val edge = 14.dp.toPx()
+                        drawRect(
+                            Brush.horizontalGradient(listOf(Color.Transparent, Color.Black.copy(alpha = 0.16f * covered)), startX = -edge, endX = 0f),
+                            topLeft = Offset(-edge, 0f), size = Size(edge, size.height),
+                        )
+                    }
+                }
+                .background(MaterialTheme.colorScheme.background),
+        ) { anim.content(entry) }
     }
 }
 
