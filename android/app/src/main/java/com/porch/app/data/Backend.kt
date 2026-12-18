@@ -42,8 +42,13 @@ object Backend {
                 flowType = FlowType.IMPLICIT
                 scheme = AUTH_SCHEME
                 host = AUTH_HOST
-                alwaysAutoRefresh = true
+                // Renew the sign-in only while Porch is open on screen. A notification that
+                // wakes the app in the background must not renew it: Android may stop the app
+                // halfway, and a half-finished renewal signs the phone out.
+                alwaysAutoRefresh = false
+                enableLifecycleCallbacks = true
                 autoLoadFromStorage = true
+                sessionManager = DurableSessionManager(com.porch.app.PorchApp.instance)
             }
             install(Postgrest)
             install(Storage)

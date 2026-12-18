@@ -23,6 +23,11 @@ class ReplyReceiver : BroadcastReceiver() {
             try {
                 // Make sure the saved sign-in is loaded (the app may not be open).
                 Backend.client.auth.awaitInitialization()
+                // The sign-in is only renewed while the app is open; a reply from the
+                // notification may need a fresh one (saved straight away, see DurableSessionManager).
+                Backend.client.auth.currentSessionOrNull()?.let { s ->
+                    if (s.expiresAt.toEpochMilliseconds() < System.currentTimeMillis() + 60_000) Backend.client.auth.refreshCurrentSession()
+                }
                 val me = profileId ?: Repo.accountId()?.let { Repo.myProfiles(it).let { (list, active) -> active ?: list.firstOrNull()?.id } }
                     ?: return@launch
                 when (intent.action) {
