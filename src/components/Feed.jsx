@@ -5,6 +5,7 @@ import { Icon } from './Icons.jsx';
 import { POST_MAX } from '../config.js';
 import { useApp } from '../lib/live.js';
 import { useT } from '../lib/i18n.jsx';
+import { showError, toast } from '../lib/feedback.jsx';
 import { fetchBadges, friendlyError, uploadPhoto } from '../lib/util.js';
 import { Avatar } from './Bits.jsx';
 import PostCard, { QuotedPost } from './PostCard.jsx';
@@ -22,10 +23,54 @@ export default function Feed() {
           <button key={key} role="tab" aria-selected={filter === key} className={filter === key ? 'on' : ''} onClick={() => setFilter(key)}>{label}</button>
         ))}
       </div>
+      <AddPhotoCard />
       <StoriesRow />
       <Composer />
       <PostList friendsOnly={filter === 'friends'} followingOnly={filter === 'following'} />
     </>
+  );
+}
+
+// New here without a picture: a friendly nudge to add one (friends find you faster).
+function AddPhotoCard() {
+  const { me, refreshMe } = useApp();
+  const t = useT();
+  const key = `porch.addphoto.later.${me?.id}`;
+  const [hidden, setHidden] = useState(() => localStorage.getItem(key) === '1');
+  const [busy, setBusy] = useState(false);
+  const input = useRef(null);
+  if (!me || me.avatar_url || me.is_page || me.is_bot || hidden) return null;
+  const pick = async (file) => {
+    if (!file) return;
+    setBusy(true);
+    try {
+      const url = await uploadPhoto(me.id, file, 512);
+      const { error } = await supabase.from('profiles').update({ avatar_url: url }).eq('id', me.id);
+      if (error) throw error;
+      await refreshMe();
+      toast(t('photoAdded'));
+    } catch (err) {
+      showError(err);
+    } finally {
+      setBusy(false);
+    }
+  };
+  return (
+    <section className="card add-photo">
+      <button className="add-photo-avatar" onClick={() => input.current?.click()} disabled={busy} aria-label={t('addPhotoBtn')}>
+        <Avatar profile={{ ...me, id: null }} size={56} />
+        <span className="add-photo-plus"><Icon name="camera" size={14} /></span>
+      </button>
+      <div className="grow">
+        <strong>{t('addPhotoTitle')}</strong>
+        <p className="small muted">{t('addPhotoText')}</p>
+        <div className="row">
+          <button className="btn primary small" disabled={busy} onClick={() => input.current?.click()}>{busy ? t('saving') : t('addPhotoBtn')}</button>
+          <button className="btn small" onClick={() => { localStorage.setItem(key, '1'); setHidden(true); }}>{t('notNow')}</button>
+        </div>
+      </div>
+      <input ref={input} type="file" accept="image/*" hidden onChange={(e) => pick(e.target.files?.[0])} />
+    </section>
   );
 }
 

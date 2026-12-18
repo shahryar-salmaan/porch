@@ -134,6 +134,7 @@ import com.porch.app.ui.components.SmallLoading
 import com.porch.app.ui.components.readPhoto
 import com.porch.app.ui.components.timeAgo
 import com.porch.app.ui.theme.Space
+import androidx.compose.material.icons.outlined.PhotoCamera
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.launch
 import kotlinx.coroutines.withContext
@@ -320,6 +321,7 @@ fun FeedScreen(onOpenProfile: (String) -> Unit, onOpenPost: (Long) -> Unit, onCo
                     state = listState,
                     header = {
                         if (me != null) {
+                            AddPhotoCard()
                             StoriesRow(onOpenProfile)
                             HorizontalDivider(thickness = 0.5.dp, color = MaterialTheme.colorScheme.outlineVariant)
                             // Threads-style: your picture and a quiet prompt, no grey box.
@@ -871,6 +873,60 @@ private fun CommentRow(
                 if (canEdit) Text("Edit", style = action, color = grey, modifier = Modifier.clickable(onClick = onEdit))
                 if (canReport) Text("Report", style = action, color = grey, modifier = Modifier.clickable(onClick = onReport))
                 if (canDelete) Text("Delete", style = action, color = MaterialTheme.colorScheme.error, modifier = Modifier.clickable(onClick = onDelete))
+            }
+        }
+    }
+}
+
+/** New here without a picture: a friendly nudge to add one (like the website). */
+@Composable
+private fun AddPhotoCard() {
+    val me = AppState.me ?: return
+    val context = LocalContext.current
+    val prefs = remember { context.getSharedPreferences("add_photo", android.content.Context.MODE_PRIVATE) }
+    var later by remember(me.id) { mutableStateOf(prefs.getBoolean(me.id, false)) }
+    var busy by remember { mutableStateOf(false) }
+    val scope = rememberCoroutineScope()
+    val pick = rememberLauncherForActivityResult(ActivityResultContracts.PickVisualMedia()) { uri ->
+        if (uri == null) return@rememberLauncherForActivityResult
+        busy = true
+        scope.launch {
+            attempt {
+                val (bytes, gif) = withContext(Dispatchers.IO) { readPhoto(context, uri, 512) }
+                val url = Repo.uploadPhoto(me.id, bytes, gif)
+                Repo.updateProfile(me.id, kotlinx.serialization.json.buildJsonObject { put("avatar_url", kotlinx.serialization.json.JsonPrimitive(url)) })
+            }.onSuccess { AppState.toast("Looking good! Your picture is saved."); AppState.reload() }
+                .onFailure { AppState.toast(Errors.message(it)) }
+            busy = false
+        }
+    }
+    val p = me.active
+    if (p.avatarUrl != null || p.isPage || p.isBot || later) return
+    fun choose() = pick.launch(androidx.activity.result.PickVisualMediaRequest(ActivityResultContracts.PickVisualMedia.ImageOnly))
+    androidx.compose.material3.Surface(
+        color = MaterialTheme.colorScheme.surfaceContainerLow,
+        shape = androidx.compose.foundation.shape.RoundedCornerShape(20.dp),
+        modifier = Modifier.fillMaxWidth().padding(horizontal = Space.lg, vertical = Space.sm),
+    ) {
+        Row(Modifier.padding(Space.lg), verticalAlignment = Alignment.Top) {
+            Box(Modifier.clip(CircleShape).clickable(enabled = !busy, onClickLabel = "Add photo") { choose() }) {
+                Avatar(null, p.displayName, 56.dp)
+                Box(
+                    Modifier.align(Alignment.BottomEnd).size(22.dp).clip(CircleShape)
+                        .background(MaterialTheme.colorScheme.primary),
+                    contentAlignment = Alignment.Center,
+                ) { Icon(androidx.compose.material.icons.Icons.Outlined.PhotoCamera, null, Modifier.size(13.dp), tint = MaterialTheme.colorScheme.onPrimary) }
+            }
+            Spacer(Modifier.width(Space.md))
+            Column(Modifier.weight(1f)) {
+                Text("Add a profile picture", style = MaterialTheme.typography.titleMedium.copy(fontWeight = FontWeight.SemiBold))
+                Text("Friends recognise you faster in chats, comments and requests.",
+                    style = MaterialTheme.typography.bodySmall, color = MaterialTheme.colorScheme.onSurfaceVariant)
+                Spacer(Modifier.height(Space.sm))
+                Row(horizontalArrangement = Arrangement.spacedBy(Space.sm)) {
+                    Button(onClick = { choose() }, enabled = !busy) { Text(if (busy) "Saving…" else "Add photo") }
+                    androidx.compose.material3.OutlinedButton(onClick = { prefs.edit().putBoolean(me.id, true).apply(); later = true }) { Text("Not now") }
+                }
             }
         }
     }
