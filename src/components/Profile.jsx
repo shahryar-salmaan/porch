@@ -1,3 +1,4 @@
+import { PhotoCrop } from './PhotoCrop.jsx';
 import { useCallback, useEffect, useState } from 'react';
 import { useDismiss } from '../lib/useDismiss.js';
 import { Composer } from './Feed.jsx';
@@ -255,6 +256,8 @@ function EditProfile({ onSaved }) {
   // undefined = unchanged, null = remove, File = new picture
   const [photo, setPhoto] = useState(undefined);
   const [cover, setCover] = useState(undefined);
+  // a new picture waits here while you position it in the circle
+  const [cropping, setCropping] = useState(null);
   const [busy, setBusy] = useState(false);
   const [error, setError] = useState('');
   const set = (k) => (e) => setForm({ ...form, [k]: e.target.value });
@@ -273,6 +276,9 @@ function EditProfile({ onSaved }) {
       setter(f);
     };
   }
+
+  // GIFs stay as they are so they keep moving; other photos are positioned first
+  const cropThen = (f) => (f.type === 'image/gif' ? setPhoto(f) : setCropping(f));
 
   async function save(e) {
     e.preventDefault();
@@ -302,6 +308,7 @@ function EditProfile({ onSaved }) {
 
   return (
     <form className="card edit-profile" onSubmit={save}>
+      {cropping && <PhotoCrop file={cropping} onCancel={() => setCropping(null)} onDone={(f) => { setCropping(null); setPhoto(f); }} />}
       <div className="ep-head">
         <h3>{t('editProfile')}</h3>
         <button type="button" className="icon-btn" onClick={onSaved} aria-label={t('cancel')}><Icon name="close" size={20} /></button>
@@ -320,13 +327,13 @@ function EditProfile({ onSaved }) {
         <label className="ep-photo" title={t('changePhoto')}>
           {photoUrl ? <img src={photoUrl} alt="" /> : <Avatar profile={{ display_name: form.display_name || me.display_name }} size={96} />}
           <span className="ep-photo-cam"><Icon name="camera" size={18} /></span>
-          <input type="file" accept="image/*" hidden onChange={pick(setPhoto)} />
+          <input type="file" accept="image/*" hidden onChange={pick(cropThen)} />
         </label>
         <div className="ep-photo-text">
           <strong>{t('profilePhoto')}</strong>
           <span className="muted small">{t('photoHelp')}</span>
           <div className="row">
-            <label className="btn small">{photoUrl ? t('changePhoto') : t('addPhoto')}<input type="file" accept="image/*" hidden onChange={pick(setPhoto)} /></label>
+            <label className="btn small">{photoUrl ? t('changePhoto') : t('addPhoto')}<input type="file" accept="image/*" hidden onChange={pick(cropThen)} /></label>
             {photoUrl && <button type="button" className="btn small ghost" onClick={() => setPhoto(null)}>{t('remove')}</button>}
           </div>
         </div>

@@ -1,3 +1,4 @@
+import { PhotoCrop } from './PhotoCrop.jsx';
 import { parseNoteReply } from '../lib/notes.js';
 import { Fragment, useCallback, useEffect, useMemo, useRef, useState } from 'react';
 import { useDismiss } from '../lib/useDismiss.js';
@@ -951,6 +952,7 @@ function ChatInfo({ chat, members, onChanged, onClose }) {
   // Group photo: admins upload one (to their own photo folder) or remove it.
   const photoInput = useRef(null);
   const [photoBusy, setPhotoBusy] = useState(false);
+  const [cropping, setCropping] = useState(null);
   async function setPhoto(file) {
     setPhotoBusy(true);
     try {
@@ -987,7 +989,8 @@ function ChatInfo({ chat, members, onChanged, onClose }) {
                   <Icon name="image" size={16} /> {photoBusy ? t('saving') : chat.avatar_url ? t('changeGroupPhoto') : t('addGroupPhoto')}
                 </button>
                 {chat.avatar_url && <button className="btn small" disabled={photoBusy} onClick={() => setPhoto(null)}>{t('removePhoto')}</button>}
-                <input ref={photoInput} type="file" accept="image/*" hidden onChange={(e) => { const f = e.target.files?.[0]; e.target.value = ''; if (f) setPhoto(f); }} />
+                <input ref={photoInput} type="file" accept="image/*" hidden onChange={(e) => { const f = e.target.files?.[0]; e.target.value = ''; if (f) (f.type === 'image/gif' ? setPhoto(f) : setCropping(f)); }} />
+                {cropping && <PhotoCrop file={cropping} onCancel={() => setCropping(null)} onDone={(f) => { setCropping(null); setPhoto(f); }} />}
               </div>
             )}
           </div>
