@@ -160,6 +160,7 @@ object ChatCache {
     /** Keeps a copy on the phone (the newest messages) so the chat opens offline. */
     fun keep(context: android.content.Context, profileId: String, chatId: String, value: Loaded) {
         loaded[chatId] = value
+        freshAt[chatId] = System.currentTimeMillis()
         val small = value.copy(messages = value.messages.takeLast(80))
         kotlinx.coroutines.CoroutineScope(kotlinx.coroutines.Dispatchers.IO).launch {
             com.porch.app.data.OfflineStore.save(context, profileId, "chat-$chatId", Loaded.serializer(), small)
@@ -191,7 +192,12 @@ object ChatCache {
     val loaded = java.util.concurrent.ConcurrentHashMap<String, Loaded>()
     /** Reactions on each chat's messages as last seen (memory only). */
     val reactions = java.util.concurrent.ConcurrentHashMap<String, Map<Long, List<MessageReaction>>>()
-    fun clear() { previews.clear(); loaded.clear() }
+    /** When each chat in memory was last up to date. */
+    private val freshAt = java.util.concurrent.ConcurrentHashMap<String, Long>()
+    /** Seen within the last few minutes: coming back only needs what is new since then. */
+    fun isFresh(chatId: String) = loaded.containsKey(chatId) &&
+        System.currentTimeMillis() - (freshAt[chatId] ?: 0) < 5 * 60_000
+    fun clear() { previews.clear(); loaded.clear(); freshAt.clear() }
 }
 
 /** All of this profile's chats, newest first. */
@@ -453,6 +459,20 @@ fun ChatScreen(chatId: String, onBack: () -> Unit, onOpenProfile: (String) -> Un
     }
 
     suspend fun loadAll() {
+        // Back in a chat you had open a moment ago: everything is still here, so only ask for
+        // what came in since (and who has read what), not the whole chat again.
+        if (!loaded && messages.isNotEmpty() && info != null && ChatCache.isFresh(chatId)) {
+            val last = messages.lastOrNull { it.id > 0 }?.id ?: 0
+            val ok = attempt { Repo.messagesAfter(chatId, last) to Repo.chatMembers(chatId) }
+                .onSuccess { (newer, m) -> merge(newer); members = m; error = null }
+                .isSuccess
+            if (ok) {
+                loaded = true
+                markRead()
+                Repo.markDelivered()
+                return
+            }
+        }
         attempt { Triple(Repo.chatInfo(chatId), Repo.chatMembers(chatId), Repo.messages(chatId)) }
             .onSuccess { (i, m, msgs) ->
                 info = i; members = m
@@ -472,6 +492,16 @@ fun ChatScreen(chatId: String, onBack: () -> Unit, onOpenProfile: (String) -> Un
     }
 
     LaunchedEffect(chatId, me.id) { loadAll() }
+    // Leaving the chat: remember it as it is now (with what was sent and received meanwhile),
+    // so coming back shows it at once.
+    DisposableEffect(chatId) {
+        onDispose {
+            val i = info
+            if (i != null && messages.isNotEmpty()) {
+                ChatCache.keep(context, me.id, chatId, ChatCache.Loaded(i, members, messages.filter { it.id > 0 }.takeLast(200)))
+            }
+        }
+    }
     LaunchedEffect(version) {
         if (!loaded || version == 0) return@LaunchedEffect
         val last = messages.lastOrNull()?.id ?: 0

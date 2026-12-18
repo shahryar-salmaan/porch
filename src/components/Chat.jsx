@@ -1,6 +1,6 @@
 import { PhotoCrop } from './PhotoCrop.jsx';
 import { parseNoteReply } from '../lib/notes.js';
-import { Fragment, useCallback, useEffect, useMemo, useRef, useState } from 'react';
+import { Fragment, useCallback, useEffect, useLayoutEffect, useMemo, useRef, useState } from 'react';
 import { useDismiss } from '../lib/useDismiss.js';
 import { supabase } from '../supabase.js';
 import { useApp } from '../lib/live.js';
@@ -38,16 +38,31 @@ function typingChannel(chatId) {
 
 // ---------------------------------------------------------------- chat list
 
+// Chats seen lately, kept in memory (this tab only) so going back to one shows it at
+// once and only asks the server for what is new, instead of loading it all again.
+const chatMemory = new Map(); // "profile:chat" -> { chat, members, messages, hasMore, reactions, at }
+const FRESH_MS = 5 * 60 * 1000;
+let listMemory = null; // { owner, chats }
+
+function remember(key, value) {
+  chatMemory.delete(key);
+  chatMemory.set(key, value);
+  if (chatMemory.size > 30) chatMemory.delete(chatMemory.keys().next().value); // the oldest goes
+}
+
 export function ChatList() {
-  const { chatVersion } = useApp();
+  const { chatVersion, me } = useApp();
   const t = useT();
-  const [chats, setChats] = useState(null);
+  const [chats, setChats] = useState(listMemory?.owner === me.id ? listMemory.chats : null);
   const [mode, setMode] = useState(null); // null | 'direct' | 'group'
 
   const [reload, setReload] = useState(0);
-  const { me } = useApp();
   useEffect(() => {
-    supabase.rpc('my_chats').then(({ data }) => setChats(data || []));
+    supabase.rpc('my_chats').then(({ data, error }) => {
+      if (error && listMemory?.owner === me.id) return; // keep what we had
+      setChats(data || []);
+      listMemory = { owner: me.id, chats: data || [] };
+    });
     // "Delivered": your messages reached this browser (quietly skipped before update 017)
     supabase.rpc('mark_delivered').then(() => {});
   }, [chatVersion, reload]);
@@ -221,10 +236,12 @@ function NewGroup({ onDone }) {
 export function ChatView({ chatId }) {
   const { me, chatVersion, banned } = useApp();
   const t = useT();
-  const [chat, setChat] = useState(undefined);
-  const [members, setMembers] = useState([]);
-  const [messages, setMessages] = useState([]);
-  const [hasMore, setHasMore] = useState(false);
+  const memKey = `${me.id}:${chatId}`;
+  const [mem] = useState(() => chatMemory.get(memKey)); // this chat as you left it, if lately
+  const [chat, setChat] = useState(mem ? mem.chat : undefined);
+  const [members, setMembers] = useState(mem?.members || []);
+  const [messages, setMessages] = useState(mem?.messages || []);
+  const [hasMore, setHasMore] = useState(mem?.hasMore || false);
   const [replyTo, setReplyTo] = useState(null);
   const [editing, setEditing] = useState(null);
   const [typing, setTyping] = useState({});
@@ -300,9 +317,30 @@ export function ChatView({ chatId }) {
   const onMediaLoad = useCallback(() => {
     if (Date.now() < stickUntil.current) bottomRef.current?.scrollIntoView();
   }, []);
-  // First load: chat, members and the newest messages.
+  // From memory: open straight at the newest message, before the first paint.
+  useLayoutEffect(() => {
+    if (mem) bottomRef.current?.scrollIntoView();
+  }, [mem]);
+
+  // First load: chat, members and the newest messages. Back in a chat you saw in the last
+  // few minutes: only what came in since, and who has read what.
   useEffect(() => {
     (async () => {
+      if (mem?.chat && mem.messages.length && Date.now() - mem.at < FRESH_MS) {
+        const last = mem.messages[mem.messages.length - 1].id;
+        const [{ data: newer, error }] = await Promise.all([
+          supabase.from('messages').select('*').eq('chat_id', chatId).gt('id', last).order('id', { ascending: true }).limit(PAGE),
+          loadMembers(),
+        ]);
+        if (!error && (newer || []).length < PAGE) {
+          if (newer.length) {
+            setMessages((list) => [...list.filter((m) => !newer.some((n) => n.id === m.id)), ...newer].sort((a, b) => a.id - b.id));
+            setTimeout(() => bottomRef.current?.scrollIntoView(), 50);
+          }
+          return;
+        }
+        // a lot happened while you were away: load it fresh below
+      }
       const { data } = await supabase.from('chats').select('id, kind, name, avatar_url').eq('id', chatId).maybeSingle();
       setChat(data || null);
       if (!data) return;
@@ -323,7 +361,13 @@ export function ChatView({ chatId }) {
   }, [chatId, loadMembers]);
 
   // Reactions on the messages on screen; reloaded when someone reacts.
-  const [reactions, setReactions] = useState({});
+  const [reactions, setReactions] = useState(mem?.reactions || {});
+  // Remember this chat as it is now (live updates included) for coming back to it.
+  useEffect(() => {
+    if (!chat) return;
+    remember(memKey, { chat, members, messages: messages.filter((m) => m.id > 0 && !m.sending && !m.failed), hasMore, reactions, at: Date.now() });
+  }, [memKey, chat, members, messages, hasMore, reactions]);
+  useEffect(() => () => { const e = chatMemory.get(memKey); if (e) e.at = Date.now(); }, [memKey]);
   const [reactTick, setReactTick] = useState(0);
   const msgIdsKey = messages.map((m) => m.id).join(',');
   useEffect(() => {
