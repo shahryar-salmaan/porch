@@ -313,6 +313,24 @@ data class ModReport(
     val resolution: String? = null,
 )
 
+/** A pending verification request, for staff who review them. */
+@Serializable
+data class VerifyQueueItem(
+    val id: Long,
+    val kind: String = "person",
+    val note: String = "",
+    val link: String? = null,
+    @SerialName("created_at") val createdAt: String = "",
+    val username: String = "",
+    @SerialName("display_name") val displayName: String = "",
+    @SerialName("avatar_url") val avatarUrl: String? = null,
+    @SerialName("profile_created_at") val profileCreatedAt: String = "",
+    val followers: Long = 0,
+    val posts: Long = 0,
+    @SerialName("previous_declines") val previousDeclines: Long = 0,
+    @SerialName("is_mine") val isMine: Boolean = false,
+)
+
 /** The owner's message to everyone, shown at the top of the feed (set in the website's staff dashboard). */
 @Serializable
 data class SiteAnnouncement(

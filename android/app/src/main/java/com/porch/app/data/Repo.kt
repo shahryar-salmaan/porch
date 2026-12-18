@@ -796,6 +796,12 @@ object Repo {
         db.rpc("resolve_report", buildJsonObject { put("p_report", id); put("p_action", action); put("p_note", note.take(200)) })
     }
 
+    suspend fun verificationQueue(): List<VerifyQueueItem> = rpcList("verification_queue")
+
+    suspend fun reviewVerification(id: Long, approve: Boolean, reason: String) {
+        db.rpc("review_verification", buildJsonObject { put("p_request", id); put("p_approve", approve); put("p_reason", reason.take(300)) })
+    }
+
     suspend fun announcement(): SiteAnnouncement? =
         db.from("site_announcement").select(Columns.list("body", "link", "tone", "updated_at")).decodeList<SiteAnnouncement>().firstOrNull()
 

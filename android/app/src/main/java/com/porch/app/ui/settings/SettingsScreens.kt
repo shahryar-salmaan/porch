@@ -126,7 +126,7 @@ private val sections = listOfNotNull(
     Section("security", "Security", "Password and signed-in devices", Icons.Outlined.Security, androidx.compose.ui.graphics.Color(0xFF5856D6), 1),
     Section("verification", "Verification", "Ask for a verified badge", Icons.Outlined.Verified, androidx.compose.ui.graphics.Color(0xFF1D9BF0), 2),
     if (BuildConfig.ACTIVITY_SHARING) Section("activity", "Activity sharing (experimental)", "Show what you're listening to or playing", Icons.Outlined.Science, androidx.compose.ui.graphics.Color(0xFFFF9500), 2) else null,
-    Section("reports", "Reports", "Staff: review what people reported", Icons.Outlined.Flag, androidx.compose.ui.graphics.Color(0xFFFF3B30), 3),
+    Section("staff", "Staff tools", "Reports and verification requests", Icons.Outlined.Flag, androidx.compose.ui.graphics.Color(0xFFFF3B30), 3),
     Section("developer", "Developer", "App details and bots", Icons.Outlined.Code, androidx.compose.ui.graphics.Color(0xFF636366), 3),
     Section("about", "About & updates", "Version and app updates", Icons.Outlined.Info, androidx.compose.ui.graphics.Color(0xFFE2683A), 3),
 )
@@ -160,8 +160,8 @@ fun SettingsScreen(onBack: () -> Unit, onOpen: (String) -> Unit) {
                     }
                 }
             }
-            val canReports = AppState.me?.can("reports.view") == true
-            sections.filter { it.key != "profile" && (it.key != "reports" || canReports) }.groupBy { it.group }.values.forEach { group ->
+            val isStaff = AppState.me?.let { it.can("reports.view") || it.can("verification.review") } == true
+            sections.filter { it.key != "profile" && (it.key != "staff" || isStaff) }.groupBy { it.group }.values.forEach { group ->
                 item {
                     SettingsGroup {
                         group.forEachIndexed { i, s ->
@@ -199,7 +199,7 @@ fun SettingsSectionScreen(section: String, onBack: () -> Unit, onEditProfile: ()
                 "verification" -> VerificationSection()
                 "activity" -> if (BuildConfig.ACTIVITY_SHARING) ActivitySection()
                 "developer" -> DeveloperSection()
-                "reports" -> ReportsSection(onOpenProfile)
+                "staff" -> StaffSection(onOpenProfile)
                 else -> AboutSection()
             }
         }
@@ -855,7 +855,10 @@ private fun ReportsSection(onOpenProfile: (String) -> Unit) {
         attempt { Repo.modReports(open) }.onSuccess { rows = it }.onFailure { rows = emptyList(); AppState.toast(Errors.message(it)) }
     }
     Note("You only see what was reported. Private chats stay private.")
-    com.porch.app.ui.components.PillTabs(listOf("Open", "Resolved"), if (open) 0 else 1, { open = it == 0 })
+    Row(Modifier.padding(horizontal = Space.lg), horizontalArrangement = Arrangement.spacedBy(Space.sm)) {
+        androidx.compose.material3.FilterChip(open, { open = true }, { Text("Open") })
+        androidx.compose.material3.FilterChip(!open, { open = false }, { Text("Resolved") })
+    }
     val list = rows
     when {
         list == null -> Loading()
@@ -937,6 +940,104 @@ private fun ReportsSection(onOpenProfile: (String) -> Unit) {
                 }) { Text(if (action == "remove") "Remove" else "Dismiss", color = if (action == "remove") MaterialTheme.colorScheme.error else MaterialTheme.colorScheme.primary) }
             },
             dismissButton = { TextButton(enabled = !busy, onClick = { acting = null }) { Text("Cancel") } },
+        )
+    }
+}
+
+/** Staff tools on the phone: reports and verification. Everything else stays on the website's Admin. */
+@Composable
+private fun StaffSection(onOpenProfile: (String) -> Unit) {
+    val me = AppState.me ?: return
+    val tabs = listOfNotNull(
+        if (me.can("reports.view")) "Reports" else null,
+        if (me.can("verification.review")) "Verification" else null,
+    )
+    if (tabs.isEmpty()) { Note("Staff tools aren't available for your role."); return }
+    var tab by remember { mutableStateOf(0) }
+    if (tabs.size > 1) com.porch.app.ui.components.PillTabs(tabs, tab, { tab = it })
+    when (tabs.getOrNull(tab)) {
+        "Verification" -> VerificationQueue(onOpenProfile)
+        else -> ReportsSection(onOpenProfile)
+    }
+}
+
+@Composable
+private fun VerificationQueue(onOpenProfile: (String) -> Unit) {
+    val scope = rememberCoroutineScope()
+    var rows by remember { mutableStateOf<List<com.porch.app.data.VerifyQueueItem>?>(null) }
+    var reload by remember { mutableStateOf(0) }
+    var declining by remember { mutableStateOf<com.porch.app.data.VerifyQueueItem?>(null) }
+    var busy by remember { mutableStateOf(false) }
+    LaunchedEffect(reload) {
+        attempt { Repo.verificationQueue() }.onSuccess { rows = it }.onFailure { rows = emptyList(); AppState.toast(Errors.message(it)) }
+    }
+    fun review(r: com.porch.app.data.VerifyQueueItem, approve: Boolean, reason: String = "") {
+        busy = true
+        scope.launch {
+            attempt { Repo.reviewVerification(r.id, approve, reason) }
+                .onSuccess { AppState.toast(if (approve) "Verified ${r.displayName}" else "Declined"); declining = null; reload++ }
+                .onFailure { AppState.toast(Errors.message(it)) }
+            busy = false
+        }
+    }
+    val list = rows
+    when {
+        list == null -> Loading()
+        list.isEmpty() -> Note("No verification requests right now.")
+        else -> list.forEach { r ->
+            androidx.compose.material3.Surface(
+                color = MaterialTheme.colorScheme.surfaceContainer,
+                shape = androidx.compose.foundation.shape.RoundedCornerShape(18.dp),
+                modifier = Modifier.fillMaxWidth().padding(horizontal = Space.lg, vertical = Space.xs),
+            ) {
+                Column(Modifier.padding(Space.md)) {
+                    Row(Modifier.clickable { onOpenProfile(r.username) }, verticalAlignment = Alignment.CenterVertically) {
+                        Avatar(r.avatarUrl, r.displayName, 44.dp)
+                        Spacer(Modifier.width(Space.sm))
+                        Column(Modifier.weight(1f)) {
+                            Text(r.displayName, style = MaterialTheme.typography.titleSmall)
+                            Text("@${r.username} · ${verifiedLabel(r.kind)} · ${timeAgo(r.createdAt)}",
+                                style = MaterialTheme.typography.bodySmall, color = MaterialTheme.colorScheme.onSurfaceVariant)
+                        }
+                    }
+                    Text("${r.followers} followers · ${r.posts} posts · joined ${dateText(r.profileCreatedAt)}" +
+                        (if (r.previousDeclines > 0) " · declined ${r.previousDeclines}× before" else ""),
+                        style = MaterialTheme.typography.labelMedium, color = MaterialTheme.colorScheme.onSurfaceVariant,
+                        modifier = Modifier.padding(top = Space.sm))
+                    if (r.note.isNotBlank()) Text(r.note, style = MaterialTheme.typography.bodyMedium, modifier = Modifier.padding(top = Space.xs))
+                    r.link?.takeIf { it.isNotBlank() }?.let { link ->
+                        val context = LocalContext.current
+                        Text(link, style = MaterialTheme.typography.bodySmall, color = MaterialTheme.colorScheme.primary, maxLines = 1,
+                            overflow = androidx.compose.ui.text.style.TextOverflow.Ellipsis,
+                            modifier = Modifier.padding(top = 2.dp).clickable {
+                                if (link.startsWith("https://") || link.startsWith("http://"))
+                                    runCatching { context.startActivity(android.content.Intent(android.content.Intent.ACTION_VIEW, android.net.Uri.parse(link))) }
+                            })
+                    }
+                    if (r.isMine) Text("This is your own request.", style = MaterialTheme.typography.labelSmall,
+                        color = MaterialTheme.colorScheme.error, modifier = Modifier.padding(top = Space.xs))
+                    Row(Modifier.padding(top = Space.sm), horizontalArrangement = Arrangement.spacedBy(Space.sm)) {
+                        Button(enabled = !busy, onClick = { review(r, true) }) { Text("Verify") }
+                        OutlinedButton(enabled = !busy, onClick = { declining = r }) { Text("Decline") }
+                    }
+                }
+            }
+        }
+    }
+    declining?.let { r ->
+        var reason by remember(r.id) { mutableStateOf("") }
+        AlertDialog(
+            onDismissRequest = { if (!busy) declining = null },
+            title = { Text("Decline ${r.displayName}?") },
+            text = {
+                Column {
+                    Text("They'll be told it was declined. A short reason helps them try again.")
+                    Spacer(Modifier.height(Space.sm))
+                    OutlinedTextField(reason, { reason = it.take(300) }, label = { Text("Reason (optional)") }, modifier = Modifier.fillMaxWidth())
+                }
+            },
+            confirmButton = { TextButton(enabled = !busy, onClick = { review(r, false, reason.trim()) }) { Text("Decline", color = MaterialTheme.colorScheme.error) } },
+            dismissButton = { TextButton(enabled = !busy, onClick = { declining = null }) { Text("Cancel") } },
         )
     }
 }

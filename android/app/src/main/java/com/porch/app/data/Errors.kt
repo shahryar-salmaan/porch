@@ -65,6 +65,7 @@ object Errors {
             raw.contains("only add friends") -> "You can only add friends as page admins."
             raw.contains("only the page owner") -> "Only the page's owner can do that."
             raw.contains("not an alternative profile") -> "Your main profile can't be deleted here. Use Delete account instead."
+            raw.contains("cannot_review_own") -> "Someone else on the team has to review your own request."
             raw.contains("rate_limited") -> "You're doing that too fast. Please wait a little and try again."
             raw.contains("banned") -> "Your account is restricted, so you can't do this right now."
             raw.contains("not_allowed") || raw.contains("row-level security") || code == "42501" ->
