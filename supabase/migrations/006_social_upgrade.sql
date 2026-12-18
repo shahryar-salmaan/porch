@@ -180,8 +180,13 @@ create policy "repost as yourself" on public.reposts for insert to authenticated
 -- ============================================================ 4. reactions
 
 alter table public.likes add column if not exists kind text not null default 'like';
-alter table public.likes drop constraint if exists likes_kind_check;
-alter table public.likes add constraint likes_kind_check check (kind in ('like', 'love', 'haha', 'wow', 'sad', 'angry'));
+-- (once update 016 allows any emoji, re-running this keeps that wider rule)
+do $$ begin
+  if not exists (select 1 from pg_constraint where conname = 'likes_reaction_check') then
+    alter table public.likes drop constraint if exists likes_kind_check;
+    alter table public.likes add constraint likes_kind_check check (kind in ('like', 'love', 'haha', 'wow', 'sad', 'angry'));
+  end if;
+end $$;
 grant update (kind) on public.likes to authenticated;
 drop policy if exists "change your reaction" on public.likes;
 create policy "change your reaction" on public.likes for update to authenticated

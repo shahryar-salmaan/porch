@@ -11,7 +11,8 @@ import { ask, showError, toast } from '../lib/feedback.jsx';
 import { Icon } from './Icons.jsx';
 import { ChatMenu, VoicePlayer, useVoiceRecorder } from './ChatBits.jsx';
 import { isMuted, uploadVoice } from '../lib/chatActions.js';
-import { REACTIONS, reactionEmoji } from '../lib/posts.js';
+import { reactionEmoji, reactionLabel } from '../lib/posts.js';
+import { useReactionSet } from '../lib/reactions.js';
 import { SharedPostCard, sharedPostId } from './SendPost.jsx';
 
 const PROFILE_FIELDS = 'id, username, display_name, avatar_url, is_bot, verified';
@@ -683,6 +684,7 @@ function chatTimeLabel(iso, t) {
 
 function Message({ m: msg, fromMe, sender, showSender, showAvatar, first, last, replied, repliedSender, members, onAction, reacts, meId, onReact, onRetry, onDiscard, onMediaLoad }) {
   const t = useT();
+  const reactSet = useReactionSet(meId);
   const [menu, setMenu] = useState(false);
   const [pick, setPick] = useState(false); // the quick reaction row (the 😊 next to a message)
   const menuRef = useDismiss(menu || pick, useCallback(() => { setMenu(false); setPick(false); }, []));
@@ -714,7 +716,7 @@ function Message({ m: msg, fromMe, sender, showSender, showAvatar, first, last, 
           className={`bubble ${deleted ? 'deleted' : ''} ${!m.body && m.image_url && !replied ? 'photo-only' : ''} ${!deleted && !replied && sharedPostId(m.body) ? 'post-only' : ''}`}
           title={new Date(m.created_at).toLocaleString([], { weekday: 'short', hour: 'numeric', minute: '2-digit' })}
           onClick={() => !deleted && !m.sending && !m.failed && setMenu(!menu)}
-          onDoubleClick={(e) => { if (deleted || m.sending || m.failed) return; e.preventDefault(); setMenu(false); onReact('love'); }}
+          onDoubleClick={(e) => { if (deleted || m.sending || m.failed) return; e.preventDefault(); setMenu(false); onReact(reactSet[0].kind); }}
         >
           {replied && (
             <div className="quote">
@@ -750,8 +752,8 @@ function Message({ m: msg, fromMe, sender, showSender, showAvatar, first, last, 
         )}
         {pick && !menu && (
           <div className="msg-quick-pick" role="menu">
-            {REACTIONS.map(([key, emoji]) => (
-              <button key={key} className={myReact === key ? 'on' : ''} aria-label={t(`r_${key}`)} onClick={() => { setPick(false); onReact(key); }}>
+            {reactSet.map(({ kind: key, emoji }) => (
+              <button key={key} className={myReact === key ? 'on' : ''} aria-label={reactionLabel(t, key)} onClick={() => { setPick(false); onReact(key); }}>
                 {emoji}
               </button>
             ))}
@@ -777,8 +779,8 @@ function Message({ m: msg, fromMe, sender, showSender, showAvatar, first, last, 
         {menu && (
           <div className="msg-actions">
             <div className="msg-react-pick">
-              {REACTIONS.map(([key, emoji]) => (
-                <button key={key} className={myReact === key ? 'on' : ''} aria-label={t(`r_${key}`)} onClick={() => { setMenu(false); onReact(key); }}>
+              {reactSet.map(({ kind: key, emoji }) => (
+                <button key={key} className={myReact === key ? 'on' : ''} aria-label={reactionLabel(t, key)} onClick={() => { setMenu(false); onReact(key); }}>
                   {emoji}
                 </button>
               ))}

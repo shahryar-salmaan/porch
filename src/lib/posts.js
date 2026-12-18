@@ -6,7 +6,10 @@ import { supabase } from '../supabase.js';
 export const REACTIONS = [
   ['love', '❤️'], ['haha', '😆'], ['wow', '😮'], ['sad', '😢'], ['angry', '😡'],
 ];
-export const reactionEmoji = (k) => (REACTIONS.find(([key]) => key === k) || REACTIONS[0])[1];
+// The emoji for a saved reaction: one of the five names above, or (since update 016) the emoji itself.
+export const reactionEmoji = (k) => (REACTIONS.find(([key]) => key === k) || (k && k !== 'like' ? [k, k] : REACTIONS[0]))[1];
+// Its name for screen readers and tooltips: "Love", "Haha"… or the emoji for any other.
+export const reactionLabel = (t, k) => (REACTIONS.some(([key]) => key === k) ? t(`r_${k}`) : reactionEmoji(k));
 export const AUDIENCES = ['public', 'friends', 'fof', 'only_me', 'custom'];
 export const audienceIcon = (a) => ({ public: 'globe', friends: 'friends', fof: 'people', only_me: 'lock', custom: 'person' }[a] || 'globe');
 

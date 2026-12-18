@@ -8,6 +8,7 @@ import { ProfilesSection } from './Profiles.jsx';
 import { AccountDetailsSection, AppearanceSection, DeveloperSection, DevicesSection, VerificationSection } from './SettingsMore.jsx';
 import { ask, askText, showError, toast } from '../lib/feedback.jsx';
 import { APP } from '../config.js';
+import { DEFAULT_SET, EMOJI_CHOICES, MAX_SET, firstEmoji, saveReactionSet, useReactionSet } from '../lib/reactions.js';
 
 
 const SECTIONS = ['account', 'profile', 'privacy', 'notifications', 'appearance', 'security', 'verification', 'activity', 'developer'];
@@ -30,7 +31,7 @@ export default function Settings({ section }) {
       {current === 'profile' && <ProfileCategory />}
       {current === 'privacy' && <><Privacy /><BlockedSection /></>}
       {current === 'notifications' && <NotificationPrefsSection />}
-      {current === 'appearance' && <><AppearanceSection /><LanguageSection /></>}
+      {current === 'appearance' && <><AppearanceSection /><ReactionsSection /><LanguageSection /></>}
       {current === 'security' && <DevicesSection />}
       {current === 'verification' && <VerificationSection />}
       {current === 'activity' && <ActivitySection />}
@@ -152,6 +153,73 @@ function BlockedSection() {
           <button className="btn small" onClick={() => unblock(b.blocked)}>{t('unblock')}</button>
         </div>
       ))}
+    </section>
+  );
+}
+
+// Your reactions, like Messenger: the emojis in your picker. The first is your quick one.
+function ReactionsSection() {
+  const { me } = useApp();
+  const t = useT();
+  const saved = useReactionSet(me?.id).map((r) => r.emoji);
+  const [list, setList] = useState(null);
+  const [typed, setTyped] = useState('');
+  const [busy, setBusy] = useState(false);
+  const shown = list || saved;
+  const changed = list && list.join() !== saved.join();
+
+  function toggle(e) {
+    if (shown.includes(e)) {
+      if (shown.length > 1) setList(shown.filter((x) => x !== e));
+    } else if (shown.length >= MAX_SET) toast(t('rx_full', { n: MAX_SET }));
+    else setList([...shown, e]);
+  }
+  function addTyped(ev) {
+    ev.preventDefault();
+    const e = firstEmoji(typed);
+    if (!e) return toast(t('rx_notEmoji'));
+    setTyped('');
+    if (!shown.includes(e)) toggle(e);
+  }
+  async function save(next) {
+    setBusy(true);
+    const error = await saveReactionSet(me.id, next);
+    setBusy(false);
+    if (error) return showError(error);
+    setList(null);
+    toast(t('rx_saved'));
+  }
+
+  return (
+    <section className="card form">
+      <h3>{t('rx_title')}</h3>
+      <p className="muted small">{t('rx_hint')}</p>
+      <div className="rx-set" role="list">
+        {shown.map((e, i) => (
+          <span key={e} className={`rx-slot ${i === 0 ? 'quick' : ''}`} role="listitem">
+            <button type="button" className="rx-emoji" title={i === 0 ? t('rx_quick') : t('rx_makeQuick')}
+              onClick={() => i > 0 && setList([e, ...shown.filter((x) => x !== e)])}>{e}</button>
+            {i === 0 && <span className="rx-tag">{t('rx_quick')}</span>}
+            {shown.length > 1 && (
+              <button type="button" className="rx-remove" aria-label={t('remove')} onClick={() => toggle(e)}>×</button>
+            )}
+          </span>
+        ))}
+      </div>
+      <p className="muted small">{t('rx_pickHint', { n: MAX_SET })}</p>
+      <div className="rx-grid">
+        {EMOJI_CHOICES.map((e) => (
+          <button key={e} type="button" className={shown.includes(e) ? 'on' : ''} aria-pressed={shown.includes(e)} onClick={() => toggle(e)}>{e}</button>
+        ))}
+      </div>
+      <form className="row" onSubmit={addTyped}>
+        <input className="grow" value={typed} maxLength={32} placeholder={t('rx_typePlaceholder')} onChange={(e) => setTyped(e.target.value)} />
+        <button className="btn small" disabled={!typed.trim()}>{t('rx_add')}</button>
+      </form>
+      <div className="row">
+        <button type="button" className="btn small primary" disabled={!changed || busy} onClick={() => save(list)}>{t('save')}</button>
+        <button type="button" className="btn small" disabled={busy || shown.join() === DEFAULT_SET.join()} onClick={() => save(DEFAULT_SET)}>{t('rx_reset')}</button>
+      </div>
     </section>
   );
 }
