@@ -32,8 +32,11 @@ data class Me(
     val active: Profile,
     val staffRole: String?,
     val ban: BanInfo?,
+    val staffPerms: List<String> = emptyList(),
 ) {
     val id get() = active.id
+    /** Only decides what the app shows: the database checks every staff action itself. */
+    fun can(perm: String) = perm in staffPerms
 }
 
 sealed interface AppStatus {
@@ -156,7 +159,7 @@ object AppState {
                     return@onSuccess
                 }
                 val active = profiles.firstOrNull { it.id == activeId } ?: profiles.first()
-                val me = Me(accountId, profiles, active, extra.first?.role, extra.second)
+                val me = Me(accountId, profiles, active, extra.first?.role, extra.second, extra.first?.permissions.orEmpty())
                 val before = this@AppState.me
                 val changedProfile = before?.id != me.id
                 if (changedProfile && before != null && !switching) {

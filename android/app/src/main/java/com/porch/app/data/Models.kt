@@ -292,6 +292,27 @@ data class RelationshipRequest(
     val to: MiniName? = null,
 )
 
+/** One report in the staff queue: only the saved copy of what was reported (private chats stay private). */
+@Serializable
+data class ModReport(
+    val id: Long,
+    @SerialName("created_at") val createdAt: String = "",
+    val category: String? = null,
+    val reason: String? = null,
+    val kind: String = "deleted",
+    @SerialName("post_id") val postId: Long? = null,
+    @SerialName("still_exists") val stillExists: Boolean = false,
+    @SerialName("reported_body") val reportedBody: String? = null,
+    @SerialName("reported_image") val reportedImage: String? = null,
+    @SerialName("author_username") val authorUsername: String? = null,
+    @SerialName("author_name") val authorName: String? = null,
+    @SerialName("author_avatar") val authorAvatar: String? = null,
+    @SerialName("reporter_username") val reporterUsername: String? = null,
+    @SerialName("author_open_reports") val authorOpenReports: Long = 0,
+    @SerialName("resolved_at") val resolvedAt: String? = null,
+    val resolution: String? = null,
+)
+
 /** The owner's message to everyone, shown at the top of the feed (set in the website's staff dashboard). */
 @Serializable
 data class SiteAnnouncement(

@@ -788,6 +788,14 @@ object Repo {
 
     // ---------------------------------------------------------------- About details
 
+    suspend fun modReports(open: Boolean): List<ModReport> =
+        rpcList("mod_reports", buildJsonObject { put("p_open", open); put("p_limit", 100) })
+
+    /** action: "dismiss" or "remove". The database checks the staff permission and logs it. */
+    suspend fun resolveReport(id: Long, action: String, note: String) {
+        db.rpc("resolve_report", buildJsonObject { put("p_report", id); put("p_action", action); put("p_note", note.take(200)) })
+    }
+
     suspend fun announcement(): SiteAnnouncement? =
         db.from("site_announcement").select(Columns.list("body", "link", "tone", "updated_at")).decodeList<SiteAnnouncement>().firstOrNull()
 
