@@ -176,7 +176,7 @@ object AppState {
                 }
                 switching = false
                 _status.value = AppStatus.SignedIn(me)
-                if (changedProfile) startLive(me.id)
+                if (changedProfile || liveJob == null) startLive(me.id)   // also after a stop (sign-in came back)
                 refreshCounters()
             }.onFailure {
                 if (me == null) _status.value = AppStatus.LoadFailed(Errors.message(it))
@@ -243,22 +243,39 @@ object AppState {
                 .debounce(800).onEach { newPosts.value++ }.launchIn(this)
             chats.conflate().onEach { bumpChats(); refreshCounters(); delay(250) }.launchIn(this)
             runCatching { channel.subscribe() }.onFailure { Log.w("Porch", "live updates unavailable", it) }
-            // While Porch is on screen, tell friends you're around (every 25 seconds, like the website).
-            launch {
-                while (true) {
+        }
+        // Who's around: its own job, so a hiccup in live updates (weak internet) can't stop it.
+        // While Porch is on screen: tell friends you're around and see who else is, every
+        // 25 seconds (like the website), and straight away when you come back to the app.
+        presenceJob = scope.launch {
+            var wasVisible = false
+            var next = 0L
+            while (true) {
+                val visible = com.porch.app.notify.ChatHeads.appVisible
+                if (visible && (!wasVisible || System.currentTimeMillis() >= next || refreshActive)) {
+                    refreshActive = false
+                    next = System.currentTimeMillis() + 25_000
                     val active = me?.active
-                    if (active != null && !active.isPage && com.porch.app.notify.ChatHeads.appVisible) {
-                        runCatching { Repo.savePresence(active) }
-                    }
-                    if (com.porch.app.notify.ChatHeads.appVisible) runCatching { activeNow.value = Repo.activeNow() }
-                    kotlinx.coroutines.delay(25_000)
+                    if (active != null && !active.isPage) runCatching { Repo.savePresence(active) }
+                    runCatching { Repo.activeNow() }.onSuccess { activeNow.value = it }
                 }
+                wasVisible = visible
+                delay(1_000)
             }
         }
         Log.d("Porch", "live updates for $profileId")
     }
 
+    @Volatile private var refreshActive = false
+    private var presenceJob: Job? = null
+
+    /** Look again at who's active now (opening Chats), within a second. */
+    fun checkActive() { refreshActive = true }
+
     private fun stopLive() {
+        presenceJob?.cancel()
+        presenceJob = null
+        activeNow.value = emptyMap()
         liveJob?.cancel()
         liveJob = null
         val c = liveChannel ?: return
