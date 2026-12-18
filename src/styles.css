@@ -1093,7 +1093,8 @@ a.composer-name { display: inline-block; color: inherit; }
 .chart figcaption span { white-space: nowrap; }
 
 /* ---------- Edit profile ---------- */
-.edit-profile { padding: 0; overflow: hidden; display: flex; flex-direction: column; }
+.edit-profile { padding: 0; overflow: visible; overflow: clip; display: flex; flex-direction: column; }
+/* overflow: clip (not hidden) keeps the rounded corners without breaking the sticky Save bar */
 .ep-head { display: flex; align-items: center; justify-content: space-between; padding: 12px 12px 12px 18px; }
 .ep-head h3 { margin: 0; font-size: 18px; }
 .ep-cover { position: relative; height: 170px; background: linear-gradient(135deg, var(--accent), #f0b27a) center/cover; }
