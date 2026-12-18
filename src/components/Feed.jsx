@@ -112,9 +112,9 @@ export function Composer({ communityId = null }) {
       onBlur={(e) => { if (!e.currentTarget.contains(e.relatedTarget)) setFocused(false); }}
     >
       <div className="row top">
-        <Avatar profile={me} />
+        <a href={`#/u/${encodeURIComponent(me.username)}`} aria-label={me.display_name}><Avatar profile={me} /></a>
         <div className="grow">
-          <div className="composer-name">{me.display_name}</div>
+          <a className="composer-name" href={`#/u/${encodeURIComponent(me.username)}`}>{me.display_name}</a>
           <MentionInput
             placeholder={quote ? t('sayAboutIt') : t('whatsHappening', { name: me.display_name.split(' ')[0] })}
             value={text}

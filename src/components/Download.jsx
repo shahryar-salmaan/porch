@@ -1,0 +1,110 @@
+import { useEffect, useState } from 'react';
+import { APP } from '../config.js';
+import { useT } from '../lib/i18n.jsx';
+import { Icon } from './Icons.jsx';
+
+// The public page where anyone (signed in or not) gets the Android app.
+// It reads the newest release from the PUBLIC releases repository on GitHub,
+// which the Android build publishes to automatically (see ANDROID.md).
+
+const isAndroid = () => /Android/i.test(navigator.userAgent);
+
+export async function latestRelease() {
+  if (!APP.releasesRepo) return null;
+  const res = await fetch(`https://api.github.com/repos/${APP.releasesRepo}/releases/latest`, {
+    headers: { Accept: 'application/vnd.github+json' },
+  });
+  if (!res.ok) throw new Error(`release ${res.status}`);
+  const r = await res.json();
+  const apk = (r.assets || []).find((a) => a.name.endsWith('.apk'));
+  if (!apk) return null;
+  return {
+    version: (r.name || r.tag_name || '').replace(/^Porch\s*/, ''),
+    notes: r.body || '',
+    date: r.published_at,
+    url: apk.browser_download_url,
+    size: apk.size,
+  };
+}
+
+export default function Download({ signedIn }) {
+  const t = useT();
+  const [rel, setRel] = useState(undefined); // undefined = loading, null = none
+  useEffect(() => {
+    latestRelease().then(setRel, () => setRel(null));
+  }, []);
+  const mb = rel?.size ? (rel.size / 1048576).toFixed(1) : null;
+
+  return (
+    <div className="download-page">
+      {!signedIn && (
+        <header className="download-top">
+          <a href="#/" className="download-logo"><img src="/icon.svg" alt="" /> {APP.name}</a>
+          <a className="btn small" href="#/">{t('signIn')}</a>
+        </header>
+      )}
+      <section className="download-hero">
+        <img className="download-icon" src="/icon.svg" alt="" />
+        <h1>{t('dl_title', { app: APP.name })}</h1>
+        <p className="muted">{t('dl_sub')}</p>
+        {rel === undefined && <p className="muted">{t('loading')}</p>}
+        {rel === null && <p className="muted">{APP.releasesRepo ? t('dl_none') : t('androidNoLink')}</p>}
+        {rel && (
+          <>
+            <a className="btn primary download-btn" href={rel.url}>
+              <Icon name="download" size={20} /> {t('dl_button')}
+            </a>
+            <p className="muted small">
+              {t('dl_version', { v: rel.version })}{mb ? ` · ${mb} MB` : ''}{rel.date ? ` · ${t.date(rel.date)}` : ''}
+            </p>
+            {!isAndroid() && <p className="download-note small">{t('dl_notAndroid', { url: `${window.location.origin}/#/download` })}</p>}
+          </>
+        )}
+      </section>
+
+      <section className="download-features">
+        {[['bell', 'dl_f_push'], ['chat', 'dl_f_heads'], ['zap', 'dl_f_fast'], ['rocket', 'dl_f_updates']].map(([icon, key]) => (
+          <div key={key} className="download-feature">
+            <span className="stat-icon"><Icon name={icon} size={18} /></span>
+            <span className="small">{t(key)}</span>
+          </div>
+        ))}
+      </section>
+
+      <section className="card download-steps">
+        <h3>{t('dl_howTitle')}</h3>
+        <ol>
+          <li><strong>{t('dl_s1')}</strong><span className="muted small block">{t('dl_s1h')}</span></li>
+          <li><strong>{t('dl_s2')}</strong><span className="muted small block">{t('dl_s2h')}</span></li>
+          <li><strong>{t('dl_s3')}</strong><span className="muted small block">{t('dl_s3h')}</span></li>
+          <li><strong>{t('dl_s4')}</strong><span className="muted small block">{t('dl_s4h')}</span></li>
+        </ol>
+        <p className="muted small"><Icon name="lock" size={13} /> {t('dl_safe')}</p>
+      </section>
+
+      {rel?.notes && (
+        <section className="card">
+          <h3>{t('dl_new')}</h3>
+          <p className="small pre-wrap">{rel.notes}</p>
+        </section>
+      )}
+    </div>
+  );
+}
+
+// A small "Get the app" bar for people using the website on an Android phone.
+export function GetAppBar() {
+  const t = useT();
+  const [hidden, setHidden] = useState(() => localStorage.getItem('porch.getapp.hidden') === '1');
+  if (hidden || !isAndroid() || !APP.releasesRepo) return null;
+  return (
+    <div className="get-app">
+      <img src="/icon.svg" alt="" />
+      <span className="grow small"><strong>{t('dl_barTitle')}</strong><span className="block muted">{t('dl_barSub')}</span></span>
+      <a className="btn small primary" href="#/download">{t('dl_barGet')}</a>
+      <button className="icon-btn" aria-label={t('close')} onClick={() => { localStorage.setItem('porch.getapp.hidden', '1'); setHidden(true); }}>
+        <Icon name="close" size={16} />
+      </button>
+    </div>
+  );
+}

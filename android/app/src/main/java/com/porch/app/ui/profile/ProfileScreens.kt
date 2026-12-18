@@ -443,7 +443,7 @@ fun MeScreen(
     LaunchedEffect(me.id, status) { counts = runCatching { Repo.followCounts(me.id) }.getOrNull() }
     val p = me.active
     Scaffold(topBar = {
-        PorchTopBar(title = { Text(p.username.ifBlank { "Profile" }) }, big = true, actions = {
+        PorchTopBar(title = { com.porch.app.ui.components.BarTitle(p.username.ifBlank { "Profile" }) }, big = true, actions = {
             IconButton(onClick = onOpenNotifications) {
                 Box { Icon(Icons.Outlined.Notifications, "Notifications"); if (unread > 0) com.porch.app.ui.components.CountBadge(unread, Modifier.align(Alignment.TopEnd).offset(x = 8.dp, y = (-6).dp)) }
             }

@@ -174,6 +174,7 @@ dependencies {
 
     implementation(libs.coil.compose)
     implementation(libs.coil.network)
+    implementation(libs.coil.gif)
     implementation(libs.serialization.json)
     implementation(libs.coroutines.android)
     implementation(libs.coroutines.play)

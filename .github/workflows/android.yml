@@ -2,9 +2,11 @@
 #
 # - Every push to main that changes android/ (and "Run workflow" in the Actions tab)
 #   builds the signed release APK, saved under the run's "Artifacts".
-# - Pushing a version tag such as v2.0.0 also makes a GitHub Release, and (if set up)
-#   publishes the APK and latest.json to your PUBLIC releases repository, which is
-#   what the in-app update checker reads. Friends never need access to this private repo.
+# - Builds of main (and version tags such as v2.0.0) are also published, if set up,
+#   to your PUBLIC releases repository: the APK plus latest.json. The website's
+#   download page (#/download) and the app's update check read it, so every merge
+#   reaches people's phones. Friends never need access to this private repo.
+#   Builds of other branches are never published.
 #
 # Secrets (Settings > Secrets and variables > Actions). See ANDROID.md for details.
 #   Required:  VITE_SUPABASE_URL, VITE_SUPABASE_ANON_KEY,
@@ -72,9 +74,14 @@ jobs:
           # versionCode: minutes since 1 Jan 2024. Always higher than any earlier build
           # (including the old Capacitor app's run numbers), so updates always install.
           CODE=$(( ( $(date -u +%s) - 1704067200 ) / 60 ))
-          if [[ "$GITHUB_REF" == refs/tags/v* ]]; then NAME="${GITHUB_REF_NAME#v}"; else NAME="1.0.0-build.$GITHUB_RUN_NUMBER"; fi
+          if [[ "$GITHUB_REF" == refs/tags/v* ]]; then NAME="${GITHUB_REF_NAME#v}"; TAG="$GITHUB_REF_NAME";
+          else NAME="1.0.$GITHUB_RUN_NUMBER"; TAG="v$NAME"; fi
+          PUBLISH=false
+          if [[ "$GITHUB_REF" == refs/tags/v* || "$GITHUB_REF" == refs/heads/main ]]; then PUBLISH=true; fi
           echo "code=$CODE" >> "$GITHUB_OUTPUT"
           echo "name=$NAME" >> "$GITHUB_OUTPUT"
+          echo "tag=$TAG" >> "$GITHUB_OUTPUT"
+          echo "publish=$PUBLISH" >> "$GITHUB_OUTPUT"
           echo "Building version $NAME ($CODE)"
 
       - name: Firebase settings (push notifications)
@@ -138,10 +145,15 @@ jobs:
           retention-days: 30
 
       - name: Release notes
-        if: startsWith(github.ref, 'refs/tags/v')
+        if: steps.version.outputs.publish == 'true'
         run: |
-          # Uses the tag's message (git tag -a v2.0.0 -m "What's new") if there is one.
-          NOTES=$(git for-each-ref --format='%(contents)' "refs/tags/$GITHUB_REF_NAME" | sed '/-----BEGIN PGP/,$d')
+          if [[ "$GITHUB_REF" == refs/tags/v* ]]; then
+            # The tag's message (git tag -a v2.0.0 -m "What's new") if there is one.
+            NOTES=$(git for-each-ref --format='%(contents)' "refs/tags/$GITHUB_REF_NAME" | sed '/-----BEGIN PGP/,$d')
+          else
+            # A build of main: the title of the merged pull request.
+            NOTES=$(git log -1 --format=%B | grep -v '^Merge pull request' | grep -v '^Co-Authored-By\|^Claude-Session' | sed '/^$/d' | head -5)
+          fi
           [ -z "$NOTES" ] && NOTES="Improvements and fixes."
           printf '%s\n' "$NOTES" > notes.txt
 
@@ -152,11 +164,11 @@ jobs:
           files: out/Porch-${{ steps.version.outputs.name }}.apk
           body_path: notes.txt
 
-      - name: Publish to the public releases repository (for friends and the update checker)
-        if: startsWith(github.ref, 'refs/tags/v') && env.RELEASES_REPO != ''
+      - name: Publish to the public releases repository (download page and update checker)
+        if: steps.version.outputs.publish == 'true' && env.RELEASES_REPO != ''
         env:
           GH_TOKEN: ${{ secrets.RELEASES_TOKEN }}
-          TAG: ${{ github.ref_name }}
+          TAG: ${{ steps.version.outputs.tag }}
           NAME: ${{ steps.version.outputs.name }}
           CODE: ${{ steps.version.outputs.code }}
         run: |

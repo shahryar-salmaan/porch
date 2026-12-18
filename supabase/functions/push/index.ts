@@ -191,14 +191,23 @@ async function onNotification(n: Row) {
   const actor = await profile(n.actor_id as string);
   let title = "Porch";
   let text = "";
-  if (kind === "verified") text = "Your profile is now verified.";
+  let broadcastLink = "";
+  if (kind === "broadcast") {
+    // A message from the Porch team to everyone: show its own title and text.
+    const { data: b } = await db.from("broadcasts").select("title, body").eq("id", n.broadcast_id).maybeSingle();
+    if (!b) return;
+    title = short(String(b.title), 80);
+    text = short(String(b.body), 200);
+    broadcastLink = "notifications";
+  } else if (kind === "verified") text = "Your profile is now verified.";
   else if (kind === "verify_declined") text = "Your verification request was declined. Open Settings to see why.";
   else { title = actor?.display_name ?? "Someone"; text = `${title} ${words[kind] ?? "sent you a notification"}`; }
   if (n.post_id && (kind === "comment" || kind === "mention")) {
     const { data: post } = await db.from("posts").select("body").eq("id", n.post_id).maybeSingle();
     if (post?.body) text += `: “${short(post.body, 80)}”`;
   }
-  const link = n.post_id ? `p/${n.post_id}`
+  const link = broadcastLink ? broadcastLink
+    : n.post_id ? `p/${n.post_id}`
     : kind === "friend_request" ? "friends"
     : (kind === "friend_accept" || kind === "follow") && actor ? `u/${actor.username}`
     : "notifications";

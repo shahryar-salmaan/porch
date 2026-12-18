@@ -178,7 +178,12 @@ data class NotificationRow(
     @SerialName("chat_id") val chatId: String? = null,
     val actor: MiniProfile? = null,
     val post: PostSnippet? = null,
+    val broadcast: BroadcastSnippet? = null,
 )
+
+/** A message from the Porch team to everyone. */
+@Serializable
+data class BroadcastSnippet(val title: String = "", val body: String = "", val link: String? = null)
 
 @Serializable
 data class PostSnippet(val body: String = "", @SerialName("image_url") val imageUrl: String? = null)

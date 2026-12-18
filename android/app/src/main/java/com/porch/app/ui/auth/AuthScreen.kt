@@ -33,6 +33,7 @@ import androidx.compose.runtime.saveable.rememberSaveable
 import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
+import androidx.compose.ui.draw.shadow
 import androidx.compose.ui.res.painterResource
 import androidx.compose.ui.text.input.ImeAction
 import androidx.compose.ui.text.input.KeyboardCapitalization
@@ -117,20 +118,27 @@ fun AuthScreen() {
         }
     }
 
+    // A themed surface, so every word follows light or dark mode.
+    androidx.compose.material3.Surface(Modifier.fillMaxSize(), color = MaterialTheme.colorScheme.background) {
     Column(
-        Modifier.fillMaxSize().safeDrawingPadding().imePadding().verticalScroll(rememberScrollState()).padding(Space.xl),
+        Modifier.fillMaxSize().safeDrawingPadding().imePadding().verticalScroll(rememberScrollState()).padding(horizontal = Space.xl, vertical = Space.lg),
         horizontalAlignment = Alignment.CenterHorizontally,
         verticalArrangement = Arrangement.Center,
     ) {
-        Image(painterResource(R.drawable.ic_porch_logo), contentDescription = null, modifier = Modifier.size(64.dp))
+        Image(
+            painterResource(R.drawable.ic_porch_logo), contentDescription = null,
+            modifier = Modifier.size(76.dp).shadow(18.dp, androidx.compose.foundation.shape.RoundedCornerShape(20.dp), clip = true),
+        )
         Spacer(Modifier.height(Space.lg))
         Text(
             androidx.compose.ui.text.buildAnnotatedString {
                 append("porch")
                 withStyle(androidx.compose.ui.text.SpanStyle(color = com.porch.app.ui.theme.PorchOrange)) { append(".") }
             },
+            color = MaterialTheme.colorScheme.onBackground,
             style = MaterialTheme.typography.displaySmall.copy(fontWeight = androidx.compose.ui.text.font.FontWeight.Black, letterSpacing = (-1.5).sp),
         )
+        Spacer(Modifier.height(Space.xs))
         Text(
             "Your friends, your neighbourhood.",
             style = MaterialTheme.typography.bodyLarge,
@@ -148,7 +156,8 @@ fun AuthScreen() {
                 Column(Modifier.padding(vertical = Space.md), verticalArrangement = Arrangement.spacedBy(Space.md)) {
                     Text(
                         when (m) { Mode.SignIn -> "Sign in"; Mode.SignUp -> "Create your account"; Mode.Reset -> "Reset your password" },
-                        style = MaterialTheme.typography.titleLarge.copy(fontWeight = androidx.compose.ui.text.font.FontWeight.Bold),
+                        style = MaterialTheme.typography.headlineSmall.copy(fontWeight = androidx.compose.ui.text.font.FontWeight.Bold),
+                        color = MaterialTheme.colorScheme.onBackground,
                     )
                     if (m == Mode.SignUp) {
                         OutlinedTextField(
@@ -212,10 +221,27 @@ fun AuthScreen() {
                 }
             }
         }
-        Spacer(Modifier.height(Space.md))
-        if (mode != Mode.SignUp) TextButton(onClick = { switchTo(Mode.SignUp) }) { Text("New to Porch? Create an account") }
-        if (mode != Mode.SignIn) TextButton(onClick = { switchTo(Mode.SignIn) }) { Text("I already have an account") }
-        if (mode == Mode.SignIn) TextButton(onClick = { switchTo(Mode.Reset) }) { Text("Forgot your password?") }
+        if (mode == Mode.SignIn) {
+            TextButton(onClick = { switchTo(Mode.Reset) }) {
+                Text("Forgot your password?", color = MaterialTheme.colorScheme.onSurfaceVariant, style = MaterialTheme.typography.bodyMedium)
+            }
+        }
+        Spacer(Modifier.height(Space.lg))
+        androidx.compose.material3.HorizontalDivider(
+            Modifier.widthIn(max = 480.dp).fillMaxWidth(), color = MaterialTheme.colorScheme.outlineVariant.copy(alpha = 0.5f),
+        )
+        Spacer(Modifier.height(Space.sm))
+        val (question, action) = if (mode == Mode.SignUp) "Already on Porch?" to "Sign in" else "New to Porch?" to "Create an account"
+        TextButton(onClick = { switchTo(if (mode == Mode.SignUp) Mode.SignIn else Mode.SignUp) }) {
+            Text(
+                androidx.compose.ui.text.buildAnnotatedString {
+                    withStyle(androidx.compose.ui.text.SpanStyle(color = MaterialTheme.colorScheme.onSurfaceVariant)) { append("$question ") }
+                    withStyle(androidx.compose.ui.text.SpanStyle(color = com.porch.app.ui.theme.PorchOrange, fontWeight = androidx.compose.ui.text.font.FontWeight.Bold)) { append(action) }
+                },
+                style = MaterialTheme.typography.bodyLarge,
+            )
+        }
+    }
     }
 }
 
@@ -239,6 +265,7 @@ fun NewPasswordScreen() {
             busy = false
         }
     }
+    androidx.compose.material3.Surface(Modifier.fillMaxSize(), color = MaterialTheme.colorScheme.background) {
     Column(
         Modifier.fillMaxSize().safeDrawingPadding().imePadding().padding(Space.xl),
         verticalArrangement = Arrangement.spacedBy(Space.md, Alignment.CenterVertically),
@@ -250,5 +277,6 @@ fun NewPasswordScreen() {
         if (error != null) Text(error!!, color = MaterialTheme.colorScheme.error)
         BusyButton("Save password", busy, onClick = { save() })
         TextButton(onClick = { AppState.passwordRecovery.value = false }) { Text("Not now") }
+    }
     }
 }

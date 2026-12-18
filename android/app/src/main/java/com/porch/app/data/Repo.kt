@@ -458,14 +458,16 @@ object Repo {
 
     // ------------------------------------------------------------ notifications
 
-    suspend fun notifications(me: String): List<NotificationRow> =
-        db.from("notifications").select(
-            Columns.raw("id, kind, read, created_at, post_id, chat_id, actor:profiles!notifications_actor_id_fkey($MINI), post:posts!notifications_post_id_fkey(body, image_url)"),
-        ) {
+    suspend fun notifications(me: String): List<NotificationRow> {
+        val base = "id, kind, read, created_at, post_id, chat_id, actor:profiles!notifications_actor_id_fkey($MINI), post:posts!notifications_post_id_fkey(body, image_url)"
+        suspend fun load(cols: String) = db.from("notifications").select(Columns.raw(cols)) {
             filter { eq("user_id", me) }
             order("created_at", Order.DESCENDING)
             limit(100)
-        }.decodeList()
+        }.decodeList<NotificationRow>()
+        // Messages to everyone need database update 011; without it, load the rest as before.
+        return runCatching { load("$base, broadcast:broadcasts(title, body, link)") }.getOrElse { load(base) }
+    }
 
     suspend fun unreadNotificationCount(me: String): Int =
         db.from("notifications").select(Columns.raw("id")) {

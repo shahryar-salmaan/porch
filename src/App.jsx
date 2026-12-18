@@ -12,13 +12,14 @@ import Profile from './components/Profile.jsx';
 import People from './components/People.jsx';
 import Search from './components/Search.jsx';
 import Settings from './components/Settings.jsx';
-import Admin from './components/Admin.jsx';
+import Admin, { AnnouncementBar } from './components/Admin.jsx';
 import Notifications from './components/Notifications.jsx';
 import { SinglePost } from './components/Feed.jsx';
 import { ChatList, ChatView } from './components/Chat.jsx';
 import { GroupsList, GroupView } from './components/Groups.jsx';
 import { PagesList } from './components/Pages.jsx';
 import { FeedbackHost, showError } from './lib/feedback.jsx';
+import Download, { GetAppBar } from './components/Download.jsx';
 
 export default function App() {
   return (
@@ -71,6 +72,7 @@ function SetupNeeded() {
 }
 
 function Root() {
+  const route = useHashRoute();
   const [session, setSession] = useState(undefined);
   const [recovery, setRecovery] = useState(false);
 
@@ -85,6 +87,8 @@ function Root() {
 
   if (session === undefined) return <div className="center-page muted">{translate('loading')}</div>;
   if (recovery) return <NewPassword onDone={() => setRecovery(false)} />;
+  // The download page is public: friends can get the app before they have an account.
+  if (!session && route.page === 'download') return <main className="container"><Download /></main>;
   if (!session) return <Auth />;
   return <SignedIn accountId={session.user.id} />;
 }
@@ -252,13 +256,40 @@ function SignedIn({ accountId }) {
   else if (route.page === 'pages') page = <PagesList />;
   else if (route.page === 'settings') page = <Settings section={route.param} />;
   else if (route.page === 'admin' && staff.role) page = <Admin />;
+  else if (route.page === 'download') page = <Download signedIn />;
   else page = <Feed />;
 
   return (
     <AppContext.Provider value={ctx}>
       <Header page={route.page} />
       {banned && <div className="banned-bar">{t('bannedNotice')}</div>}
-      <main className={`container ${route.page === 'c' ? 'chat-page' : ''}`}>{page}</main>
+      <main className={`container ${route.page === 'c' ? 'chat-page' : ''} ${route.page === 'admin' ? 'admin-page' : ''}`}>
+        {route.page !== 'c' && route.page !== 'admin' && <SiteAnnouncement />}
+        {route.page === 'feed' && <GetAppBar />}
+        {page}
+      </main>
     </AppContext.Provider>
+  );
+}
+
+// The owner's message to everyone (set in the staff dashboard). Closing it hides
+// that version of the message on this device; a new message shows again.
+function SiteAnnouncement() {
+  const [a, setA] = useState(null);
+  const [hidden, setHidden] = useState(() => localStorage.getItem('porch.announce.hidden'));
+  useEffect(() => {
+    const load = () => supabase.from('site_announcement').select('body, link, tone, updated_at').maybeSingle()
+      .then(({ data }) => setA(data || null)); // before update 010 the table is missing: show nothing
+    load();
+    const ch = supabase.channel('site-announcement')
+      .on('postgres_changes', { event: '*', schema: 'public', table: 'site_announcement' }, load)
+      .subscribe();
+    return () => { supabase.removeChannel(ch); };
+  }, []);
+  if (!a || hidden === a.updated_at) return null;
+  return (
+    <div className="app-announce">
+      <AnnouncementBar a={a} onClose={() => { localStorage.setItem('porch.announce.hidden', a.updated_at); setHidden(a.updated_at); }} />
+    </div>
   );
 }

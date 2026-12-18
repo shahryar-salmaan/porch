@@ -139,6 +139,7 @@ export default function Auth() {
           {mode === 'signin' && <button type="button" className="link" onClick={() => switchTo('reset')}>{t('forgot')}</button>}
         </div>
       </form>
+      <a className="auth-get-app" href="#/download"><img src="/icon.svg" alt="" /> {t('dl_barTitle')}</a>
     </div>
   );
 }
