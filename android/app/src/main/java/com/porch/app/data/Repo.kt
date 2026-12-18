@@ -749,6 +749,33 @@ object Repo {
     suspend fun communityMemberCount(id: String): Long =
         db.rpc("community_member_count", buildJsonObject { put("p_id", id) }).data.trim().toLongOrNull() ?: 0
 
+    /** Members, or (status "requested") people asking to join. Admins first. */
+    suspend fun groupMembers(id: String, status: String = "member"): List<GroupMember> =
+        db.from("community_members").select(Columns.raw("role, profile:profiles(id, username, display_name, avatar_url, verified, is_bot)")) {
+            filter { eq("community_id", id); eq("status", status) }
+            order("joined_at", Order.ASCENDING)
+        }.decodeList<GroupMember>().filter { it.profile != null }
+            .sortedBy { when (it.role) { "admin" -> 0; "moderator" -> 1; else -> 2 } }
+
+    suspend fun approveMember(group: String, profile: String, approve: Boolean) {
+        db.rpc("approve_member", buildJsonObject { put("p_id", group); put("p_profile", profile); put("p_approve", approve) })
+    }
+
+    suspend fun removeMember(group: String, profile: String) {
+        db.rpc("remove_member", buildJsonObject { put("p_id", group); put("p_profile", profile) })
+    }
+
+    suspend fun setMemberRole(group: String, profile: String, role: String) {
+        db.rpc("set_member_role", buildJsonObject { put("p_id", group); put("p_profile", profile); put("p_role", role) })
+    }
+
+    suspend fun updateCommunity(id: String, name: String, description: String, privacy: String, coverUrl: String?) {
+        db.rpc("update_community", buildJsonObject {
+            put("p_id", id); put("p_name", name); put("p_description", description); put("p_privacy", privacy)
+            put("p_cover_url", coverUrl?.let { JsonPrimitive(it) } ?: JsonNull)
+        })
+    }
+
     suspend fun joinCommunity(id: String): String = rpcText("join_community", buildJsonObject { put("p_id", id) })
     suspend fun leaveCommunity(id: String) { db.rpc("leave_community", buildJsonObject { put("p_id", id) }) }
 

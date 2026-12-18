@@ -811,6 +811,7 @@ fun GroupScreen(slug: String, onBack: () -> Unit, onOpenProfile: (String) -> Uni
     var busy by remember { mutableStateOf(false) }
     var error by remember { mutableStateOf<String?>(null) }
     var confirmLeave by remember { mutableStateOf(false) }
+    var managing by remember { mutableStateOf(false) }
     val scope = rememberCoroutineScope()
     suspend fun load() {
         attempt { Repo.communityBySlug(slug) }
@@ -878,6 +879,8 @@ fun GroupScreen(slug: String, onBack: () -> Unit, onOpenProfile: (String) -> Uni
                                         { act { Repo.leaveCommunity(g.id) } }, Modifier.fillMaxWidth(), enabled = !busy)
                                     else -> Row(horizontalArrangement = Arrangement.spacedBy(Space.sm)) {
                                         ProfileButton("Joined", { confirmLeave = true }, Modifier.weight(1f), enabled = !busy, icon = Icons.Outlined.Check)
+                                        if (membership?.role == "admin" || membership?.role == "moderator")
+                                            ProfileButton("Manage", { managing = true }, Modifier.weight(1f), primary = true)
                                         ProfileButton("Share", { shareGroup(context, g) }, Modifier.weight(1f), icon = Icons.Outlined.Share)
                                     }
                                 }
@@ -893,6 +896,8 @@ fun GroupScreen(slug: String, onBack: () -> Unit, onOpenProfile: (String) -> Uni
             }
         }
     }
+    if (managing && g != null) GroupManageSheet(g, membership?.role ?: "member", onDismiss = { managing = false },
+        onChanged = { scope.launch { load() } }, onOpenProfile = { managing = false; onOpenProfile(it) })
     if (confirmLeave && g != null) ConfirmDialog("Leave ${g.name}?", "You can ask to join again later.", "Leave", danger = true,
         onConfirm = { act { Repo.leaveCommunity(g.id) } }, onDismiss = { confirmLeave = false })
 }

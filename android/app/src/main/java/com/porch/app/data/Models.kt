@@ -269,6 +269,12 @@ data class Community(
 )
 
 @Serializable
+data class GroupMember(
+    val role: String = "member",
+    val profile: MiniProfile? = null,
+)
+
+@Serializable
 data class MyCommunity(
     val id: String,
     val slug: String,
