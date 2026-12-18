@@ -749,7 +749,7 @@ function Message({ m: msg, fromMe, sender, showSender, showAvatar, first, last, 
             <em>{t('messageDeleted')}</em>
           ) : (
             <>
-              {m.image_url && <img className="msg-img" src={m.image_url} alt="" loading="lazy" onLoad={onMediaLoad} />}
+              {m.image_url && <ChatPhoto src={m.image_url} onLoad={onMediaLoad} />}
               {m.audio_url && <VoicePlayer src={m.audio_url} ms={m.audio_ms} />}
               {m.body && (sharedPostId(m.body)
                 ? <SharedPostCard id={sharedPostId(m.body)} onLoad={onMediaLoad} />
@@ -824,6 +824,37 @@ function Message({ m: msg, fromMe, sender, showSender, showAvatar, first, last, 
         )}
       </div>
     </div>
+  );
+}
+
+// A photo in a chat: a steady size from the first frame (its shape is remembered in this
+// browser), with a soft placeholder while it loads, so the chat doesn't jump.
+const SHAPES_KEY = 'porch.photoShapes';
+let photoShapes = null;
+function shapeOf(src) {
+  if (!photoShapes) { try { photoShapes = JSON.parse(localStorage.getItem(SHAPES_KEY) || '{}'); } catch { photoShapes = {}; } }
+  return photoShapes[src.split('?')[0]];
+}
+function rememberShape(src, r) {
+  const k = src.split('?')[0];
+  if (!r || photoShapes?.[k] === r || k.startsWith('blob:')) return;
+  photoShapes[k] = r;
+  const keys = Object.keys(photoShapes);
+  if (keys.length > 500) delete photoShapes[keys[0]]; // keep it small
+  try { localStorage.setItem(SHAPES_KEY, JSON.stringify(photoShapes)); } catch { /* full: fine */ }
+}
+function ChatPhoto({ src, onLoad }) {
+  const [ratio, setRatio] = useState(() => shapeOf(src) || 1);
+  const [ready, setReady] = useState(false);
+  return (
+    <img className={`msg-img ${ready ? 'ready' : ''}`} src={src} alt="" loading="lazy"
+      style={{ aspectRatio: Math.min(2.2, Math.max(0.75, ratio)) }}
+      onLoad={(e) => {
+        const { naturalWidth: w, naturalHeight: h } = e.currentTarget;
+        if (w && h) { setRatio(w / h); rememberShape(src, w / h); }
+        setReady(true);
+        onLoad?.();
+      }} />
   );
 }
 
