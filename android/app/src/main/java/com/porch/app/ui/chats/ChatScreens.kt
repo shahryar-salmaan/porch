@@ -200,6 +200,7 @@ fun ChatsScreen(onOpenChat: (String) -> Unit, onNewChat: () -> Unit) {
         loads++
     }
     LaunchedEffect(version, me.id) { load() }
+    LaunchedEffect(Unit) { AppState.checkActive() }   // fresh green dots when you open Chats
     val chatList = rememberLazyListState()
     LaunchedEffect(Unit) {
         com.porch.app.ui.TabReselect.events.collect { if (it == com.porch.app.ui.ChatsRoute) chatList.animateScrollToItem(0) }
