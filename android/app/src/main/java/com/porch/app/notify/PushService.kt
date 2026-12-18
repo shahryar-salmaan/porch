@@ -33,7 +33,14 @@ class PushService : FirebaseMessagingService() {
             com.porch.app.data.AppState.bumpChats()
             // "Delivered": tell the sender it reached this phone (needs the saved sign-in; quietly skips if not)
             kotlinx.coroutines.CoroutineScope(kotlinx.coroutines.Dispatchers.IO).launch {
-                if (com.porch.app.data.Backend.ensureSession(waitMillis = 3000)) com.porch.app.data.Repo.markDelivered()
+                if (com.porch.app.data.Backend.ensureSession(waitMillis = 3000)) {
+                    com.porch.app.data.Repo.markDelivered()
+                    // so the chat (or its chat head) opens with this message already there
+                    val chat = d["chat_id"]; val me = d["recipient_id"]
+                    if (chat != null && me != null && d["event"] != "1") runCatching {
+                        com.porch.app.ui.chats.ChatCache.catchUp(applicationContext, me, chat)
+                    }
+                }
             }
         }
         when (d["type"]) {

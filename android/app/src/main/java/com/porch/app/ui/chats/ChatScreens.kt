@@ -165,6 +165,21 @@ object ChatCache {
             com.porch.app.data.OfflineStore.save(context, profileId, "chat-$chatId", Loaded.serializer(), small)
         }
     }
+    /**
+     * A new message arrived by push (the chat isn't open): add what's new to the saved copy
+     * now, so opening the chat (or its chat head) shows it at once, not the old copy first.
+     */
+    suspend fun catchUp(context: android.content.Context, profileId: String, chatId: String) {
+        val have = saved(context, profileId, chatId) ?: return   // never opened: it loads in full anyway
+        val last = have.messages.lastOrNull { it.id > 0 }?.id ?: return
+        val newer = runCatching { com.porch.app.data.Repo.messagesAfter(chatId, last) }.getOrNull().orEmpty()
+        if (newer.isEmpty()) return
+        // the chat may have been opened meanwhile and saved something newer: merge with that
+        val now = loaded[chatId] ?: have
+        val merged = (now.messages + newer).associateBy { it.id }.values.sortedBy { it.id }
+        keep(context, profileId, chatId, now.copy(messages = merged))
+    }
+
     val previews = java.util.concurrent.ConcurrentHashMap<String, Preview>()
     val loaded = java.util.concurrent.ConcurrentHashMap<String, Loaded>()
     fun clear() { previews.clear(); loaded.clear() }
