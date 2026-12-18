@@ -455,6 +455,7 @@ const en = {
   back: 'Back',
   chatInfo: 'Chat info',
   loadEarlier: 'Load earlier messages',
+  jumpNewest: 'Go to the newest message',
   sayHi: 'No messages yet. Say hi!',
   seenBy: 'Seen by {name}',
   typing: '{names} typing…',

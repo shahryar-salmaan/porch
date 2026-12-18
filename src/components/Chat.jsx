@@ -1,7 +1,7 @@
 import { PhotoCrop } from './PhotoCrop.jsx';
 import { parseNoteReply } from '../lib/notes.js';
+import { createPortal } from 'react-dom';
 import { Fragment, useCallback, useEffect, useLayoutEffect, useMemo, useRef, useState } from 'react';
-import { useDismiss } from '../lib/useDismiss.js';
 import { supabase } from '../supabase.js';
 import { useApp } from '../lib/live.js';
 import { useT } from '../lib/i18n.jsx';
@@ -246,7 +246,6 @@ export function ChatView({ chatId }) {
   const [editing, setEditing] = useState(null);
   const [typing, setTyping] = useState({});
   const [showInfo, setShowInfo] = useState(false);
-  const bottomRef = useRef(null);
 
   const [formerMembers, setFormerMembers] = useState({});
   const memberById = useMemo(
@@ -297,14 +296,9 @@ export function ChatView({ chatId }) {
     if (!vv) return;
     const root = document.documentElement;
     const fit = () => {
-      const wasAtBottom = (() => {
-        const box = bottomRef.current?.parentElement;
-        return !box || box.scrollHeight - box.scrollTop - box.clientHeight < 80;
-      })();
       root.style.setProperty('--chat-h', `${Math.round(vv.height)}px`);
       // the browser may have scrolled the whole page to show the box: undo that
       if (vv.height < window.innerHeight) window.scrollTo(0, 0);
-      if (wasAtBottom) requestAnimationFrame(() => bottomRef.current?.scrollIntoView());
     };
     fit();
     vv.addEventListener('resize', fit);
@@ -313,14 +307,50 @@ export function ChatView({ chatId }) {
       root.style.removeProperty('--chat-h');
     };
   }, []);
-  const stickUntil = useRef(0);
-  const onMediaLoad = useCallback(() => {
-    if (Date.now() < stickUntil.current) bottomRef.current?.scrollIntoView();
+  // Stay at the newest message, like Messenger: while you are at the bottom, anything that
+  // changes size (new messages, someone typing, photos loading, reactions, the keyboard,
+  // the message box growing) keeps you there. Scroll up to read and it leaves you alone.
+  const boxRef = useRef(null);
+  const innerRef = useRef(null);
+  const atBottom = useRef(true);
+  const [away, setAway] = useState(false); // scrolled up: show the "newest" button
+  const toBottom = useCallback(() => {
+    const b = boxRef.current;
+    if (b) b.scrollTop = b.scrollHeight;
   }, []);
-  // From memory: open straight at the newest message, before the first paint.
+  const onScroll = useCallback(() => {
+    const b = boxRef.current;
+    if (!b) return;
+    atBottom.current = b.scrollHeight - b.scrollTop - b.clientHeight < 60;
+    setAway(!atBottom.current);
+  }, []);
+  // Your own message, or the "newest" button: back to the bottom.
+  const goBottom = useCallback(() => { atBottom.current = true; setAway(false); toBottom(); }, [toBottom]);
+  const watching = useRef(null); // { box, inner, ro }
   useLayoutEffect(() => {
-    if (mem) bottomRef.current?.scrollIntoView();
-  }, [mem]);
+    const b = boxRef.current;
+    const inner = innerRef.current;
+    const w = watching.current;
+    if (w && w.box === b && w.inner === inner) return; // already watching these
+    w?.ro.disconnect();
+    watching.current = null;
+    if (!b || !inner || typeof ResizeObserver === 'undefined') return;
+    const ro = new ResizeObserver(() => { if (atBottom.current) toBottom(); });
+    ro.observe(b);
+    ro.observe(inner);
+    watching.current = { box: b, inner, ro };
+    if (atBottom.current) toBottom(); // the chat just appeared: open at the newest message
+  });
+  useEffect(() => () => watching.current?.ro.disconnect(), []);
+  // Loading earlier messages: what you were reading stays where it was.
+  const keepFromBottom = useRef(null);
+  useLayoutEffect(() => {
+    const b = boxRef.current;
+    if (b && keepFromBottom.current != null) {
+      b.scrollTop = b.scrollHeight - keepFromBottom.current;
+      keepFromBottom.current = null;
+    }
+  });
 
   // First load: chat, members and the newest messages. Back in a chat you saw in the last
   // few minutes: only what came in since, and who has read what.
@@ -335,7 +365,6 @@ export function ChatView({ chatId }) {
         if (!error && (newer || []).length < PAGE) {
           if (newer.length) {
             setMessages((list) => [...list.filter((m) => !newer.some((n) => n.id === m.id)), ...newer].sort((a, b) => a.id - b.id));
-            setTimeout(() => bottomRef.current?.scrollIntoView(), 50);
           }
           return;
         }
@@ -353,10 +382,6 @@ export function ChatView({ chatId }) {
         .limit(PAGE);
       setMessages((msgs || []).reverse());
       setHasMore((msgs || []).length === PAGE);
-      // Photos load after this and push the newest messages down: keep following
-      // the bottom for a few seconds unless the person scrolls up.
-      stickUntil.current = Date.now() + 4000;
-      setTimeout(() => bottomRef.current?.scrollIntoView(), 50);
     })();
   }, [chatId, loadMembers]);
 
@@ -472,9 +497,6 @@ export function ChatView({ chatId }) {
         .match({ chat_id: chatId, profile_id: me.id })
         .then(() => {});
     }
-    const box = bottomRef.current?.parentElement;
-    const nearBottom = !box || box.scrollHeight - box.scrollTop - box.clientHeight < 200;
-    if (nearBottom) bottomRef.current?.scrollIntoView({ behavior: 'smooth' });
   }, [newest, mine, chatId, me.id]);
 
   // Coming back to the app marks what's on screen as seen.
@@ -496,6 +518,8 @@ export function ChatView({ chatId }) {
       .lt('id', oldest)
       .order('id', { ascending: false })
       .limit(PAGE);
+    const b = boxRef.current;
+    if (b) keepFromBottom.current = b.scrollHeight - b.scrollTop;
     setMessages((list) => [...(data || []).reverse(), ...list]);
     setHasMore((data || []).length === PAGE);
   }
@@ -554,6 +578,7 @@ export function ChatView({ chatId }) {
       preview: file ? URL.createObjectURL(file) : null, reply_to: replyTo?.id || null, created_at: new Date().toISOString(),
     };
     setReplyTo(null);
+    goBottom();
     setOutbox((list) => [...list, o]);
     deliver(o);
   }
@@ -636,7 +661,9 @@ export function ChatView({ chatId }) {
 
       {showInfo && <ChatInfo chat={chat} members={members} onChanged={loadMembers} onClose={() => setShowInfo(false)} />}
 
-      <div className="messages" onWheel={() => { stickUntil.current = 0; }} onTouchMove={() => { stickUntil.current = 0; }}>
+      <div className="messages-wrap">
+      <div className="messages" ref={boxRef} onScroll={onScroll}>
+        <div className="messages-inner" ref={innerRef}>
         {hasMore && !(mine?.cleared_id && messages[0]?.id <= mine.cleared_id) && (
           <button className="btn small ghost center-btn" onClick={loadEarlier}>{t('loadEarlier')}</button>
         )}
@@ -673,7 +700,6 @@ export function ChatView({ chatId }) {
                 onReact={(emoji) => react(m, emoji)}
                 onRetry={() => { const o = outbox.find((x) => x.id === m.id); if (o) deliver(o); }}
                 onDiscard={() => setOutbox((list) => list.filter((x) => x.id !== m.id))}
-                onMediaLoad={onMediaLoad}
               />
               {myLastState && m.id === myLast.id && <div className="msg-delivery">{myLastState}</div>}
               {seenAt[m.id] && (
@@ -693,7 +719,13 @@ export function ChatView({ chatId }) {
             <span className="typing-bubble"><i /><i /><i /></span>
           </div>
         )}
-        <div ref={bottomRef} />
+        </div>
+      </div>
+      {away && (
+        <button className="jump-newest" onClick={goBottom} aria-label={t('jumpNewest')}>
+          <Icon name="down" size={20} />
+        </button>
+      )}
       </div>
 
       {banned ? (
@@ -751,27 +783,80 @@ function chatTimeLabel(iso, t) {
   return d.toLocaleDateString([], { day: 'numeric', month: 'short', year: d.getFullYear() === today.getFullYear() ? undefined : 'numeric' }) + ` ${time}`;
 }
 
-function Message({ m: msg, fromMe, sender, showSender, showAvatar, first, last, replied, repliedSender, members, onAction, reacts, meId, onReact, onRetry, onDiscard, onMediaLoad }) {
+function Message({ m: msg, fromMe, sender, showSender, showAvatar, first, last, replied, repliedSender, members, onAction, reacts, meId, onReact, onRetry, onDiscard }) {
   const t = useT();
   const reactSet = useReactionSet(meId);
-  const [menu, setMenu] = useState(false);
-  const [pick, setPick] = useState(false); // the quick reaction row (the 😊 next to a message)
+  // Press and hold (or right-click, or the 😊 on a computer): reactions and actions float over
+  // the chat. A tap only shows the time, under the message (the bubble keeps its size).
+  const [actions, setActions] = useState(null); // where the message is on screen, while they show
+  const [showTime, setShowTime] = useState(false);
   const [allEmojis, setAllEmojis] = useState(false); // the + : every emoji
   const closeAll = useCallback(() => setAllEmojis(false), []);
-  const menuRef = useDismiss(menu || pick, useCallback(() => { setMenu(false); setPick(false); }, []));
+  const bubbleRef = useRef(null);
+  // Swipe right to reply, like Messenger.
+  const [drag, setDrag] = useState(0);
+  const gesture = useRef(null);
   // A reply to a note: the note shows as a small quote above, the reply as the message.
   const note = !msg.deleted_at && !msg.image_url && !msg.audio_url ? parseNoteReply(msg.body) : null;
   const m = note ? { ...msg, body: note.reply } : msg;
   const deleted = Boolean(m.deleted_at);
+  const usable = !deleted && !m.sending && !m.failed;
   const myReact = reacts?.find((r) => r.profile_id === meId)?.emoji;
   // group the reactions: 👍 2 ❤️ 1, with who reacted in the tooltip
   const groups = {};
   for (const r of reacts || []) (groups[r.emoji] ||= []).push(members[r.profile_id]?.profile?.display_name || '');
 
+  const openActions = () => {
+    if (!usable || !bubbleRef.current) return;
+    setShowTime(false);
+    setActions(bubbleRef.current.getBoundingClientRect());
+  };
+  const onPointerDown = (e) => {
+    if (!usable || e.pointerType === 'mouse') return;
+    const g = { x: e.clientX, y: e.clientY, swiping: false, held: false };
+    g.timer = setTimeout(() => { g.held = true; navigator.vibrate?.(12); openActions(); }, 420);
+    gesture.current = g;
+  };
+  const onPointerMove = (e) => {
+    const g = gesture.current;
+    if (!g) return;
+    const dx = e.clientX - g.x;
+    const dy = e.clientY - g.y;
+    if (!g.swiping && (Math.abs(dx) > 8 || Math.abs(dy) > 8)) {
+      clearTimeout(g.timer);
+      if (dx > 8 && Math.abs(dx) > Math.abs(dy) * 1.4) g.swiping = true;
+      else { gesture.current = null; return; } // scrolling: let the page have it
+    }
+    if (g.swiping) {
+      const d = Math.max(0, dx);
+      setDrag(d < 64 ? d : 64 + (d - 64) * 0.25); // gets stiffer past the reply point
+      if (d >= 64 && !g.buzzed) { g.buzzed = true; navigator.vibrate?.(8); }
+    }
+  };
+  const endGesture = (cancelled) => {
+    const g = gesture.current;
+    gesture.current = null;
+    if (!g) return;
+    clearTimeout(g.timer);
+    if (g.swiping) {
+      if (!cancelled && drag >= 64) onAction('reply', m);
+      setDrag(0);
+      g.swallowClick = true;
+    }
+    if (g.held || g.swiping) lastGesture.current = Date.now();
+  };
+  const lastGesture = useRef(0);
+
+  const time = new Date(m.created_at).toLocaleTimeString([], { hour: 'numeric', minute: '2-digit' });
   return (
-    <div className={`msg-row ${fromMe ? 'mine' : ''} ${first ? 'first' : ''} ${last ? 'last' : ''} ${m.sending ? 'is-sending' : ''}`}>
+    <div className={`msg-row ${fromMe ? 'mine' : ''} ${first ? 'first' : ''} ${last ? 'last' : ''} ${m.sending ? 'is-sending' : ''} ${actions ? 'is-picked' : ''}`}>
       {!fromMe && <span className="msg-avatar">{showAvatar && sender ? <a href={`#/u/${encodeURIComponent(sender.username)}`}><Avatar profile={sender} size={28} /></a> : null}</span>}
-      <div className="msg-col" ref={menuRef}>
+      {drag > 0 && (
+        <span className="swipe-reply" style={{ opacity: Math.min(1, drag / 64), transform: `scale(${0.6 + Math.min(1, drag / 64) * 0.4})` }}>
+          <Icon name="reply" size={18} />
+        </span>
+      )}
+      <div className="msg-col" style={drag ? { transform: `translateX(${drag}px)`, transition: 'none' } : undefined}>
         {showSender && (
           <span className="msg-sender">
             {sender ? <a href={`#/u/${encodeURIComponent(sender.username)}`}>{sender.display_name}</a> : t('deletedUser')} <NameBadges profile={sender} />
@@ -784,10 +869,16 @@ function Message({ m: msg, fromMe, sender, showSender, showAvatar, first, last, 
           </div>
         )}
         <div
+          ref={bubbleRef}
           className={`bubble ${deleted ? 'deleted' : ''} ${!m.body && m.image_url && !replied ? 'photo-only' : ''} ${!deleted && !replied && sharedPostId(m.body) ? 'post-only' : ''}`}
           title={new Date(m.created_at).toLocaleString([], { weekday: 'short', hour: 'numeric', minute: '2-digit' })}
-          onClick={() => !deleted && !m.sending && !m.failed && setMenu(!menu)}
-          onDoubleClick={(e) => { if (deleted || m.sending || m.failed) return; e.preventDefault(); setMenu(false); onReact(reactSet[0].kind); }}
+          onPointerDown={onPointerDown}
+          onPointerMove={onPointerMove}
+          onPointerUp={() => endGesture(false)}
+          onPointerCancel={() => endGesture(true)}
+          onContextMenu={(e) => { if (!usable) return; e.preventDefault(); if (!actions) openActions(); }}
+          onClick={() => { if (Date.now() - lastGesture.current < 400) return; if (!deleted) setShowTime((v) => !v); }}
+          onDoubleClick={(e) => { if (!usable) return; e.preventDefault(); onReact(reactSet[0].kind); }}
         >
           {replied && (
             <div className="quote">
@@ -800,38 +891,34 @@ function Message({ m: msg, fromMe, sender, showSender, showAvatar, first, last, 
             <em>{t('messageDeleted')}</em>
           ) : (
             <>
-              {m.image_url && <ChatPhoto src={m.image_url} onLoad={onMediaLoad} />}
+              {m.image_url && <ChatPhoto src={m.image_url} />}
               {m.audio_url && <VoicePlayer src={m.audio_url} ms={m.audio_ms} />}
               {m.body && (sharedPostId(m.body)
-                ? <SharedPostCard id={sharedPostId(m.body)} onLoad={onMediaLoad} />
+                ? <SharedPostCard id={sharedPostId(m.body)} />
                 : <span className="msg-text"><Body text={m.body} members={members} /></span>)}
             </>
           )}
-          {menu && !deleted && (
-            <span className="msg-time">
-              {m.edited_at ? `${t('edited')} · ` : ''}
-              {new Date(m.created_at).toLocaleTimeString([], { hour: 'numeric', minute: '2-digit' })}
-            </span>
-          )}
-          {!menu && m.edited_at && !deleted && <span className="msg-time">{t('edited')}</span>}
+          {m.edited_at && !deleted && <span className="msg-time">{t('edited')}</span>}
         </div>
-        {!deleted && !m.sending && !m.failed && !menu && (
-          <button type="button" className="msg-quick" aria-label={t('reactToMessage')} title={t('reactToMessage')}
-            onClick={(e) => { e.stopPropagation(); setPick(!pick); }}>
-            <Icon name="smile" size={16} />
-          </button>
-        )}
-        {pick && !menu && (
-          <div className="msg-quick-pick" role="menu">
-            {reactSet.map(({ kind: key, emoji }) => (
-              <button key={key} className={myReact === key ? 'on' : ''} aria-label={reactionLabel(t, key)} onClick={() => { setPick(false); onReact(key); }}>
-                {emoji}
-              </button>
-            ))}
-            <button type="button" className="rx-more" aria-label={t('ep_more')} title={t('ep_more')} onClick={() => { setPick(false); setAllEmojis(true); }}>
-              <Icon name="plus" size={16} />
+        {usable && (
+          <span className="msg-hover">
+            <button type="button" aria-label={t('reactToMessage')} title={t('reactToMessage')} onClick={(e) => { e.stopPropagation(); openActions(); }}>
+              <Icon name="smile" size={16} />
             </button>
-          </div>
+            <button type="button" aria-label={t('reply')} title={t('reply')} onClick={(e) => { e.stopPropagation(); onAction('reply', m); }}>
+              <Icon name="reply" size={16} />
+            </button>
+          </span>
+        )}
+        {showTime && !deleted && <span className="msg-time-out">{time}</span>}
+        {actions && (
+          <MessageActions
+            at={actions} fromMe={fromMe} m={m} reactSet={reactSet} myReact={myReact} t={t}
+            onReact={(k) => { setActions(null); onReact(k); }}
+            onMore={() => { setActions(null); setAllEmojis(true); }}
+            onAction={(a) => { setActions(null); onAction(a, m); }}
+            onClose={() => setActions(null)}
+          />
         )}
         {allEmojis && (
           <EmojiPicker meId={meId} selected={myReact ? reactionEmoji(myReact) : null} onClose={closeAll}
@@ -854,27 +941,63 @@ function Message({ m: msg, fromMe, sender, showSender, showAvatar, first, last, 
             ))}
           </div>
         )}
-        {menu && (
-          <div className="msg-actions">
-            <div className="msg-react-pick">
-              {reactSet.map(({ kind: key, emoji }) => (
-                <button key={key} className={myReact === key ? 'on' : ''} aria-label={reactionLabel(t, key)} onClick={() => { setMenu(false); onReact(key); }}>
-                  {emoji}
-                </button>
-              ))}
-              <button type="button" className="rx-more" aria-label={t('ep_more')} title={t('ep_more')} onClick={() => { setMenu(false); setAllEmojis(true); }}>
-                <Icon name="plus" size={16} />
-              </button>
-            </div>
-            <button onClick={() => { setMenu(false); onAction('reply', m); }}>{t('reply')}</button>
-            {m.body && <button onClick={() => { setMenu(false); onAction('copy', m); }}>{t('copy')}</button>}
-            {fromMe && m.body && <button onClick={() => { setMenu(false); onAction('edit', m); }}>{t('edit')}</button>}
-            {fromMe && <button onClick={() => { setMenu(false); onAction('delete', m); }}>{t('delete')}</button>}
-            {!fromMe && <button onClick={() => { setMenu(false); onAction('report', m); }}>{t('report')}</button>}
-          </div>
-        )}
       </div>
     </div>
+  );
+}
+
+// Reactions and actions for a message, floating over the chat next to it (like Messenger):
+// the reactions above the message (below it if there's no room), the actions under them.
+function MessageActions({ at, fromMe, m, reactSet, myReact, t, onReact, onMore, onAction, onClose }) {
+  // the finger lifting after a long press can send a click: it mustn't close what just opened
+  const openedAt = useRef(Date.now());
+  const closeByTap = () => { if (Date.now() - openedAt.current > 450) onClose(); };
+  useEffect(() => {
+    const onKey = (e) => { if (e.key === 'Escape') onClose(); };
+    const onScroll = () => onClose();
+    window.addEventListener('keydown', onKey);
+    window.addEventListener('resize', onScroll);
+    return () => { window.removeEventListener('keydown', onKey); window.removeEventListener('resize', onScroll); };
+  }, [onClose]);
+  const items = [
+    ['reply', t('reply'), 'reply'],
+    m.body && ['copy', t('copy'), 'copy'],
+    fromMe && m.body && ['edit', t('edit'), 'edit'],
+    fromMe && ['delete', t('delete'), 'trash'],
+    !fromMe && ['report', t('report'), 'flag'],
+  ].filter(Boolean);
+  const vw = window.innerWidth;
+  const vh = window.innerHeight;
+  const W = Math.min(vw - 16, 320);
+  const H = 116; // reactions + actions
+  const left = Math.min(Math.max(8, fromMe ? at.right - W : at.left), vw - W - 8);
+  // above the message if it fits, else below it, else as high as needed to stay on screen
+  let top = at.top - H - 8;
+  if (top < 8) top = Math.min(at.bottom + 8, vh - H - 8);
+  return createPortal(
+    <div className="msg-sheet-back" onClick={closeByTap} onContextMenu={(e) => { e.preventDefault(); onClose(); }}>
+      <div className={`msg-sheet ${fromMe ? 'mine' : ''}`} style={{ left, top, width: W }} onClick={(e) => e.stopPropagation()} role="menu">
+        <div className="msg-sheet-reacts">
+          {reactSet.map(({ kind: key, emoji }) => (
+            <button key={key} className={myReact === key ? 'on' : ''} aria-label={reactionLabel(t, key)} onClick={() => onReact(key)}>
+              {emoji}
+            </button>
+          ))}
+          <button type="button" className="rx-more" aria-label={t('ep_more')} title={t('ep_more')} onClick={onMore}>
+            <Icon name="plus" size={18} />
+          </button>
+        </div>
+        <div className="msg-sheet-actions">
+          {items.map(([key, label, icon]) => (
+            <button key={key} className={key === 'delete' || key === 'report' ? 'danger' : ''} onClick={() => onAction(key)}>
+              <Icon name={icon} size={18} />
+              <span>{label}</span>
+            </button>
+          ))}
+        </div>
+      </div>
+    </div>,
+    document.body,
   );
 }
 

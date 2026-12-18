@@ -877,7 +877,8 @@ select.audience { appearance: none; -webkit-appearance: none; font: inherit; fon
 @media (max-width: 640px) {
   .topbar.in-chat { display: none; }
   .container.chat-page { padding-top: 0; }
-  .chat-page .chat { height: 100dvh; }
+  /* the space above the phone keyboard when it's open (set in Chat.jsx), else the whole screen */
+  .chat-page .chat { height: var(--chat-h, 100dvh); }
 }
 
 /* Profile: flat, like the app. Full-width cover (or a wash of the person's colour), big picture over it. */
@@ -1324,3 +1325,55 @@ a:focus-visible, button:focus-visible { outline: 2px solid var(--accent); outlin
 .skel-profile .skel { display: block; }
 .skel-cover { margin: -8px -16px 0; height: 150px; border-radius: 0; }
 .skel-profile-avatar { width: 88px; height: 88px; margin: -44px 0 6px 0; border: 4px solid var(--bg); box-sizing: content-box; }
+
+/* Chat: the messages scroll inside their own box (never the whole page) */
+.messages-wrap { flex: 1; min-height: 0; position: relative; display: flex; flex-direction: column; }
+.messages-wrap > .messages { display: block; overscroll-behavior: contain; -webkit-overflow-scrolling: touch; }
+.messages-inner { display: flex; flex-direction: column; gap: 2px; }
+.jump-newest {
+  position: absolute; right: 12px; bottom: 12px; width: 40px; height: 40px; border-radius: 50%;
+  display: grid; place-items: center; border: 1px solid var(--line); background: var(--card, var(--bg)); color: var(--text);
+  box-shadow: 0 4px 14px rgba(0,0,0,.14); cursor: pointer; animation: jump-in .18s ease-out;
+}
+.jump-newest:hover { transform: translateY(-1px); }
+@keyframes jump-in { from { opacity: 0; transform: translateY(8px) scale(.9); } to { opacity: 1; transform: none; } }
+@media (prefers-reduced-motion: reduce) { .jump-newest { animation: none; } }
+
+/* Chat messages: tap shows the time; press and hold (or right-click) for reactions and actions;
+   swipe right to reply. The bubble never changes size. */
+.bubble:active { transform: none; }
+.msg-row { position: relative; }
+.msg-col { transition: transform .22s cubic-bezier(.2,.9,.3,1.2); }
+.msg-row.is-picked .bubble { filter: brightness(.92); }
+.msg-time-out { font-size: 11px; color: var(--muted); margin: 3px 6px 0; animation: fade-in .15s ease-out; }
+@keyframes fade-in { from { opacity: 0; } to { opacity: 1; } }
+.swipe-reply { position: absolute; left: 6px; top: 50%; margin-top: -16px; width: 32px; height: 32px; border-radius: 50%;
+  display: grid; place-items: center; background: var(--soft); color: var(--ink); pointer-events: none; }
+.msg-hover { position: absolute; top: 50%; transform: translateY(-50%); right: -66px; display: flex; gap: 2px; opacity: 0; transition: opacity .12s; }
+.msg-row.mine .msg-hover { right: auto; left: -66px; flex-direction: row-reverse; }
+.msg-hover button { width: 30px; height: 30px; border-radius: 50%; border: 0; background: transparent; color: var(--muted); display: grid; place-items: center; cursor: pointer; }
+.msg-hover button:hover { background: var(--soft); color: var(--ink); }
+.msg-row:hover .msg-hover, .msg-hover:focus-within { opacity: 1; }
+@media (hover: none) {
+  .msg-hover { display: none; }
+  /* long press is ours (reactions), not the browser's text selection or menu */
+  .bubble { -webkit-user-select: none; user-select: none; -webkit-touch-callout: none; touch-action: pan-y; }
+}
+.msg-sheet-back { position: fixed; inset: 0; z-index: 900; background: rgba(0,0,0,.28); animation: fade-in .15s ease-out; }
+.msg-sheet { position: fixed; display: flex; flex-direction: column; gap: 6px; animation: sheet-pop .18s cubic-bezier(.2,.9,.3,1.15); transform-origin: left bottom; }
+.msg-sheet.mine { transform-origin: right bottom; }
+@keyframes sheet-pop { from { opacity: 0; transform: scale(.85); } to { opacity: 1; transform: none; } }
+.msg-sheet-reacts { display: flex; justify-content: space-between; align-items: center; background: var(--card, var(--bg)); border-radius: 999px; padding: 4px 6px; box-shadow: 0 6px 24px rgba(0,0,0,.22); }
+.msg-sheet-reacts button { border: 0; background: transparent; font-size: 26px; line-height: 1; width: 42px; height: 42px; border-radius: 50%; cursor: pointer; transition: transform .12s; display: grid; place-items: center; }
+.msg-sheet-reacts button:hover, .msg-sheet-reacts button:active { transform: scale(1.22); }
+.msg-sheet-reacts button.on { background: var(--soft); }
+.msg-sheet-reacts .rx-more { font-size: 0; background: var(--soft); color: var(--ink); width: 36px; height: 36px; }
+.msg-sheet-actions { display: flex; background: var(--card, var(--bg)); border-radius: 16px; padding: 4px; box-shadow: 0 6px 24px rgba(0,0,0,.22); }
+.msg-sheet-actions button { flex: 1; display: flex; flex-direction: column; align-items: center; gap: 3px; border: 0; background: transparent; color: var(--ink); font: inherit; font-size: 12px; padding: 8px 2px; border-radius: 12px; cursor: pointer; }
+.msg-sheet-actions button:hover, .msg-sheet-actions button:active { background: var(--soft); }
+.msg-sheet-actions button.danger { color: #e0245e; }
+@media (prefers-reduced-motion: reduce) { .msg-sheet, .msg-sheet-back, .msg-time-out { animation: none; } .msg-col { transition: none; } }
+.msg-sheet-reacts, .msg-sheet-actions { border: 1px solid var(--line); }
+@media (prefers-color-scheme: dark) { .msg-sheet-back { background: rgba(0,0,0,.5); } }
+:root[data-theme="dark"] .msg-sheet-back { background: rgba(0,0,0,.5); }
+:root[data-theme="light"] .msg-sheet-back { background: rgba(0,0,0,.28); }
