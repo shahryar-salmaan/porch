@@ -211,6 +211,10 @@ fun MainScreen() {
     val scope = rememberCoroutineScope()
 
     LaunchedEffect(Unit) { AppState.messages.collect { snackbar.showSnackbar(it) } }
+    // Came back from "Display over other apps" after allowing it: chat heads go on.
+    androidx.lifecycle.compose.LifecycleEventEffect(androidx.lifecycle.Lifecycle.Event.ON_RESUME) {
+        if (com.porch.app.ui.components.Setup.finishPending(context)) AppState.toast("Chat heads are on")
+    }
     LaunchedEffect(Unit) { AppState.quoteRequests.collect { nav.navigate(ComposeRoute(quoteOf = it)) } }
     LaunchedEffect(Unit) { AppState.composeRequests.collect { nav.navigate(ComposeRoute()) } }
 
@@ -219,7 +223,12 @@ fun MainScreen() {
     LaunchedEffect(AppState.me?.accountId) {
         PushTokens.register(context)
         val s = PorchApp.settings.current()
-        if (Build.VERSION.SDK_INT >= 33 && !Notifier.canNotify(context) && !s.askedNotifications && PushTokens.available(context)) askNotifications = true
+        // Notifications and chat heads: offered together, only while one is off (a few times at most).
+        kotlinx.coroutines.delay(1500)
+        if (com.porch.app.ui.components.Setup.shouldShow(context)) {
+            com.porch.app.ui.components.Setup.markShown(context)
+            askNotifications = true
+        }
         // Updates: check at most every 12 hours; quietly skip if the server can't be reached.
         UpdateChecker.schedule(context)
         if (System.currentTimeMillis() - s.lastUpdateCheck > 12 * 3600_000L) update = runCatching { UpdateChecker.check() }.getOrNull()
@@ -346,19 +355,10 @@ fun MainScreen() {
     }
 
     update?.let { u -> UpdateDialog(u, onDismiss = { update = null }) }
-    if (askNotifications) AlertDialog(
-        onDismissRequest = { askNotifications = false; scope.launch { PorchApp.settings.setAskedNotifications() } },
-        title = { Text("Turn on notifications?") },
-        text = { Text("Porch can tell you about new messages, friend requests and replies. You can choose exactly what in Settings.") },
-        confirmButton = {
-            Button(onClick = {
-                askNotifications = false
-                scope.launch { PorchApp.settings.setAskedNotifications() }
-                if (Build.VERSION.SDK_INT >= 33) permission.launch(Manifest.permission.POST_NOTIFICATIONS)
-            }) { Text("Turn on") }
-        },
-        dismissButton = { TextButton(onClick = { askNotifications = false; scope.launch { PorchApp.settings.setAskedNotifications() } }) { Text("Not now") } },
-    )
+    if (askNotifications) com.porch.app.ui.components.SetupSheet(onDismiss = {
+        askNotifications = false
+        scope.launch { PorchApp.settings.setAskedNotifications() }
+    })
 }
 
 /** A main tab's page: leaves room for the tab bar, which the page's own bars then don't add again. */

@@ -490,20 +490,16 @@ private fun NotificationsSection() {
         LifecycleEventEffect(Lifecycle.Event.ON_RESUME) {
             canDraw = com.porch.app.notify.ChatHeads.canDraw(context)
             // Came back from Android's settings after allowing it: switch on.
-            if (canDraw && context.getSharedPreferences("chat_heads", android.content.Context.MODE_PRIVATE).getBoolean("pending", false)) {
-                context.getSharedPreferences("chat_heads", android.content.Context.MODE_PRIVATE).edit().putBoolean("pending", false).apply()
-                com.porch.app.notify.ChatHeads.setEnabled(context, true); headsOn = true
-            }
+            if (com.porch.app.ui.components.Setup.finishPending(context)) headsOn = true
         }
         SwitchRow(
             "Floating chat heads",
             if (headsOn && !canDraw) "Needs \"Display over other apps\". Tap to allow it."
-            else "Porch's own round pictures over other apps. Tap one to chat in a small window. While this is on, Android bubbles are not used, so you never get both.",
+            else "Round pictures of your friends float over other apps when they message you. Tap one to chat in a small window; the Porch head opens all your chats.",
             headsOn && canDraw,
         ) { on ->
             if (on && !com.porch.app.notify.ChatHeads.canDraw(context)) {
-                context.getSharedPreferences("chat_heads", android.content.Context.MODE_PRIVATE).edit().putBoolean("pending", true).apply()
-                runCatching { context.startActivity(com.porch.app.notify.ChatHeads.permissionIntent(context)) }
+                com.porch.app.ui.components.Setup.askChatHeads(context)
             } else {
                 com.porch.app.notify.ChatHeads.setEnabled(context, on); headsOn = on
             }

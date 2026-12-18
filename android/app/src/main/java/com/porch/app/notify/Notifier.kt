@@ -122,9 +122,9 @@ object Notifier {
         }.getOrNull()
     }
 
-    private fun personIcon(context: Context, bitmap: Bitmap?): IconCompat =
-        if (bitmap != null) IconCompat.createWithAdaptiveBitmap(circleSafe(bitmap))
-        else IconCompat.createWithResource(context, R.mipmap.ic_launcher)
+    /** Their picture, or their initials when they have none (never the app logo). */
+    private fun personIcon(bitmap: Bitmap?, name: String): IconCompat =
+        IconCompat.createWithAdaptiveBitmap(bitmap?.let { circleSafe(it) } ?: Initials.adaptive(name))
 
     private fun circleSafe(b: Bitmap): Bitmap {
         // An adaptive icon is 108 units wide, and Android shows the middle 72 as the round bubble.
@@ -189,13 +189,13 @@ object Notifier {
             .setGroupConversation(chatKind == "group")
         lines.forEach { l ->
             val person = if (l.senderId == null) null else Person.Builder()
-                .setName(l.senderName).setKey(l.senderId).setIcon(personIcon(context, l.avatar)).build()
+                .setName(l.senderName).setKey(l.senderId).setIcon(personIcon(l.avatar, l.senderName)).build()
             style.addMessage(NotificationCompat.MessagingStyle.Message(l.text, l.time, person))
         }
         val lastOther = lines.lastOrNull { it.senderId != null }
         val shortcutId = "chat_$chatId"
         val uri = deepLink("c/$chatId")
-        val icon = personIcon(context, lastOther?.avatar)
+        val icon = personIcon(lastOther?.avatar, if (chatKind == "group") chatName else lastOther?.senderName ?: chatName)
 
         // A long-lived sharing shortcut: Android needs it for conversations and bubbles.
         val shortcut = ShortcutInfoCompat.Builder(context, shortcutId)
@@ -234,19 +234,6 @@ object Notifier {
             ),
         ).setSemanticAction(NotificationCompat.Action.SEMANTIC_ACTION_MARK_AS_READ).setShowsUserInterface(false).build()
 
-        // The bubble opens a small window with just this chat.
-        val bubbleIntent = PendingIntent.getActivity(
-            context, code + 2,
-            Intent(context, BubbleActivity::class.java).setAction(Intent.ACTION_VIEW).setData(uri),
-            PendingIntent.FLAG_UPDATE_CURRENT or PendingIntent.FLAG_MUTABLE,
-        )
-        val bubble = NotificationCompat.BubbleMetadata.Builder(bubbleIntent, icon)
-            // As tall as the phone allows: Android trims it to the space it has.
-            .setDesiredHeight(context.resources.configuration.screenHeightDp.coerceAtLeast(640))
-            .setSuppressNotification(false)
-            .setAutoExpandBubble(false)
-            .build()
-
         val n = NotificationCompat.Builder(context, CH_MESSAGES)
             .setSmallIcon(R.drawable.ic_stat_porch)
             .setColor(ContextCompat.getColor(context, R.color.porch_orange))
@@ -257,8 +244,7 @@ object Notifier {
             .setContentIntent(openIntent(context, uri, code + 3))
             .setAutoCancel(true)
             .setOnlyAlertOnce(isUpdate)
-            // Only one kind of floating chat at a time: Porch's own heads, or Android's bubbles.
-            .setBubbleMetadata(if (ChatHeads.active(context)) null else bubble)
+            // No Android bubbles: Porch's own chat heads do this, Messenger style.
             .addAction(reply)
             .addAction(markRead)
             .setWhen(lines.lastOrNull()?.time ?: System.currentTimeMillis())

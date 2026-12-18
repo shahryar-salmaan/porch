@@ -14,6 +14,7 @@ import androidx.compose.animation.fadeIn
 import androidx.compose.animation.fadeOut
 import androidx.compose.animation.slideInVertically
 import androidx.compose.animation.slideOutVertically
+import androidx.compose.animation.togetherWith
 import androidx.compose.foundation.background
 import androidx.compose.foundation.gestures.detectTapGestures
 import androidx.compose.foundation.gestures.detectVerticalDragGestures
@@ -56,25 +57,49 @@ import com.porch.app.ui.theme.PorchTheme
  * Opening a profile from here opens the full app.
  */
 open class BubbleActivity : ComponentActivity() {
+    companion object {
+        /** The "chat" id that means the chat list. */
+        const val LIST = "list"
+    }
+
+    /** The chat on screen, or [LIST] for the chat list (floating window only). */
+    protected var screen by androidx.compose.runtime.mutableStateOf<String?>(null)
+
     override fun onCreate(savedInstanceState: Bundle?) {
         super.onCreate(savedInstanceState)
         setUpWindow()
-        val chatId = intent?.data?.lastPathSegment
-        if (chatId == null) { finish(); return }
+        screen = intent?.data?.lastPathSegment
+        if (screen == null) { finish(); return }
         setContent {
             val settings by PorchApp.settings.flow.collectAsState(initial = DeviceSettings())
             val status by AppState.status.collectAsState()
             PorchTheme(settings.theme, settings.dynamicColor) {
                 Frame {
                     when (status) {
-                        is AppStatus.SignedIn -> ChatScreen(
-                            chatId = chatId,
-                            onBack = { close() },
-                            onOpenProfile = { u ->
-                                startActivity(android.content.Intent(android.content.Intent.ACTION_VIEW, android.net.Uri.parse("porch://u/$u"), this, MainActivity::class.java))
-                            },
-                            inBubble = inAndroidBubble,
-                        )
+                        is AppStatus.SignedIn -> {
+                            val current = screen
+                            androidx.compose.animation.AnimatedContent(
+                                targetState = current,
+                                transitionSpec = {
+                                    // into a chat: slides in from the right; back to the list: the reverse
+                                    val forward = targetState != LIST
+                                    (androidx.compose.animation.slideInHorizontally(tween(260, easing = EaseOutCubic)) { w -> if (forward) w / 4 else -w / 4 } + fadeIn(tween(200))) togetherWith
+                                        (androidx.compose.animation.slideOutHorizontally(tween(200)) { w -> if (forward) -w / 8 else w / 8 } + fadeOut(tween(140)))
+                                },
+                                label = "floating",
+                            ) { target ->
+                                if (target == LIST) com.porch.app.ui.chats.ChatsScreen(
+                                    onOpenChat = { openChat(it) },
+                                    onNewChat = { openApp("porch://chats") },
+                                ) else if (target != null) ChatScreen(
+                                    chatId = target,
+                                    onBack = { back() },
+                                    onOpenProfile = { u -> openApp("porch://u/$u") },
+                                    inBubble = inAndroidBubble,
+                                    onOpenPost = { id -> openApp("porch://p/$id") },
+                                )
+                            }
+                        }
                         AppStatus.SignedOut, AppStatus.NotConfigured -> finish()
                         else -> Loading()
                     }
@@ -83,10 +108,21 @@ open class BubbleActivity : ComponentActivity() {
         }
     }
 
-    // Another chat opened while this window is up: show that one instead.
+    private fun openApp(link: String) {
+        startActivity(android.content.Intent(android.content.Intent.ACTION_VIEW, android.net.Uri.parse(link), this, MainActivity::class.java))
+    }
+
+    /** Shows another chat in this window. */
+    protected open fun openChat(chatId: String) { screen = chatId }
+
+    /** Back from a chat. */
+    protected open fun back() = close()
+
+    // Another chat (or the list) opened while this window is up: show that instead.
     override fun onNewIntent(intent: android.content.Intent) {
         super.onNewIntent(intent)
-        if (intent.data != this.intent?.data) { setIntent(intent); recreate() }
+        setIntent(intent)
+        intent.data?.lastPathSegment?.let { openChat(it) }
     }
 
     /** True for Android's own bubble window (there the chat's notification must stay). */
@@ -113,8 +149,18 @@ class FloatingChatActivity : BubbleActivity() {
     override fun setUpWindow() {
         enableEdgeToEdge()
         onBackPressedDispatcher.addCallback(this, object : androidx.activity.OnBackPressedCallback(true) {
-            override fun handleOnBackPressed() = close()
+            override fun handleOnBackPressed() = back()
         })
+    }
+
+    // Like Messenger: back from a chat shows your chats; back from there closes the window.
+    override fun back() { if (screen != LIST) openChat(LIST) else close() }
+
+    override fun openChat(chatId: String) {
+        if (!shown.targetState) shown.targetState = true
+        screen = chatId
+        com.porch.app.notify.ChatHeadService.current?.chatShown(chatId)
+        if (chatId != LIST) com.porch.app.notify.Notifier.clearChat(this, chatId)
     }
 
     override fun close() {
@@ -127,7 +173,7 @@ class FloatingChatActivity : BubbleActivity() {
     // leaves (closed, home button, another app) they go back where they were.
     override fun onStart() {
         super.onStart()
-        intent?.data?.lastPathSegment?.let { com.porch.app.notify.ChatHeadService.current?.chatShown(it) }
+        screen?.let { com.porch.app.notify.ChatHeadService.current?.chatShown(it) }
         // Tapping this chat's head again puts the chat away.
         com.porch.app.notify.ChatHeadService.minimize = { runOnUiThread { close() } }
     }
