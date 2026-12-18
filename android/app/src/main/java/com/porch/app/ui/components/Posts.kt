@@ -284,6 +284,7 @@ fun PostCard(
     group: com.porch.app.data.Community? = null,
     canFollow: Boolean = false,
     onFollowed: () -> Unit = {},
+    canModerate: Boolean = false, // group admins and moderators, in their group
 ) {
     val me = AppState.me ?: return
     val scope = rememberCoroutineScope()
@@ -435,7 +436,11 @@ fun PostCard(
                         } else {
                             DropdownMenuItem(text = { Text("Report post") }, leadingIcon = { Icon(Icons.Outlined.Flag, null) },
                                 onClick = { menu = false; reporting = true })
-                            if (me.can("content.remove")) DropdownMenuItem(
+                            if (canModerate) DropdownMenuItem(
+                                text = { Text("Remove from group", color = MaterialTheme.colorScheme.error) },
+                                leadingIcon = { Icon(Icons.Outlined.Delete, null, tint = MaterialTheme.colorScheme.error) },
+                                onClick = { menu = false; confirmDelete = true })
+                            else if (me.can("content.remove")) DropdownMenuItem(
                                 text = { Text("Remove (staff)", color = MaterialTheme.colorScheme.error) },
                                 leadingIcon = { Icon(Icons.Outlined.Delete, null, tint = MaterialTheme.colorScheme.error) },
                                 onClick = { menu = false; staffRemove = true })

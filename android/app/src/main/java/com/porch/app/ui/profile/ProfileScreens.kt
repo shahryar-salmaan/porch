@@ -895,7 +895,8 @@ fun GroupScreen(slug: String, onBack: () -> Unit, onOpenProfile: (String) -> Uni
                     }
                     if (canSee) {
                         val model = viewModel(key = "group-${g.id}") { PostListModel(load = { before -> Repo.groupPosts(g.id, before) }, showGroups = false) }
-                        PostList(model, onOpenProfile, onOpenPost, "No posts yet", "Be the first to post in this group.", header = header)
+                        PostList(model, onOpenProfile, onOpenPost, "No posts yet", "Be the first to post in this group.", header = header,
+                            canModerate = membership?.role == "admin" || membership?.role == "moderator")
                     } else Column { header(); EmptyState(Icons.Outlined.Groups, "This group is private", "Join to see its posts.") }
                 }
             }

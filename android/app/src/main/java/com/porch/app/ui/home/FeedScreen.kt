@@ -224,6 +224,7 @@ fun PostList(
     emptyText: String,
     state: LazyListState = rememberLazyListState(),
     header: @Composable () -> Unit = {},
+    canModerate: Boolean = false,
 ) {
     val nearEnd by remember { derivedStateOf { state.layoutInfo.visibleItemsInfo.lastOrNull()?.index ?: 0 >= state.layoutInfo.totalItemsCount - 4 } }
     LaunchedEffect(nearEnd) { if (nearEnd) model.more() }
@@ -240,6 +241,7 @@ fun PostList(
                     p, onOpenProfile, onOpenPost, onChanged = { model.replace(p.id, it) }, modifier = Modifier.animateItem(),
                     group = p.communityId?.let { model.groups[it] },
                     canFollow = model.canFollow[p.authorId] == true,
+                    canModerate = canModerate,
                     onFollowed = { model.followed(p.authorId) },
                 )
             }
