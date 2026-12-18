@@ -254,7 +254,7 @@ class ChatHeadService : Service() {
         // little "pop" so a new message is noticed
         // Messenger style: the message shows in a little bubble by the stack, with a short sound
         // or buzz, instead of a pop-up banner (the notification waits quietly in the shade).
-        if (openId == null) intent.getStringExtra("preview")?.takeIf { it.isNotBlank() }?.let { showPreview(chatId, it) }
+        if (openId == null) intent.getStringExtra("preview")?.takeIf { it.isNotBlank() }?.let { showPreview(chatId, intent.getStringExtra("title"), it) }
         alert()
         val size = if (openId == null) 1f else 0.86f   // heads in the top row are a little smaller
         head.view.scaleX = 0.6f; head.view.scaleY = 0.6f
@@ -407,48 +407,173 @@ class ChatHeadService : Service() {
         }
     }
 
-    private var preview: TextView? = null
-    private val hidePreview = Runnable { removePreview() }
+    private var preview: PreviewBubble? = null
+    private val hidePreview = Runnable { dismissPreview() }
 
-    /** The newest message, in a speech bubble beside the stack for a few seconds. Tap it to open the chat. */
-    @SuppressLint("ClickableViewAccessibility")
-    private fun showPreview(chatId: String, text: String) {
-        removePreview()
+    /**
+     * The new message in a little speech bubble beside the stack, like Messenger: who it's
+     * from, then the message (two lines at most), with a tail pointing at the head. It pops
+     * out of the head, stays a few seconds (longer for longer messages), and a newer message
+     * replaces the words in place. Tap it to open the chat; swipe it sideways to dismiss it.
+     */
+    private fun showPreview(chatId: String, title: String?, text: String) {
         val w = resources.displayMetrics.widthPixels
         val onRight = stackX + dp(34) >= w / 2
-        val v = TextView(this).apply {
-            this.text = text
-            maxLines = 3
-            ellipsize = android.text.TextUtils.TruncateAt.END
-            textSize = 14.5f
-            setTextColor(Color.rgb(20, 20, 20))
-            maxWidth = (w * 0.62f).toInt()
-            setPadding(dp(14), dp(10), dp(14), dp(10))
-            background = GradientDrawable().apply { cornerRadius = dp(18).toFloat(); setColor(Color.WHITE) }
-            elevation = dp(6).toFloat()
-            setOnClickListener { removePreview(); openChat(chatId) }
+        val old = preview
+        if (old != null && old.chatId == chatId && old.onRight == onRight) {
+            // the same chat again: change the words, keep the bubble (no flicker)
+            old.set(title, text)
+            old.view.animate().cancel()
+            old.view.scaleX = 0.96f; old.view.scaleY = 0.96f
+            old.view.animate().scaleX(1f).scaleY(1f).setInterpolator(OvershootInterpolator(2.5f)).setDuration(220).start()
+            place(old)
+            holdPreview(text)
+            return
         }
+        removePreview()
+        val dark = (resources.configuration.uiMode and android.content.res.Configuration.UI_MODE_NIGHT_MASK) ==
+            android.content.res.Configuration.UI_MODE_NIGHT_YES
+        val bubble = PreviewBubble(chatId, onRight, dark)
+        val v = bubble.view
+        v.setOnClickListener { removePreview(); openChat(chatId) }
+        // swipe sideways to dismiss
+        var downX = 0f; var dragging = false
+        v.setOnTouchListener { _, e ->
+            when (e.actionMasked) {
+                MotionEvent.ACTION_DOWN -> { downX = e.rawX; dragging = false; main.removeCallbacks(hidePreview) }
+                MotionEvent.ACTION_MOVE -> {
+                    val dx = e.rawX - downX
+                    if (!dragging && kotlin.math.abs(dx) > ViewConfiguration.get(this).scaledTouchSlop) dragging = true
+                    if (dragging) { v.translationX = dx; v.alpha = (1f - kotlin.math.abs(dx) / dp(160)).coerceIn(0.2f, 1f) }
+                }
+                MotionEvent.ACTION_UP, MotionEvent.ACTION_CANCEL -> {
+                    if (dragging) {
+                        val dx = e.rawX - downX
+                        if (kotlin.math.abs(dx) > dp(70)) {
+                            v.animate().translationX(if (dx > 0) dp(300).toFloat() else -dp(300).toFloat()).alpha(0f).setDuration(160)
+                                .withEndAction { if (preview === bubble) removePreview() }.start()
+                        } else {
+                            v.animate().translationX(0f).alpha(1f).setDuration(180).start()
+                            main.postDelayed(hidePreview, 2500)
+                        }
+                        return@setOnTouchListener true
+                    }
+                    main.postDelayed(hidePreview, 2500)
+                }
+            }
+            dragging
+        }
+        bubble.set(title, text)
         val p = WindowManager.LayoutParams(
             WindowManager.LayoutParams.WRAP_CONTENT, WindowManager.LayoutParams.WRAP_CONTENT, overlayType,
-            WindowManager.LayoutParams.FLAG_NOT_FOCUSABLE, PixelFormat.TRANSLUCENT,
-        ).apply {
-            // beside the stack, on the side with room
-            gravity = Gravity.TOP or if (onRight) Gravity.END else Gravity.START
-            x = dp(76)
-            y = stackY + dp(10)
-        }
+            WindowManager.LayoutParams.FLAG_NOT_FOCUSABLE or WindowManager.LayoutParams.FLAG_LAYOUT_NO_LIMITS, PixelFormat.TRANSLUCENT,
+        ).apply { gravity = Gravity.TOP or if (onRight) Gravity.END else Gravity.START }
+        bubble.params = p
+        place(bubble)
         if (runCatching { wm.addView(v, p) }.isFailure) return
-        preview = v
-        v.alpha = 0f; v.translationX = if (onRight) dp(12).toFloat() else -dp(12).toFloat()
-        v.animate().alpha(1f).translationX(0f).setDuration(180).start()
+        preview = bubble
+        // pops out of the head
+        v.alpha = 0f; v.scaleX = 0.4f; v.scaleY = 0.4f
+        v.post {
+            v.pivotX = if (onRight) v.width.toFloat() else 0f
+            v.pivotY = v.height / 2f
+            v.animate().alpha(1f).scaleX(1f).scaleY(1f).setInterpolator(OvershootInterpolator(1.6f)).setDuration(260).start()
+        }
+        holdPreview(text)
+    }
+
+    /** Beside the head, its middle level with the head's middle. */
+    private fun place(b: PreviewBubble) {
+        val w = resources.displayMetrics.widthPixels
+        val maxW = (w * 0.68f).toInt().coerceAtMost(dp(300))
+        b.view.measure(View.MeasureSpec.makeMeasureSpec(maxW, View.MeasureSpec.AT_MOST), View.MeasureSpec.UNSPECIFIED)
+        val p = b.params ?: return
+        val gap = dp(4)
+        p.x = if (b.onRight) (w - stackX) + gap else stackX + dp(68) + gap
+        p.y = (stackY + dp(34) - b.view.measuredHeight / 2).coerceAtLeast(statusBarHeight())
+        if (b.view.isAttachedToWindow) runCatching { wm.updateViewLayout(b.view, p) }
+    }
+
+    /** How long it stays: a little longer for a longer message. */
+    private fun holdPreview(text: String) {
         main.removeCallbacks(hidePreview)
-        main.postDelayed(hidePreview, 4500)
+        main.postDelayed(hidePreview, (3500L + text.length * 45L).coerceAtMost(7000L))
+    }
+
+    /** Goes back into the head. */
+    private fun dismissPreview() {
+        val b = preview ?: return
+        b.view.animate().alpha(0f).scaleX(0.6f).scaleY(0.6f).setDuration(160)
+            .withEndAction { if (preview === b) removePreview() }.start()
     }
 
     private fun removePreview() {
         main.removeCallbacks(hidePreview)
-        preview?.let { runCatching { wm.removeView(it) } }
+        preview?.let { runCatching { wm.removeView(it.view) } }
         preview = null
+    }
+
+    /** The preview's look: a rounded bubble with a small tail toward the head. */
+    private inner class PreviewBubble(val chatId: String, val onRight: Boolean, dark: Boolean) {
+        var params: WindowManager.LayoutParams? = null
+        private val name = TextView(this@ChatHeadService).apply {
+            textSize = 12.5f
+            setTypeface(typeface, android.graphics.Typeface.BOLD)
+            setTextColor(if (dark) Color.rgb(176, 176, 176) else Color.rgb(101, 103, 107))
+            maxLines = 1
+            ellipsize = android.text.TextUtils.TruncateAt.END
+        }
+        private val body = TextView(this@ChatHeadService).apply {
+            textSize = 15f
+            setTextColor(if (dark) Color.rgb(240, 240, 240) else Color.rgb(20, 20, 20))
+            maxLines = 2
+            ellipsize = android.text.TextUtils.TruncateAt.END
+            setLineSpacing(0f, 1.08f)
+        }
+        val view = android.widget.LinearLayout(this@ChatHeadService).apply {
+            orientation = android.widget.LinearLayout.VERTICAL
+            val tail = dp(7)
+            setPadding(dp(14) + if (onRight) 0 else tail, dp(9), dp(14) + if (onRight) tail else 0, dp(10))
+            background = TailBubble(if (dark) Color.rgb(38, 38, 40) else Color.WHITE, dp(18).toFloat(), tail.toFloat(), onRight,
+                if (dark) Color.argb(40, 255, 255, 255) else 0)
+            elevation = dp(8).toFloat()
+            outlineProvider = android.view.ViewOutlineProvider.BACKGROUND
+            addView(name); addView(body)
+        }
+        fun set(title: String?, text: String) {
+            name.text = title.orEmpty(); name.visibility = if (title.isNullOrBlank()) View.GONE else View.VISIBLE
+            body.text = text
+        }
+    }
+
+    /** Rounded rectangle with a little tail on one side, at the middle (pointing at the head). */
+    private class TailBubble(color: Int, private val r: Float, private val tail: Float, private val right: Boolean, stroke: Int) :
+        android.graphics.drawable.Drawable() {
+        private val fill = Paint(Paint.ANTI_ALIAS_FLAG).apply { this.color = color }
+        private val edge = Paint(Paint.ANTI_ALIAS_FLAG).apply { this.color = stroke; style = Paint.Style.STROKE; strokeWidth = 1.5f }
+        private val path = android.graphics.Path()
+        override fun onBoundsChange(b: android.graphics.Rect) {
+            path.reset()
+            val l = b.left + if (right) 0f else tail
+            val rr = b.right - if (right) tail else 0f
+            path.addRoundRect(l, b.top.toFloat(), rr, b.bottom.toFloat(), r, r, android.graphics.Path.Direction.CW)
+            val cy = b.exactCenterY()
+            val t = android.graphics.Path()
+            if (right) { t.moveTo(rr - 2, cy - tail); t.lineTo(b.right.toFloat(), cy); t.lineTo(rr - 2, cy + tail) }
+            else { t.moveTo(l + 2, cy - tail); t.lineTo(b.left.toFloat(), cy); t.lineTo(l + 2, cy + tail) }
+            t.close()
+            path.op(t, android.graphics.Path.Op.UNION)
+        }
+        override fun draw(c: Canvas) { c.drawPath(path, fill); if (edge.color != 0) c.drawPath(path, edge) }
+        override fun getOutline(o: android.graphics.Outline) {
+            // the shadow follows the rounded part
+            val b = bounds
+            o.setRoundRect((b.left + if (right) 0f else tail).toInt(), b.top, (b.right - if (right) tail else 0f).toInt(), b.bottom, r)
+        }
+        override fun setAlpha(a: Int) { fill.alpha = a }
+        override fun setColorFilter(f: android.graphics.ColorFilter?) { fill.colorFilter = f }
+        @Deprecated("Deprecated in Java")
+        override fun getOpacity() = PixelFormat.TRANSLUCENT
     }
 
     /** A short sound or buzz, as the phone's ring mode says; silent in Do Not Disturb. */
