@@ -464,6 +464,13 @@ function ProfileMenu({ profile, isMe, blocked, friends, onUnfriend, onBlock }) {
           {!isMe && friends && <button onClick={() => { setOpen(false); onUnfriend(); }}><Icon name="friends" size={18} /> {t('unfriend')}</button>}
           {!isMe && <button onClick={report}><Icon name="flag" size={18} /> {t('reportProfile')}</button>}
           {!isMe && <button className="danger-text" onClick={() => { setOpen(false); onBlock(); }}><Icon name="close" size={18} /> {blocked ? t('unblock') : t('block')}</button>}
+          {isMe && <a href="#/download" onClick={() => setOpen(false)}><Icon name="download" size={18} /> {t('getAndroidApp')}</a>}
+          {isMe && (
+            <button onClick={async () => {
+              setOpen(false);
+              if (await ask(t('signOutConfirm'), { danger: false, confirm: t('signOut') })) supabase.auth.signOut();
+            }}><Icon name="logout" size={18} /> {t('signOut')}</button>
+          )}
         </div>
       )}
     </div>

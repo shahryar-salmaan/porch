@@ -9,14 +9,20 @@ import { Icon } from './Icons.jsx';
 
 const isAndroid = () => /Android/i.test(navigator.userAgent);
 
+// Always the newest app (the build uploads a copy named Porch.apk).
+export const directApkUrl = () => `https://github.com/${APP.releasesRepo}/releases/latest/download/Porch.apk`;
+
 export async function latestRelease() {
   if (!APP.releasesRepo) return null;
   const res = await fetch(`https://api.github.com/repos/${APP.releasesRepo}/releases/latest`, {
     headers: { Accept: 'application/vnd.github+json' },
   });
-  if (!res.ok) throw new Error(`release ${res.status}`);
+  if (res.status === 404) return null; // nothing published yet
+  // GitHub's API allows 60 lookups an hour per network. If it says no, still
+  // offer the newest app through a link that needs no lookup.
+  if (!res.ok) return { url: directApkUrl() };
   const r = await res.json();
-  const apk = (r.assets || []).find((a) => a.name.endsWith('.apk'));
+  const apk = (r.assets || []).find((a) => a.name === 'Porch.apk') || (r.assets || []).find((a) => a.name.endsWith('.apk'));
   if (!apk) return null;
   return {
     version: (r.name || r.tag_name || '').replace(/^Porch\s*/, ''),
@@ -31,7 +37,7 @@ export default function Download({ signedIn }) {
   const t = useT();
   const [rel, setRel] = useState(undefined); // undefined = loading, null = none
   useEffect(() => {
-    latestRelease().then(setRel, () => setRel(null));
+    latestRelease().then(setRel, () => setRel(APP.releasesRepo ? { url: directApkUrl() } : null));
   }, []);
   const mb = rel?.size ? (rel.size / 1048576).toFixed(1) : null;
 
@@ -54,9 +60,9 @@ export default function Download({ signedIn }) {
             <a className="btn primary download-btn" href={rel.url}>
               <Icon name="download" size={20} /> {t('dl_button')}
             </a>
-            <p className="muted small">
+            {rel.version && <p className="muted small">
               {t('dl_version', { v: rel.version })}{mb ? ` · ${mb} MB` : ''}{rel.date ? ` · ${t.date(rel.date)}` : ''}
-            </p>
+            </p>}
             {!isAndroid() && <p className="download-note small">{t('dl_notAndroid', { url: `${window.location.origin}/#/download` })}</p>}
           </>
         )}

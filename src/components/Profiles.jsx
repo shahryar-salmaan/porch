@@ -131,6 +131,15 @@ export function ProfileMenu() {
               </button>
             ))}
           <a href="#/settings/profile" onClick={() => setOpen(false)}>{t('manageProfiles')}</a>
+          <a href="#/download" onClick={() => setOpen(false)} className="menu-icon-row menu-sep">
+            <Icon name="download" size={18} /> {t('getAndroidApp')}
+          </a>
+          <button className="menu-icon-row" onClick={async () => {
+            setOpen(false);
+            if (await ask(t('signOutConfirm'), { danger: false, confirm: t('signOut') })) supabase.auth.signOut();
+          }}>
+            <Icon name="logout" size={18} /> {t('signOut')}
+          </button>
         </div>
       )}
     </div>

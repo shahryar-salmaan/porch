@@ -197,6 +197,8 @@ const en = {
   noBlocked: "You haven't blocked anyone.",
   account: 'Account',
   signOut: 'Sign out',
+  signOutConfirm: 'Sign out of Porch on this device?',
+  getAndroidApp: 'Get the Android app',
   deleteAccount: 'Delete my account',
   deletePrompt: 'This permanently deletes your account, all your profiles, posts, photos, comments and likes. Type DELETE to confirm.',
 

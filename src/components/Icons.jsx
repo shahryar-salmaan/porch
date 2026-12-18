@@ -85,6 +85,7 @@ const icons = {
   clock: Clock,
   tag: Tag,
   leave: LogOut,
+  logout: LogOut,
   addPerson: UserPlus,
 };
 
