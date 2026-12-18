@@ -552,7 +552,15 @@ fun EditProfileScreen(onBack: () -> Unit) {
     var busy by remember { mutableStateOf(false) }
     var error by remember { mutableStateOf<String?>(null) }
     val scope = rememberCoroutineScope()
-    val pickAvatar = rememberLauncherForActivityResult(ActivityResultContracts.PickVisualMedia()) { if (it != null) { avatar = it; removeAvatar = false } }
+    // a new picture is positioned in the circle first (GIFs stay as they are so they keep moving)
+    var cropping by remember { mutableStateOf<Uri?>(null) }
+    val pickAvatar = rememberLauncherForActivityResult(ActivityResultContracts.PickVisualMedia()) {
+        if (it == null) return@rememberLauncherForActivityResult
+        if (com.porch.app.ui.components.isGif(context, it)) { avatar = it; removeAvatar = false } else cropping = it
+    }
+    cropping?.let { u ->
+        com.porch.app.ui.components.PhotoCropDialog(u, onDone = { avatar = it; removeAvatar = false; cropping = null }, onCancel = { cropping = null })
+    }
     val pickCover = rememberLauncherForActivityResult(ActivityResultContracts.PickVisualMedia()) { if (it != null) { cover = it; removeCover = false } }
     val image = PickVisualMediaRequest(ActivityResultContracts.PickVisualMedia.ImageOnly)
 

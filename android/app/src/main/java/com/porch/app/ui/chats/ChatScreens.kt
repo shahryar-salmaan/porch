@@ -329,7 +329,14 @@ fun ChatScreen(chatId: String, onBack: () -> Unit, onOpenProfile: (String) -> Un
                 .onFailure { AppState.toast(Errors.message(it)) }
         }
     }
-    val pickGroupPhoto = rememberLauncherForActivityResult(ActivityResultContracts.PickVisualMedia()) { if (it != null) setGroupPhoto(it) }
+    var croppingGroup by remember { mutableStateOf<Uri?>(null) }
+    val pickGroupPhoto = rememberLauncherForActivityResult(ActivityResultContracts.PickVisualMedia()) {
+        if (it == null) return@rememberLauncherForActivityResult
+        if (com.porch.app.ui.components.isGif(context, it)) setGroupPhoto(it) else croppingGroup = it
+    }
+    croppingGroup?.let { u ->
+        com.porch.app.ui.components.PhotoCropDialog(u, onDone = { croppingGroup = null; setGroupPhoto(it) }, onCancel = { croppingGroup = null })
+    }
     val recorder = remember { VoiceRecorder(context) }
     var recording by remember { mutableStateOf(false) }
     var recordMs by remember { mutableStateOf(0L) }

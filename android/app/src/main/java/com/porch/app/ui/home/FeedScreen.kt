@@ -1073,8 +1073,8 @@ private fun AddPhotoCard() {
     var later by remember(me.id) { mutableStateOf(prefs.getBoolean(me.id, false)) }
     var busy by remember { mutableStateOf(false) }
     val scope = rememberCoroutineScope()
-    val pick = rememberLauncherForActivityResult(ActivityResultContracts.PickVisualMedia()) { uri ->
-        if (uri == null) return@rememberLauncherForActivityResult
+    var cropping by remember { mutableStateOf<android.net.Uri?>(null) }
+    fun upload(uri: android.net.Uri) {
         busy = true
         scope.launch {
             attempt {
@@ -1085,6 +1085,14 @@ private fun AddPhotoCard() {
                 .onFailure { AppState.toast(Errors.message(it)) }
             busy = false
         }
+    }
+    val pick = rememberLauncherForActivityResult(ActivityResultContracts.PickVisualMedia()) { uri ->
+        if (uri == null) return@rememberLauncherForActivityResult
+        // position it in the circle first (GIFs stay as they are so they keep moving)
+        if (com.porch.app.ui.components.isGif(context, uri)) upload(uri) else cropping = uri
+    }
+    cropping?.let { u ->
+        com.porch.app.ui.components.PhotoCropDialog(u, onDone = { cropping = null; upload(it) }, onCancel = { cropping = null })
     }
     val p = me.active
     if (p.avatarUrl != null || p.isPage || p.isBot || later) return
