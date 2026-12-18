@@ -17,7 +17,7 @@ import { BadgeTools, ReachTool, RestrictTools } from './StaffTools.jsx';
 
 export default function Profile({ username }) {
   const [friendBusy, setFriendBusy] = useState(false);
-  const { me, rel, refreshRel, version, isAdmin, can } = useApp();
+  const { me, rel, refreshRel, version, isAdmin, can, profiles } = useApp();
   const staffTools = isAdmin || can('users.restrict') || can('content.boost') || can('badges.manage');
   const t = useT();
   const [profile, setProfile] = useState(undefined);
@@ -55,6 +55,8 @@ export default function Profile({ username }) {
   if (profile === null) return <p className="muted center">{t('noUser')}</p>;
 
   const isMe = profile.id === me.id;
+  // Another profile or page of yours: you switch to it to edit it (never edit the wrong one).
+  const mineOther = !isMe && Boolean(profiles?.some((x) => x.id === profile.id));
   const relation = relationTo(rel, profile.id);
 
   // One friend action at a time: the buttons are disabled until it finishes,
@@ -143,6 +145,16 @@ export default function Profile({ username }) {
           <p className="small muted joined-line"><Icon name="clock" size={15} /> {t('joined', { date: t.date(profile.created_at) })}</p>
 
           <div className="row wrap profile-actions">
+            {mineOther && (
+              <button className="btn primary" onClick={async () => {
+                // stay on this page after switching, ready to edit it
+                const { error } = await supabase.rpc('set_active_profile', { p: profile.id });
+                if (error) return showError(error);
+                window.location.reload();
+              }}>
+                {profile.is_page ? t('switchToPage') : t('switchToProfile')}
+              </button>
+            )}
             {isMe && (
               <button className="btn" onClick={() => { setEditing(true); window.scrollTo(0, 0); }}>
                 {editing ? t('closeEditor') : t('editProfile')}
@@ -151,27 +163,27 @@ export default function Profile({ username }) {
             {isMe && !profile.verified && !profile.is_bot && (
               <a className="btn" href="#/settings/verification"><Icon name="verified" size={18} /> {t('getVerified')}</a>
             )}
-            {!isMe && !blocked && (
+            {!isMe && !mineOther && !blocked && (
               <button className="btn primary" onClick={startChat}>{t('message')}</button>
             )}
-            {!isMe && !blocked && relation !== 'friends' && (
+            {!isMe && !mineOther && !blocked && relation !== 'friends' && (
               <button className={`btn ${following || counts.requested ? '' : 'primary'}`} onClick={toggleFollow}>
                 {counts.requested ? t('requestedBtn') : following ? t('followingBtn') : t('follow')}
               </button>
             )}
-            {!isMe && !blocked && !profile.is_bot && !profile.is_page && !me.is_page && relation === 'none' && (
+            {!isMe && !mineOther && !blocked && !profile.is_bot && !profile.is_page && !me.is_page && relation === 'none' && (
               <button className="btn primary" disabled={friendBusy} onClick={() => act(() => sendRequest(me.id, profile.id))}>{t('addFriend')}</button>
             )}
-            {!isMe && relation === 'sent' && (
+            {!isMe && !mineOther && relation === 'sent' && (
               <button className="btn" disabled={friendBusy} onClick={() => act(() => removeFriendship(me.id, profile.id))}>{t('cancelRequest')}</button>
             )}
-            {!isMe && relation === 'received' && (
+            {!isMe && !mineOther && relation === 'received' && (
               <>
                 <button className="btn primary" disabled={friendBusy} onClick={() => act(() => acceptRequest(me.id, profile.id))}>{t('acceptRequest')}</button>
                 <button className="btn" disabled={friendBusy} onClick={() => act(() => declineRequest(me.id, profile.id))}>{t('decline')}</button>
               </>
             )}
-            {!isMe && relation === 'friends' && (
+            {!isMe && !mineOther && relation === 'friends' && (
               <span className="btn static"><Icon name="friends" size={18} /> {t('friendsWord')}</span>
             )}
             <ProfileMenu

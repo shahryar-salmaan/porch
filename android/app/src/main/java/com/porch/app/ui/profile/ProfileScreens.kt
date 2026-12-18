@@ -399,7 +399,12 @@ fun ProfileScreen(
                                 if (!isMe && mutuals.isNotEmpty()) MutualLine(mutuals, onOpenProfile)
                                 Row(Modifier.fillMaxWidth().padding(bottom = Space.md), horizontalArrangement = Arrangement.spacedBy(Space.sm)) {
                                     val w = Modifier.weight(1f)
-                                    if (isMe) {
+                                    if (isMe && p.id != me.id) {
+                                        // Another profile or page of yours: switch to it first, then edit it there.
+                                        ProfileButton(if (p.isPage) "Switch to this page" else "Switch to this profile",
+                                            { AppState.switchProfile(p.id) }, w, primary = true)
+                                        ProfileButton("Share", { shareProfile(context, p) }, w)
+                                    } else if (isMe) {
                                         ProfileButton("Edit profile", onEditProfile, w)
                                         ProfileButton("Share profile", { shareProfile(context, p) }, w)
                                     } else if (blocked) {
@@ -427,10 +432,10 @@ fun ProfileScreen(
                                         if (!p.isPage) ProfileButton("Message", { act { onOpenChat(Repo.startDirectChat(p.id)) } }, w, enabled = !busy)
                                     }
                                 }
-                                if (isMe && p.verified == null) {
+                                if (isMe && p.id == me.id && p.verified == null) {
                                     ProfileButton("Get verified", { onOpenSettings("verification") }, Modifier.fillMaxWidth().padding(bottom = Space.md), icon = Icons.Outlined.Verified)
                                 }
-                                if (isMe) ComposePrompt()
+                                if (p.id == me.id) ComposePrompt()
                             })
                         })
                 }

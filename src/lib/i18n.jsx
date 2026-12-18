@@ -232,6 +232,8 @@ const en = {
   group: 'Group',
   groupChat: 'Group chat',
   getAndroidApp: 'Get the Android app',
+  switchToPage: 'Switch to this page',
+  switchToProfile: 'Switch to this profile',
   deleteAccount: 'Delete my account',
   deletePrompt: 'This permanently deletes your account, all your profiles, posts, photos, comments and likes. Type DELETE to confirm.',
 
