@@ -387,6 +387,9 @@ function ReactionsList({ postId, onClose }) {
   );
 }
 
+const COMMENT_COLS = 'id, body, created_at, author_id, author:profiles!comments_author_id_fkey(id, username, display_name, avatar_url, is_bot, verified)';
+const SHOWN_REPLIES = 2;
+
 function Comments({ postId, postAuthor, onChanged }) {
   const { me, version, can } = useApp();
   const t = useT();
@@ -396,15 +399,28 @@ function Comments({ postId, postAuthor, onChanged }) {
   // comments you just wrote: shown at once, faded while saving, with Retry if it failed
   const [pending, setPending] = useState([]);
   const [editing, setEditing] = useState(null);
+  // the comment you are answering (replies sit under the first comment of the thread)
+  const [replyTo, setReplyTo] = useState(null);
+  const [openThreads, setOpenThreads] = useState(() => new Set());
+  // comment id -> [{ profile_id, emoji }]
+  const [reactions, setReactions] = useState({});
+  const inputRef = useRef(null);
 
   const load = useCallback(async () => {
-    const cols = 'id, body, created_at, author_id, author:profiles!comments_author_id_fkey(id, username, display_name, avatar_url, is_bot, verified)';
-    let { data, error } = await supabase.from('comments').select(`${cols}, edited_at`).eq('post_id', postId).order('created_at', { ascending: true });
-    // before database update 008 there is no "edited_at"
-    if (error && /edited_at/.test(error.message)) ({ data } = await supabase.from('comments').select(cols).eq('post_id', postId).order('created_at', { ascending: true }));
+    const q = (cols) => supabase.from('comments').select(cols).eq('post_id', postId).order('created_at', { ascending: true });
+    let { data, error } = await q(`${COMMENT_COLS}, edited_at, reply_to`);
+    // older databases: no "reply_to" (update 015) or no "edited_at" (update 008)
+    if (error && /reply_to/.test(error.message)) ({ data, error } = await q(`${COMMENT_COLS}, edited_at`));
+    if (error && /edited_at/.test(error.message)) ({ data } = await q(COMMENT_COLS));
     const rows = (data || []).filter((c) => c.author);
     setItems(rows);
     setBadges(await fetchBadges(rows.map((c) => c.author_id)));
+    if (rows.length) {
+      const { data: rs } = await supabase.from('comment_reactions').select('comment_id, profile_id, emoji').in('comment_id', rows.map((c) => c.id));
+      const map = {};
+      for (const r of rs || []) (map[r.comment_id] ||= []).push(r);
+      setReactions(map);
+    }
   }, [postId]);
 
   useEffect(() => {
@@ -413,7 +429,10 @@ function Comments({ postId, postAuthor, onChanged }) {
 
   async function save(c) {
     setPending((list) => list.map((x) => (x.id === c.id ? { ...x, failed: false } : x)));
-    const { error } = await supabase.from('comments').insert({ post_id: postId, author_id: me.id, body: c.body });
+    const row = { post_id: postId, author_id: me.id, body: c.body };
+    let { error } = await supabase.from('comments').insert(c.reply_to ? { ...row, reply_to: c.reply_to } : row);
+    // database without update 015: post it as a normal comment
+    if (error && c.reply_to && /reply_to/.test(error.message)) ({ error } = await supabase.from('comments').insert(row));
     if (error) {
       setPending((list) => list.map((x) => (x.id === c.id ? { ...x, failed: true } : x)));
       return;
@@ -438,14 +457,49 @@ function Comments({ postId, postAuthor, onChanged }) {
       if (error || !data?.length) { setItems(before); showError(error || new Error('not saved'), error ? null : t('needUpdate008')); }
       return;
     }
-    const c = { id: `tmp${Date.now()}`, body, created_at: new Date().toISOString(), author_id: me.id, author: me, pending: true };
+    const root = replyTo ? (replyTo.reply_to || replyTo.id) : null;
+    const c = { id: `tmp${Date.now()}`, body, created_at: new Date().toISOString(), author_id: me.id, author: me, pending: true, reply_to: root };
+    if (root) setOpenThreads((s) => new Set(s).add(root));
+    setReplyTo(null);
     setPending((list) => [...list, c]);
     save(c);
   }
 
   function startEdit(c) {
+    setReplyTo(null);
     setEditing(c.id);
     setText(c.body);
+    inputRef.current?.focus();
+  }
+
+  function startReply(c) {
+    setEditing(null);
+    setReplyTo(c);
+    // answering a reply: start with their @name, like Facebook
+    if (c.reply_to && c.author_id !== me.id && c.author?.username) setText(`@${c.author.username} `);
+    inputRef.current?.focus();
+  }
+
+  async function react(c, emoji) {
+    const list = reactions[c.id] || [];
+    const mine = list.find((r) => r.profile_id === me.id);
+    const next = mine?.emoji === emoji ? null : emoji;
+    const before = reactions;
+    const others = list.filter((r) => r.profile_id !== me.id);
+    setReactions({ ...reactions, [c.id]: next ? [...others, { comment_id: c.id, profile_id: me.id, emoji: next }] : others });
+    let error;
+    if (!next) {
+      ({ error } = await supabase.from('comment_reactions').delete().eq('comment_id', c.id).eq('profile_id', me.id));
+    } else {
+      // change it if it is there, otherwise add it (the database only lets the emoji change)
+      const { data, error: e1 } = await supabase.from('comment_reactions').update({ emoji: next }).eq('comment_id', c.id).eq('profile_id', me.id).select('comment_id');
+      error = e1;
+      if (!error && !data?.length) ({ error } = await supabase.from('comment_reactions').insert({ comment_id: c.id, profile_id: me.id, emoji: next }));
+    }
+    if (error) {
+      setReactions(before);
+      showError(error, /comment_reactions/.test(error.message || '') ? t('needUpdate015') : null);
+    }
   }
 
   async function remove(id) {
@@ -453,7 +507,8 @@ function Comments({ postId, postAuthor, onChanged }) {
     const c = items?.find((x) => x.id === id);
     const own = c?.author_id === me.id || postAuthor === me.id;
     const before = items;
-    setItems((list) => list.filter((x) => x.id !== id));
+    // replies go with the comment they answer
+    setItems((list) => list.filter((x) => x.id !== id && x.reply_to !== id));
     const { error } = !own && can('content.remove')
       ? await supabase.rpc('mod_remove_comment', { p_comment: id })
       : await supabase.from('comments').delete().eq('id', id);
@@ -461,55 +516,148 @@ function Comments({ postId, postAuthor, onChanged }) {
     onChanged();
   }
 
+  const all = [...(items || []), ...pending];
+  const ids = new Set(all.map((c) => c.id));
+  const tops = all.filter((c) => !c.reply_to || !ids.has(c.reply_to));
+  const repliesOf = {};
+  for (const c of all) if (c.reply_to && ids.has(c.reply_to)) (repliesOf[c.reply_to] ||= []).push(c);
+
+  const row = (c, isReply) => (
+    <CommentRow
+      key={c.id}
+      c={c}
+      isReply={isReply}
+      badges={badges[c.author_id]}
+      reactions={reactions[c.id] || []}
+      canDelete={c.author_id === me.id || postAuthor === me.id || can('content.remove')}
+      onReact={(e) => react(c, e)}
+      onReply={() => startReply(c)}
+      onEdit={() => startEdit(c)}
+      onDelete={() => remove(c.id)}
+      onRetry={() => save(c)}
+      onDrop={() => setPending((l) => l.filter((x) => x.id !== c.id))}
+    />
+  );
+
   return (
     <div className="comments">
       {items === null && <p className="muted small">{t('loading')}</p>}
-      {[...(items || []), ...pending].map((c) => (
-        <div key={c.id} className={`comment ${c.pending && !c.failed ? 'is-pending' : ''}`}>
-          <ProfileLink profile={c.author}>
-            <Avatar profile={c.author} size={28} />
-          </ProfileLink>
-          <div className="grow">
-            <ProfileLink profile={c.author}>
-              <strong className="small">{c.author.display_name}</strong>
-            </ProfileLink>
-            <NameBadges profile={c.author} />
-            <BadgeIcons badges={badges[c.author_id]} />
-            {!c.failed && <span className="muted small"> · {c.pending ? t('posting') : t.ago(c.created_at)}{c.edited_at ? ` · ${t('edited')}` : ''}</span>}
-            <p className="comment-body"><MentionText text={c.body} /></p>
-            {c.failed && (
-              <p className="comment-failed small">
-                <Icon name="info" size={14} /> {t('notPosted')}
-                <button type="button" className="link-btn" onClick={() => save(c)}>{t('retry')}</button>
-                <button type="button" className="link-btn muted" onClick={() => setPending((l) => l.filter((x) => x.id !== c.id))}>{t('remove')}</button>
-              </p>
+      {tops.map((c) => {
+        const replies = repliesOf[c.id] || [];
+        const open = openThreads.has(c.id);
+        const shown = open ? replies : replies.slice(0, SHOWN_REPLIES);
+        return (
+          <Fragment key={c.id}>
+            {row(c, false)}
+            {shown.map((r) => row(r, true))}
+            {replies.length > shown.length && (
+              <button type="button" className="link-btn small comment-more" onClick={() => setOpenThreads((s) => new Set(s).add(c.id))}>
+                {t('viewMoreReplies', { n: replies.length - shown.length })}
+              </button>
             )}
-            {!c.pending && c.author_id === me.id && (
-              <button type="button" className="link-btn muted small comment-edit" onClick={() => startEdit(c)}>{t('edit')}</button>
-            )}
-          </div>
-          {!c.pending && (c.author_id === me.id || postAuthor === me.id || can('content.remove')) && (
-            <button className="icon-btn small" aria-label={t('deleteComment')} onClick={() => remove(c.id)}><Icon name="close" size={16} /></button>
-          )}
-        </div>
-      ))}
+          </Fragment>
+        );
+      })}
       {editing && (
         <p className="comment-editing small muted">
           <Icon name="pen" size={14} /> {t('editingComment')}
           <button type="button" className="link-btn" onClick={() => { setEditing(null); setText(''); }}>{t('cancel')}</button>
         </p>
       )}
+      {replyTo && (
+        <p className="comment-editing small muted">
+          <Icon name="reply" size={14} /> {t('replyingTo', { name: replyTo.author?.display_name || '' })}
+          <button type="button" className="link-btn" onClick={() => { setReplyTo(null); setText(''); }}>{t('cancel')}</button>
+        </p>
+      )}
       <form className="row" onSubmit={send}>
         <MentionInput
           as="input"
+          ref={inputRef}
           className="grow"
-          placeholder={t('writeComment')}
+          placeholder={replyTo ? t('writeReply') : t('writeComment')}
           value={text}
           maxLength={500}
           onChange={(e) => setText(e.target.value)}
         />
         <button className="btn small primary" disabled={!text.trim()}>{editing ? t('save') : t('send')}</button>
       </form>
+    </div>
+  );
+}
+
+// One comment: name, text, then "Love · Reply · Edit" and a small count of reactions.
+function CommentRow({ c, isReply, badges, reactions, canDelete, onReact, onReply, onEdit, onDelete, onRetry, onDrop }) {
+  const { me } = useApp();
+  const t = useT();
+  const [pick, setPick] = useState(false);
+  const pickRef = useDismiss(pick, () => setPick(false));
+  const hold = useRef(null);
+  const mine = reactions.find((r) => r.profile_id === me.id)?.emoji;
+  const counts = {};
+  for (const r of reactions) counts[r.emoji] = (counts[r.emoji] || 0) + 1;
+  const top = Object.entries(counts).sort((a, b) => b[1] - a[1]).slice(0, 3).map(([k]) => k);
+  const live = !c.pending;
+
+  // hold the button (touch) to pick another reaction
+  const holdStart = () => { hold.current = setTimeout(() => { hold.current = 'done'; setPick(true); }, 450); };
+  const holdEnd = () => { if (hold.current && hold.current !== 'done') clearTimeout(hold.current); };
+
+  return (
+    <div className={`comment ${isReply ? 'is-reply' : ''} ${c.pending && !c.failed ? 'is-pending' : ''}`}>
+      <ProfileLink profile={c.author}>
+        <Avatar profile={c.author} size={isReply ? 24 : 28} />
+      </ProfileLink>
+      <div className="grow">
+        <ProfileLink profile={c.author}>
+          <strong className="small">{c.author.display_name}</strong>
+        </ProfileLink>
+        <NameBadges profile={c.author} />
+        <BadgeIcons badges={badges} />
+        {!c.failed && <span className="muted small"> · {c.pending ? t('posting') : t.ago(c.created_at)}{c.edited_at ? ` · ${t('edited')}` : ''}</span>}
+        <p className="comment-body"><MentionText text={c.body} /></p>
+        {c.failed && (
+          <p className="comment-failed small">
+            <Icon name="info" size={14} /> {t('notPosted')}
+            <button type="button" className="link-btn" onClick={onRetry}>{t('retry')}</button>
+            <button type="button" className="link-btn muted" onClick={onDrop}>{t('remove')}</button>
+          </p>
+        )}
+        {live && (
+          <div className="comment-actions small">
+            <span className="comment-react" ref={pickRef} onMouseEnter={() => window.matchMedia('(hover: hover)').matches && setPick(true)} onMouseLeave={() => setPick(false)}>
+              {pick && (
+                <span className="react-picker comment-picker" role="menu">
+                  {REACTIONS.map(([k, e]) => (
+                    <button key={k} type="button" title={t(`r_${k}`)} aria-label={t(`r_${k}`)} onClick={() => { setPick(false); onReact(k); }}>{e}</button>
+                  ))}
+                </span>
+              )}
+              <button
+                type="button"
+                className={`link-btn ${mine ? `reacted r-${mine}` : 'muted'}`}
+                onClick={() => { if (hold.current === 'done') { hold.current = null; return; } onReact(mine || 'love'); }}
+                onPointerDown={holdStart}
+                onPointerUp={holdEnd}
+                onPointerLeave={holdEnd}
+                onContextMenu={(e) => e.preventDefault()}
+              >
+                {mine ? `${reactionEmoji(mine)} ${t(`r_${mine}`)}` : t('r_love')}
+              </button>
+            </span>
+            <button type="button" className="link-btn muted" onClick={onReply}>{t('reply')}</button>
+            {c.author_id === me.id && <button type="button" className="link-btn muted" onClick={onEdit}>{t('edit')}</button>}
+            {reactions.length > 0 && (
+              <span className="comment-react-sum" title={top.map((k) => t(`r_${k}`)).join(', ')}>
+                {top.map((k) => reactionEmoji(k)).join('')} {reactions.length}
+              </span>
+            )}
+          </div>
+        )}
+      </div>
+      {live && canDelete && (
+        <button className="icon-btn small" aria-label={t('deleteComment')} onClick={onDelete}><Icon name="close" size={16} /></button>
+      )}
     </div>
   );
 }
