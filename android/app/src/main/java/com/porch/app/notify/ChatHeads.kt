@@ -42,6 +42,8 @@ import com.porch.app.R
 import kotlin.concurrent.thread
 import kotlin.math.abs
 import kotlin.math.hypot
+import kotlinx.coroutines.cancel
+import kotlinx.coroutines.launch
 
 /**
  * Floating chat heads, the way Messenger does them: round pictures in one stack
@@ -102,10 +104,11 @@ object ChatHeads {
     fun willShow(context: Context): Boolean = enabled(context) && canDraw(context) && !appVisible
 
     /** Called for each new message; shows or updates that chat's head when allowed. */
-    fun show(context: Context, chatId: String, title: String, avatarUrl: String?, preview: String? = null) {
+    fun show(context: Context, chatId: String, title: String, avatarUrl: String?, preview: String? = null, personId: String? = null) {
         if (!willShow(context)) return
         val i = Intent(context, ChatHeadService::class.java)
             .putExtra("chat_id", chatId).putExtra("title", title).putExtra("avatar", avatarUrl).putExtra("preview", preview)
+            .putExtra("person", personId)
         runCatching {
             if (Build.VERSION.SDK_INT >= 26) context.startForegroundService(i) else context.startService(i)
         }
@@ -118,6 +121,21 @@ object ChatHeads {
             setShowBadge(false)
         }
         context.getSystemService(NotificationManager::class.java).createNotificationChannel(ch)
+    }
+}
+
+/**
+ * A soft spring, like Messenger's heads: quick to start, a small overshoot, then it settles.
+ * (A damped spring worked out over the animation's time, 0..1.)
+ */
+private object Spring : android.animation.TimeInterpolator {
+    private const val Z = 0.62f          // damping: lower bounces more
+    private const val W = 11f            // how fast it swings
+    private val wd = W * kotlin.math.sqrt(1 - Z * Z)
+    override fun getInterpolation(t: Float): Float {
+        if (t >= 1f) return 1f
+        val e = kotlin.math.exp(-Z * W * t)
+        return 1 - e * (kotlin.math.cos(wd * t) + (Z * W / wd) * kotlin.math.sin(wd * t))
     }
 }
 
@@ -146,9 +164,40 @@ class ChatHeadService : Service() {
     private var closeTarget: View? = null
 
     private inner class Head(val chatId: String, val view: FrameLayout, val image: ImageView, val badge: TextView,
-                             val params: WindowManager.LayoutParams) {
+                             val dot: View, val params: WindowManager.LayoutParams) {
         var count = 0
         var moving: android.animation.ValueAnimator? = null
+        /** The person a one-to-one chat is with (for the green "active now" dot). */
+        var person: String? = null
+    }
+
+    /** Who is active now (person id → state), checked every 30 seconds while heads are up. */
+    private var active: Map<String, String> = emptyMap()
+    private val work = kotlinx.coroutines.CoroutineScope(kotlinx.coroutines.Dispatchers.IO + kotlinx.coroutines.SupervisorJob())
+    private var presenceJob: kotlinx.coroutines.Job? = null
+
+    private fun watchPresence() {
+        if (presenceJob?.isActive == true) return
+        presenceJob = work.launch {
+            while (true) {
+                // (the heads belong to the main thread: look at them there)
+                val wanted = kotlinx.coroutines.withContext(kotlinx.coroutines.Dispatchers.Main) { heads.values.any { it.person != null } }
+                if (wanted && com.porch.app.data.Backend.ensureSession(3000)) {
+                    runCatching { com.porch.app.data.Repo.activeNow() }.onSuccess { a -> main.post { active = a; showDots() } }
+                }
+                kotlinx.coroutines.delay(30_000)
+            }
+        }
+    }
+
+    // The same green as in the app: online or playing shows the dot (not "away", "busy" or hidden).
+    private fun showDots() = heads.values.forEach { h ->
+        val on = h.person?.let { active[it] } in setOf("online", "playing")
+        val v = if (on) View.VISIBLE else View.GONE
+        if (h.dot.visibility != v) {
+            h.dot.visibility = v
+            if (on) { h.dot.scaleX = 0f; h.dot.scaleY = 0f; h.dot.animate().scaleX(1f).scaleY(1f).setInterpolator(OvershootInterpolator(2f)).setDuration(220).start() }
+        }
     }
 
     private fun dp(v: Int) = TypedValue.applyDimension(TypedValue.COMPLEX_UNIT_DIP, v.toFloat(), resources.displayMetrics).toInt()
@@ -190,6 +239,8 @@ class ChatHeadService : Service() {
         head.count++
         if (openId != null) lineUp() else layoutStack()
         head.view.contentDescription = "Chat head: ${intent.getStringExtra("title") ?: "chat"}"
+        intent.getStringExtra("person")?.let { if (head.person != it) { head.person = it; showDots() } }
+        watchPresence()
         // little "pop" so a new message is noticed
         // Messenger style: the message shows in a little bubble by the stack, with a short sound
         // or buzz, instead of a pop-up banner (the notification waits quietly in the shade).
@@ -234,9 +285,16 @@ class ChatHeadService : Service() {
             elevation = dp(8).toFloat()
             layoutParams = FrameLayout.LayoutParams(FrameLayout.LayoutParams.WRAP_CONTENT, FrameLayout.LayoutParams.WRAP_CONTENT, Gravity.TOP or Gravity.END)
         }
+        // Green "active now" dot at the bottom right, with a white ring (like the app and Messenger).
+        val dot = View(this).apply {
+            background = GradientDrawable().apply { shape = GradientDrawable.OVAL; setColor(Color.rgb(49, 162, 76)); setStroke(dp(3), Color.WHITE) }
+            elevation = dp(8).toFloat()
+            visibility = View.GONE
+            layoutParams = FrameLayout.LayoutParams(dp(18), dp(18), Gravity.BOTTOM or Gravity.END)
+        }
         val frame = FrameLayout(this).apply {
             setPadding(dp(4), dp(4), dp(4), dp(4))
-            addView(image); addView(badge)
+            addView(image); addView(badge); addView(dot)
         }
         val params = WindowManager.LayoutParams(
             WindowManager.LayoutParams.WRAP_CONTENT, WindowManager.LayoutParams.WRAP_CONTENT, overlayType,
@@ -247,12 +305,15 @@ class ChatHeadService : Service() {
             x = stackX
             y = stackY
         }
-        val head = Head(chatId, frame, image, badge, params)
+        val head = Head(chatId, frame, image, badge, dot, params)
         val slop = ViewConfiguration.get(this).scaledTouchSlop
         var downX = 0f; var downY = 0f; var startX = 0; var startY = 0; var moved = false
+        var velocity: android.view.VelocityTracker? = null
         frame.setOnTouchListener { _, e ->
+            velocity?.addMovement(e)
             when (e.actionMasked) {
                 MotionEvent.ACTION_DOWN -> {
+                    velocity?.recycle(); velocity = android.view.VelocityTracker.obtain().also { it.addMovement(e) }
                     touching = true
                     head.moving?.cancel()
                     if (openId == null) heads.values.forEach { it.moving?.cancel() }
@@ -265,9 +326,9 @@ class ChatHeadService : Service() {
                     if (!moved && hypot(dx, dy) > slop) { moved = true; showClose(); removePreview() }
                     if (moved) {
                         if (openId == null) {
-                            // the whole stack moves together
+                            // the front head is under your finger; the ones behind trail after it
                             stackX = startX + dx.toInt(); stackY = startY + dy.toInt()
-                            layoutStack(animate = false)
+                            follow()
                         } else {
                             params.x = startX + dx.toInt(); params.y = startY + dy.toInt()
                             runCatching { wm.updateViewLayout(frame, params) }
@@ -277,6 +338,10 @@ class ChatHeadService : Service() {
                 }
                 MotionEvent.ACTION_UP, MotionEvent.ACTION_CANCEL -> {
                     touching = false
+                    velocity?.computeCurrentVelocity(1000)
+                    val vx = velocity?.xVelocity ?: 0f; val vy = velocity?.yVelocity ?: 0f
+                    velocity?.recycle(); velocity = null
+                    stopFollow()
                     frame.animate().scaleX(1f).scaleY(1f).setDuration(80).start()
                     val close = moved && nearClose(e.rawX, e.rawY)
                     hideClose()
@@ -285,7 +350,7 @@ class ChatHeadService : Service() {
                         close && stacked -> stopSelf()          // the whole stack goes
                         close -> removeHead(chatId)
                         moved && !stacked -> lineUp()
-                        moved -> snapStack()
+                        moved -> snapStack(vx, vy)
                         e.actionMasked == MotionEvent.ACTION_UP -> when {
                             stacked -> openChat(order.lastOrNull { it != LIST } ?: LIST)   // the front chat
                             chatId == openId -> minimize?.invoke()
@@ -323,7 +388,7 @@ class ChatHeadService : Service() {
             val h = heads[id] ?: return@forEachIndexed
             val shown = depth <= 2
             val x = stackX; val y = stackY + minOf(depth, 2) * dp(7)
-            if (animate) moveTo(h, x, y) else { h.moving?.cancel(); h.params.x = x; h.params.y = y; runCatching { wm.updateViewLayout(h.view, h.params) } }
+            if (animate) moveTo(h, x, y, delay = depth.coerceAtMost(3) * 28L) else { h.moving?.cancel(); h.params.x = x; h.params.y = y; runCatching { wm.updateViewLayout(h.view, h.params) } }
             val scale = 1f - minOf(depth, 2) * 0.07f
             h.view.animate().scaleX(scale).scaleY(scale).alpha(if (shown) 1f else 0f).setDuration(if (animate) 200 else 0).start()
             if (depth == 0 && total > 0) {
@@ -396,12 +461,49 @@ class ChatHeadService : Service() {
     }
 
     /** After a drag the stack settles against the nearest side of the screen. */
-    private fun snapStack() {
+    private fun snapStack(vx: Float = 0f, vy: Float = 0f) {
         val w = resources.displayMetrics.widthPixels
         val h = resources.displayMetrics.heightPixels
-        stackX = if (stackX + dp(34) < w / 2) -dp(4) else w - dp(64)
-        stackY = stackY.coerceIn(statusBarHeight(), h - dp(200))
+        // A flick decides the side and carries the stack on a little, like Messenger.
+        val fling = dp(600)
+        val right = when {
+            vx > fling -> true
+            vx < -fling -> false
+            else -> stackX + dp(34) >= w / 2
+        }
+        stackX = if (right) w - dp(64) else -dp(4)
+        stackY = (stackY + (vy * 0.12f).toInt()).coerceIn(statusBarHeight(), h - dp(200))
         layoutStack()
+    }
+
+    // While you drag the stack: every frame each head behind moves part of the way to its
+    // place, so they trail after the one under your finger instead of moving as one block.
+    private var following = false
+    private val followFrame = object : android.view.Choreographer.FrameCallback {
+        override fun doFrame(t: Long) {
+            if (!following) return
+            order.reversed().forEachIndexed { depth, id ->
+                val h = heads[id] ?: return@forEachIndexed
+                h.moving?.cancel()
+                val tx = stackX; val ty = stackY + minOf(depth, 2) * dp(7)
+                if (depth == 0) { h.params.x = tx; h.params.y = ty } else {
+                    val k = 0.42f / depth.coerceAtMost(3)
+                    h.params.x += ((tx - h.params.x) * k).toInt()
+                    h.params.y += ((ty - h.params.y) * k).toInt()
+                }
+                runCatching { wm.updateViewLayout(h.view, h.params) }
+            }
+            android.view.Choreographer.getInstance().postFrameCallback(this)
+        }
+    }
+    private fun follow() {
+        if (following) return
+        following = true
+        android.view.Choreographer.getInstance().postFrameCallback(followFrame)
+    }
+    private fun stopFollow() {
+        following = false
+        android.view.Choreographer.getInstance().removeFrameCallback(followFrame)
     }
 
     private fun nearClose(x: Float, y: Float): Boolean {
@@ -488,7 +590,7 @@ class ChatHeadService : Service() {
         val top = statusBarHeight() + dp(6)
         order.reversed().forEachIndexed { i, id ->
             val h = heads[id] ?: return@forEachIndexed
-            moveTo(h, w - dp(72) - i * dp(64), top)
+            moveTo(h, w - dp(72) - i * dp(64), top, delay = i * 28L)
             val scale = if (h.chatId == openId) 1f else 0.86f
             h.view.animate().scaleX(scale).scaleY(scale).alpha(1f).setDuration(200).start()
             // each head shows its own unread count here
@@ -498,18 +600,29 @@ class ChatHeadService : Service() {
         }
     }
 
-    private fun moveTo(h: Head, x: Int, y: Int) {
+    private fun moveTo(h: Head, x: Int, y: Int, delay: Long = 0) {
         h.moving?.cancel()
         val fx = h.params.x; val fy = h.params.y
-        val anim = android.animation.ValueAnimator.ofFloat(0f, 1f).setDuration(260)
+        if (fx == x && fy == y) return
+        val anim = android.animation.ValueAnimator.ofFloat(0f, 1f).setDuration(420)
         h.moving = anim
-        anim.interpolator = android.view.animation.DecelerateInterpolator(1.6f)
+        anim.startDelay = delay
+        anim.interpolator = Spring
         anim.addUpdateListener {
             val f = it.animatedValue as Float
             h.params.x = (fx + (x - fx) * f).toInt(); h.params.y = (fy + (y - fy) * f).toInt()
             runCatching { wm.updateViewLayout(h.view, h.params) }
         }
         anim.start()
+    }
+
+    /** Where the open chat's head sits across the screen (0 = left, 1 = right): the chat window grows from there. */
+    fun openHeadX(): Float {
+        val h = heads[openId ?: return 0.9f] ?: return 0.9f
+        val w = resources.displayMetrics.widthPixels.toFloat()
+        // where the head will be once lined up
+        val i = order.reversed().indexOf(h.chatId).coerceAtLeast(0)
+        return ((w - dp(72) - i * dp(64) + dp(34)) / w).coerceIn(0f, 1f)
     }
 
     @SuppressLint("InternalInsetResource", "DiscouragedApi")
@@ -533,6 +646,8 @@ class ChatHeadService : Service() {
 
     override fun onDestroy() {
         if (current === this) current = null
+        stopFollow()
+        work.cancel()
         main.removeCallbacks(goHome)
         removePreview()
         hideClose()

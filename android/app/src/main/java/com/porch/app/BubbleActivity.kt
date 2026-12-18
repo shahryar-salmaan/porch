@@ -194,13 +194,20 @@ class FloatingChatActivity : BubbleActivity() {
         LaunchedEffect(shown.currentState, shown.isIdle) { if (shown.isIdle && !shown.currentState) finish() }
         // Leave room at the top for the row of chat heads.
         val gap = if (com.porch.app.notify.ChatHeadService.current != null) 76.dp else 8.dp
-        FloatingChatFrame(shown, ::close, gap, content)
+        // The window grows out of the chat's head at the top and shrinks back into it, like Messenger.
+        val origin = com.porch.app.notify.ChatHeadService.current?.openHeadX()
+        FloatingChatFrame(shown, ::close, gap, origin, content)
     }
 }
 
 /** The dimmed backdrop and the rounded, full-width window of a floating chat. */
 @Composable
-fun FloatingChatFrame(shown: MutableTransitionState<Boolean>, onClose: () -> Unit, topGap: androidx.compose.ui.unit.Dp = 8.dp, content: @Composable () -> Unit) {
+fun FloatingChatFrame(
+    shown: MutableTransitionState<Boolean>, onClose: () -> Unit, topGap: androidx.compose.ui.unit.Dp = 8.dp,
+    /** Across the top (0..1) where the chat's head is: the window opens from there. Null: slide up from the bottom. */
+    headX: Float? = null,
+    content: @Composable () -> Unit,
+) {
     val scrim by animateFloatAsState(if (shown.targetState) 0.45f else 0f, tween(250), label = "scrim")
     var drag by remember { mutableFloatStateOf(0f) }
     val dragged by animateFloatAsState(drag, label = "drag")
@@ -211,8 +218,15 @@ fun FloatingChatFrame(shown: MutableTransitionState<Boolean>, onClose: () -> Uni
     ) {
         AnimatedVisibility(
             visibleState = shown,
-            enter = slideInVertically(tween(320, easing = EaseOutCubic)) { it } + fadeIn(tween(150)),
-            exit = slideOutVertically(tween(220, easing = EaseInCubic)) { it } + fadeOut(tween(220)),
+            enter = if (headX != null) {
+                val from = androidx.compose.ui.graphics.TransformOrigin(headX, 0f)
+                androidx.compose.animation.scaleIn(androidx.compose.animation.core.spring(dampingRatio = 0.82f, stiffness = 420f), 0.12f, from) +
+                    fadeIn(tween(140))
+            } else slideInVertically(tween(320, easing = EaseOutCubic)) { it } + fadeIn(tween(150)),
+            exit = if (headX != null) {
+                val to = androidx.compose.ui.graphics.TransformOrigin(headX, 0f)
+                androidx.compose.animation.scaleOut(tween(210, easing = EaseInCubic), 0.12f, to) + fadeOut(tween(190, delayMillis = 30))
+            } else slideOutVertically(tween(220, easing = EaseInCubic)) { it } + fadeOut(tween(220)),
             modifier = Modifier.align(Alignment.BottomCenter),
         ) {
             Column(
