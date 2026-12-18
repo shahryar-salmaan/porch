@@ -1302,3 +1302,4 @@ a:focus-visible, button:focus-visible { outline: 2px solid var(--accent); outlin
 .ep-none { text-align: center; padding: 24px 0; }
 .rx-more { display: inline-grid; place-items: center; border: 0; width: 30px; height: 30px; margin: auto 2px; border-radius: 999px; background: var(--line) !important; color: var(--muted); cursor: pointer; font-size: 18px !important; line-height: 1; padding: 0 !important; }
 .rx-more:hover { color: var(--ink); }
+.comment-react-btn { display: inline-flex; align-items: center; gap: 4px; }
