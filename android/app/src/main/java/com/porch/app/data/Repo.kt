@@ -226,6 +226,21 @@ object Repo {
         })
     }
 
+    /** Private profiles: can [viewer] see [owner]'s posts, stories and details? True before update 012. */
+    suspend fun canSeePrivate(viewer: String, owner: String): Boolean = try {
+        db.rpc("can_see_private", buildJsonObject { put("p_viewer", viewer); put("p_owner", owner) }).decodeAs<Boolean>()
+    } catch (e: Exception) {
+        if (e is kotlinx.coroutines.CancellationException) throw e
+        true
+    }
+
+    suspend fun followRequests(profile: String): List<FollowRequest> =
+        db.rpc("follow_requests", buildJsonObject { put("p_profile", profile) }).decodeList()
+
+    suspend fun respondFollowRequest(profile: String, follower: String, accept: Boolean) {
+        db.rpc("respond_follow_request", buildJsonObject { put("p_profile", profile); put("p_follower", follower); put("p_accept", accept) })
+    }
+
     suspend fun respondTag(postId: Long, accept: Boolean) {
         db.rpc("respond_tag", buildJsonObject { put("p_post", postId); put("p_accept", accept) })
     }
