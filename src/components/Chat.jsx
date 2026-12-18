@@ -81,7 +81,13 @@ export function ChatList() {
       )}
       {mode === 'group' && <NewGroup onDone={() => setMode(null)} />}
 
-      {chats === null && <p className="muted center">{t('loading')}</p>}
+      {chats === null && (
+        <div className="card chat-list" aria-busy="true" aria-label={t('loading')}>
+          {[70, 52, 64, 46, 58].map((w, i) => (
+            <div key={i} className="skel-chat"><span className="skel skel-avatar" /><span className="skel-lines"><span className="skel skel-line" style={{ width: `${w}%` }} /><span className="skel skel-line short" /></span></div>
+          ))}
+        </div>
+      )}
       {chats?.length === 0 && <p className="muted center empty">{t('noChats')}</p>}
       {chats?.length > 0 && (
         <div className="card chat-list">
@@ -523,7 +529,7 @@ export function ChatView({ chatId }) {
     }
   }
 
-  if (chat === undefined) return <p className="muted center">{t('loading')}</p>;
+  if (chat === undefined) return <ChatSkeleton label={t('loading')} />;
   if (chat === null) return <p className="muted center">{t('chatGone')}</p>;
 
   // Seen markers: each other person's picture goes under the newest message they have seen.
@@ -842,6 +848,19 @@ function ChatPhoto({ src, onLoad }) {
         setReady(true);
         onLoad?.();
       }} />
+  );
+}
+
+// While a chat loads for the first time: the outline of a conversation, softly pulsing.
+function ChatSkeleton({ label }) {
+  const rows = [['', 62], ['mine', 44], ['mine', 70], ['', 38], ['', 56], ['mine', 50]];
+  return (
+    <div className="chat chat-skeleton" aria-busy="true" aria-label={label}>
+      <div className="chat-head"><span className="skel skel-circle" /><span className="skel skel-line" style={{ width: 120 }} /></div>
+      <div className="skel-msgs">
+        {rows.map(([side, w], i) => <div key={i} className={`skel-row ${side}`}><span className="skel skel-bubble" style={{ width: `${w}%` }} /></div>)}
+      </div>
+    </div>
   );
 }
 

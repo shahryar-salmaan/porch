@@ -1303,3 +1303,18 @@ a:focus-visible, button:focus-visible { outline: 2px solid var(--accent); outlin
 .rx-more { display: inline-grid; place-items: center; border: 0; width: 30px; height: 30px; margin: auto 2px; border-radius: 999px; background: var(--line) !important; color: var(--muted); cursor: pointer; font-size: 18px !important; line-height: 1; padding: 0 !important; }
 .rx-more:hover { color: var(--ink); }
 .comment-react-btn { display: inline-flex; align-items: center; gap: 4px; }
+
+/* Loading outlines */
+.skel { display: inline-block; background: var(--line); border-radius: 999px; animation: skel-pulse 1.2s ease-in-out infinite; }
+.skel-circle { width: 36px; height: 36px; flex-shrink: 0; }
+.skel-line { height: 14px; }
+.skel-bubble { height: 34px; border-radius: 18px; }
+.skel-msgs { display: flex; flex-direction: column; gap: 8px; padding: 16px 12px; justify-content: flex-end; flex: 1; }
+.skel-row { display: flex; }
+.skel-row.mine { justify-content: flex-end; }
+@keyframes skel-pulse { 50% { opacity: .5; } }
+@media (prefers-reduced-motion: reduce) { .skel { animation: none; } }
+.skel-chat { display: flex; align-items: center; gap: 12px; padding: 10px 12px; }
+.skel-avatar { width: 48px; height: 48px; flex-shrink: 0; }
+.skel-lines { display: flex; flex-direction: column; gap: 7px; flex: 1; }
+.skel-line.short { width: 35%; height: 11px; }
