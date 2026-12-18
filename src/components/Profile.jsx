@@ -121,7 +121,7 @@ export default function Profile({ username }) {
           </h2>
           <p className="muted profile-handle">
             @{profile.username}
-            {profile.is_page && profile.page_category ? ` · ${profile.page_category}` : ''}
+            {profile.is_page && profile.page_category && profile.page_category.toLowerCase() !== (profile.verified || '').toLowerCase() ? ` · ${profile.page_category}` : ''}
             {profile.verified ? ` · ${t(`verified_${profile.verified}`)}` : ''}
           </p>
           {profile.bio && <p className="bio">{profile.bio}</p>}

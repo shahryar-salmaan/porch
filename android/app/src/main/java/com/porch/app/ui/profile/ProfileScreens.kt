@@ -185,7 +185,8 @@ internal fun ProfileHeader(
             Text(
                 listOfNotNull(
                     "@${p.username}",
-                    p.pageCategory.takeIf { p.isPage && it.isNotBlank() },
+                    // "Business · Verified business" says it twice: keep only the second.
+                    p.pageCategory.takeIf { p.isPage && it.isNotBlank() && !it.equals(kind, ignoreCase = true) },
                     kind.takeIf { it.isNotBlank() }?.let { "Verified ${it.lowercase()}" },
                 ).joinToString(" · "),
                 color = MaterialTheme.colorScheme.onSurfaceVariant, style = MaterialTheme.typography.bodyMedium,
