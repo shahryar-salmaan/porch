@@ -25,6 +25,7 @@ import androidx.compose.material.icons.outlined.MarkEmailUnread
 import androidx.compose.material.icons.outlined.Drafts
 import androidx.compose.material.icons.outlined.Notifications
 import androidx.compose.material.icons.outlined.NotificationsOff
+import androidx.compose.foundation.border
 import androidx.compose.foundation.background
 import androidx.compose.foundation.layout.height
 import androidx.compose.animation.core.animateFloat
@@ -407,11 +408,17 @@ fun ChatScreen(chatId: String, onBack: () -> Unit, onOpenProfile: (String) -> Un
         reacts = Repo.messageReactions(ids).groupBy { it.messageId }
     }
     fun react(m: Message, emoji: String) {
-        val had = reacts[m.id]?.firstOrNull { it.profileId == me.id }?.emoji
+        if (m.id <= 0) return   // still sending
+        val before = reacts
+        val had = before[m.id]?.firstOrNull { it.profileId == me.id }?.emoji
+        val next = if (had == emoji) null else emoji
+        // Show it straight away; put it back if the database says no.
+        val others = before[m.id].orEmpty().filter { it.profileId != me.id }
+        reacts = before + (m.id to (others + listOfNotNull(next?.let { MessageReaction(m.id, me.id, it) })))
         scope.launch {
-            attempt { Repo.setMessageReaction(m.id, me.id, if (had == emoji) null else emoji) }
+            attempt { Repo.setMessageReaction(m.id, me.id, next) }
                 .onSuccess { reactTick++ }
-                .onFailure { AppState.toast(Errors.message(it)) }
+                .onFailure { reacts = before; AppState.toast(Errors.message(it)) }
         }
     }
 
@@ -632,6 +639,10 @@ fun ChatScreen(chatId: String, onBack: () -> Unit, onOpenProfile: (String) -> Un
                         contentPadding = PaddingValues(horizontal = Space.md, vertical = Space.sm),
                         verticalArrangement = Arrangement.spacedBy(2.dp)) {
                         item { if (loadingOlder) SmallLoading() else if (shown.isEmpty()) EmptyState(Icons.Outlined.ChatBubbleOutline, "No messages yet", "Say hello!") }
+                        // Seen: each other person's picture under the newest message they have read (like the website).
+                        val seenAt = members.filter { it.profileId != me.id && it.lastReadId > 0 }.mapNotNull { mem ->
+                            shown.lastOrNull { it.id in 1..mem.lastReadId }?.let { it.id to mem }
+                        }.groupBy({ it.first }, { it.second })
                         itemsIndexed(shown, key = { _, m -> m.id }) { idx, m ->
                             val prev = shown.getOrNull(idx - 1)
                             val next = shown.getOrNull(idx + 1)
@@ -643,7 +654,6 @@ fun ChatScreen(chatId: String, onBack: () -> Unit, onOpenProfile: (String) -> Un
                                     val first = timeLine || !sameGroup(prev, m)
                                     val lastInGroup = !sameGroup(m, next) || (next != null && needsTimeLine(m, next))
                                     val sender = byId[m.senderId]?.profile
-                                    val seen = mine && m.id > 0 && idx == shown.lastIndex && info?.kind == "direct" && (other?.lastReadId ?: 0) >= m.id
                                     MessageBubble(
                                         m, mine, first = first, last = lastInGroup,
                                         senderName = if (info?.kind == "group") nameOf(m.senderId) ?: "Someone" else null,
@@ -656,8 +666,8 @@ fun ChatScreen(chatId: String, onBack: () -> Unit, onOpenProfile: (String) -> Un
                                             if (q.senderId == me.id) "yourself".takeIf { mine } ?: "you" else nameOf(q.senderId)
                                         },
                                         reactions = reacts[m.id].orEmpty(),
-                                        footer = if (seen) "Seen" else null,
                                         onLongPress = { if (m.id > 0) menuFor = m },
+                                        onDoubleTap = { react(m, "love") },
                                         onRetry = { outbox.firstOrNull { it.id == m.id }?.let { deliver(it) } },
                                         onDiscard = { outbox.removeAll { it.id == m.id } },
                                         onOpenPost = onOpenPost,
@@ -666,6 +676,7 @@ fun ChatScreen(chatId: String, onBack: () -> Unit, onOpenProfile: (String) -> Un
                                         onOpenSender = { sender?.let { onOpenProfile(it.username) } },
                                         onOpenProfile = onOpenProfile,
                                     )
+                                    seenAt[m.id]?.let { readers -> SeenBy(readers) { nameOf(it) } }
                                 }
                             }
                         }
@@ -1112,4 +1123,19 @@ internal data class Outgoing(
         imageUrl = photo?.toString(), replyTo = replyTo, createdAt = createdAt,
         sending = !failed, failed = failed,
     )
+}
+
+/** Little round pictures of who has read up to here, on the right. */
+@Composable
+private fun SeenBy(readers: List<ChatMember>, nameOf: (String?) -> String?) {
+    Row(
+        Modifier.fillMaxWidth().padding(end = 4.dp, top = 2.dp, bottom = 2.dp)
+            .semantics(mergeDescendants = true) { contentDescription = "Seen by " + readers.joinToString { nameOf(it.profileId) ?: "someone" } },
+        horizontalArrangement = Arrangement.spacedBy(2.dp, Alignment.End),
+    ) {
+        readers.take(6).forEach { r ->
+            Avatar(r.profile?.avatarUrl, nameOf(r.profileId) ?: r.profile?.displayName ?: "?", 16.dp,
+                androidx.compose.ui.Modifier.border(1.dp, MaterialTheme.colorScheme.surface, androidx.compose.foundation.shape.CircleShape))
+        }
+    }
 }

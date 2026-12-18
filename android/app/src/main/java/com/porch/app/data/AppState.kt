@@ -124,6 +124,20 @@ object AppState {
     fun bump() { _version.value++ }
     fun bumpChats() { _chatVersion.value++ }
 
+    @Volatile private var switching = false
+    @Volatile private var lastCheck = 0L
+
+    /**
+     * Back in the app: the profile in use is shared by all your devices (switching on the
+     * website switches here too). Check it again, so the app and the database agree on
+     * who you are; otherwise reactions and posts would be refused.
+     */
+    fun recheck() {
+        if (me == null || System.currentTimeMillis() - lastCheck < 20_000) return
+        lastCheck = System.currentTimeMillis()
+        reload()
+    }
+
     /** Loads (or reloads) the signed-in person's profiles. */
     fun reload() {
         scope.launch {
@@ -141,7 +155,13 @@ object AppState {
                 }
                 val active = profiles.firstOrNull { it.id == activeId } ?: profiles.first()
                 val me = Me(accountId, profiles, active, extra.first?.role, extra.second)
-                val changedProfile = this@AppState.me?.id != me.id
+                val before = this@AppState.me
+                val changedProfile = before?.id != me.id
+                if (changedProfile && before != null && !switching) {
+                    com.porch.app.ui.chats.ChatCache.clear(); bump(); bumpChats()
+                    toast("Now using ${me.active.displayName}, as on your other device")
+                }
+                switching = false
                 _status.value = AppStatus.SignedIn(me)
                 if (changedProfile) startLive(me.id)
                 refreshCounters()
@@ -154,7 +174,7 @@ object AppState {
     fun switchProfile(id: String) {
         scope.launch {
             attempt { Repo.setActiveProfile(id) }
-                .onSuccess { com.porch.app.ui.chats.ChatCache.clear(); reload(); bump(); bumpChats() }
+                .onSuccess { switching = true; com.porch.app.ui.chats.ChatCache.clear(); reload(); bump(); bumpChats() }
                 .onFailure { toast(Errors.message(it)) }
         }
     }

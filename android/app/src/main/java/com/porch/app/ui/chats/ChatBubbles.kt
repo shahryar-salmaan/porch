@@ -167,8 +167,9 @@ fun MessageBubble(
     quoted: Message?,
     quotedName: String?,
     reactions: List<MessageReaction>,
-    footer: String?,
+    footer: String? = null,
     onLongPress: () -> Unit,
+    onDoubleTap: () -> Unit = {},
     onReply: () -> Unit,
     onOpenReactions: () -> Unit,
     onOpenSender: () -> Unit,
@@ -257,6 +258,8 @@ fun MessageBubble(
                     val emojiOnly = !deleted && m.imageUrl == null && m.audioUrl == null && onlyEmoji(m.body)
                     val click = Modifier.combinedClickable(
                         onClick = { showTime = !showTime },
+                        // double tap: ❤️ (again to take it back), like Instagram
+                        onDoubleClick = { if (!deleted) { haptics.performHapticFeedback(HapticFeedbackType.LongPress); onDoubleTap() } },
                         onLongClick = { if (!deleted) { haptics.performHapticFeedback(HapticFeedbackType.LongPress); onLongPress() } },
                         onLongClickLabel = "More options",
                     )
