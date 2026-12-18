@@ -10,6 +10,9 @@ import io.github.jan.supabase.postgrest.query.Order
 import io.github.jan.supabase.storage.storage
 import io.ktor.http.ContentType
 import kotlinx.serialization.json.JsonObject
+import kotlinx.serialization.json.JsonArray
+import kotlinx.coroutines.coroutineScope
+import kotlinx.coroutines.async
 import kotlinx.serialization.json.buildJsonObject
 import kotlinx.serialization.json.put
 import kotlinx.serialization.json.putJsonArray
@@ -344,6 +347,40 @@ object Repo {
         if (saved.isEmpty()) throw IllegalStateException("Editing comments needs the latest database update.")
     }
 
+    /** Staff removal of someone else's post or comment: the database checks the permission and logs it. */
+    suspend fun modRemovePost(id: Long, reason: String = "") {
+        db.rpc("mod_remove_post", buildJsonObject { put("p_post", id); put("p_reason", reason) })
+    }
+
+    suspend fun modRemoveComment(id: Long, reason: String = "") {
+        db.rpc("mod_remove_comment", buildJsonObject { put("p_comment", id); put("p_reason", reason) })
+    }
+
+    /** Everything your profiles posted, liked, commented and sent, as JSON (same file as the website's Download my data). */
+    suspend fun exportMyData(accountId: String, email: String, profileIds: List<String>): String = coroutineScope {
+        suspend fun rows(table: String, column: String?, cols: String = "*") =
+            db.from(table).select(Columns.raw(cols)) { if (column != null) filter { isIn(column, profileIds) } }.decodeList<JsonObject>()
+        val profiles = async { rows("profiles", "id") }
+        val posts = async { rows("posts", "author_id") }
+        val comments = async { rows("comments", "author_id") }
+        val likes = async { rows("likes", "user_id") }
+        val reposts = async { rows("reposts", "profile_id") }
+        val messages = async { rows("messages", "sender_id", "id, chat_id, sender_id, body, image_url, created_at") }
+        val friendships = async { rows("friendships", null) }
+        val data = buildJsonObject {
+            put("exported_at", java.time.Instant.now().toString())
+            put("account", buildJsonObject { put("id", accountId); put("email", email) })
+            put("profiles", JsonArray(profiles.await()))
+            put("posts", JsonArray(posts.await()))
+            put("comments", JsonArray(comments.await()))
+            put("likes", JsonArray(likes.await()))
+            put("reposts", JsonArray(reposts.await()))
+            put("messages_sent", JsonArray(messages.await()))
+            put("friendships", JsonArray(friendships.await()))
+        }
+        kotlinx.serialization.json.Json { prettyPrint = true }.encodeToString(JsonObject.serializer(), data)
+    }
+
     suspend fun deleteComment(id: Long) {
         db.from("comments").delete { filter { eq("id", id) } }
     }
@@ -375,6 +412,19 @@ object Repo {
             ?: db.from("badges").select(Columns.raw("key, name, description, icon"))
                 .decodeList<BadgeInfo>().associateBy { it.key }.also { badgeCatalog = it }
         return keys.distinct().mapNotNull { catalog[it] }
+    }
+
+    /** Staff: every badge, and the keys this profile has. */
+    suspend fun allBadges(): List<BadgeInfo> =
+        db.from("badges").select(Columns.raw("key, name, description, icon, automatic")).decodeList()
+
+    suspend fun badgeKeys(id: String): Set<String> =
+        db.from("profile_badges").select { filter { eq("id", id) } }.decodeList<ProfileBadgesRow>().firstOrNull()?.badges.orEmpty().toSet()
+
+    /** Owner and admins (the database checks): give or take away a badge. */
+    suspend fun giveBadge(profile: String, key: String, give: Boolean) {
+        db.rpc("give_badge", buildJsonObject { put("p_profile", profile); put("p_key", key); put("p_give", give) })
+        badgeCatalog = null
     }
 
     suspend fun profileByUsername(username: String): Profile? =
@@ -736,6 +786,33 @@ object Repo {
     suspend fun communityMemberCount(id: String): Long =
         db.rpc("community_member_count", buildJsonObject { put("p_id", id) }).data.trim().toLongOrNull() ?: 0
 
+    /** Members, or (status "requested") people asking to join. Admins first. */
+    suspend fun groupMembers(id: String, status: String = "member"): List<GroupMember> =
+        db.from("community_members").select(Columns.raw("role, profile:profiles(id, username, display_name, avatar_url, verified, is_bot)")) {
+            filter { eq("community_id", id); eq("status", status) }
+            order("joined_at", Order.ASCENDING)
+        }.decodeList<GroupMember>().filter { it.profile != null }
+            .sortedBy { when (it.role) { "admin" -> 0; "moderator" -> 1; else -> 2 } }
+
+    suspend fun approveMember(group: String, profile: String, approve: Boolean) {
+        db.rpc("approve_member", buildJsonObject { put("p_id", group); put("p_profile", profile); put("p_approve", approve) })
+    }
+
+    suspend fun removeMember(group: String, profile: String) {
+        db.rpc("remove_member", buildJsonObject { put("p_id", group); put("p_profile", profile) })
+    }
+
+    suspend fun setMemberRole(group: String, profile: String, role: String) {
+        db.rpc("set_member_role", buildJsonObject { put("p_id", group); put("p_profile", profile); put("p_role", role) })
+    }
+
+    suspend fun updateCommunity(id: String, name: String, description: String, privacy: String, coverUrl: String?) {
+        db.rpc("update_community", buildJsonObject {
+            put("p_id", id); put("p_name", name); put("p_description", description); put("p_privacy", privacy)
+            put("p_cover_url", coverUrl?.let { JsonPrimitive(it) } ?: JsonNull)
+        })
+    }
+
     suspend fun joinCommunity(id: String): String = rpcText("join_community", buildJsonObject { put("p_id", id) })
     suspend fun leaveCommunity(id: String) { db.rpc("leave_community", buildJsonObject { put("p_id", id) }) }
 
@@ -745,6 +822,105 @@ object Repo {
         })
 
     suspend fun myPages(): List<MyPage> = rpcList("my_pages")
+
+    // ---------------------------------------------------------------- About details
+
+    suspend fun modReports(open: Boolean): List<ModReport> =
+        rpcList("mod_reports", buildJsonObject { put("p_open", open); put("p_limit", 100) })
+
+    /** action: "dismiss" or "remove". The database checks the staff permission and logs it. */
+    suspend fun resolveReport(id: Long, action: String, note: String) {
+        db.rpc("resolve_report", buildJsonObject { put("p_report", id); put("p_action", action); put("p_note", note.take(200)) })
+    }
+
+    suspend fun profileIsBanned(id: String): Boolean = rpcText("profile_is_banned", buildJsonObject { put("p_profile", id) }) == "true"
+
+    suspend fun linkedProfiles(id: String): List<LinkedProfile> = rpcList("linked_profiles", buildJsonObject { put("p", id) })
+
+    suspend fun setVerified(id: String, kind: String?) {
+        db.rpc("set_verified", buildJsonObject { put("p_profile", id); put("p_kind", kind) })
+    }
+
+    suspend fun banProfileOwner(id: String, reason: String) {
+        db.rpc("ban_profile_owner", buildJsonObject { put("p_profile", id); put("p_reason", reason) })
+    }
+
+    suspend fun suspendProfileOwner(id: String, reason: String, days: Int) {
+        db.rpc("suspend_profile_owner", buildJsonObject { put("p_profile", id); put("p_reason", reason); put("p_days", days) })
+    }
+
+    suspend fun unbanProfileOwner(id: String) {
+        db.rpc("unban_profile_owner", buildJsonObject { put("p_profile", id) })
+    }
+
+    suspend fun verificationQueue(): List<VerifyQueueItem> = rpcList("verification_queue")
+
+    suspend fun reviewVerification(id: Long, approve: Boolean, reason: String) {
+        db.rpc("review_verification", buildJsonObject { put("p_request", id); put("p_approve", approve); put("p_reason", reason.take(300)) })
+    }
+
+    suspend fun announcement(): SiteAnnouncement? =
+        db.from("site_announcement").select(Columns.list("body", "link", "tone", "updated_at")).decodeList<SiteAnnouncement>().firstOrNull()
+
+    suspend fun profileDetails(id: String): ProfileDetails? =
+        db.from("profile_details").select { filter { eq("profile_id", id) } }.decodeList<ProfileDetails>().firstOrNull()
+
+    suspend fun saveProfileDetails(d: ProfileDetails, exists: Boolean) {
+        val row = buildJsonObject {
+            put("visibility", d.visibility)
+            put("current_city", d.currentCity); put("hometown", d.hometown)
+            putJsonArray("places") { d.places.forEach { add(it) } }
+            put("work", d.work); put("education", d.education)
+            putJsonArray("hobbies") { d.hobbies.forEach { add(it) } }
+            put("website", d.website)
+            put("birthday", d.birthday?.let { JsonPrimitive(it) } ?: JsonNull)
+            put("relationship_status", d.relationshipStatus?.let { JsonPrimitive(it) } ?: JsonNull)
+        }
+        if (exists) db.from("profile_details").update(row) { filter { eq("profile_id", d.profileId) } }
+        else db.from("profile_details").insert(JsonObject(row + ("profile_id" to JsonPrimitive(d.profileId))))
+    }
+
+    suspend fun myRelationshipRequest(me: String): RelationshipRequest? =
+        db.from("relationship_requests").select(Columns.raw("id, to_profile, to:profiles!relationship_requests_to_profile_fkey(display_name)")) {
+            filter { eq("from_profile", me) }
+        }.decodeList<RelationshipRequest>().firstOrNull()
+
+    /** Asks a friend to confirm they're your partner (replaces any earlier ask). */
+    suspend fun askPartner(me: String, partner: String) {
+        db.from("relationship_requests").delete { filter { eq("from_profile", me) } }
+        db.from("relationship_requests").insert(buildJsonObject { put("from_profile", me); put("to_profile", partner) })
+    }
+
+    suspend fun cancelPartnerAsk(me: String) { db.from("relationship_requests").delete { filter { eq("from_profile", me) } } }
+
+    suspend fun endRelationship() { db.rpc("end_relationship") }
+
+    /** Someone named you as their partner: the request waiting for your answer, if any. */
+    suspend fun partnerAskFrom(from: String, me: String): Long? =
+        db.from("relationship_requests").select(Columns.raw("id")) { filter { eq("from_profile", from); eq("to_profile", me) } }
+            .decodeList<IdOnly>().firstOrNull()?.id
+
+    suspend fun answerPartnerAsk(id: Long, yes: Boolean) {
+        if (yes) db.rpc("confirm_relationship", buildJsonObject { put("p_request", id) })
+        else db.from("relationship_requests").delete { filter { eq("id", id) } }
+    }
+
+    suspend fun pageAdmins(page: String): List<PageAdminInfo> = rpcList("page_admin_list", buildJsonObject { put("p_page", page) })
+
+    /** Adds a friend as an admin of a page, by their username. */
+    suspend fun addPageAdmin(page: String, username: String) {
+        val id = profileByUsername(username.trim().lowercase())?.id ?: throw IllegalStateException("No one has that username.")
+        db.rpc("add_page_admin", buildJsonObject { put("p_page", page); put("p_profile", id) })
+    }
+
+    suspend fun removePageAdmin(page: String, row: Long) {
+        db.rpc("remove_page_admin", buildJsonObject { put("p_page", page); put("p_admin_row", row) })
+    }
+
+    suspend fun deletePage(page: String) { db.rpc("delete_page", buildJsonObject { put("p_page", page) }) }
+
+    /** Deletes one of your extra profiles (never your main one). */
+    suspend fun deleteProfile(id: String) { db.rpc("delete_profile", buildJsonObject { put("p", id) }) }
 
     // ------------------------------------------------------------ settings
 

@@ -284,6 +284,7 @@ fun PostCard(
     group: com.porch.app.data.Community? = null,
     canFollow: Boolean = false,
     onFollowed: () -> Unit = {},
+    canModerate: Boolean = false, // group admins and moderators, in their group
 ) {
     val me = AppState.me ?: return
     val scope = rememberCoroutineScope()
@@ -306,6 +307,7 @@ fun PostCard(
     var viewing by remember { mutableStateOf(false) }
     val context = LocalContext.current
     var confirmDelete by remember { mutableStateOf(false) }
+    var staffRemove by remember { mutableStateOf(false) }
     var reporting by remember { mutableStateOf(false) }
     val mine = post.authorId == me.id
     val canRepost = post.audience == "public" && post.communityId == null
@@ -434,6 +436,14 @@ fun PostCard(
                         } else {
                             DropdownMenuItem(text = { Text("Report post") }, leadingIcon = { Icon(Icons.Outlined.Flag, null) },
                                 onClick = { menu = false; reporting = true })
+                            if (canModerate) DropdownMenuItem(
+                                text = { Text("Remove from group", color = MaterialTheme.colorScheme.error) },
+                                leadingIcon = { Icon(Icons.Outlined.Delete, null, tint = MaterialTheme.colorScheme.error) },
+                                onClick = { menu = false; confirmDelete = true })
+                            else if (me.can("content.remove")) DropdownMenuItem(
+                                text = { Text("Remove (staff)", color = MaterialTheme.colorScheme.error) },
+                                leadingIcon = { Icon(Icons.Outlined.Delete, null, tint = MaterialTheme.colorScheme.error) },
+                                onClick = { menu = false; staffRemove = true })
                         }
                     }
                 }
@@ -608,6 +618,32 @@ fun PostCard(
     }
 
     if (showReactions) ReactionsDialog(post.id, onOpenProfile) { showReactions = false }
+    if (staffRemove) {
+        var reason by remember { mutableStateOf("") }
+        androidx.compose.material3.AlertDialog(
+            onDismissRequest = { staffRemove = false },
+            title = { Text("Remove this post?") },
+            text = {
+                Column {
+                    Text("It will be gone for everyone. This is logged.")
+                    Spacer(Modifier.height(Space.sm))
+                    androidx.compose.material3.OutlinedTextField(reason, { reason = it.take(300) },
+                        label = { Text("Note for the log (optional)") }, modifier = Modifier.fillMaxWidth())
+                }
+            },
+            confirmButton = {
+                androidx.compose.material3.TextButton(onClick = {
+                    staffRemove = false
+                    scope.launch {
+                        attempt { Repo.modRemovePost(post.id, reason.trim()) }
+                            .onSuccess { AppState.toast("Post removed"); onChanged(null) }
+                            .onFailure { AppState.toast(Errors.message(it)) }
+                    }
+                }) { Text("Remove", color = MaterialTheme.colorScheme.error) }
+            },
+            dismissButton = { androidx.compose.material3.TextButton(onClick = { staffRemove = false }) { Text("Cancel") } },
+        )
+    }
     if (confirmDelete) {
         ConfirmDialog(
             title = "Delete this post?",

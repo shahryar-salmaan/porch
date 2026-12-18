@@ -268,6 +268,96 @@ data class Community(
     @SerialName("created_at") val createdAt: String? = null,
 )
 
+/** A profile's About details (city, work, relationship…). Who sees them is decided by the database. */
+@Serializable
+data class ProfileDetails(
+    @SerialName("profile_id") val profileId: String,
+    val visibility: String = "friends",
+    @SerialName("current_city") val currentCity: String = "",
+    val hometown: String = "",
+    val places: List<String> = emptyList(),
+    val work: String = "",
+    val education: String = "",
+    val hobbies: List<String> = emptyList(),
+    val website: String = "",
+    val birthday: String? = null,
+    @SerialName("relationship_status") val relationshipStatus: String? = null,
+    val partner: String? = null,
+)
+
+@Serializable
+data class RelationshipRequest(
+    val id: Long,
+    @SerialName("to_profile") val toProfile: String,
+    val to: MiniName? = null,
+)
+
+/** One report in the staff queue: only the saved copy of what was reported (private chats stay private). */
+@Serializable
+data class ModReport(
+    val id: Long,
+    @SerialName("created_at") val createdAt: String = "",
+    val category: String? = null,
+    val reason: String? = null,
+    val kind: String = "deleted",
+    @SerialName("post_id") val postId: Long? = null,
+    @SerialName("still_exists") val stillExists: Boolean = false,
+    @SerialName("reported_body") val reportedBody: String? = null,
+    @SerialName("reported_image") val reportedImage: String? = null,
+    @SerialName("author_username") val authorUsername: String? = null,
+    @SerialName("author_name") val authorName: String? = null,
+    @SerialName("author_avatar") val authorAvatar: String? = null,
+    @SerialName("reporter_username") val reporterUsername: String? = null,
+    @SerialName("author_open_reports") val authorOpenReports: Long = 0,
+    @SerialName("resolved_at") val resolvedAt: String? = null,
+    val resolution: String? = null,
+)
+
+/** Another profile of the same person (only admins can ask for these). */
+@Serializable
+data class LinkedProfile(
+    val id: String,
+    val username: String = "",
+    @SerialName("display_name") val displayName: String = "",
+    @SerialName("is_main") val isMain: Boolean = false,
+)
+
+/** A pending verification request, for staff who review them. */
+@Serializable
+data class VerifyQueueItem(
+    val id: Long,
+    val kind: String = "person",
+    val note: String = "",
+    val link: String? = null,
+    @SerialName("created_at") val createdAt: String = "",
+    val username: String = "",
+    @SerialName("display_name") val displayName: String = "",
+    @SerialName("avatar_url") val avatarUrl: String? = null,
+    @SerialName("profile_created_at") val profileCreatedAt: String = "",
+    val followers: Long = 0,
+    val posts: Long = 0,
+    @SerialName("previous_declines") val previousDeclines: Long = 0,
+    @SerialName("is_mine") val isMine: Boolean = false,
+)
+
+/** The owner's message to everyone, shown at the top of the feed (set in the website's staff dashboard). */
+@Serializable
+data class SiteAnnouncement(
+    val body: String = "",
+    val link: String? = null,
+    val tone: String = "info",
+    @SerialName("updated_at") val updatedAt: String = "",
+)
+
+@Serializable
+data class MiniName(@SerialName("display_name") val displayName: String = "")
+
+@Serializable
+data class GroupMember(
+    val role: String = "member",
+    val profile: MiniProfile? = null,
+)
+
 @Serializable
 data class MyCommunity(
     val id: String,
@@ -278,6 +368,15 @@ data class MyCommunity(
     val role: String = "member",
     val status: String = "member",
     val members: Long = 0,
+)
+
+@Serializable
+data class PageAdminInfo(
+    val id: Long,
+    val role: String = "admin",
+    val username: String? = null,
+    @SerialName("display_name") val displayName: String? = null,
+    @SerialName("is_me") val isMe: Boolean = false,
 )
 
 @Serializable
@@ -410,7 +509,7 @@ data class PresenceRow(
 
 /** A badge as the badges table describes it. */
 @Serializable
-data class BadgeInfo(val key: String, val name: String, val description: String = "", val icon: String = "star")
+data class BadgeInfo(val key: String, val name: String, val description: String = "", val icon: String = "star", val automatic: Boolean = false)
 
 @Serializable
 data class ProfileBadgesRow(val id: String, val badges: List<String> = emptyList())

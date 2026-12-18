@@ -316,6 +316,8 @@ fun ProfileScreen(
     var confirmUnfriend by remember { mutableStateOf(false) }
     var confirmBlock by remember { mutableStateOf(false) }
     var reporting by remember { mutableStateOf(false) }
+    var editingBadges by remember { mutableStateOf(false) }
+    var staffTools by remember { mutableStateOf(false) }
     var mutuals by remember(username) { mutableStateOf<List<MutualRow>>(emptyList()) }
     val context = LocalContext.current
     val scope = rememberCoroutineScope()
@@ -362,6 +364,9 @@ fun ProfileScreen(
                     DropdownMenu(menu, { menu = false }) {
                         DropdownMenuItem(text = { Text("Share profile link") }, leadingIcon = { Icon(Icons.Outlined.Share, null) },
                             onClick = { menu = false; shareProfile(context, p) })
+                        if (listOf("verification.review", "badges.manage", "users.ban", "users.suspend").any { me.can(it) }) DropdownMenuItem(
+                            text = { Text("Staff tools") }, leadingIcon = { Icon(Icons.Outlined.Verified, null) },
+                            onClick = { menu = false; staffTools = true })
                         if (!isMe) DropdownMenuItem(text = { Text("Report profile") }, leadingIcon = { Icon(Icons.Outlined.Flag, null) },
                             onClick = { menu = false; reporting = true })
                         if (!isMe && friend == "friends") DropdownMenuItem(text = { Text("Unfriend") }, onClick = { menu = false; confirmUnfriend = true })
@@ -395,7 +400,12 @@ fun ProfileScreen(
                                 if (!isMe && mutuals.isNotEmpty()) MutualLine(mutuals, onOpenProfile)
                                 Row(Modifier.fillMaxWidth().padding(bottom = Space.md), horizontalArrangement = Arrangement.spacedBy(Space.sm)) {
                                     val w = Modifier.weight(1f)
-                                    if (isMe) {
+                                    if (isMe && p.id != me.id) {
+                                        // Another profile or page of yours: switch to it first, then edit it there.
+                                        ProfileButton(if (p.isPage) "Switch to this page" else "Switch to this profile",
+                                            { AppState.switchProfile(p.id) }, w, primary = true)
+                                        ProfileButton("Share", { shareProfile(context, p) }, w)
+                                    } else if (isMe) {
                                         ProfileButton("Edit profile", onEditProfile, w)
                                         ProfileButton("Share profile", { shareProfile(context, p) }, w)
                                     } else if (blocked) {
@@ -423,16 +433,19 @@ fun ProfileScreen(
                                         if (!p.isPage) ProfileButton("Message", { act { onOpenChat(Repo.startDirectChat(p.id)) } }, w, enabled = !busy)
                                     }
                                 }
-                                if (isMe && p.verified == null) {
+                                if (isMe && p.id == me.id && p.verified == null) {
                                     ProfileButton("Get verified", { onOpenSettings("verification") }, Modifier.fillMaxWidth().padding(bottom = Space.md), icon = Icons.Outlined.Verified)
                                 }
-                                if (isMe) ComposePrompt()
+                                if (canSee && !blocked && !p.isPage) AboutCard(p.id, onOpenProfile)
+                                if (p.id == me.id) ComposePrompt()
                             })
                         })
                 }
             }
         }
     }
+    if (staffTools && p != null) StaffProfileSheet(p, onBadges = { staffTools = false; editingBadges = true }) { staffTools = false; AppState.bump() }
+    if (editingBadges && p != null) BadgeEditor(p) { editingBadges = false; AppState.bump() }
     if (reporting && p != null) ReportDialog(onDismiss = { reporting = false }) { category, reason ->
         attempt { Repo.report(me.id, profileId = p.id, category = category, reason = reason) }
     }
@@ -657,6 +670,8 @@ fun EditProfileScreen(onBack: () -> Unit) {
                     Text(error.orEmpty(), color = MaterialTheme.colorScheme.error)
                 }
             }
+            // City, work, relationship…: saved on their own, like the website.
+            if (!p.isPage) AboutEditor()
         }
     }
     if (askDiscard) androidx.compose.material3.AlertDialog(
@@ -801,6 +816,7 @@ fun GroupScreen(slug: String, onBack: () -> Unit, onOpenProfile: (String) -> Uni
     var busy by remember { mutableStateOf(false) }
     var error by remember { mutableStateOf<String?>(null) }
     var confirmLeave by remember { mutableStateOf(false) }
+    var managing by remember { mutableStateOf(false) }
     val scope = rememberCoroutineScope()
     suspend fun load() {
         attempt { Repo.communityBySlug(slug) }
@@ -868,6 +884,8 @@ fun GroupScreen(slug: String, onBack: () -> Unit, onOpenProfile: (String) -> Uni
                                         { act { Repo.leaveCommunity(g.id) } }, Modifier.fillMaxWidth(), enabled = !busy)
                                     else -> Row(horizontalArrangement = Arrangement.spacedBy(Space.sm)) {
                                         ProfileButton("Joined", { confirmLeave = true }, Modifier.weight(1f), enabled = !busy, icon = Icons.Outlined.Check)
+                                        if (membership?.role == "admin" || membership?.role == "moderator")
+                                            ProfileButton("Manage", { managing = true }, Modifier.weight(1f), primary = true)
                                         ProfileButton("Share", { shareGroup(context, g) }, Modifier.weight(1f), icon = Icons.Outlined.Share)
                                     }
                                 }
@@ -877,12 +895,15 @@ fun GroupScreen(slug: String, onBack: () -> Unit, onOpenProfile: (String) -> Uni
                     }
                     if (canSee) {
                         val model = viewModel(key = "group-${g.id}") { PostListModel(load = { before -> Repo.groupPosts(g.id, before) }, showGroups = false) }
-                        PostList(model, onOpenProfile, onOpenPost, "No posts yet", "Be the first to post in this group.", header = header)
+                        PostList(model, onOpenProfile, onOpenPost, "No posts yet", "Be the first to post in this group.", header = header,
+                            canModerate = membership?.role == "admin" || membership?.role == "moderator")
                     } else Column { header(); EmptyState(Icons.Outlined.Groups, "This group is private", "Join to see its posts.") }
                 }
             }
         }
     }
+    if (managing && g != null) GroupManageSheet(g, membership?.role ?: "member", onDismiss = { managing = false },
+        onChanged = { scope.launch { load() } }, onOpenProfile = { managing = false; onOpenProfile(it) })
     if (confirmLeave && g != null) ConfirmDialog("Leave ${g.name}?", "You can ask to join again later.", "Leave", danger = true,
         onConfirm = { act { Repo.leaveCommunity(g.id) } }, onDismiss = { confirmLeave = false })
 }
@@ -1048,5 +1069,54 @@ private fun MutualLine(rows: List<MutualRow>, onOpenProfile: (String) -> Unit) {
             }
         },
         confirmButton = { TextButton(onClick = { open = false }) { Text("Close") } },
+    )
+}
+
+/** Owner and admins: give or take away badges. Automatic ones (Founder, Early member…) are worked out by the database. */
+@Composable
+private fun BadgeEditor(p: Profile, onDone: () -> Unit) {
+    var all by remember { mutableStateOf<List<com.porch.app.data.BadgeInfo>?>(null) }
+    var has by remember { mutableStateOf<Set<String>>(emptySet()) }
+    var busy by remember { mutableStateOf<String?>(null) }
+    val scope = rememberCoroutineScope()
+    LaunchedEffect(p.id) {
+        attempt { Repo.allBadges() to Repo.badgeKeys(p.id) }
+            .onSuccess { (a, h) -> all = a; has = h }
+            .onFailure { AppState.toast(Errors.message(it)); onDone() }
+    }
+    AlertDialog(
+        onDismissRequest = onDone,
+        title = { Text("Badges for ${p.displayName}") },
+        text = {
+            val list = all
+            if (list == null) Loading(Modifier.fillMaxWidth().height(80.dp))
+            else Column(Modifier.verticalScroll(androidx.compose.foundation.rememberScrollState())) {
+                val manual = list.filter { !it.automatic }
+                if (manual.isEmpty()) Text("No badges yet. Create them on the website: Admin → Badges.")
+                manual.forEach { b ->
+                    val on = b.key in has
+                    ListItem(
+                        headlineContent = { Text(b.name) },
+                        supportingContent = { if (b.description.isNotBlank()) Text(b.description) },
+                        trailingContent = {
+                            androidx.compose.material3.Switch(on, enabled = busy == null, onCheckedChange = { give ->
+                                busy = b.key
+                                scope.launch {
+                                    attempt { Repo.giveBadge(p.id, b.key, give) }
+                                        .onSuccess { has = if (give) has + b.key else has - b.key }
+                                        .onFailure { AppState.toast(Errors.message(it)) }
+                                    busy = null
+                                }
+                            })
+                        },
+                    )
+                }
+                val auto = list.filter { it.automatic && it.key in has }
+                if (auto.isNotEmpty()) Text("Automatic: " + auto.joinToString { it.name },
+                    style = MaterialTheme.typography.bodySmall, color = MaterialTheme.colorScheme.onSurfaceVariant,
+                    modifier = Modifier.padding(top = 8.dp))
+            }
+        },
+        confirmButton = { TextButton(onClick = onDone) { Text("Done") } },
     )
 }

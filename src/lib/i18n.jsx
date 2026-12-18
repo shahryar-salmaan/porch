@@ -232,6 +232,13 @@ const en = {
   group: 'Group',
   groupChat: 'Group chat',
   getAndroidApp: 'Get the Android app',
+  switchToPage: 'Switch to this page',
+  addPhotoTitle: 'Add a profile picture',
+  addPhotoText: 'Friends recognise you faster in chats, comments and requests.',
+  addPhotoBtn: 'Add photo',
+  photoAdded: 'Looking good! Your picture is saved.',
+  notNow: 'Not now',
+  switchToProfile: 'Switch to this profile',
   deleteAccount: 'Delete my account',
   deletePrompt: 'This permanently deletes your account, all your profiles, posts, photos, comments and likes. Type DELETE to confirm.',
 
@@ -421,7 +428,8 @@ const en = {
   deleteNote: 'Delete note',
   share: 'Share',
   replyToNote: 'Reply privately…',
-  noteReplyText: 'Re your note "{note}": {reply}',
+  repliedToYourNote: 'Replied to your note',
+  youRepliedToNote: 'You replied to their note',
   noActiveFriends: 'Friends who are online or share a note show up here.',
   // chat
   chats: 'Chats',

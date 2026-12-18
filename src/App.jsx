@@ -193,6 +193,21 @@ function SignedIn({ accountId }) {
     refreshMe();
   }, [refreshMe, version]);
 
+  // The profile in use is shared by all your devices. Coming back to this tab after
+  // switching on the phone: start fresh as that profile, so the site and the database agree.
+  useEffect(() => {
+    if (!accountId || !activeId) return undefined;
+    let last = 0;
+    const check = async () => {
+      if (document.visibilityState !== 'visible' || Date.now() - last < 20000) return;
+      last = Date.now();
+      const { data } = await supabase.from('account_settings').select('active_profile').eq('owner_id', accountId).maybeSingle();
+      if (data?.active_profile && data.active_profile !== activeId) window.location.reload();
+    };
+    document.addEventListener('visibilitychange', check);
+    return () => document.removeEventListener('visibilitychange', check);
+  }, [accountId, activeId]);
+
   useEffect(() => {
     refreshRel();
     refreshUnread();

@@ -1,5 +1,12 @@
 package com.porch.app.ui
 
+import androidx.compose.ui.layout.onPlaced
+import androidx.compose.ui.layout.positionInParent
+import androidx.compose.ui.draw.drawBehind
+import androidx.compose.ui.geometry.Offset
+import androidx.compose.ui.geometry.Size
+import androidx.compose.ui.graphics.Brush
+import androidx.compose.ui.graphics.Color
 import androidx.compose.animation.core.MutableTransitionState
 import androidx.compose.animation.core.FastOutLinearInEasing
 import androidx.compose.animation.core.FastOutSlowInEasing
@@ -211,6 +218,12 @@ fun MainScreen() {
     val scope = rememberCoroutineScope()
 
     LaunchedEffect(Unit) { AppState.messages.collect { snackbar.showSnackbar(it) } }
+    // Came back from "Display over other apps" after allowing it: chat heads go on.
+    androidx.lifecycle.compose.LifecycleEventEffect(androidx.lifecycle.Lifecycle.Event.ON_RESUME) {
+        if (com.porch.app.ui.components.Setup.finishPending(context)) AppState.toast("Chat heads are on")
+        AppState.recheck()
+        AppState.bumpChats()   // catch up on messages that came while away
+    }
     LaunchedEffect(Unit) { AppState.quoteRequests.collect { nav.navigate(ComposeRoute(quoteOf = it)) } }
     LaunchedEffect(Unit) { AppState.composeRequests.collect { nav.navigate(ComposeRoute()) } }
 
@@ -219,7 +232,12 @@ fun MainScreen() {
     LaunchedEffect(AppState.me?.accountId) {
         PushTokens.register(context)
         val s = PorchApp.settings.current()
-        if (Build.VERSION.SDK_INT >= 33 && !Notifier.canNotify(context) && !s.askedNotifications && PushTokens.available(context)) askNotifications = true
+        // Notifications and chat heads: offered together, only while one is off (a few times at most).
+        kotlinx.coroutines.delay(1500)
+        if (com.porch.app.ui.components.Setup.shouldShow(context)) {
+            com.porch.app.ui.components.Setup.markShown(context)
+            askNotifications = true
+        }
         // Updates: check at most every 12 hours; quietly skip if the server can't be reached.
         UpdateChecker.schedule(context)
         if (System.currentTimeMillis() - s.lastUpdateCheck > 12 * 3600_000L) update = runCatching { UpdateChecker.check() }.getOrNull()
@@ -284,19 +302,19 @@ fun MainScreen() {
             // half-faded screens.
             enterTransition = {
                 if (initialState.isTab() && targetState.isTab()) fadeIn(tween(200, delayMillis = 60))
-                else slideInHorizontally(tween(320, easing = EaseOutCubic)) { it }
+                else slideInHorizontally(tween(340, easing = Emphasized)) { it }
             },
             exitTransition = {
                 if (initialState.isTab() && targetState.isTab()) fadeOut(tween(80))
-                else slideOutHorizontally(tween(320, easing = EaseOutCubic)) { -(it * 0.25f).toInt() }
+                else slideOutHorizontally(tween(340, easing = Emphasized)) { -(it * 0.3f).toInt() }
             },
             popEnterTransition = {
                 if (initialState.isTab() && targetState.isTab()) fadeIn(tween(200, delayMillis = 60))
-                else slideInHorizontally(tween(320, easing = EaseOutCubic)) { -(it * 0.25f).toInt() }
+                else slideInHorizontally(tween(300, easing = Emphasized)) { -(it * 0.3f).toInt() }
             },
             popExitTransition = {
                 if (initialState.isTab() && targetState.isTab()) fadeOut(tween(80))
-                else slideOutHorizontally(tween(320, easing = EaseOutCubic)) { it }
+                else slideOutHorizontally(tween(300, easing = Emphasized)) { it }
             },
         ) {
             page<HomeRoute> { TabPage(tabPad) {
@@ -346,20 +364,14 @@ fun MainScreen() {
     }
 
     update?.let { u -> UpdateDialog(u, onDismiss = { update = null }) }
-    if (askNotifications) AlertDialog(
-        onDismissRequest = { askNotifications = false; scope.launch { PorchApp.settings.setAskedNotifications() } },
-        title = { Text("Turn on notifications?") },
-        text = { Text("Porch can tell you about new messages, friend requests and replies. You can choose exactly what in Settings.") },
-        confirmButton = {
-            Button(onClick = {
-                askNotifications = false
-                scope.launch { PorchApp.settings.setAskedNotifications() }
-                if (Build.VERSION.SDK_INT >= 33) permission.launch(Manifest.permission.POST_NOTIFICATIONS)
-            }) { Text("Turn on") }
-        },
-        dismissButton = { TextButton(onClick = { askNotifications = false; scope.launch { PorchApp.settings.setAskedNotifications() } }) { Text("Not now") } },
-    )
+    if (askNotifications) com.porch.app.ui.components.SetupSheet(onDismiss = {
+        askNotifications = false
+        scope.launch { PorchApp.settings.setAskedNotifications() }
+    })
 }
+
+/** Material's "emphasized" curve: quick to start, long gentle settle (what Android itself uses for screens). */
+private val Emphasized = androidx.compose.animation.core.CubicBezierEasing(0.2f, 0f, 0f, 1f)
 
 /** A main tab's page: leaves room for the tab bar, which the page's own bars then don't add again. */
 @Composable
@@ -373,7 +385,26 @@ private inline fun <reified T : Any> NavGraphBuilder.page(
 ) {
     composable<T> { entry ->
         val anim = this
-        Box(Modifier.fillMaxSize().background(MaterialTheme.colorScheme.background)) { anim.content(entry) }
+        // Depth while screens slide (also during a back swipe, following the finger): the
+        // screen on top casts a soft shadow on its left edge, and the page underneath is
+        // dimmed a little, brightening as the top screen moves away.
+        var shift by remember { androidx.compose.runtime.mutableFloatStateOf(0f) }
+        Box(
+            Modifier.fillMaxSize()
+                .onPlaced { shift = it.positionInParent().x }
+                .drawBehind {
+                    if (shift > 0f && shift < size.width) {
+                        val covered = 1f - shift / size.width
+                        drawRect(Color.Black.copy(alpha = 0.28f * covered), topLeft = Offset(-shift, 0f), size = Size(shift, size.height))
+                        val edge = 14.dp.toPx()
+                        drawRect(
+                            Brush.horizontalGradient(listOf(Color.Transparent, Color.Black.copy(alpha = 0.16f * covered)), startX = -edge, endX = 0f),
+                            topLeft = Offset(-edge, 0f), size = Size(edge, size.height),
+                        )
+                    }
+                }
+                .background(MaterialTheme.colorScheme.background),
+        ) { anim.content(entry) }
     }
 }
 

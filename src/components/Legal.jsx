@@ -134,7 +134,7 @@ export function Privacy({ signedIn }) {
       <ul>
         <li>Change who can follow you, message you or see your status in Settings → Privacy, or make your profile private.</li>
         <li>Turn notifications on or off in Settings → Notifications.</li>
-        <li>Delete your data by deleting your account in Settings → Account. For a copy of your data, message the official <a href="#/u/porch">@porch</a> page.</li>
+        <li>Get a copy of your data with Settings → Account → Download my data, or delete it all by deleting your account there.</li>
       </ul>
 
       <h2>Changes</h2>

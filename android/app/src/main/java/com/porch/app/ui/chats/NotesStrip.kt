@@ -195,7 +195,7 @@ private fun FriendNoteDialog(me: Profile, note: Note, onOpenChat: (String) -> Un
             }
         },
         confirmButton = {
-            TextButton(enabled = !busy && reply.isNotBlank(), onClick = { open("Re your note \"${note.body}\": ${reply.trim()}") }) { Text("Send") }
+            TextButton(enabled = !busy && reply.isNotBlank(), onClick = { open(NoteReply.write(note.body, reply)) }) { Text("Send") }
         },
         dismissButton = { TextButton(enabled = !busy, onClick = { open(null) }) { Text("Message") } },
     )

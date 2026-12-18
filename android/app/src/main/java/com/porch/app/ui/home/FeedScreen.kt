@@ -134,6 +134,7 @@ import com.porch.app.ui.components.SmallLoading
 import com.porch.app.ui.components.readPhoto
 import com.porch.app.ui.components.timeAgo
 import com.porch.app.ui.theme.Space
+import androidx.compose.material.icons.outlined.PhotoCamera
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.launch
 import kotlinx.coroutines.withContext
@@ -223,6 +224,7 @@ fun PostList(
     emptyText: String,
     state: LazyListState = rememberLazyListState(),
     header: @Composable () -> Unit = {},
+    canModerate: Boolean = false,
 ) {
     val nearEnd by remember { derivedStateOf { state.layoutInfo.visibleItemsInfo.lastOrNull()?.index ?: 0 >= state.layoutInfo.totalItemsCount - 4 } }
     LaunchedEffect(nearEnd) { if (nearEnd) model.more() }
@@ -239,6 +241,7 @@ fun PostList(
                     p, onOpenProfile, onOpenPost, onChanged = { model.replace(p.id, it) }, modifier = Modifier.animateItem(),
                     group = p.communityId?.let { model.groups[it] },
                     canFollow = model.canFollow[p.authorId] == true,
+                    canModerate = canModerate,
                     onFollowed = { model.followed(p.authorId) },
                 )
             }
@@ -320,6 +323,9 @@ fun FeedScreen(onOpenProfile: (String) -> Unit, onOpenPost: (Long) -> Unit, onCo
                     state = listState,
                     header = {
                         if (me != null) {
+                            BannedNotice()
+                            AnnouncementBanner()
+                            AddPhotoCard()
                             StoriesRow(onOpenProfile)
                             HorizontalDivider(thickness = 0.5.dp, color = MaterialTheme.colorScheme.outlineVariant)
                             // Threads-style: your picture and a quiet prompt, no grey box.
@@ -760,7 +766,7 @@ fun PostScreen(postId: Long, onBack: () -> Unit, onOpenProfile: (String) -> Unit
                         items(comments.orEmpty() + mine, key = { it.id }) { c ->
                             CommentRow(
                                 c, modifier = Modifier.animateItem(),
-                                canDelete = c.id > 0 && (c.authorId == me.id || post?.authorId == me.id),
+                                canDelete = c.id > 0 && (c.authorId == me.id || post?.authorId == me.id || me.can("content.remove")),
                                 canEdit = c.id > 0 && c.authorId == me.id,
                                 canReport = c.authorId != me.id,
                                 onOpenProfile = onOpenProfile,
@@ -811,7 +817,12 @@ fun PostScreen(postId: Long, onBack: () -> Unit, onOpenProfile: (String) -> Unit
             onConfirm = {
                 val before = comments
                 comments = comments?.filter { it.id != c.id }
-                scope.launch { attempt { Repo.deleteComment(c.id) }.onFailure { comments = before; AppState.toast(Errors.message(it)) } }
+                // your own comments, or on your own post, delete directly; staff use the logged moderation function
+                val asStaff = c.authorId != me.id && post?.authorId != me.id
+                scope.launch {
+                    attempt { if (asStaff) Repo.modRemoveComment(c.id) else Repo.deleteComment(c.id) }
+                        .onFailure { comments = before; AppState.toast(Errors.message(it)) }
+                }
             },
             onDismiss = { deleting = null })
     }
@@ -871,6 +882,122 @@ private fun CommentRow(
                 if (canEdit) Text("Edit", style = action, color = grey, modifier = Modifier.clickable(onClick = onEdit))
                 if (canReport) Text("Report", style = action, color = grey, modifier = Modifier.clickable(onClick = onReport))
                 if (canDelete) Text("Delete", style = action, color = MaterialTheme.colorScheme.error, modifier = Modifier.clickable(onClick = onDelete))
+            }
+        }
+    }
+}
+
+/** Your account is banned: say so plainly at the top, like the website. */
+@Composable
+private fun BannedNotice() {
+    val ban = AppState.me?.ban ?: return
+    androidx.compose.material3.Surface(
+        color = MaterialTheme.colorScheme.errorContainer,
+        shape = androidx.compose.foundation.shape.RoundedCornerShape(16.dp),
+        modifier = Modifier.fillMaxWidth().padding(horizontal = Space.lg, vertical = Space.sm),
+    ) {
+        Text(
+            "Your account is banned" + (ban.until?.let { " until ${com.porch.app.ui.components.dateText(it)}" } ?: "") +
+                ". You can look around but not post, comment or send messages." +
+                (if (ban.reason.isNotBlank()) "\nReason: ${ban.reason}" else ""),
+            style = MaterialTheme.typography.bodyMedium,
+            color = MaterialTheme.colorScheme.onErrorContainer,
+            modifier = Modifier.padding(Space.md),
+        )
+    }
+}
+
+/** The owner's message to everyone. Closing it hides this version on this phone; a new message shows again. */
+@Composable
+private fun AnnouncementBanner() {
+    val context = LocalContext.current
+    val prefs = remember { context.getSharedPreferences("announcement", android.content.Context.MODE_PRIVATE) }
+    var a by remember { mutableStateOf<com.porch.app.data.SiteAnnouncement?>(null) }
+    var hidden by remember { mutableStateOf(prefs.getString("hidden", null)) }
+    val version by AppState.version.collectAsState()
+    LaunchedEffect(version) { a = runCatching { Repo.announcement() }.getOrNull() }
+    val ann = a ?: return
+    if (ann.body.isBlank() || hidden == ann.updatedAt) return
+    val celebrate = ann.tone == "celebrate"
+    val warning = ann.tone == "warning"
+    val bg = when {
+        warning -> androidx.compose.ui.graphics.Color(0xFFE0A100).copy(alpha = 0.22f)
+        else -> MaterialTheme.colorScheme.primaryContainer
+    }
+    androidx.compose.material3.Surface(
+        color = bg,
+        shape = androidx.compose.foundation.shape.RoundedCornerShape(16.dp),
+        modifier = Modifier.fillMaxWidth().padding(horizontal = Space.lg, vertical = Space.sm),
+    ) {
+        Row(Modifier.padding(start = Space.md, top = Space.sm, bottom = Space.sm), verticalAlignment = Alignment.CenterVertically) {
+            Text(if (celebrate) "🎉" else if (warning) "⚠️" else "📣", style = MaterialTheme.typography.titleMedium)
+            Spacer(Modifier.width(Space.sm))
+            Column(Modifier.weight(1f)) {
+                Text(ann.body, style = MaterialTheme.typography.bodyMedium.copy(fontWeight = FontWeight.Medium))
+                ann.link?.takeIf { it.startsWith("https://") }?.let { link ->
+                    Text("Learn more", style = MaterialTheme.typography.bodyMedium.copy(fontWeight = FontWeight.Bold),
+                        color = MaterialTheme.colorScheme.primary,
+                        modifier = Modifier.padding(top = 2.dp).clickable {
+                            runCatching { context.startActivity(android.content.Intent(android.content.Intent.ACTION_VIEW, android.net.Uri.parse(link))) }
+                        })
+                }
+            }
+            androidx.compose.material3.IconButton(onClick = { prefs.edit().putString("hidden", ann.updatedAt).apply(); hidden = ann.updatedAt }) {
+                Icon(androidx.compose.material.icons.Icons.Filled.Close, "Close", Modifier.size(18.dp))
+            }
+        }
+    }
+}
+
+/** New here without a picture: a friendly nudge to add one (like the website). */
+@Composable
+private fun AddPhotoCard() {
+    val me = AppState.me ?: return
+    val context = LocalContext.current
+    val prefs = remember { context.getSharedPreferences("add_photo", android.content.Context.MODE_PRIVATE) }
+    var later by remember(me.id) { mutableStateOf(prefs.getBoolean(me.id, false)) }
+    var busy by remember { mutableStateOf(false) }
+    val scope = rememberCoroutineScope()
+    val pick = rememberLauncherForActivityResult(ActivityResultContracts.PickVisualMedia()) { uri ->
+        if (uri == null) return@rememberLauncherForActivityResult
+        busy = true
+        scope.launch {
+            attempt {
+                val (bytes, gif) = withContext(Dispatchers.IO) { readPhoto(context, uri, 512) }
+                val url = Repo.uploadPhoto(me.id, bytes, gif)
+                Repo.updateProfile(me.id, kotlinx.serialization.json.buildJsonObject { put("avatar_url", kotlinx.serialization.json.JsonPrimitive(url)) })
+            }.onSuccess { AppState.toast("Looking good! Your picture is saved."); AppState.reload() }
+                .onFailure { AppState.toast(Errors.message(it)) }
+            busy = false
+        }
+    }
+    val p = me.active
+    if (p.avatarUrl != null || p.isPage || p.isBot || later) return
+    fun choose() = pick.launch(androidx.activity.result.PickVisualMediaRequest(ActivityResultContracts.PickVisualMedia.ImageOnly))
+    androidx.compose.material3.Surface(
+        color = MaterialTheme.colorScheme.surfaceContainerLow,
+        shape = androidx.compose.foundation.shape.RoundedCornerShape(20.dp),
+        modifier = Modifier.fillMaxWidth().padding(horizontal = Space.lg, vertical = Space.sm),
+    ) {
+        Row(Modifier.padding(Space.lg), verticalAlignment = Alignment.Top) {
+            Box(Modifier.clip(CircleShape).clickable(enabled = !busy, onClickLabel = "Add photo") { choose() }) {
+                Avatar(null, p.displayName, 56.dp)
+                Box(
+                    Modifier.align(Alignment.BottomEnd).size(22.dp).clip(CircleShape)
+                        .background(MaterialTheme.colorScheme.primary),
+                    contentAlignment = Alignment.Center,
+                ) { Icon(androidx.compose.material.icons.Icons.Outlined.PhotoCamera, null, Modifier.size(13.dp), tint = MaterialTheme.colorScheme.onPrimary) }
+            }
+            Spacer(Modifier.width(Space.md))
+            Column(Modifier.weight(1f)) {
+                Text("Add a profile picture", style = MaterialTheme.typography.titleMedium.copy(fontWeight = FontWeight.SemiBold))
+                Text("Friends recognise you faster in chats, comments and requests.",
+                    style = MaterialTheme.typography.bodySmall, color = MaterialTheme.colorScheme.onSurfaceVariant)
+                Spacer(Modifier.height(Space.sm))
+                Row(horizontalArrangement = Arrangement.spacedBy(Space.sm)) {
+                    Button(onClick = { choose() }, enabled = !busy) { Text(if (busy) "Saving…" else "Add photo") }
+                    androidx.compose.material3.OutlinedButton(onClick = { prefs.edit().putBoolean(me.id, true).apply(); later = true }) { Text("Not now") }
+                }
             }
         }
     }

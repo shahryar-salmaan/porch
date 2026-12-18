@@ -1,0 +1,157 @@
+package com.porch.app.ui.profile
+
+import androidx.compose.foundation.clickable
+import androidx.compose.foundation.layout.Arrangement
+import androidx.compose.foundation.layout.Column
+import androidx.compose.foundation.layout.Row
+import androidx.compose.foundation.layout.Spacer
+import androidx.compose.foundation.layout.fillMaxWidth
+import androidx.compose.foundation.layout.height
+import androidx.compose.foundation.layout.navigationBarsPadding
+import androidx.compose.foundation.layout.padding
+import androidx.compose.foundation.rememberScrollState
+import androidx.compose.foundation.verticalScroll
+import androidx.compose.material3.AlertDialog
+import androidx.compose.material3.Button
+import androidx.compose.material3.ButtonDefaults
+import androidx.compose.material3.ExperimentalMaterial3Api
+import androidx.compose.material3.FilterChip
+import androidx.compose.material3.MaterialTheme
+import androidx.compose.material3.ModalBottomSheet
+import androidx.compose.material3.OutlinedButton
+import androidx.compose.material3.OutlinedTextField
+import androidx.compose.material3.Text
+import androidx.compose.material3.TextButton
+import androidx.compose.material3.rememberModalBottomSheetState
+import androidx.compose.runtime.Composable
+import androidx.compose.runtime.LaunchedEffect
+import androidx.compose.runtime.getValue
+import androidx.compose.runtime.mutableIntStateOf
+import androidx.compose.runtime.mutableStateOf
+import androidx.compose.runtime.remember
+import androidx.compose.runtime.rememberCoroutineScope
+import androidx.compose.runtime.setValue
+import androidx.compose.ui.Modifier
+import androidx.compose.ui.text.font.FontWeight
+import com.porch.app.data.AppState
+import com.porch.app.data.Errors
+import com.porch.app.data.Profile
+import com.porch.app.data.Repo
+import com.porch.app.data.attempt
+import com.porch.app.ui.components.verifiedLabel
+import com.porch.app.ui.theme.Space
+import kotlinx.coroutines.launch
+
+/**
+ * Staff tools for one profile, like the website's admin box on a profile: the blue tick,
+ * ban / suspend / unban, and (admins only) which profiles belong to the same person.
+ * The app only hides what your role can't do; the database checks every action and logs it.
+ */
+@OptIn(ExperimentalMaterial3Api::class)
+@Composable
+fun StaffProfileSheet(p: Profile, onBadges: () -> Unit, onDone: () -> Unit) {
+    val me = AppState.me ?: return
+    val scope = rememberCoroutineScope()
+    var reload by remember { mutableIntStateOf(0) }
+    var banned by remember { mutableStateOf<Boolean?>(null) }
+    var linked by remember { mutableStateOf<List<com.porch.app.data.LinkedProfile>>(emptyList()) }
+    var tick by remember { mutableStateOf(p.verified) }
+    var busy by remember { mutableStateOf(false) }
+    var banning by remember { mutableStateOf(false) }
+    val isAdmin = me.staffRole == "owner" || me.staffRole == "admin"
+    LaunchedEffect(reload) {
+        banned = if (me.can("users.view")) runCatching { Repo.profileIsBanned(p.id) }.getOrNull() else false
+        if (isAdmin) linked = runCatching { Repo.linkedProfiles(p.id) }.getOrDefault(emptyList()).filter { it.id != p.id }
+    }
+    fun act(done: String, block: suspend () -> Unit) {
+        busy = true
+        scope.launch {
+            attempt { block() }.onSuccess { AppState.toast(done); reload++ }.onFailure { AppState.toast(Errors.message(it)) }
+            busy = false
+        }
+    }
+
+    ModalBottomSheet(onDismissRequest = onDone, sheetState = rememberModalBottomSheetState(skipPartiallyExpanded = true)) {
+        Column(Modifier.fillMaxWidth().verticalScroll(rememberScrollState()).padding(horizontal = Space.lg).navigationBarsPadding().padding(bottom = Space.lg)) {
+            Text("Staff tools", style = MaterialTheme.typography.titleLarge.copy(fontWeight = FontWeight.Bold))
+            Text("@${p.username} · everything here is logged", style = MaterialTheme.typography.bodySmall,
+                color = MaterialTheme.colorScheme.onSurfaceVariant)
+
+            if (isAdmin && linked.isNotEmpty()) {
+                Spacer(Modifier.height(Space.md))
+                Text("Same person also runs: " + linked.joinToString(", ") { "@${it.username}" + if (it.isMain) " (main)" else "" },
+                    style = MaterialTheme.typography.bodyMedium)
+            }
+
+            if (me.can("verification.review")) {
+                Spacer(Modifier.height(Space.lg))
+                Text("Blue tick", style = MaterialTheme.typography.titleSmall)
+                Row(Modifier.padding(top = Space.xs), horizontalArrangement = Arrangement.spacedBy(Space.xs)) {
+                    listOf(null, "person", "creator", "business", "official").forEach { k ->
+                        FilterChip(selected = tick == k, enabled = !busy, onClick = {
+                            if (tick != k) act(if (k == null) "Tick removed" else "Verified as ${verifiedLabel(k).lowercase()}") {
+                                Repo.setVerified(p.id, k); tick = k; AppState.bump()
+                            }
+                        }, label = { Text(if (k == null) "None" else verifiedLabel(k)) })
+                    }
+                }
+            }
+
+            if (me.can("badges.manage")) {
+                Spacer(Modifier.height(Space.lg))
+                OutlinedButton(onClick = onBadges, modifier = Modifier.fillMaxWidth()) { Text("Badges") }
+            }
+
+            if (me.can("users.ban") || me.can("users.suspend")) {
+                Spacer(Modifier.height(Space.lg))
+                Text("Account", style = MaterialTheme.typography.titleSmall)
+                when (banned) {
+                    true -> {
+                        Text("This person is banned or suspended (all their profiles and bots).",
+                            style = MaterialTheme.typography.bodyMedium, color = MaterialTheme.colorScheme.error)
+                        OutlinedButton(enabled = !busy, onClick = { act("Unbanned") { Repo.unbanProfileOwner(p.id) } },
+                            modifier = Modifier.padding(top = Space.xs)) { Text("Unban") }
+                    }
+                    false -> Button(enabled = !busy, onClick = { banning = true },
+                        colors = ButtonDefaults.buttonColors(containerColor = MaterialTheme.colorScheme.error),
+                        modifier = Modifier.padding(top = Space.xs)) { Text("Ban or suspend…") }
+                    null -> Text("…", color = MaterialTheme.colorScheme.onSurfaceVariant)
+                }
+            }
+        }
+    }
+
+    if (banning) {
+        var reason by remember { mutableStateOf("") }
+        // 0 = for good; otherwise a suspension in days
+        var days by remember { mutableIntStateOf(if (me.can("users.ban")) 0 else 7) }
+        AlertDialog(
+            onDismissRequest = { if (!busy) banning = false },
+            title = { Text("Ban or suspend ${p.displayName}?") },
+            text = {
+                Column {
+                    Text("This applies to every profile, page and bot of the person behind this profile. They can still look around.")
+                    Spacer(Modifier.height(Space.sm))
+                    Row(horizontalArrangement = Arrangement.spacedBy(Space.xs)) {
+                        if (me.can("users.suspend")) listOf(1, 7, 30).forEach { d ->
+                            FilterChip(days == d, { days = d }, { Text("$d day" + if (d > 1) "s" else "") })
+                        }
+                        if (me.can("users.ban")) FilterChip(days == 0, { days = 0 }, { Text("For good") })
+                    }
+                    Spacer(Modifier.height(Space.sm))
+                    OutlinedTextField(reason, { reason = it.take(300) }, label = { Text("Reason (they'll see it)") }, modifier = Modifier.fillMaxWidth())
+                }
+            },
+            confirmButton = {
+                TextButton(enabled = !busy && reason.isNotBlank(), onClick = {
+                    val r = reason.trim()
+                    banning = false
+                    act(if (days == 0) "Banned" else "Suspended for $days days") {
+                        if (days == 0) Repo.banProfileOwner(p.id, r) else Repo.suspendProfileOwner(p.id, r, days)
+                    }
+                }) { Text(if (days == 0) "Ban" else "Suspend", color = MaterialTheme.colorScheme.error) }
+            },
+            dismissButton = { TextButton(enabled = !busy, onClick = { banning = false }) { Text("Cancel") } },
+        )
+    }
+}

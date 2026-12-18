@@ -75,8 +75,9 @@ class VoiceRecorder(private val context: Context) {
         r.setAudioSource(MediaRecorder.AudioSource.MIC)
         r.setOutputFormat(MediaRecorder.OutputFormat.MPEG_4)
         r.setAudioEncoder(MediaRecorder.AudioEncoder.AAC)
-        r.setAudioEncodingBitRate(64000)
-        r.setAudioSamplingRate(44100)
+        // 32 kbps is plenty for a voice (what most messaging apps use): half the data and upload time.
+        r.setAudioEncodingBitRate(32000)
+        r.setAudioSamplingRate(32000)
         r.setMaxDuration(10 * 60 * 1000)
         r.setOutputFile(f.absolutePath)
         r.prepare()

@@ -17,6 +17,8 @@ import kotlinx.coroutines.flow.MutableSharedFlow
 import kotlinx.coroutines.flow.MutableStateFlow
 import kotlinx.coroutines.flow.StateFlow
 import kotlinx.coroutines.flow.asStateFlow
+import kotlinx.coroutines.delay
+import kotlinx.coroutines.flow.conflate
 import kotlinx.coroutines.flow.debounce
 import kotlinx.coroutines.flow.launchIn
 import kotlinx.coroutines.flow.merge
@@ -30,8 +32,11 @@ data class Me(
     val active: Profile,
     val staffRole: String?,
     val ban: BanInfo?,
+    val staffPerms: List<String> = emptyList(),
 ) {
     val id get() = active.id
+    /** Only decides what the app shows: the database checks every staff action itself. */
+    fun can(perm: String) = perm in staffPerms
 }
 
 sealed interface AppStatus {
@@ -124,6 +129,20 @@ object AppState {
     fun bump() { _version.value++ }
     fun bumpChats() { _chatVersion.value++ }
 
+    @Volatile private var switching = false
+    @Volatile private var lastCheck = 0L
+
+    /**
+     * Back in the app: the profile in use is shared by all your devices (switching on the
+     * website switches here too). Check it again, so the app and the database agree on
+     * who you are; otherwise reactions and posts would be refused.
+     */
+    fun recheck() {
+        if (me == null || System.currentTimeMillis() - lastCheck < 20_000) return
+        lastCheck = System.currentTimeMillis()
+        reload()
+    }
+
     /** Loads (or reloads) the signed-in person's profiles. */
     fun reload() {
         scope.launch {
@@ -140,8 +159,14 @@ object AppState {
                     return@onSuccess
                 }
                 val active = profiles.firstOrNull { it.id == activeId } ?: profiles.first()
-                val me = Me(accountId, profiles, active, extra.first?.role, extra.second)
-                val changedProfile = this@AppState.me?.id != me.id
+                val me = Me(accountId, profiles, active, extra.first?.role, extra.second, extra.first?.permissions.orEmpty())
+                val before = this@AppState.me
+                val changedProfile = before?.id != me.id
+                if (changedProfile && before != null && !switching) {
+                    com.porch.app.ui.chats.ChatCache.clear(); bump(); bumpChats()
+                    toast("Now using ${me.active.displayName}, as on your other device")
+                }
+                switching = false
                 _status.value = AppStatus.SignedIn(me)
                 if (changedProfile) startLive(me.id)
                 refreshCounters()
@@ -154,7 +179,7 @@ object AppState {
     fun switchProfile(id: String) {
         scope.launch {
             attempt { Repo.setActiveProfile(id) }
-                .onSuccess { com.porch.app.ui.chats.ChatCache.clear(); reload(); bump(); bumpChats() }
+                .onSuccess { switching = true; com.porch.app.ui.chats.ChatCache.clear(); reload(); bump(); bumpChats() }
                 .onFailure { toast(Errors.message(it)) }
         }
     }
@@ -200,10 +225,12 @@ object AppState {
             channel.postgresChangeFlow<PostgresAction>(schema = "public") { table = "message_reactions" },
         )
         liveJob = scope.launch {
-            general.debounce(500).onEach { bump(); refreshCounters() }.launchIn(this)
+            // Act on the first change straight away, then at most twice a second. (Waiting for a
+            // quiet moment instead could hold a new message back while a chat stays busy.)
+            general.conflate().onEach { bump(); refreshCounters(); delay(500) }.launchIn(this)
             channel.postgresChangeFlow<PostgresAction.Insert>(schema = "public") { table = "posts" }
                 .debounce(800).onEach { newPosts.value++ }.launchIn(this)
-            chats.debounce(250).onEach { bumpChats(); refreshCounters() }.launchIn(this)
+            chats.conflate().onEach { bumpChats(); refreshCounters(); delay(250) }.launchIn(this)
             runCatching { channel.subscribe() }.onFailure { Log.w("Porch", "live updates unavailable", it) }
             // While Porch is on screen, tell friends you're around (every 25 seconds, like the website).
             launch {

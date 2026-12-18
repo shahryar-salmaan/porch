@@ -118,6 +118,7 @@ object ChatHeads {
 }
 
 class ChatHeadService : Service() {
+    private val LIST = com.porch.app.BubbleActivity.LIST
     companion object {
         /** The running service (same process), so the chat window can tell it when it closes. */
         @Volatile var current: ChatHeadService? = null
@@ -169,6 +170,7 @@ class ChatHeadService : Service() {
     override fun onStartCommand(intent: Intent?, flags: Int, startId: Int): Int {
         val chatId = intent?.getStringExtra("chat_id")
         if (chatId == null || !Settings.canDrawOverlays(this)) { if (heads.isEmpty()) stopSelf(); return START_NOT_STICKY }
+        if (LIST !in heads) addListHead()
         val isNew = chatId !in heads
         val head = heads[chatId] ?: addHead(chatId)
         if (isNew && openId != null) { home[chatId] = head.params.x to head.params.y; lineUp() }
@@ -190,8 +192,8 @@ class ChatHeadService : Service() {
 
     @SuppressLint("ClickableViewAccessibility")
     private fun addHead(chatId: String): Head {
-        // Keep at most 4; the oldest goes.
-        if (heads.size >= 4) heads.keys.first().let { removeHead(it) }
+        // Keep at most 4 chats; the oldest goes.
+        heads.keys.filter { it != LIST }.let { chats -> if (chats.size >= 4) removeHead(chats.first()) }
         val size = dp(60)
         val image = ImageView(this).apply {
             layoutParams = FrameLayout.LayoutParams(size, size)
@@ -308,12 +310,34 @@ class ChatHeadService : Service() {
         closeTarget = null
     }
 
-    /** Opens the chat in the floating window; the heads line up in a row above it, like Messenger. */
+    /** Opens the chat (or the chat list) in the floating window; the heads line up in a row above it, like Messenger. */
     private fun openChat(chatId: String) {
         val i = Intent(Intent.ACTION_VIEW, Notifier.deepLink("c/$chatId"), this, com.porch.app.FloatingChatActivity::class.java)
             .addFlags(Intent.FLAG_ACTIVITY_NEW_TASK)
         if (runCatching { startActivity(i) }.isFailure) return
-        Notifier.clearChat(this, chatId)
+        if (chatId != LIST) Notifier.clearChat(this, chatId)
+    }
+
+    /** The head for all your chats, Porch's logo: always there while any chat head is. */
+    private fun addListHead() {
+        val h = addHead(LIST)
+        h.view.contentDescription = "Your chats"
+        h.image.setImageBitmap(logo(dp(60)))
+    }
+
+    private fun logo(size: Int): Bitmap {
+        val out = Bitmap.createBitmap(size, size, Bitmap.Config.ARGB_8888)
+        val c = Canvas(out)
+        c.drawCircle(size / 2f, size / 2f, size / 2f, Paint(Paint.ANTI_ALIAS_FLAG).apply {
+            color = androidx.core.content.ContextCompat.getColor(this@ChatHeadService, R.color.porch_orange)
+        })
+        androidx.core.content.ContextCompat.getDrawable(this, R.drawable.ic_stat_porch)?.mutate()?.let { d ->
+            d.setTint(Color.WHITE)
+            val pad = (size * 0.24f).toInt()
+            d.setBounds(pad, pad, size - pad, size - pad)
+            d.draw(c)
+        }
+        return out
     }
 
     /** The chat window is on screen with this chat: line the heads up above it. */
@@ -370,6 +394,11 @@ class ChatHeadService : Service() {
     }
 
     private fun removeHead(chatId: String) {
+        // Closing the chats head closes them all; the last chat closing takes it away too.
+        if (chatId == LIST || heads.keys.none { it != LIST && it != chatId }) {
+            if (openId != null) minimize?.invoke()
+            stopSelf(); return
+        }
         heads.remove(chatId)?.let { runCatching { wm.removeView(it.view) } }
         home.remove(chatId)
         if (chatId == openId) minimize?.invoke()
@@ -403,13 +432,5 @@ class ChatHeadService : Service() {
         return out
     }
 
-    private fun letter(name: String): Bitmap {
-        val s = dp(60)
-        val out = Bitmap.createBitmap(s, s, Bitmap.Config.ARGB_8888)
-        val c = Canvas(out)
-        c.drawCircle(s / 2f, s / 2f, s / 2f, Paint(Paint.ANTI_ALIAS_FLAG).apply { color = Color.rgb(226, 104, 58) })
-        val p = Paint(Paint.ANTI_ALIAS_FLAG).apply { color = Color.WHITE; textSize = s * 0.42f; textAlign = Paint.Align.CENTER; isFakeBoldText = true }
-        c.drawText(name.trim().take(1).uppercase().ifEmpty { "?" }, s / 2f, s / 2f - (p.descent() + p.ascent()) / 2, p)
-        return out
-    }
+    private fun letter(name: String): Bitmap = Initials.circle(name, dp(60))
 }

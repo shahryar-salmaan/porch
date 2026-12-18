@@ -37,6 +37,7 @@ export default function Header({ page }) {
           {tab('alerts', '#/alerts', 'bell', t('notifications'), count(unread), true)}
           {staff?.role && tab('admin', '#/admin', 'shield', t('admin'), null, true)}
           {tab('settings', '#/settings', 'settings', t('settings'), null, true)}
+          {APP.releasesRepo && tab('download', '#/download', 'download', t('getAndroidApp'), null, true)}
           {me && (
             <a className={`tab tab-me phone-only ${isOn('me') ? 'active' : ''}`} href={`#/u/${encodeURIComponent(me.username)}`} aria-label={t('yourProfile')}>
               <span className="tab-icon"><Avatar profile={{ ...me, id: null }} size={26} /></span>
@@ -47,6 +48,11 @@ export default function Header({ page }) {
           {staff?.role && (
             <a className={`top-icon ${isOn('admin') ? 'active' : ''}`} href="#/admin" aria-label={t('admin')}>
               <Icon name="shield" size={22} />
+            </a>
+          )}
+          {APP.releasesRepo && (
+            <a className={`top-icon top-get-app ${isOn('download') ? 'active' : ''}`} href="#/download" aria-label={t('getAndroidApp')} title={t('getAndroidApp')}>
+              <Icon name="download" size={22} />
             </a>
           )}
           <a className={`top-icon ${isOn('alerts') ? 'active' : ''}`} href="#/alerts" aria-label={t('notifications')}>

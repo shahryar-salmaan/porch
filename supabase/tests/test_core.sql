@@ -552,4 +552,38 @@ reset role;
 select test.ok((select count(*) from public.audit_log where action = 'chat.investigate_read' and details->>'reason' = 'checking a report about spam') = 1, 'the read is logged with its reason');
 select test.ok((select count(*) from public.audit_log where action = 'chat.investigate_list') = 1, 'the list is logged');
 
+\echo '21. posting as a page, quotes, friends follow each other (014)'
+select set_config('request.jwt.claim.sub', :'alice', false);
+set role authenticated;
+select public.create_page('alicebakes', 'Alice Bakes', 'Business') as alice_page \gset
+-- the apps ask for the new post back; that used to fail
+insert into public.posts (author_id, body) values (:'alice_page', 'fresh bread today') returning id as bread \gset
+insert into public.posts (author_id, body) values (public.me(), 'returning works') returning id as mine \gset
+insert into public.posts (author_id, body, quote_of) values (public.me(), 'look at this', :'bread') returning id as quoted \gset
+select test.ok(:'quoted'::bigint > 0, 'a public post can be quoted');
+insert into public.posts (author_id, body, audience) values (public.me(), 'alice friends only 014', 'friends');
+select id as fonly from public.posts where body = 'alice friends only 014' \gset
+select test.expect_error(format($$insert into public.posts (author_id, body, quote_of) values (public.me(), 'nope', %s)$$, :'fonly'), 'row-level security');
+reset role;
+select id as p_dave from public.profiles where username = 'dave' \gset
+select id as dave from auth.users where email = 'dave@test' \gset
+delete from public.follows where (follower = :'p_alice' and followee = :'p_dave') or (follower = :'p_dave' and followee = :'p_alice');
+insert into public.friendships (requester, addressee) values (:'p_dave', :'p_alice');
+select test.ok(not exists (select 1 from public.follows where follower = :'p_alice' and followee = :'p_dave'), 'a friend request alone is not a follow');
+update public.friendships set status = 'accepted' where requester = :'p_dave' and addressee = :'p_alice';
+select test.ok((select count(*) from public.follows where status = 'accepted' and ((follower = :'p_alice' and followee = :'p_dave') or (follower = :'p_dave' and followee = :'p_alice'))) = 2, 'new friends follow each other');
+select set_config('request.jwt.claim.sub', :'dave', false);
+set role authenticated;
+insert into public.posts (author_id, body) values (public.me(), 'dave post 014');
+reset role;
+select set_config('request.jwt.claim.sub', :'alice', false);
+set role authenticated;
+select test.ok(exists (select 1 from public.feed_posts('following') where body = 'dave post 014'), 'a friend shows in Following');
+select test.ok(exists (select 1 from public.feed_posts('friends') where body = 'dave post 014'), 'a friend shows in Friends');
+delete from public.follows where follower = public.me() and followee = :'p_dave';
+select test.ok(not exists (select 1 from public.feed_posts('following') where body = 'dave post 014'), 'an unfollowed friend leaves Following');
+select test.ok(not exists (select 1 from public.feed_posts('friends') where body = 'dave post 014'), 'an unfollowed friend leaves Friends');
+select test.ok(public.are_friends(public.me(), :'p_dave'), 'still friends after unfollowing');
+reset role;
+
 \echo 'core tests passed'

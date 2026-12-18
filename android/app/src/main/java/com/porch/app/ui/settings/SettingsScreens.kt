@@ -14,6 +14,9 @@ import androidx.compose.foundation.clickable
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.Row
+import androidx.compose.foundation.layout.windowInsetsPadding
+import androidx.compose.foundation.layout.navigationBars
+import androidx.compose.material.icons.outlined.Delete
 import androidx.compose.foundation.layout.Spacer
 import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.fillMaxWidth
@@ -29,6 +32,7 @@ import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.automirrored.outlined.Logout
 import androidx.compose.material.icons.outlined.AccountCircle
 import androidx.compose.material.icons.outlined.Code
+import androidx.compose.material.icons.outlined.Flag
 import androidx.compose.material.icons.outlined.Info
 import androidx.compose.material.icons.outlined.Lock
 import androidx.compose.material.icons.outlined.Notifications
@@ -66,6 +70,7 @@ import androidx.compose.runtime.rememberCoroutineScope
 import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
+import androidx.compose.ui.draw.clip
 import androidx.compose.ui.graphics.vector.ImageVector
 import androidx.compose.ui.platform.LocalClipboardManager
 import androidx.compose.ui.platform.LocalContext
@@ -121,6 +126,7 @@ private val sections = listOfNotNull(
     Section("security", "Security", "Password and signed-in devices", Icons.Outlined.Security, androidx.compose.ui.graphics.Color(0xFF5856D6), 1),
     Section("verification", "Verification", "Ask for a verified badge", Icons.Outlined.Verified, androidx.compose.ui.graphics.Color(0xFF1D9BF0), 2),
     if (BuildConfig.ACTIVITY_SHARING) Section("activity", "Activity sharing (experimental)", "Show what you're listening to or playing", Icons.Outlined.Science, androidx.compose.ui.graphics.Color(0xFFFF9500), 2) else null,
+    Section("staff", "Staff tools", "Reports and verification requests", Icons.Outlined.Flag, androidx.compose.ui.graphics.Color(0xFFFF3B30), 3),
     Section("developer", "Developer", "App details and bots", Icons.Outlined.Code, androidx.compose.ui.graphics.Color(0xFF636366), 3),
     Section("about", "About & updates", "Version and app updates", Icons.Outlined.Info, androidx.compose.ui.graphics.Color(0xFFE2683A), 3),
 )
@@ -154,7 +160,8 @@ fun SettingsScreen(onBack: () -> Unit, onOpen: (String) -> Unit) {
                     }
                 }
             }
-            sections.filter { it.key != "profile" }.groupBy { it.group }.values.forEach { group ->
+            val isStaff = AppState.me?.let { it.can("reports.view") || it.can("verification.review") } == true
+            sections.filter { it.key != "profile" && (it.key != "staff" || isStaff) }.groupBy { it.group }.values.forEach { group ->
                 item {
                     SettingsGroup {
                         group.forEachIndexed { i, s ->
@@ -192,6 +199,7 @@ fun SettingsSectionScreen(section: String, onBack: () -> Unit, onEditProfile: ()
                 "verification" -> VerificationSection()
                 "activity" -> if (BuildConfig.ACTIVITY_SHARING) ActivitySection()
                 "developer" -> DeveloperSection()
+                "staff" -> StaffSection(onOpenProfile)
                 else -> AboutSection()
             }
         }
@@ -253,6 +261,27 @@ private fun AccountSection() {
         })
         note?.let { Text(it) }
     }
+    SectionTitle("Your data")
+    Note("Download everything your profiles posted, liked, commented and sent, as one file.")
+    var exporting by remember { mutableStateOf(false) }
+    val saveFile = androidx.activity.compose.rememberLauncherForActivityResult(
+        androidx.activity.result.contract.ActivityResultContracts.CreateDocument("application/json")
+    ) { uri ->
+        if (uri == null) return@rememberLauncherForActivityResult
+        exporting = true
+        scope.launch {
+            attempt {
+                val text = Repo.exportMyData(me.accountId, Repo.currentEmail(), me.profiles.map { it.id })
+                kotlinx.coroutines.withContext(kotlinx.coroutines.Dispatchers.IO) {
+                    context.contentResolver.openOutputStream(uri)?.use { it.write(text.toByteArray()) } ?: error("no file")
+                }
+            }.onSuccess { AppState.toast("Your data is saved") }.onFailure { AppState.toast("Couldn't save your data. Please try again.") }
+            exporting = false
+        }
+    }
+    BusyButton("Download my data", exporting, modifier = Modifier.padding(horizontal = Space.lg), onClick = {
+        saveFile.launch("porch-data-${java.time.LocalDate.now()}.json")
+    })
     SectionTitle("Sign out")
     ListItem(headlineContent = { Text("Sign out of this phone") }, modifier = Modifier.clickable { AppState.signOut { PushTokens.unregister(context) } })
     me.ban?.let {
@@ -296,7 +325,11 @@ private fun ProfilesSection(onEditProfile: () -> Unit, onOpenProfile: (String) -
     val scope = rememberCoroutineScope()
     var pages by remember { mutableStateOf<List<MyPage>>(emptyList()) }
     var creating by remember { mutableStateOf<String?>(null) }   // "profile" | "page"
-    LaunchedEffect(Unit) { pages = runCatching { Repo.myPages() }.getOrDefault(emptyList()) }
+    var managingPage by remember { mutableStateOf<MyPage?>(null) }
+    var deletingProfile by remember { mutableStateOf<com.porch.app.data.Profile?>(null) }
+    var pagesTick by remember { mutableStateOf(0) }
+    fun reloadPages() { pagesTick++ }
+    LaunchedEffect(pagesTick) { pages = runCatching { Repo.myPages() }.getOrDefault(emptyList()) }
     ListItem(headlineContent = { Text("Edit ${me.active.displayName}") }, supportingContent = { Text("Name, username, bio and photos") },
         leadingContent = { Avatar(me.active.avatarUrl, me.active.displayName, 40.dp) }, modifier = Modifier.clickable(onClick = onEditProfile))
     SectionTitle("Your profiles")
@@ -307,8 +340,14 @@ private fun ProfilesSection(onEditProfile: () -> Unit, onOpenProfile: (String) -
             headlineContent = { Text(p.displayName) },
             supportingContent = { Text("@${p.username}" + if (p.isPage) " · Page" else "") },
             trailingContent = {
-                if (p.id == me.id) Text("In use", color = MaterialTheme.colorScheme.primary)
-                else TextButton(onClick = { AppState.switchProfile(p.id) }) { Text("Switch") }
+                Row(verticalAlignment = Alignment.CenterVertically) {
+                    if (p.id == me.id) Text("In use", color = MaterialTheme.colorScheme.primary)
+                    else TextButton(onClick = { AppState.switchProfile(p.id) }) { Text("Switch") }
+                    // an extra profile (not your first one, not the one in use) can be deleted
+                    if (!p.isPage && p.id != me.id && p.id != me.profiles.firstOrNull()?.id) {
+                        androidx.compose.material3.IconButton(onClick = { deletingProfile = p }) { Icon(androidx.compose.material.icons.Icons.Outlined.Delete, "Delete @${p.username}") }
+                    }
+                }
             },
             modifier = Modifier.clickable { onOpenProfile(p.username) },
         )
@@ -317,8 +356,26 @@ private fun ProfilesSection(onEditProfile: () -> Unit, onOpenProfile: (String) -
         SectionTitle("Pages you manage")
         pages.forEach { p ->
             ListItem(leadingContent = { Avatar(p.avatarUrl, p.displayName, 40.dp) }, headlineContent = { Text(p.displayName) },
-                supportingContent = { Text("@${p.username} · ${p.role}") }, modifier = Modifier.clickable { onOpenProfile(p.username) })
+                supportingContent = { Text("@${p.username} · " + if (p.role == "owner") "Owner" else "Admin") },
+                trailingContent = { TextButton(onClick = { managingPage = p }) { Text("Admins") } },
+                modifier = Modifier.clickable { onOpenProfile(p.username) })
         }
+    }
+    managingPage?.let { pg -> PageAdminsSheet(pg, onDismiss = { managingPage = null }, onDeleted = { managingPage = null; reloadPages(); AppState.reload() }) }
+    deletingProfile?.let { p ->
+        TypeToConfirm(
+            title = "Delete @${p.username}?",
+            text = "Its posts, chats and followers are deleted for good. Type the username to confirm.",
+            word = p.username,
+            onConfirm = {
+                scope.launch {
+                    attempt { Repo.deleteProfile(p.id) }
+                        .onSuccess { AppState.toast("Deleted @${p.username}"); AppState.reload() }
+                        .onFailure { AppState.toast(Errors.message(it)) }
+                }
+            },
+            onDismiss = { deletingProfile = null },
+        )
     }
     Row(Modifier.padding(Space.lg), horizontalArrangement = Arrangement.spacedBy(Space.sm)) {
         OutlinedButton(onClick = { creating = "profile" }) { Text("Add a profile") }
@@ -490,20 +547,16 @@ private fun NotificationsSection() {
         LifecycleEventEffect(Lifecycle.Event.ON_RESUME) {
             canDraw = com.porch.app.notify.ChatHeads.canDraw(context)
             // Came back from Android's settings after allowing it: switch on.
-            if (canDraw && context.getSharedPreferences("chat_heads", android.content.Context.MODE_PRIVATE).getBoolean("pending", false)) {
-                context.getSharedPreferences("chat_heads", android.content.Context.MODE_PRIVATE).edit().putBoolean("pending", false).apply()
-                com.porch.app.notify.ChatHeads.setEnabled(context, true); headsOn = true
-            }
+            if (com.porch.app.ui.components.Setup.finishPending(context)) headsOn = true
         }
         SwitchRow(
             "Floating chat heads",
             if (headsOn && !canDraw) "Needs \"Display over other apps\". Tap to allow it."
-            else "Porch's own round pictures over other apps. Tap one to chat in a small window. While this is on, Android bubbles are not used, so you never get both.",
+            else "Round pictures of your friends float over other apps when they message you. Tap one to chat in a small window; the Porch head opens all your chats.",
             headsOn && canDraw,
         ) { on ->
             if (on && !com.porch.app.notify.ChatHeads.canDraw(context)) {
-                context.getSharedPreferences("chat_heads", android.content.Context.MODE_PRIVATE).edit().putBoolean("pending", true).apply()
-                runCatching { context.startActivity(com.porch.app.notify.ChatHeads.permissionIntent(context)) }
+                com.porch.app.ui.components.Setup.askChatHeads(context)
             } else {
                 com.porch.app.notify.ChatHeads.setEnabled(context, on); headsOn = on
             }
@@ -796,7 +849,217 @@ private fun DeveloperSection() {
     }
     if (me.staffRole != null) {
         SectionTitle("Staff")
-        Note("You are ${me.staffRole}. Staff tools are on the Porch website (Admin).")
+        Note("You are ${me.staffRole}." + (if (me.can("reports.view")) " Reports are in Settings → Reports." else "") +
+            " Other staff tools are on the Porch website (Admin).")
+    }
+}
+
+// ------------------------------------------------------------------ staff: reports
+
+private val reportCategories = mapOf(
+    "spam" to "Spam", "harassment" to "Harassment", "hate" to "Hate", "violence" to "Violence", "nudity" to "Nudity",
+    "misinformation" to "False information", "impersonation" to "Pretending to be someone", "self_harm" to "Self-harm", "other" to "Other",
+)
+private val reportKinds = mapOf("post" to "Post", "comment" to "Comment", "message" to "Chat message", "deleted" to "Deleted")
+
+/** The staff report queue, like the website's Admin → Reports. The database checks every permission and logs each decision. */
+@Composable
+private fun ReportsSection(onOpenProfile: (String) -> Unit) {
+    val me = AppState.me ?: return
+    val scope = rememberCoroutineScope()
+    var open by remember { mutableStateOf(true) }
+    var rows by remember { mutableStateOf<List<com.porch.app.data.ModReport>?>(null) }
+    var reload by remember { mutableStateOf(0) }
+    var acting by remember { mutableStateOf<Pair<com.porch.app.data.ModReport, String>?>(null) }
+    LaunchedEffect(open, reload) {
+        rows = null
+        attempt { Repo.modReports(open) }.onSuccess { rows = it }.onFailure { rows = emptyList(); AppState.toast(Errors.message(it)) }
+    }
+    Note("You only see what was reported. Private chats stay private.")
+    Row(Modifier.padding(horizontal = Space.lg), horizontalArrangement = Arrangement.spacedBy(Space.sm)) {
+        androidx.compose.material3.FilterChip(open, { open = true }, { Text("Open") })
+        androidx.compose.material3.FilterChip(!open, { open = false }, { Text("Resolved") })
+    }
+    val list = rows
+    when {
+        list == null -> Loading()
+        list.isEmpty() -> Note(if (open) "Nothing to review. 🎉" else "No resolved reports yet.")
+        else -> list.forEach { r ->
+            androidx.compose.material3.Surface(
+                color = MaterialTheme.colorScheme.surfaceContainer,
+                shape = androidx.compose.foundation.shape.RoundedCornerShape(18.dp),
+                modifier = Modifier.fillMaxWidth().padding(horizontal = Space.lg, vertical = Space.xs),
+            ) {
+                Column(Modifier.padding(Space.md)) {
+                    Text(
+                        listOfNotNull(reportKinds[r.kind] ?: r.kind, r.category?.let { reportCategories[it] ?: it }).joinToString(" · ") +
+                            " · reported by @${r.reporterUsername ?: "?"} ${timeAgo(r.createdAt)}",
+                        style = MaterialTheme.typography.labelMedium, color = MaterialTheme.colorScheme.onSurfaceVariant,
+                    )
+                    r.reason?.takeIf { it.isNotBlank() }?.let {
+                        Text("“$it”", style = MaterialTheme.typography.bodySmall, color = MaterialTheme.colorScheme.onSurfaceVariant)
+                    }
+                    Spacer(Modifier.height(Space.sm))
+                    r.authorUsername?.let { u ->
+                        Row(Modifier.clickable { onOpenProfile(u) }, verticalAlignment = Alignment.CenterVertically) {
+                            Avatar(r.authorAvatar, r.authorName ?: u, 28.dp)
+                            Spacer(Modifier.width(Space.sm))
+                            Text(r.authorName ?: u, style = MaterialTheme.typography.titleSmall)
+                            Text("  @$u", style = MaterialTheme.typography.bodySmall, color = MaterialTheme.colorScheme.onSurfaceVariant)
+                        }
+                        if (r.authorOpenReports > 1) Text("${r.authorOpenReports} open reports about this person",
+                            style = MaterialTheme.typography.labelSmall, color = MaterialTheme.colorScheme.error)
+                    }
+                    r.reportedBody?.takeIf { it.isNotBlank() }?.let {
+                        Text(it, style = MaterialTheme.typography.bodyMedium, maxLines = 8,
+                            overflow = androidx.compose.ui.text.style.TextOverflow.Ellipsis, modifier = Modifier.padding(top = Space.xs))
+                    }
+                    r.reportedImage?.let {
+                        coil3.compose.AsyncImage(it, null, contentScale = androidx.compose.ui.layout.ContentScale.Crop,
+                            modifier = Modifier.padding(top = Space.sm).fillMaxWidth().height(180.dp).clip(androidx.compose.foundation.shape.RoundedCornerShape(12.dp)))
+                    }
+                    if (!r.stillExists && open) Text("Already deleted", style = MaterialTheme.typography.labelSmall,
+                        color = MaterialTheme.colorScheme.onSurfaceVariant, modifier = Modifier.padding(top = Space.xs))
+                    if (!open) Text("Resolved ${timeAgo(r.resolvedAt)}" + (r.resolution?.let { ": $it" } ?: ""),
+                        style = MaterialTheme.typography.labelMedium, color = MaterialTheme.colorScheme.onSurfaceVariant,
+                        modifier = Modifier.padding(top = Space.sm))
+                    if (open && me.can("reports.resolve")) {
+                        Row(Modifier.padding(top = Space.sm), horizontalArrangement = Arrangement.spacedBy(Space.sm)) {
+                            if (r.stillExists && me.can("content.remove")) {
+                                Button(onClick = { acting = r to "remove" },
+                                    colors = androidx.compose.material3.ButtonDefaults.buttonColors(containerColor = MaterialTheme.colorScheme.error)) { Text("Remove") }
+                            }
+                            OutlinedButton(onClick = { acting = r to "dismiss" }) { Text("Dismiss") }
+                        }
+                    }
+                }
+            }
+        }
+    }
+    acting?.let { (r, action) ->
+        var note by remember(r.id, action) { mutableStateOf("") }
+        var busy by remember(r.id, action) { mutableStateOf(false) }
+        AlertDialog(
+            onDismissRequest = { if (!busy) acting = null },
+            title = { Text(if (action == "remove") "Remove and close?" else "Close without removing?") },
+            text = {
+                Column {
+                    Text(if (action == "remove") "This removes the ${reportKinds[r.kind]?.lowercase() ?: "item"} and closes every open report about it."
+                        else "The report closes and nothing is removed.")
+                    Spacer(Modifier.height(Space.sm))
+                    OutlinedTextField(note, { note = it.take(200) }, label = { Text("Note for the log (optional)") }, modifier = Modifier.fillMaxWidth())
+                }
+            },
+            confirmButton = {
+                TextButton(enabled = !busy, onClick = {
+                    busy = true
+                    scope.launch {
+                        attempt { Repo.resolveReport(r.id, action, note.trim()) }
+                            .onSuccess { AppState.toast("Done"); acting = null; reload++ }
+                            .onFailure { AppState.toast(Errors.message(it)); busy = false }
+                    }
+                }) { Text(if (action == "remove") "Remove" else "Dismiss", color = if (action == "remove") MaterialTheme.colorScheme.error else MaterialTheme.colorScheme.primary) }
+            },
+            dismissButton = { TextButton(enabled = !busy, onClick = { acting = null }) { Text("Cancel") } },
+        )
+    }
+}
+
+/** Staff tools on the phone: reports and verification. Everything else stays on the website's Admin. */
+@Composable
+private fun StaffSection(onOpenProfile: (String) -> Unit) {
+    val me = AppState.me ?: return
+    val tabs = listOfNotNull(
+        if (me.can("reports.view")) "Reports" else null,
+        if (me.can("verification.review")) "Verification" else null,
+    )
+    if (tabs.isEmpty()) { Note("Staff tools aren't available for your role."); return }
+    var tab by remember { mutableStateOf(0) }
+    if (tabs.size > 1) com.porch.app.ui.components.PillTabs(tabs, tab, { tab = it })
+    when (tabs.getOrNull(tab)) {
+        "Verification" -> VerificationQueue(onOpenProfile)
+        else -> ReportsSection(onOpenProfile)
+    }
+}
+
+@Composable
+private fun VerificationQueue(onOpenProfile: (String) -> Unit) {
+    val scope = rememberCoroutineScope()
+    var rows by remember { mutableStateOf<List<com.porch.app.data.VerifyQueueItem>?>(null) }
+    var reload by remember { mutableStateOf(0) }
+    var declining by remember { mutableStateOf<com.porch.app.data.VerifyQueueItem?>(null) }
+    var busy by remember { mutableStateOf(false) }
+    LaunchedEffect(reload) {
+        attempt { Repo.verificationQueue() }.onSuccess { rows = it }.onFailure { rows = emptyList(); AppState.toast(Errors.message(it)) }
+    }
+    fun review(r: com.porch.app.data.VerifyQueueItem, approve: Boolean, reason: String = "") {
+        busy = true
+        scope.launch {
+            attempt { Repo.reviewVerification(r.id, approve, reason) }
+                .onSuccess { AppState.toast(if (approve) "Verified ${r.displayName}" else "Declined"); declining = null; reload++ }
+                .onFailure { AppState.toast(Errors.message(it)) }
+            busy = false
+        }
+    }
+    val list = rows
+    when {
+        list == null -> Loading()
+        list.isEmpty() -> Note("No verification requests right now.")
+        else -> list.forEach { r ->
+            androidx.compose.material3.Surface(
+                color = MaterialTheme.colorScheme.surfaceContainer,
+                shape = androidx.compose.foundation.shape.RoundedCornerShape(18.dp),
+                modifier = Modifier.fillMaxWidth().padding(horizontal = Space.lg, vertical = Space.xs),
+            ) {
+                Column(Modifier.padding(Space.md)) {
+                    Row(Modifier.clickable { onOpenProfile(r.username) }, verticalAlignment = Alignment.CenterVertically) {
+                        Avatar(r.avatarUrl, r.displayName, 44.dp)
+                        Spacer(Modifier.width(Space.sm))
+                        Column(Modifier.weight(1f)) {
+                            Text(r.displayName, style = MaterialTheme.typography.titleSmall)
+                            Text("@${r.username} · ${verifiedLabel(r.kind)} · ${timeAgo(r.createdAt)}",
+                                style = MaterialTheme.typography.bodySmall, color = MaterialTheme.colorScheme.onSurfaceVariant)
+                        }
+                    }
+                    Text("${r.followers} followers · ${r.posts} posts · joined ${dateText(r.profileCreatedAt)}" +
+                        (if (r.previousDeclines > 0) " · declined ${r.previousDeclines}× before" else ""),
+                        style = MaterialTheme.typography.labelMedium, color = MaterialTheme.colorScheme.onSurfaceVariant,
+                        modifier = Modifier.padding(top = Space.sm))
+                    if (r.note.isNotBlank()) Text(r.note, style = MaterialTheme.typography.bodyMedium, modifier = Modifier.padding(top = Space.xs))
+                    r.link?.takeIf { it.isNotBlank() }?.let { link ->
+                        val context = LocalContext.current
+                        Text(link, style = MaterialTheme.typography.bodySmall, color = MaterialTheme.colorScheme.primary, maxLines = 1,
+                            overflow = androidx.compose.ui.text.style.TextOverflow.Ellipsis,
+                            modifier = Modifier.padding(top = 2.dp).clickable {
+                                if (link.startsWith("https://") || link.startsWith("http://"))
+                                    runCatching { context.startActivity(android.content.Intent(android.content.Intent.ACTION_VIEW, android.net.Uri.parse(link))) }
+                            })
+                    }
+                    if (r.isMine) Text("This is your own request.", style = MaterialTheme.typography.labelSmall,
+                        color = MaterialTheme.colorScheme.error, modifier = Modifier.padding(top = Space.xs))
+                    Row(Modifier.padding(top = Space.sm), horizontalArrangement = Arrangement.spacedBy(Space.sm)) {
+                        Button(enabled = !busy, onClick = { review(r, true) }) { Text("Verify") }
+                        OutlinedButton(enabled = !busy, onClick = { declining = r }) { Text("Decline") }
+                    }
+                }
+            }
+        }
+    }
+    declining?.let { r ->
+        var reason by remember(r.id) { mutableStateOf("") }
+        AlertDialog(
+            onDismissRequest = { if (!busy) declining = null },
+            title = { Text("Decline ${r.displayName}?") },
+            text = {
+                Column {
+                    Text("They'll be told it was declined. A short reason helps them try again.")
+                    Spacer(Modifier.height(Space.sm))
+                    OutlinedTextField(reason, { reason = it.take(300) }, label = { Text("Reason (optional)") }, modifier = Modifier.fillMaxWidth())
+                }
+            },
+            confirmButton = { TextButton(enabled = !busy, onClick = { review(r, false, reason.trim()) }) { Text("Decline", color = MaterialTheme.colorScheme.error) } },
+            dismissButton = { TextButton(enabled = !busy, onClick = { declining = null }) { Text("Cancel") } },
+        )
     }
 }
 
@@ -827,6 +1090,19 @@ private fun AboutSection() {
     }
     Spacer(Modifier.height(Space.lg))
     Note("Porch only installs updates when you choose to. Downloads open in your browser, and Android asks before installing.")
+    Spacer(Modifier.height(Space.lg))
+    SectionTitle("Legal")
+    androidx.compose.foundation.layout.Box(Modifier.padding(horizontal = Space.lg)) { SettingsGroup {
+        fun open(page: String) {
+            runCatching {
+                context.startActivity(android.content.Intent(android.content.Intent.ACTION_VIEW,
+                    android.net.Uri.parse(BuildConfig.SITE_URL.trimEnd('/') + "/#/" + page)))
+            }.onFailure { AppState.toast("Couldn't open your browser.") }
+        }
+        SettingsRow(Icons.Outlined.Info, androidx.compose.ui.graphics.Color(0xFF8E8E93), "Terms of Service", "The rules for using Porch") { open("terms") }
+        HorizontalDivider(Modifier.padding(start = 60.dp), thickness = 0.5.dp, color = MaterialTheme.colorScheme.outlineVariant)
+        SettingsRow(Icons.Outlined.Lock, androidx.compose.ui.graphics.Color(0xFF34C759), "Privacy Policy", "What we keep and why") { open("privacy") }
+    } }
     update?.let { UpdateDialog(it, onDismiss = { update = null }) }
 }
 
@@ -923,4 +1199,95 @@ fun SettingsRow(icon: ImageVector, tint: androidx.compose.ui.graphics.Color, tit
         }
         Icon(Icons.AutoMirrored.Filled.KeyboardArrowRight, null, tint = MaterialTheme.colorScheme.outline)
     }
+}
+
+
+/** Who runs a page: add friends as admins, remove them, or delete the page (owner only). */
+@OptIn(androidx.compose.material3.ExperimentalMaterial3Api::class)
+@Composable
+private fun PageAdminsSheet(page: MyPage, onDismiss: () -> Unit, onDeleted: () -> Unit) {
+    val owner = page.role == "owner"
+    var admins by remember { mutableStateOf<List<com.porch.app.data.PageAdminInfo>?>(null) }
+    var username by remember { mutableStateOf("") }
+    var busy by remember { mutableStateOf(false) }
+    var removing by remember { mutableStateOf<com.porch.app.data.PageAdminInfo?>(null) }
+    var deleting by remember { mutableStateOf(false) }
+    val scope = rememberCoroutineScope()
+    suspend fun load() { admins = runCatching { Repo.pageAdmins(page.id) }.getOrDefault(emptyList()) }
+    LaunchedEffect(page.id) { load() }
+    fun act(block: suspend () -> Unit) {
+        busy = true
+        scope.launch { attempt { block() }.onFailure { AppState.toast(Errors.message(it)) }; load(); busy = false }
+    }
+    androidx.compose.material3.ModalBottomSheet(onDismissRequest = onDismiss, containerColor = MaterialTheme.colorScheme.surfaceContainerLow,
+        sheetState = androidx.compose.material3.rememberModalBottomSheetState(skipPartiallyExpanded = true)) {
+        Column(Modifier.windowInsetsPadding(androidx.compose.foundation.layout.WindowInsets.Companion.navigationBars).padding(horizontal = Space.lg).padding(bottom = Space.lg)) {
+            Text("${page.displayName}: admins", style = MaterialTheme.typography.titleLarge)
+            Note("Admins can post and chat as the page. Only friends can be added.")
+            when (val list = admins) {
+                null -> Loading(Modifier.fillMaxWidth().height(80.dp))
+                else -> list.forEach { a ->
+                    ListItem(
+                        headlineContent = { Text(a.displayName ?: "Deleted user") },
+                        supportingContent = { Text((a.username?.let { "@$it · " } ?: "") + if (a.role == "owner") "Owner" else "Admin") },
+                        trailingContent = {
+                            if (owner && a.role != "owner") TextButton(onClick = { removing = a }, enabled = !busy) {
+                                Text("Remove", color = MaterialTheme.colorScheme.error)
+                            }
+                        },
+                        colors = androidx.compose.material3.ListItemDefaults.colors(containerColor = androidx.compose.ui.graphics.Color.Transparent),
+                    )
+                }
+            }
+            if (owner) {
+                Row(verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(Space.sm)) {
+                    OutlinedTextField(username, { username = cleanUsername(it) }, Modifier.weight(1f), prefix = { Text("@") },
+                        placeholder = { Text("Friend's username") }, singleLine = true)
+                    Button(onClick = { act { Repo.addPageAdmin(page.id, username); username = ""; AppState.toast("Added") } },
+                        enabled = !busy && validUsername(username)) { Text("Add") }
+                }
+                Spacer(Modifier.height(Space.lg))
+                TextButton(onClick = { deleting = true }) { Text("Delete this page", color = MaterialTheme.colorScheme.error) }
+            }
+        }
+    }
+    removing?.let { a ->
+        ConfirmDialog("Remove ${a.displayName ?: "this admin"}?", "They will no longer be able to use the page.", "Remove", danger = true,
+            onConfirm = { act { Repo.removePageAdmin(page.id, a.id) } }, onDismiss = { removing = null })
+    }
+    if (deleting) TypeToConfirm(
+        title = "Delete @${page.username}?",
+        text = "The page, its posts and its chats are deleted for good. Type the username to confirm.",
+        word = page.username,
+        onConfirm = {
+            scope.launch {
+                attempt { Repo.deletePage(page.id) }
+                    .onSuccess { AppState.toast("Deleted @${page.username}"); onDeleted() }
+                    .onFailure { AppState.toast(Errors.message(it)) }
+            }
+        },
+        onDismiss = { deleting = false },
+    )
+}
+
+/** A careful yes: type a word (like the username) before the red button works. */
+@Composable
+private fun TypeToConfirm(title: String, text: String, word: String, onConfirm: () -> Unit, onDismiss: () -> Unit) {
+    var typed by remember { mutableStateOf("") }
+    AlertDialog(
+        onDismissRequest = onDismiss,
+        title = { Text(title) },
+        text = {
+            Column(verticalArrangement = Arrangement.spacedBy(Space.sm)) {
+                Text(text)
+                OutlinedTextField(typed, { typed = it.trim() }, placeholder = { Text(word) }, singleLine = true)
+            }
+        },
+        confirmButton = {
+            TextButton(enabled = typed.equals(word, ignoreCase = true), onClick = { onDismiss(); onConfirm() }) {
+                Text("Delete", color = MaterialTheme.colorScheme.error)
+            }
+        },
+        dismissButton = { TextButton(onClick = onDismiss) { Text("Cancel") } },
+    )
 }

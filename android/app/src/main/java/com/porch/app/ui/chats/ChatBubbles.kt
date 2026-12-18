@@ -157,7 +157,7 @@ fun onlyEmoji(s: String): Boolean {
 @OptIn(ExperimentalFoundationApi::class)
 @Composable
 fun MessageBubble(
-    m: Message,
+    msg: Message,
     mine: Boolean,
     first: Boolean,
     last: Boolean,
@@ -167,8 +167,9 @@ fun MessageBubble(
     quoted: Message?,
     quotedName: String?,
     reactions: List<MessageReaction>,
-    footer: String?,
+    footer: String? = null,
     onLongPress: () -> Unit,
+    onDoubleTap: () -> Unit = {},
     onReply: () -> Unit,
     onOpenReactions: () -> Unit,
     onOpenSender: () -> Unit,
@@ -179,6 +180,9 @@ fun MessageBubble(
     avatarName: String? = null,
     onOpenPost: (Long) -> Unit = {},
 ) {
+    // A reply to someone's note: the note is shown as a small quote above, the reply as the message.
+    val note = if (msg.deletedAt == null && msg.imageUrl == null && msg.audioUrl == null) NoteReply.parse(msg.body) else null
+    val m = if (note != null) msg.copy(body = note.reply) else msg
     val haptics = LocalHapticFeedback.current
     val scope = rememberCoroutineScope()
     val density = LocalDensity.current
@@ -250,9 +254,12 @@ fun MessageBubble(
                 }
                 Column(horizontalAlignment = if (mine) Alignment.End else Alignment.Start, modifier = Modifier.widthIn(max = 290.dp)) {
                     if (quoted != null) QuotedLine(quoted, quotedName, mine)
+                    if (note != null) NoteLine(note.note, mine)
                     val emojiOnly = !deleted && m.imageUrl == null && m.audioUrl == null && onlyEmoji(m.body)
                     val click = Modifier.combinedClickable(
                         onClick = { showTime = !showTime },
+                        // double tap: ❤️ (again to take it back), like Instagram
+                        onDoubleClick = { if (!deleted) { haptics.performHapticFeedback(HapticFeedbackType.LongPress); onDoubleTap() } },
                         onLongClick = { if (!deleted) { haptics.performHapticFeedback(HapticFeedbackType.LongPress); onLongPress() } },
                         onLongClickLabel = "More options",
                     )
@@ -340,6 +347,25 @@ fun MessageBubble(
                 textAlign = if (mine) TextAlign.End else TextAlign.Start,
                 modifier = Modifier.fillMaxWidth().padding(start = if (mine) 0.dp else 48.dp, end = 4.dp, top = 2.dp),
             )
+        }
+    }
+}
+
+/** "Replied to your note" with the note in a soft pill, above the reply (like Instagram). */
+@Composable
+private fun NoteLine(note: String, mine: Boolean) {
+    Column(Modifier.padding(bottom = 3.dp), horizontalAlignment = if (mine) Alignment.End else Alignment.Start) {
+        Text(if (mine) "You replied to their note" else "Replied to your note",
+            style = MaterialTheme.typography.labelSmall, color = MaterialTheme.colorScheme.onSurfaceVariant,
+            modifier = Modifier.padding(horizontal = 4.dp, vertical = 2.dp))
+        Surface(
+            color = MaterialTheme.colorScheme.surfaceContainer,
+            shape = RoundedCornerShape(16.dp),
+            border = androidx.compose.foundation.BorderStroke(1.dp, MaterialTheme.colorScheme.outlineVariant),
+        ) {
+            Text(note, maxLines = 3, overflow = TextOverflow.Ellipsis,
+                style = MaterialTheme.typography.bodyMedium, color = MaterialTheme.colorScheme.onSurfaceVariant,
+                modifier = Modifier.padding(horizontal = 12.dp, vertical = 7.dp))
         }
     }
 }
@@ -444,5 +470,23 @@ fun SheetAction(icon: androidx.compose.ui.graphics.vector.ImageVector, label: St
     ) {
         Text(label, color = color, style = MaterialTheme.typography.bodyLarge, modifier = Modifier.weight(1f))
         Icon(icon, null, tint = color, modifier = Modifier.size(22.dp))
+    }
+}
+
+/**
+ * How a reply to a note is written in a message: a first line naming the note, then the reply.
+ * Older versions wrote `Re your note "…": …`; both are understood.
+ */
+object NoteReply {
+    class Parts(val note: String, val reply: String)
+    private val NEW = Regex("^Replied to your note: \u201c([\\s\\S]*?)\u201d\n([\\s\\S]+)$")
+    private val OLD = Regex("^Re your note \"([\\s\\S]*?)\": ([\\s\\S]+)$")
+
+    fun write(note: String, reply: String) = "Replied to your note: \u201c${note.trim()}\u201d\n${reply.trim()}"
+
+    fun parse(body: String?): Parts? {
+        if (body == null) return null
+        val g = (NEW.matchEntire(body) ?: OLD.matchEntire(body))?.groupValues ?: return null
+        return Parts(g[1], g[2])
     }
 }
