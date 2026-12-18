@@ -84,7 +84,8 @@ object UpdateChecker {
     suspend fun download(context: Context, info: UpdateInfo, progress: (Float) -> Unit): File = withContext(Dispatchers.IO) {
         val dir = File(context.cacheDir, "updates").apply { mkdirs() }
         dir.listFiles()?.forEach { it.delete() } // only ever keep one
-        val file = File(dir, "Porch-${info.versionCode}.apk")
+        val label = info.versionName.filter { it.isLetterOrDigit() || it == '.' || it == '-' }.ifBlank { "${info.versionCode}" }
+        val file = File(dir, "Porch-$label.apk")
         val conn = URL(info.apkUrl).openConnection() as HttpURLConnection
         conn.connectTimeout = 15_000
         conn.readTimeout = 30_000

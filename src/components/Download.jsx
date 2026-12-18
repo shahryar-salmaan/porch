@@ -24,7 +24,9 @@ export async function latestRelease() {
   // offer the newest app through a link that needs no lookup.
   if (!res.ok) return { url: directApkUrl() };
   const r = await res.json();
-  const apk = (r.assets || []).find((a) => a.name === 'Porch.apk') || (r.assets || []).find((a) => a.name.endsWith('.apk'));
+  // Prefer the copy named with its version (Porch-1.0.42.apk), so the saved file says which version it is.
+  const apks = (r.assets || []).filter((a) => a.name.endsWith('.apk'));
+  const apk = apks.find((a) => /^Porch-.+\.apk$/.test(a.name)) || apks.find((a) => a.name === 'Porch.apk') || apks[0];
   if (!apk) return null;
   return {
     version: (r.name || r.tag_name || '').replace(/^Porch\s*/, ''),
@@ -60,10 +62,10 @@ export default function Download({ signedIn }) {
         {rel && (
           <>
             <a className="btn primary download-btn" href={rel.url}>
-              <Icon name="download" size={20} /> {t('dl_button')}
+              <Icon name="download" size={20} /> {rel.version ? t('dl_buttonVersion', { v: rel.version }) : t('dl_button')}
             </a>
-            {rel.version && <p className="muted small">
-              {t('dl_version', { v: rel.version })}{mb ? ` · ${mb} MB` : ''}{rel.date ? ` · ${t.date(rel.date)}` : ''}
+            {(mb || rel.date) && <p className="muted small">
+              {[mb && `${mb} MB`, rel.date && t.date(rel.date)].filter(Boolean).join(' · ')}
             </p>}
             {!isAndroid() && <OnComputer />}
           </>

@@ -783,7 +783,7 @@ const en = {
   adm_bcSent: 'Sent to {n} people.', adm_bcTooSoon: 'A message went out less than 10 minutes ago. Please wait a little.',
   adm_bcHistory: 'Sent messages', adm_bcStats: '{n} people · {read} opened',
   dl_title: '{app} for Android', dl_sub: 'Chat heads, instant notifications and the full Porch, on your phone. Free.',
-  dl_button: 'Download for Android', dl_version: 'Version {v}',
+  dl_button: 'Download for Android', dl_buttonVersion: 'Download version {v}', dl_version: 'Version {v}',
   dl_none: 'The app is not ready to download yet. Please check back soon.',
   dl_notAndroid: 'This is the Android app. Open {url} on your Android phone to install it.',
   dl_f_push: 'Notifications the moment a friend messages you', dl_f_heads: 'Chat heads that float over other apps',
