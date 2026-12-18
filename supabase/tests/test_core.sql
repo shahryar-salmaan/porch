@@ -586,4 +586,23 @@ select test.ok(not exists (select 1 from public.feed_posts('friends') where body
 select test.ok(public.are_friends(public.me(), :'p_dave'), 'still friends after unfollowing');
 reset role;
 
+-- 22. Reacting to chat messages. The app used to send an "upsert" whose update part rewrote
+-- every column, and people may only change the emoji, so every reaction was refused.
+-- Now the apps update the emoji, or add a new reaction.
+-- (As on a live database, where migration 006 lets people change only the emoji.)
+revoke update on public.message_reactions from authenticated;
+grant update (emoji) on public.message_reactions to authenticated;
+select set_config('request.jwt.claim.sub', :'alice', false);
+set role authenticated;
+select id as rmsg from public.messages where chat_id = :'chat' and kind <> 'system' order by id limit 1 \gset
+select test.expect_error(format($$insert into public.message_reactions (message_id, profile_id, emoji) values (%s, public.me(), 'love')
+  on conflict (message_id, profile_id) do update set message_id = excluded.message_id, profile_id = excluded.profile_id, emoji = excluded.emoji$$, :'rmsg'),
+  'permission denied');
+insert into public.message_reactions (message_id, profile_id, emoji) values (:'rmsg', public.me(), 'love');
+update public.message_reactions set emoji = 'haha' where message_id = :'rmsg' and profile_id = public.me();
+select test.ok((select emoji from public.message_reactions where message_id = :'rmsg' and profile_id = public.me()) = 'haha', 'react, then change the reaction');
+select test.expect_error(format($$update public.message_reactions set profile_id = '%s' where message_id = %s$$, :'p_bob', :'rmsg'), 'permission denied');
+delete from public.message_reactions where message_id = :'rmsg' and profile_id = public.me();
+reset role;
+
 \echo 'core tests passed'

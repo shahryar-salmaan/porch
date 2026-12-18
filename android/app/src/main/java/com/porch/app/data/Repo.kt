@@ -285,9 +285,17 @@ object Repo {
         if (emoji == null) {
             db.from("message_reactions").delete { filter { eq("message_id", messageId); eq("profile_id", me) } }
         } else {
-            db.from("message_reactions").upsert(buildJsonObject {
-                put("message_id", messageId); put("profile_id", me); put("emoji", emoji)
-            })
+            // Not an upsert: that asks to rewrite every column, and people may only change the emoji,
+            // so the database refused every reaction. Change yours if there is one, otherwise add it.
+            val changed = db.from("message_reactions").update(buildJsonObject { put("emoji", emoji) }) {
+                select(Columns.list("message_id"))
+                filter { eq("message_id", messageId); eq("profile_id", me) }
+            }.decodeList<JsonObject>()
+            if (changed.isEmpty()) {
+                db.from("message_reactions").insert(buildJsonObject {
+                    put("message_id", messageId); put("profile_id", me); put("emoji", emoji)
+                })
+            }
         }
     }
 
