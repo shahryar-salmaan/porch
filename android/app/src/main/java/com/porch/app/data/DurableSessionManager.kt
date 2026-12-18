@@ -32,7 +32,7 @@ class DurableSessionManager(context: Context) : SessionManager {
         prefs.getString(KEY, null)?.let { text ->
             runCatching { json.decodeFromString(UserSession.serializer(), text) }.getOrNull()?.let { return@withContext it }
         }
-        val old = runCatching { previous.loadSessionOrNull() }.getOrNull() ?: throw IllegalStateException("no saved sign-in")
+        val old = runCatching { previous.loadSessionOrNull() }.getOrNull() ?: throw io.github.jan.supabase.auth.exception.NoSessionFoundException()
         saveSession(old)
         runCatching { previous.deleteSession() }
         old

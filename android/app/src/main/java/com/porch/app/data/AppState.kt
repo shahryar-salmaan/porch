@@ -102,6 +102,15 @@ object AppState {
                 }
             }
         }
+        // Safety net: never wait on the splash screen for more than a few seconds. If the
+        // sign-in library hasn't reported in by then, read the saved sign-in ourselves.
+        scope.launch {
+            kotlinx.coroutines.delay(5000)
+            if (_status.value != AppStatus.Starting) return@launch
+            val signedIn = runCatching { Backend.ensureSession(waitMillis = 0) }.getOrDefault(false)
+            if (_status.value != AppStatus.Starting) return@launch
+            if (signedIn) reload() else _status.value = AppStatus.SignedOut
+        }
     }
 
     /** Someone tapped "Quote" on a post: MainScreen opens the composer with it. */

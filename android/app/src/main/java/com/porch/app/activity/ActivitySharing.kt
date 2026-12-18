@@ -134,8 +134,7 @@ object ActivitySharing {
             try {
                 val s = PorchApp.settings.current()
                 if (!s.activityEnabled || s.activityProfile.isBlank()) return@launch
-                Backend.client.auth.awaitInitialization()
-                if (Repo.accountId() == null) return@launch
+                if (!Backend.ensureSession()) return@launch
                 val key = p?.let { "${it.kind}|${it.app}|${it.title}|${it.artist}" }
                 if (key == lastSent) return@launch
                 if (p == null) Repo.clearSharedActivity(s.activityProfile)

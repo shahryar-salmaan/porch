@@ -4,6 +4,7 @@ import com.porch.app.BuildConfig
 import io.github.jan.supabase.SupabaseClient
 import io.github.jan.supabase.auth.Auth
 import io.github.jan.supabase.auth.FlowType
+import io.github.jan.supabase.auth.auth
 import io.github.jan.supabase.createSupabaseClient
 import io.github.jan.supabase.postgrest.Postgrest
 import io.github.jan.supabase.realtime.Realtime
@@ -42,10 +43,12 @@ object Backend {
                 flowType = FlowType.IMPLICIT
                 scheme = AUTH_SCHEME
                 host = AUTH_HOST
-                // Renew the sign-in only while Porch is open on screen. A notification that
-                // wakes the app in the background must not renew it: Android may stop the app
-                // halfway, and a half-finished renewal signs the phone out.
-                alwaysAutoRefresh = false
+                // Load and renew the sign-in while Porch is on screen (the library's normal setup).
+                // Do NOT turn alwaysAutoRefresh off: with lifecycle callbacks on, the library
+                // only finishes starting when it is on, and the app then waits on the splash
+                // screen forever (build 40 to 43). Sign-outs are prevented by DurableSessionManager,
+                // which saves each renewed sign-in straight away.
+                alwaysAutoRefresh = true
                 enableLifecycleCallbacks = true
                 autoLoadFromStorage = true
                 sessionManager = DurableSessionManager(com.porch.app.PorchApp.instance)
@@ -54,5 +57,20 @@ object Backend {
             install(Storage)
             install(Realtime)
         }
+    }
+
+    /**
+     * Makes sure the saved sign-in is loaded, without waiting forever. The library loads it
+     * when Porch comes on screen; a notification reply or a background job may run while
+     * Porch is not on screen, so after a short wait load it from storage directly.
+     * Returns true when someone is signed in.
+     */
+    suspend fun ensureSession(waitMillis: Long = 3000): Boolean {
+        val auth = client.auth
+        kotlinx.coroutines.withTimeoutOrNull(waitMillis) { auth.awaitInitialization() }
+        if (auth.currentSessionOrNull() == null) runCatching { auth.loadFromStorage(autoRefresh = false) }
+        val s = auth.currentSessionOrNull() ?: return false
+        if (s.expiresAt.toEpochMilliseconds() < System.currentTimeMillis() + 60_000) runCatching { auth.refreshCurrentSession() }
+        return auth.currentSessionOrNull() != null
     }
 }

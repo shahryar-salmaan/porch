@@ -691,7 +691,7 @@ function Message({ m, fromMe, sender, showSender, showAvatar, first, last, repli
           {replied && (
             <div className="quote">
               <strong>{repliedSender?.display_name || ''}</strong>
-              <span>{replied.deleted_at ? t('messageDeleted') : replied.body || (replied.audio_url ? t('voiceMessage') : t('photo'))}</span>
+              <span>{replied.deleted_at ? t('messageDeleted') : sharedPostId(replied.body) ? t('sharedAPost') : replied.body || (replied.audio_url ? t('voiceMessage') : t('photo'))}</span>
             </div>
           )}
           {m.reply_to && !replied && <div className="quote">{t('earlierMessage')}</div>}
