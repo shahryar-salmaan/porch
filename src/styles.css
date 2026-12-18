@@ -162,7 +162,8 @@ label.radio { display: flex; gap: 10px; align-items: center; font-weight: 400; }
   color: var(--accent);
   font-weight: 700;
 }
-.avatar img { width: 100%; height: 100%; border-radius: 50%; object-fit: cover; }
+/* the photo always fills the circle, cropped in the middle, whatever its shape */
+.avatar img { position: absolute; inset: 0; width: 100%; height: 100%; max-width: none; border-radius: 50%; object-fit: cover; object-position: center; display: block; }
 .dot { border-radius: 50%; display: inline-block; }
 .avatar .dot { position: absolute; right: -1px; bottom: -1px; border: 2px solid var(--card); }
 .dot.inline { width: 9px; height: 9px; margin-right: 6px; }
