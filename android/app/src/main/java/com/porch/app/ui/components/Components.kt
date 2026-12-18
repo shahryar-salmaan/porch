@@ -92,7 +92,8 @@ fun avatarColor(name: String): Color = avatarColors[(name.hashCode() and 0x7ffff
 
 @Composable
 fun Avatar(url: String?, name: String, size: Dp = 44.dp, modifier: Modifier = Modifier) {
-    val initials = name.trim().split(Regex("\\s+")).filter { it.isNotEmpty() }.take(2)
+    // Tiny pictures (seen markers) have room for one letter only.
+    val initials = name.trim().split(Regex("\\s+")).filter { it.isNotEmpty() }.take(if (size < 24.dp) 1 else 2)
         .joinToString("") { it.first().uppercase() }.ifEmpty { "?" }
     val color = avatarColors[(name.hashCode() and 0x7fffffff) % avatarColors.size]
     Box(
@@ -102,7 +103,21 @@ fun Avatar(url: String?, name: String, size: Dp = 44.dp, modifier: Modifier = Mo
             .background(color),
         contentAlignment = Alignment.Center,
     ) {
-        Text(initials, color = Color.White, fontWeight = FontWeight.SemiBold, fontSize = (size.value * 0.38f).sp)
+        // Sized from the circle (not the phone's text size), with no extra line spacing or font
+        // padding, so the letters sit exactly in the middle even in the smallest circles.
+        val fontSize = with(androidx.compose.ui.platform.LocalDensity.current) { (size * if (initials.length > 1) 0.38f else 0.46f).toSp() }
+        Text(
+            initials, color = Color.White, fontWeight = FontWeight.SemiBold, maxLines = 1, softWrap = false,
+            style = androidx.compose.ui.text.TextStyle(
+                fontSize = fontSize, lineHeight = fontSize,
+                platformStyle = androidx.compose.ui.text.PlatformTextStyle(includeFontPadding = false),
+                lineHeightStyle = androidx.compose.ui.text.style.LineHeightStyle(
+                    androidx.compose.ui.text.style.LineHeightStyle.Alignment.Center,
+                    androidx.compose.ui.text.style.LineHeightStyle.Trim.Both,
+                ),
+                textAlign = androidx.compose.ui.text.style.TextAlign.Center,
+            ),
+        )
         if (!url.isNullOrBlank()) {
             AsyncImage(
                 model = url,

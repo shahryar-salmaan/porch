@@ -139,9 +139,19 @@ data class Comment(
     @SerialName("created_at") val createdAt: String,
     val author: MiniProfile? = null,
     @SerialName("edited_at") val editedAt: String? = null,
+    /** The comment this one answers (database update 015); replies sit under it. */
+    @SerialName("reply_to") val replyTo: Long? = null,
     // only on this phone: shown at once while it's still being saved, or if saving failed
     @kotlinx.serialization.Transient val pending: Boolean = false,
     @kotlinx.serialization.Transient val failed: Boolean = false,
+)
+
+/** Someone's reaction to a comment (database update 015). */
+@Serializable
+data class CommentReaction(
+    @SerialName("comment_id") val commentId: Long,
+    @SerialName("profile_id") val profileId: String,
+    val emoji: String,
 )
 
 @Serializable

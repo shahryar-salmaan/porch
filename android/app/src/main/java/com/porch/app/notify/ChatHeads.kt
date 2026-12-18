@@ -44,9 +44,10 @@ import kotlin.math.abs
 import kotlin.math.hypot
 
 /**
- * Floating chat heads, the way Messenger used to do them: a round picture
- * that floats over other apps when a message arrives. Drag it anywhere, tap
- * it to open the chat, or drag it onto the X at the bottom to close it.
+ * Floating chat heads, the way Messenger does them: round pictures in one stack
+ * that floats over other apps, the newest chat in front. Drag the stack anywhere,
+ * tap it to open the chats (the heads then line up along the top), or drag it
+ * onto the X at the bottom to close them all.
  *
  * Off until the person turns it on in Settings, which also asks Android for
  * "Display over other apps". Nothing is shown while Porch itself is open.
@@ -97,11 +98,14 @@ object ChatHeads {
         })
     }
 
+    /** A new message will show on a chat head (so no pop-up banner is needed). */
+    fun willShow(context: Context): Boolean = enabled(context) && canDraw(context) && !appVisible
+
     /** Called for each new message; shows or updates that chat's head when allowed. */
-    fun show(context: Context, chatId: String, title: String, avatarUrl: String?) {
-        if (!enabled(context) || !canDraw(context) || appVisible) return
+    fun show(context: Context, chatId: String, title: String, avatarUrl: String?, preview: String? = null) {
+        if (!willShow(context)) return
         val i = Intent(context, ChatHeadService::class.java)
-            .putExtra("chat_id", chatId).putExtra("title", title).putExtra("avatar", avatarUrl)
+            .putExtra("chat_id", chatId).putExtra("title", title).putExtra("avatar", avatarUrl).putExtra("preview", preview)
         runCatching {
             if (Build.VERSION.SDK_INT >= 26) context.startForegroundService(i) else context.startService(i)
         }
@@ -130,8 +134,13 @@ class ChatHeadService : Service() {
     private lateinit var wm: WindowManager
     /** The chat open in the window, or null when the heads float freely. */
     private var openId: String? = null
-    /** Where each head was before they lined up at the top. */
-    private val home = HashMap<String, Pair<Int, Int>>()
+    /** Where the stack sits while the heads float (the front head's corner). */
+    private var stackX = 0
+    private var stackY = 0
+    /** Back to front: the chat list head is always at the back, the newest chat in front. */
+    private val order = ArrayList<String>()
+    /** A finger is on a head: don't reorder windows under it. */
+    private var touching = false
     private val main = Handler(Looper.getMainLooper())
     private val heads = LinkedHashMap<String, Head>()
     private var closeTarget: View? = null
@@ -152,13 +161,15 @@ class ChatHeadService : Service() {
         super.onCreate()
         wm = getSystemService(WindowManager::class.java)
         current = this
+        stackX = resources.displayMetrics.widthPixels - dp(64)
+        stackY = dp(160)
         ChatHeads.createChannel(this)
         val open = android.app.PendingIntent.getActivity(this, 0, Intent(this, MainActivity::class.java),
             android.app.PendingIntent.FLAG_IMMUTABLE)
         val n: Notification = NotificationCompat.Builder(this, ChatHeads.CHANNEL)
             .setSmallIcon(R.drawable.ic_stat_porch)
             .setContentTitle("Chat heads are on")
-            .setContentText("Drag a chat head onto the X to close it.")
+            .setContentText("Drag the chat heads onto the X to close them.")
             .setPriority(NotificationCompat.PRIORITY_MIN)
             .setContentIntent(open)
             .setOngoing(true)
@@ -173,15 +184,20 @@ class ChatHeadService : Service() {
         if (LIST !in heads) addListHead()
         val isNew = chatId !in heads
         val head = heads[chatId] ?: addHead(chatId)
-        if (isNew && openId != null) { home[chatId] = head.params.x to head.params.y; lineUp() }
         if (chatId == openId) return START_NOT_STICKY
+        // The newest chat comes to the front of the stack (left alone while you read another chat).
+        if (isNew || openId == null) bringToFront(chatId)
         head.count++
-        head.badge.text = if (head.count > 9) "9+" else "${head.count}"
-        head.badge.visibility = View.VISIBLE
+        if (openId != null) lineUp() else layoutStack()
         head.view.contentDescription = "Chat head: ${intent.getStringExtra("title") ?: "chat"}"
         // little "pop" so a new message is noticed
+        // Messenger style: the message shows in a little bubble by the stack, with a short sound
+        // or buzz, instead of a pop-up banner (the notification waits quietly in the shade).
+        if (openId == null) intent.getStringExtra("preview")?.takeIf { it.isNotBlank() }?.let { showPreview(chatId, it) }
+        alert()
+        val size = if (openId == null) 1f else 0.86f   // heads in the top row are a little smaller
         head.view.scaleX = 0.6f; head.view.scaleY = 0.6f
-        head.view.animate().scaleX(1f).scaleY(1f).setInterpolator(OvershootInterpolator()).setDuration(260).start()
+        head.view.animate().scaleX(size).scaleY(size).alpha(1f).setInterpolator(OvershootInterpolator()).setDuration(260).start()
         val url = intent.getStringExtra("avatar")
         thread {
             val bmp = Notifier.loadBitmap(this, url)
@@ -192,8 +208,8 @@ class ChatHeadService : Service() {
 
     @SuppressLint("ClickableViewAccessibility")
     private fun addHead(chatId: String): Head {
-        // Keep at most 4 chats; the oldest goes.
-        heads.keys.filter { it != LIST }.let { chats -> if (chats.size >= 4) removeHead(chats.first()) }
+        // Keep at most 6 chats; the one you heard from longest ago goes.
+        order.filter { it != LIST }.let { chats -> if (chats.size >= 6) removeHead(chats.first()) }
         val size = dp(60)
         val image = ImageView(this).apply {
             layoutParams = FrameLayout.LayoutParams(size, size)
@@ -228,8 +244,8 @@ class ChatHeadService : Service() {
             PixelFormat.TRANSLUCENT,
         ).apply {
             gravity = Gravity.TOP or Gravity.START
-            x = resources.displayMetrics.widthPixels - dp(72)
-            y = dp(140) + heads.size * dp(76)
+            x = stackX
+            y = stackY
         }
         val head = Head(chatId, frame, image, badge, params)
         val slop = ViewConfiguration.get(this).scaledTouchSlop
@@ -237,29 +253,44 @@ class ChatHeadService : Service() {
         frame.setOnTouchListener { _, e ->
             when (e.actionMasked) {
                 MotionEvent.ACTION_DOWN -> {
+                    touching = true
                     head.moving?.cancel()
-                    downX = e.rawX; downY = e.rawY; startX = params.x; startY = params.y; moved = false
+                    if (openId == null) heads.values.forEach { it.moving?.cancel() }
+                    downX = e.rawX; downY = e.rawY; moved = false
+                    if (openId == null) { startX = stackX; startY = stackY } else { startX = params.x; startY = params.y }
                     frame.animate().scaleX(0.92f).scaleY(0.92f).setDuration(80).start()
                 }
                 MotionEvent.ACTION_MOVE -> {
                     val dx = e.rawX - downX; val dy = e.rawY - downY
-                    if (!moved && hypot(dx, dy) > slop) { moved = true; showClose() }
+                    if (!moved && hypot(dx, dy) > slop) { moved = true; showClose(); removePreview() }
                     if (moved) {
-                        params.x = startX + dx.toInt(); params.y = startY + dy.toInt()
-                        runCatching { wm.updateViewLayout(frame, params) }
+                        if (openId == null) {
+                            // the whole stack moves together
+                            stackX = startX + dx.toInt(); stackY = startY + dy.toInt()
+                            layoutStack(animate = false)
+                        } else {
+                            params.x = startX + dx.toInt(); params.y = startY + dy.toInt()
+                            runCatching { wm.updateViewLayout(frame, params) }
+                        }
                         closeTarget?.let { it.scaleX = if (nearClose(e.rawX, e.rawY)) 1.25f else 1f; it.scaleY = it.scaleX }
                     }
                 }
                 MotionEvent.ACTION_UP, MotionEvent.ACTION_CANCEL -> {
+                    touching = false
                     frame.animate().scaleX(1f).scaleY(1f).setDuration(80).start()
                     val close = moved && nearClose(e.rawX, e.rawY)
                     hideClose()
+                    val stacked = openId == null
                     when {
+                        close && stacked -> stopSelf()          // the whole stack goes
                         close -> removeHead(chatId)
-                        moved && openId != null -> lineUp()
-                        moved -> snapToEdge(head)
-                        e.actionMasked == MotionEvent.ACTION_UP ->
-                            if (chatId == openId) minimize?.invoke() else openChat(chatId)
+                        moved && !stacked -> lineUp()
+                        moved -> snapStack()
+                        e.actionMasked == MotionEvent.ACTION_UP -> when {
+                            stacked -> openChat(order.lastOrNull { it != LIST } ?: LIST)   // the front chat
+                            chatId == openId -> minimize?.invoke()
+                            else -> openChat(chatId)
+                        }
                     }
                 }
             }
@@ -267,18 +298,110 @@ class ChatHeadService : Service() {
         }
         wm.addView(frame, params)
         heads[chatId] = head
+        if (chatId == LIST) order.add(0, chatId) else order.add(chatId)
         return head
     }
 
-    private fun snapToEdge(h: Head) {
-        h.moving?.cancel()
+    /** Puts a chat's head in front (newest), keeping the chat list head at the back. */
+    private fun bringToFront(chatId: String) {
+        if (chatId == LIST) return
+        order.remove(chatId); order.add(chatId)
+        // A window added later is drawn on top, so add it again (not while a finger is on it).
+        val h = heads[chatId] ?: return
+        if (!touching) runCatching { wm.removeView(h.view); wm.addView(h.view, h.params) }
+    }
+
+    /**
+     * The floating stack, like Messenger: the newest chat in front, the next two peeking out
+     * just under it, the rest hidden behind. Only the front shows a count: all unread together.
+     */
+    private fun layoutStack(animate: Boolean = true) {
+        if (openId != null) return
+        val front = order.reversed()
+        val total = heads.values.sumOf { it.count }
+        front.forEachIndexed { depth, id ->
+            val h = heads[id] ?: return@forEachIndexed
+            val shown = depth <= 2
+            val x = stackX; val y = stackY + minOf(depth, 2) * dp(7)
+            if (animate) moveTo(h, x, y) else { h.moving?.cancel(); h.params.x = x; h.params.y = y; runCatching { wm.updateViewLayout(h.view, h.params) } }
+            val scale = 1f - minOf(depth, 2) * 0.07f
+            h.view.animate().scaleX(scale).scaleY(scale).alpha(if (shown) 1f else 0f).setDuration(if (animate) 200 else 0).start()
+            if (depth == 0 && total > 0) {
+                h.badge.text = if (total > 9) "9+" else "$total"; h.badge.visibility = View.VISIBLE
+            } else h.badge.visibility = View.GONE
+        }
+    }
+
+    private var preview: TextView? = null
+    private val hidePreview = Runnable { removePreview() }
+
+    /** The newest message, in a speech bubble beside the stack for a few seconds. Tap it to open the chat. */
+    @SuppressLint("ClickableViewAccessibility")
+    private fun showPreview(chatId: String, text: String) {
+        removePreview()
         val w = resources.displayMetrics.widthPixels
-        val target = if (h.params.x + dp(34) < w / 2) -dp(4) else w - dp(64)
-        val from = h.params.x
-        val anim = android.animation.ValueAnimator.ofInt(from, target).setDuration(220)
-        anim.interpolator = OvershootInterpolator(0.8f)
-        anim.addUpdateListener { h.params.x = it.animatedValue as Int; runCatching { wm.updateViewLayout(h.view, h.params) } }
-        anim.start()
+        val onRight = stackX + dp(34) >= w / 2
+        val v = TextView(this).apply {
+            this.text = text
+            maxLines = 3
+            ellipsize = android.text.TextUtils.TruncateAt.END
+            textSize = 14.5f
+            setTextColor(Color.rgb(20, 20, 20))
+            maxWidth = (w * 0.62f).toInt()
+            setPadding(dp(14), dp(10), dp(14), dp(10))
+            background = GradientDrawable().apply { cornerRadius = dp(18).toFloat(); setColor(Color.WHITE) }
+            elevation = dp(6).toFloat()
+            setOnClickListener { removePreview(); openChat(chatId) }
+        }
+        val p = WindowManager.LayoutParams(
+            WindowManager.LayoutParams.WRAP_CONTENT, WindowManager.LayoutParams.WRAP_CONTENT, overlayType,
+            WindowManager.LayoutParams.FLAG_NOT_FOCUSABLE, PixelFormat.TRANSLUCENT,
+        ).apply {
+            // beside the stack, on the side with room
+            gravity = Gravity.TOP or if (onRight) Gravity.END else Gravity.START
+            x = dp(76)
+            y = stackY + dp(10)
+        }
+        if (runCatching { wm.addView(v, p) }.isFailure) return
+        preview = v
+        v.alpha = 0f; v.translationX = if (onRight) dp(12).toFloat() else -dp(12).toFloat()
+        v.animate().alpha(1f).translationX(0f).setDuration(180).start()
+        main.removeCallbacks(hidePreview)
+        main.postDelayed(hidePreview, 4500)
+    }
+
+    private fun removePreview() {
+        main.removeCallbacks(hidePreview)
+        preview?.let { runCatching { wm.removeView(it) } }
+        preview = null
+    }
+
+    /** A short sound or buzz, as the phone's ring mode says; silent in Do Not Disturb. */
+    private fun alert() {
+        runCatching {
+            val nm = getSystemService(NotificationManager::class.java)
+            if (nm.currentInterruptionFilter > NotificationManager.INTERRUPTION_FILTER_ALL) return
+            val audio = getSystemService(android.media.AudioManager::class.java)
+            when (audio.ringerMode) {
+                android.media.AudioManager.RINGER_MODE_NORMAL -> android.media.RingtoneManager.getRingtone(
+                    this, android.media.RingtoneManager.getDefaultUri(android.media.RingtoneManager.TYPE_NOTIFICATION))?.play()
+                android.media.AudioManager.RINGER_MODE_VIBRATE -> {
+                    val vib = if (Build.VERSION.SDK_INT >= 31) getSystemService(android.os.VibratorManager::class.java).defaultVibrator
+                        else @Suppress("DEPRECATION") getSystemService(android.os.Vibrator::class.java)
+                    if (Build.VERSION.SDK_INT >= 26) vib.vibrate(android.os.VibrationEffect.createOneShot(120, android.os.VibrationEffect.DEFAULT_AMPLITUDE))
+                }
+                else -> Unit
+            }
+        }
+    }
+
+    /** After a drag the stack settles against the nearest side of the screen. */
+    private fun snapStack() {
+        val w = resources.displayMetrics.widthPixels
+        val h = resources.displayMetrics.heightPixels
+        stackX = if (stackX + dp(34) < w / 2) -dp(4) else w - dp(64)
+        stackY = stackY.coerceIn(statusBarHeight(), h - dp(200))
+        layoutStack()
     }
 
     private fun nearClose(x: Float, y: Float): Boolean {
@@ -343,8 +466,8 @@ class ChatHeadService : Service() {
     /** The chat window is on screen with this chat: line the heads up above it. */
     fun chatShown(chatId: String) = main.post {
         main.removeCallbacks(goHome) // switching chats: stay lined up
-        heads[chatId]?.let { it.count = 0; it.badge.visibility = View.GONE }
-        if (openId == null) heads.forEach { (id, h) -> home[id] = h.params.x to h.params.y }
+        removePreview()
+        heads[chatId]?.let { it.count = 0 }
         openId = chatId
         lineUp()
     }
@@ -352,24 +475,26 @@ class ChatHeadService : Service() {
     /** The chat window closed: the heads go back to where they were. */
     fun chatClosed() { main.removeCallbacks(goHome); main.postDelayed(goHome, 150) }
 
+    // The chat window closed: the heads gather back into the stack.
     private val goHome = Runnable {
         if (openId == null) return@Runnable
         openId = null
-        heads.forEach { (id, h) ->
-            val (x, y) = home[id] ?: return@forEach
-            moveTo(h, x, y)
-            h.view.animate().scaleX(1f).scaleY(1f).setDuration(200).start()
-        }
-        home.clear()
+        layoutStack()
     }
 
     // A row along the top, right to left, newest on the right; the open chat's head is raised a little.
     private fun lineUp() {
         val w = resources.displayMetrics.widthPixels
         val top = statusBarHeight() + dp(6)
-        heads.values.reversed().forEachIndexed { i, h ->
+        order.reversed().forEachIndexed { i, id ->
+            val h = heads[id] ?: return@forEachIndexed
             moveTo(h, w - dp(72) - i * dp(64), top)
-            h.view.animate().scaleX(if (h.chatId == openId) 1f else 0.86f).scaleY(if (h.chatId == openId) 1f else 0.86f).setDuration(200).start()
+            val scale = if (h.chatId == openId) 1f else 0.86f
+            h.view.animate().scaleX(scale).scaleY(scale).alpha(1f).setDuration(200).start()
+            // each head shows its own unread count here
+            if (h.count > 0 && h.chatId != openId) {
+                h.badge.text = if (h.count > 9) "9+" else "${h.count}"; h.badge.visibility = View.VISIBLE
+            } else h.badge.visibility = View.GONE
         }
     }
 
@@ -400,18 +525,20 @@ class ChatHeadService : Service() {
             stopSelf(); return
         }
         heads.remove(chatId)?.let { runCatching { wm.removeView(it.view) } }
-        home.remove(chatId)
+        order.remove(chatId)
         if (chatId == openId) minimize?.invoke()
-        else if (openId != null) lineUp()
+        else if (openId != null) lineUp() else layoutStack()
         if (heads.isEmpty()) stopSelf()
     }
 
     override fun onDestroy() {
         if (current === this) current = null
         main.removeCallbacks(goHome)
+        removePreview()
         hideClose()
         heads.values.forEach { runCatching { wm.removeView(it.view) } }
         heads.clear()
+        order.clear()
         super.onDestroy()
     }
 

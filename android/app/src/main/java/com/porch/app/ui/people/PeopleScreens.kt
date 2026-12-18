@@ -351,6 +351,8 @@ fun FriendsScreen(onOpenProfile: (String) -> Unit, onFindPeople: () -> Unit) {
 private fun notificationText(n: NotificationRow): String = when (n.kind) {
     "like" -> "loved your post"
     "comment" -> "commented on your post"
+    "comment_reply" -> "replied to your comment"
+    "comment_reaction" -> "reacted to your comment"
     "repost" -> "shared your post"
     "friend_request" -> "sent you a friend request"
     "friend_accept" -> "accepted your friend request"
@@ -566,7 +568,8 @@ private fun BroadcastItem(n: NotificationRow, b: com.porch.app.data.BroadcastSni
 /** The small sign on a notification's photo, and its colour. */
 private fun notificationSign(kind: String): Pair<ImageVector, Color> = when (kind) {
     "like" -> Icons.Filled.Favorite to Color(0xFFFF3040)
-    "comment" -> Icons.Filled.ChatBubble to Color(0xFF0A84FF)
+    "comment", "comment_reply" -> Icons.Filled.ChatBubble to Color(0xFF0A84FF)
+    "comment_reaction" -> Icons.Filled.Favorite to Color(0xFFFF3040)
     "repost" -> Icons.Filled.Repeat to Color(0xFF00BA7C)
     "friend_request", "friend_accept", "follow", "follow_accept" -> Icons.Filled.PersonAdd to Color(0xFF7C4DFF)
     "follow_request" -> Icons.Filled.Lock to Color(0xFF7C4DFF)

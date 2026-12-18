@@ -285,9 +285,17 @@ object Repo {
         if (emoji == null) {
             db.from("message_reactions").delete { filter { eq("message_id", messageId); eq("profile_id", me) } }
         } else {
-            db.from("message_reactions").upsert(buildJsonObject {
-                put("message_id", messageId); put("profile_id", me); put("emoji", emoji)
-            })
+            // Not an upsert: that asks to rewrite every column, and people may only change the emoji,
+            // so the database refused every reaction. Change yours if there is one, otherwise add it.
+            val changed = db.from("message_reactions").update(buildJsonObject { put("emoji", emoji) }) {
+                select(Columns.list("message_id"))
+                filter { eq("message_id", messageId); eq("profile_id", me) }
+            }.decodeList<JsonObject>()
+            if (changed.isEmpty()) {
+                db.from("message_reactions").insert(buildJsonObject {
+                    put("message_id", messageId); put("profile_id", me); put("emoji", emoji)
+                })
+            }
         }
     }
 
@@ -319,23 +327,61 @@ object Repo {
         }
     }
 
-    private fun commentColumns(edited: Boolean) =
-        Columns.raw("id, post_id, author_id, body, created_at, ${if (edited) "edited_at, " else ""}author:profiles!comments_author_id_fkey($MINI)")
+    private fun commentColumns(edited: Boolean, replies: Boolean = true) =
+        Columns.raw("id, post_id, author_id, body, created_at, ${if (edited) "edited_at, " else ""}${if (replies) "reply_to, " else ""}author:profiles!comments_author_id_fkey($MINI)")
 
     suspend fun comments(postId: Long): List<Comment> {
-        suspend fun get(edited: Boolean) = db.from("comments").select(commentColumns(edited)) {
+        suspend fun get(edited: Boolean, replies: Boolean) = db.from("comments").select(commentColumns(edited, replies)) {
             filter { eq("post_id", postId) }
             order("created_at", Order.ASCENDING)
             limit(300)
         }.decodeList<Comment>()
-        // before database update 008 there is no "edited_at"
-        return try { get(true) } catch (e: io.github.jan.supabase.postgrest.exception.PostgrestRestException) {
-            if (e.message.orEmpty().contains("edited_at")) get(false) else throw e
+        // Older databases: no "reply_to" before update 015, no "edited_at" before 008.
+        return try { get(edited = true, replies = true) } catch (e: io.github.jan.supabase.postgrest.exception.PostgrestRestException) {
+            val m = e.message.orEmpty()
+            when {
+                m.contains("reply_to") -> try { get(edited = true, replies = false) } catch (e2: io.github.jan.supabase.postgrest.exception.PostgrestRestException) {
+                    if (e2.message.orEmpty().contains("edited_at")) get(edited = false, replies = false) else throw e2
+                }
+                m.contains("edited_at") -> get(edited = false, replies = false)
+                else -> throw e
+            }
         }
     }
 
-    suspend fun addComment(postId: Long, me: String, body: String) {
-        db.from("comments").insert(buildJsonObject { put("post_id", postId); put("author_id", me); put("body", body.trim()) })
+    /** Reactions on these comments (empty before database update 015). */
+    suspend fun commentReactions(ids: List<Long>): List<CommentReaction> {
+        if (ids.isEmpty()) return emptyList()
+        return runCatching {
+            db.from("comment_reactions").select(Columns.list("comment_id", "profile_id", "emoji")) { filter { isIn("comment_id", ids) } }
+                .decodeList<CommentReaction>()
+        }.getOrDefault(emptyList())
+    }
+
+    /** React to a comment, change your reaction, or take it away (emoji null). Not an upsert: only the emoji may change. */
+    suspend fun setCommentReaction(commentId: Long, me: String, emoji: String?) {
+        if (emoji == null) {
+            db.from("comment_reactions").delete { filter { eq("comment_id", commentId); eq("profile_id", me) } }
+            return
+        }
+        val changed = db.from("comment_reactions").update(buildJsonObject { put("emoji", emoji) }) {
+            select(Columns.list("comment_id"))
+            filter { eq("comment_id", commentId); eq("profile_id", me) }
+        }.decodeList<JsonObject>()
+        if (changed.isEmpty()) db.from("comment_reactions").insert(buildJsonObject {
+            put("comment_id", commentId); put("profile_id", me); put("emoji", emoji)
+        })
+    }
+
+    suspend fun addComment(postId: Long, me: String, body: String, replyTo: Long? = null) {
+        suspend fun add(withReply: Boolean) = db.from("comments").insert(buildJsonObject {
+            put("post_id", postId); put("author_id", me); put("body", body.trim())
+            if (withReply && replyTo != null) put("reply_to", replyTo)
+        })
+        // before database update 015 there are no replies: post it as a plain comment
+        try { add(true) } catch (e: io.github.jan.supabase.postgrest.exception.PostgrestRestException) {
+            if (replyTo != null && e.message.orEmpty().contains("reply_to")) add(false) else throw e
+        }
     }
 
     /** Fix the text of your own comment (database update 008). */

@@ -735,6 +735,18 @@ select.audience { appearance: none; -webkit-appearance: none; font: inherit; fon
 .msg-actions .msg-react-pick button { border: 0; background: transparent; font-size: 20px; padding: 2px 6px; transition: transform .12s; }
 .msg-actions .msg-react-pick button:hover { transform: scale(1.25); }
 .msg-actions .msg-react-pick button.on { background: var(--line); }
+/* the 😊 beside a message (shows on hover with a mouse) and its quick row of reactions */
+.msg-quick { position: absolute; top: 50%; transform: translateY(-50%); right: -34px; width: 28px; height: 28px; border-radius: 50%;
+  border: 0; background: transparent; color: var(--muted); display: grid; place-items: center; cursor: pointer; opacity: 0; transition: opacity .12s, background .12s; }
+.msg-row.mine .msg-quick { right: auto; left: -34px; }
+.msg-row:hover .msg-quick, .msg-quick:focus-visible { opacity: 1; }
+.msg-quick:hover { background: var(--line); color: var(--ink); }
+@media (hover: none) { .msg-quick { display: none; } }
+.msg-quick-pick { display: flex; gap: 2px; padding: 4px 6px; margin-top: 4px; background: var(--card); border: 1px solid var(--line);
+  border-radius: 999px; box-shadow: 0 6px 20px rgba(0,0,0,.12); z-index: 5; animation: pop-in .14s ease-out; }
+.msg-quick-pick button { border: 0; background: transparent; font-size: 22px; padding: 2px 5px; border-radius: 999px; cursor: pointer; transition: transform .12s; }
+.msg-quick-pick button:hover { transform: scale(1.3); }
+.msg-quick-pick button.on { background: var(--line); }
 .msg-reacts { display: flex; gap: 4px; margin-top: -6px; position: relative; z-index: 1; }
 .msg-row.mine .msg-reacts { justify-content: flex-end; }
 .msg-reacts button { border: 1px solid var(--line); background: var(--card); color: var(--ink); border-radius: 999px; padding: 1px 7px; font: inherit; font-size: 13px; cursor: pointer; }
@@ -1225,3 +1237,18 @@ a:focus-visible, button:focus-visible { outline: 2px solid var(--accent); outlin
 .add-photo-avatar { position: relative; border: 0; padding: 0; background: none; cursor: pointer; border-radius: 50%; flex: none; }
 .add-photo-plus { position: absolute; right: -2px; bottom: -2px; width: 24px; height: 24px; border-radius: 50%; display: grid; place-items: center;
   background: var(--accent); color: #fff; border: 2px solid var(--card); }
+
+@keyframes pop-in { from { opacity: 0; transform: scale(.9); } to { opacity: 1; transform: none; } }
+
+/* comment replies and reactions */
+.comment.is-reply { margin-left: 36px; }
+.comment-actions { display: flex; align-items: center; gap: 12px; margin-top: 2px; flex-wrap: wrap; }
+.comment-actions .link-btn { padding: 0; font-weight: 600; font-size: 12.5px; }
+.comment-actions .reacted { color: var(--danger); }
+.comment-actions .reacted:not(.r-love) { color: var(--accent); }
+.comment-picker button { font-size: 22px; }
+.comment-react { position: relative; display: inline-flex; }
+.comment-picker { bottom: calc(100% + 4px); left: -6px; }
+.comment-react-sum { margin-left: auto; background: var(--accent-soft); border-radius: 999px; padding: 1px 7px; font-size: 12px; color: var(--muted); }
+.comment-more { display: block; margin: -4px 0 10px 36px; padding: 0; font-weight: 600; }
+.comment-picker::after { content: ''; position: absolute; left: 0; right: 0; top: 100%; height: 8px; }

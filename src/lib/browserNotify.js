@@ -34,7 +34,7 @@ export async function setBrowserNotify(on) {
 }
 
 async function show(title, body, link, icon, tag) {
-  const options = { body, icon: icon || '/icon-192.png', badge: '/icon-192.png', tag, data: { link } };
+  const options = { body, icon: icon || '/icon-192.png', badge: '/badge-96.png', tag, data: { link } };
   const r = await registration();
   if (r?.showNotification) return r.showNotification(title, options);
   const n = new Notification(title, options); // older desktop browsers

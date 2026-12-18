@@ -43,6 +43,7 @@ import androidx.activity.compose.rememberLauncherForActivityResult
 import androidx.activity.result.PickVisualMediaRequest
 import androidx.activity.result.contract.ActivityResultContracts
 import androidx.compose.foundation.clickable
+import androidx.compose.foundation.combinedClickable
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.Column
@@ -63,6 +64,7 @@ import androidx.compose.foundation.lazy.rememberLazyListState
 import androidx.compose.foundation.rememberScrollState
 import androidx.compose.foundation.verticalScroll
 import androidx.compose.material.icons.Icons
+import androidx.compose.material.icons.automirrored.outlined.Reply
 import androidx.compose.material.icons.automirrored.filled.Send
 import androidx.compose.material.icons.filled.Close
 import androidx.compose.material.icons.outlined.AddPhotoAlternate
@@ -699,6 +701,12 @@ fun PostScreen(postId: Long, onBack: () -> Unit, onOpenProfile: (String) -> Unit
     var editing by remember { mutableStateOf<Comment?>(null) }
     // Comments you just wrote: shown at once, greyed while saving, with "Retry" if it failed.
     var mine by remember { mutableStateOf<List<Comment>>(emptyList()) }
+    // The comment you're answering: yours goes under it.
+    var replyingTo by remember { mutableStateOf<Comment?>(null) }
+    // Threads with every reply showing (others show the first two).
+    var openThreads by remember { mutableStateOf(setOf<Long>()) }
+    var reactions by remember { mutableStateOf<Map<Long, List<com.porch.app.data.CommentReaction>>>(emptyMap()) }
+    var refreshing by remember { mutableStateOf(false) }
     val scope = rememberCoroutineScope()
     val version by AppState.version.collectAsState()
 
@@ -706,13 +714,26 @@ fun PostScreen(postId: Long, onBack: () -> Unit, onOpenProfile: (String) -> Unit
         attempt { Repo.post(postId) to Repo.comments(postId) }
             .onSuccess { (p, c) -> post = p; gone = p == null; comments = c; error = null }
             .onFailure { error = Errors.message(it) }
+        comments?.let { list -> reactions = Repo.commentReactions(list.map { it.id }).groupBy { it.commentId } }
+    }
+
+    // React to a comment: shown at once, put back if the database says no.
+    fun react(c: Comment, emoji: String?) {
+        if (c.id <= 0) return
+        val before = reactions
+        val others = before[c.id].orEmpty().filter { it.profileId != me.id }
+        reactions = before + (c.id to (others + listOfNotNull(emoji?.let { com.porch.app.data.CommentReaction(c.id, me.id, it) })))
+        scope.launch {
+            attempt { Repo.setCommentReaction(c.id, me.id, emoji) }
+                .onFailure { reactions = before; AppState.toast(Errors.message(it)) }
+        }
     }
     LaunchedEffect(postId, version) { load() }
 
     fun save(c: Comment) {
         mine = mine.map { if (it.id == c.id) it.copy(pending = true, failed = false) else it }
         scope.launch {
-            attempt { Repo.addComment(postId, me.id, c.body) }
+            attempt { Repo.addComment(postId, me.id, c.body, c.replyTo) }
                 .onSuccess { load(); mine = mine.filter { it.id != c.id } }
                 .onFailure { mine = mine.map { x -> if (x.id == c.id) x.copy(pending = false, failed = true) else x } }
         }
@@ -733,13 +754,17 @@ fun PostScreen(postId: Long, onBack: () -> Unit, onOpenProfile: (String) -> Unit
             }
             return
         }
+        val root = replyingTo?.let { it.replyTo ?: it.id }
+        replyingTo = null
+        if (root != null) openThreads = openThreads + root
         val c = Comment(
-            id = -System.nanoTime(), postId = postId, authorId = me.id, body = body,
+            id = -System.nanoTime(), postId = postId, authorId = me.id, body = body, replyTo = root,
             createdAt = java.time.Instant.now().toString(), pending = true,
             author = com.porch.app.data.MiniProfile(me.active.id, me.active.username, me.active.displayName, me.active.avatarUrl, me.active.verified, me.active.isBot),
         )
         mine = mine + c
-        scope.launch { kotlinx.coroutines.delay(50); list.animateScrollToItem((list.layoutInfo.totalItemsCount - 1).coerceAtLeast(0)) }
+        // a new comment goes at the end; a reply stays where you are, under its comment
+        if (root == null) scope.launch { kotlinx.coroutines.delay(50); list.animateScrollToItem((list.layoutInfo.totalItemsCount - 1).coerceAtLeast(0)) }
         save(c)
     }
 
@@ -751,7 +776,13 @@ fun PostScreen(postId: Long, onBack: () -> Unit, onOpenProfile: (String) -> Unit
                 post == null -> Column(Modifier.weight(1f)) { com.porch.app.ui.components.PostSkeleton() }
                 else -> {
                     LaunchedEffect(Unit) { if (wantFocus) runCatching { focus.requestFocus() } }
-                    LazyColumn(Modifier.weight(1f), state = list) {
+                    // Pull down to load the post, its comments and reactions again.
+                    PullToRefreshBox(
+                        isRefreshing = refreshing,
+                        onRefresh = { scope.launch { refreshing = true; load(); refreshing = false } },
+                        modifier = Modifier.weight(1f),
+                    ) {
+                    LazyColumn(Modifier.fillMaxSize(), state = list) {
                         item { PostCard(post!!, onOpenProfile, onOpenPost = {}, onChanged = { if (it == null) onBack() else post = it }, expanded = true) }
                         item {
                             Text(
@@ -763,14 +794,44 @@ fun PostScreen(postId: Long, onBack: () -> Unit, onOpenProfile: (String) -> Unit
                         if (comments.isNullOrEmpty() && mine.isEmpty()) item {
                             EmptyState(Icons.Outlined.ChatBubbleOutline, "No comments yet", "Start the conversation.")
                         }
-                        items(comments.orEmpty() + mine, key = { it.id }) { c ->
+                        // Threads: each comment, then the replies under it (like Facebook).
+                        val all = comments.orEmpty() + mine
+                        val ids = all.mapTo(HashSet()) { it.id }
+                        val tops = all.filter { it.replyTo == null || it.replyTo !in ids }
+                        val repliesOf = all.filter { it.replyTo != null && it.replyTo in ids }.groupBy { it.replyTo!! }
+                        val rows = buildList<Any> {
+                            tops.forEach { t ->
+                                add(t)
+                                val replies = repliesOf[t.id].orEmpty()
+                                if (replies.size > 2 && t.id !in openThreads) { addAll(replies.take(2)); add(t.id to replies.size - 2) }
+                                else addAll(replies)
+                            }
+                        }
+                        items(rows, key = { r -> if (r is Comment) r.id else "more-${(r as Pair<*, *>).first}" }) { r ->
+                            if (r is Pair<*, *>) {
+                                val threadId = r.first as Long
+                                Text("View ${r.second} more ${if (r.second == 1) "reply" else "replies"}",
+                                    style = MaterialTheme.typography.labelLarge.copy(fontWeight = FontWeight.SemiBold),
+                                    color = MaterialTheme.colorScheme.onSurfaceVariant,
+                                    modifier = Modifier.animateItem().clickable { openThreads = openThreads + threadId }
+                                        .padding(start = Space.lg + 48.dp, top = Space.xs, bottom = Space.sm, end = Space.lg))
+                                return@items
+                            }
+                            val c = r as Comment
                             CommentRow(
                                 c, modifier = Modifier.animateItem(),
+                                isReply = c.replyTo != null && c.replyTo in ids,
+                                reactions = reactions[c.id].orEmpty(),
+                                meId = me.id,
+                                onReact = { e -> react(c, e) },
                                 canDelete = c.id > 0 && (c.authorId == me.id || post?.authorId == me.id || me.can("content.remove")),
                                 canEdit = c.id > 0 && c.authorId == me.id,
                                 canReport = c.authorId != me.id,
                                 onOpenProfile = onOpenProfile,
-                                onReply = { u -> text = TextFieldValue("@$u ", TextRange(u.length + 2)); runCatching { focus.requestFocus() } },
+                                onReply = { u ->
+                                    editing = null; replyingTo = c
+                                    text = TextFieldValue("@$u ", TextRange(u.length + 2)); runCatching { focus.requestFocus() }
+                                },
                                 onEdit = { editing = c; text = TextFieldValue(c.body, TextRange(c.body.length)); runCatching { focus.requestFocus() } },
                                 onDelete = { deleting = c },
                                 onReport = { reporting = c },
@@ -780,7 +841,16 @@ fun PostScreen(postId: Long, onBack: () -> Unit, onOpenProfile: (String) -> Unit
                         }
                         item { Spacer(Modifier.height(Space.lg)) }
                     }
+                    }
                     HorizontalDivider(color = MaterialTheme.colorScheme.outlineVariant, thickness = 0.5.dp)
+                    androidx.compose.animation.AnimatedVisibility(replyingTo != null && editing == null) {
+                        Row(Modifier.fillMaxWidth().padding(start = Space.lg, end = Space.sm, top = Space.xs), verticalAlignment = Alignment.CenterVertically) {
+                            Icon(androidx.compose.material.icons.Icons.AutoMirrored.Outlined.Reply, null, Modifier.size(16.dp), tint = MaterialTheme.colorScheme.onSurfaceVariant)
+                            Text("  Replying to ${replyingTo?.author?.displayName ?: "a comment"}", style = MaterialTheme.typography.labelMedium,
+                                color = MaterialTheme.colorScheme.onSurfaceVariant, modifier = Modifier.weight(1f), maxLines = 1)
+                            TextButton(onClick = { replyingTo = null; text = TextFieldValue("") }) { Text("Cancel") }
+                        }
+                    }
                     androidx.compose.animation.AnimatedVisibility(editing != null) {
                         Row(Modifier.fillMaxWidth().padding(start = Space.lg, end = Space.sm, top = Space.xs), verticalAlignment = Alignment.CenterVertically) {
                             Icon(Icons.Outlined.Edit, null, Modifier.size(16.dp), tint = MaterialTheme.colorScheme.onSurfaceVariant)
@@ -832,6 +902,7 @@ fun PostScreen(postId: Long, onBack: () -> Unit, onOpenProfile: (String) -> Unit
 }
 
 /** One comment: picture and bold name (both open the profile), the text, then small grey actions. */
+@OptIn(androidx.compose.foundation.ExperimentalFoundationApi::class)
 @Composable
 private fun CommentRow(
     c: Comment,
@@ -846,13 +917,18 @@ private fun CommentRow(
     onEdit: () -> Unit = {},
     onRetry: () -> Unit = {},
     onDiscard: () -> Unit = {},
+    isReply: Boolean = false,
+    reactions: List<com.porch.app.data.CommentReaction> = emptyList(),
+    meId: String = "",
+    onReact: (String?) -> Unit = {},
 ) {
     val open = { c.author?.let { onOpenProfile(it.username) }; Unit }
     val grey = MaterialTheme.colorScheme.onSurfaceVariant
     // greyed while it's still being saved
     val fade by androidx.compose.animation.core.animateFloatAsState(if (c.pending) 0.5f else 1f, label = "pending")
-    Row(modifier.fillMaxWidth().graphicsLayer { alpha = fade }.padding(horizontal = Space.lg, vertical = Space.sm)) {
-        Avatar(c.author?.avatarUrl, c.author?.displayName ?: "?", 36.dp, Modifier.clip(CircleShape).clickable(onClick = open))
+    Row(modifier.fillMaxWidth().graphicsLayer { alpha = fade }
+        .padding(start = Space.lg + if (isReply) 48.dp else 0.dp, end = Space.lg, top = Space.sm, bottom = Space.sm)) {
+        Avatar(c.author?.avatarUrl, c.author?.displayName ?: "?", if (isReply) 28.dp else 36.dp, Modifier.clip(CircleShape).clickable(onClick = open))
         Spacer(Modifier.width(Space.md))
         Column(Modifier.weight(1f)) {
             Row(verticalAlignment = Alignment.CenterVertically) {
@@ -871,13 +947,47 @@ private fun CommentRow(
                 Text("  $time", style = MaterialTheme.typography.bodySmall, color = grey, maxLines = 1)
             }
             RichText(c.body, onMention = onOpenProfile, style = MaterialTheme.typography.bodyMedium)
+            if (reactions.isNotEmpty()) {
+                // the top reactions and how many, like Facebook
+                val top = reactions.groupingBy { it.emoji }.eachCount().entries.sortedByDescending { it.value }.take(3)
+                Row(Modifier.padding(top = 3.dp).clip(androidx.compose.foundation.shape.RoundedCornerShape(50))
+                    .background(MaterialTheme.colorScheme.surfaceContainerHigh).padding(horizontal = 7.dp, vertical = 1.dp),
+                    verticalAlignment = Alignment.CenterVertically) {
+                    top.forEach { (k, _) -> Text(com.porch.app.data.REACTIONS.firstOrNull { it.first == k }?.second ?: "❤️", fontSize = 12.sp) }
+                    if (reactions.size > 1) Text(" ${reactions.size}", style = MaterialTheme.typography.labelSmall, color = grey)
+                }
+            }
             val action = MaterialTheme.typography.labelMedium.copy(fontWeight = FontWeight.SemiBold)
             if (c.failed) Row(Modifier.padding(top = 4.dp), horizontalArrangement = Arrangement.spacedBy(Space.lg), verticalAlignment = Alignment.CenterVertically) {
                 Icon(Icons.Outlined.ErrorOutline, null, Modifier.size(15.dp), tint = MaterialTheme.colorScheme.error)
                 Text("Couldn't post", style = action, color = MaterialTheme.colorScheme.error, modifier = Modifier.offset(x = (-12).dp))
                 Text("Retry", style = action, color = MaterialTheme.colorScheme.primary, modifier = Modifier.clickable(onClick = onRetry))
                 Text("Remove", style = action, color = grey, modifier = Modifier.clickable(onClick = onDiscard))
-            } else if (!c.pending) Row(Modifier.padding(top = 4.dp), horizontalArrangement = Arrangement.spacedBy(Space.lg)) {
+            } else if (!c.pending) Row(Modifier.padding(top = 4.dp), horizontalArrangement = Arrangement.spacedBy(Space.lg), verticalAlignment = Alignment.CenterVertically) {
+                // React: tap for ❤️ (tap again to take it back), hold to pick another.
+                val mineR = reactions.firstOrNull { it.profileId == meId }?.emoji
+                var picking by remember { mutableStateOf(false) }
+                Box {
+                    Text(
+                        if (mineR == null) "Love" else com.porch.app.data.reactionName(mineR),
+                        style = action,
+                        color = if (mineR == null) grey else androidx.compose.ui.graphics.Color(0xFFFF3040),
+                        modifier = Modifier.combinedClickable(
+                            onClick = { onReact(if (mineR == null) "love" else null) },
+                            onLongClick = { picking = true },
+                            onLongClickLabel = "Pick a reaction",
+                        ),
+                    )
+                    DropdownMenu(picking, { picking = false }, shape = androidx.compose.foundation.shape.RoundedCornerShape(28.dp)) {
+                        Row(Modifier.padding(horizontal = Space.sm)) {
+                            com.porch.app.data.REACTIONS.forEach { (key, emoji) ->
+                                Text(emoji, fontSize = 26.sp, modifier = Modifier.clip(CircleShape)
+                                    .clickable(onClickLabel = com.porch.app.data.reactionName(key)) { picking = false; onReact(if (mineR == key) null else key) }
+                                    .padding(6.dp))
+                            }
+                        }
+                    }
+                }
                 c.author?.username?.let { u -> Text("Reply", style = action, color = grey, modifier = Modifier.clickable { onReply(u) }) }
                 if (canEdit) Text("Edit", style = action, color = grey, modifier = Modifier.clickable(onClick = onEdit))
                 if (canReport) Text("Report", style = action, color = grey, modifier = Modifier.clickable(onClick = onReport))

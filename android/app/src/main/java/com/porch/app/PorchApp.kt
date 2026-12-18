@@ -19,6 +19,7 @@ class PorchApp : Application(), SingletonImageLoader.Factory {
         instance = this
         settings = LocalSettings(this)
         Notifier.createChannels(this)
+        Notifier.refreshShortcutsAfterUpdate(this)
         com.porch.app.notify.ChatHeads.watchApp(this)
         AppState.start()
     }

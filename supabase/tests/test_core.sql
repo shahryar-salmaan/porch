@@ -586,4 +586,57 @@ select test.ok(not exists (select 1 from public.feed_posts('friends') where body
 select test.ok(public.are_friends(public.me(), :'p_dave'), 'still friends after unfollowing');
 reset role;
 
+-- 22. Reacting to chat messages. The app used to send an "upsert" whose update part rewrote
+-- every column, and people may only change the emoji, so every reaction was refused.
+-- Now the apps update the emoji, or add a new reaction.
+-- (As on a live database, where migration 006 lets people change only the emoji.)
+revoke update on public.message_reactions from authenticated;
+grant update (emoji) on public.message_reactions to authenticated;
+select set_config('request.jwt.claim.sub', :'alice', false);
+set role authenticated;
+select id as rmsg from public.messages where chat_id = :'chat' and kind <> 'system' order by id limit 1 \gset
+select test.expect_error(format($$insert into public.message_reactions (message_id, profile_id, emoji) values (%s, public.me(), 'love')
+  on conflict (message_id, profile_id) do update set message_id = excluded.message_id, profile_id = excluded.profile_id, emoji = excluded.emoji$$, :'rmsg'),
+  'permission denied');
+insert into public.message_reactions (message_id, profile_id, emoji) values (:'rmsg', public.me(), 'love');
+update public.message_reactions set emoji = 'haha' where message_id = :'rmsg' and profile_id = public.me();
+select test.ok((select emoji from public.message_reactions where message_id = :'rmsg' and profile_id = public.me()) = 'haha', 'react, then change the reaction');
+select test.expect_error(format($$update public.message_reactions set profile_id = '%s' where message_id = %s$$, :'p_bob', :'rmsg'), 'permission denied');
+delete from public.message_reactions where message_id = :'rmsg' and profile_id = public.me();
+reset role;
+
+-- 23. Replies under a comment, and reactions on comments (migration 015).
+reset role;
+update public.notification_prefs set reactions = true, comments = true where profile_id = :'p_alice';
+delete from public.blocks where (blocker = :'p_alice' and blocked = :'p_dave') or (blocker = :'p_dave' and blocked = :'p_alice');
+select set_config('request.jwt.claim.sub', :'alice', false);
+set role authenticated;
+insert into public.posts (author_id, body) values (public.me(), 'alice post 015') returning id as p15 \gset
+insert into public.comments (post_id, author_id, body) values (:'p15', public.me(), 'first comment') returning id as c1 \gset
+reset role;
+select set_config('request.jwt.claim.sub', :'dave', false);
+set role authenticated;
+insert into public.comments (post_id, author_id, body, reply_to) values (:'p15', public.me(), 'a reply', :'c1') returning id as c2 \gset
+insert into public.comments (post_id, author_id, body, reply_to) values (:'p15', public.me(), 'reply to the reply', :'c2') returning id as c3 \gset
+select test.ok((select reply_to from public.comments where id = :'c3') = :'c1'::bigint, 'a reply to a reply goes under the first comment');
+select test.expect_error(format($$insert into public.comments (post_id, author_id, body, reply_to) values (%s, public.me(), 'wrong post', %s)$$, :'bread', :'c1'), 'bad_reply');
+insert into public.comment_reactions (comment_id, profile_id, emoji) values (:'c1', public.me(), 'love');
+update public.comment_reactions set emoji = 'haha' where comment_id = :'c1' and profile_id = public.me();
+select test.ok((select emoji from public.comment_reactions where comment_id = :'c1' and profile_id = public.me()) = 'haha', 'react to a comment, then change it');
+select test.expect_error(format($$insert into public.comment_reactions (comment_id, profile_id, emoji) values (%s, '%s', 'love')$$, :'c1', :'p_alice'), 'row-level security');
+select test.expect_error(format($$update public.comment_reactions set profile_id = '%s' where comment_id = %s$$, :'p_alice', :'c1'), 'permission denied');
+reset role;
+select author_id as c1_author from public.comments where id = :'c1' \gset
+select test.ok(exists (select 1 from public.notifications where user_id = :'c1_author' and kind = 'comment_reaction'), 'the comment author hears about the reaction');
+-- alice is the post's author, so she gets "commented", not a second "replied" notice
+select test.ok(not exists (select 1 from public.notifications where user_id = :'c1_author' and kind = 'comment_reply'), 'no double notice for the post author');
+-- someone blocked can't see or react to the comment
+insert into public.blocks (blocker, blocked) values (:'c1_author', :'p_carol') on conflict do nothing;
+select set_config('request.jwt.claim.sub', :'carol', false);
+set role authenticated;
+select test.ok(not public.can_see_comment(:'c1'), 'blocked people cannot see the comment');
+select test.expect_error(format($$insert into public.comment_reactions (comment_id, profile_id, emoji) values (%s, public.me(), 'love')$$, :'c1'), 'row-level security');
+reset role;
+delete from public.blocks where blocker = :'c1_author' and blocked = :'p_carol';
+
 \echo 'core tests passed'
