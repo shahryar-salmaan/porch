@@ -1,0 +1,51 @@
+# Deploys the phone-notification function (supabase/functions/push) to Supabase,
+# so you never need a terminal for it.
+#
+# Runs by itself when a change to supabase/functions reaches main, or by hand:
+# Actions tab -> "Deploy Supabase functions" -> Run workflow.
+#
+# One-time setup, in GitHub: Settings -> Secrets and variables -> Actions -> New repository secret:
+#   SUPABASE_ACCESS_TOKEN  a token from https://supabase.com/dashboard/account/tokens
+#   SUPABASE_PROJECT_REF   your project id: the part before ".supabase.co" in your Supabase URL
+# The function's own secrets (PUSH_WEBHOOK_SECRET, FCM_SERVICE_ACCOUNT) stay in Supabase and are not touched.
+name: Deploy Supabase functions
+
+on:
+  push:
+    branches: [main]
+    paths: ['supabase/functions/**']
+  workflow_dispatch:
+
+permissions:
+  contents: read
+
+concurrency:
+  group: deploy-functions
+  cancel-in-progress: false
+
+jobs:
+  deploy:
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+
+      - name: Check the secrets are set
+        env:
+          TOKEN: ${{ secrets.SUPABASE_ACCESS_TOKEN }}
+          REF: ${{ secrets.SUPABASE_PROJECT_REF }}
+        run: |
+          if [ -z "$TOKEN" ] || [ -z "$REF" ]; then
+            echo "::error::Add SUPABASE_ACCESS_TOKEN and SUPABASE_PROJECT_REF in Settings -> Secrets and variables -> Actions (see the top of this file)."
+            exit 1
+          fi
+
+      - uses: supabase/setup-cli@v1
+        with:
+          version: latest
+
+      - name: Deploy the push function
+        env:
+          SUPABASE_ACCESS_TOKEN: ${{ secrets.SUPABASE_ACCESS_TOKEN }}
+          PROJECT_REF: ${{ secrets.SUPABASE_PROJECT_REF }}
+        # --no-verify-jwt: the database webhook calls it with its own secret header instead of a login
+        run: supabase functions deploy push --project-ref "$PROJECT_REF" --no-verify-jwt
