@@ -21,6 +21,7 @@ import androidx.compose.ui.platform.LocalContext
 import kotlinx.coroutines.delay
 import androidx.compose.foundation.BorderStroke
 import androidx.compose.foundation.ExperimentalFoundationApi
+import androidx.compose.foundation.layout.aspectRatio
 import androidx.compose.foundation.background
 import androidx.compose.foundation.combinedClickable
 import androidx.compose.foundation.shape.CircleShape
@@ -468,11 +469,23 @@ fun PostCard(
                 Spacer(Modifier.height(Space.sm))
                 // Tap: see it full screen. Double-tap: love it, with a big heart.
                 Box(contentAlignment = Alignment.Center) {
+                    // Its real shape from the first frame (remembered after the first load), so the
+                    // feed doesn't jump while photos load or when you scroll back up.
+                    var shape by remember(post.imageUrl) { mutableStateOf(com.porch.app.ui.chats.PhotoShapes.of(post.imageUrl)) }
                     AsyncImage(
                         model = post.imageUrl,
                         contentDescription = "Photo",
-                        contentScale = ContentScale.FillWidth,
-                        modifier = Modifier.fillMaxWidth().heightIn(max = 480.dp).clip(MaterialTheme.shapes.medium)
+                        contentScale = ContentScale.Crop,
+                        onSuccess = { st ->
+                            val sz = st.painter.intrinsicSize
+                            if (sz.width > 0f && sz.height > 0f) {
+                                val r = sz.width / sz.height
+                                com.porch.app.ui.chats.PhotoShapes.remember(post.imageUrl, r); shape = r
+                            }
+                        },
+                        modifier = Modifier.fillMaxWidth().aspectRatio((shape ?: 1.33f).coerceIn(0.8f, 2.4f))
+                            .clip(MaterialTheme.shapes.medium)
+                            .background(MaterialTheme.colorScheme.surfaceContainerHigh)
                             .combinedClickable(
                                 onClick = { viewing = true },
                                 onClickLabel = "View photo",

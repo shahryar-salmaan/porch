@@ -12,6 +12,7 @@ import { SendPostSheet } from './SendPost.jsx';
 import { AUDIENCES, audienceIcon, loadPost, reactionEmoji, reactionLabel, startQuote } from '../lib/posts.js';
 import { useReactionSet, toKind } from '../lib/reactions.js';
 import { EmojiPicker } from './EmojiPicker.jsx';
+import { rememberShape, shapeOf } from '../lib/photoShapes.js';
 
 export default function PostCard({ post, badges, onChanged, startOpen = false, repostedBy = null, canModerate = false, group = null, canFollow = false, onFollowed }) {
   const { me, can } = useApp();
@@ -235,7 +236,9 @@ export default function PostCard({ post, badges, onChanged, startOpen = false, r
           {post.image_url && (
             // double-tap (or double-click) a photo to love it, like the app
             <div className="post-img-wrap" onPointerUp={photoTap}>
-              <img className="post-img" src={post.image_url} alt="" loading="lazy" draggable="false" />
+              <img className="post-img" src={post.image_url} alt="" loading="lazy" draggable="false"
+                style={{ aspectRatio: Math.min(2.4, Math.max(0.8, shapeOf(post.image_url) || 1.33)) }}
+                onLoad={(e) => { const { naturalWidth: w, naturalHeight: h } = e.currentTarget; if (w && h) { rememberShape(post.image_url, w / h); e.currentTarget.style.aspectRatio = String(Math.min(2.4, Math.max(0.8, w / h))); } }} />
               {burst > 0 && <span key={burst} className="big-heart" aria-hidden="true">{quick.kind === 'love' ? <Icon name="heartFilled" size={88} /> : <span className="big-emoji">{quick.emoji}</span>}</span>}
             </div>
           )}

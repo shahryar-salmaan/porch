@@ -547,7 +547,7 @@ article.card.post, .post.card { border: 0; border-bottom: 1px solid var(--line);
 .post-head .muted.small { display: inline-flex; align-items: center; gap: 4px; }
 .aud { display: inline-flex; opacity: 0.8; }
 .post-body { font-size: 15px; line-height: 1.45; margin: 2px 0 4px; }
-.post-img { border-radius: 14px; border: 1px solid var(--line); margin-top: 10px; width: 100%; }
+.post-img { border-radius: 14px; border: 1px solid var(--line); margin-top: 10px; width: 100%; height: auto; max-height: none; object-fit: cover; background: var(--line); }
 .post-actions { gap: 18px; margin: 10px 0 0 -6px; }
 .action { display: inline-flex; align-items: center; gap: 5px; color: var(--ink); font-size: 13.5px; padding: 6px; border-radius: 999px; transition: background 0.15s, transform 0.1s; }
 .action:hover:not(:disabled) { background: var(--soft); }
