@@ -321,6 +321,8 @@ fun FeedScreen(onOpenProfile: (String) -> Unit, onOpenPost: (Long) -> Unit, onCo
                     state = listState,
                     header = {
                         if (me != null) {
+                            BannedNotice()
+                            AnnouncementBanner()
                             AddPhotoCard()
                             StoriesRow(onOpenProfile)
                             HorizontalDivider(thickness = 0.5.dp, color = MaterialTheme.colorScheme.outlineVariant)
@@ -873,6 +875,68 @@ private fun CommentRow(
                 if (canEdit) Text("Edit", style = action, color = grey, modifier = Modifier.clickable(onClick = onEdit))
                 if (canReport) Text("Report", style = action, color = grey, modifier = Modifier.clickable(onClick = onReport))
                 if (canDelete) Text("Delete", style = action, color = MaterialTheme.colorScheme.error, modifier = Modifier.clickable(onClick = onDelete))
+            }
+        }
+    }
+}
+
+/** Your account is banned: say so plainly at the top, like the website. */
+@Composable
+private fun BannedNotice() {
+    val ban = AppState.me?.ban ?: return
+    androidx.compose.material3.Surface(
+        color = MaterialTheme.colorScheme.errorContainer,
+        shape = androidx.compose.foundation.shape.RoundedCornerShape(16.dp),
+        modifier = Modifier.fillMaxWidth().padding(horizontal = Space.lg, vertical = Space.sm),
+    ) {
+        Text(
+            "Your account is banned" + (ban.until?.let { " until ${com.porch.app.ui.components.dateText(it)}" } ?: "") +
+                ". You can look around but not post, comment or send messages." +
+                (if (ban.reason.isNotBlank()) "\nReason: ${ban.reason}" else ""),
+            style = MaterialTheme.typography.bodyMedium,
+            color = MaterialTheme.colorScheme.onErrorContainer,
+            modifier = Modifier.padding(Space.md),
+        )
+    }
+}
+
+/** The owner's message to everyone. Closing it hides this version on this phone; a new message shows again. */
+@Composable
+private fun AnnouncementBanner() {
+    val context = LocalContext.current
+    val prefs = remember { context.getSharedPreferences("announcement", android.content.Context.MODE_PRIVATE) }
+    var a by remember { mutableStateOf<com.porch.app.data.SiteAnnouncement?>(null) }
+    var hidden by remember { mutableStateOf(prefs.getString("hidden", null)) }
+    val version by AppState.version.collectAsState()
+    LaunchedEffect(version) { a = runCatching { Repo.announcement() }.getOrNull() }
+    val ann = a ?: return
+    if (ann.body.isBlank() || hidden == ann.updatedAt) return
+    val celebrate = ann.tone == "celebrate"
+    val warning = ann.tone == "warning"
+    val bg = when {
+        warning -> androidx.compose.ui.graphics.Color(0xFFE0A100).copy(alpha = 0.22f)
+        else -> MaterialTheme.colorScheme.primaryContainer
+    }
+    androidx.compose.material3.Surface(
+        color = bg,
+        shape = androidx.compose.foundation.shape.RoundedCornerShape(16.dp),
+        modifier = Modifier.fillMaxWidth().padding(horizontal = Space.lg, vertical = Space.sm),
+    ) {
+        Row(Modifier.padding(start = Space.md, top = Space.sm, bottom = Space.sm), verticalAlignment = Alignment.CenterVertically) {
+            Text(if (celebrate) "🎉" else if (warning) "⚠️" else "📣", style = MaterialTheme.typography.titleMedium)
+            Spacer(Modifier.width(Space.sm))
+            Column(Modifier.weight(1f)) {
+                Text(ann.body, style = MaterialTheme.typography.bodyMedium.copy(fontWeight = FontWeight.Medium))
+                ann.link?.takeIf { it.startsWith("https://") }?.let { link ->
+                    Text("Learn more", style = MaterialTheme.typography.bodyMedium.copy(fontWeight = FontWeight.Bold),
+                        color = MaterialTheme.colorScheme.primary,
+                        modifier = Modifier.padding(top = 2.dp).clickable {
+                            runCatching { context.startActivity(android.content.Intent(android.content.Intent.ACTION_VIEW, android.net.Uri.parse(link))) }
+                        })
+                }
+            }
+            androidx.compose.material3.IconButton(onClick = { prefs.edit().putString("hidden", ann.updatedAt).apply(); hidden = ann.updatedAt }) {
+                Icon(androidx.compose.material.icons.Icons.Filled.Close, "Close", Modifier.size(18.dp))
             }
         }
     }

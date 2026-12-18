@@ -292,6 +292,15 @@ data class RelationshipRequest(
     val to: MiniName? = null,
 )
 
+/** The owner's message to everyone, shown at the top of the feed (set in the website's staff dashboard). */
+@Serializable
+data class SiteAnnouncement(
+    val body: String = "",
+    val link: String? = null,
+    val tone: String = "info",
+    @SerialName("updated_at") val updatedAt: String = "",
+)
+
 @Serializable
 data class MiniName(@SerialName("display_name") val displayName: String = "")
 

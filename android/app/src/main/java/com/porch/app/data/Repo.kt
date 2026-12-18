@@ -788,6 +788,9 @@ object Repo {
 
     // ---------------------------------------------------------------- About details
 
+    suspend fun announcement(): SiteAnnouncement? =
+        db.from("site_announcement").select(Columns.list("body", "link", "tone", "updated_at")).decodeList<SiteAnnouncement>().firstOrNull()
+
     suspend fun profileDetails(id: String): ProfileDetails? =
         db.from("profile_details").select { filter { eq("profile_id", id) } }.decodeList<ProfileDetails>().firstOrNull()
 
