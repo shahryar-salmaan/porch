@@ -177,6 +177,7 @@ fun MessageBubble(
     onRetry: () -> Unit = {},
     onDiscard: () -> Unit = {},
     avatarName: String? = null,
+    onOpenPost: (Long) -> Unit = {},
 ) {
     val haptics = LocalHapticFeedback.current
     val scope = rememberCoroutineScope()
@@ -255,7 +256,14 @@ fun MessageBubble(
                         onLongClick = { if (!deleted) { haptics.performHapticFeedback(HapticFeedbackType.LongPress); onLongPress() } },
                         onLongClickLabel = "More options",
                     )
-                    if (emojiOnly) {
+                    val sharedPost = if (!deleted && quoted == null && m.imageUrl == null && m.audioUrl == null) com.porch.app.ui.components.sharedPostId(m.body) else null
+                    if (sharedPost != null) {
+                        // a shared post: its preview card, no bubble around it
+                        Box(Modifier.combinedClickable(
+                            onClick = { onOpenPost(sharedPost) },
+                            onLongClick = { haptics.performHapticFeedback(HapticFeedbackType.LongPress); onLongPress() },
+                        )) { com.porch.app.ui.components.SharedPostCard(sharedPost, onOpenPost) }
+                    } else if (emojiOnly) {
                         Text(m.body.trim(), fontSize = 40.sp, lineHeight = 48.sp, modifier = Modifier.clip(RoundedCornerShape(12.dp)).then(click).padding(2.dp))
                     } else if (!deleted && m.imageUrl != null && m.body.isBlank() && m.audioUrl == null) {
                         // a photo alone: no bubble around it, just rounded corners

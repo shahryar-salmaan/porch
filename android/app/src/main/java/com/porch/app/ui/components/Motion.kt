@@ -140,16 +140,6 @@ fun ActionPill(
     }
 }
 
-/** Opens Android's share sheet with a link to a post on the website. */
-fun sharePost(context: Context, id: Long, text: String) {
-    val site = BuildConfig.SITE_URL.trimEnd('/')
-    val link = if (site.startsWith("http")) "$site/#/p/$id" else null
-    val body = listOfNotNull(text.take(120).takeIf { it.isNotBlank() }, link).joinToString("\n\n")
-    if (body.isBlank()) return
-    val send = Intent(Intent.ACTION_SEND).setType("text/plain").putExtra(Intent.EXTRA_TEXT, body)
-    context.startActivity(Intent.createChooser(send, "Share post").addFlags(Intent.FLAG_ACTIVITY_NEW_TASK))
-}
-
 /** A soft light that sweeps across grey placeholder shapes while something loads. */
 @Composable
 fun Modifier.shimmer(): Modifier {

@@ -213,6 +213,7 @@ fun chatPreview(c: ChatSummary, meId: String): String = when {
     c.lastBody.isNullOrBlank() && c.lastHasAudio == true -> if (c.lastSender == meId) "You sent a voice message" else "Sent a voice message"
     c.lastBody.isNullOrBlank() && c.lastHasImage == true -> if (c.lastSender == meId) "You sent a photo" else "Sent a photo"
     c.lastBody.isNullOrBlank() -> if (c.kind == "group") "${c.memberCount} members" else "Say hello 👋"
+    com.porch.app.ui.components.sharedPostId(c.lastBody) != null -> if (c.lastSender == meId) "You sent a post" else "Sent a post"
     c.lastSender == meId -> "You: ${c.lastBody}"
     else -> c.lastBody
 }
@@ -277,7 +278,7 @@ fun ChatRow(c: ChatSummary, meId: String, onOpen: () -> Unit, onChanged: () -> U
  */
 @OptIn(ExperimentalFoundationApi::class)
 @Composable
-fun ChatScreen(chatId: String, onBack: () -> Unit, onOpenProfile: (String) -> Unit, inBubble: Boolean = false) {
+fun ChatScreen(chatId: String, onBack: () -> Unit, onOpenProfile: (String) -> Unit, inBubble: Boolean = false, onOpenPost: (Long) -> Unit = {}) {
     val me = AppState.me
     if (me == null) { Loading(); return }
     val context = LocalContext.current
@@ -653,6 +654,7 @@ fun ChatScreen(chatId: String, onBack: () -> Unit, onOpenProfile: (String) -> Un
                                         onLongPress = { if (m.id > 0) menuFor = m },
                                         onRetry = { outbox.firstOrNull { it.id == m.id }?.let { deliver(it) } },
                                         onDiscard = { outbox.removeAll { it.id == m.id } },
+                                        onOpenPost = onOpenPost,
                                         onReply = { replyTo = m; editing = null },
                                         onOpenReactions = { reactorsFor = m.id },
                                         onOpenSender = { sender?.let { onOpenProfile(it.username) } },
