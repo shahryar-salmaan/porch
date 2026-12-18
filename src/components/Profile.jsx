@@ -16,43 +16,69 @@ import { PageAdmins } from './Pages.jsx';
 import { ask, showError, toast } from '../lib/feedback.jsx';
 import { BadgeTools, ReachTool, RestrictTools } from './StaffTools.jsx';
 
+// Profiles seen lately (this tab only, keyed by the profile in use): going back is instant.
+const profileMemory = new Map();
+
+function ProfileSkeleton() {
+  return (
+    <div className="skel-profile" aria-busy="true">
+      <div className="skel skel-cover" />
+      <div className="skel skel-circle skel-profile-avatar" />
+      <div className="skel skel-line" style={{ width: '45%', height: 18 }} />
+      <div className="skel skel-line" style={{ width: '30%' }} />
+      <div className="skel skel-line" style={{ width: '70%', marginTop: 14 }} />
+    </div>
+  );
+}
+
 export default function Profile({ username }) {
   const [friendBusy, setFriendBusy] = useState(false);
   const { me, rel, refreshRel, version, isAdmin, can, profiles } = useApp();
   const staffTools = isAdmin || can('users.restrict') || can('content.boost') || can('badges.manage');
   const t = useT();
-  const [profile, setProfile] = useState(undefined);
-  const [badges, setBadges] = useState([]);
-  const [blocked, setBlocked] = useState(false);
+  // the last view of this profile (this tab), shown at once while it is checked again
+  const seen = profileMemory.get(`${me.id}/${username.toLowerCase()}`);
+  const [profile, setProfile] = useState(seen ? seen.profile : undefined);
+  const [badges, setBadges] = useState(seen?.badges || []);
+  const [blocked, setBlocked] = useState(seen?.blocked || false);
   const [editing, setEditing] = useState(false);
-  const [counts, setCounts] = useState({ followers: 0, following: 0 });
-  const [following, setFollowing] = useState(false);
-  const [canSee, setCanSee] = useState(true); // false: a private profile you aren't allowed into
+  const [counts, setCounts] = useState(seen?.counts || { followers: 0, following: 0 });
+  const [following, setFollowing] = useState(seen?.following || false);
+  const [canSee, setCanSee] = useState(seen ? seen.canSee : true); // false: a private profile you aren't allowed into
 
   const load = useCallback(async () => {
+    const key = `${me.id}/${username.toLowerCase()}`;
     const { data } = await supabase.from('profiles').select('*').eq('username', username).maybeSingle();
     setProfile(data || null);
-    if (data) {
-      setBadges((await fetchBadges([data.id]))[data.id] || []);
-      const { data: b } = await supabase.from('blocks').select('blocked').eq('blocker', me.id).eq('blocked', data.id);
-      setBlocked((b || []).length > 0);
-      const [{ data: c }, { data: f }, { data: see, error: seeError }] = await Promise.all([
-        supabase.rpc('follow_counts', { p: data.id }),
-        supabase.from('follows').select('id').match({ follower: me.id, followee: data.id }),
-        supabase.rpc('can_see_private', { p_viewer: me.id, p_owner: data.id }),
-      ]);
-      if (c) setCounts(c);
+    if (!data) { profileMemory.delete(key); return; }
+    // everything else about them at the same time (not one question after another)
+    const [bs, { data: b }, { data: c }, { data: f }, { data: see, error: seeError }] = await Promise.all([
+      fetchBadges([data.id]).catch(() => ({})),
+      supabase.from('blocks').select('blocked').eq('blocker', me.id).eq('blocked', data.id),
+      supabase.rpc('follow_counts', { p: data.id }),
+      supabase.from('follows').select('id').match({ follower: me.id, followee: data.id }),
+      supabase.rpc('can_see_private', { p_viewer: me.id, p_owner: data.id }),
+    ]);
+    const next = {
+      profile: data,
+      badges: bs[data.id] || [],
+      blocked: (b || []).length > 0,
+      counts: c || { followers: 0, following: 0 },
       // c.requested: our follow is still a request (needs database update 012)
-      setFollowing((f || []).length > 0 && !c?.requested);
-      setCanSee(seeError ? true : see !== false);
-    }
+      following: (f || []).length > 0 && !c?.requested,
+      canSee: seeError ? true : see !== false,
+    };
+    setBadges(next.badges); setBlocked(next.blocked); if (c) setCounts(c);
+    setFollowing(next.following); setCanSee(next.canSee);
+    profileMemory.set(key, next);
+    if (profileMemory.size > 40) profileMemory.delete(profileMemory.keys().next().value);
   }, [username, me.id]);
 
   useEffect(() => {
     load();
   }, [load, version]);
 
-  if (profile === undefined) return <p className="muted center">{t('loading')}</p>;
+  if (profile === undefined) return <ProfileSkeleton />;
   if (profile === null) return <p className="muted center">{t('noUser')}</p>;
 
   const isMe = profile.id === me.id;
