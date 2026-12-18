@@ -954,7 +954,7 @@ function ChatInfo({ chat, members, onChanged, onClose }) {
   async function setPhoto(file) {
     setPhotoBusy(true);
     try {
-      const url = file ? await uploadPhoto(me.id, file, 512) : null;
+      const url = file ? await uploadPhoto(me.id, file, 512, { square: true }) : null;
       const { error } = await supabase.rpc('set_group_photo', { p_chat: chat.id, p_url: url });
       if (error) return showError(error, /set_group_photo|schema cache/.test(error.message) ? t('needUpdate009') : null);
       window.location.reload();

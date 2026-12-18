@@ -284,7 +284,7 @@ function EditProfile({ onSaved }) {
         username: form.username.trim().toLowerCase(),
         bio: form.bio.trim(),
       };
-      if (photo !== undefined) changes.avatar_url = photo ? await uploadPhoto(me.id, photo, 512) : null;
+      if (photo !== undefined) changes.avatar_url = photo ? await uploadPhoto(me.id, photo, 512, { square: true }) : null;
       if (cover !== undefined) changes.cover_url = cover ? await uploadPhoto(me.id, cover, 1500) : null;
       const { error: err } = await supabase.from('profiles').update(changes).eq('id', me.id);
       if (err) throw new Error(err.code === '23505' ? t('err_taken') : friendlyError(err));

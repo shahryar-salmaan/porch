@@ -44,7 +44,7 @@ function AddPhotoCard() {
     if (!file) return;
     setBusy(true);
     try {
-      const url = await uploadPhoto(me.id, file, 512);
+      const url = await uploadPhoto(me.id, file, 512, { square: true });
       const { error } = await supabase.from('profiles').update({ avatar_url: url }).eq('id', me.id);
       if (error) throw error;
       await refreshMe();
