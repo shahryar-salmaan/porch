@@ -11,7 +11,7 @@ const SIGNS = {
   like: ['heartFilled', '#ff3040'], comment: ['comment', '#0a84ff'], repost: ['repost', '#00ba7c'],
   friend_request: ['addPerson', '#7c4dff'], friend_accept: ['addPerson', '#7c4dff'], follow: ['addPerson', '#7c4dff'], follow_request: ['lock', '#7c4dff'], follow_accept: ['addPerson', '#7c4dff'],
   mention: ['chat', '#0a84ff'], verified: ['verified', '#1d9bf0'], verify_declined: ['verified', '#1d9bf0'],
-  group_approved: ['people', '#e2683a'], tag: ['tag', '#e2683a'], tag_request: ['tag', '#e2683a'],
+  group_approved: ['people', '#e2683a'], page_admin: ['people', '#0a84ff'], relationship: ['heartFilled', '#ff3040'], tag: ['tag', '#e2683a'], tag_request: ['tag', '#e2683a'],
 };
 import { RelationshipRequest } from './ProfileAbout.jsx';
 import { ask, showError, toast } from '../lib/feedback.jsx';
