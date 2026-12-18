@@ -8,7 +8,7 @@ import { Icon } from './Icons.jsx';
 
 // The small coloured sign on each picture, the same as the app.
 const SIGNS = {
-  like: ['heartFilled', '#ff3040'], comment: ['comment', '#0a84ff'], repost: ['repost', '#00ba7c'],
+  like: ['heartFilled', '#ff3040'], comment: ['comment', '#0a84ff'], comment_reply: ['comment', '#0a84ff'], comment_reaction: ['heartFilled', '#ff3040'], repost: ['repost', '#00ba7c'],
   friend_request: ['addPerson', '#7c4dff'], friend_accept: ['addPerson', '#7c4dff'], follow: ['addPerson', '#7c4dff'], follow_request: ['lock', '#7c4dff'], follow_accept: ['addPerson', '#7c4dff'],
   mention: ['chat', '#0a84ff'], verified: ['verified', '#1d9bf0'], verify_declined: ['verified', '#1d9bf0'],
   group_approved: ['people', '#e2683a'], page_admin: ['people', '#0a84ff'], relationship: ['heartFilled', '#ff3040'], tag: ['tag', '#e2683a'], tag_request: ['tag', '#e2683a'],

@@ -247,6 +247,8 @@ const en = {
   newSection: 'New',
   earlierSection: 'Earlier',
   n_comment: 'commented on your post',
+  n_comment_reply: 'replied to your comment',
+  n_comment_reaction: 'reacted to your comment',
   n_friend_request: 'sent you a friend request',
   n_friend_accept: 'accepted your friend request',
   clearAll: 'Clear all',
@@ -992,6 +994,8 @@ const bn = {
 
   n_like: 'আপনার পোস্টে ভালোবাসা দিয়েছেন',
   n_comment: 'আপনার পোস্টে মন্তব্য করেছেন',
+  n_comment_reply: 'আপনার মন্তব্যের উত্তর দিয়েছেন',
+  n_comment_reaction: 'আপনার মন্তব্যে প্রতিক্রিয়া দিয়েছেন',
   n_friend_request: 'আপনাকে বন্ধুত্বের রিকোয়েস্ট পাঠিয়েছেন',
   n_friend_accept: 'আপনার বন্ধুত্বের রিকোয়েস্ট গ্রহণ করেছেন',
   clearAll: 'সব মুছুন',
