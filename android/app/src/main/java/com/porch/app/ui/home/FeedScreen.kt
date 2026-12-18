@@ -1,5 +1,6 @@
 package com.porch.app.ui.home
 
+import androidx.compose.material.icons.filled.Add
 import androidx.compose.material3.Button
 import androidx.compose.material.icons.filled.ArrowUpward
 import androidx.compose.foundation.shape.CircleShape
@@ -992,12 +993,13 @@ private fun CommentRow(
                 val mineR = reactions.firstOrNull { it.profileId == meId }?.emoji
                 val quick = com.porch.app.data.MyReactions.quickKind
                 var picking by remember { mutableStateOf(false) }
+                var allEmojis by remember { mutableStateOf(false) }
                 Box {
                     Text(
                         when {
                             mineR == null -> if (quick == "love") "Love" else "${com.porch.app.data.reactionEmoji(quick)} React"
                             mineR in setOf("love", "haha", "wow", "sad", "angry") -> com.porch.app.data.reactionName(mineR)
-                            else -> mineR
+                            else -> com.porch.app.data.reactionEmoji(mineR)
                         },
                         style = action,
                         color = when (mineR) { null -> grey; "love" -> androidx.compose.ui.graphics.Color(0xFFFF3040); else -> MaterialTheme.colorScheme.primary },
@@ -1014,8 +1016,20 @@ private fun CommentRow(
                                     .clickable(onClickLabel = com.porch.app.data.reactionName(key)) { picking = false; onReact(if (mineR == key) null else key) }
                                     .padding(6.dp))
                             }
+                            // + : every emoji
+                            Box(
+                                Modifier.padding(4.dp).size(34.dp).clip(CircleShape)
+                                    .background(MaterialTheme.colorScheme.surfaceContainerHighest)
+                                    .clickable { picking = false; allEmojis = true },
+                                contentAlignment = Alignment.Center,
+                            ) { Icon(androidx.compose.material.icons.Icons.Filled.Add, "More emojis", tint = MaterialTheme.colorScheme.onSurfaceVariant) }
                         }
                     }
+                    if (allEmojis) com.porch.app.ui.components.EmojiPickerSheet(
+                        selected = mineR?.let { com.porch.app.data.reactionEmoji(it) },
+                        onPick = { e -> val key = com.porch.app.data.reactionKind(e); onReact(if (mineR == key) null else key) },
+                        onDismiss = { allEmojis = false },
+                    )
                 }
                 c.author?.username?.let { u -> Text("Reply", style = action, color = grey, modifier = Modifier.clickable { onReply(u) }) }
                 if (canEdit) Text("Edit", style = action, color = grey, modifier = Modifier.clickable(onClick = onEdit))

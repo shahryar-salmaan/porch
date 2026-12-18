@@ -13,7 +13,8 @@ import { Icon } from './Icons.jsx';
 import { ChatMenu, VoicePlayer, useVoiceRecorder } from './ChatBits.jsx';
 import { isMuted, uploadVoice } from '../lib/chatActions.js';
 import { reactionEmoji, reactionLabel } from '../lib/posts.js';
-import { useReactionSet } from '../lib/reactions.js';
+import { useReactionSet, toKind } from '../lib/reactions.js';
+import { EmojiPicker } from './EmojiPicker.jsx';
 import { SharedPostCard, sharedPostId } from './SendPost.jsx';
 
 const PROFILE_FIELDS = 'id, username, display_name, avatar_url, is_bot, verified';
@@ -697,6 +698,8 @@ function Message({ m: msg, fromMe, sender, showSender, showAvatar, first, last, 
   const reactSet = useReactionSet(meId);
   const [menu, setMenu] = useState(false);
   const [pick, setPick] = useState(false); // the quick reaction row (the 😊 next to a message)
+  const [allEmojis, setAllEmojis] = useState(false); // the + : every emoji
+  const closeAll = useCallback(() => setAllEmojis(false), []);
   const menuRef = useDismiss(menu || pick, useCallback(() => { setMenu(false); setPick(false); }, []));
   // A reply to a note: the note shows as a small quote above, the reply as the message.
   const note = !msg.deleted_at && !msg.image_url && !msg.audio_url ? parseNoteReply(msg.body) : null;
@@ -767,7 +770,14 @@ function Message({ m: msg, fromMe, sender, showSender, showAvatar, first, last, 
                 {emoji}
               </button>
             ))}
+            <button type="button" className="rx-more" aria-label={t('ep_more')} title={t('ep_more')} onClick={() => { setPick(false); setAllEmojis(true); }}>
+              <Icon name="plus" size={16} />
+            </button>
           </div>
+        )}
+        {allEmojis && (
+          <EmojiPicker meId={meId} selected={myReact ? reactionEmoji(myReact) : null} onClose={closeAll}
+            onPick={(e) => onReact(toKind(e))} />
         )}
         {m.sending && <span className="msg-status">{t('sending')}</span>}
         {m.failed && (
@@ -794,6 +804,9 @@ function Message({ m: msg, fromMe, sender, showSender, showAvatar, first, last, 
                   {emoji}
                 </button>
               ))}
+              <button type="button" className="rx-more" aria-label={t('ep_more')} title={t('ep_more')} onClick={() => { setMenu(false); setAllEmojis(true); }}>
+                <Icon name="plus" size={16} />
+              </button>
             </div>
             <button onClick={() => { setMenu(false); onAction('reply', m); }}>{t('reply')}</button>
             {m.body && <button onClick={() => { setMenu(false); onAction('copy', m); }}>{t('copy')}</button>}

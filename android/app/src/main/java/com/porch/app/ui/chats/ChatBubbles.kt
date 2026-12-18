@@ -1,5 +1,6 @@
 package com.porch.app.ui.chats
 
+import androidx.compose.material.icons.filled.Add
 import androidx.compose.animation.core.Animatable
 import androidx.compose.animation.core.Spring
 import androidx.compose.animation.core.spring
@@ -416,7 +417,7 @@ private fun ReactionChip(list: List<MessageReaction>, onClick: () -> Unit) {
 @Composable
 fun MessageSheet(
     m: Message, mine: Boolean, myEmoji: String?,
-    onDismiss: () -> Unit, onReact: (String) -> Unit, onReply: () -> Unit, onCopy: () -> Unit,
+    onDismiss: () -> Unit, onReact: (String) -> Unit, onMore: () -> Unit, onReply: () -> Unit, onCopy: () -> Unit,
     onEdit: () -> Unit, onDelete: () -> Unit, onReport: () -> Unit,
 ) {
     val state = androidx.compose.material3.rememberModalBottomSheetState(skipPartiallyExpanded = true)
@@ -431,21 +432,33 @@ fun MessageSheet(
             color = MaterialTheme.colorScheme.onSurfaceVariant, textAlign = TextAlign.Center,
             modifier = Modifier.fillMaxWidth().padding(horizontal = Space.xl, vertical = Space.sm),
         )
-        Row(Modifier.fillMaxWidth().padding(horizontal = Space.lg, vertical = Space.sm), horizontalArrangement = Arrangement.SpaceEvenly) {
-            com.porch.app.data.MyReactions.set.forEachIndexed { i, (key, emoji) ->
-                val appear = remember { Animatable(0f) }
-                androidx.compose.runtime.LaunchedEffect(Unit) {
-                    kotlinx.coroutines.delay(40L * i)
-                    appear.animateTo(1f, spring(dampingRatio = 0.45f, stiffness = Spring.StiffnessMediumLow))
+        // Your reactions, the one you used if it isn't among them, then + for every emoji.
+        val set = com.porch.app.data.MyReactions.set
+        val row = if (myEmoji == null || set.any { it.first == myEmoji }) set else set + (myEmoji to com.porch.app.data.reactionEmoji(myEmoji))
+        androidx.compose.foundation.layout.BoxWithConstraints(Modifier.fillMaxWidth().padding(horizontal = Space.md, vertical = Space.sm)) {
+            val cell = minOf(52.dp, maxWidth / (row.size + 1))
+            Row(Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.SpaceEvenly, verticalAlignment = Alignment.CenterVertically) {
+                row.forEachIndexed { i, (key, emoji) ->
+                    val appear = remember { Animatable(0f) }
+                    androidx.compose.runtime.LaunchedEffect(Unit) {
+                        kotlinx.coroutines.delay(40L * i)
+                        appear.animateTo(1f, spring(dampingRatio = 0.45f, stiffness = Spring.StiffnessMediumLow))
+                    }
+                    Box(
+                        Modifier.size(cell).graphicsLayer { scaleX = appear.value; scaleY = appear.value }
+                            .clip(CircleShape)
+                            .background(if (myEmoji == key) MaterialTheme.colorScheme.surfaceContainerHighest else Color.Transparent)
+                            .clickable { close { onReact(key) } }
+                            .semantics { this.contentDescription = com.porch.app.data.reactionName(key) },
+                        contentAlignment = Alignment.Center,
+                    ) { Text(emoji, fontSize = (cell.value * 0.54f).sp) }
                 }
                 Box(
-                    Modifier.size(52.dp).graphicsLayer { scaleX = appear.value; scaleY = appear.value }
-                        .clip(CircleShape)
-                        .background(if (myEmoji == key) MaterialTheme.colorScheme.surfaceContainerHighest else Color.Transparent)
-                        .clickable { close { onReact(key) } }
-                        .semantics { this.contentDescription = com.porch.app.data.reactionName(key) },
+                    Modifier.size(cell).padding(cell * 0.1f).clip(CircleShape)
+                        .background(MaterialTheme.colorScheme.surfaceContainerHighest)
+                        .clickable { close(onMore) },
                     contentAlignment = Alignment.Center,
-                ) { Text(emoji, fontSize = 28.sp) }
+                ) { Icon(androidx.compose.material.icons.Icons.Filled.Add, "More emojis", tint = MaterialTheme.colorScheme.onSurfaceVariant) }
             }
         }
         Spacer(Modifier.height(Space.sm))
