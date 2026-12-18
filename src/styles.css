@@ -1208,3 +1208,7 @@ a.composer-name { display: inline-block; color: inherit; }
 .legal li { margin: 4px 0; }
 .auth-legal { text-align: center; margin: 8px 0 0; }
 .check a, .auth-legal a { text-decoration: underline; text-underline-offset: 2px; }
+
+/* Focus: no box after a tap; a neat ring for keyboard users only */
+a:focus:not(:focus-visible), button:focus:not(:focus-visible) { outline: none; }
+a:focus-visible, button:focus-visible { outline: 2px solid var(--accent); outline-offset: 2px; border-radius: 10px; }
