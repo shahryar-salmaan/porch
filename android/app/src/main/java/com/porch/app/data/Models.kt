@@ -313,6 +313,15 @@ data class ModReport(
     val resolution: String? = null,
 )
 
+/** Another profile of the same person (only admins can ask for these). */
+@Serializable
+data class LinkedProfile(
+    val id: String,
+    val username: String = "",
+    @SerialName("display_name") val displayName: String = "",
+    @SerialName("is_main") val isMain: Boolean = false,
+)
+
 /** A pending verification request, for staff who review them. */
 @Serializable
 data class VerifyQueueItem(

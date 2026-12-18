@@ -317,6 +317,7 @@ fun ProfileScreen(
     var confirmBlock by remember { mutableStateOf(false) }
     var reporting by remember { mutableStateOf(false) }
     var editingBadges by remember { mutableStateOf(false) }
+    var staffTools by remember { mutableStateOf(false) }
     var mutuals by remember(username) { mutableStateOf<List<MutualRow>>(emptyList()) }
     val context = LocalContext.current
     val scope = rememberCoroutineScope()
@@ -363,9 +364,9 @@ fun ProfileScreen(
                     DropdownMenu(menu, { menu = false }) {
                         DropdownMenuItem(text = { Text("Share profile link") }, leadingIcon = { Icon(Icons.Outlined.Share, null) },
                             onClick = { menu = false; shareProfile(context, p) })
-                        if (me.staffRole == "owner" || me.staffRole == "admin") DropdownMenuItem(
-                            text = { Text("Badges") }, leadingIcon = { Icon(Icons.Outlined.Verified, null) },
-                            onClick = { menu = false; editingBadges = true })
+                        if (listOf("verification.review", "badges.manage", "users.ban", "users.suspend").any { me.can(it) }) DropdownMenuItem(
+                            text = { Text("Staff tools") }, leadingIcon = { Icon(Icons.Outlined.Verified, null) },
+                            onClick = { menu = false; staffTools = true })
                         if (!isMe) DropdownMenuItem(text = { Text("Report profile") }, leadingIcon = { Icon(Icons.Outlined.Flag, null) },
                             onClick = { menu = false; reporting = true })
                         if (!isMe && friend == "friends") DropdownMenuItem(text = { Text("Unfriend") }, onClick = { menu = false; confirmUnfriend = true })
@@ -443,6 +444,7 @@ fun ProfileScreen(
             }
         }
     }
+    if (staffTools && p != null) StaffProfileSheet(p, onBadges = { staffTools = false; editingBadges = true }) { staffTools = false; AppState.bump() }
     if (editingBadges && p != null) BadgeEditor(p) { editingBadges = false; AppState.bump() }
     if (reporting && p != null) ReportDialog(onDismiss = { reporting = false }) { category, reason ->
         attempt { Repo.report(me.id, profileId = p.id, category = category, reason = reason) }

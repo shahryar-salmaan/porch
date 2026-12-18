@@ -796,6 +796,26 @@ object Repo {
         db.rpc("resolve_report", buildJsonObject { put("p_report", id); put("p_action", action); put("p_note", note.take(200)) })
     }
 
+    suspend fun profileIsBanned(id: String): Boolean = rpcText("profile_is_banned", buildJsonObject { put("p_profile", id) }) == "true"
+
+    suspend fun linkedProfiles(id: String): List<LinkedProfile> = rpcList("linked_profiles", buildJsonObject { put("p", id) })
+
+    suspend fun setVerified(id: String, kind: String?) {
+        db.rpc("set_verified", buildJsonObject { put("p_profile", id); put("p_kind", kind) })
+    }
+
+    suspend fun banProfileOwner(id: String, reason: String) {
+        db.rpc("ban_profile_owner", buildJsonObject { put("p_profile", id); put("p_reason", reason) })
+    }
+
+    suspend fun suspendProfileOwner(id: String, reason: String, days: Int) {
+        db.rpc("suspend_profile_owner", buildJsonObject { put("p_profile", id); put("p_reason", reason); put("p_days", days) })
+    }
+
+    suspend fun unbanProfileOwner(id: String) {
+        db.rpc("unban_profile_owner", buildJsonObject { put("p_profile", id) })
+    }
+
     suspend fun verificationQueue(): List<VerifyQueueItem> = rpcList("verification_queue")
 
     suspend fun reviewVerification(id: Long, approve: Boolean, reason: String) {
