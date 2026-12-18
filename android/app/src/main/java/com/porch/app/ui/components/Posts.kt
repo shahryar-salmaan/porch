@@ -588,11 +588,11 @@ fun PostCard(
                         }
                     }
                 }
-                if (post.audience == "public") {
-                    ActionPill(onClick = { sharePost(context, post.id, post.body) }, label = "Share", count = 0) {
-                        Icon(Icons.AutoMirrored.Outlined.Send, null, Modifier.size(20.dp))
-                    }
+                var sending by remember { mutableStateOf(false) }
+                ActionPill(onClick = { sending = true }, label = "Send to a friend", count = 0) {
+                    Icon(Icons.AutoMirrored.Outlined.Send, null, Modifier.size(20.dp))
                 }
+                if (sending) SendPostSheet(post) { sending = false }
                 // Other reactions than hearts: tap the little faces to see who reacted.
                 val tops = post.topReactions.map { if (it == "like") "love" else it }.distinct().filter { it != "love" }
                 if (likes > 0 && tops.isNotEmpty()) {

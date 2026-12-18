@@ -180,4 +180,7 @@ jobs:
                 --arg sha "$SHA" --arg at "$(date -u +%Y-%m-%dT%H:%M:%SZ)" \
                 '{versionCode: $code, versionName: $name, notes: ($notes | rtrimstr("\n")), apkUrl: $url, sha256: $sha, publishedAt: $at}' > latest.json
           cat latest.json
-          gh release create "$TAG" "$APK" latest.json --repo "$RELEASES_REPO" --title "Porch $NAME" --notes-file notes.txt --latest
+          # Porch.apk: the same file under a name that never changes, so
+          # .../releases/latest/download/Porch.apk always gives the newest app.
+          cp "$APK" out/Porch.apk
+          gh release create "$TAG" "$APK" out/Porch.apk latest.json --repo "$RELEASES_REPO" --title "Porch $NAME" --notes-file notes.txt --latest

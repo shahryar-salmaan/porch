@@ -101,7 +101,7 @@ async function phonesFor(profileId: string, kind: string): Promise<string[]> {
     if (prefs.push_enabled === false) { console.log(`skipped ${kind}: push is off for this person`); return []; }
     const column: Record<string, string> = {
       friend_request: "friend_requests", friend_accept: "friend_requests", mention: "mentions",
-      comment: "comments", like: "reactions", repost: "reactions", follow: "follows",
+      comment: "comments", like: "reactions", repost: "reactions", follow: "follows", follow_request: "follows", follow_accept: "follows",
       message: "messages", group_message: "group_messages",
     };
     if (prefs[column[kind] ?? "account"] === false) { console.log(`skipped ${kind}: turned off in settings`); return []; }
@@ -177,6 +177,8 @@ const words: Record<string, string> = {
   friend_accept: "accepted your friend request",
   mention: "mentioned you",
   follow: "started following you",
+  follow_request: "asked to follow you",
+  follow_accept: "accepted your follow request",
   relationship: "updated a relationship with you",
   group_approved: "approved your request to join a group",
   page_admin: "added you as a page admin",

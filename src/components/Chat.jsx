@@ -11,6 +11,7 @@ import { Icon } from './Icons.jsx';
 import { ChatMenu, VoicePlayer, useVoiceRecorder } from './ChatBits.jsx';
 import { isMuted, uploadVoice } from '../lib/chatActions.js';
 import { REACTIONS, reactionEmoji } from '../lib/posts.js';
+import { SharedPostCard, sharedPostId } from './SendPost.jsx';
 
 const PROFILE_FIELDS = 'id, username, display_name, avatar_url, is_bot, verified';
 const PAGE = 60;
@@ -82,7 +83,7 @@ export function ChatList() {
             const pic = c.kind === 'group'
               ? { id: null, display_name: c.name, avatar_url: c.avatar_url }
               : { id: c.other_id, display_name: c.other_name, avatar_url: c.other_avatar };
-            const said = c.last_has_audio ? t('voiceMessage') : c.last_has_image && !c.last_body ? t('photo') : c.last_body || '';
+            const said = c.last_has_audio ? t('voiceMessage') : c.last_has_image && !c.last_body ? t('photo') : (sharedPostId(c.last_body) ? t('sharedAPost') : c.last_body || '');
             const preview = said && c.last_sender === me.id && c.last_kind !== 'system' ? `${t('youPrefix')}${said}` : said;
             const unread = Number(c.unread) > 0;
             const muted = isMuted(c.muted_until);
@@ -683,7 +684,7 @@ function Message({ m, fromMe, sender, showSender, showAvatar, first, last, repli
           </span>
         )}
         <div
-          className={`bubble ${deleted ? 'deleted' : ''} ${!m.body && m.image_url && !replied ? 'photo-only' : ''}`}
+          className={`bubble ${deleted ? 'deleted' : ''} ${!m.body && m.image_url && !replied ? 'photo-only' : ''} ${!deleted && !replied && sharedPostId(m.body) ? 'post-only' : ''}`}
           title={new Date(m.created_at).toLocaleString([], { weekday: 'short', hour: 'numeric', minute: '2-digit' })}
           onClick={() => !deleted && !m.sending && !m.failed && setMenu(!menu)}
         >
@@ -700,7 +701,9 @@ function Message({ m, fromMe, sender, showSender, showAvatar, first, last, repli
             <>
               {m.image_url && <img className="msg-img" src={m.image_url} alt="" loading="lazy" onLoad={onMediaLoad} />}
               {m.audio_url && <VoicePlayer src={m.audio_url} ms={m.audio_ms} />}
-              {m.body && <span className="msg-text"><Body text={m.body} members={members} /></span>}
+              {m.body && (sharedPostId(m.body)
+                ? <SharedPostCard id={sharedPostId(m.body)} onLoad={onMediaLoad} />
+                : <span className="msg-text"><Body text={m.body} members={members} /></span>)}
             </>
           )}
           {menu && !deleted && (

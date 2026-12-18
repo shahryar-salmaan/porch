@@ -26,6 +26,7 @@ export default function Profile({ username }) {
   const [editing, setEditing] = useState(false);
   const [counts, setCounts] = useState({ followers: 0, following: 0 });
   const [following, setFollowing] = useState(false);
+  const [canSee, setCanSee] = useState(true); // false: a private profile you aren't allowed into
 
   const load = useCallback(async () => {
     const { data } = await supabase.from('profiles').select('*').eq('username', username).maybeSingle();
@@ -34,12 +35,15 @@ export default function Profile({ username }) {
       setBadges((await fetchBadges([data.id]))[data.id] || []);
       const { data: b } = await supabase.from('blocks').select('blocked').eq('blocker', me.id).eq('blocked', data.id);
       setBlocked((b || []).length > 0);
-      const [{ data: c }, { data: f }] = await Promise.all([
+      const [{ data: c }, { data: f }, { data: see, error: seeError }] = await Promise.all([
         supabase.rpc('follow_counts', { p: data.id }),
         supabase.from('follows').select('id').match({ follower: me.id, followee: data.id }),
+        supabase.rpc('can_see_private', { p_viewer: me.id, p_owner: data.id }),
       ]);
       if (c) setCounts(c);
-      setFollowing((f || []).length > 0);
+      // c.requested: our follow is still a request (needs database update 012)
+      setFollowing((f || []).length > 0 && !c?.requested);
+      setCanSee(seeError ? true : see !== false);
     }
   }, [username, me.id]);
 
@@ -74,10 +78,12 @@ export default function Profile({ username }) {
   }
 
   async function toggleFollow() {
-    const { error } = following
+    if (counts.requested && !(await ask(t('cancelFollowRequest'), { danger: false }))) return;
+    const { error } = following || counts.requested
       ? await supabase.from('follows').delete().match({ follower: me.id, followee: profile.id })
       : await supabase.from('follows').insert({ follower: me.id, followee: profile.id });
     if (error) showError(error, /row-level security/.test(error.message) ? t('cantFollow') : null);
+    else if (!following && !counts.requested && profile.is_private && relation !== 'friends') toast(t('followRequested'));
     load();
   }
 
@@ -108,20 +114,21 @@ export default function Profile({ username }) {
     <>
       {/* A cover photo, or a soft wash of the person's colour, like the app */}
       <div
-        className={`profile-cover ${profile.cover_url ? '' : 'empty'}`}
-        style={profile.cover_url ? undefined : { '--tint': avatarColor(profile.display_name) }}
+        className={`profile-cover ${profile.cover_url && canSee ? '' : 'empty'}`}
+        style={profile.cover_url && canSee ? undefined : { '--tint': avatarColor(profile.display_name) }}
       >
-        {profile.cover_url && <img src={profile.cover_url} alt="" />}
+        {profile.cover_url && canSee && <img src={profile.cover_url} alt="" />}
       </div>
       <div className="card profile-head with-cover">
         <Avatar profile={profile} size={88} />
         <div className="grow">
           <h2 className="profile-name">
             {profile.display_name} <NameBadges profile={profile} />
+            {profile.is_private && <span className="private-lock" title={t('privateProfile')}><Icon name="lock" size={16} /></span>}
           </h2>
           <p className="muted profile-handle">
             @{profile.username}
-            {profile.is_page && profile.page_category ? ` · ${profile.page_category}` : ''}
+            {profile.is_page && profile.page_category && profile.page_category.toLowerCase() !== (profile.verified || '').toLowerCase() ? ` · ${profile.page_category}` : ''}
             {profile.verified ? ` · ${t(`verified_${profile.verified}`)}` : ''}
           </p>
           {profile.bio && <p className="bio">{profile.bio}</p>}
@@ -148,8 +155,8 @@ export default function Profile({ username }) {
               <button className="btn primary" onClick={startChat}>{t('message')}</button>
             )}
             {!isMe && !blocked && relation !== 'friends' && (
-              <button className={`btn ${following ? '' : 'primary'}`} onClick={toggleFollow}>
-                {following ? t('followingBtn') : t('follow')}
+              <button className={`btn ${following || counts.requested ? '' : 'primary'}`} onClick={toggleFollow}>
+                {counts.requested ? t('requestedBtn') : following ? t('followingBtn') : t('follow')}
               </button>
             )}
             {!isMe && !blocked && !profile.is_bot && !profile.is_page && !me.is_page && relation === 'none' && (
@@ -180,13 +187,52 @@ export default function Profile({ username }) {
       </div>
 
       {isMe && profile.is_page && <PageAdmins page={profile} />}
-      {!blocked && <About profileId={profile.id} />}
+      {isMe && profile.is_private && counts.requests > 0 && <FollowRequests profileId={profile.id} onChanged={load} />}
+      {!canSee && !blocked && (
+        <section className="card private-card">
+          <span className="private-card-icon"><Icon name="lock" size={26} /></span>
+          <h3>{t('privateTitle')}</h3>
+          <p className="muted">{t(counts.requested ? 'privateRequested' : 'privateHelp', { name: profile.display_name })}</p>
+        </section>
+      )}
+      {!blocked && canSee && <About profileId={profile.id} />}
       {staffTools && !isMe && <AdminTools profile={profile} badges={badges} onChanged={load} />}
 
       {isMe && !editing && <Composer />}
-      <h3 className="section-title">{isMe ? t('yourPosts') : t('posts')}</h3>
-      {blocked ? <p className="muted center">{t('youBlocked')}</p> : <PostList authorId={profile.id} />}
+      {canSee && <h3 className="section-title">{isMe ? t('yourPosts') : t('posts')}</h3>}
+      {blocked ? <p className="muted center">{t('youBlocked')}</p> : canSee && <PostList authorId={profile.id} />}
     </>
+  );
+}
+
+// People asking to follow your private profile.
+function FollowRequests({ profileId, onChanged }) {
+  const t = useT();
+  const [rows, setRows] = useState([]);
+  const load = useCallback(async () => {
+    const { data } = await supabase.rpc('follow_requests', { p_profile: profileId });
+    setRows(data || []);
+  }, [profileId]);
+  useEffect(() => { load(); }, [load]);
+  async function answer(r, accept) {
+    const { error } = await supabase.rpc('respond_follow_request', { p_profile: profileId, p_follower: r.id, p_accept: accept });
+    if (error) return showError(error);
+    setRows((list) => list.filter((x) => x.id !== r.id));
+    onChanged();
+  }
+  if (!rows.length) return null;
+  return (
+    <section className="card">
+      <h3>{t('followRequests')} <span className="pill">{rows.length}</span></h3>
+      {rows.map((r) => (
+        <div key={r.id} className="row request-row">
+          <a href={`#/u/${encodeURIComponent(r.username)}`}><Avatar profile={{ ...r, id: null }} size={40} /></a>
+          <a className="grow" href={`#/u/${encodeURIComponent(r.username)}`}><strong>{r.display_name}</strong> <span className="muted small">@{r.username}</span></a>
+          <button className="btn small primary" onClick={() => answer(r, true)}>{t('accept')}</button>
+          <button className="btn small" onClick={() => answer(r, false)}>{t('decline')}</button>
+        </div>
+      ))}
+    </section>
   );
 }
 
@@ -418,6 +464,13 @@ function ProfileMenu({ profile, isMe, blocked, friends, onUnfriend, onBlock }) {
           {!isMe && friends && <button onClick={() => { setOpen(false); onUnfriend(); }}><Icon name="friends" size={18} /> {t('unfriend')}</button>}
           {!isMe && <button onClick={report}><Icon name="flag" size={18} /> {t('reportProfile')}</button>}
           {!isMe && <button className="danger-text" onClick={() => { setOpen(false); onBlock(); }}><Icon name="close" size={18} /> {blocked ? t('unblock') : t('block')}</button>}
+          {isMe && <a href="#/download" onClick={() => setOpen(false)}><Icon name="download" size={18} /> {t('getAndroidApp')}</a>}
+          {isMe && (
+            <button onClick={async () => {
+              setOpen(false);
+              if (await ask(t('signOutConfirm'), { danger: false, confirm: t('signOut') })) supabase.auth.signOut();
+            }}><Icon name="logout" size={18} /> {t('signOut')}</button>
+          )}
         </div>
       )}
     </div>

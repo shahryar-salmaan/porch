@@ -22,7 +22,9 @@ in plain words and keep setup steps simple.
 - Profiles are separate from accounts. `profile_owners` (private) links them; `me()` is the
   profile in use and `owns(p)` checks ownership. Never expose which profiles share an account,
   except to admins (`linked_profiles`). Photos are stored in folders named after the profile id.
-- Admins must not read private chats, only reported messages.
+- Admins and moderators must not read private chats, only reported messages. The one exception is the
+  owner's investigation tool (migration 013): owner role only, a written reason every time, logged with
+  `audit(...)`, disclosed in the Terms (`src/components/Legal.jsx`). Never widen it to other roles.
 - Staff roles (owner/admin/moderator/support) live in `staff_roles`; check powers with
   `has_perm('...')` in the database. Log staff actions with `audit(...)`. Guide in `STAFF.md`.
 - Show errors with `showError`/`friendlyError` (`src/lib/feedback.jsx`, `src/lib/util.js`), never raw database text.

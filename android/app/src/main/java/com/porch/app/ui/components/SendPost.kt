@@ -1,0 +1,199 @@
+package com.porch.app.ui.components
+
+import android.content.Context
+import android.content.Intent
+import androidx.compose.foundation.BorderStroke
+import androidx.compose.foundation.clickable
+import androidx.compose.foundation.layout.Arrangement
+import androidx.compose.foundation.layout.Box
+import androidx.compose.foundation.layout.Column
+import androidx.compose.foundation.layout.Row
+import androidx.compose.foundation.layout.Spacer
+import androidx.compose.foundation.layout.fillMaxWidth
+import androidx.compose.foundation.layout.heightIn
+import androidx.compose.foundation.layout.navigationBarsPadding
+import androidx.compose.foundation.layout.padding
+import androidx.compose.foundation.layout.size
+import androidx.compose.foundation.layout.width
+import androidx.compose.foundation.layout.widthIn
+import androidx.compose.foundation.lazy.LazyColumn
+import androidx.compose.foundation.lazy.items
+import androidx.compose.foundation.shape.RoundedCornerShape
+import androidx.compose.material.icons.Icons
+import androidx.compose.material.icons.outlined.Link
+import androidx.compose.material.icons.outlined.Lock
+import androidx.compose.material.icons.outlined.Search
+import androidx.compose.material3.ExperimentalMaterial3Api
+import androidx.compose.material3.Icon
+import androidx.compose.material3.MaterialTheme
+import androidx.compose.material3.ModalBottomSheet
+import androidx.compose.material3.OutlinedTextField
+import androidx.compose.material3.Surface
+import androidx.compose.material3.Text
+import androidx.compose.material3.rememberModalBottomSheetState
+import androidx.compose.runtime.Composable
+import androidx.compose.runtime.LaunchedEffect
+import androidx.compose.runtime.getValue
+import androidx.compose.runtime.mutableStateMapOf
+import androidx.compose.runtime.mutableStateOf
+import androidx.compose.runtime.remember
+import androidx.compose.runtime.rememberCoroutineScope
+import androidx.compose.runtime.setValue
+import androidx.compose.ui.Alignment
+import androidx.compose.ui.Modifier
+import androidx.compose.ui.draw.clip
+import androidx.compose.ui.layout.ContentScale
+import androidx.compose.ui.platform.LocalContext
+import androidx.compose.ui.text.font.FontWeight
+import androidx.compose.ui.text.style.TextOverflow
+import androidx.compose.ui.unit.dp
+import coil3.compose.AsyncImage
+import com.porch.app.BuildConfig
+import com.porch.app.data.AppState
+import com.porch.app.data.Errors
+import com.porch.app.data.FeedPost
+import com.porch.app.data.Repo
+import com.porch.app.data.attempt
+import com.porch.app.ui.theme.Space
+import kotlinx.coroutines.launch
+
+// Sending a post to a friend: the chat gets a message holding the post's link,
+// and chats show that link as a small preview. Whether the person may see the
+// post is still decided by the database when the preview loads.
+
+/** The website link of a post (the same link the website's Send button sends). */
+fun postLink(id: Long): String = "${BuildConfig.SITE_URL.trimEnd('/')}/#/p/$id"
+
+private val POST_LINK = Regex("""^https?://\S+/#/p/(\d+)$""")
+
+/** The post id when a whole message is just a link to a Porch post, else null. */
+fun sharedPostId(body: String?): Long? = body?.trim()?.let { POST_LINK.matchEntire(it) }?.groupValues?.get(1)?.toLongOrNull()
+
+/** Android's share sheet with the post's link, for apps outside Porch. */
+fun sharePostOutside(context: Context, id: Long) {
+    val send = Intent(Intent.ACTION_SEND).setType("text/plain").putExtra(Intent.EXTRA_TEXT, postLink(id))
+    context.startActivity(Intent.createChooser(send, "Share post").addFlags(Intent.FLAG_ACTIVITY_NEW_TASK))
+}
+
+private data class SendTarget(val key: String, val chatId: String?, val profileId: String?, val name: String, val sub: String, val avatar: String?)
+
+@OptIn(ExperimentalMaterial3Api::class)
+@Composable
+fun SendPostSheet(post: FeedPost, onDismiss: () -> Unit) {
+    val me = AppState.me ?: return
+    val context = LocalContext.current
+    val scope = rememberCoroutineScope()
+    val state = rememberModalBottomSheetState(skipPartiallyExpanded = true)
+    var targets by remember { mutableStateOf<List<SendTarget>?>(null) }
+    var query by remember { mutableStateOf("") }
+    var note by remember { mutableStateOf("") }
+    val sent = remember { mutableStateMapOf<String, Boolean>() } // false = sending, true = sent
+
+    LaunchedEffect(me.id) {
+        val chats = runCatching { Repo.myChats() }.getOrDefault(emptyList())
+        val friends = runCatching { Repo.friendLists().filter { it.relation == "friends" && !it.isBot } }.getOrDefault(emptyList())
+        val list = chats.map {
+            SendTarget("c-${it.id}", it.id, null, it.title,
+                if (it.kind == "group") "Group chat" else "@${it.otherUsername.orEmpty()}",
+                if (it.kind == "group") it.avatarUrl else it.otherAvatar)
+        }
+        val inChat = chats.mapNotNull { it.otherId }.toSet()
+        targets = list + friends.filter { it.id !in inChat }.map { SendTarget("f-${it.id}", null, it.id, it.displayName, "@${it.username}", it.avatarUrl) }
+    }
+
+    fun send(t: SendTarget) {
+        if (sent.containsKey(t.key)) return
+        sent[t.key] = false
+        scope.launch {
+            attempt {
+                val chatId = t.chatId ?: Repo.startDirectChat(t.profileId!!)
+                Repo.sendMessage(chatId, me.id, postLink(post.id))
+                if (note.isNotBlank()) Repo.sendMessage(chatId, me.id, note.trim().take(4000))
+            }.onSuccess { sent[t.key] = true }
+                .onFailure { sent.remove(t.key); AppState.toast(Errors.message(it)) }
+        }
+    }
+
+    ModalBottomSheet(onDismissRequest = onDismiss, sheetState = state, containerColor = MaterialTheme.colorScheme.surfaceContainerLow) {
+        Column(Modifier.padding(horizontal = Space.lg).navigationBarsPadding()) {
+            Text("Send to", style = MaterialTheme.typography.titleLarge.copy(fontWeight = FontWeight.Bold))
+            Spacer(Modifier.size(Space.sm))
+            OutlinedTextField(query, { query = it }, Modifier.fillMaxWidth(), placeholder = { Text("Search") },
+                leadingIcon = { Icon(Icons.Outlined.Search, null) }, singleLine = true, shape = RoundedCornerShape(14.dp))
+            val q = query.trim().lowercase()
+            val shown = targets?.filter { q.isEmpty() || it.name.lowercase().contains(q) || it.sub.lowercase().contains(q) }
+            Box(Modifier.fillMaxWidth().heightIn(min = 120.dp, max = 380.dp)) {
+                when {
+                    shown == null -> Loading(Modifier.fillMaxWidth().heightIn(min = 120.dp))
+                    shown.isEmpty() -> Text("No chats or friends found.", color = MaterialTheme.colorScheme.onSurfaceVariant,
+                        modifier = Modifier.padding(vertical = Space.lg))
+                    else -> LazyColumn {
+                        items(shown, key = { it.key }) { t ->
+                            Row(Modifier.fillMaxWidth().padding(vertical = 8.dp), verticalAlignment = Alignment.CenterVertically) {
+                                Avatar(t.avatar, t.name, 44.dp)
+                                Spacer(Modifier.width(Space.md))
+                                Column(Modifier.weight(1f)) {
+                                    Text(t.name, fontWeight = FontWeight.SemiBold, maxLines = 1, overflow = TextOverflow.Ellipsis)
+                                    Text(t.sub, style = MaterialTheme.typography.bodySmall, color = MaterialTheme.colorScheme.onSurfaceVariant,
+                                        maxLines = 1, overflow = TextOverflow.Ellipsis)
+                                }
+                                val s = sent[t.key]
+                                ProfileButton(when (s) { true -> "Sent"; false -> "…"; null -> "Send" }, { send(t) },
+                                    Modifier.width(84.dp), primary = s == null, enabled = s == null)
+                            }
+                        }
+                    }
+                }
+            }
+            OutlinedTextField(note, { if (it.length <= 500) note = it }, Modifier.fillMaxWidth().padding(top = Space.sm),
+                placeholder = { Text("Add a message (optional)") }, shape = RoundedCornerShape(14.dp), maxLines = 3)
+            Row(
+                Modifier.fillMaxWidth().padding(vertical = Space.md).clip(RoundedCornerShape(14.dp))
+                    .clickable { onDismiss(); sharePostOutside(context, post.id) }.padding(vertical = 12.dp),
+                horizontalArrangement = Arrangement.Center, verticalAlignment = Alignment.CenterVertically,
+            ) {
+                Icon(Icons.Outlined.Link, null, Modifier.size(20.dp))
+                Spacer(Modifier.width(Space.sm))
+                Text("Share outside Porch", fontWeight = FontWeight.SemiBold)
+            }
+        }
+    }
+}
+
+/** A post inside a chat: author, photo and a few lines. Loads only if you may see it. */
+@Composable
+fun SharedPostCard(id: Long, onOpen: (Long) -> Unit, modifier: Modifier = Modifier) {
+    var post by remember(id) { mutableStateOf<FeedPost?>(null) }
+    var gone by remember(id) { mutableStateOf(false) }
+    LaunchedEffect(id) {
+        runCatching { Repo.post(id) }.onSuccess { post = it; gone = it == null }.onFailure { gone = true }
+    }
+    Surface(
+        shape = RoundedCornerShape(16.dp),
+        color = MaterialTheme.colorScheme.surface,
+        border = BorderStroke(1.dp, MaterialTheme.colorScheme.outlineVariant),
+        modifier = modifier.widthIn(max = 260.dp),
+    ) {
+        val p = post
+        when {
+            gone -> Row(Modifier.padding(12.dp), verticalAlignment = Alignment.CenterVertically) {
+                Icon(Icons.Outlined.Lock, null, Modifier.size(16.dp), tint = MaterialTheme.colorScheme.onSurfaceVariant)
+                Spacer(Modifier.width(6.dp))
+                Text("This post isn't available", style = MaterialTheme.typography.bodyMedium, color = MaterialTheme.colorScheme.onSurfaceVariant)
+            }
+            p == null -> Text("Loading…", Modifier.padding(12.dp), color = MaterialTheme.colorScheme.onSurfaceVariant)
+            else -> Column(Modifier.clickable { onOpen(p.id) }.padding(10.dp), verticalArrangement = Arrangement.spacedBy(6.dp)) {
+                Row(verticalAlignment = Alignment.CenterVertically) {
+                    Avatar(p.authorAvatar, p.authorName, 24.dp)
+                    Spacer(Modifier.width(8.dp))
+                    Text(p.authorName, fontWeight = FontWeight.SemiBold, style = MaterialTheme.typography.bodyMedium, maxLines = 1, overflow = TextOverflow.Ellipsis)
+                }
+                p.imageUrl?.let {
+                    AsyncImage(it, null, contentScale = ContentScale.Crop,
+                        modifier = Modifier.fillMaxWidth().heightIn(max = 220.dp).clip(RoundedCornerShape(10.dp)))
+                }
+                if (p.body.isNotBlank()) Text(p.body, style = MaterialTheme.typography.bodyMedium, maxLines = 5, overflow = TextOverflow.Ellipsis)
+            }
+        }
+    }
+}

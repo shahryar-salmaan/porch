@@ -28,6 +28,8 @@ data class Profile(
     @SerialName("follow_privacy") val followPrivacy: String = "everyone",
     @SerialName("review_tags") val reviewTags: Boolean = false,
     @SerialName("share_tags") val shareTags: Boolean = true,
+    /** Only friends and approved followers see posts, stories and details (update 012). */
+    @SerialName("is_private") val isPrivate: Boolean = false,
 )
 
 /** Small profile shape used inside other rows. */
@@ -289,7 +291,23 @@ data class MyPage(
 )
 
 @Serializable
-data class FollowCounts(val followers: Long = 0, val following: Long = 0)
+data class FollowCounts(
+    val followers: Long = 0,
+    val following: Long = 0,
+    /** Your follow is waiting for them to approve it. */
+    val requested: Boolean = false,
+    /** People waiting for you to approve them (your own profiles only). */
+    val requests: Long = 0,
+)
+
+/** Someone asking to follow your private profile. */
+@Serializable
+data class FollowRequest(
+    val id: String,
+    val username: String = "",
+    @SerialName("display_name") val displayName: String = "",
+    @SerialName("avatar_url") val avatarUrl: String? = null,
+)
 
 @Serializable
 data class VerificationRequest(

@@ -46,6 +46,9 @@ object Repo {
     }
 
     /** Returns true when the account still needs its email confirmed. */
+    /** Same as the website's TERMS_VERSION (src/components/Legal.jsx). */
+    const val TERMS_VERSION = "2026-12-18"
+
     suspend fun signUp(email: String, password: String, username: String, displayName: String): Boolean {
         sb.auth.signUpWith(Email, redirectUrl = Backend.AUTH_REDIRECT) {
             this.email = email.trim()
@@ -53,6 +56,8 @@ object Repo {
             data = buildJsonObject {
                 put("username", username.trim().lowercase())
                 put("display_name", displayName.trim().ifBlank { username.trim().lowercase() })
+                put("terms_accepted_at", java.time.Instant.now().toString())
+                put("terms_version", TERMS_VERSION)
             }
         }
         return sb.auth.currentSessionOrNull() == null
@@ -224,6 +229,21 @@ object Repo {
             put("p_post", postId)
             putJsonArray("p_people") { people.forEach { add(it) } }
         })
+    }
+
+    /** Private profiles: can [viewer] see [owner]'s posts, stories and details? True before update 012. */
+    suspend fun canSeePrivate(viewer: String, owner: String): Boolean = try {
+        db.rpc("can_see_private", buildJsonObject { put("p_viewer", viewer); put("p_owner", owner) }).decodeAs<Boolean>()
+    } catch (e: Exception) {
+        if (e is kotlinx.coroutines.CancellationException) throw e
+        true
+    }
+
+    suspend fun followRequests(profile: String): List<FollowRequest> =
+        db.rpc("follow_requests", buildJsonObject { put("p_profile", profile) }).decodeList()
+
+    suspend fun respondFollowRequest(profile: String, follower: String, accept: Boolean) {
+        db.rpc("respond_follow_request", buildJsonObject { put("p_profile", profile); put("p_follower", follower); put("p_accept", accept) })
     }
 
     suspend fun respondTag(postId: Long, accept: Boolean) {

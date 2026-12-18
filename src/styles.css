@@ -240,6 +240,8 @@ input[type='checkbox'] { width: 18px; height: 18px; flex: none; }
 .profile-menu { min-width: 220px; }
 .profile-menu a { display: block; padding: 10px 14px; }
 .profile-menu a:hover { background: var(--accent-soft); }
+.profile-menu .menu-icon-row { display: flex; align-items: center; gap: 10px; }
+.profile-menu .menu-sep { border-top: 1px solid var(--line); }
 .pill { background: var(--accent-soft); border-radius: 999px; padding: 3px 10px; font-size: 13px; font-weight: 600; }
 .new-profile { border-top: 1px solid var(--line); margin-top: 8px; padding-top: 8px; }
 .new-profile h4 { margin: 6px 0; }
@@ -603,6 +605,8 @@ select.audience { appearance: none; -webkit-appearance: none; font: inherit; fon
 
 /* ---------- chat extras: menus, voice, event lines ---------- */
 .menu button { display: flex; align-items: center; gap: 10px; }
+.profile-more .menu a { display: flex; align-items: center; gap: 10px; padding: 10px 14px; color: var(--ink); }
+.profile-more .menu a:hover { background: var(--accent-soft); }
 .menu .danger-text { color: var(--like, #e0245e); }
 .menu .submenu { border-top: 1px solid var(--line); border-bottom: 1px solid var(--line); background: var(--soft, rgba(0,0,0,.03)); }
 .menu .submenu button { padding-left: 42px; font-size: 14px; }
@@ -663,7 +667,7 @@ select.audience { appearance: none; -webkit-appearance: none; font: inherit; fon
 .btn.static { cursor: default; }
 .btn.icon-only { padding: 0; width: 38px; justify-content: center; display: inline-grid; place-items: center; }
 .profile-more { margin-left: 0; }
-.profile-more .menu { right: auto; left: 0; min-width: 210px; }
+.profile-more .menu { right: 0; left: auto; min-width: 210px; }
 
 /* ---------- posts: reactions, quotes, extras, composer tools ---------- */
 .post-extras { display: flex; flex-wrap: wrap; gap: 4px 12px; margin: 4px 0 2px; }
@@ -840,6 +844,8 @@ select.audience { appearance: none; -webkit-appearance: none; font: inherit; fon
 .msg-row.mine .bubble.deleted, .msg-row .bubble.deleted { background: transparent; color: var(--muted); box-shadow: inset 0 0 0 1px var(--line); }
 .bubble.photo-only { padding: 0; background: transparent !important; overflow: hidden; }
 .bubble.photo-only .msg-img { margin: 0; border-radius: inherit; }
+.bubble.post-only { padding: 0; background: transparent !important; }
+.bubble.post-only .shared-post { box-shadow: 0 1px 2px rgba(0,0,0,.06); }
 .msg-time { opacity: 0.75; font-size: 11px; margin-top: 2px; }
 .msg-avatar { width: 28px; align-self: flex-end; }
 .typing-row { display: flex; padding: 6px 0 0 34px; }
@@ -1153,3 +1159,51 @@ a.composer-name { display: inline-block; color: inherit; }
 .auth-get-app { display: inline-flex; align-items: center; gap: 8px; margin-top: 18px; font-weight: 600; color: var(--muted); }
 .auth-get-app img { width: 24px; height: 24px; border-radius: 7px; }
 .card.form > h3 { display: flex; flex-direction: row; align-items: center; gap: 8px; margin: 0; }
+
+/* Private profiles */
+.private-lock { display: inline-flex; vertical-align: middle; margin-left: 6px; color: var(--muted); }
+.private-card { text-align: center; padding: 28px 20px; }
+.private-card-icon { display: inline-grid; place-items: center; width: 58px; height: 58px; border-radius: 50%; border: 2px solid var(--text); margin-bottom: 10px; }
+.private-card h3 { margin: 0 0 6px; }
+.private-card p { margin: 0; }
+.request-row { gap: 10px; padding: 8px 0; align-items: center; }
+.request-row + .request-row { border-top: 1px solid var(--line); }
+
+/* Sending a post to a friend */
+.send-sheet { max-height: 85vh; }
+.send-sheet h3 { margin: 0; }
+.send-list { overflow-y: auto; min-height: 120px; max-height: 50vh; display: flex; flex-direction: column; }
+.send-row { display: flex; align-items: center; gap: 12px; padding: 8px 2px; }
+.send-who { display: flex; flex-direction: column; min-width: 0; }
+.send-who strong, .send-who span { overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+.send-outside { display: flex; align-items: center; justify-content: center; gap: 8px; }
+.shared-post { display: flex; flex-direction: column; gap: 6px; width: 240px; max-width: 100%; padding: 10px; border-radius: 14px; background: var(--card, #fff); color: var(--ink); border: 1px solid var(--line); text-decoration: none; }
+.shared-post img { width: 100%; max-height: 220px; object-fit: cover; border-radius: 10px; }
+.shared-post-head { display: flex; align-items: center; gap: 8px; font-size: 14px; }
+.shared-post-text { font-size: 14px; line-height: 1.35; white-space: pre-wrap; }
+.shared-post.gone, .shared-post.loading { flex-direction: row; align-items: center; color: var(--muted); font-size: 14px; }
+
+/* Owner investigations */
+.investigate { border: 1px dashed var(--line); border-radius: 14px; padding: 12px; }
+.inv-chat { width: 100%; text-align: left; background: none; border: 0; cursor: pointer; font: inherit; color: inherit; }
+.inv-messages { max-height: 50vh; overflow-y: auto; display: flex; flex-direction: column; gap: 10px; margin: 8px 0; }
+.inv-msg p { margin: 2px 0 0; white-space: pre-wrap; overflow-wrap: anywhere; }
+.inv-msg audio { width: 100%; height: 36px; margin-top: 4px; }
+
+/* Download page on a computer: QR code + link */
+.download-computer { display: flex; align-items: center; gap: 18px; text-align: left; background: var(--card); border: 1px solid var(--line); border-radius: 18px; padding: 16px; max-width: 520px; margin: 14px auto 0; }
+.download-qr { border-radius: 10px; background: #fff; padding: 6px; flex-shrink: 0; }
+.download-computer-text { display: flex; flex-direction: column; gap: 6px; min-width: 0; }
+.download-link-row { display: flex; align-items: center; gap: 8px; flex-wrap: wrap; margin-top: 4px; }
+.download-link-row code { background: var(--soft); border-radius: 8px; padding: 6px 10px; font-size: 13px; overflow-wrap: anywhere; }
+.download-link-row .btn { display: inline-flex; align-items: center; gap: 6px; }
+@media (max-width: 480px) { .download-computer { flex-direction: column; text-align: center; } .download-link-row { justify-content: center; } }
+
+/* Terms and privacy */
+.legal { max-width: 720px; margin: 0 auto; padding: 24px 22px; line-height: 1.6; }
+.legal h1 { font-size: 26px; margin: 4px 0; letter-spacing: -0.02em; }
+.legal h2 { font-size: 17px; margin: 22px 0 6px; }
+.legal ul { padding-left: 20px; }
+.legal li { margin: 4px 0; }
+.auth-legal { text-align: center; margin: 8px 0 0; }
+.check a, .auth-legal a { text-decoration: underline; text-underline-offset: 2px; }

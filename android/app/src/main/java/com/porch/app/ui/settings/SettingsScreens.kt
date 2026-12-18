@@ -386,10 +386,17 @@ private fun PrivacySection() {
         scope.launch {
             attempt { Repo.updateProfile(me.id, buildJsonObject { put(field, value) }) }
                 .onSuccess {
-                    p = if (field == "review_tags") p.copy(reviewTags = value) else p.copy(shareTags = value)
+                    p = when (field) {
+                        "review_tags" -> p.copy(reviewTags = value)
+                        "is_private" -> p.copy(isPrivate = value)
+                        else -> p.copy(shareTags = value)
+                    }
                     AppState.reload()
                 }.onFailure { AppState.toast(Errors.message(it)) }
         }
+    }
+    if (!p.isPage && !p.isBot) {
+        SwitchRow("Private profile", "Only friends and followers you approve see your posts, stories and details", p.isPrivate) { saveFlag("is_private", it) }
     }
     if (!p.isPage) {
         Choice("Your status", listOf(

@@ -180,12 +180,14 @@ internal fun ProfileHeader(
                     maxLines = 2, overflow = TextOverflow.Ellipsis, modifier = Modifier.weight(1f, fill = false))
                 Spacer(Modifier.width(Space.xs))
                 NameBadges(p.verified, p.isBot, 20.dp)
+                if (p.isPrivate) Icon(Icons.Outlined.Lock, "Private profile", Modifier.padding(start = 4.dp).size(16.dp), tint = MaterialTheme.colorScheme.onSurfaceVariant)
             }
             val kind = p.verified?.let { verifiedLabel(it) }.orEmpty()
             Text(
                 listOfNotNull(
                     "@${p.username}",
-                    p.pageCategory.takeIf { p.isPage && it.isNotBlank() },
+                    // "Business · Verified business" says it twice: keep only the second.
+                    p.pageCategory.takeIf { p.isPage && it.isNotBlank() && !it.equals(kind, ignoreCase = true) },
                     kind.takeIf { it.isNotBlank() }?.let { "Verified ${it.lowercase()}" },
                 ).joinToString(" · "),
                 color = MaterialTheme.colorScheme.onSurfaceVariant, style = MaterialTheme.typography.bodyMedium,
@@ -306,6 +308,7 @@ fun ProfileScreen(
     var counts by remember { mutableStateOf<FollowCounts?>(null) }
     var friend by remember { mutableStateOf<String?>(null) }   // none | requested | incoming | friends | self
     var following by remember { mutableStateOf(false) }
+    var canSee by remember(username) { mutableStateOf(true) }   // false: a private profile you aren't let into
     var blocked by remember { mutableStateOf(false) }
     var activity by remember { mutableStateOf<SharedActivity?>(null) }
     var busy by remember { mutableStateOf(false) }
@@ -326,10 +329,11 @@ fun ProfileScreen(
                     runCatching { counts = Repo.followCounts(p.id) }
                     if (p.id != me.id) {
                         runCatching { friend = Repo.friendState(p.id) }
-                        runCatching { following = Repo.isFollowing(me.id, p.id) }
+                        runCatching { following = Repo.isFollowing(me.id, p.id) && counts?.requested != true }
+                        canSee = Repo.canSeePrivate(me.id, p.id)
                         runCatching { blocked = Repo.isBlocked(me.id, p.id) }
                         mutuals = Repo.mutualConnections(p.id)
-                    } else friend = "self"
+                    } else { friend = "self"; canSee = true }
                     activity = runCatching { Repo.sharedActivity(p.id) }.getOrNull()
                 }
             }
@@ -377,10 +381,17 @@ fun ProfileScreen(
                 p == null -> Loading()
                 else -> {
                     val model = viewModel(key = "profile-${p.id}") { PostListModel { before -> Repo.profilePosts(p.id, before) } }
-                    PostList(model, onOpenProfile, onOpenPost, "No posts yet",
-                        if (isMe) "Share your first post from the Home tab." else "When ${p.displayName} posts, it shows here.",
+                    val requested = counts?.requested == true
+                    PostList(model, onOpenProfile, onOpenPost,
+                        if (canSee) "No posts yet" else "This profile is private",
+                        when {
+                            isMe -> "Share your first post from the Home tab."
+                            !canSee && requested -> "Your request is waiting for ${p.displayName} to approve it."
+                            !canSee -> "Follow ${p.displayName} to see their posts and stories."
+                            else -> "When ${p.displayName} posts, it shows here."
+                        },
                         header = {
-                            ProfileHeader(p, counts, activity, onOpenProfile = onOpenProfile, actions = {
+                            ProfileHeader(if (canSee) p else p.copy(coverUrl = null), counts, activity, onOpenProfile = onOpenProfile, actions = {
                                 if (!isMe && mutuals.isNotEmpty()) MutualLine(mutuals, onOpenProfile)
                                 Row(Modifier.fillMaxWidth().padding(bottom = Space.md), horizontalArrangement = Arrangement.spacedBy(Space.sm)) {
                                     val w = Modifier.weight(1f)
@@ -399,9 +410,16 @@ fun ProfileScreen(
                                             }
                                             "friends" -> ProfileButton("Friends", { confirmUnfriend = true }, w, enabled = !busy, icon = Icons.Outlined.Check)
                                         }
-                                        if (friend != "incoming") ProfileButton(if (following) "Following" else "Follow",
-                                            { act { Repo.setFollowing(me.id, p.id, !following) } }, w,
-                                            primary = !following && (p.isPage || p.isBot || friend == "friends"), enabled = !busy)
+                                        if (friend != "incoming") ProfileButton(
+                                            when { requested -> "Requested"; following -> "Following"; else -> "Follow" },
+                                            {
+                                                act {
+                                                    val start = !following && !requested
+                                                    Repo.setFollowing(me.id, p.id, start)
+                                                    if (start && p.isPrivate && friend != "friends") AppState.toast("Request sent")
+                                                }
+                                            }, w,
+                                            primary = !following && !requested && (p.isPage || p.isBot || friend == "friends" || !canSee), enabled = !busy)
                                         if (!p.isPage) ProfileButton("Message", { act { onOpenChat(Repo.startDirectChat(p.id)) } }, w, enabled = !busy)
                                     }
                                 }
@@ -439,6 +457,7 @@ fun MeScreen(
     val me = AppState.me ?: return
     val unread by AppState.unreadNotifications.collectAsState()
     var switching by remember { mutableStateOf(false) }
+    var confirmSignOut by remember { mutableStateOf(false) }
     var counts by remember { mutableStateOf<FollowCounts?>(null) }
     LaunchedEffect(me.id, status) { counts = runCatching { Repo.followCounts(me.id) }.getOrNull() }
     val p = me.active
@@ -447,7 +466,7 @@ fun MeScreen(
             IconButton(onClick = onOpenNotifications) {
                 Box { Icon(Icons.Outlined.Notifications, "Notifications"); if (unread > 0) com.porch.app.ui.components.CountBadge(unread, Modifier.align(Alignment.TopEnd).offset(x = 8.dp, y = (-6).dp)) }
             }
-            if (me.profiles.size > 1) IconButton(onClick = { switching = true }) { Icon(Icons.Outlined.SwapHoriz, "Switch profile") }
+            IconButton(onClick = { switching = true }) { Icon(Icons.Outlined.SwapHoriz, "Switch profile or sign out") }
             IconButton(onClick = { onOpenSettings(null) }) { Icon(Icons.Outlined.Settings, "Settings") }
         })
     }) { pad ->
@@ -475,7 +494,7 @@ fun MeScreen(
     }
     if (switching) AlertDialog(
         onDismissRequest = { switching = false },
-        title = { Text("Switch profile") },
+        title = { Text(if (me.profiles.size > 1) "Switch profile" else "Your profile") },
         text = {
             Column {
                 me.profiles.forEach { pr ->
@@ -490,7 +509,17 @@ fun MeScreen(
             }
         },
         confirmButton = { TextButton(onClick = { switching = false }) { Text("Close") } },
+        dismissButton = {
+            TextButton(onClick = { switching = false; confirmSignOut = true }) {
+                Text("Sign out", color = MaterialTheme.colorScheme.error)
+            }
+        },
     )
+    if (confirmSignOut) {
+        val context = LocalContext.current
+        ConfirmDialog("Sign out?", "You'll stop getting notifications on this phone.", "Sign out",
+            onConfirm = { AppState.signOut { com.porch.app.notify.PushTokens.unregister(context) } }, onDismiss = { confirmSignOut = false })
+    }
 }
 
 /** Change name, @username, bio, picture and cover photo. */

@@ -1,4 +1,6 @@
 import { useEffect, useState } from 'react';
+import QRCode from 'qrcode';
+import { toast } from '../lib/feedback.jsx';
 import { APP } from '../config.js';
 import { useT } from '../lib/i18n.jsx';
 import { Icon } from './Icons.jsx';
@@ -9,14 +11,20 @@ import { Icon } from './Icons.jsx';
 
 const isAndroid = () => /Android/i.test(navigator.userAgent);
 
+// Always the newest app (the build uploads a copy named Porch.apk).
+export const directApkUrl = () => `https://github.com/${APP.releasesRepo}/releases/latest/download/Porch.apk`;
+
 export async function latestRelease() {
   if (!APP.releasesRepo) return null;
   const res = await fetch(`https://api.github.com/repos/${APP.releasesRepo}/releases/latest`, {
     headers: { Accept: 'application/vnd.github+json' },
   });
-  if (!res.ok) throw new Error(`release ${res.status}`);
+  if (res.status === 404) return null; // nothing published yet
+  // GitHub's API allows 60 lookups an hour per network. If it says no, still
+  // offer the newest app through a link that needs no lookup.
+  if (!res.ok) return { url: directApkUrl() };
   const r = await res.json();
-  const apk = (r.assets || []).find((a) => a.name.endsWith('.apk'));
+  const apk = (r.assets || []).find((a) => a.name === 'Porch.apk') || (r.assets || []).find((a) => a.name.endsWith('.apk'));
   if (!apk) return null;
   return {
     version: (r.name || r.tag_name || '').replace(/^Porch\s*/, ''),
@@ -31,7 +39,7 @@ export default function Download({ signedIn }) {
   const t = useT();
   const [rel, setRel] = useState(undefined); // undefined = loading, null = none
   useEffect(() => {
-    latestRelease().then(setRel, () => setRel(null));
+    latestRelease().then(setRel, () => setRel(APP.releasesRepo ? { url: directApkUrl() } : null));
   }, []);
   const mb = rel?.size ? (rel.size / 1048576).toFixed(1) : null;
 
@@ -54,10 +62,10 @@ export default function Download({ signedIn }) {
             <a className="btn primary download-btn" href={rel.url}>
               <Icon name="download" size={20} /> {t('dl_button')}
             </a>
-            <p className="muted small">
+            {rel.version && <p className="muted small">
               {t('dl_version', { v: rel.version })}{mb ? ` · ${mb} MB` : ''}{rel.date ? ` · ${t.date(rel.date)}` : ''}
-            </p>
-            {!isAndroid() && <p className="download-note small">{t('dl_notAndroid', { url: `${window.location.origin}/#/download` })}</p>}
+            </p>}
+            {!isAndroid() && <OnComputer />}
           </>
         )}
       </section>
@@ -105,6 +113,32 @@ export function GetAppBar() {
       <button className="icon-btn" aria-label={t('close')} onClick={() => { localStorage.setItem('porch.getapp.hidden', '1'); setHidden(true); }}>
         <Icon name="close" size={16} />
       </button>
+    </div>
+  );
+}
+
+// On a computer: a QR code to scan with the phone's camera, and the link to copy.
+function OnComputer() {
+  const t = useT();
+  const url = `${window.location.origin}/#/download`;
+  const [qr, setQr] = useState(null);
+  useEffect(() => {
+    QRCode.toDataURL(url, { margin: 1, width: 280, color: { dark: '#141414', light: '#ffffff' } }).then(setQr, () => setQr(null));
+  }, [url]);
+  async function copy() {
+    try { await navigator.clipboard.writeText(url); toast(t('linkCopied')); } catch { window.prompt(t('dl_copyLink'), url); }
+  }
+  return (
+    <div className="download-computer">
+      {qr && <img className="download-qr" src={qr} alt="" width="140" height="140" />}
+      <div className="download-computer-text">
+        <strong>{t('dl_onComputer')}</strong>
+        <span className="muted small">{t('dl_onComputerHelp')}</span>
+        <div className="download-link-row">
+          <code>{url.replace(/^https?:\/\//, '')}</code>
+          <button className="btn small" onClick={copy}><Icon name="copy" size={16} /> {t('dl_copyLink')}</button>
+        </div>
+      </div>
     </div>
   );
 }

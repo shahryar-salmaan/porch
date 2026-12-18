@@ -9,7 +9,7 @@ import { Icon } from './Icons.jsx';
 // The small coloured sign on each picture, the same as the app.
 const SIGNS = {
   like: ['heartFilled', '#ff3040'], comment: ['comment', '#0a84ff'], repost: ['repost', '#00ba7c'],
-  friend_request: ['addPerson', '#7c4dff'], friend_accept: ['addPerson', '#7c4dff'], follow: ['addPerson', '#7c4dff'],
+  friend_request: ['addPerson', '#7c4dff'], friend_accept: ['addPerson', '#7c4dff'], follow: ['addPerson', '#7c4dff'], follow_request: ['lock', '#7c4dff'], follow_accept: ['addPerson', '#7c4dff'],
   mention: ['chat', '#0a84ff'], verified: ['verified', '#1d9bf0'], verify_declined: ['verified', '#1d9bf0'],
   group_approved: ['people', '#e2683a'], tag: ['tag', '#e2683a'], tag_request: ['tag', '#e2683a'],
 };
@@ -69,6 +69,12 @@ export default function Notifications() {
   }
 
   // Tag requests: show the post on your profile, or take your name off it.
+  async function followAnswer(n, accept) {
+    const { error } = await supabase.rpc('respond_follow_request', { p_profile: me.id, p_follower: n.actor.id, p_accept: accept });
+    if (error) return showError(error);
+    setItems((list) => list.filter((x) => x.id !== n.id));
+  }
+
   async function tagAnswer(n, accept) {
     const { error } = await supabase.rpc('respond_tag', { p_post: n.post_id, p_accept: accept });
     if (error) return showError(error);
@@ -141,6 +147,12 @@ export default function Notifications() {
                   <button className="btn small primary" onClick={() => tagAnswer(n, true)}>{t('allowTag')}</button>
                 )}
                 <button className="btn small" onClick={() => tagAnswer(n, false)}>{t('removeTag')}</button>
+              </div>
+            )}
+            {n.kind === 'follow_request' && (
+              <div className="row">
+                <button className="btn small primary" onClick={() => followAnswer(n, true)}>{t('accept')}</button>
+                <button className="btn small" onClick={() => followAnswer(n, false)}>{t('decline')}</button>
               </div>
             )}
             {pending && (

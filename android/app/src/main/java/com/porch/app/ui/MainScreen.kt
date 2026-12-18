@@ -323,7 +323,7 @@ fun MainScreen() {
                     onOpenSettings = { s -> nav.navigate(SettingsSectionRoute(s)) })
             }
             page<PostRoute> { PostScreen(it.toRoute<PostRoute>().id, back, profile) }
-            page<ChatRoute> { ChatScreen(it.toRoute<ChatRoute>().chatId, back, profile) }
+            page<ChatRoute> { ChatScreen(it.toRoute<ChatRoute>().chatId, back, profile, onOpenPost = post) }
             page<GroupRoute> { GroupScreen(it.toRoute<GroupRoute>().slug, back, profile, post, onCompose = { id -> nav.navigate(ComposeRoute(id)) }) }
             page<ComposeRoute> { val r = it.toRoute<ComposeRoute>(); ComposeScreen(r.communityId, onDone = back, quoteOf = r.quoteOf) }
             page<NewChatRoute> {

@@ -40,6 +40,7 @@ import androidx.compose.ui.text.input.KeyboardCapitalization
 import androidx.compose.ui.text.input.KeyboardType
 import androidx.compose.ui.text.style.TextAlign
 import androidx.compose.ui.unit.dp
+import androidx.compose.ui.text.withLink
 import com.porch.app.R
 import com.porch.app.data.AppState
 import com.porch.app.data.Errors
@@ -63,6 +64,7 @@ fun AuthScreen() {
     var email by rememberSaveable { mutableStateOf("") }
     var password by rememberSaveable { mutableStateOf("") }
     var name by rememberSaveable { mutableStateOf("") }
+    var agreed by rememberSaveable { mutableStateOf(true) }   // starts ticked (owner's choice); unticking blocks sign-up
     var username by rememberSaveable { mutableStateOf("") }
     var usernameState by rememberSaveable { mutableStateOf("") }   // '', checking, ok, taken, bad_username
     var busy by rememberSaveable { mutableStateOf(false) }
@@ -96,6 +98,7 @@ fun AuthScreen() {
                 if (!validUsername(username)) { error = Errors.USERNAME_RULE; return }
                 if (usernameState == "taken") { error = "That username is taken. Try another."; return }
                 pwProblem?.let { error = it; return }
+                if (!agreed) { error = "Please confirm you are 18 or older and agree to the Terms of Service."; return }
             }
             Mode.Reset -> Unit
         }
@@ -204,6 +207,7 @@ fun AuthScreen() {
                             onDone = { submit() },
                         )
                     }
+                    if (m == Mode.SignUp) TermsCheck(agreed) { agreed = it }
                     if (error != null) Text(error!!, color = MaterialTheme.colorScheme.error, style = MaterialTheme.typography.bodyMedium)
                     if (notice != null) Text(notice!!, color = MaterialTheme.colorScheme.primary, style = MaterialTheme.typography.bodyMedium)
                     BusyButton(
@@ -213,7 +217,7 @@ fun AuthScreen() {
                     )
                     if (m == Mode.SignUp) {
                         Text(
-                            "By creating an account you agree to be kind. Please confirm your email to finish.",
+                            "Please confirm your email to finish.",
                             style = MaterialTheme.typography.bodySmall,
                             color = MaterialTheme.colorScheme.onSurfaceVariant,
                         )
@@ -278,5 +282,28 @@ fun NewPasswordScreen() {
         BusyButton("Save password", busy, onClick = { save() })
         TextButton(onClick = { AppState.passwordRecovery.value = false }) { Text("Not now") }
     }
+    }
+}
+
+/** "I'm 18 or older and agree to the Terms of Service and Privacy Policy", with links to the website. */
+@Composable
+private fun TermsCheck(checked: Boolean, onChange: (Boolean) -> Unit) {
+    val site = com.porch.app.BuildConfig.SITE_URL.trimEnd('/')
+    val link = androidx.compose.ui.text.TextLinkStyles(androidx.compose.ui.text.SpanStyle(
+        color = MaterialTheme.colorScheme.primary, textDecoration = androidx.compose.ui.text.style.TextDecoration.Underline))
+    androidx.compose.foundation.layout.Row(verticalAlignment = androidx.compose.ui.Alignment.Top) {
+        androidx.compose.material3.Checkbox(checked, onChange)
+        Text(
+            androidx.compose.ui.text.buildAnnotatedString {
+                append("I'm 18 or older and agree to the ")
+                withLink(androidx.compose.ui.text.LinkAnnotation.Url("$site/#/terms", link)) { append("Terms of Service") }
+                append(" and ")
+                withLink(androidx.compose.ui.text.LinkAnnotation.Url("$site/#/privacy", link)) { append("Privacy Policy") }
+                append(".")
+            },
+            style = MaterialTheme.typography.bodyMedium,
+            color = MaterialTheme.colorScheme.onBackground,
+            modifier = Modifier.padding(top = 12.dp),
+        )
     }
 }

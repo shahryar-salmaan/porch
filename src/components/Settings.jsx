@@ -6,7 +6,7 @@ import { LangSwitch, useT } from '../lib/i18n.jsx';
 import { ProfileLink } from './Bits.jsx';
 import { ProfilesSection } from './Profiles.jsx';
 import { AccountDetailsSection, AppearanceSection, DeveloperSection, DevicesSection, VerificationSection } from './SettingsMore.jsx';
-import { askText, showError, toast } from '../lib/feedback.jsx';
+import { ask, askText, showError, toast } from '../lib/feedback.jsx';
 import { APP } from '../config.js';
 
 
@@ -63,6 +63,7 @@ function AccountCategory() {
           <button className="btn" onClick={() => supabase.auth.signOut()}>{t('signOut')}</button>
           <button className="btn danger" onClick={deleteAccount}>{t('deleteAccount')}</button>
         </div>
+        <p className="small muted"><a href="#/terms">{t('termsTitle')}</a> · <a href="#/privacy">{t('privacyTitle')}</a></p>
       </section>
     </>
   );
@@ -299,6 +300,24 @@ function Privacy() {
   return (
     <section className="card form">
       <h3>{t('privacy')}</h3>
+      {!me.is_page && !me.is_bot && (
+        <label className="radio private-toggle">
+          <input
+            type="checkbox"
+            disabled={busy}
+            checked={!!me.is_private}
+            onChange={async (e) => {
+              const on = e.target.checked;
+              if (!on && !(await ask(t('privateOffConfirm'), { danger: false }))) return;
+              change({ is_private: on });
+            }}
+          />
+          <span>
+            <strong>{t('privateProfile')}</strong>
+            <span className="muted small"> · {t('privateProfileHint')}</span>
+          </span>
+        </label>
+      )}
       <p className="small muted">{t('whoSeesStatus')}</p>
       {options.map((o) => (
         <label key={o.value} className="radio">

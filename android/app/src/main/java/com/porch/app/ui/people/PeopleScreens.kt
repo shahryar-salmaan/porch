@@ -13,6 +13,7 @@ import androidx.compose.foundation.shape.CircleShape
 import androidx.compose.ui.graphics.Color
 import androidx.compose.material.icons.filled.Notifications
 import androidx.compose.material.icons.filled.Sell
+import androidx.compose.material.icons.filled.Lock
 import androidx.compose.material.icons.filled.Groups
 import androidx.compose.material.icons.filled.Verified
 import androidx.compose.material.icons.filled.AlternateEmail
@@ -357,6 +358,8 @@ private fun notificationText(n: NotificationRow): String = when (n.kind) {
     "verified" -> "Your profile is now verified"
     "verify_declined" -> "Your verification request was declined. Open Settings to see why."
     "follow" -> "started following you"
+    "follow_request" -> "asked to follow you"
+    "follow_accept" -> "accepted your follow request"
     "relationship" -> "updated a relationship with you"
     "group_approved" -> "approved your request to join a group"
     "page_admin" -> "added you as a page admin"
@@ -439,6 +442,13 @@ fun NotificationsScreen(
                                             .onFailure { AppState.toast(Errors.message(it)) }
                                     }
                                 },
+                                onFollowRequest = { accept ->
+                                    scope.launch {
+                                        attempt { Repo.respondFollowRequest(me.id, n.actor!!.id, accept) }
+                                            .onSuccess { rows = rows?.filter { it.id != n.id } }
+                                            .onFailure { AppState.toast(Errors.message(it)) }
+                                    }
+                                },
                             )
                         }
                     }
@@ -450,7 +460,7 @@ fun NotificationsScreen(
 
 /** One notification: their photo with a small coloured sign, "Name did this. 2h", and a dot when new. */
 @Composable
-fun NotificationItem(n: NotificationRow, modifier: Modifier, onClick: () -> Unit, onOpenActor: () -> Unit, onTag: (Boolean) -> Unit) {
+fun NotificationItem(n: NotificationRow, modifier: Modifier, onClick: () -> Unit, onOpenActor: () -> Unit, onTag: (Boolean) -> Unit, onFollowRequest: (Boolean) -> Unit = {}) {
     if (n.kind == "broadcast" && n.broadcast != null) return BroadcastItem(n, n.broadcast, modifier)
     val actorName = n.actor?.displayName ?: "Someone"
     val system = n.kind == "verified" || n.kind == "verify_declined"
@@ -492,6 +502,13 @@ fun NotificationItem(n: NotificationRow, modifier: Modifier, onClick: () -> Unit
                     com.porch.app.ui.components.ProfileButton("Remove tag", { onTag(false) })
                 }
             }
+            // Someone asked to follow your private profile.
+            if (n.kind == "follow_request" && n.actor != null) {
+                Row(horizontalArrangement = Arrangement.spacedBy(Space.sm), modifier = Modifier.padding(top = Space.sm)) {
+                    com.porch.app.ui.components.ProfileButton("Accept", { onFollowRequest(true) }, primary = true)
+                    com.porch.app.ui.components.ProfileButton("Decline", { onFollowRequest(false) })
+                }
+            }
         }
         if (!n.read) Box(Modifier.padding(start = Space.sm, top = 18.dp).size(8.dp).background(com.porch.app.ui.theme.UnreadBlue, CircleShape))
     }
@@ -528,7 +545,8 @@ private fun notificationSign(kind: String): Pair<ImageVector, Color> = when (kin
     "like" -> Icons.Filled.Favorite to Color(0xFFFF3040)
     "comment" -> Icons.Filled.ChatBubble to Color(0xFF0A84FF)
     "repost" -> Icons.Filled.Repeat to Color(0xFF00BA7C)
-    "friend_request", "friend_accept", "follow" -> Icons.Filled.PersonAdd to Color(0xFF7C4DFF)
+    "friend_request", "friend_accept", "follow", "follow_accept" -> Icons.Filled.PersonAdd to Color(0xFF7C4DFF)
+    "follow_request" -> Icons.Filled.Lock to Color(0xFF7C4DFF)
     "mention" -> Icons.Filled.AlternateEmail to Color(0xFF0A84FF)
     "verified", "verify_declined" -> Icons.Filled.Verified to Color(0xFF1D9BF0)
     "group_approved" -> Icons.Filled.Groups to Color(0xFFE2683A)

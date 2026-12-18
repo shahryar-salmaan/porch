@@ -461,6 +461,7 @@ function PersonPanel({ id, onClose }) {
               )}
             </div>
           )}
+          {staff.role === 'owner' && !isSelf && <Investigate profile={d} />}
           {posts.length > 0 && (
             <div className="staff-block">
               <h4><Icon name="page" size={16} /> {t('adm_recentPublicPosts')}</h4>
@@ -1047,5 +1048,70 @@ function Audit() {
         ))}
       </section>
     </>
+  );
+}
+
+// Owner only: read a person's chats for an investigation. Every look needs a
+// reason and is written to the audit log (see the Terms of Service).
+function Investigate({ profile }) {
+  const t = useT();
+  const [reason, setReason] = useState(null);
+  const [chats, setChats] = useState(null);
+  const [open, setOpen] = useState(null); // { chat, messages, done }
+
+  async function start() {
+    const r = await askText(t('adm_invReason', { name: profile.display_name }), { required: true, placeholder: t('adm_invReasonHint') });
+    if (r === null) return;
+    if (r.trim().length < 10) return toast(t('adm_invReasonShort'), 'error');
+    const res = await rpc('owner_investigate_chats', { p_profile: profile.id, p_reason: r }, t('needUpdate013'));
+    if (!res.ok) return;
+    setReason(r);
+    setChats(res.data || []);
+  }
+  async function read(chat, before = null) {
+    const res = await rpc('owner_investigate_messages', { p_chat: chat.chat_id, p_reason: reason, p_before: before, p_limit: 100 }, t('needUpdate013'));
+    if (!res.ok) return;
+    const rows = res.data || [];
+    setOpen((o) => ({ chat, messages: before && o ? [...o.messages, ...rows] : rows, done: rows.length < 100 }));
+  }
+
+  return (
+    <div className="staff-block investigate">
+      <h4><Icon name="eye" size={16} /> {t('adm_invTitle')}</h4>
+      {chats === null ? (
+        <>
+          <p className="muted small">{t('adm_invHelp')}</p>
+          <button className="btn small" onClick={start}>{t('adm_invStart')}</button>
+        </>
+      ) : open ? (
+        <>
+          <button className="btn small" onClick={() => setOpen(null)}><Icon name="back" size={16} /> {t('adm_invBack')}</button>
+          <p className="small muted">{open.chat.members}</p>
+          <div className="inv-messages">
+            {[...open.messages].reverse().map((m) => (
+              <div key={m.id} className="inv-msg">
+                <span className="small"><strong>{m.sender_name || t('deletedUser')}</strong> <span className="muted">@{m.sender_username} · {new Date(m.created_at).toLocaleString()}</span></span>
+                {m.deleted_at && <em className="muted small"> {t('adm_invDeleted')}</em>}
+                {m.body && <p>{m.body}</p>}
+                {m.image_url && <a href={m.image_url} target="_blank" rel="noreferrer" className="small">{t('photo')}</a>}
+                {m.audio_url && <audio controls preload="none" src={m.audio_url} />}
+              </div>
+            ))}
+          </div>
+          {!open.done && <button className="btn small" onClick={() => read(open.chat, open.messages[open.messages.length - 1].id)}>{t('adm_invOlder')}</button>}
+        </>
+      ) : chats.length === 0 ? (
+        <p className="muted small">{t('adm_invNone')}</p>
+      ) : (
+        chats.map((c) => (
+          <button key={c.chat_id} className="admin-post inv-chat" onClick={() => read(c)}>
+            <span className="grow">
+              <span className="clamp2">{c.kind === 'group' ? c.name || t('group') : c.members}</span>
+              <span className="muted small">{t('adm_invCount', { n: c.message_count })} · {t.ago(c.last_message_at)}</span>
+            </span>
+          </button>
+        ))
+      )}
+    </div>
   );
 }
