@@ -127,7 +127,8 @@ export function useVoiceRecorder() {
   async function start() {
     const stream = await navigator.mediaDevices.getUserMedia({ audio: true });
     const type = ['audio/webm;codecs=opus', 'audio/webm', 'audio/mp4', 'audio/ogg'].find((x) => window.MediaRecorder?.isTypeSupported?.(x));
-    const r = new MediaRecorder(stream, type ? { mimeType: type } : undefined);
+    // 32 kbps is plenty for a voice: small files that upload fast on mobile data.
+    const r = new MediaRecorder(stream, { ...(type ? { mimeType: type } : {}), audioBitsPerSecond: 32000 });
     const chunks = [];
     r.ondataavailable = (e) => e.data.size && chunks.push(e.data);
     r.start();
