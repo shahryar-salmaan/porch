@@ -57,6 +57,7 @@ object Errors {
         return when {
             code == "23505" -> "That's already done."
             raw.contains("latest database update") -> "This needs the latest Porch update on the server. Please try again later."
+            raw.contains("comment_reactions") -> "Reacting to comments needs the latest Porch update on the server."
             raw.contains("set_group_photo") ->
                 "This needs the latest Porch update on the server. Please try again later."
             raw.contains("bad_photo") -> "That photo couldn't be used. Please pick another."
