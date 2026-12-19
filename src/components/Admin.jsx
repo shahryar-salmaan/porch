@@ -134,10 +134,12 @@ function Overview({ go, counts, openPerson }) {
   const { version, can } = useApp();
   const [s, setS] = useState(null);
   const [days, setDays] = useState(null);
+  const [usage, setUsage] = useState([]);
   const [recent, setRecent] = useState([]);
   useEffect(() => {
     rpc('admin_overview').then((r) => r.ok && setS(r.data));
     supabase.rpc('admin_activity', { p_days: 14 }).then(({ data, error }) => setDays(error ? [] : data));
+    supabase.rpc('admin_usage', { p_days: 14 }).then(({ data, error }) => setUsage(error ? [] : data || []));
     if (can('users.view')) supabase.rpc('admin_users', { p_query: '', p_filter: 'people', p_limit: 6, p_offset: 0 }).then(({ data }) => setRecent(data || []));
   }, [version, can]);
   if (!s) return <p className="muted center">{t('loading')}</p>;
@@ -189,6 +191,9 @@ function Overview({ go, counts, openPerson }) {
           <BarChart title={t('adm_chart_posts')} rows={days} field="posts" />
           <BarChart title={t('adm_chart_comments')} rows={days} field="comments" />
           <BarChart title={t('adm_chart_messages')} rows={days} field="messages" />
+          {usage.length > 0 && <BarChart title={t('adm_chart_active')} rows={usage} field="active" />}
+          {usage.length > 0 && <BarChart title={t('adm_chart_minutes')} rows={usage} field="avg_minutes" />}
+          {usage.length > 0 && <BarChart title={t('adm_chart_seen')} rows={usage} field="posts_seen" />}
         </div>
       )}
       {recent.length > 0 && (

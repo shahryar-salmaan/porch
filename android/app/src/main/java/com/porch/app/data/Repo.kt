@@ -660,6 +660,9 @@ object Repo {
     suspend fun removeFriend(other: String): String = rpcText("remove_friend", buildJsonObject { put("p_other", other) })
     suspend fun friendLists(): List<FriendRow> = rpcList("friend_lists")
 
+    /** Posts seen in the feed and time spent there (see PostViews). */
+    suspend fun recordPostViews(params: JsonObject) { db.rpc("record_post_views", params) }
+
     /** People you may know (database update 026). */
     suspend fun peopleSuggestions(): List<Suggestion> =
         rpcList("people_suggestions", buildJsonObject { put("p_limit", 30) })

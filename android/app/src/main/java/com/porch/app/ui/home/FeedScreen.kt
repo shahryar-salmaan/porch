@@ -93,6 +93,8 @@ import androidx.compose.material3.TopAppBar
 import androidx.compose.material3.pulltorefresh.PullToRefreshBox
 import androidx.compose.runtime.mutableStateMapOf
 import androidx.compose.runtime.Composable
+import androidx.compose.runtime.DisposableEffect
+import androidx.compose.runtime.snapshotFlow
 import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.collectAsState
 import androidx.compose.runtime.derivedStateOf
@@ -242,6 +244,46 @@ class PostListModel(
     }
 }
 
+/** Tells [com.porch.app.data.PostViews] which posts are at least half on screen while the app is open. */
+@Composable
+private fun TrackPostViews(state: LazyListState) {
+    val owner = androidx.lifecycle.compose.LocalLifecycleOwner.current
+    var resumed by remember { mutableStateOf(owner.lifecycle.currentState.isAtLeast(androidx.lifecycle.Lifecycle.State.RESUMED)) }
+    DisposableEffect(owner) {
+        val obs = androidx.lifecycle.LifecycleEventObserver { _, e ->
+            when (e) {
+                androidx.lifecycle.Lifecycle.Event.ON_RESUME -> { resumed = true; com.porch.app.data.PostViews.resetClock() }
+                androidx.lifecycle.Lifecycle.Event.ON_PAUSE -> {
+                    resumed = false
+                    com.porch.app.data.PostViews.pause()
+                    kotlinx.coroutines.CoroutineScope(kotlinx.coroutines.Dispatchers.IO).launch { com.porch.app.data.PostViews.flush(feedOpen = true) }
+                }
+                else -> Unit
+            }
+        }
+        owner.lifecycle.addObserver(obs)
+        onDispose { owner.lifecycle.removeObserver(obs); com.porch.app.data.PostViews.pause() }
+    }
+    LaunchedEffect(state, resumed) {
+        if (!resumed) return@LaunchedEffect
+        snapshotFlow {
+            val info = state.layoutInfo
+            val view = info.viewportEndOffset - info.viewportStartOffset
+            info.visibleItemsInfo.mapNotNull { item ->
+                val id = when (val k = item.key) { is Long -> k; is String -> k.removePrefix("r").toLongOrNull(); else -> null } ?: return@mapNotNull null
+                val seen = minOf(item.offset + item.size, info.viewportEndOffset) - maxOf(item.offset, info.viewportStartOffset)
+                if (seen * 2 >= item.size || seen * 2 >= view) id else null
+            }.toSet()
+        }.collect { com.porch.app.data.PostViews.update(it) }
+    }
+    LaunchedEffect(resumed) {
+        while (resumed) {
+            kotlinx.coroutines.delay(10_000)
+            com.porch.app.data.PostViews.flush(feedOpen = true)
+        }
+    }
+}
+
 /** Shows posts with pull-to-refresh, loading more near the end. */
 @Composable
 fun PostList(
@@ -256,6 +298,7 @@ fun PostList(
 ) {
     val nearEnd by remember { derivedStateOf { state.layoutInfo.visibleItemsInfo.lastOrNull()?.index ?: 0 >= state.layoutInfo.totalItemsCount - 4 } }
     LaunchedEffect(nearEnd) { if (nearEnd) model.more() }
+    TrackPostViews(state)
     PullToRefreshBox(isRefreshing = model.refreshing, onRefresh = { model.refresh(pull = true) }, modifier = Modifier.fillMaxSize()) {
         LazyColumn(state = state, contentPadding = PaddingValues(bottom = 96.dp), modifier = Modifier.fillMaxSize()) {
             item { header() }

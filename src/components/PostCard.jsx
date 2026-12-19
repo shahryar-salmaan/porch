@@ -14,6 +14,7 @@ import { useReactionSet, toKind } from '../lib/reactions.js';
 import { EmojiPicker } from './EmojiPicker.jsx';
 import { rememberShape, shapeOf } from '../lib/photoShapes.js';
 import { Emoji } from '../lib/emoji.jsx';
+import { watchPost } from '../lib/views.js';
 
 export default function PostCard({ post, badges, onChanged, startOpen = false, repostedBy = null, canModerate = false, group = null, canFollow = false, onFollowed }) {
   const { me, can } = useApp();
@@ -36,6 +37,8 @@ export default function PostCard({ post, badges, onChanged, startOpen = false, r
   useEffect(() => { setLocal(null); }, [post.likeCount, post.myReaction]);
   const [following, setFollowing] = useState(false);
   const holdTimer = useRef(null);
+  const cardRef = useRef(null);
+  useEffect(() => watchPost(cardRef.current, post.id), [post.id]);
 
   const menuRef = useDismiss(menu, useCallback(() => setMenu(false), []));
   const repostRef = useDismiss(repostMenu, useCallback(() => setRepostMenu(false), []));
@@ -182,7 +185,7 @@ export default function PostCard({ post, badges, onChanged, startOpen = false, r
   }
 
   return (
-    <article className="card post">
+    <article className="card post" ref={cardRef}>
       {repostedBy && (
         <div className="repost-line">
           <Icon name="repost" size={14} /> {repostedBy.id === me.id ? t('youReposted') : t('nameReposted', { name: repostedBy.display_name })}

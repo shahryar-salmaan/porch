@@ -891,6 +891,7 @@ const en = {
   adm_overviewSub: 'How Porch is doing, and what is waiting for you.',
   adm_wait_reports: 'Open reports', adm_wait_verification: 'Verification requests', adm_wait_bots: 'Bot requests',
   adm_chart_signups: 'New accounts', adm_chart_posts: 'Posts', adm_chart_comments: 'Comments', adm_chart_messages: 'Chat messages',
+  adm_chart_active: 'People using the feed', adm_chart_minutes: 'Minutes in the feed (per person)', adm_chart_seen: 'Posts seen',
   adm_last14: 'last 14 days', adm_showTable: 'Show as a table', today: 'Today', close: 'Close',
   adm_newest: 'Newest people',
   adm_usersSub: 'Tap someone to see everything about them and what you can do.',

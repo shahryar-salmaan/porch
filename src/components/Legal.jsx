@@ -112,6 +112,7 @@ export function Privacy({ signedIn }) {
         <li><strong>Profile:</strong> name, @username, photo, cover, bio, and any details you add (school, work, city…).</li>
         <li><strong>What you share:</strong> posts, comments, reactions, stories, chats, photos and voice messages.</li>
         <li><strong>Activity you turn on:</strong> online status and "what you're doing" only if you switch them on in Settings.</li>
+        <li><strong>Feed use:</strong> which posts appeared on your screen and for how long, and how many minutes a day you spend in the feed. We use this only to choose what "For you" shows (for example, to move posts you've already seen down) and as totals for running {app}. No one else can see your list.</li>
         <li><strong>Technical:</strong> a notification token for your phone, the app version, and basic logs needed to keep the service secure.</li>
       </ul>
       <p>We do not collect your contacts, location, screen contents or microphone in the background, and we don't sell your data or use it for advertising.</p>
