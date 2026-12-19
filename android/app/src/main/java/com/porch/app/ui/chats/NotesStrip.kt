@@ -52,20 +52,25 @@ private const val NOTE_MAX = 60
 
 /**
  * The row at the top of Chats, like the website: your note, then friends' notes,
- * then people from your chats who are around right now.
+ * then friends who are around right now. Nobody else, even with a note for "everyone".
  */
 @Composable
 fun NotesStrip(me: Profile, chats: List<ChatSummary>, active: Map<String, String>, reload: Int, onOpenChat: (String) -> Unit) {
     var notes by remember { mutableStateOf<List<Note>>(emptyList()) }
     var tick by remember { mutableStateOf(0) }
-    LaunchedEffect(reload, tick) { runCatching { Repo.notes() }.onSuccess { notes = it } }
+    var friends by remember { mutableStateOf<Set<String>?>(null) }
+    LaunchedEffect(reload, tick) {
+        runCatching { Repo.friendLists() }.onSuccess { list -> friends = list.filter { it.relation == "friends" }.map { it.id }.toSet() }
+        runCatching { Repo.notes() }.onSuccess { notes = it }
+    }
     var editing by remember { mutableStateOf(false) }
     var viewing by remember { mutableStateOf<Note?>(null) }
 
     val mine = notes.firstOrNull { it.profileId == me.id }
-    val others = notes.filter { it.profileId != me.id && it.profile != null }
+    val isFriend = { id: String? -> id != null && friends?.contains(id) == true }
+    val others = notes.filter { it.profileId != me.id && it.profile != null && isFriend(it.profileId) }
     val noted = others.map { it.profileId }.toSet()
-    val awake = chats.filter { it.kind == "direct" && it.otherId !in noted && active[it.otherId].let { s -> s == "online" || s == "playing" } }
+    val awake = chats.filter { it.kind == "direct" && isFriend(it.otherId) && it.otherId !in noted && active[it.otherId].let { s -> s == "online" || s == "playing" } }
 
     LazyRow(
         contentPadding = PaddingValues(horizontal = Space.md, vertical = Space.xs),
