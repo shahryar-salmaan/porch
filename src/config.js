@@ -12,7 +12,7 @@ export const APP = {
 // This list only sets each one's icon; names are in i18n.jsx (b_<badge>).
 export const BADGES = {
   founder: 'crown',
-  early_member: 'sprout',
+  early_supporter: 'sprout',
   bot_developer: 'bot',
 };
 
