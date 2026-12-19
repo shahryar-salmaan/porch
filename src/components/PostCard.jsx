@@ -13,6 +13,7 @@ import { AUDIENCES, audienceIcon, loadPost, reactionEmoji, reactionLabel, startQ
 import { useReactionSet, toKind } from '../lib/reactions.js';
 import { EmojiPicker } from './EmojiPicker.jsx';
 import { rememberShape, shapeOf } from '../lib/photoShapes.js';
+import { Emoji } from '../lib/emoji.jsx';
 
 export default function PostCard({ post, badges, onChanged, startOpen = false, repostedBy = null, canModerate = false, group = null, canFollow = false, onFollowed }) {
   const { me, can } = useApp();
@@ -239,7 +240,7 @@ export default function PostCard({ post, badges, onChanged, startOpen = false, r
               <img className="post-img" src={post.image_url} alt="" loading="lazy" draggable="false"
                 style={{ aspectRatio: Math.min(2.4, Math.max(0.8, shapeOf(post.image_url) || 1.33)) }}
                 onLoad={(e) => { const { naturalWidth: w, naturalHeight: h } = e.currentTarget; if (w && h) { rememberShape(post.image_url, w / h); e.currentTarget.style.aspectRatio = String(Math.min(2.4, Math.max(0.8, w / h))); } }} />
-              {burst > 0 && <span key={burst} className="big-heart" aria-hidden="true">{quick.kind === 'love' ? <Icon name="heartFilled" size={88} /> : <span className="big-emoji">{quick.emoji}</span>}</span>}
+              {burst > 0 && <span key={burst} className="big-heart" aria-hidden="true">{quick.kind === 'love' ? <Icon name="heartFilled" size={88} /> : <span className="big-emoji"><Emoji e={quick.emoji} /></span>}</span>}
             </div>
           )}
           {post.quoteOf && <QuotedPost id={post.quoteOf} />}
@@ -248,7 +249,7 @@ export default function PostCard({ post, badges, onChanged, startOpen = false, r
               {picker && (
                 <div className="react-picker" role="menu">
                   {reactSet.map(({ kind: k, emoji: e }) => (
-                    <button key={k} className={reaction === k ? 'on' : ''} title={reactionLabel(t, k)} aria-label={reactionLabel(t, k)} onClick={() => react(k)}>{e}</button>
+                    <button key={k} className={reaction === k ? 'on' : ''} title={reactionLabel(t, k)} aria-label={reactionLabel(t, k)} onClick={() => react(k)}><Emoji e={e} /></button>
                   ))}
                   <button type="button" className="rx-more" title={t('ep_more')} aria-label={t('ep_more')} onClick={() => { setPicker(false); setAllEmojis(true); }}><Icon name="plus" size={16} /></button>
                 </div>
@@ -265,9 +266,9 @@ export default function PostCard({ post, badges, onChanged, startOpen = false, r
                 onContextMenu={(e) => e.preventDefault()}
                 aria-label={reactionLabel(t, reaction || quick.kind)}
               >
-                {reaction && reaction !== 'love' ? <span className="r-emoji">{reactionEmoji(reaction)}</span>
+                {reaction && reaction !== 'love' ? <span className="r-emoji"><Emoji e={reactionEmoji(reaction)} /></span>
                   : reaction || quick.kind === 'love' ? <Icon name={reaction ? 'heartFilled' : 'heart'} size={20} />
-                  : <span className="r-emoji idle">{quick.emoji}</span>}
+                  : <span className="r-emoji idle"><Emoji e={quick.emoji} /></span>}
               </button>
               {/* the count sits right next to the heart, as in the app */}
               {likeCount > 0 && (
@@ -304,7 +305,7 @@ export default function PostCard({ post, badges, onChanged, startOpen = false, r
             {/* other reactions (haha, wow…) as small emojis at the far right */}
             {likeCount > 0 && top.some((k) => k !== 'love') && (
               <button className="reaction-others" onClick={() => setWhoReacted(true)} aria-label={t('whoReacted')}>
-                {top.filter((k) => k !== 'love').map((k) => <span key={k}>{reactionEmoji(k)}</span>)}
+                {top.filter((k) => k !== 'love').map((k) => <span key={k}><Emoji e={reactionEmoji(k)} /></span>)}
               </button>
             )}
           </div>
@@ -384,7 +385,7 @@ function ReactionsList({ postId, onClose }) {
         <div className="segmented small-seg">
           <button className={tab === 'all' ? 'on' : ''} onClick={() => setTab('all')}>{t('allWord')} {rows?.length || ''}</button>
           {kinds.map((k) => (
-            <button key={k} className={tab === k ? 'on' : ''} onClick={() => setTab(k)}>{reactionEmoji(k)} {rows.filter((r) => r.kind === k).length}</button>
+            <button key={k} className={tab === k ? 'on' : ''} onClick={() => setTab(k)}><Emoji e={reactionEmoji(k)} /> {rows.filter((r) => r.kind === k).length}</button>
           ))}
         </div>
         {!rows && <p className="muted center">{t('loading')}</p>}
@@ -392,7 +393,7 @@ function ReactionsList({ postId, onClose }) {
           <a key={r.profile_id} className="person" href={`#/u/${encodeURIComponent(r.username)}`} onClick={onClose}>
             <span className="avatar-react">
               <Avatar profile={{ id: r.profile_id, display_name: r.display_name, avatar_url: r.avatar_url }} size={36} />
-              <span className="mini-react">{reactionEmoji(r.kind)}</span>
+              <span className="mini-react"><Emoji e={reactionEmoji(r.kind)} /></span>
             </span>
             <span className="grow"><strong>{r.display_name}</strong> <NameBadges profile={r} /><span className="muted small"> @{r.username}</span></span>
           </a>
@@ -648,7 +649,7 @@ function CommentRow({ c, isReply, badges, reactions, canDelete, onReact, onReply
               {pick && (
                 <span className="react-picker comment-picker" role="menu">
                   {reactSet.map(({ kind: k, emoji: e }) => (
-                    <button key={k} type="button" className={mine === k ? 'on' : ''} title={reactionLabel(t, k)} aria-label={reactionLabel(t, k)} onClick={() => { setPick(false); onReact(k); }}>{e}</button>
+                    <button key={k} type="button" className={mine === k ? 'on' : ''} title={reactionLabel(t, k)} aria-label={reactionLabel(t, k)} onClick={() => { setPick(false); onReact(k); }}><Emoji e={e} /></button>
                   ))}
                   <button type="button" className="rx-more" title={t('ep_more')} aria-label={t('ep_more')} onClick={() => { setPick(false); setAllEmojis(true); }}><Icon name="plus" size={14} /></button>
                 </span>
@@ -675,7 +676,7 @@ function CommentRow({ c, isReply, badges, reactions, canDelete, onReact, onReply
             {c.author_id === me.id && <button type="button" className="link-btn muted" onClick={onEdit}>{t('edit')}</button>}
             {reactions.length > 0 && (
               <span className="comment-react-sum" title={top.map((k) => reactionLabel(t, k)).join(', ')}>
-                {top.map((k) => reactionEmoji(k)).join('')} {reactions.length}
+                {top.map((k) => <Emoji key={k} e={reactionEmoji(k)} />)} {reactions.length}
               </span>
             )}
           </div>

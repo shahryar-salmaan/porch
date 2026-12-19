@@ -16,6 +16,9 @@ import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.text.TextStyle
 import androidx.compose.ui.text.font.FontWeight
+import com.porch.app.R
+import androidx.compose.ui.text.font.Font
+import androidx.compose.ui.text.font.FontFamily
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
 
@@ -104,17 +107,35 @@ private val PorchShapes = Shapes(
     extraLarge = RoundedCornerShape(32.dp),
 )
 
-// The system font, with a clear size scale. Headlines are a little bolder,
-// which suits Material 3 Expressive.
+// Inter: the open font closest to the iPhone's San Francisco (Apple's own font can't be
+// used outside Apple devices). Bangla and emoji fall back to the phone's fonts.
+// Spacing is a little tighter, like iOS. Headlines are a little bolder.
+val Inter = FontFamily(
+    Font(R.font.inter_regular, FontWeight.Normal),
+    Font(R.font.inter_medium, FontWeight.Medium),
+    Font(R.font.inter_semibold, FontWeight.SemiBold),
+    Font(R.font.inter_bold, FontWeight.Bold),
+    Font(R.font.inter_extrabold, FontWeight.ExtraBold),
+    Font(R.font.inter_black, FontWeight.Black),
+)
 private val base = Typography()
-private val PorchType = base.copy(
-    headlineLarge = base.headlineLarge.copy(fontWeight = FontWeight.Bold, letterSpacing = (-0.5).sp),
-    headlineMedium = base.headlineMedium.copy(fontWeight = FontWeight.SemiBold),
-    headlineSmall = base.headlineSmall.copy(fontWeight = FontWeight.SemiBold),
-    titleLarge = base.titleLarge.copy(fontWeight = FontWeight.Bold, letterSpacing = (-0.3).sp),
-    titleMedium = base.titleMedium.copy(fontWeight = FontWeight.SemiBold),
-    bodyLarge = TextStyle(fontSize = 15.sp, lineHeight = 21.sp),
-    bodyMedium = TextStyle(fontSize = 14.sp, lineHeight = 20.sp),
+private fun TextStyle.inter(spacing: Double) = copy(fontFamily = Inter, letterSpacing = spacing.sp)
+private val PorchType = Typography(
+    displayLarge = base.displayLarge.inter(-1.0),
+    displayMedium = base.displayMedium.inter(-0.8),
+    displaySmall = base.displaySmall.inter(-0.6),
+    headlineLarge = base.headlineLarge.copy(fontWeight = FontWeight.Bold).inter(-0.6),
+    headlineMedium = base.headlineMedium.copy(fontWeight = FontWeight.SemiBold).inter(-0.5),
+    headlineSmall = base.headlineSmall.copy(fontWeight = FontWeight.SemiBold).inter(-0.4),
+    titleLarge = base.titleLarge.copy(fontWeight = FontWeight.Bold).inter(-0.4),
+    titleMedium = base.titleMedium.copy(fontWeight = FontWeight.SemiBold).inter(-0.2),
+    titleSmall = base.titleSmall.inter(-0.1),
+    bodyLarge = TextStyle(fontSize = 15.sp, lineHeight = 21.sp).inter(-0.15),
+    bodyMedium = TextStyle(fontSize = 14.sp, lineHeight = 20.sp).inter(-0.1),
+    bodySmall = base.bodySmall.inter(0.0),
+    labelLarge = base.labelLarge.inter(-0.1),
+    labelMedium = base.labelMedium.inter(0.0),
+    labelSmall = base.labelSmall.inter(0.1),
 )
 
 @Composable

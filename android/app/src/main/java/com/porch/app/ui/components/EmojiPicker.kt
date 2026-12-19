@@ -172,6 +172,6 @@ private fun LazyGridScope.emojis(list: List<String>, selected: String?, onPick: 
                 .background(if (e == selected) MaterialTheme.colorScheme.surfaceContainerHighest else Color.Transparent)
                 .clickable { onPick(e) },
             contentAlignment = Alignment.Center,
-        ) { Text(e, fontSize = 28.sp) }
+        ) { Emoji(e, 34.dp) }
     }
 }

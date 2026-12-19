@@ -1,6 +1,30 @@
+import fs from 'node:fs';
+import path from 'node:path';
 import { defineConfig } from 'vite';
 import react from '@vitejs/plugin-react';
 
+// The smooth 3D emoji pictures (src/lib/emoji.jsx) come from an npm package: served from
+// there while developing, and copied into the built site as /emoji/ (not kept in git).
+const EMOJI = path.resolve('node_modules/@lobehub/fluent-emoji-3d/assets');
+function emojiAssets() {
+  return {
+    name: 'porch-emoji',
+    configureServer(server) {
+      server.middlewares.use('/emoji/', (req, res, next) => {
+        const file = path.join(EMOJI, path.basename(decodeURIComponent((req.url || '').split('?')[0])));
+        if (!file.endsWith('.webp') || !fs.existsSync(file)) return next();
+        res.setHeader('Content-Type', 'image/webp');
+        fs.createReadStream(file).pipe(res);
+      });
+    },
+    closeBundle() {
+      if (fs.existsSync(EMOJI)) fs.cpSync(EMOJI, path.resolve('dist/emoji'), { recursive: true });
+      // the licence notice for the emoji pictures and the font goes with them
+      if (fs.existsSync('THIRD_PARTY_NOTICES.md')) fs.copyFileSync('THIRD_PARTY_NOTICES.md', path.resolve('dist/emoji/NOTICE.txt'));
+    },
+  };
+}
+
 export default defineConfig({
-  plugins: [react()],
+  plugins: [react(), emojiAssets()],
 });

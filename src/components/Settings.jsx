@@ -9,6 +9,7 @@ import { AccountDetailsSection, AppearanceSection, DeveloperSection, DevicesSect
 import { ask, askText, showError, toast } from '../lib/feedback.jsx';
 import { APP } from '../config.js';
 import { DEFAULT_SET, EMOJI_CHOICES, MAX_SET, firstEmoji, saveReactionSet, useReactionSet } from '../lib/reactions.js';
+import { Emoji } from '../lib/emoji.jsx';
 
 
 const SECTIONS = ['account', 'profile', 'privacy', 'notifications', 'appearance', 'security', 'verification', 'activity', 'developer'];
@@ -198,7 +199,7 @@ function ReactionsSection() {
         {shown.map((e, i) => (
           <span key={e} className={`rx-slot ${i === 0 ? 'quick' : ''}`} role="listitem">
             <button type="button" className="rx-emoji" title={i === 0 ? t('rx_quick') : t('rx_makeQuick')}
-              onClick={() => i > 0 && setList([e, ...shown.filter((x) => x !== e)])}>{e}</button>
+              onClick={() => i > 0 && setList([e, ...shown.filter((x) => x !== e)])}><Emoji e={e} /></button>
             {i === 0 && <span className="rx-tag">{t('rx_quick')}</span>}
             {shown.length > 1 && (
               <button type="button" className="rx-remove" aria-label={t('remove')} onClick={() => toggle(e)}>×</button>
@@ -209,7 +210,7 @@ function ReactionsSection() {
       <p className="muted small">{t('rx_pickHint', { n: MAX_SET })}</p>
       <div className="rx-grid">
         {EMOJI_CHOICES.map((e) => (
-          <button key={e} type="button" className={shown.includes(e) ? 'on' : ''} aria-pressed={shown.includes(e)} onClick={() => toggle(e)}>{e}</button>
+          <button key={e} type="button" className={shown.includes(e) ? 'on' : ''} aria-pressed={shown.includes(e)} onClick={() => toggle(e)}><Emoji e={e} /></button>
         ))}
       </div>
       <form className="row" onSubmit={addTyped}>

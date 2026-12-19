@@ -273,7 +273,12 @@ fun MessageBubble(
                             onLongClick = { haptics.performHapticFeedback(HapticFeedbackType.LongPress); onLongPress() },
                         )) { com.porch.app.ui.components.SharedPostCard(sharedPost, onOpenPost) }
                     } else if (emojiOnly) {
-                        Text(m.body.trim(), fontSize = 40.sp, lineHeight = 48.sp, modifier = Modifier.clip(RoundedCornerShape(12.dp)).then(click).padding(2.dp))
+                        // one to three emoji, big like Messenger (fewer = bigger)
+                        val glyphs = remember(m.body) { com.porch.app.ui.components.EmojiImages.graphemes(m.body.trim()).filter { it.isNotBlank() } }
+                        val each = when (glyphs.size) { 1 -> 56.dp; 2 -> 46.dp; 3 -> 40.dp; else -> 32.dp }
+                        if (glyphs.size <= 8) Row(Modifier.clip(RoundedCornerShape(12.dp)).then(click).padding(2.dp)) {
+                            glyphs.forEach { com.porch.app.ui.components.Emoji(it, each) }
+                        } else Text(m.body.trim(), fontSize = 40.sp, lineHeight = 48.sp, modifier = Modifier.clip(RoundedCornerShape(12.dp)).then(click).padding(2.dp))
                     } else if (!deleted && m.imageUrl != null && m.body.isBlank() && m.audioUrl == null) {
                         // a photo alone: no bubble around it, just rounded corners
                         ChatPhoto(m.imageUrl, 300.dp,
@@ -282,22 +287,27 @@ fun MessageBubble(
                                 onLongClick = { haptics.performHapticFeedback(HapticFeedbackType.LongPress); onLongPress() },
                             ))
                     } else {
+                        val chatTheme = LocalChatTheme.current
+                        val themed = mine && !deleted && chatTheme != null
                         Surface(
                             color = when {
-                                deleted -> Color.Transparent
+                                deleted || themed -> Color.Transparent
                                 mine -> MaterialTheme.colorScheme.primary
                                 else -> MaterialTheme.colorScheme.surfaceContainerHigh
                             },
                             contentColor = when {
                                 deleted -> MaterialTheme.colorScheme.onSurfaceVariant
+                                themed -> Color.White
                                 mine -> MaterialTheme.colorScheme.onPrimary
                                 else -> MaterialTheme.colorScheme.onSurface
                             },
                             border = if (deleted) androidx.compose.foundation.BorderStroke(1.dp, MaterialTheme.colorScheme.outlineVariant) else null,
                             shape = shape,
-                            modifier = Modifier.clip(shape).then(click),
+                            modifier = Modifier.clip(shape)
+                                .then(if (themed) Modifier.background(chatTheme!!.brush) else Modifier)
+                                .then(click),
                         ) {
-                            Column(Modifier.padding(horizontal = 14.dp, vertical = 9.dp)) {
+                            Column(Modifier.padding(horizontal = 13.dp, vertical = 8.dp)) {
                                 if (deleted) {
                                     Text("Message deleted", style = MaterialTheme.typography.bodyMedium.copy(fontStyle = FontStyle.Italic))
                                 } else {
@@ -312,7 +322,10 @@ fun MessageBubble(
                                                 ))
                                     }
                                     m.audioUrl?.let { VoicePlayer(it, (m.audioMs ?: 0).toLong(), LocalContentColor.current, onLongPress = { haptics.performHapticFeedback(HapticFeedbackType.LongPress); onLongPress() }) }
-                                    if (m.body.isNotBlank()) RichText(m.body, onMention = onOpenProfile, style = MaterialTheme.typography.bodyLarge)
+                                    if (m.body.isNotBlank()) com.porch.app.ui.components.HugLines { onLayout ->
+                                        RichText(m.body, onMention = onOpenProfile, onTextLayout = onLayout,
+                                            style = MaterialTheme.typography.bodyLarge.copy(fontSize = 16.sp, lineHeight = 21.sp))
+                                    }
                                 }
                             }
                         }
@@ -409,7 +422,7 @@ private fun ReactionChip(list: List<MessageReaction>, onClick: () -> Unit) {
         verticalAlignment = Alignment.CenterVertically,
     ) {
         list.groupBy { it.emoji }.toList().sortedByDescending { it.second.size }.take(3)
-            .forEach { (e, _) -> Text(reactionEmoji(e), fontSize = 12.sp) }
+            .forEach { (e, _) -> com.porch.app.ui.components.Emoji(reactionEmoji(e), 16.dp) }
         if (list.size > 1) Text(" ${list.size}", style = MaterialTheme.typography.labelSmall)
     }
 }
@@ -452,7 +465,7 @@ fun MessageSheet(
                             .clickable { close { onReact(key) } }
                             .semantics { this.contentDescription = com.porch.app.data.reactionName(key) },
                         contentAlignment = Alignment.Center,
-                    ) { Text(emoji, fontSize = (cell.value * 0.54f).sp) }
+                    ) { com.porch.app.ui.components.Emoji(emoji, cell * 0.66f) }
                 }
                 Box(
                     Modifier.size(cell).padding(cell * 0.1f).clip(CircleShape)

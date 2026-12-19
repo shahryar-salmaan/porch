@@ -1,0 +1,144 @@
+package com.porch.app.ui.components
+
+import android.content.Context
+import androidx.compose.foundation.layout.Box
+import androidx.compose.foundation.layout.fillMaxSize
+import androidx.compose.foundation.layout.size
+import androidx.compose.foundation.text.InlineTextContent
+import androidx.compose.foundation.text.appendInlineContent
+import androidx.compose.material3.LocalTextStyle
+import androidx.compose.material3.Text
+import androidx.compose.runtime.Composable
+import androidx.compose.runtime.getValue
+import androidx.compose.runtime.mutableStateOf
+import androidx.compose.runtime.remember
+import androidx.compose.runtime.setValue
+import androidx.compose.ui.Alignment
+import androidx.compose.ui.Modifier
+import androidx.compose.ui.platform.LocalContext
+import androidx.compose.ui.platform.LocalDensity
+import androidx.compose.ui.text.AnnotatedString
+import androidx.compose.ui.text.Placeholder
+import androidx.compose.ui.text.PlaceholderVerticalAlign
+import androidx.compose.ui.text.buildAnnotatedString
+import androidx.compose.ui.unit.Dp
+import androidx.compose.ui.unit.em
+import androidx.compose.ui.unit.sp
+import coil3.compose.AsyncImage
+import com.porch.app.BuildConfig
+
+/**
+ * Emoji drawn as smooth 3D pictures (Microsoft Fluent Emoji, free to use), the same as on
+ * the website, instead of the phone's own emoji font. The pictures come from the website
+ * (/emoji/…) and are kept on the phone after the first time. An emoji with no picture,
+ * or with no internet yet, shows the phone's own emoji.
+ */
+object EmojiImages {
+    @Volatile private var names: Set<String>? = null
+
+    private fun names(context: Context): Set<String> = names ?: synchronized(this) {
+        names ?: runCatching {
+            context.applicationContext.assets.open("emoji_names.txt").bufferedReader().readLines().filter { it.isNotBlank() }.toHashSet()
+        }.getOrDefault(emptySet()).also { names = it }
+    }
+
+    private fun pictographic(cp: Int) = cp in 0x1F000..0x1FAFF || cp in 0x2600..0x27BF || cp in 0x2300..0x23FF ||
+        cp in 0x2B00..0x2BFF || cp == 0x20E3 || cp == 0x00A9 || cp == 0x00AE || cp in 0x2100..0x21FF || cp in 0x2900..0x297F ||
+        cp == 0x3030 || cp == 0x303D || cp == 0x3297 || cp == 0x3299
+
+    /** The picture's name for one emoji ("1f600", "2764-fe0f"…), or null if there's none. */
+    fun code(context: Context, g: String): String? {
+        val cps = g.codePoints().toArray()
+        if (cps.none { pictographic(it) }) return null
+        val set = names(context)
+        val parts = cps.map { Integer.toHexString(it).padStart(4, '0') }
+        val full = parts.joinToString("-")
+        if (full in set) return full
+        val bare = parts.filter { it != "fe0f" }
+        if (bare.joinToString("-") in set) return bare.joinToString("-")
+        val withVs = (listOf(bare.first(), "fe0f") + bare.drop(1)).joinToString("-")
+        return withVs.takeIf { it in set }
+    }
+
+    fun url(code: String) = "${BuildConfig.SITE_URL.trimEnd('/')}/emoji/$code.webp"
+
+    /** Splits text into characters as people see them (an emoji with skin tone counts as one). */
+    fun graphemes(text: String): List<String> {
+        val it = android.icu.text.BreakIterator.getCharacterInstance()
+        it.setText(text)
+        val out = ArrayList<String>()
+        var start = it.first()
+        var end = it.next()
+        while (end != android.icu.text.BreakIterator.DONE) { out.add(text.substring(start, end)); start = end; end = it.next() }
+        return out
+    }
+
+    /** True if the text might hold an emoji (a quick check before the real work). */
+    fun mayHave(text: String): Boolean {
+        var i = 0
+        while (i < text.length) {
+            val cp = text.codePointAt(i)
+            if (pictographic(cp)) return true
+            i += Character.charCount(cp)
+        }
+        return false
+    }
+}
+
+/** One emoji as a picture, [size] across. */
+@Composable
+fun Emoji(e: String, size: Dp, modifier: Modifier = Modifier) {
+    val context = LocalContext.current
+    val code = remember(e) { EmojiImages.code(context, e) }
+    var failed by remember(e) { mutableStateOf(false) }
+    if (code == null || failed) {
+        val px = with(LocalDensity.current) { (size * 0.82f).toSp() }
+        Box(modifier.size(size), contentAlignment = Alignment.Center) { Text(e, fontSize = px, lineHeight = px) }
+    } else {
+        AsyncImage(EmojiImages.url(code), e, modifier.size(size), onError = { failed = true })
+    }
+}
+
+/**
+ * Puts emoji pictures into text: gives the text with each emoji marked, and what to draw
+ * for each mark. Links and styles in the text are kept.
+ */
+@Composable
+fun rememberEmojiText(text: AnnotatedString): Pair<AnnotatedString, Map<String, InlineTextContent>> {
+    val context = LocalContext.current
+    return remember(text) {
+        if (!EmojiImages.mayHave(text.text)) return@remember text to emptyMap()
+        val codes = HashMap<String, String>()   // inline id -> the emoji
+        val out = buildAnnotatedString {
+            var pos = 0
+            for (g in EmojiImages.graphemes(text.text)) {
+                val code = EmojiImages.code(context, g)
+                if (code == null) append(text.subSequence(pos, pos + g.length))
+                else { codes[code] = g; appendInlineContent(code, g) }
+                pos += g.length
+            }
+        }
+        if (codes.isEmpty()) return@remember text to emptyMap()
+        out to codes.mapValues { (code, g) ->
+            InlineTextContent(Placeholder(1.25.em, 1.25.em, PlaceholderVerticalAlign.TextCenter)) {
+                var failed by remember { mutableStateOf(false) }
+                if (failed) Box(Modifier.fillMaxSize(), contentAlignment = Alignment.Center) { Text(g) }
+                else AsyncImage(EmojiImages.url(code), g, Modifier.fillMaxSize(), onError = { failed = true })
+            }
+        }
+    }
+}
+
+/** Plain text with its emoji drawn as pictures. */
+@Composable
+fun EmojiText(
+    text: String,
+    modifier: Modifier = Modifier,
+    style: androidx.compose.ui.text.TextStyle = LocalTextStyle.current,
+    color: androidx.compose.ui.graphics.Color = androidx.compose.ui.graphics.Color.Unspecified,
+    maxLines: Int = Int.MAX_VALUE,
+) {
+    val (t, inline) = rememberEmojiText(AnnotatedString(text))
+    Text(t, modifier, color = color, style = style, maxLines = maxLines, inlineContent = inline,
+        overflow = androidx.compose.ui.text.style.TextOverflow.Ellipsis)
+}

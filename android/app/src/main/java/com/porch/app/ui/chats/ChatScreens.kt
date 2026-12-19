@@ -2,6 +2,12 @@ package com.porch.app.ui.chats
 
 import androidx.compose.material.icons.filled.KeyboardArrowDown
 import androidx.compose.runtime.derivedStateOf
+import androidx.compose.ui.semantics.role
+import androidx.compose.runtime.CompositionLocalProvider
+import androidx.compose.material3.IconButtonDefaults
+import androidx.compose.ui.input.pointer.pointerInput
+import androidx.compose.foundation.gestures.detectTapGestures
+import androidx.compose.ui.graphics.graphicsLayer
 import androidx.compose.foundation.layout.isImeVisible
 import androidx.compose.material.icons.filled.Check
 import androidx.compose.animation.togetherWith
@@ -409,6 +415,8 @@ fun ChatScreen(chatId: String, onBack: () -> Unit, onOpenProfile: (String) -> Un
     var recording by remember { mutableStateOf(false) }
     var recordMs by remember { mutableStateOf(0L) }
     var nicknames by remember { mutableStateOf(false) }
+    var customize by remember { mutableStateOf(false) }
+    var pickQuick by remember { mutableStateOf(false) }
     var muteDialog by remember { mutableStateOf(false) }
     var deleteChat by remember { mutableStateOf(false) }
     LaunchedEffect(recording) { while (recording) { recordMs = System.currentTimeMillis() - recorder.startedAt; delay(250) } }
@@ -446,6 +454,7 @@ fun ChatScreen(chatId: String, onBack: () -> Unit, onOpenProfile: (String) -> Un
     val verified = if (kind == "group") null else other?.profile?.verified ?: preview?.verified
     val isBot = other?.profile?.isBot ?: preview?.isBot ?: false
     val amAdmin = byId[me.id]?.role == "admin"
+    val chatAccent = ChatStyle.of(info?.theme)?.accent
 
     // Adds new messages and changes edited ones. Unchanged ones are left alone, so the
     // list isn't redrawn for nothing (a refresh that finds nothing new changes nothing).
@@ -534,7 +543,11 @@ fun ChatScreen(chatId: String, onBack: () -> Unit, onOpenProfile: (String) -> Un
                 val newer = async { Repo.messagesAfter(chatId, last) }
                 val recent = async { Repo.messages(chatId) }
                 recent.await() to newer.await()
-            }.onSuccess { (recent, newer) -> merge(recent); merge(newer) }
+            }.onSuccess { (recent, newer) ->
+                merge(recent); merge(newer)
+                // a grey line may say the theme or quick reaction changed: pick it up
+                if (newer.any { it.kind == "system" }) attempt { Repo.chatInfo(chatId) }.onSuccess { i -> if (i != null) info = i }
+            }
             mem.await().onSuccess { members = it }
         }
         markRead()
@@ -713,7 +726,7 @@ fun ChatScreen(chatId: String, onBack: () -> Unit, onOpenProfile: (String) -> Un
                                 topMenu = false
                                 scope.launch { attempt { Repo.unmuteChat(chatId, me.id) }.onSuccess { members = Repo.chatMembers(chatId) } }
                             }) else DropdownMenuItem(text = { Text("Mute") }, onClick = { topMenu = false; muteDialog = true })
-                            DropdownMenuItem(text = { Text("Nicknames") }, onClick = { topMenu = false; nicknames = true })
+                            DropdownMenuItem(text = { Text("Customize chat") }, onClick = { topMenu = false; customize = true })
                             DropdownMenuItem(text = { Text("Delete conversation") }, onClick = { topMenu = false; deleteChat = true })
                             if (info?.kind == "group") {
                                 DropdownMenuItem(text = { Text("Members") }, onClick = { topMenu = false; showMembers = true })
@@ -773,6 +786,7 @@ fun ChatScreen(chatId: String, onBack: () -> Unit, onOpenProfile: (String) -> Un
                                     val first = timeLine || !sameGroup(prev, m)
                                     val lastInGroup = !sameGroup(m, next) || (next != null && needsTimeLine(m, next))
                                     val sender = byId[m.senderId]?.profile
+                                    CompositionLocalProvider(LocalChatTheme provides ChatStyle.of(info?.theme)) {
                                     MessageBubble(
                                         m, mine, first = first, last = lastInGroup,
                                         senderName = if (info?.kind == "group") nameOf(m.senderId) ?: "Someone" else null,
@@ -796,6 +810,7 @@ fun ChatScreen(chatId: String, onBack: () -> Unit, onOpenProfile: (String) -> Un
                                         onOpenSender = { sender?.let { onOpenProfile(it.username) } },
                                         onOpenProfile = onOpenProfile,
                                     )
+                                    }
                                     seenAt[m.id]?.let { readers -> SeenBy(readers) { nameOf(it) } }
                                 }
                             }
@@ -866,12 +881,21 @@ fun ChatScreen(chatId: String, onBack: () -> Unit, onOpenProfile: (String) -> Un
                             },
                             label = "send",
                         ) { record ->
-                            if (record) IconButton(onClick = {
-                                if (androidx.core.content.ContextCompat.checkSelfPermission(context, android.Manifest.permission.RECORD_AUDIO) ==
-                                    android.content.pm.PackageManager.PERMISSION_GRANTED) startRecording()
-                                else micPermission.launch(android.Manifest.permission.RECORD_AUDIO)
-                            }) { Icon(Icons.Outlined.Mic, "Record a voice message", tint = MaterialTheme.colorScheme.onSurface) }
-                            else FilledIconButton(onClick = { send() }, enabled = !sending && (text.text.isNotBlank() || photo != null)) {
+                            if (record) Row(verticalAlignment = Alignment.CenterVertically) {
+                                IconButton(onClick = {
+                                    if (androidx.core.content.ContextCompat.checkSelfPermission(context, android.Manifest.permission.RECORD_AUDIO) ==
+                                        android.content.pm.PackageManager.PERMISSION_GRANTED) startRecording()
+                                    else micPermission.launch(android.Manifest.permission.RECORD_AUDIO)
+                                }) { Icon(Icons.Outlined.Mic, "Record a voice message", tint = chatAccent ?: MaterialTheme.colorScheme.onSurface) }
+                                // The quick reaction, like Messenger's like button: one tap sends it big.
+                                val quick = info?.quickEmoji ?: ChatStyle.QUICK_DEFAULT
+                                QuickReactionButton(quick) {
+                                    queue(Outgoing(-System.nanoTime(), quick, null, null, replyTo?.id, java.time.Instant.now().toString()))
+                                }
+                            }
+                            else FilledIconButton(onClick = { send() }, enabled = !sending && (text.text.isNotBlank() || photo != null),
+                                colors = if (chatAccent != null) IconButtonDefaults.filledIconButtonColors(containerColor = chatAccent, contentColor = androidx.compose.ui.graphics.Color.White)
+                                    else IconButtonDefaults.filledIconButtonColors()) {
                                 Icon(if (editing != null) Icons.Filled.Check else Icons.AutoMirrored.Filled.Send, if (editing != null) "Save" else "Send", Modifier.size(20.dp))
                             }
                         }
@@ -881,6 +905,27 @@ fun ChatScreen(chatId: String, onBack: () -> Unit, onOpenProfile: (String) -> Un
         }
     }
 
+    val scopeInfo = info
+    if (customize && scopeInfo != null) CustomizeChatSheet(
+        theme = scopeInfo.theme, quick = scopeInfo.quickEmoji,
+        onTheme = { key ->
+            val before = info
+            info = info?.copy(theme = key)   // show it at once; put it back if saving fails
+            scope.launch { attempt { Repo.setChatTheme(chatId, key) }.onFailure { info = before; AppState.toast(Errors.message(it)) } }
+        },
+        onQuick = { customize = false; pickQuick = true },
+        onNicknames = { customize = false; nicknames = true },
+        onDismiss = { customize = false },
+    )
+    if (pickQuick) com.porch.app.ui.components.EmojiPickerSheet(
+        selected = info?.quickEmoji ?: ChatStyle.QUICK_DEFAULT,
+        onPick = { e ->
+            val before = info
+            info = info?.copy(quickEmoji = e.takeIf { it != ChatStyle.QUICK_DEFAULT })
+            scope.launch { attempt { Repo.setChatEmoji(chatId, e) }.onFailure { info = before; AppState.toast(Errors.message(it)) } }
+        },
+        onDismiss = { pickQuick = false },
+    )
     if (nicknames) NicknamesDialog(chatId, members, onChanged = { scope.launch { attempt { Repo.chatMembers(chatId) }.onSuccess { members = it } } },
         onDismiss = { nicknames = false })
     if (muteDialog) AlertDialog(
@@ -925,7 +970,7 @@ fun ChatScreen(chatId: String, onBack: () -> Unit, onOpenProfile: (String) -> Un
                             Avatar(who?.avatarUrl, who?.displayName ?: "?", 32.dp)
                             Spacer(Modifier.width(Space.md))
                             Text(if (r.profileId == me.id) "You" else (nameOf(r.profileId) ?: "Someone"), Modifier.weight(1f))
-                            Text(reactionEmoji(r.emoji), fontSize = 18.sp)
+                            com.porch.app.ui.components.Emoji(reactionEmoji(r.emoji), 24.dp)
                         }
                     }
                 }
@@ -1273,4 +1318,25 @@ private fun SeenBy(readers: List<ChatMember>, nameOf: (String?) -> String?) {
                 androidx.compose.ui.Modifier.border(1.dp, MaterialTheme.colorScheme.surface, androidx.compose.foundation.shape.CircleShape))
         }
     }
+}
+
+
+/** Sends the chat's quick reaction with one tap; it bounces like Messenger's like button. */
+@Composable
+private fun QuickReactionButton(emoji: String, onSend: () -> Unit) {
+    val haptics = androidx.compose.ui.platform.LocalHapticFeedback.current
+    var pressed by remember { mutableStateOf(false) }
+    val scale by androidx.compose.animation.core.animateFloatAsState(if (pressed) 0.75f else 1f,
+        androidx.compose.animation.core.spring(dampingRatio = 0.4f, stiffness = 700f), label = "quick")
+    Box(
+        Modifier.size(44.dp).clip(CircleShape)
+            .pointerInput(emoji) {
+                detectTapGestures(
+                    onPress = { pressed = true; tryAwaitRelease(); pressed = false },
+                    onTap = { haptics.performHapticFeedback(androidx.compose.ui.hapticfeedback.HapticFeedbackType.TextHandleMove); onSend() },
+                )
+            }
+            .semantics { contentDescription = "Send $emoji"; role = androidx.compose.ui.semantics.Role.Button },
+        contentAlignment = Alignment.Center,
+    ) { com.porch.app.ui.components.Emoji(emoji, 30.dp, Modifier.graphicsLayer { scaleX = scale; scaleY = scale }) }
 }

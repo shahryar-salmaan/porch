@@ -1,6 +1,7 @@
 import { Fragment, forwardRef, useEffect, useRef, useState } from 'react';
 import { supabase } from '../supabase.js';
 import { Avatar } from './Bits.jsx';
+import { emojify } from '../lib/emoji.jsx';
 
 const MENTION = /(?<![\w@.])(@[a-z0-9][a-z0-9._-]{1,18}[a-z0-9])/gi;
 
@@ -12,7 +13,7 @@ export function MentionText({ text }) {
     i % 2 === 1 ? (
       <a key={i} className="mention" href={`#/u/${encodeURIComponent(part.slice(1).toLowerCase())}`}>{part}</a>
     ) : (
-      <Fragment key={i}>{part}</Fragment>
+      <Fragment key={i}>{emojify(part)}</Fragment>
     ),
   );
 }

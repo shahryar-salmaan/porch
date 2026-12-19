@@ -3,6 +3,7 @@ import { createPortal } from 'react-dom';
 import { useT } from '../lib/i18n.jsx';
 import { EMOJI_GROUPS } from '../lib/emojiData.js';
 import { useReactionSet } from '../lib/reactions.js';
+import { Emoji } from '../lib/emoji.jsx';
 
 // Every emoji, like Messenger's "+" in the reaction bar: search, your reactions (with a
 // link to change them), the ones you used lately, then all of them by group.
@@ -57,7 +58,7 @@ export function EmojiPicker({ meId, selected, onPick, onClose }) {
   const grid = (list) => (
     <div className="ep-grid">
       {list.map((e) => (
-        <button key={e} type="button" className={e === selected ? 'on' : ''} onClick={() => pick(e)}>{e}</button>
+        <button key={e} type="button" className={e === selected ? 'on' : ''} onClick={() => pick(e)}><Emoji e={e} /></button>
       ))}
     </div>
   );

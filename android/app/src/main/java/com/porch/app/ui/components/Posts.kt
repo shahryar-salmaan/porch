@@ -138,6 +138,7 @@ fun RichText(
     onMention: (String) -> Unit,
     modifier: Modifier = Modifier,
     style: androidx.compose.ui.text.TextStyle = MaterialTheme.typography.bodyLarge,
+    onTextLayout: (androidx.compose.ui.text.TextLayoutResult) -> Unit = {},
 ) {
     val uri = LocalUriHandler.current
     val linkColor = MaterialTheme.colorScheme.primary
@@ -161,7 +162,32 @@ fun RichText(
             append(text.substring(last))
         }
     }
-    Text(annotated, style = style, modifier = modifier)
+    val (withEmoji, inline) = rememberEmojiText(annotated)
+    Text(withEmoji, style = style, modifier = modifier, inlineContent = inline, onTextLayout = onTextLayout)
+}
+
+/**
+ * Text that wraps onto several lines is as wide as its longest line, not the whole space it
+ * was given, so a chat bubble hugs its words like Messenger's. [content] draws the text and
+ * reports its layout.
+ */
+@Composable
+fun HugLines(content: @Composable (onLayout: (androidx.compose.ui.text.TextLayoutResult) -> Unit) -> Unit) {
+    androidx.compose.ui.layout.SubcomposeLayout { c ->
+        var widest = 0f
+        var lines = 1
+        val probe = subcompose("probe") {
+            content { r -> lines = r.lineCount; widest = (0 until r.lineCount).maxOf { r.getLineRight(it) - r.getLineLeft(it) } }
+        }.map { it.measure(c.copy(minWidth = 0)) }
+        val full = probe.maxOfOrNull { it.width } ?: 0
+        val w = kotlin.math.ceil(widest).toInt() + 1
+        val placeables = if (lines > 1 && w < full) {
+            subcompose("tight") { content {} }.map { it.measure(c.copy(minWidth = w, maxWidth = w)) }
+        } else probe
+        val width = placeables.maxOfOrNull { it.width } ?: 0
+        val height = placeables.maxOfOrNull { it.height } ?: 0
+        layout(width, height) { placeables.forEach { it.place(0, 0) } }
+    }
 }
 
 /**

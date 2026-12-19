@@ -653,8 +653,21 @@ object Repo {
 
     suspend fun myChats(): List<ChatSummary> = rpcList("my_chats")
 
-    suspend fun chatInfo(chatId: String): ChatInfo? =
+    /** The chat, with its theme and quick reaction (an older database without them still works). */
+    suspend fun chatInfo(chatId: String): ChatInfo? = runCatching {
+        db.from("chats").select(Columns.raw("id, kind, name, avatar_url, theme, quick_emoji")) { filter { eq("id", chatId) } }.decodeList<ChatInfo>().firstOrNull()
+    }.getOrElse { e ->
+        if (e is kotlinx.coroutines.CancellationException) throw e
         db.from("chats").select(Columns.raw("id, kind, name, avatar_url")) { filter { eq("id", chatId) } }.decodeList<ChatInfo>().firstOrNull()
+    }
+
+    suspend fun setChatTheme(chatId: String, theme: String?) {
+        db.rpc("set_chat_theme", buildJsonObject { put("p_chat", chatId); put("p_theme", theme ?: "default") })
+    }
+
+    suspend fun setChatEmoji(chatId: String, emoji: String) {
+        db.rpc("set_chat_emoji", buildJsonObject { put("p_chat", chatId); put("p_emoji", emoji) })
+    }
 
     /** Members with nicknames and mute (falls back to the old columns until migration 005 is run). */
     suspend fun chatMembers(chatId: String): List<ChatMember> = runCatching {

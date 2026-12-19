@@ -21,6 +21,7 @@ import androidx.compose.foundation.gestures.detectVerticalDragGestures
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.WindowInsets
+import androidx.compose.foundation.layout.ime
 import androidx.compose.foundation.layout.consumeWindowInsets
 import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.fillMaxWidth
@@ -200,6 +201,9 @@ class FloatingChatActivity : BubbleActivity() {
 
     override fun close() {
         if (!shown.targetState) return
+        // The keyboard goes down at once, together with the window (not after it).
+        currentFocus?.clearFocus()
+        androidx.core.view.WindowCompat.getInsetsController(window, window.decorView).hide(androidx.core.view.WindowInsetsCompat.Type.ime())
         shown.targetState = false
         com.porch.app.notify.ChatHeadService.current?.chatClosed()
     }
@@ -247,6 +251,14 @@ fun FloatingChatFrame(
     content: @Composable () -> Unit,
 ) {
     val scrim by animateFloatAsState(if (shown.targetState) 0.45f else 0f, tween(250), label = "scrim")
+    // While the window closes the keyboard slides away too. The chat keeps the room the keyboard
+    // had until the window is gone, so it doesn't re-arrange itself on every frame of the closing
+    // animation (that made closing after typing slow and jumpy).
+    val density = androidx.compose.ui.platform.LocalDensity.current
+    val imeNow = WindowInsets.ime.getBottom(density)
+    val lastIme = remember { IntArray(1) }
+    androidx.compose.runtime.SideEffect { if (shown.targetState) lastIme[0] = imeNow }
+    val frozenIme = if (!shown.targetState) lastIme[0] else null
     var drag by remember { mutableFloatStateOf(0f) }
     val dragged by animateFloatAsState(drag, label = "drag")
     Box(
@@ -291,7 +303,12 @@ fun FloatingChatFrame(
                 ) {
                     Box(Modifier.size(36.dp, 4.dp).clip(RoundedCornerShape(2.dp)).background(MaterialTheme.colorScheme.outlineVariant))
                 }
-                Box(Modifier.weight(1f)) { content() }
+                Box(
+                    Modifier.weight(1f).then(
+                        if (frozenIme != null) Modifier.consumeWindowInsets(WindowInsets.ime).padding(bottom = with(density) { frozenIme.toDp() })
+                        else Modifier,
+                    ),
+                ) { content() }
             }
         }
     }
