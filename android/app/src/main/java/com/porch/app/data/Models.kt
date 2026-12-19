@@ -200,6 +200,8 @@ data class NotificationRow(
     val actor: MiniProfile? = null,
     val post: PostSnippet? = null,
     val broadcast: BroadcastSnippet? = null,
+    /** For a reaction to your post: which one (looked up after loading). */
+    @kotlinx.serialization.Transient val reaction: String? = null,
 )
 
 /** A message from the Porch team to everyone. */

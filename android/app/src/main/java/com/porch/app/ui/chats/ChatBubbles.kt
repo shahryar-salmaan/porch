@@ -52,6 +52,7 @@ import androidx.compose.ui.input.pointer.pointerInput
 import androidx.compose.ui.layout.ContentScale
 import androidx.compose.ui.platform.LocalDensity
 import androidx.compose.ui.platform.LocalHapticFeedback
+import androidx.compose.material.icons.outlined.FileDownload
 import androidx.compose.ui.semantics.CustomAccessibilityAction
 import androidx.compose.ui.semantics.customActions
 import androidx.compose.ui.semantics.semantics
@@ -482,6 +483,21 @@ fun MessageSheet(
             Column {
                 SheetAction(Icons.AutoMirrored.Outlined.Reply, "Reply") { close(onReply) }
                 if (m.body.isNotBlank()) SheetAction(androidx.compose.material.icons.Icons.Outlined.ContentCopy, "Copy text") { close(onCopy) }
+                // Save a photo straight from here (also in the photo viewer)
+                m.imageUrl?.let { url ->
+                    val context = androidx.compose.ui.platform.LocalContext.current
+                    SheetAction(androidx.compose.material.icons.Icons.Outlined.FileDownload, "Save photo") {
+                        close {
+                            if (android.os.Build.VERSION.SDK_INT < 29 && androidx.core.content.ContextCompat.checkSelfPermission(context,
+                                    android.Manifest.permission.WRITE_EXTERNAL_STORAGE) != android.content.pm.PackageManager.PERMISSION_GRANTED) {
+                                com.porch.app.data.AppState.toast("Open the photo and tap Save to allow storage.")
+                            } else kotlinx.coroutines.CoroutineScope(kotlinx.coroutines.Dispatchers.IO).launch {
+                                val ok = runCatching { com.porch.app.ui.components.savePhoto(context, url) }
+                                com.porch.app.data.AppState.toast(if (ok.isSuccess) "Saved to your photos" else "Couldn't save the photo. Please try again.")
+                            }
+                        }
+                    }
+                }
                 if (mine && m.body.isNotBlank()) SheetAction(androidx.compose.material.icons.Icons.Outlined.Edit, "Edit") { close(onEdit) }
                 if (mine) SheetAction(androidx.compose.material.icons.Icons.Outlined.Delete, "Delete", danger = true) { close(onDelete) }
                 if (!mine) SheetAction(androidx.compose.material.icons.Icons.Outlined.Flag, "Report", danger = true) { close(onReport) }

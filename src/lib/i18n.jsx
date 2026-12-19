@@ -244,6 +244,8 @@ const en = {
 
   // notifications
   n_like: 'loved your post',
+  n_react: 'reacted {e} to your post',
+  n_react_any: 'reacted to your post',
   newSection: 'New',
   earlierSection: 'Earlier',
   n_comment: 'commented on your post',

@@ -216,6 +216,14 @@ async function onNotification(n: Row) {
   } else if (kind === "verified") text = "Your profile is now verified.";
   else if (kind === "verify_declined") text = "Your verification request was declined. Open Settings to see why.";
   else { title = actor?.display_name ?? "Someone"; text = `${title} ${words[kind] ?? "sent you a notification"}`; }
+  if (kind === "like" && n.post_id) {
+    // say which reaction: "Sam reacted 😂 to your post" (❤️ stays "loved your post")
+    const { data: l } = await db.from("likes").select("kind").eq("post_id", n.post_id).eq("user_id", n.actor_id).maybeSingle();
+    const r = String(l?.kind ?? "");
+    const emoji: Record<string, string> = { haha: "😆", wow: "😮", sad: "😢", angry: "😡" };
+    if (r === "like" || r === "love") text = `${title} loved your post`;
+    else if (r) text = `${title} reacted ${emoji[r] ?? r} to your post`;
+  }
   if (n.post_id && (kind === "comment" || kind === "mention")) {
     const { data: post } = await db.from("posts").select("body").eq("id", n.post_id).maybeSingle();
     if (post?.body) text += `: “${short(post.body, 80)}”`;

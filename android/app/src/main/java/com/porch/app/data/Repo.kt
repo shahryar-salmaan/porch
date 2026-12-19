@@ -640,7 +640,18 @@ object Repo {
             limit(100)
         }.decodeList<NotificationRow>()
         // Messages to everyone need database update 011; without it, load the rest as before.
-        return runCatching { load("$base, broadcast:broadcasts(title, body, link)") }.getOrElse { load(base) }
+        val rows = runCatching { load("$base, broadcast:broadcasts(title, body, link)") }.getOrElse { load(base) }
+        // "reacted 😂 to your post": which reaction each person left (your own posts' reactions).
+        val likes = rows.filter { it.kind == "like" && it.postId != null && it.actor != null }
+        if (likes.isEmpty()) return rows
+        val found = runCatching {
+            db.from("likes").select(Columns.raw("post_id, user_id, kind")) {
+                filter { isIn("post_id", likes.mapNotNull { it.postId }.distinct()); isIn("user_id", likes.mapNotNull { it.actor?.id }.distinct()) }
+            }.decodeList<JsonObject>().associate { o ->
+                (o["post_id"]?.jsonPrimitive?.contentOrNull + "/" + o["user_id"]?.jsonPrimitive?.contentOrNull) to o["kind"]?.jsonPrimitive?.contentOrNull
+            }
+        }.getOrDefault(emptyMap())
+        return rows.map { n -> if (n.kind == "like") n.copy(reaction = found["${n.postId}/${n.actor?.id}"]) else n }
     }
 
     suspend fun unreadNotificationCount(me: String): Int =

@@ -349,7 +349,11 @@ fun FriendsScreen(onOpenProfile: (String) -> Unit, onFindPeople: () -> Unit) {
 }
 
 private fun notificationText(n: NotificationRow): String = when (n.kind) {
-    "like" -> "loved your post"
+    "like" -> when (val r = n.reaction) {
+        null -> "reacted to your post"
+        "like", "love" -> "loved your post"
+        else -> "reacted ${com.porch.app.data.reactionEmoji(r)} to your post"
+    }
     "comment" -> "commented on your post"
     "comment_reply" -> "replied to your comment"
     "comment_reaction" -> "reacted to your comment"
