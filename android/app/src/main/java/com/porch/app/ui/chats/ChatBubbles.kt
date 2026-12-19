@@ -433,10 +433,12 @@ fun MessageSheet(
     m: Message, mine: Boolean, myEmoji: String?,
     onDismiss: () -> Unit, onReact: (String) -> Unit, onMore: () -> Unit, onReply: () -> Unit, onCopy: () -> Unit,
     onEdit: () -> Unit, onDelete: () -> Unit, onReport: () -> Unit,
+    onAction: () -> Unit = {},   // something in the sheet was picked (it closes on purpose)
 ) {
     val state = androidx.compose.material3.rememberModalBottomSheetState(skipPartiallyExpanded = true)
     val scope = rememberCoroutineScope()
     fun close(then: () -> Unit) {
+        onAction()
         scope.launch { state.hide() }.invokeOnCompletion { onDismiss(); then() }
     }
     androidx.compose.material3.ModalBottomSheet(onDismissRequest = onDismiss, sheetState = state, containerColor = MaterialTheme.colorScheme.surfaceContainerLow) {

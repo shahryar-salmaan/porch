@@ -15,6 +15,7 @@ import androidx.compose.ui.semantics.contentDescription
 import androidx.compose.ui.semantics.semantics
 import com.porch.app.ui.components.shimmer
 import androidx.compose.ui.platform.LocalHapticFeedback
+import androidx.compose.foundation.layout.ime
 import androidx.compose.ui.hapticfeedback.HapticFeedbackType
 import androidx.compose.foundation.layout.offset
 import androidx.compose.ui.unit.sp
@@ -373,6 +374,29 @@ fun ChatScreen(chatId: String, onBack: () -> Unit, onOpenProfile: (String) -> Un
     var replyTo by remember { mutableStateOf<Message?>(null) }
     var editing by remember { mutableStateOf<Message?>(null) }
     var menuFor by remember { mutableStateOf<Message?>(null) }
+    // Press and hold a message: the keyboard goes down first, then the reactions sheet opens.
+    // (Opening it while the keyboard was still closing made the sheet vanish at once.) If it
+    // still closes by itself within a moment, it opens once more.
+    val focusManager = androidx.compose.ui.platform.LocalFocusManager.current
+    val keyboardCtl = androidx.compose.ui.platform.LocalSoftwareKeyboardController.current
+    val imeOpen = androidx.compose.foundation.layout.WindowInsets.ime.getBottom(androidx.compose.ui.platform.LocalDensity.current) > 0
+    var menuOpenedAt by remember { mutableStateOf(0L) }
+    var menuRetried by remember { mutableStateOf(false) }
+    fun openMenu(m: Message) {
+        val wait = imeOpen
+        focusManager.clearFocus(); keyboardCtl?.hide()
+        scope.launch {
+            if (wait) kotlinx.coroutines.delay(250)
+            menuRetried = false; menuOpenedAt = System.currentTimeMillis(); menuFor = m
+        }
+    }
+    fun menuDismissed() {
+        val m = menuFor
+        if (m != null && !menuRetried && System.currentTimeMillis() - menuOpenedAt < 450) {
+            menuRetried = true; menuFor = null
+            scope.launch { kotlinx.coroutines.delay(120); menuOpenedAt = System.currentTimeMillis(); menuFor = m }
+        } else menuFor = null
+    }
     var allEmojisFor by remember { mutableStateOf<Message?>(null) }
     // reactions on the messages on screen: message id -> list
     // reactions as last seen, so their little chips are there from the first frame (no jump)
@@ -805,7 +829,7 @@ fun ChatScreen(chatId: String, onBack: () -> Unit, onOpenProfile: (String) -> Un
                                         },
                                         reactions = reacts[m.id].orEmpty(),
                                         footer = if (m.id == myLast?.id) myLastState else null,
-                                        onLongPress = { if (m.id > 0) menuFor = m },
+                                        onLongPress = { if (m.id > 0) openMenu(m) },
                                         onDoubleTap = { react(m, com.porch.app.data.MyReactions.quickKind) },
                                         onRetry = { Outbox.retry(m.id) },
                                         onDiscard = { Outbox.discard(m.id) },
@@ -993,7 +1017,8 @@ fun ChatScreen(chatId: String, onBack: () -> Unit, onOpenProfile: (String) -> Un
         MessageSheet(
             m, mine = m.senderId == me.id,
             myEmoji = reacts[m.id]?.firstOrNull { it.profileId == me.id }?.emoji,
-            onDismiss = { menuFor = null },
+            onDismiss = { menuDismissed() },
+            onAction = { menuRetried = true },
             onReact = { key -> react(m, key) },
             onMore = { allEmojisFor = m },
             onReply = { replyTo = m; editing = null },
