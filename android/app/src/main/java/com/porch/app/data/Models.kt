@@ -93,6 +93,9 @@ data class FeedPost(
     val tagged: List<TagRef> = emptyList(),
     // database update 022: when the author last changed the text
     @SerialName("edited_at") val editedAt: String? = null,
+    /** On a profile: shown because this person reposted it (when, and who). */
+    @kotlinx.serialization.Transient val repostedBy: TagRef? = null,
+    @kotlinx.serialization.Transient val repostedAt: String? = null,
 )
 
 @Serializable

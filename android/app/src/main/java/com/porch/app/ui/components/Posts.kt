@@ -448,6 +448,15 @@ fun PostCard(
 
     Column(modifier.fillMaxWidth().clickable { onOpenPost(post.id) }) {
         Column(Modifier.padding(start = Space.lg, end = Space.sm, top = Space.md, bottom = Space.xs)) {
+            post.repostedBy?.let { who ->
+                Row(verticalAlignment = Alignment.CenterVertically, modifier = Modifier.padding(start = 28.dp, bottom = Space.xs)) {
+                    Icon(Icons.Outlined.Repeat, null, Modifier.size(14.dp), tint = MaterialTheme.colorScheme.onSurfaceVariant)
+                    Spacer(Modifier.width(6.dp))
+                    Text(if (who.id == me.id) "You reposted" else "${who.displayName} reposted",
+                        style = MaterialTheme.typography.labelMedium, color = MaterialTheme.colorScheme.onSurfaceVariant,
+                        maxLines = 1, overflow = TextOverflow.Ellipsis)
+                }
+            }
             Row(verticalAlignment = Alignment.CenterVertically) {
                 Avatar(post.authorAvatar, post.authorName, 42.dp, Modifier.clip(CircleShape).clickable { onOpenProfile(post.authorUsername) })
                 Spacer(Modifier.width(Space.md))

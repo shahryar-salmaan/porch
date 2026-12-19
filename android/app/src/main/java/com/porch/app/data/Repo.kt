@@ -193,6 +193,27 @@ object Repo {
             if (before != null) put("p_before", before)
         })
 
+    /** A profile's posts with its reposts mixed in, newest first (reposts: the first page only, like the website). */
+    suspend fun profilePostsWithReposts(authorId: String, before: String? = null): List<FeedPost> = coroutineScope {
+        val own = async { profilePosts(authorId, before) }
+        if (before != null) return@coroutineScope own.await()
+        val extra = runCatching {
+            val rows = db.from("reposts").select(Columns.raw("created_at, post_id, reposter:profiles!reposts_profile_id_fkey(id, username, display_name)")) {
+                filter { eq("profile_id", authorId) }
+                order("created_at", Order.DESCENDING)
+                limit(20)
+            }.decodeList<JsonObject>()
+            rows.map { r ->
+                async {
+                    val id = r["post_id"]?.jsonPrimitive?.contentOrNull?.toLongOrNull() ?: return@async null
+                    val who = r["reposter"]?.let { Backend.json.decodeFromJsonElement(TagRef.serializer(), it) }
+                    runCatching { post(id) }.getOrNull()?.copy(repostedBy = who, repostedAt = r["created_at"]?.jsonPrimitive?.contentOrNull)
+                }
+            }.mapNotNull { it.await() }
+        }.getOrDefault(emptyList())
+        (own.await() + extra).sortedByDescending { it.repostedAt ?: it.createdAt }
+    }
+
     suspend fun groupPosts(communityId: String, before: String? = null): List<FeedPost> =
         feedRpc(buildJsonObject {
             put("p_community", communityId); put("p_limit", 20)

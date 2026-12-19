@@ -416,7 +416,7 @@ fun ProfileScreen(
                 missing -> EmptyState(Icons.Outlined.PersonOff, "Profile not found", "This profile doesn't exist or isn't available.")
                 p == null -> Loading()
                 else -> {
-                    val model = viewModel(key = "profile-${p.id}") { PostListModel { before -> Repo.profilePosts(p.id, before) } }
+                    val model = viewModel(key = "profile-${p.id}") { PostListModel { before -> Repo.profilePostsWithReposts(p.id, before) } }
                     val requested = counts?.requested == true
                     PostList(model, onOpenProfile, onOpenPost,
                         if (canSee) "No posts yet" else "This profile is private",
@@ -519,7 +519,7 @@ fun MeScreen(
         })
     }) { pad ->
         Box(Modifier.padding(pad)) {
-            val model = viewModel(key = "me-${p.id}") { PostListModel { before -> Repo.profilePosts(p.id, before) } }
+            val model = viewModel(key = "me-${p.id}") { PostListModel { before -> Repo.profilePostsWithReposts(p.id, before) } }
             val list = androidx.compose.foundation.lazy.rememberLazyListState()
             LaunchedEffect(Unit) {
                 com.porch.app.ui.TabReselect.events.collect { if (it == com.porch.app.ui.MeRoute) list.animateScrollToItem(0) }
@@ -537,6 +537,8 @@ fun MeScreen(
                         ProfileButton("Groups", onOpenGroups, Modifier.weight(1f), icon = Icons.Outlined.Groups)
                         if (p.verified == null) ProfileButton("Get verified", { onOpenSettings("verification") }, Modifier.weight(1f), icon = Icons.Outlined.Verified)
                     }
+                    // your About details, as others see them (fill them in from Edit profile)
+                    if (!p.isPage) AboutCard(p.id, onOpenProfile)
                     ComposePrompt()
                 })
             })
