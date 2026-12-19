@@ -211,6 +211,7 @@ fun MainScreen() {
     val nav = rememberNavController()
     val context = LocalContext.current
     val snackbar = remember { SnackbarHostState() }
+    com.porch.app.notify.BackgroundRunPrompt()
     val entry by nav.currentBackStackEntryAsState()
     val dest = entry?.destination
     val onTab = dest == null || tabs.any { t -> dest.hasRoute(t.route::class) }
