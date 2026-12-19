@@ -30,8 +30,8 @@ const en = {
   // badges
   b_founder: 'Founder',
   b_founder_hint: 'Started Porch',
-  b_early_member: 'Early member',
-  b_early_member_hint: 'One of the first 100 people',
+  b_early_supporter: 'Early supporter',
+  b_early_supporter_hint: 'One of the first people to support Porch',
   b_bot_developer: 'Bot developer',
   b_bot_developer_hint: 'Runs an approved bot',
   b_top_poster: 'Top poster',
@@ -952,8 +952,8 @@ const bn = {
 
   b_founder: 'প্রতিষ্ঠাতা',
   b_founder_hint: 'Porch শুরু করেছেন',
-  b_early_member: 'শুরুর সদস্য',
-  b_early_member_hint: 'প্রথম ১০০ জনের একজন',
+  b_early_supporter: 'শুরুর সমর্থক',
+  b_early_supporter_hint: 'শুরু থেকে Porch-এর পাশে',
   b_top_poster: 'নিয়মিত পোস্টকারী',
   b_top_poster_hint: '৩টি বা তার বেশি পোস্ট করেছেন',
   b_photographer: 'ফটোগ্রাফার',
