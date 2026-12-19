@@ -174,6 +174,18 @@ data class CommentReaction(
 )
 
 @Serializable
+data class Suggestion(
+    val id: String,
+    val username: String = "",
+    @SerialName("display_name") val displayName: String = "",
+    @SerialName("avatar_url") val avatarUrl: String? = null,
+    val verified: String? = null,
+    val reason: String? = null,
+    @SerialName("reason_name") val reasonName: String? = null,
+    @SerialName("mutual_count") val mutualCount: Int = 0,
+)
+
+@Serializable
 data class FriendRow(
     val relation: String,
     val since: String? = null,

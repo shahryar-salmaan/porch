@@ -879,4 +879,16 @@ select test.ok(not exists (select 1 from public.stories where text_body = 'Bob p
 select test.ok(exists (select 1 from public.notices where profile_id = :'p_bob' and kind = 'story_removed' and body like '%not allowed here%'), 'owner told why');
 select test.ok((select story_ref->>'text' from public.messages where body = 'nice!' and chat_id = :'dave_bob_chat') = 'Bob public story', 'reply keeps its story card');
 
+-- 026: people suggestions
+select set_config('request.jwt.claim.sub', :'dave', false);
+set role authenticated;
+select test.ok(not exists (select 1 from public.people_suggestions(50) s where s.id = public.me()), 'never suggests yourself');
+select test.ok(not exists (select 1 from public.people_suggestions(50) s join public.follows f on f.followee = s.id and f.follower = public.me()), 'never suggests people you follow');
+select test.ok(not exists (select 1 from public.people_suggestions(50) s join public.profiles p on p.id = s.id where p.is_bot or p.is_page), 'no bots or pages');
+select test.ok((select count(*) from public.people_suggestions(50)) > 0, 'there are suggestions');
+insert into public.suggestion_hides (profile_id, hidden) values (public.me(), (select id from public.people_suggestions(1)));
+select test.ok(not exists (select 1 from public.people_suggestions(50) s join public.suggestion_hides h on h.hidden = s.id and h.profile_id = public.me()), 'removed suggestions stay away');
+select test.expect_error($$insert into public.suggestion_hides (profile_id, hidden) values ('$$ || :'p_bob' || $$', '$$ || :'p_carol' || $$')$$, 'row-level security');
+reset role;
+
 \echo 'core tests passed'

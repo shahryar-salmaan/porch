@@ -660,6 +660,18 @@ object Repo {
     suspend fun removeFriend(other: String): String = rpcText("remove_friend", buildJsonObject { put("p_other", other) })
     suspend fun friendLists(): List<FriendRow> = rpcList("friend_lists")
 
+    /** People you may know (database update 026). */
+    suspend fun peopleSuggestions(): List<Suggestion> =
+        rpcList("people_suggestions", buildJsonObject { put("p_limit", 30) })
+
+    suspend fun hideSuggestion(me: String, other: String) {
+        try {
+            db.from("suggestion_hides").insert(buildJsonObject { put("profile_id", me); put("hidden", other) })
+        } catch (e: io.github.jan.supabase.postgrest.exception.PostgrestRestException) {
+            if (e.code != "23505") throw e   // already hidden: fine
+        }
+    }
+
     suspend fun search(query: String, kind: String, offset: Int = 0): List<SearchResult> =
         rpcList("search_all", buildJsonObject {
             put("p_query", query); put("p_kind", kind); put("p_limit", 20); put("p_offset", offset)
