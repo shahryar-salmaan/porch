@@ -958,10 +958,13 @@ private fun CommentRow(
         Column(Modifier.weight(1f)) {
             Row(verticalAlignment = Alignment.CenterVertically) {
                 Box(Modifier.weight(1f, fill = false).clickable(onClick = open)) {
-                    NameLine(
-                        c.author?.displayName ?: "Someone", c.author?.verified, c.author?.isBot == true,
-                        style = MaterialTheme.typography.bodyMedium.copy(fontWeight = FontWeight.Bold),
-                    )
+                    Row(verticalAlignment = Alignment.CenterVertically) {
+                        NameLine(
+                            c.author?.displayName ?: "Someone", c.author?.verified, c.author?.isBot == true,
+                            style = MaterialTheme.typography.bodyMedium.copy(fontWeight = FontWeight.Bold),
+                        )
+                        com.porch.app.ui.components.BadgeIcons(c.authorId, 13)
+                    }
                 }
                 val time = when {
                     c.pending -> "Posting…"

@@ -452,7 +452,10 @@ fun PostCard(
                     // Name, then "› Group" for group posts, then a blue "· Follow" on For You.
                     Row(verticalAlignment = Alignment.CenterVertically) {
                         Box(Modifier.weight(1f, fill = false).clickable { onOpenProfile(post.authorUsername) }) {
-                            NameLine(post.authorName, post.authorVerified, post.authorIsBot)
+                            Row(verticalAlignment = Alignment.CenterVertically) {
+                                NameLine(post.authorName, post.authorVerified, post.authorIsBot)
+                                BadgeIcons(post.authorId)
+                            }
                         }
                         if (group != null) {
                             Icon(
