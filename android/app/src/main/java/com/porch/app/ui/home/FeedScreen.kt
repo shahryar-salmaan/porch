@@ -433,7 +433,10 @@ fun ComposeScreen(communityId: String?, onDone: () -> Unit, quoteOf: Long? = nul
         kotlinx.coroutines.delay(400)
         drafts.edit().apply { if (text.text.isBlank()) remove(draftKey) else putString(draftKey, text.text) }.apply()
     }
-    var audience by rememberSaveable { mutableStateOf("public") }
+    // Your default audience (Settings > Privacy), or Public; pages always post publicly.
+    var audience by rememberSaveable {
+        mutableStateOf(AppState.me?.active?.let { if (it.isPage) "public" else it.defaultAudience } ?: "public")
+    }
     var photo by remember { mutableStateOf<Uri?>(null) }
     var busy by remember { mutableStateOf(false) }
     var error by remember { mutableStateOf<String?>(null) }

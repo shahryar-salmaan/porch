@@ -81,7 +81,9 @@ export function Composer({ communityId = null }) {
   const { me, rel } = useApp();
   const t = useT();
   const [text, setText] = useState('');
-  const [audience, setAudience] = useState('public');
+  // your default audience (Settings > Privacy), or Public
+  const startAudience = me.is_page ? 'public' : (me.default_audience || 'public');
+  const [audience, setAudience] = useState(startAudience);
   const [file, setFile] = useState(null);
   const [preview, setPreview] = useState(null);
   const [busy, setBusy] = useState(false);

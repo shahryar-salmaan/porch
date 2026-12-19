@@ -29,6 +29,8 @@ data class Profile(
     /** Who can see your friends list / your followers and following: everyone, friends or only_me. */
     @SerialName("friends_list_visibility") val friendsListVisibility: String = "everyone",
     @SerialName("follows_list_visibility") val followsListVisibility: String = "everyone",
+    /** Who new posts are shared with unless you pick otherwise: public, friends, fof or only_me. */
+    @SerialName("default_audience") val defaultAudience: String = "public",
     @SerialName("review_tags") val reviewTags: Boolean = false,
     @SerialName("share_tags") val shareTags: Boolean = true,
     /** Only friends and approved followers see posts, stories and details (update 012). */

@@ -357,7 +357,7 @@ function Privacy() {
     setBusy(true);
     const { error } = await supabase.from('profiles').update(fields).eq('id', me.id);
     setBusy(false);
-    if (error) return showError(error, /list_visibility/.test(error.message || '') ? t('needUpdate020') : null);
+    if (error) return showError(error, /list_visibility/.test(error.message || '') ? t('needUpdate020') : /default_audience/.test(error.message || '') ? t('needUpdate021') : null);
     refreshMe();
   }
 
@@ -439,6 +439,16 @@ function Privacy() {
             onChange={() => change({ follow_privacy: v })}
           />
           <span>{t(v === 'everyone' ? 'msg_everyone' : 'msg_friends')}</span>
+        </label>
+      ))}
+
+      {!me.is_page && <p className="small muted">{t('defaultAudience')}</p>}
+      {!me.is_page && ['public', 'friends', 'fof', 'only_me'].map((v) => (
+        <label key={v} className="radio">
+          <input type="radio" name="default_audience" disabled={busy}
+            checked={(me.default_audience || 'public') === v}
+            onChange={() => change({ default_audience: v })} />
+          <span>{t(`aud_${v}`)}</span>
         </label>
       ))}
 
