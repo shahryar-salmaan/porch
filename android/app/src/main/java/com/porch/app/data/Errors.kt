@@ -103,6 +103,7 @@ object Errors {
             raw.contains("default_audience") -> "This needs the latest database update (migration 021)."
             raw.contains("send_notice") || raw.contains("edited_at") -> "This needs the latest database update (migration 022)."
             raw.contains("bad_notice") -> "Write a title and a message."
+            raw.contains("mod_remove_story") -> "This needs the latest database update (migration 025)."
             raw.contains("list_visibility") || raw.contains("profile_friends") ->
                 "This needs the latest database update (migration 020)."
             raw.contains("gif is too big") -> "That GIF is too big (over 5 MB). Try a smaller one."

@@ -1,5 +1,6 @@
 package com.porch.app.ui.chats
 
+import androidx.compose.foundation.border
 import androidx.compose.material.icons.filled.Add
 import androidx.compose.animation.core.Animatable
 import androidx.compose.animation.core.Spring
@@ -258,6 +259,7 @@ fun MessageBubble(
                 Column(horizontalAlignment = if (mine) Alignment.End else Alignment.Start, modifier = Modifier.widthIn(max = 290.dp)) {
                     if (quoted != null) QuotedLine(quoted, quotedName, mine)
                     if (note != null) NoteLine(note.note, mine)
+                    if (m.storyRef != null && !deleted) StoryLine(m.storyRef, mine, onlyEmoji(m.body))
                     val emojiOnly = !deleted && m.imageUrl == null && m.audioUrl == null && onlyEmoji(m.body)
                     val click = Modifier.combinedClickable(
                         onClick = { showTime = !showTime },
@@ -364,6 +366,35 @@ fun MessageBubble(
                 textAlign = if (mine) TextAlign.End else TextAlign.Start,
                 modifier = Modifier.fillMaxWidth().padding(start = if (mine) 0.dp else 48.dp, end = 4.dp, top = 2.dp),
             )
+        }
+    }
+}
+
+/** "Replied to your story" with a small portrait picture of the story, above the reply (like Instagram). */
+@Composable
+private fun StoryLine(ref: com.porch.app.data.StoryRef, mine: Boolean, reaction: Boolean) {
+    Column(Modifier.padding(bottom = 4.dp), horizontalAlignment = if (mine) Alignment.End else Alignment.Start) {
+        Text(
+            when {
+                reaction && mine -> "You reacted to their story"
+                reaction -> "Reacted to your story"
+                mine -> "You replied to their story"
+                else -> "Replied to your story"
+            },
+            style = MaterialTheme.typography.labelSmall, color = MaterialTheme.colorScheme.onSurfaceVariant,
+            modifier = Modifier.padding(horizontal = 4.dp, vertical = 2.dp))
+        val bg = runCatching { Color(android.graphics.Color.parseColor(ref.bg ?: "#333333")) }.getOrDefault(Color.DarkGray)
+        Box(
+            Modifier.size(width = 92.dp, height = 150.dp).clip(RoundedCornerShape(14.dp))
+                .background(if (ref.imageUrl != null) MaterialTheme.colorScheme.surfaceContainerHigh else bg)
+                .then(Modifier.border(1.dp, MaterialTheme.colorScheme.outlineVariant, RoundedCornerShape(14.dp))),
+            contentAlignment = Alignment.Center,
+        ) {
+            if (ref.imageUrl != null) coil3.compose.AsyncImage(ref.imageUrl, "Story", contentScale = androidx.compose.ui.layout.ContentScale.Crop,
+                modifier = Modifier.matchParentSize())
+            else Text(ref.text, color = Color.White, fontWeight = FontWeight.Bold, style = MaterialTheme.typography.labelMedium,
+                maxLines = 6, overflow = TextOverflow.Ellipsis, textAlign = androidx.compose.ui.text.style.TextAlign.Center,
+                modifier = Modifier.padding(8.dp))
         }
     }
 }

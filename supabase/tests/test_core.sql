@@ -847,4 +847,48 @@ select test.ok(exists (select 1 from public.profile_badges where 'early_supporte
 select test.ok(not exists (select 1 from public.profile_badges b
                             where (select count(*) from unnest(b.badges) x where x = 'early_supporter') > 1), 'shown once');
 
+-- 025: stories row, staff removal, story replies
+reset role;
+delete from public.follows where follower = :'p_dave' and followee = :'p_bob';
+delete from public.blocks where (blocker = :'p_dave' and blocked = :'p_bob') or (blocker = :'p_bob' and blocked = :'p_dave');
+update public.profiles set is_private = false where id in (:'p_bob', :'p_dave');
+select set_config('request.jwt.claim.sub', :'bob', false);
+set role authenticated;
+insert into public.stories (profile_id, text_body, audience) values (public.me(), 'Bob public story', 'everyone');
+select test.ok(exists (select 1 from public.story_tray() where text_body = 'Bob public story'), 'your own story is in your row');
+reset role;
+select set_config('request.jwt.claim.sub', :'dave', false);
+set role authenticated;
+select test.ok(exists (select 1 from public.stories where text_body = 'Bob public story'), 'public story can be opened');
+select test.ok(not exists (select 1 from public.story_tray() where text_body = 'Bob public story'), 'not in the row when not following');
+insert into public.follows (follower, followee) values (public.me(), :'p_bob');
+select test.ok(exists (select 1 from public.story_tray() where text_body = 'Bob public story'), 'in the row when following');
+select public.start_direct_chat(:'p_bob') as dave_bob_chat \gset
+insert into public.messages (chat_id, sender_id, body, story_id, story_ref)
+  values (:'dave_bob_chat', public.me(), 'nice!', (select id from public.stories where text_body = 'Bob public story'),
+          '{"image_url": "https://evil.example/x.png"}');
+select test.ok((select story_ref->>'text' = 'Bob public story' and story_ref->>'image_url' is null
+                  from public.messages where body = 'nice!' and chat_id = :'dave_bob_chat'), 'story copy made by the database, not the app');
+select test.expect_error($$select public.mod_remove_story(1, 'x')$$, 'not_allowed');
+reset role;
+select set_config('request.jwt.claim.sub', :'carol', false);
+set role authenticated;
+select public.mod_remove_story((select id from public.stories where text_body = 'Bob public story'), 'not allowed here');
+reset role;
+select test.ok(not exists (select 1 from public.stories where text_body = 'Bob public story'), 'staff removed the story');
+select test.ok(exists (select 1 from public.notices where profile_id = :'p_bob' and kind = 'story_removed' and body like '%not allowed here%'), 'owner told why');
+select test.ok((select story_ref->>'text' from public.messages where body = 'nice!' and chat_id = :'dave_bob_chat') = 'Bob public story', 'reply keeps its story card');
+
+-- 026: people suggestions
+select set_config('request.jwt.claim.sub', :'dave', false);
+set role authenticated;
+select test.ok(not exists (select 1 from public.people_suggestions(50) s where s.id = public.me()), 'never suggests yourself');
+select test.ok(not exists (select 1 from public.people_suggestions(50) s join public.follows f on f.followee = s.id and f.follower = public.me()), 'never suggests people you follow');
+select test.ok(not exists (select 1 from public.people_suggestions(50) s join public.profiles p on p.id = s.id where p.is_bot or p.is_page), 'no bots or pages');
+select test.ok((select count(*) from public.people_suggestions(50)) > 0, 'there are suggestions');
+insert into public.suggestion_hides (profile_id, hidden) values (public.me(), (select id from public.people_suggestions(1)));
+select test.ok(not exists (select 1 from public.people_suggestions(50) s join public.suggestion_hides h on h.hidden = s.id and h.profile_id = public.me()), 'removed suggestions stay away');
+select test.expect_error($$insert into public.suggestion_hides (profile_id, hidden) values ('$$ || :'p_bob' || $$', '$$ || :'p_carol' || $$')$$, 'row-level security');
+reset role;
+
 \echo 'core tests passed'

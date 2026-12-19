@@ -255,6 +255,7 @@ internal fun StoryViewer(groups: List<StoryGroup>, start: Int, onOpenProfile: (S
     var dragging by remember { mutableStateOf(false) }
     var viewers by remember { mutableStateOf<List<StoryView>?>(null) }
     var confirmDelete by remember { mutableStateOf(false) }
+    var staffRemoving by remember { mutableStateOf(false) }
     val seenNow = remember { mutableSetOf<Long>() }
     val scope = rememberCoroutineScope()
     val haptic = LocalHapticFeedback.current
@@ -397,15 +398,20 @@ internal fun StoryViewer(groups: List<StoryGroup>, start: Int, onOpenProfile: (S
                     }
                     Spacer(Modifier.weight(1f))
                     IconButton(onClick = { confirmDelete = true }) { Icon(Icons.Outlined.DeleteOutline, "Delete story", tint = Color.White) }
-                } else if (story != null && group != null) StoryReply(group.profile.displayName.substringBefore(' '),
-                    onFocus = { typing = it },
-                    onSend = { text ->
-                        val quote = story.textBody.ifBlank { "Photo" }.take(60)
-                        attempt {
-                            val chat = Repo.startDirectChat(group.profile.id)
-                            Repo.sendMessage(chat, me.id, "Re your story \"$quote\": $text")
-                        }.onSuccess { AppState.bumpChats() }.map { null }.getOrElse { Errors.message(it) }
-                    })
+                } else if (story != null && group != null) Column {
+                    StoryReply(group.profile.displayName.substringBefore(' '),
+                        onFocus = { typing = it },
+                        onSend = { text ->
+                            val quote = story.textBody.ifBlank { "Photo" }.take(60)
+                            attempt {
+                                val chat = Repo.startDirectChat(group.profile.id)
+                                Repo.sendStoryReply(chat, me.id, text, story.id, "Re your story \"$quote\": $text")
+                            }.onSuccess { AppState.bumpChats() }.map { null }.getOrElse { Errors.message(it) }
+                        })
+                    if (me.can("content.remove")) TextButton(onClick = { staffRemoving = true }, modifier = Modifier.align(Alignment.CenterHorizontally)) {
+                        Text("Remove story (staff)", color = Color(0xFFFF8A80))
+                    }
+                }
             }
         }
 
@@ -431,6 +437,32 @@ internal fun StoryViewer(groups: List<StoryGroup>, start: Int, onOpenProfile: (S
                 Spacer(Modifier.height(Space.xl))
             }
         }
+        if (staffRemoving && story != null) {
+            var reason by remember { mutableStateOf("") }
+            androidx.compose.material3.AlertDialog(
+                onDismissRequest = { staffRemoving = false },
+                title = { Text("Remove this story?") },
+                text = {
+                    Column {
+                        Text("They get a \"We removed your story\" notice with your reason. This is logged.")
+                        Spacer(Modifier.height(Space.sm))
+                        androidx.compose.material3.OutlinedTextField(reason, { reason = it.take(300) },
+                            label = { Text("Reason (they see it)") }, modifier = Modifier.fillMaxWidth())
+                    }
+                },
+                confirmButton = {
+                    TextButton(onClick = {
+                        staffRemoving = false
+                        scope.launch {
+                            attempt { Repo.modRemoveStory(story.id, reason.trim()) }
+                                .onSuccess { AppState.toast("Story removed"); onClose() }
+                                .onFailure { AppState.toast(Errors.message(it)) }
+                        }
+                    }) { Text("Remove", color = MaterialTheme.colorScheme.error) }
+                },
+                dismissButton = { TextButton(onClick = { staffRemoving = false }) { Text("Cancel") } },
+            )
+        }
         if (confirmDelete && story != null) com.porch.app.ui.components.ConfirmDialog(
             "Delete this story?", "It will be gone for everyone.", "Delete", danger = true,
             onConfirm = {
@@ -448,62 +480,71 @@ internal fun StoryViewer(groups: List<StoryGroup>, start: Int, onOpenProfile: (S
 @Composable
 private fun StoryReply(name: String, onFocus: (Boolean) -> Unit, onSend: suspend (String) -> String?) {
     var text by remember { mutableStateOf("") }
+    var focused by remember { mutableStateOf(false) }
     // shown in place of the hint for a moment (the app's usual messages sit behind this full-screen view)
     var note by remember { mutableStateOf<String?>(null) }
     LaunchedEffect(note) { if (note != null) { kotlinx.coroutines.delay(2500); note = null } }
     var sending by remember { mutableStateOf(false) }
     val scope = rememberCoroutineScope()
     val focus = LocalFocusManager.current
+    fun send(body: String, done: String) {
+        if (sending) return
+        sending = true
+        scope.launch {
+            val err = onSend(body)
+            if (err == null) { if (body == text.trim()) { text = ""; focus.clearFocus() }; note = done } else note = err
+            sending = false
+        }
+    }
     Column {
-    androidx.compose.animation.AnimatedVisibility(note != null, Modifier.align(Alignment.CenterHorizontally)) {
-        Text(note.orEmpty(), color = Color.Black, style = MaterialTheme.typography.labelLarge,
-            modifier = Modifier.padding(bottom = 8.dp).background(Color.White, RoundedCornerShape(50)).padding(horizontal = 14.dp, vertical = 6.dp))
-    }
-    Row(verticalAlignment = Alignment.CenterVertically) {
-        BasicTextField(
-            text, { text = it.take(500) }, singleLine = true,
-            textStyle = MaterialTheme.typography.bodyLarge.copy(color = Color.White),
-            cursorBrush = SolidColor(Color.White),
-            modifier = Modifier.weight(1f).onFocusChanged { onFocus(it.isFocused) }
-                .border(1.dp, Color.White.copy(alpha = 0.55f), RoundedCornerShape(50)).padding(horizontal = 18.dp, vertical = 13.dp),
-            decorationBox = { inner ->
-                if (text.isEmpty()) Text("Reply to $name…", color = Color.White.copy(alpha = 0.7f),
-                    style = MaterialTheme.typography.bodyLarge, maxLines = 1, overflow = TextOverflow.Ellipsis)
-                inner()
-            },
-        )
-        // Nothing typed: a heart sends a quick ❤️ to their messages, like Instagram.
-        androidx.compose.animation.AnimatedVisibility(text.isBlank()) {
-            val pop = remember { androidx.compose.animation.core.Animatable(1f) }
-            IconButton(enabled = !sending, onClick = {
-                sending = true
-                scope.launch {
-                    launch { pop.snapTo(1.4f); pop.animateTo(1f, androidx.compose.animation.core.spring(dampingRatio = 0.4f)) }
-                    val err = onSend("❤️")
-                    note = err ?: "Sent ❤️"
-                    sending = false
+        androidx.compose.animation.AnimatedVisibility(note != null, Modifier.align(Alignment.CenterHorizontally)) {
+            Text(note.orEmpty(), color = Color.Black, style = MaterialTheme.typography.labelLarge,
+                modifier = Modifier.padding(bottom = 8.dp).background(Color.White, RoundedCornerShape(50)).padding(horizontal = 14.dp, vertical = 6.dp))
+        }
+        // Quick reactions, like Instagram: one tap sends it to their messages.
+        androidx.compose.animation.AnimatedVisibility(text.isBlank() && !focused) {
+            Row(Modifier.fillMaxWidth().padding(bottom = 10.dp), horizontalArrangement = Arrangement.SpaceBetween) {
+                STORY_REACTIONS.forEach { e ->
+                    val pop = remember { androidx.compose.animation.core.Animatable(1f) }
+                    Box(Modifier.size(44.dp).clip(CircleShape).clickable(enabled = !sending) {
+                        scope.launch { pop.snapTo(1.5f); pop.animateTo(1f, androidx.compose.animation.core.spring(dampingRatio = 0.4f)) }
+                        send(e, "Sent $e")
+                    }, contentAlignment = Alignment.Center) {
+                        com.porch.app.ui.components.Emoji(e, 30.dp, Modifier.graphicsLayer { scaleX = pop.value; scaleY = pop.value })
+                    }
                 }
-            }) {
-                Icon(Icons.Filled.Favorite, "Send a heart", tint = Color.White,
-                    modifier = Modifier.size(28.dp).graphicsLayer { scaleX = pop.value; scaleY = pop.value })
             }
         }
-        androidx.compose.animation.AnimatedVisibility(text.isNotBlank()) {
-            IconButton(enabled = !sending, onClick = {
-                sending = true
-                scope.launch {
-                    val err = onSend(text.trim())
-                    if (err == null) { text = ""; note = "Reply sent ✓"; focus.clearFocus() } else note = err
-                    sending = false
+        // A dark see-through pill, so the words stay readable on bright photos.
+        Row(
+            Modifier.fillMaxWidth().clip(RoundedCornerShape(50)).background(Color.Black.copy(alpha = 0.55f))
+                .border(1.dp, Color.White.copy(alpha = 0.35f), RoundedCornerShape(50)).padding(start = 18.dp, end = 4.dp),
+            verticalAlignment = Alignment.CenterVertically,
+        ) {
+            BasicTextField(
+                text, { text = it.take(500) }, singleLine = true,
+                textStyle = MaterialTheme.typography.bodyLarge.copy(color = Color.White),
+                cursorBrush = SolidColor(Color.White),
+                modifier = Modifier.weight(1f).padding(vertical = 14.dp).onFocusChanged { focused = it.isFocused; onFocus(it.isFocused) },
+                decorationBox = { inner ->
+                    if (text.isEmpty()) Text("Reply to $name…", color = Color.White.copy(alpha = 0.75f),
+                        style = MaterialTheme.typography.bodyLarge, maxLines = 1, overflow = TextOverflow.Ellipsis)
+                    inner()
+                },
+            )
+            androidx.compose.animation.AnimatedVisibility(text.isNotBlank()) {
+                Box(Modifier.padding(4.dp).size(40.dp).clip(CircleShape).background(Color.White)
+                    .clickable(enabled = !sending) { send(text.trim(), "Reply sent ✓") }, contentAlignment = Alignment.Center) {
+                    if (sending) CircularProgressIndicator(Modifier.size(18.dp), color = Color.Black, strokeWidth = 2.dp)
+                    else Icon(Icons.AutoMirrored.Filled.Send, "Send", tint = Color.Black, modifier = Modifier.size(20.dp))
                 }
-            }) {
-                if (sending) CircularProgressIndicator(Modifier.size(20.dp), color = Color.White, strokeWidth = 2.dp)
-                else Icon(Icons.AutoMirrored.Filled.Send, "Send", tint = Color.White)
             }
         }
     }
 }
-}
+
+/** Quick reactions under someone's story. */
+private val STORY_REACTIONS = listOf("❤️", "😂", "😮", "😢", "😡", "🔥", "👏", "😍")
 
 /** Make a story: a photo with an optional caption, or a line of text on a colour. */
 @Composable

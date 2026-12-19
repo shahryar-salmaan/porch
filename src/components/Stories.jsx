@@ -5,7 +5,8 @@ import { useApp } from '../lib/live.js';
 import { useT } from '../lib/i18n.jsx';
 import { uploadPhoto } from '../lib/util.js';
 import { Avatar } from './Bits.jsx';
-import { ask, showError, toast } from '../lib/feedback.jsx';
+import { ask, askText, showError, toast } from '../lib/feedback.jsx';
+import { Emoji } from '../lib/emoji.jsx';
 
 const STORY_MS = 5000;
 const COLORS = ['#d9692b', '#335577', '#2e9e5b', '#7b5cd6', '#c8412f', '#1f1d1a'];
@@ -19,13 +20,16 @@ export default function StoriesRow() {
   const [making, setMaking] = useState(false);
 
   const load = useCallback(async () => {
+    const cols = 'id, profile_id, image_url, text_body, bg, audience, created_at, author:profiles!stories_profile_id_fkey(id, username, display_name, avatar_url)';
+    // Only you and people you follow (update 025); older databases: every story you may see.
+    const tray = async () => {
+      const r = await supabase.rpc('story_tray').select(cols);
+      if (!r.error) return r;
+      return supabase.from('stories').select(cols).gt('expires_at', new Date().toISOString())
+        .order('created_at', { ascending: true }).limit(300);
+    };
     const [{ data: stories }, { data: views }] = await Promise.all([
-      supabase
-        .from('stories')
-        .select('id, profile_id, image_url, text_body, bg, audience, created_at, author:profiles!stories_profile_id_fkey(id, username, display_name, avatar_url)')
-        .gt('expires_at', new Date().toISOString())
-        .order('created_at', { ascending: true })
-        .limit(300),
+      tray(),
       supabase.from('story_views').select('story_id').eq('viewer', me.id),
     ]);
     const seen = new Set((views || []).map((v) => v.story_id));
@@ -85,8 +89,11 @@ export default function StoriesRow() {
   );
 }
 
+// Quick reactions under someone's story, like Instagram.
+const STORY_REACTIONS = ['❤️', '😂', '😮', '😢', '😡', '🔥', '👏', '😍'];
+
 function StoryViewer({ groups, start, onClose }) {
-  const { me } = useApp();
+  const { me, can } = useApp();
   const t = useT();
   const [gi, setGi] = useState(start);
   const [si, setSi] = useState(() => Math.max(0, groups[start].stories.findIndex((s) => !s.seen)));
@@ -156,22 +163,41 @@ function StoryViewer({ groups, start, onClose }) {
     onClose();
   }
 
+  async function staffRemove() {
+    const reason = await askText(t('removeStoryAsk'), { placeholder: t('adm_reasonShown'), danger: true, confirm: t('adm_remove') });
+    if (reason === null) return;
+    const { error } = await supabase.rpc('mod_remove_story', { p_story: story.id, p_reason: reason });
+    if (error) return showError(error, /mod_remove_story|function/i.test(error.message) ? t('needUpdate025') : null);
+    toast(t('adm_done'));
+    onClose();
+  }
+
+  // A reply or a reaction goes to your chat with them, with a little card of the story.
+  async function send(text) {
+    const { data: chatId, error } = await supabase.rpc('start_direct_chat', { p_other: group.profile.id });
+    if (error) { showError(error, /not_allowed/.test(error.message) ? t('cantMessage') : null); return false; }
+    let { error: err } = await supabase.from('messages').insert({ chat_id: chatId, sender_id: me.id, body: text, story_id: story.id });
+    if (err && /story_id/.test(err.message)) {
+      // before database update 025: the old text form
+      const quote = story.text_body || t('photo');
+      ({ error: err } = await supabase.from('messages').insert({ chat_id: chatId, sender_id: me.id, body: t('storyReplyText', { story: quote.slice(0, 60), reply: text }) }));
+    }
+    if (err) { showError(err); return false; }
+    return true;
+  }
+
   async function sendReply(e) {
     e.preventDefault();
     const text = reply.trim();
     if (!text) return;
-    const { data: chatId, error } = await supabase.rpc('start_direct_chat', { p_other: group.profile.id });
-    if (error) return showError(error, /not_allowed/.test(error.message) ? t('cantMessage') : null);
-    const quote = story.text_body || t('photo');
-    const { error: err } = await supabase.from('messages').insert({
-      chat_id: chatId,
-      sender_id: me.id,
-      body: t('storyReplyText', { story: quote.slice(0, 60), reply: text }),
-    });
-    if (err) return showError(err);
+    if (!(await send(text))) return;
     setReply('');
     setPaused(false);
     toast(t('replySent'));
+  }
+
+  async function react(emoji) {
+    if (await send(emoji)) toast(t('storyReacted', { e: emoji }));
   }
 
   if (!story) return null;
@@ -208,18 +234,29 @@ function StoryViewer({ groups, start, onClose }) {
             <button className="btn small danger" onClick={remove}>{t('delete')}</button>
           </div>
         ) : (
-          <form className="row" onSubmit={sendReply}>
-            <input
-              className="grow"
-              placeholder={t('replyToStory', { name: group.profile.display_name.split(' ')[0] })}
-              value={reply}
-              onFocus={() => setPaused(true)}
-              onBlur={() => !reply && setPaused(false)}
-              onChange={(e) => setReply(e.target.value)}
-              maxLength={500}
-            />
-            <button className="btn primary" disabled={!reply.trim()}>{t('send')}</button>
-          </form>
+          <>
+            {!reply && (
+              <div className="story-reacts">
+                {STORY_REACTIONS.map((e) => (
+                  <button key={e} type="button" aria-label={t('reactWith', { e })} onClick={() => react(e)}><Emoji e={e} /></button>
+                ))}
+              </div>
+            )}
+            <form className="story-reply" onSubmit={sendReply}>
+              <input
+                placeholder={t('replyToStory', { name: group.profile.display_name.split(' ')[0] })}
+                value={reply}
+                onFocus={() => setPaused(true)}
+                onBlur={() => !reply && setPaused(false)}
+                onChange={(e) => setReply(e.target.value)}
+                maxLength={500}
+              />
+              {reply.trim() && <button className="story-send" aria-label={t('send')}><Icon name="send" size={20} /></button>}
+            </form>
+            {can('content.remove') && (
+              <button type="button" className="link-btn story-staff" onClick={staffRemove}>{t('removeStoryStaff')}</button>
+            )}
+          </>
         )}
       </div>
 
