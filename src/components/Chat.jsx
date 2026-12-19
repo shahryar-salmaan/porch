@@ -17,6 +17,8 @@ import { useReactionSet, toKind } from '../lib/reactions.js';
 import { EmojiPicker } from './EmojiPicker.jsx';
 import { rememberShape, shapeOf } from '../lib/photoShapes.js';
 import { SharedPostCard, sharedPostId } from './SendPost.jsx';
+import { QUICK_DEFAULT, THEMES, bigEmoji, themeVars } from '../lib/chatStyle.js';
+import { Emoji, emojify } from '../lib/emoji.jsx';
 
 const PROFILE_FIELDS = 'id, username, display_name, avatar_url, is_bot, verified';
 const PAGE = 60;
@@ -233,6 +235,13 @@ function NewGroup({ onDone }) {
 
 // ---------------------------------------------------------------- one chat
 
+// The chat's row, with its theme and quick reaction (an older database without them still works).
+async function loadChatRow(chatId) {
+  let { data, error } = await supabase.from('chats').select('id, kind, name, avatar_url, theme, quick_emoji').eq('id', chatId).maybeSingle();
+  if (error) ({ data } = await supabase.from('chats').select('id, kind, name, avatar_url').eq('id', chatId).maybeSingle());
+  return data;
+}
+
 export function ChatView({ chatId }) {
   const { me, chatVersion, banned } = useApp();
   const t = useT();
@@ -370,7 +379,7 @@ export function ChatView({ chatId }) {
         }
         // a lot happened while you were away: load it fresh below
       }
-      const { data } = await supabase.from('chats').select('id, kind, name, avatar_url').eq('id', chatId).maybeSingle();
+      const data = await loadChatRow(chatId);
       setChat(data || null);
       if (!data) return;
       await loadMembers();
@@ -469,6 +478,7 @@ export function ChatView({ chatId }) {
       .channel(`chat-${chatId}-${Math.random().toString(36).slice(2)}`)
       .on('postgres_changes', { event: '*', schema: 'public', table: 'messages', filter: `chat_id=eq.${chatId}` }, (p) => {
         if (!p.new?.id) return;
+        if (p.new.kind === 'system' && p.eventType === 'INSERT') loadChatRow(chatId).then((c) => c && setChat((old) => (old ? { ...old, ...c } : old)));
         setMessages((list) => {
           const i = list.findIndex((m) => m.id === p.new.id);
           if (i >= 0) return list.map((m) => (m.id === p.new.id ? p.new : m));
@@ -628,7 +638,7 @@ export function ChatView({ chatId }) {
   ];
 
   return (
-    <div className="chat">
+    <div className={`chat ${chat.theme ? 'themed' : ''}`} style={themeVars(chat.theme)}>
       <div className="chat-head">
         <a className="icon-btn" href="#/chats" aria-label={t('back')}><Icon name="back" size={24} /></a>
         {chat.kind === 'direct' && other ? (
@@ -659,7 +669,7 @@ export function ChatView({ chatId }) {
         />
       </div>
 
-      {showInfo && <ChatInfo chat={chat} members={members} onChanged={loadMembers} onClose={() => setShowInfo(false)} />}
+      {showInfo && <ChatInfo chat={chat} members={members} onChanged={loadMembers} onStyle={(c) => setChat((old) => ({ ...old, ...c }))} onClose={() => setShowInfo(false)} />}
 
       <div className="messages-wrap">
       <div className="messages" ref={boxRef} onScroll={onScroll}>
@@ -673,7 +683,7 @@ export function ChatView({ chatId }) {
           const next = shown[i + 1];
           const timeLine = needsTimeLine(prev, m) ? <p className="chat-time-line">{chatTimeLabel(m.created_at, t)}</p> : null;
           if (m.kind === 'system') {
-            return <Fragment key={m.id}>{timeLine}<p className="chat-event">{m.body}</p></Fragment>;
+            return <Fragment key={m.id}>{timeLine}<p className="chat-event">{emojify(m.body)}</p></Fragment>;
           }
           const fromMe = m.sender_id === me.id;
           const sender = memberById[m.sender_id]?.profile;
@@ -742,6 +752,7 @@ export function ChatView({ chatId }) {
             setEditing(null);
           }}
           onTyping={sendTyping}
+          quick={chat.quick_emoji}
           onSend={send}
         />
       )}
@@ -756,7 +767,7 @@ function Body({ text, members }) {
     part.startsWith('@') && names.has(part.slice(1).toLowerCase()) ? (
       <strong key={i} className="mention">{part}</strong>
     ) : (
-      <Fragment key={i}>{part}</Fragment>
+      <Fragment key={i}>{emojify(part)}</Fragment>
     ),
   );
 }
@@ -870,7 +881,7 @@ function Message({ m: msg, fromMe, sender, showSender, showAvatar, first, last, 
         )}
         <div
           ref={bubbleRef}
-          className={`bubble ${deleted ? 'deleted' : ''} ${!m.body && m.image_url && !replied ? 'photo-only' : ''} ${!deleted && !replied && sharedPostId(m.body) ? 'post-only' : ''}`}
+          className={`bubble ${deleted ? 'deleted' : ''} ${!deleted && !replied && !m.image_url && bigEmoji(m.body) ? `emoji-only e${bigEmoji(m.body)}` : ''} ${!m.body && m.image_url && !replied ? 'photo-only' : ''} ${!deleted && !replied && sharedPostId(m.body) ? 'post-only' : ''}`}
           title={new Date(m.created_at).toLocaleString([], { weekday: 'short', hour: 'numeric', minute: '2-digit' })}
           onPointerDown={onPointerDown}
           onPointerMove={onPointerMove}
@@ -936,7 +947,7 @@ function Message({ m: msg, fromMe, sender, showSender, showAvatar, first, last, 
           <div className="msg-reacts">
             {Object.entries(groups).map(([e, names]) => (
               <button key={e} className={myReact === e ? 'mine' : ''} title={names.filter(Boolean).join(', ')} onClick={() => onReact(e)}>
-                {reactionEmoji(e)}{names.length > 1 ? ` ${names.length}` : ''}
+                <Emoji e={reactionEmoji(e)} />{names.length > 1 ? ` ${names.length}` : ''}
               </button>
             ))}
           </div>
@@ -980,7 +991,7 @@ function MessageActions({ at, fromMe, m, reactSet, myReact, t, onReact, onMore, 
         <div className="msg-sheet-reacts">
           {reactSet.map(({ kind: key, emoji }) => (
             <button key={key} className={myReact === key ? 'on' : ''} aria-label={reactionLabel(t, key)} onClick={() => onReact(key)}>
-              {emoji}
+              <Emoji e={emoji} />
             </button>
           ))}
           <button type="button" className="rx-more" aria-label={t('ep_more')} title={t('ep_more')} onClick={onMore}>
@@ -1031,7 +1042,7 @@ function ChatSkeleton({ label }) {
   );
 }
 
-function Composer({ members, replyTo, replySender, editing, onCancel, onTyping, onSend }) {
+function Composer({ members, replyTo, replySender, editing, onCancel, onTyping, onSend, quick }) {
   const t = useT();
   const [text, setText] = useState(editing?.body || '');
   const [file, setFile] = useState(null);
@@ -1145,10 +1156,18 @@ function Composer({ members, replyTo, replySender, editing, onCancel, onTyping, 
               if (e.key === 'Enter' && !e.shiftKey && window.matchMedia('(pointer: fine)').matches) submit(e);
             }}
           />
-          {!editing && !text.trim() && !file && window.MediaRecorder ? (
-            <button type="button" className="icon-btn accent" onClick={startVoice} aria-label={t('recordVoice')} title={t('recordVoice')}>
-              <Icon name="mic" size={22} />
-            </button>
+          {!editing && !text.trim() && !file ? (
+            <>
+              {window.MediaRecorder && (
+                <button type="button" className="icon-btn accent" onClick={startVoice} aria-label={t('recordVoice')} title={t('recordVoice')}>
+                  <Icon name="mic" size={22} />
+                </button>
+              )}
+              <button type="button" className="quick-btn" onClick={() => onSend({ body: quick || QUICK_DEFAULT })}
+                aria-label={t('sendQuick', { emoji: quick || QUICK_DEFAULT })} title={t('sendQuick', { emoji: quick || QUICK_DEFAULT })}>
+                <Emoji e={quick || QUICK_DEFAULT} />
+              </button>
+            </>
           ) : (
             <button className="send-btn" disabled={busy || (!text.trim() && !file)} aria-label={editing ? t('save') : t('send')}>
               <Icon name={editing ? 'check' : 'send'} size={20} />
@@ -1160,9 +1179,58 @@ function Composer({ members, replyTo, replySender, editing, onCancel, onTyping, 
   );
 }
 
+// ---------------------------------------------------------------- theme and quick reaction
+
+function ChatCustomize({ chat, onStyle }) {
+  const { me } = useApp();
+  const t = useT();
+  const [picking, setPicking] = useState(false);
+  const needs019 = !('theme' in chat);
+
+  async function save(fn, args, change) {
+    const before = { theme: chat.theme ?? null, quick_emoji: chat.quick_emoji ?? null };
+    onStyle(change); // show it at once
+    const { error } = await supabase.rpc(fn, args);
+    if (error) {
+      onStyle(before);
+      showError(error, /function|does not exist|schema cache/.test(error.message) ? t('needUpdate019') : null);
+    }
+  }
+
+  return (
+    <div className="chat-customize">
+      <h4>{t('customizeChat')}</h4>
+      {needs019 && <p className="small muted">{t('needUpdate019')}</p>}
+      <p className="small muted">{t('chatTheme')}</p>
+      <div className="theme-grid" role="radiogroup" aria-label={t('chatTheme')}>
+        {THEMES.map((th) => (
+          <button key={th.key || 'classic'} type="button" role="radio" aria-checked={(chat.theme || null) === th.key}
+            className={`theme-swatch ${(chat.theme || null) === th.key ? 'on' : ''} ${th.key ? '' : 'classic'}`}
+            style={th.key ? { background: `linear-gradient(135deg, ${th.a}, ${th.b})` } : undefined}
+            title={t(`theme_${th.key || 'classic'}`)} aria-label={t(`theme_${th.key || 'classic'}`)}
+            disabled={needs019}
+            onClick={() => save('set_chat_theme', { p_chat: chat.id, p_theme: th.key || 'default' }, { theme: th.key })}>
+            {(chat.theme || null) === th.key && <Icon name="check" size={18} />}
+          </button>
+        ))}
+      </div>
+      <div className="row between quick-row">
+        <span className="small muted">{t('quickReaction')}</span>
+        <button type="button" className="btn small" disabled={needs019} onClick={() => setPicking(true)}>
+          <span className="quick-now"><Emoji e={chat.quick_emoji || QUICK_DEFAULT} /></span> {t('changeIt')}
+        </button>
+      </div>
+      {picking && (
+        <EmojiPicker meId={me.id} selected={null} onClose={() => setPicking(false)}
+          onPick={(e) => { setPicking(false); save('set_chat_emoji', { p_chat: chat.id, p_emoji: e }, { quick_emoji: e === QUICK_DEFAULT ? null : e }); }} />
+      )}
+    </div>
+  );
+}
+
 // ---------------------------------------------------------------- chat info
 
-function ChatInfo({ chat, members, onChanged, onClose }) {
+function ChatInfo({ chat, members, onChanged, onStyle, onClose }) {
   const { me } = useApp();
   const t = useT();
   const [adding, setAdding] = useState(false);
@@ -1263,7 +1331,8 @@ function ChatInfo({ chat, members, onChanged, onClose }) {
           )}
         </>
       )}
-      <details className="nick-box">
+      <ChatCustomize chat={chat} onStyle={onStyle} />
+      <details className="nick-box" open>
         <summary>{t('nicknames')}</summary>
         {members.map((m) => (
           <div key={m.profile.id} className="person">

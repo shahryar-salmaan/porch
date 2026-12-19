@@ -404,7 +404,19 @@ class ChatHeadService : Service() {
             if (depth == 0 && total > 0) {
                 h.badge.text = if (total > 9) "9+" else "$total"; h.badge.visibility = View.VISIBLE
             } else h.badge.visibility = View.GONE
+            badgeInside(h)
         }
+    }
+
+    /**
+     * Like Messenger, the red count sits on the side facing the middle of the screen: on the
+     * left of the head when the stack is against the right edge, on the right when it's on the left.
+     */
+    private fun badgeInside(h: Head) {
+        val onRight = stackX + dp(34) >= resources.displayMetrics.widthPixels / 2
+        val g = Gravity.TOP or if (onRight) Gravity.START else Gravity.END
+        val lp = h.badge.layoutParams as? FrameLayout.LayoutParams ?: return
+        if (lp.gravity != g) { lp.gravity = g; h.badge.layoutParams = lp }
     }
 
     private var preview: PreviewBubble? = null
@@ -431,9 +443,7 @@ class ChatHeadService : Service() {
             return
         }
         removePreview()
-        val dark = (resources.configuration.uiMode and android.content.res.Configuration.UI_MODE_NIGHT_MASK) ==
-            android.content.res.Configuration.UI_MODE_NIGHT_YES
-        val bubble = PreviewBubble(chatId, onRight, dark)
+        val bubble = PreviewBubble(chatId, onRight, (w * 0.56f).toInt().coerceAtMost(dp(280)))
         val v = bubble.view
         v.setOnClickListener { removePreview(); openChat(chatId) }
         // swipe sideways to dismiss
@@ -485,8 +495,7 @@ class ChatHeadService : Service() {
     /** Beside the head, its middle level with the head's middle. */
     private fun place(b: PreviewBubble) {
         val w = resources.displayMetrics.widthPixels
-        val maxW = (w * 0.68f).toInt().coerceAtMost(dp(300))
-        b.view.measure(View.MeasureSpec.makeMeasureSpec(maxW, View.MeasureSpec.AT_MOST), View.MeasureSpec.UNSPECIFIED)
+        b.view.measure(View.MeasureSpec.makeMeasureSpec(b.maxWidth, View.MeasureSpec.AT_MOST), View.MeasureSpec.UNSPECIFIED)
         val p = b.params ?: return
         val gap = dp(4)
         p.x = if (b.onRight) (w - stackX) + gap else stackX + dp(68) + gap
@@ -513,36 +522,35 @@ class ChatHeadService : Service() {
         preview = null
     }
 
-    /** The preview's look: a rounded bubble with a small tail toward the head. */
-    private inner class PreviewBubble(val chatId: String, val onRight: Boolean, dark: Boolean) {
+    /**
+     * The preview's look, like Messenger: a white bubble with dark text, whatever the phone's
+     * theme, at most about half the screen wide (longer messages wrap onto a second and third
+     * line), with a small tail toward the head.
+     */
+    private inner class PreviewBubble(val chatId: String, val onRight: Boolean, val maxWidth: Int) {
         var params: WindowManager.LayoutParams? = null
-        private val name = TextView(this@ChatHeadService).apply {
-            textSize = 12.5f
-            setTypeface(typeface, android.graphics.Typeface.BOLD)
-            setTextColor(if (dark) Color.rgb(176, 176, 176) else Color.rgb(101, 103, 107))
-            maxLines = 1
-            ellipsize = android.text.TextUtils.TruncateAt.END
-        }
+        private val tail = dp(7)
         private val body = TextView(this@ChatHeadService).apply {
             textSize = 15f
-            setTextColor(if (dark) Color.rgb(240, 240, 240) else Color.rgb(20, 20, 20))
-            maxLines = 2
+            setTextColor(Color.rgb(20, 20, 20))
+            maxLines = 3
             ellipsize = android.text.TextUtils.TruncateAt.END
-            setLineSpacing(0f, 1.08f)
+            setLineSpacing(0f, 1.1f)
+            runCatching { androidx.core.content.res.ResourcesCompat.getFont(this@ChatHeadService, R.font.inter_regular) }.getOrNull()?.let { typeface = it }
+            // the text wraps inside the bubble instead of stretching it across the screen
+            this.maxWidth = this@PreviewBubble.maxWidth - dp(28) - tail
         }
         val view = android.widget.LinearLayout(this@ChatHeadService).apply {
             orientation = android.widget.LinearLayout.VERTICAL
-            val tail = dp(7)
-            setPadding(dp(14) + if (onRight) 0 else tail, dp(9), dp(14) + if (onRight) tail else 0, dp(10))
-            background = TailBubble(if (dark) Color.rgb(38, 38, 40) else Color.WHITE, dp(18).toFloat(), tail.toFloat(), onRight,
-                if (dark) Color.argb(40, 255, 255, 255) else 0)
-            elevation = dp(8).toFloat()
+            setPadding(dp(14) + if (onRight) 0 else tail, dp(10), dp(14) + if (onRight) tail else 0, dp(11))
+            background = TailBubble(Color.WHITE, dp(20).toFloat(), tail.toFloat(), onRight, Color.argb(18, 0, 0, 0))
+            elevation = dp(10).toFloat()
             outlineProvider = android.view.ViewOutlineProvider.BACKGROUND
-            addView(name); addView(body)
+            addView(body)
         }
         fun set(title: String?, text: String) {
-            name.text = title.orEmpty(); name.visibility = if (title.isNullOrBlank()) View.GONE else View.VISIBLE
             body.text = text
+            view.contentDescription = if (title.isNullOrBlank()) text else "$title: $text"
         }
     }
 
@@ -710,8 +718,31 @@ class ChatHeadService : Service() {
         main.removeCallbacks(goHome) // switching chats: stay lined up
         removePreview()
         heads[chatId]?.let { it.count = 0 }
+        // Opened from the chats head: that chat gets a head of its own too, like Messenger.
+        if (chatId != LIST && chatId !in heads) addOpenedHead(chatId)
         openId = chatId
         lineUp()
+    }
+
+    /** A head for a chat you opened yourself (no message came in): no count, no sound. */
+    private fun addOpenedHead(chatId: String) {
+        val c = com.porch.app.ui.chats.ChatCache.list?.firstOrNull { it.id == chatId }
+        val pv = com.porch.app.ui.chats.ChatCache.previews[chatId]
+        val title = c?.title ?: pv?.title ?: "Chat"
+        val url = c?.let { if (it.kind == "group") it.avatarUrl else it.otherAvatar } ?: pv?.avatarUrl
+        val head = addHead(chatId)
+        if (chatId !in heads) return
+        bringToFront(chatId)
+        head.view.contentDescription = "Chat head: $title"
+        head.person = c?.takeIf { it.kind != "group" }?.otherId
+        head.image.setImageBitmap(letter(title))
+        head.view.alpha = 0f; head.view.scaleX = 0.5f; head.view.scaleY = 0.5f
+        head.view.animate().alpha(1f).scaleX(1f).scaleY(1f).setInterpolator(OvershootInterpolator()).setDuration(260).start()
+        showDots(); watchPresence()
+        if (url != null) thread {
+            val bmp = Notifier.loadBitmap(this, url) ?: return@thread
+            main.post { head.image.setImageBitmap(circle(bmp, dp(60))) }
+        }
     }
 
     /** The chat window closed: the heads go back to where they were. */
