@@ -93,6 +93,11 @@ object AppState {
             _status.value = AppStatus.NotConfigured
             return
         }
+        // Signed out (on purpose or not): chat heads go away; a head that can't open a chat
+        // would only be confusing. They come back with the next message after signing in.
+        scope.launch {
+            status.collect { if (it == AppStatus.SignedOut) com.porch.app.notify.ChatHeadService.stopAll() }
+        }
         scope.launch {
             Backend.client.auth.sessionStatus.collect { s ->
                 when (s) {

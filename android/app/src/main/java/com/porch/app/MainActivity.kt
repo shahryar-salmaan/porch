@@ -38,7 +38,7 @@ class MainActivity : ComponentActivity() {
                     else SystemBarStyle.light(Color.TRANSPARENT, Color.TRANSPARENT)
                 enableEdgeToEdge(statusBarStyle = style, navigationBarStyle = style)
             }
-            PorchTheme(settings.theme, settings.dynamicColor) { PorchRoot() }
+            PorchTheme(settings.theme, settings.dynamicColor) { PorchRoot(); CrashReportPrompt() }
         }
     }
 

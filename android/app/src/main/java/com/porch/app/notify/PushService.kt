@@ -44,26 +44,30 @@ class PushService : FirebaseMessagingService() {
             }
         }
         when (d["type"]) {
-            "message" -> Notifier.showMessage(
-                applicationContext,
-                messageId = d["message_id"] ?: message.messageId ?: return,
-                chatId = d["chat_id"] ?: return,
-                chatKind = d["chat_kind"] ?: "direct",
-                chatName = d["chat_name"] ?: "Group",
-                senderId = d["sender_id"],
-                senderName = d["sender_name"] ?: "Someone",
-                senderAvatar = d["sender_avatar"],
-                body = d["body"] ?: "",
-                myProfileId = d["recipient_id"],
-            ).also {
-                // Floating chat head (if turned on), not for the grey event lines.
-                if (d["event"] != "1") ChatHeads.show(
+            "message" -> {
+                val chatId = d["chat_id"] ?: return
+                // The floating chat head first (if turned on; not for the grey event lines), so the
+                // notification knows whether it still needs its own pop-up banner.
+                val head = d["event"] != "1" && ChatHeads.show(
                     applicationContext,
-                    chatId = d["chat_id"] ?: return,
+                    chatId = chatId,
                     title = if (d["chat_kind"] == "group") d["chat_name"] ?: "Group" else d["sender_name"] ?: "Someone",
                     avatarUrl = if (d["chat_kind"] == "group") null else d["sender_avatar"],
                     preview = headPreview(d),
                     personId = if (d["chat_kind"] == "group") null else d["sender_id"],
+                )
+                Notifier.showMessage(
+                    applicationContext,
+                    messageId = d["message_id"] ?: message.messageId ?: return,
+                    chatId = chatId,
+                    chatKind = d["chat_kind"] ?: "direct",
+                    chatName = d["chat_name"] ?: "Group",
+                    senderId = d["sender_id"],
+                    senderName = d["sender_name"] ?: "Someone",
+                    senderAvatar = d["sender_avatar"],
+                    body = d["body"] ?: "",
+                    myProfileId = d["recipient_id"],
+                    headShown = if (d["event"] == "1") null else head,
                 )
             }
             "notification" -> {

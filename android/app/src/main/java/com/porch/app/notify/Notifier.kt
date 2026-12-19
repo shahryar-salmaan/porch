@@ -119,12 +119,17 @@ object Notifier {
 
     fun deepLink(path: String): Uri = Uri.parse("porch://$path")
 
-    private fun openIntent(context: Context, uri: Uri, code: Int): PendingIntent =
-        PendingIntent.getActivity(
+    private fun openIntent(context: Context, uri: Uri, code: Int): PendingIntent {
+        // With chat heads on, a message notification opens the floating chat (like Messenger),
+        // not the whole app.
+        val floating = uri.host == "c" && ChatHeads.active(context)
+        val target = if (floating) com.porch.app.FloatingChatActivity::class.java else MainActivity::class.java
+        return PendingIntent.getActivity(
             context, code,
-            Intent(Intent.ACTION_VIEW, uri, context, MainActivity::class.java).addFlags(Intent.FLAG_ACTIVITY_NEW_TASK or Intent.FLAG_ACTIVITY_SINGLE_TOP),
+            Intent(Intent.ACTION_VIEW, uri, context, target).addFlags(Intent.FLAG_ACTIVITY_NEW_TASK or Intent.FLAG_ACTIVITY_SINGLE_TOP),
             PendingIntent.FLAG_UPDATE_CURRENT or PendingIntent.FLAG_IMMUTABLE,
         )
+    }
 
     /** Downloads a profile picture for a notification (gives up after 4 seconds). */
     fun loadBitmap(context: Context, url: String?, size: Int = 256): Bitmap? {
@@ -173,6 +178,8 @@ object Notifier {
         body: String,
         myProfileId: String?,
         unread: Int = 0,
+        /** A chat head is showing this message: no pop-up banner (null: guess from the settings). */
+        headShown: Boolean? = null,
     ) {
         if (!firstTime("m:$messageId")) return
         if (visibleChatId == chatId) return
@@ -185,7 +192,7 @@ object Notifier {
         }
         // With chat heads on screen the head shows the message (Messenger style), so the
         // notification goes quietly into the shade without a pop-up banner or its own sound.
-        postConversation(context, chatId, chatKind, chatName, lines, myProfileId, isUpdate = false, quiet = ChatHeads.willShow(context))
+        postConversation(context, chatId, chatKind, chatName, lines, myProfileId, isUpdate = false, quiet = headShown ?: ChatHeads.willShow(context))
     }
 
     /** Adds the person's own reply to the notification after they reply from it. */

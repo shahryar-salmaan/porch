@@ -107,14 +107,15 @@ object ChatHeads {
     fun willShow(context: Context): Boolean = enabled(context) && canDraw(context) && !appVisible
 
     /** Called for each new message; shows or updates that chat's head when allowed. */
-    fun show(context: Context, chatId: String, title: String, avatarUrl: String?, preview: String? = null, personId: String? = null) {
-        if (!willShow(context)) return
+    fun show(context: Context, chatId: String, title: String, avatarUrl: String?, preview: String? = null, personId: String? = null): Boolean {
+        if (!willShow(context)) return false
+        if (com.porch.app.data.AppState.status.value == com.porch.app.data.AppStatus.SignedOut) return false
         val i = Intent(context, ChatHeadService::class.java)
             .putExtra("chat_id", chatId).putExtra("title", title).putExtra("avatar", avatarUrl).putExtra("preview", preview)
             .putExtra("person", personId)
-        runCatching {
+        return runCatching {
             if (Build.VERSION.SDK_INT >= 26) context.startForegroundService(i) else context.startService(i)
-        }
+        }.isSuccess
     }
 
     fun createChannel(context: Context) {
@@ -148,6 +149,11 @@ class ChatHeadService : Service() {
         /** The running service (same process), so the chat window can tell it when it closes. */
         @Volatile var current: ChatHeadService? = null
             private set
+        /** Takes every head off the screen (after signing out). */
+        fun stopAll() {
+            val svc = current ?: return
+            android.os.Handler(android.os.Looper.getMainLooper()).post { runCatching { svc.stopSelf() } }
+        }
         /** Set by the open chat window: tapping its head again puts the chat away. */
         @Volatile var minimize: (() -> Unit)? = null
     }
@@ -686,6 +692,11 @@ class ChatHeadService : Service() {
 
     /** Opens the chat (or the chat list) in the floating window; the heads line up in a row above it, like Messenger. */
     private fun openChat(chatId: String) {
+        if (com.porch.app.data.AppState.status.value == com.porch.app.data.AppStatus.SignedOut) {
+            runCatching { startActivity(Intent(this, com.porch.app.MainActivity::class.java).addFlags(Intent.FLAG_ACTIVITY_NEW_TASK)) }
+            stopSelf()
+            return
+        }
         // The window is already on screen: just swap the chat in it (no trip through Android)
         if (com.porch.app.FloatingChatActivity.showIfOpen(chatId)) {
             if (chatId != LIST) Notifier.clearChat(this, chatId)
