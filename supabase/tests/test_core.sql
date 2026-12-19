@@ -742,4 +742,49 @@ set role authenticated;
 select test.expect_error($$select public.comment_reply_targets(1, '', null, 1)$$, 'permission denied');
 reset role;
 
+-- 020: friends / followers / following lists and who may see them
+reset role;
+delete from public.blocks where blocker in (:'p_bob', :'p_carol', :'p_dave') and blocked in (:'p_bob', :'p_carol', :'p_dave');
+update public.profiles set is_private = false, friends_list_visibility = 'everyone', follows_list_visibility = 'everyone'
+ where id in (:'p_bob', :'p_carol', :'p_dave');
+delete from public.friendships where (requester = :'p_bob' and addressee = :'p_carol') or (requester = :'p_carol' and addressee = :'p_bob');
+insert into public.friendships (requester, addressee, status) values (:'p_bob', :'p_carol', 'accepted');
+insert into public.follows (follower, followee) values (:'p_bob', :'p_carol') on conflict (follower, followee) do nothing;
+update public.follows set status = 'accepted' where follower = :'p_bob' and followee = :'p_carol';
+select set_config('request.jwt.claim.sub', :'dave', false);
+set role authenticated;
+select test.ok((select count(*) from public.follows where follower = :'p_bob' and followee = :'p_carol') = 1, 'lists open by default');
+select test.ok(exists (select 1 from public.profile_friends(:'p_carol') where id = :'p_bob'), 'friends list open by default');
+reset role;
+update public.profiles set follows_list_visibility = 'only_me' where id = :'p_bob';
+update public.profiles set friends_list_visibility = 'only_me' where id = :'p_carol';
+select set_config('request.jwt.claim.sub', :'dave', false);
+set role authenticated;
+select test.ok((select count(*) from public.follows where follower = :'p_bob' and followee = :'p_carol') = 0, 'hidden following list hides the follow on both lists');
+select test.ok(not exists (select 1 from public.profile_friends(:'p_carol')), 'hidden friends list');
+select test.ok(not exists (select 1 from public.profile_friends(:'p_bob') where id = :'p_carol'), 'a friend who hides their list is left off others');
+select test.ok((select (public.follow_counts(:'p_carol')->>'followers')::int) >= 1, 'counts still shown');
+reset role;
+select set_config('request.jwt.claim.sub', :'bob', false);
+set role authenticated;
+select test.ok((select count(*) from public.follows where follower = :'p_bob' and followee = :'p_carol') = 1, 'you always see your own follows');
+select test.ok(exists (select 1 from public.profile_friends(:'p_bob') where id = :'p_carol'), 'your own friends list shows everyone');
+update public.profiles set friends_list_visibility = 'friends' where id = public.me();
+select test.ok((select friends_list_visibility from public.profiles where id = public.me()) = 'friends', 'setting saved');
+select test.expect_error($$update public.profiles set follows_list_visibility = 'nobody' where id = public.me()$$, 'follows_list_visibility_check');
+update public.profiles set friends_list_visibility = 'only_me' where id = :'p_carol';
+reset role;
+select test.ok((select friends_list_visibility from public.profiles where id = :'p_carol') = 'only_me', 'cannot change someone else''s setting');
+select set_config('request.jwt.claim.sub', :'carol', false);
+set role authenticated;
+select test.ok(exists (select 1 from public.profile_friends(:'p_bob') where id = :'p_carol'), 'friends-only list: friends see it');
+select test.ok((select count(*) from public.follows where follower = :'p_bob' and followee = :'p_carol') = 1, 'you see who follows you');
+reset role;
+select set_config('request.jwt.claim.sub', :'dave', false);
+set role authenticated;
+select test.ok(not exists (select 1 from public.profile_friends(:'p_bob')), 'friends-only list: others do not');
+select test.ok(not exists (select 1 from public.friendships where requester = :'p_bob' and addressee = :'p_carol'), 'friendships themselves stay private');
+reset role;
+update public.profiles set friends_list_visibility = 'everyone', follows_list_visibility = 'everyone' where id in (:'p_bob', :'p_carol');
+
 \echo 'core tests passed'

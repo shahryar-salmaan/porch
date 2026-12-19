@@ -127,7 +127,7 @@ private data class Section(val key: String, val title: String, val text: String,
 private val sections = listOfNotNull(
     Section("account", "Account", "Email, sign out, delete account", Icons.Outlined.AccountCircle, androidx.compose.ui.graphics.Color(0xFF8E8E93), 0),
     Section("profile", "Profiles & pages", "Edit your profile, add a profile or page", Icons.Outlined.Person, androidx.compose.ui.graphics.Color(0xFF0A84FF), 0),
-    Section("privacy", "Privacy", "Who can message you, blocked people", Icons.Outlined.Lock, androidx.compose.ui.graphics.Color(0xFF34C759), 1),
+    Section("privacy", "Privacy", "Who can message you, who sees your lists, blocked people", Icons.Outlined.Lock, androidx.compose.ui.graphics.Color(0xFF34C759), 1),
     Section("notifications", "Notifications", "Push, chat heads, what to be told about", Icons.Outlined.Notifications, androidx.compose.ui.graphics.Color(0xFFFF3B30), 1),
     Section("appearance", "Appearance", "Theme and colours", Icons.Outlined.Palette, androidx.compose.ui.graphics.Color(0xFFAF52DE), 1),
     Section("reactions", "Your reactions", "Pick the emojis you react with", Icons.Outlined.EmojiEmotions, androidx.compose.ui.graphics.Color(0xFFFFB300), 1),
@@ -440,6 +440,8 @@ private fun PrivacySection() {
                     p = when (field) {
                         "message_privacy" -> p.copy(messagePrivacy = value)
                         "follow_privacy" -> p.copy(followPrivacy = value)
+                        "friends_list_visibility" -> p.copy(friendsListVisibility = value)
+                        "follows_list_visibility" -> p.copy(followsListVisibility = value)
                         "status" -> p.copy(status = value)
                         else -> p.copy(statusVisibility = value)
                     }
@@ -477,6 +479,9 @@ private fun PrivacySection() {
     }
     Choice("Who can start a chat with you", listOf("everyone" to "Everyone", "friends" to "Friends only"), p.messagePrivacy) { save("message_privacy", it) }
     Choice("Who can follow you", listOf("everyone" to "Everyone", "friends" to "Friends only"), p.followPrivacy) { save("follow_privacy", it) }
+    val listChoices = listOf("everyone" to "Everyone", "friends" to "Friends", "only_me" to "Only me")
+    if (!p.isPage) Choice("Who can see your friends list", listChoices, p.friendsListVisibility) { save("friends_list_visibility", it) }
+    Choice("Who can see your followers and who you follow", listChoices, p.followsListVisibility) { save("follows_list_visibility", it) }
     SectionTitle("Posts you are tagged in")
     SwitchRow("Review tags first", "Tagged posts only show on your profile after you allow them", p.reviewTags) { saveFlag("review_tags", it) }
     SwitchRow("Friends can see posts I'm tagged in", "Your friends can see friends-only posts you are tagged in", p.shareTags) { saveFlag("share_tags", it) }

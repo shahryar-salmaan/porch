@@ -100,6 +100,8 @@ object Errors {
             raw.contains("too_many") -> "That group is full."
             raw.contains("jwt expired") || raw.contains("pgrst301") -> "Your sign-in has expired. Please sign in again."
             raw.contains("payload too large") || raw.contains("exceeded the maximum") -> "That photo is too big. Try a smaller one."
+            raw.contains("list_visibility") || raw.contains("profile_friends") ->
+                "This needs the latest database update (migration 020)."
             raw.contains("gif is too big") -> "That GIF is too big (over 5 MB). Try a smaller one."
             raw.contains("couldn't read that photo") -> "Couldn't open that photo. Please pick it again."
             raw.contains("mime type") -> "That kind of file can't be uploaded. Use a JPG, PNG, WEBP or GIF photo."

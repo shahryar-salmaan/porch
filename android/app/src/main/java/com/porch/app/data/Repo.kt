@@ -544,6 +544,32 @@ object Repo {
         return open.toSet() - followed.toSet() - friends.toSet()
     }
 
+    @kotlinx.serialization.Serializable
+    private data class FollowRow(val p: Profile? = null)
+
+    /**
+     * Who follows [profileId] ([followers] true) or whom they follow, newest first. The
+     * database decides what you may see (a private profile's lists only for those allowed).
+     */
+    suspend fun followList(profileId: String, followers: Boolean): List<Profile> {
+        val other = if (followers) "follower" else "followee"
+        val mine = if (followers) "followee" else "follower"
+        return db.from("follows").select(Columns.raw("p:profiles!follows_${other}_fkey(*)")) {
+            filter { eq(mine, profileId); eq("status", "accepted") }
+            order("created_at", io.github.jan.supabase.postgrest.query.Order.DESCENDING)
+            limit(1000)
+        }.decodeList<FollowRow>().mapNotNull { it.p }
+    }
+
+    /** Someone's friends, as far as their (and each friend's) privacy settings allow. */
+    suspend fun profileFriends(profileId: String): List<Profile> =
+        db.rpc("profile_friends", buildJsonObject { put("p_profile", profileId) }).decodeList<Profile>()
+
+    /** Stop someone following you (your own profile only; the database checks). */
+    suspend fun removeFollower(me: String, follower: String) {
+        db.from("follows").delete { filter { eq("follower", follower); eq("followee", me) } }
+    }
+
     suspend fun isFollowing(me: String, other: String): Boolean =
         db.from("follows").select(Columns.raw("id")) { filter { eq("follower", me); eq("followee", other) } }
             .decodeList<JsonObject>().isNotEmpty()

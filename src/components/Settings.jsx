@@ -357,7 +357,7 @@ function Privacy() {
     setBusy(true);
     const { error } = await supabase.from('profiles').update(fields).eq('id', me.id);
     setBusy(false);
-    if (error) return showError(error);
+    if (error) return showError(error, /list_visibility/.test(error.message || '') ? t('needUpdate020') : null);
     refreshMe();
   }
 
@@ -439,6 +439,26 @@ function Privacy() {
             onChange={() => change({ follow_privacy: v })}
           />
           <span>{t(v === 'everyone' ? 'msg_everyone' : 'msg_friends')}</span>
+        </label>
+      ))}
+
+      {!me.is_page && <p className="small muted">{t('whoSeesFriends')}</p>}
+      {!me.is_page && ['everyone', 'friends', 'only_me'].map((v) => (
+        <label key={v} className="radio">
+          <input type="radio" name="friends_list_visibility" disabled={busy}
+            checked={(me.friends_list_visibility || 'everyone') === v}
+            onChange={() => change({ friends_list_visibility: v })} />
+          <span>{t(v === 'everyone' ? 'msg_everyone' : v === 'friends' ? 'msg_friends' : 'onlyMe')}</span>
+        </label>
+      ))}
+
+      <p className="small muted">{t('whoSeesFollows')}</p>
+      {['everyone', 'friends', 'only_me'].map((v) => (
+        <label key={v} className="radio">
+          <input type="radio" name="follows_list_visibility" disabled={busy}
+            checked={(me.follows_list_visibility || 'everyone') === v}
+            onChange={() => change({ follows_list_visibility: v })} />
+          <span>{t(v === 'everyone' ? 'msg_everyone' : v === 'friends' ? 'msg_friends' : 'onlyMe')}</span>
         </label>
       ))}
 
