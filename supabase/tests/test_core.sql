@@ -798,4 +798,46 @@ select test.ok((select count(*) from public.badges where key in ('porch_staff', 
 select test.expect_error($$select public.give_badge('$$ || :'p_bob' || $$', 'legend', true)$$, 'not_allowed');
 reset role;
 
+-- 022: post edits, "Show last", notices from Porch
+select set_config('request.jwt.claim.sub', :'bob', false);
+set role authenticated;
+insert into public.posts (author_id, body) values (public.me(), 'Bob typo pots');
+update public.posts set body = 'Bob typo posts' where body = 'Bob typo pots';
+select test.ok((select edited_at is not null from public.posts where body = 'Bob typo posts'), 'author edits a post, marked edited');
+select test.expect_error($$update public.posts set boost = 5 where body = 'Bob typo posts'$$, 'permission denied');
+select test.expect_error($$update public.posts set audience = 'only_me' where body = 'Bob typo posts'$$, 'permission denied');
+select test.ok((select edited_at from public.feed_posts('following', null, 50) where body = 'Bob typo posts') is not null, 'feed returns edited_at');
+reset role;
+select set_config('request.jwt.claim.sub', :'dave', false);
+set role authenticated;
+update public.posts set body = 'hacked' where body = 'Bob typo posts';
+reset role;
+select test.ok(exists (select 1 from public.posts where body = 'Bob typo posts'), 'others cannot edit a post');
+-- "Show last": a demoted fresh post comes after an old normal one
+update public.posts set boost = 0.1 where body = 'Bob typo posts';
+select set_config('request.jwt.claim.sub', :'carol', false);
+set role authenticated;
+select test.ok((select score from public.feed_posts('for_you', null, 50) where body = 'Bob typo posts') < -1000,
+               'show last sorts under everything');
+-- notices
+select public.mod_remove_post((select id from public.posts where body = 'Bob typo posts'), 'spam links');
+select test.ok((select count(*) from public.notices) = 0, 'staff cannot read other people''s notices');
+select test.ok(public.send_notice(:'p_bob', 'Hello', 'Please read the rules.') is not null, 'moderator sends a notice');
+select test.expect_error($$select public.send_notice('$$ || :'p_bob' || $$', '', 'x')$$, 'bad_notice');
+select test.expect_error($$select public.give_notice('$$ || :'p_bob' || $$', 'message', 'x', 'y')$$, 'permission denied');
+reset role;
+select set_config('request.jwt.claim.sub', :'bob', false);
+set role authenticated;
+select test.ok((select count(*) from public.notices where kind = 'post_removed' and body like '%spam links%' and body like '%Bob typo posts%') = 1,
+               'author told why the post was removed');
+select test.ok((select count(*) from public.notifications n join public.notices x on x.id = n.notice_id where n.kind = 'notice') >= 2, 'notices are in notifications');
+select test.expect_error($$select sent_by from public.notices$$, 'permission denied');
+select test.expect_error($$select public.send_notice('$$ || :'p_carol' || $$', 'x', 'y')$$, 'not_allowed');
+select test.expect_error($$insert into public.notices (profile_id, title, body) values (public.me(), 'x', 'y')$$, 'permission denied');
+reset role;
+select set_config('request.jwt.claim.sub', :'dave', false);
+set role authenticated;
+select test.ok((select count(*) from public.notices) = 0, 'others cannot read your notices');
+reset role;
+
 \echo 'core tests passed'

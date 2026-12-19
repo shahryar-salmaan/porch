@@ -57,6 +57,12 @@ Open someone's profile on the website. Staff see a **staff tools** box under it:
 
 - **Restrictions**: tick No messages, No comments or No posts. Put a number of days, or leave it empty to keep it until you lift it.
   Untick everything and save to lift it.
-- **For You reach**: Hidden, Less, Normal, More or Much more. It changes how often their posts show in For You.
-  A single post can be boosted the same way from its ⋯ menu.
+- **For You reach**: Hidden, Show last, Less, Normal, More or Much more. It changes how often their posts show in For You.
+  A single post can be set the same way from its ⋯ menu. "Show last" (update 022) puts the post, or all of
+  the person's posts, under every normal post in For You. Hidden takes it out of For You. Neither changes
+  the Following and Friends feeds, which stay in time order.
+- **Message from Porch** (update 022, staff who can restrict people): a private message to one person, in their
+  notifications and as a phone push. They see "From Porch", not your name; it is saved in the audit log.
+- **Removal notices** (update 022): removing someone's post, comment or reported message sends them
+  "We removed your post" with the reason you write, so write it for them to read.
 - **Badges**: tap a badge to give it, tap again to take it away. Create badges in **Admin → Badges**.

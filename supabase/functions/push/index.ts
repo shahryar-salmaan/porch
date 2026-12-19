@@ -213,6 +213,13 @@ async function onNotification(n: Row) {
     title = short(String(b.title), 80);
     text = short(String(b.body), 200);
     broadcastLink = "notifications";
+  } else if (kind === "notice") {
+    // A private message from the Porch team to this person (for example "We removed your post").
+    const { data: b } = await db.from("notices").select("title, body").eq("id", n.notice_id).maybeSingle();
+    if (!b) return;
+    title = short(String(b.title), 80);
+    text = short(String(b.body), 200);
+    broadcastLink = "notifications";
   } else if (kind === "verified") text = "Your profile is now verified.";
   else if (kind === "verify_declined") text = "Your verification request was declined. Open Settings to see why.";
   else { title = actor?.display_name ?? "Someone"; text = `${title} ${words[kind] ?? "sent you a notification"}`; }
@@ -240,7 +247,7 @@ async function onNotification(n: Row) {
     title,
     text,
     link,
-    actor_avatar: actor?.avatar_url ?? "",
+    actor_avatar: kind === "notice" ? "" : actor?.avatar_url ?? "",
     recipient_id: String(n.user_id),
   };
   await Promise.all(phones.map((t) => sendTo(t, data, kind === "like" ? `like-${n.post_id}` : undefined)));

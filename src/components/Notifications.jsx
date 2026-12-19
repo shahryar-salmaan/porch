@@ -33,9 +33,12 @@ export default function Notifications() {
       .order('created_at', { ascending: false })
       .limit(100);
     // Messages to everyone need database update 011; without it, load the rest as before.
-    let { data, error } = await query(`${base}, broadcast:broadcasts(title, body, link)`);
+    // Notices to one person (update 022) come back like broadcasts.
+    let { data, error } = await query(`${base}, broadcast:broadcasts(title, body, link), notice:notices(title, body, link)`);
+    if (error) ({ data, error } = await query(`${base}, broadcast:broadcasts(title, body, link)`));
     if (error) ({ data } = await query(base));
     const rows = (data || []).filter((n) => n.actor);
+    for (const n of rows) if (n.kind === 'notice' && n.notice) { n.kind = 'broadcast'; n.broadcast = n.notice; }
     // "reacted 😂 to your post": which reaction each person left on your post
     const likes = rows.filter((n) => n.kind === 'like' && n.post_id);
     if (likes.length) {

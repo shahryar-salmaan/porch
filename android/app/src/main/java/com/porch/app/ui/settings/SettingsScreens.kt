@@ -1049,10 +1049,10 @@ private fun ReportsSection(onOpenProfile: (String) -> Unit) {
             title = { Text(if (action == "remove") "Remove and close?" else "Close without removing?") },
             text = {
                 Column {
-                    Text(if (action == "remove") "This removes the ${reportKinds[r.kind]?.lowercase() ?: "item"} and closes every open report about it."
+                    Text(if (action == "remove") "This removes the ${reportKinds[r.kind]?.lowercase() ?: "item"} and closes every open report about it. Its author gets a notice saying it was removed, with your reason."
                         else "The report closes and nothing is removed.")
                     Spacer(Modifier.height(Space.sm))
-                    OutlinedTextField(note, { note = it.take(200) }, label = { Text("Note for the log (optional)") }, modifier = Modifier.fillMaxWidth())
+                    OutlinedTextField(note, { note = it.take(200) }, label = { Text(if (action == "remove") "Reason (the author sees it)" else "Note for the log (optional)") }, modifier = Modifier.fillMaxWidth())
                 }
             },
             confirmButton = {

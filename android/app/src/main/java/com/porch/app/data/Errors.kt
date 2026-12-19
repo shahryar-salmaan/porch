@@ -101,6 +101,8 @@ object Errors {
             raw.contains("jwt expired") || raw.contains("pgrst301") -> "Your sign-in has expired. Please sign in again."
             raw.contains("payload too large") || raw.contains("exceeded the maximum") -> "That photo is too big. Try a smaller one."
             raw.contains("default_audience") -> "This needs the latest database update (migration 021)."
+            raw.contains("send_notice") || raw.contains("edited_at") -> "This needs the latest database update (migration 022)."
+            raw.contains("bad_notice") -> "Write a title and a message."
             raw.contains("list_visibility") || raw.contains("profile_friends") ->
                 "This needs the latest database update (migration 020)."
             raw.contains("gif is too big") -> "That GIF is too big (over 5 MB). Try a smaller one."

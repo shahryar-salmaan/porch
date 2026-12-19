@@ -33,6 +33,7 @@ import androidx.compose.foundation.shape.CircleShape
 import androidx.compose.material.icons.filled.Add
 import androidx.compose.material.icons.filled.Check
 import androidx.compose.material.icons.outlined.Delete
+import androidx.compose.material.icons.outlined.Edit
 import androidx.compose.material.icons.outlined.EditNote
 import androidx.compose.material.icons.outlined.Flag
 import androidx.compose.material.icons.outlined.Groups
@@ -412,6 +413,8 @@ fun PostCard(
     val context = LocalContext.current
     var confirmDelete by remember { mutableStateOf(false) }
     var staffRemove by remember { mutableStateOf(false) }
+    var editing by remember { mutableStateOf(false) }
+    var editedBody by remember(post.id) { mutableStateOf<String?>(null) }
     var reporting by remember { mutableStateOf(false) }
     val mine = post.authorId == me.id
     val canRepost = post.audience == "public" && post.communityId == null
@@ -494,7 +497,7 @@ fun PostCard(
                             modifier = Modifier.weight(1f, fill = false),
                         )
                         Text(
-                            " · ${timeAgo(post.createdAt)} · ",
+                            " · ${timeAgo(post.createdAt)}${if (post.editedAt != null || editedBody != null) " · Edited" else ""} · ",
                             style = MaterialTheme.typography.bodySmall,
                             color = MaterialTheme.colorScheme.onSurfaceVariant,
                             maxLines = 1,
@@ -538,6 +541,8 @@ fun PostCard(
                                     onClick = { menu = false; changeOptions(hidden = !post.hiddenFromProfile) },
                                 )
                             }
+                            DropdownMenuItem(text = { Text("Edit post") }, leadingIcon = { Icon(Icons.Outlined.Edit, null) },
+                                onClick = { menu = false; editing = true })
                             DropdownMenuItem(text = { Text("Delete post") }, leadingIcon = { Icon(Icons.Outlined.Delete, null) },
                                 onClick = { menu = false; confirmDelete = true })
                         } else {
@@ -552,13 +557,33 @@ fun PostCard(
                                 leadingIcon = { Icon(Icons.Outlined.Delete, null, tint = MaterialTheme.colorScheme.error) },
                                 onClick = { menu = false; staffRemove = true })
                         }
+                        if (me.can("content.boost")) {
+                            HorizontalDivider()
+                            Text("For You reach", style = MaterialTheme.typography.labelMedium,
+                                color = MaterialTheme.colorScheme.onSurfaceVariant, modifier = Modifier.padding(horizontal = Space.md, vertical = Space.xs))
+                            com.porch.app.data.REACH_LEVELS.forEach { (v, label) ->
+                                DropdownMenuItem(
+                                    text = { Text(label) },
+                                    trailingIcon = { if (post.boost == v) Icon(Icons.Filled.Check, "Chosen") },
+                                    onClick = {
+                                        menu = false
+                                        scope.launch {
+                                            attempt { Repo.setPostBoost(post.id, v) }
+                                                .onSuccess { AppState.toast("Reach: ${label.lowercase()}"); onChanged(post.copy(boost = v)) }
+                                                .onFailure { AppState.toast(Errors.message(it)) }
+                                        }
+                                    },
+                                )
+                            }
+                        }
                     }
                 }
             }
-            if (post.body.isNotBlank()) {
+            val body = editedBody ?: post.body
+            if (body.isNotBlank()) {
                 Spacer(Modifier.height(Space.sm))
-                val long = post.body.length > SHORT + 40
-                RichText(if (long && !more) post.body.take(SHORT).trimEnd() + "…" else post.body, onMention = onOpenProfile)
+                val long = body.length > SHORT + 40
+                RichText(if (long && !more) body.take(SHORT).trimEnd() + "…" else body, onMention = onOpenProfile)
                 if (long) {
                     Text(
                         if (more) "Show less" else "Show more",
@@ -764,10 +789,10 @@ fun PostCard(
             title = { Text("Remove this post?") },
             text = {
                 Column {
-                    Text("It will be gone for everyone. This is logged.")
+                    Text("It will be gone for everyone. The author gets a \"We removed your post\" notice with your reason. This is logged.")
                     Spacer(Modifier.height(Space.sm))
                     androidx.compose.material3.OutlinedTextField(reason, { reason = it.take(300) },
-                        label = { Text("Note for the log (optional)") }, modifier = Modifier.fillMaxWidth())
+                        label = { Text("Reason (the author sees it)") }, modifier = Modifier.fillMaxWidth())
                 }
             },
             confirmButton = {
@@ -781,6 +806,30 @@ fun PostCard(
                 }) { Text("Remove", color = MaterialTheme.colorScheme.error) }
             },
             dismissButton = { androidx.compose.material3.TextButton(onClick = { staffRemove = false }) { Text("Cancel") } },
+        )
+    }
+    if (editing) {
+        var text by remember { mutableStateOf(editedBody ?: post.body) }
+        var saving by remember { mutableStateOf(false) }
+        androidx.compose.material3.AlertDialog(
+            onDismissRequest = { if (!saving) editing = false },
+            title = { Text("Edit post") },
+            text = {
+                androidx.compose.material3.OutlinedTextField(text, { text = it.take(5000) },
+                    minLines = 3, maxLines = 10, modifier = Modifier.fillMaxWidth())
+            },
+            confirmButton = {
+                androidx.compose.material3.TextButton(enabled = !saving && (text.isNotBlank() || post.imageUrl != null) && text.trim() != (editedBody ?: post.body), onClick = {
+                    saving = true
+                    scope.launch {
+                        attempt { Repo.editPost(post.id, text) }
+                            .onSuccess { editedBody = text.trim(); editing = false; AppState.toast("Post updated"); onChanged(post.copy(body = text.trim(), editedAt = post.editedAt ?: "now")) }
+                            .onFailure { AppState.toast(Errors.message(it)) }
+                        saving = false
+                    }
+                }) { Text("Save") }
+            },
+            dismissButton = { androidx.compose.material3.TextButton(onClick = { editing = false }) { Text("Cancel") } },
         )
     }
     if (confirmDelete) {

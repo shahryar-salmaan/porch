@@ -468,6 +468,7 @@ fun NotificationsScreen(
 @Composable
 fun NotificationItem(n: NotificationRow, modifier: Modifier, onClick: () -> Unit, onOpenActor: () -> Unit, onTag: (Boolean) -> Unit, onFollowRequest: (Boolean) -> Unit = {}) {
     if (n.kind == "broadcast" && n.broadcast != null) return BroadcastItem(n, n.broadcast, modifier)
+    if (n.kind == "notice" && n.notice != null) return BroadcastItem(n, n.notice, modifier)
     val actorName = n.actor?.displayName ?: "Someone"
     val system = n.kind == "verified" || n.kind == "verify_declined"
     val (sign, signColor) = notificationSign(n.kind)
