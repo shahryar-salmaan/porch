@@ -17,6 +17,7 @@ class PorchApp : Application(), SingletonImageLoader.Factory {
     override fun onCreate() {
         super.onCreate()
         instance = this
+        CrashLog.install(this)
         settings = LocalSettings(this)
         Notifier.createChannels(this)
         Notifier.refreshShortcutsAfterUpdate(this)
