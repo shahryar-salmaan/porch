@@ -21,6 +21,11 @@ import androidx.compose.ui.platform.LocalContext
 import kotlinx.coroutines.delay
 import androidx.compose.foundation.BorderStroke
 import androidx.compose.foundation.ExperimentalFoundationApi
+import androidx.compose.foundation.content.MediaType
+import androidx.compose.foundation.content.consume
+import androidx.compose.foundation.content.contentReceiver
+import androidx.compose.foundation.content.hasMediaType
+import androidx.compose.foundation.text.input.maxLength
 import androidx.compose.foundation.layout.aspectRatio
 import androidx.compose.foundation.background
 import androidx.compose.foundation.combinedClickable
@@ -207,6 +212,8 @@ fun MentionTextField(
     pill: Boolean = false,
     fieldModifier: Modifier = Modifier,
     plain: Boolean = false,   // no box at all: just text on the page (the post writer)
+    /** Pictures from the keyboard (GIFs, stickers) or pasted: the chat box takes them as a photo. */
+    onImage: ((android.net.Uri) -> Unit)? = null,
 ) {
     var suggestions by remember { mutableStateOf<List<MentionSuggestion>>(emptyList()) }
     // the "@word" being typed right before the cursor
@@ -251,7 +258,9 @@ fun MentionTextField(
                 }
             }
         }
-        if (pill || plain) {
+        if (pill && onImage != null) {
+            ImageTextField(value, onValueChange, placeholder, minLines, maxLines, maxLength, fieldModifier, onImage)
+        } else if (pill || plain) {
             // A soft grey rounded box with no outline, like chat and comment boxes in modern apps.
             TextField(
                 value = value,
@@ -281,6 +290,72 @@ fun MentionTextField(
             modifier = fieldModifier.fillMaxWidth(),
         )
     }
+}
+
+/**
+ * The chat box that also takes GIFs and stickers from the keyboard (and pasted pictures).
+ * Keyboards only offer pictures to the newer kind of text box, which keeps its own text;
+ * this keeps it in step with [value] both ways.
+ */
+@OptIn(ExperimentalFoundationApi::class)
+@Composable
+private fun ImageTextField(
+    value: TextFieldValue,
+    onValueChange: (TextFieldValue) -> Unit,
+    placeholder: String,
+    minLines: Int,
+    maxLines: Int,
+    maxLength: Int,
+    fieldModifier: Modifier,
+    onImage: (android.net.Uri) -> Unit,
+) {
+    val state = androidx.compose.foundation.text.input.rememberTextFieldState(value.text, value.selection)
+    val current by androidx.compose.runtime.rememberUpdatedState(value)
+    val change by androidx.compose.runtime.rememberUpdatedState(onValueChange)
+    val take by androidx.compose.runtime.rememberUpdatedState(onImage)
+    // What this box sent out lately: when one of those comes back (maybe a little late, while
+    // you type fast) it is not a change from outside and must not undo your typing.
+    val sent = remember { ArrayDeque<TextFieldValue>() }
+    LaunchedEffect(value) {
+        if (sent.any { it === value }) return@LaunchedEffect
+        if (state.text.toString() != value.text || state.selection != value.selection)
+            state.edit { replace(0, length, value.text); selection = value.selection }
+    }
+    LaunchedEffect(state) {
+        androidx.compose.runtime.snapshotFlow { state.text.toString() to state.selection }.collect { (t, sel) ->
+            val v = current
+            if (t != v.text || sel != v.selection) {
+                val out = TextFieldValue(t, sel)
+                sent.addLast(out); if (sent.size > 16) sent.removeFirst()
+                change(out)
+            }
+        }
+    }
+    TextField(
+        state = state,
+        placeholder = { Text(placeholder, maxLines = 1, overflow = TextOverflow.Ellipsis) },
+        textStyle = LocalTextStyle.current,
+        lineLimits = androidx.compose.foundation.text.input.TextFieldLineLimits.MultiLine(minLines, maxLines),
+        inputTransformation = androidx.compose.foundation.text.input.InputTransformation.maxLength(maxLength),
+        shape = RoundedCornerShape(24.dp),
+        colors = TextFieldDefaults.colors(
+            focusedContainerColor = MaterialTheme.colorScheme.surfaceContainerHigh,
+            unfocusedContainerColor = MaterialTheme.colorScheme.surfaceContainerHigh,
+            focusedIndicatorColor = Color.Transparent,
+            unfocusedIndicatorColor = Color.Transparent,
+            disabledIndicatorColor = Color.Transparent,
+        ),
+        keyboardOptions = KeyboardOptions(capitalization = KeyboardCapitalization.Sentences),
+        modifier = fieldModifier.fillMaxWidth().heightIn(min = 44.dp)
+            .contentReceiver { content ->
+                if (!content.hasMediaType(MediaType.Image)) return@contentReceiver content
+                var got = false
+                content.consume { item ->
+                    val uri = item.uri
+                    if (uri != null && !got) { got = true; take(uri); true } else uri != null
+                }
+            },
+    )
 }
 
 /** Who can see a post, with its icon and words. */

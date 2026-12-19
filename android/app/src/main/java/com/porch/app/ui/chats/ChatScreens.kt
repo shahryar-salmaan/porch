@@ -635,7 +635,7 @@ fun ChatScreen(chatId: String, onBack: () -> Unit, onOpenProfile: (String) -> Un
                 runCatching {
                     Pending(
                         id = o.id, chatId = chatId, profileId = me.id, body = o.body,
-                        photoPath = o.photo?.let { val (b, gif) = readPhoto(context, it); Outbox.keepFile(b, if (gif) "gif" else "jpg") },
+                        photoPath = o.photo?.let { val (b, ext) = com.porch.app.ui.components.readChatPhoto(context, it); Outbox.keepFile(b, ext) },
                         voicePath = o.voice?.let { Outbox.keepFile(it.first, "voice") }, voiceMs = o.voice?.second ?: 0,
                         replyTo = o.replyTo, createdAt = o.createdAt,
                     )
@@ -874,7 +874,14 @@ fun ChatScreen(chatId: String, onBack: () -> Unit, onOpenProfile: (String) -> Un
                         if (editing == null) IconButton(onClick = { pick.launch(PickVisualMediaRequest(ActivityResultContracts.PickVisualMedia.ImageOnly)) }) {
                             Icon(Icons.Outlined.AddPhotoAlternate, "Add a photo or GIF", tint = MaterialTheme.colorScheme.onSurface)
                         }
-                        MentionTextField(text, { text = it }, "Message…", Modifier.weight(1f), chatId = chatId, maxLines = 5, maxLength = 2000, pill = true)
+                        MentionTextField(text, { text = it }, "Message…", Modifier.weight(1f), chatId = chatId, maxLines = 5, maxLength = 2000, pill = true,
+                            // A GIF or sticker from the keyboard: copied at once, then waits above the box like a picked photo.
+                            onImage = { uri ->
+                                if (editing == null) scope.launch {
+                                    runCatching { withContext(Dispatchers.IO) { com.porch.app.ui.components.keepKeyboardImage(context, uri) } }
+                                        .onSuccess { photo = it }.onFailure { AppState.toast(Errors.message(it)) }
+                                }
+                            })
                         Spacer(Modifier.width(Space.xs))
                         // The mic turns into a send button as soon as there's something to send.
                         val canRecord = editing == null && text.text.isBlank() && photo == null

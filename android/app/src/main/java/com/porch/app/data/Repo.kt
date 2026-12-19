@@ -136,11 +136,15 @@ object Repo {
     // ------------------------------------------------------------ photos
 
     /** Uploads a JPEG/GIF into the profile's own folder; returns its public address. */
-    suspend fun uploadPhoto(profileId: String, bytes: ByteArray, gif: Boolean = false): String {
-        val name = "$profileId/${System.currentTimeMillis()}-${(100000..999999).random()}.${if (gif) "gif" else "jpg"}"
+    suspend fun uploadPhoto(profileId: String, bytes: ByteArray, gif: Boolean = false, ext: String = if (gif) "gif" else "jpg"): String {
+        val kind = ext.takeIf { it in setOf("gif", "webp", "png") } ?: "jpg"
+        val name = "$profileId/${System.currentTimeMillis()}-${(100000..999999).random()}.$kind"
         sb.storage.from("photos").upload(name, bytes) {
             upsert = false
-            contentType = if (gif) ContentType.Image.GIF else ContentType.Image.JPEG
+            contentType = when (kind) {
+                "gif" -> ContentType.Image.GIF; "png" -> ContentType.Image.PNG
+                "webp" -> ContentType("image", "webp"); else -> ContentType.Image.JPEG
+            }
         }
         return sb.storage.from("photos").publicUrl(name)
     }

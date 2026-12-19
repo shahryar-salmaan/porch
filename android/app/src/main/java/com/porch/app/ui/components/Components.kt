@@ -393,7 +393,7 @@ fun normalizeIso(s: String): String {
  */
 fun readPhoto(context: Context, uri: Uri, maxSize: Int = 1600): Pair<ByteArray, Boolean> {
     val resolver = context.contentResolver
-    val type = resolver.getType(uri) ?: ""
+    val type = typeOf(context, uri)
     if (type == "image/gif") {
         val bytes = resolver.openInputStream(uri)?.use { it.readBytes() } ?: error("Couldn't read that photo.")
         if (bytes.size > 5 * 1024 * 1024) error("That GIF is too big (over 5 MB).")
@@ -422,9 +422,65 @@ fun readPhoto(context: Context, uri: Uri, maxSize: Int = 1600): Pair<ByteArray, 
             Bitmap.createScaledBitmap(raw, (raw.width * scale).toInt(), (raw.height * scale).toInt(), true)
         } else raw
     }
+    // JPEG has no see-through parts: put a see-through picture (a sticker, a logo) on white,
+    // or its clear parts come out black.
+    val flat = if (bitmap.hasAlpha()) Bitmap.createBitmap(bitmap.width, bitmap.height, Bitmap.Config.ARGB_8888).also {
+        android.graphics.Canvas(it).apply { drawColor(android.graphics.Color.WHITE); drawBitmap(bitmap, 0f, 0f, null) }
+    } else bitmap
     val out = ByteArrayOutputStream()
-    bitmap.compress(Bitmap.CompressFormat.JPEG, 82, out)
+    flat.compress(Bitmap.CompressFormat.JPEG, 82, out)
     return out.toByteArray() to false
+}
+
+/** A picture's type: from the phone, or for our own copies from the file's first bytes. */
+fun typeOf(context: Context, uri: Uri): String {
+    context.contentResolver.getType(uri)?.let { return it }
+    val head = runCatching { context.contentResolver.openInputStream(uri)?.use { s -> ByteArray(12).also { s.read(it) } } }.getOrNull()
+        ?: return ""
+    fun at(i: Int, t: String) = t.indices.all { head[i + it] == t[it].code.toByte() }
+    return when {
+        at(0, "GIF8") -> "image/gif"
+        at(0, "RIFF") && at(8, "WEBP") -> "image/webp"
+        at(1, "PNG") -> "image/png"
+        else -> "image/jpeg"
+    }
+}
+
+/**
+ * A photo for a chat message: the bytes and the file type (gif, webp, png or jpg).
+ * GIFs, and small WebP or PNG pictures (keyboard stickers), stay as they are, so they keep
+ * moving and keep their see-through parts; everything else is shrunk to a JPEG.
+ */
+fun readChatPhoto(context: Context, uri: Uri): Pair<ByteArray, String> {
+    val type = typeOf(context, uri)
+    if (type == "image/webp" || type == "image/png") {
+        val bytes = context.contentResolver.openInputStream(uri)?.use { it.readBytes() } ?: error("Couldn't read that photo.")
+        if (bytes.size <= 1024 * 1024) return bytes to (if (type == "image/webp") "webp" else "png")
+    }
+    val (bytes, gif) = readPhoto(context, uri)
+    return bytes to (if (gif) "gif" else "jpg")
+}
+
+/**
+ * A picture the keyboard gave us (a GIF or sticker). The keyboard only lends it for a
+ * moment, so it is copied into the app's own cache straight away.
+ */
+fun keepKeyboardImage(context: Context, uri: Uri): Uri {
+    val bytes = context.contentResolver.openInputStream(uri)?.use { s ->
+        val buf = ByteArrayOutputStream(); val chunk = ByteArray(64 * 1024); var total = 0
+        while (true) {
+            val n = s.read(chunk); if (n < 0) break
+            total += n; if (total > 5 * 1024 * 1024) error("That GIF is too big (over 5 MB).")
+            buf.write(chunk, 0, n)
+        }
+        buf.toByteArray()
+    } ?: error("Couldn't read that photo.")
+    val dir = java.io.File(context.cacheDir, "keyboard").apply { mkdirs() }
+    // Old copies from earlier messages are no longer needed.
+    dir.listFiles()?.filter { System.currentTimeMillis() - it.lastModified() > 24 * 3600_000L }?.forEach { it.delete() }
+    val f = java.io.File(dir, "${System.nanoTime()}")
+    f.writeBytes(bytes)
+    return Uri.fromFile(f)
 }
 
 /** A small green dot on someone's picture when they're active right now (amber when away, red for do-not-disturb). */

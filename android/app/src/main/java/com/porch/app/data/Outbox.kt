@@ -160,7 +160,7 @@ object Outbox {
     private suspend fun send(p: Pending): Message = when {
         p.voicePath != null -> Repo.sendVoice(p.chatId, p.profileId, File(p.voicePath).readBytes(), p.voiceMs, p.replyTo)
         else -> {
-            val url = p.photoPath?.let { Repo.uploadPhoto(p.profileId, File(it).readBytes(), it.endsWith(".gif")) }
+            val url = p.photoPath?.let { Repo.uploadPhoto(p.profileId, File(it).readBytes(), ext = it.substringAfterLast('.')) }
             Repo.sendMessage(p.chatId, p.profileId, p.body, p.replyTo, url)
         }
     }
