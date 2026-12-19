@@ -349,7 +349,11 @@ fun FriendsScreen(onOpenProfile: (String) -> Unit, onFindPeople: () -> Unit) {
 }
 
 private fun notificationText(n: NotificationRow): String = when (n.kind) {
-    "like" -> "loved your post"
+    "like" -> when (val r = n.reaction) {
+        null -> "reacted to your post"
+        "like", "love" -> "loved your post"
+        else -> "reacted ${com.porch.app.data.reactionEmoji(r)} to your post"
+    }
     "comment" -> "commented on your post"
     "comment_reply" -> "replied to your comment"
     "comment_reaction" -> "reacted to your comment"
@@ -464,6 +468,7 @@ fun NotificationsScreen(
 @Composable
 fun NotificationItem(n: NotificationRow, modifier: Modifier, onClick: () -> Unit, onOpenActor: () -> Unit, onTag: (Boolean) -> Unit, onFollowRequest: (Boolean) -> Unit = {}) {
     if (n.kind == "broadcast" && n.broadcast != null) return BroadcastItem(n, n.broadcast, modifier)
+    if (n.kind == "notice" && n.notice != null) return BroadcastItem(n, n.notice, modifier)
     val actorName = n.actor?.displayName ?: "Someone"
     val system = n.kind == "verified" || n.kind == "verify_declined"
     val (sign, signColor) = notificationSign(n.kind)

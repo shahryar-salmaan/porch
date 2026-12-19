@@ -31,6 +31,8 @@ data class Profile(
     @SerialName("follows_list_visibility") val followsListVisibility: String = "everyone",
     /** Who new posts are shared with unless you pick otherwise: public, friends, fof or only_me. */
     @SerialName("default_audience") val defaultAudience: String = "public",
+    /** How far this person's posts reach in For You (staff set it; 1 is normal). */
+    val reach: Float = 1f,
     @SerialName("review_tags") val reviewTags: Boolean = false,
     @SerialName("share_tags") val shareTags: Boolean = true,
     /** Only friends and approved followers see posts, stories and details (update 012). */
@@ -89,6 +91,8 @@ data class FeedPost(
     @SerialName("quote_of") val quoteOf: Long? = null,
     val boost: Float = 1f,
     val tagged: List<TagRef> = emptyList(),
+    // database update 022: when the author last changed the text
+    @SerialName("edited_at") val editedAt: String? = null,
 )
 
 @Serializable
@@ -130,6 +134,9 @@ data class MessageReaction(
 /** Reactions, in the same order as on the website. */
 // Hearts are the default; old "like" reactions show as hearts too.
 // Since database update 016 a reaction can also be any emoji, saved as the emoji itself.
+/** For You reach levels staff can pick: 0 hides, 0.1 shows last (under everything), 1 is normal. */
+val REACH_LEVELS = listOf(0f to "Hidden", 0.1f to "Show last", 0.5f to "Less", 1f to "Normal", 2f to "More", 3f to "Much more")
+
 val REACTIONS = listOf("love" to "❤️", "haha" to "😆", "wow" to "😮", "sad" to "😢", "angry" to "😡")
 fun reactionEmoji(kind: String?) = REACTIONS.firstOrNull { it.first == kind }?.second
     ?: if (kind.isNullOrEmpty() || kind == "like") "❤️" else kind
@@ -200,9 +207,13 @@ data class NotificationRow(
     val actor: MiniProfile? = null,
     val post: PostSnippet? = null,
     val broadcast: BroadcastSnippet? = null,
+    /** A private message from the Porch team to this person (database update 022). */
+    val notice: BroadcastSnippet? = null,
+    /** For a reaction to your post: which one (looked up after loading). */
+    @kotlinx.serialization.Transient val reaction: String? = null,
 )
 
-/** A message from the Porch team to everyone. */
+/** A message from the Porch team: to everyone (broadcast) or to one person (notice). */
 @Serializable
 data class BroadcastSnippet(val title: String = "", val body: String = "", val link: String? = null)
 

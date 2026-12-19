@@ -91,7 +91,10 @@ fun PhotoViewer(url: String, onDismiss: () -> Unit, footer: (@Composable () -> U
                         translationX = offset.x; translationY = offset.y + drop.value
                     },
             )
-            IconButton(onClick = onDismiss, modifier = Modifier.align(Alignment.TopStart).safeDrawingPadding().padding(8.dp)) {
+            // Dark circles behind the buttons, so they show on bright photos too (a white
+            // screenshot hid the Save button completely).
+            IconButton(onClick = onDismiss, modifier = Modifier.align(Alignment.TopStart).safeDrawingPadding().padding(8.dp),
+                colors = androidx.compose.material3.IconButtonDefaults.iconButtonColors(containerColor = Color.Black.copy(alpha = 0.45f), contentColor = Color.White)) {
                 Icon(Icons.Filled.Close, "Close", tint = Color.White)
             }
             // Save the photo to the phone's gallery (Pictures/Porch), like Messenger's download button.
@@ -118,6 +121,7 @@ fun PhotoViewer(url: String, onDismiss: () -> Unit, footer: (@Composable () -> U
                 },
                 enabled = !saving,
                 modifier = Modifier.align(Alignment.TopEnd).safeDrawingPadding().padding(8.dp),
+                colors = androidx.compose.material3.IconButtonDefaults.iconButtonColors(containerColor = Color.Black.copy(alpha = 0.45f), contentColor = Color.White),
             ) {
                 Icon(androidx.compose.material.icons.Icons.Outlined.FileDownload, "Save photo", tint = Color.White)
             }

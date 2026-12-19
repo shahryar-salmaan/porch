@@ -5,6 +5,7 @@ import { useT } from '../lib/i18n.jsx';
 import { acceptRequest, declineRequest, removeFriendship } from '../lib/friends.js';
 import { Avatar } from './Bits.jsx';
 import { Icon } from './Icons.jsx';
+import { reactionEmoji } from '../lib/posts.js';
 
 // The small coloured sign on each picture, the same as the app.
 const SIGNS = {
@@ -32,9 +33,21 @@ export default function Notifications() {
       .order('created_at', { ascending: false })
       .limit(100);
     // Messages to everyone need database update 011; without it, load the rest as before.
-    let { data, error } = await query(`${base}, broadcast:broadcasts(title, body, link)`);
+    // Notices to one person (update 022) come back like broadcasts.
+    let { data, error } = await query(`${base}, broadcast:broadcasts(title, body, link), notice:notices(title, body, link)`);
+    if (error) ({ data, error } = await query(`${base}, broadcast:broadcasts(title, body, link)`));
     if (error) ({ data } = await query(base));
     const rows = (data || []).filter((n) => n.actor);
+    for (const n of rows) if (n.kind === 'notice' && n.notice) { n.kind = 'broadcast'; n.broadcast = n.notice; }
+    // "reacted 😂 to your post": which reaction each person left on your post
+    const likes = rows.filter((n) => n.kind === 'like' && n.post_id);
+    if (likes.length) {
+      const { data: found } = await supabase.from('likes').select('post_id, user_id, kind')
+        .in('post_id', [...new Set(likes.map((n) => n.post_id))])
+        .in('user_id', [...new Set(likes.map((n) => n.actor.id))]);
+      const map = Object.fromEntries((found || []).map((l) => [`${l.post_id}/${l.user_id}`, l.kind]));
+      for (const n of likes) n.reaction = map[`${n.post_id}/${n.actor.id}`] || null;
+    }
     setFresh((old) => new Set([...old, ...rows.filter((n) => !n.read).map((n) => n.id)]));
     setItems(rows);
     // Opening this page marks everything as read.
@@ -135,7 +148,10 @@ export default function Notifications() {
               <span className="note-sign" style={{ background: signColor }}><Icon name={signIcon} size={12} /></span>
             </a>
             <a className="grow note-text" href={link}>
-              <strong>{n.actor.display_name}</strong> {t(label)}
+              <strong>{n.actor.display_name}</strong> {n.kind !== 'like' ? t(label)
+                : !n.reaction ? t('n_react_any')
+                : n.reaction === 'like' || n.reaction === 'love' ? t('n_like')
+                : t('n_react', { e: reactionEmoji(n.reaction) })}
               {snippet && <span className="muted"> "{snippet.length > 60 ? `${snippet.slice(0, 60)}…` : snippet}"</span>}
               <span className="muted"> · {t.ago(n.created_at)}</span>
             </a>

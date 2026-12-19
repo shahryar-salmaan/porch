@@ -5,7 +5,7 @@ import { useT } from '../lib/i18n.jsx';
 import { ask, askText, showError, toast } from '../lib/feedback.jsx';
 import { Avatar, BadgeList } from './Bits.jsx';
 import { Icon } from './Icons.jsx';
-import { BadgeManager, BadgeTools, ReachTool, RestrictTools } from './StaffTools.jsx';
+import { BadgeManager, BadgeTools, NoticeTool, ReachTool, RestrictTools } from './StaffTools.jsx';
 
 // The staff dashboard. Every list and action here is a database function that
 // checks the person's staff role itself, so hiding a tab is only for tidiness:
@@ -359,7 +359,7 @@ function PersonPanel({ id, onClose }) {
     if ((await rpc('set_staff_role', { p_profile: d.id, p_role: newRole || null })).ok) { toast(t('adm_done')); load(); }
   }
   async function removePost(p) {
-    const reason = await askText(t('adm_removePostAsk'), { placeholder: t('adm_notePlaceholder'), danger: true, confirm: t('adm_remove') });
+    const reason = await askText(t('adm_removePostAsk'), { placeholder: t('adm_reasonShown'), danger: true, confirm: t('adm_remove') });
     if (reason === null) return;
     if ((await rpc('mod_remove_post', { p_post: p.id, p_reason: reason })).ok) { toast(t('adm_done')); load(); }
   }
@@ -423,6 +423,7 @@ function PersonPanel({ id, onClose }) {
             </div>
           )}
           {!isSelf && can('users.restrict') && <RestrictTools profile={d} />}
+          {!isSelf && can('users.restrict') && <NoticeTool profile={d} />}
           {can('content.boost') && (
             <div className="staff-block">
               <h4><Icon name="zap" size={16} /> {t('adm_reach')}</h4>
@@ -497,7 +498,7 @@ function Reports({ openPerson }) {
 
   async function resolve(r, action) {
     const note = await askText(t(action === 'remove' ? 'adm_removeConfirm' : 'adm_dismissConfirm'), {
-      placeholder: t('adm_notePlaceholder'), danger: action === 'remove', confirm: t(action === 'remove' ? 'adm_remove' : 'dismiss'),
+      placeholder: t(action === 'remove' ? 'adm_reasonShown' : 'adm_notePlaceholder'), danger: action === 'remove', confirm: t(action === 'remove' ? 'adm_remove' : 'dismiss'),
     });
     if (note === null) return;
     if ((await rpc('resolve_report', { p_report: r.id, p_action: action, p_note: note })).ok) { toast(t('adm_done')); load(); }
@@ -564,7 +565,7 @@ function Content({ openPerson }) {
   }, [load]);
 
   async function remove(item) {
-    const reason = await askText(t(kind === 'posts' ? 'adm_removePostAsk' : 'adm_removeCommentAsk'), { placeholder: t('adm_notePlaceholder'), danger: true, confirm: t('adm_remove') });
+    const reason = await askText(t(kind === 'posts' ? 'adm_removePostAsk' : 'adm_removeCommentAsk'), { placeholder: t('adm_reasonShown'), danger: true, confirm: t('adm_remove') });
     if (reason === null) return;
     const ok = kind === 'posts'
       ? (await rpc('mod_remove_post', { p_post: item.id, p_reason: reason })).ok
@@ -611,8 +612,8 @@ function Content({ openPerson }) {
                   {can('content.boost') && (
                     <label className="staff-inline">{t('adm_boost')}{' '}
                       <select value={String(p.boost)} onChange={(e) => boost(p, Number(e.target.value))}>
-                        {[0, 0.5, 1, 2, 3].map((v) => <option key={v} value={String(v)}>{t(`reach_${String(v).replace('.', '')}`)}</option>)}
-                        {![0, 0.5, 1, 2, 3].includes(p.boost) && <option value={String(p.boost)}>{p.boost}</option>}
+                        {[0, 0.1, 0.5, 1, 2, 3].map((v) => <option key={v} value={String(v)}>{t(`reach_${String(v).replace('.', '')}`)}</option>)}
+                        {![0, 0.1, 0.5, 1, 2, 3].includes(p.boost) && <option value={String(p.boost)}>{p.boost}</option>}
                       </select>
                     </label>
                   )}

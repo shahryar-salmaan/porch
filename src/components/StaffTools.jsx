@@ -87,7 +87,7 @@ export function RestrictTools({ profile }) {
 export function ReachTool({ profile, onChanged }) {
   const t = useT();
   const options = [
-    [0, 'reach_0'], [0.5, 'reach_05'], [1, 'reach_1'], [2, 'reach_2'], [3, 'reach_3'],
+    [0, 'reach_0'], [0.1, 'reach_01'], [0.5, 'reach_05'], [1, 'reach_1'], [2, 'reach_2'], [3, 'reach_3'],
   ];
   const value = profile.reach ?? 1;
   async function change(v) {
@@ -201,5 +201,37 @@ export function BadgeManager() {
         <div className="row"><button className="btn primary">{t('saveBadge')}</button></div>
       </form>
     </section>
+  );
+}
+
+// Write to one person as "Porch" (a private notice in their notifications, plus a phone push).
+export function NoticeTool({ profile }) {
+  const t = useT();
+  const [open, setOpen] = useState(false);
+  const [title, setTitle] = useState('');
+  const [body, setBody] = useState('');
+  const [busy, setBusy] = useState(false);
+  async function send() {
+    setBusy(true);
+    const { error } = await supabase.rpc('send_notice', { p_profile: profile.id, p_title: title.trim(), p_body: body.trim() });
+    setBusy(false);
+    if (error) return showError(error, /send_notice|function/i.test(error.message) ? t('needUpdate022') : null);
+    toast(t('noticeSent'));
+    setTitle(''); setBody(''); setOpen(false);
+  }
+  if (!open) {
+    return <button className="btn small" onClick={() => setOpen(true)}><Icon name="send" size={16} /> {t('sendNotice')}</button>;
+  }
+  return (
+    <div className="staff-block">
+      <h4><Icon name="send" size={16} /> {t('sendNotice')}</h4>
+      <p className="muted small">{t('sendNoticeHelp')}</p>
+      <input className="input" maxLength={120} placeholder={t('noticeTitle')} value={title} onChange={(e) => setTitle(e.target.value)} />
+      <textarea className="input" rows={4} maxLength={2000} placeholder={t('noticeBody')} value={body} onChange={(e) => setBody(e.target.value)} />
+      <div className="row gap">
+        <button className="btn small primary" disabled={busy || !title.trim() || !body.trim()} onClick={send}>{t('send')}</button>
+        <button className="btn small ghost" onClick={() => setOpen(false)}>{t('cancel')}</button>
+      </div>
+    </div>
   );
 }

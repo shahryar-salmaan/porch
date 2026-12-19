@@ -15,7 +15,7 @@ import { UsernameHint, USERNAME_PATTERN, cleanUsername } from './UsernameHint.js
 import { PageAdmins } from './Pages.jsx';
 import { PeopleLists } from './PeopleLists.jsx';
 import { ask, showError, toast } from '../lib/feedback.jsx';
-import { BadgeTools, ReachTool, RestrictTools } from './StaffTools.jsx';
+import { BadgeTools, NoticeTool, ReachTool, RestrictTools } from './StaffTools.jsx';
 
 // Profiles seen lately (this tab only, keyed by the profile in use): going back is instant.
 const profileMemory = new Map();
@@ -490,6 +490,7 @@ function AdminTools({ profile, badges, onChanged }) {
       {isAdmin && banned && <p className="error small">{t('isBanned')}</p>}
       {can('content.boost') && <ReachTool profile={profile} onChanged={onChanged} />}
       {can('users.restrict') && <RestrictTools profile={profile} />}
+      {can('users.restrict') && <NoticeTool profile={profile} />}
       {can('badges.manage') && <BadgeTools profile={profile} badges={badges} onChanged={onChanged} />}
     </section>
   );

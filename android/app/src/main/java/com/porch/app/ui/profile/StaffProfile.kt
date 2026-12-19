@@ -36,6 +36,7 @@ import androidx.compose.ui.text.font.FontWeight
 import com.porch.app.data.AppState
 import com.porch.app.data.Errors
 import com.porch.app.data.Profile
+import com.porch.app.data.REACH_LEVELS
 import com.porch.app.data.Repo
 import com.porch.app.data.attempt
 import com.porch.app.ui.components.verifiedLabel
@@ -47,7 +48,7 @@ import kotlinx.coroutines.launch
  * ban / suspend / unban, and (admins only) which profiles belong to the same person.
  * The app only hides what your role can't do; the database checks every action and logs it.
  */
-@OptIn(ExperimentalMaterial3Api::class)
+@OptIn(ExperimentalMaterial3Api::class, androidx.compose.foundation.layout.ExperimentalLayoutApi::class)
 @Composable
 fun StaffProfileSheet(p: Profile, onBadges: () -> Unit, onDone: () -> Unit) {
     val me = AppState.me ?: return
@@ -58,6 +59,8 @@ fun StaffProfileSheet(p: Profile, onBadges: () -> Unit, onDone: () -> Unit) {
     var tick by remember { mutableStateOf(p.verified) }
     var busy by remember { mutableStateOf(false) }
     var banning by remember { mutableStateOf(false) }
+    var noticing by remember { mutableStateOf(false) }
+    var reach by remember { mutableStateOf(p.reach) }
     val isAdmin = me.staffRole == "owner" || me.staffRole == "admin"
     LaunchedEffect(reload) {
         banned = if (me.can("users.view")) runCatching { Repo.profileIsBanned(p.id) }.getOrNull() else false
@@ -102,6 +105,23 @@ fun StaffProfileSheet(p: Profile, onBadges: () -> Unit, onDone: () -> Unit) {
                 OutlinedButton(onClick = onBadges, modifier = Modifier.fillMaxWidth()) { Text("Badges") }
             }
 
+            if (me.can("content.boost")) {
+                Spacer(Modifier.height(Space.lg))
+                Text("For You reach", style = MaterialTheme.typography.titleSmall)
+                androidx.compose.foundation.layout.FlowRow(Modifier.padding(top = Space.xs), horizontalArrangement = Arrangement.spacedBy(Space.xs)) {
+                    REACH_LEVELS.forEach { (v, label) ->
+                        FilterChip(selected = reach == v, enabled = !busy, onClick = {
+                            if (reach != v) act("Reach: ${label.lowercase()}") { Repo.setProfileReach(p.id, v); reach = v }
+                        }, label = { Text(label) })
+                    }
+                }
+            }
+
+            if (me.can("users.restrict")) {
+                Spacer(Modifier.height(Space.lg))
+                OutlinedButton(onClick = { noticing = true }, modifier = Modifier.fillMaxWidth()) { Text("Message from Porch") }
+            }
+
             if (me.can("users.ban") || me.can("users.suspend")) {
                 Spacer(Modifier.height(Space.lg))
                 Text("Account", style = MaterialTheme.typography.titleSmall)
@@ -119,6 +139,32 @@ fun StaffProfileSheet(p: Profile, onBadges: () -> Unit, onDone: () -> Unit) {
                 }
             }
         }
+    }
+
+    if (noticing) {
+        var title by remember { mutableStateOf("") }
+        var body by remember { mutableStateOf("") }
+        AlertDialog(
+            onDismissRequest = { noticing = false },
+            title = { Text("Message from Porch") },
+            text = {
+                Column {
+                    Text("A private message from the Porch team. They see \"From Porch\", not your name. It is saved in the audit log.",
+                        style = MaterialTheme.typography.bodyMedium)
+                    Spacer(Modifier.height(Space.sm))
+                    OutlinedTextField(title, { title = it.take(120) }, label = { Text("Title") }, singleLine = true, modifier = Modifier.fillMaxWidth())
+                    Spacer(Modifier.height(Space.xs))
+                    OutlinedTextField(body, { body = it.take(2000) }, label = { Text("Message") }, minLines = 3, modifier = Modifier.fillMaxWidth())
+                }
+            },
+            confirmButton = {
+                TextButton(enabled = title.isNotBlank() && body.isNotBlank() && !busy, onClick = {
+                    noticing = false
+                    act("Message sent") { Repo.sendNotice(p.id, title, body) }
+                }) { Text("Send") }
+            },
+            dismissButton = { TextButton(onClick = { noticing = false }) { Text("Cancel") } },
+        )
     }
 
     if (banning) {

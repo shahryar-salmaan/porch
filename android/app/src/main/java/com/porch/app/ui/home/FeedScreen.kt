@@ -911,17 +911,35 @@ fun PostScreen(postId: Long, onBack: () -> Unit, onOpenProfile: (String) -> Unit
         }
     }
     deleting?.let { c ->
-        ConfirmDialog("Delete comment?", "This can't be undone.", "Delete", danger = true,
-            onConfirm = {
-                val before = comments
-                comments = comments?.filter { it.id != c.id }
-                // your own comments, or on your own post, delete directly; staff use the logged moderation function
-                val asStaff = c.authorId != me.id && post?.authorId != me.id
-                scope.launch {
-                    attempt { if (asStaff) Repo.modRemoveComment(c.id) else Repo.deleteComment(c.id) }
-                        .onFailure { comments = before; AppState.toast(Errors.message(it)) }
+        // your own comments, or on your own post, delete directly; staff use the logged moderation function,
+        // which also tells the author why
+        val asStaff = c.authorId != me.id && post?.authorId != me.id
+        var reason by remember(c.id) { mutableStateOf("") }
+        fun remove() {
+            val before = comments
+            comments = comments?.filter { it.id != c.id }
+            deleting = null
+            scope.launch {
+                attempt { if (asStaff) Repo.modRemoveComment(c.id, reason.trim()) else Repo.deleteComment(c.id) }
+                    .onFailure { comments = before; AppState.toast(Errors.message(it)) }
+            }
+        }
+        if (asStaff) androidx.compose.material3.AlertDialog(
+            onDismissRequest = { deleting = null },
+            title = { Text("Remove this comment?") },
+            text = {
+                Column {
+                    Text("The author gets a \"We removed your comment\" notice with your reason. This is logged.")
+                    Spacer(Modifier.height(Space.sm))
+                    androidx.compose.material3.OutlinedTextField(reason, { reason = it.take(300) },
+                        label = { Text("Reason (the author sees it)") }, modifier = Modifier.fillMaxWidth())
                 }
             },
+            confirmButton = { androidx.compose.material3.TextButton(onClick = { remove() }) { Text("Remove", color = MaterialTheme.colorScheme.error) } },
+            dismissButton = { androidx.compose.material3.TextButton(onClick = { deleting = null }) { Text("Cancel") } },
+        )
+        else ConfirmDialog("Delete comment?", "This can't be undone.", "Delete", danger = true,
+            onConfirm = { remove() },
             onDismiss = { deleting = null })
     }
     reporting?.let { c ->

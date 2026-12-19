@@ -11,6 +11,8 @@ export const reactionEmoji = (k) => (REACTIONS.find(([key]) => key === k) || (k 
 // Its name for screen readers and tooltips: "Love", "Haha"… or the emoji for any other.
 export const reactionLabel = (t, k) => (REACTIONS.some(([key]) => key === k) ? t(`r_${k}`) : reactionEmoji(k));
 export const AUDIENCES = ['public', 'friends', 'fof', 'only_me', 'custom'];
+// For You reach levels staff can pick: 0 hides, 0.1 shows last (under everything), 1 is normal.
+export const REACH_LEVELS = [0, 0.1, 0.5, 1, 2, 3];
 export const audienceIcon = (a) => ({ public: 'globe', friends: 'friends', fof: 'people', only_me: 'lock', custom: 'person' }[a] || 'globe');
 
 export function normalize(r) {
@@ -37,6 +39,7 @@ export function normalize(r) {
     feeling: r.feeling || null,
     location: r.location || null,
     quoteOf: r.quote_of || null,
+    editedAt: r.edited_at || null,
     tagged: r.tagged || [],
     boost: r.boost ?? 1,
   };

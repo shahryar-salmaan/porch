@@ -425,6 +425,29 @@ object Repo {
         if (saved.isEmpty()) throw IllegalStateException("Editing comments needs the latest database update.")
     }
 
+    /** Change the text of your own post (database update 022). */
+    suspend fun editPost(id: Long, body: String) {
+        val saved = db.from("posts").update(buildJsonObject { put("body", body.trim()) }) {
+            select(Columns.raw("id")); filter { eq("id", id) }
+        }.decodeList<JsonObject>()
+        if (saved.isEmpty()) throw IllegalStateException("Editing posts needs the latest database update (022).")
+    }
+
+    /** Staff: how far a post reaches in For You (0 hides, 0.1 shows last, 1 normal). */
+    suspend fun setPostBoost(id: Long, boost: Float) {
+        db.rpc("set_post_boost", buildJsonObject { put("p_post", id); put("p_boost", boost) })
+    }
+
+    /** Staff: how far a person's posts reach in For You. */
+    suspend fun setProfileReach(profileId: String, reach: Float) {
+        db.rpc("set_profile_reach", buildJsonObject { put("p_profile", profileId); put("p_reach", reach) })
+    }
+
+    /** Staff: a private message from Porch to one person (database update 022). */
+    suspend fun sendNotice(profileId: String, title: String, body: String) {
+        db.rpc("send_notice", buildJsonObject { put("p_profile", profileId); put("p_title", title.trim()); put("p_body", body.trim()) })
+    }
+
     /** Staff removal of someone else's post or comment: the database checks the permission and logs it. */
     suspend fun modRemovePost(id: Long, reason: String = "") {
         db.rpc("mod_remove_post", buildJsonObject { put("p_post", id); put("p_reason", reason) })
@@ -639,8 +662,21 @@ object Repo {
             order("created_at", Order.DESCENDING)
             limit(100)
         }.decodeList<NotificationRow>()
-        // Messages to everyone need database update 011; without it, load the rest as before.
-        return runCatching { load("$base, broadcast:broadcasts(title, body, link)") }.getOrElse { load(base) }
+        // notices to one person need update 022, broadcasts update 011; older databases load the rest
+        val rows = runCatching { load("$base, broadcast:broadcasts(title, body, link), notice:notices(title, body, link)") }
+            .recoverCatching { load("$base, broadcast:broadcasts(title, body, link)") }
+            .getOrElse { load(base) }
+        // "reacted 😂 to your post": which reaction each person left (your own posts' reactions).
+        val likes = rows.filter { it.kind == "like" && it.postId != null && it.actor != null }
+        if (likes.isEmpty()) return rows
+        val found = runCatching {
+            db.from("likes").select(Columns.raw("post_id, user_id, kind")) {
+                filter { isIn("post_id", likes.mapNotNull { it.postId }.distinct()); isIn("user_id", likes.mapNotNull { it.actor?.id }.distinct()) }
+            }.decodeList<JsonObject>().associate { o ->
+                (o["post_id"]?.jsonPrimitive?.contentOrNull + "/" + o["user_id"]?.jsonPrimitive?.contentOrNull) to o["kind"]?.jsonPrimitive?.contentOrNull
+            }
+        }.getOrDefault(emptyMap())
+        return rows.map { n -> if (n.kind == "like") n.copy(reaction = found["${n.postId}/${n.actor?.id}"]) else n }
     }
 
     suspend fun unreadNotificationCount(me: String): Int =

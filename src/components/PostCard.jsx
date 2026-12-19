@@ -5,11 +5,11 @@ import { useApp } from '../lib/live.js';
 import { useT } from '../lib/i18n.jsx';
 import { fetchBadges } from '../lib/util.js';
 import { Avatar, BadgeIcons, NameBadges, ProfileLink } from './Bits.jsx';
-import { ask, showError, toast } from '../lib/feedback.jsx';
+import { ask, askText, showError, toast } from '../lib/feedback.jsx';
 import { MentionInput, MentionText } from './Mentions.jsx';
 import { Icon } from './Icons.jsx';
 import { SendPostSheet } from './SendPost.jsx';
-import { AUDIENCES, audienceIcon, loadPost, reactionEmoji, reactionLabel, startQuote } from '../lib/posts.js';
+import { AUDIENCES, REACH_LEVELS, audienceIcon, loadPost, reactionEmoji, reactionLabel, startQuote } from '../lib/posts.js';
 import { useReactionSet, toKind } from '../lib/reactions.js';
 import { EmojiPicker } from './EmojiPicker.jsx';
 import { rememberShape, shapeOf } from '../lib/photoShapes.js';
@@ -22,6 +22,8 @@ export default function PostCard({ post, badges, onChanged, startOpen = false, r
   const quick = reactSet[0];
   const [open, setOpen] = useState(startOpen);
   const [menu, setMenu] = useState(false);
+  const [editText, setEditText] = useState(null); // editing the post's text
+  const [edited, setEdited] = useState(null); // the saved edit, until the feed reloads
   const [busy, setBusy] = useState(false);
   const [picker, setPicker] = useState(false);
   const [allEmojis, setAllEmojis] = useState(false); // the + : every emoji
@@ -101,10 +103,16 @@ export default function PostCard({ post, badges, onChanged, startOpen = false, r
 
   async function remove() {
     setMenu(false);
-    if (!(await ask(t('confirmDeletePost')))) return;
-    // Your own posts (and group admins) delete directly; staff use the logged moderation function.
-    const { error } = !mine && !canModerate && can('content.remove')
-      ? await supabase.rpc('mod_remove_post', { p_post: post.id })
+    // Your own posts (and group admins) delete directly; staff use the logged moderation function,
+    // which also tells the author why.
+    const asStaff = !mine && !canModerate && can('content.remove');
+    let reason = '';
+    if (asStaff) {
+      reason = await askText(t('adm_removePostAsk'), { placeholder: t('adm_reasonShown'), danger: true, confirm: t('adm_remove') });
+      if (reason === null) return;
+    } else if (!(await ask(t('confirmDeletePost')))) return;
+    const { error } = asStaff
+      ? await supabase.rpc('mod_remove_post', { p_post: post.id, p_reason: reason })
       : await supabase.from('posts').delete().eq('id', post.id);
     if (error) return showError(error);
     // Also remove the photo file when it is your own.
@@ -123,14 +131,21 @@ export default function PostCard({ post, badges, onChanged, startOpen = false, r
     onChanged();
   }
 
-  async function boost() {
+  async function boost(n) {
     setMenu(false);
-    const v = window.prompt(t('boostPrompt'), String(post.boost ?? 1));
-    if (v === null) return;
-    const n = Number(v);
-    if (!Number.isFinite(n)) return;
     const { error } = await supabase.rpc('set_post_boost', { p_post: post.id, p_boost: n });
     if (error) return showError(error);
+    toast(t('saved'));
+    onChanged();
+  }
+
+  async function saveEdit() {
+    const body = (editText || '').trim();
+    if (!body && !post.image_url) return;
+    const { error } = await supabase.from('posts').update({ body }).eq('id', post.id);
+    if (error) return showError(error, /edited_at|permission denied|policy/i.test(error.message) ? t('needUpdate022') : null);
+    setEdited(body);
+    setEditText(null);
     toast(t('saved'));
     onChanged();
   }
@@ -201,7 +216,7 @@ export default function PostCard({ post, badges, onChanged, startOpen = false, r
               </div>
               <div className="meta-line muted small">
                 <ProfileLink profile={post.author}><span className="handle">@{post.author.username}</span></ProfileLink>
-                <span>· {t.ago(post.created_at)} ·</span>
+                <span>· {t.ago(post.created_at)}{(post.editedAt || edited !== null) ? ` · ${t('edited')}` : ''} ·</span>
                 <span className="aud" title={t(`aud_${post.audience}`)}><Icon name={audienceIcon(post.audience)} size={13} /></span>
                 {post.hidden && mine && <span title={t('hiddenFromProfile')}><Icon name="eye" size={13} /></span>}
               </div>
@@ -224,7 +239,17 @@ export default function PostCard({ post, badges, onChanged, startOpen = false, r
                       </button>
                     </>
                   )}
-                  {can('content.boost') && <button onClick={boost}><Icon name="star" size={18} /> {t('boostPost')}</button>}
+                  {mine && <button onClick={() => { setMenu(false); setEditText(edited ?? post.body ?? ''); }}><Icon name="pen" size={18} /> {t('editPost')}</button>}
+                  {can('content.boost') && (
+                    <>
+                      <div className="menu-label">{t('reachLabel')}</div>
+                      {REACH_LEVELS.map((v) => (
+                        <button key={v} className={(post.boost ?? 1) === v ? 'on' : ''} onClick={() => boost(v)}>
+                          <Icon name="star" size={18} /> {t(`reach_${String(v).replace('.', '')}`)}
+                        </button>
+                      ))}
+                    </>
+                  )}
                   {(mine || can('content.remove') || canModerate) && <button className="danger-text" onClick={remove}><Icon name="trash" size={18} /> {t('deletePost')}</button>}
                   {!mine && <button onClick={report}><Icon name="flag" size={18} /> {t('reportPost')}</button>}
                   {!mine && <button onClick={block}><Icon name="close" size={18} /> {t('blockName', { name: post.author.display_name })}</button>}
@@ -233,7 +258,15 @@ export default function PostCard({ post, badges, onChanged, startOpen = false, r
             </div>
           </div>
           <PostExtras post={post} />
-          {post.body && <PostBody text={post.body} />}
+          {editText !== null ? (
+            <div className="post-edit">
+              <textarea className="input" rows={3} maxLength={5000} autoFocus value={editText} onChange={(e) => setEditText(e.target.value)} />
+              <div className="row gap">
+                <button className="btn small primary" disabled={!editText.trim() && !post.image_url} onClick={saveEdit}>{t('save')}</button>
+                <button className="btn small ghost" onClick={() => setEditText(null)}>{t('cancel')}</button>
+              </div>
+            </div>
+          ) : (edited ?? post.body) && <PostBody text={edited ?? post.body} />}
           {post.image_url && (
             // double-tap (or double-click) a photo to love it, like the app
             <div className="post-img-wrap" onPointerUp={photoTap}>
@@ -520,14 +553,19 @@ function Comments({ postId, postAuthor, onChanged }) {
   }
 
   async function remove(id) {
-    if (!(await ask(t('confirmDeleteComment')))) return;
     const c = items?.find((x) => x.id === id);
     const own = c?.author_id === me.id || postAuthor === me.id;
+    const asStaff = !own && can('content.remove');
+    let reason = '';
+    if (asStaff) {
+      reason = await askText(t('adm_removeCommentAsk'), { placeholder: t('adm_reasonShown'), danger: true, confirm: t('adm_remove') });
+      if (reason === null) return;
+    } else if (!(await ask(t('confirmDeleteComment')))) return;
     const before = items;
     // replies go with the comment they answer
     setItems((list) => list.filter((x) => x.id !== id && x.reply_to !== id));
-    const { error } = !own && can('content.remove')
-      ? await supabase.rpc('mod_remove_comment', { p_comment: id })
+    const { error } = asStaff
+      ? await supabase.rpc('mod_remove_comment', { p_comment: id, p_reason: reason })
       : await supabase.from('comments').delete().eq('id', id);
     if (error) { setItems(before); return showError(error); }
     onChanged();
