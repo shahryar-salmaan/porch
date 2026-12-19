@@ -538,6 +538,22 @@ private fun NotificationsSection() {
             runCatching { context.startActivity(i) }
         },
     )
+    // Phones that stop apps to save battery make messages late; ask Android to leave Porch alone.
+    var keepRunning by remember { mutableStateOf(com.porch.app.notify.BackgroundRun.allowed(context)) }
+    LifecycleEventEffect(Lifecycle.Event.ON_RESUME) { keepRunning = com.porch.app.notify.BackgroundRun.allowed(context) }
+    ListItem(
+        headlineContent = { Text(if (keepRunning) "Porch can run in the background" else "Keep Porch running") },
+        supportingContent = {
+            Text(if (keepRunning) "Battery saving won't stop Porch, so messages arrive on time."
+                else "Your phone may stop Porch to save battery, so messages arrive late. Tap to allow it.")
+        },
+        modifier = Modifier.clickable { com.porch.app.notify.BackgroundRun.ask(context) },
+    )
+    if (com.porch.app.notify.BackgroundRun.hasAutoStart) ListItem(
+        headlineContent = { Text("Auto-start") },
+        supportingContent = { Text("This phone also has its own Auto-start switch. Tap, find Porch and turn it on (if you don't see it, look under Battery or App launch).") },
+        modifier = Modifier.clickable { com.porch.app.notify.BackgroundRun.openAutoStart(context) },
+    )
     if (Build.VERSION.SDK_INT >= 30) {
         var bubbles by remember { mutableStateOf(Notifier.bubblesAllowed(context)) }
         LifecycleEventEffect(Lifecycle.Event.ON_RESUME) { bubbles = Notifier.bubblesAllowed(context) }

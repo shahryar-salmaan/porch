@@ -145,9 +145,10 @@ fun RichText(
     modifier: Modifier = Modifier,
     style: androidx.compose.ui.text.TextStyle = MaterialTheme.typography.bodyLarge,
     onTextLayout: (androidx.compose.ui.text.TextLayoutResult) -> Unit = {},
+    // chat bubbles pass their text colour: the theme colour can be the bubble's own colour (white on white)
+    linkColor: androidx.compose.ui.graphics.Color = MaterialTheme.colorScheme.primary,
 ) {
     val uri = LocalUriHandler.current
-    val linkColor = MaterialTheme.colorScheme.primary
     val annotated: AnnotatedString = remember(text, linkColor) {
         buildAnnotatedString {
             var last = 0
@@ -160,7 +161,9 @@ fun RichText(
                     withLink(LinkAnnotation.Clickable("m:$mention", styles) { onMention(mention.lowercase()) }) { append(m.value) }
                 } else {
                     val url = m.value.trimEnd('.', ',', ')', '!', '?')
-                    withLink(LinkAnnotation.Clickable("u:$url", styles) { runCatching { uri.openUri(url) } }) { append(url) }
+                    val linkStyles = TextLinkStyles(SpanStyle(color = linkColor, fontWeight = FontWeight.Bold,
+                        textDecoration = androidx.compose.ui.text.style.TextDecoration.Underline))
+                    withLink(LinkAnnotation.Clickable("u:$url", linkStyles) { runCatching { uri.openUri(url) } }) { append(url) }
                     append(m.value.removePrefix(url))
                 }
                 last = m.range.last + 1
