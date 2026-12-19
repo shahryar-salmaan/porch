@@ -13,6 +13,7 @@ import { PostList } from './Feed.jsx';
 import { About, AboutEditor } from './ProfileAbout.jsx';
 import { UsernameHint, USERNAME_PATTERN, cleanUsername } from './UsernameHint.jsx';
 import { PageAdmins } from './Pages.jsx';
+import { PeopleLists } from './PeopleLists.jsx';
 import { ask, showError, toast } from '../lib/feedback.jsx';
 import { BadgeTools, ReachTool, RestrictTools } from './StaffTools.jsx';
 
@@ -45,6 +46,8 @@ export default function Profile({ username }) {
   const [counts, setCounts] = useState(seen?.counts || { followers: 0, following: 0 });
   const [following, setFollowing] = useState(seen?.following || false);
   const [canSee, setCanSee] = useState(seen ? seen.canSee : true); // false: a private profile you aren't allowed into
+  const [people, setPeople] = useState(null); // 'friends' | 'followers' | 'following' sheet, or null
+  const closePeople = useCallback(() => setPeople(null), []);
 
   const load = useCallback(async () => {
     const key = `${me.id}/${username.toLowerCase()}`;
@@ -163,10 +166,23 @@ export default function Profile({ username }) {
           {profile.bio && <p className="bio">{profile.bio}</p>}
           {!profile.is_page && <StatusLine id={profile.id} />}
           <p className="follow-counts">
-            <strong>{t.num(counts.followers)}</strong> {counts.followers === 1 ? t('followerWord') : t('followersWord')}
+            <button className="link-btn" onClick={() => setPeople('followers')}>
+              <strong>{t.num(counts.followers)}</strong> {counts.followers === 1 ? t('followerWord') : t('followersWord')}
+            </button>
             <span className="sep">·</span>
-            <strong>{t.num(counts.following)}</strong> {t('followingWord')}
+            <button className="link-btn" onClick={() => setPeople('following')}>
+              <strong>{t.num(counts.following)}</strong> {t('followingWord')}
+            </button>
+            {!profile.is_page && (<>
+              <span className="sep">·</span>
+              <button className="link-btn" onClick={() => setPeople('friends')}><strong>{t('list_friends')}</strong></button>
+            </>)}
           </p>
+          {people && (
+            <PeopleLists profile={profile} start={people} mine={isMe} owned={isMe || mineOther} canSee={canSee}
+              isFriend={relation === 'friends'} meId={me.id} onClose={closePeople}
+              onChanged={() => supabase.rpc('follow_counts', { p: profile.id }).then(({ data }) => data && setCounts(data))} />
+          )}
           {!isMe && <MutualLine profileId={profile.id} />}
           <BadgeList badges={badges} />
           <p className="small muted joined-line"><Icon name="clock" size={15} /> {t('joined', { date: t.date(profile.created_at) })}</p>

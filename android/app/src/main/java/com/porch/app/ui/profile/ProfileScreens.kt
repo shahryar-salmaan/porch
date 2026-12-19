@@ -160,7 +160,17 @@ internal fun ProfileHeader(
     activity: SharedActivity?,
     actions: @Composable () -> Unit,
     onOpenProfile: (String) -> Unit,
+    mine: Boolean = false,
+    owned: Boolean = mine,
+    canSee: Boolean = true,
+    isFriend: Boolean = false,
+    onCountsChanged: () -> Unit = {},
 ) {
+    // Friends / Followers / Following sheet, opened on a tab; null = closed.
+    var lists by remember(p.id) { mutableStateOf<PeopleTab?>(null) }
+    lists?.let { t ->
+        FollowListSheet(p, t, mine, owned, canSee, isFriend, onOpenProfile, onCountsChanged) { lists = null }
+    }
     Column {
         Box(Modifier.fillMaxWidth().height(176.dp)) {
             // A cover photo, or a soft wash of the person's colour when there isn't one.
@@ -213,9 +223,14 @@ internal fun ProfileHeader(
             }
             // "128 followers · 56 following": numbers bold, words grey
             Row(Modifier.padding(top = Space.md, bottom = Space.xs), verticalAlignment = Alignment.CenterVertically) {
-                Stat(counts?.followers, if (counts?.followers == 1L) "follower" else "followers")
+                Stat(counts?.followers, if (counts?.followers == 1L) "follower" else "followers") { lists = PeopleTab.Followers }
                 Text("  ·  ", color = MaterialTheme.colorScheme.onSurfaceVariant)
-                Stat(counts?.following, "following")
+                Stat(counts?.following, "following") { lists = PeopleTab.Following }
+                if (!p.isPage) {
+                    Text("  ·  ", color = MaterialTheme.colorScheme.onSurfaceVariant)
+                    Text("Friends", style = MaterialTheme.typography.bodyMedium, fontWeight = FontWeight.Bold,
+                        modifier = Modifier.clip(RoundedCornerShape(6.dp)).clickable { lists = PeopleTab.Friends }.padding(vertical = 4.dp, horizontal = 2.dp))
+                }
             }
             ProfileBadges(p.id)
             p.createdAt?.let {
@@ -279,7 +294,7 @@ private fun badgeIcon(name: String): androidx.compose.ui.graphics.vector.ImageVe
 }
 
 @Composable
-private fun Stat(n: Long?, label: String) {
+private fun Stat(n: Long?, label: String, onClick: () -> Unit) {
     Text(
         androidx.compose.ui.text.buildAnnotatedString {
             withStyle(androidx.compose.ui.text.SpanStyle(fontWeight = FontWeight.Bold, color = MaterialTheme.colorScheme.onSurface)) {
@@ -288,6 +303,7 @@ private fun Stat(n: Long?, label: String) {
             append(" $label")
         },
         style = MaterialTheme.typography.bodyMedium, color = MaterialTheme.colorScheme.onSurfaceVariant,
+        modifier = Modifier.clip(RoundedCornerShape(6.dp)).clickable(onClick = onClick).padding(vertical = 4.dp, horizontal = 2.dp),
     )
 }
 
@@ -411,7 +427,10 @@ fun ProfileScreen(
                             else -> "When ${p.displayName} posts, it shows here."
                         },
                         header = {
-                            ProfileHeader(if (canSee) p else p.copy(coverUrl = null), counts, activity, onOpenProfile = onOpenProfile, actions = {
+                            ProfileHeader(if (canSee) p else p.copy(coverUrl = null), counts, activity, onOpenProfile = onOpenProfile,
+                                mine = isMe && p.id == me.id, owned = isMe, canSee = canSee, isFriend = friend == "friends",
+                                onCountsChanged = { scope.launch { runCatching { Repo.followCounts(p.id) }.onSuccess { counts = it } } },
+                                actions = {
                                 if (!isMe && mutuals.isNotEmpty()) MutualLine(mutuals, onOpenProfile)
                                 Row(Modifier.fillMaxWidth().padding(bottom = Space.md), horizontalArrangement = Arrangement.spacedBy(Space.sm)) {
                                     val w = Modifier.weight(1f)
@@ -487,6 +506,7 @@ fun MeScreen(
     var switching by remember { mutableStateOf(false) }
     var confirmSignOut by remember { mutableStateOf(false) }
     var counts by remember { mutableStateOf<FollowCounts?>(null) }
+    val scope = rememberCoroutineScope()
     LaunchedEffect(me.id, status) { counts = runCatching { Repo.followCounts(me.id) }.getOrNull() }
     val p = me.active
     Scaffold(topBar = {
@@ -505,7 +525,9 @@ fun MeScreen(
                 com.porch.app.ui.TabReselect.events.collect { if (it == com.porch.app.ui.MeRoute) list.animateScrollToItem(0) }
             }
             PostList(model, onOpenProfile, onOpenPost, "No posts yet", "Share your first post from the Home tab.", state = list, header = {
-                ProfileHeader(p, counts, null, onOpenProfile = onOpenProfile, actions = {
+                ProfileHeader(p, counts, null, onOpenProfile = onOpenProfile, mine = true,
+                    onCountsChanged = { scope.launch { runCatching { Repo.followCounts(me.id) }.onSuccess { counts = it } } },
+                    actions = {
                     val context = LocalContext.current
                     Row(Modifier.fillMaxWidth().padding(bottom = Space.sm), horizontalArrangement = Arrangement.spacedBy(Space.sm)) {
                         ProfileButton("Edit profile", onEditProfile, Modifier.weight(1f))

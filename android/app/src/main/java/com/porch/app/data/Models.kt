@@ -26,6 +26,9 @@ data class Profile(
     @SerialName("share_app_activity") val shareAppActivity: Boolean = false,
     @SerialName("message_privacy") val messagePrivacy: String = "everyone",
     @SerialName("follow_privacy") val followPrivacy: String = "everyone",
+    /** Who can see your friends list / your followers and following: everyone, friends or only_me. */
+    @SerialName("friends_list_visibility") val friendsListVisibility: String = "everyone",
+    @SerialName("follows_list_visibility") val followsListVisibility: String = "everyone",
     @SerialName("review_tags") val reviewTags: Boolean = false,
     @SerialName("share_tags") val shareTags: Boolean = true,
     /** Only friends and approved followers see posts, stories and details (update 012). */
