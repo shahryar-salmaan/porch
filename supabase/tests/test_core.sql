@@ -891,4 +891,24 @@ select test.ok(not exists (select 1 from public.people_suggestions(50) s join pu
 select test.expect_error($$insert into public.suggestion_hides (profile_id, hidden) values ('$$ || :'p_bob' || $$', '$$ || :'p_carol' || $$')$$, 'row-level security');
 reset role;
 
+-- 027: For you ranking, post views
+select set_config('request.jwt.claim.sub', :'dave', false);
+set role authenticated;
+select test.ok((select count(*) from public.feed_posts('for_you', null, 50)) >= 0, 'for you runs');
+select public.record_post_views(jsonb_build_array(jsonb_build_object('id', (select id from public.posts where author_id <> public.me() order by id limit 1), 'ms', 999999),
+                                                  jsonb_build_object('id', 'x; drop table posts'), 'junk'), 30);
+select test.ok((select count(*) from public.post_views) = 1, 'a view is recorded, junk ignored');
+select test.ok((select dwell_ms from public.post_views) = 60000, 'time on a post is capped');
+select test.ok((select seconds from public.usage_days) = 30, 'feed time is recorded');
+select public.record_post_views(jsonb_build_array(jsonb_build_object('id', (select id from public.posts where author_id = public.me() limit 1), 'ms', 10)));
+select test.ok((select count(*) from public.post_views) = 1, 'your own posts are not counted');
+select test.expect_error($$insert into public.post_views (profile_id, post_id) values (public.me(), 1)$$, 'permission denied');
+select test.expect_error($$select * from public.admin_usage(7)$$, 'not_allowed');
+select test.ok((select viewers from public.post_view_counts((select post_id from public.post_views limit 1))) = 1, 'view totals per post');
+reset role;
+select set_config('request.jwt.claim.sub', :'bob', false);
+set role authenticated;
+select test.ok((select count(*) from public.post_views) = 0, 'people cannot see others'' views');
+reset role;
+
 \echo 'core tests passed'
