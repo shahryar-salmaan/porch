@@ -222,9 +222,10 @@ class PostListModel(
         if (loading || endReached || posts.isEmpty()) return
         loading = true
         viewModelScope.launch {
-            attempt { loadAt?.invoke(posts.size) ?: load(posts.last().createdAt) }
+            // reposts mixed into a profile don't count for "older than"
+            attempt { loadAt?.invoke(posts.size) ?: load((posts.lastOrNull { it.repostedBy == null } ?: posts.last()).createdAt) }
                 .onSuccess { page ->
-                    val fresh = page.filter { p -> posts.none { it.id == p.id } }
+                    val fresh = page.filter { p -> posts.none { it.id == p.id && it.repostedBy == p.repostedBy } }
                     posts.addAll(fresh)
                     loadExtras(fresh)
                     endReached = page.size < 20 || fresh.isEmpty()
@@ -235,8 +236,9 @@ class PostListModel(
     }
 
     fun replace(id: Long, p: FeedPost?) {
-        val i = posts.indexOfFirst { it.id == id }
-        if (i >= 0) { if (p == null) posts.removeAt(i) else posts[i] = p }
+        // the same post can be there twice on a profile (posted and reposted)
+        if (p == null) { posts.removeAll { it.id == id }; return }
+        for (i in posts.indices) if (posts[i].id == id) posts[i] = p.copy(repostedBy = posts[i].repostedBy, repostedAt = posts[i].repostedAt)
     }
 }
 
@@ -262,7 +264,7 @@ fun PostList(
                 !model.loadedOnce -> items(4) { com.porch.app.ui.components.PostSkeleton() }
                 model.posts.isEmpty() -> item { EmptyState(Icons.Outlined.Article, emptyTitle, emptyText) }
             }
-            items(model.posts, key = { it.id }) { p ->
+            items(model.posts, key = { if (it.repostedBy != null) "r${it.id}" else it.id }) { p ->
                 PostCard(
                     p, onOpenProfile, onOpenPost, onChanged = { model.replace(p.id, it) }, modifier = Modifier.animateItem(),
                     group = p.communityId?.let { model.groups[it] },
@@ -438,6 +440,8 @@ fun ComposeScreen(communityId: String?, onDone: () -> Unit, quoteOf: Long? = nul
         mutableStateOf(AppState.me?.active?.let { if (it.isPage) "public" else it.defaultAudience } ?: "public")
     }
     var photo by remember { mutableStateOf<Uri?>(null) }
+    val pasteScope = rememberCoroutineScope()
+    val pasteContext = androidx.compose.ui.platform.LocalContext.current
     var busy by remember { mutableStateOf(false) }
     var error by remember { mutableStateOf<String?>(null) }
     var audienceMenu by remember { mutableStateOf(false) }
@@ -538,6 +542,13 @@ fun ComposeScreen(communityId: String?, onDone: () -> Unit, quoteOf: Long? = nul
                 if (quoteOf != null) "Say something about this…" else "What's new? Type @ to mention someone.",
                 minLines = 4, maxLines = 20, maxLength = POST_MAX + 20, plain = true,
                 fieldModifier = Modifier.focusRequester(writeFocus),
+                // a pasted photo, or a GIF or sticker from the keyboard, becomes the post's photo
+                onImage = { uri ->
+                    pasteScope.launch {
+                        runCatching { kotlinx.coroutines.withContext(kotlinx.coroutines.Dispatchers.IO) { com.porch.app.ui.components.keepKeyboardImage(pasteContext, uri) } }
+                            .onSuccess { photo = it }.onFailure { AppState.toast(Errors.message(it)) }
+                    }
+                },
             )
             androidx.compose.animation.AnimatedVisibility(showFeeling) {
                 ComposerExtra(Icons.Outlined.EmojiEmotions, ToolYellow, feeling, { feeling = it.take(60) }, "Feeling… happy, excited, tired",

@@ -259,8 +259,8 @@ fun MentionTextField(
                 }
             }
         }
-        if (pill && onImage != null) {
-            ImageTextField(value, onValueChange, placeholder, minLines, maxLines, maxLength, fieldModifier, onImage)
+        if ((pill || plain) && onImage != null) {
+            ImageTextField(value, onValueChange, placeholder, minLines, maxLines, maxLength, fieldModifier, onImage, plain)
         } else if (pill || plain) {
             // A soft grey rounded box with no outline, like chat and comment boxes in modern apps.
             TextField(
@@ -309,6 +309,7 @@ private fun ImageTextField(
     maxLength: Int,
     fieldModifier: Modifier,
     onImage: (android.net.Uri) -> Unit,
+    plain: Boolean = false, // the post box: big text, no grey background
 ) {
     val state = androidx.compose.foundation.text.input.rememberTextFieldState(value.text, value.selection)
     val current by androidx.compose.runtime.rememberUpdatedState(value)
@@ -334,14 +335,14 @@ private fun ImageTextField(
     }
     TextField(
         state = state,
-        placeholder = { Text(placeholder, maxLines = 1, overflow = TextOverflow.Ellipsis) },
-        textStyle = LocalTextStyle.current,
+        placeholder = { Text(placeholder, maxLines = if (plain) 3 else 1, overflow = TextOverflow.Ellipsis) },
+        textStyle = if (plain) MaterialTheme.typography.bodyLarge.copy(fontSize = 17.sp, lineHeight = 24.sp) else LocalTextStyle.current,
         lineLimits = androidx.compose.foundation.text.input.TextFieldLineLimits.MultiLine(minLines, maxLines),
         inputTransformation = androidx.compose.foundation.text.input.InputTransformation.maxLength(maxLength),
         shape = RoundedCornerShape(24.dp),
         colors = TextFieldDefaults.colors(
-            focusedContainerColor = MaterialTheme.colorScheme.surfaceContainerHigh,
-            unfocusedContainerColor = MaterialTheme.colorScheme.surfaceContainerHigh,
+            focusedContainerColor = if (plain) Color.Transparent else MaterialTheme.colorScheme.surfaceContainerHigh,
+            unfocusedContainerColor = if (plain) Color.Transparent else MaterialTheme.colorScheme.surfaceContainerHigh,
             focusedIndicatorColor = Color.Transparent,
             unfocusedIndicatorColor = Color.Transparent,
             disabledIndicatorColor = Color.Transparent,
@@ -448,6 +449,15 @@ fun PostCard(
 
     Column(modifier.fillMaxWidth().clickable { onOpenPost(post.id) }) {
         Column(Modifier.padding(start = Space.lg, end = Space.sm, top = Space.md, bottom = Space.xs)) {
+            post.repostedBy?.let { who ->
+                Row(verticalAlignment = Alignment.CenterVertically, modifier = Modifier.padding(start = 28.dp, bottom = Space.xs)) {
+                    Icon(Icons.Outlined.Repeat, null, Modifier.size(14.dp), tint = MaterialTheme.colorScheme.onSurfaceVariant)
+                    Spacer(Modifier.width(6.dp))
+                    Text(if (who.id == me.id) "You reposted" else "${who.displayName} reposted",
+                        style = MaterialTheme.typography.labelMedium, color = MaterialTheme.colorScheme.onSurfaceVariant,
+                        maxLines = 1, overflow = TextOverflow.Ellipsis)
+                }
+            }
             Row(verticalAlignment = Alignment.CenterVertically) {
                 Avatar(post.authorAvatar, post.authorName, 42.dp, Modifier.clip(CircleShape).clickable { onOpenProfile(post.authorUsername) })
                 Spacer(Modifier.width(Space.md))

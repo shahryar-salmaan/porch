@@ -20,25 +20,34 @@ object Connectivity {
     val online: StateFlow<Boolean> = _online.asStateFlow()
     private var started = false
 
+    // Every network that has internet right now (wifi and mobile data can both be up).
+    private val networks = java.util.Collections.synchronizedSet(mutableSetOf<Network>())
+
     fun start(context: Context, onBack: () -> Unit) {
         if (started) return
         started = true
         val cm = context.getSystemService(ConnectivityManager::class.java) ?: return
+        fun update() {
+            val was = _online.value
+            // Trust the list of networks; ask the phone directly as a second opinion, so a
+            // missed callback (switching wifi ↔ data) can't leave "No internet" stuck on.
+            val now = networks.isNotEmpty() || (cm.activeNetwork?.let { cm.getNetworkCapabilities(it) }
+                ?.hasCapability(NetworkCapabilities.NET_CAPABILITY_INTERNET) == true)
+            _online.value = now
+            if (now && !was) onBack()
+        }
         _online.value = cm.activeNetwork?.let { cm.getNetworkCapabilities(it) }
-            ?.hasCapability(NetworkCapabilities.NET_CAPABILITY_INTERNET) ?: false
+            ?.hasCapability(NetworkCapabilities.NET_CAPABILITY_INTERNET) ?: true
         val request = NetworkRequest.Builder().addCapability(NetworkCapabilities.NET_CAPABILITY_INTERNET).build()
         runCatching {
             cm.registerNetworkCallback(request, object : ConnectivityManager.NetworkCallback() {
-                override fun onAvailable(network: Network) {
-                    val was = _online.value
-                    _online.value = true
-                    if (!was) onBack()
+                override fun onAvailable(network: Network) { networks.add(network); update() }
+                override fun onCapabilitiesChanged(network: Network, caps: NetworkCapabilities) {
+                    if (caps.hasCapability(NetworkCapabilities.NET_CAPABILITY_INTERNET)) networks.add(network) else networks.remove(network)
+                    update()
                 }
-                override fun onLost(network: Network) {
-                    // another network (wifi ↔ mobile data) may still be up
-                    _online.value = cm.activeNetwork?.let { it != network && cm.getNetworkCapabilities(it)
-                        ?.hasCapability(NetworkCapabilities.NET_CAPABILITY_INTERNET) == true } ?: false
-                }
+                override fun onLost(network: Network) { networks.remove(network); update() }
+                override fun onUnavailable() { update() }
             })
         }
     }

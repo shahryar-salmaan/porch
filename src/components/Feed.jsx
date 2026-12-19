@@ -7,7 +7,7 @@ import { POST_MAX } from '../config.js';
 import { useApp } from '../lib/live.js';
 import { useT } from '../lib/i18n.jsx';
 import { showError, toast } from '../lib/feedback.jsx';
-import { fetchBadges, friendlyError, uploadPhoto } from '../lib/util.js';
+import { fetchBadges, friendlyError, pastedImage, uploadPhoto } from '../lib/util.js';
 import { Avatar } from './Bits.jsx';
 import PostCard, { QuotedPost } from './PostCard.jsx';
 import { AUDIENCES, loadPost, loadPosts } from '../lib/posts.js';
@@ -169,6 +169,7 @@ export function Composer({ communityId = null }) {
             placeholder={quote ? t('sayAboutIt') : t('whatsHappening', { name: me.display_name.split(' ')[0] })}
             value={text}
             onChange={(e) => setText(e.target.value)}
+            onPaste={(e) => { const f = pastedImage(e); if (f) { e.preventDefault(); setFile(f); } }}
             rows={open ? 3 : 1}
           />
           {(feeling || location || tagged.length > 0) && (

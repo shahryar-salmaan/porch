@@ -1,5 +1,6 @@
 package com.porch.app.ui
 
+import androidx.compose.foundation.layout.statusBars
 import androidx.compose.foundation.layout.width
 import androidx.compose.foundation.layout.Spacer
 import androidx.compose.foundation.layout.Row
@@ -274,20 +275,32 @@ fun MainScreen() {
     Scaffold(
         snackbarHost = {
             Column(horizontalAlignment = Alignment.CenterHorizontally) {
-                // No internet: say so, quietly, like YouTube and Messenger (saved chats still open)
+                // No internet: say so, quietly, at the top under the title bar, so it never covers
+                // the message box. It waits 2 seconds, so a quick wifi ↔ data switch shows nothing.
                 val online by com.porch.app.data.Connectivity.online.collectAsState()
-                AnimatedVisibility(!online, enter = androidx.compose.animation.fadeIn() + slideInVertically { it / 2 },
-                    exit = androidx.compose.animation.fadeOut()) {
-                    androidx.compose.material3.Surface(
-                        shape = androidx.compose.foundation.shape.RoundedCornerShape(50),
-                        color = MaterialTheme.colorScheme.inverseSurface,
-                        modifier = Modifier.padding(bottom = 8.dp),
+                var showOffline by remember { mutableStateOf(false) }
+                LaunchedEffect(online) {
+                    if (online) showOffline = false else { kotlinx.coroutines.delay(2000); showOffline = true }
+                }
+                if (showOffline) {
+                    val density = androidx.compose.ui.platform.LocalDensity.current
+                    val top = androidx.compose.foundation.layout.WindowInsets.statusBars.getTop(density) + with(density) { 68.dp.roundToPx() }
+                    androidx.compose.ui.window.Popup(
+                        alignment = Alignment.TopCenter,
+                        offset = androidx.compose.ui.unit.IntOffset(0, top),
+                        properties = androidx.compose.ui.window.PopupProperties(focusable = false),
                     ) {
-                        Row(Modifier.padding(horizontal = 14.dp, vertical = 8.dp), verticalAlignment = Alignment.CenterVertically) {
-                            Icon(Icons.Outlined.CloudOff, null, Modifier.size(16.dp), tint = MaterialTheme.colorScheme.inverseOnSurface)
-                            Spacer(Modifier.width(8.dp))
-                            Text("No internet · messages you send will wait", style = MaterialTheme.typography.labelMedium,
-                                color = MaterialTheme.colorScheme.inverseOnSurface)
+                        androidx.compose.material3.Surface(
+                            shape = androidx.compose.foundation.shape.RoundedCornerShape(50),
+                            color = MaterialTheme.colorScheme.inverseSurface,
+                            shadowElevation = 4.dp,
+                        ) {
+                            Row(Modifier.padding(horizontal = 14.dp, vertical = 8.dp), verticalAlignment = Alignment.CenterVertically) {
+                                Icon(Icons.Outlined.CloudOff, null, Modifier.size(16.dp), tint = MaterialTheme.colorScheme.inverseOnSurface)
+                                Spacer(Modifier.width(8.dp))
+                                Text("No internet · messages you send will wait", style = MaterialTheme.typography.labelMedium,
+                                    color = MaterialTheme.colorScheme.inverseOnSurface)
+                            }
                         }
                     }
                 }

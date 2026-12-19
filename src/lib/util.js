@@ -122,3 +122,10 @@ export function friendlyError(err) {
   if (err instanceof Error && !err.code && !/[_{}]|\bsql\b|relation|column|function|violat/i.test(msg) && msg.length < 160) return msg;
   return translate('err_generic');
 }
+
+// A picture pasted into a text box (a copied image or screenshot), or null for plain text.
+export function pastedImage(e) {
+  const items = [...(e.clipboardData?.items || [])];
+  const item = items.find((i) => i.kind === 'file' && i.type.startsWith('image/'));
+  return item ? item.getAsFile() : null;
+}

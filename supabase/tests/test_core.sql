@@ -840,4 +840,11 @@ set role authenticated;
 select test.ok((select count(*) from public.notices) = 0, 'others cannot read your notices');
 reset role;
 
+-- 023: one early badge
+select test.ok(not exists (select 1 from public.badges where key = 'early_member'), 'early member badge removed');
+select test.ok(not exists (select 1 from public.profile_badges where 'early_member' = any(badges)), 'nobody shows early member');
+select test.ok(exists (select 1 from public.profile_badges where 'early_supporter' = any(badges)), 'first people get early supporter');
+select test.ok(not exists (select 1 from public.profile_badges b
+                            where (select count(*) from unnest(b.badges) x where x = 'early_supporter') > 1), 'shown once');
+
 \echo 'core tests passed'
