@@ -172,6 +172,9 @@ class ChatHeadService : Service() {
         var moving: android.animation.ValueAnimator? = null
         /** The person a one-to-one chat is with (for the green "active now" dot). */
         var person: String? = null
+        /** The picture shown (to notice when it changes) and the name. */
+        var url: String? = null
+        var title: String? = null
     }
 
     /** Who is active now (person id → state), checked every 30 seconds while heads are up. */
@@ -260,6 +263,7 @@ class ChatHeadService : Service() {
         head.view.scaleX = 0.6f; head.view.scaleY = 0.6f
         head.view.animate().scaleX(size).scaleY(size).alpha(1f).setInterpolator(OvershootInterpolator()).setDuration(260).start()
         val url = intent.getStringExtra("avatar")
+        head.url = url; head.title = intent.getStringExtra("title")
         thread {
             val bmp = Notifier.loadBitmap(this, url)
             main.post { head.image.setImageBitmap(bmp?.let { circle(it, dp(60)) } ?: letter(intent.getStringExtra("title") ?: "?")) }
@@ -371,6 +375,7 @@ class ChatHeadService : Service() {
             }
             true
         }
+        if (covers > 0) { frame.alpha = 0f; params.flags = params.flags or WindowManager.LayoutParams.FLAG_NOT_TOUCHABLE }
         wm.addView(frame, params)
         heads[chatId] = head
         if (chatId == LIST) order.add(0, chatId) else order.add(chatId)
@@ -429,6 +434,7 @@ class ChatHeadService : Service() {
      * replaces the words in place. Tap it to open the chat; swipe it sideways to dismiss it.
      */
     private fun showPreview(chatId: String, title: String?, text: String) {
+        if (covers > 0) return   // a photo is open: no previews on top of it
         val w = resources.displayMetrics.widthPixels
         val onRight = stackX + dp(34) >= w / 2
         val old = preview
@@ -713,6 +719,28 @@ class ChatHeadService : Service() {
         return out
     }
 
+    /** How many full-screen things (a photo opened from a chat) want the heads out of the way. */
+    private var covers = 0
+
+    /**
+     * A photo is open full screen: the heads fade away (and let touches through) until it
+     * closes, like Messenger. Calls must come in pairs: true when it opens, false when it closes.
+     */
+    fun setCovered(on: Boolean) = main.post {
+        val was = covers > 0
+        covers = (covers + if (on) 1 else -1).coerceAtLeast(0)
+        val now = covers > 0
+        if (was == now) return@post
+        if (now) removePreview()
+        heads.values.forEach { h ->
+            h.view.animate().cancel()
+            h.view.animate().alpha(if (now) 0f else 1f).setDuration(if (now) 120 else 200).start()
+            h.params.flags = if (now) h.params.flags or WindowManager.LayoutParams.FLAG_NOT_TOUCHABLE
+                else h.params.flags and WindowManager.LayoutParams.FLAG_NOT_TOUCHABLE.inv()
+            runCatching { wm.updateViewLayout(h.view, h.params) }
+        }
+    }
+
     /** The chat window is on screen with this chat: line the heads up above it. */
     fun chatShown(chatId: String) = main.post {
         main.removeCallbacks(goHome) // switching chats: stay lined up
@@ -722,6 +750,22 @@ class ChatHeadService : Service() {
         if (chatId != LIST && chatId !in heads) addOpenedHead(chatId)
         openId = chatId
         lineUp()
+    }
+
+    /**
+     * The open chat knows the person's current picture and name: if they changed them since
+     * the head was made, the head changes too (it kept the old one before).
+     */
+    fun updateHead(chatId: String, title: String, url: String?) = main.post {
+        val h = heads[chatId] ?: return@post
+        if (h.url == url && h.title == title) return@post
+        h.url = url; h.title = title
+        h.view.contentDescription = "Chat head: $title"
+        if (url == null) { h.image.setImageBitmap(letter(title)); return@post }
+        thread {
+            val bmp = Notifier.loadBitmap(this, url) ?: return@thread
+            main.post { if (h.url == url) h.image.setImageBitmap(circle(bmp, dp(60))) }
+        }
     }
 
     /** A head for a chat you opened yourself (no message came in): no count, no sound. */
@@ -734,6 +778,7 @@ class ChatHeadService : Service() {
         if (chatId !in heads) return
         bringToFront(chatId)
         head.view.contentDescription = "Chat head: $title"
+        head.url = url; head.title = title
         head.person = c?.takeIf { it.kind != "group" }?.otherId
         head.image.setImageBitmap(letter(title))
         head.view.alpha = 0f; head.view.scaleX = 0.5f; head.view.scaleY = 0.5f

@@ -454,6 +454,10 @@ fun ChatScreen(chatId: String, onBack: () -> Unit, onOpenProfile: (String) -> Un
     val verified = if (kind == "group") null else other?.profile?.verified ?: preview?.verified
     val isBot = other?.profile?.isBot ?: preview?.isBot ?: false
     val amAdmin = byId[me.id]?.role == "admin"
+    // A chat head for this chat shows the same, current picture and name.
+    LaunchedEffect(avatarUrl, title, loaded) {
+        if (loaded && title.isNotEmpty()) com.porch.app.notify.ChatHeadService.current?.updateHead(chatId, title, avatarUrl)
+    }
     val chatAccent = ChatStyle.of(info?.theme)?.accent
 
     // Adds new messages and changes edited ones. Unchanged ones are left alone, so the
@@ -758,7 +762,8 @@ fun ChatScreen(chatId: String, onBack: () -> Unit, onOpenProfile: (String) -> Un
                         // Drawn from the bottom: the first item here is the lowest on screen.
                         if (typers.isNotEmpty()) item(key = "typing") {
                             val p = members.firstOrNull { it.profileId == typers.first() }?.profile
-                            TypingBubble(p?.avatarUrl ?: avatarUrl, nameOf(typers.first()) ?: "Someone", if (live) Modifier.animateItem() else Modifier)
+                            TypingBubble(p?.avatarUrl ?: avatarUrl, nameOf(typers.first()) ?: "Someone", // when the message arrives the dots go at once (fading out, they sat on top of the new message)
+                                if (live) Modifier.animateItem(fadeOutSpec = null) else Modifier)
                         }
                         // Seen: each other person's picture under the newest message they have read (like the website).
                         val seenAt = members.filter { it.profileId != me.id && it.lastReadId > 0 }.mapNotNull { mem ->

@@ -37,6 +37,9 @@ object Backend {
             supabaseKey = BuildConfig.SUPABASE_ANON_KEY.ifBlank { "missing" },
         ) {
             defaultSerializer = io.github.jan.supabase.serializer.KotlinXSerializer(json)
+            // The library gives up after 10 seconds by default: too short for a photo upload on
+            // mobile data, which then failed as "No internet connection" (Edit profile, Dec 2026).
+            requestTimeout = kotlin.time.Duration.parse("45s")
             install(Auth) {
                 // Implicit flow: an email link works whether it is opened in the app or
                 // on the website, which is what people expect.

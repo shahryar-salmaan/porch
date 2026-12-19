@@ -857,10 +857,12 @@ function Message({ m: msg, fromMe, sender, showSender, showAvatar, first, last, 
     if (g.held || g.swiping) lastGesture.current = Date.now();
   };
   const lastGesture = useRef(0);
+  const [viewing, setViewing] = useState(null);
 
   const time = new Date(m.created_at).toLocaleTimeString([], { hour: 'numeric', minute: '2-digit' });
   return (
     <div className={`msg-row ${fromMe ? 'mine' : ''} ${first ? 'first' : ''} ${last ? 'last' : ''} ${m.sending ? 'is-sending' : ''} ${actions ? 'is-picked' : ''}`}>
+      {viewing && <PhotoViewer src={viewing} onClose={() => setViewing(null)} />}
       {!fromMe && <span className="msg-avatar">{showAvatar && sender ? <a href={`#/u/${encodeURIComponent(sender.username)}`}><Avatar profile={sender} size={28} /></a> : null}</span>}
       {drag > 0 && (
         <span className="swipe-reply" style={{ opacity: Math.min(1, drag / 64), transform: `scale(${0.6 + Math.min(1, drag / 64) * 0.4})` }}>
@@ -902,7 +904,7 @@ function Message({ m: msg, fromMe, sender, showSender, showAvatar, first, last, 
             <em>{t('messageDeleted')}</em>
           ) : (
             <>
-              {m.image_url && <ChatPhoto src={m.image_url} />}
+              {m.image_url && <ChatPhoto src={m.image_url} onOpen={() => { if (Date.now() - lastGesture.current >= 400) setViewing(m.image_url); }} />}
               {m.audio_url && <VoicePlayer src={m.audio_url} ms={m.audio_ms} />}
               {m.body && (sharedPostId(m.body)
                 ? <SharedPostCard id={sharedPostId(m.body)} />
@@ -1014,12 +1016,53 @@ function MessageActions({ at, fromMe, m, reactSet, myReact, t, onReact, onMore, 
 
 // A photo in a chat: a steady size from the first frame (its shape is remembered in this
 // browser), with a soft placeholder while it loads, so the chat doesn't jump.
-function ChatPhoto({ src, onLoad }) {
+// A photo full screen, with Save (downloads it) and Close. Esc or a tap outside closes it.
+export function PhotoViewer({ src, onClose }) {
+  const t = useT();
+  const [busy, setBusy] = useState(false);
+  useEffect(() => {
+    const esc = (e) => { if (e.key === 'Escape') onClose(); };
+    document.addEventListener('keydown', esc);
+    return () => document.removeEventListener('keydown', esc);
+  }, [onClose]);
+  async function save() {
+    setBusy(true);
+    try {
+      // The photo is on another address (storage), so fetch it first; a plain link would just open it.
+      const blob = await (await fetch(src)).blob();
+      const ext = (src.split('?')[0].split('.').pop() || 'jpg').toLowerCase();
+      const a = document.createElement('a');
+      a.href = URL.createObjectURL(blob);
+      a.download = `Porch_${Date.now()}.${/^(jpe?g|png|gif|webp)$/.test(ext) ? ext : 'jpg'}`;
+      document.body.appendChild(a); a.click(); a.remove();
+      setTimeout(() => URL.revokeObjectURL(a.href), 4000);
+    } catch (e) {
+      showError(e, t('savePhotoFailed'));
+    } finally {
+      setBusy(false);
+    }
+  }
+  return createPortal(
+    <div className="photo-viewer" role="dialog" aria-label={t('photo')} onClick={onClose}>
+      <img src={src} alt="" onClick={(e) => e.stopPropagation()} />
+      <div className="pv-bar" onClick={(e) => e.stopPropagation()}>
+        <button type="button" className="pv-btn" onClick={onClose} aria-label={t('close')}><Icon name="close" size={22} /></button>
+        <button type="button" className="pv-btn" onClick={save} disabled={busy} aria-label={t('savePhoto')} title={t('savePhoto')}>
+          <Icon name="download" size={22} />
+        </button>
+      </div>
+    </div>,
+    document.body,
+  );
+}
+
+function ChatPhoto({ src, onLoad, onOpen }) {
   const [ratio, setRatio] = useState(() => shapeOf(src) || 1);
   const [ready, setReady] = useState(false);
   return (
     <img className={`msg-img ${ready ? 'ready' : ''}`} src={src} alt="" loading="lazy"
-      style={{ aspectRatio: Math.min(2.2, Math.max(0.75, ratio)) }}
+      style={{ aspectRatio: Math.min(2.2, Math.max(0.75, ratio)), cursor: onOpen ? 'zoom-in' : undefined }}
+      onClick={onOpen ? (e) => { e.stopPropagation(); onOpen(); } : undefined}
       onLoad={(e) => {
         const { naturalWidth: w, naturalHeight: h } = e.currentTarget;
         if (w && h) { setRatio(w / h); rememberShape(src, w / h); }
