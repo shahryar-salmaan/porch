@@ -5,7 +5,7 @@ import { Fragment, useCallback, useEffect, useLayoutEffect, useMemo, useRef, use
 import { supabase } from '../supabase.js';
 import { useApp } from '../lib/live.js';
 import { useT } from '../lib/i18n.jsx';
-import { uploadPhoto } from '../lib/util.js';
+import { pastedImage, uploadPhoto } from '../lib/util.js';
 import { Avatar, NameBadges } from './Bits.jsx';
 import ActiveStrip from './ActiveStrip.jsx';
 import { ask, showError, toast } from '../lib/feedback.jsx';
@@ -1044,7 +1044,7 @@ export function PhotoViewer({ src, onClose }) {
   }
   return createPortal(
     <div className="photo-viewer" role="dialog" aria-label={t('photo')} onClick={onClose}>
-      <img src={src} alt="" onClick={(e) => e.stopPropagation()} />
+      <ZoomImage src={src} />
       <div className="pv-bar" onClick={(e) => e.stopPropagation()}>
         <button type="button" className="pv-btn" onClick={onClose} aria-label={t('close')}><Icon name="close" size={22} /></button>
         <button type="button" className="pv-btn" onClick={save} disabled={busy} aria-label={t('savePhoto')} title={t('savePhoto')}>
@@ -1053,6 +1053,71 @@ export function PhotoViewer({ src, onClose }) {
       </div>
     </div>,
     document.body,
+  );
+}
+
+// A photo you can zoom: click (or double-tap) to zoom where you point, scroll or pinch,
+// drag to move around. Kept on screen, like the app.
+function ZoomImage({ src }) {
+  const [z, setZ] = useState({ s: 1, x: 0, y: 0 });
+  const ref = useRef(null);
+  const pointers = useRef(new Map());
+  const last = useRef(null);
+  const moved = useRef(false);
+  function clamp(s, x, y) {
+    const r = ref.current?.getBoundingClientRect();
+    const w = r ? r.width / z.s : window.innerWidth;
+    const h = r ? r.height / z.s : window.innerHeight;
+    const mx = Math.max(0, (w * s - window.innerWidth) / 2 + 40);
+    const my = Math.max(0, (h * s - window.innerHeight) / 2 + 40);
+    return s <= 1 ? { s: 1, x: 0, y: 0 } : { s, x: Math.min(mx, Math.max(-mx, x)), y: Math.min(my, Math.max(-my, y)) };
+  }
+  // zoom to scale s, keeping the screen point (px, py) still
+  function zoomAt(s, px, py) {
+    setZ((o) => {
+      const next = Math.min(5, Math.max(1, s));
+      const cx = px - window.innerWidth / 2;
+      const cy = py - window.innerHeight / 2;
+      const k = next / o.s;
+      return clamp(next, cx - (cx - o.x) * k, cy - (cy - o.y) * k);
+    });
+  }
+  function down(e) {
+    e.stopPropagation();
+    e.currentTarget.setPointerCapture?.(e.pointerId);
+    pointers.current.set(e.pointerId, { x: e.clientX, y: e.clientY });
+    last.current = null; moved.current = false;
+  }
+  function move(e) {
+    if (!pointers.current.has(e.pointerId)) return;
+    const before = [...pointers.current.values()];
+    pointers.current.set(e.pointerId, { x: e.clientX, y: e.clientY });
+    const now = [...pointers.current.values()];
+    if (now.length >= 2) {
+      const d = (a) => Math.hypot(a[0].x - a[1].x, a[0].y - a[1].y);
+      const mid = { x: (now[0].x + now[1].x) / 2, y: (now[0].y + now[1].y) / 2 };
+      if (d(before) > 0) zoomAt(z.s * (d(now) / d(before)), mid.x, mid.y);
+      moved.current = true;
+    } else if (z.s > 1) {
+      const p = before[0];
+      if (Math.abs(e.clientX - p.x) + Math.abs(e.clientY - p.y) > 0) moved.current = true;
+      setZ((o) => clamp(o.s, o.x + e.clientX - p.x, o.y + e.clientY - p.y));
+    }
+  }
+  function up(e) {
+    pointers.current.delete(e.pointerId);
+  }
+  function click(e) {
+    e.stopPropagation();
+    if (moved.current) return;
+    if (z.s > 1) setZ({ s: 1, x: 0, y: 0 }); else zoomAt(2.5, e.clientX, e.clientY);
+  }
+  return (
+    <img ref={ref} src={src} alt="" draggable="false" className={z.s > 1 ? 'zoomed' : ''}
+      style={{ transform: `translate(${z.x}px, ${z.y}px) scale(${z.s})` }}
+      onPointerDown={down} onPointerMove={move} onPointerUp={up} onPointerCancel={up}
+      onWheel={(e) => { e.stopPropagation(); zoomAt(z.s * (e.deltaY < 0 ? 1.2 : 1 / 1.2), e.clientX, e.clientY); }}
+      onClick={click} />
   );
 }
 
@@ -1198,6 +1263,7 @@ function Composer({ members, replyTo, replySender, editing, onCancel, onTyping, 
             onKeyDown={(e) => {
               if (e.key === 'Enter' && !e.shiftKey && window.matchMedia('(pointer: fine)').matches) submit(e);
             }}
+            onPaste={(e) => { const f = !editing && pastedImage(e); if (f) { e.preventDefault(); setFile(f); } }}
           />
           {!editing && !text.trim() && !file ? (
             <>

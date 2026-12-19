@@ -440,6 +440,8 @@ fun ComposeScreen(communityId: String?, onDone: () -> Unit, quoteOf: Long? = nul
         mutableStateOf(AppState.me?.active?.let { if (it.isPage) "public" else it.defaultAudience } ?: "public")
     }
     var photo by remember { mutableStateOf<Uri?>(null) }
+    val pasteScope = rememberCoroutineScope()
+    val pasteContext = androidx.compose.ui.platform.LocalContext.current
     var busy by remember { mutableStateOf(false) }
     var error by remember { mutableStateOf<String?>(null) }
     var audienceMenu by remember { mutableStateOf(false) }
@@ -540,6 +542,13 @@ fun ComposeScreen(communityId: String?, onDone: () -> Unit, quoteOf: Long? = nul
                 if (quoteOf != null) "Say something about this…" else "What's new? Type @ to mention someone.",
                 minLines = 4, maxLines = 20, maxLength = POST_MAX + 20, plain = true,
                 fieldModifier = Modifier.focusRequester(writeFocus),
+                // a pasted photo, or a GIF or sticker from the keyboard, becomes the post's photo
+                onImage = { uri ->
+                    pasteScope.launch {
+                        runCatching { kotlinx.coroutines.withContext(kotlinx.coroutines.Dispatchers.IO) { com.porch.app.ui.components.keepKeyboardImage(pasteContext, uri) } }
+                            .onSuccess { photo = it }.onFailure { AppState.toast(Errors.message(it)) }
+                    }
+                },
             )
             androidx.compose.animation.AnimatedVisibility(showFeeling) {
                 ComposerExtra(Icons.Outlined.EmojiEmotions, ToolYellow, feeling, { feeling = it.take(60) }, "Feeling… happy, excited, tired",

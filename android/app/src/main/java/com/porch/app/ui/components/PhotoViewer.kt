@@ -4,8 +4,13 @@ import androidx.compose.animation.core.Animatable
 import androidx.compose.animation.core.spring
 import androidx.compose.foundation.background
 import androidx.compose.foundation.gestures.detectTapGestures
-import androidx.compose.foundation.gestures.detectTransformGestures
-import androidx.compose.foundation.gestures.detectVerticalDragGestures
+import androidx.compose.foundation.gestures.awaitEachGesture
+import androidx.compose.foundation.gestures.awaitFirstDown
+import androidx.compose.foundation.gestures.calculateCentroid
+import androidx.compose.foundation.gestures.calculatePan
+import androidx.compose.foundation.gestures.calculateZoom
+import androidx.compose.ui.geometry.isSpecified
+import androidx.compose.ui.input.pointer.positionChanged
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.navigationBarsPadding
@@ -71,20 +76,49 @@ fun PhotoViewer(url: String, onDismiss: () -> Unit, footer: (@Composable () -> U
                             else { scale = 2.5f; offset = (Offset(size.width / 2f, size.height / 2f) - tap) * 1.5f }
                         })
                     }
+                    // One handler for everything, so pinching, panning and pulling down to close
+                    // never fight: two fingers zoom around the point between them; one finger moves
+                    // a zoomed photo (kept on screen) or, when not zoomed, pulls it down to close.
                     .pointerInput(Unit) {
-                        detectTransformGestures { _, pan, zoom, _ ->
-                            scale = (scale * zoom).coerceIn(1f, 5f)
-                            offset = if (scale == 1f) Offset.Zero else offset + pan
-                        }
-                    }
-                    .pointerInput(scale) {
-                        if (scale > 1f) return@pointerInput
-                        detectVerticalDragGestures(
-                            onDragEnd = {
+                        awaitEachGesture {
+                            awaitFirstDown(requireUnconsumed = false)
+                            var pinched = false
+                            var pulling = false
+                            var pulled = 0f
+                            val slop = viewConfiguration.touchSlop
+                            do {
+                                val event = awaitPointerEvent()
+                                val fingers = event.changes.count { it.pressed }
+                                val zoom = event.calculateZoom()
+                                val pan = event.calculatePan()
+                                if (fingers >= 2) pinched = true
+                                if (fingers >= 2 || (scale > 1f && !pulling)) {
+                                    if (zoom != 1f || pan != Offset.Zero) {
+                                        val middle = Offset(size.width / 2f, size.height / 2f)
+                                        val focus = event.calculateCentroid(useCurrent = true).let { if (it.isSpecified) it - middle else Offset.Zero }
+                                        val next = (scale * zoom).coerceIn(1f, 5f)
+                                        var o = focus - (focus - offset) * (next / scale) + pan
+                                        val maxX = size.width * (next - 1f) / 2f
+                                        val maxY = size.height * (next - 1f) / 2f
+                                        o = Offset(o.x.coerceIn(-maxX, maxX), o.y.coerceIn(-maxY, maxY))
+                                        scale = next
+                                        offset = if (next == 1f) Offset.Zero else o
+                                        event.changes.forEach { if (it.positionChanged()) it.consume() }
+                                    }
+                                } else if (fingers == 1 && !pinched && scale == 1f) {
+                                    pulled += pan.y
+                                    if (!pulling && abs(pulled) > slop) pulling = true
+                                    if (pulling) {
+                                        scope.launch { drop.snapTo(drop.value + pan.y) }
+                                        event.changes.forEach { if (it.positionChanged()) it.consume() }
+                                    }
+                                }
+                            } while (event.changes.any { it.pressed })
+                            if (pulling) {
                                 if (abs(drop.value) > 220f) onDismiss()
                                 else scope.launch { drop.animateTo(0f, spring()) }
-                            },
-                        ) { _, dy -> scope.launch { drop.snapTo(drop.value + dy) } }
+                            }
+                        }
                     }
                     .graphicsLayer {
                         scaleX = scale; scaleY = scale
