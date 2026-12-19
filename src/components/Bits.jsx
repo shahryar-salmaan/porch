@@ -40,16 +40,28 @@ export function Avatar({ profile, size = 40 }) {
 
 export function BadgeIcons({ badges }) {
   const t = useT();
+  // staff-made badges (Porch Staff, Bug hunter…) come from the badges table
+  const [catalog, setCatalog] = useState({});
+  const needCatalog = Boolean(badges?.some((b) => !BADGES[b]));
+  useEffect(() => {
+    if (!needCatalog) return undefined;
+    let alive = true;
+    loadBadgeCatalog().then((c) => alive && setCatalog(c));
+    return () => { alive = false; };
+  }, [needCatalog]);
   if (!badges?.length) return null;
   return (
     <span className="badge-icons">
-      {badges.map((b) =>
-        BADGES[b] ? (
-          <span key={b} title={t(`b_${b}`)}>
-            <Icon name={BADGES[b]} size={15} />
+      {badges.map((b) => {
+        const c = catalog[b];
+        const icon = c?.icon || BADGES[b];
+        if (!icon) return null;
+        return (
+          <span key={b} title={BADGES[b] ? t(`b_${b}`) : c.name}>
+            <Icon name={icon} size={15} />
           </span>
-        ) : null,
-      )}
+        );
+      })}
     </span>
   );
 }

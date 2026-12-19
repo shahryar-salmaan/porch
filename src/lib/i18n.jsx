@@ -490,6 +490,8 @@ const en = {
   needUpdate009: 'This needs the latest database update (migration 009).',
   savePhoto: 'Save photo',
   savePhotoFailed: "Couldn't save the photo. Please try again.",
+  needUpdate021: 'This setting needs the latest database update (migration 021).',
+  defaultAudience: 'Who sees your new posts by default? (You can still change it on each post.)',
   needUpdate020: 'These settings need the latest database update (migration 020).',
   needUpdate019: 'Themes need the latest database update (migration 019).',
   customizeChat: 'Customize chat',

@@ -442,6 +442,7 @@ private fun PrivacySection() {
                         "follow_privacy" -> p.copy(followPrivacy = value)
                         "friends_list_visibility" -> p.copy(friendsListVisibility = value)
                         "follows_list_visibility" -> p.copy(followsListVisibility = value)
+                        "default_audience" -> p.copy(defaultAudience = value)
                         "status" -> p.copy(status = value)
                         else -> p.copy(statusVisibility = value)
                     }
@@ -479,6 +480,9 @@ private fun PrivacySection() {
     }
     Choice("Who can start a chat with you", listOf("everyone" to "Everyone", "friends" to "Friends only"), p.messagePrivacy) { save("message_privacy", it) }
     Choice("Who can follow you", listOf("everyone" to "Everyone", "friends" to "Friends only"), p.followPrivacy) { save("follow_privacy", it) }
+    if (!p.isPage) Choice("Who sees your new posts by default", listOf(
+        "public" to "Public", "friends" to "Friends", "fof" to "Friends of friends", "only_me" to "Only me",
+    ), p.defaultAudience) { save("default_audience", it) }
     val listChoices = listOf("everyone" to "Everyone", "friends" to "Friends", "only_me" to "Only me")
     if (!p.isPage) Choice("Who can see your friends list", listChoices, p.friendsListVisibility) { save("friends_list_visibility", it) }
     Choice("Who can see your followers and who you follow", listChoices, p.followsListVisibility) { save("follows_list_visibility", it) }

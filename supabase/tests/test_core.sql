@@ -787,4 +787,15 @@ select test.ok(not exists (select 1 from public.friendships where requester = :'
 reset role;
 update public.profiles set friends_list_visibility = 'everyone', follows_list_visibility = 'everyone' where id in (:'p_bob', :'p_carol');
 
+-- 021: default audience and special badges
+select set_config('request.jwt.claim.sub', :'bob', false);
+set role authenticated;
+select test.ok((select default_audience from public.profiles where id = public.me()) = 'public', 'default audience starts public');
+update public.profiles set default_audience = 'friends' where id = public.me();
+select test.ok((select default_audience from public.profiles where id = public.me()) = 'friends', 'default audience saved');
+select test.expect_error($$update public.profiles set default_audience = 'custom' where id = public.me()$$, 'default_audience_check');
+select test.ok((select count(*) from public.badges where key in ('porch_staff', 'early_supporter', 'bug_hunter', 'creator', 'legend') and not automatic) = 5, 'special badges exist');
+select test.expect_error($$select public.give_badge('$$ || :'p_bob' || $$', 'legend', true)$$, 'not_allowed');
+reset role;
+
 \echo 'core tests passed'
