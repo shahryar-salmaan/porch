@@ -30,6 +30,14 @@ object Errors {
         }.lowercase()
         val code = (t as? PostgrestRestException)?.code
 
+        // The phone couldn't read a photo you picked (moved, deleted, or permission expired):
+        // that's not the internet's fault.
+        if (t is java.io.FileNotFoundException || t is SecurityException || t.cause is java.io.FileNotFoundException)
+            return "Couldn't open that photo. Please pick it again."
+        // Slow, not offline
+        if (t is io.ktor.client.plugins.HttpRequestTimeoutException || t.cause is io.ktor.client.plugins.HttpRequestTimeoutException ||
+            t is java.net.SocketTimeoutException || raw.contains("request timeout"))
+            return "That took too long. Your connection may be slow; please try again."
         // Connection problems
         if (t is HttpRequestException || t is IOException || t.cause is IOException ||
             raw.contains("unable to resolve host") || raw.contains("timeout") || raw.contains("failed to connect")

@@ -15,6 +15,7 @@ import androidx.compose.foundation.layout.safeDrawingPadding
 import androidx.compose.foundation.layout.size
 import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.filled.Close
+import androidx.compose.material.icons.outlined.FileDownload
 import androidx.compose.material.icons.filled.Favorite
 import androidx.compose.material3.Icon
 import androidx.compose.material3.Text
@@ -49,6 +50,11 @@ import kotlin.math.abs
  */
 @Composable
 fun PhotoViewer(url: String, onDismiss: () -> Unit, footer: (@Composable () -> Unit)? = null) {
+    // Floating chat heads sit above every window: move them out of the way while the photo is open.
+    androidx.compose.runtime.DisposableEffect(Unit) {
+        com.porch.app.notify.ChatHeadService.current?.setCovered(true)
+        onDispose { com.porch.app.notify.ChatHeadService.current?.setCovered(false) }
+    }
     Dialog(onDismissRequest = onDismiss, properties = DialogProperties(usePlatformDefaultWidth = false, decorFitsSystemWindows = false)) {
         var scale by remember { mutableFloatStateOf(1f) }
         var offset by remember { mutableStateOf(Offset.Zero) }
@@ -88,6 +94,33 @@ fun PhotoViewer(url: String, onDismiss: () -> Unit, footer: (@Composable () -> U
             IconButton(onClick = onDismiss, modifier = Modifier.align(Alignment.TopStart).safeDrawingPadding().padding(8.dp)) {
                 Icon(Icons.Filled.Close, "Close", tint = Color.White)
             }
+            // Save the photo to the phone's gallery (Pictures/Porch), like Messenger's download button.
+            val context = androidx.compose.ui.platform.LocalContext.current
+            var saving by remember { mutableStateOf(false) }
+            fun save() {
+                if (saving) return
+                saving = true
+                scope.launch {
+                    val ok = kotlinx.coroutines.withContext(kotlinx.coroutines.Dispatchers.IO) { runCatching { savePhoto(context, url) } }
+                    saving = false
+                    com.porch.app.data.AppState.toast(if (ok.isSuccess) "Saved to your photos" else "Couldn't save the photo. Please try again.")
+                }
+            }
+            val askStorage = androidx.activity.compose.rememberLauncherForActivityResult(
+                androidx.activity.result.contract.ActivityResultContracts.RequestPermission(),
+            ) { granted -> if (granted) save() else com.porch.app.data.AppState.toast("Allow storage to save photos.") }
+            IconButton(
+                onClick = {
+                    // Android 10 and newer need no permission to add a photo to the gallery.
+                    if (android.os.Build.VERSION.SDK_INT >= 29 || androidx.core.content.ContextCompat.checkSelfPermission(context,
+                            android.Manifest.permission.WRITE_EXTERNAL_STORAGE) == android.content.pm.PackageManager.PERMISSION_GRANTED) save()
+                    else askStorage.launch(android.Manifest.permission.WRITE_EXTERNAL_STORAGE)
+                },
+                enabled = !saving,
+                modifier = Modifier.align(Alignment.TopEnd).safeDrawingPadding().padding(8.dp),
+            ) {
+                Icon(androidx.compose.material.icons.Icons.Outlined.FileDownload, "Save photo", tint = Color.White)
+            }
             // e.g. a post's love button, on a soft dark fade at the bottom
             if (footer != null && scale == 1f) Box(
                 Modifier.align(Alignment.BottomCenter).fillMaxWidth()
@@ -114,4 +147,33 @@ fun BigHeart(key: Int, modifier: Modifier = Modifier) {
     // your quick reaction pops up (a heart unless you chose another in Settings)
     if (com.porch.app.data.MyReactions.quickKind == "love") Icon(Icons.Filled.Favorite, null, tint = LikeRed, modifier = m.size(96.dp))
     else Text(com.porch.app.data.MyReactions.quickEmoji, fontSize = 80.sp, modifier = m)
+}
+
+
+/** Downloads the photo and adds it to the phone's gallery, in an album called Porch. */
+fun savePhoto(context: android.content.Context, url: String) {
+    val bytes = java.net.URL(url).openStream().use { it.readBytes() }
+    val ext = url.substringAfterLast('.').substringBefore('?').lowercase().takeIf { it in setOf("jpg", "jpeg", "png", "gif", "webp") } ?: "jpg"
+    val mime = when (ext) { "png" -> "image/png"; "gif" -> "image/gif"; "webp" -> "image/webp"; else -> "image/jpeg" }
+    val name = "Porch_${System.currentTimeMillis()}.$ext"
+    val resolver = context.contentResolver
+    if (android.os.Build.VERSION.SDK_INT >= 29) {
+        val values = android.content.ContentValues().apply {
+            put(android.provider.MediaStore.Images.Media.DISPLAY_NAME, name)
+            put(android.provider.MediaStore.Images.Media.MIME_TYPE, mime)
+            put(android.provider.MediaStore.Images.Media.RELATIVE_PATH, "Pictures/Porch")
+            put(android.provider.MediaStore.Images.Media.IS_PENDING, 1)
+        }
+        val uri = resolver.insert(android.provider.MediaStore.Images.Media.EXTERNAL_CONTENT_URI, values) ?: error("no gallery")
+        try {
+            resolver.openOutputStream(uri)?.use { it.write(bytes) } ?: error("can't write")
+            values.clear(); values.put(android.provider.MediaStore.Images.Media.IS_PENDING, 0)
+            resolver.update(uri, values, null, null)
+        } catch (e: Exception) { resolver.delete(uri, null, null); throw e }
+    } else {
+        @Suppress("DEPRECATION")
+        val dir = java.io.File(android.os.Environment.getExternalStoragePublicDirectory(android.os.Environment.DIRECTORY_PICTURES), "Porch").apply { mkdirs() }
+        val file = java.io.File(dir, name).apply { writeBytes(bytes) }
+        android.media.MediaScannerConnection.scanFile(context, arrayOf(file.path), arrayOf(mime), null)
+    }
 }

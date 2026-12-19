@@ -476,6 +476,8 @@ const en = {
   needUpdate006: 'This needs the latest database update (migration 006).',
   needUpdate008: 'This needs the latest database update (migration 008).',
   needUpdate009: 'This needs the latest database update (migration 009).',
+  savePhoto: 'Save photo',
+  savePhotoFailed: "Couldn't save the photo. Please try again.",
   needUpdate019: 'Themes need the latest database update (migration 019).',
   customizeChat: 'Customize chat',
   chatTheme: 'Theme',
