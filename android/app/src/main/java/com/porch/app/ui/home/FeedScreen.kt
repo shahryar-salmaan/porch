@@ -972,16 +972,6 @@ private fun CommentRow(
                 Text("  $time", style = MaterialTheme.typography.bodySmall, color = grey, maxLines = 1)
             }
             RichText(c.body, onMention = onOpenProfile, style = MaterialTheme.typography.bodyMedium)
-            if (reactions.isNotEmpty()) {
-                // the top reactions and how many, like Facebook
-                val top = reactions.groupingBy { it.emoji }.eachCount().entries.sortedByDescending { it.value }.take(3)
-                Row(Modifier.padding(top = 3.dp).clip(androidx.compose.foundation.shape.RoundedCornerShape(50))
-                    .background(MaterialTheme.colorScheme.surfaceContainerHigh).padding(horizontal = 7.dp, vertical = 1.dp),
-                    verticalAlignment = Alignment.CenterVertically) {
-                    top.forEach { (k, _) -> Text(com.porch.app.data.reactionEmoji(k), fontSize = 12.sp) }
-                    if (reactions.size > 1) Text(" ${reactions.size}", style = MaterialTheme.typography.labelSmall, color = grey)
-                }
-            }
             val action = MaterialTheme.typography.labelMedium.copy(fontWeight = FontWeight.SemiBold)
             if (c.failed) Row(Modifier.padding(top = 4.dp), horizontalArrangement = Arrangement.spacedBy(Space.lg), verticalAlignment = Alignment.CenterVertically) {
                 Icon(Icons.Outlined.ErrorOutline, null, Modifier.size(15.dp), tint = MaterialTheme.colorScheme.error)
@@ -1011,7 +1001,7 @@ private fun CommentRow(
                             Spacer(Modifier.width(4.dp))
                             Text("React", style = action, color = grey)
                         } else {
-                            Text(com.porch.app.data.reactionEmoji(mineR), fontSize = 13.sp)
+                            com.porch.app.ui.components.Emoji(com.porch.app.data.reactionEmoji(mineR), 16.dp)
                             if (mineR in setOf("love", "haha", "wow", "sad", "angry", "like")) {
                                 Spacer(Modifier.width(4.dp))
                                 Text(com.porch.app.data.reactionName(mineR), style = action, color = reactColor)
@@ -1044,6 +1034,15 @@ private fun CommentRow(
                 if (canEdit) Text("Edit", style = action, color = grey, modifier = Modifier.clickable(onClick = onEdit))
                 if (canReport) Text("Report", style = action, color = grey, modifier = Modifier.clickable(onClick = onReport))
                 if (canDelete) Text("Delete", style = action, color = MaterialTheme.colorScheme.error, modifier = Modifier.clickable(onClick = onDelete))
+                if (reactions.isNotEmpty()) {
+                    // The top reactions and how many, at the end of the row like Facebook.
+                    val top = reactions.groupingBy { it.emoji }.eachCount().entries.sortedByDescending { it.value }.take(3)
+                    Spacer(Modifier.weight(1f))
+                    Row(verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy((-3).dp)) {
+                        top.forEach { (k, _) -> com.porch.app.ui.components.Emoji(com.porch.app.data.reactionEmoji(k), 16.dp) }
+                        Text(" ${reactions.size}", style = action, color = grey)
+                    }
+                }
             }
         }
     }
