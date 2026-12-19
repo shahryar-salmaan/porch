@@ -264,11 +264,22 @@ data class Message(
     val kind: String = "text",   // "system" = a grey event line like "Ann added Bob"
     @SerialName("audio_url") val audioUrl: String? = null,
     @SerialName("audio_ms") val audioMs: Int? = null,
+    /** A reply or reaction to a story: a small copy of it, made by the database (update 025). */
+    @SerialName("story_ref") val storyRef: StoryRef? = null,
     // only on this phone: a message you sent that is still on its way, or didn't go
     @kotlinx.serialization.Transient val sending: Boolean = false,
     @kotlinx.serialization.Transient val failed: Boolean = false,
     // no internet: it waits on the phone and goes when the connection is back
     @kotlinx.serialization.Transient val waiting: Boolean = false,
+)
+
+@Serializable
+data class StoryRef(
+    val id: Long? = null,
+    val owner: String? = null,
+    @SerialName("image_url") val imageUrl: String? = null,
+    val text: String = "",
+    val bg: String? = null,
 )
 
 @Serializable

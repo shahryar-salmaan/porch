@@ -881,6 +881,19 @@ function Message({ m: msg, fromMe, sender, showSender, showAvatar, first, last, 
             <span className="note-quote-pill">{note.note}</span>
           </div>
         )}
+        {m.story_ref && !deleted && (
+          // a reply or reaction to a story: a small picture of it, like Instagram
+          <div className="story-quote">
+            <span className="small muted">
+              {bigEmoji(m.body)
+                ? t(fromMe ? 'storyReactedThem' : 'storyReactedYou')
+                : t(fromMe ? 'storyRepliedThem' : 'storyRepliedYou')}
+            </span>
+            <span className="story-thumb" style={m.story_ref.image_url ? undefined : { background: m.story_ref.bg || '#333' }}>
+              {m.story_ref.image_url ? <img src={m.story_ref.image_url} alt="" loading="lazy" /> : <span>{m.story_ref.text}</span>}
+            </span>
+          </div>
+        )}
         <div
           ref={bubbleRef}
           className={`bubble ${deleted ? 'deleted' : ''} ${!deleted && !replied && !m.image_url && bigEmoji(m.body) ? `emoji-only e${bigEmoji(m.body)}` : ''} ${!m.body && m.image_url && !replied ? 'photo-only' : ''} ${!deleted && !replied && sharedPostId(m.body) ? 'post-only' : ''}`}

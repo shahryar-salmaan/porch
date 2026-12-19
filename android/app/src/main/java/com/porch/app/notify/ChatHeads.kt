@@ -399,12 +399,17 @@ class ChatHeadService : Service() {
 
     /**
      * The floating stack, like Messenger: the newest chat in front, the next two peeking out
-     * just under it, the rest hidden behind. Only the front shows a count: all unread together.
+     * just under it, the rest hidden behind. The front head shows its own unread count only;
+     * if it has none but a chat behind it does, that chat comes to the front, so a count is
+     * never shown on the wrong person's picture.
      */
     private fun layoutStack(animate: Boolean = true) {
         if (openId != null) return
+        val top = order.lastOrNull()?.let { heads[it] }
+        if (top != null && top.count == 0) {
+            order.lastOrNull { id -> id != LIST && (heads[id]?.count ?: 0) > 0 }?.let { bringToFront(it) }
+        }
         val front = order.reversed()
-        val total = heads.values.sumOf { it.count }
         front.forEachIndexed { depth, id ->
             val h = heads[id] ?: return@forEachIndexed
             val shown = depth <= 2
@@ -412,8 +417,8 @@ class ChatHeadService : Service() {
             if (animate) moveTo(h, x, y, delay = depth.coerceAtMost(3) * 28L) else { h.moving?.cancel(); h.params.x = x; h.params.y = y; runCatching { wm.updateViewLayout(h.view, h.params) } }
             val scale = 1f - minOf(depth, 2) * 0.07f
             h.view.animate().scaleX(scale).scaleY(scale).alpha(if (shown) 1f else 0f).setDuration(if (animate) 200 else 0).start()
-            if (depth == 0 && total > 0) {
-                h.badge.text = if (total > 9) "9+" else "$total"; h.badge.visibility = View.VISIBLE
+            if (depth == 0 && h.count > 0) {
+                h.badge.text = if (h.count > 9) "9+" else "${h.count}"; h.badge.visibility = View.VISIBLE
             } else h.badge.visibility = View.GONE
             badgeInside(h)
         }

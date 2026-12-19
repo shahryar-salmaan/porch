@@ -838,6 +838,22 @@ object Repo {
             if (imageUrl != null) put("image_url", imageUrl)
         }) { select() }.decodeSingle()
 
+    /** A reply or reaction to a story: the database adds a small copy of the story (update 025). */
+    suspend fun sendStoryReply(chatId: String, me: String, body: String, storyId: Long, oldText: String) {
+        try {
+            db.from("messages").insert(buildJsonObject {
+                put("chat_id", chatId); put("sender_id", me); put("body", body.trim()); put("story_id", storyId)
+            })
+        } catch (e: Exception) {
+            if ((e.message ?: "").contains("story_id")) sendMessage(chatId, me, oldText) else throw e
+        }
+    }
+
+    /** Staff: remove someone's story; they get a notice with the reason (update 025). */
+    suspend fun modRemoveStory(id: Long, reason: String) {
+        db.rpc("mod_remove_story", buildJsonObject { put("p_story", id); put("p_reason", reason) })
+    }
+
     suspend fun editMessage(id: Long, body: String) {
         db.from("messages").update(buildJsonObject { put("body", body.trim()) }) { filter { eq("id", id) } }
     }
@@ -861,13 +877,15 @@ object Repo {
 
     /** Stories you may see (the database decides), grouped by person: yours first, then unseen ones. */
     suspend fun storyGroups(me: String): List<StoryGroup> {
-        val stories = db.from("stories").select(
-            Columns.raw("id, profile_id, image_url, text_body, bg, audience, created_at, author:profiles!stories_profile_id_fkey($MINI)"),
-        ) {
-            filter { gt("expires_at", java.time.Instant.now().toString()) }
-            order("created_at", Order.ASCENDING)
-            limit(300)
-        }.decodeList<Story>()
+        val cols = Columns.raw("id, profile_id, image_url, text_body, bg, audience, created_at, author:profiles!stories_profile_id_fkey($MINI)")
+        // the row shows you and people you follow (update 025); older databases: every story you may see
+        val stories = runCatching { db.rpc("story_tray") { select(cols) }.decodeList<Story>() }.getOrElse {
+            db.from("stories").select(cols) {
+                filter { gt("expires_at", java.time.Instant.now().toString()) }
+                order("created_at", Order.ASCENDING)
+                limit(300)
+            }.decodeList<Story>()
+        }
         val seen = db.from("story_views").select(Columns.raw("story_id")) { filter { eq("viewer", me) } }
             .decodeList<JsonObject>().mapNotNull { it["story_id"]?.jsonPrimitive?.longOrNull }.toSet()
         val groups = stories.filter { it.author != null }.groupBy { it.profileId }
