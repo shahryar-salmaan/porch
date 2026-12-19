@@ -353,9 +353,9 @@ fun ProfileScreen(
                     if (p.id != me.id) {
                         val f = async { runCatching { Repo.friendState(p.id) }.getOrNull() }
                         val fol = async { runCatching { Repo.isFollowing(me.id, p.id) }.getOrNull() }
-                        val see = async { Repo.canSeePrivate(me.id, p.id) }
+                        val see = async { runCatching { Repo.canSeePrivate(me.id, p.id) }.getOrDefault(true) }
                         val bl = async { runCatching { Repo.isBlocked(me.id, p.id) }.getOrNull() }
-                        val mu = async { Repo.mutualConnections(p.id) }
+                        val mu = async { runCatching { Repo.mutualConnections(p.id) }.getOrDefault(emptyList()) }
                         c.await()?.let { counts = it }
                         f.await()?.let { friend = it }
                         fol.await()?.let { following = it && counts?.requested != true }

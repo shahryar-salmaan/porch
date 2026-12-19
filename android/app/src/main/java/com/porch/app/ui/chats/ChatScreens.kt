@@ -507,6 +507,9 @@ fun ChatScreen(chatId: String, onBack: () -> Unit, onOpenProfile: (String) -> Un
     }
 
     suspend fun loadAll() {
+        // Opened from a notification, Porch may still be reading your saved sign-in: wait for it,
+        // or the database answers as if nobody were signed in.
+        com.porch.app.data.Backend.ensureSession()
         // Back in a chat you had open a moment ago: everything is still here, so only ask for
         // what came in since (and who has read what), not the whole chat again.
         if (!loaded && messages.isNotEmpty() && info != null && ChatCache.isFresh(chatId)) {
@@ -564,13 +567,18 @@ fun ChatScreen(chatId: String, onBack: () -> Unit, onOpenProfile: (String) -> Un
     }
     LaunchedEffect(version) {
         if (!loaded || version == 0) return@LaunchedEffect
+        com.porch.app.data.Backend.ensureSession()
         val last = messages.lastOrNull()?.id ?: 0
         kotlinx.coroutines.coroutineScope {
             val mem = async { attempt { Repo.chatMembers(chatId) } }
+            // Its own scope inside attempt: a refused or failed request is caught here (it used
+            // to escape and close the app, e.g. opening a chat from a notification).
             attempt {
-                val newer = async { Repo.messagesAfter(chatId, last) }
-                val recent = async { Repo.messages(chatId) }
-                recent.await() to newer.await()
+                kotlinx.coroutines.coroutineScope {
+                    val newer = async { Repo.messagesAfter(chatId, last) }
+                    val recent = async { Repo.messages(chatId) }
+                    recent.await() to newer.await()
+                }
             }.onSuccess { (recent, newer) ->
                 merge(recent); merge(newer)
                 // a grey line may say the theme or quick reaction changed: pick it up
