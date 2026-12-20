@@ -28,11 +28,11 @@ export async function markUnread(chatId, profileId) {
 
 export const clearChat = (chatId) => supabase.rpc('clear_chat', { p_chat: chatId });
 
-export async function uploadVoice(profileId, blob) {
+export async function uploadVoice(profileId, blob, chatId) {
   const type = (blob.type || 'audio/webm').split(';')[0];
   const ext = type.includes('mp4') ? 'm4a' : type.includes('ogg') ? 'ogg' : 'webm';
-  const path = `${profileId}/${Date.now()}-${Math.random().toString(36).slice(2, 8)}.${ext}`;
-  const { error } = await supabase.storage.from('voice').upload(path, blob, { contentType: type });
+  const path = `${profileId}/${chatId}/${Date.now()}-${Math.random().toString(36).slice(2, 8)}.${ext}`;
+  const { error } = await supabase.storage.from('chat-media').upload(path, blob, { contentType: type });
   if (error) throw error;
-  return supabase.storage.from('voice').getPublicUrl(path).data.publicUrl;
+  return 'chat-media/' + path;
 }

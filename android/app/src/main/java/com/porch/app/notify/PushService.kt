@@ -27,6 +27,8 @@ class PushService : FirebaseMessagingService() {
 
     override fun onMessageReceived(message: RemoteMessage) {
         val d = message.data
+        val activeId = com.porch.app.data.AppState.me?.id
+        if (activeId != null && d["recipient_id"] != null && d["recipient_id"] != activeId) return
         // A new message: any open chat (in the app or a chat head) fetches it now,
         // even if the live connection is a moment behind.
         if (d["type"] == "message") {
@@ -52,7 +54,7 @@ class PushService : FirebaseMessagingService() {
                     applicationContext,
                     chatId = chatId,
                     title = if (d["chat_kind"] == "group") d["chat_name"] ?: "Group" else d["sender_name"] ?: "Someone",
-                    avatarUrl = if (d["chat_kind"] == "group") null else d["sender_avatar"],
+                    avatarUrl = if (d["chat_kind"] == "group") d["chat_avatar"]?.takeIf { it.isNotBlank() } else d["sender_avatar"],
                     preview = headPreview(d),
                     personId = if (d["chat_kind"] == "group") null else d["sender_id"],
                 )

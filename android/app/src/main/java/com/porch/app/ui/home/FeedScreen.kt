@@ -480,7 +480,7 @@ fun ComposeScreen(communityId: String?, onDone: () -> Unit, quoteOf: Long? = nul
     }
     // Your default audience (Settings > Privacy), or Public; pages always post publicly.
     var audience by rememberSaveable {
-        mutableStateOf(AppState.me?.active?.let { if (it.isPage) "public" else it.defaultAudience } ?: "public")
+        mutableStateOf(AppState.me?.active?.let { if (it.isPage) "public" else if (it.isPrivate && it.defaultAudience == "public") "friends" else it.defaultAudience } ?: "public")
     }
     var photo by remember { mutableStateOf<Uri?>(null) }
     val pasteScope = rememberCoroutineScope()
@@ -501,7 +501,7 @@ fun ComposeScreen(communityId: String?, onDone: () -> Unit, quoteOf: Long? = nul
     val left = POST_MAX - text.text.length
     val canPost = !busy && left >= 0 && (text.text.isNotBlank() || photo != null || quoteOf != null) &&
         (audience != "custom" || people.isNotEmpty())
-    val fixedPublic = communityId != null || me.active.isPage || quoteOf != null
+    val fixedPublic = communityId != null || me.active.isPage || (quoteOf != null && !me.active.isPrivate)
 
     fun post() {
         busy = true; error = null
@@ -561,7 +561,7 @@ fun ComposeScreen(communityId: String?, onDone: () -> Unit, quoteOf: Long? = nul
                                 },
                             )
                             DropdownMenu(expanded = audienceMenu, onDismissRequest = { audienceMenu = false }) {
-                                AUDIENCES.forEach { (key, label) ->
+                                AUDIENCES.filterNot { me.active.isPrivate && it.first == "public" }.forEach { (key, label) ->
                                     DropdownMenuItem(
                                         text = { Text(label) },
                                         leadingIcon = { Icon(audienceIcon(key), null) },

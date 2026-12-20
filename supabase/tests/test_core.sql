@@ -213,6 +213,15 @@ select set_config('request.jwt.claim.sub', :'bob', false);
 set role authenticated;
 select public.create_group('Test group', array[(select id from public.profiles where username = 'alice')]) as chat \gset
 insert into public.messages (chat_id, sender_id, body) values (:'chat', public.me(), 'hey @alice @carol');
+begin;
+insert into storage.objects(bucket_id,name) values ('chat-media',public.me()::text||'/'||:'chat'||'/file.jpg');
+insert into public.messages(chat_id,sender_id,body,image_url)
+values (:'chat',public.me(),'','chat-media/'||public.me()::text||'/'||:'chat'||'/file.jpg');
+select set_config('request.jwt.claim.sub', :'alice', false);
+select test.ok(exists(select from storage.objects where bucket_id='chat-media'),'recipient reads private attachment');
+select set_config('request.jwt.claim.sub', :'carol', false);
+select test.ok(not exists(select from storage.objects where bucket_id='chat-media'),'stranger cannot read private attachment');
+rollback;
 reset role;
 select test.ok((select count(*) from public.notifications where user_id = :'p_alice' and kind = 'mention' and chat_id = :'chat') = 1, 'group mention');
 select test.ok((select count(*) from public.notifications where user_id = :'p_carol' and kind = 'mention') = 0, 'non-member not notified');
@@ -514,13 +523,20 @@ delete from public.friendships where (requester = :'p_alice' and addressee = :'p
 insert into public.friendships (requester, addressee, status) values (:'p_alice', :'p_carol', 'accepted');
 select set_config('request.jwt.claim.sub', :'carol', false);
 set role authenticated;
-insert into public.posts (author_id, body, audience) values (:'p_carol', 'carol private-test post', 'public');
+insert into public.posts (author_id, body, audience) values (:'p_carol', 'carol private-test post', 'public') returning id as hidden_post \gset
 insert into public.stories (profile_id, text_body, audience) values (:'p_carol', 'carol story', 'everyone');
 update public.profiles set is_private = true where id = :'p_carol';
+insert into public.posts(author_id,body,audience) values(public.me(),'private guard','public');
+select test.ok((select audience='friends' from public.posts where body='private guard'),'private account cannot publish globally');
+select public.record_post_views(jsonb_build_array(jsonb_build_object('id',:hidden_post,'ms',5000)));
+
 reset role;
 select set_config('request.jwt.claim.sub', :'adam', false);
 set role authenticated;
 select test.ok(not exists (select 1 from public.posts where body = 'carol private-test post'), 'stranger cannot see a private profile''s posts');
+select public.record_post_views(jsonb_build_array(jsonb_build_object('id',:hidden_post,'ms',5000)));
+select test.ok(not exists(select from public.post_views where post_id=:hidden_post),'invisible post rejected by analytics');
+select test.ok((select viewers from public.post_view_counts(:hidden_post))=0,'invisible totals remain private');
 select test.ok(not exists (select 1 from public.stories where text_body = 'carol story'), 'stranger cannot see its stories');
 select test.ok(exists (select 1 from public.profiles where id = :'p_carol' and display_name is not null), 'stranger still sees the name and photo');
 insert into public.follows (follower, followee, status) values (:'p_adam', :'p_carol', 'accepted');

@@ -34,15 +34,17 @@ export async function shrinkImage(file, maxSize = 1280, quality = 0.82, square =
 // Uploads a photo into the person's own folder and returns its public address.
 // Photos go in a folder named after the profile (never the account), so a
 // photo's address can't link an alternative profile to the main one.
-export async function uploadPhoto(profileId, file, maxSize, { square = false } = {}) {
+export async function uploadPhoto(profileId, file, maxSize, { square = false, chatId } = {}) {
   // Animated GIFs are uploaded as they are so they keep moving (up to 5 MB).
   const animated = file.type === 'image/gif';
   if (animated && file.size > 5 * 1024 * 1024) throw new Error(translate('gifTooBig'));
   const blob = animated ? file : await shrinkImage(file, maxSize, 0.82, square);
   const ext = animated ? 'gif' : 'jpg';
-  const path = `${profileId}/${Date.now()}-${Math.random().toString(36).slice(2, 8)}.${ext}`;
-  const { error } = await supabase.storage.from('photos').upload(path, blob, { contentType: animated ? 'image/gif' : 'image/jpeg' });
+  const bucket = chatId ? "chat-media" : "photos";
+  const path = `${profileId}/${chatId ? chatId + "/" : ""}${Date.now()}-${Math.random().toString(36).slice(2, 8)}.${ext}`;
+  const { error } = await supabase.storage.from(bucket).upload(path, blob, { contentType: animated ? 'image/gif' : 'image/jpeg' });
   if (error) throw error;
+  if (chatId) return 'chat-media/' + path;
   return supabase.storage.from('photos').getPublicUrl(path).data.publicUrl;
 }
 

@@ -1,5 +1,7 @@
 package com.porch.app.ui.home
 
+import androidx.compose.foundation.rememberScrollState
+import androidx.compose.foundation.horizontalScroll
 import android.net.Uri
 import androidx.activity.compose.rememberLauncherForActivityResult
 import androidx.activity.result.PickVisualMediaRequest
@@ -322,7 +324,7 @@ internal fun StoryViewer(groups: List<StoryGroup>, start: Int, onOpenProfile: (S
                 Box(Modifier.fillMaxSize()) {
                     // the picture or coloured text
                     Box(
-                        Modifier.fillMaxSize().statusBarsPadding().padding(top = 8.dp, bottom = 72.dp).navigationBarsPadding()
+                        Modifier.fillMaxSize().statusBarsPadding().padding(top = 8.dp, bottom = 136.dp).navigationBarsPadding()
                             .clip(RoundedCornerShape(14.dp))
                             .background(if (st.imageUrl != null) Color(0xFF111111) else hexColor(st.bg))
                             .pointerInput(gi, si) {
@@ -503,7 +505,7 @@ private fun StoryReply(name: String, onFocus: (Boolean) -> Unit, onSend: suspend
         }
         // Quick reactions, like Instagram: one tap sends it to their messages.
         androidx.compose.animation.AnimatedVisibility(text.isBlank() && !focused) {
-            Row(Modifier.fillMaxWidth().padding(bottom = 10.dp), horizontalArrangement = Arrangement.SpaceBetween) {
+            Row(Modifier.fillMaxWidth().horizontalScroll(rememberScrollState()).padding(bottom = 10.dp), horizontalArrangement = Arrangement.SpaceBetween) {
                 STORY_REACTIONS.forEach { e ->
                     val pop = remember { androidx.compose.animation.core.Animatable(1f) }
                     Box(Modifier.size(44.dp).clip(CircleShape).clickable(enabled = !sending) {

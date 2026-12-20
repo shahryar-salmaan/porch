@@ -41,7 +41,7 @@ export function ChatMenu({ chatId, meId, unread, mutedUntil, onChanged, onDelete
           {muted ? (
             <button onClick={() => run(() => setMute(chatId, meId, false))}><Icon name="bell" size={18} /> {t('unmute')}</button>
           ) : (
-            <button onClick={(e) => { e.stopPropagation(); setMuteOpen(!muteOpen); }}><Icon name="bellOff" size={18} /> {t('mute')}</button>
+            <button onClick={(e) => { e.preventDefault(); e.stopPropagation(); setMuteOpen(!muteOpen); }}><Icon name="bellOff" size={18} /> {t('mute')}</button>
           )}
           {muteOpen && (
             <div className="submenu">

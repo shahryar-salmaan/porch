@@ -183,41 +183,7 @@ class ChatHeadService : Service() {
         var title: String? = null
     }
 
-    /** Who is active now (person id → state), checked every 30 seconds while heads are up. */
-    private var active: Map<String, String> = emptyMap()
     private val work = kotlinx.coroutines.CoroutineScope(kotlinx.coroutines.Dispatchers.IO + kotlinx.coroutines.SupervisorJob())
-    private var presenceJob: kotlinx.coroutines.Job? = null
-
-    private fun watchPresence() {
-        if (presenceJob?.isActive == true) return
-        // While the chat window is open the app checks who's active (every 25 s): use the same
-        // answer, so the heads and the chat always agree.
-        work.launch {
-            com.porch.app.data.AppState.activeNow.collect { a ->
-                if (a.isNotEmpty() || ChatHeads.windowVisible) main.post { active = a; showDots() }
-            }
-        }
-        presenceJob = work.launch {
-            while (true) {
-                // (the heads belong to the main thread: look at them there)
-                val wanted = kotlinx.coroutines.withContext(kotlinx.coroutines.Dispatchers.Main) { heads.values.any { it.person != null } }
-                if (wanted && com.porch.app.data.Backend.ensureSession(3000)) {
-                    runCatching { com.porch.app.data.Repo.activeNow() }.onSuccess { a -> main.post { active = a; showDots() } }
-                }
-                kotlinx.coroutines.delay(30_000)
-            }
-        }
-    }
-
-    // The same green as in the app: online or playing shows the dot (not "away", "busy" or hidden).
-    private fun showDots() = heads.values.forEach { h ->
-        val on = h.person?.let { active[it] } in setOf("online", "playing")
-        val v = if (on) View.VISIBLE else View.GONE
-        if (h.dot.visibility != v) {
-            h.dot.visibility = v
-            if (on) { h.dot.scaleX = 0f; h.dot.scaleY = 0f; h.dot.animate().scaleX(1f).scaleY(1f).setInterpolator(OvershootInterpolator(2f)).setDuration(220).start() }
-        }
-    }
 
     private fun dp(v: Int) = TypedValue.applyDimension(TypedValue.COMPLEX_UNIT_DIP, v.toFloat(), resources.displayMetrics).toInt()
     private val overlayType get() = if (Build.VERSION.SDK_INT >= 26) WindowManager.LayoutParams.TYPE_APPLICATION_OVERLAY
@@ -258,8 +224,6 @@ class ChatHeadService : Service() {
         head.count++
         if (openId != null) lineUp() else layoutStack()
         head.view.contentDescription = "Chat head: ${intent.getStringExtra("title") ?: "chat"}"
-        intent.getStringExtra("person")?.let { if (head.person != it) { head.person = it; showDots() } }
-        watchPresence()
         // little "pop" so a new message is noticed
         // Messenger style: the message shows in a little bubble by the stack, with a short sound
         // or buzz, instead of a pop-up banner (the notification waits quietly in the shade).
@@ -268,11 +232,12 @@ class ChatHeadService : Service() {
         val size = if (openId == null) 1f else 0.86f   // heads in the top row are a little smaller
         head.view.scaleX = 0.6f; head.view.scaleY = 0.6f
         head.view.animate().scaleX(size).scaleY(size).alpha(1f).setInterpolator(OvershootInterpolator()).setDuration(260).start()
-        val url = intent.getStringExtra("avatar")
+        val url = intent.getStringExtra("avatar") ?: head.url
+        if (!isNew && url != null && url == head.url && head.image.drawable != null) return START_NOT_STICKY
         head.url = url; head.title = intent.getStringExtra("title")
         thread {
             val bmp = Notifier.loadBitmap(this, url)
-            main.post { head.image.setImageBitmap(bmp?.let { circle(it, dp(60)) } ?: letter(intent.getStringExtra("title") ?: "?")) }
+            main.post { if (head.url == url) head.image.setImageBitmap(bmp?.let { circle(it, dp(60)) } ?: letter(intent.getStringExtra("title") ?: "?")) }
         }
         return START_NOT_STICKY
     }
@@ -314,7 +279,7 @@ class ChatHeadService : Service() {
         }
         val frame = FrameLayout(this).apply {
             setPadding(dp(4), dp(4), dp(4), dp(4))
-            addView(image); addView(badge); addView(dot)
+            addView(image); addView(badge)
         }
         val params = WindowManager.LayoutParams(
             WindowManager.LayoutParams.WRAP_CONTENT, WindowManager.LayoutParams.WRAP_CONTENT, overlayType,
@@ -405,10 +370,6 @@ class ChatHeadService : Service() {
      */
     private fun layoutStack(animate: Boolean = true) {
         if (openId != null) return
-        val top = order.lastOrNull()?.let { heads[it] }
-        if (top != null && top.count == 0) {
-            order.lastOrNull { id -> id != LIST && (heads[id]?.count ?: 0) > 0 }?.let { bringToFront(it) }
-        }
         val front = order.reversed()
         front.forEachIndexed { depth, id ->
             val h = heads[id] ?: return@forEachIndexed
@@ -642,10 +603,11 @@ class ChatHeadService : Service() {
     private val followFrame = object : android.view.Choreographer.FrameCallback {
         override fun doFrame(t: Long) {
             if (!following) return
-            order.reversed().forEachIndexed { depth, id ->
+            order.asReversed().take(3).forEachIndexed { depth, id ->
                 val h = heads[id] ?: return@forEachIndexed
                 h.moving?.cancel()
                 val tx = stackX; val ty = stackY + minOf(depth, 2) * dp(7)
+                if (h.params.x == tx && h.params.y == ty) return@forEachIndexed
                 if (depth == 0) { h.params.x = tx; h.params.y = ty } else {
                     val k = 0.42f / depth.coerceAtMost(3)
                     h.params.x += ((tx - h.params.x) * k).toInt()
@@ -795,11 +757,9 @@ class ChatHeadService : Service() {
         bringToFront(chatId)
         head.view.contentDescription = "Chat head: $title"
         head.url = url; head.title = title
-        head.person = c?.takeIf { it.kind != "group" }?.otherId
         head.image.setImageBitmap(letter(title))
         head.view.alpha = 0f; head.view.scaleX = 0.5f; head.view.scaleY = 0.5f
         head.view.animate().alpha(1f).scaleX(1f).scaleY(1f).setInterpolator(OvershootInterpolator()).setDuration(260).start()
-        showDots(); watchPresence()
         if (url != null) thread {
             val bmp = Notifier.loadBitmap(this, url) ?: return@thread
             main.post { head.image.setImageBitmap(circle(bmp, dp(60))) }
@@ -812,6 +772,7 @@ class ChatHeadService : Service() {
     // The chat window closed: the heads gather back into the stack.
     private val goHome = Runnable {
         if (openId == null) return@Runnable
+        openId?.let { bringToFront(it) }
         openId = null
         layoutStack()
     }

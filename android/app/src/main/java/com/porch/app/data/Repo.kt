@@ -8,6 +8,7 @@ import io.github.jan.supabase.postgrest.postgrest
 import io.github.jan.supabase.postgrest.query.Columns
 import io.github.jan.supabase.postgrest.query.Order
 import io.github.jan.supabase.storage.storage
+import kotlin.time.Duration.Companion.minutes
 import io.ktor.http.ContentType
 import kotlinx.serialization.json.JsonObject
 import kotlinx.serialization.json.JsonArray
@@ -136,17 +137,19 @@ object Repo {
     // ------------------------------------------------------------ photos
 
     /** Uploads a JPEG/GIF into the profile's own folder; returns its public address. */
-    suspend fun uploadPhoto(profileId: String, bytes: ByteArray, gif: Boolean = false, ext: String = if (gif) "gif" else "jpg"): String {
+    suspend fun uploadPhoto(profileId: String, bytes: ByteArray, gif: Boolean = false, ext: String = if (gif) "gif" else "jpg", chatId: String? = null): String {
         val kind = ext.takeIf { it in setOf("gif", "webp", "png") } ?: "jpg"
-        val name = "$profileId/${System.currentTimeMillis()}-${(100000..999999).random()}.$kind"
-        sb.storage.from("photos").upload(name, bytes) {
+        val bucket = if (chatId == null) "photos" else "chat-media"
+        val folder = if (chatId == null) profileId else "$profileId/$chatId"
+        val name = "$folder/${System.currentTimeMillis()}-${(100000..999999).random()}.$kind"
+        sb.storage.from(bucket).upload(name, bytes) {
             upsert = false
             contentType = when (kind) {
                 "gif" -> ContentType.Image.GIF; "png" -> ContentType.Image.PNG
                 "webp" -> ContentType("image", "webp"); else -> ContentType.Image.JPEG
             }
         }
-        return sb.storage.from("photos").publicUrl(name)
+        return if (chatId == null) sb.storage.from(bucket).publicUrl(name) else "chat-media/$name"
     }
 
     /** "I'm here": keeps your status dot fresh while Porch is open (the database sets the time). */
@@ -819,10 +822,13 @@ object Repo {
         db.rpc("set_chat_nickname", buildJsonObject { put("p_chat", chatId); put("p_profile", profile); put("p_nickname", nickname) })
     }
 
+    suspend fun chatLink(ref: String): String =
+        sb.storage.from("chat-media").createSignedUrl(ref.removePrefix("chat-media/"), 10.minutes)
+
     suspend fun sendVoice(chatId: String, me: String, bytes: ByteArray, ms: Long, replyTo: Long? = null): Message {
-        val name = "$me/${System.currentTimeMillis()}-${(100000..999999).random()}.m4a"
-        sb.storage.from("voice").upload(name, bytes) { upsert = false; contentType = ContentType.parse("audio/mp4") }
-        val url = sb.storage.from("voice").publicUrl(name)
+        val name = "$me/$chatId/${System.currentTimeMillis()}-${(100000..999999).random()}.m4a"
+        sb.storage.from("chat-media").upload(name, bytes) { upsert = false; contentType = ContentType.parse("audio/mp4") }
+        val url = "chat-media/$name"
         return db.from("messages").insert(buildJsonObject {
             put("chat_id", chatId); put("sender_id", me); put("body", ""); put("audio_url", url); put("audio_ms", ms.coerceAtMost(600000))
             if (replyTo != null) put("reply_to", replyTo)

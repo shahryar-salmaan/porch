@@ -42,7 +42,6 @@ const en = {
   b_conversationalist_hint: 'Wrote 3 or more comments',
   b_popular: 'Popular',
   b_popular_hint: 'Got 5 or more likes from others',
-  noBadges: 'No badges yet.',
 
   // sign in / sign up
   tagline: 'Your people, right now.',
@@ -83,7 +82,6 @@ const en = {
   photo: 'Photo',
   removePhoto: 'Remove photo',
   post: 'Post',
-  posting: 'Posting…',
   everyone: 'For You',
   friends: 'Friends',
   loadingPosts: 'Loading posts…',
@@ -663,7 +661,7 @@ const en = {
   verified_official: 'Official',
   youAreVerified: 'Your profile has a blue tick ({kind}).',
   verificationPending: 'Your request is waiting for an admin.',
-  verificationHint: 'Get a blue tick so people know this profile is really you. Tell us who you are and add a link that proves it (Facebook, YouTube, Instagram, a website).',
+  verificationHint: 'Verification is for eligible creators, businesses, public figures and organizations. Staff check authenticity before granting a badge. Tell us who you are and add a link that proves it (Facebook, YouTube, Instagram, a website).',
   verificationDeclined: 'Your last request was declined. You can try again with more detail.',
   verifyAs: 'Verify as',
   verifyNote: 'Who are you?',

@@ -109,6 +109,10 @@ async function phonesFor(profileId: string, kind: string): Promise<string[]> {
   const { data: owner, error: ownerError } = await db.from("profile_owners").select("owner_id").eq("profile_id", profileId).maybeSingle();
   if (ownerError) console.error("couldn't read profile owner:", ownerError.message);
   if (!owner) { console.log(`skipped ${kind}: no account for this profile (page or bot?)`); return []; }
+  const { data: settings, error: settingsError } = await db.from("account_settings")
+    .select("active_profile").eq("owner_id", owner.owner_id).maybeSingle();
+  if (settingsError) throw settingsError;
+  if (settings?.active_profile && settings.active_profile !== profileId) return [];
   const { data: bans } = await db.from("banned_accounts").select("until").eq("owner_id", owner.owner_id);
   if ((bans ?? []).some((b: Row) => !b.until || new Date(b.until as string) > new Date())) { console.log(`skipped ${kind}: account is banned`); return []; }
   const { data: devices, error: devicesError } = await db.from("push_devices").select("token").eq("owner_id", owner.owner_id);
@@ -137,7 +141,7 @@ function noteReply(body: string): string | null {
 async function onMessage(m: Row) {
   if (m.deleted_at || !m.sender_id) return;
   const [{ data: chat, error: chatError }, sender, { data: members, error: membersError }] = await Promise.all([
-    db.from("chats").select("id, kind, name").eq("id", m.chat_id).maybeSingle(),
+    db.from("chats").select("id, kind, name, avatar_url").eq("id", m.chat_id).maybeSingle(),
     profile(m.sender_id as string),
     db.from("chat_members").select("profile_id, muted_until").eq("chat_id", m.chat_id),
   ]);
@@ -154,9 +158,9 @@ async function onMessage(m: Row) {
       continue;
     }
     // Blocked people never reach each other.
-    const { data: blocked } = await db.from("blocks").select("blocker")
+    const { data: blocked, error: blockError } = await db.from("blocks").select("blocker")
       .or(`and(blocker.eq.${to},blocked.eq.${m.sender_id}),and(blocker.eq.${m.sender_id},blocked.eq.${to})`).limit(1);
-    if (blocked && blocked.length) { console.log("skipped message: blocked"); continue; }
+    if (blockError || blocked?.length) { console.log("skipped message: blocked"); continue; }
     const phones = await phonesFor(to, kind);
     const data = {
       type: "message",
@@ -164,6 +168,7 @@ async function onMessage(m: Row) {
       chat_id: String(chat.id),
       chat_kind: chat.kind,
       chat_name: chat.name ?? "",
+      chat_avatar: chat.avatar_url ?? "",
       sender_id: sender.id,
       sender_name: sender.display_name,
       sender_avatar: sender.avatar_url ?? "",
@@ -172,7 +177,7 @@ async function onMessage(m: Row) {
       body: /^https?:\/\/\S+\/#\/p\/\d+$/.test(String(m.body ?? "").trim())
         ? "Sent a post"
         : noteReply(String(m.body ?? ""))
-        ?? (short(String(m.body ?? "")) || (m.audio_url ? "Sent a voice message" : m.image_url ? "Sent a photo" : "")),
+        ?? (short(String(m.body ?? "")) || (m.audio_url ? "Sent a voice message" : m.image_url ? (/\.gif$/i.test(m.image_url) ? "Sent a GIF" : "Sent a photo") : "")),
       event: m.kind === "system" ? "1" : "",
     };
     await Promise.all(phones.map((t) => sendTo(t, data)));

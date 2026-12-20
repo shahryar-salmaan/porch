@@ -43,7 +43,6 @@ function typingChannel(chatId) {
 // Chats seen lately, kept in memory (this tab only) so going back to one shows it at
 // once and only asks the server for what is new, instead of loading it all again.
 const chatMemory = new Map(); // "profile:chat" -> { chat, members, messages, hasMore, reactions, at }
-const FRESH_MS = 5 * 60 * 1000;
 let listMemory = null; // { owner, chats }
 
 function remember(key, value) {
@@ -365,20 +364,7 @@ export function ChatView({ chatId }) {
   // few minutes: only what came in since, and who has read what.
   useEffect(() => {
     (async () => {
-      if (mem?.chat && mem.messages.length && Date.now() - mem.at < FRESH_MS) {
-        const last = mem.messages[mem.messages.length - 1].id;
-        const [{ data: newer, error }] = await Promise.all([
-          supabase.from('messages').select('*').eq('chat_id', chatId).gt('id', last).order('id', { ascending: true }).limit(PAGE),
-          loadMembers(),
-        ]);
-        if (!error && (newer || []).length < PAGE) {
-          if (newer.length) {
-            setMessages((list) => [...list.filter((m) => !newer.some((n) => n.id === m.id)), ...newer].sort((a, b) => a.id - b.id));
-          }
-          return;
-        }
-        // a lot happened while you were away: load it fresh below
-      }
+      // Paint from memory, then reconcile edits, removals and membership as well as inserts.
       const data = await loadChatRow(chatId);
       setChat(data || null);
       if (!data) return;
@@ -389,7 +375,8 @@ export function ChatView({ chatId }) {
         .eq('chat_id', chatId)
         .order('id', { ascending: false })
         .limit(PAGE);
-      setMessages((msgs || []).reverse());
+      if (!msgs) return;
+      setMessages([...msgs].reverse());
       setHasMore((msgs || []).length === PAGE);
     })();
   }, [chatId, loadMembers]);
@@ -553,10 +540,10 @@ export function ChatView({ chatId }) {
     try {
       let row;
       if (o.voice) {
-        const audio_url = await uploadVoice(me.id, o.voice.blob);
+        const audio_url = await uploadVoice(me.id, o.voice.blob, chatId);
         row = { chat_id: chatId, sender_id: me.id, body: '', audio_url, audio_ms: Math.round(o.voice.ms), reply_to: o.reply_to };
       } else {
-        const image_url = o.file ? await uploadPhoto(me.id, o.file) : null;
+        const image_url = o.file ? await uploadPhoto(me.id, o.file, undefined, { chatId }) : null;
         row = { chat_id: chatId, sender_id: me.id, body: o.body, image_url, reply_to: o.reply_to };
       }
       const { data, error } = await supabase.from('messages').insert(row).select().single();
@@ -794,6 +781,25 @@ function chatTimeLabel(iso, t) {
   return d.toLocaleDateString([], { day: 'numeric', month: 'short', year: d.getFullYear() === today.getFullYear() ? undefined : 'numeric' }) + ` ${time}`;
 }
 
+// Only the reference is persisted. Refresh short-lived links while the message is mounted.
+function useAttachment(ref) {
+  const [link, setLink] = useState(null);
+  const privateFile = ref?.startsWith('chat-media/');
+  useEffect(() => {
+    if (!privateFile) return;
+    let stopped = false, timer;
+    async function sign() {
+      const { data, error } = await supabase.storage.from('chat-media').createSignedUrl(ref.slice(11), 600);
+      if (stopped) return;
+      if (!error) setLink({ ref, url: data.signedUrl });
+      timer = setTimeout(sign, error ? 30000 : 540000);
+    }
+    sign();
+    return () => { stopped = true; clearTimeout(timer); };
+  }, [ref, privateFile]);
+  return privateFile ? (link?.ref === ref ? link.url : null) : ref;
+}
+
 function Message({ m: msg, fromMe, sender, showSender, showAvatar, first, last, replied, repliedSender, members, onAction, reacts, meId, onReact, onRetry, onDiscard }) {
   const t = useT();
   const reactSet = useReactionSet(meId);
@@ -809,7 +815,8 @@ function Message({ m: msg, fromMe, sender, showSender, showAvatar, first, last, 
   const gesture = useRef(null);
   // A reply to a note: the note shows as a small quote above, the reply as the message.
   const note = !msg.deleted_at && !msg.image_url && !msg.audio_url ? parseNoteReply(msg.body) : null;
-  const m = note ? { ...msg, body: note.reply } : msg;
+  const m = { ...msg, body: note ? note.reply : msg.body,
+    image_url: useAttachment(msg.image_url), audio_url: useAttachment(msg.audio_url) };
   const deleted = Boolean(m.deleted_at);
   const usable = !deleted && !m.sending && !m.failed;
   const myReact = reacts?.find((r) => r.profile_id === meId)?.emoji;

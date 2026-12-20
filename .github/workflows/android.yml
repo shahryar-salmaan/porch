@@ -73,7 +73,7 @@ jobs:
         run: |
           # versionCode: minutes since 1 Jan 2024. Always higher than any earlier build
           # (including the old Capacitor app's run numbers), so updates always install.
-          CODE=$(( ( $(date -u +%s) - 1704067200 ) / 60 ))
+          CODE=$(( 10000000 + GITHUB_RUN_NUMBER ))
           if [[ "$GITHUB_REF" == refs/tags/v* ]]; then NAME="${GITHUB_REF_NAME#v}"; TAG="$GITHUB_REF_NAME";
           else NAME="1.0.$GITHUB_RUN_NUMBER"; TAG="v$NAME"; fi
           PUBLISH=false
@@ -114,7 +114,7 @@ jobs:
             export UPDATE_MANIFEST_URL="https://github.com/$RELEASES_REPO/releases/latest/download/latest.json"
           fi
           chmod +x gradlew
-          ./gradlew assembleRelease --no-daemon --stacktrace
+          ./gradlew testDebugUnitTest assembleRelease --no-daemon --stacktrace
 
       - name: Check the signature and package name
         run: |
