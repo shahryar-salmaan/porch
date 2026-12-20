@@ -1,4 +1,4 @@
-import { useEffect, useState } from 'react';
+import { createContext, useContext, useEffect, useState } from 'react';
 import { BADGES, STATUS_COLOR } from '../config.js';
 import { Icon } from './Icons.jsx';
 import { useApp } from '../lib/live.js';
@@ -14,10 +14,18 @@ function javaHash(s) {
 }
 export const avatarColor = (name) => AVATAR_COLORS[(javaHash(name || '') & 0x7fffffff) % AVATAR_COLORS.length];
 
-export function Avatar({ profile, size = 40 }) {
+export const FeedPresenceContext = createContext(false);
+
+function useVisiblePresence(id) {
   const { statusOf } = useApp();
+  const onlineOnly = useContext(FeedPresenceContext);
+  const live = id ? statusOf(id) : null;
+  return onlineOnly && live?.state !== 'online' ? null : live;
+}
+
+export function Avatar({ profile, size = 40 }) {
   const t = useT();
-  const live = profile?.id ? statusOf(profile.id) : null;
+  const live = useVisiblePresence(profile?.id);
   const name = (profile?.display_name || profile?.username || '').trim();
   const initials = name.split(/\s+/).filter(Boolean).slice(0, 2).map((w) => w[0].toUpperCase()).join('') || '?';
   const photo = Boolean(profile?.avatar_url);
@@ -95,10 +103,10 @@ export function BadgeList({ badges }) {
 }
 
 export function StatusLine({ id }) {
-  const { statusOf } = useApp();
   const t = useT();
-  const live = statusOf(id);
-  if (!live) return null;
+  const live = useVisiblePresence(id);
+  const onlineOnly = useContext(FeedPresenceContext);
+  if (!live || onlineOnly) return null;
   return (
     <span className="status-line">
       <span className="dot inline" style={{ background: STATUS_COLOR[live.state] }} />
