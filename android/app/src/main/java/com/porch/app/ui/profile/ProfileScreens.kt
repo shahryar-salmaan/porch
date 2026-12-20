@@ -327,6 +327,7 @@ fun ProfileScreen(
     var counts by remember(username) { mutableStateOf(seen?.counts) }
     var friend by remember(username) { mutableStateOf(seen?.friend) }   // none | requested | incoming | friends | self
     var following by remember(username) { mutableStateOf(seen?.following ?: false) }
+    var messageAccess by remember(me.id, username) { mutableStateOf<String?>(null) }
     var canSee by remember(username) { mutableStateOf(seen?.canSee ?: true) }   // false: a private profile you aren't let into
     var blocked by remember(username) { mutableStateOf(seen?.blocked ?: false) }
     var activity by remember(username) { mutableStateOf(seen?.activity) }
@@ -343,6 +344,7 @@ fun ProfileScreen(
     val version by AppState.version.collectAsState()
 
     suspend fun load() {
+        messageAccess = null
         attempt { Repo.profileByUsername(username) }
             .onSuccess { p ->
                 profile = p; missing = p == null; error = null
@@ -354,6 +356,7 @@ fun ProfileScreen(
                         val f = async { runCatching { Repo.friendState(p.id) }.getOrNull() }
                         val fol = async { runCatching { Repo.isFollowing(me.id, p.id) }.getOrNull() }
                         val see = async { runCatching { Repo.canSeePrivate(me.id, p.id) }.getOrDefault(!p.isPrivate) }
+                        val reach = async { runCatching { Repo.canReach(me.id, p.id) }.getOrDefault(false) }
                         val bl = async { runCatching { Repo.isBlocked(me.id, p.id) }.getOrNull() }
                         val mu = async { runCatching { Repo.mutualConnections(p.id) }.getOrDefault(emptyList()) }
                         c.await()?.let { counts = it }
@@ -362,6 +365,7 @@ fun ProfileScreen(
                         canSee = see.await()
                         bl.await()?.let { blocked = it }
                         mutuals = mu.await()
+                        messageAccess = if (reach.await()) p.id else null
                     } else {
                         c.await()?.let { counts = it }
                         friend = "self"; canSee = true
@@ -372,7 +376,7 @@ fun ProfileScreen(
             }
             .onFailure { error = Errors.message(it) }
     }
-    LaunchedEffect(username, version, staffTools) { if (!staffTools) load() }
+    LaunchedEffect(me.id, username, version, staffTools) { if (!staffTools) load() }
 
     fun act(block: suspend () -> Unit) {
         if (busy) return
@@ -455,7 +459,7 @@ fun ProfileScreen(
                                                 }
                                             }, w,
                                             primary = !following && !requested && (p.isPage || p.isBot || friend == "friends" || !canSee), enabled = !busy)
-                                        if (!p.isPage) ProfileButton("Message", { act { onOpenChat(Repo.startDirectChat(p.id)) } }, w, enabled = !busy)
+                                        if (!p.isPage && messageAccess == p.id) ProfileButton("Message", { act { onOpenChat(Repo.startDirectChat(p.id)) } }, w, enabled = !busy)
                                     }
                                 }
                                 if (isMe && p.id == me.id && p.verified == null) {
