@@ -182,7 +182,7 @@ async function onMessage(m: Row) {
       body: /^https?:\/\/\S+\/#\/p\/\d+$/.test(String(m.body ?? "").trim())
         ? "Sent a post"
         : noteReply(String(m.body ?? ""))
-        ?? (short(String(m.body ?? "")) || (m.audio_url ? "Sent a voice message" : m.image_url ? (/\.gif$/i.test(m.image_url) ? "Sent a GIF" : "Sent a photo") : "")),
+        ?? (short(String(m.body ?? "")) || (m.audio_url ? "Sent a voice message" : m.image_url ? (/\.gif$/i.test(m.image_url.split(/[?#]/, 1)[0]) ? "Sent a GIF" : "Sent a photo") : "")),
       event: m.kind === "system" ? "1" : "",
     };
     await Promise.all(phones.map((t) => sendTo(t, data)));
