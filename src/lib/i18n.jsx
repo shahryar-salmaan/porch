@@ -809,6 +809,7 @@ const en = {
   err_email_unconfirmed: 'Please confirm your email first. Check your inbox for the link.',
   err_already_registered: 'There is already an account with this email. Try signing in, or reset your password.',
   err_weak_password: 'Choose a stronger password: at least 8 characters with letters and numbers.',
+  err_signup_ip_limit: "A Porch account was already created from this IP address. Wait until 24 hours have passed since that signup, or sign in to your existing account.",
   err_rate_limited: "You're doing that too often. Please wait a little and try again.",
   err_banned: 'This account is restricted and cannot do that right now.',
   err_already_verified: 'This profile is already verified.',
