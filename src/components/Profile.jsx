@@ -45,22 +45,25 @@ export default function Profile({ username }) {
   const [editing, setEditing] = useState(false);
   const [counts, setCounts] = useState(seen?.counts || { followers: 0, following: 0 });
   const [following, setFollowing] = useState(seen?.following || false);
+  const [messageAccess, setMessageAccess] = useState(null);
   const [canSee, setCanSee] = useState(seen ? seen.canSee : true); // false: a private profile you aren't allowed into
   const [people, setPeople] = useState(null); // 'friends' | 'followers' | 'following' sheet, or null
   const closePeople = useCallback(() => setPeople(null), []);
 
   const load = useCallback(async () => {
     const key = `${me.id}/${username.toLowerCase()}`;
+    setMessageAccess(null);
     const { data } = await supabase.from('profiles').select('*').eq('username', username).maybeSingle();
     setProfile(data || null);
     if (!data) { profileMemory.delete(key); return; }
     // everything else about them at the same time (not one question after another)
-    const [bs, { data: b }, { data: c }, { data: f }, { data: see, error: seeError }] = await Promise.all([
+    const [bs, { data: b }, { data: c }, { data: f }, { data: see, error: seeError }, { data: reach, error: reachError }] = await Promise.all([
       fetchBadges([data.id]).catch(() => ({})),
       supabase.from('blocks').select('blocked').eq('blocker', me.id).eq('blocked', data.id),
       supabase.rpc('follow_counts', { p: data.id }),
       supabase.from('follows').select('id').match({ follower: me.id, followee: data.id }),
       supabase.rpc('can_see_private', { p_viewer: me.id, p_owner: data.id }),
+      supabase.rpc('can_reach', { a: me.id, b: data.id }),
     ]);
     const next = {
       profile: data,
@@ -73,6 +76,7 @@ export default function Profile({ username }) {
     };
     setBadges(next.badges); setBlocked(next.blocked); if (c) setCounts(c);
     setFollowing(next.following); setCanSee(next.canSee);
+    setMessageAccess({ key, allowed: !reachError && reach === true });
     profileMemory.set(key, next);
     if (profileMemory.size > 40) profileMemory.delete(profileMemory.keys().next().value);
   }, [username, me.id]);
@@ -207,7 +211,7 @@ export default function Profile({ username }) {
             {isMe && !profile.verified && !profile.is_bot && (
               <a className="btn" href="#/settings/verification"><Icon name="verified" size={18} /> {t('getVerified')}</a>
             )}
-            {!isMe && !mineOther && !blocked && (
+            {!isMe && !mineOther && !blocked && messageAccess?.key === `${me.id}/${username.toLowerCase()}` && messageAccess.allowed && (
               <button className="btn primary" onClick={startChat}>{t('message')}</button>
             )}
             {!isMe && !mineOther && !blocked && (
