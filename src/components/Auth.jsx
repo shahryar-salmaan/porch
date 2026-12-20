@@ -14,8 +14,8 @@ export default function Auth() {
   const [newPassword, setNewPassword] = useState('');
   const [confirmation, setConfirmation] = useState('');
   const clearRecovery = () => { setCode(''); setNewPassword(''); setConfirmation(''); };
-  const [mode, setMode] = useState('signin'); // signin | reset
-  const [form, setForm] = useState({ email: '', password: '' });
+  const [mode, setMode] = useState('signin'); // signin | signup | reset
+  const [form, setForm] = useState({ email: '', password: '', username: '', name: '', terms: true }); // Terms box starts ticked (owner's choice); unticking blocks sign-up
   const [busy, setBusy] = useState(false);
   const [error, setError] = useState('');
   const [notice, setNotice] = useState('');
@@ -46,6 +46,26 @@ export default function Auth() {
           password: form.password,
         });
         if (err) throw err;
+      } else if (mode === 'signup') {
+        const username = form.username.trim().toLowerCase();
+        const { data: status, error: rpcErr } = await supabase.rpc('username_status', { p_username: username });
+        if (rpcErr) throw rpcErr;
+        if (status === 'taken') throw new Error(t('err_taken'));
+        if (status !== 'ok') throw new Error(t('err_bad_username'));
+        if (form.password.length < 8) throw new Error(t('pwShort'));
+        if (!form.adult) throw new Error(t('mustBeAdult'));
+        if (!form.terms) throw new Error(t('mustAcceptTerms'));
+
+        const { data, error: err } = await supabase.auth.signUp({
+          email: form.email.trim(),
+          password: form.password,
+          options: {
+            data: { username, display_name: form.name.trim() || username, terms_accepted_at: new Date().toISOString(), terms_version: TERMS_VERSION },
+            emailRedirectTo: siteUrl,
+          },
+        });
+        if (err) throw err;
+        if (!data.session) setNotice(t('checkEmail'));
       } else {
         const { error: err } = await supabase.auth.resetPasswordForEmail(form.email.trim(), {
           redirectTo: siteUrl,
@@ -87,6 +107,30 @@ export default function Auth() {
           </div>
         </div>
 
+        {mode === 'signup' && (
+          <>
+            <label>
+              {t('yourName')}
+              <input value={form.name} onChange={set('name')} required maxLength={40} />
+            </label>
+            <label>
+              {t('username')}
+              <input
+                value={form.username}
+                onChange={(e) => setForm({ ...form, username: cleanUsername(e.target.value) })}
+                required
+                maxLength={20}
+                pattern={USERNAME_PATTERN}
+                title={t('usernameRule')}
+                autoCapitalize="none"
+                autoCorrect="off"
+                spellCheck={false}
+              />
+              <UsernameHint value={form.username} />
+            </label>
+          </>
+        )}
+
         <label>
           {t('email')}
           <input type="email" value={form.email} onChange={set('email')} required autoComplete="email" />
@@ -104,15 +148,32 @@ export default function Auth() {
             <label>{t('repeatNew')}<PasswordInput autoComplete="new-password" value={confirmation} onChange={e => setConfirmation(e.target.value)} /></label>
           </>}
         </>}
-        {mode === 'signin' && (
+        {mode !== 'reset' && (
           <label>
             {t('password')}
             <PasswordInput
               value={form.password}
               onChange={set('password')}
               required
-              autoComplete="current-password"
+              minLength={mode === 'signup' ? 8 : undefined}
+              autoComplete={mode === 'signup' ? 'new-password' : 'current-password'}
             />
+          </label>
+        )}
+
+        {mode === 'signup' && (
+          <label className="check">
+            <input type="checkbox" checked={!!form.adult} onChange={(e) => setForm({ ...form, adult: e.target.checked })} />
+            {t('adultCheck')}
+          </label>
+        )}
+        {mode === 'signup' && (
+          <label className="check">
+            <input type="checkbox" checked={!!form.terms} onChange={(e) => setForm({ ...form, terms: e.target.checked })} />
+            <span>
+              {t('termsCheckA')} <a href="#/terms" target="_blank" rel="noreferrer">{t('termsTitle')}</a> {t('termsCheckB')}{' '}
+              <a href="#/privacy" target="_blank" rel="noreferrer">{t('privacyTitle')}</a>
+            </span>
           </label>
         )}
 
@@ -120,15 +181,16 @@ export default function Auth() {
         {notice && <p className="notice">{notice}</p>}
 
         <button className="btn primary wide" disabled={busy}>
-          {busy ? t('pleaseWait') : mode === 'signin' ? t('signIn') : byCode ? t('savePassword') : t('sendReset')}
+          {busy ? t('pleaseWait') : mode === 'signin' ? t('signIn') : mode === 'signup' ? t('createAccount') : byCode ? t('savePassword') : t('sendReset')}
         </button>
 
-        {mode === 'signin' && <button type="button" className="btn wide" disabled={busy} onClick={continueWithGoogle}>
+        {mode !== 'reset' && <button type="button" className="btn wide" disabled={busy} onClick={continueWithGoogle}>
           {t('continueWithGoogle')}
         </button>}
 
         <div className="auth-links">
           {mode !== 'signin' && <button type="button" className="link" onClick={() => switchTo('signin')}>{t('haveAccount')}</button>}
+          {mode !== 'signup' && <button type="button" className="link" onClick={() => switchTo('signup')}>{t('createAccountLink')}</button>}
           {mode === 'signin' && <button type="button" className="link" onClick={() => switchTo('reset')}>{t('forgot')}</button>}
         </div>
       </form>

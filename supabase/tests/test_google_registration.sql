@@ -18,8 +18,14 @@ select test.ok(public.porch_require_google_signup('{"metadata":{"ip_address":"19
   'the same address can sign up after expiration');
 select test.ok(not has_schema_privilege('authenticated', 'porch_private', 'usage'),
   'registered users cannot access signup IP addresses');
-select test.ok(public.porch_require_google_signup('{"user":{"app_metadata":{"provider":"email"},"user_metadata":{"provider":"google"}}}') #>> '{error,http_code}' = '403',
-  'public password signup cannot spoof the provider');
+select test.ok(public.porch_require_google_signup('{"metadata":{"ip_address":"198.51.100.2"},"user":{"app_metadata":{"provider":"email"}}}') = '{}'::jsonb,
+  'regular signup can claim a fresh address');
+select test.ok(public.porch_require_google_signup('{"metadata":{"ip_address":"198.51.100.2"},"user":{"app_metadata":{"provider":"google"}}}') #>> '{error,http_code}' = '429',
+  'Google and password signup share the same IP limit');
+select test.ok(public.porch_require_google_signup('{"metadata":{"ip_address":"198.51.100.3"},"user":{"app_metadata":{"provider":"email"},"is_anonymous":true}}') #>> '{error,http_code}' = '403',
+  'anonymous users cannot claim a signup slot');
+select test.ok(public.porch_require_google_signup('{"metadata":{"ip_address":"198.51.100.3"},"user":{"app_metadata":{"provider":"github"},"user_metadata":{"provider":"google"}}}') #>> '{error,http_code}' = '403',
+  'unsupported providers cannot spoof provider metadata');
 select test.ok(public.porch_require_google_signup('{}') #>> '{error,http_code}' = '403',
   'missing provider is rejected');
 select test.ok(not has_function_privilege('authenticated', 'public.porch_require_google_signup(jsonb)', 'execute'),

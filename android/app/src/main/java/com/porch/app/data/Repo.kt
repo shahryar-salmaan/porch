@@ -59,6 +59,20 @@ object Repo {
     /** Same as the website's TERMS_VERSION (src/components/Legal.jsx). */
     const val TERMS_VERSION = "2026-12-20"
 
+    suspend fun signUp(email: String, password: String, username: String, displayName: String): Boolean {
+        sb.auth.signUpWith(Email, redirectUrl = Backend.AUTH_REDIRECT) {
+            this.email = email.trim()
+            this.password = password
+            data = buildJsonObject {
+                put("username", username.trim().lowercase())
+                put("display_name", displayName.trim().ifBlank { username.trim().lowercase() })
+                put("terms_accepted_at", java.time.Instant.now().toString())
+                put("terms_version", TERMS_VERSION)
+            }
+        }
+        return sb.auth.currentSessionOrNull() == null
+    }
+
     suspend fun signInWithGoogle(token: String, rawNonce: String) {
         sb.auth.signInWith(IDToken) {
             idToken = token
