@@ -400,7 +400,7 @@ fun ProfileScreen(
                             onClick = { menu = false; staffTools = true })
                         if (!isMe) DropdownMenuItem(text = { Text("Report profile") }, leadingIcon = { Icon(Icons.Outlined.Flag, null) },
                             onClick = { menu = false; reporting = true })
-                        if (!isMe && friend == "friends") DropdownMenuItem(text = { Text("Unfriend") }, onClick = { menu = false; confirmUnfriend = true })
+                        if (!isMe && friend == "friends") DropdownMenuItem(text = { Text("Unfollow") }, onClick = { menu = false; confirmUnfriend = true })
                         if (!isMe) DropdownMenuItem(text = { Text(if (blocked) "Unblock" else "Block") }, onClick = {
                             menu = false
                             if (blocked) act { Repo.setBlocked(me.id, p.id, false) } else confirmBlock = true
@@ -445,16 +445,7 @@ fun ProfileScreen(
                                     } else if (blocked) {
                                         ProfileButton("Unblock", { act { Repo.setBlocked(me.id, p.id, false) } }, w, enabled = !busy)
                                     } else {
-                                        if (!p.isPage && !p.isBot) when (friend) {
-                                            "none" -> ProfileButton("Add friend", { act { Repo.sendFriendRequest(p.id) } }, w, primary = true, enabled = !busy, icon = Icons.Outlined.PersonAdd)
-                                            "requested" -> ProfileButton("Requested", { act { Repo.removeFriend(p.id) } }, w, enabled = !busy)
-                                            "incoming" -> {
-                                                ProfileButton("Accept", { act { Repo.respondFriendRequest(p.id, true) } }, w, primary = true, enabled = !busy)
-                                                ProfileButton("Decline", { act { Repo.respondFriendRequest(p.id, false) } }, w, enabled = !busy)
-                                            }
-                                            "friends" -> ProfileButton("Friends", { confirmUnfriend = true }, w, enabled = !busy, icon = Icons.Outlined.Check)
-                                        }
-                                        if (friend != "incoming") ProfileButton(
+                                        ProfileButton(
                                             when { requested -> "Requested"; following -> "Following"; else -> "Follow" },
                                             {
                                                 act {
@@ -483,7 +474,7 @@ fun ProfileScreen(
     if (reporting && p != null) ReportDialog(onDismiss = { reporting = false }) { category, reason ->
         attempt { Repo.report(me.id, profileId = p.id, category = category, reason = reason) }
     }
-    if (confirmUnfriend && p != null) ConfirmDialog("Unfriend ${p.displayName}?", "You can send a new request later.", "Unfriend", danger = true,
+    if (confirmUnfriend && p != null) ConfirmDialog("Unfollow ${p.displayName}?", "You will no longer be friends.", "Unfollow", danger = true,
         onConfirm = { act { Repo.removeFriend(p.id) } }, onDismiss = { confirmUnfriend = false })
     if (confirmBlock && p != null) ConfirmDialog("Block ${p.displayName}?",
         "They won't be able to see your posts or message you, and you won't see theirs. They are not told.", "Block", danger = true,

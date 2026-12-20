@@ -66,23 +66,23 @@ reset role;
 select set_config('request.jwt.claim.sub', :'alice', false);
 set role authenticated;
 select test.expect_error($$select * from public.archived_invite_codes$$, 'permission denied');
-select test.ok(public.send_friend_request((select id from public.profiles where username = 'bob')) = 'requested', 'first tap');
-select test.ok(public.send_friend_request((select id from public.profiles where username = 'bob')) = 'requested', 'second tap is harmless');
-select test.ok(public.friend_state((select id from public.profiles where username = 'bob')) = 'requested', 'state requested');
+select test.ok(public.send_friend_request((select id from public.profiles where username = 'bob')) = 'following', 'first tap');
+select test.ok(public.send_friend_request((select id from public.profiles where username = 'bob')) = 'following', 'second tap is harmless');
+select test.ok(public.friend_state((select id from public.profiles where username = 'bob')) = 'none', 'one follow is not friendship');
 select test.expect_error($$select public.send_friend_request(public.me())$$, 'not_allowed');
 -- the raw insert is still protected by the unique key (the apps no longer use it)
-select test.expect_error($$insert into public.friendships (requester, addressee) values (public.me(), (select id from public.profiles where username = 'bob'))$$, 'duplicate key');
+select test.expect_error($$insert into public.friendships (requester, addressee) values (public.me(), (select id from public.profiles where username = 'bob'))$$, 'permission denied');
 reset role;
-select test.ok((select count(*) from public.notifications where user_id = :'p_bob' and kind = 'friend_request') = 1, 'one notification only');
+select test.ok((select count(*) from public.notifications where user_id = :'p_bob' and kind = 'follow') = 1, 'one notification only');
 select set_config('request.jwt.claim.sub', :'bob', false);
 set role authenticated;
-select test.ok(public.friend_state((select id from public.profiles where username = 'alice')) = 'incoming', 'bob sees incoming');
+select test.ok(public.friend_state((select id from public.profiles where username = 'alice')) = 'none', 'no separate friend request');
 -- bob tapping "Add friend" on alice accepts her request
 select test.ok(public.send_friend_request((select id from public.profiles where username = 'alice')) = 'friends', 'crossing request accepts');
 select test.ok(public.respond_friend_request((select id from public.profiles where username = 'alice'), true) = 'friends', 'accept again harmless');
 select test.ok((select count(*) from public.friend_lists() where relation = 'friends') = 1, 'friend list');
 reset role;
-select test.ok((select count(*) from public.notifications where user_id = :'p_alice' and kind = 'friend_accept') = 1, 'accept notification');
+select test.ok((select count(*) from public.notifications where user_id = :'p_alice' and kind = 'follow') = 1, 'follow back notification');
 -- cancel then re-send: still one notification
 select set_config('request.jwt.claim.sub', :'carol', false);
 set role authenticated;
@@ -90,7 +90,7 @@ select public.send_friend_request((select id from public.profiles where username
 select public.remove_friend((select id from public.profiles where username = 'bob'));
 select public.send_friend_request((select id from public.profiles where username = 'bob'));
 reset role;
-select test.ok((select count(*) from public.notifications where user_id = :'p_bob' and actor_id = :'p_carol' and kind = 'friend_request') = 1, 'no duplicate after cancel');
+select test.ok((select count(*) from public.notifications where user_id = :'p_bob' and actor_id = :'p_carol' and kind = 'friend_request') = 0, 'no legacy friend request');
 
 \echo '4. staff permissions are enforced by the database'
 select set_config('request.jwt.claim.sub', :'alice', false);
@@ -400,12 +400,13 @@ select test.ok(not exists (select 1 from public.profile_badges where 'photograph
 -- a friend request also follows
 select set_config('request.jwt.claim.sub', :'adam', false);
 set role authenticated;
-insert into public.friendships (requester, addressee) values (public.me(), :'p_carol') on conflict do nothing;
+select public.send_friend_request(:'p_carol');
 reset role;
 select test.ok(exists (select 1 from public.follows where follower = :'p_adam' and followee = :'p_carol'), 'friend request follows');
 select test.ok((select count(*) from public.feed_posts('for_you')) >= 0, 'ranked feed runs');
+delete from public.blocks where blocker=:'p_carol' and blocked=:'p_bob';
 -- tags: friends of a tagged person see a friends-only post, unless they turn that off
-insert into public.friendships (requester, addressee, status) values (:'p_bob', :'p_carol', 'accepted');
+insert into public.follows(follower,followee) values(:'p_bob',:'p_carol'),(:'p_carol',:'p_bob') on conflict(follower,followee) do update set status='accepted';
 select set_config('request.jwt.claim.sub', :'alice', false);
 set role authenticated;
 insert into public.posts (author_id, body, audience) values (public.me(), 'tagged friends post', 'friends');
@@ -523,7 +524,7 @@ delete from public.follows where follower = :'p_adam' and followee = :'p_carol';
 update public.profiles set follow_privacy = 'everyone' where id = :'p_carol';
 delete from public.blocks where (blocker = :'p_alice' and blocked = :'p_carol') or (blocker = :'p_carol' and blocked = :'p_alice');
 delete from public.friendships where (requester = :'p_alice' and addressee = :'p_carol') or (requester = :'p_carol' and addressee = :'p_alice');
-insert into public.friendships (requester, addressee, status) values (:'p_alice', :'p_carol', 'accepted');
+insert into public.follows(follower,followee) values(:'p_alice',:'p_carol'),(:'p_carol',:'p_alice') on conflict(follower,followee) do update set status='accepted';
 select set_config('request.jwt.claim.sub', :'carol', false);
 set role authenticated;
 insert into public.posts (author_id, body, audience) values (:'p_carol', 'carol private-test post', 'public') returning id as hidden_post \gset
@@ -606,9 +607,9 @@ reset role;
 select id as p_dave from public.profiles where username = 'dave' \gset
 select id as dave from auth.users where email = 'dave@test' \gset
 delete from public.follows where (follower = :'p_alice' and followee = :'p_dave') or (follower = :'p_dave' and followee = :'p_alice');
-insert into public.friendships (requester, addressee) values (:'p_dave', :'p_alice');
+insert into public.follows(follower,followee) values (:'p_dave', :'p_alice');
 select test.ok(not exists (select 1 from public.follows where follower = :'p_alice' and followee = :'p_dave'), 'a friend request alone is not a follow');
-update public.friendships set status = 'accepted' where requester = :'p_dave' and addressee = :'p_alice';
+insert into public.follows(follower,followee) values (:'p_alice', :'p_dave');
 select test.ok((select count(*) from public.follows where status = 'accepted' and ((follower = :'p_alice' and followee = :'p_dave') or (follower = :'p_dave' and followee = :'p_alice'))) = 2, 'new friends follow each other');
 select set_config('request.jwt.claim.sub', :'dave', false);
 set role authenticated;
@@ -621,7 +622,9 @@ select test.ok(exists (select 1 from public.feed_posts('friends') where body = '
 delete from public.follows where follower = public.me() and followee = :'p_dave';
 select test.ok(not exists (select 1 from public.feed_posts('following') where body = 'dave post 014'), 'an unfollowed friend leaves Following');
 select test.ok(not exists (select 1 from public.feed_posts('friends') where body = 'dave post 014'), 'an unfollowed friend leaves Friends');
-select test.ok(public.are_friends(public.me(), :'p_dave'), 'still friends after unfollowing');
+select test.ok(not public.are_friends(public.me(), :'p_dave'), 'unfollowing ends friendship');
+select test.ok(exists(select from public.feed_unfollows where viewer=public.me() and author=:'p_dave'),'unfollow retained for ranked feed');
+select test.ok(not exists(select from public.feed_posts('for_you') where body='dave post 014'),'unfollowed friend excluded from ranking');
 reset role;
 
 -- 22. Reacting to chat messages. The app used to send an "upsert" whose update part rewrote
@@ -775,7 +778,7 @@ delete from public.blocks where blocker in (:'p_bob', :'p_carol', :'p_dave') and
 update public.profiles set is_private = false, friends_list_visibility = 'everyone', follows_list_visibility = 'everyone'
  where id in (:'p_bob', :'p_carol', :'p_dave');
 delete from public.friendships where (requester = :'p_bob' and addressee = :'p_carol') or (requester = :'p_carol' and addressee = :'p_bob');
-insert into public.friendships (requester, addressee, status) values (:'p_bob', :'p_carol', 'accepted');
+insert into public.follows(follower,followee) values(:'p_bob',:'p_carol'),(:'p_carol',:'p_bob') on conflict(follower,followee) do update set status='accepted';
 insert into public.follows (follower, followee) values (:'p_bob', :'p_carol') on conflict (follower, followee) do nothing;
 update public.follows set status = 'accepted' where follower = :'p_bob' and followee = :'p_carol';
 select set_config('request.jwt.claim.sub', :'dave', false);

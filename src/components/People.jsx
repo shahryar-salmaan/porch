@@ -3,7 +3,7 @@ import { supabase } from '../supabase.js';
 import { useApp } from '../lib/live.js';
 import { useT } from '../lib/i18n.jsx';
 import { fetchBadges } from '../lib/util.js';
-import { acceptRequest, declineRequest, relationTo, removeFriendship, sendRequest } from '../lib/friends.js';
+import { sendRequest } from '../lib/friends.js';
 import { Avatar, BadgeIcons, NameBadges, ProfileLink, StatusLine } from './Bits.jsx';
 import { showError } from '../lib/feedback.jsx';
 import { Icon } from './Icons.jsx';
@@ -23,6 +23,7 @@ export function ExploreTabs({ active }) {
 const COLS = 'id, username, display_name, avatar_url, created_at, is_bot, verified, is_page';
 
 export default function People() {
+  const [following, setFollowing] = useState({});
   const [friendBusy, setFriendBusy] = useState(false);
   const { me, rel, refreshRel, version } = useApp();
   const t = useT();
@@ -32,17 +33,24 @@ export default function People() {
   const [badges, setBadges] = useState({});
   const [query, setQuery] = useState('');
   const friendIds = [...rel.friends].join(',');
-  const incomingIds = rel.incoming.join(',');
+  useEffect(() => {
+    let active = true;
+    const ids = (found || suggested || []).map(p => p.id);
+    if (ids.length) supabase.from('follows').select('followee,status').eq('follower', me.id).in('followee', ids).then(({ data }) => {
+      if (active && data) setFollowing(Object.fromEntries(data.map(f => [f.followee, f.status === 'pending' ? 'requested' : 'following'])));
+    });
+    return () => { active = false; };
+  }, [me.id, found, suggested]);
 
   useEffect(() => {
     (async () => {
-      const ids = [...new Set([...(friendIds ? friendIds.split(',') : []), ...(incomingIds ? incomingIds.split(',') : [])])];
+      const ids = friendIds ? friendIds.split(',') : [];
       const { data } = ids.length ? await supabase.from('profiles').select(COLS).in('id', ids) : { data: [] };
       const rows = data || [];
       setKnown(rows);
       fetchBadges(rows.map((p) => p.id)).then((b) => setBadges((old) => ({ ...old, ...b }))).catch(() => {});
     })();
-  }, [friendIds, incomingIds, version]);
+  }, [friendIds, version]);
 
   // People you may know (database update 026); older databases: newest people.
   useEffect(() => {
@@ -93,8 +101,6 @@ export default function People() {
 
   if (!known) return <p className="muted center">{t('loading')}</p>;
 
-  const byId = Object.fromEntries(known.map((p) => [p.id, p]));
-  const incoming = rel.incoming.map((id) => byId[id]).filter(Boolean);
   const friends = known.filter((p) => rel.friends.has(p.id)).sort((a, b) => a.display_name.localeCompare(b.display_name));
 
   const why = (p) => {
@@ -106,11 +112,13 @@ export default function People() {
   };
 
   const friendButton = (p) => {
-    const r = relationTo(rel, p.id);
-    if (r === 'friends') return <span className="btn small static">{t('friendsWord')}</span>;
-    if (r === 'sent') return <button className="btn small" disabled={friendBusy} onClick={() => act(() => removeFriendship(me.id, p.id))}>{t('requested')}</button>;
-    if (r === 'received') return <button className="btn small primary" disabled={friendBusy} onClick={() => act(() => acceptRequest(me.id, p.id))}>{t('accept')}</button>;
-    return <button className="btn small primary" disabled={friendBusy} onClick={() => act(() => sendRequest(me.id, p.id))}>{t('addFriend')}</button>;
+    if (rel.friends.has(p.id)) return <span className="btn small static">{t('friendsWord')}</span>;
+    if (following[p.id]) return <span>{t(following[p.id] === 'requested' ? 'requestedBtn' : 'followingBtn')}</span>;
+    return <button className="btn small primary" disabled={friendBusy} onClick={() => act(async () => {
+      const result = await sendRequest(me.id, p.id);
+      if (!result.error) setFollowing(old => ({ ...old, [p.id]: result.data }));
+      return result;
+    })}>{t('follow')}</button>;
   };
 
   const person = (p, actions) => (
@@ -134,19 +142,7 @@ export default function People() {
   return (
     <>
       <ExploreTabs active="people" />
-      {incoming.length > 0 && (
-        <section className="card">
-          <h3>{t('friendRequests')}</h3>
-          {incoming.map((p) =>
-            person(p, (
-              <>
-                <button className="btn small primary" disabled={friendBusy} onClick={() => act(() => acceptRequest(me.id, p.id))}>{t('accept')}</button>
-                <button className="btn small" disabled={friendBusy} onClick={() => act(() => declineRequest(me.id, p.id))}>{t('decline')}</button>
-              </>
-            )),
-          )}
-        </section>
-      )}
+      <p className="muted small">{t('mutualHelp')}</p>
 
       <section className="card">
         <h3>{t('friendsCount', { n: friends.length })}</h3>
