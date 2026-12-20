@@ -1,5 +1,6 @@
 import { Component, useCallback, useEffect, useMemo, useState } from 'react';
 import { supabase, isConfigured } from './supabase.js';
+import { notificationRoute, profileScope, watchSession } from './lib/sessionScope.js';
 import { APP } from './config.js';
 import { AppContext, useLiveVersion, usePresence } from './lib/live.js';
 import { useBrowserNotifications } from './lib/browserNotify.js';
@@ -18,7 +19,7 @@ import { SinglePost } from './components/Feed.jsx';
 import { ChatList, ChatView } from './components/Chat.jsx';
 import { GroupsList, GroupView } from './components/Groups.jsx';
 import { PagesList } from './components/Pages.jsx';
-import { FeedbackHost, showError } from './lib/feedback.jsx';
+import { FeedbackHost } from './lib/feedback.jsx';
 import Download, { GetAppBar } from './components/Download.jsx';
 import { Privacy, Terms } from './components/Legal.jsx';
 
@@ -77,15 +78,30 @@ function Root() {
   const [session, setSession] = useState(undefined);
   const [recovery, setRecovery] = useState(false);
 
-  useEffect(() => {
-    supabase.auth.getSession().then(({ data }) => setSession(data.session));
-    const { data } = supabase.auth.onAuthStateChange((event, s) => {
-      setSession(s);
-      if (event === 'PASSWORD_RECOVERY') setRecovery(true);
-    });
-    return () => data.subscription.unsubscribe();
-  }, []);
+  const [offline, setOffline] = useState(false);
+  const [retry, setRetry] = useState(0);
+  useEffect(() => watchSession(supabase.auth, (next, event) => {
+    setOffline(false);
+    setSession(next);
+    if (!next) setRecovery(false);
+    else if (event === 'PASSWORD_RECOVERY') setRecovery(true);
+  }, () => setOffline(true)), [retry]);
 
+  useEffect(() => {
+    if (!offline) return;
+    const reconnect = () => setRetry((n) => n + 1);
+    window.addEventListener('online', reconnect);
+    return () => window.removeEventListener('online', reconnect);
+  }, [offline]);
+
+  if (offline) return (
+    <div className="center-page">
+      <div className="card narrow">
+        <p>{translate('err_network')}</p>
+        <button className="btn" onClick={() => setRetry((n) => n + 1)}>{translate('tryAgain')}</button>
+      </div>
+    </div>
+  );
   if (session === undefined) return <div className="center-page muted">{translate('loading')}</div>;
   if (recovery) return <NewPassword onDone={() => setRecovery(false)} />;
   // The download page is public: friends can get the app before they have an account.
@@ -93,7 +109,7 @@ function Root() {
   if (!session && route.page === 'terms') return <main className="container"><Terms /></main>;
   if (!session && route.page === 'privacy') return <main className="container"><Privacy /></main>;
   if (!session) return <Auth />;
-  return <SignedIn accountId={session.user.id} />;
+  return <SignedIn key={session.user.id} accountId={session.user.id} />;
 }
 
 function useHashRoute() {
@@ -110,7 +126,24 @@ function useHashRoute() {
   return { page: parts[0] || 'feed', param: parts[1] ? decodeURIComponent(parts[1]) : null };
 }
 
+const SWITCH_SIGNAL = 'porch-profile-changed';
+
 function SignedIn({ accountId }) {
+  const [scope] = useState(profileScope);
+  const [switching, setSwitching] = useState(false);
+  useEffect(() => () => { scope.close(); }, [scope]);
+
+  const resetView = useCallback((keepRoute = false) => {
+    if (!keepRoute) window.history.replaceState(null, '', '#/');
+    window.location.reload();
+  }, []);
+
+  const invalidate = useCallback(() => {
+    if (!scope.close()) return false;
+    setLoadError(null);
+    setSwitching(true);
+    return true;
+  }, [scope]);
   const [profiles, setProfiles] = useState(null); // all of this account's profiles
   const [activeId, setActiveId] = useState(null);
   // Staff role and permissions. Only used to show or hide buttons: the
@@ -120,60 +153,87 @@ function SignedIn({ accountId }) {
   const [loadError, setLoadError] = useState(null);
   const [rel, setRel] = useState({ friends: new Set(), incoming: [], outgoing: new Set() });
   const [unread, setUnread] = useState(0);
-  const { version, chatVersion } = useLiveVersion(true);
+  const { version, chatVersion } = useLiveVersion(!switching);
   const [chatUnread, setChatUnread] = useState(0);
   const [banned, setBanned] = useState(false);
   const route = useHashRoute();
   const t = useT();
 
-  const me = profiles?.find((p) => p.id === activeId) || null;
+  const me = switching ? null : profiles?.find((p) => p.id === activeId) || null;
   const can = useCallback((perm) => staff.permissions.includes(perm), [staff]);
   const isAdmin = staff.role === 'owner' || staff.role === 'admin';
   const presence = usePresence(me);
-  useBrowserNotifications(me);
+  useBrowserNotifications(me, scope);
   // Unread counts in the browser tab title, like "(3) Porch".
   useEffect(() => {
-    const n = (unread || 0) + (chatUnread || 0);
+    const n = !me ? 0 : (unread || 0) + (chatUnread || 0);
     const base = document.title.replace(/^\(\d+\+?\) /, '');
     document.title = n > 0 ? `(${n > 99 ? '99+' : n}) ${base}` : base;
-  }, [unread, chatUnread]);
+    return () => { document.title = base; };
+  }, [unread, chatUnread, me?.id]);
   const myId = me?.id;
 
+  useEffect(() => {
+    if (!myId || route.page !== 'notice') return;
+    window.location.hash = notificationRoute(window.location.hash, myId);
+  }, [myId, route.page, route.param]);
+
   const refreshMe = useCallback(async () => {
-    const [{ data: owned, error }, { data: settings }, { data: admin }, { data: pages }] = await Promise.all([
+    if (scope.closed) return;
+    const current = scope.begin();
+    const [ownedResult, staffResult, pagesResult] = await Promise.all([
       supabase.from('profile_owners').select('is_main, profile:profiles(*)').eq('owner_id', accountId),
-      supabase.from('account_settings').select('active_profile').eq('owner_id', accountId).maybeSingle(),
       supabase.rpc('my_staff'),
       supabase.from('page_admins').select('role, page:profiles!page_admins_page_id_fkey(*)').eq('owner_id', accountId),
     ]);
+    if (!current()) return;
+    // Match RLS exactly, including revoked page access. Never infer a
+    // personal profile from missing settings or a failed page lookup.
+    const { data: id, error: identityError } = await supabase.rpc('me');
+    if (!current()) return;
+    if (scope.active && !identityError && id !== scope.active) {
+      if (invalidate()) resetView();
+      return;
+    }
+    const error = identityError || ownedResult.error || pagesResult.error;
     if (error) {
-      // show the problem instead of loading forever
-      console.error('[Porch] profile load failed', error);
       setLoadError(friendlyError(error));
       return;
     }
+    const { data: owned } = ownedResult;
+    const { data: pages } = pagesResult;
+    const { data: admin } = staffResult;
     setLoadError(null);
-    supabase.rpc('is_banned').then(({ data }) => setBanned(Boolean(data)));
+    supabase.rpc('is_banned').then(({ data }) => { if (current()) setBanned(Boolean(data)); });
     const list = (owned || [])
       .filter((o) => o.profile)
       .map((o) => ({ ...o.profile, is_main: o.is_main }))
       .sort((a, b) => (b.is_main - a.is_main) || a.created_at.localeCompare(b.created_at));
     // Pages you run come after your profiles, so you can switch into them too.
     for (const pa of pages || []) if (pa.page) list.push({ ...pa.page, is_main: false, page_role: pa.role });
-    if (list.length === 0) return setMissing(true);
+    if (!id && list.length === 0) return setMissing(true);
+    if (!list.some((p) => p.id === id)) return setLoadError(translate('loadFailed'));
+    if (!scope.accept(id)) {
+      if (invalidate()) resetView();
+      return;
+    }
+    setMissing(false);
     setProfiles(list);
-    const active = list.find((p) => p.id === settings?.active_profile) || list.find((p) => p.is_main) || list[0];
-    setActiveId(active.id);
+    setActiveId(id);
     setStaff({ role: admin?.role || null, permissions: admin?.permissions || [] });
-  }, [accountId]);
+  }, [accountId, scope, invalidate, resetView]);
 
-  // Switching profile: save it, then reload so every screen starts fresh.
-  const switchProfile = useCallback(async (profileId) => {
+  const switchProfile = useCallback(async (profileId, keepRoute = false) => {
+    if (!invalidate()) return;
     const { error } = await supabase.rpc('set_active_profile', { p: profileId });
-    if (error) return showError(error);
-    window.location.hash = '#/';
-    window.location.reload();
-  }, []);
+    if (error) {
+      // Even a lost response may have committed. Recheck before rendering.
+      setLoadError(friendlyError(error));
+      return;
+    }
+    try { localStorage.setItem(SWITCH_SIGNAL, crypto.randomUUID()); } catch { /* storage disabled */ }
+    resetView(keepRoute);
+  }, [invalidate, resetView]);
 
   const refreshRel = useCallback(async () => {
     if (myId) setRel(await fetchFriendships(myId));
@@ -193,20 +253,28 @@ function SignedIn({ accountId }) {
     refreshMe();
   }, [refreshMe, version]);
 
-  // The profile in use is shared by all your devices. Coming back to this tab after
-  // switching on the phone: start fresh as that profile, so the site and the database agree.
+  // A page switch may originate in a different tab or on Android.
   useEffect(() => {
-    if (!accountId || !activeId) return undefined;
-    let last = 0;
+    if (!activeId || switching) return;
     const check = async () => {
-      if (document.visibilityState !== 'visible' || Date.now() - last < 20000) return;
-      last = Date.now();
-      const { data } = await supabase.from('account_settings').select('active_profile').eq('owner_id', accountId).maybeSingle();
-      if (data?.active_profile && data.active_profile !== activeId) window.location.reload();
+      if (scope.closed || document.hidden) return;
+      const { data, error } = await supabase.rpc('me');
+      if (!error && data !== activeId && invalidate()) resetView();
+    };
+    const onStorage = (e) => {
+      if (e.key === SWITCH_SIGNAL && invalidate()) resetView();
     };
     document.addEventListener('visibilitychange', check);
-    return () => document.removeEventListener('visibilitychange', check);
-  }, [accountId, activeId]);
+    window.addEventListener('online', check);
+    window.addEventListener('pageshow', check);
+    window.addEventListener('storage', onStorage);
+    return () => {
+      document.removeEventListener('visibilitychange', check);
+      window.removeEventListener('online', check);
+      window.removeEventListener('pageshow', check);
+      window.removeEventListener('storage', onStorage);
+    };
+  }, [activeId, switching, scope, invalidate, resetView]);
 
   useEffect(() => {
     refreshRel();
@@ -216,8 +284,19 @@ function SignedIn({ accountId }) {
   // Total unread chat messages for the Chats tab.
   useEffect(() => {
     if (!myId) return;
-    supabase.rpc('my_chats').then(({ data }) => setChatUnread((data || []).reduce((n, c) => n + Number(c.unread || 0), 0)));
-  }, [myId, chatVersion]);
+    let live = true;
+    supabase.rpc('my_chats').then(async ({ data, error }) => {
+      if (!live || scope.closed || error) return;
+      const identity = await supabase.rpc('me');
+      if (!live || scope.closed || identity.error) return;
+      if (identity.data !== myId) {
+        if (invalidate()) resetView();
+        return;
+      }
+      setChatUnread((data || []).reduce((n, c) => n + Number(c.unread || 0), 0));
+    });
+    return () => { live = false; };
+  }, [myId, chatVersion, scope, invalidate, resetView]);
 
   // Live state for a person, or null when their privacy setting hides it
   // (the database only sends the statuses you are allowed to see).
@@ -235,12 +314,12 @@ function SignedIn({ accountId }) {
      statusOf, unread, refreshUnread],
   );
 
-  if (missing) {
+  if (missing && !switching) {
     return (
       <div className="center-page">
         <div className="card narrow">
           <p>{t('noProfile')}</p>
-          <button className="btn" onClick={() => supabase.auth.signOut()}>{t('signOut')}</button>
+          <button className="btn" onClick={() => supabase.auth.signOut({ scope: 'local' })}>{t('signOut')}</button>
         </div>
       </div>
     );
@@ -252,8 +331,8 @@ function SignedIn({ accountId }) {
           <p>{t('loadFailed')}</p>
           <p className="muted small">{loadError}</p>
           <div className="row">
-            <button className="btn" onClick={() => { setLoadError(null); refreshMe(); }}>{t('tryAgain')}</button>
-            <button className="btn ghost" onClick={() => supabase.auth.signOut()}>{t('signOut')}</button>
+            <button className="btn" onClick={() => { if (switching) resetView(); else { setLoadError(null); refreshMe(); } }}>{t('tryAgain')}</button>
+            <button className="btn ghost" onClick={() => supabase.auth.signOut({ scope: 'local' })}>{t('signOut')}</button>
           </div>
         </div>
       </div>

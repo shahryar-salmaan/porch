@@ -3,6 +3,7 @@
 // Notifications; nothing is shown until you allow it.
 import { useEffect } from 'react';
 import { supabase } from '../supabase.js';
+import { stillActive } from './sessionScope.js';
 import { translate } from './i18n.jsx';
 
 const KEY = 'porch-browser-notify';
@@ -33,20 +34,47 @@ export async function setBrowserNotify(on) {
   return result === 'granted';
 }
 
-async function show(title, body, link, icon, tag) {
-  const options = { body, icon: icon || '/icon-192.png', badge: '/badge-96.png', tag, data: { link } };
-  const r = await registration();
-  if (r?.showNotification) return r.showNotification(title, options);
-  const n = new Notification(title, options); // older desktop browsers
-  n.onclick = () => { window.focus(); window.location.hash = link; n.close(); };
-}
-
-export function useBrowserNotifications(me) {
+export function useBrowserNotifications(me, scope) {
   const myId = me?.id;
   useEffect(() => {
     if (!myId || !browserNotifySupported()) return undefined;
-    registration();
-    const onMessage = (e) => e.data?.type === 'open' && (window.location.hash = e.data.link);
+    let live = true;
+    const alive = () => live && !scope.closed;
+    const notifications = new Set();
+    const clear = async (stale) => {
+      try {
+        const r = await registration();
+        const list = await r?.getNotifications?.();
+        for (const n of list || []) {
+          if ((n.data?.profileId !== myId) === stale && (!stale || alive())) n.close();
+        }
+      } catch { /* notification permissions may have changed */ }
+    };
+    clear(true);
+    const open = async (link) => {
+      if (await stillActive(supabase, myId, alive)) window.location.hash = link;
+    };
+    const onMessage = (e) => {
+      if (e.data?.type === 'open' && e.data.profileId === myId) open(e.data.link);
+    };
+
+    async function show(title, body, link, icon, tag) {
+      const options = { body, icon: icon || '/icon-192.png', badge: '/badge-96.png',
+        tag: myId + '-' + tag, data: { link, profileId: myId } };
+      try {
+        const r = await registration();
+        if (!await stillActive(supabase, myId, alive) || !browserNotifyOn()) return;
+        if (r?.showNotification) {
+          await r.showNotification(title, options);
+          if (!alive()) clear(false);
+          return;
+        }
+        const n = new Notification(title, options);
+        notifications.add(n);
+        n.onclose = () => notifications.delete(n);
+        n.onclick = () => { window.focus(); open(link); n.close(); };
+      } catch { /* notifications are optional */ }
+    }
     navigator.serviceWorker?.addEventListener('message', onMessage);
 
     const channel = supabase
@@ -79,8 +107,11 @@ export function useBrowserNotifications(me) {
       })
       .subscribe();
     return () => {
+      live = false;
+      for (const n of notifications) n.close();
+      clear(false);
       navigator.serviceWorker?.removeEventListener('message', onMessage);
       supabase.removeChannel(channel);
     };
-  }, [myId]);
+  }, [myId, scope]);
 }

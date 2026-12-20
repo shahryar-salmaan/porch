@@ -34,7 +34,7 @@ function ProfileSkeleton() {
 
 export default function Profile({ username }) {
   const [friendBusy, setFriendBusy] = useState(false);
-  const { me, rel, refreshRel, version, isAdmin, can, profiles } = useApp();
+  const { me, rel, refreshRel, version, isAdmin, can, profiles, switchProfile } = useApp();
   const staffTools = isAdmin || can('users.restrict') || can('content.boost') || can('badges.manage');
   const t = useT();
   // the last view of this profile (this tab), shown at once while it is checked again
@@ -190,12 +190,7 @@ export default function Profile({ username }) {
 
           <div className="row wrap profile-actions">
             {mineOther && (
-              <button className="btn primary" onClick={async () => {
-                // stay on this page after switching, ready to edit it
-                const { error } = await supabase.rpc('set_active_profile', { p: profile.id });
-                if (error) return showError(error);
-                window.location.reload();
-              }}>
+              <button className="btn primary" onClick={() => switchProfile(profile.id, true)}>
                 {profile.is_page ? t('switchToPage') : t('switchToProfile')}
               </button>
             )}
@@ -519,7 +514,7 @@ function ProfileMenu({ profile, isMe, blocked, friends, onUnfriend, onBlock }) {
           {isMe && (
             <button onClick={async () => {
               setOpen(false);
-              if (await ask(t('signOutConfirm'), { danger: false, confirm: t('signOut') })) supabase.auth.signOut();
+              if (await ask(t('signOutConfirm'), { danger: false, confirm: t('signOut') })) supabase.auth.signOut({ scope: 'local' });
             }}><Icon name="logout" size={18} /> {t('signOut')}</button>
           )}
         </div>
