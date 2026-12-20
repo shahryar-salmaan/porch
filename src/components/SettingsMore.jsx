@@ -325,17 +325,20 @@ export function DeveloperSection() {
     if (!editing || !editing.name.trim() || savingBot) return;
     setSavingBot(true);
     try {
-      let avatarUrl = null;
-      if (editing.avatarFile) {
-        const photo = await shrinkImage(editing.avatarFile, 512, 0.82, true);
-        const bucket = supabase.storage.from('bot-avatars');
+      const bucket = supabase.storage.from('bot-avatars');
+      const uploadImage = async (file, square) => {
+        if (!file) return null;
+        const photo = await shrinkImage(file, square ? 512 : 1200, 0.8, square);
         const path = `${editing.id}/${crypto.randomUUID()}.jpg`;
         const { error } = await bucket.upload(path, photo, { contentType: 'image/jpeg', upsert: false });
         if (error) throw error;
-        avatarUrl = bucket.getPublicUrl(path).data.publicUrl;
-      }
-      const { error } = await supabase.rpc('update_bot', {
-        p_bot: editing.id, p_display_name: editing.name.trim(), p_bio: editing.bio, p_avatar_url: avatarUrl,
+        return bucket.getPublicUrl(path).data.publicUrl;
+      };
+      const avatarUrl = await uploadImage(editing.avatarFile, true);
+      const coverUrl = await uploadImage(editing.coverFile, false);
+      const { error } = await supabase.rpc('save_bot_profile_media', {
+        p_bot: editing.id, p_display_name: editing.name.trim(), p_bio: editing.bio,
+        p_avatar_url: avatarUrl, p_cover_url: coverUrl,
       });
       if (error) throw error;
       setEditing(null);
@@ -400,6 +403,10 @@ export function DeveloperSection() {
                     <label>{t('profilePhoto')}
                       <input type="file" accept="image/jpeg,image/png,image/webp" disabled={savingBot}
                         onChange={(e) => setEditing({ ...editing, avatarFile: e.target.files?.[0] || null })} />
+                    </label>
+                    <label>{t('coverPhoto')}
+                      <input type="file" accept="image/jpeg,image/png,image/webp" disabled={savingBot}
+                        onChange={(e) => setEditing({ ...editing, coverFile: e.target.files?.[0] || null })} />
                     </label>
                     <div className="row wrap">
                       <button type="submit" className="btn small primary" disabled={savingBot || !editing.name.trim()}>{t('save')}</button>
