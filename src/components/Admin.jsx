@@ -1059,7 +1059,55 @@ function Audit() {
 
 // Owner only: read a person's chats for an investigation. Every look needs a
 // reason and is written to the audit log (see the Terms of Service).
+function OwnerCheck({ onVerified }) {
+  const t = useT();
+  const [factor, setFactor] = useState(null);
+  const [code, setCode] = useState('');
+  const [busy, setBusy] = useState(false);
+  async function check(setup = false) {
+    setBusy(true);
+    try {
+      const { data, error } = await supabase.auth.mfa.listFactors();
+      if (error) throw error;
+      if (data.totp.length) return setFactor(data.totp[0]);
+      if (!setup) return setFactor({ needsSetup: true });
+      const enrolled = await supabase.auth.mfa.enroll({ factorType: 'totp' });
+      if (enrolled.error) throw enrolled.error;
+      setFactor({ id: enrolled.data.id, qr: enrolled.data.totp.qr_code });
+    } catch (error) { showError(error); }
+    finally { setBusy(false); }
+  }
+  async function verify(event) {
+    event.preventDefault();
+    setBusy(true);
+    try {
+      const { error } = await supabase.auth.mfa.challengeAndVerify({ factorId: factor.id, code });
+      if (error) throw error;
+      onVerified();
+    } catch { toast(t('ownerBadCode'), 'error'); }
+    finally { setCode(''); setBusy(false); }
+  }
+  return <div className="staff-block">
+    <p>{t('ownerAuthHelp')}</p>
+    {(factor?.needsSetup || factor?.qr) && <p>{t('ownerSetupInfo')}</p>}
+    {!factor?.id ? <button className="btn small" disabled={busy} onClick={() => check(!!factor?.needsSetup)}>
+      {t(factor?.needsSetup ? 'ownerSetup' : 'ownerCheck')}
+    </button> : <form onSubmit={verify}>
+      {factor.qr && <img src={factor.qr} width="192" alt={t('ownerSetup')} />}
+      <label>{t('ownerCode')}<input inputMode="numeric" autoComplete="one-time-code" value={code}
+        maxLength={6} onChange={e => setCode(e.target.value.replace(/[^0-9]/g, ''))} /></label>
+      <button className="btn small" disabled={busy || code.length !== 6}>{t('ownerConfirm')}</button>
+    </form>}
+  </div>;
+}
+
 function Investigate({ profile }) {
+  const [verified, setVerified] = useState(false);
+  useEffect(() => {
+    if (!verified) return;
+    const timer = setTimeout(() => { setVerified(false); setChats(null); setOpen(null); setReason(null); }, 570000);
+    return () => clearTimeout(timer);
+  }, [verified]);
   const t = useT();
   const [reason, setReason] = useState(null);
   const [chats, setChats] = useState(null);
@@ -1081,6 +1129,7 @@ function Investigate({ profile }) {
     setOpen((o) => ({ chat, messages: before && o ? [...o.messages, ...rows] : rows, done: rows.length < 100 }));
   }
 
+  if (!verified) return <OwnerCheck onVerified={() => setVerified(true)} />;
   return (
     <div className="staff-block investigate">
       <h4><Icon name="eye" size={16} /> {t('adm_invTitle')}</h4>
@@ -1099,8 +1148,9 @@ function Investigate({ profile }) {
                 <span className="small"><strong>{m.sender_name || t('deletedUser')}</strong> <span className="muted">@{m.sender_username} · {new Date(m.created_at).toLocaleString()}</span></span>
                 {m.deleted_at && <em className="muted small"> {t('adm_invDeleted')}</em>}
                 {m.body && <p>{m.body}</p>}
-                {m.image_url && <a href={m.image_url} target="_blank" rel="noreferrer" className="small">{t('photo')}</a>}
-                {m.audio_url && <audio controls preload="none" src={m.audio_url} />}
+                {(m.image_url || m.audio_url)?.startsWith('chat-media/') && <span>{t('privateFile')}</span>}
+                {m.image_url && !m.image_url.startsWith('chat-media/') && <a href={m.image_url} target="_blank" rel="noreferrer" className="small">{t('photo')}</a>}
+                {m.audio_url && !m.audio_url.startsWith('chat-media/') && <audio controls preload="none" src={m.audio_url} />}
               </div>
             ))}
           </div>
