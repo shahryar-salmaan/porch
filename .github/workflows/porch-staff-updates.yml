@@ -32,6 +32,9 @@ jobs:
           if (!body || body.length > 1800 || /porchbot_/i.test(body)) {
             throw new Error('Expected a short, non-sensitive Porch update.');
           }
+          if (publish && [...body].length > 280) {
+            throw new Error('Public Porch bot posts are limited to 280 characters.');
+          }
           if (!process.env.PORCH_BOT_KEY || !process.env.PORCH_PUBLIC_KEY) {
             throw new Error('Missing Porch bot or publishable API credential.');
           }
