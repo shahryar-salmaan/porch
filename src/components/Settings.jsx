@@ -482,7 +482,7 @@ function Privacy() {
             checked={me.message_privacy === v}
             onChange={() => change({ message_privacy: v })}
           />
-          <span>{t(v === 'everyone' ? 'msg_everyone' : 'msg_friends')}</span>
+          <span>{t(v === 'nobody' ? 'vis_nobody' : v === 'everyone' ? 'msg_everyone' : 'msg_friends')}</span>
         </label>
       ))}
 
