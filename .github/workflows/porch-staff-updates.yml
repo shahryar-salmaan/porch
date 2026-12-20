@@ -28,12 +28,17 @@ jobs:
           const raw = event.comment.body;
           const publish = raw.startsWith('@lumi-publish ');
           const staffOnly = raw.startsWith('@porch-staffs ');
-          const body = publish || staffOnly ? raw.slice(raw.indexOf(' ') + 1).trim() : '';
+          const body = publish || staffOnly ? raw.slice(raw.indexOf(' ') + 1).replace(/\r\n/g, '\n').trim() : '';
           if (!body || body.length > 1800 || /porchbot_/i.test(body)) {
             throw new Error('Expected a short, non-sensitive Porch update.');
           }
-          if (publish && [...body].length > 280) {
-            throw new Error('Public Porch bot posts are limited to 280 characters.');
+          const sections = publish ? body.split('\n--- STAFF ---\n').map(s => s.trim()) : [];
+          if (publish && (sections.length !== 2 || !sections[0] || !sections[1])) {
+            throw new Error('Include a public post and a separate staff message divided by --- STAFF ---.');
+          }
+          const [publicPost, staffMessage] = sections;
+          if (publish && ([...publicPost].length > 280 || staffMessage.length > 1400)) {
+            throw new Error('Keep the public post within 280 characters and the staff message within 1400.');
           }
           if (!process.env.PORCH_BOT_KEY || !process.env.PORCH_PUBLIC_KEY) {
             throw new Error('Missing Porch bot or publishable API credential.');
@@ -58,11 +63,10 @@ jobs:
           if (me?.username !== 'lumi_bot') throw new Error('The configured key does not belong to @lumi_bot.');
           let message = body;
           if (publish) {
-            const id = checkedId(await call('bot_create_post', { p_body: body }));
+            const id = checkedId(await call('bot_create_post', { p_body: publicPost }));
             const url = 'https://porch-alpha.vercel.app/#/p/' + id;
             console.log('Lumi published ' + url + '. If delivery fails, share this link without republishing.');
-            const lead = body.split(/\r?\n/, 1)[0];
-            message = 'Lumi posted an update: ' + (lead.length > 180 ? lead.slice(0, 179) + '…' : lead) + '\n' + url;
+            message = staffMessage + '\n\nPublic update: ' + url;
           }
           const sent = checkedId(await call('bot_send_message', {
             p_chat: '527699e0-12fa-48f3-a16d-e7af852dd876', p_body: message, p_reply_to: null,
