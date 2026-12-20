@@ -67,6 +67,8 @@ object AppState {
     /** Goes up whenever something changes in the database that screens may show. */
     private val _version = MutableStateFlow(0)
     val version: StateFlow<Int> = _version.asStateFlow()
+    private val _notificationVersion = MutableStateFlow(0)
+    val notificationVersion: StateFlow<Int> = _notificationVersion.asStateFlow()
     /** Goes up only when someone writes a new post (for the feed's "New posts" pill). */
     val newPosts = MutableStateFlow(0)
     /** profile id -> status ("online", "away", "dnd", "playing") for people active in the last minute. */
@@ -263,7 +265,11 @@ object AppState {
         val channel = Backend.client.channel("porch-app-${System.currentTimeMillis()}")
         liveChannel = channel
         val general = merge(
-            channel.postgresChangeFlow<PostgresAction>(schema = "public") { table = "notifications" },
+            channel.postgresChangeFlow<PostgresAction>(schema = "public") { table = "notifications" }
+                .onEach {
+                    // Metadata-only updates (including our own mark-read) need no full list reload.
+                    if (it is PostgresAction.Insert || it is PostgresAction.Delete) _notificationVersion.value++
+                },
             channel.postgresChangeFlow<PostgresAction>(schema = "public") { table = "friendships" },
             channel.postgresChangeFlow<PostgresAction>(schema = "public") { table = "posts" },
             channel.postgresChangeFlow<PostgresAction>(schema = "public") { table = "likes" },
