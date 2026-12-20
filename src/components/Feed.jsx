@@ -8,7 +8,7 @@ import { useApp } from '../lib/live.js';
 import { useT } from '../lib/i18n.jsx';
 import { showError, toast } from '../lib/feedback.jsx';
 import { fetchBadges, friendlyError, pastedImage, uploadPhoto } from '../lib/util.js';
-import { Avatar } from './Bits.jsx';
+import { Avatar, FeedPresenceContext } from './Bits.jsx';
 import PostCard, { QuotedPost } from './PostCard.jsx';
 import { AUDIENCES, loadPost, loadPosts } from '../lib/posts.js';
 import StoriesRow from './Stories.jsx';
@@ -18,7 +18,7 @@ export default function Feed() {
   const t = useT();
   const [filter, setFilter] = useState('everyone'); // everyone (shown as "For You") | following | friends
   return (
-    <>
+    <FeedPresenceContext.Provider value={true}>
       <div className="pill-tabs" role="tablist">
         {[['everyone', t('everyone')], ['following', t('followingTab')], ['friends', t('friends')]].map(([key, label]) => (
           <button key={key} role="tab" aria-selected={filter === key} className={filter === key ? 'on' : ''} onClick={() => setFilter(key)}>{label}</button>
@@ -28,7 +28,7 @@ export default function Feed() {
       <StoriesRow />
       <Composer />
       <PostList friendsOnly={filter === 'friends'} followingOnly={filter === 'following'} />
-    </>
+    </FeedPresenceContext.Provider>
   );
 }
 
