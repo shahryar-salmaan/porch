@@ -617,9 +617,8 @@ select.audience { appearance: none; -webkit-appearance: none; font: inherit; fon
 .topbar-inner > .menu-wrap { margin-left: 4px; }
 @media (min-width: 641px) { .topbar-inner > .menu-wrap { margin-left: 8px; } }
 /* Settings sections: one scrolling row of pills, like app filters */
-.card.settings-nav { flex-wrap: nowrap; overflow-x: auto; scrollbar-width: none; border: 0; padding: 4px 0 10px; margin: 0 -16px 8px; padding-left: 16px; padding-right: 16px; background: transparent; border-radius: 0; border-bottom: 1px solid var(--line); }
-.card.settings-nav::-webkit-scrollbar { display: none; }
-.settings-nav .btn { white-space: nowrap; flex: none; }
+.card.settings-nav { flex-wrap: wrap; border: 0; padding: 4px 16px 10px; margin: 0 -16px 8px; background: transparent; border-radius: 0; border-bottom: 1px solid var(--line); }
+.settings-nav .btn { max-width: 100%; white-space: normal; overflow-wrap: anywhere; flex: none; }
 
 /* ---------- chat extras: menus, voice, event lines ---------- */
 .menu button { display: flex; align-items: center; gap: 10px; }
