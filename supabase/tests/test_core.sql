@@ -911,4 +911,23 @@ set role authenticated;
 select test.ok((select count(*) from public.post_views) = 0, 'people cannot see others'' views');
 reset role;
 
+-- 028: password help
+select set_config('request.jwt.claim.sub', :'adam', false);
+set role authenticated;
+select test.expect_error($$select public.staff_password_reset_target('$$ || :'p_bob' || $$', 'forgot it')$$, 'not_allowed');
+reset role;
+select set_config('request.jwt.claim.sub', :'owner', false);
+set role authenticated;
+select test.expect_error($$select public.staff_password_reset_target('$$ || :'p_bob' || $$', '')$$, 'reason_required');
+select test.ok(public.staff_password_reset_target(:'p_bob', 'Bob forgot, asked on phone') = :'bob'::uuid, 'owner resets with a reason');
+select test.ok((select count(*) from public.password_resets) = 0, 'owner cannot list resets');
+reset role;
+select test.ok(exists (select 1 from public.audit_log where action = 'account.password_reset'), 'reset is logged');
+select set_config('request.jwt.claim.sub', :'bob', false);
+set role authenticated;
+select test.ok((select count(*) from public.password_resets) = 1, 'bob is asked to choose a new password');
+select public.password_changed();
+select test.ok((select count(*) from public.password_resets) = 0, 'asked no more after changing');
+reset role;
+
 \echo 'core tests passed'

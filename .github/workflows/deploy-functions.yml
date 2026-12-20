@@ -1,4 +1,4 @@
-# Deploys the phone-notification function (supabase/functions/push) to Supabase,
+# Deploys Porch's server functions (supabase/functions: push, account-help) to Supabase,
 # so you never need a terminal for it.
 #
 # Runs by itself when a change to supabase/functions reaches main, or by hand:
@@ -50,3 +50,10 @@ jobs:
         # --no-verify-jwt: the database webhook calls it with its own secret header instead of a login
         # --yes: answer the "are you sure?" question (a robot run cannot type it)
         run: supabase functions deploy push --project-ref "$PROJECT_REF" --no-verify-jwt --yes
+
+      - name: Deploy the account-help function
+        env:
+          SUPABASE_ACCESS_TOKEN: ${{ secrets.SUPABASE_ACCESS_TOKEN }}
+          PROJECT_REF: ${{ secrets.SUPABASE_PROJECT_REF }}
+        # keeps the login check on: only signed-in people can call it, and the database then checks for the owner
+        run: supabase functions deploy account-help --project-ref "$PROJECT_REF" --yes
