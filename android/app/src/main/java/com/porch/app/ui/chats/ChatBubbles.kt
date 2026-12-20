@@ -261,7 +261,8 @@ fun MessageBubble(
                     if (quoted != null) QuotedLine(quoted, quotedName, mine)
                     if (note != null) NoteLine(note.note, mine)
                     if (m.storyRef != null && !deleted) StoryLine(m.storyRef, mine, onlyEmoji(m.body))
-                    val emojiOnly = !deleted && m.imageUrl == null && m.audioUrl == null && onlyEmoji(m.body)
+                    val hasPhoto = !deleted && msg.imageUrl != null
+                    val emojiOnly = !deleted && !hasPhoto && msg.audioUrl == null && onlyEmoji(m.body)
                     val click = Modifier.combinedClickable(
                         onClick = { showTime = !showTime },
                         // double tap: ❤️ (again to take it back), like Instagram
@@ -269,7 +270,7 @@ fun MessageBubble(
                         onLongClick = { if (!deleted) { haptics.performHapticFeedback(HapticFeedbackType.LongPress); onLongPress() } },
                         onLongClickLabel = "More options",
                     )
-                    val sharedPost = if (!deleted && quoted == null && m.imageUrl == null && m.audioUrl == null) com.porch.app.ui.components.sharedPostId(m.body) else null
+                    val sharedPost = if (!deleted && quoted == null && !hasPhoto && msg.audioUrl == null) com.porch.app.ui.components.sharedPostId(m.body) else null
                     if (sharedPost != null) {
                         // a shared post: its preview card, no bubble around it
                         Box(Modifier.combinedClickable(
@@ -283,7 +284,7 @@ fun MessageBubble(
                         if (glyphs.size <= 8) Row(Modifier.clip(RoundedCornerShape(12.dp)).then(click).padding(2.dp)) {
                             glyphs.forEach { com.porch.app.ui.components.Emoji(it, each) }
                         } else Text(m.body.trim(), fontSize = 40.sp, lineHeight = 48.sp, modifier = Modifier.clip(RoundedCornerShape(12.dp)).then(click).padding(2.dp))
-                    } else if (!deleted && m.imageUrl != null && m.body.isBlank() && m.audioUrl == null) {
+                    } else if (hasPhoto && m.body.isBlank() && msg.audioUrl == null) {
                         // a photo alone: no bubble around it, just rounded corners
                         ChatPhoto(m.imageUrl, 300.dp,
                             modifier = Modifier.clip(shape).combinedClickable(
@@ -313,17 +314,17 @@ fun MessageBubble(
                         ) {
                             Column(
                                 Modifier.padding(horizontal = 13.dp, vertical = 8.dp)
-                                    .then(if (!deleted && m.imageUrl != null) Modifier.width(ChatPhotoWidth) else Modifier),
+                                    .then(if (hasPhoto) Modifier.width(ChatPhotoWidth) else Modifier),
                             ) {
                                 if (deleted) {
                                     Text("Message deleted", style = MaterialTheme.typography.bodyMedium.copy(fontStyle = FontStyle.Italic))
                                 } else {
-                                    m.imageUrl?.let {
-                                        ChatPhoto(it, 260.dp,
+                                    if (hasPhoto) {
+                                        ChatPhoto(m.imageUrl, 260.dp,
                                             modifier = Modifier.padding(bottom = 6.dp).clip(RoundedCornerShape(14.dp))
                                                 // hold the photo for reactions and options, like the rest of the bubble
                                                 .combinedClickable(
-                                                    onClick = { viewing = it },
+                                                    onClick = { viewing = m.imageUrl },
                                                     onLongClick = { haptics.performHapticFeedback(HapticFeedbackType.LongPress); onLongPress() },
                                                     onLongClickLabel = "More options",
                                                 ))
@@ -595,10 +596,17 @@ private val ChatPhotoWidth = 228.dp
 
 /** A photo in a chat: a steady size (a soft placeholder while it loads), cropped to fit. */
 @Composable
-fun ChatPhoto(url: String, maxHeight: androidx.compose.ui.unit.Dp, modifier: Modifier = Modifier) {
+fun ChatPhoto(url: String?, maxHeight: androidx.compose.ui.unit.Dp, modifier: Modifier = Modifier) {
     val width = ChatPhotoWidth
-    var ratio by remember(url) { mutableStateOf(PhotoShapes.of(url)) }
+    var ratio by remember(url) { mutableStateOf(url?.let(PhotoShapes::of)) }
     val shown = (ratio ?: 1f).coerceIn(width.value / maxHeight.value, 2.2f)
+    val frame = modifier.width(width).aspectRatio(shown)
+        .background(MaterialTheme.colorScheme.surfaceContainerHighest)
+    // Keep the photo bubble on screen even while the private URL is being fetched.
+    if (url == null) {
+        Box(frame)
+        return
+    }
     AsyncImage(
         url, "Photo", contentScale = ContentScale.Crop,
         onSuccess = { s ->
@@ -609,7 +617,6 @@ fun ChatPhoto(url: String, maxHeight: androidx.compose.ui.unit.Dp, modifier: Mod
                 ratio = r
             }
         },
-        modifier = modifier.width(width).aspectRatio(shown)
-            .background(MaterialTheme.colorScheme.surfaceContainerHighest),
+        modifier = frame,
     )
 }
