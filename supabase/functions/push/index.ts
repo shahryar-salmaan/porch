@@ -143,14 +143,14 @@ async function onMessage(m: Row) {
   const [{ data: chat, error: chatError }, sender, { data: members, error: membersError }] = await Promise.all([
     db.from("chats").select("id, kind, name, avatar_url").eq("id", m.chat_id).maybeSingle(),
     profile(m.sender_id as string),
-    db.from("chat_members").select("profile_id, muted_until").eq("chat_id", m.chat_id),
+    db.from("chat_members").select("profile_id, muted_until, request_state").eq("chat_id", m.chat_id),
   ]);
   if (chatError || membersError) console.error("couldn't read the chat (run migration 004?):", (chatError ?? membersError)!.message);
   if (!chat || !sender) { console.log("skipped message: chat or sender not found"); return; }
   const kind = chat.kind === "group" ? "group_message" : "message";
   for (const member of members ?? []) {
     const to = member.profile_id as string;
-    if (to === m.sender_id) continue;
+    if (to === m.sender_id || member.request_state !== "open") continue;
     // Muted chats stay quiet until the mute ends ("infinity" = until turned back on).
     const mutedUntil = member.muted_until as string | null;
     if (mutedUntil && (mutedUntil === "infinity" || new Date(mutedUntil).getTime() > Date.now())) {

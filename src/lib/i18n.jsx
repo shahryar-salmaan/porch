@@ -227,7 +227,6 @@ const en = {
   adm_invCount: '{n} messages',
   adm_invDeleted: '(deleted by the sender)',
   needUpdate013: 'Run database update 013 first.',
-  close: 'Close',
   sendTo: 'Send to',
   searchWord: 'Search',
   sendNobody: 'No chats or friends found.',
@@ -596,7 +595,6 @@ const en = {
   addLocation: 'Add location',
   searchFriends: 'Search friends',
   noFriendsYet: 'No friends yet.',
-  loadMore: 'Load more',
   showMore: 'Show more',
   friendsWord: 'Friends',
   unfriend: 'Unfriend',
@@ -670,7 +668,11 @@ const en = {
 
   // privacy, devices, appearance, login
   whoCanMessage: 'Who can start a chat with you?',
-  msg_everyone: 'Everyone on Porch',
+  msg_everyone: 'Everyone on Porch (non-friends send a request)',
+  chatRequests: 'Message requests',
+  requestWaiting: 'Waiting for the recipient to accept your message request.',
+  requestDeclined: 'This conversation is closed.',
+  gifSent: 'Sent a GIF',
   msg_friends: 'Only my friends',
   devices: 'Logged-in devices',
   devicesHint: 'Every phone, computer and browser where you are logged in. Log out any you don\'t recognise, then change your password.',

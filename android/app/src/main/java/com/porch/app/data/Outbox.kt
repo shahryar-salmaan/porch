@@ -41,6 +41,7 @@ data class Pending(
     val replyTo: Long? = null,
     val createdAt: String,
     val failed: Boolean = false,
+    val clientId: String = java.util.UUID.randomUUID().toString(),
     val waiting: Boolean = false,  // no internet: will go when it's back
 )
 
@@ -131,7 +132,12 @@ object Outbox {
         for (p in items.toList()) {
             if (p.failed) continue
             if (!Backend.ensureSession(waitMillis = 3000)) return@withLock false
-            val result = runCatching { send(p) }
+            val result = runCatching {
+                try { send(p) } catch (e: Exception) {
+                    if (e is kotlinx.coroutines.CancellationException) throw e
+                    runCatching { Repo.sentMessage(p.chatId, p.profileId, p.clientId) }.getOrNull() ?: throw e
+                }
+            }
             result.onSuccess { msg ->
                 withContext(Dispatchers.Main) {
                     // swap the sending copy for the real message in one go (no blink)
@@ -158,10 +164,10 @@ object Outbox {
     }
 
     private suspend fun send(p: Pending): Message = when {
-        p.voicePath != null -> Repo.sendVoice(p.chatId, p.profileId, File(p.voicePath).readBytes(), p.voiceMs, p.replyTo)
+        p.voicePath != null -> Repo.sendVoice(p.chatId, p.profileId, File(p.voicePath).readBytes(), p.voiceMs, p.replyTo, p.clientId)
         else -> {
             val url = p.photoPath?.let { Repo.uploadPhoto(p.profileId, File(it).readBytes(), ext = it.substringAfterLast('.'), chatId = p.chatId) }
-            Repo.sendMessage(p.chatId, p.profileId, p.body, p.replyTo, url)
+            Repo.sendMessage(p.chatId, p.profileId, p.body, p.replyTo, url, p.clientId)
         }
     }
 

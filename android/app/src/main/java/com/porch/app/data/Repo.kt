@@ -756,6 +756,10 @@ object Repo {
 
     // ------------------------------------------------------------ chats
 
+    suspend fun answerRequest(chatId: String, accept: Boolean) {
+        db.rpc("answer_chat_request", buildJsonObject { put("p_chat", chatId); put("p_accept", accept) })
+    }
+
     suspend fun myChats(): List<ChatSummary> = rpcList("my_chats")
 
     /** The chat, with its theme and quick reaction (an older database without them still works). */
@@ -776,7 +780,7 @@ object Repo {
 
     /** Members with nicknames and mute (falls back to the old columns until migration 005 is run). */
     suspend fun chatMembers(chatId: String): List<ChatMember> = runCatching {
-        db.from("chat_members").select(Columns.raw("profile_id, role, last_read_id, last_delivered_id, nickname, muted_until, cleared_id, profile:profiles!chat_members_profile_id_fkey($MINI)")) {
+        db.from("chat_members").select(Columns.raw("request_state, profile_id, role, last_read_id, last_delivered_id, nickname, muted_until, cleared_id, profile:profiles!chat_members_profile_id_fkey($MINI)")) {
             filter { eq("chat_id", chatId) }
         }.decodeList<ChatMember>()
     }.recoverCatching {
@@ -825,12 +829,18 @@ object Repo {
     suspend fun chatLink(ref: String): String =
         sb.storage.from("chat-media").createSignedUrl(ref.removePrefix("chat-media/"), 10.minutes)
 
-    suspend fun sendVoice(chatId: String, me: String, bytes: ByteArray, ms: Long, replyTo: Long? = null): Message {
+    suspend fun sentMessage(chatId: String, sender: String, clientId: String): Message? =
+        db.from("messages").select {
+            filter { eq("chat_id", chatId); eq("sender_id", sender); eq("client_id", clientId) }
+        }.decodeList<Message>().firstOrNull()
+
+    suspend fun sendVoice(chatId: String, me: String, bytes: ByteArray, ms: Long, replyTo: Long? = null, clientId: String? = null): Message {
         val name = "$me/$chatId/${System.currentTimeMillis()}-${(100000..999999).random()}.m4a"
         sb.storage.from("chat-media").upload(name, bytes) { upsert = false; contentType = ContentType.parse("audio/mp4") }
         val url = "chat-media/$name"
         return db.from("messages").insert(buildJsonObject {
-            put("chat_id", chatId); put("sender_id", me); put("body", ""); put("audio_url", url); put("audio_ms", ms.coerceAtMost(600000))
+            put("chat_id", chatId); put("sender_id", me); put("body", ""); if (clientId != null) put("client_id", clientId)
+            put("audio_url", url); put("audio_ms", ms.coerceAtMost(600000))
             if (replyTo != null) put("reply_to", replyTo)
         }) { select() }.decodeSingle()
     }
@@ -852,10 +862,11 @@ object Repo {
             limit(100)
         }.decodeList()
 
-    suspend fun sendMessage(chatId: String, me: String, body: String, replyTo: Long? = null, imageUrl: String? = null): Message =
+    suspend fun sendMessage(chatId: String, me: String, body: String, replyTo: Long? = null, imageUrl: String? = null, clientId: String? = null): Message =
         db.from("messages").insert(buildJsonObject {
             put("chat_id", chatId); put("sender_id", me); put("body", body.trim())
             if (replyTo != null) put("reply_to", replyTo)
+            if (clientId != null) put("client_id", clientId)
             if (imageUrl != null) put("image_url", imageUrl)
         }) { select() }.decodeSingle()
 

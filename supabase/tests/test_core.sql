@@ -927,4 +927,21 @@ set role authenticated;
 select test.ok((select count(*) from public.post_views) = 0, 'people cannot see others'' views');
 reset role;
 
+
+-- The first story reply from a nonfriend is a request too.
+select set_config('request.jwt.claim.sub', :'dave', false);
+set role authenticated;
+select test.expect_error(format('insert into public.messages(chat_id,sender_id,body) values (%L,public.me(),%L)', :'dave_bob_chat','again'),'request_pending');
+select test.expect_error(format('select public.answer_chat_request(%L,true)',  :'dave_bob_chat'),'not_allowed');
+reset role;
+select set_config('request.jwt.claim.sub', :'bob', false);
+set role authenticated;
+select test.ok(exists(select from public.my_chats() where id=:'dave_bob_chat' and request_state='pending'),'request appears separately');
+select public.answer_chat_request(:'dave_bob_chat',true);
+insert into public.messages(chat_id,sender_id,body) values(:'dave_bob_chat',public.me(),'accepted');
+insert into public.messages(chat_id,sender_id,body,client_id) values(:'dave_bob_chat',public.me(),'once','11111111-1111-4111-8111-111111111111');
+select test.expect_error(format('insert into public.messages(chat_id,sender_id,body,client_id) values (%L,public.me(),%L,%L)', :'dave_bob_chat','once','11111111-1111-4111-8111-111111111111'),'duplicate key');
+update public.profiles set message_privacy='nobody' where id=public.me();
+select test.ok(not public.can_reach(:'p_alice',public.me()),'nobody setting blocks requests');
+reset role;
 \echo 'core tests passed'

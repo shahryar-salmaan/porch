@@ -257,6 +257,9 @@ data class ChatSummary(
     @SerialName("other_nickname") val otherNickname: String? = null,
     @SerialName("last_kind") val lastKind: String? = null,
     @SerialName("last_has_audio") val lastHasAudio: Boolean? = null,
+    @SerialName("request_state") val requestState: String = "open",
+    @SerialName("last_seen") val lastSeen: Boolean = false,
+    @SerialName("last_gif") val lastGif: Boolean = false,
 ) {
     val title: String get() = if (kind == "group") name ?: "Group" else otherNickname ?: otherName ?: otherUsername ?: "Chat"
     val picture: String? get() = if (kind == "group") avatarUrl else otherAvatar
@@ -296,6 +299,7 @@ data class StoryRef(
 
 @Serializable
 data class ChatMember(
+    @SerialName("request_state") val requestState: String = "open",
     @SerialName("profile_id") val profileId: String,
     val role: String = "member",
     @SerialName("last_read_id") val lastReadId: Long = 0,

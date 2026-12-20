@@ -54,6 +54,7 @@ function remember(key, value) {
 export function ChatList() {
   const { chatVersion, me } = useApp();
   const t = useT();
+  const [requests, setRequests] = useState(false);
   const [chats, setChats] = useState(listMemory?.owner === me.id ? listMemory.chats : null);
   const [mode, setMode] = useState(null); // null | 'direct' | 'group'
 
@@ -104,15 +105,19 @@ export function ChatList() {
           ))}
         </div>
       )}
+      {(requests || chats?.some(c => c.request_state === 'pending')) &&
+        <button className="btn" onClick={() => setRequests(!requests)}>
+          {requests ? t('chats') : t('chatRequests') + ' (' + chats.filter(c => c.request_state === 'pending').length + ')'}
+        </button>}
       {chats?.length === 0 && <p className="muted center empty">{t('noChats')}</p>}
       {chats?.length > 0 && (
         <div className="card chat-list">
-          {chats.map((c) => {
+          {chats.filter(c => (c.request_state === 'pending') === requests).map((c) => {
             const title = c.kind === 'group' ? c.name : c.other_nickname || c.other_name || t('deletedUser');
             const pic = c.kind === 'group'
               ? { id: null, display_name: c.name, avatar_url: c.avatar_url }
               : { id: c.other_id, display_name: c.other_name, avatar_url: c.other_avatar };
-            const said = c.last_has_audio ? t('voiceMessage') : c.last_has_image && !c.last_body ? t('photo') : (sharedPostId(c.last_body) ? t('sharedAPost') : parseNoteReply(c.last_body)?.reply || c.last_body || '');
+            const said = c.last_gif && !c.last_body ? t('gifSent') : c.last_has_audio ? t('voiceMessage') : c.last_has_image && !c.last_body ? t('photo') : (sharedPostId(c.last_body) ? t('sharedAPost') : parseNoteReply(c.last_body)?.reply || c.last_body || '');
             const preview = said && c.last_sender === me.id && c.last_kind !== 'system' ? `${t('youPrefix')}${said}` : said;
             const unread = Number(c.unread) > 0;
             const muted = isMuted(c.muted_until);
@@ -124,7 +129,7 @@ export function ChatList() {
                     {title} {c.kind === 'direct' && <NameBadges profile={{ is_bot: c.other_is_bot, verified: c.other_verified }} />}
                   </strong>
                   <div className="chat-preview">
-                    <span className="ellipsis">{preview || (c.kind === 'group' ? t('membersCount', { n: Number(c.member_count) }) : '')}</span>
+                    <span className="ellipsis">{c.last_seen && t('seen') + ' · '}{preview || (c.kind === 'group' ? t('membersCount', { n: Number(c.member_count) }) : '')}</span>
                     {c.last_message_at && <span className="chat-time"> · {t.ago(c.last_message_at)}</span>}
                   </div>
                 </div>
@@ -285,7 +290,7 @@ export function ChatView({ chatId }) {
 
   const loadMembers = useCallback(async () => {
     const base = `role, last_read_id, profile:profiles(${PROFILE_FIELDS})`;
-    let { data, error } = await supabase.from('chat_members').select(`${base}, nickname, muted_until, cleared_id, last_delivered_id`).eq('chat_id', chatId);
+    let { data, error } = await supabase.from('chat_members').select(`${base}, nickname, muted_until, cleared_id, last_delivered_id, request_state`).eq('chat_id', chatId);
     // before update 017 (no "last_delivered_id"), then before 005
     if (error) ({ data, error } = await supabase.from('chat_members').select(`${base}, nickname, muted_until, cleared_id`).eq('chat_id', chatId));
     if (error) ({ data } = await supabase.from('chat_members').select(base).eq('chat_id', chatId));
@@ -546,8 +551,14 @@ export function ChatView({ chatId }) {
         const image_url = o.file ? await uploadPhoto(me.id, o.file, undefined, { chatId }) : null;
         row = { chat_id: chatId, sender_id: me.id, body: o.body, image_url, reply_to: o.reply_to };
       }
-      const { data, error } = await supabase.from('messages').insert(row).select().single();
-      if (error) throw error;
+      row.client_id = o.clientId;
+      let { data, error } = await supabase.from('messages').insert(row).select().single();
+      if (error) {
+        const existing = await supabase.from('messages').select('*')
+          .match({ chat_id: chatId, sender_id: me.id, client_id: o.clientId }).maybeSingle();
+        if (!existing.data) throw error;
+        data = existing.data;
+      }
       sentKeys.current.set(data.id, { key: o.id, preview: o.preview });
       setOutbox((list) => list.filter((x) => x.id !== o.id));
       setMessages((list) => (list.some((m) => m.id === data.id) ? list : [...list, data].sort((a, b) => a.id - b.id)));
@@ -571,6 +582,7 @@ export function ChatView({ chatId }) {
       return;
     }
     const o = {
+      clientId: crypto.randomUUID(),
       id: `tmp${Date.now()}${Math.random().toString(36).slice(2, 6)}`, body: body || '', file, voice,
       preview: file ? URL.createObjectURL(file) : null, reply_to: replyTo?.id || null, created_at: new Date().toISOString(),
     };
@@ -725,7 +737,20 @@ export function ChatView({ chatId }) {
       )}
       </div>
 
-      {banned ? (
+      {mine?.request_state === 'pending' ? (
+        <div className="row center">
+          {[true, false].map(accept => <button key={String(accept)} className="btn" onClick={async () => {
+            const { error } = await supabase.rpc('answer_chat_request', { p_chat: chatId, p_accept: accept });
+            if (error) return showError(error);
+            if (accept) await loadMembers();
+            else window.location.hash = '#/chats';
+          }}>{t(accept ? 'accept' : 'decline')}</button>)}
+        </div>
+      ) : members.some(m => m.request_state === 'declined') ? (
+        <p className="muted center">{t('requestDeclined')}</p>
+      ) : messages.length > 0 && members.some(m => m.request_state === 'pending') ? (
+        <p className="muted center">{t('requestWaiting')}</p>
+      ) : banned ? (
         <p className="muted center">{t('bannedNotice')}</p>
       ) : (
         <Composer

@@ -478,7 +478,7 @@ private fun PrivacySection() {
         Choice("Who can see when you're online", listOf("friends" to "Friends", "nobody" to "Nobody"),
             if (p.statusVisibility == "everyone") "friends" else p.statusVisibility) { save("status_visibility", it) }
     }
-    Choice("Who can start a chat with you", listOf("everyone" to "Everyone", "friends" to "Friends only"), p.messagePrivacy) { save("message_privacy", it) }
+    Choice("Who can start a chat with you", listOf("everyone" to "Everyone", "friends" to "Friends only", "nobody" to "Nobody"), p.messagePrivacy) { save("message_privacy", it) }
     Choice("Who can follow you", listOf("everyone" to "Everyone", "friends" to "Friends only"), p.followPrivacy) { save("follow_privacy", it) }
     if (!p.isPage) Choice("Who sees your new posts by default", listOf(
         "public" to "Public", "friends" to "Friends", "fof" to "Friends of friends", "only_me" to "Only me",
