@@ -371,6 +371,8 @@ const en = {
   stories: 'Stories',
   yourStory: 'Your story',
   addStory: 'Add to your story',
+  pauseStory: 'Pause story',
+  resumeStory: 'Resume story',
   newStory: 'New story',
   photoStory: 'Photo',
   textStory: 'Text',
@@ -980,6 +982,8 @@ const en = {
 };
 
 const bn = {
+  pauseStory: 'স্টোরি বিরতি দিন',
+  resumeStory: 'স্টোরি আবার চালু করুন',
   loading: 'লোড হচ্ছে…',
   feed: 'ফিড',
   people: 'মানুষজন',

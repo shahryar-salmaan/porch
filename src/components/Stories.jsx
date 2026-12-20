@@ -7,6 +7,7 @@ import { uploadPhoto } from '../lib/util.js';
 import { Avatar } from './Bits.jsx';
 import { ask, askText, showError, toast } from '../lib/feedback.jsx';
 import { Emoji } from '../lib/emoji.jsx';
+import { storyKeyAction, storyProgress } from '../lib/storyPlayback.js';
 
 const STORY_MS = 5000;
 const COLORS = ['#d9692b', '#335577', '#2e9e5b', '#7b5cd6', '#c8412f', '#1f1d1a'];
@@ -97,17 +98,23 @@ function StoryViewer({ groups, start, onClose }) {
   const t = useT();
   const [gi, setGi] = useState(start);
   const [si, setSi] = useState(() => Math.max(0, groups[start].stories.findIndex((s) => !s.seen)));
-  const [paused, setPaused] = useState(false);
+  const [manuallyPaused, setManuallyPaused] = useState(false);
+  const [replyFocused, setReplyFocused] = useState(false);
   const [reply, setReply] = useState('');
   const [viewers, setViewers] = useState(null);
   const [progress, setProgress] = useState(0);
-  const started = useRef(Date.now());
+  const clock = useRef({ storyId: null, elapsed: 0 });
+  const dialogRef = useRef(null);
+  const closeRef = useRef(null);
 
   const group = groups[gi];
   const story = group?.stories[si];
   const mine = group?.profile.id === me.id;
+  const storyId = story?.id;
+  const paused = manuallyPaused || replyFocused || Boolean(reply) || Boolean(viewers);
 
   const next = useCallback(() => {
+    if (!group) return;
     if (si + 1 < group.stories.length) setSi(si + 1);
     else if (gi + 1 < groups.length) {
       setGi(gi + 1);
@@ -119,14 +126,13 @@ function StoryViewer({ groups, start, onClose }) {
     if (si > 0) setSi(si - 1);
     else if (gi > 0) {
       setGi(gi - 1);
-      setSi(0);
+      setSi(groups[gi - 1].stories.length - 1);
     }
   };
 
   // Mark as seen and reset the timer for each story.
   useEffect(() => {
     if (!story) return;
-    started.current = Date.now();
     setProgress(0);
     setViewers(null);
     if (!mine && !story.seen) {
@@ -135,18 +141,37 @@ function StoryViewer({ groups, start, onClose }) {
     }
   }, [story, mine, me.id]);
 
-  // Move on after 5 seconds, unless paused (typing a reply, looking at viewers).
+  // Remember elapsed time across pauses, but give each new story a fresh timer.
   useEffect(() => {
-    if (paused || viewers) return undefined;
-    started.current = Date.now() - progress * STORY_MS;
+    if (storyId == null) return undefined;
+    if (clock.current.storyId !== storyId) clock.current = { storyId, elapsed: 0 };
+    if (paused) return undefined;
+    const playback = clock.current;
+    const started = performance.now() - playback.elapsed;
     const timer = setInterval(() => {
-      const p = (Date.now() - started.current) / STORY_MS;
-      if (p >= 1) next();
-      else setProgress(p);
+      const p = storyProgress(performance.now() - started, STORY_MS);
+      setProgress(p);
+      if (p === 1) {
+        clearInterval(timer);
+        next();
+      }
     }, 80);
-    return () => clearInterval(timer);
-    // eslint-disable-next-line react-hooks/exhaustive-deps
-  }, [paused, viewers, next]);
+    return () => {
+      clearInterval(timer);
+      playback.elapsed = Math.min(STORY_MS, performance.now() - started);
+    };
+  }, [storyId, paused, next]);
+
+  useEffect(() => {
+    const opener = document.activeElement;
+    const dialog = dialogRef.current;
+    closeRef.current?.focus({ preventScroll: true });
+    return () => {
+      if (document.activeElement === document.body || dialog?.contains(document.activeElement)) {
+        opener?.focus?.({ preventScroll: true });
+      }
+    };
+  }, []);
 
   async function showViewers() {
     const { data } = await supabase
@@ -192,7 +217,6 @@ function StoryViewer({ groups, start, onClose }) {
     if (!text) return;
     if (!(await send(text))) return;
     setReply('');
-    setPaused(false);
     toast(t('replySent'));
   }
 
@@ -203,7 +227,18 @@ function StoryViewer({ groups, start, onClose }) {
   if (!story) return null;
 
   return (
-    <div className="story-viewer" role="dialog" aria-label={t('stories')}>
+    <div ref={dialogRef} className="story-viewer" role="dialog" aria-label={t('stories')}
+      onKeyDown={(e) => {
+        if (e.defaultPrevented || e.target.closest?.('.sheet')) return;
+        const inEditor = Boolean(e.target.closest?.('input, textarea, select, [contenteditable]:not([contenteditable="false"])'));
+        const action = storyKeyAction(e, inEditor);
+        if (!action) return;
+        e.preventDefault();
+        if (action === 'close') onClose();
+        else if (action === 'prev') prev();
+        else next();
+      }}
+    >
       <div className="story-bars">
         {group.stories.map((s, i) => (
           <span key={s.id} className="story-bar">
@@ -217,7 +252,11 @@ function StoryViewer({ groups, start, onClose }) {
           {group.profile.display_name}
         </a>
         <span className="story-time">{t.ago(story.created_at)} · <Icon name={story.audience === 'everyone' ? 'globe' : 'friends'} size={13} /></span>
-        <button className="story-close" aria-label={t('cancel')} onClick={onClose}><Icon name="close" size={22} /></button>
+        <button type="button" className="story-close" aria-label={t(manuallyPaused ? 'resumeStory' : 'pauseStory')}
+          onClick={() => setManuallyPaused((value) => !value)}>
+          <Icon name={manuallyPaused ? 'play' : 'pause'} size={20} />
+        </button>
+        <button ref={closeRef} type="button" className="story-close" aria-label={t('cancel')} onClick={onClose}><Icon name="close" size={22} /></button>
       </div>
 
       <div className="story-stage" style={story.image_url ? undefined : { background: story.bg }}>
@@ -246,8 +285,8 @@ function StoryViewer({ groups, start, onClose }) {
               <input
                 placeholder={t('replyToStory', { name: group.profile.display_name.split(' ')[0] })}
                 value={reply}
-                onFocus={() => setPaused(true)}
-                onBlur={() => !reply && setPaused(false)}
+                onFocus={() => setReplyFocused(true)}
+                onBlur={() => setReplyFocused(false)}
                 onChange={(e) => setReply(e.target.value)}
                 maxLength={500}
               />
