@@ -980,4 +980,36 @@ reset role;
 select test.ok((select count(*) from public.audit_log where action='account.recovery_requested' and target_owner=:'alice')=1,'only authorized attempt logged');
 select test.ok(exists(select from public.notices where profile_id=:'p_alice' and title='Password help requested'),'account warned');
 select set_config('request.jwt.claims','{}',false);
+
+\echo 'bot avatar storage belongs to the bot, not a personal profile'
+select test.ok(exists (
+  select from storage.buckets
+    where id = 'bot-avatars' and public and file_size_limit = 1048576
+      and allowed_mime_types = array['image/jpeg']
+), 'bot avatars use the separate bounded public bucket');
+
+select set_config('request.jwt.claim.sub', :'alice', false);
+set role authenticated;
+select public.create_bot('avatar_test_bot', 'Avatar test bot')->>'profile_id' as avatar_bot \gset
+select :'avatar_bot' || '/11111111-1111-4111-8111-111111111111.jpg' as avatar_path \gset
+insert into storage.objects(bucket_id, name) values ('bot-avatars', :'avatar_path');
+select test.ok(exists(select from storage.objects where bucket_id = 'bot-avatars' and name = :'avatar_path'), 'bot owner may write their avatar');
+select test.expect_error(format('insert into storage.objects(bucket_id,name) values (%L,%L)', 'bot-avatars', :'p_alice' || '/11111111-1111-4111-8111-111111111111.jpg'), 'row-level security');
+select test.expect_error(format('insert into storage.objects(bucket_id,name) values (%L,%L)', 'bot-avatars', :'avatar_bot' || '/nested/11111111-1111-4111-8111-111111111111.jpg'), 'row-level security');
+select test.expect_error(format('insert into storage.objects(bucket_id,name) values (%L,%L)', 'bot-avatars', :'avatar_bot' || '/11111111-1111-4111-8111-111111111111.svg'), 'row-level security');
+reset role;
+
+select set_config('request.jwt.claim.sub', :'bob', false);
+set role authenticated;
+select test.expect_error(format('insert into storage.objects(bucket_id,name) values (%L,%L)', 'bot-avatars', :'avatar_bot' || '/22222222-2222-4222-8222-222222222222.jpg'), 'row-level security');
+select test.ok(not exists(select from storage.objects where bucket_id = 'bot-avatars' and name = :'avatar_path'), 'unrelated account cannot list bot objects');
+delete from storage.objects where bucket_id = 'bot-avatars' and name = :'avatar_path';
+reset role;
+select test.ok(exists(select from storage.objects where bucket_id = 'bot-avatars' and name = :'avatar_path'), 'unrelated account cannot delete the avatar');
+
+select set_config('request.jwt.claim.sub', :'alice', false);
+set role authenticated;
+delete from storage.objects where bucket_id = 'bot-avatars' and name = :'avatar_path';
+reset role;
+select test.ok(not exists(select from storage.objects where bucket_id = 'bot-avatars' and name = :'avatar_path'), 'bot owner may delete the avatar');
 \echo 'core tests passed'
