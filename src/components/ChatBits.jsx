@@ -29,7 +29,7 @@ export function ChatMenu({ chatId, meId, unread, mutedUntil, onChanged, onDelete
   }
 
   return (
-    <div className="menu-wrap" ref={ref} onClick={(e) => e.preventDefault()}>
+    <div className="menu-wrap" ref={ref} onClick={(e) => { e.preventDefault(); e.stopPropagation(); }}>
       <button className="icon-btn" aria-label={t('chatOptions')} onClick={(e) => { e.preventDefault(); e.stopPropagation(); setOpen(!open); }}>
         <Icon name="more" size={20} />
       </button>
