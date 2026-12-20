@@ -6,7 +6,9 @@ import io.github.jan.supabase.auth.OtpType
 import io.github.jan.supabase.auth.minimalConfig
 import io.github.jan.supabase.createSupabaseClient
 import io.github.jan.supabase.auth.auth
+import io.github.jan.supabase.auth.providers.Google
 import io.github.jan.supabase.auth.providers.builtin.Email
+import io.github.jan.supabase.auth.providers.builtin.IDToken
 import io.github.jan.supabase.postgrest.from
 import io.github.jan.supabase.postgrest.postgrest
 import io.github.jan.supabase.postgrest.query.Columns
@@ -54,7 +56,6 @@ object Repo {
         sb.auth.signInWith(Email) { this.email = email.trim(); this.password = password }
     }
 
-    /** Returns true when the account still needs its email confirmed. */
     /** Same as the website's TERMS_VERSION (src/components/Legal.jsx). */
     const val TERMS_VERSION = "2026-12-20"
 
@@ -70,6 +71,26 @@ object Repo {
             }
         }
         return sb.auth.currentSessionOrNull() == null
+    }
+
+    suspend fun signInWithGoogle(token: String, rawNonce: String) {
+        sb.auth.signInWith(IDToken) {
+            idToken = token
+            provider = Google
+            nonce = rawNonce
+        }
+    }
+
+    fun isGoogleAccount(): Boolean =
+        sb.auth.currentUserOrNull()?.appMetadata?.get("provider")?.jsonPrimitive?.contentOrNull == "google"
+
+    suspend fun finishGoogleSignup(username: String, name: String, agreed: Boolean) {
+        db.rpc("finish_google_signup", buildJsonObject {
+            put("p_username", username)
+            put("p_display_name", name)
+            put("p_agreed", agreed)
+            put("p_terms_version", TERMS_VERSION)
+        })
     }
 
     // An OTP is a login credential. Never persist its session or attach it to the main app.

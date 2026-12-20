@@ -35,6 +35,7 @@ import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.shadow
+import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.res.painterResource
 import androidx.compose.ui.text.input.ImeAction
 import androidx.compose.ui.text.input.KeyboardCapitalization
@@ -42,7 +43,16 @@ import androidx.compose.ui.text.input.KeyboardType
 import androidx.compose.ui.text.style.TextAlign
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.text.withLink
+import androidx.credentials.CredentialManager
+import androidx.credentials.CustomCredential
+import androidx.credentials.GetCredentialRequest
+import androidx.credentials.exceptions.GetCredentialCancellationException
+import com.google.android.libraries.identity.googleid.GetSignInWithGoogleOption
+import com.google.android.libraries.identity.googleid.GoogleIdTokenCredential
+import com.porch.app.BuildConfig
 import com.porch.app.R
+import java.security.MessageDigest
+import java.util.UUID
 import com.porch.app.data.AppState
 import com.porch.app.data.Errors
 import com.porch.app.data.Repo
@@ -78,6 +88,7 @@ fun AuthScreen() {
     var notice by rememberSaveable { mutableStateOf<String?>(null) }
     var triedSubmit by rememberSaveable { mutableStateOf(false) }
     val scope = rememberCoroutineScope()
+    val context = LocalContext.current
 
     // Check the username while typing (after a short pause).
     LaunchedEffect(username, mode) {
@@ -143,6 +154,39 @@ fun AuthScreen() {
                     "reset" -> notice = "If an account uses $email, we sent it a link to choose a new password."
                 }
             }.onFailure { error = Errors.message(it) }
+        }
+    }
+
+    fun continueWithGoogle() {
+        if (busy) return
+        val clientId = BuildConfig.GOOGLE_WEB_CLIENT_ID
+        if (clientId.isBlank()) {
+            error = "Google sign-in is unavailable in this build."
+            return
+        }
+        busy = true
+        error = null
+        scope.launch {
+            try {
+                val rawNonce = UUID.randomUUID().toString()
+                val nonce = MessageDigest.getInstance("SHA-256")
+                    .digest(rawNonce.toByteArray()).joinToString("") { "%02x".format(it) }
+                val option = GetSignInWithGoogleOption.Builder(clientId).setNonce(nonce).build()
+                val request = GetCredentialRequest.Builder().addCredentialOption(option).build()
+                val credential = CredentialManager.create(context).getCredential(context, request).credential
+                check(credential is CustomCredential &&
+                    credential.type == GoogleIdTokenCredential.TYPE_GOOGLE_ID_TOKEN_CREDENTIAL)
+                val token = GoogleIdTokenCredential.createFrom(credential.data).idToken
+                Repo.signInWithGoogle(token, rawNonce)
+            } catch (_: GetCredentialCancellationException) {
+                // The user dismissed the account picker.
+            } catch (e: kotlinx.coroutines.CancellationException) {
+                throw e
+            } catch (_: Exception) {
+                error = "Could not continue with Google. Please try again."
+            } finally {
+                busy = false
+            }
         }
     }
 
@@ -256,6 +300,13 @@ fun AuthScreen() {
                         busy = busy,
                         onClick = { submit() },
                     )
+                    if (m != Mode.Reset) {
+                        androidx.compose.material3.OutlinedButton(
+                            onClick = { continueWithGoogle() },
+                            enabled = !busy,
+                            modifier = Modifier.fillMaxWidth(),
+                        ) { Text("Continue with Google") }
+                    }
                     if (m == Mode.SignUp) {
                         Text(
                             "Please confirm your email to finish.",
@@ -328,7 +379,7 @@ fun NewPasswordScreen() {
 
 /** "I'm 18 or older and agree to the Terms of Service and Privacy Policy", with links to the website. */
 @Composable
-private fun TermsCheck(checked: Boolean, onChange: (Boolean) -> Unit) {
+internal fun TermsCheck(checked: Boolean, onChange: (Boolean) -> Unit) {
     val site = com.porch.app.BuildConfig.SITE_URL.trimEnd('/')
     val link = androidx.compose.ui.text.TextLinkStyles(androidx.compose.ui.text.SpanStyle(
         color = MaterialTheme.colorScheme.primary, textDecoration = androidx.compose.ui.text.style.TextDecoration.Underline))

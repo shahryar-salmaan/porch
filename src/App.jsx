@@ -5,7 +5,7 @@ import { AppContext, useLiveVersion, usePresence } from './lib/live.js';
 import { useBrowserNotifications } from './lib/browserNotify.js';
 import { fetchFriendships, friendlyError } from './lib/util.js';
 import { translate, useT } from './lib/i18n.jsx';
-import Auth, { NewPassword } from './components/Auth.jsx';
+import Auth, { FinishGoogleSignup, NewPassword } from './components/Auth.jsx';
 import Header from './components/Header.jsx';
 import Feed from './components/Feed.jsx';
 import Profile from './components/Profile.jsx';
@@ -93,7 +93,7 @@ function Root() {
   if (!session && route.page === 'terms') return <main className="container"><Terms /></main>;
   if (!session && route.page === 'privacy') return <main className="container"><Privacy /></main>;
   if (!session) return <Auth />;
-  return <SignedIn accountId={session.user.id} />;
+  return <SignedIn key={session.user.id} accountId={session.user.id} googleAccount={session.user.app_metadata?.provider === 'google'} />;
 }
 
 function useHashRoute() {
@@ -110,7 +110,7 @@ function useHashRoute() {
   return { page: parts[0] || 'feed', param: parts[1] ? decodeURIComponent(parts[1]) : null };
 }
 
-function SignedIn({ accountId }) {
+function SignedIn({ accountId, googleAccount }) {
   const [profiles, setProfiles] = useState(null); // all of this account's profiles
   const [activeId, setActiveId] = useState(null);
   // Staff role and permissions. Only used to show or hide buttons: the
@@ -160,7 +160,8 @@ function SignedIn({ accountId }) {
       .sort((a, b) => (b.is_main - a.is_main) || a.created_at.localeCompare(b.created_at));
     // Pages you run come after your profiles, so you can switch into them too.
     for (const pa of pages || []) if (pa.page) list.push({ ...pa.page, is_main: false, page_role: pa.role });
-    if (list.length === 0) return setMissing(true);
+    setMissing(list.length === 0);
+    if (list.length === 0) return;
     setProfiles(list);
     const active = list.find((p) => p.id === settings?.active_profile) || list.find((p) => p.is_main) || list[0];
     setActiveId(active.id);
@@ -236,6 +237,9 @@ function SignedIn({ accountId }) {
   );
 
   if (missing) {
+    if (route.page === 'terms') return <main className="container"><Terms /></main>;
+    if (route.page === 'privacy') return <main className="container"><Privacy /></main>;
+    if (googleAccount) return <FinishGoogleSignup onDone={refreshMe} />;
     return (
       <div className="center-page">
         <div className="card narrow">
