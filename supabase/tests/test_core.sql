@@ -1012,4 +1012,22 @@ set role authenticated;
 delete from storage.objects where bucket_id = 'bot-avatars' and name = :'avatar_path';
 reset role;
 select test.ok(not exists(select from storage.objects where bucket_id = 'bot-avatars' and name = :'avatar_path'), 'bot owner may delete the avatar');
+
+\echo 'bot image URLs can actually be saved after uploading'
+select set_config('request.jwt.claim.sub', :'alice', false);
+set role authenticated;
+select 'https://abc.supabase.co/storage/v1/object/public/bot-avatars/' || :'avatar_path' as bot_avatar_url \gset
+select 'https://abc.supabase.co/storage/v1/object/public/bot-avatars/' || :'avatar_bot' || '/22222222-2222-4222-8222-222222222222.jpg' as bot_cover_url \gset
+select public.save_bot_profile_media(:'avatar_bot', 'Image test bot', 'With images', :'bot_avatar_url', :'bot_cover_url');
+select test.ok(exists(select from public.profiles where id = :'avatar_bot' and avatar_url = :'bot_avatar_url' and cover_url = :'bot_cover_url'), 'bot avatar and cover URLs save');
+select public.save_bot_profile_media(:'avatar_bot', 'Image test bot', 'Bio only', null, null);
+select test.ok(exists(select from public.profiles where id = :'avatar_bot' and avatar_url = :'bot_avatar_url' and cover_url = :'bot_cover_url'), 'bio edit preserves both images');
+select test.expect_error(format('select public.save_bot_profile_media(%L,%L,%L,%L,null)', :'avatar_bot', 'Image test bot', 'bad avatar', replace(:'bot_avatar_url', :'avatar_bot', :'p_bob')), 'profiles_avatar_url_check');
+select test.expect_error(format('select public.save_bot_profile_media(%L,%L,%L,null,%L)', :'avatar_bot', 'Image test bot', 'bad cover', 'https://example.org/photo.jpg'), 'profiles_cover_url_check');
+select test.expect_error(format('update public.profiles set avatar_url=%L where id=%L', :'bot_avatar_url', :'p_alice'), 'profiles_avatar_url_check');
+reset role;
+select set_config('request.jwt.claim.sub', :'bob', false);
+set role authenticated;
+select test.expect_error(format('select public.save_bot_profile_media(%L,%L,%L,null,null)', :'avatar_bot', 'Other bot', 'unauthorized'), 'not your bot');
+reset role;
 \echo 'core tests passed'
