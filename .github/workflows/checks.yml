@@ -1,7 +1,7 @@
 name: Porch checks
 on:
   pull_request:
-    branches: [main]
+    branches: [main, codex/privacy-reliability]
   workflow_dispatch:
 permissions:
   contents: read
@@ -15,6 +15,7 @@ jobs:
           node-version: 22
           cache: npm
       - run: npm ci && npm run build
+      - run: node --test supabase/tests/account_help.test.mjs
   database:
     runs-on: ubuntu-latest
     steps:

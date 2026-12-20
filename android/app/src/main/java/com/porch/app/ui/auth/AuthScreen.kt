@@ -29,6 +29,7 @@ import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.rememberCoroutineScope
+import androidx.compose.runtime.remember
 import androidx.compose.runtime.saveable.rememberSaveable
 import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
@@ -60,14 +61,19 @@ private enum class Mode { SignIn, SignUp, Reset }
 /** Sign in, create an account (open to everyone), or get a password-reset email. */
 @Composable
 fun AuthScreen() {
+    var byCode by remember { mutableStateOf(false) }
+    var code by remember { mutableStateOf("") }
+    var replacement by remember { mutableStateOf("") }
+    var confirmation by remember { mutableStateOf("") }
+    fun clearCode() { byCode = false; code = ""; replacement = ""; confirmation = "" }
     var mode by rememberSaveable { mutableStateOf(Mode.SignIn) }
     var email by rememberSaveable { mutableStateOf("") }
-    var password by rememberSaveable { mutableStateOf("") }
+    var password by remember { mutableStateOf("") }
     var name by rememberSaveable { mutableStateOf("") }
     var agreed by rememberSaveable { mutableStateOf(true) }   // starts ticked (owner's choice); unticking blocks sign-up
     var username by rememberSaveable { mutableStateOf("") }
     var usernameState by rememberSaveable { mutableStateOf("") }   // '', checking, ok, taken, bad_username
-    var busy by rememberSaveable { mutableStateOf(false) }
+    var busy by remember { mutableStateOf(false) }
     var error by rememberSaveable { mutableStateOf<String?>(null) }
     var notice by rememberSaveable { mutableStateOf<String?>(null) }
     var triedSubmit by rememberSaveable { mutableStateOf(false) }
@@ -82,7 +88,7 @@ fun AuthScreen() {
         usernameState = runCatching { Repo.usernameStatus(username) }.getOrDefault("")
     }
 
-    fun switchTo(m: Mode) { mode = m; error = null; notice = null; triedSubmit = false }
+    fun switchTo(m: Mode) { clearCode(); mode = m; error = null; notice = null; triedSubmit = false }
 
     val emailOk = Regex("^[^@\\s]+@[^@\\s]+\\.[^@\\s]+$").matches(email.trim())
     val pwProblem = if (mode == Mode.SignUp) passwordProblem(password) else if (password.isEmpty()) "Enter your password." else null
@@ -100,9 +106,28 @@ fun AuthScreen() {
                 pwProblem?.let { error = it; return }
                 if (!agreed) { error = "Please confirm you are 18 or older and agree to the Terms of Service."; return }
             }
-            Mode.Reset -> Unit
+            Mode.Reset -> if (byCode) {
+                if (code.isBlank()) { error = "Enter your recovery code."; return }
+                passwordProblem(replacement)?.let { error = it; return }
+                if (replacement != confirmation) { error = "The passwords don't match."; return }
+            } else Unit
         }
+        if (busy) return
         busy = true
+        if (mode == Mode.Reset && byCode) {
+            scope.launch {
+                try {
+                    Repo.recoverWithCode(email, code, replacement)
+                    password = ""
+                    switchTo(Mode.SignIn)
+                    notice = "Password changed. Sign in with your new password."
+                } catch (e: Exception) {
+                    if (e is kotlinx.coroutines.CancellationException) throw e
+                    error = Errors.message(e) + " Check your email and code. If the code has expired or was already used, request another one."
+                } finally { busy = false }
+            }
+            return
+        }
         scope.launch {
             val r = attempt {
                 when (mode) {
@@ -198,6 +223,22 @@ fun AuthScreen() {
                         shape = androidx.compose.foundation.shape.RoundedCornerShape(14.dp),
                         modifier = Modifier.fillMaxWidth(),
                     )
+                    if (m == Mode.Reset) {
+                        Text("If no email arrives in a few minutes, contact Porch and we'll help you reset it.",
+                            style = MaterialTheme.typography.bodyMedium)
+                        TextButton(enabled = !busy, onClick = {
+                            if (byCode) clearCode() else byCode = true
+                            notice = null; error = null
+                        }) { Text(if (byCode) "Use an email link instead" else "Use a code from Porch") }
+                        if (byCode) {
+                            OutlinedTextField(value = code, onValueChange = { code = it.trim() },
+                                label = { Text("One-time recovery code") }, singleLine = true, enabled = !busy,
+                                keyboardOptions = KeyboardOptions(keyboardType = KeyboardType.Number),
+                                modifier = Modifier.fillMaxWidth())
+                            PasswordField(replacement, { replacement = it }, "New password", isNew = true, imeAction = ImeAction.Next)
+                            PasswordField(confirmation, { confirmation = it }, "Type it again", isNew = true, onDone = { submit() })
+                        }
+                    }
                     if (m != Mode.Reset) {
                         PasswordField(
                             value = password, onValueChange = { password = it },
@@ -211,7 +252,7 @@ fun AuthScreen() {
                     if (error != null) Text(error!!, color = MaterialTheme.colorScheme.error, style = MaterialTheme.typography.bodyMedium)
                     if (notice != null) Text(notice!!, color = MaterialTheme.colorScheme.primary, style = MaterialTheme.typography.bodyMedium)
                     BusyButton(
-                        text = when (m) { Mode.SignIn -> "Sign in"; Mode.SignUp -> "Create account"; Mode.Reset -> "Send reset link" },
+                        text = when (m) { Mode.SignIn -> "Sign in"; Mode.SignUp -> "Create account"; Mode.Reset -> if (byCode) "Save password" else "Send reset link" },
                         busy = busy,
                         onClick = { submit() },
                     )
@@ -252,9 +293,9 @@ fun AuthScreen() {
 /** Shown after opening a password-reset link. */
 @Composable
 fun NewPasswordScreen() {
-    var password by rememberSaveable { mutableStateOf("") }
-    var confirm by rememberSaveable { mutableStateOf("") }
-    var busy by rememberSaveable { mutableStateOf(false) }
+    var password by remember { mutableStateOf("") }
+    var confirm by remember { mutableStateOf("") }
+    var busy by remember { mutableStateOf(false) }
     var error by rememberSaveable { mutableStateOf<String?>(null) }
     val scope = rememberCoroutineScope()
     fun save() {

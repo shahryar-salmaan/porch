@@ -467,6 +467,7 @@ function PersonPanel({ id, onClose }) {
               )}
             </div>
           )}
+          {staff.role === 'owner' && !isSelf && !d.is_bot && !d.is_page && <PasswordHelp key={d.id} profile={d} />}
           {staff.role === 'owner' && !isSelf && <Investigate profile={d} />}
           {posts.length > 0 && (
             <div className="staff-block">
@@ -1059,7 +1060,47 @@ function Audit() {
 
 // Owner only: read a person's chats for an investigation. Every look needs a
 // reason and is written to the audit log (see the Terms of Service).
-function OwnerCheck({ onVerified }) {
+function PasswordHelp({ profile }) {
+  const t = useT();
+  const [stage, setStage] = useState('closed');
+  const [code, setCode] = useState('');
+  const [busy, setBusy] = useState(false);
+  const close = () => { setStage('closed'); setCode(''); };
+  useEffect(() => {
+    if (!code) return;
+    const timer = setTimeout(close, 60000);
+    return () => clearTimeout(timer);
+  }, [code]);
+  async function issue() {
+    const reason = await askText(t('resetReason'), { required: true });
+    if (reason == null) return;
+    if (reason.trim().length < 10 || reason.trim().length > 300) return toast(t('resetReason'), 'error');
+    setBusy(true);
+    try {
+      const { data, error } = await supabase.functions.invoke('account-help', {
+        body: { profile_id: profile.id, reason: reason.trim() },
+      });
+      if (error || !data?.code) throw error;
+      setCode(data.code);
+    } catch { close(); toast(t('resetUnavailable'), 'error'); }
+    finally { setBusy(false); }
+  }
+  if (stage === 'closed') return <button className="btn small" onClick={() => setStage('verify')}>{t('ownerReset')}</button>;
+  return <section className="staff-block">
+    <h4>{t('ownerReset')} · @{profile.username}</h4>
+    {stage === 'verify' ? <OwnerCheck help="resetCheck" onVerified={() => setStage('ready')} />
+      : code ? <div role="dialog" aria-label={t('recoveryCode')}>
+        <p>{t('resetWarning')}</p><h2><code>{code}</code></h2>
+        <button className="btn" onClick={async () => {
+          try { await navigator.clipboard.writeText(code); toast(t('resetCopied')); }
+          catch { toast(t('copyManually'), 'error'); }
+        }}>{t('copy')}</button>
+      </div> : <button className="btn primary" disabled={busy} onClick={issue}>{t('issueCode')}</button>}
+    <button className="btn" disabled={busy} onClick={close}>{t('close')}</button>
+  </section>;
+}
+
+function OwnerCheck({ onVerified, help = 'ownerAuthHelp' }) {
   const t = useT();
   const [factor, setFactor] = useState(null);
   const [code, setCode] = useState('');
@@ -1088,7 +1129,7 @@ function OwnerCheck({ onVerified }) {
     finally { setCode(''); setBusy(false); }
   }
   return <div className="staff-block">
-    <p>{t('ownerAuthHelp')}</p>
+    <p>{t(help)}</p>
     {(factor?.needsSetup || factor?.qr) && <p>{t('ownerSetupInfo')}</p>}
     {!factor?.id ? <button className="btn small" disabled={busy} onClick={() => check(!!factor?.needsSetup)}>
       {t(factor?.needsSetup ? 'ownerSetup' : 'ownerCheck')}

@@ -1,6 +1,10 @@
 package com.porch.app.data
 
 import io.github.jan.supabase.auth.SignOutScope
+import io.github.jan.supabase.auth.Auth
+import io.github.jan.supabase.auth.OtpType
+import io.github.jan.supabase.auth.minimalConfig
+import io.github.jan.supabase.createSupabaseClient
 import io.github.jan.supabase.auth.auth
 import io.github.jan.supabase.auth.providers.builtin.Email
 import io.github.jan.supabase.postgrest.from
@@ -52,7 +56,7 @@ object Repo {
 
     /** Returns true when the account still needs its email confirmed. */
     /** Same as the website's TERMS_VERSION (src/components/Legal.jsx). */
-    const val TERMS_VERSION = "2026-12-18"
+    const val TERMS_VERSION = "2026-12-20"
 
     suspend fun signUp(email: String, password: String, username: String, displayName: String): Boolean {
         sb.auth.signUpWith(Email, redirectUrl = Backend.AUTH_REDIRECT) {
@@ -66,6 +70,22 @@ object Repo {
             }
         }
         return sb.auth.currentSessionOrNull() == null
+    }
+
+    // An OTP is a login credential. Never persist its session or attach it to the main app.
+    suspend fun recoverWithCode(email: String, code: String, password: String) {
+        val temporary = createSupabaseClient(
+            com.porch.app.BuildConfig.SUPABASE_URL,
+            com.porch.app.BuildConfig.SUPABASE_ANON_KEY,
+        ) { install(Auth) { minimalConfig() } }
+        try {
+            temporary.auth.verifyEmailOtp(type = OtpType.Email.RECOVERY, email = email.trim(), token = code.trim())
+            check(temporary.auth.currentSessionOrNull() != null)
+            temporary.auth.updateUser { this.password = password }
+        } finally {
+            runCatching { temporary.auth.signOut(SignOutScope.LOCAL) }
+            temporary.close()
+        }
     }
 
     suspend fun sendPasswordReset(email: String) =

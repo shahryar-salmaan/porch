@@ -1,5 +1,5 @@
 import { useState } from 'react';
-import { supabase, siteUrl } from '../supabase.js';
+import { recoverWithCode, supabase, siteUrl } from '../supabase.js';
 import { APP } from '../config.js';
 import { friendlyError } from '../lib/util.js';
 import { useT } from '../lib/i18n.jsx';
@@ -9,6 +9,11 @@ import { TERMS_VERSION } from './Legal.jsx';
 
 export default function Auth() {
   const t = useT();
+  const [byCode, setByCode] = useState(false);
+  const [code, setCode] = useState('');
+  const [newPassword, setNewPassword] = useState('');
+  const [confirmation, setConfirmation] = useState('');
+  const clearRecovery = () => { setCode(''); setNewPassword(''); setConfirmation(''); };
   const [mode, setMode] = useState('signin'); // signin | signup | reset
   const [form, setForm] = useState({ email: '', password: '', username: '', name: '', terms: true }); // Terms box starts ticked (owner's choice); unticking blocks sign-up
   const [busy, setBusy] = useState(false);
@@ -17,7 +22,7 @@ export default function Auth() {
 
   const set = (k) => (e) => setForm({ ...form, [k]: e.target.value });
   const switchTo = (m) => {
-    setMode(m);
+    clearRecovery(); setByCode(false); setMode(m);
     setError('');
     setNotice('');
   };
@@ -28,7 +33,14 @@ export default function Auth() {
     setError('');
     setNotice('');
     try {
-      if (mode === 'signin') {
+      if (mode === 'reset' && byCode) {
+        if (newPassword.length < 8) return setError(t('pwShort'));
+        if (newPassword !== confirmation) return setError(t('recoveryMismatch'));
+        await recoverWithCode(form.email.trim(), code.trim(), newPassword);
+        switchTo('signin');
+        setForm(old => ({ ...old, password: '' }));
+        setNotice(t('recoveryDone'));
+      } else if (mode === 'signin') {
         const { error: err } = await supabase.auth.signInWithPassword({
           email: form.email.trim(),
           password: form.password,
@@ -62,7 +74,7 @@ export default function Auth() {
         setNotice(t('resetSent'));
       }
     } catch (err) {
-      setError(friendlyError(err));
+      setError(byCode ? t('recoveryFailed') : friendlyError(err));
     } finally {
       setBusy(false);
     }
@@ -108,6 +120,18 @@ export default function Auth() {
           <input type="email" value={form.email} onChange={set('email')} required autoComplete="email" />
         </label>
 
+        {mode === 'reset' && <>
+          <p className="small muted">{t('recoveryHelp')}</p>
+          <button type="button" className="link" disabled={busy} onClick={() => {
+            clearRecovery(); setByCode(!byCode); setError(''); setNotice('');
+          }}>{t(byCode ? 'useEmail' : 'haveCode')}</button>
+          {byCode && <>
+            <label>{t('recoveryCode')}<input autoComplete="one-time-code" inputMode="numeric" required
+              value={code} onChange={e => setCode(e.target.value.trim())} /></label>
+            <label>{t('newPasswordLabel')}<PasswordInput autoComplete="new-password" value={newPassword} onChange={e => setNewPassword(e.target.value)} /></label>
+            <label>{t('repeatNew')}<PasswordInput autoComplete="new-password" value={confirmation} onChange={e => setConfirmation(e.target.value)} /></label>
+          </>}
+        </>}
         {mode !== 'reset' && (
           <label>
             {t('password')}
@@ -141,7 +165,7 @@ export default function Auth() {
         {notice && <p className="notice">{notice}</p>}
 
         <button className="btn primary wide" disabled={busy}>
-          {busy ? t('pleaseWait') : mode === 'signin' ? t('signIn') : mode === 'signup' ? t('createAccount') : t('sendReset')}
+          {busy ? t('pleaseWait') : mode === 'signin' ? t('signIn') : mode === 'signup' ? t('createAccount') : byCode ? t('savePassword') : t('sendReset')}
         </button>
 
         <div className="auth-links">
