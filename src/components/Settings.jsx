@@ -193,7 +193,10 @@ function ReactionsSection() {
 
   return (
     <section className="card form">
-      <h3>{t('rx_title')}</h3>
+      <div className="row wrap">
+        <h3 className="grow">{t('rx_title')}</h3>
+        <button type="button" className="btn small primary" disabled={!changed || busy} onClick={() => save(list)}>{t('save')}</button>
+      </div>
       <p className="muted small">{t('rx_hint')}</p>
       <div className="rx-set" role="list">
         {shown.map((e, i) => (
@@ -218,7 +221,6 @@ function ReactionsSection() {
         <button className="btn small" disabled={!typed.trim()}>{t('rx_add')}</button>
       </form>
       <div className="row">
-        <button type="button" className="btn small primary" disabled={!changed || busy} onClick={() => save(list)}>{t('save')}</button>
         <button type="button" className="btn small" disabled={busy || shown.join() === DEFAULT_SET.join()} onClick={() => save(DEFAULT_SET)}>{t('rx_reset')}</button>
       </div>
     </section>
