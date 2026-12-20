@@ -416,11 +416,11 @@ fun NotificationsScreen(
     onOpenSettings: () -> Unit,
 ) {
     val me = AppState.me ?: return
-    var rows by remember { mutableStateOf<List<NotificationRow>?>(null) }
-    var error by remember { mutableStateOf<String?>(null) }
-    var refreshing by remember { mutableStateOf(false) }
+    var rows by remember(me.id) { mutableStateOf<List<NotificationRow>?>(null) }
+    var error by remember(me.id) { mutableStateOf<String?>(null) }
+    var refreshing by remember(me.id) { mutableStateOf(false) }
     val scope = rememberCoroutineScope()
-    val version by AppState.version.collectAsState()
+    val version by AppState.notificationVersion.collectAsState()
 
     suspend fun load() {
         attempt { Repo.notifications(me.id) }.onSuccess { rows = it; error = null }.onFailure { error = Errors.message(it) }
@@ -431,7 +431,7 @@ fun NotificationsScreen(
             AppState.unreadNotifications.value = 0
         }
     }
-    LaunchedEffect(version) { load() }
+    LaunchedEffect(me.id, version) { load() }
 
     Scaffold(topBar = {
         PorchTopBar(
