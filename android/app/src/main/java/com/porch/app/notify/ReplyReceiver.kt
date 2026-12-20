@@ -5,9 +5,8 @@ import android.content.Context
 import android.content.Intent
 import android.util.Log
 import androidx.core.app.RemoteInput
-import com.porch.app.data.Backend
+import com.porch.app.data.AppState
 import com.porch.app.data.Repo
-import io.github.jan.supabase.auth.auth
 import kotlinx.coroutines.CoroutineScope
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.SupervisorJob
@@ -21,27 +20,27 @@ class ReplyReceiver : BroadcastReceiver() {
         val pending = goAsync()
         CoroutineScope(SupervisorJob() + Dispatchers.IO).launch {
             try {
-                // Make sure the saved sign-in is loaded and fresh (the app may not be open).
-                if (!Backend.ensureSession()) return@launch
-                val me = profileId ?: Repo.accountId()?.let { Repo.myProfiles(it).let { (list, active) -> active ?: list.firstOrNull()?.id } }
-                    ?: return@launch
+                val token = verifiedRecipient(profileId) ?: return@launch
+                val me = token.profileId
                 when (intent.action) {
                     Notifier.ACTION_REPLY -> {
                         val text = RemoteInput.getResultsFromIntent(intent)?.getCharSequence(Notifier.KEY_REPLY)?.toString()?.trim()
                         if (!text.isNullOrEmpty()) {
                             val sent = Repo.sendMessage(chatId, me, text)
+                            if (!AppState.profiles.current(token)) return@launch
                             Repo.markChatRead(chatId, me, sent.id)
-                            Notifier.addOwnReply(context, chatId, text)
+                            Notifier.addOwnReply(context, chatId, text, token)
                         }
                     }
                     Notifier.ACTION_MARK_READ -> {
                         val last = Repo.messages(chatId, limit = 1).lastOrNull()
+                        if (!AppState.profiles.current(token)) return@launch
                         if (last != null) Repo.markChatRead(chatId, me, last.id)
-                        Notifier.clearChat(context, chatId)
+                        AppState.profiles.publish(token) { Notifier.clearChat(context, chatId) }
                     }
                 }
             } catch (t: Throwable) {
-                Log.w("Porch", "notification action failed", t)
+                Log.w("Porch", "notification action failed")
             } finally {
                 pending.finish()
             }

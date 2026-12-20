@@ -82,6 +82,27 @@ object AppState {
     /** Only for screenshot tests: pretend someone is signed in, without a server. */
     fun showForTests(status: AppStatus) { _status.value = status }
 
+    val profiles = ProfileScope()
+    private var reloadVersion = 0L
+
+    private fun invalidateProfile() {
+        ++reloadVersion
+        profiles.activate(null)
+        stopLive()
+        unreadNotifications.value = 0
+        unreadChats.value = 0
+        incomingRequests.value = 0
+        newPosts.value = 0
+        com.porch.app.ui.PendingLink.uri.value = null
+        com.porch.app.ui.chats.ChatCache.clear()
+        com.porch.app.ui.profile.ProfileMemory.clear()
+        com.porch.app.notify.ChatHeadService.stopAll()
+        com.porch.app.FloatingChatActivity.closeForGood()
+        com.porch.app.notify.Notifier.clearProfile(com.porch.app.PorchApp.instance)
+        checkedOnce = false
+        forgetMe()
+    }
+
     private var started = false
     private var liveJob: Job? = null
     private var liveChannel: RealtimeChannel? = null
@@ -105,7 +126,7 @@ object AppState {
                         // Opening Porch (or a chat head) after Android closed it: show your saved
                         // profile at once, then check it with the server in the background.
                         val account = s.session.user?.id
-                        if (me == null && account != null) restore(account)
+                        if (!switching && me == null && account != null) restore(account)
                         if (me?.accountId != account || !checkedOnce) reload()
                     }
                     is SessionStatus.NotAuthenticated -> {
@@ -113,7 +134,7 @@ object AppState {
                         // "nobody" for a moment. Only show sign-in after a real sign-out, or when
                         // there truly is no saved sign-in (this used to flash the login screen).
                         if (s.isSignOut || me == null || !Backend.ensureSession(waitMillis = 3000)) {
-                            stopLive(); forgetMe()
+                            invalidateProfile()
                             _status.value = AppStatus.SignedOut
                         }
                     }
@@ -132,7 +153,10 @@ object AppState {
             if (_status.value != AppStatus.Starting) return@launch
             val signedIn = runCatching { Backend.ensureSession(waitMillis = 0) }.getOrDefault(false)
             if (_status.value != AppStatus.Starting) return@launch
-            if (signedIn) reload() else _status.value = AppStatus.SignedOut
+            if (signedIn) reload() else {
+                invalidateProfile()
+                _status.value = AppStatus.SignedOut
+            }
         }
     }
 
@@ -156,7 +180,7 @@ object AppState {
      * who you are; otherwise reactions and posts would be refused.
      */
     fun recheck() {
-        if (me == null || System.currentTimeMillis() - lastCheck < 20_000) return
+        if (me == null || switching || System.currentTimeMillis() - lastCheck < 2_000) return
         lastCheck = System.currentTimeMillis()
         reload()
     }
@@ -171,8 +195,9 @@ object AppState {
             mePrefs.getString("me", null)?.let { saveJson.decodeFromString(Me.serializer(), it) }
         }.getOrNull() ?: return
         if (saved.accountId != accountId) return   // someone else's: never shown
+        // The last profile is usable offline. Push and reply actions still require public.me().
+        profiles.activate(saved.id)
         _status.value = AppStatus.SignedIn(saved)
-        startLive(saved.id)
     }
 
     private fun saveMe(m: Me) {
@@ -184,10 +209,15 @@ object AppState {
     /** Loads (or reloads) the signed-in person's profiles. */
     fun reload() {
         scope.launch {
+            if (switching) return@launch
+            val version = ++reloadVersion
             // the saved sign-in may still be loading (just back in the app): wait for it first
             val accountId = Repo.accountId()
                 ?: (if (Backend.ensureSession(waitMillis = 3000)) Repo.accountId() else null)
-                ?: run { if (me == null) _status.value = AppStatus.SignedOut; return@launch }
+                ?: run {
+                    if (version == reloadVersion && me == null) _status.value = AppStatus.SignedOut
+                    return@launch
+                }
             val result = attempt {
                 // all three at once (not one after another)
                 kotlinx.coroutines.coroutineScope {
@@ -197,23 +227,26 @@ object AppState {
                     Triple(profiles, activeId, staffQ.await() to banQ.await())
                 }
             }
+            if (version != reloadVersion || Repo.accountId() != accountId) return@launch
             result.onSuccess { (profiles, activeId, extra) ->
                 if (profiles.isEmpty()) {
+                    invalidateProfile()
                     _status.value = AppStatus.NoProfile
                     return@onSuccess
                 }
                 val active = profiles.firstOrNull { it.id == activeId } ?: profiles.first()
                 val me = Me(accountId, profiles, active, extra.first?.role, extra.second, extra.first?.permissions.orEmpty())
-                checkedOnce = true
-                saveMe(me)
                 val before = this@AppState.me
-                val changedProfile = before?.id != me.id
+                val changedProfile = before == null || before.id != me.id || before.accountId != accountId
                 if (changedProfile && before != null && !switching) {
-                    com.porch.app.ui.chats.ChatCache.clear(); bump(); bumpChats()
+                    invalidateProfile(); bump(); bumpChats()
                     toast("Now using ${me.active.displayName}, as on your other device")
                 }
-                switching = false
+                checkedOnce = true
+                saveMe(me)
+                this@AppState.profiles.activate(me.id)
                 _status.value = AppStatus.SignedIn(me)
+                if (changedProfile || liveJob == null) Outbox.flush()
                 if (changedProfile || liveJob == null) startLive(me.id)   // also after a stop (sign-in came back)
                 refreshCounters()
             }.onFailure {
@@ -224,31 +257,47 @@ object AppState {
 
     fun switchProfile(id: String) {
         scope.launch {
-            attempt { Repo.setActiveProfile(id) }
-                .onSuccess { switching = true; com.porch.app.ui.chats.ChatCache.clear(); reload(); bump(); bumpChats() }
-                .onFailure { toast(Errors.message(it)) }
+            if (switching || me == null || me?.id == id) return@launch
+            switching = true
+            invalidateProfile()
+            _status.value = AppStatus.Starting
+            val version = reloadVersion
+            val result = attempt { Repo.setActiveProfile(id) }
+            switching = false
+            if (version != reloadVersion) return@launch
+            result.onFailure { toast(Errors.message(it)) }
+            // A timeout can mean the write succeeded. Always ask the server.
+            reload()
+            bump()
+            bumpChats()
         }
     }
 
     fun refreshCounters() {
-        val id = me?.id ?: return
+        val token = profiles.capture(me?.id) ?: return
         scope.launch {
-            runCatching { unreadNotifications.value = Repo.unreadNotificationCount(id) }
-            runCatching { unreadChats.value = Repo.myChats().sumOf { it.unread }.toInt() }
-            runCatching { incomingRequests.value = Repo.friendLists().count { it.relation == "incoming" } }
+            val notifications = runCatching { Repo.unreadNotificationCount(token.profileId) }.getOrNull()
+            if (!profiles.current(token)) return@launch
+            if (notifications != null) unreadNotifications.value = notifications
+            val chats = runCatching { Repo.myChats().sumOf { it.unread }.toInt() }.getOrNull()
+            if (!profiles.current(token)) return@launch
+            if (chats != null) unreadChats.value = chats
+            val requests = runCatching { Repo.friendLists().count { it.relation == "incoming" } }.getOrNull()
+            if (profiles.current(token) && requests != null) incomingRequests.value = requests
         }
     }
 
     fun signOut(beforeSignOut: suspend () -> Unit = {}) {
         scope.launch {
+            switching = true
+            invalidateProfile()
+            _status.value = AppStatus.Starting
             runCatching { beforeSignOut() }
-            com.porch.app.ui.chats.ChatCache.clear()
-            com.porch.app.ui.profile.ProfileMemory.clear()
             // nothing saved for offline, or waiting to be sent, stays for the next person
             Outbox.clear()
             OfflineStore.clearAll(com.porch.app.PorchApp.instance)
             runCatching { Repo.signOut() }
-            stopLive(); forgetMe()
+            switching = false
             _status.value = AppStatus.SignedOut
         }
     }
@@ -293,11 +342,17 @@ object AppState {
                 // Porch on screen, or chatting in a chat head's window (that counts as using Porch too)
                 val visible = com.porch.app.notify.ChatHeads.appVisible || com.porch.app.notify.ChatHeads.windowVisible
                 if (visible && (!wasVisible || System.currentTimeMillis() >= next || refreshActive)) {
+                    // A switch on another device does not necessarily emit a chat event.
+                    if (runCatching { Repo.activeProfileId() }.getOrNull()?.let { it != profileId } == true) {
+                        reload()
+                        delay(1000)
+                        continue
+                    }
                     refreshActive = false
                     next = System.currentTimeMillis() + 25_000
                     val active = me?.active
                     if (active != null && !active.isPage) runCatching { Repo.savePresence(active) }
-                    runCatching { Repo.activeNow() }.onSuccess { activeNow.value = it }
+                    runCatching { Repo.activeNow() }.onSuccess { if (me?.id == profileId) activeNow.value = it }
                 }
                 wasVisible = visible
                 delay(1_000)

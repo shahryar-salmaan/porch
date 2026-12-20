@@ -10,11 +10,30 @@ import com.google.firebase.messaging.RemoteMessage
 import com.porch.app.BuildConfig
 import com.porch.app.data.AppState
 import com.porch.app.data.Repo
+import com.porch.app.data.ProfileScope
+import kotlinx.coroutines.flow.first
+import kotlinx.coroutines.runBlocking
+import kotlinx.coroutines.withTimeoutOrNull
 import kotlinx.coroutines.CoroutineScope
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.SupervisorJob
 import kotlinx.coroutines.launch
 import kotlinx.coroutines.tasks.await
+
+/** Cold starts and old notification actions must agree with both the phone and public.me(). */
+internal suspend fun verifiedRecipient(recipient: String?): ProfileScope.Token? {
+    if (recipient.isNullOrBlank()) return null
+    return withTimeoutOrNull(5000) {
+        if (!com.porch.app.data.Backend.ensureSession()) return@withTimeoutOrNull null
+        AppState.status.first { it !is com.porch.app.data.AppStatus.Starting }
+        val token = AppState.profiles.capture(recipient) ?: return@withTimeoutOrNull null
+        if (Repo.activeProfileId() != recipient) {
+            AppState.reload()
+            return@withTimeoutOrNull null
+        }
+        token.takeIf { AppState.profiles.current(it) }
+    }
+}
 
 /**
  * Receives push messages from Firebase Cloud Messaging.
@@ -27,19 +46,18 @@ class PushService : FirebaseMessagingService() {
 
     override fun onMessageReceived(message: RemoteMessage) {
         val d = message.data
-        val activeId = com.porch.app.data.AppState.me?.id
-        if (activeId != null && d["recipient_id"] != null && d["recipient_id"] != activeId) return
+        val token = runCatching { runBlocking { verifiedRecipient(d["recipient_id"]) } }.getOrNull() ?: return
         // A new message: any open chat (in the app or a chat head) fetches it now,
         // even if the live connection is a moment behind.
         if (d["type"] == "message") {
             com.porch.app.data.AppState.bumpChats()
             // "Delivered": tell the sender it reached this phone (needs the saved sign-in; quietly skips if not)
             kotlinx.coroutines.CoroutineScope(kotlinx.coroutines.Dispatchers.IO).launch {
-                if (com.porch.app.data.Backend.ensureSession(waitMillis = 3000)) {
+                if (AppState.profiles.current(token)) {
                     com.porch.app.data.Repo.markDelivered()
                     // so the chat (or its chat head) opens with this message already there
                     val chat = d["chat_id"]; val me = d["recipient_id"]
-                    if (chat != null && me != null && d["event"] != "1") runCatching {
+                    if (chat != null && me != null && d["event"] != "1" && AppState.profiles.current(token)) runCatching {
                         com.porch.app.ui.chats.ChatCache.catchUp(applicationContext, me, chat)
                     }
                 }
@@ -50,13 +68,13 @@ class PushService : FirebaseMessagingService() {
                 val chatId = d["chat_id"] ?: return
                 // The floating chat head first (if turned on; not for the grey event lines), so the
                 // notification knows whether it still needs its own pop-up banner.
-                val head = d["event"] != "1" && ChatHeads.show(
+                val head = d["event"] != "1" && AppState.profiles.current(token) && ChatHeads.show(
+                    token,
                     applicationContext,
                     chatId = chatId,
                     title = if (d["chat_kind"] == "group") d["chat_name"] ?: "Group" else d["sender_name"] ?: "Someone",
                     avatarUrl = if (d["chat_kind"] == "group") d["chat_avatar"]?.takeIf { it.isNotBlank() } else d["sender_avatar"],
                     preview = headPreview(d),
-                    personId = if (d["chat_kind"] == "group") null else d["sender_id"],
                 )
                 Notifier.showMessage(
                     applicationContext,
@@ -68,7 +86,7 @@ class PushService : FirebaseMessagingService() {
                     senderName = d["sender_name"] ?: "Someone",
                     senderAvatar = d["sender_avatar"],
                     body = d["body"] ?: "",
-                    myProfileId = d["recipient_id"],
+                    token = token,
                     headShown = if (d["event"] == "1") null else head,
                 )
             }
@@ -76,6 +94,7 @@ class PushService : FirebaseMessagingService() {
                 val kind = d["kind"] ?: ""
                 Notifier.showGeneral(
                     applicationContext,
+                    token = token,
                     key = d["notification_id"] ?: message.messageId ?: return,
                     channel = if (kind == "verified" || kind == "verify_declined" || kind == "page_admin") Notifier.CH_ACCOUNT else Notifier.CH_SOCIAL,
                     title = d["title"] ?: "Porch",
