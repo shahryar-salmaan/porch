@@ -663,7 +663,7 @@ select.audience { appearance: none; -webkit-appearance: none; font: inherit; fon
 /* Blue verified badge (filled, white check) and icon rows */
 .tick { background: none !important; width: auto; height: auto; margin: 0 1px 0 3px; vertical-align: -3px; }
 .tick svg { fill: #1d9bf0; color: #fff; }
-.tick.official svg { fill: #b08a1e; }
+.tick.official svg { fill: #D4AF37; }
 .badge-icons { display: inline-flex; gap: 3px; vertical-align: -2px; color: var(--muted); }
 .badge-chip .icon { vertical-align: -3px; }
 .about-row { align-items: center; }
