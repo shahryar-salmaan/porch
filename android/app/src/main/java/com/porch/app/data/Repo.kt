@@ -1006,6 +1006,9 @@ object Repo {
         db.from("notes").delete { filter { eq("profile_id", me) } }
     }
 
+    suspend fun canReach(viewer: String, other: String): Boolean =
+        db.rpc("can_reach", buildJsonObject { put("a", viewer); put("b", other) }).decodeAs<Boolean>()
+
     suspend fun startDirectChat(other: String): String = rpcText("start_direct_chat", buildJsonObject { put("p_other", other) })
 
     suspend fun createGroupChat(name: String, members: List<String>): String =
