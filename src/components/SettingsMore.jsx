@@ -1,6 +1,6 @@
 import { useCallback, useEffect, useState } from 'react';
 import { Icon } from './Icons.jsx';
-import { friendlyError } from '../lib/util.js';
+import { friendlyError, shrinkImage } from '../lib/util.js';
 import { supabase } from '../supabase.js';
 import { useApp } from '../lib/live.js';
 import { useT } from '../lib/i18n.jsx';
@@ -325,8 +325,17 @@ export function DeveloperSection() {
     if (!editing || !editing.name.trim() || savingBot) return;
     setSavingBot(true);
     try {
+      let avatarUrl = null;
+      if (editing.avatarFile) {
+        const photo = await shrinkImage(editing.avatarFile, 512, 0.82, true);
+        const bucket = supabase.storage.from('bot-avatars');
+        const path = `${editing.id}/${crypto.randomUUID()}.jpg`;
+        const { error } = await bucket.upload(path, photo, { contentType: 'image/jpeg', upsert: false });
+        if (error) throw error;
+        avatarUrl = bucket.getPublicUrl(path).data.publicUrl;
+      }
       const { error } = await supabase.rpc('update_bot', {
-        p_bot: editing.id, p_display_name: editing.name.trim(), p_bio: editing.bio, p_avatar_url: null,
+        p_bot: editing.id, p_display_name: editing.name.trim(), p_bio: editing.bio, p_avatar_url: avatarUrl,
       });
       if (error) throw error;
       setEditing(null);
@@ -387,6 +396,10 @@ export function DeveloperSection() {
                     <label>{t('bio')}
                       <textarea value={editing.bio} maxLength={160} disabled={savingBot}
                         onChange={(e) => setEditing({ ...editing, bio: e.target.value })} />
+                    </label>
+                    <label>{t('profilePhoto')}
+                      <input type="file" accept="image/jpeg,image/png,image/webp" disabled={savingBot}
+                        onChange={(e) => setEditing({ ...editing, avatarFile: e.target.files?.[0] || null })} />
                     </label>
                     <div className="row wrap">
                       <button type="submit" className="btn small primary" disabled={savingBot || !editing.name.trim()}>{t('save')}</button>
