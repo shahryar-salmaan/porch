@@ -501,16 +501,17 @@ class ChatHeadService : Service() {
     }
 
     /**
-     * The preview's look, like Messenger: a white bubble with dark text, whatever the phone's
-     * theme, at most about half the screen wide (longer messages wrap onto a second and third
-     * line), with a small tail toward the head.
+     * A themed bubble that hugs short text and caps long messages at about half the
+     * screen width, with a small tail toward the head.
      */
     private inner class PreviewBubble(val chatId: String, val onRight: Boolean, val maxWidth: Int) {
         var params: WindowManager.LayoutParams? = null
         private val tail = dp(7)
+        private val dark = (resources.configuration.uiMode and android.content.res.Configuration.UI_MODE_NIGHT_MASK) ==
+            android.content.res.Configuration.UI_MODE_NIGHT_YES
         private val body = TextView(this@ChatHeadService).apply {
             textSize = 15f
-            setTextColor(Color.rgb(20, 20, 20))
+            setTextColor(if (dark) Color.rgb(237, 243, 255) else Color.rgb(27, 41, 64))
             maxLines = 3
             ellipsize = android.text.TextUtils.TruncateAt.END
             setLineSpacing(0f, 1.1f)
@@ -521,10 +522,15 @@ class ChatHeadService : Service() {
         val view = android.widget.LinearLayout(this@ChatHeadService).apply {
             orientation = android.widget.LinearLayout.VERTICAL
             setPadding(dp(14) + if (onRight) 0 else tail, dp(10), dp(14) + if (onRight) tail else 0, dp(11))
-            background = TailBubble(Color.WHITE, dp(20).toFloat(), tail.toFloat(), onRight, Color.argb(18, 0, 0, 0))
+            val fill = if (dark) Color.rgb(31, 44, 66) else Color.rgb(239, 246, 255)
+            val outline = if (dark) Color.rgb(86, 111, 147) else Color.rgb(170, 193, 223)
+            background = TailBubble(fill, dp(20).toFloat(), tail.toFloat(), onRight, outline)
             elevation = dp(10).toFloat()
             outlineProvider = android.view.ViewOutlineProvider.BACKGROUND
-            addView(body)
+            addView(body, android.widget.LinearLayout.LayoutParams(
+                android.widget.LinearLayout.LayoutParams.WRAP_CONTENT,
+                android.widget.LinearLayout.LayoutParams.WRAP_CONTENT,
+            ))
         }
         fun set(title: String?, text: String) {
             body.text = text
