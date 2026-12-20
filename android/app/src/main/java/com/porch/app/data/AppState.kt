@@ -69,6 +69,7 @@ object AppState {
     val version: StateFlow<Int> = _version.asStateFlow()
     private val _notificationVersion = MutableStateFlow(0)
     val notificationVersion: StateFlow<Int> = _notificationVersion.asStateFlow()
+    internal val notificationCache = NotificationCache()
     /** Goes up only when someone writes a new post (for the feed's "New posts" pill). */
     val newPosts = MutableStateFlow(0)
     /** profile id -> status ("online", "away", "dnd", "playing") for people active in the last minute. */
@@ -81,8 +82,17 @@ object AppState {
 
     val me: Me? get() = (status.value as? AppStatus.SignedIn)?.me
 
+    private fun publishStatus(status: AppStatus) {
+        if (status is AppStatus.SignedIn) {
+            notificationCache.activate(status.me.accountId, status.me.id)
+        } else {
+            notificationCache.clear()
+        }
+        _status.value = status
+    }
+
     /** Only for screenshot tests: pretend someone is signed in, without a server. */
-    fun showForTests(status: AppStatus) { _status.value = status }
+    fun showForTests(status: AppStatus) { publishStatus(status) }
 
     private var started = false
     private var liveJob: Job? = null
@@ -92,7 +102,7 @@ object AppState {
         if (started) return
         started = true
         if (!Backend.isConfigured) {
-            _status.value = AppStatus.NotConfigured
+            publishStatus(AppStatus.NotConfigured)
             return
         }
         // Signed out (on purpose or not): chat heads go away; a head that can't open a chat
@@ -107,6 +117,7 @@ object AppState {
                         // Opening Porch (or a chat head) after Android closed it: show your saved
                         // profile at once, then check it with the server in the background.
                         val account = s.session.user?.id
+                        if (me?.accountId != account) notificationCache.clear()
                         if (me == null && account != null) restore(account)
                         if (me?.accountId != account || !checkedOnce) reload()
                     }
@@ -116,12 +127,12 @@ object AppState {
                         // there truly is no saved sign-in (this used to flash the login screen).
                         if (s.isSignOut || me == null || !Backend.ensureSession(waitMillis = 3000)) {
                             stopLive(); forgetMe()
-                            _status.value = AppStatus.SignedOut
+                            publishStatus(AppStatus.SignedOut)
                         }
                     }
                     is SessionStatus.RefreshFailure -> {
                         // No connection while refreshing: keep showing what we have.
-                        if (me == null) _status.value = AppStatus.LoadFailed("No internet connection. Check your connection and try again.")
+                        if (me == null) publishStatus(AppStatus.LoadFailed("No internet connection. Check your connection and try again."))
                     }
                     SessionStatus.Initializing -> Unit
                 }
@@ -134,7 +145,7 @@ object AppState {
             if (_status.value != AppStatus.Starting) return@launch
             val signedIn = runCatching { Backend.ensureSession(waitMillis = 0) }.getOrDefault(false)
             if (_status.value != AppStatus.Starting) return@launch
-            if (signedIn) reload() else _status.value = AppStatus.SignedOut
+            if (signedIn) reload() else publishStatus(AppStatus.SignedOut)
         }
     }
 
@@ -173,7 +184,7 @@ object AppState {
             mePrefs.getString("me", null)?.let { saveJson.decodeFromString(Me.serializer(), it) }
         }.getOrNull() ?: return
         if (saved.accountId != accountId) return   // someone else's: never shown
-        _status.value = AppStatus.SignedIn(saved)
+        publishStatus(AppStatus.SignedIn(saved))
         startLive(saved.id)
     }
 
@@ -189,7 +200,7 @@ object AppState {
             // the saved sign-in may still be loading (just back in the app): wait for it first
             val accountId = Repo.accountId()
                 ?: (if (Backend.ensureSession(waitMillis = 3000)) Repo.accountId() else null)
-                ?: run { if (me == null) _status.value = AppStatus.SignedOut; return@launch }
+                ?: run { if (me == null) publishStatus(AppStatus.SignedOut); return@launch }
             val result = attempt {
                 // all three at once (not one after another)
                 kotlinx.coroutines.coroutineScope {
@@ -201,7 +212,7 @@ object AppState {
             }
             result.onSuccess { (profiles, activeId, extra) ->
                 if (profiles.isEmpty()) {
-                    _status.value = AppStatus.NoProfile
+                    publishStatus(AppStatus.NoProfile)
                     return@onSuccess
                 }
                 val active = profiles.firstOrNull { it.id == activeId } ?: profiles.first()
@@ -215,11 +226,11 @@ object AppState {
                     toast("Now using ${me.active.displayName}, as on your other device")
                 }
                 switching = false
-                _status.value = AppStatus.SignedIn(me)
+                publishStatus(AppStatus.SignedIn(me))
                 if (changedProfile || liveJob == null) startLive(me.id)   // also after a stop (sign-in came back)
                 refreshCounters()
             }.onFailure {
-                if (me == null) _status.value = AppStatus.LoadFailed(Errors.message(it))
+                if (me == null) publishStatus(AppStatus.LoadFailed(Errors.message(it)))
             }
         }
     }
@@ -243,6 +254,7 @@ object AppState {
 
     fun signOut(beforeSignOut: suspend () -> Unit = {}) {
         scope.launch {
+            notificationCache.clear()
             runCatching { beforeSignOut() }
             com.porch.app.ui.chats.ChatCache.clear()
             com.porch.app.ui.profile.ProfileMemory.clear()
@@ -251,7 +263,7 @@ object AppState {
             OfflineStore.clearAll(com.porch.app.PorchApp.instance)
             runCatching { Repo.signOut() }
             stopLive(); forgetMe()
-            _status.value = AppStatus.SignedOut
+            publishStatus(AppStatus.SignedOut)
         }
     }
 
