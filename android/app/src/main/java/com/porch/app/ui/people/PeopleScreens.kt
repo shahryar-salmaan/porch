@@ -111,7 +111,9 @@ import com.porch.app.ui.components.SectionTitle
 import com.porch.app.ui.components.SmallLoading
 import com.porch.app.ui.components.timeAgo
 import com.porch.app.ui.theme.Space
+import kotlinx.coroutines.currentCoroutineContext
 import kotlinx.coroutines.delay
+import kotlinx.coroutines.ensureActive
 import kotlinx.coroutines.launch
 import kotlinx.serialization.json.booleanOrNull
 import kotlinx.serialization.json.contentOrNull
@@ -415,23 +417,40 @@ fun NotificationsScreen(
     onOpenFriends: () -> Unit,
     onOpenSettings: () -> Unit,
 ) {
-    val me = AppState.me ?: return
-    var rows by remember(me.id) { mutableStateOf<List<NotificationRow>?>(null) }
-    var error by remember(me.id) { mutableStateOf<String?>(null) }
-    var refreshing by remember(me.id) { mutableStateOf(false) }
+    val cache = AppState.notificationCache
+    val activeSession by cache.session.collectAsState()
+    val session = activeSession ?: return
+    val profileId = session.profileId
+    var rows by remember(session) { mutableStateOf(cache.rows(session)) }
+    var error by remember(session) { mutableStateOf<String?>(null) }
+    var refreshing by remember(session) { mutableStateOf(false) }
     val scope = rememberCoroutineScope()
     val version by AppState.notificationVersion.collectAsState()
 
-    suspend fun load() {
-        attempt { Repo.notifications(me.id) }.onSuccess { rows = it; error = null }.onFailure { error = Errors.message(it) }
+    suspend fun load(manual: Boolean = false) {
+        val request = cache.begin(session) ?: return
+        if (manual) refreshing = true
+        val result = attempt { Repo.notifications(profileId) }
+        currentCoroutineContext().ensureActive()
+        if (!cache.complete(request, result)) return
         refreshing = false
-        // Seeing the list marks everything as read.
-        if (rows.orEmpty().any { !it.read }) {
-            attempt { Repo.markNotificationsRead(me.id) }
-            AppState.unreadNotifications.value = 0
+        val loaded = result.getOrElse {
+            val message = Errors.message(it)
+            error = message
+            if (rows != null) AppState.toast(message)
+            return
+        }
+        rows = loaded
+        error = null
+
+        // Only mark notifications from a successful load. Keep the current
+        // grouping while showing their updated read status on the next visit.
+        if (loaded.any { !it.read }) {
+            val marked = attempt { Repo.markNotificationsRead(profileId) }
+            if (marked.isSuccess && cache.markRead(request)) AppState.unreadNotifications.value = 0
         }
     }
-    LaunchedEffect(me.id, version) { load() }
+    LaunchedEffect(session, version) { load() }
 
     Scaffold(topBar = {
         PorchTopBar(
@@ -439,12 +458,22 @@ fun NotificationsScreen(
             navigationIcon = { com.porch.app.ui.components.BackButton(onBack) },
             actions = {
                 if (!rows.isNullOrEmpty()) TextButton(onClick = {
-                    scope.launch { attempt { Repo.clearNotifications(me.id) }.onSuccess { rows = emptyList() }.onFailure { AppState.toast(Errors.message(it)) } }
+                    scope.launch {
+                        if (!cache.isActive(session)) return@launch
+                        attempt { Repo.clearNotifications(profileId) }
+                            .onSuccess {
+                                if (cache.update(session) { emptyList() }) {
+                                    rows = emptyList()
+                                    refreshing = false
+                                }
+                            }
+                            .onFailure { if (cache.isActive(session)) AppState.toast(Errors.message(it)) }
+                    }
                 }) { Text("Clear all") }
             },
         )
     }) { pad ->
-        PullToRefreshBox(isRefreshing = refreshing, onRefresh = { refreshing = true; scope.launch { load() } }, modifier = Modifier.padding(pad).fillMaxSize()) {
+        PullToRefreshBox(isRefreshing = refreshing, onRefresh = { scope.launch { load(manual = true) } }, modifier = Modifier.padding(pad).fillMaxSize()) {
             when {
                 error != null && rows == null -> ErrorState(error!!) { scope.launch { load() } }
                 rows == null -> Column { repeat(6) { NotificationSkeleton() } }
@@ -472,18 +501,31 @@ fun NotificationsScreen(
                                 onOpenActor = { n.actor?.let { onOpenProfile(it.username) } },
                                 onTag = { keep ->
                                     scope.launch {
+                                        if (!cache.isActive(session)) return@launch
                                         attempt {
                                             Repo.respondTag(n.postId!!, keep)
                                             if (!keep) Repo.deleteNotification(n.id)
-                                        }.onSuccess { AppState.toast(if (keep) "It now shows on your profile" else "Tag removed"); load() }
-                                            .onFailure { AppState.toast(Errors.message(it)) }
+                                        }
+                                            .onSuccess {
+                                                if (cache.isActive(session)) {
+                                                    AppState.toast(if (keep) "It now shows on your profile" else "Tag removed")
+                                                    load()
+                                                }
+                                            }
+                                            .onFailure { if (cache.isActive(session)) AppState.toast(Errors.message(it)) }
                                     }
                                 },
                                 onFollowRequest = { accept ->
                                     scope.launch {
-                                        attempt { Repo.respondFollowRequest(me.id, n.actor!!.id, accept) }
-                                            .onSuccess { rows = rows?.filter { it.id != n.id } }
-                                            .onFailure { AppState.toast(Errors.message(it)) }
+                                        if (!cache.isActive(session)) return@launch
+                                        attempt { Repo.respondFollowRequest(profileId, n.actor!!.id, accept) }
+                                            .onSuccess {
+                                                if (cache.update(session) { list -> list.filter { it.id != n.id } }) {
+                                                    rows = rows?.filter { it.id != n.id }
+                                                    refreshing = false
+                                                }
+                                            }
+                                            .onFailure { if (cache.isActive(session)) AppState.toast(Errors.message(it)) }
                                     }
                                 },
                             )
