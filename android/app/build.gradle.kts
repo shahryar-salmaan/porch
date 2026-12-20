@@ -57,6 +57,7 @@ android {
 
         buildConfigField("String", "SUPABASE_URL", quoted(setting("SUPABASE_URL", "VITE_SUPABASE_URL")))
         buildConfigField("String", "SUPABASE_ANON_KEY", quoted(setting("SUPABASE_ANON_KEY", "VITE_SUPABASE_ANON_KEY")))
+        buildConfigField("String", "GOOGLE_WEB_CLIENT_ID", quoted(setting("GOOGLE_WEB_CLIENT_ID")))
         buildConfigField("String", "SITE_URL", quoted(setting("SITE_URL", "VITE_SITE_URL", default = "https://porch-alpha.vercel.app")))
         buildConfigField("String", "UPDATE_MANIFEST_URL", quoted(setting("UPDATE_MANIFEST_URL")))
         buildConfigField("boolean", "ACTIVITY_SHARING", activitySharing.toString())
@@ -157,6 +158,9 @@ dependencies {
     implementation(libs.androidx.work)
     implementation(libs.androidx.datastore)
     implementation(libs.androidx.splashscreen)
+    implementation("androidx.credentials:credentials:1.5.0")
+    implementation("androidx.credentials:credentials-play-services-auth:1.5.0")
+    implementation("com.google.android.libraries.identity.googleid:googleid:1.2.1")
 
     implementation(platform(libs.compose.bom))
     implementation(libs.compose.ui)

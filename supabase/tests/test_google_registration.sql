@@ -1,0 +1,40 @@
+-- Run after test_core.sql, which creates the assertion functions.
+begin;
+
+select test.ok(public.porch_require_google_signup('{"user":{"app_metadata":{"provider":"google"}}}') = '{}'::jsonb,
+  'Google can create an account');
+select test.ok(public.porch_require_google_signup('{"user":{"app_metadata":{"provider":"email"},"user_metadata":{"provider":"google"}}}') #>> '{error,http_code}' = '403',
+  'public password signup cannot spoof the provider');
+select test.ok(public.porch_require_google_signup('{}') #>> '{error,http_code}' = '403',
+  'missing provider is rejected');
+select test.ok(not has_function_privilege('authenticated', 'public.porch_require_google_signup(jsonb)', 'execute'),
+  'clients cannot run the Auth hook');
+
+insert into auth.users (email, raw_app_meta_data, email_confirmed_at)
+values ('google-registration@example.test', '{"provider":"google"}', now())
+returning id as google_account \gset
+
+select test.ok(not exists (select 1 from public.profile_owners where owner_id = :'google_account'),
+  'Google account starts with no Porch profile');
+
+select set_config('request.jwt.claim.sub', :'google_account', true);
+set local role authenticated;
+select test.expect_error($$select public.finish_google_signup('google_test', 'Google Tester', false, '2026-12-20')$$,
+  'terms_required');
+select test.expect_error($$select public.finish_google_signup('google_test', 'Google Tester', true, 'older')$$,
+  'terms_required');
+select test.expect_error($$select public.create_profile('google_alt', 'Alternate')$$, 'profile_setup_required');
+select test.expect_error($$select public.create_page('google_page', 'Page', '')$$, 'profile_setup_required');
+select test.expect_error($$select public.finish_google_signup('alice', 'Google Tester', true, '2026-12-20')$$,
+  'username_taken');
+select public.finish_google_signup('google_test', 'Google Tester', true, '2026-12-20') as google_profile \gset
+select test.ok(public.me() = :'google_profile', 'first profile is active');
+select test.ok(public.finish_google_signup('google_retry', 'Retry', true, '2026-12-20') = :'google_profile',
+  'retry returns the same main profile');
+reset role;
+
+select test.ok((select raw_app_meta_data ->> 'porch_terms_version' from auth.users where id = :'google_account') = '2026-12-20',
+  'agreement version is recorded in trusted metadata');
+select test.ok((select count(*) from public.profile_owners where owner_id = :'google_account') = 1,
+  'exactly one profile is created');
+rollback;

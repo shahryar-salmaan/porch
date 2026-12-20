@@ -111,6 +111,7 @@ import com.porch.app.data.attempt
 import com.porch.app.notify.Notifier
 import com.porch.app.notify.PushTokens
 import com.porch.app.ui.auth.AuthScreen
+import com.porch.app.ui.auth.TermsCheck
 import com.porch.app.ui.auth.NewPasswordScreen
 import com.porch.app.ui.chats.ChatScreen
 import com.porch.app.ui.chats.ChatsScreen
@@ -184,6 +185,8 @@ fun PorchRoot() {
 /** Signed in, but the account has no profile yet (rare: e.g. its profile was deleted). */
 @Composable
 private fun FirstProfileScreen() {
+    val googleAccount = Repo.isGoogleAccount()
+    var agreed by remember { mutableStateOf(false) }
     var name by remember { mutableStateOf("") }
     var username by remember { mutableStateOf("") }
     var busy by remember { mutableStateOf(false) }
@@ -191,14 +194,18 @@ private fun FirstProfileScreen() {
     val scope = rememberCoroutineScope()
     Column(Modifier.fillMaxSize().safeDrawingPadding().imePadding().padding(Space.xl), verticalArrangement = Arrangement.spacedBy(Space.md, Alignment.CenterVertically)) {
         Text("Make your profile", style = MaterialTheme.typography.headlineSmall)
-        OutlinedTextField(name, { name = it.take(50) }, label = { Text("Your name") }, singleLine = true)
+        OutlinedTextField(name, { name = it.take(if (googleAccount) 40 else 50) }, label = { Text("Your name") }, singleLine = true)
         OutlinedTextField(username, { username = cleanUsername(it) }, label = { Text("Username") }, prefix = { Text("@") }, singleLine = true,
             isError = username.isNotEmpty() && !validUsername(username))
         error?.let { Text(it, color = MaterialTheme.colorScheme.error) }
-        BusyButton("Continue", busy, enabled = name.isNotBlank() && validUsername(username), onClick = {
+        if (googleAccount) TermsCheck(agreed) { agreed = it }
+        BusyButton("Continue", busy, enabled = name.isNotBlank() && validUsername(username) && (!googleAccount || agreed), onClick = {
             busy = true
             scope.launch {
-                attempt { Repo.createProfile(username, name.trim()) }.onSuccess { AppState.reload() }.onFailure { error = Errors.message(it) }
+                attempt {
+                    if (googleAccount) Repo.finishGoogleSignup(username, name.trim(), agreed)
+                    else Repo.createProfile(username, name.trim())
+                }.onSuccess { AppState.reload() }.onFailure { error = Errors.message(it) }
                 busy = false
             }
         })

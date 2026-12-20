@@ -39,6 +39,7 @@ jobs:
     env:
       SUPABASE_URL: ${{ secrets.VITE_SUPABASE_URL }}
       SUPABASE_ANON_KEY: ${{ secrets.VITE_SUPABASE_ANON_KEY }}
+      GOOGLE_WEB_CLIENT_ID: ${{ vars.GOOGLE_WEB_CLIENT_ID }}
       SITE_URL: ${{ secrets.VITE_SITE_URL }}
       RELEASES_REPO: ${{ secrets.RELEASES_REPO }}
     steps:

@@ -113,6 +113,7 @@ export function Privacy({ signedIn }) {
       <ul>
         <RecoveryText name="resetPrivacy" />
         <li><strong>Account:</strong> your email address, password (stored scrambled, we can't read it), and your date of agreeing to the terms.</li>
+        <li><strong>Google sign-in:</strong> Google shares your account ID, email address, and basic profile information with our sign-in service. You choose your public Porch name and username during setup.</li>
         <li><strong>Profile:</strong> name, @username, photo, cover, bio, and any details you add (school, work, city…).</li>
         <li>When two people follow each other, they become friends. Unfollowing ends that friendship. We remember unfollows to keep those people out of your For You feed until you follow again.</li>
         <li><strong>What you share:</strong> posts, comments, reactions, stories, chats, photos and voice messages.</li>
