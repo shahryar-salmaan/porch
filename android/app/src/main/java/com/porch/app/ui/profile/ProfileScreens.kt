@@ -233,11 +233,11 @@ internal fun ProfileHeader(
                 }
             }
             ProfileBadges(p.id)
-            p.createdAt?.let {
+            p.createdAt?.let { dateText(it).ifBlank { it.take(10) } }?.takeIf { it.isNotBlank() }?.let {
                 Row(verticalAlignment = Alignment.CenterVertically, modifier = Modifier.padding(bottom = Space.md)) {
                     Icon(Icons.Outlined.CalendarMonth, null, Modifier.size(15.dp), tint = MaterialTheme.colorScheme.onSurfaceVariant)
                     Spacer(Modifier.width(6.dp))
-                    Text("Joined ${dateText(it)}", style = MaterialTheme.typography.bodySmall, color = MaterialTheme.colorScheme.onSurfaceVariant)
+                    Text("Joined $it", style = MaterialTheme.typography.bodySmall, color = MaterialTheme.colorScheme.onSurfaceVariant)
                 }
             }
             actions()
@@ -253,7 +253,7 @@ private fun ProfileBadges(profileId: String) {
     LaunchedEffect(profileId) { runCatching { com.porch.app.data.Repo.profileBadges(profileId) }.onSuccess { badges = it } }
     if (badges.isEmpty()) return
     androidx.compose.foundation.layout.FlowRow(
-        horizontalArrangement = Arrangement.spacedBy(6.dp), verticalArrangement = Arrangement.spacedBy(6.dp),
+        horizontalArrangement = Arrangement.spacedBy(6.dp), verticalArrangement = Arrangement.spacedBy(2.dp),
         modifier = Modifier.padding(bottom = Space.sm),
     ) {
         badges.forEach { b ->
@@ -353,7 +353,7 @@ fun ProfileScreen(
                     if (p.id != me.id) {
                         val f = async { runCatching { Repo.friendState(p.id) }.getOrNull() }
                         val fol = async { runCatching { Repo.isFollowing(me.id, p.id) }.getOrNull() }
-                        val see = async { runCatching { Repo.canSeePrivate(me.id, p.id) }.getOrDefault(true) }
+                        val see = async { runCatching { Repo.canSeePrivate(me.id, p.id) }.getOrDefault(!p.isPrivate) }
                         val bl = async { runCatching { Repo.isBlocked(me.id, p.id) }.getOrNull() }
                         val mu = async { runCatching { Repo.mutualConnections(p.id) }.getOrDefault(emptyList()) }
                         c.await()?.let { counts = it }
@@ -372,7 +372,7 @@ fun ProfileScreen(
             }
             .onFailure { error = Errors.message(it) }
     }
-    LaunchedEffect(username, version) { load() }
+    LaunchedEffect(username, version, staffTools) { if (!staffTools) load() }
 
     fun act(block: suspend () -> Unit) {
         if (busy) return

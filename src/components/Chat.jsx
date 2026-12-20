@@ -698,7 +698,7 @@ export function ChatView({ chatId }) {
                 m={m}
                 fromMe={fromMe}
                 sender={sender}
-                showSender={chat.kind === 'group' && !fromMe && firstOfRun}
+                showSender={chat.kind === 'group' && !fromMe && prev?.sender_id !== m.sender_id}
                 showAvatar={!fromMe && lastOfRun}
                 replied={m.reply_to ? byId[m.reply_to] : null}
                 repliedSender={m.reply_to ? memberById[byId[m.reply_to]?.sender_id]?.profile : null}

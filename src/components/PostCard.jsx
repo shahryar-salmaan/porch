@@ -269,7 +269,7 @@ export default function PostCard({ post, badges, onChanged, startOpen = false, r
                 <button className="btn small ghost" onClick={() => setEditText(null)}>{t('cancel')}</button>
               </div>
             </div>
-          ) : (edited ?? post.body) && <PostBody text={edited ?? post.body} />}
+          ) : (edited ?? post.body) && <PostBody text={edited ?? post.body} plain={!post.image_url && !post.quote_of} />}
           {post.image_url && (
             // double-tap (or double-click) a photo to love it, like the app
             <div className="post-img-wrap" onPointerUp={photoTap}>
@@ -732,11 +732,11 @@ function CommentRow({ c, isReply, badges, reactions, canDelete, onReact, onReply
 
 // Long posts are cut short with "Show more", like Facebook.
 const SHORT = 420;
-function PostBody({ text }) {
+function PostBody({ text, plain }) {
   const t = useT();
   const [full, setFull] = useState(false);
   const long = text.length > SHORT + 80 || text.split('\n').length > 9;
-  if (!long || full) return <p className="post-body"><MentionText text={text} /></p>;
+  if (!long || full) return <p className={plain && text.length <= 140 ? 'post-body short-text' : 'post-body'}><MentionText text={text} /></p>;
   const cut = text.split('\n').slice(0, 8).join('\n').slice(0, SHORT).replace(/\s+\S*$/, '');
   return (
     <p className="post-body">

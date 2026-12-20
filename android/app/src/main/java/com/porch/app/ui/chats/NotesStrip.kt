@@ -203,6 +203,11 @@ private fun FriendNoteDialog(me: Profile, note: Note, onOpenChat: (String) -> Un
         text = {
             Column(horizontalAlignment = Alignment.CenterHorizontally) {
                 Text(note.body, style = MaterialTheme.typography.titleMedium, textAlign = TextAlign.Center)
+                androidx.compose.foundation.layout.Row {
+                    listOf("❤️", "😂", "😮", "👏", "🔥").forEach { emoji ->
+                        TextButton(enabled = !busy, onClick = { open(NoteReply.write(note.body, emoji)) }) { Text(emoji) }
+                    }
+                }
                 Spacer(Modifier.height(Space.md))
                 OutlinedTextField(reply, { reply = it.take(500) }, singleLine = true, placeholder = { Text("Reply to the note…") },
                     modifier = Modifier.fillMaxWidth())

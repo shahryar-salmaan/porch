@@ -1005,6 +1005,12 @@ object Repo {
     suspend fun addGroupMember(chatId: String, profile: String) {
         db.rpc("add_group_member", buildJsonObject { put("p_chat", chatId); put("p_profile", profile) })
     }
+    suspend fun setGroupAdmin(chatId: String, profile: String, admin: Boolean) {
+        db.rpc("set_group_admin", buildJsonObject {
+            put("p_chat", chatId); put("p_profile", profile); put("p_admin", admin)
+        })
+    }
+
     suspend fun removeGroupMember(chatId: String, profile: String) {
         db.rpc("remove_group_member", buildJsonObject { put("p_chat", chatId); put("p_profile", profile) })
     }

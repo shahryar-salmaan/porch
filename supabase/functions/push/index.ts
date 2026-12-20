@@ -96,12 +96,12 @@ async function sendTo(token: string, data: Record<string, string>, collapseKey?:
 /** Phones of the account that owns this profile, if its push settings allow this kind. */
 async function phonesFor(profileId: string, kind: string): Promise<string[]> {
   const { data: prefs, error: prefsError } = await db.from("notification_prefs").select("*").eq("profile_id", profileId).maybeSingle();
-  if (prefsError) console.error("couldn't read notification settings:", prefsError.message);
+  if (prefsError) throw prefsError;
   if (prefs) {
     if (prefs.push_enabled === false) { console.log(`skipped ${kind}: push is off for this person`); return []; }
     const column: Record<string, string> = {
       friend_request: "friend_requests", friend_accept: "friend_requests", mention: "mentions",
-      comment: "comments", comment_reply: "comments", comment_reaction: "reactions", like: "reactions", repost: "reactions", follow: "follows", follow_request: "follows", follow_accept: "follows",
+      comment: "comments", comment_reply: "comments", comment_reaction: "reactions", message_reaction: "reactions", like: "reactions", repost: "reactions", follow: "follows", follow_request: "follows", follow_accept: "follows",
       message: "messages", group_message: "group_messages",
     };
     if (prefs[column[kind] ?? "account"] === false) { console.log(`skipped ${kind}: turned off in settings`); return []; }
@@ -148,12 +148,17 @@ async function onMessage(m: Row) {
   if (chatError || membersError) console.error("couldn't read the chat (run migration 004?):", (chatError ?? membersError)!.message);
   if (!chat || !sender) { console.log("skipped message: chat or sender not found"); return; }
   const kind = chat.kind === "group" ? "group_message" : "message";
+  const mentioned = new Set<string>();
+  if (chat.kind === "group" && String(m.body ?? "").includes("@")) {
+    const { data } = await db.from("mentions").select("mentioned").eq("message_id",m.id);
+    for (const row of data ?? []) mentioned.add(row.mentioned);
+  }
   for (const member of members ?? []) {
     const to = member.profile_id as string;
     if (to === m.sender_id || member.request_state !== "open") continue;
     // Muted chats stay quiet until the mute ends ("infinity" = until turned back on).
     const mutedUntil = member.muted_until as string | null;
-    if (mutedUntil && (mutedUntil === "infinity" || new Date(mutedUntil).getTime() > Date.now())) {
+    if (!mentioned.has(to) && mutedUntil && (mutedUntil === "infinity" || new Date(mutedUntil).getTime() > Date.now())) {
       console.log("skipped message: chat muted");
       continue;
     }
@@ -161,7 +166,7 @@ async function onMessage(m: Row) {
     const { data: blocked, error: blockError } = await db.from("blocks").select("blocker")
       .or(`and(blocker.eq.${to},blocked.eq.${m.sender_id}),and(blocker.eq.${m.sender_id},blocked.eq.${to})`).limit(1);
     if (blockError || blocked?.length) { console.log("skipped message: blocked"); continue; }
-    const phones = await phonesFor(to, kind);
+    const phones = await phonesFor(to, mentioned.has(to) ? "mention" : kind);
     const data = {
       type: "message",
       message_id: String(m.id),
@@ -188,6 +193,7 @@ const words: Record<string, string> = {
   like: "liked your post",
   comment: "commented on your post",
   comment_reply: "replied to your comment",
+  message_reaction: "reacted to your message",
   comment_reaction: "reacted to your comment",
   repost: "shared your post",
   friend_request: "sent you a friend request",
@@ -240,7 +246,7 @@ async function onNotification(n: Row) {
     const { data: post } = await db.from("posts").select("body").eq("id", n.post_id).maybeSingle();
     if (post?.body) text += `: “${short(post.body, 80)}”`;
   }
-  const link = broadcastLink ? broadcastLink
+  const link = n.chat_id ? `c/${n.chat_id}` : broadcastLink ? broadcastLink
     : n.post_id ? `p/${n.post_id}`
     : kind === "friend_request" ? "friends"
     : (kind === "friend_accept" || kind === "follow") && actor ? `u/${actor.username}`

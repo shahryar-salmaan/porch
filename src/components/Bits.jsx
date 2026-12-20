@@ -119,7 +119,7 @@ export function NameBadges({ profile }) {
   return (
     <>
       {profile.verified && (
-        <span className="tick" title={t(`verified_${profile.verified}`)}>
+        <span className={profile.verified === 'official' ? 'tick official' : 'tick'} title={t(`verified_${profile.verified}`)}>
           <Icon name="verified" size={16} strokeWidth={2.2} label={t(`verified_${profile.verified}`)} />
         </span>
       )}

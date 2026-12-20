@@ -662,7 +662,8 @@ select.audience { appearance: none; -webkit-appearance: none; font: inherit; fon
 .btn .icon { vertical-align: -3px; }
 /* Blue verified badge (filled, white check) and icon rows */
 .tick { background: none !important; width: auto; height: auto; margin: 0 1px 0 3px; vertical-align: -3px; }
-.tick svg { fill: #0095f6; color: #fff; }
+.tick svg { fill: #1d9bf0; color: #fff; }
+.tick.official svg { fill: #b08a1e; }
 .badge-icons { display: inline-flex; gap: 3px; vertical-align: -2px; color: var(--muted); }
 .badge-chip .icon { vertical-align: -3px; }
 .about-row { align-items: center; }
@@ -1477,3 +1478,12 @@ img.emo { width: 1.25em; height: 1.25em; vertical-align: -0.28em; display: inlin
   .msg-hover button + button { display: none; }
   .bubble { -webkit-touch-callout: none; }
 }
+
+.chat.themed .messages-wrap {
+  background: radial-gradient(ellipse at left top, color-mix(in srgb, var(--mine-a) 13%, transparent), transparent 62%),
+              radial-gradient(ellipse at right bottom, color-mix(in srgb, var(--mine-b) 12%, transparent), transparent 65%);
+}
+.post-body.short-text { font-size: clamp(19px, 2.5vw, 23px); font-weight: 500; line-height: 1.42; padding-block: 12px; text-wrap: pretty; }
+.msg-row .bubble a.shared-post { color: var(--ink); background: var(--card); text-decoration: none; }
+.shared-post > img { object-fit: contain; max-height: 360px; }
+.shared-post-head img { width: 28px; height: 28px; border-radius: 50%; object-fit: cover; }

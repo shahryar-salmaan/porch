@@ -182,6 +182,10 @@ function FriendSheet({ profile, note, onClose }) {
       {note && (
         <>
           <p className="note-big">{note.body}</p>
+          <div className="story-reacts">
+            {['❤️','😂','😮','👏','🔥'].map(e => <button type="button" disabled={busy} key={e}
+              onClick={() => openChat(writeNoteReply(note.body, e))}>{e}</button>)}
+          </div>
           <p className="small muted">{t.ago(note.created_at)}</p>
           <form
             className="row"

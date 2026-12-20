@@ -257,6 +257,7 @@ const en = {
   earlierSection: 'Earlier',
   n_comment: 'commented on your post',
   n_comment_reply: 'replied to your comment',
+  n_message_reaction: 'reacted to your message',
   n_comment_reaction: 'reacted to your comment',
   n_friend_request: 'sent you a friend request',
   n_friend_accept: 'accepted your friend request',

@@ -596,7 +596,10 @@ fun PostCard(
             if (body.isNotBlank()) {
                 Spacer(Modifier.height(Space.sm))
                 val long = body.length > SHORT + 40
-                RichText(if (long && !more) body.take(SHORT).trimEnd() + "…" else body, onMention = onOpenProfile)
+                val shortText = post.imageUrl == null && post.quoteOf == null && body.length <= 140
+                RichText(if (long && !more) body.take(SHORT).trimEnd() + "…" else body, onMention = onOpenProfile,
+                    modifier = Modifier.fillMaxWidth().padding(vertical = if (shortText) 12.dp else 0.dp),
+                    style = if (shortText) MaterialTheme.typography.titleLarge.copy(lineHeight = 30.sp) else MaterialTheme.typography.bodyLarge)
                 if (long) {
                     Text(
                         if (more) "Show less" else "Show more",
@@ -696,7 +699,7 @@ fun PostCard(
                             }
                         }
                     }
-                    DropdownMenu(expanded = picker, onDismissRequest = { picker = false }, shape = RoundedCornerShape(28.dp)) {
+                    DropdownMenu(offset = androidx.compose.ui.unit.DpOffset(0.dp, (-108).dp), expanded = picker, onDismissRequest = { picker = false }, shape = RoundedCornerShape(28.dp)) {
                         Row(Modifier.padding(horizontal = Space.sm)) {
                             MyReactions.set.forEachIndexed { i, (key, emoji) ->
                                 // each emoji pops in a moment after the one before
@@ -925,8 +928,8 @@ fun QuotedPost(id: Long, onOpenPost: (Long) -> Unit) {
                     }
                     if (q.imageUrl != null) {
                         Spacer(Modifier.height(Space.xs))
-                        AsyncImage(q.imageUrl, "Photo", contentScale = ContentScale.Crop,
-                            modifier = Modifier.fillMaxWidth().heightIn(max = 180.dp).clip(MaterialTheme.shapes.small))
+                        AsyncImage(q.imageUrl, "Photo", contentScale = ContentScale.Fit,
+                            modifier = Modifier.fillMaxWidth().heightIn(max = 360.dp).clip(MaterialTheme.shapes.small))
                     }
                 }
             }

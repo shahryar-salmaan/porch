@@ -376,6 +376,9 @@ select test.ok(not exists (select 1 from public.posts where body = 'custom post'
 select test.ok(not exists (select 1 from public.posts where body = 'only me post'), 'staff do not see only-me posts');
 select public.set_restrictions(:'p_carol', false, true, true, 7, 'spam');
 reset role;
+select test.ok(exists(select from public.notices where profile_id=:'p_carol' and title='Account restrictions' and body not like '%spam%'),'restriction notice excludes internal notes');
+set role authenticated;
+reset role;
 select set_config('request.jwt.claim.sub', :'carol', false);
 set role authenticated;
 select test.expect_error($$insert into public.posts (author_id, body) values (public.me(), 'restricted')$$, 'row-level security');
@@ -629,6 +632,9 @@ select test.expect_error(format($$insert into public.message_reactions (message_
   on conflict (message_id, profile_id) do update set message_id = excluded.message_id, profile_id = excluded.profile_id, emoji = excluded.emoji$$, :'rmsg'),
   'permission denied');
 insert into public.message_reactions (message_id, profile_id, emoji) values (:'rmsg', public.me(), 'love');
+reset role;
+select test.ok(not exists(select from public.notifications where chat_id=:'chat' and user_id=:'p_bob' and kind='message_reaction'),'cleared or muted chat stays quiet');
+set role authenticated;
 update public.message_reactions set emoji = 'haha' where message_id = :'rmsg' and profile_id = public.me();
 select test.ok((select emoji from public.message_reactions where message_id = :'rmsg' and profile_id = public.me()) = 'haha', 'react, then change the reaction');
 select test.expect_error(format($$update public.message_reactions set profile_id = '%s' where message_id = %s$$, :'p_bob', :'rmsg'), 'permission denied');
@@ -837,7 +843,7 @@ select test.ok((select score from public.feed_posts('for_you', null, 50) where b
                'show last sorts under everything');
 -- notices
 select public.mod_remove_post((select id from public.posts where body = 'Bob typo posts'), 'spam links');
-select test.ok((select count(*) from public.notices) = 0, 'staff cannot read other people''s notices');
+select test.ok((select count(*) from public.notices where profile_id <> public.me()) = 0, 'staff cannot read other people''s notices');
 select test.ok(public.send_notice(:'p_bob', 'Hello', 'Please read the rules.') is not null, 'moderator sends a notice');
 select test.expect_error($$select public.send_notice('$$ || :'p_bob' || $$', '', 'x')$$, 'bad_notice');
 select test.expect_error($$select public.give_notice('$$ || :'p_bob' || $$', 'message', 'x', 'y')$$, 'permission denied');
@@ -938,6 +944,10 @@ select set_config('request.jwt.claim.sub', :'bob', false);
 set role authenticated;
 select test.ok(exists(select from public.my_chats() where id=:'dave_bob_chat' and request_state='pending'),'request appears separately');
 select public.answer_chat_request(:'dave_bob_chat',true);
+insert into public.message_reactions(message_id,profile_id,emoji) values((select id from public.messages where chat_id=:'dave_bob_chat' and body='nice!' limit 1),public.me(),'love');
+reset role;
+select test.ok(exists(select from public.notifications where chat_id=:'dave_bob_chat' and user_id=:'p_dave' and kind='message_reaction'),'reaction notifies sender in an accepted chat');
+set role authenticated;
 insert into public.messages(chat_id,sender_id,body) values(:'dave_bob_chat',public.me(),'accepted');
 insert into public.messages(chat_id,sender_id,body,client_id) values(:'dave_bob_chat',public.me(),'once','11111111-1111-4111-8111-111111111111');
 select test.expect_error(format('insert into public.messages(chat_id,sender_id,body,client_id) values (%L,public.me(),%L,%L)', :'dave_bob_chat','once','11111111-1111-4111-8111-111111111111'),'duplicate key');

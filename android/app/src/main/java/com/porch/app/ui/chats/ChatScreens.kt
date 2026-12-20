@@ -798,7 +798,11 @@ fun ChatScreen(chatId: String, onBack: () -> Unit, onOpenProfile: (String) -> Un
                 !loaded && messages.isEmpty() -> ChatSkeleton(Modifier.weight(1f).fillMaxWidth())
                 else -> {
                     Box(Modifier.weight(1f).fillMaxWidth()) {
-                    LazyColumn(state = listState, modifier = Modifier.fillMaxSize(), reverseLayout = true,
+                    val backdrop = chatAccent?.let { accent ->
+                        Modifier.background(androidx.compose.ui.graphics.Brush.verticalGradient(
+                            listOf(accent.copy(alpha = 0.13f), accent.copy(alpha = 0.025f), accent.copy(alpha = 0.1f))))
+                    } ?: Modifier
+                    LazyColumn(state = listState, modifier = Modifier.fillMaxSize().then(backdrop), reverseLayout = true,
                         contentPadding = PaddingValues(horizontal = Space.md, vertical = Space.sm),
                         verticalArrangement = Arrangement.spacedBy(2.dp, Alignment.Bottom)) {
                         // Drawn from the bottom: the first item here is the lowest on screen.
@@ -836,7 +840,7 @@ fun ChatScreen(chatId: String, onBack: () -> Unit, onOpenProfile: (String) -> Un
                                     CompositionLocalProvider(LocalChatTheme provides ChatStyle.of(info?.theme)) {
                                     MessageBubble(
                                         m, mine, first = first, last = lastInGroup,
-                                        senderName = if (info?.kind == "group") nameOf(m.senderId) ?: "Someone" else null,
+                                        senderName = if (info?.kind == "group" && prev?.senderId != m.senderId) nameOf(m.senderId) ?: "Someone" else null,
                                         senderAvatar = sender?.avatarUrl ?: avatarUrl,
                                         // the person's initials when they have no photo (never "?")
                                         avatarName = nameOf(m.senderId) ?: sender?.displayName ?: title,
@@ -1116,13 +1120,23 @@ fun ChatScreen(chatId: String, onBack: () -> Unit, onOpenProfile: (String) -> Un
                             headlineContent = { Text(mem.profile?.displayName ?: "Someone") },
                             supportingContent = { Text(if (mem.role == "admin") "Admin" else "@${mem.profile?.username ?: ""}") },
                             trailingContent = {
-                                if (amAdmin && mem.profileId != me.id) TextButton(onClick = {
+                                if (amAdmin && mem.profileId != me.id) Column {
+                                TextButton(onClick = {
+                                    scope.launch {
+                                        runCatching {
+                                            Repo.setGroupAdmin(chatId, mem.profileId, mem.role != "admin")
+                                            Repo.chatMembers(chatId)
+                                        }.onSuccess { members = it }.onFailure { AppState.toast(Errors.message(it)) }
+                                    }
+                                }) { Text(if (mem.role == "admin") "Remove admin" else "Make admin") }
+                                TextButton(onClick = {
                                     scope.launch {
                                         attempt { Repo.removeGroupMember(chatId, mem.profileId) }
                                             .onSuccess { members = members.filter { it.profileId != mem.profileId } }
                                             .onFailure { AppState.toast(Errors.message(it)) }
                                     }
                                 }) { Text("Remove") }
+                                }
                             },
                             modifier = Modifier.clickable { mem.profile?.let { showMembers = false; onOpenProfile(it.username) } },
                         )
