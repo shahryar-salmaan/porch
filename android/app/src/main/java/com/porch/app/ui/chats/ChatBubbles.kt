@@ -311,7 +311,10 @@ fun MessageBubble(
                                 .then(if (themed) Modifier.background(chatTheme!!.brush) else Modifier)
                                 .then(click),
                         ) {
-                            Column(Modifier.padding(horizontal = 13.dp, vertical = 8.dp)) {
+                            Column(
+                                Modifier.padding(horizontal = 13.dp, vertical = 8.dp)
+                                    .then(if (!deleted && m.imageUrl != null) Modifier.width(ChatPhotoWidth) else Modifier),
+                            ) {
                                 if (deleted) {
                                     Text("Message deleted", style = MaterialTheme.typography.bodyMedium.copy(fontStyle = FontStyle.Italic))
                                 } else {
@@ -587,10 +590,13 @@ object PhotoShapes {
     }
 }
 
+// Keep a captioned bubble's content width aligned with its photo.
+private val ChatPhotoWidth = 228.dp
+
 /** A photo in a chat: a steady size (a soft placeholder while it loads), cropped to fit. */
 @Composable
 fun ChatPhoto(url: String, maxHeight: androidx.compose.ui.unit.Dp, modifier: Modifier = Modifier) {
-    val width = 228.dp
+    val width = ChatPhotoWidth
     var ratio by remember(url) { mutableStateOf(PhotoShapes.of(url)) }
     val shown = (ratio ?: 1f).coerceIn(width.value / maxHeight.value, 2.2f)
     AsyncImage(

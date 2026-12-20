@@ -137,7 +137,7 @@ fun NameBadges(verified: String?, isBot: Boolean = false, size: Dp = 16.dp) {
         Icon(
             Icons.Filled.Verified,
             contentDescription = "Verified ${verifiedLabel(verified).lowercase()}".trim(),
-            tint = if (verified == "official") Color(0xFFB08A1E) else Color(0xFF1D9BF0),
+            tint = if (verified == "official") Color(0xFFD4AF37) else Color(0xFF1D9BF0),
             modifier = Modifier.size(size),
         )
     }
