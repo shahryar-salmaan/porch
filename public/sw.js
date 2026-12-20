@@ -5,15 +5,17 @@ self.addEventListener('activate', (e) => e.waitUntil(self.clients.claim()));
 self.addEventListener('notificationclick', (e) => {
   e.notification.close();
   const link = e.notification.data?.link || '#/';
+  const profileId = e.notification.data?.profileId;
   e.waitUntil((async () => {
     const all = await self.clients.matchAll({ type: 'window', includeUncontrolled: true });
     for (const c of all) {
       if ('focus' in c) {
         await c.focus();
-        c.postMessage({ type: 'open', link });
+        c.postMessage({ type: 'open', link, profileId });
         return;
       }
     }
-    await self.clients.openWindow(`/${link}`);
+    // A cold start must verify the profile before routing to a chat.
+    await self.clients.openWindow(profileId ? `/#/notice/${profileId}/${encodeURIComponent(link)}` : '/');
   })());
 });

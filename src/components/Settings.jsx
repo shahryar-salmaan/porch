@@ -62,7 +62,7 @@ function AccountCategory() {
       <section className="card">
         <h3>{t('account')}</h3>
         <div className="row wrap">
-          <button className="btn" onClick={() => supabase.auth.signOut()}>{t('signOut')}</button>
+          <button className="btn" onClick={() => supabase.auth.signOut({ scope: 'local' })}>{t('signOut')}</button>
           <button className="btn danger" onClick={deleteAccount}>{t('deleteAccount')}</button>
         </div>
         <p className="small muted"><a href="#/terms">{t('termsTitle')}</a> · <a href="#/privacy">{t('privacyTitle')}</a></p>
