@@ -438,7 +438,7 @@ function Privacy() {
             checked={me.follow_privacy === v}
             onChange={() => change({ follow_privacy: v })}
           />
-          <span>{t(v === 'nobody' ? 'vis_nobody' : v === 'everyone' ? 'msg_everyone' : 'msg_friends')}</span>
+          <span>{t(v === 'nobody' ? 'vis_nobody' : v === 'everyone' ? 'vis_everyone' : 'vis_friends')}</span>
         </label>
       ))}
 
@@ -458,7 +458,7 @@ function Privacy() {
           <input type="radio" name="friends_list_visibility" disabled={busy}
             checked={(me.friends_list_visibility || 'everyone') === v}
             onChange={() => change({ friends_list_visibility: v })} />
-          <span>{t(v === 'everyone' ? 'msg_everyone' : v === 'friends' ? 'msg_friends' : 'onlyMe')}</span>
+          <span>{t(v === 'everyone' ? 'vis_everyone' : v === 'friends' ? 'vis_friends' : 'onlyMe')}</span>
         </label>
       ))}
 
@@ -468,7 +468,7 @@ function Privacy() {
           <input type="radio" name="follows_list_visibility" disabled={busy}
             checked={(me.follows_list_visibility || 'everyone') === v}
             onChange={() => change({ follows_list_visibility: v })} />
-          <span>{t(v === 'everyone' ? 'msg_everyone' : v === 'friends' ? 'msg_friends' : 'onlyMe')}</span>
+          <span>{t(v === 'everyone' ? 'vis_everyone' : v === 'friends' ? 'vis_friends' : 'onlyMe')}</span>
         </label>
       ))}
 
