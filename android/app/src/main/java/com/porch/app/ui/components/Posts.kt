@@ -135,7 +135,7 @@ import kotlinx.coroutines.launch
 private val tokenRegex = Regex("(?<![A-Za-z0-9._@-])@([A-Za-z0-9][A-Za-z0-9._-]{1,18}[A-Za-z0-9])|(https?://[^\\s]+)")
 
 /**
- * Text where @mentions open the profile and web addresses open in the browser.
+ * @mentions and recognized Porch share links open in-app; other web addresses open in the browser.
  * The database records which real profile each mention points at; here the
  * username is enough to open it.
  */
@@ -149,8 +149,12 @@ fun RichText(
     // chat bubbles pass their text colour: the theme colour can be the bubble's own colour (white on white)
     linkColor: androidx.compose.ui.graphics.Color = MaterialTheme.colorScheme.primary,
     mentionAccent: androidx.compose.ui.graphics.Color? = null,
+    onPostLink: ((Long) -> Unit)? = null,
 ) {
+    val context = LocalContext.current
     val uri = LocalUriHandler.current
+    val openProfile by androidx.compose.runtime.rememberUpdatedState(onMention)
+    val openPost by androidx.compose.runtime.rememberUpdatedState(onPostLink)
     val annotated: AnnotatedString = remember(text, linkColor, mentionAccent) {
         buildAnnotatedString {
             var last = 0
@@ -163,12 +167,26 @@ fun RichText(
                         fontWeight = FontWeight.Bold,
                         textDecoration = if (mentionAccent != null) androidx.compose.ui.text.style.TextDecoration.Underline else null,
                     ))
-                    withLink(LinkAnnotation.Clickable("m:$mention", styles) { onMention(mention.lowercase()) }) { append(m.value) }
+                    withLink(LinkAnnotation.Clickable("m:$mention", styles) { openProfile(mention.lowercase()) }) { append(m.value) }
                 } else {
                     val url = m.value.trimEnd('.', ',', ')', '!', '?')
                     val linkStyles = TextLinkStyles(SpanStyle(color = linkColor, fontWeight = FontWeight.Bold,
                         textDecoration = androidx.compose.ui.text.style.TextDecoration.Underline))
-                    withLink(LinkAnnotation.Clickable("u:$url", linkStyles) { runCatching { uri.openUri(url) } }) { append(url) }
+                    withLink(LinkAnnotation.Clickable("u:$url", linkStyles) {
+                        val target = com.porch.app.ui.porchWebLink(url, com.porch.app.BuildConfig.SITE_URL)
+                        when {
+                            target == null -> runCatching { uri.openUri(url) }
+                            target.type == "u" -> openProfile(target.id)
+                            target.type == "p" && openPost != null -> openPost?.invoke(target.id.toLong())
+                            else -> {
+                                val intent = android.content.Intent(context, com.porch.app.MainActivity::class.java)
+                                    .setAction(android.content.Intent.ACTION_VIEW)
+                                    .setData(android.net.Uri.parse(target.appUri()))
+                                    .addFlags(android.content.Intent.FLAG_ACTIVITY_NEW_TASK)
+                                context.startActivity(intent)
+                            }
+                        }
+                    }) { append(url) }
                     append(m.value.removePrefix(url))
                 }
                 last = m.range.last + 1
