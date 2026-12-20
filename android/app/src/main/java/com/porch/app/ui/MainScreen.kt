@@ -175,7 +175,7 @@ fun PorchRoot() {
             AppStatus.SignedOut -> AuthScreen()
             is AppStatus.LoadFailed -> Box(Modifier.safeDrawingPadding()) { ErrorState(s.message) { AppState.reload() } }
             AppStatus.NoProfile -> FirstProfileScreen()
-            is AppStatus.SignedIn -> MainScreen()
+            is AppStatus.SignedIn -> androidx.compose.runtime.key(s.me.id) { MainScreen() }
         }
     }
     }
@@ -261,6 +261,8 @@ fun MainScreen() {
     LaunchedEffect(link) {
         val uri = link ?: return@LaunchedEffect
         PendingLink.uri.value = null
+        val recipient = uri.getQueryParameter("recipient")
+        if (recipient != null && recipient != AppState.me?.id) return@LaunchedEffect
         val id = uri.pathSegments.firstOrNull()
         when (uri.host) {
             "u" -> id?.let { nav.navigate(ProfileRoute(it)) }

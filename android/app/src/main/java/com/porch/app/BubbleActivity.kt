@@ -66,9 +66,12 @@ open class BubbleActivity : ComponentActivity() {
     /** The chat on screen, or [LIST] for the chat list (floating window only). */
     protected var screen by androidx.compose.runtime.mutableStateOf<String?>(null)
 
+    private var recipient by androidx.compose.runtime.mutableStateOf<String?>(null)
+
     override fun onCreate(savedInstanceState: Bundle?) {
         super.onCreate(savedInstanceState)
         setUpWindow()
+        recipient = intent?.data?.getQueryParameter("recipient")
         screen = intent?.data?.lastPathSegment
         if (screen == null) { finish(); return }
         setContent {
@@ -78,6 +81,10 @@ open class BubbleActivity : ComponentActivity() {
                 Frame {
                     when (status) {
                         is AppStatus.SignedIn -> {
+                            if (recipient == null || recipient != AppState.me?.id) {
+                                finish()
+                                return@Frame
+                            }
                             val current = screen
                             androidx.compose.animation.AnimatedContent(
                                 targetState = current,
@@ -104,6 +111,7 @@ open class BubbleActivity : ComponentActivity() {
                                     onBack = { back() },
                                     onOpenProfile = { u -> openApp("porch://u/$u") },
                                     inBubble = inAndroidBubble,
+                                    onOpenApp = { openApp("porch://chats"); finish() },
                                     onOpenPost = { id -> openApp("porch://p/$id") },
                                 )
                             }
@@ -130,6 +138,7 @@ open class BubbleActivity : ComponentActivity() {
     override fun onNewIntent(intent: android.content.Intent) {
         super.onNewIntent(intent)
         setIntent(intent)
+        recipient = intent.data?.getQueryParameter("recipient")
         intent.data?.lastPathSegment?.let { openChat(it) }
     }
 
@@ -212,6 +221,7 @@ class FloatingChatActivity : BubbleActivity() {
     // leaves (closed, home button, another app) they go back where they were.
     override fun onStart() {
         super.onStart()
+        AppState.recheck()
         com.porch.app.notify.ChatHeads.windowVisible = true
         screen?.let { com.porch.app.notify.ChatHeadService.current?.chatShown(it) }
         // Tapping this chat's head again puts the chat away.

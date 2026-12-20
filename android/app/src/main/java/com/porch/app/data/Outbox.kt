@@ -131,7 +131,9 @@ object Outbox {
         load()
         for (p in items.toList()) {
             if (p.failed) continue
+            val token = AppState.profiles.capture(p.profileId) ?: continue
             if (!Backend.ensureSession(waitMillis = 3000)) return@withLock false
+            if (!AppState.profiles.current(token)) continue
             val result = runCatching {
                 try { send(p) } catch (e: Exception) {
                     if (e is kotlinx.coroutines.CancellationException) throw e
@@ -160,7 +162,7 @@ object Outbox {
                 }
             }
         }
-        items.none { !it.failed }
+        items.none { !it.failed && it.profileId == AppState.me?.id }
     }
 
     private suspend fun send(p: Pending): Message = when {

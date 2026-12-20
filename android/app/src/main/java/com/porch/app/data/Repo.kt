@@ -99,7 +99,7 @@ object Repo {
         sb.auth.updateUser(redirectUrl = Backend.AUTH_REDIRECT) { this.email = email.trim() }
     }
 
-    suspend fun signOut() = sb.auth.signOut()
+    suspend fun signOut() = sb.auth.signOut(SignOutScope.LOCAL)
     suspend fun signOutOthers() = sb.auth.signOut(SignOutScope.OTHERS)
 
     fun currentEmail(): String = sb.auth.currentUserOrNull()?.email ?: ""
@@ -124,6 +124,8 @@ object Repo {
         val mains = owned.filter { it.profile != null }.sortedByDescending { it.isMain }.map { it.profile!! }
         return (mains + pages.mapNotNull { it.page }) to active
     }
+
+    suspend fun activeProfileId(): String = db.rpc("me").decodeAs<String>()
 
     suspend fun setActiveProfile(id: String) {
         db.rpc("set_active_profile", buildJsonObject { put("p", id) })

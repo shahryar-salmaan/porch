@@ -163,12 +163,12 @@ object ChatCache {
 
     /** What we had last time: from memory, or from the phone's offline copy. */
     fun saved(context: android.content.Context, profileId: String, chatId: String): Loaded? =
-        loaded[chatId] ?: com.porch.app.data.OfflineStore.load(context, profileId, "chat-$chatId", Loaded.serializer())?.also { loaded[chatId] = it }
+        loaded[profileId to chatId] ?: com.porch.app.data.OfflineStore.load(context, profileId, "chat-$chatId", Loaded.serializer())?.also { loaded[profileId to chatId] = it }
 
     /** Keeps a copy on the phone (the newest messages) so the chat opens offline. */
     fun keep(context: android.content.Context, profileId: String, chatId: String, value: Loaded) {
-        loaded[chatId] = value
-        freshAt[chatId] = System.currentTimeMillis()
+        loaded[profileId to chatId] = value
+        freshAt[profileId to chatId] = System.currentTimeMillis()
         val small = value.copy(messages = value.messages.takeLast(80))
         kotlinx.coroutines.CoroutineScope(kotlinx.coroutines.Dispatchers.IO).launch {
             com.porch.app.data.OfflineStore.save(context, profileId, "chat-$chatId", Loaded.serializer(), small)
@@ -184,7 +184,7 @@ object ChatCache {
         val newer = runCatching { com.porch.app.data.Repo.messagesAfter(chatId, last) }.getOrNull().orEmpty()
         if (newer.isEmpty()) return
         // the chat may have been opened meanwhile and saved something newer: merge with that
-        val now = loaded[chatId] ?: have
+        val now = loaded[profileId to chatId] ?: have
         val merged = (now.messages + newer).associateBy { it.id }.values.sortedBy { it.id }
         keep(context, profileId, chatId, now.copy(messages = merged))
     }
@@ -193,22 +193,21 @@ object ChatCache {
     suspend fun prefetch(context: android.content.Context, profileId: String, chatId: String) {
         if (saved(context, profileId, chatId) != null) return
         runCatching { Triple(com.porch.app.data.Repo.chatInfo(chatId), com.porch.app.data.Repo.chatMembers(chatId), com.porch.app.data.Repo.messages(chatId)) }
-            .onSuccess { (i, m, msgs) -> if (i != null && loaded[chatId] == null) keep(context, profileId, chatId, Loaded(i, m, msgs)) }
+            .onSuccess { (i, m, msgs) -> if (i != null && loaded[profileId to chatId] == null) keep(context, profileId, chatId, Loaded(i, m, msgs)) }
     }
 
-    val previews = java.util.concurrent.ConcurrentHashMap<String, Preview>()
-    val loaded = java.util.concurrent.ConcurrentHashMap<String, Loaded>()
+    val previews = java.util.concurrent.ConcurrentHashMap<Pair<String, String>, Preview>()
+    val loaded = java.util.concurrent.ConcurrentHashMap<Pair<String, String>, Loaded>()
     /** Reactions on each chat's messages as last seen (memory only). */
-    val reactions = java.util.concurrent.ConcurrentHashMap<String, Map<Long, List<MessageReaction>>>()
+    val reactions = java.util.concurrent.ConcurrentHashMap<Pair<String, String>, Map<Long, List<MessageReaction>>>()
     /** When each chat in memory was last up to date. */
-    private val freshAt = java.util.concurrent.ConcurrentHashMap<String, Long>()
+    private val freshAt = java.util.concurrent.ConcurrentHashMap<Pair<String, String>, Long>()
     /** Seen within the last few minutes: coming back only needs what is new since then. */
-    fun isFresh(chatId: String) = loaded.containsKey(chatId) &&
-        System.currentTimeMillis() - (freshAt[chatId] ?: 0) < 5 * 60_000
+    fun isFresh(profileId: String, chatId: String) = loaded.containsKey(profileId to chatId) &&
+        System.currentTimeMillis() - (freshAt[profileId to chatId] ?: 0) < 5 * 60_000
     /** The chat list as last loaded, and whose it is. */
-    @Volatile var list: List<ChatSummary>? = null
-    @Volatile var listOf: String? = null
-    fun clear() { previews.clear(); loaded.clear(); reactions.clear(); freshAt.clear(); list = null; listOf = null }
+    val lists = java.util.concurrent.ConcurrentHashMap<String, List<ChatSummary>>()
+    fun clear() { previews.clear(); loaded.clear(); reactions.clear(); freshAt.clear(); lists.clear() }
 }
 
 /** All of this profile's chats, newest first. */
@@ -220,7 +219,7 @@ fun ChatsScreen(onOpenChat: (String) -> Unit, onNewChat: () -> Unit, onHeads: ((
     // (kept in memory too, so going back to the list from a chat is instant)
     var chats by remember {
         mutableStateOf(AppState.me?.id?.let { id ->
-            ChatCache.list.takeIf { ChatCache.listOf == id }
+            ChatCache.lists[id]
                 ?: com.porch.app.data.OfflineStore.load(context, id, "chats", kotlinx.serialization.builtins.ListSerializer(ChatSummary.serializer()))
         })
     }
@@ -234,14 +233,15 @@ fun ChatsScreen(onOpenChat: (String) -> Unit, onNewChat: () -> Unit, onHeads: ((
 
     suspend fun load() {
         attempt { Repo.myChats() }.onSuccess { list ->
+            if (AppState.me?.id != me.id) return@onSuccess
             chats = list; error = null
-            ChatCache.list = list; ChatCache.listOf = me.id
+            ChatCache.lists[me.id] = list
             scope.launch(Dispatchers.IO) {
                 com.porch.app.data.OfflineStore.save(context, me.id, "chats", kotlinx.serialization.builtins.ListSerializer(ChatSummary.serializer()), list)
                 Repo.markDelivered()
             }
             list.forEach { c ->
-                ChatCache.previews[c.id] = ChatCache.Preview(c.kind, c.title, if (c.kind == "direct") c.otherAvatar else c.avatarUrl,
+                ChatCache.previews[me.id to c.id] = ChatCache.Preview(c.kind, c.title, if (c.kind == "direct") c.otherAvatar else c.avatarUrl,
                     c.otherUsername, if (c.kind == "direct") c.otherVerified else null, c.otherIsBot == true)
             }
         }.onFailure { error = Errors.message(it) }
@@ -359,14 +359,14 @@ fun ChatRow(c: ChatSummary, meId: String, onOpen: () -> Unit, onChanged: () -> U
  */
 @OptIn(ExperimentalFoundationApi::class)
 @Composable
-fun ChatScreen(chatId: String, onBack: () -> Unit, onOpenProfile: (String) -> Unit, inBubble: Boolean = false, onOpenPost: (Long) -> Unit = {}, onOpenSettings: ((String) -> Unit)? = null) {
+fun ChatScreen(chatId: String, onBack: () -> Unit, onOpenProfile: (String) -> Unit, inBubble: Boolean = false, onOpenApp: (() -> Unit)? = null, onOpenPost: (Long) -> Unit = {}, onOpenSettings: ((String) -> Unit)? = null) {
     val me = AppState.me
     if (me == null) { Loading(); return }
     val context = LocalContext.current
     val clipboard = LocalClipboardManager.current
     val scope = rememberCoroutineScope()
     val cached = remember(chatId) { ChatCache.saved(context, me.id, chatId) }
-    val preview = remember(chatId) { ChatCache.previews[chatId] }
+    val preview = remember(chatId) { ChatCache.previews[me.id to chatId] }
     val messages = remember(chatId) { mutableStateListOf<Message>().apply { cached?.messages?.let { addAll(it) } } }
     var info by remember(chatId) { mutableStateOf(cached?.info) }
     var members by remember(chatId) { mutableStateOf(cached?.members ?: emptyList()) }
@@ -406,8 +406,8 @@ fun ChatScreen(chatId: String, onBack: () -> Unit, onOpenProfile: (String) -> Un
     var allEmojisFor by remember { mutableStateOf<Message?>(null) }
     // reactions on the messages on screen: message id -> list
     // reactions as last seen, so their little chips are there from the first frame (no jump)
-    var reacts by remember(chatId) { mutableStateOf<Map<Long, List<MessageReaction>>>(ChatCache.reactions[chatId] ?: emptyMap()) }
-    LaunchedEffect(chatId, reacts) { ChatCache.reactions[chatId] = reacts }
+    var reacts by remember(chatId) { mutableStateOf<Map<Long, List<MessageReaction>>>(ChatCache.reactions[me.id to chatId] ?: emptyMap()) }
+    LaunchedEffect(chatId, reacts) { ChatCache.reactions[me.id to chatId] = reacts }
     var reactTick by remember { mutableStateOf(0) }
     var reactorsFor by remember { mutableStateOf<Long?>(null) }
     var deleting by remember { mutableStateOf<Message?>(null) }
@@ -473,7 +473,7 @@ fun ChatScreen(chatId: String, onBack: () -> Unit, onOpenProfile: (String) -> Un
             val have = messages.filter { it.id > clearedId }
             val ids = have.mapTo(HashSet()) { it.id }
             // just sent from here but not in the list yet: show it already (no blink)
-            val sentNow = Outbox.justSent.filter { it.chatId == chatId && it.id > clearedId && it.id !in ids }
+            val sentNow = Outbox.justSent.filter { it.senderId == me.id && it.chatId == chatId && it.id > clearedId && it.id !in ids }
             val real = if (sentNow.isEmpty()) have else (have + sentNow).sortedBy { it.id }
             real + Outbox.items.filter { it.chatId == chatId && it.profileId == me.id }.map { it.asMessage() }
         }
@@ -518,7 +518,7 @@ fun ChatScreen(chatId: String, onBack: () -> Unit, onOpenProfile: (String) -> Un
         com.porch.app.data.Backend.ensureSession()
         // Back in a chat you had open a moment ago: everything is still here, so only ask for
         // what came in since (and who has read what), not the whole chat again.
-        if (!loaded && messages.isNotEmpty() && info != null && ChatCache.isFresh(chatId)) {
+        if (!loaded && messages.isNotEmpty() && info != null && ChatCache.isFresh(me.id, chatId)) {
             val last = messages.lastOrNull { it.id > 0 }?.id ?: 0
             val ok = attempt {
                 kotlinx.coroutines.coroutineScope {
@@ -566,10 +566,10 @@ fun ChatScreen(chatId: String, onBack: () -> Unit, onOpenProfile: (String) -> Un
     // you saw last, not the copy from when you first opened it. Saved on the phone on leaving.
     LaunchedEffect(chatId) {
         snapshotFlow { if (loaded && info != null) ChatCache.Loaded(info, members, messages.filter { it.id > 0 }.takeLast(300)) else null }
-            .collect { if (it != null) ChatCache.loaded[chatId] = it }
+            .collect { if (it != null) ChatCache.loaded[me.id to chatId] = it }
     }
     DisposableEffect(chatId) {
-        onDispose { ChatCache.loaded[chatId]?.let { ChatCache.keep(context, me.id, chatId, it) } }
+        onDispose { ChatCache.loaded[me.id to chatId]?.let { ChatCache.keep(context, me.id, chatId, it) } }
     }
     LaunchedEffect(version) {
         if (!loaded || version == 0) return@LaunchedEffect
@@ -684,7 +684,7 @@ fun ChatScreen(chatId: String, onBack: () -> Unit, onOpenProfile: (String) -> Un
     }
     // Sent from the outbox (now, or later when the internet came back): show the real message.
     LaunchedEffect(chatId) {
-        Outbox.sent.collect { (_, msg) -> if (msg.chatId == chatId) { merge(listOf(msg)); markRead() } }
+        Outbox.sent.collect { (_, msg) -> if (msg.senderId == me.id && msg.chatId == chatId) { merge(listOf(msg)); markRead() } }
     }
 
     fun sendVoice() {
@@ -768,9 +768,9 @@ fun ChatScreen(chatId: String, onBack: () -> Unit, onOpenProfile: (String) -> Un
                                 topMenu = false
                                 scope.launch { attempt { Repo.unmuteChat(chatId, me.id) }.onSuccess { members = Repo.chatMembers(chatId) } }
                             }) else DropdownMenuItem(text = { Text("Mute") }, onClick = { topMenu = false; muteDialog = true })
-                            if (inBubble) DropdownMenuItem(text = { Text("Open Porch") }, onClick = {
+                            if (onOpenApp != null) DropdownMenuItem(text = { Text("Open Porch") }, onClick = {
                                 topMenu = false
-                                context.packageManager.getLaunchIntentForPackage(context.packageName)?.let { context.startActivity(it) }
+                                onOpenApp()
                             })
                             DropdownMenuItem(text = { Text("Customize chat") }, onClick = { topMenu = false; customize = true })
                             DropdownMenuItem(text = { Text("Delete conversation") }, onClick = { topMenu = false; deleteChat = true })
@@ -1027,7 +1027,7 @@ fun ChatScreen(chatId: String, onBack: () -> Unit, onOpenProfile: (String) -> Un
     if (deleteChat) ConfirmDialog("Delete conversation?", "It's cleared for you only. The others still have it.", "Delete", danger = true,
         onConfirm = {
             scope.launch {
-                attempt { Repo.clearChat(chatId) }.onSuccess { ChatCache.loaded.remove(chatId); onBack() }
+                attempt { Repo.clearChat(chatId) }.onSuccess { ChatCache.loaded.remove(me.id to chatId); onBack() }
                     .onFailure { AppState.toast(Errors.message(it)) }
             }
         },
@@ -1360,7 +1360,7 @@ fun ChatOptionsMenu(
             onConfirm = {
                 scope.launch {
                     attempt { Repo.clearChat(chatId) }
-                        .onSuccess { ChatCache.loaded.remove(chatId); onDeleted() }
+                        .onSuccess { ChatCache.loaded.remove(meId to chatId); onDeleted() }
                         .onFailure { AppState.toast(Errors.message(it)) }
                 }
             },

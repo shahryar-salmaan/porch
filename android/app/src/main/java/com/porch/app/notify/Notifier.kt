@@ -26,6 +26,8 @@ import coil3.toBitmap
 import com.porch.app.BubbleActivity
 import com.porch.app.MainActivity
 import com.porch.app.R
+import com.porch.app.data.AppState
+import com.porch.app.data.ProfileScope
 import kotlinx.coroutines.runBlocking
 import kotlinx.coroutines.withTimeoutOrNull
 
@@ -76,6 +78,26 @@ object Notifier {
             if (ids.isNotEmpty()) ShortcutManagerCompat.removeLongLivedShortcuts(context, ids)
         }
         prefs.edit().putInt("version", version).apply()
+    }
+
+    /** Remove conversation previews and cached conversation shortcuts, preserving app updates. */
+    fun clearProfile(context: Context) {
+        visibleChatId = null
+        synchronized(history) { history.clear() }
+        synchronized(seen) { seen.clear() }
+        runCatching {
+            val nm = context.getSystemService(NotificationManager::class.java)
+            nm.activeNotifications.filter { it.tag == TAG_CHAT || (it.tag == TAG_GENERAL && it.notification.channelId != CH_UPDATES) }
+                .forEach { nm.cancel(it.tag, it.id) }
+        }
+        runCatching {
+            val flags = ShortcutManagerCompat.FLAG_MATCH_DYNAMIC or ShortcutManagerCompat.FLAG_MATCH_CACHED
+            val ids = ShortcutManagerCompat.getShortcuts(context, flags).map { it.id }.filter { it.startsWith("chat_") }
+            if (ids.isNotEmpty()) {
+                ShortcutManagerCompat.removeDynamicShortcuts(context, ids)
+                ShortcutManagerCompat.removeLongLivedShortcuts(context, ids)
+            }
+        }
     }
 
     fun createChannels(context: Context) {
@@ -176,38 +198,40 @@ object Notifier {
         senderName: String,
         senderAvatar: String?,
         body: String,
-        myProfileId: String?,
+        token: ProfileScope.Token,
         unread: Int = 0,
         /** A chat head is showing this message: no pop-up banner (null: guess from the settings). */
         headShown: Boolean? = null,
     ) {
-        if (!firstTime("m:$messageId")) return
         if (visibleChatId == chatId) return
         if (!canNotify(context)) return
 
         val avatar = loadBitmap(context, senderAvatar)
-        val line = ChatLine(body.ifBlank { "Sent a photo" }, System.currentTimeMillis(), senderId, senderName, avatar)
-        val lines = synchronized(history) {
-            history.getOrPut(chatId) { ArrayDeque() }.also { q -> q.addLast(line); while (q.size > 6) q.removeFirst() }.toList()
+        AppState.profiles.publish(token) {
+            if (!firstTime("m:$messageId")) return@publish
+            val line = ChatLine(body.ifBlank { "Sent a photo" }, System.currentTimeMillis(), senderId, senderName, avatar)
+            val lines = synchronized(history) {
+                history.getOrPut(chatId) { ArrayDeque() }.also { q -> q.addLast(line); while (q.size > 6) q.removeFirst() }.toList()
+            }
+            // With chat heads on screen the head shows the message (Messenger style), so the
+            // notification goes quietly into the shade without a pop-up banner or its own sound.
+            postConversation(context, chatId, chatKind, chatName, lines, token.profileId, isUpdate = false, quiet = headShown ?: ChatHeads.willShow(context))
         }
-        // With chat heads on screen the head shows the message (Messenger style), so the
-        // notification goes quietly into the shade without a pop-up banner or its own sound.
-        postConversation(context, chatId, chatKind, chatName, lines, myProfileId, isUpdate = false, quiet = headShown ?: ChatHeads.willShow(context))
     }
 
     /** Adds the person's own reply to the notification after they reply from it. */
-    fun addOwnReply(context: Context, chatId: String, text: String) {
+    fun addOwnReply(context: Context, chatId: String, text: String, token: ProfileScope.Token) = AppState.profiles.publish(token) {
         val lines = synchronized(history) {
             history.getOrPut(chatId) { ArrayDeque() }.also { it.addLast(ChatLine(text, System.currentTimeMillis(), null, "You", null)) }.toList()
         }
         val last = lines.lastOrNull { it.senderId != null }
         postConversation(context, chatId, if (lines.map { it.senderId }.distinct().size > 2) "group" else "direct",
-            last?.senderName ?: "Chat", lines, null, isUpdate = true)
+            last?.senderName ?: "Chat", lines, token.profileId, isUpdate = true)
     }
 
     private fun postConversation(
         context: Context, chatId: String, chatKind: String, chatName: String,
-        lines: List<ChatLine>, myProfileId: String?, isUpdate: Boolean, quiet: Boolean = false,
+        lines: List<ChatLine>, myProfileId: String, isUpdate: Boolean, quiet: Boolean = false,
     ) {
         val me = Person.Builder().setName("You").setKey("me").build()
         val style = NotificationCompat.MessagingStyle(me)
@@ -220,7 +244,7 @@ object Notifier {
         }
         val lastOther = lines.lastOrNull { it.senderId != null }
         val shortcutId = "chat_$chatId"
-        val uri = deepLink("c/$chatId")
+        val uri = deepLink("c/$chatId?recipient=$myProfileId")
         val icon = personIcon(lastOther?.avatar, if (chatKind == "group") chatName else lastOther?.senderName ?: chatName)
 
         // A long-lived sharing shortcut: Android needs it for conversations and bubbles.
@@ -241,7 +265,7 @@ object Notifier {
         val code = chatId.hashCode()
         val replyIntent = PendingIntent.getBroadcast(
             context, code,
-            Intent(context, ReplyReceiver::class.java).setAction(ACTION_REPLY)
+            Intent(context, ReplyReceiver::class.java).setAction(ACTION_REPLY).setData(deepLink("reply/$myProfileId/$chatId"))
                 .putExtra(EXTRA_CHAT, chatId).putExtra(EXTRA_PROFILE, myProfileId),
             PendingIntent.FLAG_UPDATE_CURRENT or PendingIntent.FLAG_MUTABLE,
         )
@@ -255,7 +279,7 @@ object Notifier {
             R.drawable.ic_stat_porch, "Mark as read",
             PendingIntent.getBroadcast(
                 context, code + 1,
-                Intent(context, ReplyReceiver::class.java).setAction(ACTION_MARK_READ).putExtra(EXTRA_CHAT, chatId).putExtra(EXTRA_PROFILE, myProfileId),
+                Intent(context, ReplyReceiver::class.java).setAction(ACTION_MARK_READ).setData(deepLink("read/$myProfileId/$chatId")).putExtra(EXTRA_CHAT, chatId).putExtra(EXTRA_PROFILE, myProfileId),
                 PendingIntent.FLAG_UPDATE_CURRENT or PendingIntent.FLAG_IMMUTABLE,
             ),
         ).setSemanticAction(NotificationCompat.Action.SEMANTIC_ACTION_MARK_AS_READ).setShowsUserInterface(false).build()
@@ -286,8 +310,7 @@ object Notifier {
     }
 
     /** Friend requests, comments, reactions, mentions and account news. */
-    fun showGeneral(context: Context, key: String, channel: String, title: String, text: String, link: String, avatarUrl: String? = null) {
-        if (!firstTime("n:$key")) return
+    fun showGeneral(context: Context, token: ProfileScope.Token, key: String, channel: String, title: String, text: String, link: String, avatarUrl: String? = null) {
         if (!canNotify(context)) return
         val avatar = loadBitmap(context, avatarUrl)
         val n = NotificationCompat.Builder(context, channel)
@@ -297,12 +320,14 @@ object Notifier {
             .setContentText(text)
             .setStyle(NotificationCompat.BigTextStyle().bigText(text))
             .setLargeIcon(avatar)
-            .setContentIntent(openIntent(context, deepLink(link), key.hashCode()))
+            .setContentIntent(openIntent(context, deepLink(link).buildUpon().appendQueryParameter("recipient", token.profileId).build(), key.hashCode()))
             .setAutoCancel(true)
             .setCategory(NotificationCompat.CATEGORY_SOCIAL)
             .setGroup("porch_activity")
             .build()
-        runCatching { NotificationManagerCompat.from(context).notify(TAG_GENERAL, key.hashCode(), n) }
+        AppState.profiles.publish(token) {
+            if (firstTime("n:$key")) runCatching { NotificationManagerCompat.from(context).notify(TAG_GENERAL, key.hashCode(), n) }
+        }
     }
 
     /** A new version of the app is ready to download. */
