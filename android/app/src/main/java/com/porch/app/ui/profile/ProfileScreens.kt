@@ -261,7 +261,8 @@ private fun ProfileBadges(profileId: String) {
                 onClick = { if (b.description.isNotBlank()) AppState.toast(b.description) },
                 shape = RoundedCornerShape(50), color = MaterialTheme.colorScheme.surfaceContainerHigh,
             ) {
-                Row(Modifier.padding(horizontal = 10.dp, vertical = 4.dp), verticalAlignment = Alignment.CenterVertically) {
+                // Fill more of the Surface's touch target so wrapped rows don't look far apart.
+                Row(Modifier.heightIn(min = 40.dp).padding(horizontal = 10.dp, vertical = 4.dp), verticalAlignment = Alignment.CenterVertically) {
                     Icon(badgeIcon(b.icon), null, Modifier.size(15.dp))
                     Spacer(Modifier.width(5.dp))
                     Text(b.name, style = MaterialTheme.typography.labelLarge, maxLines = 1)
