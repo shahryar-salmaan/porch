@@ -962,4 +962,22 @@ select test.expect_error(format('insert into public.messages(chat_id,sender_id,b
 update public.profiles set message_privacy='nobody' where id=public.me();
 select test.ok(not public.can_reach(:'p_alice',public.me()),'nobody setting blocks requests');
 reset role;
+
+-- Owner assistance must be authorized for each account and never changes its password.
+select set_config('request.jwt.claim.sub', :'bob', false);
+set role authenticated;
+select test.expect_error(format('select public.staff_password_reset_target(%L,%L)', :'p_alice','verified in person'),'not_allowed');
+reset role;
+select set_config('request.jwt.claim.sub', :'owner', false);
+set role authenticated;
+select test.expect_error(format('select public.staff_password_reset_target(%L,%L)', :'p_alice','verified in person'),'recent_verification_required');
+select set_config('request.jwt.claims',jsonb_build_object('aal','aal2','amr',jsonb_build_array(jsonb_build_object('method','totp','timestamp',extract(epoch from now())::bigint)))::text,false);
+select test.expect_error(format('select public.staff_password_reset_target(%L,%L)', :'p_owner','verified in person'),'not_allowed');
+select test.expect_error(format('select public.staff_password_reset_target(%L,%L)', :'p_alice','short'),'reason_required');
+select test.ok(public.staff_password_reset_target(:'p_alice','verified in person')=:'alice','owner can authorize recovery');
+select test.expect_error(format('select public.staff_password_reset_target(%L,%L)', :'p_alice','verified in person'),'too_frequent');
+reset role;
+select test.ok((select count(*) from public.audit_log where action='account.recovery_requested' and target_owner=:'alice')=1,'only authorized attempt logged');
+select test.ok(exists(select from public.notices where profile_id=:'p_alice' and title='Password help requested'),'account warned');
+select set_config('request.jwt.claims','{}',false);
 \echo 'core tests passed'

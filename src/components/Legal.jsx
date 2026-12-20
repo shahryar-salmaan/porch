@@ -1,11 +1,13 @@
 import { APP } from '../config.js';
 import { useT } from '../lib/i18n.jsx';
 
+function RecoveryText({ name }) { const t = useT(); return <li>{t(name)}</li>; }
+
 // Terms of Service and Privacy Policy. Plain words on purpose.
 // When you change either one in a way that matters, bump TERMS_VERSION and
 // the date: new accounts record which version they agreed to.
-export const TERMS_VERSION = '2026-12-18';
-const UPDATED = '18 December 2026';
+export const TERMS_VERSION = '2026-12-20';
+const UPDATED = '20 December 2026';
 
 function Page({ title, signedIn, children }) {
   const t = useT();
@@ -32,6 +34,7 @@ export function Terms({ signedIn }) {
       <ul>
         <li>You must be at least 18 years old.</li>
         <li>One person, one account. You may add extra profiles and pages inside your account, but each must follow these terms.</li>
+        <RecoveryText name="resetTerm" />
         <li>Give true information when you sign up, and keep your password to yourself. You are responsible for what happens on your account.</li>
         <li>If we have banned you, you may not make a new account.</li>
       </ul>
@@ -108,6 +111,7 @@ export function Privacy({ signedIn }) {
 
       <h2>What we collect</h2>
       <ul>
+        <RecoveryText name="resetPrivacy" />
         <li><strong>Account:</strong> your email address, password (stored scrambled, we can't read it), and your date of agreeing to the terms.</li>
         <li><strong>Profile:</strong> name, @username, photo, cover, bio, and any details you add (school, work, city…).</li>
         <li>When two people follow each other, they become friends. Unfollowing ends that friendship. We remember unfollows to keep those people out of your For You feed until you follow again.</li>
