@@ -28,6 +28,10 @@ object Errors {
             append(t.message ?: "")
             if (t is RestException) { append(' '); append(t.error); append(' '); append(t.description ?: "") }
         }.lowercase()
+        if (raw.contains("one new porch account is allowed per network address every 24 hours")) {
+            return "A Porch account was already created from this IP address. " +
+                "Wait until 24 hours have passed since that signup, or sign in to your existing account."
+        }
         val code = (t as? PostgrestRestException)?.code
 
         // The phone couldn't read a photo you picked (moved, deleted, or permission expired):
