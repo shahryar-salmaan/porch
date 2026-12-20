@@ -257,7 +257,7 @@ fun FriendsScreen(onOpenProfile: (String) -> Unit, onFindPeople: () -> Unit) {
     val version by AppState.version.collectAsState()
 
     var suggestions by remember { mutableStateOf<List<Suggestion>?>(null) }
-    val sent = remember { mutableStateMapOf<String, Boolean>() }
+    val sent = remember { mutableStateMapOf<String, String>() }
 
     suspend fun load() {
         attempt { Repo.friendLists() }.onSuccess { rows = it; error = null }.onFailure { error = Errors.message(it) }
@@ -276,8 +276,6 @@ fun FriendsScreen(onOpenProfile: (String) -> Unit, onFindPeople: () -> Unit) {
         }
     }
 
-    val incoming = rows.orEmpty().filter { it.relation == "incoming" }
-    val outgoing = rows.orEmpty().filter { it.relation == "outgoing" }
     val friends = rows.orEmpty().filter { it.relation == "friends" }
 
     Scaffold(topBar = {
@@ -287,17 +285,17 @@ fun FriendsScreen(onOpenProfile: (String) -> Unit, onFindPeople: () -> Unit) {
     }) { pad ->
         Column(Modifier.padding(pad).fillMaxSize()) {
             com.porch.app.ui.components.PillTabs(
-                listOf("Requests", if (friends.isEmpty()) "Friends" else "Friends · ${friends.size}", "Suggested", "Sent"), tab, { tab = it },
-                badges = listOf(incoming.size, 0, 0, 0),
+                listOf(if (friends.isEmpty()) "Friends" else "Friends · ${friends.size}", "Suggested"), tab, { tab = it },
+                badges = listOf(0, 0),
             )
             PullToRefreshBox(isRefreshing = refreshing, onRefresh = { refreshing = true; scope.launch { load() } }, modifier = Modifier.fillMaxSize()) {
                 when {
                     error != null && rows == null -> ErrorState(error!!) { scope.launch { load() } }
                     rows == null -> Column { repeat(6) { NotificationSkeleton() } }
-                    tab == 2 -> SuggestionList(
+                    tab == 1 -> SuggestionList(
                         suggestions, sent, busy,
                         onOpen = onOpenProfile, onFindPeople = onFindPeople,
-                        onAdd = { s -> act(s.id) { Repo.sendFriendRequest(s.id); sent[s.id] = true } },
+                        onAdd = { s -> act(s.id) { sent[s.id] = Repo.sendFriendRequest(s.id) } },
                         onHide = { s ->
                             suggestions = suggestions?.filterNot { it.id == s.id }
                             val me = AppState.me?.active?.id ?: return@SuggestionList
@@ -305,54 +303,21 @@ fun FriendsScreen(onOpenProfile: (String) -> Unit, onFindPeople: () -> Unit) {
                         },
                     )
                     else -> {
-                        val list = when (tab) { 0 -> incoming; 1 -> friends; else -> outgoing }
+                        val list = friends
                         LazyColumn(Modifier.fillMaxSize(), contentPadding = PaddingValues(bottom = 96.dp)) {
                             if (list.isEmpty()) item {
-                                when (tab) {
-                                    0 -> EmptyState(Icons.Outlined.PersonAdd, "No friend requests", "When someone asks to be your friend, it shows up here.")
-                                    1 -> EmptyState(Icons.Outlined.Groups, "No friends yet", "Search for people you know and add them.", "Find people", onFindPeople)
-                                    else -> EmptyState(Icons.Outlined.PersonAdd, "No sent requests", "Requests you send and that are still waiting show here.")
-                                }
+                                EmptyState(Icons.Outlined.Groups, "No friends yet", "Follow each other to become friends.", "Find people", onFindPeople)
                             }
                             items(list, key = { it.id }) { f ->
-                                val isBusy = busy[f.id] == true
-                                if (f.relation == "incoming") Row(
-                                    Modifier.animateItem().fillMaxWidth().clickable { onOpenProfile(f.username) }.padding(horizontal = Space.lg, vertical = 10.dp),
-                                    verticalAlignment = Alignment.CenterVertically,
-                                ) {
-                                    Avatar(f.avatarUrl, f.displayName, 64.dp)
-                                    Spacer(Modifier.width(Space.md))
-                                    Column(Modifier.weight(1f)) {
-                                        NameLine(f.displayName, f.verified, f.isBot, style = MaterialTheme.typography.titleSmall.copy(fontSize = 16.sp))
-                                        Text("@${f.username}", style = MaterialTheme.typography.bodySmall, color = MaterialTheme.colorScheme.onSurfaceVariant, maxLines = 1)
-                                        Spacer(Modifier.height(Space.sm))
-                                        Row(horizontalArrangement = Arrangement.spacedBy(Space.sm)) {
-                                            com.porch.app.ui.components.ProfileButton("Confirm", { act(f.id) { Repo.respondFriendRequest(f.id, true) } },
-                                                Modifier.weight(1f), primary = true, enabled = !isBusy)
-                                            com.porch.app.ui.components.ProfileButton("Delete", { act(f.id) { Repo.respondFriendRequest(f.id, false) } },
-                                                Modifier.weight(1f), enabled = !isBusy)
-                                        }
-                                    }
-                                } else ListItem(
+                                ListItem(
                                     modifier = Modifier.clickable { onOpenProfile(f.username) },
                                     leadingContent = { Avatar(f.avatarUrl, f.displayName, 48.dp) },
                                     headlineContent = { NameLine(f.displayName, f.verified, f.isBot) },
                                     supportingContent = {
-                                        Text(if (tab == 1 && f.since != null) "@${f.username} · friends since ${timeAgo(f.since)}" else "@${f.username}",
+                                        Text(if (f.since != null) "@${f.username} · friends since ${timeAgo(f.since)}" else "@${f.username}",
                                             maxLines = 1, overflow = TextOverflow.Ellipsis)
                                     },
-                                    trailingContent = {
-                                        Row(horizontalArrangement = Arrangement.spacedBy(Space.sm)) {
-                                            when (f.relation) {
-                                                "incoming" -> {
-                                                    PillButton("Accept", { act(f.id) { Repo.respondFriendRequest(f.id, true) } }, primary = true, enabled = !isBusy)
-                                                    PillButton("Decline", { act(f.id) { Repo.respondFriendRequest(f.id, false) } }, primary = false, enabled = !isBusy)
-                                                }
-                                                "outgoing" -> PillButton("Cancel", { act(f.id) { Repo.removeFriend(f.id) } }, primary = false, enabled = !isBusy)
-                                                else -> Unit
-                                            }
-                                        }
-                                    },
+
                                 )
                             }
                         }
@@ -375,7 +340,7 @@ private fun suggestionReason(s: Suggestion): String? = when (s.reason) {
 @Composable
 private fun SuggestionList(
     list: List<Suggestion>?,
-    sent: Map<String, Boolean>,
+    sent: Map<String, String>,
     busy: Map<String, Boolean>,
     onOpen: (String) -> Unit,
     onFindPeople: () -> Unit,
@@ -402,8 +367,8 @@ private fun SuggestionList(
                     Text(suggestionReason(s) ?: "@${s.username}", style = MaterialTheme.typography.bodySmall,
                         color = MaterialTheme.colorScheme.onSurfaceVariant, maxLines = 1, overflow = TextOverflow.Ellipsis)
                     Spacer(Modifier.height(Space.sm))
-                    if (sent[s.id] == true) com.porch.app.ui.components.ProfileButton("Request sent", {}, Modifier.fillMaxWidth(), enabled = false)
-                    else com.porch.app.ui.components.ProfileButton("Add friend", { onAdd(s) }, Modifier.fillMaxWidth(), primary = true, enabled = busy[s.id] != true)
+                    if (sent[s.id] != null) com.porch.app.ui.components.ProfileButton(if (sent[s.id] == "requested") "Requested" else "Following", {}, Modifier.fillMaxWidth(), enabled = false)
+                    else com.porch.app.ui.components.ProfileButton("Follow", { onAdd(s) }, Modifier.fillMaxWidth(), primary = true, enabled = busy[s.id] != true)
                 }
                 IconButton(onClick = { onHide(s) }) {
                     Icon(Icons.Filled.Close, "Remove suggestion", tint = MaterialTheme.colorScheme.onSurfaceVariant)
