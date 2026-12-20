@@ -96,12 +96,12 @@ async function sendTo(token: string, data: Record<string, string>, collapseKey?:
 /** Phones of the account that owns this profile, if its push settings allow this kind. */
 async function phonesFor(profileId: string, kind: string): Promise<string[]> {
   const { data: prefs, error: prefsError } = await db.from("notification_prefs").select("*").eq("profile_id", profileId).maybeSingle();
-  if (prefsError) console.error("couldn't read notification settings:", prefsError.message);
+  if (prefsError) throw prefsError;
   if (prefs) {
     if (prefs.push_enabled === false) { console.log(`skipped ${kind}: push is off for this person`); return []; }
     const column: Record<string, string> = {
       friend_request: "friend_requests", friend_accept: "friend_requests", mention: "mentions",
-      comment: "comments", comment_reply: "comments", comment_reaction: "reactions", like: "reactions", repost: "reactions", follow: "follows", follow_request: "follows", follow_accept: "follows",
+      comment: "comments", comment_reply: "comments", comment_reaction: "reactions", message_reaction: "reactions", like: "reactions", repost: "reactions", follow: "follows", follow_request: "follows", follow_accept: "follows",
       message: "messages", group_message: "group_messages",
     };
     if (prefs[column[kind] ?? "account"] === false) { console.log(`skipped ${kind}: turned off in settings`); return []; }
@@ -109,6 +109,10 @@ async function phonesFor(profileId: string, kind: string): Promise<string[]> {
   const { data: owner, error: ownerError } = await db.from("profile_owners").select("owner_id").eq("profile_id", profileId).maybeSingle();
   if (ownerError) console.error("couldn't read profile owner:", ownerError.message);
   if (!owner) { console.log(`skipped ${kind}: no account for this profile (page or bot?)`); return []; }
+  const { data: settings, error: settingsError } = await db.from("account_settings")
+    .select("active_profile").eq("owner_id", owner.owner_id).maybeSingle();
+  if (settingsError) throw settingsError;
+  if (settings?.active_profile && settings.active_profile !== profileId) return [];
   const { data: bans } = await db.from("banned_accounts").select("until").eq("owner_id", owner.owner_id);
   if ((bans ?? []).some((b: Row) => !b.until || new Date(b.until as string) > new Date())) { console.log(`skipped ${kind}: account is banned`); return []; }
   const { data: devices, error: devicesError } = await db.from("push_devices").select("token").eq("owner_id", owner.owner_id);
@@ -137,33 +141,39 @@ function noteReply(body: string): string | null {
 async function onMessage(m: Row) {
   if (m.deleted_at || !m.sender_id) return;
   const [{ data: chat, error: chatError }, sender, { data: members, error: membersError }] = await Promise.all([
-    db.from("chats").select("id, kind, name").eq("id", m.chat_id).maybeSingle(),
+    db.from("chats").select("id, kind, name, avatar_url").eq("id", m.chat_id).maybeSingle(),
     profile(m.sender_id as string),
-    db.from("chat_members").select("profile_id, muted_until").eq("chat_id", m.chat_id),
+    db.from("chat_members").select("profile_id, muted_until, request_state").eq("chat_id", m.chat_id),
   ]);
   if (chatError || membersError) console.error("couldn't read the chat (run migration 004?):", (chatError ?? membersError)!.message);
   if (!chat || !sender) { console.log("skipped message: chat or sender not found"); return; }
   const kind = chat.kind === "group" ? "group_message" : "message";
+  const mentioned = new Set<string>();
+  if (chat.kind === "group" && String(m.body ?? "").includes("@")) {
+    const { data } = await db.from("mentions").select("mentioned").eq("message_id",m.id);
+    for (const row of data ?? []) mentioned.add(row.mentioned);
+  }
   for (const member of members ?? []) {
     const to = member.profile_id as string;
-    if (to === m.sender_id) continue;
+    if (to === m.sender_id || member.request_state !== "open") continue;
     // Muted chats stay quiet until the mute ends ("infinity" = until turned back on).
     const mutedUntil = member.muted_until as string | null;
-    if (mutedUntil && (mutedUntil === "infinity" || new Date(mutedUntil).getTime() > Date.now())) {
+    if (!mentioned.has(to) && mutedUntil && (mutedUntil === "infinity" || new Date(mutedUntil).getTime() > Date.now())) {
       console.log("skipped message: chat muted");
       continue;
     }
     // Blocked people never reach each other.
-    const { data: blocked } = await db.from("blocks").select("blocker")
+    const { data: blocked, error: blockError } = await db.from("blocks").select("blocker")
       .or(`and(blocker.eq.${to},blocked.eq.${m.sender_id}),and(blocker.eq.${m.sender_id},blocked.eq.${to})`).limit(1);
-    if (blocked && blocked.length) { console.log("skipped message: blocked"); continue; }
-    const phones = await phonesFor(to, kind);
+    if (blockError || blocked?.length) { console.log("skipped message: blocked"); continue; }
+    const phones = await phonesFor(to, mentioned.has(to) ? "mention" : kind);
     const data = {
       type: "message",
       message_id: String(m.id),
       chat_id: String(chat.id),
       chat_kind: chat.kind,
       chat_name: chat.name ?? "",
+      chat_avatar: chat.avatar_url ?? "",
       sender_id: sender.id,
       sender_name: sender.display_name,
       sender_avatar: sender.avatar_url ?? "",
@@ -172,7 +182,7 @@ async function onMessage(m: Row) {
       body: /^https?:\/\/\S+\/#\/p\/\d+$/.test(String(m.body ?? "").trim())
         ? "Sent a post"
         : noteReply(String(m.body ?? ""))
-        ?? (short(String(m.body ?? "")) || (m.audio_url ? "Sent a voice message" : m.image_url ? "Sent a photo" : "")),
+        ?? (short(String(m.body ?? "")) || (m.audio_url ? "Sent a voice message" : m.image_url ? (/\.gif$/i.test(m.image_url) ? "Sent a GIF" : "Sent a photo") : "")),
       event: m.kind === "system" ? "1" : "",
     };
     await Promise.all(phones.map((t) => sendTo(t, data)));
@@ -183,6 +193,7 @@ const words: Record<string, string> = {
   like: "liked your post",
   comment: "commented on your post",
   comment_reply: "replied to your comment",
+  message_reaction: "reacted to your message",
   comment_reaction: "reacted to your comment",
   repost: "shared your post",
   friend_request: "sent you a friend request",
@@ -235,7 +246,7 @@ async function onNotification(n: Row) {
     const { data: post } = await db.from("posts").select("body").eq("id", n.post_id).maybeSingle();
     if (post?.body) text += `: “${short(post.body, 80)}”`;
   }
-  const link = broadcastLink ? broadcastLink
+  const link = n.chat_id ? `c/${n.chat_id}` : broadcastLink ? broadcastLink
     : n.post_id ? `p/${n.post_id}`
     : kind === "friend_request" ? "friends"
     : (kind === "friend_accept" || kind === "follow") && actor ? `u/${actor.username}`

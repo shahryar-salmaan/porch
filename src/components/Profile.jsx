@@ -7,7 +7,7 @@ import { supabase } from '../supabase.js';
 import { useApp } from '../lib/live.js';
 import { useT } from '../lib/i18n.jsx';
 import { fetchBadges, uploadPhoto, friendlyError } from '../lib/util.js';
-import { acceptRequest, declineRequest, relationTo, removeFriendship, sendRequest } from '../lib/friends.js';
+import { relationTo, removeFriendship } from '../lib/friends.js';
 import { Avatar, BadgeList, NameBadges, StatusLine, avatarColor } from './Bits.jsx';
 import { PostList } from './Feed.jsx';
 import { About, AboutEditor } from './ProfileAbout.jsx';
@@ -116,6 +116,7 @@ export default function Profile({ username }) {
       : await supabase.from('follows').insert({ follower: me.id, followee: profile.id });
     if (error) showError(error, /row-level security/.test(error.message) ? t('cantFollow') : null);
     else if (!following && !counts.requested && profile.is_private && relation !== 'friends') toast(t('followRequested'));
+    refreshRel();
     load();
   }
 
@@ -209,22 +210,10 @@ export default function Profile({ username }) {
             {!isMe && !mineOther && !blocked && (
               <button className="btn primary" onClick={startChat}>{t('message')}</button>
             )}
-            {!isMe && !mineOther && !blocked && relation !== 'friends' && (
+            {!isMe && !mineOther && !blocked && (
               <button className={`btn ${following || counts.requested ? '' : 'primary'}`} onClick={toggleFollow}>
                 {counts.requested ? t('requestedBtn') : following ? t('followingBtn') : t('follow')}
               </button>
-            )}
-            {!isMe && !mineOther && !blocked && !profile.is_bot && !profile.is_page && !me.is_page && relation === 'none' && (
-              <button className="btn primary" disabled={friendBusy} onClick={() => act(() => sendRequest(me.id, profile.id))}>{t('addFriend')}</button>
-            )}
-            {!isMe && !mineOther && relation === 'sent' && (
-              <button className="btn" disabled={friendBusy} onClick={() => act(() => removeFriendship(me.id, profile.id))}>{t('cancelRequest')}</button>
-            )}
-            {!isMe && !mineOther && relation === 'received' && (
-              <>
-                <button className="btn primary" disabled={friendBusy} onClick={() => act(() => acceptRequest(me.id, profile.id))}>{t('acceptRequest')}</button>
-                <button className="btn" disabled={friendBusy} onClick={() => act(() => declineRequest(me.id, profile.id))}>{t('decline')}</button>
-              </>
             )}
             {!isMe && !mineOther && relation === 'friends' && (
               <span className="btn static"><Icon name="friends" size={18} /> {t('friendsWord')}</span>

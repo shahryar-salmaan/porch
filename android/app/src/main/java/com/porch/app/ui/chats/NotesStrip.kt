@@ -54,14 +54,23 @@ private const val NOTE_MAX = 60
  * The row at the top of Chats, like the website: your note, then friends' notes,
  * then friends who are around right now. Nobody else, even with a note for "everyone".
  */
+private data class StripSnapshot(val id: String, val notes: List<Note>, val friends: Set<String>, val at: Long)
+private var recentStrip: StripSnapshot? = null
+
 @Composable
 fun NotesStrip(me: Profile, chats: List<ChatSummary>, active: Map<String, String>, reload: Int, onOpenChat: (String) -> Unit) {
-    var notes by remember { mutableStateOf<List<Note>>(emptyList()) }
+    val cached = remember(me.id) { recentStrip?.takeIf { it.id == me.id && android.os.SystemClock.elapsedRealtime() - it.at < 30_000 } }
+    var notes by remember(me.id) { mutableStateOf(cached?.notes.orEmpty()) }
     var tick by remember { mutableStateOf(0) }
-    var friends by remember { mutableStateOf<Set<String>?>(null) }
-    LaunchedEffect(reload, tick) {
+    var friends by remember(me.id) { mutableStateOf(cached?.friends) }
+    val initialReload = remember(me.id) { reload }
+    LaunchedEffect(me.id, reload, tick) {
+        if (tick == 0 && reload == initialReload && cached != null) return@LaunchedEffect
         runCatching { Repo.friendLists() }.onSuccess { list -> friends = list.filter { it.relation == "friends" }.map { it.id }.toSet() }
-        runCatching { Repo.notes() }.onSuccess { notes = it }
+        runCatching { Repo.notes() }.onSuccess {
+            notes = it
+            friends?.let { ids -> recentStrip = StripSnapshot(me.id, notes, ids, android.os.SystemClock.elapsedRealtime()) }
+        }
     }
     var editing by remember { mutableStateOf(false) }
     var viewing by remember { mutableStateOf<Note?>(null) }
@@ -194,6 +203,11 @@ private fun FriendNoteDialog(me: Profile, note: Note, onOpenChat: (String) -> Un
         text = {
             Column(horizontalAlignment = Alignment.CenterHorizontally) {
                 Text(note.body, style = MaterialTheme.typography.titleMedium, textAlign = TextAlign.Center)
+                androidx.compose.foundation.layout.Row {
+                    listOf("❤️", "😂", "😮", "👏", "🔥").forEach { emoji ->
+                        TextButton(enabled = !busy, onClick = { open(NoteReply.write(note.body, emoji)) }) { Text(emoji) }
+                    }
+                }
                 Spacer(Modifier.height(Space.md))
                 OutlinedTextField(reply, { reply = it.take(500) }, singleLine = true, placeholder = { Text("Reply to the note…") },
                     modifier = Modifier.fillMaxWidth())

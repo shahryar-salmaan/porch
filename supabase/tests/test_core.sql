@@ -66,23 +66,23 @@ reset role;
 select set_config('request.jwt.claim.sub', :'alice', false);
 set role authenticated;
 select test.expect_error($$select * from public.archived_invite_codes$$, 'permission denied');
-select test.ok(public.send_friend_request((select id from public.profiles where username = 'bob')) = 'requested', 'first tap');
-select test.ok(public.send_friend_request((select id from public.profiles where username = 'bob')) = 'requested', 'second tap is harmless');
-select test.ok(public.friend_state((select id from public.profiles where username = 'bob')) = 'requested', 'state requested');
+select test.ok(public.send_friend_request((select id from public.profiles where username = 'bob')) = 'following', 'first tap');
+select test.ok(public.send_friend_request((select id from public.profiles where username = 'bob')) = 'following', 'second tap is harmless');
+select test.ok(public.friend_state((select id from public.profiles where username = 'bob')) = 'none', 'one follow is not friendship');
 select test.expect_error($$select public.send_friend_request(public.me())$$, 'not_allowed');
 -- the raw insert is still protected by the unique key (the apps no longer use it)
-select test.expect_error($$insert into public.friendships (requester, addressee) values (public.me(), (select id from public.profiles where username = 'bob'))$$, 'duplicate key');
+select test.expect_error($$insert into public.friendships (requester, addressee) values (public.me(), (select id from public.profiles where username = 'bob'))$$, 'permission denied');
 reset role;
-select test.ok((select count(*) from public.notifications where user_id = :'p_bob' and kind = 'friend_request') = 1, 'one notification only');
+select test.ok((select count(*) from public.notifications where user_id = :'p_bob' and kind = 'follow') = 1, 'one notification only');
 select set_config('request.jwt.claim.sub', :'bob', false);
 set role authenticated;
-select test.ok(public.friend_state((select id from public.profiles where username = 'alice')) = 'incoming', 'bob sees incoming');
+select test.ok(public.friend_state((select id from public.profiles where username = 'alice')) = 'none', 'no separate friend request');
 -- bob tapping "Add friend" on alice accepts her request
 select test.ok(public.send_friend_request((select id from public.profiles where username = 'alice')) = 'friends', 'crossing request accepts');
 select test.ok(public.respond_friend_request((select id from public.profiles where username = 'alice'), true) = 'friends', 'accept again harmless');
 select test.ok((select count(*) from public.friend_lists() where relation = 'friends') = 1, 'friend list');
 reset role;
-select test.ok((select count(*) from public.notifications where user_id = :'p_alice' and kind = 'friend_accept') = 1, 'accept notification');
+select test.ok((select count(*) from public.notifications where user_id = :'p_alice' and kind = 'follow') = 1, 'follow back notification');
 -- cancel then re-send: still one notification
 select set_config('request.jwt.claim.sub', :'carol', false);
 set role authenticated;
@@ -90,7 +90,7 @@ select public.send_friend_request((select id from public.profiles where username
 select public.remove_friend((select id from public.profiles where username = 'bob'));
 select public.send_friend_request((select id from public.profiles where username = 'bob'));
 reset role;
-select test.ok((select count(*) from public.notifications where user_id = :'p_bob' and actor_id = :'p_carol' and kind = 'friend_request') = 1, 'no duplicate after cancel');
+select test.ok((select count(*) from public.notifications where user_id = :'p_bob' and actor_id = :'p_carol' and kind = 'friend_request') = 0, 'no legacy friend request');
 
 \echo '4. staff permissions are enforced by the database'
 select set_config('request.jwt.claim.sub', :'alice', false);
@@ -213,6 +213,15 @@ select set_config('request.jwt.claim.sub', :'bob', false);
 set role authenticated;
 select public.create_group('Test group', array[(select id from public.profiles where username = 'alice')]) as chat \gset
 insert into public.messages (chat_id, sender_id, body) values (:'chat', public.me(), 'hey @alice @carol');
+begin;
+insert into storage.objects(bucket_id,name) values ('chat-media',public.me()::text||'/'||:'chat'||'/file.jpg');
+insert into public.messages(chat_id,sender_id,body,image_url)
+values (:'chat',public.me(),'','chat-media/'||public.me()::text||'/'||:'chat'||'/file.jpg');
+select set_config('request.jwt.claim.sub', :'alice', false);
+select test.ok(exists(select from storage.objects where bucket_id='chat-media'),'recipient reads private attachment');
+select set_config('request.jwt.claim.sub', :'carol', false);
+select test.ok(not exists(select from storage.objects where bucket_id='chat-media'),'stranger cannot read private attachment');
+rollback;
 reset role;
 select test.ok((select count(*) from public.notifications where user_id = :'p_alice' and kind = 'mention' and chat_id = :'chat') = 1, 'group mention');
 select test.ok((select count(*) from public.notifications where user_id = :'p_carol' and kind = 'mention') = 0, 'non-member not notified');
@@ -367,6 +376,9 @@ select test.ok(not exists (select 1 from public.posts where body = 'custom post'
 select test.ok(not exists (select 1 from public.posts where body = 'only me post'), 'staff do not see only-me posts');
 select public.set_restrictions(:'p_carol', false, true, true, 7, 'spam');
 reset role;
+select test.ok(exists(select from public.notices where profile_id=:'p_carol' and title='Account restrictions' and body not like '%spam%'),'restriction notice excludes internal notes');
+set role authenticated;
+reset role;
 select set_config('request.jwt.claim.sub', :'carol', false);
 set role authenticated;
 select test.expect_error($$insert into public.posts (author_id, body) values (public.me(), 'restricted')$$, 'row-level security');
@@ -388,12 +400,13 @@ select test.ok(not exists (select 1 from public.profile_badges where 'photograph
 -- a friend request also follows
 select set_config('request.jwt.claim.sub', :'adam', false);
 set role authenticated;
-insert into public.friendships (requester, addressee) values (public.me(), :'p_carol') on conflict do nothing;
+select public.send_friend_request(:'p_carol');
 reset role;
 select test.ok(exists (select 1 from public.follows where follower = :'p_adam' and followee = :'p_carol'), 'friend request follows');
 select test.ok((select count(*) from public.feed_posts('for_you')) >= 0, 'ranked feed runs');
+delete from public.blocks where blocker=:'p_carol' and blocked=:'p_bob';
 -- tags: friends of a tagged person see a friends-only post, unless they turn that off
-insert into public.friendships (requester, addressee, status) values (:'p_bob', :'p_carol', 'accepted');
+insert into public.follows(follower,followee) values(:'p_bob',:'p_carol'),(:'p_carol',:'p_bob') on conflict(follower,followee) do update set status='accepted';
 select set_config('request.jwt.claim.sub', :'alice', false);
 set role authenticated;
 insert into public.posts (author_id, body, audience) values (public.me(), 'tagged friends post', 'friends');
@@ -511,16 +524,23 @@ delete from public.follows where follower = :'p_adam' and followee = :'p_carol';
 update public.profiles set follow_privacy = 'everyone' where id = :'p_carol';
 delete from public.blocks where (blocker = :'p_alice' and blocked = :'p_carol') or (blocker = :'p_carol' and blocked = :'p_alice');
 delete from public.friendships where (requester = :'p_alice' and addressee = :'p_carol') or (requester = :'p_carol' and addressee = :'p_alice');
-insert into public.friendships (requester, addressee, status) values (:'p_alice', :'p_carol', 'accepted');
+insert into public.follows(follower,followee) values(:'p_alice',:'p_carol'),(:'p_carol',:'p_alice') on conflict(follower,followee) do update set status='accepted';
 select set_config('request.jwt.claim.sub', :'carol', false);
 set role authenticated;
-insert into public.posts (author_id, body, audience) values (:'p_carol', 'carol private-test post', 'public');
+insert into public.posts (author_id, body, audience) values (:'p_carol', 'carol private-test post', 'public') returning id as hidden_post \gset
 insert into public.stories (profile_id, text_body, audience) values (:'p_carol', 'carol story', 'everyone');
 update public.profiles set is_private = true where id = :'p_carol';
+insert into public.posts(author_id,body,audience) values(public.me(),'private guard','public');
+select test.ok((select audience='friends' from public.posts where body='private guard'),'private account cannot publish globally');
+select public.record_post_views(jsonb_build_array(jsonb_build_object('id',:hidden_post,'ms',5000)));
+
 reset role;
 select set_config('request.jwt.claim.sub', :'adam', false);
 set role authenticated;
 select test.ok(not exists (select 1 from public.posts where body = 'carol private-test post'), 'stranger cannot see a private profile''s posts');
+select public.record_post_views(jsonb_build_array(jsonb_build_object('id',:hidden_post,'ms',5000)));
+select test.ok(not exists(select from public.post_views where post_id=:hidden_post),'invisible post rejected by analytics');
+select test.ok((select viewers from public.post_view_counts(:hidden_post))=0,'invisible totals remain private');
 select test.ok(not exists (select 1 from public.stories where text_body = 'carol story'), 'stranger cannot see its stories');
 select test.ok(exists (select 1 from public.profiles where id = :'p_carol' and display_name is not null), 'stranger still sees the name and photo');
 insert into public.follows (follower, followee, status) values (:'p_adam', :'p_carol', 'accepted');
@@ -560,8 +580,13 @@ reset role;
 select set_config('request.jwt.claim.sub', :'owner', false);
 set role authenticated;
 select test.expect_error(format($$select * from public.owner_investigate_messages(%L, 'because')$$, :'chat'), 'reason_required');
+select test.expect_error(format($$select * from public.owner_investigate_chats(%L, 'checking a report about spam')$$, :'p_alice'), 'recent_verification_required');
+select set_config('request.jwt.claims','{"aal":"aal2","amr":[{"method":"totp","timestamp":100}]}',false);
+select test.expect_error(format($$select * from public.owner_investigate_messages(%L, 'checking a report about spam')$$, :'chat'), 'recent_verification_required');
+select set_config('request.jwt.claims',jsonb_build_object('aal','aal2','amr',jsonb_build_array(jsonb_build_object('method','totp','timestamp',extract(epoch from now())::bigint)))::text,false);
 select test.ok((select count(*) from public.owner_investigate_chats(:'p_alice', 'checking a report about spam')) >= 1, 'owner lists the chats');
 select test.ok((select count(*) from public.owner_investigate_messages(:'chat', 'checking a report about spam')) >= 1, 'owner reads the messages');
+select set_config('request.jwt.claims','{}',false);
 reset role;
 select test.ok((select count(*) from public.audit_log where action = 'chat.investigate_read' and details->>'reason' = 'checking a report about spam') = 1, 'the read is logged with its reason');
 select test.ok((select count(*) from public.audit_log where action = 'chat.investigate_list') = 1, 'the list is logged');
@@ -582,9 +607,9 @@ reset role;
 select id as p_dave from public.profiles where username = 'dave' \gset
 select id as dave from auth.users where email = 'dave@test' \gset
 delete from public.follows where (follower = :'p_alice' and followee = :'p_dave') or (follower = :'p_dave' and followee = :'p_alice');
-insert into public.friendships (requester, addressee) values (:'p_dave', :'p_alice');
+insert into public.follows(follower,followee) values (:'p_dave', :'p_alice');
 select test.ok(not exists (select 1 from public.follows where follower = :'p_alice' and followee = :'p_dave'), 'a friend request alone is not a follow');
-update public.friendships set status = 'accepted' where requester = :'p_dave' and addressee = :'p_alice';
+insert into public.follows(follower,followee) values (:'p_alice', :'p_dave');
 select test.ok((select count(*) from public.follows where status = 'accepted' and ((follower = :'p_alice' and followee = :'p_dave') or (follower = :'p_dave' and followee = :'p_alice'))) = 2, 'new friends follow each other');
 select set_config('request.jwt.claim.sub', :'dave', false);
 set role authenticated;
@@ -597,7 +622,9 @@ select test.ok(exists (select 1 from public.feed_posts('friends') where body = '
 delete from public.follows where follower = public.me() and followee = :'p_dave';
 select test.ok(not exists (select 1 from public.feed_posts('following') where body = 'dave post 014'), 'an unfollowed friend leaves Following');
 select test.ok(not exists (select 1 from public.feed_posts('friends') where body = 'dave post 014'), 'an unfollowed friend leaves Friends');
-select test.ok(public.are_friends(public.me(), :'p_dave'), 'still friends after unfollowing');
+select test.ok(not public.are_friends(public.me(), :'p_dave'), 'unfollowing ends friendship');
+select test.ok(exists(select from public.feed_unfollows where viewer=public.me() and author=:'p_dave'),'unfollow retained for ranked feed');
+select test.ok(not exists(select from public.feed_posts('for_you') where body='dave post 014'),'unfollowed friend excluded from ranking');
 reset role;
 
 -- 22. Reacting to chat messages. The app used to send an "upsert" whose update part rewrote
@@ -613,6 +640,9 @@ select test.expect_error(format($$insert into public.message_reactions (message_
   on conflict (message_id, profile_id) do update set message_id = excluded.message_id, profile_id = excluded.profile_id, emoji = excluded.emoji$$, :'rmsg'),
   'permission denied');
 insert into public.message_reactions (message_id, profile_id, emoji) values (:'rmsg', public.me(), 'love');
+reset role;
+select test.ok(not exists(select from public.notifications where chat_id=:'chat' and user_id=:'p_bob' and kind='message_reaction'),'cleared or muted chat stays quiet');
+set role authenticated;
 update public.message_reactions set emoji = 'haha' where message_id = :'rmsg' and profile_id = public.me();
 select test.ok((select emoji from public.message_reactions where message_id = :'rmsg' and profile_id = public.me()) = 'haha', 'react, then change the reaction');
 select test.expect_error(format($$update public.message_reactions set profile_id = '%s' where message_id = %s$$, :'p_bob', :'rmsg'), 'permission denied');
@@ -748,7 +778,7 @@ delete from public.blocks where blocker in (:'p_bob', :'p_carol', :'p_dave') and
 update public.profiles set is_private = false, friends_list_visibility = 'everyone', follows_list_visibility = 'everyone'
  where id in (:'p_bob', :'p_carol', :'p_dave');
 delete from public.friendships where (requester = :'p_bob' and addressee = :'p_carol') or (requester = :'p_carol' and addressee = :'p_bob');
-insert into public.friendships (requester, addressee, status) values (:'p_bob', :'p_carol', 'accepted');
+insert into public.follows(follower,followee) values(:'p_bob',:'p_carol'),(:'p_carol',:'p_bob') on conflict(follower,followee) do update set status='accepted';
 insert into public.follows (follower, followee) values (:'p_bob', :'p_carol') on conflict (follower, followee) do nothing;
 update public.follows set status = 'accepted' where follower = :'p_bob' and followee = :'p_carol';
 select set_config('request.jwt.claim.sub', :'dave', false);
@@ -821,7 +851,7 @@ select test.ok((select score from public.feed_posts('for_you', null, 50) where b
                'show last sorts under everything');
 -- notices
 select public.mod_remove_post((select id from public.posts where body = 'Bob typo posts'), 'spam links');
-select test.ok((select count(*) from public.notices) = 0, 'staff cannot read other people''s notices');
+select test.ok((select count(*) from public.notices where profile_id <> public.me()) = 0, 'staff cannot read other people''s notices');
 select test.ok(public.send_notice(:'p_bob', 'Hello', 'Please read the rules.') is not null, 'moderator sends a notice');
 select test.expect_error($$select public.send_notice('$$ || :'p_bob' || $$', '', 'x')$$, 'bad_notice');
 select test.expect_error($$select public.give_notice('$$ || :'p_bob' || $$', 'message', 'x', 'y')$$, 'permission denied');
@@ -911,4 +941,43 @@ set role authenticated;
 select test.ok((select count(*) from public.post_views) = 0, 'people cannot see others'' views');
 reset role;
 
+
+-- The first story reply from a nonfriend is a request too.
+select set_config('request.jwt.claim.sub', :'dave', false);
+set role authenticated;
+select test.expect_error(format('insert into public.messages(chat_id,sender_id,body) values (%L,public.me(),%L)', :'dave_bob_chat','again'),'request_pending');
+select test.expect_error(format('select public.answer_chat_request(%L,true)',  :'dave_bob_chat'),'not_allowed');
+reset role;
+select set_config('request.jwt.claim.sub', :'bob', false);
+set role authenticated;
+select test.ok(exists(select from public.my_chats() where id=:'dave_bob_chat' and request_state='pending'),'request appears separately');
+select public.answer_chat_request(:'dave_bob_chat',true);
+insert into public.message_reactions(message_id,profile_id,emoji) values((select id from public.messages where chat_id=:'dave_bob_chat' and body='nice!' limit 1),public.me(),'love');
+reset role;
+select test.ok(exists(select from public.notifications where chat_id=:'dave_bob_chat' and user_id=:'p_dave' and kind='message_reaction'),'reaction notifies sender in an accepted chat');
+set role authenticated;
+insert into public.messages(chat_id,sender_id,body) values(:'dave_bob_chat',public.me(),'accepted');
+insert into public.messages(chat_id,sender_id,body,client_id) values(:'dave_bob_chat',public.me(),'once','11111111-1111-4111-8111-111111111111');
+select test.expect_error(format('insert into public.messages(chat_id,sender_id,body,client_id) values (%L,public.me(),%L,%L)', :'dave_bob_chat','once','11111111-1111-4111-8111-111111111111'),'duplicate key');
+update public.profiles set message_privacy='nobody' where id=public.me();
+select test.ok(not public.can_reach(:'p_alice',public.me()),'nobody setting blocks requests');
+reset role;
+
+-- Owner assistance must be authorized for each account and never changes its password.
+select set_config('request.jwt.claim.sub', :'bob', false);
+set role authenticated;
+select test.expect_error(format('select public.staff_password_reset_target(%L,%L)', :'p_alice','verified in person'),'not_allowed');
+reset role;
+select set_config('request.jwt.claim.sub', :'owner', false);
+set role authenticated;
+select test.expect_error(format('select public.staff_password_reset_target(%L,%L)', :'p_alice','verified in person'),'recent_verification_required');
+select set_config('request.jwt.claims',jsonb_build_object('aal','aal2','amr',jsonb_build_array(jsonb_build_object('method','totp','timestamp',extract(epoch from now())::bigint)))::text,false);
+select test.expect_error(format('select public.staff_password_reset_target(%L,%L)', :'p_owner','verified in person'),'not_allowed');
+select test.expect_error(format('select public.staff_password_reset_target(%L,%L)', :'p_alice','short'),'reason_required');
+select test.ok(public.staff_password_reset_target(:'p_alice','verified in person')=:'alice','owner can authorize recovery');
+select test.expect_error(format('select public.staff_password_reset_target(%L,%L)', :'p_alice','verified in person'),'too_frequent');
+reset role;
+select test.ok((select count(*) from public.audit_log where action='account.recovery_requested' and target_owner=:'alice')=1,'only authorized attempt logged');
+select test.ok(exists(select from public.notices where profile_id=:'p_alice' and title='Password help requested'),'account warned');
+select set_config('request.jwt.claims','{}',false);
 \echo 'core tests passed'

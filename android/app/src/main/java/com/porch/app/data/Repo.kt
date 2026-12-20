@@ -1,6 +1,10 @@
 package com.porch.app.data
 
 import io.github.jan.supabase.auth.SignOutScope
+import io.github.jan.supabase.auth.Auth
+import io.github.jan.supabase.auth.OtpType
+import io.github.jan.supabase.auth.minimalConfig
+import io.github.jan.supabase.createSupabaseClient
 import io.github.jan.supabase.auth.auth
 import io.github.jan.supabase.auth.providers.builtin.Email
 import io.github.jan.supabase.postgrest.from
@@ -8,6 +12,7 @@ import io.github.jan.supabase.postgrest.postgrest
 import io.github.jan.supabase.postgrest.query.Columns
 import io.github.jan.supabase.postgrest.query.Order
 import io.github.jan.supabase.storage.storage
+import kotlin.time.Duration.Companion.minutes
 import io.ktor.http.ContentType
 import kotlinx.serialization.json.JsonObject
 import kotlinx.serialization.json.JsonArray
@@ -51,7 +56,7 @@ object Repo {
 
     /** Returns true when the account still needs its email confirmed. */
     /** Same as the website's TERMS_VERSION (src/components/Legal.jsx). */
-    const val TERMS_VERSION = "2026-12-18"
+    const val TERMS_VERSION = "2026-12-20"
 
     suspend fun signUp(email: String, password: String, username: String, displayName: String): Boolean {
         sb.auth.signUpWith(Email, redirectUrl = Backend.AUTH_REDIRECT) {
@@ -65,6 +70,22 @@ object Repo {
             }
         }
         return sb.auth.currentSessionOrNull() == null
+    }
+
+    // An OTP is a login credential. Never persist its session or attach it to the main app.
+    suspend fun recoverWithCode(email: String, code: String, password: String) {
+        val temporary = createSupabaseClient(
+            com.porch.app.BuildConfig.SUPABASE_URL,
+            com.porch.app.BuildConfig.SUPABASE_ANON_KEY,
+        ) { install(Auth) { minimalConfig() } }
+        try {
+            temporary.auth.verifyEmailOtp(type = OtpType.Email.RECOVERY, email = email.trim(), token = code.trim())
+            check(temporary.auth.currentSessionOrNull() != null)
+            temporary.auth.updateUser { this.password = password }
+        } finally {
+            runCatching { temporary.auth.signOut(SignOutScope.LOCAL) }
+            temporary.close()
+        }
     }
 
     suspend fun sendPasswordReset(email: String) =
@@ -136,17 +157,19 @@ object Repo {
     // ------------------------------------------------------------ photos
 
     /** Uploads a JPEG/GIF into the profile's own folder; returns its public address. */
-    suspend fun uploadPhoto(profileId: String, bytes: ByteArray, gif: Boolean = false, ext: String = if (gif) "gif" else "jpg"): String {
+    suspend fun uploadPhoto(profileId: String, bytes: ByteArray, gif: Boolean = false, ext: String = if (gif) "gif" else "jpg", chatId: String? = null): String {
         val kind = ext.takeIf { it in setOf("gif", "webp", "png") } ?: "jpg"
-        val name = "$profileId/${System.currentTimeMillis()}-${(100000..999999).random()}.$kind"
-        sb.storage.from("photos").upload(name, bytes) {
+        val bucket = if (chatId == null) "photos" else "chat-media"
+        val folder = if (chatId == null) profileId else "$profileId/$chatId"
+        val name = "$folder/${System.currentTimeMillis()}-${(100000..999999).random()}.$kind"
+        sb.storage.from(bucket).upload(name, bytes) {
             upsert = false
             contentType = when (kind) {
                 "gif" -> ContentType.Image.GIF; "png" -> ContentType.Image.PNG
                 "webp" -> ContentType("image", "webp"); else -> ContentType.Image.JPEG
             }
         }
-        return sb.storage.from("photos").publicUrl(name)
+        return if (chatId == null) sb.storage.from(bucket).publicUrl(name) else "chat-media/$name"
     }
 
     /** "I'm here": keeps your status dot fresh while Porch is open (the database sets the time). */
@@ -753,6 +776,10 @@ object Repo {
 
     // ------------------------------------------------------------ chats
 
+    suspend fun answerRequest(chatId: String, accept: Boolean) {
+        db.rpc("answer_chat_request", buildJsonObject { put("p_chat", chatId); put("p_accept", accept) })
+    }
+
     suspend fun myChats(): List<ChatSummary> = rpcList("my_chats")
 
     /** The chat, with its theme and quick reaction (an older database without them still works). */
@@ -773,7 +800,7 @@ object Repo {
 
     /** Members with nicknames and mute (falls back to the old columns until migration 005 is run). */
     suspend fun chatMembers(chatId: String): List<ChatMember> = runCatching {
-        db.from("chat_members").select(Columns.raw("profile_id, role, last_read_id, last_delivered_id, nickname, muted_until, cleared_id, profile:profiles!chat_members_profile_id_fkey($MINI)")) {
+        db.from("chat_members").select(Columns.raw("request_state, profile_id, role, last_read_id, last_delivered_id, nickname, muted_until, cleared_id, profile:profiles!chat_members_profile_id_fkey($MINI)")) {
             filter { eq("chat_id", chatId) }
         }.decodeList<ChatMember>()
     }.recoverCatching {
@@ -819,12 +846,21 @@ object Repo {
         db.rpc("set_chat_nickname", buildJsonObject { put("p_chat", chatId); put("p_profile", profile); put("p_nickname", nickname) })
     }
 
-    suspend fun sendVoice(chatId: String, me: String, bytes: ByteArray, ms: Long, replyTo: Long? = null): Message {
-        val name = "$me/${System.currentTimeMillis()}-${(100000..999999).random()}.m4a"
-        sb.storage.from("voice").upload(name, bytes) { upsert = false; contentType = ContentType.parse("audio/mp4") }
-        val url = sb.storage.from("voice").publicUrl(name)
+    suspend fun chatLink(ref: String): String =
+        sb.storage.from("chat-media").createSignedUrl(ref.removePrefix("chat-media/"), 10.minutes)
+
+    suspend fun sentMessage(chatId: String, sender: String, clientId: String): Message? =
+        db.from("messages").select {
+            filter { eq("chat_id", chatId); eq("sender_id", sender); eq("client_id", clientId) }
+        }.decodeList<Message>().firstOrNull()
+
+    suspend fun sendVoice(chatId: String, me: String, bytes: ByteArray, ms: Long, replyTo: Long? = null, clientId: String? = null): Message {
+        val name = "$me/$chatId/${System.currentTimeMillis()}-${(100000..999999).random()}.m4a"
+        sb.storage.from("chat-media").upload(name, bytes) { upsert = false; contentType = ContentType.parse("audio/mp4") }
+        val url = "chat-media/$name"
         return db.from("messages").insert(buildJsonObject {
-            put("chat_id", chatId); put("sender_id", me); put("body", ""); put("audio_url", url); put("audio_ms", ms.coerceAtMost(600000))
+            put("chat_id", chatId); put("sender_id", me); put("body", ""); if (clientId != null) put("client_id", clientId)
+            put("audio_url", url); put("audio_ms", ms.coerceAtMost(600000))
             if (replyTo != null) put("reply_to", replyTo)
         }) { select() }.decodeSingle()
     }
@@ -846,10 +882,11 @@ object Repo {
             limit(100)
         }.decodeList()
 
-    suspend fun sendMessage(chatId: String, me: String, body: String, replyTo: Long? = null, imageUrl: String? = null): Message =
+    suspend fun sendMessage(chatId: String, me: String, body: String, replyTo: Long? = null, imageUrl: String? = null, clientId: String? = null): Message =
         db.from("messages").insert(buildJsonObject {
             put("chat_id", chatId); put("sender_id", me); put("body", body.trim())
             if (replyTo != null) put("reply_to", replyTo)
+            if (clientId != null) put("client_id", clientId)
             if (imageUrl != null) put("image_url", imageUrl)
         }) { select() }.decodeSingle()
 
@@ -988,6 +1025,12 @@ object Repo {
     suspend fun addGroupMember(chatId: String, profile: String) {
         db.rpc("add_group_member", buildJsonObject { put("p_chat", chatId); put("p_profile", profile) })
     }
+    suspend fun setGroupAdmin(chatId: String, profile: String, admin: Boolean) {
+        db.rpc("set_group_admin", buildJsonObject {
+            put("p_chat", chatId); put("p_profile", profile); put("p_admin", admin)
+        })
+    }
+
     suspend fun removeGroupMember(chatId: String, profile: String) {
         db.rpc("remove_group_member", buildJsonObject { put("p_chat", chatId); put("p_profile", profile) })
     }

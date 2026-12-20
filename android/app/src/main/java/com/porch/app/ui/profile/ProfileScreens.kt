@@ -233,11 +233,11 @@ internal fun ProfileHeader(
                 }
             }
             ProfileBadges(p.id)
-            p.createdAt?.let {
+            p.createdAt?.let { dateText(it).ifBlank { it.take(10) } }?.takeIf { it.isNotBlank() }?.let {
                 Row(verticalAlignment = Alignment.CenterVertically, modifier = Modifier.padding(bottom = Space.md)) {
                     Icon(Icons.Outlined.CalendarMonth, null, Modifier.size(15.dp), tint = MaterialTheme.colorScheme.onSurfaceVariant)
                     Spacer(Modifier.width(6.dp))
-                    Text("Joined ${dateText(it)}", style = MaterialTheme.typography.bodySmall, color = MaterialTheme.colorScheme.onSurfaceVariant)
+                    Text("Joined $it", style = MaterialTheme.typography.bodySmall, color = MaterialTheme.colorScheme.onSurfaceVariant)
                 }
             }
             actions()
@@ -253,7 +253,7 @@ private fun ProfileBadges(profileId: String) {
     LaunchedEffect(profileId) { runCatching { com.porch.app.data.Repo.profileBadges(profileId) }.onSuccess { badges = it } }
     if (badges.isEmpty()) return
     androidx.compose.foundation.layout.FlowRow(
-        horizontalArrangement = Arrangement.spacedBy(6.dp), verticalArrangement = Arrangement.spacedBy(6.dp),
+        horizontalArrangement = Arrangement.spacedBy(6.dp), verticalArrangement = Arrangement.spacedBy(2.dp),
         modifier = Modifier.padding(bottom = Space.sm),
     ) {
         badges.forEach { b ->
@@ -353,7 +353,7 @@ fun ProfileScreen(
                     if (p.id != me.id) {
                         val f = async { runCatching { Repo.friendState(p.id) }.getOrNull() }
                         val fol = async { runCatching { Repo.isFollowing(me.id, p.id) }.getOrNull() }
-                        val see = async { runCatching { Repo.canSeePrivate(me.id, p.id) }.getOrDefault(true) }
+                        val see = async { runCatching { Repo.canSeePrivate(me.id, p.id) }.getOrDefault(!p.isPrivate) }
                         val bl = async { runCatching { Repo.isBlocked(me.id, p.id) }.getOrNull() }
                         val mu = async { runCatching { Repo.mutualConnections(p.id) }.getOrDefault(emptyList()) }
                         c.await()?.let { counts = it }
@@ -372,7 +372,7 @@ fun ProfileScreen(
             }
             .onFailure { error = Errors.message(it) }
     }
-    LaunchedEffect(username, version) { load() }
+    LaunchedEffect(username, version, staffTools) { if (!staffTools) load() }
 
     fun act(block: suspend () -> Unit) {
         if (busy) return
@@ -400,7 +400,7 @@ fun ProfileScreen(
                             onClick = { menu = false; staffTools = true })
                         if (!isMe) DropdownMenuItem(text = { Text("Report profile") }, leadingIcon = { Icon(Icons.Outlined.Flag, null) },
                             onClick = { menu = false; reporting = true })
-                        if (!isMe && friend == "friends") DropdownMenuItem(text = { Text("Unfriend") }, onClick = { menu = false; confirmUnfriend = true })
+                        if (!isMe && friend == "friends") DropdownMenuItem(text = { Text("Unfollow") }, onClick = { menu = false; confirmUnfriend = true })
                         if (!isMe) DropdownMenuItem(text = { Text(if (blocked) "Unblock" else "Block") }, onClick = {
                             menu = false
                             if (blocked) act { Repo.setBlocked(me.id, p.id, false) } else confirmBlock = true
@@ -445,16 +445,7 @@ fun ProfileScreen(
                                     } else if (blocked) {
                                         ProfileButton("Unblock", { act { Repo.setBlocked(me.id, p.id, false) } }, w, enabled = !busy)
                                     } else {
-                                        if (!p.isPage && !p.isBot) when (friend) {
-                                            "none" -> ProfileButton("Add friend", { act { Repo.sendFriendRequest(p.id) } }, w, primary = true, enabled = !busy, icon = Icons.Outlined.PersonAdd)
-                                            "requested" -> ProfileButton("Requested", { act { Repo.removeFriend(p.id) } }, w, enabled = !busy)
-                                            "incoming" -> {
-                                                ProfileButton("Accept", { act { Repo.respondFriendRequest(p.id, true) } }, w, primary = true, enabled = !busy)
-                                                ProfileButton("Decline", { act { Repo.respondFriendRequest(p.id, false) } }, w, enabled = !busy)
-                                            }
-                                            "friends" -> ProfileButton("Friends", { confirmUnfriend = true }, w, enabled = !busy, icon = Icons.Outlined.Check)
-                                        }
-                                        if (friend != "incoming") ProfileButton(
+                                        ProfileButton(
                                             when { requested -> "Requested"; following -> "Following"; else -> "Follow" },
                                             {
                                                 act {
@@ -483,7 +474,7 @@ fun ProfileScreen(
     if (reporting && p != null) ReportDialog(onDismiss = { reporting = false }) { category, reason ->
         attempt { Repo.report(me.id, profileId = p.id, category = category, reason = reason) }
     }
-    if (confirmUnfriend && p != null) ConfirmDialog("Unfriend ${p.displayName}?", "You can send a new request later.", "Unfriend", danger = true,
+    if (confirmUnfriend && p != null) ConfirmDialog("Unfollow ${p.displayName}?", "You will no longer be friends.", "Unfollow", danger = true,
         onConfirm = { act { Repo.removeFriend(p.id) } }, onDismiss = { confirmUnfriend = false })
     if (confirmBlock && p != null) ConfirmDialog("Block ${p.displayName}?",
         "They won't be able to see your posts or message you, and you won't see theirs. They are not told.", "Block", danger = true,

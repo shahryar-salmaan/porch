@@ -478,7 +478,7 @@ private fun PrivacySection() {
         Choice("Who can see when you're online", listOf("friends" to "Friends", "nobody" to "Nobody"),
             if (p.statusVisibility == "everyone") "friends" else p.statusVisibility) { save("status_visibility", it) }
     }
-    Choice("Who can start a chat with you", listOf("everyone" to "Everyone", "friends" to "Friends only"), p.messagePrivacy) { save("message_privacy", it) }
+    Choice("Who can start a chat with you", listOf("everyone" to "Everyone", "friends" to "Friends only", "nobody" to "Nobody"), p.messagePrivacy) { save("message_privacy", it) }
     Choice("Who can follow you", listOf("everyone" to "Everyone", "friends" to "Friends only"), p.followPrivacy) { save("follow_privacy", it) }
     if (!p.isPage) Choice("Who sees your new posts by default", listOf(
         "public" to "Public", "friends" to "Friends", "fof" to "Friends of friends", "only_me" to "Only me",
@@ -659,6 +659,9 @@ private fun ReactionsSection() {
         }
     }
 
+    Row(Modifier.fillMaxWidth().padding(horizontal = Space.lg), horizontalArrangement = Arrangement.End) {
+        Button(enabled = !busy && list != null && list != saved, onClick = { list?.let(::save) }) { Text("Save") }
+    }
     Note("Choose the emojis you react with on posts, comments and messages. The first one is your quick reaction: a tap or double-tap gives it. Your choice is shared with the website.")
     androidx.compose.foundation.layout.FlowRow(
         Modifier.fillMaxWidth().padding(horizontal = Space.lg, vertical = Space.sm),
@@ -708,7 +711,6 @@ private fun ReactionsSection() {
         }) { Text("Add") }
     }
     Row(Modifier.fillMaxWidth().padding(horizontal = Space.lg), horizontalArrangement = Arrangement.spacedBy(Space.sm)) {
-        Button(enabled = !busy && list != null && list != saved, onClick = { list?.let(::save) }) { Text("Save") }
         OutlinedButton(enabled = !busy && shown != default, onClick = { save(default) }) { Text("Back to the usual ones") }
     }
 }
@@ -810,7 +812,7 @@ private fun VerificationSection() {
     }
     if (latest?.status == "pending") return
     SectionTitle("Ask to be verified")
-    Note("A verified badge shows people this profile is really who it says. Staff review every request.")
+    Note("Verification is for eligible creators, businesses, public figures and organizations. Staff check authenticity before granting a badge.")
     Row(Modifier.padding(horizontal = Space.lg), horizontalArrangement = Arrangement.spacedBy(Space.sm)) {
         listOf("person" to "Person", "creator" to "Creator", "business" to "Business").forEach { (k, l) ->
             FilterChip(kind == k, { kind = k }, label = { Text(l) })

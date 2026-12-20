@@ -467,6 +467,7 @@ function PersonPanel({ id, onClose }) {
               )}
             </div>
           )}
+          {staff.role === 'owner' && !isSelf && !d.is_bot && !d.is_page && <PasswordHelp key={d.id} profile={d} />}
           {staff.role === 'owner' && !isSelf && <Investigate profile={d} />}
           {posts.length > 0 && (
             <div className="staff-block">
@@ -1059,7 +1060,95 @@ function Audit() {
 
 // Owner only: read a person's chats for an investigation. Every look needs a
 // reason and is written to the audit log (see the Terms of Service).
+function PasswordHelp({ profile }) {
+  const t = useT();
+  const [stage, setStage] = useState('closed');
+  const [code, setCode] = useState('');
+  const [busy, setBusy] = useState(false);
+  const close = () => { setStage('closed'); setCode(''); };
+  useEffect(() => {
+    if (!code) return;
+    const timer = setTimeout(close, 60000);
+    return () => clearTimeout(timer);
+  }, [code]);
+  async function issue() {
+    const reason = await askText(t('resetReason'), { required: true });
+    if (reason == null) return;
+    if (reason.trim().length < 10 || reason.trim().length > 300) return toast(t('resetReason'), 'error');
+    setBusy(true);
+    try {
+      const { data, error } = await supabase.functions.invoke('account-help', {
+        body: { profile_id: profile.id, reason: reason.trim() },
+      });
+      if (error || !data?.code) throw error;
+      setCode(data.code);
+    } catch { close(); toast(t('resetUnavailable'), 'error'); }
+    finally { setBusy(false); }
+  }
+  if (stage === 'closed') return <button className="btn small" onClick={() => setStage('verify')}>{t('ownerReset')}</button>;
+  return <section className="staff-block">
+    <h4>{t('ownerReset')} · @{profile.username}</h4>
+    {stage === 'verify' ? <OwnerCheck help="resetCheck" onVerified={() => setStage('ready')} />
+      : code ? <div role="dialog" aria-label={t('recoveryCode')}>
+        <p>{t('resetWarning')}</p><h2><code>{code}</code></h2>
+        <button className="btn" onClick={async () => {
+          try { await navigator.clipboard.writeText(code); toast(t('resetCopied')); }
+          catch { toast(t('copyManually'), 'error'); }
+        }}>{t('copy')}</button>
+      </div> : <button className="btn primary" disabled={busy} onClick={issue}>{t('issueCode')}</button>}
+    <button className="btn" disabled={busy} onClick={close}>{t('close')}</button>
+  </section>;
+}
+
+function OwnerCheck({ onVerified, help = 'ownerAuthHelp' }) {
+  const t = useT();
+  const [factor, setFactor] = useState(null);
+  const [code, setCode] = useState('');
+  const [busy, setBusy] = useState(false);
+  async function check(setup = false) {
+    setBusy(true);
+    try {
+      const { data, error } = await supabase.auth.mfa.listFactors();
+      if (error) throw error;
+      if (data.totp.length) return setFactor(data.totp[0]);
+      if (!setup) return setFactor({ needsSetup: true });
+      const enrolled = await supabase.auth.mfa.enroll({ factorType: 'totp' });
+      if (enrolled.error) throw enrolled.error;
+      setFactor({ id: enrolled.data.id, qr: enrolled.data.totp.qr_code });
+    } catch (error) { showError(error); }
+    finally { setBusy(false); }
+  }
+  async function verify(event) {
+    event.preventDefault();
+    setBusy(true);
+    try {
+      const { error } = await supabase.auth.mfa.challengeAndVerify({ factorId: factor.id, code });
+      if (error) throw error;
+      onVerified();
+    } catch { toast(t('ownerBadCode'), 'error'); }
+    finally { setCode(''); setBusy(false); }
+  }
+  return <div className="staff-block">
+    <p>{t(help)}</p>
+    {(factor?.needsSetup || factor?.qr) && <p>{t('ownerSetupInfo')}</p>}
+    {!factor?.id ? <button className="btn small" disabled={busy} onClick={() => check(!!factor?.needsSetup)}>
+      {t(factor?.needsSetup ? 'ownerSetup' : 'ownerCheck')}
+    </button> : <form onSubmit={verify}>
+      {factor.qr && <img src={factor.qr} width="192" alt={t('ownerSetup')} />}
+      <label>{t('ownerCode')}<input inputMode="numeric" autoComplete="one-time-code" value={code}
+        maxLength={6} onChange={e => setCode(e.target.value.replace(/[^0-9]/g, ''))} /></label>
+      <button className="btn small" disabled={busy || code.length !== 6}>{t('ownerConfirm')}</button>
+    </form>}
+  </div>;
+}
+
 function Investigate({ profile }) {
+  const [verified, setVerified] = useState(false);
+  useEffect(() => {
+    if (!verified) return;
+    const timer = setTimeout(() => { setVerified(false); setChats(null); setOpen(null); setReason(null); }, 570000);
+    return () => clearTimeout(timer);
+  }, [verified]);
   const t = useT();
   const [reason, setReason] = useState(null);
   const [chats, setChats] = useState(null);
@@ -1081,6 +1170,7 @@ function Investigate({ profile }) {
     setOpen((o) => ({ chat, messages: before && o ? [...o.messages, ...rows] : rows, done: rows.length < 100 }));
   }
 
+  if (!verified) return <OwnerCheck onVerified={() => setVerified(true)} />;
   return (
     <div className="staff-block investigate">
       <h4><Icon name="eye" size={16} /> {t('adm_invTitle')}</h4>
@@ -1099,8 +1189,9 @@ function Investigate({ profile }) {
                 <span className="small"><strong>{m.sender_name || t('deletedUser')}</strong> <span className="muted">@{m.sender_username} · {new Date(m.created_at).toLocaleString()}</span></span>
                 {m.deleted_at && <em className="muted small"> {t('adm_invDeleted')}</em>}
                 {m.body && <p>{m.body}</p>}
-                {m.image_url && <a href={m.image_url} target="_blank" rel="noreferrer" className="small">{t('photo')}</a>}
-                {m.audio_url && <audio controls preload="none" src={m.audio_url} />}
+                {(m.image_url || m.audio_url)?.startsWith('chat-media/') && <span>{t('privateFile')}</span>}
+                {m.image_url && !m.image_url.startsWith('chat-media/') && <a href={m.image_url} target="_blank" rel="noreferrer" className="small">{t('photo')}</a>}
+                {m.audio_url && !m.audio_url.startsWith('chat-media/') && <audio controls preload="none" src={m.audio_url} />}
               </div>
             ))}
           </div>

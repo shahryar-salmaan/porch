@@ -213,7 +213,8 @@ object ChatCache {
 
 /** All of this profile's chats, newest first. */
 @Composable
-fun ChatsScreen(onOpenChat: (String) -> Unit, onNewChat: () -> Unit) {
+fun ChatsScreen(onOpenChat: (String) -> Unit, onNewChat: () -> Unit, onHeads: (() -> Unit)? = null) {
+    var requests by remember { mutableStateOf(false) }
     val context = LocalContext.current
     // last time's list, saved on the phone, so Chats opens at once and works offline
     // (kept in memory too, so going back to the list from a chat is instant)
@@ -255,7 +256,7 @@ fun ChatsScreen(onOpenChat: (String) -> Unit, onNewChat: () -> Unit) {
     }
 
     Scaffold(
-        topBar = { PorchTopBar(title = { com.porch.app.ui.components.BarTitle("Chats") }, big = true) },
+        topBar = { PorchTopBar(title = { com.porch.app.ui.components.BarTitle("Chats") }, actions = { if (onHeads != null) TextButton(onClick = onHeads) { Text("Chat heads") } }, big = true) },
         floatingActionButton = {
             ExtendedFloatingActionButton(onClick = onNewChat, icon = { Icon(Icons.Outlined.Edit, null) }, text = { Text("New chat") },
                 containerColor = MaterialTheme.colorScheme.onBackground, contentColor = MaterialTheme.colorScheme.background,
@@ -272,7 +273,11 @@ fun ChatsScreen(onOpenChat: (String) -> Unit, onNewChat: () -> Unit) {
                     item(key = "strip") {
                         NotesStrip(me.active, chats!!, active, loads, onOpenChat)
                     }
-                    items(chats!!, key = { it.id }) { c ->
+                    val count = chats!!.count { it.requestState == "pending" }
+                    if (count > 0 || requests) item(key = "requests") {
+                        TextButton(onClick = { requests = !requests }) { Text(if (requests) "Back to chats" else "Message requests ($count)") }
+                    }
+                    items(chats!!.filter { (it.requestState == "pending") == requests }, key = { it.id }) { c ->
                         ChatRow(c, me.id, onOpen = { onOpenChat(c.id) }, onChanged = { scope.launch { load() } }, Modifier.animateItem())
                     }
                 }
@@ -283,6 +288,7 @@ fun ChatsScreen(onOpenChat: (String) -> Unit, onNewChat: () -> Unit) {
 
 /** What a chat's last message says, in a few words. */
 fun chatPreview(c: ChatSummary, meId: String): String = when {
+    c.lastGif && c.lastBody.isNullOrBlank() -> if (c.lastSender == meId) "You sent a GIF" else "Sent a GIF"
     c.lastKind == "system" -> c.lastBody.orEmpty()
     c.lastBody.isNullOrBlank() && c.lastHasAudio == true -> if (c.lastSender == meId) "You sent a voice message" else "Sent a voice message"
     c.lastBody.isNullOrBlank() && c.lastHasImage == true -> if (c.lastSender == meId) "You sent a photo" else "Sent a photo"
@@ -329,7 +335,7 @@ fun ChatRow(c: ChatSummary, meId: String, onOpen: () -> Unit, onChanged: () -> U
                 Spacer(Modifier.height(2.dp))
                 Row(verticalAlignment = Alignment.CenterVertically) {
                     val color = if (unread) MaterialTheme.colorScheme.onSurface else MaterialTheme.colorScheme.onSurfaceVariant
-                    Text(chatPreview(c, meId), color = color, maxLines = 1, overflow = TextOverflow.Ellipsis,
+                    Text((if (c.lastSeen) "Seen · " else "") + chatPreview(c, meId), color = color, maxLines = 1, overflow = TextOverflow.Ellipsis,
                         fontWeight = if (unread) FontWeight.SemiBold else FontWeight.Normal,
                         style = MaterialTheme.typography.bodyMedium, modifier = Modifier.weight(1f, fill = false))
                     if (c.lastMessageAt != null) Text(" · ${timeAgo(c.lastMessageAt)}", color = color, maxLines = 1,
@@ -762,6 +768,10 @@ fun ChatScreen(chatId: String, onBack: () -> Unit, onOpenProfile: (String) -> Un
                                 topMenu = false
                                 scope.launch { attempt { Repo.unmuteChat(chatId, me.id) }.onSuccess { members = Repo.chatMembers(chatId) } }
                             }) else DropdownMenuItem(text = { Text("Mute") }, onClick = { topMenu = false; muteDialog = true })
+                            if (inBubble) DropdownMenuItem(text = { Text("Open Porch") }, onClick = {
+                                topMenu = false
+                                context.packageManager.getLaunchIntentForPackage(context.packageName)?.let { context.startActivity(it) }
+                            })
                             DropdownMenuItem(text = { Text("Customize chat") }, onClick = { topMenu = false; customize = true })
                             DropdownMenuItem(text = { Text("Delete conversation") }, onClick = { topMenu = false; deleteChat = true })
                             if (info?.kind == "group") {
@@ -788,7 +798,11 @@ fun ChatScreen(chatId: String, onBack: () -> Unit, onOpenProfile: (String) -> Un
                 !loaded && messages.isEmpty() -> ChatSkeleton(Modifier.weight(1f).fillMaxWidth())
                 else -> {
                     Box(Modifier.weight(1f).fillMaxWidth()) {
-                    LazyColumn(state = listState, modifier = Modifier.fillMaxSize(), reverseLayout = true,
+                    val backdrop = chatAccent?.let { accent ->
+                        Modifier.background(androidx.compose.ui.graphics.Brush.verticalGradient(
+                            listOf(accent.copy(alpha = 0.13f), accent.copy(alpha = 0.025f), accent.copy(alpha = 0.1f))))
+                    } ?: Modifier
+                    LazyColumn(state = listState, modifier = Modifier.fillMaxSize().then(backdrop), reverseLayout = true,
                         contentPadding = PaddingValues(horizontal = Space.md, vertical = Space.sm),
                         verticalArrangement = Arrangement.spacedBy(2.dp, Alignment.Bottom)) {
                         // Drawn from the bottom: the first item here is the lowest on screen.
@@ -826,7 +840,7 @@ fun ChatScreen(chatId: String, onBack: () -> Unit, onOpenProfile: (String) -> Un
                                     CompositionLocalProvider(LocalChatTheme provides ChatStyle.of(info?.theme)) {
                                     MessageBubble(
                                         m, mine, first = first, last = lastInGroup,
-                                        senderName = if (info?.kind == "group") nameOf(m.senderId) ?: "Someone" else null,
+                                        senderName = if (info?.kind == "group" && prev?.senderId != m.senderId) nameOf(m.senderId) ?: "Someone" else null,
                                         senderAvatar = sender?.avatarUrl ?: avatarUrl,
                                         // the person's initials when they have no photo (never "?")
                                         avatarName = nameOf(m.senderId) ?: sender?.displayName ?: title,
@@ -870,6 +884,25 @@ fun ChatScreen(chatId: String, onBack: () -> Unit, onOpenProfile: (String) -> Un
                         }
                     }
                     }
+                    if (mine?.requestState == "pending") {
+                        Row {
+                            listOf(true, false).forEach { accept ->
+                                TextButton(onClick = {
+                                    scope.launch {
+                                        runCatching { Repo.answerRequest(chatId, accept) }
+                                            .onSuccess {
+                                                AppState.bumpChats()
+                                                if (accept) members = members.map { it.copy(requestState = "open") } else onBack()
+                                            }.onFailure { AppState.toast(Errors.message(it)) }
+                                    }
+                                }) { Text(if (accept) "Accept request" else "Decline") }
+                            }
+                        }
+                    } else if (members.any { it.requestState == "declined" }) {
+                        Text("This conversation is closed.", Modifier.padding(Space.md))
+                    } else if (messages.isNotEmpty() && other?.requestState == "pending") {
+                        Text("Waiting for the recipient to accept your message request.", Modifier.padding(Space.md))
+                    } else {
                     // Composer
                     androidx.compose.animation.AnimatedVisibility(replyTo != null || editing != null) {
                         val r = replyTo
@@ -943,6 +976,7 @@ fun ChatScreen(chatId: String, onBack: () -> Unit, onOpenProfile: (String) -> Un
                                 Icon(if (editing != null) Icons.Filled.Check else Icons.AutoMirrored.Filled.Send, if (editing != null) "Save" else "Send", Modifier.size(20.dp))
                             }
                         }
+                    }
                     }
                 }
             }
@@ -1086,13 +1120,23 @@ fun ChatScreen(chatId: String, onBack: () -> Unit, onOpenProfile: (String) -> Un
                             headlineContent = { Text(mem.profile?.displayName ?: "Someone") },
                             supportingContent = { Text(if (mem.role == "admin") "Admin" else "@${mem.profile?.username ?: ""}") },
                             trailingContent = {
-                                if (amAdmin && mem.profileId != me.id) TextButton(onClick = {
+                                if (amAdmin && mem.profileId != me.id) Column {
+                                TextButton(onClick = {
+                                    scope.launch {
+                                        runCatching {
+                                            Repo.setGroupAdmin(chatId, mem.profileId, mem.role != "admin")
+                                            Repo.chatMembers(chatId)
+                                        }.onSuccess { members = it }.onFailure { AppState.toast(Errors.message(it)) }
+                                    }
+                                }) { Text(if (mem.role == "admin") "Remove admin" else "Make admin") }
+                                TextButton(onClick = {
                                     scope.launch {
                                         attempt { Repo.removeGroupMember(chatId, mem.profileId) }
                                             .onSuccess { members = members.filter { it.profileId != mem.profileId } }
                                             .onFailure { AppState.toast(Errors.message(it)) }
                                     }
                                 }) { Text("Remove") }
+                                }
                             },
                             modifier = Modifier.clickable { mem.profile?.let { showMembers = false; onOpenProfile(it.username) } },
                         )

@@ -82,7 +82,8 @@ export function Composer({ communityId = null }) {
   const t = useT();
   const [text, setText] = useState('');
   // your default audience (Settings > Privacy), or Public
-  const startAudience = me.is_page ? 'public' : (me.default_audience || 'public');
+  const preferred = me.default_audience || 'public';
+  const startAudience = me.is_page ? 'public' : me.is_private && preferred === 'public' ? 'friends' : preferred;
   const [audience, setAudience] = useState(startAudience);
   const [file, setFile] = useState(null);
   const [preview, setPreview] = useState(null);
@@ -239,7 +240,7 @@ export function Composer({ communityId = null }) {
               onChange={(e) => { setAudience(e.target.value); setExtra(e.target.value === 'custom' ? 'custom' : extra === 'custom' ? null : extra); }}
               aria-label={t('whoCanSee')}
             >
-              {AUDIENCES.map((a) => <option key={a} value={a}>{t(`aud_${a}`)}</option>)}
+              {AUDIENCES.filter(a => !me.is_private || a !== 'public').map((a) => <option key={a} value={a}>{t(`aud_${a}`)}</option>)}
             </select>
           )}
           {left < 500 && <span className={`counter ${left < 0 ? 'over' : left < 100 ? 'near' : ''}`}>{t.num(left)}</span>}

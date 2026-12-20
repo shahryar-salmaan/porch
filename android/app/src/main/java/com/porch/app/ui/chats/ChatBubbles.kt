@@ -186,7 +186,8 @@ fun MessageBubble(
 ) {
     // A reply to someone's note: the note is shown as a small quote above, the reply as the message.
     val note = if (msg.deletedAt == null && msg.imageUrl == null && msg.audioUrl == null) NoteReply.parse(msg.body) else null
-    val m = if (note != null) msg.copy(body = note.reply) else msg
+    val m = msg.copy(body = note?.reply ?: msg.body,
+        imageUrl = attachmentUrl(msg.imageUrl), audioUrl = attachmentUrl(msg.audioUrl))
     val haptics = LocalHapticFeedback.current
     val scope = rememberCoroutineScope()
     val density = LocalDensity.current

@@ -376,7 +376,7 @@ fun MainScreen() {
             } }
             page<SearchRoute> { TabPage(tabPad) { SearchScreen(profile, post, group) } }
             page<FriendsRoute> { TabPage(tabPad) { FriendsScreen(profile, onFindPeople = { nav.goTab(SearchRoute) }) } }
-            page<ChatsRoute> { TabPage(tabPad) { ChatsScreen(chat, onNewChat = { nav.navigate(NewChatRoute) }) } }
+            page<ChatsRoute> { TabPage(tabPad) { ChatsScreen(chat, onNewChat = { nav.navigate(NewChatRoute) }, onHeads = { nav.navigate(SettingsSectionRoute("notifications")) }) } }
             page<MeRoute> { TabPage(tabPad) {
                 MeScreen(profile, post, onEditProfile = { nav.navigate(EditProfileRoute) },
                     onOpenSettings = { s -> nav.navigate(if (s == null) SettingsRoute else SettingsSectionRoute(s)) },

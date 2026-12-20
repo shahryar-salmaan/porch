@@ -8,6 +8,7 @@ const pending = new Map(); // post id -> ms on screen, not sent yet
 const els = new Map();     // element -> post id
 let observer = null;
 let off = false;           // the database doesn't have update 027 yet
+let sending = false;
 let lastFlush = Date.now();
 
 function leave(id) {
@@ -23,11 +24,21 @@ async function flush(wasVisible = document.visibilityState === 'visible') {
   // time in the feed: only while the page is in front, at most 2 minutes per batch
   const seconds = wasVisible && els.size ? Math.min(120, Math.round((now - lastFlush) / 1000)) : 0;
   lastFlush = now;
-  if (off || (!pending.size && !seconds)) return;
+  if (off || sending || (!pending.size && !seconds)) return;
   const items = [...pending].slice(0, 100).map(([id, ms]) => ({ id, ms: Math.round(ms) }));
-  items.forEach((i) => pending.delete(i.id));
-  const { error } = await supabase.rpc('record_post_views', { p_items: items, p_seconds: seconds });
-  if (error && /record_post_views|function/i.test(error.message)) off = true;
+  sending = true;
+  try {
+    const { error } = await supabase.rpc('record_post_views', { p_items: items, p_seconds: seconds });
+    if (error) {
+      if (error.code === 'PGRST202') off = true;
+      return;
+    }
+    for (const { id, ms } of items) {
+      const remaining = (pending.get(id) || 0) - ms;
+      if (remaining > 0) pending.set(id, remaining);
+      else pending.delete(id);
+    }
+  } finally { sending = false; }
 }
 
 function start() {

@@ -145,7 +145,7 @@ fun StaffProfileSheet(p: Profile, onBadges: () -> Unit, onDone: () -> Unit) {
         var title by remember { mutableStateOf("") }
         var body by remember { mutableStateOf("") }
         AlertDialog(
-            onDismissRequest = { noticing = false },
+            onDismissRequest = { if (!busy) noticing = false },
             title = { Text("Message from Porch") },
             text = {
                 Column {
@@ -159,11 +159,20 @@ fun StaffProfileSheet(p: Profile, onBadges: () -> Unit, onDone: () -> Unit) {
             },
             confirmButton = {
                 TextButton(enabled = title.isNotBlank() && body.isNotBlank() && !busy, onClick = {
-                    noticing = false
-                    act("Message sent") { Repo.sendNotice(p.id, title, body) }
+                    busy = true
+                    scope.launch {
+                        try {
+                            Repo.sendNotice(p.id, title, body)
+                            noticing = false
+                            AppState.toast("Message sent")
+                        } catch (e: Exception) {
+                            if (e is kotlinx.coroutines.CancellationException) throw e
+                            AppState.toast(Errors.message(e))
+                        } finally { busy = false }
+                    }
                 }) { Text("Send") }
             },
-            dismissButton = { TextButton(onClick = { noticing = false }) { Text("Cancel") } },
+            dismissButton = { TextButton(enabled = !busy, onClick = { noticing = false }) { Text("Cancel") } },
         )
     }
 

@@ -23,7 +23,7 @@ Read this whole file before changing anything. `CLAUDE.md` holds the same core r
   - Realtime.
 - **Database:**
   - `supabase/schema.sql` builds the whole database once, on an empty project.
-  - Every later change is a numbered file in `supabase/migrations/` (currently 001–028). Each must be **safe to re-run**.
+  - Every later change is a numbered file in `supabase/migrations/` (including 001–032). Each must be **safe to re-run**.
   - Test with `supabase/tests/run.sh`, which needs a local PostgreSQL. Tests are in `supabase/tests/test_core.sql` and the other `test_*.sql` files.
   - In a fresh container: run `service postgresql start`, then `su postgres -c "cd <repo>/supabase && bash tests/run.sh"`. It must end with `ALL TESTS PASSED`.
 - **Android app:**
@@ -123,40 +123,14 @@ Read this whole file before changing anything. `CLAUDE.md` holds the same core r
 - 027: For You ranking.
   - `post_views`, `usage_days`, `record_post_views`, `post_view_counts` and `admin_usage`.
   - A new `feed_posts` that ranks by engagement per viewer and boost, pushes seen posts down and limits posts per author.
-- 028: **not merged yet, see below.**
+- 028 (pending, depends on the owner verification work in #45) adds audited account recovery. Use the revised migration from the recovery branch only.
 
-## Work in progress (not yet merged)
-Feature: **the owner can reset a forgotten password.** Porch can't send emails yet, so "Forgot password" emails don't arrive.
+## Owner-assisted password recovery
 
-Done (in this branch):
-- `supabase/migrations/028_password_help.sql`:
-  - A `password_resets` table (RLS: own row only).
-  - `staff_password_reset_target(p_profile, p_reason)`: owner-only, needs a reason, writes an audit log, sends the person a notice, flags the account, and returns the account id.
-  - `password_changed()`: clears the flag.
-  - Tests are in `supabase/tests/test_core.sql` and pass.
-- `supabase/functions/account-help/index.ts`: an Edge Function. It calls the RPC above with the caller's own login, then sets a readable temporary password with the service-role admin API and returns it once.
-- `.github/workflows/deploy-functions.yml` now also deploys `account-help`, with JWT verification on.
-
-Still to do:
-1. **Website `src/components/Admin.jsx`**, in the person detail: an owner-only "Reset password" button.
-   - Ask for a reason with `askText`.
-   - Call `supabase.functions.invoke('account-help', { body: { profile_id, reason } })`.
-   - Show the temporary password in a dialog with a Copy button.
-   - Map errors with `friendlyError`.
-   - Add the words to i18n.
-2. **Website `src/App.jsx` Root:** when signed in, check `supabase.from('password_resets').select('account_id').maybeSingle()`. If there is a row, show `NewPassword`. After saving, call `supabase.rpc('password_changed')`.
-3. **Android:**
-   - After sign-in, if `password_resets` has a row, set `AppState.passwordRecovery.value = true`, which shows `NewPasswordScreen`.
-   - `Repo.setNewPassword` should also call the `password_changed` RPC.
-   - Optionally add an owner "Reset password" button in the staff profile tools.
-4. Change the "Forgot password" screens (web `Auth.jsx` and Android `AuthScreen.kt`) to say: "If no email arrives in a few minutes, contact Porch and we'll help you reset it."
-5. Add a line about owner password help to the Terms and Privacy pages in `Legal.jsx`.
-6. Run the Postgres tests, `npm run build` and the Android compile. Open a PR.
-7. Tell the owner to:
-   - run `028_password_help.sql` in the SQL editor;
-   - merge the PR (which deploys the function through GitHub Actions, using the `SUPABASE_ACCESS_TOKEN` and `SUPABASE_PROJECT_REF` secrets).
-
-Later, to make "Forgot password" and email verification work properly: set up custom SMTP in Supabase (Authentication → Emails → SMTP), for example Brevo, Resend (needs a domain) or a Gmail app password. No code is needed for that.
+- Prefer email recovery. For confirmed non-staff accounts, the web owner panel can request a one-use recovery code after recent two-factor verification and a recorded reason. Verify identity independently before issuing it. Anyone with the email and code can sign in. Share privately, never log or save the code.
+- The account-help function checks authorization through staff_password_reset_target before issuing a Supabase recovery OTP. Project settings control expiration. Issuing a code leaves the existing password unchanged.
+- Web and Android accept the email, code and new password in Forgot password. Use an isolated session for the change and dispose of it afterwards. Keep both policy dates in sync.
+- Run node --test supabase/tests/account_help.test.mjs and the database suite. In staging use disposable accounts to test both clients, expired and reused codes, password sign-in, unchanged email recovery and the audit notice.
 
 ## Backlog ideas the owner mentioned
 - Move media storage off Supabase (Cloudflare R2), because of free-plan limits.
