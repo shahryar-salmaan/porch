@@ -1487,3 +1487,13 @@ img.emo { width: 1.25em; height: 1.25em; vertical-align: -0.28em; display: inlin
 .msg-row .bubble a.shared-post { color: var(--ink); background: var(--card); text-decoration: none; }
 .shared-post > img { object-fit: contain; max-height: 360px; }
 .shared-post-head img { width: 28px; height: 28px; border-radius: 50%; object-fit: cover; }
+
+/* Mobile chat themes: full-bleed background, unchanged message spacing. */
+@media (max-width: 640px) {
+  .chat.themed .messages-wrap {
+    margin-inline: -16px;
+  }
+  .chat.themed .messages {
+    padding-inline: 18px;
+  }
+}
