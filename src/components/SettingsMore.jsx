@@ -270,6 +270,8 @@ export function DeveloperSection() {
   const [form, setForm] = useState({ name: '', username: '' });
   const [newKey, setNewKey] = useState(null);
   const [open, setOpen] = useState(false);
+  const [editing, setEditing] = useState(null);
+  const [savingBot, setSavingBot] = useState(false);
 
   const load = useCallback(async () => {
     const { data } = await supabase
@@ -318,14 +320,22 @@ export function DeveloperSection() {
     load();
   }
 
-  async function edit(b) {
-    const name = window.prompt(t('name'), b.profile.display_name);
-    if (name === null) return;
-    const bio = window.prompt(t('bio'), b.profile.bio || '');
-    if (bio === null) return;
-    const { error } = await supabase.rpc('update_bot', { p_bot: b.profile_id, p_display_name: name, p_bio: bio, p_avatar_url: null });
-    if (error) showError(error);
-    load();
+  async function saveBot(e) {
+    e.preventDefault();
+    if (!editing || !editing.name.trim() || savingBot) return;
+    setSavingBot(true);
+    try {
+      const { error } = await supabase.rpc('update_bot', {
+        p_bot: editing.id, p_display_name: editing.name.trim(), p_bio: editing.bio, p_avatar_url: null,
+      });
+      if (error) throw error;
+      setEditing(null);
+      await load();
+    } catch (error) {
+      showError(error);
+    } finally {
+      setSavingBot(false);
+    }
   }
 
   return (
@@ -363,10 +373,27 @@ export function DeveloperSection() {
                 <div className="row wrap">
                   {['no', 'declined'].includes(b.can_post) && <button type="button" className="btn small" onClick={() => ask(b, 'post')}>{t('askPost')}</button>}
                   {['no', 'declined'].includes(b.can_read) && <button type="button" className="btn small" onClick={() => ask(b, 'read')}>{t('askRead')}</button>}
-                  <button type="button" className="btn small" onClick={() => edit(b)}>{t('editProfile')}</button>
+                  <button type="button" className="btn small" disabled={savingBot}
+                    onClick={() => setEditing({ id: b.profile_id, name: b.profile.display_name, bio: b.profile.bio || '' })}>{t('editProfile')}</button>
                   <button type="button" className="btn small" onClick={() => rotate(b)}>{t('newKey')}</button>
-                  <button type="button" className="btn small danger" onClick={() => remove(b)}>{t('delete')}</button>
+                  <button type="button" className="btn small danger" disabled={savingBot} onClick={() => remove(b)}>{t('delete')}</button>
                 </div>
+                {editing?.id === b.profile_id && (
+                  <form className="form new-profile" onSubmit={saveBot}>
+                    <label>{t('name')}
+                      <input autoFocus value={editing.name} maxLength={40} required disabled={savingBot}
+                        onChange={(e) => setEditing({ ...editing, name: e.target.value })} />
+                    </label>
+                    <label>{t('bio')}
+                      <textarea value={editing.bio} maxLength={160} disabled={savingBot}
+                        onChange={(e) => setEditing({ ...editing, bio: e.target.value })} />
+                    </label>
+                    <div className="row wrap">
+                      <button type="submit" className="btn small primary" disabled={savingBot || !editing.name.trim()}>{t('save')}</button>
+                      <button type="button" className="btn small" disabled={savingBot} onClick={() => setEditing(null)}>{t('cancel')}</button>
+                    </div>
+                  </form>
+                )}
               </div>
             </div>
           ))}
