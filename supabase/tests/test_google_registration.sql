@@ -1,8 +1,23 @@
 -- Run after test_core.sql, which creates the assertion functions.
 begin;
 
-select test.ok(public.porch_require_google_signup('{"user":{"app_metadata":{"provider":"google"}}}') = '{}'::jsonb,
-  'Google can create an account');
+select test.ok(public.porch_require_google_signup('{"user":{"app_metadata":{"provider":"google"}}}') #>> '{error,http_code}' = '403',
+  'signup without a trusted IP is rejected');
+select test.ok(public.porch_require_google_signup('{"metadata":{"ip_address":"invalid"},"user":{"app_metadata":{"provider":"google"}}}') #>> '{error,http_code}' = '403',
+  'malformed IP is rejected');
+select test.ok(public.porch_require_google_signup('{"metadata":{"ip_address":"198.51.100.1"},"user":{"app_metadata":{"provider":"google"}}}') = '{}'::jsonb,
+  'first Google signup from an address succeeds');
+select test.ok(public.porch_require_google_signup('{"metadata":{"ip_address":"::ffff:198.51.100.1"},"user":{"app_metadata":{"provider":"google"}}}') #>> '{error,http_code}' = '429',
+  'mapped address cannot obtain a second account');
+select test.ok(public.porch_require_google_signup('{"metadata":{"ip_address":"2001:db8::1"},"user":{"app_metadata":{"provider":"google"}}}') = '{}'::jsonb,
+  'a different IPv6 address can sign up');
+select test.ok(public.porch_require_google_signup('{"metadata":{"ip_address":"2001:0db8:0:0:0:0:0:1"},"user":{"app_metadata":{"provider":"google"}}}') #>> '{error,http_code}' = '429',
+  'IPv6 spellings are normalized');
+update porch_private.signup_network_windows set expires_at = now() - interval '1 second' where address = '198.51.100.1';
+select test.ok(public.porch_require_google_signup('{"metadata":{"ip_address":"198.51.100.1"},"user":{"app_metadata":{"provider":"google"}}}') = '{}'::jsonb,
+  'the same address can sign up after expiration');
+select test.ok(not has_schema_privilege('authenticated', 'porch_private', 'usage'),
+  'registered users cannot access signup IP addresses');
 select test.ok(public.porch_require_google_signup('{"user":{"app_metadata":{"provider":"email"},"user_metadata":{"provider":"google"}}}') #>> '{error,http_code}' = '403',
   'public password signup cannot spoof the provider');
 select test.ok(public.porch_require_google_signup('{}') #>> '{error,http_code}' = '403',
