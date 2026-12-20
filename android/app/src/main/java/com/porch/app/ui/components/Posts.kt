@@ -115,6 +115,7 @@ import androidx.compose.ui.text.SpanStyle
 import androidx.compose.ui.text.TextLinkStyles
 import androidx.compose.ui.text.TextRange
 import androidx.compose.ui.text.buildAnnotatedString
+import androidx.compose.ui.graphics.luminance
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.text.input.KeyboardCapitalization
 import androidx.compose.ui.text.input.TextFieldValue
@@ -147,17 +148,21 @@ fun RichText(
     onTextLayout: (androidx.compose.ui.text.TextLayoutResult) -> Unit = {},
     // chat bubbles pass their text colour: the theme colour can be the bubble's own colour (white on white)
     linkColor: androidx.compose.ui.graphics.Color = MaterialTheme.colorScheme.primary,
+    mentionAccent: androidx.compose.ui.graphics.Color? = null,
 ) {
     val uri = LocalUriHandler.current
-    val annotated: AnnotatedString = remember(text, linkColor) {
+    val annotated: AnnotatedString = remember(text, linkColor, mentionAccent) {
         buildAnnotatedString {
             var last = 0
             for (m in tokenRegex.findAll(text)) {
                 append(text.substring(last, m.range.first))
                 val mention = m.groups[1]?.value
-                // @mentions and links in bold, so they stand apart from the rest of the text
-                val styles = TextLinkStyles(SpanStyle(color = linkColor, fontWeight = FontWeight.Bold))
                 if (mention != null) {
+                    val styles = TextLinkStyles(SpanStyle(
+                        color = mentionAccent ?: linkColor,
+                        fontWeight = FontWeight.Bold,
+                        textDecoration = if (mentionAccent != null) androidx.compose.ui.text.style.TextDecoration.Underline else null,
+                    ))
                     withLink(LinkAnnotation.Clickable("m:$mention", styles) { onMention(mention.lowercase()) }) { append(m.value) }
                 } else {
                     val url = m.value.trimEnd('.', ',', ')', '!', '?')
@@ -599,6 +604,7 @@ fun PostCard(
                 val shortText = post.imageUrl == null && post.quoteOf == null && body.length <= 140
                 RichText(if (long && !more) body.take(SHORT).trimEnd() + "…" else body, onMention = onOpenProfile,
                     modifier = Modifier.fillMaxWidth().padding(vertical = if (shortText) 12.dp else 0.dp),
+                    mentionAccent = if (MaterialTheme.colorScheme.surface.luminance() < 0.5f) FollowBlue else LightMentionBlue,
                     style = if (shortText) MaterialTheme.typography.titleLarge.copy(lineHeight = 30.sp) else MaterialTheme.typography.bodyLarge)
                 if (long) {
                     Text(
@@ -1028,3 +1034,4 @@ fun ReportDialog(onDismiss: () -> Unit, send: suspend (String, String) -> Result
 
 /** The blue used for "Follow" links in the feed. */
 private val FollowBlue = androidx.compose.ui.graphics.Color(0xFF0095F6)
+private val LightMentionBlue = androidx.compose.ui.graphics.Color(0xFF0066B8)
