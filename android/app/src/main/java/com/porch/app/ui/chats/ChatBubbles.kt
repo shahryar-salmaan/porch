@@ -253,7 +253,7 @@ fun MessageBubble(
             ) {
                 if (!mine) {
                     Box(Modifier.width(36.dp)) {
-                        if (showAvatar && last) Box(Modifier.padding(bottom = if (deleted) 0.dp else 24.dp).clickable(onClick = onOpenSender)) { Avatar(senderAvatar, avatarName ?: senderName ?: "?", 28.dp) }
+                        if (showAvatar && last) Box(Modifier.padding(bottom = if (!deleted && reactions.isNotEmpty()) 18.dp else 0.dp).clickable(onClick = onOpenSender)) { Avatar(senderAvatar, avatarName ?: senderName ?: "?", 28.dp) }
                     }
                     Spacer(Modifier.width(6.dp))
                 }
@@ -338,10 +338,9 @@ fun MessageBubble(
                             }
                         }
                     }
-                    // Reserve the same footer height before and after reacting so the
-                    // bottom-anchored conversation does not jump on a double tap.
-                    if (!deleted) Box(Modifier.height(24.dp), contentAlignment = if (mine) Alignment.TopEnd else Alignment.TopStart) {
-                        if (reactions.isNotEmpty()) ReactionChip(reactions, onOpenReactions)
+                    // Only reserve room when a reaction is actually visible.
+                    if (!deleted && reactions.isNotEmpty()) {
+                        ReactionChip(reactions, onOpenReactions)
                     }
                 }
             }
