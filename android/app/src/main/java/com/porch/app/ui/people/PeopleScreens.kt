@@ -367,13 +367,13 @@ private fun SuggestionList(
                 Column(Modifier.weight(1f)) {
                     NameLine(s.displayName, s.verified, false, style = MaterialTheme.typography.titleSmall.copy(fontSize = 16.sp))
                     Text(suggestionReason(s) ?: "@${s.username}", style = MaterialTheme.typography.bodySmall,
-                        color = MaterialTheme.colorScheme.onSurfaceVariant, maxLines = 1, overflow = TextOverflow.Ellipsis)
+                        color = MaterialTheme.colorScheme.onSurfaceVariant, maxLines = 2, overflow = TextOverflow.Ellipsis)
                     Spacer(Modifier.height(Space.sm))
                     if (sent[s.id] != null) com.porch.app.ui.components.ProfileButton(if (sent[s.id] == "requested") "Requested" else "Following", {}, Modifier.fillMaxWidth(), enabled = false)
                     else com.porch.app.ui.components.ProfileButton("Follow", { onAdd(s) }, Modifier.fillMaxWidth(), primary = true, enabled = busy[s.id] != true)
                 }
                 IconButton(onClick = { onHide(s) }) {
-                    Icon(Icons.Filled.Close, "Remove suggestion", tint = MaterialTheme.colorScheme.onSurfaceVariant)
+                    Icon(Icons.Filled.Close, "Remove ${s.displayName} from suggestions", tint = MaterialTheme.colorScheme.onSurfaceVariant)
                 }
             }
         }
