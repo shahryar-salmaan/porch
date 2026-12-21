@@ -454,7 +454,8 @@ private fun ReactionChip(list: List<MessageReaction>, onClick: () -> Unit) {
             .background(MaterialTheme.colorScheme.background, RoundedCornerShape(50)).padding(2.dp)
             .clip(RoundedCornerShape(50))
             .background(MaterialTheme.colorScheme.surfaceContainerHighest)
-            .clickable(onClick = onClick)
+            .clickable(onClickLabel = "View message reactions", role = androidx.compose.ui.semantics.Role.Button, onClick = onClick)
+            .semantics { contentDescription = if (list.size == 1) "1 reaction" else "${list.size} reactions" }
             .padding(horizontal = 6.dp, vertical = 2.dp),
         verticalAlignment = Alignment.CenterVertically,
     ) {
