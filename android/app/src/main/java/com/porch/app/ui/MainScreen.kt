@@ -9,6 +9,7 @@ import androidx.compose.animation.core.MutableTransitionState
 import androidx.compose.animation.core.FastOutLinearInEasing
 import androidx.compose.animation.core.FastOutSlowInEasing
 import androidx.compose.animation.core.tween
+import androidx.compose.animation.core.spring
 import androidx.compose.animation.core.LinearOutSlowInEasing
 import androidx.compose.animation.core.EaseOutCubic
 import androidx.compose.animation.slideInVertically
@@ -336,22 +337,22 @@ fun MainScreen() {
         NavHost(
             nav, startDestination = HomeRoute,
             // Keep tab transitions short and symmetric. Push and pop use the same
-            // timing and reverse each other's direction, with opaque page surfaces.
+            // spring and reverse each other's direction, with opaque page surfaces.
             enterTransition = {
-                if (initialState.isTab() && targetState.isTab()) fadeIn(tween(160))
-                else slideInHorizontally(tween(240, easing = FastOutSlowInEasing)) { it }
+                if (initialState.isTab() && targetState.isTab()) fadeIn(tween(180, easing = FastOutSlowInEasing))
+                else slideInHorizontally(spring(dampingRatio = 1f, stiffness = 450f)) { it }
             },
             exitTransition = {
-                if (initialState.isTab() && targetState.isTab()) fadeOut(tween(160))
-                else slideOutHorizontally(tween(240, easing = FastOutSlowInEasing)) { -(it * 0.15f).toInt() }
+                if (initialState.isTab() && targetState.isTab()) fadeOut(tween(180, easing = FastOutSlowInEasing))
+                else slideOutHorizontally(spring(dampingRatio = 1f, stiffness = 450f)) { -(it * 0.22f).toInt() }
             },
             popEnterTransition = {
-                if (initialState.isTab() && targetState.isTab()) fadeIn(tween(160))
-                else slideInHorizontally(tween(240, easing = FastOutSlowInEasing)) { -(it * 0.15f).toInt() }
+                if (initialState.isTab() && targetState.isTab()) fadeIn(tween(180, easing = FastOutSlowInEasing))
+                else slideInHorizontally(spring(dampingRatio = 1f, stiffness = 450f)) { -(it * 0.22f).toInt() }
             },
             popExitTransition = {
-                if (initialState.isTab() && targetState.isTab()) fadeOut(tween(160))
-                else slideOutHorizontally(tween(240, easing = FastOutSlowInEasing)) { it }
+                if (initialState.isTab() && targetState.isTab()) fadeOut(tween(180, easing = FastOutSlowInEasing))
+                else slideOutHorizontally(spring(dampingRatio = 1f, stiffness = 450f)) { it }
             },
         ) {
             page<HomeRoute> { TabPage(tabPad) {
