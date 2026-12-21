@@ -269,19 +269,32 @@ function NotificationPrefsSection() {
   const { me } = useApp();
   const t = useT();
   const [prefs, setPrefs] = useState(null);
+  const [failed, setFailed] = useState(false);
+  const [attempt, setAttempt] = useState(0);
   useEffect(() => {
+    let active = true;
+    setPrefs(null);
+    setFailed(false);
     supabase.from('notification_prefs').select('*').eq('profile_id', me.id).maybeSingle().then(({ data, error }) => {
-      if (error) showError(error);
+      if (!active) return;
+      if (error) { showError(error); setFailed(true); return; }
       setPrefs(data || { profile_id: me.id, push_enabled: true, ...Object.fromEntries(PREFS.map(([k]) => [k, true])) });
-    });
-  }, [me.id]);
+    }).catch(error => { if (active) { showError(error); setFailed(true); } });
+    return () => { active = false; };
+  }, [me.id, attempt]);
   async function change(key, value) {
     const next = { ...prefs, [key]: value };
     setPrefs(next);
     const { error } = await supabase.from('notification_prefs').upsert(next, { onConflict: 'profile_id' });
     if (error) { showError(error); setPrefs(prefs); }
   }
-  if (!prefs) return <p className="muted center">{t('loading')}</p>;
+  if (failed) return <section className="card center"><button className="btn" onClick={() => setAttempt(n => n + 1)}>{t('tryAgain')}</button></section>;
+  if (!prefs || prefs.profile_id !== me.id) return (
+    <section className="card form" role="status" aria-label={t('loading')} aria-busy="true">
+      <h3>{t('set_notifications')}</h3>
+      {Array.from({ length: 5 }, (_, i) => <div key={i} aria-hidden="true" style={{ height: 18, width: i % 2 ? '65%' : '85%', borderRadius: 6, background: 'currentColor', opacity: 0.09, margin: '8px 0' }} />)}
+    </section>
+  );
   return (
     <section className="card form">
       <h3>{t('set_notifications')}</h3>
