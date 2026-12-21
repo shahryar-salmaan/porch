@@ -1051,11 +1051,11 @@ private fun CommentRow(
             }
             RichText(c.body, onMention = onOpenProfile, style = MaterialTheme.typography.bodyMedium)
             val action = MaterialTheme.typography.labelMedium.copy(fontWeight = FontWeight.SemiBold)
-            if (c.failed) Row(Modifier.padding(top = 4.dp), horizontalArrangement = Arrangement.spacedBy(Space.lg), verticalAlignment = Alignment.CenterVertically) {
+            if (c.failed) Row(Modifier.padding(top = 4.dp), horizontalArrangement = Arrangement.spacedBy(4.dp), verticalAlignment = Alignment.CenterVertically) {
                 Icon(Icons.Outlined.ErrorOutline, null, Modifier.size(15.dp), tint = MaterialTheme.colorScheme.error)
-                Text("Couldn't post", style = action, color = MaterialTheme.colorScheme.error, modifier = Modifier.offset(x = (-12).dp))
-                Text("Retry", style = action, color = MaterialTheme.colorScheme.primary, modifier = Modifier.clickable(onClick = onRetry))
-                Text("Remove", style = action, color = grey, modifier = Modifier.clickable(onClick = onDiscard))
+                Text("Couldn't post", style = action, color = MaterialTheme.colorScheme.error, modifier = Modifier.weight(1f))
+                Text("Retry", style = action, color = MaterialTheme.colorScheme.primary, modifier = Modifier.clickable(onClick = onRetry).padding(horizontal = 6.dp, vertical = 12.dp))
+                Text("Remove", style = action, color = grey, modifier = Modifier.clickable(onClick = onDiscard).padding(horizontal = 6.dp, vertical = 12.dp))
             } else if (!c.pending) Row(Modifier.padding(top = 4.dp), horizontalArrangement = Arrangement.spacedBy(Space.lg), verticalAlignment = Alignment.CenterVertically) {
                 // React: tap for your quick reaction (tap again to take it back), hold to pick another.
                 val mineR = reactions.firstOrNull { it.profileId == meId }?.emoji
