@@ -231,7 +231,7 @@ private fun SearchRow(r: SearchResult, onClick: () -> Unit) {
         },
         headlineContent = {
             Row(verticalAlignment = Alignment.CenterVertically) {
-                Text(r.title, maxLines = 1, overflow = TextOverflow.Ellipsis, modifier = Modifier.weight(1f, fill = false))
+                Text(r.title, maxLines = 2, overflow = TextOverflow.Ellipsis, modifier = Modifier.weight(1f, fill = false))
                 NameBadges(r.verified, r.extra?.get("is_bot")?.jsonPrimitive?.booleanOrNull == true)
             }
         },
@@ -242,7 +242,7 @@ private fun SearchRow(r: SearchResult, onClick: () -> Unit) {
                 "page" -> listOfNotNull(r.subtitle, r.extraText("category")?.takeIf { it.isNotBlank() }).joinToString(" · ")
                 else -> listOfNotNull(r.subtitle, r.body?.takeIf { it.isNotBlank() }).joinToString(" · ")
             }
-            Text(text, maxLines = 2, overflow = TextOverflow.Ellipsis)
+            if (text.isNotBlank()) Text(text, maxLines = 2, overflow = TextOverflow.Ellipsis)
         },
     )
 }
