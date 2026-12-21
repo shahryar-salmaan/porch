@@ -408,8 +408,30 @@ export function PostList({ authorId = null, friendsOnly = false, followingOnly =
     }
   }
 
-  if (error && !items) return <p className="error">{error}</p>;
-  if (!items) return <p className="muted center">{t('loadingPosts')}</p>;
+  if (error && !items) return (
+    <section className="card center">
+      <p className="error" role="alert">{error}</p>
+      <button className="btn" onClick={() => { setError(''); load(); }}>{t('tryAgain')}</button>
+    </section>
+  );
+  if (!items) return (
+    <div role="status" aria-label={t('loadingPosts')} aria-busy="true">
+      {Array.from({ length: 4 }, (_, i) => (
+        <div className="card" key={i} aria-hidden="true" style={{ padding: 16, marginBottom: 12 }}>
+          <div className="row" style={{ gap: 12, marginBottom: 16 }}>
+            <div style={{ width: 40, height: 40, borderRadius: '50%', background: 'currentColor', opacity: 0.09, flexShrink: 0 }} />
+            <div className="grow">
+              <div style={{ width: '42%', height: 12, borderRadius: 6, background: 'currentColor', opacity: 0.09, marginBottom: 8 }} />
+              <div style={{ width: '24%', height: 9, borderRadius: 6, background: 'currentColor', opacity: 0.07 }} />
+            </div>
+          </div>
+          {['94%', '82%', '55%'].map(width => (
+            <div key={width} style={{ width, height: 12, borderRadius: 6, background: 'currentColor', opacity: 0.09, marginBottom: 9 }} />
+          ))}
+        </div>
+      ))}
+    </div>
+  );
   if (items.length === 0) {
     return (
       <p className="muted center empty">
