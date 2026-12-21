@@ -250,7 +250,8 @@ private fun SearchRow(r: SearchResult, onClick: () -> Unit) {
 /** Incoming requests, sent requests and friends. Every action goes through a database function. */
 @Composable
 fun FriendsScreen(onOpenProfile: (String) -> Unit, onFindPeople: () -> Unit) {
-    var rows by remember { mutableStateOf<List<FriendRow>?>(null) }
+    val viewer = AppState.me?.id ?: return
+    var rows by remember(viewer) { mutableStateOf<List<FriendRow>?>(null) }
     var error by remember { mutableStateOf<String?>(null) }
     var refreshing by remember { mutableStateOf(false) }
     var tab by rememberSaveable { mutableStateOf(0) }
@@ -258,23 +259,24 @@ fun FriendsScreen(onOpenProfile: (String) -> Unit, onFindPeople: () -> Unit) {
     val scope = rememberCoroutineScope()
     val version by AppState.version.collectAsState()
 
-    var suggestions by remember { mutableStateOf<List<Suggestion>?>(null) }
-    val sent = remember { mutableStateMapOf<String, String>() }
+    var suggestions by remember(viewer) { mutableStateOf<List<Suggestion>?>(null) }
+    val sent = remember(viewer) { mutableStateMapOf<String, String>() }
 
     suspend fun load() {
         attempt { Repo.friendLists() }.onSuccess { rows = it; error = null }.onFailure { error = Errors.message(it) }
         attempt { Repo.peopleSuggestions() }.onSuccess { suggestions = it }.onFailure { if (suggestions == null) suggestions = emptyList() }
         refreshing = false
     }
-    LaunchedEffect(version) { load() }
+    LaunchedEffect(viewer, version) { load() }
 
     fun act(id: String, block: suspend () -> Unit) {
         if (busy[id] == true) return
         busy[id] = true
         scope.launch {
-            attempt { block() }.onFailure { AppState.toast(Errors.message(it)) }
-            load(); AppState.refreshCounters()
-            busy.remove(id)
+            try {
+                attempt { block() }.onFailure { AppState.toast(Errors.message(it)) }
+                load(); AppState.refreshCounters()
+            } finally { busy.remove(id) }
         }
     }
 
@@ -292,8 +294,6 @@ fun FriendsScreen(onOpenProfile: (String) -> Unit, onFindPeople: () -> Unit) {
             )
             PullToRefreshBox(isRefreshing = refreshing, onRefresh = { refreshing = true; scope.launch { load() } }, modifier = Modifier.fillMaxSize()) {
                 when {
-                    error != null && rows == null -> ErrorState(error!!) { scope.launch { load() } }
-                    rows == null -> Column { repeat(6) { NotificationSkeleton() } }
                     tab == 1 -> SuggestionList(
                         suggestions, sent, busy,
                         onOpen = onOpenProfile, onFindPeople = onFindPeople,
@@ -304,6 +304,8 @@ fun FriendsScreen(onOpenProfile: (String) -> Unit, onFindPeople: () -> Unit) {
                             scope.launch { attempt { Repo.hideSuggestion(me, s.id) } }
                         },
                     )
+                    error != null && rows == null -> ErrorState(error!!) { scope.launch { load() } }
+                    rows == null -> Column { repeat(6) { NotificationSkeleton() } }
                     else -> {
                         val list = friends
                         LazyColumn(Modifier.fillMaxSize(), contentPadding = PaddingValues(bottom = 96.dp)) {
