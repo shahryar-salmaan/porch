@@ -211,13 +211,13 @@ export default function Profile({ username }) {
             {isMe && !profile.verified && !profile.is_bot && (
               <a className="btn" href="#/settings/verification"><Icon name="verified" size={18} /> {t('getVerified')}</a>
             )}
-            {!isMe && !mineOther && !blocked && messageAccess?.key === `${me.id}/${username.toLowerCase()}` && messageAccess.allowed && (
-              <button className="btn primary" onClick={startChat}>{t('message')}</button>
-            )}
             {!isMe && !mineOther && !blocked && (
               <button className={`btn ${following || counts.requested ? '' : 'primary'}`} onClick={toggleFollow}>
                 {counts.requested ? t('requestedBtn') : following ? t('followingBtn') : t('follow')}
               </button>
+            )}
+            {!isMe && !mineOther && !blocked && messageAccess?.key === `${me.id}/${username.toLowerCase()}` && messageAccess.allowed && (
+              <button className="btn primary" onClick={startChat}>{t('message')}</button>
             )}
             {!isMe && !mineOther && relation === 'friends' && (
               <span className="btn static"><Icon name="friends" size={18} /> {t('friendsWord')}</span>
