@@ -249,8 +249,14 @@ internal fun ProfileHeader(
 @OptIn(androidx.compose.foundation.layout.ExperimentalLayoutApi::class)
 @Composable
 private fun ProfileBadges(profileId: String) {
-    var badges by remember(profileId) { mutableStateOf<List<com.porch.app.data.BadgeInfo>>(emptyList()) }
-    LaunchedEffect(profileId) { runCatching { com.porch.app.data.Repo.profileBadges(profileId) }.onSuccess { badges = it } }
+    val viewer = AppState.me?.id ?: return
+    val version by AppState.version.collectAsState()
+    var badges by remember(viewer, profileId) { mutableStateOf(ProfileMemory.badges(viewer, profileId)) }
+    LaunchedEffect(viewer, profileId, version) {
+        runCatching { Repo.profileBadges(profileId) }.onSuccess {
+            if (AppState.me?.id == viewer) { badges = it; ProfileMemory.putBadges(viewer, profileId, it) }
+        }
+    }
     if (badges.isEmpty()) return
     androidx.compose.foundation.layout.FlowRow(
         horizontalArrangement = Arrangement.spacedBy(6.dp), verticalArrangement = Arrangement.spacedBy(2.dp),
@@ -321,17 +327,17 @@ fun ProfileScreen(
 ) {
     val me = AppState.me ?: return
     // the last view of this profile (this session), shown at once while it is checked again
-    val seen = remember(username) { ProfileMemory.get(me.id, username) }
-    var profile by remember(username) { mutableStateOf(seen?.profile) }
-    var missing by remember(username) { mutableStateOf(false) }
-    var error by remember(username) { mutableStateOf<String?>(null) }
-    var counts by remember(username) { mutableStateOf(seen?.counts) }
-    var friend by remember(username) { mutableStateOf(seen?.friend) }   // none | requested | incoming | friends | self
-    var following by remember(username) { mutableStateOf(seen?.following ?: false) }
+    val seen = remember(me.id, username) { ProfileMemory.get(me.id, username) }
+    var profile by remember(me.id, username) { mutableStateOf(seen?.profile) }
+    var missing by remember(me.id, username) { mutableStateOf(false) }
+    var error by remember(me.id, username) { mutableStateOf<String?>(null) }
+    var counts by remember(me.id, username) { mutableStateOf(seen?.counts) }
+    var friend by remember(me.id, username) { mutableStateOf(seen?.friend) }   // none | requested | incoming | friends | self
+    var following by remember(me.id, username) { mutableStateOf(seen?.following ?: false) }
     var messageAccess by remember(me.id, username) { mutableStateOf<String?>(null) }
-    var canSee by remember(username) { mutableStateOf(seen?.canSee ?: true) }   // false: a private profile you aren't let into
-    var blocked by remember(username) { mutableStateOf(seen?.blocked ?: false) }
-    var activity by remember(username) { mutableStateOf(seen?.activity) }
+    var canSee by remember(me.id, username) { mutableStateOf(seen?.canSee ?: true) }   // false: a private profile you aren't let into
+    var blocked by remember(me.id, username) { mutableStateOf(seen?.blocked ?: false) }
+    var activity by remember(me.id, username) { mutableStateOf(seen?.activity) }
     var busy by remember { mutableStateOf(false) }
     var menu by remember { mutableStateOf(false) }
     var confirmUnfriend by remember { mutableStateOf(false) }
@@ -339,15 +345,15 @@ fun ProfileScreen(
     var reporting by remember { mutableStateOf(false) }
     var editingBadges by remember { mutableStateOf(false) }
     var staffTools by remember { mutableStateOf(false) }
-    var mutuals by remember(username) { mutableStateOf(seen?.mutuals ?: emptyList()) }
+    var mutuals by remember(me.id, username) { mutableStateOf(seen?.mutuals ?: emptyList()) }
     val context = LocalContext.current
     val scope = rememberCoroutineScope()
     val version by AppState.version.collectAsState()
 
     suspend fun load() {
-        messageAccess = null
         attempt { Repo.profileByUsername(username) }
             .onSuccess { p ->
+                if (profile?.id != p?.id || p == null) messageAccess = null
                 profile = p; missing = p == null; error = null
                 if (p != null) kotlinx.coroutines.coroutineScope {
                     // everything else about them at the same time (not one question after another)
@@ -383,8 +389,10 @@ fun ProfileScreen(
         if (busy) return
         busy = true
         scope.launch {
-            attempt { block() }.onFailure { AppState.toast(Errors.message(it)) }
-            load(); AppState.refreshCounters(); busy = false
+            try {
+                attempt { block() }.onFailure { AppState.toast(Errors.message(it)) }
+                load(); AppState.refreshCounters()
+            } finally { busy = false }
         }
     }
 
@@ -459,7 +467,7 @@ fun ProfileScreen(
                                                     if (start && p.isPrivate && friend != "friends") AppState.toast("Request sent")
                                                 }
                                             }, w,
-                                            primary = !following && !requested && (p.isPage || p.isBot || friend == "friends" || !canSee), enabled = !busy)
+                                            primary = !following && !requested, enabled = !busy)
                                         if (!p.isPage && messageAccess == p.id) ProfileButton("Message", { act { onOpenChat(Repo.startDirectChat(p.id)) } }, w, enabled = !busy)
                                     }
                                 }
@@ -501,9 +509,14 @@ fun MeScreen(
     val unread by AppState.unreadNotifications.collectAsState()
     var switching by remember { mutableStateOf(false) }
     var confirmSignOut by remember { mutableStateOf(false) }
-    var counts by remember { mutableStateOf<FollowCounts?>(null) }
+    var counts by remember(me.id) { mutableStateOf(ProfileMemory.ownCounts(me.id)) }
     val scope = rememberCoroutineScope()
-    LaunchedEffect(me.id, status) { counts = runCatching { Repo.followCounts(me.id) }.getOrNull() }
+    suspend fun refreshCounts() {
+        runCatching { Repo.followCounts(me.id) }.onSuccess {
+            if (AppState.me?.id == me.id) { counts = it; ProfileMemory.putOwnCounts(me.id, it) }
+        }
+    }
+    LaunchedEffect(me.id, status) { refreshCounts() }
     val p = me.active
     Scaffold(topBar = {
         PorchTopBar(title = { com.porch.app.ui.components.BarTitle(p.username.ifBlank { "Profile" }) }, big = true, actions = {
@@ -522,7 +535,7 @@ fun MeScreen(
             }
             PostList(model, onOpenProfile, onOpenPost, "No posts yet", "Share your first post from the Home tab.", state = list, header = {
                 ProfileHeader(p, counts, null, onOpenProfile = onOpenProfile, mine = true,
-                    onCountsChanged = { scope.launch { runCatching { Repo.followCounts(me.id) }.onSuccess { counts = it } } },
+                    onCountsChanged = { scope.launch { refreshCounts() } },
                     actions = {
                     val context = LocalContext.current
                     Row(Modifier.fillMaxWidth().padding(bottom = Space.sm), horizontalArrangement = Arrangement.spacedBy(Space.sm)) {
@@ -1177,5 +1190,15 @@ object ProfileMemory {
     @Synchronized fun get(viewer: String, username: String) = seen["$viewer/${username.lowercase()}"]
     @Synchronized fun put(viewer: String, username: String, s: Seen) { seen["$viewer/${username.lowercase()}"] = s }
     @Synchronized fun forget(viewer: String, username: String) { seen.remove("$viewer/${username.lowercase()}") }
-    @Synchronized fun clear() = seen.clear()
+    private val badgeCache = object : LinkedHashMap<Pair<String, String>, List<com.porch.app.data.BadgeInfo>>(32, 0.75f, true) {
+        override fun removeEldestEntry(eldest: MutableMap.MutableEntry<Pair<String, String>, List<com.porch.app.data.BadgeInfo>>?) = size > 40
+    }
+    private val countCache = object : LinkedHashMap<String, FollowCounts>(8, 0.75f, true) {
+        override fun removeEldestEntry(eldest: MutableMap.MutableEntry<String, FollowCounts>?) = size > 8
+    }
+    @Synchronized fun badges(viewer: String, target: String) = badgeCache[viewer to target].orEmpty()
+    @Synchronized fun putBadges(viewer: String, target: String, badges: List<com.porch.app.data.BadgeInfo>) { badgeCache[viewer to target] = badges }
+    @Synchronized fun ownCounts(viewer: String) = countCache[viewer]
+    @Synchronized fun putOwnCounts(viewer: String, counts: FollowCounts) { countCache[viewer] = counts }
+    @Synchronized fun clear() { seen.clear(); badgeCache.clear(); countCache.clear() }
 }
