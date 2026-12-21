@@ -274,7 +274,7 @@ export default function PostCard({ post, badges, onChanged, startOpen = false, r
           {post.image_url && (
             // double-tap (or double-click) a photo to love it, like the app
             <div className="post-img-wrap" onPointerUp={photoTap}>
-              <img className="post-img" src={post.image_url} alt="" loading="lazy" draggable="false"
+              <img className="post-img" src={post.image_url} alt="" loading="lazy" decoding="async" draggable="false"
                 style={{ aspectRatio: Math.min(2.4, Math.max(0.8, shapeOf(post.image_url) || 1.33)) }}
                 onLoad={(e) => { const { naturalWidth: w, naturalHeight: h } = e.currentTarget; if (w && h) { rememberShape(post.image_url, w / h); e.currentTarget.style.aspectRatio = String(Math.min(2.4, Math.max(0.8, w / h))); } }} />
               {burst > 0 && <span key={burst} className="big-heart" aria-hidden="true">{quick.kind === 'love' ? <Icon name="heartFilled" size={88} /> : <span className="big-emoji"><Emoji e={quick.emoji} /></span>}</span>}
@@ -415,7 +415,7 @@ export function QuotedPost({ id }) {
         <span className="muted small">@{p.author.username} · {t.ago(p.created_at)}</span>
       </div>
       {p.body && <p className="small clamp-4">{p.body}</p>}
-      {p.image_url && <img src={p.image_url} alt="" loading="lazy" />}
+      {p.image_url && <img src={p.image_url} alt="" loading="lazy" decoding="async" style={{ aspectRatio: Math.min(2.4, Math.max(0.8, shapeOf(p.image_url) || 1.33)), objectFit: 'contain' }} onLoad={e => { const { naturalWidth, naturalHeight } = e.currentTarget; if (naturalWidth && naturalHeight) rememberShape(p.image_url, naturalWidth / naturalHeight); }} />}
     </a>
   );
 }
