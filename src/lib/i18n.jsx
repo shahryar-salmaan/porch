@@ -831,6 +831,7 @@ const en = {
   comments: 'Comments', like: 'Like',
   crashHelp: 'Please reload the page. If it keeps happening, tell the Porch team what you were doing.',
   err_network: "Can't reach Porch. Check your internet connection and try again.",
+  err_feed_timeout: 'Posts are taking too long to load. Please try again.',
   err_email_unconfirmed: 'Please confirm your email first. Check your inbox for the link.',
   err_already_registered: 'There is already an account with this email. Try signing in, or reset your password.',
   err_weak_password: 'Choose a stronger password: at least 8 characters with letters and numbers.',

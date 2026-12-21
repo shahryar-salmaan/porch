@@ -2,6 +2,7 @@
 // privacy, hidden-from-profile and tags are all decided there) and turns
 // each row into the shape PostCard uses.
 import { supabase } from '../supabase.js';
+import { requestFeedRows } from './feed-request.js';
 
 export const REACTIONS = [
   ['love', '❤️'], ['haha', '😆'], ['wow', '😮'], ['sad', '😢'], ['angry', '😡'],
@@ -50,15 +51,7 @@ export function normalize(r) {
 // and "older than" for the others.
 export async function loadPosts({ tab = 'for_you', authorId = null, communityId = null, postId = null, offset = 0, before = null, limit = 20 }) {
   const args = { p_tab: tab, p_limit: limit, p_author: authorId, p_community: communityId, p_post: postId, p_before: before };
-  const page = { ...args, p_offset: offset };
-  let { data, error } = await supabase.rpc('feed_posts_with_photos', page);
-  if (error?.code === 'PGRST202') {
-    ({ data, error } = await supabase.rpc('feed_posts', page));
-    // Before database update 006 the function has no offset.
-    if (error?.code === 'PGRST202') ({ data, error } = await supabase.rpc('feed_posts', args));
-  }
-  if (error) throw error;
-  return (data || []).map(normalize);
+  return (await requestFeedRows(supabase, args, offset)).map(normalize);
 }
 
 export async function loadPost(id) {
