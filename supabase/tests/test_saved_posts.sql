@@ -2,6 +2,8 @@ begin;
 select id as bob from auth.users where email = 'bob@test' \gset
 select id as alice from auth.users where email = 'alice@test' \gset
 select id as p_bob from public.profiles where username = 'bob' \gset
+select id as p_alice from public.profiles where username = 'alice' \gset
+select id as alice_page from public.profiles where username = 'alicebakes' \gset
 
 set role authenticated;
 select set_config('request.jwt.claim.sub', :'bob', false);
@@ -24,6 +26,11 @@ select test.expect_error(format('insert into public.post_bookmarks(profile_id,po
   'row-level security');
 select test.expect_error(format('insert into public.post_bookmarks(profile_id,post_id) values (%L,%s)', :'p_bob', :second_post),
   'row-level security');
+
+select public.set_active_profile(:'alice_page');
+select test.ok(public.saved_posts() = '[]'::jsonb and not exists(select from public.post_bookmarks),
+  'switching to a page hides bookmarks from the main profile');
+select public.set_active_profile(:'p_alice');
 
 select set_config('request.jwt.claim.sub', :'bob', false);
 select test.ok(not exists(select from public.post_bookmarks), 'the author cannot read who saved their posts');

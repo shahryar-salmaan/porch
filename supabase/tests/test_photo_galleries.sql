@@ -41,6 +41,12 @@ select test.ok((select count(*) from storage.objects where bucket_id = 'chat-med
   'recipient can read every attached photo, and cannot read an unattached upload');
 select test.ok(public.feed_posts_with_photos(p_post := :post) = '[]'::jsonb, 'private post gallery is hidden');
 
+savepoint before_clear;
+select public.clear_chat(:'room');
+select test.ok(not exists(select from storage.objects where bucket_id = 'chat-media' and name like :'folder' || '%'),
+  'clearing the chat also hides its gallery files');
+rollback to before_clear;
+
 select set_config('request.jwt.claim.sub', :'carol', false);
 select test.ok(not exists(select from public.messages where id = :message), 'nonmember cannot read the gallery message');
 select test.ok(not exists(select from storage.objects where bucket_id = 'chat-media' and name like :'folder' || '%'),
