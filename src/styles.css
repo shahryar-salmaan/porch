@@ -1377,15 +1377,15 @@ a:focus-visible, button:focus-visible { outline: 2px solid var(--accent); outlin
   .bubble { -webkit-user-select: none; user-select: none; -webkit-touch-callout: none; touch-action: pan-y; }
 }
 .msg-sheet-back { position: fixed; inset: 0; z-index: 900; background: rgba(0,0,0,.28); animation: fade-in .15s ease-out; }
-.msg-sheet { position: fixed; display: flex; flex-direction: column; gap: 6px; animation: sheet-pop .18s cubic-bezier(.2,.9,.3,1.15); transform-origin: left bottom; }
+.msg-sheet { position: fixed; display: flex; flex-direction: column; gap: 6px; overflow-y: auto; animation: sheet-pop .18s cubic-bezier(.2,.9,.3,1.15); transform-origin: left bottom; }
 .msg-sheet.mine { transform-origin: right bottom; }
 @keyframes sheet-pop { from { opacity: 0; transform: scale(.85); } to { opacity: 1; transform: none; } }
-.msg-sheet-reacts { display: flex; justify-content: space-between; align-items: center; background: var(--card, var(--bg)); border-radius: 999px; padding: 4px 6px; box-shadow: 0 6px 24px rgba(0,0,0,.22); }
+.msg-sheet-reacts { display: flex; flex: none; flex-wrap: wrap; justify-content: center; align-items: center; background: var(--card, var(--bg)); border-radius: 999px; padding: 4px 6px; box-shadow: 0 6px 24px rgba(0,0,0,.22); }
 .msg-sheet-reacts button { border: 0; background: transparent; font-size: 26px; line-height: 1; width: 42px; height: 42px; border-radius: 50%; cursor: pointer; transition: transform .12s; display: grid; place-items: center; }
 .msg-sheet-reacts button:hover, .msg-sheet-reacts button:active { transform: scale(1.22); }
 .msg-sheet-reacts button.on { background: var(--soft); }
 .msg-sheet-reacts .rx-more { font-size: 0; background: var(--soft); color: var(--ink); width: 36px; height: 36px; }
-.msg-sheet-actions { display: flex; background: var(--card, var(--bg)); border-radius: 16px; padding: 4px; box-shadow: 0 6px 24px rgba(0,0,0,.22); }
+.msg-sheet-actions { display: flex; flex: none; background: var(--card, var(--bg)); border-radius: 16px; padding: 4px; box-shadow: 0 6px 24px rgba(0,0,0,.22); }
 .msg-sheet-actions button { flex: 1; display: flex; flex-direction: column; align-items: center; gap: 3px; border: 0; background: transparent; color: var(--ink); font: inherit; font-size: 12px; padding: 8px 2px; border-radius: 12px; cursor: pointer; }
 .msg-sheet-actions button:hover, .msg-sheet-actions button:active { background: var(--soft); }
 .msg-sheet-actions button.danger { color: #e0245e; }
@@ -1471,8 +1471,10 @@ img.emo { width: 1.25em; height: 1.25em; vertical-align: -0.28em; display: inlin
 .quoted img { object-fit: contain; max-height: min(52vh, 440px); background: var(--soft); }
 .story-stage { min-height: 0; }
 .story-caption { margin: 0; max-height: 38%; overflow-y: auto; overflow-wrap: anywhere; }
-.story-reacts, .msg-sheet-reacts, .react-picker { max-width: calc(100vw - 24px); overflow-x: auto; }
-.react-picker button, .msg-sheet-reacts button { flex: 0 0 44px; min-height: 44px; }
+.story-reacts, .react-picker { max-width: calc(100vw - 24px); overflow-x: auto; }
+.react-picker button { flex: 0 0 44px; min-height: 44px; }
+.msg-sheet-reacts button { flex: 0 0 48px; height: 48px; }
+.msg-sheet-reacts .rx-more { height: 48px; }
 .react-picker img.emo, .msg-sheet-reacts img.emo { width: 34px; height: 34px; }
 .post-body { overflow-wrap: anywhere; line-height: 1.55; text-align: start; }
 .bubble:has(img) .msg-text { display: block; padding: 5px 3px 2px; overflow-wrap: anywhere; }

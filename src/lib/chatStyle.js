@@ -38,3 +38,11 @@ export function bigEmoji(text) {
     : [...s.replace(/\s/g, '')].length;
   return n <= 3 ? n : 0;
 }
+
+/** Prefer above the message, then below, otherwise fit inside the viewport. */
+export function messageActionTop(anchor, height, viewportHeight) {
+  const margin = 8;
+  const above = anchor.top - height - margin;
+  if (above >= margin) return above;
+  return Math.max(margin, Math.min(anchor.bottom + margin, viewportHeight - height - margin));
+}

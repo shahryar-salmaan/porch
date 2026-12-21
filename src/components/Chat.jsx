@@ -17,7 +17,7 @@ import { useReactionSet, toKind } from '../lib/reactions.js';
 import { EmojiPicker } from './EmojiPicker.jsx';
 import { rememberShape, shapeOf } from '../lib/photoShapes.js';
 import { SharedPostCard, sharedPostId } from './SendPost.jsx';
-import { QUICK_DEFAULT, THEMES, bigEmoji, themeVars } from '../lib/chatStyle.js';
+import { QUICK_DEFAULT, THEMES, bigEmoji, messageActionTop, themeVars } from '../lib/chatStyle.js';
 import { Emoji, emojify } from '../lib/emoji.jsx';
 
 const PROFILE_FIELDS = 'id, username, display_name, avatar_url, is_bot, verified';
@@ -838,6 +838,7 @@ function Message({ m: msg, fromMe, sender, showSender, showAvatar, first, last, 
   // Swipe right to reply, like Messenger.
   const [drag, setDrag] = useState(0);
   const gesture = useRef(null);
+  useEffect(() => () => clearTimeout(gesture.current?.timer), []);
   // A reply to a note: the note shows as a small quote above, the reply as the message.
   const note = !msg.deleted_at && !msg.image_url && !msg.audio_url ? parseNoteReply(msg.body) : null;
   const m = { ...msg, body: note ? note.reply : msg.body,
@@ -855,14 +856,15 @@ function Message({ m: msg, fromMe, sender, showSender, showAvatar, first, last, 
     setActions(bubbleRef.current.getBoundingClientRect());
   };
   const onPointerDown = (e) => {
-    if (!usable || e.pointerType === 'mouse') return;
+    if (!usable || e.pointerType === 'mouse' || e.isPrimary === false) return;
+    clearTimeout(gesture.current?.timer);
     const g = { x: e.clientX, y: e.clientY, swiping: false, held: false };
     g.timer = setTimeout(() => { g.held = true; navigator.vibrate?.(12); openActions(); }, 420);
     gesture.current = g;
   };
   const onPointerMove = (e) => {
     const g = gesture.current;
-    if (!g) return;
+    if (!g || g.held) return;
     const dx = e.clientX - g.x;
     const dy = e.clientY - g.y;
     if (!g.swiping && (Math.abs(dx) > 8 || Math.abs(dy) > 8)) {
@@ -884,7 +886,6 @@ function Message({ m: msg, fromMe, sender, showSender, showAvatar, first, last, 
     if (g.swiping) {
       if (!cancelled && drag >= 64) onAction('reply', m);
       setDrag(0);
-      g.swallowClick = true;
     }
     if (g.held || g.swiping) lastGesture.current = Date.now();
   };
@@ -934,7 +935,17 @@ function Message({ m: msg, fromMe, sender, showSender, showAvatar, first, last, 
           onPointerMove={onPointerMove}
           onPointerUp={() => endGesture(false)}
           onPointerCancel={() => endGesture(true)}
-          onContextMenu={(e) => { if (!usable) return; e.preventDefault(); if (!actions) openActions(); }}
+          onContextMenu={(e) => {
+            if (!usable) return;
+            e.preventDefault();
+            const g = gesture.current;
+            if (g) {
+              clearTimeout(g.timer);
+              if (g.swiping) return;
+              g.held = true;
+            }
+            if (!actions) openActions();
+          }}
           onClick={() => { if (Date.now() - lastGesture.current < 400) return; if (!deleted) setShowTime((v) => !v); }}
           onDoubleClick={(e) => { if (!usable) return; e.preventDefault(); onReact(reactSet[0].kind); }}
         >
@@ -1009,6 +1020,7 @@ function Message({ m: msg, fromMe, sender, showSender, showAvatar, first, last, 
 function MessageActions({ at, fromMe, m, reactSet, myReact, t, onReact, onMore, onAction, onClose }) {
   // the finger lifting after a long press can send a click: it mustn't close what just opened
   const openedAt = useRef(Date.now());
+  const sheetRef = useRef(null);
   const closeByTap = () => { if (Date.now() - openedAt.current > 450) onClose(); };
   useEffect(() => {
     const onKey = (e) => { if (e.key === 'Escape') onClose(); };
@@ -1026,15 +1038,15 @@ function MessageActions({ at, fromMe, m, reactSet, myReact, t, onReact, onMore, 
   ].filter(Boolean);
   const vw = window.innerWidth;
   const vh = window.innerHeight;
-  const W = Math.min(vw - 16, 320);
-  const H = 116; // reactions + actions
-  const left = Math.min(Math.max(8, fromMe ? at.right - W : at.left), vw - W - 8);
-  // above the message if it fits, else below it, else as high as needed to stay on screen
-  let top = at.top - H - 8;
-  if (top < 8) top = Math.min(at.bottom + 8, vh - H - 8);
+  const width = Math.min(vw - 16, 364);
+  const left = Math.min(Math.max(8, fromMe ? at.right - width : at.left), vw - width - 8);
+  useLayoutEffect(() => {
+    const sheet = sheetRef.current;
+    if (sheet) sheet.style.top = `${messageActionTop(at, sheet.offsetHeight, vh)}px`;
+  }, [at, vh, width]);
   return createPortal(
-    <div className="msg-sheet-back" onClick={closeByTap} onContextMenu={(e) => { e.preventDefault(); onClose(); }}>
-      <div className={`msg-sheet ${fromMe ? 'mine' : ''}`} style={{ left, top, width: W }} onClick={(e) => e.stopPropagation()} role="menu">
+    <div className="msg-sheet-back" onClick={closeByTap} onContextMenu={(e) => { e.preventDefault(); closeByTap(); }}>
+      <div ref={sheetRef} className={`msg-sheet ${fromMe ? 'mine' : ''}`} style={{ left, width, maxHeight: Math.max(0, vh - 16) }} onClick={(e) => e.stopPropagation()} role="menu">
         <div className="msg-sheet-reacts">
           {reactSet.map(({ kind: key, emoji }) => (
             <button key={key} className={myReact === key ? 'on' : ''} aria-label={reactionLabel(t, key)} onClick={() => onReact(key)}>
