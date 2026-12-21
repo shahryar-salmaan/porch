@@ -1,3 +1,4 @@
+import { supabase } from '../supabase.js';
 // Pieces of the chat screens: the per-chat menu, the voice recorder and player.
 import { useEffect, useRef, useState } from 'react';
 import { useT } from '../lib/i18n.jsx';
@@ -6,7 +7,7 @@ import { ask, showError, toast } from '../lib/feedback.jsx';
 import { clearChat, isMuted, markRead, markUnread, setMute } from '../lib/chatActions.js';
 
 // The "⋯" menu for a chat: read/unread, mute, delete. Used in the list and the chat header.
-export function ChatMenu({ chatId, meId, unread, mutedUntil, onChanged, onDeleted, align = 'right' }) {
+export function ChatMenu({ chatId, meId, unread, mutedUntil, ignored, onChanged, onDeleted, align = 'right' }) {
   const t = useT();
   const [open, setOpen] = useState(false);
   const [muteOpen, setMuteOpen] = useState(false);
@@ -51,6 +52,11 @@ export function ChatMenu({ chatId, meId, unread, mutedUntil, onChanged, onDelete
               <button onClick={() => run(() => setMute(chatId, meId, null))}>{t('muteForever')}</button>
             </div>
           )}
+          {ignored !== undefined && <button onClick={() => run(() => supabase.rpc('set_chat_ignored', {
+            p_chat: chatId, p_ignored: !ignored,
+          }))}>
+            <Icon name="bellOff" size={18} /> {t(ignored ? 'moveChatToInbox' : 'ignoreChat')}
+          </button>}
           <button
             className="danger-text"
             onClick={async () => {

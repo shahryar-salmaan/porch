@@ -55,6 +55,8 @@ export function ChatList() {
   const { chatVersion, me } = useApp();
   const t = useT();
   const [requests, setRequests] = useState(false);
+  const [ignoredInbox, setIgnoredInbox] = useState(false);
+  const [ignoredChats, setIgnoredChats] = useState(null);
   const [chats, setChats] = useState(listMemory?.owner === me.id ? listMemory.chats : null);
   const [mode, setMode] = useState(null); // null | 'direct' | 'group'
 
@@ -67,7 +69,20 @@ export function ChatList() {
     });
     // "Delivered": your messages reached this browser (quietly skipped before update 017)
     supabase.rpc('mark_delivered').then(() => {});
-  }, [chatVersion, reload]);
+  }, [chatVersion, reload, me.id]);
+
+  useEffect(() => {
+    if (!ignoredInbox) return;
+    let active = true;
+    supabase.rpc('chat_inbox', { p_ignored: true }).then(({ data, error }) => {
+      if (!active) return;
+      if (error) showError(error);
+      setIgnoredChats(data || []);
+    });
+    return () => { active = false; };
+  }, [chatVersion, reload, me.id, ignoredInbox]);
+
+  const visibleChats = ignoredInbox ? ignoredChats : chats;
 
   async function openDirect(person) {
     const { data, error } = await supabase.rpc('start_direct_chat', { p_other: person.id });
@@ -78,7 +93,7 @@ export function ChatList() {
   return (
     <>
       <div className="row between chat-list-head">
-        <h1 className="page-title">{t('chats')}</h1>
+        <h1 className="page-title">{t(ignoredInbox ? 'ignoredChats' : 'chats')}</h1>
         <div className="row tight">
           <button className={`round-btn ${mode === 'group' ? 'on' : ''}`} aria-label={t('newGroup')} title={t('newGroup')} onClick={() => setMode(mode === 'group' ? null : 'group')}>
             <Icon name="people" size={21} />
@@ -89,7 +104,10 @@ export function ChatList() {
         </div>
       </div>
 
-      <ActiveStrip />
+      {!ignoredInbox && <ActiveStrip />}
+      {!requests && <button className="btn" onClick={() => setIgnoredInbox(!ignoredInbox)}>
+        {t(ignoredInbox ? 'chats' : 'ignoredChats')}
+      </button>}
 
       {mode === 'direct' && (
         <div className="card">
@@ -98,21 +116,21 @@ export function ChatList() {
       )}
       {mode === 'group' && <NewGroup onDone={() => setMode(null)} />}
 
-      {chats === null && (
+      {visibleChats === null && (
         <div className="card chat-list" aria-busy="true" aria-label={t('loading')}>
           {[70, 52, 64, 46, 58].map((w, i) => (
             <div key={i} className="skel-chat"><span className="skel skel-avatar" /><span className="skel-lines"><span className="skel skel-line" style={{ width: `${w}%` }} /><span className="skel skel-line short" /></span></div>
           ))}
         </div>
       )}
-      {(requests || chats?.some(c => c.request_state === 'pending')) &&
+      {!ignoredInbox && (requests || chats?.some(c => c.request_state === 'pending')) &&
         <button className="btn" onClick={() => setRequests(!requests)}>
           {requests ? t('chats') : t('chatRequests') + ' (' + chats.filter(c => c.request_state === 'pending').length + ')'}
         </button>}
-      {chats?.length === 0 && <p className="muted center empty">{t('noChats')}</p>}
-      {chats?.length > 0 && (
+      {visibleChats?.length === 0 && <p className="muted center empty">{t(ignoredInbox ? 'noIgnoredChats' : 'noChats')}</p>}
+      {visibleChats?.length > 0 && (
         <div className="card chat-list">
-          {chats.filter(c => (c.request_state === 'pending') === requests).map((c) => {
+          {visibleChats.filter(c => ignoredInbox || (c.request_state === 'pending') === requests).map((c) => {
             const title = c.kind === 'group' ? c.name : c.other_nickname || c.other_name || t('deletedUser');
             const pic = c.kind === 'group'
               ? { id: null, display_name: c.name, avatar_url: c.avatar_url }
@@ -142,6 +160,7 @@ export function ChatList() {
                   meId={me.id}
                   unread={unread}
                   mutedUntil={c.muted_until}
+                  ignored={c.request_state === 'open' ? ignoredInbox : undefined}
                   onChanged={() => setReload((n) => n + 1)}
                   onDeleted={() => setReload((n) => n + 1)}
                 />

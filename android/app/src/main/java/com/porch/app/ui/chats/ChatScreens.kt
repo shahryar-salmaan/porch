@@ -232,54 +232,71 @@ fun ChatsScreen(
     onHeads: (() -> Unit)? = null,
     onOpenApp: (() -> Unit)? = null,
 ) {
-    var requests by remember { mutableStateOf(false) }
+    val me = AppState.me ?: return
+    var requests by remember(me.id) { mutableStateOf(false) }
+    var ignoredInbox by remember(me.id) { mutableStateOf(false) }
     val context = LocalContext.current
-    // last time's list, saved on the phone, so Chats opens at once and works offline
-    // (kept in memory too, so going back to the list from a chat is instant)
-    var chats by remember {
-        mutableStateOf(AppState.me?.id?.let { id ->
-            ChatCache.list.takeIf { ChatCache.listOf == id }
-                ?: com.porch.app.data.OfflineStore.load(context, id, "chats", kotlinx.serialization.builtins.ListSerializer(ChatSummary.serializer()))
-        })
+    var chats by remember(me.id) {
+        mutableStateOf(ChatCache.list.takeIf { ChatCache.listOf == me.id }
+            ?: com.porch.app.data.OfflineStore.load(context, me.id, "chats", kotlinx.serialization.builtins.ListSerializer(ChatSummary.serializer())))
     }
-    var error by remember { mutableStateOf<String?>(null) }
-    var refreshing by remember { mutableStateOf(false) }
-    var loads by remember { mutableStateOf(0) }
+    var ignoredChats by remember(me.id) { mutableStateOf<List<ChatSummary>?>(null) }
+    var error by remember(me.id, ignoredInbox) { mutableStateOf<String?>(null) }
+    var refreshing by remember(me.id, ignoredInbox) { mutableStateOf(false) }
+    var loads by remember(me.id) { mutableStateOf(0) }
     val scope = rememberCoroutineScope()
     val version by AppState.chatVersion.collectAsState()
     val active by AppState.activeNow.collectAsState()
-    val me = AppState.me ?: return
 
     suspend fun load() {
-        attempt { Repo.myChats() }.onSuccess { list ->
-            chats = list; error = null
-            ChatCache.list = list; ChatCache.listOf = me.id
-            scope.launch(Dispatchers.IO) {
-                com.porch.app.data.OfflineStore.save(context, me.id, "chats", kotlinx.serialization.builtins.ListSerializer(ChatSummary.serializer()), list)
-                Repo.markDelivered()
+        val ignored = ignoredInbox
+        attempt { if (ignored) Repo.ignoredChats() else Repo.myChats() }.onSuccess { list ->
+            error = null
+            if (ignored) {
+                ignoredChats = list
+            } else {
+                chats = list
+                ChatCache.list = list
+                ChatCache.listOf = me.id
+                scope.launch(Dispatchers.IO) {
+                    com.porch.app.data.OfflineStore.save(context, me.id, "chats", kotlinx.serialization.builtins.ListSerializer(ChatSummary.serializer()), list)
+                    Repo.markDelivered()
+                }
             }
             list.forEach { c ->
-                ChatCache.previews[c.id] = ChatCache.Preview(c.kind, c.title, if (c.kind == "direct") c.otherAvatar else c.avatarUrl,
+                ChatCache.previews[c.id] = ChatCache.Preview(c.kind, c.title, c.picture,
                     c.otherUsername, if (c.kind == "direct") c.otherVerified else null, c.otherIsBot == true)
             }
         }.onFailure { error = Errors.message(it) }
         refreshing = false
         loads++
     }
-    LaunchedEffect(version, me.id) { load() }
+    LaunchedEffect(version, me.id, ignoredInbox) { load() }
+    androidx.lifecycle.compose.LifecycleEventEffect(Lifecycle.Event.ON_RESUME) {
+        if (loads > 0) scope.launch { load() }
+    }
     LaunchedEffect(Unit) { AppState.checkActive() }   // fresh green dots when you open Chats
     val chatList = rememberLazyListState()
     LaunchedEffect(Unit) {
         com.porch.app.ui.TabReselect.events.collect { if (it == com.porch.app.ui.ChatsRoute) chatList.animateScrollToItem(0) }
     }
 
-    androidx.activity.compose.BackHandler(enabled = requests) { requests = false }
+    androidx.activity.compose.BackHandler(enabled = requests || ignoredInbox) {
+        requests = false
+        ignoredInbox = false
+    }
     Scaffold(
         topBar = {
             PorchTopBar(
-                title = { com.porch.app.ui.components.BarTitle(if (requests) "Message requests" else "Chats") },
+                title = {
+                    com.porch.app.ui.components.BarTitle(when {
+                        ignoredInbox -> "Ignored chats"
+                        requests -> "Message requests"
+                        else -> "Chats"
+                    })
+                },
                 actions = {
-                    if (requests) TextButton(onClick = { requests = false }) { Text("Back to chats") }
+                    if (requests || ignoredInbox) TextButton(onClick = { requests = false; ignoredInbox = false }) { Text("Back to chats") }
                     else if (onOpenApp != null) TextButton(onClick = onOpenApp) { Text("Open Porch") }
                     else if (onHeads != null) TextButton(onClick = onHeads) { Text("Chat heads") }
                 },
@@ -287,23 +304,33 @@ fun ChatsScreen(
             )
         },
         floatingActionButton = {
-            if (!requests) ExtendedFloatingActionButton(onClick = onNewChat, icon = { Icon(Icons.Outlined.Edit, null) }, text = { Text("New chat") },
+            if (!requests && !ignoredInbox) ExtendedFloatingActionButton(onClick = onNewChat, icon = { Icon(Icons.Outlined.Edit, null) }, text = { Text("New chat") },
                 containerColor = MaterialTheme.colorScheme.onBackground, contentColor = MaterialTheme.colorScheme.background,
                 shape = RoundedCornerShape(20.dp))
         },
     ) { pad ->
         PullToRefreshBox(refreshing, { refreshing = true; scope.launch { load() } }, Modifier.padding(pad).fillMaxSize()) {
+            val visible = if (ignoredInbox) ignoredChats else chats
             when {
-                error != null && chats == null -> ErrorState(error!!) { scope.launch { load() } }
-                chats == null -> Column { repeat(7) { ChatRowSkeleton() } }
-                chats!!.isEmpty() -> EmptyState(Icons.Outlined.ChatBubbleOutline, "No chats yet", "Message a friend or start a group.", "New chat", onNewChat)
+                error != null && visible == null -> ErrorState(error!!) { scope.launch { load() } }
+                visible == null -> Column { repeat(7) { ChatRowSkeleton() } }
                 else -> LazyColumn(Modifier.fillMaxSize(), state = chatList, contentPadding = PaddingValues(bottom = 96.dp)) {
-                    // Your note, friends' notes and who's around now (like the website).
-                    if (!requests) item(key = "strip") {
-                        NotesStrip(me.active, chats!!, active, loads, onOpenChat)
+                    if (!requests && !ignoredInbox) {
+                        item(key = "strip") { NotesStrip(me.active, visible, active, loads, onOpenChat) }
+                        item(key = "ignored") {
+                            TextButton(onClick = { ignoredInbox = true }, modifier = Modifier.padding(horizontal = 16.dp)) {
+                                Text("Ignored chats")
+                            }
+                        }
+                        if (visible.isEmpty()) item {
+                            EmptyState(Icons.Outlined.ChatBubbleOutline, "No chats yet", "Message a friend or start a group.", "New chat", onNewChat)
+                        }
                     }
-                    val count = chats!!.count { it.requestState == "pending" }
-                    if (!requests && count > 0) item(key = "requests") {
+                    if (ignoredInbox && visible.isEmpty()) item {
+                        EmptyState(Icons.Outlined.ChatBubbleOutline, "No ignored chats", "Chats you ignore are moved here.")
+                    }
+                    val count = visible.count { it.requestState == "pending" }
+                    if (!requests && !ignoredInbox && count > 0) item(key = "requests") {
                         Surface(onClick = { requests = true }, shape = RoundedCornerShape(16.dp),
                             color = MaterialTheme.colorScheme.surfaceContainerLow,
                             modifier = Modifier.fillMaxWidth().padding(horizontal = 16.dp, vertical = 8.dp)) {
@@ -319,8 +346,10 @@ fun ChatsScreen(
                         Text(if (count == 0) "No message requests" else "Choose which conversations to accept.",
                             Modifier.padding(16.dp), color = MaterialTheme.colorScheme.onSurfaceVariant)
                     }
-                    items(chats!!.filter { (it.requestState == "pending") == requests }, key = { it.id }) { c ->
-                        ChatRow(c, me.id, onOpen = { onOpenChat(c.id) }, onChanged = { scope.launch { load() } }, Modifier.animateItem())
+                    items(visible.filter { ignoredInbox || (it.requestState == "pending") == requests }, key = { it.id }) { c ->
+                        ChatRow(c, me.id, onOpen = { onOpenChat(c.id) },
+                            onChanged = { AppState.bumpChats(); AppState.refreshCounters() },
+                            Modifier.animateItem(), ignored = ignoredInbox)
                     }
                 }
             }
@@ -347,11 +376,15 @@ fun chatPreview(c: ChatSummary, meId: String): String = when {
  */
 @OptIn(ExperimentalFoundationApi::class)
 @Composable
-fun ChatRow(c: ChatSummary, meId: String, onOpen: () -> Unit, onChanged: () -> Unit, modifier: Modifier = Modifier) {
+fun ChatRow(
+    c: ChatSummary, meId: String, onOpen: () -> Unit, onChanged: () -> Unit, modifier: Modifier = Modifier,
+    ignored: Boolean = false,
+) {
     val haptics = LocalHapticFeedback.current
     val unread = c.unread > 0
     val muted = isMuted(c.mutedUntil)
-    ChatOptionsMenu(c.id, meId, unread = unread, mutedUntil = c.mutedUntil, onChanged = onChanged, sheetTitle = c.title, sheetAvatar = c.picture) { openMenu ->
+    ChatOptionsMenu(c.id, meId, unread = unread, mutedUntil = c.mutedUntil, onChanged = onChanged, sheetTitle = c.title, sheetAvatar = c.picture,
+        ignored = ignored.takeIf { c.requestState == "open" }) { openMenu ->
         Row(
             modifier.fillMaxWidth().padding(horizontal = 8.dp).clip(RoundedCornerShape(16.dp))
                 .combinedClickable(
@@ -504,6 +537,10 @@ fun ChatScreen(
     var nicknames by remember { mutableStateOf(false) }
     var customize by remember { mutableStateOf(false) }
     var pickQuick by remember { mutableStateOf(false) }
+    var chatIgnored by remember(chatId, me.id) { mutableStateOf<Boolean?>(null) }
+    LaunchedEffect(chatId, me.id) {
+        attempt { Repo.isChatIgnored(chatId) }.onSuccess { chatIgnored = it }
+    }
     var muteDialog by remember { mutableStateOf(false) }
     var deleteChat by remember { mutableStateOf(false) }
     LaunchedEffect(recording) { while (recording) { recordMs = System.currentTimeMillis() - recorder.startedAt; delay(250) } }
@@ -870,6 +907,19 @@ fun ChatScreen(
                                 topMenu = false
                                 onOpenApp()
                             })
+                            if (members.isNotEmpty() && members.all { it.requestState == "open" }) chatIgnored?.let { ignored ->
+                                DropdownMenuItem(text = { Text(if (ignored) "Move to inbox" else "Ignore chat") }, onClick = {
+                                    topMenu = false
+                                    scope.launch {
+                                        attempt { Repo.setChatIgnored(chatId, !ignored) }.onSuccess {
+                                            chatIgnored = !ignored
+                                            AppState.bumpChats()
+                                            AppState.refreshCounters()
+                                            if (!ignored) onBack()
+                                        }.onFailure { AppState.toast(Errors.message(it)) }
+                                    }
+                                })
+                            }
                             DropdownMenuItem(text = { Text("Customize chat") }, onClick = { topMenu = false; customize = true })
                             DropdownMenuItem(text = { Text("Delete conversation") }, onClick = { topMenu = false; deleteChat = true })
                             if (info?.kind == "group") {
@@ -1434,7 +1484,7 @@ private fun ChatSkeleton(modifier: Modifier = Modifier) {
 @Composable
 fun ChatOptionsMenu(
     chatId: String, meId: String, unread: Boolean, mutedUntil: String?, onChanged: () -> Unit, onDeleted: () -> Unit = onChanged,
-    sheetTitle: String? = null, sheetAvatar: String? = null,
+    sheetTitle: String? = null, sheetAvatar: String? = null, ignored: Boolean? = null,
     trigger: @Composable (open: () -> Unit) -> Unit = { open ->
         IconButton(onClick = open) { Icon(Icons.Filled.MoreHoriz, "Chat options", tint = MaterialTheme.colorScheme.onSurfaceVariant) }
     },
@@ -1466,6 +1516,11 @@ fun ChatOptionsMenu(
                         onClick = { run { Repo.muteChat(chatId, meId, h) } })
                 }
             }
+            if (ignored != null) DropdownMenuItem(
+                text = { Text(if (ignored) "Move to inbox" else "Ignore chat") },
+                leadingIcon = { Icon(Icons.Outlined.ChatBubbleOutline, null) },
+                onClick = { run { Repo.setChatIgnored(chatId, !ignored) } },
+            )
             DropdownMenuItem(
                 text = { Text("Delete conversation", color = MaterialTheme.colorScheme.error) },
                 leadingIcon = { Icon(Icons.Outlined.Delete, null, tint = MaterialTheme.colorScheme.error) },

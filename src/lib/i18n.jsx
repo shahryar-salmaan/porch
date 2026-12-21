@@ -499,6 +499,10 @@ const en = {
   noActiveFriends: 'Friends who are online or share a note show up here.',
   // chat
   chats: 'Chats',
+  ignoredChats: 'Ignored chats',
+  noIgnoredChats: 'No ignored chats',
+  ignoreChat: 'Ignore chat',
+  moveChatToInbox: 'Move to inbox',
   newChat: 'New chat',
   newGroup: 'New group',
   noChats: 'No chats yet. Start one with "New chat", or tap Message on someone\'s profile.',

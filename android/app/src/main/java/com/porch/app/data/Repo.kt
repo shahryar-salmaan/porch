@@ -822,6 +822,17 @@ object Repo {
 
     suspend fun myChats(): List<ChatSummary> = rpcList("my_chats")
 
+    suspend fun ignoredChats(): List<ChatSummary> =
+        rpcList("chat_inbox", buildJsonObject { put("p_ignored", true) })
+
+    suspend fun isChatIgnored(chatId: String): Boolean =
+        db.from("ignored_chats").select(Columns.raw("chat_id")) { filter { eq("chat_id", chatId) } }
+            .decodeList<JsonObject>().isNotEmpty()
+
+    suspend fun setChatIgnored(chatId: String, ignored: Boolean) {
+        db.rpc("set_chat_ignored", buildJsonObject { put("p_chat", chatId); put("p_ignored", ignored) })
+    }
+
     /** The chat, with its theme and quick reaction (an older database without them still works). */
     suspend fun chatInfo(chatId: String): ChatInfo? = runCatching {
         db.from("chats").select(Columns.raw("id, kind, name, avatar_url, theme, quick_emoji")) { filter { eq("id", chatId) } }.decodeList<ChatInfo>().firstOrNull()

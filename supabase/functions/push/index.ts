@@ -138,12 +138,21 @@ function noteReply(body: string): string | null {
 
 // ------------------------------------------------------------------ events
 
+async function ignoredProfiles(chatId: string): Promise<Set<string> | null> {
+  const { data, error } = await db.from("ignored_chats").select("profile_id").eq("chat_id", chatId);
+  // A rolling release can still have the previous schema. For other errors, skip the push.
+  if (error?.code === "42P01" || error?.code === "PGRST205") return new Set();
+  if (error) { console.error("couldn't check ignored chats:", error.code); return null; }
+  return new Set((data ?? []).map(row => row.profile_id as string));
+}
+
 async function onMessage(m: Row) {
   if (m.deleted_at || !m.sender_id) return;
-  const [{ data: chat, error: chatError }, sender, { data: members, error: membersError }] = await Promise.all([
+  const [{ data: chat, error: chatError }, sender, { data: members, error: membersError }, ignored] = await Promise.all([
     db.from("chats").select("id, kind, name, avatar_url").eq("id", m.chat_id).maybeSingle(),
     profile(m.sender_id as string),
     db.from("chat_members").select("profile_id, muted_until, request_state").eq("chat_id", m.chat_id),
+    ignoredProfiles(String(m.chat_id)),
   ]);
   if (chatError || membersError) console.error("couldn't read the chat (run migration 004?):", (chatError ?? membersError)!.message);
   if (!chat || !sender) { console.log("skipped message: chat or sender not found"); return; }
@@ -155,7 +164,7 @@ async function onMessage(m: Row) {
   }
   for (const member of members ?? []) {
     const to = member.profile_id as string;
-    if (to === m.sender_id || member.request_state !== "open") continue;
+    if (to === m.sender_id || member.request_state !== "open" || !ignored || ignored.has(to)) continue;
     // Muted chats stay quiet until the mute ends ("infinity" = until turned back on).
     const mutedUntil = member.muted_until as string | null;
     if (!mentioned.has(to) && mutedUntil && (mutedUntil === "infinity" || new Date(mutedUntil).getTime() > Date.now())) {
@@ -213,6 +222,10 @@ async function onNotification(n: Row) {
   // Mentions inside chats already arrive as message notifications.
   if (n.kind === "mention" && n.chat_id) { console.log("skipped chat mention (sent as a message)"); return; }
   const kind = String(n.kind);
+  if (kind === "message_reaction" && n.chat_id) {
+    const ignored = await ignoredProfiles(String(n.chat_id));
+    if (!ignored || ignored.has(String(n.user_id))) return;
+  }
   const phones = await phonesFor(n.user_id as string, kind);
   if (!phones.length) return;
   const actor = await profile(n.actor_id as string);
