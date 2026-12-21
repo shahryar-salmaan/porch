@@ -381,7 +381,18 @@ export function QuotedPost({ id }) {
   const t = useT();
   const [p, setP] = useState(undefined);
   useEffect(() => { loadPost(id).then(setP).catch(() => setP(null)); }, [id]);
-  if (p === undefined) return <div className="quoted muted small">{t('loading')}</div>;
+  if (p === undefined) return (
+    <div className="quoted" role="status" aria-label={t('loading')} aria-busy="true">
+      <div aria-hidden="true" style={{ display: 'grid', gap: 8 }}>
+        <div className="row" style={{ gap: 8 }}>
+          <div style={{ width: 20, height: 20, borderRadius: '50%', background: 'currentColor', opacity: 0.09, flexShrink: 0 }} />
+          <div style={{ width: '45%', height: 10, borderRadius: 5, background: 'currentColor', opacity: 0.09 }} />
+        </div>
+        <div style={{ width: '85%', height: 12, borderRadius: 6, background: 'currentColor', opacity: 0.09 }} />
+        <div style={{ width: '60%', height: 12, borderRadius: 6, background: 'currentColor', opacity: 0.09 }} />
+      </div>
+    </div>
+  );
   if (!p) return <div className="quoted muted small">{t('postGone')}</div>;
   return (
     <a className="quoted" href={`#/p/${p.id}`}>
