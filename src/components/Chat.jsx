@@ -687,14 +687,15 @@ export function ChatView({ chatId }) {
   if (chat === undefined) return <ChatSkeleton label={t('loading')} />;
   if (chat === null) return <p className="muted center">{t('chatGone')}</p>;
 
-  // Seen markers: each other person's picture goes under the newest message they have seen.
+  const visibleMessages = messages.filter((m) => m.id > (mine?.cleared_id || 0) && !m.deleted_at && !messageExpired(m));
+  const newestFirst = [...visibleMessages].reverse();
+  // Seen markers attach to the newest visible message each other person has seen.
   const seenAt = {};
   for (const m of others) {
-    const seen = [...messages].reverse().find((x) => x.id <= m.last_read_id);
+    const seen = newestFirst.find((x) => x.id <= m.last_read_id);
     if (seen) (seenAt[seen.id] ||= []).push(m.profile);
   }
-  // Under your newest message until someone has seen it: Sent, then Delivered (like Messenger).
-  const myLast = [...messages].reverse().find((x) => x.sender_id === me.id && x.id > 0 && !x.sending && !x.failed);
+  const myLast = newestFirst.find((x) => x.sender_id === me.id && x.id > 0 && !x.sending && !x.failed);
   const myLastState = !myLast || others.some((o) => (o.last_read_id || 0) >= myLast.id) ? null
     : others.some((o) => (o.last_delivered_id || 0) >= myLast.id) ? t('delivered') : t('sent');
   const typingNames = Object.keys(typing)
@@ -703,7 +704,7 @@ export function ChatView({ chatId }) {
 
   const title = chat.kind === 'group' ? chat.name : other?.display_name || t('deletedUser');
   const shown = [
-    ...messages.filter((m) => m.id > (mine?.cleared_id || 0) && !m.deleted_at && !messageExpired(m)).map((m) => {
+    ...visibleMessages.map((m) => {
       const sent = sentKeys.current.get(m.id);
       return sent?.preview && m.image_url ? { ...m, image_url: sent.preview } : m;
     }),
