@@ -32,6 +32,7 @@ export default function PostCard({ post, badges, onChanged, startOpen = false, r
   const [repostMenu, setRepostMenu] = useState(false);
   const [sending, setSending] = useState(false);
   const [whoReacted, setWhoReacted] = useState(false);
+  const [shareUrl, setShareUrl] = useState(null);
   const [local, setLocal] = useState(null); // instant feedback before the reload
   // fresh numbers from the server replace the instant feedback
   useEffect(() => { setLocal(null); }, [post.likeCount, post.myReaction]);
@@ -101,7 +102,7 @@ export default function PostCard({ post, badges, onChanged, startOpen = false, r
     if (navigator.share && window.matchMedia('(pointer: coarse)').matches) {
       try { await navigator.share({ url }); return; } catch (e) { if (e?.name === 'AbortError') return; }
     }
-    try { await navigator.clipboard.writeText(url); toast(t('linkCopied')); } catch { window.prompt(t('shareLink'), url); }
+    try { await navigator.clipboard.writeText(url); toast(t('linkCopied')); } catch { setShareUrl(url); }
   }
 
   async function remove() {
@@ -155,7 +156,7 @@ export default function PostCard({ post, badges, onChanged, startOpen = false, r
 
   async function report() {
     setMenu(false);
-    const reason = window.prompt(t('reportPrompt'));
+    const reason = await askText(t('reportPrompt'));
     if (reason === null) return;
     const { error } = await supabase
       .from('reports')
@@ -349,6 +350,17 @@ export default function PostCard({ post, badges, onChanged, startOpen = false, r
           {open && <Comments postId={post.id} postAuthor={post.author_id || post.author?.id} onChanged={onChanged} />}
         </div>
       </div>
+      {shareUrl && (
+        <div className="modal-backdrop" onClick={() => setShareUrl(null)}>
+          <div className="modal card" role="dialog" aria-modal="true" aria-label={t('shareLink')} onClick={e => e.stopPropagation()} onKeyDown={e => { if (e.key === 'Escape') setShareUrl(null); }}>
+            <h3>{t('shareLink')}</h3>
+            <input aria-label={t('shareLink')} value={shareUrl} readOnly autoFocus onFocus={e => e.target.select()} style={{ width: '100%', marginBlock: 12 }} />
+            <div className="row end gap">
+              <button type="button" className="btn" onClick={() => setShareUrl(null)}>{t('cancel')}</button>
+            </div>
+          </div>
+        </div>
+      )}
       {whoReacted && <ReactionsList postId={post.id} onClose={() => setWhoReacted(false)} />}
     </article>
   );
