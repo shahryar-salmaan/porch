@@ -304,7 +304,11 @@ fun PostList(
             item { header() }
             when {
                 model.error != null && model.posts.isEmpty() -> item { ErrorState(model.error!!) { model.refresh() } }
-                !model.loadedOnce -> items(4) { com.porch.app.ui.components.PostSkeleton() }
+                !model.loadedOnce -> items(3) { index ->
+                    Column(Modifier.padding(top = if (index == 0) 12.dp else 0.dp)) {
+                        com.porch.app.ui.components.PostSkeleton()
+                    }
+                }
                 model.posts.isEmpty() -> item { EmptyState(Icons.Outlined.Article, emptyTitle, emptyText) }
             }
             items(model.posts, key = { if (it.repostedBy != null) "r${it.id}" else it.id }) { p ->
