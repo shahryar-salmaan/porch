@@ -1,5 +1,5 @@
 import { PhotoCrop } from './PhotoCrop.jsx';
-import { useCallback, useEffect, useRef, useState } from 'react';
+import { useCallback, useEffect, useId, useRef, useState } from 'react';
 import { supabase } from '../supabase.js';
 import { MentionInput } from './Mentions.jsx';
 import { Icon } from './Icons.jsx';
@@ -17,17 +17,28 @@ import { followSuggestions, groupNames } from '../lib/feedExtras.js';
 export default function Feed() {
   const t = useT();
   const [filter, setFilter] = useState('everyone'); // everyone (shown as "For You") | following | friends
+  const tabsId = useId();
+  const tabs = [['everyone', t('everyone')], ['following', t('followingTab')], ['friends', t('friends')]];
+  function navigateTabs(event, index) {
+    const next = event.key === 'ArrowRight' ? (index + 1) % tabs.length : event.key === 'ArrowLeft' ? (index + tabs.length - 1) % tabs.length : event.key === 'Home' ? 0 : event.key === 'End' ? tabs.length - 1 : null;
+    if (next === null) return;
+    event.preventDefault();
+    setFilter(tabs[next][0]);
+    event.currentTarget.parentElement?.querySelectorAll('[role="tab"]')[next]?.focus();
+  }
   return (
     <FeedPresenceContext.Provider value={true}>
       <div className="pill-tabs" role="tablist">
-        {[['everyone', t('everyone')], ['following', t('followingTab')], ['friends', t('friends')]].map(([key, label]) => (
-          <button key={key} role="tab" aria-selected={filter === key} className={filter === key ? 'on' : ''} onClick={() => setFilter(key)}>{label}</button>
+        {tabs.map(([key, label], index) => (
+          <button key={key} id={`${tabsId}-${key}`} role="tab" type="button" tabIndex={filter === key ? 0 : -1} aria-controls={`${tabsId}-panel`} aria-selected={filter === key} className={filter === key ? 'on' : ''} onKeyDown={event => navigateTabs(event, index)} onClick={() => setFilter(key)}>{label}</button>
         ))}
       </div>
       <AddPhotoCard />
       <StoriesRow />
       <Composer />
-      <PostList friendsOnly={filter === 'friends'} followingOnly={filter === 'following'} />
+      <div role="tabpanel" id={`${tabsId}-panel`} aria-labelledby={`${tabsId}-${filter}`}>
+        <PostList key={filter} friendsOnly={filter === 'friends'} followingOnly={filter === 'following'} />
+      </div>
     </FeedPresenceContext.Provider>
   );
 }
@@ -96,6 +107,7 @@ export function Composer({ communityId = null }) {
   const [custom, setCustom] = useState([]);
   const [quote, setQuote] = useState(() => Number(sessionStorage.getItem('porch-quote')) || null);
   const fileInput = useRef(null);
+  const posting = useRef(false);
   const plain = !communityId && !me.is_page;
   // Closed, the composer is one quiet line ("What's new?"); it opens when you start.
   const [focused, setFocused] = useState(false);
@@ -123,6 +135,8 @@ export function Composer({ communityId = null }) {
   }
 
   async function post() {
+    if (!canPost || posting.current) return;
+    posting.current = true;
     setBusy(true);
     setError('');
     try {
@@ -150,6 +164,7 @@ export function Composer({ communityId = null }) {
     } catch (err) {
       console.error(err); setError(/column|function|does not exist/i.test(err?.message || '') ? t('needUpdate006') : friendlyError(err));
     } finally {
+      posting.current = false;
       setBusy(false);
     }
   }
@@ -297,6 +312,11 @@ export function PostList({ authorId = null, friendsOnly = false, followingOnly =
   const [error, setError] = useState('');
   const [more, setMore] = useState(false);
   const [busy, setBusy] = useState(false);
+  const paging = useRef(false);
+  const generation = useRef(0);
+  const refreshing = useRef(false);
+  const offsetRef = useRef(0);
+  const moreButton = useRef(null);
   const tab = friendsOnly ? 'friends' : followingOnly ? 'following' : 'for_you';
   const ranked = tab === 'for_you' && !authorId && !postId && !communityId;
   const PAGE = 20;
@@ -320,9 +340,14 @@ export function PostList({ authorId = null, friendsOnly = false, followingOnly =
   }, [communityId, ranked, me.id]);
 
   const load = useCallback(async () => {
+    const request = ++generation.current;
+    refreshing.current = true;
+    paging.current = false;
+    setBusy(false);
     try {
       let list = await fetchPage(0, null);
-      setMore(list.length === PAGE);
+      if (request !== generation.current) return;
+      const count = list.length;
       if (authorId) {
         const { data: reposted } = await supabase
           .from('reposts')
@@ -336,17 +361,28 @@ export function PostList({ authorId = null, friendsOnly = false, followingOnly =
         }));
         list = [...list, ...extra.filter(Boolean)].sort((a, b) => b.at.localeCompare(a.at));
       }
+      if (request !== generation.current) return;
+      offsetRef.current = count;
+      setMore(count === PAGE);
       setItems(list);
       setError('');
       loadExtras(list, false);
-      setBadges(await fetchBadges(list.map((i) => i.post.author_id)));
+      const nextBadges = await fetchBadges(list.map((i) => i.post.author_id));
+      if (request === generation.current) setBadges(nextBadges);
     } catch (err) {
-      console.error(err); setError(friendlyError(err));
+      if (request === generation.current) { console.error(err); setError(friendlyError(err)); }
+    } finally {
+      if (request === generation.current) refreshing.current = false;
     }
   }, [fetchPage, authorId, loadExtras]);
 
   useEffect(() => {
+    setItems(null);
+    setError('');
+    setMore(false);
+    setNewPosts(false);
     load();
+    return () => { generation.current++; };
   }, [load]);
 
   // Something changed (a reaction, comment, new post…): update the posts on
@@ -385,31 +421,68 @@ export function PostList({ authorId = null, friendsOnly = false, followingOnly =
 
   function showNew() {
     setNewPosts(false);
-    window.scrollTo({ top: 0, behavior: 'smooth' });
+    window.scrollTo({ top: 0, behavior: window.matchMedia('(prefers-reduced-motion: reduce)').matches ? 'auto' : 'smooth' });
     load();
   }
 
   async function loadMore() {
+    if (paging.current || refreshing.current || !items || !more) return;
+    const request = generation.current;
+    paging.current = true;
     setBusy(true);
+    setError('');
     try {
       const own = items.filter((i) => !i.repostedBy);
-      const next = await fetchPage(own.length, own[own.length - 1]?.at);
+      const next = await fetchPage(offsetRef.current, own[own.length - 1]?.at);
+      if (request !== generation.current) return;
+      offsetRef.current += next.length;
       const seen = new Set(items.map((i) => i.key));
       const add = next.filter((i) => !seen.has(i.key));
-      setItems([...items, ...add]);
-      setMore(next.length === PAGE);
+      setItems(old => old ? [...old, ...add.filter(i => !old.some(p => p.key === i.key))] : old);
+      setMore(next.length === PAGE && add.length > 0);
       loadExtras(add, true);
       const b = await fetchBadges(add.map((i) => i.post.author_id));
-      setBadges((old) => ({ ...old, ...b }));
+      if (request === generation.current) setBadges((old) => ({ ...old, ...b }));
     } catch (err) {
-      setError(friendlyError(err));
+      if (request === generation.current) setError(friendlyError(err));
     } finally {
-      setBusy(false);
+      if (request === generation.current) { paging.current = false; setBusy(false); }
     }
   }
 
-  if (error && !items) return <p className="error">{error}</p>;
-  if (!items) return <p className="muted center">{t('loadingPosts')}</p>;
+  useEffect(() => {
+    if (!more || busy || error || postId || !items?.length || !moreButton.current || typeof IntersectionObserver === 'undefined') return;
+    const observer = new IntersectionObserver(entries => {
+      if (entries.some(entry => entry.isIntersecting)) loadMore();
+    }, { rootMargin: '200px' });
+    observer.observe(moreButton.current);
+    return () => observer.disconnect();
+  }, [more, busy, error, postId, items, fetchPage]);
+
+  if (error && !items) return (
+    <section className="card center">
+      <p className="error" role="alert">{error}</p>
+      <button className="btn" onClick={() => { setError(''); load(); }}>{t('tryAgain')}</button>
+    </section>
+  );
+  if (!items) return (
+    <div role="status" aria-label={t('loadingPosts')} aria-busy="true">
+      {Array.from({ length: 4 }, (_, i) => (
+        <div className="card" key={i} aria-hidden="true" style={{ padding: 16, marginBottom: 12 }}>
+          <div className="row" style={{ gap: 12, marginBottom: 16 }}>
+            <div style={{ width: 40, height: 40, borderRadius: '50%', background: 'currentColor', opacity: 0.09, flexShrink: 0 }} />
+            <div className="grow">
+              <div style={{ width: '42%', height: 12, borderRadius: 6, background: 'currentColor', opacity: 0.09, marginBottom: 8 }} />
+              <div style={{ width: '24%', height: 9, borderRadius: 6, background: 'currentColor', opacity: 0.07 }} />
+            </div>
+          </div>
+          {['94%', '82%', '55%'].map(width => (
+            <div key={width} style={{ width, height: 12, borderRadius: 6, background: 'currentColor', opacity: 0.09, marginBottom: 9 }} />
+          ))}
+        </div>
+      ))}
+    </div>
+  );
   if (items.length === 0) {
     return (
       <p className="muted center empty">
@@ -436,7 +509,8 @@ export function PostList({ authorId = null, friendsOnly = false, followingOnly =
           onFollowed={() => setCanFollow((old) => { const n = new Set(old); n.delete(i.post.author_id); return n; })}
         />
       ))}
-      {more && !postId && <button className="btn wide" disabled={busy} onClick={loadMore}>{busy ? t('loading') : t('loadMore')}</button>}
+      {error && <p className="error" role="alert">{error}</p>}
+      {more && !postId && <button ref={moreButton} className="btn wide" disabled={busy} onClick={loadMore}>{busy ? t('loading') : error ? t('tryAgain') : t('loadMore')}</button>}
     </>
   );
 }
