@@ -30,6 +30,8 @@ import androidx.compose.material3.Checkbox
 import androidx.compose.material3.LocalContentColor
 import androidx.compose.material3.OutlinedTextField
 import androidx.compose.ui.text.style.TextOverflow
+import com.porch.app.ui.components.MAX_PHOTOS
+import com.porch.app.ui.components.SelectedPhotos
 import com.porch.app.ui.components.PorchTopBar
 import com.porch.app.data.FriendRow
 import com.porch.app.ui.components.AUDIENCES
@@ -482,7 +484,8 @@ fun ComposeScreen(communityId: String?, onDone: () -> Unit, quoteOf: Long? = nul
     var audience by rememberSaveable {
         mutableStateOf(AppState.me?.active?.let { if (it.isPage) "public" else if (it.isPrivate && it.defaultAudience == "public") "friends" else it.defaultAudience } ?: "public")
     }
-    var photo by remember { mutableStateOf<Uri?>(null) }
+    var photos by remember { mutableStateOf(emptyList<Uri>()) }
+    val uploadedPhotos = remember { mutableMapOf<Uri, String>() }
     val pasteScope = rememberCoroutineScope()
     val pasteContext = androidx.compose.ui.platform.LocalContext.current
     var busy by remember { mutableStateOf(false) }
@@ -497,24 +500,38 @@ fun ComposeScreen(communityId: String?, onDone: () -> Unit, quoteOf: Long? = nul
     var tagged by remember { mutableStateOf<List<FriendRow>>(emptyList()) }
     var picking by remember { mutableStateOf<String?>(null) }   // "audience" or "tags"
     val scope = rememberCoroutineScope()
-    val pick = rememberLauncherForActivityResult(ActivityResultContracts.PickVisualMedia()) { if (it != null) photo = it }
+    fun addPhotos(added: List<Uri>) {
+        val combined = (photos + added).distinct()
+        if (combined.size > MAX_PHOTOS) AppState.toast("You can attach up to $MAX_PHOTOS photos.")
+        photos = combined.take(MAX_PHOTOS)
+    }
+    val pick = rememberLauncherForActivityResult(ActivityResultContracts.PickMultipleVisualMedia(MAX_PHOTOS), ::addPhotos)
     val left = POST_MAX - text.text.length
-    val canPost = !busy && left >= 0 && (text.text.isNotBlank() || photo != null || quoteOf != null) &&
+    val canPost = !busy && left >= 0 && (text.text.isNotBlank() || photos.isNotEmpty() || quoteOf != null) &&
         (audience != "custom" || people.isNotEmpty())
     val fixedPublic = communityId != null || me.active.isPage || (quoteOf != null && !me.active.isPrivate)
 
     fun post() {
         busy = true; error = null
+        val selected = photos
+        val body = text.text
+        val visibility = if (fixedPublic) "public" else audience
+        val postFeeling = feeling
+        val postLocation = location
+        val audienceIds = people.map { it.id }
+        val tagIds = tagged.map { it.id }
         scope.launch {
             attempt {
-                val url = photo?.let { uri ->
-                    val (bytes, gif) = withContext(Dispatchers.IO) { readPhoto(context, uri) }
-                    Repo.uploadPhoto(me.id, bytes, gif)
+                val urls = selected.map { uri ->
+                    uploadedPhotos[uri] ?: run {
+                        val (bytes, gif) = withContext(Dispatchers.IO) { readPhoto(context, uri) }
+                        Repo.uploadPhoto(me.id, bytes, gif).also { uploadedPhotos[uri] = it }
+                    }
                 }
                 Repo.createPost(
-                    me.id, text.text, if (fixedPublic) "public" else audience, url, communityId,
-                    feeling = feeling, location = location, quoteOf = quoteOf,
-                    people = people.map { it.id }, tags = tagged.map { it.id },
+                    me.id, body, visibility, urls, communityId,
+                    feeling = postFeeling, location = postLocation, quoteOf = quoteOf,
+                    people = audienceIds, tags = tagIds,
                 )
             }.onSuccess {
                 draftKey?.let { drafts.edit().remove(it).apply() }
@@ -589,7 +606,7 @@ fun ComposeScreen(communityId: String?, onDone: () -> Unit, quoteOf: Long? = nul
                 onImage = { uri ->
                     pasteScope.launch {
                         runCatching { kotlinx.coroutines.withContext(kotlinx.coroutines.Dispatchers.IO) { com.porch.app.ui.components.keepKeyboardImage(pasteContext, uri) } }
-                            .onSuccess { photo = it }.onFailure { AppState.toast(Errors.message(it)) }
+                            .onSuccess { addPhotos(listOf(it)) }.onFailure { AppState.toast(Errors.message(it)) }
                     }
                 },
             )
@@ -609,17 +626,9 @@ fun ComposeScreen(communityId: String?, onDone: () -> Unit, quoteOf: Long? = nul
                     modifier = Modifier.padding(top = Space.sm).clickable { picking = "tags" },
                 )
             }
-            if (photo != null) {
+            if (photos.isNotEmpty()) {
                 Spacer(Modifier.height(Space.sm))
-                Box {
-                    AsyncImage(photo, "Chosen photo", contentScale = ContentScale.Crop,
-                        modifier = Modifier.fillMaxWidth().heightIn(max = 360.dp).clip(RoundedCornerShape(16.dp)))
-                    Box(
-                        Modifier.align(Alignment.TopEnd).padding(Space.sm).size(30.dp).clip(CircleShape)
-                            .background(Color.Black.copy(alpha = 0.6f)).clickable(onClickLabel = "Remove photo") { photo = null },
-                        contentAlignment = Alignment.Center,
-                    ) { Icon(Icons.Filled.Close, "Remove photo", Modifier.size(18.dp), tint = Color.White) }
-                }
+                SelectedPhotos(photos, { photos = photos - it })
             }
             if (quoteOf != null) {
                 Spacer(Modifier.height(Space.sm))
@@ -632,7 +641,7 @@ fun ComposeScreen(communityId: String?, onDone: () -> Unit, quoteOf: Long? = nul
         // Tools sit just above the keyboard: photo, tag friends, feeling, place, and how much room is left.
         HorizontalDivider(color = MaterialTheme.colorScheme.outlineVariant.copy(alpha = 0.5f))
         Row(Modifier.fillMaxWidth().navigationBarsPadding().padding(horizontal = Space.sm, vertical = 4.dp), verticalAlignment = Alignment.CenterVertically) {
-            ComposerTool(Icons.Outlined.AddPhotoAlternate, if (photo == null) "Add a photo" else "Change photo", ToolGreen, photo != null) {
+            ComposerTool(Icons.Outlined.AddPhotoAlternate, "Add photos", ToolGreen, photos.isNotEmpty()) {
                 pick.launch(PickVisualMediaRequest(ActivityResultContracts.PickVisualMedia.ImageOnly))
             }
             if (communityId == null && !me.active.isPage) ComposerTool(Icons.Outlined.PersonAdd, "Tag friends", ToolBlue, tagged.isNotEmpty()) { picking = "tags" }

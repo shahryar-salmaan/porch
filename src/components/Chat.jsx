@@ -842,13 +842,17 @@ function Message({ m: msg, fromMe, sender, showSender, showAvatar, first, last, 
   // A reply to a note: the note shows as a small quote above, the reply as the message.
   const note = !msg.deleted_at && !msg.image_url && !msg.audio_url ? parseNoteReply(msg.body) : null;
   const m = { ...msg, body: note ? note.reply : msg.body,
-    image_url: useAttachment(msg.image_url), audio_url: useAttachment(msg.audio_url) };
+    audio_url: useAttachment(msg.audio_url) };
   const deleted = Boolean(m.deleted_at);
   const usable = !deleted && !m.sending && !m.failed;
   const myReact = reacts?.find((r) => r.profile_id === meId)?.emoji;
   // group the reactions: 👍 2 ❤️ 1, with who reacted in the tooltip
   const groups = {};
   for (const r of reacts || []) (groups[r.emoji] ||= []).push(members[r.profile_id]?.profile?.display_name || '');
+
+  const openPhoto = (url) => {
+    if (Date.now() - lastGesture.current >= 400) setViewing(url);
+  };
 
   const openActions = () => {
     if (!usable || !bubbleRef.current) return;
@@ -961,7 +965,12 @@ function Message({ m: msg, fromMe, sender, showSender, showAvatar, first, last, 
             <em>{t('messageDeleted')}</em>
           ) : (
             <>
-              {m.image_url && <ChatPhoto src={m.image_url} onOpen={() => { if (Date.now() - lastGesture.current >= 400) setViewing(m.image_url); }} />}
+              {m.image_url && (m.additional_image_urls?.length ? (
+                <div className="chat-photo-grid">
+                  {[m.image_url, ...m.additional_image_urls].map((ref) =>
+                    <ChatAttachmentPhoto key={ref} photoRef={ref} onOpen={openPhoto} />)}
+                </div>
+              ) : <ChatAttachmentPhoto photoRef={m.image_url} onOpen={openPhoto} />)}
               {m.audio_url && <VoicePlayer src={m.audio_url} ms={m.audio_ms} />}
               {m.body && (sharedPostId(m.body)
                 ? <SharedPostCard id={sharedPostId(m.body)} />
@@ -1179,6 +1188,11 @@ function ZoomImage({ src }) {
       onWheel={(e) => { e.stopPropagation(); zoomAt(z.s * (e.deltaY < 0 ? 1.2 : 1 / 1.2), e.clientX, e.clientY); }}
       onClick={click} />
   );
+}
+
+function ChatAttachmentPhoto({ photoRef, onOpen }) {
+  const src = useAttachment(photoRef);
+  return <ChatPhoto src={src} onOpen={src ? () => onOpen(src) : undefined} />;
 }
 
 function ChatPhoto({ src, onLoad, onOpen }) {

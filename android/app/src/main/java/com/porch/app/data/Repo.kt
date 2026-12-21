@@ -7,6 +7,7 @@ import io.github.jan.supabase.auth.minimalConfig
 import io.github.jan.supabase.createSupabaseClient
 import io.github.jan.supabase.auth.auth
 import io.github.jan.supabase.auth.providers.builtin.Email
+import io.github.jan.supabase.postgrest.exception.PostgrestRestException
 import io.github.jan.supabase.postgrest.from
 import io.github.jan.supabase.postgrest.postgrest
 import io.github.jan.supabase.postgrest.query.Columns
@@ -44,6 +45,10 @@ object Repo {
 
     private suspend inline fun <reified T : Any> rpcList(name: String, params: JsonObject = JsonObject(emptyMap())): List<T> =
         db.rpc(name, params).decodeList<T>()
+
+    private fun kotlinx.serialization.json.JsonObjectBuilder.putAdditionalPhotos(urls: List<String>) {
+        if (urls.size > 1) putJsonArray("additional_image_urls") { urls.drop(1).forEach { add(it) } }
+    }
 
     private suspend fun rpcText(name: String, params: JsonObject): String =
         db.rpc(name, params).data.trim().trim('"')
@@ -193,14 +198,20 @@ object Repo {
 
     // ------------------------------------------------------------ posts
 
-    // Database update 006 added p_offset (For You is ranked, so it pages by
-    // position). Older databases don't know it: try again without.
-    private suspend fun feedRpc(params: JsonObject): List<FeedPost> = try {
-        rpcList("feed_posts", params)
-    } catch (e: Exception) {
-        if (params.containsKey("p_offset") && (e.message ?: "").contains("feed_posts")) {
-            rpcList("feed_posts", JsonObject(params - "p_offset"))
-        } else throw e
+    private suspend fun feedRpc(params: JsonObject): List<FeedPost> {
+        try {
+            return rpcList("feed_posts_with_photos", params)
+        } catch (e: PostgrestRestException) {
+            if (e.code != "PGRST202") throw e
+        }
+        // Older databases can still show the first photo.
+        return try {
+            rpcList("feed_posts", params)
+        } catch (e: PostgrestRestException) {
+            if (params.containsKey("p_offset") && e.code == "PGRST202") {
+                rpcList("feed_posts", JsonObject(params - "p_offset"))
+            } else throw e
+        }
     }
 
     suspend fun feed(tab: String, before: String? = null, offset: Int = 0, limit: Int = 20): List<FeedPost> =
@@ -248,7 +259,7 @@ object Repo {
 
     /** Writes a post and returns its id. Custom audience and tags are set right after. */
     suspend fun createPost(
-        authorId: String, body: String, audience: String, imageUrl: String?, communityId: String?,
+        authorId: String, body: String, audience: String, photoUrls: List<String>, communityId: String?,
         feeling: String? = null, location: String? = null, quoteOf: Long? = null,
         people: List<String> = emptyList(), tags: List<String> = emptyList(),
     ): Long {
@@ -256,7 +267,8 @@ object Repo {
             put("author_id", authorId)
             put("body", body.trim())
             put("audience", audience)
-            put("image_url", imageUrl?.let { JsonPrimitive(it) } ?: JsonNull)
+            put("image_url", photoUrls.firstOrNull()?.let { JsonPrimitive(it) } ?: JsonNull)
+            putAdditionalPhotos(photoUrls)
             put("community_id", communityId?.let { JsonPrimitive(it) } ?: JsonNull)
             feeling?.trim()?.takeIf { it.isNotEmpty() }?.let { put("feeling", it.take(60)) }
             location?.trim()?.takeIf { it.isNotEmpty() }?.let { put("location", it.take(80)) }
@@ -882,12 +894,13 @@ object Repo {
             limit(100)
         }.decodeList()
 
-    suspend fun sendMessage(chatId: String, me: String, body: String, replyTo: Long? = null, imageUrl: String? = null, clientId: String? = null): Message =
+    suspend fun sendMessage(chatId: String, me: String, body: String, replyTo: Long? = null, photoUrls: List<String> = emptyList(), clientId: String? = null): Message =
         db.from("messages").insert(buildJsonObject {
             put("chat_id", chatId); put("sender_id", me); put("body", body.trim())
             if (replyTo != null) put("reply_to", replyTo)
             if (clientId != null) put("client_id", clientId)
-            if (imageUrl != null) put("image_url", imageUrl)
+            photoUrls.firstOrNull()?.let { put("image_url", it) }
+            putAdditionalPhotos(photoUrls)
         }) { select() }.decodeSingle()
 
     /** A reply or reaction to a story: the database adds a small copy of the story (update 025). */

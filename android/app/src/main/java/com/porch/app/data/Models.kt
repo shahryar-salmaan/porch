@@ -68,6 +68,7 @@ data class FeedPost(
     val body: String = "",
     val audience: String = "public",
     @SerialName("image_url") val imageUrl: String? = null,
+    @SerialName("additional_image_urls") val additionalImageUrls: List<String> = emptyList(),
     @SerialName("created_at") val createdAt: String,
     @SerialName("community_id") val communityId: String? = null,
     @SerialName("author_id") val authorId: String,
@@ -96,7 +97,9 @@ data class FeedPost(
     /** On a profile: shown because this person reposted it (when, and who). */
     @kotlinx.serialization.Transient val repostedBy: TagRef? = null,
     @kotlinx.serialization.Transient val repostedAt: String? = null,
-)
+) {
+    val photoUrls: List<String> get() = listOfNotNull(imageUrl) + additionalImageUrls
+}
 
 @Serializable
 data class TagRef(
@@ -272,6 +275,7 @@ data class Message(
     @SerialName("sender_id") val senderId: String? = null,
     val body: String = "",
     @SerialName("image_url") val imageUrl: String? = null,
+    @SerialName("additional_image_urls") val additionalImageUrls: List<String> = emptyList(),
     @SerialName("reply_to") val replyTo: Long? = null,
     @SerialName("created_at") val createdAt: String,
     @SerialName("edited_at") val editedAt: String? = null,
@@ -286,7 +290,9 @@ data class Message(
     @kotlinx.serialization.Transient val failed: Boolean = false,
     // no internet: it waits on the phone and goes when the connection is back
     @kotlinx.serialization.Transient val waiting: Boolean = false,
-)
+) {
+    val photoUrls: List<String> get() = listOfNotNull(imageUrl) + additionalImageUrls
+}
 
 @Serializable
 data class StoryRef(

@@ -43,7 +43,11 @@ data class Pending(
     val failed: Boolean = false,
     val clientId: String = java.util.UUID.randomUUID().toString(),
     val waiting: Boolean = false,  // no internet: will go when it's back
-)
+    val additionalPhotoPaths: List<String> = emptyList(),
+    val uploadedPhotos: Map<String, String> = emptyMap(),
+) {
+    val photoPaths: List<String> get() = listOfNotNull(photoPath) + additionalPhotoPaths
+}
 
 object Outbox {
     val items = mutableStateListOf<Pending>()
@@ -97,6 +101,20 @@ object Outbox {
         return f.absolutePath
     }
 
+    fun keepPhotos(uris: List<android.net.Uri>, readPhoto: (android.net.Uri) -> Pair<ByteArray, String>): List<String> {
+        val paths = mutableListOf<String>()
+        try {
+            for (uri in uris) {
+                val (bytes, ext) = readPhoto(uri)
+                paths.add(keepFile(bytes, ext))
+            }
+            return paths
+        } catch (e: Exception) {
+            paths.forEach { File(it).delete() }
+            throw e
+        }
+    }
+
     fun add(p: Pending) {
         load()
         items.add(p.copy(waiting = !Connectivity.online.value))
@@ -117,7 +135,7 @@ object Outbox {
     }
 
     private fun cleanup(p: Pending) {
-        p.photoPath?.let { runCatching { File(it).delete() } }
+        p.photoPaths.forEach { runCatching { File(it).delete() } }
         p.voicePath?.let { runCatching { File(it).delete() } }
     }
 
@@ -166,8 +184,16 @@ object Outbox {
     private suspend fun send(p: Pending): Message = when {
         p.voicePath != null -> Repo.sendVoice(p.chatId, p.profileId, File(p.voicePath).readBytes(), p.voiceMs, p.replyTo, p.clientId)
         else -> {
-            val url = p.photoPath?.let { Repo.uploadPhoto(p.profileId, File(it).readBytes(), ext = it.substringAfterLast('.'), chatId = p.chatId) }
-            Repo.sendMessage(p.chatId, p.profileId, p.body, p.replyTo, url, p.clientId)
+            val urls = p.photoPaths.map { path ->
+                p.uploadedPhotos[path] ?: Repo.uploadPhoto(
+                    p.profileId, File(path).readBytes(), ext = path.substringAfterLast('.'), chatId = p.chatId,
+                ).also { url ->
+                    withContext(Dispatchers.Main) {
+                        update(p.id) { it.copy(uploadedPhotos = it.uploadedPhotos + (path to url)) }
+                    }
+                }
+            }
+            Repo.sendMessage(p.chatId, p.profileId, p.body, p.replyTo, urls, p.clientId)
         }
     }
 

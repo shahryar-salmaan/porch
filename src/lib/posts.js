@@ -21,6 +21,7 @@ export function normalize(r) {
     body: r.body || '',
     audience: r.audience,
     image_url: r.image_url,
+    additional_image_urls: r.additional_image_urls || [],
     created_at: r.created_at,
     community_id: r.community_id,
     author_id: r.author_id,
@@ -49,9 +50,13 @@ export function normalize(r) {
 // and "older than" for the others.
 export async function loadPosts({ tab = 'for_you', authorId = null, communityId = null, postId = null, offset = 0, before = null, limit = 20 }) {
   const args = { p_tab: tab, p_limit: limit, p_author: authorId, p_community: communityId, p_post: postId, p_before: before };
-  let { data, error } = await supabase.rpc('feed_posts', { ...args, p_offset: offset });
-  // Before database update 006 the function has no offset.
-  if (error && /p_offset|function/i.test(error.message)) ({ data, error } = await supabase.rpc('feed_posts', args));
+  const page = { ...args, p_offset: offset };
+  let { data, error } = await supabase.rpc('feed_posts_with_photos', page);
+  if (error?.code === 'PGRST202') {
+    ({ data, error } = await supabase.rpc('feed_posts', page));
+    // Before database update 006 the function has no offset.
+    if (error?.code === 'PGRST202') ({ data, error } = await supabase.rpc('feed_posts', args));
+  }
   if (error) throw error;
   return (data || []).map(normalize);
 }

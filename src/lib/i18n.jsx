@@ -98,6 +98,7 @@ const en = {
   // feed
   whatsHappening: "What's happening, {name}?",
   photo: 'Photo',
+  photosLabel: 'Post photos',
   removePhoto: 'Remove photo',
   post: 'Post',
   everyone: 'For You',

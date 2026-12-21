@@ -14,6 +14,9 @@ import androidx.compose.material.icons.filled.Check
 import androidx.compose.animation.togetherWith
 import androidx.compose.ui.semantics.contentDescription
 import androidx.compose.ui.semantics.semantics
+import com.porch.app.ui.components.MAX_PHOTOS
+import com.porch.app.ui.components.SelectedPhotos
+import com.porch.app.ui.components.readChatPhoto
 import com.porch.app.ui.components.shimmer
 import androidx.compose.ui.platform.LocalHapticFeedback
 import androidx.compose.foundation.layout.ime
@@ -400,7 +403,7 @@ fun ChatScreen(chatId: String, onBack: () -> Unit, onOpenProfile: (String) -> Un
     var olderDone by remember { mutableStateOf(false) }
     var loadingOlder by remember { mutableStateOf(false) }
     var text by remember { mutableStateOf(TextFieldValue("")) }
-    var photo by remember { mutableStateOf<Uri?>(null) }
+    var photos by remember(chatId) { mutableStateOf(emptyList<Uri>()) }
     var sending by remember { mutableStateOf(false) }
     var replyTo by remember { mutableStateOf<Message?>(null) }
     var editing by remember { mutableStateOf<Message?>(null) }
@@ -443,7 +446,12 @@ fun ChatScreen(chatId: String, onBack: () -> Unit, onOpenProfile: (String) -> Un
     var leaving by remember { mutableStateOf(false) }
     val listState = rememberLazyListState()
     val version by AppState.chatVersion.collectAsState()
-    val pick = rememberLauncherForActivityResult(ActivityResultContracts.PickVisualMedia()) { if (it != null) photo = it }
+    fun addPhotos(added: List<Uri>) {
+        val combined = (photos + added).distinct()
+        if (combined.size > MAX_PHOTOS) AppState.toast("You can attach up to $MAX_PHOTOS photos.")
+        photos = combined.take(MAX_PHOTOS)
+    }
+    val pick = rememberLauncherForActivityResult(ActivityResultContracts.PickMultipleVisualMedia(MAX_PHOTOS), ::addPhotos)
     // Group photo (admins): pick, shrink, upload to your own folder, then the database sets it.
     fun setGroupPhoto(uri: Uri?) {
         scope.launch {
@@ -699,20 +707,30 @@ fun ChatScreen(chatId: String, onBack: () -> Unit, onOpenProfile: (String) -> Un
 
     // Your message goes into the phone's outbox at once: it is sent straight away, or,
     // with no internet, waits there and goes by itself when the connection is back.
-    fun queue(o: Outgoing) {
-        replyTo = null
+    fun queue(o: Outgoing, onQueued: () -> Unit = {}) {
+        val reply = replyTo
+        if (o.photos.isNotEmpty()) sending = true
         scope.launch {
-            withContext(Dispatchers.IO) {
-                runCatching {
-                    Pending(
-                        id = o.id, chatId = chatId, profileId = me.id, body = o.body,
-                        photoPath = o.photo?.let { val (b, ext) = com.porch.app.ui.components.readChatPhoto(context, it); Outbox.keepFile(b, ext) },
-                        voicePath = o.voice?.let { Outbox.keepFile(it.first, "voice") }, voiceMs = o.voice?.second ?: 0,
-                        replyTo = o.replyTo, createdAt = o.createdAt,
-                    )
-                }
-            }.onSuccess { Outbox.add(it) }.onFailure { AppState.toast(Errors.message(it)) }
-            kotlinx.coroutines.delay(30); listState.animateScrollToItem(0)
+            try {
+                attempt {
+                    val pending = withContext(Dispatchers.IO) {
+                        val paths = Outbox.keepPhotos(o.photos) { readChatPhoto(context, it) }
+                        Pending(
+                            id = o.id, chatId = chatId, profileId = me.id, body = o.body,
+                            photoPath = paths.firstOrNull(), additionalPhotoPaths = paths.drop(1),
+                            voicePath = o.voice?.let { Outbox.keepFile(it.first, "voice") }, voiceMs = o.voice?.second ?: 0,
+                            replyTo = o.replyTo, createdAt = o.createdAt,
+                        )
+                    }
+                    Outbox.add(pending)
+                    if (replyTo == reply) replyTo = null
+                    onQueued()
+                    kotlinx.coroutines.delay(30)
+                    listState.animateScrollToItem(0)
+                }.onFailure { AppState.toast(Errors.message(it)) }
+            } finally {
+                if (o.photos.isNotEmpty()) sending = false
+            }
         }
     }
     // Sent from the outbox (now, or later when the internet came back): show the real message.
@@ -724,12 +742,12 @@ fun ChatScreen(chatId: String, onBack: () -> Unit, onOpenProfile: (String) -> Un
         val clip = recorder.stop(true)
         recording = false
         if (clip == null) { AppState.toast("Hold on a little longer to record a voice message."); return }
-        queue(Outgoing(-System.nanoTime(), "", null, clip, replyTo?.id, java.time.Instant.now().toString()))
+        queue(Outgoing(-System.nanoTime(), "", emptyList(), clip, replyTo?.id, java.time.Instant.now().toString()))
     }
 
     fun send() {
         val body = text.text.trim()
-        if (body.isEmpty() && photo == null) return
+        if (sending || (body.isEmpty() && photos.isEmpty())) return
         val editingNow = editing
         if (editingNow != null) {
             // Edit: change it on screen at once, put it back if saving fails.
@@ -741,9 +759,14 @@ fun ChatScreen(chatId: String, onBack: () -> Unit, onOpenProfile: (String) -> Un
             }
             return
         }
-        val o = Outgoing(-System.nanoTime(), body, photo, null, replyTo?.id, java.time.Instant.now().toString())
-        text = TextFieldValue(""); photo = null
-        queue(o)
+        val draft = text
+        val selected = photos
+        val o = Outgoing(-System.nanoTime(), body, selected, null, replyTo?.id, java.time.Instant.now().toString())
+        if (selected.isEmpty()) text = TextFieldValue("")
+        queue(o) {
+            if (selected.isNotEmpty() && text == draft) text = TextFieldValue("")
+            photos = photos - selected.toSet()
+        }
     }
 
     // Who else is typing right now (live, nothing stored).
@@ -977,11 +1000,8 @@ fun ChatScreen(chatId: String, onBack: () -> Unit, onOpenProfile: (String) -> Un
                             IconButton(onClick = { replyTo = null; if (editing != null) { editing = null; text = TextFieldValue("") } }) { Icon(Icons.Filled.Close, if (editing != null) "Cancel editing" else "Cancel reply") }
                         }
                     }
-                    if (photo != null) {
-                        Box(Modifier.padding(horizontal = Space.md)) {
-                            AsyncImage(photo, "Chosen photo", contentScale = ContentScale.Crop, modifier = Modifier.size(96.dp).clip(MaterialTheme.shapes.medium))
-                            IconButton(onClick = { photo = null }, modifier = Modifier.align(Alignment.TopEnd)) { Icon(Icons.Filled.Close, "Remove photo") }
-                        }
+                    if (photos.isNotEmpty()) {
+                        SelectedPhotos(photos, { photos = photos - it }, Modifier.padding(horizontal = Space.md))
                     }
                     if (recording) Row(Modifier.fillMaxWidth().padding(horizontal = Space.xs, vertical = Space.xs), verticalAlignment = Alignment.CenterVertically) {
                         ChatChromeIcon(Icons.Outlined.Delete, "Cancel recording") { recorder.stop(false); recording = false }
@@ -996,7 +1016,7 @@ fun ChatScreen(chatId: String, onBack: () -> Unit, onOpenProfile: (String) -> Un
                             Icon(Icons.AutoMirrored.Filled.Send, "Send voice message", Modifier.size(20.dp))
                         }
                     } else Row(Modifier.fillMaxWidth().padding(horizontal = Space.xs, vertical = Space.xs), verticalAlignment = Alignment.CenterVertically) {
-                        if (editing == null) ChatChromeIcon(Icons.Outlined.AddPhotoAlternate, "Add a photo or GIF") {
+                        if (editing == null) ChatChromeIcon(Icons.Outlined.AddPhotoAlternate, "Add photos or GIFs") {
                             pick.launch(PickVisualMediaRequest(ActivityResultContracts.PickVisualMedia.ImageOnly))
                         } else Spacer(Modifier.width(Space.xs))
                         MentionTextField(text, { text = it }, "Message…", Modifier.weight(1f), chatId = chatId, maxLines = 5, maxLength = 2000, pill = true,
@@ -1004,12 +1024,12 @@ fun ChatScreen(chatId: String, onBack: () -> Unit, onOpenProfile: (String) -> Un
                             onImage = { uri ->
                                 if (editing == null) scope.launch {
                                     runCatching { withContext(Dispatchers.IO) { com.porch.app.ui.components.keepKeyboardImage(context, uri) } }
-                                        .onSuccess { photo = it }.onFailure { AppState.toast(Errors.message(it)) }
+                                        .onSuccess { addPhotos(listOf(it)) }.onFailure { AppState.toast(Errors.message(it)) }
                                 }
                             })
                         Spacer(Modifier.width(Space.xs))
                         // The mic turns into a send button as soon as there's something to send.
-                        val canRecord = editing == null && text.text.isBlank() && photo == null
+                        val canRecord = editing == null && text.text.isBlank() && photos.isEmpty()
                         androidx.compose.animation.AnimatedContent(
                             canRecord,
                             transitionSpec = {
@@ -1027,11 +1047,11 @@ fun ChatScreen(chatId: String, onBack: () -> Unit, onOpenProfile: (String) -> Un
                                 // The quick reaction, like Messenger's like button: one tap sends it big.
                                 val quick = info?.quickEmoji ?: ChatStyle.QUICK_DEFAULT
                                 QuickReactionButton(quick) {
-                                    queue(Outgoing(-System.nanoTime(), quick, null, null, replyTo?.id, java.time.Instant.now().toString()))
+                                    queue(Outgoing(-System.nanoTime(), quick, emptyList(), null, replyTo?.id, java.time.Instant.now().toString()))
                                 }
                             }
                             else FilledIconButton(onClick = { send() }, modifier = Modifier.size(48.dp),
-                                enabled = !sending && (text.text.isNotBlank() || photo != null), colors = sendColors) {
+                                enabled = !sending && (text.text.isNotBlank() || photos.isNotEmpty()), colors = sendColors) {
                                 Icon(if (editing != null) Icons.Filled.Check else Icons.AutoMirrored.Filled.Send, if (editing != null) "Save" else "Send", Modifier.size(20.dp))
                             }
                         }
@@ -1445,31 +1465,25 @@ fun ChatOptionsMenu(
     }
 }
 
-/** A message on its way: kept on this phone until the server has it. */
 /** A message in the phone's outbox, drawn like any other (faded, with its state underneath). */
-internal fun Pending.asMessage() = Message(
-    id = id, chatId = chatId, senderId = profileId,
-    body = if (voicePath != null) "🎤 Voice message · ${voiceTime(voiceMs)}" else body,
-    imageUrl = photoPath?.let { android.net.Uri.fromFile(java.io.File(it)).toString() }, replyTo = replyTo, createdAt = createdAt,
-    sending = !failed && !waiting, failed = failed, waiting = waiting && !failed,
-)
+internal fun Pending.asMessage(): Message {
+    val urls = photoPaths.map { Uri.fromFile(java.io.File(it)).toString() }
+    return Message(
+        id = id, chatId = chatId, senderId = profileId,
+        body = if (voicePath != null) "🎤 Voice message · ${voiceTime(voiceMs)}" else body,
+        imageUrl = urls.firstOrNull(), additionalImageUrls = urls.drop(1), replyTo = replyTo, createdAt = createdAt,
+        sending = !failed && !waiting, failed = failed, waiting = waiting && !failed,
+    )
+}
 
-internal data class Outgoing(
+private data class Outgoing(
     val id: Long,
     val body: String,
-    val photo: android.net.Uri?,
+    val photos: List<Uri>,
     val voice: Pair<ByteArray, Long>?,
     val replyTo: Long?,
     val createdAt: String,
-    val failed: Boolean = false,
-) {
-    fun asMessage(chatId: String, me: String) = Message(
-        id = id, chatId = chatId, senderId = me,
-        body = if (voice != null) "🎤 Voice message · ${voiceTime(voice.second)}" else body,
-        imageUrl = photo?.toString(), replyTo = replyTo, createdAt = createdAt,
-        sending = !failed, failed = failed,
-    )
-}
+)
 
 /** Little round pictures of who has read up to here, on the right. */
 @Composable
