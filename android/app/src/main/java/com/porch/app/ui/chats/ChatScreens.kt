@@ -2,12 +2,13 @@ package com.porch.app.ui.chats
 
 import androidx.compose.material.icons.filled.KeyboardArrowDown
 import androidx.compose.runtime.derivedStateOf
-import androidx.compose.ui.semantics.role
 import androidx.compose.runtime.CompositionLocalProvider
 import androidx.compose.material3.IconButtonDefaults
-import androidx.compose.ui.input.pointer.pointerInput
-import androidx.compose.foundation.gestures.detectTapGestures
+import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.graphics.graphicsLayer
+import androidx.compose.ui.graphics.lerp
+import androidx.compose.ui.graphics.luminance
+import androidx.compose.ui.graphics.vector.ImageVector
 import androidx.compose.foundation.layout.isImeVisible
 import androidx.compose.material.icons.filled.Check
 import androidx.compose.animation.togetherWith
@@ -31,6 +32,8 @@ import androidx.compose.material.icons.outlined.MarkEmailUnread
 import androidx.compose.material.icons.outlined.Drafts
 import androidx.compose.material.icons.outlined.Notifications
 import androidx.compose.material.icons.outlined.NotificationsOff
+import androidx.compose.foundation.interaction.MutableInteractionSource
+import androidx.compose.foundation.interaction.collectIsPressedAsState
 import androidx.compose.foundation.border
 import androidx.compose.foundation.background
 import androidx.compose.foundation.layout.height
@@ -92,6 +95,8 @@ import androidx.compose.material3.Surface
 import androidx.compose.material3.Text
 import androidx.compose.material3.TextButton
 import androidx.compose.material3.TopAppBar
+import androidx.compose.material3.TopAppBarDefaults
+import androidx.compose.material3.HorizontalDivider
 import androidx.compose.material3.pulltorefresh.PullToRefreshBox
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.DisposableEffect
@@ -509,6 +514,14 @@ fun ChatScreen(chatId: String, onBack: () -> Unit, onOpenProfile: (String) -> Un
         if (loaded && title.isNotEmpty()) com.porch.app.notify.ChatHeadService.current?.updateHead(chatId, title, avatarUrl)
     }
     val chatAccent = ChatStyle.of(info?.theme)?.accent
+    val scheme = MaterialTheme.colorScheme
+    // A little theme colour without competing with the messages.
+    val chromeColor = chatAccent?.let { lerp(scheme.surface, it, 0.09f) } ?: scheme.surface
+    val controlColor = chatAccent?.let { lerp(scheme.surfaceContainerHighest, it, 0.13f) } ?: scheme.surfaceContainerHighest
+    val chromeLine = scheme.outlineVariant.copy(alpha = 0.6f)
+    val sendColor = chatAccent ?: scheme.primary
+    val sendInk = if (chatAccent == null) scheme.onPrimary else if (sendColor.luminance() > 0.179f) Color.Black else Color.White
+    val sendColors = IconButtonDefaults.filledIconButtonColors(containerColor = sendColor, contentColor = sendInk)
 
     // Adds new messages and changes edited ones. Unchanged ones are left alone, so the
     // list isn't redrawn for nothing (a refresh that finds nothing new changes nothing).
@@ -756,7 +769,10 @@ fun ChatScreen(chatId: String, onBack: () -> Unit, onOpenProfile: (String) -> Un
 
     Scaffold(
         topBar = {
-            PorchTopBar(
+            Column {
+            TopAppBar(
+                expandedHeight = 56.dp,
+                colors = TopAppBarDefaults.topAppBarColors(containerColor = chromeColor),
                 navigationIcon = { if (!inBubble) BackButton(onBack) },
                 title = {
                     Row(verticalAlignment = Alignment.CenterVertically,
@@ -764,12 +780,13 @@ fun ChatScreen(chatId: String, onBack: () -> Unit, onOpenProfile: (String) -> Un
                         val active by AppState.activeNow.collectAsState()
                         val otherState = if (kind != "group") active[other?.profileId] else null
                         Box {
-                            Avatar(avatarUrl, title.ifEmpty { " " }, 36.dp)
-                            com.porch.app.ui.components.ActiveDot(otherState, 12.dp, Modifier.align(Alignment.BottomEnd))
+                            Avatar(avatarUrl, title.ifEmpty { " " }, 34.dp)
+                            com.porch.app.ui.components.ActiveDot(otherState, 10.dp, Modifier.align(Alignment.BottomEnd))
                         }
-                        Spacer(Modifier.width(Space.md))
+                        Spacer(Modifier.width(Space.sm))
                         Column {
-                            if (title.isNotEmpty()) NameLine(title, verified, isBot)
+                            if (title.isNotEmpty()) NameLine(title, verified, isBot,
+                                style = MaterialTheme.typography.titleMedium.copy(fontWeight = FontWeight.SemiBold))
                             val sub = when {
                                 kind == "group" && members.isNotEmpty() -> "${members.size} members"
                                 otherState == "online" || otherState == "playing" -> "Active now"
@@ -782,7 +799,7 @@ fun ChatScreen(chatId: String, onBack: () -> Unit, onOpenProfile: (String) -> Un
                 },
                 actions = {
                     if (info != null) Box {
-                        IconButton(onClick = { topMenu = true }) { Icon(Icons.Filled.MoreVert, "More") }
+                        ChatChromeIcon(Icons.Filled.MoreVert, "Chat options", controlColor) { topMenu = true }
                         DropdownMenu(topMenu, { topMenu = false }) {
                             if (isMuted(mine?.mutedUntil)) DropdownMenuItem(text = { Text("Unmute") }, onClick = {
                                 topMenu = false
@@ -810,6 +827,8 @@ fun ChatScreen(chatId: String, onBack: () -> Unit, onOpenProfile: (String) -> Un
                     }
                 },
             )
+            HorizontalDivider(thickness = 0.5.dp, color = chromeLine)
+            }
         },
     ) { pad ->
         Column(Modifier.padding(pad).fillMaxSize().imePadding()) {
@@ -933,12 +952,15 @@ fun ChatScreen(chatId: String, onBack: () -> Unit, onOpenProfile: (String) -> Un
                     } else if (messages.isNotEmpty() && other?.requestState == "pending") {
                         Text("Waiting for the recipient to accept your message request.", Modifier.padding(Space.md))
                     } else {
-                    // Composer
+                    // Keep the composer inside the existing keyboard-aware layout.
+                    Column(Modifier.fillMaxWidth().background(chromeColor)) {
+                    HorizontalDivider(thickness = 0.5.dp, color = chromeLine)
                     androidx.compose.animation.AnimatedVisibility(replyTo != null || editing != null) {
                         val r = replyTo
                         Row(
-                            Modifier.fillMaxWidth().background(MaterialTheme.colorScheme.surfaceContainerLow)
-                                .padding(start = Space.lg, end = Space.xs, top = Space.xs, bottom = Space.xs),
+                            Modifier.fillMaxWidth().padding(horizontal = Space.sm, vertical = Space.xs)
+                                .clip(RoundedCornerShape(16.dp)).background(controlColor)
+                                .padding(start = Space.md, end = Space.xs),
                             verticalAlignment = Alignment.CenterVertically,
                         ) {
                             Column(Modifier.weight(1f)) {
@@ -959,19 +981,22 @@ fun ChatScreen(chatId: String, onBack: () -> Unit, onOpenProfile: (String) -> Un
                             IconButton(onClick = { photo = null }, modifier = Modifier.align(Alignment.TopEnd)) { Icon(Icons.Filled.Close, "Remove photo") }
                         }
                     }
-                    if (recording) Row(Modifier.fillMaxWidth().padding(horizontal = Space.sm, vertical = Space.sm), verticalAlignment = Alignment.CenterVertically) {
-                        IconButton(onClick = { recorder.stop(false); recording = false }) { Icon(Icons.Outlined.Delete, "Cancel recording") }
+                    if (recording) Row(Modifier.fillMaxWidth().padding(horizontal = Space.xs, vertical = Space.xs), verticalAlignment = Alignment.CenterVertically) {
+                        ChatChromeIcon(Icons.Outlined.Delete, "Cancel recording", controlColor) { recorder.stop(false); recording = false }
                         Box(Modifier.size(10.dp).clip(CircleShape).background(com.porch.app.ui.theme.LikeRed))
                         Spacer(Modifier.width(Space.sm))
-                        Column(Modifier.weight(1f).clip(RoundedCornerShape(24.dp)).background(MaterialTheme.colorScheme.surfaceContainerHighest).padding(horizontal = 14.dp, vertical = 8.dp)) {
+                        Column(Modifier.weight(1f).clip(RoundedCornerShape(20.dp)).background(controlColor).padding(horizontal = 14.dp, vertical = 6.dp)) {
                             Text("Recording voice message", style = MaterialTheme.typography.labelMedium, color = MaterialTheme.colorScheme.onSurfaceVariant)
                             Text(voiceTime(recordMs), style = MaterialTheme.typography.titleMedium, fontWeight = FontWeight.SemiBold)
                         }
-                        FilledIconButton(onClick = { sendVoice() }) { Icon(Icons.AutoMirrored.Filled.Send, "Send voice message") }
-                    } else Row(Modifier.fillMaxWidth().padding(horizontal = Space.sm, vertical = Space.sm), verticalAlignment = Alignment.CenterVertically) {
-                        if (editing == null) IconButton(onClick = { pick.launch(PickVisualMediaRequest(ActivityResultContracts.PickVisualMedia.ImageOnly)) }) {
-                            Icon(Icons.Outlined.AddPhotoAlternate, "Add a photo or GIF", tint = MaterialTheme.colorScheme.onSurface)
+                        Spacer(Modifier.width(Space.xs))
+                        FilledIconButton(onClick = { sendVoice() }, modifier = Modifier.size(48.dp), colors = sendColors) {
+                            Icon(Icons.AutoMirrored.Filled.Send, "Send voice message", Modifier.size(20.dp))
                         }
+                    } else Row(Modifier.fillMaxWidth().padding(horizontal = Space.xs, vertical = Space.xs), verticalAlignment = Alignment.CenterVertically) {
+                        if (editing == null) ChatChromeIcon(Icons.Outlined.AddPhotoAlternate, "Add a photo or GIF", controlColor) {
+                            pick.launch(PickVisualMediaRequest(ActivityResultContracts.PickVisualMedia.ImageOnly))
+                        } else Spacer(Modifier.width(Space.xs))
                         MentionTextField(text, { text = it }, "Message…", Modifier.weight(1f), chatId = chatId, maxLines = 5, maxLength = 2000, pill = true,
                             // A GIF or sticker from the keyboard: copied at once, then waits above the box like a picked photo.
                             onImage = { uri ->
@@ -992,23 +1017,23 @@ fun ChatScreen(chatId: String, onBack: () -> Unit, onOpenProfile: (String) -> Un
                             label = "send",
                         ) { record ->
                             if (record) Row(verticalAlignment = Alignment.CenterVertically) {
-                                IconButton(onClick = {
+                                ChatChromeIcon(Icons.Outlined.Mic, "Record a voice message", controlColor) {
                                     if (androidx.core.content.ContextCompat.checkSelfPermission(context, android.Manifest.permission.RECORD_AUDIO) ==
                                         android.content.pm.PackageManager.PERMISSION_GRANTED) startRecording()
                                     else micPermission.launch(android.Manifest.permission.RECORD_AUDIO)
-                                }) { Icon(Icons.Outlined.Mic, "Record a voice message", tint = chatAccent ?: MaterialTheme.colorScheme.onSurface) }
+                                }
                                 // The quick reaction, like Messenger's like button: one tap sends it big.
                                 val quick = info?.quickEmoji ?: ChatStyle.QUICK_DEFAULT
-                                QuickReactionButton(quick) {
+                                QuickReactionButton(quick, controlColor) {
                                     queue(Outgoing(-System.nanoTime(), quick, null, null, replyTo?.id, java.time.Instant.now().toString()))
                                 }
                             }
-                            else FilledIconButton(onClick = { send() }, enabled = !sending && (text.text.isNotBlank() || photo != null),
-                                colors = if (chatAccent != null) IconButtonDefaults.filledIconButtonColors(containerColor = chatAccent, contentColor = androidx.compose.ui.graphics.Color.White)
-                                    else IconButtonDefaults.filledIconButtonColors()) {
+                            else FilledIconButton(onClick = { send() }, modifier = Modifier.size(48.dp),
+                                enabled = !sending && (text.text.isNotBlank() || photo != null), colors = sendColors) {
                                 Icon(if (editing != null) Icons.Filled.Check else Icons.AutoMirrored.Filled.Send, if (editing != null) "Save" else "Send", Modifier.size(20.dp))
                             }
                         }
+                    }
                     }
                     }
                 }
@@ -1462,20 +1487,28 @@ private fun SeenBy(readers: List<ChatMember>, nameOf: (String?) -> String?) {
 
 /** Sends the chat's quick reaction with one tap; it bounces like Messenger's like button. */
 @Composable
-private fun QuickReactionButton(emoji: String, onSend: () -> Unit) {
-    val haptics = androidx.compose.ui.platform.LocalHapticFeedback.current
-    var pressed by remember { mutableStateOf(false) }
+private fun ChatChromeIcon(icon: ImageVector, label: String, background: Color, onClick: () -> Unit) {
+    IconButton(onClick = onClick, modifier = Modifier.size(48.dp)) {
+        Box(Modifier.size(34.dp).background(background, CircleShape), contentAlignment = Alignment.Center) {
+            Icon(icon, label, modifier = Modifier.size(20.dp))
+        }
+    }
+}
+
+@Composable
+private fun QuickReactionButton(emoji: String, background: Color, onSend: () -> Unit) {
+    val haptics = LocalHapticFeedback.current
+    val interaction = remember { MutableInteractionSource() }
+    val pressed by interaction.collectIsPressedAsState()
     val scale by androidx.compose.animation.core.animateFloatAsState(if (pressed) 0.75f else 1f,
         androidx.compose.animation.core.spring(dampingRatio = 0.4f, stiffness = 700f), label = "quick")
-    Box(
-        Modifier.size(44.dp).clip(CircleShape)
-            .pointerInput(emoji) {
-                detectTapGestures(
-                    onPress = { pressed = true; tryAwaitRelease(); pressed = false },
-                    onTap = { haptics.performHapticFeedback(androidx.compose.ui.hapticfeedback.HapticFeedbackType.TextHandleMove); onSend() },
-                )
-            }
-            .semantics { contentDescription = "Send $emoji"; role = androidx.compose.ui.semantics.Role.Button },
-        contentAlignment = Alignment.Center,
-    ) { com.porch.app.ui.components.Emoji(emoji, 30.dp, Modifier.graphicsLayer { scaleX = scale; scaleY = scale }) }
+    IconButton(
+        onClick = { haptics.performHapticFeedback(HapticFeedbackType.TextHandleMove); onSend() },
+        modifier = Modifier.size(48.dp).semantics { contentDescription = "Send $emoji" },
+        interactionSource = interaction,
+    ) {
+        Box(Modifier.size(36.dp).background(background, CircleShape), contentAlignment = Alignment.Center) {
+            com.porch.app.ui.components.Emoji(emoji, 25.dp, Modifier.graphicsLayer { scaleX = scale; scaleY = scale })
+        }
+    }
 }
