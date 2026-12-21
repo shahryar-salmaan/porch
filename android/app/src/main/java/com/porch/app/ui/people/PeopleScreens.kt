@@ -390,8 +390,11 @@ private fun notificationText(n: NotificationRow): String = when (n.kind) {
     }
     "comment" -> "commented on your post"
     "comment_reply" -> "replied to your comment"
-    "message_reaction" -> "reacted to your message"
-    "comment_reaction" -> "reacted to your comment"
+    "message_reaction", "comment_reaction" -> {
+        val emoji = n.reaction?.let { " " + com.porch.app.data.reactionEmoji(it) }.orEmpty()
+        val target = if (n.kind == "message_reaction") "message" else "comment"
+        "reacted$emoji to your $target"
+    }
     "repost" -> "shared your post"
     "friend_request" -> "sent you a friend request"
     "friend_accept" -> "accepted your friend request"

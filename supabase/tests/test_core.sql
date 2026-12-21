@@ -768,6 +768,9 @@ delete from public.comment_reactions where comment_id = :'cb' and profile_id = p
 insert into public.comment_reactions (comment_id, profile_id, emoji) values (:'cb', public.me(), '🔥');
 reset role;
 select test.ok((select count(*) from public.notifications where id > :nmark and user_id = :'p_bob' and kind = 'comment_reaction') = 2, 'a new reaction is told again once the old notice was read');
+select test.ok((select array_agg(reaction order by id) from public.notifications
+  where id > :nmark and user_id = :'p_bob' and kind = 'comment_reaction') = array['👍', '🔥'],
+  'comment reaction notices record the emoji that generated each notice');
 set role authenticated;
 select test.expect_error($$select public.comment_reply_targets(1, '', null, 1)$$, 'permission denied');
 reset role;
@@ -955,6 +958,8 @@ select public.answer_chat_request(:'dave_bob_chat',true);
 insert into public.message_reactions(message_id,profile_id,emoji) values((select id from public.messages where chat_id=:'dave_bob_chat' and body='nice!' limit 1),public.me(),'love');
 reset role;
 select test.ok(exists(select from public.notifications where chat_id=:'dave_bob_chat' and user_id=:'p_dave' and kind='message_reaction'),'reaction notifies sender in an accepted chat');
+select test.ok(exists(select from public.notifications where chat_id = :'dave_bob_chat' and user_id = :'p_dave'
+  and kind = 'message_reaction' and reaction = 'love'), 'message reaction notice includes the emoji');
 set role authenticated;
 insert into public.messages(chat_id,sender_id,body) values(:'dave_bob_chat',public.me(),'accepted');
 insert into public.messages(chat_id,sender_id,body,client_id) values(:'dave_bob_chat',public.me(),'once','11111111-1111-4111-8111-111111111111');

@@ -228,8 +228,7 @@ data class NotificationRow(
     val broadcast: BroadcastSnippet? = null,
     /** A private message from the Porch team to this person (database update 022). */
     val notice: BroadcastSnippet? = null,
-    /** For a reaction to your post: which one (looked up after loading). */
-    @kotlinx.serialization.Transient val reaction: String? = null,
+    val reaction: String? = null,
 )
 
 /** A message from the Porch team: to everyone (broadcast) or to one person (notice). */

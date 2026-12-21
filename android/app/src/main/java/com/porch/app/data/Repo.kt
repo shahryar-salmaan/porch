@@ -756,9 +756,15 @@ object Repo {
             limit(100)
         }.decodeList<NotificationRow>()
         // notices to one person need update 022, broadcasts update 011; older databases load the rest
-        val rows = runCatching { load("$base, broadcast:broadcasts(title, body, link), notice:notices(title, body, link)") }
-            .recoverCatching { load("$base, broadcast:broadcasts(title, body, link)") }
-            .getOrElse { load(base) }
+        val full = "$base, broadcast:broadcasts(title, body, link), notice:notices(title, body, link)"
+        val rows = try {
+            load("$full, reaction")
+        } catch (e: PostgrestRestException) {
+            if (e.code != "42703" && e.code != "PGRST200") throw e
+            attempt { load(full) }
+                .recoverCatching { load("$base, broadcast:broadcasts(title, body, link)") }
+                .getOrElse { load(base) }
+        }
         // "reacted 😂 to your post": which reaction each person left (your own posts' reactions).
         val likes = rows.filter { it.kind == "like" && it.postId != null && it.actor != null }
         if (likes.isEmpty()) return rows

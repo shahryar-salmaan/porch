@@ -207,6 +207,8 @@ const words: Record<string, string> = {
   page_admin: "added you as a page admin",
 };
 
+const reactionGlyphs: Record<string, string> = { like: "❤️", love: "❤️", haha: "😆", wow: "😮", sad: "😢", angry: "😡" };
+
 async function onNotification(n: Row) {
   // Mentions inside chats already arrive as message notifications.
   if (n.kind === "mention" && n.chat_id) { console.log("skipped chat mention (sent as a message)"); return; }
@@ -238,9 +240,12 @@ async function onNotification(n: Row) {
     // say which reaction: "Sam reacted 😂 to your post" (❤️ stays "loved your post")
     const { data: l } = await db.from("likes").select("kind").eq("post_id", n.post_id).eq("user_id", n.actor_id).maybeSingle();
     const r = String(l?.kind ?? "");
-    const emoji: Record<string, string> = { haha: "😆", wow: "😮", sad: "😢", angry: "😡" };
     if (r === "like" || r === "love") text = `${title} loved your post`;
-    else if (r) text = `${title} reacted ${emoji[r] ?? r} to your post`;
+    else if (r) text = `${title} reacted ${reactionGlyphs[r] ?? r} to your post`;
+  }
+  if (typeof n.reaction === "string" && n.reaction && (kind === "comment_reaction" || kind === "message_reaction")) {
+    const target = kind === "comment_reaction" ? "comment" : "message";
+    text = `${title} reacted ${reactionGlyphs[n.reaction] ?? n.reaction} to your ${target}`;
   }
   if (n.post_id && (kind === "comment" || kind === "mention")) {
     const { data: post } = await db.from("posts").select("body").eq("id", n.post_id).maybeSingle();
