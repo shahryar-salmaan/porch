@@ -15,6 +15,7 @@ import { EmojiPicker } from './EmojiPicker.jsx';
 import { rememberShape, shapeOf } from '../lib/photoShapes.js';
 import { Emoji } from '../lib/emoji.jsx';
 import { watchPost } from '../lib/views.js';
+import { SavePostMenuItem } from './SavedPosts.jsx';
 
 export default function PostCard({ post, badges, onChanged, startOpen = false, repostedBy = null, canModerate = false, group = null, canFollow = false, onFollowed }) {
   const { me, can } = useApp();
@@ -229,6 +230,7 @@ export default function PostCard({ post, badges, onChanged, startOpen = false, r
               {menu && (
                 <div className="menu">
                   <button onClick={shareLink}><Icon name="link" size={18} /> {t('shareLink')}</button>
+                  <SavePostMenuItem key={`${me.id}:${post.id}`} profileId={me.id} postId={post.id} />
                   {mine && !post.community_id && (
                     <>
                       <div className="menu-label">{t('whoCanSee')}</div>

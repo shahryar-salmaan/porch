@@ -14,6 +14,7 @@ import Search from './components/Search.jsx';
 import Settings from './components/Settings.jsx';
 import Admin, { AnnouncementBar } from './components/Admin.jsx';
 import Notifications from './components/Notifications.jsx';
+import SavedPosts from './components/SavedPosts.jsx';
 import { SinglePost } from './components/Feed.jsx';
 import { ChatList, ChatView } from './components/Chat.jsx';
 import { GroupsList, GroupView } from './components/Groups.jsx';
@@ -265,6 +266,7 @@ function SignedIn({ accountId }) {
   if (route.page === 'u' && route.param) page = <Profile username={route.param} />;
   else if (route.page === 'p' && route.param) page = <SinglePost id={route.param} />;
   else if (route.page === 'alerts') page = <Notifications />;
+  else if (route.page === 'saved') page = <SavedPosts key={me.id} />;
   else if (route.page === 'chats') page = <ChatList />;
   else if (route.page === 'c' && route.param) page = <ChatView key={route.param} chatId={route.param} />;
   else if (route.page === 'people') page = <People />;

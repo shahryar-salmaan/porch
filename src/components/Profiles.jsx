@@ -131,6 +131,9 @@ export function ProfileMenu() {
               </button>
             ))}
           <a href="#/settings/profile" onClick={() => setOpen(false)}>{t('manageProfiles')}</a>
+          <a href="#/saved" onClick={() => setOpen(false)} className="menu-icon-row">
+            <Icon name="bookmark" size={18} /> {t('savedPosts')}
+          </a>
           <a href="#/download" onClick={() => setOpen(false)} className="menu-icon-row menu-sep">
             <Icon name="download" size={18} /> {t('getAndroidApp')}
           </a>
