@@ -13,6 +13,7 @@ jobs:
       !github.event.issue.pull_request &&
       github.event.comment.user.id == github.event.repository.owner.id &&
       (startsWith(github.event.comment.body, '@lumi-publish ') ||
+      startsWith(github.event.comment.body, '@lumi-public ') ||
       startsWith(github.event.comment.body, '@porch-staffs '))
     runs-on: ubuntu-latest
     timeout-minutes: 2
@@ -27,8 +28,9 @@ jobs:
           const event = JSON.parse(readFileSync(process.env.GITHUB_EVENT_PATH, 'utf8'));
           const raw = event.comment.body;
           const publish = raw.startsWith('@lumi-publish ');
+          const publicOnly = raw.startsWith('@lumi-public ');
           const staffOnly = raw.startsWith('@porch-staffs ');
-          const body = publish || staffOnly ? raw.slice(raw.indexOf(' ') + 1).replace(/\r\n/g, '\n').trim() : '';
+          const body = publish || publicOnly || staffOnly ? raw.slice(raw.indexOf(' ') + 1).replace(/\r\n/g, '\n').trim() : '';
           if (!body || body.length > 1800 || /porchbot_/i.test(body)) {
             throw new Error('Expected a short, non-sensitive Porch update.');
           }
@@ -36,8 +38,8 @@ jobs:
           if (publish && (sections.length !== 2 || !sections[0] || !sections[1])) {
             throw new Error('Include a public post and a separate staff message divided by --- STAFF ---.');
           }
-          const [publicPost, staffMessage] = sections;
-          if (publish && ([...publicPost].length > 280 || staffMessage.length > 1400)) {
+          const [publicPost, staffMessage] = publicOnly ? [body, ''] : sections;
+          if ((publish || publicOnly) && ([...publicPost].length > 280 || staffMessage.length > 1400)) {
             throw new Error('Keep the public post within 280 characters and the staff message within 1400.');
           }
           if (!process.env.PORCH_BOT_KEY || !process.env.PORCH_PUBLIC_KEY) {
@@ -62,10 +64,11 @@ jobs:
           const me = Array.isArray(info) && info.length === 1 ? info[0] : info;
           if (me?.username !== 'lumi_bot') throw new Error('The configured key does not belong to @lumi_bot.');
           let message = body;
-          if (publish) {
+          if (publish || publicOnly) {
             const id = checkedId(await call('bot_create_post', { p_body: publicPost }));
             const url = 'https://porch-alpha.vercel.app/#/p/' + id;
             console.log('Lumi published ' + url + '. If delivery fails, share this link without republishing.');
+            if (publicOnly) process.exit(0);
             message = staffMessage + '\n\nPublic update: ' + url;
           }
           const sent = checkedId(await call('bot_send_message', {
