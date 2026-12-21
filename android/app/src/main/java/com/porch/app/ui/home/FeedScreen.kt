@@ -162,9 +162,23 @@ class PostListModel(
     // set for the home feeds: the first page is saved on the phone so it opens offline
     private val offlineKey: String? = null,
     private val cursor: (FeedPost) -> String = { it.createdAt },
+    val profileId: String? = null,
     private val load: suspend (before: String?) -> List<FeedPost>,
 ) : ViewModel() {
     val posts = mutableStateListOf<FeedPost>()
+    var pinned by mutableStateOf<FeedPost?>(null)
+        private set
+
+    fun togglePin(post: FeedPost) {
+        val pin = pinned?.id != post.id
+        viewModelScope.launch {
+            attempt { Repo.setPin("post", post.id, pin) }
+                .onSuccess {
+                    pinned = if (pin) post else null
+                    AppState.toast(if (pin) "Pinned to profile" else "Post unpinned")
+                }.onFailure { AppState.toast(Errors.message(it)) }
+        }
+    }
     private val savedPosts = kotlinx.serialization.builtins.ListSerializer(FeedPost.serializer())
     val groups = mutableStateMapOf<String, Community>()
     val canFollow = mutableStateMapOf<String, Boolean>()
@@ -199,13 +213,29 @@ class PostListModel(
         refresh()
     }
 
+    // Keep the ranking we checked so tapping the pill cannot fetch a different page.
+    fun showPage(page: List<FeedPost>) {
+        posts.clear()
+        posts.addAll(page)
+        endReached = page.size < 20
+        error = null
+        loadExtras(page)
+    }
+
     fun refresh(pull: Boolean = false) {
         if (loading) return
         loading = true; refreshing = pull
         viewModelScope.launch {
             attempt { load(null) }
                 .onSuccess {
-                    posts.clear(); posts.addAll(it); endReached = it.size < 20; error = null; loadExtras(it)
+                    showPage(it)
+                    if (profileId != null) {
+                        pinned = attempt {
+                            Repo.pinnedPostId(profileId)?.let { id ->
+                                posts.find { p -> p.id == id && p.repostedBy == null } ?: Repo.post(id)
+                            }
+                        }.getOrNull()
+                    }
                     val me = AppState.me?.id
                     val app = com.porch.app.data.OfflineStore.app
                     if (offlineKey != null && me != null && app != null) viewModelScope.launch(kotlinx.coroutines.Dispatchers.IO) {
@@ -241,6 +271,7 @@ class PostListModel(
     }
 
     fun replace(id: Long, p: FeedPost?) {
+        if (pinned?.id == id) pinned = p?.takeUnless { it.hiddenFromProfile }?.copy(repostedBy = null, repostedAt = null)
         // the same post can be there twice on a profile (posted and reposted)
         if (p == null) { posts.removeAll { it.id == id }; return }
         for (i in posts.indices) if (posts[i].id == id) posts[i] = p.copy(repostedBy = posts[i].repostedBy, repostedAt = posts[i].repostedAt)
@@ -311,7 +342,10 @@ fun PostList(
                 !model.loadedOnce -> items(4) { com.porch.app.ui.components.PostSkeleton() }
                 model.posts.isEmpty() -> item { EmptyState(Icons.Outlined.Article, emptyTitle, emptyText) }
             }
-            items(model.posts, key = { if (it.repostedBy != null) "r${it.id}" else it.id }) { p ->
+            val pin = model.pinned
+            // Keep the chronological cursor independent from the pinned item.
+            val displayed = if (pin == null) model.posts else listOf(pin) + model.posts.filterNot { it.id == pin.id && it.repostedBy == null }
+            items(displayed, key = { if (it.repostedBy != null) "r${it.id}" else it.id }) { p ->
                 PostCard(
                     p, onOpenProfile, onOpenPost,
                     onChanged = { updated -> model.replace(p.id, updated?.takeIf { !savedOnly || it.bookmarkId != null }) },
@@ -319,6 +353,8 @@ fun PostList(
                     group = p.communityId?.let { model.groups[it] },
                     canFollow = model.canFollow[p.authorId] == true,
                     canModerate = canModerate,
+                    pinned = p.id == pin?.id && p.repostedBy == null,
+                    onPin = if (model.profileId == p.authorId && p.repostedBy == null) ({ model.togglePin(p) }) else null,
                     onFollowed = { model.followed(p.authorId) },
                 )
             }
@@ -332,34 +368,56 @@ private val tabs = listOf("for_you" to "For You", "following" to "Following", "f
 @Composable
 fun FeedScreen(onOpenProfile: (String) -> Unit, onOpenPost: (Long) -> Unit, onCompose: () -> Unit, topBarActions: @Composable () -> Unit) {
     var tab by rememberSaveable { mutableStateOf(0) }
-    val models = tabs.map { (key, _) -> viewModel(key = "feed-$key") {
+    val key = tabs[tab].first
+    val model = viewModel(key = "feed-$key") {
         PostListModel(
             loadAt = if (key == "for_you") { off -> Repo.feed(key, offset = off) } else null,
             load = { before -> Repo.feed(key, before) },
             suggestFollows = key == "for_you",
             offlineKey = "feed-$key",
         )
-    } }
-    val model = models[tab]
+    }
     val version by AppState.version.collectAsState()
     val states = tabs.map { rememberLazyListState() }
     val listState = states[tab]
-    var newPosts by remember { mutableStateOf(false) }
+    var pending by remember(model) { mutableStateOf<List<FeedPost>?>(null) }
+    var checked by remember(model) { mutableStateOf(AppState.newPosts.value) }
     val fresh by AppState.newPosts.collectAsState()
-    LaunchedEffect(version) {
+    LaunchedEffect(model, version) {
         // New activity: refresh quietly if the person is looking at the top.
         if (version > 0 && listState.firstVisibleItemIndex == 0) model.refresh()
     }
     // Someone posted while you're further down: offer a pill instead of moving things under your finger.
-    LaunchedEffect(fresh) { if (fresh > 0 && listState.firstVisibleItemIndex > 0) newPosts = true }
+    LaunchedEffect(model, fresh) {
+        if (fresh == checked) return@LaunchedEffect
+        pending = null
+        checked = fresh
+        if (model.loading || listState.firstVisibleItemIndex == 0 || model.posts.any { it.id == fresh }) return@LaunchedEffect
+        attempt { Repo.feed(key) }.onSuccess { page ->
+            if (listState.firstVisibleItemIndex > 0) pending = pageForNewPost(fresh, model.posts, page)
+        }
+    }
+    // Discard a staged page after a manual refresh or a long pause.
+    LaunchedEffect(pending, model.refreshing) {
+        if (pending != null) {
+            if (!model.refreshing) kotlinx.coroutines.delay(60_000)
+            pending = null
+        }
+    }
+    val newPosts = pending != null && !model.loading && model.posts.none { it.id == checked }
     val atTop by remember(listState) { derivedStateOf { listState.firstVisibleItemIndex == 0 } }
-    LaunchedEffect(atTop) { if (atTop && newPosts) { newPosts = false; model.refresh() } }
+    LaunchedEffect(atTop, model, newPosts) {
+        if (atTop) {
+            if (newPosts) pending?.let(model::showPage)
+            pending = null
+        }
+    }
     val me = AppState.me
     val scope = rememberCoroutineScope()
     // The top bar hides while you scroll down and comes back as soon as you scroll up.
     val bar = TopAppBarDefaults.enterAlwaysScrollBehavior()
     // Tapping Home again: back to the top; if already there, look for new posts.
-    LaunchedEffect(Unit) {
+    LaunchedEffect(model, listState) {
         com.porch.app.ui.TabReselect.events.collect { key ->
             if (key != com.porch.app.ui.HomeRoute) return@collect
             if (listState.firstVisibleItemIndex == 0 && listState.firstVisibleItemScrollOffset == 0) model.refresh(pull = true)
@@ -804,6 +862,7 @@ fun PostScreen(postId: Long, onBack: () -> Unit, onOpenProfile: (String) -> Unit
     val wantFocus = remember { CommentFocus.postId == postId }.also { CommentFocus.postId = null }
     var post by remember { mutableStateOf<FeedPost?>(null) }
     var gone by remember { mutableStateOf(false) }
+    var pinnedComment by remember(postId) { mutableStateOf<Long?>(null) }
     var comments by remember { mutableStateOf<List<Comment>?>(null) }
     var error by remember { mutableStateOf<String?>(null) }
     var text by remember { mutableStateOf(TextFieldValue("")) }
@@ -841,6 +900,9 @@ fun PostScreen(postId: Long, onBack: () -> Unit, onOpenProfile: (String) -> Unit
         }
     }
     LaunchedEffect(postId, version) { load() }
+    LaunchedEffect(postId, refreshing) {
+        if (!refreshing) attempt { Repo.pinnedCommentId(postId) }.onSuccess { pinnedComment = it }
+    }
 
     fun save(c: Comment) {
         mine = mine.map { if (it.id == c.id) it.copy(pending = true, failed = false) else it }
@@ -909,7 +971,7 @@ fun PostScreen(postId: Long, onBack: () -> Unit, onOpenProfile: (String) -> Unit
                         // Threads: each comment, then the replies under it (like Facebook).
                         val all = comments.orEmpty() + mine
                         val ids = all.mapTo(HashSet()) { it.id }
-                        val tops = all.filter { it.replyTo == null || it.replyTo !in ids }
+                        val tops = all.filter { it.replyTo == null || it.replyTo !in ids }.sortedByDescending { it.id == pinnedComment }
                         val repliesOf = all.filter { it.replyTo != null && it.replyTo in ids }.groupBy { it.replyTo!! }
                         val rows = buildList<Any> {
                             tops.forEach { t ->
@@ -932,6 +994,16 @@ fun PostScreen(postId: Long, onBack: () -> Unit, onOpenProfile: (String) -> Unit
                             val c = r as Comment
                             CommentRow(
                                 c, modifier = Modifier.animateItem(),
+                                pinned = c.id == pinnedComment,
+                                onPin = if (post?.authorId == me.id && c.id > 0 && c.replyTo == null) ({
+                                    val pin = pinnedComment != c.id
+                                    scope.launch {
+                                        attempt { Repo.setPin("comment", c.id, pin) }
+                                            .onSuccess { pinnedComment = if (pin) c.id else null }
+                                            .onFailure { AppState.toast(Errors.message(it)) }
+                                    }
+                                    Unit
+                                }) else null,
                                 isReply = c.replyTo != null && c.replyTo in ids,
                                 reactions = reactions[c.id].orEmpty(),
                                 meId = me.id,
@@ -1037,6 +1109,8 @@ fun PostScreen(postId: Long, onBack: () -> Unit, onOpenProfile: (String) -> Unit
 private fun CommentRow(
     c: Comment,
     modifier: Modifier = Modifier,
+    pinned: Boolean,
+    onPin: (() -> Unit)?,
     canDelete: Boolean,
     canReport: Boolean,
     onOpenProfile: (String) -> Unit,
@@ -1061,6 +1135,7 @@ private fun CommentRow(
         Avatar(c.author?.avatarUrl, c.author?.displayName ?: "?", if (isReply) 28.dp else 36.dp, Modifier.clip(CircleShape).clickable(onClick = open))
         Spacer(Modifier.width(Space.md))
         Column(Modifier.weight(1f)) {
+            if (pinned) Text("Pinned by author", style = MaterialTheme.typography.labelSmall, color = MaterialTheme.colorScheme.primary)
             Row(verticalAlignment = Alignment.CenterVertically) {
                 Box(Modifier.weight(1f, fill = false).clickable(onClick = open)) {
                     Row(verticalAlignment = Alignment.CenterVertically) {
@@ -1086,7 +1161,7 @@ private fun CommentRow(
                 Text("Couldn't post", style = action, color = MaterialTheme.colorScheme.error, modifier = Modifier.weight(1f))
                 Text("Retry", style = action, color = MaterialTheme.colorScheme.primary, modifier = Modifier.clickable(onClick = onRetry).padding(horizontal = 6.dp, vertical = 12.dp))
                 Text("Remove", style = action, color = grey, modifier = Modifier.clickable(onClick = onDiscard).padding(horizontal = 6.dp, vertical = 12.dp))
-            } else if (!c.pending) Row(Modifier.padding(top = 4.dp), horizontalArrangement = Arrangement.spacedBy(Space.lg), verticalAlignment = Alignment.CenterVertically) {
+            } else if (!c.pending) androidx.compose.foundation.layout.FlowRow(Modifier.padding(top = 4.dp), horizontalArrangement = Arrangement.spacedBy(Space.md)) {
                 // React: tap for your quick reaction (tap again to take it back), hold to pick another.
                 val mineR = reactions.firstOrNull { it.profileId == meId }?.emoji
                 val quick = com.porch.app.data.MyReactions.quickKind
@@ -1139,6 +1214,7 @@ private fun CommentRow(
                     )
                 }
                 c.author?.username?.let { u -> Text("Reply", style = action, color = grey, modifier = Modifier.clickable { onReply(u) }.padding(vertical = 10.dp)) }
+                if (onPin != null) Text(if (pinned) "Unpin" else "Pin", style = action, color = grey, modifier = Modifier.clickable(onClick = onPin).padding(vertical = 10.dp))
                 if (canEdit) Text("Edit", style = action, color = grey, modifier = Modifier.clickable(onClick = onEdit).padding(vertical = 10.dp))
                 if (canReport) Text("Report", style = action, color = grey, modifier = Modifier.clickable(onClick = onReport).padding(vertical = 10.dp))
                 if (canDelete) Text("Delete", style = action, color = MaterialTheme.colorScheme.error, modifier = Modifier.clickable(onClick = onDelete).padding(vertical = 10.dp))
@@ -1278,4 +1354,11 @@ private fun AddPhotoCard() {
             }
         }
     }
+}
+
+// Show the promised post first without changing the page size or the order of other posts.
+internal fun pageForNewPost(id: Long, shown: List<FeedPost>, ranked: List<FeedPost>): List<FeedPost>? {
+    if (shown.any { it.id == id }) return null
+    val fresh = ranked.firstOrNull { it.id == id } ?: return null
+    return listOf(fresh) + ranked.filterNot { it.id == id }
 }

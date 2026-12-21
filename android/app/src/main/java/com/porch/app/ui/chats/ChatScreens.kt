@@ -47,6 +47,7 @@ import androidx.activity.result.PickVisualMediaRequest
 import androidx.activity.result.contract.ActivityResultContracts
 import androidx.compose.foundation.ExperimentalFoundationApi
 import androidx.compose.foundation.clickable
+import androidx.compose.foundation.verticalScroll
 import androidx.compose.foundation.combinedClickable
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
@@ -107,11 +108,13 @@ import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.snapshotFlow
 import androidx.compose.runtime.collectAsState
 import androidx.compose.runtime.getValue
+import androidx.compose.runtime.key
 import androidx.compose.runtime.mutableStateListOf
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.mutableIntStateOf
 import androidx.compose.runtime.remember
 import androidx.compose.runtime.rememberCoroutineScope
+import androidx.compose.runtime.saveable.rememberSaveable
 import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
@@ -148,6 +151,7 @@ import com.porch.app.ui.components.ErrorState
 import com.porch.app.ui.components.Loading
 import com.porch.app.ui.components.MentionTextField
 import com.porch.app.ui.components.NameLine
+import com.porch.app.ui.components.PillTabs
 import com.porch.app.ui.components.ReportDialog
 import com.porch.app.ui.components.RichText
 import com.porch.app.ui.components.SmallLoading
@@ -229,7 +233,22 @@ object ChatCache {
     fun clear() { previews.clear(); loaded.clear(); reactions.clear(); freshAt.clear(); list = null; listOf = null }
 }
 
+private enum class ChatInbox(val title: String) {
+    Main("Chats"), Requests("Message requests"), Ignored("Ignored chats"),
+}
+
+internal enum class ChatFilter(val label: String) {
+    All("All"), Unread("Unread"), Groups("Groups");
+
+    fun includes(chat: ChatSummary): Boolean = chat.requestState != "pending" && when (this) {
+        All -> true
+        Unread -> chat.unread > 0
+        Groups -> chat.kind == "group"
+    }
+}
+
 /** All of this profile's chats, newest first. */
+@OptIn(ExperimentalFoundationApi::class)
 @Composable
 fun ChatsScreen(
     onOpenChat: (String) -> Unit,
@@ -238,8 +257,11 @@ fun ChatsScreen(
     onOpenApp: (() -> Unit)? = null,
 ) {
     val me = AppState.me ?: return
-    var requests by remember(me.id) { mutableStateOf(false) }
-    var ignoredInbox by remember(me.id) { mutableStateOf(false) }
+    var inbox by rememberSaveable(me.id) { mutableStateOf(ChatInbox.Main) }
+    var filter by rememberSaveable(me.id) { mutableStateOf(ChatFilter.All) }
+    var menuOpen by remember(me.id) { mutableStateOf(false) }
+    val ignoredInbox = inbox == ChatInbox.Ignored
+    val mainInbox = inbox == ChatInbox.Main
     val context = LocalContext.current
     var chats by remember(me.id) {
         mutableStateOf(ChatCache.list.takeIf { ChatCache.listOf == me.id }
@@ -281,35 +303,51 @@ fun ChatsScreen(
         if (loads > 0) scope.launch { load() }
     }
     LaunchedEffect(Unit) { AppState.checkActive() }   // fresh green dots when you open Chats
-    val chatList = rememberLazyListState()
-    LaunchedEffect(Unit) {
+    val mainList = key(me.id) { rememberLazyListState() }
+    val subList = key(me.id, inbox) { rememberLazyListState() }
+    val chatList = if (mainInbox) mainList else subList
+    LaunchedEffect(chatList) {
         com.porch.app.ui.TabReselect.events.collect { if (it == com.porch.app.ui.ChatsRoute) chatList.animateScrollToItem(0) }
     }
 
-    androidx.activity.compose.BackHandler(enabled = requests || ignoredInbox) {
-        requests = false
-        ignoredInbox = false
+    androidx.activity.compose.BackHandler(enabled = !mainInbox) {
+        inbox = ChatInbox.Main
     }
+    val requestCount = chats?.count { it.requestState == "pending" } ?: 0
     Scaffold(
         topBar = {
             PorchTopBar(
-                title = {
-                    com.porch.app.ui.components.BarTitle(when {
-                        ignoredInbox -> "Ignored chats"
-                        requests -> "Message requests"
-                        else -> "Chats"
-                    })
-                },
+                title = { com.porch.app.ui.components.BarTitle(inbox.title) },
+                navigationIcon = { if (!mainInbox) BackButton { inbox = ChatInbox.Main } },
                 actions = {
-                    if (requests || ignoredInbox) TextButton(onClick = { requests = false; ignoredInbox = false }) { Text("Back to chats") }
-                    else if (onOpenApp != null) TextButton(onClick = onOpenApp) { Text("Open Porch") }
-                    else if (onHeads != null) TextButton(onClick = onHeads) { Text("Chat heads") }
+                    if (mainInbox) {
+                        if (onOpenApp != null) TextButton(onClick = onOpenApp) { Text("Open Porch") }
+                        else if (onHeads != null) TextButton(onClick = onHeads) { Text("Chat heads") }
+                        Box {
+                            IconButton(onClick = { menuOpen = true }) {
+                                val label = if (requestCount > 0) "Chat inbox options, message requests available" else "Chat inbox options"
+                                Icon(Icons.Filled.MoreVert, contentDescription = label)
+                            }
+                            if (requestCount > 0) Badge(Modifier.align(Alignment.TopEnd).offset(x = (-8).dp, y = 8.dp))
+                            DropdownMenu(expanded = menuOpen, onDismissRequest = { menuOpen = false }) {
+                                DropdownMenuItem(
+                                    text = { Text(ChatInbox.Requests.title) },
+                                    trailingIcon = if (requestCount > 0) ({ Badge { Text(requestCount.toString()) } }) else null,
+                                    onClick = { menuOpen = false; inbox = ChatInbox.Requests },
+                                )
+                                DropdownMenuItem(
+                                    text = { Text(ChatInbox.Ignored.title) },
+                                    onClick = { menuOpen = false; inbox = ChatInbox.Ignored },
+                                )
+                            }
+                        }
+                    }
                 },
-                big = true,
+                big = mainInbox,
             )
         },
         floatingActionButton = {
-            if (!requests && !ignoredInbox) ExtendedFloatingActionButton(onClick = onNewChat, icon = { Icon(Icons.Outlined.Edit, null) }, text = { Text("New chat") },
+            if (mainInbox) ExtendedFloatingActionButton(onClick = onNewChat, icon = { Icon(Icons.Outlined.Edit, null) }, text = { Text("New chat") },
                 containerColor = MaterialTheme.colorScheme.onBackground, contentColor = MaterialTheme.colorScheme.background,
                 shape = RoundedCornerShape(20.dp))
         },
@@ -320,38 +358,37 @@ fun ChatsScreen(
                 error != null && visible == null -> ErrorState(error!!) { scope.launch { load() } }
                 visible == null -> Column { repeat(7) { ChatRowSkeleton() } }
                 else -> LazyColumn(Modifier.fillMaxSize(), state = chatList, contentPadding = PaddingValues(bottom = 96.dp)) {
-                    if (!requests && !ignoredInbox) {
+                    if (mainInbox) {
                         item(key = "strip") { NotesStrip(me.active, visible, active, loads, onOpenChat) }
-                        item(key = "ignored") {
-                            TextButton(onClick = { ignoredInbox = true }, modifier = Modifier.padding(horizontal = 16.dp)) {
-                                Text("Ignored chats")
-                            }
-                        }
-                        if (visible.isEmpty()) item {
-                            EmptyState(Icons.Outlined.ChatBubbleOutline, "No chats yet", "Message a friend or start a group.", "New chat", onNewChat)
-                        }
-                    }
-                    if (ignoredInbox && visible.isEmpty()) item {
-                        EmptyState(Icons.Outlined.ChatBubbleOutline, "No ignored chats", "Chats you ignore are moved here.")
-                    }
-                    val count = visible.count { it.requestState == "pending" }
-                    if (!requests && !ignoredInbox && count > 0) item(key = "requests") {
-                        Surface(onClick = { requests = true }, shape = RoundedCornerShape(16.dp),
-                            color = MaterialTheme.colorScheme.surfaceContainerLow,
-                            modifier = Modifier.fillMaxWidth().padding(horizontal = 16.dp, vertical = 8.dp)) {
-                            Row(Modifier.padding(14.dp), verticalAlignment = Alignment.CenterVertically) {
-                                Icon(Icons.Outlined.ChatBubbleOutline, null)
-                                Spacer(Modifier.width(12.dp))
-                                Text("Message requests", Modifier.weight(1f), fontWeight = FontWeight.SemiBold)
-                                Badge { Text(count.toString()) }
+                        stickyHeader(key = "filters") {
+                            Surface(color = MaterialTheme.colorScheme.background) {
+                                PillTabs(ChatFilter.entries.map { it.label }, filter.ordinal, onSelect = { index ->
+                                    if (filter.ordinal != index) {
+                                        filter = ChatFilter.entries[index]
+                                        if (chatList.firstVisibleItemIndex > 1) scope.launch { chatList.scrollToItem(1) }
+                                    }
+                                }, badges = listOf(0, visible.count(ChatFilter.Unread::includes)))
                             }
                         }
                     }
-                    if (requests) item(key = "request-info") {
-                        Text(if (count == 0) "No message requests" else "Choose which conversations to accept.",
-                            Modifier.padding(16.dp), color = MaterialTheme.colorScheme.onSurfaceVariant)
+                    val rows = when (inbox) {
+                        ChatInbox.Main -> visible.filter(filter::includes)
+                        ChatInbox.Requests -> visible.filter { it.requestState == "pending" }
+                        ChatInbox.Ignored -> visible
                     }
-                    items(visible.filter { ignoredInbox || (it.requestState == "pending") == requests }, key = { it.id }) { c ->
+                    if (rows.isEmpty()) item(key = "empty") {
+                        val (title, description) = when (inbox) {
+                            ChatInbox.Ignored -> "No ignored chats" to "Chats you ignore are moved here."
+                            ChatInbox.Requests -> "No message requests" to "New message requests will appear here."
+                            ChatInbox.Main -> when (filter) {
+                                ChatFilter.All -> "No chats yet" to "Message a friend or start a group."
+                                ChatFilter.Unread -> "You're all caught up" to "Unread conversations will appear here."
+                                ChatFilter.Groups -> "No group chats yet" to "Groups you start or join will appear here."
+                            }
+                        }
+                        EmptyState(Icons.Outlined.ChatBubbleOutline, title, description)
+                    }
+                    items(rows, key = { it.id }) { c ->
                         ChatRow(c, me.id, onOpen = { onOpenChat(c.id) },
                             onChanged = { AppState.bumpChats(); AppState.refreshCounters() },
                             Modifier.animateItem(), ignored = ignoredInbox)
@@ -609,6 +646,27 @@ fun ChatScreen(
     val verified = if (kind == "group") null else other?.profile?.verified ?: preview?.verified
     val isBot = other?.profile?.isBot ?: preview?.isBot ?: false
     val amAdmin = byId[me.id]?.role == "admin"
+    val canPin = mine != null && members.all { it.requestState == "open" } && (kind == "direct" || amAdmin)
+    var pin by remember(chatId, me.id) { mutableStateOf<Message?>(null) }
+    var pinOpen by remember(chatId, me.id) { mutableStateOf(false) }
+    var changingPin by remember(chatId, me.id) { mutableStateOf(false) }
+    LaunchedEffect(chatId, me.id, resumes, clearedId, changingPin) {
+        if (resumes > 0 && !changingPin) pin = attempt { Repo.pinnedMessage(chatId) }.getOrNull()
+    }
+    val pinned = pin?.let { messageById[it.id] ?: it }?.takeIf {
+        loaded && info != null && mine != null && it.chatId == chatId && it.id > clearedId && it.canBePinned()
+    }
+    fun togglePin(message: Message) {
+        if (changingPin || !canPin || !message.canBePinned()) return
+        val add = pinned?.id != message.id
+        changingPin = true
+        scope.launch {
+            attempt { Repo.setPin("message", message.id, add) }
+                .onSuccess { pin = if (add) message else null; pinOpen = false }
+                .onFailure { AppState.toast(Errors.message(it)) }
+            changingPin = false
+        }
+    }
     // A chat head for this chat shows the same, current picture and name.
     LaunchedEffect(avatarUrl, title, loaded) {
         if (loaded && title.isNotEmpty()) com.porch.app.notify.ChatHeadService.current?.updateHead(chatId, title, avatarUrl)
@@ -991,6 +1049,28 @@ fun ChatScreen(
         },
     ) { pad ->
         Column(Modifier.padding(pad).fillMaxSize().imePadding()) {
+            if (pinned != null) {
+                Column(Modifier.fillMaxWidth().background(MaterialTheme.colorScheme.surfaceContainer)
+                    .clickable { pinOpen = true }.padding(horizontal = Space.lg, vertical = Space.sm)) {
+                    Text("Pinned message", style = MaterialTheme.typography.labelMedium, color = MaterialTheme.colorScheme.primary)
+                    com.porch.app.ui.components.EmojiText(pinned.body.ifBlank {
+                        if (pinned.audioUrl != null) "Voice message" else "Photo"
+                    }, style = MaterialTheme.typography.bodySmall, maxLines = 1)
+                }
+                if (pinOpen) AlertDialog(onDismissRequest = { pinOpen = false },
+                    title = { Text("Pinned message") },
+                    text = {
+                        Column(Modifier.verticalScroll(androidx.compose.foundation.rememberScrollState())) {
+                            MessageBubble(pinned, mine = pinned.senderId == me.id, first = true, last = true,
+                                senderName = nameOf(pinned.senderId), senderAvatar = null, showAvatar = false,
+                                quoted = null, quotedName = null, reactions = emptyList(),
+                                onLongPress = {}, onReply = { pinOpen = false; replyTo = pinned; editing = null },
+                                onOpenReactions = {}, onOpenSender = {}, onOpenProfile = onOpenProfile, onOpenPost = onOpenPost)
+                        }
+                    },
+                    dismissButton = { if (canPin) TextButton(enabled = !changingPin, onClick = { togglePin(pinned) }) { Text("Unpin") } },
+                    confirmButton = { TextButton(onClick = { pinOpen = false }) { Text("Close") } })
+            }
             when {
                 error != null && messages.isEmpty() -> ErrorState(error!!) { scope.launch { loadAll() } }
                 !loaded && messages.isEmpty() -> ChatSkeleton(Modifier.weight(1f).fillMaxWidth())
@@ -1132,7 +1212,7 @@ fun ChatScreen(
                                     style = MaterialTheme.typography.labelMedium.copy(fontWeight = FontWeight.SemiBold),
                                 )
                                 val body = (editing ?: r)?.let { it.body.ifBlank { if (it.audioUrl != null) "Voice message" else "Photo" } }.orEmpty()
-                                Text(body, maxLines = 2, overflow = TextOverflow.Ellipsis, style = MaterialTheme.typography.bodySmall,
+                                com.porch.app.ui.components.EmojiText(body, maxLines = 2, style = MaterialTheme.typography.bodySmall,
                                     color = MaterialTheme.colorScheme.onSurfaceVariant)
                             }
                             IconButton(onClick = { replyTo = null; if (editing != null) { editing = null; text = TextFieldValue("") } }) { Icon(Icons.Filled.Close, if (editing != null) "Cancel editing" else "Cancel reply") }
@@ -1306,6 +1386,8 @@ fun ChatScreen(
         MessageSheet(
             m, mine = m.senderId == me.id,
             myEmoji = reacts[m.id]?.firstOrNull { it.profileId == me.id }?.emoji,
+            pinned = pinned?.id == m.id,
+            onPin = if (canPin && !changingPin && m.canBePinned()) ({ togglePin(m) }) else null,
             onDismiss = { menuDismissed() },
             onAction = { menuRetried = true },
             onReact = { key -> react(m, key) },
@@ -1696,3 +1778,5 @@ private fun QuickReactionButton(emoji: String, onSend: () -> Unit) {
         com.porch.app.ui.components.Emoji(emoji, 27.dp, Modifier.graphicsLayer { scaleX = scale; scaleY = scale })
     }
 }
+
+internal fun Message.canBePinned() = id > 0 && kind != "system" && deletedAt == null && expiresAt == null

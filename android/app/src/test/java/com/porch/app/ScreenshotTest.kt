@@ -27,6 +27,7 @@ class ScreenshotTest {
     @Test fun chats() = shot("chats") {
         com.porch.app.data.AppState.activeNow.value = mapOf("nadia" to "online")
         Column(Modifier.fillMaxWidth()) {
+            com.porch.app.ui.components.PillTabs(com.porch.app.ui.chats.ChatFilter.entries.map { it.label }, 0, {}, badges = listOf(0, 2))
             listOf(
                 com.porch.app.data.ChatSummary("1", "direct", otherId = "nadia", otherName = "Nadia Rahman", otherVerified = "creator", lastBody = "See you at the book fair!", lastSender = "a", unread = 2, lastMessageAt = "2026-12-17T10:50:00Z"),
                 com.porch.app.data.ChatSummary("2", "group", name = "Dhaka foodies", lastBody = "Biryani on Friday?", lastSender = "me", memberCount = 8, lastMessageAt = "2026-12-17T08:00:00Z"),
@@ -42,10 +43,11 @@ class ScreenshotTest {
             com.porch.app.data.Message(1, "c", "a", "Assalamu alaikum! Are you coming to the book fair?", createdAt = at(130)),
             com.porch.app.data.Message(2, "c", "a", "We're meeting at 4", createdAt = at(129)),
             com.porch.app.data.Message(3, "c", "me", "Yes! I'll be there", createdAt = at(60)),
-            com.porch.app.data.Message(4, "c", "me", "Should I bring anything?", createdAt = at(59)),
+            com.porch.app.data.Message(4, "c", "me", "Should I bring anything? 🎉", createdAt = at(59)),
             com.porch.app.data.Message(5, "c", "a", "Just yourself", createdAt = at(30), replyTo = 4),
             com.porch.app.data.Message(6, "c", "a", "😂🎉", createdAt = at(29)),
-            com.porch.app.data.Message(7, "c", "me", "See you there then. I'll message when I'm close.", createdAt = at(5)),
+            com.porch.app.data.Message(7, "c", "me", createdAt = at(10), audioUrl = "file:///voice-preview.m4a", audioMs = 15_000),
+            com.porch.app.data.Message(8, "c", "me", "See you there then. I'll message when I'm close.", createdAt = at(5)),
             com.porch.app.data.Message(-1, "c", "me", "On my way!", createdAt = at(1), failed = true),
             com.porch.app.data.Message(-2, "c", "me", "Traffic is bad 🙈", createdAt = at(0), sending = true),
         )

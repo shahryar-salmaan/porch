@@ -221,6 +221,24 @@ object Repo {
             else if (before != null) put("p_before", before)
         })
 
+    suspend fun setPin(kind: String, id: Long, pin: Boolean) {
+        db.rpc("set_pin", buildJsonObject { put("p_kind", kind); put("p_id", id); put("p_pin", pin) })
+    }
+
+    suspend fun pinnedPostId(profile: String): Long? =
+        db.from("profile_pins").select(Columns.raw("post_id")) { filter { eq("profile_id", profile) } }
+            .decodeList<JsonObject>().firstOrNull()?.get("post_id")?.jsonPrimitive?.longOrNull
+
+    suspend fun pinnedCommentId(post: Long): Long? =
+        db.from("comment_pins").select(Columns.raw("comment_id")) { filter { eq("post_id", post) } }
+            .decodeList<JsonObject>().firstOrNull()?.get("comment_id")?.jsonPrimitive?.longOrNull
+
+    suspend fun pinnedMessage(chat: String): Message? =
+        db.from("message_pins").select(Columns.raw("message:messages(*)")) { filter { eq("chat_id", chat) } }
+            .decodeList<JsonObject>().firstOrNull()?.get("message")?.let {
+                if (it == JsonNull) null else Backend.json.decodeFromJsonElement(Message.serializer(), it)
+            }
+
     suspend fun profilePosts(authorId: String, before: String? = null): List<FeedPost> =
         feedRpc(buildJsonObject {
             put("p_author", authorId); put("p_limit", 20)
@@ -598,7 +616,12 @@ object Repo {
         db.from("badges").select(Columns.raw("key, name, description, icon, automatic")).decodeList()
 
     suspend fun badgeKeys(id: String): Set<String> =
-        db.from("profile_badges").select { filter { eq("id", id) } }.decodeList<ProfileBadgesRow>().firstOrNull()?.badges.orEmpty().toSet()
+        db.rpc("earned_badges", buildJsonObject { put("p_profile", id) }).decodeList<String>().toSet()
+
+    suspend fun displayBadge(id: String, key: String, show: Boolean) {
+        if (show) db.from("hidden_badges").delete { filter { eq("profile_id", id); eq("badge_key", key) } }
+        else db.from("hidden_badges").insert(buildJsonObject { put("profile_id", id); put("badge_key", key) })
+    }
 
     /** Owner and admins (the database checks): give or take away a badge. */
     suspend fun giveBadge(profile: String, key: String, give: Boolean) {
@@ -751,7 +774,7 @@ object Repo {
     suspend fun notifications(me: String): List<NotificationRow> {
         val base = "id, kind, read, created_at, post_id, chat_id, actor:profiles!notifications_actor_id_fkey($MINI), post:posts!notifications_post_id_fkey(body, image_url)"
         suspend fun load(cols: String) = db.from("notifications").select(Columns.raw(cols)) {
-            filter { eq("user_id", me) }
+            filter { eq("user_id", me); exact("chat_id", null) }
             order("created_at", Order.DESCENDING)
             limit(100)
         }.decodeList<NotificationRow>()
@@ -780,12 +803,12 @@ object Repo {
 
     suspend fun unreadNotificationCount(me: String): Int =
         db.from("notifications").select(Columns.raw("id")) {
-            filter { eq("user_id", me); eq("read", false) }
+            filter { eq("user_id", me); eq("read", false); exact("chat_id", null) }
             limit(100)
         }.decodeList<JsonObject>().size
 
     suspend fun markNotificationsRead(me: String) {
-        db.from("notifications").update(buildJsonObject { put("read", true) }) { filter { eq("user_id", me); eq("read", false) } }
+        db.from("notifications").update(buildJsonObject { put("read", true) }) { filter { eq("user_id", me); eq("read", false); exact("chat_id", null) } }
     }
 
     suspend fun deleteNotification(id: Long) {
@@ -793,7 +816,7 @@ object Repo {
     }
 
     suspend fun clearNotifications(me: String) {
-        db.from("notifications").delete { filter { eq("user_id", me) } }
+        db.from("notifications").delete { filter { eq("user_id", me); exact("chat_id", null) } }
     }
 
     suspend fun notificationPrefs(me: String): NotificationPrefs =

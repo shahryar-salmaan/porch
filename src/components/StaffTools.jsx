@@ -112,10 +112,20 @@ export function BadgeTools({ profile, badges, onChanged }) {
   const t = useT();
   const [catalog, setCatalog] = useState({});
   useEffect(() => { loadBadgeCatalog(true).then(setCatalog); }, []);
+  const [earned, setEarned] = useState(null);
+  useEffect(() => {
+    let current = true;
+    setEarned(null);
+    supabase.rpc('earned_badges', { p_profile: profile.id }).then(({ data }) => {
+      if (current) setEarned(data);
+    });
+    return () => { current = false; };
+  }, [profile.id, badges]);
   const manual = Object.values(catalog).filter((b) => !b.automatic);
   async function toggle(key, give) {
     const { error } = await supabase.rpc('give_badge', { p_profile: profile.id, p_key: key, p_give: give });
     if (error) return showError(error);
+    setEarned(old => give ? [...(old || badges), key] : (old || badges).filter(k => k !== key));
     onChanged?.();
   }
   return (
@@ -124,7 +134,7 @@ export function BadgeTools({ profile, badges, onChanged }) {
       {manual.length === 0 && <p className="small muted">{t('noBadges')} · <a href="#/admin">{t('badgeManager')}</a></p>}
       <div className="row wrap">
         {manual.map((b) => {
-          const has = badges.includes(b.key);
+          const has = (earned || badges).includes(b.key);
           return (
             <button key={b.key} className={`btn small ${has ? 'primary' : ''}`} onClick={() => toggle(b.key, !has)} title={b.description}>
               <Icon name={b.icon} size={15} /> {b.name}{has ? ' ✓' : ''}

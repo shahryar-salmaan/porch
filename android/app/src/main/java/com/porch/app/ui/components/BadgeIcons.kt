@@ -60,6 +60,11 @@ object BadgeCache {
         if (!loading) { loading = true; scope.launch { load() } }
     }
 
+    fun refresh(id: String) = synchronized(this) {
+        asked.remove(id)
+        want(id)
+    }
+
     private suspend fun load() {
         delay(120) // gather the names on screen
         val ids = synchronized(this) { wanted.toList().also { wanted.clear() } }

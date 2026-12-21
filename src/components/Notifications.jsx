@@ -29,7 +29,7 @@ export default function Notifications() {
   const load = useCallback(async () => {
     const base = 'id, kind, read, created_at, post_id, chat_id, actor:profiles!notifications_actor_id_fkey(id, username, display_name, avatar_url), post:posts!notifications_post_id_fkey(body, image_url)';
     const query = (cols) => supabase.from('notifications').select(cols)
-      .eq('user_id', me.id)
+      .eq('user_id', me.id).is('chat_id', null)
       .order('created_at', { ascending: false })
       .limit(100);
     // Messages to everyone need database update 011; without it, load the rest as before.
@@ -54,7 +54,7 @@ export default function Notifications() {
     setItems(rows);
     // Opening this page marks everything as read.
     if (rows.some((n) => !n.read)) {
-      await supabase.from('notifications').update({ read: true }).eq('user_id', me.id).eq('read', false);
+      await supabase.from('notifications').update({ read: true }).eq('user_id', me.id).is('chat_id', null).eq('read', false);
       refreshUnread();
     }
   }, [me.id, refreshUnread]);
@@ -65,7 +65,7 @@ export default function Notifications() {
 
   async function clearAll() {
     if (!(await ask(t('confirmClear')))) return;
-    await supabase.from('notifications').delete().eq('user_id', me.id);
+    await supabase.from('notifications').delete().eq('user_id', me.id).is('chat_id', null);
     load();
   }
 

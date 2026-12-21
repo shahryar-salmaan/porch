@@ -411,7 +411,7 @@ class ChatHeadService : Service() {
         if (old != null && old.chatId == chatId && old.onRight == onRight) {
             // the same chat again: change the words, keep the bubble (no flicker)
             old.set(title, text)
-            old.view.animate().cancel()
+            old.view.restoreChatPreview()
             old.view.scaleX = 0.96f; old.view.scaleY = 0.96f
             old.view.animate().scaleX(1f).scaleY(1f).setInterpolator(OvershootInterpolator(2.5f)).setDuration(220).start()
             place(old)
@@ -461,6 +461,7 @@ class ChatHeadService : Service() {
         // pops out of the head
         v.alpha = 0f; v.scaleX = 0.4f; v.scaleY = 0.4f
         v.post {
+            if (preview !== bubble || v.alpha == 1f) return@post
             v.pivotX = if (onRight) v.width.toFloat() else 0f
             v.pivotY = v.height / 2f
             v.animate().alpha(1f).scaleX(1f).scaleY(1f).setInterpolator(OvershootInterpolator(1.6f)).setDuration(260).start()
@@ -494,7 +495,7 @@ class ChatHeadService : Service() {
 
     private fun removePreview() {
         main.removeCallbacks(hidePreview)
-        preview?.let { runCatching { wm.removeView(it.view) } }
+        preview?.let { it.view.animate().cancel(); runCatching { wm.removeView(it.view) } }
         preview = null
     }
 
@@ -877,4 +878,11 @@ class ChatHeadService : Service() {
     }
 
     private fun letter(name: String): Bitmap = Initials.circle(name, dp(60))
+}
+
+// A burst can interrupt either the entrance or the swipe/fade out.
+internal fun View.restoreChatPreview() {
+    animate().cancel()
+    alpha = 1f
+    translationX = 0f
 }

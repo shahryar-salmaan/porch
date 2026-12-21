@@ -1,3 +1,4 @@
+import { usePin } from '../lib/pins.js';
 import { Fragment, useCallback, useEffect, useRef, useState } from 'react';
 import { useDismiss } from '../lib/useDismiss.js';
 import { supabase } from '../supabase.js';
@@ -16,7 +17,7 @@ import { rememberShape, shapeOf } from '../lib/photoShapes.js';
 import { Emoji } from '../lib/emoji.jsx';
 import { watchPost } from '../lib/views.js';
 
-export default function PostCard({ post, badges, onChanged, startOpen = false, repostedBy = null, canModerate = false, group = null, canFollow = false, onFollowed }) {
+export default function PostCard({ post, pinned, onPin, badges, onChanged, startOpen = false, repostedBy = null, canModerate = false, group = null, canFollow = false, onFollowed }) {
   const { me, can } = useApp();
   const t = useT();
   const reactSet = useReactionSet(me?.id);
@@ -187,6 +188,7 @@ export default function PostCard({ post, badges, onChanged, startOpen = false, r
 
   return (
     <article className="card post" ref={cardRef}>
+      {pinned && <div className="small muted"><Icon name="pushpin" size={14} /> {t('pinnedPost')}</div>}
       {repostedBy && (
         <div className="repost-line">
           <Icon name="repost" size={14} /> {repostedBy.id === me.id ? t('youReposted') : t('nameReposted', { name: repostedBy.display_name })}
@@ -243,6 +245,7 @@ export default function PostCard({ post, badges, onChanged, startOpen = false, r
                       </button>
                     </>
                   )}
+                  {mine && onPin && <button onClick={() => { setMenu(false); onPin(); }}><Icon name="pushpin" size={18} /> {t(pinned ? 'unpinItem' : 'pinProfile')}</button>}
                   {mine && <button onClick={() => { setMenu(false); setEditText(edited ?? post.body ?? ''); }}><Icon name="pen" size={18} /> {t('editPost')}</button>}
                   {can('content.boost') && (
                     <>
@@ -487,6 +490,7 @@ function Comments({ postId, postAuthor, onChanged }) {
   const [editing, setEditing] = useState(null);
   // the comment you are answering (replies sit under the first comment of the thread)
   const [replyTo, setReplyTo] = useState(null);
+  const pin = usePin('comment', postId, me.id);
   const [openThreads, setOpenThreads] = useState(() => new Set());
   // comment id -> [{ profile_id, emoji }]
   const [reactions, setReactions] = useState({});
@@ -609,7 +613,8 @@ function Comments({ postId, postAuthor, onChanged }) {
 
   const all = [...(items || []), ...pending];
   const ids = new Set(all.map((c) => c.id));
-  const tops = all.filter((c) => !c.reply_to || !ids.has(c.reply_to));
+  const tops = all.filter((c) => !c.reply_to || !ids.has(c.reply_to))
+    .sort((a,b) => Number(b.id === pin.id) - Number(a.id === pin.id));
   const repliesOf = {};
   for (const c of all) if (c.reply_to && ids.has(c.reply_to)) (repliesOf[c.reply_to] ||= []).push(c);
 
@@ -617,6 +622,8 @@ function Comments({ postId, postAuthor, onChanged }) {
     <CommentRow
       key={c.id}
       c={c}
+      pinned={pin.id === c.id}
+      onPin={me.id === postAuthor && !c.reply_to && c.id > 0 ? () => pin.toggle(c.id) : null}
       isReply={isReply}
       badges={badges[c.author_id]}
       reactions={reactions[c.id] || []}
@@ -678,7 +685,7 @@ function Comments({ postId, postAuthor, onChanged }) {
 }
 
 // One comment: name, text, then "Love · Reply · Edit" and a small count of reactions.
-function CommentRow({ c, isReply, badges, reactions, canDelete, onReact, onReply, onEdit, onDelete, onRetry, onDrop }) {
+function CommentRow({ c, pinned, onPin, isReply, badges, reactions, canDelete, onReact, onReply, onEdit, onDelete, onRetry, onDrop }) {
   const { me } = useApp();
   const t = useT();
   const reactSet = useReactionSet(me.id);
@@ -747,6 +754,8 @@ function CommentRow({ c, isReply, badges, reactions, canDelete, onReact, onReply
                   : <span className="comment-react-btn"><Icon name="smile" size={14} /> {t('reactToMessage')}</span>}
               </button>
             </span>
+            {pinned && <small>{t('pinnedComment')}</small>}
+            {onPin && <button type="button" className="link-btn" onClick={onPin}>{t(pinned ? 'unpinItem' : 'pinItem')}</button>}
             <button type="button" className="link-btn muted" style={{ minHeight: 44 }} onClick={onReply}>{t('reply')}</button>
             {c.author_id === me.id && <button type="button" className="link-btn muted" style={{ minHeight: 44 }} onClick={onEdit}>{t('edit')}</button>}
             {reactions.length > 0 && (

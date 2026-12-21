@@ -60,6 +60,7 @@ import androidx.compose.ui.semantics.semantics
 import androidx.compose.ui.semantics.contentDescription
 import androidx.compose.material.icons.outlined.ContentCopy
 import androidx.compose.material.icons.outlined.Delete
+import androidx.compose.material.icons.outlined.PushPin
 import androidx.compose.material.icons.outlined.Edit
 import androidx.compose.material.icons.outlined.Flag
 import androidx.compose.ui.text.font.FontStyle
@@ -441,7 +442,7 @@ private fun QuotedLine(q: Message, name: String?, mine: Boolean) {
         Column(Modifier.weight(1f, fill = false), horizontalAlignment = if (mine) Alignment.End else Alignment.Start) {
             Text("Replied to ${name ?: "a message"}", style = MaterialTheme.typography.labelSmall, color = MaterialTheme.colorScheme.onSurfaceVariant, maxLines = 2, overflow = TextOverflow.Ellipsis)
             Surface(color = MaterialTheme.colorScheme.surfaceContainer, shape = RoundedCornerShape(14.dp)) {
-                Text(text, maxLines = 2, overflow = TextOverflow.Ellipsis, style = MaterialTheme.typography.bodySmall,
+                com.porch.app.ui.components.EmojiText(text, maxLines = 2, style = MaterialTheme.typography.bodySmall,
                     color = MaterialTheme.colorScheme.onSurfaceVariant, modifier = Modifier.padding(horizontal = 10.dp, vertical = 6.dp))
             }
         }
@@ -474,6 +475,7 @@ fun MessageSheet(
     m: Message, mine: Boolean, myEmoji: String?,
     onDismiss: () -> Unit, onReact: (String) -> Unit, onMore: () -> Unit, onReply: () -> Unit, onCopy: () -> Unit,
     onEdit: () -> Unit, onDelete: () -> Unit, onReport: () -> Unit,
+    pinned: Boolean = false, onPin: (() -> Unit)? = null,
     onAction: () -> Unit = {},   // something in the sheet was picked (it closes on purpose)
 ) {
     val state = androidx.compose.material3.rememberModalBottomSheetState(skipPartiallyExpanded = true)
@@ -523,6 +525,7 @@ fun MessageSheet(
         Surface(color = MaterialTheme.colorScheme.surfaceContainerHigh, shape = RoundedCornerShape(18.dp), modifier = Modifier.padding(horizontal = Space.lg)) {
             Column {
                 SheetAction(Icons.AutoMirrored.Outlined.Reply, "Reply") { close(onReply) }
+                if (onPin != null) SheetAction(androidx.compose.material.icons.Icons.Outlined.PushPin, if (pinned) "Unpin message" else "Pin message") { close(onPin) }
                 if (m.body.isNotBlank()) SheetAction(androidx.compose.material.icons.Icons.Outlined.ContentCopy, "Copy text") { close(onCopy) }
                 // Save a photo straight from here (also in the photo viewer)
                 m.imageUrl?.let { ref ->

@@ -1,3 +1,5 @@
+import { newOnFirstPage } from '../lib/newPosts.js';
+import { usePin } from '../lib/pins.js';
 import { PhotoCrop } from './PhotoCrop.jsx';
 import { useCallback, useEffect, useId, useRef, useState } from 'react';
 import { supabase } from '../supabase.js';
@@ -319,6 +321,17 @@ export function PostList({ authorId = null, friendsOnly = false, followingOnly =
   const moreButton = useRef(null);
   const tab = friendsOnly ? 'friends' : followingOnly ? 'following' : 'for_you';
   const ranked = tab === 'for_you' && !authorId && !postId && !communityId;
+  const pin = usePin('post', authorId, me.id);
+  const [olderPin, setOlderPin] = useState(null);
+  const missingPin = pin.id && items && !items.some(i => !i.repostedBy && i.post.id === pin.id) ? pin.id : null;
+  useEffect(() => {
+    let active = true;
+    setOlderPin(null);
+    if (missingPin) loadPost(missingPin).then(post => {
+      if (active && post && !post.hidden) setOlderPin({ key: 'p' + post.id, post, at: post.created_at });
+    }).catch(() => {});
+    return () => { active = false; };
+  }, [missingPin, authorId]);
   const PAGE = 20;
 
   const fetchPage = useCallback(async (offset, before) => {
@@ -341,6 +354,7 @@ export function PostList({ authorId = null, friendsOnly = false, followingOnly =
 
   const load = useCallback(async () => {
     const request = ++generation.current;
+    setNewPosts(false);
     refreshing.current = true;
     paging.current = false;
     setBusy(false);
@@ -391,18 +405,24 @@ export function PostList({ authorId = null, friendsOnly = false, followingOnly =
   const itemsRef = useRef(items);
   itemsRef.current = items;
   const [newPosts, setNewPosts] = useState(false);
+  useEffect(() => {
+    if (!newPosts) return;
+    const timeout = setTimeout(() => setNewPosts(false), 60000);
+    return () => clearTimeout(timeout);
+  }, [newPosts]);
   const refreshInPlace = useCallback(async () => {
+    const request = generation.current;
     const shown = itemsRef.current;
     if (!shown) return;
     if (shown.length <= PAGE && window.scrollY < 150) { load(); return; }
     try {
       const own = shown.filter((i) => !i.repostedBy).length;
       const fresh = await loadPosts({ tab, authorId, communityId, postId, offset: 0, limit: Math.min(50, Math.max(PAGE, own)) });
+      if (request !== generation.current) return;
       const byId = new Map(fresh.map((p) => [p.id, p]));
       setItems((old) => old && old.map((i) => (byId.has(i.post.id) ? { ...i, post: byId.get(i.post.id) } : i)));
-      const have = new Set(shown.map((i) => i.post.id));
-      const newest = shown.reduce((m, i) => (i.post.created_at > m ? i.post.created_at : m), '');
-      if (fresh.some((p) => !have.has(p.id) && p.created_at > newest)) setNewPosts(true);
+      const additions = newOnFirstPage(shown, fresh, PAGE);
+      setNewPosts(additions.length ? additions : false);
     } catch { /* keep what's shown */ }
   }, [load, tab, authorId, communityId, postId]);
 
@@ -414,6 +434,10 @@ export function PostList({ authorId = null, friendsOnly = false, followingOnly =
 
   // A post asks for a refresh after a change; a deleted post or blocked person just leaves the list.
   const changed = useCallback((what) => {
+    if (what?.removed || what?.blocked) {
+      setNewPosts(false);
+      setOlderPin(old => old && (old.post.id === what.removed || old.post.author_id === what.blocked) ? null : old);
+    }
     if (what?.removed) setItems((old) => old && old.filter((i) => i.post.id !== what.removed));
     else if (what?.blocked) setItems((old) => old && old.filter((i) => i.post.author_id !== what.blocked));
     else refreshInPlace();
@@ -422,7 +446,13 @@ export function PostList({ authorId = null, friendsOnly = false, followingOnly =
   function showNew() {
     setNewPosts(false);
     window.scrollTo({ top: 0, behavior: window.matchMedia('(prefers-reduced-motion: reduce)').matches ? 'auto' : 'smooth' });
-    load();
+    const have = new Set(items.map(i => i.post.id));
+    const add = newPosts.filter(p => !have.has(p.id)).map(post => ({
+      key: 'p' + post.id, post, at: post.created_at, repostedBy: null,
+    }));
+    setItems(old => old && [...add, ...old.filter(i => !add.some(n => n.key === i.key))]);
+    loadExtras(add, true);
+    fetchBadges(add.map(i => i.post.author_id)).then(bs => setBadges(old => ({ ...old, ...bs })));
   }
 
   async function loadMore() {
@@ -483,7 +513,10 @@ export function PostList({ authorId = null, friendsOnly = false, followingOnly =
       ))}
     </div>
   );
-  if (items.length === 0) {
+  const top = pin.id && (items.find(i => !i.repostedBy && i.post.id === pin.id)
+    || (olderPin?.post.id === pin.id && olderPin.post.author_id === authorId ? olderPin : null));
+  const displayed = top ? [top, ...items.filter(i => i.key !== top.key)] : items;
+  if (displayed.length === 0) {
     return (
       <p className="muted center empty">
         {postId ? t('postGone') : friendsOnly ? t('noFriendPosts') : followingOnly ? t('noFollowingPosts') : t('noPosts')}
@@ -492,11 +525,14 @@ export function PostList({ authorId = null, friendsOnly = false, followingOnly =
   }
   return (
     <>
-      {newPosts && (
+      {newPosts && newPosts.some(p => !items.some(i => i.post.id === p.id)) && (
         <button className="new-posts-pill" onClick={showNew}><Icon name="arrowUp" size={16} /> {t('newPostsPill')}</button>
       )}
-      {items.map((i) => (
+      {displayed.map((i) => (
         <PostCard
+          pinned={i === top}
+          onPin={authorId === me.id && !i.repostedBy && !i.post.community_id && !i.post.hidden
+            ? () => pin.toggle(i.post.id) : null}
           key={i.key}
           post={i.post}
           repostedBy={i.repostedBy}

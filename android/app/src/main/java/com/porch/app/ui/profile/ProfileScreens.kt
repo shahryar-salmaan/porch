@@ -232,6 +232,17 @@ internal fun ProfileHeader(
                         modifier = Modifier.clip(RoundedCornerShape(6.dp)).clickable { lists = PeopleTab.Friends }.padding(vertical = 4.dp, horizontal = 2.dp))
                 }
             }
+            if (BuildConfig.SITE_URL.startsWith("https://")) {
+                val context = LocalContext.current
+                val link = profileUrl(p)
+                Text(link.removePrefix("https://"), style = MaterialTheme.typography.bodySmall,
+                    color = MaterialTheme.colorScheme.primary, maxLines = 1, overflow = TextOverflow.Ellipsis,
+                    modifier = Modifier.clickable(onClickLabel = "Copy profile link") {
+                        context.getSystemService(android.content.ClipboardManager::class.java)
+                            .setPrimaryClip(android.content.ClipData.newPlainText("Porch profile", link))
+                        AppState.toast("Profile link copied")
+                    }.padding(vertical = 8.dp))
+            }
             ProfileBadges(p.id)
             p.createdAt?.let { dateText(it).ifBlank { it.take(10) } }?.takeIf { it.isNotBlank() }?.let {
                 Row(verticalAlignment = Alignment.CenterVertically, modifier = Modifier.padding(bottom = Space.md)) {
@@ -256,6 +267,11 @@ private fun ProfileBadges(profileId: String) {
         runCatching { Repo.profileBadges(profileId) }.onSuccess {
             if (AppState.me?.id == viewer) { badges = it; ProfileMemory.putBadges(viewer, profileId, it) }
         }
+    }
+    if (viewer == profileId) {
+        var manage by remember(profileId) { mutableStateOf(false) }
+        TextButton(onClick = { manage = true }) { Text("Manage badges") }
+        if (manage) BadgeVisibility(profileId, badges) { manage = false }
     }
     if (badges.isEmpty()) return
     androidx.compose.foundation.layout.FlowRow(
@@ -429,7 +445,7 @@ fun ProfileScreen(
                 missing -> EmptyState(Icons.Outlined.PersonOff, "Profile not found", "This profile doesn't exist or isn't available.")
                 p == null -> Loading()
                 else -> {
-                    val model = viewModel(key = "profile-${p.id}") { PostListModel { before -> Repo.profilePostsWithReposts(p.id, before) } }
+                    val model = viewModel(key = "profile-${p.id}") { PostListModel(profileId = p.id) { before -> Repo.profilePostsWithReposts(p.id, before) } }
                     val requested = counts?.requested == true
                     PostList(model, onOpenProfile, onOpenPost,
                         if (canSee) "No posts yet" else "This profile is private",
@@ -528,7 +544,7 @@ fun MeScreen(
         })
     }) { pad ->
         Box(Modifier.padding(pad)) {
-            val model = viewModel(key = "me-${p.id}") { PostListModel { before -> Repo.profilePostsWithReposts(p.id, before) } }
+            val model = viewModel(key = "me-${p.id}") { PostListModel(profileId = p.id) { before -> Repo.profilePostsWithReposts(p.id, before) } }
             val list = androidx.compose.foundation.lazy.rememberLazyListState()
             LaunchedEffect(Unit) {
                 com.porch.app.ui.TabReselect.events.collect { if (it == com.porch.app.ui.MeRoute) list.animateScrollToItem(0) }
@@ -1056,9 +1072,11 @@ private fun shareGroup(context: android.content.Context, g: Community) {
 }
 
 /** Opens the share sheet with a link to this profile. */
+private fun profileUrl(p: Profile): String = "${BuildConfig.SITE_URL.trimEnd('/')}/#/u/${p.username}"
+
 private fun shareProfile(context: android.content.Context, p: Profile) {
     val site = BuildConfig.SITE_URL.trimEnd('/')
-    val link = if (site.startsWith("http")) "$site/#/u/${p.username}" else "porch://u/${p.username}"
+    val link = if (site.startsWith("http")) profileUrl(p) else "porch://u/${p.username}"
     val send = Intent(Intent.ACTION_SEND).apply { type = "text/plain"; putExtra(Intent.EXTRA_TEXT, link) }
     context.startActivity(Intent.createChooser(send, "Share ${p.displayName}"))
 }
@@ -1128,7 +1146,43 @@ private fun MutualLine(rows: List<MutualRow>, onOpenProfile: (String) -> Unit) {
     )
 }
 
-/** Owner and admins: give or take away badges. Automatic ones (Founder, Early member…) are worked out by the database. */
+/** Display settings leave earned badges and verification intact. */
+@Composable
+private fun BadgeVisibility(id: String, visible: List<com.porch.app.data.BadgeInfo>, close: () -> Unit) {
+    var shown by remember(visible) { mutableStateOf(visible.map { it.key }.toSet()) }
+    var earned by remember { mutableStateOf<List<com.porch.app.data.BadgeInfo>?>(null) }
+    var busy by remember { mutableStateOf(false) }
+    val scope = rememberCoroutineScope()
+    LaunchedEffect(id) {
+        attempt {
+            val keys = Repo.badgeKeys(id)
+            Repo.allBadges().filter { it.key in keys }
+        }.onSuccess { earned = it }.onFailure { AppState.toast(Errors.message(it)); close() }
+    }
+    AlertDialog(onDismissRequest = { if (!busy) close() }, title = { Text("Show badges") }, text = {
+        Column(Modifier.verticalScroll(androidx.compose.foundation.rememberScrollState())) {
+            if (earned == null) Loading(Modifier.fillMaxWidth().height(80.dp))
+            else if (earned.isNullOrEmpty()) Text("You haven’t earned any badges yet.")
+            earned.orEmpty().forEach { badge ->
+                ListItem(headlineContent = { Text(badge.name) }, trailingContent = {
+                    androidx.compose.material3.Switch(badge.key in shown, enabled = !busy, onCheckedChange = { show ->
+                        busy = true
+                        scope.launch {
+                            attempt { Repo.displayBadge(id, badge.key, show) }
+                                .onSuccess {
+                                    shown = if (show) shown + badge.key else shown - badge.key
+                                    com.porch.app.ui.components.BadgeCache.refresh(id)
+                                    AppState.bump()
+                                }.onFailure { AppState.toast(Errors.message(it)) }
+                            busy = false
+                        }
+                    })
+                })
+            }
+        }
+    }, confirmButton = { TextButton(enabled = !busy, onClick = close) { Text("Done") } })
+}
+
 @Composable
 private fun BadgeEditor(p: Profile, onDone: () -> Unit) {
     var all by remember { mutableStateOf<List<com.porch.app.data.BadgeInfo>?>(null) }

@@ -1,3 +1,4 @@
+import { usePin } from '../lib/pins.js';
 import { PhotoCrop } from './PhotoCrop.jsx';
 import { parseNoteReply } from '../lib/notes.js';
 import { createPortal } from 'react-dom';
@@ -297,6 +298,10 @@ export function ChatView({ chatId }) {
   );
   const byId = useMemo(() => Object.fromEntries(messages.map((m) => [m.id, m])), [messages]);
   const mine = memberById[me.id];
+  const pin = usePin('message', chatId, me.id);
+  const pinned = byId[pin.id] || pin.message;
+  const canPin = mine && members.every(m => m.request_state === 'open') &&
+    (chat?.kind === 'direct' || mine.role === 'admin');
   const others = members.filter((m) => m.profile.id !== me.id);
 
   // Messages from people who have left the group still show their name.
@@ -665,6 +670,7 @@ export function ChatView({ chatId }) {
   }
 
   async function act(action, m) {
+    if (action === 'pin') return pin.toggle(m.id);
     if (action === 'reply') setReplyTo(m);
     if (action === 'edit') setEditing(m);
     if (action === 'copy') navigator.clipboard?.writeText(m.body);
@@ -748,6 +754,16 @@ export function ChatView({ chatId }) {
 
       {showInfo && <ChatInfo chat={chat} members={members} onChanged={loadMembers} onStyle={(c) => setChat((old) => ({ ...old, ...c }))} onClose={() => setShowInfo(false)} />}
 
+      {mine && pinned && pinned.id > (mine.cleared_id || 0) && !pinned.deleted_at && !pinned.expires_at && (
+        <details key={pinned.id} style={{ padding: '8px 16px', maxHeight: '36%', overflowY: 'auto', flexShrink: 0 }}>
+          <summary style={{ cursor: 'pointer' }}><Icon name="pushpin" size={15} /> {t('pinnedMessage')}</summary>
+          <Message m={pinned} fromMe={pinned.sender_id === me.id} first last
+            sender={memberById[pinned.sender_id]?.profile} members={memberById} meId={me.id}
+            onAction={act} reacts={reactions[pinned.id]} onReact={emoji => react(pinned, emoji)}
+            canPin={canPin} pinned />
+          {canPin && <button className="link-btn" onClick={() => pin.toggle(pinned.id)}>{t('unpinItem')}</button>}
+        </details>
+      )}
       <div className="messages-wrap">
       <div className="messages" ref={boxRef} onScroll={onScroll}>
         <div className="messages-inner" ref={innerRef}>
@@ -771,6 +787,8 @@ export function ChatView({ chatId }) {
             <Fragment key={sentKeys.current.get(m.id)?.key || m.id}>
               {timeLine}
               <Message
+                canPin={canPin && m.id > 0 && !m.expires_at}
+                pinned={m.id === pin.id}
                 first={firstOfRun}
                 last={lastOfRun}
                 m={m}
@@ -905,7 +923,7 @@ function useAttachment(ref) {
   return privateFile ? (link?.ref === ref ? link.url : null) : ref;
 }
 
-function Message({ m: msg, fromMe, sender, showSender, showAvatar, first, last, replied, repliedSender, members, onAction, reacts, meId, onReact, onRetry, onDiscard }) {
+function Message({ m: msg, canPin, pinned, fromMe, sender, showSender, showAvatar, first, last, replied, repliedSender, members, onAction, reacts, meId, onReact, onRetry, onDiscard }) {
   const t = useT();
   const reactSet = useReactionSet(meId);
   // Press and hold (or right-click, or the 😊 on a computer): reactions and actions float over
@@ -1081,7 +1099,7 @@ function Message({ m: msg, fromMe, sender, showSender, showAvatar, first, last, 
         )}
         {showTime && !deleted && <span className="msg-time-out">{time}</span>}
         {actions && (
-          <MessageActions
+          <MessageActions canPin={canPin} pinned={pinned}
             at={actions} fromMe={fromMe} m={m} reactSet={reactSet} myReact={myReact} t={t}
             onReact={(k) => { setActions(null); onReact(k); }}
             onMore={() => { setActions(null); setAllEmojis(true); }}
@@ -1109,7 +1127,7 @@ function Message({ m: msg, fromMe, sender, showSender, showAvatar, first, last, 
 
 // Reactions and actions for a message, floating over the chat next to it (like Messenger):
 // the reactions above the message (below it if there's no room), the actions under them.
-function MessageActions({ at, fromMe, m, reactSet, myReact, t, onReact, onMore, onAction, onClose }) {
+function MessageActions({ canPin, pinned, at, fromMe, m, reactSet, myReact, t, onReact, onMore, onAction, onClose }) {
   // the finger lifting after a long press can send a click: it mustn't close what just opened
   const openedAt = useRef(Date.now());
   const sheetRef = useRef(null);
@@ -1123,6 +1141,7 @@ function MessageActions({ at, fromMe, m, reactSet, myReact, t, onReact, onMore, 
   }, [onClose]);
   const items = [
     ['reply', t('reply'), 'reply'],
+    canPin && ['pin', t(pinned ? 'unpinItem' : 'pinItem'), 'pushpin'],
     m.body && ['copy', t('copy'), 'copy'],
     fromMe && m.body && ['edit', t('edit'), 'edit'],
     fromMe && ['delete', t('unsendMessage'), 'trash'],
