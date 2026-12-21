@@ -984,7 +984,7 @@ fun ChatScreen(chatId: String, onBack: () -> Unit, onOpenProfile: (String) -> Un
                         }
                     }
                     if (recording) Row(Modifier.fillMaxWidth().padding(horizontal = Space.xs, vertical = Space.xs), verticalAlignment = Alignment.CenterVertically) {
-                        ChatChromeIcon(Icons.Outlined.Delete, "Cancel recording", controlColor) { recorder.stop(false); recording = false }
+                        ChatChromeIcon(Icons.Outlined.Delete, "Cancel recording") { recorder.stop(false); recording = false }
                         Box(Modifier.size(10.dp).clip(CircleShape).background(com.porch.app.ui.theme.LikeRed))
                         Spacer(Modifier.width(Space.sm))
                         Column(Modifier.weight(1f).clip(RoundedCornerShape(20.dp)).background(controlColor).padding(horizontal = 14.dp, vertical = 6.dp)) {
@@ -996,7 +996,7 @@ fun ChatScreen(chatId: String, onBack: () -> Unit, onOpenProfile: (String) -> Un
                             Icon(Icons.AutoMirrored.Filled.Send, "Send voice message", Modifier.size(20.dp))
                         }
                     } else Row(Modifier.fillMaxWidth().padding(horizontal = Space.xs, vertical = Space.xs), verticalAlignment = Alignment.CenterVertically) {
-                        if (editing == null) ChatChromeIcon(Icons.Outlined.AddPhotoAlternate, "Add a photo or GIF", controlColor) {
+                        if (editing == null) ChatChromeIcon(Icons.Outlined.AddPhotoAlternate, "Add a photo or GIF") {
                             pick.launch(PickVisualMediaRequest(ActivityResultContracts.PickVisualMedia.ImageOnly))
                         } else Spacer(Modifier.width(Space.xs))
                         MentionTextField(text, { text = it }, "Message…", Modifier.weight(1f), chatId = chatId, maxLines = 5, maxLength = 2000, pill = true,
@@ -1019,14 +1019,14 @@ fun ChatScreen(chatId: String, onBack: () -> Unit, onOpenProfile: (String) -> Un
                             label = "send",
                         ) { record ->
                             if (record) Row(verticalAlignment = Alignment.CenterVertically) {
-                                ChatChromeIcon(Icons.Outlined.Mic, "Record a voice message", controlColor) {
+                                ChatChromeIcon(Icons.Outlined.Mic, "Record a voice message") {
                                     if (androidx.core.content.ContextCompat.checkSelfPermission(context, android.Manifest.permission.RECORD_AUDIO) ==
                                         android.content.pm.PackageManager.PERMISSION_GRANTED) startRecording()
                                     else micPermission.launch(android.Manifest.permission.RECORD_AUDIO)
                                 }
                                 // The quick reaction, like Messenger's like button: one tap sends it big.
                                 val quick = info?.quickEmoji ?: ChatStyle.QUICK_DEFAULT
-                                QuickReactionButton(quick, controlColor) {
+                                QuickReactionButton(quick) {
                                     queue(Outgoing(-System.nanoTime(), quick, null, null, replyTo?.id, java.time.Instant.now().toString()))
                                 }
                             }
@@ -1489,16 +1489,14 @@ private fun SeenBy(readers: List<ChatMember>, nameOf: (String?) -> String?) {
 
 /** Sends the chat's quick reaction with one tap; it bounces like Messenger's like button. */
 @Composable
-private fun ChatChromeIcon(icon: ImageVector, label: String, background: Color, onClick: () -> Unit) {
+private fun ChatChromeIcon(icon: ImageVector, label: String, onClick: () -> Unit) {
     IconButton(onClick = onClick, modifier = Modifier.size(48.dp)) {
-        Box(Modifier.size(34.dp).background(background, CircleShape), contentAlignment = Alignment.Center) {
-            Icon(icon, label, modifier = Modifier.size(20.dp))
-        }
+        Icon(icon, label, modifier = Modifier.size(22.dp))
     }
 }
 
 @Composable
-private fun QuickReactionButton(emoji: String, background: Color, onSend: () -> Unit) {
+private fun QuickReactionButton(emoji: String, onSend: () -> Unit) {
     val haptics = LocalHapticFeedback.current
     val interaction = remember { MutableInteractionSource() }
     val pressed by interaction.collectIsPressedAsState()
@@ -1509,8 +1507,6 @@ private fun QuickReactionButton(emoji: String, background: Color, onSend: () -> 
         modifier = Modifier.size(48.dp).semantics { contentDescription = "Send $emoji" },
         interactionSource = interaction,
     ) {
-        Box(Modifier.size(36.dp).background(background, CircleShape), contentAlignment = Alignment.Center) {
-            com.porch.app.ui.components.Emoji(emoji, 25.dp, Modifier.graphicsLayer { scaleX = scale; scaleY = scale })
-        }
+        com.porch.app.ui.components.Emoji(emoji, 27.dp, Modifier.graphicsLayer { scaleX = scale; scaleY = scale })
     }
 }
