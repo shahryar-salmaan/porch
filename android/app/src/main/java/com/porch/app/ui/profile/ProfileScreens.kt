@@ -165,7 +165,6 @@ internal fun ProfileHeader(
     canSee: Boolean = true,
     isFriend: Boolean = false,
     onCountsChanged: () -> Unit = {},
-    mutualContent: @Composable () -> Unit = {},
 ) {
     // Friends / Followers / Following sheet, opened on a tab; null = closed.
     var lists by remember(p.id) { mutableStateOf<PeopleTab?>(null) }
@@ -173,16 +172,16 @@ internal fun ProfileHeader(
         FollowListSheet(p, t, mine, owned, canSee, isFriend, onOpenProfile, onCountsChanged) { lists = null }
     }
     Column {
-        Box(Modifier.fillMaxWidth().height(198.dp)) {
+        Box(Modifier.fillMaxWidth().height(176.dp)) {
             // A cover photo, or a soft wash of the person's colour when there isn't one.
             val tint = avatarColor(p.displayName)
             Box(
-                Modifier.fillMaxWidth().height(150.dp)
+                Modifier.fillMaxWidth().height(132.dp)
                     .background(androidx.compose.ui.graphics.Brush.verticalGradient(listOf(tint.copy(alpha = 0.45f), tint.copy(alpha = 0.12f)))),
             ) {
                 if (p.coverUrl != null) AsyncImage(p.coverUrl, "Cover photo", contentScale = ContentScale.Crop, modifier = Modifier.fillMaxSize())
             }
-            com.porch.app.ui.home.StoryAvatar(p.id, p.avatarUrl, p.displayName, 96.dp, onOpenProfile,
+            com.porch.app.ui.home.StoryAvatar(p.id, p.avatarUrl, p.displayName, 88.dp, onOpenProfile,
                 Modifier.align(Alignment.BottomStart).offset(x = Space.lg))
         }
         Column(Modifier.padding(horizontal = Space.lg)) {
@@ -233,9 +232,8 @@ internal fun ProfileHeader(
                         modifier = Modifier.clip(RoundedCornerShape(6.dp)).clickable { lists = PeopleTab.Friends }.padding(vertical = 4.dp, horizontal = 2.dp))
                 }
             }
-            mutualContent()
             ProfileBadges(p.id)
-            p.createdAt?.let { raw -> runCatching { java.time.LocalDate.parse(raw.take(10)).format(java.time.format.DateTimeFormatter.ofPattern("d MMM yyyy", java.util.Locale.ENGLISH)) }.getOrElse { dateText(raw).ifBlank { raw.take(10) } } }?.takeIf { it.isNotBlank() }?.let {
+            p.createdAt?.let { dateText(it).ifBlank { it.take(10) } }?.takeIf { it.isNotBlank() }?.let {
                 Row(verticalAlignment = Alignment.CenterVertically, modifier = Modifier.padding(bottom = Space.md)) {
                     Icon(Icons.Outlined.CalendarMonth, null, Modifier.size(15.dp), tint = MaterialTheme.colorScheme.onSurfaceVariant)
                     Spacer(Modifier.width(6.dp))
@@ -265,11 +263,15 @@ private fun ProfileBadges(profileId: String) {
         modifier = Modifier.padding(bottom = Space.sm),
     ) {
         badges.forEach { b ->
-            Box(Modifier.heightIn(min = 48.dp).clip(RoundedCornerShape(50)).clickable { if (b.description.isNotBlank()) AppState.toast(b.description) }, contentAlignment = Alignment.Center) {
-                Row(Modifier.background(MaterialTheme.colorScheme.surfaceContainerHigh, RoundedCornerShape(50)).padding(horizontal = 10.dp, vertical = 5.dp), verticalAlignment = Alignment.CenterVertically) {
-                    Icon(badgeIcon(b.icon), null, Modifier.size(15.dp), tint = MaterialTheme.colorScheme.onSurface)
+            androidx.compose.material3.Surface(
+                onClick = { if (b.description.isNotBlank()) AppState.toast(b.description) },
+                shape = RoundedCornerShape(50), color = MaterialTheme.colorScheme.surfaceContainerHigh,
+            ) {
+                // Fill more of the Surface's touch target so wrapped rows don't look far apart.
+                Row(Modifier.heightIn(min = 40.dp).padding(horizontal = 10.dp, vertical = 4.dp), verticalAlignment = Alignment.CenterVertically) {
+                    Icon(badgeIcon(b.icon), null, Modifier.size(15.dp))
                     Spacer(Modifier.width(5.dp))
-                    Text(b.name, style = MaterialTheme.typography.labelMedium, fontWeight = FontWeight.SemiBold, color = MaterialTheme.colorScheme.onSurface, maxLines = 1)
+                    Text(b.name, style = MaterialTheme.typography.labelLarge, maxLines = 1)
                 }
             }
         }
@@ -441,8 +443,8 @@ fun ProfileScreen(
                             ProfileHeader(if (canSee) p else p.copy(coverUrl = null), counts, activity, onOpenProfile = onOpenProfile,
                                 mine = isMe && p.id == me.id, owned = isMe, canSee = canSee, isFriend = friend == "friends",
                                 onCountsChanged = { scope.launch { runCatching { Repo.followCounts(p.id) }.onSuccess { counts = it } } },
-                                mutualContent = { if (!isMe && mutuals.isNotEmpty()) MutualLine(mutuals, onOpenProfile) },
                                 actions = {
+                                if (!isMe && mutuals.isNotEmpty()) MutualLine(mutuals, onOpenProfile)
                                 Row(Modifier.fillMaxWidth().padding(bottom = Space.md), horizontalArrangement = Arrangement.spacedBy(Space.sm)) {
                                     val w = Modifier.weight(1f)
                                     if (isMe && p.id != me.id) {
