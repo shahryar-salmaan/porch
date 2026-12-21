@@ -52,6 +52,7 @@ import androidx.compose.ui.draw.alpha
 import androidx.compose.ui.draw.scale
 import androidx.compose.ui.graphics.vector.ImageVector
 import androidx.compose.ui.semantics.Role
+import androidx.compose.ui.semantics.clearAndSetSemantics
 import androidx.compose.ui.semantics.contentDescription
 import androidx.compose.ui.semantics.selected
 import androidx.compose.ui.semantics.semantics
@@ -162,7 +163,7 @@ fun PorchTabBar(tabs: List<NavTab>, selected: Any?, onSelect: (NavTab) -> Unit, 
                                 tint = if (isOn) MaterialTheme.colorScheme.onBackground else MaterialTheme.colorScheme.onSurfaceVariant,
                             )
                         }
-                        if (t.badge > 0) CountBadge(t.badge, Modifier.align(Alignment.TopEnd).offset(x = 9.dp, y = (-5).dp))
+                        if (t.badge > 0) CountBadge(t.badge, Modifier.align(Alignment.TopEnd).offset(x = 9.dp, y = (-5).dp).clearAndSetSemantics { })
                     }
                 }
             }
