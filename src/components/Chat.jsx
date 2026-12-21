@@ -1,3 +1,4 @@
+import { AudioCallStart } from './AudioCalls.jsx';
 import { PhotoCrop } from './PhotoCrop.jsx';
 import { parseNoteReply } from '../lib/notes.js';
 import { createPortal } from 'react-dom';
@@ -733,6 +734,10 @@ export function ChatView({ chatId }) {
               <span className="muted small"> · {t('membersCount', { n: members.length })}</span>
             </span>
           </button>
+        )}
+        {members.length > 1 && members.every(member => member.request_state === 'open') && (
+          <AudioCallStart chatId={chatId} group={chat.kind === 'group'}
+            people={others.map(member => member.profile).filter(person => !person.is_bot && !person.is_page)} />
         )}
         {isMuted(mine?.muted_until) && <Icon name="bellOff" size={18} className="muted" label={t('mutedChat')} />}
         <button className="icon-btn" aria-label={t('chatInfo')} onClick={() => setShowInfo(!showInfo)}><Icon name="info" size={22} /></button>

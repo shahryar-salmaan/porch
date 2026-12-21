@@ -15,6 +15,7 @@ import Settings from './components/Settings.jsx';
 import Admin, { AnnouncementBar } from './components/Admin.jsx';
 import Notifications from './components/Notifications.jsx';
 import { SinglePost } from './components/Feed.jsx';
+import { AudioCallPage, IncomingAudioCall } from './components/AudioCalls.jsx';
 import { ChatList, ChatView } from './components/Chat.jsx';
 import { GroupsList, GroupView } from './components/Groups.jsx';
 import { PagesList } from './components/Pages.jsx';
@@ -270,6 +271,7 @@ function SignedIn({ accountId }) {
   if (route.page === 'u' && route.param) page = <Profile username={route.param} />;
   else if (route.page === 'p' && route.param) page = <SinglePost id={route.param} />;
   else if (route.page === 'alerts') page = <Notifications />;
+  else if (route.page === 'call' && route.param) page = <AudioCallPage key={`${me.id}:${route.param}`} callId={route.param} />;
   else if (route.page === 'chats') page = <ChatList />;
   else if (route.page === 'c' && route.param) page = <ChatView key={route.param} chatId={route.param} />;
   else if (route.page === 'people') page = <People />;
@@ -291,6 +293,7 @@ function SignedIn({ accountId }) {
       <main className={`container ${route.page === 'c' ? 'chat-page' : ''} ${route.page === 'admin' ? 'admin-page' : ''}`}>
         {route.page !== 'c' && route.page !== 'admin' && <SiteAnnouncement />}
         {route.page === 'feed' && <GetAppBar />}
+        <IncomingAudioCall key={me.id} hidden={route.page === 'call'} />
         {page}
       </main>
     </AppContext.Provider>
