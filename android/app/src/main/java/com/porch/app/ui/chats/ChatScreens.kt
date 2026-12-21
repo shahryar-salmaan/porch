@@ -314,6 +314,7 @@ fun ChatRow(c: ChatSummary, meId: String, onOpen: () -> Unit, onChanged: () -> U
             modifier.fillMaxWidth()
                 .combinedClickable(
                     onClick = onOpen,
+                    onClickLabel = "Open conversation with ${c.title}",
                     onLongClick = { haptics.performHapticFeedback(HapticFeedbackType.LongPress); openMenu() },
                     onLongClickLabel = "Chat options",
                 )
