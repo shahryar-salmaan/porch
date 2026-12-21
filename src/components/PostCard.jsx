@@ -32,6 +32,7 @@ export default function PostCard({ post, badges, onChanged, startOpen = false, r
   const [repostMenu, setRepostMenu] = useState(false);
   const [sending, setSending] = useState(false);
   const [whoReacted, setWhoReacted] = useState(false);
+  const [shareUrl, setShareUrl] = useState(null);
   const [local, setLocal] = useState(null); // instant feedback before the reload
   // fresh numbers from the server replace the instant feedback
   useEffect(() => { setLocal(null); }, [post.likeCount, post.myReaction]);
@@ -101,7 +102,7 @@ export default function PostCard({ post, badges, onChanged, startOpen = false, r
     if (navigator.share && window.matchMedia('(pointer: coarse)').matches) {
       try { await navigator.share({ url }); return; } catch (e) { if (e?.name === 'AbortError') return; }
     }
-    try { await navigator.clipboard.writeText(url); toast(t('linkCopied')); } catch { window.prompt(t('shareLink'), url); }
+    try { await navigator.clipboard.writeText(url); toast(t('linkCopied')); } catch { setShareUrl(url); }
   }
 
   async function remove() {
@@ -155,7 +156,7 @@ export default function PostCard({ post, badges, onChanged, startOpen = false, r
 
   async function report() {
     setMenu(false);
-    const reason = window.prompt(t('reportPrompt'));
+    const reason = await askText(t('reportPrompt'));
     if (reason === null) return;
     const { error } = await supabase
       .from('reports')
@@ -197,7 +198,7 @@ export default function PostCard({ post, badges, onChanged, startOpen = false, r
         </ProfileLink>
         <div className="grow">
           <div className="post-head">
-            <div className="post-who">
+            <div className="post-who" style={{ minWidth: 0, overflowWrap: 'anywhere' }}>
               <div className="name-line">
                 <ProfileLink profile={post.author}>
                   <strong>{post.author.display_name}</strong>
@@ -273,7 +274,7 @@ export default function PostCard({ post, badges, onChanged, startOpen = false, r
           {post.image_url && (
             // double-tap (or double-click) a photo to love it, like the app
             <div className="post-img-wrap" onPointerUp={photoTap}>
-              <img className="post-img" src={post.image_url} alt="" loading="lazy" draggable="false"
+              <img className="post-img" src={post.image_url} alt="" loading="lazy" decoding="async" draggable="false"
                 style={{ aspectRatio: Math.min(2.4, Math.max(0.8, shapeOf(post.image_url) || 1.33)) }}
                 onLoad={(e) => { const { naturalWidth: w, naturalHeight: h } = e.currentTarget; if (w && h) { rememberShape(post.image_url, w / h); e.currentTarget.style.aspectRatio = String(Math.min(2.4, Math.max(0.8, w / h))); } }} />
               {burst > 0 && <span key={burst} className="big-heart" aria-hidden="true">{quick.kind === 'love' ? <Icon name="heartFilled" size={88} /> : <span className="big-emoji"><Emoji e={quick.emoji} /></span>}</span>}
@@ -299,8 +300,10 @@ export default function PostCard({ post, badges, onChanged, startOpen = false, r
                 onPointerDown={holdStart}
                 onPointerUp={holdEnd}
                 onPointerLeave={holdEnd}
+                onPointerCancel={holdEnd}
                 onContextMenu={(e) => e.preventDefault()}
                 aria-label={reactionLabel(t, reaction || quick.kind)}
+                aria-pressed={Boolean(reaction)}
               >
                 {reaction && reaction !== 'love' ? <span className="r-emoji"><Emoji e={reactionEmoji(reaction)} /></span>
                   : reaction || quick.kind === 'love' ? <Icon name={reaction ? 'heartFilled' : 'heart'} size={20} />
@@ -313,13 +316,15 @@ export default function PostCard({ post, badges, onChanged, startOpen = false, r
                 </button>
               )}
             </div>
-            <button className="action" onClick={() => setOpen(!open)} aria-label={t('comments')}>
+            <button className="action" onClick={() => setOpen(!open)} aria-expanded={open} aria-label={t('comments')}>
               <Icon name="comment" size={20} /> {post.commentCount > 0 && t.num(post.commentCount)}
             </button>
             <div className="menu-wrap action-menu" ref={repostRef}>
               <button
                 className={`action ${post.repostedByMe ? 'reposted' : ''}`}
                 onClick={() => setRepostMenu(!repostMenu)}
+                aria-expanded={repostMenu}
+                aria-label={t('repost')}
                 disabled={!canRepost}
                 title={canRepost ? t('repost') : t('cantRepostFriends')}
               >
@@ -348,6 +353,17 @@ export default function PostCard({ post, badges, onChanged, startOpen = false, r
           {open && <Comments postId={post.id} postAuthor={post.author_id || post.author?.id} onChanged={onChanged} />}
         </div>
       </div>
+      {shareUrl && (
+        <div className="modal-backdrop" onClick={() => setShareUrl(null)}>
+          <div className="modal card" role="dialog" aria-modal="true" aria-label={t('shareLink')} onClick={e => e.stopPropagation()} onKeyDown={e => { if (e.key === 'Escape') setShareUrl(null); }}>
+            <h3>{t('shareLink')}</h3>
+            <input aria-label={t('shareLink')} value={shareUrl} readOnly autoFocus onFocus={e => e.target.select()} style={{ width: '100%', marginBlock: 12 }} />
+            <div className="row end gap">
+              <button type="button" className="btn" onClick={() => setShareUrl(null)}>{t('cancel')}</button>
+            </div>
+          </div>
+        </div>
+      )}
       {whoReacted && <ReactionsList postId={post.id} onClose={() => setWhoReacted(false)} />}
     </article>
   );
@@ -381,7 +397,18 @@ export function QuotedPost({ id }) {
   const t = useT();
   const [p, setP] = useState(undefined);
   useEffect(() => { loadPost(id).then(setP).catch(() => setP(null)); }, [id]);
-  if (p === undefined) return <div className="quoted muted small">{t('loading')}</div>;
+  if (p === undefined) return (
+    <div className="quoted" role="status" aria-label={t('loading')} aria-busy="true">
+      <div aria-hidden="true" style={{ display: 'grid', gap: 8 }}>
+        <div className="row" style={{ gap: 8 }}>
+          <div style={{ width: 20, height: 20, borderRadius: '50%', background: 'currentColor', opacity: 0.09, flexShrink: 0 }} />
+          <div style={{ width: '45%', height: 10, borderRadius: 5, background: 'currentColor', opacity: 0.09 }} />
+        </div>
+        <div style={{ width: '85%', height: 12, borderRadius: 6, background: 'currentColor', opacity: 0.09 }} />
+        <div style={{ width: '60%', height: 12, borderRadius: 6, background: 'currentColor', opacity: 0.09 }} />
+      </div>
+    </div>
+  );
   if (!p) return <div className="quoted muted small">{t('postGone')}</div>;
   return (
     <a className="quoted" href={`#/p/${p.id}`}>
@@ -390,8 +417,8 @@ export function QuotedPost({ id }) {
         <strong className="small">{p.author.display_name}</strong>
         <span className="muted small">@{p.author.username} · {t.ago(p.created_at)}</span>
       </div>
-      {p.body && <p className="small clamp-4">{p.body}</p>}
-      {p.image_url && <img src={p.image_url} alt="" loading="lazy" />}
+      {p.body && <p className="small clamp-4" style={{ overflowWrap: 'anywhere' }}>{p.body}</p>}
+      {p.image_url && <img src={p.image_url} alt="" loading="lazy" decoding="async" style={{ aspectRatio: Math.min(2.4, Math.max(0.8, shapeOf(p.image_url) || 1.33)), objectFit: 'contain' }} onLoad={e => { const { naturalWidth, naturalHeight } = e.currentTarget; if (naturalWidth && naturalHeight) rememberShape(p.image_url, naturalWidth / naturalHeight); }} />}
     </a>
   );
 }
@@ -431,7 +458,7 @@ function ReactionsList({ postId, onClose }) {
               <Avatar profile={{ id: r.profile_id, display_name: r.display_name, avatar_url: r.avatar_url }} size={36} />
               <span className="mini-react"><Emoji e={reactionEmoji(r.kind)} /></span>
             </span>
-            <span className="grow"><strong>{r.display_name}</strong> <NameBadges profile={r} /><span className="muted small"> @{r.username}</span></span>
+            <span className="grow" style={{ minWidth: 0, overflowWrap: 'anywhere' }}><strong>{r.display_name}</strong> <NameBadges profile={r} /><span className="muted small"> @{r.username}</span></span>
           </a>
         ))}
       </div>
@@ -676,7 +703,7 @@ function CommentRow({ c, isReply, badges, reactions, canDelete, onReact, onReply
         <NameBadges profile={c.author} />
         <BadgeIcons badges={badges} />
         {!c.failed && <span className="muted small"> · {c.pending ? t('posting') : t.ago(c.created_at)}{c.edited_at ? ` · ${t('edited')}` : ''}</span>}
-        <p className="comment-body"><MentionText text={c.body} /></p>
+        <p className="comment-body" style={{ overflowWrap: 'anywhere' }}><MentionText text={c.body} /></p>
         {c.failed && (
           <p className="comment-failed small">
             <Icon name="info" size={14} /> {t('notPosted')}
@@ -685,7 +712,7 @@ function CommentRow({ c, isReply, badges, reactions, canDelete, onReact, onReply
           </p>
         )}
         {live && (
-          <div className="comment-actions small">
+          <div className="comment-actions small" style={{ flexWrap: 'wrap', rowGap: 2 }}>
             <span className="comment-react" ref={pickRef} onMouseEnter={() => window.matchMedia('(hover: hover)').matches && setPick(true)} onMouseLeave={() => setPick(false)}>
               {pick && (
                 <span className="react-picker comment-picker" role="menu">
@@ -701,6 +728,7 @@ function CommentRow({ c, isReply, badges, reactions, canDelete, onReact, onReply
               <button
                 type="button"
                 className={`link-btn ${mine ? `reacted r-${mine}` : 'muted'}`}
+                style={{ minHeight: 44 }}
                 onClick={() => { if (hold.current === 'done') { hold.current = null; return; } onReact(mine || reactSet[0].kind); }}
                 onPointerDown={holdStart}
                 onPointerUp={holdEnd}
@@ -713,8 +741,8 @@ function CommentRow({ c, isReply, badges, reactions, canDelete, onReact, onReply
                   : <span className="comment-react-btn"><Icon name="smile" size={14} /> {t('reactToMessage')}</span>}
               </button>
             </span>
-            <button type="button" className="link-btn muted" onClick={onReply}>{t('reply')}</button>
-            {c.author_id === me.id && <button type="button" className="link-btn muted" onClick={onEdit}>{t('edit')}</button>}
+            <button type="button" className="link-btn muted" style={{ minHeight: 44 }} onClick={onReply}>{t('reply')}</button>
+            {c.author_id === me.id && <button type="button" className="link-btn muted" style={{ minHeight: 44 }} onClick={onEdit}>{t('edit')}</button>}
             {reactions.length > 0 && (
               <span className="comment-react-sum" title={top.map((k) => reactionLabel(t, k)).join(', ')}>
                 {top.map((k) => <Emoji key={k} e={reactionEmoji(k)} />)} {reactions.length}

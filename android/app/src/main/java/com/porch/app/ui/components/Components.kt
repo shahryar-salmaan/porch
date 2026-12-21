@@ -1,5 +1,7 @@
 package com.porch.app.ui.components
 
+import androidx.compose.foundation.rememberScrollState
+import androidx.compose.foundation.verticalScroll
 import androidx.compose.runtime.remember
 import androidx.compose.foundation.layout.PaddingValues
 import androidx.compose.foundation.shape.RoundedCornerShape
@@ -284,7 +286,7 @@ fun ConfirmDialog(
     AlertDialog(
         onDismissRequest = onDismiss,
         title = { Text(title) },
-        text = { Text(text) },
+        text = { Text(text, modifier = Modifier.verticalScroll(rememberScrollState())) },
         confirmButton = {
             Button(
                 onClick = { onConfirm(); onDismiss() },

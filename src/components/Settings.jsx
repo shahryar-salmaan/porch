@@ -260,7 +260,7 @@ function BrowserNotifyToggle() {
           if (e.target.checked && !ok) toast(t('np_browser_blocked'));
         }}
       />
-      <span><strong>{t('np_browser')}</strong><span className="muted small"> · {t('np_browser_hint')}</span></span>
+      <span><strong>{t('np_browser')}</strong><span className="muted small" style={{ display: 'block', marginTop: 4, lineHeight: 1.4 }}>{t('np_browser_hint')}</span></span>
     </label>
   );
 }
@@ -292,7 +292,15 @@ function NotificationPrefsSection() {
   if (!prefs || prefs.profile_id !== me.id) return (
     <section className="card form" role="status" aria-label={t('loading')} aria-busy="true">
       <h3>{t('set_notifications')}</h3>
-      {Array.from({ length: 5 }, (_, i) => <div key={i} aria-hidden="true" style={{ height: 18, width: i % 2 ? '65%' : '85%', borderRadius: 6, background: 'currentColor', opacity: 0.09, margin: '8px 0' }} />)}
+      <div aria-hidden="true" style={{ display: 'grid', gap: 8 }}>
+        <div style={{ height: 12, width: '85%', borderRadius: 6, background: 'currentColor', opacity: 0.09 }} />
+        {Array.from({ length: PREFS.length + 2 }, (_, i) => (
+          <div key={i} style={{ display: 'flex', alignItems: 'center', gap: 12, minHeight: 44 }}>
+            <div style={{ width: 36, height: 20, flexShrink: 0, borderRadius: 12, background: 'currentColor', opacity: 0.09 }} />
+            <div style={{ height: 12, width: i % 2 ? '55%' : '72%', borderRadius: 6, background: 'currentColor', opacity: 0.09 }} />
+          </div>
+        ))}
+      </div>
     </section>
   );
   return (
@@ -302,7 +310,7 @@ function NotificationPrefsSection() {
       <BrowserNotifyToggle />
       <label className="toggle">
         <input type="checkbox" checked={prefs.push_enabled} onChange={(e) => change('push_enabled', e.target.checked)} />
-        <span><strong>{t('np_push')}</strong><span className="muted small"> · {t('np_push_hint')}</span></span>
+        <span><strong>{t('np_push')}</strong><span className="muted small" style={{ display: 'block', marginTop: 4, lineHeight: 1.4 }}>{t('np_push_hint')}</span></span>
       </label>
       {PREFS.map(([key, label]) => (
         <label key={key} className="toggle">
@@ -336,11 +344,11 @@ function ActivitySection() {
       <p className="small muted">{t('act_help')}</p>
       <label className="toggle">
         <input type="checkbox" checked={me.share_app_activity} onChange={(e) => change({ share_app_activity: e.target.checked })} />
-        <span><strong>{t('shareApp')}</strong><span className="muted small"> · {t('act_android_hint')}</span></span>
+        <span><strong>{t('shareApp')}</strong><span className="muted small" style={{ display: 'block', marginTop: 4, lineHeight: 1.4 }}>{t('act_android_hint')}</span></span>
       </label>
       <label className="toggle">
         <input type="checkbox" checked={me.share_web_activity} onChange={(e) => change({ share_web_activity: e.target.checked })} />
-        <span><strong>{t('shareWeb')}</strong><span className="muted small"> · {t('shareWebHint')}</span></span>
+        <span><strong>{t('shareWeb')}</strong><span className="muted small" style={{ display: 'block', marginTop: 4, lineHeight: 1.4 }}>{t('shareWebHint')}</span></span>
       </label>
       <div className="row">
         <button type="button" className="btn small" onClick={clear}>{t('act_clear')}</button>
@@ -396,7 +404,7 @@ function Privacy() {
           />
           <span>
             <strong>{t('privateProfile')}</strong>
-            <span className="muted small"> · {t('privateProfileHint')}</span>
+            <span className="muted small" style={{ display: 'block', marginTop: 4, lineHeight: 1.4 }}>{t('privateProfileHint')}</span>
           </span>
         </label>
       )}
@@ -424,7 +432,7 @@ function Privacy() {
         />
         <span>
           <strong>{t('reviewTags')}</strong>
-          <span className="muted small"> · {t('reviewTagsHint')}</span>
+          <span className="muted small" style={{ display: 'block', marginTop: 4, lineHeight: 1.4 }}>{t('reviewTagsHint')}</span>
         </span>
       </label>
 
@@ -437,7 +445,7 @@ function Privacy() {
         />
         <span>
           <strong>{t('shareTags')}</strong>
-          <span className="muted small"> · {t('shareTagsHint')}</span>
+          <span className="muted small" style={{ display: 'block', marginTop: 4, lineHeight: 1.4 }}>{t('shareTagsHint')}</span>
         </span>
       </label>
 

@@ -1051,11 +1051,11 @@ private fun CommentRow(
             }
             RichText(c.body, onMention = onOpenProfile, style = MaterialTheme.typography.bodyMedium)
             val action = MaterialTheme.typography.labelMedium.copy(fontWeight = FontWeight.SemiBold)
-            if (c.failed) Row(Modifier.padding(top = 4.dp), horizontalArrangement = Arrangement.spacedBy(Space.lg), verticalAlignment = Alignment.CenterVertically) {
+            if (c.failed) Row(Modifier.padding(top = 4.dp), horizontalArrangement = Arrangement.spacedBy(4.dp), verticalAlignment = Alignment.CenterVertically) {
                 Icon(Icons.Outlined.ErrorOutline, null, Modifier.size(15.dp), tint = MaterialTheme.colorScheme.error)
-                Text("Couldn't post", style = action, color = MaterialTheme.colorScheme.error, modifier = Modifier.offset(x = (-12).dp))
-                Text("Retry", style = action, color = MaterialTheme.colorScheme.primary, modifier = Modifier.clickable(onClick = onRetry))
-                Text("Remove", style = action, color = grey, modifier = Modifier.clickable(onClick = onDiscard))
+                Text("Couldn't post", style = action, color = MaterialTheme.colorScheme.error, modifier = Modifier.weight(1f))
+                Text("Retry", style = action, color = MaterialTheme.colorScheme.primary, modifier = Modifier.clickable(onClick = onRetry).padding(horizontal = 6.dp, vertical = 12.dp))
+                Text("Remove", style = action, color = grey, modifier = Modifier.clickable(onClick = onDiscard).padding(horizontal = 6.dp, vertical = 12.dp))
             } else if (!c.pending) Row(Modifier.padding(top = 4.dp), horizontalArrangement = Arrangement.spacedBy(Space.lg), verticalAlignment = Alignment.CenterVertically) {
                 // React: tap for your quick reaction (tap again to take it back), hold to pick another.
                 val mineR = reactions.firstOrNull { it.profileId == meId }?.emoji
@@ -1071,7 +1071,7 @@ private fun CommentRow(
                             onLongClick = { picking = true },
                             onClickLabel = if (mineR == null) "React with ${com.porch.app.data.reactionName(quick)}" else "Remove reaction",
                             onLongClickLabel = "Pick a reaction",
-                        ),
+                        ).padding(vertical = 10.dp),
                         verticalAlignment = Alignment.CenterVertically,
                     ) {
                         if (mineR == null) {
@@ -1108,10 +1108,10 @@ private fun CommentRow(
                         onDismiss = { allEmojis = false },
                     )
                 }
-                c.author?.username?.let { u -> Text("Reply", style = action, color = grey, modifier = Modifier.clickable { onReply(u) }) }
-                if (canEdit) Text("Edit", style = action, color = grey, modifier = Modifier.clickable(onClick = onEdit))
-                if (canReport) Text("Report", style = action, color = grey, modifier = Modifier.clickable(onClick = onReport))
-                if (canDelete) Text("Delete", style = action, color = MaterialTheme.colorScheme.error, modifier = Modifier.clickable(onClick = onDelete))
+                c.author?.username?.let { u -> Text("Reply", style = action, color = grey, modifier = Modifier.clickable { onReply(u) }.padding(vertical = 10.dp)) }
+                if (canEdit) Text("Edit", style = action, color = grey, modifier = Modifier.clickable(onClick = onEdit).padding(vertical = 10.dp))
+                if (canReport) Text("Report", style = action, color = grey, modifier = Modifier.clickable(onClick = onReport).padding(vertical = 10.dp))
+                if (canDelete) Text("Delete", style = action, color = MaterialTheme.colorScheme.error, modifier = Modifier.clickable(onClick = onDelete).padding(vertical = 10.dp))
                 if (reactions.isNotEmpty()) {
                     // The top reactions and how many, at the end of the row like Facebook.
                     val top = reactions.groupingBy { it.emoji }.eachCount().entries.sortedByDescending { it.value }.take(3)

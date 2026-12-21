@@ -351,14 +351,18 @@ fun MessageBubble(
         ) {
             Icon(Icons.Outlined.ErrorOutline, null, Modifier.size(14.dp), tint = MaterialTheme.colorScheme.error)
             Text(" Not sent", style = MaterialTheme.typography.labelSmall, color = MaterialTheme.colorScheme.error)
-            Text("   Retry", style = MaterialTheme.typography.labelSmall.copy(fontWeight = androidx.compose.ui.text.font.FontWeight.Bold),
-                color = MaterialTheme.colorScheme.primary, modifier = Modifier.clickable(onClick = onRetry).padding(vertical = 4.dp))
-            Text("   Delete", style = MaterialTheme.typography.labelSmall, color = MaterialTheme.colorScheme.onSurfaceVariant,
-                modifier = Modifier.clickable(onClick = onDiscard).padding(vertical = 4.dp))
+            Text("Retry", style = MaterialTheme.typography.labelSmall.copy(fontWeight = androidx.compose.ui.text.font.FontWeight.Bold),
+                color = MaterialTheme.colorScheme.primary, modifier = Modifier.clickable(onClick = onRetry).padding(horizontal = 8.dp, vertical = 12.dp))
+            Text("Delete", style = MaterialTheme.typography.labelSmall, color = MaterialTheme.colorScheme.onSurfaceVariant,
+                modifier = Modifier.clickable(onClick = onDiscard).padding(horizontal = 8.dp, vertical = 12.dp))
         }
         val extra = listOfNotNull(
-            if (m.sending) "Sending…" else null,
-            if (m.waiting) "Waiting for internet · sends by itself" else null,
+            when {
+                m.failed -> null // The failure row already explains the status.
+                m.waiting -> "Waiting for internet · sends by itself"
+                m.sending -> "Sending…"
+                else -> null
+            },
             if (showTime) chatTimeLabel(m.createdAt) else null,
             if (m.editedAt != null && !deleted) "Edited" else null,
             footer,
@@ -435,8 +439,8 @@ private fun QuotedLine(q: Message, name: String?, mine: Boolean) {
     }
     Row(Modifier.padding(bottom = 2.dp).height(IntrinsicSize.Min).alpha(0.85f), horizontalArrangement = Arrangement.spacedBy(6.dp)) {
         if (!mine) Box(Modifier.width(3.dp).fillMaxHeight().background(MaterialTheme.colorScheme.outline, RoundedCornerShape(2.dp)))
-        Column(horizontalAlignment = if (mine) Alignment.End else Alignment.Start) {
-            Text("Replied to ${name ?: "a message"}", style = MaterialTheme.typography.labelSmall, color = MaterialTheme.colorScheme.onSurfaceVariant)
+        Column(Modifier.weight(1f, fill = false), horizontalAlignment = if (mine) Alignment.End else Alignment.Start) {
+            Text("Replied to ${name ?: "a message"}", style = MaterialTheme.typography.labelSmall, color = MaterialTheme.colorScheme.onSurfaceVariant, maxLines = 2, overflow = TextOverflow.Ellipsis)
             Surface(color = MaterialTheme.colorScheme.surfaceContainer, shape = RoundedCornerShape(14.dp)) {
                 Text(text, maxLines = 2, overflow = TextOverflow.Ellipsis, style = MaterialTheme.typography.bodySmall,
                     color = MaterialTheme.colorScheme.onSurfaceVariant, modifier = Modifier.padding(horizontal = 10.dp, vertical = 6.dp))
@@ -454,7 +458,8 @@ private fun ReactionChip(list: List<MessageReaction>, onClick: () -> Unit) {
             .background(MaterialTheme.colorScheme.background, RoundedCornerShape(50)).padding(2.dp)
             .clip(RoundedCornerShape(50))
             .background(MaterialTheme.colorScheme.surfaceContainerHighest)
-            .clickable(onClick = onClick)
+            .clickable(onClickLabel = "View message reactions", role = androidx.compose.ui.semantics.Role.Button, onClick = onClick)
+            .semantics { contentDescription = if (list.size == 1) "1 reaction" else "${list.size} reactions" }
             .padding(horizontal = 6.dp, vertical = 2.dp),
         verticalAlignment = Alignment.CenterVertically,
     ) {

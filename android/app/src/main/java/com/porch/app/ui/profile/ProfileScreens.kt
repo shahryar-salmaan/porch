@@ -215,7 +215,7 @@ internal fun ProfileHeader(
                                 "game" -> "Playing ${activity.appName}"
                                 else -> "Using ${activity.appName}"
                             },
-                            maxLines = 1, overflow = TextOverflow.Ellipsis,
+                            maxLines = 2, overflow = TextOverflow.Ellipsis,
                         )
                     },
                     modifier = Modifier.padding(top = Space.sm),
@@ -548,8 +548,8 @@ fun MeScreen(
                 me.profiles.forEach { pr ->
                     ListItem(
                         leadingContent = { Avatar(pr.avatarUrl, pr.displayName, 40.dp) },
-                        headlineContent = { Text(pr.displayName) },
-                        supportingContent = { Text("@${pr.username}" + if (pr.isPage) " · Page" else "") },
+                        headlineContent = { Text(pr.displayName, maxLines = 2, overflow = TextOverflow.Ellipsis) },
+                        supportingContent = { Text("@${pr.username}" + if (pr.isPage) " · Page" else "", maxLines = 2, overflow = TextOverflow.Ellipsis) },
                         trailingContent = { RadioButton(pr.id == me.id, null) },
                         modifier = Modifier.clickable { switching = false; if (pr.id != me.id) AppState.switchProfile(pr.id) },
                     )

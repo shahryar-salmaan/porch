@@ -52,6 +52,7 @@ import androidx.compose.ui.draw.alpha
 import androidx.compose.ui.draw.scale
 import androidx.compose.ui.graphics.vector.ImageVector
 import androidx.compose.ui.semantics.Role
+import androidx.compose.ui.semantics.clearAndSetSemantics
 import androidx.compose.ui.semantics.contentDescription
 import androidx.compose.ui.semantics.selected
 import androidx.compose.ui.semantics.semantics
@@ -162,7 +163,7 @@ fun PorchTabBar(tabs: List<NavTab>, selected: Any?, onSelect: (NavTab) -> Unit, 
                                 tint = if (isOn) MaterialTheme.colorScheme.onBackground else MaterialTheme.colorScheme.onSurfaceVariant,
                             )
                         }
-                        if (t.badge > 0) CountBadge(t.badge, Modifier.align(Alignment.TopEnd).offset(x = 9.dp, y = (-5).dp))
+                        if (t.badge > 0) CountBadge(t.badge, Modifier.align(Alignment.TopEnd).offset(x = 9.dp, y = (-5).dp).clearAndSetSemantics { })
                     }
                 }
             }
@@ -275,10 +276,14 @@ fun SearchField(
                 }
                 androidx.compose.animation.AnimatedVisibility(value.isNotEmpty(), enter = fadeIn() + scaleIn(), exit = fadeOut() + scaleOut()) {
                     Box(
-                        Modifier.size(20.dp).clip(CircleShape).background(MaterialTheme.colorScheme.onSurfaceVariant)
-                            .clickable { onValueChange("") }.semantics { contentDescription = "Clear" },
+                        Modifier.size(40.dp).clip(CircleShape)
+                            .clickable(role = Role.Button) { onValueChange("") }.semantics { contentDescription = "Clear search" },
                         contentAlignment = Alignment.Center,
-                    ) { Icon(androidx.compose.material.icons.Icons.Filled.Close, null, Modifier.size(14.dp), tint = MaterialTheme.colorScheme.surfaceContainerHigh) }
+                    ) {
+                        Box(Modifier.size(20.dp).background(MaterialTheme.colorScheme.onSurfaceVariant, CircleShape), contentAlignment = Alignment.Center) {
+                            Icon(androidx.compose.material.icons.Icons.Filled.Close, null, Modifier.size(14.dp), tint = MaterialTheme.colorScheme.surfaceContainerHigh)
+                        }
+                    }
                 }
             }
         },

@@ -157,7 +157,13 @@ fun PhotoViewer(url: String, onDismiss: () -> Unit, footer: (@Composable () -> U
                 modifier = Modifier.align(Alignment.TopEnd).safeDrawingPadding().padding(8.dp),
                 colors = androidx.compose.material3.IconButtonDefaults.iconButtonColors(containerColor = Color.Black.copy(alpha = 0.45f), contentColor = Color.White),
             ) {
-                Icon(androidx.compose.material.icons.Icons.Outlined.FileDownload, "Save photo", tint = Color.White)
+                if (saving) {
+                    androidx.compose.material3.CircularProgressIndicator(
+                        modifier = Modifier.size(20.dp), color = Color.White, strokeWidth = 2.dp,
+                    )
+                } else {
+                    Icon(androidx.compose.material.icons.Icons.Outlined.FileDownload, "Save photo", tint = Color.White)
+                }
             }
             // e.g. a post's love button, on a soft dark fade at the bottom
             if (footer != null && scale == 1f) Box(

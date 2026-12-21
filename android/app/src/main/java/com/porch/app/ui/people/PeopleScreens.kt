@@ -231,7 +231,7 @@ private fun SearchRow(r: SearchResult, onClick: () -> Unit) {
         },
         headlineContent = {
             Row(verticalAlignment = Alignment.CenterVertically) {
-                Text(r.title, maxLines = 1, overflow = TextOverflow.Ellipsis, modifier = Modifier.weight(1f, fill = false))
+                Text(r.title, maxLines = 2, overflow = TextOverflow.Ellipsis, modifier = Modifier.weight(1f, fill = false))
                 NameBadges(r.verified, r.extra?.get("is_bot")?.jsonPrimitive?.booleanOrNull == true)
             }
         },
@@ -242,7 +242,7 @@ private fun SearchRow(r: SearchResult, onClick: () -> Unit) {
                 "page" -> listOfNotNull(r.subtitle, r.extraText("category")?.takeIf { it.isNotBlank() }).joinToString(" · ")
                 else -> listOfNotNull(r.subtitle, r.body?.takeIf { it.isNotBlank() }).joinToString(" · ")
             }
-            Text(text, maxLines = 2, overflow = TextOverflow.Ellipsis)
+            if (text.isNotBlank()) Text(text, maxLines = 2, overflow = TextOverflow.Ellipsis)
         },
     )
 }
@@ -367,13 +367,13 @@ private fun SuggestionList(
                 Column(Modifier.weight(1f)) {
                     NameLine(s.displayName, s.verified, false, style = MaterialTheme.typography.titleSmall.copy(fontSize = 16.sp))
                     Text(suggestionReason(s) ?: "@${s.username}", style = MaterialTheme.typography.bodySmall,
-                        color = MaterialTheme.colorScheme.onSurfaceVariant, maxLines = 1, overflow = TextOverflow.Ellipsis)
+                        color = MaterialTheme.colorScheme.onSurfaceVariant, maxLines = 2, overflow = TextOverflow.Ellipsis)
                     Spacer(Modifier.height(Space.sm))
                     if (sent[s.id] != null) com.porch.app.ui.components.ProfileButton(if (sent[s.id] == "requested") "Requested" else "Following", {}, Modifier.fillMaxWidth(), enabled = false)
                     else com.porch.app.ui.components.ProfileButton("Follow", { onAdd(s) }, Modifier.fillMaxWidth(), primary = true, enabled = busy[s.id] != true)
                 }
                 IconButton(onClick = { onHide(s) }) {
-                    Icon(Icons.Filled.Close, "Remove suggestion", tint = MaterialTheme.colorScheme.onSurfaceVariant)
+                    Icon(Icons.Filled.Close, "Remove ${s.displayName} from suggestions", tint = MaterialTheme.colorScheme.onSurfaceVariant)
                 }
             }
         }
@@ -550,7 +550,7 @@ fun NotificationItem(n: NotificationRow, modifier: Modifier, onClick: () -> Unit
         verticalAlignment = Alignment.Top,
     ) {
         Box {
-            Box(Modifier.clip(CircleShape).clickable(onClick = onOpenActor)) { Avatar(n.actor?.avatarUrl, actorName, 48.dp) }
+            Box(Modifier.clip(CircleShape).then(if (n.actor != null) Modifier.clickable(onClickLabel = "Open profile of $actorName", onClick = onOpenActor) else Modifier)) { Avatar(n.actor?.avatarUrl, actorName, 48.dp) }
             Box(
                 Modifier.align(Alignment.BottomEnd).offset(x = 4.dp, y = 4.dp).size(22.dp)
                     .background(MaterialTheme.colorScheme.background, CircleShape).padding(2.dp)
