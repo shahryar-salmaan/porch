@@ -199,13 +199,22 @@ class PostListModel(
         refresh()
     }
 
+    // Keep the ranking we checked so tapping the pill cannot fetch a different page.
+    fun showPage(page: List<FeedPost>) {
+        posts.clear()
+        posts.addAll(page)
+        endReached = page.size < 20
+        error = null
+        loadExtras(page)
+    }
+
     fun refresh(pull: Boolean = false) {
         if (loading) return
         loading = true; refreshing = pull
         viewModelScope.launch {
             attempt { load(null) }
                 .onSuccess {
-                    posts.clear(); posts.addAll(it); endReached = it.size < 20; error = null; loadExtras(it)
+                    showPage(it)
                     val me = AppState.me?.id
                     val app = com.porch.app.data.OfflineStore.app
                     if (offlineKey != null && me != null && app != null) viewModelScope.launch(kotlinx.coroutines.Dispatchers.IO) {
@@ -344,16 +353,31 @@ fun FeedScreen(onOpenProfile: (String) -> Unit, onOpenPost: (Long) -> Unit, onCo
     val version by AppState.version.collectAsState()
     val states = tabs.map { rememberLazyListState() }
     val listState = states[tab]
-    var newPosts by remember { mutableStateOf(false) }
+    var pending by remember(model) { mutableStateOf<List<FeedPost>?>(null) }
+    var checked by remember(model) { mutableStateOf(AppState.newPosts.value) }
     val fresh by AppState.newPosts.collectAsState()
     LaunchedEffect(version) {
         // New activity: refresh quietly if the person is looking at the top.
         if (version > 0 && listState.firstVisibleItemIndex == 0) model.refresh()
     }
     // Someone posted while you're further down: offer a pill instead of moving things under your finger.
-    LaunchedEffect(fresh) { if (fresh > 0 && listState.firstVisibleItemIndex > 0) newPosts = true }
+    LaunchedEffect(model, fresh) {
+        if (fresh == checked) return@LaunchedEffect
+        checked = fresh
+        if (model.loading || listState.firstVisibleItemIndex == 0 || model.posts.any { it.id == fresh }) return@LaunchedEffect
+        attempt { Repo.feed(tabs[tab].first) }.onSuccess { page ->
+            if (listState.firstVisibleItemIndex > 0 && page.any { it.id == fresh }) pending = page
+        }
+    }
+    val newPosts = pending != null && !model.loading && model.posts.none { it.id == checked } &&
+        pending?.any { it.id == checked } == true
     val atTop by remember(listState) { derivedStateOf { listState.firstVisibleItemIndex == 0 } }
-    LaunchedEffect(atTop) { if (atTop && newPosts) { newPosts = false; model.refresh() } }
+    LaunchedEffect(atTop, model, newPosts) {
+        if (atTop) {
+            if (newPosts) pending?.let(model::showPage)
+            pending = null
+        }
+    }
     val me = AppState.me
     val scope = rememberCoroutineScope()
     // The top bar hides while you scroll down and comes back as soon as you scroll up.

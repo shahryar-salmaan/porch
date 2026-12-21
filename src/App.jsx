@@ -185,7 +185,7 @@ function SignedIn({ accountId }) {
       .from('notifications')
       .select('id', { count: 'exact', head: true })
       .eq('user_id', myId)
-      .eq('read', false);
+      .is('chat_id', null).eq('read', false);
     setUnread(count || 0);
   }, [myId]);
 

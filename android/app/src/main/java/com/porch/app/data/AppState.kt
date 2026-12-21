@@ -71,7 +71,7 @@ object AppState {
     val notificationVersion: StateFlow<Int> = _notificationVersion.asStateFlow()
     internal val notificationCache = NotificationCache()
     /** Goes up only when someone writes a new post (for the feed's "New posts" pill). */
-    val newPosts = MutableStateFlow(0)
+    val newPosts = MutableStateFlow(0L)
     /** profile id -> status ("online", "away", "dnd", "playing") for people active in the last minute. */
     val activeNow = MutableStateFlow<Map<String, String>>(emptyMap())
     private val _chatVersion = MutableStateFlow(0)
@@ -301,7 +301,7 @@ object AppState {
             // quiet moment instead could hold a new message back while a chat stays busy.)
             general.conflate().onEach { bump(); refreshCounters(); delay(500) }.launchIn(this)
             channel.postgresChangeFlow<PostgresAction.Insert>(schema = "public") { table = "posts" }
-                .debounce(800).onEach { newPosts.value++ }.launchIn(this)
+                .debounce(1500).onEach { insert -> insert.record["id"]?.toString()?.toLongOrNull()?.let { newPosts.value = it } }.launchIn(this)
             chats.conflate().onEach { bumpChats(); refreshCounters(); delay(250) }.launchIn(this)
             runCatching { channel.subscribe() }.onFailure { Log.w("Porch", "live updates unavailable", it) }
         }

@@ -1168,7 +1168,7 @@ fun ChatScreen(
                                     style = MaterialTheme.typography.labelMedium.copy(fontWeight = FontWeight.SemiBold),
                                 )
                                 val body = (editing ?: r)?.let { it.body.ifBlank { if (it.audioUrl != null) "Voice message" else "Photo" } }.orEmpty()
-                                Text(body, maxLines = 2, overflow = TextOverflow.Ellipsis, style = MaterialTheme.typography.bodySmall,
+                                com.porch.app.ui.components.EmojiText(body, maxLines = 2, style = MaterialTheme.typography.bodySmall,
                                     color = MaterialTheme.colorScheme.onSurfaceVariant)
                             }
                             IconButton(onClick = { replyTo = null; if (editing != null) { editing = null; text = TextFieldValue("") } }) { Icon(Icons.Filled.Close, if (editing != null) "Cancel editing" else "Cancel reply") }

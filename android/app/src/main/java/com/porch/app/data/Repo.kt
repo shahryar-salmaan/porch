@@ -751,7 +751,7 @@ object Repo {
     suspend fun notifications(me: String): List<NotificationRow> {
         val base = "id, kind, read, created_at, post_id, chat_id, actor:profiles!notifications_actor_id_fkey($MINI), post:posts!notifications_post_id_fkey(body, image_url)"
         suspend fun load(cols: String) = db.from("notifications").select(Columns.raw(cols)) {
-            filter { eq("user_id", me) }
+            filter { eq("user_id", me); exact("chat_id", null) }
             order("created_at", Order.DESCENDING)
             limit(100)
         }.decodeList<NotificationRow>()
@@ -780,12 +780,12 @@ object Repo {
 
     suspend fun unreadNotificationCount(me: String): Int =
         db.from("notifications").select(Columns.raw("id")) {
-            filter { eq("user_id", me); eq("read", false) }
+            filter { eq("user_id", me); eq("read", false); exact("chat_id", null) }
             limit(100)
         }.decodeList<JsonObject>().size
 
     suspend fun markNotificationsRead(me: String) {
-        db.from("notifications").update(buildJsonObject { put("read", true) }) { filter { eq("user_id", me); eq("read", false) } }
+        db.from("notifications").update(buildJsonObject { put("read", true) }) { filter { eq("user_id", me); eq("read", false); exact("chat_id", null) } }
     }
 
     suspend fun deleteNotification(id: Long) {
@@ -793,7 +793,7 @@ object Repo {
     }
 
     suspend fun clearNotifications(me: String) {
-        db.from("notifications").delete { filter { eq("user_id", me) } }
+        db.from("notifications").delete { filter { eq("user_id", me); exact("chat_id", null) } }
     }
 
     suspend fun notificationPrefs(me: String): NotificationPrefs =
