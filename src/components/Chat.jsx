@@ -927,6 +927,7 @@ function Message({ m: msg, fromMe, sender, showSender, showAvatar, first, last, 
             </span>
           </div>
         )}
+        <div className="msg-bubble-anchor">
         <div
           ref={bubbleRef}
           className={`bubble ${deleted ? 'deleted' : ''} ${!deleted && !replied && !m.image_url && bigEmoji(m.body) ? `emoji-only e${bigEmoji(m.body)}` : ''} ${!m.body && m.image_url && !replied ? 'photo-only' : ''} ${!deleted && !replied && sharedPostId(m.body) ? 'post-only' : ''}`}
@@ -946,8 +947,8 @@ function Message({ m: msg, fromMe, sender, showSender, showAvatar, first, last, 
             }
             if (!actions) openActions();
           }}
-          onClick={() => { if (Date.now() - lastGesture.current < 400) return; if (!deleted) setShowTime((v) => !v); }}
-          onDoubleClick={(e) => { if (!usable) return; e.preventDefault(); onReact(reactSet[0].kind); }}
+          onClick={(e) => { if (Date.now() - lastGesture.current < 400 || e.detail > 1) return; if (!deleted) setShowTime((v) => !v); }}
+          onDoubleClick={(e) => { if (!usable) return; e.preventDefault(); setShowTime(false); onReact(reactSet[0].kind); }}
         >
           {replied && (
             <div className="quote">
@@ -979,6 +980,16 @@ function Message({ m: msg, fromMe, sender, showSender, showAvatar, first, last, 
             </button>
           </span>
         )}
+        </div>
+        {!deleted && Object.keys(groups).length > 0 && (
+          <div className="msg-reacts">
+            {Object.entries(groups).map(([e, names]) => (
+              <button key={e} className={myReact === e ? 'mine' : ''} title={names.filter(Boolean).join(', ')} onClick={() => onReact(e)}>
+                <Emoji e={reactionEmoji(e)} />{names.length > 1 ? ` ${names.length}` : ''}
+              </button>
+            ))}
+          </div>
+        )}
         {showTime && !deleted && <span className="msg-time-out">{time}</span>}
         {actions && (
           <MessageActions
@@ -1001,15 +1012,7 @@ function Message({ m: msg, fromMe, sender, showSender, showAvatar, first, last, 
             <button type="button" className="link-btn muted" onClick={onDiscard}>{t('delete')}</button>
           </span>
         )}
-        {!deleted && Object.keys(groups).length > 0 && (
-          <div className="msg-reacts">
-            {Object.entries(groups).map(([e, names]) => (
-              <button key={e} className={myReact === e ? 'mine' : ''} title={names.filter(Boolean).join(', ')} onClick={() => onReact(e)}>
-                <Emoji e={reactionEmoji(e)} />{names.length > 1 ? ` ${names.length}` : ''}
-              </button>
-            ))}
-          </div>
-        )}
+
       </div>
     </div>
   );
