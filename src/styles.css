@@ -760,7 +760,9 @@ select.audience { appearance: none; -webkit-appearance: none; font: inherit; fon
 .msg-quick-pick button { border: 0; background: transparent; font-size: 22px; padding: 2px 5px; border-radius: 999px; cursor: pointer; transition: transform .12s; }
 .msg-quick-pick button:hover { transform: scale(1.3); }
 .msg-quick-pick button.on { background: var(--line); }
-.msg-reacts { display: flex; gap: 4px; margin-top: -6px; position: relative; z-index: 1; }
+.msg-reacts { display: flex; flex-wrap: wrap; gap: 4px; margin: -5px 6px 0; position: relative; z-index: 1; align-self: flex-start; }
+.msg-bubble-anchor { position: relative; min-width: 0; max-width: 100%; }
+.msg-row.mine .msg-reacts { align-self: flex-end; }
 .msg-row.mine .msg-reacts { justify-content: flex-end; }
 .msg-reacts button { border: 1px solid var(--line); background: var(--card); color: var(--ink); border-radius: 999px; padding: 1px 7px; font: inherit; font-size: 13px; cursor: pointer; }
 .msg-reacts button.mine { border-color: var(--ink); }
