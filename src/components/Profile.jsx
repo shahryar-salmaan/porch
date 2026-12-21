@@ -6,7 +6,7 @@ import { Icon } from './Icons.jsx';
 import { supabase } from '../supabase.js';
 import { useApp } from '../lib/live.js';
 import { useT } from '../lib/i18n.jsx';
-import { fetchBadges, uploadPhoto, friendlyError } from '../lib/util.js';
+import { fetchBadges, loadBadgeCatalog, uploadPhoto, friendlyError } from '../lib/util.js';
 import { relationTo, removeFriendship } from '../lib/friends.js';
 import { Avatar, BadgeList, NameBadges, StatusLine, avatarColor } from './Bits.jsx';
 import { PostList } from './Feed.jsx';
@@ -19,6 +19,39 @@ import { BadgeTools, NoticeTool, ReachTool, RestrictTools } from './StaffTools.j
 
 // Profiles seen lately (this tab only, keyed by the profile in use): going back is instant.
 const profileMemory = new Map();
+
+function BadgeDisplay({ id, visible, reload }) {
+  const t = useT();
+  const [earned, setEarned] = useState(null);
+  const [busy, setBusy] = useState(false);
+  async function load() {
+    const [{ data, error }, catalog] = await Promise.all([
+      supabase.rpc('earned_badges', { p_profile: id }), loadBadgeCatalog(),
+    ]);
+    if (error) return showError(error);
+    setEarned((data || []).map(key => catalog[key]).filter(Boolean));
+  }
+  async function toggle(key, show) {
+    setBusy(true);
+    try {
+      const row = { profile_id: id, badge_key: key };
+      const table = supabase.from('hidden_badges');
+      const { error } = await (show ? table.delete().match(row) : table.insert(row));
+      if (error) return showError(error);
+      await reload();
+    } finally { setBusy(false); }
+  }
+  return (
+    <details onToggle={e => { if (e.currentTarget.open) load(); }}>
+      <summary className="small" style={{ cursor: 'pointer' }}>{t('displayBadges')}</summary>
+      {earned?.length === 0 && <p className="small muted">{t('noEarnedBadges')}</p>}
+      {earned?.map(b => <label key={b.key} className="row">
+        <input type="checkbox" checked={visible.includes(b.key)} disabled={busy}
+          onChange={e => toggle(b.key, e.target.checked)} /> {b.name}
+      </label>)}
+    </details>
+  );
+}
 
 function ProfileSkeleton() {
   return (
@@ -190,6 +223,7 @@ export default function Profile({ username }) {
           )}
           {!isMe && <MutualLine profileId={profile.id} />}
           <BadgeList badges={badges} />
+          {isMe && <BadgeDisplay key={me.id} id={me.id} visible={badges} reload={load} />}
           <p className="small muted joined-line"><Icon name="clock" size={15} /> {t('joined', { date: t.date(profile.created_at) })}</p>
 
           <div className="row wrap profile-actions">
@@ -515,6 +549,11 @@ function ProfileMenu({ profile, isMe, blocked, friends, onUnfriend, onBlock }) {
       <button className="btn icon-only" aria-label={t('moreOptions')} onClick={() => setOpen(!open)}><Icon name="more" size={20} /></button>
       {open && (
         <div className="menu">
+          <button onClick={async () => {
+            setOpen(false);
+            try { await navigator.clipboard.writeText(link); toast(t('linkCopied')); }
+            catch { window.prompt(t('dl_copyLink'), link); }
+          }}><Icon name="copy" size={18} /> {t('dl_copyLink')}</button>
           <button onClick={share}><Icon name="link" size={18} /> {t('shareProfile')}</button>
           {!isMe && friends && <button onClick={() => { setOpen(false); onUnfriend(); }}><Icon name="friends" size={18} /> {t('unfriend')}</button>}
           {!isMe && <button onClick={report}><Icon name="flag" size={18} /> {t('reportProfile')}</button>}
