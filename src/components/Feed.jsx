@@ -297,6 +297,8 @@ export function PostList({ authorId = null, friendsOnly = false, followingOnly =
   const [error, setError] = useState('');
   const [more, setMore] = useState(false);
   const [busy, setBusy] = useState(false);
+  const paging = useRef(false);
+  const moreButton = useRef(null);
   const tab = friendsOnly ? 'friends' : followingOnly ? 'following' : 'for_you';
   const ranked = tab === 'for_you' && !authorId && !postId && !communityId;
   const PAGE = 20;
@@ -385,28 +387,41 @@ export function PostList({ authorId = null, friendsOnly = false, followingOnly =
 
   function showNew() {
     setNewPosts(false);
-    window.scrollTo({ top: 0, behavior: 'smooth' });
+    window.scrollTo({ top: 0, behavior: window.matchMedia('(prefers-reduced-motion: reduce)').matches ? 'auto' : 'smooth' });
     load();
   }
 
   async function loadMore() {
+    if (paging.current || !items || !more) return;
+    paging.current = true;
     setBusy(true);
+    setError('');
     try {
       const own = items.filter((i) => !i.repostedBy);
       const next = await fetchPage(own.length, own[own.length - 1]?.at);
       const seen = new Set(items.map((i) => i.key));
       const add = next.filter((i) => !seen.has(i.key));
-      setItems([...items, ...add]);
-      setMore(next.length === PAGE);
+      setItems(old => old ? [...old, ...add.filter(i => !old.some(p => p.key === i.key))] : old);
+      setMore(next.length === PAGE && add.length > 0);
       loadExtras(add, true);
       const b = await fetchBadges(add.map((i) => i.post.author_id));
       setBadges((old) => ({ ...old, ...b }));
     } catch (err) {
       setError(friendlyError(err));
     } finally {
+      paging.current = false;
       setBusy(false);
     }
   }
+
+  useEffect(() => {
+    if (!more || busy || error || postId || !items?.length || !moreButton.current || typeof IntersectionObserver === 'undefined') return;
+    const observer = new IntersectionObserver(entries => {
+      if (entries.some(entry => entry.isIntersecting)) loadMore();
+    }, { rootMargin: '200px' });
+    observer.observe(moreButton.current);
+    return () => observer.disconnect();
+  }, [more, busy, error, postId, items, fetchPage]);
 
   if (error && !items) return (
     <section className="card center">
@@ -458,7 +473,8 @@ export function PostList({ authorId = null, friendsOnly = false, followingOnly =
           onFollowed={() => setCanFollow((old) => { const n = new Set(old); n.delete(i.post.author_id); return n; })}
         />
       ))}
-      {more && !postId && <button className="btn wide" disabled={busy} onClick={loadMore}>{busy ? t('loading') : t('loadMore')}</button>}
+      {error && <p className="error" role="alert">{error}</p>}
+      {more && !postId && <button ref={moreButton} className="btn wide" disabled={busy} onClick={loadMore}>{busy ? t('loading') : error ? t('tryAgain') : t('loadMore')}</button>}
     </>
   );
 }
