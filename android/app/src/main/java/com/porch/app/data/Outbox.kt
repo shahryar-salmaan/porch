@@ -11,9 +11,13 @@ import androidx.work.OneTimeWorkRequestBuilder
 import androidx.work.WorkManager
 import androidx.work.WorkerParameters
 import com.porch.app.PorchApp
+import kotlinx.coroutines.CancellationException
 import kotlinx.coroutines.CoroutineScope
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.SupervisorJob
+import kotlinx.coroutines.async
+import kotlinx.coroutines.awaitAll
+import kotlinx.coroutines.coroutineScope
 import kotlinx.coroutines.flow.MutableSharedFlow
 import kotlinx.coroutines.launch
 import kotlinx.coroutines.sync.Mutex
@@ -65,7 +69,8 @@ object Outbox {
     fun keyOf(id: Long): Long = keys[id] ?: id
 
     private val scope = CoroutineScope(SupervisorJob() + Dispatchers.IO)
-    private val lock = Mutex()
+    private val lanes = ChatSendLanes(maxInFlight = 2)
+    private val sessionLock = Mutex()
     private var loaded = false
     private val ctx get() = PorchApp.instance
     private val store get() = File(ctx.filesDir, "outbox/outbox.json")
@@ -119,12 +124,13 @@ object Outbox {
         load()
         items.add(p.copy(waiting = !Connectivity.online.value))
         persist()
-        flush()
+        scope.launch { flushChat(p.chatId) }
     }
 
     fun retry(id: Long) {
+        val chatId = items.firstOrNull { it.id == id }?.chatId ?: return
         update(id) { it.copy(failed = false, waiting = false) }
-        flush()
+        scope.launch { flushChat(chatId) }
     }
 
     fun discard(id: Long) {
@@ -144,24 +150,44 @@ object Outbox {
         scope.launch { flushNow() }
     }
 
-    /** Sends what it can, oldest first. Returns true when nothing is left waiting. */
-    suspend fun flushNow(): Boolean = lock.withLock {
-        load()
-        for (p in items.toList()) {
-            if (p.failed) continue
-            if (!Backend.ensureSession(waitMillis = 3000)) return@withLock false
-            val result = runCatching {
-                try { send(p) } catch (e: Exception) {
-                    if (e is kotlinx.coroutines.CancellationException) throw e
-                    val accepted = attempt { Repo.sentMessage(p.chatId, p.profileId, p.clientId) }.getOrNull()
-                    if (accepted != null) accepted
-                    else if ((e as? io.github.jan.supabase.postgrest.exception.PostgrestRestException)?.code == "23505" &&
-                        attempt { Repo.chatSendExpired(p.chatId, p.clientId) }.getOrDefault(false)) null
-                    else throw e
+    /** Sends oldest first within each chat. Unrelated chats can make progress independently. */
+    suspend fun flushNow(): Boolean = coroutineScope {
+        val chats = withContext(Dispatchers.Main) {
+            load()
+            items.filterNot { it.failed }.map { it.chatId }.distinct()
+        }
+        chats.map { chatId -> async { flushChat(chatId) } }.awaitAll()
+        withContext(Dispatchers.Main) { items.none { !it.failed } }
+    }
+
+    private suspend fun flushChat(chatId: String) = lanes.inChat(chatId) {
+        val pending = withContext(Dispatchers.Main) {
+            load()
+            items.filter { it.chatId == chatId && !it.failed }
+        }
+        for (p in pending) {
+            if (!sessionLock.withLock { Backend.ensureSession(waitMillis = 3000) }) return@inChat
+            val result = lanes.sendOne {
+                // Sign-out/discard can remove this item while it waits for a send slot.
+                val stillQueued = withContext(Dispatchers.Main) {
+                    items.any { it.clientId == p.clientId && !it.failed }
                 }
-            }
+                if (!stillQueued) return@sendOne null
+                runCatching {
+                    try { send(p) } catch (e: Exception) {
+                        if (e is CancellationException) throw e
+                        val accepted = attempt { Repo.sentMessage(p.chatId, p.profileId, p.clientId) }.getOrNull()
+                        if (accepted != null) accepted
+                        else if ((e as? io.github.jan.supabase.postgrest.exception.PostgrestRestException)?.code == "23505" &&
+                            attempt { Repo.chatSendExpired(p.chatId, p.clientId) }.getOrDefault(false)) null
+                        else throw e
+                    }
+                }
+            } ?: continue
+            result.exceptionOrNull()?.let { if (it is CancellationException) throw it }
             result.onSuccess { msg ->
-                withContext(Dispatchers.Main) {
+                val acceptedHere = withContext(Dispatchers.Main) {
+                    if (items.none { it.clientId == p.clientId }) return@withContext false
                     // Swap in the accepted message, unless its timer already ran out.
                     if (msg != null && !msg.isExpired()) {
                         keys[msg.id] = p.id
@@ -170,21 +196,21 @@ object Outbox {
                     }
                     items.removeAll { it.id == p.id }
                     persist()
+                    AppState.bumpChats()
+                    true
                 }
                 cleanup(p)
-                if (msg != null && !msg.isExpired()) sent.tryEmit(p.id to msg)
-                AppState.bumpChats()
+                if (acceptedHere && msg != null && !msg.isExpired()) sent.tryEmit(p.id to msg)
             }.onFailure { t ->
                 val offline = Errors.isOffline(t)
                 Log.i("Porch", "outbox: ${if (offline) "waiting for internet" else "refused"}: ${t.message}")
                 withContext(Dispatchers.Main) { update(p.id) { it.copy(waiting = offline, failed = !offline) } }
                 if (offline) {
                     scheduleWhenOnline()
-                    return@withLock false   // no point trying the rest right now
+                    return@inChat // Stop this conversation until connectivity returns.
                 }
             }
         }
-        items.none { !it.failed }
     }
 
     private suspend fun send(p: Pending): Message = when {
