@@ -17,6 +17,8 @@ import android.content.Intent
 import android.net.Uri
 import android.os.Build
 import android.provider.Settings
+import androidx.compose.foundation.selection.toggleable
+import androidx.compose.ui.semantics.Role
 import androidx.compose.foundation.clickable
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Column
@@ -226,8 +228,8 @@ private fun SwitchRow(title: String, text: String?, checked: Boolean, enabled: B
     ListItem(
         headlineContent = { Text(title) },
         supportingContent = text?.let { { Text(it) } },
-        trailingContent = { Switch(checked, onChange, enabled = enabled) },
-        modifier = Modifier.clickable(enabled = enabled) { onChange(!checked) },
+        trailingContent = { Switch(checked, onCheckedChange = null, enabled = enabled) },
+        modifier = Modifier.toggleable(value = checked, enabled = enabled, role = Role.Switch, onValueChange = onChange),
     )
 }
 
