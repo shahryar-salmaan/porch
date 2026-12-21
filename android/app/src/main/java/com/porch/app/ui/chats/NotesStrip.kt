@@ -1,6 +1,17 @@
 package com.porch.app.ui.chats
 
+import androidx.compose.foundation.background
 import androidx.compose.foundation.clickable
+import androidx.compose.foundation.layout.imePadding
+import androidx.compose.foundation.layout.size
+import androidx.compose.foundation.rememberScrollState
+import androidx.compose.foundation.verticalScroll
+import androidx.compose.material3.ExperimentalMaterial3Api
+import androidx.compose.material3.ModalBottomSheet
+import androidx.compose.material3.rememberModalBottomSheetState
+import androidx.compose.ui.graphics.Brush
+import androidx.compose.ui.graphics.Color
+import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.Column
@@ -179,6 +190,7 @@ private fun MyNoteDialog(me: Profile, note: Note?, onDone: () -> Unit) {
     )
 }
 
+@OptIn(ExperimentalMaterial3Api::class)
 @Composable
 private fun FriendNoteDialog(me: Profile, note: Note, onOpenChat: (String) -> Unit, onDismiss: () -> Unit) {
     val scope = rememberCoroutineScope()
@@ -196,26 +208,46 @@ private fun FriendNoteDialog(me: Profile, note: Note, onOpenChat: (String) -> Un
                 .onFailure { busy = false; AppState.toast(Errors.message(it)) }
         }
     }
-    AlertDialog(
-        onDismissRequest = onDismiss,
-        icon = { Avatar(p.avatarUrl, p.displayName, 52.dp) },
-        title = { Text(p.displayName, maxLines = 1, overflow = TextOverflow.Ellipsis) },
-        text = {
-            Column(horizontalAlignment = Alignment.CenterHorizontally) {
-                Text(note.body, style = MaterialTheme.typography.titleMedium, textAlign = TextAlign.Center)
-                androidx.compose.foundation.layout.Row {
-                    listOf("❤️", "😂", "😮", "👏", "🔥").forEach { emoji ->
-                        TextButton(enabled = !busy, onClick = { open(NoteReply.write(note.body, emoji)) }) { Text(emoji) }
-                    }
-                }
-                Spacer(Modifier.height(Space.md))
-                OutlinedTextField(reply, { reply = it.take(500) }, singleLine = true, placeholder = { Text("Reply to the note…") },
-                    modifier = Modifier.fillMaxWidth())
+    val sheet = rememberModalBottomSheetState(skipPartiallyExpanded = true)
+    ModalBottomSheet(onDismissRequest = { if (!busy) onDismiss() }, sheetState = sheet) {
+        Column(
+            Modifier.fillMaxWidth().imePadding().verticalScroll(rememberScrollState()).padding(horizontal = 16.dp, vertical = 8.dp),
+            horizontalAlignment = Alignment.CenterHorizontally,
+        ) {
+            Row(Modifier.fillMaxWidth(), verticalAlignment = Alignment.CenterVertically) {
+                Avatar(p.avatarUrl, p.displayName, 36.dp)
+                Spacer(Modifier.width(10.dp))
+                Text(p.displayName, modifier = Modifier.weight(1f), style = MaterialTheme.typography.titleMedium,
+                    fontWeight = FontWeight.Bold, maxLines = 1, overflow = TextOverflow.Ellipsis)
+                TextButton(enabled = !busy, onClick = { open(null) }) { Text("Message") }
             }
-        },
-        confirmButton = {
-            TextButton(enabled = !busy && reply.isNotBlank(), onClick = { open(NoteReply.write(note.body, reply)) }) { Text("Send") }
-        },
-        dismissButton = { TextButton(enabled = !busy, onClick = { open(null) }) { Text("Message") } },
-    )
+            Spacer(Modifier.height(16.dp))
+            Box(Modifier.fillMaxWidth(), contentAlignment = Alignment.Center) {
+                Box(Modifier.size(220.dp).background(Brush.radialGradient(listOf(MaterialTheme.colorScheme.primary.copy(alpha = 0.32f), Color.Transparent))))
+                Column(horizontalAlignment = Alignment.CenterHorizontally) {
+                    Surface(shape = RoundedCornerShape(20.dp), color = MaterialTheme.colorScheme.surfaceContainerHighest,
+                        modifier = Modifier.widthIn(max = 260.dp)) {
+                        Text(note.body, style = MaterialTheme.typography.titleMedium, textAlign = TextAlign.Center,
+                            modifier = Modifier.padding(horizontal = 18.dp, vertical = 12.dp))
+                    }
+                    Spacer(Modifier.height(10.dp))
+                    Avatar(p.avatarUrl, p.displayName, 100.dp)
+                }
+            }
+            Spacer(Modifier.height(12.dp))
+            LazyRow(Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.spacedBy(8.dp)) {
+                items(listOf("❤️", "😂", "😮", "👏", "🔥")) { emoji ->
+                    TextButton(enabled = !busy, onClick = { open(NoteReply.write(note.body, emoji)) },
+                        modifier = Modifier.size(52.dp)) { Text(emoji, fontSize = 26.sp) }
+                }
+            }
+            Row(Modifier.fillMaxWidth().padding(top = 8.dp, bottom = 12.dp), verticalAlignment = Alignment.CenterVertically) {
+                OutlinedTextField(reply, { reply = it.take(500) }, singleLine = true,
+                    enabled = !busy, shape = RoundedCornerShape(28.dp),
+                    placeholder = { Text("Reply to ${p.displayName.substringBefore(' ')}") },
+                    modifier = Modifier.weight(1f))
+                TextButton(enabled = !busy && reply.isNotBlank(), onClick = { open(NoteReply.write(note.body, reply)) }) { Text("Send") }
+            }
+        }
+    }
 }
