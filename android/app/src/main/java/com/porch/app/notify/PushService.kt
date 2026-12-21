@@ -15,6 +15,9 @@ import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.SupervisorJob
 import kotlinx.coroutines.launch
 import kotlinx.coroutines.tasks.await
+import kotlinx.serialization.json.contentOrNull
+import kotlinx.serialization.json.jsonObject
+import kotlinx.serialization.json.jsonPrimitive
 
 /**
  * Receives push messages from Firebase Cloud Messaging.
@@ -46,6 +49,22 @@ class PushService : FirebaseMessagingService() {
             }
         }
         when (d["type"]) {
+            "audio_call" -> {
+                val callId = d["call_id"]?.takeIf(com.porch.app.data.AudioCalls::validId) ?: return
+                val expires = d["expires_at"]?.let {
+                    runCatching { java.time.OffsetDateTime.parse(it).toInstant().toEpochMilli() }.getOrNull()
+                } ?: return
+                CoroutineScope(Dispatchers.IO).launch {
+                    if (expires > System.currentTimeMillis() && com.porch.app.data.Backend.ensureSession()) {
+                        val state = runCatching {
+                            com.porch.app.data.AudioCalls.state(callId).jsonObject["state"]?.jsonPrimitive?.contentOrNull
+                        }.getOrNull()
+                        if (state == "invited") {
+                            Notifier.showAudioCall(applicationContext, callId, expires)
+                        }
+                    }
+                }
+            }
             "message" -> {
                 val chatId = d["chat_id"] ?: return
                 // The floating chat head first (if turned on; not for the grey event lines), so the

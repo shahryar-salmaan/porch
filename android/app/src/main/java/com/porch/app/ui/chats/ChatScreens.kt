@@ -451,6 +451,7 @@ fun ChatScreen(
     onOpenPost: (Long) -> Unit = {},
     onOpenSettings: ((String) -> Unit)? = null,
     onOpenApp: (() -> Unit)? = null,
+    onStartCall: ((String) -> Unit)? = null,
 ) {
     val me = AppState.me
     if (me == null) { Loading(); return }
@@ -936,6 +937,11 @@ fun ChatScreen(
                     }
                 },
                 actions = {
+                    if (onStartCall != null && info != null && chatIgnored != true &&
+                        members.isNotEmpty() && members.all { it.requestState == "open" }) {
+                        com.porch.app.ui.calls.StartAudioCallButton(chatId, kind == "group",
+                            members.filter { it.profileId != me.id }.mapNotNull { it.profile }, onStartCall)
+                    }
                     if (info != null) Box {
                         IconButton(onClick = { topMenu = true }, modifier = Modifier.size(48.dp)) {
                             Icon(Icons.Filled.MoreVert, "Chat options", tint = MaterialTheme.colorScheme.onSurfaceVariant)

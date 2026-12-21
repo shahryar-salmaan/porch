@@ -5,7 +5,7 @@ import {
   ArrowDown, ArrowLeft, ArrowUp, Award, BadgeCheck, Ban, Bot, Code, EyeOff, Flame, Gamepad2, Moon, Music, Rocket, Smile, Sparkles, Trophy, Zap, Bell, BellOff, Briefcase, Cake, Camera, Check, ChevronLeft, ChevronRight, CircleCheck, Clock, Copy,
   Crown, Ellipsis, Eye, FileText, Flag, Globe, GraduationCap, Heart, House, Image, ImagePlay, Info, Laptop, Link,
   Lock, LogOut, Mail, MailOpen, Map, MapPin, MessageCircle, Mic, PenLine, Pause, Pencil, Play, Plus, Repeat2,
-  Reply, Search, Send, Settings, Shield, Smartphone, Sprout, Square, Star, Tag, Trash2, UserPlus, UserRound,
+  Reply, Phone, Search, Send, Settings, Shield, Smartphone, Sprout, Square, Star, Tag, Trash2, UserPlus, UserRound,
   Users, X, Download as DownloadIcon,
 } from 'lucide-react';
 
@@ -57,6 +57,7 @@ const icons = {
   link: Link,
   map: Map,
   phone: Smartphone,
+  call: Phone,
   laptop: Laptop,
   eye: Eye,
   camera: Camera,

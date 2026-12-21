@@ -305,6 +305,25 @@ object Notifier {
         runCatching { NotificationManagerCompat.from(context).notify(TAG_GENERAL, key.hashCode(), n) }
     }
 
+    fun showAudioCall(context: Context, callId: String, expiryMillis: Long) {
+        val remaining = expiryMillis - System.currentTimeMillis()
+        if (remaining <= 0 || !canNotify(context) || !firstTime("call:$callId")) return
+        val channel = "porch_audio_calls"
+        val manager = context.getSystemService(NotificationManager::class.java)
+        manager.createNotificationChannel(NotificationChannel(channel, "Audio calls", NotificationManager.IMPORTANCE_HIGH))
+        val notification = NotificationCompat.Builder(context, channel)
+            .setSmallIcon(R.drawable.ic_stat_porch)
+            .setContentTitle("Incoming Porch audio call")
+            .setContentText("Open Porch to answer.")
+            .setCategory(NotificationCompat.CATEGORY_CALL)
+            .setVisibility(NotificationCompat.VISIBILITY_PRIVATE)
+            .setTimeoutAfter(remaining)
+            .setAutoCancel(true)
+            .setContentIntent(openIntent(context, deepLink("call/$callId"), callId.hashCode()))
+            .build()
+        runCatching { NotificationManagerCompat.from(context).notify("porch_call", callId.hashCode(), notification) }
+    }
+
     /** A new version of the app is ready to download. */
     fun showUpdate(context: Context, version: String) {
         if (!canNotify(context)) return

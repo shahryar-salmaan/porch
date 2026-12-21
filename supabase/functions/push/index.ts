@@ -287,6 +287,32 @@ async function onNotification(n: Row) {
 
 // ------------------------------------------------------------------ entry
 
+async function onAudioInvite(record: Row) {
+  if (record.state !== "invited" || typeof record.profile_id !== "string" || typeof record.call_id !== "string") return;
+  const to = record.profile_id;
+  const callId = record.call_id;
+  const { data: invite, error } = await db.from("audio_call_members")
+    .select("expires_at, state, invited_by, from_chat").match({ call_id: callId, profile_id: to }).maybeSingle();
+  if (error || invite?.state !== "invited") return;
+  const ttl = Math.floor((Date.parse(invite.expires_at) - Date.now()) / 1000);
+  if (!Number.isFinite(ttl) || ttl <= 0) return;
+  const { data: room } = await db.from("audio_calls").select("chat_id, ended_at").eq("id", callId).maybeSingle();
+  if (!room || room.ended_at) return;
+  const [ignored, { data: member, error: memberError }, { data: blocks, error: blockError }, { data: chat }] = await Promise.all([
+    ignoredProfiles(room.chat_id),
+    db.from("chat_members").select("muted_until").match({ chat_id: room.chat_id, profile_id: to }).maybeSingle(),
+    db.from("blocks").select("blocker")
+      .or(`and(blocker.eq.${to},blocked.eq.${invite.invited_by}),and(blocker.eq.${invite.invited_by},blocked.eq.${to})`).limit(1),
+    db.from("chats").select("kind").eq("id", room.chat_id).maybeSingle(),
+  ]);
+  if (!ignored || ignored.has(to) || memberError || blockError || blocks?.length
+    || member?.muted_until === "infinity" || Date.parse(member?.muted_until ?? "") > Date.now()) return;
+  const phones = await phonesFor(to, invite.from_chat && chat?.kind === "group" ? "group_message" : "message");
+  await Promise.all(phones.map(token => sendTo(token, {
+    type: "audio_call", call_id: callId, recipient_id: to, expires_at: invite.expires_at,
+  }, undefined, ttl)));
+}
+
 Deno.serve(async (req) => {
   const secret = Deno.env.get("PUSH_WEBHOOK_SECRET");
   if (!secret || req.headers.get("x-webhook-secret") !== secret) return new Response("forbidden", { status: 403 });
@@ -296,6 +322,7 @@ Deno.serve(async (req) => {
     if (payload.type !== "INSERT" || !payload.record) return new Response("ignored");
     if (payload.table === "messages") await onMessage(payload.record);
     else if (payload.table === "notifications") await onNotification(payload.record);
+    else if (payload.table === "audio_call_members") await onAudioInvite(payload.record);
     return new Response("ok");
   } catch (e) {
     console.error("push error", e instanceof Error ? e.message : e);

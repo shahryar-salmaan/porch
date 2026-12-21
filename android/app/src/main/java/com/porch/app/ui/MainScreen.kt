@@ -106,6 +106,8 @@ import com.porch.app.notify.Notifier
 import com.porch.app.notify.PushTokens
 import com.porch.app.ui.auth.AuthScreen
 import com.porch.app.ui.auth.NewPasswordScreen
+import com.porch.app.ui.calls.AudioCallScreen
+import com.porch.app.ui.calls.IncomingAudioCallBanner
 import com.porch.app.ui.chats.ChatScreen
 import com.porch.app.ui.chats.ChatsScreen
 import com.porch.app.ui.chats.NewChatScreen
@@ -262,6 +264,9 @@ fun MainScreen() {
             "p" -> id?.toLongOrNull()?.let { nav.navigate(PostRoute(it)) }
             "c" -> id?.let { nav.navigate(ChatRoute(it)) { launchSingleTop = true } }
             "g" -> id?.let { nav.navigate(GroupRoute(it)) }
+            "call" -> id?.takeIf(com.porch.app.data.AudioCalls::validId)?.let {
+                nav.navigate(AudioCallRoute(it)) { launchSingleTop = true }
+            }
             "notifications" -> nav.navigate(NotificationsRoute) { launchSingleTop = true }
             "friends" -> nav.navigate(FriendsRoute) { launchSingleTop = true }
             "update" -> update = runCatching { UpdateChecker.check() }.getOrNull().also { if (it == null) AppState.toast("You have the newest version.") }
@@ -271,6 +276,9 @@ fun MainScreen() {
     Scaffold(
         snackbarHost = {
             Column(horizontalAlignment = Alignment.CenterHorizontally) {
+                if (dest?.hasRoute(AudioCallRoute::class) != true) AppState.me?.id?.let { id ->
+                    IncomingAudioCallBanner(id) { call -> nav.navigate(AudioCallRoute(call)) { launchSingleTop = true } }
+                }
                 // No internet: say so, quietly, at the top under the title bar, so it never covers
                 // the message box. It waits 2 seconds, so a quick wifi ↔ data switch shows nothing.
                 val online by com.porch.app.data.Connectivity.online.collectAsState()
@@ -384,7 +392,15 @@ fun MainScreen() {
             }
             page<SavedPostsRoute> { SavedPostsScreen(back, profile, post) }
             page<PostRoute> { PostScreen(it.toRoute<PostRoute>().id, back, profile) }
-            page<ChatRoute> { ChatScreen(it.toRoute<ChatRoute>().chatId, back, profile, onOpenPost = post, onOpenSettings = { s -> nav.navigate(SettingsSectionRoute(s)) }) }
+            page<ChatRoute> {
+                ChatScreen(it.toRoute<ChatRoute>().chatId, back, profile, onOpenPost = post,
+                    onOpenSettings = { s -> nav.navigate(SettingsSectionRoute(s)) },
+                    onStartCall = { id -> nav.navigate(AudioCallRoute(id, started = true)) })
+            }
+            page<AudioCallRoute> {
+                val call = it.toRoute<AudioCallRoute>()
+                androidx.compose.runtime.key(AppState.me?.id) { AudioCallScreen(call.id, call.started, back) }
+            }
             page<GroupRoute> { GroupScreen(it.toRoute<GroupRoute>().slug, back, profile, post, onCompose = { id -> nav.navigate(ComposeRoute(id)) }) }
             page<ComposeRoute> { val r = it.toRoute<ComposeRoute>(); ComposeScreen(r.communityId, onDone = back, quoteOf = r.quoteOf) }
             page<NewChatRoute> {
