@@ -292,7 +292,15 @@ function NotificationPrefsSection() {
   if (!prefs || prefs.profile_id !== me.id) return (
     <section className="card form" role="status" aria-label={t('loading')} aria-busy="true">
       <h3>{t('set_notifications')}</h3>
-      {Array.from({ length: 5 }, (_, i) => <div key={i} aria-hidden="true" style={{ height: 18, width: i % 2 ? '65%' : '85%', borderRadius: 6, background: 'currentColor', opacity: 0.09, margin: '8px 0' }} />)}
+      <div aria-hidden="true" style={{ display: 'grid', gap: 8 }}>
+        <div style={{ height: 12, width: '85%', borderRadius: 6, background: 'currentColor', opacity: 0.09 }} />
+        {Array.from({ length: PREFS.length + 2 }, (_, i) => (
+          <div key={i} style={{ display: 'flex', alignItems: 'center', gap: 12, minHeight: 44 }}>
+            <div style={{ width: 36, height: 20, flexShrink: 0, borderRadius: 12, background: 'currentColor', opacity: 0.09 }} />
+            <div style={{ height: 12, width: i % 2 ? '55%' : '72%', borderRadius: 6, background: 'currentColor', opacity: 0.09 }} />
+          </div>
+        ))}
+      </div>
     </section>
   );
   return (
