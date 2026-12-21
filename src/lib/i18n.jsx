@@ -439,6 +439,7 @@ const en = {
   n_tag_request: 'tagged you in a post. Show it on your profile?',
   n_relationship: 'says you are in a relationship. Confirm?',
   whoCanFollow: 'Who can follow you?',
+  followedPeopleOnly: 'Only people I follow',
   whoCanSee: 'Who can see this post',
   aud_public: 'Public',
   aud_friends: 'Friends',

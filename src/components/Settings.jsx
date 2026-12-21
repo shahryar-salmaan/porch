@@ -450,7 +450,7 @@ function Privacy() {
       </label>
 
       <p className="small muted">{t('whoCanFollow')}</p>
-      {['everyone', 'friends'].map((v) => (
+      {['everyone', 'following', 'friends'].map((v) => (
         <label key={v} className="radio">
           <input
             type="radio"
@@ -459,7 +459,7 @@ function Privacy() {
             checked={me.follow_privacy === v}
             onChange={() => change({ follow_privacy: v })}
           />
-          <span>{t(v === 'nobody' ? 'vis_nobody' : v === 'everyone' ? 'vis_everyone' : 'vis_friends')}</span>
+          <span>{t(v === 'everyone' ? 'vis_everyone' : v === 'following' ? 'followedPeopleOnly' : 'vis_friends')}</span>
         </label>
       ))}
 
