@@ -960,7 +960,10 @@ fun ChatScreen(chatId: String, onBack: () -> Unit, onOpenProfile: (String) -> Un
                         IconButton(onClick = { recorder.stop(false); recording = false }) { Icon(Icons.Outlined.Delete, "Cancel recording") }
                         Box(Modifier.size(10.dp).clip(CircleShape).background(com.porch.app.ui.theme.LikeRed))
                         Spacer(Modifier.width(Space.sm))
-                        Text("Recording ${voiceTime(recordMs)}", modifier = Modifier.weight(1f))
+                        Column(Modifier.weight(1f).clip(RoundedCornerShape(24.dp)).background(MaterialTheme.colorScheme.surfaceContainerHighest).padding(horizontal = 14.dp, vertical = 8.dp)) {
+                            Text("Recording voice message", style = MaterialTheme.typography.labelMedium, color = MaterialTheme.colorScheme.onSurfaceVariant)
+                            Text(voiceTime(recordMs), style = MaterialTheme.typography.titleMedium, fontWeight = FontWeight.SemiBold)
+                        }
                         FilledIconButton(onClick = { sendVoice() }) { Icon(Icons.AutoMirrored.Filled.Send, "Send voice message") }
                     } else Row(Modifier.fillMaxWidth().padding(horizontal = Space.sm, vertical = Space.sm), verticalAlignment = Alignment.CenterVertically) {
                         if (editing == null) IconButton(onClick = { pick.launch(PickVisualMediaRequest(ActivityResultContracts.PickVisualMedia.ImageOnly)) }) {
