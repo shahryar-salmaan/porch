@@ -435,8 +435,8 @@ private fun QuotedLine(q: Message, name: String?, mine: Boolean) {
     }
     Row(Modifier.padding(bottom = 2.dp).height(IntrinsicSize.Min).alpha(0.85f), horizontalArrangement = Arrangement.spacedBy(6.dp)) {
         if (!mine) Box(Modifier.width(3.dp).fillMaxHeight().background(MaterialTheme.colorScheme.outline, RoundedCornerShape(2.dp)))
-        Column(horizontalAlignment = if (mine) Alignment.End else Alignment.Start) {
-            Text("Replied to ${name ?: "a message"}", style = MaterialTheme.typography.labelSmall, color = MaterialTheme.colorScheme.onSurfaceVariant)
+        Column(Modifier.weight(1f, fill = false), horizontalAlignment = if (mine) Alignment.End else Alignment.Start) {
+            Text("Replied to ${name ?: "a message"}", style = MaterialTheme.typography.labelSmall, color = MaterialTheme.colorScheme.onSurfaceVariant, maxLines = 2, overflow = TextOverflow.Ellipsis)
             Surface(color = MaterialTheme.colorScheme.surfaceContainer, shape = RoundedCornerShape(14.dp)) {
                 Text(text, maxLines = 2, overflow = TextOverflow.Ellipsis, style = MaterialTheme.typography.bodySmall,
                     color = MaterialTheme.colorScheme.onSurfaceVariant, modifier = Modifier.padding(horizontal = 10.dp, vertical = 6.dp))
