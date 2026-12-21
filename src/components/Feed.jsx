@@ -36,7 +36,7 @@ export default function Feed() {
       <AddPhotoCard />
       <StoriesRow />
       <Composer />
-      <div role="tabpanel" id={`${tabsId}-panel`} aria-labelledby={`${tabsId}-${filter}`}>
+      <div role="tabpanel" id={`${tabsId}-panel`} aria-labelledby={`${tabsId}-${filter}`} style={{ marginBlockStart: 12 }}>
         <PostList key={filter} friendsOnly={filter === 'friends'} followingOnly={filter === 'following'} />
       </div>
     </FeedPresenceContext.Provider>
@@ -466,9 +466,9 @@ export function PostList({ authorId = null, friendsOnly = false, followingOnly =
     </section>
   );
   if (!items) return (
-    <div role="status" aria-label={t('loadingPosts')} aria-busy="true">
-      {Array.from({ length: 4 }, (_, i) => (
-        <div className="card" key={i} aria-hidden="true" style={{ padding: 16, marginBottom: 12 }}>
+    <div role="status" aria-label={t('loadingPosts')} aria-busy="true" style={{ display: 'grid', gap: 12 }}>
+      {Array.from({ length: 3 }, (_, i) => (
+        <div className="card" key={i} aria-hidden="true" style={{ padding: 16, margin: 0, minWidth: 0 }}>
           <div className="row" style={{ gap: 12, marginBottom: 16 }}>
             <div style={{ width: 40, height: 40, borderRadius: '50%', background: 'currentColor', opacity: 0.09, flexShrink: 0 }} />
             <div className="grow">
@@ -476,8 +476,8 @@ export function PostList({ authorId = null, friendsOnly = false, followingOnly =
               <div style={{ width: '24%', height: 9, borderRadius: 6, background: 'currentColor', opacity: 0.07 }} />
             </div>
           </div>
-          {['94%', '82%', '55%'].map(width => (
-            <div key={width} style={{ width, height: 12, borderRadius: 6, background: 'currentColor', opacity: 0.09, marginBottom: 9 }} />
+          {['88%', '72%', '48%'].map(width => (
+            <div key={width} style={{ width, height: 12, borderRadius: 6, background: 'currentColor', opacity: 0.09, marginBottom: 8 }} />
           ))}
         </div>
       ))}
