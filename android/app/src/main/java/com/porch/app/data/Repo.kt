@@ -221,6 +221,24 @@ object Repo {
             else if (before != null) put("p_before", before)
         })
 
+    suspend fun setPin(kind: String, id: Long, pin: Boolean) {
+        db.rpc("set_pin", buildJsonObject { put("p_kind", kind); put("p_id", id); put("p_pin", pin) })
+    }
+
+    suspend fun pinnedPostId(profile: String): Long? =
+        db.from("profile_pins").select(Columns.raw("post_id")) { filter { eq("profile_id", profile) } }
+            .decodeList<JsonObject>().firstOrNull()?.get("post_id")?.jsonPrimitive?.longOrNull
+
+    suspend fun pinnedCommentId(post: Long): Long? =
+        db.from("comment_pins").select(Columns.raw("comment_id")) { filter { eq("post_id", post) } }
+            .decodeList<JsonObject>().firstOrNull()?.get("comment_id")?.jsonPrimitive?.longOrNull
+
+    suspend fun pinnedMessage(chat: String): Message? =
+        db.from("message_pins").select(Columns.raw("message:messages(*)")) { filter { eq("chat_id", chat) } }
+            .decodeList<JsonObject>().firstOrNull()?.get("message")?.let {
+                if (it == JsonNull) null else Backend.json.decodeFromJsonElement(Message.serializer(), it)
+            }
+
     suspend fun profilePosts(authorId: String, before: String? = null): List<FeedPost> =
         feedRpc(buildJsonObject {
             put("p_author", authorId); put("p_limit", 20)
@@ -598,7 +616,12 @@ object Repo {
         db.from("badges").select(Columns.raw("key, name, description, icon, automatic")).decodeList()
 
     suspend fun badgeKeys(id: String): Set<String> =
-        db.from("profile_badges").select { filter { eq("id", id) } }.decodeList<ProfileBadgesRow>().firstOrNull()?.badges.orEmpty().toSet()
+        db.rpc("earned_badges", buildJsonObject { put("p_profile", id) }).decodeList<String>().toSet()
+
+    suspend fun displayBadge(id: String, key: String, show: Boolean) {
+        if (show) db.from("hidden_badges").delete { filter { eq("profile_id", id); eq("badge_key", key) } }
+        else db.from("hidden_badges").insert(buildJsonObject { put("profile_id", id); put("badge_key", key) })
+    }
 
     /** Owner and admins (the database checks): give or take away a badge. */
     suspend fun giveBadge(profile: String, key: String, give: Boolean) {

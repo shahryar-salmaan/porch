@@ -47,6 +47,7 @@ import androidx.activity.result.PickVisualMediaRequest
 import androidx.activity.result.contract.ActivityResultContracts
 import androidx.compose.foundation.ExperimentalFoundationApi
 import androidx.compose.foundation.clickable
+import androidx.compose.foundation.verticalScroll
 import androidx.compose.foundation.combinedClickable
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
@@ -645,6 +646,27 @@ fun ChatScreen(
     val verified = if (kind == "group") null else other?.profile?.verified ?: preview?.verified
     val isBot = other?.profile?.isBot ?: preview?.isBot ?: false
     val amAdmin = byId[me.id]?.role == "admin"
+    val canPin = mine != null && members.all { it.requestState == "open" } && (kind == "direct" || amAdmin)
+    var pin by remember(chatId, me.id) { mutableStateOf<Message?>(null) }
+    var pinOpen by remember(chatId, me.id) { mutableStateOf(false) }
+    var changingPin by remember(chatId, me.id) { mutableStateOf(false) }
+    LaunchedEffect(chatId, me.id, resumes, clearedId, changingPin) {
+        if (resumes > 0 && !changingPin) pin = attempt { Repo.pinnedMessage(chatId) }.getOrNull()
+    }
+    val pinned = pin?.let { messageById[it.id] ?: it }?.takeIf {
+        loaded && info != null && mine != null && it.chatId == chatId && it.id > clearedId && it.canBePinned()
+    }
+    fun togglePin(message: Message) {
+        if (changingPin || !canPin || !message.canBePinned()) return
+        val add = pinned?.id != message.id
+        changingPin = true
+        scope.launch {
+            attempt { Repo.setPin("message", message.id, add) }
+                .onSuccess { pin = if (add) message else null; pinOpen = false }
+                .onFailure { AppState.toast(Errors.message(it)) }
+            changingPin = false
+        }
+    }
     // A chat head for this chat shows the same, current picture and name.
     LaunchedEffect(avatarUrl, title, loaded) {
         if (loaded && title.isNotEmpty()) com.porch.app.notify.ChatHeadService.current?.updateHead(chatId, title, avatarUrl)
@@ -1027,6 +1049,28 @@ fun ChatScreen(
         },
     ) { pad ->
         Column(Modifier.padding(pad).fillMaxSize().imePadding()) {
+            if (pinned != null) {
+                Column(Modifier.fillMaxWidth().background(MaterialTheme.colorScheme.surfaceContainer)
+                    .clickable { pinOpen = true }.padding(horizontal = Space.lg, vertical = Space.sm)) {
+                    Text("Pinned message", style = MaterialTheme.typography.labelMedium, color = MaterialTheme.colorScheme.primary)
+                    com.porch.app.ui.components.EmojiText(pinned.body.ifBlank {
+                        if (pinned.audioUrl != null) "Voice message" else "Photo"
+                    }, style = MaterialTheme.typography.bodySmall, maxLines = 1)
+                }
+                if (pinOpen) AlertDialog(onDismissRequest = { pinOpen = false },
+                    title = { Text("Pinned message") },
+                    text = {
+                        Column(Modifier.verticalScroll(androidx.compose.foundation.rememberScrollState())) {
+                            MessageBubble(pinned, mine = pinned.senderId == me.id, first = true, last = true,
+                                senderName = nameOf(pinned.senderId), senderAvatar = null, showAvatar = false,
+                                quoted = null, quotedName = null, reactions = emptyList(),
+                                onLongPress = {}, onReply = { pinOpen = false; replyTo = pinned; editing = null },
+                                onOpenReactions = {}, onOpenSender = {}, onOpenProfile = onOpenProfile, onOpenPost = onOpenPost)
+                        }
+                    },
+                    dismissButton = { if (canPin) TextButton(enabled = !changingPin, onClick = { togglePin(pinned) }) { Text("Unpin") } },
+                    confirmButton = { TextButton(onClick = { pinOpen = false }) { Text("Close") } })
+            }
             when {
                 error != null && messages.isEmpty() -> ErrorState(error!!) { scope.launch { loadAll() } }
                 !loaded && messages.isEmpty() -> ChatSkeleton(Modifier.weight(1f).fillMaxWidth())
@@ -1342,6 +1386,8 @@ fun ChatScreen(
         MessageSheet(
             m, mine = m.senderId == me.id,
             myEmoji = reacts[m.id]?.firstOrNull { it.profileId == me.id }?.emoji,
+            pinned = pinned?.id == m.id,
+            onPin = if (canPin && !changingPin && m.canBePinned()) ({ togglePin(m) }) else null,
             onDismiss = { menuDismissed() },
             onAction = { menuRetried = true },
             onReact = { key -> react(m, key) },
@@ -1732,3 +1778,5 @@ private fun QuickReactionButton(emoji: String, onSend: () -> Unit) {
         com.porch.app.ui.components.Emoji(emoji, 27.dp, Modifier.graphicsLayer { scaleX = scale; scaleY = scale })
     }
 }
+
+internal fun Message.canBePinned() = id > 0 && kind != "system" && deletedAt == null && expiresAt == null

@@ -424,6 +424,8 @@ fun PostCard(
     group: com.porch.app.data.Community? = null,
     canFollow: Boolean = false,
     onFollowed: () -> Unit = {},
+    pinned: Boolean = false,
+    onPin: (() -> Unit)? = null,
     canModerate: Boolean = false, // group admins and moderators, in their group
 ) {
     val me = AppState.me ?: return
@@ -486,6 +488,7 @@ fun PostCard(
 
     Column(modifier.fillMaxWidth().clickable { onOpenPost(post.id) }) {
         Column(Modifier.padding(start = Space.lg, end = Space.sm, top = Space.md, bottom = Space.xs)) {
+            if (pinned) Text("Pinned post", style = MaterialTheme.typography.labelMedium, color = MaterialTheme.colorScheme.primary)
             post.repostedBy?.let { who ->
                 Row(verticalAlignment = Alignment.CenterVertically, modifier = Modifier.padding(start = 28.dp, bottom = Space.xs)) {
                     Icon(Icons.Outlined.Repeat, null, Modifier.size(14.dp), tint = MaterialTheme.colorScheme.onSurfaceVariant)
@@ -590,6 +593,9 @@ fun PostCard(
                         }
                         if (mine) {
                             if (post.communityId == null) {
+                                if (onPin != null && !post.hiddenFromProfile) DropdownMenuItem(
+                                    text = { Text(if (pinned) "Unpin from profile" else "Pin to profile") },
+                                    onClick = { menu = false; onPin() })
                                 Text("Who can see this", style = MaterialTheme.typography.labelMedium,
                                     color = MaterialTheme.colorScheme.onSurfaceVariant, modifier = Modifier.padding(horizontal = Space.md, vertical = Space.xs))
                                 AUDIENCES.filter { it.first != "custom" || post.audience == "custom" }.forEach { (key, label) ->

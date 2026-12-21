@@ -204,7 +204,7 @@ fun VoicePlayer(url: String, ms: Long, color: Color, onLongPress: (() -> Unit)? 
             },
             enabled = player != null && !preparing && duration > 0,
             modifier = Modifier.weight(1f).semantics { contentDescription = "Voice message position" },
-            thumb = { Box(Modifier.size(8.dp).background(color, CircleShape)) },
+            thumb = { Spacer(Modifier.size(8.dp)) },
             track = { slider ->
                 Canvas(Modifier.fillMaxWidth().height(4.dp)) {
                     val from = Offset(if (layoutDirection == LayoutDirection.Ltr) 0f else size.width, center.y)
@@ -212,6 +212,7 @@ fun VoicePlayer(url: String, ms: Long, color: Color, onLongPress: (() -> Unit)? 
                     val end = Offset(from.x + (to.x - from.x) * slider.value, center.y)
                     drawLine(color.copy(alpha = 0.24f), from, to, strokeWidth = size.height, cap = StrokeCap.Round)
                     if (slider.value > 0) drawLine(color, from, end, strokeWidth = size.height, cap = StrokeCap.Round)
+                    drawCircle(color, radius = 4.dp.toPx(), center = end)
                 }
             },
         )

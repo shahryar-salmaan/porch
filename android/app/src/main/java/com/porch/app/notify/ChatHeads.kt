@@ -411,10 +411,7 @@ class ChatHeadService : Service() {
         if (old != null && old.chatId == chatId && old.onRight == onRight) {
             // the same chat again: change the words, keep the bubble (no flicker)
             old.set(title, text)
-            // A burst can interrupt either the entrance or the swipe/fade out.
-            old.view.animate().cancel()
-            old.view.alpha = 1f
-            old.view.translationX = 0f
+            old.view.restoreChatPreview()
             old.view.scaleX = 0.96f; old.view.scaleY = 0.96f
             old.view.animate().scaleX(1f).scaleY(1f).setInterpolator(OvershootInterpolator(2.5f)).setDuration(220).start()
             place(old)
@@ -881,4 +878,11 @@ class ChatHeadService : Service() {
     }
 
     private fun letter(name: String): Bitmap = Initials.circle(name, dp(60))
+}
+
+// A burst can interrupt either the entrance or the swipe/fade out.
+internal fun View.restoreChatPreview() {
+    animate().cancel()
+    alpha = 1f
+    translationX = 0f
 }
