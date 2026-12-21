@@ -223,7 +223,12 @@ object ChatCache {
 
 /** All of this profile's chats, newest first. */
 @Composable
-fun ChatsScreen(onOpenChat: (String) -> Unit, onNewChat: () -> Unit, onHeads: (() -> Unit)? = null) {
+fun ChatsScreen(
+    onOpenChat: (String) -> Unit,
+    onNewChat: () -> Unit,
+    onHeads: (() -> Unit)? = null,
+    onOpenApp: (() -> Unit)? = null,
+) {
     var requests by remember { mutableStateOf(false) }
     val context = LocalContext.current
     // last time's list, saved on the phone, so Chats opens at once and works offline
@@ -267,7 +272,17 @@ fun ChatsScreen(onOpenChat: (String) -> Unit, onNewChat: () -> Unit, onHeads: ((
 
     androidx.activity.compose.BackHandler(enabled = requests) { requests = false }
     Scaffold(
-        topBar = { PorchTopBar(title = { com.porch.app.ui.components.BarTitle(if (requests) "Message requests" else "Chats") }, actions = { if (requests) TextButton(onClick = { requests = false }) { Text("Back to chats") } else if (onHeads != null) TextButton(onClick = onHeads) { Text("Chat heads") } }, big = true) },
+        topBar = {
+            PorchTopBar(
+                title = { com.porch.app.ui.components.BarTitle(if (requests) "Message requests" else "Chats") },
+                actions = {
+                    if (requests) TextButton(onClick = { requests = false }) { Text("Back to chats") }
+                    else if (onOpenApp != null) TextButton(onClick = onOpenApp) { Text("Open Porch") }
+                    else if (onHeads != null) TextButton(onClick = onHeads) { Text("Chat heads") }
+                },
+                big = true,
+            )
+        },
         floatingActionButton = {
             if (!requests) ExtendedFloatingActionButton(onClick = onNewChat, icon = { Icon(Icons.Outlined.Edit, null) }, text = { Text("New chat") },
                 containerColor = MaterialTheme.colorScheme.onBackground, contentColor = MaterialTheme.colorScheme.background,
@@ -384,7 +399,15 @@ fun ChatRow(c: ChatSummary, meId: String, onOpen: () -> Unit, onChanged: () -> U
  */
 @OptIn(ExperimentalFoundationApi::class)
 @Composable
-fun ChatScreen(chatId: String, onBack: () -> Unit, onOpenProfile: (String) -> Unit, inBubble: Boolean = false, onOpenPost: (Long) -> Unit = {}, onOpenSettings: ((String) -> Unit)? = null) {
+fun ChatScreen(
+    chatId: String,
+    onBack: () -> Unit,
+    onOpenProfile: (String) -> Unit,
+    inBubble: Boolean = false,
+    onOpenPost: (Long) -> Unit = {},
+    onOpenSettings: ((String) -> Unit)? = null,
+    onOpenApp: (() -> Unit)? = null,
+) {
     val me = AppState.me
     if (me == null) { Loading(); return }
     val context = LocalContext.current
@@ -397,6 +420,7 @@ fun ChatScreen(chatId: String, onBack: () -> Unit, onOpenProfile: (String) -> Un
     var members by remember(chatId) { mutableStateOf(cached?.members ?: emptyList()) }
     var error by remember { mutableStateOf<String?>(null) }
     var loaded by remember(chatId) { mutableStateOf(false) }
+    var resumes by remember(chatId) { mutableIntStateOf(0) }
     var olderDone by remember { mutableStateOf(false) }
     var loadingOlder by remember { mutableStateOf(false) }
     var text by remember { mutableStateOf(TextFieldValue("")) }
@@ -557,9 +581,15 @@ fun ChatScreen(chatId: String, onBack: () -> Unit, onOpenProfile: (String) -> Un
                 kotlinx.coroutines.coroutineScope {
                     val newer = async { Repo.messagesAfter(chatId, last) }
                     val m = async { Repo.chatMembers(chatId) }
-                    newer.await() to m.await()
+                    val i = async { Repo.chatInfo(chatId) }
+                    Triple(newer.await(), m.await(), i.await())
                 }
-            }.onSuccess { (newer, m) -> merge(newer); members = m; error = null }.isSuccess
+            }.onSuccess { (newer, m, i) ->
+                merge(newer)
+                members = m
+                info = i
+                error = if (i == null) "This chat isn't available. You may have left it." else null
+            }.isSuccess
             if (ok) {
                 loaded = true
                 markRead()
@@ -594,6 +624,9 @@ fun ChatScreen(chatId: String, onBack: () -> Unit, onOpenProfile: (String) -> Un
     }
 
     LaunchedEffect(chatId, me.id) { loadAll() }
+    LaunchedEffect(chatId, me.id, resumes) {
+        if (resumes > 1) attempt { Repo.chatInfo(chatId) }.onSuccess { i -> if (i != null) info = i }
+    }
     // Keep the copy in memory up to date while the chat is open (messages you send and get,
     // edits, members), so coming back to it (another chat head and back) shows exactly what
     // you saw last, not the copy from when you first opened it. Saved on the phone on leaving.
@@ -608,6 +641,7 @@ fun ChatScreen(chatId: String, onBack: () -> Unit, onOpenProfile: (String) -> Un
         if (!loaded || version == 0) return@LaunchedEffect
         com.porch.app.data.Backend.ensureSession()
         val last = messages.lastOrNull()?.id ?: 0
+        val lastSystem = messages.lastOrNull { it.kind == "system" }?.id ?: 0
         kotlinx.coroutines.coroutineScope {
             val mem = async { attempt { Repo.chatMembers(chatId) } }
             // Its own scope inside attempt: a refused or failed request is caught here (it used
@@ -619,9 +653,12 @@ fun ChatScreen(chatId: String, onBack: () -> Unit, onOpenProfile: (String) -> Un
                     recent.await() to newer.await()
                 }
             }.onSuccess { (recent, newer) ->
-                merge(recent); merge(newer)
-                // a grey line may say the theme or quick reaction changed: pick it up
-                if (newer.any { it.kind == "system" }) attempt { Repo.chatInfo(chatId) }.onSuccess { i -> if (i != null) info = i }
+                // A system event can be present in either result if it arrived while syncing.
+                if ((recent + newer).any { it.kind == "system" && it.id > lastSystem }) {
+                    attempt { Repo.chatInfo(chatId) }.onSuccess { i -> if (i != null) info = i }
+                }
+                merge(recent)
+                merge(newer)
             }
             mem.await().onSuccess { members = it }
         }
@@ -657,7 +694,6 @@ fun ChatScreen(chatId: String, onBack: () -> Unit, onOpenProfile: (String) -> Un
     // with no sliding in. Only what arrives once the chat is open moves like a new message.
     // Same when you come back to the app: what came in while you were away is already "seen".
     var live by remember(chatId) { mutableStateOf(false) }
-    var resumes by remember(chatId) { mutableIntStateOf(0) }
     LaunchedEffect(chatId, loaded, resumes) { live = false; if (loaded) { kotlinx.coroutines.delay(800); live = true } }
     // Are you reading the newest messages? Only your own scrolling changes this. (Index alone
     // can't tell: when new messages arrive the list keeps the message you saw in place, so
@@ -807,9 +843,9 @@ fun ChatScreen(chatId: String, onBack: () -> Unit, onOpenProfile: (String) -> Un
                                 topMenu = false
                                 scope.launch { attempt { Repo.unmuteChat(chatId, me.id) }.onSuccess { members = Repo.chatMembers(chatId) } }
                             }) else DropdownMenuItem(text = { Text("Mute") }, onClick = { topMenu = false; muteDialog = true })
-                            if (inBubble) DropdownMenuItem(text = { Text("Open Porch") }, onClick = {
+                            if (onOpenApp != null) DropdownMenuItem(text = { Text("Open Porch") }, onClick = {
                                 topMenu = false
-                                context.packageManager.getLaunchIntentForPackage(context.packageName)?.let { context.startActivity(it) }
+                                onOpenApp()
                             })
                             DropdownMenuItem(text = { Text("Customize chat") }, onClick = { topMenu = false; customize = true })
                             DropdownMenuItem(text = { Text("Delete conversation") }, onClick = { topMenu = false; deleteChat = true })
