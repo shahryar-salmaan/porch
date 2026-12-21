@@ -1,5 +1,5 @@
 import { PhotoCrop } from './PhotoCrop.jsx';
-import { useCallback, useEffect, useRef, useState } from 'react';
+import { useCallback, useEffect, useId, useRef, useState } from 'react';
 import { supabase } from '../supabase.js';
 import { MentionInput } from './Mentions.jsx';
 import { Icon } from './Icons.jsx';
@@ -17,17 +17,28 @@ import { followSuggestions, groupNames } from '../lib/feedExtras.js';
 export default function Feed() {
   const t = useT();
   const [filter, setFilter] = useState('everyone'); // everyone (shown as "For You") | following | friends
+  const tabsId = useId();
+  const tabs = [['everyone', t('everyone')], ['following', t('followingTab')], ['friends', t('friends')]];
+  function navigateTabs(event, index) {
+    const next = event.key === 'ArrowRight' ? (index + 1) % tabs.length : event.key === 'ArrowLeft' ? (index + tabs.length - 1) % tabs.length : event.key === 'Home' ? 0 : event.key === 'End' ? tabs.length - 1 : null;
+    if (next === null) return;
+    event.preventDefault();
+    setFilter(tabs[next][0]);
+    event.currentTarget.parentElement?.querySelectorAll('[role="tab"]')[next]?.focus();
+  }
   return (
     <FeedPresenceContext.Provider value={true}>
       <div className="pill-tabs" role="tablist">
-        {[['everyone', t('everyone')], ['following', t('followingTab')], ['friends', t('friends')]].map(([key, label]) => (
-          <button key={key} role="tab" aria-selected={filter === key} className={filter === key ? 'on' : ''} onClick={() => setFilter(key)}>{label}</button>
+        {tabs.map(([key, label], index) => (
+          <button key={key} id={`${tabsId}-${key}`} role="tab" type="button" tabIndex={filter === key ? 0 : -1} aria-controls={`${tabsId}-panel`} aria-selected={filter === key} className={filter === key ? 'on' : ''} onKeyDown={event => navigateTabs(event, index)} onClick={() => setFilter(key)}>{label}</button>
         ))}
       </div>
       <AddPhotoCard />
       <StoriesRow />
       <Composer />
-      <PostList key={filter} friendsOnly={filter === 'friends'} followingOnly={filter === 'following'} />
+      <div role="tabpanel" id={`${tabsId}-panel`} aria-labelledby={`${tabsId}-${filter}`}>
+        <PostList key={filter} friendsOnly={filter === 'friends'} followingOnly={filter === 'following'} />
+      </div>
     </FeedPresenceContext.Provider>
   );
 }
@@ -96,6 +107,7 @@ export function Composer({ communityId = null }) {
   const [custom, setCustom] = useState([]);
   const [quote, setQuote] = useState(() => Number(sessionStorage.getItem('porch-quote')) || null);
   const fileInput = useRef(null);
+  const posting = useRef(false);
   const plain = !communityId && !me.is_page;
   // Closed, the composer is one quiet line ("What's new?"); it opens when you start.
   const [focused, setFocused] = useState(false);
@@ -123,6 +135,8 @@ export function Composer({ communityId = null }) {
   }
 
   async function post() {
+    if (!canPost || posting.current) return;
+    posting.current = true;
     setBusy(true);
     setError('');
     try {
@@ -150,6 +164,7 @@ export function Composer({ communityId = null }) {
     } catch (err) {
       console.error(err); setError(/column|function|does not exist/i.test(err?.message || '') ? t('needUpdate006') : friendlyError(err));
     } finally {
+      posting.current = false;
       setBusy(false);
     }
   }
