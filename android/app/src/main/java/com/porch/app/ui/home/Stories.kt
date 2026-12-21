@@ -295,7 +295,7 @@ internal fun StoryViewer(groups: List<StoryGroup>, start: Int, onOpenProfile: (S
 
     Dialog(onDismissRequest = onClose, properties = DialogProperties(usePlatformDefaultWidth = false, decorFitsSystemWindows = false)) {
         val fade = 1f - (dragY.value / with(density) { 600.dp.toPx() }).coerceIn(0f, 0.6f)
-        Box(Modifier.fillMaxSize().background(Color.Black.copy(alpha = fade))) {
+        Column(Modifier.fillMaxSize().background(Color.Black.copy(alpha = fade)).navigationBarsPadding().imePadding()) {
             AnimatedContent(
                 targetState = gi,
                 transitionSpec = {
@@ -304,7 +304,8 @@ internal fun StoryViewer(groups: List<StoryGroup>, start: Int, onOpenProfile: (S
                         (slideOutHorizontally(tween(320)) { -it * dir / 3 } + fadeOut(tween(200)))
                 },
                 label = "storyGroup",
-                modifier = Modifier.fillMaxSize()
+                // Measure the dynamic controls first; the story gets only the space left above them.
+                modifier = Modifier.weight(1f).fillMaxWidth()
                     .offset { IntOffset(0, dragY.value.roundToInt()) }
                     .graphicsLayer { val k = 1f - (dragY.value / 4000f).coerceIn(0f, 0.12f); scaleX = k; scaleY = k }
                     .pointerInput(Unit) {
@@ -324,7 +325,7 @@ internal fun StoryViewer(groups: List<StoryGroup>, start: Int, onOpenProfile: (S
                 Box(Modifier.fillMaxSize()) {
                     // the picture or coloured text
                     Box(
-                        Modifier.fillMaxSize().statusBarsPadding().padding(top = 8.dp, bottom = 136.dp).navigationBarsPadding()
+                        Modifier.fillMaxSize().statusBarsPadding().padding(top = 8.dp)
                             .clip(RoundedCornerShape(14.dp))
                             .background(if (st.imageUrl != null) Color(0xFF111111) else hexColor(st.bg))
                             .pointerInput(gi, si) {
@@ -391,7 +392,7 @@ internal fun StoryViewer(groups: List<StoryGroup>, start: Int, onOpenProfile: (S
             }
 
             // bottom: your own story shows who saw it; someone else's lets you reply in a chat
-            Box(Modifier.align(Alignment.BottomCenter).fillMaxWidth().navigationBarsPadding().imePadding().padding(horizontal = Space.md, vertical = 12.dp)) {
+            Box(Modifier.fillMaxWidth().padding(horizontal = Space.md, vertical = 12.dp)) {
                 if (story != null && mine) Row(verticalAlignment = Alignment.CenterVertically) {
                     TextButton(onClick = { scope.launch { attempt { Repo.storyViewers(story.id) }.onSuccess { viewers = it }.onFailure { AppState.toast(Errors.message(it)) } } }) {
                         Icon(Icons.Outlined.Visibility, null, tint = Color.White)
