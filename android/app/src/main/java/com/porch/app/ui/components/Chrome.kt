@@ -275,10 +275,14 @@ fun SearchField(
                 }
                 androidx.compose.animation.AnimatedVisibility(value.isNotEmpty(), enter = fadeIn() + scaleIn(), exit = fadeOut() + scaleOut()) {
                     Box(
-                        Modifier.size(20.dp).clip(CircleShape).background(MaterialTheme.colorScheme.onSurfaceVariant)
-                            .clickable { onValueChange("") }.semantics { contentDescription = "Clear" },
+                        Modifier.size(40.dp).clip(CircleShape)
+                            .clickable(role = Role.Button) { onValueChange("") }.semantics { contentDescription = "Clear search" },
                         contentAlignment = Alignment.Center,
-                    ) { Icon(androidx.compose.material.icons.Icons.Filled.Close, null, Modifier.size(14.dp), tint = MaterialTheme.colorScheme.surfaceContainerHigh) }
+                    ) {
+                        Box(Modifier.size(20.dp).background(MaterialTheme.colorScheme.onSurfaceVariant, CircleShape), contentAlignment = Alignment.Center) {
+                            Icon(androidx.compose.material.icons.Icons.Filled.Close, null, Modifier.size(14.dp), tint = MaterialTheme.colorScheme.surfaceContainerHigh)
+                        }
+                    }
                 }
             }
         },
