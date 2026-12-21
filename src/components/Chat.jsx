@@ -466,11 +466,19 @@ export function ChatView({ chatId }) {
 
   // Live: new and edited messages.
   useEffect(() => {
+    let closed = false;
+    async function refreshChat() {
+      const row = await loadChatRow(chatId);
+      if (row && !closed) setChat((current) => current?.id === chatId ? { ...current, ...row } : current);
+    }
+    function refreshVisibleChat() {
+      if (!document.hidden) refreshChat();
+    }
     const channel = supabase
       .channel(`chat-${chatId}-${Math.random().toString(36).slice(2)}`)
       .on('postgres_changes', { event: '*', schema: 'public', table: 'messages', filter: `chat_id=eq.${chatId}` }, (p) => {
         if (!p.new?.id) return;
-        if (p.new.kind === 'system' && p.eventType === 'INSERT') loadChatRow(chatId).then((c) => c && setChat((old) => (old ? { ...old, ...c } : old)));
+        if (p.new.kind === 'system' && p.eventType === 'INSERT') refreshChat();
         setMessages((list) => {
           const i = list.findIndex((m) => m.id === p.new.id);
           if (i >= 0) return list.map((m) => (m.id === p.new.id ? p.new : m));
@@ -482,8 +490,11 @@ export function ChatView({ chatId }) {
           return c;
         });
       })
-      .subscribe();
+      .subscribe((status) => { if (status === 'SUBSCRIBED') refreshChat(); });
+    document.addEventListener('visibilitychange', refreshVisibleChat);
     return () => {
+      closed = true;
+      document.removeEventListener('visibilitychange', refreshVisibleChat);
       supabase.removeChannel(channel);
     };
   }, [chatId]);
