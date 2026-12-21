@@ -14,6 +14,7 @@ import androidx.compose.animation.fadeOut
 import androidx.compose.animation.shrinkHorizontally
 import androidx.compose.material.icons.automirrored.filled.KeyboardArrowRight
 import androidx.compose.material.icons.automirrored.outlined.Send
+import androidx.compose.material.icons.outlined.BookmarkBorder
 import androidx.compose.material.icons.outlined.ChatBubbleOutline
 import androidx.compose.material.icons.outlined.Repeat
 import androidx.compose.ui.graphics.graphicsLayer
@@ -430,6 +431,8 @@ fun PostCard(
     var reposts by remember(post.id, post.repostCount) { mutableStateOf(post.repostCount) }
     var busy by remember { mutableStateOf(false) }
     var following by remember { mutableStateOf(false) }
+    var bookmarking by remember(post.id) { mutableStateOf(false) }
+    var bookmarkId by remember(post.id, post.bookmarkId) { mutableStateOf(post.bookmarkId) }
     var menu by remember { mutableStateOf(false) }
     var picker by remember { mutableStateOf(false) }
     var allEmojis by remember { mutableStateOf(false) }
@@ -556,6 +559,25 @@ fun PostCard(
                         Icon(Icons.Filled.MoreHoriz, contentDescription = "More options", tint = MaterialTheme.colorScheme.onSurfaceVariant)
                     }
                     DropdownMenu(expanded = menu, onDismissRequest = { menu = false }) {
+                        DropdownMenuItem(
+                            text = { Text(if (bookmarkId == null) "Save post" else "Remove from saved posts") },
+                            leadingIcon = { Icon(Icons.Outlined.BookmarkBorder, null) },
+                            enabled = !bookmarking,
+                            onClick = {
+                                menu = false
+                                bookmarking = true
+                                scope.launch {
+                                    attempt { Repo.setPostSaved(post.id, me.id, bookmarkId == null) }
+                                        .onSuccess {
+                                            bookmarkId = it
+                                            onChanged(post.copy(bookmarkId = it))
+                                            AppState.toast(if (it == null) "Removed from saved posts" else "Post saved")
+                                        }
+                                        .onFailure { AppState.toast(Errors.message(it)) }
+                                    bookmarking = false
+                                }
+                            },
+                        )
                         if (likes > 0) {
                             DropdownMenuItem(text = { Text("See reactions") }, leadingIcon = { Icon(Icons.Outlined.FavoriteBorder, null) },
                                 onClick = { menu = false; showReactions = true })

@@ -257,6 +257,28 @@ object Repo {
     suspend fun post(id: Long): FeedPost? =
         feedRpc(buildJsonObject { put("p_post", id); put("p_limit", 1) }).firstOrNull()
 
+    suspend fun savedPosts(before: Long?): List<FeedPost> =
+        rpcList("saved_posts", buildJsonObject { before?.let { put("p_before", it) } })
+
+    suspend fun setPostSaved(postId: Long, profileId: String, saved: Boolean): Long? {
+        val bookmarks = db.from("post_bookmarks")
+        if (!saved) {
+            bookmarks.delete { filter { eq("profile_id", profileId); eq("post_id", postId) } }
+            return null
+        }
+        try {
+            return bookmarks.insert(buildJsonObject {
+                put("profile_id", profileId)
+                put("post_id", postId)
+            }) { select(Columns.raw("id")) }.decodeSingle<IdOnly>().id
+        } catch (e: PostgrestRestException) {
+            if (e.code != "23505") throw e
+            return bookmarks.select(Columns.raw("id")) {
+                filter { eq("profile_id", profileId); eq("post_id", postId) }
+            }.decodeSingle<IdOnly>().id
+        }
+    }
+
     /** Writes a post and returns its id. Custom audience and tags are set right after. */
     suspend fun createPost(
         authorId: String, body: String, audience: String, photoUrls: List<String>, communityId: String?,

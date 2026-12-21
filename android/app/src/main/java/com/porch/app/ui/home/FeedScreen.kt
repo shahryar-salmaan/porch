@@ -161,6 +161,7 @@ class PostListModel(
     private val suggestFollows: Boolean = false,
     // set for the home feeds: the first page is saved on the phone so it opens offline
     private val offlineKey: String? = null,
+    private val cursor: (FeedPost) -> String = { it.createdAt },
     private val load: suspend (before: String?) -> List<FeedPost>,
 ) : ViewModel() {
     val posts = mutableStateListOf<FeedPost>()
@@ -227,7 +228,7 @@ class PostListModel(
         loading = true
         viewModelScope.launch {
             // reposts mixed into a profile don't count for "older than"
-            attempt { loadAt?.invoke(posts.size) ?: load((posts.lastOrNull { it.repostedBy == null } ?: posts.last()).createdAt) }
+            attempt { loadAt?.invoke(posts.size) ?: load(cursor(posts.lastOrNull { it.repostedBy == null } ?: posts.last())) }
                 .onSuccess { page ->
                     val fresh = page.filter { p -> posts.none { it.id == p.id && it.repostedBy == p.repostedBy } }
                     posts.addAll(fresh)
@@ -297,10 +298,11 @@ fun PostList(
     state: LazyListState = rememberLazyListState(),
     header: @Composable () -> Unit = {},
     canModerate: Boolean = false,
+    savedOnly: Boolean = false,
 ) {
     val nearEnd by remember { derivedStateOf { state.layoutInfo.visibleItemsInfo.lastOrNull()?.index ?: 0 >= state.layoutInfo.totalItemsCount - 4 } }
-    LaunchedEffect(nearEnd) { if (nearEnd) model.more() }
-    TrackPostViews(state)
+    LaunchedEffect(nearEnd, model.loadedOnce) { if (nearEnd) model.more() }
+    if (!savedOnly) TrackPostViews(state)
     PullToRefreshBox(isRefreshing = model.refreshing, onRefresh = { model.refresh(pull = true) }, modifier = Modifier.fillMaxSize()) {
         LazyColumn(state = state, contentPadding = PaddingValues(bottom = 96.dp), modifier = Modifier.fillMaxSize()) {
             item { header() }
@@ -311,7 +313,9 @@ fun PostList(
             }
             items(model.posts, key = { if (it.repostedBy != null) "r${it.id}" else it.id }) { p ->
                 PostCard(
-                    p, onOpenProfile, onOpenPost, onChanged = { model.replace(p.id, it) }, modifier = Modifier.animateItem(),
+                    p, onOpenProfile, onOpenPost,
+                    onChanged = { updated -> model.replace(p.id, updated?.takeIf { !savedOnly || it.bookmarkId != null }) },
+                    modifier = Modifier.animateItem(),
                     group = p.communityId?.let { model.groups[it] },
                     canFollow = model.canFollow[p.authorId] == true,
                     canModerate = canModerate,
@@ -444,6 +448,23 @@ fun FeedScreen(onOpenProfile: (String) -> Unit, onOpenPost: (Long) -> Unit, onCo
                     }
                 }
             }
+        }
+    }
+}
+
+@Composable
+fun SavedPostsScreen(onBack: () -> Unit, onOpenProfile: (String) -> Unit, onOpenPost: (Long) -> Unit) {
+    val profileId = AppState.me?.id ?: return
+    val model = viewModel(key = "saved-posts-$profileId") {
+        PostListModel(cursor = { checkNotNull(it.bookmarkId).toString() }, load = { Repo.savedPosts(it?.toLong()) })
+    }
+    androidx.lifecycle.compose.LifecycleEventEffect(androidx.lifecycle.Lifecycle.Event.ON_RESUME) {
+        if (model.loadedOnce) model.refresh()
+    }
+    Scaffold(topBar = { PorchTopBar(title = { Text("Saved posts") }, navigationIcon = { BackButton(onBack) }) }) { pad ->
+        Box(Modifier.padding(pad)) {
+            PostList(model, onOpenProfile, onOpenPost, "No saved posts",
+                "Use the menu on a post to save it here.", savedOnly = true)
         }
     }
 }
