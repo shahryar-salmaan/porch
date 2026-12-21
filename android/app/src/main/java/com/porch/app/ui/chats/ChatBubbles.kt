@@ -77,7 +77,10 @@ import com.porch.app.ui.components.Avatar
 import com.porch.app.ui.components.RichText
 import com.porch.app.ui.components.normalizeIso
 import com.porch.app.ui.theme.Space
+import kotlinx.coroutines.CancellationException
+import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.launch
+import kotlinx.coroutines.withContext
 import java.time.Duration
 import java.time.Instant
 import java.time.LocalDate
@@ -482,6 +485,7 @@ fun MessageSheet(
 ) {
     val state = androidx.compose.material3.rememberModalBottomSheetState(skipPartiallyExpanded = true)
     val scope = rememberCoroutineScope()
+    val sheetProfileId = remember(m.id) { com.porch.app.data.AppState.me?.id }
     fun close(then: () -> Unit) {
         onAction()
         scope.launch { state.hide() }.invokeOnCompletion { onDismiss(); then() }
@@ -528,16 +532,39 @@ fun MessageSheet(
                 SheetAction(Icons.AutoMirrored.Outlined.Reply, "Reply") { close(onReply) }
                 if (m.body.isNotBlank()) SheetAction(androidx.compose.material.icons.Icons.Outlined.ContentCopy, "Copy text") { close(onCopy) }
                 // Save a photo straight from here (also in the photo viewer)
-                m.imageUrl?.let { url ->
+                m.imageUrl?.let { ref ->
                     val context = androidx.compose.ui.platform.LocalContext.current
-                    SheetAction(androidx.compose.material.icons.Icons.Outlined.FileDownload, "Save photo") {
-                        close {
-                            if (android.os.Build.VERSION.SDK_INT < 29 && androidx.core.content.ContextCompat.checkSelfPermission(context,
-                                    android.Manifest.permission.WRITE_EXTERNAL_STORAGE) != android.content.pm.PackageManager.PERMISSION_GRANTED) {
-                                com.porch.app.data.AppState.toast("Open the photo and tap Save to allow storage.")
-                            } else kotlinx.coroutines.CoroutineScope(kotlinx.coroutines.Dispatchers.IO).launch {
-                                val ok = runCatching { com.porch.app.ui.components.savePhoto(context, url) }
-                                com.porch.app.data.AppState.toast(if (ok.isSuccess) "Saved to your photos" else "Couldn't save the photo. Please try again.")
+                    var saving by remember(ref) { mutableStateOf(false) }
+                    SheetAction(androidx.compose.material.icons.Icons.Outlined.FileDownload,
+                        if (saving) "Saving photo…" else "Save photo", enabled = !saving) {
+                        if (android.os.Build.VERSION.SDK_INT < 29 && androidx.core.content.ContextCompat.checkSelfPermission(context,
+                                android.Manifest.permission.WRITE_EXTERNAL_STORAGE) != android.content.pm.PackageManager.PERMISSION_GRANTED) {
+                            com.porch.app.data.AppState.toast("Open the photo and tap Save to allow storage.")
+                        } else if (!saving) {
+                            val profileId = sheetProfileId
+                            if (profileId != null && com.porch.app.data.AppState.me?.id == profileId) {
+                                saving = true
+                                scope.launch {
+                                    var saved = false
+                                    try {
+                                        if (com.porch.app.data.AppState.me?.id != profileId) return@launch
+                                        val url = chatPhotoDownloadUrl(ref, com.porch.app.data.Repo::chatLink)
+                                        if (com.porch.app.data.AppState.me?.id != profileId) return@launch
+                                        withContext(Dispatchers.IO) { com.porch.app.ui.components.savePhoto(context, url) }
+                                        if (com.porch.app.data.AppState.me?.id != profileId) return@launch
+                                        saved = true
+                                        com.porch.app.data.AppState.toast("Saved to your photos")
+                                        close {}
+                                    } catch (e: CancellationException) {
+                                        throw e
+                                    } catch (_: Exception) {
+                                        if (com.porch.app.data.AppState.me?.id == profileId) {
+                                            com.porch.app.data.AppState.toast("Couldn't save the photo. Please try again.")
+                                        }
+                                    } finally {
+                                        if (!saved) saving = false
+                                    }
+                                }
                             }
                         }
                     }
@@ -552,10 +579,10 @@ fun MessageSheet(
 }
 
 @Composable
-fun SheetAction(icon: androidx.compose.ui.graphics.vector.ImageVector, label: String, danger: Boolean = false, onClick: () -> Unit) {
+fun SheetAction(icon: androidx.compose.ui.graphics.vector.ImageVector, label: String, danger: Boolean = false, enabled: Boolean = true, onClick: () -> Unit) {
     val color = if (danger) MaterialTheme.colorScheme.error else MaterialTheme.colorScheme.onSurface
     Row(
-        Modifier.fillMaxWidth().clickable(onClick = onClick).padding(horizontal = Space.lg, vertical = 14.dp),
+        Modifier.fillMaxWidth().clickable(enabled = enabled, onClick = onClick).padding(horizontal = Space.lg, vertical = 14.dp),
         verticalAlignment = Alignment.CenterVertically,
     ) {
         Text(label, color = color, style = MaterialTheme.typography.bodyLarge, modifier = Modifier.weight(1f))
