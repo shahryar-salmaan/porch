@@ -74,6 +74,9 @@ import androidx.compose.material3.AlertDialog
 import androidx.compose.material3.Button
 import androidx.compose.material3.OutlinedButton
 import androidx.compose.material3.Badge
+import androidx.compose.material3.ModalBottomSheet
+import androidx.compose.material3.ExperimentalMaterial3Api
+import androidx.compose.material3.rememberModalBottomSheetState
 import androidx.compose.material3.Checkbox
 import androidx.compose.material3.DropdownMenu
 import androidx.compose.material3.DropdownMenuItem
@@ -325,21 +328,21 @@ fun ChatRow(c: ChatSummary, meId: String, onOpen: () -> Unit, onChanged: () -> U
     val haptics = LocalHapticFeedback.current
     val unread = c.unread > 0
     val muted = isMuted(c.mutedUntil)
-    ChatOptionsMenu(c.id, meId, unread = unread, mutedUntil = c.mutedUntil, onChanged = onChanged) { openMenu ->
+    ChatOptionsMenu(c.id, meId, unread = unread, mutedUntil = c.mutedUntil, onChanged = onChanged, sheetTitle = c.title, sheetAvatar = c.picture) { openMenu ->
         Row(
-            modifier.fillMaxWidth()
+            modifier.fillMaxWidth().padding(horizontal = 8.dp).clip(RoundedCornerShape(16.dp))
                 .combinedClickable(
                     onClick = onOpen,
                     onClickLabel = "Open conversation with ${c.title}",
                     onLongClick = { haptics.performHapticFeedback(HapticFeedbackType.LongPress); openMenu() },
                     onLongClickLabel = "Chat options",
                 )
-                .padding(horizontal = Space.lg, vertical = 10.dp),
+                .padding(horizontal = 8.dp, vertical = 9.dp),
             verticalAlignment = Alignment.CenterVertically,
         ) {
             val active by AppState.activeNow.collectAsState()
             Box {
-                Avatar(c.picture, c.title, 56.dp)
+                Avatar(c.picture, c.title, 54.dp)
                 com.porch.app.ui.components.ActiveDot(
                     if (c.kind == "direct") active[c.otherId] else null, 16.dp,
                     Modifier.align(Alignment.BottomEnd).offset(x = (-1).dp, y = (-1).dp),
@@ -1341,9 +1344,11 @@ private fun ChatSkeleton(modifier: Modifier = Modifier) {
 
 
 /** The ⋯ menu for a chat: read/unread, mute, delete for me. Used in the list and the chat screen. */
+@OptIn(ExperimentalMaterial3Api::class)
 @Composable
 fun ChatOptionsMenu(
     chatId: String, meId: String, unread: Boolean, mutedUntil: String?, onChanged: () -> Unit, onDeleted: () -> Unit = onChanged,
+    sheetTitle: String? = null, sheetAvatar: String? = null,
     trigger: @Composable (open: () -> Unit) -> Unit = { open ->
         IconButton(onClick = open) { Icon(Icons.Filled.MoreHoriz, "Chat options", tint = MaterialTheme.colorScheme.onSurfaceVariant) }
     },
@@ -1360,7 +1365,7 @@ fun ChatOptionsMenu(
     }
     Box {
         trigger { open = true }
-        DropdownMenu(expanded = open, onDismissRequest = { open = false; muteOpen = false }) {
+        val actions: @Composable () -> Unit = {
             if (unread) DropdownMenuItem(text = { Text("Mark as read") }, leadingIcon = { Icon(Icons.Outlined.Drafts, null) },
                 onClick = { run { Repo.setChatUnread(chatId, meId, false) } })
             else DropdownMenuItem(text = { Text("Mark as unread") }, leadingIcon = { Icon(Icons.Outlined.MarkEmailUnread, null) },
@@ -1381,6 +1386,21 @@ fun ChatOptionsMenu(
                 onClick = { open = false; confirmDelete = true },
             )
         }
+        if (sheetTitle != null) {
+            if (open) ModalBottomSheet(onDismissRequest = { open = false; muteOpen = false },
+                sheetState = rememberModalBottomSheetState(skipPartiallyExpanded = true)) {
+                Column(Modifier.fillMaxWidth().padding(horizontal = 16.dp, vertical = 12.dp)) {
+                    Row(Modifier.fillMaxWidth().padding(bottom = 12.dp), verticalAlignment = Alignment.CenterVertically) {
+                        Avatar(sheetAvatar, sheetTitle, 48.dp)
+                        Spacer(Modifier.width(12.dp))
+                        Text(sheetTitle, style = MaterialTheme.typography.titleMedium, fontWeight = FontWeight.Bold,
+                            maxLines = 2, overflow = TextOverflow.Ellipsis)
+                    }
+                    actions()
+                    Spacer(Modifier.height(12.dp))
+                }
+            }
+        } else DropdownMenu(expanded = open, onDismissRequest = { open = false; muteOpen = false }) { actions() }
     }
     if (confirmDelete) {
         ConfirmDialog("Delete conversation?", "It's cleared for you only. The others still have it.", "Delete", danger = true,
