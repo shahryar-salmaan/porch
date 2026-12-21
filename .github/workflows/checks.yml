@@ -15,7 +15,7 @@ jobs:
           node-version: 22
           cache: npm
       - run: npm ci && npm run build
-      - run: node --test supabase/tests/account_help.test.mjs
+      - run: node --test tests/*.test.js supabase/tests/account_help.test.mjs
   database:
     runs-on: ubuntu-latest
     steps:

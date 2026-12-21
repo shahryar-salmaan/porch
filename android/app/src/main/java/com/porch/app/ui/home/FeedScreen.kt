@@ -145,6 +145,7 @@ import androidx.compose.material.icons.outlined.PhotoCamera
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.launch
 import kotlinx.coroutines.withContext
+import kotlinx.coroutines.withTimeoutOrNull
 
 /** Longest post allowed (the database allows 5000). Long posts get "Show more". */
 const val POST_MAX = 5000
@@ -187,8 +188,13 @@ class PostListModel(
     var loading by mutableStateOf(false); private set
     var refreshing by mutableStateOf(false); private set
     var error by mutableStateOf<String?>(null); private set
+    var moreError by mutableStateOf<String?>(null); private set
     var endReached by mutableStateOf(false); private set
     var loadedOnce by mutableStateOf(false); private set
+    private var hasNetworkPage = false
+
+    private suspend fun fetchPage(fetch: suspend () -> List<FeedPost>) =
+        withTimeoutOrNull(15_000) { fetch() } ?: throw java.net.SocketTimeoutException()
 
     init {
         val me = AppState.me?.id
@@ -203,9 +209,11 @@ class PostListModel(
         if (loading) return
         loading = true; refreshing = pull
         viewModelScope.launch {
-            attempt { load(null) }
+            attempt { fetchPage { load(null) } }
                 .onSuccess {
                     posts.clear(); posts.addAll(it); endReached = it.size < 20; error = null; loadExtras(it)
+                    hasNetworkPage = true
+                    moreError = null
                     val me = AppState.me?.id
                     val app = com.porch.app.data.OfflineStore.app
                     if (offlineKey != null && me != null && app != null) viewModelScope.launch(kotlinx.coroutines.Dispatchers.IO) {
@@ -224,18 +232,23 @@ class PostListModel(
     }
 
     fun more() {
-        if (loading || endReached || posts.isEmpty()) return
+        if (loading || endReached || !hasNetworkPage || posts.isEmpty()) return
         loading = true
+        moreError = null
         viewModelScope.launch {
             // reposts mixed into a profile don't count for "older than"
-            attempt { loadAt?.invoke(posts.size) ?: load(cursor(posts.lastOrNull { it.repostedBy == null } ?: posts.last())) }
+            attempt {
+                fetchPage {
+                    loadAt?.invoke(posts.size) ?: load(cursor(posts.lastOrNull { it.repostedBy == null } ?: posts.last()))
+                }
+            }
                 .onSuccess { page ->
                     val fresh = page.filter { p -> posts.none { it.id == p.id && it.repostedBy == p.repostedBy } }
                     posts.addAll(fresh)
                     loadExtras(fresh)
                     endReached = page.size < 20 || fresh.isEmpty()
                 }
-                .onFailure { AppState.toast(Errors.message(it)) }
+                .onFailure { moreError = Errors.message(it) }
             loading = false
         }
     }
@@ -301,14 +314,16 @@ fun PostList(
     savedOnly: Boolean = false,
 ) {
     val nearEnd by remember { derivedStateOf { state.layoutInfo.visibleItemsInfo.lastOrNull()?.index ?: 0 >= state.layoutInfo.totalItemsCount - 4 } }
-    LaunchedEffect(nearEnd, model.loadedOnce) { if (nearEnd) model.more() }
+    LaunchedEffect(model, nearEnd, model.loading, model.posts.size) {
+        if (nearEnd && model.moreError == null) model.more()
+    }
     if (!savedOnly) TrackPostViews(state)
     PullToRefreshBox(isRefreshing = model.refreshing, onRefresh = { model.refresh(pull = true) }, modifier = Modifier.fillMaxSize()) {
         LazyColumn(state = state, contentPadding = PaddingValues(bottom = 96.dp), modifier = Modifier.fillMaxSize()) {
             item { header() }
             when {
                 model.error != null && model.posts.isEmpty() -> item { ErrorState(model.error!!) { model.refresh() } }
-                !model.loadedOnce -> items(4) { com.porch.app.ui.components.PostSkeleton() }
+                !model.loadedOnce && model.posts.isEmpty() -> items(4) { com.porch.app.ui.components.PostSkeleton() }
                 model.posts.isEmpty() -> item { EmptyState(Icons.Outlined.Article, emptyTitle, emptyText) }
             }
             items(model.posts, key = { if (it.repostedBy != null) "r${it.id}" else it.id }) { p ->
@@ -323,6 +338,7 @@ fun PostList(
                 )
             }
             if (model.loading && model.posts.isNotEmpty()) item { SmallLoading() }
+            model.moreError?.let { message -> item { ErrorState(message) { model.more() } } }
         }
     }
 }
@@ -332,15 +348,15 @@ private val tabs = listOf("for_you" to "For You", "following" to "Following", "f
 @Composable
 fun FeedScreen(onOpenProfile: (String) -> Unit, onOpenPost: (Long) -> Unit, onCompose: () -> Unit, topBarActions: @Composable () -> Unit) {
     var tab by rememberSaveable { mutableStateOf(0) }
-    val models = tabs.map { (key, _) -> viewModel(key = "feed-$key") {
+    val feedKey = tabs[tab].first
+    val model = viewModel(key = "feed-$feedKey") {
         PostListModel(
-            loadAt = if (key == "for_you") { off -> Repo.feed(key, offset = off) } else null,
-            load = { before -> Repo.feed(key, before) },
-            suggestFollows = key == "for_you",
-            offlineKey = "feed-$key",
+            loadAt = if (feedKey == "for_you") { off -> Repo.feed(feedKey, offset = off) } else null,
+            load = { before -> Repo.feed(feedKey, before) },
+            suggestFollows = feedKey == "for_you",
+            offlineKey = "feed-$feedKey",
         )
-    } }
-    val model = models[tab]
+    }
     val version by AppState.version.collectAsState()
     val states = tabs.map { rememberLazyListState() }
     val listState = states[tab]
@@ -359,7 +375,7 @@ fun FeedScreen(onOpenProfile: (String) -> Unit, onOpenPost: (Long) -> Unit, onCo
     // The top bar hides while you scroll down and comes back as soon as you scroll up.
     val bar = TopAppBarDefaults.enterAlwaysScrollBehavior()
     // Tapping Home again: back to the top; if already there, look for new posts.
-    LaunchedEffect(Unit) {
+    LaunchedEffect(model, listState) {
         com.porch.app.ui.TabReselect.events.collect { key ->
             if (key != com.porch.app.ui.HomeRoute) return@collect
             if (listState.firstVisibleItemIndex == 0 && listState.firstVisibleItemScrollOffset == 0) model.refresh(pull = true)

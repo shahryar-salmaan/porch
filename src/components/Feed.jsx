@@ -309,7 +309,7 @@ export function PostList({ authorId = null, friendsOnly = false, followingOnly =
   const [badges, setBadges] = useState({});
   const [groups, setGroups] = useState({});
   const [canFollow, setCanFollow] = useState(() => new Set());
-  const [error, setError] = useState('');
+  const [error, setError] = useState(null);
   const [more, setMore] = useState(false);
   const [busy, setBusy] = useState(false);
   const paging = useRef(false);
@@ -365,12 +365,16 @@ export function PostList({ authorId = null, friendsOnly = false, followingOnly =
       offsetRef.current = count;
       setMore(count === PAGE);
       setItems(list);
-      setError('');
+      setError(null);
       loadExtras(list, false);
-      const nextBadges = await fetchBadges(list.map((i) => i.post.author_id));
-      if (request === generation.current) setBadges(nextBadges);
+      fetchBadges(list.map((i) => i.post.author_id)).then((nextBadges) => {
+        if (request === generation.current) setBadges(nextBadges);
+      }).catch(() => {});
     } catch (err) {
-      if (request === generation.current) { console.error(err); setError(friendlyError(err)); }
+      if (request === generation.current) {
+        console.error(err);
+        setError({ message: friendlyError(err), page: false });
+      }
     } finally {
       if (request === generation.current) refreshing.current = false;
     }
@@ -378,7 +382,7 @@ export function PostList({ authorId = null, friendsOnly = false, followingOnly =
 
   useEffect(() => {
     setItems(null);
-    setError('');
+    setError(null);
     setMore(false);
     setNewPosts(false);
     load();
@@ -390,20 +394,27 @@ export function PostList({ authorId = null, friendsOnly = false, followingOnly =
   // posts wait behind a "New posts" button unless the reader is at the top.
   const itemsRef = useRef(items);
   itemsRef.current = items;
+  const updating = useRef(false);
   const [newPosts, setNewPosts] = useState(false);
   const refreshInPlace = useCallback(async () => {
     const shown = itemsRef.current;
-    if (!shown) return;
+    if (!shown || refreshing.current || paging.current || updating.current) return;
     if (shown.length <= PAGE && window.scrollY < 150) { load(); return; }
+    updating.current = true;
+    const request = generation.current;
     try {
       const own = shown.filter((i) => !i.repostedBy).length;
       const fresh = await loadPosts({ tab, authorId, communityId, postId, offset: 0, limit: Math.min(50, Math.max(PAGE, own)) });
+      if (request !== generation.current) return;
       const byId = new Map(fresh.map((p) => [p.id, p]));
       setItems((old) => old && old.map((i) => (byId.has(i.post.id) ? { ...i, post: byId.get(i.post.id) } : i)));
       const have = new Set(shown.map((i) => i.post.id));
       const newest = shown.reduce((m, i) => (i.post.created_at > m ? i.post.created_at : m), '');
       if (fresh.some((p) => !have.has(p.id) && p.created_at > newest)) setNewPosts(true);
     } catch { /* keep what's shown */ }
+    finally {
+      updating.current = false;
+    }
   }, [load, tab, authorId, communityId, postId]);
 
   const firstVersion = useRef(version);
@@ -430,7 +441,7 @@ export function PostList({ authorId = null, friendsOnly = false, followingOnly =
     const request = generation.current;
     paging.current = true;
     setBusy(true);
-    setError('');
+    setError(null);
     try {
       const own = items.filter((i) => !i.repostedBy);
       const next = await fetchPage(offsetRef.current, own[own.length - 1]?.at);
@@ -441,10 +452,11 @@ export function PostList({ authorId = null, friendsOnly = false, followingOnly =
       setItems(old => old ? [...old, ...add.filter(i => !old.some(p => p.key === i.key))] : old);
       setMore(next.length === PAGE && add.length > 0);
       loadExtras(add, true);
-      const b = await fetchBadges(add.map((i) => i.post.author_id));
-      if (request === generation.current) setBadges((old) => ({ ...old, ...b }));
+      fetchBadges(add.map((i) => i.post.author_id)).then((b) => {
+        if (request === generation.current) setBadges((old) => ({ ...old, ...b }));
+      }).catch(() => {});
     } catch (err) {
-      if (request === generation.current) setError(friendlyError(err));
+      if (request === generation.current) setError({ message: friendlyError(err), page: true });
     } finally {
       if (request === generation.current) { paging.current = false; setBusy(false); }
     }
@@ -459,10 +471,11 @@ export function PostList({ authorId = null, friendsOnly = false, followingOnly =
     return () => observer.disconnect();
   }, [more, busy, error, postId, items, fetchPage]);
 
-  if (error && !items) return (
+  const retryRefresh = () => { setError(null); load(); };
+  if (error && !items?.length) return (
     <section className="card center">
-      <p className="error" role="alert">{error}</p>
-      <button className="btn" onClick={() => { setError(''); load(); }}>{t('tryAgain')}</button>
+      <p className="error" role="alert">{error.message}</p>
+      <button className="btn" onClick={retryRefresh}>{t('tryAgain')}</button>
     </section>
   );
   if (!items) return (
@@ -492,6 +505,12 @@ export function PostList({ authorId = null, friendsOnly = false, followingOnly =
   }
   return (
     <>
+      {error && !error.page && (
+        <section className="card center">
+          <p className="error" role="alert">{error.message}</p>
+          <button className="btn" onClick={retryRefresh}>{t('tryAgain')}</button>
+        </section>
+      )}
       {newPosts && (
         <button className="new-posts-pill" onClick={showNew}><Icon name="arrowUp" size={16} /> {t('newPostsPill')}</button>
       )}
@@ -509,8 +528,8 @@ export function PostList({ authorId = null, friendsOnly = false, followingOnly =
           onFollowed={() => setCanFollow((old) => { const n = new Set(old); n.delete(i.post.author_id); return n; })}
         />
       ))}
-      {error && <p className="error" role="alert">{error}</p>}
-      {more && !postId && <button ref={moreButton} className="btn wide" disabled={busy} onClick={loadMore}>{busy ? t('loading') : error ? t('tryAgain') : t('loadMore')}</button>}
+      {error?.page && <p className="error" role="alert">{error.message}</p>}
+      {more && !postId && <button ref={moreButton} className="btn wide" disabled={busy} onClick={loadMore}>{busy ? t('loading') : error?.page ? t('tryAgain') : t('loadMore')}</button>}
     </>
   );
 }
