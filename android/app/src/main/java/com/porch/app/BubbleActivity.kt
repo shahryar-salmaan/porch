@@ -99,12 +99,14 @@ open class BubbleActivity : ComponentActivity() {
                                 if (target == LIST) com.porch.app.ui.chats.ChatsScreen(
                                     onOpenChat = { openChat(it) },
                                     onNewChat = { openApp("porch://chats") },
+                                    onOpenApp = { openApp("porch://chats") },
                                 ) else if (target != null) ChatScreen(
                                     chatId = target,
                                     onBack = { back() },
                                     onOpenProfile = { u -> openApp("porch://u/$u") },
                                     inBubble = inAndroidBubble,
                                     onOpenPost = { id -> openApp("porch://p/$id") },
+                                    onOpenApp = { openApp("porch://c/$target") },
                                 )
                             }
                         }
