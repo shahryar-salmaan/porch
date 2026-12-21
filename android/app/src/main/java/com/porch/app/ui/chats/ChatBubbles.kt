@@ -253,7 +253,7 @@ fun MessageBubble(
             ) {
                 if (!mine) {
                     Box(Modifier.width(36.dp)) {
-                        if (showAvatar && last) Box(Modifier.clickable(onClick = onOpenSender)) { Avatar(senderAvatar, avatarName ?: senderName ?: "?", 28.dp) }
+                        if (showAvatar && last) Box(Modifier.padding(bottom = if (deleted) 0.dp else 24.dp).clickable(onClick = onOpenSender)) { Avatar(senderAvatar, avatarName ?: senderName ?: "?", 28.dp) }
                     }
                     Spacer(Modifier.width(6.dp))
                 }
@@ -338,7 +338,11 @@ fun MessageBubble(
                             }
                         }
                     }
-                    if (reactions.isNotEmpty() && !deleted) ReactionChip(reactions, onOpenReactions)
+                    // Reserve the same footer height before and after reacting so the
+                    // bottom-anchored conversation does not jump on a double tap.
+                    if (!deleted) Box(Modifier.height(24.dp), contentAlignment = if (mine) Alignment.TopEnd else Alignment.TopStart) {
+                        if (reactions.isNotEmpty()) ReactionChip(reactions, onOpenReactions)
+                    }
                 }
             }
         }
