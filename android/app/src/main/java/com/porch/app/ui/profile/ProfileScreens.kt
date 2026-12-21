@@ -215,7 +215,7 @@ internal fun ProfileHeader(
                                 "game" -> "Playing ${activity.appName}"
                                 else -> "Using ${activity.appName}"
                             },
-                            maxLines = 1, overflow = TextOverflow.Ellipsis,
+                            maxLines = 2, overflow = TextOverflow.Ellipsis,
                         )
                     },
                     modifier = Modifier.padding(top = Space.sm),
