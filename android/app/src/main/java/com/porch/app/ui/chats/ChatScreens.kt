@@ -917,10 +917,10 @@ fun ChatScreen(chatId: String, onBack: () -> Unit, onOpenProfile: (String) -> Un
                                     style = MaterialTheme.typography.labelMedium.copy(fontWeight = FontWeight.SemiBold),
                                 )
                                 val body = (editing ?: r)?.let { it.body.ifBlank { if (it.audioUrl != null) "Voice message" else "Photo" } }.orEmpty()
-                                Text(body, maxLines = 1, overflow = TextOverflow.Ellipsis, style = MaterialTheme.typography.bodySmall,
+                                Text(body, maxLines = 2, overflow = TextOverflow.Ellipsis, style = MaterialTheme.typography.bodySmall,
                                     color = MaterialTheme.colorScheme.onSurfaceVariant)
                             }
-                            IconButton(onClick = { replyTo = null; if (editing != null) { editing = null; text = TextFieldValue("") } }) { Icon(Icons.Filled.Close, "Cancel") }
+                            IconButton(onClick = { replyTo = null; if (editing != null) { editing = null; text = TextFieldValue("") } }) { Icon(Icons.Filled.Close, if (editing != null) "Cancel editing" else "Cancel reply") }
                         }
                     }
                     if (photo != null) {
