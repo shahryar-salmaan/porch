@@ -2,6 +2,8 @@ package com.porch.app.ui.profile
 
 import android.content.Intent
 import android.net.Uri
+import androidx.compose.foundation.background
+import androidx.compose.foundation.border
 import androidx.compose.foundation.clickable
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
@@ -113,7 +115,10 @@ fun AboutCard(profileId: String, onOpenProfile: (String) -> Unit) {
     }
     if (rows.isEmpty() && x.hobbies.isEmpty()) return
     // Sits inside the profile header, which already has the side padding.
-    Column(Modifier.fillMaxWidth().padding(bottom = Space.md)) {
+    Column(Modifier.fillMaxWidth().padding(bottom = Space.md)
+        .background(MaterialTheme.colorScheme.surfaceContainerLow, RoundedCornerShape(16.dp))
+        .border(1.dp, MaterialTheme.colorScheme.outlineVariant, RoundedCornerShape(16.dp))
+        .padding(16.dp)) {
         Text("About", style = MaterialTheme.typography.titleMedium.copy(fontWeight = FontWeight.Bold), modifier = Modifier.padding(bottom = Space.xs))
         rows.forEach { (icon, content) ->
             Row(Modifier.padding(vertical = 5.dp), verticalAlignment = Alignment.CenterVertically) {
