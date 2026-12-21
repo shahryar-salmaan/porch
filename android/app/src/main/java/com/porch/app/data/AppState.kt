@@ -83,7 +83,11 @@ object AppState {
     val me: Me? get() = (status.value as? AppStatus.SignedIn)?.me
 
     private fun publishStatus(status: AppStatus) {
+        val previousProfile = me?.id
         if (status is AppStatus.SignedIn) {
+            if (previousProfile != null && status.me.id != previousProfile) {
+                com.porch.app.notify.ChatHeadService.stopAll()
+            }
             notificationCache.activate(status.me.accountId, status.me.id)
         } else {
             notificationCache.clear()

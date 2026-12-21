@@ -226,7 +226,12 @@ object ChatCache {
 
 /** All of this profile's chats, newest first. */
 @Composable
-fun ChatsScreen(onOpenChat: (String) -> Unit, onNewChat: () -> Unit, onHeads: (() -> Unit)? = null) {
+fun ChatsScreen(
+    onOpenChat: (String) -> Unit,
+    onNewChat: () -> Unit,
+    onHeads: (() -> Unit)? = null,
+    onOpenApp: (() -> Unit)? = null,
+) {
     var requests by remember { mutableStateOf(false) }
     val context = LocalContext.current
     // last time's list, saved on the phone, so Chats opens at once and works offline
@@ -270,7 +275,17 @@ fun ChatsScreen(onOpenChat: (String) -> Unit, onNewChat: () -> Unit, onHeads: ((
 
     androidx.activity.compose.BackHandler(enabled = requests) { requests = false }
     Scaffold(
-        topBar = { PorchTopBar(title = { com.porch.app.ui.components.BarTitle(if (requests) "Message requests" else "Chats") }, actions = { if (requests) TextButton(onClick = { requests = false }) { Text("Back to chats") } else if (onHeads != null) TextButton(onClick = onHeads) { Text("Chat heads") } }, big = true) },
+        topBar = {
+            PorchTopBar(
+                title = { com.porch.app.ui.components.BarTitle(if (requests) "Message requests" else "Chats") },
+                actions = {
+                    if (requests) TextButton(onClick = { requests = false }) { Text("Back to chats") }
+                    else if (onOpenApp != null) TextButton(onClick = onOpenApp) { Text("Open Porch") }
+                    else if (onHeads != null) TextButton(onClick = onHeads) { Text("Chat heads") }
+                },
+                big = true,
+            )
+        },
         floatingActionButton = {
             if (!requests) ExtendedFloatingActionButton(onClick = onNewChat, icon = { Icon(Icons.Outlined.Edit, null) }, text = { Text("New chat") },
                 containerColor = MaterialTheme.colorScheme.onBackground, contentColor = MaterialTheme.colorScheme.background,
@@ -387,7 +402,15 @@ fun ChatRow(c: ChatSummary, meId: String, onOpen: () -> Unit, onChanged: () -> U
  */
 @OptIn(ExperimentalFoundationApi::class)
 @Composable
-fun ChatScreen(chatId: String, onBack: () -> Unit, onOpenProfile: (String) -> Unit, inBubble: Boolean = false, onOpenPost: (Long) -> Unit = {}, onOpenSettings: ((String) -> Unit)? = null) {
+fun ChatScreen(
+    chatId: String,
+    onBack: () -> Unit,
+    onOpenProfile: (String) -> Unit,
+    inBubble: Boolean = false,
+    onOpenPost: (Long) -> Unit = {},
+    onOpenSettings: ((String) -> Unit)? = null,
+    onOpenApp: (() -> Unit)? = null,
+) {
     val me = AppState.me
     if (me == null) { Loading(); return }
     val context = LocalContext.current
@@ -843,9 +866,9 @@ fun ChatScreen(chatId: String, onBack: () -> Unit, onOpenProfile: (String) -> Un
                                 topMenu = false
                                 scope.launch { attempt { Repo.unmuteChat(chatId, me.id) }.onSuccess { members = Repo.chatMembers(chatId) } }
                             }) else DropdownMenuItem(text = { Text("Mute") }, onClick = { topMenu = false; muteDialog = true })
-                            if (inBubble) DropdownMenuItem(text = { Text("Open Porch") }, onClick = {
+                            if (onOpenApp != null) DropdownMenuItem(text = { Text("Open Porch") }, onClick = {
                                 topMenu = false
-                                context.packageManager.getLaunchIntentForPackage(context.packageName)?.let { context.startActivity(it) }
+                                onOpenApp()
                             })
                             DropdownMenuItem(text = { Text("Customize chat") }, onClick = { topMenu = false; customize = true })
                             DropdownMenuItem(text = { Text("Delete conversation") }, onClick = { topMenu = false; deleteChat = true })

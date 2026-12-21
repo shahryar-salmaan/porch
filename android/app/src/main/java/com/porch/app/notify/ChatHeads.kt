@@ -107,12 +107,11 @@ object ChatHeads {
     fun willShow(context: Context): Boolean = enabled(context) && canDraw(context) && !appVisible
 
     /** Called for each new message; shows or updates that chat's head when allowed. */
-    fun show(context: Context, chatId: String, title: String, avatarUrl: String?, preview: String? = null, personId: String? = null): Boolean {
-        if (!willShow(context)) return false
-        if (com.porch.app.data.AppState.status.value == com.porch.app.data.AppStatus.SignedOut) return false
+    fun show(context: Context, chatId: String, title: String, avatarUrl: String?, preview: String?, recipientId: String?): Boolean {
+        if (!willShow(context) || recipientId == null || com.porch.app.data.AppState.me?.id != recipientId) return false
         val i = Intent(context, ChatHeadService::class.java)
             .putExtra("chat_id", chatId).putExtra("title", title).putExtra("avatar", avatarUrl).putExtra("preview", preview)
-            .putExtra("person", personId)
+            .putExtra("profile_id", recipientId)
         return runCatching {
             if (Build.VERSION.SDK_INT >= 26) context.startForegroundService(i) else context.startService(i)
         }.isSuccess
@@ -161,6 +160,7 @@ class ChatHeadService : Service() {
     private lateinit var wm: WindowManager
     /** The chat open in the window, or null when the heads float freely. */
     private var openId: String? = null
+    private var profileId: String? = null
     /** Where the stack sits while the heads float (the front head's corner). */
     private var stackX = 0
     private var stackY = 0
@@ -173,11 +173,9 @@ class ChatHeadService : Service() {
     private var closeTarget: View? = null
 
     private inner class Head(val chatId: String, val view: FrameLayout, val image: ImageView, val badge: TextView,
-                             val dot: View, val params: WindowManager.LayoutParams) {
+                             val params: WindowManager.LayoutParams) {
         var count = 0
         var moving: android.animation.ValueAnimator? = null
-        /** The person a one-to-one chat is with (for the green "active now" dot). */
-        var person: String? = null
         /** The picture shown (to notice when it changes) and the name. */
         var url: String? = null
         var title: String? = null
@@ -215,6 +213,13 @@ class ChatHeadService : Service() {
     override fun onStartCommand(intent: Intent?, flags: Int, startId: Int): Int {
         val chatId = intent?.getStringExtra("chat_id")
         if (chatId == null || !Settings.canDrawOverlays(this)) { if (heads.isEmpty()) stopSelf(); return START_NOT_STICKY }
+        val recipient = intent.getStringExtra("profile_id")
+        if (recipient == null || recipient != com.porch.app.data.AppState.me?.id ||
+            (profileId != null && profileId != recipient)) {
+            stopSelf()
+            return START_NOT_STICKY
+        }
+        profileId = recipient
         if (LIST !in heads) addListHead()
         val isNew = chatId !in heads
         val head = heads[chatId] ?: addHead(chatId)
@@ -270,13 +275,6 @@ class ChatHeadService : Service() {
             elevation = dp(8).toFloat()
             layoutParams = FrameLayout.LayoutParams(FrameLayout.LayoutParams.WRAP_CONTENT, FrameLayout.LayoutParams.WRAP_CONTENT, Gravity.TOP or Gravity.END)
         }
-        // Green "active now" dot at the bottom right, with a white ring (like the app and Messenger).
-        val dot = View(this).apply {
-            background = GradientDrawable().apply { shape = GradientDrawable.OVAL; setColor(Color.rgb(49, 162, 76)); setStroke(dp(3), Color.WHITE) }
-            elevation = dp(8).toFloat()
-            visibility = View.GONE
-            layoutParams = FrameLayout.LayoutParams(dp(18), dp(18), Gravity.BOTTOM or Gravity.END)
-        }
         val frame = FrameLayout(this).apply {
             setPadding(dp(4), dp(4), dp(4), dp(4))
             addView(image); addView(badge)
@@ -290,7 +288,7 @@ class ChatHeadService : Service() {
             x = stackX
             y = stackY
         }
-        val head = Head(chatId, frame, image, badge, dot, params)
+        val head = Head(chatId, frame, image, badge, params)
         val slop = ViewConfiguration.get(this).scaledTouchSlop
         var downX = 0f; var downY = 0f; var startX = 0; var startY = 0; var moved = false
         var velocity: android.view.VelocityTracker? = null
@@ -667,6 +665,10 @@ class ChatHeadService : Service() {
     private fun openChat(chatId: String) {
         if (com.porch.app.data.AppState.status.value == com.porch.app.data.AppStatus.SignedOut) {
             runCatching { startActivity(Intent(this, com.porch.app.MainActivity::class.java).addFlags(Intent.FLAG_ACTIVITY_NEW_TASK)) }
+            stopSelf()
+            return
+        }
+        if (profileId != com.porch.app.data.AppState.me?.id) {
             stopSelf()
             return
         }
