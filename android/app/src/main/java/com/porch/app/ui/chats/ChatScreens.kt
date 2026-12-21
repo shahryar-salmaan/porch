@@ -799,7 +799,9 @@ fun ChatScreen(chatId: String, onBack: () -> Unit, onOpenProfile: (String) -> Un
                 },
                 actions = {
                     if (info != null) Box {
-                        ChatChromeIcon(Icons.Filled.MoreVert, "Chat options", controlColor) { topMenu = true }
+                        IconButton(onClick = { topMenu = true }, modifier = Modifier.size(48.dp)) {
+                            Icon(Icons.Filled.MoreVert, "Chat options", tint = MaterialTheme.colorScheme.onSurfaceVariant)
+                        }
                         DropdownMenu(topMenu, { topMenu = false }) {
                             if (isMuted(mine?.mutedUntil)) DropdownMenuItem(text = { Text("Unmute") }, onClick = {
                                 topMenu = false
