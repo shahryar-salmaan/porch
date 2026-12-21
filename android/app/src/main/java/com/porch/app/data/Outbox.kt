@@ -43,7 +43,11 @@ data class Pending(
     val failed: Boolean = false,
     val clientId: String = java.util.UUID.randomUUID().toString(),
     val waiting: Boolean = false,  // no internet: will go when it's back
-)
+    val additionalPhotoPaths: List<String> = emptyList(),
+    val uploadedPhotos: Map<String, String> = emptyMap(),
+) {
+    val photoPaths: List<String> get() = listOfNotNull(photoPath) + additionalPhotoPaths
+}
 
 object Outbox {
     val items = mutableStateListOf<Pending>()
@@ -97,6 +101,20 @@ object Outbox {
         return f.absolutePath
     }
 
+    fun keepPhotos(uris: List<android.net.Uri>, readPhoto: (android.net.Uri) -> Pair<ByteArray, String>): List<String> {
+        val paths = mutableListOf<String>()
+        try {
+            for (uri in uris) {
+                val (bytes, ext) = readPhoto(uri)
+                paths.add(keepFile(bytes, ext))
+            }
+            return paths
+        } catch (e: Exception) {
+            paths.forEach { File(it).delete() }
+            throw e
+        }
+    }
+
     fun add(p: Pending) {
         load()
         items.add(p.copy(waiting = !Connectivity.online.value))
@@ -117,7 +135,7 @@ object Outbox {
     }
 
     private fun cleanup(p: Pending) {
-        p.photoPath?.let { runCatching { File(it).delete() } }
+        p.photoPaths.forEach { runCatching { File(it).delete() } }
         p.voicePath?.let { runCatching { File(it).delete() } }
     }
 
@@ -135,20 +153,26 @@ object Outbox {
             val result = runCatching {
                 try { send(p) } catch (e: Exception) {
                     if (e is kotlinx.coroutines.CancellationException) throw e
-                    runCatching { Repo.sentMessage(p.chatId, p.profileId, p.clientId) }.getOrNull() ?: throw e
+                    val accepted = attempt { Repo.sentMessage(p.chatId, p.profileId, p.clientId) }.getOrNull()
+                    if (accepted != null) accepted
+                    else if ((e as? io.github.jan.supabase.postgrest.exception.PostgrestRestException)?.code == "23505" &&
+                        attempt { Repo.chatSendExpired(p.chatId, p.clientId) }.getOrDefault(false)) null
+                    else throw e
                 }
             }
             result.onSuccess { msg ->
                 withContext(Dispatchers.Main) {
-                    // swap the sending copy for the real message in one go (no blink)
-                    keys[msg.id] = p.id
-                    justSent.add(msg)
-                    if (justSent.size > 60) justSent.removeAt(0)
+                    // Swap in the accepted message, unless its timer already ran out.
+                    if (msg != null && !msg.isExpired()) {
+                        keys[msg.id] = p.id
+                        justSent.add(msg)
+                        if (justSent.size > 60) justSent.removeAt(0)
+                    }
                     items.removeAll { it.id == p.id }
                     persist()
                 }
                 cleanup(p)
-                sent.tryEmit(p.id to msg)
+                if (msg != null && !msg.isExpired()) sent.tryEmit(p.id to msg)
                 AppState.bumpChats()
             }.onFailure { t ->
                 val offline = Errors.isOffline(t)
@@ -166,8 +190,16 @@ object Outbox {
     private suspend fun send(p: Pending): Message = when {
         p.voicePath != null -> Repo.sendVoice(p.chatId, p.profileId, File(p.voicePath).readBytes(), p.voiceMs, p.replyTo, p.clientId)
         else -> {
-            val url = p.photoPath?.let { Repo.uploadPhoto(p.profileId, File(it).readBytes(), ext = it.substringAfterLast('.'), chatId = p.chatId) }
-            Repo.sendMessage(p.chatId, p.profileId, p.body, p.replyTo, url, p.clientId)
+            val urls = p.photoPaths.map { path ->
+                p.uploadedPhotos[path] ?: Repo.uploadPhoto(
+                    p.profileId, File(path).readBytes(), ext = path.substringAfterLast('.'), chatId = p.chatId,
+                ).also { url ->
+                    withContext(Dispatchers.Main) {
+                        update(p.id) { it.copy(uploadedPhotos = it.uploadedPhotos + (path to url)) }
+                    }
+                }
+            }
+            Repo.sendMessage(p.chatId, p.profileId, p.body, p.replyTo, urls, p.clientId)
         }
     }
 

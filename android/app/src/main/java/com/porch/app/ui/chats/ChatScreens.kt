@@ -14,6 +14,9 @@ import androidx.compose.material.icons.filled.Check
 import androidx.compose.animation.togetherWith
 import androidx.compose.ui.semantics.contentDescription
 import androidx.compose.ui.semantics.semantics
+import com.porch.app.ui.components.MAX_PHOTOS
+import com.porch.app.ui.components.SelectedPhotos
+import com.porch.app.ui.components.readChatPhoto
 import com.porch.app.ui.components.shimmer
 import androidx.compose.ui.platform.LocalHapticFeedback
 import androidx.compose.foundation.layout.ime
@@ -156,6 +159,7 @@ import com.porch.app.ui.theme.Space
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.async
 import kotlinx.coroutines.delay
+import kotlinx.coroutines.flow.collectLatest
 import kotlinx.coroutines.launch
 import kotlinx.coroutines.withContext
 import kotlinx.serialization.json.contentOrNull
@@ -172,14 +176,18 @@ object ChatCache {
     data class Loaded(val info: ChatInfo?, val members: List<ChatMember>, val messages: List<Message>)
 
     /** What we had last time: from memory, or from the phone's offline copy. */
-    fun saved(context: android.content.Context, profileId: String, chatId: String): Loaded? =
-        loaded[chatId] ?: com.porch.app.data.OfflineStore.load(context, profileId, "chat-$chatId", Loaded.serializer())?.also { loaded[chatId] = it }
+    fun saved(context: android.content.Context, profileId: String, chatId: String): Loaded? {
+        val value = loaded[chatId]
+            ?: com.porch.app.data.OfflineStore.load(context, profileId, "chat-$chatId", Loaded.serializer())
+            ?: return null
+        return value.copy(messages = value.messages.filterNot { it.isExpired() }).also { loaded[chatId] = it }
+    }
 
     /** Keeps a copy on the phone (the newest messages) so the chat opens offline. */
     fun keep(context: android.content.Context, profileId: String, chatId: String, value: Loaded) {
         loaded[chatId] = value
         freshAt[chatId] = System.currentTimeMillis()
-        val small = value.copy(messages = value.messages.takeLast(80))
+        val small = value.copy(messages = value.messages.filter { it.expiresAt == null }.takeLast(80))
         kotlinx.coroutines.CoroutineScope(kotlinx.coroutines.Dispatchers.IO).launch {
             com.porch.app.data.OfflineStore.save(context, profileId, "chat-$chatId", Loaded.serializer(), small)
         }
@@ -229,54 +237,71 @@ fun ChatsScreen(
     onHeads: (() -> Unit)? = null,
     onOpenApp: (() -> Unit)? = null,
 ) {
-    var requests by remember { mutableStateOf(false) }
+    val me = AppState.me ?: return
+    var requests by remember(me.id) { mutableStateOf(false) }
+    var ignoredInbox by remember(me.id) { mutableStateOf(false) }
     val context = LocalContext.current
-    // last time's list, saved on the phone, so Chats opens at once and works offline
-    // (kept in memory too, so going back to the list from a chat is instant)
-    var chats by remember {
-        mutableStateOf(AppState.me?.id?.let { id ->
-            ChatCache.list.takeIf { ChatCache.listOf == id }
-                ?: com.porch.app.data.OfflineStore.load(context, id, "chats", kotlinx.serialization.builtins.ListSerializer(ChatSummary.serializer()))
-        })
+    var chats by remember(me.id) {
+        mutableStateOf(ChatCache.list.takeIf { ChatCache.listOf == me.id }
+            ?: com.porch.app.data.OfflineStore.load(context, me.id, "chats", kotlinx.serialization.builtins.ListSerializer(ChatSummary.serializer())))
     }
-    var error by remember { mutableStateOf<String?>(null) }
-    var refreshing by remember { mutableStateOf(false) }
-    var loads by remember { mutableStateOf(0) }
+    var ignoredChats by remember(me.id) { mutableStateOf<List<ChatSummary>?>(null) }
+    var error by remember(me.id, ignoredInbox) { mutableStateOf<String?>(null) }
+    var refreshing by remember(me.id, ignoredInbox) { mutableStateOf(false) }
+    var loads by remember(me.id) { mutableStateOf(0) }
     val scope = rememberCoroutineScope()
     val version by AppState.chatVersion.collectAsState()
     val active by AppState.activeNow.collectAsState()
-    val me = AppState.me ?: return
 
     suspend fun load() {
-        attempt { Repo.myChats() }.onSuccess { list ->
-            chats = list; error = null
-            ChatCache.list = list; ChatCache.listOf = me.id
-            scope.launch(Dispatchers.IO) {
-                com.porch.app.data.OfflineStore.save(context, me.id, "chats", kotlinx.serialization.builtins.ListSerializer(ChatSummary.serializer()), list)
-                Repo.markDelivered()
+        val ignored = ignoredInbox
+        attempt { if (ignored) Repo.ignoredChats() else Repo.myChats() }.onSuccess { list ->
+            error = null
+            if (ignored) {
+                ignoredChats = list
+            } else {
+                chats = list
+                ChatCache.list = list
+                ChatCache.listOf = me.id
+                scope.launch(Dispatchers.IO) {
+                    com.porch.app.data.OfflineStore.save(context, me.id, "chats", kotlinx.serialization.builtins.ListSerializer(ChatSummary.serializer()), list)
+                    Repo.markDelivered()
+                }
             }
             list.forEach { c ->
-                ChatCache.previews[c.id] = ChatCache.Preview(c.kind, c.title, if (c.kind == "direct") c.otherAvatar else c.avatarUrl,
+                ChatCache.previews[c.id] = ChatCache.Preview(c.kind, c.title, c.picture,
                     c.otherUsername, if (c.kind == "direct") c.otherVerified else null, c.otherIsBot == true)
             }
         }.onFailure { error = Errors.message(it) }
         refreshing = false
         loads++
     }
-    LaunchedEffect(version, me.id) { load() }
+    LaunchedEffect(version, me.id, ignoredInbox) { load() }
+    androidx.lifecycle.compose.LifecycleEventEffect(Lifecycle.Event.ON_RESUME) {
+        if (loads > 0) scope.launch { load() }
+    }
     LaunchedEffect(Unit) { AppState.checkActive() }   // fresh green dots when you open Chats
     val chatList = rememberLazyListState()
     LaunchedEffect(Unit) {
         com.porch.app.ui.TabReselect.events.collect { if (it == com.porch.app.ui.ChatsRoute) chatList.animateScrollToItem(0) }
     }
 
-    androidx.activity.compose.BackHandler(enabled = requests) { requests = false }
+    androidx.activity.compose.BackHandler(enabled = requests || ignoredInbox) {
+        requests = false
+        ignoredInbox = false
+    }
     Scaffold(
         topBar = {
             PorchTopBar(
-                title = { com.porch.app.ui.components.BarTitle(if (requests) "Message requests" else "Chats") },
+                title = {
+                    com.porch.app.ui.components.BarTitle(when {
+                        ignoredInbox -> "Ignored chats"
+                        requests -> "Message requests"
+                        else -> "Chats"
+                    })
+                },
                 actions = {
-                    if (requests) TextButton(onClick = { requests = false }) { Text("Back to chats") }
+                    if (requests || ignoredInbox) TextButton(onClick = { requests = false; ignoredInbox = false }) { Text("Back to chats") }
                     else if (onOpenApp != null) TextButton(onClick = onOpenApp) { Text("Open Porch") }
                     else if (onHeads != null) TextButton(onClick = onHeads) { Text("Chat heads") }
                 },
@@ -284,23 +309,33 @@ fun ChatsScreen(
             )
         },
         floatingActionButton = {
-            if (!requests) ExtendedFloatingActionButton(onClick = onNewChat, icon = { Icon(Icons.Outlined.Edit, null) }, text = { Text("New chat") },
+            if (!requests && !ignoredInbox) ExtendedFloatingActionButton(onClick = onNewChat, icon = { Icon(Icons.Outlined.Edit, null) }, text = { Text("New chat") },
                 containerColor = MaterialTheme.colorScheme.onBackground, contentColor = MaterialTheme.colorScheme.background,
                 shape = RoundedCornerShape(20.dp))
         },
     ) { pad ->
         PullToRefreshBox(refreshing, { refreshing = true; scope.launch { load() } }, Modifier.padding(pad).fillMaxSize()) {
+            val visible = if (ignoredInbox) ignoredChats else chats
             when {
-                error != null && chats == null -> ErrorState(error!!) { scope.launch { load() } }
-                chats == null -> Column { repeat(7) { ChatRowSkeleton() } }
-                chats!!.isEmpty() -> EmptyState(Icons.Outlined.ChatBubbleOutline, "No chats yet", "Message a friend or start a group.", "New chat", onNewChat)
+                error != null && visible == null -> ErrorState(error!!) { scope.launch { load() } }
+                visible == null -> Column { repeat(7) { ChatRowSkeleton() } }
                 else -> LazyColumn(Modifier.fillMaxSize(), state = chatList, contentPadding = PaddingValues(bottom = 96.dp)) {
-                    // Your note, friends' notes and who's around now (like the website).
-                    if (!requests) item(key = "strip") {
-                        NotesStrip(me.active, chats!!, active, loads, onOpenChat)
+                    if (!requests && !ignoredInbox) {
+                        item(key = "strip") { NotesStrip(me.active, visible, active, loads, onOpenChat) }
+                        item(key = "ignored") {
+                            TextButton(onClick = { ignoredInbox = true }, modifier = Modifier.padding(horizontal = 16.dp)) {
+                                Text("Ignored chats")
+                            }
+                        }
+                        if (visible.isEmpty()) item {
+                            EmptyState(Icons.Outlined.ChatBubbleOutline, "No chats yet", "Message a friend or start a group.", "New chat", onNewChat)
+                        }
                     }
-                    val count = chats!!.count { it.requestState == "pending" }
-                    if (!requests && count > 0) item(key = "requests") {
+                    if (ignoredInbox && visible.isEmpty()) item {
+                        EmptyState(Icons.Outlined.ChatBubbleOutline, "No ignored chats", "Chats you ignore are moved here.")
+                    }
+                    val count = visible.count { it.requestState == "pending" }
+                    if (!requests && !ignoredInbox && count > 0) item(key = "requests") {
                         Surface(onClick = { requests = true }, shape = RoundedCornerShape(16.dp),
                             color = MaterialTheme.colorScheme.surfaceContainerLow,
                             modifier = Modifier.fillMaxWidth().padding(horizontal = 16.dp, vertical = 8.dp)) {
@@ -316,8 +351,10 @@ fun ChatsScreen(
                         Text(if (count == 0) "No message requests" else "Choose which conversations to accept.",
                             Modifier.padding(16.dp), color = MaterialTheme.colorScheme.onSurfaceVariant)
                     }
-                    items(chats!!.filter { (it.requestState == "pending") == requests }, key = { it.id }) { c ->
-                        ChatRow(c, me.id, onOpen = { onOpenChat(c.id) }, onChanged = { scope.launch { load() } }, Modifier.animateItem())
+                    items(visible.filter { ignoredInbox || (it.requestState == "pending") == requests }, key = { it.id }) { c ->
+                        ChatRow(c, me.id, onOpen = { onOpenChat(c.id) },
+                            onChanged = { AppState.bumpChats(); AppState.refreshCounters() },
+                            Modifier.animateItem(), ignored = ignoredInbox)
                     }
                 }
             }
@@ -325,10 +362,13 @@ fun ChatsScreen(
     }
 }
 
+private val chatTimerLabels = linkedMapOf(0 to "Off", 3600 to "1 hour", 86400 to "24 hours", 604800 to "7 days", 7776000 to "90 days")
+
 /** What a chat's last message says, in a few words. */
 fun chatPreview(c: ChatSummary, meId: String): String = when {
     c.lastGif && c.lastBody.isNullOrBlank() -> if (c.lastSender == meId) "You sent a GIF" else "Sent a GIF"
     c.lastKind == "system" -> c.lastBody.orEmpty()
+    c.lastKind == "temporary" -> "Disappearing message"
     c.lastBody.isNullOrBlank() && c.lastHasAudio == true -> if (c.lastSender == meId) "You sent a voice message" else "Sent a voice message"
     c.lastBody.isNullOrBlank() && c.lastHasImage == true -> if (c.lastSender == meId) "You sent a photo" else "Sent a photo"
     c.lastBody.isNullOrBlank() -> if (c.kind == "group") "${c.memberCount} members" else "Say hello 👋"
@@ -344,11 +384,15 @@ fun chatPreview(c: ChatSummary, meId: String): String = when {
  */
 @OptIn(ExperimentalFoundationApi::class)
 @Composable
-fun ChatRow(c: ChatSummary, meId: String, onOpen: () -> Unit, onChanged: () -> Unit, modifier: Modifier = Modifier) {
+fun ChatRow(
+    c: ChatSummary, meId: String, onOpen: () -> Unit, onChanged: () -> Unit, modifier: Modifier = Modifier,
+    ignored: Boolean = false,
+) {
     val haptics = LocalHapticFeedback.current
     val unread = c.unread > 0
     val muted = isMuted(c.mutedUntil)
-    ChatOptionsMenu(c.id, meId, unread = unread, mutedUntil = c.mutedUntil, onChanged = onChanged, sheetTitle = c.title, sheetAvatar = c.picture) { openMenu ->
+    ChatOptionsMenu(c.id, meId, unread = unread, mutedUntil = c.mutedUntil, onChanged = onChanged, sheetTitle = c.title, sheetAvatar = c.picture,
+        ignored = ignored.takeIf { c.requestState == "open" }) { openMenu ->
         Row(
             modifier.fillMaxWidth().padding(horizontal = 8.dp).clip(RoundedCornerShape(16.dp))
                 .combinedClickable(
@@ -424,7 +468,7 @@ fun ChatScreen(
     var olderDone by remember { mutableStateOf(false) }
     var loadingOlder by remember { mutableStateOf(false) }
     var text by remember { mutableStateOf(TextFieldValue("")) }
-    var photo by remember { mutableStateOf<Uri?>(null) }
+    var photos by remember(chatId) { mutableStateOf(emptyList<Uri>()) }
     var sending by remember { mutableStateOf(false) }
     var replyTo by remember { mutableStateOf<Message?>(null) }
     var editing by remember { mutableStateOf<Message?>(null) }
@@ -467,7 +511,12 @@ fun ChatScreen(
     var leaving by remember { mutableStateOf(false) }
     val listState = rememberLazyListState()
     val version by AppState.chatVersion.collectAsState()
-    val pick = rememberLauncherForActivityResult(ActivityResultContracts.PickVisualMedia()) { if (it != null) photo = it }
+    fun addPhotos(added: List<Uri>) {
+        val combined = (photos + added).distinct()
+        if (combined.size > MAX_PHOTOS) AppState.toast("You can attach up to $MAX_PHOTOS photos.")
+        photos = combined.take(MAX_PHOTOS)
+    }
+    val pick = rememberLauncherForActivityResult(ActivityResultContracts.PickMultipleVisualMedia(MAX_PHOTOS), ::addPhotos)
     // Group photo (admins): pick, shrink, upload to your own folder, then the database sets it.
     fun setGroupPhoto(uri: Uri?) {
         scope.launch {
@@ -496,6 +545,10 @@ fun ChatScreen(
     var nicknames by remember { mutableStateOf(false) }
     var customize by remember { mutableStateOf(false) }
     var pickQuick by remember { mutableStateOf(false) }
+    var chatIgnored by remember(chatId, me.id) { mutableStateOf<Boolean?>(null) }
+    LaunchedEffect(chatId, me.id) {
+        attempt { Repo.isChatIgnored(chatId) }.onSuccess { chatIgnored = it }
+    }
     var muteDialog by remember { mutableStateOf(false) }
     var deleteChat by remember { mutableStateOf(false) }
     LaunchedEffect(recording) { while (recording) { recordMs = System.currentTimeMillis() - recorder.startedAt; delay(250) } }
@@ -517,12 +570,35 @@ fun ChatScreen(
     // (kept in the phone's outbox, so they survive no internet and closing the app)
     // Worked out again only when the messages change (not on every keystroke or scroll).
     val clearedId = mine?.clearedId ?: 0
+    val timerSeconds = info?.disappearingSeconds ?: 0
+    var showTimer by remember(chatId) { mutableStateOf(false) }
+    var settingTimer by remember(chatId) { mutableStateOf(false) }
+
+    // Recheck at the next deadline, including after a missed Realtime event or while offline.
+    LaunchedEffect(chatId) {
+        snapshotFlow {
+            val cached = Outbox.justSent.filter { it.chatId == chatId }
+            (messages + cached + listOfNotNull(replyTo, editing, menuFor)).mapNotNull { it.expiresAtMillis }.minOrNull()
+        }.collectLatest { deadline ->
+            if (deadline == null) return@collectLatest
+            delay((deadline - System.currentTimeMillis()).coerceAtLeast(0))
+            val now = System.currentTimeMillis()
+            messages.removeAll { it.isExpired(now) }
+            Outbox.justSent.removeAll { it.chatId == chatId && it.isExpired(now) }
+            if (replyTo?.isExpired(now) == true) replyTo = null
+            if (editing?.isExpired(now) == true) {
+                editing = null
+                text = TextFieldValue("")
+            }
+            if (menuFor?.isExpired(now) == true) menuFor = null
+        }
+    }
     val shown by remember(chatId, clearedId) {
         derivedStateOf {
-            val have = messages.filter { it.id > clearedId }
-            val ids = have.mapTo(HashSet()) { it.id }
+            val have = messages.filter { it.id > clearedId && it.deletedAt == null && !it.isExpired() }
+            val ids = messages.mapTo(HashSet()) { it.id }
             // just sent from here but not in the list yet: show it already (no blink)
-            val sentNow = Outbox.justSent.filter { it.chatId == chatId && it.id > clearedId && it.id !in ids }
+            val sentNow = Outbox.justSent.filter { it.chatId == chatId && it.id > clearedId && it.id !in ids && !it.isExpired() }
             val real = if (sentNow.isEmpty()) have else (have + sentNow).sortedBy { it.id }
             real + Outbox.items.filter { it.chatId == chatId && it.profileId == me.id }.map { it.asMessage() }
         }
@@ -554,6 +630,7 @@ fun ChatScreen(
         val at = HashMap<Long, Int>(messages.size * 2).apply { messages.forEachIndexed { i, m -> put(m.id, i) } }
         var added = false
         list.forEach { m ->
+            if (m.isExpired()) return@forEach
             val i = at[m.id]
             if (i == null) { messages.add(m); at[m.id] = messages.lastIndex; added = true }
             else if (messages[i] != m) messages[i] = m
@@ -735,20 +812,30 @@ fun ChatScreen(
 
     // Your message goes into the phone's outbox at once: it is sent straight away, or,
     // with no internet, waits there and goes by itself when the connection is back.
-    fun queue(o: Outgoing) {
-        replyTo = null
+    fun queue(o: Outgoing, onQueued: () -> Unit = {}) {
+        val reply = replyTo
+        if (o.photos.isNotEmpty()) sending = true
         scope.launch {
-            withContext(Dispatchers.IO) {
-                runCatching {
-                    Pending(
-                        id = o.id, chatId = chatId, profileId = me.id, body = o.body,
-                        photoPath = o.photo?.let { val (b, ext) = com.porch.app.ui.components.readChatPhoto(context, it); Outbox.keepFile(b, ext) },
-                        voicePath = o.voice?.let { Outbox.keepFile(it.first, "voice") }, voiceMs = o.voice?.second ?: 0,
-                        replyTo = o.replyTo, createdAt = o.createdAt,
-                    )
-                }
-            }.onSuccess { Outbox.add(it) }.onFailure { AppState.toast(Errors.message(it)) }
-            kotlinx.coroutines.delay(30); listState.animateScrollToItem(0)
+            try {
+                attempt {
+                    val pending = withContext(Dispatchers.IO) {
+                        val paths = Outbox.keepPhotos(o.photos) { readChatPhoto(context, it) }
+                        Pending(
+                            id = o.id, chatId = chatId, profileId = me.id, body = o.body,
+                            photoPath = paths.firstOrNull(), additionalPhotoPaths = paths.drop(1),
+                            voicePath = o.voice?.let { Outbox.keepFile(it.first, "voice") }, voiceMs = o.voice?.second ?: 0,
+                            replyTo = o.replyTo, createdAt = o.createdAt,
+                        )
+                    }
+                    Outbox.add(pending)
+                    if (replyTo == reply) replyTo = null
+                    onQueued()
+                    kotlinx.coroutines.delay(30)
+                    listState.animateScrollToItem(0)
+                }.onFailure { AppState.toast(Errors.message(it)) }
+            } finally {
+                if (o.photos.isNotEmpty()) sending = false
+            }
         }
     }
     // Sent from the outbox (now, or later when the internet came back): show the real message.
@@ -757,15 +844,25 @@ fun ChatScreen(
     }
 
     fun sendVoice() {
+        if (timerSeconds > 0) {
+            recorder.stop(false)
+            recording = false
+            AppState.toast("Only text can be sent while disappearing messages are on.")
+            return
+        }
         val clip = recorder.stop(true)
         recording = false
         if (clip == null) { AppState.toast("Hold on a little longer to record a voice message."); return }
-        queue(Outgoing(-System.nanoTime(), "", null, clip, replyTo?.id, java.time.Instant.now().toString()))
+        queue(Outgoing(-System.nanoTime(), "", emptyList(), clip, replyTo?.id, java.time.Instant.now().toString()))
     }
 
     fun send() {
         val body = text.text.trim()
-        if (body.isEmpty() && photo == null) return
+        if (sending || (body.isEmpty() && photos.isEmpty())) return
+        if (timerSeconds > 0 && photos.isNotEmpty()) {
+            AppState.toast("Remove the photos to send a disappearing text.")
+            return
+        }
         val editingNow = editing
         if (editingNow != null) {
             // Edit: change it on screen at once, put it back if saving fails.
@@ -777,9 +874,14 @@ fun ChatScreen(
             }
             return
         }
-        val o = Outgoing(-System.nanoTime(), body, photo, null, replyTo?.id, java.time.Instant.now().toString())
-        text = TextFieldValue(""); photo = null
-        queue(o)
+        val draft = text
+        val selected = photos
+        val o = Outgoing(-System.nanoTime(), body, selected, null, replyTo?.id, java.time.Instant.now().toString())
+        if (selected.isEmpty()) text = TextFieldValue("")
+        queue(o) {
+            if (selected.isNotEmpty() && text == draft) text = TextFieldValue("")
+            photos = photos - selected.toSet()
+        }
     }
 
     // Who else is typing right now (live, nothing stored).
@@ -846,6 +948,25 @@ fun ChatScreen(
                             if (onOpenApp != null) DropdownMenuItem(text = { Text("Open Porch") }, onClick = {
                                 topMenu = false
                                 onOpenApp()
+                            })
+                            if (members.isNotEmpty() && members.all { it.requestState == "open" }) chatIgnored?.let { ignored ->
+                                DropdownMenuItem(text = { Text(if (ignored) "Move to inbox" else "Ignore chat") }, onClick = {
+                                    topMenu = false
+                                    scope.launch {
+                                        attempt { Repo.setChatIgnored(chatId, !ignored) }.onSuccess {
+                                            chatIgnored = !ignored
+                                            AppState.bumpChats()
+                                            AppState.refreshCounters()
+                                            if (!ignored) onBack()
+                                        }.onFailure { AppState.toast(Errors.message(it)) }
+                                    }
+                                })
+                            }
+                            if (info?.disappearingSeconds != null && members.isNotEmpty() &&
+                                members.all { it.requestState == "open" } && (kind != "group" || amAdmin)
+                            ) DropdownMenuItem(text = { Text("Disappearing messages") }, onClick = {
+                                topMenu = false
+                                showTimer = true
                             })
                             DropdownMenuItem(text = { Text("Customize chat") }, onClick = { topMenu = false; customize = true })
                             DropdownMenuItem(text = { Text("Delete conversation") }, onClick = { topMenu = false; deleteChat = true })
@@ -993,6 +1114,10 @@ fun ChatScreen(
                     // Keep the composer inside the existing keyboard-aware layout.
                     Column(Modifier.fillMaxWidth().background(chromeColor)) {
                     HorizontalDivider(thickness = 0.5.dp, color = chromeLine)
+                    if (timerSeconds > 0) {
+                        Text("New text disappears after ${chatTimerLabels[timerSeconds]}.", color = MaterialTheme.colorScheme.onSurfaceVariant,
+                            style = MaterialTheme.typography.labelMedium, modifier = Modifier.padding(horizontal = Space.md, vertical = Space.xs))
+                    }
                     androidx.compose.animation.AnimatedVisibility(replyTo != null || editing != null) {
                         val r = replyTo
                         Row(
@@ -1013,11 +1138,8 @@ fun ChatScreen(
                             IconButton(onClick = { replyTo = null; if (editing != null) { editing = null; text = TextFieldValue("") } }) { Icon(Icons.Filled.Close, if (editing != null) "Cancel editing" else "Cancel reply") }
                         }
                     }
-                    if (photo != null) {
-                        Box(Modifier.padding(horizontal = Space.md)) {
-                            AsyncImage(photo, "Chosen photo", contentScale = ContentScale.Crop, modifier = Modifier.size(96.dp).clip(MaterialTheme.shapes.medium))
-                            IconButton(onClick = { photo = null }, modifier = Modifier.align(Alignment.TopEnd)) { Icon(Icons.Filled.Close, "Remove photo") }
-                        }
+                    if (photos.isNotEmpty()) {
+                        SelectedPhotos(photos, { photos = photos - it }, Modifier.padding(horizontal = Space.md))
                     }
                     if (recording) Row(Modifier.fillMaxWidth().padding(horizontal = Space.xs, vertical = Space.xs), verticalAlignment = Alignment.CenterVertically) {
                         ChatChromeIcon(Icons.Outlined.Delete, "Cancel recording") { recorder.stop(false); recording = false }
@@ -1032,20 +1154,20 @@ fun ChatScreen(
                             Icon(Icons.AutoMirrored.Filled.Send, "Send voice message", Modifier.size(20.dp))
                         }
                     } else Row(Modifier.fillMaxWidth().padding(horizontal = Space.xs, vertical = Space.xs), verticalAlignment = Alignment.CenterVertically) {
-                        if (editing == null) ChatChromeIcon(Icons.Outlined.AddPhotoAlternate, "Add a photo or GIF") {
+                        if (editing == null && timerSeconds == 0) ChatChromeIcon(Icons.Outlined.AddPhotoAlternate, "Add photos or GIFs") {
                             pick.launch(PickVisualMediaRequest(ActivityResultContracts.PickVisualMedia.ImageOnly))
                         } else Spacer(Modifier.width(Space.xs))
-                        MentionTextField(text, { text = it }, "Message…", Modifier.weight(1f), chatId = chatId, maxLines = 5, maxLength = 2000, pill = true,
+                        MentionTextField(text, { text = it }, "Message…", Modifier.weight(1f), chatId = chatId, maxLines = 5, maxLength = 2000, pill = true, allowEveryone = kind == "group",
                             // A GIF or sticker from the keyboard: copied at once, then waits above the box like a picked photo.
                             onImage = { uri ->
-                                if (editing == null) scope.launch {
+                                if (editing == null && timerSeconds == 0) scope.launch {
                                     runCatching { withContext(Dispatchers.IO) { com.porch.app.ui.components.keepKeyboardImage(context, uri) } }
-                                        .onSuccess { photo = it }.onFailure { AppState.toast(Errors.message(it)) }
+                                        .onSuccess { addPhotos(listOf(it)) }.onFailure { AppState.toast(Errors.message(it)) }
                                 }
                             })
                         Spacer(Modifier.width(Space.xs))
                         // The mic turns into a send button as soon as there's something to send.
-                        val canRecord = editing == null && text.text.isBlank() && photo == null
+                        val canRecord = editing == null && text.text.isBlank() && photos.isEmpty()
                         androidx.compose.animation.AnimatedContent(
                             canRecord,
                             transitionSpec = {
@@ -1055,7 +1177,7 @@ fun ChatScreen(
                             label = "send",
                         ) { record ->
                             if (record) Row(verticalAlignment = Alignment.CenterVertically) {
-                                ChatChromeIcon(Icons.Outlined.Mic, "Record a voice message") {
+                                if (timerSeconds == 0) ChatChromeIcon(Icons.Outlined.Mic, "Record a voice message") {
                                     if (androidx.core.content.ContextCompat.checkSelfPermission(context, android.Manifest.permission.RECORD_AUDIO) ==
                                         android.content.pm.PackageManager.PERMISSION_GRANTED) startRecording()
                                     else micPermission.launch(android.Manifest.permission.RECORD_AUDIO)
@@ -1063,11 +1185,11 @@ fun ChatScreen(
                                 // The quick reaction, like Messenger's like button: one tap sends it big.
                                 val quick = info?.quickEmoji ?: ChatStyle.QUICK_DEFAULT
                                 QuickReactionButton(quick) {
-                                    queue(Outgoing(-System.nanoTime(), quick, null, null, replyTo?.id, java.time.Instant.now().toString()))
+                                    queue(Outgoing(-System.nanoTime(), quick, emptyList(), null, replyTo?.id, java.time.Instant.now().toString()))
                                 }
                             }
                             else FilledIconButton(onClick = { send() }, modifier = Modifier.size(48.dp),
-                                enabled = !sending && (text.text.isNotBlank() || photo != null), colors = sendColors) {
+                                enabled = !sending && (text.text.isNotBlank() || photos.isNotEmpty()), colors = sendColors) {
                                 Icon(if (editing != null) Icons.Filled.Check else Icons.AutoMirrored.Filled.Send, if (editing != null) "Save" else "Send", Modifier.size(20.dp))
                             }
                         }
@@ -1080,6 +1202,35 @@ fun ChatScreen(
     }
 
     val scopeInfo = info
+    if (showTimer) AlertDialog(
+        onDismissRequest = { if (!settingTimer) showTimer = false },
+        title = { Text("Disappearing messages") },
+        text = {
+            Column {
+                Text("Only new text is timed, starting when it is sent. Photos and voice messages are available when the timer is off.",
+                    modifier = Modifier.padding(bottom = Space.sm))
+                chatTimerLabels.forEach { (seconds, label) ->
+                    androidx.compose.material3.FilterChip(
+                        selected = seconds == timerSeconds,
+                        enabled = !settingTimer,
+                        label = { Text(label) },
+                        onClick = {
+                            settingTimer = true
+                            scope.launch {
+                                attempt { Repo.setChatDisappearing(chatId, seconds) }.onSuccess {
+                                    info = info?.copy(disappearingSeconds = seconds)
+                                    AppState.bumpChats()
+                                    showTimer = false
+                                }.onFailure { AppState.toast(Errors.message(it)) }
+                                settingTimer = false
+                            }
+                        },
+                    )
+                }
+            }
+        },
+        confirmButton = { TextButton(enabled = !settingTimer, onClick = { showTimer = false }) { Text("Close") } },
+    )
     if (customize && scopeInfo != null) CustomizeChatSheet(
         theme = scopeInfo.theme, quick = scopeInfo.quickEmoji,
         onTheme = { key ->
@@ -1176,7 +1327,7 @@ fun ChatScreen(
         )
     }
     deleting?.let { m ->
-        ConfirmDialog("Delete message?", "It will show as \"Message deleted\" for everyone.", "Delete", danger = true,
+        ConfirmDialog("Unsend message?", "This will remove the message from the conversation for everyone.", "Unsend", danger = true,
             onConfirm = { scope.launch { attempt { Repo.deleteMessage(m.id) }.onSuccess { merge(listOf(m.copy(deletedAt = java.time.Instant.now().toString()))) }.onFailure { AppState.toast(Errors.message(it)) } } },
             onDismiss = { deleting = null })
     }
@@ -1414,7 +1565,7 @@ private fun ChatSkeleton(modifier: Modifier = Modifier) {
 @Composable
 fun ChatOptionsMenu(
     chatId: String, meId: String, unread: Boolean, mutedUntil: String?, onChanged: () -> Unit, onDeleted: () -> Unit = onChanged,
-    sheetTitle: String? = null, sheetAvatar: String? = null,
+    sheetTitle: String? = null, sheetAvatar: String? = null, ignored: Boolean? = null,
     trigger: @Composable (open: () -> Unit) -> Unit = { open ->
         IconButton(onClick = open) { Icon(Icons.Filled.MoreHoriz, "Chat options", tint = MaterialTheme.colorScheme.onSurfaceVariant) }
     },
@@ -1446,6 +1597,11 @@ fun ChatOptionsMenu(
                         onClick = { run { Repo.muteChat(chatId, meId, h) } })
                 }
             }
+            if (ignored != null) DropdownMenuItem(
+                text = { Text(if (ignored) "Move to inbox" else "Ignore chat") },
+                leadingIcon = { Icon(Icons.Outlined.ChatBubbleOutline, null) },
+                onClick = { run { Repo.setChatIgnored(chatId, !ignored) } },
+            )
             DropdownMenuItem(
                 text = { Text("Delete conversation", color = MaterialTheme.colorScheme.error) },
                 leadingIcon = { Icon(Icons.Outlined.Delete, null, tint = MaterialTheme.colorScheme.error) },
@@ -1481,31 +1637,25 @@ fun ChatOptionsMenu(
     }
 }
 
-/** A message on its way: kept on this phone until the server has it. */
 /** A message in the phone's outbox, drawn like any other (faded, with its state underneath). */
-internal fun Pending.asMessage() = Message(
-    id = id, chatId = chatId, senderId = profileId,
-    body = if (voicePath != null) "🎤 Voice message · ${voiceTime(voiceMs)}" else body,
-    imageUrl = photoPath?.let { android.net.Uri.fromFile(java.io.File(it)).toString() }, replyTo = replyTo, createdAt = createdAt,
-    sending = !failed && !waiting, failed = failed, waiting = waiting && !failed,
-)
+internal fun Pending.asMessage(): Message {
+    val urls = photoPaths.map { Uri.fromFile(java.io.File(it)).toString() }
+    return Message(
+        id = id, chatId = chatId, senderId = profileId,
+        body = if (voicePath != null) "🎤 Voice message · ${voiceTime(voiceMs)}" else body,
+        imageUrl = urls.firstOrNull(), additionalImageUrls = urls.drop(1), replyTo = replyTo, createdAt = createdAt,
+        sending = !failed && !waiting, failed = failed, waiting = waiting && !failed,
+    )
+}
 
-internal data class Outgoing(
+private data class Outgoing(
     val id: Long,
     val body: String,
-    val photo: android.net.Uri?,
+    val photos: List<Uri>,
     val voice: Pair<ByteArray, Long>?,
     val replyTo: Long?,
     val createdAt: String,
-    val failed: Boolean = false,
-) {
-    fun asMessage(chatId: String, me: String) = Message(
-        id = id, chatId = chatId, senderId = me,
-        body = if (voice != null) "🎤 Voice message · ${voiceTime(voice.second)}" else body,
-        imageUrl = photo?.toString(), replyTo = replyTo, createdAt = createdAt,
-        sending = !failed, failed = failed,
-    )
-}
+)
 
 /** Little round pictures of who has read up to here, on the right. */
 @Composable

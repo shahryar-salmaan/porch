@@ -34,7 +34,9 @@ export default function Notifications() {
       .limit(100);
     // Messages to everyone need database update 011; without it, load the rest as before.
     // Notices to one person (update 022) come back like broadcasts.
-    let { data, error } = await query(`${base}, broadcast:broadcasts(title, body, link), notice:notices(title, body, link)`);
+    const full = `${base}, broadcast:broadcasts(title, body, link), notice:notices(title, body, link)`;
+    let { data, error } = await query(`${full}, reaction`);
+    if (error?.code === '42703' || error?.code === 'PGRST200') ({ data, error } = await query(full));
     if (error) ({ data, error } = await query(`${base}, broadcast:broadcasts(title, body, link)`));
     if (error) ({ data } = await query(base));
     const rows = (data || []).filter((n) => n.actor);
@@ -136,6 +138,8 @@ export default function Notifications() {
                 ? '#/settings/verification'
                 : `#/u/${encodeURIComponent(n.actor.username)}`;
         const label = n.kind === 'mention' && !n.chat_id ? 'n_mention_post' : `n_${n.kind}`;
+        const reactionLabel = n.reaction && ['comment_reaction', 'message_reaction'].includes(n.kind)
+          ? t(`${label}_detail`, { e: reactionEmoji(n.reaction) }) : t(label);
         const snippet = n.post ? n.post.body || (n.post.image_url ? t('photo') : '') : '';
         const pending = n.kind === 'friend_request' && rel.incoming.includes(n.actor.id);
         const [signIcon, signColor] = SIGNS[n.kind] || ['bell', '#6b6b70'];
@@ -148,7 +152,7 @@ export default function Notifications() {
               <span className="note-sign" style={{ background: signColor }}><Icon name={signIcon} size={12} /></span>
             </a>
             <a className="grow note-text" href={link}>
-              <strong>{n.actor.display_name}</strong> {n.kind !== 'like' ? t(label)
+              <strong>{n.actor.display_name}</strong> {n.kind !== 'like' ? reactionLabel
                 : !n.reaction ? t('n_react_any')
                 : n.reaction === 'like' || n.reaction === 'love' ? t('n_like')
                 : t('n_react', { e: reactionEmoji(n.reaction) })}

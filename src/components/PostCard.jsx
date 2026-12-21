@@ -119,10 +119,10 @@ export default function PostCard({ post, badges, onChanged, startOpen = false, r
       ? await supabase.rpc('mod_remove_post', { p_post: post.id, p_reason: reason })
       : await supabase.from('posts').delete().eq('id', post.id);
     if (error) return showError(error);
-    // Also remove the photo file when it is your own.
     if (mine && post.image_url) {
-      const path = post.image_url.split('/photos/')[1];
-      if (path) await supabase.storage.from('photos').remove([decodeURIComponent(path)]);
+      const paths = [post.image_url, ...(post.additional_image_urls || [])]
+        .map((url) => url.split('/photos/')[1]).filter(Boolean).map(decodeURIComponent);
+      if (paths.length) await supabase.storage.from('photos').remove(paths);
     }
     onChanged({ removed: post.id });
   }
@@ -274,9 +274,15 @@ export default function PostCard({ post, badges, onChanged, startOpen = false, r
           {post.image_url && (
             // double-tap (or double-click) a photo to love it, like the app
             <div className="post-img-wrap" onPointerUp={photoTap}>
-              <img className="post-img" src={post.image_url} alt="" loading="lazy" decoding="async" draggable="false"
-                style={{ aspectRatio: Math.min(2.4, Math.max(0.8, shapeOf(post.image_url) || 1.33)) }}
-                onLoad={(e) => { const { naturalWidth: w, naturalHeight: h } = e.currentTarget; if (w && h) { rememberShape(post.image_url, w / h); e.currentTarget.style.aspectRatio = String(Math.min(2.4, Math.max(0.8, w / h))); } }} />
+              <div className={post.additional_image_urls?.length ? 'post-photo-gallery' : undefined}
+                tabIndex={post.additional_image_urls?.length ? 0 : undefined}
+                aria-label={post.additional_image_urls?.length ? t('photosLabel') : undefined}>
+                {[post.image_url, ...(post.additional_image_urls || [])].map((url) => (
+                  <img key={url} className="post-img" src={url} alt="" loading="lazy" decoding="async" draggable="false"
+                    style={{ aspectRatio: Math.min(2.4, Math.max(0.8, shapeOf(url) || 1.33)) }}
+                    onLoad={(e) => { const { naturalWidth: w, naturalHeight: h } = e.currentTarget; if (w && h) { rememberShape(url, w / h); e.currentTarget.style.aspectRatio = String(Math.min(2.4, Math.max(0.8, w / h))); } }} />
+                ))}
+              </div>
               {burst > 0 && <span key={burst} className="big-heart" aria-hidden="true">{quick.kind === 'love' ? <Icon name="heartFilled" size={88} /> : <span className="big-emoji"><Emoji e={quick.emoji} /></span>}</span>}
             </div>
           )}

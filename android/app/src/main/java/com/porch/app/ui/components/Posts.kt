@@ -14,6 +14,7 @@ import androidx.compose.animation.fadeOut
 import androidx.compose.animation.shrinkHorizontally
 import androidx.compose.material.icons.automirrored.filled.KeyboardArrowRight
 import androidx.compose.material.icons.automirrored.outlined.Send
+import androidx.compose.material.icons.outlined.BookmarkBorder
 import androidx.compose.material.icons.outlined.ChatBubbleOutline
 import androidx.compose.material.icons.outlined.Repeat
 import androidx.compose.ui.graphics.graphicsLayer
@@ -29,6 +30,8 @@ import androidx.compose.foundation.text.input.maxLength
 import androidx.compose.foundation.layout.aspectRatio
 import androidx.compose.foundation.background
 import androidx.compose.foundation.combinedClickable
+import androidx.compose.foundation.pager.HorizontalPager
+import androidx.compose.foundation.pager.rememberPagerState
 import androidx.compose.foundation.shape.CircleShape
 import androidx.compose.material.icons.filled.Add
 import androidx.compose.material.icons.filled.Check
@@ -241,16 +244,22 @@ fun MentionTextField(
     plain: Boolean = false,   // no box at all: just text on the page (the post writer)
     /** Pictures from the keyboard (GIFs, stickers) or pasted: the chat box takes them as a photo. */
     onImage: ((android.net.Uri) -> Unit)? = null,
+    allowEveryone: Boolean = false,
 ) {
     var suggestions by remember { mutableStateOf<List<MentionSuggestion>>(emptyList()) }
     // the "@word" being typed right before the cursor
     val before = value.text.take(value.selection.start)
     val query = Regex("(?:^|\\s)@([A-Za-z0-9._-]{0,20})$").find(before)?.groupValues?.get(1)
 
-    LaunchedEffect(query, chatId) {
+    LaunchedEffect(query, chatId, allowEveryone) {
         if (query == null) { suggestions = emptyList(); return@LaunchedEffect }
+        val everyone = if (allowEveryone && "everyone".startsWith(query, ignoreCase = true)) {
+            listOf(MentionSuggestion("chat-everyone", "everyone", "Everyone in this chat"))
+        } else emptyList()
+        suggestions = everyone
         delay(250)
-        suggestions = runCatching { Repo.mentionSuggestions(query, chatId) }.getOrDefault(emptyList())
+        val people = attempt { Repo.mentionSuggestions(query, chatId) }.getOrDefault(emptyList())
+        suggestions = everyone + people.filterNot { allowEveryone && it.username == "everyone" }
     }
 
     Column(modifier) {
@@ -428,6 +437,8 @@ fun PostCard(
     var reposts by remember(post.id, post.repostCount) { mutableStateOf(post.repostCount) }
     var busy by remember { mutableStateOf(false) }
     var following by remember { mutableStateOf(false) }
+    var bookmarking by remember(post.id) { mutableStateOf(false) }
+    var bookmarkId by remember(post.id, post.bookmarkId) { mutableStateOf(post.bookmarkId) }
     var menu by remember { mutableStateOf(false) }
     var picker by remember { mutableStateOf(false) }
     var allEmojis by remember { mutableStateOf(false) }
@@ -436,7 +447,7 @@ fun PostCard(
     var more by remember(post.id) { mutableStateOf(expanded) }
     var pop by remember { mutableStateOf(0) }
     var heart by remember { mutableStateOf(0) }
-    var viewing by remember { mutableStateOf(false) }
+    var viewing by remember(post.id) { mutableStateOf<String?>(null) }
     val context = LocalContext.current
     var confirmDelete by remember { mutableStateOf(false) }
     var staffRemove by remember { mutableStateOf(false) }
@@ -554,6 +565,25 @@ fun PostCard(
                         Icon(Icons.Filled.MoreHoriz, contentDescription = "More options", tint = MaterialTheme.colorScheme.onSurfaceVariant)
                     }
                     DropdownMenu(expanded = menu, onDismissRequest = { menu = false }) {
+                        DropdownMenuItem(
+                            text = { Text(if (bookmarkId == null) "Save post" else "Remove from saved posts") },
+                            leadingIcon = { Icon(Icons.Outlined.BookmarkBorder, null) },
+                            enabled = !bookmarking,
+                            onClick = {
+                                menu = false
+                                bookmarking = true
+                                scope.launch {
+                                    attempt { Repo.setPostSaved(post.id, me.id, bookmarkId == null) }
+                                        .onSuccess {
+                                            bookmarkId = it
+                                            onChanged(post.copy(bookmarkId = it))
+                                            AppState.toast(if (it == null) "Removed from saved posts" else "Post saved")
+                                        }
+                                        .onFailure { AppState.toast(Errors.message(it)) }
+                                    bookmarking = false
+                                }
+                            },
+                        )
                         if (likes > 0) {
                             DropdownMenuItem(text = { Text("See reactions") }, leadingIcon = { Icon(Icons.Outlined.FavoriteBorder, null) },
                                 onClick = { menu = false; showReactions = true })
@@ -636,59 +666,58 @@ fun PostCard(
             PostExtras(post, onOpenProfile)
             if (post.imageUrl != null) {
                 Spacer(Modifier.height(Space.sm))
-                // Tap: see it full screen. Double-tap: love it, with a big heart.
-                Box(contentAlignment = Alignment.Center) {
-                    // Its real shape from the first frame (remembered after the first load), so the
-                    // feed doesn't jump while photos load or when you scroll back up.
-                    var shape by remember(post.imageUrl) { mutableStateOf(com.porch.app.ui.chats.PhotoShapes.of(post.imageUrl)) }
-                    AsyncImage(
-                        model = post.imageUrl,
-                        contentDescription = "Photo",
-                        contentScale = ContentScale.Crop,
-                        onSuccess = { st ->
-                            val sz = st.painter.intrinsicSize
-                            if (sz.width > 0f && sz.height > 0f) {
-                                val r = sz.width / sz.height
-                                com.porch.app.ui.chats.PhotoShapes.remember(post.imageUrl, r); shape = r
-                            }
-                        },
-                        modifier = Modifier.fillMaxWidth().aspectRatio((shape ?: 1.33f).coerceIn(0.8f, 2.4f))
-                            .clip(MaterialTheme.shapes.medium)
-                            .background(MaterialTheme.colorScheme.surfaceContainerHigh)
-                            .combinedClickable(
-                                onClick = { viewing = true },
-                                onClickLabel = "View photo",
-                                onDoubleClick = {
+                val photos = post.photoUrls
+                if (photos.size == 1) {
+                    Box(contentAlignment = Alignment.Center) {
+                        PostPhoto(photos.first(), onOpen = { viewing = photos.first() }, onLove = {
+                            heart++
+                            haptics.performHapticFeedback(HapticFeedbackType.LongPress)
+                            if (reaction == null) { pop++; react(MyReactions.quickKind) }
+                        })
+                        BigHeart(heart)
+                    }
+                } else {
+                    val pager = rememberPagerState { photos.size }
+                    Box {
+                        HorizontalPager(pager, key = { photos[it] }) { index ->
+                            Box(contentAlignment = Alignment.Center) {
+                                PostPhoto(photos[index], fixedRatio = 1f, onOpen = { viewing = photos[index] }, onLove = {
                                     heart++
                                     haptics.performHapticFeedback(HapticFeedbackType.LongPress)
                                     if (reaction == null) { pop++; react(MyReactions.quickKind) }
-                                },
-                            ),
-                    )
-                    BigHeart(heart)
-                }
-                // Full screen: love it from there too (double-tap there zooms).
-                if (viewing) PhotoViewer(post.imageUrl, onDismiss = { viewing = false }) {
-                    Row(verticalAlignment = Alignment.CenterVertically) {
-                        Row(
-                            Modifier.clip(CircleShape).clickable {
-                                val next = if (reaction == null) MyReactions.quickKind else null
-                                if (next != null) { haptics.performHapticFeedback(HapticFeedbackType.LongPress); pop++ }
-                                react(next)
-                            }.padding(horizontal = 10.dp, vertical = 8.dp),
-                            verticalAlignment = Alignment.CenterVertically,
-                        ) {
-                            when (val r = reaction) {
-                                null -> if (MyReactions.quickKind == "love") Icon(Icons.Outlined.FavoriteBorder, "Love", Modifier.size(26.dp), tint = Color.White)
-                                    else Text(MyReactions.quickEmoji, fontSize = 22.sp)
-                                "love" -> Icon(Icons.Filled.Favorite, "Remove reaction", Modifier.size(26.dp), tint = LikeRed)
-                                else -> Text(reactionEmoji(r), fontSize = 22.sp)
+                                })
+                                if (pager.currentPage == index) BigHeart(heart)
                             }
-                            if (likes > 0) Text("  ${compactCount(likes)}", color = Color.White, style = MaterialTheme.typography.titleSmall)
                         }
-                        Spacer(Modifier.width(8.dp))
-                        Text(post.authorName, color = Color.White.copy(alpha = 0.85f), style = MaterialTheme.typography.bodyMedium,
-                            maxLines = 1, overflow = TextOverflow.Ellipsis)
+                        Text("${pager.currentPage + 1} / ${photos.size}",
+                            color = Color.White, style = MaterialTheme.typography.labelMedium,
+                            modifier = Modifier.align(Alignment.TopEnd).padding(8.dp).clip(CircleShape)
+                                .background(Color.Black.copy(alpha = 0.65f)).padding(horizontal = 8.dp, vertical = 4.dp))
+                    }
+                }
+                viewing?.let { url ->
+                    PhotoViewer(url, onDismiss = { viewing = null }) {
+                        Row(verticalAlignment = Alignment.CenterVertically) {
+                            Row(
+                                Modifier.clip(CircleShape).clickable {
+                                    val next = if (reaction == null) MyReactions.quickKind else null
+                                    if (next != null) { haptics.performHapticFeedback(HapticFeedbackType.LongPress); pop++ }
+                                    react(next)
+                                }.padding(horizontal = 10.dp, vertical = 8.dp),
+                                verticalAlignment = Alignment.CenterVertically,
+                            ) {
+                                when (val r = reaction) {
+                                    null -> if (MyReactions.quickKind == "love") Icon(Icons.Outlined.FavoriteBorder, "Love", Modifier.size(26.dp), tint = Color.White)
+                                        else Text(MyReactions.quickEmoji, fontSize = 22.sp)
+                                    "love" -> Icon(Icons.Filled.Favorite, "Remove reaction", Modifier.size(26.dp), tint = LikeRed)
+                                    else -> Text(reactionEmoji(r), fontSize = 22.sp)
+                                }
+                                if (likes > 0) Text("  ${compactCount(likes)}", color = Color.White, style = MaterialTheme.typography.titleSmall)
+                            }
+                            Spacer(Modifier.width(8.dp))
+                            Text(post.authorName, color = Color.White.copy(alpha = 0.85f), style = MaterialTheme.typography.bodyMedium,
+                                maxLines = 1, overflow = TextOverflow.Ellipsis)
+                        }
                     }
                 }
             }
@@ -894,6 +923,29 @@ fun PostCard(
 }
 
 /** "feeling happy · at Dhaka · with Rina and Sami" under the text. */
+@OptIn(ExperimentalFoundationApi::class)
+@Composable
+private fun PostPhoto(url: String, fixedRatio: Float? = null, onOpen: () -> Unit, onLove: () -> Unit) {
+    var shape by remember(url) { mutableStateOf(com.porch.app.ui.chats.PhotoShapes.of(url)) }
+    AsyncImage(
+        model = url,
+        contentDescription = "Photo",
+        contentScale = ContentScale.Crop,
+        onSuccess = { state ->
+            val size = state.painter.intrinsicSize
+            if (fixedRatio == null && size.width > 0f && size.height > 0f) {
+                val ratio = size.width / size.height
+                com.porch.app.ui.chats.PhotoShapes.remember(url, ratio)
+                shape = ratio
+            }
+        },
+        modifier = Modifier.fillMaxWidth().aspectRatio(fixedRatio ?: (shape ?: 1.33f).coerceIn(0.8f, 2.4f))
+            .clip(MaterialTheme.shapes.medium)
+            .background(MaterialTheme.colorScheme.surfaceContainerHigh)
+            .combinedClickable(onClick = onOpen, onClickLabel = "View photo", onDoubleClick = onLove),
+    )
+}
+
 @Composable
 private fun PostExtras(post: FeedPost, onOpenProfile: (String) -> Unit) {
     val feeling = post.feeling?.takeIf { it.isNotBlank() }

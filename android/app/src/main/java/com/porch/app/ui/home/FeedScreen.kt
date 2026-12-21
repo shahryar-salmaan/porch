@@ -30,6 +30,8 @@ import androidx.compose.material3.Checkbox
 import androidx.compose.material3.LocalContentColor
 import androidx.compose.material3.OutlinedTextField
 import androidx.compose.ui.text.style.TextOverflow
+import com.porch.app.ui.components.MAX_PHOTOS
+import com.porch.app.ui.components.SelectedPhotos
 import com.porch.app.ui.components.PorchTopBar
 import com.porch.app.data.FriendRow
 import com.porch.app.ui.components.AUDIENCES
@@ -159,6 +161,7 @@ class PostListModel(
     private val suggestFollows: Boolean = false,
     // set for the home feeds: the first page is saved on the phone so it opens offline
     private val offlineKey: String? = null,
+    private val cursor: (FeedPost) -> String = { it.createdAt },
     private val load: suspend (before: String?) -> List<FeedPost>,
 ) : ViewModel() {
     val posts = mutableStateListOf<FeedPost>()
@@ -225,7 +228,7 @@ class PostListModel(
         loading = true
         viewModelScope.launch {
             // reposts mixed into a profile don't count for "older than"
-            attempt { loadAt?.invoke(posts.size) ?: load((posts.lastOrNull { it.repostedBy == null } ?: posts.last()).createdAt) }
+            attempt { loadAt?.invoke(posts.size) ?: load(cursor(posts.lastOrNull { it.repostedBy == null } ?: posts.last())) }
                 .onSuccess { page ->
                     val fresh = page.filter { p -> posts.none { it.id == p.id && it.repostedBy == p.repostedBy } }
                     posts.addAll(fresh)
@@ -295,10 +298,11 @@ fun PostList(
     state: LazyListState = rememberLazyListState(),
     header: @Composable () -> Unit = {},
     canModerate: Boolean = false,
+    savedOnly: Boolean = false,
 ) {
     val nearEnd by remember { derivedStateOf { state.layoutInfo.visibleItemsInfo.lastOrNull()?.index ?: 0 >= state.layoutInfo.totalItemsCount - 4 } }
-    LaunchedEffect(nearEnd) { if (nearEnd) model.more() }
-    TrackPostViews(state)
+    LaunchedEffect(nearEnd, model.loadedOnce) { if (nearEnd) model.more() }
+    if (!savedOnly) TrackPostViews(state)
     PullToRefreshBox(isRefreshing = model.refreshing, onRefresh = { model.refresh(pull = true) }, modifier = Modifier.fillMaxSize()) {
         LazyColumn(state = state, contentPadding = PaddingValues(bottom = 96.dp), modifier = Modifier.fillMaxSize()) {
             item { header() }
@@ -309,7 +313,9 @@ fun PostList(
             }
             items(model.posts, key = { if (it.repostedBy != null) "r${it.id}" else it.id }) { p ->
                 PostCard(
-                    p, onOpenProfile, onOpenPost, onChanged = { model.replace(p.id, it) }, modifier = Modifier.animateItem(),
+                    p, onOpenProfile, onOpenPost,
+                    onChanged = { updated -> model.replace(p.id, updated?.takeIf { !savedOnly || it.bookmarkId != null }) },
+                    modifier = Modifier.animateItem(),
                     group = p.communityId?.let { model.groups[it] },
                     canFollow = model.canFollow[p.authorId] == true,
                     canModerate = canModerate,
@@ -446,6 +452,23 @@ fun FeedScreen(onOpenProfile: (String) -> Unit, onOpenPost: (Long) -> Unit, onCo
     }
 }
 
+@Composable
+fun SavedPostsScreen(onBack: () -> Unit, onOpenProfile: (String) -> Unit, onOpenPost: (Long) -> Unit) {
+    val profileId = AppState.me?.id ?: return
+    val model = viewModel(key = "saved-posts-$profileId") {
+        PostListModel(cursor = { checkNotNull(it.bookmarkId).toString() }, load = { Repo.savedPosts(it?.toLong()) })
+    }
+    androidx.lifecycle.compose.LifecycleEventEffect(androidx.lifecycle.Lifecycle.Event.ON_RESUME) {
+        if (model.loadedOnce) model.refresh()
+    }
+    Scaffold(topBar = { PorchTopBar(title = { Text("Saved posts") }, navigationIcon = { BackButton(onBack) }) }) { pad ->
+        Box(Modifier.padding(pad)) {
+            PostList(model, onOpenProfile, onOpenPost, "No saved posts",
+                "Use the menu on a post to save it here.", savedOnly = true)
+        }
+    }
+}
+
 /** Set just before opening a post with the comment button, so the comment box gets the keyboard. */
 object CommentFocus { var postId: Long? = null }
 
@@ -482,7 +505,8 @@ fun ComposeScreen(communityId: String?, onDone: () -> Unit, quoteOf: Long? = nul
     var audience by rememberSaveable {
         mutableStateOf(AppState.me?.active?.let { if (it.isPage) "public" else if (it.isPrivate && it.defaultAudience == "public") "friends" else it.defaultAudience } ?: "public")
     }
-    var photo by remember { mutableStateOf<Uri?>(null) }
+    var photos by remember { mutableStateOf(emptyList<Uri>()) }
+    val uploadedPhotos = remember { mutableMapOf<Uri, String>() }
     val pasteScope = rememberCoroutineScope()
     val pasteContext = androidx.compose.ui.platform.LocalContext.current
     var busy by remember { mutableStateOf(false) }
@@ -497,24 +521,38 @@ fun ComposeScreen(communityId: String?, onDone: () -> Unit, quoteOf: Long? = nul
     var tagged by remember { mutableStateOf<List<FriendRow>>(emptyList()) }
     var picking by remember { mutableStateOf<String?>(null) }   // "audience" or "tags"
     val scope = rememberCoroutineScope()
-    val pick = rememberLauncherForActivityResult(ActivityResultContracts.PickVisualMedia()) { if (it != null) photo = it }
+    fun addPhotos(added: List<Uri>) {
+        val combined = (photos + added).distinct()
+        if (combined.size > MAX_PHOTOS) AppState.toast("You can attach up to $MAX_PHOTOS photos.")
+        photos = combined.take(MAX_PHOTOS)
+    }
+    val pick = rememberLauncherForActivityResult(ActivityResultContracts.PickMultipleVisualMedia(MAX_PHOTOS), ::addPhotos)
     val left = POST_MAX - text.text.length
-    val canPost = !busy && left >= 0 && (text.text.isNotBlank() || photo != null || quoteOf != null) &&
+    val canPost = !busy && left >= 0 && (text.text.isNotBlank() || photos.isNotEmpty() || quoteOf != null) &&
         (audience != "custom" || people.isNotEmpty())
     val fixedPublic = communityId != null || me.active.isPage || (quoteOf != null && !me.active.isPrivate)
 
     fun post() {
         busy = true; error = null
+        val selected = photos
+        val body = text.text
+        val visibility = if (fixedPublic) "public" else audience
+        val postFeeling = feeling
+        val postLocation = location
+        val audienceIds = people.map { it.id }
+        val tagIds = tagged.map { it.id }
         scope.launch {
             attempt {
-                val url = photo?.let { uri ->
-                    val (bytes, gif) = withContext(Dispatchers.IO) { readPhoto(context, uri) }
-                    Repo.uploadPhoto(me.id, bytes, gif)
+                val urls = selected.map { uri ->
+                    uploadedPhotos[uri] ?: run {
+                        val (bytes, gif) = withContext(Dispatchers.IO) { readPhoto(context, uri) }
+                        Repo.uploadPhoto(me.id, bytes, gif).also { uploadedPhotos[uri] = it }
+                    }
                 }
                 Repo.createPost(
-                    me.id, text.text, if (fixedPublic) "public" else audience, url, communityId,
-                    feeling = feeling, location = location, quoteOf = quoteOf,
-                    people = people.map { it.id }, tags = tagged.map { it.id },
+                    me.id, body, visibility, urls, communityId,
+                    feeling = postFeeling, location = postLocation, quoteOf = quoteOf,
+                    people = audienceIds, tags = tagIds,
                 )
             }.onSuccess {
                 draftKey?.let { drafts.edit().remove(it).apply() }
@@ -589,7 +627,7 @@ fun ComposeScreen(communityId: String?, onDone: () -> Unit, quoteOf: Long? = nul
                 onImage = { uri ->
                     pasteScope.launch {
                         runCatching { kotlinx.coroutines.withContext(kotlinx.coroutines.Dispatchers.IO) { com.porch.app.ui.components.keepKeyboardImage(pasteContext, uri) } }
-                            .onSuccess { photo = it }.onFailure { AppState.toast(Errors.message(it)) }
+                            .onSuccess { addPhotos(listOf(it)) }.onFailure { AppState.toast(Errors.message(it)) }
                     }
                 },
             )
@@ -609,17 +647,9 @@ fun ComposeScreen(communityId: String?, onDone: () -> Unit, quoteOf: Long? = nul
                     modifier = Modifier.padding(top = Space.sm).clickable { picking = "tags" },
                 )
             }
-            if (photo != null) {
+            if (photos.isNotEmpty()) {
                 Spacer(Modifier.height(Space.sm))
-                Box {
-                    AsyncImage(photo, "Chosen photo", contentScale = ContentScale.Crop,
-                        modifier = Modifier.fillMaxWidth().heightIn(max = 360.dp).clip(RoundedCornerShape(16.dp)))
-                    Box(
-                        Modifier.align(Alignment.TopEnd).padding(Space.sm).size(30.dp).clip(CircleShape)
-                            .background(Color.Black.copy(alpha = 0.6f)).clickable(onClickLabel = "Remove photo") { photo = null },
-                        contentAlignment = Alignment.Center,
-                    ) { Icon(Icons.Filled.Close, "Remove photo", Modifier.size(18.dp), tint = Color.White) }
-                }
+                SelectedPhotos(photos, { photos = photos - it })
             }
             if (quoteOf != null) {
                 Spacer(Modifier.height(Space.sm))
@@ -632,7 +662,7 @@ fun ComposeScreen(communityId: String?, onDone: () -> Unit, quoteOf: Long? = nul
         // Tools sit just above the keyboard: photo, tag friends, feeling, place, and how much room is left.
         HorizontalDivider(color = MaterialTheme.colorScheme.outlineVariant.copy(alpha = 0.5f))
         Row(Modifier.fillMaxWidth().navigationBarsPadding().padding(horizontal = Space.sm, vertical = 4.dp), verticalAlignment = Alignment.CenterVertically) {
-            ComposerTool(Icons.Outlined.AddPhotoAlternate, if (photo == null) "Add a photo" else "Change photo", ToolGreen, photo != null) {
+            ComposerTool(Icons.Outlined.AddPhotoAlternate, "Add photos", ToolGreen, photos.isNotEmpty()) {
                 pick.launch(PickVisualMediaRequest(ActivityResultContracts.PickVisualMedia.ImageOnly))
             }
             if (communityId == null && !me.active.isPage) ComposerTool(Icons.Outlined.PersonAdd, "Tag friends", ToolBlue, tagged.isNotEmpty()) { picking = "tags" }

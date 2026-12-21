@@ -68,7 +68,7 @@ async function accessToken(): Promise<string> {
 }
 
 /** Sends one data message. Removes the phone's address if Firebase says it's no longer valid. */
-async function sendTo(token: string, data: Record<string, string>, collapseKey?: string) {
+async function sendTo(token: string, data: Record<string, string>, collapseKey?: string, ttlSeconds = 86400) {
   const sa = serviceAccount();
   const res = await fetch(`https://fcm.googleapis.com/v1/projects/${sa.project_id}/messages:send`, {
     method: "POST",
@@ -77,7 +77,7 @@ async function sendTo(token: string, data: Record<string, string>, collapseKey?:
       message: {
         token,
         data,
-        android: { priority: "HIGH", ttl: "86400s", ...(collapseKey ? { collapse_key: collapseKey } : {}) },
+        android: { priority: "HIGH", ttl: `${ttlSeconds}s`, ...(collapseKey ? { collapse_key: collapseKey } : {}) },
       },
     }),
   });
@@ -138,12 +138,23 @@ function noteReply(body: string): string | null {
 
 // ------------------------------------------------------------------ events
 
+async function ignoredProfiles(chatId: string): Promise<Set<string> | null> {
+  const { data, error } = await db.from("ignored_chats").select("profile_id").eq("chat_id", chatId);
+  // A rolling release can still have the previous schema. For other errors, skip the push.
+  if (error?.code === "42P01" || error?.code === "PGRST205") return new Set();
+  if (error) { console.error("couldn't check ignored chats:", error.code); return null; }
+  return new Set((data ?? []).map(row => row.profile_id as string));
+}
+
 async function onMessage(m: Row) {
   if (m.deleted_at || !m.sender_id) return;
-  const [{ data: chat, error: chatError }, sender, { data: members, error: membersError }] = await Promise.all([
+  const expiry = typeof m.expires_at === "string" ? Date.parse(m.expires_at) : null;
+  if (expiry !== null && (!Number.isFinite(expiry) || expiry <= Date.now())) return;
+  const [{ data: chat, error: chatError }, sender, { data: members, error: membersError }, ignored] = await Promise.all([
     db.from("chats").select("id, kind, name, avatar_url").eq("id", m.chat_id).maybeSingle(),
     profile(m.sender_id as string),
     db.from("chat_members").select("profile_id, muted_until, request_state").eq("chat_id", m.chat_id),
+    ignoredProfiles(String(m.chat_id)),
   ]);
   if (chatError || membersError) console.error("couldn't read the chat (run migration 004?):", (chatError ?? membersError)!.message);
   if (!chat || !sender) { console.log("skipped message: chat or sender not found"); return; }
@@ -155,7 +166,7 @@ async function onMessage(m: Row) {
   }
   for (const member of members ?? []) {
     const to = member.profile_id as string;
-    if (to === m.sender_id || member.request_state !== "open") continue;
+    if (to === m.sender_id || member.request_state !== "open" || !ignored || ignored.has(to)) continue;
     // Muted chats stay quiet until the mute ends ("infinity" = until turned back on).
     const mutedUntil = member.muted_until as string | null;
     if (!mentioned.has(to) && mutedUntil && (mutedUntil === "infinity" || new Date(mutedUntil).getTime() > Date.now())) {
@@ -179,13 +190,14 @@ async function onMessage(m: Row) {
       sender_avatar: sender.avatar_url ?? "",
       recipient_id: to,
       // A message that is only a link to a Porch post is a shared post (the Send button).
-      body: /^https?:\/\/\S+\/#\/p\/\d+$/.test(String(m.body ?? "").trim())
+      body: expiry !== null ? "Sent a disappearing message" : /^https?:\/\/\S+\/#\/p\/\d+$/.test(String(m.body ?? "").trim())
         ? "Sent a post"
         : noteReply(String(m.body ?? ""))
         ?? (short(String(m.body ?? "")) || (m.audio_url ? "Sent a voice message" : m.image_url ? (/\.gif$/i.test(m.image_url.split(/[?#]/, 1)[0]) ? "Sent a GIF" : "Sent a photo") : "")),
       event: m.kind === "system" ? "1" : "",
     };
-    await Promise.all(phones.map((t) => sendTo(t, data)));
+    const ttl = expiry === null ? 86400 : Math.min(86400, Math.floor((expiry - Date.now()) / 1000));
+    if (ttl > 0) await Promise.all(phones.map((t) => sendTo(t, data, undefined, ttl)));
   }
 }
 
@@ -207,10 +219,16 @@ const words: Record<string, string> = {
   page_admin: "added you as a page admin",
 };
 
+const reactionGlyphs: Record<string, string> = { like: "❤️", love: "❤️", haha: "😆", wow: "😮", sad: "😢", angry: "😡" };
+
 async function onNotification(n: Row) {
   // Mentions inside chats already arrive as message notifications.
   if (n.kind === "mention" && n.chat_id) { console.log("skipped chat mention (sent as a message)"); return; }
   const kind = String(n.kind);
+  if (kind === "message_reaction" && n.chat_id) {
+    const ignored = await ignoredProfiles(String(n.chat_id));
+    if (!ignored || ignored.has(String(n.user_id))) return;
+  }
   const phones = await phonesFor(n.user_id as string, kind);
   if (!phones.length) return;
   const actor = await profile(n.actor_id as string);
@@ -238,9 +256,12 @@ async function onNotification(n: Row) {
     // say which reaction: "Sam reacted 😂 to your post" (❤️ stays "loved your post")
     const { data: l } = await db.from("likes").select("kind").eq("post_id", n.post_id).eq("user_id", n.actor_id).maybeSingle();
     const r = String(l?.kind ?? "");
-    const emoji: Record<string, string> = { haha: "😆", wow: "😮", sad: "😢", angry: "😡" };
     if (r === "like" || r === "love") text = `${title} loved your post`;
-    else if (r) text = `${title} reacted ${emoji[r] ?? r} to your post`;
+    else if (r) text = `${title} reacted ${reactionGlyphs[r] ?? r} to your post`;
+  }
+  if (typeof n.reaction === "string" && n.reaction && (kind === "comment_reaction" || kind === "message_reaction")) {
+    const target = kind === "comment_reaction" ? "comment" : "message";
+    text = `${title} reacted ${reactionGlyphs[n.reaction] ?? n.reaction} to your ${target}`;
   }
   if (n.post_id && (kind === "comment" || kind === "mention")) {
     const { data: post } = await db.from("posts").select("body").eq("id", n.post_id).maybeSingle();

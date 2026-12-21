@@ -117,6 +117,9 @@ export function Privacy({ signedIn }) {
         <li>When two people follow each other, they become friends. Unfollowing ends that friendship. We remember unfollows to keep those people out of your For You feed until you follow again.</li>
         <li><strong>What you share:</strong> posts, comments, reactions, stories, chats, photos and voice messages.</li>
         <li><strong>Activity you turn on:</strong> online status and "what you're doing" only if you switch them on in Settings.</li>
+        <li><strong>Disappearing messages:</strong> a chat can set a timer for new text, starting when it is sent. Expired messages are hidden and their text is cleared from the conversation. Messages reported before expiry may be retained as safety evidence. Recipients can still copy or screenshot text, and backups can retain copies under their normal retention schedule.</li>
+        <li><strong>Ignored chats:</strong> we remember which chats each profile ignores so we can put them in a separate inbox and silence their alerts.</li>
+        <li><strong>Saved posts:</strong> we store which posts each profile saves so it can open them again. Your list is private and only includes posts that profile can still see.</li>
         <li><strong>Feed use:</strong> which posts appeared on your screen and for how long, and how many minutes a day you spend in the feed. We use this only to choose what "For you" shows (for example, to move posts you've already seen down) and as totals for running {app}. No one else can see your list.</li>
         <li><strong>Technical:</strong> a notification token for your phone, the app version, and basic logs needed to keep the service secure.</li>
       </ul>

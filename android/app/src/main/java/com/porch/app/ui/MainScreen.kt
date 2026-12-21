@@ -4,6 +4,7 @@ import androidx.compose.foundation.layout.statusBars
 import androidx.compose.foundation.layout.width
 import androidx.compose.foundation.layout.Spacer
 import androidx.compose.foundation.layout.Row
+import androidx.compose.material.icons.outlined.BookmarkBorder
 import androidx.compose.material.icons.outlined.CloudOff
 import androidx.compose.animation.core.MutableTransitionState
 import androidx.compose.animation.core.FastOutLinearInEasing
@@ -116,6 +117,7 @@ import com.porch.app.ui.components.validUsername
 import com.porch.app.ui.home.ComposeScreen
 import com.porch.app.ui.home.FeedScreen
 import com.porch.app.ui.home.PostScreen
+import com.porch.app.ui.home.SavedPostsScreen
 import com.porch.app.ui.people.FriendsScreen
 import com.porch.app.ui.people.NotificationsScreen
 import com.porch.app.ui.people.SearchScreen
@@ -356,6 +358,9 @@ fun MainScreen() {
         ) {
             page<HomeRoute> { TabPage(tabPad) {
                 FeedScreen(profile, post, onCompose = { nav.navigate(ComposeRoute()) }, topBarActions = {
+                    IconButton(onClick = { nav.navigate(SavedPostsRoute) }) {
+                        Icon(Icons.Outlined.BookmarkBorder, "Saved posts", Modifier.size(26.dp))
+                    }
                     IconButton(onClick = { nav.navigate(NotificationsRoute) }) {
                         Box {
                             Icon(Icons.Outlined.Notifications, "Notifications" + if (unreadNotes > 0) ", $unreadNotes new" else "", Modifier.size(26.dp))
@@ -377,6 +382,7 @@ fun MainScreen() {
                 ProfileScreen(r.username, back, profile, post, chat, onEditProfile = { nav.navigate(EditProfileRoute) },
                     onOpenSettings = { s -> nav.navigate(SettingsSectionRoute(s)) })
             }
+            page<SavedPostsRoute> { SavedPostsScreen(back, profile, post) }
             page<PostRoute> { PostScreen(it.toRoute<PostRoute>().id, back, profile) }
             page<ChatRoute> { ChatScreen(it.toRoute<ChatRoute>().chatId, back, profile, onOpenPost = post, onOpenSettings = { s -> nav.navigate(SettingsSectionRoute(s)) }) }
             page<GroupRoute> { GroupScreen(it.toRoute<GroupRoute>().slug, back, profile, post, onCompose = { id -> nav.navigate(ComposeRoute(id)) }) }

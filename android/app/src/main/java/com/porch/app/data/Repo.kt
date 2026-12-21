@@ -7,6 +7,7 @@ import io.github.jan.supabase.auth.minimalConfig
 import io.github.jan.supabase.createSupabaseClient
 import io.github.jan.supabase.auth.auth
 import io.github.jan.supabase.auth.providers.builtin.Email
+import io.github.jan.supabase.postgrest.exception.PostgrestRestException
 import io.github.jan.supabase.postgrest.from
 import io.github.jan.supabase.postgrest.postgrest
 import io.github.jan.supabase.postgrest.query.Columns
@@ -44,6 +45,10 @@ object Repo {
 
     private suspend inline fun <reified T : Any> rpcList(name: String, params: JsonObject = JsonObject(emptyMap())): List<T> =
         db.rpc(name, params).decodeList<T>()
+
+    private fun kotlinx.serialization.json.JsonObjectBuilder.putAdditionalPhotos(urls: List<String>) {
+        if (urls.size > 1) putJsonArray("additional_image_urls") { urls.drop(1).forEach { add(it) } }
+    }
 
     private suspend fun rpcText(name: String, params: JsonObject): String =
         db.rpc(name, params).data.trim().trim('"')
@@ -193,14 +198,20 @@ object Repo {
 
     // ------------------------------------------------------------ posts
 
-    // Database update 006 added p_offset (For You is ranked, so it pages by
-    // position). Older databases don't know it: try again without.
-    private suspend fun feedRpc(params: JsonObject): List<FeedPost> = try {
-        rpcList("feed_posts", params)
-    } catch (e: Exception) {
-        if (params.containsKey("p_offset") && (e.message ?: "").contains("feed_posts")) {
-            rpcList("feed_posts", JsonObject(params - "p_offset"))
-        } else throw e
+    private suspend fun feedRpc(params: JsonObject): List<FeedPost> {
+        try {
+            return rpcList("feed_posts_with_photos", params)
+        } catch (e: PostgrestRestException) {
+            if (e.code != "PGRST202") throw e
+        }
+        // Older databases can still show the first photo.
+        return try {
+            rpcList("feed_posts", params)
+        } catch (e: PostgrestRestException) {
+            if (params.containsKey("p_offset") && e.code == "PGRST202") {
+                rpcList("feed_posts", JsonObject(params - "p_offset"))
+            } else throw e
+        }
     }
 
     suspend fun feed(tab: String, before: String? = null, offset: Int = 0, limit: Int = 20): List<FeedPost> =
@@ -246,9 +257,31 @@ object Repo {
     suspend fun post(id: Long): FeedPost? =
         feedRpc(buildJsonObject { put("p_post", id); put("p_limit", 1) }).firstOrNull()
 
+    suspend fun savedPosts(before: Long?): List<FeedPost> =
+        rpcList("saved_posts", buildJsonObject { before?.let { put("p_before", it) } })
+
+    suspend fun setPostSaved(postId: Long, profileId: String, saved: Boolean): Long? {
+        val bookmarks = db.from("post_bookmarks")
+        if (!saved) {
+            bookmarks.delete { filter { eq("profile_id", profileId); eq("post_id", postId) } }
+            return null
+        }
+        try {
+            return bookmarks.insert(buildJsonObject {
+                put("profile_id", profileId)
+                put("post_id", postId)
+            }) { select(Columns.raw("id")) }.decodeSingle<IdOnly>().id
+        } catch (e: PostgrestRestException) {
+            if (e.code != "23505") throw e
+            return bookmarks.select(Columns.raw("id")) {
+                filter { eq("profile_id", profileId); eq("post_id", postId) }
+            }.decodeSingle<IdOnly>().id
+        }
+    }
+
     /** Writes a post and returns its id. Custom audience and tags are set right after. */
     suspend fun createPost(
-        authorId: String, body: String, audience: String, imageUrl: String?, communityId: String?,
+        authorId: String, body: String, audience: String, photoUrls: List<String>, communityId: String?,
         feeling: String? = null, location: String? = null, quoteOf: Long? = null,
         people: List<String> = emptyList(), tags: List<String> = emptyList(),
     ): Long {
@@ -256,7 +289,8 @@ object Repo {
             put("author_id", authorId)
             put("body", body.trim())
             put("audience", audience)
-            put("image_url", imageUrl?.let { JsonPrimitive(it) } ?: JsonNull)
+            put("image_url", photoUrls.firstOrNull()?.let { JsonPrimitive(it) } ?: JsonNull)
+            putAdditionalPhotos(photoUrls)
             put("community_id", communityId?.let { JsonPrimitive(it) } ?: JsonNull)
             feeling?.trim()?.takeIf { it.isNotEmpty() }?.let { put("feeling", it.take(60)) }
             location?.trim()?.takeIf { it.isNotEmpty() }?.let { put("location", it.take(80)) }
@@ -722,9 +756,15 @@ object Repo {
             limit(100)
         }.decodeList<NotificationRow>()
         // notices to one person need update 022, broadcasts update 011; older databases load the rest
-        val rows = runCatching { load("$base, broadcast:broadcasts(title, body, link), notice:notices(title, body, link)") }
-            .recoverCatching { load("$base, broadcast:broadcasts(title, body, link)") }
-            .getOrElse { load(base) }
+        val full = "$base, broadcast:broadcasts(title, body, link), notice:notices(title, body, link)"
+        val rows = try {
+            load("$full, reaction")
+        } catch (e: PostgrestRestException) {
+            if (e.code != "42703" && e.code != "PGRST200") throw e
+            attempt { load(full) }
+                .recoverCatching { load("$base, broadcast:broadcasts(title, body, link)") }
+                .getOrElse { load(base) }
+        }
         // "reacted 😂 to your post": which reaction each person left (your own posts' reactions).
         val likes = rows.filter { it.kind == "like" && it.postId != null && it.actor != null }
         if (likes.isEmpty()) return rows
@@ -782,13 +822,46 @@ object Repo {
 
     suspend fun myChats(): List<ChatSummary> = rpcList("my_chats")
 
-    /** The chat, with its theme and quick reaction (an older database without them still works). */
-    suspend fun chatInfo(chatId: String): ChatInfo? = runCatching {
-        db.from("chats").select(Columns.raw("id, kind, name, avatar_url, theme, quick_emoji")) { filter { eq("id", chatId) } }.decodeList<ChatInfo>().firstOrNull()
-    }.getOrElse { e ->
-        if (e is kotlinx.coroutines.CancellationException) throw e
-        db.from("chats").select(Columns.raw("id, kind, name, avatar_url")) { filter { eq("id", chatId) } }.decodeList<ChatInfo>().firstOrNull()
+    suspend fun ignoredChats(): List<ChatSummary> =
+        rpcList("chat_inbox", buildJsonObject { put("p_ignored", true) })
+
+    suspend fun isChatIgnored(chatId: String): Boolean =
+        db.from("ignored_chats").select(Columns.raw("chat_id")) { filter { eq("chat_id", chatId) } }
+            .decodeList<JsonObject>().isNotEmpty()
+
+    suspend fun setChatIgnored(chatId: String, ignored: Boolean) {
+        db.rpc("set_chat_ignored", buildJsonObject { put("p_chat", chatId); put("p_ignored", ignored) })
     }
+
+    suspend fun chatInfo(chatId: String): ChatInfo? {
+        suspend fun load(columns: String) = db.from("chats").select(Columns.raw(columns)) {
+            filter { eq("id", chatId) }
+        }.decodeList<ChatInfo>().firstOrNull()
+
+        val base = "id, kind, name, avatar_url"
+        val style = "$base, theme, quick_emoji"
+        return try {
+            load("$style, disappearing_seconds")
+        } catch (e: PostgrestRestException) {
+            if (e.code != "42703") throw e
+            try {
+                load(style)
+            } catch (legacy: PostgrestRestException) {
+                if (legacy.code != "42703") throw legacy
+                load(base)
+            }
+        }
+    }
+
+    suspend fun setChatDisappearing(chatId: String, seconds: Int) {
+        db.rpc("set_chat_disappearing", buildJsonObject { put("p_chat", chatId); put("p_seconds", seconds) })
+    }
+
+    suspend fun chatSendExpired(chatId: String, clientId: String): Boolean =
+        db.rpc("chat_send_expired", buildJsonObject {
+            put("p_chat", chatId)
+            put("p_client", clientId)
+        }).data.trim() == "true"
 
     suspend fun setChatTheme(chatId: String, theme: String?) {
         db.rpc("set_chat_theme", buildJsonObject { put("p_chat", chatId); put("p_theme", theme ?: "default") })
@@ -882,12 +955,13 @@ object Repo {
             limit(100)
         }.decodeList()
 
-    suspend fun sendMessage(chatId: String, me: String, body: String, replyTo: Long? = null, imageUrl: String? = null, clientId: String? = null): Message =
+    suspend fun sendMessage(chatId: String, me: String, body: String, replyTo: Long? = null, photoUrls: List<String> = emptyList(), clientId: String? = null): Message =
         db.from("messages").insert(buildJsonObject {
             put("chat_id", chatId); put("sender_id", me); put("body", body.trim())
             if (replyTo != null) put("reply_to", replyTo)
             if (clientId != null) put("client_id", clientId)
-            if (imageUrl != null) put("image_url", imageUrl)
+            photoUrls.firstOrNull()?.let { put("image_url", it) }
+            putAdditionalPhotos(photoUrls)
         }) { select() }.decodeSingle()
 
     /** A reply or reaction to a story: the database adds a small copy of the story (update 025). */

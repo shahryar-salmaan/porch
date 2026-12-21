@@ -190,7 +190,7 @@ fun MessageBubble(
     // A reply to someone's note: the note is shown as a small quote above, the reply as the message.
     val note = if (msg.deletedAt == null && msg.imageUrl == null && msg.audioUrl == null) NoteReply.parse(msg.body) else null
     val m = msg.copy(body = note?.reply ?: msg.body,
-        imageUrl = attachmentUrl(msg.imageUrl), audioUrl = attachmentUrl(msg.audioUrl))
+        audioUrl = attachmentUrl(msg.audioUrl))
     val haptics = LocalHapticFeedback.current
     val scope = rememberCoroutineScope()
     val density = LocalDensity.current
@@ -288,12 +288,9 @@ fun MessageBubble(
                             glyphs.forEach { com.porch.app.ui.components.Emoji(it, each) }
                         } else Text(m.body.trim(), fontSize = 40.sp, lineHeight = 48.sp, modifier = Modifier.clip(RoundedCornerShape(12.dp)).then(click).padding(2.dp))
                     } else if (hasPhoto && m.body.isBlank() && msg.audioUrl == null) {
-                        // a photo alone: no bubble around it, just rounded corners
-                        ChatPhoto(m.imageUrl, 300.dp,
-                            modifier = Modifier.clip(shape).combinedClickable(
-                                onClick = { viewing = m.imageUrl },
-                                onLongClick = { haptics.performHapticFeedback(HapticFeedbackType.LongPress); onLongPress() },
-                            ))
+                        MessagePhotos(msg.photoUrls, 300.dp, Modifier.clip(shape),
+                            onOpen = { viewing = it },
+                            onOptions = { haptics.performHapticFeedback(HapticFeedbackType.LongPress); onLongPress() })
                     } else {
                         val chatTheme = LocalChatTheme.current
                         val themed = mine && !deleted && chatTheme != null
@@ -323,14 +320,10 @@ fun MessageBubble(
                                     Text("Message deleted", style = MaterialTheme.typography.bodyMedium.copy(fontStyle = FontStyle.Italic))
                                 } else {
                                     if (hasPhoto) {
-                                        ChatPhoto(m.imageUrl, 260.dp,
-                                            modifier = Modifier.padding(bottom = 6.dp).clip(RoundedCornerShape(14.dp))
-                                                // hold the photo for reactions and options, like the rest of the bubble
-                                                .combinedClickable(
-                                                    onClick = { viewing = m.imageUrl },
-                                                    onLongClick = { haptics.performHapticFeedback(HapticFeedbackType.LongPress); onLongPress() },
-                                                    onLongClickLabel = "More options",
-                                                ))
+                                        MessagePhotos(msg.photoUrls, 260.dp,
+                                            Modifier.padding(bottom = 6.dp).clip(RoundedCornerShape(14.dp)),
+                                            onOpen = { viewing = it },
+                                            onOptions = { haptics.performHapticFeedback(HapticFeedbackType.LongPress); onLongPress() })
                                     }
                                     m.audioUrl?.let { VoicePlayer(it, (m.audioMs ?: 0).toLong(), LocalContentColor.current, onLongPress = { haptics.performHapticFeedback(HapticFeedbackType.LongPress); onLongPress() }) }
                                     if (m.body.isNotBlank()) com.porch.app.ui.components.HugLines { onLayout ->
@@ -536,7 +529,7 @@ fun MessageSheet(
                     val context = androidx.compose.ui.platform.LocalContext.current
                     var saving by remember(ref) { mutableStateOf(false) }
                     SheetAction(androidx.compose.material.icons.Icons.Outlined.FileDownload,
-                        if (saving) "Saving photo…" else "Save photo", enabled = !saving) {
+                        if (saving) "Saving photo…" else if (m.photoUrls.size > 1) "Save first photo" else "Save photo", enabled = !saving) {
                         if (android.os.Build.VERSION.SDK_INT < 29 && androidx.core.content.ContextCompat.checkSelfPermission(context,
                                 android.Manifest.permission.WRITE_EXTERNAL_STORAGE) != android.content.pm.PackageManager.PERMISSION_GRANTED) {
                             com.porch.app.data.AppState.toast("Open the photo and tap Save to allow storage.")
@@ -570,7 +563,7 @@ fun MessageSheet(
                     }
                 }
                 if (mine && m.body.isNotBlank()) SheetAction(androidx.compose.material.icons.Icons.Outlined.Edit, "Edit") { close(onEdit) }
-                if (mine) SheetAction(androidx.compose.material.icons.Icons.Outlined.Delete, "Delete", danger = true) { close(onDelete) }
+                if (mine) SheetAction(androidx.compose.material.icons.Icons.Outlined.Delete, "Unsend", danger = true) { close(onDelete) }
                 if (!mine) SheetAction(androidx.compose.material.icons.Icons.Outlined.Flag, "Report", danger = true) { close(onReport) }
             }
         }
@@ -628,6 +621,45 @@ object PhotoShapes {
 
 // Keep a captioned bubble's content width aligned with its photo.
 private val ChatPhotoWidth = 228.dp
+
+@OptIn(ExperimentalFoundationApi::class)
+@Composable
+private fun MessagePhotos(
+    photos: List<String>,
+    maxHeight: androidx.compose.ui.unit.Dp,
+    modifier: Modifier,
+    onOpen: (String) -> Unit,
+    onOptions: () -> Unit,
+) {
+    if (photos.size == 1) {
+        val url = attachmentUrl(photos.first())
+        ChatPhoto(url, maxHeight, modifier.combinedClickable(
+            onClick = { url?.let(onOpen) }, onLongClick = onOptions, onLongClickLabel = "More options",
+        ))
+        return
+    }
+    Column(modifier.width(ChatPhotoWidth), verticalArrangement = Arrangement.spacedBy(2.dp)) {
+        photos.chunked(2).forEachIndexed { row, pair ->
+            Row(horizontalArrangement = Arrangement.spacedBy(2.dp)) {
+                pair.forEachIndexed { column, ref ->
+                    androidx.compose.runtime.key(ref) {
+                        val url = attachmentUrl(ref)
+                        AsyncImage(
+                            url, "Photo ${row * 2 + column + 1}", contentScale = ContentScale.Crop,
+                            modifier = Modifier.weight(1f).height(108.dp)
+                                .background(MaterialTheme.colorScheme.surfaceContainerHighest)
+                                .combinedClickable(
+                                    onClick = { url?.let(onOpen) }, onLongClick = onOptions,
+                                    onClickLabel = "View photo", onLongClickLabel = "More options",
+                                ),
+                        )
+                    }
+                }
+                if (pair.size == 1) Spacer(Modifier.weight(1f))
+            }
+        }
+    }
+}
 
 /** A photo in a chat: a steady size (a soft placeholder while it loads), cropped to fit. */
 @Composable

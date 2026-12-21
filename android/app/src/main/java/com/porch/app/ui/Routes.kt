@@ -18,6 +18,7 @@ import kotlinx.serialization.Serializable
 @Serializable data class ComposeRoute(val communityId: String? = null, val quoteOf: Long? = null)
 @Serializable data object NewChatRoute
 @Serializable data object NotificationsRoute
+@Serializable data object SavedPostsRoute
 @Serializable data object EditProfileRoute
 @Serializable data object GroupsRoute
 @Serializable data object CreateGroupRoute

@@ -67,7 +67,9 @@ data class FeedPost(
     val id: Long,
     val body: String = "",
     val audience: String = "public",
+    @SerialName("bookmark_id") val bookmarkId: Long? = null,
     @SerialName("image_url") val imageUrl: String? = null,
+    @SerialName("additional_image_urls") val additionalImageUrls: List<String> = emptyList(),
     @SerialName("created_at") val createdAt: String,
     @SerialName("community_id") val communityId: String? = null,
     @SerialName("author_id") val authorId: String,
@@ -96,7 +98,9 @@ data class FeedPost(
     /** On a profile: shown because this person reposted it (when, and who). */
     @kotlinx.serialization.Transient val repostedBy: TagRef? = null,
     @kotlinx.serialization.Transient val repostedAt: String? = null,
-)
+) {
+    val photoUrls: List<String> get() = listOfNotNull(imageUrl) + additionalImageUrls
+}
 
 @Serializable
 data class TagRef(
@@ -224,8 +228,7 @@ data class NotificationRow(
     val broadcast: BroadcastSnippet? = null,
     /** A private message from the Porch team to this person (database update 022). */
     val notice: BroadcastSnippet? = null,
-    /** For a reaction to your post: which one (looked up after loading). */
-    @kotlinx.serialization.Transient val reaction: String? = null,
+    val reaction: String? = null,
 )
 
 /** A message from the Porch team: to everyone (broadcast) or to one person (notice). */
@@ -272,9 +275,11 @@ data class Message(
     @SerialName("sender_id") val senderId: String? = null,
     val body: String = "",
     @SerialName("image_url") val imageUrl: String? = null,
+    @SerialName("additional_image_urls") val additionalImageUrls: List<String> = emptyList(),
     @SerialName("reply_to") val replyTo: Long? = null,
     @SerialName("created_at") val createdAt: String,
     @SerialName("edited_at") val editedAt: String? = null,
+    @SerialName("expires_at") val expiresAt: String? = null,
     @SerialName("deleted_at") val deletedAt: String? = null,
     val kind: String = "text",   // "system" = a grey event line like "Ann added Bob"
     @SerialName("audio_url") val audioUrl: String? = null,
@@ -286,7 +291,14 @@ data class Message(
     @kotlinx.serialization.Transient val failed: Boolean = false,
     // no internet: it waits on the phone and goes when the connection is back
     @kotlinx.serialization.Transient val waiting: Boolean = false,
-)
+) {
+    val expiresAtMillis: Long?
+        get() = expiresAt?.let { runCatching { java.time.OffsetDateTime.parse(it).toInstant().toEpochMilli() }.getOrDefault(0L) }
+
+    fun isExpired(now: Long = System.currentTimeMillis()): Boolean = expiresAtMillis?.let { it <= now } == true
+
+    val photoUrls: List<String> get() = listOfNotNull(imageUrl) + additionalImageUrls
+}
 
 @Serializable
 data class StoryRef(
@@ -323,6 +335,7 @@ data class ChatInfo(
     val id: String, val kind: String, val name: String? = null, @SerialName("avatar_url") val avatarUrl: String? = null,
     /** Colour theme (null: Classic) and quick reaction (null: ❤️), migration 019. */
     val theme: String? = null, @SerialName("quick_emoji") val quickEmoji: String? = null,
+    @SerialName("disappearing_seconds") val disappearingSeconds: Int? = null,
 )
 
 @Serializable
