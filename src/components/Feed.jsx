@@ -27,7 +27,7 @@ export default function Feed() {
       <AddPhotoCard />
       <StoriesRow />
       <Composer />
-      <PostList friendsOnly={filter === 'friends'} followingOnly={filter === 'following'} />
+      <PostList key={filter} friendsOnly={filter === 'friends'} followingOnly={filter === 'following'} />
     </FeedPresenceContext.Provider>
   );
 }
@@ -298,6 +298,9 @@ export function PostList({ authorId = null, friendsOnly = false, followingOnly =
   const [more, setMore] = useState(false);
   const [busy, setBusy] = useState(false);
   const paging = useRef(false);
+  const generation = useRef(0);
+  const refreshing = useRef(false);
+  const offsetRef = useRef(0);
   const moreButton = useRef(null);
   const tab = friendsOnly ? 'friends' : followingOnly ? 'following' : 'for_you';
   const ranked = tab === 'for_you' && !authorId && !postId && !communityId;
@@ -322,9 +325,14 @@ export function PostList({ authorId = null, friendsOnly = false, followingOnly =
   }, [communityId, ranked, me.id]);
 
   const load = useCallback(async () => {
+    const request = ++generation.current;
+    refreshing.current = true;
+    paging.current = false;
+    setBusy(false);
     try {
       let list = await fetchPage(0, null);
-      setMore(list.length === PAGE);
+      if (request !== generation.current) return;
+      const count = list.length;
       if (authorId) {
         const { data: reposted } = await supabase
           .from('reposts')
@@ -338,17 +346,28 @@ export function PostList({ authorId = null, friendsOnly = false, followingOnly =
         }));
         list = [...list, ...extra.filter(Boolean)].sort((a, b) => b.at.localeCompare(a.at));
       }
+      if (request !== generation.current) return;
+      offsetRef.current = count;
+      setMore(count === PAGE);
       setItems(list);
       setError('');
       loadExtras(list, false);
-      setBadges(await fetchBadges(list.map((i) => i.post.author_id)));
+      const nextBadges = await fetchBadges(list.map((i) => i.post.author_id));
+      if (request === generation.current) setBadges(nextBadges);
     } catch (err) {
-      console.error(err); setError(friendlyError(err));
+      if (request === generation.current) { console.error(err); setError(friendlyError(err)); }
+    } finally {
+      if (request === generation.current) refreshing.current = false;
     }
   }, [fetchPage, authorId, loadExtras]);
 
   useEffect(() => {
+    setItems(null);
+    setError('');
+    setMore(false);
+    setNewPosts(false);
     load();
+    return () => { generation.current++; };
   }, [load]);
 
   // Something changed (a reaction, comment, new post…): update the posts on
@@ -392,25 +411,27 @@ export function PostList({ authorId = null, friendsOnly = false, followingOnly =
   }
 
   async function loadMore() {
-    if (paging.current || !items || !more) return;
+    if (paging.current || refreshing.current || !items || !more) return;
+    const request = generation.current;
     paging.current = true;
     setBusy(true);
     setError('');
     try {
       const own = items.filter((i) => !i.repostedBy);
-      const next = await fetchPage(own.length, own[own.length - 1]?.at);
+      const next = await fetchPage(offsetRef.current, own[own.length - 1]?.at);
+      if (request !== generation.current) return;
+      offsetRef.current += next.length;
       const seen = new Set(items.map((i) => i.key));
       const add = next.filter((i) => !seen.has(i.key));
       setItems(old => old ? [...old, ...add.filter(i => !old.some(p => p.key === i.key))] : old);
       setMore(next.length === PAGE && add.length > 0);
       loadExtras(add, true);
       const b = await fetchBadges(add.map((i) => i.post.author_id));
-      setBadges((old) => ({ ...old, ...b }));
+      if (request === generation.current) setBadges((old) => ({ ...old, ...b }));
     } catch (err) {
-      setError(friendlyError(err));
+      if (request === generation.current) setError(friendlyError(err));
     } finally {
-      paging.current = false;
-      setBusy(false);
+      if (request === generation.current) { paging.current = false; setBusy(false); }
     }
   }
 
