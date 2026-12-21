@@ -45,7 +45,8 @@ class ScreenshotTest {
             com.porch.app.data.Message(4, "c", "me", "Should I bring anything?", createdAt = at(59)),
             com.porch.app.data.Message(5, "c", "a", "Just yourself", createdAt = at(30), replyTo = 4),
             com.porch.app.data.Message(6, "c", "a", "😂🎉", createdAt = at(29)),
-            com.porch.app.data.Message(7, "c", "me", "See you there then. I'll message when I'm close.", createdAt = at(5)),
+            com.porch.app.data.Message(7, "c", "me", createdAt = at(10), audioUrl = "file:///voice-preview.m4a", audioMs = 15_000),
+            com.porch.app.data.Message(8, "c", "me", "See you there then. I'll message when I'm close.", createdAt = at(5)),
             com.porch.app.data.Message(-1, "c", "me", "On my way!", createdAt = at(1), failed = true),
             com.porch.app.data.Message(-2, "c", "me", "Traffic is bad 🙈", createdAt = at(0), sending = true),
         )

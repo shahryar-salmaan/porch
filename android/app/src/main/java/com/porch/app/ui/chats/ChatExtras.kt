@@ -4,6 +4,7 @@ import android.content.Context
 import android.media.MediaPlayer
 import android.media.MediaRecorder
 import android.os.Build
+import androidx.compose.foundation.Canvas
 import androidx.compose.foundation.background
 import androidx.compose.foundation.clickable
 import androidx.compose.foundation.combinedClickable
@@ -26,7 +27,7 @@ import androidx.compose.material.icons.outlined.Edit
 import androidx.compose.material3.AlertDialog
 import androidx.compose.material3.Icon
 import androidx.compose.material3.Slider
-import androidx.compose.material3.SliderDefaults
+import androidx.compose.material3.SliderState
 import androidx.compose.material3.CircularProgressIndicator
 import androidx.compose.material3.ListItem
 import androidx.compose.material3.MaterialTheme
@@ -36,8 +37,9 @@ import androidx.compose.material3.TextButton
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.DisposableEffect
 import androidx.compose.runtime.LaunchedEffect
+import androidx.compose.runtime.SideEffect
 import androidx.compose.runtime.getValue
-import androidx.compose.runtime.mutableFloatStateOf
+import androidx.compose.runtime.mutableLongStateOf
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
 import androidx.compose.runtime.rememberCoroutineScope
@@ -45,8 +47,14 @@ import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
+import androidx.compose.ui.geometry.Offset
 import androidx.compose.ui.graphics.Color
+import androidx.compose.ui.graphics.StrokeCap
+import androidx.compose.ui.semantics.Role
+import androidx.compose.ui.semantics.contentDescription
+import androidx.compose.ui.semantics.semantics
 import androidx.compose.ui.text.style.TextAlign
+import androidx.compose.ui.unit.LayoutDirection
 import androidx.compose.ui.unit.dp
 import com.porch.app.data.AppState
 import com.porch.app.data.ChatMember
@@ -107,18 +115,37 @@ fun VoicePlayer(url: String, ms: Long, color: Color, onLongPress: (() -> Unit)? 
     var player by remember(url) { mutableStateOf<MediaPlayer?>(null) }
     var preparing by remember(url) { mutableStateOf(false) }
     var playing by remember(url) { mutableStateOf(false) }
-    var progress by remember(url) { mutableFloatStateOf(0f) }
-    var pos by remember(url) { mutableStateOf(0L) }
+    var duration by remember(url, ms) { mutableLongStateOf(ms.coerceAtLeast(0)) }
+    var position by remember(url) { mutableLongStateOf(0) }
+    var scrub by remember(url) { mutableStateOf<Float?>(null) }
     DisposableEffect(url) { onDispose { player?.release(); player = null } }
-    LaunchedEffect(playing) {
+    LaunchedEffect(url, playing) {
         while (playing) {
-            player?.let { p -> runCatching { pos = p.currentPosition.toLong(); progress = if (p.duration > 0) p.currentPosition / p.duration.toFloat() else 0f } }
-            delay(100)
+            player?.let { p -> runCatching { position = p.currentPosition.toLong() } }
+            delay(150)
         }
     }
-    Row(verticalAlignment = Alignment.CenterVertically, modifier = Modifier.widthIn(min = 180.dp).padding(vertical = 2.dp)) {
+
+    fun playbackFailed(p: MediaPlayer) {
+        if (player !== p) return
+        player = null
+        preparing = false
+        playing = false
+        position = 0
+        scrub = null
+        p.release()
+        AppState.toast("Couldn't play this voice message.")
+    }
+
+    val progress = scrub ?: if (duration > 0) (position / duration.toFloat()).coerceIn(0f, 1f) else 0f
+    val sliderState = remember(url) { SliderState(value = 0f) }
+    SideEffect { sliderState.value = progress }
+    val previewPosition = scrub?.let { (it * duration).toLong() } ?: position
+    val time = if (playing || previewPosition > 0) (duration - previewPosition).coerceAtLeast(0) else duration
+    Row(verticalAlignment = Alignment.CenterVertically, modifier = Modifier.widthIn(min = 200.dp, max = 250.dp)) {
         Box(
-            Modifier.size(40.dp).clip(CircleShape).background(color).combinedClickable(
+            Modifier.size(48.dp).clip(CircleShape).combinedClickable(
+                role = Role.Button,
                 // holding the play button opens reactions, like the rest of the bubble
                 onLongClick = onLongPress,
                 onLongClickLabel = if (onLongPress != null) "More options" else null,
@@ -128,36 +155,69 @@ fun VoicePlayer(url: String, ms: Long, color: Color, onLongPress: (() -> Unit)? 
                 if (p == null) {
                     preparing = true
                     val mp = MediaPlayer()
+                    player = mp
                     runCatching {
                         mp.setDataSource(url)
-                        mp.setOnPreparedListener { preparing = false; it.start(); playing = true }
-                        mp.setOnErrorListener { _, _, _ -> preparing = false; playing = false; player = null; mp.release(); AppState.toast("Couldn't play this voice message."); true }
-                        mp.setOnCompletionListener { playing = false; progress = 0f; pos = 0 }
+                        mp.setOnPreparedListener {
+                            if (player === it) runCatching {
+                                preparing = false
+                                if (it.duration > 0) duration = it.duration.toLong()
+                                it.start()
+                                playing = true
+                            }.onFailure { playbackFailed(mp) }
+                        }
+                        mp.setOnErrorListener { current, _, _ -> playbackFailed(current); true }
+                        mp.setOnCompletionListener {
+                            if (player === it) {
+                                playing = false
+                                position = 0
+                                scrub = null
+                            }
+                        }
                         mp.prepareAsync()
-                        player = mp
-                    }.onFailure { preparing = false; mp.release(); AppState.toast("Couldn't play this voice message.") }
-                } else if (p.isPlaying) { p.pause(); playing = false } else { p.start(); playing = true }
+                    }.onFailure { playbackFailed(mp) }
+                } else runCatching {
+                    if (playing) p.pause() else p.start()
+                    playing = !playing
+                }.onFailure { playbackFailed(p) }
             },
             contentAlignment = Alignment.Center,
         ) {
-            if (preparing) CircularProgressIndicator(Modifier.size(20.dp), color = MaterialTheme.colorScheme.surface, strokeWidth = 2.dp)
-            else Icon(if (playing) Icons.Filled.Pause else Icons.Filled.PlayArrow, if (playing) "Pause" else "Play voice message",
-                tint = MaterialTheme.colorScheme.surface, modifier = Modifier.size(22.dp))
-        }
-        Spacer(Modifier.width(Space.sm))
-        Slider(value = progress.coerceIn(0f, 1f), onValueChange = { value ->
-            val p = player
-            if (p != null && !preparing) runCatching {
-                p.seekTo((p.duration * value).toInt())
-                progress = value
-                pos = (p.duration * value).toLong()
+            Box(Modifier.size(38.dp).background(color.copy(alpha = 0.14f), CircleShape), contentAlignment = Alignment.Center) {
+                if (preparing) {
+                    CircularProgressIndicator(Modifier.size(18.dp).semantics { contentDescription = "Loading voice message" }, color = color, strokeWidth = 2.dp)
+                } else {
+                    Icon(if (playing) Icons.Filled.Pause else Icons.Filled.PlayArrow,
+                        if (playing) "Pause voice message" else "Play voice message", tint = color, modifier = Modifier.size(22.dp))
+                }
             }
-        }, enabled = player != null && !preparing, modifier = Modifier.weight(1f),
-            colors = SliderDefaults.colors(thumbColor = color, activeTrackColor = color,
-                inactiveTrackColor = color.copy(alpha = 0.25f), disabledThumbColor = color,
-                disabledInactiveTrackColor = color.copy(alpha = 0.25f)))
+        }
+        Slider(
+            state = sliderState,
+            onValueChange = { scrub = it },
+            onValueChangeFinished = {
+                val p = player
+                val target = scrub?.let { (it * duration).toLong() }
+                if (p != null && target != null) runCatching { p.seekTo(target.toInt()); position = target }
+                    .onFailure { playbackFailed(p) }
+                scrub = null
+            },
+            enabled = player != null && !preparing && duration > 0,
+            modifier = Modifier.weight(1f).semantics { contentDescription = "Voice message position" },
+            thumb = { Box(Modifier.size(8.dp).background(color, CircleShape)) },
+            track = { slider ->
+                Canvas(Modifier.fillMaxWidth().height(4.dp)) {
+                    val from = Offset(if (layoutDirection == LayoutDirection.Ltr) 0f else size.width, center.y)
+                    val to = Offset(size.width - from.x, center.y)
+                    val end = Offset(from.x + (to.x - from.x) * slider.value, center.y)
+                    drawLine(color.copy(alpha = 0.24f), from, to, strokeWidth = size.height, cap = StrokeCap.Round)
+                    if (slider.value > 0) drawLine(color, from, end, strokeWidth = size.height, cap = StrokeCap.Round)
+                }
+            },
+        )
         Spacer(Modifier.width(Space.sm))
-        Text(voiceTime(if (playing || pos > 0) (ms - pos).coerceAtLeast(0) else ms), style = MaterialTheme.typography.labelMedium, color = color)
+        Text(if (duration > 0) voiceTime(time) else "–", Modifier.widthIn(min = 32.dp),
+            style = MaterialTheme.typography.labelMedium, color = color, textAlign = TextAlign.End)
     }
 }
 
