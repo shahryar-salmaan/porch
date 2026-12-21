@@ -351,10 +351,10 @@ fun MessageBubble(
         ) {
             Icon(Icons.Outlined.ErrorOutline, null, Modifier.size(14.dp), tint = MaterialTheme.colorScheme.error)
             Text(" Not sent", style = MaterialTheme.typography.labelSmall, color = MaterialTheme.colorScheme.error)
-            Text("   Retry", style = MaterialTheme.typography.labelSmall.copy(fontWeight = androidx.compose.ui.text.font.FontWeight.Bold),
-                color = MaterialTheme.colorScheme.primary, modifier = Modifier.clickable(onClick = onRetry).padding(vertical = 4.dp))
-            Text("   Delete", style = MaterialTheme.typography.labelSmall, color = MaterialTheme.colorScheme.onSurfaceVariant,
-                modifier = Modifier.clickable(onClick = onDiscard).padding(vertical = 4.dp))
+            Text("Retry", style = MaterialTheme.typography.labelSmall.copy(fontWeight = androidx.compose.ui.text.font.FontWeight.Bold),
+                color = MaterialTheme.colorScheme.primary, modifier = Modifier.clickable(onClick = onRetry).padding(horizontal = 8.dp, vertical = 12.dp))
+            Text("Delete", style = MaterialTheme.typography.labelSmall, color = MaterialTheme.colorScheme.onSurfaceVariant,
+                modifier = Modifier.clickable(onClick = onDiscard).padding(horizontal = 8.dp, vertical = 12.dp))
         }
         val extra = listOfNotNull(
             if (m.sending) "Sending…" else null,
