@@ -71,6 +71,8 @@ import androidx.compose.material.icons.outlined.ChatBubbleOutline
 import androidx.compose.material.icons.outlined.Edit
 import androidx.compose.material.icons.outlined.GroupAdd
 import androidx.compose.material3.AlertDialog
+import androidx.compose.material3.Button
+import androidx.compose.material3.OutlinedButton
 import androidx.compose.material3.Badge
 import androidx.compose.material3.Checkbox
 import androidx.compose.material3.DropdownMenu
@@ -255,10 +257,11 @@ fun ChatsScreen(onOpenChat: (String) -> Unit, onNewChat: () -> Unit, onHeads: ((
         com.porch.app.ui.TabReselect.events.collect { if (it == com.porch.app.ui.ChatsRoute) chatList.animateScrollToItem(0) }
     }
 
+    androidx.activity.compose.BackHandler(enabled = requests) { requests = false }
     Scaffold(
-        topBar = { PorchTopBar(title = { com.porch.app.ui.components.BarTitle("Chats") }, actions = { if (onHeads != null) TextButton(onClick = onHeads) { Text("Chat heads") } }, big = true) },
+        topBar = { PorchTopBar(title = { com.porch.app.ui.components.BarTitle(if (requests) "Message requests" else "Chats") }, actions = { if (requests) TextButton(onClick = { requests = false }) { Text("Back to chats") } else if (onHeads != null) TextButton(onClick = onHeads) { Text("Chat heads") } }, big = true) },
         floatingActionButton = {
-            ExtendedFloatingActionButton(onClick = onNewChat, icon = { Icon(Icons.Outlined.Edit, null) }, text = { Text("New chat") },
+            if (!requests) ExtendedFloatingActionButton(onClick = onNewChat, icon = { Icon(Icons.Outlined.Edit, null) }, text = { Text("New chat") },
                 containerColor = MaterialTheme.colorScheme.onBackground, contentColor = MaterialTheme.colorScheme.background,
                 shape = RoundedCornerShape(20.dp))
         },
@@ -270,12 +273,25 @@ fun ChatsScreen(onOpenChat: (String) -> Unit, onNewChat: () -> Unit, onHeads: ((
                 chats!!.isEmpty() -> EmptyState(Icons.Outlined.ChatBubbleOutline, "No chats yet", "Message a friend or start a group.", "New chat", onNewChat)
                 else -> LazyColumn(Modifier.fillMaxSize(), state = chatList, contentPadding = PaddingValues(bottom = 96.dp)) {
                     // Your note, friends' notes and who's around now (like the website).
-                    item(key = "strip") {
+                    if (!requests) item(key = "strip") {
                         NotesStrip(me.active, chats!!, active, loads, onOpenChat)
                     }
                     val count = chats!!.count { it.requestState == "pending" }
-                    if (count > 0 || requests) item(key = "requests") {
-                        TextButton(onClick = { requests = !requests }) { Text(if (requests) "Back to chats" else "Message requests ($count)") }
+                    if (!requests && count > 0) item(key = "requests") {
+                        Surface(onClick = { requests = true }, shape = RoundedCornerShape(16.dp),
+                            color = MaterialTheme.colorScheme.surfaceContainerLow,
+                            modifier = Modifier.fillMaxWidth().padding(horizontal = 16.dp, vertical = 8.dp)) {
+                            Row(Modifier.padding(14.dp), verticalAlignment = Alignment.CenterVertically) {
+                                Icon(Icons.Outlined.ChatBubbleOutline, null)
+                                Spacer(Modifier.width(12.dp))
+                                Text("Message requests", Modifier.weight(1f), fontWeight = FontWeight.SemiBold)
+                                Badge { Text(count.toString()) }
+                            }
+                        }
+                    }
+                    if (requests) item(key = "request-info") {
+                        Text(if (count == 0) "No message requests" else "Choose which conversations to accept.",
+                            Modifier.padding(16.dp), color = MaterialTheme.colorScheme.onSurfaceVariant)
                     }
                     items(chats!!.filter { (it.requestState == "pending") == requests }, key = { it.id }) { c ->
                         ChatRow(c, me.id, onOpen = { onOpenChat(c.id) }, onChanged = { scope.launch { load() } }, Modifier.animateItem())
@@ -886,17 +902,27 @@ fun ChatScreen(chatId: String, onBack: () -> Unit, onOpenProfile: (String) -> Un
                     }
                     }
                     if (mine?.requestState == "pending") {
-                        Row {
-                            listOf(true, false).forEach { accept ->
-                                TextButton(onClick = {
-                                    scope.launch {
-                                        runCatching { Repo.answerRequest(chatId, accept) }
-                                            .onSuccess {
-                                                AppState.bumpChats()
-                                                if (accept) members = members.map { it.copy(requestState = "open") } else onBack()
-                                            }.onFailure { AppState.toast(Errors.message(it)) }
-                                    }
-                                }) { Text(if (accept) "Accept request" else "Decline") }
+                        var answering by remember(chatId) { mutableStateOf(false) }
+                        fun answer(accept: Boolean) {
+                            if (answering) return
+                            answering = true
+                            scope.launch {
+                                try {
+                                    runCatching { Repo.answerRequest(chatId, accept) }
+                                        .onSuccess {
+                                            AppState.bumpChats()
+                                            if (accept) members = members.map { it.copy(requestState = "open") } else onBack()
+                                        }.onFailure { AppState.toast(Errors.message(it)) }
+                                } finally { answering = false }
+                            }
+                        }
+                        Column(Modifier.fillMaxWidth().background(MaterialTheme.colorScheme.surfaceContainerLow).padding(16.dp)) {
+                            Text("Message request", style = MaterialTheme.typography.titleMedium, fontWeight = FontWeight.Bold)
+                            Text("Accept to start chatting, or decline this request.", style = MaterialTheme.typography.bodySmall,
+                                color = MaterialTheme.colorScheme.onSurfaceVariant, modifier = Modifier.padding(top = 4.dp, bottom = 12.dp))
+                            Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
+                                OutlinedButton(onClick = { answer(false) }, enabled = !answering, modifier = Modifier.weight(1f)) { Text("Decline") }
+                                Button(onClick = { answer(true) }, enabled = !answering, modifier = Modifier.weight(1f)) { Text("Accept") }
                             }
                         }
                     } else if (members.any { it.requestState == "declined" }) {
