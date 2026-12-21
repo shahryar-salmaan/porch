@@ -1071,7 +1071,7 @@ private fun CommentRow(
                             onLongClick = { picking = true },
                             onClickLabel = if (mineR == null) "React with ${com.porch.app.data.reactionName(quick)}" else "Remove reaction",
                             onLongClickLabel = "Pick a reaction",
-                        ),
+                        ).padding(vertical = 10.dp),
                         verticalAlignment = Alignment.CenterVertically,
                     ) {
                         if (mineR == null) {
@@ -1108,10 +1108,10 @@ private fun CommentRow(
                         onDismiss = { allEmojis = false },
                     )
                 }
-                c.author?.username?.let { u -> Text("Reply", style = action, color = grey, modifier = Modifier.clickable { onReply(u) }) }
-                if (canEdit) Text("Edit", style = action, color = grey, modifier = Modifier.clickable(onClick = onEdit))
-                if (canReport) Text("Report", style = action, color = grey, modifier = Modifier.clickable(onClick = onReport))
-                if (canDelete) Text("Delete", style = action, color = MaterialTheme.colorScheme.error, modifier = Modifier.clickable(onClick = onDelete))
+                c.author?.username?.let { u -> Text("Reply", style = action, color = grey, modifier = Modifier.clickable { onReply(u) }.padding(vertical = 10.dp)) }
+                if (canEdit) Text("Edit", style = action, color = grey, modifier = Modifier.clickable(onClick = onEdit).padding(vertical = 10.dp))
+                if (canReport) Text("Report", style = action, color = grey, modifier = Modifier.clickable(onClick = onReport).padding(vertical = 10.dp))
+                if (canDelete) Text("Delete", style = action, color = MaterialTheme.colorScheme.error, modifier = Modifier.clickable(onClick = onDelete).padding(vertical = 10.dp))
                 if (reactions.isNotEmpty()) {
                     // The top reactions and how many, at the end of the row like Facebook.
                     val top = reactions.groupingBy { it.emoji }.eachCount().entries.sortedByDescending { it.value }.take(3)
