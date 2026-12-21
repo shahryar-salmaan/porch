@@ -432,7 +432,7 @@ internal fun StoryViewer(groups: List<StoryGroup>, start: Int, onOpenProfile: (S
                     ) {
                         Avatar(p.avatarUrl, p.displayName, 40.dp)
                         Spacer(Modifier.width(Space.md))
-                        Text(p.displayName, Modifier.weight(1f), fontWeight = FontWeight.SemiBold)
+                        Text(p.displayName, Modifier.weight(1f), fontWeight = FontWeight.SemiBold, maxLines = 2, overflow = TextOverflow.Ellipsis)
                         Text(timeAgo(v.viewedAt), color = MaterialTheme.colorScheme.onSurfaceVariant, style = MaterialTheme.typography.bodySmall)
                     }
                 }
@@ -508,7 +508,7 @@ private fun StoryReply(name: String, onFocus: (Boolean) -> Unit, onSend: suspend
             Row(Modifier.fillMaxWidth().horizontalScroll(rememberScrollState()).padding(bottom = 10.dp), horizontalArrangement = Arrangement.SpaceBetween) {
                 STORY_REACTIONS.forEach { e ->
                     val pop = remember { androidx.compose.animation.core.Animatable(1f) }
-                    Box(Modifier.size(44.dp).clip(CircleShape).clickable(enabled = !sending) {
+                    Box(Modifier.size(48.dp).clip(CircleShape).clickable(enabled = !sending, onClickLabel = "Send $e reaction") {
                         scope.launch { pop.snapTo(1.5f); pop.animateTo(1f, androidx.compose.animation.core.spring(dampingRatio = 0.4f)) }
                         send(e, "Sent $e")
                     }, contentAlignment = Alignment.Center) {
