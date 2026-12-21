@@ -299,6 +299,7 @@ export default function PostCard({ post, badges, onChanged, startOpen = false, r
                 onPointerDown={holdStart}
                 onPointerUp={holdEnd}
                 onPointerLeave={holdEnd}
+                onPointerCancel={holdEnd}
                 onContextMenu={(e) => e.preventDefault()}
                 aria-label={reactionLabel(t, reaction || quick.kind)}
               >
@@ -696,7 +697,7 @@ function CommentRow({ c, isReply, badges, reactions, canDelete, onReact, onReply
           </p>
         )}
         {live && (
-          <div className="comment-actions small">
+          <div className="comment-actions small" style={{ flexWrap: 'wrap', rowGap: 2 }}>
             <span className="comment-react" ref={pickRef} onMouseEnter={() => window.matchMedia('(hover: hover)').matches && setPick(true)} onMouseLeave={() => setPick(false)}>
               {pick && (
                 <span className="react-picker comment-picker" role="menu">
@@ -712,6 +713,7 @@ function CommentRow({ c, isReply, badges, reactions, canDelete, onReact, onReply
               <button
                 type="button"
                 className={`link-btn ${mine ? `reacted r-${mine}` : 'muted'}`}
+                style={{ minHeight: 44 }}
                 onClick={() => { if (hold.current === 'done') { hold.current = null; return; } onReact(mine || reactSet[0].kind); }}
                 onPointerDown={holdStart}
                 onPointerUp={holdEnd}
@@ -724,8 +726,8 @@ function CommentRow({ c, isReply, badges, reactions, canDelete, onReact, onReply
                   : <span className="comment-react-btn"><Icon name="smile" size={14} /> {t('reactToMessage')}</span>}
               </button>
             </span>
-            <button type="button" className="link-btn muted" onClick={onReply}>{t('reply')}</button>
-            {c.author_id === me.id && <button type="button" className="link-btn muted" onClick={onEdit}>{t('edit')}</button>}
+            <button type="button" className="link-btn muted" style={{ minHeight: 44 }} onClick={onReply}>{t('reply')}</button>
+            {c.author_id === me.id && <button type="button" className="link-btn muted" style={{ minHeight: 44 }} onClick={onEdit}>{t('edit')}</button>}
             {reactions.length > 0 && (
               <span className="comment-react-sum" title={top.map((k) => reactionLabel(t, k)).join(', ')}>
                 {top.map((k) => <Emoji key={k} e={reactionEmoji(k)} />)} {reactions.length}
