@@ -153,20 +153,26 @@ object Outbox {
             val result = runCatching {
                 try { send(p) } catch (e: Exception) {
                     if (e is kotlinx.coroutines.CancellationException) throw e
-                    runCatching { Repo.sentMessage(p.chatId, p.profileId, p.clientId) }.getOrNull() ?: throw e
+                    val accepted = attempt { Repo.sentMessage(p.chatId, p.profileId, p.clientId) }.getOrNull()
+                    if (accepted != null) accepted
+                    else if ((e as? io.github.jan.supabase.postgrest.exception.PostgrestRestException)?.code == "23505" &&
+                        attempt { Repo.chatSendExpired(p.chatId, p.clientId) }.getOrDefault(false)) null
+                    else throw e
                 }
             }
             result.onSuccess { msg ->
                 withContext(Dispatchers.Main) {
-                    // swap the sending copy for the real message in one go (no blink)
-                    keys[msg.id] = p.id
-                    justSent.add(msg)
-                    if (justSent.size > 60) justSent.removeAt(0)
+                    // Swap in the accepted message, unless its timer already ran out.
+                    if (msg != null && !msg.isExpired()) {
+                        keys[msg.id] = p.id
+                        justSent.add(msg)
+                        if (justSent.size > 60) justSent.removeAt(0)
+                    }
                     items.removeAll { it.id == p.id }
                     persist()
                 }
                 cleanup(p)
-                sent.tryEmit(p.id to msg)
+                if (msg != null && !msg.isExpired()) sent.tryEmit(p.id to msg)
                 AppState.bumpChats()
             }.onFailure { t ->
                 val offline = Errors.isOffline(t)

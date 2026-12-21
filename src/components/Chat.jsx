@@ -52,7 +52,7 @@ function remember(key, value) {
 }
 
 export function ChatList() {
-  const { chatVersion, me } = useApp();
+  const { chatVersion, me, updateChatUnread } = useApp();
   const t = useT();
   const [requests, setRequests] = useState(false);
   const [ignoredInbox, setIgnoredInbox] = useState(false);
@@ -62,14 +62,17 @@ export function ChatList() {
 
   const [reload, setReload] = useState(0);
   useEffect(() => {
+    let active = true;
     supabase.rpc('my_chats').then(({ data, error }) => {
-      if (error && listMemory?.owner === me.id) return; // keep what we had
+      if (!active || (error && listMemory?.owner === me.id)) return;
       setChats(data || []);
+      if (data) updateChatUnread(data);
       listMemory = { owner: me.id, chats: data || [] };
     });
     // "Delivered": your messages reached this browser (quietly skipped before update 017)
     supabase.rpc('mark_delivered').then(() => {});
-  }, [chatVersion, reload, me.id]);
+    return () => { active = false; };
+  }, [chatVersion, reload, me.id, updateChatUnread]);
 
   useEffect(() => {
     if (!ignoredInbox) return;
@@ -109,12 +112,12 @@ export function ChatList() {
         {t(ignoredInbox ? 'chats' : 'ignoredChats')}
       </button>}
 
-      {mode === 'direct' && (
+      {!ignoredInbox && mode === 'direct' && (
         <div className="card">
           <PeoplePicker onPick={openDirect} />
         </div>
       )}
-      {mode === 'group' && <NewGroup onDone={() => setMode(null)} />}
+      {!ignoredInbox && mode === 'group' && <NewGroup onDone={() => setMode(null)} />}
 
       {visibleChats === null && (
         <div className="card chat-list" aria-busy="true" aria-label={t('loading')}>
@@ -135,7 +138,7 @@ export function ChatList() {
             const pic = c.kind === 'group'
               ? { id: null, display_name: c.name, avatar_url: c.avatar_url }
               : { id: c.other_id, display_name: c.other_name, avatar_url: c.other_avatar };
-            const said = c.last_gif && !c.last_body ? t('gifSent') : c.last_has_audio ? t('voiceMessage') : c.last_has_image && !c.last_body ? t('photo') : (sharedPostId(c.last_body) ? t('sharedAPost') : parseNoteReply(c.last_body)?.reply || c.last_body || '');
+            const said = c.last_kind === 'temporary' ? t('disappearingMessage') : c.last_gif && !c.last_body ? t('gifSent') : c.last_has_audio ? t('voiceMessage') : c.last_has_image && !c.last_body ? t('photo') : (sharedPostId(c.last_body) ? t('sharedAPost') : parseNoteReply(c.last_body)?.reply || c.last_body || '');
             const preview = said && c.last_sender === me.id && c.last_kind !== 'system' ? `${t('youPrefix')}${said}` : said;
             const unread = Number(c.unread) > 0;
             const muted = isMuted(c.muted_until);
@@ -259,9 +262,17 @@ function NewGroup({ onDone }) {
 // ---------------------------------------------------------------- one chat
 
 // The chat's row, with its theme and quick reaction (an older database without them still works).
+const chatTimerLabels = [[0, 'disappearingOff'], [3600, 'disappearingHour'], [86400, 'disappearingDay'],
+  [604800, 'disappearingWeek'], [7776000, 'disappearingQuarter']];
+const messageExpired = (m, now = Date.now()) => m?.expires_at && Date.parse(m.expires_at) <= now;
+
 async function loadChatRow(chatId) {
-  let { data, error } = await supabase.from('chats').select('id, kind, name, avatar_url, theme, quick_emoji').eq('id', chatId).maybeSingle();
-  if (error) ({ data } = await supabase.from('chats').select('id, kind, name, avatar_url').eq('id', chatId).maybeSingle());
+  const base = 'id, kind, name, avatar_url';
+  const style = `${base}, theme, quick_emoji`;
+  const select = (cols) => supabase.from('chats').select(cols).eq('id', chatId).maybeSingle();
+  let { data, error } = await select(`${style}, disappearing_seconds`);
+  if (error?.code === '42703') ({ data, error } = await select(style));
+  if (error?.code === '42703') ({ data } = await select(base));
   return data;
 }
 
@@ -406,11 +417,34 @@ export function ChatView({ chatId }) {
   }, [chatId, loadMembers]);
 
   // Reactions on the messages on screen; reloaded when someone reacts.
+  useEffect(() => {
+    const timed = [...messages, replyTo, editing].filter((m) => m?.expires_at);
+    if (!timed.length) return;
+    let timeout;
+    function checkExpiry() {
+      clearTimeout(timeout);
+      const now = Date.now();
+      if (messages.some((m) => messageExpired(m, now))) {
+        setMessages((list) => list.filter((m) => !messageExpired(m, now)));
+      }
+      if (messageExpired(replyTo, now)) setReplyTo((current) => messageExpired(current, now) ? null : current);
+      if (messageExpired(editing, now)) setEditing((current) => messageExpired(current, now) ? null : current);
+      const next = timed.reduce((earliest, m) => {
+        const expiry = Date.parse(m.expires_at);
+        return expiry > now ? Math.min(earliest, expiry) : earliest;
+      }, Infinity);
+      if (Number.isFinite(next)) timeout = setTimeout(checkExpiry, Math.min(next - now, 2147483647));
+    }
+    checkExpiry();
+    document.addEventListener('visibilitychange', checkExpiry);
+    return () => { clearTimeout(timeout); document.removeEventListener('visibilitychange', checkExpiry); };
+  }, [messages, replyTo, editing]);
+
   const [reactions, setReactions] = useState(mem?.reactions || {});
   // Remember this chat as it is now (live updates included) for coming back to it.
   useEffect(() => {
     if (!chat) return;
-    remember(memKey, { chat, members, messages: messages.filter((m) => m.id > 0 && !m.sending && !m.failed), hasMore, reactions, at: Date.now() });
+    remember(memKey, { chat, members, messages: messages.filter((m) => m.id > 0 && !m.sending && !m.failed && !m.expires_at), hasMore, reactions, at: Date.now() });
   }, [memKey, chat, members, messages, hasMore, reactions]);
   useEffect(() => () => { const e = chatMemory.get(memKey); if (e) e.at = Date.now(); }, [memKey]);
   const [reactTick, setReactTick] = useState(0);
@@ -586,6 +620,13 @@ export function ChatView({ chatId }) {
       if (error) {
         const existing = await supabase.from('messages').select('*')
           .match({ chat_id: chatId, sender_id: me.id, client_id: o.clientId }).maybeSingle();
+        if (!existing.data && error.code === '23505') {
+          const { data: expired } = await supabase.rpc('chat_send_expired', { p_chat: chatId, p_client: o.clientId });
+          if (expired) {
+            setOutbox((list) => list.filter((x) => x.id !== o.id));
+            return;
+          }
+        }
         if (!existing.data) throw error;
         data = existing.data;
       }
@@ -599,6 +640,7 @@ export function ChatView({ chatId }) {
   }
 
   async function send({ body, file, voice }) {
+    if (chat?.disappearing_seconds && (file || voice)) return toast(t('disappearingTextOnly'));
     if (editing) {
       // change it on screen at once; put it back if saving fails
       const before = editing;
@@ -627,7 +669,12 @@ export function ChatView({ chatId }) {
     if (action === 'edit') setEditing(m);
     if (action === 'copy') navigator.clipboard?.writeText(m.body);
     if (action === 'delete' && (await ask(t('confirmDeleteMessage')))) {
-      await supabase.from('messages').update({ deleted_at: new Date().toISOString() }).eq('id', m.id);
+      const deletedAt = new Date().toISOString();
+      const { error } = await supabase.from('messages').update({ deleted_at: deletedAt }).eq('id', m.id);
+      if (error) return showError(error);
+      setMessages((list) => list.map((message) => message.id === m.id
+        ? { ...message, deleted_at: deletedAt, body: '', image_url: null, additional_image_urls: [], audio_url: null }
+        : message));
     }
     if (action === 'report') {
       const reason = window.prompt(t('reportPrompt'));
@@ -656,7 +703,7 @@ export function ChatView({ chatId }) {
 
   const title = chat.kind === 'group' ? chat.name : other?.display_name || t('deletedUser');
   const shown = [
-    ...messages.filter((m) => m.id > (mine?.cleared_id || 0)).map((m) => {
+    ...messages.filter((m) => m.id > (mine?.cleared_id || 0) && !m.deleted_at && !messageExpired(m)).map((m) => {
       const sent = sentKeys.current.get(m.id);
       return sent?.preview && m.image_url ? { ...m, image_url: sent.preview } : m;
     }),
@@ -730,7 +777,7 @@ export function ChatView({ chatId }) {
                 sender={sender}
                 showSender={chat.kind === 'group' && !fromMe && prev?.sender_id !== m.sender_id}
                 showAvatar={!fromMe && lastOfRun}
-                replied={m.reply_to ? byId[m.reply_to] : null}
+                replied={m.reply_to && !messageExpired(byId[m.reply_to]) ? byId[m.reply_to] : null}
                 repliedSender={m.reply_to ? memberById[byId[m.reply_to]?.sender_id]?.profile : null}
                 members={memberById}
                 onAction={act}
@@ -795,6 +842,8 @@ export function ChatView({ chatId }) {
           }}
           onTyping={sendTyping}
           quick={chat.quick_emoji}
+          textOnly={Boolean(chat.disappearing_seconds)}
+          allowEveryone={chat.kind === 'group'}
           onSend={send}
         />
       )}
@@ -1075,7 +1124,7 @@ function MessageActions({ at, fromMe, m, reactSet, myReact, t, onReact, onMore, 
     ['reply', t('reply'), 'reply'],
     m.body && ['copy', t('copy'), 'copy'],
     fromMe && m.body && ['edit', t('edit'), 'edit'],
-    fromMe && ['delete', t('delete'), 'trash'],
+    fromMe && ['delete', t('unsendMessage'), 'trash'],
     !fromMe && ['report', t('report'), 'flag'],
   ].filter(Boolean);
   const vw = window.innerWidth;
@@ -1254,7 +1303,7 @@ function ChatSkeleton({ label }) {
   );
 }
 
-function Composer({ members, replyTo, replySender, editing, onCancel, onTyping, onSend, quick }) {
+function Composer({ members, replyTo, replySender, editing, onCancel, onTyping, onSend, quick, textOnly, allowEveryone }) {
   const t = useT();
   const [text, setText] = useState(editing?.body || '');
   const [file, setFile] = useState(null);
@@ -1282,9 +1331,13 @@ function Composer({ members, replyTo, replySender, editing, onCancel, onTyping, 
 
   // @mention suggestions while typing a name
   const match = /(^|\s)@([a-z0-9._-]*)$/i.exec(text);
-  const suggestions = match
-    ? members.filter((p) => p.username.startsWith(match[2].toLowerCase()) || p.display_name.toLowerCase().startsWith(match[2].toLowerCase())).slice(0, 6)
-    : [];
+  const mentionQuery = match?.[2].toLowerCase();
+  const suggestions = mentionQuery === undefined ? [] : members.filter((p) =>
+    (!allowEveryone || p.username !== 'everyone')
+    && (p.username.startsWith(mentionQuery) || p.display_name.toLowerCase().startsWith(mentionQuery))).slice(0, 6);
+  if (allowEveryone && mentionQuery !== undefined && 'everyone'.startsWith(mentionQuery)) {
+    suggestions.unshift({ id: 'chat-everyone', username: 'everyone', display_name: t('mentionEveryone') });
+  }
 
   function pickMention(p) {
     setText(text.replace(/@([a-z0-9._-]*)$/i, `@${p.username} `));
@@ -1294,6 +1347,7 @@ function Composer({ members, replyTo, replySender, editing, onCancel, onTyping, 
   async function submit(e) {
     e?.preventDefault();
     const body = text.trim();
+    if (textOnly && file) return toast(t('disappearingTextOnly'));
     if (!body && !file) return;
     // clear the box at once: the message shows in the chat as "Sending…"
     setText('');
@@ -1303,6 +1357,7 @@ function Composer({ members, replyTo, replySender, editing, onCancel, onTyping, 
 
   return (
     <form className="composer-bar" onSubmit={submit}>
+      {textOnly && <p className="muted small">{t('disappearingActive')}</p>}
       {(replyTo || editing) && (
         <div className="replying">
           <span className="ellipsis">
@@ -1341,7 +1396,7 @@ function Composer({ members, replyTo, replySender, editing, onCancel, onTyping, 
         </div>
       ) : (
         <div className="row composer-row">
-          {!editing && (
+          {!editing && !textOnly && (
             <>
               <label className="icon-btn accent" title={t('sendPhoto')} aria-label={t('sendPhoto')}>
                 <Icon name="image" size={22} />
@@ -1367,11 +1422,11 @@ function Composer({ members, replyTo, replySender, editing, onCancel, onTyping, 
             onKeyDown={(e) => {
               if (e.key === 'Enter' && !e.shiftKey && window.matchMedia('(pointer: fine)').matches) submit(e);
             }}
-            onPaste={(e) => { const f = !editing && pastedImage(e); if (f) { e.preventDefault(); setFile(f); } }}
+            onPaste={(e) => { const f = !editing && !textOnly && pastedImage(e); if (f) { e.preventDefault(); setFile(f); } }}
           />
           {!editing && !text.trim() && !file ? (
             <>
-              {window.MediaRecorder && (
+              {window.MediaRecorder && !textOnly && (
                 <button type="button" className="icon-btn accent" onClick={startVoice} aria-label={t('recordVoice')} title={t('recordVoice')}>
                   <Icon name="mic" size={22} />
                 </button>
@@ -1449,6 +1504,16 @@ function ChatInfo({ chat, members, onChanged, onStyle, onClose }) {
   const [adding, setAdding] = useState(false);
   const isGroupAdmin = chat.kind === 'group' && members.some((m) => m.profile.id === me.id && m.role === 'admin');
 
+  const [settingTimer, setSettingTimer] = useState(false);
+
+  async function setTimer(seconds) {
+    setSettingTimer(true);
+    const { error } = await supabase.rpc('set_chat_disappearing', { p_chat: chat.id, p_seconds: seconds });
+    setSettingTimer(false);
+    if (error) return showError(error);
+    onStyle({ disappearing_seconds: seconds });
+  }
+
   async function call(fn, args) {
     const { error } = await supabase.rpc(fn, args);
     if (error) showError(error, /not_allowed/.test(error.message) ? t('cantAdd') : null);
@@ -1493,6 +1558,15 @@ function ChatInfo({ chat, members, onChanged, onStyle, onClose }) {
         <h3>{chat.kind === 'group' ? chat.name : t('chatInfo')}</h3>
         <button className="icon-btn" onClick={onClose} aria-label={t('cancel')}><Icon name="close" size={20} /></button>
       </div>
+      {chat.disappearing_seconds != null && members.length > 0 && members.every((m) => m.request_state === 'open')
+        && (chat.kind !== 'group' || isGroupAdmin) && (
+          <label className="row between">
+            {t('disappearingMessages')}
+            <select value={chat.disappearing_seconds} disabled={settingTimer} onChange={(e) => setTimer(Number(e.target.value))}>
+              {chatTimerLabels.map(([seconds, label]) => <option key={seconds} value={seconds}>{t(label)}</option>)}
+            </select>
+          </label>
+      )}
       {chat.kind === 'group' && (
         <>
           <div className="group-photo-row">

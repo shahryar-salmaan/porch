@@ -244,16 +244,22 @@ fun MentionTextField(
     plain: Boolean = false,   // no box at all: just text on the page (the post writer)
     /** Pictures from the keyboard (GIFs, stickers) or pasted: the chat box takes them as a photo. */
     onImage: ((android.net.Uri) -> Unit)? = null,
+    allowEveryone: Boolean = false,
 ) {
     var suggestions by remember { mutableStateOf<List<MentionSuggestion>>(emptyList()) }
     // the "@word" being typed right before the cursor
     val before = value.text.take(value.selection.start)
     val query = Regex("(?:^|\\s)@([A-Za-z0-9._-]{0,20})$").find(before)?.groupValues?.get(1)
 
-    LaunchedEffect(query, chatId) {
+    LaunchedEffect(query, chatId, allowEveryone) {
         if (query == null) { suggestions = emptyList(); return@LaunchedEffect }
+        val everyone = if (allowEveryone && "everyone".startsWith(query, ignoreCase = true)) {
+            listOf(MentionSuggestion("chat-everyone", "everyone", "Everyone in this chat"))
+        } else emptyList()
+        suggestions = everyone
         delay(250)
-        suggestions = runCatching { Repo.mentionSuggestions(query, chatId) }.getOrDefault(emptyList())
+        val people = attempt { Repo.mentionSuggestions(query, chatId) }.getOrDefault(emptyList())
+        suggestions = everyone + people.filterNot { allowEveryone && it.username == "everyone" }
     }
 
     Column(modifier) {

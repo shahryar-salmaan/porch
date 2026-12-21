@@ -833,13 +833,35 @@ object Repo {
         db.rpc("set_chat_ignored", buildJsonObject { put("p_chat", chatId); put("p_ignored", ignored) })
     }
 
-    /** The chat, with its theme and quick reaction (an older database without them still works). */
-    suspend fun chatInfo(chatId: String): ChatInfo? = runCatching {
-        db.from("chats").select(Columns.raw("id, kind, name, avatar_url, theme, quick_emoji")) { filter { eq("id", chatId) } }.decodeList<ChatInfo>().firstOrNull()
-    }.getOrElse { e ->
-        if (e is kotlinx.coroutines.CancellationException) throw e
-        db.from("chats").select(Columns.raw("id, kind, name, avatar_url")) { filter { eq("id", chatId) } }.decodeList<ChatInfo>().firstOrNull()
+    suspend fun chatInfo(chatId: String): ChatInfo? {
+        suspend fun load(columns: String) = db.from("chats").select(Columns.raw(columns)) {
+            filter { eq("id", chatId) }
+        }.decodeList<ChatInfo>().firstOrNull()
+
+        val base = "id, kind, name, avatar_url"
+        val style = "$base, theme, quick_emoji"
+        return try {
+            load("$style, disappearing_seconds")
+        } catch (e: PostgrestRestException) {
+            if (e.code != "42703") throw e
+            try {
+                load(style)
+            } catch (legacy: PostgrestRestException) {
+                if (legacy.code != "42703") throw legacy
+                load(base)
+            }
+        }
     }
+
+    suspend fun setChatDisappearing(chatId: String, seconds: Int) {
+        db.rpc("set_chat_disappearing", buildJsonObject { put("p_chat", chatId); put("p_seconds", seconds) })
+    }
+
+    suspend fun chatSendExpired(chatId: String, clientId: String): Boolean =
+        db.rpc("chat_send_expired", buildJsonObject {
+            put("p_chat", chatId)
+            put("p_client", clientId)
+        }).data.trim() == "true"
 
     suspend fun setChatTheme(chatId: String, theme: String?) {
         db.rpc("set_chat_theme", buildJsonObject { put("p_chat", chatId); put("p_theme", theme ?: "default") })

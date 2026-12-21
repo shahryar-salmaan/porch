@@ -159,6 +159,7 @@ import com.porch.app.ui.theme.Space
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.async
 import kotlinx.coroutines.delay
+import kotlinx.coroutines.flow.collectLatest
 import kotlinx.coroutines.launch
 import kotlinx.coroutines.withContext
 import kotlinx.serialization.json.contentOrNull
@@ -175,14 +176,18 @@ object ChatCache {
     data class Loaded(val info: ChatInfo?, val members: List<ChatMember>, val messages: List<Message>)
 
     /** What we had last time: from memory, or from the phone's offline copy. */
-    fun saved(context: android.content.Context, profileId: String, chatId: String): Loaded? =
-        loaded[chatId] ?: com.porch.app.data.OfflineStore.load(context, profileId, "chat-$chatId", Loaded.serializer())?.also { loaded[chatId] = it }
+    fun saved(context: android.content.Context, profileId: String, chatId: String): Loaded? {
+        val value = loaded[chatId]
+            ?: com.porch.app.data.OfflineStore.load(context, profileId, "chat-$chatId", Loaded.serializer())
+            ?: return null
+        return value.copy(messages = value.messages.filterNot { it.isExpired() }).also { loaded[chatId] = it }
+    }
 
     /** Keeps a copy on the phone (the newest messages) so the chat opens offline. */
     fun keep(context: android.content.Context, profileId: String, chatId: String, value: Loaded) {
         loaded[chatId] = value
         freshAt[chatId] = System.currentTimeMillis()
-        val small = value.copy(messages = value.messages.takeLast(80))
+        val small = value.copy(messages = value.messages.filter { it.expiresAt == null }.takeLast(80))
         kotlinx.coroutines.CoroutineScope(kotlinx.coroutines.Dispatchers.IO).launch {
             com.porch.app.data.OfflineStore.save(context, profileId, "chat-$chatId", Loaded.serializer(), small)
         }
@@ -357,10 +362,13 @@ fun ChatsScreen(
     }
 }
 
+private val chatTimerLabels = linkedMapOf(0 to "Off", 3600 to "1 hour", 86400 to "24 hours", 604800 to "7 days", 7776000 to "90 days")
+
 /** What a chat's last message says, in a few words. */
 fun chatPreview(c: ChatSummary, meId: String): String = when {
     c.lastGif && c.lastBody.isNullOrBlank() -> if (c.lastSender == meId) "You sent a GIF" else "Sent a GIF"
     c.lastKind == "system" -> c.lastBody.orEmpty()
+    c.lastKind == "temporary" -> "Disappearing message"
     c.lastBody.isNullOrBlank() && c.lastHasAudio == true -> if (c.lastSender == meId) "You sent a voice message" else "Sent a voice message"
     c.lastBody.isNullOrBlank() && c.lastHasImage == true -> if (c.lastSender == meId) "You sent a photo" else "Sent a photo"
     c.lastBody.isNullOrBlank() -> if (c.kind == "group") "${c.memberCount} members" else "Say hello 👋"
@@ -562,12 +570,35 @@ fun ChatScreen(
     // (kept in the phone's outbox, so they survive no internet and closing the app)
     // Worked out again only when the messages change (not on every keystroke or scroll).
     val clearedId = mine?.clearedId ?: 0
+    val timerSeconds = info?.disappearingSeconds ?: 0
+    var showTimer by remember(chatId) { mutableStateOf(false) }
+    var settingTimer by remember(chatId) { mutableStateOf(false) }
+
+    // Recheck at the next deadline, including after a missed Realtime event or while offline.
+    LaunchedEffect(chatId) {
+        snapshotFlow {
+            val cached = Outbox.justSent.filter { it.chatId == chatId }
+            (messages + cached + listOfNotNull(replyTo, editing, menuFor)).mapNotNull { it.expiresAtMillis }.minOrNull()
+        }.collectLatest { deadline ->
+            if (deadline == null) return@collectLatest
+            delay((deadline - System.currentTimeMillis()).coerceAtLeast(0))
+            val now = System.currentTimeMillis()
+            messages.removeAll { it.isExpired(now) }
+            Outbox.justSent.removeAll { it.chatId == chatId && it.isExpired(now) }
+            if (replyTo?.isExpired(now) == true) replyTo = null
+            if (editing?.isExpired(now) == true) {
+                editing = null
+                text = TextFieldValue("")
+            }
+            if (menuFor?.isExpired(now) == true) menuFor = null
+        }
+    }
     val shown by remember(chatId, clearedId) {
         derivedStateOf {
-            val have = messages.filter { it.id > clearedId }
-            val ids = have.mapTo(HashSet()) { it.id }
+            val have = messages.filter { it.id > clearedId && it.deletedAt == null && !it.isExpired() }
+            val ids = messages.mapTo(HashSet()) { it.id }
             // just sent from here but not in the list yet: show it already (no blink)
-            val sentNow = Outbox.justSent.filter { it.chatId == chatId && it.id > clearedId && it.id !in ids }
+            val sentNow = Outbox.justSent.filter { it.chatId == chatId && it.id > clearedId && it.id !in ids && !it.isExpired() }
             val real = if (sentNow.isEmpty()) have else (have + sentNow).sortedBy { it.id }
             real + Outbox.items.filter { it.chatId == chatId && it.profileId == me.id }.map { it.asMessage() }
         }
@@ -599,6 +630,7 @@ fun ChatScreen(
         val at = HashMap<Long, Int>(messages.size * 2).apply { messages.forEachIndexed { i, m -> put(m.id, i) } }
         var added = false
         list.forEach { m ->
+            if (m.isExpired()) return@forEach
             val i = at[m.id]
             if (i == null) { messages.add(m); at[m.id] = messages.lastIndex; added = true }
             else if (messages[i] != m) messages[i] = m
@@ -812,6 +844,12 @@ fun ChatScreen(
     }
 
     fun sendVoice() {
+        if (timerSeconds > 0) {
+            recorder.stop(false)
+            recording = false
+            AppState.toast("Only text can be sent while disappearing messages are on.")
+            return
+        }
         val clip = recorder.stop(true)
         recording = false
         if (clip == null) { AppState.toast("Hold on a little longer to record a voice message."); return }
@@ -821,6 +859,10 @@ fun ChatScreen(
     fun send() {
         val body = text.text.trim()
         if (sending || (body.isEmpty() && photos.isEmpty())) return
+        if (timerSeconds > 0 && photos.isNotEmpty()) {
+            AppState.toast("Remove the photos to send a disappearing text.")
+            return
+        }
         val editingNow = editing
         if (editingNow != null) {
             // Edit: change it on screen at once, put it back if saving fails.
@@ -920,6 +962,12 @@ fun ChatScreen(
                                     }
                                 })
                             }
+                            if (info?.disappearingSeconds != null && members.isNotEmpty() &&
+                                members.all { it.requestState == "open" } && (kind != "group" || amAdmin)
+                            ) DropdownMenuItem(text = { Text("Disappearing messages") }, onClick = {
+                                topMenu = false
+                                showTimer = true
+                            })
                             DropdownMenuItem(text = { Text("Customize chat") }, onClick = { topMenu = false; customize = true })
                             DropdownMenuItem(text = { Text("Delete conversation") }, onClick = { topMenu = false; deleteChat = true })
                             if (info?.kind == "group") {
@@ -1066,6 +1114,10 @@ fun ChatScreen(
                     // Keep the composer inside the existing keyboard-aware layout.
                     Column(Modifier.fillMaxWidth().background(chromeColor)) {
                     HorizontalDivider(thickness = 0.5.dp, color = chromeLine)
+                    if (timerSeconds > 0) {
+                        Text("New text disappears after ${chatTimerLabels[timerSeconds]}.", color = MaterialTheme.colorScheme.onSurfaceVariant,
+                            style = MaterialTheme.typography.labelMedium, modifier = Modifier.padding(horizontal = Space.md, vertical = Space.xs))
+                    }
                     androidx.compose.animation.AnimatedVisibility(replyTo != null || editing != null) {
                         val r = replyTo
                         Row(
@@ -1102,13 +1154,13 @@ fun ChatScreen(
                             Icon(Icons.AutoMirrored.Filled.Send, "Send voice message", Modifier.size(20.dp))
                         }
                     } else Row(Modifier.fillMaxWidth().padding(horizontal = Space.xs, vertical = Space.xs), verticalAlignment = Alignment.CenterVertically) {
-                        if (editing == null) ChatChromeIcon(Icons.Outlined.AddPhotoAlternate, "Add photos or GIFs") {
+                        if (editing == null && timerSeconds == 0) ChatChromeIcon(Icons.Outlined.AddPhotoAlternate, "Add photos or GIFs") {
                             pick.launch(PickVisualMediaRequest(ActivityResultContracts.PickVisualMedia.ImageOnly))
                         } else Spacer(Modifier.width(Space.xs))
-                        MentionTextField(text, { text = it }, "Message…", Modifier.weight(1f), chatId = chatId, maxLines = 5, maxLength = 2000, pill = true,
+                        MentionTextField(text, { text = it }, "Message…", Modifier.weight(1f), chatId = chatId, maxLines = 5, maxLength = 2000, pill = true, allowEveryone = kind == "group",
                             // A GIF or sticker from the keyboard: copied at once, then waits above the box like a picked photo.
                             onImage = { uri ->
-                                if (editing == null) scope.launch {
+                                if (editing == null && timerSeconds == 0) scope.launch {
                                     runCatching { withContext(Dispatchers.IO) { com.porch.app.ui.components.keepKeyboardImage(context, uri) } }
                                         .onSuccess { addPhotos(listOf(it)) }.onFailure { AppState.toast(Errors.message(it)) }
                                 }
@@ -1125,7 +1177,7 @@ fun ChatScreen(
                             label = "send",
                         ) { record ->
                             if (record) Row(verticalAlignment = Alignment.CenterVertically) {
-                                ChatChromeIcon(Icons.Outlined.Mic, "Record a voice message") {
+                                if (timerSeconds == 0) ChatChromeIcon(Icons.Outlined.Mic, "Record a voice message") {
                                     if (androidx.core.content.ContextCompat.checkSelfPermission(context, android.Manifest.permission.RECORD_AUDIO) ==
                                         android.content.pm.PackageManager.PERMISSION_GRANTED) startRecording()
                                     else micPermission.launch(android.Manifest.permission.RECORD_AUDIO)
@@ -1150,6 +1202,35 @@ fun ChatScreen(
     }
 
     val scopeInfo = info
+    if (showTimer) AlertDialog(
+        onDismissRequest = { if (!settingTimer) showTimer = false },
+        title = { Text("Disappearing messages") },
+        text = {
+            Column {
+                Text("Only new text is timed, starting when it is sent. Photos and voice messages are available when the timer is off.",
+                    modifier = Modifier.padding(bottom = Space.sm))
+                chatTimerLabels.forEach { (seconds, label) ->
+                    androidx.compose.material3.FilterChip(
+                        selected = seconds == timerSeconds,
+                        enabled = !settingTimer,
+                        label = { Text(label) },
+                        onClick = {
+                            settingTimer = true
+                            scope.launch {
+                                attempt { Repo.setChatDisappearing(chatId, seconds) }.onSuccess {
+                                    info = info?.copy(disappearingSeconds = seconds)
+                                    AppState.bumpChats()
+                                    showTimer = false
+                                }.onFailure { AppState.toast(Errors.message(it)) }
+                                settingTimer = false
+                            }
+                        },
+                    )
+                }
+            }
+        },
+        confirmButton = { TextButton(enabled = !settingTimer, onClick = { showTimer = false }) { Text("Close") } },
+    )
     if (customize && scopeInfo != null) CustomizeChatSheet(
         theme = scopeInfo.theme, quick = scopeInfo.quickEmoji,
         onTheme = { key ->
@@ -1246,7 +1327,7 @@ fun ChatScreen(
         )
     }
     deleting?.let { m ->
-        ConfirmDialog("Delete message?", "It will show as \"Message deleted\" for everyone.", "Delete", danger = true,
+        ConfirmDialog("Unsend message?", "This will remove the message from the conversation for everyone.", "Unsend", danger = true,
             onConfirm = { scope.launch { attempt { Repo.deleteMessage(m.id) }.onSuccess { merge(listOf(m.copy(deletedAt = java.time.Instant.now().toString()))) }.onFailure { AppState.toast(Errors.message(it)) } } },
             onDismiss = { deleting = null })
     }

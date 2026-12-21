@@ -279,6 +279,7 @@ data class Message(
     @SerialName("reply_to") val replyTo: Long? = null,
     @SerialName("created_at") val createdAt: String,
     @SerialName("edited_at") val editedAt: String? = null,
+    @SerialName("expires_at") val expiresAt: String? = null,
     @SerialName("deleted_at") val deletedAt: String? = null,
     val kind: String = "text",   // "system" = a grey event line like "Ann added Bob"
     @SerialName("audio_url") val audioUrl: String? = null,
@@ -291,6 +292,11 @@ data class Message(
     // no internet: it waits on the phone and goes when the connection is back
     @kotlinx.serialization.Transient val waiting: Boolean = false,
 ) {
+    val expiresAtMillis: Long?
+        get() = expiresAt?.let { runCatching { java.time.OffsetDateTime.parse(it).toInstant().toEpochMilli() }.getOrDefault(0L) }
+
+    fun isExpired(now: Long = System.currentTimeMillis()): Boolean = expiresAtMillis?.let { it <= now } == true
+
     val photoUrls: List<String> get() = listOfNotNull(imageUrl) + additionalImageUrls
 }
 
@@ -329,6 +335,7 @@ data class ChatInfo(
     val id: String, val kind: String, val name: String? = null, @SerialName("avatar_url") val avatarUrl: String? = null,
     /** Colour theme (null: Classic) and quick reaction (null: ❤️), migration 019. */
     val theme: String? = null, @SerialName("quick_emoji") val quickEmoji: String? = null,
+    @SerialName("disappearing_seconds") val disappearingSeconds: Int? = null,
 )
 
 @Serializable

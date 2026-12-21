@@ -34,6 +34,8 @@ object Errors {
         }
         val code = (t as? PostgrestRestException)?.code
 
+        if ("disappearing_text_only" in raw) return "Only text can be sent while disappearing messages are on."
+
         // The phone couldn't read a photo you picked (moved, deleted, or permission expired):
         // that's not the internet's fault.
         if (t is java.io.FileNotFoundException || t is SecurityException || t.cause is java.io.FileNotFoundException)

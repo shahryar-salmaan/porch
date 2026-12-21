@@ -213,11 +213,16 @@ function SignedIn({ accountId }) {
     refreshUnread();
   }, [refreshRel, refreshUnread, version]);
 
-  // Total unread chat messages for the Chats tab.
+  const updateChatUnread = useCallback((rows) => {
+    setChatUnread(rows.reduce((total, chat) => total + Number(chat.unread || 0), 0));
+  }, []);
+
   useEffect(() => {
     if (!myId) return;
-    supabase.rpc('my_chats').then(({ data }) => setChatUnread((data || []).reduce((n, c) => n + Number(c.unread || 0), 0)));
-  }, [myId, chatVersion]);
+    let active = true;
+    supabase.rpc('my_chats').then(({ data }) => { if (active && data) updateChatUnread(data); });
+    return () => { active = false; };
+  }, [myId, chatVersion, updateChatUnread]);
 
   // Live state for a person, or null when their privacy setting hides it
   // (the database only sends the statuses you are allowed to see).
@@ -229,9 +234,9 @@ function SignedIn({ accountId }) {
   const ctx = useMemo(
     () => ({
       me, profiles, accountId, isAdmin, staff, can, switchProfile, banned,
-      refreshMe, rel, refreshRel, version, chatVersion, chatUnread, statusOf, unread, refreshUnread,
+      refreshMe, rel, refreshRel, version, chatVersion, chatUnread, updateChatUnread, statusOf, unread, refreshUnread,
     }),
-    [me, profiles, accountId, isAdmin, staff, can, switchProfile, banned, refreshMe, rel, refreshRel, version, chatVersion, chatUnread,
+    [me, profiles, accountId, isAdmin, staff, can, switchProfile, banned, refreshMe, rel, refreshRel, version, chatVersion, chatUnread, updateChatUnread,
      statusOf, unread, refreshUnread],
   );
 

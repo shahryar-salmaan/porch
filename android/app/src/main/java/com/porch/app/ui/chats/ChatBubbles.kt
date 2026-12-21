@@ -563,7 +563,7 @@ fun MessageSheet(
                     }
                 }
                 if (mine && m.body.isNotBlank()) SheetAction(androidx.compose.material.icons.Icons.Outlined.Edit, "Edit") { close(onEdit) }
-                if (mine) SheetAction(androidx.compose.material.icons.Icons.Outlined.Delete, "Delete", danger = true) { close(onDelete) }
+                if (mine) SheetAction(androidx.compose.material.icons.Icons.Outlined.Delete, "Unsend", danger = true) { close(onDelete) }
                 if (!mine) SheetAction(androidx.compose.material.icons.Icons.Outlined.Flag, "Report", danger = true) { close(onReport) }
             }
         }
