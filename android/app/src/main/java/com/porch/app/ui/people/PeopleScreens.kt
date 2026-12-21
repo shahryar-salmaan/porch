@@ -550,7 +550,7 @@ fun NotificationItem(n: NotificationRow, modifier: Modifier, onClick: () -> Unit
         verticalAlignment = Alignment.Top,
     ) {
         Box {
-            Box(Modifier.clip(CircleShape).clickable(onClick = onOpenActor)) { Avatar(n.actor?.avatarUrl, actorName, 48.dp) }
+            Box(Modifier.clip(CircleShape).then(if (n.actor != null) Modifier.clickable(onClickLabel = "Open profile of $actorName", onClick = onOpenActor) else Modifier)) { Avatar(n.actor?.avatarUrl, actorName, 48.dp) }
             Box(
                 Modifier.align(Alignment.BottomEnd).offset(x = 4.dp, y = 4.dp).size(22.dp)
                     .background(MaterialTheme.colorScheme.background, CircleShape).padding(2.dp)
