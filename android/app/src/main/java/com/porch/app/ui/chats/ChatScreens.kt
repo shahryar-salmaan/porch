@@ -397,6 +397,7 @@ fun ChatScreen(chatId: String, onBack: () -> Unit, onOpenProfile: (String) -> Un
     var members by remember(chatId) { mutableStateOf(cached?.members ?: emptyList()) }
     var error by remember { mutableStateOf<String?>(null) }
     var loaded by remember(chatId) { mutableStateOf(false) }
+    var resumes by remember(chatId) { mutableIntStateOf(0) }
     var olderDone by remember { mutableStateOf(false) }
     var loadingOlder by remember { mutableStateOf(false) }
     var text by remember { mutableStateOf(TextFieldValue("")) }
@@ -557,9 +558,15 @@ fun ChatScreen(chatId: String, onBack: () -> Unit, onOpenProfile: (String) -> Un
                 kotlinx.coroutines.coroutineScope {
                     val newer = async { Repo.messagesAfter(chatId, last) }
                     val m = async { Repo.chatMembers(chatId) }
-                    newer.await() to m.await()
+                    val i = async { Repo.chatInfo(chatId) }
+                    Triple(newer.await(), m.await(), i.await())
                 }
-            }.onSuccess { (newer, m) -> merge(newer); members = m; error = null }.isSuccess
+            }.onSuccess { (newer, m, i) ->
+                merge(newer)
+                members = m
+                info = i
+                error = if (i == null) "This chat isn't available. You may have left it." else null
+            }.isSuccess
             if (ok) {
                 loaded = true
                 markRead()
@@ -594,6 +601,9 @@ fun ChatScreen(chatId: String, onBack: () -> Unit, onOpenProfile: (String) -> Un
     }
 
     LaunchedEffect(chatId, me.id) { loadAll() }
+    LaunchedEffect(chatId, me.id, resumes) {
+        if (resumes > 1) attempt { Repo.chatInfo(chatId) }.onSuccess { i -> if (i != null) info = i }
+    }
     // Keep the copy in memory up to date while the chat is open (messages you send and get,
     // edits, members), so coming back to it (another chat head and back) shows exactly what
     // you saw last, not the copy from when you first opened it. Saved on the phone on leaving.
@@ -608,6 +618,7 @@ fun ChatScreen(chatId: String, onBack: () -> Unit, onOpenProfile: (String) -> Un
         if (!loaded || version == 0) return@LaunchedEffect
         com.porch.app.data.Backend.ensureSession()
         val last = messages.lastOrNull()?.id ?: 0
+        val lastSystem = messages.lastOrNull { it.kind == "system" }?.id ?: 0
         kotlinx.coroutines.coroutineScope {
             val mem = async { attempt { Repo.chatMembers(chatId) } }
             // Its own scope inside attempt: a refused or failed request is caught here (it used
@@ -619,9 +630,12 @@ fun ChatScreen(chatId: String, onBack: () -> Unit, onOpenProfile: (String) -> Un
                     recent.await() to newer.await()
                 }
             }.onSuccess { (recent, newer) ->
-                merge(recent); merge(newer)
-                // a grey line may say the theme or quick reaction changed: pick it up
-                if (newer.any { it.kind == "system" }) attempt { Repo.chatInfo(chatId) }.onSuccess { i -> if (i != null) info = i }
+                // A system event can be present in either result if it arrived while syncing.
+                if ((recent + newer).any { it.kind == "system" && it.id > lastSystem }) {
+                    attempt { Repo.chatInfo(chatId) }.onSuccess { i -> if (i != null) info = i }
+                }
+                merge(recent)
+                merge(newer)
             }
             mem.await().onSuccess { members = it }
         }
@@ -657,7 +671,6 @@ fun ChatScreen(chatId: String, onBack: () -> Unit, onOpenProfile: (String) -> Un
     // with no sliding in. Only what arrives once the chat is open moves like a new message.
     // Same when you come back to the app: what came in while you were away is already "seen".
     var live by remember(chatId) { mutableStateOf(false) }
-    var resumes by remember(chatId) { mutableIntStateOf(0) }
     LaunchedEffect(chatId, loaded, resumes) { live = false; if (loaded) { kotlinx.coroutines.delay(800); live = true } }
     // Are you reading the newest messages? Only your own scrolling changes this. (Index alone
     // can't tell: when new messages arrive the list keeps the message you saw in place, so
