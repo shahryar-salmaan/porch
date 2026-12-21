@@ -198,7 +198,7 @@ export default function PostCard({ post, badges, onChanged, startOpen = false, r
         </ProfileLink>
         <div className="grow">
           <div className="post-head">
-            <div className="post-who">
+            <div className="post-who" style={{ minWidth: 0, overflowWrap: 'anywhere' }}>
               <div className="name-line">
                 <ProfileLink profile={post.author}>
                   <strong>{post.author.display_name}</strong>
@@ -417,7 +417,7 @@ export function QuotedPost({ id }) {
         <strong className="small">{p.author.display_name}</strong>
         <span className="muted small">@{p.author.username} · {t.ago(p.created_at)}</span>
       </div>
-      {p.body && <p className="small clamp-4">{p.body}</p>}
+      {p.body && <p className="small clamp-4" style={{ overflowWrap: 'anywhere' }}>{p.body}</p>}
       {p.image_url && <img src={p.image_url} alt="" loading="lazy" decoding="async" style={{ aspectRatio: Math.min(2.4, Math.max(0.8, shapeOf(p.image_url) || 1.33)), objectFit: 'contain' }} onLoad={e => { const { naturalWidth, naturalHeight } = e.currentTarget; if (naturalWidth && naturalHeight) rememberShape(p.image_url, naturalWidth / naturalHeight); }} />}
     </a>
   );
@@ -458,7 +458,7 @@ function ReactionsList({ postId, onClose }) {
               <Avatar profile={{ id: r.profile_id, display_name: r.display_name, avatar_url: r.avatar_url }} size={36} />
               <span className="mini-react"><Emoji e={reactionEmoji(r.kind)} /></span>
             </span>
-            <span className="grow"><strong>{r.display_name}</strong> <NameBadges profile={r} /><span className="muted small"> @{r.username}</span></span>
+            <span className="grow" style={{ minWidth: 0, overflowWrap: 'anywhere' }}><strong>{r.display_name}</strong> <NameBadges profile={r} /><span className="muted small"> @{r.username}</span></span>
           </a>
         ))}
       </div>
@@ -703,7 +703,7 @@ function CommentRow({ c, isReply, badges, reactions, canDelete, onReact, onReply
         <NameBadges profile={c.author} />
         <BadgeIcons badges={badges} />
         {!c.failed && <span className="muted small"> · {c.pending ? t('posting') : t.ago(c.created_at)}{c.edited_at ? ` · ${t('edited')}` : ''}</span>}
-        <p className="comment-body"><MentionText text={c.body} /></p>
+        <p className="comment-body" style={{ overflowWrap: 'anywhere' }}><MentionText text={c.body} /></p>
         {c.failed && (
           <p className="comment-failed small">
             <Icon name="info" size={14} /> {t('notPosted')}
