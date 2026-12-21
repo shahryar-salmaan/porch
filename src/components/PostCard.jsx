@@ -303,6 +303,7 @@ export default function PostCard({ post, badges, onChanged, startOpen = false, r
                 onPointerCancel={holdEnd}
                 onContextMenu={(e) => e.preventDefault()}
                 aria-label={reactionLabel(t, reaction || quick.kind)}
+                aria-pressed={Boolean(reaction)}
               >
                 {reaction && reaction !== 'love' ? <span className="r-emoji"><Emoji e={reactionEmoji(reaction)} /></span>
                   : reaction || quick.kind === 'love' ? <Icon name={reaction ? 'heartFilled' : 'heart'} size={20} />
@@ -315,13 +316,15 @@ export default function PostCard({ post, badges, onChanged, startOpen = false, r
                 </button>
               )}
             </div>
-            <button className="action" onClick={() => setOpen(!open)} aria-label={t('comments')}>
+            <button className="action" onClick={() => setOpen(!open)} aria-expanded={open} aria-label={t('comments')}>
               <Icon name="comment" size={20} /> {post.commentCount > 0 && t.num(post.commentCount)}
             </button>
             <div className="menu-wrap action-menu" ref={repostRef}>
               <button
                 className={`action ${post.repostedByMe ? 'reposted' : ''}`}
                 onClick={() => setRepostMenu(!repostMenu)}
+                aria-expanded={repostMenu}
+                aria-label={t('repost')}
                 disabled={!canRepost}
                 title={canRepost ? t('repost') : t('cantRepostFriends')}
               >
