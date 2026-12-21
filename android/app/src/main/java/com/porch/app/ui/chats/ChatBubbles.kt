@@ -357,8 +357,12 @@ fun MessageBubble(
                 modifier = Modifier.clickable(onClick = onDiscard).padding(horizontal = 8.dp, vertical = 12.dp))
         }
         val extra = listOfNotNull(
-            if (m.sending) "Sending…" else null,
-            if (m.waiting) "Waiting for internet · sends by itself" else null,
+            when {
+                m.failed -> null // The failure row already explains the status.
+                m.waiting -> "Waiting for internet · sends by itself"
+                m.sending -> "Sending…"
+                else -> null
+            },
             if (showTime) chatTimeLabel(m.createdAt) else null,
             if (m.editedAt != null && !deleted) "Edited" else null,
             footer,
