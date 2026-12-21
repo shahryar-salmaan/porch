@@ -1290,7 +1290,7 @@ function Composer({ members, replyTo, replySender, editing, onCancel, onTyping, 
             <Icon name="trash" size={20} />
           </button>
           <span className="rec-dot" />
-          <span className="grow">{t('recording', { time: voice.elapsed })}</span>
+          <div className="grow recording-panel"><span>{t('recordVoice')}</span><strong>{voice.elapsed}</strong></div>
           <button type="button" className="send-btn" onClick={() => finishVoice(true)} aria-label={t('sendVoice')}>
             <Icon name="send" size={20} />
           </button>

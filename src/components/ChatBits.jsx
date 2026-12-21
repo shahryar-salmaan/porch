@@ -80,31 +80,42 @@ export function VoicePlayer({ src, ms }) {
   const audio = useRef(null);
   const [playing, setPlaying] = useState(false);
   const [pos, setPos] = useState(0);
-  const total = ms || 0;
+  const [duration, setDuration] = useState(0);
+  const [waiting, setWaiting] = useState(false);
+  const total = duration || ms || 0;
+  useEffect(() => { setPos(0); setDuration(0); setPlaying(false); setWaiting(false); }, [src]);
   return (
     <div className="voice">
       <button
         type="button"
         className="voice-play"
-        aria-label={playing ? 'Pause' : t('voiceMessage')}
+        aria-label={playing ? t('pauseVoice') : t('playVoice')}
+        aria-busy={waiting}
         onClick={(e) => {
           e.stopPropagation();
           const a = audio.current;
           if (!a) return;
-          if (a.paused) a.play().catch(() => toast(t('voiceMessage')));
+          if (a.paused) { setWaiting(true); a.play().catch(() => { setWaiting(false); toast(t('voicePlaybackError')); }); }
           else a.pause();
         }}
       >
-        <Icon name={playing ? 'pause' : 'play'} size={18} />
+        {waiting ? <span className="voice-spinner" aria-hidden="true" /> : <Icon name={playing ? 'pause' : 'play'} size={18} />}
       </button>
-      <div className="voice-bar"><span style={{ width: total ? `${Math.min(100, (pos / total) * 100)}%` : '0%' }} /></div>
-      <span className="voice-time">{fmt(playing || pos ? pos : total)}</span>
+      <input className="voice-seek" type="range" min={0} max={total || 1} step={100} value={Math.min(pos, total)}
+        disabled={!duration} aria-label={t('seekVoice')} onClick={(e) => e.stopPropagation()}
+        onPointerDown={(e) => e.stopPropagation()} onDoubleClick={(e) => e.stopPropagation()}
+        onChange={(e) => { const next = Number(e.target.value); if (audio.current && duration) { audio.current.currentTime = next / 1000; setPos(next); } }} />
+      <span className="voice-time">{fmt(Math.max(0, total - pos))}</span>
       <audio
         ref={audio}
         src={src}
         preload="none"
         onPlay={() => setPlaying(true)}
-        onPause={() => setPlaying(false)}
+        onPlaying={() => setWaiting(false)}
+        onWaiting={() => setWaiting(true)}
+        onLoadedMetadata={(e) => { const d = e.currentTarget.duration; if (Number.isFinite(d)) setDuration(d * 1000); }}
+        onError={() => { setWaiting(false); setPlaying(false); }}
+        onPause={() => { setPlaying(false); setWaiting(false); }}
         onEnded={() => { setPlaying(false); setPos(0); }}
         onTimeUpdate={(e) => setPos(e.currentTarget.currentTime * 1000)}
       />
