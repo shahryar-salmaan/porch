@@ -26,6 +26,7 @@ import androidx.compose.material.icons.outlined.EmojiEmotions
 import androidx.compose.material.icons.outlined.PersonAdd
 import androidx.compose.material.icons.outlined.Place
 import androidx.compose.material.icons.outlined.Poll
+import androidx.compose.material.icons.outlined.Cake
 import androidx.compose.material3.AlertDialog
 import androidx.compose.material3.Checkbox
 import androidx.compose.material3.LocalContentColor
@@ -464,6 +465,7 @@ fun FeedScreen(onOpenProfile: (String) -> Unit, onOpenPost: (Long) -> Unit, onCo
                             AnnouncementBanner()
                             AddPhotoCard()
                             StoriesRow(onOpenProfile)
+                            BirthdaysCard(onOpenProfile)
                             HorizontalDivider(thickness = 0.5.dp, color = MaterialTheme.colorScheme.outlineVariant)
                             // Threads-style: your picture and a quiet prompt, no grey box.
                             Row(
@@ -1345,6 +1347,64 @@ private fun AnnouncementBanner() {
             androidx.compose.material3.IconButton(onClick = { prefs.edit().putString("hidden", ann.updatedAt).apply(); hidden = ann.updatedAt }) {
                 Icon(androidx.compose.material.icons.Icons.Filled.Close, "Close", Modifier.size(18.dp))
             }
+        }
+    }
+}
+
+/** "Today is Rafi's birthday": friends' birthdays today and this week (database update 057).
+ *  Hidden for the rest of the day with the ×. */
+@Composable
+private fun BirthdaysCard(onOpenProfile: (String) -> Unit) {
+    val me = AppState.me ?: return
+    if (me.active.isPage || me.active.isBot) return
+    val context = LocalContext.current
+    val prefs = remember { context.getSharedPreferences("birthdays", android.content.Context.MODE_PRIVATE) }
+    val today = remember { java.time.LocalDate.now(java.time.ZoneId.of("Asia/Dhaka")).toString() }
+    var hidden by remember(me.id) { mutableStateOf(prefs.getString(me.id, null) == today) }
+    var list by remember(me.id) { mutableStateOf<List<com.porch.app.data.FriendBirthday>>(emptyList()) }
+    val scope = rememberCoroutineScope()
+    LaunchedEffect(me.id, hidden) {
+        if (!hidden) list = runCatching { Repo.friendBirthdays() }.getOrDefault(emptyList())  // quietly nothing before 057
+    }
+    if (hidden || list.isEmpty()) return
+    val todays = list.filter { it.daysAway == 0 }
+    val soon = list.filter { it.daysAway > 0 }
+    androidx.compose.material3.Surface(
+        color = MaterialTheme.colorScheme.surfaceContainerLow,
+        shape = androidx.compose.foundation.shape.RoundedCornerShape(20.dp),
+        modifier = Modifier.fillMaxWidth().padding(horizontal = Space.lg, vertical = Space.sm),
+    ) {
+        Column(Modifier.padding(start = Space.lg, end = Space.xs, top = Space.xs, bottom = Space.md)) {
+            Row(verticalAlignment = Alignment.CenterVertically) {
+                Icon(Icons.Outlined.Cake, null, Modifier.size(20.dp), tint = MaterialTheme.colorScheme.primary)
+                Spacer(Modifier.width(Space.sm))
+                Text("Birthdays", style = MaterialTheme.typography.titleSmall.copy(fontWeight = FontWeight.SemiBold), modifier = Modifier.weight(1f))
+                IconButton(onClick = { prefs.edit().putString(me.id, today).apply(); hidden = true }) {
+                    Icon(Icons.Filled.Close, "Hide for today")
+                }
+            }
+            todays.forEach { b ->
+                Row(Modifier.fillMaxWidth().padding(end = Space.md, top = 4.dp, bottom = 4.dp), verticalAlignment = Alignment.CenterVertically) {
+                    Box(Modifier.clip(CircleShape).clickable { onOpenProfile(b.username) }) { Avatar(b.avatarUrl, b.displayName, 40.dp) }
+                    Spacer(Modifier.width(Space.md))
+                    Text("Today is ${b.displayName}'s birthday", Modifier.weight(1f), style = MaterialTheme.typography.bodyMedium)
+                    Button(onClick = {
+                        scope.launch {
+                            attempt { Repo.startDirectChat(b.profileId) }
+                                .onSuccess { id -> com.porch.app.ui.PendingLink.uri.value = android.net.Uri.parse("porch://c/$id") }
+                                .onFailure { AppState.toast(Errors.message(it)) }
+                        }
+                    }) { Text("Send wishes") }
+                }
+            }
+            if (soon.isNotEmpty()) Text(
+                "Coming up: " + soon.take(5).joinToString { b ->
+                    b.displayName + " (" + (if (b.daysAway == 1) "tomorrow" else
+                        java.time.LocalDate.parse(b.nextBirthday).dayOfWeek.getDisplayName(java.time.format.TextStyle.FULL, java.util.Locale.ENGLISH)) + ")"
+                },
+                style = MaterialTheme.typography.bodySmall, color = MaterialTheme.colorScheme.onSurfaceVariant,
+                modifier = Modifier.padding(end = Space.md, top = 4.dp),
+            )
         }
     }
 }

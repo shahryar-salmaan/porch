@@ -656,3 +656,14 @@ data class PollView(
         return out
     }
 }
+
+/** A friend's coming birthday (never the year, so ages stay private). */
+@Serializable
+data class FriendBirthday(
+    @SerialName("profile_id") val profileId: String,
+    val username: String = "",
+    @SerialName("display_name") val displayName: String = "",
+    @SerialName("avatar_url") val avatarUrl: String? = null,
+    @SerialName("next_birthday") val nextBirthday: String,
+    @SerialName("days_away") val daysAway: Int = 0,
+)

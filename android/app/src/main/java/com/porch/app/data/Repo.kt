@@ -293,6 +293,10 @@ object Repo {
     suspend fun post(id: Long): FeedPost? =
         feedRpc(buildJsonObject { put("p_post", id); put("p_limit", 1) }).firstOrNull()
 
+    /** Friends with a birthday today or this week (database update 057). */
+    suspend fun friendBirthdays(): List<FriendBirthday> =
+        rpcList("friend_birthdays", buildJsonObject { put("p_days", 7) })
+
     /** Add a poll to a post you just wrote (database update 056). */
     suspend fun addPoll(postId: Long, options: List<String>, days: Int) {
         db.rpc("add_poll", buildJsonObject {

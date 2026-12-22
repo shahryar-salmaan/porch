@@ -1561,3 +1561,9 @@ img.emo { width: 1.25em; height: 1.25em; vertical-align: -0.28em; display: inlin
 .poll-pct { position: relative; z-index: 1; font-variant-numeric: tabular-nums; font-weight: 600; }
 .poll-edit { display: grid; gap: 6px; margin-top: 8px; }
 .poll-edit select { padding: 4px 8px; border-radius: 8px; border: 1px solid var(--line); background: none; color: inherit; }
+
+/* Friends' birthdays at the top of Home */
+.birthdays { display: grid; gap: 10px; margin-block: 12px; }
+.birthdays strong { display: inline-flex; align-items: center; gap: 6px; }
+.birthday-row { gap: 10px; align-items: center; }
+.birthdays p { margin: 0; }

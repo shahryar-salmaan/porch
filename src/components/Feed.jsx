@@ -14,6 +14,7 @@ import { Avatar, FeedPresenceContext } from './Bits.jsx';
 import PostCard, { QuotedPost } from './PostCard.jsx';
 import { AUDIENCES, loadPost, loadPosts, loadTagPosts } from '../lib/posts.js';
 import StoriesRow from './Stories.jsx';
+import Birthdays from './Birthdays.jsx';
 import { followSuggestions, groupNames } from '../lib/feedExtras.js';
 
 export default function Feed() {
@@ -37,6 +38,7 @@ export default function Feed() {
       </div>
       <AddPhotoCard />
       <StoriesRow />
+      <Birthdays />
       <Composer />
       <div role="tabpanel" id={`${tabsId}-panel`} aria-labelledby={`${tabsId}-${filter}`} style={{ marginBlockStart: 12 }}>
         <PostList key={filter} homeFeed friendsOnly={filter === 'friends'} followingOnly={filter === 'following'} />
