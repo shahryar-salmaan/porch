@@ -40,10 +40,24 @@ select test.ok((select comment_count = (select count(*) from public.comments whe
                   from public.feed_posts(p_post => :post)), 'C: counts match what C may read');
 select test.ok((select comment_count = 2 and repost_count = 1 from public.feed_posts(p_post => :post)), 'C: B''s comment hidden from C too (a block works both ways)');
 
+-- 079: the wrapper with photos runs with the database's rights too: still only what B may see,
+-- and only B's own saved-post mark
+reset role;
+insert into public.post_bookmarks (post_id, profile_id) values (:post, :'pc');
+set local role authenticated;
+set local request.jwt.claim.sub = :'ub';
+select test.ok(public.feed_posts_with_photos(p_post => :secret) = '[]'::jsonb, 'B: wrapper hides the only-me post');
+select test.ok(public.feed_posts_with_photos(p_author => :'pc') = '[]'::jsonb, 'B: wrapper hides C''s posts');
+select test.ok((public.feed_posts_with_photos(p_post => :post)->0->>'bookmark_id') is null, 'B: C''s saved mark is not B''s');
+set local request.jwt.claim.sub = :'uc';
+select test.ok((public.feed_posts_with_photos(p_post => :post)->0->>'bookmark_id') is not null, 'C: sees their own saved mark');
+
 set local request.jwt.claim.sub = :'ua';
 select test.ok((select comment_count = 3 and like_count = 2 and repost_count = 1 from public.feed_posts(p_post => :post)), 'A sees everything on their own post');
 select test.ok(exists (select 1 from public.feed_posts(p_post => :secret)), 'A sees their own only-me post');
 reset role;
 select test.ok((select prosecdef from pg_proc where oid = 'public.feed_posts(text,timestamptz,int,uuid,uuid,bigint,int)'::regprocedure)
   and not has_function_privilege('anon', 'public.feed_posts(text,timestamptz,int,uuid,uuid,bigint,int)', 'execute'), 'feed runs with its own rules; not for signed-out visitors');
+select test.ok((select prosecdef from pg_proc where oid = 'public.feed_posts_with_photos(text,timestamptz,int,uuid,uuid,bigint,int)'::regprocedure)
+  and not has_function_privilege('anon', 'public.feed_posts_with_photos(text,timestamptz,int,uuid,uuid,bigint,int)', 'execute'), 'wrapper too; not for signed-out visitors');
 rollback;
