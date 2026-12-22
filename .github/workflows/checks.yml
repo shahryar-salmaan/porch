@@ -1,12 +1,43 @@
 name: Porch checks
+# GitHub's free plan has 2,000 build minutes a month for private repositories, and these checks used
+# most of them by running on every push to a pull request. Now they run once: when a pull request is
+# opened, reopened or marked ready (or by hand: Actions -> Porch checks -> Run workflow). Each job
+# runs only if its part of the code changed, and a newer run cancels an older one.
 on:
   pull_request:
     branches: [main, codex/privacy-reliability]
+    types: [opened, reopened, ready_for_review]
   workflow_dispatch:
 permissions:
   contents: read
+concurrency:
+  group: checks-${{ github.event.pull_request.number || github.ref }}
+  cancel-in-progress: true
 jobs:
+  # which parts changed compared with the branch the pull request goes into (run by hand: everything)
+  changes:
+    runs-on: ubuntu-latest
+    outputs:
+      web: ${{ steps.diff.outputs.web }}
+      database: ${{ steps.diff.outputs.database }}
+      android: ${{ steps.diff.outputs.android }}
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          fetch-depth: 0
+      - id: diff
+        run: |
+          if [ "${{ github.event_name }}" != "pull_request" ]; then
+            echo "web=true" >> "$GITHUB_OUTPUT"; echo "database=true" >> "$GITHUB_OUTPUT"; echo "android=true" >> "$GITHUB_OUTPUT"; exit 0
+          fi
+          files=$(git diff --name-only "origin/${{ github.base_ref }}...HEAD")
+          has() { echo "$files" | grep -qE "$1" && echo true || echo false; }
+          echo "web=$(has '^(src/|public/|tests/|index\.html|package(-lock)?\.json|vite\.config|supabase/tests/.*\.mjs|\.github/workflows/checks\.yml)')" >> "$GITHUB_OUTPUT"
+          echo "database=$(has '^(supabase/|\.github/workflows/checks\.yml)')" >> "$GITHUB_OUTPUT"
+          echo "android=$(has '^(android/|\.github/workflows/checks\.yml)')" >> "$GITHUB_OUTPUT"
   web:
+    needs: changes
+    if: needs.changes.outputs.web == 'true'
     runs-on: ubuntu-latest
     steps:
       - uses: actions/checkout@v4
@@ -18,6 +49,8 @@ jobs:
       # every web test (a new tests/*.test.mjs file is picked up by itself)
       - run: node --test supabase/tests/*.test.mjs tests/*.test.mjs
   database:
+    needs: changes
+    if: needs.changes.outputs.database == 'true'
     runs-on: ubuntu-latest
     steps:
       - uses: actions/checkout@v4
@@ -26,6 +59,8 @@ jobs:
           sudo -u postgres createuser -s "$USER"
           bash supabase/tests/run.sh
   android:
+    needs: changes
+    if: needs.changes.outputs.android == 'true'
     runs-on: ubuntu-latest
     steps:
       - uses: actions/checkout@v4
