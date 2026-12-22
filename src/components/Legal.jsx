@@ -7,7 +7,7 @@ function RecoveryText({ name }) { const t = useT(); return <li>{t(name)}</li>; }
 // When you change either one in a way that matters, bump TERMS_VERSION and
 // the date: new accounts record which version they agreed to.
 export const TERMS_VERSION = '2026-12-22';
-const UPDATED = '20 December 2026';
+const UPDATED = '22 December 2026';
 
 function Page({ title, signedIn, children }) {
   const t = useT();
