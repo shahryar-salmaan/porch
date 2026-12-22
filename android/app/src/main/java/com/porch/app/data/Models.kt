@@ -534,6 +534,9 @@ data class DeviceSession(
 data class BlockedRow(val blocked: String, val profile: MiniProfile? = null)
 
 @Serializable
+data class Sticker(val id: Long, val url: String)
+
+@Serializable
 data class MentionSuggestion(
     val id: String,
     val username: String,

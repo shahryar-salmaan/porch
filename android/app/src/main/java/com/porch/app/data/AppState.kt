@@ -307,6 +307,7 @@ object AppState {
             runCatching { beforeSignOut() }
             runCatching { MiniApps.flush() }
             MiniApps.closeAll()
+            com.porch.app.ui.chats.Stickers.clear()
             com.porch.app.notify.Reminders.clear(com.porch.app.PorchApp.instance)
             com.porch.app.ui.chats.ChatCache.clear()
             com.porch.app.ui.profile.ProfileMemory.clear()

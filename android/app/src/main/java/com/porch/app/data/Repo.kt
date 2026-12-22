@@ -177,6 +177,24 @@ object Repo {
         return if (chatId == null) sb.storage.from(bucket).publicUrl(name) else "chat-media/$name"
     }
 
+    /** A sticker picture into photos/<profile>/stickers/ (update 069); returns its public address. */
+    suspend fun uploadSticker(profileId: String, webp: ByteArray): String {
+        val name = "$profileId/stickers/${System.currentTimeMillis()}-${(100000..999999).random()}.webp"
+        sb.storage.from("photos").upload(name, webp) { upsert = false; contentType = ContentType("image", "webp") }
+        return sb.storage.from("photos").publicUrl(name)
+    }
+
+    suspend fun myStickers(profileId: String): List<Sticker> =
+        db.from("my_stickers").select(Columns.raw("id, url")) {
+            filter { eq("profile_id", profileId) }
+            order("created_at", Order.DESCENDING)
+        }.decodeList()
+
+    suspend fun addSticker(profileId: String, url: String): Sticker =
+        db.from("my_stickers").insert(buildJsonObject { put("profile_id", profileId); put("url", url) }) { select(Columns.raw("id, url")) }.decodeSingle()
+
+    suspend fun removeSticker(id: Long) { db.from("my_stickers").delete { filter { eq("id", id) } } }
+
     /** "I'm here": keeps your status dot fresh while Porch is open (the database sets the time). */
     suspend fun savePresence(profile: Profile) {
         val state = if (profile.status in listOf("dnd", "playing", "invisible", "away")) profile.status else "online"

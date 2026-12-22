@@ -76,6 +76,7 @@ import androidx.compose.material.icons.filled.Close
 import androidx.compose.material.icons.filled.MoreVert
 import androidx.compose.material.icons.filled.Search
 import androidx.compose.material.icons.outlined.AddPhotoAlternate
+import androidx.compose.material.icons.outlined.EmojiEmotions
 import androidx.compose.material.icons.outlined.ChatBubbleOutline
 import androidx.compose.material.icons.outlined.Edit
 import androidx.compose.material.icons.outlined.GroupAdd
@@ -535,6 +536,7 @@ fun ChatScreen(
     val messages = remember(chatId) { mutableStateListOf<Message>().apply { cached?.messages?.let { addAll(it) } } }
     var info by remember(chatId) { mutableStateOf(cached?.info) }
     var members by remember(chatId) { mutableStateOf(cached?.members ?: emptyList()) }
+    var stickersOpen by remember { mutableStateOf(false) }
     // @mention suggestions straight from the members already loaded (not the server, so they show at once)
     val mentionPeople = remember(members, me.id) {
         members.mapNotNull { m -> m.profile?.takeIf { it.id != me.id && it.username.isNotBlank() } }
@@ -1298,6 +1300,8 @@ fun ChatScreen(
                         if (editing == null && timerSeconds == 0) ChatChromeIcon(Icons.Outlined.AddPhotoAlternate, "Add photos or GIFs") {
                             pick.launch(PickVisualMediaRequest(ActivityResultContracts.PickVisualMedia.ImageOnly))
                         } else Spacer(Modifier.width(Space.xs))
+                        if (editing == null && timerSeconds == 0 && text.text.isEmpty() && photos.isEmpty())
+                            ChatChromeIcon(Icons.Outlined.EmojiEmotions, "Stickers") { stickersOpen = true }
                         MentionTextField(text, { text = it }, "Message…", Modifier.weight(1f).focusRequester(composerFocus), chatId = chatId, maxLines = 5, maxLength = 2000, pill = true, allowEveryone = kind == "group",
                             localPeople = mentionPeople,
                             // A GIF or sticker from the keyboard: copied at once, then waits above the box like a picked photo.
@@ -1341,6 +1345,20 @@ fun ChatScreen(
                 }
             }
         }
+        if (stickersOpen) StickerSheet(me.id, onDismiss = { stickersOpen = false },
+            onSend = { url ->
+                stickersOpen = false
+                val reply = replyTo?.id
+                replyTo = null
+                scope.launch {
+                    attempt { Repo.sendMessage(chatId, me.id, "", reply, listOf(url)) }
+                        .onSuccess { merge(listOf(it)) }.onFailure { AppState.toast(Errors.message(it)) }
+                }
+            },
+            onEmoji = { e ->
+                stickersOpen = false
+                queue(Outgoing(-System.nanoTime(), e, emptyList(), null, replyTo?.id, java.time.Instant.now().toString()))
+            })
         if (searchOpen) ChatSearchSheet(
             chatId, clearedId, nameOf = { id -> nameOf(id) },
             onDismiss = { searchOpen = false },

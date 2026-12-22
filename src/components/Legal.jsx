@@ -126,6 +126,7 @@ export function Privacy({ signedIn }) {
         <li><strong>Mini apps (Notes, Tasks, Calendar, Wallet):</strong> what you write in them, kept on your phone and in our database so it works offline and on a new phone. Only you can see it; staff cannot read it. Prayer-time settings stay on your phone.</li>
         <li><strong>Games with friends:</strong> the board, moves and result of each game, seen only by the two players. Games against the phone stay on your phone.</li>
         <li><strong>Friendship streaks:</strong> for one-to-one chats, the days on which each of you sent a message (not what you wrote), to count days in a row. Only the two of you see it.</li>
+        <li><strong>Stickers and pinned chats:</strong> stickers you make are pictures in your public photos folder (anyone with the link can open one, like a profile photo); your sticker collection and the chats you pin are private to you.</li>
         <li><strong>Story highlights:</strong> stories you choose to keep on your profile after 24 hours. Each one is still shown only to the people it was first shared with, and you can remove it any time.</li>
         <li><strong>Muted words:</strong> words you choose to mute, so posts and comments with them are folded away for you. Only you can see the list.</li>
         <li><strong>Close friends list:</strong> the people you put on your Close friends list for stories. Only you can see the list; people on it can tell only because they see stories you share with Close friends.</li>
