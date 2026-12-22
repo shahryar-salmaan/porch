@@ -272,6 +272,9 @@ object AppState {
                 val mask = pendingCounters.take()
                 if (mask == 0) continue
                 val viewer = me ?: continue
+                // Often woken in the background (a push arrived), where the sign-in isn't renewed
+                // by itself: renew it first, or the server refuses all three (seen in the logs, Dec 22).
+                if (!runCatching { Backend.ensureSession(waitMillis = 3000) }.getOrDefault(false)) continue
                 fun stillViewing() = me?.id == viewer.id && me?.accountId == viewer.accountId
                 if ((mask and CounterRefresh.NOTIFICATIONS) != 0 && stillViewing()) {
                     runCatching { Repo.unreadNotificationCount(viewer.id) }.onSuccess {
