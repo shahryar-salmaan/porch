@@ -987,6 +987,9 @@ fun CommentsSheet(postId: Long, onDismiss: () -> Unit, onOpenProfile: (String) -
     }
 }
 
+/** The order you last chose for comments (until Porch is closed). */
+private object CommentOrder { var last = "top" }
+
 /** The page or the sheet around the comments. */
 @Composable
 private fun DiscussionFrame(sheet: Boolean, count: Int?, onBack: () -> Unit, content: @Composable (PaddingValues) -> Unit) {
@@ -1035,6 +1038,9 @@ private fun PostDiscussion(postId: Long, sheet: Boolean, onBack: () -> Unit, onO
     var replyingTo by remember { mutableStateOf<Comment?>(null) }
     // Threads with every reply showing (others show the first two).
     var openThreads by remember { mutableStateOf(setOf<Long>()) }
+    // the order of comments: "top" (most reactions and replies), "newest" or "oldest"; kept for this session
+    var commentOrder by rememberSaveable { mutableStateOf(CommentOrder.last) }
+    LaunchedEffect(commentOrder) { CommentOrder.last = commentOrder }
     var reactions by remember { mutableStateOf<Map<Long, List<com.porch.app.data.CommentReaction>>>(emptyMap()) }
     var refreshing by remember { mutableStateOf(false) }
     val scope = rememberCoroutineScope()
@@ -1127,14 +1133,29 @@ private fun PostDiscussion(postId: Long, sheet: Boolean, onBack: () -> Unit, onO
                                 modifier = Modifier.padding(start = Space.lg, end = Space.lg, top = Space.md, bottom = Space.xs),
                             )
                         }
+                        if ((comments?.size ?: 0) > 2) item(key = "order") {
+                            Row(Modifier.padding(horizontal = Space.lg, vertical = Space.xs), horizontalArrangement = Arrangement.spacedBy(Space.xs)) {
+                                listOf("top" to "Top", "newest" to "Newest", "oldest" to "Oldest").forEach { (k, label) ->
+                                    androidx.compose.material3.FilterChip(selected = commentOrder == k, onClick = { commentOrder = k }, label = { Text(label) })
+                                }
+                            }
+                        }
                         if (comments.isNullOrEmpty() && mine.isEmpty()) item {
                             EmptyState(Icons.Outlined.ChatBubbleOutline, "No comments yet", "Start the conversation.")
                         }
                         // Threads: each comment, then the replies under it (like Facebook).
                         val all = comments.orEmpty() + mine
                         val ids = all.mapTo(HashSet()) { it.id }
-                        val tops = all.filter { it.replyTo == null || it.replyTo !in ids }.sortedByDescending { it.id == pinnedComment }
                         val repliesOf = all.filter { it.replyTo != null && it.replyTo in ids }.groupBy { it.replyTo!! }
+                        // pinned first, then the chosen order; your unsent ones stay at the end
+                        val tops = all.filter { it.replyTo == null || it.replyTo !in ids }.let { list ->
+                            when (commentOrder) {
+                                "top" -> list.sortedWith(compareByDescending<Comment> { it.id > 0 && (reactions[it.id].orEmpty().size + 2 * repliesOf[it.id].orEmpty().size) > 0 }
+                                    .thenByDescending { reactions[it.id].orEmpty().size + 2 * repliesOf[it.id].orEmpty().size }.thenBy { if (it.id < 0) Long.MAX_VALUE else it.id })
+                                "newest" -> list.sortedByDescending { if (it.id < 0) Long.MAX_VALUE else it.id }
+                                else -> list
+                            }
+                        }.sortedByDescending { it.id == pinnedComment }
                         val rows = buildList<Any> {
                             tops.forEach { t ->
                                 add(t)

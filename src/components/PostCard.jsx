@@ -558,6 +558,9 @@ const COMMENT_COLS = 'id, body, created_at, author_id, author:profiles!comments_
 const SHOWN_REPLIES = 2;
 const REACT_NAMES = new Set(['love', 'haha', 'wow', 'sad', 'angry']);
 
+// The comment order you last chose (until the page is reloaded).
+let commentOrderChoice = 'top';
+
 function Comments({ postId, postAuthor, authorName, onChanged }) {
   const { me, version, can } = useApp();
   const t = useT();
@@ -571,6 +574,7 @@ function Comments({ postId, postAuthor, authorName, onChanged }) {
   const [replyTo, setReplyTo] = useState(null);
   const pin = usePin('comment', postId, me.id);
   const [openThreads, setOpenThreads] = useState(() => new Set());
+  const [order, setOrder] = useState(() => commentOrderChoice);
   // comment id -> [{ profile_id, emoji }]
   const [reactions, setReactions] = useState({});
   const inputRef = useRef(null);
@@ -702,10 +706,16 @@ function Comments({ postId, postAuthor, authorName, onChanged }) {
 
   const all = [...(items || []), ...pending];
   const ids = new Set(all.map((c) => c.id));
-  const tops = all.filter((c) => !c.reply_to || !ids.has(c.reply_to))
-    .sort((a,b) => Number(b.id === pin.id) - Number(a.id === pin.id));
   const repliesOf = {};
   for (const c of all) if (c.reply_to && ids.has(c.reply_to)) (repliesOf[c.reply_to] ||= []).push(c);
+  // pinned first, then the chosen order; your unsent ones (no number id yet) stay at the end
+  const weight = (c) => (reactions[c.id]?.length || 0) + 2 * (repliesOf[c.id]?.length || 0);
+  const num = (c) => (typeof c.id === 'number' && c.id > 0 ? c.id : Number.MAX_SAFE_INTEGER);
+  const tops = all.filter((c) => !c.reply_to || !ids.has(c.reply_to))
+    .sort((a, b) => order === 'top' ? (weight(b) - weight(a)) || (num(a) - num(b))
+      : order === 'newest' ? (num(a) === Number.MAX_SAFE_INTEGER ? -1 : num(b) === Number.MAX_SAFE_INTEGER ? 1 : num(b) - num(a))
+      : 0)
+    .sort((a,b) => Number(b.id === pin.id) - Number(a.id === pin.id));
 
   const row = (c, isReply) => (
     <CommentRow
@@ -729,6 +739,14 @@ function Comments({ postId, postAuthor, authorName, onChanged }) {
   return (
     <div className="comments">
       {items === null && <p className="muted small">{t('loading')}</p>}
+      {(items?.length || 0) > 2 && (
+        <div className="comment-order" role="group" aria-label={t('commentOrder')}>
+          {['top', 'newest', 'oldest'].map((k) => (
+            <button key={k} type="button" className={order === k ? 'on' : ''} aria-pressed={order === k}
+              onClick={() => { setOrder(k); commentOrderChoice = k; }}>{t(`order_${k}`)}</button>
+          ))}
+        </div>
+      )}
       {tops.map((c) => {
         const replies = repliesOf[c.id] || [];
         const open = openThreads.has(c.id);
