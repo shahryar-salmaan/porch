@@ -1,5 +1,6 @@
 import { createContext, useContext, useEffect, useMemo, useRef, useState } from 'react';
 import { supabase } from '../supabase.js';
+import { changesFeed } from './feedRefresh.js';
 
 export const AppContext = createContext(null);
 export const useApp = () => useContext(AppContext);
@@ -10,13 +11,19 @@ export const useApp = () => useContext(AppContext);
 export function useLiveVersion(enabled) {
   const [version, setVersion] = useState(0);
   const [chatVersion, setChatVersion] = useState(0);
+  const [feedVersion, setFeedVersion] = useState(0);
   useEffect(() => {
     if (!enabled) return undefined;
     let timer;
     let chatTimer;
+    let feedTimer;
     const bump = () => {
       clearTimeout(timer);
       timer = setTimeout(() => setVersion((v) => v + 1), 400);
+    };
+    const bumpFeed = () => {
+      clearTimeout(feedTimer);
+      feedTimer = setTimeout(() => setFeedVersion((v) => v + 1), 400);
     };
     // Chat changes only refresh chat screens, so a busy group doesn't reload the feed.
     const bumpChat = () => {
@@ -26,7 +33,10 @@ export function useLiveVersion(enabled) {
     // A unique name per mount avoids clashing with a channel that is still closing.
     const channel = supabase.channel(`porch-db-${Math.random().toString(36).slice(2)}`);
     for (const table of ['posts', 'likes', 'reposts', 'comments', 'profiles', 'friendships', 'notifications', 'notes', 'follows', 'stories']) {
-      channel.on('postgres_changes', { event: '*', schema: 'public', table }, bump);
+      channel.on('postgres_changes', { event: '*', schema: 'public', table }, () => {
+        bump();
+        if (changesFeed(table)) bumpFeed();
+      });
     }
     for (const table of ['messages', 'chats', 'chat_members']) {
       channel.on('postgres_changes', { event: '*', schema: 'public', table }, bumpChat);
@@ -35,10 +45,11 @@ export function useLiveVersion(enabled) {
     return () => {
       clearTimeout(timer);
       clearTimeout(chatTimer);
+      clearTimeout(feedTimer);
       supabase.removeChannel(channel);
     };
   }, [enabled]);
-  return { version, chatVersion };
+  return { version, chatVersion, feedVersion };
 }
 
 // Live status dots, stored in the database so each person's privacy

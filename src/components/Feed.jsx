@@ -39,7 +39,7 @@ export default function Feed() {
       <StoriesRow />
       <Composer />
       <div role="tabpanel" id={`${tabsId}-panel`} aria-labelledby={`${tabsId}-${filter}`} style={{ marginBlockStart: 12 }}>
-        <PostList key={filter} friendsOnly={filter === 'friends'} followingOnly={filter === 'following'} />
+        <PostList key={filter} homeFeed friendsOnly={filter === 'friends'} followingOnly={filter === 'following'} />
       </div>
     </FeedPresenceContext.Provider>
   );
@@ -304,8 +304,9 @@ function FriendPicker({ ids, picked, onToggle, title }) {
 
 // Shared by the feed, profile, group and single-post pages.
 // On a profile, the person's reposts are mixed in, newest first.
-export function PostList({ authorId = null, friendsOnly = false, followingOnly = false, postId = null, communityId = null, canModerate = false }) {
-  const { version, me } = useApp();
+export function PostList({ authorId = null, friendsOnly = false, followingOnly = false, postId = null, communityId = null, canModerate = false, homeFeed = false }) {
+  const { version, feedVersion, me } = useApp();
+  const refreshVersion = homeFeed ? feedVersion : version;
   const t = useT();
   const [items, setItems] = useState(null);
   const [badges, setBadges] = useState({});
@@ -426,11 +427,11 @@ export function PostList({ authorId = null, friendsOnly = false, followingOnly =
     } catch { /* keep what's shown */ }
   }, [load, tab, authorId, communityId, postId]);
 
-  const firstVersion = useRef(version);
+  const firstVersion = useRef(refreshVersion);
   useEffect(() => {
-    if (version === firstVersion.current) return;
+    if (refreshVersion === firstVersion.current) return;
     refreshInPlace();
-  }, [version, refreshInPlace]);
+  }, [refreshVersion, refreshInPlace]);
 
   // A post asks for a refresh after a change; a deleted post or blocked person just leaves the list.
   const changed = useCallback((what) => {
