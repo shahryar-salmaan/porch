@@ -281,7 +281,7 @@ private fun ProfileBadges(profileId: String) {
         if (canManage) {
             // Put the edit affordance beside the badges, not on a separate full-height row.
             // With no visible badges keep the label so hidden badges are easy to restore.
-            Surface(
+            androidx.compose.material3.Surface(
                 onClick = { manage = true },
                 shape = RoundedCornerShape(50),
                 color = MaterialTheme.colorScheme.surface,
