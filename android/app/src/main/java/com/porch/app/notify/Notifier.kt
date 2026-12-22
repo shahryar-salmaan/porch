@@ -283,6 +283,8 @@ object Notifier {
     fun clearChat(context: Context, chatId: String) {
         synchronized(history) { history.remove(chatId) }
         NotificationManagerCompat.from(context).cancel(TAG_CHAT, chatId.hashCode())
+        // read somewhere else (the app, a reply from the notification): the head's count goes too
+        ChatHeadService.current?.chatRead(chatId)
     }
 
     /** Friend requests, comments, reactions, mentions and account news. */

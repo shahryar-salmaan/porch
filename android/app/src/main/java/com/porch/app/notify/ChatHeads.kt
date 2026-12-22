@@ -321,6 +321,7 @@ class ChatHeadService : Service() {
                 }
                 MotionEvent.ACTION_UP, MotionEvent.ACTION_CANCEL -> {
                     touching = false
+                    raiseLater?.let { id -> raiseLater = null; main.post { if (!touching && order.lastOrNull() == id) raise(id) } }
                     velocity?.computeCurrentVelocity(1000)
                     val vx = velocity?.xVelocity ?: 0f; val vy = velocity?.yVelocity ?: 0f
                     velocity?.recycle(); velocity = null
@@ -355,9 +356,18 @@ class ChatHeadService : Service() {
     private fun bringToFront(chatId: String) {
         if (chatId == LIST) return
         order.remove(chatId); order.add(chatId)
-        // A window added later is drawn on top, so add it again (not while a finger is on it).
+        // A window added later is drawn on top, so add it again. Not while a finger is on a head:
+        // then it waits for the finger to lift (before, it was skipped, so the count went on the
+        // head in the order's front while another picture was drawn on top of it).
+        if (touching) { raiseLater = chatId; return }
+        raise(chatId)
+    }
+
+    private var raiseLater: String? = null
+
+    private fun raise(chatId: String) {
         val h = heads[chatId] ?: return
-        if (!touching) runCatching { wm.removeView(h.view); wm.addView(h.view, h.params) }
+        runCatching { wm.removeView(h.view); wm.addView(h.view, h.params) }
     }
 
     /**
@@ -368,6 +378,10 @@ class ChatHeadService : Service() {
      */
     private fun layoutStack(animate: Boolean = true) {
         if (openId != null) return
+        val top = order.lastOrNull { it != LIST }
+        if (top != null && (heads[top]?.count ?: 0) == 0) {
+            order.lastOrNull { it != LIST && (heads[it]?.count ?: 0) > 0 }?.let { bringToFront(it) }
+        }
         val front = order.reversed()
         front.forEachIndexed { depth, id ->
             val h = heads[id] ?: return@forEachIndexed
@@ -726,6 +740,14 @@ class ChatHeadService : Service() {
                 else h.params.flags and WindowManager.LayoutParams.FLAG_NOT_TOUCHABLE.inv()
             runCatching { wm.updateViewLayout(h.view, h.params) }
         }
+    }
+
+    /** The chat was read somewhere else: its head stops showing a count. */
+    fun chatRead(chatId: String) = main.post {
+        val h = heads[chatId] ?: return@post
+        if (h.count == 0) return@post
+        h.count = 0
+        if (openId != null) lineUp() else layoutStack(animate = false)
     }
 
     /** The chat window is on screen with this chat: line the heads up above it. */
