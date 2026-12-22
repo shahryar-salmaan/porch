@@ -284,16 +284,27 @@ function BarChart({ title, rows, field }) {
 
 // ------------------------------------------------------------------ people
 
+const USERS_PAGE = 100;
+
 function Users({ openPerson }) {
   const t = useT();
   const { can } = useApp();
   const [q, setQ] = useKept('users-q', '');
   const [filter, setFilter] = useKept('users-filter', 'all');
   const [rows, setRows] = useState(null);
+  const [more, setMore] = useState(false);
   const load = useCallback(async () => {
-    const r = await rpc('admin_users', { p_query: q.trim(), p_filter: filter, p_limit: 100, p_offset: 0 });
+    const r = await rpc('admin_users', { p_query: q.trim(), p_filter: filter, p_limit: USERS_PAGE, p_offset: 0 });
     setRows(r.ok ? r.data : []);
+    setMore(r.ok && r.data.length === USERS_PAGE);
   }, [q, filter]);
+  // The next page of people (the list used to stop at the first 100).
+  async function loadMore() {
+    const r = await rpc('admin_users', { p_query: q.trim(), p_filter: filter, p_limit: USERS_PAGE, p_offset: rows?.length || 0 });
+    if (!r.ok) return;
+    setRows((old) => [...(old || []), ...r.data.filter((u) => !(old || []).some((o) => o.id === u.id))]);
+    setMore(r.data.length === USERS_PAGE);
+  }
   useEffect(() => {
     const id = setTimeout(load, 300);
     return () => clearTimeout(id);
@@ -332,6 +343,7 @@ function Users({ openPerson }) {
             </span>
           </PersonLine>
         ))}
+        {more && <button className="btn small" onClick={loadMore}>{t('showMore')}</button>}
       </section>
     </>
   );
@@ -372,6 +384,13 @@ function PersonPanel({ id, onClose }) {
     const reason = await askText(t('adm_banPrompt', { name: d.display_name }), { danger: true, required: true, confirm: t('ban') });
     if (reason === null) return;
     if ((await rpc('ban_profile_owner', { p_profile: d.id, p_reason: reason })).ok) { toast(t('adm_done')); load(); }
+  }
+  // Spam clean-up: everything this account posted, from all its profiles, in one step.
+  async function removeAll() {
+    const reason = await askText(t('adm_removeAllPrompt', { name: d.display_name }), { danger: true, required: true, confirm: t('adm_removeAll') });
+    if (reason === null) return;
+    const r = await rpc('admin_remove_account_content', { p_profile: d.id, p_reason: reason }, t('needUpdate054'));
+    if (r.ok) { toast(t('adm_removedAll', { posts: r.data?.posts || 0, comments: r.data?.comments || 0, messages: r.data?.messages || 0 })); load(); }
   }
   async function unban() {
     if (!(await ask(t('adm_unbanConfirm', { name: d.display_name }), { danger: false }))) return;
@@ -445,6 +464,9 @@ function PersonPanel({ id, onClose }) {
                   </>
                 ) : (
                   <button className="btn small" onClick={unban}>{t('unban')}</button>
+                )}
+                {can('users.ban') && can('content.remove') && (
+                  <button className="btn small danger" onClick={removeAll}>{t('adm_removeAll')}</button>
                 )}
               </div>
             </div>
