@@ -16,7 +16,7 @@ jobs:
           cache: npm
       - run: npm ci && npm run build
       # every web test (a new tests/*.test.mjs file is picked up by itself)
-      - run: node --test supabase/tests/account_help.test.mjs tests/*.test.mjs
+      - run: node --test supabase/tests/*.test.mjs tests/*.test.mjs
   database:
     runs-on: ubuntu-latest
     steps:

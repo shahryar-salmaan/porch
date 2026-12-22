@@ -34,7 +34,7 @@ badges, verification, bots, staff tools with audit log, Android app with chat he
 ## Next, in order
 | # | Feature | Why | Size |
 |---|---------|-----|------|
-| 1 | Link previews in posts and chats | Links look broken without them | M (needs an Edge Function) |
+| 1 | Link previews in posts and chats: server part done (migration 062, `supabase/functions/link-preview`), not yet shown in the app or website | Links look broken without them | S |
 | 2 | Audio calls (PR #103 waiting) | Messenger habit | L |
 | 3 | Media to Cloudflare R2, then short videos | Supabase free storage is small | L |
 
