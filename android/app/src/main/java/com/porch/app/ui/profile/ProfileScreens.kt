@@ -188,8 +188,13 @@ internal fun ProfileHeader(
             ) {
                 if (p.coverUrl != null) AsyncImage(p.coverUrl, "Cover photo", contentScale = ContentScale.Crop, modifier = Modifier.fillMaxSize())
             }
-            com.porch.app.ui.home.StoryAvatar(p.id, p.avatarUrl, p.displayName, 88.dp, onOpenProfile,
-                Modifier.align(Alignment.BottomStart).offset(x = Space.lg))
+            val active by AppState.activeNow.collectAsState()
+            Box(Modifier.align(Alignment.BottomStart).offset(x = Space.lg)) {
+                com.porch.app.ui.home.StoryAvatar(p.id, p.avatarUrl, p.displayName, 88.dp, onOpenProfile)
+                if (p.id != AppState.me?.id) active[p.id]?.let {
+                    com.porch.app.ui.components.ActiveDot(it, 20.dp, Modifier.align(Alignment.BottomEnd).offset((-4).dp, (-4).dp))
+                }
+            }
         }
         Column(Modifier.padding(horizontal = Space.lg)) {
             Spacer(Modifier.height(Space.sm))
@@ -544,6 +549,9 @@ fun ProfileScreen(
                                     ProfileButton("Get verified", { onOpenSettings("verification") }, Modifier.fillMaxWidth().padding(bottom = Space.md), icon = Icons.Outlined.Verified)
                                 }
                                 if (canSee && !blocked && !p.isPage) AboutCard(p.id, onOpenProfile)
+                                if (canSee && !blocked) com.porch.app.ui.home.HighlightsRow(
+                                    com.porch.app.data.MiniProfile(p.id, p.username, p.displayName, p.avatarUrl, p.verified, p.isBot),
+                                    isMe = p.id == me.id, onOpenProfile = onOpenProfile)
                                 if (p.id == me.id) ComposePrompt()
                             })
                         })
@@ -640,6 +648,9 @@ fun MeScreen(
                     }
                     // your About details, as others see them (fill them in from Edit profile)
                     if (!p.isPage) AboutCard(p.id, onOpenProfile)
+                    com.porch.app.ui.home.HighlightsRow(
+                        com.porch.app.data.MiniProfile(p.id, p.username, p.displayName, p.avatarUrl, p.verified, p.isBot),
+                        isMe = true, onOpenProfile = onOpenProfile)
                     ComposePrompt()
                 })
             })

@@ -1,0 +1,435 @@
+package com.porch.app.ui.apps
+
+import androidx.compose.animation.animateColorAsState
+import androidx.compose.foundation.background
+import androidx.compose.foundation.border
+import androidx.compose.foundation.clickable
+import androidx.compose.foundation.layout.Arrangement
+import androidx.compose.foundation.layout.Box
+import androidx.compose.foundation.layout.Column
+import androidx.compose.foundation.layout.PaddingValues
+import androidx.compose.foundation.layout.Row
+import androidx.compose.foundation.layout.Spacer
+import androidx.compose.foundation.layout.aspectRatio
+import androidx.compose.foundation.layout.fillMaxSize
+import androidx.compose.foundation.layout.fillMaxWidth
+import androidx.compose.foundation.layout.height
+import androidx.compose.foundation.layout.padding
+import androidx.compose.foundation.layout.size
+import androidx.compose.foundation.layout.width
+import androidx.compose.foundation.lazy.LazyColumn
+import androidx.compose.foundation.lazy.items
+import androidx.compose.foundation.shape.CircleShape
+import androidx.compose.foundation.shape.RoundedCornerShape
+import androidx.compose.material.icons.Icons
+import androidx.compose.material.icons.automirrored.filled.ArrowBack
+import androidx.compose.material.icons.outlined.Flag
+import androidx.compose.material.icons.outlined.Refresh
+import androidx.compose.material.icons.outlined.SmartToy
+import androidx.compose.material3.AlertDialog
+import androidx.compose.material3.Button
+import androidx.compose.material3.FilterChip
+import androidx.compose.material3.Icon
+import androidx.compose.material3.IconButton
+import androidx.compose.material3.MaterialTheme
+import androidx.compose.material3.ModalBottomSheet
+import androidx.compose.material3.OutlinedButton
+import androidx.compose.material3.Scaffold
+import androidx.compose.material3.Text
+import androidx.compose.material3.TextButton
+import androidx.compose.material3.TopAppBar
+import androidx.compose.material3.rememberModalBottomSheetState
+import androidx.compose.runtime.Composable
+import androidx.compose.runtime.DisposableEffect
+import androidx.compose.runtime.LaunchedEffect
+import androidx.compose.runtime.getValue
+import androidx.compose.runtime.mutableStateOf
+import androidx.compose.runtime.remember
+import androidx.compose.runtime.rememberCoroutineScope
+import androidx.compose.runtime.saveable.rememberSaveable
+import androidx.compose.runtime.setValue
+import androidx.compose.ui.Alignment
+import androidx.compose.ui.Modifier
+import androidx.compose.ui.draw.clip
+import androidx.compose.ui.graphics.Color
+import androidx.compose.ui.semantics.contentDescription
+import androidx.compose.ui.semantics.semantics
+import androidx.compose.ui.text.font.FontWeight
+import androidx.compose.ui.text.style.TextAlign
+import androidx.compose.ui.unit.dp
+import androidx.compose.ui.unit.sp
+import com.porch.app.data.AppState
+import com.porch.app.data.Backend
+import com.porch.app.data.Errors
+import com.porch.app.data.FriendRow
+import com.porch.app.data.GameMatch
+import com.porch.app.data.Repo
+import com.porch.app.ui.components.Avatar
+import com.porch.app.ui.theme.Space
+import io.github.jan.supabase.realtime.broadcast
+import io.github.jan.supabase.realtime.broadcastFlow
+import io.github.jan.supabase.realtime.channel
+import io.github.jan.supabase.realtime.realtime
+import kotlinx.coroutines.delay
+import kotlinx.coroutines.launch
+import kotlinx.serialization.json.JsonObject
+
+private val XColor = Color(0xFF3E63DD)
+private val OColor = Color(0xFFE5484D)
+private val FourBoard = Color(0xFF2F4FB5)
+private val FourX = Color(0xFFFFC53D)
+
+fun gameName(kind: String) = if (kind == "tictactoe") "Tic-tac-toe" else "Four in a row"
+
+/** Games: your games with friends, new ones, and games against the phone. */
+@Composable
+fun GamesScreen(onBack: () -> Unit, onOpen: (String) -> Unit) {
+    val me = AppState.me ?: return
+    var games by remember { mutableStateOf<List<GameMatch>?>(null) }
+    var error by remember { mutableStateOf<String?>(null) }
+    var picking by remember { mutableStateOf<String?>(null) }     // the game kind to start with a friend
+    var reload by remember { mutableStateOf(0) }
+    LaunchedEffect(reload) {
+        runCatching { Repo.myGames() }.onSuccess { games = it; error = null }.onFailure { if (games == null) error = Errors.message(it) }
+    }
+    Scaffold(
+        topBar = {
+            TopAppBar(
+                navigationIcon = { IconButton(onClick = onBack) { Icon(Icons.AutoMirrored.Filled.ArrowBack, "Back") } },
+                title = { Text("Games", fontWeight = FontWeight.Bold) },
+                actions = { IconButton(onClick = { reload++ }) { Icon(Icons.Outlined.Refresh, "Refresh") } },
+            )
+        },
+    ) { pad ->
+        LazyColumn(Modifier.padding(pad).fillMaxSize(), contentPadding = PaddingValues(bottom = 48.dp)) {
+            item { Section("Play with a friend") }
+            item {
+                Row(Modifier.padding(horizontal = Space.lg), horizontalArrangement = Arrangement.spacedBy(10.dp)) {
+                    GameCard("tictactoe", Modifier.weight(1f)) { picking = "tictactoe" }
+                    GameCard("four", Modifier.weight(1f)) { picking = "four" }
+                }
+            }
+            item { Section("Play against the phone") }
+            item {
+                Row(Modifier.padding(horizontal = Space.lg), horizontalArrangement = Arrangement.spacedBy(10.dp)) {
+                    GameCard("tictactoe", Modifier.weight(1f), solo = true) { onOpen("solo:tictactoe") }
+                    GameCard("four", Modifier.weight(1f), solo = true) { onOpen("solo:four") }
+                }
+            }
+            val list = games.orEmpty()
+            val yourTurn = list.filter { it.status == "playing" && it.turnId() == me.id }
+            val theirTurn = list.filter { it.status == "playing" && it.turnId() != me.id }
+            val done = list.filter { it.status != "playing" }.take(15)
+            if (error != null) item { Text(error!!, color = MaterialTheme.colorScheme.error, modifier = Modifier.padding(Space.lg)) }
+            if (yourTurn.isNotEmpty()) { item { Section("Your turn") }; items(yourTurn, key = { it.id }) { GameRow(it, me.id) { onOpen(it.id) } } }
+            if (theirTurn.isNotEmpty()) { item { Section("Their turn") }; items(theirTurn, key = { it.id }) { GameRow(it, me.id) { onOpen(it.id) } } }
+            if (done.isNotEmpty()) { item { Section("Finished") }; items(done, key = { it.id }) { GameRow(it, me.id) { onOpen(it.id) } } }
+        }
+    }
+    picking?.let { kind ->
+        PickFriend(kind, onDismiss = { picking = null }, onStarted = { id -> picking = null; onOpen(id) })
+    }
+}
+
+private fun GameMatch.turnId() = if (turn == "x") xId else oId
+private fun GameMatch.other(me: String) = if (xId == me) o else x
+
+@Composable
+private fun Section(text: String) {
+    Text(text, style = MaterialTheme.typography.titleSmall, fontWeight = FontWeight.Bold,
+        modifier = Modifier.padding(start = Space.lg, end = Space.lg, top = Space.lg, bottom = Space.sm))
+}
+
+@Composable
+private fun GameCard(kind: String, modifier: Modifier, solo: Boolean = false, onClick: () -> Unit) {
+    Column(
+        modifier.clip(RoundedCornerShape(20.dp)).background(MaterialTheme.colorScheme.surfaceContainerLow).clickable(onClick = onClick).padding(14.dp),
+    ) {
+        MiniBoard(kind)
+        Spacer(Modifier.height(10.dp))
+        Text(gameName(kind), fontWeight = FontWeight.Bold)
+        Row(verticalAlignment = Alignment.CenterVertically) {
+            if (solo) Icon(Icons.Outlined.SmartToy, null, Modifier.size(14.dp), tint = MaterialTheme.colorScheme.onSurfaceVariant)
+            Text(if (solo) " vs phone" else "Challenge a friend", style = MaterialTheme.typography.bodySmall, color = MaterialTheme.colorScheme.onSurfaceVariant)
+        }
+    }
+}
+
+/** A tiny picture of the game for its card. */
+@Composable
+private fun MiniBoard(kind: String) {
+    val sample = if (kind == "tictactoe") "x.o.x..ox" else ".".repeat(21) + "...x..." + "..ox..." + ".oxxo.."
+    Box(Modifier.size(56.dp)) { Board(kind, sample, onMove = null, small = true) }
+}
+
+@Composable
+private fun GameRow(g: GameMatch, me: String, onClick: () -> Unit) {
+    val other = g.other(me)
+    val status = when (g.status) {
+        "playing" -> if (g.turnId() == me) "Your move" else "Waiting for ${other?.displayName ?: "them"}"
+        "draw" -> "Draw"
+        else -> if (g.winner == me) (if (g.status == "resigned") "You won (they gave up)" else "You won 🎉") else
+            if (g.status == "resigned") "You gave up" else "${other?.displayName ?: "They"} won"
+    }
+    Row(Modifier.fillMaxWidth().clickable(onClick = onClick).padding(horizontal = Space.lg, vertical = 10.dp), verticalAlignment = Alignment.CenterVertically) {
+        Avatar(other?.avatarUrl, other?.displayName ?: "", 44.dp)
+        Spacer(Modifier.width(Space.md))
+        Column(Modifier.weight(1f)) {
+            Text("${gameName(g.kind)} with ${other?.displayName ?: "a friend"}", fontWeight = FontWeight.SemiBold, maxLines = 1)
+            Text(status, style = MaterialTheme.typography.bodySmall,
+                color = if (g.status == "playing" && g.turnId() == me) MaterialTheme.colorScheme.primary else MaterialTheme.colorScheme.onSurfaceVariant)
+        }
+    }
+}
+
+@Composable
+private fun PickFriend(kind: String, onDismiss: () -> Unit, onStarted: (String) -> Unit) {
+    var friends by remember { mutableStateOf<List<FriendRow>?>(null) }
+    var busy by remember { mutableStateOf(false) }
+    val scope = rememberCoroutineScope()
+    LaunchedEffect(Unit) {
+        friends = runCatching { Repo.friendLists().filter { it.relation == "friends" && !it.isBot } }.getOrElse { AppState.toast(Errors.message(it)); emptyList() }
+    }
+    ModalBottomSheet(onDismissRequest = onDismiss, sheetState = rememberModalBottomSheetState(skipPartiallyExpanded = true)) {
+        Text("${gameName(kind)}: who do you want to play?", style = MaterialTheme.typography.titleMedium, fontWeight = FontWeight.Bold,
+            modifier = Modifier.padding(horizontal = Space.lg))
+        Text("They get a message in your chat. You go first.", style = MaterialTheme.typography.bodySmall,
+            color = MaterialTheme.colorScheme.onSurfaceVariant, modifier = Modifier.padding(horizontal = Space.lg, vertical = 4.dp))
+        LazyColumn(Modifier.fillMaxWidth().height(440.dp)) {
+            val list = friends
+            if (list == null) item { Text("Loading…", Modifier.padding(Space.lg)) }
+            else if (list.isEmpty()) item { Text("Add some friends first, then challenge them here.", Modifier.padding(Space.lg)) }
+            else items(list, key = { it.id }) { f ->
+                Row(Modifier.fillMaxWidth().clickable(enabled = !busy) {
+                    busy = true
+                    scope.launch {
+                        runCatching { Repo.startGame(f.id, kind) }.onSuccess(onStarted).onFailure { AppState.toast(Errors.message(it)) }
+                        busy = false
+                    }
+                }.padding(horizontal = Space.lg, vertical = 10.dp), verticalAlignment = Alignment.CenterVertically) {
+                    Avatar(f.avatarUrl, f.displayName, 40.dp)
+                    Spacer(Modifier.width(Space.md))
+                    Text(f.displayName, fontWeight = FontWeight.Medium)
+                }
+            }
+        }
+    }
+}
+
+/** One game: with a friend (updates live), or against the phone ("solo:<kind>"). */
+@Composable
+fun GameScreen(id: String, onBack: () -> Unit, onOpenProfile: (String) -> Unit, onOpenGame: (String) -> Unit = {}) {
+    if (id.startsWith("solo:")) { SoloGame(id.removePrefix("solo:"), onBack); return }
+    val me = AppState.me ?: return
+    var g by remember { mutableStateOf<GameMatch?>(null) }
+    var error by remember { mutableStateOf<String?>(null) }
+    var sending by remember { mutableStateOf(false) }
+    var resigning by remember { mutableStateOf(false) }
+    val scope = rememberCoroutineScope()
+    suspend fun load() { runCatching { Repo.game(id) }.onSuccess { if (it != null) g = it; error = null }.onFailure { if (g == null) error = Errors.message(it) } }
+
+    // a tiny "I moved" signal to the other player (no game data goes through it), and a slow check in case it's missed
+    var channel by remember { mutableStateOf<io.github.jan.supabase.realtime.RealtimeChannel?>(null) }
+    DisposableEffect(id) {
+        val ch = runCatching { Backend.client.channel("game:$id") { broadcast { receiveOwnBroadcasts = false } } }.getOrNull()
+        channel = ch
+        val job = ch?.let { c ->
+            scope.launch {
+                launch { c.broadcastFlow<JsonObject>("moved").collect { load() } }
+                runCatching { c.subscribe() }
+            }
+        }
+        onDispose {
+            job?.cancel(); channel = null
+            ch?.let { c -> scope.launch { runCatching { Backend.client.realtime.removeChannel(c) } } }
+        }
+    }
+    LaunchedEffect(id) {
+        load()
+        while (true) { delay(if (g?.status == "playing" && g?.turnId() != me.id) 8_000 else 30_000); load() }
+    }
+
+    val game = g
+    val other = game?.other(me.id)
+    Scaffold(
+        topBar = {
+            TopAppBar(
+                navigationIcon = { IconButton(onClick = onBack) { Icon(Icons.AutoMirrored.Filled.ArrowBack, "Back") } },
+                title = { Text(game?.let { gameName(it.kind) } ?: "Game", fontWeight = FontWeight.Bold) },
+                actions = {
+                    if (game?.status == "playing") IconButton(onClick = { resigning = true }) { Icon(Icons.Outlined.Flag, "Give up") }
+                },
+            )
+        },
+    ) { pad ->
+        Column(Modifier.padding(pad).fillMaxSize().padding(Space.lg), horizontalAlignment = Alignment.CenterHorizontally) {
+            if (game == null) { Text(error ?: "Loading…", color = MaterialTheme.colorScheme.onSurfaceVariant); return@Column }
+            val mine = if (game.xId == me.id) 'x' else 'o'
+            Row(verticalAlignment = Alignment.CenterVertically, modifier = Modifier.clickable { other?.let { onOpenProfile(it.id) } }) {
+                Avatar(other?.avatarUrl, other?.displayName ?: "", 36.dp)
+                Spacer(Modifier.width(8.dp))
+                Text("You vs ${other?.displayName ?: "a friend"}", fontWeight = FontWeight.SemiBold)
+            }
+            Spacer(Modifier.height(Space.sm))
+            Piece(game.kind, mine, Modifier.size(18.dp))
+            Spacer(Modifier.height(Space.md))
+            val headline = when (game.status) {
+                "playing" -> if (game.turnId() == me.id) "Your move" else "${other?.displayName ?: "They"}'s move…"
+                "draw" -> "It's a draw"
+                else -> if (game.winner == me.id) "You won! 🎉" else if (game.status == "resigned") "You gave up" else "${other?.displayName ?: "They"} won"
+            }
+            Text(headline, style = MaterialTheme.typography.headlineSmall, fontWeight = FontWeight.Bold)
+            if (game.status == "resigned" && game.winner == me.id) Text("They gave up.", color = MaterialTheme.colorScheme.onSurfaceVariant)
+            Spacer(Modifier.height(Space.lg))
+            val canMove = game.status == "playing" && game.turnId() == me.id && !sending
+            Board(game.kind, game.board, last = game.lastCell, win = GameLogic.winLine(game.kind, game.board), onMove = if (!canMove) null else { cell ->
+                val after = GameLogic.play(game.kind, game.board, cell, mine) ?: return@Board
+                // show it at once, then let the database check it
+                val before = game
+                g = game.copy(board = after, turn = if (mine == 'x') "o" else "x", lastCell = GameLogic.landing(game.kind, game.board, cell))
+                sending = true
+                scope.launch {
+                    runCatching { Repo.gameMove(id, cell) }
+                        .onSuccess { runCatching { channel?.broadcast("moved", JsonObject(emptyMap())) }; load() }
+                        .onFailure { g = before; AppState.toast(Errors.message(it)) }
+                    sending = false
+                }
+            })
+            if (game.status != "playing") {
+                Spacer(Modifier.height(Space.lg))
+                Button(onClick = {
+                    val friend = other?.id ?: return@Button
+                    scope.launch { runCatching { Repo.startGame(friend, game.kind) }.onSuccess(onOpenGame).onFailure { AppState.toast(Errors.message(it)) } }
+                }) { Text("Play again") }
+            }
+        }
+    }
+    if (resigning) AlertDialog(
+        onDismissRequest = { resigning = false },
+        title = { Text("Give up?") },
+        text = { Text("${other?.displayName ?: "Your friend"} wins this game.") },
+        confirmButton = { TextButton(onClick = {
+            resigning = false
+            scope.launch { runCatching { Repo.resignGame(id) }.onSuccess { runCatching { channel?.broadcast("moved", JsonObject(emptyMap())) }; load() }.onFailure { AppState.toast(Errors.message(it)) } }
+        }) { Text("Give up") } },
+        dismissButton = { TextButton(onClick = { resigning = false }) { Text("Keep playing") } },
+    )
+}
+
+/** Against the phone; nothing is saved. Your wins are counted on this phone. */
+@Composable
+private fun SoloGame(kind: String, onBack: () -> Unit) {
+    val context = androidx.compose.ui.platform.LocalContext.current
+    val prefs = remember { context.getSharedPreferences("games", android.content.Context.MODE_PRIVATE) }
+    var board by rememberSaveable { mutableStateOf(GameLogic.empty(kind)) }
+    var youFirst by rememberSaveable { mutableStateOf(true) }
+    var last by rememberSaveable { mutableStateOf<Int?>(null) }
+    var score by remember { mutableStateOf(Triple(prefs.getInt("$kind-w", 0), prefs.getInt("$kind-l", 0), prefs.getInt("$kind-d", 0))) }
+    val you = if (youFirst) 'x' else 'o'
+    val phone = if (youFirst) 'o' else 'x'
+    val result = GameLogic.result(kind, board)
+    val xs = board.count { it == 'x' }; val os = board.count { it == 'o' }
+    val turn = if (xs == os) 'x' else 'o'
+
+    // the phone's turn, after a short pause so it feels like a move
+    LaunchedEffect(board, youFirst) {
+        if (result == null && turn == phone) {
+            delay(450)
+            val m = GameLogic.computerMove(kind, board, phone)
+            last = GameLogic.landing(kind, board, m)
+            board = GameLogic.play(kind, board, m, phone) ?: board
+        }
+    }
+    LaunchedEffect(result) {
+        if (result != null) {
+            val key = when (result) { you.toString() -> "$kind-w"; phone.toString() -> "$kind-l"; else -> "$kind-d" }
+            prefs.edit().putInt(key, prefs.getInt(key, 0) + 1).apply()
+            score = Triple(prefs.getInt("$kind-w", 0), prefs.getInt("$kind-l", 0), prefs.getInt("$kind-d", 0))
+        }
+    }
+    Scaffold(
+        topBar = {
+            TopAppBar(
+                navigationIcon = { IconButton(onClick = onBack) { Icon(Icons.AutoMirrored.Filled.ArrowBack, "Back") } },
+                title = { Text(gameName(kind), fontWeight = FontWeight.Bold) },
+            )
+        },
+    ) { pad ->
+        Column(Modifier.padding(pad).fillMaxSize().padding(Space.lg), horizontalAlignment = Alignment.CenterHorizontally) {
+            Text("You ${score.first}  ·  Phone ${score.second}  ·  Draws ${score.third}", color = MaterialTheme.colorScheme.onSurfaceVariant)
+            Spacer(Modifier.height(Space.md))
+            Text(when (result) {
+                null -> if (turn == you) "Your move" else "Phone is thinking…"
+                "draw" -> "It's a draw"
+                you.toString() -> "You won! 🎉"
+                else -> "The phone won"
+            }, style = MaterialTheme.typography.headlineSmall, fontWeight = FontWeight.Bold)
+            Spacer(Modifier.height(Space.lg))
+            Board(kind, board, last = last, win = GameLogic.winLine(kind, board), onMove = if (result != null || turn != you) null else { m ->
+                GameLogic.play(kind, board, m, you)?.let { last = GameLogic.landing(kind, board, m); board = it }
+            })
+            Spacer(Modifier.height(Space.lg))
+            Row(horizontalArrangement = Arrangement.spacedBy(10.dp)) {
+                FilterChip(youFirst, { if (board.all { it == '.' } || result != null) { youFirst = true; board = GameLogic.empty(kind); last = null } }, { Text("You start") })
+                FilterChip(!youFirst, { if (board.all { it == '.' } || result != null) { youFirst = false; board = GameLogic.empty(kind); last = null } }, { Text("Phone starts") })
+            }
+            if (result != null || board.any { it != '.' }) OutlinedButton(onClick = { board = GameLogic.empty(kind); last = null }, modifier = Modifier.padding(top = Space.sm)) {
+                Text(if (result != null) "Play again" else "Start over")
+            }
+        }
+    }
+}
+
+@Composable
+private fun Piece(kind: String, p: Char, modifier: Modifier) {
+    if (kind == "tictactoe") Text(if (p == 'x') "✕" else "◯", color = if (p == 'x') XColor else OColor, fontWeight = FontWeight.Bold, fontSize = 16.sp,
+        modifier = modifier.semantics { contentDescription = "You are ${if (p == 'x') "crosses" else "noughts"}" }, textAlign = TextAlign.Center)
+    else Box(modifier.clip(CircleShape).background(if (p == 'x') FourX else OColor).semantics { contentDescription = "You are ${if (p == 'x') "yellow" else "red"}" })
+}
+
+/** The board. onMove gets a square (tic-tac-toe) or a column (four in a row); null means you can't move now. */
+@Composable
+private fun Board(kind: String, board: String, onMove: ((Int) -> Unit)?, last: Int? = null, win: List<Int>? = null, small: Boolean = false) {
+    if (kind == "tictactoe") {
+        Column(Modifier.fillMaxWidth(if (small) 1f else 0.85f).aspectRatio(1f), verticalArrangement = Arrangement.spacedBy(if (small) 2.dp else 8.dp)) {
+            for (r in 0 until 3) Row(Modifier.weight(1f), horizontalArrangement = Arrangement.spacedBy(if (small) 2.dp else 8.dp)) {
+                for (c in 0 until 3) {
+                    val i = r * 3 + c
+                    val ch = board[i]
+                    val lit = win?.contains(i) == true
+                    val bg by animateColorAsState(if (lit) (if (ch == 'x') XColor else OColor).copy(alpha = 0.18f) else MaterialTheme.colorScheme.surfaceContainerHigh, label = "cell")
+                    Box(
+                        Modifier.weight(1f).fillMaxSize().clip(RoundedCornerShape(if (small) 4.dp else 16.dp)).background(bg)
+                            .clickable(enabled = onMove != null && ch == '.', onClickLabel = "Play row ${r + 1}, column ${c + 1}") { onMove?.invoke(i) },
+                        contentAlignment = Alignment.Center,
+                    ) {
+                        if (ch != '.') Text(if (ch == 'x') "✕" else "◯", color = if (ch == 'x') XColor else OColor, fontWeight = FontWeight.Bold,
+                            fontSize = if (small) 11.sp else 52.sp)
+                    }
+                }
+            }
+        }
+    } else {
+        Column(
+            Modifier.fillMaxWidth().aspectRatio(7f / 6f).clip(RoundedCornerShape(if (small) 6.dp else 18.dp)).background(FourBoard).padding(if (small) 2.dp else 6.dp),
+        ) {
+            for (r in 0 until 6) Row(Modifier.weight(1f)) {
+                for (c in 0 until 7) {
+                    val i = r * 7 + c
+                    val ch = board[i]
+                    val lit = win?.contains(i) == true
+                    Box(
+                        Modifier.weight(1f).fillMaxSize().clickable(enabled = onMove != null, onClickLabel = "Drop in column ${c + 1}") { onMove?.invoke(c) },
+                        contentAlignment = Alignment.Center,
+                    ) {
+                        Box(
+                            Modifier.fillMaxSize().padding(if (small) 0.5.dp else 3.dp).clip(CircleShape)
+                                .background(when (ch) { 'x' -> FourX; 'o' -> OColor; else -> MaterialTheme.colorScheme.surface })
+                                .then(if (lit || (i == last && !small)) Modifier.border(if (lit) 3.dp else 2.dp, Color.White, CircleShape) else Modifier),
+                        )
+                    }
+                }
+            }
+        }
+    }
+}

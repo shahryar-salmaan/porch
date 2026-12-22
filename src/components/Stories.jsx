@@ -94,7 +94,7 @@ export default function StoriesRow() {
 // Quick reactions under someone's story, like Instagram.
 const STORY_REACTIONS = ['❤️', '😂', '😮', '😢', '😡', '🔥', '👏', '😍'];
 
-function StoryViewer({ groups, start, onClose }) {
+export function StoryViewer({ groups, start, onClose }) {
   const { me, can } = useApp();
   const t = useT();
   const [gi, setGi] = useState(start);

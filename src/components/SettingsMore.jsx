@@ -1,3 +1,4 @@
+import { buildExport } from '../lib/dataExport.js';
 import { useCallback, useEffect, useState } from 'react';
 import { Icon } from './Icons.jsx';
 import { friendlyError, shrinkImage } from '../lib/util.js';
@@ -209,34 +210,26 @@ export function AccountDetailsSection() {
     if (!error) setPassword('');
   }
 
-  // Everything your profiles posted, liked, commented and sent, as a JSON file.
+  // Everything your profiles made, as one JSON file. Read page by page so nothing is cut off;
+  // if something fails, nothing half-done is saved.
+  const [exporting, setExporting] = useState(false);
   async function download() {
-    const ids = profiles.map((p) => p.id);
-    const [posts, comments, likes, reposts, messages, friends] = await Promise.all([
-      supabase.from('posts').select('*').in('author_id', ids),
-      supabase.from('comments').select('*').in('author_id', ids),
-      supabase.from('likes').select('*').in('user_id', ids),
-      supabase.from('reposts').select('*').in('profile_id', ids),
-      supabase.from('messages').select('id, chat_id, sender_id, body, image_url, created_at').in('sender_id', ids),
-      supabase.from('friendships').select('*'),
-    ]);
-    const data = {
-      exported_at: new Date().toISOString(),
-      account: { id: accountId, email: currentEmail },
-      profiles,
-      posts: posts.data,
-      comments: comments.data,
-      likes: likes.data,
-      reposts: reposts.data,
-      messages_sent: messages.data,
-      friendships: friends.data,
-    };
-    const blob = new Blob([JSON.stringify(data, null, 2)], { type: 'application/json' });
-    const a = document.createElement('a');
-    a.href = URL.createObjectURL(blob);
-    a.download = `porch-data-${new Date().toISOString().slice(0, 10)}.json`;
-    a.click();
-    URL.revokeObjectURL(a.href);
+    if (exporting) return;
+    setExporting(true);
+    try {
+      const lists = await buildExport(supabase, profiles.map((p) => p.id));
+      const data = { exported_at: new Date().toISOString(), account: { id: accountId, email: currentEmail }, profiles, ...lists };
+      const blob = new Blob([JSON.stringify(data, null, 2)], { type: 'application/json' });
+      const a = document.createElement('a');
+      a.href = URL.createObjectURL(blob);
+      a.download = `porch-data-${new Date().toISOString().slice(0, 10)}.json`;
+      a.click();
+      setTimeout(() => URL.revokeObjectURL(a.href), 1000);
+    } catch (e) {
+      showError(e);
+    } finally {
+      setExporting(false);
+    }
   }
 
   return (
@@ -253,7 +246,7 @@ export function AccountDetailsSection() {
       </form>
       {note && <p className="notice small">{note}</p>}
       <div className="row wrap">
-        <button type="button" className="btn small" onClick={download}>{t('downloadData')}</button>
+        <button type="button" className="btn small" disabled={exporting} onClick={download}>{exporting ? t('preparingData') : t('downloadData')}</button>
       </div>
     </section>
   );

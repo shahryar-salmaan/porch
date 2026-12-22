@@ -51,6 +51,8 @@ select test.ok(to_regclass('public.invite_codes') is null and to_regclass('publi
 
 \echo '2. public sign-up without invite codes'
 insert into auth.users (email, raw_user_meta_data) values ('dave@test', '{"username":"dave","display_name":"Dave"}');
+-- these stand for people who joined a while ago (migration 066 gives brand-new accounts lower limits)
+update auth.users set created_at = now() - interval '30 days';
 select test.ok(exists (select 1 from public.profiles where username = 'dave'), 'dave signed up without a code');
 select test.expect_error($$insert into auth.users (email, raw_user_meta_data) values ('x@test', '{"username":"dave"}')$$, 'username_taken');
 select test.expect_error($$insert into auth.users (email, raw_user_meta_data) values ('y@test', '{"username":"no"}')$$, 'bad_username');

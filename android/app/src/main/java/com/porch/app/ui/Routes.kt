@@ -10,6 +10,11 @@ import kotlinx.serialization.Serializable
 @Serializable data object FriendsRoute
 @Serializable data object ChatsRoute
 @Serializable data object MeRoute
+@Serializable data object AppsRoute
+@Serializable data class MiniAppRoute(val app: String)
+@Serializable data class NoteRoute(val id: String? = null)
+/** A game with a friend (id), or against the phone ("solo:tictactoe" / "solo:four"). */
+@Serializable data class GameRoute(val id: String)
 
 @Serializable data class ProfileRoute(val username: String)
 @Serializable data class PostRoute(val id: Long)

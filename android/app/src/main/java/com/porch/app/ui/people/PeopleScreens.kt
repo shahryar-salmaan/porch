@@ -63,6 +63,7 @@ import androidx.compose.material3.FilterChip
 import androidx.compose.material3.HorizontalDivider
 import androidx.compose.material3.Icon
 import androidx.compose.material3.IconButton
+import androidx.compose.material.icons.automirrored.filled.ArrowBack
 import androidx.compose.material3.ListItem
 import androidx.compose.material3.ListItemDefaults
 import androidx.compose.material3.MaterialTheme
@@ -126,7 +127,7 @@ private val searchKinds = listOf("all" to "All", "posts" to "Posts", "people" to
 
 /** One search box for posts, people, pages and groups. The database decides what you may see. */
 @Composable
-fun SearchScreen(onOpenProfile: (String) -> Unit, onOpenPost: (Long) -> Unit, onOpenGroup: (String) -> Unit) {
+fun SearchScreen(onOpenProfile: (String) -> Unit, onOpenPost: (Long) -> Unit, onOpenGroup: (String) -> Unit, onBack: (() -> Unit)? = null) {
     val settings = PorchApp.settings
     val history by settings.flow.collectAsState(initial = null)
     var query by rememberSaveable { mutableStateOf("") }
@@ -159,7 +160,8 @@ fun SearchScreen(onOpenProfile: (String) -> Unit, onOpenPost: (Long) -> Unit, on
         }
     }
 
-    Scaffold(topBar = { PorchTopBar(title = { com.porch.app.ui.components.BarTitle("Search") }, big = true) }) { pad ->
+    Scaffold(topBar = { PorchTopBar(title = { com.porch.app.ui.components.BarTitle("Search") }, big = onBack == null,
+        navigationIcon = { if (onBack != null) IconButton(onClick = onBack) { Icon(Icons.AutoMirrored.Filled.ArrowBack, "Back") } }) }) { pad ->
         Column(Modifier.padding(pad).fillMaxSize()) {
             com.porch.app.ui.components.SearchField(
                 query, { query = it.take(80) }, "Search Porch",
@@ -338,6 +340,7 @@ fun FriendsScreen(onOpenProfile: (String) -> Unit, onFindPeople: () -> Unit) {
                     rows == null -> Column { repeat(6) { NotificationSkeleton() } }
                     else -> {
                         val list = friends
+                        val active by AppState.activeNow.collectAsState()
                         LazyColumn(Modifier.fillMaxSize(), contentPadding = PaddingValues(bottom = 96.dp)) {
                             if (list.isEmpty()) item {
                                 EmptyState(Icons.Outlined.Groups, "No friends yet", "Follow each other to become friends.", "Find people", onFindPeople)
@@ -345,7 +348,12 @@ fun FriendsScreen(onOpenProfile: (String) -> Unit, onFindPeople: () -> Unit) {
                             items(list, key = { it.id }) { f ->
                                 ListItem(
                                     modifier = Modifier.clickable { onOpenProfile(f.username) },
-                                    leadingContent = { Avatar(f.avatarUrl, f.displayName, 48.dp) },
+                                    leadingContent = {
+                                        Box {
+                                            Avatar(f.avatarUrl, f.displayName, 48.dp)
+                                            active[f.id]?.let { com.porch.app.ui.components.ActiveDot(it, 14.dp, Modifier.align(Alignment.BottomEnd)) }
+                                        }
+                                    },
                                     headlineContent = { NameLine(f.displayName, f.verified, f.isBot) },
                                     supportingContent = {
                                         Text(if (f.since != null) "@${f.username} · friends since ${timeAgo(f.since)}" else "@${f.username}",

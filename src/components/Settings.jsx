@@ -1,4 +1,5 @@
 import CloseFriendsEditor from './CloseFriends.jsx';
+import { addMutedWord, cleanMutedWord, removeMutedWord, useMutedWords } from '../lib/mutedWords.js';
 import { Icon } from './Icons.jsx';
 import { useEffect, useState } from 'react';
 import { browserNotifyOn, browserNotifySupported, setBrowserNotify } from '../lib/browserNotify.js';
@@ -32,7 +33,7 @@ export default function Settings({ section }) {
       </nav>
       {current === 'account' && <AccountCategory />}
       {current === 'profile' && <ProfileCategory />}
-      {current === 'privacy' && <><Privacy /><BlockedSection /></>}
+      {current === 'privacy' && <><Privacy /><MutedWordsSection /><BlockedSection /></>}
       {current === 'notifications' && <NotificationPrefsSection />}
       {current === 'appearance' && <><AppearanceSection /><ReactionsSection /><LanguageSection /></>}
       {current === 'security' && <DevicesSection />}
@@ -124,6 +125,45 @@ function ProfileCategory() {
         </div>
       </form>
     </>
+  );
+}
+
+// Muted words: posts and comments with them are folded away for you (nobody else is affected).
+function MutedWordsSection() {
+  const { me } = useApp();
+  const t = useT();
+  const words = useMutedWords(me.id);
+  const [word, setWord] = useState('');
+  const [busy, setBusy] = useState(false);
+  async function add(e) {
+    e.preventDefault();
+    if (cleanMutedWord(word).length < 2) return;
+    setBusy(true);
+    const error = await addMutedWord(me.id, word);
+    setBusy(false);
+    if (error) return showError(error, error.code === '42P01' ? t('needUpdate060') : /row-level/.test(error.message || '') ? t('mutedTooMany') : null);
+    setWord('');
+  }
+  async function remove(w) {
+    const error = await removeMutedWord(me.id, w);
+    if (error) showError(error);
+  }
+  return (
+    <section className="card">
+      <h3>{t('mutedWords')}</h3>
+      <p className="muted small">{t('mutedWordsHelp')}</p>
+      <form className="row tight" onSubmit={add}>
+        <input className="input grow" value={word} maxLength={40} placeholder={t('mutedWordPlaceholder')} onChange={(e) => setWord(e.target.value)} />
+        <button className="btn small primary" disabled={busy || cleanMutedWord(word).length < 2}>{t('mute')}</button>
+      </form>
+      <div className="muted-word-list">
+        {words.map((w) => (
+          <span key={w} className="muted-word">
+            {w} <button type="button" className="icon-btn small" aria-label={t('unmuteWord', { word: w })} onClick={() => remove(w)}><Icon name="close" size={14} /></button>
+          </span>
+        ))}
+      </div>
+    </section>
   );
 }
 

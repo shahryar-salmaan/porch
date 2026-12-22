@@ -1,3 +1,4 @@
+import HighlightsRow from './Highlights.jsx';
 import { PhotoCrop } from './PhotoCrop.jsx';
 import { useCallback, useEffect, useState } from 'react';
 import { useDismiss } from '../lib/useDismiss.js';
@@ -268,6 +269,7 @@ export default function Profile({ username }) {
         </div>
       </div>
 
+      {!blocked && canSee && <HighlightsRow key={profile.id} profile={profile} isMe={isMe} />}
       {isMe && profile.is_page && <PageAdmins page={profile} />}
       {isMe && profile.is_private && counts.requests > 0 && <FollowRequests profileId={profile.id} onChanged={load} />}
       {!canSee && !blocked && (

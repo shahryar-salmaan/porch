@@ -305,6 +305,8 @@ object AppState {
             notificationCache.clear()
             chatAttachmentLinks.clear()
             runCatching { beforeSignOut() }
+            runCatching { MiniApps.flush() }
+            MiniApps.closeAll()
             com.porch.app.ui.chats.ChatCache.clear()
             com.porch.app.ui.profile.ProfileMemory.clear()
             // nothing saved for offline, or waiting to be sent, stays for the next person
@@ -445,6 +447,9 @@ object AppState {
         }
         Log.d("Porch", "live updates for $profileId")
     }
+
+    /** Your friendship streaks, by chat id: loaded with the chat list. */
+    val streaks = MutableStateFlow<Map<String, Streak>>(emptyMap())
 
     @Volatile private var refreshActive = false
     private var presenceJob: Job? = null

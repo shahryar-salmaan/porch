@@ -305,9 +305,78 @@ object Repo {
         else t.delete { filter { eq("owner_id", ownerId); eq("friend_id", friendId) } }
     }
 
+    // ------------------------------------------------------------ admin: dashboard and rules
+
+    /** The numbers on the Admin dashboard (staff with stats.view). */
+    suspend fun adminOverview(): JsonObject = db.rpc("admin_overview").decodeAs<JsonObject>()
+
+    /** All rules with their values (any staff, update 066). */
+    suspend fun adminRules(): List<AppRule> = rpcList("admin_rules")
+
+    /** Change a rule: owner only; the database checks the range and logs it. */
+    suspend fun setRule(key: String, value: Int) { db.rpc("admin_set_rule", buildJsonObject { put("p_key", key); put("p_value", value) }) }
+
+    // ------------------------------------------------------------ games (update 065)
+
+    private const val GAME = "*, x:profiles!game_matches_x_id_fkey($MINI), o:profiles!game_matches_o_id_fkey($MINI)"
+
+    suspend fun myGames(): List<GameMatch> = db.from("game_matches").select(Columns.raw(GAME)) {
+        order("updated_at", Order.DESCENDING); limit(60)
+    }.decodeList()
+
+    suspend fun game(id: String): GameMatch? = db.from("game_matches").select(Columns.raw(GAME)) { filter { eq("id", id) } }.decodeSingleOrNull()
+
+    suspend fun startGame(friend: String, kind: String): String =
+        rpcText("game_start", buildJsonObject { put("p_other", friend); put("p_kind", kind) })
+
+    suspend fun gameMove(id: String, cell: Int) { db.rpc("game_move", buildJsonObject { put("p_match", id); put("p_cell", cell) }) }
+
+    suspend fun resignGame(id: String) { db.rpc("game_resign", buildJsonObject { put("p_match", id) }) }
+
+    /** Your live friendship streaks, by chat (database update 064): days in a row you both wrote. */
+    suspend fun myStreaks(): Map<String, Streak> =
+        rpcList<Streak>("my_streaks").associateBy { it.chatId }
+
+    /** Someone's story highlights you may see (database update 061). */
+    suspend fun profileHighlights(profileId: String): List<Highlight> =
+        rpcList("profile_highlights", buildJsonObject { put("p_profile", profileId) })
+
+    /** The stories in a highlight that you may see, oldest first. */
+    suspend fun highlightStories(id: Long): List<Story> =
+        rpcList("highlight_stories", buildJsonObject { put("p_highlight", id) })
+
+    /** All your own stories, newest first (old ones too), to pick from for a highlight. */
+    suspend fun myStories(profileId: String): List<Story> =
+        db.from("stories").select(Columns.raw("id, profile_id, image_url, text_body, bg, audience, created_at")) {
+            filter { eq("profile_id", profileId) }
+            order("created_at", io.github.jan.supabase.postgrest.query.Order.DESCENDING)
+            limit(200)
+        }.decodeList()
+
+    suspend fun highlightStoryIds(id: Long): Set<Long> =
+        db.from("story_highlight_items").select(Columns.raw("story_id")) { filter { eq("highlight_id", id) } }
+            .decodeList<JsonObject>().mapNotNull { it["story_id"]?.jsonPrimitive?.contentOrNull?.toLongOrNull() }.toSet()
+
+    /** Makes or changes a highlight: its name, then the stories added and taken out. */
+    suspend fun saveHighlight(profileId: String, id: Long?, title: String, add: Collection<Long>, remove: Collection<Long>): Long {
+        val hid = id ?: db.from("story_highlights").insert(buildJsonObject { put("profile_id", profileId); put("title", title) }) {
+            select(Columns.raw("id"))
+        }.decodeSingle<JsonObject>()["id"]!!.jsonPrimitive.content.toLong()
+        if (id != null) db.from("story_highlights").update(buildJsonObject { put("title", title) }) { filter { eq("id", id) } }
+        if (add.isNotEmpty()) db.from("story_highlight_items").insert(kotlinx.serialization.json.JsonArray(add.map { s ->
+            buildJsonObject { put("highlight_id", hid); put("story_id", s) }
+        }))
+        if (remove.isNotEmpty()) db.from("story_highlight_items").delete {
+            filter { eq("highlight_id", hid); isIn("story_id", remove.toList()) }
+        }
+        return hid
+    }
+
+    suspend fun deleteHighlight(id: Long) { db.from("story_highlights").delete { filter { eq("id", id) } } }
+
     /** Friends with a birthday today or this week (database update 057). */
-    suspend fun friendBirthdays(): List<FriendBirthday> =
-        rpcList("friend_birthdays", buildJsonObject { put("p_days", 7) })
+    suspend fun friendBirthdays(days: Int = 7): List<FriendBirthday> =
+        rpcList("friend_birthdays", buildJsonObject { put("p_days", days) })
 
     /** Add a poll to a post you just wrote (database update 056). */
     suspend fun addPoll(postId: Long, options: List<String>, days: Int) {
@@ -609,28 +678,66 @@ object Repo {
     }
 
     /** Everything your profiles posted, liked, commented and sent, as JSON (same file as the website's Download my data). */
-    suspend fun exportMyData(accountId: String, email: String, profileIds: List<String>): String = coroutineScope {
-        suspend fun rows(table: String, column: String?, cols: String = "*") =
-            db.from(table).select(Columns.raw(cols)) { if (column != null) filter { isIn(column, profileIds) } }.decodeList<JsonObject>()
-        val profiles = async { rows("profiles", "id") }
-        val posts = async { rows("posts", "author_id") }
-        val comments = async { rows("comments", "author_id") }
-        val likes = async { rows("likes", "user_id") }
-        val reposts = async { rows("reposts", "profile_id") }
-        val messages = async { rows("messages", "sender_id", "id, chat_id, sender_id, body, image_url, created_at") }
-        val friendships = async { rows("friendships", null) }
+    /** The lists in "Download your data": name, table, owner column, order column, columns. Same as the website. */
+    private val exportLists = listOf(
+        listOf("posts", "posts", "author_id", "id", "*"),
+        listOf("comments", "comments", "author_id", "id", "*"),
+        listOf("reactions_on_posts", "likes", "user_id", "post_id", "*"),
+        listOf("reactions_on_comments", "comment_reactions", "profile_id", "comment_id", "*"),
+        listOf("reactions_on_messages", "message_reactions", "profile_id", "message_id", "*"),
+        listOf("reposts", "reposts", "profile_id", "post_id", "*"),
+        listOf("saved_posts", "post_bookmarks", "profile_id", "id", "*"),
+        listOf("messages_sent", "messages", "sender_id", "id", "id, chat_id, sender_id, body, image_url, audio_url, reply_to, created_at, edited_at, deleted_at"),
+        listOf("following", "follows", "follower", "id", "*"),
+        listOf("followers", "follows", "followee", "id", "*"),
+        listOf("stories", "stories", "profile_id", "id", "*"),
+        listOf("notes", "notes", "profile_id", "id", "*"),
+        listOf("about", "profile_details", "profile_id", "profile_id", "*"),
+        listOf("tagged_in", "post_tags", "profile_id", "post_id", "*"),
+        listOf("poll_votes", "poll_votes", "profile_id", "post_id", "*"),
+        listOf("close_friends", "close_friends", "owner_id", "friend_id", "*"),
+        listOf("muted_words", "muted_words", "owner_id", "word", "*"),
+    )
+
+    /**
+     * Every row, page by page: the database sends at most 1000 rows per request, so reading a
+     * list in one go silently cut long ones (messages above all) short.
+     */
+    private suspend fun allRows(table: String, cols: String, order: String, owner: String?, ids: List<String>): List<JsonObject> {
+        val out = mutableListOf<JsonObject>()
+        var from = 0L
+        while (from < 200_000) {
+            val page = db.from(table).select(Columns.raw(cols)) {
+                if (owner != null) filter { isIn(owner, ids) }
+                order(order, Order.ASCENDING)
+                if (owner != null) order(owner, Order.ASCENDING)
+                range(from, from + 999)
+            }.decodeList<JsonObject>()
+            out += page
+            if (page.size < 1000) break
+            from += 1000
+        }
+        return out
+    }
+
+    /** Everything your profiles made, as one JSON file. If a list fails, the whole export fails (no half files). */
+    suspend fun exportMyData(accountId: String, email: String, profileIds: List<String>): String {
         val data = buildJsonObject {
             put("exported_at", java.time.Instant.now().toString())
             put("account", buildJsonObject { put("id", accountId); put("email", email) })
-            put("profiles", JsonArray(profiles.await()))
-            put("posts", JsonArray(posts.await()))
-            put("comments", JsonArray(comments.await()))
-            put("likes", JsonArray(likes.await()))
-            put("reposts", JsonArray(reposts.await()))
-            put("messages_sent", JsonArray(messages.await()))
-            put("friendships", JsonArray(friendships.await()))
+            put("profiles", JsonArray(allRows("profiles", "*", "id", "id", profileIds)))
+            for ((name, table, owner, order, cols) in exportLists) {
+                try {
+                    put(name, JsonArray(allRows(table, cols, order, owner, profileIds)))
+                } catch (e: Exception) {
+                    // a list from a newer database update that isn't there yet
+                    val m = e.message.orEmpty()
+                    if ("42P01" in m || "PGRST205" in m || "does not exist" in m || "schema cache" in m) put(name, "not available yet") else throw e
+                }
+            }
+            put("friendships", JsonArray(allRows("friendships", "*", "id", null, profileIds)))
         }
-        kotlinx.serialization.json.Json { prettyPrint = true }.encodeToString(JsonObject.serializer(), data)
+        return kotlinx.serialization.json.Json { prettyPrint = true }.encodeToString(JsonObject.serializer(), data)
     }
 
     suspend fun deleteComment(id: Long) {

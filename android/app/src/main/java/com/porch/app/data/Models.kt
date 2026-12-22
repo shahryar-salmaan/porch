@@ -590,6 +590,59 @@ data class StoryGroup(val profile: MiniProfile, val stories: List<Story>, val se
     val unseenClose: Boolean get() = stories.any { it.id !in seen && it.audience == "close_friends" }
 }
 
+/** One of the app's rules, as staff see it in the Admin panel (database update 066). */
+@Serializable
+data class AppRule(
+    val key: String,
+    val grp: String,
+    val label: String,
+    val help: String = "",
+    val value: Int,
+    val def: Int,
+    @SerialName("min_value") val min: Int,
+    @SerialName("max_value") val max: Int,
+    @SerialName("updated_at") val updatedAt: String? = null,
+)
+
+/** A game with a friend (database update 065). The board is a string; see GameLogic. */
+@Serializable
+data class GameMatch(
+    val id: String,
+    val kind: String,
+    @SerialName("x_id") val xId: String,
+    @SerialName("o_id") val oId: String,
+    val board: String,
+    val turn: String = "x",
+    val status: String = "playing",
+    val winner: String? = null,
+    val moves: Int = 0,
+    @SerialName("last_cell") val lastCell: Int? = null,
+    @SerialName("updated_at") val updatedAt: String? = null,
+    val x: Profile? = null,
+    val o: Profile? = null,
+)
+
+/** A friendship streak in a one-to-one chat: days in a row you both wrote (update 064). */
+@Serializable
+data class Streak(
+    @SerialName("chat_id") val chatId: String,
+    val days: Int,
+    val best: Int = 0,
+    /** Have you both written today? If not, it's about to end at midnight. */
+    @SerialName("today_done") val todayDone: Boolean = false,
+)
+
+/** A story highlight on a profile (database update 061): its name and newest story as the cover. */
+@Serializable
+data class Highlight(
+    val id: Long,
+    val title: String,
+    @SerialName("cover_image") val coverImage: String? = null,
+    @SerialName("cover_text") val coverText: String? = null,
+    @SerialName("cover_bg") val coverBg: String? = null,
+    @SerialName("story_count") val storyCount: Int = 0,
+)
+
 @Serializable
 data class PresenceRow(
     @SerialName("user_id") val userId: String,

@@ -22,18 +22,21 @@ badges, verification, bots, staff tools with audit log, Android app with chat he
 - [x] Birthday reminders on Home: friends' birthdays today and this week, Send wishes (#124)
 - [x] @mention suggestions 2.3 s → 5 ms with 5,000 profiles (#124)
 - [x] Search inside a chat, tap a result to jump to it (#124)
-- [x] Close friends list for stories, with a green ring
-- [x] GitHub's web check runs every web test; new test catches components used without an import
+- [x] Close friends list for stories, with a green ring (#125)
+- [x] Vercel deploys only main, so previews can't use up the daily limit (#125)
+- [x] Muted words: posts and comments with them are folded away
+- [x] Story highlights on profiles (website and app)
+- [x] Android chat heads: the unread count always on the right person
+- [x] Android online dots on the Friends list and profiles
+- [x] Download your data (website and app): reads every page instead of stopping at 1000 rows; adds follows, stories, notes, saved posts, reactions and more
+- [x] GitHub's web check runs every web test; new test catches components used without an import (#125)
 
 ## Next, in order
 | # | Feature | Why | Size |
 |---|---------|-----|------|
-| 1 | Link previews in posts and chats | Links look broken without them | M (needs an Edge Function) |
-| 2 | Story highlights on profiles | Keeps good stories | M |
-| 3 | Muted words | Safety, less spam | S |
-| 4 | Download your data | Trust, privacy law | M |
-| 5 | Audio calls (PR #103 waiting) | Messenger habit | L |
-| 6 | Media to Cloudflare R2, then short videos | Supabase free storage is small | L |
+| 1 | Link previews in posts and chats: server part done (migration 062, `supabase/functions/link-preview`), not yet shown in the app or website | Links look broken without them | S |
+| 2 | Audio calls (PR #103 waiting) | Messenger habit | L |
+| 3 | Media to Cloudflare R2, then short videos | Supabase free storage is small | L |
 
 ## Reliability and owner tools, ongoing
 - Watch Supabase Reports (CPU, Realtime, storage) after each release.

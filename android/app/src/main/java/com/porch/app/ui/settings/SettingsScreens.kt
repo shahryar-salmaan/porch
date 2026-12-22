@@ -138,7 +138,7 @@ private val sections = listOfNotNull(
     Section("security", "Security", "Password and signed-in devices", Icons.Outlined.Security, androidx.compose.ui.graphics.Color(0xFF5856D6), 1),
     Section("verification", "Verification", "Ask for a verified badge", Icons.Outlined.Verified, androidx.compose.ui.graphics.Color(0xFF1D9BF0), 2),
     if (BuildConfig.ACTIVITY_SHARING) Section("activity", "Activity sharing (experimental)", "Show what you're listening to or playing", Icons.Outlined.Science, androidx.compose.ui.graphics.Color(0xFFFF9500), 2) else null,
-    Section("staff", "Staff tools", "Reports and verification requests", Icons.Outlined.Flag, androidx.compose.ui.graphics.Color(0xFFFF3B30), 3),
+    Section("staff", "Staff tools", "Dashboard, reports, verification and rules", Icons.Outlined.Flag, androidx.compose.ui.graphics.Color(0xFFFF3B30), 3),
     Section("developer", "Developer", "App details and bots", Icons.Outlined.Code, androidx.compose.ui.graphics.Color(0xFF636366), 3),
     Section("about", "About & updates", "Version and app updates", Icons.Outlined.Info, androidx.compose.ui.graphics.Color(0xFFE2683A), 3),
 )
@@ -275,7 +275,7 @@ private fun AccountSection() {
         note?.let { Text(it) }
     }
     SectionTitle("Your data")
-    Note("Download everything your profiles posted, liked, commented and sent, as one file.")
+    Note("Download everything your profiles posted, sent, saved and reacted to, with your follows, stories and settings, as one file.")
     var exporting by remember { mutableStateOf(false) }
     val saveFile = androidx.activity.compose.rememberLauncherForActivityResult(
         androidx.activity.result.contract.ActivityResultContracts.CreateDocument("application/json")
@@ -288,7 +288,11 @@ private fun AccountSection() {
                 kotlinx.coroutines.withContext(kotlinx.coroutines.Dispatchers.IO) {
                     context.contentResolver.openOutputStream(uri)?.use { it.write(text.toByteArray()) } ?: error("no file")
                 }
-            }.onSuccess { AppState.toast("Your data is saved") }.onFailure { AppState.toast("Couldn't save your data. Please try again.") }
+            }.onSuccess { AppState.toast("Your data is saved") }.onFailure {
+                // don't leave an empty or half-written file behind
+                runCatching { android.provider.DocumentsContract.deleteDocument(context.contentResolver, uri) }
+                AppState.toast("Couldn't save your data. Please try again.")
+            }
             exporting = false
         }
     }
@@ -498,6 +502,7 @@ private fun PrivacySection() {
             "Who sees stories you share with Close friends") { closeFriends = true }
         if (closeFriends) com.porch.app.ui.home.CloseFriendsSheet(onDismiss = { closeFriends = false })
     }
+    MutedWordsSettings()
     SectionTitle("Posts you are tagged in")
     SwitchRow("Review tags first", "Tagged posts only show on your profile after you allow them", p.reviewTags) { saveFlag("review_tags", it) }
     SwitchRow("Friends can see posts I'm tagged in", "Your friends can see friends-only posts you are tagged in", p.shareTags) { saveFlag("share_tags", it) }
@@ -1109,13 +1114,15 @@ private object StaffCache {
     var verification: List<com.porch.app.data.VerifyQueueItem>? = null
 }
 
-/** Staff tools on the phone: reports and verification. Everything else stays on the website's Admin. */
+/** Staff tools on the phone: dashboard, reports, verification and rules. Everything else stays on the website's Admin. */
 @Composable
 private fun StaffSection(onOpenProfile: (String) -> Unit) {
     val me = AppState.me ?: return
     val tabs = listOfNotNull(
+        if (me.can("stats.view")) "Dashboard" else null,
         if (me.can("reports.view")) "Reports" else null,
         if (me.can("verification.review")) "Verification" else null,
+        if (me.can("stats.view")) "Rules" else null,
     )
     if (tabs.isEmpty()) { Note("Staff tools aren't available for your role."); return }
     // Saveable, so Back from a profile opened here returns to the same tab.
@@ -1123,6 +1130,8 @@ private fun StaffSection(onOpenProfile: (String) -> Unit) {
     if (tabs.size > 1) com.porch.app.ui.components.PillTabs(tabs, tab, { tab = it })
     when (tabs.getOrNull(tab)) {
         "Verification" -> VerificationQueue(onOpenProfile)
+        "Dashboard" -> com.porch.app.ui.settings.AdminDashboard(onOpenTab = { name -> tabs.indexOf(name).takeIf { it >= 0 }?.let { tab = it } })
+        "Rules" -> com.porch.app.ui.settings.RulesPanel(canChange = me.can("platform.config"))
         else -> ReportsSection(onOpenProfile)
     }
 }
@@ -1438,4 +1447,49 @@ private fun TypeToConfirm(title: String, text: String, word: String, onConfirm: 
         },
         dismissButton = { TextButton(onClick = onDismiss) { Text("Cancel") } },
     )
+}
+
+/** Muted words: posts and comments with them are folded away for you; nobody else is affected. */
+@Composable
+private fun MutedWordsSettings() {
+    val me = AppState.me ?: return
+    val words by com.porch.app.data.MutedWords.words.collectAsState()
+    var word by remember { mutableStateOf("") }
+    var busy by remember { mutableStateOf(false) }
+    val scope = rememberCoroutineScope()
+    LaunchedEffect(me.id) { com.porch.app.data.MutedWords.load(me.id) }
+    SectionTitle("Muted words")
+    Note("Posts and comments with these words are folded away for you. Nobody else is affected, and nobody can see your list.")
+    Row(Modifier.fillMaxWidth().padding(horizontal = Space.lg, vertical = Space.xs), verticalAlignment = Alignment.CenterVertically) {
+        androidx.compose.material3.OutlinedTextField(word, { word = it.take(40) }, Modifier.weight(1f),
+            placeholder = { Text("A word or phrase") }, singleLine = true)
+        Spacer(Modifier.width(Space.sm))
+        androidx.compose.material3.Button(
+            enabled = !busy && com.porch.app.data.MutedWords.clean(word).length >= 2,
+            onClick = {
+                busy = true
+                scope.launch {
+                    attempt { com.porch.app.data.MutedWords.add(me.id, word) }
+                        .onSuccess { word = "" }
+                        .onFailure { AppState.toast(if (it.message?.contains("row-level", true) == true) "You can mute up to 100 words." else Errors.message(it)) }
+                    busy = false
+                }
+            },
+        ) { Text("Mute") }
+    }
+    @OptIn(androidx.compose.foundation.layout.ExperimentalLayoutApi::class)
+    androidx.compose.foundation.layout.FlowRow(
+        Modifier.fillMaxWidth().padding(horizontal = Space.lg, vertical = Space.xs),
+        horizontalArrangement = Arrangement.spacedBy(6.dp), verticalArrangement = Arrangement.spacedBy(6.dp),
+    ) {
+        words.forEach { w ->
+            androidx.compose.material3.InputChip(
+                selected = false, onClick = {
+                    scope.launch { attempt { com.porch.app.data.MutedWords.remove(me.id, w) }.onFailure { AppState.toast(Errors.message(it)) } }
+                },
+                label = { Text(w) },
+                trailingIcon = { Icon(androidx.compose.material.icons.Icons.Outlined.Close, "Unmute $w", Modifier.size(16.dp)) },
+            )
+        }
+    }
 }

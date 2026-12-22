@@ -26,9 +26,10 @@ export default function Birthdays() {
     return () => { active = false; };
   }, [me, hidden]);
 
-  if (hidden || !list.length) return null;
   const todays = list.filter((b) => b.days_away === 0);
-  const soon = list.filter((b) => b.days_away > 0);
+  if (hidden || !todays.length) return null;
+  // Only on the day itself, like Facebook: a list of upcoming ones in the feed every day was noise.
+  const soon = [];
 
   async function wish(b) {
     const { data, error } = await supabase.rpc('start_direct_chat', { p_other: b.profile_id });
