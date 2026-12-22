@@ -182,7 +182,7 @@ fun AboutCard(profileId: String, onOpenProfile: (String) -> Unit) {
         if (x.education.isNotBlank()) add(Icons.Outlined.School to { Text("Studied at ${x.education}") })
         if (x.currentCity.isNotBlank()) add(Icons.Outlined.Home to { Text("Lives in ${x.currentCity}") })
         if (x.hometown.isNotBlank()) add(Icons.Outlined.Place to { Text("From ${x.hometown}") })
-        x.birthday?.let { b -> birthdayText(b, !x.birthYearHidden).takeIf { it.isNotBlank() }?.let { t -> add(Icons.Outlined.Cake to { Text("Birthday: $t") }) } }
+        x.birthday?.let { b -> birthdayText(b, !x.birthYearHidden && (x.visibility == null || x.showBirthYear)).takeIf { it.isNotBlank() }?.let { t -> add(Icons.Outlined.Cake to { Text("Birthday: $t") }) } }
         if (x.languages.isNotEmpty()) add(Icons.Outlined.Translate to { Text("Speaks ${joinAnd(x.languages)}") })
         if (x.website.isNotBlank()) add(Icons.Outlined.Language to {
             Text(shortLink(x.website), color = MaterialTheme.colorScheme.primary, modifier = Modifier.clickable { open(x.website) })

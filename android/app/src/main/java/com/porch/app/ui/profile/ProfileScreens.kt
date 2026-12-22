@@ -840,15 +840,17 @@ fun EditProfileScreen(onBack: () -> Unit) {
                 if ((p.coverUrl != null && !removeCover) || cover != null) TextButton(onClick = { cover = null; removeCover = true }) { Text("Remove cover") }
             }
             Column(Modifier.padding(Space.lg), verticalArrangement = Arrangement.spacedBy(Space.md)) {
-                OutlinedTextField(name, { name = it.take(50) }, label = { Text("Name") }, singleLine = true, shape = fieldShape, modifier = Modifier.fillMaxWidth())
+                OutlinedTextField(name, { name = it.take(40) }, label = { Text("Name") }, singleLine = true, shape = fieldShape,
+                    supportingText = { Text("${name.length}/40", Modifier.fillMaxWidth(), textAlign = androidx.compose.ui.text.style.TextAlign.End) },
+                    modifier = Modifier.fillMaxWidth())
                 OutlinedTextField(username, { username = cleanUsername(it) }, label = { Text("Username") }, prefix = { Text("@") }, singleLine = true,
                     shape = fieldShape, isError = usernameNote != null,
                     supportingText = { Text(usernameNote ?: BuildConfig.SITE_URL.trimEnd('/').takeIf { it.startsWith("http") && username.isNotBlank() }
                         ?.let { "${it.substringAfter("://")}/#/u/$username" } ?: "") },
                     modifier = Modifier.fillMaxWidth())
-                OutlinedTextField(bio, { bio = it.take(300) }, label = { Text("Bio") }, minLines = 3, maxLines = 6, shape = fieldShape,
+                OutlinedTextField(bio, { bio = it.take(160) }, label = { Text("Bio") }, minLines = 3, maxLines = 6, shape = fieldShape,
                     placeholder = { Text("A few words about you") },
-                    supportingText = { Text("${bio.length}/300", Modifier.fillMaxWidth(), textAlign = androidx.compose.ui.text.style.TextAlign.End) },
+                    supportingText = { Text("${bio.length}/160", Modifier.fillMaxWidth(), textAlign = androidx.compose.ui.text.style.TextAlign.End) },
                     modifier = Modifier.fillMaxWidth())
                 androidx.compose.animation.AnimatedVisibility(error != null) {
                     Text(error.orEmpty(), color = MaterialTheme.colorScheme.error)

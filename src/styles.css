@@ -1624,3 +1624,22 @@ button.story-thumb { cursor: pointer; font: inherit; font-weight: 700; font-size
 .link-card.compact { flex-direction: row; max-width: 280px; margin: 6px 0 2px; }
 .link-card.compact img { width: 72px; height: 72px; max-height: none; flex: none; }
 .link-card.compact .link-card-text { padding: 6px 10px; justify-content: center; }
+
+/* About inside Edit profile (084) */
+.ab-fields { display: grid; gap: 14px; padding: 4px 18px 18px; border-top: 1px solid var(--line); }
+.ab-fields h3 { margin: 12px 0 0; }
+.ab-section { display: grid; gap: 10px; margin: 0; padding: 12px; border: 1px solid var(--line); border-radius: 12px; min-width: 0; }
+.ab-section-head { display: flex; align-items: center; justify-content: space-between; gap: 8px; }
+.ab-section-head legend { float: left; padding: 0; font-weight: 700; }
+.ab-aud { display: inline-flex; align-items: center; gap: 4px; color: var(--muted); font-size: 13px; }
+.ab-aud select { border: 1px solid var(--line); border-radius: 999px; padding: 3px 8px; background: var(--card); color: inherit; font: inherit; font-size: 13px; }
+.ab-chips { display: grid; gap: 6px; }
+.ab-chip { display: inline-flex; align-items: center; gap: 4px; cursor: pointer; border: 0; font: inherit; }
+.ab-suggest { display: flex; flex-wrap: wrap; gap: 6px; }
+.ab-suggest .chip-btn { border: 1px dashed var(--line); border-radius: 999px; padding: 3px 10px; background: none; color: var(--muted); font: inherit; font-size: 13px; cursor: pointer; }
+.ab-link-row { display: flex; align-items: flex-end; gap: 6px; }
+.ab-link-row .grow { flex: 1; }
+.ab-fields input[aria-invalid="true"] { border-color: var(--danger); }
+.ab-progress { display: grid; gap: 6px; margin: 0 18px 14px; padding: 12px; border-radius: 12px; background: var(--bg); border: 1px solid var(--line); }
+.ab-bar { height: 6px; border-radius: 3px; background: var(--line); overflow: hidden; }
+.ab-bar span { display: block; height: 100%; background: var(--accent); border-radius: 3px; transition: width .3s; }

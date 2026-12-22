@@ -11,7 +11,7 @@ import { fetchBadges, loadBadgeCatalog, uploadPhoto, friendlyError } from '../li
 import { relationTo, removeFriendship } from '../lib/friends.js';
 import { Avatar, BadgeList, NameBadges, StatusLine, avatarColor } from './Bits.jsx';
 import { PostList } from './Feed.jsx';
-import { About, AboutEditor } from './ProfileAbout.jsx';
+import { About, AboutFields, profileCompletion, useAboutForm } from './ProfileAbout.jsx';
 import { UsernameHint, USERNAME_PATTERN, cleanUsername } from './UsernameHint.jsx';
 import { PageAdmins } from './Pages.jsx';
 import { PeopleLists } from './PeopleLists.jsx';
@@ -175,8 +175,7 @@ export default function Profile({ username }) {
     const done = () => { setEditing(false); window.scrollTo(0, 0); };
     return (
       <>
-        <EditProfile onSaved={done} />
-        {!profile.is_page && <AboutEditor />}
+        <EditProfile onSaved={done} isPage={profile.is_page} />
       </>
     );
   }
@@ -320,8 +319,10 @@ function FollowRequests({ profileId, onChanged }) {
   );
 }
 
-function EditProfile({ onSaved }) {
+function EditProfile({ onSaved, isPage }) {
   const { me, refreshMe } = useApp();
+  // City, work, birthday…: saved with everything else by the one Save button (pages have none).
+  const about = useAboutForm(me.id, !isPage);
   const t = useT();
   const [form, setForm] = useState({ display_name: me.display_name, username: me.username, bio: me.bio || '' });
   // undefined = unchanged, null = remove, File = new picture
@@ -334,8 +335,15 @@ function EditProfile({ onSaved }) {
   const set = (k) => (e) => setForm({ ...form, [k]: e.target.value });
   const photoUrl = useObjectUrl(photo, me.avatar_url);
   const coverUrl = useObjectUrl(cover, me.cover_url);
-  const changed = photo !== undefined || cover !== undefined || form.display_name !== me.display_name
+  const profileChanged = photo !== undefined || cover !== undefined || form.display_name !== me.display_name
     || form.username !== me.username || form.bio !== (me.bio || '');
+  const aboutChanged = !isPage && about.changed;
+  const changed = profileChanged || aboutChanged;
+  const completion = isPage ? null : profileCompletion({
+    hasPhoto: photo !== undefined ? Boolean(photo) : Boolean(me.avatar_url),
+    hasCover: cover !== undefined ? Boolean(cover) : Boolean(me.cover_url),
+    bio: form.bio, form: about.form,
+  });
 
   function pick(setter) {
     return (e) => {
@@ -353,9 +361,13 @@ function EditProfile({ onSaved }) {
 
   async function save(e) {
     e.preventDefault();
+    const problem = aboutChanged ? about.problem() : '';
+    if (problem) return setError(t(problem));
     setBusy(true);
     setError('');
     try {
+      if (aboutChanged) await about.save();
+      if (!profileChanged) { toast(t('profileSaved')); onSaved(); return; }
       const changes = {
         display_name: form.display_name.trim(),
         username: form.username.trim().toLowerCase(),
@@ -437,6 +449,15 @@ function EditProfile({ onSaved }) {
         </label>
         <p className="small muted">{t('gifHint')}</p>
       </div>
+
+      {completion?.next && (
+        <div className="ab-progress">
+          <div className="row between"><strong>{t('ab_complete', { n: completion.percent })}</strong></div>
+          <div className="ab-bar" role="progressbar" aria-valuenow={completion.percent} aria-valuemin={0} aria-valuemax={100}><span style={{ width: `${completion.percent}%` }} /></div>
+          <span className="small muted">{t('ab_next', { step: t(completion.next) })}</span>
+        </div>
+      )}
+      {!isPage && <AboutFields about={about} />}
 
       {error && <p className="error">{error}</p>}
       <div className="ep-actions">
