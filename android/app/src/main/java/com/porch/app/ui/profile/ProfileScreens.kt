@@ -1,6 +1,7 @@
 package com.porch.app.ui.profile
 
-import com.porch.app.ui.components.badgeColor
+import com.porch.app.ui.components.BadgeMedal
+import com.porch.app.ui.components.topBadges
 import androidx.compose.foundation.layout.navigationBarsPadding
 import androidx.compose.material3.rememberModalBottomSheetState
 import androidx.compose.material3.ModalBottomSheet
@@ -283,15 +284,15 @@ private fun ProfileBadges(profileId: String) {
         horizontalArrangement = Arrangement.spacedBy(6.dp), verticalArrangement = Arrangement.spacedBy(2.dp),
         modifier = Modifier.padding(bottom = Space.sm),
     ) {
-        badges.forEach { b ->
+        topBadges(badges).forEach { b ->
             androidx.compose.material3.Surface(
                 onClick = { if (b.description.isNotBlank()) AppState.toast(b.description) },
                 shape = RoundedCornerShape(50), color = MaterialTheme.colorScheme.surfaceContainerHigh,
             ) {
                 // Fill more of the Surface's touch target so wrapped rows don't look far apart.
                 Row(Modifier.heightIn(min = 40.dp).padding(horizontal = 10.dp, vertical = 4.dp), verticalAlignment = Alignment.CenterVertically) {
-                    Icon(badgeIcon(b.icon), null, Modifier.size(15.dp), tint = badgeColor(b.icon))
-                    Spacer(Modifier.width(5.dp))
+                    BadgeMedal(b.icon, 22.dp)
+                    Spacer(Modifier.width(7.dp))
                     Text(b.name, style = MaterialTheme.typography.labelLarge, maxLines = 1)
                 }
             }
@@ -321,28 +322,6 @@ private fun ProfileBadges(profileId: String) {
             }
         }
     }
-}
-
-/** The same icon names the website uses for badges. */
-private fun badgeIcon(name: String): androidx.compose.ui.graphics.vector.ImageVector = when (name) {
-    "crown" -> Icons.Outlined.WorkspacePremium
-    "sprout" -> Icons.Outlined.Spa
-    "bot" -> Icons.Outlined.SmartToy
-    "award" -> Icons.Outlined.MilitaryTech
-    "trophy" -> Icons.Outlined.EmojiEvents
-    "zap" -> Icons.Outlined.Bolt
-    "heart" -> Icons.Outlined.FavoriteBorder
-    "camera" -> Icons.Outlined.PhotoCamera
-    "pen" -> Icons.Outlined.Edit
-    "music" -> Icons.Outlined.MusicNote
-    "code" -> Icons.Outlined.Code
-    "gamepad" -> Icons.Outlined.SportsEsports
-    "sparkles" -> Icons.Outlined.AutoAwesome
-    "flame" -> Icons.Outlined.LocalFireDepartment
-    "rocket" -> Icons.Outlined.RocketLaunch
-    "shield" -> Icons.Outlined.Shield
-    "verified" -> Icons.Outlined.Verified
-    else -> Icons.Outlined.StarOutline
 }
 
 @Composable
@@ -1354,7 +1333,7 @@ private fun BadgeVisibility(id: String, visible: List<com.porch.app.data.BadgeIn
             verticalArrangement = Arrangement.spacedBy(Space.sm)) {
             item {
                 Text("Your badges", style = MaterialTheme.typography.headlineSmall, fontWeight = FontWeight.ExtraBold)
-                Text("Choose which badges show next to your name. Hidden badges stay yours.",
+                Text("Your profile shows the badges you turn on. Posts show the most special one next to your name.",
                     style = MaterialTheme.typography.bodyMedium, color = MaterialTheme.colorScheme.onSurfaceVariant,
                     modifier = Modifier.padding(top = 2.dp, bottom = Space.sm))
             }
@@ -1368,8 +1347,8 @@ private fun BadgeVisibility(id: String, visible: List<com.porch.app.data.BadgeIn
                             Text("Preview", style = MaterialTheme.typography.labelSmall, color = MaterialTheme.colorScheme.onSurfaceVariant)
                             Row(verticalAlignment = Alignment.CenterVertically) {
                                 Text(me.displayName, fontWeight = FontWeight.Bold, maxLines = 1, overflow = TextOverflow.Ellipsis, modifier = Modifier.weight(1f, fill = false))
-                                earned.orEmpty().filter { it.key in shown }.take(4).forEach { b ->
-                                    Icon(badgeIcon(b.icon), b.name, Modifier.padding(start = 4.dp).size(16.dp), tint = badgeColor(b.icon))
+                                topBadges(earned.orEmpty().filter { it.key in shown }).take(1).forEach { b ->
+                                    BadgeMedal(b.icon, 16.dp, Modifier.padding(start = 4.dp), label = b.name)
                                 }
                             }
                         }
@@ -1407,23 +1386,20 @@ private fun BadgeVisibility(id: String, visible: List<com.porch.app.data.BadgeIn
 /** One badge: a round coloured icon, its name and meaning, and a switch (none for badges not yet earned). */
 @Composable
 private fun BadgeCard(b: com.porch.app.data.BadgeInfo, on: Boolean?, enabled: Boolean, onToggle: (Boolean) -> Unit) {
-    val tint = badgeColor(b.icon)
     val dim = on == null
     androidx.compose.material3.Surface(
         shape = RoundedCornerShape(18.dp), color = MaterialTheme.colorScheme.surfaceContainer,
         modifier = Modifier.fillMaxWidth().then(if (on != null) Modifier.clickable(enabled = enabled) { onToggle(!on) } else Modifier),
     ) {
         Row(Modifier.padding(horizontal = Space.md, vertical = 12.dp), verticalAlignment = Alignment.CenterVertically) {
-            Box(Modifier.size(44.dp).clip(CircleShape).background(tint.copy(alpha = if (dim) 0.08f else 0.18f)), contentAlignment = Alignment.Center) {
-                Icon(if (dim) Icons.Outlined.Lock else badgeIcon(b.icon), null, Modifier.size(22.dp), tint = if (dim) MaterialTheme.colorScheme.onSurfaceVariant else tint)
-            }
+            BadgeMedal(b.icon, 46.dp, locked = dim)
             Spacer(Modifier.width(Space.md))
             Column(Modifier.weight(1f)) {
                 Text(b.name, fontWeight = FontWeight.SemiBold, color = if (dim) MaterialTheme.colorScheme.onSurfaceVariant else MaterialTheme.colorScheme.onSurface)
                 if (b.description.isNotBlank()) Text(b.description, style = MaterialTheme.typography.bodySmall, color = MaterialTheme.colorScheme.onSurfaceVariant)
                 Text(
                     when { dim -> "Comes by itself when you get there"; b.automatic -> "Earned by using Porch"; else -> "Given by the Porch team" },
-                    style = MaterialTheme.typography.labelSmall, color = if (dim) MaterialTheme.colorScheme.onSurfaceVariant else tint,
+                    style = MaterialTheme.typography.labelSmall, color = MaterialTheme.colorScheme.outline,
                     modifier = Modifier.padding(top = 2.dp),
                 )
             }

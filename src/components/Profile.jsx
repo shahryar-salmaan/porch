@@ -1,3 +1,4 @@
+import { BadgeMedal } from './BadgeMedal.jsx';
 import HighlightsRow from './Highlights.jsx';
 import { PhotoCrop } from './PhotoCrop.jsx';
 import { useCallback, useEffect, useState } from 'react';
@@ -7,7 +8,7 @@ import { Icon } from './Icons.jsx';
 import { supabase } from '../supabase.js';
 import { useApp } from '../lib/live.js';
 import { useT } from '../lib/i18n.jsx';
-import { fetchBadges, loadBadgeCatalog, uploadPhoto, friendlyError, badgeColor } from '../lib/util.js';
+import { fetchBadges, loadBadgeCatalog, uploadPhoto, friendlyError } from '../lib/util.js';
 import { relationTo, removeFriendship } from '../lib/friends.js';
 import { Avatar, BadgeList, NameBadges, StatusLine, avatarColor } from './Bits.jsx';
 import { PostList } from './Feed.jsx';
@@ -69,11 +70,11 @@ function BadgeDisplay({ id, visible, reload }) {
             )}
             {earned?.map(b => (
               <label key={b.key} className="badge-card">
-                <span className="badge-orb" style={{ background: `${badgeColor(b.icon)}2e`, color: badgeColor(b.icon) }}><Icon name={b.icon} size={20} /></span>
+                <BadgeMedal icon={b.icon} size={44} />
                 <span className="grow">
                   <strong>{b.name}</strong>
                   {b.description && <span className="small muted block">{b.description}</span>}
-                  <span className="small block" style={{ color: badgeColor(b.icon) }}>{b.automatic ? t('badgeAuto') : t('badgeGiven')}</span>
+                  <span className="small muted block">{b.automatic ? t('badgeAuto') : t('badgeGiven')}</span>
                 </span>
                 <input type="checkbox" className="switch" checked={shown.includes(b.key)} disabled={busy.has(b.key)}
                   onChange={e => toggle(b.key, e.target.checked)} />
@@ -82,7 +83,7 @@ function BadgeDisplay({ id, visible, reload }) {
             {locked.length > 0 && <h4>{t('badgesToEarn', { n: locked.length })}</h4>}
             {locked.map(b => (
               <div key={b.key} className="badge-card locked">
-                <span className="badge-orb"><Icon name="lock" size={18} /></span>
+                <BadgeMedal icon={b.icon} size={44} locked />
                 <span className="grow"><strong>{b.name}</strong>{b.description && <span className="small muted block">{b.description}</span>}</span>
               </div>
             ))}

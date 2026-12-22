@@ -133,10 +133,7 @@ export function pastedImage(e) {
   return item ? item.getAsFile() : null;
 }
 
-/** Each badge's own colour, by its icon (the same as the Android app). */
-const BADGE_COLORS = {
-  crown: '#f5a623', sprout: '#34c759', bot: '#5e5ce6', award: '#ff9500', trophy: '#ffb800', zap: '#ffcc00',
-  heart: '#ff3b5c', camera: '#32ade6', pen: '#af52de', music: '#ff2d55', code: '#0a84ff', gamepad: '#30b0c7',
-  sparkles: '#bf5af2', flame: '#ff6b1a', rocket: '#ff453a', shield: '#64d2ff', verified: '#0a84ff',
-};
-export function badgeColor(icon) { return BADGE_COLORS[icon] || '#8e8e93'; }
+/** The most special badge first (the same order as the Android app). */
+const BADGE_RANK = ['founder', 'porch_staff', 'legend', 'creator', 'bug_hunter', 'bot_developer'];
+const badgeRank = (key) => (BADGE_RANK.includes(key) ? BADGE_RANK.indexOf(key) : key === 'early_supporter' ? 100 : 50);
+export const topBadges = (keys) => [...(keys || [])].sort((a, b) => badgeRank(a) - badgeRank(b));
