@@ -16,6 +16,7 @@ Read this whole file before changing anything. `CLAUDE.md` holds the same core r
 
 ## Stack
 - **Web:** React 19 + Vite, plain JavaScript (no TypeScript), hash routing in `src/App.jsx`. Hosted on Vercel (`vercel.json`).
+- Vercel deploys only `main` (`git.deploymentEnabled` in `vercel.json`). Previews of every branch used up the free plan's 100 deployments a day, and in Dec 2026 the live site could not update. Don't turn branch previews back on.
 - **Backend:** Supabase.
   - Postgres with row level security (RLS).
   - Auth.

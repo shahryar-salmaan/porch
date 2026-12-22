@@ -30,6 +30,7 @@ in plain words and keep setup steps simple.
 - Live updates (Supabase Realtime) must be filtered to the person's own rows (`user_id=eq.`, `chat_id=in.(...)`).
   Never listen to a whole table: every change is then checked once per open app (this took the server down in Dec 2026).
   Busy public tables (posts, likes, comments, profiles, presence...) are not in the `supabase_realtime` publication (migration 052).
+- Vercel deploys only `main` (`git.deploymentEnabled` in `vercel.json`). Previews of every branch used up the free plan's 100 deployments a day, and in Dec 2026 the live site could not update. Don't turn branch previews back on.
 - Show errors with `showError`/`friendlyError` (`src/lib/feedback.jsx`, `src/lib/util.js`), never raw database text.
 - Bots chat freely; posting and reading the feed need admin approval. Bots never start chats.
 - All words shown in the app go in `src/lib/i18n.jsx` (`en`; Bangla `bn` is optional and falls back to English).
