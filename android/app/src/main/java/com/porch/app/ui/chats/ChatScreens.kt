@@ -390,7 +390,7 @@ fun ChatsScreen(
                     }
                     items(rows, key = { it.id }) { c ->
                         ChatRow(c, me.id, onOpen = { onOpenChat(c.id) },
-                            onChanged = { AppState.bumpChats(); AppState.refreshCounters() },
+                            onChanged = { AppState.bumpChats(); AppState.refreshChatUnread() },
                             Modifier.animateItem(), ignored = ignoredInbox)
                     }
                 }
@@ -704,7 +704,7 @@ fun ChatScreen(
         attempt { Repo.markChatRead(chatId, me.id, last) }
         // In an Android bubble the notification must stay: removing it closes the bubble.
         if (!inBubble) Notifier.clearChat(context, chatId)
-        AppState.refreshCounters()
+        AppState.refreshChatUnread()
     }
 
     suspend fun loadAll() {
@@ -1021,7 +1021,7 @@ fun ChatScreen(
                                         attempt { Repo.setChatIgnored(chatId, !ignored) }.onSuccess {
                                             chatIgnored = !ignored
                                             AppState.bumpChats()
-                                            AppState.refreshCounters()
+                                            AppState.refreshChatUnread()
                                             if (!ignored) onBack()
                                         }.onFailure { AppState.toast(Errors.message(it)) }
                                     }
