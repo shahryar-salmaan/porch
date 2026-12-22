@@ -708,6 +708,8 @@ data class GameMatch(
     @SerialName("updated_at") val updatedAt: String? = null,
     val x: Profile? = null,
     val o: Profile? = null,
+    /** Players who removed this finished game from their list (update 072). */
+    @SerialName("hidden_by") val hiddenBy: List<String> = emptyList(),
 )
 
 /** A friendship streak in a one-to-one chat: days in a row you both wrote (update 064). */

@@ -193,7 +193,7 @@ async function onMessage(m: Row) {
       body: expiry !== null ? "Sent a disappearing message" : /^https?:\/\/\S+\/#\/p\/\d+$/.test(String(m.body ?? "").trim())
         ? "Sent a post"
         : noteReply(String(m.body ?? ""))
-        ?? (short(String(m.body ?? "")) || (m.audio_url ? "Sent a voice message" : m.image_url ? (/\.gif$/i.test(m.image_url.split(/[?#]/, 1)[0]) ? "Sent a GIF" : "Sent a photo") : "")),
+        ?? (short(String(m.body ?? "").replace(/\s*\[game:[0-9a-f-]{36}\]/g, "")) || (m.audio_url ? "Sent a voice message" : m.image_url ? (/\.gif$/i.test(m.image_url.split(/[?#]/, 1)[0]) ? "Sent a GIF" : "Sent a photo") : "")),
       event: m.kind === "system" ? "1" : "",
     };
     const ttl = expiry === null ? 86400 : Math.min(86400, Math.floor((expiry - Date.now()) / 1000));

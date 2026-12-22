@@ -26,6 +26,10 @@ import { sameSiteHash, tokenize } from '../lib/richText.js';
 import { Emoji, emojify } from '../lib/emoji.jsx';
 
 // Stickers from the Android app (update 069): photos/<profile>/stickers/..., shown small with no bubble.
+// Game invitations from the Android app end with [game:<id>] (update 072): games are in the app only.
+const withoutGameCode = (body, t) => typeof body === 'string' && /\[game:[0-9a-f-]{36}\]\s*$/.test(body)
+  ? body.replace(/\s*\[game:[0-9a-f-]{36}\]\s*$/, ' ' + t('playInApp'))
+  : body;
 const isSticker = (url) => typeof url === 'string' && url.includes('/object/public/photos/') && url.includes('/stickers/');
 
 const PROFILE_FIELDS = 'id, username, display_name, avatar_url, is_bot, verified';
@@ -179,7 +183,7 @@ export function ChatList({ section }) {
             const pic = c.kind === 'group'
               ? { id: null, display_name: c.name, avatar_url: c.avatar_url }
               : { id: c.other_id, display_name: c.other_name, avatar_url: c.other_avatar };
-            const said = c.last_kind === 'temporary' ? t('disappearingMessage') : c.last_gif && !c.last_body ? t('gifSent') : c.last_has_audio ? t('voiceMessage') : c.last_has_image && !c.last_body ? t('photo') : (sharedPostId(c.last_body) ? t('sharedAPost') : parseNoteReply(c.last_body)?.reply || c.last_body || '');
+            const said = c.last_kind === 'temporary' ? t('disappearingMessage') : c.last_gif && !c.last_body ? t('gifSent') : c.last_has_audio ? t('voiceMessage') : c.last_has_image && !c.last_body ? t('photo') : (sharedPostId(c.last_body) ? t('sharedAPost') : parseNoteReply(c.last_body)?.reply || withoutGameCode(c.last_body, t) || '');
             const preview = said && c.last_sender === me.id && c.last_kind !== 'system' ? `${t('youPrefix')}${said}` : said;
             const unread = Number(c.unread) > 0;
             const muted = isMuted(c.muted_until);
@@ -1146,7 +1150,7 @@ function Message({ m: msg, flash = false, canPin, pinned, fromMe, sender, showSe
               {m.audio_url && <VoicePlayer src={m.audio_url} ms={m.audio_ms} />}
               {m.body && (sharedPostId(m.body)
                 ? <SharedPostCard id={sharedPostId(m.body)} />
-                : <span className="msg-text"><Body text={m.body} members={members} /></span>)}
+                : <span className="msg-text"><Body text={withoutGameCode(m.body, t)} members={members} /></span>)}
             </>
           )}
           {m.edited_at && !deleted && <span className="msg-time">{t('edited')}</span>}

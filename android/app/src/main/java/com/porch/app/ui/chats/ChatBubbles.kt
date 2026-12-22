@@ -281,7 +281,21 @@ fun MessageBubble(
                         onLongClickLabel = "More options",
                     )
                     val sharedPost = if (!deleted && quoted == null && !hasPhoto && msg.audioUrl == null) com.porch.app.ui.components.sharedPostId(m.body) else null
-                    if (sharedPost != null) {
+                    val invite = if (!deleted && !hasPhoto && msg.audioUrl == null) GameInvite.parse(m.body) else null
+                    if (invite != null) {
+                        // a game invitation: a card with a button that opens the game
+                        Surface(color = MaterialTheme.colorScheme.surfaceContainerHigh, shape = RoundedCornerShape(20.dp),
+                            modifier = Modifier.widthIn(max = 260.dp).then(click)) {
+                            Column(Modifier.padding(14.dp)) {
+                                Text(invite.text, style = MaterialTheme.typography.bodyLarge, fontWeight = FontWeight.SemiBold)
+                                Text(if (mine) "You go first. They'll get your move." else "Tap Play to open the board.",
+                                    style = MaterialTheme.typography.bodySmall, color = MaterialTheme.colorScheme.onSurfaceVariant, modifier = Modifier.padding(top = 2.dp))
+                                androidx.compose.material3.FilledTonalButton(onClick = {
+                                    com.porch.app.ui.PendingLink.uri.value = android.net.Uri.parse(if (invite.id != null) "porch://game/${invite.id}" else "porch://apps/games")
+                                }, modifier = Modifier.padding(top = 10.dp).fillMaxWidth()) { Text(if (invite.id != null) "Play" else "Open Games") }
+                            }
+                        }
+                    } else if (sharedPost != null) {
                         // a shared post: its preview card, no bubble around it
                         Box(Modifier.combinedClickable(
                             onClick = { onOpenPost(sharedPost) },
@@ -752,3 +766,18 @@ fun ChatPhoto(url: String?, maxHeight: androidx.compose.ui.unit.Dp, modifier: Mo
  *  own chat, and disappearing messages must not travel on (the website has the same rule). */
 private fun Message.canBeForwarded(): Boolean = body.isNotBlank() && deletedAt == null && kind != "system" &&
     imageUrl == null && audioUrl == null && expiresAt == null && additionalImageUrls.isEmpty()
+
+
+/** "🎮 Let's play Tic-tac-toe! [game:<id>]" (update 072), or an older invitation without the game in it. */
+data class GameInvite(val text: String, val id: String?) {
+    companion object {
+        private val withId = Regex("""^(🎮[^\n]*?)\s*\[game:([0-9a-f-]{36})\]\s*$""")
+        fun parse(body: String?): GameInvite? {
+            val b = body?.trim() ?: return null
+            if (!b.startsWith("🎮")) return null
+            withId.matchEntire(b)?.let { return GameInvite(it.groupValues[1].trim(), it.groupValues[2]) }
+            if (b.endsWith("Open Apps → Games to make your move.")) return GameInvite(b.removeSuffix("Open Apps → Games to make your move.").trim(), null)
+            return null
+        }
+    }
+}

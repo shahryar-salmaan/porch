@@ -420,6 +420,9 @@ object Repo {
 
     suspend fun resignGame(id: String) { db.rpc("game_resign", buildJsonObject { put("p_match", id) }) }
 
+    /** Remove a finished game from your list, or put it back (update 072). */
+    suspend fun hideGame(id: String, hide: Boolean = true) { db.rpc("game_hide", buildJsonObject { put("p_match", id); put("p_hide", hide) }) }
+
     /** Your pinned chats (update 068): chat id to when it was pinned. */
     suspend fun pinnedChats(profileId: String): Map<String, String> =
         db.from("pinned_chats").select(Columns.raw("chat_id, pinned_at")) { filter { eq("profile_id", profileId) } }

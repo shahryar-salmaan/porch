@@ -267,6 +267,7 @@ const en = {
   sendPost: 'Send to a friend',
   postUnavailable: "This post isn't available",
   sharedAPost: 'Shared a post',
+  playInApp: '(Open the Porch app to play.)',
   group: 'Group',
   groupChat: 'Group chat',
   getAndroidApp: 'Get the Android app',

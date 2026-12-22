@@ -437,6 +437,7 @@ fun chatPreview(c: ChatSummary, meId: String): String = when {
     c.lastBody.isNullOrBlank() && c.lastHasImage == true -> if (c.lastSender == meId) "You sent a photo" else "Sent a photo"
     c.lastBody.isNullOrBlank() -> if (c.kind == "group") "${c.memberCount} members" else "Say hello 👋"
     com.porch.app.ui.components.sharedPostId(c.lastBody) != null -> if (c.lastSender == meId) "You sent a post" else "Sent a post"
+    GameInvite.parse(c.lastBody) != null -> GameInvite.parse(c.lastBody)!!.text.let { if (c.lastSender == meId) "You: $it" else it }
     NoteReply.parse(c.lastBody) != null -> NoteReply.parse(c.lastBody)!!.reply.let { if (c.lastSender == meId) "You replied to a note: $it" else "Replied to your note: $it" }
     c.lastSender == meId -> "You: ${c.lastBody}"
     else -> c.lastBody
