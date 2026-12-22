@@ -386,6 +386,7 @@ fun MainScreen() {
                 when (it.toRoute<MiniAppRoute>().app) {
                     "notes" -> com.porch.app.ui.apps.NotesScreen(back, onOpen = { id -> nav.navigate(NoteRoute(id)) })
                     "tasks" -> com.porch.app.ui.apps.TasksScreen(back, onCalendar = { nav.navigate(MiniAppRoute("calendar")) { launchSingleTop = true } })
+                    "wallet" -> com.porch.app.ui.apps.WalletScreen(back)
                     "calendar" -> com.porch.app.ui.apps.CalendarScreen(back, onTasks = { nav.navigate(MiniAppRoute("tasks")) { launchSingleTop = true } }, onOpenProfile = profile)
                     else -> com.porch.app.ui.apps.ComingSoon(it.toRoute<MiniAppRoute>().app, back)
                 }
