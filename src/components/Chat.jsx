@@ -14,7 +14,7 @@ import ActiveStrip from './ActiveStrip.jsx';
 import { ask, showError, toast } from '../lib/feedback.jsx';
 import { Icon } from './Icons.jsx';
 import { ChatMenu, VoicePlayer, useVoiceRecorder } from './ChatBits.jsx';
-import { isMuted, uploadVoice } from '../lib/chatActions.js';
+import { isMuted, loadChatInbox, uploadVoice } from '../lib/chatActions.js';
 import { reactionEmoji, reactionLabel } from '../lib/posts.js';
 import { useReactionSet, toKind } from '../lib/reactions.js';
 import { EmojiPicker } from './EmojiPicker.jsx';
@@ -57,7 +57,7 @@ function remember(key, value) {
 const INBOX_FILTERS = [['all', 'allWord'], ['unread', 'unreadChatsFilter'], ['groups', 'groupsTab']];
 
 export function ChatList({ section }) {
-  const { chatVersion, me, updateChatUnread } = useApp();
+  const { accountId, chatVersion, me, updateChatUnread } = useApp();
   const t = useT();
   const inbox = section === 'requests' || section === 'ignored' ? section : 'main';
   const mainInbox = inbox === 'main';
@@ -70,9 +70,12 @@ export function ChatList({ section }) {
   const [mode, setMode] = useState(null); // null | 'direct' | 'group'
 
   const [reload, setReload] = useState(0);
+  const appliedReload = useRef(0);
   useEffect(() => {
     let active = true;
-    supabase.rpc('my_chats').then(({ data, error }) => {
+    const fresh = reload !== appliedReload.current;
+    appliedReload.current = reload;
+    loadChatInbox(accountId, me.id, chatVersion, fresh).then(({ data, error }) => {
       if (!active || (error && listMemory?.owner === me.id)) return;
       setChats(data || []);
       if (data) updateChatUnread(data);
@@ -81,7 +84,7 @@ export function ChatList({ section }) {
     // "Delivered": your messages reached this browser (quietly skipped before update 017)
     supabase.rpc('mark_delivered').then(() => {});
     return () => { active = false; };
-  }, [chatVersion, reload, me.id, updateChatUnread]);
+  }, [accountId, chatVersion, reload, me.id, updateChatUnread]);
 
   useEffect(() => {
     if (!ignoredInbox) return;
