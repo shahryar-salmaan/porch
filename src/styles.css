@@ -1585,3 +1585,17 @@ img.emo { width: 1.25em; height: 1.25em; vertical-align: -0.28em; display: inlin
 .muted-word-list { display: flex; flex-wrap: wrap; gap: 6px; margin-top: 10px; }
 .muted-word { display: inline-flex; align-items: center; gap: 2px; padding: 2px 4px 2px 10px; border-radius: 999px; background: var(--accent-soft); }
 .muted-fold { display: flex; flex-wrap: wrap; align-items: center; gap: 4px 10px; padding: 12px 16px; margin-block: 12px; }
+
+/* Story highlights on profiles */
+.highlights-row { display: flex; gap: 14px; overflow-x: auto; scrollbar-width: none; padding: 4px 4px 12px; margin-bottom: 8px; }
+.highlights-row::-webkit-scrollbar { display: none; }
+.highlight-item { flex: none; display: flex; flex-direction: column; align-items: center; gap: 4px; width: 72px; background: none; border: 0; padding: 0; color: inherit; font: inherit; }
+.highlight-item .strip-name { display: flex; align-items: center; max-width: 72px; }
+.highlight-cover { width: 64px; height: 64px; border-radius: 50%; border: 2px solid var(--line); box-shadow: 0 0 0 2px var(--bg) inset; display: grid; place-items: center; overflow: hidden; cursor: pointer; padding: 0; color: #fff; }
+.highlight-cover.new { background: var(--card); color: var(--muted); border-style: dashed; }
+.highlight-text { font-size: 9px; line-height: 1.15; padding: 6px; text-align: center; overflow: hidden; color: #fff; }
+.highlight-grid { display: grid; grid-template-columns: repeat(auto-fill, minmax(84px, 1fr)); gap: 6px; max-height: 50vh; overflow-y: auto; margin-block: 8px; }
+.highlight-pick { position: relative; aspect-ratio: 9 / 16; border-radius: 10px; border: 2px solid transparent; display: grid; place-items: center; cursor: pointer; overflow: hidden; padding: 0; }
+.highlight-pick.on { border-color: var(--accent); }
+.highlight-date { position: absolute; left: 4px; bottom: 4px; font-size: 10px; color: #fff; background: rgb(0 0 0 / .45); border-radius: 6px; padding: 1px 5px; }
+.highlight-check { position: absolute; top: 4px; right: 4px; width: 22px; height: 22px; border-radius: 50%; background: var(--accent); color: #fff; display: grid; place-items: center; }
