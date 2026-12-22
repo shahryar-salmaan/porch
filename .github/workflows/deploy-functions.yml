@@ -57,3 +57,10 @@ jobs:
           PROJECT_REF: ${{ secrets.SUPABASE_PROJECT_REF }}
         # keeps the login check on: only signed-in people can call it, and the database then checks for the owner
         run: supabase functions deploy account-help --project-ref "$PROJECT_REF" --yes
+
+      - name: Deploy the public profile preview function
+        env:
+          SUPABASE_ACCESS_TOKEN: ${{ secrets.SUPABASE_ACCESS_TOKEN }}
+          PROJECT_REF: ${{ secrets.SUPABASE_PROJECT_REF }}
+        # Guests can request only the explicitly opted-in preview; the database RPC is service-only.
+        run: supabase functions deploy public-profile-preview --project-ref "$PROJECT_REF" --no-verify-jwt --yes
