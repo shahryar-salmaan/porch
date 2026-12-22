@@ -134,6 +134,44 @@ object PrayerTimes {
 
     fun clock(t: LocalTime): String = t.format(java.time.format.DateTimeFormatter.ofPattern("h:mm a"))
 
+    /** A prayer's waqt: when it starts and ends. Isha ends at the next day's Fajr. */
+    data class Waqt(val name: String, val start: LocalDateTime, val end: LocalDateTime)
+    /** A time to avoid praying (sunrise, zawal, sunset). */
+    data class Avoid(val name: String, val start: LocalDateTime, val end: LocalDateTime)
+
+    /**
+     * The five waqts of [date] with their start and end, from the same times as [forDay]:
+     * Fajr until sunrise, Dhuhr until Asr, Asr until Maghrib, Maghrib until Isha, Isha until Fajr the next day.
+     */
+    fun waqts(date: LocalDate, lat: Double, lng: Double, zone: ZoneId, shafi: Boolean = false): List<Waqt> {
+        val t = forDay(date, lat, lng, zone, shafi)
+        val nextFajr = forDay(date.plusDays(1), lat, lng, zone, shafi)[0]
+        fun at(x: LocalTime) = date.atTime(x)
+        return listOf(
+            Waqt("Fajr", at(t[0]), at(t[1])),
+            Waqt("Dhuhr", at(t[2]), at(t[3])),
+            Waqt("Asr", at(t[3]), at(t[4])),
+            Waqt("Maghrib", at(t[4]), at(t[5])),
+            Waqt("Isha", at(t[5]), date.plusDays(1).atTime(nextFajr)),
+        )
+    }
+
+    /** The times to avoid praying: about 15 minutes after sunrise, about 10 minutes before Dhuhr (zawal), about 15 minutes before sunset. */
+    fun avoid(date: LocalDate, lat: Double, lng: Double, zone: ZoneId, shafi: Boolean = false): List<Avoid> {
+        val t = forDay(date, lat, lng, zone, shafi)
+        fun at(x: LocalTime) = date.atTime(x)
+        return listOf(
+            Avoid("Sunrise", at(t[1]), at(t[1]).plusMinutes(15)),
+            Avoid("Zawal (midday)", at(t[2]).minusMinutes(10), at(t[2])),
+            Avoid("Sunset", at(t[4]).minusMinutes(15), at(t[4])),
+        )
+    }
+
+    /** The waqt you're in now (Isha after midnight belongs to the day before), or null between sunrise and Dhuhr. */
+    fun current(now: LocalDateTime, lat: Double, lng: Double, zone: ZoneId, shafi: Boolean = false): Waqt? =
+        (waqts(now.toLocalDate().minusDays(1), lat, lng, zone, shafi).takeLast(1) + waqts(now.toLocalDate(), lat, lng, zone, shafi))
+            .firstOrNull { !now.isBefore(it.start) && now.isBefore(it.end) }
+
     // the maths
     private fun julian(date: LocalDate): Double {
         var y = date.year; var m = date.monthValue
