@@ -1,5 +1,10 @@
 package com.porch.app.ui.profile
 
+import com.porch.app.ui.components.badgeColor
+import androidx.compose.foundation.layout.navigationBarsPadding
+import androidx.compose.material3.rememberModalBottomSheetState
+import androidx.compose.material3.ModalBottomSheet
+import androidx.compose.material3.ExperimentalMaterial3Api
 import androidx.compose.ui.text.withStyle
 import androidx.compose.ui.unit.sp
 import androidx.compose.ui.text.font.FontWeight
@@ -285,7 +290,7 @@ private fun ProfileBadges(profileId: String) {
             ) {
                 // Fill more of the Surface's touch target so wrapped rows don't look far apart.
                 Row(Modifier.heightIn(min = 40.dp).padding(horizontal = 10.dp, vertical = 4.dp), verticalAlignment = Alignment.CenterVertically) {
-                    Icon(badgeIcon(b.icon), null, Modifier.size(15.dp))
+                    Icon(badgeIcon(b.icon), null, Modifier.size(15.dp), tint = badgeColor(b.icon))
                     Spacer(Modifier.width(5.dp))
                     Text(b.name, style = MaterialTheme.typography.labelLarge, maxLines = 1)
                 }
@@ -1311,41 +1316,120 @@ private fun MutualLine(rows: List<MutualRow>, onOpenProfile: (String) -> Unit) {
     )
 }
 
-/** Display settings leave earned badges and verification intact. */
+/**
+ * "Your badges": every badge you've earned as a card (its colour, what it means, a switch to
+ * show it on your name), a live preview of your name, and the badges you can still earn.
+ * Hiding a badge only hides it: it stays earned, and verification is never touched.
+ */
+@OptIn(ExperimentalMaterial3Api::class)
 @Composable
 private fun BadgeVisibility(id: String, visible: List<com.porch.app.data.BadgeInfo>, close: () -> Unit) {
     var shown by remember(visible) { mutableStateOf(visible.map { it.key }.toSet()) }
     var earned by remember { mutableStateOf<List<com.porch.app.data.BadgeInfo>?>(null) }
-    var busy by remember { mutableStateOf(false) }
+    var locked by remember { mutableStateOf<List<com.porch.app.data.BadgeInfo>>(emptyList()) }
+    var busy by remember { mutableStateOf(setOf<String>()) }
     val scope = rememberCoroutineScope()
+    val me = AppState.me?.active
     LaunchedEffect(id) {
         attempt {
             val keys = Repo.badgeKeys(id)
-            Repo.allBadges().filter { it.key in keys }
-        }.onSuccess { earned = it }.onFailure { AppState.toast(Errors.message(it)); close() }
+            val all = Repo.allBadges()
+            all.filter { it.key in keys } to all.filter { it.key !in keys && it.automatic }
+        }.onSuccess { (e, l) -> earned = e; locked = l }.onFailure { AppState.toast(Errors.message(it)); close() }
     }
-    AlertDialog(onDismissRequest = { if (!busy) close() }, title = { Text("Show badges") }, text = {
-        Column(Modifier.verticalScroll(androidx.compose.foundation.rememberScrollState())) {
-            if (earned == null) Loading(Modifier.fillMaxWidth().height(80.dp))
-            else if (earned.isNullOrEmpty()) Text("You haven’t earned any badges yet.")
-            earned.orEmpty().forEach { badge ->
-                ListItem(headlineContent = { Text(badge.name) }, trailingContent = {
-                    androidx.compose.material3.Switch(badge.key in shown, enabled = !busy, onCheckedChange = { show ->
-                        busy = true
-                        scope.launch {
-                            attempt { Repo.displayBadge(id, badge.key, show) }
-                                .onSuccess {
-                                    shown = if (show) shown + badge.key else shown - badge.key
-                                    com.porch.app.ui.components.BadgeCache.refresh(id)
-                                    AppState.bump()
-                                }.onFailure { AppState.toast(Errors.message(it)) }
-                            busy = false
+    fun set(badge: com.porch.app.data.BadgeInfo, show: Boolean) {
+        if (badge.key in busy || (badge.key in shown) == show) return
+        busy = busy + badge.key
+        shown = if (show) shown + badge.key else shown - badge.key   // at once; put back if it fails
+        scope.launch {
+            attempt { Repo.displayBadge(id, badge.key, show) }
+                .onSuccess { com.porch.app.ui.components.BadgeCache.refresh(id); AppState.bump() }
+                .onFailure { shown = if (show) shown - badge.key else shown + badge.key; AppState.toast(Errors.message(it)) }
+            busy = busy - badge.key
+        }
+    }
+    ModalBottomSheet(onDismissRequest = close, sheetState = rememberModalBottomSheetState(skipPartiallyExpanded = true),
+        containerColor = MaterialTheme.colorScheme.surfaceContainerLow) {
+        LazyColumn(Modifier.navigationBarsPadding(), contentPadding = PaddingValues(start = Space.lg, end = Space.lg, bottom = Space.xl),
+            verticalArrangement = Arrangement.spacedBy(Space.sm)) {
+            item {
+                Text("Your badges", style = MaterialTheme.typography.headlineSmall, fontWeight = FontWeight.ExtraBold)
+                Text("Choose which badges show next to your name. Hidden badges stay yours.",
+                    style = MaterialTheme.typography.bodyMedium, color = MaterialTheme.colorScheme.onSurfaceVariant,
+                    modifier = Modifier.padding(top = 2.dp, bottom = Space.sm))
+            }
+            // how your name looks with these choices
+            if (me != null) item {
+                androidx.compose.material3.Surface(shape = RoundedCornerShape(20.dp), color = MaterialTheme.colorScheme.surfaceContainerHigh) {
+                    Row(Modifier.fillMaxWidth().padding(Space.md), verticalAlignment = Alignment.CenterVertically) {
+                        Avatar(me.avatarUrl, me.displayName, 44.dp)
+                        Spacer(Modifier.width(Space.md))
+                        Column(Modifier.weight(1f)) {
+                            Text("Preview", style = MaterialTheme.typography.labelSmall, color = MaterialTheme.colorScheme.onSurfaceVariant)
+                            Row(verticalAlignment = Alignment.CenterVertically) {
+                                Text(me.displayName, fontWeight = FontWeight.Bold, maxLines = 1, overflow = TextOverflow.Ellipsis, modifier = Modifier.weight(1f, fill = false))
+                                earned.orEmpty().filter { it.key in shown }.take(4).forEach { b ->
+                                    Icon(badgeIcon(b.icon), b.name, Modifier.padding(start = 4.dp).size(16.dp), tint = badgeColor(b.icon))
+                                }
+                            }
                         }
-                    })
-                })
+                    }
+                }
+            }
+            when {
+                earned == null -> item { Loading(Modifier.fillMaxWidth().height(120.dp)) }
+                earned!!.isEmpty() -> item {
+                    Text("You haven’t earned any badges yet. Keep using Porch: some come by themselves.",
+                        color = MaterialTheme.colorScheme.onSurfaceVariant, modifier = Modifier.padding(vertical = Space.md))
+                }
+                else -> {
+                    item {
+                        Row(Modifier.fillMaxWidth().padding(top = Space.sm), verticalAlignment = Alignment.CenterVertically) {
+                            Text("Earned · ${earned!!.size}", style = MaterialTheme.typography.titleSmall, fontWeight = FontWeight.Bold, modifier = Modifier.weight(1f))
+                            val allOn = earned!!.all { it.key in shown }
+                            TextButton(onClick = { earned!!.forEach { set(it, !allOn) } }) { Text(if (allOn) "Hide all" else "Show all") }
+                        }
+                    }
+                    items(earned!!, key = { it.key }) { b -> BadgeCard(b, on = b.key in shown, enabled = b.key !in busy) { set(b, it) } }
+                }
+            }
+            if (locked.isNotEmpty()) {
+                item {
+                    Text("Still to earn · ${locked.size}", style = MaterialTheme.typography.titleSmall, fontWeight = FontWeight.Bold,
+                        modifier = Modifier.padding(top = Space.md))
+                }
+                items(locked, key = { "l-" + it.key }) { b -> BadgeCard(b, on = null, enabled = false) {} }
             }
         }
-    }, confirmButton = { TextButton(enabled = !busy, onClick = close) { Text("Done") } })
+    }
+}
+
+/** One badge: a round coloured icon, its name and meaning, and a switch (none for badges not yet earned). */
+@Composable
+private fun BadgeCard(b: com.porch.app.data.BadgeInfo, on: Boolean?, enabled: Boolean, onToggle: (Boolean) -> Unit) {
+    val tint = badgeColor(b.icon)
+    val dim = on == null
+    androidx.compose.material3.Surface(
+        shape = RoundedCornerShape(18.dp), color = MaterialTheme.colorScheme.surfaceContainer,
+        modifier = Modifier.fillMaxWidth().then(if (on != null) Modifier.clickable(enabled = enabled) { onToggle(!on) } else Modifier),
+    ) {
+        Row(Modifier.padding(horizontal = Space.md, vertical = 12.dp), verticalAlignment = Alignment.CenterVertically) {
+            Box(Modifier.size(44.dp).clip(CircleShape).background(tint.copy(alpha = if (dim) 0.08f else 0.18f)), contentAlignment = Alignment.Center) {
+                Icon(if (dim) Icons.Outlined.Lock else badgeIcon(b.icon), null, Modifier.size(22.dp), tint = if (dim) MaterialTheme.colorScheme.onSurfaceVariant else tint)
+            }
+            Spacer(Modifier.width(Space.md))
+            Column(Modifier.weight(1f)) {
+                Text(b.name, fontWeight = FontWeight.SemiBold, color = if (dim) MaterialTheme.colorScheme.onSurfaceVariant else MaterialTheme.colorScheme.onSurface)
+                if (b.description.isNotBlank()) Text(b.description, style = MaterialTheme.typography.bodySmall, color = MaterialTheme.colorScheme.onSurfaceVariant)
+                Text(
+                    when { dim -> "Comes by itself when you get there"; b.automatic -> "Earned by using Porch"; else -> "Given by the Porch team" },
+                    style = MaterialTheme.typography.labelSmall, color = if (dim) MaterialTheme.colorScheme.onSurfaceVariant else tint,
+                    modifier = Modifier.padding(top = 2.dp),
+                )
+            }
+            if (on != null) androidx.compose.material3.Switch(on, onCheckedChange = { onToggle(it) }, enabled = enabled)
+        }
+    }
 }
 
 @Composable

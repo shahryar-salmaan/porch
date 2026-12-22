@@ -132,3 +132,11 @@ export function pastedImage(e) {
   const item = items.find((i) => i.kind === 'file' && i.type.startsWith('image/'));
   return item ? item.getAsFile() : null;
 }
+
+/** Each badge's own colour, by its icon (the same as the Android app). */
+const BADGE_COLORS = {
+  crown: '#f5a623', sprout: '#34c759', bot: '#5e5ce6', award: '#ff9500', trophy: '#ffb800', zap: '#ffcc00',
+  heart: '#ff3b5c', camera: '#32ade6', pen: '#af52de', music: '#ff2d55', code: '#0a84ff', gamepad: '#30b0c7',
+  sparkles: '#bf5af2', flame: '#ff6b1a', rocket: '#ff453a', shield: '#64d2ff', verified: '#0a84ff',
+};
+export function badgeColor(icon) { return BADGE_COLORS[icon] || '#8e8e93'; }

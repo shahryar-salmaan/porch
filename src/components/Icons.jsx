@@ -92,12 +92,13 @@ const icons = {
   poll: ChartBarBig,
 };
 
-export function Icon({ name, size = 24, strokeWidth = 1.8, className = '', label }) {
+export function Icon({ name, size = 24, strokeWidth = 1.8, className = '', label, style }) {
   const entry = icons[name] || icons.more;
   const [Svg, filled] = Array.isArray(entry) ? entry : [entry, false];
   return (
     <Svg
       className={`icon ${className}`}
+      style={style}
       size={size}
       strokeWidth={strokeWidth}
       fill={filled ? 'currentColor' : 'none'}

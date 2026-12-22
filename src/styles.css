@@ -1694,3 +1694,10 @@ button.story-thumb { cursor: pointer; font: inherit; font-weight: 700; font-size
 .msg-row.mine .bubble.photo-caption .msg-text { background: var(--ink); color: var(--bg); }
 .chat.themed .msg-row.mine .bubble.photo-caption .msg-text { background: linear-gradient(180deg, var(--mine-a), var(--mine-b)) fixed; color: #fff; }
 .bubble.photo-caption > .msg-time { padding: 0 6px; }
+
+.badge-sheet { max-width: 460px; max-height: 85vh; overflow-y: auto; }
+.badge-sheet h4 { margin: 14px 0 6px; }
+.badge-card { display: flex; align-items: center; gap: 12px; padding: 10px 12px; margin: 6px 0; border-radius: 16px; background: var(--soft); cursor: pointer; }
+.badge-card.locked { cursor: default; opacity: 0.7; }
+.badge-orb { width: 40px; height: 40px; border-radius: 50%; display: grid; place-items: center; flex: none; background: var(--line); color: var(--muted); }
+.badge-manage { cursor: pointer; border-style: dashed; }
