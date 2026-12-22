@@ -1567,3 +1567,13 @@ img.emo { width: 1.25em; height: 1.25em; vertical-align: -0.28em; display: inlin
 .birthdays strong { display: inline-flex; align-items: center; gap: 6px; }
 .birthday-row { gap: 10px; align-items: center; }
 .birthdays p { margin: 0; }
+
+/* Search inside a chat */
+.chat-search { padding: 8px 12px; border-bottom: 1px solid var(--line); display: grid; gap: 6px; flex-shrink: 0; }
+.chat-search-results { max-height: 40vh; overflow-y: auto; display: grid; }
+.chat-search-row { display: grid; grid-template-columns: auto 1fr; gap: 0 4px; text-align: start; padding: 8px 6px;
+  border: 0; border-radius: 10px; background: none; color: inherit; font: inherit; cursor: pointer; }
+.chat-search-row:hover { background: var(--accent-soft); }
+.chat-search-row .ellipsis { grid-column: 1 / -1; }
+.msg-row.flash .bubble { animation: msg-flash 2s ease; }
+@keyframes msg-flash { 0%, 60% { box-shadow: 0 0 0 3px var(--accent); } 100% { box-shadow: 0 0 0 0 transparent; } }

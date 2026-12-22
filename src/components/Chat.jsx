@@ -20,6 +20,7 @@ import { useReactionSet, toKind } from '../lib/reactions.js';
 import { EmojiPicker } from './EmojiPicker.jsx';
 import { rememberShape, shapeOf } from '../lib/photoShapes.js';
 import { SendPostSheet, SharedPostCard, sharedPostId } from './SendPost.jsx';
+import { CHAT_JUMP_MAX, CHAT_SEARCH_LIMIT, chatSearchPattern, searchSnippet } from '../lib/chatSearch.js';
 import { QUICK_DEFAULT, THEMES, bigEmoji, messageActionTop, themeVars } from '../lib/chatStyle.js';
 import { sameSiteHash, tokenize } from '../lib/richText.js';
 import { Emoji, emojify } from '../lib/emoji.jsx';
@@ -325,6 +326,8 @@ export function ChatView({ chatId }) {
   const [replyTo, setReplyTo] = useState(null);
   const [editing, setEditing] = useState(null);
   const [forwarding, setForwarding] = useState(null); // a message being forwarded to other chats
+  const [searching, setSearching] = useState(false); // the search bar under the chat's title
+  const [flash, setFlash] = useState(null); // the message a search result jumped to, lit up for a moment
   const [typing, setTyping] = useState({});
   const [showInfo, setShowInfo] = useState(false);
 
@@ -633,6 +636,27 @@ export function ChatView({ chatId }) {
     setHasMore((data || []).length === PAGE);
   }
 
+  // Open a search result: load the messages back to it (if they aren't on screen yet),
+  // scroll to it and light it up for a moment.
+  async function jumpTo(id) {
+    const oldest = messages.find((m) => m.id > 0)?.id;
+    if (oldest && id < oldest) {
+      const { data, error } = await supabase.from('messages').select('*')
+        .eq('chat_id', chatId).gte('id', id).lt('id', oldest)
+        .order('id', { ascending: true }).limit(CHAT_JUMP_MAX);
+      if (error) return showError(error);
+      if ((data || []).length >= CHAT_JUMP_MAX) return toast(t('searchTooFar'));
+      setMessages((list) => [...(data || []), ...list.filter((m) => !(data || []).some((d) => d.id === m.id))]);
+      setHasMore(true);
+    }
+    setFlash(id);
+    // wait for the messages to be drawn, then bring it into view
+    requestAnimationFrame(() => requestAnimationFrame(() => {
+      boxRef.current?.querySelector(`[data-mid="${id}"]`)?.scrollIntoView({ block: 'center', behavior: 'smooth' });
+    }));
+    setTimeout(() => setFlash((f) => (f === id ? null : f)), 2200);
+  }
+
   const lastTyping = useRef(0);
   function sendTyping() {
     if (Date.now() - lastTyping.current < 2000) return;
@@ -780,6 +804,7 @@ export function ChatView({ chatId }) {
           </button>
         )}
         {isMuted(mine?.muted_until) && <Icon name="bellOff" size={18} className="muted" label={t('mutedChat')} />}
+        <button className={`icon-btn ${searching ? 'on' : ''}`} aria-label={t('searchChat')} title={t('searchChat')} onClick={() => setSearching(!searching)}><Icon name="search" size={22} /></button>
         <button className="icon-btn" aria-label={t('chatInfo')} onClick={() => setShowInfo(!showInfo)}><Icon name="info" size={22} /></button>
         <ChatMenu
           chatId={chatId}
@@ -791,6 +816,7 @@ export function ChatView({ chatId }) {
         />
       </div>
 
+      {searching && <ChatSearch chatId={chatId} clearedId={mine?.cleared_id || 0} members={memberById} onPick={jumpTo} onClose={() => setSearching(false)} />}
       {showInfo && <ChatInfo chat={chat} members={members} onChanged={loadMembers} onStyle={(c) => setChat((old) => ({ ...old, ...c }))} onClose={() => setShowInfo(false)} />}
 
       {mine && pinned && pinned.id > (mine.cleared_id || 0) && !pinned.deleted_at && !pinned.expires_at && (
@@ -826,6 +852,7 @@ export function ChatView({ chatId }) {
             <Fragment key={sentKeys.current.get(m.id)?.key || m.id}>
               {timeLine}
               <Message
+                flash={flash === m.id}
                 canPin={canPin && m.id > 0 && !m.expires_at}
                 pinned={m.id === pin.id}
                 first={firstOfRun}
@@ -967,7 +994,7 @@ function useAttachment(ref) {
   return privateFile ? (link?.ref === ref ? link.url : null) : ref;
 }
 
-function Message({ m: msg, canPin, pinned, fromMe, sender, showSender, showAvatar, first, last, replied, repliedSender, members, onAction, reacts, meId, onReact, onRetry, onDiscard }) {
+function Message({ m: msg, flash = false, canPin, pinned, fromMe, sender, showSender, showAvatar, first, last, replied, repliedSender, members, onAction, reacts, meId, onReact, onRetry, onDiscard }) {
   const t = useT();
   const reactSet = useReactionSet(meId);
   // Press and hold (or right-click, or the 😊 on a computer): reactions and actions float over
@@ -1040,7 +1067,7 @@ function Message({ m: msg, canPin, pinned, fromMe, sender, showSender, showAvata
 
   const time = new Date(m.created_at).toLocaleTimeString([], { hour: 'numeric', minute: '2-digit' });
   return (
-    <div className={`msg-row ${fromMe ? 'mine' : ''} ${first ? 'first' : ''} ${last ? 'last' : ''} ${m.sending ? 'is-sending' : ''} ${actions ? 'is-picked' : ''}`}>
+    <div data-mid={m.id} className={`msg-row ${fromMe ? 'mine' : ''} ${first ? 'first' : ''} ${last ? 'last' : ''} ${m.sending ? 'is-sending' : ''} ${actions ? 'is-picked' : ''} ${flash ? 'flash' : ''}`}>
       {viewing && <PhotoViewer src={viewing} onClose={() => setViewing(null)} />}
       {!fromMe && <span className="msg-avatar">{showAvatar && sender ? <a href={`#/u/${encodeURIComponent(sender.username)}`}><Avatar profile={sender} size={28} /></a> : null}</span>}
       {drag > 0 && (
@@ -1165,6 +1192,51 @@ function Message({ m: msg, canPin, pinned, fromMe, sender, showSender, showAvata
         )}
 
       </div>
+    </div>
+  );
+}
+
+// Search this chat's messages; tap a result to jump to it.
+function ChatSearch({ chatId, clearedId, members, onPick, onClose }) {
+  const t = useT();
+  const [q, setQ] = useState('');
+  const [results, setResults] = useState(null);
+  useEffect(() => {
+    const pattern = chatSearchPattern(q);
+    if (!pattern) { setResults(null); return; }
+    let stale = false;
+    const id = setTimeout(async () => {
+      const { data, error } = await supabase.from('messages')
+        .select('id, body, sender_id, created_at')
+        .eq('chat_id', chatId).is('deleted_at', null).neq('kind', 'system').gt('id', clearedId)
+        .or(`expires_at.is.null,expires_at.gt.${new Date().toISOString()}`)
+        .ilike('body', pattern)
+        .order('id', { ascending: false }).limit(CHAT_SEARCH_LIMIT);
+      if (stale) return;
+      if (error) { showError(error); return; }
+      setResults((data || []).filter((m) => !sharedPostId(m.body)));
+    }, 300);
+    return () => { stale = true; clearTimeout(id); };
+  }, [q, chatId, clearedId]);
+  return (
+    <div className="chat-search">
+      <div className="row tight">
+        <input className="input grow" autoFocus placeholder={t('searchChat')} value={q} maxLength={80}
+          onChange={(e) => setQ(e.target.value)} onKeyDown={(e) => { if (e.key === 'Escape') onClose(); }} />
+        <button className="icon-btn" aria-label={t('close')} onClick={onClose}><Icon name="close" size={20} /></button>
+      </div>
+      {results && (
+        <div className="chat-search-results">
+          {results.length === 0 && <p className="muted small">{t('searchChatNone')}</p>}
+          {results.map((m) => (
+            <button key={m.id} type="button" className="chat-search-row" onClick={() => onPick(m.id)}>
+              <strong className="small">{members[m.sender_id]?.profile?.display_name || t('deletedUser')}</strong>
+              <span className="muted small"> · {t.ago(m.created_at)}</span>
+              <span className="ellipsis">{searchSnippet(m.body, q)}</span>
+            </button>
+          ))}
+        </div>
+      )}
     </div>
   );
 }

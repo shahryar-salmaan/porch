@@ -510,6 +510,8 @@ fun ChatScreen(
     var sending by remember { mutableStateOf(false) }
     var replyTo by remember { mutableStateOf<Message?>(null) }
     var editing by remember { mutableStateOf<Message?>(null) }
+    var searchOpen by remember(chatId) { mutableStateOf(false) }   // "Search in this chat"
+    var flashId by remember(chatId) { mutableStateOf<Long?>(null) }  // the message a search result jumped to
     var menuFor by remember(chatId, me.id) { mutableStateOf<Message?>(null) }
     var forwarding by remember(chatId, me.id) { mutableStateOf<Message?>(null) }   // a message being forwarded
     val imeOpen = androidx.compose.foundation.layout.WindowInsets.ime.getBottom(androidx.compose.ui.platform.LocalDensity.current) > 0
@@ -991,6 +993,9 @@ fun ChatScreen(
                     }
                 },
                 actions = {
+                    if (info != null) IconButton(onClick = { searchOpen = true }, modifier = Modifier.size(48.dp)) {
+                        Icon(Icons.Filled.Search, "Search in this chat", tint = MaterialTheme.colorScheme.onSurfaceVariant)
+                    }
                     if (info != null) Box {
                         IconButton(onClick = { topMenu = true }, modifier = Modifier.size(48.dp)) {
                             Icon(Icons.Filled.MoreVert, "Chat options", tint = MaterialTheme.colorScheme.onSurfaceVariant)
@@ -1105,11 +1110,14 @@ fun ChatScreen(
                             val at = shown.lastIndex - idx   // its place from the oldest
                             val prev = shown.getOrNull(at - 1)
                             val next = shown.getOrNull(at + 1)
-                            Column(if (live) Modifier.animateItem(
+                            val lit by androidx.compose.animation.animateColorAsState(
+                                if (flashId == m.id) MaterialTheme.colorScheme.primary.copy(alpha = 0.18f) else androidx.compose.ui.graphics.Color.Transparent,
+                                androidx.compose.animation.core.tween(400), label = "found")
+                            Column((if (live) Modifier.animateItem(
                                 fadeInSpec = androidx.compose.animation.core.tween(140),
                                 placementSpec = androidx.compose.animation.core.tween(190),
                                 fadeOutSpec = null,
-                            ) else Modifier) {
+                            ) else Modifier).background(lit, RoundedCornerShape(12.dp))) {
                                 val timeLine = needsTimeLine(prev, m)
                                 if (timeLine) ChatTimeLine(m.createdAt)
                                 val mine = m.senderId == me.id
@@ -1281,6 +1289,30 @@ fun ChatScreen(
                 }
             }
         }
+        if (searchOpen) ChatSearchSheet(
+            chatId, clearedId, nameOf = { id -> nameOf(id) },
+            onDismiss = { searchOpen = false },
+            onPick = { id ->
+                searchOpen = false
+                scope.launch {
+                    val oldest = messages.firstOrNull { it.id > 0 }?.id
+                    if (oldest != null && id < oldest) {
+                        val r = attempt { Repo.messagesBetween(chatId, id, oldest, 2000) }
+                        val got = r.getOrNull()
+                        if (got == null) { AppState.toast(r.exceptionOrNull()?.let { Errors.message(it) } ?: "Couldn't open it"); return@launch }
+                        if (got.size >= 2000) { AppState.toast("That message is too far back to open here."); return@launch }
+                        merge(got)
+                    }
+                    kotlinx.coroutines.delay(60)   // let the list draw the loaded messages
+                    val at = shown.indexOfFirst { it.id == id }
+                    if (at < 0) { AppState.toast("That message is no longer here."); return@launch }
+                    flashId = id
+                    listState.animateScrollToItem((shown.lastIndex - at) + (if (typers.isNotEmpty()) 1 else 0))
+                    kotlinx.coroutines.delay(2000)
+                    if (flashId == id) flashId = null
+                }
+            },
+        )
         menuFor?.let { m ->
             MessageSheet(
                 m, mine = m.senderId == me.id,
@@ -1791,3 +1823,45 @@ private fun QuickReactionButton(emoji: String, onSend: () -> Unit) {
 }
 
 internal fun Message.canBePinned() = id > 0 && kind != "system" && deletedAt == null && expiresAt == null
+
+/** "Search in this chat": type two letters or more, tap a result to jump to it. */
+@OptIn(ExperimentalMaterial3Api::class)
+@Composable
+private fun ChatSearchSheet(chatId: String, clearedId: Long, nameOf: (String) -> String?, onDismiss: () -> Unit, onPick: (Long) -> Unit) {
+    var q by remember { mutableStateOf("") }
+    var results by remember { mutableStateOf<List<Message>?>(null) }
+    LaunchedEffect(q) {
+        if (q.trim().length < 2) { results = null; return@LaunchedEffect }
+        kotlinx.coroutines.delay(300)
+        attempt { Repo.searchChat(chatId, q, clearedId) }
+            .onSuccess { list -> results = list.filter { com.porch.app.ui.components.sharedPostId(it.body) == null } }
+            .onFailure { AppState.toast(Errors.message(it)) }
+    }
+    androidx.compose.material3.ModalBottomSheet(onDismissRequest = onDismiss,
+        sheetState = androidx.compose.material3.rememberModalBottomSheetState(skipPartiallyExpanded = true)) {
+        Column(Modifier.padding(horizontal = Space.lg, vertical = Space.sm)) {
+            val focus = remember { androidx.compose.ui.focus.FocusRequester() }
+            LaunchedEffect(Unit) { runCatching { focus.requestFocus() } }
+            androidx.compose.material3.OutlinedTextField(q, { q = it.take(80) }, Modifier.fillMaxWidth().focusRequester(focus),
+                placeholder = { Text("Search in this chat") }, singleLine = true,
+                leadingIcon = { Icon(Icons.Filled.Search, null) }, shape = RoundedCornerShape(14.dp))
+            Box(Modifier.fillMaxWidth().heightIn(min = 80.dp, max = 420.dp)) {
+                val list = results
+                when {
+                    list == null -> {}
+                    list.isEmpty() -> Text("No messages with these words.", color = MaterialTheme.colorScheme.onSurfaceVariant,
+                        modifier = Modifier.padding(vertical = Space.lg))
+                    else -> LazyColumn {
+                        items(list, key = { it.id }) { m ->
+                            Column(Modifier.fillMaxWidth().clip(RoundedCornerShape(10.dp)).clickable { onPick(m.id) }.padding(vertical = 10.dp, horizontal = 4.dp)) {
+                                Text((m.senderId?.let(nameOf) ?: "Someone") + " · " + com.porch.app.ui.components.timeAgo(m.createdAt),
+                                    style = MaterialTheme.typography.labelMedium, color = MaterialTheme.colorScheme.onSurfaceVariant)
+                                Text(m.body, maxLines = 2, overflow = TextOverflow.Ellipsis, style = MaterialTheme.typography.bodyMedium)
+                            }
+                        }
+                    }
+                }
+            }
+        }
+    }
+}
