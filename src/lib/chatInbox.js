@@ -7,3 +7,20 @@ export function chatInboxRows(chats, inbox = 'main', filter = 'all') {
     && (filter !== 'unread' || Number(chat.unread) > 0)
     && (filter !== 'groups' || chat.kind === 'group'));
 }
+
+// Share an in-progress inbox read between the inbox and navigation badge.
+// A different viewer or realtime revision starts its own read; don't cache
+// settled results. An explicit refresh after a mutation starts a new read.
+export function shareInboxReads(fetchInbox) {
+  const pending = new Map();
+  return (accountId, profileId, revision, fresh = false) => {
+    const key = JSON.stringify([accountId, profileId, revision]);
+    const shared = pending.get(key);
+    if (shared && !fresh) return shared;
+    const request = Promise.resolve().then(fetchInbox).finally(() => {
+      if (pending.get(key) === request) pending.delete(key);
+    });
+    pending.set(key, request);
+    return request;
+  };
+}
