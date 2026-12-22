@@ -1,5 +1,7 @@
 package com.porch.app.ui.profile
 
+import androidx.compose.foundation.rememberScrollState
+import androidx.compose.foundation.verticalScroll
 import androidx.compose.foundation.clickable
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
@@ -65,11 +67,13 @@ fun GroupManageSheet(g: Community, myRole: String, onDismiss: () -> Unit, onChan
     val tabs = listOfNotNull("Requests", "Members", if (admin) "Details" else null)
     var tab by remember { mutableIntStateOf(0) }
     var requests by remember { mutableStateOf<List<GroupMember>?>(null) }
+    var answers by remember { mutableStateOf<Map<String, String>>(emptyMap()) }
     var members by remember { mutableStateOf<List<GroupMember>?>(null) }
     var removing by remember { mutableStateOf<GroupMember?>(null) }
     val scope = rememberCoroutineScope()
     suspend fun load() {
         requests = runCatching { Repo.groupMembers(g.id, "requested") }.getOrDefault(emptyList())
+        answers = runCatching { Repo.joinAnswers(g.id) }.getOrDefault(emptyMap())
         members = runCatching { Repo.groupMembers(g.id) }.getOrDefault(emptyList())
     }
     LaunchedEffect(g.id) { load() }
@@ -88,7 +92,8 @@ fun GroupManageSheet(g: Community, myRole: String, onDismiss: () -> Unit, onChan
             PillTabs(tabs, tab, { tab = it }, badges = listOf(requests?.size ?: 0))
             Box(Modifier.fillMaxWidth().heightIn(min = 160.dp, max = 480.dp)) {
                 when (tabs[tab]) {
-                    "Requests" -> PeopleList(requests, "No one is waiting to join.", onOpenProfile) { m ->
+                    "Requests" -> PeopleList(requests, "No one is waiting to join.", onOpenProfile,
+                        note = { m -> answers[m.profile!!.id]?.let { a -> if (g.joinQuestion.isNotBlank()) "“$a”" else a } }) { m ->
                         Button(onClick = { act { Repo.approveMember(g.id, m.profile!!.id, true) } }) { Text("Approve") }
                         Spacer(Modifier.width(6.dp))
                         OutlinedButton(onClick = { act { Repo.approveMember(g.id, m.profile!!.id, false) } }) { Text("Decline") }
@@ -110,9 +115,12 @@ fun GroupManageSheet(g: Community, myRole: String, onDismiss: () -> Unit, onChan
                         } else if (m.role != "member") Text(roleName(m.role), style = MaterialTheme.typography.labelLarge,
                             color = MaterialTheme.colorScheme.onSurfaceVariant, modifier = Modifier.padding(end = Space.sm))
                     }
-                    "Details" -> GroupDetails(g) { name, about, privacy ->
-                        act { Repo.updateCommunity(g.id, name, about, privacy, null) }
-                        AppState.toast("Saved")
+                    "Details" -> GroupDetails(g) { name, about, privacy, rules, question ->
+                        act {
+                            Repo.updateCommunity(g.id, name, about, privacy, null)
+                            if (rules != g.rules || question != g.joinQuestion) Repo.setGroupRules(g.id, rules, question)
+                            AppState.toast("Saved")
+                        }
                     }
                 }
             }
@@ -127,7 +135,7 @@ fun GroupManageSheet(g: Community, myRole: String, onDismiss: () -> Unit, onChan
 private fun roleName(r: String) = when (r) { "admin" -> "Admin"; "moderator" -> "Moderator"; else -> "Member" }
 
 @Composable
-private fun PeopleList(list: List<GroupMember>?, empty: String, onOpenProfile: (String) -> Unit, actions: @Composable (GroupMember) -> Unit) {
+private fun PeopleList(list: List<GroupMember>?, empty: String, onOpenProfile: (String) -> Unit, note: (GroupMember) -> String? = { null }, actions: @Composable (GroupMember) -> Unit) {
     when {
         list == null -> Loading(Modifier.fillMaxWidth().height(160.dp))
         list.isEmpty() -> Text(empty, color = MaterialTheme.colorScheme.onSurfaceVariant, modifier = Modifier.padding(Space.xl))
@@ -141,6 +149,7 @@ private fun PeopleList(list: List<GroupMember>?, empty: String, onOpenProfile: (
                         Column {
                             Text(p.displayName, fontWeight = FontWeight.SemiBold, maxLines = 1, overflow = TextOverflow.Ellipsis)
                             Text("@${p.username}", style = MaterialTheme.typography.bodySmall, color = MaterialTheme.colorScheme.onSurfaceVariant, maxLines = 1)
+                            note(m)?.let { Text(it, style = MaterialTheme.typography.bodySmall, modifier = Modifier.padding(top = 2.dp)) }
                         }
                     }
                     actions(m)
@@ -151,11 +160,13 @@ private fun PeopleList(list: List<GroupMember>?, empty: String, onOpenProfile: (
 }
 
 @Composable
-private fun GroupDetails(g: Community, onSave: (String, String, String) -> Unit) {
+private fun GroupDetails(g: Community, onSave: (String, String, String, String, String) -> Unit) {
     var name by remember { mutableStateOf(g.name) }
     var about by remember { mutableStateOf(g.description) }
     var privacy by remember { mutableStateOf(g.privacy) }
-    Column(Modifier.padding(horizontal = Space.lg), verticalArrangement = Arrangement.spacedBy(Space.md)) {
+    var rules by remember { mutableStateOf(g.rules) }
+    var question by remember { mutableStateOf(g.joinQuestion) }
+    Column(Modifier.padding(horizontal = Space.lg).verticalScroll(rememberScrollState()), verticalArrangement = Arrangement.spacedBy(Space.md)) {
         OutlinedTextField(name, { name = it.take(60) }, Modifier.fillMaxWidth(), label = { Text("Name") }, singleLine = true, shape = RoundedCornerShape(14.dp))
         OutlinedTextField(about, { about = it.take(500) }, Modifier.fillMaxWidth(), label = { Text("About") }, minLines = 3, shape = RoundedCornerShape(14.dp))
         Row(horizontalArrangement = Arrangement.spacedBy(Space.sm)) {
@@ -164,6 +175,13 @@ private fun GroupDetails(g: Community, onSave: (String, String, String) -> Unit)
         }
         Text(if (privacy == "public") "Anyone can see posts and join." else "Only members see posts. People ask to join and you approve them.",
             style = MaterialTheme.typography.bodySmall, color = MaterialTheme.colorScheme.onSurfaceVariant)
-        Button(onClick = { onSave(name.trim(), about.trim(), privacy) }, enabled = name.isNotBlank(), modifier = Modifier.fillMaxWidth()) { Text("Save") }
+        OutlinedTextField(rules, { rules = it.take(2000) }, Modifier.fillMaxWidth(), label = { Text("Group rules") },
+            placeholder = { Text("One rule per line, e.g. Be kind. No selling.") }, minLines = 3, shape = RoundedCornerShape(14.dp),
+            supportingText = { Text("Shown on the group's page and to people joining.") })
+        if (privacy == "private") OutlinedTextField(question, { question = it.take(200) }, Modifier.fillMaxWidth(), label = { Text("Question for people asking to join") },
+            placeholder = { Text("e.g. Which batch are you from?") }, shape = RoundedCornerShape(14.dp),
+            supportingText = { Text("Only you and the group's moderators see the answers.") })
+        Button(onClick = { onSave(name.trim(), about.trim(), privacy, rules.trim(), if (privacy == "private") question.trim() else g.joinQuestion) },
+            enabled = name.isNotBlank(), modifier = Modifier.fillMaxWidth()) { Text("Save") }
     }
 }

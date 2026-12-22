@@ -1,0 +1,22 @@
+<svg xmlns="http://www.w3.org/2000/svg" xmlns:xlink="http://www.w3.org/1999/xlink" viewBox="-16 -16 544 544" width="512" height="512">
+<defs><g id="art">
+  
+  <ellipse cx="256" cy="380" rx="130" ry="96" fill="#F59E42" stroke="#3B2416" stroke-width="8"/>
+  <ellipse cx="256" cy="400" rx="78" ry="62" fill="#FFE3C2"/>
+  <path d="M150,148 L128,46 L222,112 Z" fill="#F59E42" stroke="#3B2416" stroke-width="8" stroke-linejoin="round"/>
+  <path d="M362,148 L384,46 L290,112 Z" fill="#F59E42" stroke="#3B2416" stroke-width="8" stroke-linejoin="round"/>
+  <path d="M154,128 L142,74 L196,112 Z" fill="#F7A6B4"/><path d="M358,128 L370,74 L316,112 Z" fill="#F7A6B4"/>
+  <ellipse cx="256" cy="228" rx="152" ry="124" fill="#F59E42" stroke="#3B2416" stroke-width="8"/>
+  <path d="M236,112 q20,26 40,0" fill="none" stroke="#D9772A" stroke-width="9" stroke-linecap="round"/>
+  <path d="M212,118 q-4,24 6,40" fill="none" stroke="#D9772A" stroke-width="9" stroke-linecap="round"/>
+  <path d="M300,118 q4,24 -6,40" fill="none" stroke="#D9772A" stroke-width="9" stroke-linecap="round"/>
+  <ellipse cx="170" cy="262" rx="28" ry="17" fill="#F7A6B4" opacity=".8"/><ellipse cx="342" cy="262" rx="28" ry="17" fill="#F7A6B4" opacity=".8"/>
+  <path d="M246,244 h20 l-10,12 Z" fill="#E35D6A" stroke="#3B2416" stroke-width="4" stroke-linejoin="round"/>
+  <path d="M178,215 Q198,231 218,215" fill="none" stroke="#1d1d1d" stroke-width="9" stroke-linecap="round"/><path d="M294,215 Q314,231 334,215" fill="none" stroke="#1d1d1d" stroke-width="9" stroke-linecap="round"/>
+  <path d="M244,266 q12,10 24,0" fill="none" stroke="#3B2416" stroke-width="8" stroke-linecap="round"/>
+  <path d="M104,240 l-56,-10 M104,258 l-58,8 M408,240 l56,-10 M408,258 l58,8" stroke="#3B2416" stroke-width="6" stroke-linecap="round"/>
+  <text x="380" y="110" font-family="DejaVu Sans, sans-serif" font-weight="800" font-size="56" fill="#6C8CFF" stroke="#3B2416" stroke-width="3">z</text><text x="420" y="70" font-family="DejaVu Sans, sans-serif" font-weight="800" font-size="40" fill="#6C8CFF" stroke="#3B2416" stroke-width="3">z</text><text x="450" y="40" font-family="DejaVu Sans, sans-serif" font-weight="800" font-size="28" fill="#6C8CFF" stroke="#3B2416" stroke-width="2">z</text></g>
+<filter id="edge" x="-10%" y="-10%" width="120%" height="120%"><feMorphology in="SourceAlpha" operator="dilate" radius="10" result="d"/><feFlood flood-color="#fff"/><feComposite in2="d" operator="in" result="w"/>
+<feMorphology in="SourceAlpha" operator="dilate" radius="12" result="d2"/><feGaussianBlur in="d2" stdDeviation="4" result="b"/><feFlood flood-color="#000" flood-opacity=".18"/><feComposite in2="b" operator="in" result="s"/>
+<feMerge><feMergeNode in="s"/><feMergeNode in="w"/></feMerge></filter></defs>
+<use href="#art" filter="url(#edge)"/><use href="#art"/></svg>

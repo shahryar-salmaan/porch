@@ -1,5 +1,8 @@
 package com.porch.app.ui.chats
 
+import androidx.compose.material.icons.outlined.Info
+import androidx.compose.ui.layout.positionInWindow
+import androidx.compose.ui.layout.onGloballyPositioned
 import androidx.compose.material.icons.filled.KeyboardArrowDown
 import androidx.compose.runtime.derivedStateOf
 import androidx.compose.runtime.CompositionLocalProvider
@@ -16,7 +19,6 @@ import androidx.compose.ui.focus.focusRequester
 import androidx.compose.ui.semantics.contentDescription
 import androidx.compose.ui.semantics.semantics
 import com.porch.app.ui.components.MAX_PHOTOS
-import com.porch.app.ui.components.SelectedPhotos
 import com.porch.app.ui.components.readChatPhoto
 import com.porch.app.ui.components.shimmer
 import androidx.compose.ui.platform.LocalHapticFeedback
@@ -627,7 +629,7 @@ fun ChatScreen(
     var reactorsFor by remember { mutableStateOf<Long?>(null) }
     var deleting by remember { mutableStateOf<Message?>(null) }
     var reporting by remember { mutableStateOf<Message?>(null) }
-    var topMenu by remember { mutableStateOf(false) }
+    var infoOpen by remember(chatId) { mutableStateOf(false) }
     var renaming by remember { mutableStateOf(false) }
     var showMembers by remember { mutableStateOf(false) }
     var leaving by remember { mutableStateOf(false) }
@@ -749,6 +751,12 @@ fun ChatScreen(
         }
     }
     val messageById by remember(messages) { derivedStateOf { messages.associateBy { it.id } } }
+    // Replies to messages older than what's loaded: fetch those few so the quote still shows.
+    val extraQuotes = remember(chatId) { androidx.compose.runtime.mutableStateMapOf<Long, Message>() }
+    LaunchedEffect(chatId, messages) {
+        val missing = messages.mapNotNull { it.replyTo }.filter { it > 0 && it !in messageById && it !in extraQuotes }.distinct().take(50)
+        if (missing.isNotEmpty()) runCatching { Repo.messagesByIds(chatId, missing) }.onSuccess { got -> got.forEach { extraQuotes[it.id] = it } }
+    }
     val avatarUrl = if (kind == "group") info?.avatarUrl ?: preview?.avatarUrl else other?.profile?.avatarUrl ?: preview?.avatarUrl
     val username = other?.profile?.username ?: preview?.username
     val verified = if (kind == "group") null else other?.profile?.verified ?: preview?.verified
@@ -982,13 +990,23 @@ fun ChatScreen(
     DisposableEffect(chatId, lifecycle) {
         val obs = LifecycleEventObserver { _, e ->
             when (e) {
-                Lifecycle.Event.ON_RESUME -> { resumes++; Notifier.visibleChatId = chatId; if (!inBubble) Notifier.clearChat(context, chatId) }
-                Lifecycle.Event.ON_PAUSE -> if (Notifier.visibleChatId == chatId) Notifier.visibleChatId = null
+                Lifecycle.Event.ON_RESUME -> {
+                    resumes++; Notifier.visibleChatId = chatId; if (!inBubble) Notifier.clearChat(context, chatId)
+                    if (!inBubble) com.porch.app.notify.ChatHeads.setInAppChat(chatId)
+                }
+                Lifecycle.Event.ON_PAUSE -> {
+                    if (Notifier.visibleChatId == chatId) Notifier.visibleChatId = null
+                    // leaving Porch (or a head's window on top): the heads come back
+                    if (!inBubble && com.porch.app.notify.ChatHeads.inAppChat == chatId) com.porch.app.notify.ChatHeads.setInAppChat(null)
+                }
                 else -> Unit
             }
         }
         lifecycle.addObserver(obs)
-        onDispose { lifecycle.removeObserver(obs); if (Notifier.visibleChatId == chatId) Notifier.visibleChatId = null }
+        onDispose {
+            lifecycle.removeObserver(obs); if (Notifier.visibleChatId == chatId) Notifier.visibleChatId = null
+            if (!inBubble && com.porch.app.notify.ChatHeads.inAppChat == chatId) com.porch.app.notify.ChatHeads.setInAppChat(null)
+        }
     }
 
     // Your message goes into the phone's outbox at once: it is sent straight away, or,
@@ -1071,6 +1089,28 @@ fun ChatScreen(
     DisposableEffect(chatId) { onDispose { if (editing == null) Drafts.set(context, me.id, chatId, text.text) } }
     LaunchedEffect(shown.lastOrNull()?.id) { shown.lastOrNull()?.senderId?.let { typingState.who.remove(it) } }
 
+    /** Brings a message into view and lights it up (search results, and tapping a reply's quote). */
+    fun jumpTo(id: Long) {
+        if (id <= clearedId) { AppState.toast("That message was cleared from this chat."); return }
+        scope.launch {
+            val oldest = messages.firstOrNull { it.id > 0 }?.id
+            if (oldest != null && id < oldest) {
+                val r = attempt { Repo.messagesBetween(chatId, id, oldest, 2000) }
+                val got = r.getOrNull()
+                if (got == null) { AppState.toast(r.exceptionOrNull()?.let { Errors.message(it) } ?: "Couldn't open it"); return@launch }
+                if (got.size >= 2000) { AppState.toast("That message is too far back to open here."); return@launch }
+                merge(got)
+            }
+            kotlinx.coroutines.delay(60)   // let the list draw the loaded messages
+            val at = shown.indexOfFirst { it.id == id }
+            if (at < 0) { AppState.toast("That message is no longer here."); return@launch }
+            flashId = id
+            listState.animateScrollToItem((shown.lastIndex - at) + (if (typers.isNotEmpty()) 1 else 0))
+            kotlinx.coroutines.delay(2000)
+            if (flashId == id) flashId = null
+        }
+    }
+
     val nearEnd by remember {
         derivedStateOf {
             listState.firstVisibleItemIndex <= 1
@@ -1091,6 +1131,7 @@ fun ChatScreen(
         }
     }
 
+    Box(Modifier.fillMaxSize()) {
     Scaffold(
         topBar = {
             Column {
@@ -1100,7 +1141,7 @@ fun ChatScreen(
                 navigationIcon = { if (!inBubble) BackButton(onBack) },
                 title = {
                     Row(verticalAlignment = Alignment.CenterVertically,
-                        modifier = Modifier.clickable(enabled = kind != "group" && username != null) { username?.let(onOpenProfile) }) {
+                        modifier = Modifier.clickable(enabled = info != null) { infoOpen = true }) {
                         val active by AppState.activeNow.collectAsState()
                         val otherState = if (kind != "group") active[other?.profileId] else null
                         Box {
@@ -1135,53 +1176,8 @@ fun ChatScreen(
                     if (info != null) IconButton(onClick = { searchOpen = true }, modifier = Modifier.size(48.dp)) {
                         Icon(Icons.Filled.Search, "Search in this chat", tint = MaterialTheme.colorScheme.onSurfaceVariant)
                     }
-                    if (info != null) Box {
-                        IconButton(onClick = { topMenu = true }, modifier = Modifier.size(48.dp)) {
-                            Icon(Icons.Filled.MoreVert, "Chat options", tint = MaterialTheme.colorScheme.onSurfaceVariant)
-                        }
-                        DropdownMenu(topMenu, { topMenu = false }) {
-                            if (isMuted(mine?.mutedUntil)) DropdownMenuItem(text = { Text("Unmute") }, onClick = {
-                                topMenu = false
-                                scope.launch { attempt { Repo.unmuteChat(chatId, me.id) }.onSuccess { members = Repo.chatMembers(chatId) } }
-                            }) else DropdownMenuItem(text = { Text("Mute") }, onClick = { topMenu = false; muteDialog = true })
-                            if (onOpenApp != null) DropdownMenuItem(text = { Text("Open Porch") }, onClick = {
-                                topMenu = false
-                                onOpenApp()
-                            })
-                            if (members.isNotEmpty() && members.all { it.requestState == "open" }) chatIgnored?.let { ignored ->
-                                DropdownMenuItem(text = { Text(if (ignored) "Move to inbox" else "Ignore chat") }, onClick = {
-                                    topMenu = false
-                                    scope.launch {
-                                        attempt { Repo.setChatIgnored(chatId, !ignored) }.onSuccess {
-                                            chatIgnored = !ignored
-                                            AppState.bumpChats()
-                                            AppState.refreshChatUnread()
-                                            if (!ignored) onBack()
-                                        }.onFailure { AppState.toast(Errors.message(it)) }
-                                    }
-                                })
-                            }
-                            if (info?.disappearingSeconds != null && members.isNotEmpty() &&
-                                members.all { it.requestState == "open" } && (kind != "group" || amAdmin)
-                            ) DropdownMenuItem(text = { Text("Disappearing messages") }, onClick = {
-                                topMenu = false
-                                showTimer = true
-                            })
-                            DropdownMenuItem(text = { Text("Customize chat") }, onClick = { topMenu = false; customize = true })
-                            DropdownMenuItem(text = { Text("Delete conversation") }, onClick = { topMenu = false; deleteChat = true })
-                            if (info?.kind == "group") {
-                                DropdownMenuItem(text = { Text("Members") }, onClick = { topMenu = false; showMembers = true })
-                                if (amAdmin) DropdownMenuItem(text = { Text("Rename group") }, onClick = { topMenu = false; renaming = true })
-                                if (amAdmin) DropdownMenuItem(text = { Text(if (info?.avatarUrl != null) "Change group photo" else "Add group photo") }, onClick = {
-                                    topMenu = false
-                                    pickGroupPhoto.launch(PickVisualMediaRequest(ActivityResultContracts.PickVisualMedia.ImageOnly))
-                                })
-                                if (amAdmin && info?.avatarUrl != null) DropdownMenuItem(text = { Text("Remove group photo") }, onClick = { topMenu = false; setGroupPhoto(null) })
-                                DropdownMenuItem(text = { Text("Leave group") }, onClick = { topMenu = false; leaving = true })
-                            } else if (other?.profile != null) {
-                                DropdownMenuItem(text = { Text("View profile") }, onClick = { topMenu = false; onOpenProfile(other.profile.username) })
-                            }
-                        }
+                    if (info != null) IconButton(onClick = { infoOpen = true }, modifier = Modifier.size(48.dp)) {
+                        Icon(Icons.Outlined.Info, "Chat info", tint = MaterialTheme.colorScheme.onSurfaceVariant)
                     }
                 },
             )
@@ -1272,8 +1268,9 @@ fun ChatScreen(
                                         // the person's initials when they have no photo (never "?")
                                         avatarName = nameOf(m.senderId) ?: sender?.displayName ?: title,
                                         showAvatar = !mine,
-                                        quoted = m.replyTo?.let { messageById[it] },
-                                        quotedName = m.replyTo?.let { messageById[it] }?.let { q ->
+                                        quoted = m.replyTo?.let { messageById[it] ?: extraQuotes[it] }?.takeIf { it.id > clearedId && !it.isExpired() },
+                                        onOpenQuote = m.replyTo?.let { q -> { jumpTo(q) } },
+                                        quotedName = m.replyTo?.let { messageById[it] ?: extraQuotes[it] }?.let { q ->
                                             if (q.senderId == me.id) "yourself".takeIf { mine } ?: "you" else nameOf(q.senderId)
                                         },
                                         reactions = reacts[m.id].orEmpty(),
@@ -1368,7 +1365,11 @@ fun ChatScreen(
                         }
                     }
                     if (photos.isNotEmpty()) {
-                        SelectedPhotos(photos, { photos = photos - it }, Modifier.padding(horizontal = Space.md))
+                        ChatPhotoTray(
+                            photos, onRemove = { photos = photos - it }, onClear = { photos = emptyList() },
+                            onAddMore = { pick.launch(PickVisualMediaRequest(ActivityResultContracts.PickVisualMedia.ImageOnly)) },
+                            onCamera = { takePhoto() },
+                        )
                     }
                     if (recording) Row(Modifier.fillMaxWidth().padding(horizontal = Space.xs, vertical = Space.xs), verticalAlignment = Alignment.CenterVertically) {
                         ChatChromeIcon(Icons.Outlined.Delete, "Cancel recording") { recorder.stop(false); recording = false }
@@ -1460,26 +1461,7 @@ fun ChatScreen(
         if (searchOpen) ChatSearchSheet(
             chatId, clearedId, nameOf = { id -> nameOf(id) },
             onDismiss = { searchOpen = false },
-            onPick = { id ->
-                searchOpen = false
-                scope.launch {
-                    val oldest = messages.firstOrNull { it.id > 0 }?.id
-                    if (oldest != null && id < oldest) {
-                        val r = attempt { Repo.messagesBetween(chatId, id, oldest, 2000) }
-                        val got = r.getOrNull()
-                        if (got == null) { AppState.toast(r.exceptionOrNull()?.let { Errors.message(it) } ?: "Couldn't open it"); return@launch }
-                        if (got.size >= 2000) { AppState.toast("That message is too far back to open here."); return@launch }
-                        merge(got)
-                    }
-                    kotlinx.coroutines.delay(60)   // let the list draw the loaded messages
-                    val at = shown.indexOfFirst { it.id == id }
-                    if (at < 0) { AppState.toast("That message is no longer here."); return@launch }
-                    flashId = id
-                    listState.animateScrollToItem((shown.lastIndex - at) + (if (typers.isNotEmpty()) 1 else 0))
-                    kotlinx.coroutines.delay(2000)
-                    if (flashId == id) flashId = null
-                }
-            },
+            onPick = { id -> searchOpen = false; jumpTo(id) },
         )
         menuFor?.let { m ->
             MessageSheet(
@@ -1516,6 +1498,51 @@ fun ChatScreen(
             )
         }
         }
+    }
+    if (infoOpen && info != null) {
+        val canChangeTimer = info?.disappearingSeconds != null && members.isNotEmpty() &&
+            members.all { it.requestState == "open" } && (kind != "group" || amAdmin)
+        ChatInfoScreen(
+            chatId = chatId, clearedId = clearedId, meId = me.id, title = title,
+            subtitle = if (kind == "group") "${members.size} members" else username?.let { "@$it" },
+            avatarUrl = avatarUrl, isGroup = kind == "group", members = members,
+            other = if (kind == "group") null else other, pinned = pinned,
+            muted = isMuted(mine?.mutedUntil), ignored = chatIgnored,
+            timerLabel = chatTimerLabels[info?.disappearingSeconds ?: 0] ?: "On",
+            actions = ChatInfoActions(
+                onProfile = if (kind != "group") username?.let { u -> { onOpenProfile(u) } } else null,
+                onSearch = { infoOpen = false; searchOpen = true },
+                onCustomize = { customize = true },
+                onNicknames = { nicknames = true },
+                onMute = { muteDialog = true },
+                onUnmute = { scope.launch { attempt { Repo.unmuteChat(chatId, me.id) }.onSuccess { members = Repo.chatMembers(chatId) } } },
+                onMembers = if (kind == "group") ({ showMembers = true }) else null,
+                onOpenMember = { u -> infoOpen = false; onOpenProfile(u) },
+                onPinned = if (pinned != null) ({ infoOpen = false; pinOpen = true }) else null,
+                onJump = { id -> infoOpen = false; jumpTo(id) },
+                onIgnore = if (members.isNotEmpty() && members.all { it.requestState == "open" }) ({
+                    val ignored = chatIgnored == true
+                    scope.launch {
+                        attempt { Repo.setChatIgnored(chatId, !ignored) }.onSuccess {
+                            chatIgnored = !ignored
+                            AppState.bumpChats()
+                            AppState.refreshChatUnread()
+                            if (!ignored) onBack()
+                        }.onFailure { AppState.toast(Errors.message(it)) }
+                    }
+                    Unit
+                }) else null,
+                onTimer = if (canChangeTimer) ({ showTimer = true }) else null,
+                onRename = if (kind == "group" && amAdmin) ({ renaming = true }) else null,
+                onGroupPhoto = if (kind == "group" && amAdmin) ({ pickGroupPhoto.launch(PickVisualMediaRequest(ActivityResultContracts.PickVisualMedia.ImageOnly)) }) else null,
+                onRemoveGroupPhoto = if (kind == "group" && amAdmin && info?.avatarUrl != null) ({ setGroupPhoto(null) }) else null,
+                onOpenApp = onOpenApp,
+                onDelete = { deleteChat = true },
+                onLeave = if (kind == "group") ({ leaving = true }) else null,
+            ),
+            onClose = { infoOpen = false },
+        )
+    }
     }
 
     val scopeInfo = info

@@ -1,3 +1,4 @@
+import { STICKER_PACKS, porchStickerUrl, stickerAsset } from '../lib/stickers';
 import { usePin } from '../lib/pins.js';
 import { PhotoCrop } from './PhotoCrop.jsx';
 import { parseNoteReply } from '../lib/notes.js';
@@ -274,6 +275,7 @@ function NewGroup({ onDone }) {
   const [name, setName] = useState('');
   const [members, setMembers] = useState([]);
   const [busy, setBusy] = useState(false);
+  const [stickers, setStickers] = useState(false);
 
   const toggle = (p) =>
     setMembers((m) => (m.some((x) => x.id === p.id) ? m.filter((x) => x.id !== p.id) : [...m, p]));
@@ -346,6 +348,14 @@ export function ChatView({ chatId }) {
     [members, formerMembers],
   );
   const byId = useMemo(() => Object.fromEntries(messages.map((m) => [m.id, m])), [messages]);
+  // Replies to messages older than what's loaded: fetch those few so the quote still shows.
+  const [extraQuotes, setExtraQuotes] = useState({});
+  useEffect(() => {
+    const missing = [...new Set(messages.map((m) => m.reply_to).filter((id) => id > 0 && !byId[id] && !extraQuotes[id]))].slice(0, 50);
+    if (!missing.length) return;
+    supabase.from('messages').select('*').eq('chat_id', chatId).in('id', missing)
+      .then(({ data }) => { if (data?.length) setExtraQuotes((x) => ({ ...x, ...Object.fromEntries(data.map((m) => [m.id, m])) })); });
+  }, [messages, byId, chatId]); // eslint-disable-line react-hooks/exhaustive-deps
   const mine = memberById[me.id];
   const pin = usePin('message', chatId, me.id);
   const pinned = byId[pin.id] || pin.message;
@@ -688,7 +698,8 @@ export function ChatView({ chatId }) {
         const audio_url = await uploadVoice(me.id, o.voice.blob, chatId);
         row = { chat_id: chatId, sender_id: me.id, body: '', audio_url, audio_ms: Math.round(o.voice.ms), reply_to: o.reply_to };
       } else {
-        const image_url = o.file ? await uploadPhoto(me.id, o.file, undefined, { chatId }) : null;
+        const image_url = o.sticker ? await porchStickerUrl(me.id, o.sticker)
+          : o.file ? await uploadPhoto(me.id, o.file, undefined, { chatId }) : null;
         row = { chat_id: chatId, sender_id: me.id, body: o.body, image_url, reply_to: o.reply_to };
       }
       row.client_id = o.clientId;
@@ -715,8 +726,8 @@ export function ChatView({ chatId }) {
     }
   }
 
-  async function send({ body, file, voice }) {
-    if (chat?.disappearing_seconds && (file || voice)) return toast(t('disappearingTextOnly'));
+  async function send({ body, file, voice, sticker }) {
+    if (chat?.disappearing_seconds && (file || voice || sticker)) return toast(t('disappearingTextOnly'));
     if (editing) {
       // change it on screen at once; put it back if saving fails
       const before = editing;
@@ -731,8 +742,8 @@ export function ChatView({ chatId }) {
     }
     const o = {
       clientId: crypto.randomUUID(),
-      id: `tmp${Date.now()}${Math.random().toString(36).slice(2, 6)}`, body: body || '', file, voice,
-      preview: file ? URL.createObjectURL(file) : null, reply_to: replyTo?.id || null, created_at: new Date().toISOString(),
+      id: `tmp${Date.now()}${Math.random().toString(36).slice(2, 6)}`, body: body || '', file, voice, sticker,
+      preview: file ? URL.createObjectURL(file) : sticker ? stickerAsset(sticker) : null, reply_to: replyTo?.id || null, created_at: new Date().toISOString(),
     };
     setReplyTo(null);
     goBottom();
@@ -826,7 +837,7 @@ export function ChatView({ chatId }) {
       </div>
 
       {searching && <ChatSearch chatId={chatId} clearedId={mine?.cleared_id || 0} members={memberById} onPick={jumpTo} onClose={() => setSearching(false)} />}
-      {showInfo && <ChatInfo chat={chat} members={members} onChanged={loadMembers} onStyle={(c) => setChat((old) => ({ ...old, ...c }))} onClose={() => setShowInfo(false)} />}
+      {showInfo && <ChatInfo chat={chat} members={members} clearedId={mine?.cleared_id || 0} onJump={jumpTo} onChanged={loadMembers} onStyle={(c) => setChat((old) => ({ ...old, ...c }))} onClose={() => setShowInfo(false)} />}
 
       {mine && pinned && pinned.id > (mine.cleared_id || 0) && !pinned.deleted_at && !pinned.expires_at && (
         <details key={pinned.id} style={{ padding: '8px 16px', maxHeight: '36%', overflowY: 'auto', flexShrink: 0 }}>
@@ -871,8 +882,12 @@ export function ChatView({ chatId }) {
                 sender={sender}
                 showSender={chat.kind === 'group' && !fromMe && prev?.sender_id !== m.sender_id}
                 showAvatar={!fromMe && lastOfRun}
-                replied={m.reply_to && !messageExpired(byId[m.reply_to]) ? byId[m.reply_to] : null}
-                repliedSender={m.reply_to ? memberById[byId[m.reply_to]?.sender_id]?.profile : null}
+                replied={(() => {
+                  const q = m.reply_to && (byId[m.reply_to] || extraQuotes[m.reply_to]);
+                  return q && !messageExpired(q) && q.id > (mine?.cleared_id || 0) ? q : null;
+                })()}
+                repliedSender={m.reply_to ? memberById[(byId[m.reply_to] || extraQuotes[m.reply_to])?.sender_id]?.profile : null}
+                onJump={m.reply_to && m.reply_to > (mine?.cleared_id || 0) ? () => jumpTo(m.reply_to) : null}
                 members={memberById}
                 onAction={act}
                 reacts={reactions[m.id]}
@@ -984,6 +999,12 @@ function chatTimeLabel(iso, t) {
   return d.toLocaleDateString([], { day: 'numeric', month: 'short', year: d.getFullYear() === today.getFullYear() ? undefined : 'numeric' }) + ` ${time}`;
 }
 
+// A small picture of a quoted photo.
+function QuoteThumb({ ref_ }) {
+  const url = useAttachment(ref_);
+  return <span className="quote-thumb">{url && <img src={url} alt="" loading="lazy" />}</span>;
+}
+
 // Only the reference is persisted. Refresh short-lived links while the message is mounted.
 function useAttachment(ref) {
   const [link, setLink] = useState(null);
@@ -1003,7 +1024,7 @@ function useAttachment(ref) {
   return privateFile ? (link?.ref === ref ? link.url : null) : ref;
 }
 
-function Message({ m: msg, flash = false, canPin, pinned, fromMe, sender, showSender, showAvatar, first, last, replied, repliedSender, members, onAction, reacts, meId, onReact, onRetry, onDiscard }) {
+function Message({ m: msg, onJump = null, flash = false, canPin, pinned, fromMe, sender, showSender, showAvatar, first, last, replied, repliedSender, members, onAction, reacts, meId, onReact, onRetry, onDiscard }) {
   const t = useT();
   const reactSet = useReactionSet(meId);
   // Press and hold (or right-click, or the 😊 on a computer): reactions and actions float over
@@ -1110,7 +1131,7 @@ function Message({ m: msg, flash = false, canPin, pinned, fromMe, sender, showSe
         <div className="msg-bubble-anchor">
         <div
           ref={bubbleRef}
-          className={`bubble ${deleted ? 'deleted' : ''} ${!deleted && !replied && !m.image_url && bigEmoji(m.body) ? `emoji-only e${bigEmoji(m.body)}` : ''} ${!m.body && m.image_url && !replied ? 'photo-only' : ''} ${!m.body && isSticker(m.image_url) && !m.additional_image_urls?.length ? 'sticker-only' : ''} ${!deleted && !replied && sharedPostId(m.body) ? 'post-only' : ''}`}
+          className={`bubble ${deleted ? 'deleted' : ''} ${!deleted && !replied && !m.image_url && bigEmoji(m.body) ? `emoji-only e${bigEmoji(m.body)}` : ''} ${!m.body && m.image_url && !replied ? 'photo-only' : ''} ${!deleted && m.body && m.image_url && !replied && !m.audio_url && !sharedPostId(m.body) ? 'photo-caption' : ''} ${!m.body && isSticker(m.image_url) && !m.additional_image_urls?.length ? 'sticker-only' : ''} ${!deleted && !replied && sharedPostId(m.body) ? 'post-only' : ''}`}
           title={new Date(m.created_at).toLocaleString([], { weekday: 'short', hour: 'numeric', minute: '2-digit' })}
           onPointerDown={onPointerDown}
           onPointerMove={onPointerMove}
@@ -1131,10 +1152,15 @@ function Message({ m: msg, flash = false, canPin, pinned, fromMe, sender, showSe
           onDoubleClick={(e) => { if (!usable) return; e.preventDefault(); setShowTime(false); onReact(reactSet[0].kind); }}
         >
           {replied && (
-            <div className="quote">
-              <strong>{repliedSender?.display_name || ''}</strong>
-              <span>{replied.deleted_at ? t('messageDeleted') : sharedPostId(replied.body) ? t('sharedAPost') : replied.body || (replied.audio_url ? t('voiceMessage') : t('photo'))}</span>
-            </div>
+            // tap to go to the message it answers, like WhatsApp
+            <button type="button" className="quote quote-btn" disabled={!onJump || Boolean(replied.deleted_at)} aria-label={t('goToOriginal')}
+              onClick={(e) => { e.stopPropagation(); onJump?.(); }}>
+              {replied.image_url && !replied.deleted_at && <QuoteThumb ref_={replied.image_url} />}
+              <span className="quote-text">
+                <strong>{repliedSender?.display_name || ''}</strong>
+                <span>{replied.deleted_at ? t('messageDeleted') : sharedPostId(replied.body) ? t('sharedAPost') : replied.body || (replied.audio_url ? t('voiceMessage') : (replied.additional_image_urls?.length ? t('nPhotos', { n: replied.additional_image_urls.length + 1 }) : t('photo')))}</span>
+              </span>
+            </button>
           )}
           {m.reply_to && !replied && <div className="quote">{t('earlierMessage')}</div>}
           {deleted ? (
@@ -1486,6 +1512,30 @@ function ChatSkeleton({ label }) {
   );
 }
 
+// Porch's sticker packs, one tab each; tap to send.
+function StickerPanel({ onPick }) {
+  const t = useT();
+  const [pack, setPack] = useState(0);
+  return (
+    <div className="sticker-panel" role="dialog" aria-label={t('stickers')}>
+      <div className="sticker-tabs">
+        {STICKER_PACKS.map(([name], i) => (
+          <button key={name} type="button" className={i === pack ? 'on' : ''} onClick={() => setPack(i)}>
+            <img src={stickerAsset(STICKER_PACKS[i][1][0])} alt="" /> {name}
+          </button>
+        ))}
+      </div>
+      <div className="sticker-grid">
+        {STICKER_PACKS[pack][1].map((n) => (
+          <button key={n} type="button" onClick={() => onPick(n)} aria-label={n.split('-')[1]}>
+            <img src={stickerAsset(n)} alt="" loading="lazy" />
+          </button>
+        ))}
+      </div>
+    </div>
+  );
+}
+
 function Composer({ members, replyTo, replySender, editing, onCancel, onTyping, onSend, quick, textOnly, allowEveryone }) {
   const t = useT();
   const [text, setText] = useState(editing?.body || '');
@@ -1578,6 +1628,8 @@ function Composer({ members, replyTo, replySender, editing, onCancel, onTyping, 
           </button>
         </div>
       ) : (
+        <>
+        {stickers && <StickerPanel onPick={(name) => { setStickers(false); onSend({ sticker: name }); }} />}
         <div className="row composer-row">
           {!editing && !textOnly && (
             <>
@@ -1589,6 +1641,10 @@ function Composer({ members, replyTo, replySender, editing, onCancel, onTyping, 
                 <Icon name="gif" size={22} />
                 <input type="file" accept="image/gif" hidden onChange={(e) => setFile(e.target.files?.[0] || null)} />
               </label>
+              <button type="button" className={`icon-btn accent ${stickers ? 'on' : ''}`} title={t('stickers')} aria-label={t('stickers')}
+                aria-expanded={stickers} onClick={() => setStickers((v) => !v)}>
+                <Icon name="smile" size={22} />
+              </button>
             </>
           )}
           <textarea
@@ -1625,6 +1681,7 @@ function Composer({ members, replyTo, replySender, editing, onCancel, onTyping, 
             </button>
           )}
         </div>
+        </>
       )}
     </form>
   );
@@ -1681,7 +1738,39 @@ function ChatCustomize({ chat, onStyle }) {
 
 // ---------------------------------------------------------------- chat info
 
-function ChatInfo({ chat, members, onChanged, onStyle, onClose }) {
+// The photos sent in this chat, newest first; tap one to go to its message.
+function ChatPhotos({ chatId, clearedId, onJump }) {
+  const t = useT();
+  const [list, setList] = useState(null);
+  const [all, setAll] = useState(false);
+  useEffect(() => {
+    supabase.from('messages').select('id, image_url, additional_image_urls').eq('chat_id', chatId).gt('id', clearedId)
+      .not('image_url', 'is', null).is('deleted_at', null).order('id', { ascending: false }).limit(all ? 90 : 9)
+      .then(({ data }) => setList(data || []));
+  }, [chatId, clearedId, all]);
+  if (!list?.length) return null;
+  return (
+    <div className="chat-photos">
+      <h4>{t('chatPhotos')}</h4>
+      <div className="chat-photos-grid">
+        {list.map((m) => <ChatPhotoTile key={m.id} m={m} onClick={() => onJump(m.id)} label={t('goToMessage')} />)}
+      </div>
+      {!all && list.length >= 9 && <button type="button" className="link-btn" onClick={() => setAll(true)}>{t('viewAllPhotos')}</button>}
+    </div>
+  );
+}
+
+function ChatPhotoTile({ m, onClick, label }) {
+  const url = useAttachment(m.image_url);
+  return (
+    <button type="button" className="chat-photo-tile" onClick={onClick} aria-label={label}>
+      {url && <img src={url} alt="" loading="lazy" />}
+      {m.additional_image_urls?.length > 0 && <span className="pill">+{m.additional_image_urls.length}</span>}
+    </button>
+  );
+}
+
+function ChatInfo({ chat, members, clearedId = 0, onJump = () => {}, onChanged, onStyle, onClose }) {
   const { me } = useApp();
   const t = useT();
   const [adding, setAdding] = useState(false);
@@ -1741,6 +1830,7 @@ function ChatInfo({ chat, members, onChanged, onStyle, onClose }) {
         <h3>{chat.kind === 'group' ? chat.name : t('chatInfo')}</h3>
         <button className="icon-btn" onClick={onClose} aria-label={t('cancel')}><Icon name="close" size={20} /></button>
       </div>
+      <ChatPhotos chatId={chat.id} clearedId={clearedId} onJump={(id) => { onClose(); onJump(id); }} />
       {chat.disappearing_seconds != null && members.length > 0 && members.every((m) => m.request_state === 'open')
         && (chat.kind !== 'group' || isGroupAdmin) && (
           <label className="row between">

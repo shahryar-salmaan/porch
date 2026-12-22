@@ -88,8 +88,7 @@ object ChatHeads {
                 // The chat window a head opens keeps the heads on screen.
                 if (a is com.porch.app.FloatingChatActivity) return
                 started++; appVisible = true
-                // Opening Porch itself puts the heads away.
-                a.stopService(Intent(a, ChatHeadService::class.java))
+                // The heads stay while you use Porch; only a chat screen puts them aside (see setInAppChat).
             }
             override fun onActivityStopped(a: Activity) {
                 if (a is com.porch.app.FloatingChatActivity) return
@@ -103,8 +102,19 @@ object ChatHeads {
         })
     }
 
-    /** A new message will show on a chat head (so no pop-up banner is needed). */
-    fun willShow(context: Context): Boolean = enabled(context) && canDraw(context) && !appVisible
+    /** The chat open on screen in Porch itself (not a head's window), or null. Heads step aside for it. */
+    @Volatile var inAppChat: String? = null
+        private set
+
+    /** Called by the chat screen as it shows (id) and leaves (null): the heads fade out while you're in a chat. */
+    fun setInAppChat(id: String?) {
+        val was = inAppChat != null
+        inAppChat = id
+        if (was != (id != null)) ChatHeadService.current?.setCovered(id != null)
+    }
+
+    /** A new message will show on a chat head (so no pop-up banner is needed): anywhere but a chat screen. */
+    fun willShow(context: Context): Boolean = enabled(context) && canDraw(context) && !(appVisible && inAppChat != null)
 
     /** Called for each new message; shows or updates that chat's head when allowed. */
     fun show(context: Context, chatId: String, title: String, avatarUrl: String?, preview: String?, recipientId: String?): Boolean {
@@ -193,6 +203,7 @@ class ChatHeadService : Service() {
         super.onCreate()
         wm = getSystemService(WindowManager::class.java)
         current = this
+        if (ChatHeads.inAppChat != null) covers = 1   // started while a chat is on screen: stay out of the way
         stackX = resources.displayMetrics.widthPixels - dp(64)
         stackY = dp(160)
         ChatHeads.createChannel(this)

@@ -7,7 +7,7 @@ import { Icon } from './Icons.jsx';
 import { supabase } from '../supabase.js';
 import { useApp } from '../lib/live.js';
 import { useT } from '../lib/i18n.jsx';
-import { fetchBadges, loadBadgeCatalog, uploadPhoto, friendlyError } from '../lib/util.js';
+import { fetchBadges, loadBadgeCatalog, uploadPhoto, friendlyError, badgeColor } from '../lib/util.js';
 import { relationTo, removeFriendship } from '../lib/friends.js';
 import { Avatar, BadgeList, NameBadges, StatusLine, avatarColor } from './Bits.jsx';
 import { PostList } from './Feed.jsx';
@@ -23,34 +23,74 @@ const profileMemory = new Map();
 
 function BadgeDisplay({ id, visible, reload }) {
   const t = useT();
+  const [open, setOpen] = useState(false);
   const [earned, setEarned] = useState(null);
-  const [busy, setBusy] = useState(false);
+  const [locked, setLocked] = useState([]);
+  const [shown, setShown] = useState(visible);
+  const [busy, setBusy] = useState(() => new Set());
+  useEffect(() => setShown(visible), [visible]);
   async function load() {
     const [{ data, error }, catalog] = await Promise.all([
       supabase.rpc('earned_badges', { p_profile: id }), loadBadgeCatalog(),
     ]);
     if (error) return showError(error);
-    setEarned((data || []).map(key => catalog[key]).filter(Boolean));
+    const keys = new Set(data || []);
+    setEarned([...keys].map(key => catalog[key]).filter(Boolean));
+    setLocked(Object.values(catalog).filter(b => b.automatic && !keys.has(b.key)));
   }
   async function toggle(key, show) {
-    setBusy(true);
-    try {
-      const row = { profile_id: id, badge_key: key };
-      const table = supabase.from('hidden_badges');
-      const { error } = await (show ? table.delete().match(row) : table.insert(row));
-      if (error) return showError(error);
-      await reload();
-    } finally { setBusy(false); }
+    if (busy.has(key)) return;
+    setBusy(b => new Set(b).add(key));
+    setShown(s => show ? [...s, key] : s.filter(k => k !== key)); // at once; put back if it fails
+    const row = { profile_id: id, badge_key: key };
+    const table = supabase.from('hidden_badges');
+    const { error } = await (show ? table.delete().match(row) : table.insert(row));
+    if (error) { setShown(s => show ? s.filter(k => k !== key) : [...s, key]); showError(error); }
+    else await reload();
+    setBusy(b => { const n = new Set(b); n.delete(key); return n; });
   }
+  const allOn = earned?.length && earned.every(b => shown.includes(b.key));
   return (
-    <details onToggle={e => { if (e.currentTarget.open) load(); }}>
-      <summary className="small" style={{ cursor: 'pointer' }}>{t('displayBadges')}</summary>
-      {earned?.length === 0 && <p className="small muted">{t('noEarnedBadges')}</p>}
-      {earned?.map(b => <label key={b.key} className="row">
-        <input type="checkbox" checked={visible.includes(b.key)} disabled={busy}
-          onChange={e => toggle(b.key, e.target.checked)} /> {b.name}
-      </label>)}
-    </details>
+    <>
+      <button type="button" className="badge-chip badge-manage" onClick={() => { setOpen(true); load(); }}>
+        <Icon name="award" size={15} /> {t('yourBadges')}
+      </button>
+      {open && (
+        <div className="modal-backdrop" onClick={() => setOpen(false)}>
+          <div className="modal card badge-sheet" role="dialog" aria-modal="true" aria-label={t('yourBadges')} onClick={e => e.stopPropagation()}>
+            <h2>{t('yourBadges')}</h2>
+            <p className="small muted">{t('yourBadgesHelp')}</p>
+            {earned === null && <p className="muted">{t('loading')}</p>}
+            {earned?.length === 0 && <p className="small muted">{t('noEarnedBadges')}</p>}
+            {earned?.length > 0 && (
+              <div className="row between"><h4>{t('badgesEarned', { n: earned.length })}</h4>
+                <button type="button" className="link-btn small" onClick={() => earned.forEach(b => toggle(b.key, !allOn))}>{allOn ? t('hideAll') : t('showAll')}</button>
+              </div>
+            )}
+            {earned?.map(b => (
+              <label key={b.key} className="badge-card">
+                <span className="badge-orb" style={{ background: `${badgeColor(b.icon)}2e`, color: badgeColor(b.icon) }}><Icon name={b.icon} size={20} /></span>
+                <span className="grow">
+                  <strong>{b.name}</strong>
+                  {b.description && <span className="small muted block">{b.description}</span>}
+                  <span className="small block" style={{ color: badgeColor(b.icon) }}>{b.automatic ? t('badgeAuto') : t('badgeGiven')}</span>
+                </span>
+                <input type="checkbox" className="switch" checked={shown.includes(b.key)} disabled={busy.has(b.key)}
+                  onChange={e => toggle(b.key, e.target.checked)} />
+              </label>
+            ))}
+            {locked.length > 0 && <h4>{t('badgesToEarn', { n: locked.length })}</h4>}
+            {locked.map(b => (
+              <div key={b.key} className="badge-card locked">
+                <span className="badge-orb"><Icon name="lock" size={18} /></span>
+                <span className="grow"><strong>{b.name}</strong>{b.description && <span className="small muted block">{b.description}</span>}</span>
+              </div>
+            ))}
+            <div className="row end"><button className="btn primary" onClick={() => setOpen(false)}>{t('done')}</button></div>
+          </div>
+        </div>
+      )}
+    </>
   );
 }
 
@@ -242,6 +282,7 @@ export default function Profile({ username }) {
                 {editing ? t('closeEditor') : t('editProfile')}
               </button>
             )}
+            {isMe && <a className="btn" href="#/saved"><Icon name="bookmark" size={18} /> {t('savedPosts')}</a>}
             {isMe && !profile.verified && !profile.is_bot && (
               <a className="btn" href="#/settings/verification"><Icon name="verified" size={18} /> {t('getVerified')}</a>
             )}
@@ -585,7 +626,7 @@ function ProfileMenu({ profile, isMe, blocked, friends, onUnfriend, onBlock }) {
           {isMe && (
             <button onClick={async () => {
               setOpen(false);
-              if (await ask(t('signOutConfirm'), { danger: false, confirm: t('signOut') })) supabase.auth.signOut();
+              if (await ask(t('signOutConfirm'), { danger: false, confirm: t('signOut') })) supabase.auth.signOut({ scope: 'local' });
             }}><Icon name="logout" size={18} /> {t('signOut')}</button>
           )}
         </div>

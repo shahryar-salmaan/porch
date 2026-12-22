@@ -104,7 +104,8 @@ object Repo {
         sb.auth.updateUser(redirectUrl = Backend.AUTH_REDIRECT) { this.email = email.trim() }
     }
 
-    suspend fun signOut() = sb.auth.signOut()
+    /** Signs out this phone only; other phones and the website stay signed in. */
+    suspend fun signOut() = sb.auth.signOut(SignOutScope.LOCAL)
     suspend fun signOutOthers() = sb.auth.signOut(SignOutScope.OTHERS)
 
     fun currentEmail(): String = sb.auth.currentUserOrNull()?.email ?: ""
@@ -182,6 +183,18 @@ object Repo {
         val name = "$profileId/stickers/${System.currentTimeMillis()}-${(100000..999999).random()}.webp"
         sb.storage.from("photos").upload(name, webp) { upsert = false; contentType = ContentType("image", "webp") }
         return sb.storage.from("photos").publicUrl(name)
+    }
+
+    /** A Porch sticker copied into your photos folder once, under a fixed name (so it's sent, not re-uploaded). */
+    suspend fun uploadPorchSticker(profileId: String, name: String, webp: ByteArray): String {
+        val path = "$profileId/stickers/porch-$name.webp"
+        try {
+            sb.storage.from("photos").upload(path, webp) { upsert = false; contentType = ContentType("image", "webp") }
+        } catch (e: Exception) {
+            // already there from an earlier send: use it
+            if ("exists" !in (e.message ?: "").lowercase() && "duplicate" !in (e.message ?: "").lowercase() && "409" !in (e.message ?: "")) throw e
+        }
+        return sb.storage.from("photos").publicUrl(path)
     }
 
     suspend fun myStickers(profileId: String): List<Sticker> =
@@ -269,6 +282,44 @@ object Repo {
     suspend fun pinnedPostId(profile: String): Long? =
         db.from("profile_pins").select(Columns.raw("post_id")) { filter { eq("profile_id", profile) } }
             .decodeList<JsonObject>().firstOrNull()?.get("post_id")?.jsonPrimitive?.longOrNull
+
+    /** Hide a post from your feeds, or show it again (database update 087). */
+    suspend fun hidePost(postId: Long, hide: Boolean) {
+        val me = AppState.me?.id ?: return
+        if (hide) db.from("feed_hides").upsert(buildJsonObject { put("viewer", me); put("post_id", postId) }) { ignoreDuplicates = true }
+        else db.from("feed_hides").delete { filter { eq("viewer", me); eq("post_id", postId) } }
+    }
+
+    /** Snooze someone for 30 days in your feeds, or end it. */
+    suspend fun snooze(author: String, on: Boolean) {
+        val me = AppState.me?.id ?: return
+        if (on) db.from("feed_snoozes").upsert(buildJsonObject {
+            put("viewer", me); put("author", author); put("until", java.time.Instant.now().plus(java.time.Duration.ofDays(30)).toString())
+        })
+        else db.from("feed_snoozes").delete { filter { eq("viewer", me); eq("author", author) } }
+    }
+
+    /** People you snoozed, still snoozed now. */
+    suspend fun snoozed(): List<JsonObject> {
+        val me = AppState.me?.id ?: return emptyList()
+        return db.from("feed_snoozes").select(Columns.raw("author, until, profile:profiles!feed_snoozes_author_fkey(id, username, display_name, avatar_url)")) {
+            filter { eq("viewer", me); gt("until", java.time.Instant.now().toString()) }
+        }.decodeList()
+    }
+
+    /** Who can comment on a post: "everyone", "friends" or "off" (database update 086). */
+    suspend fun whoCanComment(post: Long): String =
+        db.from("posts").select(Columns.raw("who_can_comment")) { filter { eq("id", post) } }
+            .decodeList<JsonObject>().firstOrNull()?.get("who_can_comment")?.jsonPrimitive?.contentOrNull ?: "everyone"
+
+    suspend fun setWhoCanComment(post: Long, who: String) {
+        db.rpc("set_post_comments", buildJsonObject { put("p_post", post); put("p_who", who) })
+    }
+
+    /** Whether this profile may write a comment on the post now. */
+    suspend fun canComment(post: Long, profile: String): Boolean =
+        db.rpc("comment_allowed", buildJsonObject { put("p_post", post); put("p_author", profile) })
+            .decodeAs<Boolean?>() ?: true
 
     suspend fun pinnedCommentId(post: Long): Long? =
         db.from("comment_pins").select(Columns.raw("comment_id")) { filter { eq("post_id", post) } }
@@ -423,6 +474,22 @@ object Repo {
         db.rpc("game_chess_move", buildJsonObject { put("p_match", id); put("p_uci", uci); put("p_fen", fen); put("p_result", result) })
     }
 
+    // ------------------------------------------------------------ Ludo (update 075)
+
+    suspend fun myLudo(): List<LudoGame> = db.from("ludo_games").select { order("updated_at", Order.DESCENDING); limit(40) }.decodeList()
+    suspend fun ludo(id: String): LudoGame? = db.from("ludo_games").select { filter { eq("id", id) } }.decodeSingleOrNull()
+    /** The players' names and pictures, in any order. */
+    suspend fun profilesById(ids: Collection<String>): Map<String, Profile> =
+        if (ids.isEmpty()) emptyMap()
+        else db.from("profiles").select(Columns.raw(MINI)) { filter { isIn("id", ids.toList()) } }.decodeList<Profile>().associateBy { it.id }
+    suspend fun ludoStart(friends: List<String>): String =
+        rpcText("ludo_start", buildJsonObject { putJsonArray("p_friends") { friends.forEach { add(it) } } })
+    suspend fun ludoRoll(id: String): LudoGame = db.rpc("ludo_roll", buildJsonObject { put("p_game", id) }).decodeAs<LudoGame>()
+    suspend fun ludoMove(id: String, piece: Int): LudoGame = db.rpc("ludo_move", buildJsonObject { put("p_game", id); put("p_piece", piece) }).decodeAs<LudoGame>()
+    suspend fun ludoLeave(id: String) { db.rpc("ludo_leave", buildJsonObject { put("p_game", id) }) }
+    suspend fun ludoSkip(id: String): LudoGame = db.rpc("ludo_skip", buildJsonObject { put("p_game", id) }).decodeAs<LudoGame>()
+    suspend fun ludoHide(id: String, hide: Boolean = true) { db.rpc("ludo_hide", buildJsonObject { put("p_game", id); put("p_hide", hide) }) }
+
     suspend fun resignGame(id: String) { db.rpc("game_resign", buildJsonObject { put("p_match", id) }) }
 
     /** Remove a finished game from your list, or put it back (update 072). */
@@ -484,9 +551,10 @@ object Repo {
         rpcList("friend_birthdays", buildJsonObject { put("p_days", days) })
 
     /** Add a poll to a post you just wrote (database update 056). */
-    suspend fun addPoll(postId: Long, options: List<String>, days: Int) {
+    suspend fun addPoll(postId: Long, options: List<String>, days: Int, multi: Boolean = false) {
         db.rpc("add_poll", buildJsonObject {
             put("p_post", postId); put("p_days", days)
+            if (multi) put("p_multi", true)   // only sent when needed, so older servers still take single polls
             put("p_options", kotlinx.serialization.json.JsonArray(options.map { kotlinx.serialization.json.JsonPrimitive(it) }))
         })
     }
@@ -494,6 +562,11 @@ object Repo {
     /** Vote (null takes your vote back); returns the poll as you now see it. */
     suspend fun votePoll(postId: Long, choice: Int?): PollView? =
         db.rpc("vote_poll", buildJsonObject { put("p_post", postId); put("p_choice", choice) })
+            .data.takeIf { it.isNotBlank() && it != "null" }?.let { Backend.json.decodeFromString(PollView.serializer(), it) }
+
+    /** The author ends their poll now (089). */
+    suspend fun endPoll(postId: Long): PollView? =
+        db.rpc("end_poll", buildJsonObject { put("p_post", postId) })
             .data.takeIf { it.isNotBlank() && it != "null" }?.let { Backend.json.decodeFromString(PollView.serializer(), it) }
 
     /** Posts with a #hashtag, newest first (database update 055). */
@@ -504,8 +577,21 @@ object Repo {
     suspend fun trendingTags(): List<TrendingTag> =
         rpcList("trending_tags", buildJsonObject { put("p_days", 7); put("p_limit", 12) })
 
-    suspend fun savedPosts(before: Long?): List<FeedPost> =
-        rpcList("saved_posts", buildJsonObject { before?.let { put("p_before", it) } })
+    suspend fun savedPosts(before: Long?, collection: String? = null): List<FeedPost> =
+        rpcList("saved_posts", buildJsonObject { before?.let { put("p_before", it) }; collection?.let { put("p_collection", it) } })
+
+    /** Your saved-post collections and how many posts each holds (090). */
+    suspend fun savedCollections(): List<Pair<String, Int>> =
+        rpcList<JsonObject>("saved_collections", buildJsonObject { })
+            .map { it["name"]!!.jsonPrimitive.content to (it["posts"]?.jsonPrimitive?.content?.toIntOrNull() ?: 0) }
+
+    /** Put a saved post in a collection, or take it out (null). */
+    suspend fun setSavedCollection(postId: Long, collection: String?) {
+        val me = AppState.me?.id ?: return
+        db.from("post_bookmarks").update(buildJsonObject { put("collection", collection?.trim()?.take(40)?.ifBlank { null }?.let { JsonPrimitive(it) } ?: JsonNull) }) {
+            filter { eq("profile_id", me); eq("post_id", postId) }
+        }
+    }
 
     suspend fun setPostSaved(postId: Long, profileId: String, saved: Boolean): Long? {
         val bookmarks = db.from("post_bookmarks")
@@ -1266,6 +1352,20 @@ object Repo {
     }
 
     /** Every message from fromId up to (not including) beforeId, oldest first: to open a search result in place. */
+    /** Photos sent in a chat, newest first (for the chat's info screen). */
+    suspend fun chatPhotos(chatId: String, afterCleared: Long, max: Int): List<Message> =
+        db.from("messages").select {
+            filter { eq("chat_id", chatId); gt("id", afterCleared); filterNot("image_url", io.github.jan.supabase.postgrest.query.filter.FilterOperator.IS, "null"); exact("deleted_at", null) }
+            order("id", Order.DESCENDING)
+            limit(max.toLong())
+        }.decodeList<Message>()
+
+    /** A few messages by id (the ones older replies quote), only from this chat. */
+    suspend fun messagesByIds(chatId: String, ids: List<Long>): List<Message> =
+        if (ids.isEmpty()) emptyList() else db.from("messages").select {
+            filter { eq("chat_id", chatId); isIn("id", ids) }
+        }.decodeList<Message>()
+
     suspend fun messagesBetween(chatId: String, fromId: Long, beforeId: Long, max: Int): List<Message> =
         db.from("messages").select {
             filter { eq("chat_id", chatId); gte("id", fromId); lt("id", beforeId) }
@@ -1492,6 +1592,20 @@ object Repo {
     }
 
     suspend fun joinCommunity(id: String): String = rpcText("join_community", buildJsonObject { put("p_id", id) })
+
+    /** Ask to join with an answer to the group's question (088). */
+    suspend fun joinCommunity(id: String, answer: String): String =
+        rpcText("join_community_with_answer", buildJsonObject { put("p_id", id); put("p_answer", answer) })
+
+    /** Group rules and the joining question; admins only (088). */
+    suspend fun setGroupRules(id: String, rules: String, question: String) {
+        db.rpc("set_group_rules", buildJsonObject { put("p_id", id); put("p_rules", rules); put("p_question", question) })
+    }
+
+    /** Answers from people waiting to join, by profile id. Only the group's admins and moderators get them. */
+    suspend fun joinAnswers(id: String): Map<String, String> =
+        db.from("community_join_answers").select(Columns.raw("profile_id, answer")) { filter { eq("community_id", id) } }
+            .decodeList<JsonObject>().associate { it["profile_id"]!!.jsonPrimitive.content to it["answer"]!!.jsonPrimitive.content }
     suspend fun leaveCommunity(id: String) { db.rpc("leave_community", buildJsonObject { put("p_id", id) }) }
 
     suspend fun createCommunity(slug: String, name: String, description: String, privacy: String): String =

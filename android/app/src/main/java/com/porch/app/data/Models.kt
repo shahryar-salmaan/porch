@@ -68,6 +68,7 @@ data class FeedPost(
     val body: String = "",
     val audience: String = "public",
     @SerialName("bookmark_id") val bookmarkId: Long? = null,
+    val collection: String? = null,   // 090: only in Saved posts
     @SerialName("image_url") val imageUrl: String? = null,
     @SerialName("additional_image_urls") val additionalImageUrls: List<String> = emptyList(),
     @SerialName("created_at") val createdAt: String,
@@ -354,6 +355,8 @@ data class Community(
     @SerialName("cover_url") val coverUrl: String? = null,
     val privacy: String = "public",
     @SerialName("created_at") val createdAt: String? = null,
+    val rules: String = "",                                         // 088
+    @SerialName("join_question") val joinQuestion: String = "",     // 088: asked of people who ask to join
 )
 
 /** A profile's About details (city, work, relationship…). Who sees them is decided by the database. */
@@ -723,6 +726,26 @@ data class GameMatch(
     val history: String = "",
 )
 
+/** A Ludo game with 2 to 4 friends (update 075). The database rolls and checks every move. */
+@Serializable
+data class LudoGame(
+    val id: String,
+    val players: List<String>,
+    val seats: List<Int>,
+    val pieces: List<Int>,
+    val turn: Int = 0,
+    val dice: Int? = null,
+    @SerialName("last_roll") val lastRoll: Int? = null,
+    @SerialName("last_by") val lastBy: Int? = null,
+    @SerialName("out_players") val outPlayers: List<String> = emptyList(),
+    val status: String = "playing",
+    val winner: String? = null,
+    val moves: Int = 0,
+    @SerialName("last_move") val lastMove: String? = null,
+    @SerialName("hidden_by") val hiddenBy: List<String> = emptyList(),
+    @SerialName("updated_at") val updatedAt: String? = null,
+)
+
 /** A friendship streak in a one-to-one chat: days in a row you both wrote (update 064). */
 @Serializable
 data class Streak(
@@ -785,7 +808,25 @@ data class PollView(
     val mine: Int? = null,
     @SerialName("ends_at") val endsAt: String = "",
     val ended: Boolean = false,
+    @SerialName("mine_all") val mineAll: List<Int> = emptyList(),   // 089: every choice you ticked
+    val multi: Boolean = false,                                      // 089: people may tick several
+    @SerialName("is_author") val isAuthor: Boolean = false,          // 089: you can end it early
 ) {
+    /** The choices you picked (older servers send only [mine]). */
+    val chosen: Set<Int> get() = if (mineAll.isNotEmpty()) mineAll.toSet() else setOfNotNull(mine)
+
+    /** The poll after tapping choice [i]: single polls move or take back the vote, pick-several polls tick or untick it. */
+    fun tappedLocally(i: Int): PollView {
+        if (!multi) return votedLocally(if (mine == i) null else i)
+        val c = counts.toMutableList()
+        val now = chosen.toMutableSet()
+        var t = total
+        if (i in now) { now -= i; if (i in c.indices) c[i] -= 1; if (now.isEmpty()) t -= 1 }
+        else { if (now.isEmpty()) t += 1; now += i; if (i in c.indices) c[i] += 1 }
+        val list = now.sorted()
+        return copy(counts = c, total = t, mine = list.firstOrNull(), mineAll = list)
+    }
+
     val endsAtMillis: Long get() = runCatching { java.time.OffsetDateTime.parse(endsAt).toInstant().toEpochMilli() }.getOrDefault(0L)
     fun isOver(now: Long = System.currentTimeMillis()) = ended || endsAtMillis <= now
 
@@ -795,11 +836,13 @@ data class PollView(
         var t = total
         mine?.let { if (it in c.indices) { c[it] -= 1; t -= 1 } }
         choice?.let { if (it in c.indices) { c[it] += 1; t += 1 } }
-        return copy(counts = c, total = t, mine = choice)
+        return copy(counts = c, total = t, mine = choice, mineAll = listOfNotNull(choice))
     }
 
     /** Whole percentages that add up to 100 (largest remainder), or all 0 with no votes. */
     fun percents(): List<Int> {
+        // pick-several: the share of voters who ticked each choice (they don't add up to 100)
+        if (multi) return counts.map { if (total == 0) 0 else Math.round(it * 100.0 / total).toInt() }
         val sum = counts.sum()
         if (sum == 0) return counts.map { 0 }
         val raw = counts.map { it * 100.0 / sum }

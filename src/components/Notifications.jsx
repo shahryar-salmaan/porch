@@ -101,7 +101,19 @@ export default function Notifications() {
   if (items === null) return <p className="muted center">{t('loading')}</p>;
 
   const isNew = (n) => fresh.has(n.id) || Date.now() - new Date(n.created_at) < 86400000;
-  const firstOld = items.findIndex((n) => !isNew(n));
+  // Likes, comments and shares on one post, and new followers, become one row
+  // ("Rafi, Mim and 3 others liked your post"), like the app and Facebook.
+  const groups = [];
+  const byKey = new Map();
+  for (const n of items) {
+    const base = ['like', 'comment', 'repost'].includes(n.kind) && n.post_id ? `${n.kind}:${n.post_id}` : n.kind === 'follow' ? 'follow' : null;
+    const key = base && `${isNew(n) ? 'new' : 'old'}:${base}`;
+    if (key && byKey.has(key)) { byKey.get(key).others.push(n); continue; }
+    const g = { ...n, others: [] };
+    groups.push(g);
+    if (key) byKey.set(key, g);
+  }
+  const firstOld = groups.findIndex((n) => !isNew(n));
   return (
     <section className="notifications-page">
       <div className="row between page-head">
@@ -110,7 +122,7 @@ export default function Notifications() {
       </div>
       {items.length === 0 && <p className="muted center empty">{t('noNotifications')}</p>}
       {items.length > 0 && isNew(items[0]) && <h4 className="list-section">{t('newSection')}</h4>}
-      {items.map((n, i) => {
+      {groups.map((n, i) => {
         if (n.kind === 'broadcast' && n.broadcast) {
           return (
             <Fragment key={n.id}>
@@ -143,17 +155,25 @@ export default function Notifications() {
         const snippet = n.post ? n.post.body || (n.post.image_url ? t('photo') : '') : '';
         const pending = n.kind === 'friend_request' && rel.incoming.includes(n.actor.id);
         const [signIcon, signColor] = SIGNS[n.kind] || ['bell', '#6b6b70'];
+        const people = [n.actor, ...n.others.map((o) => o.actor)].filter((a, k, all) => a && all.findIndex((b) => b?.id === a.id) === k);
+        const second = people[1];
+        const names = people.length <= 1 ? n.actor.display_name
+          : people.length === 2 ? t('namesTwo', { a: people[0].display_name, b: people[1].display_name })
+          : people.length === 3 ? t('namesThree', { a: people[0].display_name, b: people[1].display_name, c: people[2].display_name })
+          : t('namesMany', { a: people[0].display_name, b: people[1].display_name, n: people.length - 2 });
+        const mixed = n.kind === 'like' && new Set([n, ...n.others].map((o) => o.reaction)).size > 1;
         return (
           <Fragment key={n.id}>
           {i === firstOld && <h4 className="list-section">{t('earlierSection')}</h4>}
           <div className={`notification ${fresh.has(n.id) ? 'unread' : ''}`}>
-            <a className="note-pic" href={`#/u/${encodeURIComponent(n.actor.username)}`}>
-              <Avatar profile={{ ...n.actor, id: null }} size={52} />
+            <a className={`note-pic ${second ? 'note-pic-pair' : ''}`} href={`#/u/${encodeURIComponent(n.actor.username)}`}>
+              {second && <span className="note-pic-back"><Avatar profile={{ ...second, id: null }} size={36} /></span>}
+              <Avatar profile={{ ...n.actor, id: null }} size={second ? 36 : 52} />
               <span className="note-sign" style={{ background: signColor }}><Icon name={signIcon} size={12} /></span>
             </a>
             <a className="grow note-text" href={link}>
-              <strong>{n.actor.display_name}</strong> {n.kind !== 'like' ? reactionLabel
-                : !n.reaction ? t('n_react_any')
+              <strong>{names}</strong> {n.kind !== 'like' ? reactionLabel
+                : !n.reaction || mixed ? t('n_react_any')
                 : n.reaction === 'like' || n.reaction === 'love' ? t('n_like')
                 : t('n_react', { e: reactionEmoji(n.reaction) })}
               {snippet && <span className="muted"> "{snippet.length > 60 ? `${snippet.slice(0, 60)}…` : snippet}"</span>}

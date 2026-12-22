@@ -4,6 +4,7 @@ import { useT } from '../lib/i18n.jsx';
 import { showError } from '../lib/feedback.jsx';
 import { Avatar, NameBadges } from './Bits.jsx';
 import { TrendingTags } from './TagPage.jsx';
+import { Icon } from './Icons.jsx';
 
 // One search for everything. The database does the searching and only returns
 // what you're allowed to see (friends-only posts, private groups, blocks).
@@ -95,7 +96,15 @@ export default function Search({ initial = '' }) {
                 <button className="btn small ghost" onClick={() => { localStorage.removeItem(HISTORY_KEY); setHistory([]); }}>{t('clear')}</button>
               </div>
               <div className="row wrap">
-                {history.map((h) => <button key={h} className="btn small" onClick={() => setQ(h)}>{h}</button>)}
+                {history.map((h) => (
+                  <span key={h} className="history-chip">
+                    <button className="btn small" onClick={() => setQ(h)}>{h}</button>
+                    <button className="icon-btn small" aria-label={t('removeSearch', { q: h })} onClick={() => {
+                      const next = history.filter((x) => x !== h);
+                      localStorage.setItem(HISTORY_KEY, JSON.stringify(next)); setHistory(next);
+                    }}><Icon name="close" size={14} /></button>
+                  </span>
+                ))}
               </div>
             </>
           )}

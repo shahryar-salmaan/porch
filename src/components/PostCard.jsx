@@ -7,10 +7,11 @@ import { useApp } from '../lib/live.js';
 import { useT } from '../lib/i18n.jsx';
 import { fetchBadges } from '../lib/util.js';
 import { Avatar, BadgeIcons, NameBadges, ProfileLink } from './Bits.jsx';
-import { ask, askText, showError, toast } from '../lib/feedback.jsx';
+import { ask, askText, showError, toast, toastAction } from '../lib/feedback.jsx';
 import { MentionInput, MentionText } from './Mentions.jsx';
 import { Icon } from './Icons.jsx';
 import { SendPostSheet } from './SendPost.jsx';
+import { CollectionSheet } from './Saved.jsx';
 import Poll from './Poll.jsx';
 import { mutedMatch, useMutedWords } from '../lib/mutedWords.js';
 import { AUDIENCES, REACH_LEVELS, audienceIcon, loadPost, reactionEmoji, reactionLabel, startQuote } from '../lib/posts.js';
@@ -21,13 +22,15 @@ import { holdPhotos } from '../lib/dataSaver.js';
 import { Emoji } from '../lib/emoji.jsx';
 import { watchPost } from '../lib/views.js';
 
-export default function PostCard({ post, pinned, onPin, badges, onChanged, startOpen = false, repostedBy = null, canModerate = false, group = null, canFollow = false, onFollowed }) {
+export default function PostCard({ post, pinned, onPin, badges, onChanged, startOpen = false, repostedBy = null, canModerate = false, group = null, canFollow = false, onFollowed, onHide = null, onSnooze = null }) {
   const { me, can } = useApp();
   const t = useT();
   const reactSet = useReactionSet(me?.id);
   const quick = reactSet[0];
   const [open, setOpen] = useState(startOpen);
   const [menu, setMenu] = useState(false);
+  // who can comment (086): read when your own post's menu opens
+  const [whoComments, setWhoComments] = useState(null);
   const [editText, setEditText] = useState(null); // editing the post's text
   const [edited, setEdited] = useState(null); // the saved edit, until the feed reloads
   const [busy, setBusy] = useState(false);
@@ -41,6 +44,10 @@ export default function PostCard({ post, pinned, onPin, badges, onChanged, start
   const [local, setLocal] = useState(null); // instant feedback before the reload
   // fresh numbers from the server replace the instant feedback
   useEffect(() => { setLocal(null); }, [post.likeCount, post.myReaction]);
+  // saved by you (private): shown at once, then kept in step with the list
+  const [mark, setMark] = useState({ id: post.bookmarkId, collection: post.collection });
+  useEffect(() => { setMark({ id: post.bookmarkId, collection: post.collection }); }, [post.bookmarkId, post.collection]);
+  const [collecting, setCollecting] = useState(false);
   const [following, setFollowing] = useState(false);
   const holdTimer = useRef(null);
   const cardRef = useRef(null);
@@ -89,6 +96,29 @@ export default function PostCard({ post, pinned, onPin, badges, onChanged, start
     } else lastTap.current = now;
   }
 
+  async function toggleSave() {
+    setMenu(false);
+    if (busy) return;
+    setBusy(true);
+    const row = { profile_id: me.id, post_id: post.id };
+    let id = null;
+    let error;
+    if (mark.id) ({ error } = await supabase.from('post_bookmarks').delete().match(row));
+    else {
+      let data;
+      ({ data, error } = await supabase.from('post_bookmarks').insert(row).select('id').single());
+      // already saved, on your phone for example
+      if (error?.code === '23505') ({ data, error } = await supabase.from('post_bookmarks').select('id').match(row).single());
+      id = data?.id;
+    }
+    setBusy(false);
+    if (error) return showError(error);
+    setMark({ id, collection: null });
+    onChanged({ saved: { id: post.id, bookmarkId: id, collection: null } });
+    if (id) toastAction(t('postSaved'), t('addToCollection'), () => setCollecting(true));
+    else toast(t('postUnsaved'));
+  }
+
   async function toggleRepost() {
     setRepostMenu(false);
     if (busy) return;
@@ -132,6 +162,21 @@ export default function PostCard({ post, pinned, onPin, badges, onChanged, start
       if (paths.length) await supabase.storage.from('photos').remove(paths);
     }
     onChanged({ removed: post.id });
+  }
+
+  useEffect(() => {
+    if (!menu || post.author_id !== me.id) return;
+    supabase.from('posts').select('who_can_comment').eq('id', post.id).maybeSingle()
+      .then(({ data }) => setWhoComments(data?.who_can_comment || 'everyone'));
+  }, [menu, post.id, post.author_id, me.id]);
+
+  async function setComments(who) {
+    setMenu(false);
+    const { error } = await supabase.rpc('set_post_comments', { p_post: post.id, p_who: who });
+    if (error) return showError(error);
+    setWhoComments(who);
+    toast(who === 'off' ? t('commentsTurnedOff') : t('saved'));
+    onChanged();
   }
 
   async function options(args, done) {
@@ -239,6 +284,8 @@ export default function PostCard({ post, pinned, onPin, badges, onChanged, start
               {menu && (
                 <div className="menu">
                   <button onClick={shareLink}><Icon name="link" size={18} /> {t('shareLink')}</button>
+                  <button onClick={toggleSave}><Icon name={mark.id ? 'bookmarkFilled' : 'bookmark'} size={18} /> {t(mark.id ? 'unsavePost' : 'savePost')}</button>
+                  {mark.id && <button onClick={() => { setMenu(false); setCollecting(true); }}><Icon name="plus" size={18} /> {t(mark.collection ? 'moveCollection' : 'addToCollection')}</button>}
                   {mine && !post.community_id && (
                     <>
                       <div className="menu-label">{t('whoCanSee')}</div>
@@ -253,6 +300,16 @@ export default function PostCard({ post, pinned, onPin, badges, onChanged, start
                     </>
                   )}
                   {mine && onPin && <button onClick={() => { setMenu(false); onPin(); }}><Icon name="pushpin" size={18} /> {t(pinned ? 'unpinItem' : 'pinProfile')}</button>}
+                  {mine && (
+                    <>
+                      <div className="menu-label">{t('whoCanComment')}</div>
+                      {['everyone', 'friends', 'off'].map((w) => (
+                        <button key={w} className={whoComments === w ? 'on' : ''} disabled={!whoComments} onClick={() => setComments(w)}>
+                          <Icon name={w === 'everyone' ? 'globe' : w === 'friends' ? 'friends' : 'lock'} size={18} /> {t(`comments_${w}`)}
+                        </button>
+                      ))}
+                    </>
+                  )}
                   {mine && <button onClick={() => { setMenu(false); setEditText(edited ?? post.body ?? ''); }}><Icon name="pen" size={18} /> {t('editPost')}</button>}
                   {can('content.boost') && (
                     <>
@@ -265,6 +322,8 @@ export default function PostCard({ post, pinned, onPin, badges, onChanged, start
                     </>
                   )}
                   {(mine || can('content.remove') || canModerate) && <button className="danger-text" onClick={remove}><Icon name="trash" size={18} /> {t('deletePost')}</button>}
+                  {!mine && onHide && <button onClick={() => { setMenu(false); onHide(); }}><Icon name="eye" size={18} /> {t('hidePost')}</button>}
+                  {!mine && onSnooze && <button onClick={() => { setMenu(false); onSnooze(); }}><Icon name="clock" size={18} /> {t('snoozeName', { name: post.author.display_name })}</button>}
                   {!mine && <button onClick={report}><Icon name="flag" size={18} /> {t('reportPost')}</button>}
                   {!mine && <button onClick={block}><Icon name="close" size={18} /> {t('blockName', { name: post.author.display_name })}</button>}
                 </div>
@@ -374,7 +433,7 @@ export default function PostCard({ post, pinned, onPin, badges, onChanged, start
               </button>
             )}
           </div>
-          {open && <Comments postId={post.id} postAuthor={post.author_id || post.author?.id} onChanged={onChanged} />}
+          {open && <Comments postId={post.id} postAuthor={post.author_id || post.author?.id} authorName={post.author?.display_name} onChanged={onChanged} />}
         </div>
       </div>
       {history && <EditHistory postId={post.id} current={edited ?? post.body} onClose={() => setHistory(false)} />}
@@ -388,6 +447,10 @@ export default function PostCard({ post, pinned, onPin, badges, onChanged, start
             </div>
           </div>
         </div>
+      )}
+      {collecting && (
+        <CollectionSheet postId={post.id} current={mark.collection} onClose={() => setCollecting(false)}
+          onMoved={(to) => { setMark((m) => ({ ...m, collection: to })); onChanged({ saved: { id: post.id, bookmarkId: mark.id, collection: to } }); }} />
       )}
       {whoReacted && <ReactionsList postId={post.id} onClose={() => setWhoReacted(false)} />}
     </article>
@@ -529,7 +592,10 @@ const COMMENT_COLS = 'id, body, created_at, author_id, author:profiles!comments_
 const SHOWN_REPLIES = 2;
 const REACT_NAMES = new Set(['love', 'haha', 'wow', 'sad', 'angry']);
 
-function Comments({ postId, postAuthor, onChanged }) {
+// The comment order you last chose (until the page is reloaded).
+let commentOrderChoice = 'top';
+
+function Comments({ postId, postAuthor, authorName, onChanged }) {
   const { me, version, can } = useApp();
   const t = useT();
   const [items, setItems] = useState(null);
@@ -542,9 +608,20 @@ function Comments({ postId, postAuthor, onChanged }) {
   const [replyTo, setReplyTo] = useState(null);
   const pin = usePin('comment', postId, me.id);
   const [openThreads, setOpenThreads] = useState(() => new Set());
+  const [order, setOrder] = useState(() => commentOrderChoice);
   // comment id -> [{ profile_id, emoji }]
   const [reactions, setReactions] = useState({});
   const inputRef = useRef(null);
+  // who can comment (086); null until known
+  const [who, setWho] = useState('everyone');
+  const [allowed, setAllowed] = useState(true);
+  useEffect(() => {
+    supabase.from('posts').select('who_can_comment').eq('id', postId).maybeSingle()
+      .then(({ data }) => setWho(data?.who_can_comment || 'everyone'));
+    supabase.rpc('comment_allowed', { p_post: postId, p_author: me.id })
+      .then(({ data, error }) => setAllowed(error ? true : data !== false));
+  }, [postId, me.id, version]);
+  const isAuthor = postAuthor === me.id;
 
   const load = useCallback(async () => {
     const q = (cols) => supabase.from('comments').select(cols).eq('post_id', postId).order('created_at', { ascending: true });
@@ -663,10 +740,16 @@ function Comments({ postId, postAuthor, onChanged }) {
 
   const all = [...(items || []), ...pending];
   const ids = new Set(all.map((c) => c.id));
-  const tops = all.filter((c) => !c.reply_to || !ids.has(c.reply_to))
-    .sort((a,b) => Number(b.id === pin.id) - Number(a.id === pin.id));
   const repliesOf = {};
   for (const c of all) if (c.reply_to && ids.has(c.reply_to)) (repliesOf[c.reply_to] ||= []).push(c);
+  // pinned first, then the chosen order; your unsent ones (no number id yet) stay at the end
+  const weight = (c) => (reactions[c.id]?.length || 0) + 2 * (repliesOf[c.id]?.length || 0);
+  const num = (c) => (typeof c.id === 'number' && c.id > 0 ? c.id : Number.MAX_SAFE_INTEGER);
+  const tops = all.filter((c) => !c.reply_to || !ids.has(c.reply_to))
+    .sort((a, b) => order === 'top' ? (weight(b) - weight(a)) || (num(a) - num(b))
+      : order === 'newest' ? (num(a) === Number.MAX_SAFE_INTEGER ? -1 : num(b) === Number.MAX_SAFE_INTEGER ? 1 : num(b) - num(a))
+      : 0)
+    .sort((a,b) => Number(b.id === pin.id) - Number(a.id === pin.id));
 
   const row = (c, isReply) => (
     <CommentRow
@@ -690,6 +773,14 @@ function Comments({ postId, postAuthor, onChanged }) {
   return (
     <div className="comments">
       {items === null && <p className="muted small">{t('loading')}</p>}
+      {(items?.length || 0) > 2 && (
+        <div className="comment-order" role="group" aria-label={t('commentOrder')}>
+          {['top', 'newest', 'oldest'].map((k) => (
+            <button key={k} type="button" className={order === k ? 'on' : ''} aria-pressed={order === k}
+              onClick={() => { setOrder(k); commentOrderChoice = k; }}>{t(`order_${k}`)}</button>
+          ))}
+        </div>
+      )}
       {tops.map((c) => {
         const replies = repliesOf[c.id] || [];
         const open = openThreads.has(c.id);
@@ -718,6 +809,12 @@ function Comments({ postId, postAuthor, onChanged }) {
           <button type="button" className="link-btn" onClick={() => { setReplyTo(null); setText(''); }}>{t('cancel')}</button>
         </p>
       )}
+      {who !== 'everyone' && (isAuthor || allowed) && (
+        <p className="comment-editing small muted"><Icon name="lock" size={14} /> {t(who === 'off' ? 'commentsOffYou' : 'commentsFriendsOnly')}</p>
+      )}
+      {!allowed && !isAuthor ? (
+        <p className="small muted center">{t(who === 'off' ? 'commentsOffBy' : 'commentsFriendsOf', { name: authorName || '' })}</p>
+      ) : (
       <form className="row" onSubmit={send}>
         <MentionInput
           as="input"
@@ -730,6 +827,7 @@ function Comments({ postId, postAuthor, onChanged }) {
         />
         <button className="btn small primary" disabled={!text.trim()}>{editing ? t('save') : t('send')}</button>
       </form>
+      )}
     </div>
   );
 }

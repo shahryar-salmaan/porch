@@ -1432,7 +1432,7 @@ a:focus-visible, button:focus-visible { outline: 2px solid var(--accent); outlin
 
 /* Chat themes (Messenger-style): your bubbles take the theme's colours, the gradient runs
    down the whole chat so bubbles shift colour as they scroll. Classic keeps Porch's ink. */
-.chat.themed .msg-row.mine .bubble:not(.deleted):not(.photo-only):not(.post-only):not(.emoji-only) {
+.chat.themed .msg-row.mine .bubble:not(.deleted):not(.photo-only):not(.post-only):not(.emoji-only):not(.photo-caption) {
   background: linear-gradient(180deg, var(--mine-a), var(--mine-b)) fixed; color: #fff;
 }
 .chat.themed .msg-row.mine .bubble .quote { background: rgba(255,255,255,.18); color: #fff; }
@@ -1643,3 +1643,66 @@ button.story-thumb { cursor: pointer; font: inherit; font-weight: 700; font-size
 .ab-progress { display: grid; gap: 6px; margin: 0 18px 14px; padding: 12px; border-radius: 12px; background: var(--bg); border: 1px solid var(--line); }
 .ab-bar { height: 6px; border-radius: 3px; background: var(--line); overflow: hidden; }
 .ab-bar span { display: block; height: 100%; background: var(--accent); border-radius: 3px; transition: width .3s; }
+
+/* a reply's quote: tap to jump to the original */
+.quote-btn { flex-direction: row; align-items: center; gap: 8px; width: 100%; background: none; border-top: 0; border-right: 0; border-bottom: 0; color: inherit; font: inherit; font-size: 13px; text-align: start; cursor: pointer; }
+.quote-btn:disabled { cursor: default; }
+.quote-btn:not(:disabled):hover { opacity: 1; }
+.quote-text { display: flex; flex-direction: column; min-width: 0; overflow: hidden; }
+.quote-thumb { flex: none; width: 36px; height: 36px; border-radius: 6px; overflow: hidden; background: rgba(127,127,127,.2); }
+.quote-thumb img { width: 100%; height: 100%; object-fit: cover; display: block; }
+
+/* Porch sticker packs in the message box */
+.sticker-panel { border-top: 1px solid var(--line); background: var(--card); padding: 8px 10px; }
+.sticker-tabs { display: flex; gap: 6px; margin-bottom: 8px; }
+.sticker-tabs button { display: inline-flex; align-items: center; gap: 6px; border: 1px solid var(--line); border-radius: 999px; background: none; color: inherit; font: inherit; font-size: 14px; padding: 3px 12px 3px 4px; cursor: pointer; }
+.sticker-tabs button.on { background: var(--bg); border-color: var(--accent); }
+.sticker-tabs img { width: 26px; height: 26px; }
+.sticker-grid { display: grid; grid-template-columns: repeat(auto-fill, minmax(84px, 1fr)); gap: 6px; max-height: 260px; overflow-y: auto; }
+.sticker-grid button { border: 0; background: none; padding: 4px; border-radius: 12px; cursor: pointer; }
+.sticker-grid button:hover { background: var(--bg); }
+.sticker-grid img { width: 100%; aspect-ratio: 1; display: block; }
+
+/* grouped notification: two overlapping photos */
+.note-pic-pair { position: relative; width: 52px; height: 52px; }
+.note-pic-pair > .avatar, .note-pic-pair > img { position: absolute; left: 0; bottom: 0; box-shadow: 0 0 0 2px var(--card); border-radius: 50%; }
+.note-pic-back { position: absolute; right: 0; top: 0; }
+
+/* photos sent in a chat (chat info) */
+.chat-photos h4 { margin: 8px 0 6px; }
+.chat-photos-grid { display: grid; grid-template-columns: repeat(3, 1fr); gap: 4px; }
+.chat-photo-tile { position: relative; aspect-ratio: 1; border: 0; padding: 0; border-radius: 6px; overflow: hidden; background: var(--bg); cursor: pointer; }
+.chat-photo-tile img { width: 100%; height: 100%; object-fit: cover; display: block; }
+.chat-photo-tile .pill { position: absolute; top: 4px; right: 4px; background: rgba(0,0,0,.55); color: #fff; }
+
+.toast-action { margin-left: 12px; border: 0; background: none; color: inherit; font: inherit; font-weight: 700; text-decoration: underline; cursor: pointer; }
+
+.comment-order { display: flex; gap: 6px; margin: 4px 0 8px; }
+.comment-order button { border: 1px solid var(--line); border-radius: 999px; background: none; color: inherit; font: inherit; font-size: 13px; padding: 3px 12px; cursor: pointer; }
+.comment-order button.on { background: var(--accent); border-color: var(--accent); color: #fff; }
+.history-chip { display: inline-flex; align-items: center; }
+
+.group-rules { background: var(--bg); border: 1px solid var(--line); border-radius: 14px; padding: 10px 14px; margin: 8px 0; }
+.group-rules ol { margin: 6px 0 0; padding-left: 20px; }
+.group-rules li { margin: 2px 0; }
+
+/* A photo with words: the photo stands alone (no coloured frame), the words follow in their own bubble. */
+.bubble.photo-caption, .msg-row.mine .bubble.photo-caption { background: transparent !important; box-shadow: none; border: 0; padding: 0; display: flex; flex-direction: column; align-items: flex-start; }
+.msg-row.mine .bubble.photo-caption { align-items: flex-end; }
+.bubble.photo-caption .msg-img, .bubble.photo-caption .chat-photo-grid { margin: 0 0 3px; border-radius: 18px; overflow: hidden; }
+.bubble.photo-caption .msg-text { display: inline-block; padding: 8px 14px; border-radius: 20px; background: var(--soft); color: var(--ink); }
+.msg-row.mine .bubble.photo-caption .msg-text { background: var(--ink); color: var(--bg); }
+.chat.themed .msg-row.mine .bubble.photo-caption .msg-text { background: linear-gradient(180deg, var(--mine-a), var(--mine-b)) fixed; color: #fff; }
+.bubble.photo-caption > .msg-time { padding: 0 6px; }
+
+.badge-sheet { max-width: 460px; max-height: 85vh; overflow-y: auto; }
+.badge-sheet h4 { margin: 14px 0 6px; }
+.badge-card { display: flex; align-items: center; gap: 12px; padding: 10px 12px; margin: 6px 0; border-radius: 16px; background: var(--soft); cursor: pointer; }
+.badge-card.locked { cursor: default; opacity: 0.7; }
+.badge-orb { width: 40px; height: 40px; border-radius: 50%; display: grid; place-items: center; flex: none; background: var(--line); color: var(--muted); }
+.badge-manage { cursor: pointer; border-style: dashed; }
+
+/* Saved posts: collections */
+.saved-collections { flex-wrap: wrap; margin-bottom: 0; }
+.collection-list { display: grid; gap: 6px; margin-bottom: 12px; max-height: 40vh; overflow-y: auto; }
+.collection-list .btn { display: flex; align-items: center; gap: 10px; text-align: left; overflow-wrap: anywhere; }

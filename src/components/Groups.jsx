@@ -7,7 +7,7 @@ import { uploadPhoto, friendlyError } from '../lib/util.js';
 import { Avatar, NameBadges } from './Bits.jsx';
 import { Composer, PostList } from './Feed.jsx';
 import { ExploreTabs } from './People.jsx';
-import { ask, showError, toast } from '../lib/feedback.jsx';
+import { ask, showError, toast, askText } from '../lib/feedback.jsx';
 
 const slugify = (s) => s.toLowerCase().normalize('NFKD').replace(/[^a-z0-9]+/g, '-').replace(/^-+|-+$/g, '').slice(0, 40);
 
@@ -149,7 +149,18 @@ export function GroupView({ slug }) {
   const canSee = group.privacy === 'public' || member;
 
   async function join() {
-    const { data, error } = await supabase.rpc('join_community', { p_id: group.id });
+    // private groups: agree to the rules and answer the group's question first (088)
+    let answer = '';
+    if (group.privacy === 'private' && (group.join_question || group.rules)) {
+      const intro = [group.rules && `${t('groupRules')}:\n${group.rules}`, group.join_question].filter(Boolean).join('\n\n');
+      if (group.join_question) {
+        answer = await askText(intro, { confirm: t('askToJoin'), placeholder: t('yourAnswer'), required: true });
+        if (answer === null) return;
+      } else if (!(await ask(intro, { confirm: t('agreeAndAsk'), danger: false }))) return;
+    }
+    const { data, error } = answer
+      ? await supabase.rpc('join_community_with_answer', { p_id: group.id, p_answer: answer })
+      : await supabase.rpc('join_community', { p_id: group.id });
     if (error) return showError(error);
     if (data === 'requested') toast(t('requestSent'));
     load();
@@ -177,6 +188,7 @@ export function GroupView({ slug }) {
           {group.privacy === 'private' ? <><Icon name="lock" size={14} /> {t('privateGroup')}</> : <><Icon name="globe" size={14} /> {t('publicGroup')}</>} · {t('membersCount', { n: count })}
         </p>
         {group.description && <p className="bio">{group.description}</p>}
+        {group.rules && <GroupRules rules={group.rules} />}
         <div className="row wrap">
           {!membership && !banned && !me.is_page && <button className="btn primary" onClick={join}>{group.privacy === 'private' ? t('askToJoin') : t('joinGroup')}</button>}
           {membership?.status === 'requested' && <button className="btn" onClick={leave}>{t('requested')} · {t('cancel')}</button>}
@@ -275,7 +287,9 @@ function Requests({ group, onChanged }) {
       .eq('community_id', group.id)
       .eq('status', 'requested')
       .order('joined_at');
-    setItems((data || []).filter((m) => m.profile));
+    const { data: ans } = await supabase.from('community_join_answers').select('profile_id, answer').eq('community_id', group.id);
+    const byId = Object.fromEntries((ans || []).map((a) => [a.profile_id, a.answer]));
+    setItems((data || []).filter((m) => m.profile).map((m) => ({ ...m, answer: byId[m.profile.id] })));
   }, [group.id]);
 
   useEffect(() => {
@@ -295,7 +309,10 @@ function Requests({ group, onChanged }) {
       {items?.map((m) => (
         <div key={m.profile.id} className="person">
           <a href={`#/u/${encodeURIComponent(m.profile.username)}`}><Avatar profile={m.profile} size={36} /></a>
-          <a className="grow" href={`#/u/${encodeURIComponent(m.profile.username)}`}>{m.profile.display_name} <NameBadges profile={m.profile} /></a>
+          <a className="grow" href={`#/u/${encodeURIComponent(m.profile.username)}`}>
+            {m.profile.display_name} <NameBadges profile={m.profile} />
+            {m.answer && <span className="small muted block">“{m.answer}”</span>}
+          </a>
           <button className="btn small primary" onClick={() => decide(m.profile, true)}>{t('approve')}</button>
           <button className="btn small" onClick={() => decide(m.profile, false)}>{t('declineRequest')}</button>
         </div>
@@ -307,7 +324,7 @@ function Requests({ group, onChanged }) {
 function GroupSettings({ group, onSaved }) {
   const { me } = useApp();
   const t = useT();
-  const [form, setForm] = useState({ name: group.name, description: group.description, privacy: group.privacy });
+  const [form, setForm] = useState({ name: group.name, description: group.description, privacy: group.privacy, rules: group.rules || '', question: group.join_question || '' });
   const [cover, setCover] = useState(null);
   const [busy, setBusy] = useState(false);
 
@@ -320,6 +337,10 @@ function GroupSettings({ group, onSaved }) {
         p_id: group.id, p_name: form.name, p_description: form.description, p_privacy: form.privacy, p_cover_url: cover_url,
       });
       if (error) throw error;
+      if (form.rules !== (group.rules || '') || form.question !== (group.join_question || '')) {
+        const { error: e2 } = await supabase.rpc('set_group_rules', { p_id: group.id, p_rules: form.rules, p_question: form.question });
+        if (e2) throw e2;
+      }
       onSaved();
       toast(t('saved'));
     } catch (err) {
@@ -338,7 +359,26 @@ function GroupSettings({ group, onSaved }) {
         <button type="button" className={form.privacy === 'public' ? 'on' : ''} onClick={() => setForm({ ...form, privacy: 'public' })}><Icon name="globe" size={16} /> {t('publicGroup')}</button>
         <button type="button" className={form.privacy === 'private' ? 'on' : ''} onClick={() => setForm({ ...form, privacy: 'private' })}><Icon name="lock" size={16} /> {t('privateGroup')}</button>
       </div>
+      <label>{t('groupRules')}<textarea rows={4} maxLength={2000} placeholder={t('groupRulesHint')} value={form.rules} onChange={(e) => setForm({ ...form, rules: e.target.value })} /></label>
+      {form.privacy === 'private' && (
+        <label>{t('joinQuestion')}<input maxLength={200} placeholder={t('joinQuestionHint')} value={form.question} onChange={(e) => setForm({ ...form, question: e.target.value })} />
+          <span className="small muted">{t('joinQuestionPrivate')}</span></label>
+      )}
       <button className="btn primary" disabled={busy}>{busy ? t('saving') : t('save')}</button>
     </form>
+  );
+}
+
+/** The group's rules, numbered; folded after three. */
+function GroupRules({ rules }) {
+  const t = useT();
+  const [open, setOpen] = useState(false);
+  const lines = rules.split('\n').map((l) => l.trim()).filter(Boolean);
+  return (
+    <div className="group-rules">
+      <strong>{t('groupRules')}</strong>
+      <ol>{(open ? lines : lines.slice(0, 3)).map((l, i) => <li key={i}>{l}</li>)}</ol>
+      {lines.length > 3 && <button type="button" className="link-btn small" onClick={() => setOpen(!open)}>{open ? t('showLess') : t('seeAllRules', { n: lines.length })}</button>}
+    </div>
   );
 }

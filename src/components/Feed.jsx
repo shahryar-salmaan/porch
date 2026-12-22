@@ -8,11 +8,11 @@ import { Icon } from './Icons.jsx';
 import { POST_MAX } from '../config.js';
 import { useApp } from '../lib/live.js';
 import { useT } from '../lib/i18n.jsx';
-import { showError, toast } from '../lib/feedback.jsx';
+import { showError, toast, toastAction } from '../lib/feedback.jsx';
 import { fetchBadges, friendlyError, pastedImage, uploadPhoto } from '../lib/util.js';
 import { Avatar, FeedPresenceContext } from './Bits.jsx';
 import PostCard, { QuotedPost } from './PostCard.jsx';
-import { AUDIENCES, loadPost, loadPosts, loadTagPosts } from '../lib/posts.js';
+import { AUDIENCES, loadPost, loadPosts, loadSavedPosts, loadTagPosts } from '../lib/posts.js';
 import StoriesRow from './Stories.jsx';
 import Birthdays from './Birthdays.jsx';
 import { mutedMatch, useMutedWords } from '../lib/mutedWords.js';
@@ -113,6 +113,7 @@ export function Composer({ communityId = null }) {
   const [pollOn, setPollOn] = useState(false); // the post is a poll
   const [pollOpts, setPollOpts] = useState(['', '']);
   const [pollDays, setPollDays] = useState(1);
+  const [pollMulti, setPollMulti] = useState(false); // people may pick several (089)
   const [quote, setQuote] = useState(() => Number(sessionStorage.getItem('porch-quote')) || null);
   const fileInput = useRef(null);
   const posting = useRef(false);
@@ -169,7 +170,7 @@ export function Composer({ communityId = null }) {
         if (e3) throw e3;
       }
       if (pollOn) {
-        const { error: e4 } = await supabase.rpc('add_poll', { p_post: data.id, p_options: pollChoices, p_days: pollDays });
+        const { error: e4 } = await supabase.rpc('add_poll', { p_post: data.id, p_options: pollChoices, p_days: pollDays, ...(pollMulti ? { p_multi: true } : {}) });
         if (e4) {
           // a question without its choices makes no sense: take the post back, keep what was typed
           await supabase.from('posts').delete().eq('id', data.id);
@@ -178,7 +179,7 @@ export function Composer({ communityId = null }) {
         }
       }
       setText(''); setFile(null); setFeeling(''); setLocation(''); setTagged([]); setCustom([]); setExtra(null);
-      setPollOn(false); setPollOpts(['', '']); setPollDays(1);
+      setPollOn(false); setPollOpts(['', '']); setPollDays(1); setPollMulti(false);
       clearQuote();
       if (fileInput.current) fileInput.current.value = '';
     } catch (err) {
@@ -254,13 +255,14 @@ export function Composer({ communityId = null }) {
             </div>
           ))}
           <div className="row between">
-            {pollOpts.length < 4
+            {pollOpts.length < 6
               ? <button type="button" className="link-btn" onClick={() => setPollOpts([...pollOpts, ''])}>+ {t('pollAddChoice')}</button>
               : <span />}
             <select value={pollDays} onChange={(e) => setPollDays(Number(e.target.value))} aria-label={t('pollLength')}>
               {[1, 3, 7].map((d) => <option key={d} value={d}>{t('pollDays', { n: d })}</option>)}
             </select>
           </div>
+          <label className="row tight small"><input type="checkbox" checked={pollMulti} onChange={(e) => setPollMulti(e.target.checked)} /> {t('pollMulti')}</label>
           {!text.trim() && <p className="muted small">{t('pollNeedsQuestion')}</p>}
         </div>
       )}
@@ -351,7 +353,7 @@ function FriendPicker({ ids, picked, onToggle, title }) {
 
 // Shared by the feed, profile, group and single-post pages.
 // On a profile, the person's reposts are mixed in, newest first.
-export function PostList({ authorId = null, friendsOnly = false, followingOnly = false, postId = null, communityId = null, canModerate = false, homeFeed = false, tag = null }) {
+export function PostList({ authorId = null, friendsOnly = false, followingOnly = false, postId = null, communityId = null, canModerate = false, homeFeed = false, tag = null, saved = false, collection = null, onSavedChange = null }) {
   const { version, feedVersion, me } = useApp();
   const refreshVersion = homeFeed ? feedVersion : version;
   const t = useT();
@@ -368,8 +370,33 @@ export function PostList({ authorId = null, friendsOnly = false, followingOnly =
   const offsetRef = useRef(0);
   const moreButton = useRef(null);
   const tab = friendsOnly ? 'friends' : followingOnly ? 'following' : 'for_you';
-  const ranked = tab === 'for_you' && !authorId && !postId && !communityId && !tag;
+  const ranked = tab === 'for_you' && !authorId && !postId && !communityId && !tag && !saved;
   const pin = usePin('post', authorId, me.id);
+
+  // Hide post / Snooze (087): leave your feeds at once; Undo puts them back.
+  async function hidePost(post) {
+    const before = items;
+    setItems((old) => old && old.filter((i) => i.post.id !== post.id));
+    const { error } = await supabase.from('feed_hides').upsert({ viewer: me.id, post_id: post.id }, { ignoreDuplicates: true });
+    if (error) { setItems(before); return showError(error); }
+    toastAction(t('postHidden'), t('undo'), async () => {
+      const { error: e } = await supabase.from('feed_hides').delete().match({ viewer: me.id, post_id: post.id });
+      if (e) return showError(e);
+      setItems(before);
+    });
+  }
+  async function snoozeAuthor(post) {
+    const before = items;
+    setItems((old) => old && old.filter((i) => i.post.author_id !== post.author_id));
+    const until = new Date(Date.now() + 30 * 86400000).toISOString();
+    const { error } = await supabase.from('feed_snoozes').upsert({ viewer: me.id, author: post.author_id, until });
+    if (error) { setItems(before); return showError(error); }
+    toastAction(t('snoozed', { name: post.author.display_name }), t('undo'), async () => {
+      const { error: e } = await supabase.from('feed_snoozes').delete().match({ viewer: me.id, author: post.author_id });
+      if (e) return showError(e);
+      setItems(before);
+    });
+  }
   const [olderPin, setOlderPin] = useState(null);
   const missingPin = pin.id && items && !items.some(i => !i.repostedBy && i.post.id === pin.id) ? pin.id : null;
   useEffect(() => {
@@ -382,12 +409,12 @@ export function PostList({ authorId = null, friendsOnly = false, followingOnly =
   }, [missingPin, authorId]);
   const PAGE = 20;
 
-  const fetchPage = useCallback(async (offset, before, beforeId) => {
-    const posts = tag
-      ? await loadTagPosts(tag, beforeId || null, PAGE)
-      : await loadPosts({ tab, authorId, communityId, postId, offset: ranked ? offset : 0, before: ranked ? null : before, limit: PAGE });
+  const fetchPage = useCallback(async (offset, last = null) => {
+    const posts = saved ? await loadSavedPosts(collection, last?.bookmarkId || null, PAGE)
+      : tag ? await loadTagPosts(tag, last?.id || null, PAGE)
+      : await loadPosts({ tab, authorId, communityId, postId, offset: ranked ? offset : 0, before: ranked ? null : last?.created_at || null, limit: PAGE });
     return posts.map((p) => ({ key: `p${p.id}`, post: p, at: p.created_at, repostedBy: null }));
-  }, [tab, authorId, communityId, postId, ranked, tag]);
+  }, [tab, authorId, communityId, postId, ranked, tag, saved, collection]);
 
   // Group names for posts made in groups (not needed inside a group), and
   // "Follow" offers on the For you feed. Failures just leave them out.
@@ -409,7 +436,7 @@ export function PostList({ authorId = null, friendsOnly = false, followingOnly =
     paging.current = false;
     setBusy(false);
     try {
-      let list = await fetchPage(0, null);
+      let list = await fetchPage(0);
       if (request !== generation.current) return;
       const count = list.length;
       if (authorId) {
@@ -467,14 +494,14 @@ export function PostList({ authorId = null, friendsOnly = false, followingOnly =
     if (shown.length <= PAGE && window.scrollY < 150) { load(); return; }
     try {
       const own = shown.filter((i) => !i.repostedBy).length;
-      const fresh = await loadPosts({ tab, authorId, communityId, postId, offset: 0, limit: Math.min(50, Math.max(PAGE, own)) });
+      const fresh = saved || tag ? (await fetchPage(0)).map((i) => i.post) : await loadPosts({ tab, authorId, communityId, postId, offset: 0, limit: Math.min(50, Math.max(PAGE, own)) });
       if (request !== generation.current) return;
       const byId = new Map(fresh.map((p) => [p.id, p]));
       setItems((old) => old && old.map((i) => (byId.has(i.post.id) ? { ...i, post: byId.get(i.post.id) } : i)));
-      const additions = newOnFirstPage(shown, fresh, PAGE);
+      const additions = saved ? [] : newOnFirstPage(shown, fresh, PAGE);
       setNewPosts(additions.length ? additions : false);
     } catch { /* keep what's shown */ }
-  }, [load, tab, authorId, communityId, postId]);
+  }, [load, fetchPage, saved, tag, tab, authorId, communityId, postId]);
 
   const firstVersion = useRef(refreshVersion);
   useEffect(() => {
@@ -484,6 +511,14 @@ export function PostList({ authorId = null, friendsOnly = false, followingOnly =
 
   // A post asks for a refresh after a change; a deleted post or blocked person just leaves the list.
   const changed = useCallback((what) => {
+    if (what?.saved) { // saved, unsaved or moved: on the Saved page it may leave the list
+      const { id, bookmarkId, collection: to } = what.saved;
+      const gone = saved && (!bookmarkId || (collection && to !== collection));
+      setItems((old) => old && (gone ? old.filter((i) => i.post.id !== id)
+        : old.map((i) => (i.post.id === id ? { ...i, post: { ...i.post, bookmarkId, collection: to } } : i))));
+      onSavedChange?.();
+      return;
+    }
     if (what?.removed || what?.blocked) {
       setNewPosts(false);
       setOlderPin(old => old && (old.post.id === what.removed || old.post.author_id === what.blocked) ? null : old);
@@ -491,7 +526,9 @@ export function PostList({ authorId = null, friendsOnly = false, followingOnly =
     if (what?.removed) setItems((old) => old && old.filter((i) => i.post.id !== what.removed));
     else if (what?.blocked) setItems((old) => old && old.filter((i) => i.post.author_id !== what.blocked));
     else refreshInPlace();
-  }, [refreshInPlace]);
+  }, [refreshInPlace, saved, collection, onSavedChange]);
+  // Everything on screen was taken out but there is more: load the next ones.
+  useEffect(() => { if (saved && more && items?.length === 0) load(); }, [saved, more, items, load]);
 
   function showNew() {
     setNewPosts(false);
@@ -513,7 +550,7 @@ export function PostList({ authorId = null, friendsOnly = false, followingOnly =
     setError('');
     try {
       const own = items.filter((i) => !i.repostedBy);
-      const next = await fetchPage(offsetRef.current, own[own.length - 1]?.at, own[own.length - 1]?.post.id);
+      const next = await fetchPage(offsetRef.current, own[own.length - 1]?.post);
       if (request !== generation.current) return;
       offsetRef.current += next.length;
       const seen = new Set(items.map((i) => i.key));
@@ -569,7 +606,7 @@ export function PostList({ authorId = null, friendsOnly = false, followingOnly =
   if (displayed.length === 0) {
     return (
       <p className="muted center empty">
-        {postId ? t('postGone') : friendsOnly ? t('noFriendPosts') : followingOnly ? t('noFollowingPosts') : t('noPosts')}
+        {saved ? t(collection ? 'nothingInCollection' : 'noSavedPosts') : postId ? t('postGone') : friendsOnly ? t('noFriendPosts') : followingOnly ? t('noFollowingPosts') : t('noPosts')}
       </p>
     );
   }
@@ -594,6 +631,8 @@ export function PostList({ authorId = null, friendsOnly = false, followingOnly =
           group={communityId ? null : groups[i.post.community_id]}
           canFollow={canFollow.has(i.post.author_id)}
           onFollowed={() => setCanFollow((old) => { const n = new Set(old); n.delete(i.post.author_id); return n; })}
+          onHide={homeFeed ? () => hidePost(i.post) : null}
+          onSnooze={homeFeed ? () => snoozeAuthor(i.post) : null}
         />
         </MutedFold>
       ))}

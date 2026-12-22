@@ -1,5 +1,6 @@
 package com.porch.app.ui.home
 
+import androidx.compose.foundation.horizontalScroll
 import androidx.compose.material.icons.filled.Add
 import androidx.compose.material3.Button
 import androidx.compose.material.icons.filled.ArrowUpward
@@ -172,6 +173,39 @@ class PostListModel(
     var pinned by mutableStateOf<FeedPost?>(null)
         private set
 
+    /** Home feeds only: "Hide post" and "Snooze" (database update 087). */
+    val homeFeed: Boolean get() = offlineKey != null
+
+    fun hide(post: FeedPost) {
+        val at = posts.indexOfFirst { it.id == post.id }
+        posts.removeAll { it.id == post.id }
+        viewModelScope.launch {
+            attempt { Repo.hidePost(post.id, true) }
+                .onSuccess {
+                    AppState.toast("Post hidden. You won't see it in your feeds.", "Undo") {
+                        viewModelScope.launch {
+                            attempt { Repo.hidePost(post.id, false) }.onSuccess { if (posts.none { it.id == post.id }) posts.add(at.coerceIn(0, posts.size), post) }
+                        }
+                    }
+                }
+                .onFailure { if (at >= 0) posts.add(at.coerceIn(0, posts.size), post); AppState.toast(Errors.message(it)) }
+        }
+    }
+
+    fun snooze(post: FeedPost) {
+        val before = posts.toList()
+        posts.removeAll { it.authorId == post.authorId }
+        viewModelScope.launch {
+            attempt { Repo.snooze(post.authorId, true) }
+                .onSuccess {
+                    AppState.toast("${post.authorName} snoozed for 30 days", "Undo") {
+                        viewModelScope.launch { attempt { Repo.snooze(post.authorId, false) }.onSuccess { refresh() } }
+                    }
+                }
+                .onFailure { posts.clear(); posts.addAll(before); AppState.toast(Errors.message(it)) }
+        }
+    }
+
     fun togglePin(post: FeedPost) {
         val pin = pinned?.id != post.id
         viewModelScope.launch {
@@ -333,6 +367,7 @@ fun PostList(
     header: @Composable () -> Unit = {},
     canModerate: Boolean = false,
     savedOnly: Boolean = false,
+    collection: String? = null,   // Saved posts: the collection shown (a post moved elsewhere leaves it)
 ) {
     val nearEnd by remember { derivedStateOf { state.layoutInfo.visibleItemsInfo.lastOrNull()?.index ?: 0 >= state.layoutInfo.totalItemsCount - 4 } }
     LaunchedEffect(nearEnd, model.loadedOnce) { if (nearEnd) model.more() }
@@ -353,13 +388,15 @@ fun PostList(
                 MutedFold(p, Modifier.animateItem()) {
                 PostCard(
                     p, onOpenProfile, onOpenPost,
-                    onChanged = { updated -> model.replace(p.id, updated?.takeIf { !savedOnly || it.bookmarkId != null }) },
+                    onChanged = { updated -> model.replace(p.id, updated?.takeIf { !savedOnly || (it.bookmarkId != null && (collection == null || it.collection == collection)) }) },
                     group = p.communityId?.let { model.groups[it] },
                     canFollow = model.canFollow[p.authorId] == true,
                     canModerate = canModerate,
                     pinned = p.id == pin?.id && p.repostedBy == null,
                     onPin = if (model.profileId == p.authorId && p.repostedBy == null) ({ model.togglePin(p) }) else null,
                     onFollowed = { model.followed(p.authorId) },
+                    onHide = if (model.homeFeed) ({ model.hide(p) }) else null,
+                    onSnooze = if (model.homeFeed) ({ model.snooze(p) }) else null,
                 )
                 }
             }
@@ -519,16 +556,35 @@ fun FeedScreen(onOpenProfile: (String) -> Unit, onOpenPost: (Long) -> Unit, onCo
 @Composable
 fun SavedPostsScreen(onBack: () -> Unit, onOpenProfile: (String) -> Unit, onOpenPost: (Long) -> Unit) {
     val profileId = AppState.me?.id ?: return
-    val model = viewModel(key = "saved-posts-$profileId") {
-        PostListModel(cursor = { checkNotNull(it.bookmarkId).toString() }, load = { Repo.savedPosts(it?.toLong()) })
+    // collections (090): "All" or one collection
+    var collection by rememberSaveable { mutableStateOf<String?>(null) }
+    var collections by remember { mutableStateOf<List<Pair<String, Int>>>(emptyList()) }
+    val model = viewModel(key = "saved-posts-$profileId-${collection.orEmpty()}") {
+        PostListModel(cursor = { checkNotNull(it.bookmarkId).toString() }, load = { Repo.savedPosts(it?.toLong(), collection) })
     }
+    suspend fun loadCollections() { collections = runCatching { Repo.savedCollections() }.getOrDefault(emptyList()) }
+    LaunchedEffect(Unit) { loadCollections() }
     androidx.lifecycle.compose.LifecycleEventEffect(androidx.lifecycle.Lifecycle.Event.ON_RESUME) {
         if (model.loadedOnce) model.refresh()
     }
-    Scaffold(topBar = { PorchTopBar(title = { Text("Saved posts") }, navigationIcon = { BackButton(onBack) }) }) { pad ->
-        Box(Modifier.padding(pad)) {
-            PostList(model, onOpenProfile, onOpenPost, "No saved posts",
-                "Use the menu on a post to save it here.", savedOnly = true)
+    // a post moved out of the shown collection leaves the list; the counts update
+    LaunchedEffect(model.posts.map { it.collection }) { loadCollections() }
+    Scaffold(topBar = { PorchTopBar(title = { Text(collection ?: "Saved posts") }, navigationIcon = { BackButton(onBack) }) }) { pad ->
+        Column(Modifier.padding(pad)) {
+            if (collections.isNotEmpty() || collection != null) Row(
+                Modifier.fillMaxWidth().horizontalScroll(rememberScrollState()).padding(horizontal = Space.lg, vertical = Space.xs),
+                horizontalArrangement = Arrangement.spacedBy(Space.xs),
+            ) {
+                FilterChip(selected = collection == null, onClick = { collection = null }, label = { Text("All") })
+                collections.forEach { (name, n) ->
+                    FilterChip(selected = collection == name, onClick = { collection = name }, label = { Text("$name · $n") })
+                }
+            }
+            Box(Modifier.weight(1f)) {
+                PostList(model, onOpenProfile, onOpenPost, if (collection == null) "No saved posts" else "Nothing in $collection",
+                    if (collection == null) "Use the menu on a post to save it here." else "Use a saved post's menu to add it to this collection.",
+                    savedOnly = true, collection = collection)
+            }
         }
     }
 }
@@ -614,10 +670,11 @@ fun ComposeScreen(communityId: String?, onDone: () -> Unit, quoteOf: Long? = nul
     var location by rememberSaveable { mutableStateOf("") }
     var showFeeling by rememberSaveable { mutableStateOf(false) }
     var showLocation by rememberSaveable { mutableStateOf(false) }
-    // a poll: the post's text is the question; 2 to 4 choices
+    // a poll: the post's text is the question; 2 to 6 choices (089), one pick or several
     var pollOn by rememberSaveable { mutableStateOf(false) }
     var pollOpts by rememberSaveable { mutableStateOf(listOf("", "")) }
     var pollDays by rememberSaveable { mutableStateOf(1) }
+    var pollMulti by rememberSaveable { mutableStateOf(false) }
     // chosen friends: who can see it ("Specific friends") and who is tagged
     var people by remember { mutableStateOf<List<FriendRow>>(emptyList()) }
     var tagged by remember { mutableStateOf<List<FriendRow>>(emptyList()) }
@@ -646,6 +703,7 @@ fun ComposeScreen(communityId: String?, onDone: () -> Unit, quoteOf: Long? = nul
         val audienceIds = people.map { it.id }
         val tagIds = tagged.map { it.id }
         val poll = if (pollOn) pollChoices to pollDays else null
+        val multi = pollMulti
         scope.launch {
             attempt {
                 val urls = selected.map { uri ->
@@ -661,7 +719,7 @@ fun ComposeScreen(communityId: String?, onDone: () -> Unit, quoteOf: Long? = nul
                 )
                 if (poll != null) {
                     // a question without its choices makes no sense: take the post back if the poll fails
-                    try { Repo.addPoll(id, poll.first, poll.second) }
+                    try { Repo.addPoll(id, poll.first, poll.second, multi) }
                     catch (e: Exception) { runCatching { Repo.deletePost(id) }; throw e }
                 }
             }.onSuccess {
@@ -764,12 +822,16 @@ fun ComposeScreen(communityId: String?, onDone: () -> Unit, quoteOf: Long? = nul
                         }
                     }
                     Row(verticalAlignment = Alignment.CenterVertically) {
-                        if (pollOpts.size < 4) androidx.compose.material3.TextButton(onClick = { pollOpts = pollOpts + "" }) { Text("+ Add a choice") }
+                        if (pollOpts.size < 6) androidx.compose.material3.TextButton(onClick = { pollOpts = pollOpts + "" }) { Text("+ Add a choice") }
                         Spacer(Modifier.weight(1f))
                         listOf(1, 3, 7).forEach { d ->
                             FilterChip(selected = pollDays == d, onClick = { pollDays = d }, label = { Text("$d day${if (d > 1) "s" else ""}") },
                                 modifier = Modifier.padding(start = 4.dp))
                         }
+                    }
+                    Row(Modifier.fillMaxWidth().clickable { pollMulti = !pollMulti }, verticalAlignment = Alignment.CenterVertically) {
+                        androidx.compose.material3.Checkbox(pollMulti, { pollMulti = it })
+                        Text("Let people pick more than one", style = MaterialTheme.typography.bodyMedium)
                     }
                     if (text.text.isBlank()) Text("Write your question above.", style = MaterialTheme.typography.bodySmall,
                         color = MaterialTheme.colorScheme.onSurfaceVariant)
@@ -952,6 +1014,9 @@ fun CommentsSheet(postId: Long, onDismiss: () -> Unit, onOpenProfile: (String) -
     }
 }
 
+/** The order you last chose for comments (until Porch is closed). */
+private object CommentOrder { var last = "top" }
+
 /** The page or the sheet around the comments. */
 @Composable
 private fun DiscussionFrame(sheet: Boolean, count: Int?, onBack: () -> Unit, content: @Composable (PaddingValues) -> Unit) {
@@ -983,6 +1048,10 @@ private fun PostDiscussion(postId: Long, sheet: Boolean, onBack: () -> Unit, onO
     var post by remember { mutableStateOf<FeedPost?>(null) }
     var gone by remember { mutableStateOf(false) }
     var pinnedComment by remember(postId) { mutableStateOf<Long?>(null) }
+    // who can comment (086): the box is replaced by a note when you can't
+    var whoComments by remember(postId) { mutableStateOf("everyone") }
+    var mayComment by remember(postId) { mutableStateOf(true) }
+    var commentSetting by remember { mutableStateOf(false) }
     var comments by remember { mutableStateOf<List<Comment>?>(null) }
     var error by remember { mutableStateOf<String?>(null) }
     var text by remember { mutableStateOf(TextFieldValue("")) }
@@ -996,6 +1065,9 @@ private fun PostDiscussion(postId: Long, sheet: Boolean, onBack: () -> Unit, onO
     var replyingTo by remember { mutableStateOf<Comment?>(null) }
     // Threads with every reply showing (others show the first two).
     var openThreads by remember { mutableStateOf(setOf<Long>()) }
+    // the order of comments: "top" (most reactions and replies), "newest" or "oldest"; kept for this session
+    var commentOrder by rememberSaveable { mutableStateOf(CommentOrder.last) }
+    LaunchedEffect(commentOrder) { CommentOrder.last = commentOrder }
     var reactions by remember { mutableStateOf<Map<Long, List<com.porch.app.data.CommentReaction>>>(emptyMap()) }
     var refreshing by remember { mutableStateOf(false) }
     val scope = rememberCoroutineScope()
@@ -1006,6 +1078,7 @@ private fun PostDiscussion(postId: Long, sheet: Boolean, onBack: () -> Unit, onO
             .onSuccess { (p, c) -> post = p; gone = p == null; comments = c; error = null }
             .onFailure { error = Errors.message(it) }
         comments?.let { list -> reactions = Repo.commentReactions(list.map { it.id }).groupBy { it.commentId } }
+        runCatching { whoComments = Repo.whoCanComment(postId); mayComment = Repo.canComment(postId, me.id) }
     }
 
     // React to a comment: shown at once, put back if the database says no.
@@ -1087,14 +1160,29 @@ private fun PostDiscussion(postId: Long, sheet: Boolean, onBack: () -> Unit, onO
                                 modifier = Modifier.padding(start = Space.lg, end = Space.lg, top = Space.md, bottom = Space.xs),
                             )
                         }
+                        if ((comments?.size ?: 0) > 2) item(key = "order") {
+                            Row(Modifier.padding(horizontal = Space.lg, vertical = Space.xs), horizontalArrangement = Arrangement.spacedBy(Space.xs)) {
+                                listOf("top" to "Top", "newest" to "Newest", "oldest" to "Oldest").forEach { (k, label) ->
+                                    androidx.compose.material3.FilterChip(selected = commentOrder == k, onClick = { commentOrder = k }, label = { Text(label) })
+                                }
+                            }
+                        }
                         if (comments.isNullOrEmpty() && mine.isEmpty()) item {
                             EmptyState(Icons.Outlined.ChatBubbleOutline, "No comments yet", "Start the conversation.")
                         }
                         // Threads: each comment, then the replies under it (like Facebook).
                         val all = comments.orEmpty() + mine
                         val ids = all.mapTo(HashSet()) { it.id }
-                        val tops = all.filter { it.replyTo == null || it.replyTo !in ids }.sortedByDescending { it.id == pinnedComment }
                         val repliesOf = all.filter { it.replyTo != null && it.replyTo in ids }.groupBy { it.replyTo!! }
+                        // pinned first, then the chosen order; your unsent ones stay at the end
+                        val tops = all.filter { it.replyTo == null || it.replyTo !in ids }.let { list ->
+                            when (commentOrder) {
+                                "top" -> list.sortedWith(compareByDescending<Comment> { it.id > 0 && (reactions[it.id].orEmpty().size + 2 * repliesOf[it.id].orEmpty().size) > 0 }
+                                    .thenByDescending { reactions[it.id].orEmpty().size + 2 * repliesOf[it.id].orEmpty().size }.thenBy { if (it.id < 0) Long.MAX_VALUE else it.id })
+                                "newest" -> list.sortedByDescending { if (it.id < 0) Long.MAX_VALUE else it.id }
+                                else -> list
+                            }
+                        }.sortedByDescending { it.id == pinnedComment }
                         val rows = buildList<Any> {
                             tops.forEach { t ->
                                 add(t)
@@ -1165,6 +1253,25 @@ private fun PostDiscussion(postId: Long, sheet: Boolean, onBack: () -> Unit, onO
                             TextButton(onClick = { editing = null; text = TextFieldValue("") }) { Text("Cancel") }
                         }
                     }
+                    val isAuthor = post?.authorId == me.id
+                    if (whoComments != "everyone" && (isAuthor || mayComment)) {
+                        // tell the author (and allowed friends) that comments are limited
+                        Row(Modifier.fillMaxWidth().padding(start = Space.lg, end = Space.sm, top = Space.xs), verticalAlignment = Alignment.CenterVertically) {
+                            Icon(Icons.Outlined.ChatBubbleOutline, null, Modifier.size(16.dp), tint = MaterialTheme.colorScheme.onSurfaceVariant)
+                            Text(if (whoComments == "off") "  Comments are off. Only you can comment." else "  Only friends can comment.",
+                                style = MaterialTheme.typography.labelMedium, color = MaterialTheme.colorScheme.onSurfaceVariant, modifier = Modifier.weight(1f))
+                            if (isAuthor) TextButton(onClick = { commentSetting = true }) { Text("Change") }
+                        }
+                    }
+                    if (!mayComment && !isAuthor) {
+                        Text(
+                            if (whoComments == "off") "${post?.authorName ?: "The author"} turned off comments on this post."
+                            else "Only ${post?.authorName ?: "the author"}'s friends can comment on this post.",
+                            style = MaterialTheme.typography.bodyMedium, color = MaterialTheme.colorScheme.onSurfaceVariant,
+                            textAlign = androidx.compose.ui.text.style.TextAlign.Center,
+                            modifier = Modifier.fillMaxWidth().padding(Space.lg),
+                        )
+                    } else
                     // Comment box: your picture, a rounded field, and a send button, like Instagram.
                     Row(
                         Modifier.fillMaxWidth().padding(horizontal = Space.md, vertical = Space.sm),
@@ -1219,6 +1326,10 @@ private fun PostDiscussion(postId: Long, sheet: Boolean, onBack: () -> Unit, onO
         else ConfirmDialog("Delete comment?", "This can't be undone.", "Delete", danger = true,
             onConfirm = { remove() },
             onDismiss = { deleting = null })
+    }
+    if (commentSetting) com.porch.app.ui.components.WhoCanCommentDialog(postId) {
+        commentSetting = false
+        scope.launch { runCatching { whoComments = Repo.whoCanComment(postId) } }
     }
     reporting?.let { c ->
         ReportDialog(onDismiss = { reporting = null }) { cat, reason -> attempt { Repo.report(me.id, commentId = c.id, category = cat, reason = reason) } }

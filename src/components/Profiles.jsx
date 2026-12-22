@@ -130,13 +130,16 @@ export function ProfileMenu() {
                 {t('switchTo', { name: p.display_name })} <span className="muted small">{p.is_page ? t('pageWord') : `@${p.username}`}</span>
               </button>
             ))}
+          <a href="#/saved" onClick={() => setOpen(false)} className="menu-icon-row menu-sep">
+            <Icon name="bookmark" size={18} /> {t('savedPosts')}
+          </a>
           <a href="#/settings/profile" onClick={() => setOpen(false)}>{t('manageProfiles')}</a>
           <a href="#/download" onClick={() => setOpen(false)} className="menu-icon-row menu-sep">
             <Icon name="download" size={18} /> {t('getAndroidApp')}
           </a>
           <button className="menu-icon-row" onClick={async () => {
             setOpen(false);
-            if (await ask(t('signOutConfirm'), { danger: false, confirm: t('signOut') })) supabase.auth.signOut();
+            if (await ask(t('signOutConfirm'), { danger: false, confirm: t('signOut') })) supabase.auth.signOut({ scope: 'local' });
           }}>
             <Icon name="logout" size={18} /> {t('signOut')}
           </button>

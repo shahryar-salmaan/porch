@@ -94,7 +94,7 @@ fun BadgeIcons(profileId: String?, size: Int = 15) {
     if (mine.isEmpty()) return
     Row(Modifier.padding(start = 4.dp)) {
         mine.take(4).forEach { b ->
-            Icon(badgeIcon(b.icon), b.name, Modifier.padding(end = 2.dp).size(size.dp), tint = MaterialTheme.colorScheme.onSurfaceVariant)
+            Icon(badgeIcon(b.icon), b.name, Modifier.padding(end = 2.dp).size(size.dp), tint = badgeColor(b.icon))
         }
     }
 }
@@ -120,3 +120,12 @@ fun badgeIcon(name: String): androidx.compose.ui.graphics.vector.ImageVector = w
     "verified" -> Icons.Outlined.Verified
     else -> Icons.Outlined.StarOutline
 }
+
+/** Each badge's own colour (by its icon), so badges read at a glance. */
+fun badgeColor(name: String): androidx.compose.ui.graphics.Color = androidx.compose.ui.graphics.Color(when (name) {
+    "crown" -> 0xFFF5A623; "sprout" -> 0xFF34C759; "bot" -> 0xFF5E5CE6; "award" -> 0xFFFF9500
+    "trophy" -> 0xFFFFB800; "zap" -> 0xFFFFCC00; "heart" -> 0xFFFF3B5C; "camera" -> 0xFF32ADE6
+    "pen" -> 0xFFAF52DE; "music" -> 0xFFFF2D55; "code" -> 0xFF0A84FF; "gamepad" -> 0xFF30B0C7
+    "sparkles" -> 0xFFBF5AF2; "flame" -> 0xFFFF6B1A; "rocket" -> 0xFFFF453A; "shield" -> 0xFF64D2FF
+    "verified" -> 0xFF0A84FF; else -> 0xFF8E8E93
+})

@@ -3,7 +3,7 @@ import { BADGES, STATUS_COLOR } from '../config.js';
 import { Icon } from './Icons.jsx';
 import { useApp } from '../lib/live.js';
 import { useT } from '../lib/i18n.jsx';
-import { loadBadgeCatalog } from '../lib/util.js';
+import { loadBadgeCatalog, badgeColor } from '../lib/util.js';
 
 // Same colours and the same choice as the Android app, so a person looks the same everywhere.
 const AVATAR_COLORS = ['#d9692b', '#7b5cd6', '#2e9e5b', '#2b7bd9', '#c8412f', '#b08a1e', '#1e9aa8', '#9c4a8b'];
@@ -66,7 +66,7 @@ export function BadgeIcons({ badges }) {
         if (!icon) return null;
         return (
           <span key={b} title={BADGES[b] ? t(`b_${b}`) : c.name}>
-            <Icon name={icon} size={15} />
+            <Icon name={icon} size={15} style={{ color: badgeColor(icon) }} />
           </span>
         );
       })}
@@ -94,7 +94,7 @@ export function BadgeList({ badges }) {
         const hint = known ? t(`b_${b}_hint`) : c.description;
         return (
           <span key={b} className="badge-chip" title={hint}>
-            <Icon name={c?.icon || known} size={15} /> {name}
+            <Icon name={c?.icon || known} size={15} style={{ color: badgeColor(c?.icon || known) }} /> {name}
           </span>
         );
       })}

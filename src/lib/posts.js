@@ -44,6 +44,8 @@ export function normalize(r) {
     editedAt: r.edited_at || null,
     tagged: r.tagged || [],
     boost: r.boost ?? 1,
+    bookmarkId: r.bookmark_id || null, // saved by you
+    collection: r.collection || null,
   };
 }
 
@@ -67,6 +69,15 @@ export async function loadTagPosts(tag, beforeId = null, limit = 20) {
   const { data, error } = await supabase.rpc('tag_posts', { p_tag: tag, p_before: beforeId, p_limit: limit });
   if (error) throw error;
   return (data || []).map(normalize);
+}
+
+// Your saved posts, newest save first (042; collections since 090). beforeId is a bookmark id.
+export async function loadSavedPosts(collection = null, beforeId = null, limit = 20) {
+  const args = { p_before: beforeId, p_limit: limit };
+  if (collection) args.p_collection = collection;
+  const { data, error } = await supabase.rpc('saved_posts', args);
+  if (error) throw error;
+  return (data || []).filter(Boolean).map(normalize);
 }
 
 export async function loadPost(id) {
