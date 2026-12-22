@@ -333,14 +333,17 @@ fun ProfileScreen(
     val me = AppState.me ?: return
     // the last view of this profile (this session), shown at once while it is checked again
     val seen = remember(me.id, username) { ProfileMemory.get(me.id, username) }
-    var profile by remember(me.id, username) { mutableStateOf(seen?.profile) }
+    val ownedProfile = me.profiles.firstOrNull { it.username.equals(username, ignoreCase = true) }
+    var profile by remember(me.id, username) { mutableStateOf(ownedProfile ?: seen?.profile) }
     var missing by remember(me.id, username) { mutableStateOf(false) }
     var error by remember(me.id, username) { mutableStateOf<String?>(null) }
-    var counts by remember(me.id, username) { mutableStateOf(seen?.counts) }
+    var counts by remember(me.id, username) { mutableStateOf(seen?.counts ?: if (ownedProfile?.id == me.id) ProfileMemory.ownCounts(me.id) else null) }
     var friend by remember(me.id, username) { mutableStateOf(seen?.friend) }   // none | requested | incoming | friends | self
     var following by remember(me.id, username) { mutableStateOf(seen?.following ?: false) }
     var messageAccess by remember(me.id, username) { mutableStateOf<String?>(null) }
-    var canSee by remember(me.id, username) { mutableStateOf(seen?.canSee ?: true) }   // false: a private profile you aren't let into
+    var actionsReadyFor by remember(me.id, username) { mutableStateOf<String?>(null) }
+    var actionLoadFailed by remember(me.id, username) { mutableStateOf(false) }
+    var canSee by remember(me.id, username) { mutableStateOf(seen?.canSee ?: (ownedProfile != null)) }   // false: a private profile you aren't let into
     var blocked by remember(me.id, username) { mutableStateOf(seen?.blocked ?: false) }
     var activity by remember(me.id, username) { mutableStateOf(seen?.activity) }
     var busy by remember { mutableStateOf(false) }
@@ -358,7 +361,18 @@ fun ProfileScreen(
     suspend fun load() {
         attempt { Repo.profileByUsername(username) }
             .onSuccess { p ->
-                if (profile?.id != p?.id || p == null) messageAccess = null
+                if (profile?.id != p?.id || p == null) {
+                    messageAccess = null
+                    actionsReadyFor = null
+                    actionLoadFailed = false
+                    canSee = p?.let { it.id == me.id || !it.isPrivate } == true
+                    counts = null
+                    friend = null
+                    following = false
+                    blocked = false
+                    activity = null
+                    mutuals = emptyList()
+                }
                 profile = p; missing = p == null; error = null
                 if (p != null) kotlinx.coroutines.coroutineScope {
                     // everything else about them at the same time (not one question after another)
@@ -371,13 +385,25 @@ fun ProfileScreen(
                         val reach = async { runCatching { Repo.canReach(me.id, p.id) }.getOrDefault(false) }
                         val bl = async { runCatching { Repo.isBlocked(me.id, p.id) }.getOrNull() }
                         val mu = async { runCatching { Repo.mutualConnections(p.id) }.getOrDefault(emptyList()) }
-                        c.await()?.let { counts = it }
-                        f.await()?.let { friend = it }
-                        fol.await()?.let { following = it && counts?.requested != true }
+                        val loadedCounts = c.await()
+                        val loadedFollow = fol.await()
+                        val loadedBlock = bl.await()
+                        val loadedReach = reach.await()
                         canSee = see.await()
-                        bl.await()?.let { blocked = it }
+                        loadedCounts?.let { counts = it }
+                        f.await()?.let { friend = it }
+                        if (loadedCounts != null && loadedFollow != null && loadedBlock != null) {
+                            following = loadedFollow && !loadedCounts.requested
+                            blocked = loadedBlock
+                            messageAccess = if (loadedReach) p.id else null
+                            actionsReadyFor = p.id
+                            actionLoadFailed = false
+                        } else {
+                            // A failed read is not evidence that the viewer isn't following or blocked.
+                            actionsReadyFor = null
+                            actionLoadFailed = true
+                        }
                         mutuals = mu.await()
-                        messageAccess = if (reach.await()) p.id else null
                     } else {
                         c.await()?.let { counts = it }
                         friend = "self"; canSee = true
@@ -386,7 +412,10 @@ fun ProfileScreen(
                     ProfileMemory.put(me.id, username, ProfileMemory.Seen(p, counts, friend, following, canSee, blocked, activity, mutuals))
                 } else ProfileMemory.forget(me.id, username)
             }
-            .onFailure { error = Errors.message(it) }
+            .onFailure {
+                error = Errors.message(it)
+                if (actionsReadyFor == null) actionLoadFailed = true
+            }
     }
     LaunchedEffect(me.id, username, version, staffTools) { if (!staffTools) load() }
 
@@ -419,7 +448,7 @@ fun ProfileScreen(
                         if (!isMe) DropdownMenuItem(text = { Text("Report profile") }, leadingIcon = { Icon(Icons.Outlined.Flag, null) },
                             onClick = { menu = false; reporting = true })
                         if (!isMe && friend == "friends") DropdownMenuItem(text = { Text("Unfollow") }, onClick = { menu = false; confirmUnfriend = true })
-                        if (!isMe) DropdownMenuItem(text = { Text(if (blocked) "Unblock" else "Block") }, onClick = {
+                        if (!isMe && actionsReadyFor == p.id) DropdownMenuItem(text = { Text(if (blocked) "Unblock" else "Block") }, onClick = {
                             menu = false
                             if (blocked) act { Repo.setBlocked(me.id, p.id, false) } else confirmBlock = true
                         })
@@ -432,7 +461,7 @@ fun ProfileScreen(
             when {
                 error != null && p == null -> ErrorState(error!!) { scope.launch { load() } }
                 missing -> EmptyState(Icons.Outlined.PersonOff, "Profile not found", "This profile doesn't exist or isn't available.")
-                p == null -> Loading()
+                p == null -> ProfileLoadingHeader()
                 else -> {
                     val model = viewModel(key = "profile-${p.id}") { PostListModel(profileId = p.id) { before -> Repo.profilePostsWithReposts(p.id, before) } }
                     val requested = counts?.requested == true
@@ -460,6 +489,12 @@ fun ProfileScreen(
                                     } else if (isMe) {
                                         ProfileButton("Edit profile", onEditProfile, w)
                                         ProfileButton("Share profile", { shareProfile(context, p) }, w)
+                                    } else if (actionsReadyFor != p.id) {
+                                        if (actionLoadFailed) {
+                                            ProfileButton("Retry profile actions", { act {} }, w, enabled = !busy)
+                                        } else {
+                                            repeat(if (p.isPage) 1 else 2) { ProfilePlaceholder(w.height(42.dp)) }
+                                        }
                                     } else if (blocked) {
                                         ProfileButton("Unblock", { act { Repo.setBlocked(me.id, p.id, false) } }, w, enabled = !busy)
                                     } else {
@@ -497,6 +532,29 @@ fun ProfileScreen(
     if (confirmBlock && p != null) ConfirmDialog("Block ${p.displayName}?",
         "They won't be able to see your posts or message you, and you won't see theirs. They are not told.", "Block", danger = true,
         onConfirm = { act { Repo.setBlocked(me.id, p.id, true) } }, onDismiss = { confirmBlock = false })
+}
+
+@Composable
+private fun ProfilePlaceholder(modifier: Modifier) {
+    Spacer(modifier.clip(RoundedCornerShape(12.dp)).background(MaterialTheme.colorScheme.surfaceContainerHigh))
+}
+
+@Composable
+private fun ProfileLoadingHeader() {
+    Column(Modifier.fillMaxWidth()) {
+        Box(Modifier.fillMaxWidth().height(176.dp)) {
+            ProfilePlaceholder(Modifier.fillMaxWidth().height(132.dp))
+            Spacer(Modifier.align(Alignment.BottomStart).padding(start = Space.lg).size(88.dp)
+                .clip(CircleShape).background(MaterialTheme.colorScheme.surfaceContainerHighest))
+        }
+        Column(Modifier.padding(horizontal = Space.lg, vertical = Space.md), verticalArrangement = Arrangement.spacedBy(Space.md)) {
+            ProfilePlaceholder(Modifier.width(180.dp).height(26.dp))
+            ProfilePlaceholder(Modifier.width(112.dp).height(16.dp))
+            Row(Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.spacedBy(Space.sm)) {
+                repeat(2) { ProfilePlaceholder(Modifier.weight(1f).height(42.dp)) }
+            }
+        }
+    }
 }
 
 /** The Profile tab: your profile, switching profiles, and links to settings. */

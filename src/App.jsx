@@ -121,7 +121,7 @@ function SignedIn({ accountId }) {
   const [loadError, setLoadError] = useState(null);
   const [rel, setRel] = useState({ friends: new Set(), incoming: [], outgoing: new Set() });
   const [unread, setUnread] = useState(0);
-  const { version, chatVersion } = useLiveVersion(true);
+  const { version, chatVersion, feedVersion } = useLiveVersion(true);
   const [chatUnread, setChatUnread] = useState(0);
   const [banned, setBanned] = useState(false);
   const route = useHashRoute();
@@ -235,9 +235,9 @@ function SignedIn({ accountId }) {
   const ctx = useMemo(
     () => ({
       me, profiles, accountId, isAdmin, staff, can, switchProfile, banned,
-      refreshMe, rel, refreshRel, version, chatVersion, chatUnread, updateChatUnread, statusOf, unread, refreshUnread,
+      refreshMe, rel, refreshRel, version, feedVersion, chatVersion, chatUnread, updateChatUnread, statusOf, unread, refreshUnread,
     }),
-    [me, profiles, accountId, isAdmin, staff, can, switchProfile, banned, refreshMe, rel, refreshRel, version, chatVersion, chatUnread, updateChatUnread,
+    [me, profiles, accountId, isAdmin, staff, can, switchProfile, banned, refreshMe, rel, refreshRel, version, feedVersion, chatVersion, chatUnread, updateChatUnread,
      statusOf, unread, refreshUnread],
   );
 

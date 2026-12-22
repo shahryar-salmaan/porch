@@ -7,6 +7,8 @@ import androidx.compose.animation.core.Spring
 import androidx.compose.animation.core.spring
 import androidx.compose.foundation.ExperimentalFoundationApi
 import androidx.compose.foundation.background
+import androidx.compose.foundation.rememberScrollState
+import androidx.compose.foundation.verticalScroll
 import androidx.compose.foundation.clickable
 import androidx.compose.foundation.combinedClickable
 import androidx.compose.foundation.gestures.detectHorizontalDragGestures
@@ -476,16 +478,20 @@ fun MessageSheet(
     onDismiss: () -> Unit, onReact: (String) -> Unit, onMore: () -> Unit, onReply: () -> Unit, onCopy: () -> Unit,
     onEdit: () -> Unit, onDelete: () -> Unit, onReport: () -> Unit,
     pinned: Boolean = false, onPin: (() -> Unit)? = null,
-    onAction: () -> Unit = {},   // something in the sheet was picked (it closes on purpose)
+    inlineAboveKeyboard: Boolean = false,
 ) {
     val state = androidx.compose.material3.rememberModalBottomSheetState(skipPartiallyExpanded = true)
     val scope = rememberCoroutineScope()
     val sheetProfileId = remember(m.id) { com.porch.app.data.AppState.me?.id }
     fun close(then: () -> Unit) {
-        onAction()
-        scope.launch { state.hide() }.invokeOnCompletion { onDismiss(); then() }
+        if (inlineAboveKeyboard) {
+            onDismiss()
+            then()
+        } else {
+            scope.launch { state.hide() }.invokeOnCompletion { onDismiss(); then() }
+        }
     }
-    androidx.compose.material3.ModalBottomSheet(onDismissRequest = onDismiss, sheetState = state, containerColor = MaterialTheme.colorScheme.surfaceContainerLow) {
+    val content: @Composable () -> Unit = {
         // the message itself, so you see what you're acting on
         if (m.body.isNotBlank()) Text(
             m.body, maxLines = 3, overflow = TextOverflow.Ellipsis, style = MaterialTheme.typography.bodyMedium,
@@ -572,6 +578,11 @@ fun MessageSheet(
         }
         Spacer(Modifier.height(Space.xl))
     }
+    if (inlineAboveKeyboard) com.porch.app.ui.components.KeyboardSafeChatPanel(onDismiss) {
+        Column(Modifier.verticalScroll(rememberScrollState())) { content() }
+    } else androidx.compose.material3.ModalBottomSheet(
+        onDismissRequest = onDismiss, sheetState = state, containerColor = MaterialTheme.colorScheme.surfaceContainerLow,
+    ) { content() }
 }
 
 @Composable

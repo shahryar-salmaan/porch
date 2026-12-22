@@ -8,12 +8,14 @@ import io.github.jan.supabase.realtime.RealtimeChannel
 import io.github.jan.supabase.realtime.channel
 import io.github.jan.supabase.realtime.postgresChangeFlow
 import io.github.jan.supabase.realtime.realtime
+import java.util.concurrent.atomic.AtomicBoolean
 import kotlinx.coroutines.CoroutineScope
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.FlowPreview
 import kotlinx.coroutines.Job
 import kotlinx.coroutines.SupervisorJob
 import kotlinx.coroutines.async
+import kotlinx.coroutines.channels.Channel
 import kotlinx.coroutines.flow.MutableSharedFlow
 import kotlinx.coroutines.flow.MutableStateFlow
 import kotlinx.coroutines.flow.StateFlow
@@ -67,6 +69,8 @@ object AppState {
     /** Goes up whenever something changes in the database that screens may show. */
     private val _version = MutableStateFlow(0)
     val version: StateFlow<Int> = _version.asStateFlow()
+    private val _homeFeedVersion = MutableStateFlow(0)
+    val homeFeedVersion: StateFlow<Int> = _homeFeedVersion.asStateFlow()
     private val _notificationVersion = MutableStateFlow(0)
     val notificationVersion: StateFlow<Int> = _notificationVersion.asStateFlow()
     internal val notificationCache = NotificationCache()
@@ -76,6 +80,8 @@ object AppState {
     val activeNow = MutableStateFlow<Map<String, String>>(emptyMap())
     private val _chatVersion = MutableStateFlow(0)
     val chatVersion: StateFlow<Int> = _chatVersion.asStateFlow()
+    private val _chatHistoryVersion = MutableStateFlow(0)
+    val chatHistoryVersion: StateFlow<Int> = _chatHistoryVersion.asStateFlow()
 
     /** Tells screens to show a short message (a "snackbar"). */
     val messages = MutableSharedFlow<String>(extraBufferCapacity = 8)
@@ -161,7 +167,12 @@ object AppState {
 
     fun toast(text: String) { if (text.isNotBlank()) messages.tryEmit(text) }
 
-    fun bump() { _version.value++ }
+    fun bump() = bumpGeneral(refreshHomeFeed = true)
+
+    private fun bumpGeneral(refreshHomeFeed: Boolean) {
+        _version.value++
+        if (refreshHomeFeed) _homeFeedVersion.value++
+    }
     fun bumpChats() { _chatVersion.value++ }
 
     @Volatile private var switching = false
@@ -247,14 +258,42 @@ object AppState {
         }
     }
 
-    fun refreshCounters() {
-        val id = me?.id ?: return
+    private val pendingCounters = PendingCounterRefresh()
+    private val counterWake = Channel<Unit>(Channel.CONFLATED)
+    private val counterWorker by lazy {
         scope.launch {
-            runCatching { unreadNotifications.value = Repo.unreadNotificationCount(id) }
-            runCatching { unreadChats.value = Repo.myChats().sumOf { it.unread }.toInt() }
-            runCatching { incomingRequests.value = Repo.friendLists().count { it.relation == "incoming" } }
+            for (signal in counterWake) {
+                val mask = pendingCounters.take()
+                if (mask == 0) continue
+                val viewer = me ?: continue
+                fun stillViewing() = me?.id == viewer.id && me?.accountId == viewer.accountId
+                if ((mask and CounterRefresh.NOTIFICATIONS) != 0 && stillViewing()) {
+                    runCatching { Repo.unreadNotificationCount(viewer.id) }.onSuccess {
+                        if (stillViewing()) unreadNotifications.value = it
+                    }
+                }
+                if ((mask and CounterRefresh.CHATS) != 0 && stillViewing()) {
+                    runCatching { Repo.myChats().sumOf { it.unread }.toInt() }.onSuccess {
+                        if (stillViewing()) unreadChats.value = it
+                    }
+                }
+                if ((mask and CounterRefresh.FRIENDS) != 0 && stillViewing()) {
+                    runCatching { Repo.friendLists().count { it.relation == "incoming" } }.onSuccess {
+                        if (stillViewing()) incomingRequests.value = it
+                    }
+                }
+            }
         }
     }
+
+    private fun enqueueCounters(mask: Int) {
+        if (mask == 0 || me == null || !counterWorker.isActive) return
+        pendingCounters.add(mask)
+        counterWake.trySend(Unit)
+    }
+
+    fun refreshCounters() = enqueueCounters(CounterRefresh.ALL)
+    internal fun refreshChatUnread() = enqueueCounters(CounterRefresh.CHATS)
 
     fun signOut(beforeSignOut: suspend () -> Unit = {}) {
         scope.launch {
@@ -280,29 +319,54 @@ object AppState {
         stopLive()
         val channel = Backend.client.channel("porch-app-${System.currentTimeMillis()}")
         liveChannel = channel
-        val general = merge(
-            channel.postgresChangeFlow<PostgresAction>(schema = "public") { table = "notifications" }
-                .onEach {
-                    // Metadata-only updates (including our own mark-read) need no full list reload.
-                    if (it is PostgresAction.Insert || it is PostgresAction.Delete) _notificationVersion.value++
-                },
-            channel.postgresChangeFlow<PostgresAction>(schema = "public") { table = "friendships" },
+        val generalCounters = PendingCounterRefresh()
+        val chatCounters = PendingCounterRefresh()
+        val pendingHomeFeedRefresh = AtomicBoolean(false)
+        val feedChanges = merge(
+            channel.postgresChangeFlow<PostgresAction>(schema = "public") { table = "friendships" }
+                .onEach { generalCounters.add(CounterRefresh.FRIENDS) },
             channel.postgresChangeFlow<PostgresAction>(schema = "public") { table = "posts" },
             channel.postgresChangeFlow<PostgresAction>(schema = "public") { table = "likes" },
             channel.postgresChangeFlow<PostgresAction>(schema = "public") { table = "comments" },
+        ).onEach { pendingHomeFeedRefresh.set(true) }
+        val general = merge(
+            channel.postgresChangeFlow<PostgresAction>(schema = "public") { table = "notifications" }
+                .onEach {
+                    generalCounters.add(CounterRefresh.NOTIFICATIONS)
+                    // Metadata-only updates (including our own mark-read) need no full list reload.
+                    if (it is PostgresAction.Insert || it is PostgresAction.Delete) _notificationVersion.value++
+                },
+            feedChanges,
         )
+        val historyChanges = PendingChatHistoryChange()
         val chats = merge(
-            channel.postgresChangeFlow<PostgresAction>(schema = "public") { table = "messages" },
-            channel.postgresChangeFlow<PostgresAction>(schema = "public") { table = "chat_members" },
+            channel.postgresChangeFlow<PostgresAction>(schema = "public") { table = "messages" }
+                .onEach {
+                    historyChanges.record()
+                    chatCounters.add(CounterRefresh.CHATS)
+                },
+            channel.postgresChangeFlow<PostgresAction>(schema = "public") { table = "chat_members" }
+                .onEach { chatCounters.add(CounterRefresh.CHATS) },
             channel.postgresChangeFlow<PostgresAction>(schema = "public") { table = "message_reactions" },
         )
         liveJob = scope.launch {
             // Act on the first change straight away, then at most twice a second. (Waiting for a
             // quiet moment instead could hold a new message back while a chat stays busy.)
-            general.conflate().onEach { bump(); refreshCounters(); delay(500) }.launchIn(this)
+            general.conflate().onEach {
+                // A notification alone must not reload Home or swallow a coalesced feed change.
+                bumpGeneral(refreshHomeFeed = pendingHomeFeedRefresh.getAndSet(false))
+                enqueueCounters(generalCounters.take())
+                delay(500)
+            }.launchIn(this)
             channel.postgresChangeFlow<PostgresAction.Insert>(schema = "public") { table = "posts" }
                 .debounce(1500).onEach { insert -> insert.record["id"]?.toString()?.toLongOrNull()?.let { newPosts.value = it } }.launchIn(this)
-            chats.conflate().onEach { bumpChats(); refreshCounters(); delay(250) }.launchIn(this)
+            chats.conflate().onEach {
+                // Keep the message signal even when the conflated event was a read receipt or reaction.
+                if (historyChanges.consume()) _chatHistoryVersion.value++
+                bumpChats()
+                enqueueCounters(chatCounters.take())
+                delay(250)
+            }.launchIn(this)
             runCatching { channel.subscribe() }.onFailure { Log.w("Porch", "live updates unavailable", it) }
         }
         // Who's around: its own job, so a hiccup in live updates (weak internet) can't stop it.

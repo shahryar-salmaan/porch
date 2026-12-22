@@ -14,8 +14,9 @@ jobs:
         with:
           node-version: 22
           cache: npm
+      - run: node --test tests/feed-refresh.test.mjs
       - run: npm ci && npm run build
-      - run: node --test supabase/tests/account_help.test.mjs tests/chat-inbox.test.mjs tests/photo-shapes.test.mjs
+      - run: node --test supabase/tests/account_help.test.mjs tests/chat-inbox.test.mjs tests/photo-shapes.test.mjs tests/presence-schedule.test.mjs
   database:
     runs-on: ubuntu-latest
     steps:
