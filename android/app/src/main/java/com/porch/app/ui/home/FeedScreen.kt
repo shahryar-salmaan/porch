@@ -1394,9 +1394,10 @@ private fun BirthdaysCard(onOpenProfile: (String) -> Unit) {
     LaunchedEffect(me.id, hidden) {
         if (!hidden) list = runCatching { Repo.friendBirthdays() }.getOrDefault(emptyList())  // quietly nothing before 057
     }
-    if (hidden || list.isEmpty()) return
+    // Only on the day itself, like Facebook: upcoming birthdays are in the Calendar app.
     val todays = list.filter { it.daysAway == 0 }
-    val soon = list.filter { it.daysAway > 0 }
+    val soon = emptyList<com.porch.app.data.FriendBirthday>()
+    if (hidden || todays.isEmpty()) return
     androidx.compose.material3.Surface(
         color = MaterialTheme.colorScheme.surfaceContainerLow,
         shape = androidx.compose.foundation.shape.RoundedCornerShape(20.dp),
