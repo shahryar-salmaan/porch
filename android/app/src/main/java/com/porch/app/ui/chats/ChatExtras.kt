@@ -109,7 +109,22 @@ class VoiceRecorder(private val context: Context) {
     }
 }
 
-/** A voice clip inside a chat bubble: play/pause, progress and length. */
+/**
+ * Voice messages: one plays at a time (starting another pauses it), and the chosen speed
+ * (1x, 1.5x, 2x) is kept for every clip until Porch closes, like WhatsApp.
+ */
+object VoicePlayback {
+    val speeds = listOf(1f, 1.5f, 2f)
+    var speed by androidx.compose.runtime.mutableFloatStateOf(1f)
+    /** Pauses whichever clip was playing before. */
+    var stopOther: (() -> Unit)? = null
+    fun label(s: Float) = if (s == 1.5f) "1.5×" else "${s.toInt()}×"
+    fun apply(p: MediaPlayer) {
+        runCatching { p.playbackParams = p.playbackParams.setSpeed(speed) }
+    }
+}
+
+/** A voice clip inside a chat bubble: play/pause, progress, length and speed. */
 @Composable
 fun VoicePlayer(url: String?, ms: Long, color: Color, onLongPress: (() -> Unit)? = null) {
     var player by remember(url) { mutableStateOf<MediaPlayer?>(null) }
@@ -137,12 +152,18 @@ fun VoicePlayer(url: String?, ms: Long, color: Color, onLongPress: (() -> Unit)?
         AppState.toast("Couldn't play this voice message.")
     }
 
+    // Lets another clip pause this one when it starts.
+    val pause: () -> Unit = remember(url) { { player?.let { runCatching { if (it.isPlaying) it.pause() } }; playing = false } }
+    DisposableEffect(url) { onDispose { if (VoicePlayback.stopOther === pause) VoicePlayback.stopOther = null } }
+    // Changing the speed while a clip plays changes it straight away.
+    LaunchedEffect(url, VoicePlayback.speed) { player?.let { if (playing) VoicePlayback.apply(it) } }
+
     val progress = scrub ?: if (duration > 0) (position / duration.toFloat()).coerceIn(0f, 1f) else 0f
     val sliderState = remember(url) { SliderState(value = 0f) }
     SideEffect { sliderState.value = progress }
     val previewPosition = scrub?.let { (it * duration).toLong() } ?: position
     val time = if (playing || previewPosition > 0) (duration - previewPosition).coerceAtLeast(0) else duration
-    Row(verticalAlignment = Alignment.CenterVertically, modifier = Modifier.widthIn(min = 200.dp, max = 250.dp)) {
+    Row(verticalAlignment = Alignment.CenterVertically, modifier = Modifier.widthIn(min = 200.dp, max = 280.dp)) {
         Box(
             Modifier.size(48.dp).clip(CircleShape).combinedClickable(
                 role = Role.Button,
@@ -163,8 +184,11 @@ fun VoicePlayer(url: String?, ms: Long, color: Color, onLongPress: (() -> Unit)?
                             if (player === it) runCatching {
                                 preparing = false
                                 if (it.duration > 0) duration = it.duration.toLong()
+                                VoicePlayback.stopOther?.invoke()
                                 it.start()
+                                VoicePlayback.apply(it)
                                 playing = true
+                                VoicePlayback.stopOther = pause
                             }.onFailure { playbackFailed(mp) }
                         }
                         mp.setOnErrorListener { current, _, _ -> playbackFailed(current); true }
@@ -178,7 +202,12 @@ fun VoicePlayer(url: String?, ms: Long, color: Color, onLongPress: (() -> Unit)?
                         mp.prepareAsync()
                     }.onFailure { playbackFailed(mp) }
                 } else runCatching {
-                    if (playing) p.pause() else p.start()
+                    if (playing) p.pause() else {
+                        VoicePlayback.stopOther?.invoke()
+                        p.start()
+                        VoicePlayback.apply(p)
+                        VoicePlayback.stopOther = pause
+                    }
                     playing = !playing
                 }.onFailure { playbackFailed(p) }
             },
@@ -220,6 +249,19 @@ fun VoicePlayer(url: String?, ms: Long, color: Color, onLongPress: (() -> Unit)?
         Spacer(Modifier.width(Space.sm))
         Text(if (duration > 0) voiceTime(time) else "–", Modifier.widthIn(min = 32.dp),
             style = MaterialTheme.typography.labelMedium, color = color, textAlign = TextAlign.End)
+        // speed: shown once the clip has started, like WhatsApp; tap to go 1x → 1.5x → 2x
+        if (player != null) {
+            val s = VoicePlayback.speed
+            Box(
+                Modifier.padding(start = 6.dp).clip(CircleShape).background(color.copy(alpha = 0.14f))
+                    .clickable(onClickLabel = "Change speed") {
+                        val list = VoicePlayback.speeds
+                        VoicePlayback.speed = list[(list.indexOf(s) + 1) % list.size]
+                    }
+                    .padding(horizontal = 8.dp, vertical = 4.dp)
+                    .semantics { contentDescription = "Playback speed ${VoicePlayback.label(s)}" },
+            ) { Text(VoicePlayback.label(s), style = MaterialTheme.typography.labelSmall, color = color, fontWeight = androidx.compose.ui.text.font.FontWeight.Bold) }
+        }
     }
 }
 

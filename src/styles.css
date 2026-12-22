@@ -1544,6 +1544,7 @@ button.story-thumb { cursor: pointer; font: inherit; font-weight: 700; font-size
 .voice-play { width: 40px; height: 40px; flex: none; }
 .voice-seek { flex: 1; min-width: 0; width: 100%; margin: 0; padding: 0; accent-color: currentColor; cursor: pointer; }
 .voice-time { flex: none; min-width: 32px; text-align: right; }
+.voice-speed { flex: none; border: 0; border-radius: 999px; padding: 3px 8px; background: color-mix(in srgb, currentColor 14%, transparent); color: inherit; font: inherit; font-size: 12px; font-weight: 700; cursor: pointer; }
 .voice-spinner { width: 18px; height: 18px; border: 2px solid var(--bg); border-right-color: transparent; border-radius: 50%; animation: voice-spin .8s linear infinite; }
 @keyframes voice-spin { to { transform: rotate(360deg); } }
 @media (prefers-reduced-motion: reduce) { .voice-spinner, .rec-dot { animation: none; } }

@@ -693,6 +693,7 @@ const en = {
   sendVoice: 'Send voice message',
   pauseVoice: 'Pause voice message',
   playVoice: 'Play voice message',
+  voiceSpeed: 'Playback speed {speed}, tap to change',
   seekVoice: 'Seek voice message',
   voicePlaybackError: 'Could not play this voice message.',
   micBlocked: 'Porch can\'t use your microphone. Allow it in your browser settings and try again.',
