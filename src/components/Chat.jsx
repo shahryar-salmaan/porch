@@ -1,3 +1,4 @@
+import { STICKER_PACKS, porchStickerUrl, stickerAsset } from '../lib/stickers';
 import { usePin } from '../lib/pins.js';
 import { PhotoCrop } from './PhotoCrop.jsx';
 import { parseNoteReply } from '../lib/notes.js';
@@ -274,6 +275,7 @@ function NewGroup({ onDone }) {
   const [name, setName] = useState('');
   const [members, setMembers] = useState([]);
   const [busy, setBusy] = useState(false);
+  const [stickers, setStickers] = useState(false);
 
   const toggle = (p) =>
     setMembers((m) => (m.some((x) => x.id === p.id) ? m.filter((x) => x.id !== p.id) : [...m, p]));
@@ -696,7 +698,8 @@ export function ChatView({ chatId }) {
         const audio_url = await uploadVoice(me.id, o.voice.blob, chatId);
         row = { chat_id: chatId, sender_id: me.id, body: '', audio_url, audio_ms: Math.round(o.voice.ms), reply_to: o.reply_to };
       } else {
-        const image_url = o.file ? await uploadPhoto(me.id, o.file, undefined, { chatId }) : null;
+        const image_url = o.sticker ? await porchStickerUrl(me.id, o.sticker)
+          : o.file ? await uploadPhoto(me.id, o.file, undefined, { chatId }) : null;
         row = { chat_id: chatId, sender_id: me.id, body: o.body, image_url, reply_to: o.reply_to };
       }
       row.client_id = o.clientId;
@@ -723,8 +726,8 @@ export function ChatView({ chatId }) {
     }
   }
 
-  async function send({ body, file, voice }) {
-    if (chat?.disappearing_seconds && (file || voice)) return toast(t('disappearingTextOnly'));
+  async function send({ body, file, voice, sticker }) {
+    if (chat?.disappearing_seconds && (file || voice || sticker)) return toast(t('disappearingTextOnly'));
     if (editing) {
       // change it on screen at once; put it back if saving fails
       const before = editing;
@@ -739,8 +742,8 @@ export function ChatView({ chatId }) {
     }
     const o = {
       clientId: crypto.randomUUID(),
-      id: `tmp${Date.now()}${Math.random().toString(36).slice(2, 6)}`, body: body || '', file, voice,
-      preview: file ? URL.createObjectURL(file) : null, reply_to: replyTo?.id || null, created_at: new Date().toISOString(),
+      id: `tmp${Date.now()}${Math.random().toString(36).slice(2, 6)}`, body: body || '', file, voice, sticker,
+      preview: file ? URL.createObjectURL(file) : sticker ? stickerAsset(sticker) : null, reply_to: replyTo?.id || null, created_at: new Date().toISOString(),
     };
     setReplyTo(null);
     goBottom();
@@ -1509,6 +1512,30 @@ function ChatSkeleton({ label }) {
   );
 }
 
+// Porch's sticker packs, one tab each; tap to send.
+function StickerPanel({ onPick }) {
+  const t = useT();
+  const [pack, setPack] = useState(0);
+  return (
+    <div className="sticker-panel" role="dialog" aria-label={t('stickers')}>
+      <div className="sticker-tabs">
+        {STICKER_PACKS.map(([name], i) => (
+          <button key={name} type="button" className={i === pack ? 'on' : ''} onClick={() => setPack(i)}>
+            <img src={stickerAsset(STICKER_PACKS[i][1][0])} alt="" /> {name}
+          </button>
+        ))}
+      </div>
+      <div className="sticker-grid">
+        {STICKER_PACKS[pack][1].map((n) => (
+          <button key={n} type="button" onClick={() => onPick(n)} aria-label={n.split('-')[1]}>
+            <img src={stickerAsset(n)} alt="" loading="lazy" />
+          </button>
+        ))}
+      </div>
+    </div>
+  );
+}
+
 function Composer({ members, replyTo, replySender, editing, onCancel, onTyping, onSend, quick, textOnly, allowEveryone }) {
   const t = useT();
   const [text, setText] = useState(editing?.body || '');
@@ -1601,6 +1628,8 @@ function Composer({ members, replyTo, replySender, editing, onCancel, onTyping, 
           </button>
         </div>
       ) : (
+        <>
+        {stickers && <StickerPanel onPick={(name) => { setStickers(false); onSend({ sticker: name }); }} />}
         <div className="row composer-row">
           {!editing && !textOnly && (
             <>
@@ -1612,6 +1641,10 @@ function Composer({ members, replyTo, replySender, editing, onCancel, onTyping, 
                 <Icon name="gif" size={22} />
                 <input type="file" accept="image/gif" hidden onChange={(e) => setFile(e.target.files?.[0] || null)} />
               </label>
+              <button type="button" className={`icon-btn accent ${stickers ? 'on' : ''}`} title={t('stickers')} aria-label={t('stickers')}
+                aria-expanded={stickers} onClick={() => setStickers((v) => !v)}>
+                <Icon name="smile" size={22} />
+              </button>
             </>
           )}
           <textarea
@@ -1648,6 +1681,7 @@ function Composer({ members, replyTo, replySender, editing, onCancel, onTyping, 
             </button>
           )}
         </div>
+        </>
       )}
     </form>
   );

@@ -768,6 +768,7 @@ const en = {
   editNoneKept: "Earlier versions from before this feature weren't kept.",
   goToOriginal: 'Go to the original message',
   nPhotos: '{n} photos',
+  stickers: 'Stickers',
   whoCanComment: 'Who can comment',
   comments_everyone: 'Everyone',
   comments_friends: 'Friends',

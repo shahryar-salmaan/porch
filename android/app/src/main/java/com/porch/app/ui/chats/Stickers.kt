@@ -82,6 +82,24 @@ object Stickers {
     }
 
     fun clear() { mine.value = null }
+
+    /** Porch's own packs, drawn for Porch (assets/stickers in the repo). Shipped inside the app. */
+    val packs = listOf(
+        "Mishti" to listOf("hi", "love", "laugh", "hug", "ok", "tea", "shy", "wow", "party", "sleepy", "cry", "angry").map { "mishti-$it" },
+        "Doel" to listOf("hi", "thanks", "loveyou", "lol", "ok", "yay", "sorry", "missyou", "goodnight", "congrats", "getwell", "eid").map { "doel-$it" },
+    )
+    fun assetUrl(name: String) = "file:///android_asset/stickers/$name.webp"
+
+    /** Where a Porch sticker lives once you've sent it: a copy in your own photos folder (sent once). */
+    private val sent = java.util.concurrent.ConcurrentHashMap<String, String>()
+    suspend fun porchStickerUrl(context: Context, profileId: String, name: String): String {
+        val key = "$profileId/$name"
+        sent[key]?.let { return it }
+        val bytes = withContext(Dispatchers.IO) { context.assets.open("stickers/$name.webp").use { it.readBytes() } }
+        val url = Repo.uploadPorchSticker(profileId, name, bytes)
+        sent[key] = url
+        return url
+    }
 }
 
 private val emojiStickers = listOf(
@@ -112,7 +130,7 @@ fun StickerSheet(profileId: String, onDismiss: () -> Unit, onSend: (String) -> U
     }
     ModalBottomSheet(onDismissRequest = onDismiss) {
         Column(Modifier.fillMaxWidth().heightIn(min = 320.dp, max = 520.dp).padding(horizontal = Space.lg)) {
-            PillTabs(listOf("My stickers", "Emoji"), tab, onSelect = { tab = it })
+            PillTabs(listOf("Mine") + Stickers.packs.map { it.first } + "Emoji", tab, onSelect = { tab = it })
             Spacer(Modifier.height(Space.sm))
             if (tab == 0) {
                 val list = mine
@@ -135,6 +153,24 @@ fun StickerSheet(profileId: String, onDismiss: () -> Unit, onSend: (String) -> U
                 }
                 if (list != null && list.isEmpty()) Text("Tap + to make a sticker from any photo, or hold a sticker someone sends you to save it.",
                     style = MaterialTheme.typography.bodySmall, color = MaterialTheme.colorScheme.onSurfaceVariant, modifier = Modifier.padding(vertical = Space.md))
+            } else if (tab in 1..Stickers.packs.size) {
+                val (_, names) = Stickers.packs[tab - 1]
+                LazyVerticalGrid(GridCells.Fixed(4), horizontalArrangement = Arrangement.spacedBy(8.dp), verticalArrangement = Arrangement.spacedBy(8.dp),
+                    contentPadding = PaddingValues(bottom = Space.xl)) {
+                    items(names, key = { it }) { n ->
+                        coil3.compose.AsyncImage(Stickers.assetUrl(n), "Sticker", contentScale = ContentScale.Fit,
+                            modifier = Modifier.aspectRatio(1f).clip(RoundedCornerShape(12.dp))
+                                .combinedClickable(enabled = !busy, onClick = {
+                                    busy = true
+                                    scope.launch {
+                                        attempt { Stickers.porchStickerUrl(context, profileId, n) }
+                                            .onSuccess { onSend(it) }
+                                            .onFailure { AppState.toast(stickerError(it)) }
+                                        busy = false
+                                    }
+                                }))
+                    }
+                }
             } else LazyVerticalGrid(GridCells.Fixed(6), contentPadding = PaddingValues(bottom = Space.xl)) {
                 items(emojiStickers) { e ->
                     Box(Modifier.aspectRatio(1f).clip(RoundedCornerShape(12.dp)).combinedClickable(onClick = { onEmoji(e) }), contentAlignment = Alignment.Center) {

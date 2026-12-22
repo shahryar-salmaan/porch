@@ -185,6 +185,18 @@ object Repo {
         return sb.storage.from("photos").publicUrl(name)
     }
 
+    /** A Porch sticker copied into your photos folder once, under a fixed name (so it's sent, not re-uploaded). */
+    suspend fun uploadPorchSticker(profileId: String, name: String, webp: ByteArray): String {
+        val path = "$profileId/stickers/porch-$name.webp"
+        try {
+            sb.storage.from("photos").upload(path, webp) { upsert = false; contentType = ContentType("image", "webp") }
+        } catch (e: Exception) {
+            // already there from an earlier send: use it
+            if ("exists" !in (e.message ?: "").lowercase() && "duplicate" !in (e.message ?: "").lowercase() && "409" !in (e.message ?: "")) throw e
+        }
+        return sb.storage.from("photos").publicUrl(path)
+    }
+
     suspend fun myStickers(profileId: String): List<Sticker> =
         db.from("my_stickers").select(Columns.raw("id, url")) {
             filter { eq("profile_id", profileId) }
