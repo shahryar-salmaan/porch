@@ -1605,3 +1605,15 @@ button.story-thumb { cursor: pointer; font: inherit; font-weight: 700; font-size
 .highlight-pick.on { border-color: var(--accent); }
 .highlight-date { position: absolute; left: 4px; bottom: 4px; font-size: 10px; color: #fff; background: rgb(0 0 0 / .45); border-radius: 6px; padding: 1px 5px; }
 .highlight-check { position: absolute; top: 4px; right: 4px; width: 22px; height: 22px; border-radius: 50%; background: var(--accent); color: #fff; display: grid; place-items: center; }
+
+/* Link previews (posts and chats) */
+.link-card { display: flex; flex-direction: column; margin: 8px 0 4px; border: 1px solid var(--line); border-radius: 12px; overflow: hidden; color: inherit; text-decoration: none; background: var(--bg-soft, rgba(127,127,127,.06)); }
+.link-card:hover { background: var(--accent-soft, rgba(127,127,127,.1)); }
+.link-card img { width: 100%; max-height: 260px; object-fit: cover; display: block; }
+.link-card-text { display: flex; flex-direction: column; gap: 2px; padding: 8px 12px 10px; min-width: 0; }
+.link-card-site { font-size: 12px; opacity: .7; text-transform: lowercase; }
+.link-card-title { font-weight: 600; line-height: 1.3; display: -webkit-box; -webkit-line-clamp: 2; -webkit-box-orient: vertical; overflow: hidden; }
+.link-card-desc { font-size: 13px; opacity: .8; display: -webkit-box; -webkit-line-clamp: 2; -webkit-box-orient: vertical; overflow: hidden; }
+.link-card.compact { flex-direction: row; max-width: 280px; margin: 6px 0 2px; }
+.link-card.compact img { width: 72px; height: 72px; max-height: none; flex: none; }
+.link-card.compact .link-card-text { padding: 6px 10px; justify-content: center; }

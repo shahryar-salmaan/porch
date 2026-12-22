@@ -690,6 +690,7 @@ fun PostCard(
                 }
             }
             post.poll?.let { PollCard(post.id, it) }
+            if (body.isNotBlank() && post.imageUrl == null && post.quoteOf == null && post.poll == null) LinkPreviewCard(body)
             PostExtras(post, onOpenProfile)
             if (post.imageUrl != null) {
                 Spacer(Modifier.height(Space.sm))

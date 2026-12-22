@@ -359,6 +359,7 @@ fun MessageBubble(
                                         RichText(m.body, onMention = onOpenProfile, onTextLayout = onLayout, linkColor = LocalContentColor.current, onPostLink = onOpenPost,
                                             style = MaterialTheme.typography.bodyLarge.copy(fontSize = 16.sp, lineHeight = 21.sp))
                                     }
+                                    if (m.body.isNotBlank() && !hasPhoto) com.porch.app.ui.components.LinkPreviewCard(m.body, compact = true, contentColor = LocalContentColor.current)
                                 }
                             }
                         }
