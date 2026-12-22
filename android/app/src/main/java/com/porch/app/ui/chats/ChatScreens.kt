@@ -12,6 +12,7 @@ import androidx.compose.ui.graphics.vector.ImageVector
 import androidx.compose.foundation.layout.isImeVisible
 import androidx.compose.material.icons.filled.Check
 import androidx.compose.animation.togetherWith
+import androidx.compose.ui.focus.focusRequester
 import androidx.compose.ui.semantics.contentDescription
 import androidx.compose.ui.semantics.semantics
 import com.porch.app.ui.components.MAX_PHOTOS
@@ -509,31 +510,15 @@ fun ChatScreen(
     var sending by remember { mutableStateOf(false) }
     var replyTo by remember { mutableStateOf<Message?>(null) }
     var editing by remember { mutableStateOf<Message?>(null) }
-    var menuFor by remember { mutableStateOf<Message?>(null) }
-    // Press and hold a message: the keyboard goes down first, then the reactions sheet opens.
-    // (Opening it while the keyboard was still closing made the sheet vanish at once.) If it
-    // still closes by itself within a moment, it opens once more.
-    val focusManager = androidx.compose.ui.platform.LocalFocusManager.current
-    val keyboardCtl = androidx.compose.ui.platform.LocalSoftwareKeyboardController.current
+    var menuFor by remember(chatId, me.id) { mutableStateOf<Message?>(null) }
     val imeOpen = androidx.compose.foundation.layout.WindowInsets.ime.getBottom(androidx.compose.ui.platform.LocalDensity.current) > 0
-    var menuOpenedAt by remember { mutableStateOf(0L) }
-    var menuRetried by remember { mutableStateOf(false) }
+    val composerFocus = remember(chatId, me.id) { androidx.compose.ui.focus.FocusRequester() }
+    var reactionPanelInline by remember(chatId, me.id) { mutableStateOf(false) }
     fun openMenu(m: Message) {
-        val wait = imeOpen
-        focusManager.clearFocus(); keyboardCtl?.hide()
-        scope.launch {
-            if (wait) kotlinx.coroutines.delay(250)
-            menuRetried = false; menuOpenedAt = System.currentTimeMillis(); menuFor = m
-        }
+        reactionPanelInline = imeOpen
+        menuFor = m
     }
-    fun menuDismissed() {
-        val m = menuFor
-        if (m != null && !menuRetried && System.currentTimeMillis() - menuOpenedAt < 450) {
-            menuRetried = true; menuFor = null
-            scope.launch { kotlinx.coroutines.delay(120); menuOpenedAt = System.currentTimeMillis(); menuFor = m }
-        } else menuFor = null
-    }
-    var allEmojisFor by remember { mutableStateOf<Message?>(null) }
+    var allEmojisFor by remember(chatId, me.id) { mutableStateOf<Message?>(null) }
     // reactions on the messages on screen: message id -> list
     // reactions as last seen, so their little chips are there from the first frame (no jump)
     var reacts by remember(chatId) { mutableStateOf<Map<Long, List<MessageReaction>>>(ChatCache.reactions[chatId] ?: emptyMap()) }
@@ -618,7 +603,7 @@ fun ChatScreen(
     LaunchedEffect(chatId) {
         snapshotFlow {
             val cached = Outbox.justSent.filter { it.chatId == chatId }
-            (messages + cached + listOfNotNull(replyTo, editing, menuFor)).mapNotNull { it.expiresAtMillis }.minOrNull()
+            (messages + cached + listOfNotNull(replyTo, editing, menuFor, allEmojisFor)).mapNotNull { it.expiresAtMillis }.minOrNull()
         }.collectLatest { deadline ->
             if (deadline == null) return@collectLatest
             delay((deadline - System.currentTimeMillis()).coerceAtLeast(0))
@@ -631,6 +616,7 @@ fun ChatScreen(
                 text = TextFieldValue("")
             }
             if (menuFor?.isExpired(now) == true) menuFor = null
+            if (allEmojisFor?.isExpired(now) == true) allEmojisFor = null
         }
     }
     val shown by remember(chatId, clearedId) {
@@ -895,8 +881,6 @@ fun ChatScreen(
                     Outbox.add(pending)
                     if (replyTo == reply) replyTo = null
                     onQueued()
-                    kotlinx.coroutines.delay(30)
-                    listState.animateScrollToItem(0)
                 }.onFailure { AppState.toast(Errors.message(it)) }
             } finally {
                 if (o.photos.isNotEmpty()) sending = false
@@ -960,12 +944,17 @@ fun ChatScreen(
             listState.firstVisibleItemIndex <= 1
         }
     }
-    // Something new at the bottom (fresh messages after the saved copy, a new message, someone
-    // typing): if you were reading the newest, follow it; your own messages always do.
-    LaunchedEffect(shown.lastOrNull()?.id, typers.isNotEmpty(), loaded) {
-        val last = shown.lastOrNull() ?: return@LaunchedEffect
-        if (stick || last.senderId == me.id) {
-            if (listState.firstVisibleItemIndex > 6 || !live) listState.scrollToItem(0) else listState.animateScrollToItem(0)
+    // Anchor the bottom in the same layout pass as new items, instead of starting another
+    // scroll animation while the previous batch is still moving. Rows animate their placement.
+    val latest = shown.lastOrNull()
+    val latestKey = latest?.let { Outbox.keyOf(it.id) }
+    var followedKey by remember(chatId, me.id) { mutableStateOf<Long?>(null) }
+    LaunchedEffect(latestKey, typers.isNotEmpty(), loaded) {
+        if (latest == null) return@LaunchedEffect
+        val justQueuedHere = latest.id < 0 && latest.senderId == me.id && latestKey != followedKey
+        followedKey = latestKey
+        if (stick || justQueuedHere) {
+            listState.requestScrollToItem(0)
             stick = true
         }
     }
@@ -1055,7 +1044,8 @@ fun ChatScreen(
             }
         },
     ) { pad ->
-        Column(Modifier.padding(pad).fillMaxSize().imePadding()) {
+        Box(Modifier.padding(pad).fillMaxSize().imePadding()) {
+        Column(Modifier.fillMaxSize()) {
             if (pinned != null) {
                 Column(Modifier.fillMaxWidth().background(MaterialTheme.colorScheme.surfaceContainer)
                     .clickable { pinOpen = true }.padding(horizontal = Space.lg, vertical = Space.sm)) {
@@ -1114,7 +1104,11 @@ fun ChatScreen(
                             val at = shown.lastIndex - idx   // its place from the oldest
                             val prev = shown.getOrNull(at - 1)
                             val next = shown.getOrNull(at + 1)
-                            Column(if (live) Modifier.animateItem() else Modifier) {
+                            Column(if (live) Modifier.animateItem(
+                                fadeInSpec = androidx.compose.animation.core.tween(140),
+                                placementSpec = androidx.compose.animation.core.tween(190),
+                                fadeOutSpec = null,
+                            ) else Modifier) {
                                 val timeLine = needsTimeLine(prev, m)
                                 if (timeLine) ChatTimeLine(m.createdAt)
                                 val mine = m.senderId == me.id
@@ -1244,7 +1238,7 @@ fun ChatScreen(
                         if (editing == null && timerSeconds == 0) ChatChromeIcon(Icons.Outlined.AddPhotoAlternate, "Add photos or GIFs") {
                             pick.launch(PickVisualMediaRequest(ActivityResultContracts.PickVisualMedia.ImageOnly))
                         } else Spacer(Modifier.width(Space.xs))
-                        MentionTextField(text, { text = it }, "Message…", Modifier.weight(1f), chatId = chatId, maxLines = 5, maxLength = 2000, pill = true, allowEveryone = kind == "group",
+                        MentionTextField(text, { text = it }, "Message…", Modifier.weight(1f).focusRequester(composerFocus), chatId = chatId, maxLines = 5, maxLength = 2000, pill = true, allowEveryone = kind == "group",
                             // A GIF or sticker from the keyboard: copied at once, then waits above the box like a picked photo.
                             onImage = { uri ->
                                 if (editing == null && timerSeconds == 0) scope.launch {
@@ -1285,6 +1279,37 @@ fun ChatScreen(
                     }
                 }
             }
+        }
+        menuFor?.let { m ->
+            MessageSheet(
+                m, mine = m.senderId == me.id,
+                myEmoji = reacts[m.id]?.firstOrNull { it.profileId == me.id }?.emoji,
+                pinned = pinned?.id == m.id,
+                onPin = if (canPin && !changingPin && m.canBePinned()) ({ togglePin(m) }) else null,
+                onDismiss = { menuFor = null },
+                inlineAboveKeyboard = reactionPanelInline,
+                onReact = { key -> react(m, key) },
+                onMore = { allEmojisFor = m },
+                onReply = { replyTo = m; editing = null },
+                onCopy = { clipboard.setText(AnnotatedString(m.body)); AppState.toast("Copied") },
+                onEdit = { editing = m; replyTo = null; text = TextFieldValue(m.body) },
+                onDelete = { deleting = m },
+                onReport = { reporting = m },
+            )
+        }
+        allEmojisFor?.let { m ->
+            val had = reacts[m.id]?.firstOrNull { it.profileId == me.id }?.emoji
+            com.porch.app.ui.components.EmojiPickerSheet(
+                selected = had?.let { com.porch.app.data.reactionEmoji(it) },
+                onPick = { e -> react(m, com.porch.app.data.reactionKind(e)) },
+                onDismiss = {
+                    allEmojisFor = null
+                    if (reactionPanelInline && imeOpen) composerFocus.requestFocus()
+                },
+                inlineAboveKeyboard = reactionPanelInline,
+                onCustomize = onOpenSettings?.let { open -> { open("reactions") } },
+            )
+        }
         }
     }
 
@@ -1387,32 +1412,6 @@ fun ChatScreen(
                     }
                 }
             },
-        )
-    }
-    menuFor?.let { m ->
-        MessageSheet(
-            m, mine = m.senderId == me.id,
-            myEmoji = reacts[m.id]?.firstOrNull { it.profileId == me.id }?.emoji,
-            pinned = pinned?.id == m.id,
-            onPin = if (canPin && !changingPin && m.canBePinned()) ({ togglePin(m) }) else null,
-            onDismiss = { menuDismissed() },
-            onAction = { menuRetried = true },
-            onReact = { key -> react(m, key) },
-            onMore = { allEmojisFor = m },
-            onReply = { replyTo = m; editing = null },
-            onCopy = { clipboard.setText(AnnotatedString(m.body)); AppState.toast("Copied") },
-            onEdit = { editing = m; replyTo = null; text = TextFieldValue(m.body) },
-            onDelete = { deleting = m },
-            onReport = { reporting = m },
-        )
-    }
-    allEmojisFor?.let { m ->
-        val had = reacts[m.id]?.firstOrNull { it.profileId == me.id }?.emoji
-        com.porch.app.ui.components.EmojiPickerSheet(
-            selected = had?.let { com.porch.app.data.reactionEmoji(it) },
-            onPick = { e -> react(m, com.porch.app.data.reactionKind(e)) },
-            onDismiss = { allEmojisFor = null },
-            onCustomize = onOpenSettings?.let { open -> { open("reactions") } },
         )
     }
     deleting?.let { m ->

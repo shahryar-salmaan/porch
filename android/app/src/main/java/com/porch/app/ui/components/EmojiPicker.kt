@@ -9,6 +9,7 @@ import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.Spacer
 import androidx.compose.foundation.layout.aspectRatio
 import androidx.compose.foundation.layout.fillMaxHeight
+import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.height
 import androidx.compose.foundation.layout.padding
@@ -69,11 +70,17 @@ fun EmojiPickerSheet(
     onPick: (String) -> Unit,
     onDismiss: () -> Unit,
     onCustomize: (() -> Unit)? = null,
+    inlineAboveKeyboard: Boolean = false,
 ) {
     val state = rememberModalBottomSheetState(skipPartiallyExpanded = true)
     val scope = rememberCoroutineScope()
     fun close(then: () -> Unit) {
-        scope.launch { state.hide() }.invokeOnCompletion { onDismiss(); then() }
+        if (inlineAboveKeyboard) {
+            onDismiss()
+            then()
+        } else {
+            scope.launch { state.hide() }.invokeOnCompletion { onDismiss(); then() }
+        }
     }
     fun pick(e: String) { MyReactions.used(e); close { onPick(e) } }
 
@@ -92,7 +99,7 @@ fun EmojiPickerSheet(
         derivedStateOf { headerAt.indexOfLast { it <= grid.firstVisibleItemIndex }.coerceAtLeast(0) }
     }
 
-    ModalBottomSheet(onDismissRequest = onDismiss, sheetState = state, containerColor = MaterialTheme.colorScheme.surfaceContainerLow) {
+    val content: @Composable () -> Unit = {
         Column(Modifier.fillMaxHeight(0.88f)) {
             // Search
             Row(
@@ -155,6 +162,26 @@ fun EmojiPickerSheet(
                 }
             }
         }
+    }
+    if (inlineAboveKeyboard) KeyboardSafeChatPanel(onDismiss, content)
+    else ModalBottomSheet(onDismissRequest = onDismiss, sheetState = state, containerColor = MaterialTheme.colorScheme.surfaceContainerLow) {
+        content()
+    }
+}
+
+/** Same-window overlay: a dialog window would take focus from the active input method. */
+@Composable
+internal fun KeyboardSafeChatPanel(onDismiss: () -> Unit, content: @Composable () -> Unit) {
+    androidx.activity.compose.BackHandler(onBack = onDismiss)
+    Box(Modifier.fillMaxSize()) {
+        Box(Modifier.matchParentSize().background(Color.Black.copy(alpha = 0.32f))
+            .clickable(onClickLabel = "Dismiss", onClick = onDismiss))
+        androidx.compose.material3.Surface(
+            modifier = Modifier.align(Alignment.BottomCenter).fillMaxWidth(),
+            color = MaterialTheme.colorScheme.surfaceContainerLow,
+            shape = RoundedCornerShape(topStart = 22.dp, topEnd = 22.dp),
+            tonalElevation = 4.dp,
+        ) { content() }
     }
 }
 

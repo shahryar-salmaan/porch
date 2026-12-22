@@ -15,6 +15,7 @@ import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.layout.width
 import androidx.compose.foundation.shape.RoundedCornerShape
+import androidx.compose.foundation.text.KeyboardOptions
 import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.outlined.Cake
 import androidx.compose.material.icons.outlined.FavoriteBorder
@@ -48,6 +49,8 @@ import androidx.compose.ui.Modifier
 import androidx.compose.ui.graphics.vector.ImageVector
 import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.text.font.FontWeight
+import androidx.compose.ui.text.input.KeyboardCapitalization
+import androidx.compose.ui.text.input.KeyboardType
 import androidx.compose.ui.unit.dp
 import com.porch.app.data.AppState
 import com.porch.app.data.Errors
@@ -197,6 +200,7 @@ fun AboutEditor() {
     }
 
     val shape = RoundedCornerShape(14.dp)
+    val wordCase = KeyboardOptions(capitalization = KeyboardCapitalization.Words)
     Column(Modifier.fillMaxWidth().padding(horizontal = Space.lg, vertical = Space.lg), verticalArrangement = Arrangement.spacedBy(Space.md)) {
         HorizontalDivider(color = MaterialTheme.colorScheme.outlineVariant)
         Text("About you", style = MaterialTheme.typography.titleLarge.copy(fontWeight = FontWeight.Bold))
@@ -219,13 +223,14 @@ fun AboutEditor() {
                     friends.map { it to it.displayName }, pick) { pick = it }
             }
         }
-        OutlinedTextField(city, { city = it.take(60) }, Modifier.fillMaxWidth(), label = { Text("Current city") }, placeholder = { Text("Dhaka") }, singleLine = true, shape = shape)
-        OutlinedTextField(hometown, { hometown = it.take(60) }, Modifier.fillMaxWidth(), label = { Text("Hometown") }, placeholder = { Text("Chattogram") }, singleLine = true, shape = shape)
-        OutlinedTextField(places, { places = it.take(300) }, Modifier.fillMaxWidth(), label = { Text("Places you've lived") }, placeholder = { Text("Sylhet, Kuala Lumpur") }, singleLine = true, shape = shape)
-        OutlinedTextField(work, { work = it.take(80) }, Modifier.fillMaxWidth(), label = { Text("Work") }, placeholder = { Text("Designer at …") }, singleLine = true, shape = shape)
-        OutlinedTextField(education, { education = it.take(80) }, Modifier.fillMaxWidth(), label = { Text("Education") }, placeholder = { Text("Dhaka University") }, singleLine = true, shape = shape)
-        OutlinedTextField(hobbies, { hobbies = it.take(300) }, Modifier.fillMaxWidth(), label = { Text("Hobbies") }, placeholder = { Text("Cricket, cooking, books") }, singleLine = true, shape = shape)
-        OutlinedTextField(website, { website = it.take(200) }, Modifier.fillMaxWidth(), label = { Text("Website") }, placeholder = { Text("https://") }, singleLine = true, shape = shape)
+        OutlinedTextField(city, { city = it.take(60) }, Modifier.fillMaxWidth(), label = { Text("Current city") }, placeholder = { Text("Dhaka") }, singleLine = true, shape = shape, keyboardOptions = wordCase)
+        OutlinedTextField(hometown, { hometown = it.take(60) }, Modifier.fillMaxWidth(), label = { Text("Hometown") }, placeholder = { Text("Chattogram") }, singleLine = true, shape = shape, keyboardOptions = wordCase)
+        OutlinedTextField(places, { places = it.take(300) }, Modifier.fillMaxWidth(), label = { Text("Places you've lived") }, placeholder = { Text("Sylhet, Kuala Lumpur") }, singleLine = true, shape = shape, keyboardOptions = wordCase)
+        OutlinedTextField(work, { work = it.take(80) }, Modifier.fillMaxWidth(), label = { Text("Work") }, placeholder = { Text("Designer at …") }, singleLine = true, shape = shape, keyboardOptions = wordCase)
+        OutlinedTextField(education, { education = it.take(80) }, Modifier.fillMaxWidth(), label = { Text("Education") }, placeholder = { Text("Dhaka University") }, singleLine = true, shape = shape, keyboardOptions = wordCase)
+        OutlinedTextField(hobbies, { hobbies = it.take(300) }, Modifier.fillMaxWidth(), label = { Text("Hobbies") }, placeholder = { Text("Cricket, cooking, books") }, singleLine = true, shape = shape, keyboardOptions = wordCase)
+        OutlinedTextField(website, { website = it.take(200) }, Modifier.fillMaxWidth(), label = { Text("Website") }, placeholder = { Text("https://") }, singleLine = true, shape = shape,
+            keyboardOptions = KeyboardOptions(keyboardType = KeyboardType.Uri))
         OutlinedTextField(birthday, { birthday = it.filter { c -> c.isDigit() || c == '-' }.take(10) }, Modifier.fillMaxWidth(),
             label = { Text("Birthday") }, placeholder = { Text("1998-03-12") }, singleLine = true, shape = shape,
             supportingText = { Text("Year-month-day. Only the day and month are shown.") })
