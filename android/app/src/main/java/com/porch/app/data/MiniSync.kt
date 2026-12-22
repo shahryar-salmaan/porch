@@ -56,6 +56,8 @@ class MiniTable<T : MiniRow>(
     val waiting: StateFlow<Int> = _waiting.asStateFlow()
 
     private var owner: String? = null
+    /** Whose rows are loaded (null before open and after sign-out). */
+    val openFor: String? get() = owner
     private var all = LinkedHashMap<String, T>()
     private var dirty = mutableSetOf<String>()
     private var cursor: String? = null

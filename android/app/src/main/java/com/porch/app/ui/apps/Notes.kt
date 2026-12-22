@@ -35,6 +35,9 @@ import androidx.compose.material.icons.filled.Add
 import androidx.compose.material.icons.filled.Close
 import androidx.compose.material.icons.filled.PushPin
 import androidx.compose.material.icons.outlined.Archive
+import androidx.compose.material3.LocalContentColor
+import androidx.compose.material.icons.outlined.AddAlert
+import androidx.compose.material.icons.outlined.NotificationsActive
 import androidx.compose.material.icons.outlined.CheckBox
 import androidx.compose.material.icons.outlined.CheckBoxOutlineBlank
 import androidx.compose.material.icons.outlined.Checklist
@@ -223,6 +226,8 @@ fun NoteEditor(id: String?, onBack: () -> Unit) {
     var note by remember { mutableStateOf(start) }
     var colors by remember { mutableStateOf(false) }
     var addingLabel by remember { mutableStateOf(false) }
+    var remindStep by remember { mutableStateOf(0) }           // 1: pick a day, 2: pick a time
+    var remindDay by remember { mutableStateOf<java.time.LocalDate?>(null) }
     var confirmDelete by remember { mutableStateOf(false) }
     val context = LocalContext.current
 
@@ -272,6 +277,15 @@ fun NoteEditor(id: String?, onBack: () -> Unit) {
                     else note.copy(body = note.checklist!!.joinToString("\n") { it.t }, checklist = null)
                 }) { Icon(Icons.Outlined.Checklist, if (note.checklist == null) "Make a checklist" else "Make plain text") }
                 IconButton(onClick = { addingLabel = true }) { Icon(Icons.Outlined.Label, "Add a label") }
+                IconButton(onClick = { remindStep = 1 }) {
+                    Icon(if (note.reminderAt != null) Icons.Outlined.NotificationsActive else Icons.Outlined.AddAlert,
+                        if (note.reminderAt != null) "Change the reminder" else "Remind me", tint = if (note.reminderAt != null) MaterialTheme.colorScheme.primary else LocalContentColor.current)
+                }
+                note.reminderAt?.let { r ->
+                    val at = runCatching { java.time.Instant.parse(r).atZone(java.time.ZoneId.systemDefault()) }.getOrNull()
+                    if (at != null) Text(at.format(java.time.format.DateTimeFormatter.ofPattern("d MMM, h:mm a")), style = MaterialTheme.typography.labelMedium,
+                        color = MaterialTheme.colorScheme.primary, modifier = Modifier.clickable { remindStep = 1 })
+                }
                 Spacer(Modifier.weight(1f))
                 if (MiniApps.notes.get(noteId) != null) IconButton(onClick = { confirmDelete = true }) { Icon(Icons.Outlined.Delete, "Delete note") }
             }
@@ -360,6 +374,19 @@ fun NoteEditor(id: String?, onBack: () -> Unit) {
             },
             dismissButton = { TextButton(onClick = { addingLabel = false }) { Text("Cancel") } },
         )
+    }
+    if (remindStep == 1) PickDate(note.reminderAt?.let { runCatching { java.time.Instant.parse(it).atZone(java.time.ZoneId.systemDefault()).toLocalDate() }.getOrNull() },
+        onDismiss = { remindStep = 0 }) { d ->
+        if (d == null) { note = note.copy(reminderAt = null); remindStep = 0 } else { remindDay = d; remindStep = 2 }
+    }
+    if (remindStep == 2) PickTime(null, onDismiss = { remindStep = 0 }) { t ->
+        val d = remindDay
+        if (d != null && t != null) {
+            val at = d.atTime(t).atZone(java.time.ZoneId.systemDefault()).toInstant()
+            if (at.isBefore(java.time.Instant.now())) AppState.toast("Pick a time that hasn't passed yet.")
+            else note = note.copy(reminderAt = at.toString())
+        }
+        remindStep = 0
     }
     if (confirmDelete) AlertDialog(
         onDismissRequest = { confirmDelete = false },

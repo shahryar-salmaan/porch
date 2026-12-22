@@ -27,6 +27,7 @@ class PorchApp : Application(), SingletonImageLoader.Factory {
         com.porch.app.data.Outbox.load()
         com.porch.app.data.Connectivity.start(this) { com.porch.app.data.Outbox.flush(); com.porch.app.data.MiniApps.syncAll(); AppState.bump(); AppState.bumpChats() }
         com.porch.app.data.Outbox.flush()
+        com.porch.app.notify.Reminders.watch(this)
     }
 
     // Pictures are cached in memory and on disk so scrolling stays smooth.
