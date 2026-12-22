@@ -20,6 +20,7 @@ import { useReactionSet, toKind } from '../lib/reactions.js';
 import { EmojiPicker } from './EmojiPicker.jsx';
 import { rememberShape, shapeOf } from '../lib/photoShapes.js';
 import { SendPostSheet, SharedPostCard, sharedPostId } from './SendPost.jsx';
+import { StoryViewer, storyFromReply } from './Stories.jsx';
 import { CHAT_JUMP_MAX, CHAT_SEARCH_LIMIT, chatSearchPattern, searchSnippet } from '../lib/chatSearch.js';
 import { QUICK_DEFAULT, THEMES, bigEmoji, messageActionTop, themeVars } from '../lib/chatStyle.js';
 import { sameSiteHash, tokenize } from '../lib/richText.js';
@@ -1102,9 +1103,7 @@ function Message({ m: msg, flash = false, canPin, pinned, fromMe, sender, showSe
                 ? t(fromMe ? 'storyReactedThem' : 'storyReactedYou')
                 : t(fromMe ? 'storyRepliedThem' : 'storyRepliedYou')}
             </span>
-            <span className="story-thumb" style={m.story_ref.image_url ? undefined : { background: m.story_ref.bg || '#333' }}>
-              {m.story_ref.image_url ? <img src={m.story_ref.image_url} alt="" loading="lazy" /> : <span>{m.story_ref.text}</span>}
-            </span>
+            <StoryThumb storyRef={m.story_ref} meId={meId} />
           </div>
         )}
         <div className="msg-bubble-anchor">
@@ -1204,6 +1203,35 @@ function Message({ m: msg, flash = false, canPin, pinned, fromMe, sender, showSe
 }
 
 // Search this chat's messages; tap a result to jump to it.
+/** The small picture of a story a message replied to. Tapping it opens the story while it is still up. */
+function StoryThumb({ storyRef, meId }) {
+  const t = useT();
+  const [open, setOpen] = useState(null);
+  const [busy, setBusy] = useState(false);
+  const show = async () => {
+    if (busy) return;
+    if (!storyRef.id) return toast(t('storyGone'));
+    setBusy(true);
+    try {
+      const group = await storyFromReply(meId, storyRef.id);
+      if (group) setOpen(group); else toast(t('storyGone'));
+    } catch (e) {
+      showError(e);
+    } finally {
+      setBusy(false);
+    }
+  };
+  return (
+    <>
+      <button type="button" className={`story-thumb ${busy ? 'busy' : ''}`} aria-label={t('openStory')} onClick={show}
+        style={storyRef.image_url ? undefined : { background: storyRef.bg || '#333' }}>
+        {storyRef.image_url ? <img src={storyRef.image_url} alt="" loading="lazy" /> : <span>{storyRef.text}</span>}
+      </button>
+      {open && createPortal(<StoryViewer groups={[open]} start={0} startStory={storyRef.id} onClose={() => setOpen(null)} />, document.body)}
+    </>
+  );
+}
+
 function ChatSearch({ chatId, clearedId, members, onPick, onClose }) {
   const t = useT();
   const [q, setQ] = useState('');

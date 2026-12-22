@@ -1494,6 +1494,8 @@ img.emo { width: 1.25em; height: 1.25em; vertical-align: -0.28em; display: inlin
 .story-quote .small { padding: 0 4px; }
 .story-thumb { width: 96px; height: 160px; border-radius: 14px; overflow: hidden; display: grid; place-items: center; text-align: center; color: #fff; font-weight: 700; font-size: 12px; padding: 0; border: 1px solid var(--line); }
 .story-thumb img { width: 100%; height: 100%; object-fit: cover; }
+button.story-thumb { cursor: pointer; font: inherit; font-weight: 700; font-size: 12px; }
+.story-thumb.busy { opacity: .6; }
 .story-thumb > span { padding: 8px; overflow: hidden; display: -webkit-box; -webkit-line-clamp: 6; -webkit-box-orient: vertical; }
 
 .messages { scrollbar-width: thin; scrollbar-color: var(--line) transparent; }

@@ -270,7 +270,7 @@ fun MessageBubble(
                 Column(horizontalAlignment = if (mine) Alignment.End else Alignment.Start, modifier = Modifier.widthIn(max = 290.dp)) {
                     if (quoted != null) QuotedLine(quoted, quotedName, mine)
                     if (note != null) NoteLine(note.note, mine)
-                    if (m.storyRef != null && !deleted) StoryLine(m.storyRef, mine, onlyEmoji(m.body))
+                    if (m.storyRef != null && !deleted) StoryLine(m.storyRef, mine, onlyEmoji(m.body), onOpenProfile)
                     val hasPhoto = !deleted && msg.imageUrl != null
                     val emojiOnly = !deleted && !hasPhoto && msg.audioUrl == null && onlyEmoji(m.body)
                     val click = Modifier.combinedClickable(
@@ -409,7 +409,26 @@ fun MessageBubble(
 
 /** "Replied to your story" with a small portrait picture of the story, above the reply (like Instagram). */
 @Composable
-private fun StoryLine(ref: com.porch.app.data.StoryRef, mine: Boolean, reaction: Boolean) {
+private fun StoryLine(ref: com.porch.app.data.StoryRef, mine: Boolean, reaction: Boolean, onOpenProfile: (String) -> Unit) {
+    // Tapping the picture opens the story itself, while it is still up (or always, for your own).
+    var open by remember { mutableStateOf<Pair<com.porch.app.data.StoryGroup, Long>?>(null) }
+    var loading by remember { mutableStateOf(false) }
+    val scope = rememberCoroutineScope()
+    fun openStory() {
+        val me = com.porch.app.data.AppState.me ?: return
+        val id = ref.id ?: return com.porch.app.data.AppState.toast("This story isn't available anymore")
+        if (loading) return
+        loading = true
+        scope.launch {
+            runCatching { com.porch.app.data.Repo.storyFromReply(me.id, id) }
+                .onSuccess { if (it != null) open = it else com.porch.app.data.AppState.toast("This story isn't available anymore") }
+                .onFailure { com.porch.app.data.AppState.toast(com.porch.app.data.Errors.message(it)) }
+            loading = false
+        }
+    }
+    open?.let { (group, id) ->
+        com.porch.app.ui.home.StoryViewer(listOf(group), 0, onOpenProfile, onClose = { open = null }, startStory = id)
+    }
     Column(Modifier.padding(bottom = 4.dp), horizontalAlignment = if (mine) Alignment.End else Alignment.Start) {
         Text(
             when {
@@ -424,7 +443,8 @@ private fun StoryLine(ref: com.porch.app.data.StoryRef, mine: Boolean, reaction:
         Box(
             Modifier.size(width = 92.dp, height = 150.dp).clip(RoundedCornerShape(14.dp))
                 .background(if (ref.imageUrl != null) MaterialTheme.colorScheme.surfaceContainerHigh else bg)
-                .then(Modifier.border(1.dp, MaterialTheme.colorScheme.outlineVariant, RoundedCornerShape(14.dp))),
+                .then(Modifier.border(1.dp, MaterialTheme.colorScheme.outlineVariant, RoundedCornerShape(14.dp)))
+                .clickable(onClickLabel = "Open story") { openStory() },
             contentAlignment = Alignment.Center,
         ) {
             if (ref.imageUrl != null) coil3.compose.AsyncImage(ref.imageUrl, "Story", contentScale = androidx.compose.ui.layout.ContentScale.Crop,
@@ -432,6 +452,7 @@ private fun StoryLine(ref: com.porch.app.data.StoryRef, mine: Boolean, reaction:
             else Text(ref.text, color = Color.White, fontWeight = FontWeight.Bold, style = MaterialTheme.typography.labelMedium,
                 maxLines = 6, overflow = TextOverflow.Ellipsis, textAlign = androidx.compose.ui.text.style.TextAlign.Center,
                 modifier = Modifier.padding(8.dp))
+            if (loading) androidx.compose.material3.CircularProgressIndicator(Modifier.size(22.dp), strokeWidth = 2.dp, color = Color.White)
         }
     }
 }

@@ -1356,6 +1356,20 @@ object Repo {
         return StoryGroup(stories.first().author!!, stories, seen)
     }
 
+    /**
+     * The story a chat message replied to, ready for the viewer: the owner's live stories with this one
+     * first in line, or just this story (your own after it ended). Null when it has ended or you may
+     * no longer see it: the database decides.
+     */
+    suspend fun storyFromReply(me: String, storyId: Long): Pair<StoryGroup, Long>? {
+        val story = db.from("stories").select(
+            Columns.raw("id, profile_id, image_url, text_body, bg, audience, created_at, author:profiles!stories_profile_id_fkey($MINI)"),
+        ) { filter { eq("id", storyId) } }.decodeList<Story>().firstOrNull()?.takeIf { it.author != null } ?: return null
+        val live = storyGroupFor(me, story.profileId)
+        if (live != null && live.stories.any { it.id == storyId }) return live to storyId
+        return StoryGroup(story.author!!, listOf(story), setOf(storyId)) to storyId
+    }
+
     suspend fun markStorySeen(storyId: Long, me: String) {
         runCatching { db.from("story_views").insert(buildJsonObject { put("story_id", storyId); put("viewer", me) }) }
     }
