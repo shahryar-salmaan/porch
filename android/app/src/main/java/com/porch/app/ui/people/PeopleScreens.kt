@@ -338,6 +338,7 @@ fun FriendsScreen(onOpenProfile: (String) -> Unit, onFindPeople: () -> Unit) {
                     rows == null -> Column { repeat(6) { NotificationSkeleton() } }
                     else -> {
                         val list = friends
+                        val active by AppState.activeNow.collectAsState()
                         LazyColumn(Modifier.fillMaxSize(), contentPadding = PaddingValues(bottom = 96.dp)) {
                             if (list.isEmpty()) item {
                                 EmptyState(Icons.Outlined.Groups, "No friends yet", "Follow each other to become friends.", "Find people", onFindPeople)
@@ -345,7 +346,12 @@ fun FriendsScreen(onOpenProfile: (String) -> Unit, onFindPeople: () -> Unit) {
                             items(list, key = { it.id }) { f ->
                                 ListItem(
                                     modifier = Modifier.clickable { onOpenProfile(f.username) },
-                                    leadingContent = { Avatar(f.avatarUrl, f.displayName, 48.dp) },
+                                    leadingContent = {
+                                        Box {
+                                            Avatar(f.avatarUrl, f.displayName, 48.dp)
+                                            active[f.id]?.let { com.porch.app.ui.components.ActiveDot(it, 14.dp, Modifier.align(Alignment.BottomEnd)) }
+                                        }
+                                    },
                                     headlineContent = { NameLine(f.displayName, f.verified, f.isBot) },
                                     supportingContent = {
                                         Text(if (f.since != null) "@${f.username} · friends since ${timeAgo(f.since)}" else "@${f.username}",
