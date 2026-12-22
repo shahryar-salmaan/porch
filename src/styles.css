@@ -1580,3 +1580,8 @@ img.emo { width: 1.25em; height: 1.25em; vertical-align: -0.28em; display: inlin
 
 /* A story ring with a Close friends story you haven't seen: green, like Instagram */
 .story-ring.unseen.close { background: #1fbf4f; }
+
+/* Muted words */
+.muted-word-list { display: flex; flex-wrap: wrap; gap: 6px; margin-top: 10px; }
+.muted-word { display: inline-flex; align-items: center; gap: 2px; padding: 2px 4px 2px 10px; border-radius: 999px; background: var(--accent-soft); }
+.muted-fold { display: flex; flex-wrap: wrap; align-items: center; gap: 4px 10px; padding: 12px 16px; margin-block: 12px; }

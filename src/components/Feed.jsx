@@ -15,6 +15,7 @@ import PostCard, { QuotedPost } from './PostCard.jsx';
 import { AUDIENCES, loadPost, loadPosts, loadTagPosts } from '../lib/posts.js';
 import StoriesRow from './Stories.jsx';
 import Birthdays from './Birthdays.jsx';
+import { mutedMatch, useMutedWords } from '../lib/mutedWords.js';
 import { followSuggestions, groupNames } from '../lib/feedExtras.js';
 
 export default function Feed() {
@@ -578,6 +579,7 @@ export function PostList({ authorId = null, friendsOnly = false, followingOnly =
         <button className="new-posts-pill" onClick={showNew}><Icon name="arrowUp" size={16} /> {t('newPostsPill')}</button>
       )}
       {displayed.map((i) => (
+        <MutedFold key={i.key} post={i.post} off={Boolean(postId)}>
         <PostCard
           pinned={i === top}
           onPin={authorId === me.id && !i.repostedBy && !i.post.community_id && !i.post.hidden
@@ -593,10 +595,29 @@ export function PostList({ authorId = null, friendsOnly = false, followingOnly =
           canFollow={canFollow.has(i.post.author_id)}
           onFollowed={() => setCanFollow((old) => { const n = new Set(old); n.delete(i.post.author_id); return n; })}
         />
+        </MutedFold>
       ))}
       {error && <p className="error" role="alert">{error}</p>}
       {more && !postId && <button ref={moreButton} className="btn wide" disabled={busy} onClick={loadMore}>{busy ? t('loading') : error ? t('tryAgain') : t('loadMore')}</button>}
     </>
+  );
+}
+
+// A post with one of your muted words: folded into one line, with "Show anyway".
+// Never your own posts, and never a post you opened on purpose (off).
+function MutedFold({ post, off, children }) {
+  const { me } = useApp();
+  const t = useT();
+  const words = useMutedWords(me.id);
+  const [reveal, setReveal] = useState(false);
+  const text = [post.body, ...(post.poll?.options || [])].join(' ');
+  const word = !off && !reveal && post.author_id !== me.id ? mutedMatch(text, words) : null;
+  if (!word) return children;
+  return (
+    <div className="card muted-fold">
+      <span className="muted small">{t('mutedHidden', { word })}</span>
+      <button type="button" className="link-btn" onClick={() => setReveal(true)}>{t('showAnyway')}</button>
+    </div>
   );
 }
 

@@ -11,6 +11,7 @@ import { MentionInput, MentionText } from './Mentions.jsx';
 import { Icon } from './Icons.jsx';
 import { SendPostSheet } from './SendPost.jsx';
 import Poll from './Poll.jsx';
+import { mutedMatch, useMutedWords } from '../lib/mutedWords.js';
 import { AUDIENCES, REACH_LEVELS, audienceIcon, loadPost, reactionEmoji, reactionLabel, startQuote } from '../lib/posts.js';
 import { useReactionSet, toKind } from '../lib/reactions.js';
 import { EmojiPicker } from './EmojiPicker.jsx';
@@ -697,6 +698,9 @@ function CommentRow({ c, pinned, onPin, isReply, badges, reactions, canDelete, o
   const pickRef = useDismiss(pick, () => setPick(false));
   const hold = useRef(null);
   const mine = reactions.find((r) => r.profile_id === me.id)?.emoji;
+  const mutedWords = useMutedWords(me.id);
+  const [reveal, setReveal] = useState(false);
+  const mutedBy = c.author?.id !== me.id && !reveal ? mutedMatch(c.body, mutedWords) : null;
   const counts = {};
   for (const r of reactions) counts[r.emoji] = (counts[r.emoji] || 0) + 1;
   const top = Object.entries(counts).sort((a, b) => b[1] - a[1]).slice(0, 3).map(([k]) => k);
@@ -718,7 +722,9 @@ function CommentRow({ c, pinned, onPin, isReply, badges, reactions, canDelete, o
         <NameBadges profile={c.author} />
         <BadgeIcons badges={badges} />
         {!c.failed && <span className="muted small"> · {c.pending ? t('posting') : t.ago(c.created_at)}{c.edited_at ? ` · ${t('edited')}` : ''}</span>}
-        <p className="comment-body" style={{ overflowWrap: 'anywhere' }}><MentionText text={c.body} /></p>
+        {mutedBy
+          ? <p className="comment-body muted small">{t('mutedHidden', { word: mutedBy })} <button type="button" className="link-btn" onClick={() => setReveal(true)}>{t('showAnyway')}</button></p>
+          : <p className="comment-body" style={{ overflowWrap: 'anywhere' }}><MentionText text={c.body} /></p>}
         {c.failed && (
           <p className="comment-failed small">
             <Icon name="info" size={14} /> {t('notPosted')}

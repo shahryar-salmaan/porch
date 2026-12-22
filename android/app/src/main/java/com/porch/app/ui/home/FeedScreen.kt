@@ -337,6 +337,7 @@ fun PostList(
     LaunchedEffect(nearEnd, model.loadedOnce) { if (nearEnd) model.more() }
     if (!savedOnly) TrackPostViews(state)
     PullToRefreshBox(isRefreshing = model.refreshing, onRefresh = { model.refresh(pull = true) }, modifier = Modifier.fillMaxSize()) {
+        AppState.me?.id?.let { id -> LaunchedEffect(id) { com.porch.app.data.MutedWords.load(id) } }
         LazyColumn(state = state, contentPadding = PaddingValues(bottom = 96.dp), modifier = Modifier.fillMaxSize()) {
             item { header() }
             when {
@@ -348,10 +349,10 @@ fun PostList(
             // Keep the chronological cursor independent from the pinned item.
             val displayed = if (pin == null) model.posts else listOf(pin) + model.posts.filterNot { it.id == pin.id && it.repostedBy == null }
             items(displayed, key = { if (it.repostedBy != null) "r${it.id}" else it.id }) { p ->
+                MutedFold(p, Modifier.animateItem()) {
                 PostCard(
                     p, onOpenProfile, onOpenPost,
                     onChanged = { updated -> model.replace(p.id, updated?.takeIf { !savedOnly || it.bookmarkId != null }) },
-                    modifier = Modifier.animateItem(),
                     group = p.communityId?.let { model.groups[it] },
                     canFollow = model.canFollow[p.authorId] == true,
                     canModerate = canModerate,
@@ -359,6 +360,7 @@ fun PostList(
                     onPin = if (model.profileId == p.authorId && p.repostedBy == null) ({ model.togglePin(p) }) else null,
                     onFollowed = { model.followed(p.authorId) },
                 )
+                }
             }
             if (model.loading && model.posts.isNotEmpty()) item { SmallLoading() }
         }
@@ -542,6 +544,25 @@ fun TagScreen(tag: String, onBack: () -> Unit, onOpenProfile: (String) -> Unit, 
             PostList(model, onOpenProfile, onOpenPost, "No posts with #$clean yet",
                 "Write #$clean in a post to start it.")
         }
+    }
+}
+
+/** A post with one of your muted words: one quiet line with "Show anyway" (never your own posts). */
+@Composable
+private fun MutedFold(p: FeedPost, modifier: Modifier, content: @Composable () -> Unit) {
+    val muted by com.porch.app.data.MutedWords.words.collectAsState()
+    var reveal by remember(p.id) { mutableStateOf(false) }
+    val me = AppState.me?.id
+    val word = if (reveal || p.authorId == me) null
+        else com.porch.app.data.MutedWords.match(p.body + " " + p.poll?.options.orEmpty().joinToString(" "), muted)
+    if (word == null) { Box(modifier) { content() }; return }
+    Row(
+        modifier.fillMaxWidth().padding(horizontal = Space.lg, vertical = Space.md),
+        verticalAlignment = Alignment.CenterVertically,
+    ) {
+        Text("Hidden: it mentions “$word”, a word you muted.", Modifier.weight(1f),
+            style = MaterialTheme.typography.bodySmall, color = MaterialTheme.colorScheme.onSurfaceVariant)
+        androidx.compose.material3.TextButton(onClick = { reveal = true }) { Text("Show anyway") }
     }
 }
 
@@ -1211,7 +1232,14 @@ private fun CommentRow(
                 }
                 Text("  $time", style = MaterialTheme.typography.bodySmall, color = grey, maxLines = 1)
             }
-            RichText(c.body, onMention = onOpenProfile, style = MaterialTheme.typography.bodyMedium)
+            val muted by com.porch.app.data.MutedWords.words.collectAsState()
+            var reveal by remember(c.id) { mutableStateOf(false) }
+            val mutedBy = if (c.authorId != meId && meId.isNotEmpty() && !reveal) com.porch.app.data.MutedWords.match(c.body, muted) else null
+            if (mutedBy != null) Text(
+                "Hidden: it mentions “$mutedBy”, a word you muted. Show anyway",
+                style = MaterialTheme.typography.bodySmall, color = MaterialTheme.colorScheme.onSurfaceVariant,
+                modifier = Modifier.clickable(onClickLabel = "Show anyway") { reveal = true },
+            ) else RichText(c.body, onMention = onOpenProfile, style = MaterialTheme.typography.bodyMedium)
             val action = MaterialTheme.typography.labelMedium.copy(fontWeight = FontWeight.SemiBold)
             if (c.failed) Row(Modifier.padding(top = 4.dp), horizontalArrangement = Arrangement.spacedBy(4.dp), verticalAlignment = Alignment.CenterVertically) {
                 Icon(Icons.Outlined.ErrorOutline, null, Modifier.size(15.dp), tint = MaterialTheme.colorScheme.error)

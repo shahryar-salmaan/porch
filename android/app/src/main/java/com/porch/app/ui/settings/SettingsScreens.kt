@@ -498,6 +498,7 @@ private fun PrivacySection() {
             "Who sees stories you share with Close friends") { closeFriends = true }
         if (closeFriends) com.porch.app.ui.home.CloseFriendsSheet(onDismiss = { closeFriends = false })
     }
+    MutedWordsSettings()
     SectionTitle("Posts you are tagged in")
     SwitchRow("Review tags first", "Tagged posts only show on your profile after you allow them", p.reviewTags) { saveFlag("review_tags", it) }
     SwitchRow("Friends can see posts I'm tagged in", "Your friends can see friends-only posts you are tagged in", p.shareTags) { saveFlag("share_tags", it) }
@@ -1438,4 +1439,49 @@ private fun TypeToConfirm(title: String, text: String, word: String, onConfirm: 
         },
         dismissButton = { TextButton(onClick = onDismiss) { Text("Cancel") } },
     )
+}
+
+/** Muted words: posts and comments with them are folded away for you; nobody else is affected. */
+@Composable
+private fun MutedWordsSettings() {
+    val me = AppState.me ?: return
+    val words by com.porch.app.data.MutedWords.words.collectAsState()
+    var word by remember { mutableStateOf("") }
+    var busy by remember { mutableStateOf(false) }
+    val scope = rememberCoroutineScope()
+    LaunchedEffect(me.id) { com.porch.app.data.MutedWords.load(me.id) }
+    SectionTitle("Muted words")
+    Note("Posts and comments with these words are folded away for you. Nobody else is affected, and nobody can see your list.")
+    Row(Modifier.fillMaxWidth().padding(horizontal = Space.lg, vertical = Space.xs), verticalAlignment = Alignment.CenterVertically) {
+        androidx.compose.material3.OutlinedTextField(word, { word = it.take(40) }, Modifier.weight(1f),
+            placeholder = { Text("A word or phrase") }, singleLine = true)
+        Spacer(Modifier.width(Space.sm))
+        androidx.compose.material3.Button(
+            enabled = !busy && com.porch.app.data.MutedWords.clean(word).length >= 2,
+            onClick = {
+                busy = true
+                scope.launch {
+                    attempt { com.porch.app.data.MutedWords.add(me.id, word) }
+                        .onSuccess { word = "" }
+                        .onFailure { AppState.toast(if (it.message?.contains("row-level", true) == true) "You can mute up to 100 words." else Errors.message(it)) }
+                    busy = false
+                }
+            },
+        ) { Text("Mute") }
+    }
+    @OptIn(androidx.compose.foundation.layout.ExperimentalLayoutApi::class)
+    androidx.compose.foundation.layout.FlowRow(
+        Modifier.fillMaxWidth().padding(horizontal = Space.lg, vertical = Space.xs),
+        horizontalArrangement = Arrangement.spacedBy(6.dp), verticalArrangement = Arrangement.spacedBy(6.dp),
+    ) {
+        words.forEach { w ->
+            androidx.compose.material3.InputChip(
+                selected = false, onClick = {
+                    scope.launch { attempt { com.porch.app.data.MutedWords.remove(me.id, w) }.onFailure { AppState.toast(Errors.message(it)) } }
+                },
+                label = { Text(w) },
+                trailingIcon = { Icon(androidx.compose.material.icons.Icons.Outlined.Close, "Unmute $w", Modifier.size(16.dp)) },
+            )
+        }
+    }
 }
