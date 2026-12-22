@@ -3,7 +3,8 @@ import { BADGES, STATUS_COLOR } from '../config.js';
 import { Icon } from './Icons.jsx';
 import { useApp } from '../lib/live.js';
 import { useT } from '../lib/i18n.jsx';
-import { loadBadgeCatalog, badgeColor } from '../lib/util.js';
+import { loadBadgeCatalog, topBadges } from '../lib/util.js';
+import { BadgeMedal } from './BadgeMedal.jsx';
 
 // Same colours and the same choice as the Android app, so a person looks the same everywhere.
 const AVATAR_COLORS = ['#d9692b', '#7b5cd6', '#2e9e5b', '#2b7bd9', '#c8412f', '#b08a1e', '#1e9aa8', '#9c4a8b'];
@@ -60,13 +61,13 @@ export function BadgeIcons({ badges }) {
   if (!badges?.length) return null;
   return (
     <span className="badge-icons">
-      {badges.map((b) => {
+      {topBadges(badges).slice(0, 1).map((b) => { // the most special one; the profile shows them all
         const c = catalog[b];
         const icon = c?.icon || BADGES[b];
         if (!icon) return null;
         return (
           <span key={b} title={BADGES[b] ? t(`b_${b}`) : c.name}>
-            <Icon name={icon} size={15} style={{ color: badgeColor(icon) }} />
+            <BadgeMedal icon={icon} />
           </span>
         );
       })}
@@ -85,7 +86,7 @@ export function BadgeList({ badges }) {
   if (!badges?.length) return null;
   return (
     <div className="badge-list">
-      {badges.map((b) => {
+      {topBadges(badges).map((b) => {
         // built-in badges have translated names; staff-made ones use their own
         const known = BADGES[b];
         const c = catalog[b];
@@ -94,7 +95,7 @@ export function BadgeList({ badges }) {
         const hint = known ? t(`b_${b}_hint`) : c.description;
         return (
           <span key={b} className="badge-chip" title={hint}>
-            <Icon name={c?.icon || known} size={15} style={{ color: badgeColor(c?.icon || known) }} /> {name}
+            <BadgeMedal icon={c?.icon || known} size={20} /> {name}
           </span>
         );
       })}

@@ -1,3 +1,4 @@
+import { BadgeMedal } from './BadgeMedal.jsx';
 // Staff-only controls. The buttons only show for staff with the right power,
 // but the real check is in the database (has_perm in each function), so
 // hiding a button here is just for tidiness, not for security.
@@ -137,7 +138,7 @@ export function BadgeTools({ profile, badges, onChanged }) {
           const has = (earned || badges).includes(b.key);
           return (
             <button key={b.key} className={`btn small ${has ? 'primary' : ''}`} onClick={() => toggle(b.key, !has)} title={b.description}>
-              <Icon name={b.icon} size={15} /> {b.name}{has ? ' ✓' : ''}
+              <BadgeMedal icon={b.icon} size={20} /> {b.name}{has ? ' ✓' : ''}
             </button>
           );
         })}
@@ -182,7 +183,7 @@ export function BadgeManager() {
       <p className="small muted">{t('badgeManagerHint')}</p>
       {Object.values(catalog).map((b) => (
         <div key={b.key} className="row between badge-row">
-          <span className="badge-chip"><Icon name={b.icon} size={15} /> {b.name}</span>
+          <span className="badge-chip"><BadgeMedal icon={b.icon} size={20} /> {b.name}</span>
           <span className="small muted grow">{b.description}</span>
           {!b.automatic && (
             <>

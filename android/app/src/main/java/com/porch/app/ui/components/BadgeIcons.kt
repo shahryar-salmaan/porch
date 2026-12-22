@@ -1,34 +1,43 @@
 package com.porch.app.ui.components
 
-import androidx.compose.foundation.layout.Row
+import androidx.compose.foundation.background
+import androidx.compose.foundation.border
+import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.size
+import androidx.compose.foundation.shape.GenericShape
 import androidx.compose.material.icons.Icons
-import androidx.compose.material.icons.outlined.AutoAwesome
-import androidx.compose.material.icons.outlined.Bolt
-import androidx.compose.material.icons.outlined.Code
-import androidx.compose.material.icons.outlined.Edit
-import androidx.compose.material.icons.outlined.EmojiEvents
-import androidx.compose.material.icons.outlined.FavoriteBorder
-import androidx.compose.material.icons.outlined.LocalFireDepartment
-import androidx.compose.material.icons.outlined.MilitaryTech
-import androidx.compose.material.icons.outlined.MusicNote
-import androidx.compose.material.icons.outlined.PhotoCamera
-import androidx.compose.material.icons.outlined.RocketLaunch
-import androidx.compose.material.icons.outlined.Shield
-import androidx.compose.material.icons.outlined.SmartToy
-import androidx.compose.material.icons.outlined.Spa
-import androidx.compose.material.icons.outlined.SportsEsports
-import androidx.compose.material.icons.outlined.StarOutline
-import androidx.compose.material.icons.outlined.Verified
-import androidx.compose.material.icons.outlined.WorkspacePremium
+import androidx.compose.material.icons.filled.Lock
+import androidx.compose.material.icons.filled.AutoAwesome
+import androidx.compose.material.icons.filled.Bolt
+import androidx.compose.material.icons.filled.Code
+import androidx.compose.material.icons.filled.Edit
+import androidx.compose.material.icons.filled.EmojiEvents
+import androidx.compose.material.icons.filled.Favorite
+import androidx.compose.material.icons.filled.LocalFireDepartment
+import androidx.compose.material.icons.filled.MilitaryTech
+import androidx.compose.material.icons.filled.MusicNote
+import androidx.compose.material.icons.filled.PhotoCamera
+import androidx.compose.material.icons.filled.RocketLaunch
+import androidx.compose.material.icons.filled.Shield
+import androidx.compose.material.icons.filled.SmartToy
+import androidx.compose.material.icons.filled.Spa
+import androidx.compose.material.icons.filled.SportsEsports
+import androidx.compose.material.icons.filled.Star
+import androidx.compose.material.icons.filled.Verified
 import androidx.compose.material3.Icon
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.collectAsState
 import androidx.compose.runtime.getValue
+import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
+import androidx.compose.ui.draw.clip
+import androidx.compose.ui.geometry.Offset
+import androidx.compose.ui.graphics.Brush
+import androidx.compose.ui.graphics.Color
+import androidx.compose.ui.unit.Dp
 import androidx.compose.ui.unit.dp
 import com.porch.app.data.BadgeInfo
 import com.porch.app.data.ProfileBadgesRow
@@ -84,48 +93,102 @@ object BadgeCache {
     }
 }
 
-/** The small badge icons after a name. */
+/**
+ * The most special badge first: next to a name only that one shows (the profile shows them all),
+ * so a badge stays something to notice instead of a row of little icons on every post.
+ */
+private val BadgeRank = listOf("founder", "porch_staff", "legend", "creator", "bug_hunter", "bot_developer")
+fun topBadges(badges: List<BadgeInfo>): List<BadgeInfo> = badges.sortedBy { b ->
+    when (val i = BadgeRank.indexOf(b.key)) { -1 -> if (b.key == "early_supporter") 100 else 50; else -> i }
+}
+
+/** The one badge after a name. */
 @Composable
-fun BadgeIcons(profileId: String?, size: Int = 15) {
+fun BadgeIcons(profileId: String?, size: Int = 16) {
     if (profileId.isNullOrBlank()) return
     LaunchedEffect(profileId) { BadgeCache.want(profileId) }
     val all by BadgeCache.badges.collectAsState()
-    val mine = all[profileId].orEmpty()
-    if (mine.isEmpty()) return
-    Row(Modifier.padding(start = 4.dp)) {
-        mine.take(4).forEach { b ->
-            Icon(badgeIcon(b.icon), b.name, Modifier.padding(end = 2.dp).size(size.dp), tint = badgeColor(b.icon))
-        }
+    val best = topBadges(all[profileId].orEmpty()).firstOrNull() ?: return
+    BadgeMedal(best.icon, size.dp, Modifier.padding(start = 4.dp), label = best.name)
+}
+
+/** A badge's metal: light at the top, deep at the bottom, and the symbol's colour. */
+class BadgeTone(top: Long, bottom: Long, glyph: Long = 0xFFFFFFFF) {
+    val top = Color(top); val bottom = Color(bottom); val glyph = Color(glyph)
+}
+
+/** Only metals and Porch's orange, so badges sit well together and beside the blue tick; the metal says how rare it is. */
+fun badgeTone(icon: String): BadgeTone = when (icon) {
+    "trophy" -> BadgeTone(0xFF45413A, 0xFF14120F, 0xFFF0CB6B)                                   // black and gold: the rarest
+    "crown" -> BadgeTone(0xFFF7DC8B, 0xFFC08A2B, 0xFF4A3208)                                    // gold
+    "shield" -> BadgeTone(0xFFF08A55, 0xFFC04A1C)                                               // Porch orange: the team
+    "sparkles", "pen", "heart", "music", "camera" -> BadgeTone(0xFFF1F3F7, 0xFFA4ACBA, 0xFF343A46) // silver
+    "zap", "award", "flame", "rocket" -> BadgeTone(0xFFD9A67F, 0xFF8A5433)                      // bronze
+    else -> BadgeTone(0xFF7B8290, 0xFF424854)                                                   // graphite
+}
+
+/** A six-sided medal with soft corners (the website draws the same one). */
+private val MedalShape = GenericShape { size, _ ->
+    val r = size.minDimension / 2
+    val c = Offset(size.width / 2, size.height / 2)
+    val pts = List(6) { i ->
+        val a = Math.toRadians(-90.0 + 60 * i)
+        Offset(c.x + (r * kotlin.math.cos(a)).toFloat(), c.y + (r * kotlin.math.sin(a)).toFloat())
+    }
+    for (i in 0..5) {
+        val p = pts[i]; val before = pts[(i + 5) % 6]; val after = pts[(i + 1) % 6]
+        val from = p + (before - p) * 0.28f; val to = p + (after - p) * 0.28f
+        if (i == 0) moveTo(from.x, from.y) else lineTo(from.x, from.y)
+        quadraticTo(p.x, p.y, to.x, to.y)
+    }
+    close()
+}
+
+/** One badge as a medal. [locked]: not earned yet, a quiet grey one with a padlock. */
+@Composable
+fun BadgeMedal(icon: String, size: Dp, modifier: Modifier = Modifier, label: String? = null, locked: Boolean = false) {
+    val tone = badgeTone(icon)
+    val grey = MaterialTheme.colorScheme.surfaceContainerHighest
+    Box(
+        modifier.size(size).clip(MedalShape)
+            .background(if (locked) Brush.verticalGradient(listOf(grey, grey)) else Brush.linearGradient(listOf(tone.top, tone.bottom)))
+            .then(if (locked) Modifier else Modifier.border(size * 0.05f,
+                Brush.verticalGradient(listOf(Color.White.copy(alpha = 0.55f), Color.White.copy(alpha = 0.05f))), MedalShape)),
+        contentAlignment = Alignment.Center,
+    ) {
+        Icon(if (locked) Icons.Filled.Lock else badgeIcon(icon), label, Modifier.size(size * if (locked) 0.42f else 0.6f),
+            tint = if (locked) MaterialTheme.colorScheme.onSurfaceVariant else tone.glyph)
     }
 }
 
-/** The same icon names the website uses for badges. */
-fun badgeIcon(name: String): androidx.compose.ui.graphics.vector.ImageVector = when (name) {
-    "crown" -> Icons.Outlined.WorkspacePremium
-    "sprout" -> Icons.Outlined.Spa
-    "bot" -> Icons.Outlined.SmartToy
-    "award" -> Icons.Outlined.MilitaryTech
-    "trophy" -> Icons.Outlined.EmojiEvents
-    "zap" -> Icons.Outlined.Bolt
-    "heart" -> Icons.Outlined.FavoriteBorder
-    "camera" -> Icons.Outlined.PhotoCamera
-    "pen" -> Icons.Outlined.Edit
-    "music" -> Icons.Outlined.MusicNote
-    "code" -> Icons.Outlined.Code
-    "gamepad" -> Icons.Outlined.SportsEsports
-    "sparkles" -> Icons.Outlined.AutoAwesome
-    "flame" -> Icons.Outlined.LocalFireDepartment
-    "rocket" -> Icons.Outlined.RocketLaunch
-    "shield" -> Icons.Outlined.Shield
-    "verified" -> Icons.Outlined.Verified
-    else -> Icons.Outlined.StarOutline
+/** The website's crown (Lucide), which Android's own icons don't have. */
+private val Crown: androidx.compose.ui.graphics.vector.ImageVector by lazy {
+    val ink = androidx.compose.ui.graphics.SolidColor(Color.Black)
+    androidx.compose.ui.graphics.vector.ImageVector.Builder("Crown", 24.dp, 24.dp, 24f, 24f)
+        .addPath(androidx.compose.ui.graphics.vector.addPathNodes("M11.562 3.266a.5.5 0 0 1 .876 0L15.39 8.87a1 1 0 0 0 1.516.294L21.183 5.5a.5.5 0 0 1 .798.519l-2.834 10.246a1 1 0 0 1-.956.734H5.81a1 1 0 0 1-.957-.734L2.02 6.02a.5.5 0 0 1 .798-.519l4.276 3.664a1 1 0 0 0 1.516-.294z"), fill = ink)
+        .addPath(androidx.compose.ui.graphics.vector.addPathNodes("M5 21h14"), stroke = ink, strokeLineWidth = 2.4f,
+            strokeLineCap = androidx.compose.ui.graphics.StrokeCap.Round)
+        .build()
 }
 
-/** Each badge's own colour (by its icon), so badges read at a glance. */
-fun badgeColor(name: String): androidx.compose.ui.graphics.Color = androidx.compose.ui.graphics.Color(when (name) {
-    "crown" -> 0xFFF5A623; "sprout" -> 0xFF34C759; "bot" -> 0xFF5E5CE6; "award" -> 0xFFFF9500
-    "trophy" -> 0xFFFFB800; "zap" -> 0xFFFFCC00; "heart" -> 0xFFFF3B5C; "camera" -> 0xFF32ADE6
-    "pen" -> 0xFFAF52DE; "music" -> 0xFFFF2D55; "code" -> 0xFF0A84FF; "gamepad" -> 0xFF30B0C7
-    "sparkles" -> 0xFFBF5AF2; "flame" -> 0xFFFF6B1A; "rocket" -> 0xFFFF453A; "shield" -> 0xFF64D2FF
-    "verified" -> 0xFF0A84FF; else -> 0xFF8E8E93
-})
+/** The same icon names the website uses for badges; solid, so they stay clear when small. */
+fun badgeIcon(name: String): androidx.compose.ui.graphics.vector.ImageVector = when (name) {
+    "crown" -> Crown
+    "sprout" -> Icons.Filled.Spa
+    "bot" -> Icons.Filled.SmartToy
+    "award" -> Icons.Filled.MilitaryTech
+    "trophy" -> Icons.Filled.EmojiEvents
+    "zap" -> Icons.Filled.Bolt
+    "heart" -> Icons.Filled.Favorite
+    "camera" -> Icons.Filled.PhotoCamera
+    "pen" -> Icons.Filled.Edit
+    "music" -> Icons.Filled.MusicNote
+    "code" -> Icons.Filled.Code
+    "gamepad" -> Icons.Filled.SportsEsports
+    "sparkles" -> Icons.Filled.AutoAwesome
+    "flame" -> Icons.Filled.LocalFireDepartment
+    "rocket" -> Icons.Filled.RocketLaunch
+    "shield" -> Icons.Filled.Shield
+    "verified" -> Icons.Filled.Verified
+    else -> Icons.Filled.Star
+}

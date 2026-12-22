@@ -675,6 +675,8 @@ select.audience { appearance: none; -webkit-appearance: none; font: inherit; fon
 .tick { background: none !important; width: auto; height: auto; margin: 0 1px 0 3px; vertical-align: -3px; }
 .tick svg { fill: #1d9bf0; color: #fff; }
 .tick.official svg { fill: #D4AF37; }
+.tick svg path:first-child { stroke: #1d9bf0; }   /* no white outline in dark mode */
+.tick.official svg path:first-child { stroke: #D4AF37; }
 .badge-icons { display: inline-flex; gap: 3px; vertical-align: -2px; color: var(--muted); }
 .badge-chip .icon { vertical-align: -3px; }
 .about-row { align-items: center; }
@@ -1699,7 +1701,11 @@ button.story-thumb { cursor: pointer; font: inherit; font-weight: 700; font-size
 .badge-sheet h4 { margin: 14px 0 6px; }
 .badge-card { display: flex; align-items: center; gap: 12px; padding: 10px 12px; margin: 6px 0; border-radius: 16px; background: var(--soft); cursor: pointer; }
 .badge-card.locked { cursor: default; opacity: 0.7; }
-.badge-orb { width: 40px; height: 40px; border-radius: 50%; display: grid; place-items: center; flex: none; background: var(--line); color: var(--muted); }
+.medal { position: relative; display: inline-grid; place-items: center; flex: none; vertical-align: -3px; }
+.medal > * { grid-area: 1 / 1; }
+.medal.solid .icon { fill: currentColor; }
+.medal.locked { color: var(--muted); }
+.badge-chip .medal { margin-left: -4px; }
 .badge-manage { cursor: pointer; border-style: dashed; }
 
 /* Saved posts: collections */

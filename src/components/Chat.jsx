@@ -275,7 +275,6 @@ function NewGroup({ onDone }) {
   const [name, setName] = useState('');
   const [members, setMembers] = useState([]);
   const [busy, setBusy] = useState(false);
-  const [stickers, setStickers] = useState(false);
 
   const toggle = (p) =>
     setMembers((m) => (m.some((x) => x.id === p.id) ? m.filter((x) => x.id !== p.id) : [...m, p]));
@@ -1540,6 +1539,7 @@ function Composer({ members, replyTo, replySender, editing, onCancel, onTyping, 
   const t = useT();
   const [text, setText] = useState(editing?.body || '');
   const [file, setFile] = useState(null);
+  const [stickers, setStickers] = useState(false);
   const [busy, setBusy] = useState(false);
   const inputRef = useRef(null);
   const voice = useVoiceRecorder();
