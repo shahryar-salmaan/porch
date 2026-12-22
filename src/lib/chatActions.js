@@ -1,5 +1,8 @@
 // Small helpers for the chat menu: read/unread, mute, delete for me, voice upload.
 import { supabase } from '../supabase.js';
+import { shareInboxReads } from './chatInbox.js';
+
+export const loadChatInbox = shareInboxReads(() => supabase.rpc('my_chats'));
 
 export const isMuted = (until) => Boolean(until) && (until === 'infinity' || new Date(until) > new Date());
 
