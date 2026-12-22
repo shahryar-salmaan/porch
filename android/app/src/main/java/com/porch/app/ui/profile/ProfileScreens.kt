@@ -549,6 +549,9 @@ fun ProfileScreen(
                                     ProfileButton("Get verified", { onOpenSettings("verification") }, Modifier.fillMaxWidth().padding(bottom = Space.md), icon = Icons.Outlined.Verified)
                                 }
                                 if (canSee && !blocked && !p.isPage) AboutCard(p.id, onOpenProfile)
+                                if (canSee && !blocked) com.porch.app.ui.home.HighlightsRow(
+                                    com.porch.app.data.MiniProfile(p.id, p.username, p.displayName, p.avatarUrl, p.verified, p.isBot),
+                                    isMe = p.id == me.id, onOpenProfile = onOpenProfile)
                                 if (p.id == me.id) ComposePrompt()
                             })
                         })
@@ -645,6 +648,9 @@ fun MeScreen(
                     }
                     // your About details, as others see them (fill them in from Edit profile)
                     if (!p.isPage) AboutCard(p.id, onOpenProfile)
+                    com.porch.app.ui.home.HighlightsRow(
+                        com.porch.app.data.MiniProfile(p.id, p.username, p.displayName, p.avatarUrl, p.verified, p.isBot),
+                        isMe = true, onOpenProfile = onOpenProfile)
                     ComposePrompt()
                 })
             })

@@ -25,6 +25,9 @@ badges, verification, bots, staff tools with audit log, Android app with chat he
 - [x] Close friends list for stories, with a green ring (#125)
 - [x] Vercel deploys only main, so previews can't use up the daily limit (#125)
 - [x] Muted words: posts and comments with them are folded away
+- [x] Story highlights on profiles (website and app)
+- [x] Android chat heads: the unread count always on the right person
+- [x] Android online dots on the Friends list and profiles
 - [x] Download your data (website): reads every page instead of stopping at 1000 rows; adds follows, stories, notes, saved posts, reactions and more
 - [x] GitHub's web check runs every web test; new test catches components used without an import (#125)
 
@@ -32,10 +35,9 @@ badges, verification, bots, staff tools with audit log, Android app with chat he
 | # | Feature | Why | Size |
 |---|---------|-----|------|
 | 1 | Link previews in posts and chats | Links look broken without them | M (needs an Edge Function) |
-| 2 | Story highlights on profiles | Keeps good stories | M |
-| 3 | Download your data in the Android app (website has it) | Trust, privacy law | S |
-| 4 | Audio calls (PR #103 waiting) | Messenger habit | L |
-| 5 | Media to Cloudflare R2, then short videos | Supabase free storage is small | L |
+| 2 | Download your data in the Android app (website has it) | Trust, privacy law | S |
+| 3 | Audio calls (PR #103 waiting) | Messenger habit | L |
+| 4 | Media to Cloudflare R2, then short videos | Supabase free storage is small | L |
 
 ## Reliability and owner tools, ongoing
 - Watch Supabase Reports (CPU, Realtime, storage) after each release.

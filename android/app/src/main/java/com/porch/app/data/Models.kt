@@ -590,6 +590,17 @@ data class StoryGroup(val profile: MiniProfile, val stories: List<Story>, val se
     val unseenClose: Boolean get() = stories.any { it.id !in seen && it.audience == "close_friends" }
 }
 
+/** A story highlight on a profile (database update 061): its name and newest story as the cover. */
+@Serializable
+data class Highlight(
+    val id: Long,
+    val title: String,
+    @SerialName("cover_image") val coverImage: String? = null,
+    @SerialName("cover_text") val coverText: String? = null,
+    @SerialName("cover_bg") val coverBg: String? = null,
+    @SerialName("story_count") val storyCount: Int = 0,
+)
+
 @Serializable
 data class PresenceRow(
     @SerialName("user_id") val userId: String,

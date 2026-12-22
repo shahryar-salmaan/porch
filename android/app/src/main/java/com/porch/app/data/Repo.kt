@@ -305,6 +305,43 @@ object Repo {
         else t.delete { filter { eq("owner_id", ownerId); eq("friend_id", friendId) } }
     }
 
+    /** Someone's story highlights you may see (database update 061). */
+    suspend fun profileHighlights(profileId: String): List<Highlight> =
+        rpcList("profile_highlights", buildJsonObject { put("p_profile", profileId) })
+
+    /** The stories in a highlight that you may see, oldest first. */
+    suspend fun highlightStories(id: Long): List<Story> =
+        rpcList("highlight_stories", buildJsonObject { put("p_highlight", id) })
+
+    /** All your own stories, newest first (old ones too), to pick from for a highlight. */
+    suspend fun myStories(profileId: String): List<Story> =
+        db.from("stories").select(Columns.raw("id, profile_id, image_url, text_body, bg, audience, created_at")) {
+            filter { eq("profile_id", profileId) }
+            order("created_at", io.github.jan.supabase.postgrest.query.Order.DESCENDING)
+            limit(200)
+        }.decodeList()
+
+    suspend fun highlightStoryIds(id: Long): Set<Long> =
+        db.from("story_highlight_items").select(Columns.raw("story_id")) { filter { eq("highlight_id", id) } }
+            .decodeList<JsonObject>().mapNotNull { it["story_id"]?.jsonPrimitive?.contentOrNull?.toLongOrNull() }.toSet()
+
+    /** Makes or changes a highlight: its name, then the stories added and taken out. */
+    suspend fun saveHighlight(profileId: String, id: Long?, title: String, add: Collection<Long>, remove: Collection<Long>): Long {
+        val hid = id ?: db.from("story_highlights").insert(buildJsonObject { put("profile_id", profileId); put("title", title) }) {
+            select(Columns.raw("id"))
+        }.decodeSingle<JsonObject>()["id"]!!.jsonPrimitive.content.toLong()
+        if (id != null) db.from("story_highlights").update(buildJsonObject { put("title", title) }) { filter { eq("id", id) } }
+        if (add.isNotEmpty()) db.from("story_highlight_items").insert(kotlinx.serialization.json.JsonArray(add.map { s ->
+            buildJsonObject { put("highlight_id", hid); put("story_id", s) }
+        }))
+        if (remove.isNotEmpty()) db.from("story_highlight_items").delete {
+            filter { eq("highlight_id", hid); isIn("story_id", remove.toList()) }
+        }
+        return hid
+    }
+
+    suspend fun deleteHighlight(id: Long) { db.from("story_highlights").delete { filter { eq("id", id) } } }
+
     /** Friends with a birthday today or this week (database update 057). */
     suspend fun friendBirthdays(): List<FriendBirthday> =
         rpcList("friend_birthdays", buildJsonObject { put("p_days", 7) })
