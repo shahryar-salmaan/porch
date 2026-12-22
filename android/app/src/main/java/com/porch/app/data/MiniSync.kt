@@ -182,7 +182,9 @@ object MiniApps {
     val accounts = MiniTable("wallet_accounts", WalletAccount.serializer())
     val entries = MiniTable("wallet_entries", WalletEntry.serializer(), after = listOf(accounts))
     val categories = MiniTable("wallet_categories", WalletCategory.serializer())
-    private val tables = listOf(notes, tasks, events, accounts, entries, categories)
+    val streaks = MiniTable("mini_streaks", MiniStreak.serializer())
+    val streakLogs = MiniTable("mini_streak_logs", StreakLog.serializer(), after = listOf(streaks))
+    private val tables = listOf(notes, tasks, events, accounts, entries, categories, streaks, streakLogs)
 
     fun newId(): String = java.util.UUID.randomUUID().toString()
 
@@ -296,6 +298,42 @@ data class WalletEntry(
     val category: String = "",
     val note: String = "",
     @kotlinx.serialization.SerialName("happened_on") val happenedOn: String,
+    override val deleted: Boolean = false,
+    @kotlinx.serialization.SerialName("created_at") val createdAt: String? = null,
+    @kotlinx.serialization.SerialName("updated_at") override val updatedAt: String? = null,
+) : MiniRow
+
+/** Something you're quitting (update 077). The clean time counts from started_at or the last relapse. */
+@Serializable
+data class MiniStreak(
+    override val id: String,
+    @kotlinx.serialization.SerialName("profile_id") override val profileId: String,
+    val name: String,
+    val emoji: String = "",
+    @kotlinx.serialization.SerialName("started_at") val startedAt: String,
+    val reason: String = "",
+    @kotlinx.serialization.SerialName("goal_days") val goalDays: Int? = null,
+    @kotlinx.serialization.SerialName("daily_cost") val dailyCost: Double? = null,
+    @kotlinx.serialization.SerialName("reminder_time") val reminderTime: String? = null,
+    val color: String = "",
+    val archived: Boolean = false,
+    val position: Int = 0,
+    override val deleted: Boolean = false,
+    @kotlinx.serialization.SerialName("created_at") val createdAt: String? = null,
+    @kotlinx.serialization.SerialName("updated_at") override val updatedAt: String? = null,
+) : MiniRow
+
+/** A relapse or a daily check-in of a streak (update 077). */
+@Serializable
+data class StreakLog(
+    override val id: String,
+    @kotlinx.serialization.SerialName("profile_id") override val profileId: String,
+    @kotlinx.serialization.SerialName("streak_id") val streakId: String,
+    val kind: String,
+    @kotlinx.serialization.SerialName("happened_at") val happenedAt: String,
+    val mood: Int? = null,
+    val urge: Int? = null,
+    val note: String = "",
     override val deleted: Boolean = false,
     @kotlinx.serialization.SerialName("created_at") val createdAt: String? = null,
     @kotlinx.serialization.SerialName("updated_at") override val updatedAt: String? = null,

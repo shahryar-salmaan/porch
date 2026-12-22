@@ -23,6 +23,7 @@ import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.outlined.AccountBalanceWallet
 import androidx.compose.material.icons.outlined.CalendarMonth
 import androidx.compose.material.icons.outlined.CheckCircle
+import androidx.compose.material.icons.outlined.LocalFireDepartment
 import androidx.compose.material.icons.outlined.Mosque
 import androidx.compose.material.icons.outlined.SportsEsports
 import androidx.compose.material.icons.outlined.StickyNote2
@@ -54,6 +55,7 @@ enum class MiniApp(val label: String, val icon: ImageVector, val tint: Color) {
     Calendar("Calendar", Icons.Outlined.CalendarMonth, Color(0xFFE5484D)),
     Wallet("Wallet", Icons.Outlined.AccountBalanceWallet, Color(0xFF1FA35B)),
     Prayer("Prayer times", Icons.Outlined.Mosque, Color(0xFF0E8C8C)),
+    Streaks("Streaks", Icons.Outlined.LocalFireDepartment, Color(0xFFF2711C)),
     Games("Games", Icons.Outlined.SportsEsports, Color(0xFF8E4EC6)),
 }
 
@@ -64,11 +66,14 @@ fun AppsScreen(onOpen: (MiniApp) -> Unit) {
     LaunchedEffect(me.id) {
         MiniApps.notes.open(me.id); MiniApps.tasks.open(me.id); MiniApps.events.open(me.id)
         MiniApps.accounts.open(me.id); MiniApps.entries.open(me.id)
+        MiniApps.streaks.open(me.id); MiniApps.streakLogs.open(me.id)
         MiniApps.cleanup()
     }
     val notes by MiniApps.notes.rows.collectAsState()
     val tasks by MiniApps.tasks.rows.collectAsState()
     val entries by MiniApps.entries.rows.collectAsState()
+    val streaks by MiniApps.streaks.rows.collectAsState()
+    val streakLogs by MiniApps.streakLogs.rows.collectAsState()
     val today = java.time.LocalDate.now().toString()
     val dueToday = tasks.count { !it.done && it.dueOn != null && it.dueOn <= today }
     val month = today.take(7)
@@ -80,6 +85,11 @@ fun AppsScreen(onOpen: (MiniApp) -> Unit) {
         MiniApp.Calendar -> java.time.LocalDate.now().format(java.time.format.DateTimeFormatter.ofPattern("EEEE, d MMM"))
         MiniApp.Wallet -> if (entries.isEmpty()) "Track your money" else "Spent ৳${money(spent)} this month"
         MiniApp.Prayer -> PrayerTimes.nextLine()
+        // no names here: someone glancing at the screen shouldn't learn what you're quitting
+        MiniApp.Streaks -> streaks.filter { !it.archived }.let { live ->
+            if (live.isEmpty()) "Count your clean days"
+            else "Best now: " + StreakMath.short(live.maxOf { StreakMath.current(it, streakLogs) })
+        }
         MiniApp.Games -> "Play alone or with friends"
     }
 

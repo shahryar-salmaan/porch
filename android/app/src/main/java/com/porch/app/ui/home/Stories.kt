@@ -256,10 +256,13 @@ private fun StoryCircleSkeleton() {
 /** Full-screen stories: tap right for next, left for back, hold to pause, swipe down to close. */
 @OptIn(ExperimentalMaterial3Api::class)
 @Composable
-internal fun StoryViewer(groups: List<StoryGroup>, start: Int, onOpenProfile: (String) -> Unit, onClose: () -> Unit) {
+internal fun StoryViewer(groups: List<StoryGroup>, start: Int, onOpenProfile: (String) -> Unit, onClose: () -> Unit, startStory: Long? = null) {
     val me = AppState.me ?: return
     var gi by remember { mutableIntStateOf(start) }
-    var si by remember { mutableIntStateOf(groups[start].stories.indexOfFirst { it.id !in groups[start].seen }.coerceAtLeast(0)) }
+    // a given story (opened from a chat reply), else the first one not seen yet
+    var si by remember { mutableIntStateOf(
+        (startStory?.let { id -> groups[start].stories.indexOfFirst { it.id == id } }?.takeIf { it >= 0 }
+            ?: groups[start].stories.indexOfFirst { it.id !in groups[start].seen }).coerceAtLeast(0)) }
     var forward by remember { mutableStateOf(true) }
     var holding by remember { mutableStateOf(false) }
     var typing by remember { mutableStateOf(false) }

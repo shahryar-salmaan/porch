@@ -404,6 +404,8 @@ const en = {
   seeTaggedPosts: 'See posts with this tag',
   needUpdate025: 'This needs the latest database update (migration 025).',
   storyRepliedYou: 'Replied to your story',
+  openStory: 'Open story',
+  storyGone: "This story isn't available anymore",
   storyRepliedThem: 'You replied to their story',
   storyReactedYou: 'Reacted to your story',
   storyReactedThem: 'You reacted to their story',

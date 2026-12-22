@@ -94,11 +94,16 @@ export default function StoriesRow() {
 // Quick reactions under someone's story, like Instagram.
 const STORY_REACTIONS = ['❤️', '😂', '😮', '😢', '😡', '🔥', '👏', '😍'];
 
-export function StoryViewer({ groups, start, onClose }) {
+export function StoryViewer({ groups, start, onClose, startStory = null }) {
   const { me, can } = useApp();
   const t = useT();
   const [gi, setGi] = useState(start);
-  const [si, setSi] = useState(() => Math.max(0, groups[start].stories.findIndex((s) => !s.seen)));
+  // a given story (opened from a chat reply), else the first one not seen yet
+  const [si, setSi] = useState(() => {
+    const list = groups[start].stories;
+    const given = startStory == null ? -1 : list.findIndex((s) => s.id === startStory);
+    return Math.max(0, given >= 0 ? given : list.findIndex((s) => !s.seen));
+  });
   const [manuallyPaused, setManuallyPaused] = useState(false);
   const [replyFocused, setReplyFocused] = useState(false);
   const [reply, setReply] = useState('');
@@ -418,4 +423,26 @@ function StoryMaker({ onClose, onPosted }) {
       </div>
     </div>
   );
+}
+
+/**
+ * The story a chat message replied to, ready for the viewer: the owner's live stories with this one
+ * first in line, or just this story (your own after it ended). Null when it has ended or you may no
+ * longer see it: the database decides.
+ */
+export async function storyFromReply(meId, storyId) {
+  const cols = 'id, profile_id, image_url, text_body, bg, audience, created_at, expires_at, author:profiles!stories_profile_id_fkey(id, username, display_name, avatar_url)';
+  const { data: story, error } = await supabase.from('stories').select(cols).eq('id', storyId).maybeSingle();
+  if (error) throw error;
+  if (!story?.author) return null;
+  const { data: live, error: e2 } = await supabase.from('stories').select(cols).eq('profile_id', story.profile_id)
+    .gt('expires_at', new Date().toISOString()).order('created_at', { ascending: true });
+  if (e2) throw e2;
+  const list = (live || []).some((s) => s.id === storyId) ? live : [story];
+  let seen = new Set(list.map((s) => s.id));
+  if (story.profile_id !== meId) {
+    const { data: views } = await supabase.from('story_views').select('story_id').eq('viewer', meId).in('story_id', list.map((s) => s.id));
+    seen = new Set((views || []).map((v) => v.story_id));
+  }
+  return { profile: story.author, stories: list.map((s) => ({ ...s, seen: seen.has(s.id) })) };
 }

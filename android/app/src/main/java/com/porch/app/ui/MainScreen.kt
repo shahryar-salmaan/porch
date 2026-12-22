@@ -219,7 +219,8 @@ fun MainScreen() {
     // Tasks, events and notes are opened once you're signed in, so their reminders are set even if you never open those apps.
     val meId = AppState.me?.id
     LaunchedEffect(meId) {
-        if (meId != null) { com.porch.app.data.MiniApps.tasks.open(meId); com.porch.app.data.MiniApps.events.open(meId); com.porch.app.data.MiniApps.notes.open(meId) }
+        if (meId != null) { com.porch.app.data.MiniApps.tasks.open(meId); com.porch.app.data.MiniApps.events.open(meId); com.porch.app.data.MiniApps.notes.open(meId)
+            com.porch.app.data.MiniApps.streaks.open(meId); com.porch.app.data.MiniApps.streakLogs.open(meId) }
     }
     val scope = rememberCoroutineScope()
     var update by remember { mutableStateOf<UpdateInfo?>(null) }
@@ -271,7 +272,7 @@ fun MainScreen() {
             "game" -> id?.let { nav.navigate(GameRoute(it)) }
             "g" -> id?.let { nav.navigate(GroupRoute(it)) }
             "tag" -> id?.let { nav.navigate(TagRoute(it)) }
-            "apps" -> id?.takeIf { it in setOf("notes", "tasks", "calendar", "wallet", "prayer", "games") }?.let { nav.navigate(MiniAppRoute(it)) { launchSingleTop = true } }
+            "apps" -> id?.takeIf { it in setOf("notes", "tasks", "calendar", "wallet", "prayer", "games", "streaks") }?.let { nav.navigate(MiniAppRoute(it)) { launchSingleTop = true } }
             "notifications" -> nav.navigate(NotificationsRoute) { launchSingleTop = true }
             "friends" -> nav.navigate(FriendsRoute) { launchSingleTop = true }
             "update" -> update = runCatching { UpdateChecker.check() }.getOrNull().also { if (it == null) AppState.toast("You have the newest version.") }
@@ -395,6 +396,7 @@ fun MainScreen() {
                     "tasks" -> com.porch.app.ui.apps.TasksScreen(back, onCalendar = { nav.navigate(MiniAppRoute("calendar")) { launchSingleTop = true } })
                     "wallet" -> com.porch.app.ui.apps.WalletScreen(back)
                     "prayer" -> com.porch.app.ui.apps.PrayerScreen(back)
+                    "streaks" -> com.porch.app.ui.apps.StreaksScreen(back, onOpenChats = { nav.navigate(ChatsRoute) { launchSingleTop = true } })
                     "games" -> com.porch.app.ui.apps.GamesScreen(back, onOpen = { id -> nav.navigate(GameRoute(id)) })
                     "calendar" -> com.porch.app.ui.apps.CalendarScreen(back, onTasks = { nav.navigate(MiniAppRoute("tasks")) { launchSingleTop = true } }, onOpenProfile = profile)
                     else -> com.porch.app.ui.apps.ComingSoon(it.toRoute<MiniAppRoute>().app, back)
