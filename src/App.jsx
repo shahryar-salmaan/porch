@@ -3,6 +3,7 @@ import { supabase, isConfigured } from './supabase.js';
 import { APP } from './config.js';
 import { AppContext, useLiveVersion, usePresence } from './lib/live.js';
 import { useBrowserNotifications } from './lib/browserNotify.js';
+import { loadChatInbox } from './lib/chatActions.js';
 import { fetchFriendships, friendlyError } from './lib/util.js';
 import { translate, useT } from './lib/i18n.jsx';
 import Auth, { NewPassword } from './components/Auth.jsx';
@@ -220,9 +221,9 @@ function SignedIn({ accountId }) {
   useEffect(() => {
     if (!myId) return;
     let active = true;
-    supabase.rpc('my_chats').then(({ data }) => { if (active && data) updateChatUnread(data); });
+    loadChatInbox(accountId, myId, chatVersion).then(({ data }) => { if (active && data) updateChatUnread(data); });
     return () => { active = false; };
-  }, [myId, chatVersion, updateChatUnread]);
+  }, [accountId, myId, chatVersion, updateChatUnread]);
 
   // Live state for a person, or null when their privacy setting hides it
   // (the database only sends the statuses you are allowed to see).
