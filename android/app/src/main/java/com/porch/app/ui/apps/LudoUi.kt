@@ -458,15 +458,18 @@ fun LudoScreen(id: String, onBack: () -> Unit, onOpenProfile: (String) -> Unit) 
             val myTurn = game.status == "playing" && game.turn == myIndex
             val movable = if (myTurn && game.dice != null && !busy) Ludo.movable(game.pieces, myIndex, game.dice).map { myIndex * 4 + it }.toSet() else emptySet()
             // only one piece can move: move it for you (a short pause so you see which)
-            LaunchedEffect(movable) {
-                if (movable.size == 1) { delay(650); val only = movable.first(); act { Repo.ludoMove(id, only % 4) } }
+            // Once per roll: if it fails (no internet), the piece keeps glowing for you to tap, instead of trying forever.
+            val rollKey = "${game.moves}/${game.dice}/${game.pieces}"
+            var autoTried by remember { mutableStateOf<String?>(null) }
+            LaunchedEffect(movable, rollKey) {
+                if (movable.size == 1 && autoTried != rollKey) { delay(650); autoTried = rollKey; val only = movable.first(); act { Repo.ludoMove(id, only % 4) } }
             }
             val headline = when (game.status) {
                 "cancelled" -> "Game cancelled"
                 "won" -> if (game.winner == me.id) "You won! 🎉" else "${name(game.winner ?: "")} won the game"
                 else -> when {
                     myTurn && game.dice == null -> "Your turn · tap your dice"
-                    myTurn && movable.size > 1 -> "You rolled ${game.dice} · tap a glowing piece"
+                    myTurn && (movable.size > 1 || (movable.size == 1 && autoTried == rollKey)) -> "You rolled ${game.dice} · tap a glowing piece"
                     myTurn -> "You rolled ${game.dice}"
                     else -> "${name(game.players[game.turn])}'s turn"
                 }
@@ -545,6 +548,8 @@ fun SoloLudo(onBack: () -> Unit) {
     var sixes by rememberSaveable(players) { mutableStateOf(0) }
     var winner by rememberSaveable(players) { mutableStateOf<Int?>(null) }
     var rolling by remember { mutableStateOf(false) }
+    var settling by remember { mutableStateOf(false) }   // from the tap until the roll is dealt with: no second roll
+    var myRoll by remember { mutableStateOf<kotlinx.coroutines.Job?>(null) }
     var event by remember { mutableStateOf<String?>(null) }
     var score by remember { mutableStateOf(prefs.getInt("ludo-w", 0) to prefs.getInt("ludo-l", 0)) }
     val scope = rememberCoroutineScope()
@@ -567,7 +572,8 @@ fun SoloLudo(onBack: () -> Unit) {
         } else if (!r.again) next()
     }
     suspend fun roll() {
-        rolling = true; delay(650); rolling = false
+        rolling = true
+        try { delay(650) } finally { rolling = false }   // also when a new game interrupts the roll
         val d = (1..6).random()
         lastRoll = d; lastBy = turn
         if (d == 6 && sixes >= 2) { event = "Three 6s in a row · turn lost"; delay(700); next(); return }
@@ -589,6 +595,7 @@ fun SoloLudo(onBack: () -> Unit) {
         else { delay(450); Ludo.pick(pieces, seats, turn, dice!!)?.let(::applyMove) }
     }
     fun restart(n: Int) {
+        myRoll?.cancel(); settling = false; rolling = false
         players = n; prefs.edit().putInt("ludo-players", n).apply()
         pieces = List(4 * n) { -1 }; turn = 0; dice = null; lastRoll = null; lastBy = null; sixes = 0; winner = null; event = null
     }
@@ -621,8 +628,8 @@ fun SoloLudo(onBack: () -> Unit) {
             LudoTable(
                 seats, pieces, infos, turn = turn.takeIf { winner == null }, headline = headline, subline = sub,
                 diceValue = if (turn == 0) dice ?: lastRoll.takeIf { lastBy == 0 } else lastRoll.takeIf { lastBy == turn },
-                rolling = rolling, canRoll = turn == 0 && dice == null && !rolling && winner == null, movable = movable,
-                onRoll = { scope.launch { roll() } },
+                rolling = rolling, canRoll = turn == 0 && dice == null && !settling && winner == null, movable = movable,
+                onRoll = { if (!settling) { settling = true; myRoll = scope.launch { roll(); settling = false } } },
                 onPick = { player, k -> if (player == 0) applyMove(k) },
             )
             if (winner != null) Button(onClick = { restart(players) }, modifier = Modifier.padding(top = Space.md)) { Text("Play again") }

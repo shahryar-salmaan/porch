@@ -7,10 +7,11 @@ import { useApp } from '../lib/live.js';
 import { useT } from '../lib/i18n.jsx';
 import { fetchBadges } from '../lib/util.js';
 import { Avatar, BadgeIcons, NameBadges, ProfileLink } from './Bits.jsx';
-import { ask, askText, showError, toast } from '../lib/feedback.jsx';
+import { ask, askText, showError, toast, toastAction } from '../lib/feedback.jsx';
 import { MentionInput, MentionText } from './Mentions.jsx';
 import { Icon } from './Icons.jsx';
 import { SendPostSheet } from './SendPost.jsx';
+import { CollectionSheet } from './Saved.jsx';
 import Poll from './Poll.jsx';
 import { mutedMatch, useMutedWords } from '../lib/mutedWords.js';
 import { AUDIENCES, REACH_LEVELS, audienceIcon, loadPost, reactionEmoji, reactionLabel, startQuote } from '../lib/posts.js';
@@ -43,6 +44,10 @@ export default function PostCard({ post, pinned, onPin, badges, onChanged, start
   const [local, setLocal] = useState(null); // instant feedback before the reload
   // fresh numbers from the server replace the instant feedback
   useEffect(() => { setLocal(null); }, [post.likeCount, post.myReaction]);
+  // saved by you (private): shown at once, then kept in step with the list
+  const [mark, setMark] = useState({ id: post.bookmarkId, collection: post.collection });
+  useEffect(() => { setMark({ id: post.bookmarkId, collection: post.collection }); }, [post.bookmarkId, post.collection]);
+  const [collecting, setCollecting] = useState(false);
   const [following, setFollowing] = useState(false);
   const holdTimer = useRef(null);
   const cardRef = useRef(null);
@@ -89,6 +94,29 @@ export default function PostCard({ post, pinned, onPin, badges, onChanged, start
       setBurst((n) => n + 1);
       if (!reaction) react(quick.kind);
     } else lastTap.current = now;
+  }
+
+  async function toggleSave() {
+    setMenu(false);
+    if (busy) return;
+    setBusy(true);
+    const row = { profile_id: me.id, post_id: post.id };
+    let id = null;
+    let error;
+    if (mark.id) ({ error } = await supabase.from('post_bookmarks').delete().match(row));
+    else {
+      let data;
+      ({ data, error } = await supabase.from('post_bookmarks').insert(row).select('id').single());
+      // already saved, on your phone for example
+      if (error?.code === '23505') ({ data, error } = await supabase.from('post_bookmarks').select('id').match(row).single());
+      id = data?.id;
+    }
+    setBusy(false);
+    if (error) return showError(error);
+    setMark({ id, collection: null });
+    onChanged({ saved: { id: post.id, bookmarkId: id, collection: null } });
+    if (id) toastAction(t('postSaved'), t('addToCollection'), () => setCollecting(true));
+    else toast(t('postUnsaved'));
   }
 
   async function toggleRepost() {
@@ -256,6 +284,8 @@ export default function PostCard({ post, pinned, onPin, badges, onChanged, start
               {menu && (
                 <div className="menu">
                   <button onClick={shareLink}><Icon name="link" size={18} /> {t('shareLink')}</button>
+                  <button onClick={toggleSave}><Icon name={mark.id ? 'bookmarkFilled' : 'bookmark'} size={18} /> {t(mark.id ? 'unsavePost' : 'savePost')}</button>
+                  {mark.id && <button onClick={() => { setMenu(false); setCollecting(true); }}><Icon name="plus" size={18} /> {t(mark.collection ? 'moveCollection' : 'addToCollection')}</button>}
                   {mine && !post.community_id && (
                     <>
                       <div className="menu-label">{t('whoCanSee')}</div>
@@ -417,6 +447,10 @@ export default function PostCard({ post, pinned, onPin, badges, onChanged, start
             </div>
           </div>
         </div>
+      )}
+      {collecting && (
+        <CollectionSheet postId={post.id} current={mark.collection} onClose={() => setCollecting(false)}
+          onMoved={(to) => { setMark((m) => ({ ...m, collection: to })); onChanged({ saved: { id: post.id, bookmarkId: mark.id, collection: to } }); }} />
       )}
       {whoReacted && <ReactionsList postId={post.id} onClose={() => setWhoReacted(false)} />}
     </article>

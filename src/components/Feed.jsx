@@ -12,7 +12,7 @@ import { showError, toast, toastAction } from '../lib/feedback.jsx';
 import { fetchBadges, friendlyError, pastedImage, uploadPhoto } from '../lib/util.js';
 import { Avatar, FeedPresenceContext } from './Bits.jsx';
 import PostCard, { QuotedPost } from './PostCard.jsx';
-import { AUDIENCES, loadPost, loadPosts, loadTagPosts } from '../lib/posts.js';
+import { AUDIENCES, loadPost, loadPosts, loadSavedPosts, loadTagPosts } from '../lib/posts.js';
 import StoriesRow from './Stories.jsx';
 import Birthdays from './Birthdays.jsx';
 import { mutedMatch, useMutedWords } from '../lib/mutedWords.js';
@@ -353,7 +353,7 @@ function FriendPicker({ ids, picked, onToggle, title }) {
 
 // Shared by the feed, profile, group and single-post pages.
 // On a profile, the person's reposts are mixed in, newest first.
-export function PostList({ authorId = null, friendsOnly = false, followingOnly = false, postId = null, communityId = null, canModerate = false, homeFeed = false, tag = null }) {
+export function PostList({ authorId = null, friendsOnly = false, followingOnly = false, postId = null, communityId = null, canModerate = false, homeFeed = false, tag = null, saved = false, collection = null, onSavedChange = null }) {
   const { version, feedVersion, me } = useApp();
   const refreshVersion = homeFeed ? feedVersion : version;
   const t = useT();
@@ -370,7 +370,7 @@ export function PostList({ authorId = null, friendsOnly = false, followingOnly =
   const offsetRef = useRef(0);
   const moreButton = useRef(null);
   const tab = friendsOnly ? 'friends' : followingOnly ? 'following' : 'for_you';
-  const ranked = tab === 'for_you' && !authorId && !postId && !communityId && !tag;
+  const ranked = tab === 'for_you' && !authorId && !postId && !communityId && !tag && !saved;
   const pin = usePin('post', authorId, me.id);
 
   // Hide post / Snooze (087): leave your feeds at once; Undo puts them back.
@@ -409,12 +409,12 @@ export function PostList({ authorId = null, friendsOnly = false, followingOnly =
   }, [missingPin, authorId]);
   const PAGE = 20;
 
-  const fetchPage = useCallback(async (offset, before, beforeId) => {
-    const posts = tag
-      ? await loadTagPosts(tag, beforeId || null, PAGE)
-      : await loadPosts({ tab, authorId, communityId, postId, offset: ranked ? offset : 0, before: ranked ? null : before, limit: PAGE });
+  const fetchPage = useCallback(async (offset, last = null) => {
+    const posts = saved ? await loadSavedPosts(collection, last?.bookmarkId || null, PAGE)
+      : tag ? await loadTagPosts(tag, last?.id || null, PAGE)
+      : await loadPosts({ tab, authorId, communityId, postId, offset: ranked ? offset : 0, before: ranked ? null : last?.created_at || null, limit: PAGE });
     return posts.map((p) => ({ key: `p${p.id}`, post: p, at: p.created_at, repostedBy: null }));
-  }, [tab, authorId, communityId, postId, ranked, tag]);
+  }, [tab, authorId, communityId, postId, ranked, tag, saved, collection]);
 
   // Group names for posts made in groups (not needed inside a group), and
   // "Follow" offers on the For you feed. Failures just leave them out.
@@ -436,7 +436,7 @@ export function PostList({ authorId = null, friendsOnly = false, followingOnly =
     paging.current = false;
     setBusy(false);
     try {
-      let list = await fetchPage(0, null);
+      let list = await fetchPage(0);
       if (request !== generation.current) return;
       const count = list.length;
       if (authorId) {
@@ -494,14 +494,14 @@ export function PostList({ authorId = null, friendsOnly = false, followingOnly =
     if (shown.length <= PAGE && window.scrollY < 150) { load(); return; }
     try {
       const own = shown.filter((i) => !i.repostedBy).length;
-      const fresh = await loadPosts({ tab, authorId, communityId, postId, offset: 0, limit: Math.min(50, Math.max(PAGE, own)) });
+      const fresh = saved || tag ? (await fetchPage(0)).map((i) => i.post) : await loadPosts({ tab, authorId, communityId, postId, offset: 0, limit: Math.min(50, Math.max(PAGE, own)) });
       if (request !== generation.current) return;
       const byId = new Map(fresh.map((p) => [p.id, p]));
       setItems((old) => old && old.map((i) => (byId.has(i.post.id) ? { ...i, post: byId.get(i.post.id) } : i)));
-      const additions = newOnFirstPage(shown, fresh, PAGE);
+      const additions = saved ? [] : newOnFirstPage(shown, fresh, PAGE);
       setNewPosts(additions.length ? additions : false);
     } catch { /* keep what's shown */ }
-  }, [load, tab, authorId, communityId, postId]);
+  }, [load, fetchPage, saved, tag, tab, authorId, communityId, postId]);
 
   const firstVersion = useRef(refreshVersion);
   useEffect(() => {
@@ -511,6 +511,14 @@ export function PostList({ authorId = null, friendsOnly = false, followingOnly =
 
   // A post asks for a refresh after a change; a deleted post or blocked person just leaves the list.
   const changed = useCallback((what) => {
+    if (what?.saved) { // saved, unsaved or moved: on the Saved page it may leave the list
+      const { id, bookmarkId, collection: to } = what.saved;
+      const gone = saved && (!bookmarkId || (collection && to !== collection));
+      setItems((old) => old && (gone ? old.filter((i) => i.post.id !== id)
+        : old.map((i) => (i.post.id === id ? { ...i, post: { ...i.post, bookmarkId, collection: to } } : i))));
+      onSavedChange?.();
+      return;
+    }
     if (what?.removed || what?.blocked) {
       setNewPosts(false);
       setOlderPin(old => old && (old.post.id === what.removed || old.post.author_id === what.blocked) ? null : old);
@@ -518,7 +526,9 @@ export function PostList({ authorId = null, friendsOnly = false, followingOnly =
     if (what?.removed) setItems((old) => old && old.filter((i) => i.post.id !== what.removed));
     else if (what?.blocked) setItems((old) => old && old.filter((i) => i.post.author_id !== what.blocked));
     else refreshInPlace();
-  }, [refreshInPlace]);
+  }, [refreshInPlace, saved, collection, onSavedChange]);
+  // Everything on screen was taken out but there is more: load the next ones.
+  useEffect(() => { if (saved && more && items?.length === 0) load(); }, [saved, more, items, load]);
 
   function showNew() {
     setNewPosts(false);
@@ -540,7 +550,7 @@ export function PostList({ authorId = null, friendsOnly = false, followingOnly =
     setError('');
     try {
       const own = items.filter((i) => !i.repostedBy);
-      const next = await fetchPage(offsetRef.current, own[own.length - 1]?.at, own[own.length - 1]?.post.id);
+      const next = await fetchPage(offsetRef.current, own[own.length - 1]?.post);
       if (request !== generation.current) return;
       offsetRef.current += next.length;
       const seen = new Set(items.map((i) => i.key));
@@ -596,7 +606,7 @@ export function PostList({ authorId = null, friendsOnly = false, followingOnly =
   if (displayed.length === 0) {
     return (
       <p className="muted center empty">
-        {postId ? t('postGone') : friendsOnly ? t('noFriendPosts') : followingOnly ? t('noFollowingPosts') : t('noPosts')}
+        {saved ? t(collection ? 'nothingInCollection' : 'noSavedPosts') : postId ? t('postGone') : friendsOnly ? t('noFriendPosts') : followingOnly ? t('noFollowingPosts') : t('noPosts')}
       </p>
     );
   }

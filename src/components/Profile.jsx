@@ -282,6 +282,7 @@ export default function Profile({ username }) {
                 {editing ? t('closeEditor') : t('editProfile')}
               </button>
             )}
+            {isMe && <a className="btn" href="#/saved"><Icon name="bookmark" size={18} /> {t('savedPosts')}</a>}
             {isMe && !profile.verified && !profile.is_bot && (
               <a className="btn" href="#/settings/verification"><Icon name="verified" size={18} /> {t('getVerified')}</a>
             )}
