@@ -199,6 +199,11 @@ object Repo {
             .associate { it.userId to it.state }
     }
 
+    /** When someone was last active, if their privacy setting lets you see it (null if not, or if they're invisible). */
+    suspend fun lastSeen(profileId: String): String? =
+        db.from("presence").select(Columns.raw("user_id, state, updated_at")) { filter { eq("user_id", profileId) } }
+            .decodeList<PresenceRow>().firstOrNull()?.takeIf { it.state != "invisible" }?.updatedAt
+
     /** The chats this profile is in, newest first, for the live connection to follow. */
     suspend fun myChatIds(profileId: String, max: Int): List<String> =
         db.from("chat_members").select(Columns.raw("chat_id")) {
@@ -396,6 +401,16 @@ object Repo {
     suspend fun gameMove(id: String, cell: Int) { db.rpc("game_move", buildJsonObject { put("p_match", id); put("p_cell", cell) }) }
 
     suspend fun resignGame(id: String) { db.rpc("game_resign", buildJsonObject { put("p_match", id) }) }
+
+    /** Your pinned chats (update 068): chat id to when it was pinned. */
+    suspend fun pinnedChats(profileId: String): Map<String, String> =
+        db.from("pinned_chats").select(Columns.raw("chat_id, pinned_at")) { filter { eq("profile_id", profileId) } }
+            .decodeList<JsonObject>().associate { it["chat_id"]!!.jsonPrimitive.content to it["pinned_at"]!!.jsonPrimitive.content }
+
+    suspend fun pinChat(profileId: String, chatId: String, pin: Boolean) {
+        if (pin) db.from("pinned_chats").insert(buildJsonObject { put("profile_id", profileId); put("chat_id", chatId) })
+        else db.from("pinned_chats").delete { filter { eq("profile_id", profileId); eq("chat_id", chatId) } }
+    }
 
     /** Your live friendship streaks, by chat (database update 064): days in a row you both wrote. */
     suspend fun myStreaks(): Map<String, Streak> =

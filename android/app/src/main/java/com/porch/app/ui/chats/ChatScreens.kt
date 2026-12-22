@@ -36,6 +36,7 @@ import androidx.compose.material.icons.outlined.MarkEmailUnread
 import androidx.compose.material.icons.outlined.Drafts
 import androidx.compose.material.icons.outlined.Notifications
 import androidx.compose.material.icons.outlined.NotificationsOff
+import androidx.compose.material.icons.outlined.PushPin
 import androidx.compose.foundation.interaction.MutableInteractionSource
 import androidx.compose.foundation.interaction.collectIsPressedAsState
 import androidx.compose.foundation.border
@@ -137,6 +138,7 @@ import com.porch.app.data.ChatInfo
 import com.porch.app.data.ChatMember
 import com.porch.app.data.ChatSummary
 import com.porch.app.data.Errors
+import com.porch.app.data.MentionSuggestion
 import com.porch.app.data.Message
 import com.porch.app.data.Repo
 import com.porch.app.data.Outbox
@@ -287,6 +289,7 @@ fun ChatsScreen(
                 ChatCache.list = list
                 ChatCache.listOf = me.id
                 scope.launch { runCatching { Repo.myStreaks() }.onSuccess { AppState.streaks.value = it } }   // nothing before update 064
+                scope.launch { runCatching { Repo.pinnedChats(me.id) }.onSuccess { AppState.pinnedChats.value = it } }   // nothing before update 068
                 scope.launch(Dispatchers.IO) {
                     com.porch.app.data.OfflineStore.save(context, me.id, "chats", kotlinx.serialization.builtins.ListSerializer(ChatSummary.serializer()), list)
                     Repo.markDelivered()
@@ -356,6 +359,7 @@ fun ChatsScreen(
     ) { pad ->
         PullToRefreshBox(refreshing, { refreshing = true; scope.launch { load() } }, Modifier.padding(pad).fillMaxSize()) {
             val visible = if (ignoredInbox) ignoredChats else chats
+            val pins by AppState.pinnedChats.collectAsState()
             when {
                 error != null && visible == null -> ErrorState(error!!) { scope.launch { load() } }
                 visible == null -> Column { repeat(7) { ChatRowSkeleton() } }
@@ -374,7 +378,11 @@ fun ChatsScreen(
                         }
                     }
                     val rows = when (inbox) {
-                        ChatInbox.Main -> visible.filter(filter::includes)
+                        ChatInbox.Main -> visible.filter(filter::includes).let { list ->
+                            // pinned chats first (the last one pinned on top), the rest as they were
+                            val (pinned, rest) = list.partition { it.id in pins }
+                            pinned.sortedByDescending { pins[it.id] } + rest
+                        }
                         ChatInbox.Requests -> visible.filter { it.requestState == "pending" }
                         ChatInbox.Ignored -> visible
                     }
@@ -402,6 +410,22 @@ fun ChatsScreen(
 }
 
 private val chatTimerLabels = linkedMapOf(0 to "Off", 3600 to "1 hour", 86400 to "24 hours", 604800 to "7 days", 7776000 to "90 days")
+
+/** "Active 5 min ago", "Last seen today at 9:40 pm", "Last seen yesterday at…", "Last seen 3 Dec". */
+fun lastSeenLabel(iso: String, now: java.time.ZonedDateTime = java.time.ZonedDateTime.now()): String {
+    val t = runCatching { java.time.OffsetDateTime.parse(iso).atZoneSameInstant(now.zone) }.getOrNull() ?: return ""
+    val mins = java.time.Duration.between(t, now).toMinutes()
+    val time = t.format(java.time.format.DateTimeFormatter.ofPattern("h:mm a")).lowercase()
+    return when {
+        mins < 1 -> "Active just now"
+        mins < 60 -> "Active $mins min ago"
+        t.toLocalDate() == now.toLocalDate() -> "Last seen today at $time"
+        t.toLocalDate() == now.toLocalDate().minusDays(1) -> "Last seen yesterday at $time"
+        mins < 7 * 24 * 60 -> "Last seen " + t.format(java.time.format.DateTimeFormatter.ofPattern("EEEE")) + " at $time"
+        t.year == now.year -> "Last seen " + t.format(java.time.format.DateTimeFormatter.ofPattern("d MMM"))
+        else -> "Last seen " + t.format(java.time.format.DateTimeFormatter.ofPattern("d MMM yyyy"))
+    }
+}
 
 /** What a chat's last message says, in a few words. */
 fun chatPreview(c: ChatSummary, meId: String): String = when {
@@ -472,6 +496,9 @@ fun ChatRow(
                     }
                 }
             }
+            val pinsNow by AppState.pinnedChats.collectAsState()
+            if (c.id in pinsNow) Icon(Icons.Outlined.PushPin, "Pinned", Modifier.padding(start = Space.sm).size(16.dp),
+                tint = MaterialTheme.colorScheme.onSurfaceVariant)
             if (muted) Icon(Icons.Outlined.NotificationsOff, "Muted", Modifier.padding(start = Space.sm).size(16.dp),
                 tint = MaterialTheme.colorScheme.onSurfaceVariant)
             if (unread) Box(
@@ -508,6 +535,12 @@ fun ChatScreen(
     val messages = remember(chatId) { mutableStateListOf<Message>().apply { cached?.messages?.let { addAll(it) } } }
     var info by remember(chatId) { mutableStateOf(cached?.info) }
     var members by remember(chatId) { mutableStateOf(cached?.members ?: emptyList()) }
+    // @mention suggestions straight from the members already loaded (not the server, so they show at once)
+    val mentionPeople = remember(members, me.id) {
+        members.mapNotNull { m -> m.profile?.takeIf { it.id != me.id && it.username.isNotBlank() } }
+            .map { MentionSuggestion(it.id, it.username, it.displayName.ifBlank { it.username }, it.avatarUrl, it.verified) }
+            .sortedBy { it.displayName.lowercase() }
+    }
     var error by remember { mutableStateOf<String?>(null) }
     var loaded by remember(chatId) { mutableStateOf(false) }
     var resumes by remember(chatId) { mutableIntStateOf(0) }
@@ -990,9 +1023,19 @@ fun ChatScreen(
                         Column {
                             if (title.isNotEmpty()) NameLine(title, verified, isBot,
                                 style = MaterialTheme.typography.titleMedium.copy(fontWeight = FontWeight.SemiBold))
+                            // last seen: asked once when the chat opens, and again when they go offline
+                            var seenAt by remember(other?.profileId) { mutableStateOf<String?>(null) }
+                            LaunchedEffect(other?.profileId, otherState) {
+                                val id = other?.profileId
+                                if (kind != "group" && id != null && otherState == null) seenAt = runCatching { Repo.lastSeen(id) }.getOrNull()
+                            }
                             val sub = when {
-                                kind == "group" && members.isNotEmpty() -> "${members.size} members"
+                                kind == "group" && members.isNotEmpty() -> {
+                                    val online = members.count { m -> m.profileId != me.id && active[m.profileId].let { it == "online" || it == "playing" } }
+                                    "${members.size} members" + if (online > 0) " · $online online" else ""
+                                }
                                 otherState == "online" || otherState == "playing" -> "Active now"
+                                kind != "group" && seenAt != null -> lastSeenLabel(seenAt!!)
                                 kind != "group" && username != null -> "@$username"
                                 else -> null
                             }
@@ -1256,6 +1299,7 @@ fun ChatScreen(
                             pick.launch(PickVisualMediaRequest(ActivityResultContracts.PickVisualMedia.ImageOnly))
                         } else Spacer(Modifier.width(Space.xs))
                         MentionTextField(text, { text = it }, "Message…", Modifier.weight(1f).focusRequester(composerFocus), chatId = chatId, maxLines = 5, maxLength = 2000, pill = true, allowEveryone = kind == "group",
+                            localPeople = mentionPeople,
                             // A GIF or sticker from the keyboard: copied at once, then waits above the box like a picked photo.
                             onImage = { uri ->
                                 if (editing == null && timerSeconds == 0) scope.launch {
@@ -1730,6 +1774,20 @@ fun ChatOptionsMenu(
                         onClick = { run { Repo.muteChat(chatId, meId, h) } })
                 }
             }
+            val pins by AppState.pinnedChats.collectAsState()
+            val pinned = chatId in pins
+            DropdownMenuItem(text = { Text(if (pinned) "Unpin" else "Pin to top") }, leadingIcon = { Icon(Icons.Outlined.PushPin, null) },
+                onClick = {
+                    open = false
+                    val before = AppState.pinnedChats.value
+                    AppState.pinnedChats.value = if (pinned) before - chatId else before + (chatId to java.time.Instant.now().toString())
+                    scope.launch {
+                        attempt { Repo.pinChat(meId, chatId, !pinned) }.onFailure {
+                            AppState.pinnedChats.value = before
+                            AppState.toast(if ("too_many_pins" in (it.message ?: "")) "You can pin up to 5 chats." else Errors.message(it))
+                        }
+                    }
+                })
             if (ignored != null) DropdownMenuItem(
                 text = { Text(if (ignored) "Move to inbox" else "Ignore chat") },
                 leadingIcon = { Icon(Icons.Outlined.ChatBubbleOutline, null) },

@@ -449,6 +449,9 @@ object AppState {
         Log.d("Porch", "live updates for $profileId")
     }
 
+    /** Your pinned chats (chat id to when pinned): loaded with the chat list, shown first. */
+    val pinnedChats = MutableStateFlow<Map<String, String>>(emptyMap())
+
     /** Your friendship streaks, by chat id: loaded with the chat list. */
     val streaks = MutableStateFlow<Map<String, Streak>>(emptyMap())
 
