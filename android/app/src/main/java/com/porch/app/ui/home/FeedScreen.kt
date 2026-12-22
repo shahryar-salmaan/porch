@@ -377,7 +377,7 @@ fun FeedScreen(onOpenProfile: (String) -> Unit, onOpenPost: (Long) -> Unit, onCo
             offlineKey = "feed-$key",
         )
     }
-    val version by AppState.version.collectAsState()
+    val version by AppState.homeFeedVersion.collectAsState()
     val states = tabs.map { rememberLazyListState() }
     val listState = states[tab]
     var pending by remember(model) { mutableStateOf<List<FeedPost>?>(null) }
