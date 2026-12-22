@@ -9,6 +9,7 @@ import Auth, { NewPassword } from './components/Auth.jsx';
 import Header from './components/Header.jsx';
 import Feed from './components/Feed.jsx';
 import Profile from './components/Profile.jsx';
+import PublicProfilePreview from './components/PublicProfilePreview.jsx';
 import People from './components/People.jsx';
 import Search from './components/Search.jsx';
 import Settings from './components/Settings.jsx';
@@ -92,6 +93,7 @@ function Root() {
   if (!session && route.page === 'download') return <main className="container"><Download /></main>;
   if (!session && route.page === 'terms') return <main className="container"><Terms /></main>;
   if (!session && route.page === 'privacy') return <main className="container"><Privacy /></main>;
+  if (!session && route.page === 'u' && route.param) return <PublicProfilePreview key={route.param} username={route.param} />;
   if (!session) return <Auth />;
   return <SignedIn accountId={session.user.id} />;
 }
@@ -107,7 +109,9 @@ function useHashRoute() {
     return () => window.removeEventListener('hashchange', onChange);
   }, []);
   const parts = hash.replace(/^#\/?/, '').split('/').filter(Boolean);
-  return { page: parts[0] || 'feed', param: parts[1] ? decodeURIComponent(parts[1]) : null };
+  let param = null;
+  try { if (parts[1]) param = decodeURIComponent(parts[1]); } catch { /* Ignore malformed links. */ }
+  return { page: parts[0] || 'feed', param };
 }
 
 function SignedIn({ accountId }) {
