@@ -1,5 +1,7 @@
 <?xml version="1.0" encoding="utf-8"?>
-<!-- Only the downloaded update file is shared, and only with Android's installer. -->
+<!-- Only the downloaded update file (shared with Android's installer) and a photo you are
+     taking for a chat (shared with the camera app, which writes it) are shared. -->
 <paths>
     <cache-path name="updates" path="updates/" />
+    <cache-path name="camera" path="camera/" />
 </paths>

@@ -34,6 +34,8 @@ import androidx.compose.material.icons.filled.MoreHoriz
 import androidx.compose.material.icons.outlined.Delete
 import androidx.compose.material.icons.outlined.MarkEmailUnread
 import androidx.compose.material.icons.outlined.Drafts
+import androidx.compose.material.icons.filled.ChevronRight
+import androidx.compose.material.icons.outlined.PhotoCamera
 import androidx.compose.material.icons.outlined.Notifications
 import androidx.compose.material.icons.outlined.NotificationsOff
 import androidx.compose.material.icons.outlined.PushPin
@@ -234,7 +236,51 @@ object ChatCache {
     /** The chat list as last loaded, and whose it is. */
     @Volatile var list: List<ChatSummary>? = null
     @Volatile var listOf: String? = null
-    fun clear() { previews.clear(); loaded.clear(); reactions.clear(); freshAt.clear(); list = null; listOf = null }
+    fun clear() { previews.clear(); loaded.clear(); reactions.clear(); freshAt.clear(); readHere.clear(); list = null; listOf = null }
+
+    /**
+     * Chats you've read on this phone, and up to when. Opening a chat clears its unread mark at
+     * once, without waiting for the server; and a list loaded before the server heard about it
+     * (going back quickly) doesn't bring the mark back. A newer message still shows as unread.
+     */
+    private val readHere = java.util.concurrent.ConcurrentHashMap<String, java.time.Instant>()
+    private fun instant(s: String?): java.time.Instant? = s?.let { runCatching { java.time.OffsetDateTime.parse(it).toInstant() }.getOrNull() }
+
+    fun readNow(chatId: String, upTo: String? = null) {
+        val at = instant(upTo) ?: instant(list?.firstOrNull { it.id == chatId }?.lastMessageAt) ?: java.time.Instant.now()
+        readHere.merge(chatId, at) { a, b -> if (a.isAfter(b)) a else b }
+        val before = list ?: return
+        val removed = before.firstOrNull { it.id == chatId }?.unread ?: 0
+        if (removed > 0) {
+            list = before.map { if (it.id == chatId) it.copy(unread = 0) else it }
+            AppState.unreadChats.value = (AppState.unreadChats.value - removed.toInt()).coerceAtLeast(0)
+        }
+    }
+    /** "Mark as unread": forget that it was read here. */
+    fun unreadNow(chatId: String) { readHere.remove(chatId) }
+    /** The server's list, with what you've read here already marked read. */
+    fun withReadHere(chats: List<ChatSummary>): List<ChatSummary> = if (readHere.isEmpty()) chats else chats.map { c ->
+        val r = readHere[c.id]; val last = instant(c.lastMessageAt)
+        if (c.unread > 0 && r != null && last != null && !last.isAfter(r)) c.copy(unread = 0) else c
+    }
+}
+
+/** What you were writing in each chat, kept on the phone until you send it. */
+object Drafts {
+    private fun prefs(context: android.content.Context) = context.getSharedPreferences("chat_drafts", android.content.Context.MODE_PRIVATE)
+    private val memory = java.util.concurrent.ConcurrentHashMap<String, String>()
+    private fun key(profileId: String, chatId: String) = "$profileId:$chatId"
+    fun get(context: android.content.Context, profileId: String, chatId: String): String =
+        memory.getOrPut(key(profileId, chatId)) { prefs(context).getString(key(profileId, chatId), "") ?: "" }
+    fun set(context: android.content.Context, profileId: String, chatId: String, text: String) {
+        val k = key(profileId, chatId)
+        if ((memory[k] ?: "") == text) return
+        memory[k] = text
+        prefs(context).edit().apply { if (text.isBlank()) remove(k) else putString(k, text) }.apply()
+    }
+    /** For the chat list: the draft, if any (memory only after the first look, so the list stays quick). */
+    fun peek(context: android.content.Context, profileId: String, chatId: String): String = get(context, profileId, chatId)
+    fun clearAll(context: android.content.Context) { memory.clear(); prefs(context).edit().clear().apply() }
 }
 
 private enum class ChatInbox(val title: String) {
@@ -281,7 +327,7 @@ fun ChatsScreen(
 
     suspend fun load() {
         val ignored = ignoredInbox
-        attempt { if (ignored) Repo.ignoredChats() else Repo.myChats() }.onSuccess { list ->
+        attempt { (if (ignored) Repo.ignoredChats() else Repo.myChats()).let(ChatCache::withReadHere) }.onSuccess { list ->
             error = null
             if (ignored) {
                 ignoredChats = list
@@ -306,6 +352,7 @@ fun ChatsScreen(
     }
     LaunchedEffect(version, me.id, ignoredInbox) { load() }
     androidx.lifecycle.compose.LifecycleEventEffect(Lifecycle.Event.ON_RESUME) {
+        chats = chats?.let(ChatCache::withReadHere)      // back from a chat: read at once
         if (loads > 0) scope.launch { load() }
     }
     LaunchedEffect(Unit) { AppState.checkActive() }   // fresh green dots when you open Chats
@@ -484,7 +531,11 @@ fun ChatRow(
                 Spacer(Modifier.height(2.dp))
                 Row(verticalAlignment = Alignment.CenterVertically) {
                     val color = if (unread) MaterialTheme.colorScheme.onSurface else MaterialTheme.colorScheme.onSurfaceVariant
-                    Text((if (c.lastSeen) "Seen · " else "") + chatPreview(c, meId), color = color, maxLines = 1, overflow = TextOverflow.Ellipsis,
+                    val ctx = LocalContext.current
+                    val draft = remember(c.id, c.lastMessageAt) { Drafts.peek(ctx, meId, c.id).lines().first().trim() }
+                    if (draft.isNotEmpty()) Text("Draft: ", color = MaterialTheme.colorScheme.error, fontWeight = FontWeight.SemiBold,
+                        style = MaterialTheme.typography.bodyMedium)
+                    Text(if (draft.isNotEmpty()) draft else (if (c.lastSeen) "Seen · " else "") + chatPreview(c, meId), color = color, maxLines = 1, overflow = TextOverflow.Ellipsis,
                         fontWeight = if (unread) FontWeight.SemiBold else FontWeight.Normal,
                         style = MaterialTheme.typography.bodyMedium, modifier = Modifier.weight(1f, fill = false))
                     if (c.lastMessageAt != null) Text(" · ${timeAgo(c.lastMessageAt)}", color = color, maxLines = 1,
@@ -549,7 +600,7 @@ fun ChatScreen(
     var resumes by remember(chatId) { mutableIntStateOf(0) }
     var olderDone by remember { mutableStateOf(false) }
     var loadingOlder by remember { mutableStateOf(false) }
-    var text by remember { mutableStateOf(TextFieldValue("")) }
+    var text by remember(chatId) { Drafts.get(context, me.id, chatId).let { mutableStateOf(TextFieldValue(it, androidx.compose.ui.text.TextRange(it.length))) } }
     var photos by remember(chatId) { mutableStateOf(emptyList<Uri>()) }
     var sending by remember { mutableStateOf(false) }
     var replyTo by remember { mutableStateOf<Message?>(null) }
@@ -589,6 +640,24 @@ fun ChatScreen(
         photos = combined.take(MAX_PHOTOS)
     }
     val pick = rememberLauncherForActivityResult(ActivityResultContracts.PickMultipleVisualMedia(MAX_PHOTOS), ::addPhotos)
+    // Take a photo: the camera app writes it to a file of ours, then it waits above the box like a picked one.
+    var shot by rememberSaveable { mutableStateOf<String?>(null) }
+    val camera = rememberLauncherForActivityResult(ActivityResultContracts.TakePicture()) { ok ->
+        shot?.let { if (ok) addPhotos(listOf(Uri.parse(it))) }
+        shot = null
+    }
+    fun takePhoto() {
+        runCatching {
+            val dir = java.io.File(context.cacheDir, "camera").apply { mkdirs() }
+            // old shots are already copied into the outbox when sent
+            dir.listFiles()?.filter { System.currentTimeMillis() - it.lastModified() > 24 * 3600_000L }?.forEach { it.delete() }
+            val file = java.io.File(dir, "photo-${System.currentTimeMillis()}.jpg")
+            val uri = androidx.core.content.FileProvider.getUriForFile(context, "${context.packageName}.updates", file)
+            shot = uri.toString()
+            camera.launch(uri)
+        }.onFailure { AppState.toast("Couldn't open the camera.") }
+    }
+    var toolsOpen by remember(chatId) { mutableStateOf(false) }
     // Group photo (admins): pick, shrink, upload to your own folder, then the database sets it.
     fun setGroupPhoto(uri: Uri?) {
         scope.launch {
@@ -733,7 +802,9 @@ fun ChatScreen(
     }
 
     suspend fun markRead() {
-        val last = messages.lastOrNull()?.id ?: return
+        val newest = messages.lastOrNull() ?: return
+        val last = newest.id
+        ChatCache.readNow(chatId, newest.createdAt)
         attempt { Repo.markChatRead(chatId, me.id, last) }
         // In an Android bubble the notification must stay: removing it closes the bubble.
         if (!inBubble) Notifier.clearChat(context, chatId)
@@ -794,7 +865,12 @@ fun ChatScreen(
         Repo.markDelivered()
     }
 
-    LaunchedEffect(chatId, me.id) { loadAll() }
+    LaunchedEffect(chatId, me.id) {
+        // read as soon as it opens: the list and the badge don't wait for the server
+        ChatCache.readNow(chatId)
+        if (!inBubble) Notifier.clearChat(context, chatId)
+        loadAll()
+    }
     LaunchedEffect(chatId, me.id, resumes) {
         if (resumes > 1) attempt { Repo.chatInfo(chatId) }.onSuccess { i -> if (i != null) info = i }
     }
@@ -973,7 +1049,7 @@ fun ChatScreen(
         val draft = text
         val selected = photos
         val o = Outgoing(-System.nanoTime(), body, selected, null, replyTo?.id, java.time.Instant.now().toString())
-        if (selected.isEmpty()) text = TextFieldValue("")
+        if (selected.isEmpty()) { text = TextFieldValue(""); Drafts.set(context, me.id, chatId, "") }
         queue(o) {
             if (selected.isNotEmpty() && text == draft) text = TextFieldValue("")
             photos = photos - selected.toSet()
@@ -984,6 +1060,8 @@ fun ChatScreen(
     val typingState = rememberTyping(chatId, me.id)
     val typers = typingState.typing
     LaunchedEffect(text.text) { if (text.text.isNotBlank() && editing == null) typingState.ping(me.id) }
+    LaunchedEffect(text.text, editing) { if (editing == null) { kotlinx.coroutines.delay(400); Drafts.set(context, me.id, chatId, text.text) } }
+    DisposableEffect(chatId) { onDispose { if (editing == null) Drafts.set(context, me.id, chatId, text.text) } }
     LaunchedEffect(shown.lastOrNull()?.id) { shown.lastOrNull()?.senderId?.let { typingState.who.remove(it) } }
 
     val nearEnd by remember {
@@ -1298,11 +1376,20 @@ fun ChatScreen(
                             Icon(Icons.AutoMirrored.Filled.Send, "Send voice message", Modifier.size(20.dp))
                         }
                     } else Row(Modifier.fillMaxWidth().padding(horizontal = Space.xs, vertical = Space.xs), verticalAlignment = Alignment.CenterVertically) {
-                        if (editing == null && timerSeconds == 0) ChatChromeIcon(Icons.Outlined.AddPhotoAlternate, "Add photos or GIFs") {
-                            pick.launch(PickVisualMediaRequest(ActivityResultContracts.PickVisualMedia.ImageOnly))
-                        } else Spacer(Modifier.width(Space.xs))
-                        if (editing == null && timerSeconds == 0 && text.text.isEmpty() && photos.isEmpty())
-                            ChatChromeIcon(Icons.Outlined.EmojiEmotions, "Stickers") { stickersOpen = true }
+                        // While you type, the buttons fold into one arrow so the message has room.
+                        val typing = text.text.isNotEmpty()
+                        LaunchedEffect(typing) { if (!typing) toolsOpen = false }
+                        val tools = editing == null && timerSeconds == 0
+                        androidx.compose.animation.AnimatedContent(tools && (!typing || toolsOpen), label = "tools") { show ->
+                            if (show) Row(verticalAlignment = Alignment.CenterVertically) {
+                                ChatChromeIcon(Icons.Outlined.PhotoCamera, "Take a photo") { takePhoto() }
+                                ChatChromeIcon(Icons.Outlined.AddPhotoAlternate, "Add photos or GIFs") {
+                                    pick.launch(PickVisualMediaRequest(ActivityResultContracts.PickVisualMedia.ImageOnly))
+                                }
+                                if (photos.isEmpty()) ChatChromeIcon(Icons.Outlined.EmojiEmotions, "Stickers") { stickersOpen = true }
+                            } else if (tools) ChatChromeIcon(Icons.Filled.ChevronRight, "More: camera, photos, stickers") { toolsOpen = true }
+                            else Spacer(Modifier.width(Space.xs))
+                        }
                         MentionTextField(text, { text = it }, "Message…", Modifier.weight(1f).focusRequester(composerFocus), chatId = chatId, maxLines = 5, maxLength = 2000, pill = true, allowEveryone = kind == "group",
                             localPeople = mentionPeople,
                             // A GIF or sticker from the keyboard: copied at once, then waits above the box like a picked photo.
@@ -1312,6 +1399,9 @@ fun ChatScreen(
                                         .onSuccess { addPhotos(listOf(it)) }.onFailure { AppState.toast(Errors.message(it)) }
                                 }
                             })
+                        if (text.text.length > 1800) Text("${2000 - text.text.length}", style = MaterialTheme.typography.labelSmall,
+                            color = if (text.text.length >= 2000) MaterialTheme.colorScheme.error else MaterialTheme.colorScheme.onSurfaceVariant,
+                            modifier = Modifier.padding(start = 4.dp))
                         Spacer(Modifier.width(Space.xs))
                         // The mic turns into a send button as soon as there's something to send.
                         val canRecord = editing == null && text.text.isBlank() && photos.isEmpty()
@@ -1782,7 +1872,7 @@ fun ChatOptionsMenu(
             if (unread) DropdownMenuItem(text = { Text("Mark as read") }, leadingIcon = { Icon(Icons.Outlined.Drafts, null) },
                 onClick = { run { Repo.setChatUnread(chatId, meId, false) } })
             else DropdownMenuItem(text = { Text("Mark as unread") }, leadingIcon = { Icon(Icons.Outlined.MarkEmailUnread, null) },
-                onClick = { run { Repo.setChatUnread(chatId, meId, true) } })
+                onClick = { ChatCache.unreadNow(chatId); run { Repo.setChatUnread(chatId, meId, true) } })
             if (isMuted(mutedUntil)) DropdownMenuItem(text = { Text("Unmute") }, leadingIcon = { Icon(Icons.Outlined.Notifications, null) },
                 onClick = { run { Repo.unmuteChat(chatId, meId) } })
             else DropdownMenuItem(text = { Text("Mute") }, leadingIcon = { Icon(Icons.Outlined.NotificationsOff, null) },
