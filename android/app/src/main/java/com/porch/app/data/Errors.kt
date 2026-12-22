@@ -36,6 +36,10 @@ object Errors {
         val code = (t as? PostgrestRestException)?.code
 
         if ("disappearing_text_only" in raw) return "Only text can be sent while disappearing messages are on."
+        // Owner investigation tool
+        if ("recent_verification_required" in raw) return "For your safety, enter a new code from your authenticator app first."
+        if ("reason_required" in raw) return "Write the reason (at least 10 characters)."
+        if ("invalid totp code" in raw || "mfa_verification_failed" in raw || "invalid_code" in raw) return "That code didn't work. Check the time on your phone and try the newest code."
         // Games (database update 065)
         if ("out_of_range" in raw) return (t as? RestException)?.description?.takeIf { it.isNotBlank() }?.let { "That number is outside the allowed range. $it" } ?: "That number is outside the allowed range."
         if ("friends_only" in raw) return "You can play with your friends."

@@ -6,7 +6,7 @@ function RecoveryText({ name }) { const t = useT(); return <li>{t(name)}</li>; }
 // Terms of Service and Privacy Policy. Plain words on purpose.
 // When you change either one in a way that matters, bump TERMS_VERSION and
 // the date: new accounts record which version they agreed to.
-export const TERMS_VERSION = '2026-12-20';
+export const TERMS_VERSION = '2026-12-22';
 const UPDATED = '20 December 2026';
 
 function Page({ title, signedIn, children }) {
@@ -63,9 +63,10 @@ export function Terms({ signedIn }) {
       <p>
         <strong>Messages and investigations.</strong> Your chats are private: other people, and {app}'s moderators and admins,
         cannot read them. Staff only see a message when someone in the chat reports it. In serious cases the owner of {app}
-        may read the chats of an account under investigation: for example, after reports of scams, threats, abuse, child
-        safety risks, or a legal request. Each time this happens it requires a written reason and is permanently recorded in
-        an internal audit log. It is never done out of curiosity or for advertising, and doing so without a valid reason is
+        may read the chats of an account under investigation, and see a summary of its activity (how many messages, posts
+        and comments it sends, who it messages most, and reports about it): for example, after reports of scams, threats,
+        abuse, child safety risks, or a legal request. Each time this happens it requires a written reason and a fresh
+        security code, and is permanently recorded in an internal audit log. Passwords are never visible to anyone, including {app}. It is never done out of curiosity or for advertising, and doing so without a valid reason is
         itself a breach of these terms.
       </p>
       <p>We may share information with the police or courts when Bangladeshi law requires it, or to protect someone from serious harm.</p>

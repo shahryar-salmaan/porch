@@ -61,7 +61,7 @@ object Repo {
 
     /** Returns true when the account still needs its email confirmed. */
     /** Same as the website's TERMS_VERSION (src/components/Legal.jsx). */
-    const val TERMS_VERSION = "2026-12-20"
+    const val TERMS_VERSION = "2026-12-22"
 
     suspend fun signUp(email: String, password: String, username: String, displayName: String): Boolean {
         sb.auth.signUpWith(Email, redirectUrl = Backend.AUTH_REDIRECT) {
@@ -304,6 +304,35 @@ object Repo {
         if (on) t.insert(buildJsonObject { put("owner_id", ownerId); put("friend_id", friendId) })
         else t.delete { filter { eq("owner_id", ownerId); eq("friend_id", friendId) } }
     }
+
+    // ------------------------------------------------------------ owner investigation (013, 067)
+    // Owner only, a reason every time, a recent two-step code; the database logs each look.
+
+    suspend fun ownerActivity(profile: String, reason: String): JsonObject =
+        db.rpc("owner_account_activity", buildJsonObject { put("p_profile", profile); put("p_reason", reason) }).decodeAs<JsonObject>()
+
+    suspend fun investigateChats(profile: String, reason: String): List<InvestigatedChat> =
+        rpcList("owner_investigate_chats", buildJsonObject { put("p_profile", profile); put("p_reason", reason) })
+
+    suspend fun investigateMessages(chat: String, reason: String, before: Long? = null): List<InvestigatedMessage> =
+        rpcList("owner_investigate_messages", buildJsonObject {
+            put("p_chat", chat); put("p_reason", reason); put("p_limit", 100)
+            if (before != null) put("p_before", before)
+        })
+
+    /** Two-step check for the owner tools: the id of a verified authenticator, or null if none is set up. */
+    suspend fun verifiedTotpFactor(): String? =
+        sb.auth.mfa.retrieveFactorsForCurrentUser().firstOrNull { it.factorType == "totp" && it.isVerified }?.id
+
+    /** Start setting up an authenticator app: the factor id, the secret to type in, and an otpauth:// link. */
+    suspend fun enrollTotp(): Triple<String, String, String> {
+        // a half-finished earlier setup would block a new one
+        runCatching { sb.auth.mfa.retrieveFactorsForCurrentUser().filter { it.factorType == "totp" && !it.isVerified }.forEach { sb.auth.mfa.unenroll(it.id) } }
+        val f = sb.auth.mfa.enroll(io.github.jan.supabase.auth.mfa.FactorType.TOTP, friendlyName = "Porch owner")
+        return Triple(f.id, f.data.secret, f.data.uri)
+    }
+
+    suspend fun verifyTotp(factorId: String, code: String) { sb.auth.mfa.createChallengeAndVerify(factorId, code) }
 
     // ------------------------------------------------------------ admin: dashboard and rules
 

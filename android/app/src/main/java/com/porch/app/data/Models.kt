@@ -590,6 +590,30 @@ data class StoryGroup(val profile: MiniProfile, val stories: List<Story>, val se
     val unseenClose: Boolean get() = stories.any { it.id !in seen && it.audience == "close_friends" }
 }
 
+/** Owner investigation (migrations 013 and 067): one of a person's chats, and one message in it. */
+@Serializable
+data class InvestigatedChat(
+    @SerialName("chat_id") val chatId: String,
+    val kind: String,
+    val name: String? = null,
+    val members: String? = null,
+    @SerialName("message_count") val messageCount: Long = 0,
+    @SerialName("last_message_at") val lastMessageAt: String? = null,
+)
+
+@Serializable
+data class InvestigatedMessage(
+    val id: Long,
+    @SerialName("sender_username") val senderUsername: String? = null,
+    @SerialName("sender_name") val senderName: String? = null,
+    val body: String? = null,
+    @SerialName("image_url") val imageUrl: String? = null,
+    @SerialName("audio_url") val audioUrl: String? = null,
+    @SerialName("created_at") val createdAt: String,
+    @SerialName("edited_at") val editedAt: String? = null,
+    @SerialName("deleted_at") val deletedAt: String? = null,
+)
+
 /** One day on the Admin charts (admin_activity and admin_usage). */
 @Serializable
 data class AdminDay(
