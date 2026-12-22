@@ -8,6 +8,7 @@ import io.github.jan.supabase.realtime.RealtimeChannel
 import io.github.jan.supabase.realtime.channel
 import io.github.jan.supabase.realtime.postgresChangeFlow
 import io.github.jan.supabase.realtime.realtime
+import java.util.concurrent.atomic.AtomicBoolean
 import kotlinx.coroutines.CoroutineScope
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.FlowPreview
@@ -68,6 +69,8 @@ object AppState {
     /** Goes up whenever something changes in the database that screens may show. */
     private val _version = MutableStateFlow(0)
     val version: StateFlow<Int> = _version.asStateFlow()
+    private val _homeFeedVersion = MutableStateFlow(0)
+    val homeFeedVersion: StateFlow<Int> = _homeFeedVersion.asStateFlow()
     private val _notificationVersion = MutableStateFlow(0)
     val notificationVersion: StateFlow<Int> = _notificationVersion.asStateFlow()
     internal val notificationCache = NotificationCache()
@@ -164,7 +167,12 @@ object AppState {
 
     fun toast(text: String) { if (text.isNotBlank()) messages.tryEmit(text) }
 
-    fun bump() { _version.value++ }
+    fun bump() = bumpGeneral(refreshHomeFeed = true)
+
+    private fun bumpGeneral(refreshHomeFeed: Boolean) {
+        _version.value++
+        if (refreshHomeFeed) _homeFeedVersion.value++
+    }
     fun bumpChats() { _chatVersion.value++ }
 
     @Volatile private var switching = false
@@ -313,6 +321,14 @@ object AppState {
         liveChannel = channel
         val generalCounters = PendingCounterRefresh()
         val chatCounters = PendingCounterRefresh()
+        val pendingHomeFeedRefresh = AtomicBoolean(false)
+        val feedChanges = merge(
+            channel.postgresChangeFlow<PostgresAction>(schema = "public") { table = "friendships" }
+                .onEach { generalCounters.add(CounterRefresh.FRIENDS) },
+            channel.postgresChangeFlow<PostgresAction>(schema = "public") { table = "posts" },
+            channel.postgresChangeFlow<PostgresAction>(schema = "public") { table = "likes" },
+            channel.postgresChangeFlow<PostgresAction>(schema = "public") { table = "comments" },
+        ).onEach { pendingHomeFeedRefresh.set(true) }
         val general = merge(
             channel.postgresChangeFlow<PostgresAction>(schema = "public") { table = "notifications" }
                 .onEach {
@@ -320,11 +336,7 @@ object AppState {
                     // Metadata-only updates (including our own mark-read) need no full list reload.
                     if (it is PostgresAction.Insert || it is PostgresAction.Delete) _notificationVersion.value++
                 },
-            channel.postgresChangeFlow<PostgresAction>(schema = "public") { table = "friendships" }
-                .onEach { generalCounters.add(CounterRefresh.FRIENDS) },
-            channel.postgresChangeFlow<PostgresAction>(schema = "public") { table = "posts" },
-            channel.postgresChangeFlow<PostgresAction>(schema = "public") { table = "likes" },
-            channel.postgresChangeFlow<PostgresAction>(schema = "public") { table = "comments" },
+            feedChanges,
         )
         val historyChanges = PendingChatHistoryChange()
         val chats = merge(
@@ -341,7 +353,8 @@ object AppState {
             // Act on the first change straight away, then at most twice a second. (Waiting for a
             // quiet moment instead could hold a new message back while a chat stays busy.)
             general.conflate().onEach {
-                bump()
+                // A notification alone must not reload Home or swallow a coalesced feed change.
+                bumpGeneral(refreshHomeFeed = pendingHomeFeedRefresh.getAndSet(false))
                 enqueueCounters(generalCounters.take())
                 delay(500)
             }.launchIn(this)
