@@ -1540,12 +1540,13 @@ object Repo {
     suspend fun announcement(): SiteAnnouncement? =
         db.from("site_announcement").select(Columns.list("body", "link", "tone", "updated_at")).decodeList<SiteAnnouncement>().firstOrNull()
 
+    /** Someone's About, with only the items you may see (each item has its own audience, 084). */
     suspend fun profileDetails(id: String): ProfileDetails? =
-        db.from("profile_details").select { filter { eq("profile_id", id) } }.decodeList<ProfileDetails>().firstOrNull()
+        db.rpc("profile_about", buildJsonObject { put("p_profile", id) }).decodeList<ProfileDetails>().firstOrNull()
 
     suspend fun saveProfileDetails(d: ProfileDetails, exists: Boolean) {
         val row = buildJsonObject {
-            put("visibility", d.visibility)
+            put("visibility", d.visibility ?: "friends")
             put("current_city", d.currentCity); put("hometown", d.hometown)
             putJsonArray("places") { d.places.forEach { add(it) } }
             put("work", d.work); put("education", d.education)
@@ -1553,6 +1554,11 @@ object Repo {
             put("website", d.website)
             put("birthday", d.birthday?.let { JsonPrimitive(it) } ?: JsonNull)
             put("relationship_status", d.relationshipStatus?.let { JsonPrimitive(it) } ?: JsonNull)
+            put("pronouns", d.pronouns)
+            putJsonArray("languages") { d.languages.forEach { add(it) } }
+            putJsonArray("links") { d.links.forEach { add(it) } }
+            put("show_birth_year", d.showBirthYear)
+            put("field_visibility", buildJsonObject { d.fieldVisibility.forEach { (k, v) -> put(k, v) } })
         }
         if (exists) db.from("profile_details").update(row) { filter { eq("profile_id", d.profileId) } }
         else db.from("profile_details").insert(JsonObject(row + ("profile_id" to JsonPrimitive(d.profileId))))

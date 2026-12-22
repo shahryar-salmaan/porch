@@ -360,7 +360,8 @@ data class Community(
 @Serializable
 data class ProfileDetails(
     @SerialName("profile_id") val profileId: String,
-    val visibility: String = "friends",
+    /** The About section's audience; only its owner gets it back (084). */
+    val visibility: String? = "friends",
     @SerialName("current_city") val currentCity: String = "",
     val hometown: String = "",
     val places: List<String> = emptyList(),
@@ -371,6 +372,14 @@ data class ProfileDetails(
     val birthday: String? = null,
     @SerialName("relationship_status") val relationshipStatus: String? = null,
     val partner: String? = null,
+    val pronouns: String = "",
+    val languages: List<String> = emptyList(),
+    val links: List<String> = emptyList(),
+    @SerialName("show_birth_year") val showBirthYear: Boolean = false,
+    /** Own audience per item ("work" → "friends"); missing items use [visibility]. Owner only. */
+    @SerialName("field_visibility") val fieldVisibility: Map<String, String> = emptyMap(),
+    /** True when the birthday's year is not shown to this viewer (the date then says 1904). */
+    @SerialName("birth_year_hidden") val birthYearHidden: Boolean = false,
 )
 
 @Serializable

@@ -705,6 +705,8 @@ fun EditProfileScreen(onBack: () -> Unit) {
     var busy by remember { mutableStateOf(false) }
     var error by remember { mutableStateOf<String?>(null) }
     val scope = rememberCoroutineScope()
+    // City, work, birthday…: saved together with the rest by the one Save button (pages have none).
+    val about = rememberAboutForm(p.id)
     // a new picture is positioned in the circle first (GIFs stay as they are so they keep moving)
     var cropping by remember { mutableStateOf<Uri?>(null) }
     val pickAvatar = rememberLauncherForActivityResult(ActivityResultContracts.PickVisualMedia()) {
@@ -733,10 +735,17 @@ fun EditProfileScreen(onBack: () -> Unit) {
         }
     }
 
+    val profileChanged = name != p.displayName || username != p.username || bio != p.bio ||
+        avatar != null || cover != null || removeAvatar || removeCover
+    val aboutChanged = !p.isPage && about.changed
+
     fun save() {
+        if (aboutChanged) about.problem()?.let { error = it; AppState.toast(it); return }
         busy = true; error = null
         scope.launch {
             attempt {
+                if (aboutChanged) about.save()
+                if (!profileChanged) return@attempt
                 val fields = buildJsonObject {
                     put("display_name", name.trim())
                     put("bio", bio.trim())
@@ -752,13 +761,12 @@ fun EditProfileScreen(onBack: () -> Unit) {
                 }
                 Repo.updateProfile(p.id, fields)
             }.onSuccess { AppState.reload(); AppState.bump(); AppState.toast("Profile saved"); onBack() }
-                .onFailure { error = Errors.message(it) }
+                .onFailure { error = Errors.message(it); AppState.toast(Errors.message(it)) }
             busy = false
         }
     }
 
-    val changed = name != p.displayName || username != p.username || bio != p.bio ||
-        avatar != null || cover != null || removeAvatar || removeCover
+    val changed = profileChanged || aboutChanged
     var askDiscard by remember { mutableStateOf(false) }
     val leave = { if (changed && !busy) askDiscard = true else onBack() }
     androidx.activity.compose.BackHandler(enabled = changed && !busy) { askDiscard = true }
@@ -812,6 +820,21 @@ fun EditProfileScreen(onBack: () -> Unit) {
                     ) { Icon(Icons.Outlined.CameraAlt, null, Modifier.size(15.dp), tint = MaterialTheme.colorScheme.surface) }
                 }
             }
+            if (!p.isPage && about.loaded) {
+                val (done, next) = profileCompletion(
+                    hasAvatar = avatar != null || (p.avatarUrl != null && !removeAvatar),
+                    hasCover = cover != null || (p.coverUrl != null && !removeCover), bio = bio, f = about)
+                if (next != null) Column(Modifier.padding(horizontal = Space.lg, vertical = Space.sm).fillMaxWidth()
+                    .background(MaterialTheme.colorScheme.surfaceContainer, RoundedCornerShape(16.dp)).padding(Space.md)) {
+                    Row(verticalAlignment = Alignment.CenterVertically) {
+                        Text("Profile ${(done * 100).toInt()}% complete", fontWeight = FontWeight.SemiBold, modifier = Modifier.weight(1f))
+                    }
+                    Spacer(Modifier.height(6.dp))
+                    androidx.compose.material3.LinearProgressIndicator(progress = { done }, modifier = Modifier.fillMaxWidth().height(6.dp).clip(RoundedCornerShape(3.dp)))
+                    Spacer(Modifier.height(6.dp))
+                    Text("Next: $next", style = MaterialTheme.typography.bodySmall, color = MaterialTheme.colorScheme.onSurfaceVariant)
+                }
+            }
             Row(Modifier.padding(horizontal = Space.lg), horizontalArrangement = Arrangement.spacedBy(Space.sm)) {
                 if ((p.avatarUrl != null && !removeAvatar) || avatar != null) TextButton(onClick = { avatar = null; removeAvatar = true }) { Text("Remove picture") }
                 if ((p.coverUrl != null && !removeCover) || cover != null) TextButton(onClick = { cover = null; removeCover = true }) { Text("Remove cover") }
@@ -831,14 +854,14 @@ fun EditProfileScreen(onBack: () -> Unit) {
                     Text(error.orEmpty(), color = MaterialTheme.colorScheme.error)
                 }
             }
-            // City, work, relationship…: saved on their own, like the website.
-            if (!p.isPage) AboutEditor()
+            if (!p.isPage) AboutEditor(about)
+            Spacer(Modifier.height(Space.xl))
         }
     }
     if (askDiscard) androidx.compose.material3.AlertDialog(
         onDismissRequest = { askDiscard = false },
         title = { Text("Discard changes?") },
-        text = { Text("Your edits to your profile won't be saved.") },
+        text = { Text("Your edits to your profile and About won't be saved.") },
         confirmButton = { TextButton(onClick = { askDiscard = false; onBack() }) { Text("Discard", color = MaterialTheme.colorScheme.error) } },
         dismissButton = { TextButton(onClick = { askDiscard = false }) { Text("Keep editing") } },
     )
