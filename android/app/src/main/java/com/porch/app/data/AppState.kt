@@ -14,6 +14,7 @@ import kotlinx.coroutines.FlowPreview
 import kotlinx.coroutines.Job
 import kotlinx.coroutines.SupervisorJob
 import kotlinx.coroutines.async
+import kotlinx.coroutines.channels.Channel
 import kotlinx.coroutines.flow.MutableSharedFlow
 import kotlinx.coroutines.flow.MutableStateFlow
 import kotlinx.coroutines.flow.StateFlow
@@ -249,14 +250,42 @@ object AppState {
         }
     }
 
-    fun refreshCounters() {
-        val id = me?.id ?: return
+    private val pendingCounters = PendingCounterRefresh()
+    private val counterWake = Channel<Unit>(Channel.CONFLATED)
+    private val counterWorker by lazy {
         scope.launch {
-            runCatching { unreadNotifications.value = Repo.unreadNotificationCount(id) }
-            runCatching { unreadChats.value = Repo.myChats().sumOf { it.unread }.toInt() }
-            runCatching { incomingRequests.value = Repo.friendLists().count { it.relation == "incoming" } }
+            for (signal in counterWake) {
+                val mask = pendingCounters.take()
+                if (mask == 0) continue
+                val viewer = me ?: continue
+                fun stillViewing() = me?.id == viewer.id && me?.accountId == viewer.accountId
+                if ((mask and CounterRefresh.NOTIFICATIONS) != 0 && stillViewing()) {
+                    runCatching { Repo.unreadNotificationCount(viewer.id) }.onSuccess {
+                        if (stillViewing()) unreadNotifications.value = it
+                    }
+                }
+                if ((mask and CounterRefresh.CHATS) != 0 && stillViewing()) {
+                    runCatching { Repo.myChats().sumOf { it.unread }.toInt() }.onSuccess {
+                        if (stillViewing()) unreadChats.value = it
+                    }
+                }
+                if ((mask and CounterRefresh.FRIENDS) != 0 && stillViewing()) {
+                    runCatching { Repo.friendLists().count { it.relation == "incoming" } }.onSuccess {
+                        if (stillViewing()) incomingRequests.value = it
+                    }
+                }
+            }
         }
     }
+
+    private fun enqueueCounters(mask: Int) {
+        if (mask == 0 || me == null || !counterWorker.isActive) return
+        pendingCounters.add(mask)
+        counterWake.trySend(Unit)
+    }
+
+    fun refreshCounters() = enqueueCounters(CounterRefresh.ALL)
+    internal fun refreshChatUnread() = enqueueCounters(CounterRefresh.CHATS)
 
     fun signOut(beforeSignOut: suspend () -> Unit = {}) {
         scope.launch {
@@ -282,13 +311,17 @@ object AppState {
         stopLive()
         val channel = Backend.client.channel("porch-app-${System.currentTimeMillis()}")
         liveChannel = channel
+        val generalCounters = PendingCounterRefresh()
+        val chatCounters = PendingCounterRefresh()
         val general = merge(
             channel.postgresChangeFlow<PostgresAction>(schema = "public") { table = "notifications" }
                 .onEach {
+                    generalCounters.add(CounterRefresh.NOTIFICATIONS)
                     // Metadata-only updates (including our own mark-read) need no full list reload.
                     if (it is PostgresAction.Insert || it is PostgresAction.Delete) _notificationVersion.value++
                 },
-            channel.postgresChangeFlow<PostgresAction>(schema = "public") { table = "friendships" },
+            channel.postgresChangeFlow<PostgresAction>(schema = "public") { table = "friendships" }
+                .onEach { generalCounters.add(CounterRefresh.FRIENDS) },
             channel.postgresChangeFlow<PostgresAction>(schema = "public") { table = "posts" },
             channel.postgresChangeFlow<PostgresAction>(schema = "public") { table = "likes" },
             channel.postgresChangeFlow<PostgresAction>(schema = "public") { table = "comments" },
@@ -296,21 +329,29 @@ object AppState {
         val historyChanges = PendingChatHistoryChange()
         val chats = merge(
             channel.postgresChangeFlow<PostgresAction>(schema = "public") { table = "messages" }
-                .onEach { historyChanges.record() },
-            channel.postgresChangeFlow<PostgresAction>(schema = "public") { table = "chat_members" },
+                .onEach {
+                    historyChanges.record()
+                    chatCounters.add(CounterRefresh.CHATS)
+                },
+            channel.postgresChangeFlow<PostgresAction>(schema = "public") { table = "chat_members" }
+                .onEach { chatCounters.add(CounterRefresh.CHATS) },
             channel.postgresChangeFlow<PostgresAction>(schema = "public") { table = "message_reactions" },
         )
         liveJob = scope.launch {
             // Act on the first change straight away, then at most twice a second. (Waiting for a
             // quiet moment instead could hold a new message back while a chat stays busy.)
-            general.conflate().onEach { bump(); refreshCounters(); delay(500) }.launchIn(this)
+            general.conflate().onEach {
+                bump()
+                enqueueCounters(generalCounters.take())
+                delay(500)
+            }.launchIn(this)
             channel.postgresChangeFlow<PostgresAction.Insert>(schema = "public") { table = "posts" }
                 .debounce(1500).onEach { insert -> insert.record["id"]?.toString()?.toLongOrNull()?.let { newPosts.value = it } }.launchIn(this)
             chats.conflate().onEach {
                 // Keep the message signal even when the conflated event was a read receipt or reaction.
                 if (historyChanges.consume()) _chatHistoryVersion.value++
                 bumpChats()
-                refreshCounters()
+                enqueueCounters(chatCounters.take())
                 delay(250)
             }.launchIn(this)
             runCatching { channel.subscribe() }.onFailure { Log.w("Porch", "live updates unavailable", it) }
