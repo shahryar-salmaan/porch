@@ -318,7 +318,15 @@ fun MessageBubble(
                         MessagePhotos(msg.photoUrls, 300.dp, Modifier.clip(shape),
                             onOpen = { viewing = it },
                             onOptions = { haptics.performHapticFeedback(HapticFeedbackType.LongPress); onLongPress() })
-                    } else {
+                    } else Column(horizontalAlignment = if (mine) Alignment.End else Alignment.Start) {
+                        // Photo with a caption: the photo stands on its own (no coloured frame round it),
+                        // and the words follow in their own bubble, like Messenger. A voice note keeps both inside.
+                        val photoInBubble = hasPhoto && msg.audioUrl != null
+                        if (hasPhoto && !photoInBubble) {
+                            MessagePhotos(msg.photoUrls, 300.dp, Modifier.padding(bottom = 3.dp).clip(RoundedCornerShape(18.dp)),
+                                onOpen = { viewing = it },
+                                onOptions = { haptics.performHapticFeedback(HapticFeedbackType.LongPress); onLongPress() })
+                        }
                         val chatTheme = LocalChatTheme.current
                         val themed = mine && !deleted && chatTheme != null
                         Surface(
@@ -341,12 +349,12 @@ fun MessageBubble(
                         ) {
                             Column(
                                 Modifier.padding(horizontal = 13.dp, vertical = 8.dp)
-                                    .then(if (hasPhoto) Modifier.width(ChatPhotoWidth) else Modifier),
+                                    .then(if (photoInBubble) Modifier.width(ChatPhotoWidth) else Modifier),
                             ) {
                                 if (deleted) {
                                     Text("Message deleted", style = MaterialTheme.typography.bodyMedium.copy(fontStyle = FontStyle.Italic))
                                 } else {
-                                    if (hasPhoto) {
+                                    if (photoInBubble) {
                                         MessagePhotos(msg.photoUrls, 260.dp,
                                             Modifier.padding(bottom = 6.dp).clip(RoundedCornerShape(14.dp)),
                                             onOpen = { viewing = it },

@@ -1131,7 +1131,7 @@ function Message({ m: msg, onJump = null, flash = false, canPin, pinned, fromMe,
         <div className="msg-bubble-anchor">
         <div
           ref={bubbleRef}
-          className={`bubble ${deleted ? 'deleted' : ''} ${!deleted && !replied && !m.image_url && bigEmoji(m.body) ? `emoji-only e${bigEmoji(m.body)}` : ''} ${!m.body && m.image_url && !replied ? 'photo-only' : ''} ${!m.body && isSticker(m.image_url) && !m.additional_image_urls?.length ? 'sticker-only' : ''} ${!deleted && !replied && sharedPostId(m.body) ? 'post-only' : ''}`}
+          className={`bubble ${deleted ? 'deleted' : ''} ${!deleted && !replied && !m.image_url && bigEmoji(m.body) ? `emoji-only e${bigEmoji(m.body)}` : ''} ${!m.body && m.image_url && !replied ? 'photo-only' : ''} ${!deleted && m.body && m.image_url && !replied && !m.audio_url && !sharedPostId(m.body) ? 'photo-caption' : ''} ${!m.body && isSticker(m.image_url) && !m.additional_image_urls?.length ? 'sticker-only' : ''} ${!deleted && !replied && sharedPostId(m.body) ? 'post-only' : ''}`}
           title={new Date(m.created_at).toLocaleString([], { weekday: 'short', hour: 'numeric', minute: '2-digit' })}
           onPointerDown={onPointerDown}
           onPointerMove={onPointerMove}

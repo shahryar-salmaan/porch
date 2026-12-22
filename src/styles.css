@@ -1432,7 +1432,7 @@ a:focus-visible, button:focus-visible { outline: 2px solid var(--accent); outlin
 
 /* Chat themes (Messenger-style): your bubbles take the theme's colours, the gradient runs
    down the whole chat so bubbles shift colour as they scroll. Classic keeps Porch's ink. */
-.chat.themed .msg-row.mine .bubble:not(.deleted):not(.photo-only):not(.post-only):not(.emoji-only) {
+.chat.themed .msg-row.mine .bubble:not(.deleted):not(.photo-only):not(.post-only):not(.emoji-only):not(.photo-caption) {
   background: linear-gradient(180deg, var(--mine-a), var(--mine-b)) fixed; color: #fff;
 }
 .chat.themed .msg-row.mine .bubble .quote { background: rgba(255,255,255,.18); color: #fff; }
@@ -1685,3 +1685,12 @@ button.story-thumb { cursor: pointer; font: inherit; font-weight: 700; font-size
 .group-rules { background: var(--bg); border: 1px solid var(--line); border-radius: 14px; padding: 10px 14px; margin: 8px 0; }
 .group-rules ol { margin: 6px 0 0; padding-left: 20px; }
 .group-rules li { margin: 2px 0; }
+
+/* A photo with words: the photo stands alone (no coloured frame), the words follow in their own bubble. */
+.bubble.photo-caption, .msg-row.mine .bubble.photo-caption { background: transparent !important; box-shadow: none; border: 0; padding: 0; display: flex; flex-direction: column; align-items: flex-start; }
+.msg-row.mine .bubble.photo-caption { align-items: flex-end; }
+.bubble.photo-caption .msg-img, .bubble.photo-caption .chat-photo-grid { margin: 0 0 3px; border-radius: 18px; overflow: hidden; }
+.bubble.photo-caption .msg-text { display: inline-block; padding: 8px 14px; border-radius: 20px; background: var(--soft); color: var(--ink); }
+.msg-row.mine .bubble.photo-caption .msg-text { background: var(--ink); color: var(--bg); }
+.chat.themed .msg-row.mine .bubble.photo-caption .msg-text { background: linear-gradient(180deg, var(--mine-a), var(--mine-b)) fixed; color: #fff; }
+.bubble.photo-caption > .msg-time { padding: 0 6px; }

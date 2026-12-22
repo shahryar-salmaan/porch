@@ -19,7 +19,6 @@ import androidx.compose.ui.focus.focusRequester
 import androidx.compose.ui.semantics.contentDescription
 import androidx.compose.ui.semantics.semantics
 import com.porch.app.ui.components.MAX_PHOTOS
-import com.porch.app.ui.components.SelectedPhotos
 import com.porch.app.ui.components.readChatPhoto
 import com.porch.app.ui.components.shimmer
 import androidx.compose.ui.platform.LocalHapticFeedback
@@ -991,13 +990,23 @@ fun ChatScreen(
     DisposableEffect(chatId, lifecycle) {
         val obs = LifecycleEventObserver { _, e ->
             when (e) {
-                Lifecycle.Event.ON_RESUME -> { resumes++; Notifier.visibleChatId = chatId; if (!inBubble) Notifier.clearChat(context, chatId) }
-                Lifecycle.Event.ON_PAUSE -> if (Notifier.visibleChatId == chatId) Notifier.visibleChatId = null
+                Lifecycle.Event.ON_RESUME -> {
+                    resumes++; Notifier.visibleChatId = chatId; if (!inBubble) Notifier.clearChat(context, chatId)
+                    if (!inBubble) com.porch.app.notify.ChatHeads.setInAppChat(chatId)
+                }
+                Lifecycle.Event.ON_PAUSE -> {
+                    if (Notifier.visibleChatId == chatId) Notifier.visibleChatId = null
+                    // leaving Porch (or a head's window on top): the heads come back
+                    if (!inBubble && com.porch.app.notify.ChatHeads.inAppChat == chatId) com.porch.app.notify.ChatHeads.setInAppChat(null)
+                }
                 else -> Unit
             }
         }
         lifecycle.addObserver(obs)
-        onDispose { lifecycle.removeObserver(obs); if (Notifier.visibleChatId == chatId) Notifier.visibleChatId = null }
+        onDispose {
+            lifecycle.removeObserver(obs); if (Notifier.visibleChatId == chatId) Notifier.visibleChatId = null
+            if (!inBubble && com.porch.app.notify.ChatHeads.inAppChat == chatId) com.porch.app.notify.ChatHeads.setInAppChat(null)
+        }
     }
 
     // Your message goes into the phone's outbox at once: it is sent straight away, or,
@@ -1356,7 +1365,11 @@ fun ChatScreen(
                         }
                     }
                     if (photos.isNotEmpty()) {
-                        SelectedPhotos(photos, { photos = photos - it }, Modifier.padding(horizontal = Space.md))
+                        ChatPhotoTray(
+                            photos, onRemove = { photos = photos - it }, onClear = { photos = emptyList() },
+                            onAddMore = { pick.launch(PickVisualMediaRequest(ActivityResultContracts.PickVisualMedia.ImageOnly)) },
+                            onCamera = { takePhoto() },
+                        )
                     }
                     if (recording) Row(Modifier.fillMaxWidth().padding(horizontal = Space.xs, vertical = Space.xs), verticalAlignment = Alignment.CenterVertically) {
                         ChatChromeIcon(Icons.Outlined.Delete, "Cancel recording") { recorder.stop(false); recording = false }
