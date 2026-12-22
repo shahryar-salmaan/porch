@@ -448,6 +448,9 @@ fun PostCard(
     val me = AppState.me ?: return
     val scope = rememberCoroutineScope()
     val haptics = LocalHapticFeedback.current
+    // Comments slide up over the list (the post page still has them all under the post)
+    var commentsOpen by remember(post.id) { mutableStateOf(false) }
+    if (commentsOpen) com.porch.app.ui.home.CommentsSheet(post.id, onDismiss = { commentsOpen = false }, onOpenProfile = onOpenProfile)
     var reaction by remember(post.id, post.myReaction, post.likedByMe) {
         mutableStateOf((post.myReaction ?: if (post.likedByMe) "love" else null)?.let { if (it == "like") "love" else it })
     }
@@ -818,7 +821,7 @@ fun PostCard(
                     },
                     onDismiss = { allEmojis = false },
                 )
-                ActionPill(onClick = { com.porch.app.ui.home.CommentFocus.postId = post.id; onOpenPost(post.id) }, label = "Comments", count = post.commentCount) {
+                ActionPill(onClick = { if (expanded) { com.porch.app.ui.home.CommentFocus.postId = post.id; onOpenPost(post.id) } else commentsOpen = true }, label = "Comments", count = post.commentCount) {
                     Icon(Icons.Outlined.ChatBubbleOutline, null, Modifier.size(21.dp))
                 }
                 if (canRepost) {

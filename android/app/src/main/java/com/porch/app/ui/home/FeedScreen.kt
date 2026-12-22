@@ -11,6 +11,7 @@ import androidx.compose.animation.scaleIn
 import androidx.compose.animation.fadeOut
 import androidx.compose.animation.fadeIn
 import androidx.compose.foundation.layout.navigationBarsPadding
+import androidx.compose.foundation.layout.statusBarsPadding
 import androidx.compose.foundation.layout.consumeWindowInsets
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.graphics.graphicsLayer
@@ -932,12 +933,53 @@ fun FriendPickerDialog(title: String, chosen: List<FriendRow>, onDone: (List<Fri
 
 /** One post with all its comments. */
 @Composable
-fun PostScreen(postId: Long, onBack: () -> Unit, onOpenProfile: (String) -> Unit) {
+fun PostScreen(postId: Long, onBack: () -> Unit, onOpenProfile: (String) -> Unit) =
+    PostDiscussion(postId, sheet = false, onBack = onBack, onOpenProfile = onOpenProfile)
+
+/**
+ * A post's comments in a sheet that slides up over the feed (the Comments button): the whole height,
+ * comments first, and the comment box sits right above the keyboard. Dragging down or Back closes it.
+ */
+@Composable
+fun CommentsSheet(postId: Long, onDismiss: () -> Unit, onOpenProfile: (String) -> Unit) {
+    androidx.compose.material3.ModalBottomSheet(
+        onDismissRequest = onDismiss,
+        sheetState = androidx.compose.material3.rememberModalBottomSheetState(skipPartiallyExpanded = true),
+        contentWindowInsets = { androidx.compose.foundation.layout.WindowInsets(0, 0, 0, 0) },
+        dragHandle = null,
+    ) {
+        PostDiscussion(postId, sheet = true, onBack = onDismiss, onOpenProfile = { onDismiss(); onOpenProfile(it) })
+    }
+}
+
+/** The page or the sheet around the comments. */
+@Composable
+private fun DiscussionFrame(sheet: Boolean, count: Int?, onBack: () -> Unit, content: @Composable (PaddingValues) -> Unit) {
+    if (!sheet) {
+        Scaffold(topBar = { PorchTopBar(title = { com.porch.app.ui.components.BarTitle("Post") }, navigationIcon = { BackButton(onBack) }) }, content = content)
+        return
+    }
+    Column(Modifier.fillMaxSize().statusBarsPadding()) {
+        Box(Modifier.fillMaxWidth().padding(top = 8.dp), contentAlignment = Alignment.Center) {
+            Box(Modifier.size(width = 36.dp, height = 4.dp).clip(RoundedCornerShape(2.dp)).background(MaterialTheme.colorScheme.outlineVariant))
+        }
+        Row(Modifier.fillMaxWidth().padding(start = Space.lg, end = Space.xs), verticalAlignment = Alignment.CenterVertically) {
+            Text(if (count == null || count == 0) "Comments" else "Comments · $count", style = MaterialTheme.typography.titleMedium,
+                fontWeight = FontWeight.Bold, modifier = Modifier.weight(1f))
+            IconButton(onClick = onBack) { Icon(Icons.Filled.Close, "Close comments") }
+        }
+        HorizontalDivider(color = MaterialTheme.colorScheme.outlineVariant, thickness = 0.5.dp)
+        Box(Modifier.weight(1f).navigationBarsPadding()) { content(PaddingValues(0.dp)) }
+    }
+}
+
+@Composable
+private fun PostDiscussion(postId: Long, sheet: Boolean, onBack: () -> Unit, onOpenProfile: (String) -> Unit) {
     val me = AppState.me ?: return
     val focus = remember { androidx.compose.ui.focus.FocusRequester() }
     val list = rememberLazyListState()
     // Opened with the comment button: the keyboard is ready to write.
-    val wantFocus = remember { CommentFocus.postId == postId }.also { CommentFocus.postId = null }
+    val wantFocus = remember { !sheet && CommentFocus.postId == postId }.also { if (!sheet) CommentFocus.postId = null }
     var post by remember { mutableStateOf<FeedPost?>(null) }
     var gone by remember { mutableStateOf(false) }
     var pinnedComment by remember(postId) { mutableStateOf<Long?>(null) }
@@ -1020,7 +1062,7 @@ fun PostScreen(postId: Long, onBack: () -> Unit, onOpenProfile: (String) -> Unit
         save(c)
     }
 
-    Scaffold(topBar = { PorchTopBar(title = { com.porch.app.ui.components.BarTitle("Post") }, navigationIcon = { BackButton(onBack) }) }) { pad ->
+    DiscussionFrame(sheet, comments?.let { it.size + mine.size }, onBack) { pad ->
         Column(Modifier.padding(pad).fillMaxSize().imePadding()) {
             when {
                 error != null && post == null -> ErrorState(error!!) { scope.launch { load() } }
@@ -1028,6 +1070,8 @@ fun PostScreen(postId: Long, onBack: () -> Unit, onOpenProfile: (String) -> Unit
                 post == null -> Column(Modifier.weight(1f)) { com.porch.app.ui.components.PostSkeleton() }
                 else -> {
                     LaunchedEffect(Unit) { if (wantFocus) runCatching { focus.requestFocus() } }
+                    // in the sheet, with nothing to read yet, the keyboard comes up to write the first one
+                    LaunchedEffect(comments != null) { if (sheet && comments?.isEmpty() == true) runCatching { focus.requestFocus() } }
                     // Pull down to load the post, its comments and reactions again.
                     PullToRefreshBox(
                         isRefreshing = refreshing,
@@ -1035,8 +1079,8 @@ fun PostScreen(postId: Long, onBack: () -> Unit, onOpenProfile: (String) -> Unit
                         modifier = Modifier.weight(1f),
                     ) {
                     LazyColumn(Modifier.fillMaxSize(), state = list) {
-                        item { PostCard(post!!, onOpenProfile, onOpenPost = {}, onChanged = { if (it == null) onBack() else post = it }, expanded = true) }
-                        item {
+                        if (!sheet) item { PostCard(post!!, onOpenProfile, onOpenPost = {}, onChanged = { if (it == null) onBack() else post = it }, expanded = true) }
+                        if (!sheet) item {
                             Text(
                                 if (comments.isNullOrEmpty()) "Comments" else "Comments · ${comments!!.size}",
                                 style = MaterialTheme.typography.titleSmall.copy(fontWeight = FontWeight.Bold),
