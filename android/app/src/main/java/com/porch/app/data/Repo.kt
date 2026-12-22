@@ -474,6 +474,22 @@ object Repo {
         db.rpc("game_chess_move", buildJsonObject { put("p_match", id); put("p_uci", uci); put("p_fen", fen); put("p_result", result) })
     }
 
+    // ------------------------------------------------------------ Ludo (update 075)
+
+    suspend fun myLudo(): List<LudoGame> = db.from("ludo_games").select { order("updated_at", Order.DESCENDING); limit(40) }.decodeList()
+    suspend fun ludo(id: String): LudoGame? = db.from("ludo_games").select { filter { eq("id", id) } }.decodeSingleOrNull()
+    /** The players' names and pictures, in any order. */
+    suspend fun profilesById(ids: Collection<String>): Map<String, Profile> =
+        if (ids.isEmpty()) emptyMap()
+        else db.from("profiles").select(Columns.raw(MINI)) { filter { isIn("id", ids.toList()) } }.decodeList<Profile>().associateBy { it.id }
+    suspend fun ludoStart(friends: List<String>): String =
+        rpcText("ludo_start", buildJsonObject { putJsonArray("p_friends") { friends.forEach { add(it) } } })
+    suspend fun ludoRoll(id: String): LudoGame = db.rpc("ludo_roll", buildJsonObject { put("p_game", id) }).decodeAs<LudoGame>()
+    suspend fun ludoMove(id: String, piece: Int): LudoGame = db.rpc("ludo_move", buildJsonObject { put("p_game", id); put("p_piece", piece) }).decodeAs<LudoGame>()
+    suspend fun ludoLeave(id: String) { db.rpc("ludo_leave", buildJsonObject { put("p_game", id) }) }
+    suspend fun ludoSkip(id: String): LudoGame = db.rpc("ludo_skip", buildJsonObject { put("p_game", id) }).decodeAs<LudoGame>()
+    suspend fun ludoHide(id: String, hide: Boolean = true) { db.rpc("ludo_hide", buildJsonObject { put("p_game", id); put("p_hide", hide) }) }
+
     suspend fun resignGame(id: String) { db.rpc("game_resign", buildJsonObject { put("p_match", id) }) }
 
     /** Remove a finished game from your list, or put it back (update 072). */

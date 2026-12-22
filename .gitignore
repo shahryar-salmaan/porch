@@ -11,3 +11,4 @@ android/local.properties
 # Signing key files must never go on GitHub.
 *.keystore
 *.jks
+android/.kotlin/

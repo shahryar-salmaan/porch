@@ -820,10 +820,10 @@ private fun Message.canBeForwarded(): Boolean = body.isNotBlank() && deletedAt =
 /** "🎮 Let's play Tic-tac-toe! [game:<id>]" (update 072), or an older invitation without the game in it. */
 data class GameInvite(val text: String, val id: String?) {
     companion object {
-        private val withId = Regex("""^(🎮[^\n]*?)\s*\[game:([0-9a-f-]{36})\]\s*$""")
+        private val withId = Regex("""^((?:🎮|🎲)[^\n]*?)\s*\[game:([0-9a-f-]{36})\]\s*$""")
         fun parse(body: String?): GameInvite? {
             val b = body?.trim() ?: return null
-            if (!b.startsWith("🎮")) return null
+            if (!b.startsWith("🎮") && !b.startsWith("🎲")) return null
             withId.matchEntire(b)?.let { return GameInvite(it.groupValues[1].trim(), it.groupValues[2]) }
             if (b.endsWith("Open Apps → Games to make your move.")) return GameInvite(b.removeSuffix("Open Apps → Games to make your move.").trim(), null)
             return null
