@@ -1,6 +1,7 @@
 import { createContext, useContext, useEffect, useMemo, useRef, useState } from 'react';
 import { supabase } from '../supabase.js';
 import { changesFeed } from './feedRefresh.js';
+import { watchPresenceVisibility } from './presenceSchedule.js';
 
 export const AppContext = createContext(null);
 export const useApp = () => useContext(AppContext);
@@ -52,66 +53,45 @@ export function useLiveVersion(enabled) {
   return { version, chatVersion, feedVersion };
 }
 
-// Live status dots, stored in the database so each person's privacy
-// setting is enforced there. While the app is open it saves your state
-// every 25 seconds; anyone not seen for over a minute shows as Offline.
-const HEARTBEAT_MS = 25000;
+// Live status dots use the database's normal presence and visibility rules.
 const STALE_MS = 70000;
 
 export function usePresence(me) {
   const [rows, setRows] = useState({});
   const [now, setNow] = useState(Date.now());
-  const stateRef = useRef({ status: 'auto', activity: '' });
   const id = me?.id;
   const status = me?.status;
   const activity = me?.activity;
+  const stateRef = useRef({ status, activity });
+  const lastSettings = useRef(null);
+  const scheduleRef = useRef(null);
   stateRef.current = { status, activity };
 
-  const save = async () => {
-    if (!id) return;
-    const s = stateRef.current;
-    const state = ['dnd', 'playing', 'invisible', 'away'].includes(s.status) ? s.status : document.hidden ? 'away' : 'online';
-    await supabase.from('presence').upsert({ user_id: id, state, activity: s.activity || '', source: 'manual' });
-  };
-
-  // Keep saving your own state while the app is open.
-  useEffect(() => {
-    if (!id) return undefined;
-    save();
-    const timer = setInterval(save, HEARTBEAT_MS);
-    const onVisibility = () => save();
-    document.addEventListener('visibilitychange', onVisibility);
-    return () => {
-      clearInterval(timer);
-      document.removeEventListener('visibilitychange', onVisibility);
-    };
-    // eslint-disable-next-line react-hooks/exhaustive-deps
-  }, [id]);
-
-  // Status or activity changed in Settings: save right away.
-  useEffect(() => {
-    save();
-    // eslint-disable-next-line react-hooks/exhaustive-deps
-  }, [status, activity]);
-
-  // Load everyone you're allowed to see, then follow changes live.
   useEffect(() => {
     if (!id) return undefined;
     let alive = true;
-    const loadAll = async () => {
-      const { data } = await supabase.from('presence').select('user_id, state, activity, updated_at');
-      if (!alive) return;
-      const map = {};
-      for (const r of data || []) map[r.user_id] = r;
-      setRows(map);
+    let reading = false;
+    const publish = async (hidden) => {
+      const s = stateRef.current;
+      const state = ['dnd', 'playing', 'invisible', 'away'].includes(s.status) ? s.status : hidden ? 'away' : 'online';
+      await supabase.from('presence').upsert({ user_id: id, state, activity: s.activity || '', source: 'manual' });
     };
-    loadAll();
-    const reload = setInterval(loadAll, 60000); // catches anything missed
-    const tick = setInterval(() => setNow(Date.now()), 15000);
+    const loadAll = async () => {
+      if (reading) return;
+      reading = true;
+      try {
+        const { data, error } = await supabase.from('presence').select('user_id, state, activity, updated_at');
+        if (!alive || error) return;
+        setRows(Object.fromEntries((data || []).map(r => [r.user_id, r])));
+        setNow(Date.now());
+      } catch { /* Keep the last successful result through a connection hiccup. */ }
+      finally { reading = false; }
+    };
 
     const channel = supabase
       .channel(`porch-presence-${Math.random().toString(36).slice(2)}`)
       .on('postgres_changes', { event: '*', schema: 'public', table: 'presence' }, (payload) => {
+        if (!alive) return;
         if (payload.eventType === 'DELETE') {
           const gone = payload.old?.user_id;
           if (gone) setRows((m) => { const c = { ...m }; delete c[gone]; return c; });
@@ -121,13 +101,25 @@ export function usePresence(me) {
       })
       .subscribe();
 
+    lastSettings.current = stateRef.current;
+    const schedule = watchPresenceVisibility({ doc: document, publish, read: loadAll });
+    scheduleRef.current = schedule;
+    const tick = setInterval(() => { if (!document.hidden) setNow(Date.now()); }, 15000);
+
     return () => {
       alive = false;
-      clearInterval(reload);
+      schedule.stop();
+      scheduleRef.current = null;
       clearInterval(tick);
       supabase.removeChannel(channel);
     };
   }, [id]);
+
+  useEffect(() => {
+    if (lastSettings.current?.status === status && lastSettings.current?.activity === activity) return;
+    lastSettings.current = { status, activity };
+    scheduleRef.current?.refresh();
+  }, [id, status, activity]);
 
   // { [userId]: { state, activity } } for people you can see; stale = offline.
   return useMemo(() => {
