@@ -27,6 +27,7 @@ data class DeviceSettings(
     val activityGames: Boolean = false,
     val activityAllowed: Set<String> = emptySet(),   // app package names the person ticked
     val activityProfile: String = "",                // which profile shares it
+    val dataSaver: Boolean = false,                  // feed photos wait for a tap on mobile data
 )
 
 class LocalSettings(private val context: Context) {
@@ -42,6 +43,7 @@ class LocalSettings(private val context: Context) {
         val actGames = booleanPreferencesKey("activity_games")
         val actAllowed = stringSetPreferencesKey("activity_allowed")
         val actProfile = stringPreferencesKey("activity_profile")
+        val dataSaver = booleanPreferencesKey("data_saver")
     }
 
     val flow: Flow<DeviceSettings> = context.store.data.map { p ->
@@ -57,6 +59,7 @@ class LocalSettings(private val context: Context) {
             activityGames = p[K.actGames] ?: false,
             activityAllowed = p[K.actAllowed] ?: emptySet(),
             activityProfile = p[K.actProfile] ?: "",
+            dataSaver = p[K.dataSaver] ?: false,
         )
     }
 
@@ -64,6 +67,7 @@ class LocalSettings(private val context: Context) {
 
     suspend fun setTheme(v: String) = context.store.edit { it[K.theme] = v }
     suspend fun setDynamicColor(v: Boolean) = context.store.edit { it[K.dynamic] = v }
+    suspend fun setDataSaver(v: Boolean) = context.store.edit { it[K.dataSaver] = v }
     suspend fun setAskedNotifications() = context.store.edit { it[K.asked] = true }
     suspend fun setLastUpdateCheck(v: Long) = context.store.edit { it[K.lastUpdate] = v }
 

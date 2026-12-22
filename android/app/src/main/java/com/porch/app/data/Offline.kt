@@ -17,6 +17,9 @@ import java.io.File
  */
 object Connectivity {
     private val _online = MutableStateFlow(true)
+    private val _metered = MutableStateFlow(false)
+    /** True on mobile data (or a hotspot that counts data): Data saver holds back feed photos then. */
+    val metered: StateFlow<Boolean> = _metered.asStateFlow()
     val online: StateFlow<Boolean> = _online.asStateFlow()
     private var started = false
 
@@ -34,10 +37,12 @@ object Connectivity {
             val now = networks.isNotEmpty() || (cm.activeNetwork?.let { cm.getNetworkCapabilities(it) }
                 ?.hasCapability(NetworkCapabilities.NET_CAPABILITY_INTERNET) == true)
             _online.value = now
+            _metered.value = runCatching { cm.isActiveNetworkMetered }.getOrDefault(false)
             if (now && !was) onBack()
         }
         _online.value = cm.activeNetwork?.let { cm.getNetworkCapabilities(it) }
             ?.hasCapability(NetworkCapabilities.NET_CAPABILITY_INTERNET) ?: true
+        _metered.value = runCatching { cm.isActiveNetworkMetered }.getOrDefault(false)
         val request = NetworkRequest.Builder().addCapability(NetworkCapabilities.NET_CAPABILITY_INTERNET).build()
         runCatching {
             cm.registerNetworkCallback(request, object : ConnectivityManager.NetworkCallback() {

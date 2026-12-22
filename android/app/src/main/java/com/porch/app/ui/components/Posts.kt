@@ -36,6 +36,8 @@ import androidx.compose.foundation.shape.CircleShape
 import androidx.compose.material.icons.filled.Add
 import androidx.compose.material.icons.filled.Check
 import androidx.compose.material.icons.outlined.Delete
+import androidx.compose.material.icons.outlined.Image
+import androidx.compose.runtime.collectAsState
 import androidx.compose.material.icons.outlined.Edit
 import androidx.compose.material.icons.outlined.EditNote
 import androidx.compose.material.icons.outlined.Flag
@@ -952,11 +954,61 @@ fun PostCard(
 
 /** "feeling happy · at Dhaka · with Rina and Sami" under the text. */
 @OptIn(ExperimentalFoundationApi::class)
+/** Data saver is on and the phone is on mobile data: feed photos wait for a tap. */
+@Composable
+fun holdPhotos(): Boolean {
+    val settings by com.porch.app.PorchApp.settings.flow.collectAsState(initial = com.porch.app.data.DeviceSettings())
+    val metered by com.porch.app.data.Connectivity.metered.collectAsState()
+    return settings.dataSaver && metered
+}
+
+/**
+ * A feed photo. With Data saver on mobile data, only a photo already on the phone shows;
+ * the rest show "Tap to load photo" and download when tapped.
+ */
+@Composable
+fun SaverImage(
+    url: String,
+    contentDescription: String,
+    contentScale: ContentScale,
+    modifier: Modifier,
+    onSuccess: ((coil3.compose.AsyncImagePainter.State.Success) -> Unit)? = null,
+    onOpen: (() -> Unit)? = null,
+    onDoubleClick: (() -> Unit)? = null,
+) {
+    val hold = holdPhotos()
+    var allowed by remember(url) { mutableStateOf(false) }
+    var missing by remember(url, hold) { mutableStateOf(false) }
+    val context = LocalContext.current
+    val held = hold && !allowed
+    val model = remember(url, held) {
+        coil3.request.ImageRequest.Builder(context).data(url)
+            .apply { if (held) networkCachePolicy(coil3.request.CachePolicy.DISABLED) }
+            .build()
+    }
+    Box(modifier.combinedClickable(
+        onClick = { if (held && missing) allowed = true else onOpen?.invoke() },
+        onClickLabel = if (held && missing) "Load photo" else "View photo",
+        onDoubleClick = onDoubleClick,
+    ), contentAlignment = Alignment.Center) {
+        AsyncImage(
+            model = model, contentDescription = contentDescription, contentScale = contentScale,
+            onSuccess = { missing = false; onSuccess?.invoke(it) },
+            onError = { if (held) missing = true },
+            modifier = Modifier.matchParentSize(),
+        )
+        if (held && missing) Column(horizontalAlignment = Alignment.CenterHorizontally) {
+            Icon(Icons.Outlined.Image, null, tint = MaterialTheme.colorScheme.onSurfaceVariant)
+            Text("Tap to load photo", style = MaterialTheme.typography.labelMedium, color = MaterialTheme.colorScheme.onSurfaceVariant)
+        }
+    }
+}
+
 @Composable
 private fun PostPhoto(url: String, fixedRatio: Float? = null, onOpen: () -> Unit, onLove: () -> Unit) {
     var shape by remember(url) { mutableStateOf(com.porch.app.ui.chats.PhotoShapes.of(url)) }
-    AsyncImage(
-        model = url,
+    SaverImage(
+        url = url,
         contentDescription = "Photo",
         contentScale = ContentScale.Crop,
         onSuccess = { state ->
@@ -969,8 +1021,9 @@ private fun PostPhoto(url: String, fixedRatio: Float? = null, onOpen: () -> Unit
         },
         modifier = Modifier.fillMaxWidth().aspectRatio(fixedRatio ?: (shape ?: 1.33f).coerceIn(0.8f, 2.4f))
             .clip(MaterialTheme.shapes.medium)
-            .background(MaterialTheme.colorScheme.surfaceContainerHigh)
-            .combinedClickable(onClick = onOpen, onClickLabel = "View photo", onDoubleClick = onLove),
+            .background(MaterialTheme.colorScheme.surfaceContainerHigh),
+        onOpen = onOpen,
+        onDoubleClick = onLove,
     )
 }
 
@@ -1032,7 +1085,9 @@ fun QuotedPost(id: Long, onOpenPost: (Long) -> Unit) {
                     }
                     if (q.imageUrl != null) {
                         Spacer(Modifier.height(Space.xs))
-                        AsyncImage(q.imageUrl, "Photo", contentScale = ContentScale.Fit,
+                        if (holdPhotos()) SaverImage(q.imageUrl, "Photo", ContentScale.Crop,
+                            Modifier.fillMaxWidth().height(160.dp).clip(MaterialTheme.shapes.small).background(MaterialTheme.colorScheme.surfaceContainerHigh))
+                        else AsyncImage(q.imageUrl, "Photo", contentScale = ContentScale.Fit,
                             modifier = Modifier.fillMaxWidth().heightIn(max = 360.dp).clip(MaterialTheme.shapes.small))
                     }
                 }
