@@ -1023,7 +1023,7 @@ fun ChatScreen(
                             id = o.id, chatId = chatId, profileId = me.id, body = o.body,
                             photoPath = paths.firstOrNull(), additionalPhotoPaths = paths.drop(1),
                             voicePath = o.voice?.let { Outbox.keepFile(it.first, "voice") }, voiceMs = o.voice?.second ?: 0,
-                            replyTo = o.replyTo, createdAt = o.createdAt,
+                            replyTo = o.replyTo, createdAt = o.createdAt, sticker = o.sticker,
                         )
                     }
                     Outbox.add(pending)
@@ -1038,6 +1038,13 @@ fun ChatScreen(
     // Sent from the outbox (now, or later when the internet came back): show the real message.
     LaunchedEffect(chatId) {
         Outbox.sent.collect { (_, msg) -> if (msg.chatId == chatId) { merge(listOf(msg)); markRead() } }
+    }
+
+    // Through the outbox like any message: it shows at once, and waits when there's no internet.
+    fun sendSticker(sticker: String) {
+        if (timerSeconds > 0) { AppState.toast("Only text can be sent while disappearing messages are on."); return }
+        Stickers.remember(context, me.id, sticker)
+        queue(Outgoing(-System.nanoTime(), "", emptyList(), null, replyTo?.id, java.time.Instant.now().toString(), sticker = sticker))
     }
 
     fun sendVoice() {
@@ -1192,7 +1199,7 @@ fun ChatScreen(
                     .clickable { pinOpen = true }.padding(horizontal = Space.lg, vertical = Space.sm)) {
                     Text("Pinned message", style = MaterialTheme.typography.labelMedium, color = MaterialTheme.colorScheme.primary)
                     com.porch.app.ui.components.EmojiText(pinned.body.ifBlank {
-                        if (pinned.audioUrl != null) "Voice message" else "Photo"
+                        if (pinned.audioUrl != null) "Voice message" else if (Stickers.isSticker(pinned.imageUrl)) "Sticker" else "Photo"
                     }, style = MaterialTheme.typography.bodySmall, maxLines = 1)
                 }
                 if (pinOpen) AlertDialog(onDismissRequest = { pinOpen = false },
@@ -1284,6 +1291,7 @@ fun ChatScreen(
                                         onOpenReactions = { reactorsFor = m.id },
                                         onOpenSender = { sender?.let { onOpenProfile(it.username) } },
                                         onOpenProfile = onOpenProfile,
+                                        onSendSticker = { sendSticker(it) },
                                     )
                                     }
                                     seenAt[m.id]?.let { readers -> SeenBy(readers) { nameOf(it) } }
@@ -1357,7 +1365,7 @@ fun ChatScreen(
                                     if (editing != null) "Editing message" else "Replying to ${if (r?.senderId == me.id) "yourself" else nameOf(r?.senderId) ?: ""}",
                                     style = MaterialTheme.typography.labelMedium.copy(fontWeight = FontWeight.SemiBold),
                                 )
-                                val body = (editing ?: r)?.let { it.body.ifBlank { if (it.audioUrl != null) "Voice message" else "Photo" } }.orEmpty()
+                                val body = (editing ?: r)?.let { it.body.ifBlank { if (it.audioUrl != null) "Voice message" else if (Stickers.isSticker(it.imageUrl)) "Sticker" else "Photo" } }.orEmpty()
                                 com.porch.app.ui.components.EmojiText(body, maxLines = 2, style = MaterialTheme.typography.bodySmall,
                                     color = MaterialTheme.colorScheme.onSurfaceVariant)
                             }
@@ -1445,14 +1453,9 @@ fun ChatScreen(
             }
         }
         if (stickersOpen) StickerSheet(me.id, onDismiss = { stickersOpen = false },
-            onSend = { url ->
+            onSend = { sticker ->
                 stickersOpen = false
-                val reply = replyTo?.id
-                replyTo = null
-                scope.launch {
-                    attempt { Repo.sendMessage(chatId, me.id, "", reply, listOf(url)) }
-                        .onSuccess { merge(listOf(it)) }.onFailure { AppState.toast(Errors.message(it)) }
-                }
+                sendSticker(sticker)
             },
             onEmoji = { e ->
                 stickersOpen = false
@@ -1973,7 +1976,7 @@ fun ChatOptionsMenu(
 
 /** A message in the phone's outbox, drawn like any other (faded, with its state underneath). */
 internal fun Pending.asMessage(): Message {
-    val urls = photoPaths.map { Uri.fromFile(java.io.File(it)).toString() }
+    val urls = if (sticker != null) listOf(Stickers.picture(sticker)) else photoPaths.map { Uri.fromFile(java.io.File(it)).toString() }
     return Message(
         id = id, chatId = chatId, senderId = profileId,
         body = if (voicePath != null) "🎤 Voice message · ${voiceTime(voiceMs)}" else body,
@@ -1989,6 +1992,7 @@ private data class Outgoing(
     val voice: Pair<ByteArray, Long>?,
     val replyTo: Long?,
     val createdAt: String,
+    val sticker: String? = null,
 )
 
 /** Little round pictures of who has read up to here, on the right. */

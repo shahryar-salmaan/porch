@@ -549,6 +549,9 @@ data class BlockedRow(val blocked: String, val profile: MiniProfile? = null)
 data class Sticker(val id: Long, val url: String)
 
 @Serializable
+data class FavouriteSticker(val sticker: String)
+
+@Serializable
 data class MentionSuggestion(
     val id: String,
     val username: String,

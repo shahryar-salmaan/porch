@@ -195,6 +195,8 @@ fun MessageBubble(
     onOpenPost: (Long) -> Unit = {},
     /** Tap the quote of a reply: jump to the message it answers. */
     onOpenQuote: (() -> Unit)? = null,
+    /** Send this sticker too (from the bigger view of a sticker). */
+    onSendSticker: ((String) -> Unit)? = null,
 ) {
     // A reply to someone's note: the note is shown as a small quote above, the reply as the message.
     val note = if (msg.deletedAt == null && msg.imageUrl == null && msg.audioUrl == null) NoteReply.parse(msg.body) else null
@@ -208,6 +210,7 @@ fun MessageBubble(
     var armed by remember { mutableStateOf(false) }
     var showTime by remember { mutableStateOf(false) }
     var viewing by remember { mutableStateOf<String?>(null) }
+    var sticker by remember { mutableStateOf<String?>(null) }
     val deleted = m.deletedAt != null
 
     val big = 20.dp
@@ -313,7 +316,17 @@ fun MessageBubble(
                     } else if (hasPhoto && m.body.isBlank() && msg.audioUrl == null && msg.additionalImageUrls.isEmpty() && Stickers.isSticker(msg.imageUrl)) {
                         // a sticker: no bubble, a fixed size
                         coil3.compose.AsyncImage(msg.imageUrl, "Sticker", contentScale = androidx.compose.ui.layout.ContentScale.Fit,
-                            modifier = Modifier.size(140.dp).clip(RoundedCornerShape(12.dp)).then(click))
+                            modifier = Modifier.size(150.dp).clip(RoundedCornerShape(12.dp)).combinedClickable(
+                                // tap: see it bigger, send it too, or make it a favourite
+                                onClick = { if (msg.id > 0) sticker = Stickers.nameOf(msg.imageUrl!!) else showTime = !showTime },
+                                onDoubleClick = { haptics.performHapticFeedback(HapticFeedbackType.LongPress); onDoubleTap() },
+                                onLongClick = { haptics.performHapticFeedback(HapticFeedbackType.LongPress); onLongPress() },
+                                onLongClickLabel = "More options"))
+                        sticker?.let { s ->
+                            com.porch.app.data.AppState.me?.id?.let { me ->
+                                StickerPreview(me, s, onDismiss = { sticker = null }, onSend = onSendSticker?.let { send -> { sticker = null; send(it) } })
+                            }
+                        }
                     } else if (hasPhoto && m.body.isBlank() && msg.audioUrl == null) {
                         MessagePhotos(msg.photoUrls, 300.dp, Modifier.clip(shape),
                             onOpen = { viewing = it },
@@ -497,6 +510,7 @@ private fun QuotedLine(q: Message, name: String?, mine: Boolean, onOpen: (() -> 
         q.body.isNotBlank() -> q.body
         q.audioUrl != null -> "Voice message"
         q.photoUrls.size > 1 -> "${q.photoUrls.size} photos"
+        Stickers.isSticker(q.imageUrl) -> "Sticker"
         else -> "Photo"
     }
     // a small picture of the quoted photo, like WhatsApp
@@ -611,7 +625,8 @@ fun MessageSheet(
                 if (m.body.isNotBlank()) SheetAction(androidx.compose.material.icons.Icons.Outlined.ContentCopy, "Copy text") { close(onCopy) }
                 if (onForward != null && m.canBeForwarded()) SheetAction(androidx.compose.material.icons.Icons.AutoMirrored.Filled.Send, "Forward") { close(onForward) }
                 // Add a photo or sticker to your stickers
-                if (m.imageUrl != null && m.additionalImageUrls.isEmpty()) {
+                val porchSticker = m.imageUrl?.let { Stickers.isSticker(it) && Stickers.isPorch(Stickers.nameOf(it)) } == true
+                if (m.imageUrl != null && m.additionalImageUrls.isEmpty() && !porchSticker) {
                     var adding by remember(m.id) { mutableStateOf(false) }
                     val sticker = Stickers.isSticker(m.imageUrl)
                     SheetAction(androidx.compose.material.icons.Icons.Outlined.AddReaction,
@@ -627,7 +642,7 @@ fun MessageSheet(
                     }
                 }
                 // Save a photo straight from here (also in the photo viewer)
-                m.imageUrl?.let { ref ->
+                m.imageUrl?.takeIf { !Stickers.isSticker(it) }?.let { ref ->
                     val context = androidx.compose.ui.platform.LocalContext.current
                     var saving by remember(ref) { mutableStateOf(false) }
                     SheetAction(androidx.compose.material.icons.Icons.Outlined.FileDownload,

@@ -1,4 +1,5 @@
-import { STICKER_PACKS, porchStickerUrl, stickerAsset } from '../lib/stickers';
+import { isSticker, rememberSticker, stickerRef, stickerSrc, stickerUrl } from '../lib/stickers.js';
+import { StickerPanel, StickerPreview } from './StickerPanel.jsx';
 import { usePin } from '../lib/pins.js';
 import { PhotoCrop } from './PhotoCrop.jsx';
 import { parseNoteReply } from '../lib/notes.js';
@@ -28,12 +29,10 @@ import { QUICK_DEFAULT, THEMES, bigEmoji, messageActionTop, themeVars } from '..
 import { sameSiteHash, tokenize } from '../lib/richText.js';
 import { Emoji, emojify } from '../lib/emoji.jsx';
 
-// Stickers from the Android app (update 069): photos/<profile>/stickers/..., shown small with no bubble.
 // Game invitations from the Android app end with [game:<id>] (update 072): games are in the app only.
 const withoutGameCode = (body, t) => typeof body === 'string' && /\[game:[0-9a-f-]{36}\]\s*$/.test(body)
   ? body.replace(/\s*\[game:[0-9a-f-]{36}\]\s*$/, ' ' + t('playInApp'))
   : body;
-const isSticker = (url) => typeof url === 'string' && url.includes('/object/public/photos/') && url.includes('/stickers/');
 
 const PROFILE_FIELDS = 'id, username, display_name, avatar_url, is_bot, verified';
 const PAGE = 60;
@@ -697,7 +696,7 @@ export function ChatView({ chatId }) {
         const audio_url = await uploadVoice(me.id, o.voice.blob, chatId);
         row = { chat_id: chatId, sender_id: me.id, body: '', audio_url, audio_ms: Math.round(o.voice.ms), reply_to: o.reply_to };
       } else {
-        const image_url = o.sticker ? await porchStickerUrl(me.id, o.sticker)
+        const image_url = o.sticker ? await stickerUrl(me.id, o.sticker)
           : o.file ? await uploadPhoto(me.id, o.file, undefined, { chatId }) : null;
         row = { chat_id: chatId, sender_id: me.id, body: o.body, image_url, reply_to: o.reply_to };
       }
@@ -742,8 +741,9 @@ export function ChatView({ chatId }) {
     const o = {
       clientId: crypto.randomUUID(),
       id: `tmp${Date.now()}${Math.random().toString(36).slice(2, 6)}`, body: body || '', file, voice, sticker,
-      preview: file ? URL.createObjectURL(file) : sticker ? stickerAsset(sticker) : null, reply_to: replyTo?.id || null, created_at: new Date().toISOString(),
+      preview: file ? URL.createObjectURL(file) : sticker ? stickerSrc(sticker) : null, reply_to: replyTo?.id || null, created_at: new Date().toISOString(),
     };
+    if (sticker) rememberSticker(me.id, sticker);
     setReplyTo(null);
     goBottom();
     setOutbox((list) => [...list, o]);
@@ -752,6 +752,7 @@ export function ChatView({ chatId }) {
 
   async function act(action, m) {
     if (action === 'pin') return pin.toggle(m.id);
+    if (action === 'sticker') return send({ sticker: stickerRef(m.image_url) });
     if (action === 'reply') setReplyTo(m);
     if (action === 'edit') setEditing(m);
     if (action === 'copy') navigator.clipboard?.writeText(m.body);
@@ -1097,7 +1098,9 @@ function Message({ m: msg, onJump = null, flash = false, canPin, pinned, fromMe,
   const time = new Date(m.created_at).toLocaleTimeString([], { hour: 'numeric', minute: '2-digit' });
   return (
     <div data-mid={m.id} className={`msg-row ${fromMe ? 'mine' : ''} ${first ? 'first' : ''} ${last ? 'last' : ''} ${m.sending ? 'is-sending' : ''} ${actions ? 'is-picked' : ''} ${flash ? 'flash' : ''}`}>
-      {viewing && <PhotoViewer src={viewing} onClose={() => setViewing(null)} />}
+      {viewing && (isSticker(viewing)
+        ? usable && <StickerPreview sticker={stickerRef(viewing)} onSend={() => onAction('sticker', m)} onClose={() => setViewing(null)} />
+        : <PhotoViewer src={viewing} onClose={() => setViewing(null)} />)}
       {!fromMe && <span className="msg-avatar">{showAvatar && sender ? <a href={`#/u/${encodeURIComponent(sender.username)}`}><Avatar profile={sender} size={28} /></a> : null}</span>}
       {drag > 0 && (
         <span className="swipe-reply" style={{ opacity: Math.min(1, drag / 64), transform: `scale(${0.6 + Math.min(1, drag / 64) * 0.4})` }}>
@@ -1157,7 +1160,7 @@ function Message({ m: msg, onJump = null, flash = false, canPin, pinned, fromMe,
               {replied.image_url && !replied.deleted_at && <QuoteThumb ref_={replied.image_url} />}
               <span className="quote-text">
                 <strong>{repliedSender?.display_name || ''}</strong>
-                <span>{replied.deleted_at ? t('messageDeleted') : sharedPostId(replied.body) ? t('sharedAPost') : replied.body || (replied.audio_url ? t('voiceMessage') : (replied.additional_image_urls?.length ? t('nPhotos', { n: replied.additional_image_urls.length + 1 }) : t('photo')))}</span>
+                <span>{replied.deleted_at ? t('messageDeleted') : sharedPostId(replied.body) ? t('sharedAPost') : replied.body || (replied.audio_url ? t('voiceMessage') : (replied.additional_image_urls?.length ? t('nPhotos', { n: replied.additional_image_urls.length + 1 }) : isSticker(replied.image_url) ? t('sticker') : t('photo')))}</span>
               </span>
             </button>
           )}
@@ -1511,30 +1514,6 @@ function ChatSkeleton({ label }) {
   );
 }
 
-// Porch's sticker packs, one tab each; tap to send.
-function StickerPanel({ onPick }) {
-  const t = useT();
-  const [pack, setPack] = useState(0);
-  return (
-    <div className="sticker-panel" role="dialog" aria-label={t('stickers')}>
-      <div className="sticker-tabs">
-        {STICKER_PACKS.map(([name], i) => (
-          <button key={name} type="button" className={i === pack ? 'on' : ''} onClick={() => setPack(i)}>
-            <img src={stickerAsset(STICKER_PACKS[i][1][0])} alt="" /> {name}
-          </button>
-        ))}
-      </div>
-      <div className="sticker-grid">
-        {STICKER_PACKS[pack][1].map((n) => (
-          <button key={n} type="button" onClick={() => onPick(n)} aria-label={n.split('-')[1]}>
-            <img src={stickerAsset(n)} alt="" loading="lazy" />
-          </button>
-        ))}
-      </div>
-    </div>
-  );
-}
-
 function Composer({ members, replyTo, replySender, editing, onCancel, onTyping, onSend, quick, textOnly, allowEveryone }) {
   const t = useT();
   const [text, setText] = useState(editing?.body || '');
@@ -1596,7 +1575,7 @@ function Composer({ members, replyTo, replySender, editing, onCancel, onTyping, 
           <span className="ellipsis">
             {editing
               ? t('editingMessage')
-              : `${t('replyingTo', { name: replySender?.display_name || '' })}: ${replyTo.body || t('photo')}`}
+              : `${t('replyingTo', { name: replySender?.display_name || '' })}: ${replyTo.body || t(isSticker(replyTo.image_url) ? 'sticker' : 'photo')}`}
           </span>
           <button type="button" className="icon-btn small" onClick={onCancel} aria-label={t('cancel')}><Icon name="close" size={18} /></button>
         </div>
@@ -1629,7 +1608,7 @@ function Composer({ members, replyTo, replySender, editing, onCancel, onTyping, 
         </div>
       ) : (
         <>
-        {stickers && <StickerPanel onPick={(name) => { setStickers(false); onSend({ sticker: name }); }} />}
+        {stickers && <StickerPanel onPick={(ref) => { setStickers(false); onSend({ sticker: ref }); }} />}
         <div className="row composer-row">
           {!editing && !textOnly && (
             <>
@@ -1643,7 +1622,7 @@ function Composer({ members, replyTo, replySender, editing, onCancel, onTyping, 
               </label>
               <button type="button" className={`icon-btn accent ${stickers ? 'on' : ''}`} title={t('stickers')} aria-label={t('stickers')}
                 aria-expanded={stickers} onClick={() => setStickers((v) => !v)}>
-                <Icon name="smile" size={22} />
+                <Icon name="sticker" size={22} />
               </button>
             </>
           )}

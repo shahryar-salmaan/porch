@@ -187,7 +187,7 @@ object Repo {
 
     /** A Porch sticker copied into your photos folder once, under a fixed name (so it's sent, not re-uploaded). */
     suspend fun uploadPorchSticker(profileId: String, name: String, webp: ByteArray): String {
-        val path = "$profileId/stickers/porch-$name.webp"
+        val path = "$profileId/stickers/porch2-$name.webp" // "2": redrawn in Dec 2026; ones sent before keep the old drawing
         try {
             sb.storage.from("photos").upload(path, webp) { upsert = false; contentType = ContentType("image", "webp") }
         } catch (e: Exception) {
@@ -205,6 +205,21 @@ object Repo {
 
     suspend fun addSticker(profileId: String, url: String): Sticker =
         db.from("my_stickers").insert(buildJsonObject { put("profile_id", profileId); put("url", url) }) { select(Columns.raw("id, url")) }.decodeSingle()
+
+    suspend fun favouriteStickers(profileId: String): List<String> =
+        db.from("favourite_stickers").select(Columns.raw("sticker")) {
+            filter { eq("profile_id", profileId) }
+            order("created_at", Order.DESCENDING)
+        }.decodeList<FavouriteSticker>().map { it.sticker }
+
+    suspend fun setFavouriteSticker(profileId: String, sticker: String, on: Boolean) {
+        if (!on) { db.from("favourite_stickers").delete { filter { eq("profile_id", profileId); eq("sticker", sticker) } }; return }
+        try {
+            db.from("favourite_stickers").insert(buildJsonObject { put("profile_id", profileId); put("sticker", sticker) })
+        } catch (e: io.github.jan.supabase.postgrest.exception.PostgrestRestException) {
+            if (e.code != "23505") throw e // already a favourite (from another device): fine
+        }
+    }
 
     suspend fun removeSticker(id: Long) { db.from("my_stickers").delete { filter { eq("id", id) } } }
 
