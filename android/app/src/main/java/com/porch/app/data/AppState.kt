@@ -80,8 +80,9 @@ object AppState {
     val activeNow = MutableStateFlow<Map<String, String>>(emptyMap())
     private val _chatVersion = MutableStateFlow(0)
     val chatVersion: StateFlow<Int> = _chatVersion.asStateFlow()
-    private val _chatHistoryVersion = MutableStateFlow(0)
-    val chatHistoryVersion: StateFlow<Int> = _chatHistoryVersion.asStateFlow()
+    private val _chatHistory = MutableStateFlow<Map<String, ChatHistoryMark>>(emptyMap())
+    /** For each chat, how often its messages changed (new, edited or removed) while you're signed in. */
+    val chatHistory: StateFlow<Map<String, ChatHistoryMark>> = _chatHistory.asStateFlow()
 
     /** Tells screens to show a short message (a "snackbar"). */
     val messages = MutableSharedFlow<String>(extraBufferCapacity = 8)
@@ -375,8 +376,16 @@ object AppState {
                         val chatFlows = if (chats == null) listOf(mine) else listOf(
                             mine,
                             channel.postgresChangeFlow<PostgresAction>(schema = "public") { table = "messages"; filter = chats }
-                                .onEach {
-                                    historyChanges.record()
+                                .onEach { action ->
+                                    // remember which chat it was, so only that chat refreshes
+                                    val row = when (action) {
+                                        is PostgresAction.Insert -> action.record
+                                        is PostgresAction.Update -> action.record
+                                        is PostgresAction.Delete -> action.oldRecord
+                                        else -> null
+                                    }
+                                    val chat = (row?.get("chat_id") as? kotlinx.serialization.json.JsonPrimitive)?.takeIf { it.isString }?.content
+                                    historyChanges.record(chat, edit = action !is PostgresAction.Insert)
                                     chatCounters.add(CounterRefresh.CHATS)
                                 },
                             // Others reading your messages, and reactions, in your chats only.
@@ -398,7 +407,7 @@ object AppState {
                             }.launchIn(this)
                             merge(*chatFlows.toTypedArray()).conflate().onEach {
                                 // Keep the message signal even when the conflated event was a read receipt or reaction.
-                                if (historyChanges.consume()) _chatHistoryVersion.value++
+                                historyChanges.consume()?.let { _chatHistory.value = applyHistoryChanges(_chatHistory.value, it) }
                                 bumpChats()
                                 enqueueCounters(chatCounters.take())
                                 delay(250)

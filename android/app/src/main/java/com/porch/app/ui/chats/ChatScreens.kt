@@ -137,6 +137,7 @@ import androidx.lifecycle.LifecycleEventObserver
 import androidx.lifecycle.compose.LocalLifecycleOwner
 import coil3.compose.AsyncImage
 import com.porch.app.data.AppState
+import com.porch.app.data.markFor
 import com.porch.app.data.ChatInfo
 import com.porch.app.data.ChatMember
 import com.porch.app.data.ChatSummary
@@ -144,6 +145,7 @@ import com.porch.app.data.Errors
 import com.porch.app.data.MentionSuggestion
 import com.porch.app.data.Message
 import com.porch.app.data.Repo
+import com.porch.app.data.markFor
 import com.porch.app.data.Outbox
 import com.porch.app.data.Pending
 import com.porch.app.data.SearchResult
@@ -631,8 +633,9 @@ fun ChatScreen(
     var leaving by remember { mutableStateOf(false) }
     val listState = rememberLazyListState()
     val version by AppState.chatVersion.collectAsState()
-    val historyVersion by AppState.chatHistoryVersion.collectAsState()
-    var checkedHistoryVersion by remember(chatId, me.id) { mutableIntStateOf(AppState.chatHistoryVersion.value) }
+    val historyMarks by AppState.chatHistory.collectAsState()
+    val historyMark = historyMarks.markFor(chatId)
+    var checkedHistory by remember(chatId, me.id) { mutableStateOf(AppState.chatHistory.value.markFor(chatId)) }
     var checkedHistoryResume by remember(chatId, me.id) { mutableIntStateOf(1) }
     fun addPhotos(added: List<Uri>) {
         val combined = (photos + added).distinct()
@@ -891,18 +894,22 @@ fun ChatScreen(
     }
     // Member/read-receipt/reaction changes don't require fetching message bodies again.
     // On foreground return, still reconcile in case Realtime missed an edit or removal.
-    LaunchedEffect(chatId, me.id, loaded, historyVersion, resumes) {
+    // Only this chat's changes count. A new message needs only what's newer; an edit or removal,
+    // or coming back to the app, also checks the recent messages again.
+    LaunchedEffect(chatId, me.id, loaded, historyMark, resumes) {
         if (!com.porch.app.data.shouldRefreshChatHistory(
-                loaded, historyVersion, checkedHistoryVersion, resumes, checkedHistoryResume,
+                loaded, historyMark.version, checkedHistory.version, resumes, checkedHistoryResume,
             )) return@LaunchedEffect
+        val full = historyMark.edits != checkedHistory.edits || (resumes > 1 && resumes != checkedHistoryResume)
         com.porch.app.data.Backend.ensureSession()
-        val last = messages.lastOrNull()?.id ?: 0
+        val last = messages.lastOrNull { it.id > 0 }?.id ?: 0
         val lastSystem = messages.lastOrNull { it.kind == "system" }?.id ?: 0
+        val seen = historyMark
         attempt {
             kotlinx.coroutines.coroutineScope {
                 val newer = async { Repo.messagesAfter(chatId, last) }
-                val recent = async { Repo.messages(chatId) }
-                recent.await() to newer.await()
+                val recent = if (full) async { Repo.messages(chatId) } else null
+                (recent?.await() ?: emptyList()) to newer.await()
             }
         }.onSuccess { (recent, newer) ->
             if ((recent + newer).any { it.kind == "system" && it.id > lastSystem }) {
@@ -910,7 +917,7 @@ fun ChatScreen(
             }
             merge(recent)
             merge(newer)
-            checkedHistoryVersion = historyVersion
+            checkedHistory = seen
             checkedHistoryResume = resumes.coerceAtLeast(1)
             markRead()
         }
