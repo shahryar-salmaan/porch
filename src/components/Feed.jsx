@@ -12,7 +12,7 @@ import { showError, toast } from '../lib/feedback.jsx';
 import { fetchBadges, friendlyError, pastedImage, uploadPhoto } from '../lib/util.js';
 import { Avatar, FeedPresenceContext } from './Bits.jsx';
 import PostCard, { QuotedPost } from './PostCard.jsx';
-import { AUDIENCES, loadPost, loadPosts } from '../lib/posts.js';
+import { AUDIENCES, loadPost, loadPosts, loadTagPosts } from '../lib/posts.js';
 import StoriesRow from './Stories.jsx';
 import { followSuggestions, groupNames } from '../lib/feedExtras.js';
 
@@ -304,7 +304,7 @@ function FriendPicker({ ids, picked, onToggle, title }) {
 
 // Shared by the feed, profile, group and single-post pages.
 // On a profile, the person's reposts are mixed in, newest first.
-export function PostList({ authorId = null, friendsOnly = false, followingOnly = false, postId = null, communityId = null, canModerate = false, homeFeed = false }) {
+export function PostList({ authorId = null, friendsOnly = false, followingOnly = false, postId = null, communityId = null, canModerate = false, homeFeed = false, tag = null }) {
   const { version, feedVersion, me } = useApp();
   const refreshVersion = homeFeed ? feedVersion : version;
   const t = useT();
@@ -321,7 +321,7 @@ export function PostList({ authorId = null, friendsOnly = false, followingOnly =
   const offsetRef = useRef(0);
   const moreButton = useRef(null);
   const tab = friendsOnly ? 'friends' : followingOnly ? 'following' : 'for_you';
-  const ranked = tab === 'for_you' && !authorId && !postId && !communityId;
+  const ranked = tab === 'for_you' && !authorId && !postId && !communityId && !tag;
   const pin = usePin('post', authorId, me.id);
   const [olderPin, setOlderPin] = useState(null);
   const missingPin = pin.id && items && !items.some(i => !i.repostedBy && i.post.id === pin.id) ? pin.id : null;
@@ -335,10 +335,12 @@ export function PostList({ authorId = null, friendsOnly = false, followingOnly =
   }, [missingPin, authorId]);
   const PAGE = 20;
 
-  const fetchPage = useCallback(async (offset, before) => {
-    const posts = await loadPosts({ tab, authorId, communityId, postId, offset: ranked ? offset : 0, before: ranked ? null : before, limit: PAGE });
+  const fetchPage = useCallback(async (offset, before, beforeId) => {
+    const posts = tag
+      ? await loadTagPosts(tag, beforeId || null, PAGE)
+      : await loadPosts({ tab, authorId, communityId, postId, offset: ranked ? offset : 0, before: ranked ? null : before, limit: PAGE });
     return posts.map((p) => ({ key: `p${p.id}`, post: p, at: p.created_at, repostedBy: null }));
-  }, [tab, authorId, communityId, postId, ranked]);
+  }, [tab, authorId, communityId, postId, ranked, tag]);
 
   // Group names for posts made in groups (not needed inside a group), and
   // "Follow" offers on the For you feed. Failures just leave them out.
@@ -464,7 +466,7 @@ export function PostList({ authorId = null, friendsOnly = false, followingOnly =
     setError('');
     try {
       const own = items.filter((i) => !i.repostedBy);
-      const next = await fetchPage(offsetRef.current, own[own.length - 1]?.at);
+      const next = await fetchPage(offsetRef.current, own[own.length - 1]?.at, own[own.length - 1]?.post.id);
       if (request !== generation.current) return;
       offsetRef.current += next.length;
       const seen = new Set(items.map((i) => i.key));

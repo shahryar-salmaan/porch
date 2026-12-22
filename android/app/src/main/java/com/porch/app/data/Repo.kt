@@ -293,6 +293,14 @@ object Repo {
     suspend fun post(id: Long): FeedPost? =
         feedRpc(buildJsonObject { put("p_post", id); put("p_limit", 1) }).firstOrNull()
 
+    /** Posts with a #hashtag, newest first (database update 055). */
+    suspend fun tagPosts(tag: String, before: Long?): List<FeedPost> =
+        rpcList("tag_posts", buildJsonObject { put("p_tag", tag); before?.let { put("p_before", it) } })
+
+    /** The tags most people used this week. */
+    suspend fun trendingTags(): List<TrendingTag> =
+        rpcList("trending_tags", buildJsonObject { put("p_days", 7); put("p_limit", 12) })
+
     suspend fun savedPosts(before: Long?): List<FeedPost> =
         rpcList("saved_posts", buildJsonObject { before?.let { put("p_before", it) } })
 

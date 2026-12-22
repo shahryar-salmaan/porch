@@ -61,6 +61,13 @@ export async function loadPosts({ tab = 'for_you', authorId = null, communityId 
   return (data || []).map(normalize);
 }
 
+// Posts with a hashtag, newest first (database update 055).
+export async function loadTagPosts(tag, beforeId = null, limit = 20) {
+  const { data, error } = await supabase.rpc('tag_posts', { p_tag: tag, p_before: beforeId, p_limit: limit });
+  if (error) throw error;
+  return (data || []).map(normalize);
+}
+
 export async function loadPost(id) {
   const list = await loadPosts({ postId: id, limit: 1 });
   return list[0] || null;

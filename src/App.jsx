@@ -11,6 +11,7 @@ import Header from './components/Header.jsx';
 import Feed from './components/Feed.jsx';
 import Profile from './components/Profile.jsx';
 import People from './components/People.jsx';
+import TagPage from './components/TagPage.jsx';
 import Search from './components/Search.jsx';
 import Settings from './components/Settings.jsx';
 import Admin, { AnnouncementBar } from './components/Admin.jsx';
@@ -278,6 +279,7 @@ function SignedIn({ accountId }) {
   else if (route.page === 'c' && route.param) page = <ChatView key={route.param} chatId={route.param} />;
   else if (route.page === 'people') page = <People />;
   else if (route.page === 'search') page = <Search initial={route.param || ''} />;
+  else if (route.page === 'tag' && route.param) page = <TagPage tag={route.param} />;
   else if (route.page === 'groups') page = <GroupsList />;
   else if (route.page === 'g' && route.param) page = <GroupView key={route.param} slug={route.param} />;
   else if (route.page === 'pages') page = <PagesList />;

@@ -306,6 +306,8 @@ code.key { display: block; word-break: break-all; padding: 8px; margin: 6px 0; }
 .msg-img { display: block; border-radius: 12px; width: min(240px, 100%); height: auto; object-fit: cover; margin: 2px 0 4px; background: var(--line); }
 .msg-time { display: block; font-size: 10.5px; opacity: 0.7; text-align: right; margin-top: 2px; }
 .mention { color: inherit; font-weight: 700; text-decoration: none; }
+.text-link { color: var(--accent); text-decoration: underline; overflow-wrap: anywhere; }
+.msg-link { color: inherit; text-decoration: underline; overflow-wrap: anywhere; }
 .quote { border-left: 3px solid currentColor; opacity: 0.8; font-size: 13px; padding: 2px 8px; margin-bottom: 4px; display: flex; flex-direction: column; max-height: 54px; overflow: hidden; }
 .msg-actions { display: flex; gap: 2px; flex-wrap: wrap; margin: 4px 0; }
 .msg-actions button { border: 1px solid var(--line); background: var(--card); color: var(--ink); border-radius: 999px; padding: 4px 10px; font: inherit; font-size: 13px; cursor: pointer; }
@@ -1538,3 +1540,4 @@ img.emo { width: 1.25em; height: 1.25em; vertical-align: -0.28em; display: inlin
 .voice-spinner { width: 18px; height: 18px; border: 2px solid var(--bg); border-right-color: transparent; border-radius: 50%; animation: voice-spin .8s linear infinite; }
 @keyframes voice-spin { to { transform: rotate(360deg); } }
 @media (prefers-reduced-motion: reduce) { .voice-spinner, .rec-dot { animation: none; } }
+.tag-title { margin: 0; overflow-wrap: anywhere; }

@@ -605,3 +605,10 @@ data class Note(
     @SerialName("expires_at") val expiresAt: String = "",
     val profile: Profile? = null,
 )
+
+@Serializable
+data class TrendingTag(
+    val tag: String,
+    val posts: Long = 0,
+    val people: Long = 0,
+)

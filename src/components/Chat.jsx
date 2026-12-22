@@ -21,6 +21,7 @@ import { EmojiPicker } from './EmojiPicker.jsx';
 import { rememberShape, shapeOf } from '../lib/photoShapes.js';
 import { SharedPostCard, sharedPostId } from './SendPost.jsx';
 import { QUICK_DEFAULT, THEMES, bigEmoji, messageActionTop, themeVars } from '../lib/chatStyle.js';
+import { sameSiteHash, tokenize } from '../lib/richText.js';
 import { Emoji, emojify } from '../lib/emoji.jsx';
 
 const PROFILE_FIELDS = 'id, username, display_name, avatar_url, is_bot, verified';
@@ -906,16 +907,20 @@ export function ChatView({ chatId }) {
   );
 }
 
-// Shows @mentions in bold.
+// Shows @mentions in bold, and #hashtags and web addresses as links.
 function Body({ text, members }) {
   const names = new Set(Object.values(members).map((m) => m.profile.username));
-  return text.split(/(@[a-z0-9][a-z0-9._-]{1,18}[a-z0-9])/gi).map((part, i) =>
-    part.startsWith('@') && names.has(part.slice(1).toLowerCase()) ? (
-      <strong key={i} className="mention">{part}</strong>
-    ) : (
-      <Fragment key={i}>{emojify(part)}</Fragment>
-    ),
-  );
+  return tokenize(text).map((part, i) => {
+    if (part.type === 'mention' && names.has(part.username)) return <strong key={i} className="mention">{part.value}</strong>;
+    if (part.type === 'tag') return <a key={i} className="msg-link" href={`#/tag/${encodeURIComponent(part.tag)}`}>{part.value}</a>;
+    if (part.type === 'url') {
+      const inside = sameSiteHash(part.value);
+      return inside
+        ? <a key={i} className="msg-link" href={inside}>{part.value}</a>
+        : <a key={i} className="msg-link" href={part.value} target="_blank" rel="noopener noreferrer nofollow ugc">{part.value}</a>;
+    }
+    return <Fragment key={i}>{emojify(part.value)}</Fragment>;
+  });
 }
 
 // Same person, both ordinary messages, less than 5 minutes apart.

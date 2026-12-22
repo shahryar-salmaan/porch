@@ -527,6 +527,21 @@ fun SavedPostsScreen(onBack: () -> Unit, onOpenProfile: (String) -> Unit, onOpen
     }
 }
 
+/** Every post with one #hashtag that you may see, newest first. */
+@Composable
+fun TagScreen(tag: String, onBack: () -> Unit, onOpenProfile: (String) -> Unit, onOpenPost: (Long) -> Unit) {
+    val clean = tag.removePrefix("#").lowercase()
+    val model = viewModel(key = "tag-$clean") {
+        PostListModel(cursor = { it.id.toString() }, load = { Repo.tagPosts(clean, it?.toLong()) })
+    }
+    Scaffold(topBar = { PorchTopBar(title = { Text("#$clean", maxLines = 1) }, navigationIcon = { BackButton(onBack) }) }) { pad ->
+        Box(Modifier.padding(pad)) {
+            PostList(model, onOpenProfile, onOpenPost, "No posts with #$clean yet",
+                "Write #$clean in a post to start it.")
+        }
+    }
+}
+
 /** Set just before opening a post with the comment button, so the comment box gets the keyboard. */
 object CommentFocus { var postId: Long? = null }
 
