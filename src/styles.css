@@ -975,7 +975,7 @@ select.audience { appearance: none; -webkit-appearance: none; font: inherit; fon
 
 /* Double-tap a post photo: a big heart pops over it */
 .post-img-wrap { position: relative; touch-action: manipulation; user-select: none; -webkit-user-select: none; }
-.photo-held { display: flex; align-items: center; justify-content: center; gap: 8px; width: 100%; min-height: 160px; margin-top: 8px; border: 0; border-radius: 12px; background: var(--surface-2, rgba(127,127,127,.12)); color: var(--muted, inherit); font: inherit; cursor: pointer; }
+.photo-held { display: flex; align-items: center; justify-content: center; gap: 8px; width: 100%; min-height: 160px; margin-top: 8px; border-radius: 12px; background: var(--bg); border: 1px solid var(--line); color: var(--muted); font: inherit; cursor: pointer; }
 .post-photo-gallery { display: flex; gap: 8px; overflow-x: auto; scroll-snap-type: x mandatory; touch-action: pan-x pan-y; }
 .post-photo-gallery .post-img { flex: 0 0 88%; width: 88%; height: auto; align-self: center; scroll-snap-align: start; }
 .big-heart { position: absolute; inset: 0; display: flex; align-items: center; justify-content: center; pointer-events: none; color: #ff3040; filter: drop-shadow(0 4px 14px rgba(0,0,0,.35)); animation: big-heart .9s ease-out forwards; }
