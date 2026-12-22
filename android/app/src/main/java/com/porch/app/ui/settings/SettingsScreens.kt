@@ -641,6 +641,10 @@ private fun AppearanceSection() {
             scope.launch { PorchApp.settings.setDynamicColor(it) }
         }
     }
+    SectionTitle("Mobile data")
+    SwitchRow("Data saver", "On mobile data, photos in the feed load only when you tap them. Wi-Fi is not affected.", settings.dataSaver) {
+        scope.launch { PorchApp.settings.setDataSaver(it) }
+    }
 }
 
 // ------------------------------------------------------------------ your reactions

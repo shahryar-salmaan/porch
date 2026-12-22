@@ -36,6 +36,8 @@ import androidx.compose.foundation.shape.CircleShape
 import androidx.compose.material.icons.filled.Add
 import androidx.compose.material.icons.filled.Check
 import androidx.compose.material.icons.outlined.Delete
+import androidx.compose.material.icons.outlined.Image
+import androidx.compose.runtime.collectAsState
 import androidx.compose.material.icons.outlined.Edit
 import androidx.compose.material.icons.outlined.EditNote
 import androidx.compose.material.icons.outlined.Flag
@@ -475,6 +477,8 @@ fun PostCard(
     var staffRemove by remember { mutableStateOf(false) }
     var editing by remember { mutableStateOf(false) }
     var editedBody by remember(post.id) { mutableStateOf<String?>(null) }
+    var showHistory by remember(post.id) { mutableStateOf(false) }
+    if (showHistory) EditHistoryDialog(post.id, editedBody ?: post.body) { showHistory = false }
     var reporting by remember { mutableStateOf(false) }
     val mine = post.authorId == me.id
     val canRepost = post.audience == "public" && post.communityId == null
@@ -567,11 +571,23 @@ fun PostCard(
                             modifier = Modifier.weight(1f, fill = false),
                         )
                         Text(
-                            " · ${timeAgo(post.createdAt)}${if (post.editedAt != null || editedBody != null) " · Edited" else ""} · ",
+                            " · ${timeAgo(post.createdAt)} · ",
                             style = MaterialTheme.typography.bodySmall,
                             color = MaterialTheme.colorScheme.onSurfaceVariant,
                             maxLines = 1,
                         )
+                        if (post.editedAt != null || editedBody != null) {
+                            // tap "Edited" to see what the post said before
+                            Text(
+                                "Edited",
+                                style = MaterialTheme.typography.bodySmall,
+                                color = MaterialTheme.colorScheme.onSurfaceVariant,
+                                textDecoration = androidx.compose.ui.text.style.TextDecoration.Underline,
+                                maxLines = 1,
+                                modifier = Modifier.clickable(onClickLabel = "See edit history") { showHistory = true },
+                            )
+                            Text(" · ", style = MaterialTheme.typography.bodySmall, color = MaterialTheme.colorScheme.onSurfaceVariant)
+                        }
                         Icon(
                             audienceIcon(post.audience), contentDescription = audienceLabel(post.audience),
                             modifier = Modifier.size(14.dp), tint = MaterialTheme.colorScheme.onSurfaceVariant,
@@ -952,11 +968,61 @@ fun PostCard(
 
 /** "feeling happy · at Dhaka · with Rina and Sami" under the text. */
 @OptIn(ExperimentalFoundationApi::class)
+/** Data saver is on and the phone is on mobile data: feed photos wait for a tap. */
+@Composable
+fun holdPhotos(): Boolean {
+    val settings by com.porch.app.PorchApp.settings.flow.collectAsState(initial = com.porch.app.data.DeviceSettings())
+    val metered by com.porch.app.data.Connectivity.metered.collectAsState()
+    return settings.dataSaver && metered
+}
+
+/**
+ * A feed photo. With Data saver on mobile data, only a photo already on the phone shows;
+ * the rest show "Tap to load photo" and download when tapped.
+ */
+@Composable
+fun SaverImage(
+    url: String,
+    contentDescription: String,
+    contentScale: ContentScale,
+    modifier: Modifier,
+    onSuccess: ((coil3.compose.AsyncImagePainter.State.Success) -> Unit)? = null,
+    onOpen: (() -> Unit)? = null,
+    onDoubleClick: (() -> Unit)? = null,
+) {
+    val hold = holdPhotos()
+    var allowed by remember(url) { mutableStateOf(false) }
+    var missing by remember(url, hold) { mutableStateOf(false) }
+    val context = LocalContext.current
+    val held = hold && !allowed
+    val model = remember(url, held) {
+        coil3.request.ImageRequest.Builder(context).data(url)
+            .apply { if (held) networkCachePolicy(coil3.request.CachePolicy.DISABLED) }
+            .build()
+    }
+    Box(modifier.combinedClickable(
+        onClick = { if (held && missing) allowed = true else onOpen?.invoke() },
+        onClickLabel = if (held && missing) "Load photo" else "View photo",
+        onDoubleClick = onDoubleClick,
+    ), contentAlignment = Alignment.Center) {
+        AsyncImage(
+            model = model, contentDescription = contentDescription, contentScale = contentScale,
+            onSuccess = { missing = false; onSuccess?.invoke(it) },
+            onError = { if (held) missing = true },
+            modifier = Modifier.matchParentSize(),
+        )
+        if (held && missing) Column(horizontalAlignment = Alignment.CenterHorizontally) {
+            Icon(Icons.Outlined.Image, null, tint = MaterialTheme.colorScheme.onSurfaceVariant)
+            Text("Tap to load photo", style = MaterialTheme.typography.labelMedium, color = MaterialTheme.colorScheme.onSurfaceVariant)
+        }
+    }
+}
+
 @Composable
 private fun PostPhoto(url: String, fixedRatio: Float? = null, onOpen: () -> Unit, onLove: () -> Unit) {
     var shape by remember(url) { mutableStateOf(com.porch.app.ui.chats.PhotoShapes.of(url)) }
-    AsyncImage(
-        model = url,
+    SaverImage(
+        url = url,
         contentDescription = "Photo",
         contentScale = ContentScale.Crop,
         onSuccess = { state ->
@@ -969,8 +1035,9 @@ private fun PostPhoto(url: String, fixedRatio: Float? = null, onOpen: () -> Unit
         },
         modifier = Modifier.fillMaxWidth().aspectRatio(fixedRatio ?: (shape ?: 1.33f).coerceIn(0.8f, 2.4f))
             .clip(MaterialTheme.shapes.medium)
-            .background(MaterialTheme.colorScheme.surfaceContainerHigh)
-            .combinedClickable(onClick = onOpen, onClickLabel = "View photo", onDoubleClick = onLove),
+            .background(MaterialTheme.colorScheme.surfaceContainerHigh),
+        onOpen = onOpen,
+        onDoubleClick = onLove,
     )
 }
 
@@ -1032,12 +1099,65 @@ fun QuotedPost(id: Long, onOpenPost: (Long) -> Unit) {
                     }
                     if (q.imageUrl != null) {
                         Spacer(Modifier.height(Space.xs))
-                        AsyncImage(q.imageUrl, "Photo", contentScale = ContentScale.Fit,
+                        if (holdPhotos()) SaverImage(q.imageUrl, "Photo", ContentScale.Crop,
+                            Modifier.fillMaxWidth().height(160.dp).clip(MaterialTheme.shapes.small).background(MaterialTheme.colorScheme.surfaceContainerHigh))
+                        else AsyncImage(q.imageUrl, "Photo", contentScale = ContentScale.Fit,
                             modifier = Modifier.fillMaxWidth().heightIn(max = 360.dp).clip(MaterialTheme.shapes.small))
                     }
                 }
             }
         }
+    }
+}
+
+/** What a post said before each edit, newest first; the current text is at the top. */
+@Composable
+fun EditHistoryDialog(postId: Long, current: String?, onDismiss: () -> Unit) {
+    var rows by remember(postId) { mutableStateOf<List<com.porch.app.data.PostEdit>?>(null) }
+    var error by remember(postId) { mutableStateOf<String?>(null) }
+    LaunchedEffect(postId) {
+        com.porch.app.data.attempt { com.porch.app.data.Repo.postEdits(postId) }
+            .onSuccess { rows = it }.onFailure { error = Errors.message(it) }
+    }
+    androidx.compose.material3.AlertDialog(
+        onDismissRequest = onDismiss,
+        title = { Text("Edit history") },
+        confirmButton = { androidx.compose.material3.TextButton(onClick = onDismiss) { Text("Close") } },
+        text = {
+            val list = rows
+            when {
+                error != null -> Text(error!!)
+                list == null -> Box(Modifier.fillMaxWidth().padding(Space.lg), contentAlignment = Alignment.Center) { androidx.compose.material3.CircularProgressIndicator() }
+                else -> androidx.compose.foundation.lazy.LazyColumn(Modifier.heightIn(max = 440.dp)) {
+                    item {
+                        HistoryVersion("Now", current, highlight = true)
+                    }
+                    if (list.isEmpty()) item {
+                        Text("Earlier versions from before this feature weren't kept.", style = MaterialTheme.typography.bodySmall,
+                            color = MaterialTheme.colorScheme.onSurfaceVariant, modifier = Modifier.padding(top = Space.sm))
+                    }
+                    items(list.size) { i ->
+                        val e = list[i]
+                        val whenText = runCatching {
+                            java.time.format.DateTimeFormatter.ofLocalizedDateTime(java.time.format.FormatStyle.MEDIUM, java.time.format.FormatStyle.SHORT)
+                                .withZone(java.time.ZoneId.systemDefault()).format(java.time.Instant.parse(normalizeIso(e.replacedAt)))
+                        }.getOrDefault(timeAgo(e.replacedAt))
+                        HistoryVersion("${if (i == list.lastIndex) "Original · " else ""}replaced $whenText", e.body, highlight = false)
+                    }
+                }
+            }
+        },
+    )
+}
+
+@Composable
+private fun HistoryVersion(label: String, body: String?, highlight: Boolean) {
+    Column(Modifier.fillMaxWidth().padding(vertical = Space.xs).clip(MaterialTheme.shapes.small)
+        .background(if (highlight) MaterialTheme.colorScheme.secondaryContainer else MaterialTheme.colorScheme.surfaceContainerHigh)
+        .padding(Space.md)) {
+        Text(label, style = MaterialTheme.typography.labelMedium, color = MaterialTheme.colorScheme.onSurfaceVariant)
+        Spacer(Modifier.height(4.dp))
+        Text(body?.takeIf { it.isNotBlank() } ?: "(no text)", style = MaterialTheme.typography.bodyMedium)
     }
 }
 

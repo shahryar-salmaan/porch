@@ -80,16 +80,23 @@ const fmt = (ms) => {
   return `${Math.floor(s / 60)}:${String(s % 60).padStart(2, '0')}`;
 };
 
-// A voice clip in a chat bubble: play/pause, a progress bar and the length.
+// One clip plays at a time, and the speed (1x, 1.5x, 2x) carries over to the next clip, like WhatsApp.
+const SPEEDS = [1, 1.5, 2];
+let voiceSpeed = 1;
+let playingNow = null;
+
+// A voice clip in a chat bubble: play/pause, a progress bar, the length and the speed.
 export function VoicePlayer({ src, ms }) {
   const t = useT();
   const audio = useRef(null);
+  const [speed, setSpeed] = useState(voiceSpeed);
+  const [started, setStarted] = useState(false);
   const [playing, setPlaying] = useState(false);
   const [pos, setPos] = useState(0);
   const [duration, setDuration] = useState(0);
   const [waiting, setWaiting] = useState(false);
   const total = duration || ms || 0;
-  useEffect(() => { setPos(0); setDuration(0); setPlaying(false); setWaiting(false); }, [src]);
+  useEffect(() => { setPos(0); setDuration(0); setPlaying(false); setWaiting(false); setStarted(false); }, [src]);
   return (
     <div className="voice">
       <button
@@ -112,11 +119,29 @@ export function VoicePlayer({ src, ms }) {
         onPointerDown={(e) => e.stopPropagation()} onDoubleClick={(e) => e.stopPropagation()}
         onChange={(e) => { const next = Number(e.target.value); if (audio.current && duration) { audio.current.currentTime = next / 1000; setPos(next); } }} />
       <span className="voice-time">{fmt(Math.max(0, total - pos))}</span>
+      {started && (
+        <button type="button" className="voice-speed" aria-label={t('voiceSpeed', { speed: `${speed}×` })}
+          onClick={(e) => {
+            e.stopPropagation();
+            const next = SPEEDS[(SPEEDS.indexOf(speed) + 1) % SPEEDS.length];
+            voiceSpeed = next;
+            setSpeed(next);
+            if (audio.current) audio.current.playbackRate = next;
+          }}>{speed}×</button>
+      )}
       <audio
         ref={audio}
         src={src}
         preload="none"
-        onPlay={() => setPlaying(true)}
+        onPlay={(e) => {
+          const a = e.currentTarget;
+          if (playingNow && playingNow !== a) playingNow.pause();
+          playingNow = a;
+          a.playbackRate = voiceSpeed;
+          setSpeed(voiceSpeed);
+          setStarted(true);
+          setPlaying(true);
+        }}
         onPlaying={() => setWaiting(false)}
         onWaiting={() => setWaiting(true)}
         onLoadedMetadata={(e) => { const d = e.currentTarget.duration; if (Number.isFinite(d)) setDuration(d * 1000); }}
