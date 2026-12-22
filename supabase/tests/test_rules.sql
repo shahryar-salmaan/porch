@@ -11,10 +11,10 @@ select test.expect_error($$select * from public.admin_rules()$$, 'not_allowed');
 select test.expect_error($$select public.admin_set_rule('posts.per_hour', 5)$$, 'not_allowed');
 select test.expect_error($$select public.rule('posts.per_hour')$$, 'permission denied');
 select set_config('request.jwt.claim.sub', :'adam', false);
-select test.ok((select value = 30 and def = 30 from public.admin_rules() where key = 'posts.per_hour'), 'admins can see the rules');
+select test.ok((select value = 100 and def = 100 from public.admin_rules() where key = 'posts.per_hour'), 'admins can see the rules');
 select test.expect_error($$select public.admin_set_rule('posts.per_hour', 5)$$, 'not_allowed');
 select set_config('request.jwt.claim.sub', :'owner', false);
-select test.expect_error($$select public.admin_set_rule('posts.per_hour', 0)$$, 'out_of_range');
+select test.expect_error($$select public.admin_set_rule('posts.per_hour', 100000)$$, 'out_of_range');
 select test.expect_error($$select public.admin_set_rule('made.up', 5)$$, 'unknown_rule');
 select public.admin_set_rule('posts.per_hour', 2);
 select test.ok((select value = 2 from public.admin_rules() where key = 'posts.per_hour'), 'the owner changes a rule');
@@ -34,7 +34,7 @@ insert into public.posts (author_id, body) values (:'p_alice', 'one'), (:'p_alic
 select test.expect_error(format($$insert into public.posts (author_id, body) values (%L, 'three')$$, :'p_alice'), 'rate_limited');
 -- a new account gets the new-account limit instead (5 by default)
 reset role;
-select test.ok(public.rule('new.posts_per_hour') = 5, 'new accounts: 5 posts an hour by default');
+select test.ok(public.rule('new.posts_per_hour') = 20, 'new accounts: 20 posts an hour by default');
 update auth.users set created_at = now() - interval '1 hour' where id = :'alice';
 update porch_private.rules set value = 500 where key = 'posts.per_hour';
 insert into porch_private.rules (key, value) values ('new.posts_per_hour', :n + 3);

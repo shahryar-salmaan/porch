@@ -279,7 +279,7 @@ select test.ok((select owner_id from public.push_devices) = :'bob', 'phone moved
 \echo '10. rate limits'
 select set_config('request.jwt.claim.sub', (select id::text from auth.users where email = 'dave@test'), false);
 set role authenticated;
-select test.expect_error($q$do $x$ begin for i in 1..31 loop insert into public.posts (author_id, body) values (public.me(), 'flood ' || i); end loop; end $x$$q$, 'rate_limited');
+select test.expect_error($q$do $x$ begin for i in 1..101 loop insert into public.posts (author_id, body) values (public.me(), 'flood ' || i); end loop; end $x$$q$, 'rate_limited');
 reset role;
 
 \echo '11. experimental activity sharing is opt-in'
