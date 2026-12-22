@@ -138,7 +138,7 @@ private val sections = listOfNotNull(
     Section("security", "Security", "Password and signed-in devices", Icons.Outlined.Security, androidx.compose.ui.graphics.Color(0xFF5856D6), 1),
     Section("verification", "Verification", "Ask for a verified badge", Icons.Outlined.Verified, androidx.compose.ui.graphics.Color(0xFF1D9BF0), 2),
     if (BuildConfig.ACTIVITY_SHARING) Section("activity", "Activity sharing (experimental)", "Show what you're listening to or playing", Icons.Outlined.Science, androidx.compose.ui.graphics.Color(0xFFFF9500), 2) else null,
-    Section("staff", "Staff tools", "Dashboard, reports, verification and rules", Icons.Outlined.Flag, androidx.compose.ui.graphics.Color(0xFFFF3B30), 3),
+    Section("staff", "Admin", "Dashboard, people, reports, posts, rules and more", Icons.Outlined.Flag, androidx.compose.ui.graphics.Color(0xFFFF3B30), 3),
     Section("developer", "Developer", "App details and bots", Icons.Outlined.Code, androidx.compose.ui.graphics.Color(0xFF636366), 3),
     Section("about", "About & updates", "Version and app updates", Icons.Outlined.Info, androidx.compose.ui.graphics.Color(0xFFE2683A), 3),
 )
@@ -1114,15 +1114,19 @@ private object StaffCache {
     var verification: List<com.porch.app.data.VerifyQueueItem>? = null
 }
 
-/** Staff tools on the phone: dashboard, reports, verification and rules. Everything else stays on the website's Admin. */
+/** The Admin panel on the phone: the same main tools as the website's Admin. Each tab shows only with the permission for it; the database checks again. */
 @Composable
 private fun StaffSection(onOpenProfile: (String) -> Unit) {
     val me = AppState.me ?: return
     val tabs = listOfNotNull(
-        if (me.can("stats.view")) "Dashboard" else null,
+        if (me.can("stats.view")) "Overview" else null,
+        if (me.can("users.view")) "People" else null,
         if (me.can("reports.view")) "Reports" else null,
         if (me.can("verification.review")) "Verification" else null,
+        if (me.can("content.remove")) "Posts" else null,
+        if (me.staffRole == "owner" || me.staffRole == "admin" || me.can("platform.config")) "Announce" else null,
         if (me.can("stats.view")) "Rules" else null,
+        if (me.can("audit.view")) "Audit log" else null,
     )
     if (tabs.isEmpty()) { Note("Staff tools aren't available for your role."); return }
     // Saveable, so Back from a profile opened here returns to the same tab.
@@ -1130,8 +1134,12 @@ private fun StaffSection(onOpenProfile: (String) -> Unit) {
     if (tabs.size > 1) com.porch.app.ui.components.PillTabs(tabs, tab, { tab = it })
     when (tabs.getOrNull(tab)) {
         "Verification" -> VerificationQueue(onOpenProfile)
-        "Dashboard" -> com.porch.app.ui.settings.AdminDashboard(onOpenTab = { name -> tabs.indexOf(name).takeIf { it >= 0 }?.let { tab = it } })
-        "Rules" -> com.porch.app.ui.settings.RulesPanel(canChange = me.can("platform.config"))
+        "Overview" -> AdminDashboard(onOpenTab = { name -> tabs.indexOf(name).takeIf { it >= 0 }?.let { tab = it } }, onOpenProfile = onOpenProfile)
+        "People" -> AdminPeople(onOpenProfile)
+        "Posts" -> AdminContent(onOpenProfile)
+        "Announce" -> AdminAnnounce()
+        "Audit log" -> AdminAudit(onOpenProfile)
+        "Rules" -> RulesPanel(canChange = me.can("platform.config"))
         else -> ReportsSection(onOpenProfile)
     }
 }

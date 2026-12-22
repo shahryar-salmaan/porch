@@ -310,6 +310,41 @@ object Repo {
     /** The numbers on the Admin dashboard (staff with stats.view). */
     suspend fun adminOverview(): JsonObject = db.rpc("admin_overview").decodeAs<JsonObject>()
 
+    suspend fun adminActivity(days: Int = 14): List<AdminDay> = rpcList("admin_activity", buildJsonObject { put("p_days", days) })
+    suspend fun adminUsage(days: Int = 14): List<AdminDay> = rpcList("admin_usage", buildJsonObject { put("p_days", days) })
+
+    /** Admin → People. filter: all, people, new, reported, suspended, banned, staff, pages, bots. */
+    suspend fun adminUsers(query: String, filter: String, offset: Int = 0, limit: Int = 50): List<AdminUser> =
+        rpcList("admin_users", buildJsonObject { put("p_query", query); put("p_filter", filter); put("p_limit", limit); put("p_offset", offset) })
+
+    /** Admin → Posts: newest posts or comments, or those matching the search. */
+    suspend fun adminContent(comments: Boolean, query: String, offset: Int = 0): List<AdminItem> =
+        rpcList(if (comments) "admin_comments" else "admin_posts",
+            buildJsonObject { put("p_query", query); put("p_author", kotlinx.serialization.json.JsonNull); put("p_limit", 40); put("p_offset", offset) })
+
+    suspend fun siteBanner(): SiteBanner? =
+        db.from("site_announcement").select(Columns.raw("body, link, tone, updated_at")).decodeSingleOrNull()
+
+    /** The banner at the top of the app (owner). An empty text takes it down. */
+    suspend fun setBanner(body: String, link: String, tone: String) {
+        db.rpc("set_announcement", buildJsonObject { put("p_body", body); put("p_link", link); put("p_tone", tone) })
+    }
+
+    /** A message to everyone's notifications and phones (owner and admins). Returns how many it went to. */
+    suspend fun sendBroadcast(title: String, body: String, link: String): String =
+        rpcText("send_broadcast", buildJsonObject { put("p_title", title); put("p_body", body); put("p_link", link) })
+
+    /** The newest lines of the audit log (owner and admins), with usernames. */
+    suspend fun auditLog(): Pair<List<AuditRow>, Map<String, String>> {
+        val rows = db.from("audit_log").select(Columns.raw("id, created_at, actor_profile, actor_role, action, target_profile, details, result")) {
+            order("created_at", Order.DESCENDING); limit(200)
+        }.decodeList<AuditRow>()
+        val ids = rows.flatMap { listOfNotNull(it.actorProfile, it.targetProfile) }.distinct()
+        val names = if (ids.isEmpty()) emptyMap() else db.from("profiles").select(Columns.raw("id, username")) { filter { isIn("id", ids) } }
+            .decodeList<Profile>().associate { it.id to it.username }
+        return rows to names
+    }
+
     /** All rules with their values (any staff, update 066). */
     suspend fun adminRules(): List<AppRule> = rpcList("admin_rules")
 

@@ -590,6 +590,67 @@ data class StoryGroup(val profile: MiniProfile, val stories: List<Story>, val se
     val unseenClose: Boolean get() = stories.any { it.id !in seen && it.audience == "close_friends" }
 }
 
+/** One day on the Admin charts (admin_activity and admin_usage). */
+@Serializable
+data class AdminDay(
+    val day: String,
+    val signups: Long = 0, val posts: Long = 0, val comments: Long = 0, val messages: Long = 0,
+    val active: Long = 0, @SerialName("avg_minutes") val avgMinutes: Double = 0.0, @SerialName("posts_seen") val postsSeen: Long = 0,
+)
+
+/** A person in Admin → People (admin_users). Email only for staff allowed to see it. */
+@Serializable
+data class AdminUser(
+    val id: String,
+    val username: String = "",
+    @SerialName("display_name") val displayName: String = "",
+    @SerialName("avatar_url") val avatarUrl: String? = null,
+    @SerialName("is_main") val isMain: Boolean? = null,
+    @SerialName("is_bot") val isBot: Boolean = false,
+    @SerialName("is_page") val isPage: Boolean = false,
+    val verified: String? = null,
+    @SerialName("created_at") val createdAt: String? = null,
+    @SerialName("last_sign_in_at") val lastSignInAt: String? = null,
+    val email: String? = null,
+    val role: String? = null,
+    @SerialName("ban_state") val banState: String = "none",
+    @SerialName("post_count") val postCount: Long = 0,
+    @SerialName("report_count") val reportCount: Long = 0,
+)
+
+/** A post or comment in Admin → Posts (admin_posts / admin_comments). */
+@Serializable
+data class AdminItem(
+    val id: Long,
+    @SerialName("post_id") val postId: Long? = null,
+    @SerialName("author_id") val authorId: String,
+    @SerialName("author_username") val authorUsername: String = "",
+    @SerialName("author_name") val authorName: String = "",
+    @SerialName("author_avatar") val authorAvatar: String? = null,
+    val body: String? = null,
+    @SerialName("image_url") val imageUrl: String? = null,
+    @SerialName("created_at") val createdAt: String? = null,
+    @SerialName("community_name") val communityName: String? = null,
+    val likes: Long = 0, val comments: Long = 0, val reports: Long = 0,
+)
+
+/** The banner at the top of the app. */
+@Serializable
+data class SiteBanner(val body: String = "", val link: String? = null, val tone: String = "info", @SerialName("updated_at") val updatedAt: String? = null)
+
+/** One line of the audit log. */
+@Serializable
+data class AuditRow(
+    val id: Long,
+    @SerialName("created_at") val createdAt: String,
+    @SerialName("actor_profile") val actorProfile: String? = null,
+    @SerialName("actor_role") val actorRole: String? = null,
+    val action: String,
+    @SerialName("target_profile") val targetProfile: String? = null,
+    val details: kotlinx.serialization.json.JsonObject? = null,
+    val result: String = "ok",
+)
+
 /** One of the app's rules, as staff see it in the Admin panel (database update 066). */
 @Serializable
 data class AppRule(

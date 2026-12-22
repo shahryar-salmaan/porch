@@ -75,6 +75,7 @@ import androidx.compose.material.icons.outlined.Groups
 import androidx.compose.material.icons.outlined.MusicNote
 import androidx.compose.material.icons.outlined.Notifications
 import androidx.compose.material.icons.outlined.PersonOff
+import androidx.compose.material.icons.outlined.AdminPanelSettings
 import androidx.compose.material.icons.outlined.Settings
 import androidx.compose.material.icons.outlined.SportsEsports
 import androidx.compose.material.icons.outlined.SwapHoriz
@@ -624,6 +625,7 @@ fun MeScreen(
                 Box { Icon(Icons.Outlined.Notifications, "Notifications"); if (unread > 0) com.porch.app.ui.components.CountBadge(unread, Modifier.align(Alignment.TopEnd).offset(x = 8.dp, y = (-6).dp)) }
             }
             IconButton(onClick = { switching = true }) { Icon(Icons.Outlined.SwapHoriz, "Switch profile or sign out") }
+            if (me.staffRole != null) IconButton(onClick = { onOpenSettings("staff") }) { Icon(Icons.Outlined.AdminPanelSettings, "Admin") }
             IconButton(onClick = { onOpenSettings(null) }) { Icon(Icons.Outlined.Settings, "Settings") }
         })
     }) { pad ->
