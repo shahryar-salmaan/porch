@@ -710,6 +710,8 @@ data class GameMatch(
     val o: Profile? = null,
     /** Players who removed this finished game from their list (update 072). */
     @SerialName("hidden_by") val hiddenBy: List<String> = emptyList(),
+    /** Chess moves so far, "e2e4 e7e5 ..." (update 074). */
+    val history: String = "",
 )
 
 /** A friendship streak in a one-to-one chat: days in a row you both wrote (update 064). */

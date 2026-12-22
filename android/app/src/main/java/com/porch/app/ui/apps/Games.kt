@@ -82,7 +82,7 @@ private val OColor = Color(0xFFE5484D)
 private val FourBoard = Color(0xFF2F4FB5)
 private val FourX = Color(0xFFFFC53D)
 
-fun gameName(kind: String) = if (kind == "tictactoe") "Tic-tac-toe" else "Four in a row"
+fun gameName(kind: String) = when (kind) { "tictactoe" -> "Tic-tac-toe"; "chess" -> "Chess"; else -> "Four in a row" }
 
 /** Games: your games with friends, new ones, and games against the phone. */
 @Composable
@@ -118,6 +118,7 @@ fun GamesScreen(onBack: () -> Unit, onOpen: (String) -> Unit) {
             item { Section("Play with a friend") }
             item {
                 Row(Modifier.padding(horizontal = Space.lg), horizontalArrangement = Arrangement.spacedBy(10.dp)) {
+                    GameCard("chess", Modifier.weight(1f)) { picking = "chess" }
                     GameCard("tictactoe", Modifier.weight(1f)) { picking = "tictactoe" }
                     GameCard("four", Modifier.weight(1f)) { picking = "four" }
                 }
@@ -125,6 +126,7 @@ fun GamesScreen(onBack: () -> Unit, onOpen: (String) -> Unit) {
             item { Section("Play against the phone") }
             item {
                 Row(Modifier.padding(horizontal = Space.lg), horizontalArrangement = Arrangement.spacedBy(10.dp)) {
+                    GameCard("chess", Modifier.weight(1f), solo = true) { onOpen("solo:chess") }
                     GameCard("tictactoe", Modifier.weight(1f), solo = true) { onOpen("solo:tictactoe") }
                     GameCard("four", Modifier.weight(1f), solo = true) { onOpen("solo:four") }
                 }
@@ -180,10 +182,10 @@ private fun GameCard(kind: String, modifier: Modifier, solo: Boolean = false, on
     ) {
         MiniBoard(kind)
         Spacer(Modifier.height(10.dp))
-        Text(gameName(kind), fontWeight = FontWeight.Bold)
+        Text(gameName(kind), fontWeight = FontWeight.Bold, maxLines = 1, style = MaterialTheme.typography.bodyMedium)
         Row(verticalAlignment = Alignment.CenterVertically) {
             if (solo) Icon(Icons.Outlined.SmartToy, null, Modifier.size(14.dp), tint = MaterialTheme.colorScheme.onSurfaceVariant)
-            Text(if (solo) " vs phone" else "Challenge a friend", style = MaterialTheme.typography.bodySmall, color = MaterialTheme.colorScheme.onSurfaceVariant)
+            Text(if (solo) " vs phone" else "Challenge", style = MaterialTheme.typography.bodySmall, color = MaterialTheme.colorScheme.onSurfaceVariant)
         }
     }
 }
@@ -191,6 +193,7 @@ private fun GameCard(kind: String, modifier: Modifier, solo: Boolean = false, on
 /** A tiny picture of the game for its card. */
 @Composable
 private fun MiniBoard(kind: String) {
+    if (kind == "chess") { Box(Modifier.size(56.dp)) { ChessMini() }; return }
     val sample = if (kind == "tictactoe") "x.o.x..ox" else ".".repeat(21) + "...x..." + "..ox..." + ".oxxo.."
     Box(Modifier.size(56.dp)) { Board(kind, sample, onMove = null, small = true) }
 }
@@ -268,6 +271,7 @@ private fun PickFriend(kind: String, onDismiss: () -> Unit, onStarted: (String) 
 /** One game: with a friend (updates live), or against the phone ("solo:<kind>"). */
 @Composable
 fun GameScreen(id: String, onBack: () -> Unit, onOpenProfile: (String) -> Unit, onOpenGame: (String) -> Unit = {}) {
+    if (id == "solo:chess") { SoloChess(onBack); return }
     if (id.startsWith("solo:")) { SoloGame(id.removePrefix("solo:"), onBack); return }
     val me = AppState.me ?: return
     var g by remember { mutableStateOf<GameMatch?>(null) }
@@ -323,7 +327,8 @@ fun GameScreen(id: String, onBack: () -> Unit, onOpenProfile: (String) -> Unit, 
                 Text("You vs ${other?.displayName ?: "a friend"}", fontWeight = FontWeight.SemiBold)
             }
             Spacer(Modifier.height(Space.sm))
-            Piece(game.kind, mine, Modifier.size(18.dp))
+            if (game.kind == "chess") Text(if (mine == 'x') "You play white" else "You play black", color = MaterialTheme.colorScheme.onSurfaceVariant)
+            else Piece(game.kind, mine, Modifier.size(18.dp))
             Spacer(Modifier.height(Space.md))
             val headline = when (game.status) {
                 "playing" -> if (game.turnId() == me.id) "Your move" else "${other?.displayName ?: "They"}'s move…"
@@ -332,10 +337,30 @@ fun GameScreen(id: String, onBack: () -> Unit, onOpenProfile: (String) -> Unit, 
                 else -> if (game.winner == me.id) "You won! 🎉" else if (game.status == "resigned") "You gave up" else "${other?.displayName ?: "They"} won"
             }
             Text(headline, style = MaterialTheme.typography.headlineSmall, fontWeight = FontWeight.Bold)
+            val chessPos = if (game.kind == "chess") remember(game.board) { runCatching { Chess.parse(game.board) }.getOrNull() } else null
+            if (chessPos != null) {
+                val you = "You"; val them = other?.displayName ?: "They"
+                chessStatus(chessPos, if (mine == 'x') you else them, if (mine == 'x') them else you)?.let {
+                    Text(it.replace("You: check!", "You're in check!"), color = MaterialTheme.colorScheme.error, fontWeight = FontWeight.SemiBold)
+                }
+            }
             if (game.status == "resigned" && game.winner == me.id) Text("They gave up.", color = MaterialTheme.colorScheme.onSurfaceVariant)
             Spacer(Modifier.height(Space.lg))
             val canMove = game.status == "playing" && game.turnId() == me.id && !sending
-            Board(game.kind, game.board, last = game.lastCell, win = GameLogic.winLine(game.kind, game.board), onMove = if (!canMove) null else { cell ->
+            if (chessPos != null) ChessBoard(chessPos, whiteBottom = mine == 'x', last = game.history.split(' ').lastOrNull()?.let(::uciSquares),
+                onMove = if (!canMove || game.kind != "chess") null else { m ->
+                    val after = Chess.play(chessPos, m)
+                    val before = game
+                    g = game.copy(board = after.fen(), turn = if (mine == 'x') "o" else "x", history = (game.history + " " + m.uci()).trim())
+                    sending = true
+                    scope.launch {
+                        runCatching { Repo.chessMove(id, m.uci(), after.fen(), Chess.result(after)) }
+                            .onSuccess { runCatching { channel?.broadcast("moved", JsonObject(emptyMap())) }; load() }
+                            .onFailure { g = before; AppState.toast(Errors.message(it)) }
+                        sending = false
+                    }
+                })
+            else Board(game.kind, game.board, last = game.lastCell, win = GameLogic.winLine(game.kind, game.board), onMove = if (!canMove) null else { cell ->
                 val after = GameLogic.play(game.kind, game.board, cell, mine) ?: return@Board
                 // show it at once, then let the database check it
                 val before = game

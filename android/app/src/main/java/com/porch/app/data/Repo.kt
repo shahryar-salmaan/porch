@@ -418,6 +418,11 @@ object Repo {
 
     suspend fun gameMove(id: String, cell: Int) { db.rpc("game_move", buildJsonObject { put("p_match", id); put("p_cell", cell) }) }
 
+    /** A chess move, the position after it, and how it ended the game if it did (update 074). */
+    suspend fun chessMove(id: String, uci: String, fen: String, result: String?) {
+        db.rpc("game_chess_move", buildJsonObject { put("p_match", id); put("p_uci", uci); put("p_fen", fen); put("p_result", result) })
+    }
+
     suspend fun resignGame(id: String) { db.rpc("game_resign", buildJsonObject { put("p_match", id) }) }
 
     /** Remove a finished game from your list, or put it back (update 072). */
