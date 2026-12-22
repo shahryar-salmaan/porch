@@ -73,6 +73,8 @@ import androidx.compose.ui.unit.IntOffset
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
 import coil3.compose.AsyncImage
+import coil3.request.ImageRequest
+import coil3.request.crossfade
 import com.porch.app.data.Message
 import com.porch.app.data.MessageReaction
 import com.porch.app.data.reactionEmoji
@@ -649,7 +651,7 @@ private fun MessagePhotos(
         val url = attachmentUrl(photos.first())
         ChatPhoto(url, maxHeight, modifier.combinedClickable(
             onClick = { url?.let(onOpen) }, onLongClick = onOptions, onLongClickLabel = "More options",
-        ))
+        ), shapeKey = photos.first())
         return
     }
     Column(modifier.width(ChatPhotoWidth), verticalArrangement = Arrangement.spacedBy(2.dp)) {
@@ -659,7 +661,7 @@ private fun MessagePhotos(
                     androidx.compose.runtime.key(ref) {
                         val url = attachmentUrl(ref)
                         AsyncImage(
-                            url, "Photo ${row * 2 + column + 1}", contentScale = ContentScale.Crop,
+                            chatPhotoModel(url), "Photo ${row * 2 + column + 1}", contentScale = ContentScale.Crop,
                             modifier = Modifier.weight(1f).height(108.dp)
                                 .background(MaterialTheme.colorScheme.surfaceContainerHighest)
                                 .combinedClickable(
@@ -675,11 +677,20 @@ private fun MessagePhotos(
     }
 }
 
+/** Unlike a feed entrance, a photo remount on scroll should not replay a fade. */
+@Composable
+private fun chatPhotoModel(url: String?): ImageRequest? {
+    val context = androidx.compose.ui.platform.LocalContext.current
+    return remember(context, url) {
+        url?.let { ImageRequest.Builder(context).data(it).crossfade(false).build() }
+    }
+}
+
 /** A photo in a chat: a steady size (a soft placeholder while it loads), cropped to fit. */
 @Composable
-fun ChatPhoto(url: String?, maxHeight: androidx.compose.ui.unit.Dp, modifier: Modifier = Modifier) {
+fun ChatPhoto(url: String?, maxHeight: androidx.compose.ui.unit.Dp, modifier: Modifier = Modifier, shapeKey: String? = url) {
     val width = ChatPhotoWidth
-    var ratio by remember(url) { mutableStateOf(url?.let(PhotoShapes::of)) }
+    var ratio by remember(shapeKey) { mutableStateOf(shapeKey?.let(PhotoShapes::of)) }
     val shown = (ratio ?: 1f).coerceIn(width.value / maxHeight.value, 2.2f)
     val frame = modifier.width(width).aspectRatio(shown)
         .background(MaterialTheme.colorScheme.surfaceContainerHighest)
@@ -689,12 +700,12 @@ fun ChatPhoto(url: String?, maxHeight: androidx.compose.ui.unit.Dp, modifier: Mo
         return
     }
     AsyncImage(
-        url, "Photo", contentScale = ContentScale.Crop,
+        chatPhotoModel(url), "Photo", contentScale = ContentScale.Crop,
         onSuccess = { s ->
             val size = s.painter.intrinsicSize
             if (size.width > 0f && size.height > 0f) {
                 val r = size.width / size.height
-                PhotoShapes.remember(url, r)
+                shapeKey?.let { PhotoShapes.remember(it, r) }
                 ratio = r
             }
         },
