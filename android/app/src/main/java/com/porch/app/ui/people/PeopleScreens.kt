@@ -63,6 +63,7 @@ import androidx.compose.material3.FilterChip
 import androidx.compose.material3.HorizontalDivider
 import androidx.compose.material3.Icon
 import androidx.compose.material3.IconButton
+import androidx.compose.material.icons.automirrored.filled.ArrowBack
 import androidx.compose.material3.ListItem
 import androidx.compose.material3.ListItemDefaults
 import androidx.compose.material3.MaterialTheme
@@ -126,7 +127,7 @@ private val searchKinds = listOf("all" to "All", "posts" to "Posts", "people" to
 
 /** One search box for posts, people, pages and groups. The database decides what you may see. */
 @Composable
-fun SearchScreen(onOpenProfile: (String) -> Unit, onOpenPost: (Long) -> Unit, onOpenGroup: (String) -> Unit) {
+fun SearchScreen(onOpenProfile: (String) -> Unit, onOpenPost: (Long) -> Unit, onOpenGroup: (String) -> Unit, onBack: (() -> Unit)? = null) {
     val settings = PorchApp.settings
     val history by settings.flow.collectAsState(initial = null)
     var query by rememberSaveable { mutableStateOf("") }
@@ -159,7 +160,8 @@ fun SearchScreen(onOpenProfile: (String) -> Unit, onOpenPost: (Long) -> Unit, on
         }
     }
 
-    Scaffold(topBar = { PorchTopBar(title = { com.porch.app.ui.components.BarTitle("Search") }, big = true) }) { pad ->
+    Scaffold(topBar = { PorchTopBar(title = { com.porch.app.ui.components.BarTitle("Search") }, big = onBack == null,
+        navigationIcon = { if (onBack != null) IconButton(onClick = onBack) { Icon(Icons.AutoMirrored.Filled.ArrowBack, "Back") } }) }) { pad ->
         Column(Modifier.padding(pad).fillMaxSize()) {
             com.porch.app.ui.components.SearchField(
                 query, { query = it.take(80) }, "Search Porch",

@@ -1,0 +1,283 @@
+package com.porch.app.data
+
+import io.github.jan.supabase.postgrest.from
+import io.github.jan.supabase.postgrest.postgrest
+import io.github.jan.supabase.postgrest.query.Order
+import kotlinx.coroutines.CoroutineScope
+import kotlinx.coroutines.Dispatchers
+import kotlinx.coroutines.Job
+import kotlinx.coroutines.SupervisorJob
+import kotlinx.coroutines.delay
+import kotlinx.coroutines.flow.MutableStateFlow
+import kotlinx.coroutines.flow.StateFlow
+import kotlinx.coroutines.flow.asStateFlow
+import kotlinx.coroutines.launch
+import kotlinx.coroutines.sync.Mutex
+import kotlinx.coroutines.sync.withLock
+import kotlinx.serialization.KSerializer
+import kotlinx.serialization.Serializable
+import kotlinx.serialization.builtins.ListSerializer
+import kotlinx.serialization.json.JsonArray
+import kotlinx.serialization.json.JsonObject
+import kotlinx.serialization.json.jsonObject
+
+/** A row of a mini app (database update 063): made on the phone, synced when there is internet. */
+interface MiniRow {
+    val id: String
+    val profileId: String
+    val deleted: Boolean
+    val updatedAt: String?
+}
+
+/** What is kept on the phone for one mini-app table: every row, which ones still need sending, and the last sync time. */
+@Serializable
+data class MiniSnapshot<T>(val rows: List<T> = emptyList(), val dirty: Set<String> = emptySet(), val cursor: String? = null)
+
+/**
+ * One mini-app table, kept on the phone so it opens instantly and works offline (like Google Keep).
+ *  - A change is saved on the phone at once and marked to send.
+ *  - Syncing sends the marked rows, then asks only for rows changed since the last sync.
+ *  - A row changed on the phone and not sent yet is never overwritten by an older copy.
+ * Nothing listens to the database live, so the mini apps add no load while you use them.
+ */
+class MiniTable<T : MiniRow>(
+    val table: String,
+    private val serializer: KSerializer<T>,
+    /** Tables whose rows must reach the database first (wallet accounts before their entries). */
+    private val after: List<MiniTable<*>> = emptyList(),
+) {
+    private val _rows = MutableStateFlow<List<T>>(emptyList())
+    /** The live rows (deleted ones left out). */
+    val rows: StateFlow<List<T>> = _rows.asStateFlow()
+    private val _syncing = MutableStateFlow(false)
+    val syncing: StateFlow<Boolean> = _syncing.asStateFlow()
+    /** Changes waiting for internet. */
+    private val _waiting = MutableStateFlow(0)
+    val waiting: StateFlow<Int> = _waiting.asStateFlow()
+
+    private var owner: String? = null
+    private var all = LinkedHashMap<String, T>()
+    private var dirty = mutableSetOf<String>()
+    private var cursor: String? = null
+    private val lock = Mutex()
+    private val snapSer = MiniSnapshot.serializer(serializer)
+    private var pending: Job? = null
+
+    private fun publish() {
+        _rows.value = all.values.filter { !it.deleted }
+        _waiting.value = dirty.size
+    }
+
+    private fun persist() {
+        val context = OfflineStore.app ?: return
+        val who = owner ?: return
+        OfflineStore.save(context, who, "mini-$table", snapSer, MiniSnapshot(all.values.toList(), dirty.toSet(), cursor))
+    }
+
+    /** Opens the phone's copy for this profile (cheap if already open), then syncs in the background. */
+    fun open(profileId: String) {
+        if (owner != profileId) {
+            owner = profileId
+            val snap = OfflineStore.app?.let { OfflineStore.load(it, profileId, "mini-$table", snapSer) } ?: MiniSnapshot()
+            all = LinkedHashMap(snap.rows.associateBy { it.id })
+            dirty = snap.dirty.toMutableSet()
+            cursor = snap.cursor
+            publish()
+        }
+        syncSoon(0)
+    }
+
+    /** Saves a new or changed row on the phone and sends it soon. */
+    fun put(row: T) {
+        all[row.id] = row
+        dirty += row.id
+        publish()
+        persist()
+        syncSoon()
+    }
+
+    fun get(id: String): T? = all[id]?.takeIf { !it.deleted }
+
+    /** Several changes made together are sent together, a moment later. */
+    fun syncSoon(delayMs: Long = 1200) {
+        pending?.cancel()
+        pending = scope.launch { delay(delayMs); sync() }
+    }
+
+    suspend fun sync() {
+        val who = owner ?: return
+        if (!Connectivity.online.value) return
+        lock.withLock {
+            _syncing.value = true
+            try {
+                after.forEach { it.pushOnly() }
+                push(who)
+                pull(who)
+            } catch (_: Exception) {
+                // offline or the server is busy: the changes stay marked and go next time
+            } finally {
+                _syncing.value = false
+                persist()
+                publish()
+            }
+        }
+    }
+
+    private suspend fun pushOnly() {
+        val who = owner ?: return
+        lock.withLock { runCatching { push(who) }; persist(); publish() }
+    }
+
+    private suspend fun push(who: String) {
+        val send = dirty.mapNotNull { all[it] }.filter { it.profileId == who }
+        for (part in send.chunked(200)) {
+            val body = JsonArray(part.map { row ->
+                JsonObject(Backend.json.encodeToJsonElement(serializer, row).jsonObject - "updated_at" - "created_at")
+            })
+            Backend.client.from(table).upsert(body) { onConflict = "id" }
+            // only rows not changed again while sending stop being marked
+            part.forEach { sent -> if (all[sent.id] === sent) dirty -= sent.id }
+        }
+    }
+
+    private suspend fun pull(who: String) {
+        // A little overlap, so a change saved at the same moment as the last sync is not missed.
+        val since = cursor?.let { runCatching { java.time.OffsetDateTime.parse(it).minusMinutes(2).toString() }.getOrNull() }
+        var from = 0L
+        var newest = cursor
+        while (true) {
+            val page = Backend.client.from(table).select {
+                filter {
+                    eq("profile_id", who)
+                    if (since != null) gt("updated_at", since)
+                }
+                order("updated_at", Order.ASCENDING)
+                range(from, from + 499)
+            }.decodeList<JsonObject>().map { Backend.json.decodeFromJsonElement(serializer, it) }
+            for (row in page) {
+                if (row.id !in dirty) all[row.id] = row
+                if (newest == null || (row.updatedAt ?: "") > newest!!) newest = row.updatedAt
+            }
+            if (page.size < 500) break
+            from += 500
+        }
+        cursor = newest
+    }
+
+    /** Signing out or switching profiles: forget what's in memory (the files stay with their profile). */
+    fun close() { owner = null; all = LinkedHashMap(); dirty = mutableSetOf(); cursor = null; publish() }
+
+    companion object {
+        val scope = CoroutineScope(SupervisorJob() + Dispatchers.IO)
+    }
+}
+
+/** Every mini app's tables, so they can be synced together (when the internet comes back, for example). */
+object MiniApps {
+    val notes = MiniTable("mini_notes", MiniNote.serializer())
+    val tasks = MiniTable("mini_tasks", MiniTask.serializer())
+    val events = MiniTable("mini_events", MiniEvent.serializer())
+    val accounts = MiniTable("wallet_accounts", WalletAccount.serializer())
+    val entries = MiniTable("wallet_entries", WalletEntry.serializer(), after = listOf(accounts))
+    private val tables = listOf(notes, tasks, events, accounts, entries)
+
+    fun newId(): String = java.util.UUID.randomUUID().toString()
+
+    /** Internet came back: send whatever was waiting. */
+    fun syncAll() = tables.forEach { it.syncSoon(500) }
+
+    fun closeAll() = tables.forEach { it.close() }
+
+    /** Before signing out: a last try (5 s at most) to send changes still on the phone. */
+    suspend fun flush() { kotlinx.coroutines.withTimeoutOrNull(5000) { tables.forEach { it.sync() } } }
+
+    /** Removes deleted rows older than 60 days from the database (now and then). */
+    fun cleanup() = MiniTable.scope.launch { runCatching { Backend.client.postgrest.rpc("mini_cleanup") } }
+}
+
+// The rows ------------------------------------------------------------------------------------
+
+@Serializable
+data class CheckItem(val t: String = "", val d: Boolean = false)
+
+@Serializable
+data class MiniNote(
+    override val id: String,
+    @kotlinx.serialization.SerialName("profile_id") override val profileId: String,
+    val title: String = "",
+    val body: String = "",
+    val checklist: List<CheckItem>? = null,
+    val color: String = "",
+    val labels: List<String> = emptyList(),
+    val pinned: Boolean = false,
+    val archived: Boolean = false,
+    @kotlinx.serialization.SerialName("reminder_at") val reminderAt: String? = null,
+    override val deleted: Boolean = false,
+    @kotlinx.serialization.SerialName("created_at") val createdAt: String? = null,
+    @kotlinx.serialization.SerialName("updated_at") override val updatedAt: String? = null,
+) : MiniRow
+
+@Serializable
+data class MiniTask(
+    override val id: String,
+    @kotlinx.serialization.SerialName("profile_id") override val profileId: String,
+    val title: String,
+    val notes: String = "",
+    val list: String = "",
+    @kotlinx.serialization.SerialName("due_on") val dueOn: String? = null,
+    @kotlinx.serialization.SerialName("due_time") val dueTime: String? = null,
+    val priority: Int = 0,
+    val done: Boolean = false,
+    @kotlinx.serialization.SerialName("done_at") val doneAt: String? = null,
+    override val deleted: Boolean = false,
+    @kotlinx.serialization.SerialName("created_at") val createdAt: String? = null,
+    @kotlinx.serialization.SerialName("updated_at") override val updatedAt: String? = null,
+) : MiniRow
+
+@Serializable
+data class MiniEvent(
+    override val id: String,
+    @kotlinx.serialization.SerialName("profile_id") override val profileId: String,
+    val title: String,
+    val notes: String = "",
+    @kotlinx.serialization.SerialName("starts_on") val startsOn: String,
+    @kotlinx.serialization.SerialName("ends_on") val endsOn: String? = null,
+    @kotlinx.serialization.SerialName("start_time") val startTime: String? = null,
+    @kotlinx.serialization.SerialName("end_time") val endTime: String? = null,
+    val color: String = "",
+    val repeat: String = "none",
+    override val deleted: Boolean = false,
+    @kotlinx.serialization.SerialName("created_at") val createdAt: String? = null,
+    @kotlinx.serialization.SerialName("updated_at") override val updatedAt: String? = null,
+) : MiniRow
+
+@Serializable
+data class WalletAccount(
+    override val id: String,
+    @kotlinx.serialization.SerialName("profile_id") override val profileId: String,
+    val name: String,
+    val kind: String = "cash",
+    val currency: String = "BDT",
+    val opening: Double = 0.0,
+    val color: String = "",
+    val archived: Boolean = false,
+    override val deleted: Boolean = false,
+    @kotlinx.serialization.SerialName("created_at") val createdAt: String? = null,
+    @kotlinx.serialization.SerialName("updated_at") override val updatedAt: String? = null,
+) : MiniRow
+
+@Serializable
+data class WalletEntry(
+    override val id: String,
+    @kotlinx.serialization.SerialName("profile_id") override val profileId: String,
+    @kotlinx.serialization.SerialName("account_id") val accountId: String,
+    val kind: String,
+    val amount: Double,
+    @kotlinx.serialization.SerialName("to_account_id") val toAccountId: String? = null,
+    val category: String = "",
+    val note: String = "",
+    @kotlinx.serialization.SerialName("happened_on") val happenedOn: String,
+    override val deleted: Boolean = false,
+    @kotlinx.serialization.SerialName("created_at") val createdAt: String? = null,
+    @kotlinx.serialization.SerialName("updated_at") override val updatedAt: String? = null,
+) : MiniRow

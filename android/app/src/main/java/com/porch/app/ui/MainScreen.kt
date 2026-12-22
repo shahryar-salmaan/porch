@@ -53,12 +53,14 @@ import androidx.compose.material.icons.filled.Group
 import androidx.compose.material.icons.filled.Home
 import androidx.compose.material.icons.filled.Person
 import androidx.compose.material.icons.filled.Search
+import androidx.compose.material.icons.filled.Apps
 import androidx.compose.material.icons.outlined.ChatBubbleOutline
 import androidx.compose.material.icons.outlined.Group
 import androidx.compose.material.icons.outlined.Home
 import androidx.compose.material.icons.outlined.Notifications
 import androidx.compose.material.icons.outlined.Person
 import androidx.compose.material.icons.outlined.Search
+import androidx.compose.material.icons.outlined.Apps
 import androidx.compose.material3.AlertDialog
 import androidx.compose.material3.Badge
 import androidx.compose.material3.BadgedBox
@@ -146,9 +148,9 @@ private data class Tab(val route: Any, val label: String, val icon: ImageVector,
 
 private val tabs = listOf(
     Tab(HomeRoute, "Home", Icons.Outlined.Home, Icons.Filled.Home),
-    Tab(SearchRoute, "Search", Icons.Outlined.Search, Icons.Filled.Search),
     Tab(FriendsRoute, "Friends", Icons.Outlined.Group, Icons.Filled.Group),
     Tab(ChatsRoute, "Chats", Icons.Outlined.ChatBubbleOutline, Icons.Filled.ChatBubble),
+    Tab(AppsRoute, "Apps", Icons.Outlined.Apps, Icons.Filled.Apps),
     Tab(MeRoute, "Profile", Icons.Outlined.Person, Icons.Filled.Person),
 )
 
@@ -359,6 +361,9 @@ fun MainScreen() {
         ) {
             page<HomeRoute> { TabPage(tabPad) {
                 FeedScreen(profile, post, onCompose = { nav.navigate(ComposeRoute()) }, topBarActions = {
+                    IconButton(onClick = { nav.navigate(SearchRoute) }) {
+                        Icon(Icons.Outlined.Search, "Search", Modifier.size(26.dp))
+                    }
                     IconButton(onClick = { nav.navigate(SavedPostsRoute) }) {
                         Icon(Icons.Outlined.BookmarkBorder, "Saved posts", Modifier.size(26.dp))
                     }
@@ -370,8 +375,21 @@ fun MainScreen() {
                     }
                 })
             } }
-            page<SearchRoute> { TabPage(tabPad) { SearchScreen(profile, post, group) } }
-            page<FriendsRoute> { TabPage(tabPad) { FriendsScreen(profile, onFindPeople = { nav.goTab(SearchRoute) }) } }
+            page<SearchRoute> { SearchScreen(profile, post, group, onBack = back) }
+            page<AppsRoute> { TabPage(tabPad) {
+                com.porch.app.ui.apps.AppsScreen(onOpen = { app ->
+                    if (app == com.porch.app.ui.apps.MiniApp.Notes) nav.navigate(MiniAppRoute("notes"))
+                    else nav.navigate(MiniAppRoute(app.name.lowercase()))
+                })
+            } }
+            page<MiniAppRoute> {
+                when (it.toRoute<MiniAppRoute>().app) {
+                    "notes" -> com.porch.app.ui.apps.NotesScreen(back, onOpen = { id -> nav.navigate(NoteRoute(id)) })
+                    else -> com.porch.app.ui.apps.ComingSoon(it.toRoute<MiniAppRoute>().app, back)
+                }
+            }
+            page<NoteRoute> { com.porch.app.ui.apps.NoteEditor(it.toRoute<NoteRoute>().id, back) }
+            page<FriendsRoute> { TabPage(tabPad) { FriendsScreen(profile, onFindPeople = { nav.navigate(SearchRoute) }) } }
             page<ChatsRoute> { TabPage(tabPad) { ChatsScreen(chat, onNewChat = { nav.navigate(NewChatRoute) }, onHeads = { nav.navigate(SettingsSectionRoute("notifications")) }) } }
             page<MeRoute> { TabPage(tabPad) {
                 MeScreen(profile, post, onEditProfile = { nav.navigate(EditProfileRoute) },
@@ -431,7 +449,7 @@ private inline fun <reified T : Any> NavGraphBuilder.page(
     }
 }
 
-private val tabRoutes = listOf(HomeRoute::class, SearchRoute::class, FriendsRoute::class, ChatsRoute::class, MeRoute::class)
+private val tabRoutes = listOf(HomeRoute::class, FriendsRoute::class, ChatsRoute::class, AppsRoute::class, MeRoute::class)
 private fun NavBackStackEntry.isTab() = tabRoutes.any { destination.hasRoute(it) }
 
 /** Switch bottom tabs the usual Android way (each tab keeps its own place). */

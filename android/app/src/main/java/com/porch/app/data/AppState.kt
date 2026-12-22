@@ -305,6 +305,8 @@ object AppState {
             notificationCache.clear()
             chatAttachmentLinks.clear()
             runCatching { beforeSignOut() }
+            runCatching { MiniApps.flush() }
+            MiniApps.closeAll()
             com.porch.app.ui.chats.ChatCache.clear()
             com.porch.app.ui.profile.ProfileMemory.clear()
             // nothing saved for offline, or waiting to be sent, stays for the next person
