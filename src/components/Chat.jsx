@@ -505,7 +505,8 @@ export function ChatView({ chatId }) {
   useEffect(() => {
     const channel = supabase
       .channel(`reacts-${chatId}-${Math.random().toString(36).slice(2)}`)
-      .on('postgres_changes', { event: '*', schema: 'public', table: 'message_reactions' }, () => setReactTick((n) => n + 1))
+      // Only this chat's reactions (migration 051 gives each reaction its chat).
+      .on('postgres_changes', { event: '*', schema: 'public', table: 'message_reactions', filter: `chat_id=eq.${chatId}` }, () => setReactTick((n) => n + 1))
       .subscribe();
     return () => { supabase.removeChannel(channel); };
   }, [chatId]);

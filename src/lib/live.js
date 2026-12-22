@@ -1,23 +1,42 @@
 import { createContext, useContext, useEffect, useMemo, useRef, useState } from 'react';
 import { supabase } from '../supabase.js';
-import { changesFeed } from './feedRefresh.js';
+import { changesFeed, hasNewerPost, inFilter, LIVE_CHAT_LIMIT, NEW_POST_CHECK_MS } from './feedRefresh.js';
 import { watchPresenceVisibility } from './presenceSchedule.js';
 
 export const AppContext = createContext(null);
 export const useApp = () => useContext(AppContext);
 
-// Goes up by one whenever something changes in the database
-// (new post, like, comment, profile edit, friend request, notification).
-// Screens re-load their data when it changes, so everything stays live.
-export function useLiveVersion(enabled) {
+// Something about you changed (a notification, a friendship, a chat).
+// Screens re-load their data when these numbers go up, so everything stays live.
+//
+// Each open app listens only to its own profile's notifications, friendships
+// and chats. (It used to hear about every post, like and comment on Porch,
+// which made the database check every change once per open app and reload
+// everyone's screens: with many people online that took the server down.)
+// New posts are found with one small request a minute instead.
+const messageListeners = new Set();
+
+// Called with each new or edited message in your chats (used for browser notifications).
+export function onLiveMessage(listener) {
+  messageListeners.add(listener);
+  return () => messageListeners.delete(listener);
+}
+
+export function useLiveVersion(profileId) {
   const [version, setVersion] = useState(0);
   const [chatVersion, setChatVersion] = useState(0);
   const [feedVersion, setFeedVersion] = useState(0);
   useEffect(() => {
-    if (!enabled) return undefined;
+    if (!profileId) return undefined;
+    let alive = true;
     let timer;
     let chatTimer;
     let feedTimer;
+    let rebuildTimer;
+    let channel = null;
+    let chatKey = null;
+    let newestPost = NaN;
+    let checkingPosts = false;
     const bump = () => {
       clearTimeout(timer);
       timer = setTimeout(() => setVersion((v) => v + 1), 400);
@@ -26,35 +45,104 @@ export function useLiveVersion(enabled) {
       clearTimeout(feedTimer);
       feedTimer = setTimeout(() => setFeedVersion((v) => v + 1), 400);
     };
-    // Chat changes only refresh chat screens, so a busy group doesn't reload the feed.
     const bumpChat = () => {
       clearTimeout(chatTimer);
       chatTimer = setTimeout(() => setChatVersion((v) => v + 1), 250);
     };
-    // A unique name per mount avoids clashing with a channel that is still closing.
-    const channel = supabase.channel(`porch-db-${Math.random().toString(36).slice(2)}`);
-    for (const table of ['posts', 'likes', 'reposts', 'comments', 'profiles', 'friendships', 'notifications', 'notes', 'follows', 'stories']) {
-      channel.on('postgres_changes', { event: '*', schema: 'public', table }, () => {
-        bump();
-        if (changesFeed(table)) bumpFeed();
+
+    // (Re)connect, following the chats this profile is in right now.
+    let connecting = false;
+    let again = false;
+    const connect = async () => {
+      if (connecting) { again = true; return; }
+      connecting = true;
+      try { await follow(); } finally {
+        connecting = false;
+        if (again && alive) { again = false; connect(); }
+      }
+    };
+    const follow = async () => {
+      const { data, error } = await supabase.from('chat_members').select('chat_id')
+        .eq('profile_id', profileId).order('id', { ascending: false }).limit(LIVE_CHAT_LIMIT);
+      if (!alive || (error && channel)) return;
+      const chats = inFilter('chat_id', (data || []).map((r) => r.chat_id));
+      const key = chats || '';
+      if (channel && key === chatKey) return;
+      chatKey = key;
+      if (channel) supabase.removeChannel(channel);
+      // A unique name per connection avoids clashing with a channel that is still closing.
+      const next = supabase.channel(`porch-live-${Math.random().toString(36).slice(2)}`);
+      const on = (table, filter, handler) =>
+        next.on('postgres_changes', { event: '*', schema: 'public', table, filter }, handler);
+      on('notifications', `user_id=eq.${profileId}`, bump);
+      for (const column of ['requester', 'addressee']) {
+        on('friendships', `${column}=eq.${profileId}`, () => { bump(); if (changesFeed('friendships')) bumpFeed(); });
+      }
+      // Joining or leaving a chat changes which chats to follow.
+      on('chat_members', `profile_id=eq.${profileId}`, (payload) => {
+        bumpChat();
+        if (payload.eventType === 'UPDATE') return; // only read markers and settings
+        clearTimeout(rebuildTimer);
+        rebuildTimer = setTimeout(connect, 1000);
       });
-    }
-    for (const table of ['messages', 'chats', 'chat_members']) {
-      channel.on('postgres_changes', { event: '*', schema: 'public', table }, bumpChat);
-    }
-    channel.subscribe();
+      if (chats) {
+        on('messages', chats, (payload) => {
+          bumpChat();
+          for (const listener of messageListeners) {
+            try { listener(payload); } catch { /* one listener's problem stays its own */ }
+          }
+        });
+        on('chat_members', chats, bumpChat); // others reading your messages
+        on('message_reactions', chats, bumpChat);
+        on('chats', inFilter('id', (data || []).map((r) => r.chat_id)), bumpChat);
+      }
+      channel = next;
+      next.subscribe();
+    };
+
+    // New posts: one small request a minute while Porch is on screen.
+    const checkPosts = async () => {
+      if (checkingPosts || document.hidden) return;
+      checkingPosts = true;
+      try {
+        const { data } = await supabase.from('posts').select('id').order('id', { ascending: false }).limit(1).maybeSingle();
+        const newest = Number(data?.id);
+        if (!alive || !Number.isFinite(newest)) return;
+        if (hasNewerPost(newestPost, newest)) bumpFeed();
+        newestPost = newest;
+      } catch { /* try again next time */ }
+      finally { checkingPosts = false; }
+    };
+    const onVisible = () => {
+      if (document.hidden) return;
+      checkPosts();
+      connect(); // catch up on chats joined while away
+    };
+
+    connect();
+    checkPosts();
+    const postTimer = setInterval(checkPosts, NEW_POST_CHECK_MS);
+    document.addEventListener('visibilitychange', onVisible);
     return () => {
+      alive = false;
       clearTimeout(timer);
       clearTimeout(chatTimer);
       clearTimeout(feedTimer);
-      supabase.removeChannel(channel);
+      clearTimeout(rebuildTimer);
+      clearInterval(postTimer);
+      document.removeEventListener('visibilitychange', onVisible);
+      if (channel) supabase.removeChannel(channel);
     };
-  }, [enabled]);
+  }, [profileId]);
   return { version, chatVersion, feedVersion };
 }
 
 // Live status dots use the database's normal presence and visibility rules.
+// Read once a minute (not live: live presence sent every heartbeat of every
+// person to every open app). Only rows from the last few minutes are read, so a
+// clock that is a little off on this device can't hide people.
 const STALE_MS = 70000;
+const RECENT_MS = 5 * 60000;
 
 export function usePresence(me) {
   const [rows, setRows] = useState({});
@@ -80,26 +168,15 @@ export function usePresence(me) {
       if (reading) return;
       reading = true;
       try {
-        const { data, error } = await supabase.from('presence').select('user_id, state, activity, updated_at');
+        // Only people seen in the last few minutes: the rest are offline anyway.
+        const since = new Date(Date.now() - RECENT_MS).toISOString();
+        const { data, error } = await supabase.from('presence').select('user_id, state, activity, updated_at').gte('updated_at', since);
         if (!alive || error) return;
         setRows(Object.fromEntries((data || []).map(r => [r.user_id, r])));
         setNow(Date.now());
       } catch { /* Keep the last successful result through a connection hiccup. */ }
       finally { reading = false; }
     };
-
-    const channel = supabase
-      .channel(`porch-presence-${Math.random().toString(36).slice(2)}`)
-      .on('postgres_changes', { event: '*', schema: 'public', table: 'presence' }, (payload) => {
-        if (!alive) return;
-        if (payload.eventType === 'DELETE') {
-          const gone = payload.old?.user_id;
-          if (gone) setRows((m) => { const c = { ...m }; delete c[gone]; return c; });
-        } else if (payload.new?.user_id) {
-          setRows((m) => ({ ...m, [payload.new.user_id]: payload.new }));
-        }
-      })
-      .subscribe();
 
     lastSettings.current = stateRef.current;
     const schedule = watchPresenceVisibility({ doc: document, publish, read: loadAll });
@@ -111,7 +188,6 @@ export function usePresence(me) {
       schedule.stop();
       scheduleRef.current = null;
       clearInterval(tick);
-      supabase.removeChannel(channel);
     };
   }, [id]);
 

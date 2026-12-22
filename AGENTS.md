@@ -50,6 +50,9 @@ Read this whole file before changing anything. `CLAUDE.md` holds the same core r
   - Never rely on frontend role checks for security.
   - Never weaken existing database security to make something work.
 - Every new table needs RLS and policies.
+- **Live updates (Supabase Realtime):** always filter to the person's own rows (`user_id=eq.<profile>`, `chat_id=in.(...)`, at most 100 values).
+  - Never subscribe to a whole table. Each change is checked once per open app, so this grows with (people online) x (activity) and took the server down in December 2026.
+  - Busy public tables (posts, likes, comments, profiles, presence and others) are not in the `supabase_realtime` publication (migration 052). Check for new posts with a small request instead.
 - Every new function needs explicit `revoke ... from public, anon` and `grant ... to authenticated`.
 - Prevent privilege escalation.
 - **Profiles are separate from accounts.**
