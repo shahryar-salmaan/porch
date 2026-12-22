@@ -76,6 +76,8 @@ object AppState {
     val activeNow = MutableStateFlow<Map<String, String>>(emptyMap())
     private val _chatVersion = MutableStateFlow(0)
     val chatVersion: StateFlow<Int> = _chatVersion.asStateFlow()
+    private val _chatHistoryVersion = MutableStateFlow(0)
+    val chatHistoryVersion: StateFlow<Int> = _chatHistoryVersion.asStateFlow()
 
     /** Tells screens to show a short message (a "snackbar"). */
     val messages = MutableSharedFlow<String>(extraBufferCapacity = 8)
@@ -291,8 +293,10 @@ object AppState {
             channel.postgresChangeFlow<PostgresAction>(schema = "public") { table = "likes" },
             channel.postgresChangeFlow<PostgresAction>(schema = "public") { table = "comments" },
         )
+        val historyChanges = PendingChatHistoryChange()
         val chats = merge(
-            channel.postgresChangeFlow<PostgresAction>(schema = "public") { table = "messages" },
+            channel.postgresChangeFlow<PostgresAction>(schema = "public") { table = "messages" }
+                .onEach { historyChanges.record() },
             channel.postgresChangeFlow<PostgresAction>(schema = "public") { table = "chat_members" },
             channel.postgresChangeFlow<PostgresAction>(schema = "public") { table = "message_reactions" },
         )
@@ -302,7 +306,13 @@ object AppState {
             general.conflate().onEach { bump(); refreshCounters(); delay(500) }.launchIn(this)
             channel.postgresChangeFlow<PostgresAction.Insert>(schema = "public") { table = "posts" }
                 .debounce(1500).onEach { insert -> insert.record["id"]?.toString()?.toLongOrNull()?.let { newPosts.value = it } }.launchIn(this)
-            chats.conflate().onEach { bumpChats(); refreshCounters(); delay(250) }.launchIn(this)
+            chats.conflate().onEach {
+                // Keep the message signal even when the conflated event was a read receipt or reaction.
+                if (historyChanges.consume()) _chatHistoryVersion.value++
+                bumpChats()
+                refreshCounters()
+                delay(250)
+            }.launchIn(this)
             runCatching { channel.subscribe() }.onFailure { Log.w("Porch", "live updates unavailable", it) }
         }
         // Who's around: its own job, so a hiccup in live updates (weak internet) can't stop it.
