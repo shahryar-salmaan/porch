@@ -1,35 +1,41 @@
--- 077: Streaks are private, logs belong to your own streaks, and nothing can be dated in the future.
+-- 064: friendship streaks count days when both people wrote.
 begin;
 select id as bob from auth.users where email = 'bob@test' \gset
 select id as alice from auth.users where email = 'alice@test' \gset
+select id as carol from auth.users where email = 'carol@test' \gset
 select id as p_bob from public.profiles where username = 'bob' \gset
+select id as p_alice from public.profiles where username = 'alice' \gset
+delete from public.blocks where blocker in (:'p_bob', :'p_alice') and blocked in (:'p_bob', :'p_alice');
 set role authenticated;
 select set_config('request.jwt.claim.sub', :'bob', false);
-insert into public.mini_streaks (id, profile_id, name, emoji, started_at, reason, goal_days, daily_cost)
-  values ('00000000-0000-4000-8000-0000000000a1', public.me(), 'Smoking', '🚭', now() - interval '10 days', 'For my lungs', 30, 120);
-insert into public.mini_streak_logs (id, profile_id, streak_id, kind, happened_at, note)
-  values ('00000000-0000-4000-8000-0000000000a2', public.me(), '00000000-0000-4000-8000-0000000000a1', 'relapse', now() - interval '3 days', 'stressful day');
-insert into public.mini_streak_logs (id, profile_id, streak_id, kind, happened_at, mood, urge)
-  values ('00000000-0000-4000-8000-0000000000a3', public.me(), '00000000-0000-4000-8000-0000000000a1', 'checkin', now(), 4, 2);
-select test.ok((select count(*) = 2 from public.mini_streak_logs), 'relapses and check-ins are saved');
-select test.expect_error($$insert into public.mini_streak_logs (id, profile_id, streak_id, kind, happened_at)
-  values (gen_random_uuid(), public.me(), '00000000-0000-4000-8000-0000000000a1', 'relapse', now() + interval '3 days')$$, 'streak_log_in_future');
-select test.expect_error($$insert into public.mini_streak_logs (id, profile_id, streak_id, kind, happened_at, mood)
-  values (gen_random_uuid(), public.me(), '00000000-0000-4000-8000-0000000000a1', 'checkin', now(), 9)$$, 'check constraint');
-select test.expect_error($$insert into public.mini_streaks (id, profile_id, name, started_at) values (gen_random_uuid(), public.me(), '  ', now())$$, 'check constraint');
-select test.expect_error($$delete from public.mini_streaks$$, 'permission denied');
--- tidy-up removes only old deleted rows
-update public.mini_streak_logs set deleted = true where id = '00000000-0000-4000-8000-0000000000a3';
-select public.mini_cleanup();
-select test.ok((select count(*) = 2 from public.mini_streak_logs), 'a just-deleted log is kept for other phones to hear about');
-
-select set_config('request.jwt.claim.sub', :'alice', false);
-select test.ok(not exists (select 1 from public.mini_streaks) and not exists (select 1 from public.mini_streak_logs), 'nobody else can see them');
-select test.expect_error(format($$insert into public.mini_streaks (id, profile_id, name, started_at) values (gen_random_uuid(), %L, 'x', now())$$, :'p_bob'), 'row-level security');
--- nor log against someone else's streak
-select test.expect_error($$insert into public.mini_streak_logs (id, profile_id, streak_id, kind, happened_at)
-  values (gen_random_uuid(), public.me(), '00000000-0000-4000-8000-0000000000a1', 'relapse', now())$$, 'streak_not_yours');
+select public.start_direct_chat(:'p_alice') as chat \gset
 reset role;
--- staff (the database owner aside) get nothing extra: only the "own rows only" policy exists
-select test.ok((select count(*) = 1 from pg_policies where tablename = 'mini_streaks'), 'one policy: own rows only');
+-- a first message starts the record; both writing today makes day 1
+insert into public.messages (chat_id, sender_id, body) values (:'chat', :'p_bob', 'hi'), (:'chat', :'p_alice', 'hey');
+select test.ok((select days = 1 from public.chat_streaks where chat_id = :'chat'), 'both wrote today: day 1');
+insert into public.messages (chat_id, sender_id, body) values (:'chat', :'p_bob', 'more');
+select test.ok((select days = 1 from public.chat_streaks where chat_id = :'chat'), 'more messages the same day change nothing');
+-- pretend the last two days counted, and today nobody has written yet
+update public.chat_streaks set days = 2, streak_day = (now() at time zone 'Asia/Dhaka')::date - 1,
+  a_day = (now() at time zone 'Asia/Dhaka')::date - 1, b_day = (now() at time zone 'Asia/Dhaka')::date - 1 where chat_id = :'chat';
+insert into public.messages (chat_id, sender_id, body) values (:'chat', :'p_bob', 'today');
+set role authenticated;
+select set_config('request.jwt.claim.sub', :'bob', false);
+select test.ok((select days = 2 and not today_done from public.my_streaks() where chat_id = :'chat'), 'only one wrote today: still 2, not done');
+reset role;
+insert into public.messages (chat_id, sender_id, body) values (:'chat', :'p_alice', 'me too');
+set role authenticated;
+select set_config('request.jwt.claim.sub', :'alice', false);
+select test.ok((select days = 3 and today_done from public.my_streaks() where chat_id = :'chat'), 'both wrote today: three days');
+reset role;
+-- a missed day starts again from 1
+update public.chat_streaks set streak_day = (now() at time zone 'Asia/Dhaka')::date - 3,
+  a_day = (now() at time zone 'Asia/Dhaka')::date - 3, b_day = (now() at time zone 'Asia/Dhaka')::date - 3 where chat_id = :'chat';
+insert into public.messages (chat_id, sender_id, body) values (:'chat', :'p_alice', 'back'), (:'chat', :'p_bob', 'yes');
+select test.ok((select days = 1 and best = 3 from public.chat_streaks where chat_id = :'chat'), 'a missed day starts again; the best is kept');
+set role authenticated;
+select set_config('request.jwt.claim.sub', :'carol', false);
+select test.ok(not exists (select 1 from public.my_streaks() where chat_id = :'chat'), 'other people cannot see it');
+select test.expect_error(format($$update public.chat_streaks set days = 100 where chat_id = %L$$, :'chat'), 'permission denied');
+reset role;
 rollback;
