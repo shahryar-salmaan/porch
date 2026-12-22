@@ -590,6 +590,24 @@ data class StoryGroup(val profile: MiniProfile, val stories: List<Story>, val se
     val unseenClose: Boolean get() = stories.any { it.id !in seen && it.audience == "close_friends" }
 }
 
+/** A game with a friend (database update 065). The board is a string; see GameLogic. */
+@Serializable
+data class GameMatch(
+    val id: String,
+    val kind: String,
+    @SerialName("x_id") val xId: String,
+    @SerialName("o_id") val oId: String,
+    val board: String,
+    val turn: String = "x",
+    val status: String = "playing",
+    val winner: String? = null,
+    val moves: Int = 0,
+    @SerialName("last_cell") val lastCell: Int? = null,
+    @SerialName("updated_at") val updatedAt: String? = null,
+    val x: Profile? = null,
+    val o: Profile? = null,
+)
+
 /** A friendship streak in a one-to-one chat: days in a row you both wrote (update 064). */
 @Serializable
 data class Streak(

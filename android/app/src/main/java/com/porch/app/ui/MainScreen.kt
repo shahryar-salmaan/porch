@@ -389,9 +389,14 @@ fun MainScreen() {
                     "tasks" -> com.porch.app.ui.apps.TasksScreen(back, onCalendar = { nav.navigate(MiniAppRoute("calendar")) { launchSingleTop = true } })
                     "wallet" -> com.porch.app.ui.apps.WalletScreen(back)
                     "prayer" -> com.porch.app.ui.apps.PrayerScreen(back)
+                    "games" -> com.porch.app.ui.apps.GamesScreen(back, onOpen = { id -> nav.navigate(GameRoute(id)) })
                     "calendar" -> com.porch.app.ui.apps.CalendarScreen(back, onTasks = { nav.navigate(MiniAppRoute("tasks")) { launchSingleTop = true } }, onOpenProfile = profile)
                     else -> com.porch.app.ui.apps.ComingSoon(it.toRoute<MiniAppRoute>().app, back)
                 }
+            }
+            page<GameRoute> { entry ->
+                com.porch.app.ui.apps.GameScreen(entry.toRoute<GameRoute>().id, back, onOpenProfile = profile,
+                    onOpenGame = { id -> nav.navigate(GameRoute(id)) { popUpTo<GameRoute> { inclusive = true } } })
             }
             page<NoteRoute> { com.porch.app.ui.apps.NoteEditor(it.toRoute<NoteRoute>().id, back) }
             page<FriendsRoute> { TabPage(tabPad) { FriendsScreen(profile, onFindPeople = { nav.navigate(SearchRoute) }) } }

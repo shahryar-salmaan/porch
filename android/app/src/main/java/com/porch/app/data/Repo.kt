@@ -305,6 +305,23 @@ object Repo {
         else t.delete { filter { eq("owner_id", ownerId); eq("friend_id", friendId) } }
     }
 
+    // ------------------------------------------------------------ games (update 065)
+
+    private const val GAME = "*, x:profiles!game_matches_x_id_fkey($MINI), o:profiles!game_matches_o_id_fkey($MINI)"
+
+    suspend fun myGames(): List<GameMatch> = db.from("game_matches").select(Columns.raw(GAME)) {
+        order("updated_at", Order.DESCENDING); limit(60)
+    }.decodeList()
+
+    suspend fun game(id: String): GameMatch? = db.from("game_matches").select(Columns.raw(GAME)) { filter { eq("id", id) } }.decodeSingleOrNull()
+
+    suspend fun startGame(friend: String, kind: String): String =
+        rpcText("game_start", buildJsonObject { put("p_other", friend); put("p_kind", kind) })
+
+    suspend fun gameMove(id: String, cell: Int) { db.rpc("game_move", buildJsonObject { put("p_match", id); put("p_cell", cell) }) }
+
+    suspend fun resignGame(id: String) { db.rpc("game_resign", buildJsonObject { put("p_match", id) }) }
+
     /** Your live friendship streaks, by chat (database update 064): days in a row you both wrote. */
     suspend fun myStreaks(): Map<String, Streak> =
         rpcList<Streak>("my_streaks").associateBy { it.chatId }

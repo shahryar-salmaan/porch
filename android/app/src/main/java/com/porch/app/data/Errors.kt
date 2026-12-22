@@ -36,6 +36,12 @@ object Errors {
         val code = (t as? PostgrestRestException)?.code
 
         if ("disappearing_text_only" in raw) return "Only text can be sent while disappearing messages are on."
+        // Games (database update 065)
+        if ("friends_only" in raw) return "You can play with your friends."
+        if ("too_many_games" in raw) return "Finish a game first: you can have 20 going at once."
+        if ("not_your_turn" in raw) return "Wait for your turn."
+        if ("game_over" in raw) return "This game is over."
+        if ("column_full" in raw || "bad_move" in raw) return "You can't play there."
 
         // The phone couldn't read a photo you picked (moved, deleted, or permission expired):
         // that's not the internet's fault.
