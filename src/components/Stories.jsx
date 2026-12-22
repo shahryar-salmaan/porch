@@ -1,5 +1,6 @@
 import { useCallback, useEffect, useRef, useState } from 'react';
 import { Icon } from './Icons.jsx';
+import CloseFriendsEditor from './CloseFriends.jsx';
 import { supabase } from '../supabase.js';
 import { useApp } from '../lib/live.js';
 import { useT } from '../lib/i18n.jsx';
@@ -67,7 +68,7 @@ export default function StoriesRow() {
         {groups.map((g, i) =>
           g.profile.id === me.id ? null : (
             <button key={g.profile.id} className="story-item" onClick={() => setViewing(i)}>
-              <span className={`story-ring ${g.unseen ? 'unseen' : 'seen'}`}>
+              <span className={`story-ring ${g.unseen ? 'unseen' : 'seen'} ${g.unseen && g.stories.some((s) => !s.seen && s.audience === 'close_friends') ? 'close' : ''}`}>
                 <Avatar profile={{ ...g.profile, id: null }} size={58} />
               </span>
               <span className="strip-name">{g.profile.display_name.split(' ')[0]}</span>
@@ -251,7 +252,7 @@ function StoryViewer({ groups, start, onClose }) {
         <a className="story-name" href={`#/u/${encodeURIComponent(group.profile.username)}`} onClick={onClose}>
           {group.profile.display_name}
         </a>
-        <span className="story-time">{t.ago(story.created_at)} · <Icon name={story.audience === 'everyone' ? 'globe' : 'friends'} size={13} /></span>
+        <span className="story-time">{t.ago(story.created_at)} · <Icon name={story.audience === 'everyone' ? 'globe' : story.audience === 'close_friends' ? 'star' : 'friends'} size={13} label={story.audience === 'close_friends' ? t('closeFriends') : undefined} /></span>
         <button type="button" className="story-close" aria-label={t(manuallyPaused ? 'resumeStory' : 'pauseStory')}
           onClick={() => setManuallyPaused((value) => !value)}>
           <Icon name={manuallyPaused ? 'play' : 'pause'} size={20} />
@@ -327,6 +328,7 @@ function StoryMaker({ onClose, onPosted }) {
   const [text, setText] = useState('');
   const [bg, setBg] = useState(COLORS[0]);
   const [audience, setAudience] = useState(me.is_page ? 'everyone' : 'friends');
+  const [editingList, setEditingList] = useState(false);
   const [busy, setBusy] = useState(false);
 
   useEffect(() => {
@@ -349,11 +351,11 @@ function StoryMaker({ onClose, onPosted }) {
         bg,
         audience,
       });
-      if (error) throw error;
+      if (error) throw error.code === '23514' && audience === 'close_friends' ? new Error(t('needUpdate059')) : error;
       onPosted();
       onClose();
     } catch (err) {
-      showError(err);
+      showError(err, err?.message === t('needUpdate059') ? err.message : null);
     } finally {
       setBusy(false);
     }
@@ -400,8 +402,13 @@ function StoryMaker({ onClose, onPosted }) {
         )}
         {!me.is_page && <div className="segmented">
           <button type="button" className={audience === 'friends' ? 'on' : ''} onClick={() => setAudience('friends')}><Icon name="friends" size={16} /> {t('vis_friends')}</button>
+          <button type="button" className={audience === 'close_friends' ? 'on' : ''} onClick={() => setAudience('close_friends')}><Icon name="star" size={16} /> {t('closeFriends')}</button>
           <button type="button" className={audience === 'everyone' ? 'on' : ''} onClick={() => setAudience('everyone')}><Icon name="globe" size={16} /> {t('vis_everyone')}</button>
         </div>}
+        {audience === 'close_friends' && (
+          <button type="button" className="link-btn" onClick={() => setEditingList(true)}>{t('editCloseFriends')}</button>
+        )}
+        {editingList && <CloseFriendsEditor onClose={() => setEditingList(false)} />}
         <div className="row between">
           <button type="button" className="btn" onClick={onClose}>{t('cancel')}</button>
           <button type="button" className="btn primary" disabled={!ready || busy} onClick={share}>

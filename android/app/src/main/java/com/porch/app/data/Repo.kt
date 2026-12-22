@@ -293,6 +293,18 @@ object Repo {
     suspend fun post(id: Long): FeedPost? =
         feedRpc(buildJsonObject { put("p_post", id); put("p_limit", 1) }).firstOrNull()
 
+    /** Your Close friends list (database update 059): only you can read it. */
+    suspend fun closeFriendIds(ownerId: String): Set<String> =
+        db.from("close_friends").select(Columns.raw("friend_id")) { filter { eq("owner_id", ownerId) } }
+            .decodeList<kotlinx.serialization.json.JsonObject>()
+            .mapNotNull { it["friend_id"]?.jsonPrimitive?.contentOrNull }.toSet()
+
+    suspend fun setCloseFriend(ownerId: String, friendId: String, on: Boolean) {
+        val t = db.from("close_friends")
+        if (on) t.insert(buildJsonObject { put("owner_id", ownerId); put("friend_id", friendId) })
+        else t.delete { filter { eq("owner_id", ownerId); eq("friend_id", friendId) } }
+    }
+
     /** Friends with a birthday today or this week (database update 057). */
     suspend fun friendBirthdays(): List<FriendBirthday> =
         rpcList("friend_birthdays", buildJsonObject { put("p_days", 7) })

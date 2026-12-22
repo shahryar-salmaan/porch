@@ -38,6 +38,7 @@ import androidx.compose.foundation.lazy.items
 import androidx.compose.foundation.rememberScrollState
 import androidx.compose.foundation.verticalScroll
 import androidx.compose.material.icons.Icons
+import androidx.compose.material.icons.outlined.StarOutline
 import androidx.compose.material.icons.automirrored.outlined.Logout
 import androidx.compose.material.icons.outlined.AccountCircle
 import androidx.compose.material.icons.outlined.Code
@@ -491,6 +492,12 @@ private fun PrivacySection() {
     val listChoices = listOf("everyone" to "Everyone", "friends" to "Friends", "only_me" to "Only me")
     if (!p.isPage) Choice("Who can see your friends list", listChoices, p.friendsListVisibility) { save("friends_list_visibility", it) }
     Choice("Who can see your followers and who you follow", listChoices, p.followsListVisibility) { save("follows_list_visibility", it) }
+    if (!p.isPage) {
+        var closeFriends by remember { mutableStateOf(false) }
+        SettingsRow(androidx.compose.material.icons.Icons.Outlined.StarOutline, androidx.compose.ui.graphics.Color(0xFF1FBF4F), "Close friends",
+            "Who sees stories you share with Close friends") { closeFriends = true }
+        if (closeFriends) com.porch.app.ui.home.CloseFriendsSheet(onDismiss = { closeFriends = false })
+    }
     SectionTitle("Posts you are tagged in")
     SwitchRow("Review tags first", "Tagged posts only show on your profile after you allow them", p.reviewTags) { saveFlag("review_tags", it) }
     SwitchRow("Friends can see posts I'm tagged in", "Your friends can see friends-only posts you are tagged in", p.shareTags) { saveFlag("share_tags", it) }

@@ -586,6 +586,8 @@ data class StoryView(
 /** One person's stories, oldest first, for the row at the top of the feed. */
 data class StoryGroup(val profile: MiniProfile, val stories: List<Story>, val seen: Set<Long>) {
     val unseen: Boolean get() = stories.any { it.id !in seen }
+    /** An unseen story shared with Close friends: the ring turns green (like Instagram). */
+    val unseenClose: Boolean get() = stories.any { it.id !in seen && it.audience == "close_friends" }
 }
 
 @Serializable
