@@ -548,6 +548,9 @@ fun ChatScreen(
     var leaving by remember { mutableStateOf(false) }
     val listState = rememberLazyListState()
     val version by AppState.chatVersion.collectAsState()
+    val historyVersion by AppState.chatHistoryVersion.collectAsState()
+    var checkedHistoryVersion by remember(chatId, me.id) { mutableIntStateOf(AppState.chatHistoryVersion.value) }
+    var checkedHistoryResume by remember(chatId, me.id) { mutableIntStateOf(1) }
     fun addPhotos(added: List<Uri>) {
         val combined = (photos + added).distinct()
         if (combined.size > MAX_PHOTOS) AppState.toast("You can attach up to $MAX_PHOTOS photos.")
@@ -772,32 +775,36 @@ fun ChatScreen(
     DisposableEffect(chatId) {
         onDispose { ChatCache.loaded[chatId]?.let { ChatCache.keep(context, me.id, chatId, it) } }
     }
-    LaunchedEffect(version) {
+    LaunchedEffect(chatId, me.id, version) {
         if (!loaded || version == 0) return@LaunchedEffect
+        com.porch.app.data.Backend.ensureSession()
+        attempt { Repo.chatMembers(chatId) }.onSuccess { members = it }
+    }
+    // Member/read-receipt/reaction changes don't require fetching message bodies again.
+    // On foreground return, still reconcile in case Realtime missed an edit or removal.
+    LaunchedEffect(chatId, me.id, loaded, historyVersion, resumes) {
+        if (!com.porch.app.data.shouldRefreshChatHistory(
+                loaded, historyVersion, checkedHistoryVersion, resumes, checkedHistoryResume,
+            )) return@LaunchedEffect
         com.porch.app.data.Backend.ensureSession()
         val last = messages.lastOrNull()?.id ?: 0
         val lastSystem = messages.lastOrNull { it.kind == "system" }?.id ?: 0
-        kotlinx.coroutines.coroutineScope {
-            val mem = async { attempt { Repo.chatMembers(chatId) } }
-            // Its own scope inside attempt: a refused or failed request is caught here (it used
-            // to escape and close the app, e.g. opening a chat from a notification).
-            attempt {
-                kotlinx.coroutines.coroutineScope {
-                    val newer = async { Repo.messagesAfter(chatId, last) }
-                    val recent = async { Repo.messages(chatId) }
-                    recent.await() to newer.await()
-                }
-            }.onSuccess { (recent, newer) ->
-                // A system event can be present in either result if it arrived while syncing.
-                if ((recent + newer).any { it.kind == "system" && it.id > lastSystem }) {
-                    attempt { Repo.chatInfo(chatId) }.onSuccess { i -> if (i != null) info = i }
-                }
-                merge(recent)
-                merge(newer)
+        attempt {
+            kotlinx.coroutines.coroutineScope {
+                val newer = async { Repo.messagesAfter(chatId, last) }
+                val recent = async { Repo.messages(chatId) }
+                recent.await() to newer.await()
             }
-            mem.await().onSuccess { members = it }
+        }.onSuccess { (recent, newer) ->
+            if ((recent + newer).any { it.kind == "system" && it.id > lastSystem }) {
+                attempt { Repo.chatInfo(chatId) }.onSuccess { i -> if (i != null) info = i }
+            }
+            merge(recent)
+            merge(newer)
+            checkedHistoryVersion = historyVersion
+            checkedHistoryResume = resumes.coerceAtLeast(1)
+            markRead()
         }
-        markRead()
     }
     // Reactions: reload when messages change, chat activity arrives, or you react.
     LaunchedEffect(messages.size, messages.lastOrNull()?.id, version, reactTick) {
