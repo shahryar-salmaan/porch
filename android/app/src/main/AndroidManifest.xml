@@ -10,6 +10,8 @@
     <uses-permission android:name="android.permission.REQUEST_IGNORE_BATTERY_OPTIMIZATIONS" />
     <!-- Asked for after sign-in, not at first launch (Android 13+). -->
     <uses-permission android:name="android.permission.POST_NOTIFICATIONS" />
+    <!-- prayer reminders are set again after the phone restarts -->
+    <uses-permission android:name="android.permission.RECEIVE_BOOT_COMPLETED" />
     <!-- Voice messages: asked for only when you tap the microphone. -->
     <uses-permission android:name="android.permission.RECORD_AUDIO" />
     <!-- Only Android 9 and older: saving a photo to the gallery. -->
@@ -106,6 +108,16 @@
                 android:name="android.app.PROPERTY_SPECIAL_USE_FGS_SUBTYPE"
                 android:value="Shows floating chat heads for new messages while the person uses other apps" />
         </service>
+
+        <!-- Prayer time reminders (worked out on the phone). -->
+        <receiver
+            android:name=".notify.PrayerReceiver"
+            android:exported="false">
+            <intent-filter>
+                <action android:name="android.intent.action.BOOT_COMPLETED" />
+                <action android:name="android.intent.action.TIMEZONE_CHANGED" />
+            </intent-filter>
+        </receiver>
 
         <!-- "Reply" and "Mark as read" on message notifications. -->
         <receiver
