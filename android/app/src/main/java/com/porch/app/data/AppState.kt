@@ -307,6 +307,8 @@ object AppState {
             runCatching { beforeSignOut() }
             runCatching { MiniApps.flush() }
             MiniApps.closeAll()
+            com.porch.app.ui.chats.Stickers.clear()
+            com.porch.app.notify.Reminders.clear(com.porch.app.PorchApp.instance)
             com.porch.app.ui.chats.ChatCache.clear()
             com.porch.app.ui.profile.ProfileMemory.clear()
             // nothing saved for offline, or waiting to be sent, stays for the next person
@@ -447,6 +449,9 @@ object AppState {
         }
         Log.d("Porch", "live updates for $profileId")
     }
+
+    /** Your pinned chats (chat id to when pinned): loaded with the chat list, shown first. */
+    val pinnedChats = MutableStateFlow<Map<String, String>>(emptyMap())
 
     /** Your friendship streaks, by chat id: loaded with the chat list. */
     val streaks = MutableStateFlow<Map<String, Streak>>(emptyMap())

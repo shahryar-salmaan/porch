@@ -70,17 +70,21 @@ import kotlinx.serialization.json.jsonPrimitive
 /** The Admin dashboard: the main numbers at a glance; tap one that needs attention to open it. */
 @Composable
 fun AdminDashboard(onOpenTab: (String) -> Unit, onOpenProfile: (String) -> Unit = {}) {
-    var data by remember { mutableStateOf<JsonObject?>(null) }
+    // The last numbers show at once when you come back; fresh ones replace them as each arrives.
+    var data by remember { mutableStateOf(DashboardCache.data) }
     var error by remember { mutableStateOf<String?>(null) }
-    var days by remember { mutableStateOf<List<AdminDay>>(emptyList()) }
-    var usage by remember { mutableStateOf<List<AdminDay>>(emptyList()) }
-    var newest by remember { mutableStateOf<List<AdminUser>>(emptyList()) }
+    var days by remember { mutableStateOf(DashboardCache.days) }
+    var usage by remember { mutableStateOf(DashboardCache.usage) }
+    var newest by remember { mutableStateOf(DashboardCache.newest) }
     val me = AppState.me
     LaunchedEffect(Unit) {
-        runCatching { Repo.adminOverview() }.onSuccess { data = it }.onFailure { error = Errors.message(it) }
-        days = runCatching { Repo.adminActivity() }.getOrDefault(emptyList())
-        usage = runCatching { Repo.adminUsage() }.getOrDefault(emptyList())
-        if (me?.can("users.view") == true) newest = runCatching { Repo.adminUsers("", "people", limit = 6) }.getOrDefault(emptyList())
+        // all four at once, not one after another
+        kotlinx.coroutines.coroutineScope {
+            launch { runCatching { Repo.adminOverview() }.onSuccess { data = it; DashboardCache.data = it }.onFailure { if (data == null) error = Errors.message(it) } }
+            launch { runCatching { Repo.adminActivity() }.onSuccess { days = it; DashboardCache.days = it } }
+            launch { runCatching { Repo.adminUsage() }.onSuccess { usage = it; DashboardCache.usage = it } }
+            if (me?.can("users.view") == true) launch { runCatching { Repo.adminUsers("", "people", limit = 6) }.onSuccess { newest = it; DashboardCache.newest = it } }
+        }
     }
     val d = data
     if (d == null) { Text(error ?: "Loading…", Modifier.padding(Space.lg), color = MaterialTheme.colorScheme.onSurfaceVariant); return }
@@ -133,6 +137,14 @@ fun AdminDashboard(onOpenTab: (String) -> Unit, onOpenProfile: (String) -> Unit 
             newest.forEach { u -> PersonRow(u, onOpenProfile) }
         }
     }
+}
+
+/** The Overview's last numbers, kept while the app is open (only staff with stats.view ever see this tab). */
+private object DashboardCache {
+    var data: JsonObject? = null
+    var days: List<AdminDay> = emptyList()
+    var usage: List<AdminDay> = emptyList()
+    var newest: List<AdminUser> = emptyList()
 }
 
 @Composable

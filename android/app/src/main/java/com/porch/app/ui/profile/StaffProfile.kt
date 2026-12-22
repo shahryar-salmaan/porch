@@ -61,6 +61,8 @@ fun StaffProfileSheet(p: Profile, onBadges: () -> Unit, onDone: () -> Unit) {
     var banning by remember { mutableStateOf(false) }
     var noticing by remember { mutableStateOf(false) }
     var reach by remember { mutableStateOf(p.reach) }
+    var investigating by remember { mutableStateOf(false) }
+    if (investigating) OwnerInvestigation(p, onClose = { investigating = false })
     val isAdmin = me.staffRole == "owner" || me.staffRole == "admin"
     LaunchedEffect(reload) {
         banned = if (me.can("users.view")) runCatching { Repo.profileIsBanned(p.id) }.getOrNull() else false
@@ -79,6 +81,11 @@ fun StaffProfileSheet(p: Profile, onBadges: () -> Unit, onDone: () -> Unit) {
             Text("Staff tools", style = MaterialTheme.typography.titleLarge.copy(fontWeight = FontWeight.Bold))
             Text("@${p.username} · everything here is logged", style = MaterialTheme.typography.bodySmall,
                 color = MaterialTheme.colorScheme.onSurfaceVariant)
+
+            if (me.staffRole == "owner") {
+                Spacer(Modifier.height(Space.md))
+                OutlinedButton(onClick = { investigating = true }, modifier = Modifier.fillMaxWidth()) { Text("Investigate: activity and chats (owner)") }
+            }
 
             if (isAdmin && linked.isNotEmpty()) {
                 Spacer(Modifier.height(Space.md))

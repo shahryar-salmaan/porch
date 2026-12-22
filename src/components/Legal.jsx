@@ -6,8 +6,8 @@ function RecoveryText({ name }) { const t = useT(); return <li>{t(name)}</li>; }
 // Terms of Service and Privacy Policy. Plain words on purpose.
 // When you change either one in a way that matters, bump TERMS_VERSION and
 // the date: new accounts record which version they agreed to.
-export const TERMS_VERSION = '2026-12-20';
-const UPDATED = '20 December 2026';
+export const TERMS_VERSION = '2026-12-22';
+const UPDATED = '22 December 2026';
 
 function Page({ title, signedIn, children }) {
   const t = useT();
@@ -63,9 +63,10 @@ export function Terms({ signedIn }) {
       <p>
         <strong>Messages and investigations.</strong> Your chats are private: other people, and {app}'s moderators and admins,
         cannot read them. Staff only see a message when someone in the chat reports it. In serious cases the owner of {app}
-        may read the chats of an account under investigation: for example, after reports of scams, threats, abuse, child
-        safety risks, or a legal request. Each time this happens it requires a written reason and is permanently recorded in
-        an internal audit log. It is never done out of curiosity or for advertising, and doing so without a valid reason is
+        may read the chats of an account under investigation, and see a summary of its activity (how many messages, posts
+        and comments it sends, who it messages most, and reports about it): for example, after reports of scams, threats,
+        abuse, child safety risks, or a legal request. Each time this happens it requires a written reason and a fresh
+        security code, and is permanently recorded in an internal audit log. Passwords are never visible to anyone, including {app}. It is never done out of curiosity or for advertising, and doing so without a valid reason is
         itself a breach of these terms.
       </p>
       <p>We may share information with the police or courts when Bangladeshi law requires it, or to protect someone from serious harm.</p>
@@ -125,6 +126,7 @@ export function Privacy({ signedIn }) {
         <li><strong>Mini apps (Notes, Tasks, Calendar, Wallet):</strong> what you write in them, kept on your phone and in our database so it works offline and on a new phone. Only you can see it; staff cannot read it. Prayer-time settings stay on your phone.</li>
         <li><strong>Games with friends:</strong> the board, moves and result of each game, seen only by the two players. Games against the phone stay on your phone.</li>
         <li><strong>Friendship streaks:</strong> for one-to-one chats, the days on which each of you sent a message (not what you wrote), to count days in a row. Only the two of you see it.</li>
+        <li><strong>Stickers and pinned chats:</strong> stickers you make are pictures in your public photos folder (anyone with the link can open one, like a profile photo); your sticker collection and the chats you pin are private to you.</li>
         <li><strong>Story highlights:</strong> stories you choose to keep on your profile after 24 hours. Each one is still shown only to the people it was first shared with, and you can remove it any time.</li>
         <li><strong>Muted words:</strong> words you choose to mute, so posts and comments with them are folded away for you. Only you can see the list.</li>
         <li><strong>Close friends list:</strong> the people you put on your Close friends list for stories. Only you can see the list; people on it can tell only because they see stories you share with Close friends.</li>

@@ -61,7 +61,7 @@ object Repo {
 
     /** Returns true when the account still needs its email confirmed. */
     /** Same as the website's TERMS_VERSION (src/components/Legal.jsx). */
-    const val TERMS_VERSION = "2026-12-20"
+    const val TERMS_VERSION = "2026-12-22"
 
     suspend fun signUp(email: String, password: String, username: String, displayName: String): Boolean {
         sb.auth.signUpWith(Email, redirectUrl = Backend.AUTH_REDIRECT) {
@@ -177,6 +177,24 @@ object Repo {
         return if (chatId == null) sb.storage.from(bucket).publicUrl(name) else "chat-media/$name"
     }
 
+    /** A sticker picture into photos/<profile>/stickers/ (update 069); returns its public address. */
+    suspend fun uploadSticker(profileId: String, webp: ByteArray): String {
+        val name = "$profileId/stickers/${System.currentTimeMillis()}-${(100000..999999).random()}.webp"
+        sb.storage.from("photos").upload(name, webp) { upsert = false; contentType = ContentType("image", "webp") }
+        return sb.storage.from("photos").publicUrl(name)
+    }
+
+    suspend fun myStickers(profileId: String): List<Sticker> =
+        db.from("my_stickers").select(Columns.raw("id, url")) {
+            filter { eq("profile_id", profileId) }
+            order("created_at", Order.DESCENDING)
+        }.decodeList()
+
+    suspend fun addSticker(profileId: String, url: String): Sticker =
+        db.from("my_stickers").insert(buildJsonObject { put("profile_id", profileId); put("url", url) }) { select(Columns.raw("id, url")) }.decodeSingle()
+
+    suspend fun removeSticker(id: Long) { db.from("my_stickers").delete { filter { eq("id", id) } } }
+
     /** "I'm here": keeps your status dot fresh while Porch is open (the database sets the time). */
     suspend fun savePresence(profile: Profile) {
         val state = if (profile.status in listOf("dnd", "playing", "invisible", "away")) profile.status else "online"
@@ -198,6 +216,11 @@ object Repo {
             }
             .associate { it.userId to it.state }
     }
+
+    /** When someone was last active, if their privacy setting lets you see it (null if not, or if they're invisible). */
+    suspend fun lastSeen(profileId: String): String? =
+        db.from("presence").select(Columns.raw("user_id, state, updated_at")) { filter { eq("user_id", profileId) } }
+            .decodeList<PresenceRow>().firstOrNull()?.takeIf { it.state != "invisible" }?.updatedAt
 
     /** The chats this profile is in, newest first, for the live connection to follow. */
     suspend fun myChatIds(profileId: String, max: Int): List<String> =
@@ -305,6 +328,35 @@ object Repo {
         else t.delete { filter { eq("owner_id", ownerId); eq("friend_id", friendId) } }
     }
 
+    // ------------------------------------------------------------ owner investigation (013, 067)
+    // Owner only, a reason every time, a recent two-step code; the database logs each look.
+
+    suspend fun ownerActivity(profile: String, reason: String): JsonObject =
+        db.rpc("owner_account_activity", buildJsonObject { put("p_profile", profile); put("p_reason", reason) }).decodeAs<JsonObject>()
+
+    suspend fun investigateChats(profile: String, reason: String): List<InvestigatedChat> =
+        rpcList("owner_investigate_chats", buildJsonObject { put("p_profile", profile); put("p_reason", reason) })
+
+    suspend fun investigateMessages(chat: String, reason: String, before: Long? = null): List<InvestigatedMessage> =
+        rpcList("owner_investigate_messages", buildJsonObject {
+            put("p_chat", chat); put("p_reason", reason); put("p_limit", 100)
+            if (before != null) put("p_before", before)
+        })
+
+    /** Two-step check for the owner tools: the id of a verified authenticator, or null if none is set up. */
+    suspend fun verifiedTotpFactor(): String? =
+        sb.auth.mfa.retrieveFactorsForCurrentUser().firstOrNull { it.factorType == "totp" && it.isVerified }?.id
+
+    /** Start setting up an authenticator app: the factor id, the secret to type in, and an otpauth:// link. */
+    suspend fun enrollTotp(): Triple<String, String, String> {
+        // a half-finished earlier setup would block a new one
+        runCatching { sb.auth.mfa.retrieveFactorsForCurrentUser().filter { it.factorType == "totp" && !it.isVerified }.forEach { sb.auth.mfa.unenroll(it.id) } }
+        val f = sb.auth.mfa.enroll(io.github.jan.supabase.auth.mfa.FactorType.TOTP, friendlyName = "Porch owner")
+        return Triple(f.id, f.data.secret, f.data.uri)
+    }
+
+    suspend fun verifyTotp(factorId: String, code: String) { sb.auth.mfa.createChallengeAndVerify(factorId, code) }
+
     // ------------------------------------------------------------ admin: dashboard and rules
 
     /** The numbers on the Admin dashboard (staff with stats.view). */
@@ -367,6 +419,16 @@ object Repo {
     suspend fun gameMove(id: String, cell: Int) { db.rpc("game_move", buildJsonObject { put("p_match", id); put("p_cell", cell) }) }
 
     suspend fun resignGame(id: String) { db.rpc("game_resign", buildJsonObject { put("p_match", id) }) }
+
+    /** Your pinned chats (update 068): chat id to when it was pinned. */
+    suspend fun pinnedChats(profileId: String): Map<String, String> =
+        db.from("pinned_chats").select(Columns.raw("chat_id, pinned_at")) { filter { eq("profile_id", profileId) } }
+            .decodeList<JsonObject>().associate { it["chat_id"]!!.jsonPrimitive.content to it["pinned_at"]!!.jsonPrimitive.content }
+
+    suspend fun pinChat(profileId: String, chatId: String, pin: Boolean) {
+        if (pin) db.from("pinned_chats").insert(buildJsonObject { put("profile_id", profileId); put("chat_id", chatId) })
+        else db.from("pinned_chats").delete { filter { eq("profile_id", profileId); eq("chat_id", chatId) } }
+    }
 
     /** Your live friendship streaks, by chat (database update 064): days in a row you both wrote. */
     suspend fun myStreaks(): Map<String, Streak> =

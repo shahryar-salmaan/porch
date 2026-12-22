@@ -1,5 +1,6 @@
 package com.porch.app.ui.chats
 
+import androidx.compose.material.icons.outlined.AddReaction
 import androidx.compose.foundation.border
 import androidx.compose.material.icons.filled.Add
 import androidx.compose.animation.core.Animatable
@@ -293,6 +294,10 @@ fun MessageBubble(
                         if (glyphs.size <= 8) Row(Modifier.clip(RoundedCornerShape(12.dp)).then(click).padding(2.dp)) {
                             glyphs.forEach { com.porch.app.ui.components.Emoji(it, each) }
                         } else Text(m.body.trim(), fontSize = 40.sp, lineHeight = 48.sp, modifier = Modifier.clip(RoundedCornerShape(12.dp)).then(click).padding(2.dp))
+                    } else if (hasPhoto && m.body.isBlank() && msg.audioUrl == null && msg.additionalImageUrls.isEmpty() && Stickers.isSticker(msg.imageUrl)) {
+                        // a sticker: no bubble, a fixed size
+                        coil3.compose.AsyncImage(msg.imageUrl, "Sticker", contentScale = androidx.compose.ui.layout.ContentScale.Fit,
+                            modifier = Modifier.size(140.dp).clip(RoundedCornerShape(12.dp)).then(click))
                     } else if (hasPhoto && m.body.isBlank() && msg.audioUrl == null) {
                         MessagePhotos(msg.photoUrls, 300.dp, Modifier.clip(shape),
                             onOpen = { viewing = it },
@@ -542,6 +547,22 @@ fun MessageSheet(
                 if (onPin != null) SheetAction(androidx.compose.material.icons.Icons.Outlined.PushPin, if (pinned) "Unpin message" else "Pin message") { close(onPin) }
                 if (m.body.isNotBlank()) SheetAction(androidx.compose.material.icons.Icons.Outlined.ContentCopy, "Copy text") { close(onCopy) }
                 if (onForward != null && m.canBeForwarded()) SheetAction(androidx.compose.material.icons.Icons.AutoMirrored.Filled.Send, "Forward") { close(onForward) }
+                // Add a photo or sticker to your stickers
+                if (m.imageUrl != null && m.additionalImageUrls.isEmpty()) {
+                    var adding by remember(m.id) { mutableStateOf(false) }
+                    val sticker = Stickers.isSticker(m.imageUrl)
+                    SheetAction(androidx.compose.material.icons.Icons.Outlined.AddReaction,
+                        if (adding) "Adding…" else if (sticker) "Save sticker" else "Make it a sticker", enabled = !adding) {
+                        val profileId = sheetProfileId ?: return@SheetAction
+                        adding = true
+                        scope.launch {
+                            com.porch.app.data.attempt { Stickers.saveFromChat(profileId, m.imageUrl!!) }
+                                .onSuccess { com.porch.app.data.AppState.toast("Added to your stickers"); close {} }
+                                .onFailure { com.porch.app.data.AppState.toast(stickerError(it)) }
+                            adding = false
+                        }
+                    }
+                }
                 // Save a photo straight from here (also in the photo viewer)
                 m.imageUrl?.let { ref ->
                     val context = androidx.compose.ui.platform.LocalContext.current

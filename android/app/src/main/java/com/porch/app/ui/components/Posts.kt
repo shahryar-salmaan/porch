@@ -253,6 +253,8 @@ fun MentionTextField(
     /** Pictures from the keyboard (GIFs, stickers) or pasted: the chat box takes them as a photo. */
     onImage: ((android.net.Uri) -> Unit)? = null,
     allowEveryone: Boolean = false,
+    /** People already on the phone (a chat's members): suggestions come from them at once, with no trip to the server. */
+    localPeople: List<MentionSuggestion>? = null,
 ) {
     var suggestions by remember { mutableStateOf<List<MentionSuggestion>>(emptyList()) }
     // the "@word" being typed right before the cursor
@@ -264,6 +266,13 @@ fun MentionTextField(
         val everyone = if (allowEveryone && "everyone".startsWith(query, ignoreCase = true)) {
             listOf(MentionSuggestion("chat-everyone", "everyone", "Everyone in this chat"))
         } else emptyList()
+        if (!localPeople.isNullOrEmpty()) {
+            val q = query.lowercase()
+            val starts = localPeople.filter { it.username.lowercase().startsWith(q) || it.displayName.lowercase().split(' ').any { w -> w.startsWith(q) } }
+            val contains = if (q.isEmpty()) emptyList() else localPeople.filter { it !in starts && (q in it.username.lowercase() || q in it.displayName.lowercase()) }
+            suggestions = everyone + (starts + contains).take(8)
+            return@LaunchedEffect
+        }
         suggestions = everyone
         delay(250)
         val people = attempt { Repo.mentionSuggestions(query, chatId) }.getOrDefault(emptyList())

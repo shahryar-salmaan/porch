@@ -1,4 +1,4 @@
-import { useCallback, useEffect, useMemo, useState } from 'react';
+import { useCallback, useEffect, useMemo, useRef, useState } from 'react';
 import { supabase } from '../supabase.js';
 import { useApp } from '../lib/live.js';
 import { useT } from '../lib/i18n.jsx';
@@ -358,12 +358,16 @@ function PersonPanel({ id, onClose }) {
   const [d, setD] = useState(null);
   const [posts, setPosts] = useState([]);
   const [linked, setLinked] = useState(null);
+  // Only a different person loads again (or an action that calls load): the parent's onClose is
+  // a new function on each of its renders, so it is read through a ref, not a dependency.
+  const closeRef = useRef(onClose);
+  closeRef.current = onClose;
   const load = useCallback(async () => {
     const r = await rpc('admin_user_detail', { p_profile: id }, t('needUpdate010'));
-    if (!r.ok) return onClose();
+    if (!r.ok) return closeRef.current();
     setD(r.data);
     if (can('content.remove')) supabase.rpc('admin_posts', { p_query: '', p_author: id, p_limit: 10, p_offset: 0 }).then(({ data }) => setPosts(data || []));
-  }, [id, can, onClose, t]);
+  }, [id, can, t]);
   useEffect(() => { load(); }, [load]);
   useEffect(() => {
     const esc = (e) => e.key === 'Escape' && onClose();

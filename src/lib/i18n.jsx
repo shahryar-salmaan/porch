@@ -1,4 +1,4 @@
-import { useSyncExternalStore } from 'react';
+import { useMemo, useSyncExternalStore } from 'react';
 
 // All words shown in the app, in English and Bangla.
 // To add or fix a translation, change it here only.
@@ -1345,12 +1345,16 @@ export function formatDate(iso, lang = current) {
 // In a component: const t = useT(); t('signIn'); t('joined', { date }); t.num(5); t.lang
 export function useT() {
   const lang = useSyncExternalStore(subscribe, getLang, getLang);
-  const t = (key, vars) => translate(key, vars, lang);
-  t.lang = lang;
-  t.num = (n) => num(n, lang);
-  t.ago = (iso) => timeAgo(iso, lang);
-  t.date = (iso) => formatDate(iso, lang);
-  return t;
+  // The same function until the language changes. A new one on every render made pages that
+  // load with useCallback(..., [t]) load again after every load, without end (Admin, Dec 2026).
+  return useMemo(() => {
+    const t = (key, vars) => translate(key, vars, lang);
+    t.lang = lang;
+    t.num = (n) => num(n, lang);
+    t.ago = (iso) => timeAgo(iso, lang);
+    t.date = (iso) => formatDate(iso, lang);
+    return t;
+  }, [lang]);
 }
 
 export function LangSwitch({ className = 'btn small ghost' }) {

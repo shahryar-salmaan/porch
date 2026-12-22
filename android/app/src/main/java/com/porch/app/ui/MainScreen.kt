@@ -216,6 +216,11 @@ fun MainScreen() {
     val requests by AppState.incomingRequests.collectAsState()
     val unreadNotes by AppState.unreadNotifications.collectAsState()
     val link by PendingLink.uri.collectAsState()
+    // Tasks, events and notes are opened once you're signed in, so their reminders are set even if you never open those apps.
+    val meId = AppState.me?.id
+    LaunchedEffect(meId) {
+        if (meId != null) { com.porch.app.data.MiniApps.tasks.open(meId); com.porch.app.data.MiniApps.events.open(meId); com.porch.app.data.MiniApps.notes.open(meId) }
+    }
     val scope = rememberCoroutineScope()
     var update by remember { mutableStateOf<UpdateInfo?>(null) }
     // a version you closed with "Later" isn't offered again until the app restarts

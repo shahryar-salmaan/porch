@@ -899,6 +899,7 @@ select.audience { appearance: none; -webkit-appearance: none; font: inherit; fon
 .bubble.photo-only .msg-img { margin: 0; border-radius: inherit; }
 /* Keep standalone photos anchored to the sender's side, not the column center. */
 .msg-row:not(.mine) .bubble.photo-only { align-self: flex-start; max-width: 100%; }
+.bubble.sticker-only .msg-img { width: 140px; height: 140px; object-fit: contain; background: transparent; }
 .msg-row.mine .bubble.photo-only { align-self: flex-end; max-width: 100%; }
 .msg-row:not(.mine) .bubble > .msg-img { margin-inline: 0 auto; }
 .msg-row.mine .bubble > .msg-img { margin-inline: auto 0; }
