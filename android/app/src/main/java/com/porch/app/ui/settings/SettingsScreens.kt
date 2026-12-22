@@ -275,7 +275,7 @@ private fun AccountSection() {
         note?.let { Text(it) }
     }
     SectionTitle("Your data")
-    Note("Download everything your profiles posted, liked, commented and sent, as one file.")
+    Note("Download everything your profiles posted, sent, saved and reacted to, with your follows, stories and settings, as one file.")
     var exporting by remember { mutableStateOf(false) }
     val saveFile = androidx.activity.compose.rememberLauncherForActivityResult(
         androidx.activity.result.contract.ActivityResultContracts.CreateDocument("application/json")
@@ -288,7 +288,11 @@ private fun AccountSection() {
                 kotlinx.coroutines.withContext(kotlinx.coroutines.Dispatchers.IO) {
                     context.contentResolver.openOutputStream(uri)?.use { it.write(text.toByteArray()) } ?: error("no file")
                 }
-            }.onSuccess { AppState.toast("Your data is saved") }.onFailure { AppState.toast("Couldn't save your data. Please try again.") }
+            }.onSuccess { AppState.toast("Your data is saved") }.onFailure {
+                // don't leave an empty or half-written file behind
+                runCatching { android.provider.DocumentsContract.deleteDocument(context.contentResolver, uri) }
+                AppState.toast("Couldn't save your data. Please try again.")
+            }
             exporting = false
         }
     }

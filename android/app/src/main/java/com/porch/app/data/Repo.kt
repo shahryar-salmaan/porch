@@ -646,28 +646,66 @@ object Repo {
     }
 
     /** Everything your profiles posted, liked, commented and sent, as JSON (same file as the website's Download my data). */
-    suspend fun exportMyData(accountId: String, email: String, profileIds: List<String>): String = coroutineScope {
-        suspend fun rows(table: String, column: String?, cols: String = "*") =
-            db.from(table).select(Columns.raw(cols)) { if (column != null) filter { isIn(column, profileIds) } }.decodeList<JsonObject>()
-        val profiles = async { rows("profiles", "id") }
-        val posts = async { rows("posts", "author_id") }
-        val comments = async { rows("comments", "author_id") }
-        val likes = async { rows("likes", "user_id") }
-        val reposts = async { rows("reposts", "profile_id") }
-        val messages = async { rows("messages", "sender_id", "id, chat_id, sender_id, body, image_url, created_at") }
-        val friendships = async { rows("friendships", null) }
+    /** The lists in "Download your data": name, table, owner column, order column, columns. Same as the website. */
+    private val exportLists = listOf(
+        listOf("posts", "posts", "author_id", "id", "*"),
+        listOf("comments", "comments", "author_id", "id", "*"),
+        listOf("reactions_on_posts", "likes", "user_id", "post_id", "*"),
+        listOf("reactions_on_comments", "comment_reactions", "profile_id", "comment_id", "*"),
+        listOf("reactions_on_messages", "message_reactions", "profile_id", "message_id", "*"),
+        listOf("reposts", "reposts", "profile_id", "post_id", "*"),
+        listOf("saved_posts", "post_bookmarks", "profile_id", "id", "*"),
+        listOf("messages_sent", "messages", "sender_id", "id", "id, chat_id, sender_id, body, image_url, audio_url, reply_to, created_at, edited_at, deleted_at"),
+        listOf("following", "follows", "follower", "id", "*"),
+        listOf("followers", "follows", "followee", "id", "*"),
+        listOf("stories", "stories", "profile_id", "id", "*"),
+        listOf("notes", "notes", "profile_id", "id", "*"),
+        listOf("about", "profile_details", "profile_id", "profile_id", "*"),
+        listOf("tagged_in", "post_tags", "profile_id", "post_id", "*"),
+        listOf("poll_votes", "poll_votes", "profile_id", "post_id", "*"),
+        listOf("close_friends", "close_friends", "owner_id", "friend_id", "*"),
+        listOf("muted_words", "muted_words", "owner_id", "word", "*"),
+    )
+
+    /**
+     * Every row, page by page: the database sends at most 1000 rows per request, so reading a
+     * list in one go silently cut long ones (messages above all) short.
+     */
+    private suspend fun allRows(table: String, cols: String, order: String, owner: String?, ids: List<String>): List<JsonObject> {
+        val out = mutableListOf<JsonObject>()
+        var from = 0L
+        while (from < 200_000) {
+            val page = db.from(table).select(Columns.raw(cols)) {
+                if (owner != null) filter { isIn(owner, ids) }
+                order(order, Order.ASCENDING)
+                if (owner != null) order(owner, Order.ASCENDING)
+                range(from, from + 999)
+            }.decodeList<JsonObject>()
+            out += page
+            if (page.size < 1000) break
+            from += 1000
+        }
+        return out
+    }
+
+    /** Everything your profiles made, as one JSON file. If a list fails, the whole export fails (no half files). */
+    suspend fun exportMyData(accountId: String, email: String, profileIds: List<String>): String {
         val data = buildJsonObject {
             put("exported_at", java.time.Instant.now().toString())
             put("account", buildJsonObject { put("id", accountId); put("email", email) })
-            put("profiles", JsonArray(profiles.await()))
-            put("posts", JsonArray(posts.await()))
-            put("comments", JsonArray(comments.await()))
-            put("likes", JsonArray(likes.await()))
-            put("reposts", JsonArray(reposts.await()))
-            put("messages_sent", JsonArray(messages.await()))
-            put("friendships", JsonArray(friendships.await()))
+            put("profiles", JsonArray(allRows("profiles", "*", "id", "id", profileIds)))
+            for ((name, table, owner, order, cols) in exportLists) {
+                try {
+                    put(name, JsonArray(allRows(table, cols, order, owner, profileIds)))
+                } catch (e: Exception) {
+                    // a list from a newer database update that isn't there yet
+                    val m = e.message.orEmpty()
+                    if ("42P01" in m || "PGRST205" in m || "does not exist" in m || "schema cache" in m) put(name, "not available yet") else throw e
+                }
+            }
+            put("friendships", JsonArray(allRows("friendships", "*", "id", null, profileIds)))
         }
-        kotlinx.serialization.json.Json { prettyPrint = true }.encodeToString(JsonObject.serializer(), data)
+        return kotlinx.serialization.json.Json { prettyPrint = true }.encodeToString(JsonObject.serializer(), data)
     }
 
     suspend fun deleteComment(id: Long) {
