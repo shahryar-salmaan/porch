@@ -120,7 +120,7 @@ function SignedIn({ accountId }) {
   const [loadError, setLoadError] = useState(null);
   const [rel, setRel] = useState({ friends: new Set(), incoming: [], outgoing: new Set() });
   const [unread, setUnread] = useState(0);
-  const { version, chatVersion, feedVersion } = useLiveVersion(true);
+  const { version, chatVersion, feedVersion } = useLiveVersion(activeId);
   const [chatUnread, setChatUnread] = useState(0);
   const [banned, setBanned] = useState(false);
   const route = useHashRoute();

@@ -22,7 +22,6 @@ import kotlinx.coroutines.flow.StateFlow
 import kotlinx.coroutines.flow.asStateFlow
 import kotlinx.coroutines.delay
 import kotlinx.coroutines.flow.conflate
-import kotlinx.coroutines.flow.debounce
 import kotlinx.coroutines.flow.launchIn
 import kotlinx.coroutines.flow.merge
 import kotlinx.coroutines.flow.onEach
@@ -318,63 +317,111 @@ object AppState {
     }
 
     /**
-     * One live connection for the whole app. The database only sends changes
-     * this person is allowed to see (row level security).
+     * One live connection for the whole app, following only this profile's own
+     * notifications, friendships and chats. (It used to hear about every post,
+     * like and comment on Porch: the database then checked each change once per
+     * open app and every app reloaded, which took the server down when many
+     * people were online.) New posts are found with one small request a minute.
      */
     @OptIn(FlowPreview::class)
     private fun startLive(profileId: String) {
         stopLive()
-        val channel = Backend.client.channel("porch-app-${System.currentTimeMillis()}")
-        liveChannel = channel
         val generalCounters = PendingCounterRefresh()
         val chatCounters = PendingCounterRefresh()
         val pendingHomeFeedRefresh = AtomicBoolean(false)
-        val feedChanges = merge(
-            channel.postgresChangeFlow<PostgresAction>(schema = "public") { table = "friendships" }
-                .onEach { generalCounters.add(CounterRefresh.FRIENDS) },
-            channel.postgresChangeFlow<PostgresAction>(schema = "public") { table = "posts" },
-            channel.postgresChangeFlow<PostgresAction>(schema = "public") { table = "likes" },
-            channel.postgresChangeFlow<PostgresAction>(schema = "public") { table = "comments" },
-        ).onEach { pendingHomeFeedRefresh.set(true) }
-        val general = merge(
-            channel.postgresChangeFlow<PostgresAction>(schema = "public") { table = "notifications" }
-                .onEach {
-                    generalCounters.add(CounterRefresh.NOTIFICATIONS)
-                    // Metadata-only updates (including our own mark-read) need no full list reload.
-                    if (it is PostgresAction.Insert || it is PostgresAction.Delete) _notificationVersion.value++
-                },
-            feedChanges,
-        )
         val historyChanges = PendingChatHistoryChange()
-        val chats = merge(
-            channel.postgresChangeFlow<PostgresAction>(schema = "public") { table = "messages" }
-                .onEach {
-                    historyChanges.record()
-                    chatCounters.add(CounterRefresh.CHATS)
-                },
-            channel.postgresChangeFlow<PostgresAction>(schema = "public") { table = "chat_members" }
-                .onEach { chatCounters.add(CounterRefresh.CHATS) },
-            channel.postgresChangeFlow<PostgresAction>(schema = "public") { table = "message_reactions" },
-        )
+        // Joining or leaving a chat: connect again, following the new list of chats.
+        val reconnect = Channel<Unit>(Channel.CONFLATED)
         liveJob = scope.launch {
-            // Act on the first change straight away, then at most twice a second. (Waiting for a
-            // quiet moment instead could hold a new message back while a chat stays busy.)
-            general.conflate().onEach {
-                // A notification alone must not reload Home or swallow a coalesced feed change.
-                bumpGeneral(refreshHomeFeed = pendingHomeFeedRefresh.getAndSet(false))
-                enqueueCounters(generalCounters.take())
-                delay(500)
-            }.launchIn(this)
-            channel.postgresChangeFlow<PostgresAction.Insert>(schema = "public") { table = "posts" }
-                .debounce(1500).onEach { insert -> insert.record["id"]?.toString()?.toLongOrNull()?.let { newPosts.value = it } }.launchIn(this)
-            chats.conflate().onEach {
-                // Keep the message signal even when the conflated event was a read receipt or reaction.
-                if (historyChanges.consume()) _chatHistoryVersion.value++
-                bumpChats()
-                enqueueCounters(chatCounters.take())
-                delay(250)
-            }.launchIn(this)
-            runCatching { channel.subscribe() }.onFailure { Log.w("Porch", "live updates unavailable", it) }
+            var followed: String? = null
+            var connection: Job? = null
+            while (true) {
+                val chatIds = runCatching { Repo.myChatIds(profileId, LiveFilters.CHAT_LIMIT) }.getOrNull()
+                val chats = LiveFilters.inList("chat_id", chatIds.orEmpty())
+                if (chatIds != null || followed == null) {
+                    if (chats != followed || liveChannel == null) {
+                        followed = chats
+                        connection?.cancel()
+                        liveChannel?.let { old -> runCatching { Backend.client.realtime.removeChannel(old) } }
+                        val channel = Backend.client.channel("porch-app-${System.currentTimeMillis()}")
+                        liveChannel = channel
+                        val general = merge(
+                            channel.postgresChangeFlow<PostgresAction>(schema = "public") {
+                                table = "notifications"; filter = "user_id=eq.$profileId"
+                            }.onEach {
+                                generalCounters.add(CounterRefresh.NOTIFICATIONS)
+                                // Metadata-only updates (including our own mark-read) need no full list reload.
+                                if (it is PostgresAction.Insert || it is PostgresAction.Delete) _notificationVersion.value++
+                            },
+                            channel.postgresChangeFlow<PostgresAction>(schema = "public") {
+                                table = "friendships"; filter = "requester=eq.$profileId"
+                            }.onEach { generalCounters.add(CounterRefresh.FRIENDS); pendingHomeFeedRefresh.set(true) },
+                            channel.postgresChangeFlow<PostgresAction>(schema = "public") {
+                                table = "friendships"; filter = "addressee=eq.$profileId"
+                            }.onEach { generalCounters.add(CounterRefresh.FRIENDS); pendingHomeFeedRefresh.set(true) },
+                        )
+                        val mine = channel.postgresChangeFlow<PostgresAction>(schema = "public") {
+                            table = "chat_members"; filter = "profile_id=eq.$profileId"
+                        }.onEach {
+                            chatCounters.add(CounterRefresh.CHATS)
+                            // Joined or left a chat (not just read markers or settings): follow the new list.
+                            if (it !is PostgresAction.Update) reconnect.trySend(Unit)
+                        }
+                        val chatFlows = if (chats == null) listOf(mine) else listOf(
+                            mine,
+                            channel.postgresChangeFlow<PostgresAction>(schema = "public") { table = "messages"; filter = chats }
+                                .onEach {
+                                    historyChanges.record()
+                                    chatCounters.add(CounterRefresh.CHATS)
+                                },
+                            // Others reading your messages, and reactions, in your chats only.
+                            channel.postgresChangeFlow<PostgresAction>(schema = "public") { table = "chat_members"; filter = chats }
+                                .onEach { chatCounters.add(CounterRefresh.CHATS) },
+                            channel.postgresChangeFlow<PostgresAction>(schema = "public") { table = "message_reactions"; filter = chats },
+                            channel.postgresChangeFlow<PostgresAction>(schema = "public") {
+                                table = "chats"; filter = LiveFilters.inList("id", chatIds.orEmpty())
+                            }.onEach { chatCounters.add(CounterRefresh.CHATS) },
+                        )
+                        // Act on the first change straight away, then at most twice a second. (Waiting for a
+                        // quiet moment instead could hold a new message back while a chat stays busy.)
+                        connection = launch {
+                            general.conflate().onEach {
+                                // A notification alone must not reload Home or swallow a coalesced feed change.
+                                bumpGeneral(refreshHomeFeed = pendingHomeFeedRefresh.getAndSet(false))
+                                enqueueCounters(generalCounters.take())
+                                delay(500)
+                            }.launchIn(this)
+                            merge(*chatFlows.toTypedArray()).conflate().onEach {
+                                // Keep the message signal even when the conflated event was a read receipt or reaction.
+                                if (historyChanges.consume()) _chatHistoryVersion.value++
+                                bumpChats()
+                                enqueueCounters(chatCounters.take())
+                                delay(250)
+                            }.launchIn(this)
+                        }
+                        runCatching { channel.subscribe() }.onFailure { Log.w("Porch", "live updates unavailable", it) }
+                    }
+                }
+                reconnect.receive()
+                delay(1_000) // let a burst of membership changes settle
+                while (reconnect.tryReceive().isSuccess) Unit
+            }
+        }
+        // New posts: one small request a minute while Porch is on screen.
+        newPostJob = scope.launch {
+            var newest = Long.MIN_VALUE
+            while (true) {
+                if (com.porch.app.notify.ChatHeads.appVisible) {
+                    runCatching { Repo.latestPostId() }.getOrNull()?.let { id ->
+                        if (newest != Long.MIN_VALUE && id > newest) {
+                            newPosts.value = id
+                            _homeFeedVersion.value++
+                        }
+                        newest = id
+                    }
+                }
+                delay(LiveFilters.NEW_POST_CHECK_MS)
+            }
         }
         // Who's around: its own job, so a hiccup in live updates (weak internet) can't stop it.
         // While Porch is on screen: tell friends you're around and see who else is, every
@@ -405,9 +452,13 @@ object AppState {
     /** Look again at who's active now (opening Chats), within a second. */
     fun checkActive() { refreshActive = true }
 
+    private var newPostJob: Job? = null
+
     private fun stopLive() {
         presenceJob?.cancel()
         presenceJob = null
+        newPostJob?.cancel()
+        newPostJob = null
         activeNow.value = emptyMap()
         liveJob?.cancel()
         liveJob = null

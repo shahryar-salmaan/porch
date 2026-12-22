@@ -4,6 +4,7 @@
 import { useEffect } from 'react';
 import { supabase } from '../supabase.js';
 import { translate } from './i18n.jsx';
+import { onLiveMessage } from './live.js';
 
 const KEY = 'porch-browser-notify';
 export const browserNotifySupported = () => typeof window !== 'undefined' && 'Notification' in window;
@@ -49,25 +50,29 @@ export function useBrowserNotifications(me) {
     const onMessage = (e) => e.data?.type === 'open' && (window.location.hash = e.data.link);
     navigator.serviceWorker?.addEventListener('message', onMessage);
 
+    // New messages come from the app's one live connection (src/lib/live.js),
+    // which follows only your own chats.
+    const stopMessages = onLiveMessage(async ({ eventType, new: m }) => {
+      if (eventType !== 'INSERT') return;
+      if (!browserNotifyOn() || !m || m.sender_id === myId || m.deleted_at) return;
+      const link = `#/c/${m.chat_id}`;
+      if (!document.hidden && window.location.hash === link) return; // you're looking at it
+      const [{ data: mine }, { data: sender }, { data: chat }] = await Promise.all([
+        supabase.from('chat_members').select('*').match({ chat_id: m.chat_id, profile_id: myId }).maybeSingle(),
+        supabase.from('profiles').select('display_name, avatar_url').eq('id', m.sender_id).maybeSingle(),
+        supabase.from('chats').select('kind, name').eq('id', m.chat_id).maybeSingle(),
+      ]);
+      if (!mine) return; // a message for another of your profiles
+      const mu = mine.muted_until;
+      if (mu && (mu === 'infinity' || new Date(mu) > new Date())) return;
+      const who = sender?.display_name || 'Porch';
+      const text = m.body || (m.audio_url ? translate('voiceMessage') : m.image_url ? translate('photo') : '');
+      const title = chat?.kind === 'group' ? chat.name : who;
+      show(title, chat?.kind === 'group' && m.kind !== 'system' ? `${who}: ${text}` : text, link, sender?.avatar_url, `chat-${m.chat_id}`);
+    });
+
     const channel = supabase
       .channel(`browser-notify-${Math.random().toString(36).slice(2)}`)
-      .on('postgres_changes', { event: 'INSERT', schema: 'public', table: 'messages' }, async ({ new: m }) => {
-        if (!browserNotifyOn() || !m || m.sender_id === myId || m.deleted_at) return;
-        const link = `#/c/${m.chat_id}`;
-        if (!document.hidden && window.location.hash === link) return; // you're looking at it
-        const [{ data: mine }, { data: sender }, { data: chat }] = await Promise.all([
-          supabase.from('chat_members').select('*').match({ chat_id: m.chat_id, profile_id: myId }).maybeSingle(),
-          supabase.from('profiles').select('display_name, avatar_url').eq('id', m.sender_id).maybeSingle(),
-          supabase.from('chats').select('kind, name').eq('id', m.chat_id).maybeSingle(),
-        ]);
-        if (!mine) return; // a message for another of your profiles
-        const mu = mine.muted_until;
-        if (mu && (mu === 'infinity' || new Date(mu) > new Date())) return;
-        const who = sender?.display_name || 'Porch';
-        const text = m.body || (m.audio_url ? translate('voiceMessage') : m.image_url ? translate('photo') : '');
-        const title = chat?.kind === 'group' ? chat.name : who;
-        show(title, chat?.kind === 'group' && m.kind !== 'system' ? `${who}: ${text}` : text, link, sender?.avatar_url, `chat-${m.chat_id}`);
-      })
       .on('postgres_changes', { event: 'INSERT', schema: 'public', table: 'notifications', filter: `user_id=eq.${myId}` }, async ({ new: n }) => {
         if (!browserNotifyOn() || !n || !document.hidden) return;
         const { data: actor } = n.actor_id
@@ -80,6 +85,7 @@ export function useBrowserNotifications(me) {
       .subscribe();
     return () => {
       navigator.serviceWorker?.removeEventListener('message', onMessage);
+      stopMessages();
       supabase.removeChannel(channel);
     };
   }, [myId]);

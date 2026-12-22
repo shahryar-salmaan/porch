@@ -188,13 +188,31 @@ object Repo {
     /** Who is around right now, among the people the database lets you see (like the website: fresh within 70 s). */
     suspend fun activeNow(): Map<String, String> {
         val now = java.time.Instant.now()
-        return db.from("presence").select(Columns.raw("user_id, state, updated_at")).decodeList<PresenceRow>()
+        // Only people seen in the last few minutes: everyone else is offline anyway.
+        val since = now.minusSeconds(300).toString()
+        return db.from("presence").select(Columns.raw("user_id, state, updated_at")) { filter { gte("updated_at", since) } }
+            .decodeList<PresenceRow>()
             .filter { r ->
                 val t = runCatching { java.time.OffsetDateTime.parse(r.updatedAt).toInstant() }.getOrNull()
                 t != null && java.time.Duration.between(t, now).seconds < 70 && r.state != "invisible"
             }
             .associate { it.userId to it.state }
     }
+
+    /** The chats this profile is in, newest first, for the live connection to follow. */
+    suspend fun myChatIds(profileId: String, max: Int): List<String> =
+        db.from("chat_members").select(Columns.raw("chat_id")) {
+            filter { eq("profile_id", profileId) }
+            order("id", Order.DESCENDING)
+            limit(max.toLong())
+        }.decodeList<JsonObject>().mapNotNull { it["chat_id"]?.jsonPrimitive?.contentOrNull }
+
+    /** The newest post this person may see (one small request, to notice new posts). */
+    suspend fun latestPostId(): Long? =
+        db.from("posts").select(Columns.raw("id")) {
+            order("id", Order.DESCENDING)
+            limit(1)
+        }.decodeList<JsonObject>().firstOrNull()?.get("id")?.jsonPrimitive?.longOrNull
 
     // ------------------------------------------------------------ posts
 
