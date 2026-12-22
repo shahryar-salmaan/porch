@@ -25,7 +25,6 @@ function BadgeDisplay({ id, visible, reload }) {
   const t = useT();
   const [open, setOpen] = useState(false);
   const [earned, setEarned] = useState(null);
-  const [locked, setLocked] = useState([]);
   const [shown, setShown] = useState(visible);
   const [busy, setBusy] = useState(() => new Set());
   useEffect(() => setShown(visible), [visible]);
@@ -36,7 +35,6 @@ function BadgeDisplay({ id, visible, reload }) {
     if (error) return showError(error);
     const keys = new Set(data || []);
     setEarned([...keys].map(key => catalog[key]).filter(Boolean));
-    setLocked(Object.values(catalog).filter(b => b.automatic && !keys.has(b.key)));
   }
   async function toggle(key, show) {
     if (busy.has(key)) return;
@@ -49,6 +47,9 @@ function BadgeDisplay({ id, visible, reload }) {
     else await reload();
     setBusy(b => { const n = new Set(b); n.delete(key); return n; });
   }
+  // All hidden, or none at all? Only someone who has a badge gets the button.
+  useEffect(() => { if (!visible.length) load(); }, [id]); // eslint-disable-line react-hooks/exhaustive-deps
+  if (!open && !visible.length && !earned?.length) return null;
   const allOn = earned?.length && earned.every(b => shown.includes(b.key));
   return (
     <>
@@ -63,7 +64,7 @@ function BadgeDisplay({ id, visible, reload }) {
             {earned === null && <p className="muted">{t('loading')}</p>}
             {earned?.length === 0 && <p className="small muted">{t('noEarnedBadges')}</p>}
             {earned?.length > 0 && (
-              <div className="row between"><h4>{t('badgesEarned', { n: earned.length })}</h4>
+              <div className="row end">
                 <button type="button" className="link-btn small" onClick={() => earned.forEach(b => toggle(b.key, !allOn))}>{allOn ? t('hideAll') : t('showAll')}</button>
               </div>
             )}
@@ -73,18 +74,10 @@ function BadgeDisplay({ id, visible, reload }) {
                 <span className="grow">
                   <strong>{b.name}</strong>
                   {b.description && <span className="small muted block">{b.description}</span>}
-                  <span className="small muted block">{b.automatic ? t('badgeAuto') : t('badgeGiven')}</span>
                 </span>
                 <input type="checkbox" className="switch" checked={shown.includes(b.key)} disabled={busy.has(b.key)}
                   onChange={e => toggle(b.key, e.target.checked)} />
               </label>
-            ))}
-            {locked.length > 0 && <h4>{t('badgesToEarn', { n: locked.length })}</h4>}
-            {locked.map(b => (
-              <div key={b.key} className="badge-card locked">
-                <span className="badge-orb"><Icon name="lock" size={20} /></span>
-                <span className="grow"><strong>{b.name}</strong>{b.description && <span className="small muted block">{b.description}</span>}</span>
-              </div>
             ))}
             <div className="row end"><button className="btn primary" onClick={() => setOpen(false)}>{t('done')}</button></div>
           </div>

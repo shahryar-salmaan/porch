@@ -7,7 +7,6 @@ import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.shape.CircleShape
 import androidx.compose.material.icons.Icons
-import androidx.compose.material.icons.outlined.Lock
 import androidx.compose.material.icons.outlined.AutoAwesome
 import androidx.compose.material.icons.outlined.Bolt
 import androidx.compose.material.icons.outlined.Code
@@ -105,12 +104,11 @@ fun BadgeIcons(profileId: String?, size: Int = 15) {
     }
 }
 
-/** A badge in the "Your badges" list: its icon in a quiet circle ([locked]: a padlock, not earned yet). */
+/** A badge in the "Your badges" list: its icon in a quiet circle. */
 @Composable
-fun BadgeMark(icon: String, locked: Boolean = false) {
+fun BadgeMark(icon: String) {
     Box(Modifier.size(44.dp).clip(CircleShape).background(MaterialTheme.colorScheme.surfaceContainerHighest), contentAlignment = Alignment.Center) {
-        Icon(if (locked) Icons.Outlined.Lock else badgeIcon(icon), null, Modifier.size(22.dp),
-            tint = if (locked) MaterialTheme.colorScheme.onSurfaceVariant else MaterialTheme.colorScheme.onSurface)
+        Icon(badgeIcon(icon), null, Modifier.size(22.dp), tint = MaterialTheme.colorScheme.onSurface)
     }
 }
 
