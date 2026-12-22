@@ -28,9 +28,10 @@ object Errors {
             append(t.message ?: "")
             if (t is RestException) { append(' '); append(t.error); append(' '); append(t.description ?: "") }
         }.lowercase()
-        if (raw.contains("one new porch account is allowed per network address every 24 hours")) {
-            return "A Porch account was already created from this IP address. " +
-                "Wait until 24 hours have passed since that signup, or sign in to your existing account."
+        if (raw.contains("too many new porch accounts from this network") ||
+            raw.contains("one new porch account is allowed per network address every 24 hours")) {
+            return "Several Porch accounts were just created from this internet connection. " +
+                "Please try again in an hour, or sign in if you already have an account."
         }
         val code = (t as? PostgrestRestException)?.code
 
