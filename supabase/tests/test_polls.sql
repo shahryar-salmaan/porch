@@ -21,7 +21,7 @@ select test.ok((public.vote_poll(:poll_post, 0)->'counts') = '[1, 0]'::jsonb, 'c
 select test.ok(public.poll_view(:secret_post) is null, 'a poll on a post you cannot see stays hidden');
 select test.expect_error(format('select public.vote_poll(%s, 0)', :secret_post), 'Post not found');
 select test.expect_error(format('select public.vote_poll(%s, 5)', :poll_post), 'Not a choice');
-select test.ok((select count(*) from public.poll_votes) = 0, 'votes cannot be read directly');
+select test.ok((select count(*) from public.poll_votes) = 1 and not exists (select 1 from public.poll_votes where profile_id <> public.me()), 'you can read only your own vote');
 
 select set_config('request.jwt.claim.sub', :'alice', false);
 select public.vote_poll(:poll_post, 1);

@@ -893,6 +893,7 @@ const en = {
   adm_removeAll: 'Remove all their content',
   adm_removeAllPrompt: 'Remove everything {name} has posted, from all their profiles: posts, comments, stories, notes, follows, pending friend requests, and their chat messages (hidden for everyone, nobody reads them). This cannot be undone. Write the reason (only staff see it):',
   adm_removedAll: 'Removed {posts} posts, {comments} comments and {messages} messages.',
+  preparingData: 'Preparing your file…',
   mutedWords: 'Muted words',
   mutedWordsHelp: 'Posts and comments with these words are folded away for you. Nobody else is affected, and nobody can see your list.',
   mutedWordPlaceholder: 'A word or phrase',

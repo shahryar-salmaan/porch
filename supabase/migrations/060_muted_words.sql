@@ -24,3 +24,10 @@ create policy "remove muted words" on public.muted_words for delete to authentic
   using (public.owns(owner_id));
 revoke update on public.muted_words from anon, authenticated;
 grant select, insert, delete on public.muted_words to authenticated;
+
+-- Also: you may read your own poll votes, so "Download your data" can include them.
+-- (Other people's votes stay private: they only ever see totals.)
+drop policy if exists "see your own votes" on public.poll_votes;
+create policy "see your own votes" on public.poll_votes for select to authenticated
+  using (public.owns(profile_id));
+grant select on public.poll_votes to authenticated;
