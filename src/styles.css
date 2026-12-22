@@ -1667,3 +1667,10 @@ button.story-thumb { cursor: pointer; font: inherit; font-weight: 700; font-size
 .note-pic-pair { position: relative; width: 52px; height: 52px; }
 .note-pic-pair > .avatar, .note-pic-pair > img { position: absolute; left: 0; bottom: 0; box-shadow: 0 0 0 2px var(--card); border-radius: 50%; }
 .note-pic-back { position: absolute; right: 0; top: 0; }
+
+/* photos sent in a chat (chat info) */
+.chat-photos h4 { margin: 8px 0 6px; }
+.chat-photos-grid { display: grid; grid-template-columns: repeat(3, 1fr); gap: 4px; }
+.chat-photo-tile { position: relative; aspect-ratio: 1; border: 0; padding: 0; border-radius: 6px; overflow: hidden; background: var(--bg); cursor: pointer; }
+.chat-photo-tile img { width: 100%; height: 100%; object-fit: cover; display: block; }
+.chat-photo-tile .pill { position: absolute; top: 4px; right: 4px; background: rgba(0,0,0,.55); color: #fff; }

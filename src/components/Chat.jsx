@@ -837,7 +837,7 @@ export function ChatView({ chatId }) {
       </div>
 
       {searching && <ChatSearch chatId={chatId} clearedId={mine?.cleared_id || 0} members={memberById} onPick={jumpTo} onClose={() => setSearching(false)} />}
-      {showInfo && <ChatInfo chat={chat} members={members} onChanged={loadMembers} onStyle={(c) => setChat((old) => ({ ...old, ...c }))} onClose={() => setShowInfo(false)} />}
+      {showInfo && <ChatInfo chat={chat} members={members} clearedId={mine?.cleared_id || 0} onJump={jumpTo} onChanged={loadMembers} onStyle={(c) => setChat((old) => ({ ...old, ...c }))} onClose={() => setShowInfo(false)} />}
 
       {mine && pinned && pinned.id > (mine.cleared_id || 0) && !pinned.deleted_at && !pinned.expires_at && (
         <details key={pinned.id} style={{ padding: '8px 16px', maxHeight: '36%', overflowY: 'auto', flexShrink: 0 }}>
@@ -1738,7 +1738,39 @@ function ChatCustomize({ chat, onStyle }) {
 
 // ---------------------------------------------------------------- chat info
 
-function ChatInfo({ chat, members, onChanged, onStyle, onClose }) {
+// The photos sent in this chat, newest first; tap one to go to its message.
+function ChatPhotos({ chatId, clearedId, onJump }) {
+  const t = useT();
+  const [list, setList] = useState(null);
+  const [all, setAll] = useState(false);
+  useEffect(() => {
+    supabase.from('messages').select('id, image_url, additional_image_urls').eq('chat_id', chatId).gt('id', clearedId)
+      .not('image_url', 'is', null).is('deleted_at', null).order('id', { ascending: false }).limit(all ? 90 : 9)
+      .then(({ data }) => setList(data || []));
+  }, [chatId, clearedId, all]);
+  if (!list?.length) return null;
+  return (
+    <div className="chat-photos">
+      <h4>{t('chatPhotos')}</h4>
+      <div className="chat-photos-grid">
+        {list.map((m) => <ChatPhotoTile key={m.id} m={m} onClick={() => onJump(m.id)} label={t('goToMessage')} />)}
+      </div>
+      {!all && list.length >= 9 && <button type="button" className="link-btn" onClick={() => setAll(true)}>{t('viewAllPhotos')}</button>}
+    </div>
+  );
+}
+
+function ChatPhotoTile({ m, onClick, label }) {
+  const url = useAttachment(m.image_url);
+  return (
+    <button type="button" className="chat-photo-tile" onClick={onClick} aria-label={label}>
+      {url && <img src={url} alt="" loading="lazy" />}
+      {m.additional_image_urls?.length > 0 && <span className="pill">+{m.additional_image_urls.length}</span>}
+    </button>
+  );
+}
+
+function ChatInfo({ chat, members, clearedId = 0, onJump = () => {}, onChanged, onStyle, onClose }) {
   const { me } = useApp();
   const t = useT();
   const [adding, setAdding] = useState(false);
@@ -1798,6 +1830,7 @@ function ChatInfo({ chat, members, onChanged, onStyle, onClose }) {
         <h3>{chat.kind === 'group' ? chat.name : t('chatInfo')}</h3>
         <button className="icon-btn" onClick={onClose} aria-label={t('cancel')}><Icon name="close" size={20} /></button>
       </div>
+      <ChatPhotos chatId={chat.id} clearedId={clearedId} onJump={(id) => { onClose(); onJump(id); }} />
       {chat.disappearing_seconds != null && members.length > 0 && members.every((m) => m.request_state === 'open')
         && (chat.kind !== 'group' || isGroupAdmin) && (
           <label className="row between">
