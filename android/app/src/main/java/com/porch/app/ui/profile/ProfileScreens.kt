@@ -232,17 +232,6 @@ internal fun ProfileHeader(
                         modifier = Modifier.clip(RoundedCornerShape(6.dp)).clickable { lists = PeopleTab.Friends }.padding(vertical = 4.dp, horizontal = 2.dp))
                 }
             }
-            if (BuildConfig.SITE_URL.startsWith("https://")) {
-                val context = LocalContext.current
-                val link = profileUrl(p)
-                Text(link.removePrefix("https://"), style = MaterialTheme.typography.bodySmall,
-                    color = MaterialTheme.colorScheme.primary, maxLines = 1, overflow = TextOverflow.Ellipsis,
-                    modifier = Modifier.clickable(onClickLabel = "Copy profile link") {
-                        context.getSystemService(android.content.ClipboardManager::class.java)
-                            .setPrimaryClip(android.content.ClipData.newPlainText("Porch profile", link))
-                        AppState.toast("Profile link copied")
-                    }.padding(vertical = 8.dp))
-            }
             ProfileBadges(p.id)
             p.createdAt?.let { dateText(it).ifBlank { it.take(10) } }?.takeIf { it.isNotBlank() }?.let {
                 Row(verticalAlignment = Alignment.CenterVertically, modifier = Modifier.padding(bottom = Space.md)) {
