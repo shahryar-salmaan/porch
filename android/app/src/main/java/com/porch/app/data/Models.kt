@@ -787,7 +787,25 @@ data class PollView(
     val mine: Int? = null,
     @SerialName("ends_at") val endsAt: String = "",
     val ended: Boolean = false,
+    @SerialName("mine_all") val mineAll: List<Int> = emptyList(),   // 089: every choice you ticked
+    val multi: Boolean = false,                                      // 089: people may tick several
+    @SerialName("is_author") val isAuthor: Boolean = false,          // 089: you can end it early
 ) {
+    /** The choices you picked (older servers send only [mine]). */
+    val chosen: Set<Int> get() = if (mineAll.isNotEmpty()) mineAll.toSet() else setOfNotNull(mine)
+
+    /** The poll after tapping choice [i]: single polls move or take back the vote, pick-several polls tick or untick it. */
+    fun tappedLocally(i: Int): PollView {
+        if (!multi) return votedLocally(if (mine == i) null else i)
+        val c = counts.toMutableList()
+        val now = chosen.toMutableSet()
+        var t = total
+        if (i in now) { now -= i; if (i in c.indices) c[i] -= 1; if (now.isEmpty()) t -= 1 }
+        else { if (now.isEmpty()) t += 1; now += i; if (i in c.indices) c[i] += 1 }
+        val list = now.sorted()
+        return copy(counts = c, total = t, mine = list.firstOrNull(), mineAll = list)
+    }
+
     val endsAtMillis: Long get() = runCatching { java.time.OffsetDateTime.parse(endsAt).toInstant().toEpochMilli() }.getOrDefault(0L)
     fun isOver(now: Long = System.currentTimeMillis()) = ended || endsAtMillis <= now
 
@@ -797,11 +815,13 @@ data class PollView(
         var t = total
         mine?.let { if (it in c.indices) { c[it] -= 1; t -= 1 } }
         choice?.let { if (it in c.indices) { c[it] += 1; t += 1 } }
-        return copy(counts = c, total = t, mine = choice)
+        return copy(counts = c, total = t, mine = choice, mineAll = listOfNotNull(choice))
     }
 
     /** Whole percentages that add up to 100 (largest remainder), or all 0 with no votes. */
     fun percents(): List<Int> {
+        // pick-several: the share of voters who ticked each choice (they don't add up to 100)
+        if (multi) return counts.map { if (total == 0) 0 else Math.round(it * 100.0 / total).toInt() }
         val sum = counts.sum()
         if (sum == 0) return counts.map { 0 }
         val raw = counts.map { it * 100.0 / sum }

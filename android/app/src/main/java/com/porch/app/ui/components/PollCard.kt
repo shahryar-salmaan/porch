@@ -51,7 +51,8 @@ fun PollCard(postId: Long, start: PollView) {
     var busy by remember { mutableStateOf(false) }
     val scope = rememberCoroutineScope()
     val over = poll.isOver()
-    val results = over || poll.mine != null
+    val results = over || poll.chosen.isNotEmpty()
+    var confirmEnd by remember { mutableStateOf(false) }
     val pct = poll.percents()
     val top = poll.counts.maxOrNull() ?: 0
     val accent = MaterialTheme.colorScheme.primary
@@ -59,9 +60,9 @@ fun PollCard(postId: Long, start: PollView) {
 
     fun vote(i: Int) {
         if (busy || over) return
-        val choice = if (poll.mine == i) null else i
+        val choice = if (poll.multi) i else if (poll.mine == i) null else i
         val before = poll
-        poll = poll.votedLocally(choice)
+        poll = poll.tappedLocally(i)
         busy = true
         scope.launch {
             runCatching { Repo.votePoll(postId, choice) }
@@ -73,12 +74,12 @@ fun PollCard(postId: Long, start: PollView) {
 
     Column(Modifier.fillMaxWidth().padding(top = Space.sm), verticalArrangement = Arrangement.spacedBy(8.dp)) {
         poll.options.forEachIndexed { i, option ->
-            val mine = poll.mine == i
+            val mine = i in poll.chosen
             val width by animateFloatAsState(if (results) (pct.getOrElse(i) { 0 } / 100f) else 0f, label = "poll")
             Box(
                 Modifier.fillMaxWidth().heightIn(min = 44.dp).clip(RoundedCornerShape(12.dp))
                     .border(1.5.dp, if (mine) accent else line, RoundedCornerShape(12.dp))
-                    .clickable(enabled = !over, role = Role.RadioButton) { vote(i) }
+                    .clickable(enabled = !over, role = if (poll.multi) Role.Checkbox else Role.RadioButton) { vote(i) }
                     .semantics { selected = mine },
             ) {
                 if (results) Box(Modifier.matchParentSize()) {
@@ -92,11 +93,24 @@ fun PollCard(postId: Long, start: PollView) {
                 }
             }
         }
-        Text(
-            "${poll.total} vote${if (poll.total == 1) "" else "s"} · " + if (over) "Final results" else timeLeft(poll.endsAtMillis),
-            style = MaterialTheme.typography.bodySmall, color = MaterialTheme.colorScheme.onSurfaceVariant,
-        )
+        Row(verticalAlignment = Alignment.CenterVertically) {
+            Text(
+                (if (poll.multi) "${poll.total} ${if (poll.total == 1) "person" else "people"} · Pick several · " else "${poll.total} vote${if (poll.total == 1) "" else "s"} · ") +
+                    if (over) "Final results" else timeLeft(poll.endsAtMillis),
+                Modifier.weight(1f),
+                style = MaterialTheme.typography.bodySmall, color = MaterialTheme.colorScheme.onSurfaceVariant,
+            )
+            if (poll.isAuthor && !over) androidx.compose.material3.TextButton(onClick = { confirmEnd = true }) { Text("End poll") }
+        }
     }
+    if (confirmEnd) ConfirmDialog("End this poll now?", "No one can vote after this. The results stay.", "End poll",
+        onConfirm = {
+            scope.launch {
+                runCatching { Repo.endPoll(postId) }
+                    .onSuccess { it?.let { fresh -> poll = fresh } }
+                    .onFailure { AppState.toast(Errors.message(it)) }
+            }
+        }, onDismiss = { confirmEnd = false })
 }
 
 private fun timeLeft(endsAt: Long): String {

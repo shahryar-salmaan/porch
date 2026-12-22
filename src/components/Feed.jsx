@@ -113,6 +113,7 @@ export function Composer({ communityId = null }) {
   const [pollOn, setPollOn] = useState(false); // the post is a poll
   const [pollOpts, setPollOpts] = useState(['', '']);
   const [pollDays, setPollDays] = useState(1);
+  const [pollMulti, setPollMulti] = useState(false); // people may pick several (089)
   const [quote, setQuote] = useState(() => Number(sessionStorage.getItem('porch-quote')) || null);
   const fileInput = useRef(null);
   const posting = useRef(false);
@@ -169,7 +170,7 @@ export function Composer({ communityId = null }) {
         if (e3) throw e3;
       }
       if (pollOn) {
-        const { error: e4 } = await supabase.rpc('add_poll', { p_post: data.id, p_options: pollChoices, p_days: pollDays });
+        const { error: e4 } = await supabase.rpc('add_poll', { p_post: data.id, p_options: pollChoices, p_days: pollDays, ...(pollMulti ? { p_multi: true } : {}) });
         if (e4) {
           // a question without its choices makes no sense: take the post back, keep what was typed
           await supabase.from('posts').delete().eq('id', data.id);
@@ -178,7 +179,7 @@ export function Composer({ communityId = null }) {
         }
       }
       setText(''); setFile(null); setFeeling(''); setLocation(''); setTagged([]); setCustom([]); setExtra(null);
-      setPollOn(false); setPollOpts(['', '']); setPollDays(1);
+      setPollOn(false); setPollOpts(['', '']); setPollDays(1); setPollMulti(false);
       clearQuote();
       if (fileInput.current) fileInput.current.value = '';
     } catch (err) {
@@ -254,13 +255,14 @@ export function Composer({ communityId = null }) {
             </div>
           ))}
           <div className="row between">
-            {pollOpts.length < 4
+            {pollOpts.length < 6
               ? <button type="button" className="link-btn" onClick={() => setPollOpts([...pollOpts, ''])}>+ {t('pollAddChoice')}</button>
               : <span />}
             <select value={pollDays} onChange={(e) => setPollDays(Number(e.target.value))} aria-label={t('pollLength')}>
               {[1, 3, 7].map((d) => <option key={d} value={d}>{t('pollDays', { n: d })}</option>)}
             </select>
           </div>
+          <label className="row tight small"><input type="checkbox" checked={pollMulti} onChange={(e) => setPollMulti(e.target.checked)} /> {t('pollMulti')}</label>
           {!text.trim() && <p className="muted small">{t('pollNeedsQuestion')}</p>}
         </div>
       )}

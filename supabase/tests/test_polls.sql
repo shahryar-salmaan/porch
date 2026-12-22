@@ -12,7 +12,7 @@ select public.add_poll(:secret_post, array['Yes', 'No'], 1);
 select test.ok((public.poll_view(:poll_post)->'options') = '["Singara", "Fuchka"]'::jsonb, 'empty and repeated choices are dropped');
 select test.expect_error(format('select public.add_poll(%s, array[''a'',''b''], 1)', :secret_post), 'already has a poll');
 insert into public.posts (author_id, body) values (public.me(), 'One choice?') returning id as one_post \gset
-select test.expect_error(format('select public.add_poll(%s, array[''only one'', ''Only One''], 1)', :one_post), '2 to 4');
+select test.expect_error(format('select public.add_poll(%s, array[''only one'', ''Only One''], 1)', :one_post), '2 to [46]');
 
 select set_config('request.jwt.claim.sub', :'carol', false);
 select test.expect_error(format('select public.add_poll(%s, array[''a'',''b''], 1)', :poll_post), 'Post not found');

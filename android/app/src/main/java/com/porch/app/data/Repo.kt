@@ -535,9 +535,10 @@ object Repo {
         rpcList("friend_birthdays", buildJsonObject { put("p_days", days) })
 
     /** Add a poll to a post you just wrote (database update 056). */
-    suspend fun addPoll(postId: Long, options: List<String>, days: Int) {
+    suspend fun addPoll(postId: Long, options: List<String>, days: Int, multi: Boolean = false) {
         db.rpc("add_poll", buildJsonObject {
             put("p_post", postId); put("p_days", days)
+            if (multi) put("p_multi", true)   // only sent when needed, so older servers still take single polls
             put("p_options", kotlinx.serialization.json.JsonArray(options.map { kotlinx.serialization.json.JsonPrimitive(it) }))
         })
     }
@@ -545,6 +546,11 @@ object Repo {
     /** Vote (null takes your vote back); returns the poll as you now see it. */
     suspend fun votePoll(postId: Long, choice: Int?): PollView? =
         db.rpc("vote_poll", buildJsonObject { put("p_post", postId); put("p_choice", choice) })
+            .data.takeIf { it.isNotBlank() && it != "null" }?.let { Backend.json.decodeFromString(PollView.serializer(), it) }
+
+    /** The author ends their poll now (089). */
+    suspend fun endPoll(postId: Long): PollView? =
+        db.rpc("end_poll", buildJsonObject { put("p_post", postId) })
             .data.takeIf { it.isNotBlank() && it != "null" }?.let { Backend.json.decodeFromString(PollView.serializer(), it) }
 
     /** Posts with a #hashtag, newest first (database update 055). */

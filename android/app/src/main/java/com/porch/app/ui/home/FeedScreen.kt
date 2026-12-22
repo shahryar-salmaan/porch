@@ -649,10 +649,11 @@ fun ComposeScreen(communityId: String?, onDone: () -> Unit, quoteOf: Long? = nul
     var location by rememberSaveable { mutableStateOf("") }
     var showFeeling by rememberSaveable { mutableStateOf(false) }
     var showLocation by rememberSaveable { mutableStateOf(false) }
-    // a poll: the post's text is the question; 2 to 4 choices
+    // a poll: the post's text is the question; 2 to 6 choices (089), one pick or several
     var pollOn by rememberSaveable { mutableStateOf(false) }
     var pollOpts by rememberSaveable { mutableStateOf(listOf("", "")) }
     var pollDays by rememberSaveable { mutableStateOf(1) }
+    var pollMulti by rememberSaveable { mutableStateOf(false) }
     // chosen friends: who can see it ("Specific friends") and who is tagged
     var people by remember { mutableStateOf<List<FriendRow>>(emptyList()) }
     var tagged by remember { mutableStateOf<List<FriendRow>>(emptyList()) }
@@ -681,6 +682,7 @@ fun ComposeScreen(communityId: String?, onDone: () -> Unit, quoteOf: Long? = nul
         val audienceIds = people.map { it.id }
         val tagIds = tagged.map { it.id }
         val poll = if (pollOn) pollChoices to pollDays else null
+        val multi = pollMulti
         scope.launch {
             attempt {
                 val urls = selected.map { uri ->
@@ -696,7 +698,7 @@ fun ComposeScreen(communityId: String?, onDone: () -> Unit, quoteOf: Long? = nul
                 )
                 if (poll != null) {
                     // a question without its choices makes no sense: take the post back if the poll fails
-                    try { Repo.addPoll(id, poll.first, poll.second) }
+                    try { Repo.addPoll(id, poll.first, poll.second, multi) }
                     catch (e: Exception) { runCatching { Repo.deletePost(id) }; throw e }
                 }
             }.onSuccess {
@@ -799,12 +801,16 @@ fun ComposeScreen(communityId: String?, onDone: () -> Unit, quoteOf: Long? = nul
                         }
                     }
                     Row(verticalAlignment = Alignment.CenterVertically) {
-                        if (pollOpts.size < 4) androidx.compose.material3.TextButton(onClick = { pollOpts = pollOpts + "" }) { Text("+ Add a choice") }
+                        if (pollOpts.size < 6) androidx.compose.material3.TextButton(onClick = { pollOpts = pollOpts + "" }) { Text("+ Add a choice") }
                         Spacer(Modifier.weight(1f))
                         listOf(1, 3, 7).forEach { d ->
                             FilterChip(selected = pollDays == d, onClick = { pollDays = d }, label = { Text("$d day${if (d > 1) "s" else ""}") },
                                 modifier = Modifier.padding(start = 4.dp))
                         }
+                    }
+                    Row(Modifier.fillMaxWidth().clickable { pollMulti = !pollMulti }, verticalAlignment = Alignment.CenterVertically) {
+                        androidx.compose.material3.Checkbox(pollMulti, { pollMulti = it })
+                        Text("Let people pick more than one", style = MaterialTheme.typography.bodyMedium)
                     }
                     if (text.text.isBlank()) Text("Write your question above.", style = MaterialTheme.typography.bodySmall,
                         color = MaterialTheme.colorScheme.onSurfaceVariant)

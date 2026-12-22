@@ -19,4 +19,13 @@ class PollViewTest {
         val c = b.votedLocally(null)
         assertEquals(listOf(1, 0), c.counts); assertEquals(1, c.total); assertEquals(null, c.mine)
     }
+
+    @Test fun pickSeveralTicksAndUnticks() {
+        val p = PollView(counts = listOf(0, 0, 0), total = 0, multi = true)
+        val a = p.tappedLocally(0).tappedLocally(2)
+        assertEquals(listOf(1, 0, 1), a.counts); assertEquals(1, a.total); assertEquals(setOf(0, 2), a.chosen)
+        assertEquals(listOf(100, 0, 100), a.percents())
+        val b = a.tappedLocally(0).tappedLocally(2)
+        assertEquals(listOf(0, 0, 0), b.counts); assertEquals(0, b.total); assertEquals(emptySet<Int>(), b.chosen)
+    }
 }
