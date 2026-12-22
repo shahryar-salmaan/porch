@@ -1577,3 +1577,6 @@ img.emo { width: 1.25em; height: 1.25em; vertical-align: -0.28em; display: inlin
 .chat-search-row .ellipsis { grid-column: 1 / -1; }
 .msg-row.flash .bubble { animation: msg-flash 2s ease; }
 @keyframes msg-flash { 0%, 60% { box-shadow: 0 0 0 3px var(--accent); } 100% { box-shadow: 0 0 0 0 transparent; } }
+
+/* A story ring with a Close friends story you haven't seen: green, like Instagram */
+.story-ring.unseen.close { background: #1fbf4f; }

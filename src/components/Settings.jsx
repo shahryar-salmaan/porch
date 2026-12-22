@@ -1,3 +1,5 @@
+import CloseFriendsEditor from './CloseFriends.jsx';
+import { Icon } from './Icons.jsx';
 import { useEffect, useState } from 'react';
 import { browserNotifyOn, browserNotifySupported, setBrowserNotify } from '../lib/browserNotify.js';
 import { supabase } from '../supabase.js';
@@ -370,6 +372,7 @@ function AndroidAppSection() {
 
 // Who sees your status, and what Porch may share automatically.
 function Privacy() {
+  const [closeFriends, setCloseFriends] = useState(false);
   const { me, refreshMe } = useApp();
   const t = useT();
   const [busy, setBusy] = useState(false);
@@ -463,6 +466,13 @@ function Privacy() {
         </label>
       ))}
 
+      {!me.is_page && (
+        <>
+          <p className="small muted">{t('closeFriends')}</p>
+          <button type="button" className="btn small" onClick={() => setCloseFriends(true)}><Icon name="star" size={16} /> {t('editCloseFriends')}</button>
+          {closeFriends && <CloseFriendsEditor onClose={() => setCloseFriends(false)} />}
+        </>
+      )}
       {!me.is_page && <p className="small muted">{t('defaultAudience')}</p>}
       {!me.is_page && ['public', 'friends', 'fof', 'only_me'].map((v) => (
         <label key={v} className="radio">

@@ -23,6 +23,9 @@ import androidx.compose.foundation.clickable
 import androidx.compose.foundation.gestures.detectTapGestures
 import androidx.compose.foundation.gestures.detectVerticalDragGestures
 import androidx.compose.foundation.layout.Arrangement
+import androidx.compose.foundation.layout.heightIn
+import androidx.compose.material.icons.filled.Star
+import androidx.compose.material.icons.filled.CheckCircle
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.PaddingValues
@@ -155,7 +158,7 @@ fun StoriesRow(onOpenProfile: (String) -> Unit) {
         items(others, key = { it.profile.id }) { g ->
             StoryCircle(
                 name = g.profile.displayName.substringBefore(' '), avatarUrl = g.profile.avatarUrl, avatarName = g.profile.displayName,
-                ring = if (g.unseen) RingKind.Unseen else RingKind.Seen,
+                ring = if (g.unseenClose) RingKind.Close else if (g.unseen) RingKind.Unseen else RingKind.Seen,
                 onClick = { viewing = list!!.indexOf(g) },
                 modifier = Modifier.animateItem(),
             )
@@ -185,6 +188,8 @@ fun StoryAvatar(profileId: String, url: String?, name: String, size: androidx.co
     val g = group
     val ring = when {
         g == null -> Modifier.border(4.dp, MaterialTheme.colorScheme.background, CircleShape)
+        g.unseenClose -> Modifier.border(3.dp, CloseRing, CircleShape).padding(3.dp)
+            .border(2.dp, MaterialTheme.colorScheme.background, CircleShape)
         g.unseen -> Modifier.border(BorderStroke(3.dp, UnseenRing), CircleShape).padding(3.dp)
             .border(2.dp, MaterialTheme.colorScheme.background, CircleShape)
         else -> Modifier.border(2.dp, MaterialTheme.colorScheme.outlineVariant, CircleShape).padding(3.dp)
@@ -200,7 +205,10 @@ fun StoryAvatar(profileId: String, url: String?, name: String, size: androidx.co
     })
 }
 
-private enum class RingKind { None, Seen, Unseen }
+private enum class RingKind { None, Seen, Unseen, Close }
+
+/** Green, for a Close friends story you haven't seen. */
+private val CloseRing = Color(0xFF1FBF4F)
 
 @Composable
 private fun StoryCircle(
@@ -213,6 +221,7 @@ private fun StoryCircle(
         Box(Modifier.graphicsLayer { scaleX = press; scaleY = press }) {
             val ringMod = when (ring) {
                 RingKind.Unseen -> Modifier.border(BorderStroke(2.5.dp, UnseenRing), CircleShape)
+                RingKind.Close -> Modifier.border(2.5.dp, CloseRing, CircleShape)
                 RingKind.Seen -> Modifier.border(1.5.dp, MaterialTheme.colorScheme.outlineVariant, CircleShape)
                 RingKind.None -> Modifier
             }
@@ -382,8 +391,8 @@ internal fun StoryViewer(groups: List<StoryGroup>, start: Int, onOpenProfile: (S
                                 Spacer(Modifier.width(8.dp))
                                 Text(timeAgo(st.createdAt), color = Color.White.copy(alpha = 0.75f), style = MaterialTheme.typography.bodySmall)
                                 Spacer(Modifier.width(4.dp))
-                                Icon(if (st.audience == "everyone") Icons.Outlined.Public else Icons.Outlined.Group, null,
-                                    Modifier.size(13.dp), tint = Color.White.copy(alpha = 0.75f))
+                                Icon(audienceIcon(st.audience), if (st.audience == "close_friends") "Close friends" else null,
+                                    Modifier.size(13.dp), tint = if (st.audience == "close_friends") CloseRing else Color.White.copy(alpha = 0.75f))
                             }
                             IconButton(onClick = onClose) { Icon(Icons.Filled.Close, "Close", tint = Color.White) }
                         }
@@ -559,6 +568,8 @@ private fun StoryMaker(onClose: () -> Unit, onPosted: () -> Unit) {
     var text by remember { mutableStateOf("") }
     var bg by remember { mutableStateOf(STORY_COLORS[0]) }
     var audience by remember { mutableStateOf(if (me.active.isPage) "everyone" else "friends") }
+    var editingList by remember { mutableStateOf(false) }
+    if (editingList) CloseFriendsSheet(onDismiss = { editingList = false })
     var busy by remember { mutableStateOf(false) }
     val scope = rememberCoroutineScope()
     val pick = rememberLauncherForActivityResult(ActivityResultContracts.PickVisualMedia()) { if (it != null) photo = it }
@@ -653,13 +664,18 @@ private fun StoryMaker(onClose: () -> Unit, onPosted: () -> Unit) {
             Row(Modifier.fillMaxWidth().padding(horizontal = Space.md, vertical = Space.sm), verticalAlignment = Alignment.CenterVertically) {
                 if (!me.active.isPage) Row(
                     Modifier.clip(RoundedCornerShape(50)).background(Color.White.copy(alpha = 0.14f))
-                        .clickable { audience = if (audience == "friends") "everyone" else "friends" }
+                        // Friends → Close friends → Everyone
+                        .clickable { audience = when (audience) { "friends" -> "close_friends"; "close_friends" -> "everyone"; else -> "friends" } }
                         .padding(horizontal = 14.dp, vertical = 10.dp),
                     verticalAlignment = Alignment.CenterVertically,
                 ) {
-                    Icon(if (audience == "everyone") Icons.Outlined.Public else Icons.Outlined.Group, null, Modifier.size(18.dp), tint = Color.White)
+                    Icon(audienceIcon(audience), null, Modifier.size(18.dp), tint = if (audience == "close_friends") CloseRing else Color.White)
                     Spacer(Modifier.width(6.dp))
-                    Text(if (audience == "everyone") "Everyone" else "Friends", color = Color.White, style = MaterialTheme.typography.labelLarge)
+                    Text(when (audience) { "everyone" -> "Everyone"; "close_friends" -> "Close friends"; else -> "Friends" },
+                        color = Color.White, style = MaterialTheme.typography.labelLarge)
+                }
+                if (audience == "close_friends") androidx.compose.material3.TextButton(onClick = { editingList = true }) {
+                    Text("Edit list", color = Color.White)
                 }
                 Spacer(Modifier.weight(1f))
                 androidx.compose.material3.Button(
@@ -689,4 +705,66 @@ private fun StoryCaption(value: String, onChange: (String) -> Unit, modifier: Mo
             }
         },
     )
+}
+
+private fun audienceIcon(a: String) = when (a) {
+    "everyone" -> Icons.Outlined.Public
+    "close_friends" -> Icons.Filled.Star
+    else -> Icons.Outlined.Group
+}
+
+/** Your Close friends list: stories shared with "Close friends" go only to them. Only you see it. */
+@OptIn(androidx.compose.material3.ExperimentalMaterial3Api::class)
+@Composable
+fun CloseFriendsSheet(onDismiss: () -> Unit) {
+    val me = AppState.me ?: return
+    var friends by remember { mutableStateOf<List<com.porch.app.data.FriendRow>?>(null) }
+    var chosen by remember { mutableStateOf(emptySet<String>()) }
+    var q by remember { mutableStateOf("") }
+    val scope = rememberCoroutineScope()
+    LaunchedEffect(me.id) {
+        chosen = attempt { Repo.closeFriendIds(me.id) }.onFailure { AppState.toast(com.porch.app.data.Errors.message(it)) }.getOrDefault(emptySet())
+        friends = attempt { Repo.friendLists().filter { it.relation == "friends" && !it.isBot } }.getOrDefault(emptyList())
+    }
+    androidx.compose.material3.ModalBottomSheet(onDismissRequest = onDismiss,
+        sheetState = androidx.compose.material3.rememberModalBottomSheetState(skipPartiallyExpanded = true)) {
+        Column(Modifier.padding(horizontal = Space.lg, vertical = Space.sm)) {
+            Text("Close friends" + if (chosen.isNotEmpty()) " · ${chosen.size}" else "",
+                style = MaterialTheme.typography.titleLarge.copy(fontWeight = FontWeight.Bold))
+            Text("Stories you share with Close friends go only to the people here. Only you can see this list.",
+                style = MaterialTheme.typography.bodySmall, color = MaterialTheme.colorScheme.onSurfaceVariant)
+            Spacer(Modifier.height(Space.sm))
+            androidx.compose.material3.OutlinedTextField(q, { q = it }, Modifier.fillMaxWidth(), placeholder = { Text("Search friends") },
+                singleLine = true, shape = RoundedCornerShape(14.dp))
+            val list = friends
+            Box(Modifier.fillMaxWidth().heightIn(min = 120.dp, max = 420.dp)) {
+                when {
+                    list == null -> com.porch.app.ui.components.Loading(Modifier.fillMaxWidth().heightIn(min = 120.dp))
+                    list.isEmpty() -> Text("No friends yet.", color = MaterialTheme.colorScheme.onSurfaceVariant, modifier = Modifier.padding(vertical = Space.lg))
+                    else -> androidx.compose.foundation.lazy.LazyColumn {
+                        val shown = list.filter { q.isBlank() || it.displayName.contains(q, true) || it.username.contains(q, true) }
+                        items(shown.size, key = { shown[it].id }) { i ->
+                            val f = shown[i]
+                            val on = f.id in chosen
+                            Row(Modifier.fillMaxWidth().clip(RoundedCornerShape(12.dp)).clickable {
+                                chosen = if (on) chosen - f.id else chosen + f.id
+                                scope.launch {
+                                    attempt { Repo.setCloseFriend(me.id, f.id, !on) }.onFailure {
+                                        chosen = if (on) chosen + f.id else chosen - f.id
+                                        AppState.toast(com.porch.app.data.Errors.message(it))
+                                    }
+                                }
+                            }.padding(vertical = 8.dp), verticalAlignment = Alignment.CenterVertically) {
+                                com.porch.app.ui.components.Avatar(f.avatarUrl, f.displayName, 40.dp)
+                                Spacer(Modifier.width(Space.md))
+                                Text(f.displayName, Modifier.weight(1f), maxLines = 1, overflow = TextOverflow.Ellipsis)
+                                Icon(if (on) Icons.Filled.CheckCircle else Icons.Filled.Add, if (on) "On the list" else "Add",
+                                    tint = if (on) CloseRing else MaterialTheme.colorScheme.onSurfaceVariant)
+                            }
+                        }
+                    }
+                }
+            }
+        }
+    }
 }
