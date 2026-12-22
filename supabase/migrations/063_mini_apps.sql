@@ -179,3 +179,35 @@ end;
 $$;
 revoke execute on function public.mini_cleanup() from public, anon;
 grant execute on function public.mini_cleanup() to authenticated;
+
+-- Birthdays for the Calendar app: same as update 057, but up to a year ahead.
+-- Friends with a birthday today or in the next p_days days (at most a year, for the Calendar app), soonest first.
+create or replace function public.friend_birthdays(p_days int default 7)
+returns table (profile_id uuid, username text, display_name text, avatar_url text, next_birthday date, days_away int)
+language sql stable security invoker set search_path = public as $$
+  with today as (select (now() at time zone 'Asia/Dhaka')::date as d),
+  friends as (
+    select case when f.requester = public.me() then f.addressee else f.requester end as id
+      from public.friendships f
+     where f.status = 'accepted' and public.me() in (f.requester, f.addressee)
+  ),
+  b as (
+    select p.id, p.username, p.display_name, p.avatar_url,
+           case when public.birthday_in(pd.birthday, extract(year from t.d)::int) >= t.d
+                then public.birthday_in(pd.birthday, extract(year from t.d)::int)
+                else public.birthday_in(pd.birthday, extract(year from t.d)::int + 1) end as next_day,
+           t.d as today
+      from friends fr
+      join public.profile_details pd on pd.profile_id = fr.id
+       and pd.birthday is not null and pd.visibility in ('everyone', 'friends')
+      join public.profiles p on p.id = fr.id
+      cross join today t
+  )
+  select id, username, display_name, avatar_url, next_day, (next_day - today)::int
+    from b
+   where next_day - today <= least(greatest(coalesce(p_days, 7), 0), 366)
+   order by next_day, display_name
+   limit 500;
+$$;
+revoke execute on function public.friend_birthdays(int) from public, anon;
+grant execute on function public.friend_birthdays(int) to authenticated;

@@ -343,8 +343,8 @@ object Repo {
     suspend fun deleteHighlight(id: Long) { db.from("story_highlights").delete { filter { eq("id", id) } } }
 
     /** Friends with a birthday today or this week (database update 057). */
-    suspend fun friendBirthdays(): List<FriendBirthday> =
-        rpcList("friend_birthdays", buildJsonObject { put("p_days", 7) })
+    suspend fun friendBirthdays(days: Int = 7): List<FriendBirthday> =
+        rpcList("friend_birthdays", buildJsonObject { put("p_days", days) })
 
     /** Add a poll to a post you just wrote (database update 056). */
     suspend fun addPoll(postId: Long, options: List<String>, days: Int) {
