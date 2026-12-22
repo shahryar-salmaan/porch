@@ -76,6 +76,7 @@ import androidx.compose.runtime.mutableIntStateOf
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
 import androidx.compose.runtime.rememberCoroutineScope
+import androidx.compose.runtime.saveable.rememberSaveable
 import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
@@ -994,13 +995,16 @@ private val reportKinds = mapOf("post" to "Post", "comment" to "Comment", "messa
 private fun ReportsSection(onOpenProfile: (String) -> Unit) {
     val me = AppState.me ?: return
     val scope = rememberCoroutineScope()
-    var open by remember { mutableStateOf(true) }
-    var rows by remember { mutableStateOf<List<com.porch.app.data.ModReport>?>(null) }
+    var open by rememberSaveable { mutableStateOf(true) }
+    // Start from the last list shown, so coming Back from a profile keeps your place.
+    var rows by remember { mutableStateOf(StaffCache.reports[open]) }
     var reload by remember { mutableStateOf(0) }
     var acting by remember { mutableStateOf<Pair<com.porch.app.data.ModReport, String>?>(null) }
     LaunchedEffect(open, reload) {
-        rows = null
-        attempt { Repo.modReports(open) }.onSuccess { rows = it }.onFailure { rows = emptyList(); AppState.toast(Errors.message(it)) }
+        rows = StaffCache.reports[open]
+        attempt { Repo.modReports(open) }
+            .onSuccess { rows = it; StaffCache.reports[open] = it }
+            .onFailure { if (rows == null) rows = emptyList(); AppState.toast(Errors.message(it)) }
     }
     Note("You only see what was reported. Private chats stay private.")
     Row(Modifier.padding(horizontal = Space.lg), horizontalArrangement = Arrangement.spacedBy(Space.sm)) {
@@ -1092,6 +1096,12 @@ private fun ReportsSection(onOpenProfile: (String) -> Unit) {
     }
 }
 
+/** The last staff lists shown, so returning from a profile shows them at once, at the same place. */
+private object StaffCache {
+    val reports = mutableMapOf<Boolean, List<com.porch.app.data.ModReport>>()
+    var verification: List<com.porch.app.data.VerifyQueueItem>? = null
+}
+
 /** Staff tools on the phone: reports and verification. Everything else stays on the website's Admin. */
 @Composable
 private fun StaffSection(onOpenProfile: (String) -> Unit) {
@@ -1101,7 +1111,8 @@ private fun StaffSection(onOpenProfile: (String) -> Unit) {
         if (me.can("verification.review")) "Verification" else null,
     )
     if (tabs.isEmpty()) { Note("Staff tools aren't available for your role."); return }
-    var tab by remember { mutableStateOf(0) }
+    // Saveable, so Back from a profile opened here returns to the same tab.
+    var tab by rememberSaveable { mutableStateOf(0) }
     if (tabs.size > 1) com.porch.app.ui.components.PillTabs(tabs, tab, { tab = it })
     when (tabs.getOrNull(tab)) {
         "Verification" -> VerificationQueue(onOpenProfile)
@@ -1112,12 +1123,14 @@ private fun StaffSection(onOpenProfile: (String) -> Unit) {
 @Composable
 private fun VerificationQueue(onOpenProfile: (String) -> Unit) {
     val scope = rememberCoroutineScope()
-    var rows by remember { mutableStateOf<List<com.porch.app.data.VerifyQueueItem>?>(null) }
+    var rows by remember { mutableStateOf(StaffCache.verification) }
     var reload by remember { mutableStateOf(0) }
     var declining by remember { mutableStateOf<com.porch.app.data.VerifyQueueItem?>(null) }
     var busy by remember { mutableStateOf(false) }
     LaunchedEffect(reload) {
-        attempt { Repo.verificationQueue() }.onSuccess { rows = it }.onFailure { rows = emptyList(); AppState.toast(Errors.message(it)) }
+        attempt { Repo.verificationQueue() }
+            .onSuccess { rows = it; StaffCache.verification = it }
+            .onFailure { if (rows == null) rows = emptyList(); AppState.toast(Errors.message(it)) }
     }
     fun review(r: com.porch.app.data.VerifyQueueItem, approve: Boolean, reason: String = "") {
         busy = true

@@ -2,6 +2,7 @@ import { Component, useCallback, useEffect, useMemo, useState } from 'react';
 import { supabase, isConfigured } from './supabase.js';
 import { APP } from './config.js';
 import { AppContext, useLiveVersion, usePresence } from './lib/live.js';
+import { startScrollMemory } from './lib/scrollMemory.js';
 import { useBrowserNotifications } from './lib/browserNotify.js';
 import { fetchFriendships, friendlyError } from './lib/util.js';
 import { translate, useT } from './lib/i18n.jsx';
@@ -10,6 +11,7 @@ import Header from './components/Header.jsx';
 import Feed from './components/Feed.jsx';
 import Profile from './components/Profile.jsx';
 import People from './components/People.jsx';
+import TagPage from './components/TagPage.jsx';
 import Search from './components/Search.jsx';
 import Settings from './components/Settings.jsx';
 import Admin, { AnnouncementBar } from './components/Admin.jsx';
@@ -96,12 +98,15 @@ function Root() {
   return <SignedIn accountId={session.user.id} />;
 }
 
+let routeScroll = null;
+
 function useHashRoute() {
   const [hash, setHash] = useState(window.location.hash || '#/');
   useEffect(() => {
+    routeScroll ||= startScrollMemory();
     const onChange = () => {
       setHash(window.location.hash || '#/');
-      window.scrollTo(0, 0);
+      routeScroll(); // top for a new page; Back returns to where you were
     };
     window.addEventListener('hashchange', onChange);
     return () => window.removeEventListener('hashchange', onChange);
@@ -274,11 +279,12 @@ function SignedIn({ accountId }) {
   else if (route.page === 'c' && route.param) page = <ChatView key={route.param} chatId={route.param} />;
   else if (route.page === 'people') page = <People />;
   else if (route.page === 'search') page = <Search initial={route.param || ''} />;
+  else if (route.page === 'tag' && route.param) page = <TagPage tag={route.param} />;
   else if (route.page === 'groups') page = <GroupsList />;
   else if (route.page === 'g' && route.param) page = <GroupView key={route.param} slug={route.param} />;
   else if (route.page === 'pages') page = <PagesList />;
   else if (route.page === 'settings') page = <Settings section={route.param} />;
-  else if (route.page === 'admin' && staff.role) page = <Admin />;
+  else if (route.page === 'admin' && staff.role) page = <Admin tab={route.param} />;
   else if (route.page === 'download') page = <Download signedIn />;
   else if (route.page === 'terms') page = <Terms signedIn />;
   else if (route.page === 'privacy') page = <Privacy signedIn />;

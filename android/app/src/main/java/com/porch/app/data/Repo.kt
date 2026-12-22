@@ -293,6 +293,31 @@ object Repo {
     suspend fun post(id: Long): FeedPost? =
         feedRpc(buildJsonObject { put("p_post", id); put("p_limit", 1) }).firstOrNull()
 
+    /** Friends with a birthday today or this week (database update 057). */
+    suspend fun friendBirthdays(): List<FriendBirthday> =
+        rpcList("friend_birthdays", buildJsonObject { put("p_days", 7) })
+
+    /** Add a poll to a post you just wrote (database update 056). */
+    suspend fun addPoll(postId: Long, options: List<String>, days: Int) {
+        db.rpc("add_poll", buildJsonObject {
+            put("p_post", postId); put("p_days", days)
+            put("p_options", kotlinx.serialization.json.JsonArray(options.map { kotlinx.serialization.json.JsonPrimitive(it) }))
+        })
+    }
+
+    /** Vote (null takes your vote back); returns the poll as you now see it. */
+    suspend fun votePoll(postId: Long, choice: Int?): PollView? =
+        db.rpc("vote_poll", buildJsonObject { put("p_post", postId); put("p_choice", choice) })
+            .data.takeIf { it.isNotBlank() && it != "null" }?.let { Backend.json.decodeFromString(PollView.serializer(), it) }
+
+    /** Posts with a #hashtag, newest first (database update 055). */
+    suspend fun tagPosts(tag: String, before: Long?): List<FeedPost> =
+        rpcList("tag_posts", buildJsonObject { put("p_tag", tag); before?.let { put("p_before", it) } })
+
+    /** The tags most people used this week. */
+    suspend fun trendingTags(): List<TrendingTag> =
+        rpcList("trending_tags", buildJsonObject { put("p_days", 7); put("p_limit", 12) })
+
     suspend fun savedPosts(before: Long?): List<FeedPost> =
         rpcList("saved_posts", buildJsonObject { before?.let { put("p_before", it) } })
 
@@ -988,6 +1013,34 @@ object Repo {
             order("id", Order.DESCENDING)
             limit(limit.toLong())
         }.decodeList<Message>().reversed()
+
+    /** Search one chat (the database lets only its members read it). Newest first. */
+    suspend fun searchChat(chatId: String, words: String, clearedId: Long): List<Message> {
+        val q = words.trim().replace(Regex("\\s+"), " ")
+        if (q.length < 2) return emptyList()
+        val pattern = "%" + q.replace(Regex("[%_*\\\\]"), "_") + "%"   // %, _, * and \ match only one character
+        val now = java.time.Instant.now().toString()
+        return db.from("messages").select {
+            filter {
+                eq("chat_id", chatId)
+                gt("id", clearedId)
+                neq("kind", "system")
+                exact("deleted_at", null)
+                ilike("body", pattern)
+                or { exact("expires_at", null); gt("expires_at", now) }
+            }
+            order("id", Order.DESCENDING)
+            limit(30)
+        }.decodeList<Message>()
+    }
+
+    /** Every message from fromId up to (not including) beforeId, oldest first: to open a search result in place. */
+    suspend fun messagesBetween(chatId: String, fromId: Long, beforeId: Long, max: Int): List<Message> =
+        db.from("messages").select {
+            filter { eq("chat_id", chatId); gte("id", fromId); lt("id", beforeId) }
+            order("id", Order.ASCENDING)
+            limit(max.toLong())
+        }.decodeList<Message>()
 
     suspend fun messagesAfter(chatId: String, afterId: Long): List<Message> =
         db.from("messages").select {

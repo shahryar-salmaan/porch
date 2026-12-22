@@ -12,8 +12,9 @@ import { showError, toast } from '../lib/feedback.jsx';
 import { fetchBadges, friendlyError, pastedImage, uploadPhoto } from '../lib/util.js';
 import { Avatar, FeedPresenceContext } from './Bits.jsx';
 import PostCard, { QuotedPost } from './PostCard.jsx';
-import { AUDIENCES, loadPost, loadPosts } from '../lib/posts.js';
+import { AUDIENCES, loadPost, loadPosts, loadTagPosts } from '../lib/posts.js';
 import StoriesRow from './Stories.jsx';
+import Birthdays from './Birthdays.jsx';
 import { followSuggestions, groupNames } from '../lib/feedExtras.js';
 
 export default function Feed() {
@@ -37,6 +38,7 @@ export default function Feed() {
       </div>
       <AddPhotoCard />
       <StoriesRow />
+      <Birthdays />
       <Composer />
       <div role="tabpanel" id={`${tabsId}-panel`} aria-labelledby={`${tabsId}-${filter}`} style={{ marginBlockStart: 12 }}>
         <PostList key={filter} homeFeed friendsOnly={filter === 'friends'} followingOnly={filter === 'following'} />
@@ -107,13 +109,16 @@ export function Composer({ communityId = null }) {
   const [location, setLocation] = useState('');
   const [tagged, setTagged] = useState([]);
   const [custom, setCustom] = useState([]);
+  const [pollOn, setPollOn] = useState(false); // the post is a poll
+  const [pollOpts, setPollOpts] = useState(['', '']);
+  const [pollDays, setPollDays] = useState(1);
   const [quote, setQuote] = useState(() => Number(sessionStorage.getItem('porch-quote')) || null);
   const fileInput = useRef(null);
   const posting = useRef(false);
   const plain = !communityId && !me.is_page;
   // Closed, the composer is one quiet line ("What's new?"); it opens when you start.
   const [focused, setFocused] = useState(false);
-  const open = Boolean(focused || text || file || extra || quote || feeling || location || tagged.length);
+  const open = Boolean(focused || text || file || extra || quote || feeling || location || tagged.length || pollOn);
 
   useEffect(() => {
     const onQuote = () => setQuote(Number(sessionStorage.getItem('porch-quote')) || null);
@@ -129,7 +134,9 @@ export function Composer({ communityId = null }) {
   }, [file]);
 
   const left = POST_MAX - text.length;
-  const canPost = !busy && left >= 0 && (text.trim().length > 0 || file || quote) && !(audience === 'custom' && custom.length === 0);
+  const pollChoices = pollOpts.map((o) => o.trim()).filter(Boolean);
+  const canPost = !busy && left >= 0 && (text.trim().length > 0 || file || quote) && !(audience === 'custom' && custom.length === 0)
+    && (!pollOn || (text.trim().length > 0 && pollChoices.length >= 2));
 
   function clearQuote() {
     sessionStorage.removeItem('porch-quote');
@@ -160,11 +167,21 @@ export function Composer({ communityId = null }) {
         const { error: e3 } = await supabase.rpc('tag_people', { p_post: data.id, p_people: tagged.map((p) => p.id) });
         if (e3) throw e3;
       }
+      if (pollOn) {
+        const { error: e4 } = await supabase.rpc('add_poll', { p_post: data.id, p_options: pollChoices, p_days: pollDays });
+        if (e4) {
+          // a question without its choices makes no sense: take the post back, keep what was typed
+          await supabase.from('posts').delete().eq('id', data.id);
+          if (e4.code === 'PGRST202') throw new Error(t('needUpdate056'));
+          throw e4;
+        }
+      }
       setText(''); setFile(null); setFeeling(''); setLocation(''); setTagged([]); setCustom([]); setExtra(null);
+      setPollOn(false); setPollOpts(['', '']); setPollDays(1);
       clearQuote();
       if (fileInput.current) fileInput.current.value = '';
     } catch (err) {
-      console.error(err); setError(/column|function|does not exist/i.test(err?.message || '') ? t('needUpdate006') : friendlyError(err));
+      console.error(err); setError(err?.message === t('needUpdate056') ? err.message : /column|function|does not exist/i.test(err?.message || '') ? t('needUpdate006') : friendlyError(err));
     } finally {
       posting.current = false;
       setBusy(false);
@@ -222,6 +239,30 @@ export function Composer({ communityId = null }) {
       {extra === 'location' && (
         <input className="extra-input" autoFocus maxLength={80} placeholder={t('locationPlaceholder')} value={location} onChange={(e) => setLocation(e.target.value)} />
       )}
+      {pollOn && (
+        <div className="poll-edit">
+          {pollOpts.map((o, i) => (
+            <div className="row tight" key={i}>
+              <input className="extra-input grow" maxLength={80} placeholder={t('pollChoice', { n: i + 1 })} value={o} autoFocus={i === 0 && !o}
+                onChange={(e) => setPollOpts(pollOpts.map((x, j) => (j === i ? e.target.value : x)))} />
+              {pollOpts.length > 2 && (
+                <button type="button" className="icon-btn small" aria-label={t('remove')} onClick={() => setPollOpts(pollOpts.filter((_, j) => j !== i))}>
+                  <Icon name="close" size={16} />
+                </button>
+              )}
+            </div>
+          ))}
+          <div className="row between">
+            {pollOpts.length < 4
+              ? <button type="button" className="link-btn" onClick={() => setPollOpts([...pollOpts, ''])}>+ {t('pollAddChoice')}</button>
+              : <span />}
+            <select value={pollDays} onChange={(e) => setPollDays(Number(e.target.value))} aria-label={t('pollLength')}>
+              {[1, 3, 7].map((d) => <option key={d} value={d}>{t('pollDays', { n: d })}</option>)}
+            </select>
+          </div>
+          {!text.trim() && <p className="muted small">{t('pollNeedsQuestion')}</p>}
+        </div>
+      )}
       {(extra === 'tag' || extra === 'custom') && (
         <FriendPicker
           ids={[...rel.friends]}
@@ -245,6 +286,11 @@ export function Composer({ communityId = null }) {
           <button type="button" className={`icon-btn tool-yellow ${extra === 'feeling' || feeling ? 'on' : ''}`} title={t('feelingActivity')} aria-label={t('feelingActivity')} onClick={() => setExtra(extra === 'feeling' ? null : 'feeling')}>
             <Icon name="star" size={22} />
           </button>
+          {!quote && (
+            <button type="button" className={`icon-btn tool-blue ${pollOn ? 'on' : ''}`} title={t('pollAdd')} aria-label={t('pollAdd')} onClick={() => setPollOn(!pollOn)}>
+              <Icon name="poll" size={22} />
+            </button>
+          )}
           <button type="button" className={`icon-btn tool-red ${extra === 'location' || location ? 'on' : ''}`} title={t('addLocation')} aria-label={t('addLocation')} onClick={() => setExtra(extra === 'location' ? null : 'location')}>
             <Icon name="pin" size={22} />
           </button>
@@ -304,7 +350,7 @@ function FriendPicker({ ids, picked, onToggle, title }) {
 
 // Shared by the feed, profile, group and single-post pages.
 // On a profile, the person's reposts are mixed in, newest first.
-export function PostList({ authorId = null, friendsOnly = false, followingOnly = false, postId = null, communityId = null, canModerate = false, homeFeed = false }) {
+export function PostList({ authorId = null, friendsOnly = false, followingOnly = false, postId = null, communityId = null, canModerate = false, homeFeed = false, tag = null }) {
   const { version, feedVersion, me } = useApp();
   const refreshVersion = homeFeed ? feedVersion : version;
   const t = useT();
@@ -321,7 +367,7 @@ export function PostList({ authorId = null, friendsOnly = false, followingOnly =
   const offsetRef = useRef(0);
   const moreButton = useRef(null);
   const tab = friendsOnly ? 'friends' : followingOnly ? 'following' : 'for_you';
-  const ranked = tab === 'for_you' && !authorId && !postId && !communityId;
+  const ranked = tab === 'for_you' && !authorId && !postId && !communityId && !tag;
   const pin = usePin('post', authorId, me.id);
   const [olderPin, setOlderPin] = useState(null);
   const missingPin = pin.id && items && !items.some(i => !i.repostedBy && i.post.id === pin.id) ? pin.id : null;
@@ -335,10 +381,12 @@ export function PostList({ authorId = null, friendsOnly = false, followingOnly =
   }, [missingPin, authorId]);
   const PAGE = 20;
 
-  const fetchPage = useCallback(async (offset, before) => {
-    const posts = await loadPosts({ tab, authorId, communityId, postId, offset: ranked ? offset : 0, before: ranked ? null : before, limit: PAGE });
+  const fetchPage = useCallback(async (offset, before, beforeId) => {
+    const posts = tag
+      ? await loadTagPosts(tag, beforeId || null, PAGE)
+      : await loadPosts({ tab, authorId, communityId, postId, offset: ranked ? offset : 0, before: ranked ? null : before, limit: PAGE });
     return posts.map((p) => ({ key: `p${p.id}`, post: p, at: p.created_at, repostedBy: null }));
-  }, [tab, authorId, communityId, postId, ranked]);
+  }, [tab, authorId, communityId, postId, ranked, tag]);
 
   // Group names for posts made in groups (not needed inside a group), and
   // "Follow" offers on the For you feed. Failures just leave them out.
@@ -464,7 +512,7 @@ export function PostList({ authorId = null, friendsOnly = false, followingOnly =
     setError('');
     try {
       const own = items.filter((i) => !i.repostedBy);
-      const next = await fetchPage(offsetRef.current, own[own.length - 1]?.at);
+      const next = await fetchPage(offsetRef.current, own[own.length - 1]?.at, own[own.length - 1]?.post.id);
       if (request !== generation.current) return;
       offsetRef.current += next.length;
       const seen = new Set(items.map((i) => i.key));

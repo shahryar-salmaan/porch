@@ -122,6 +122,8 @@ export function Privacy({ signedIn }) {
         <li><strong>Saved posts:</strong> we store which posts each profile saves so it can open them again. Your list is private and only includes posts that profile can still see.</li>
         <li><strong>Feed use:</strong> which posts appeared on your screen and for how long, and how many minutes a day you spend in the feed. We use this only to choose what "For you" shows (for example, to move posts you've already seen down) and as totals for running {app}. No one else can see your list.</li>
         <li><strong>Technical:</strong> a notification token for your phone, the app version, and basic logs needed to keep the service secure.</li>
+        <li><strong>Poll votes:</strong> which choice you picked in a poll. Other people, including the person who made the poll, see only the totals, never who voted for what.</li>
+        <li><strong>Sign-up network:</strong> when an account is created we keep the internet address it came from (for IPv6, only the first part that identifies the connection) for 24 hours, to limit how many accounts one network can create and stop spam sign-ups. It is then deleted.</li>
       </ul>
       <p>We do not collect your contacts, location, screen contents or microphone in the background, and we don't sell your data or use it for advertising.</p>
 

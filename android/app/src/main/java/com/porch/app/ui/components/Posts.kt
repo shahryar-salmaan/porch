@@ -135,7 +135,7 @@ import com.porch.app.ui.theme.Space
 import kotlinx.coroutines.delay
 import kotlinx.coroutines.launch
 
-private val tokenRegex = Regex("(?<![A-Za-z0-9._@-])@([A-Za-z0-9][A-Za-z0-9._-]{1,18}[A-Za-z0-9])|(https?://[^\\s]+)")
+private val tokenRegex = Regex("(?<![A-Za-z0-9._@-])@([A-Za-z0-9][A-Za-z0-9._-]{1,18}[A-Za-z0-9])|(https?://[^\\s]+)|(?<![\\p{L}\\p{N}_&/#])#([\\p{L}\\p{M}\\p{N}_]{1,50})")
 
 /**
  * @mentions and recognized Porch share links open in-app; other web addresses open in the browser.
@@ -171,6 +171,14 @@ fun RichText(
                         textDecoration = if (mentionAccent != null) androidx.compose.ui.text.style.TextDecoration.Underline else null,
                     ))
                     withLink(LinkAnnotation.Clickable("m:$mention", styles) { openProfile(mention.lowercase()) }) { append(m.value) }
+                } else if (m.groups[3] != null) {
+                    // #hashtag: every post with it (a number alone, like #1, is not a tag)
+                    val tag = m.groups[3]!!.value
+                    if (tag.all { it.isDigit() }) append(m.value)
+                    else withLink(LinkAnnotation.Clickable("t:$tag", TextLinkStyles(SpanStyle(color = mentionAccent ?: linkColor, fontWeight = FontWeight.Bold))) {
+                        com.porch.app.ui.PendingLink.uri.value = android.net.Uri.Builder().scheme("porch").authority("tag")
+                            .appendPath(tag.lowercase()).build()
+                    }) { append(m.value) }
                 } else {
                     val url = m.value.trimEnd('.', ',', ')', '!', '?')
                     val linkStyles = TextLinkStyles(SpanStyle(color = linkColor, fontWeight = FontWeight.Bold,
@@ -655,7 +663,7 @@ fun PostCard(
             if (body.isNotBlank()) {
                 Spacer(Modifier.height(Space.sm))
                 val long = body.length > SHORT + 40
-                val shortText = post.imageUrl == null && post.quoteOf == null && body.length <= 140
+                val shortText = post.imageUrl == null && post.quoteOf == null && post.poll == null && body.length <= 140
                 RichText(if (long && !more) body.take(SHORT).trimEnd() + "…" else body, onMention = onOpenProfile,
                     modifier = Modifier.fillMaxWidth().padding(vertical = if (shortText) 12.dp else 0.dp),
                     mentionAccent = if (MaterialTheme.colorScheme.surface.luminance() < 0.5f) FollowBlue else LightMentionBlue,
@@ -669,6 +677,7 @@ fun PostCard(
                     )
                 }
             }
+            post.poll?.let { PollCard(post.id, it) }
             PostExtras(post, onOpenProfile)
             if (post.imageUrl != null) {
                 Spacer(Modifier.height(Space.sm))
@@ -841,7 +850,7 @@ fun PostCard(
                 ActionPill(onClick = { sending = true }, label = "Send to a friend", count = 0) {
                     Icon(Icons.AutoMirrored.Outlined.Send, null, Modifier.size(20.dp))
                 }
-                if (sending) SendPostSheet(post) { sending = false }
+                if (sending) SendPostSheet(post, onDismiss = { sending = false })
                 // Other reactions than hearts: tap the little faces to see who reacted.
                 val tops = post.topReactions.map { if (it == "like") "love" else it }.distinct().filter { it != "love" }
                 if (likes > 0 && tops.isNotEmpty()) {

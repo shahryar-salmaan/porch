@@ -3,6 +3,7 @@ import { supabase } from '../supabase.js';
 import { useT } from '../lib/i18n.jsx';
 import { showError } from '../lib/feedback.jsx';
 import { Avatar, NameBadges } from './Bits.jsx';
+import { TrendingTags } from './TagPage.jsx';
 
 // One search for everything. The database does the searching and only returns
 // what you're allowed to see (friends-only posts, private groups, blocks).
@@ -77,6 +78,12 @@ export default function Search({ initial = '' }) {
         </div>
       </section>
 
+      {!q.trim() && <TrendingTags />}
+      {/^#[^\s#]+$/u.test(q.trim()) && (
+        <a className="card search-row" href={`#/tag/${encodeURIComponent(q.trim().slice(1).toLowerCase())}`} onClick={opened}>
+          <strong>{q.trim()}</strong> <span className="muted small">{t('seeTaggedPosts')}</span>
+        </a>
+      )}
       {!q.trim() && (
         <section className="card">
           {history.length === 0 ? (

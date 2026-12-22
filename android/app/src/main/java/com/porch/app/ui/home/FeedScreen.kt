@@ -25,6 +25,8 @@ import androidx.compose.foundation.layout.size
 import androidx.compose.material.icons.outlined.EmojiEmotions
 import androidx.compose.material.icons.outlined.PersonAdd
 import androidx.compose.material.icons.outlined.Place
+import androidx.compose.material.icons.outlined.Poll
+import androidx.compose.material.icons.outlined.Cake
 import androidx.compose.material3.AlertDialog
 import androidx.compose.material3.Checkbox
 import androidx.compose.material3.LocalContentColor
@@ -463,6 +465,7 @@ fun FeedScreen(onOpenProfile: (String) -> Unit, onOpenPost: (Long) -> Unit, onCo
                             AnnouncementBanner()
                             AddPhotoCard()
                             StoriesRow(onOpenProfile)
+                            BirthdaysCard(onOpenProfile)
                             HorizontalDivider(thickness = 0.5.dp, color = MaterialTheme.colorScheme.outlineVariant)
                             // Threads-style: your picture and a quiet prompt, no grey box.
                             Row(
@@ -527,6 +530,21 @@ fun SavedPostsScreen(onBack: () -> Unit, onOpenProfile: (String) -> Unit, onOpen
     }
 }
 
+/** Every post with one #hashtag that you may see, newest first. */
+@Composable
+fun TagScreen(tag: String, onBack: () -> Unit, onOpenProfile: (String) -> Unit, onOpenPost: (Long) -> Unit) {
+    val clean = tag.removePrefix("#").lowercase()
+    val model = viewModel(key = "tag-$clean") {
+        PostListModel(cursor = { it.id.toString() }, load = { Repo.tagPosts(clean, it?.toLong()) })
+    }
+    Scaffold(topBar = { PorchTopBar(title = { Text("#$clean", maxLines = 1) }, navigationIcon = { BackButton(onBack) }) }) { pad ->
+        Box(Modifier.padding(pad)) {
+            PostList(model, onOpenProfile, onOpenPost, "No posts with #$clean yet",
+                "Write #$clean in a post to start it.")
+        }
+    }
+}
+
 /** Set just before opening a post with the comment button, so the comment box gets the keyboard. */
 object CommentFocus { var postId: Long? = null }
 
@@ -574,6 +592,10 @@ fun ComposeScreen(communityId: String?, onDone: () -> Unit, quoteOf: Long? = nul
     var location by rememberSaveable { mutableStateOf("") }
     var showFeeling by rememberSaveable { mutableStateOf(false) }
     var showLocation by rememberSaveable { mutableStateOf(false) }
+    // a poll: the post's text is the question; 2 to 4 choices
+    var pollOn by rememberSaveable { mutableStateOf(false) }
+    var pollOpts by rememberSaveable { mutableStateOf(listOf("", "")) }
+    var pollDays by rememberSaveable { mutableStateOf(1) }
     // chosen friends: who can see it ("Specific friends") and who is tagged
     var people by remember { mutableStateOf<List<FriendRow>>(emptyList()) }
     var tagged by remember { mutableStateOf<List<FriendRow>>(emptyList()) }
@@ -586,8 +608,10 @@ fun ComposeScreen(communityId: String?, onDone: () -> Unit, quoteOf: Long? = nul
     }
     val pick = rememberLauncherForActivityResult(ActivityResultContracts.PickMultipleVisualMedia(MAX_PHOTOS), ::addPhotos)
     val left = POST_MAX - text.text.length
+    val pollChoices = pollOpts.map { it.trim() }.filter { it.isNotEmpty() }
     val canPost = !busy && left >= 0 && (text.text.isNotBlank() || photos.isNotEmpty() || quoteOf != null) &&
-        (audience != "custom" || people.isNotEmpty())
+        (audience != "custom" || people.isNotEmpty()) &&
+        (!pollOn || (text.text.isNotBlank() && pollChoices.distinctBy { it.lowercase() }.size >= 2))
     val fixedPublic = communityId != null || me.active.isPage || (quoteOf != null && !me.active.isPrivate)
 
     fun post() {
@@ -599,6 +623,7 @@ fun ComposeScreen(communityId: String?, onDone: () -> Unit, quoteOf: Long? = nul
         val postLocation = location
         val audienceIds = people.map { it.id }
         val tagIds = tagged.map { it.id }
+        val poll = if (pollOn) pollChoices to pollDays else null
         scope.launch {
             attempt {
                 val urls = selected.map { uri ->
@@ -607,11 +632,16 @@ fun ComposeScreen(communityId: String?, onDone: () -> Unit, quoteOf: Long? = nul
                         Repo.uploadPhoto(me.id, bytes, gif).also { uploadedPhotos[uri] = it }
                     }
                 }
-                Repo.createPost(
+                val id = Repo.createPost(
                     me.id, body, visibility, urls, communityId,
                     feeling = postFeeling, location = postLocation, quoteOf = quoteOf,
                     people = audienceIds, tags = tagIds,
                 )
+                if (poll != null) {
+                    // a question without its choices makes no sense: take the post back if the poll fails
+                    try { Repo.addPoll(id, poll.first, poll.second) }
+                    catch (e: Exception) { runCatching { Repo.deletePost(id) }; throw e }
+                }
             }.onSuccess {
                 draftKey?.let { drafts.edit().remove(it).apply() }
                 text = TextFieldValue("")
@@ -697,6 +727,32 @@ fun ComposeScreen(communityId: String?, onDone: () -> Unit, quoteOf: Long? = nul
                 ComposerExtra(Icons.Outlined.Place, ToolRed, location, { location = it.take(80) }, "Where are you? Dhaka, a café, home…",
                     onClear = { location = ""; showLocation = false })
             }
+            androidx.compose.animation.AnimatedVisibility(pollOn) {
+                Column(Modifier.fillMaxWidth().padding(top = Space.sm), verticalArrangement = Arrangement.spacedBy(6.dp)) {
+                    pollOpts.forEachIndexed { i, o ->
+                        Row(verticalAlignment = Alignment.CenterVertically) {
+                            androidx.compose.material3.OutlinedTextField(
+                                o, { v -> pollOpts = pollOpts.toMutableList().also { it[i] = v.take(80) } },
+                                Modifier.weight(1f), placeholder = { Text("Choice ${i + 1}") }, singleLine = true,
+                                shape = androidx.compose.foundation.shape.RoundedCornerShape(12.dp),
+                            )
+                            if (pollOpts.size > 2) IconButton(onClick = { pollOpts = pollOpts.filterIndexed { j, _ -> j != i } }) {
+                                Icon(Icons.Filled.Close, "Remove choice")
+                            }
+                        }
+                    }
+                    Row(verticalAlignment = Alignment.CenterVertically) {
+                        if (pollOpts.size < 4) androidx.compose.material3.TextButton(onClick = { pollOpts = pollOpts + "" }) { Text("+ Add a choice") }
+                        Spacer(Modifier.weight(1f))
+                        listOf(1, 3, 7).forEach { d ->
+                            FilterChip(selected = pollDays == d, onClick = { pollDays = d }, label = { Text("$d day${if (d > 1) "s" else ""}") },
+                                modifier = Modifier.padding(start = 4.dp))
+                        }
+                    }
+                    if (text.text.isBlank()) Text("Write your question above.", style = MaterialTheme.typography.bodySmall,
+                        color = MaterialTheme.colorScheme.onSurfaceVariant)
+                }
+            }
             if (tagged.isNotEmpty()) {
                 Text(
                     "With " + tagged.joinToString { it.displayName },
@@ -726,6 +782,7 @@ fun ComposeScreen(communityId: String?, onDone: () -> Unit, quoteOf: Long? = nul
             if (communityId == null && !me.active.isPage) ComposerTool(Icons.Outlined.PersonAdd, "Tag friends", ToolBlue, tagged.isNotEmpty()) { picking = "tags" }
             ComposerTool(Icons.Outlined.EmojiEmotions, "Feeling", ToolYellow, showFeeling) { if (showFeeling) feeling = ""; showFeeling = !showFeeling }
             ComposerTool(Icons.Outlined.Place, "Location", ToolRed, showLocation) { if (showLocation) location = ""; showLocation = !showLocation }
+            if (quoteOf == null) ComposerTool(androidx.compose.material.icons.Icons.Outlined.Poll, "Poll", ToolBlue, pollOn) { pollOn = !pollOn }
             Spacer(Modifier.weight(1f))
             CharRing(left, POST_MAX)
         }
@@ -1290,6 +1347,64 @@ private fun AnnouncementBanner() {
             androidx.compose.material3.IconButton(onClick = { prefs.edit().putString("hidden", ann.updatedAt).apply(); hidden = ann.updatedAt }) {
                 Icon(androidx.compose.material.icons.Icons.Filled.Close, "Close", Modifier.size(18.dp))
             }
+        }
+    }
+}
+
+/** "Today is Rafi's birthday": friends' birthdays today and this week (database update 057).
+ *  Hidden for the rest of the day with the ×. */
+@Composable
+private fun BirthdaysCard(onOpenProfile: (String) -> Unit) {
+    val me = AppState.me ?: return
+    if (me.active.isPage || me.active.isBot) return
+    val context = LocalContext.current
+    val prefs = remember { context.getSharedPreferences("birthdays", android.content.Context.MODE_PRIVATE) }
+    val today = remember { java.time.LocalDate.now(java.time.ZoneId.of("Asia/Dhaka")).toString() }
+    var hidden by remember(me.id) { mutableStateOf(prefs.getString(me.id, null) == today) }
+    var list by remember(me.id) { mutableStateOf<List<com.porch.app.data.FriendBirthday>>(emptyList()) }
+    val scope = rememberCoroutineScope()
+    LaunchedEffect(me.id, hidden) {
+        if (!hidden) list = runCatching { Repo.friendBirthdays() }.getOrDefault(emptyList())  // quietly nothing before 057
+    }
+    if (hidden || list.isEmpty()) return
+    val todays = list.filter { it.daysAway == 0 }
+    val soon = list.filter { it.daysAway > 0 }
+    androidx.compose.material3.Surface(
+        color = MaterialTheme.colorScheme.surfaceContainerLow,
+        shape = androidx.compose.foundation.shape.RoundedCornerShape(20.dp),
+        modifier = Modifier.fillMaxWidth().padding(horizontal = Space.lg, vertical = Space.sm),
+    ) {
+        Column(Modifier.padding(start = Space.lg, end = Space.xs, top = Space.xs, bottom = Space.md)) {
+            Row(verticalAlignment = Alignment.CenterVertically) {
+                Icon(Icons.Outlined.Cake, null, Modifier.size(20.dp), tint = MaterialTheme.colorScheme.primary)
+                Spacer(Modifier.width(Space.sm))
+                Text("Birthdays", style = MaterialTheme.typography.titleSmall.copy(fontWeight = FontWeight.SemiBold), modifier = Modifier.weight(1f))
+                IconButton(onClick = { prefs.edit().putString(me.id, today).apply(); hidden = true }) {
+                    Icon(Icons.Filled.Close, "Hide for today")
+                }
+            }
+            todays.forEach { b ->
+                Row(Modifier.fillMaxWidth().padding(end = Space.md, top = 4.dp, bottom = 4.dp), verticalAlignment = Alignment.CenterVertically) {
+                    Box(Modifier.clip(CircleShape).clickable { onOpenProfile(b.username) }) { Avatar(b.avatarUrl, b.displayName, 40.dp) }
+                    Spacer(Modifier.width(Space.md))
+                    Text("Today is ${b.displayName}'s birthday", Modifier.weight(1f), style = MaterialTheme.typography.bodyMedium)
+                    Button(onClick = {
+                        scope.launch {
+                            attempt { Repo.startDirectChat(b.profileId) }
+                                .onSuccess { id -> com.porch.app.ui.PendingLink.uri.value = android.net.Uri.parse("porch://c/$id") }
+                                .onFailure { AppState.toast(Errors.message(it)) }
+                        }
+                    }) { Text("Send wishes") }
+                }
+            }
+            if (soon.isNotEmpty()) Text(
+                "Coming up: " + soon.take(5).joinToString { b ->
+                    b.displayName + " (" + (if (b.daysAway == 1) "tomorrow" else
+                        java.time.LocalDate.parse(b.nextBirthday).dayOfWeek.getDisplayName(java.time.format.TextStyle.FULL, java.util.Locale.ENGLISH)) + ")"
+                },
+                style = MaterialTheme.typography.bodySmall, color = MaterialTheme.colorScheme.onSurfaceVariant,
+                modifier = Modifier.padding(end = Space.md, top = 4.dp),
+            )
         }
     }
 }

@@ -176,9 +176,26 @@ fun SearchScreen(onOpenProfile: (String) -> Unit, onOpenPost: (Long) -> Unit, on
             when {
                 query.isBlank() -> {
                     val past = history?.searchHistory.orEmpty()
-                    if (past.isEmpty()) EmptyState(Icons.Outlined.PersonSearch, "Find people, posts, pages and groups", "Type a name, a @username or a few words.")
+                    var trending by androidx.compose.runtime.remember { mutableStateOf<List<com.porch.app.data.TrendingTag>>(emptyList()) }
+                    LaunchedEffect(Unit) { runCatching { Repo.trendingTags() }.onSuccess { trending = it } }
+                    if (past.isEmpty() && trending.isEmpty()) EmptyState(Icons.Outlined.PersonSearch, "Find people, posts, pages and groups", "Type a name, a @username, a #tag or a few words.")
                     else LazyColumn {
-                        item {
+                        if (trending.isNotEmpty()) item {
+                            SectionTitle("Trending this week", Modifier.padding(horizontal = Space.lg))
+                            androidx.compose.foundation.layout.FlowRow(
+                                Modifier.fillMaxWidth().padding(horizontal = Space.lg, vertical = Space.xs),
+                                horizontalArrangement = Arrangement.spacedBy(Space.sm),
+                                verticalArrangement = Arrangement.spacedBy(Space.sm),
+                            ) {
+                                trending.forEach { t ->
+                                    androidx.compose.material3.AssistChip(
+                                        onClick = { com.porch.app.ui.PendingLink.uri.value = android.net.Uri.Builder().scheme("porch").authority("tag").appendPath(t.tag).build() },
+                                        label = { Text("#${t.tag} · ${t.people} people") },
+                                    )
+                                }
+                            }
+                        }
+                        if (past.isNotEmpty()) item {
                             Row(Modifier.fillMaxWidth().padding(horizontal = Space.lg), verticalAlignment = Alignment.CenterVertically) {
                                 SectionTitle("Recent searches", Modifier.weight(1f))
                                 TextButton(onClick = { scope.launch { settings.clearSearchHistory() } }) { Text("Clear") }
@@ -197,6 +214,19 @@ fun SearchScreen(onOpenProfile: (String) -> Unit, onOpenPost: (Long) -> Unit, on
                 results == null -> Column { repeat(6) { NotificationSkeleton() } }
                 results!!.isEmpty() -> EmptyState(Icons.Filled.Search, "No results", "Try different words or another filter.")
                 else -> LazyColumn(contentPadding = PaddingValues(bottom = 96.dp)) {
+                    val asTag = query.trim().takeIf { it.length > 1 && it.startsWith("#") && it.none(Char::isWhitespace) }
+                    if (asTag != null) item {
+                        ListItem(
+                            headlineContent = { Text(asTag) },
+                            supportingContent = { Text("See posts with this tag") },
+                            leadingContent = { Icon(Icons.Filled.Search, null) },
+                            modifier = Modifier.clickable {
+                                remember(query)
+                                com.porch.app.ui.PendingLink.uri.value = android.net.Uri.Builder().scheme("porch").authority("tag")
+                                    .appendPath(asTag.removePrefix("#").lowercase()).build()
+                            },
+                        )
+                    }
                     items(results!!, key = { it.kind + it.id }) { r -> SearchRow(r) { open(r) } }
                     if (!end) item {
                         LaunchedEffect(results!!.size) {

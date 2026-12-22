@@ -95,6 +95,8 @@ data class FeedPost(
     val tagged: List<TagRef> = emptyList(),
     // database update 022: when the author last changed the text
     @SerialName("edited_at") val editedAt: String? = null,
+    /** Database update 056: the post's poll, if it has one. */
+    val poll: PollView? = null,
     /** On a profile: shown because this person reposted it (when, and who). */
     @kotlinx.serialization.Transient val repostedBy: TagRef? = null,
     @kotlinx.serialization.Transient val repostedAt: String? = null,
@@ -298,6 +300,11 @@ data class Message(
     fun isExpired(now: Long = System.currentTimeMillis()): Boolean = expiresAtMillis?.let { it <= now } == true
 
     val photoUrls: List<String> get() = listOfNotNull(imageUrl) + additionalImageUrls
+
+    /** Text messages and shared posts can be forwarded. Photos and voice messages are stored for their
+     *  own chat, and disappearing messages must not travel on (the website has the same rule). */
+    fun canBeForwarded(): Boolean = body.isNotBlank() && deletedAt == null && kind != "system" && imageUrl == null &&
+        audioUrl == null && expiresAt == null && additionalImageUrls.isEmpty()
 }
 
 @Serializable
@@ -604,4 +611,59 @@ data class Note(
     @SerialName("created_at") val createdAt: String = "",
     @SerialName("expires_at") val expiresAt: String = "",
     val profile: Profile? = null,
+)
+
+@Serializable
+data class TrendingTag(
+    val tag: String,
+    val posts: Long = 0,
+    val people: Long = 0,
+)
+
+/** A poll as one person sees it: the choices, the counts, their own vote (votes are private). */
+@Serializable
+data class PollView(
+    val options: List<String> = emptyList(),
+    val counts: List<Int> = emptyList(),
+    val total: Int = 0,
+    val mine: Int? = null,
+    @SerialName("ends_at") val endsAt: String = "",
+    val ended: Boolean = false,
+) {
+    val endsAtMillis: Long get() = runCatching { java.time.OffsetDateTime.parse(endsAt).toInstant().toEpochMilli() }.getOrDefault(0L)
+    fun isOver(now: Long = System.currentTimeMillis()) = ended || endsAtMillis <= now
+
+    /** The poll after tapping a choice (null takes the vote back), shown before the server answers. */
+    fun votedLocally(choice: Int?): PollView {
+        val c = counts.toMutableList()
+        var t = total
+        mine?.let { if (it in c.indices) { c[it] -= 1; t -= 1 } }
+        choice?.let { if (it in c.indices) { c[it] += 1; t += 1 } }
+        return copy(counts = c, total = t, mine = choice)
+    }
+
+    /** Whole percentages that add up to 100 (largest remainder), or all 0 with no votes. */
+    fun percents(): List<Int> {
+        val sum = counts.sum()
+        if (sum == 0) return counts.map { 0 }
+        val raw = counts.map { it * 100.0 / sum }
+        val out = raw.map { kotlin.math.floor(it).toInt() }.toMutableList()
+        var left = 100 - out.sum()
+        for (i in raw.indices.sortedByDescending { raw[it] - kotlin.math.floor(raw[it]) }) {
+            if (left <= 0) break
+            out[i] += 1; left -= 1
+        }
+        return out
+    }
+}
+
+/** A friend's coming birthday (never the year, so ages stay private). */
+@Serializable
+data class FriendBirthday(
+    @SerialName("profile_id") val profileId: String,
+    val username: String = "",
+    @SerialName("display_name") val displayName: String = "",
+    @SerialName("avatar_url") val avatarUrl: String? = null,
+    @SerialName("next_birthday") val nextBirthday: String,
+    @SerialName("days_away") val daysAway: Int = 0,
 )

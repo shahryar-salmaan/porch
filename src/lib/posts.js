@@ -22,6 +22,7 @@ export function normalize(r) {
     audience: r.audience,
     image_url: r.image_url,
     additional_image_urls: r.additional_image_urls || [],
+    poll: r.poll || null,
     created_at: r.created_at,
     community_id: r.community_id,
     author_id: r.author_id,
@@ -57,6 +58,13 @@ export async function loadPosts({ tab = 'for_you', authorId = null, communityId 
     // Before database update 006 the function has no offset.
     if (error?.code === 'PGRST202') ({ data, error } = await supabase.rpc('feed_posts', args));
   }
+  if (error) throw error;
+  return (data || []).map(normalize);
+}
+
+// Posts with a hashtag, newest first (database update 055).
+export async function loadTagPosts(tag, beforeId = null, limit = 20) {
+  const { data, error } = await supabase.rpc('tag_posts', { p_tag: tag, p_before: beforeId, p_limit: limit });
   if (error) throw error;
   return (data || []).map(normalize);
 }

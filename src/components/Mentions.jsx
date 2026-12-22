@@ -2,20 +2,28 @@ import { Fragment, forwardRef, useEffect, useRef, useState } from 'react';
 import { supabase } from '../supabase.js';
 import { Avatar } from './Bits.jsx';
 import { emojify } from '../lib/emoji.jsx';
+import { sameSiteHash, tokenize } from '../lib/richText.js';
 
-const MENTION = /(?<![\w@.])(@[a-z0-9][a-z0-9._-]{1,18}[a-z0-9])/gi;
-
-// Shows text with @mentions as links to the person's profile.
-// The database decides who is really mentioned (and notified); this only makes names clickable.
+// Shows text with @mentions, #hashtags and web addresses as links.
+// The database decides who is really mentioned (and notified) and which tags a
+// post has; this only makes them clickable.
 export function MentionText({ text }) {
   if (!text) return null;
-  return text.split(MENTION).map((part, i) =>
-    i % 2 === 1 ? (
-      <a key={i} className="mention" href={`#/u/${encodeURIComponent(part.slice(1).toLowerCase())}`}>{part}</a>
-    ) : (
-      <Fragment key={i}>{emojify(part)}</Fragment>
-    ),
-  );
+  return tokenize(text).map((part, i) => {
+    if (part.type === 'mention') {
+      return <a key={i} className="mention" href={`#/u/${encodeURIComponent(part.username)}`}>{part.value}</a>;
+    }
+    if (part.type === 'tag') {
+      return <a key={i} className="mention" href={`#/tag/${encodeURIComponent(part.tag)}`}>{part.value}</a>;
+    }
+    if (part.type === 'url') {
+      const inside = sameSiteHash(part.value);
+      return inside
+        ? <a key={i} className="text-link" href={inside}>{part.value}</a>
+        : <a key={i} className="text-link" href={part.value} target="_blank" rel="noopener noreferrer nofollow ugc">{part.value}</a>;
+    }
+    return <Fragment key={i}>{emojify(part.value)}</Fragment>;
+  });
 }
 
 // A textarea (or input) that suggests people while you type "@name".

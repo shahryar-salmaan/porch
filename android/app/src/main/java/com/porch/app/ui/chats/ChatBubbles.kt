@@ -32,6 +32,7 @@ import androidx.compose.foundation.shape.CircleShape
 import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.automirrored.outlined.Reply
+import androidx.compose.material.icons.automirrored.filled.Send
 import androidx.compose.material3.Icon
 import androidx.compose.material3.LocalContentColor
 import androidx.compose.material3.MaterialTheme
@@ -485,6 +486,7 @@ fun MessageSheet(
     onEdit: () -> Unit, onDelete: () -> Unit, onReport: () -> Unit,
     pinned: Boolean = false, onPin: (() -> Unit)? = null,
     inlineAboveKeyboard: Boolean = false,
+    onForward: (() -> Unit)? = null,
 ) {
     val state = androidx.compose.material3.rememberModalBottomSheetState(skipPartiallyExpanded = true)
     val scope = rememberCoroutineScope()
@@ -539,6 +541,7 @@ fun MessageSheet(
                 SheetAction(Icons.AutoMirrored.Outlined.Reply, "Reply") { close(onReply) }
                 if (onPin != null) SheetAction(androidx.compose.material.icons.Icons.Outlined.PushPin, if (pinned) "Unpin message" else "Pin message") { close(onPin) }
                 if (m.body.isNotBlank()) SheetAction(androidx.compose.material.icons.Icons.Outlined.ContentCopy, "Copy text") { close(onCopy) }
+                if (onForward != null && m.canBeForwarded()) SheetAction(androidx.compose.material.icons.Icons.AutoMirrored.Filled.Send, "Forward") { close(onForward) }
                 // Save a photo straight from here (also in the photo viewer)
                 m.imageUrl?.let { ref ->
                     val context = androidx.compose.ui.platform.LocalContext.current
@@ -723,3 +726,8 @@ fun ChatPhoto(url: String?, maxHeight: androidx.compose.ui.unit.Dp, modifier: Mo
         modifier = frame,
     )
 }
+
+/** Text messages and shared posts can be forwarded. Photos and voice messages are stored for their
+ *  own chat, and disappearing messages must not travel on (the website has the same rule). */
+private fun Message.canBeForwarded(): Boolean = body.isNotBlank() && deletedAt == null && kind != "system" &&
+    imageUrl == null && audioUrl == null && expiresAt == null && additionalImageUrls.isEmpty()

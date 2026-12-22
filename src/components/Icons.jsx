@@ -6,7 +6,7 @@ import {
   Crown, Ellipsis, Eye, FileText, Flag, Globe, GraduationCap, Heart, House, Image, ImagePlay, Info, Laptop, Link,
   Lock, LogOut, Mail, MailOpen, Map, MapPin, Pin, MessageCircle, Mic, PenLine, Pause, Pencil, Play, Plus, Repeat2,
   Reply, Search, Send, Settings, Shield, Smartphone, Sprout, Square, Star, Tag, Trash2, UserPlus, UserRound,
-  Users, X, Download as DownloadIcon,
+  Users, X, Download as DownloadIcon, ChartBarBig,
 } from 'lucide-react';
 
 const icons = {
@@ -89,6 +89,7 @@ const icons = {
   leave: LogOut,
   logout: LogOut,
   addPerson: UserPlus,
+  poll: ChartBarBig,
 };
 
 export function Icon({ name, size = 24, strokeWidth = 1.8, className = '', label }) {

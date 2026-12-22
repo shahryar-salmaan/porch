@@ -252,7 +252,7 @@ fun MainScreen() {
         UpdateChecker.schedule(context)
     }
 
-    // Open links from notifications: porch://u/<username>, p/<post>, c/<chat>, g/<group>, notifications, update.
+    // Open links from notifications: porch://u/<username>, p/<post>, c/<chat>, g/<group>, tag/<hashtag>, notifications, update.
     LaunchedEffect(link) {
         val uri = link ?: return@LaunchedEffect
         PendingLink.uri.value = null
@@ -262,6 +262,7 @@ fun MainScreen() {
             "p" -> id?.toLongOrNull()?.let { nav.navigate(PostRoute(it)) }
             "c" -> id?.let { nav.navigate(ChatRoute(it)) { launchSingleTop = true } }
             "g" -> id?.let { nav.navigate(GroupRoute(it)) }
+            "tag" -> id?.let { nav.navigate(TagRoute(it)) }
             "notifications" -> nav.navigate(NotificationsRoute) { launchSingleTop = true }
             "friends" -> nav.navigate(FriendsRoute) { launchSingleTop = true }
             "update" -> update = runCatching { UpdateChecker.check() }.getOrNull().also { if (it == null) AppState.toast("You have the newest version.") }
@@ -383,6 +384,7 @@ fun MainScreen() {
                     onOpenSettings = { s -> nav.navigate(SettingsSectionRoute(s)) })
             }
             page<SavedPostsRoute> { SavedPostsScreen(back, profile, post) }
+            page<TagRoute> { com.porch.app.ui.home.TagScreen(it.toRoute<TagRoute>().tag, back, profile, post) }
             page<PostRoute> { PostScreen(it.toRoute<PostRoute>().id, back, profile) }
             page<ChatRoute> { ChatScreen(it.toRoute<ChatRoute>().chatId, back, profile, onOpenPost = post, onOpenSettings = { s -> nav.navigate(SettingsSectionRoute(s)) }) }
             page<GroupRoute> { GroupScreen(it.toRoute<GroupRoute>().slug, back, profile, post, onCompose = { id -> nav.navigate(ComposeRoute(id)) }) }
