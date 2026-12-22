@@ -73,6 +73,8 @@ import androidx.compose.ui.unit.IntOffset
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
 import coil3.compose.AsyncImage
+import coil3.request.ImageRequest
+import coil3.request.crossfade
 import com.porch.app.data.Message
 import com.porch.app.data.MessageReaction
 import com.porch.app.data.reactionEmoji
@@ -328,7 +330,11 @@ fun MessageBubble(
                                             onOpen = { viewing = it },
                                             onOptions = { haptics.performHapticFeedback(HapticFeedbackType.LongPress); onLongPress() })
                                     }
-                                    m.audioUrl?.let { VoicePlayer(it, (m.audioMs ?: 0).toLong(), LocalContentColor.current, onLongPress = { haptics.performHapticFeedback(HapticFeedbackType.LongPress); onLongPress() }) }
+                                    // Keep the full voice player frame while its private link is loading.
+                                    if (msg.audioUrl != null) VoicePlayer(
+                                        m.audioUrl, (m.audioMs ?: 0).toLong(), LocalContentColor.current,
+                                        onLongPress = { haptics.performHapticFeedback(HapticFeedbackType.LongPress); onLongPress() },
+                                    )
                                     if (m.body.isNotBlank()) com.porch.app.ui.components.HugLines { onLayout ->
                                         RichText(m.body, onMention = onOpenProfile, onTextLayout = onLayout, linkColor = LocalContentColor.current, onPostLink = onOpenPost,
                                             style = MaterialTheme.typography.bodyLarge.copy(fontSize = 16.sp, lineHeight = 21.sp))
@@ -621,6 +627,14 @@ object NoteReply {
  */
 object PhotoShapes {
     private val known = java.util.concurrent.ConcurrentHashMap<String, Float>()
+    private val frames = object : LinkedHashMap<String, Float>(32, 0.75f, true) {
+        override fun removeEldestEntry(eldest: MutableMap.MutableEntry<String, Float>?) = size > 256
+    }
+    // Freeze each frame for this viewing session. A first-time download can teach us its
+    // aspect ratio for a later session, but must not resize the current scrolling list.
+    @Synchronized
+    fun frameOf(ref: String): Float = frames.getOrPut(ref) { of(ref) ?: 1f }
+
     private val prefs get() = runCatching { com.porch.app.PorchApp.instance.getSharedPreferences("porch_photo_shapes", 0) }.getOrNull()
     private fun key(url: String) = url.substringBefore('?').hashCode().toString()
 
@@ -649,7 +663,7 @@ private fun MessagePhotos(
         val url = attachmentUrl(photos.first())
         ChatPhoto(url, maxHeight, modifier.combinedClickable(
             onClick = { url?.let(onOpen) }, onLongClick = onOptions, onLongClickLabel = "More options",
-        ))
+        ), shapeKey = photos.first())
         return
     }
     Column(modifier.width(ChatPhotoWidth), verticalArrangement = Arrangement.spacedBy(2.dp)) {
@@ -659,7 +673,7 @@ private fun MessagePhotos(
                     androidx.compose.runtime.key(ref) {
                         val url = attachmentUrl(ref)
                         AsyncImage(
-                            url, "Photo ${row * 2 + column + 1}", contentScale = ContentScale.Crop,
+                            chatPhotoModel(url), "Photo ${row * 2 + column + 1}", contentScale = ContentScale.Crop,
                             modifier = Modifier.weight(1f).height(108.dp)
                                 .background(MaterialTheme.colorScheme.surfaceContainerHighest)
                                 .combinedClickable(
@@ -675,12 +689,21 @@ private fun MessagePhotos(
     }
 }
 
-/** A photo in a chat: a steady size (a soft placeholder while it loads), cropped to fit. */
+/** Unlike a feed entrance, a photo remount on scroll should not replay a fade. */
 @Composable
-fun ChatPhoto(url: String?, maxHeight: androidx.compose.ui.unit.Dp, modifier: Modifier = Modifier) {
+private fun chatPhotoModel(url: String?): ImageRequest? {
+    val context = androidx.compose.ui.platform.LocalContext.current
+    return remember(context, url) {
+        url?.let { ImageRequest.Builder(context).data(it).crossfade(false).build() }
+    }
+}
+
+/** A photo frame keeps its size while loading; fit the image without cropping. */
+@Composable
+fun ChatPhoto(url: String?, maxHeight: androidx.compose.ui.unit.Dp, modifier: Modifier = Modifier, shapeKey: String? = url) {
     val width = ChatPhotoWidth
-    var ratio by remember(url) { mutableStateOf(url?.let(PhotoShapes::of)) }
-    val shown = (ratio ?: 1f).coerceIn(width.value / maxHeight.value, 2.2f)
+    val ratio = remember(shapeKey) { shapeKey?.let(PhotoShapes::frameOf) ?: 1f }
+    val shown = ratio.coerceIn(width.value / maxHeight.value, 2.2f)
     val frame = modifier.width(width).aspectRatio(shown)
         .background(MaterialTheme.colorScheme.surfaceContainerHighest)
     // Keep the photo bubble on screen even while the private URL is being fetched.
@@ -689,13 +712,12 @@ fun ChatPhoto(url: String?, maxHeight: androidx.compose.ui.unit.Dp, modifier: Mo
         return
     }
     AsyncImage(
-        url, "Photo", contentScale = ContentScale.Crop,
+        chatPhotoModel(url), "Photo", contentScale = ContentScale.Fit,
         onSuccess = { s ->
             val size = s.painter.intrinsicSize
             if (size.width > 0f && size.height > 0f) {
                 val r = size.width / size.height
-                PhotoShapes.remember(url, r)
-                ratio = r
+                shapeKey?.let { PhotoShapes.remember(it, r) }
             }
         },
         modifier = frame,

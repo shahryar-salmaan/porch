@@ -257,12 +257,10 @@ private fun ProfileBadges(profileId: String) {
             if (AppState.me?.id == viewer) { badges = it; ProfileMemory.putBadges(viewer, profileId, it) }
         }
     }
-    if (viewer == profileId) {
-        var manage by remember(profileId) { mutableStateOf(false) }
-        TextButton(onClick = { manage = true }) { Text("Manage badges") }
-        if (manage) BadgeVisibility(profileId, badges) { manage = false }
-    }
-    if (badges.isEmpty()) return
+    val canManage = viewer == profileId
+    var manage by remember(viewer, profileId) { mutableStateOf(false) }
+    if (canManage && manage) BadgeVisibility(profileId, badges) { manage = false }
+    if (badges.isEmpty() && !canManage) return
     androidx.compose.foundation.layout.FlowRow(
         horizontalArrangement = Arrangement.spacedBy(6.dp), verticalArrangement = Arrangement.spacedBy(2.dp),
         modifier = Modifier.padding(bottom = Space.sm),
@@ -277,6 +275,30 @@ private fun ProfileBadges(profileId: String) {
                     Icon(badgeIcon(b.icon), null, Modifier.size(15.dp))
                     Spacer(Modifier.width(5.dp))
                     Text(b.name, style = MaterialTheme.typography.labelLarge, maxLines = 1)
+                }
+            }
+        }
+        if (canManage) {
+            // Put the edit affordance beside the badges, not on a separate full-height row.
+            // With no visible badges keep the label so hidden badges are easy to restore.
+            androidx.compose.material3.Surface(
+                onClick = { manage = true },
+                shape = RoundedCornerShape(50),
+                color = MaterialTheme.colorScheme.surface,
+                border = androidx.compose.foundation.BorderStroke(1.dp, MaterialTheme.colorScheme.outlineVariant),
+            ) {
+                if (badges.isEmpty()) {
+                    Row(Modifier.heightIn(min = 40.dp).padding(horizontal = 12.dp),
+                        verticalAlignment = Alignment.CenterVertically) {
+                        Icon(Icons.Outlined.Edit, null, Modifier.size(16.dp))
+                        Spacer(Modifier.width(6.dp))
+                        Text("Manage badges", style = MaterialTheme.typography.labelLarge)
+                    }
+                } else {
+                    Box(Modifier.size(40.dp), contentAlignment = Alignment.Center) {
+                        Icon(Icons.Outlined.Edit, "Manage badges", Modifier.size(18.dp),
+                            tint = MaterialTheme.colorScheme.onSurfaceVariant)
+                    }
                 }
             }
         }

@@ -74,6 +74,7 @@ object AppState {
     private val _notificationVersion = MutableStateFlow(0)
     val notificationVersion: StateFlow<Int> = _notificationVersion.asStateFlow()
     internal val notificationCache = NotificationCache()
+    internal val chatAttachmentLinks = ChatAttachmentLinkCache()
     /** Goes up only when someone writes a new post (for the feed's "New posts" pill). */
     val newPosts = MutableStateFlow(0L)
     /** profile id -> status ("online", "away", "dnd", "playing") for people active in the last minute. */
@@ -95,8 +96,10 @@ object AppState {
                 com.porch.app.notify.ChatHeadService.stopAll()
             }
             notificationCache.activate(status.me.accountId, status.me.id)
+            chatAttachmentLinks.activate(status.me.accountId, status.me.id)
         } else {
             notificationCache.clear()
+            chatAttachmentLinks.clear()
         }
         _status.value = status
     }
@@ -127,7 +130,10 @@ object AppState {
                         // Opening Porch (or a chat head) after Android closed it: show your saved
                         // profile at once, then check it with the server in the background.
                         val account = s.session.user?.id
-                        if (me?.accountId != account) notificationCache.clear()
+                        if (me?.accountId != account) {
+                            notificationCache.clear()
+                            chatAttachmentLinks.clear()
+                        }
                         if (me == null && account != null) restore(account)
                         if (me?.accountId != account || !checkedOnce) reload()
                     }
@@ -298,6 +304,7 @@ object AppState {
     fun signOut(beforeSignOut: suspend () -> Unit = {}) {
         scope.launch {
             notificationCache.clear()
+            chatAttachmentLinks.clear()
             runCatching { beforeSignOut() }
             com.porch.app.ui.chats.ChatCache.clear()
             com.porch.app.ui.profile.ProfileMemory.clear()
