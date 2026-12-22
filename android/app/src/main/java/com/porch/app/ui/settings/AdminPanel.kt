@@ -1,7 +1,33 @@
 package com.porch.app.ui.settings
 
+import androidx.compose.foundation.Canvas
 import androidx.compose.foundation.background
+import androidx.compose.foundation.layout.Box
+import androidx.compose.foundation.layout.size
+import androidx.compose.material.icons.Icons
+import androidx.compose.material.icons.outlined.Delete
+import androidx.compose.material.icons.outlined.Search
+import androidx.compose.material3.Button
+import androidx.compose.material3.FilterChip
+import androidx.compose.material3.Icon
+import androidx.compose.material3.IconButton
+import androidx.compose.material3.OutlinedButton
+import androidx.compose.material3.SegmentedButton
+import androidx.compose.material3.SegmentedButtonDefaults
+import androidx.compose.material3.SingleChoiceSegmentedButtonRow
+import androidx.compose.ui.geometry.CornerRadius
+import androidx.compose.ui.geometry.Offset
+import androidx.compose.ui.geometry.Size
+import androidx.compose.ui.text.style.TextOverflow
+import com.porch.app.data.AdminDay
+import com.porch.app.data.AdminItem
+import com.porch.app.data.AdminUser
+import com.porch.app.data.AuditRow
+import com.porch.app.ui.components.Avatar
+import com.porch.app.ui.components.timeAgo
+import kotlinx.coroutines.delay
 import androidx.compose.foundation.clickable
+import androidx.compose.foundation.horizontalScroll
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.Row
@@ -43,10 +69,19 @@ import kotlinx.serialization.json.jsonPrimitive
 
 /** The Admin dashboard: the main numbers at a glance; tap one that needs attention to open it. */
 @Composable
-fun AdminDashboard(onOpenTab: (String) -> Unit) {
+fun AdminDashboard(onOpenTab: (String) -> Unit, onOpenProfile: (String) -> Unit = {}) {
     var data by remember { mutableStateOf<JsonObject?>(null) }
     var error by remember { mutableStateOf<String?>(null) }
-    LaunchedEffect(Unit) { runCatching { Repo.adminOverview() }.onSuccess { data = it }.onFailure { error = Errors.message(it) } }
+    var days by remember { mutableStateOf<List<AdminDay>>(emptyList()) }
+    var usage by remember { mutableStateOf<List<AdminDay>>(emptyList()) }
+    var newest by remember { mutableStateOf<List<AdminUser>>(emptyList()) }
+    val me = AppState.me
+    LaunchedEffect(Unit) {
+        runCatching { Repo.adminOverview() }.onSuccess { data = it }.onFailure { error = Errors.message(it) }
+        days = runCatching { Repo.adminActivity() }.getOrDefault(emptyList())
+        usage = runCatching { Repo.adminUsage() }.getOrDefault(emptyList())
+        if (me?.can("users.view") == true) newest = runCatching { Repo.adminUsers("", "people", limit = 6) }.getOrDefault(emptyList())
+    }
     val d = data
     if (d == null) { Text(error ?: "Loading…", Modifier.padding(Space.lg), color = MaterialTheme.colorScheme.onSurfaceVariant); return }
     fun n(k: String) = d[k]?.jsonPrimitive?.intOrNull ?: 0
@@ -78,8 +113,25 @@ fun AdminDashboard(onOpenTab: (String) -> Unit) {
             Stat("Pages", n("pages"), Modifier.weight(1f))
             Spacer(Modifier.weight(1f))
         }
-        Text("More tools (people, posts, announcements, the audit log) are in Admin on the Porch website.",
-            style = MaterialTheme.typography.bodySmall, color = MaterialTheme.colorScheme.onSurfaceVariant, modifier = Modifier.padding(top = Space.sm))
+        if (days.isNotEmpty()) {
+            Text("Last 14 days", style = MaterialTheme.typography.titleSmall, fontWeight = FontWeight.Bold, modifier = Modifier.padding(top = Space.sm))
+            Row(horizontalArrangement = Arrangement.spacedBy(10.dp)) {
+                Bars("Sign-ups", days.map { it.signups.toDouble() }, Modifier.weight(1f))
+                Bars("Posts", days.map { it.posts.toDouble() }, Modifier.weight(1f))
+            }
+            Row(horizontalArrangement = Arrangement.spacedBy(10.dp)) {
+                Bars("Comments", days.map { it.comments.toDouble() }, Modifier.weight(1f))
+                Bars("Messages", days.map { it.messages.toDouble() }, Modifier.weight(1f))
+            }
+        }
+        if (usage.isNotEmpty()) Row(horizontalArrangement = Arrangement.spacedBy(10.dp)) {
+            Bars("People active", usage.map { it.active.toDouble() }, Modifier.weight(1f), total = false)
+            Bars("Minutes each", usage.map { it.avgMinutes }, Modifier.weight(1f), total = false)
+        }
+        if (newest.isNotEmpty()) {
+            Text("Newest people", style = MaterialTheme.typography.titleSmall, fontWeight = FontWeight.Bold, modifier = Modifier.padding(top = Space.sm))
+            newest.forEach { u -> PersonRow(u, onOpenProfile) }
+        }
     }
 }
 
@@ -159,5 +211,272 @@ fun RulesPanel(canChange: Boolean) {
             },
             dismissButton = { TextButton(onClick = { editing = null }) { Text("Cancel") } },
         )
+    }
+}
+
+
+/** A small bar chart: one bar a day, today on the right. Shows the total, or today's number. */
+@Composable
+private fun Bars(label: String, values: List<Double>, modifier: Modifier, total: Boolean = true) {
+    val color = MaterialTheme.colorScheme.primary
+    val max = (values.maxOrNull() ?: 0.0).coerceAtLeast(1.0)
+    val shown = if (total) values.sum() else values.lastOrNull() ?: 0.0
+    Column(modifier.clip(RoundedCornerShape(16.dp)).background(MaterialTheme.colorScheme.surfaceContainerLow).padding(12.dp)) {
+        Text(label, style = MaterialTheme.typography.labelMedium, color = MaterialTheme.colorScheme.onSurfaceVariant)
+        Text(if (shown % 1.0 == 0.0) java.text.NumberFormat.getIntegerInstance().format(shown.toLong()) else "%.1f".format(shown),
+            style = MaterialTheme.typography.titleMedium, fontWeight = FontWeight.Bold)
+        Text(if (total) "in 14 days" else "today", style = MaterialTheme.typography.labelSmall, color = MaterialTheme.colorScheme.onSurfaceVariant)
+        Spacer(Modifier.height(6.dp))
+        Canvas(Modifier.fillMaxWidth().height(44.dp)) {
+            val n = values.size.coerceAtLeast(1)
+            val gap = 2.dp.toPx()
+            val w = (size.width - gap * (n - 1)) / n
+            values.forEachIndexed { i, v ->
+                val h = if (v <= 0) 0f else ((v / max).toFloat() * size.height).coerceAtLeast(3f)
+                if (h > 0) drawRoundRect(color, Offset(i * (w + gap), size.height - h), Size(w, h), CornerRadius(3f, 3f))
+            }
+        }
+    }
+}
+
+@Composable
+private fun PersonRow(u: AdminUser, onOpen: (String) -> Unit) {
+    Row(Modifier.fillMaxWidth().clip(RoundedCornerShape(12.dp)).clickable { onOpen(u.id) }.padding(vertical = 8.dp), verticalAlignment = Alignment.CenterVertically) {
+        Avatar(u.avatarUrl, u.displayName, 40.dp)
+        Spacer(Modifier.width(Space.md))
+        Column(Modifier.weight(1f)) {
+            Row(verticalAlignment = Alignment.CenterVertically) {
+                Text(u.displayName.ifBlank { u.username }, fontWeight = FontWeight.SemiBold, maxLines = 1, overflow = TextOverflow.Ellipsis, modifier = Modifier.weight(1f, fill = false))
+                val tags = listOfNotNull(
+                    u.role?.replaceFirstChar { it.uppercase() },
+                    "Page".takeIf { u.isPage }, "Bot".takeIf { u.isBot },
+                    when (u.banState) { "banned" -> "Banned"; "suspended" -> "Suspended"; else -> null },
+                    "${u.reportCount} reports".takeIf { u.reportCount > 0 },
+                )
+                tags.forEach { tag ->
+                    val bad = tag == "Banned" || tag == "Suspended" || tag.endsWith("reports")
+                    Text(tag, style = MaterialTheme.typography.labelSmall,
+                        color = if (bad) MaterialTheme.colorScheme.onErrorContainer else MaterialTheme.colorScheme.onSecondaryContainer,
+                        modifier = Modifier.padding(start = 6.dp).clip(RoundedCornerShape(50))
+                            .background(if (bad) MaterialTheme.colorScheme.errorContainer else MaterialTheme.colorScheme.secondaryContainer).padding(horizontal = 6.dp, vertical = 1.dp))
+                }
+            }
+            Text(listOfNotNull("@${u.username}", u.email, "joined ${timeAgo(u.createdAt)}", u.lastSignInAt?.let { "seen ${timeAgo(it)}" }, "${u.postCount} posts").joinToString(" · "),
+                style = MaterialTheme.typography.bodySmall, color = MaterialTheme.colorScheme.onSurfaceVariant, maxLines = 2)
+        }
+    }
+}
+
+@Composable
+private fun SearchBox(value: String, onChange: (String) -> Unit, hint: String) {
+    OutlinedTextField(value, onChange, Modifier.fillMaxWidth().padding(horizontal = Space.lg), singleLine = true,
+        leadingIcon = { Icon(Icons.Outlined.Search, null) }, placeholder = { Text(hint) }, shape = RoundedCornerShape(50))
+}
+
+/** Admin → People: find anyone; tap to open their profile, where the staff actions are (suspend, ban, restrict, badges...). */
+@Composable
+fun AdminPeople(onOpenProfile: (String) -> Unit) {
+    val me = AppState.me ?: return
+    var q by androidx.compose.runtime.saveable.rememberSaveable { mutableStateOf("") }
+    var filter by androidx.compose.runtime.saveable.rememberSaveable { mutableStateOf("all") }
+    var rows by remember { mutableStateOf<List<AdminUser>?>(null) }
+    var more by remember { mutableStateOf(false) }
+    val scope = rememberCoroutineScope()
+    LaunchedEffect(q, filter) {
+        delay(300)
+        runCatching { Repo.adminUsers(q.trim(), filter) }.onSuccess { rows = it; more = it.size == 50 }.onFailure { rows = emptyList(); AppState.toast(Errors.message(it)) }
+    }
+    Column(Modifier.padding(vertical = Space.sm)) {
+        SearchBox(q, { q = it }, if (me.can("users.email")) "Name, username or email" else "Name or username")
+        Row(Modifier.fillMaxWidth().horizontalScroll(androidx.compose.foundation.rememberScrollState()).padding(horizontal = Space.lg, vertical = 6.dp), horizontalArrangement = Arrangement.spacedBy(6.dp)) {
+            listOf("all" to "All", "people" to "People", "new" to "New", "reported" to "Reported", "suspended" to "Suspended",
+                "banned" to "Banned", "staff" to "Staff", "pages" to "Pages", "bots" to "Bots").forEach { (k, l) ->
+                FilterChip(filter == k, { filter = k }, { Text(l) })
+            }
+        }
+        Column(Modifier.padding(horizontal = Space.lg)) {
+            val list = rows
+            when {
+                list == null -> Text("Loading…", color = MaterialTheme.colorScheme.onSurfaceVariant)
+                list.isEmpty() -> Text("Nobody found.", color = MaterialTheme.colorScheme.onSurfaceVariant)
+                else -> list.forEach { PersonRow(it, onOpenProfile) }
+            }
+            if (more) TextButton(onClick = {
+                scope.launch {
+                    runCatching { Repo.adminUsers(q.trim(), filter, offset = rows?.size ?: 0) }
+                        .onSuccess { page -> rows = (rows.orEmpty() + page).distinctBy { it.id }; more = page.size == 50 }
+                }
+            }) { Text("Show more") }
+        }
+    }
+}
+
+
+/** Ask for the reason (shown to the person and kept in the audit log). Null means cancelled. */
+@Composable
+private fun ReasonDialog(title: String, onDone: (String?) -> Unit) {
+    var reason by remember { mutableStateOf("") }
+    AlertDialog(
+        onDismissRequest = { onDone(null) },
+        title = { Text(title) },
+        text = { OutlinedTextField(reason, { reason = it.take(300) }, label = { Text("Reason (they will see it)") }, modifier = Modifier.fillMaxWidth()) },
+        confirmButton = { TextButton(onClick = { onDone(reason.trim()) }) { Text("Remove", color = MaterialTheme.colorScheme.error) } },
+        dismissButton = { TextButton(onClick = { onDone(null) }) { Text("Cancel") } },
+    )
+}
+
+/** Admin → Posts: the newest posts or comments (or search them); remove what breaks the rules. */
+@Composable
+fun AdminContent(onOpenProfile: (String) -> Unit) {
+    var comments by androidx.compose.runtime.saveable.rememberSaveable { mutableStateOf(false) }
+    var q by androidx.compose.runtime.saveable.rememberSaveable { mutableStateOf("") }
+    var rows by remember { mutableStateOf<List<AdminItem>?>(null) }
+    var removing by remember { mutableStateOf<AdminItem?>(null) }
+    val scope = rememberCoroutineScope()
+    LaunchedEffect(q, comments) {
+        delay(300)
+        runCatching { Repo.adminContent(comments, q.trim()) }.onSuccess { rows = it }.onFailure { rows = emptyList(); AppState.toast(Errors.message(it)) }
+    }
+    Column(Modifier.padding(vertical = Space.sm)) {
+        SingleChoiceSegmentedButtonRow(Modifier.fillMaxWidth().padding(horizontal = Space.lg, vertical = 4.dp)) {
+            SegmentedButton(!comments, { rows = null; comments = false }, SegmentedButtonDefaults.itemShape(0, 2)) { Text("Posts") }
+            SegmentedButton(comments, { rows = null; comments = true }, SegmentedButtonDefaults.itemShape(1, 2)) { Text("Comments") }
+        }
+        SearchBox(q, { q = it }, "Search the text")
+        Column(Modifier.padding(horizontal = Space.lg, vertical = Space.sm)) {
+            val list = rows
+            when {
+                list == null -> Text("Loading…", color = MaterialTheme.colorScheme.onSurfaceVariant)
+                list.isEmpty() -> Text("Nothing found.", color = MaterialTheme.colorScheme.onSurfaceVariant)
+                else -> list.forEach { item ->
+                    Row(Modifier.fillMaxWidth().padding(vertical = 8.dp), verticalAlignment = Alignment.Top) {
+                        Box(Modifier.clickable { onOpenProfile(item.authorId) }) { Avatar(item.authorAvatar, item.authorName, 36.dp) }
+                        Spacer(Modifier.width(Space.sm))
+                        Column(Modifier.weight(1f)) {
+                            Text(listOfNotNull(item.authorName, "@${item.authorUsername}", timeAgo(item.createdAt), item.communityName).joinToString(" · "),
+                                style = MaterialTheme.typography.labelMedium, color = MaterialTheme.colorScheme.onSurfaceVariant, maxLines = 1, overflow = TextOverflow.Ellipsis)
+                            if (!item.body.isNullOrBlank()) Text(item.body, maxLines = 4, overflow = TextOverflow.Ellipsis)
+                            if (item.imageUrl != null) coil3.compose.AsyncImage(item.imageUrl, null, Modifier.padding(top = 4.dp).size(120.dp).clip(RoundedCornerShape(10.dp)),
+                                contentScale = androidx.compose.ui.layout.ContentScale.Crop)
+                            if (!comments) Text("❤ ${item.likes}   💬 ${item.comments}" + if (item.reports > 0) "   ⚑ ${item.reports} reports" else "",
+                                style = MaterialTheme.typography.labelSmall, color = if (item.reports > 0) MaterialTheme.colorScheme.error else MaterialTheme.colorScheme.onSurfaceVariant)
+                        }
+                        IconButton(onClick = { removing = item }) { Icon(Icons.Outlined.Delete, "Remove", tint = MaterialTheme.colorScheme.error) }
+                    }
+                }
+            }
+        }
+    }
+    removing?.let { item ->
+        ReasonDialog(if (comments) "Remove this comment?" else "Remove this post?") { reason ->
+            removing = null
+            if (reason != null) scope.launch {
+                runCatching { if (comments) Repo.modRemoveComment(item.id, reason) else Repo.modRemovePost(item.id, reason) }
+                    .onSuccess { rows = rows?.filter { it.id != item.id }; AppState.toast("Removed") }
+                    .onFailure { AppState.toast(Errors.message(it)) }
+            }
+        }
+    }
+}
+
+/** Admin → Announce: a message to everyone (owner and admins), and the banner at the top of the app (owner). */
+@Composable
+fun AdminAnnounce() {
+    val me = AppState.me ?: return
+    val scope = rememberCoroutineScope()
+    Column(Modifier.padding(horizontal = Space.lg, vertical = Space.sm), verticalArrangement = Arrangement.spacedBy(Space.sm)) {
+        if (me.staffRole == "owner" || me.staffRole == "admin") {
+            var title by remember { mutableStateOf("") }
+            var body by remember { mutableStateOf("") }
+            var link by remember { mutableStateOf("") }
+            var confirm by remember { mutableStateOf(false) }
+            var busy by remember { mutableStateOf(false) }
+            Text("Message to everyone", style = MaterialTheme.typography.titleSmall, fontWeight = FontWeight.Bold)
+            Text("It goes to everyone's notifications and phones. Use it rarely.", style = MaterialTheme.typography.bodySmall, color = MaterialTheme.colorScheme.onSurfaceVariant)
+            OutlinedTextField(title, { title = it.take(80) }, Modifier.fillMaxWidth(), label = { Text("Heading") }, singleLine = true)
+            OutlinedTextField(body, { body = it.take(500) }, Modifier.fillMaxWidth(), label = { Text("Message") }, minLines = 3)
+            OutlinedTextField(link, { link = it.trim() }, Modifier.fillMaxWidth(), label = { Text("Link (optional)") }, placeholder = { Text("https://") }, singleLine = true)
+            Button(onClick = { confirm = true }, enabled = !busy && title.isNotBlank() && body.isNotBlank()) { Text("Send to everyone") }
+            if (confirm) AlertDialog(
+                onDismissRequest = { confirm = false },
+                title = { Text("Send to everyone?") },
+                text = { Text("\"$title\" will go to every account's notifications and phone. This can't be taken back.") },
+                confirmButton = { TextButton(onClick = {
+                    confirm = false; busy = true
+                    scope.launch {
+                        runCatching { Repo.sendBroadcast(title.trim(), body.trim(), link) }
+                            .onSuccess { n -> AppState.toast("Sent to $n people"); title = ""; body = ""; link = "" }
+                            .onFailure { AppState.toast(if ("broadcast_too_soon" in (it.message ?: "")) "Please wait before sending another message to everyone." else Errors.message(it)) }
+                        busy = false
+                    }
+                }) { Text("Send") } },
+                dismissButton = { TextButton(onClick = { confirm = false }) { Text("Cancel") } },
+            )
+        }
+        if (me.can("platform.config")) {
+            var loaded by remember { mutableStateOf(false) }
+            var live by remember { mutableStateOf(false) }
+            var body by remember { mutableStateOf("") }
+            var link by remember { mutableStateOf("") }
+            var tone by remember { mutableStateOf("info") }
+            LaunchedEffect(Unit) {
+                runCatching { Repo.siteBanner() }.onSuccess { b -> if (b != null) { body = b.body; link = b.link.orEmpty(); tone = b.tone; live = true } }
+                loaded = true
+            }
+            Text("Banner at the top of the app", style = MaterialTheme.typography.titleSmall, fontWeight = FontWeight.Bold, modifier = Modifier.padding(top = Space.md))
+            Text(if (live) "A banner is showing now." else "No banner is showing.", style = MaterialTheme.typography.bodySmall, color = MaterialTheme.colorScheme.onSurfaceVariant)
+            OutlinedTextField(body, { body = it.take(300) }, Modifier.fillMaxWidth(), label = { Text("Text") }, minLines = 2, enabled = loaded)
+            OutlinedTextField(link, { link = it.trim() }, Modifier.fillMaxWidth(), label = { Text("Link (optional)") }, placeholder = { Text("https://") }, singleLine = true, enabled = loaded)
+            SingleChoiceSegmentedButtonRow(Modifier.fillMaxWidth()) {
+                listOf("info" to "Info", "warning" to "Warning", "celebrate" to "Celebrate").forEachIndexed { i, (k, l) ->
+                    SegmentedButton(tone == k, { tone = k }, SegmentedButtonDefaults.itemShape(i, 3)) { Text(l) }
+                }
+            }
+            Row(horizontalArrangement = Arrangement.spacedBy(Space.sm)) {
+                Button(onClick = {
+                    scope.launch { runCatching { Repo.setBanner(body.trim(), link, tone) }.onSuccess { live = true; AppState.toast("The banner is live") }.onFailure { AppState.toast(Errors.message(it)) } }
+                }, enabled = loaded && body.isNotBlank()) { Text("Publish") }
+                if (live) OutlinedButton(onClick = {
+                    scope.launch { runCatching { Repo.setBanner("", "", "info") }.onSuccess { live = false; body = ""; link = ""; AppState.toast("Banner taken down") }.onFailure { AppState.toast(Errors.message(it)) } }
+                }) { Text("Take down") }
+            }
+        }
+    }
+}
+
+/** Admin → Audit log: who did what, newest first. */
+@Composable
+fun AdminAudit(onOpenProfile: (String) -> Unit) {
+    var data by remember { mutableStateOf<Pair<List<AuditRow>, Map<String, String>>?>(null) }
+    var q by androidx.compose.runtime.saveable.rememberSaveable { mutableStateOf("") }
+    LaunchedEffect(Unit) { runCatching { Repo.auditLog() }.onSuccess { data = it }.onFailure { data = emptyList<AuditRow>() to emptyMap(); AppState.toast(Errors.message(it)) } }
+    Column(Modifier.padding(vertical = Space.sm)) {
+        SearchBox(q, { q = it }, "Search the log")
+        Column(Modifier.padding(horizontal = Space.lg, vertical = Space.sm)) {
+            val (rows, names) = data ?: run { Text("Loading…", color = MaterialTheme.colorScheme.onSurfaceVariant); return@Column }
+            fun who(id: String?) = id?.let { names[it]?.let { n -> "@$n" } ?: "deleted profile" }
+            val s = q.trim().lowercase()
+            val shown = if (s.isEmpty()) rows else rows.filter { "${it.action} ${who(it.actorProfile)} ${who(it.targetProfile)} ${it.details}".lowercase().contains(s) }
+            if (shown.isEmpty()) Text("Nothing in the log.", color = MaterialTheme.colorScheme.onSurfaceVariant)
+            shown.forEach { r ->
+                Row(Modifier.fillMaxWidth().padding(vertical = 6.dp), verticalAlignment = Alignment.Top) {
+                    Box(Modifier.padding(top = 6.dp).size(8.dp).clip(RoundedCornerShape(50))
+                        .background(if (r.result == "ok") MaterialTheme.colorScheme.primary else MaterialTheme.colorScheme.error))
+                    Spacer(Modifier.width(Space.sm))
+                    Column(Modifier.weight(1f)) {
+                        Text(buildString {
+                            append(who(r.actorProfile) ?: "System")
+                            r.actorRole?.let { append(" ($it)") }
+                            append("  ").append(r.action)
+                            who(r.targetProfile)?.let { append(" → ").append(it) }
+                        }, style = MaterialTheme.typography.bodyMedium,
+                            modifier = Modifier.clickable(enabled = r.targetProfile != null) { r.targetProfile?.let(onOpenProfile) })
+                        val details = r.details?.entries?.joinToString(" · ") { (k, v) -> "$k: ${v.toString().trim('"')}" }
+                        if (!details.isNullOrBlank()) Text(details, style = MaterialTheme.typography.bodySmall, color = MaterialTheme.colorScheme.onSurfaceVariant, maxLines = 3)
+                    }
+                    Text(timeAgo(r.createdAt), style = MaterialTheme.typography.labelSmall, color = MaterialTheme.colorScheme.onSurfaceVariant)
+                }
+            }
+        }
     }
 }
