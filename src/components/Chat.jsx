@@ -6,6 +6,8 @@ import { Fragment, useCallback, useEffect, useLayoutEffect, useMemo, useRef, use
 import { supabase } from '../supabase.js';
 import { useApp } from '../lib/live.js';
 import { useT } from '../lib/i18n.jsx';
+import { useDismiss } from '../lib/useDismiss.js';
+import { chatInboxRows } from '../lib/chatInbox.js';
 import { pastedImage, uploadPhoto } from '../lib/util.js';
 import { Avatar, NameBadges } from './Bits.jsx';
 import ActiveStrip from './ActiveStrip.jsx';
@@ -52,11 +54,17 @@ function remember(key, value) {
   if (chatMemory.size > 30) chatMemory.delete(chatMemory.keys().next().value); // the oldest goes
 }
 
-export function ChatList() {
+const INBOX_FILTERS = [['all', 'allWord'], ['unread', 'unreadChatsFilter'], ['groups', 'groupsTab']];
+
+export function ChatList({ section }) {
   const { chatVersion, me, updateChatUnread } = useApp();
   const t = useT();
-  const [requests, setRequests] = useState(false);
-  const [ignoredInbox, setIgnoredInbox] = useState(false);
+  const inbox = section === 'requests' || section === 'ignored' ? section : 'main';
+  const mainInbox = inbox === 'main';
+  const ignoredInbox = inbox === 'ignored';
+  const [filter, setFilter] = useState('all');
+  const [menuOpen, setMenuOpen] = useState(false);
+  const menuRef = useDismiss(menuOpen, useCallback(() => setMenuOpen(false), []));
   const [ignoredChats, setIgnoredChats] = useState(null);
   const [chats, setChats] = useState(listMemory?.owner === me.id ? listMemory.chats : null);
   const [mode, setMode] = useState(null); // null | 'direct' | 'group'
@@ -86,7 +94,12 @@ export function ChatList() {
     return () => { active = false; };
   }, [chatVersion, reload, me.id, ignoredInbox]);
 
-  const visibleChats = ignoredInbox ? ignoredChats : chats;
+  const rows = chatInboxRows(ignoredInbox ? ignoredChats : chats, inbox, filter);
+  const requestCount = chatInboxRows(chats, 'requests')?.length || 0;
+  const unreadCount = chatInboxRows(chats, 'main', 'unread')?.length || 0;
+  const titleKey = ignoredInbox ? 'ignoredChats' : mainInbox ? 'chats' : 'chatRequests';
+  const emptyKey = ignoredInbox ? 'noIgnoredChats' : !mainInbox ? 'noMessageRequests'
+    : filter === 'unread' ? 'noUnreadChats' : filter === 'groups' ? 'noGroupChats' : 'noChats';
 
   async function openDirect(person) {
     const { data, error } = await supabase.rpc('start_direct_chat', { p_other: person.id });
@@ -97,44 +110,66 @@ export function ChatList() {
   return (
     <>
       <div className="row between chat-list-head">
-        <h1 className="page-title">{t(ignoredInbox ? 'ignoredChats' : 'chats')}</h1>
         <div className="row tight">
+          {!mainInbox && <a className="round-btn" href="#/chats" aria-label={t('chats')} title={t('back')}>
+            <Icon name="back" size={20} />
+          </a>}
+          <h1 className="page-title">{t(titleKey)}</h1>
+        </div>
+        {mainInbox && <div className="row tight">
           <button className={`round-btn ${mode === 'group' ? 'on' : ''}`} aria-label={t('newGroup')} title={t('newGroup')} onClick={() => setMode(mode === 'group' ? null : 'group')}>
             <Icon name="people" size={21} />
           </button>
           <button className={`round-btn ${mode === 'direct' ? 'on' : ''}`} aria-label={t('newChat')} title={t('newChat')} onClick={() => setMode(mode === 'direct' ? null : 'direct')}>
             <Icon name="edit" size={20} />
           </button>
-        </div>
+          <div className="menu-wrap inbox-options" ref={menuRef}>
+            <button type="button" className="round-btn" aria-expanded={menuOpen}
+              aria-label={t(requestCount ? 'chatInboxOptionsWithRequests' : 'chatInboxOptions')}
+              onClick={() => setMenuOpen(!menuOpen)}>
+              <Icon name="more" size={20} />
+              {requestCount > 0 && <span className="inbox-request-dot" aria-hidden="true" />}
+            </button>
+            {menuOpen && <div className="menu">
+              <a href="#/chats/requests" onClick={() => { setMenuOpen(false); setMode(null); }}>
+                {t('chatRequests')}{requestCount > 0 && <span className="pill">{requestCount}</span>}
+              </a>
+              <a href="#/chats/ignored" onClick={() => { setMenuOpen(false); setMode(null); }}>{t('ignoredChats')}</a>
+            </div>}
+          </div>
+        </div>}
       </div>
 
-      {!ignoredInbox && <ActiveStrip />}
-      {!requests && <button className="btn" onClick={() => setIgnoredInbox(!ignoredInbox)}>
-        {t(ignoredInbox ? 'chats' : 'ignoredChats')}
-      </button>}
+      {mainInbox && <>
+        <ActiveStrip />
+        <div className="pill-tabs inbox-filters" role="group" aria-label={t('chatInboxFilters')}>
+          {INBOX_FILTERS.map(([key, label]) => (
+            <button type="button" key={key} className={filter === key ? 'on' : ''}
+              aria-pressed={filter === key} onClick={() => setFilter(key)}>
+              {t(label)}{key === 'unread' && unreadCount > 0 && ` (${unreadCount})`}
+            </button>
+          ))}
+        </div>
+      </>}
 
-      {!ignoredInbox && mode === 'direct' && (
+      {mainInbox && mode === 'direct' && (
         <div className="card">
           <PeoplePicker onPick={openDirect} />
         </div>
       )}
-      {!ignoredInbox && mode === 'group' && <NewGroup onDone={() => setMode(null)} />}
+      {mainInbox && mode === 'group' && <NewGroup onDone={() => setMode(null)} />}
 
-      {visibleChats === null && (
+      {rows === null && (
         <div className="card chat-list" aria-busy="true" aria-label={t('loading')}>
           {[70, 52, 64, 46, 58].map((w, i) => (
             <div key={i} className="skel-chat"><span className="skel skel-avatar" /><span className="skel-lines"><span className="skel skel-line" style={{ width: `${w}%` }} /><span className="skel skel-line short" /></span></div>
           ))}
         </div>
       )}
-      {!ignoredInbox && (requests || chats?.some(c => c.request_state === 'pending')) &&
-        <button className="btn" onClick={() => setRequests(!requests)}>
-          {requests ? t('chats') : t('chatRequests') + ' (' + chats.filter(c => c.request_state === 'pending').length + ')'}
-        </button>}
-      {visibleChats?.length === 0 && <p className="muted center empty">{t(ignoredInbox ? 'noIgnoredChats' : 'noChats')}</p>}
-      {visibleChats?.length > 0 && (
+      {rows?.length === 0 && <p className="muted center empty">{t(emptyKey)}</p>}
+      {rows?.length > 0 && (
         <div className="card chat-list">
-          {visibleChats.filter(c => ignoredInbox || (c.request_state === 'pending') === requests).map((c) => {
+          {rows.map((c) => {
             const title = c.kind === 'group' ? c.name : c.other_nickname || c.other_name || t('deletedUser');
             const pic = c.kind === 'group'
               ? { id: null, display_name: c.name, avatar_url: c.avatar_url }
