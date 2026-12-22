@@ -95,6 +95,8 @@ data class FeedPost(
     val tagged: List<TagRef> = emptyList(),
     // database update 022: when the author last changed the text
     @SerialName("edited_at") val editedAt: String? = null,
+    /** Database update 056: the post's poll, if it has one. */
+    val poll: PollView? = null,
     /** On a profile: shown because this person reposted it (when, and who). */
     @kotlinx.serialization.Transient val repostedBy: TagRef? = null,
     @kotlinx.serialization.Transient val repostedAt: String? = null,
@@ -617,3 +619,40 @@ data class TrendingTag(
     val posts: Long = 0,
     val people: Long = 0,
 )
+
+/** A poll as one person sees it: the choices, the counts, their own vote (votes are private). */
+@Serializable
+data class PollView(
+    val options: List<String> = emptyList(),
+    val counts: List<Int> = emptyList(),
+    val total: Int = 0,
+    val mine: Int? = null,
+    @SerialName("ends_at") val endsAt: String = "",
+    val ended: Boolean = false,
+) {
+    val endsAtMillis: Long get() = runCatching { java.time.OffsetDateTime.parse(endsAt).toInstant().toEpochMilli() }.getOrDefault(0L)
+    fun isOver(now: Long = System.currentTimeMillis()) = ended || endsAtMillis <= now
+
+    /** The poll after tapping a choice (null takes the vote back), shown before the server answers. */
+    fun votedLocally(choice: Int?): PollView {
+        val c = counts.toMutableList()
+        var t = total
+        mine?.let { if (it in c.indices) { c[it] -= 1; t -= 1 } }
+        choice?.let { if (it in c.indices) { c[it] += 1; t += 1 } }
+        return copy(counts = c, total = t, mine = choice)
+    }
+
+    /** Whole percentages that add up to 100 (largest remainder), or all 0 with no votes. */
+    fun percents(): List<Int> {
+        val sum = counts.sum()
+        if (sum == 0) return counts.map { 0 }
+        val raw = counts.map { it * 100.0 / sum }
+        val out = raw.map { kotlin.math.floor(it).toInt() }.toMutableList()
+        var left = 100 - out.sum()
+        for (i in raw.indices.sortedByDescending { raw[it] - kotlin.math.floor(raw[it]) }) {
+            if (left <= 0) break
+            out[i] += 1; left -= 1
+        }
+        return out
+    }
+}

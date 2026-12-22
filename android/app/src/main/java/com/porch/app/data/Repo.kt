@@ -293,6 +293,19 @@ object Repo {
     suspend fun post(id: Long): FeedPost? =
         feedRpc(buildJsonObject { put("p_post", id); put("p_limit", 1) }).firstOrNull()
 
+    /** Add a poll to a post you just wrote (database update 056). */
+    suspend fun addPoll(postId: Long, options: List<String>, days: Int) {
+        db.rpc("add_poll", buildJsonObject {
+            put("p_post", postId); put("p_days", days)
+            put("p_options", kotlinx.serialization.json.JsonArray(options.map { kotlinx.serialization.json.JsonPrimitive(it) }))
+        })
+    }
+
+    /** Vote (null takes your vote back); returns the poll as you now see it. */
+    suspend fun votePoll(postId: Long, choice: Int?): PollView? =
+        db.rpc("vote_poll", buildJsonObject { put("p_post", postId); put("p_choice", choice) })
+            .data.takeIf { it.isNotBlank() && it != "null" }?.let { Backend.json.decodeFromString(PollView.serializer(), it) }
+
     /** Posts with a #hashtag, newest first (database update 055). */
     suspend fun tagPosts(tag: String, before: Long?): List<FeedPost> =
         rpcList("tag_posts", buildJsonObject { put("p_tag", tag); before?.let { put("p_before", it) } })

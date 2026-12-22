@@ -22,6 +22,7 @@ export function normalize(r) {
     audience: r.audience,
     image_url: r.image_url,
     additional_image_urls: r.additional_image_urls || [],
+    poll: r.poll || null,
     created_at: r.created_at,
     community_id: r.community_id,
     author_id: r.author_id,

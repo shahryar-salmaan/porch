@@ -25,6 +25,7 @@ import androidx.compose.foundation.layout.size
 import androidx.compose.material.icons.outlined.EmojiEmotions
 import androidx.compose.material.icons.outlined.PersonAdd
 import androidx.compose.material.icons.outlined.Place
+import androidx.compose.material.icons.outlined.Poll
 import androidx.compose.material3.AlertDialog
 import androidx.compose.material3.Checkbox
 import androidx.compose.material3.LocalContentColor
@@ -589,6 +590,10 @@ fun ComposeScreen(communityId: String?, onDone: () -> Unit, quoteOf: Long? = nul
     var location by rememberSaveable { mutableStateOf("") }
     var showFeeling by rememberSaveable { mutableStateOf(false) }
     var showLocation by rememberSaveable { mutableStateOf(false) }
+    // a poll: the post's text is the question; 2 to 4 choices
+    var pollOn by rememberSaveable { mutableStateOf(false) }
+    var pollOpts by rememberSaveable { mutableStateOf(listOf("", "")) }
+    var pollDays by rememberSaveable { mutableStateOf(1) }
     // chosen friends: who can see it ("Specific friends") and who is tagged
     var people by remember { mutableStateOf<List<FriendRow>>(emptyList()) }
     var tagged by remember { mutableStateOf<List<FriendRow>>(emptyList()) }
@@ -601,8 +606,10 @@ fun ComposeScreen(communityId: String?, onDone: () -> Unit, quoteOf: Long? = nul
     }
     val pick = rememberLauncherForActivityResult(ActivityResultContracts.PickMultipleVisualMedia(MAX_PHOTOS), ::addPhotos)
     val left = POST_MAX - text.text.length
+    val pollChoices = pollOpts.map { it.trim() }.filter { it.isNotEmpty() }
     val canPost = !busy && left >= 0 && (text.text.isNotBlank() || photos.isNotEmpty() || quoteOf != null) &&
-        (audience != "custom" || people.isNotEmpty())
+        (audience != "custom" || people.isNotEmpty()) &&
+        (!pollOn || (text.text.isNotBlank() && pollChoices.distinctBy { it.lowercase() }.size >= 2))
     val fixedPublic = communityId != null || me.active.isPage || (quoteOf != null && !me.active.isPrivate)
 
     fun post() {
@@ -614,6 +621,7 @@ fun ComposeScreen(communityId: String?, onDone: () -> Unit, quoteOf: Long? = nul
         val postLocation = location
         val audienceIds = people.map { it.id }
         val tagIds = tagged.map { it.id }
+        val poll = if (pollOn) pollChoices to pollDays else null
         scope.launch {
             attempt {
                 val urls = selected.map { uri ->
@@ -622,11 +630,16 @@ fun ComposeScreen(communityId: String?, onDone: () -> Unit, quoteOf: Long? = nul
                         Repo.uploadPhoto(me.id, bytes, gif).also { uploadedPhotos[uri] = it }
                     }
                 }
-                Repo.createPost(
+                val id = Repo.createPost(
                     me.id, body, visibility, urls, communityId,
                     feeling = postFeeling, location = postLocation, quoteOf = quoteOf,
                     people = audienceIds, tags = tagIds,
                 )
+                if (poll != null) {
+                    // a question without its choices makes no sense: take the post back if the poll fails
+                    try { Repo.addPoll(id, poll.first, poll.second) }
+                    catch (e: Exception) { runCatching { Repo.deletePost(id) }; throw e }
+                }
             }.onSuccess {
                 draftKey?.let { drafts.edit().remove(it).apply() }
                 text = TextFieldValue("")
@@ -712,6 +725,32 @@ fun ComposeScreen(communityId: String?, onDone: () -> Unit, quoteOf: Long? = nul
                 ComposerExtra(Icons.Outlined.Place, ToolRed, location, { location = it.take(80) }, "Where are you? Dhaka, a café, home…",
                     onClear = { location = ""; showLocation = false })
             }
+            androidx.compose.animation.AnimatedVisibility(pollOn) {
+                Column(Modifier.fillMaxWidth().padding(top = Space.sm), verticalArrangement = Arrangement.spacedBy(6.dp)) {
+                    pollOpts.forEachIndexed { i, o ->
+                        Row(verticalAlignment = Alignment.CenterVertically) {
+                            androidx.compose.material3.OutlinedTextField(
+                                o, { v -> pollOpts = pollOpts.toMutableList().also { it[i] = v.take(80) } },
+                                Modifier.weight(1f), placeholder = { Text("Choice ${i + 1}") }, singleLine = true,
+                                shape = androidx.compose.foundation.shape.RoundedCornerShape(12.dp),
+                            )
+                            if (pollOpts.size > 2) IconButton(onClick = { pollOpts = pollOpts.filterIndexed { j, _ -> j != i } }) {
+                                Icon(Icons.Filled.Close, "Remove choice")
+                            }
+                        }
+                    }
+                    Row(verticalAlignment = Alignment.CenterVertically) {
+                        if (pollOpts.size < 4) androidx.compose.material3.TextButton(onClick = { pollOpts = pollOpts + "" }) { Text("+ Add a choice") }
+                        Spacer(Modifier.weight(1f))
+                        listOf(1, 3, 7).forEach { d ->
+                            FilterChip(selected = pollDays == d, onClick = { pollDays = d }, label = { Text("$d day${if (d > 1) "s" else ""}") },
+                                modifier = Modifier.padding(start = 4.dp))
+                        }
+                    }
+                    if (text.text.isBlank()) Text("Write your question above.", style = MaterialTheme.typography.bodySmall,
+                        color = MaterialTheme.colorScheme.onSurfaceVariant)
+                }
+            }
             if (tagged.isNotEmpty()) {
                 Text(
                     "With " + tagged.joinToString { it.displayName },
@@ -741,6 +780,7 @@ fun ComposeScreen(communityId: String?, onDone: () -> Unit, quoteOf: Long? = nul
             if (communityId == null && !me.active.isPage) ComposerTool(Icons.Outlined.PersonAdd, "Tag friends", ToolBlue, tagged.isNotEmpty()) { picking = "tags" }
             ComposerTool(Icons.Outlined.EmojiEmotions, "Feeling", ToolYellow, showFeeling) { if (showFeeling) feeling = ""; showFeeling = !showFeeling }
             ComposerTool(Icons.Outlined.Place, "Location", ToolRed, showLocation) { if (showLocation) location = ""; showLocation = !showLocation }
+            if (quoteOf == null) ComposerTool(androidx.compose.material.icons.Icons.Outlined.Poll, "Poll", ToolBlue, pollOn) { pollOn = !pollOn }
             Spacer(Modifier.weight(1f))
             CharRing(left, POST_MAX)
         }

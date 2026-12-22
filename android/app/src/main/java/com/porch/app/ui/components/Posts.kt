@@ -663,7 +663,7 @@ fun PostCard(
             if (body.isNotBlank()) {
                 Spacer(Modifier.height(Space.sm))
                 val long = body.length > SHORT + 40
-                val shortText = post.imageUrl == null && post.quoteOf == null && body.length <= 140
+                val shortText = post.imageUrl == null && post.quoteOf == null && post.poll == null && body.length <= 140
                 RichText(if (long && !more) body.take(SHORT).trimEnd() + "…" else body, onMention = onOpenProfile,
                     modifier = Modifier.fillMaxWidth().padding(vertical = if (shortText) 12.dp else 0.dp),
                     mentionAccent = if (MaterialTheme.colorScheme.surface.luminance() < 0.5f) FollowBlue else LightMentionBlue,
@@ -677,6 +677,7 @@ fun PostCard(
                     )
                 }
             }
+            post.poll?.let { PollCard(post.id, it) }
             PostExtras(post, onOpenProfile)
             if (post.imageUrl != null) {
                 Spacer(Modifier.height(Space.sm))

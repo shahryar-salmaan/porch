@@ -10,6 +10,7 @@ import { ask, askText, showError, toast } from '../lib/feedback.jsx';
 import { MentionInput, MentionText } from './Mentions.jsx';
 import { Icon } from './Icons.jsx';
 import { SendPostSheet } from './SendPost.jsx';
+import Poll from './Poll.jsx';
 import { AUDIENCES, REACH_LEVELS, audienceIcon, loadPost, reactionEmoji, reactionLabel, startQuote } from '../lib/posts.js';
 import { useReactionSet, toKind } from '../lib/reactions.js';
 import { EmojiPicker } from './EmojiPicker.jsx';
@@ -273,7 +274,8 @@ export default function PostCard({ post, pinned, onPin, badges, onChanged, start
                 <button className="btn small ghost" onClick={() => setEditText(null)}>{t('cancel')}</button>
               </div>
             </div>
-          ) : (edited ?? post.body) && <PostBody text={edited ?? post.body} plain={!post.image_url && !post.quote_of} />}
+          ) : (edited ?? post.body) && <PostBody text={edited ?? post.body} plain={!post.image_url && !post.quote_of && !post.poll} />}
+          {post.poll && <Poll postId={post.id} poll={post.poll} />}
           {post.image_url && (
             // double-tap (or double-click) a photo to love it, like the app
             <div className="post-img-wrap" onPointerUp={photoTap}>
