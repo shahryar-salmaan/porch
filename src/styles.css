@@ -1680,3 +1680,4 @@ button.story-thumb { cursor: pointer; font: inherit; font-weight: 700; font-size
 .comment-order { display: flex; gap: 6px; margin: 4px 0 8px; }
 .comment-order button { border: 1px solid var(--line); border-radius: 999px; background: none; color: inherit; font: inherit; font-size: 13px; padding: 3px 12px; cursor: pointer; }
 .comment-order button.on { background: var(--accent); border-color: var(--accent); color: #fff; }
+.history-chip { display: inline-flex; align-items: center; }

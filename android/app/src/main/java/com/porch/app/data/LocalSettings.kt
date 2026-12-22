@@ -76,6 +76,9 @@ class LocalSettings(private val context: Context) {
         p[K.history] = list.joinToString("\n")
     }
     suspend fun clearSearchHistory() = context.store.edit { it.remove(K.history) }
+    suspend fun removeSearch(q: String) = context.store.edit { p ->
+        p[K.history] = (p[K.history] ?: "").split('\n').filter { it.isNotBlank() && it != q }.joinToString("\n")
+    }
 
     suspend fun setActivity(
         enabled: Boolean? = null, media: Boolean? = null, apps: Boolean? = null, games: Boolean? = null,

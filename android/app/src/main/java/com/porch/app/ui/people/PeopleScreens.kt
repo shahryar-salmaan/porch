@@ -180,7 +180,9 @@ fun SearchScreen(onOpenProfile: (String) -> Unit, onOpenPost: (Long) -> Unit, on
                     val past = history?.searchHistory.orEmpty()
                     var trending by androidx.compose.runtime.remember { mutableStateOf<List<com.porch.app.data.TrendingTag>>(emptyList()) }
                     LaunchedEffect(Unit) { runCatching { Repo.trendingTags() }.onSuccess { trending = it } }
-                    if (past.isEmpty() && trending.isEmpty()) EmptyState(Icons.Outlined.PersonSearch, "Find people, posts, pages and groups", "Type a name, a @username, a #tag or a few words.")
+                    var suggested by androidx.compose.runtime.remember { mutableStateOf<List<com.porch.app.data.Suggestion>>(emptyList()) }
+                    LaunchedEffect(Unit) { runCatching { Repo.peopleSuggestions() }.onSuccess { suggested = it.take(8) } }
+                    if (past.isEmpty() && trending.isEmpty() && suggested.isEmpty()) EmptyState(Icons.Outlined.PersonSearch, "Find people, posts, pages and groups", "Type a name, a @username, a #tag or a few words.")
                     else LazyColumn {
                         if (trending.isNotEmpty()) item {
                             SectionTitle("Trending this week", Modifier.padding(horizontal = Space.lg))
@@ -203,11 +205,28 @@ fun SearchScreen(onOpenProfile: (String) -> Unit, onOpenPost: (Long) -> Unit, on
                                 TextButton(onClick = { scope.launch { settings.clearSearchHistory() } }) { Text("Clear") }
                             }
                         }
-                        items(past) { q ->
+                        items(past, key = { "h-$it" }) { q ->
                             ListItem(
                                 headlineContent = { Text(q) },
                                 leadingContent = { Icon(Icons.Outlined.History, null) },
-                                modifier = Modifier.clickable { query = q },
+                                trailingContent = {
+                                    IconButton(onClick = { scope.launch { settings.removeSearch(q) } }) {
+                                        Icon(Icons.Filled.Close, "Remove $q from recent searches", tint = MaterialTheme.colorScheme.onSurfaceVariant)
+                                    }
+                                },
+                                modifier = Modifier.animateItem().clickable { query = q },
+                            )
+                        }
+                        // people you may know, so the empty search has somewhere to go
+                        if (suggested.isNotEmpty()) item {
+                            SectionTitle("People you may know", Modifier.padding(horizontal = Space.lg).padding(top = Space.md))
+                        }
+                        items(suggested, key = { "s-${it.id}" }) { p ->
+                            ListItem(
+                                headlineContent = { Text(p.displayName, maxLines = 1) },
+                                supportingContent = { Text(if (p.mutualCount > 0) "${p.mutualCount} mutual friend${if (p.mutualCount == 1) "" else "s"}" else "@${p.username}", maxLines = 1) },
+                                leadingContent = { com.porch.app.ui.components.Avatar(p.avatarUrl, p.displayName, 44.dp) },
+                                modifier = Modifier.clickable { onOpenProfile(p.username) },
                             )
                         }
                     }

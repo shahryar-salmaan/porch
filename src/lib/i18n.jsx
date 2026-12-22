@@ -784,6 +784,7 @@ const en = {
   order_top: 'Top',
   order_newest: 'Newest',
   order_oldest: 'Oldest',
+  removeSearch: 'Remove {q} from recent searches',
   whoCanComment: 'Who can comment',
   comments_everyone: 'Everyone',
   comments_friends: 'Friends',
