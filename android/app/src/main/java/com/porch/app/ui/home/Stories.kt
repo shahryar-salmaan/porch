@@ -186,8 +186,11 @@ fun StoryAvatar(profileId: String, url: String?, name: String, size: androidx.co
         if (me != null) attempt { Repo.storyGroupFor(me.id, profileId) }.onSuccess { group = it }
     }
     val g = group
+    // Every case keeps the same 3 dp gap, so the picture never changes size when the story ring
+    // appears after loading (it used to grow a little each time a profile opened).
     val ring = when {
-        g == null -> Modifier.border(4.dp, MaterialTheme.colorScheme.background, CircleShape)
+        g == null -> Modifier.border(3.dp, MaterialTheme.colorScheme.background, CircleShape).padding(3.dp)
+            .border(2.dp, MaterialTheme.colorScheme.background, CircleShape)
         g.unseenClose -> Modifier.border(3.dp, CloseRing, CircleShape).padding(3.dp)
             .border(2.dp, MaterialTheme.colorScheme.background, CircleShape)
         g.unseen -> Modifier.border(BorderStroke(3.dp, UnseenRing), CircleShape).padding(3.dp)
