@@ -408,6 +408,27 @@ function Privacy() {
           </span>
         </label>
       )}
+      {!me.is_page && !me.is_bot && !me.is_private && me.public_preview_enabled !== undefined && (
+        <label className="radio private-toggle">
+          <input type="checkbox" checked={!!me.public_preview_enabled} disabled={busy}
+            onChange={async (e) => {
+              const enabled = e.target.checked;
+              setBusy(true);
+              try {
+                const { error } = await supabase.rpc('set_public_profile_preview', { p_profile: me.id, p_enabled: enabled });
+                if (error) showError(error);
+                else await refreshMe();
+              } catch (error) { showError(error); }
+              finally { setBusy(false); }
+            }} />
+          <span>
+            <strong>{t('publicPreview')}</strong>
+            <span className="muted small" style={{ display: 'block', marginTop: 4, lineHeight: 1.4 }}>
+              {t('publicPreviewHint')}
+            </span>
+          </span>
+        </label>
+      )}
       <p className="small muted">{t('whoSeesStatus')}</p>
       {options.map((o) => (
         <label key={o.value} className="radio">
