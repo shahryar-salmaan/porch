@@ -71,7 +71,7 @@ fun FollowListSheet(
     owned: Boolean,     // any profile of yours: every list shows
     canSee: Boolean,    // you can see this profile at all (private profiles)
     isFriend: Boolean,
-    onOpenProfile: (String) -> Unit,
+    onOpenProfile: (username: String, from: PeopleTab) -> Unit,
     onChanged: () -> Unit,
     onDismiss: () -> Unit,
 ) {
@@ -152,7 +152,7 @@ fun FollowListSheet(
                         ) else LazyColumn(Modifier.fillMaxWidth()) {
                             items(shown, key = { it.id }) { person ->
                                 Row(
-                                    Modifier.fillMaxWidth().clickable { onDismiss(); onOpenProfile(person.username) }
+                                    Modifier.fillMaxWidth().clickable { onDismiss(); onOpenProfile(person.username, tab) }
                                         .padding(horizontal = Space.lg, vertical = Space.sm),
                                     verticalAlignment = Alignment.CenterVertically,
                                 ) {

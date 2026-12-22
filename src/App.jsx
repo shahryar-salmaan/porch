@@ -2,6 +2,7 @@ import { Component, useCallback, useEffect, useMemo, useState } from 'react';
 import { supabase, isConfigured } from './supabase.js';
 import { APP } from './config.js';
 import { AppContext, useLiveVersion, usePresence } from './lib/live.js';
+import { startScrollMemory } from './lib/scrollMemory.js';
 import { useBrowserNotifications } from './lib/browserNotify.js';
 import { fetchFriendships, friendlyError } from './lib/util.js';
 import { translate, useT } from './lib/i18n.jsx';
@@ -96,12 +97,15 @@ function Root() {
   return <SignedIn accountId={session.user.id} />;
 }
 
+let routeScroll = null;
+
 function useHashRoute() {
   const [hash, setHash] = useState(window.location.hash || '#/');
   useEffect(() => {
+    routeScroll ||= startScrollMemory();
     const onChange = () => {
       setHash(window.location.hash || '#/');
-      window.scrollTo(0, 0);
+      routeScroll(); // top for a new page; Back returns to where you were
     };
     window.addEventListener('hashchange', onChange);
     return () => window.removeEventListener('hashchange', onChange);
@@ -278,7 +282,7 @@ function SignedIn({ accountId }) {
   else if (route.page === 'g' && route.param) page = <GroupView key={route.param} slug={route.param} />;
   else if (route.page === 'pages') page = <PagesList />;
   else if (route.page === 'settings') page = <Settings section={route.param} />;
-  else if (route.page === 'admin' && staff.role) page = <Admin />;
+  else if (route.page === 'admin' && staff.role) page = <Admin tab={route.param} />;
   else if (route.page === 'download') page = <Download signedIn />;
   else if (route.page === 'terms') page = <Terms signedIn />;
   else if (route.page === 'privacy') page = <Privacy signedIn />;

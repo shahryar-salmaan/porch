@@ -131,7 +131,7 @@ export function BadgeTools({ profile, badges, onChanged }) {
   return (
     <div className="staff-block">
       <h4><Icon name="award" size={16} /> {t('badgesLabel')}</h4>
-      {manual.length === 0 && <p className="small muted">{t('noBadges')} · <a href="#/admin">{t('badgeManager')}</a></p>}
+      {manual.length === 0 && <p className="small muted">{t('noBadges')} · <a href="#/admin/badges">{t('badgeManager')}</a></p>}
       <div className="row wrap">
         {manual.map((b) => {
           const has = (earned || badges).includes(b.key);

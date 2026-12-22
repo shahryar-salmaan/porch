@@ -26,6 +26,19 @@ const TABS = [
   ['audit', 'audit.view', 'eye'],
 ];
 
+// A filter or search that is still set after visiting a profile and pressing Back.
+function useKept(key, initial) {
+  const name = `porch-admin-${key}`;
+  const [value, setValue] = useState(() => {
+    try { const v = sessionStorage.getItem(name); return v === null ? initial : JSON.parse(v); } catch { return initial; }
+  });
+  const set = useCallback((v) => {
+    setValue(v);
+    try { sessionStorage.setItem(name, JSON.stringify(v)); } catch { /* blocked */ }
+  }, [name]);
+  return [value, set];
+}
+
 async function rpc(fn, args, fallback) {
   const { data, error } = await supabase.rpc(fn, args);
   if (error) {
@@ -35,14 +48,23 @@ async function rpc(fn, args, fallback) {
   return { ok: true, data };
 }
 
-export default function Admin() {
+export default function Admin({ tab: wanted }) {
   const t = useT();
   const { can, staff, version } = useApp();
   // Announcements: the banner is the owner's; messages to everyone are for admins too.
   const allowed = (perm) => (perm === 'announce' ? can('platform.config') || staff.role === 'admin' : can(perm));
   const tabs = TABS.filter(([, perm]) => allowed(perm));
-  const [tab, setTab] = useState(tabs[0]?.[0] || 'overview');
-  const [person, setPerson] = useState(null); // profile id open in the side panel
+  // The open tab lives in the address (#/admin/verification), so Back from a
+  // profile opened here returns to the same tab, at the same place.
+  const tab = tabs.some(([key]) => key === wanted) ? wanted : (tabs[0]?.[0] || 'overview');
+  const setTab = useCallback((key) => { window.location.hash = `#/admin/${key}`; }, []);
+  // Profile id open in the side panel. Kept for this browser tab, so it is still
+  // open after visiting that person's profile and pressing Back.
+  const [person, setPersonState] = useState(() => sessionStorage.getItem('porch-admin-person'));
+  const setPerson = useCallback((id) => {
+    setPersonState(id);
+    try { if (id) sessionStorage.setItem('porch-admin-person', id); else sessionStorage.removeItem('porch-admin-person'); } catch { /* blocked */ }
+  }, []);
   const [counts, setCounts] = useState({});
 
   // Little numbers on the menu: what is waiting for someone.
@@ -265,8 +287,8 @@ function BarChart({ title, rows, field }) {
 function Users({ openPerson }) {
   const t = useT();
   const { can } = useApp();
-  const [q, setQ] = useState('');
-  const [filter, setFilter] = useState('all');
+  const [q, setQ] = useKept('users-q', '');
+  const [filter, setFilter] = useKept('users-filter', 'all');
   const [rows, setRows] = useState(null);
   const load = useCallback(async () => {
     const r = await rpc('admin_users', { p_query: q.trim(), p_filter: filter, p_limit: 100, p_offset: 0 });
@@ -494,7 +516,7 @@ function PersonPanel({ id, onClose }) {
 function Reports({ openPerson }) {
   const t = useT();
   const { version, can } = useApp();
-  const [open, setOpen] = useState(true);
+  const [open, setOpen] = useKept('reports-open', true);
   const [rows, setRows] = useState(null);
   const load = useCallback(async () => {
     const r = await rpc('mod_reports', { p_open: open, p_limit: 100 });
@@ -558,8 +580,8 @@ function Reports({ openPerson }) {
 function Content({ openPerson }) {
   const t = useT();
   const { can } = useApp();
-  const [kind, setKind] = useState('posts');
-  const [q, setQ] = useState('');
+  const [kind, setKind] = useKept('content-kind', 'posts');
+  const [q, setQ] = useKept('content-q', '');
   const [rows, setRows] = useState(null);
   const load = useCallback(async () => {
     const r = await rpc(kind === 'posts' ? 'admin_posts' : 'admin_comments', { p_query: q.trim(), p_author: null, p_limit: 50, p_offset: 0 }, t('needUpdate010'));
@@ -639,7 +661,7 @@ function Content({ openPerson }) {
 function Groups() {
   const t = useT();
   const { staff } = useApp();
-  const [q, setQ] = useState('');
+  const [q, setQ] = useKept('groups-q', '');
   const [rows, setRows] = useState(null);
   const load = useCallback(async () => {
     const r = await rpc('admin_groups', { p_query: q.trim(), p_limit: 100 }, t('needUpdate010'));
@@ -1004,7 +1026,7 @@ function Audit() {
   const t = useT();
   const [rows, setRows] = useState(null);
   const [names, setNames] = useState({});
-  const [q, setQ] = useState('');
+  const [q, setQ] = useKept('audit-q', '');
   useEffect(() => {
     (async () => {
       const { data, error } = await supabase
