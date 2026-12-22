@@ -627,6 +627,14 @@ object NoteReply {
  */
 object PhotoShapes {
     private val known = java.util.concurrent.ConcurrentHashMap<String, Float>()
+    private val frames = object : LinkedHashMap<String, Float>(32, 0.75f, true) {
+        override fun removeEldestEntry(eldest: MutableMap.MutableEntry<String, Float>?) = size > 256
+    }
+    // Freeze each frame for this viewing session. A first-time download can teach us its
+    // aspect ratio for a later session, but must not resize the current scrolling list.
+    @Synchronized
+    fun frameOf(ref: String): Float = frames.getOrPut(ref) { of(ref) ?: 1f }
+
     private val prefs get() = runCatching { com.porch.app.PorchApp.instance.getSharedPreferences("porch_photo_shapes", 0) }.getOrNull()
     private fun key(url: String) = url.substringBefore('?').hashCode().toString()
 
@@ -690,12 +698,12 @@ private fun chatPhotoModel(url: String?): ImageRequest? {
     }
 }
 
-/** A photo in a chat: a steady size (a soft placeholder while it loads), cropped to fit. */
+/** A photo frame keeps its size while loading; fit the image without cropping. */
 @Composable
 fun ChatPhoto(url: String?, maxHeight: androidx.compose.ui.unit.Dp, modifier: Modifier = Modifier, shapeKey: String? = url) {
     val width = ChatPhotoWidth
-    var ratio by remember(shapeKey) { mutableStateOf(shapeKey?.let(PhotoShapes::of)) }
-    val shown = (ratio ?: 1f).coerceIn(width.value / maxHeight.value, 2.2f)
+    val ratio = remember(shapeKey) { shapeKey?.let(PhotoShapes::frameOf) ?: 1f }
+    val shown = ratio.coerceIn(width.value / maxHeight.value, 2.2f)
     val frame = modifier.width(width).aspectRatio(shown)
         .background(MaterialTheme.colorScheme.surfaceContainerHighest)
     // Keep the photo bubble on screen even while the private URL is being fetched.
@@ -704,13 +712,12 @@ fun ChatPhoto(url: String?, maxHeight: androidx.compose.ui.unit.Dp, modifier: Mo
         return
     }
     AsyncImage(
-        chatPhotoModel(url), "Photo", contentScale = ContentScale.Crop,
+        chatPhotoModel(url), "Photo", contentScale = ContentScale.Fit,
         onSuccess = { s ->
             val size = s.painter.intrinsicSize
             if (size.width > 0f && size.height > 0f) {
                 val r = size.width / size.height
                 shapeKey?.let { PhotoShapes.remember(it, r) }
-                ratio = r
             }
         },
         modifier = frame,
