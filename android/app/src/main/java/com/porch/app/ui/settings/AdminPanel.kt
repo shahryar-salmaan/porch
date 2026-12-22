@@ -194,7 +194,7 @@ fun RulesPanel(canChange: Boolean) {
                     if (onOff) Switch(r.value == 1, enabled = canChange, onCheckedChange = { on ->
                         scope.launch { runCatching { Repo.setRule(r.key, if (on) 1 else 0) }.onSuccess { reload++ }.onFailure { AppState.toast(Errors.message(it)) } }
                     })
-                    else Text(r.value.toString(), style = MaterialTheme.typography.titleMedium, fontWeight = FontWeight.Bold)
+                    else Text(if (r.value == 0 && r.min == 0 && !r.key.endsWith(".age_hours")) "No limit" else r.value.toString(), style = MaterialTheme.typography.titleMedium, fontWeight = FontWeight.Bold)
                 }
             }
         }
@@ -253,7 +253,7 @@ private fun Bars(label: String, values: List<Double>, modifier: Modifier, total:
 
 @Composable
 private fun PersonRow(u: AdminUser, onOpen: (String) -> Unit) {
-    Row(Modifier.fillMaxWidth().clip(RoundedCornerShape(12.dp)).clickable { onOpen(u.id) }.padding(vertical = 8.dp), verticalAlignment = Alignment.CenterVertically) {
+    Row(Modifier.fillMaxWidth().clip(RoundedCornerShape(12.dp)).clickable { onOpen(u.username.ifBlank { u.id }) }.padding(vertical = 8.dp), verticalAlignment = Alignment.CenterVertically) {
         Avatar(u.avatarUrl, u.displayName, 40.dp)
         Spacer(Modifier.width(Space.md))
         Column(Modifier.weight(1f)) {
@@ -362,7 +362,7 @@ fun AdminContent(onOpenProfile: (String) -> Unit) {
                 list.isEmpty() -> Text("Nothing found.", color = MaterialTheme.colorScheme.onSurfaceVariant)
                 else -> list.forEach { item ->
                     Row(Modifier.fillMaxWidth().padding(vertical = 8.dp), verticalAlignment = Alignment.Top) {
-                        Box(Modifier.clickable { onOpenProfile(item.authorId) }) { Avatar(item.authorAvatar, item.authorName, 36.dp) }
+                        Box(Modifier.clickable { onOpenProfile(item.authorUsername.ifBlank { item.authorId }) }) { Avatar(item.authorAvatar, item.authorName, 36.dp) }
                         Spacer(Modifier.width(Space.sm))
                         Column(Modifier.weight(1f)) {
                             Text(listOfNotNull(item.authorName, "@${item.authorUsername}", timeAgo(item.createdAt), item.communityName).joinToString(" · "),
@@ -482,7 +482,7 @@ fun AdminAudit(onOpenProfile: (String) -> Unit) {
                             append("  ").append(r.action)
                             who(r.targetProfile)?.let { append(" → ").append(it) }
                         }, style = MaterialTheme.typography.bodyMedium,
-                            modifier = Modifier.clickable(enabled = r.targetProfile != null) { r.targetProfile?.let(onOpenProfile) })
+                            modifier = Modifier.clickable(enabled = r.targetProfile?.let { names[it] } != null) { r.targetProfile?.let { names[it] }?.let(onOpenProfile) })
                         val details = r.details?.entries?.joinToString(" · ") { (k, v) -> "$k: ${v.toString().trim('"')}" }
                         if (!details.isNullOrBlank()) Text(details, style = MaterialTheme.typography.bodySmall, color = MaterialTheme.colorScheme.onSurfaceVariant, maxLines = 3)
                     }

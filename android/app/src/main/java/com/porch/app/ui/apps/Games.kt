@@ -48,6 +48,9 @@ import androidx.compose.runtime.remember
 import androidx.compose.runtime.rememberCoroutineScope
 import androidx.compose.runtime.saveable.rememberSaveable
 import androidx.compose.runtime.setValue
+import androidx.compose.material.icons.outlined.Close
+import androidx.compose.material.icons.outlined.Search
+import androidx.compose.material3.OutlinedTextField
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
@@ -63,6 +66,7 @@ import com.porch.app.data.Backend
 import com.porch.app.data.Errors
 import com.porch.app.data.FriendRow
 import com.porch.app.data.GameMatch
+import com.porch.app.data.LudoGame
 import com.porch.app.data.Repo
 import com.porch.app.ui.components.Avatar
 import com.porch.app.ui.theme.Space
@@ -79,7 +83,7 @@ private val OColor = Color(0xFFE5484D)
 private val FourBoard = Color(0xFF2F4FB5)
 private val FourX = Color(0xFFFFC53D)
 
-fun gameName(kind: String) = if (kind == "tictactoe") "Tic-tac-toe" else "Four in a row"
+fun gameName(kind: String) = when (kind) { "tictactoe" -> "Tic-tac-toe"; "chess" -> "Chess"; "ludo" -> "Ludo"; else -> "Four in a row" }
 
 /** Games: your games with friends, new ones, and games against the phone. */
 @Composable
@@ -89,7 +93,26 @@ fun GamesScreen(onBack: () -> Unit, onOpen: (String) -> Unit) {
     var error by remember { mutableStateOf<String?>(null) }
     var picking by remember { mutableStateOf<String?>(null) }     // the game kind to start with a friend
     var reload by remember { mutableStateOf(0) }
+    var clearing by remember { mutableStateOf(false) }
+    val scope = rememberCoroutineScope()
+    // gone from the list at once; back if the server says no
+    fun hide(list: List<GameMatch>) {
+        val before = games
+        games = games?.map { g -> if (list.any { it.id == g.id }) g.copy(hiddenBy = g.hiddenBy + me.id) else g }
+        scope.launch {
+            runCatching { list.forEach { Repo.hideGame(it.id) } }.onFailure { games = before; AppState.toast(Errors.message(it)) }
+        }
+    }
+    var ludo by remember { mutableStateOf<List<LudoGame>>(emptyList()) }
+    var ludoPeople by remember { mutableStateOf<Map<String, com.porch.app.data.Profile>>(emptyMap()) }
     LaunchedEffect(reload) {
+        launch {
+            runCatching { Repo.myLudo() }.onSuccess { l ->
+                ludo = l
+                val ids = l.flatMap { it.players }.toSet() - ludoPeople.keys
+                if (ids.isNotEmpty()) runCatching { Repo.profilesById(ids) }.onSuccess { ludoPeople = ludoPeople + it }
+            }
+        }
         runCatching { Repo.myGames() }.onSuccess { games = it; error = null }.onFailure { if (games == null) error = Errors.message(it) }
     }
     Scaffold(
@@ -105,6 +128,12 @@ fun GamesScreen(onBack: () -> Unit, onOpen: (String) -> Unit) {
             item { Section("Play with a friend") }
             item {
                 Row(Modifier.padding(horizontal = Space.lg), horizontalArrangement = Arrangement.spacedBy(10.dp)) {
+                    GameCard("ludo", Modifier.weight(1f)) { picking = "ludo" }
+                    GameCard("chess", Modifier.weight(1f)) { picking = "chess" }
+                }
+            }
+            item {
+                Row(Modifier.padding(start = Space.lg, end = Space.lg, top = 10.dp), horizontalArrangement = Arrangement.spacedBy(10.dp)) {
                     GameCard("tictactoe", Modifier.weight(1f)) { picking = "tictactoe" }
                     GameCard("four", Modifier.weight(1f)) { picking = "four" }
                 }
@@ -112,23 +141,59 @@ fun GamesScreen(onBack: () -> Unit, onOpen: (String) -> Unit) {
             item { Section("Play against the phone") }
             item {
                 Row(Modifier.padding(horizontal = Space.lg), horizontalArrangement = Arrangement.spacedBy(10.dp)) {
+                    GameCard("ludo", Modifier.weight(1f), solo = true) { onOpen("solo:ludo") }
+                    GameCard("chess", Modifier.weight(1f), solo = true) { onOpen("solo:chess") }
+                }
+            }
+            item {
+                Row(Modifier.padding(start = Space.lg, end = Space.lg, top = 10.dp), horizontalArrangement = Arrangement.spacedBy(10.dp)) {
                     GameCard("tictactoe", Modifier.weight(1f), solo = true) { onOpen("solo:tictactoe") }
                     GameCard("four", Modifier.weight(1f), solo = true) { onOpen("solo:four") }
                 }
             }
-            val list = games.orEmpty()
+            val list = games.orEmpty().filter { me.id !in it.hiddenBy }
             val yourTurn = list.filter { it.status == "playing" && it.turnId() == me.id }
             val theirTurn = list.filter { it.status == "playing" && it.turnId() != me.id }
             val done = list.filter { it.status != "playing" }.take(15)
             if (error != null) item { Text(error!!, color = MaterialTheme.colorScheme.error, modifier = Modifier.padding(Space.lg)) }
+            val myLudo = ludo.filter { me.id !in it.hiddenBy }
+            if (myLudo.isNotEmpty()) {
+                item { Section("Ludo") }
+                items(myLudo.take(15), key = { "ludo-" + it.id }) { l ->
+                    LudoRow(l, me.id, ludoPeople, onRemove = if (l.status != "playing" || me.id in l.outPlayers) ({
+                        ludo = ludo.map { if (it.id == l.id) it.copy(hiddenBy = it.hiddenBy + me.id) else it }
+                        scope.launch { runCatching { Repo.ludoHide(l.id) }.onFailure { AppState.toast(Errors.message(it)); reload++ } }
+                    }) else null) { onOpen("ludo:" + l.id) }
+                }
+            }
             if (yourTurn.isNotEmpty()) { item { Section("Your turn") }; items(yourTurn, key = { it.id }) { GameRow(it, me.id) { onOpen(it.id) } } }
             if (theirTurn.isNotEmpty()) { item { Section("Their turn") }; items(theirTurn, key = { it.id }) { GameRow(it, me.id) { onOpen(it.id) } } }
-            if (done.isNotEmpty()) { item { Section("Finished") }; items(done, key = { it.id }) { GameRow(it, me.id) { onOpen(it.id) } } }
+            if (done.isNotEmpty()) {
+                item {
+                    Row(Modifier.fillMaxWidth().padding(end = Space.sm), verticalAlignment = Alignment.CenterVertically) {
+                        Box(Modifier.weight(1f)) { Section("Finished") }
+                        TextButton(onClick = { clearing = true }) { Text("Clear all") }
+                    }
+                }
+                items(done, key = { it.id }) { g ->
+                    GameRow(g, me.id, onRemove = { hide(listOf(g)) }) { onOpen(g.id) }
+                }
+            }
         }
     }
     picking?.let { kind ->
         PickFriend(kind, onDismiss = { picking = null }, onStarted = { id -> picking = null; onOpen(id) })
     }
+    if (clearing) AlertDialog(
+        onDismissRequest = { clearing = false },
+        title = { Text("Clear finished games?") },
+        text = { Text("They're removed from your list. Your friends keep theirs.") },
+        confirmButton = { TextButton(onClick = {
+            clearing = false
+            hide(games.orEmpty().filter { it.status != "playing" && me.id !in it.hiddenBy })
+        }) { Text("Clear") } },
+        dismissButton = { TextButton(onClick = { clearing = false }) { Text("Cancel") } },
+    )
 }
 
 private fun GameMatch.turnId() = if (turn == "x") xId else oId
@@ -147,10 +212,10 @@ private fun GameCard(kind: String, modifier: Modifier, solo: Boolean = false, on
     ) {
         MiniBoard(kind)
         Spacer(Modifier.height(10.dp))
-        Text(gameName(kind), fontWeight = FontWeight.Bold)
+        Text(gameName(kind), fontWeight = FontWeight.Bold, maxLines = 1, style = MaterialTheme.typography.bodyMedium)
         Row(verticalAlignment = Alignment.CenterVertically) {
             if (solo) Icon(Icons.Outlined.SmartToy, null, Modifier.size(14.dp), tint = MaterialTheme.colorScheme.onSurfaceVariant)
-            Text(if (solo) " vs phone" else "Challenge a friend", style = MaterialTheme.typography.bodySmall, color = MaterialTheme.colorScheme.onSurfaceVariant)
+            Text(if (solo) " vs phone" else if (kind == "ludo") "2–4 friends" else "Challenge a friend", style = MaterialTheme.typography.bodySmall, color = MaterialTheme.colorScheme.onSurfaceVariant)
         }
     }
 }
@@ -158,16 +223,24 @@ private fun GameCard(kind: String, modifier: Modifier, solo: Boolean = false, on
 /** A tiny picture of the game for its card. */
 @Composable
 private fun MiniBoard(kind: String) {
+    if (kind == "chess") { Box(Modifier.size(56.dp)) { ChessMini() }; return }
+    if (kind == "ludo") {
+        Box(Modifier.size(56.dp)) {
+            LudoBoard(listOf(0, 1, 2, 3), listOf(-1, -1, 0, 3) + listOf(-1, -1, -1, 9) + listOf(5, -1, -1, -1) + listOf(-1, 20, -1, -1), emptySet()) { _, _ -> }
+        }
+        return
+    }
     val sample = if (kind == "tictactoe") "x.o.x..ox" else ".".repeat(21) + "...x..." + "..ox..." + ".oxxo.."
     Box(Modifier.size(56.dp)) { Board(kind, sample, onMove = null, small = true) }
 }
 
 @Composable
-private fun GameRow(g: GameMatch, me: String, onClick: () -> Unit) {
+private fun GameRow(g: GameMatch, me: String, onRemove: (() -> Unit)? = null, onClick: () -> Unit) {
     val other = g.other(me)
     val status = when (g.status) {
         "playing" -> if (g.turnId() == me) "Your move" else "Waiting for ${other?.displayName ?: "them"}"
         "draw" -> "Draw"
+        "cancelled" -> "Cancelled"
         else -> if (g.winner == me) (if (g.status == "resigned") "You won (they gave up)" else "You won 🎉") else
             if (g.status == "resigned") "You gave up" else "${other?.displayName ?: "They"} won"
     }
@@ -179,6 +252,30 @@ private fun GameRow(g: GameMatch, me: String, onClick: () -> Unit) {
             Text(status, style = MaterialTheme.typography.bodySmall,
                 color = if (g.status == "playing" && g.turnId() == me) MaterialTheme.colorScheme.primary else MaterialTheme.colorScheme.onSurfaceVariant)
         }
+        if (onRemove != null) IconButton(onClick = onRemove) { Icon(Icons.Outlined.Close, "Remove from list", tint = MaterialTheme.colorScheme.onSurfaceVariant) }
+    }
+}
+
+@Composable
+private fun LudoRow(l: LudoGame, me: String, people: Map<String, com.porch.app.data.Profile>, onRemove: (() -> Unit)?, onClick: () -> Unit) {
+    val others = l.players.filter { it != me }.map { people[it]?.displayName ?: "a friend" }
+    val turnName = l.players.getOrNull(l.turn)?.let { if (it == me) null else people[it]?.displayName ?: "them" }
+    val status = when (l.status) {
+        "cancelled" -> "Cancelled"
+        "won" -> if (l.winner == me) "You won 🎉" else "${people[l.winner]?.displayName ?: "They"} won"
+        else -> if (me in l.outPlayers) "You left" else if (turnName == null) "Your turn" else "Waiting for $turnName"
+    }
+    Row(Modifier.fillMaxWidth().clickable(onClick = onClick).padding(horizontal = Space.lg, vertical = 10.dp), verticalAlignment = Alignment.CenterVertically) {
+        Box(Modifier.size(44.dp).clip(CircleShape).background(LudoColors[l.seats[l.players.indexOf(me).coerceAtLeast(0)]]), contentAlignment = Alignment.Center) {
+            Text("🎲", fontSize = 20.sp)
+        }
+        Spacer(Modifier.width(Space.md))
+        Column(Modifier.weight(1f)) {
+            Text("Ludo with ${others.joinToString(", ")}", fontWeight = FontWeight.SemiBold, maxLines = 1)
+            Text(status, style = MaterialTheme.typography.bodySmall,
+                color = if (l.status == "playing" && turnName == null && me !in l.outPlayers) MaterialTheme.colorScheme.primary else MaterialTheme.colorScheme.onSurfaceVariant)
+        }
+        if (onRemove != null) IconButton(onClick = onRemove) { Icon(Icons.Outlined.Close, "Remove from list", tint = MaterialTheme.colorScheme.onSurfaceVariant) }
     }
 }
 
@@ -190,17 +287,34 @@ private fun PickFriend(kind: String, onDismiss: () -> Unit, onStarted: (String) 
     LaunchedEffect(Unit) {
         friends = runCatching { Repo.friendLists().filter { it.relation == "friends" && !it.isBot } }.getOrElse { AppState.toast(Errors.message(it)); emptyList() }
     }
+    var query by remember { mutableStateOf("") }
+    val multi = kind == "ludo"
+    var chosen by remember { mutableStateOf(listOf<String>()) }
     ModalBottomSheet(onDismissRequest = onDismiss, sheetState = rememberModalBottomSheetState(skipPartiallyExpanded = true)) {
         Text("${gameName(kind)}: who do you want to play?", style = MaterialTheme.typography.titleMedium, fontWeight = FontWeight.Bold,
             modifier = Modifier.padding(horizontal = Space.lg))
-        Text("They get a message in your chat. You go first.", style = MaterialTheme.typography.bodySmall,
+        Text(if (multi) "Pick 1 to 3 friends. They each get a message. You go first." else "They get a message in your chat. You go first.", style = MaterialTheme.typography.bodySmall,
             color = MaterialTheme.colorScheme.onSurfaceVariant, modifier = Modifier.padding(horizontal = Space.lg, vertical = 4.dp))
+        OutlinedTextField(query, { query = it.take(40) }, Modifier.fillMaxWidth().padding(horizontal = Space.lg, vertical = Space.xs),
+            singleLine = true, placeholder = { Text("Search your friends") }, leadingIcon = { Icon(Icons.Outlined.Search, null) },
+            trailingIcon = { if (query.isNotEmpty()) IconButton(onClick = { query = "" }) { Icon(Icons.Outlined.Close, "Clear") } },
+            shape = RoundedCornerShape(24.dp))
         LazyColumn(Modifier.fillMaxWidth().height(440.dp)) {
-            val list = friends
+            val q = query.trim().lowercase().removePrefix("@")
+            val list = friends?.let { all ->
+                if (q.isEmpty()) all.sortedBy { it.displayName.lowercase() }
+                else all.filter { it.displayName.lowercase().split(' ').any { w -> w.startsWith(q) } || it.username.lowercase().startsWith(q) } +
+                    all.filter { f -> (q in f.displayName.lowercase() || q in f.username.lowercase()) && !(f.displayName.lowercase().split(' ').any { w -> w.startsWith(q) } || f.username.lowercase().startsWith(q)) }
+            }
             if (list == null) item { Text("Loading…", Modifier.padding(Space.lg)) }
-            else if (list.isEmpty()) item { Text("Add some friends first, then challenge them here.", Modifier.padding(Space.lg)) }
+            else if (friends.isNullOrEmpty()) item { Text("Add some friends first, then challenge them here.", Modifier.padding(Space.lg)) }
+            else if (list.isEmpty()) item { Text("No friend matches \"$query\".", Modifier.padding(Space.lg), color = MaterialTheme.colorScheme.onSurfaceVariant) }
             else items(list, key = { it.id }) { f ->
                 Row(Modifier.fillMaxWidth().clickable(enabled = !busy) {
+                    if (multi) {
+                        chosen = if (f.id in chosen) chosen - f.id else if (chosen.size < 3) chosen + f.id else { AppState.toast("Ludo is for up to 4 players."); chosen }
+                        return@clickable
+                    }
                     busy = true
                     scope.launch {
                         runCatching { Repo.startGame(f.id, kind) }.onSuccess(onStarted).onFailure { AppState.toast(Errors.message(it)) }
@@ -209,16 +323,34 @@ private fun PickFriend(kind: String, onDismiss: () -> Unit, onStarted: (String) 
                 }.padding(horizontal = Space.lg, vertical = 10.dp), verticalAlignment = Alignment.CenterVertically) {
                     Avatar(f.avatarUrl, f.displayName, 40.dp)
                     Spacer(Modifier.width(Space.md))
-                    Text(f.displayName, fontWeight = FontWeight.Medium)
+                    Column(Modifier.weight(1f)) {
+                        Text(f.displayName, fontWeight = FontWeight.Medium)
+                        if (f.username.isNotBlank()) Text("@${f.username}", style = MaterialTheme.typography.bodySmall, color = MaterialTheme.colorScheme.onSurfaceVariant)
+                    }
+                    if (multi) androidx.compose.material3.Checkbox(f.id in chosen, onCheckedChange = null)
                 }
             }
         }
+        if (multi) Button(
+            enabled = chosen.isNotEmpty() && !busy,
+            onClick = {
+                busy = true
+                scope.launch {
+                    runCatching { Repo.ludoStart(chosen) }.onSuccess { onStarted("ludo:$it") }.onFailure { AppState.toast(Errors.message(it)) }
+                    busy = false
+                }
+            },
+            modifier = Modifier.fillMaxWidth().padding(Space.lg),
+        ) { Text(if (chosen.isEmpty()) "Pick your friends" else "Start Ludo with ${chosen.size + 1} players") }
     }
 }
 
 /** One game: with a friend (updates live), or against the phone ("solo:<kind>"). */
 @Composable
 fun GameScreen(id: String, onBack: () -> Unit, onOpenProfile: (String) -> Unit, onOpenGame: (String) -> Unit = {}) {
+    if (id == "solo:chess") { SoloChess(onBack); return }
+    if (id == "solo:ludo") { SoloLudo(onBack); return }
+    if (id.startsWith("ludo:")) { LudoScreen(id.removePrefix("ludo:"), onBack, onOpenProfile); return }
     if (id.startsWith("solo:")) { SoloGame(id.removePrefix("solo:"), onBack); return }
     val me = AppState.me ?: return
     var g by remember { mutableStateOf<GameMatch?>(null) }
@@ -226,7 +358,15 @@ fun GameScreen(id: String, onBack: () -> Unit, onOpenProfile: (String) -> Unit, 
     var sending by remember { mutableStateOf(false) }
     var resigning by remember { mutableStateOf(false) }
     val scope = rememberCoroutineScope()
-    suspend fun load() { runCatching { Repo.game(id) }.onSuccess { if (it != null) g = it; error = null }.onFailure { if (g == null) error = Errors.message(it) } }
+    var isLudo by remember { mutableStateOf(false) }
+    suspend fun load() {
+        runCatching { Repo.game(id) }.onSuccess {
+            if (it != null) { g = it; error = null }
+            // an invitation link can be to a Ludo game too
+            else if (g == null && runCatching { Repo.ludo(id) }.getOrNull() != null) isLudo = true
+            else if (g == null) error = "This game isn't available."
+        }.onFailure { if (g == null) error = Errors.message(it) }
+    }
 
     // a tiny "I moved" signal to the other player (no game data goes through it), and a slow check in case it's missed
     var channel by remember { mutableStateOf<io.github.jan.supabase.realtime.RealtimeChannel?>(null) }
@@ -249,6 +389,7 @@ fun GameScreen(id: String, onBack: () -> Unit, onOpenProfile: (String) -> Unit, 
         while (true) { delay(if (g?.status == "playing" && g?.turnId() != me.id) 8_000 else 30_000); load() }
     }
 
+    if (isLudo) { LudoScreen(id, onBack, onOpenProfile); return }
     val game = g
     val other = game?.other(me.id)
     Scaffold(
@@ -257,7 +398,10 @@ fun GameScreen(id: String, onBack: () -> Unit, onOpenProfile: (String) -> Unit, 
                 navigationIcon = { IconButton(onClick = onBack) { Icon(Icons.AutoMirrored.Filled.ArrowBack, "Back") } },
                 title = { Text(game?.let { gameName(it.kind) } ?: "Game", fontWeight = FontWeight.Bold) },
                 actions = {
-                    if (game?.status == "playing") IconButton(onClick = { resigning = true }) { Icon(Icons.Outlined.Flag, "Give up") }
+                    if (game?.status == "playing") TextButton(onClick = { resigning = true }) { Text(if (game.moves == 0) "Cancel game" else "Give up") }
+                    else if (game != null) TextButton(onClick = {
+                        scope.launch { runCatching { Repo.hideGame(id) }.onSuccess { AppState.toast("Removed from your games"); onBack() }.onFailure { AppState.toast(Errors.message(it)) } }
+                    }) { Text("Remove") }
                 },
             )
         },
@@ -271,18 +415,40 @@ fun GameScreen(id: String, onBack: () -> Unit, onOpenProfile: (String) -> Unit, 
                 Text("You vs ${other?.displayName ?: "a friend"}", fontWeight = FontWeight.SemiBold)
             }
             Spacer(Modifier.height(Space.sm))
-            Piece(game.kind, mine, Modifier.size(18.dp))
+            if (game.kind == "chess") Text(if (mine == 'x') "You play white" else "You play black", color = MaterialTheme.colorScheme.onSurfaceVariant)
+            else Piece(game.kind, mine, Modifier.size(18.dp))
             Spacer(Modifier.height(Space.md))
             val headline = when (game.status) {
                 "playing" -> if (game.turnId() == me.id) "Your move" else "${other?.displayName ?: "They"}'s move…"
                 "draw" -> "It's a draw"
+                "cancelled" -> "Game cancelled"
                 else -> if (game.winner == me.id) "You won! 🎉" else if (game.status == "resigned") "You gave up" else "${other?.displayName ?: "They"} won"
             }
             Text(headline, style = MaterialTheme.typography.headlineSmall, fontWeight = FontWeight.Bold)
+            val chessPos = if (game.kind == "chess") remember(game.board) { runCatching { Chess.parse(game.board) }.getOrNull() } else null
+            if (chessPos != null) {
+                val you = "You"; val them = other?.displayName ?: "They"
+                chessStatus(chessPos, if (mine == 'x') you else them, if (mine == 'x') them else you)?.let {
+                    Text(it.replace("You: check!", "You're in check!"), color = MaterialTheme.colorScheme.error, fontWeight = FontWeight.SemiBold)
+                }
+            }
             if (game.status == "resigned" && game.winner == me.id) Text("They gave up.", color = MaterialTheme.colorScheme.onSurfaceVariant)
             Spacer(Modifier.height(Space.lg))
             val canMove = game.status == "playing" && game.turnId() == me.id && !sending
-            Board(game.kind, game.board, last = game.lastCell, win = GameLogic.winLine(game.kind, game.board), onMove = if (!canMove) null else { cell ->
+            if (chessPos != null) ChessBoard(chessPos, whiteBottom = mine == 'x', last = game.history.split(' ').lastOrNull()?.let(::uciSquares),
+                onMove = if (!canMove || game.kind != "chess") null else { m ->
+                    val after = Chess.play(chessPos, m)
+                    val before = game
+                    g = game.copy(board = after.fen(), turn = if (mine == 'x') "o" else "x", history = (game.history + " " + m.uci()).trim())
+                    sending = true
+                    scope.launch {
+                        runCatching { Repo.chessMove(id, m.uci(), after.fen(), Chess.result(after)) }
+                            .onSuccess { runCatching { channel?.broadcast("moved", JsonObject(emptyMap())) }; load() }
+                            .onFailure { g = before; AppState.toast(Errors.message(it)) }
+                        sending = false
+                    }
+                })
+            else Board(game.kind, game.board, last = game.lastCell, win = GameLogic.winLine(game.kind, game.board), onMove = if (!canMove) null else { cell ->
                 val after = GameLogic.play(game.kind, game.board, cell, mine) ?: return@Board
                 // show it at once, then let the database check it
                 val before = game
@@ -297,21 +463,33 @@ fun GameScreen(id: String, onBack: () -> Unit, onOpenProfile: (String) -> Unit, 
             })
             if (game.status != "playing") {
                 Spacer(Modifier.height(Space.lg))
-                Button(onClick = {
+                // if your friend already started the next game, "Play again" opens theirs (the database makes sure)
+                var rematch by remember(game.id) { mutableStateOf(false) }
+                LaunchedEffect(game.id, game.status) {
+                    while (true) {
+                        rematch = runCatching { Repo.myGames().any { it.status == "playing" && it.kind == game.kind && it.id != game.id && it.other(me.id)?.id == other?.id } }.getOrDefault(false)
+                        delay(10_000)
+                    }
+                }
+                if (rematch) Text("${other?.displayName ?: "Your friend"} started a new game", color = MaterialTheme.colorScheme.primary,
+                    modifier = Modifier.padding(bottom = Space.sm))
+                var starting by remember { mutableStateOf(false) }
+                Button(enabled = !starting, onClick = {
                     val friend = other?.id ?: return@Button
-                    scope.launch { runCatching { Repo.startGame(friend, game.kind) }.onSuccess(onOpenGame).onFailure { AppState.toast(Errors.message(it)) } }
-                }) { Text("Play again") }
+                    starting = true
+                    scope.launch { runCatching { Repo.startGame(friend, game.kind) }.onSuccess(onOpenGame).onFailure { AppState.toast(Errors.message(it)) }; starting = false }
+                }) { Text(if (rematch) "Join the new game" else "Play again") }
             }
         }
     }
     if (resigning) AlertDialog(
         onDismissRequest = { resigning = false },
-        title = { Text("Give up?") },
-        text = { Text("${other?.displayName ?: "Your friend"} wins this game.") },
+        title = { Text(if (g?.moves == 0) "Cancel this game?" else "Give up?") },
+        text = { Text(if (g?.moves == 0) "Nobody has moved yet, so nobody wins or loses." else "${other?.displayName ?: "Your friend"} wins this game.") },
         confirmButton = { TextButton(onClick = {
             resigning = false
             scope.launch { runCatching { Repo.resignGame(id) }.onSuccess { runCatching { channel?.broadcast("moved", JsonObject(emptyMap())) }; load() }.onFailure { AppState.toast(Errors.message(it)) } }
-        }) { Text("Give up") } },
+        }) { Text(if (g?.moves == 0) "Cancel game" else "Give up") } },
         dismissButton = { TextButton(onClick = { resigning = false }) { Text("Keep playing") } },
     )
 }

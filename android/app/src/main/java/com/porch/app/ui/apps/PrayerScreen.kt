@@ -78,6 +78,10 @@ fun PrayerScreen(onBack: () -> Unit) {
     val shafi = remember(version) { PrayerTimes.shafi(context) }
     val date = LocalDate.now(zone)
     val times = remember(version, date) { PrayerTimes.forDay(date, city.lat, city.lng, zone, shafi) }
+    val waqts = remember(version, date) { PrayerTimes.waqts(date, city.lat, city.lng, zone, shafi).associateBy { it.name } }
+    val avoid = remember(version, date) { PrayerTimes.avoid(date, city.lat, city.lng, zone, shafi) }
+    val now = remember(tick) { LocalDateTime.now(zone) }
+    val current = remember(version, tick) { PrayerTimes.current(now, city.lat, city.lng, zone, shafi) }
     val (nextName, nextAt) = remember(version, tick) { PrayerTimes.next(context) }
     val left = java.time.Duration.between(LocalDateTime.now(zone), nextAt).coerceAtLeast(java.time.Duration.ZERO)
     LaunchedEffect(version) { PrayerAlarm.schedule(context) }
@@ -106,6 +110,20 @@ fun PrayerScreen(onBack: () -> Unit) {
                     Text(PrayerTimes.clock(nextAt.toLocalTime()), color = Color.White, fontSize = 40.sp, fontWeight = FontWeight.Bold)
                     Text("in " + (if (left.toHours() > 0) "${left.toHours()} h " else "") + "${left.toMinutesPart()} min",
                         color = Color.White.copy(alpha = 0.9f))
+                    if (current != null) {
+                        val until = java.time.Duration.between(now, current.end)
+                        Text("Now: ${current.name} waqt, until ${PrayerTimes.clock(current.end.toLocalTime())} · " +
+                            (if (until.toHours() > 0) "${until.toHours()} h " else "") + "${until.toMinutesPart()} min left",
+                            color = Color.White, fontWeight = FontWeight.SemiBold, style = MaterialTheme.typography.bodyMedium, modifier = Modifier.padding(top = 6.dp))
+                    }
+                    avoid.firstOrNull { !now.isBefore(it.start) && now.isBefore(it.end) }?.let { a ->
+                        Text("⚠ Avoid praying now (${a.name}) until ${PrayerTimes.clock(a.end.toLocalTime())}", color = Color(0xFFFFE08A),
+                            fontWeight = FontWeight.SemiBold, style = MaterialTheme.typography.bodySmall, modifier = Modifier.padding(top = 2.dp))
+                    }
+                    Row(Modifier.padding(top = 6.dp), horizontalArrangement = Arrangement.spacedBy(16.dp)) {
+                        Text("Sehri ends ${PrayerTimes.clock(times[0])}", color = Color.White.copy(alpha = 0.9f), style = MaterialTheme.typography.labelMedium)
+                        Text("Iftar ${PrayerTimes.clock(times[4])}", color = Color.White.copy(alpha = 0.9f), style = MaterialTheme.typography.labelMedium)
+                    }
                     Text(date.format(DateTimeFormatter.ofPattern("EEEE, d MMMM")), color = Color.White.copy(alpha = 0.75f),
                         style = MaterialTheme.typography.bodySmall, modifier = Modifier.padding(top = 4.dp))
                 }
@@ -120,8 +138,18 @@ fun PrayerScreen(onBack: () -> Unit) {
                         .background(if (isNext) Teal.copy(alpha = 0.14f) else Color.Transparent).padding(horizontal = Space.md, vertical = 10.dp),
                     verticalAlignment = Alignment.CenterVertically,
                 ) {
-                    Text(name, Modifier.weight(1f), fontWeight = if (isNext) FontWeight.Bold else FontWeight.Normal, style = MaterialTheme.typography.titleMedium)
-                    Text(PrayerTimes.clock(times[i]), fontWeight = if (isNext) FontWeight.Bold else FontWeight.Normal, style = MaterialTheme.typography.titleMedium)
+                    val w = waqts[name]
+                    val inside = current?.name == name && current.start.toLocalDate() == date
+                    Column(Modifier.weight(1f)) {
+                        Row(verticalAlignment = Alignment.CenterVertically) {
+                            Text(name, fontWeight = if (isNext || inside) FontWeight.Bold else FontWeight.Normal, style = MaterialTheme.typography.titleMedium)
+                            if (inside) Text("  NOW", color = Teal, fontWeight = FontWeight.Bold, style = MaterialTheme.typography.labelSmall)
+                        }
+                        if (w != null) Text("Waqt ${PrayerTimes.clock(w.start.toLocalTime())} – ${PrayerTimes.clock(w.end.toLocalTime())}",
+                            style = MaterialTheme.typography.bodySmall, color = MaterialTheme.colorScheme.onSurfaceVariant)
+                        else if (name == "Sunrise") Text("Fajr ends", style = MaterialTheme.typography.bodySmall, color = MaterialTheme.colorScheme.onSurfaceVariant)
+                    }
+                    Text(PrayerTimes.clock(times[i]), fontWeight = if (isNext || inside) FontWeight.Bold else FontWeight.Normal, style = MaterialTheme.typography.titleMedium)
                     if (canRemind) IconButton(onClick = {
                         if (!on && Build.VERSION.SDK_INT >= 33) askNotify.launch(Manifest.permission.POST_NOTIFICATIONS)
                         reminders = if (on) reminders - name else reminders + name
@@ -131,6 +159,19 @@ fun PrayerScreen(onBack: () -> Unit) {
                             if (on) "Turn off the $name reminder" else "Remind me at $name", tint = if (on) Teal else MaterialTheme.colorScheme.outline)
                     } else Spacer(Modifier.width(48.dp))
                 }
+            }
+            item {
+                        Column(Modifier.fillMaxWidth().padding(horizontal = Space.lg, vertical = Space.sm).clip(RoundedCornerShape(14.dp))
+                            .background(MaterialTheme.colorScheme.surfaceContainerLow).padding(Space.md)) {
+                            Text("Times to avoid praying", fontWeight = FontWeight.SemiBold)
+                            avoid.forEach { a ->
+                                Row(Modifier.padding(top = 4.dp)) {
+                                    Text(a.name, Modifier.weight(1f), style = MaterialTheme.typography.bodyMedium)
+                                    Text("${PrayerTimes.clock(a.start.toLocalTime())} – ${PrayerTimes.clock(a.end.toLocalTime())}", style = MaterialTheme.typography.bodyMedium,
+                                        color = MaterialTheme.colorScheme.onSurfaceVariant)
+                                }
+                            }
+                        }
             }
             item {
                 Row(Modifier.fillMaxWidth().padding(horizontal = Space.lg, vertical = Space.md), verticalAlignment = Alignment.CenterVertically) {

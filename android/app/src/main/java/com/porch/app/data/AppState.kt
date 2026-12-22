@@ -278,7 +278,7 @@ object AppState {
                     }
                 }
                 if ((mask and CounterRefresh.CHATS) != 0 && stillViewing()) {
-                    runCatching { Repo.myChats().sumOf { it.unread }.toInt() }.onSuccess {
+                    runCatching { com.porch.app.ui.chats.ChatCache.withReadHere(Repo.myChats()).sumOf { it.unread }.toInt() }.onSuccess {
                         if (stillViewing()) unreadChats.value = it
                     }
                 }
@@ -310,6 +310,7 @@ object AppState {
             com.porch.app.ui.chats.Stickers.clear()
             com.porch.app.notify.Reminders.clear(com.porch.app.PorchApp.instance)
             com.porch.app.ui.chats.ChatCache.clear()
+            com.porch.app.ui.chats.Drafts.clearAll(com.porch.app.PorchApp.instance)
             com.porch.app.ui.profile.ProfileMemory.clear()
             // nothing saved for offline, or waiting to be sent, stays for the next person
             Outbox.clear()

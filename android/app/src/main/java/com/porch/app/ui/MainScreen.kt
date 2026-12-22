@@ -268,6 +268,7 @@ fun MainScreen() {
             "u" -> id?.let { nav.navigate(ProfileRoute(it)) }
             "p" -> id?.toLongOrNull()?.let { nav.navigate(PostRoute(it)) }
             "c" -> id?.let { nav.navigate(ChatRoute(it)) { launchSingleTop = true } }
+            "game" -> id?.let { nav.navigate(GameRoute(it)) }
             "g" -> id?.let { nav.navigate(GroupRoute(it)) }
             "tag" -> id?.let { nav.navigate(TagRoute(it)) }
             "apps" -> id?.takeIf { it in setOf("notes", "tasks", "calendar", "wallet", "prayer", "games") }?.let { nav.navigate(MiniAppRoute(it)) { launchSingleTop = true } }

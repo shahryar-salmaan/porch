@@ -181,7 +181,8 @@ object MiniApps {
     val events = MiniTable("mini_events", MiniEvent.serializer())
     val accounts = MiniTable("wallet_accounts", WalletAccount.serializer())
     val entries = MiniTable("wallet_entries", WalletEntry.serializer(), after = listOf(accounts))
-    private val tables = listOf(notes, tasks, events, accounts, entries)
+    val categories = MiniTable("wallet_categories", WalletCategory.serializer())
+    private val tables = listOf(notes, tasks, events, accounts, entries, categories)
 
     fun newId(): String = java.util.UUID.randomUUID().toString()
 
@@ -263,6 +264,22 @@ data class WalletAccount(
     val opening: Double = 0.0,
     val color: String = "",
     val archived: Boolean = false,
+    override val deleted: Boolean = false,
+    @kotlinx.serialization.SerialName("created_at") val createdAt: String? = null,
+    @kotlinx.serialization.SerialName("updated_at") override val updatedAt: String? = null,
+) : MiniRow
+
+/** Your own Wallet category, or your change to a built-in one (same name): its emoji, hidden, a monthly budget (update 071). */
+@Serializable
+data class WalletCategory(
+    override val id: String,
+    @kotlinx.serialization.SerialName("profile_id") override val profileId: String,
+    val kind: String = "expense",
+    val name: String,
+    val emoji: String = "",
+    val hidden: Boolean = false,
+    val budget: Double? = null,
+    val position: Int = 0,
     override val deleted: Boolean = false,
     @kotlinx.serialization.SerialName("created_at") val createdAt: String? = null,
     @kotlinx.serialization.SerialName("updated_at") override val updatedAt: String? = null,
