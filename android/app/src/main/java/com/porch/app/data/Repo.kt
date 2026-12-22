@@ -561,8 +561,21 @@ object Repo {
     suspend fun trendingTags(): List<TrendingTag> =
         rpcList("trending_tags", buildJsonObject { put("p_days", 7); put("p_limit", 12) })
 
-    suspend fun savedPosts(before: Long?): List<FeedPost> =
-        rpcList("saved_posts", buildJsonObject { before?.let { put("p_before", it) } })
+    suspend fun savedPosts(before: Long?, collection: String? = null): List<FeedPost> =
+        rpcList("saved_posts", buildJsonObject { before?.let { put("p_before", it) }; collection?.let { put("p_collection", it) } })
+
+    /** Your saved-post collections and how many posts each holds (090). */
+    suspend fun savedCollections(): List<Pair<String, Int>> =
+        rpcList<JsonObject>("saved_collections", buildJsonObject { })
+            .map { it["name"]!!.jsonPrimitive.content to (it["posts"]?.jsonPrimitive?.content?.toIntOrNull() ?: 0) }
+
+    /** Put a saved post in a collection, or take it out (null). */
+    suspend fun setSavedCollection(postId: Long, collection: String?) {
+        val me = AppState.me?.id ?: return
+        db.from("post_bookmarks").update(buildJsonObject { put("collection", collection?.trim()?.take(40)?.ifBlank { null }?.let { JsonPrimitive(it) } ?: JsonNull) }) {
+            filter { eq("profile_id", me); eq("post_id", postId) }
+        }
+    }
 
     suspend fun setPostSaved(postId: Long, profileId: String, saved: Boolean): Long? {
         val bookmarks = db.from("post_bookmarks")

@@ -68,6 +68,7 @@ data class FeedPost(
     val body: String = "",
     val audience: String = "public",
     @SerialName("bookmark_id") val bookmarkId: Long? = null,
+    val collection: String? = null,   // 090: only in Saved posts
     @SerialName("image_url") val imageUrl: String? = null,
     @SerialName("additional_image_urls") val additionalImageUrls: List<String> = emptyList(),
     @SerialName("created_at") val createdAt: String,

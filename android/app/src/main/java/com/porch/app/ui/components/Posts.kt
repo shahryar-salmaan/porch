@@ -1,5 +1,7 @@
 package com.porch.app.ui.components
 
+import androidx.compose.foundation.rememberScrollState
+import androidx.compose.foundation.verticalScroll
 import androidx.compose.material.icons.outlined.Schedule
 import androidx.compose.material3.LocalTextStyle
 import androidx.compose.animation.Crossfade
@@ -467,6 +469,15 @@ fun PostCard(
     var following by remember { mutableStateOf(false) }
     var bookmarking by remember(post.id) { mutableStateOf(false) }
     var bookmarkId by remember(post.id, post.bookmarkId) { mutableStateOf(post.bookmarkId) }
+    var collectionOpen by remember(post.id) { mutableStateOf(false) }
+    if (collectionOpen) CollectionDialog(post.collection, onDismiss = { collectionOpen = false }) { name ->
+        collectionOpen = false
+        scope.launch {
+            attempt { Repo.setSavedCollection(post.id, name) }
+                .onSuccess { onChanged(post.copy(bookmarkId = bookmarkId, collection = name)); AppState.toast(if (name == null) "Taken out of the collection" else "Added to $name") }
+                .onFailure { AppState.toast(Errors.message(it)) }
+        }
+    }
     var menu by remember { mutableStateOf(false) }
     var picker by remember { mutableStateOf(false) }
     var allEmojis by remember { mutableStateOf(false) }
@@ -621,12 +632,18 @@ fun PostCard(
                                         .onSuccess {
                                             bookmarkId = it
                                             onChanged(post.copy(bookmarkId = it))
-                                            AppState.toast(if (it == null) "Removed from saved posts" else "Post saved")
+                                            if (it == null) AppState.toast("Removed from saved posts")
+                                            else AppState.toast("Post saved", "Add to collection") { collectionOpen = true }
                                         }
                                         .onFailure { AppState.toast(Errors.message(it)) }
                                     bookmarking = false
                                 }
                             },
+                        )
+                        if (bookmarkId != null) DropdownMenuItem(
+                            text = { Text(if (post.collection == null) "Add to collection" else "Move to another collection") },
+                            leadingIcon = { Icon(Icons.Outlined.BookmarkBorder, null) },
+                            onClick = { menu = false; collectionOpen = true },
                         )
                         if (likes > 0) {
                             DropdownMenuItem(text = { Text("See reactions") }, leadingIcon = { Icon(Icons.Outlined.FavoriteBorder, null) },
@@ -1309,5 +1326,38 @@ fun WhoCanCommentDialog(postId: Long, onDismiss: () -> Unit) {
             }
         },
         confirmButton = { TextButton(onClick = onDismiss) { Text("Close") } },
+    )
+}
+
+
+/** Pick a collection for a saved post, or make a new one. Collections are private. */
+@Composable
+fun CollectionDialog(current: String?, onDismiss: () -> Unit, onPick: (String?) -> Unit) {
+    var existing by remember { mutableStateOf<List<Pair<String, Int>>?>(null) }
+    LaunchedEffect(Unit) { existing = runCatching { Repo.savedCollections() }.getOrDefault(emptyList()) }
+    var newName by remember { mutableStateOf("") }
+    androidx.compose.material3.AlertDialog(
+        onDismissRequest = onDismiss,
+        title = { Text("Add to collection") },
+        text = {
+            Column(Modifier.verticalScroll(rememberScrollState())) {
+                existing?.forEach { (name, n) ->
+                    androidx.compose.material3.ListItem(
+                        headlineContent = { Text(name) },
+                        supportingContent = { Text("$n post${if (n == 1) "" else "s"}") },
+                        trailingContent = { if (name == current) Icon(Icons.Filled.Check, "In this collection") },
+                        colors = androidx.compose.material3.ListItemDefaults.colors(containerColor = androidx.compose.ui.graphics.Color.Transparent),
+                        modifier = Modifier.clickable { onPick(name) },
+                    )
+                }
+                androidx.compose.material3.OutlinedTextField(
+                    newName, { newName = it.take(40) }, Modifier.fillMaxWidth().padding(top = 8.dp),
+                    placeholder = { Text("New collection, e.g. Recipes") }, singleLine = true,
+                )
+                if (current != null) androidx.compose.material3.TextButton(onClick = { onPick(null) }) { Text("Take it out of $current") }
+            }
+        },
+        confirmButton = { androidx.compose.material3.TextButton(onClick = { onPick(newName.trim()) }, enabled = newName.isNotBlank()) { Text("Create") } },
+        dismissButton = { androidx.compose.material3.TextButton(onClick = onDismiss) { Text("Cancel") } },
     )
 }

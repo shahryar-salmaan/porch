@@ -1,5 +1,6 @@
 package com.porch.app.ui.home
 
+import androidx.compose.foundation.horizontalScroll
 import androidx.compose.material.icons.filled.Add
 import androidx.compose.material3.Button
 import androidx.compose.material.icons.filled.ArrowUpward
@@ -366,6 +367,7 @@ fun PostList(
     header: @Composable () -> Unit = {},
     canModerate: Boolean = false,
     savedOnly: Boolean = false,
+    collection: String? = null,   // Saved posts: the collection shown (a post moved elsewhere leaves it)
 ) {
     val nearEnd by remember { derivedStateOf { state.layoutInfo.visibleItemsInfo.lastOrNull()?.index ?: 0 >= state.layoutInfo.totalItemsCount - 4 } }
     LaunchedEffect(nearEnd, model.loadedOnce) { if (nearEnd) model.more() }
@@ -386,7 +388,7 @@ fun PostList(
                 MutedFold(p, Modifier.animateItem()) {
                 PostCard(
                     p, onOpenProfile, onOpenPost,
-                    onChanged = { updated -> model.replace(p.id, updated?.takeIf { !savedOnly || it.bookmarkId != null }) },
+                    onChanged = { updated -> model.replace(p.id, updated?.takeIf { !savedOnly || (it.bookmarkId != null && (collection == null || it.collection == collection)) }) },
                     group = p.communityId?.let { model.groups[it] },
                     canFollow = model.canFollow[p.authorId] == true,
                     canModerate = canModerate,
@@ -554,16 +556,35 @@ fun FeedScreen(onOpenProfile: (String) -> Unit, onOpenPost: (Long) -> Unit, onCo
 @Composable
 fun SavedPostsScreen(onBack: () -> Unit, onOpenProfile: (String) -> Unit, onOpenPost: (Long) -> Unit) {
     val profileId = AppState.me?.id ?: return
-    val model = viewModel(key = "saved-posts-$profileId") {
-        PostListModel(cursor = { checkNotNull(it.bookmarkId).toString() }, load = { Repo.savedPosts(it?.toLong()) })
+    // collections (090): "All" or one collection
+    var collection by rememberSaveable { mutableStateOf<String?>(null) }
+    var collections by remember { mutableStateOf<List<Pair<String, Int>>>(emptyList()) }
+    val model = viewModel(key = "saved-posts-$profileId-${collection.orEmpty()}") {
+        PostListModel(cursor = { checkNotNull(it.bookmarkId).toString() }, load = { Repo.savedPosts(it?.toLong(), collection) })
     }
+    suspend fun loadCollections() { collections = runCatching { Repo.savedCollections() }.getOrDefault(emptyList()) }
+    LaunchedEffect(Unit) { loadCollections() }
     androidx.lifecycle.compose.LifecycleEventEffect(androidx.lifecycle.Lifecycle.Event.ON_RESUME) {
         if (model.loadedOnce) model.refresh()
     }
-    Scaffold(topBar = { PorchTopBar(title = { Text("Saved posts") }, navigationIcon = { BackButton(onBack) }) }) { pad ->
-        Box(Modifier.padding(pad)) {
-            PostList(model, onOpenProfile, onOpenPost, "No saved posts",
-                "Use the menu on a post to save it here.", savedOnly = true)
+    // a post moved out of the shown collection leaves the list; the counts update
+    LaunchedEffect(model.posts.map { it.collection }) { loadCollections() }
+    Scaffold(topBar = { PorchTopBar(title = { Text(collection ?: "Saved posts") }, navigationIcon = { BackButton(onBack) }) }) { pad ->
+        Column(Modifier.padding(pad)) {
+            if (collections.isNotEmpty() || collection != null) Row(
+                Modifier.fillMaxWidth().horizontalScroll(rememberScrollState()).padding(horizontal = Space.lg, vertical = Space.xs),
+                horizontalArrangement = Arrangement.spacedBy(Space.xs),
+            ) {
+                FilterChip(selected = collection == null, onClick = { collection = null }, label = { Text("All") })
+                collections.forEach { (name, n) ->
+                    FilterChip(selected = collection == name, onClick = { collection = name }, label = { Text("$name · $n") })
+                }
+            }
+            Box(Modifier.weight(1f)) {
+                PostList(model, onOpenProfile, onOpenPost, if (collection == null) "No saved posts" else "Nothing in $collection",
+                    if (collection == null) "Use the menu on a post to save it here." else "Use a saved post's menu to add it to this collection.",
+                    savedOnly = true, collection = collection)
+            }
         }
     }
 }
