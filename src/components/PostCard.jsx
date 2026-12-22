@@ -17,6 +17,7 @@ import { AUDIENCES, REACH_LEVELS, audienceIcon, loadPost, reactionEmoji, reactio
 import { useReactionSet, toKind } from '../lib/reactions.js';
 import { EmojiPicker } from './EmojiPicker.jsx';
 import { rememberShape, shapeOf } from '../lib/photoShapes.js';
+import { holdPhotos } from '../lib/dataSaver.js';
 import { Emoji } from '../lib/emoji.jsx';
 import { watchPost } from '../lib/views.js';
 
@@ -76,6 +77,7 @@ export default function PostCard({ post, pinned, onPin, badges, onChanged, start
 
   const lastTap = useRef(0);
   const [burst, setBurst] = useState(0);
+  const [held, setHeld] = useState(holdPhotos);
   function photoTap(e) {
     if (e.pointerType === 'mouse' && e.button !== 0) return;
     const now = Date.now();
@@ -279,7 +281,13 @@ export default function PostCard({ post, pinned, onPin, badges, onChanged, start
           ) : (edited ?? post.body) && <PostBody text={edited ?? post.body} plain={!post.image_url && !post.quote_of && !post.poll} />}
           {editText === null && !post.image_url && !post.quote_of && !post.poll && <LinkCard text={edited ?? post.body} />}
           {post.poll && <Poll postId={post.id} poll={post.poll} />}
-          {post.image_url && (
+          {post.image_url && held && (
+            <button type="button" className="photo-held" onClick={() => setHeld(false)}>
+              <Icon name="image" size={22} />
+              <span>{post.additional_image_urls?.length ? t('loadPhotos', { n: post.additional_image_urls.length + 1 }) : t('loadPhoto')}</span>
+            </button>
+          )}
+          {post.image_url && !held && (
             // double-tap (or double-click) a photo to love it, like the app
             <div className="post-img-wrap" onPointerUp={photoTap}>
               <div className={post.additional_image_urls?.length ? 'post-photo-gallery' : undefined}
