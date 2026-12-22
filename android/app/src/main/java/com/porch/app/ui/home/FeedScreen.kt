@@ -172,6 +172,39 @@ class PostListModel(
     var pinned by mutableStateOf<FeedPost?>(null)
         private set
 
+    /** Home feeds only: "Hide post" and "Snooze" (database update 087). */
+    val homeFeed: Boolean get() = offlineKey != null
+
+    fun hide(post: FeedPost) {
+        val at = posts.indexOfFirst { it.id == post.id }
+        posts.removeAll { it.id == post.id }
+        viewModelScope.launch {
+            attempt { Repo.hidePost(post.id, true) }
+                .onSuccess {
+                    AppState.toast("Post hidden. You won't see it in your feeds.", "Undo") {
+                        viewModelScope.launch {
+                            attempt { Repo.hidePost(post.id, false) }.onSuccess { if (posts.none { it.id == post.id }) posts.add(at.coerceIn(0, posts.size), post) }
+                        }
+                    }
+                }
+                .onFailure { if (at >= 0) posts.add(at.coerceIn(0, posts.size), post); AppState.toast(Errors.message(it)) }
+        }
+    }
+
+    fun snooze(post: FeedPost) {
+        val before = posts.toList()
+        posts.removeAll { it.authorId == post.authorId }
+        viewModelScope.launch {
+            attempt { Repo.snooze(post.authorId, true) }
+                .onSuccess {
+                    AppState.toast("${post.authorName} snoozed for 30 days", "Undo") {
+                        viewModelScope.launch { attempt { Repo.snooze(post.authorId, false) }.onSuccess { refresh() } }
+                    }
+                }
+                .onFailure { posts.clear(); posts.addAll(before); AppState.toast(Errors.message(it)) }
+        }
+    }
+
     fun togglePin(post: FeedPost) {
         val pin = pinned?.id != post.id
         viewModelScope.launch {
@@ -360,6 +393,8 @@ fun PostList(
                     pinned = p.id == pin?.id && p.repostedBy == null,
                     onPin = if (model.profileId == p.authorId && p.repostedBy == null) ({ model.togglePin(p) }) else null,
                     onFollowed = { model.followed(p.authorId) },
+                    onHide = if (model.homeFeed) ({ model.hide(p) }) else null,
+                    onSnooze = if (model.homeFeed) ({ model.snooze(p) }) else null,
                 )
                 }
             }

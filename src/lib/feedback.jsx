@@ -12,13 +12,16 @@ const emit = () => listeners.forEach((l) => l());
 const subscribe = (l) => { listeners.add(l); return () => listeners.delete(l); };
 
 /** Shows a short message for a few seconds. */
-export function toast(text, kind = 'info') {
+export function toast(text, kind = 'info', action = null) {
   if (!text) return;
   const id = Math.random().toString(36).slice(2);
-  toasts = [...toasts.slice(-3), { id, text: String(text), kind }];
+  toasts = [...toasts.slice(-3), { id, text: String(text), kind, action }];
   emit();
-  setTimeout(() => { toasts = toasts.filter((x) => x.id !== id); emit(); }, kind === 'error' ? 6000 : 3500);
+  setTimeout(() => { toasts = toasts.filter((x) => x.id !== id); emit(); }, kind === 'error' || action ? 6000 : 3500);
 }
+
+/** A message with a button, e.g. toastAction('Post hidden', 'Undo', undo). */
+export function toastAction(text, label, onAction) { toast(text, 'info', { label, onAction }); }
 
 /**
  * Shows an error in plain words. The technical details go to the browser's
@@ -82,7 +85,14 @@ export function FeedbackHost() {
     <>
       <div className="toasts" role="status" aria-live="polite">
         {list.map((x) => (
-          <div key={x.id} className={`toast ${x.kind}`}>{x.text}</div>
+          <div key={x.id} className={`toast ${x.kind}`}>
+            {x.text}
+            {x.action && (
+              <button type="button" className="toast-action" onClick={() => {
+                toasts = toasts.filter((y) => y.id !== x.id); emit(); x.action.onAction();
+              }}>{x.action.label}</button>
+            )}
+          </div>
         ))}
       </div>
       {q && (

@@ -526,6 +526,38 @@ private fun PrivacySection() {
             )
         }
     }
+    SnoozedList()
+}
+
+/** People you snoozed in your feeds (database update 087), with the date it ends. */
+@Composable
+private fun SnoozedList() {
+    val scope = rememberCoroutineScope()
+    var list by remember { mutableStateOf<List<kotlinx.serialization.json.JsonObject>?>(null) }
+    LaunchedEffect(Unit) { list = runCatching { Repo.snoozed() }.getOrDefault(emptyList()) }
+    val rows = list ?: return
+    SectionTitle("Snoozed")
+    if (rows.isEmpty()) { Note("Snooze someone from a post's menu to take a 30-day break from their posts in your feeds."); return }
+    rows.forEach { r ->
+        val p = r["profile"] as? kotlinx.serialization.json.JsonObject
+        fun f(o: kotlinx.serialization.json.JsonObject?, k: String) = (o?.get(k) as? kotlinx.serialization.json.JsonPrimitive)?.content
+        val author = f(r, "author") ?: return@forEach
+        val until = f(r, "until")?.let { runCatching { java.time.OffsetDateTime.parse(it).format(java.time.format.DateTimeFormatter.ofPattern("d MMM")) }.getOrNull() }
+        ListItem(
+            leadingContent = { Avatar(f(p, "avatar_url"), f(p, "display_name") ?: "?", 40.dp) },
+            headlineContent = { Text(f(p, "display_name") ?: "Someone") },
+            supportingContent = { until?.let { Text("Until $it") } },
+            trailingContent = {
+                TextButton(onClick = {
+                    scope.launch {
+                        attempt { Repo.snooze(author, false) }
+                            .onSuccess { list = rows.filter { f(it, "author") != author } }
+                            .onFailure { AppState.toast(Errors.message(it)) }
+                    }
+                }) { Text("End snooze") }
+            },
+        )
+    }
 }
 
 // ------------------------------------------------------------------ notifications

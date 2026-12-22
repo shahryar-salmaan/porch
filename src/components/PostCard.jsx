@@ -21,7 +21,7 @@ import { holdPhotos } from '../lib/dataSaver.js';
 import { Emoji } from '../lib/emoji.jsx';
 import { watchPost } from '../lib/views.js';
 
-export default function PostCard({ post, pinned, onPin, badges, onChanged, startOpen = false, repostedBy = null, canModerate = false, group = null, canFollow = false, onFollowed }) {
+export default function PostCard({ post, pinned, onPin, badges, onChanged, startOpen = false, repostedBy = null, canModerate = false, group = null, canFollow = false, onFollowed, onHide = null, onSnooze = null }) {
   const { me, can } = useApp();
   const t = useT();
   const reactSet = useReactionSet(me?.id);
@@ -292,6 +292,8 @@ export default function PostCard({ post, pinned, onPin, badges, onChanged, start
                     </>
                   )}
                   {(mine || can('content.remove') || canModerate) && <button className="danger-text" onClick={remove}><Icon name="trash" size={18} /> {t('deletePost')}</button>}
+                  {!mine && onHide && <button onClick={() => { setMenu(false); onHide(); }}><Icon name="eye" size={18} /> {t('hidePost')}</button>}
+                  {!mine && onSnooze && <button onClick={() => { setMenu(false); onSnooze(); }}><Icon name="clock" size={18} /> {t('snoozeName', { name: post.author.display_name })}</button>}
                   {!mine && <button onClick={report}><Icon name="flag" size={18} /> {t('reportPost')}</button>}
                   {!mine && <button onClick={block}><Icon name="close" size={18} /> {t('blockName', { name: post.author.display_name })}</button>}
                 </div>

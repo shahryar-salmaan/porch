@@ -173,6 +173,11 @@ object AppState {
 
     fun toast(text: String) { if (text.isNotBlank()) messages.tryEmit(text) }
 
+    /** A message with a button ("Undo"): shown like [toast], the button runs [onAction]. */
+    class Action(val text: String, val label: String, val onAction: () -> Unit)
+    val actions = MutableSharedFlow<Action>(extraBufferCapacity = 4)
+    fun toast(text: String, label: String, onAction: () -> Unit) { actions.tryEmit(Action(text, label, onAction)) }
+
     fun bump() = bumpGeneral(refreshHomeFeed = true)
 
     private fun bumpGeneral(refreshHomeFeed: Boolean) {

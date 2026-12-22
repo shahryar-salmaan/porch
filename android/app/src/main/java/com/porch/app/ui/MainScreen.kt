@@ -233,6 +233,14 @@ fun MainScreen() {
     var askNotifications by remember { mutableStateOf(false) }
 
     LaunchedEffect(Unit) { AppState.messages.collect { snackbar.showSnackbar(it) } }
+    LaunchedEffect(Unit) {
+        AppState.actions.collect { a ->
+            launch {
+                val r = snackbar.showSnackbar(a.text, actionLabel = a.label, duration = androidx.compose.material3.SnackbarDuration.Long)
+                if (r == androidx.compose.material3.SnackbarResult.ActionPerformed) a.onAction()
+            }
+        }
+    }
     // Came back from "Display over other apps" after allowing it: chat heads go on.
     androidx.lifecycle.compose.LifecycleEventEffect(androidx.lifecycle.Lifecycle.Event.ON_RESUME) {
         if (com.porch.app.ui.components.Setup.finishPending(context)) AppState.toast("Chat heads are on")

@@ -1,5 +1,6 @@
 package com.porch.app.ui.components
 
+import androidx.compose.material.icons.outlined.Schedule
 import androidx.compose.material3.LocalTextStyle
 import androidx.compose.animation.Crossfade
 import androidx.compose.animation.core.Animatable
@@ -447,6 +448,8 @@ fun PostCard(
     pinned: Boolean = false,
     onPin: (() -> Unit)? = null,
     canModerate: Boolean = false, // group admins and moderators, in their group
+    onHide: (() -> Unit)? = null,     // home feeds: hide this post
+    onSnooze: (() -> Unit)? = null,   // home feeds: snooze the author for 30 days
 ) {
     val me = AppState.me ?: return
     val scope = rememberCoroutineScope()
@@ -658,6 +661,10 @@ fun PostCard(
                             DropdownMenuItem(text = { Text("Delete post") }, leadingIcon = { Icon(Icons.Outlined.Delete, null) },
                                 onClick = { menu = false; confirmDelete = true })
                         } else {
+                            if (onHide != null) DropdownMenuItem(text = { Text("Hide post") }, leadingIcon = { Icon(Icons.Outlined.VisibilityOff, null) },
+                                onClick = { menu = false; onHide() })
+                            if (onSnooze != null) DropdownMenuItem(text = { Text("Snooze ${post.authorName} for 30 days") },
+                                leadingIcon = { Icon(Icons.Outlined.Schedule, null) }, onClick = { menu = false; onSnooze() })
                             DropdownMenuItem(text = { Text("Report post") }, leadingIcon = { Icon(Icons.Outlined.Flag, null) },
                                 onClick = { menu = false; reporting = true })
                             if (canModerate) DropdownMenuItem(

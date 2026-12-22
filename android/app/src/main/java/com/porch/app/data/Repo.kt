@@ -283,6 +283,30 @@ object Repo {
         db.from("profile_pins").select(Columns.raw("post_id")) { filter { eq("profile_id", profile) } }
             .decodeList<JsonObject>().firstOrNull()?.get("post_id")?.jsonPrimitive?.longOrNull
 
+    /** Hide a post from your feeds, or show it again (database update 087). */
+    suspend fun hidePost(postId: Long, hide: Boolean) {
+        val me = AppState.me?.id ?: return
+        if (hide) db.from("feed_hides").upsert(buildJsonObject { put("viewer", me); put("post_id", postId) }) { ignoreDuplicates = true }
+        else db.from("feed_hides").delete { filter { eq("viewer", me); eq("post_id", postId) } }
+    }
+
+    /** Snooze someone for 30 days in your feeds, or end it. */
+    suspend fun snooze(author: String, on: Boolean) {
+        val me = AppState.me?.id ?: return
+        if (on) db.from("feed_snoozes").upsert(buildJsonObject {
+            put("viewer", me); put("author", author); put("until", java.time.Instant.now().plus(java.time.Duration.ofDays(30)).toString())
+        })
+        else db.from("feed_snoozes").delete { filter { eq("viewer", me); eq("author", author) } }
+    }
+
+    /** People you snoozed, still snoozed now. */
+    suspend fun snoozed(): List<JsonObject> {
+        val me = AppState.me?.id ?: return emptyList()
+        return db.from("feed_snoozes").select(Columns.raw("author, until, profile:profiles!feed_snoozes_author_fkey(id, username, display_name, avatar_url)")) {
+            filter { eq("viewer", me); gt("until", java.time.Instant.now().toString()) }
+        }.decodeList()
+    }
+
     /** Who can comment on a post: "everyone", "friends" or "off" (database update 086). */
     suspend fun whoCanComment(post: Long): String =
         db.from("posts").select(Columns.raw("who_can_comment")) { filter { eq("id", post) } }

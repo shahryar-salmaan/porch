@@ -8,7 +8,7 @@ import { Icon } from './Icons.jsx';
 import { POST_MAX } from '../config.js';
 import { useApp } from '../lib/live.js';
 import { useT } from '../lib/i18n.jsx';
-import { showError, toast } from '../lib/feedback.jsx';
+import { showError, toast, toastAction } from '../lib/feedback.jsx';
 import { fetchBadges, friendlyError, pastedImage, uploadPhoto } from '../lib/util.js';
 import { Avatar, FeedPresenceContext } from './Bits.jsx';
 import PostCard, { QuotedPost } from './PostCard.jsx';
@@ -370,6 +370,31 @@ export function PostList({ authorId = null, friendsOnly = false, followingOnly =
   const tab = friendsOnly ? 'friends' : followingOnly ? 'following' : 'for_you';
   const ranked = tab === 'for_you' && !authorId && !postId && !communityId && !tag;
   const pin = usePin('post', authorId, me.id);
+
+  // Hide post / Snooze (087): leave your feeds at once; Undo puts them back.
+  async function hidePost(post) {
+    const before = items;
+    setItems((old) => old && old.filter((i) => i.post.id !== post.id));
+    const { error } = await supabase.from('feed_hides').upsert({ viewer: me.id, post_id: post.id }, { ignoreDuplicates: true });
+    if (error) { setItems(before); return showError(error); }
+    toastAction(t('postHidden'), t('undo'), async () => {
+      const { error: e } = await supabase.from('feed_hides').delete().match({ viewer: me.id, post_id: post.id });
+      if (e) return showError(e);
+      setItems(before);
+    });
+  }
+  async function snoozeAuthor(post) {
+    const before = items;
+    setItems((old) => old && old.filter((i) => i.post.author_id !== post.author_id));
+    const until = new Date(Date.now() + 30 * 86400000).toISOString();
+    const { error } = await supabase.from('feed_snoozes').upsert({ viewer: me.id, author: post.author_id, until });
+    if (error) { setItems(before); return showError(error); }
+    toastAction(t('snoozed', { name: post.author.display_name }), t('undo'), async () => {
+      const { error: e } = await supabase.from('feed_snoozes').delete().match({ viewer: me.id, author: post.author_id });
+      if (e) return showError(e);
+      setItems(before);
+    });
+  }
   const [olderPin, setOlderPin] = useState(null);
   const missingPin = pin.id && items && !items.some(i => !i.repostedBy && i.post.id === pin.id) ? pin.id : null;
   useEffect(() => {
@@ -594,6 +619,8 @@ export function PostList({ authorId = null, friendsOnly = false, followingOnly =
           group={communityId ? null : groups[i.post.community_id]}
           canFollow={canFollow.has(i.post.author_id)}
           onFollowed={() => setCanFollow((old) => { const n = new Set(old); n.delete(i.post.author_id); return n; })}
+          onHide={homeFeed ? () => hidePost(i.post) : null}
+          onSnooze={homeFeed ? () => snoozeAuthor(i.post) : null}
         />
         </MutedFold>
       ))}
