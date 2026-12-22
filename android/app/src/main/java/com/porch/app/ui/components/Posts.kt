@@ -89,6 +89,7 @@ import androidx.compose.material.icons.outlined.FavoriteBorder
 import androidx.compose.material.icons.outlined.Group
 import androidx.compose.material.icons.outlined.Public
 import androidx.compose.material3.AlertDialog
+import androidx.compose.material3.RadioButton
 import androidx.compose.material3.Card
 import androidx.compose.material3.CardDefaults
 import androidx.compose.material3.DropdownMenu
@@ -474,6 +475,7 @@ fun PostCard(
     var viewing by remember(post.id) { mutableStateOf<String?>(null) }
     val context = LocalContext.current
     var confirmDelete by remember { mutableStateOf(false) }
+    var commentSetting by remember { mutableStateOf(false) }
     var staffRemove by remember { mutableStateOf(false) }
     var editing by remember { mutableStateOf(false) }
     var editedBody by remember(post.id) { mutableStateOf<String?>(null) }
@@ -649,6 +651,8 @@ fun PostCard(
                                     onClick = { menu = false; changeOptions(hidden = !post.hiddenFromProfile) },
                                 )
                             }
+                            DropdownMenuItem(text = { Text("Who can comment") }, leadingIcon = { Icon(Icons.Outlined.ChatBubbleOutline, null) },
+                                onClick = { menu = false; commentSetting = true })
                             DropdownMenuItem(text = { Text("Edit post") }, leadingIcon = { Icon(Icons.Outlined.Edit, null) },
                                 onClick = { menu = false; editing = true })
                             DropdownMenuItem(text = { Text("Delete post") }, leadingIcon = { Icon(Icons.Outlined.Delete, null) },
@@ -945,6 +949,7 @@ fun PostCard(
             dismissButton = { androidx.compose.material3.TextButton(onClick = { editing = false }) { Text("Cancel") } },
         )
     }
+    if (commentSetting) WhoCanCommentDialog(post.id) { commentSetting = false }
     if (confirmDelete) {
         ConfirmDialog(
             title = "Delete this post?",
@@ -1253,3 +1258,49 @@ fun ReportDialog(onDismiss: () -> Unit, send: suspend (String, String) -> Result
 /** The blue used for "Follow" links in the feed. */
 private val FollowBlue = androidx.compose.ui.graphics.Color(0xFF0095F6)
 private val LightMentionBlue = androidx.compose.ui.graphics.Color(0xFF0066B8)
+
+/** Who can comment on your post: everyone, your friends, or nobody (you always can). */
+@Composable
+fun WhoCanCommentDialog(postId: Long, onDismiss: () -> Unit) {
+    val scope = rememberCoroutineScope()
+    var current by remember { mutableStateOf<String?>(null) }
+    var saving by remember { mutableStateOf(false) }
+    LaunchedEffect(postId) { current = attempt { Repo.whoCanComment(postId) }.getOrNull() ?: "everyone" }
+    AlertDialog(
+        onDismissRequest = onDismiss,
+        title = { Text("Who can comment?") },
+        text = {
+            Column {
+                Text("Comments already there stay. You can always comment on your own post.",
+                    style = MaterialTheme.typography.bodySmall, color = MaterialTheme.colorScheme.onSurfaceVariant)
+                Spacer(Modifier.height(Space.sm))
+                listOf(
+                    "everyone" to "Everyone who can see the post",
+                    "friends" to "Only your friends",
+                    "off" to "Nobody (turn comments off)",
+                ).forEach { (key, label) ->
+                    Row(
+                        Modifier.fillMaxWidth().clip(MaterialTheme.shapes.small)
+                            .clickable(enabled = current != null && !saving) {
+                                if (key == current) { onDismiss(); return@clickable }
+                                saving = true
+                                scope.launch {
+                                    attempt { Repo.setWhoCanComment(postId, key) }
+                                        .onSuccess { AppState.toast(if (key == "off") "Comments turned off" else "Saved"); onDismiss() }
+                                        .onFailure { AppState.toast(Errors.message(it)) }
+                                    saving = false
+                                }
+                            }
+                            .padding(vertical = Space.sm),
+                        verticalAlignment = Alignment.CenterVertically,
+                    ) {
+                        RadioButton(selected = current == key, onClick = null)
+                        Spacer(Modifier.width(Space.sm))
+                        Text(label)
+                    }
+                }
+            }
+        },
+        confirmButton = { TextButton(onClick = onDismiss) { Text("Close") } },
+    )
+}

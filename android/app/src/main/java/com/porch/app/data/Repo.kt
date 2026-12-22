@@ -270,6 +270,20 @@ object Repo {
         db.from("profile_pins").select(Columns.raw("post_id")) { filter { eq("profile_id", profile) } }
             .decodeList<JsonObject>().firstOrNull()?.get("post_id")?.jsonPrimitive?.longOrNull
 
+    /** Who can comment on a post: "everyone", "friends" or "off" (database update 086). */
+    suspend fun whoCanComment(post: Long): String =
+        db.from("posts").select(Columns.raw("who_can_comment")) { filter { eq("id", post) } }
+            .decodeList<JsonObject>().firstOrNull()?.get("who_can_comment")?.jsonPrimitive?.contentOrNull ?: "everyone"
+
+    suspend fun setWhoCanComment(post: Long, who: String) {
+        db.rpc("set_post_comments", buildJsonObject { put("p_post", post); put("p_who", who) })
+    }
+
+    /** Whether this profile may write a comment on the post now. */
+    suspend fun canComment(post: Long, profile: String): Boolean =
+        db.rpc("comment_allowed", buildJsonObject { put("p_post", post); put("p_author", profile) })
+            .decodeAs<Boolean?>() ?: true
+
     suspend fun pinnedCommentId(post: Long): Long? =
         db.from("comment_pins").select(Columns.raw("comment_id")) { filter { eq("post_id", post) } }
             .decodeList<JsonObject>().firstOrNull()?.get("comment_id")?.jsonPrimitive?.longOrNull

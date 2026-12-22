@@ -983,6 +983,10 @@ private fun PostDiscussion(postId: Long, sheet: Boolean, onBack: () -> Unit, onO
     var post by remember { mutableStateOf<FeedPost?>(null) }
     var gone by remember { mutableStateOf(false) }
     var pinnedComment by remember(postId) { mutableStateOf<Long?>(null) }
+    // who can comment (086): the box is replaced by a note when you can't
+    var whoComments by remember(postId) { mutableStateOf("everyone") }
+    var mayComment by remember(postId) { mutableStateOf(true) }
+    var commentSetting by remember { mutableStateOf(false) }
     var comments by remember { mutableStateOf<List<Comment>?>(null) }
     var error by remember { mutableStateOf<String?>(null) }
     var text by remember { mutableStateOf(TextFieldValue("")) }
@@ -1006,6 +1010,7 @@ private fun PostDiscussion(postId: Long, sheet: Boolean, onBack: () -> Unit, onO
             .onSuccess { (p, c) -> post = p; gone = p == null; comments = c; error = null }
             .onFailure { error = Errors.message(it) }
         comments?.let { list -> reactions = Repo.commentReactions(list.map { it.id }).groupBy { it.commentId } }
+        runCatching { whoComments = Repo.whoCanComment(postId); mayComment = Repo.canComment(postId, me.id) }
     }
 
     // React to a comment: shown at once, put back if the database says no.
@@ -1165,6 +1170,25 @@ private fun PostDiscussion(postId: Long, sheet: Boolean, onBack: () -> Unit, onO
                             TextButton(onClick = { editing = null; text = TextFieldValue("") }) { Text("Cancel") }
                         }
                     }
+                    val isAuthor = post?.authorId == me.id
+                    if (whoComments != "everyone" && (isAuthor || mayComment)) {
+                        // tell the author (and allowed friends) that comments are limited
+                        Row(Modifier.fillMaxWidth().padding(start = Space.lg, end = Space.sm, top = Space.xs), verticalAlignment = Alignment.CenterVertically) {
+                            Icon(Icons.Outlined.ChatBubbleOutline, null, Modifier.size(16.dp), tint = MaterialTheme.colorScheme.onSurfaceVariant)
+                            Text(if (whoComments == "off") "  Comments are off. Only you can comment." else "  Only friends can comment.",
+                                style = MaterialTheme.typography.labelMedium, color = MaterialTheme.colorScheme.onSurfaceVariant, modifier = Modifier.weight(1f))
+                            if (isAuthor) TextButton(onClick = { commentSetting = true }) { Text("Change") }
+                        }
+                    }
+                    if (!mayComment && !isAuthor) {
+                        Text(
+                            if (whoComments == "off") "${post?.authorName ?: "The author"} turned off comments on this post."
+                            else "Only ${post?.authorName ?: "the author"}'s friends can comment on this post.",
+                            style = MaterialTheme.typography.bodyMedium, color = MaterialTheme.colorScheme.onSurfaceVariant,
+                            textAlign = androidx.compose.ui.text.style.TextAlign.Center,
+                            modifier = Modifier.fillMaxWidth().padding(Space.lg),
+                        )
+                    } else
                     // Comment box: your picture, a rounded field, and a send button, like Instagram.
                     Row(
                         Modifier.fillMaxWidth().padding(horizontal = Space.md, vertical = Space.sm),
@@ -1219,6 +1243,10 @@ private fun PostDiscussion(postId: Long, sheet: Boolean, onBack: () -> Unit, onO
         else ConfirmDialog("Delete comment?", "This can't be undone.", "Delete", danger = true,
             onConfirm = { remove() },
             onDismiss = { deleting = null })
+    }
+    if (commentSetting) com.porch.app.ui.components.WhoCanCommentDialog(postId) {
+        commentSetting = false
+        scope.launch { runCatching { whoComments = Repo.whoCanComment(postId) } }
     }
     reporting?.let { c ->
         ReportDialog(onDismiss = { reporting = null }) { cat, reason -> attempt { Repo.report(me.id, commentId = c.id, category = cat, reason = reason) } }

@@ -28,6 +28,8 @@ export default function PostCard({ post, pinned, onPin, badges, onChanged, start
   const quick = reactSet[0];
   const [open, setOpen] = useState(startOpen);
   const [menu, setMenu] = useState(false);
+  // who can comment (086): read when your own post's menu opens
+  const [whoComments, setWhoComments] = useState(null);
   const [editText, setEditText] = useState(null); // editing the post's text
   const [edited, setEdited] = useState(null); // the saved edit, until the feed reloads
   const [busy, setBusy] = useState(false);
@@ -132,6 +134,21 @@ export default function PostCard({ post, pinned, onPin, badges, onChanged, start
       if (paths.length) await supabase.storage.from('photos').remove(paths);
     }
     onChanged({ removed: post.id });
+  }
+
+  useEffect(() => {
+    if (!menu || post.author_id !== me.id) return;
+    supabase.from('posts').select('who_can_comment').eq('id', post.id).maybeSingle()
+      .then(({ data }) => setWhoComments(data?.who_can_comment || 'everyone'));
+  }, [menu, post.id, post.author_id, me.id]);
+
+  async function setComments(who) {
+    setMenu(false);
+    const { error } = await supabase.rpc('set_post_comments', { p_post: post.id, p_who: who });
+    if (error) return showError(error);
+    setWhoComments(who);
+    toast(who === 'off' ? t('commentsTurnedOff') : t('saved'));
+    onChanged();
   }
 
   async function options(args, done) {
@@ -253,6 +270,16 @@ export default function PostCard({ post, pinned, onPin, badges, onChanged, start
                     </>
                   )}
                   {mine && onPin && <button onClick={() => { setMenu(false); onPin(); }}><Icon name="pushpin" size={18} /> {t(pinned ? 'unpinItem' : 'pinProfile')}</button>}
+                  {mine && (
+                    <>
+                      <div className="menu-label">{t('whoCanComment')}</div>
+                      {['everyone', 'friends', 'off'].map((w) => (
+                        <button key={w} className={whoComments === w ? 'on' : ''} disabled={!whoComments} onClick={() => setComments(w)}>
+                          <Icon name={w === 'everyone' ? 'globe' : w === 'friends' ? 'friends' : 'lock'} size={18} /> {t(`comments_${w}`)}
+                        </button>
+                      ))}
+                    </>
+                  )}
                   {mine && <button onClick={() => { setMenu(false); setEditText(edited ?? post.body ?? ''); }}><Icon name="pen" size={18} /> {t('editPost')}</button>}
                   {can('content.boost') && (
                     <>
@@ -374,7 +401,7 @@ export default function PostCard({ post, pinned, onPin, badges, onChanged, start
               </button>
             )}
           </div>
-          {open && <Comments postId={post.id} postAuthor={post.author_id || post.author?.id} onChanged={onChanged} />}
+          {open && <Comments postId={post.id} postAuthor={post.author_id || post.author?.id} authorName={post.author?.display_name} onChanged={onChanged} />}
         </div>
       </div>
       {history && <EditHistory postId={post.id} current={edited ?? post.body} onClose={() => setHistory(false)} />}
@@ -529,7 +556,7 @@ const COMMENT_COLS = 'id, body, created_at, author_id, author:profiles!comments_
 const SHOWN_REPLIES = 2;
 const REACT_NAMES = new Set(['love', 'haha', 'wow', 'sad', 'angry']);
 
-function Comments({ postId, postAuthor, onChanged }) {
+function Comments({ postId, postAuthor, authorName, onChanged }) {
   const { me, version, can } = useApp();
   const t = useT();
   const [items, setItems] = useState(null);
@@ -545,6 +572,16 @@ function Comments({ postId, postAuthor, onChanged }) {
   // comment id -> [{ profile_id, emoji }]
   const [reactions, setReactions] = useState({});
   const inputRef = useRef(null);
+  // who can comment (086); null until known
+  const [who, setWho] = useState('everyone');
+  const [allowed, setAllowed] = useState(true);
+  useEffect(() => {
+    supabase.from('posts').select('who_can_comment').eq('id', postId).maybeSingle()
+      .then(({ data }) => setWho(data?.who_can_comment || 'everyone'));
+    supabase.rpc('comment_allowed', { p_post: postId, p_author: me.id })
+      .then(({ data, error }) => setAllowed(error ? true : data !== false));
+  }, [postId, me.id, version]);
+  const isAuthor = postAuthor === me.id;
 
   const load = useCallback(async () => {
     const q = (cols) => supabase.from('comments').select(cols).eq('post_id', postId).order('created_at', { ascending: true });
@@ -718,6 +755,12 @@ function Comments({ postId, postAuthor, onChanged }) {
           <button type="button" className="link-btn" onClick={() => { setReplyTo(null); setText(''); }}>{t('cancel')}</button>
         </p>
       )}
+      {who !== 'everyone' && (isAuthor || allowed) && (
+        <p className="comment-editing small muted"><Icon name="lock" size={14} /> {t(who === 'off' ? 'commentsOffYou' : 'commentsFriendsOnly')}</p>
+      )}
+      {!allowed && !isAuthor ? (
+        <p className="small muted center">{t(who === 'off' ? 'commentsOffBy' : 'commentsFriendsOf', { name: authorName || '' })}</p>
+      ) : (
       <form className="row" onSubmit={send}>
         <MentionInput
           as="input"
@@ -730,6 +773,7 @@ function Comments({ postId, postAuthor, onChanged }) {
         />
         <button className="btn small primary" disabled={!text.trim()}>{editing ? t('save') : t('send')}</button>
       </form>
+      )}
     </div>
   );
 }
