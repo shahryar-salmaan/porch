@@ -585,7 +585,7 @@ function ProfileMenu({ profile, isMe, blocked, friends, onUnfriend, onBlock }) {
           {isMe && (
             <button onClick={async () => {
               setOpen(false);
-              if (await ask(t('signOutConfirm'), { danger: false, confirm: t('signOut') })) supabase.auth.signOut();
+              if (await ask(t('signOutConfirm'), { danger: false, confirm: t('signOut') })) supabase.auth.signOut({ scope: 'local' });
             }}><Icon name="logout" size={18} /> {t('signOut')}</button>
           )}
         </div>

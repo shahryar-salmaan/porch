@@ -420,6 +420,24 @@ private fun SuggestionList(
     }
 }
 
+/**
+ * Puts likes, comments and shares on the same post, and new followers, into one row each
+ * ("Rafi, Mim and 3 others liked your post"), newest first, like Facebook. Everything else
+ * stays on its own row.
+ */
+internal fun groupNotifications(list: List<NotificationRow>): List<List<NotificationRow>> {
+    val groups = LinkedHashMap<String, MutableList<NotificationRow>>()
+    list.forEach { n ->
+        val key = when {
+            n.kind in setOf("like", "comment", "repost") && n.postId != null -> "${n.kind}:${n.postId}"
+            n.kind == "follow" -> "follow"
+            else -> "one:${n.id}"
+        }
+        groups.getOrPut(key) { mutableListOf() }.add(n)
+    }
+    return groups.values.toList()
+}
+
 private fun notificationText(n: NotificationRow): String = when (n.kind) {
     "like" -> when (val r = n.reaction) {
         null -> "reacted to your post"
@@ -528,9 +546,10 @@ fun NotificationsScreen(
                             Text(label, style = MaterialTheme.typography.titleMedium.copy(fontWeight = FontWeight.Bold),
                                 modifier = Modifier.padding(start = Space.lg, end = Space.lg, top = Space.lg, bottom = Space.xs))
                         }
-                        items(list, key = { it.id }) { n ->
+                        items(groupNotifications(list), key = { it.first().id }) { group ->
+                            val n = group.first()
                             NotificationItem(
-                                n, Modifier.animateItem(),
+                                n, Modifier.animateItem(), others = group.drop(1),
                                 onClick = {
                                     val system = n.kind == "verified" || n.kind == "verify_declined"
                                     when {
@@ -582,10 +601,20 @@ fun NotificationsScreen(
 
 /** One notification: their photo with a small coloured sign, "Name did this. 2h", and a dot when new. */
 @Composable
-fun NotificationItem(n: NotificationRow, modifier: Modifier, onClick: () -> Unit, onOpenActor: () -> Unit, onTag: (Boolean) -> Unit, onFollowRequest: (Boolean) -> Unit = {}) {
+fun NotificationItem(n: NotificationRow, modifier: Modifier, onClick: () -> Unit, onOpenActor: () -> Unit, onTag: (Boolean) -> Unit, onFollowRequest: (Boolean) -> Unit = {}, others: List<NotificationRow> = emptyList()) {
     if (n.kind == "broadcast" && n.broadcast != null) return BroadcastItem(n, n.broadcast, modifier)
     if (n.kind == "notice" && n.notice != null) return BroadcastItem(n, n.notice, modifier)
-    val actorName = n.actor?.displayName ?: "Someone"
+    // grouped: "Rafi, Mim and 3 others" (each person once)
+    val people = (listOf(n) + others).mapNotNull { it.actor }.distinctBy { it.id }
+    val actorName = when {
+        people.size <= 1 -> n.actor?.displayName ?: "Someone"
+        people.size == 2 -> "${people[0].displayName} and ${people[1].displayName}"
+        people.size == 3 -> "${people[0].displayName}, ${people[1].displayName} and ${people[2].displayName}"
+        else -> "${people[0].displayName}, ${people[1].displayName} and ${people.size - 2} others"
+    }
+    val text = if (others.isNotEmpty() && n.kind == "like" && (listOf(n) + others).map { it.reaction }.distinct().size > 1) "reacted to your post"
+        else notificationText(n)
+    val second = people.getOrNull(1)
     val system = n.kind == "verified" || n.kind == "verify_declined"
     val (sign, signColor) = notificationSign(n.kind)
     Row(
@@ -593,6 +622,15 @@ fun NotificationItem(n: NotificationRow, modifier: Modifier, onClick: () -> Unit
         verticalAlignment = Alignment.Top,
     ) {
         Box {
+            if (second != null) {
+                // two overlapping photos for a group
+                Box(Modifier.size(48.dp)) {
+                    Box(Modifier.align(Alignment.TopEnd)) { Avatar(second.avatarUrl, second.displayName, 34.dp) }
+                    Box(Modifier.align(Alignment.BottomStart).background(MaterialTheme.colorScheme.background, CircleShape).padding(2.dp)) {
+                        Avatar(n.actor?.avatarUrl, n.actor?.displayName ?: "?", 34.dp)
+                    }
+                }
+            } else
             Box(Modifier.clip(CircleShape).then(if (n.actor != null) Modifier.clickable(onClickLabel = "Open profile of $actorName", onClick = onOpenActor) else Modifier)) { Avatar(n.actor?.avatarUrl, actorName, 48.dp) }
             Box(
                 Modifier.align(Alignment.BottomEnd).offset(x = 4.dp, y = 4.dp).size(22.dp)
@@ -609,7 +647,7 @@ fun NotificationItem(n: NotificationRow, modifier: Modifier, onClick: () -> Unit
                         withStyle(androidx.compose.ui.text.SpanStyle(fontWeight = FontWeight.Bold)) { append(actorName) }
                         append(" ")
                     }
-                    append(notificationText(n))
+                    append(text)
                     withStyle(androidx.compose.ui.text.SpanStyle(color = MaterialTheme.colorScheme.onSurfaceVariant)) { append("  " + timeAgo(n.createdAt)) }
                 },
                 style = MaterialTheme.typography.bodyMedium, maxLines = 3, overflow = TextOverflow.Ellipsis,

@@ -250,7 +250,7 @@ function SignedIn({ accountId }) {
       <div className="center-page">
         <div className="card narrow">
           <p>{t('noProfile')}</p>
-          <button className="btn" onClick={() => supabase.auth.signOut()}>{t('signOut')}</button>
+          <button className="btn" onClick={() => supabase.auth.signOut({ scope: 'local' })}>{t('signOut')}</button>
         </div>
       </div>
     );
@@ -263,7 +263,7 @@ function SignedIn({ accountId }) {
           <p className="muted small">{loadError}</p>
           <div className="row">
             <button className="btn" onClick={() => { setLoadError(null); refreshMe(); }}>{t('tryAgain')}</button>
-            <button className="btn ghost" onClick={() => supabase.auth.signOut()}>{t('signOut')}</button>
+            <button className="btn ghost" onClick={() => supabase.auth.signOut({ scope: 'local' })}>{t('signOut')}</button>
           </div>
         </div>
       </div>

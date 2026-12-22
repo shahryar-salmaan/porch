@@ -104,7 +104,8 @@ object Repo {
         sb.auth.updateUser(redirectUrl = Backend.AUTH_REDIRECT) { this.email = email.trim() }
     }
 
-    suspend fun signOut() = sb.auth.signOut()
+    /** Signs out this phone only; other phones and the website stay signed in. */
+    suspend fun signOut() = sb.auth.signOut(SignOutScope.LOCAL)
     suspend fun signOutOthers() = sb.auth.signOut(SignOutScope.OTHERS)
 
     fun currentEmail(): String = sb.auth.currentUserOrNull()?.email ?: ""
@@ -1280,6 +1281,14 @@ object Repo {
     }
 
     /** Every message from fromId up to (not including) beforeId, oldest first: to open a search result in place. */
+    /** Photos sent in a chat, newest first (for the chat's info screen). */
+    suspend fun chatPhotos(chatId: String, afterCleared: Long, max: Int): List<Message> =
+        db.from("messages").select {
+            filter { eq("chat_id", chatId); gt("id", afterCleared); filterNot("image_url", io.github.jan.supabase.postgrest.query.filter.FilterOperator.IS, "null"); exact("deleted_at", null) }
+            order("id", Order.DESCENDING)
+            limit(max.toLong())
+        }.decodeList<Message>()
+
     /** A few messages by id (the ones older replies quote), only from this chat. */
     suspend fun messagesByIds(chatId: String, ids: List<Long>): List<Message> =
         if (ids.isEmpty()) emptyList() else db.from("messages").select {
