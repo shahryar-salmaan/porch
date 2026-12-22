@@ -66,3 +66,20 @@ Open someone's profile on the website. Staff see a **staff tools** box under it:
 - **Removal notices** (update 022): removing someone's post, comment or reported message sends them
   "We removed your post" with the reason you write, so write it for them to read.
 - **Badges**: tap a badge to give it, tap again to take it away. Create badges in **Admin → Badges**.
+
+## Rules (database update 066)
+
+The limits against spam and the sign-up rules live in one place: **Admin → Rules** on the
+website, or **Settings → Staff tools → Rules** in the Android app. Every staff member can see
+them; only the owner can change them, and each change is written in the audit log.
+
+- **New sign-ups open**: turn off to pause all new accounts during a spam attack. People who
+  already have an account can still sign in.
+- **New accounts per network** (per hour, per day): many phones in Bangladesh share one network
+  address, so keep the hourly number above 1.
+- **New accounts**: for the first 24 hours (you can change this) an account gets lower limits
+  for posts, comments, friend requests and messages, because spam accounts do their damage right
+  after they are made. Set the hours to 0 to turn this off.
+- **Everyone**: posts, comments, messages, friend requests, follows and reports, per hour or minute.
+
+Each rule shows its default when you've changed it, so it's easy to go back.

@@ -23,6 +23,7 @@ const TABS = [
   ['announce', 'announce', 'bell'],
   ['badges', 'badges.manage', 'award'],
   ['staff', 'roles.view', 'crown'],
+  ['rules', 'stats.view', 'settings'],
   ['audit', 'audit.view', 'eye'],
 ];
 
@@ -107,6 +108,7 @@ export default function Admin({ tab: wanted }) {
         {tab === 'announce' && <Announcement />}
         {tab === 'badges' && <BadgeManager />}
         {tab === 'staff' && <Staff openPerson={setPerson} />}
+        {tab === 'rules' && <Rules />}
         {tab === 'audit' && <Audit />}
       </main>
       {person && <PersonPanel id={person} onClose={() => setPerson(null)} />}
@@ -729,6 +731,73 @@ function Groups() {
 }
 
 // ------------------------------------------------------------------ announcement
+
+// The app's rules (limits against spam, sign-ups; migration 066). Staff can look;
+// only the owner can change them, and the database checks the range and logs it.
+function Rules() {
+  const t = useT();
+  const { can } = useApp();
+  const owner = can('platform.config');
+  const [rules, setRules] = useState(null);
+  const [draft, setDraft] = useState({});
+  const load = useCallback(async () => {
+    const { data, error } = await supabase.rpc('admin_rules');
+    if (error) { setRules([]); return showError(error); }
+    setRules(data);
+  }, []);
+  useEffect(() => { load(); }, [load]);
+
+  async function save(r, value) {
+    const { error } = await supabase.rpc('admin_set_rule', { p_key: r.key, p_value: value });
+    if (error) return showError(error, /out_of_range/.test(error.message) ? t('adm_ruleRange', { min: r.min_value, max: r.max_value }) : null);
+    toast(t('saved'));
+    setDraft((d) => ({ ...d, [r.key]: undefined }));
+    load();
+  }
+
+  const groups = useMemo(() => {
+    const m = new Map();
+    for (const r of rules || []) { if (!m.has(r.grp)) m.set(r.grp, []); m.get(r.grp).push(r); }
+    return [...m.entries()];
+  }, [rules]);
+
+  return (
+    <>
+      <Head title={t('adm_tab_rules')} sub={owner ? t('adm_rulesSub') : t('adm_rulesOwnerOnly')} />
+      {rules === null && <p className="muted">{t('loading')}</p>}
+      {groups.map(([grp, list]) => (
+        <section key={grp} className="card form">
+          <h3>{grp}</h3>
+          {list.map((r) => {
+            const onOff = r.min_value === 0 && r.max_value === 1;
+            const v = draft[r.key] ?? String(r.value);
+            const n = Number(v);
+            const ok = v !== '' && Number.isInteger(n) && n >= r.min_value && n <= r.max_value;
+            return (
+              <div key={r.key} className="rule-row">
+                <div className="grow">
+                  <strong>{r.label}</strong>
+                  {r.help && <span className="muted small block">{r.help}</span>}
+                  {r.value !== r.def && <span className="small block">{t('adm_ruleDefault', { n: r.def })}</span>}
+                </div>
+                {onOff ? (
+                  <input type="checkbox" checked={r.value === 1} disabled={!owner} aria-label={r.label}
+                    onChange={(e) => save(r, e.target.checked ? 1 : 0)} />
+                ) : (
+                  <div className="row">
+                    <input type="number" min={r.min_value} max={r.max_value} value={v} disabled={!owner} aria-label={r.label}
+                      style={{ width: '6em' }} onChange={(e) => setDraft((d) => ({ ...d, [r.key]: e.target.value }))} />
+                    {owner && v !== String(r.value) && <button className="btn primary" disabled={!ok} onClick={() => save(r, n)}>{t('save')}</button>}
+                  </div>
+                )}
+              </div>
+            );
+          })}
+        </section>
+      ))}
+    </>
+  );
+}
 
 function Announcement() {
   const t = useT();

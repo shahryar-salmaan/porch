@@ -590,6 +590,20 @@ data class StoryGroup(val profile: MiniProfile, val stories: List<Story>, val se
     val unseenClose: Boolean get() = stories.any { it.id !in seen && it.audience == "close_friends" }
 }
 
+/** One of the app's rules, as staff see it in the Admin panel (database update 066). */
+@Serializable
+data class AppRule(
+    val key: String,
+    val grp: String,
+    val label: String,
+    val help: String = "",
+    val value: Int,
+    val def: Int,
+    @SerialName("min_value") val min: Int,
+    @SerialName("max_value") val max: Int,
+    @SerialName("updated_at") val updatedAt: String? = null,
+)
+
 /** A game with a friend (database update 065). The board is a string; see GameLogic. */
 @Serializable
 data class GameMatch(

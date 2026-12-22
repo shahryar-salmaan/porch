@@ -37,6 +37,7 @@ object Errors {
 
         if ("disappearing_text_only" in raw) return "Only text can be sent while disappearing messages are on."
         // Games (database update 065)
+        if ("out_of_range" in raw) return (t as? RestException)?.description?.takeIf { it.isNotBlank() }?.let { "That number is outside the allowed range. $it" } ?: "That number is outside the allowed range."
         if ("friends_only" in raw) return "You can play with your friends."
         if ("too_many_games" in raw) return "Finish a game first: you can have 20 going at once."
         if ("not_your_turn" in raw) return "Wait for your turn."

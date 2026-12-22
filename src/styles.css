@@ -1033,6 +1033,9 @@ a.composer-name { display: inline-block; color: inherit; }
 .admin-main { min-width: 0; display: flex; flex-direction: column; gap: 12px; }
 .admin-main > .card { margin: 0; }
 .admin-head { display: flex; align-items: flex-end; justify-content: space-between; gap: 12px; flex-wrap: wrap; }
+.rule-row { display: flex; align-items: center; gap: 12px; padding: 10px 0; border-top: 1px solid var(--line); }
+.rule-row:first-of-type { border-top: 0; }
+.rule-row .grow { flex: 1; min-width: 0; }
 .admin-head h2 { margin: 0; font-size: 24px; letter-spacing: -0.3px; }
 .admin-head p { margin: 4px 0 0; }
 .admin-head .row.wrap { margin-top: 0; }

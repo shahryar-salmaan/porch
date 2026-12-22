@@ -305,6 +305,17 @@ object Repo {
         else t.delete { filter { eq("owner_id", ownerId); eq("friend_id", friendId) } }
     }
 
+    // ------------------------------------------------------------ admin: dashboard and rules
+
+    /** The numbers on the Admin dashboard (staff with stats.view). */
+    suspend fun adminOverview(): JsonObject = db.rpc("admin_overview").decodeAs<JsonObject>()
+
+    /** All rules with their values (any staff, update 066). */
+    suspend fun adminRules(): List<AppRule> = rpcList("admin_rules")
+
+    /** Change a rule: owner only; the database checks the range and logs it. */
+    suspend fun setRule(key: String, value: Int) { db.rpc("admin_set_rule", buildJsonObject { put("p_key", key); put("p_value", value) }) }
+
     // ------------------------------------------------------------ games (update 065)
 
     private const val GAME = "*, x:profiles!game_matches_x_id_fkey($MINI), o:profiles!game_matches_o_id_fkey($MINI)"
