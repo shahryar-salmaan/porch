@@ -12,6 +12,12 @@ class GameInviteTest {
         assertEquals("0b6f2d3c-1a2b-4c5d-8e9f-001122334455", g.id)
     }
 
+    @Test fun ludoInvitation() {
+        val g = GameInvite.parse("🎲 Let's play Ludo! [game:0b6f2d3c-1a2b-4c5d-8e9f-001122334455]")!!
+        assertEquals("🎲 Let's play Ludo!", g.text)
+        assertEquals("0b6f2d3c-1a2b-4c5d-8e9f-001122334455", g.id)
+    }
+
     @Test fun olderInvitationOpensTheGamesList() {
         val g = GameInvite.parse("🎮 Let's play Four in a row! Open Apps → Games to make your move.")!!
         assertEquals("🎮 Let's play Four in a row!", g.text)
