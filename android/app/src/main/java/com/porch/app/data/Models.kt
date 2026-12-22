@@ -714,26 +714,6 @@ data class GameMatch(
     val history: String = "",
 )
 
-/** A Ludo game with 2 to 4 friends (update 075). The database rolls and checks every move. */
-@Serializable
-data class LudoGame(
-    val id: String,
-    val players: List<String>,
-    val seats: List<Int>,
-    val pieces: List<Int>,
-    val turn: Int = 0,
-    val dice: Int? = null,
-    @SerialName("last_roll") val lastRoll: Int? = null,
-    @SerialName("last_by") val lastBy: Int? = null,
-    @SerialName("out_players") val outPlayers: List<String> = emptyList(),
-    val status: String = "playing",
-    val winner: String? = null,
-    val moves: Int = 0,
-    @SerialName("last_move") val lastMove: String? = null,
-    @SerialName("hidden_by") val hiddenBy: List<String> = emptyList(),
-    @SerialName("updated_at") val updatedAt: String? = null,
-)
-
 /** A friendship streak in a one-to-one chat: days in a row you both wrote (update 064). */
 @Serializable
 data class Streak(
