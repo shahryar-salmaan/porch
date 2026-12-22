@@ -1003,6 +1003,7 @@ fun GroupScreen(slug: String, onBack: () -> Unit, onOpenProfile: (String) -> Uni
     var error by remember { mutableStateOf<String?>(null) }
     var confirmLeave by remember { mutableStateOf(false) }
     var managing by remember { mutableStateOf(false) }
+    var joining by remember { mutableStateOf(false) }
     val scope = rememberCoroutineScope()
     suspend fun load() {
         attempt { Repo.communityBySlug(slug) }
@@ -1062,10 +1063,12 @@ fun GroupScreen(slug: String, onBack: () -> Unit, onOpenProfile: (String) -> Uni
                                     Text(if (count == 1L) " member" else " members", color = MaterialTheme.colorScheme.onSurfaceVariant)
                                 }
                                 if (g.description.isNotBlank()) Text(g.description, Modifier.padding(top = Space.sm))
+                                if (g.rules.isNotBlank()) GroupRulesCard(g.rules, Modifier.padding(top = Space.md))
                                 Spacer(Modifier.height(Space.md))
                                 when {
                                     membership == null -> ProfileButton(if (g.privacy == "private") "Ask to join" else "Join group",
-                                        { act { Repo.joinCommunity(g.id) } }, Modifier.fillMaxWidth(), primary = true, enabled = !busy, icon = Icons.Outlined.Add)
+                                        { if (g.privacy == "private" && (g.joinQuestion.isNotBlank() || g.rules.isNotBlank())) joining = true else act { Repo.joinCommunity(g.id) } },
+                                        Modifier.fillMaxWidth(), primary = true, enabled = !busy, icon = Icons.Outlined.Add)
                                     membership?.status == "pending" -> ProfileButton("Requested · Cancel",
                                         { act { Repo.leaveCommunity(g.id) } }, Modifier.fillMaxWidth(), enabled = !busy)
                                     else -> Row(horizontalArrangement = Arrangement.spacedBy(Space.sm)) {
@@ -1092,6 +1095,54 @@ fun GroupScreen(slug: String, onBack: () -> Unit, onOpenProfile: (String) -> Uni
         onChanged = { scope.launch { load() } }, onOpenProfile = { managing = false; onOpenProfile(it) })
     if (confirmLeave && g != null) ConfirmDialog("Leave ${g.name}?", "You can ask to join again later.", "Leave", danger = true,
         onConfirm = { act { Repo.leaveCommunity(g.id) } }, onDismiss = { confirmLeave = false })
+    if (joining && g != null) {
+        var answer by remember { mutableStateOf("") }
+        val needAnswer = g.joinQuestion.isNotBlank()
+        AlertDialog(
+            onDismissRequest = { joining = false },
+            title = { Text("Ask to join ${g.name}") },
+            text = {
+                Column(Modifier.verticalScroll(rememberScrollState()), verticalArrangement = Arrangement.spacedBy(Space.md)) {
+                    if (g.rules.isNotBlank()) {
+                        Text("Group rules", fontWeight = FontWeight.Bold)
+                        Text(g.rules, style = MaterialTheme.typography.bodyMedium)
+                    }
+                    if (needAnswer) {
+                        Text(g.joinQuestion, fontWeight = FontWeight.SemiBold)
+                        OutlinedTextField(answer, { answer = it.take(500) }, Modifier.fillMaxWidth(), placeholder = { Text("Your answer") },
+                            minLines = 2, shape = RoundedCornerShape(14.dp),
+                            supportingText = { Text("Only the group's admins and moderators see it.") })
+                    }
+                }
+            },
+            confirmButton = {
+                TextButton(onClick = { joining = false; act { Repo.joinCommunity(g.id, answer.trim()) } },
+                    enabled = !needAnswer || answer.isNotBlank()) { Text(if (g.rules.isNotBlank()) "Agree and ask" else "Ask to join") }
+            },
+            dismissButton = { TextButton(onClick = { joining = false }) { Text("Cancel") } },
+        )
+    }
+}
+
+/** The group's rules, numbered, folded after three. */
+@Composable
+private fun GroupRulesCard(rules: String, modifier: Modifier = Modifier) {
+    val lines = rules.lines().map { it.trim() }.filter { it.isNotEmpty() }
+    var open by remember(rules) { mutableStateOf(false) }
+    androidx.compose.material3.Surface(modifier.fillMaxWidth(), shape = RoundedCornerShape(16.dp), color = MaterialTheme.colorScheme.surfaceContainer) {
+        Column(Modifier.padding(Space.md)) {
+            Text("Group rules", fontWeight = FontWeight.Bold)
+            (if (open) lines else lines.take(3)).forEachIndexed { i, l ->
+                Row(Modifier.padding(top = 4.dp)) {
+                    Text("${i + 1}.", fontWeight = FontWeight.SemiBold, modifier = Modifier.width(22.dp))
+                    Text(l, style = MaterialTheme.typography.bodyMedium)
+                }
+            }
+            if (lines.size > 3) TextButton(onClick = { open = !open }, contentPadding = androidx.compose.foundation.layout.PaddingValues(0.dp)) {
+                Text(if (open) "Show less" else "See all ${lines.size} rules")
+            }
+        }
+    }
 }
 
 @Composable

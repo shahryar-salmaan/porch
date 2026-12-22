@@ -1681,3 +1681,7 @@ button.story-thumb { cursor: pointer; font: inherit; font-weight: 700; font-size
 .comment-order button { border: 1px solid var(--line); border-radius: 999px; background: none; color: inherit; font: inherit; font-size: 13px; padding: 3px 12px; cursor: pointer; }
 .comment-order button.on { background: var(--accent); border-color: var(--accent); color: #fff; }
 .history-chip { display: inline-flex; align-items: center; }
+
+.group-rules { background: var(--bg); border: 1px solid var(--line); border-radius: 14px; padding: 10px 14px; margin: 8px 0; }
+.group-rules ol { margin: 6px 0 0; padding-left: 20px; }
+.group-rules li { margin: 2px 0; }

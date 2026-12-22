@@ -1557,6 +1557,20 @@ object Repo {
     }
 
     suspend fun joinCommunity(id: String): String = rpcText("join_community", buildJsonObject { put("p_id", id) })
+
+    /** Ask to join with an answer to the group's question (088). */
+    suspend fun joinCommunity(id: String, answer: String): String =
+        rpcText("join_community_with_answer", buildJsonObject { put("p_id", id); put("p_answer", answer) })
+
+    /** Group rules and the joining question; admins only (088). */
+    suspend fun setGroupRules(id: String, rules: String, question: String) {
+        db.rpc("set_group_rules", buildJsonObject { put("p_id", id); put("p_rules", rules); put("p_question", question) })
+    }
+
+    /** Answers from people waiting to join, by profile id. Only the group's admins and moderators get them. */
+    suspend fun joinAnswers(id: String): Map<String, String> =
+        db.from("community_join_answers").select(Columns.raw("profile_id, answer")) { filter { eq("community_id", id) } }
+            .decodeList<JsonObject>().associate { it["profile_id"]!!.jsonPrimitive.content to it["answer"]!!.jsonPrimitive.content }
     suspend fun leaveCommunity(id: String) { db.rpc("leave_community", buildJsonObject { put("p_id", id) }) }
 
     suspend fun createCommunity(slug: String, name: String, description: String, privacy: String): String =

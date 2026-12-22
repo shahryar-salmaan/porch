@@ -354,6 +354,8 @@ data class Community(
     @SerialName("cover_url") val coverUrl: String? = null,
     val privacy: String = "public",
     @SerialName("created_at") val createdAt: String? = null,
+    val rules: String = "",                                         // 088
+    @SerialName("join_question") val joinQuestion: String = "",     // 088: asked of people who ask to join
 )
 
 /** A profile's About details (city, work, relationship…). Who sees them is decided by the database. */

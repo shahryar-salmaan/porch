@@ -98,7 +98,7 @@ export function FeedbackHost() {
       {q && (
         <div className="modal-backdrop" onClick={() => answer(false)}>
           <div className="modal card" role="alertdialog" aria-modal="true" onClick={(e) => e.stopPropagation()}>
-            <p>{q.text}</p>
+            <p style={{ whiteSpace: 'pre-line' }}>{q.text}</p>
             {q.input && (
               <textarea ref={field} rows={3} maxLength={500} value={value} placeholder={q.placeholder}
                 onChange={(e) => setValue(e.target.value)} style={{ width: '100%', marginBottom: 12 }} />
