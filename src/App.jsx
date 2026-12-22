@@ -270,7 +270,7 @@ function SignedIn({ accountId }) {
   if (route.page === 'u' && route.param) page = <Profile username={route.param} />;
   else if (route.page === 'p' && route.param) page = <SinglePost id={route.param} />;
   else if (route.page === 'alerts') page = <Notifications />;
-  else if (route.page === 'chats') page = <ChatList />;
+  else if (route.page === 'chats') page = <ChatList key={myId} section={route.param} />;
   else if (route.page === 'c' && route.param) page = <ChatView key={route.param} chatId={route.param} />;
   else if (route.page === 'people') page = <People />;
   else if (route.page === 'search') page = <Search initial={route.param || ''} />;

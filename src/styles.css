@@ -848,6 +848,13 @@ select.audience { appearance: none; -webkit-appearance: none; font: inherit; fon
 .story-add { background: var(--ink); color: var(--bg); border-color: var(--bg); line-height: 15px; }
 
 /* Page titles and round icon buttons */
+.inbox-filters { margin: 0 0 8px; flex-wrap: wrap; }
+.inbox-filters button { min-height: 44px; }
+.inbox-options { margin: 0; }
+.inbox-options .menu { top: calc(100% + 6px); }
+.inbox-options .menu a { display: flex; align-items: center; justify-content: space-between; gap: 6px; padding: 10px 14px; }
+.inbox-options .menu a:hover, .inbox-options .menu a:focus-visible { background: var(--accent-soft); }
+.inbox-request-dot { position: absolute; top: 2px; right: 2px; width: 10px; height: 10px; border: 2px solid var(--bg); background: var(--danger); border-radius: 50%; }
 .page-title { font-size: 28px; font-weight: 800; letter-spacing: -0.03em; margin: 0; }
 .row.tight { gap: 6px; }
 .round-btn {
