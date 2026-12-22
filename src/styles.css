@@ -1662,3 +1662,8 @@ button.story-thumb { cursor: pointer; font: inherit; font-weight: 700; font-size
 .sticker-grid button { border: 0; background: none; padding: 4px; border-radius: 12px; cursor: pointer; }
 .sticker-grid button:hover { background: var(--bg); }
 .sticker-grid img { width: 100%; aspect-ratio: 1; display: block; }
+
+/* grouped notification: two overlapping photos */
+.note-pic-pair { position: relative; width: 52px; height: 52px; }
+.note-pic-pair > .avatar, .note-pic-pair > img { position: absolute; left: 0; bottom: 0; box-shadow: 0 0 0 2px var(--card); border-radius: 50%; }
+.note-pic-back { position: absolute; right: 0; top: 0; }
