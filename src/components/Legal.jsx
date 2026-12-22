@@ -122,6 +122,8 @@ export function Privacy({ signedIn }) {
         <li><strong>Saved posts:</strong> we store which posts each profile saves so it can open them again. Your list is private and only includes posts that profile can still see.</li>
         <li><strong>Feed use:</strong> which posts appeared on your screen and for how long, and how many minutes a day you spend in the feed. We use this only to choose what "For you" shows (for example, to move posts you've already seen down) and as totals for running {app}. No one else can see your list.</li>
         <li><strong>Technical:</strong> a notification token for your phone, the app version, and basic logs needed to keep the service secure.</li>
+        <li><strong>Mini apps (Notes, Tasks, Calendar, Wallet):</strong> what you write in them, kept on your phone and in our database so it works offline and on a new phone. Only you can see it; staff cannot read it. Prayer-time settings stay on your phone.</li>
+        <li><strong>Friendship streaks:</strong> for one-to-one chats, the days on which each of you sent a message (not what you wrote), to count days in a row. Only the two of you see it.</li>
         <li><strong>Story highlights:</strong> stories you choose to keep on your profile after 24 hours. Each one is still shown only to the people it was first shared with, and you can remove it any time.</li>
         <li><strong>Muted words:</strong> words you choose to mute, so posts and comments with them are folded away for you. Only you can see the list.</li>
         <li><strong>Close friends list:</strong> the people you put on your Close friends list for stories. Only you can see the list; people on it can tell only because they see stories you share with Close friends.</li>

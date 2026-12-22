@@ -448,6 +448,9 @@ object AppState {
         Log.d("Porch", "live updates for $profileId")
     }
 
+    /** Your friendship streaks, by chat id: loaded with the chat list. */
+    val streaks = MutableStateFlow<Map<String, Streak>>(emptyMap())
+
     @Volatile private var refreshActive = false
     private var presenceJob: Job? = null
 

@@ -590,6 +590,16 @@ data class StoryGroup(val profile: MiniProfile, val stories: List<Story>, val se
     val unseenClose: Boolean get() = stories.any { it.id !in seen && it.audience == "close_friends" }
 }
 
+/** A friendship streak in a one-to-one chat: days in a row you both wrote (update 064). */
+@Serializable
+data class Streak(
+    @SerialName("chat_id") val chatId: String,
+    val days: Int,
+    val best: Int = 0,
+    /** Have you both written today? If not, it's about to end at midnight. */
+    @SerialName("today_done") val todayDone: Boolean = false,
+)
+
 /** A story highlight on a profile (database update 061): its name and newest story as the cover. */
 @Serializable
 data class Highlight(

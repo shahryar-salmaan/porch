@@ -305,6 +305,10 @@ object Repo {
         else t.delete { filter { eq("owner_id", ownerId); eq("friend_id", friendId) } }
     }
 
+    /** Your live friendship streaks, by chat (database update 064): days in a row you both wrote. */
+    suspend fun myStreaks(): Map<String, Streak> =
+        rpcList<Streak>("my_streaks").associateBy { it.chatId }
+
     /** Someone's story highlights you may see (database update 061). */
     suspend fun profileHighlights(profileId: String): List<Highlight> =
         rpcList("profile_highlights", buildJsonObject { put("p_profile", profileId) })

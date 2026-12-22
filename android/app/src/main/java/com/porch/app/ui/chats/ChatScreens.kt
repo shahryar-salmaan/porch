@@ -286,6 +286,7 @@ fun ChatsScreen(
                 chats = list
                 ChatCache.list = list
                 ChatCache.listOf = me.id
+                scope.launch { runCatching { Repo.myStreaks() }.onSuccess { AppState.streaks.value = it } }   // nothing before update 064
                 scope.launch(Dispatchers.IO) {
                     com.porch.app.data.OfflineStore.save(context, me.id, "chats", kotlinx.serialization.builtins.ListSerializer(ChatSummary.serializer()), list)
                     Repo.markDelivered()
@@ -462,6 +463,13 @@ fun ChatRow(
                         style = MaterialTheme.typography.bodyMedium, modifier = Modifier.weight(1f, fill = false))
                     if (c.lastMessageAt != null) Text(" · ${timeAgo(c.lastMessageAt)}", color = color, maxLines = 1,
                         style = MaterialTheme.typography.bodyMedium)
+                    val streaks by AppState.streaks.collectAsState()
+                    streaks[c.id]?.let { st ->
+                        // ⌛ instead of the flame after 8 pm when you haven't both written today
+                        val ending = !st.todayDone && java.time.LocalTime.now(java.time.ZoneId.of("Asia/Dhaka")).hour >= 20
+                        Text("  " + (if (ending) "⌛" else "🔥") + st.days, maxLines = 1, style = MaterialTheme.typography.bodyMedium,
+                            modifier = Modifier.semantics { contentDescription = "${st.days} day streak" + if (ending) ", write today to keep it" else "" })
+                    }
                 }
             }
             if (muted) Icon(Icons.Outlined.NotificationsOff, "Muted", Modifier.padding(start = Space.sm).size(16.dp),
