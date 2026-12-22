@@ -298,6 +298,11 @@ data class Message(
     fun isExpired(now: Long = System.currentTimeMillis()): Boolean = expiresAtMillis?.let { it <= now } == true
 
     val photoUrls: List<String> get() = listOfNotNull(imageUrl) + additionalImageUrls
+
+    /** Text messages and shared posts can be forwarded. Photos and voice messages are stored for their
+     *  own chat, and disappearing messages must not travel on (the website has the same rule). */
+    fun canBeForwarded(): Boolean = body.isNotBlank() && deletedAt == null && kind != "system" && imageUrl == null &&
+        audioUrl == null && expiresAt == null && additionalImageUrls.isEmpty()
 }
 
 @Serializable

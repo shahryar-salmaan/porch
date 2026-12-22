@@ -511,6 +511,7 @@ fun ChatScreen(
     var replyTo by remember { mutableStateOf<Message?>(null) }
     var editing by remember { mutableStateOf<Message?>(null) }
     var menuFor by remember(chatId, me.id) { mutableStateOf<Message?>(null) }
+    var forwarding by remember(chatId, me.id) { mutableStateOf<Message?>(null) }   // a message being forwarded
     val imeOpen = androidx.compose.foundation.layout.WindowInsets.ime.getBottom(androidx.compose.ui.platform.LocalDensity.current) > 0
     val composerFocus = remember(chatId, me.id) { androidx.compose.ui.focus.FocusRequester() }
     var reactionPanelInline by remember(chatId, me.id) { mutableStateOf(false) }
@@ -1295,7 +1296,11 @@ fun ChatScreen(
                 onEdit = { editing = m; replyTo = null; text = TextFieldValue(m.body) },
                 onDelete = { deleting = m },
                 onReport = { reporting = m },
+                onForward = { forwarding = m },
             )
+        }
+        forwarding?.let { m ->
+            com.porch.app.ui.components.SendPostSheet(post = null, forwardBody = m.body, onDismiss = { forwarding = null })
         }
         allEmojisFor?.let { m ->
             val had = reacts[m.id]?.firstOrNull { it.profileId == me.id }?.emoji

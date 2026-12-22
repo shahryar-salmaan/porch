@@ -79,7 +79,8 @@ private data class SendTarget(val key: String, val chatId: String?, val profileI
 
 @OptIn(ExperimentalMaterial3Api::class)
 @Composable
-fun SendPostSheet(post: FeedPost, onDismiss: () -> Unit) {
+/** Sends a post, or forwards a text message (post = null, forwardBody = its text). */
+fun SendPostSheet(post: FeedPost?, onDismiss: () -> Unit, forwardBody: String? = null) {
     val me = AppState.me ?: return
     val context = LocalContext.current
     val scope = rememberCoroutineScope()
@@ -107,7 +108,7 @@ fun SendPostSheet(post: FeedPost, onDismiss: () -> Unit) {
         scope.launch {
             attempt {
                 val chatId = t.chatId ?: Repo.startDirectChat(t.profileId!!)
-                Repo.sendMessage(chatId, me.id, postLink(post.id))
+                Repo.sendMessage(chatId, me.id, post?.let { postLink(it.id) } ?: forwardBody.orEmpty().take(4000))
                 if (note.isNotBlank()) Repo.sendMessage(chatId, me.id, note.trim().take(4000))
             }.onSuccess { sent[t.key] = true }
                 .onFailure { sent.remove(t.key); AppState.toast(Errors.message(it)) }
@@ -116,7 +117,7 @@ fun SendPostSheet(post: FeedPost, onDismiss: () -> Unit) {
 
     ModalBottomSheet(onDismissRequest = onDismiss, sheetState = state, containerColor = MaterialTheme.colorScheme.surfaceContainerLow) {
         Column(Modifier.padding(horizontal = Space.lg).navigationBarsPadding()) {
-            Text("Send to", style = MaterialTheme.typography.titleLarge.copy(fontWeight = FontWeight.Bold))
+            Text(if (post != null) "Send to" else "Forward to", style = MaterialTheme.typography.titleLarge.copy(fontWeight = FontWeight.Bold))
             Spacer(Modifier.size(Space.sm))
             OutlinedTextField(query, { query = it }, Modifier.fillMaxWidth(), placeholder = { Text("Search") },
                 leadingIcon = { Icon(Icons.Outlined.Search, null) }, singleLine = true, shape = RoundedCornerShape(14.dp))
@@ -147,7 +148,7 @@ fun SendPostSheet(post: FeedPost, onDismiss: () -> Unit) {
             }
             OutlinedTextField(note, { if (it.length <= 500) note = it }, Modifier.fillMaxWidth().padding(top = Space.sm),
                 placeholder = { Text("Add a message (optional)") }, shape = RoundedCornerShape(14.dp), maxLines = 3)
-            Row(
+            if (post != null) Row(
                 Modifier.fillMaxWidth().padding(vertical = Space.md).clip(RoundedCornerShape(14.dp))
                     .clickable { onDismiss(); sharePostOutside(context, post.id) }.padding(vertical = 12.dp),
                 horizontalArrangement = Arrangement.Center, verticalAlignment = Alignment.CenterVertically,

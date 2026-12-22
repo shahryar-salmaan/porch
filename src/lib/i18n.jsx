@@ -395,6 +395,8 @@ const en = {
   reactWith: 'React with {e}',
   removeStoryStaff: 'Remove story (staff)',
   removeStoryAsk: 'Remove this story? Write a short reason. They get a "We removed your story" notice with it.',
+  forward: 'Forward',
+  forwardTo: 'Forward to',
   tagPageSub: 'Posts with this tag that you can see, newest first.',
   trending: 'Trending this week',
   tagPeople: '{n} people',

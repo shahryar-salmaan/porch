@@ -20,7 +20,8 @@ export function sharedPostId(body) {
   return m ? Number(m[1]) : null;
 }
 
-export function SendPostSheet({ post, onClose }) {
+// Also forwards a text message (message instead of post).
+export function SendPostSheet({ post, message, onClose }) {
   const t = useT();
   const { me, rel } = useApp();
   const [chats, setChats] = useState(null);
@@ -67,7 +68,8 @@ export function SendPostSheet({ post, onClose }) {
         if (error) throw error;
         chatId = data;
       }
-      const msgs = [{ chat_id: chatId, sender_id: me.id, body: postLink(post.id) }];
+      const body = post ? postLink(post.id) : String(message?.body || '').slice(0, 4000);
+      const msgs = [{ chat_id: chatId, sender_id: me.id, body }];
       if (note.trim()) msgs.push({ chat_id: chatId, sender_id: me.id, body: note.trim().slice(0, 4000) });
       const { error } = await supabase.from('messages').insert(msgs);
       if (error) throw error;
@@ -88,9 +90,9 @@ export function SendPostSheet({ post, onClose }) {
 
   return (
     <div className="sheet-backdrop" onClick={onClose}>
-      <div className="sheet card send-sheet" onClick={(e) => e.stopPropagation()} role="dialog" aria-label={t('sendTo')}>
+      <div className="sheet card send-sheet" onClick={(e) => e.stopPropagation()} role="dialog" aria-label={t(post ? 'sendTo' : 'forwardTo')}>
         <div className="row">
-          <h3 className="grow">{t('sendTo')}</h3>
+          <h3 className="grow">{t(post ? 'sendTo' : 'forwardTo')}</h3>
           <button className="btn icon-only" onClick={onClose} aria-label={t('close')}><Icon name="close" size={20} /></button>
         </div>
         <input className="input" placeholder={t('searchWord')} value={query} onChange={(e) => setQuery(e.target.value)} />
@@ -111,9 +113,11 @@ export function SendPostSheet({ post, onClose }) {
           ))}
         </div>
         <input className="input" placeholder={t('addMessage')} value={note} maxLength={500} onChange={(e) => setNote(e.target.value)} />
-        <button className="btn send-outside" onClick={shareOutside}>
-          <Icon name="link" size={18} /> {t('shareOutside')}
-        </button>
+        {post && (
+          <button className="btn send-outside" onClick={shareOutside}>
+            <Icon name="link" size={18} /> {t('shareOutside')}
+          </button>
+        )}
       </div>
     </div>
   );

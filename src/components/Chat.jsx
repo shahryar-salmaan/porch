@@ -19,7 +19,7 @@ import { reactionEmoji, reactionLabel } from '../lib/posts.js';
 import { useReactionSet, toKind } from '../lib/reactions.js';
 import { EmojiPicker } from './EmojiPicker.jsx';
 import { rememberShape, shapeOf } from '../lib/photoShapes.js';
-import { SharedPostCard, sharedPostId } from './SendPost.jsx';
+import { SendPostSheet, SharedPostCard, sharedPostId } from './SendPost.jsx';
 import { QUICK_DEFAULT, THEMES, bigEmoji, messageActionTop, themeVars } from '../lib/chatStyle.js';
 import { sameSiteHash, tokenize } from '../lib/richText.js';
 import { Emoji, emojify } from '../lib/emoji.jsx';
@@ -324,6 +324,7 @@ export function ChatView({ chatId }) {
   const [hasMore, setHasMore] = useState(mem?.hasMore || false);
   const [replyTo, setReplyTo] = useState(null);
   const [editing, setEditing] = useState(null);
+  const [forwarding, setForwarding] = useState(null); // a message being forwarded to other chats
   const [typing, setTyping] = useState({});
   const [showInfo, setShowInfo] = useState(false);
 
@@ -711,6 +712,7 @@ export function ChatView({ chatId }) {
     if (action === 'reply') setReplyTo(m);
     if (action === 'edit') setEditing(m);
     if (action === 'copy') navigator.clipboard?.writeText(m.body);
+    if (action === 'forward') setForwarding(m);
     if (action === 'delete' && (await ask(t('confirmDeleteMessage')))) {
       const deletedAt = new Date().toISOString();
       const { error } = await supabase.from('messages').update({ deleted_at: deletedAt }).eq('id', m.id);
@@ -903,6 +905,7 @@ export function ChatView({ chatId }) {
           onSend={send}
         />
       )}
+      {forwarding && <SendPostSheet message={forwarding} onClose={() => setForwarding(null)} />}
     </div>
   );
 }
@@ -1166,6 +1169,13 @@ function Message({ m: msg, canPin, pinned, fromMe, sender, showSender, showAvata
   );
 }
 
+// Text messages and shared posts can be forwarded. Photos and voice messages
+// are stored for their own chat, and disappearing messages must not travel on.
+function canForward(m) {
+  return Boolean(m.body && !m.deleted_at && m.kind !== 'system' && !m.image_url && !m.audio_url && !m.expires_at
+    && !(m.additional_image_urls || []).length);
+}
+
 // Reactions and actions for a message, floating over the chat next to it (like Messenger):
 // the reactions above the message (below it if there's no room), the actions under them.
 function MessageActions({ canPin, pinned, at, fromMe, m, reactSet, myReact, t, onReact, onMore, onAction, onClose }) {
@@ -1184,6 +1194,7 @@ function MessageActions({ canPin, pinned, at, fromMe, m, reactSet, myReact, t, o
     ['reply', t('reply'), 'reply'],
     canPin && ['pin', t(pinned ? 'unpinItem' : 'pinItem'), 'pushpin'],
     m.body && ['copy', t('copy'), 'copy'],
+    canForward(m) && ['forward', t('forward'), 'send'],
     fromMe && m.body && ['edit', t('edit'), 'edit'],
     fromMe && ['delete', t('unsendMessage'), 'trash'],
     !fromMe && ['report', t('report'), 'flag'],
