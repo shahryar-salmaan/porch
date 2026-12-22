@@ -1643,3 +1643,11 @@ button.story-thumb { cursor: pointer; font: inherit; font-weight: 700; font-size
 .ab-progress { display: grid; gap: 6px; margin: 0 18px 14px; padding: 12px; border-radius: 12px; background: var(--bg); border: 1px solid var(--line); }
 .ab-bar { height: 6px; border-radius: 3px; background: var(--line); overflow: hidden; }
 .ab-bar span { display: block; height: 100%; background: var(--accent); border-radius: 3px; transition: width .3s; }
+
+/* a reply's quote: tap to jump to the original */
+.quote-btn { flex-direction: row; align-items: center; gap: 8px; width: 100%; background: none; border-top: 0; border-right: 0; border-bottom: 0; color: inherit; font: inherit; font-size: 13px; text-align: start; cursor: pointer; }
+.quote-btn:disabled { cursor: default; }
+.quote-btn:not(:disabled):hover { opacity: 1; }
+.quote-text { display: flex; flex-direction: column; min-width: 0; overflow: hidden; }
+.quote-thumb { flex: none; width: 36px; height: 36px; border-radius: 6px; overflow: hidden; background: rgba(127,127,127,.2); }
+.quote-thumb img { width: 100%; height: 100%; object-fit: cover; display: block; }

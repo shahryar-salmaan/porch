@@ -766,6 +766,8 @@ const en = {
   editChanged: 'replaced {when}',
   editNoText: '(no text)',
   editNoneKept: "Earlier versions from before this feature weren't kept.",
+  goToOriginal: 'Go to the original message',
+  nPhotos: '{n} photos',
   ab_intro: 'Shown in the About box on your profile. Leave anything blank to keep it off. Each section can have its own audience.',
   ab_whoSees: 'Who can see this',
   ab_sameAsAbout: 'Same as About ({aud})',

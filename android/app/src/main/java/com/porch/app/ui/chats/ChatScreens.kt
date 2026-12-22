@@ -749,6 +749,12 @@ fun ChatScreen(
         }
     }
     val messageById by remember(messages) { derivedStateOf { messages.associateBy { it.id } } }
+    // Replies to messages older than what's loaded: fetch those few so the quote still shows.
+    val extraQuotes = remember(chatId) { androidx.compose.runtime.mutableStateMapOf<Long, Message>() }
+    LaunchedEffect(chatId, messages) {
+        val missing = messages.mapNotNull { it.replyTo }.filter { it > 0 && it !in messageById && it !in extraQuotes }.distinct().take(50)
+        if (missing.isNotEmpty()) runCatching { Repo.messagesByIds(chatId, missing) }.onSuccess { got -> got.forEach { extraQuotes[it.id] = it } }
+    }
     val avatarUrl = if (kind == "group") info?.avatarUrl ?: preview?.avatarUrl else other?.profile?.avatarUrl ?: preview?.avatarUrl
     val username = other?.profile?.username ?: preview?.username
     val verified = if (kind == "group") null else other?.profile?.verified ?: preview?.verified
@@ -1071,6 +1077,28 @@ fun ChatScreen(
     DisposableEffect(chatId) { onDispose { if (editing == null) Drafts.set(context, me.id, chatId, text.text) } }
     LaunchedEffect(shown.lastOrNull()?.id) { shown.lastOrNull()?.senderId?.let { typingState.who.remove(it) } }
 
+    /** Brings a message into view and lights it up (search results, and tapping a reply's quote). */
+    fun jumpTo(id: Long) {
+        if (id <= clearedId) { AppState.toast("That message was cleared from this chat."); return }
+        scope.launch {
+            val oldest = messages.firstOrNull { it.id > 0 }?.id
+            if (oldest != null && id < oldest) {
+                val r = attempt { Repo.messagesBetween(chatId, id, oldest, 2000) }
+                val got = r.getOrNull()
+                if (got == null) { AppState.toast(r.exceptionOrNull()?.let { Errors.message(it) } ?: "Couldn't open it"); return@launch }
+                if (got.size >= 2000) { AppState.toast("That message is too far back to open here."); return@launch }
+                merge(got)
+            }
+            kotlinx.coroutines.delay(60)   // let the list draw the loaded messages
+            val at = shown.indexOfFirst { it.id == id }
+            if (at < 0) { AppState.toast("That message is no longer here."); return@launch }
+            flashId = id
+            listState.animateScrollToItem((shown.lastIndex - at) + (if (typers.isNotEmpty()) 1 else 0))
+            kotlinx.coroutines.delay(2000)
+            if (flashId == id) flashId = null
+        }
+    }
+
     val nearEnd by remember {
         derivedStateOf {
             listState.firstVisibleItemIndex <= 1
@@ -1272,8 +1300,9 @@ fun ChatScreen(
                                         // the person's initials when they have no photo (never "?")
                                         avatarName = nameOf(m.senderId) ?: sender?.displayName ?: title,
                                         showAvatar = !mine,
-                                        quoted = m.replyTo?.let { messageById[it] },
-                                        quotedName = m.replyTo?.let { messageById[it] }?.let { q ->
+                                        quoted = m.replyTo?.let { messageById[it] ?: extraQuotes[it] }?.takeIf { it.id > clearedId && !it.isExpired() },
+                                        onOpenQuote = m.replyTo?.let { q -> { jumpTo(q) } },
+                                        quotedName = m.replyTo?.let { messageById[it] ?: extraQuotes[it] }?.let { q ->
                                             if (q.senderId == me.id) "yourself".takeIf { mine } ?: "you" else nameOf(q.senderId)
                                         },
                                         reactions = reacts[m.id].orEmpty(),
@@ -1460,26 +1489,7 @@ fun ChatScreen(
         if (searchOpen) ChatSearchSheet(
             chatId, clearedId, nameOf = { id -> nameOf(id) },
             onDismiss = { searchOpen = false },
-            onPick = { id ->
-                searchOpen = false
-                scope.launch {
-                    val oldest = messages.firstOrNull { it.id > 0 }?.id
-                    if (oldest != null && id < oldest) {
-                        val r = attempt { Repo.messagesBetween(chatId, id, oldest, 2000) }
-                        val got = r.getOrNull()
-                        if (got == null) { AppState.toast(r.exceptionOrNull()?.let { Errors.message(it) } ?: "Couldn't open it"); return@launch }
-                        if (got.size >= 2000) { AppState.toast("That message is too far back to open here."); return@launch }
-                        merge(got)
-                    }
-                    kotlinx.coroutines.delay(60)   // let the list draw the loaded messages
-                    val at = shown.indexOfFirst { it.id == id }
-                    if (at < 0) { AppState.toast("That message is no longer here."); return@launch }
-                    flashId = id
-                    listState.animateScrollToItem((shown.lastIndex - at) + (if (typers.isNotEmpty()) 1 else 0))
-                    kotlinx.coroutines.delay(2000)
-                    if (flashId == id) flashId = null
-                }
-            },
+            onPick = { id -> searchOpen = false; jumpTo(id) },
         )
         menuFor?.let { m ->
             MessageSheet(

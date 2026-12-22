@@ -1266,6 +1266,12 @@ object Repo {
     }
 
     /** Every message from fromId up to (not including) beforeId, oldest first: to open a search result in place. */
+    /** A few messages by id (the ones older replies quote), only from this chat. */
+    suspend fun messagesByIds(chatId: String, ids: List<Long>): List<Message> =
+        if (ids.isEmpty()) emptyList() else db.from("messages").select {
+            filter { eq("chat_id", chatId); isIn("id", ids) }
+        }.decodeList<Message>()
+
     suspend fun messagesBetween(chatId: String, fromId: Long, beforeId: Long, max: Int): List<Message> =
         db.from("messages").select {
             filter { eq("chat_id", chatId); gte("id", fromId); lt("id", beforeId) }

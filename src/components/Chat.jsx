@@ -346,6 +346,14 @@ export function ChatView({ chatId }) {
     [members, formerMembers],
   );
   const byId = useMemo(() => Object.fromEntries(messages.map((m) => [m.id, m])), [messages]);
+  // Replies to messages older than what's loaded: fetch those few so the quote still shows.
+  const [extraQuotes, setExtraQuotes] = useState({});
+  useEffect(() => {
+    const missing = [...new Set(messages.map((m) => m.reply_to).filter((id) => id > 0 && !byId[id] && !extraQuotes[id]))].slice(0, 50);
+    if (!missing.length) return;
+    supabase.from('messages').select('*').eq('chat_id', chatId).in('id', missing)
+      .then(({ data }) => { if (data?.length) setExtraQuotes((x) => ({ ...x, ...Object.fromEntries(data.map((m) => [m.id, m])) })); });
+  }, [messages, byId, chatId]); // eslint-disable-line react-hooks/exhaustive-deps
   const mine = memberById[me.id];
   const pin = usePin('message', chatId, me.id);
   const pinned = byId[pin.id] || pin.message;
@@ -871,8 +879,12 @@ export function ChatView({ chatId }) {
                 sender={sender}
                 showSender={chat.kind === 'group' && !fromMe && prev?.sender_id !== m.sender_id}
                 showAvatar={!fromMe && lastOfRun}
-                replied={m.reply_to && !messageExpired(byId[m.reply_to]) ? byId[m.reply_to] : null}
-                repliedSender={m.reply_to ? memberById[byId[m.reply_to]?.sender_id]?.profile : null}
+                replied={(() => {
+                  const q = m.reply_to && (byId[m.reply_to] || extraQuotes[m.reply_to]);
+                  return q && !messageExpired(q) && q.id > (mine?.cleared_id || 0) ? q : null;
+                })()}
+                repliedSender={m.reply_to ? memberById[(byId[m.reply_to] || extraQuotes[m.reply_to])?.sender_id]?.profile : null}
+                onJump={m.reply_to && m.reply_to > (mine?.cleared_id || 0) ? () => jumpTo(m.reply_to) : null}
                 members={memberById}
                 onAction={act}
                 reacts={reactions[m.id]}
@@ -984,6 +996,12 @@ function chatTimeLabel(iso, t) {
   return d.toLocaleDateString([], { day: 'numeric', month: 'short', year: d.getFullYear() === today.getFullYear() ? undefined : 'numeric' }) + ` ${time}`;
 }
 
+// A small picture of a quoted photo.
+function QuoteThumb({ ref_ }) {
+  const url = useAttachment(ref_);
+  return <span className="quote-thumb">{url && <img src={url} alt="" loading="lazy" />}</span>;
+}
+
 // Only the reference is persisted. Refresh short-lived links while the message is mounted.
 function useAttachment(ref) {
   const [link, setLink] = useState(null);
@@ -1003,7 +1021,7 @@ function useAttachment(ref) {
   return privateFile ? (link?.ref === ref ? link.url : null) : ref;
 }
 
-function Message({ m: msg, flash = false, canPin, pinned, fromMe, sender, showSender, showAvatar, first, last, replied, repliedSender, members, onAction, reacts, meId, onReact, onRetry, onDiscard }) {
+function Message({ m: msg, onJump = null, flash = false, canPin, pinned, fromMe, sender, showSender, showAvatar, first, last, replied, repliedSender, members, onAction, reacts, meId, onReact, onRetry, onDiscard }) {
   const t = useT();
   const reactSet = useReactionSet(meId);
   // Press and hold (or right-click, or the 😊 on a computer): reactions and actions float over
@@ -1131,10 +1149,15 @@ function Message({ m: msg, flash = false, canPin, pinned, fromMe, sender, showSe
           onDoubleClick={(e) => { if (!usable) return; e.preventDefault(); setShowTime(false); onReact(reactSet[0].kind); }}
         >
           {replied && (
-            <div className="quote">
-              <strong>{repliedSender?.display_name || ''}</strong>
-              <span>{replied.deleted_at ? t('messageDeleted') : sharedPostId(replied.body) ? t('sharedAPost') : replied.body || (replied.audio_url ? t('voiceMessage') : t('photo'))}</span>
-            </div>
+            // tap to go to the message it answers, like WhatsApp
+            <button type="button" className="quote quote-btn" disabled={!onJump || Boolean(replied.deleted_at)} aria-label={t('goToOriginal')}
+              onClick={(e) => { e.stopPropagation(); onJump?.(); }}>
+              {replied.image_url && !replied.deleted_at && <QuoteThumb ref_={replied.image_url} />}
+              <span className="quote-text">
+                <strong>{repliedSender?.display_name || ''}</strong>
+                <span>{replied.deleted_at ? t('messageDeleted') : sharedPostId(replied.body) ? t('sharedAPost') : replied.body || (replied.audio_url ? t('voiceMessage') : (replied.additional_image_urls?.length ? t('nPhotos', { n: replied.additional_image_urls.length + 1 }) : t('photo')))}</span>
+              </span>
+            </button>
           )}
           {m.reply_to && !replied && <div className="quote">{t('earlierMessage')}</div>}
           {deleted ? (

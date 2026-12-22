@@ -193,6 +193,8 @@ fun MessageBubble(
     onDiscard: () -> Unit = {},
     avatarName: String? = null,
     onOpenPost: (Long) -> Unit = {},
+    /** Tap the quote of a reply: jump to the message it answers. */
+    onOpenQuote: (() -> Unit)? = null,
 ) {
     // A reply to someone's note: the note is shown as a small quote above, the reply as the message.
     val note = if (msg.deletedAt == null && msg.imageUrl == null && msg.audioUrl == null) NoteReply.parse(msg.body) else null
@@ -268,7 +270,7 @@ fun MessageBubble(
                     Spacer(Modifier.width(6.dp))
                 }
                 Column(horizontalAlignment = if (mine) Alignment.End else Alignment.Start, modifier = Modifier.widthIn(max = 290.dp)) {
-                    if (quoted != null) QuotedLine(quoted, quotedName, mine)
+                    if (quoted != null) QuotedLine(quoted, quotedName, mine, onOpenQuote)
                     if (note != null) NoteLine(note.note, mine)
                     if (m.storyRef != null && !deleted) StoryLine(m.storyRef, mine, onlyEmoji(m.body), onOpenProfile)
                     val hasPhoto = !deleted && msg.imageUrl != null
@@ -479,21 +481,38 @@ private fun NoteLine(note: String, mine: Boolean) {
 
 /** "Replying to Nadia: see you there" shown above a reply, with a bar on the side. */
 @Composable
-private fun QuotedLine(q: Message, name: String?, mine: Boolean) {
+private fun QuotedLine(q: Message, name: String?, mine: Boolean, onOpen: (() -> Unit)?) {
+    val deleted = q.deletedAt != null
     val text = when {
-        q.deletedAt != null -> "Message deleted"
+        deleted -> "Message deleted"
         com.porch.app.ui.components.sharedPostId(q.body) != null -> "Shared a post"
         q.body.isNotBlank() -> q.body
         q.audioUrl != null -> "Voice message"
+        q.photoUrls.size > 1 -> "${q.photoUrls.size} photos"
         else -> "Photo"
     }
-    Row(Modifier.padding(bottom = 2.dp).height(IntrinsicSize.Min).alpha(0.85f), horizontalArrangement = Arrangement.spacedBy(6.dp)) {
+    // a small picture of the quoted photo, like WhatsApp
+    val thumb = if (!deleted) attachmentUrl(q.imageUrl) else null
+    Row(
+        Modifier.padding(bottom = 2.dp).height(IntrinsicSize.Min).alpha(0.85f)
+            .then(if (onOpen != null && !deleted) Modifier.clip(RoundedCornerShape(14.dp))
+                .clickable(onClickLabel = "Go to the original message", role = androidx.compose.ui.semantics.Role.Button, onClick = onOpen) else Modifier),
+        horizontalArrangement = Arrangement.spacedBy(6.dp),
+    ) {
         if (!mine) Box(Modifier.width(3.dp).fillMaxHeight().background(MaterialTheme.colorScheme.outline, RoundedCornerShape(2.dp)))
         Column(Modifier.weight(1f, fill = false), horizontalAlignment = if (mine) Alignment.End else Alignment.Start) {
             Text("Replied to ${name ?: "a message"}", style = MaterialTheme.typography.labelSmall, color = MaterialTheme.colorScheme.onSurfaceVariant, maxLines = 2, overflow = TextOverflow.Ellipsis)
             Surface(color = MaterialTheme.colorScheme.surfaceContainer, shape = RoundedCornerShape(14.dp)) {
-                com.porch.app.ui.components.EmojiText(text, maxLines = 2, style = MaterialTheme.typography.bodySmall,
-                    color = MaterialTheme.colorScheme.onSurfaceVariant, modifier = Modifier.padding(horizontal = 10.dp, vertical = 6.dp))
+                Row(verticalAlignment = Alignment.CenterVertically, modifier = Modifier.padding(horizontal = 10.dp, vertical = 6.dp)) {
+                    if (q.imageUrl != null && !deleted) {
+                        Box(Modifier.size(36.dp).clip(RoundedCornerShape(8.dp)).background(MaterialTheme.colorScheme.surfaceContainerHighest)) {
+                            if (thumb != null) AsyncImage(chatPhotoModel(thumb), null, contentScale = ContentScale.Crop, modifier = Modifier.matchParentSize())
+                        }
+                        Spacer(Modifier.width(8.dp))
+                    }
+                    com.porch.app.ui.components.EmojiText(text, maxLines = 2, style = MaterialTheme.typography.bodySmall,
+                        color = MaterialTheme.colorScheme.onSurfaceVariant)
+                }
             }
         }
         if (mine) Box(Modifier.width(3.dp).fillMaxHeight().background(MaterialTheme.colorScheme.outline, RoundedCornerShape(2.dp)))
