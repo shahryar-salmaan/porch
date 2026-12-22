@@ -800,7 +800,7 @@ const en = {
   pollEnd: 'End poll',
   pollEndConfirm: 'End this poll now? No one can vote after this. The results stay.',
   yourBadges: 'Your badges',
-  yourBadgesHelp: 'Your profile shows the badges you turn on. Posts show the most special one next to your name.',
+  yourBadgesHelp: 'Choose which badges show next to your name. Hidden badges stay yours.',
   badgesEarned: 'Earned · {n}',
   badgesToEarn: 'Still to earn · {n}',
   badgeAuto: 'Earned by using Porch',

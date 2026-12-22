@@ -987,17 +987,19 @@ fun ChatScreen(
     }
     // While this chat is on screen, don't show notifications for it.
     val lifecycle = LocalLifecycleOwner.current.lifecycle
+    // Only a chat inside Porch itself puts the heads aside; in a head's own window they stay lined up above it.
+    val insidePorch = !inBubble && onOpenApp == null
     DisposableEffect(chatId, lifecycle) {
         val obs = LifecycleEventObserver { _, e ->
             when (e) {
                 Lifecycle.Event.ON_RESUME -> {
                     resumes++; Notifier.visibleChatId = chatId; if (!inBubble) Notifier.clearChat(context, chatId)
-                    if (!inBubble) com.porch.app.notify.ChatHeads.setInAppChat(chatId)
+                    if (insidePorch) com.porch.app.notify.ChatHeads.setInAppChat(chatId)
                 }
                 Lifecycle.Event.ON_PAUSE -> {
                     if (Notifier.visibleChatId == chatId) Notifier.visibleChatId = null
                     // leaving Porch (or a head's window on top): the heads come back
-                    if (!inBubble && com.porch.app.notify.ChatHeads.inAppChat == chatId) com.porch.app.notify.ChatHeads.setInAppChat(null)
+                    if (insidePorch && com.porch.app.notify.ChatHeads.inAppChat == chatId) com.porch.app.notify.ChatHeads.setInAppChat(null)
                 }
                 else -> Unit
             }
@@ -1005,7 +1007,7 @@ fun ChatScreen(
         lifecycle.addObserver(obs)
         onDispose {
             lifecycle.removeObserver(obs); if (Notifier.visibleChatId == chatId) Notifier.visibleChatId = null
-            if (!inBubble && com.porch.app.notify.ChatHeads.inAppChat == chatId) com.porch.app.notify.ChatHeads.setInAppChat(null)
+            if (insidePorch && com.porch.app.notify.ChatHeads.inAppChat == chatId) com.porch.app.notify.ChatHeads.setInAppChat(null)
         }
     }
 

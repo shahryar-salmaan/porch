@@ -197,6 +197,21 @@ class ChatHeadService : Service() {
     private val overlayType get() = if (Build.VERSION.SDK_INT >= 26) WindowManager.LayoutParams.TYPE_APPLICATION_OVERLAY
         else @Suppress("DEPRECATION") WindowManager.LayoutParams.TYPE_PHONE
 
+    /**
+     * Places a window by the whole screen, measured from the very top. Otherwise newer Androids
+     * start it below the status bar, and adding the status bar's height ourselves counted it twice:
+     * the row of heads then sat on top of the chat window.
+     */
+    private fun WindowManager.LayoutParams.wholeScreen() {
+        flags = flags or WindowManager.LayoutParams.FLAG_LAYOUT_IN_SCREEN
+        if (Build.VERSION.SDK_INT >= 30) {
+            setFitInsetsTypes(0)
+            layoutInDisplayCutoutMode = WindowManager.LayoutParams.LAYOUT_IN_DISPLAY_CUTOUT_MODE_ALWAYS
+        } else if (Build.VERSION.SDK_INT >= 28) {
+            layoutInDisplayCutoutMode = WindowManager.LayoutParams.LAYOUT_IN_DISPLAY_CUTOUT_MODE_SHORT_EDGES
+        }
+    }
+
     override fun onBind(intent: Intent?): IBinder? = null
 
     override fun onCreate() {
@@ -298,6 +313,7 @@ class ChatHeadService : Service() {
             gravity = Gravity.TOP or Gravity.START
             x = stackX
             y = stackY
+            wholeScreen()
         }
         val head = Head(chatId, frame, image, badge, params)
         val slop = ViewConfiguration.get(this).scaledTouchSlop
@@ -478,7 +494,7 @@ class ChatHeadService : Service() {
         val p = WindowManager.LayoutParams(
             WindowManager.LayoutParams.WRAP_CONTENT, WindowManager.LayoutParams.WRAP_CONTENT, overlayType,
             WindowManager.LayoutParams.FLAG_NOT_FOCUSABLE or WindowManager.LayoutParams.FLAG_LAYOUT_NO_LIMITS, PixelFormat.TRANSLUCENT,
-        ).apply { gravity = Gravity.TOP or if (onRight) Gravity.END else Gravity.START }
+        ).apply { gravity = Gravity.TOP or if (onRight) Gravity.END else Gravity.START; wholeScreen() }
         bubble.params = p
         place(bubble)
         if (runCatching { wm.addView(v, p) }.isFailure) return
@@ -862,6 +878,11 @@ class ChatHeadService : Service() {
 
     @SuppressLint("InternalInsetResource", "DiscouragedApi")
     private fun statusBarHeight(): Int {
+        // The real height on this phone (camera cut-outs make it taller than the standard value).
+        if (Build.VERSION.SDK_INT >= 30) {
+            val bars = wm.maximumWindowMetrics.windowInsets.getInsetsIgnoringVisibility(android.view.WindowInsets.Type.statusBars()).top
+            if (bars > 0) return bars
+        }
         val id = resources.getIdentifier("status_bar_height", "dimen", "android")
         return if (id > 0) resources.getDimensionPixelSize(id) else dp(24)
     }

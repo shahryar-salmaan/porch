@@ -1,7 +1,7 @@
 package com.porch.app.ui.profile
 
-import com.porch.app.ui.components.BadgeMedal
-import com.porch.app.ui.components.topBadges
+import com.porch.app.ui.components.BadgeMark
+import com.porch.app.ui.components.badgeIcon
 import androidx.compose.foundation.layout.navigationBarsPadding
 import androidx.compose.material3.rememberModalBottomSheetState
 import androidx.compose.material3.ModalBottomSheet
@@ -284,14 +284,14 @@ private fun ProfileBadges(profileId: String) {
         horizontalArrangement = Arrangement.spacedBy(6.dp), verticalArrangement = Arrangement.spacedBy(2.dp),
         modifier = Modifier.padding(bottom = Space.sm),
     ) {
-        topBadges(badges).forEach { b ->
+        badges.forEach { b ->
             androidx.compose.material3.Surface(
                 onClick = { if (b.description.isNotBlank()) AppState.toast(b.description) },
                 shape = RoundedCornerShape(50), color = MaterialTheme.colorScheme.surfaceContainerHigh,
             ) {
                 // Fill more of the Surface's touch target so wrapped rows don't look far apart.
                 Row(Modifier.heightIn(min = 40.dp).padding(horizontal = 10.dp, vertical = 4.dp), verticalAlignment = Alignment.CenterVertically) {
-                    BadgeMedal(b.icon, 22.dp)
+                    Icon(badgeIcon(b.icon), null, Modifier.size(16.dp))
                     Spacer(Modifier.width(7.dp))
                     Text(b.name, style = MaterialTheme.typography.labelLarge, maxLines = 1)
                 }
@@ -1333,7 +1333,7 @@ private fun BadgeVisibility(id: String, visible: List<com.porch.app.data.BadgeIn
             verticalArrangement = Arrangement.spacedBy(Space.sm)) {
             item {
                 Text("Your badges", style = MaterialTheme.typography.headlineSmall, fontWeight = FontWeight.ExtraBold)
-                Text("Your profile shows the badges you turn on. Posts show the most special one next to your name.",
+                Text("Choose which badges show next to your name. Hidden badges stay yours.",
                     style = MaterialTheme.typography.bodyMedium, color = MaterialTheme.colorScheme.onSurfaceVariant,
                     modifier = Modifier.padding(top = 2.dp, bottom = Space.sm))
             }
@@ -1347,8 +1347,8 @@ private fun BadgeVisibility(id: String, visible: List<com.porch.app.data.BadgeIn
                             Text("Preview", style = MaterialTheme.typography.labelSmall, color = MaterialTheme.colorScheme.onSurfaceVariant)
                             Row(verticalAlignment = Alignment.CenterVertically) {
                                 Text(me.displayName, fontWeight = FontWeight.Bold, maxLines = 1, overflow = TextOverflow.Ellipsis, modifier = Modifier.weight(1f, fill = false))
-                                topBadges(earned.orEmpty().filter { it.key in shown }).take(1).forEach { b ->
-                                    BadgeMedal(b.icon, 16.dp, Modifier.padding(start = 4.dp), label = b.name)
+                                earned.orEmpty().filter { it.key in shown }.take(4).forEach { b ->
+                                    Icon(badgeIcon(b.icon), b.name, Modifier.padding(start = 4.dp).size(15.dp), tint = MaterialTheme.colorScheme.onSurfaceVariant)
                                 }
                             }
                         }
@@ -1392,7 +1392,7 @@ private fun BadgeCard(b: com.porch.app.data.BadgeInfo, on: Boolean?, enabled: Bo
         modifier = Modifier.fillMaxWidth().then(if (on != null) Modifier.clickable(enabled = enabled) { onToggle(!on) } else Modifier),
     ) {
         Row(Modifier.padding(horizontal = Space.md, vertical = 12.dp), verticalAlignment = Alignment.CenterVertically) {
-            BadgeMedal(b.icon, 46.dp, locked = dim)
+            BadgeMark(b.icon, locked = dim)
             Spacer(Modifier.width(Space.md))
             Column(Modifier.weight(1f)) {
                 Text(b.name, fontWeight = FontWeight.SemiBold, color = if (dim) MaterialTheme.colorScheme.onSurfaceVariant else MaterialTheme.colorScheme.onSurface)

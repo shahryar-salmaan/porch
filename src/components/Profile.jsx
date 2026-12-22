@@ -1,4 +1,3 @@
-import { BadgeMedal } from './BadgeMedal.jsx';
 import HighlightsRow from './Highlights.jsx';
 import { PhotoCrop } from './PhotoCrop.jsx';
 import { useCallback, useEffect, useState } from 'react';
@@ -70,7 +69,7 @@ function BadgeDisplay({ id, visible, reload }) {
             )}
             {earned?.map(b => (
               <label key={b.key} className="badge-card">
-                <BadgeMedal icon={b.icon} size={44} />
+                <span className="badge-orb on"><Icon name={b.icon} size={22} /></span>
                 <span className="grow">
                   <strong>{b.name}</strong>
                   {b.description && <span className="small muted block">{b.description}</span>}
@@ -83,7 +82,7 @@ function BadgeDisplay({ id, visible, reload }) {
             {locked.length > 0 && <h4>{t('badgesToEarn', { n: locked.length })}</h4>}
             {locked.map(b => (
               <div key={b.key} className="badge-card locked">
-                <BadgeMedal icon={b.icon} size={44} locked />
+                <span className="badge-orb"><Icon name="lock" size={20} /></span>
                 <span className="grow"><strong>{b.name}</strong>{b.description && <span className="small muted block">{b.description}</span>}</span>
               </div>
             ))}

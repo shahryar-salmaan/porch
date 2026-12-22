@@ -132,8 +132,3 @@ export function pastedImage(e) {
   const item = items.find((i) => i.kind === 'file' && i.type.startsWith('image/'));
   return item ? item.getAsFile() : null;
 }
-
-/** The most special badge first (the same order as the Android app). */
-const BADGE_RANK = ['founder', 'porch_staff', 'legend', 'creator', 'bug_hunter', 'bot_developer'];
-const badgeRank = (key) => (BADGE_RANK.includes(key) ? BADGE_RANK.indexOf(key) : key === 'early_supporter' ? 100 : 50);
-export const topBadges = (keys) => [...(keys || [])].sort((a, b) => badgeRank(a) - badgeRank(b));
