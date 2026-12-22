@@ -477,6 +477,8 @@ fun PostCard(
     var staffRemove by remember { mutableStateOf(false) }
     var editing by remember { mutableStateOf(false) }
     var editedBody by remember(post.id) { mutableStateOf<String?>(null) }
+    var showHistory by remember(post.id) { mutableStateOf(false) }
+    if (showHistory) EditHistoryDialog(post.id, editedBody ?: post.body) { showHistory = false }
     var reporting by remember { mutableStateOf(false) }
     val mine = post.authorId == me.id
     val canRepost = post.audience == "public" && post.communityId == null
@@ -569,11 +571,23 @@ fun PostCard(
                             modifier = Modifier.weight(1f, fill = false),
                         )
                         Text(
-                            " · ${timeAgo(post.createdAt)}${if (post.editedAt != null || editedBody != null) " · Edited" else ""} · ",
+                            " · ${timeAgo(post.createdAt)} · ",
                             style = MaterialTheme.typography.bodySmall,
                             color = MaterialTheme.colorScheme.onSurfaceVariant,
                             maxLines = 1,
                         )
+                        if (post.editedAt != null || editedBody != null) {
+                            // tap "Edited" to see what the post said before
+                            Text(
+                                "Edited",
+                                style = MaterialTheme.typography.bodySmall,
+                                color = MaterialTheme.colorScheme.onSurfaceVariant,
+                                textDecoration = androidx.compose.ui.text.style.TextDecoration.Underline,
+                                maxLines = 1,
+                                modifier = Modifier.clickable(onClickLabel = "See edit history") { showHistory = true },
+                            )
+                            Text(" · ", style = MaterialTheme.typography.bodySmall, color = MaterialTheme.colorScheme.onSurfaceVariant)
+                        }
                         Icon(
                             audienceIcon(post.audience), contentDescription = audienceLabel(post.audience),
                             modifier = Modifier.size(14.dp), tint = MaterialTheme.colorScheme.onSurfaceVariant,
@@ -1093,6 +1107,57 @@ fun QuotedPost(id: Long, onOpenPost: (Long) -> Unit) {
                 }
             }
         }
+    }
+}
+
+/** What a post said before each edit, newest first; the current text is at the top. */
+@Composable
+fun EditHistoryDialog(postId: Long, current: String?, onDismiss: () -> Unit) {
+    var rows by remember(postId) { mutableStateOf<List<com.porch.app.data.PostEdit>?>(null) }
+    var error by remember(postId) { mutableStateOf<String?>(null) }
+    LaunchedEffect(postId) {
+        com.porch.app.data.attempt { com.porch.app.data.Repo.postEdits(postId) }
+            .onSuccess { rows = it }.onFailure { error = Errors.message(it) }
+    }
+    androidx.compose.material3.AlertDialog(
+        onDismissRequest = onDismiss,
+        title = { Text("Edit history") },
+        confirmButton = { androidx.compose.material3.TextButton(onClick = onDismiss) { Text("Close") } },
+        text = {
+            val list = rows
+            when {
+                error != null -> Text(error!!)
+                list == null -> Box(Modifier.fillMaxWidth().padding(Space.lg), contentAlignment = Alignment.Center) { androidx.compose.material3.CircularProgressIndicator() }
+                else -> androidx.compose.foundation.lazy.LazyColumn(Modifier.heightIn(max = 440.dp)) {
+                    item {
+                        HistoryVersion("Now", current, highlight = true)
+                    }
+                    if (list.isEmpty()) item {
+                        Text("Earlier versions from before this feature weren't kept.", style = MaterialTheme.typography.bodySmall,
+                            color = MaterialTheme.colorScheme.onSurfaceVariant, modifier = Modifier.padding(top = Space.sm))
+                    }
+                    items(list.size) { i ->
+                        val e = list[i]
+                        val whenText = runCatching {
+                            java.time.format.DateTimeFormatter.ofLocalizedDateTime(java.time.format.FormatStyle.MEDIUM, java.time.format.FormatStyle.SHORT)
+                                .withZone(java.time.ZoneId.systemDefault()).format(java.time.Instant.parse(normalizeIso(e.replacedAt)))
+                        }.getOrDefault(timeAgo(e.replacedAt))
+                        HistoryVersion("${if (i == list.lastIndex) "Original · " else ""}replaced $whenText", e.body, highlight = false)
+                    }
+                }
+            }
+        },
+    )
+}
+
+@Composable
+private fun HistoryVersion(label: String, body: String?, highlight: Boolean) {
+    Column(Modifier.fillMaxWidth().padding(vertical = Space.xs).clip(MaterialTheme.shapes.small)
+        .background(if (highlight) MaterialTheme.colorScheme.secondaryContainer else MaterialTheme.colorScheme.surfaceContainerHigh)
+        .padding(Space.md)) {
+        Text(label, style = MaterialTheme.typography.labelMedium, color = MaterialTheme.colorScheme.onSurfaceVariant)
+        Spacer(Modifier.height(4.dp))
+        Text(body?.takeIf { it.isNotBlank() } ?: "(no text)", style = MaterialTheme.typography.bodyMedium)
     }
 }
 

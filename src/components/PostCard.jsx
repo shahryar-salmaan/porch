@@ -78,6 +78,7 @@ export default function PostCard({ post, pinned, onPin, badges, onChanged, start
   const lastTap = useRef(0);
   const [burst, setBurst] = useState(0);
   const [held, setHeld] = useState(holdPhotos);
+  const [history, setHistory] = useState(false);
   function photoTap(e) {
     if (e.pointerType === 'mouse' && e.button !== 0) return;
     const now = Date.now();
@@ -227,7 +228,8 @@ export default function PostCard({ post, pinned, onPin, badges, onChanged, start
               </div>
               <div className="meta-line muted small">
                 <ProfileLink profile={post.author}><span className="handle">@{post.author.username}</span></ProfileLink>
-                <span>· {t.ago(post.created_at)}{(post.editedAt || edited !== null) ? ` · ${t('edited')}` : ''} ·</span>
+                <span>· {t.ago(post.created_at)} ·</span>
+                {(post.editedAt || edited !== null) && <><button type="button" className="link-btn edited-btn" onClick={() => setHistory(true)}>{t('edited')}</button><span>·</span></>}
                 <span className="aud" title={t(`aud_${post.audience}`)}><Icon name={audienceIcon(post.audience)} size={13} /></span>
                 {post.hidden && mine && <span title={t('hiddenFromProfile')}><Icon name="eye" size={13} /></span>}
               </div>
@@ -375,6 +377,7 @@ export default function PostCard({ post, pinned, onPin, badges, onChanged, start
           {open && <Comments postId={post.id} postAuthor={post.author_id || post.author?.id} onChanged={onChanged} />}
         </div>
       </div>
+      {history && <EditHistory postId={post.id} current={edited ?? post.body} onClose={() => setHistory(false)} />}
       {shareUrl && (
         <div className="modal-backdrop" onClick={() => setShareUrl(null)}>
           <div className="modal card" role="dialog" aria-modal="true" aria-label={t('shareLink')} onClick={e => e.stopPropagation()} onKeyDown={e => { if (e.key === 'Escape') setShareUrl(null); }}>
@@ -483,6 +486,40 @@ function ReactionsList({ postId, onClose }) {
             <span className="grow" style={{ minWidth: 0, overflowWrap: 'anywhere' }}><strong>{r.display_name}</strong> <NameBadges profile={r} /><span className="muted small"> @{r.username}</span></span>
           </a>
         ))}
+      </div>
+    </div>
+  );
+}
+
+// What a post said before each edit (database update 083), newest first.
+function EditHistory({ postId, current, onClose }) {
+  const t = useT();
+  const [rows, setRows] = useState(null);
+  useEffect(() => {
+    supabase.from('post_edits').select('id, body, replaced_at').eq('post_id', postId).order('id', { ascending: false })
+      .then(({ data, error }) => { if (error) { showError(error); onClose(); } else setRows(data || []); });
+  }, [postId]); // eslint-disable-line react-hooks/exhaustive-deps
+  return (
+    <div className="modal-back" onClick={onClose}>
+      <div className="modal card" onClick={(e) => e.stopPropagation()} role="dialog" aria-label={t('editHistory')}
+        onKeyDown={(e) => { if (e.key === 'Escape') onClose(); }}>
+        <div className="row between">
+          <h3>{t('editHistory')}</h3>
+          <button className="icon-btn" onClick={onClose} aria-label={t('cancel')}><Icon name="close" size={20} /></button>
+        </div>
+        {!rows && <p className="muted center">{t('loading')}</p>}
+        {rows && (
+          <div className="edit-history">
+            <div className="edit-version now"><span className="muted small">{t('editNow')}</span><p>{current || t('editNoText')}</p></div>
+            {rows.length === 0 && <p className="muted small">{t('editNoneKept')}</p>}
+            {rows.map((r, i) => (
+              <div key={r.id} className="edit-version">
+                <span className="muted small">{i === rows.length - 1 ? `${t('editOriginal')} · ` : ''}{t('editChanged', { when: new Date(r.replaced_at).toLocaleString(undefined, { dateStyle: 'medium', timeStyle: 'short' }) })}</span>
+                <p>{r.body || t('editNoText')}</p>
+              </div>
+            ))}
+          </div>
+        )}
       </div>
     </div>
   );

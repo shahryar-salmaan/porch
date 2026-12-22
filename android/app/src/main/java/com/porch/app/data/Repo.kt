@@ -1007,6 +1007,13 @@ object Repo {
     suspend fun removeFriend(other: String): String = rpcText("remove_friend", buildJsonObject { put("p_other", other) })
     suspend fun friendLists(): List<FriendRow> = rpcList("friend_lists")
 
+    /** A post's earlier versions, newest first (only for posts you can see). */
+    suspend fun postEdits(postId: Long): List<PostEdit> =
+        db.from("post_edits").select(Columns.raw("id, body, replaced_at")) {
+            filter { eq("post_id", postId) }
+            order("id", io.github.jan.supabase.postgrest.query.Order.DESCENDING)
+        }.decodeList()
+
     /** Posts seen in the feed and time spent there (see PostViews). */
     suspend fun recordPostViews(params: JsonObject) { db.rpc("record_post_views", params) }
 

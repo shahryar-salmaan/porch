@@ -814,3 +814,11 @@ data class FriendBirthday(
     @SerialName("next_birthday") val nextBirthday: String,
     @SerialName("days_away") val daysAway: Int = 0,
 )
+
+/** An earlier version of a post's text (migration 083). */
+@Serializable
+data class PostEdit(
+    val id: Long,
+    val body: String? = null,
+    @SerialName("replaced_at") val replacedAt: String,
+)
