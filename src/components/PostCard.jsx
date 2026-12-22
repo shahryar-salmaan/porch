@@ -1,4 +1,5 @@
 import { usePin } from '../lib/pins.js';
+import { LinkCard } from './LinkCard.jsx';
 import { Fragment, useCallback, useEffect, useRef, useState } from 'react';
 import { useDismiss } from '../lib/useDismiss.js';
 import { supabase } from '../supabase.js';
@@ -276,6 +277,7 @@ export default function PostCard({ post, pinned, onPin, badges, onChanged, start
               </div>
             </div>
           ) : (edited ?? post.body) && <PostBody text={edited ?? post.body} plain={!post.image_url && !post.quote_of && !post.poll} />}
+          {editText === null && !post.image_url && !post.quote_of && !post.poll && <LinkCard text={edited ?? post.body} />}
           {post.poll && <Poll postId={post.id} poll={post.poll} />}
           {post.image_url && (
             // double-tap (or double-click) a photo to love it, like the app

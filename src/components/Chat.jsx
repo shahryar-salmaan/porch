@@ -21,6 +21,7 @@ import { EmojiPicker } from './EmojiPicker.jsx';
 import { rememberShape, shapeOf } from '../lib/photoShapes.js';
 import { SendPostSheet, SharedPostCard, sharedPostId } from './SendPost.jsx';
 import { StoryViewer, storyFromReply } from './Stories.jsx';
+import { LinkCard } from './LinkCard.jsx';
 import { CHAT_JUMP_MAX, CHAT_SEARCH_LIMIT, chatSearchPattern, searchSnippet } from '../lib/chatSearch.js';
 import { QUICK_DEFAULT, THEMES, bigEmoji, messageActionTop, themeVars } from '../lib/chatStyle.js';
 import { sameSiteHash, tokenize } from '../lib/richText.js';
@@ -1149,7 +1150,10 @@ function Message({ m: msg, flash = false, canPin, pinned, fromMe, sender, showSe
               {m.audio_url && <VoicePlayer src={m.audio_url} ms={m.audio_ms} />}
               {m.body && (sharedPostId(m.body)
                 ? <SharedPostCard id={sharedPostId(m.body)} />
-                : <span className="msg-text"><Body text={withoutGameCode(m.body, t)} members={members} /></span>)}
+                : <>
+                  <span className="msg-text"><Body text={withoutGameCode(m.body, t)} members={members} /></span>
+                  {!m.image_url && <LinkCard text={m.body} compact />}
+                </>)}
             </>
           )}
           {m.edited_at && !deleted && <span className="msg-time">{t('edited')}</span>}
