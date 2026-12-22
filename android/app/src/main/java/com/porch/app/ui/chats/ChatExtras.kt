@@ -111,7 +111,7 @@ class VoiceRecorder(private val context: Context) {
 
 /** A voice clip inside a chat bubble: play/pause, progress and length. */
 @Composable
-fun VoicePlayer(url: String, ms: Long, color: Color, onLongPress: (() -> Unit)? = null) {
+fun VoicePlayer(url: String?, ms: Long, color: Color, onLongPress: (() -> Unit)? = null) {
     var player by remember(url) { mutableStateOf<MediaPlayer?>(null) }
     var preparing by remember(url) { mutableStateOf(false) }
     var playing by remember(url) { mutableStateOf(false) }
@@ -150,6 +150,7 @@ fun VoicePlayer(url: String, ms: Long, color: Color, onLongPress: (() -> Unit)? 
                 onLongClick = onLongPress,
                 onLongClickLabel = if (onLongPress != null) "More options" else null,
             ) {
+                val source = url ?: return@combinedClickable
                 val p = player
                 if (preparing) return@combinedClickable
                 if (p == null) {
@@ -157,7 +158,7 @@ fun VoicePlayer(url: String, ms: Long, color: Color, onLongPress: (() -> Unit)? 
                     val mp = MediaPlayer()
                     player = mp
                     runCatching {
-                        mp.setDataSource(url)
+                        mp.setDataSource(source)
                         mp.setOnPreparedListener {
                             if (player === it) runCatching {
                                 preparing = false
@@ -184,7 +185,7 @@ fun VoicePlayer(url: String, ms: Long, color: Color, onLongPress: (() -> Unit)? 
             contentAlignment = Alignment.Center,
         ) {
             Box(Modifier.size(38.dp).background(color.copy(alpha = 0.14f), CircleShape), contentAlignment = Alignment.Center) {
-                if (preparing) {
+                if (preparing || url == null) {
                     CircularProgressIndicator(Modifier.size(18.dp).semantics { contentDescription = "Loading voice message" }, color = color, strokeWidth = 2.dp)
                 } else {
                     Icon(if (playing) Icons.Filled.Pause else Icons.Filled.PlayArrow,
