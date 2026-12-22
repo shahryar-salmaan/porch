@@ -14,7 +14,10 @@ import com.porch.app.R
 import com.porch.app.data.MiniApps
 import com.porch.app.data.MiniEvent
 import com.porch.app.data.MiniNote
+import com.porch.app.data.MiniStreak
 import com.porch.app.data.MiniTask
+import com.porch.app.data.StreakLog
+import com.porch.app.ui.apps.StreakMath
 import com.porch.app.ui.apps.on
 import kotlinx.coroutines.FlowPreview
 import kotlinx.coroutines.flow.combine
@@ -44,7 +47,10 @@ object Reminders {
     data class Item(val at: Long, val title: String, val text: String, val app: String, val key: String)
 
     /** The reminders due from now on, earliest first (at most 60, two weeks ahead). */
-    fun upcoming(tasks: List<MiniTask>, events: List<MiniEvent>, notes: List<MiniNote>, now: Instant = Instant.now(), zone: ZoneId = ZoneId.systemDefault()): List<Item> {
+    fun upcoming(
+        tasks: List<MiniTask>, events: List<MiniEvent>, notes: List<MiniNote>, now: Instant = Instant.now(), zone: ZoneId = ZoneId.systemDefault(),
+        streaks: List<MiniStreak> = emptyList(), streakLogs: List<StreakLog> = emptyList(),
+    ): List<Item> {
         val out = mutableListOf<Item>()
         val today = now.atZone(zone).toLocalDate()
         fun time(s: String?) = s?.let { runCatching { LocalTime.parse(it.take(8)) }.getOrNull() }
@@ -70,9 +76,26 @@ object Reminders {
             val at = n.reminderAt?.let { runCatching { Instant.parse(it) }.getOrNull() } ?: continue
             out += Item(at.toEpochMilli(), n.title.ifBlank { n.body.take(60).ifBlank { "Note" } }, "Note reminder", "notes", "n:${n.id}:${at.toEpochMilli()}")
         }
+        // Streaks: they never say what you're quitting, since a notification can show on the lock screen.
+        for (st in streaks) {
+            if (st.deleted || st.archived) continue
+            time(st.reminderTime)?.let { tm ->
+                for (i in 0..14) {
+                    val d = today.plusDays(i.toLong())
+                    if (i == 0 && StreakMath.checkedIn(st, streakLogs, d, zone)) continue
+                    out += Item(d.atTime(tm).atZone(zone).toInstant().toEpochMilli(), "Streaks", "Time for your daily check-in", "streaks", "s:${st.id}:$d")
+                }
+            }
+            val began = StreakMath.currentStart(st, streakLogs)
+            for (m in StreakMath.milestones + listOf(730, 1095)) {
+                val at = began.plusSeconds(m * 86400L)
+                out += Item(at.toEpochMilli(), "Streaks", "A new milestone: ${if (m >= 365) StreakMath.plural(m / 365L, "year") else StreakMath.plural(m.toLong(), "day")} 🎉",
+                    "streaks", "m:${st.id}:$m:${began.toEpochMilli()}")
+            }
+        }
         val from = now.toEpochMilli()
         val until = from + 15L * 24 * 3600 * 1000
-        return out.filter { it.at in (from + 1)..until }.sortedBy { it.at }.take(60)
+        return out.filter { it.at in (from + 1)..until }.sortedBy { it.at }.take(100)
     }
 
     /** Keep the reminders in step with tasks, events and notes while you're signed in. */
@@ -80,12 +103,15 @@ object Reminders {
     fun watch(c: Context) {
         val app = c.applicationContext
         com.porch.app.data.MiniTable.scope.launch {
-            combine(MiniApps.tasks.rows, MiniApps.events.rows, MiniApps.notes.rows) { t, e, n -> Triple(t, e, n) }
+            combine(MiniApps.tasks.rows, MiniApps.events.rows, MiniApps.notes.rows, MiniApps.streaks.rows, MiniApps.streakLogs.rows) { t, e, n, s, l -> listOf(t, e, n, s, l) }
                 .debounce(800)
-                .collect { (t, e, n) ->
+                .collect { all ->
                     // nothing loaded yet (the app is just starting, maybe for this very alarm): keep what's saved
                     if (MiniApps.tasks.openFor == null || MiniApps.events.openFor == null || MiniApps.notes.openFor == null) return@collect
-                    save(app, upcoming(t, e, n))
+                    @Suppress("UNCHECKED_CAST")
+                    save(app, upcoming(all[0] as List<MiniTask>, all[1] as List<MiniEvent>, all[2] as List<MiniNote>,
+                        streaks = if (MiniApps.streaks.openFor == null) emptyList() else all[3] as List<MiniStreak>,
+                        streakLogs = all[4] as List<StreakLog>))
                 }
         }
     }
@@ -115,7 +141,7 @@ object Reminders {
         val (due, later) = load(c).partition { it.at <= now + 30_000 }
         if (due.isNotEmpty()) {
             if (Build.VERSION.SDK_INT >= 26) c.getSystemService(NotificationManager::class.java)?.createNotificationChannel(
-                NotificationChannel(CHANNEL, "Reminders", NotificationManager.IMPORTANCE_HIGH).apply { description = "Tasks, calendar events and notes" })
+                NotificationChannel(CHANNEL, "Reminders", NotificationManager.IMPORTANCE_HIGH).apply { description = "Tasks, calendar events, notes and streaks" })
             due.filter { now - it.at < 6 * 3600 * 1000 }.forEach { item ->     // not ones many hours late (phone was off)
                 val open = PendingIntent.getActivity(c, item.key.hashCode(),
                     Intent(Intent.ACTION_VIEW, Notifier.deepLink("apps/${item.app}"), c, com.porch.app.MainActivity::class.java), PendingIntent.FLAG_IMMUTABLE)
