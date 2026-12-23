@@ -306,7 +306,8 @@ fun MainScreen() {
                 LaunchedEffect(online) {
                     if (online) showOffline = false else { kotlinx.coroutines.delay(2000); showOffline = true }
                 }
-                if (showOffline) {
+                val slow by com.porch.app.data.ServerPace.slow.collectAsState()
+                if (showOffline || (slow && online)) {
                     val density = androidx.compose.ui.platform.LocalDensity.current
                     val top = androidx.compose.foundation.layout.WindowInsets.statusBars.getTop(density) + with(density) { 68.dp.roundToPx() }
                     androidx.compose.ui.window.Popup(
@@ -320,9 +321,9 @@ fun MainScreen() {
                             shadowElevation = 4.dp,
                         ) {
                             Row(Modifier.padding(horizontal = 14.dp, vertical = 8.dp), verticalAlignment = Alignment.CenterVertically) {
-                                Icon(PorchIcons.CloudOff, null, Modifier.size(16.dp), tint = MaterialTheme.colorScheme.inverseOnSurface)
+                                Icon(if (showOffline) PorchIcons.CloudOff else PorchIcons.Clock, null, Modifier.size(16.dp), tint = MaterialTheme.colorScheme.inverseOnSurface)
                                 Spacer(Modifier.width(8.dp))
-                                Text("No internet · messages you send will wait", style = MaterialTheme.typography.labelMedium,
+                                Text(if (showOffline) "No internet · messages you send will wait" else "Porch is slow right now · it will catch up", style = MaterialTheme.typography.labelMedium,
                                     color = MaterialTheme.colorScheme.inverseOnSurface)
                             }
                         }

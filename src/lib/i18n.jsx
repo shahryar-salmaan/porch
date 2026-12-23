@@ -1011,6 +1011,7 @@ const en = {
   ok: 'OK',
   comments: 'Comments', like: 'Like',
   crashHelp: 'Please reload the page. If it keeps happening, tell the Porch team what you were doing.',
+  err_busy: 'Porch is very busy right now. Please try again in a minute.',
   err_network: "Can't reach Porch. Check your internet connection and try again.",
   err_email_unconfirmed: 'Please confirm your email first. Check your inbox for the link.',
   err_already_registered: 'There is already an account with this email. Try signing in, or reset your password.',
