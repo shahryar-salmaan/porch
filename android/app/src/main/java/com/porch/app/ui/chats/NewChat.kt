@@ -86,7 +86,7 @@ internal class PeopleFound(val people: List<PickedPerson>?, val searching: Boole
 
 /** Your friends at once (matched on the phone as you type), then everyone else who matches. */
 @Composable
-internal fun rememberPeople(typed: String, exclude: Set<String> = emptySet(), friendsOnly: Boolean = false): PeopleFound {
+internal fun rememberPeople(typed: String, exclude: Set<String> = emptySet(), friendsOnly: Boolean = false, withMe: Boolean = false): PeopleFound {
     val rows by rememberFriendRows()
     var others by remember { mutableStateOf<Pair<String, List<PickedPerson>>?>(null) }   // what was searched, who was found
     var failed by remember { mutableStateOf<String?>(null) }
@@ -102,13 +102,16 @@ internal fun rememberPeople(typed: String, exclude: Set<String> = emptySet(), fr
     val me = AppState.me?.id
     val friends = rows?.filter { it.relation == "friends" }?.map { it.picked() }
     val everyone = if (q.isEmpty()) friends else (friendsMatching(friends.orEmpty(), q) + others?.takeIf { it.first == q }?.second.orEmpty()).distinctBy { it.id }
-    return PeopleFound(everyone?.filter { it.id !in exclude && it.id != me }, q.isNotEmpty() && !friendsOnly && others?.first != q && failed == null, failed)
+    // yourself on top, where that makes sense
+    val self = AppState.me?.active?.takeIf { withMe }?.let { PickedPerson(it.id, it.displayName, it.avatarUrl, it.username, it.verified) }
+    val you = if (self == null) emptyList() else friendsMatching(listOf(self), q)
+    return PeopleFound(everyone?.filter { it.id !in exclude && it.id != me }?.let { you + it }, q.isNotEmpty() && !friendsOnly && others?.first != q && failed == null, failed)
 }
 
 /** The list under a search box: friends or results, or grey rows while there is nothing to show yet. */
 internal fun LazyListScope.peopleRows(found: PeopleFound, typed: String, trailing: (@Composable (PickedPerson) -> Unit)? = null, isOn: (PickedPerson) -> Boolean = { false }, onClick: (PickedPerson) -> Unit) {
     val people = found.people
-    if (typed.isBlank() && !people.isNullOrEmpty()) item(key = "heading") { SheetHeading("Your friends") }
+    if (typed.isBlank() && !people.isNullOrEmpty()) item(key = "heading") { SheetHeading(if (people.any { it.id == AppState.me?.id }) "You and your friends" else "Your friends") }
     when {
         people == null || (people.isEmpty() && found.searching) -> items(6) { PersonSkeleton() }
         people.isEmpty() -> item { SheetNote(found.failed ?: if (typed.isBlank()) "No friends to show yet. Search for someone by name or @username." else "No one found.") }
@@ -121,11 +124,11 @@ internal fun LazyListScope.peopleRows(found: PeopleFound, typed: String, trailin
 
 /** Search for people (friends first) and pick one or several. */
 @Composable
-fun PeoplePicker(title: String, multi: Boolean, exclude: Set<String> = emptySet(), friendsOnly: Boolean = false, onDismiss: () -> Unit, onPicked: (List<PickedPerson>) -> Unit) {
+fun PeoplePicker(title: String, multi: Boolean, exclude: Set<String> = emptySet(), friendsOnly: Boolean = false, withMe: Boolean = false, onDismiss: () -> Unit, onPicked: (List<PickedPerson>) -> Unit) {
     var q by remember { mutableStateOf("") }
     val chosen = remember { mutableStateListOf<PickedPerson>() }
     PorchSheet(title, scroll = false, onDismiss = onDismiss) { close ->
-        PickerBody(q, { q = it.take(40) }, rememberPeople(q, exclude, friendsOnly), chosen, multi,
+        PickerBody(q, { q = it.take(40) }, rememberPeople(q, exclude, friendsOnly, withMe), chosen, multi,
             onTap = { p -> if (!multi) close { onPicked(listOf(p)) } else if (!chosen.removeAll { it.id == p.id }) { chosen.add(p); q = "" } },
             onNext = { close { onPicked(chosen.toList()) } })
     }

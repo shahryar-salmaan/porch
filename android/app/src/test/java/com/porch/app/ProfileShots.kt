@@ -63,6 +63,18 @@ class ProfileShots {
 
     @Test fun screen() { fakeApp(); shot("profile-edit-screen", true) { com.porch.app.ui.profile.EditProfileScreen({}) } }
 
+    /** Edit profile opens with what the profile page already loaded: complete at once, nothing pushed down. */
+    @Test fun aboutOpensWithWhatWasSeen() {
+        val d = com.porch.app.data.ProfileDetails("p9", currentCity = "Dhaka", hobbies = listOf("Tea"))
+        val key = "${com.porch.app.data.AppState.me?.id}/about/p9"
+        com.porch.app.ui.components.LastSeen.put(key, d)
+        val f = AboutForm("p9")
+        assertEquals(listOf(true, false), listOf(f.loaded, f.changed))
+        assertEquals("Lives in Dhaka", f.summary(AboutPart.Places))
+        com.porch.app.ui.components.LastSeen.put(key, null)
+        assertEquals(false, AboutForm("p9").loaded)
+    }
+
     @Test fun parts() = shot("profile-parts", true) {
         Column { listOf(AboutPart.Birthday, AboutPart.Hobbies, AboutPart.Links).forEach { part -> SheetBody(part.title, null, scroll = false) {
             Column(Modifier.padding(horizontal = 24.dp), verticalArrangement = Arrangement.spacedBy(12.dp)) { AboutFields(part, form()); AudienceLine(part, form()) }
