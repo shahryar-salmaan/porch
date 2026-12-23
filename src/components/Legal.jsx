@@ -6,7 +6,7 @@ function RecoveryText({ name }) { const t = useT(); return <li>{t(name)}</li>; }
 // Terms of Service and Privacy Policy. Plain words on purpose.
 // When you change either one in a way that matters, bump TERMS_VERSION (src/config.js) and
 // the date: new accounts record which version they agreed to.
-const UPDATED = '22 December 2026';
+const UPDATED = '23 December 2026';
 
 function Page({ title, signedIn, children }) {
   const t = useT();
@@ -75,6 +75,8 @@ export function Terms({ signedIn }) {
         security code, and is permanently recorded in an internal audit log. Passwords are never visible to anyone, including {app}. It is never done out of curiosity or for advertising, and doing so without a valid reason is
         itself a breach of these terms.
       </p>
+      <p>The owner of {app} may look at accounts and make changes to them, such as correcting a profile or removing content, for support, safety and maintenance. This is recorded in the admin log. The owner never signs in as you or writes in your name.</p>
+      <p>In the read-only support view, the owner can see a profile's posts, chats and notifications without changing anything. It needs a written reason and a recent security code, and opening it, each chat read and leaving it are logged.</p>
       <p>We may share information with the police or courts when Bangladeshi law requires it, or to protect someone from serious harm.</p>
 
       <h2>5. Verification, badges and pages</h2>
@@ -154,6 +156,7 @@ export function Privacy({ signedIn }) {
         <li>Posts go to the audience you pick (everyone, friends, a custom list or a group). A private profile shows its posts only to friends and approved followers.</li>
         <li>Chats are seen only by the people in them. See "Messages and investigations" in the Terms for the rare cases the owner may look, which are always logged with a reason. The owner can also see how many messages the most active accounts send, but not to whom or what they say.</li>
         <li>Moderators see content that has been reported to them.</li>
+        <li>The owner can open a reason-logged, read-only support view of your profile, posts, chats and notifications. This does not mark your messages read or change your account.</li>
       </ul>
 
       <h2>Where it is kept</h2>

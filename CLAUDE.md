@@ -26,6 +26,7 @@ in plain words and keep setup steps simple.
   owner's investigation tool (migration 013): owner role only, a written reason every time, logged with
   `audit(...)`, disclosed in the Terms (`src/components/Legal.jsx`). Never widen it to other roles.
   Migration 096 adds removing a message or reaction and seeing photos/voice messages, under the same rules. Never add editing the words of private messages or signing in as someone else.
+  "See as them" (migration 100, website) is a read-only preview through `owner_view_as_*`, under the same rules: it never changes `me()`, marks anything read or writes as the person. Don't add posting to it.
 - Porch coins (migration 097) are points, not money: no buying, selling or cashing out. They move only through `send_coins` / `owner_give_coins` / `gift_post` (098, coins on a post: total public, givers shown only to the author);
   every change is a row in `coin_ledger`, which is never edited.
 - Staff roles (owner/admin/moderator/support) live in `staff_roles`; check powers with

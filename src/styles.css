@@ -474,7 +474,7 @@ label.check input { width: auto; margin-top: 3px; }
 a.mention { color: var(--accent); font-weight: 600; text-decoration: none; }
 a.mention:hover { text-decoration: underline; }
 
-/* ==========================================================
+/* ===================================================
    2026 redesign: clean black-and-white, in the spirit of
    modern social apps. Colours, type and spacing live here;
    the rules above keep the layout.
@@ -815,7 +815,7 @@ select.audience { appearance: none; -webkit-appearance: none; font: inherit; fon
 .badge-row { gap: 10px; padding: 6px 0; border-bottom: 1px solid var(--line); }
 .icon-pick { gap: 6px; margin-top: 6px; }
 
-/* ==========================================================
+/* ===================================================
    2026, part 2: the same look as the Android app.
    ========================================================== */
 .avatar.initials { color: #fff; font-weight: 600; letter-spacing: 0; }
@@ -1783,6 +1783,33 @@ button.story-thumb { cursor: pointer; font: inherit; font-weight: 700; font-size
 .coin-pick { width: 100%; border: 0; background: none; color: inherit; font: inherit; text-align: left; cursor: pointer; }
 .gift-sheet form .btn.primary, form.gift-sheet .btn.primary { margin-top: 12px; }
 
+
+
+/* Admin support view: visible, persistent read-only identity banner. */
+.owner-view { min-height: 65vh; }
+.owner-view-bar { position: sticky; top: 56px; z-index: 9; display: flex; align-items: center; gap: 10px; padding: 10px 16px; border: 1px solid var(--line); border-radius: 12px; background: var(--card); box-shadow: 0 4px 18px #00000014; }
+.owner-view-bar .btn { margin-left: auto; flex: none; }
+.owner-view-bar > strong { min-width: 0; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+.owner-view-pill { flex: none; }
+.owner-view-body > .btn { justify-self: start; }
+.owner-view-indicator { width: 10px; height: 10px; background: #168a76; border-radius: 50%; flex: none; }
+.owner-view-pill { border: 1px solid #168a76; color: #168a76; border-radius: 99px; padding: 2px 9px; font-size: 12px; font-weight: 700; }
+.owner-view-body { max-width: 760px; margin: 18px auto; display: grid; gap: 12px; }
+.owner-view-identity { display: flex; gap: 12px; align-items: center; }
+.owner-view-identity p { margin: 2px 0; }
+.owner-view-tabs { display: flex; flex-wrap: wrap; gap: 6px; padding: 4px 0; }
+.owner-view-tabs button { background: transparent; color: var(--ink); border: 1px solid var(--line); border-radius: 12px; padding: 9px 14px; font: inherit; cursor: pointer; }
+.owner-view-tabs button.on { background: var(--ink); color: var(--card); }
+.owner-view-item { padding: 14px 16px; margin: 0; }
+.owner-view-item p { margin: 5px 0; overflow-wrap: anywhere; white-space: pre-wrap; }
+.owner-view-post-body { line-height: 1.5; }
+.owner-view-post-image { max-width: 100%; max-height: 440px; object-fit: contain; border-radius: 12px; }
+.owner-view-chat { width: 100%; text-align: left; display: grid; gap: 5px; cursor: pointer; color: var(--ink); font: inherit; }
+@media (max-width: 540px) {
+  .owner-view-bar { border-radius: 0; margin: 0 -12px; }
+  .owner-view-tabs button { flex: 1; padding: 9px 8px; }
+}
+
 /* a post's other reactions: they keep their size, and drop to a hidden second line when there's no room */
 .post-actions > * { flex: none; }
 .post-actions > .reaction-room { flex: 1 1 0; min-width: 0; height: 30px; overflow: hidden; display: flex; flex-wrap: wrap; justify-content: flex-end; }
@@ -1796,3 +1823,4 @@ button.story-thumb { cursor: pointer; font: inherit; font-weight: 700; font-size
 }
 .badge-list .badge-manage { margin: 0; }
 @media (max-width: 380px) { .post-actions { gap: 5px; } }
+
