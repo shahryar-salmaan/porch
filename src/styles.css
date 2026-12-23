@@ -237,6 +237,12 @@ blockquote { margin: 8px 0; padding: 8px 12px; border-left: 3px solid var(--acce
 .notification { display: flex; align-items: center; gap: 10px; padding: 10px 6px; border-top: 1px solid var(--line); border-radius: 8px; }
 .notification.unread { background: var(--accent-soft); }
 .back-link { display: inline-block; margin: 4px 4px 10px; color: var(--accent); font-weight: 600; }
+/* A button without its own colour uses the page's, not the browser's black (unreadable on dark). */
+:where(button) { color: inherit; }
+input[type='checkbox'].switch { appearance: none; -webkit-appearance: none; width: 46px; height: 28px; margin: 0; padding: 0; border: 0; border-radius: 999px; background: var(--line); cursor: pointer; position: relative; transition: background .18s; }
+input[type='checkbox'].switch::after { content: ''; position: absolute; top: 3px; left: 3px; width: 22px; height: 22px; border-radius: 50%; background: #fff; box-shadow: 0 1px 3px rgba(0,0,0,.3); transition: transform .18s; }
+input[type='checkbox'].switch:checked { background: #2e9e5b; } input[type='checkbox'].switch:checked::after { transform: translateX(18px); }
+input[type='checkbox'].switch:disabled { opacity: .6; } input[type='checkbox'].switch:focus-visible { outline: 2px solid var(--ink); outline-offset: 2px; }
 label.toggle { display: flex; gap: 10px; align-items: center; font-weight: 400; margin-top: 14px; }
 input[type='checkbox'] { width: 18px; height: 18px; flex: none; }
 .me-link.plain { background: none; border: 0; padding: 0; cursor: pointer; }
@@ -1656,14 +1662,32 @@ button.story-thumb { cursor: pointer; font: inherit; font-weight: 700; font-size
 
 /* Porch sticker packs in the message box */
 .sticker-panel { border-top: 1px solid var(--line); background: var(--card); padding: 8px 10px; }
-.sticker-tabs { display: flex; gap: 6px; margin-bottom: 8px; }
-.sticker-tabs button { display: inline-flex; align-items: center; gap: 6px; border: 1px solid var(--line); border-radius: 999px; background: none; color: inherit; font: inherit; font-size: 14px; padding: 3px 12px 3px 4px; cursor: pointer; }
-.sticker-tabs button.on { background: var(--bg); border-color: var(--accent); }
-.sticker-tabs img { width: 26px; height: 26px; }
-.sticker-grid { display: grid; grid-template-columns: repeat(auto-fill, minmax(84px, 1fr)); gap: 6px; max-height: 260px; overflow-y: auto; }
-.sticker-grid button { border: 0; background: none; padding: 4px; border-radius: 12px; cursor: pointer; }
+.sticker-top { display: flex; align-items: center; gap: 8px; margin-bottom: 8px; }
+.sticker-tabs { display: flex; gap: 2px; flex: 1; overflow-x: auto; scrollbar-width: none; }
+.sticker-tabs button { flex: none; display: grid; place-items: center; width: 42px; height: 42px; border: 0; border-radius: 12px; background: none; color: var(--muted); cursor: pointer; }
+.sticker-tabs button.on { background: var(--bg); color: var(--accent); }
+.sticker-tabs img { width: 34px; height: 34px; }
+.sticker-search { flex: 0 1 220px; min-width: 110px; border-radius: 999px; padding: 8px 14px; margin: 0; }
+.sticker-grid { display: grid; grid-template-columns: repeat(auto-fill, minmax(88px, 1fr)); gap: 6px; max-height: min(300px, 40vh); overflow-y: auto; }
+.sticker-grid button { position: relative; border: 0; background: none; padding: 4px; border-radius: 14px; cursor: pointer; touch-action: manipulation; user-select: none; -webkit-user-select: none; -webkit-touch-callout: none; transition: transform .12s; }
 .sticker-grid button:hover { background: var(--bg); }
-.sticker-grid img { width: 100%; aspect-ratio: 1; display: block; }
+.sticker-grid button:active { transform: scale(.92); }
+.sticker-grid img { width: 100%; aspect-ratio: 1; display: block; object-fit: contain; }
+.sticker-star { position: absolute; right: 4px; top: 4px; display: grid; color: #F5A524; }
+.sticker-add { aspect-ratio: 1; display: grid; place-content: center; justify-items: center; gap: 4px; margin: 4px; border: 1.5px dashed var(--line); border-radius: 14px; color: var(--muted); font-size: 12px; text-align: center; cursor: pointer; }
+.sticker-skel { aspect-ratio: 1; border-radius: 14px; }
+.sticker-empty { margin: 16px 8px; text-align: center; }
+.sticker-hint { margin: 6px 4px 0; text-align: center; }
+.sticker-preview { width: min(100%, 300px); display: grid; justify-items: center; }
+.sticker-preview img { width: 190px; height: 190px; object-fit: contain; margin-bottom: 6px; animation: sticker-pop .22s ease-out; }
+@media (max-width: 560px) {
+  .sticker-top { flex-direction: column-reverse; align-items: stretch; gap: 6px; }
+  .sticker-tabs { flex: none; justify-content: space-around; }
+  .sticker-search { flex: none; }
+  .sticker-grid { grid-template-columns: repeat(4, 1fr); }
+}
+@keyframes sticker-pop { from { transform: scale(.7); opacity: 0; } }
+@media (prefers-reduced-motion: reduce) { .sticker-preview img { animation: none; } .sticker-grid button { transition: none; } }
 
 /* grouped notification: two overlapping photos */
 .note-pic-pair { position: relative; width: 52px; height: 52px; }
@@ -1699,14 +1723,10 @@ button.story-thumb { cursor: pointer; font: inherit; font-weight: 700; font-size
 
 .badge-sheet { max-width: 460px; max-height: 85vh; overflow-y: auto; }
 .badge-sheet h4 { margin: 14px 0 6px; }
-.badge-card { display: flex; align-items: center; gap: 12px; padding: 10px 12px; margin: 6px 0; border-radius: 16px; background: var(--soft); cursor: pointer; }
-.badge-card.locked { cursor: default; opacity: 0.7; }
-.medal { position: relative; display: inline-grid; place-items: center; flex: none; vertical-align: -3px; }
-.medal > * { grid-area: 1 / 1; }
-.medal.solid .icon { fill: currentColor; }
-.medal.locked { color: var(--muted); }
-.badge-chip .medal { margin-left: -4px; }
-.badge-manage { cursor: pointer; border-style: dashed; }
+.badge-card { display: flex; align-items: center; gap: 12px; padding: 10px 12px; margin: 6px 0; border-radius: 16px; background: var(--soft); font-size: 16px; font-weight: 400; cursor: pointer; }
+.badge-orb { width: 44px; height: 44px; border-radius: 50%; display: grid; place-items: center; flex: none; background: var(--line); color: var(--muted); }
+.badge-orb.on { color: var(--ink); }
+.badge-manage { cursor: pointer; border: 1px solid var(--line); background: none; color: var(--ink); font-family: inherit; }
 
 /* Saved posts: collections */
 .saved-collections { flex-wrap: wrap; margin-bottom: 0; }

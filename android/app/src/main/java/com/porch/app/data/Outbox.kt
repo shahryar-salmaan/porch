@@ -49,6 +49,7 @@ data class Pending(
     val waiting: Boolean = false,  // no internet: will go when it's back
     val additionalPhotoPaths: List<String> = emptyList(),
     val uploadedPhotos: Map<String, String> = emptyMap(),
+    val sticker: String? = null,   // one of Porch's stickers by name, or a sticker's address
 ) {
     val photoPaths: List<String> get() = listOfNotNull(photoPath) + additionalPhotoPaths
 }
@@ -215,6 +216,8 @@ object Outbox {
 
     private suspend fun send(p: Pending): Message = when {
         p.voicePath != null -> Repo.sendVoice(p.chatId, p.profileId, File(p.voicePath).readBytes(), p.voiceMs, p.replyTo, p.clientId)
+        p.sticker != null -> Repo.sendMessage(p.chatId, p.profileId, "", p.replyTo,
+            listOf(com.porch.app.ui.chats.Stickers.sendUrl(ctx, p.profileId, p.sticker)), p.clientId)
         else -> {
             val urls = p.photoPaths.map { path ->
                 p.uploadedPhotos[path] ?: Repo.uploadPhoto(
