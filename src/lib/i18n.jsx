@@ -431,6 +431,8 @@ const en = {
   replySent: 'Reply sent in chat.',
   next: 'Next',
   follow: 'Follow',
+  followBack: 'Follow back',
+  followedBack: 'You followed {name} back',
   nowFollowing: 'You follow {name} now',
   newPostsPill: 'New posts',
   postedInGroup: 'Posted in {name}',

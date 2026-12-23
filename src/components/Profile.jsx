@@ -1,3 +1,4 @@
+import { followersAmong } from '../lib/feedExtras.js';
 import HighlightsRow from './Highlights.jsx';
 import { PhotoCrop } from './PhotoCrop.jsx';
 import { useCallback, useEffect, useState } from 'react';
@@ -112,6 +113,7 @@ export default function Profile({ username }) {
   const [editing, setEditing] = useState(false);
   const [counts, setCounts] = useState(seen?.counts || { followers: 0, following: 0 });
   const [following, setFollowing] = useState(seen?.following || false);
+  const [followsMe, setFollowsMe] = useState(seen?.followsMe || false);
   const [messageAccess, setMessageAccess] = useState(null);
   const [canSee, setCanSee] = useState(seen ? seen.canSee : true); // false: a private profile you aren't allowed into
   const [people, setPeople] = useState(null); // 'friends' | 'followers' | 'following' sheet, or null
@@ -124,13 +126,14 @@ export default function Profile({ username }) {
     setProfile(data || null);
     if (!data) { profileMemory.delete(key); return; }
     // everything else about them at the same time (not one question after another)
-    const [bs, { data: b }, { data: c }, { data: f }, { data: see, error: seeError }, { data: reach, error: reachError }] = await Promise.all([
+    const [bs, { data: b }, { data: c }, { data: f }, { data: see, error: seeError }, { data: reach, error: reachError }, back] = await Promise.all([
       fetchBadges([data.id]).catch(() => ({})),
       supabase.from('blocks').select('blocked').eq('blocker', me.id).eq('blocked', data.id),
       supabase.rpc('follow_counts', { p: data.id }),
       supabase.from('follows').select('id').match({ follower: me.id, followee: data.id }),
       supabase.rpc('can_see_private', { p_viewer: me.id, p_owner: data.id }),
       supabase.rpc('can_reach', { a: me.id, b: data.id }),
+      data.id === me.id ? new Set() : followersAmong(me.id, [data.id]),
     ]);
     const next = {
       profile: data,
@@ -140,9 +143,10 @@ export default function Profile({ username }) {
       // c.requested: our follow is still a request (needs database update 012)
       following: (f || []).length > 0 && !c?.requested,
       canSee: seeError ? true : see !== false,
+      followsMe: back.has(data.id),
     };
     setBadges(next.badges); setBlocked(next.blocked); if (c) setCounts(c);
-    setFollowing(next.following); setCanSee(next.canSee);
+    setFollowing(next.following); setFollowsMe(next.followsMe); setCanSee(next.canSee);
     setMessageAccess({ key, allowed: !reachError && reach === true });
     profileMemory.set(key, next);
     if (profileMemory.size > 40) profileMemory.delete(profileMemory.keys().next().value);
@@ -284,7 +288,7 @@ export default function Profile({ username }) {
             {isMe && <a className="btn compact" href="#/coins" aria-label={t('coinsWord')} title={t('coinsWord')}><Icon name="coins" size={18} /> <span>{t('coinsWord')}</span></a>}
             {!isMe && !mineOther && !blocked && (
               <button className={`btn ${following || counts.requested ? '' : 'primary'}`} onClick={toggleFollow}>
-                {counts.requested ? t('requestedBtn') : following ? t('followingBtn') : t('follow')}
+                {counts.requested ? t('requestedBtn') : following ? t('followingBtn') : t(followsMe ? 'followBack' : 'follow')}
               </button>
             )}
             {!isMe && !mineOther && !blocked && messageAccess?.key === `${me.id}/${username.toLowerCase()}` && messageAccess.allowed && (

@@ -174,7 +174,10 @@ class ScreenshotTest {
         com.porch.app.ui.theme.PorchTheme(theme = "light") {
             androidx.compose.foundation.layout.Box(Modifier.fillMaxSize().background(androidx.compose.ui.graphics.Color(0xFF3D5A80))) {
                 FloatingChatFrame(androidx.compose.animation.core.MutableTransitionState(true), {}) {
-                    androidx.compose.material3.Text("Chat goes here", Modifier.padding(24.dp))
+                    Column {
+                        com.porch.app.ui.components.PorchTopBar(title = { com.porch.app.ui.components.BarTitle("Porch Staffs") }, navigationIcon = { com.porch.app.ui.components.BackButton({}) })
+                        androidx.compose.material3.Text("Chat goes here", Modifier.padding(24.dp))
+                    }
                 }
             }
         }
@@ -217,6 +220,13 @@ class ScreenshotTest {
     @Test fun setSecurity() = page("security")
     @Test fun setDeveloper() = page("developer")
     @Test fun setAbout() = page("about", true)
+
+    @Test fun followBack() = shot("follow-back", true) {
+        Column(Modifier.fillMaxWidth().background(androidx.compose.material3.MaterialTheme.colorScheme.background)) {
+            com.porch.app.ui.people.NotificationItem(com.porch.app.data.NotificationRow(1, "follow", true, ago(9), actor = people[0]), Modifier, {}, {}, {}, onFollowBack = {})
+            PostCard(Fake.posts.first(), {}, {}, {}, canFollow = true, followsMe = true)
+        }
+    }
 
     @Test fun coinNews() = listOf(false, true).forEach { dark -> shot("coin-news", dark) {
         fun row(id: Long, title: String, body: String, by: com.porch.app.data.MiniProfile?, read: Boolean = true) =

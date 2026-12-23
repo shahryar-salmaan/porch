@@ -209,6 +209,18 @@ fun NotificationsScreen(
     var filter by rememberSaveable { mutableStateOf(NotificationFilter.All) }
     var allRequests by rememberSaveable { mutableStateOf(false) }
     var picked by remember { mutableStateOf<List<NotificationRow>?>(null) }
+    // People who started following you and whom you can follow back.
+    var back by remember(profileId) { mutableStateOf<Set<String>>(emptySet()) }
+    val newFollowers = rows.orEmpty().filter { it.kind == "follow" }.mapNotNull { it.actor?.id }.toSet()
+    LaunchedEffect(profileId, newFollowers) { runCatching { Repo.followersAmong(profileId, Repo.followSuggestions(profileId, newFollowers)) }.onSuccess { back = it } }
+    fun followBack(who: com.porch.app.data.MiniProfile) {
+        back = back - who.id
+        scope.launch {
+            attempt { Repo.setFollowing(profileId, who.id, true) }
+                .onSuccess { AppState.toast("You followed ${who.displayName} back") }
+                .onFailure { back = back + who.id; AppState.toast(Errors.message(it)) }
+        }
+    }
 
     /** Takes these off the list at once; they come back if the server says no. */
     fun remove(ids: Set<Long>, work: suspend () -> Unit) {
@@ -307,6 +319,7 @@ fun NotificationsScreen(
                                         }
                                     },
                                     onLongClick = { picked = group },
+                                    onFollowBack = n.actor?.takeIf { n.kind == "follow" && it.id in back && group.all { g -> g.actor?.id == it.id } }?.let { who -> { followBack(who) } },
                                     onOpenActor = { n.actor?.let { onOpenProfile(it.username) } },
                                     onTag = { keep ->
                                         scope.launch {
@@ -376,7 +389,7 @@ private fun NotificationMenu(n: NotificationRow, onDismiss: () -> Unit, onProfil
 @OptIn(androidx.compose.foundation.ExperimentalFoundationApi::class)
 @Composable
 fun NotificationItem(n: NotificationRow, modifier: Modifier, onClick: () -> Unit, onOpenActor: () -> Unit, onTag: (Boolean) -> Unit,
-    onLongClick: () -> Unit = {}, others: List<NotificationRow> = emptyList()) {
+    onLongClick: () -> Unit = {}, others: List<NotificationRow> = emptyList(), onFollowBack: (() -> Unit)? = null) {
     if (n.kind == "broadcast" && n.broadcast != null) return BroadcastItem(n, n.broadcast, modifier)
     n.notice?.coins()?.let { if (n.kind == "notice") return CoinItem(n, it, modifier, onClick, onOpenActor, onLongClick) }
     if (n.kind == "notice" && n.notice != null) return BroadcastItem(n, n.notice, modifier)
@@ -442,6 +455,7 @@ fun NotificationItem(n: NotificationRow, modifier: Modifier, onClick: () -> Unit
                     com.porch.app.ui.components.ProfileButton("Remove tag", { onTag(false) })
                 }
             }
+            if (onFollowBack != null) com.porch.app.ui.components.ProfileButton("Follow back", onFollowBack, Modifier.padding(top = Space.sm), primary = true)
             // Someone named you as their partner: confirm it (shows on both profiles) or not.
             if (n.kind == "relationship" && n.actor != null) PartnerAsk(n.actor.id)
         }

@@ -211,6 +211,7 @@ class PostListModel(
     private val savedPosts = kotlinx.serialization.builtins.ListSerializer(FeedPost.serializer())
     val groups = mutableStateMapOf<String, Community>()
     val canFollow = mutableStateMapOf<String, Boolean>()
+    val followsMe = mutableStateMapOf<String, Boolean>()   // offered as "Follow back"
 
     private fun loadExtras(page: List<FeedPost>) {
         val me = AppState.me?.id ?: return
@@ -221,7 +222,10 @@ class PostListModel(
             }
             if (suggestFollows) {
                 val ids = page.filter { !it.authorIsBot }.map { it.authorId }.toSet()
-                runCatching { Repo.followSuggestions(me, ids) }.onSuccess { ok -> ids.forEach { canFollow[it] = it in ok } }
+                runCatching { Repo.followSuggestions(me, ids) }.onSuccess { ok ->
+                    val back = runCatching { Repo.followersAmong(me, ok) }.getOrDefault(emptySet())
+                    ids.forEach { followsMe[it] = it in back; canFollow[it] = it in ok }
+                }
             }
         }
     }
@@ -402,6 +406,7 @@ fun PostList(
                     onChanged = { updated -> model.replace(p.id, updated?.takeIf { !savedOnly || (it.bookmarkId != null && (collection == null || it.collection == collection)) }) },
                     group = p.communityId?.let { model.groups[it] },
                     canFollow = model.canFollow[p.authorId] == true,
+                    followsMe = model.followsMe[p.authorId] == true,
                     canModerate = canModerate,
                     pinned = p.id == pin?.id && p.repostedBy == null,
                     onPin = if (model.profileId == p.authorId && p.repostedBy == null) ({ model.togglePin(p) }) else null,

@@ -1170,6 +1170,22 @@ object Repo {
         db.from("follows").select(Columns.raw("id")) { filter { eq("follower", me); eq("followee", other) } }
             .decodeList<JsonObject>().isNotEmpty()
 
+    /** Which of these people follow [me] (a request still waiting doesn't count): their button says "Follow back". */
+    suspend fun followersAmong(me: String, ids: Collection<String>): Set<String> {
+        if (ids.isEmpty()) return emptySet()
+        return db.from("follows").select(Columns.raw("follower")) {
+            filter { eq("followee", me); eq("status", "accepted"); isIn("follower", ids.toList()) }
+        }.decodeList<JsonObject>().mapNotNull { it["follower"]?.jsonPrimitive?.contentOrNull }.toSet()
+    }
+
+    /** Everyone [me] follows or has asked to follow (newest 1000). */
+    suspend fun followedIds(me: String): Set<String> =
+        db.from("follows").select(Columns.raw("followee")) {
+            filter { eq("follower", me) }
+            order("created_at", Order.DESCENDING)
+            limit(1000)
+        }.decodeList<JsonObject>().mapNotNull { it["followee"]?.jsonPrimitive?.contentOrNull }.toSet()
+
     suspend fun setFollowing(me: String, other: String, follow: Boolean) {
         if (follow) {
             try {

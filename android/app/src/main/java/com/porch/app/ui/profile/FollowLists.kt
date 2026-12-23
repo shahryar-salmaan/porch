@@ -80,6 +80,9 @@ fun FollowListSheet(
     val failed = remember { mutableStateMapOf<PeopleTab, Boolean>() }
     var query by remember { mutableStateOf("") }
     var confirm by remember { mutableStateOf<Profile?>(null) }
+    var followed by remember { mutableStateOf<Set<String>?>(null) }   // whom you follow; null until known
+    var busy by remember { mutableStateOf<String?>(null) }
+    LaunchedEffect(mine) { if (mine) runCatching { Repo.followedIds(profile.id) }.onSuccess { followed = it } }
     val scope = rememberCoroutineScope()
     fun hidden(t: PeopleTab): Boolean {
         if (owned) return false
@@ -160,7 +163,22 @@ fun FollowListSheet(
                                         Text("@${person.username}", style = MaterialTheme.typography.bodyMedium,
                                             color = MaterialTheme.colorScheme.onSurfaceVariant, maxLines = 1, overflow = TextOverflow.Ellipsis)
                                     }
-                                    if (mine && tab != PeopleTab.Friends) FilledTonalButton(onClick = { confirm = person }, modifier = Modifier.padding(start = Space.sm)) {
+                                    // a follower you don't follow yet: follow them back right here (removing them becomes the small x)
+                                    val back = mine && tab == PeopleTab.Followers && !person.isBot && followed?.contains(person.id) == false
+                                    if (back) {
+                                        com.porch.app.ui.components.ProfileButton("Follow back", {
+                                            busy = person.id
+                                            scope.launch {
+                                                runCatching { Repo.setFollowing(profile.id, person.id, true) }
+                                                    .onSuccess { followed = followed.orEmpty() + person.id; lists.remove(PeopleTab.Following); if (person.isPrivate) AppState.toast("Request sent"); onChanged() }
+                                                    .onFailure { AppState.toast(Errors.message(it)) }
+                                                busy = null
+                                            }
+                                        }, Modifier.padding(start = Space.sm), primary = true, enabled = busy != person.id)
+                                        androidx.compose.material3.IconButton(onClick = { confirm = person }) {
+                                            Icon(PorchIcons.Close, "Remove ${person.displayName}", tint = MaterialTheme.colorScheme.onSurfaceVariant)
+                                        }
+                                    } else if (mine && tab != PeopleTab.Friends) FilledTonalButton(onClick = { confirm = person }, modifier = Modifier.padding(start = Space.sm)) {
                                         Text(if (tab == PeopleTab.Followers) "Remove" else "Following")
                                     }
                                 }
@@ -187,6 +205,7 @@ fun FollowListSheet(
                         if (removing) Repo.removeFollower(me.id, person.id) else Repo.setFollowing(me.id, person.id, false)
                     }.onSuccess {
                         lists[listTab] = lists[listTab].orEmpty().filter { it.id != person.id }
+                        if (!removing) followed = followed?.minus(person.id)
                         onChanged()
                     }.onFailure { AppState.toast(Errors.message(it)) }
                 }
