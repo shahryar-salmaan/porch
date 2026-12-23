@@ -28,6 +28,10 @@ import androidx.compose.foundation.layout.offset
 import androidx.compose.ui.unit.sp
 import com.porch.app.ui.components.PorchTopBar
 import com.porch.app.data.MessageReaction
+import com.porch.app.data.ReactionTap
+import com.porch.app.data.settle
+import com.porch.app.data.withMine
+import com.porch.app.data.withPending
 import com.porch.app.data.reactionEmoji
 import androidx.compose.foundation.shape.CircleShape
 import androidx.compose.material.icons.outlined.Mic
@@ -174,8 +178,10 @@ import com.porch.app.ui.theme.Space
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.async
 import kotlinx.coroutines.delay
+import kotlinx.coroutines.ensureActive
 import kotlinx.coroutines.flow.collectLatest
 import kotlinx.coroutines.launch
+import kotlinx.coroutines.sync.withLock
 import kotlinx.coroutines.withContext
 import kotlinx.serialization.json.contentOrNull
 import kotlinx.serialization.json.jsonPrimitive
@@ -222,6 +228,21 @@ object ChatCache {
         keep(context, profileId, chatId, now.copy(messages = merged))
     }
 
+    private val gettingReady = java.util.concurrent.atomic.AtomicReference<String?>(null)
+    /** The chats at the top of your list, once each: only those this phone has no copy of yet. */
+    suspend fun getReady(context: android.content.Context, profileId: String, chats: List<ChatSummary>) {
+        if (gettingReady.getAndSet(profileId) == profileId) return
+        var done = false
+        try {
+            kotlinx.coroutines.delay(1_000)   // the list and its pictures first
+            chats.filter { it.requestState != "pending" }.take(8).forEach {
+                kotlinx.coroutines.currentCoroutineContext().ensureActive()
+                prefetch(context, profileId, it.id)
+            }
+            done = true
+        } finally { if (!done) gettingReady.compareAndSet(profileId, null) }   // you left Chats: next time
+    }
+
     /** Loads a chat you haven't opened yet in the background, so it opens at once (a new chat head). */
     suspend fun prefetch(context: android.content.Context, profileId: String, chatId: String) {
         if (saved(context, profileId, chatId) != null) return
@@ -252,7 +273,7 @@ object ChatCache {
     }
     /** You pulled to refresh: load everything again, not only what changed. */
     fun refreshAll() { extrasAt = 0; forgetStrip() }
-    fun clear() { extrasAt = 0; previews.clear(); loaded.clear(); reactions.clear(); freshAt.clear(); readHere.clear(); list = null; listOf = null }
+    fun clear() { com.porch.app.ui.components.LastSeen.clear(); forgetStrip(); extrasAt = 0; previews.clear(); loaded.clear(); reactions.clear(); freshAt.clear(); readHere.clear(); list = null; listOf = null }
 
     /**
      * Chats you've read on this phone, and up to when. Opening a chat clears its unread mark at
@@ -324,6 +345,7 @@ fun ChatsScreen(
 ) {
     val me = AppState.me ?: return
     var inbox by rememberSaveable(me.id) { mutableStateOf(ChatInbox.Main) }
+    remember { if (com.porch.app.ui.TabReselect.takeChatsOpened()) inbox = ChatInbox.Main }
     var filter by rememberSaveable(me.id) { mutableStateOf(ChatFilter.All) }
     var menuOpen by remember(me.id) { mutableStateOf(false) }
     val ignoredInbox = inbox == ChatInbox.Ignored
@@ -357,6 +379,7 @@ fun ChatsScreen(
                     scope.launch { runCatching { Repo.myStreaks() }.onSuccess { AppState.streaks.value = it } }   // nothing before update 064
                     scope.launch { runCatching { Repo.pinnedChats(me.id) }.onSuccess { AppState.pinnedChats.value = it } }   // nothing before update 068
                 }
+                scope.launch(Dispatchers.IO) { ChatCache.getReady(context, me.id, list) }
                 scope.launch(Dispatchers.IO) {
                     com.porch.app.data.OfflineStore.save(context, me.id, "chats", kotlinx.serialization.builtins.ListSerializer(ChatSummary.serializer()), list)
                     Repo.markDelivered()
@@ -380,7 +403,9 @@ fun ChatsScreen(
     val subList = key(me.id, inbox) { rememberLazyListState() }
     val chatList = if (mainInbox) mainList else subList
     LaunchedEffect(chatList) {
-        com.porch.app.ui.TabReselect.events.collect { if (it == com.porch.app.ui.ChatsRoute) chatList.animateScrollToItem(0) }
+        com.porch.app.ui.TabReselect.events.collect {
+            if (it == com.porch.app.ui.ChatsRoute) { if (mainInbox) chatList.animateScrollToItem(0) else inbox = ChatInbox.Main }
+        }
     }
 
     androidx.activity.compose.BackHandler(enabled = !mainInbox) {
@@ -642,7 +667,11 @@ fun ChatScreen(
     var allEmojisFor by remember(chatId, me.id) { mutableStateOf<Message?>(null) }
     // reactions on the messages on screen: message id -> list
     // reactions as last seen, so their little chips are there from the first frame (no jump)
-    var reacts by remember(chatId) { mutableStateOf<Map<Long, List<MessageReaction>>>(ChatCache.reactions[chatId] ?: emptyMap()) }
+    var savedReacts by remember(chatId) { mutableStateOf<Map<Long, List<MessageReaction>>>(ChatCache.reactions[chatId] ?: emptyMap()) }
+    var pendingReacts by remember(chatId) { mutableStateOf<Map<Long, ReactionTap>>(emptyMap()) }   // tapped, not saved yet
+    val reacts = remember(savedReacts, pendingReacts, me.id) { savedReacts.withPending(pendingReacts, me.id) }
+    val reactSaving = remember(chatId) { kotlinx.coroutines.sync.Mutex() }
+    var reactSaves by remember(chatId) { mutableIntStateOf(0) }
     LaunchedEffect(chatId, reacts) { ChatCache.reactions[chatId] = reacts }
     var reactTick by remember { mutableStateOf(0) }
     var reactorsFor by remember { mutableStateOf<Long?>(null) }
@@ -967,20 +996,25 @@ fun ChatScreen(
     LaunchedEffect(messages.size, messages.lastOrNull()?.id, reactionMark, resumes.coerceAtLeast(1), reactTick) {
         val ids = messages.takeLast(200).map { it.id }.filter { it > 0 }
         if (ids.isEmpty()) return@LaunchedEffect
-        runCatching { Repo.messageReactions(ids) }.onSuccess { reacts = it.groupBy { r -> r.messageId } }
+        val saves = reactSaves
+        attempt { Repo.messageReactions(ids) }.onSuccess {
+            // asked before your last reaction was saved: out of date, and a newer answer is coming
+            if (saves == reactSaves) savedReacts = it.groupBy { r -> r.messageId }
+        }
     }
     fun react(m: Message, emoji: String) {
         if (m.id <= 0) return   // still sending
-        val before = reacts
-        val had = before[m.id]?.firstOrNull { it.profileId == me.id }?.emoji
+        val had = reacts[m.id]?.firstOrNull { it.profileId == me.id }?.emoji
         val next = if (had == emoji) null else emoji
-        // Show it straight away; put it back if the database says no.
-        val others = before[m.id].orEmpty().filter { it.profileId != me.id }
-        reacts = before + (m.id to (others + listOfNotNull(next?.let { MessageReaction(m.id, me.id, it) })))
+        // Show it straight away; it goes back to what is saved if the database says no.
+        val tap = ReactionTap(next)
+        pendingReacts = pendingReacts + (m.id to tap)
         scope.launch {
-            attempt { Repo.setMessageReaction(m.id, me.id, next) }
-                .onSuccess { reactTick++ }
-                .onFailure { reacts = before; AppState.toast(Errors.message(it)) }
+            // one at a time, so quick taps are saved in the order you made them
+            reactSaving.withLock { attempt { Repo.setMessageReaction(m.id, me.id, next) } }
+                .onSuccess { reactSaves++; savedReacts = savedReacts.withMine(m.id, me.id, next); reactTick++ }
+                .onFailure { AppState.toast(Errors.message(it)) }
+            pendingReacts = pendingReacts.settle(m.id, tap)
         }
     }
 
@@ -1215,10 +1249,11 @@ fun ChatScreen(
                     }
                 },
                 actions = {
-                    if (info != null) IconButton(onClick = { searchOpen = true }, modifier = Modifier.size(48.dp)) {
+                    // always there, so they don't pop in once the chat has loaded
+                    IconButton(onClick = { searchOpen = true }, enabled = info != null, modifier = Modifier.size(48.dp)) {
                         Icon(Icons.Filled.Search, "Search in this chat", tint = MaterialTheme.colorScheme.onSurfaceVariant)
                     }
-                    if (info != null) IconButton(onClick = { infoOpen = true }, modifier = Modifier.size(48.dp)) {
+                    IconButton(onClick = { infoOpen = true }, enabled = info != null, modifier = Modifier.size(48.dp)) {
                         Icon(Icons.Outlined.Info, "Chat info", tint = MaterialTheme.colorScheme.onSurfaceVariant)
                     }
                 },
@@ -1253,7 +1288,17 @@ fun ChatScreen(
             }
             when {
                 error != null && messages.isEmpty() -> ErrorState(error!!) { scope.launch { loadAll() } }
-                !loaded && messages.isEmpty() -> ChatSkeleton(Modifier.weight(1f).fillMaxWidth())
+                !loaded && messages.isEmpty() -> {
+                    ChatSkeleton(Modifier.weight(1f).fillMaxWidth())
+                    // the message box keeps its place while the chat loads
+                    HorizontalDivider(thickness = 0.5.dp, color = chromeLine)
+                    Box(Modifier.fillMaxWidth().background(chromeColor).padding(horizontal = Space.md, vertical = Space.sm)) {
+                        Box(Modifier.fillMaxWidth().height(44.dp).clip(RoundedCornerShape(22.dp)).background(controlColor)
+                            .padding(horizontal = Space.lg), contentAlignment = Alignment.CenterStart) {
+                            Text("Message…", color = MaterialTheme.colorScheme.onSurfaceVariant.copy(alpha = 0.6f))
+                        }
+                    }
+                }
                 else -> {
                     Box(Modifier.weight(1f).fillMaxWidth()) {
                     val backdrop = chatAccent?.let { accent ->

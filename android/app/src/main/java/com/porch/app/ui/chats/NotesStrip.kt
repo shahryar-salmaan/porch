@@ -71,14 +71,13 @@ internal fun forgetStrip() { recentStrip = null }
 
 @Composable
 fun NotesStrip(me: Profile, chats: List<ChatSummary>, active: Map<String, String>, reload: Int, onOpenChat: (String) -> Unit) {
-    val cached = remember(me.id) { recentStrip?.takeIf { it.id == me.id && android.os.SystemClock.elapsedRealtime() - it.at < 30_000 } }
+    // Shown at once, however old; asked again below when it is more than a minute old.
+    val cached = remember(me.id) { recentStrip?.takeIf { it.id == me.id } }
     var notes by remember(me.id) { mutableStateOf(cached?.notes.orEmpty()) }
     var tick by remember { mutableStateOf(0) }
     var friends by remember(me.id) { mutableStateOf(cached?.friends) }
-    val initialReload = remember(me.id) { reload }
     var asked by remember(me.id) { mutableStateOf(0) }
     LaunchedEffect(me.id, reload, tick) {
-        if (tick == 0 && reload == initialReload && cached != null) return@LaunchedEffect
         // The list reloads with every message; friends and notes don't change that often.
         if (tick == asked && recentStrip.let { it != null && it.id == me.id && android.os.SystemClock.elapsedRealtime() - it.at < 60_000 }) return@LaunchedEffect
         asked = tick

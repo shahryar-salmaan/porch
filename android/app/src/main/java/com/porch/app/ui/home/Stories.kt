@@ -129,7 +129,7 @@ private fun hexColor(hex: String): Color =
 fun StoriesRow(onOpenProfile: (String) -> Unit) {
     val me = AppState.me ?: return
     val version by AppState.version.collectAsState()
-    var groups by remember { mutableStateOf<List<StoryGroup>?>(null) }
+    var groups by com.porch.app.ui.components.rememberLast<List<StoryGroup>?>("stories", null)
     var viewing by remember { mutableStateOf<Int?>(null) }
     var making by remember { mutableStateOf(false) }
     val scope = rememberCoroutineScope()
@@ -179,7 +179,7 @@ fun StoriesRow(onOpenProfile: (String) -> Unit) {
 fun StoryAvatar(profileId: String, url: String?, name: String, size: androidx.compose.ui.unit.Dp, onOpenProfile: (String) -> Unit, modifier: Modifier = Modifier) {
     val me = AppState.me
     val version by AppState.version.collectAsState()
-    var group by remember(profileId) { mutableStateOf<StoryGroup?>(null) }
+    var group by com.porch.app.ui.components.rememberLast<StoryGroup?>("story/$profileId", null)
     var open by remember { mutableStateOf(false) }
     val scope = rememberCoroutineScope()
     LaunchedEffect(profileId, version) {

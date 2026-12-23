@@ -154,12 +154,17 @@ private fun joinAnd(list: List<String>) = when (list.size) {
 @OptIn(ExperimentalLayoutApi::class)
 @Composable
 fun AboutCard(profileId: String, onOpenProfile: (String) -> Unit) {
-    var d by remember(profileId) { mutableStateOf<ProfileDetails?>(null) }
-    var partner by remember(profileId) { mutableStateOf<com.porch.app.data.Profile?>(null) }
+    var d by com.porch.app.ui.components.rememberLast<ProfileDetails?>("about/$profileId", null)
+    var partner by com.porch.app.ui.components.rememberLast<com.porch.app.data.Profile?>("partner/$profileId", null)
     val version by AppState.version.collectAsState()
     LaunchedEffect(profileId, version) {
-        d = runCatching { Repo.profileDetails(profileId) }.getOrNull()
-        partner = d?.partner?.let { id -> runCatching { Repo.profileById(id) }.getOrNull() }
+        com.porch.app.data.attempt { Repo.profileDetails(profileId) }.onSuccess { d = it }   // a failed try keeps what is there
+        val id = d?.partner
+        if (id == null) partner = null
+        else {
+            if (partner?.id != id) partner = null
+            com.porch.app.data.attempt { Repo.profileById(id) }.onSuccess { partner = it }
+        }
     }
     val x = d ?: return
     val context = LocalContext.current

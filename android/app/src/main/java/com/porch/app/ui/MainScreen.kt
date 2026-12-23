@@ -142,7 +142,13 @@ import kotlinx.coroutines.launch
 object PendingLink { val uri = MutableStateFlow<Uri?>(null) }
 
 /** Tapping the tab you're already on: that screen scrolls back to the top (or refreshes). */
-object TabReselect { val events = MutableSharedFlow<Any>(extraBufferCapacity = 4) }
+object TabReselect {
+    val events = MutableSharedFlow<Any>(extraBufferCapacity = 4)
+    /** Chats was just opened from the bar: start at your chats, not at Message requests left open earlier. */
+    private var chatsOpened = false
+    fun opened(key: Any) { if (key == ChatsRoute) chatsOpened = true }
+    fun takeChatsOpened() = chatsOpened.also { chatsOpened = false }
+}
 
 private data class Tab(val route: Any, val label: String, val icon: ImageVector, val selectedIcon: ImageVector)
 
@@ -340,7 +346,7 @@ fun MainScreen() {
                     selected = current,
                     avatarFor = MeRoute,
                     onSelect = { t ->
-                        if (t.key == current) TabReselect.events.tryEmit(t.key) else nav.goTab(t.key)
+                        if (t.key == current) TabReselect.events.tryEmit(t.key) else { TabReselect.opened(t.key); nav.goTab(t.key) }
                     },
                 )
             }

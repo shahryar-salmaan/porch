@@ -77,16 +77,17 @@ private fun color(hex: String?): Color =
 @Composable
 fun HighlightsRow(profile: MiniProfile, isMe: Boolean, onOpenProfile: (String) -> Unit) {
     val version by AppState.version.collectAsState()
-    var list by remember(profile.id) { mutableStateOf<List<Highlight>?>(null) }
+    var list by com.porch.app.ui.components.rememberLast<List<Highlight>?>("highlights/${profile.id}", null)
     var reload by remember { mutableStateOf(0) }
     var viewing by remember { mutableStateOf<List<Story>?>(null) }
     var editing by remember { mutableStateOf<Highlight?>(null) }
     var making by remember { mutableStateOf(false) }
     val scope = rememberCoroutineScope()
     LaunchedEffect(profile.id, version, reload) {
-        list = attempt { Repo.profileHighlights(profile.id) }.getOrDefault(emptyList())   // nothing before update 061
+        // (nothing before update 061) A failed try keeps what is there.
+        attempt { Repo.profileHighlights(profile.id) }.onSuccess { list = it }
     }
-    val items = list ?: return
+    val items = list ?: if (isMe) emptyList() else return   // yours always has "New", so keep its place
     if (items.isEmpty() && !isMe) return
     Row(
         Modifier.fillMaxWidth().horizontalScroll(rememberScrollState()).padding(vertical = Space.sm),

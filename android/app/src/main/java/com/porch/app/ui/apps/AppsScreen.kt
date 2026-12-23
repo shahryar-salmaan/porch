@@ -80,7 +80,7 @@ fun AppsScreen(onOpen: (MiniApp) -> Unit) {
     val spent = entries.filter { it.kind == "expense" && it.happenedOn.startsWith(month) }.sumOf { it.amount }
 
     fun line(app: MiniApp): String = when (app) {
-        MiniApp.Notes -> if (notes.isEmpty()) "Ideas, lists, anything" else "${notes.count { !it.archived }} notes"
+        MiniApp.Notes -> if (notes.isEmpty()) "Ideas, lists, anything" else notes.count { !it.archived }.let { if (it == 1) "1 note" else "$it notes" }
         MiniApp.Tasks -> when { dueToday > 0 -> "$dueToday due today"; tasks.any { !it.done } -> "${tasks.count { !it.done }} to do"; else -> "Plan your day" }
         MiniApp.Calendar -> java.time.LocalDate.now().format(java.time.format.DateTimeFormatter.ofPattern("EEEE, d MMM"))
         MiniApp.Wallet -> if (entries.isEmpty()) "Track your money" else "Spent ৳${money(spent)} this month"

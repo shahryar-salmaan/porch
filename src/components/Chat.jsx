@@ -19,6 +19,7 @@ import { ChatMenu, VoicePlayer, useVoiceRecorder } from './ChatBits.jsx';
 import { isMuted, uploadVoice } from '../lib/chatActions.js';
 import { reactionEmoji, reactionLabel } from '../lib/posts.js';
 import { useReactionSet, toKind } from '../lib/reactions.js';
+import { settle, withMine, withPending } from '../lib/chatReactions.js';
 import { lazyPage } from '../lib/lazyPage.js';
 import { rememberShape, shapeOf } from '../lib/photoShapes.js';
 import { SendPostSheet, SharedPostCard, sharedPostId } from './SendPost.jsx';
@@ -508,7 +509,10 @@ export function ChatView({ chatId }) {
     return () => { clearTimeout(timeout); document.removeEventListener('visibilitychange', checkExpiry); };
   }, [messages, replyTo, editing]);
 
-  const [reactions, setReactions] = useState(mem?.reactions || {});
+  const [savedReactions, setSavedReactions] = useState(mem?.reactions || {});
+  const [pendingReactions, setPendingReactions] = useState({}); // tapped, not saved yet
+  const reactions = useMemo(() => withPending(savedReactions, pendingReactions, me.id), [savedReactions, pendingReactions, me.id]);
+  const reactSaves = useRef({ count: 0, last: Promise.resolve() });
   // Remember this chat as it is now (live updates included) for coming back to it.
   useEffect(() => {
     if (!chat) return;
@@ -521,12 +525,15 @@ export function ChatView({ chatId }) {
     const ids = msgIdsKey ? msgIdsKey.split(',').map(Number) : [];
     if (ids.length === 0) return;
     let alive = true;
+    const saves = reactSaves.current.count;
     supabase.from('message_reactions').select('message_id, profile_id, emoji').in('message_id', ids.slice(-200))
       .then(({ data, error }) => {
-        if (!alive || error) return; // before database update 006: no reactions yet
+        // (before database update 006: no reactions yet)
+        // Asked before your last reaction was saved: out of date, and a newer answer is coming.
+        if (!alive || error || saves !== reactSaves.current.count) return;
         const map = {};
         for (const r of data || []) (map[r.message_id] ||= []).push(r);
-        setReactions(map);
+        setSavedReactions(map);
       });
     return () => { alive = false; };
   }, [msgIdsKey, reactTick]);
@@ -541,27 +548,33 @@ export function ChatView({ chatId }) {
 
   async function react(m, emoji) {
     if (!(m.id > 0)) return; // still sending
-    const before = reactions;
-    const mineNow = (before[m.id] || []).find((r) => r.profile_id === me.id);
+    const mineNow = (reactions[m.id] || []).find((r) => r.profile_id === me.id);
     const next = mineNow?.emoji === emoji ? null : emoji;
-    // Show it straight away; put it back if the database says no.
-    const others = (before[m.id] || []).filter((r) => r.profile_id !== me.id);
-    setReactions({ ...before, [m.id]: next ? [...others, { message_id: m.id, profile_id: me.id, emoji: next }] : others });
-    let error;
-    if (!next) {
-      ({ error } = await supabase.from('message_reactions').delete().match({ message_id: m.id, profile_id: me.id }));
-    } else {
-      // Not an upsert: people may only change the emoji, and an upsert asks to rewrite every
-      // column, so the database refused it. Change yours if there is one, otherwise add it.
-      const res = await supabase.from('message_reactions').update({ emoji: next })
-        .match({ message_id: m.id, profile_id: me.id }).select('message_id');
-      error = res.error;
-      if (!error && !(res.data || []).length) {
-        ({ error } = await supabase.from('message_reactions').insert({ message_id: m.id, profile_id: me.id, emoji: next }));
-      }
+    // Show it straight away; it goes back to what is saved if the database says no.
+    const tap = { emoji: next };
+    setPendingReactions((p) => ({ ...p, [m.id]: tap }));
+    // One at a time, so quick taps are saved in the order you made them.
+    const save = reactSaves.current.last.then(() => saveReaction(m.id, next)).catch((e) => e);
+    reactSaves.current.last = save;
+    const error = await save;
+    if (!error) {
+      reactSaves.current.count += 1;
+      setSavedReactions((map) => withMine(map, m.id, me.id, next));
+      setReactTick((n) => n + 1);
     }
-    if (error) { setReactions(before); return showError(error); }
-    setReactTick((n) => n + 1);
+    setPendingReactions((p) => settle(p, m.id, tap));
+    if (error) showError(error);
+  }
+
+  // Gives back the error, if any.
+  async function saveReaction(messageId, emoji) {
+    const mine = { message_id: messageId, profile_id: me.id };
+    if (!emoji) return (await supabase.from('message_reactions').delete().match(mine)).error;
+    // Not an upsert: people may only change the emoji, and an upsert asks to rewrite every
+    // column, so the database refused it. Change yours if there is one, otherwise add it.
+    const res = await supabase.from('message_reactions').update({ emoji }).match(mine).select('message_id');
+    if (res.error || res.data?.length) return res.error;
+    return (await supabase.from('message_reactions').insert({ ...mine, emoji })).error;
   }
 
   // Seen markers and member changes come through chatVersion.
