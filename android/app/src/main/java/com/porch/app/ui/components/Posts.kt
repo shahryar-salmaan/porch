@@ -93,6 +93,7 @@ import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
+import androidx.compose.ui.draw.drawBehind
 import androidx.compose.ui.layout.ContentScale
 import androidx.compose.ui.platform.LocalUriHandler
 import androidx.compose.ui.text.AnnotatedString
@@ -108,6 +109,7 @@ import androidx.compose.ui.text.input.TextFieldValue
 import androidx.compose.ui.text.withLink
 import androidx.compose.ui.layout.layout
 import androidx.compose.ui.unit.dp
+import androidx.compose.ui.unit.em
 import coil3.compose.AsyncImage
 import com.porch.app.data.AppState
 import com.porch.app.data.Errors
@@ -135,7 +137,8 @@ fun RichText(
     onTextLayout: (androidx.compose.ui.text.TextLayoutResult) -> Unit = {},
     // chat bubbles pass their text colour: the theme colour can be the bubble's own colour (white on white)
     linkColor: androidx.compose.ui.graphics.Color = MaterialTheme.colorScheme.primary,
-    mentionAccent: androidx.compose.ui.graphics.Color? = null,
+    /** @names and #tags. Chat bubbles pass their text colour here too: blue can't be read on every bubble. */
+    mentionColor: androidx.compose.ui.graphics.Color = mentionBlue(),
     onPostLink: ((Long) -> Unit)? = null,
     /** Chats: show "site.com/page", not the whole address. */
     shortLinks: Boolean = false,
@@ -144,24 +147,27 @@ fun RichText(
     val uri = LocalUriHandler.current
     val openProfile by androidx.compose.runtime.rememberUpdatedState(onMention)
     val openPost by androidx.compose.runtime.rememberUpdatedState(onPostLink)
-    val annotated: AnnotatedString = remember(text, linkColor, mentionAccent, shortLinks) {
+    val annotated: AnnotatedString = remember(text, linkColor, mentionColor, shortLinks, style.fontWeight) {
+        // a little heavier than the words around it, never lighter (short posts are already bold)
+        val weight = FontWeight(maxOf(FontWeight.SemiBold.weight, style.fontWeight?.weight ?: 0))
+        val accent = SpanStyle(color = mentionColor, fontWeight = weight)
         buildAnnotatedString {
             var last = 0
+            val spaces = mutableListOf<Int>()   // the ones next to an @name: a little wider, so its patch doesn't touch the words
             for (m in tokenRegex.findAll(text)) {
                 append(text.substring(last, m.range.first))
                 val mention = m.groups[1]?.value
                 if (mention != null) {
-                    val styles = TextLinkStyles(SpanStyle(
-                        color = mentionAccent ?: linkColor,
-                        fontWeight = FontWeight.Bold,
-                        textDecoration = if (mentionAccent != null) androidx.compose.ui.text.style.TextDecoration.Underline else null,
-                    ))
-                    withLink(LinkAnnotation.Clickable("m:$mention", styles) { openProfile(mention.lowercase()) }) { append(m.value) }
+                    if (text.getOrNull(m.range.first - 1) == ' ') spaces += length - 1
+                    if (text.getOrNull(m.range.last + 1) == ' ') spaces += length + m.value.length
+                    if (mention.equals(EVERYONE, ignoreCase = true)) {   // nobody's profile
+                        pushStringAnnotation(EVERYONE, ""); pushStyle(accent); append(m.value); pop(); pop()
+                    } else withLink(LinkAnnotation.Clickable("m:$mention", TextLinkStyles(accent)) { openProfile(mention.lowercase()) }) { append(m.value) }
                 } else if (m.groups[3] != null) {
                     // #hashtag: every post with it (a number alone, like #1, is not a tag)
                     val tag = m.groups[3]!!.value
                     if (tag.all { it.isDigit() }) append(m.value)
-                    else withLink(LinkAnnotation.Clickable("t:$tag", TextLinkStyles(SpanStyle(color = mentionAccent ?: linkColor, fontWeight = FontWeight.Bold))) {
+                    else withLink(LinkAnnotation.Clickable("t:$tag", TextLinkStyles(accent)) {
                         com.porch.app.ui.PendingLink.open(context, android.net.Uri.Builder().scheme("porch").authority("tag")
                             .appendPath(tag.lowercase()).build())
                     }) { append(m.value) }
@@ -189,10 +195,17 @@ fun RichText(
                 last = m.range.last + 1
             }
             append(text.substring(last))
+            spaces.distinct().forEach { addStyle(SpanStyle(letterSpacing = 0.14.em), it, it + 1) }
         }
     }
     val (withEmoji, inline) = rememberEmojiText(annotated)
-    Text(withEmoji, style = style, modifier = modifier, inlineContent = inline, onTextLayout = onTextLayout)
+    // the soft patch behind each @name; text without one costs nothing extra
+    val names = remember(withEmoji) { mentionRanges(withEmoji) }
+    if (names.isEmpty()) return Text(withEmoji, style = style, modifier = modifier, inlineContent = inline, onTextLayout = onTextLayout)
+    var patches by remember { mutableStateOf<List<androidx.compose.ui.geometry.Rect>>(emptyList()) }
+    Text(withEmoji, style = style, inlineContent = inline,
+        modifier = modifier.drawBehind { drawMentionPatches(patches, mentionColor.copy(alpha = 0.14f)) },
+        onTextLayout = { patches = mentionPatches(it, names); onTextLayout(it) })
 }
 
 /**
@@ -270,37 +283,18 @@ fun MentionTextField(
     }
 
     Column(modifier) {
-        if (suggestions.isNotEmpty() && query != null) {
-            Surface(
-                tonalElevation = 3.dp,
-                shadowElevation = 2.dp,
-                shape = MaterialTheme.shapes.medium,
-                modifier = Modifier.fillMaxWidth().heightIn(max = 220.dp).padding(bottom = Space.xs),
-            ) {
-                LazyColumn {
-                    items(suggestions, key = { it.id }) { s ->
-                        Row(
-                            Modifier.fillMaxWidth().clickable {
-                                val start = before.length - query.length - 1
-                                val newText = value.text.substring(0, start) + "@${s.username} " + value.text.substring(value.selection.start)
-                                val cursor = start + s.username.length + 2
-                                onValueChange(TextFieldValue(newText, TextRange(cursor)))
-                                suggestions = emptyList()
-                            }.padding(horizontal = Space.md, vertical = Space.sm),
-                            verticalAlignment = Alignment.CenterVertically,
-                        ) {
-                            Avatar(s.avatarUrl, s.displayName, 32.dp, id = s.id)
-                            Spacer(Modifier.width(Space.sm))
-                            Column(Modifier.weight(1f)) {
-                                NameLine(s.displayName, s.verified, style = MaterialTheme.typography.bodyMedium)
-                                Text("@${s.username}", style = MaterialTheme.typography.bodySmall, color = MaterialTheme.colorScheme.onSurfaceVariant)
-                            }
-                            if (s.isFriend) Text("Friend", style = MaterialTheme.typography.labelSmall, color = MaterialTheme.colorScheme.primary)
-                        }
-                    }
-                }
+        val list = @Composable {
+            if (suggestions.isNotEmpty() && query != null) MentionList(suggestions, query,
+                if (plain) Modifier.padding(top = Space.xs, bottom = Space.sm) else Modifier.padding(bottom = Space.xs)) { s ->
+                val start = before.length - query.length - 1
+                val newText = value.text.substring(0, start) + "@${s.username} " + value.text.substring(value.selection.start).removePrefix(" ")
+                onValueChange(TextFieldValue(newText, TextRange(start + s.username.length + 2)))
+                suggestions = emptyList()
             }
         }
+        // Above a bar at the bottom of the screen; under the words when writing a post, so they don't jump down.
+        if (!plain) list()
+        val minLines = if (plain && suggestions.isNotEmpty() && query != null) 1 else minLines
         if (leading != null || trailing != null) {
             Row(Modifier.fillMaxWidth().clip(RoundedCornerShape(24.dp)).background(barColor), verticalAlignment = Alignment.Bottom) {
                 leading?.invoke()
@@ -328,6 +322,7 @@ fun MentionTextField(
                     unfocusedIndicatorColor = Color.Transparent,
                     disabledIndicatorColor = Color.Transparent,
                 ),
+                visualTransformation = rememberMentionPaint(),
                 keyboardOptions = KeyboardOptions(capitalization = KeyboardCapitalization.Sentences),
                 modifier = fieldModifier.fillMaxWidth().heightIn(min = 44.dp),
             )
@@ -337,9 +332,11 @@ fun MentionTextField(
             placeholder = { Text(placeholder) },
             minLines = minLines,
             maxLines = maxLines,
+            visualTransformation = rememberMentionPaint(),
             keyboardOptions = KeyboardOptions(capitalization = KeyboardCapitalization.Sentences),
             modifier = fieldModifier.fillMaxWidth(),
         )
+        if (plain) list()
     }
 }
 
@@ -393,6 +390,7 @@ private fun ImageTextField(
             else TextFieldDefaults.contentPaddingWithoutLabel(),
         lineLimits = androidx.compose.foundation.text.input.TextFieldLineLimits.MultiLine(minLines, maxLines),
         inputTransformation = androidx.compose.foundation.text.input.InputTransformation.maxLength(maxLength),
+        outputTransformation = rememberMentionInk(),
         shape = RoundedCornerShape(24.dp),
         colors = TextFieldDefaults.colors(
             focusedContainerColor = if (plain || inBar) Color.Transparent else MaterialTheme.colorScheme.surfaceContainerHigh,
@@ -671,7 +669,6 @@ fun PostCard(
                 val shortText = post.imageUrl == null && post.quoteOf == null && post.poll == null && body.length <= 140
                 RichText(if (long && !more) body.take(SHORT).trimEnd() + "…" else body, onMention = onOpenProfile,
                     modifier = Modifier.fillMaxWidth().padding(vertical = if (shortText) 4.dp else 0.dp),
-                    mentionAccent = if (MaterialTheme.colorScheme.surface.luminance() < 0.5f) FollowBlue else LightMentionBlue,
                     style = if (shortText) MaterialTheme.typography.titleLarge.copy(lineHeight = 30.sp) else MaterialTheme.typography.bodyLarge)
                 if (long) {
                     Text(
@@ -1203,8 +1200,8 @@ fun ReportDialog(onDismiss: () -> Unit, send: suspend (String, String) -> Result
 }
 
 /** The blue used for "Follow" links in the feed. */
-private val FollowBlue = androidx.compose.ui.graphics.Color(0xFF0095F6)
-private val LightMentionBlue = androidx.compose.ui.graphics.Color(0xFF0066B8)
+internal val FollowBlue = androidx.compose.ui.graphics.Color(0xFF0095F6)
+internal val LightMentionBlue = androidx.compose.ui.graphics.Color(0xFF0066B8)
 
 /** Who can comment on your post: everyone, your friends, or nobody (you always can). */
 @Composable

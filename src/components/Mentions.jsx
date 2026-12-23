@@ -1,6 +1,8 @@
 import { Fragment, forwardRef, useEffect, useRef, useState } from 'react';
 import { supabase } from '../supabase.js';
-import { Avatar } from './Bits.jsx';
+import { Avatar, NameBadges } from './Bits.jsx';
+import { Icon } from './Icons.jsx';
+import { useT } from '../lib/i18n.jsx';
 import { emojify } from '../lib/emoji.jsx';
 import { sameSiteHash, tokenize } from '../lib/richText.js';
 
@@ -11,10 +13,12 @@ export function MentionText({ text }) {
   if (!text) return null;
   return tokenize(text).map((part, i) => {
     if (part.type === 'mention') {
+      // "@everyone" is nobody's profile
+      if (part.username === 'everyone') return <Fragment key={i}>{part.value}</Fragment>;
       return <a key={i} className="mention" href={`#/u/${encodeURIComponent(part.username)}`}>{part.value}</a>;
     }
     if (part.type === 'tag') {
-      return <a key={i} className="mention" href={`#/tag/${encodeURIComponent(part.tag)}`}>{part.value}</a>;
+      return <a key={i} className="tag-link" href={`#/tag/${encodeURIComponent(part.tag)}`}>{part.value}</a>;
     }
     if (part.type === 'url') {
       const inside = sameSiteHash(part.value);
@@ -24,6 +28,31 @@ export function MentionText({ text }) {
     }
     return <Fragment key={i}>{emojify(part.value)}</Fragment>;
   });
+}
+
+// The people to choose from while typing "@name" (posts, comments and chats).
+// What you typed so far is blue in their names.
+export function MentionList({ people, query, active = -1, onPick }) {
+  const t = useT();
+  return (
+    <div className="mention-list" role="listbox">
+      {people.map((p, i) => {
+        const typed = query && p.username.toLowerCase().startsWith(query.toLowerCase()) ? query.length + 1 : 0;
+        const name = `@${p.username}`;
+        return (
+          <button type="button" key={p.id} role="option" aria-selected={i === active} className={i === active ? 'on' : ''}
+            onMouseDown={(e) => e.preventDefault()} onClick={() => onPick(p)}>
+            {p.id === 'chat-everyone' ? <span className="mention-all"><Icon name="people" size={20} /></span> : <Avatar profile={{ ...p, id: null }} size={36} />}
+            <span className="grow">
+              <strong>{p.display_name}<NameBadges profile={p} /></strong>
+              <span className="muted">{typed > 0 && <b>{name.slice(0, typed)}</b>}{name.slice(typed)}</span>
+            </span>
+            {p.is_friend && <span className="muted small">{t('ma_friend')}</span>}
+          </button>
+        );
+      })}
+    </div>
+  );
 }
 
 // A textarea (or input) that suggests people while you type "@name".
@@ -50,7 +79,7 @@ export const MentionInput = forwardRef(function MentionInput({ value, onChange, 
 
   function pick(p) {
     const start = before.length - query.length - 1;
-    const next = `${value.slice(0, start)}@${p.username} ${value.slice(cursor)}`;
+    const next = `${value.slice(0, start)}@${p.username} ${value.slice(cursor).replace(/^ /, '')}`;
     onChange({ target: { value: next } });
     setList([]);
     const pos = start + p.username.length + 2;
@@ -69,16 +98,9 @@ export const MentionInput = forwardRef(function MentionInput({ value, onChange, 
 
   const Tag = as;
   return (
-    <div className="mention-wrap">
+    <div className={`mention-wrap ${as === 'input' ? 'up' : ''}`}>
       {list.length > 0 && query !== null && (
-        <div className="mention-list" role="listbox">
-          {list.map((p, i) => (
-            <button type="button" key={p.id} role="option" aria-selected={i === active} className={i === active ? 'on' : ''}
-              onMouseDown={(e) => e.preventDefault()} onClick={() => pick(p)}>
-              <Avatar profile={{ ...p, id: null }} size={22} /> {p.display_name} <span className="muted small">@{p.username}</span>
-            </button>
-          ))}
-        </div>
+        <MentionList people={list} query={query} active={active} onPick={pick} />
       )}
       <Tag
         {...rest}

@@ -16,6 +16,7 @@ import { Avatar, NameBadges, LoadFailed } from './Bits.jsx';
 import ActiveStrip from './ActiveStrip.jsx';
 import { ask, showError, toast } from '../lib/feedback.jsx';
 import { Icon } from './Icons.jsx';
+import { MentionList } from './Mentions.jsx';
 import { PhotoViewer } from './PhotoViewer.jsx';
 import { useAttachment } from '../lib/attachment.js';
 import { ChatMenu, VoicePlayer, useVoiceRecorder } from './ChatBits.jsx';
@@ -1040,11 +1041,12 @@ export function ChatView({ chatId }) {
   );
 }
 
-// Shows @mentions in bold, and #hashtags and web addresses as links.
+// Shows @mentions (of people in this chat), #hashtags and web addresses as links.
 function Body({ text, members, shortLinks = false }) {
   const names = new Set(Object.values(members).map((m) => m.profile.username));
   return tokenize(text).map((part, i) => {
-    if (part.type === 'mention' && names.has(part.username)) return <strong key={i} className="mention">{part.value}</strong>;
+    if (part.type === 'mention' && names.has(part.username)) return <a key={i} className="mention" href={`#/u/${encodeURIComponent(part.username)}`}>{part.value}</a>;
+    if (part.type === 'mention' && part.username === 'everyone') return <span key={i} className="mention">{part.value}</span>;
     if (part.type === 'tag') return <a key={i} className="msg-link" href={`#/tag/${encodeURIComponent(part.tag)}`}>{part.value}</a>;
     if (part.type === 'url') {
       const inside = sameSiteHash(part.value);
@@ -1544,13 +1546,7 @@ function Composer({ members, replyTo, replySender, editing, onCancel, onTyping, 
         </div>
       )}
       {suggestions.length > 0 && (
-        <div className="mention-list">
-          {suggestions.map((p) => (
-            <button type="button" key={p.id} onClick={() => pickMention(p)}>
-              <Avatar profile={{ ...p, id: null }} size={22} /> {p.display_name} <span className="muted small">@{p.username}</span>
-            </button>
-          ))}
-        </div>
+        <MentionList people={suggestions} query={mentionQuery} onPick={pickMention} />
       )}
       {voice.recording ? (
         <div className="row composer-row recording-row">
