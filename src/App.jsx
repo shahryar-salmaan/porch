@@ -190,17 +190,20 @@ function SignedIn({ accountId }) {
   }, []);
 
   const refreshRel = useCallback(async () => {
-    if (myId) setRel(await fetchFriendships(myId));
+    if (!myId) return;
+    const next = await fetchFriendships(myId);
+    // A failed try keeps the friends you already see, instead of showing none.
+    setRel((old) => (next.error ? { ...old, error: old.loaded ? null : next.error } : { ...next, loaded: true }));
   }, [myId]);
 
   const refreshUnread = useCallback(async () => {
     if (!myId) return;
-    const { count } = await supabase
+    const { count, error } = await supabase
       .from('notifications')
       .select('id', { count: 'exact', head: true })
       .eq('user_id', myId)
       .is('chat_id', null).eq('read', false);
-    setUnread(count || 0);
+    if (!error) setUnread(count || 0);
   }, [myId]);
 
   useEffect(() => {

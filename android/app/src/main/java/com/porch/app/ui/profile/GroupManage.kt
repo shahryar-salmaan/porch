@@ -69,12 +69,14 @@ fun GroupManageSheet(g: Community, myRole: String, onDismiss: () -> Unit, onChan
     var requests by remember { mutableStateOf<List<GroupMember>?>(null) }
     var answers by remember { mutableStateOf<Map<String, String>>(emptyMap()) }
     var members by remember { mutableStateOf<List<GroupMember>?>(null) }
+    var problem by remember { mutableStateOf<String?>(null) }
     var removing by remember { mutableStateOf<GroupMember?>(null) }
     val scope = rememberCoroutineScope()
     suspend fun load() {
-        requests = runCatching { Repo.groupMembers(g.id, "requested") }.getOrDefault(emptyList())
-        answers = runCatching { Repo.joinAnswers(g.id) }.getOrDefault(emptyMap())
-        members = runCatching { Repo.groupMembers(g.id) }.getOrDefault(emptyList())
+        problem = null
+        attempt { Repo.groupMembers(g.id, "requested") }.onSuccess { requests = it }.onFailure { problem = Errors.message(it) }
+        attempt { Repo.joinAnswers(g.id) }.onSuccess { answers = it }
+        attempt { Repo.groupMembers(g.id) }.onSuccess { members = it }.onFailure { problem = Errors.message(it) }
     }
     LaunchedEffect(g.id) { load() }
     fun act(block: suspend () -> Unit) {
@@ -91,7 +93,9 @@ fun GroupManageSheet(g: Community, myRole: String, onDismiss: () -> Unit, onChan
                 modifier = Modifier.padding(horizontal = Space.lg))
             PillTabs(tabs, tab, { tab = it }, badges = listOf(requests?.size ?: 0))
             Box(Modifier.fillMaxWidth().heightIn(min = 160.dp, max = 480.dp)) {
-                when (tabs[tab]) {
+                val notLoaded = (tabs[tab] == "Requests" && requests == null) || (tabs[tab] == "Members" && members == null)
+                if (notLoaded && problem != null) com.porch.app.ui.components.ErrorState(problem!!) { scope.launch { load() } }
+                else when (tabs[tab]) {
                     "Requests" -> PeopleList(requests, "No one is waiting to join.", onOpenProfile,
                         note = { m -> answers[m.profile!!.id]?.let { a -> if (g.joinQuestion.isNotBlank()) "“$a”" else a } }) { m ->
                         Button(onClick = { act { Repo.approveMember(g.id, m.profile!!.id, true) } }) { Text("Approve") }

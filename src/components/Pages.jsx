@@ -2,7 +2,7 @@ import { useCallback, useEffect, useState } from 'react';
 import { supabase } from '../supabase.js';
 import { useApp } from '../lib/live.js';
 import { useT } from '../lib/i18n.jsx';
-import { Avatar, NameBadges } from './Bits.jsx';
+import { Avatar, NameBadges, LoadFailed } from './Bits.jsx';
 import { ExploreTabs } from './People.jsx';
 import { UsernameHint, USERNAME_PATTERN, cleanUsername } from './UsernameHint.jsx';
 import { ask, showError, toast } from '../lib/feedback.jsx';
@@ -14,23 +14,28 @@ export function PagesList() {
   const { me, version, switchProfile, banned } = useApp();
   const t = useT();
   const [mine, setMine] = useState(null);
-  const [all, setAll] = useState([]);
+  const [all, setAll] = useState(null);
+  const [failed, setFailed] = useState(null);
+  const [attempt, setAttempt] = useState(0);
   const [query, setQuery] = useState('');
   const [creating, setCreating] = useState(false);
   const [form, setForm] = useState({ name: '', username: '', category: 'Business' });
 
-  const loadMine = useCallback(() => supabase.rpc('my_pages').then(({ data }) => setMine(data || [])), []);
+  const loadMine = useCallback(() => supabase.rpc('my_pages').then(({ data, error }) => {
+    setFailed(error || null);
+    if (!error) setMine(data || []);
+  }), []);
   useEffect(() => {
     loadMine();
-  }, [loadMine, version]);
+  }, [loadMine, version, attempt]);
 
   useEffect(() => {
     const q = query.trim().replace(/[%,()]/g, '');
     let req = supabase.from('profiles').select('id, username, display_name, avatar_url, page_category, verified, is_page').eq('is_page', true).order('display_name').limit(40);
     if (q) req = req.ilike('display_name', `%${q}%`);
-    const timer = setTimeout(() => req.then(({ data }) => setAll(data || [])), 250);
+    const timer = setTimeout(() => req.then(({ data, error }) => { if (!error) setAll(data || []); }), 250);
     return () => clearTimeout(timer);
-  }, [query, version]);
+  }, [query, version, attempt]);
 
   async function create(e) {
     e.preventDefault();
@@ -74,6 +79,7 @@ export function PagesList() {
           <button className="btn primary">{t('createPage')}</button>
         </form>
       )}
+      {!mine && failed && <LoadFailed error={failed} onRetry={() => setAttempt((n) => n + 1)} />}
       {mine?.length === 0 && <p className="muted small">{t('noPagesYet')}</p>}
       {mine?.map((p) => (
         <div key={p.id} className="card person">
@@ -88,7 +94,8 @@ export function PagesList() {
 
       <h3 className="section-title">{t('discoverPages')}</h3>
       <input placeholder={t('searchPages')} value={query} onChange={(e) => setQuery(e.target.value)} />
-      {all.filter((p) => !mineIds.has(p.id)).map((p) => (
+      {all?.length === 0 && query.trim() && <p className="muted small">{t('noMatch')}</p>}
+      {(all || []).filter((p) => !mineIds.has(p.id)).map((p) => (
         <a key={p.id} className="card person" href={`#/u/${encodeURIComponent(p.username)}`}>
           <Avatar profile={{ ...p, id: null }} size={44} />
           <div className="grow">

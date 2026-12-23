@@ -3,7 +3,7 @@ import { supabase } from '../supabase.js';
 import { useApp } from '../lib/live.js';
 import { useT } from '../lib/i18n.jsx';
 import { acceptRequest, declineRequest, removeFriendship } from '../lib/friends.js';
-import { Avatar } from './Bits.jsx';
+import { Avatar, LoadFailed } from './Bits.jsx';
 import { Icon } from './Icons.jsx';
 import { reactionEmoji } from '../lib/posts.js';
 
@@ -23,6 +23,7 @@ export default function Notifications() {
   const { me, rel, refreshRel, refreshUnread, version } = useApp();
   const t = useT();
   const [items, setItems] = useState(null);
+  const [failed, setFailed] = useState(null);
   // What was unread when you opened the page (it is marked read straight away).
   const [fresh, setFresh] = useState(() => new Set());
 
@@ -37,8 +38,10 @@ export default function Notifications() {
     const full = `${base}, broadcast:broadcasts(title, body, link), notice:notices(title, body, link)`;
     let { data, error } = await query(`${full}, reaction`);
     if (error?.code === '42703' || error?.code === 'PGRST200') ({ data, error } = await query(full));
-    if (error) ({ data, error } = await query(`${base}, broadcast:broadcasts(title, body, link)`));
-    if (error) ({ data } = await query(base));
+    if (error?.code) ({ data, error } = await query(`${base}, broadcast:broadcasts(title, body, link)`));
+    if (error?.code) ({ data, error } = await query(base));
+    setFailed(error || null);
+    if (error) return; // keep what is already on screen
     const rows = (data || []).filter((n) => n.actor);
     for (const n of rows) if (n.kind === 'notice' && n.notice) { n.kind = 'broadcast'; n.broadcast = n.notice; }
     // "reacted 😂 to your post": which reaction each person left on your post
@@ -65,7 +68,8 @@ export default function Notifications() {
 
   async function clearAll() {
     if (!(await ask(t('confirmClear')))) return;
-    await supabase.from('notifications').delete().eq('user_id', me.id).is('chat_id', null);
+    const { error } = await supabase.from('notifications').delete().eq('user_id', me.id).is('chat_id', null);
+    if (error) return showError(error);
     load();
   }
 
@@ -98,6 +102,12 @@ export default function Notifications() {
     load();
   }
 
+  if (items === null && failed) return (
+    <section className="notifications-page">
+      <h1 className="page-title">{t('notifications')}</h1>
+      <LoadFailed error={failed} onRetry={load} />
+    </section>
+  );
   if (items === null) return <p className="muted center">{t('loading')}</p>;
 
   const isNew = (n) => fresh.has(n.id) || Date.now() - new Date(n.created_at) < 86400000;

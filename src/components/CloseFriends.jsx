@@ -3,7 +3,7 @@ import { supabase } from '../supabase.js';
 import { useApp } from '../lib/live.js';
 import { useT } from '../lib/i18n.jsx';
 import { showError } from '../lib/feedback.jsx';
-import { Avatar } from './Bits.jsx';
+import { Avatar, LoadFailed } from './Bits.jsx';
 import { Icon } from './Icons.jsx';
 
 // Your Close friends list (stories shared with "Close friends" go only to them).
@@ -14,6 +14,8 @@ export default function CloseFriendsEditor({ onClose }) {
   const [people, setPeople] = useState(null);
   const [chosen, setChosen] = useState(new Set());
   const [q, setQ] = useState('');
+  const [failed, setFailed] = useState(null);
+  const [attempt, setAttempt] = useState(0);
 
   useEffect(() => {
     const ids = [...rel.friends].slice(0, 1000);
@@ -23,11 +25,12 @@ export default function CloseFriendsEditor({ onClose }) {
         : Promise.resolve({ data: [] }),
       supabase.from('close_friends').select('friend_id').eq('owner_id', me.id),
     ]).then(([p, c]) => {
-      if (c.error) showError(c.error, c.error.code === '42P01' ? t('needUpdate059') : null);
+      setFailed(p.error || c.error || null);
+      if (p.error || c.error) return; // never show the list as empty when it isn't
       setPeople(p.data || []);
       setChosen(new Set((c.data || []).map((r) => r.friend_id)));
     });
-  }, [me.id, rel.friends, t]);
+  }, [me.id, rel.friends, attempt]);
 
   async function toggle(p) {
     const on = chosen.has(p.id);
@@ -51,7 +54,8 @@ export default function CloseFriendsEditor({ onClose }) {
         <p className="muted small">{t('closeFriendsHelp')}</p>
         <input className="input" placeholder={t('searchFriends')} value={q} onChange={(e) => setQ(e.target.value)} />
         <div className="send-list">
-          {people === null && <p className="muted small">{t('loading')}</p>}
+          {!people && failed && <LoadFailed error={failed} onRetry={() => setAttempt((n) => n + 1)} />}
+          {!people && !failed && <p className="muted small">{t('loading')}</p>}
           {people?.length === 0 && <p className="muted small">{t('noFriendsYet')}</p>}
           {shown.map((p) => (
             <button type="button" key={p.id} className={`friend-pick ${chosen.has(p.id) ? 'on' : ''}`} onClick={() => toggle(p)}>

@@ -726,11 +726,16 @@ fun CloseFriendsSheet(onDismiss: () -> Unit) {
     val me = AppState.me ?: return
     var friends by remember { mutableStateOf<List<com.porch.app.data.FriendRow>?>(null) }
     var chosen by remember { mutableStateOf(emptySet<String>()) }
+    var problem by remember { mutableStateOf<String?>(null) }
+    var tries by remember { mutableStateOf(0) }
     var q by remember { mutableStateOf("") }
     val scope = rememberCoroutineScope()
-    LaunchedEffect(me.id) {
-        chosen = attempt { Repo.closeFriendIds(me.id) }.onFailure { AppState.toast(com.porch.app.data.Errors.message(it)) }.getOrDefault(emptySet())
-        friends = attempt { Repo.friendLists().filter { it.relation == "friends" && !it.isBot } }.getOrDefault(emptyList())
+    LaunchedEffect(me.id, tries) {
+        problem = null
+        // both or nothing: a list that didn't load must not look like an empty one
+        attempt { Repo.closeFriendIds(me.id) to Repo.friendLists().filter { it.relation == "friends" && !it.isBot } }
+            .onSuccess { (ids, people) -> chosen = ids.toSet(); friends = people }
+            .onFailure { problem = com.porch.app.data.Errors.message(it) }
     }
     androidx.compose.material3.ModalBottomSheet(onDismissRequest = onDismiss,
         sheetState = androidx.compose.material3.rememberModalBottomSheetState(skipPartiallyExpanded = true)) {
@@ -745,6 +750,7 @@ fun CloseFriendsSheet(onDismiss: () -> Unit) {
             val list = friends
             Box(Modifier.fillMaxWidth().heightIn(min = 120.dp, max = 420.dp)) {
                 when {
+                    list == null && problem != null -> com.porch.app.ui.components.ErrorState(problem!!) { tries++ }
                     list == null -> com.porch.app.ui.components.Loading(Modifier.fillMaxWidth().heightIn(min = 120.dp))
                     list.isEmpty() -> Text("No friends yet.", color = MaterialTheme.colorScheme.onSurfaceVariant, modifier = Modifier.padding(vertical = Space.lg))
                     else -> androidx.compose.foundation.lazy.LazyColumn {
