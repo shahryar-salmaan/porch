@@ -139,6 +139,12 @@ private fun joinAnd(list: List<String>) = when (list.size) {
     0 -> ""; 1 -> list[0]; else -> list.dropLast(1).joinToString(", ") + " and " + list.last()
 }
 
+/** Keeps what someone's About said for next time, also when they have none yet: then Edit profile needn't wait to find that out again. */
+internal fun keepAbout(viewer: String?, profileId: String, d: ProfileDetails?) {
+    LastSeen.put("$viewer/about/$profileId", d)
+    LastSeen.put("$viewer/about/$profileId/none", if (d == null) true else null)
+}
+
 /** The About box on a profile. Shows only what the database lets you see (each item has its own audience). */
 @OptIn(ExperimentalLayoutApi::class)
 @Composable
@@ -148,7 +154,7 @@ fun AboutCard(profileId: String, onOpenProfile: (String) -> Unit, onEdit: (() ->
     val version by AppState.version.collectAsState()
     LaunchedEffect(profileId, version) {
         if (ProfileMemory.takeAsked("${AppState.me?.id}/about/$profileId")) return@LaunchedEffect
-        com.porch.app.data.attempt { Repo.profileDetails(profileId) }.onSuccess { d = it }   // a failed try keeps what is there
+        com.porch.app.data.attempt { Repo.profileDetails(profileId) }.onSuccess { d = it; keepAbout(AppState.me?.id, profileId, it) }   // a failed try keeps what is there
         val id = d?.partner
         if (id == null) partner = null
         else {
@@ -276,9 +282,10 @@ class AboutForm(val profileId: String) {
     private val seenPartner = "${com.porch.app.data.AppState.me?.id}/partner/$profileId"
 
     init {
-        (LastSeen.get(seen) as? ProfileDetails)?.let { d ->
-            exists = true
-            partnerName = (LastSeen.get(seenPartner) as? com.porch.app.data.Profile)?.takeIf { it.id == d.partner }?.displayName
+        val d = LastSeen.get(seen) as? ProfileDetails
+        if (d != null || LastSeen.get("$seen/none") == true) {
+            exists = d != null
+            partnerName = (LastSeen.get(seenPartner) as? com.porch.app.data.Profile)?.takeIf { it.id == d?.partner }?.displayName
             fill(d)
             loaded = true
         }
@@ -287,7 +294,7 @@ class AboutForm(val profileId: String) {
     suspend fun load() {
         failed = false
         val d = com.porch.app.data.attempt { Repo.profileDetails(profileId) }.getOrElse { failed = !loaded; return }
-        LastSeen.put(seen, d)
+        keepAbout(com.porch.app.data.AppState.me?.id, profileId, d)
         exists = d != null
         if (!changed) fill(d)   // already editing: what they typed stays
         loaded = true
@@ -340,7 +347,6 @@ class AboutForm(val profileId: String) {
         if (p != null && status != null && status !in SOLO) Repo.askPartner(profileId, p.id)
         pick = null
         exists = true; saved = current()
-        LastSeen.put(seen, null)
         load()
     }
 
@@ -406,20 +412,21 @@ fun AboutEditor(form: AboutForm) {
         val scope = androidx.compose.runtime.rememberCoroutineScope()
         SettingsCard("About you") { ItemRow("Couldn't load your About", "Tap to try again", PorchIcons.Refresh, onClick = { scope.launch { form.load() } }) }
     }
-    if (!form.loaded) return
+    if (form.failed && !form.loaded) return
+    val ready = form.loaded   // still asking: the rows are already there, waiting for their words, so the page doesn't jump
     SettingsCard("About you", footer = "Things you leave empty aren't shown. The small icon says who can see each one.") {
         AboutPart.entries.forEach { part ->
-            val says = form.summary(part)
+            val says = if (ready) form.summary(part) else ""
             val audience = form.audience(part.item)
-            ItemRow(part.title, says.ifEmpty { part.hint }, part.icon, onClick = { form.editing = part }, trailing = {
+            ItemRow(part.title, if (ready) says.ifEmpty { part.hint } else " ", part.icon, onClick = { if (ready) form.editing = part }, trailing = {
                 Row(verticalAlignment = Alignment.CenterVertically) {
                     if (says.isNotEmpty()) Icon(audienceIcon(audience), "Seen by: ${audienceName(audience)}", Modifier.size(16.dp), tint = MaterialTheme.colorScheme.onSurfaceVariant)
-                    Icon(if (says.isEmpty()) PorchIcons.Plus else PorchIcons.Right, null, Modifier.padding(start = 6.dp).size(20.dp), tint = MaterialTheme.colorScheme.outline)
+                    if (ready) Icon(if (says.isEmpty()) PorchIcons.Plus else PorchIcons.Right, null, Modifier.padding(start = 6.dp).size(20.dp), tint = MaterialTheme.colorScheme.outline)
                 }
             })
         }
     }
-    SettingsCard {
+    if (ready) SettingsCard {
         PickRow("Who can see your About", PorchIcons.Eye, AUDIENCES.map { (k, n) -> Pick(k, n, icon = audienceIcon(k)) }, form.visibility,
             note = "For everything above, unless you chose something else for one of them.") { form.visibility = it }
     }

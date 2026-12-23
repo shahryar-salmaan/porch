@@ -106,6 +106,7 @@ import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
 import androidx.compose.ui.layout.ContentScale
 import androidx.compose.ui.platform.LocalContext
+import androidx.compose.ui.platform.LocalHapticFeedback
 import androidx.compose.ui.text.input.TextFieldValue
 import androidx.compose.ui.unit.dp
 import androidx.lifecycle.ViewModel
@@ -796,15 +797,15 @@ fun ComposeScreen(communityId: String?, onDone: () -> Unit, quoteOf: Long? = nul
                     }
                 },
             )
-            androidx.compose.animation.AnimatedVisibility(showFeeling) {
+            com.porch.app.ui.components.GrowIn(showFeeling) {
                 ComposerExtra(PorchIcons.Smile, ToolYellow, feeling, { feeling = it.take(60) }, "Feeling… happy, excited, tired",
                     onClear = { feeling = ""; showFeeling = false })
             }
-            androidx.compose.animation.AnimatedVisibility(showLocation) {
+            com.porch.app.ui.components.GrowIn(showLocation) {
                 ComposerExtra(PorchIcons.Place, ToolRed, location, { location = it.take(80) }, "Where are you? Dhaka, a café, home…",
                     onClear = { location = ""; showLocation = false })
             }
-            androidx.compose.animation.AnimatedVisibility(pollOn) {
+            com.porch.app.ui.components.GrowIn(pollOn) {
                 Box(Modifier.padding(top = Space.sm)) {
                     PollMaker(text.text, pollOpts, { pollOpts = it }, pollDays, { pollDays = it }, pollMulti, { pollMulti = it }, onRemove = { pollOn = false })
                 }
@@ -825,8 +826,8 @@ fun ComposeScreen(communityId: String?, onDone: () -> Unit, quoteOf: Long? = nul
                 Spacer(Modifier.height(Space.sm))
                 QuotedPost(quoteOf) {}
             }
-            androidx.compose.animation.AnimatedVisibility(error != null) {
-                Text(error.orEmpty(), color = MaterialTheme.colorScheme.error, modifier = Modifier.padding(top = Space.sm))
+            com.porch.app.ui.components.GrowIn(error) {
+                Text(it, color = MaterialTheme.colorScheme.error, modifier = Modifier.padding(top = Space.sm))
             }
         }
         // Tools sit just above the keyboard: photo, tag friends, feeling, place, and how much room is left.
@@ -986,6 +987,27 @@ fun CommentsSheet(post: FeedPost, onDismiss: () -> Unit, onOpenProfile: (String)
 
 /** The order you last chose for comments (until Porch is closed). */
 private object CommentOrder { var last = "top" }
+
+private val COMMENT_ORDERS = listOf("top" to "Most relevant", "newest" to "Newest first", "oldest" to "Oldest first")
+
+/** "Most relevant ⌄": tap to choose the order of the comments. */
+@Composable
+internal fun CommentOrderPick(order: String, onPick: (String) -> Unit) {
+    var open by remember { mutableStateOf(false) }
+    Box(Modifier.padding(start = Space.sm)) {
+        Row(Modifier.clip(RoundedCornerShape(10.dp)).clickable(onClickLabel = "Change the order") { open = true }.padding(horizontal = Space.sm, vertical = 12.dp),
+            verticalAlignment = Alignment.CenterVertically) {
+            Text(COMMENT_ORDERS.first { it.first == order }.second, style = MaterialTheme.typography.labelLarge.copy(fontWeight = FontWeight.SemiBold))
+            Icon(PorchIcons.Down, null, Modifier.padding(start = 4.dp).size(16.dp), tint = MaterialTheme.colorScheme.onSurfaceVariant)
+        }
+        DropdownMenu(open, { open = false }, shape = RoundedCornerShape(18.dp)) {
+            COMMENT_ORDERS.forEach { (key, name) ->
+                DropdownMenuItem(text = { Text(name) }, onClick = { open = false; onPick(key) },
+                    trailingIcon = { if (key == order) Icon(PorchIcons.Check, "Chosen", Modifier.size(18.dp)) })
+            }
+        }
+    }
+}
 
 /** The page or the sheet around the comments. */
 @Composable
@@ -1173,11 +1195,7 @@ private fun PostDiscussion(postId: Long, sheet: Boolean, onBack: () -> Unit, onO
                             )
                         }
                         if ((comments?.size ?: 0) > 2) item(key = "order") {
-                            Row(Modifier.padding(horizontal = Space.lg, vertical = Space.xs), horizontalArrangement = Arrangement.spacedBy(Space.xs)) {
-                                listOf("top" to "Top", "newest" to "Newest", "oldest" to "Oldest").forEach { (k, label) ->
-                                    androidx.compose.material3.FilterChip(selected = commentOrder == k, onClick = { commentOrder = k }, label = { Text(label) })
-                                }
-                            }
+                            CommentOrderPick(commentOrder) { commentOrder = it }
                         }
                         if (comments == null && error != null) item { ErrorState(error!!) { scope.launch { load() } } }
                         else if (comments == null && mine.isEmpty()) item { com.porch.app.ui.components.PostSkeleton() }
@@ -1232,6 +1250,7 @@ private fun PostDiscussion(postId: Long, sheet: Boolean, onBack: () -> Unit, onO
                                 reactions = reactions[c.id].orEmpty(),
                                 meId = me.id,
                                 onReact = { e -> react(c, e) },
+                                byAuthor = c.authorId != null && c.authorId == post?.authorId,
                                 canDelete = c.id > 0 && (c.authorId == me.id || post?.authorId == me.id || me.can("content.remove")),
                                 canEdit = c.id > 0 && (c.authorId == me.id || me.staffRole == "owner"),
                                 canReport = c.authorId != me.id,
@@ -1251,15 +1270,15 @@ private fun PostDiscussion(postId: Long, sheet: Boolean, onBack: () -> Unit, onO
                     }
                     }
                     HorizontalDivider(color = MaterialTheme.colorScheme.outlineVariant, thickness = 0.5.dp)
-                    androidx.compose.animation.AnimatedVisibility(replyingTo != null && editing == null) {
+                    com.porch.app.ui.components.GrowIn(replyingTo.takeIf { editing == null }) { to ->
                         Row(Modifier.fillMaxWidth().padding(start = Space.lg, end = Space.sm, top = Space.xs), verticalAlignment = Alignment.CenterVertically) {
                             Icon(PorchIcons.Reply, null, Modifier.size(16.dp), tint = MaterialTheme.colorScheme.onSurfaceVariant)
-                            Text("  Replying to ${replyingTo?.author?.displayName ?: "a comment"}", style = MaterialTheme.typography.labelMedium,
+                            Text("  Replying to ${to.author?.displayName ?: "a comment"}", style = MaterialTheme.typography.labelMedium,
                                 color = MaterialTheme.colorScheme.onSurfaceVariant, modifier = Modifier.weight(1f), maxLines = 1)
                             TextButton(onClick = { replyingTo = null; text = TextFieldValue("") }) { Text("Cancel") }
                         }
                     }
-                    androidx.compose.animation.AnimatedVisibility(editing != null) {
+                    com.porch.app.ui.components.GrowIn(editing != null) {
                         Row(Modifier.fillMaxWidth().padding(start = Space.lg, end = Space.sm, top = Space.xs), verticalAlignment = Alignment.CenterVertically) {
                             Icon(PorchIcons.Edit, null, Modifier.size(16.dp), tint = MaterialTheme.colorScheme.onSurfaceVariant)
                             Text("  Editing your comment", style = MaterialTheme.typography.labelMedium, color = MaterialTheme.colorScheme.onSurfaceVariant,
@@ -1294,7 +1313,7 @@ private fun PostDiscussion(postId: Long, sheet: Boolean, onBack: () -> Unit, onO
                         Avatar(me.active.avatarUrl, me.active.displayName, 34.dp)
                         Spacer(Modifier.width(Space.sm))
                         MentionTextField(
-                            text, { text = it }, "Add a comment for ${post?.authorName ?: "this post"}…",
+                            text, { text = it }, if (replyingTo != null) "Write a reply…" else "Add a comment…",
                             Modifier.weight(1f), maxLines = 4, maxLength = 500, pill = true,
                             fieldModifier = Modifier.focusRequester(focus),
                         )
@@ -1352,10 +1371,13 @@ private fun PostDiscussion(postId: Long, sheet: Boolean, onBack: () -> Unit, onO
     }
 }
 
-/** One comment: picture and bold name (both open the profile), the text, then small grey actions. */
+/**
+ * One comment, like Instagram: picture and bold name (both open the profile), the text, "Reply" under it, and your
+ * reaction with the count on the right. Everything else (copy, pin, edit, report, delete) is behind ⋯ or press and hold.
+ */
 @OptIn(androidx.compose.foundation.ExperimentalFoundationApi::class)
 @Composable
-private fun CommentRow(
+internal fun CommentRow(
     c: Comment,
     modifier: Modifier = Modifier,
     pinned: Boolean,
@@ -1374,17 +1396,25 @@ private fun CommentRow(
     reactions: List<com.porch.app.data.CommentReaction> = emptyList(),
     meId: String = "",
     onReact: (String?) -> Unit = {},
+    byAuthor: Boolean = false,
 ) {
+    var menu by remember(c.id) { mutableStateOf(false) }
+    val held = LocalHapticFeedback.current
     val open = { c.author?.let { onOpenProfile(it.username) }; Unit }
     val grey = MaterialTheme.colorScheme.onSurfaceVariant
     // greyed while it's still being saved
     val fade by androidx.compose.animation.core.animateFloatAsState(if (c.pending) 0.5f else 1f, label = "pending")
     Row(modifier.fillMaxWidth().graphicsLayer { alpha = fade }
-        .padding(start = Space.lg + if (isReply) 48.dp else 0.dp, end = Space.lg, top = Space.sm, bottom = Space.sm)) {
+        .combinedClickable(enabled = c.id > 0, interactionSource = null, indication = null, onLongClickLabel = "More options",
+            onLongClick = { held.performHapticFeedback(androidx.compose.ui.hapticfeedback.HapticFeedbackType.LongPress); menu = true }) {}
+        .padding(start = Space.lg + if (isReply) 48.dp else 0.dp, end = Space.sm, top = Space.sm, bottom = Space.xs)) {
         Avatar(c.author?.avatarUrl, c.author?.displayName ?: "?", if (isReply) 28.dp else 36.dp, Modifier.clip(CircleShape).clickable(onClick = open))
         Spacer(Modifier.width(Space.md))
         Column(Modifier.weight(1f)) {
-            if (pinned) Text("Pinned by author", style = MaterialTheme.typography.labelSmall, color = MaterialTheme.colorScheme.primary)
+            if (pinned) Row(verticalAlignment = Alignment.CenterVertically, modifier = Modifier.padding(bottom = 2.dp)) {
+                Icon(PorchIcons.PinFull, null, Modifier.size(12.dp), tint = grey)
+                Text(" Pinned", style = MaterialTheme.typography.labelSmall, color = grey)
+            }
             Row(verticalAlignment = Alignment.CenterVertically) {
                 Box(Modifier.weight(1f, fill = false).clickable(onClick = open)) {
                     Row(verticalAlignment = Alignment.CenterVertically) {
@@ -1401,6 +1431,8 @@ private fun CommentRow(
                     c.editedAt != null -> "${timeAgo(c.createdAt)} · Edited"
                     else -> timeAgo(c.createdAt)
                 }
+                if (byAuthor) Text("Author", style = MaterialTheme.typography.labelSmall, color = grey, modifier = Modifier.padding(start = 6.dp)
+                    .background(MaterialTheme.colorScheme.surfaceContainerHighest, RoundedCornerShape(6.dp)).padding(horizontal = 6.dp, vertical = 1.dp))
                 Text("  $time", style = MaterialTheme.typography.bodySmall, color = grey, maxLines = 1)
             }
             val muted by com.porch.app.data.MutedWords.words.collectAsState()
@@ -1417,75 +1449,96 @@ private fun CommentRow(
                 Text("Couldn't post", style = action, color = MaterialTheme.colorScheme.error, modifier = Modifier.weight(1f))
                 Text("Retry", style = action, color = MaterialTheme.colorScheme.primary, modifier = Modifier.clickable(onClick = onRetry).padding(horizontal = 6.dp, vertical = 12.dp))
                 Text("Remove", style = action, color = grey, modifier = Modifier.clickable(onClick = onDiscard).padding(horizontal = 6.dp, vertical = 12.dp))
-            } else if (!c.pending) androidx.compose.foundation.layout.FlowRow(Modifier.padding(top = 4.dp), horizontalArrangement = Arrangement.spacedBy(Space.md)) {
-                // React: tap for your quick reaction (tap again to take it back), hold to pick another.
-                val mineR = reactions.firstOrNull { it.profileId == meId }?.emoji
-                val quick = com.porch.app.data.MyReactions.quickKind
-                var picking by remember { mutableStateOf(false) }
-                var allEmojis by remember { mutableStateOf(false) }
-                Box {
-                    // Not reacted: a grey smiley and "React". Reacted: your emoji and its name, in colour.
-                    val reactColor = when (mineR) { null -> grey; "love" -> androidx.compose.ui.graphics.Color(0xFFFF3040); else -> MaterialTheme.colorScheme.primary }
-                    Row(
-                        Modifier.clip(RoundedCornerShape(8.dp)).combinedClickable(
-                            onClick = { onReact(if (mineR == null) quick else null) },
-                            onLongClick = { picking = true },
-                            onClickLabel = if (mineR == null) "React with ${com.porch.app.data.reactionName(quick)}" else "Remove reaction",
-                            onLongClickLabel = "Pick a reaction",
-                        ).padding(vertical = 10.dp),
-                        verticalAlignment = Alignment.CenterVertically,
-                    ) {
-                        if (mineR == null) {
-                            Icon(PorchIcons.Smile, null, Modifier.size(15.dp), tint = grey)
-                            Spacer(Modifier.width(4.dp))
-                            Text("React", style = action, color = grey)
-                        } else {
-                            com.porch.app.ui.components.Emoji(com.porch.app.data.reactionEmoji(mineR), 16.dp)
-                            if (mineR in setOf("love", "haha", "wow", "sad", "angry", "like")) {
-                                Spacer(Modifier.width(4.dp))
-                                Text(com.porch.app.data.reactionName(mineR), style = action, color = reactColor)
-                            }
-                        }
-                    }
-                    DropdownMenu(picking, { picking = false }, shape = androidx.compose.foundation.shape.RoundedCornerShape(28.dp)) {
-                        Row(Modifier.padding(horizontal = Space.sm)) {
-                            com.porch.app.data.MyReactions.set.forEach { (key, emoji) ->
-                                Text(emoji, fontSize = 26.sp, modifier = Modifier.clip(CircleShape)
-                                    .clickable(onClickLabel = com.porch.app.data.reactionName(key)) { picking = false; onReact(if (mineR == key) null else key) }
-                                    .padding(6.dp))
-                            }
-                            // + : every emoji
-                            Box(
-                                Modifier.padding(4.dp).size(34.dp).clip(CircleShape)
-                                    .background(MaterialTheme.colorScheme.surfaceContainerHighest)
-                                    .clickable { picking = false; allEmojis = true },
-                                contentAlignment = Alignment.Center,
-                            ) { Icon(PorchIcons.Plus, "More emojis", tint = MaterialTheme.colorScheme.onSurfaceVariant) }
-                        }
-                    }
-                    if (allEmojis) com.porch.app.ui.components.EmojiPickerSheet(
-                        selected = mineR?.let { com.porch.app.data.reactionEmoji(it) },
-                        onPick = { e -> val key = com.porch.app.data.reactionKind(e); onReact(if (mineR == key) null else key) },
-                        onDismiss = { allEmojis = false },
-                    )
-                }
-                c.author?.username?.let { u -> Text("Reply", style = action, color = grey, modifier = Modifier.clickable { onReply(u) }.padding(vertical = 10.dp)) }
-                if (onPin != null) Text(if (pinned) "Unpin" else "Pin", style = action, color = grey, modifier = Modifier.clickable(onClick = onPin).padding(vertical = 10.dp))
-                if (canEdit) Text("Edit", style = action, color = grey, modifier = Modifier.clickable(onClick = onEdit).padding(vertical = 10.dp))
-                if (canReport) Text("Report", style = action, color = grey, modifier = Modifier.clickable(onClick = onReport).padding(vertical = 10.dp))
-                if (canDelete) Text("Delete", style = action, color = MaterialTheme.colorScheme.error, modifier = Modifier.clickable(onClick = onDelete).padding(vertical = 10.dp))
-                if (reactions.isNotEmpty()) {
-                    // The top reactions and how many, at the end of the row like Facebook.
-                    val top = reactions.groupingBy { it.emoji }.eachCount().entries.sortedByDescending { it.value }.take(3)
-                    Spacer(Modifier.weight(1f))
-                    Row(verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy((-3).dp)) {
-                        top.forEach { (k, _) -> com.porch.app.ui.components.Emoji(com.porch.app.data.reactionEmoji(k), 16.dp) }
-                        Text(" ${reactions.size}", style = action, color = grey)
-                    }
+            } else if (!c.pending) Row(verticalAlignment = Alignment.CenterVertically) {
+                c.author?.username?.let { u -> Text("Reply", style = action, color = grey,
+                    modifier = Modifier.clip(RoundedCornerShape(8.dp)).clickable { onReply(u) }.padding(top = 8.dp, bottom = 8.dp, end = Space.md)) }
+                Icon(PorchIcons.MoreRow, "More options", Modifier.clip(CircleShape).clickable { menu = true }.padding(8.dp).size(18.dp), tint = grey)
+                // Different reactions: which ones. (One kind only is already on the right.)
+                val kinds = reactions.groupingBy { it.emoji }.eachCount().entries.sortedByDescending { it.value }.take(3).map { it.key }
+                if (kinds.size > 1) Row(Modifier.padding(start = Space.xs), horizontalArrangement = Arrangement.spacedBy((-3).dp)) {
+                    kinds.forEach { com.porch.app.ui.components.Emoji(com.porch.app.data.reactionEmoji(it), 15.dp) }
                 }
             }
         }
+        // React: tap for your quick reaction (tap again to take it back), hold to pick another.
+        if (!c.pending && !c.failed) {
+            val mineR = reactions.firstOrNull { it.profileId == meId }?.emoji
+            val quick = com.porch.app.data.MyReactions.quickKind
+            var picking by remember { mutableStateOf(false) }
+            var allEmojis by remember { mutableStateOf(false) }
+            Box(Modifier.padding(start = Space.xs)) {
+                Column(
+                    Modifier.width(44.dp).heightIn(min = 48.dp).clip(RoundedCornerShape(12.dp)).combinedClickable(
+                        onClick = { onReact(if (mineR == null) quick else null) },
+                        onLongClick = { held.performHapticFeedback(androidx.compose.ui.hapticfeedback.HapticFeedbackType.LongPress); picking = true },
+                        onClickLabel = if (mineR == null) "React with ${com.porch.app.data.reactionName(quick)}" else "Remove reaction",
+                        onLongClickLabel = "Pick a reaction",
+                    ).padding(top = 8.dp, bottom = 4.dp),
+                    horizontalAlignment = Alignment.CenterHorizontally,
+                ) {
+                    val pop = remember { androidx.compose.animation.core.Animatable(1f) }
+                    val before = remember { arrayOf(mineR) }
+                    LaunchedEffect(mineR) {
+                        if (mineR != null && mineR != before[0]) { pop.snapTo(0.6f); pop.animateTo(1f, androidx.compose.animation.core.spring(dampingRatio = 0.45f, stiffness = 500f)) }
+                        before[0] = mineR
+                    }
+                    if (mineR == null) Icon(if (quick == "love") PorchIcons.Heart else PorchIcons.Smile, "React", Modifier.size(19.dp), tint = grey)
+                    else com.porch.app.ui.components.Emoji(com.porch.app.data.reactionEmoji(mineR), 19.dp, Modifier.graphicsLayer { scaleX = pop.value; scaleY = pop.value })
+                    // its line is always there, so the first reaction doesn't make the comment taller
+                    Text(if (reactions.isEmpty()) "" else "${reactions.size}", style = MaterialTheme.typography.labelSmall,
+                        color = if (mineR == "love") androidx.compose.ui.graphics.Color(0xFFFF3040) else grey, modifier = Modifier.padding(top = 2.dp))
+                }
+            DropdownMenu(picking, { picking = false }, shape = androidx.compose.foundation.shape.RoundedCornerShape(28.dp)) {
+                Row(Modifier.padding(horizontal = Space.sm)) {
+                    com.porch.app.data.MyReactions.set.forEach { (key, emoji) ->
+                        Text(emoji, fontSize = 26.sp, modifier = Modifier.clip(CircleShape)
+                            .clickable(onClickLabel = com.porch.app.data.reactionName(key)) { picking = false; onReact(if (mineR == key) null else key) }
+                            .padding(6.dp))
+                    }
+                    // + : every emoji
+                    Box(
+                        Modifier.padding(4.dp).size(34.dp).clip(CircleShape)
+                            .background(MaterialTheme.colorScheme.surfaceContainerHighest)
+                            .clickable { picking = false; allEmojis = true },
+                        contentAlignment = Alignment.Center,
+                    ) { Icon(PorchIcons.Plus, "More emojis", tint = MaterialTheme.colorScheme.onSurfaceVariant) }
+                }
+            }
+            if (allEmojis) com.porch.app.ui.components.EmojiPickerSheet(
+                selected = mineR?.let { com.porch.app.data.reactionEmoji(it) },
+                onPick = { e -> val key = com.porch.app.data.reactionKind(e); onReact(if (mineR == key) null else key) },
+                onDismiss = { allEmojis = false },
+            )
+            }
+        }
     }
+    if (menu) CommentMenu(c, pinned, onPin, onReply = c.author?.username?.let { u -> { onReply(u) } }, onEdit = onEdit.takeIf { canEdit },
+        onReport = onReport.takeIf { canReport }, onDelete = onDelete.takeIf { canDelete }) { menu = false }
+}
+
+/** What you can do with a comment, from ⋯ or by pressing and holding it. */
+@Composable
+internal fun CommentMenu(
+    c: Comment, pinned: Boolean, onPin: (() -> Unit)?, onReply: (() -> Unit)?, onEdit: (() -> Unit)?, onReport: (() -> Unit)?, onDelete: (() -> Unit)?,
+    onDismiss: () -> Unit,
+) = PorchSheet("Comment", c.author?.displayName, onDismiss = onDismiss) { close ->
+    Column(Modifier.padding(horizontal = Space.sm)) { CommentChoices(c, pinned, onPin, onReply, onEdit, onReport, onDelete, close) }
+}
+
+@Composable
+internal fun CommentChoices(
+    c: Comment, pinned: Boolean, onPin: (() -> Unit)?, onReply: (() -> Unit)?, onEdit: (() -> Unit)?, onReport: (() -> Unit)?, onDelete: (() -> Unit)?,
+    close: (after: () -> Unit) -> Unit,
+) {
+    val clipboard = androidx.compose.ui.platform.LocalClipboardManager.current
+    @Composable fun row(title: String, icon: androidx.compose.ui.graphics.vector.ImageVector, danger: Boolean = false, act: () -> Unit) =
+        com.porch.app.ui.settings.ItemRow(title, icon = icon, danger = danger, arrow = false, onClick = { close(act) })
+    if (onReply != null) row("Reply", PorchIcons.Reply, act = onReply)
+    if (c.body.isNotBlank()) row("Copy text", PorchIcons.Copy) { clipboard.setText(androidx.compose.ui.text.AnnotatedString(c.body)); AppState.toast("Copied") }
+    if (onPin != null) row(if (pinned) "Unpin" else "Pin to the top", PorchIcons.Pin, act = onPin)
+    if (onEdit != null) row("Edit", PorchIcons.Edit, act = onEdit)
+    if (onReport != null) row("Report", PorchIcons.Flag, act = onReport)
+    if (onDelete != null) row("Delete", PorchIcons.Trash, danger = true, act = onDelete)
 }
 
 /** Your account is banned: say so plainly at the top, like the website. */

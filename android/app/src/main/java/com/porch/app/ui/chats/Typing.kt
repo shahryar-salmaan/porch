@@ -108,10 +108,17 @@ fun rememberTyping(chatId: String, meId: String): TypingState {
     return state
 }
 
-/** A grey bubble with three dots that bounce one after another. */
+/** How high dot [i] is (0 low, 1 high) at [beat] of the loop: one wave through the three dots, then a short rest. */
+internal fun dotLift(beat: Float, i: Int): Float {
+    val at = (beat - i * 0.13f) / 0.5f
+    return if (at <= 0f || at >= 1f) 0f else (1f - kotlin.math.cos(at * 2f * Math.PI.toFloat())) / 2f
+}
+
+/** A grey bubble with three dots that bounce one after another. [seen]: who has read the last message, beside it instead of on a line of its own. */
 @Composable
-fun TypingBubble(avatarUrl: String?, name: String, modifier: Modifier = Modifier) {
-    val t = rememberInfiniteTransition(label = "typing")
+fun TypingBubble(avatarUrl: String?, name: String, modifier: Modifier = Modifier, seen: (@Composable () -> Unit)? = null) {
+    val beat by rememberInfiniteTransition(label = "typing").animateFloat(0f, 1f,
+        infiniteRepeatable(tween(1200, easing = androidx.compose.animation.core.LinearEasing), RepeatMode.Restart), label = "dots")
     Row(modifier.fillMaxWidth().padding(top = 6.dp).semantics { contentDescription = "$name is typing" }, verticalAlignment = Alignment.Bottom) {
         Box(Modifier.width(36.dp)) { Avatar(avatarUrl, name, 28.dp) }
         Spacer(Modifier.width(6.dp))
@@ -120,16 +127,12 @@ fun TypingBubble(avatarUrl: String?, name: String, modifier: Modifier = Modifier
             horizontalArrangement = Arrangement.spacedBy(5.dp),
         ) {
             repeat(3) { i ->
-                val y by t.animateFloat(
-                    0f, 1f,
-                    infiniteRepeatable(tween(420, delayMillis = i * 140), RepeatMode.Reverse),
-                    label = "dot$i",
-                )
                 Box(
-                    Modifier.size(7.dp).graphicsLayer { translationY = -y * 5.dp.toPx(); alpha = 0.45f + 0.55f * y }
+                    Modifier.size(7.dp).graphicsLayer { val y = dotLift(beat, i); translationY = (0.5f - y) * 5.dp.toPx(); alpha = 0.45f + 0.55f * y }
                         .background(MaterialTheme.colorScheme.onSurfaceVariant, CircleShape),
                 )
             }
         }
+        if (seen != null) { Spacer(Modifier.weight(1f)); seen() }
     }
 }

@@ -246,7 +246,7 @@ fun MessageBubble(
                             onDragEnd = {
                                 if (armed) onReply()
                                 armed = false
-                                scope.launch { drag.animateTo(0f, spring(dampingRatio = Spring.DampingRatioMediumBouncy, stiffness = Spring.StiffnessMedium)) }
+                                scope.launch { drag.animateTo(0f, spring(dampingRatio = Spring.DampingRatioNoBouncy, stiffness = Spring.StiffnessMediumLow)) }
                             },
                             onDragCancel = { armed = false; scope.launch { drag.animateTo(0f) } },
                         ) { change, amount ->
@@ -417,19 +417,24 @@ fun MessageBubble(
             },
             if (showTime) chatTimeLabel(m.createdAt) else null,
             if (m.editedAt != null && !deleted) "Edited" else null,
-            footer,
         )
-        androidx.compose.animation.AnimatedVisibility(extra.isNotEmpty()) {
-            Text(
-                extra.joinToString(" · "),
-                style = MaterialTheme.typography.labelSmall,
-                color = MaterialTheme.colorScheme.onSurfaceVariant,
-                textAlign = if (mine) TextAlign.End else TextAlign.Start,
-                modifier = Modifier.fillMaxWidth().padding(start = if (mine) 0.dp else 48.dp, end = 4.dp, top = 2.dp),
-            )
+        if (footer != null) {
+            // Sent, then Delivered: the line stays as tall and only its words change, so nothing moves.
+            androidx.compose.animation.Crossfade((extra + footer).filter { it.isNotEmpty() }.joinToString(" · "),
+                Modifier.fillMaxWidth().heightIn(min = STATUS_LINE), androidx.compose.animation.core.tween(150), label = "status") { StatusText(it, mine) }
+        }
+        com.porch.app.ui.components.GrowIn(extra.takeIf { it.isNotEmpty() && footer == null }) { lines ->
+            StatusText(lines.joinToString(" · "), mine)
         }
     }
 }
+
+@Composable
+private fun StatusText(words: String, mine: Boolean) = Text(
+    words, style = MaterialTheme.typography.labelSmall, color = MaterialTheme.colorScheme.onSurfaceVariant,
+    textAlign = if (mine) TextAlign.End else TextAlign.Start,
+    modifier = Modifier.fillMaxWidth().padding(start = if (mine) 0.dp else 48.dp, end = 4.dp, top = 2.dp),
+)
 
 /** "Replied to your story" with a small portrait picture of the story, above the reply (like Instagram). */
 @Composable
@@ -517,7 +522,7 @@ private fun QuotedLine(q: Message, name: String?, mine: Boolean, onOpen: (() -> 
     val thumb = if (!deleted) attachmentUrl(q.imageUrl) else null
     Row(
         Modifier.padding(bottom = 2.dp).height(IntrinsicSize.Min).alpha(0.85f)
-            .then(if (onOpen != null && !deleted) Modifier.clip(RoundedCornerShape(14.dp))
+            .then(if (onOpen != null && !deleted) Modifier.clip(RoundedCornerShape(3.dp))
                 .clickable(onClickLabel = "Go to the original message", role = androidx.compose.ui.semantics.Role.Button, onClick = onOpen) else Modifier),
         horizontalArrangement = Arrangement.spacedBy(6.dp),
     ) {

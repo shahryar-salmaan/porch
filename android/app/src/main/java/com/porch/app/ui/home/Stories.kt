@@ -518,7 +518,7 @@ internal fun StoryReply(name: String, reaction: String?, onReact: suspend (Strin
                 modifier = Modifier.padding(bottom = 8.dp).background(Color.White, RoundedCornerShape(50)).padding(horizontal = 14.dp, vertical = 6.dp))
         }
         // Tap to react, tap the same one again to take it back.
-        androidx.compose.animation.AnimatedVisibility(text.isBlank() && !focused) {
+        com.porch.app.ui.components.GrowIn(text.isBlank() && !focused) {
             Row(Modifier.fillMaxWidth().horizontalScroll(rememberScrollState()).padding(bottom = 10.dp), horizontalArrangement = Arrangement.SpaceBetween) {
                 STORY_REACTIONS.forEach { e ->
                     val pop = remember { androidx.compose.animation.core.Animatable(1f) }
