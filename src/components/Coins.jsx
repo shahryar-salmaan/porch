@@ -72,7 +72,7 @@ function CoinLine({ row }) {
 
 function SendCoins({ balance, onClose, onSent }) {
   const t = useT();
-  const { rel } = useApp();
+  const { rel, me } = useApp();
   const [friends, setFriends] = useState(null);
   const [failed, setFailed] = useState(null);
   const [query, setQuery] = useState('');
@@ -90,8 +90,25 @@ function SendCoins({ balance, onClose, onSent }) {
   }, [rel.friends]);
   useEffect(() => { load(); }, [load]);
 
-  const q = query.trim().toLowerCase();
-  const rows = (friends || []).filter((p) => !q || p.display_name.toLowerCase().includes(q) || p.username.includes(q)).slice(0, 100);
+  // Friends at once, then everyone else who matches.
+  const q = query.trim().toLowerCase().replace(/^@/, '');
+  const [found, setFound] = useState({ q: '', rows: [] });
+  const [again, setAgain] = useState(0);
+  useEffect(() => {
+    if (!q) return undefined;
+    let alive = true;
+    const timer = setTimeout(async () => {
+      const { data, error } = await supabase.rpc('search_all', { p_query: q, p_kind: 'people', p_limit: 30, p_offset: 0 });
+      if (!alive) return;
+      setFailed(error);
+      if (!error) setFound({ q, rows: (data || []).filter((r) => !r.extra?.is_bot && r.id !== me.id)
+        .map((r) => ({ id: r.id, username: r.extra?.username || '', display_name: r.title, avatar_url: r.image_url, verified: r.verified })) });
+    }, 250);
+    return () => { alive = false; clearTimeout(timer); };
+  }, [q, me.id, again]);
+  const mine = (friends || []).filter((p) => !q || p.display_name.toLowerCase().includes(q) || p.username.includes(q)).slice(0, 100);
+  const searching = Boolean(q) && found.q !== q && !failed;
+  const rows = q && found.q === q ? [...mine, ...found.rows.filter((r) => !mine.some((p) => p.id === r.id))] : mine;
   const amount = Number(text) || 0;
   const most = Math.min(balance, 100000);
   const title = to ? t('giftTo', { name: to.display_name }) : t('coinsSend');
@@ -117,11 +134,11 @@ function SendCoins({ balance, onClose, onSent }) {
         </div>
         {!to ? (
           <>
-            <input className="input" placeholder={t('searchWord')} aria-label={t('searchWord')} value={query} onChange={(e) => setQuery(e.target.value)} />
+            <input className="input" autoFocus placeholder={t('coinsSearch')} aria-label={t('coinsSearch')} value={query} onChange={(e) => setQuery(e.target.value)} />
             <div className="send-list">
-              {failed && <LoadFailed error={failed} onRetry={load} />}
-              {!failed && !friends && <p className="muted small">{t('loading')}</p>}
-              {friends && rows.length === 0 && <p className="muted small">{t('coinsNoFriends')}</p>}
+              {failed && <LoadFailed error={failed} onRetry={() => { setFailed(null); load(); setAgain((n) => n + 1); }} />}
+              {!q && rows.length > 0 && <p className="muted small">{t('coinsYourFriends')}</p>}
+              {!failed && rows.length === 0 && <p className="muted small">{(q ? searching : !friends) ? t('loading') : t(q ? 'noMatch' : 'coinsNoFriends')}</p>}
               {rows.map((p) => (
                 <button type="button" key={p.id} className="send-row coin-pick" onClick={() => { request.current = crypto.randomUUID(); setTo(p); }}>
                   <Avatar profile={{ ...p, id: null }} size={42} />

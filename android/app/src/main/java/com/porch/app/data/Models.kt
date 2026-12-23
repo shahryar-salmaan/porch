@@ -218,7 +218,9 @@ data class SearchResult(
     val verified: String? = null,
     @SerialName("created_at") val createdAt: String? = null,
     val extra: JsonObject? = null,
-)
+) {
+    val isBot: Boolean get() = (extra?.get("is_bot") as? kotlinx.serialization.json.JsonPrimitive)?.content == "true"
+}
 
 @Serializable
 data class NotificationRow(

@@ -86,17 +86,17 @@ internal class PeopleFound(val people: List<PickedPerson>?, val searching: Boole
 
 /** Your friends at once (matched on the phone as you type), then everyone else who matches. */
 @Composable
-internal fun rememberPeople(typed: String, exclude: Set<String> = emptySet(), friendsOnly: Boolean = false, withMe: Boolean = false): PeopleFound {
+internal fun rememberPeople(typed: String, exclude: Set<String> = emptySet(), noBots: Boolean = false, withMe: Boolean = false): PeopleFound {
     val rows by rememberFriendRows()
     var others by remember { mutableStateOf<Pair<String, List<PickedPerson>>?>(null) }   // what was searched, who was found
     var failed by remember { mutableStateOf<String?>(null) }
     val q = typed.trim()
     LaunchedEffect(q) {
         failed = null
-        if (q.isEmpty() || friendsOnly) return@LaunchedEffect
+        if (q.isEmpty()) return@LaunchedEffect
         delay(250)
         attempt { Repo.search(q, "people") }
-            .onSuccess { found -> others = q to found.map { PickedPerson(it.id, it.title, it.imageUrl, it.subtitle.orEmpty().removePrefix("@"), it.verified) } }
+            .onSuccess { found -> others = q to found.filterNot { noBots && it.isBot }.map { PickedPerson(it.id, it.title, it.imageUrl, it.subtitle.orEmpty().removePrefix("@"), it.verified) } }
             .onFailure { failed = Errors.message(it) }
     }
     val me = AppState.me?.id
@@ -105,7 +105,7 @@ internal fun rememberPeople(typed: String, exclude: Set<String> = emptySet(), fr
     // yourself on top, where that makes sense
     val self = AppState.me?.active?.takeIf { withMe }?.let { PickedPerson(it.id, it.displayName, it.avatarUrl, it.username, it.verified) }
     val you = if (self == null) emptyList() else friendsMatching(listOf(self), q)
-    return PeopleFound(everyone?.filter { it.id !in exclude && it.id != me }?.let { you + it }, q.isNotEmpty() && !friendsOnly && others?.first != q && failed == null, failed)
+    return PeopleFound(everyone?.filter { it.id !in exclude && it.id != me }?.let { you + it }, q.isNotEmpty() && others?.first != q && failed == null, failed)
 }
 
 /** The list under a search box: friends or results, or grey rows while there is nothing to show yet. */
@@ -124,11 +124,11 @@ internal fun LazyListScope.peopleRows(found: PeopleFound, typed: String, trailin
 
 /** Search for people (friends first) and pick one or several. */
 @Composable
-fun PeoplePicker(title: String, multi: Boolean, exclude: Set<String> = emptySet(), friendsOnly: Boolean = false, withMe: Boolean = false, onDismiss: () -> Unit, onPicked: (List<PickedPerson>) -> Unit) {
+fun PeoplePicker(title: String, multi: Boolean, exclude: Set<String> = emptySet(), noBots: Boolean = false, withMe: Boolean = false, onDismiss: () -> Unit, onPicked: (List<PickedPerson>) -> Unit) {
     var q by remember { mutableStateOf("") }
     val chosen = remember { mutableStateListOf<PickedPerson>() }
     PorchSheet(title, scroll = false, onDismiss = onDismiss) { close ->
-        PickerBody(q, { q = it.take(40) }, rememberPeople(q, exclude, friendsOnly, withMe), chosen, multi,
+        PickerBody(q, { q = it.take(40) }, rememberPeople(q, exclude, noBots, withMe), chosen, multi,
             onTap = { p -> if (!multi) close { onPicked(listOf(p)) } else if (!chosen.removeAll { it.id == p.id }) { chosen.add(p); q = "" } },
             onNext = { close { onPicked(chosen.toList()) } })
     }
@@ -136,7 +136,7 @@ fun PeoplePicker(title: String, multi: Boolean, exclude: Set<String> = emptySet(
 
 @Composable
 internal fun ColumnScope.PickerBody(q: String, onType: (String) -> Unit, found: PeopleFound, chosen: List<PickedPerson>, multi: Boolean, onTap: (PickedPerson) -> Unit, onNext: () -> Unit) {
-    SheetSearch(q, onType, "Search people")
+    SheetSearch(q, onType, "Search by name or @username")
     // Who you picked so far, whatever you are searching for; tap one to take them out.
     AnimatedVisibility(chosen.isNotEmpty()) {
         LazyRow(contentPadding = PaddingValues(horizontal = Space.xl), horizontalArrangement = Arrangement.spacedBy(Space.md), modifier = Modifier.padding(vertical = Space.sm)) {

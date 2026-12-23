@@ -106,6 +106,8 @@ const errorRules = [
   [/Password should be|weak.?password/i, 'err_weak_password'],
   [/not_enough_coins/i, 'err_not_enough_coins'],
   [/coins_own_post/i, 'err_coins_own_post'],
+  [/coins_cant_send/i, 'err_coins_cant_send'],
+  [/coins_note_closed/i, 'err_coins_note_closed'],
   [/coins_friends_only/i, 'err_coins_friends_only'],
   [/bad_amount/i, 'err_bad_amount'],
   [/rate limit|too many requests|over_email_send_rate_limit|rate_limited/i, 'err_rate_limited'],

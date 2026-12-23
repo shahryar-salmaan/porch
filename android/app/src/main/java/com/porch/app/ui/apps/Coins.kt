@@ -97,7 +97,7 @@ fun CoinsScreen(onBack: () -> Unit, onOpenPost: (Long) -> Unit = {}) {
             CoinsBody(data, error, totals.takeIf { owner }, onSend = { giving = false; picking = true }, onGive = { giving = true; picking = true }, onOpenPost = onOpenPost)
         }
     }
-    if (picking) PeoplePicker(if (giving) "Whose coins?" else "Send coins to", multi = false, friendsOnly = !giving, withMe = giving, onDismiss = { picking = false }) { to = it.first() }
+    if (picking) PeoplePicker(if (giving) "Whose coins?" else "Send coins to", multi = false, noBots = true, withMe = giving, onDismiss = { picking = false }) { to = it.first() }
     to?.let { person ->
         if (giving) OwnerCoins(person, onDismiss = { to = null }) { scope.launch { load() } }
         else {
@@ -168,7 +168,7 @@ internal fun CoinsBody(data: Coins?, error: String?, totals: Pair<Long, Long>?, 
                 }
                 Spacer(Modifier.height(Space.lg))
                 Row(horizontalArrangement = Arrangement.spacedBy(Space.sm)) {
-                    ProfileButton(if (totals == null) "Send to a friend" else "Send", onSend, Modifier.weight(1f), primary = true, enabled = (data?.balance ?: 0) > 0, icon = PorchIcons.Send)
+                    ProfileButton(if (totals == null) "Send coins" else "Send", onSend, Modifier.weight(1f), primary = true, enabled = (data?.balance ?: 0) > 0, icon = PorchIcons.Send)
                     if (totals != null) ProfileButton("Add or take", onGive, Modifier.weight(1f), icon = PorchIcons.Plus)
                 }
                 if (totals != null) Text("${coins(totals.first)} coins exist · ${totals.second} ${if (totals.second == 1L) "person has" else "people have"} some (only you see this)",
