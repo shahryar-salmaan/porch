@@ -2,6 +2,7 @@ import { APP } from '../config.js';
 import { useApp } from '../lib/live.js';
 import { useT } from '../lib/i18n.jsx';
 import { ProfileMenu } from './Profiles.jsx';
+import { isAndroid } from '../lib/getApp.js';
 import { Icon } from './Icons.jsx';
 import { Avatar } from './Bits.jsx';
 
@@ -10,7 +11,7 @@ export default function Header({ page }) {
   const t = useT();
   const count = (n) => (n > 0 ? <span className="count">{n > 99 ? t('num99') : t.num(n)}</span> : null);
   const isOn = (name) =>
-    page === name || (name === 'chats' && page === 'c') || (name === 'people' && ['groups', 'g', 'pages'].includes(page)) ||
+    page === name || (name === 'chats' && page === 'c') || (name === 'apps' && page === 'coins') || (name === 'people' && ['groups', 'g', 'pages'].includes(page)) ||
     (name === 'me' && page === 'u' && me && window.location.hash.startsWith(`#/u/${encodeURIComponent(me.username)}`));
   const tab = (name, href, icon, label, extra = null, desktopOnly = false, phoneOnly = false) => (
     <a className={`tab ${isOn(name) ? 'active' : ''} ${desktopOnly ? 'desk-only' : ''} ${phoneOnly ? 'phone-only' : ''}`} href={href} aria-label={label} title={label}>
@@ -35,6 +36,7 @@ export default function Header({ page }) {
           {tab('people', '#/people', 'people', t('people'), count(rel.incoming.length))}
           {tab('chats', '#/chats', 'chat', t('chats'), count(chatUnread))}
           {tab('alerts', '#/alerts', 'bell', t('notifications'), count(unread), true)}
+          {tab('apps', '#/apps', 'apps', t('ma_apps'), null, true)}
           {staff?.role && tab('admin', '#/admin', 'shield', t('admin'), null, true)}
           {tab('settings', '#/settings', 'settings', t('settings'), null, true)}
           {APP.releasesRepo && tab('download', '#/download', 'download', t('getAndroidApp'), null, true)}
@@ -45,6 +47,9 @@ export default function Header({ page }) {
           )}
         </nav>
         <div className="top-actions">
+          <a className={`top-icon ${isOn('apps') ? 'active' : ''}`} href="#/apps" aria-label={t('ma_apps')} title={t('ma_apps')}>
+            <Icon name="apps" size={22} />
+          </a>
           {staff?.role && (
             <a className={`top-icon ${isOn('admin') ? 'active' : ''}`} href="#/admin" aria-label={t('admin')}>
               <Icon name="shield" size={22} />
@@ -52,7 +57,7 @@ export default function Header({ page }) {
           )}
           {APP.releasesRepo && (
             <a className={`top-icon top-get-app ${isOn('download') ? 'active' : ''}`} href="#/download" aria-label={t('getAndroidApp')} title={t('getAndroidApp')}>
-              <Icon name="download" size={22} />
+              {isAndroid() ? <span className="get-pill">{t('dl_getApp')}</span> : <Icon name="download" size={22} />}
             </a>
           )}
           <a className={`top-icon ${isOn('alerts') ? 'active' : ''}`} href="#/alerts" aria-label={t('notifications')}>

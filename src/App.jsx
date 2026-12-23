@@ -34,6 +34,7 @@ const GroupsList = lazyPage(() => import('./components/Groups.jsx'), 'GroupsList
 const GroupView = lazyPage(() => import('./components/Groups.jsx'), 'GroupView');
 const PagesList = lazyPage(() => import('./components/Pages.jsx'), 'PagesList');
 const CoinsPage = lazyPage(() => import('./components/Coins.jsx'));
+const Apps = lazyPage(() => import('./components/apps/Apps.jsx'));
 const Terms = lazyPage(() => import('./components/Legal.jsx'), 'Terms');
 const Privacy = lazyPage(() => import('./components/Legal.jsx'), 'Privacy');
 
@@ -127,7 +128,7 @@ function useHashRoute() {
     return () => window.removeEventListener('hashchange', onChange);
   }, []);
   const parts = hash.replace(/^#\/?/, '').split('/').filter(Boolean);
-  return { page: parts[0] || 'feed', param: parts[1] ? decodeURIComponent(parts[1]) : null };
+  return { page: parts[0] || 'feed', param: parts[1] ? decodeURIComponent(parts[1]) : null, sub: parts[2] ? decodeURIComponent(parts[2]) : null };
 }
 
 function SignedIn({ accountId }) {
@@ -307,6 +308,7 @@ function SignedIn({ accountId }) {
   else if (route.page === 'tag' && route.param) page = <TagPage tag={route.param} />;
   else if (route.page === 'saved') page = <SavedPage key={myId} />;
   else if (route.page === 'coins') page = <CoinsPage key={myId} />;
+  else if (route.page === 'apps') page = <Apps key={myId} app={route.param} sub={route.sub} />;
   else if (route.page === 'groups') page = <GroupsList />;
   else if (route.page === 'g' && route.param) page = <GroupView key={route.param} slug={route.param} />;
   else if (route.page === 'pages') page = <PagesList />;
