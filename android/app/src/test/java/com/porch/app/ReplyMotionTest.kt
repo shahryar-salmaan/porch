@@ -31,6 +31,7 @@ import com.porch.app.ui.profile.keepAbout
 import org.junit.Assert.assertEquals
 import org.junit.Assert.assertTrue
 import org.junit.Rule
+import androidx.compose.ui.test.performClick
 import org.junit.Test
 import org.junit.runner.RunWith
 import org.robolectric.RobolectricTestRunner
@@ -219,5 +220,24 @@ class ReplyMotionTest {
     @Test fun editProfileStillAsking() = shot("profile-edit-waiting", true) {
         Fake.signIn(); LastSeen.clear()
         Column { com.porch.app.ui.profile.AboutEditor(AboutForm("p7")) }
+    }
+
+    /** The + panel grows to its own height under the message box, and is gone again when closed. */
+    @Test fun plusPanelOpensAndCloses() {
+        var open by mutableStateOf(false)
+        var tapped = 0
+        rule.setContent { Column(Modifier.width(360.dp).testTag("p")) {
+            com.porch.app.ui.chats.PlusPanel(open, androidx.compose.ui.graphics.Color.Gray,
+                listOf(com.porch.app.ui.chats.PlusChoice(com.porch.app.ui.components.PorchIcons.Game, "Game") { tapped++ }), { open = false }, {})
+        } }
+        fun tall() = rule.onNodeWithTag("p").getUnclippedBoundsInRoot().height.value
+        assertEquals(0f, tall(), 0.1f)
+        rule.runOnIdle { open = true }
+        rule.waitForIdle()
+        assertTrue("fits: ${tall()}", tall() in 90f..160f)
+        rule.onNodeWithText("Game").performClick()
+        rule.runOnIdle { assertEquals(1, tapped); open = false }
+        rule.waitForIdle()
+        assertEquals(0f, tall(), 0.1f)
     }
 }

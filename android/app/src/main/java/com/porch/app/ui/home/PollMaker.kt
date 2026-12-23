@@ -64,21 +64,22 @@ internal fun pollNeeds(question: String, choices: List<String>): String? {
 internal fun PollMaker(
     question: String, choices: List<String>, onChoices: (List<String>) -> Unit, days: Int, onDays: (Int) -> Unit,
     multi: Boolean, onMulti: (Boolean) -> Unit, onRemove: () -> Unit,
+    /** Only the choices, for a poll in a chat: no card, title or end date. */ plain: Boolean = false, most: Int = POLL_MAX,
 ) {
     val quiet = MaterialTheme.colorScheme.onSurfaceVariant
-    val focus = remember { List(POLL_MAX) { FocusRequester() } }
+    val focus = remember { List(most) { FocusRequester() } }
     var goTo by remember { mutableStateOf<Int?>(null) }   // the choice to write in next, once it's on screen
     LaunchedEffect(goTo, choices.size) { goTo?.let { runCatching { focus[it].requestFocus() }; goTo = null } }
-    fun add() { if (choices.size < POLL_MAX) { goTo = choices.size; onChoices(choices + "") } }
+    fun add() { if (choices.size < most) { goTo = choices.size; onChoices(choices + "") } }
 
-    Column(Modifier.fillMaxWidth().clip(RoundedCornerShape(20.dp)).background(MaterialTheme.colorScheme.surfaceContainer).animateContentSize().padding(bottom = Space.lg)) {
-        Row(Modifier.padding(start = Space.lg, end = 4.dp, top = 4.dp), verticalAlignment = Alignment.CenterVertically) {
+    Column(Modifier.fillMaxWidth().then(if (plain) Modifier else Modifier.clip(RoundedCornerShape(20.dp)).background(MaterialTheme.colorScheme.surfaceContainer)).animateContentSize().padding(bottom = if (plain) 0.dp else Space.lg)) {
+        if (!plain) Row(Modifier.padding(start = Space.lg, end = 4.dp, top = 4.dp), verticalAlignment = Alignment.CenterVertically) {
             Text("Poll", Modifier.weight(1f), style = MaterialTheme.typography.titleMedium)
             IconButton(onClick = onRemove) { Icon(PorchIcons.Close, "Remove poll", Modifier.size(20.dp), tint = quiet) }
         }
-        Column(Modifier.padding(horizontal = Space.lg), verticalArrangement = Arrangement.spacedBy(Space.sm)) {
+        Column(Modifier.padding(horizontal = if (plain) 0.dp else Space.lg), verticalArrangement = Arrangement.spacedBy(Space.sm)) {
             choices.forEachIndexed { i, text ->
-                val last = i == POLL_MAX - 1
+                val last = i == most - 1
                 Row(Modifier.fillMaxWidth().heightIn(min = 48.dp).clip(RoundedCornerShape(14.dp)).background(MaterialTheme.colorScheme.surfaceContainerHighest).padding(start = 14.dp),
                     verticalAlignment = Alignment.CenterVertically) {
                     BasicTextField(
@@ -97,14 +98,14 @@ internal fun PollMaker(
                     } else Spacer(Modifier.width(14.dp))
                 }
             }
-            if (choices.size < POLL_MAX) Row(Modifier.fillMaxWidth().height(48.dp).clip(RoundedCornerShape(14.dp)).clickable(role = Role.Button) { add() }.padding(horizontal = 14.dp),
+            if (choices.size < most) Row(Modifier.fillMaxWidth().height(48.dp).clip(RoundedCornerShape(14.dp)).clickable(role = Role.Button) { add() }.padding(horizontal = 14.dp),
                 verticalAlignment = Alignment.CenterVertically) {
                 Icon(PorchIcons.Plus, null, Modifier.size(18.dp))
                 Spacer(Modifier.width(10.dp))
                 Text("Add a choice", style = MaterialTheme.typography.bodyLarge.copy(fontWeight = FontWeight.Medium))
             }
-            Text("Voting ends after", style = MaterialTheme.typography.labelLarge, color = quiet)
-            Row(Modifier.fillMaxWidth().clip(RoundedCornerShape(14.dp)).background(MaterialTheme.colorScheme.surfaceContainerHighest).padding(4.dp), horizontalArrangement = Arrangement.spacedBy(4.dp)) {
+            if (!plain) Text("Voting ends after", style = MaterialTheme.typography.labelLarge, color = quiet)
+            if (!plain) Row(Modifier.fillMaxWidth().clip(RoundedCornerShape(14.dp)).background(MaterialTheme.colorScheme.surfaceContainerHighest).padding(4.dp), horizontalArrangement = Arrangement.spacedBy(4.dp)) {
                 listOf(1 to "1 day", 3 to "3 days", 7 to "1 week").forEach { (d, name) ->
                     val on = d == days
                     Box(Modifier.weight(1f).heightIn(min = 40.dp).clip(RoundedCornerShape(10.dp)).background(if (on) MaterialTheme.colorScheme.onSurface else androidx.compose.ui.graphics.Color.Transparent)

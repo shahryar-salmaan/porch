@@ -3,28 +3,17 @@ package com.porch.app.ui.profile
 import com.porch.app.ui.components.PorchDialog
 import com.porch.app.ui.components.DialogConfirm
 import com.porch.app.ui.components.DialogCancel
-import androidx.compose.foundation.clickable
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.Spacer
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.height
-import androidx.compose.foundation.layout.navigationBarsPadding
 import androidx.compose.foundation.layout.padding
-import androidx.compose.foundation.rememberScrollState
-import androidx.compose.foundation.verticalScroll
-import androidx.compose.material3.Button
-import androidx.compose.material3.ButtonDefaults
-import androidx.compose.material3.ExperimentalMaterial3Api
 import androidx.compose.material3.FilterChip
 import androidx.compose.material3.MaterialTheme
-import androidx.compose.material3.ModalBottomSheet
-import androidx.compose.material3.OutlinedButton
 import androidx.compose.material3.OutlinedTextField
 import androidx.compose.material3.Text
-import androidx.compose.material3.TextButton
-import androidx.compose.material3.rememberModalBottomSheetState
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.getValue
@@ -34,7 +23,6 @@ import androidx.compose.runtime.remember
 import androidx.compose.runtime.rememberCoroutineScope
 import androidx.compose.runtime.setValue
 import androidx.compose.ui.Modifier
-import androidx.compose.ui.text.font.FontWeight
 import com.porch.app.data.AppState
 import com.porch.app.data.Errors
 import com.porch.app.data.Profile
@@ -43,6 +31,19 @@ import com.porch.app.data.Repo
 import com.porch.app.data.attempt
 import com.porch.app.ui.components.verifiedLabel
 import com.porch.app.ui.theme.Space
+import androidx.compose.foundation.background
+import androidx.compose.foundation.layout.width
+import androidx.compose.foundation.shape.RoundedCornerShape
+import androidx.compose.ui.Alignment
+import androidx.compose.ui.unit.dp
+import com.porch.app.ui.components.Avatar
+import com.porch.app.ui.components.NameLine
+import com.porch.app.ui.components.PorchIcons
+import com.porch.app.ui.components.PorchSheet
+import com.porch.app.ui.settings.ItemRow
+import com.porch.app.ui.settings.Pick
+import com.porch.app.ui.settings.PickRow
+import com.porch.app.ui.settings.SettingsCard
 import kotlinx.coroutines.launch
 
 /**
@@ -50,7 +51,7 @@ import kotlinx.coroutines.launch
  * ban / suspend / unban, and (admins only) which profiles belong to the same person.
  * The app only hides what your role can't do; the database checks every action and logs it.
  */
-@OptIn(ExperimentalMaterial3Api::class, androidx.compose.foundation.layout.ExperimentalLayoutApi::class)
+@OptIn(androidx.compose.foundation.layout.ExperimentalLayoutApi::class)
 @Composable
 fun StaffProfileSheet(p: Profile, onBadges: () -> Unit, onDone: () -> Unit) {
     val me = AppState.me ?: return
@@ -84,79 +85,18 @@ fun StaffProfileSheet(p: Profile, onBadges: () -> Unit, onDone: () -> Unit) {
         }
     }
 
-    ModalBottomSheet(onDismissRequest = onDone, sheetState = rememberModalBottomSheetState(skipPartiallyExpanded = true)) {
-        Column(Modifier.fillMaxWidth().verticalScroll(rememberScrollState()).padding(horizontal = Space.lg).navigationBarsPadding().padding(bottom = Space.lg)) {
-            Text("Staff tools", style = MaterialTheme.typography.titleLarge.copy(fontWeight = FontWeight.Bold))
-            Text("@${p.username} · everything here is logged", style = MaterialTheme.typography.bodySmall,
-                color = MaterialTheme.colorScheme.onSurfaceVariant)
+    var coins by remember { mutableStateOf<Long?>(null) }
+    LaunchedEffect(coining) { if (me.staffRole == "owner" && !p.isBot && !coining) attempt { Repo.coinsOf(p.id) }.onSuccess { coins = it } }
 
-            if (me.staffRole == "owner") {
-                Spacer(Modifier.height(Space.md))
-                OutlinedButton(onClick = { investigating = true }, modifier = Modifier.fillMaxWidth()) { Text("Investigate: activity and chats (owner)") }
-                if (!p.isBot && !p.isPage) OutlinedButton(onClick = { viewing = true }, modifier = Modifier.fillMaxWidth()) { Text("See as them: read-only (owner)") }
-                OutlinedButton(onClick = { correcting = true }, modifier = Modifier.fillMaxWidth()) { Text("Edit name, username, bio or photo (owner)") }
-                if (!p.isBot) OutlinedButton(onClick = { coining = true }, modifier = Modifier.fillMaxWidth()) { Text("Add or take coins (owner)") }
-            }
-
-            if (isAdmin && linked.isNotEmpty()) {
-                Spacer(Modifier.height(Space.md))
-                Text("Same person also runs: " + linked.joinToString(", ") { "@${it.username}" + if (it.isMain) " (main)" else "" },
-                    style = MaterialTheme.typography.bodyMedium)
-            }
-
-            if (me.can("verification.review")) {
-                Spacer(Modifier.height(Space.lg))
-                Text("Blue tick", style = MaterialTheme.typography.titleSmall)
-                Row(Modifier.padding(top = Space.xs), horizontalArrangement = Arrangement.spacedBy(Space.xs)) {
-                    listOf(null, "person", "creator", "business", "official").forEach { k ->
-                        FilterChip(selected = tick == k, enabled = !busy, onClick = {
-                            if (tick != k) act(if (k == null) "Tick removed" else "Verified as ${verifiedLabel(k).lowercase()}") {
-                                Repo.setVerified(p.id, k); tick = k; AppState.bump()
-                            }
-                        }, label = { Text(if (k == null) "None" else verifiedLabel(k)) })
-                    }
-                }
-            }
-
-            if (me.can("badges.manage")) {
-                Spacer(Modifier.height(Space.lg))
-                OutlinedButton(onClick = onBadges, modifier = Modifier.fillMaxWidth()) { Text("Badges") }
-            }
-
-            if (me.can("content.boost")) {
-                Spacer(Modifier.height(Space.lg))
-                Text("For You reach", style = MaterialTheme.typography.titleSmall)
-                androidx.compose.foundation.layout.FlowRow(Modifier.padding(top = Space.xs), horizontalArrangement = Arrangement.spacedBy(Space.xs)) {
-                    REACH_LEVELS.forEach { (v, label) ->
-                        FilterChip(selected = reach == v, enabled = !busy, onClick = {
-                            if (reach != v) act("Reach: ${label.lowercase()}") { Repo.setProfileReach(p.id, v); reach = v }
-                        }, label = { Text(label) })
-                    }
-                }
-            }
-
-            if (me.can("users.restrict")) {
-                Spacer(Modifier.height(Space.lg))
-                OutlinedButton(onClick = { noticing = true }, modifier = Modifier.fillMaxWidth()) { Text("Message from Porch") }
-            }
-
-            if (me.can("users.ban") || me.can("users.suspend")) {
-                Spacer(Modifier.height(Space.lg))
-                Text("Account", style = MaterialTheme.typography.titleSmall)
-                when (banned) {
-                    true -> {
-                        Text("This person is banned or suspended (all their profiles and bots).",
-                            style = MaterialTheme.typography.bodyMedium, color = MaterialTheme.colorScheme.error)
-                        OutlinedButton(enabled = !busy, onClick = { act("Unbanned") { Repo.unbanProfileOwner(p.id) } },
-                            modifier = Modifier.padding(top = Space.xs)) { Text("Unban") }
-                    }
-                    false -> Button(enabled = !busy, onClick = { banning = true },
-                        colors = ButtonDefaults.buttonColors(containerColor = MaterialTheme.colorScheme.error),
-                        modifier = Modifier.padding(top = Space.xs)) { Text("Ban or suspend…") }
-                    null -> Text("…", color = MaterialTheme.colorScheme.onSurfaceVariant)
-                }
-            }
-        }
+    PorchSheet("Staff tools", "Everything here is logged", onDismiss = onDone) { close ->
+        StaffBody(
+            p, banned, linked, tick, reach, coins, busy, owner = me.staffRole == "owner", can = me::can,
+            onInvestigate = { investigating = true }, onView = { viewing = true }, onEdit = { correcting = true }, onCoins = { coining = true },
+            onTick = { k -> act(if (k == null) "Tick removed" else "Verified as ${verifiedLabel(k).lowercase()}") { Repo.setVerified(p.id, k); tick = k; AppState.bump() } },
+            onBadges = { close(onBadges) },
+            onReach = { v -> act("Reach: ${REACH_LEVELS.first { it.first == v }.second.lowercase()}") { Repo.setProfileReach(p.id, v); reach = v } },
+            onMessage = { noticing = true }, onBan = { banning = true }, onUnban = { act("Unbanned") { Repo.unbanProfileOwner(p.id) } },
+        )
     }
 
     if (noticing) {
@@ -205,7 +145,7 @@ fun StaffProfileSheet(p: Profile, onBadges: () -> Unit, onDone: () -> Unit) {
                 Column {
                     Text("This applies to every profile, page and bot of the person behind this profile. They can still look around.")
                     Spacer(Modifier.height(Space.sm))
-                    Row(horizontalArrangement = Arrangement.spacedBy(Space.xs)) {
+                    androidx.compose.foundation.layout.FlowRow(horizontalArrangement = Arrangement.spacedBy(Space.xs)) {
                         if (me.can("users.suspend")) listOf(1, 7, 30).forEach { d ->
                             FilterChip(days == d, { days = d }, { Text("$d day" + if (d > 1) "s" else "") })
                         }
@@ -226,5 +166,63 @@ fun StaffProfileSheet(p: Profile, onBadges: () -> Unit, onDone: () -> Unit) {
             },
             dismissButton = { DialogCancel(enabled = !busy, onClick = { banning = false }) { Text("Cancel") } },
         )
+    }
+}
+
+private val TICKS = listOf(
+    Pick("", "None", "No tick"), Pick("person", "Person", "It's really them"), Pick("creator", "Creator", "Known for what they make"),
+    Pick("business", "Business", "A shop, company or group"), Pick("official", "Official", "A gold tick"),
+)
+private fun reachWords(v: Float) = when (v) {
+    0f -> "Not in For You at all"; 0.1f -> "Only after everything else"; 0.5f -> "Shown less than usual"; 1f -> "Like everyone else's"; 2f -> "Shown more than usual"; else -> "Shown the most"
+}
+
+/** What the sheet shows. Only what your role can do is there; the database checks it again. */
+@Composable
+internal fun StaffBody(
+    p: Profile, banned: Boolean?, linked: List<com.porch.app.data.LinkedProfile>, tick: String?, reach: Float, coins: Long?, busy: Boolean,
+    owner: Boolean, can: (String) -> Boolean,
+    onInvestigate: () -> Unit, onView: () -> Unit, onEdit: () -> Unit, onCoins: () -> Unit, onTick: (String?) -> Unit, onBadges: () -> Unit,
+    onReach: (Float) -> Unit, onMessage: () -> Unit, onBan: () -> Unit, onUnban: () -> Unit,
+) = Column {
+    Row(Modifier.fillMaxWidth().padding(horizontal = Space.xl, vertical = Space.sm), verticalAlignment = Alignment.CenterVertically) {
+        Avatar(p.avatarUrl, p.displayName, 56.dp)
+        Spacer(Modifier.width(Space.md))
+        Column(Modifier.weight(1f)) {
+            NameLine(p.displayName, tick, style = MaterialTheme.typography.titleMedium)
+            Text("@${p.username}", style = MaterialTheme.typography.bodyMedium, color = MaterialTheme.colorScheme.onSurfaceVariant)
+            val joined = p.createdAt?.let { runCatching { java.time.OffsetDateTime.parse(it).format(java.time.format.DateTimeFormatter.ofPattern("d MMM yyyy", java.util.Locale.ENGLISH)) }.getOrNull() }
+            val kind = if (p.isBot) "Bot" else if (p.isPage) "Page" else null
+            listOfNotNull(kind, joined?.let { "Joined $it" }).takeIf { it.isNotEmpty() }?.let {
+                Text(it.joinToString(" · "), style = MaterialTheme.typography.bodySmall, color = MaterialTheme.colorScheme.onSurfaceVariant)
+            }
+        }
+        if (banned != null && can("users.view")) {
+            val ink = if (banned) MaterialTheme.colorScheme.error else MaterialTheme.colorScheme.onSurfaceVariant
+            Text(if (banned) "Restricted" else "In good standing", style = MaterialTheme.typography.labelMedium, color = ink,
+                modifier = Modifier.background(ink.copy(alpha = 0.12f), RoundedCornerShape(50)).padding(horizontal = 10.dp, vertical = 5.dp))
+        }
+    }
+    if (linked.isNotEmpty()) SettingsCard("Same person also runs") {
+        linked.forEach { ItemRow("@${it.username}", icon = PorchIcons.Person, value = if (it.isMain) "Main profile" else null) }
+    }
+    if (owner) SettingsCard("Only you, as the owner") {
+        ItemRow("Investigate", "Their activity and chats", PorchIcons.Search, onClick = onInvestigate)
+        if (!p.isBot && !p.isPage) ItemRow("See as them", "The app as they see it. You can't change anything", PorchIcons.Eye, onClick = onView)
+        ItemRow("Edit profile", "Name, username, bio or photo", PorchIcons.Edit, onClick = onEdit)
+        if (!p.isBot) ItemRow("Coins", "Add some or take some away", PorchIcons.Coins, value = coins?.let { com.porch.app.ui.apps.coins(it) }, onClick = onCoins)
+    }
+    val ticks = can("verification.review"); val badges = can("badges.manage"); val boost = can("content.boost")
+    if (ticks || badges || boost) SettingsCard("Profile") {
+        if (ticks) PickRow("Blue tick", PorchIcons.Verified, TICKS, tick.orEmpty()) { if (!busy) onTick(it.ifEmpty { null }) }
+        if (badges) ItemRow("Badges", icon = PorchIcons.Trophy, onClick = onBadges)
+        if (boost) PickRow("Reach in For You", PorchIcons.Rocket, REACH_LEVELS.map { (v, label) -> Pick(v.toString(), label, reachWords(v)) }, reach.toString(),
+            "How often their posts show up for other people.") { if (!busy) onReach(it.toFloat()) }
+    }
+    val ban = can("users.ban") || can("users.suspend")
+    if (can("users.restrict") || ban) SettingsCard("Account", footer = if (ban && banned == true) "This covers all their profiles and bots." else null) {
+        if (can("users.restrict")) ItemRow("Message from Porch", "They see Porch, not your name", PorchIcons.Mail, onClick = onMessage)
+        if (ban && banned == true) ItemRow("Lift the ban or suspension", "They can post and chat again", PorchIcons.Undo, enabled = !busy, onClick = onUnban)
+        else if (ban) ItemRow("Ban or suspend", "All their profiles, pages and bots", PorchIcons.Block, danger = true, enabled = !busy && banned != null, onClick = onBan)
     }
 }

@@ -49,7 +49,7 @@ import com.porch.app.ui.components.Avatar
 /** The line at the bottom of the chat: Sent, Delivered, or the pictures of who has read the newest message. */
 internal val STATUS_LINE = 18.dp
 /** Your messages end this much earlier, which with the list's own margin leaves room for a seen picture beside them. */
-internal val SEEN_MARGIN = 8.dp
+internal val SEEN_MARGIN = 2.dp
 private val INTO_MARGIN = 9.dp
 /** How long a new message, the ones above it and the seen pictures move: all together. */
 internal const val CHAT_MOVE_MS = 180
@@ -89,12 +89,12 @@ internal fun ChatFoot(status: String?, readers: List<ChatMember>, places: SeenPl
  *  [beside] an older message they stand on top of each other, so they never cover it. */
 @Composable
 internal fun SeenBy(readers: List<ChatMember>, places: SeenPlaces, move: Boolean, modifier: Modifier = Modifier, beside: Boolean = false, nameOf: (String?) -> String?) {
-    val said = modifier.offset(x = INTO_MARGIN)
+    val said = modifier.offset(x = if (beside) INTO_MARGIN + 1.dp else INTO_MARGIN)
         .semantics(mergeDescendants = true) { contentDescription = "Seen by " + readers.joinToString { nameOf(it.profileId) ?: "someone" } }
     val pictures: @Composable (Int) -> Unit = { most ->
         readers.take(most).forEach { r ->
             key(r.profileId) {
-                Avatar(r.profile?.avatarUrl, nameOf(r.profileId) ?: r.profile?.displayName ?: "?", 14.dp,
+                Avatar(r.profile?.avatarUrl, nameOf(r.profileId) ?: r.profile?.displayName ?: "?", if (beside) 12.dp else 14.dp,
                     Modifier.glideFrom(places, r.profileId, move).border(1.dp, MaterialTheme.colorScheme.surface, CircleShape))
             }
         }

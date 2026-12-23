@@ -1,4 +1,4 @@
--- 097: Porch coins: only the owner makes them, only friends get them, nothing is lost, doubled or below zero.
+-- 097: Porch coins: only the owner makes them, anyone can get them, nothing is lost, doubled or below zero.
 begin;
 select owner_id as owner from public.staff_roles where role = 'owner' limit 1 \gset
 select po.owner_id as alice, p.id as p_alice from public.profiles p join public.profile_owners po on po.profile_id = p.id where p.username = 'alice' \gset
@@ -29,8 +29,8 @@ select test.ok(public.send_coins(:'p_bob', 30, 'tea', '00000000-0000-0000-0000-0
 select test.ok(public.send_coins(:'p_bob', 30, 'tea', '00000000-0000-0000-0000-000000000098') = 70, 'a retry sends nothing more');
 select test.expect_error(format($$select public.send_coins(%L, 71, '', gen_random_uuid())$$, :'p_bob'), 'not_enough_coins');
 select test.expect_error(format($$select public.send_coins(%L, -5, '', gen_random_uuid())$$, :'p_bob'), 'bad_amount');
-select test.expect_error(format($$select public.send_coins(%L, 5, '', gen_random_uuid())$$, :'p_carol'), 'coins_friends_only');
-select test.expect_error(format($$select public.send_coins(%L, 5, '', gen_random_uuid())$$, :'p_alice'), 'coins_friends_only');
+select test.expect_error(format($$select public.send_coins(%L, 71, '', gen_random_uuid())$$, :'p_carol'), 'not_enough_coins');
+select test.expect_error(format($$select public.send_coins(%L, 5, '', gen_random_uuid())$$, :'p_alice'), 'coins_cant_send');
 select test.ok((select count(*) from public.coin_ledger where profile_id = :'p_bob') = 0, 'nobody sees another person''s coins');
 select test.ok((select count(*) from public.coin_balances) = 1, 'only her own balance');
 select set_config('request.jwt.claim.sub', :'owner', false);

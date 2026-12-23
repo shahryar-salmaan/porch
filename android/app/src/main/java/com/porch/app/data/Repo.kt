@@ -1515,6 +1515,22 @@ object Repo {
             putAdditionalPhotos(photoUrls)
         }) { select() }.decodeSingle()
 
+    /** A poll in a group (update 107). A retry with the same [clientId] can't make a second one. */
+    suspend fun sendChatPoll(chatId: String, me: String, question: String, options: List<String>, multi: Boolean, clientId: String): Message = try {
+        db.from("messages").insert(buildJsonObject {
+            put("chat_id", chatId); put("sender_id", me); put("body", ChatPoll.MARK + question.trim()); put("client_id", clientId)
+            put("poll", buildJsonObject { put("options", kotlinx.serialization.json.JsonArray(options.map { kotlinx.serialization.json.JsonPrimitive(it.trim()) })); put("multi", multi) })
+        }) { select() }.decodeSingle()
+    } catch (e: Exception) {
+        if (e is kotlinx.coroutines.CancellationException) throw e
+        attempt { sentMessage(chatId, me, clientId) }.getOrNull() ?: throw e
+    }
+
+    suspend fun voteChatPoll(messageId: Long, choices: List<Int>): ChatPoll =
+        db.rpc("vote_chat_poll", buildJsonObject { put("p_message", messageId); put("p_choices", kotlinx.serialization.json.JsonArray(choices.map { kotlinx.serialization.json.JsonPrimitive(it) })) }).decodeAs()
+
+    suspend fun endChatPoll(messageId: Long): ChatPoll = db.rpc("end_chat_poll", buildJsonObject { put("p_message", messageId) }).decodeAs()
+
     /** A reply or reaction to a story: the database adds a small copy of the story (update 025). */
     suspend fun sendStoryReply(chatId: String, me: String, body: String, storyId: Long, oldText: String) {
         try {

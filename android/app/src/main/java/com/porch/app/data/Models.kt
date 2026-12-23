@@ -218,7 +218,9 @@ data class SearchResult(
     val verified: String? = null,
     @SerialName("created_at") val createdAt: String? = null,
     val extra: JsonObject? = null,
-)
+) {
+    val isBot: Boolean get() = (extra?.get("is_bot") as? kotlinx.serialization.json.JsonPrimitive)?.content == "true"
+}
 
 @Serializable
 data class NotificationRow(
@@ -291,6 +293,8 @@ data class Message(
     @SerialName("audio_ms") val audioMs: Int? = null,
     /** A reply or reaction to a story: a small copy of it, made by the database (update 025). */
     @SerialName("story_ref") val storyRef: StoryRef? = null,
+    /** A poll in a group (update 107): the message's words are the question. */
+    val poll: ChatPoll? = null,
     // only on this phone: a message you sent that is still on its way, or didn't go
     @kotlinx.serialization.Transient val sending: Boolean = false,
     @kotlinx.serialization.Transient val failed: Boolean = false,
@@ -306,7 +310,7 @@ data class Message(
 
     /** Text messages and shared posts can be forwarded. Photos and voice messages are stored for their
      *  own chat, and disappearing messages must not travel on (the website has the same rule). */
-    fun canBeForwarded(): Boolean = body.isNotBlank() && deletedAt == null && kind != "system" && imageUrl == null &&
+    fun canBeForwarded(): Boolean = body.isNotBlank() && deletedAt == null && poll == null && kind != "system" && imageUrl == null &&
         audioUrl == null && expiresAt == null && additionalImageUrls.isEmpty()
 }
 
@@ -897,6 +901,25 @@ data class TrendingTag(
     val posts: Long = 0,
     val people: Long = 0,
 )
+
+/** A poll in a group chat. Unlike polls on posts, everyone in the group sees who picked what. */
+@Serializable
+data class ChatPoll(val options: List<String> = emptyList(), val multi: Boolean = false, val ended: Boolean = false,
+    /** profile id to the choices they picked */ val votes: Map<String, List<Int>> = emptyMap()) {
+    fun votersOf(choice: Int): List<String> = votes.filterValues { choice in it }.keys.toList()
+    fun of(profile: String): List<Int> = votes[profile].orEmpty()
+    fun with(profile: String, choices: List<Int>) = copy(votes = if (choices.isEmpty()) votes - profile else votes + (profile to choices))
+    /** What someone has picked after tapping [choice]. */
+    fun tapped(profile: String, choice: Int): List<Int> {
+        val now = of(profile)
+        return if (choice in now) now - choice else if (multi) (now + choice).sorted() else listOf(choice)
+    }
+    companion object {
+        const val MARK = "📊 "   // in front of the question, for the chat list and notifications
+        const val MOST_CHOICES = 10
+        fun question(body: String) = body.removePrefix(MARK)
+    }
+}
 
 /** A poll as one person sees it: the choices, the counts, their own vote (votes are private). */
 @Serializable

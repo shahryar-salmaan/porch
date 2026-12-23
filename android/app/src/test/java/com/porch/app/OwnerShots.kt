@@ -34,6 +34,15 @@ class OwnerShots {
         shot("note-mine", dark) { MyNoteBody(Fake.me, null, "", {}, "friends", {}, false, {}, {}) }
     }
 
+    @Test fun staffSheet() = listOf(false, true).forEach { dark ->
+        shot("staff", dark) {
+            com.porch.app.ui.components.SheetBody("Staff tools", "Everything here is logged", scroll = false) {
+                com.porch.app.ui.profile.StaffBody(nadia.copy(createdAt = "2026-11-03T09:00:00+00:00"), dark, listOf(com.porch.app.data.LinkedProfile(id = "2", username = "nadia_cooks")),
+                    "creator", 1f, 1240, false, true, { true }, {}, {}, {}, {}, {}, {}, {}, {}, {}, {})
+            }
+        }
+    }
+
     @Test fun activeNow() = shot("active-now", true) {
         fun p(n: String, here: Boolean, s: Int, d: Int = 1) = com.porch.app.data.ActivePerson(n, n.lowercase(), n, here = here, seenAt = java.time.Instant.now().minusSeconds(700).toString(), today = s, seconds = s, days = d)
         val some = listOf(p("Nadia", true, 7500, 6), p("Rafi", true, 2400, 5), p("Tisha", true, 30).copy(hidden = true), p("Junayed", false, 900, 3), p("Mim", false, 660, 2), p("Sami", false, 300))
