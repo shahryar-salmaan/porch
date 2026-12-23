@@ -27,4 +27,12 @@ function emojiAssets() {
 
 export default defineConfig({
   plugins: [react(), emojiAssets()],
+  build: {
+    rollupOptions: {
+      output: {
+        // Libraries change rarely: kept apart, so an update to Porch doesn't download them again.
+        manualChunks: (id) => (/node_modules\/(react|react-dom|scheduler|@supabase)\//.test(id) ? 'vendor' : undefined),
+      },
+    },
+  },
 });

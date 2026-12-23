@@ -136,10 +136,11 @@ import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.dp
 import androidx.lifecycle.Lifecycle
 import androidx.lifecycle.LifecycleEventObserver
+import androidx.lifecycle.compose.collectAsStateWithLifecycle
 import androidx.lifecycle.compose.LocalLifecycleOwner
 import coil3.compose.AsyncImage
 import com.porch.app.data.AppState
-import com.porch.app.data.markFor
+import com.porch.app.data.withRow
 import com.porch.app.data.ChatInfo
 import com.porch.app.data.ChatMember
 import com.porch.app.data.ChatSummary
@@ -240,7 +241,18 @@ object ChatCache {
     /** The chat list as last loaded, and whose it is. */
     @Volatile var list: List<ChatSummary>? = null
     @Volatile var listOf: String? = null
-    fun clear() { previews.clear(); loaded.clear(); reactions.clear(); freshAt.clear(); readHere.clear(); list = null; listOf = null }
+    @Volatile private var extrasAt = 0L
+    @Volatile private var extrasOf: String? = null
+    /** Time to load streaks and pinned chats again? Every two minutes, or when you pull to refresh. */
+    fun extrasDue(profileId: String): Boolean {
+        val now = android.os.SystemClock.elapsedRealtime()
+        if (extrasOf == profileId && extrasAt != 0L && now - extrasAt < 120_000) return false
+        extrasAt = now; extrasOf = profileId
+        return true
+    }
+    /** You pulled to refresh: load everything again, not only what changed. */
+    fun refreshAll() { extrasAt = 0; forgetStrip() }
+    fun clear() { extrasAt = 0; previews.clear(); loaded.clear(); reactions.clear(); freshAt.clear(); readHere.clear(); list = null; listOf = null }
 
     /**
      * Chats you've read on this phone, and up to when. Opening a chat clears its unread mark at
@@ -326,12 +338,13 @@ fun ChatsScreen(
     var refreshing by remember(me.id, ignoredInbox) { mutableStateOf(false) }
     var loads by remember(me.id) { mutableStateOf(0) }
     val scope = rememberCoroutineScope()
-    val version by AppState.chatVersion.collectAsState()
+    // Only while on screen: nothing is fetched for a list nobody is looking at (coming back reloads it).
+    val version by AppState.chatVersion.collectAsStateWithLifecycle()
     val active by AppState.activeNow.collectAsState()
 
     suspend fun load() {
         val ignored = ignoredInbox
-        attempt { (if (ignored) Repo.ignoredChats() else Repo.myChats()).let(ChatCache::withReadHere) }.onSuccess { list ->
+        attempt { (if (ignored) Repo.ignoredChats() else AppState.chatList()).let(ChatCache::withReadHere) }.onSuccess { list ->
             error = null
             if (ignored) {
                 ignoredChats = list
@@ -339,8 +352,11 @@ fun ChatsScreen(
                 chats = list
                 ChatCache.list = list
                 ChatCache.listOf = me.id
-                scope.launch { runCatching { Repo.myStreaks() }.onSuccess { AppState.streaks.value = it } }   // nothing before update 064
-                scope.launch { runCatching { Repo.pinnedChats(me.id) }.onSuccess { AppState.pinnedChats.value = it } }   // nothing before update 068
+                // Streaks and pins hardly ever change: not with every message.
+                if (ChatCache.extrasDue(me.id)) {
+                    scope.launch { runCatching { Repo.myStreaks() }.onSuccess { AppState.streaks.value = it } }   // nothing before update 064
+                    scope.launch { runCatching { Repo.pinnedChats(me.id) }.onSuccess { AppState.pinnedChats.value = it } }   // nothing before update 068
+                }
                 scope.launch(Dispatchers.IO) {
                     com.porch.app.data.OfflineStore.save(context, me.id, "chats", kotlinx.serialization.builtins.ListSerializer(ChatSummary.serializer()), list)
                     Repo.markDelivered()
@@ -404,12 +420,15 @@ fun ChatsScreen(
             )
         },
         floatingActionButton = {
-            if (mainInbox) ExtendedFloatingActionButton(onClick = onNewChat, icon = { Icon(Icons.Outlined.Edit, null) }, text = { Text("New chat") },
+            // The words only while there's room: over a full list the pencil alone, so it covers less of the last chat.
+            val room by remember(chatList) { derivedStateOf { !chatList.canScrollForward && !chatList.canScrollBackward } }
+            if (mainInbox) ExtendedFloatingActionButton(onClick = onNewChat, icon = { Icon(Icons.Outlined.Edit, "New chat") }, text = { Text("New chat") },
+                expanded = room,
                 containerColor = MaterialTheme.colorScheme.onBackground, contentColor = MaterialTheme.colorScheme.background,
                 shape = RoundedCornerShape(20.dp))
         },
     ) { pad ->
-        PullToRefreshBox(refreshing, { refreshing = true; scope.launch { load() } }, Modifier.padding(pad).fillMaxSize()) {
+        PullToRefreshBox(refreshing, { refreshing = true; ChatCache.refreshAll(); AppState.bumpChats() }, Modifier.padding(pad).fillMaxSize()) {
             val visible = if (ignoredInbox) ignoredChats else chats
             val pins by AppState.pinnedChats.collectAsState()
             when {
@@ -634,8 +653,11 @@ fun ChatScreen(
     var showMembers by remember { mutableStateOf(false) }
     var leaving by remember { mutableStateOf(false) }
     val listState = rememberLazyListState()
-    val version by AppState.chatVersion.collectAsState()
-    val historyMarks by AppState.chatHistory.collectAsState()
+    // Only while this chat is on screen. In the background it would also mark messages read that nobody has seen.
+    val peopleVersion by AppState.chatPeopleVersion.collectAsStateWithLifecycle()
+    val historyMarks by AppState.chatHistory.collectAsStateWithLifecycle()
+    val reactionMarks by AppState.reactionVersions.collectAsStateWithLifecycle()
+    val reactionMark = (reactionMarks[chatId] ?: 0) + (reactionMarks["*"] ?: 0)
     val historyMark = historyMarks.markFor(chatId)
     var checkedHistory by remember(chatId, me.id) { mutableStateOf(AppState.chatHistory.value.markFor(chatId)) }
     var checkedHistoryResume by remember(chatId, me.id) { mutableIntStateOf(1) }
@@ -812,14 +834,15 @@ fun ChatScreen(
         if (added && messages.zipWithNext().any { (a, b) -> a.id > b.id }) messages.sortBy { it.id }
     }
 
+    var markedRead by remember(chatId, me.id) { mutableStateOf(0L) }
     suspend fun markRead() {
         val newest = messages.lastOrNull() ?: return
         val last = newest.id
         ChatCache.readNow(chatId, newest.createdAt)
-        attempt { Repo.markChatRead(chatId, me.id, last) }
+        if (last > markedRead) attempt { Repo.markChatRead(chatId, me.id, last) }.onSuccess { markedRead = last }
         // In an Android bubble the notification must stay: removing it closes the bubble.
         if (!inBubble) Notifier.clearChat(context, chatId)
-        AppState.refreshChatUnread()
+        AppState.readHere(chatId, last)
     }
 
     suspend fun loadAll() {
@@ -895,8 +918,17 @@ fun ChatScreen(
     DisposableEffect(chatId) {
         onDispose { ChatCache.loaded[chatId]?.let { ChatCache.keep(context, me.id, chatId, it) } }
     }
-    LaunchedEffect(chatId, me.id, version) {
-        if (!loaded || version == 0) return@LaunchedEffect
+    // Who has read what comes with the live update itself: shown at once, nothing to download.
+    LaunchedEffect(chatId, me.id) {
+        AppState.memberRows.collect { row ->
+            if (row.chatId == chatId && members.isNotEmpty()) {
+                members = members.withRow(row) ?: attempt { Repo.chatMembers(chatId) }.getOrDefault(members)
+            }
+        }
+    }
+    // Someone joined or left, or you came back to the app: load the members again.
+    LaunchedEffect(chatId, me.id, peopleVersion, resumes.coerceAtLeast(1)) {
+        if (!loaded) return@LaunchedEffect
         com.porch.app.data.Backend.ensureSession()
         attempt { Repo.chatMembers(chatId) }.onSuccess { members = it }
     }
@@ -922,6 +954,7 @@ fun ChatScreen(
         }.onSuccess { (recent, newer) ->
             if ((recent + newer).any { it.kind == "system" && it.id > lastSystem }) {
                 attempt { Repo.chatInfo(chatId) }.onSuccess { i -> if (i != null) info = i }
+                attempt { Repo.chatMembers(chatId) }.onSuccess { members = it }   // the line may say someone joined or left
             }
             merge(recent)
             merge(newer)
@@ -930,8 +963,8 @@ fun ChatScreen(
             markRead()
         }
     }
-    // Reactions: reload when messages change, chat activity arrives, or you react.
-    LaunchedEffect(messages.size, messages.lastOrNull()?.id, version, reactTick) {
+    // Reactions: reload when messages or this chat's reactions change, you react, or you come back to the app.
+    LaunchedEffect(messages.size, messages.lastOrNull()?.id, reactionMark, resumes.coerceAtLeast(1), reactTick) {
         val ids = messages.takeLast(200).map { it.id }.filter { it > 0 }
         if (ids.isEmpty()) return@LaunchedEffect
         runCatching { Repo.messageReactions(ids) }.onSuccess { reacts = it.groupBy { r -> r.messageId } }

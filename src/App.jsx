@@ -1,10 +1,10 @@
-import { Component, useCallback, useEffect, useMemo, useState } from 'react';
+import { Component, Suspense, useCallback, useEffect, useMemo, useState } from 'react';
 import { supabase, isConfigured } from './supabase.js';
 import { APP } from './config.js';
 import { AppContext, useLiveVersion, usePresence } from './lib/live.js';
 import { startScrollMemory } from './lib/scrollMemory.js';
 import { useBrowserNotifications } from './lib/browserNotify.js';
-import { fetchFriendships, friendlyError } from './lib/util.js';
+import { fetchFriendships, friendlyError, loadMyChats } from './lib/util.js';
 import { translate, useT } from './lib/i18n.jsx';
 import Auth, { NewPassword } from './components/Auth.jsx';
 import Header from './components/Header.jsx';
@@ -14,16 +14,24 @@ import People from './components/People.jsx';
 import TagPage from './components/TagPage.jsx';
 import SavedPage from './components/Saved.jsx';
 import Search from './components/Search.jsx';
-import Settings from './components/Settings.jsx';
-import Admin, { AnnouncementBar } from './components/Admin.jsx';
+import { AnnouncementBar } from './components/AnnouncementBar.jsx';
 import Notifications from './components/Notifications.jsx';
 import { SinglePost } from './components/Feed.jsx';
-import { ChatList, ChatView } from './components/Chat.jsx';
-import { GroupsList, GroupView } from './components/Groups.jsx';
-import { PagesList } from './components/Pages.jsx';
 import { FeedbackHost, showError } from './lib/feedback.jsx';
 import Download, { GetAppBar } from './components/Download.jsx';
-import { Privacy, Terms } from './components/Legal.jsx';
+import { lazyPage } from './lib/lazyPage.js';
+
+// Not needed for the first screen: downloaded when opened (chats a moment after start, so they open at once).
+const chat = () => import('./components/Chat.jsx');
+const ChatList = lazyPage(chat, 'ChatList');
+const ChatView = lazyPage(chat, 'ChatView');
+const Settings = lazyPage(() => import('./components/Settings.jsx'));
+const Admin = lazyPage(() => import('./components/Admin.jsx'));
+const GroupsList = lazyPage(() => import('./components/Groups.jsx'), 'GroupsList');
+const GroupView = lazyPage(() => import('./components/Groups.jsx'), 'GroupView');
+const PagesList = lazyPage(() => import('./components/Pages.jsx'), 'PagesList');
+const Terms = lazyPage(() => import('./components/Legal.jsx'), 'Terms');
+const Privacy = lazyPage(() => import('./components/Legal.jsx'), 'Privacy');
 
 export default function App() {
   return (
@@ -93,8 +101,8 @@ function Root() {
   if (recovery) return <NewPassword onDone={() => setRecovery(false)} />;
   // The download page is public: friends can get the app before they have an account.
   if (!session && route.page === 'download') return <main className="container"><Download /></main>;
-  if (!session && route.page === 'terms') return <main className="container"><Terms /></main>;
-  if (!session && route.page === 'privacy') return <main className="container"><Privacy /></main>;
+  if (!session && route.page === 'terms') return <main className="container"><Suspense fallback={null}><Terms /></Suspense></main>;
+  if (!session && route.page === 'privacy') return <main className="container"><Suspense fallback={null}><Privacy /></Suspense></main>;
   if (!session) return <Auth />;
   return <SignedIn accountId={session.user.id} />;
 }
@@ -219,6 +227,12 @@ function SignedIn({ accountId }) {
     refreshUnread();
   }, [refreshRel, refreshUnread, version]);
 
+  // Chats next, once the first screen is up.
+  useEffect(() => {
+    const timer = setTimeout(ChatList.preload, 2500);
+    return () => clearTimeout(timer);
+  }, []);
+
   const updateChatUnread = useCallback((rows) => {
     setChatUnread(rows.reduce((total, chat) => total + Number(chat.unread || 0), 0));
   }, []);
@@ -226,7 +240,7 @@ function SignedIn({ accountId }) {
   useEffect(() => {
     if (!myId) return;
     let active = true;
-    supabase.rpc('my_chats').then(({ data }) => { if (active && data) updateChatUnread(data); });
+    loadMyChats(`${myId}:${chatVersion}`).then(({ data }) => { if (active && data) updateChatUnread(data); });
     return () => { active = false; };
   }, [myId, chatVersion, updateChatUnread]);
 
@@ -299,7 +313,7 @@ function SignedIn({ accountId }) {
       <main className={`container ${route.page === 'c' ? 'chat-page' : ''} ${route.page === 'admin' ? 'admin-page' : ''}`}>
         {route.page !== 'c' && route.page !== 'admin' && <SiteAnnouncement />}
         {route.page === 'feed' && <GetAppBar />}
-        {page}
+        <Suspense fallback={<p className="muted center">{t('loading')}</p>}>{page}</Suspense>
       </main>
     </AppContext.Provider>
   );

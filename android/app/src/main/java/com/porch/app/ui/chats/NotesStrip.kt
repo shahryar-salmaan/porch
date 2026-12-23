@@ -67,6 +67,7 @@ private const val NOTE_MAX = 60
  */
 private data class StripSnapshot(val id: String, val notes: List<Note>, val friends: Set<String>, val at: Long)
 private var recentStrip: StripSnapshot? = null
+internal fun forgetStrip() { recentStrip = null }
 
 @Composable
 fun NotesStrip(me: Profile, chats: List<ChatSummary>, active: Map<String, String>, reload: Int, onOpenChat: (String) -> Unit) {
@@ -75,8 +76,12 @@ fun NotesStrip(me: Profile, chats: List<ChatSummary>, active: Map<String, String
     var tick by remember { mutableStateOf(0) }
     var friends by remember(me.id) { mutableStateOf(cached?.friends) }
     val initialReload = remember(me.id) { reload }
+    var asked by remember(me.id) { mutableStateOf(0) }
     LaunchedEffect(me.id, reload, tick) {
         if (tick == 0 && reload == initialReload && cached != null) return@LaunchedEffect
+        // The list reloads with every message; friends and notes don't change that often.
+        if (tick == asked && recentStrip.let { it != null && it.id == me.id && android.os.SystemClock.elapsedRealtime() - it.at < 60_000 }) return@LaunchedEffect
+        asked = tick
         runCatching { Repo.friendLists() }.onSuccess { list -> friends = list.filter { it.relation == "friends" }.map { it.id }.toSet() }
         runCatching { Repo.notes() }.onSuccess {
             notes = it

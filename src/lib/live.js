@@ -93,7 +93,7 @@ export function useLiveVersion(profileId) {
           }
         });
         on('chat_members', chats, bumpChat); // others reading your messages
-        on('message_reactions', chats, bumpChat);
+        // (reactions: the open chat listens for its own, and the list doesn't show them)
         on('chats', inFilter('id', (data || []).map((r) => r.chat_id)), bumpChat);
       }
       channel = next;

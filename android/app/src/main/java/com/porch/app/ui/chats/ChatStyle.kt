@@ -47,7 +47,7 @@ object ChatStyle {
         ChatTheme("candy", "Candy", Color(0xFFFF9A8B), Color(0xFFFF5FA2)),
         ChatTheme("midnight", "Midnight", Color(0xFF4B5D8A), Color(0xFF1E2A4A)),
         ChatTheme("mono", "Mono", Color(0xFF6B6B6B), Color(0xFF2A2A2A)),
-        ChatTheme("gold", "Gold", Color(0xFFF7C948), Color(0xFFE07B00)),
+        ChatTheme("gold", "Gold", Color(0xFFD9920A), Color(0xFFB45F00)),
         ChatTheme("love", "Love", Color(0xFFFF5C7A), Color(0xFFC9184A)),
     )
     /** The chat's theme, or null for Classic (the app's own colours). */

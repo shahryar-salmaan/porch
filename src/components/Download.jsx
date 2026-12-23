@@ -89,7 +89,7 @@ export default function Download({ signedIn }) {
           <li><strong>{t('dl_s3')}</strong><span className="muted small block">{t('dl_s3h')}</span></li>
           <li><strong>{t('dl_s4')}</strong><span className="muted small block">{t('dl_s4h')}</span></li>
         </ol>
-        <p className="muted small"><Icon name="lock" size={13} /> {t('dl_safe')}</p>
+        <p className="muted small icon-line"><Icon name="lock" size={13} /> {t('dl_safe')}</p>
       </section>
 
       {rel?.notes && (

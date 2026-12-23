@@ -1,6 +1,6 @@
 import { usePin } from '../lib/pins.js';
 import { LinkCard } from './LinkCard.jsx';
-import { Fragment, useCallback, useEffect, useRef, useState } from 'react';
+import { Fragment, useCallback, useEffect, useRef, useState, Suspense } from 'react';
 import { useDismiss } from '../lib/useDismiss.js';
 import { supabase } from '../supabase.js';
 import { useApp } from '../lib/live.js';
@@ -16,11 +16,13 @@ import Poll from './Poll.jsx';
 import { mutedMatch, useMutedWords } from '../lib/mutedWords.js';
 import { AUDIENCES, REACH_LEVELS, audienceIcon, loadPost, reactionEmoji, reactionLabel, startQuote } from '../lib/posts.js';
 import { useReactionSet, toKind } from '../lib/reactions.js';
-import { EmojiPicker } from './EmojiPicker.jsx';
+import { lazyPage } from '../lib/lazyPage.js';
 import { rememberShape, shapeOf } from '../lib/photoShapes.js';
 import { holdPhotos } from '../lib/dataSaver.js';
 import { Emoji } from '../lib/emoji.jsx';
 import { watchPost } from '../lib/views.js';
+
+const EmojiPicker = lazyPage(() => import('./EmojiPicker.jsx'), 'EmojiPicker'); // all the emoji: only when opened
 
 export default function PostCard({ post, pinned, onPin, badges, onChanged, startOpen = false, repostedBy = null, canModerate = false, group = null, canFollow = false, onFollowed, onHide = null, onSnooze = null }) {
   const { me, can } = useApp();
@@ -375,7 +377,7 @@ export default function PostCard({ post, pinned, onPin, badges, onChanged, start
                 </div>
               )}
               {allEmojis && (
-                <EmojiPicker meId={me?.id} selected={reaction ? reactionEmoji(reaction) : null} onClose={closeAllEmojis} onPick={(e) => react(toKind(e))} />
+                <Suspense fallback={null}><EmojiPicker meId={me?.id} selected={reaction ? reactionEmoji(reaction) : null} onClose={closeAllEmojis} onPick={(e) => react(toKind(e))} /></Suspense>
               )}
               <button
                 className={`action ${reaction ? `reacted r-${reaction}` : ''}`}
@@ -889,7 +891,7 @@ function CommentRow({ c, pinned, onPin, isReply, badges, reactions, canDelete, o
                 </span>
               )}
               {allEmojis && (
-                <EmojiPicker meId={me.id} selected={mine ? reactionEmoji(mine) : null} onClose={closeAllEmojis} onPick={(e) => onReact(toKind(e))} />
+                <Suspense fallback={null}><EmojiPicker meId={me.id} selected={mine ? reactionEmoji(mine) : null} onClose={closeAllEmojis} onPick={(e) => onReact(toKind(e))} /></Suspense>
               )}
               <button
                 type="button"

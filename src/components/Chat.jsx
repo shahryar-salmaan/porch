@@ -4,13 +4,13 @@ import { usePin } from '../lib/pins.js';
 import { PhotoCrop } from './PhotoCrop.jsx';
 import { parseNoteReply } from '../lib/notes.js';
 import { createPortal } from 'react-dom';
-import { Fragment, useCallback, useEffect, useLayoutEffect, useMemo, useRef, useState } from 'react';
+import { Fragment, useCallback, useEffect, useLayoutEffect, useMemo, useRef, useState, Suspense } from 'react';
 import { supabase } from '../supabase.js';
 import { useApp } from '../lib/live.js';
 import { useT } from '../lib/i18n.jsx';
 import { useDismiss } from '../lib/useDismiss.js';
 import { chatInboxRows } from '../lib/chatInbox.js';
-import { pastedImage, uploadPhoto } from '../lib/util.js';
+import { pastedImage, uploadPhoto, loadMyChats } from '../lib/util.js';
 import { Avatar, NameBadges } from './Bits.jsx';
 import ActiveStrip from './ActiveStrip.jsx';
 import { ask, showError, toast } from '../lib/feedback.jsx';
@@ -19,7 +19,7 @@ import { ChatMenu, VoicePlayer, useVoiceRecorder } from './ChatBits.jsx';
 import { isMuted, uploadVoice } from '../lib/chatActions.js';
 import { reactionEmoji, reactionLabel } from '../lib/posts.js';
 import { useReactionSet, toKind } from '../lib/reactions.js';
-import { EmojiPicker } from './EmojiPicker.jsx';
+import { lazyPage } from '../lib/lazyPage.js';
 import { rememberShape, shapeOf } from '../lib/photoShapes.js';
 import { SendPostSheet, SharedPostCard, sharedPostId } from './SendPost.jsx';
 import { StoryViewer, storyFromReply } from './Stories.jsx';
@@ -28,6 +28,8 @@ import { CHAT_JUMP_MAX, CHAT_SEARCH_LIMIT, chatSearchPattern, searchSnippet } fr
 import { QUICK_DEFAULT, THEMES, bigEmoji, messageActionTop, themeVars } from '../lib/chatStyle.js';
 import { sameSiteHash, tokenize } from '../lib/richText.js';
 import { Emoji, emojify } from '../lib/emoji.jsx';
+
+const EmojiPicker = lazyPage(() => import('./EmojiPicker.jsx'), 'EmojiPicker'); // all the emoji: only when opened
 
 // Game invitations from the Android app end with [game:<id>] (update 072): games are in the app only.
 const withoutGameCode = (body, t) => typeof body === 'string' && /\[game:[0-9a-f-]{36}\]\s*$/.test(body)
@@ -83,7 +85,7 @@ export function ChatList({ section }) {
   const [reload, setReload] = useState(0);
   useEffect(() => {
     let active = true;
-    supabase.rpc('my_chats').then(({ data, error }) => {
+    loadMyChats(reload ? `${me.id}:${chatVersion}:${reload}` : `${me.id}:${chatVersion}`).then(({ data, error }) => {
       if (!active || (error && listMemory?.owner === me.id)) return;
       setChats(data || []);
       if (data) updateChatUnread(data);
@@ -1217,8 +1219,8 @@ function Message({ m: msg, onJump = null, flash = false, canPin, pinned, fromMe,
           />
         )}
         {allEmojis && (
-          <EmojiPicker meId={meId} selected={myReact ? reactionEmoji(myReact) : null} onClose={closeAll}
-            onPick={(e) => onReact(toKind(e))} />
+          <Suspense fallback={null}><EmojiPicker meId={meId} selected={myReact ? reactionEmoji(myReact) : null} onClose={closeAll}
+            onPick={(e) => onReact(toKind(e))} /></Suspense>
         )}
         {m.sending && <span className="msg-status">{t('sending')}</span>}
         {m.failed && (
@@ -1708,8 +1710,8 @@ function ChatCustomize({ chat, onStyle }) {
         </button>
       </div>
       {picking && (
-        <EmojiPicker meId={me.id} selected={null} onClose={() => setPicking(false)}
-          onPick={(e) => { setPicking(false); save('set_chat_emoji', { p_chat: chat.id, p_emoji: e }, { quick_emoji: e === QUICK_DEFAULT ? null : e }); }} />
+        <Suspense fallback={null}><EmojiPicker meId={me.id} selected={null} onClose={() => setPicking(false)}
+          onPick={(e) => { setPicking(false); save('set_chat_emoji', { p_chat: chat.id, p_emoji: e }, { quick_emoji: e === QUICK_DEFAULT ? null : e }); }} /></Suspense>
       )}
     </div>
   );

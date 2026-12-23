@@ -25,6 +25,7 @@ import kotlinx.coroutines.flow.conflate
 import kotlinx.coroutines.flow.launchIn
 import kotlinx.coroutines.flow.merge
 import kotlinx.coroutines.flow.onEach
+import kotlinx.coroutines.flow.update
 import kotlinx.coroutines.launch
 
 /** The signed-in person, their profiles, and what they may do. */
@@ -186,6 +187,38 @@ object AppState {
     }
     fun bumpChats() { _chatVersion.value++ }
 
+    // ---- chats: who has read what, and one shared chat list (see ChatReceipts.kt)
+    private val receiptBook = ReceiptBook()
+    private val sharedChats = SharedLoad<List<ChatSummary>>()
+    /** Someone read or received messages, or changed their settings in a chat: the open chat shows it at once. */
+    val memberRows = MutableSharedFlow<MemberRow>(extraBufferCapacity = 64, onBufferOverflow = kotlinx.coroutines.channels.BufferOverflow.DROP_OLDEST)
+    /** Goes up when someone joins or leaves one of your chats. */
+    val chatPeopleVersion = MutableStateFlow(0)
+    private val _reactionVersions = MutableStateFlow<Map<String, Int>>(emptyMap())
+    /** For each chat, how often its reactions changed. */
+    val reactionVersions: StateFlow<Map<String, Int>> = _reactionVersions.asStateFlow()
+
+    /** Your chats: everyone asking after the same change gets the same answer, fetched once. */
+    suspend fun chatList(): List<ChatSummary> =
+        sharedChats.get(me?.id.orEmpty(), { _chatVersion.value }) { Repo.myChats() }
+
+    /** You read a chat here: count again from what's already on the phone, without asking the server. */
+    fun readHere(chatId: String, upTo: Long) {
+        receiptBook.markedHere(chatId, upTo)
+        val id = me?.id ?: return
+        val known = sharedChats.latest(id) ?: return refreshChatUnread()
+        unreadChats.value = com.porch.app.ui.chats.ChatCache.withReadHere(known).sumOf { it.unread }.toInt()
+    }
+
+    private val heardAt = java.util.concurrent.ConcurrentHashMap<String, Long>()
+    /** A push says a chat has a new message. If the live connection hasn't told us by now, it's behind: catch up. */
+    fun messagePushed(chatId: String?) {
+        val heard = chatId?.let { heardAt[it] }
+        if (heard != null && android.os.SystemClock.elapsedRealtime() - heard < 10_000) return
+        if (chatId != null) _chatHistory.update { applyHistoryChanges(it, ChatHistoryChanges(setOf(chatId), emptySet(), false)) }
+        bumpChats()
+    }
+
     @Volatile private var switching = false
     @Volatile private var lastCheck = 0L
 
@@ -287,7 +320,7 @@ object AppState {
                     }
                 }
                 if ((mask and CounterRefresh.CHATS) != 0 && stillViewing()) {
-                    runCatching { com.porch.app.ui.chats.ChatCache.withReadHere(Repo.myChats()).sumOf { it.unread }.toInt() }.onSuccess {
+                    runCatching { com.porch.app.ui.chats.ChatCache.withReadHere(chatList()).sumOf { it.unread }.toInt() }.onSuccess {
                         if (stillViewing()) unreadChats.value = it
                     }
                 }
@@ -340,8 +373,9 @@ object AppState {
     @OptIn(FlowPreview::class)
     private fun startLive(profileId: String) {
         stopLive()
+        receiptBook.clear()
         val generalCounters = PendingCounterRefresh()
-        val chatCounters = PendingCounterRefresh()
+        val listChanged = Channel<Unit>(Channel.CONFLATED)
         val pendingHomeFeedRefresh = AtomicBoolean(false)
         val historyChanges = PendingChatHistoryChange()
         // Joining or leaving a chat: connect again, following the new list of chats.
@@ -377,7 +411,7 @@ object AppState {
                         val mine = channel.postgresChangeFlow<PostgresAction>(schema = "public") {
                             table = "chat_members"; filter = "profile_id=eq.$profileId"
                         }.onEach {
-                            chatCounters.add(CounterRefresh.CHATS)
+                            if (it is PostgresAction.Update) memberChanged(it.record, profileId, listChanged) else listChanged.trySend(Unit)
                             // Joined or left a chat (not just read markers or settings): follow the new list.
                             if (it !is PostgresAction.Update) reconnect.trySend(Unit)
                         }
@@ -393,16 +427,31 @@ object AppState {
                                         else -> null
                                     }
                                     val chat = (row?.get("chat_id") as? kotlinx.serialization.json.JsonPrimitive)?.takeIf { it.isString }?.content
+                                    if (chat != null && action is PostgresAction.Insert) heardAt[chat] = android.os.SystemClock.elapsedRealtime()
                                     historyChanges.record(chat, edit = action !is PostgresAction.Insert)
-                                    chatCounters.add(CounterRefresh.CHATS)
+                                    listChanged.trySend(Unit)
                                 },
                             // Others reading your messages, and reactions, in your chats only.
                             channel.postgresChangeFlow<PostgresAction>(schema = "public") { table = "chat_members"; filter = chats }
-                                .onEach { chatCounters.add(CounterRefresh.CHATS) },
-                            channel.postgresChangeFlow<PostgresAction>(schema = "public") { table = "message_reactions"; filter = chats },
+                                .onEach {
+                                    if (it is PostgresAction.Update) memberChanged(it.record, profileId, listChanged)
+                                    else { chatPeopleVersion.value++; listChanged.trySend(Unit) }
+                                },
+                            channel.postgresChangeFlow<PostgresAction>(schema = "public") { table = "message_reactions"; filter = chats }
+                                .onEach { action ->
+                                    val row = when (action) {
+                                        is PostgresAction.Insert -> action.record
+                                        is PostgresAction.Update -> action.record
+                                        is PostgresAction.Delete -> action.oldRecord
+                                        else -> null
+                                    }
+                                    // a removal doesn't say which chat it was in
+                                    val chat = (row?.get("chat_id") as? kotlinx.serialization.json.JsonPrimitive)?.takeIf { it.isString }?.content ?: ANY_CHAT
+                                    _reactionVersions.update { it + (chat to (it[chat] ?: 0) + 1) }
+                                },
                             channel.postgresChangeFlow<PostgresAction>(schema = "public") {
                                 table = "chats"; filter = LiveFilters.inList("id", chatIds.orEmpty())
-                            }.onEach { chatCounters.add(CounterRefresh.CHATS) },
+                            }.onEach { listChanged.trySend(Unit) },
                         )
                         // Act on the first change straight away, then at most twice a second. (Waiting for a
                         // quiet moment instead could hold a new message back while a chat stays busy.)
@@ -415,11 +464,17 @@ object AppState {
                             }.launchIn(this)
                             merge(*chatFlows.toTypedArray()).conflate().onEach {
                                 // Keep the message signal even when the conflated event was a read receipt or reaction.
-                                historyChanges.consume()?.let { _chatHistory.value = applyHistoryChanges(_chatHistory.value, it) }
-                                bumpChats()
-                                enqueueCounters(chatCounters.take())
+                                historyChanges.consume()?.let { c -> _chatHistory.update { applyHistoryChanges(it, c) } }
                                 delay(250)
                             }.launchIn(this)
+                            // The chat list and the unread number: the first change at once, then once a second at most.
+                            launch {
+                                for (change in listChanged) {
+                                    bumpChats()
+                                    enqueueCounters(CounterRefresh.CHATS)
+                                    delay(1_000)
+                                }
+                            }
                         }
                         runCatching { channel.subscribe() }.onFailure { Log.w("Porch", "live updates unavailable", it) }
                     }
@@ -466,6 +521,18 @@ object AppState {
             }
         }
         Log.d("Porch", "live updates for $profileId")
+    }
+
+    /** A change in who has read what: shown in the open chat, and the list reloads only if it would look different. */
+    private fun memberChanged(record: kotlinx.serialization.json.JsonObject, profileId: String, listChanged: Channel<Unit>) {
+        val row = runCatching { saveJson.decodeFromJsonElement(MemberRow.serializer(), record) }.getOrNull()
+        if (row == null) { chatPeopleVersion.value++; listChanged.trySend(Unit); return }
+        memberRows.tryEmit(row)
+        val changes = receiptBook.changesList(row, profileId) { chatId ->
+            val chat = sharedChats.latest(profileId)?.firstOrNull { it.id == chatId }
+            chat == null || (chat.lastSender == profileId && !chat.lastSeen)
+        }
+        if (changes) listChanged.trySend(Unit)
     }
 
     /** Your pinned chats (chat id to when pinned): loaded with the chat list, shown first. */
