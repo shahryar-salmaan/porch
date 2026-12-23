@@ -73,7 +73,7 @@ object Reminders {
         }
         for (n in notes) {
             if (n.deleted || n.archived) continue
-            val at = n.reminderAt?.let { runCatching { Instant.parse(it) }.getOrNull() } ?: continue
+            val at = com.porch.app.data.parseInstant(n.reminderAt) ?: continue
             out += Item(at.toEpochMilli(), n.title.ifBlank { n.body.take(60).ifBlank { "Note" } }, "Note reminder", "notes", "n:${n.id}:${at.toEpochMilli()}")
         }
         // Streaks: they never say what you're quitting, since a notification can show on the lock screen.

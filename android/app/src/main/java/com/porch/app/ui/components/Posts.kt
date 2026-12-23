@@ -1120,7 +1120,7 @@ fun EditHistoryDialog(postId: Long, current: String?, onDismiss: () -> Unit) {
                     val e = list[i]
                     val whenText = runCatching {
                         java.time.format.DateTimeFormatter.ofLocalizedDateTime(java.time.format.FormatStyle.MEDIUM, java.time.format.FormatStyle.SHORT)
-                            .withZone(java.time.ZoneId.systemDefault()).format(java.time.Instant.parse(normalizeIso(e.replacedAt)))
+                            .withZone(java.time.ZoneId.systemDefault()).format(com.porch.app.data.parseInstant(e.replacedAt)!!)
                     }.getOrDefault(timeAgo(e.replacedAt))
                     HistoryVersion("${if (i == list.lastIndex) "Original · " else ""}${if (e.byPorch) "changed by Porch" else "replaced"} $whenText", e.body, highlight = false)
                 }

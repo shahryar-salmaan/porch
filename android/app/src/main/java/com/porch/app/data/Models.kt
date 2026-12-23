@@ -240,7 +240,19 @@ data class NotificationRow(
 
 /** A message from the Porch team: to everyone (broadcast) or to one person (notice). */
 @Serializable
-data class BroadcastSnippet(val title: String = "", val body: String = "", val link: String? = null)
+data class BroadcastSnippet(val title: String = "", val body: String = "", val link: String? = null, val kind: String = "message") {
+    /** What a notice about coins (update 108) says, or null for any other message. */
+    fun coins(): CoinNews? {
+        if (kind != "coins") return null
+        val amount = Regex("\\d+").find(title)?.value?.toLongOrNull() ?: return null
+        val fromPorch = body.startsWith("A gift from the Porch team") || body.startsWith("The Porch team")
+        return CoinNews(amount, taken = title.endsWith("taken back"), fromPorch = fromPorch, post = title.startsWith("Your post"),
+            words = body.substringBefore("\n\n"), quote = body.substringAfter("\n\n", "").trim().removeSurrounding("\""))
+    }
+}
+
+/** Coins someone got (or that were taken back). [quote]: their note, or the start of the post that got them. */
+data class CoinNews(val amount: Long, val taken: Boolean, val fromPorch: Boolean, val post: Boolean, val words: String, val quote: String)
 
 @Serializable
 data class PostSnippet(val body: String = "", @SerialName("image_url") val imageUrl: String? = null)
