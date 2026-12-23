@@ -12,7 +12,7 @@ import { showError, toast, toastAction } from '../lib/feedback.jsx';
 import { fetchBadges, friendlyError, pastedImage, uploadPhoto } from '../lib/util.js';
 import { Avatar, FeedPresenceContext } from './Bits.jsx';
 import PostCard, { QuotedPost } from './PostCard.jsx';
-import { AUDIENCES, loadPost, loadPosts, loadSavedPosts, loadTagPosts } from '../lib/posts.js';
+import { AUDIENCES, loadPost, loadPosts, loadReposts, loadSavedPosts, loadTagPosts } from '../lib/posts.js';
 import StoriesRow from './Stories.jsx';
 import Birthdays from './Birthdays.jsx';
 import { mutedMatch, useMutedWords } from '../lib/mutedWords.js';
@@ -440,17 +440,8 @@ export function PostList({ authorId = null, friendsOnly = false, followingOnly =
       if (request !== generation.current) return;
       const count = list.length;
       if (authorId) {
-        const { data: reposted } = await supabase
-          .from('reposts')
-          .select('created_at, post_id, reposter:profiles!reposts_profile_id_fkey(id, username, display_name)')
-          .eq('profile_id', authorId)
-          .order('created_at', { ascending: false })
-          .limit(20);
-        const extra = await Promise.all((reposted || []).map(async (r) => {
-          const p = await loadPost(r.post_id).catch(() => null);
-          return p ? { key: `r${p.id}`, post: p, at: r.created_at, repostedBy: r.reposter } : null;
-        }));
-        list = [...list, ...extra.filter(Boolean)].sort((a, b) => b.at.localeCompare(a.at));
+        const extra = (await loadReposts(authorId)).map((r) => ({ key: `r${r.post.id}`, ...r }));
+        list = [...list, ...extra].sort((a, b) => b.at.localeCompare(a.at));
       }
       if (request !== generation.current) return;
       offsetRef.current = count;

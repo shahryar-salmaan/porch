@@ -11,6 +11,7 @@ import { ask, askText, showError, toast, toastAction } from '../lib/feedback.jsx
 import { MentionInput, MentionText } from './Mentions.jsx';
 import { Icon } from './Icons.jsx';
 import { SendPostSheet } from './SendPost.jsx';
+import { GiftSheet } from './GiftSheet.jsx';
 import { CollectionSheet } from './Saved.jsx';
 import Poll from './Poll.jsx';
 import { mutedMatch, useMutedWords } from '../lib/mutedWords.js';
@@ -38,6 +39,9 @@ export default function PostCard({ post, pinned, onPin, badges, onChanged, start
   const [edited, setEdited] = useState(null); // the saved edit, until the feed reloads
   const [busy, setBusy] = useState(false);
   const [picker, setPicker] = useState(false);
+  const [gifting, setGifting] = useState(false);
+  const [gifts, setGifts] = useState(post.giftCoins || 0);
+  useEffect(() => setGifts(post.giftCoins || 0), [post.giftCoins]);
   const [allEmojis, setAllEmojis] = useState(false); // the + : every emoji
   const closeAllEmojis = useCallback(() => setAllEmojis(false), []);
   const [repostMenu, setRepostMenu] = useState(false);
@@ -437,6 +441,12 @@ export default function PostCard({ post, pinned, onPin, badges, onChanged, start
               <Icon name="send" size={20} />
             </button>
             {sending && <SendPostSheet post={post} onClose={() => setSending(false)} />}
+            {(mine ? gifts > 0 : !post.author?.is_bot) && (
+              <button className={`action ${gifts > 0 ? 'gifted' : ''}`} onClick={() => setGifting(true)} aria-label={t(mine ? 'giftYours' : 'giftCoins')} title={t(mine ? 'giftYours' : 'giftCoins')}>
+                <Icon name="coins" size={20} /> {gifts > 0 && t.num(gifts)}
+              </button>
+            )}
+            {gifting && <GiftSheet post={post} mine={mine} onTotal={setGifts} onClose={() => setGifting(false)} />}
             {/* other reactions (haha, wow…) as small emojis at the far right */}
             {likeCount > 0 && top.some((k) => k !== 'love') && (
               <button className="reaction-others" onClick={() => setWhoReacted(true)} aria-label={t('whoReacted')}>

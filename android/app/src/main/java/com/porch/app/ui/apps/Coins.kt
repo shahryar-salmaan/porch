@@ -67,7 +67,7 @@ internal fun coins(n: Long): String = java.text.DecimalFormat("#,##0", java.text
 
 /** Porch coins (database update 097): points inside Porch, not money. The database moves them; this only asks. */
 @Composable
-fun CoinsScreen(onBack: () -> Unit) {
+fun CoinsScreen(onBack: () -> Unit, onOpenPost: (Long) -> Unit = {}) {
     val me = AppState.me ?: return
     val scope = rememberCoroutineScope()
     var data by rememberLast<Coins?>("coins", null)
@@ -86,7 +86,7 @@ fun CoinsScreen(onBack: () -> Unit) {
     LaunchedEffect(me.id) { load() }
     Scaffold(topBar = { PorchTopBar(title = { BarTitle("Coins") }, navigationIcon = { BackButton(onBack) }) }) { pad ->
         PullToRefreshBox(refreshing, { refreshing = true; scope.launch { load() } }, Modifier.padding(pad).fillMaxSize()) {
-            CoinsBody(data, error, totals.takeIf { owner }, onSend = { giving = false; picking = true }, onGive = { giving = true; picking = true })
+            CoinsBody(data, error, totals.takeIf { owner }, onSend = { giving = false; picking = true }, onGive = { giving = true; picking = true }, onOpenPost = onOpenPost)
         }
     }
     if (picking) PeoplePicker(if (giving) "Give coins to" else "Send coins to", multi = false, friendsOnly = !giving, onDismiss = { picking = false }) { to = it.first() }
@@ -113,7 +113,7 @@ internal fun CoinMark(size: androidx.compose.ui.unit.Dp) = Box(Modifier.size(siz
 }
 
 @Composable
-internal fun CoinsBody(data: Coins?, error: String?, totals: Pair<Long, Long>?, onSend: () -> Unit, onGive: () -> Unit) {
+internal fun CoinsBody(data: Coins?, error: String?, totals: Pair<Long, Long>?, onSend: () -> Unit, onGive: () -> Unit, onOpenPost: (Long) -> Unit = {}) {
     LazyColumn(Modifier.fillMaxSize(), contentPadding = PaddingValues(bottom = 96.dp)) {
         item {
             Column(Modifier.padding(horizontal = Space.lg).fillMaxWidth().clip(RoundedCornerShape(24.dp)).background(MaterialTheme.colorScheme.surfaceContainer).padding(Space.xl)) {
@@ -141,21 +141,21 @@ internal fun CoinsBody(data: Coins?, error: String?, totals: Pair<Long, Long>?, 
         when {
             rows == null -> item { Text(error ?: "Loading…", Modifier.padding(horizontal = Space.lg), color = MaterialTheme.colorScheme.onSurfaceVariant) }
             rows.isEmpty() -> item { Text("Nothing yet. Coins you get or send show up here.", Modifier.padding(horizontal = Space.lg), color = MaterialTheme.colorScheme.onSurfaceVariant) }
-            else -> items(rows, key = { it.id }) { CoinLine(it) }
+            else -> items(rows, key = { it.id }) { CoinLine(it, onOpenPost) }
         }
     }
 }
 
 @Composable
-private fun CoinLine(r: CoinRow) {
+private fun CoinLine(r: CoinRow, onOpenPost: (Long) -> Unit) {
     val who = r.otherName ?: if (r.kind == "given" || r.kind == "taken") "Porch" else "Deleted profile"
-    Row(Modifier.fillMaxWidth().padding(horizontal = Space.lg, vertical = 10.dp), verticalAlignment = Alignment.CenterVertically) {
+    Row(Modifier.fillMaxWidth().then(r.postId?.let { id -> Modifier.clickable(onClickLabel = "Open the post") { onOpenPost(id) } } ?: Modifier).padding(horizontal = Space.lg, vertical = 10.dp), verticalAlignment = Alignment.CenterVertically) {
         if (r.kind == "given" || r.kind == "taken") CoinMark(44.dp) else Avatar(r.otherAvatar, who, 44.dp)
         Spacer(Modifier.width(Space.md))
         Column(Modifier.weight(1f)) {
             Text(when (r.kind) { "sent" -> "To $who"; "received" -> "From $who"; "taken" -> "Taken back by Porch"; else -> "From Porch" },
                 style = MaterialTheme.typography.bodyLarge, maxLines = 1, overflow = TextOverflow.Ellipsis)
-            Text(listOf(timeAgo(r.createdAt), r.note).filter { it.isNotBlank() }.joinToString(" · "), style = MaterialTheme.typography.bodySmall,
+            Text(listOf(timeAgo(r.createdAt), if (r.postId != null) "for a post" else "", r.note).filter { it.isNotBlank() }.joinToString(" · "), style = MaterialTheme.typography.bodySmall,
                 color = MaterialTheme.colorScheme.onSurfaceVariant, maxLines = 2, overflow = TextOverflow.Ellipsis)
         }
         Spacer(Modifier.width(Space.sm))

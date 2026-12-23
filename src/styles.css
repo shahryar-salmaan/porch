@@ -1764,3 +1764,19 @@ button.story-thumb { cursor: pointer; font: inherit; font-weight: 700; font-size
   .people-row > .row:not(:empty) { flex-basis: 100%; padding-left: 52px; }
   .people-row > .row:empty { display: none; }
 }
+
+/* coins on a post */
+.action.gifted .icon, .action.gifted svg { color: #e0a100; }
+.gift-sheet h3 { margin: 0; }
+.gift-sheet .btn.primary { width: 100%; justify-content: center; text-align: center; }
+.gift-amounts { display: grid; grid-template-columns: repeat(4, 1fr); gap: 8px; margin: 12px 0; }
+.gift-amounts button { display: grid; justify-items: center; gap: 6px; padding: 12px 0; border: 0; border-radius: 16px; font: inherit; font-weight: 700; background: var(--bg); color: var(--ink); cursor: pointer; }
+.gift-amounts button svg { color: #e0a100; }
+.gift-amounts button.on { background: var(--ink); color: var(--card); }
+.gift-amounts button:disabled { opacity: 0.45; cursor: default; }
+.coin-mark { display: inline-grid; place-items: center; flex: none; width: 42px; height: 42px; border-radius: 50%; background: #e0a100; color: #fff; }
+.coins-total { font-size: 30px; font-weight: 800; line-height: 1.15; }
+.coins-card p { margin: 12px 0 0; }
+.coin-line { color: inherit; text-decoration: none; }
+.coin-pick { width: 100%; border: 0; background: none; color: inherit; font: inherit; text-align: left; cursor: pointer; }
+.gift-sheet form .btn.primary, form.gift-sheet .btn.primary { margin-top: 12px; }

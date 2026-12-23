@@ -283,6 +283,7 @@ fun MessageBubble(
                     val invite = if (!deleted && !hasPhoto && msg.audioUrl == null) GameInvite.parse(m.body) else null
                     if (invite != null) {
                         // a game invitation: a card with a button that opens the game
+                        val context = androidx.compose.ui.platform.LocalContext.current
                         Surface(color = MaterialTheme.colorScheme.surfaceContainerHigh, shape = RoundedCornerShape(20.dp),
                             modifier = Modifier.widthIn(max = 260.dp).then(click)) {
                             Column(Modifier.padding(14.dp)) {
@@ -290,7 +291,7 @@ fun MessageBubble(
                                 Text(if (mine) "You go first. They'll get your move." else "Tap Play to open the board.",
                                     style = MaterialTheme.typography.bodySmall, color = MaterialTheme.colorScheme.onSurfaceVariant, modifier = Modifier.padding(top = 2.dp))
                                 androidx.compose.material3.FilledTonalButton(onClick = {
-                                    com.porch.app.ui.PendingLink.uri.value = android.net.Uri.parse(if (invite.id != null) "porch://game/${invite.id}" else "porch://apps/games")
+                                    com.porch.app.ui.PendingLink.open(context, android.net.Uri.parse(if (invite.id != null) "porch://game/${invite.id}" else "porch://apps/games"))
                                 }, modifier = Modifier.padding(top = 10.dp).fillMaxWidth()) { Text(if (invite.id != null) "Play" else "Open Games") }
                             }
                         }

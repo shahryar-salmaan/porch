@@ -23,6 +23,7 @@ export function normalize(r) {
     image_url: r.image_url,
     additional_image_urls: r.additional_image_urls || [],
     poll: r.poll || null,
+    giftCoins: Number(r.gift_coins || 0),
     created_at: r.created_at,
     community_id: r.community_id,
     author_id: r.author_id,
@@ -62,6 +63,14 @@ export async function loadPosts({ tab = 'for_you', authorId = null, communityId 
   }
   if (error) throw error;
   return (data || []).map(normalize);
+}
+
+// What a profile reposted, newest first, in one request (database update 099). A failure leaves
+// them out: the profile's own posts still show.
+export async function loadReposts(profileId, limit = 20) {
+  const { data, error } = await supabase.rpc('profile_reposts', { p_profile: profileId, p_limit: limit });
+  if (error) { console.error('[Porch] reposts', error); return []; }
+  return (data || []).map((r) => ({ post: normalize(r), at: r.reposted_at, repostedBy: r.reposter }));
 }
 
 // Posts with a hashtag, newest first (database update 055).

@@ -98,6 +98,8 @@ data class FeedPost(
     @SerialName("edited_at") val editedAt: String? = null,
     /** Database update 056: the post's poll, if it has one. */
     val poll: PollView? = null,
+    /** Database update 098: coins people gave this post. */
+    @SerialName("gift_coins") val giftCoins: Long = 0,
     /** On a profile: shown because this person reposted it (when, and who). */
     @kotlinx.serialization.Transient val repostedBy: TagRef? = null,
     @kotlinx.serialization.Transient val repostedAt: String? = null,
@@ -659,6 +661,20 @@ data class RemovedMessage(
     @SerialName("removed_at") val removedAt: String,
 )
 
+/** Coins on one post (098): its total, what you gave, what you have; for its author, who gave. */
+@Serializable
+data class GiftInfo(val coins: Long = 0, val mine: Long = 0, val balance: Long = 0, val givers: List<Giver> = emptyList())
+
+@Serializable
+data class Giver(
+    val id: String,
+    val username: String = "",
+    @SerialName("display_name") val displayName: String = "",
+    @SerialName("avatar_url") val avatarUrl: String? = null,
+    val verified: String? = null,
+    val amount: Long = 0,
+)
+
 /** Porch coins (097): your balance and history. */
 @Serializable
 data class Coins(val balance: Long = 0, val history: List<CoinRow> = emptyList())
@@ -673,6 +689,7 @@ data class CoinRow(
     @SerialName("other_username") val otherUsername: String? = null,
     @SerialName("other_name") val otherName: String? = null,
     @SerialName("other_avatar") val otherAvatar: String? = null,
+    @SerialName("post_id") val postId: Long? = null,   // 098: it was for this post
 )
 
 /** Admin dashboard, owner only (096): who sends the most messages. Numbers, never to whom. */
