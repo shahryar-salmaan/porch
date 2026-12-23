@@ -1527,6 +1527,12 @@ export function num(n, lang = current) {
   return lang === 'bn' ? Number(n).toLocaleString('bn-BD') : String(n);
 }
 
+/** Counts under posts: 1240 → "1.2K", as in the app. */
+export function shortNum(n, lang = current) {
+  if (Number(n) < 1000) return num(n, lang);
+  return new Intl.NumberFormat(lang === 'bn' ? 'bn-BD' : 'en-US', { notation: 'compact', maximumFractionDigits: 1 }).format(n);
+}
+
 export function translate(key, vars = {}, lang = current) {
   let text = DICTS[lang][key] ?? en[key] ?? key;
   for (const [k, v] of Object.entries(vars)) {
@@ -1561,6 +1567,7 @@ export function useT() {
     const t = (key, vars) => translate(key, vars, lang);
     t.lang = lang;
     t.num = (n) => num(n, lang);
+    t.short = (n) => shortNum(n, lang);
     t.ago = (iso) => timeAgo(iso, lang);
     t.date = (iso) => formatDate(iso, lang);
     return t;

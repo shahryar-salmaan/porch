@@ -74,7 +74,8 @@ export function BadgeIcons({ badges }) {
   );
 }
 
-export function BadgeList({ badges }) {
+// children: something to stand in the same row, after the badges
+export function BadgeList({ badges, children = null }) {
   const t = useT();
   const [catalog, setCatalog] = useState({});
   useEffect(() => {
@@ -82,7 +83,7 @@ export function BadgeList({ badges }) {
     loadBadgeCatalog().then((c) => alive && setCatalog(c));
     return () => { alive = false; };
   }, []);
-  if (!badges?.length) return null;
+  if (!badges?.length) return children;
   return (
     <div className="badge-list">
       {badges.map((b) => {
@@ -98,6 +99,7 @@ export function BadgeList({ badges }) {
           </span>
         );
       })}
+      {children}
     </div>
   );
 }
