@@ -4,7 +4,7 @@ import { useApp } from '../lib/live.js';
 import { useT } from '../lib/i18n.jsx';
 import { fetchBadges } from '../lib/util.js';
 import { sendRequest } from '../lib/friends.js';
-import { Avatar, BadgeIcons, NameBadges, ProfileLink, StatusLine } from './Bits.jsx';
+import { Avatar, BadgeIcons, NameBadges, ProfileLink, StatusLine, LoadFailed } from './Bits.jsx';
 import { showError } from '../lib/feedback.jsx';
 import { Icon } from './Icons.jsx';
 
@@ -32,6 +32,8 @@ export default function People() {
   const [found, setFound] = useState(null); // search results
   const [badges, setBadges] = useState({});
   const [query, setQuery] = useState('');
+  const [failed, setFailed] = useState(null);
+  const [attempt, setAttempt] = useState(0);
   const friendIds = [...rel.friends].join(',');
   useEffect(() => {
     let active = true;
@@ -43,36 +45,41 @@ export default function People() {
   }, [me.id, found, suggested]);
 
   useEffect(() => {
+    if (!rel.loaded) return; // your friends haven't arrived yet: don't show "0 friends"
     (async () => {
       const ids = friendIds ? friendIds.split(',') : [];
-      const { data } = ids.length ? await supabase.from('profiles').select(COLS).in('id', ids) : { data: [] };
+      const { data, error } = ids.length ? await supabase.from('profiles').select(COLS).in('id', ids) : { data: [] };
+      setFailed(error || null);
+      if (error) return;
       const rows = data || [];
       setKnown(rows);
       fetchBadges(rows.map((p) => p.id)).then((b) => setBadges((old) => ({ ...old, ...b }))).catch(() => {});
     })();
-  }, [friendIds, version]);
+  }, [friendIds, version, attempt, rel.loaded]);
 
   // People you may know (database update 026); older databases: newest people.
   useEffect(() => {
     (async () => {
       let { data, error } = await supabase.rpc('people_suggestions', { p_limit: 30 });
       if (error) {
-        ({ data } = await supabase.from('profiles').select(COLS).eq('is_page', false).eq('is_bot', false)
+        ({ data, error } = await supabase.from('profiles').select(COLS).eq('is_page', false).eq('is_bot', false)
           .neq('id', me.id).order('created_at', { ascending: false }).limit(30));
       }
+      if (error) return;
       const rows = data || [];
       setSuggested(rows);
       fetchBadges(rows.map((p) => p.id)).then((b) => setBadges((old) => ({ ...old, ...b }))).catch(() => {});
     })();
-  }, [me.id, version]);
+  }, [me.id, version, attempt]);
 
   // Search everyone, on the server, as you type.
   useEffect(() => {
     const q = query.trim().toLowerCase().replace(/[%,()*]/g, '');
     if (!q) { setFound(null); return undefined; }
     const timer = setTimeout(async () => {
-      const { data } = await supabase.from('profiles').select(COLS).eq('is_page', false)
+      const { data, error } = await supabase.from('profiles').select(COLS).eq('is_page', false)
         .or(`username.ilike.%${q}%,display_name.ilike.%${q}%`).neq('id', me.id).order('display_name').limit(30);
+      if (error) return showError(error);
       const rows = data || [];
       setFound(rows);
       fetchBadges(rows.map((p) => p.id)).then((b) => setBadges((old) => ({ ...old, ...b }))).catch(() => {});
@@ -99,6 +106,12 @@ export default function People() {
     await supabase.from('suggestion_hides').insert({ profile_id: me.id, hidden: p.id });
   }
 
+  if (!known && (rel.error || failed)) return (
+    <>
+      <ExploreTabs active="people" />
+      <LoadFailed error={rel.error || failed} onRetry={() => { refreshRel(); setAttempt((n) => n + 1); }} />
+    </>
+  );
   if (!known) return <p className="muted center">{t('loading')}</p>;
 
   const friends = known.filter((p) => rel.friends.has(p.id)).sort((a, b) => a.display_name.localeCompare(b.display_name));
@@ -122,7 +135,7 @@ export default function People() {
   };
 
   const person = (p, actions) => (
-    <div key={p.id} className="person">
+    <div key={p.id} className="person people-row">
       <ProfileLink profile={p}>
         <Avatar profile={p} />
       </ProfileLink>

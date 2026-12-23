@@ -11,7 +11,7 @@ import { useT } from '../lib/i18n.jsx';
 import { useDismiss } from '../lib/useDismiss.js';
 import { chatInboxRows } from '../lib/chatInbox.js';
 import { pastedImage, uploadPhoto, loadMyChats } from '../lib/util.js';
-import { Avatar, NameBadges } from './Bits.jsx';
+import { Avatar, NameBadges, LoadFailed } from './Bits.jsx';
 import ActiveStrip from './ActiveStrip.jsx';
 import { ask, showError, toast } from '../lib/feedback.jsx';
 import { Icon } from './Icons.jsx';
@@ -83,12 +83,15 @@ export function ChatList({ section }) {
   const [mode, setMode] = useState(null); // null | 'direct' | 'group'
 
   const [reload, setReload] = useState(0);
+  const [failed, setFailed] = useState(null);
   useEffect(() => {
     let active = true;
     loadMyChats(reload ? `${me.id}:${chatVersion}:${reload}` : `${me.id}:${chatVersion}`).then(({ data, error }) => {
-      if (!active || (error && listMemory?.owner === me.id)) return;
+      if (!active) return;
+      setFailed(error || null);
+      if (error) return; // keep the chats already on screen
       setChats(data || []);
-      if (data) updateChatUnread(data);
+      updateChatUnread(data || []);
       listMemory = { owner: me.id, chats: data || [] };
     });
     // "Delivered": your messages reached this browser (quietly skipped before update 017)
@@ -101,8 +104,8 @@ export function ChatList({ section }) {
     let active = true;
     supabase.rpc('chat_inbox', { p_ignored: true }).then(({ data, error }) => {
       if (!active) return;
-      if (error) showError(error);
-      setIgnoredChats(data || []);
+      setFailed(error || null);
+      if (!error) setIgnoredChats(data || []);
     });
     return () => { active = false; };
   }, [chatVersion, reload, me.id, ignoredInbox]);
@@ -172,7 +175,8 @@ export function ChatList({ section }) {
       )}
       {mainInbox && mode === 'group' && <NewGroup onDone={() => setMode(null)} />}
 
-      {rows === null && (
+      {!rows && failed && <LoadFailed error={failed} onRetry={() => { setFailed(null); setReload((n) => n + 1); }} />}
+      {!rows && !failed && (
         <div className="card chat-list" aria-busy="true" aria-label={t('loading')}>
           {[70, 52, 64, 46, 58].map((w, i) => (
             <div key={i} className="skel-chat"><span className="skel skel-avatar" /><span className="skel-lines"><span className="skel skel-line" style={{ width: `${w}%` }} /><span className="skel skel-line short" /></span></div>
@@ -1618,7 +1622,7 @@ function Composer({ members, replyTo, replySender, editing, onCancel, onTyping, 
                 <Icon name="image" size={22} />
                 <input type="file" accept="image/*" hidden onChange={(e) => setFile(e.target.files?.[0] || null)} />
               </label>
-              <label className="icon-btn accent" title={t('sendGif')} aria-label={t('sendGif')}>
+              <label className="icon-btn accent" title={t('sendGif')} aria-label={t('sendGif')} data-gif>
                 <Icon name="gif" size={22} />
                 <input type="file" accept="image/gif" hidden onChange={(e) => setFile(e.target.files?.[0] || null)} />
               </label>

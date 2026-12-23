@@ -1733,3 +1733,15 @@ button.story-thumb { cursor: pointer; font: inherit; font-weight: 700; font-size
 .collection-list { display: grid; gap: 6px; margin-bottom: 12px; max-height: 40vh; overflow-y: auto; }
 .collection-list .btn { display: flex; align-items: center; gap: 10px; text-align: left; overflow-wrap: anywhere; }
 .icon-line .icon { display: inline-block; vertical-align: -3px; margin-right: 4px; }
+
+.load-failed { display: grid; justify-items: center; gap: 10px; padding: 28px 16px; text-align: center; }
+.load-failed p { margin: 0; }
+/* Small phones: the photo button also sends GIFs, so typing gets the space */
+@media (max-width: 380px) { .composer-row > [data-gif] { display: none; } }
+/* Small phones: a person's buttons go under their name, so the name isn't squeezed */
+@media (max-width: 380px) {
+  .people-row { flex-wrap: wrap; }
+  .people-row > .grow { flex: 1 1 60%; min-width: 0; }
+  .people-row > .row:not(:empty) { flex-basis: 100%; padding-left: 52px; }
+  .people-row > .row:empty { display: none; }
+}

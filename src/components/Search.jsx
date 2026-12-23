@@ -2,7 +2,7 @@ import { useEffect, useState } from 'react';
 import { supabase } from '../supabase.js';
 import { useT } from '../lib/i18n.jsx';
 import { showError } from '../lib/feedback.jsx';
-import { Avatar, NameBadges } from './Bits.jsx';
+import { Avatar, NameBadges, LoadFailed } from './Bits.jsx';
 import { TrendingTags } from './TagPage.jsx';
 import { Icon } from './Icons.jsx';
 
@@ -27,10 +27,13 @@ export default function Search({ initial = '' }) {
   const [rows, setRows] = useState(null);
   const [more, setMore] = useState(false);
   const [busy, setBusy] = useState(false);
+  const [failed, setFailed] = useState(null);
+  const [attempt, setAttempt] = useState(0);
   const [history, setHistory] = useState(loadHistory);
 
   useEffect(() => {
     const query = q.trim();
+    setFailed(null);
     if (!query) { setRows(null); return; }
     let stale = false;
     const id = setTimeout(async () => {
@@ -38,12 +41,12 @@ export default function Search({ initial = '' }) {
       const { data, error } = await supabase.rpc('search_all', { p_query: query, p_kind: kind, p_limit: PAGE, p_offset: 0 });
       if (stale) return;
       setBusy(false);
-      if (error) return showError(error);
+      if (error) { setRows(null); setFailed(error); return; }
       setRows(data || []);
       setMore((data || []).length === PAGE);
     }, 300);
     return () => { stale = true; clearTimeout(id); };
-  }, [q, kind]);
+  }, [q, kind, attempt]);
 
   async function loadMore() {
     setBusy(true);
@@ -111,7 +114,8 @@ export default function Search({ initial = '' }) {
         </section>
       )}
 
-      {q.trim() && rows === null && <p className="muted center">{t('loading')}</p>}
+      {q.trim() && failed && <LoadFailed error={failed} onRetry={() => setAttempt((n) => n + 1)} />}
+      {q.trim() && !failed && rows === null && <p className="muted center">{t('loading')}</p>}
       {rows?.length === 0 && !busy && <p className="muted center">{t('noResults')}</p>}
       {rows?.length > 0 && (
         <section className="card search-results">

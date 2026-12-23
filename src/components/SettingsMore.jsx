@@ -111,7 +111,7 @@ export function DevicesSection() {
   const load = useCallback(async () => {
     const { data, error: err } = await supabase.rpc('my_sessions');
     setError(err ? friendlyError(err) : '');
-    setSessions(data || []);
+    if (!err) setSessions(data || []);
   }, []);
 
   useEffect(() => {
@@ -136,8 +136,9 @@ export function DevicesSection() {
     <section className="card">
       <h3>{t('devices')}</h3>
       <p className="small muted">{t('devicesHint')}</p>
-      {sessions === null && <p className="muted small">{t('loading')}</p>}
+      {sessions === null && !error && <p className="muted small">{t('loading')}</p>}
       {error && <p className="error small">{error}</p>}
+      {error && !sessions && <button className="btn small" onClick={load}>{t('tryAgain')}</button>}
       {sessions?.map((s) => (
         <div key={s.id} className="person">
           <span className="device-icon"><Icon name={/Android|iPhone|iPad/i.test(s.user_agent || '') ? 'phone' : 'laptop'} size={22} /></span>

@@ -74,10 +74,11 @@ export function loadBadgeCatalog(fresh = false) {
 
 // Friend ids (accepted only) and pending requests for the signed-in person.
 export async function fetchFriendships(myId) {
-  const { data } = await supabase
+  const { data, error } = await supabase
     .from('friendships')
     .select('requester, addressee, status')
     .or(`requester.eq.${myId},addressee.eq.${myId}`);
+  if (error) return { error };
   const friends = new Set();
   const incoming = [];
   const outgoing = new Set();

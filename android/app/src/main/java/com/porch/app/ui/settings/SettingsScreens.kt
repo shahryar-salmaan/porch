@@ -440,7 +440,12 @@ private fun PrivacySection() {
     val scope = rememberCoroutineScope()
     var p by remember { mutableStateOf(me.active) }
     var blocked by remember { mutableStateOf<List<BlockedRow>?>(null) }
-    LaunchedEffect(me.id) { blocked = runCatching { Repo.blockedList(me.id) }.getOrDefault(emptyList()) }
+    var blockedProblem by remember { mutableStateOf<String?>(null) }
+    var blockedTries by remember { mutableIntStateOf(0) }
+    LaunchedEffect(me.id, blockedTries) {
+        blockedProblem = null
+        attempt { Repo.blockedList(me.id) }.onSuccess { blocked = it }.onFailure { blockedProblem = Errors.message(it) }
+    }
     fun save(field: String, value: String) {
         scope.launch {
             attempt { Repo.updateProfile(me.id, buildJsonObject { put(field, value) }) }
@@ -508,6 +513,7 @@ private fun PrivacySection() {
     SwitchRow("Friends can see posts I'm tagged in", "Your friends can see friends-only posts you are tagged in", p.shareTags) { saveFlag("share_tags", it) }
     SectionTitle("Blocked")
     when {
+        blocked == null && blockedProblem != null -> RetryNote(blockedProblem!!) { blockedTries++ }
         blocked == null -> Loading(Modifier.fillMaxWidth().height(80.dp))
         blocked!!.isEmpty() -> Note("You haven't blocked anyone.")
         else -> blocked!!.forEach { b ->
@@ -779,7 +785,11 @@ private fun SecuritySection() {
     var note by remember { mutableStateOf<String?>(null) }
     var sessions by remember { mutableStateOf<List<DeviceSession>?>(null) }
     var refresh by remember { mutableIntStateOf(0) }
-    LaunchedEffect(refresh) { sessions = runCatching { Repo.mySessions() }.getOrDefault(emptyList()) }
+    var sessionsProblem by remember { mutableStateOf<String?>(null) }
+    LaunchedEffect(refresh) {
+        sessionsProblem = null
+        attempt { Repo.mySessions() }.onSuccess { sessions = it }.onFailure { sessionsProblem = Errors.message(it) }
+    }
     SectionTitle("Change password")
     Column(Modifier.padding(horizontal = Space.lg), verticalArrangement = Arrangement.spacedBy(Space.sm)) {
         val problem = if (password.isEmpty()) null else passwordProblem(password)
@@ -799,6 +809,7 @@ private fun SecuritySection() {
     }
     SectionTitle("Signed-in devices")
     when {
+        sessions == null && sessionsProblem != null -> RetryNote(sessionsProblem!!) { refresh++ }
         sessions == null -> Loading(Modifier.fillMaxWidth().height(80.dp))
         sessions!!.isEmpty() -> Note("No other devices.")
         else -> sessions!!.forEach { s ->
@@ -816,6 +827,13 @@ private fun SecuritySection() {
     OutlinedButton(onClick = {
         scope.launch { attempt { Repo.signOutOthers() }.onSuccess { AppState.toast("Signed out everywhere else"); refresh++ }.onFailure { AppState.toast(Errors.message(it)) } }
     }, modifier = Modifier.padding(horizontal = Space.lg)) { Text("Sign out of all other devices") }
+}
+
+/** A list that did not load says so. It must never look like an empty one. */
+@Composable
+private fun RetryNote(problem: String, onRetry: () -> Unit) {
+    Note(problem)
+    TextButton(onClick = onRetry, modifier = Modifier.padding(horizontal = Space.sm)) { Text("Try again") }
 }
 
 private fun deviceName(ua: String?): String {

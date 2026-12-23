@@ -6,7 +6,7 @@ import { browserNotifyOn, browserNotifySupported, setBrowserNotify } from '../li
 import { supabase } from '../supabase.js';
 import { useApp } from '../lib/live.js';
 import { LangSwitch, useT } from '../lib/i18n.jsx';
-import { ProfileLink } from './Bits.jsx';
+import { LoadFailed, ProfileLink } from './Bits.jsx';
 import { ProfilesSection } from './Profiles.jsx';
 import { AccountDetailsSection, AppearanceSection, DeveloperSection, DevicesSection, VerificationSection } from './SettingsMore.jsx';
 import { ask, askText, showError, toast } from '../lib/feedback.jsx';
@@ -170,16 +170,19 @@ function MutedWordsSection() {
 function BlockedSection() {
   const { me, refreshRel, version } = useApp();
   const t = useT();
-  const [blocked, setBlocked] = useState([]);
+  const [blocked, setBlocked] = useState(null);
+  const [failed, setFailed] = useState(null);
+  const [attempt, setAttempt] = useState(0);
   useEffect(() => {
     (async () => {
-      const { data } = await supabase
+      const { data, error } = await supabase
         .from('blocks')
         .select('blocked, profile:profiles!blocks_blocked_fkey(id, username, display_name)')
         .eq('blocker', me.id);
-      setBlocked((data || []).filter((b) => b.profile));
+      setFailed(error || null);
+      if (!error) setBlocked((data || []).filter((b) => b.profile));
     })();
-  }, [me.id, version]);
+  }, [me.id, version, attempt]);
   async function unblock(id) {
     const { error } = await supabase.from('blocks').delete().match({ blocker: me.id, blocked: id });
     if (error) return showError(error);
@@ -189,8 +192,9 @@ function BlockedSection() {
   return (
     <section className="card">
       <h3>{t('blockedPeople')}</h3>
-      {blocked.length === 0 && <p className="muted small">{t('noBlocked')}</p>}
-      {blocked.map((b) => (
+      {!blocked && failed && <LoadFailed error={failed} onRetry={() => setAttempt((n) => n + 1)} />}
+      {blocked?.length === 0 && <p className="muted small">{t('noBlocked')}</p>}
+      {blocked?.map((b) => (
         <div key={b.blocked} className="row between person">
           <ProfileLink profile={b.profile}>{b.profile.display_name} (@{b.profile.username})</ProfileLink>
           <button className="btn small" onClick={() => unblock(b.blocked)}>{t('unblock')}</button>

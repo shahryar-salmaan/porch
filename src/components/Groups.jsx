@@ -4,7 +4,7 @@ import { supabase } from '../supabase.js';
 import { useApp } from '../lib/live.js';
 import { useT } from '../lib/i18n.jsx';
 import { uploadPhoto, friendlyError } from '../lib/util.js';
-import { Avatar, NameBadges } from './Bits.jsx';
+import { Avatar, NameBadges, LoadFailed } from './Bits.jsx';
 import { Composer, PostList } from './Feed.jsx';
 import { ExploreTabs } from './People.jsx';
 import { ask, showError, toast, askText } from '../lib/feedback.jsx';
@@ -17,21 +17,23 @@ export function GroupsList() {
   const { version, me } = useApp();
   const t = useT();
   const [mine, setMine] = useState(null);
-  const [all, setAll] = useState([]);
+  const [all, setAll] = useState(null);
+  const [failed, setFailed] = useState(null);
+  const [attempt, setAttempt] = useState(0);
   const [query, setQuery] = useState('');
   const [creating, setCreating] = useState(false);
 
   useEffect(() => {
-    supabase.rpc('my_communities').then(({ data }) => setMine(data || []));
-  }, [version, me.id]);
+    supabase.rpc('my_communities').then(({ data, error }) => { setFailed(error || null); if (!error) setMine(data || []); });
+  }, [version, me.id, attempt]);
 
   useEffect(() => {
     const q = query.trim().replace(/[%,()]/g, '');
     let req = supabase.from('communities').select('id, slug, name, description, privacy, cover_url').order('created_at', { ascending: false }).limit(40);
     if (q) req = req.ilike('name', `%${q}%`);
-    const timer = setTimeout(() => req.then(({ data }) => setAll(data || [])), 250);
+    const timer = setTimeout(() => req.then(({ data, error }) => { if (!error) setAll(data || []); }), 250);
     return () => clearTimeout(timer);
-  }, [query, version]);
+  }, [query, version, attempt]);
 
   const mineIds = new Set((mine || []).map((g) => g.id));
 
@@ -43,14 +45,16 @@ export function GroupsList() {
         {!me.is_page && <button className="btn small primary" onClick={() => setCreating(!creating)}>{t('newGroupCommunity')}</button>}
       </div>
       {creating && <NewCommunity />}
+      {!mine && failed && <LoadFailed error={failed} onRetry={() => setAttempt((n) => n + 1)} />}
       {mine?.length === 0 && <p className="muted small">{t('noGroupsYet')}</p>}
       {mine?.map((g) => <GroupRow key={g.id} g={g} extra={g.status === 'requested' ? t('requested') : g.role !== 'member' ? t(`role_${g.role}`) : null} />)}
 
       <h3 className="section-title">{t('discoverGroups')}</h3>
       <input placeholder={t('searchGroups')} value={query} onChange={(e) => setQuery(e.target.value)} />
       <div className="group-grid">
-        {all.filter((g) => !mineIds.has(g.id)).map((g) => <GroupRow key={g.id} g={g} />)}
+        {(all || []).filter((g) => !mineIds.has(g.id)).map((g) => <GroupRow key={g.id} g={g} />)}
       </div>
+      {all?.length === 0 && query.trim() && <p className="muted small">{t('noMatch')}</p>}
     </>
   );
 }
