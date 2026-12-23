@@ -56,7 +56,7 @@ internal fun reactionsTop(messageTop: Int, height: Int, screen: Int, bar: Int, g
 internal fun MessageHold(
     m: Message, mine: Boolean, myEmoji: String?, messageTop: Int,
     onDismiss: () -> Unit, onReact: (String) -> Unit, onAllEmojis: () -> Unit,
-    onReply: () -> Unit, onCopy: () -> Unit, onForward: (() -> Unit)?, onMore: () -> Unit,
+    onReply: () -> Unit, onCopy: () -> Unit, onForward: (() -> Unit)?, onDelete: () -> Unit, onMore: () -> Unit,
     /** No opening animation (the picture tests). */
     still: Boolean = false,
 ) {
@@ -79,6 +79,8 @@ internal fun MessageHold(
                         BarAction(PorchIcons.Reply, "Reply", Modifier.weight(1f)) { then(onReply) }
                         if (m.body.isNotBlank()) BarAction(PorchIcons.Copy, "Copy", Modifier.weight(1f)) { then(onCopy) }
                         if (onForward != null && m.canBeForwarded()) BarAction(PorchIcons.Forward, "Forward", Modifier.weight(1f)) { then(onForward) }
+                        // Only your own messages can be taken back (it asks first).
+                        if (mine) BarAction(PorchIcons.Trash, "Delete", Modifier.weight(1f), danger = true) { then(onDelete) }
                         BarAction(PorchIcons.More, "More", Modifier.weight(1f)) { then(onMore) }
                     }
                 }
@@ -140,12 +142,13 @@ private fun Reactions(id: Long, myEmoji: String?, mine: Boolean, still: Boolean,
 }
 
 @Composable
-private fun BarAction(icon: ImageVector, label: String, modifier: Modifier, onClick: () -> Unit) {
+private fun BarAction(icon: ImageVector, label: String, modifier: Modifier, danger: Boolean = false, onClick: () -> Unit) {
+    val ink = if (danger) MaterialTheme.colorScheme.error else MaterialTheme.colorScheme.onSurface
     Column(
         modifier.clip(RoundedCornerShape(14.dp)).clickable(role = Role.Button, onClick = onClick).heightIn(min = 56.dp).padding(vertical = 8.dp),
         horizontalAlignment = Alignment.CenterHorizontally, verticalArrangement = Arrangement.spacedBy(4.dp, Alignment.CenterVertically),
     ) {
-        Icon(icon, null, Modifier.size(22.dp))
-        Text(label, style = MaterialTheme.typography.labelMedium, maxLines = 1)
+        Icon(icon, null, Modifier.size(22.dp), tint = ink)
+        Text(label, style = MaterialTheme.typography.labelMedium, color = ink, maxLines = 1)
     }
 }

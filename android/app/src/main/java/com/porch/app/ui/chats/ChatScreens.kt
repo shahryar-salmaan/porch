@@ -702,6 +702,8 @@ fun ChatScreen(
     var sending by remember { mutableStateOf(false) }
     var replyTo by remember { mutableStateOf<Message?>(null) }
     var editing by remember { mutableStateOf<Message?>(null) }
+    var writeTo by remember(chatId) { mutableIntStateOf(0) }   // goes up with every "Reply" or "Edit": time to type
+    fun quote(m: Message) { replyTo = m; editing = null; writeTo++ }
     var searchOpen by remember(chatId) { mutableStateOf(false) }   // "Search in this chat"
     var flashId by remember(chatId) { mutableStateOf<Long?>(null) }  // the message a search result jumped to
     var menuFor by remember(chatId, me.id) { mutableStateOf<Message?>(null) }
@@ -1291,6 +1293,14 @@ fun ChatScreen(
     // Back puts the keyboard away first, so it doesn't hang over the chat list.
     val keyboard = androidx.compose.ui.platform.LocalSoftwareKeyboardController.current
 
+    // Quoting or editing a message: the keyboard comes up by itself, like Messenger.
+    LaunchedEffect(writeTo) {
+        if (writeTo == 0) return@LaunchedEffect
+        stickersOpen = false
+        kotlinx.coroutines.delay(50)   // a sheet or menu that was open has to let go of the keyboard first
+        if (runCatching { composerFocus.requestFocus() }.isSuccess) keyboard?.show()
+    }
+
     Box(Modifier.fillMaxSize()) {
     Scaffold(
         topBar = {
@@ -1364,7 +1374,7 @@ fun ChatScreen(
                             MessageBubble(pinned, mine = pinned.senderId == me.id, first = true, last = true,
                                 senderName = nameOf(pinned.senderId), senderAvatar = null, showAvatar = false,
                                 quoted = null, quotedName = null, reactions = emptyList(),
-                                onLongPress = {}, onReply = { pinOpen = false; replyTo = pinned; editing = null },
+                                onLongPress = {}, onReply = { pinOpen = false; quote(pinned) },
                                 onOpenReactions = {}, onOpenSender = {}, onOpenProfile = onOpenProfile, onOpenPost = onOpenPost)
                         }
                     },
@@ -1452,7 +1462,7 @@ fun ChatScreen(
                                         onRetry = { Outbox.retry(m.id) },
                                         onDiscard = { Outbox.discard(m.id) },
                                         onOpenPost = onOpenPost,
-                                        onReply = { replyTo = m; editing = null },
+                                        onReply = { quote(m) },
                                         onOpenReactions = { reactorsFor = m.id },
                                         onOpenSender = { sender?.let { onOpenProfile(it.username) } },
                                         onOpenProfile = onOpenProfile,
@@ -1630,9 +1640,10 @@ fun ChatScreen(
                 onDismiss = { holdFor = null },
                 onReact = { key -> react(m, key) },
                 onAllEmojis = { allEmojisFor = m },
-                onReply = { replyTo = m; editing = null },
+                onReply = { quote(m) },
                 onCopy = { clipboard.setText(AnnotatedString(m.body)); AppState.toast("Copied") },
                 onForward = { forwarding = m },
+                onDelete = { deleting = m },
                 onMore = { menuFor = m },
             )
         }
@@ -1646,9 +1657,9 @@ fun ChatScreen(
                 inlineAboveKeyboard = reactionPanelInline,
                 onReact = { key -> react(m, key) },
                 onMore = { allEmojisFor = m },
-                onReply = { replyTo = m; editing = null },
+                onReply = { quote(m) },
                 onCopy = { clipboard.setText(AnnotatedString(m.body)); AppState.toast("Copied") },
-                onEdit = { editing = m; replyTo = null; text = TextFieldValue(m.body) },
+                onEdit = { editing = m; replyTo = null; text = TextFieldValue(m.body, androidx.compose.ui.text.TextRange(m.body.length)); writeTo++ },
                 onDelete = { deleting = m },
                 onReport = { reporting = m },
                 onForward = { forwarding = m },

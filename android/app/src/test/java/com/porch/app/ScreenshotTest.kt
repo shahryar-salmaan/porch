@@ -290,7 +290,7 @@ class ScreenshotTest {
                 com.porch.app.ui.chats.MessageBubble(com.porch.app.data.Message(id = 1, chatId = "c", senderId = "x", body = "Are you coming to the lake on Friday?", createdAt = ago(3)),
                     false, true, true, null, null, true, null, null, emptyList(), onLongPress = {}, onReply = {}, onOpenReactions = {}, onOpenSender = {}, onOpenProfile = {},
                     modifier = Modifier.padding(top = 300.dp, start = 12.dp))
-                com.porch.app.ui.chats.MessageHold(com.porch.app.data.Message(id = 1, chatId = "c", senderId = "x", body = "Hi", createdAt = ago(3)), false, "love", 900, {}, {}, {}, {}, {}, {}, {}, still = true)
+                com.porch.app.ui.chats.MessageHold(com.porch.app.data.Message(id = 1, chatId = "c", senderId = "x", body = "Hi", createdAt = ago(3)), mine = dark, "love", 900, {}, {}, {}, {}, {}, {}, {}, {}, still = true)
             }
         }
     } }
