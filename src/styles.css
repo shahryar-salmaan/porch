@@ -636,8 +636,9 @@ select.audience { appearance: none; -webkit-appearance: none; font: inherit; fon
 .menu .submenu { border-top: 1px solid var(--line); border-bottom: 1px solid var(--line); background: var(--soft, rgba(0,0,0,.03)); }
 .menu .submenu button { padding-left: 42px; font-size: 14px; }
 .menu-left { left: 0; right: auto; }
-.chat-row .menu-wrap { margin-left: 0; opacity: .55; }
-.chat-row:hover .menu-wrap, .chat-row .menu-wrap:focus-within { opacity: 1; }
+.chat-row .menu-wrap { margin-left: 0; }
+.chat-row .menu-wrap > .icon-btn { opacity: .55; }
+.chat-row:hover .menu-wrap > .icon-btn, .chat-row .menu-wrap:focus-within > .icon-btn { opacity: 1; }
 .chat-row-end { gap: 6px; flex-shrink: 0; }
 .chat-row.muted .count { background: var(--muted); }
 .chat-event { text-align: center; font-size: 12.5px; color: var(--muted); margin: 10px 24px; line-height: 1.4; }

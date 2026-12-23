@@ -1,6 +1,7 @@
 import { supabase } from '../supabase.js';
 // Pieces of the chat screens: the per-chat menu, the voice recorder and player.
-import { useEffect, useRef, useState } from 'react';
+import { useCallback, useEffect, useRef, useState } from 'react';
+import { useDismiss } from '../lib/useDismiss.js';
 import { useT } from '../lib/i18n.jsx';
 import { Icon } from './Icons.jsx';
 import { ask, showError, toast } from '../lib/feedback.jsx';
@@ -11,15 +12,8 @@ export function ChatMenu({ chatId, meId, unread, mutedUntil, ignored, onChanged,
   const t = useT();
   const [open, setOpen] = useState(false);
   const [muteOpen, setMuteOpen] = useState(false);
-  const ref = useRef(null);
+  const ref = useDismiss(open, useCallback(() => { setOpen(false); setMuteOpen(false); }, []));
   const muted = isMuted(mutedUntil);
-
-  useEffect(() => {
-    if (!open) return;
-    const close = (e) => !ref.current?.contains(e.target) && (setOpen(false), setMuteOpen(false));
-    document.addEventListener('pointerdown', close);
-    return () => document.removeEventListener('pointerdown', close);
-  }, [open]);
 
   async function run(fn) {
     setOpen(false);

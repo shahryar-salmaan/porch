@@ -810,10 +810,9 @@ object Repo {
 
     suspend fun commentReactions(ids: List<Long>): List<CommentReaction> {
         if (ids.isEmpty()) return emptyList()
-        return runCatching {
-            db.from("comment_reactions").select(Columns.list("comment_id", "profile_id", "emoji")) { filter { isIn("comment_id", ids) } }
-                .decodeList<CommentReaction>()
-        }.getOrDefault(emptyList())
+        // throws if they couldn't be loaded (then keep what you have)
+        return db.from("comment_reactions").select(Columns.list("comment_id", "profile_id", "emoji")) { filter { isIn("comment_id", ids) } }
+            .decodeList<CommentReaction>()
     }
 
     /** React to a comment, change your reaction, or take it away (emoji null). Not an upsert: only the emoji may change. */

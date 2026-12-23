@@ -106,6 +106,7 @@ import androidx.compose.runtime.collectAsState
 import androidx.compose.runtime.derivedStateOf
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableStateListOf
+import androidx.compose.runtime.mutableIntStateOf
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
 import androidx.compose.runtime.rememberCoroutineScope
@@ -385,7 +386,8 @@ fun PostList(
             // Keep the chronological cursor independent from the pinned item.
             val displayed = if (pin == null) model.posts else listOf(pin) + model.posts.filterNot { it.id == pin.id && it.repostedBy == null }
             items(displayed, key = { if (it.repostedBy != null) "r${it.id}" else it.id }) { p ->
-                MutedFold(p, Modifier.animateItem()) {
+                // No sliding into place: when something above changed size, posts slid across it.
+                MutedFold(p, Modifier.animateItem(placementSpec = null)) {
                 PostCard(
                     p, onOpenProfile, onOpenPost,
                     onChanged = { updated -> model.replace(p.id, updated?.takeIf { !savedOnly || (it.bookmarkId != null && (collection == null || it.collection == collection)) }) },
@@ -1069,6 +1071,8 @@ private fun PostDiscussion(postId: Long, sheet: Boolean, onBack: () -> Unit, onO
     var commentOrder by rememberSaveable { mutableStateOf(CommentOrder.last) }
     LaunchedEffect(commentOrder) { CommentOrder.last = commentOrder }
     var reactions by remember { mutableStateOf<Map<Long, List<com.porch.app.data.CommentReaction>>>(emptyMap()) }
+    var reactTaps by remember { mutableIntStateOf(0) }
+    var reactSaving by remember { mutableIntStateOf(0) }
     var refreshing by remember { mutableStateOf(false) }
     val scope = rememberCoroutineScope()
     val version by AppState.version.collectAsState()
@@ -1077,7 +1081,13 @@ private fun PostDiscussion(postId: Long, sheet: Boolean, onBack: () -> Unit, onO
         attempt { Repo.post(postId) to Repo.comments(postId) }
             .onSuccess { (p, c) -> post = p; gone = p == null; comments = c; error = null }
             .onFailure { error = Errors.message(it) }
-        comments?.let { list -> reactions = Repo.commentReactions(list.map { it.id }).groupBy { it.commentId } }
+        comments?.let { list ->
+            val taps = reactTaps
+            attempt { Repo.commentReactions(list.map { it.id }) }.onSuccess {
+                // you reacted meanwhile: this answer may miss it, so it would vanish for a moment
+                if (taps == reactTaps && reactSaving == 0) reactions = it.groupBy { r -> r.commentId }
+            }
+        }
         runCatching { whoComments = Repo.whoCanComment(postId); mayComment = Repo.canComment(postId, me.id) }
     }
 
@@ -1087,9 +1097,14 @@ private fun PostDiscussion(postId: Long, sheet: Boolean, onBack: () -> Unit, onO
         val before = reactions
         val others = before[c.id].orEmpty().filter { it.profileId != me.id }
         reactions = before + (c.id to (others + listOfNotNull(emoji?.let { com.porch.app.data.CommentReaction(c.id, me.id, it) })))
+        reactTaps++; reactSaving++
         scope.launch {
             attempt { Repo.setCommentReaction(c.id, me.id, emoji) }
-                .onFailure { reactions = before; AppState.toast(Errors.message(it)) }
+                .onFailure {
+                    // only this comment goes back, not reactions that arrived meanwhile
+                    reactions = reactions + (c.id to before[c.id].orEmpty()); AppState.toast(Errors.message(it))
+                }
+            reactSaving--
         }
     }
     LaunchedEffect(postId, version) { load() }
@@ -1497,10 +1512,10 @@ private fun BannedNotice() {
 private fun AnnouncementBanner() {
     val context = LocalContext.current
     val prefs = remember { context.getSharedPreferences("announcement", android.content.Context.MODE_PRIVATE) }
-    var a by remember { mutableStateOf<com.porch.app.data.SiteAnnouncement?>(null) }
+    var a by com.porch.app.ui.components.rememberLast<com.porch.app.data.SiteAnnouncement?>("announcement", null)
     var hidden by remember { mutableStateOf(prefs.getString("hidden", null)) }
     val version by AppState.version.collectAsState()
-    LaunchedEffect(version) { a = runCatching { Repo.announcement() }.getOrNull() }
+    LaunchedEffect(version) { attempt { Repo.announcement() }.onSuccess { a = it } }
     val ann = a ?: return
     if (ann.body.isBlank() || hidden == ann.updatedAt) return
     val celebrate = ann.tone == "celebrate"
@@ -1544,10 +1559,10 @@ private fun BirthdaysCard(onOpenProfile: (String) -> Unit) {
     val prefs = remember { context.getSharedPreferences("birthdays", android.content.Context.MODE_PRIVATE) }
     val today = remember { java.time.LocalDate.now(java.time.ZoneId.of("Asia/Dhaka")).toString() }
     var hidden by remember(me.id) { mutableStateOf(prefs.getString(me.id, null) == today) }
-    var list by remember(me.id) { mutableStateOf<List<com.porch.app.data.FriendBirthday>>(emptyList()) }
+    var list by com.porch.app.ui.components.rememberLast("birthdays/$today", emptyList<com.porch.app.data.FriendBirthday>())
     val scope = rememberCoroutineScope()
     LaunchedEffect(me.id, hidden) {
-        if (!hidden) list = runCatching { Repo.friendBirthdays() }.getOrDefault(emptyList())  // quietly nothing before 057
+        if (!hidden) attempt { Repo.friendBirthdays() }.onSuccess { list = it }  // quietly nothing before 057
     }
     // Only on the day itself, like Facebook: upcoming birthdays are in the Calendar app.
     val todays = list.filter { it.daysAway == 0 }

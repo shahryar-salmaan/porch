@@ -280,7 +280,7 @@ private fun ProfileBadges(profileId: String) {
     var manage by remember(viewer, profileId) { mutableStateOf(false) }
     if (canManage && manage) BadgeVisibility(profileId, badges) { manage = false }
     // Your own badges may all be hidden: then the button stays, so you can show them again.
-    var hidden by remember(viewer, profileId) { mutableStateOf(false) }
+    var hidden by com.porch.app.ui.components.rememberLast("hidden-badges/$profileId", false)
     LaunchedEffect(viewer, profileId, badges.isEmpty()) {
         if (canManage && badges.isEmpty()) runCatching { Repo.badgeKeys(profileId) }.onSuccess { hidden = it.isNotEmpty() }
     }
