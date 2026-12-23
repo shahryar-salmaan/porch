@@ -156,7 +156,7 @@ def el(cx, cy, rx, ry=None):
             f'C{n(cx+rx)} {n(cy+ry*k)} {n(cx+rx*k)} {n(cy+ry)} {n(cx)} {n(cy+ry)}C{n(cx-rx*k)} {n(cy+ry)} {n(cx-rx)} {n(cy+ry*k)} {n(cx-rx)} {n(cy)}z')
 def put(layers, x, y, size=1, turn=0, flip=False, **more):
     """The layers moved to (x, y), made bigger, turned (degrees, clockwise) and maybe mirrored."""
-    a = math.radians(turn); out = []
+    a = math.radians(turn); out = []; size = float(size)
     def path(d):
         res = ''
         for cmd, nums in re.findall(r'([MLQCz])([^MLQCz]*)', d):
@@ -351,13 +351,240 @@ def cricket():
 
 THINGS = dict(santahat=santa, sleepycat=sleepycat, crown=crown, headset=headphones, kitty=kitty, tiger=tiger, bunny=bunny, strawberry=strawberry, moonlit=moonlit, butterfly=butterflies, party=party, angel=angel, devil=devil, cricket=cricket)
 
+# ---- update 115: Anime, Dark and Bangladesh. The girls are our own; no character from any show.
+SKIN, SKINLINE = ['#FFE9DA', '#FFD3BC'], '#8A4B3C'
+def girl(hair, line, eye, tails='twin', shine='#FFFFFF', behind=(), front=(), wink=False, brow=None):
+    """A little anime girl's head, about 34 wide around its middle, with two hands under it."""
+    back = [ink('M-14 2C-17 -13 -8 -18.5 0 -18.5C8 -18.5 17 -13 14 2C14 8 11 12 8 13L-8 13C-11 12 -14 8 -14 2z', hair, line, 1.1)]
+    if tails == 'twin':
+        for f in (True, False):
+            back = move(put([ink('M12 -9C20 -14 27 -7 25.4 3C24.6 9 27 13 29 15C22 16.4 17.6 13 17 6C16.6 1 14 -3 11 -4z', hair, line, 1.1), dict(d='M18 -7C22 -4 21 4 22.6 10', s=shine, w=.9, o=.5)], 0, 0, 1, 0, f), 'sway', 0 if f else .5) + back
+    if tails == 'long':
+        back = [ink('M-14 -4C-19 6 -17 17 -21 24C-14 24 -9 20 -8 12L8 12C9 20 14 24 21 24C17 17 19 6 14 -4z', hair, line, 1.1)] + back
+    face = [ink('M-10.6 -3C-11.4 5 -6 10.4 0 11.4C6 10.4 11.4 5 10.6 -3C8 -9 -8 -9 -10.6 -3z', SKIN, SKINLINE, .9), dict(d=el(-7.2, 6, 2.3, 1.2) + el(7.2, 6, 2.3, 1.2), f='#FF8FA3', o=.6)]
+    for x in (-5.2, 5.2):
+        if wink and x > 0: face.append(dict(d='M2.4 3C4 5.2 6.6 5.2 8.2 2.8', s='#3A2230', w=1.3)); continue
+        face += [dict(d=el(x, 2.6, 2.7, 3.7), f=eye[1]), dict(d=el(x, 4, 2, 2), f=eye[0]), dict(d=el(x, 2.2, 1.1, 1.7), f='#1E1426'), dict(d=el(x - .9, .7, 1, 1.2) + el(x + 1.1, 4.4, .55), f='#FFFFFF'),
+                 dict(d=f'M{n(x-3.2)} .6C{n(x-1.6)} -1.9 {n(x+1.6)} -1.9 {n(x+3.2)} .6', s='#3A2230', w=1.2)]
+    face += [dict(d='M-1.5 7.4C-.7 8.7 .7 8.7 1.5 7.4', s='#A83E4E', w=.9)]
+    bangs = [ink('M-14 3C-17 -12 -8 -18.5 0 -18.5C8 -18.5 17 -12 14 3C12 0 10.8 -3 10.2 -6C9 -3.6 7 -2.2 4.8 -1.8C5.4 -4 5.2 -6 4.6 -8C2.6 -4 -1.6 -1.8 -5 -1.6C-4 -3.4 -4 -5 -4.2 -6.8C-6 -2.4 -10 .6 -11 .8C-11.6 4 -12 7 -11.6 9.4C-13 8 -13.8 5.6 -14 3zM14 3C13.8 5.6 13 8 11.6 9.4C12 7 11.8 4 11 .4z', hair, line, 1),
+             dict(d='M-9 -9.6C-5 -13.4 4 -14 8.6 -10.4', s=shine, w=1.5, o=.65)]
+    return list(behind) + back + face + bangs + list(front)
+def hands(): return [ink(el(-7.6, 0, 3, 2.5), SKIN, SKINLINE, .8), ink(el(7.6, 0, 3, 2.5), SKIN, SKINLINE, .8), dict(d='M-8.4 .6L-8.4 2M-6.8 .6L-6.8 2M6.8 .6L6.8 2M8.4 .6L8.4 2', s=SKINLINE, w=.5)]
+def bow(c, line, w=1): return [ink('M0 0C-5 -7 -12 -7 -12 0C-12 7 -5 7 0 0zM0 0C5 -7 12 -7 12 0C12 7 5 7 0 0z', c, line, w), dict(d='M-3 0L-8 -2M-3 1L-8 2.6M3 0L8 -2M3 1L8 2.6', s=line, w=.7, o=.7), ink(el(0, 0, 3, 3.4), c, line, w)]
+def blossom(x, y, r, c=('#FFE3EE', '#FF9FC4'), line='#C24F84', a=0):
+    pet = ''.join(put([dict(d=f'M0 0C-{n(r*.62)} -{n(r*.35)} -{n(r*.5)} -{n(r)} -{n(r*.16)} -{n(r)}L0 -{n(r*.8)}L{n(r*.16)} -{n(r)}C{n(r*.5)} -{n(r)} {n(r*.62)} -{n(r*.35)} 0 0z')], x, y, 1, a + i * 72)[0]['d'] for i in range(5))
+    return [ink(pet, list(c), line, .7), dict(d=el(x, y, r * .2), f='#D94A7F')]
+def petal(x, y, size, turn, c='#FFA9C9'): return put([ink('M0 5C-5 1 -4 -5 -1 -5L0 -3.6L1 -5C4 -5 5 1 0 5z', c, '#D9648F', .5)], x, y, size, turn)
+def bat(x, y, size, turn=0, c=('#4A3B78', '#1C1636'), line='#0C0818', eyes='#FF5C7A', p=0):
+    wing = 'M0 -2C4 -9 10 -11 17 -9C14 -6 14 -3 15 0C12 -2 10 -1 8.6 2C7 0 4 .6 2 4z'; out = []
+    for f in (True, False): out += put([ink(wing, list(c), line, 1)], x, y, size, turn, f, m='flap', q=[x, y, turn], p=p)
+    return out + put([ink('M-3 -3L-3.4 -7.4L-1 -5L1 -5L3.4 -7.4L3 -3C4.4 1 2 5 0 6.4C-2 5 -4.4 1 -3 -3z', list(c), line, 1), dict(d=el(-1.2, -1.8, .7) + el(1.2, -1.8, .7), f=eyes)], x, y, size, turn)
+
+def sakuragirl():
+    clip = blossom(-9, -11, 6)
+    branch = [dict(d='M3 66C8 82 20 93 40 97M12 82C8 84 4 84 0 82', s='#6B3E2E', w=2.6), dict(d='M3 66C8 82 20 93 40 97M12 82C8 84 4 84 0 82', s='#9A6148', w=1.2)]
+    fl = [l for x, y, r, a in ((6, 71, 6, 0), (14, 84, 7.4, 30), (26, 92, 6.6, 10), (38, 96.6, 4.6, 50), (1, 82, 4, 20)) for l in blossom(x, y, r, a=a)]
+    air = [l for i, (x, y, z, t) in enumerate(((8, 22, .8, 30), (26, 7, .6, -40), (95, 62, .8, 60), (84, 84, .7, 10), (60, 98, .55, 80))) for l in move(petal(x, y, z, t), 'bob', i * .2)]
+    return branch + fl + air + put(girl(['#FFB3D1', '#F0689F'], '#93345F', ('#7CE0A8', '#1F8F63'), front=clip), 73, 16.5, 1, 14) + put(hands(), 67, 30.6, 1, 22)
+
+def magicgirl():
+    tie = put(bow(['#8FE3FF', '#4C8DF6'], '#234C9A'), 0, -17.5, .74) + [ink(star((0, -17.5), 5), '#FFE27A', '#B9791A', .7)]
+    wand = [dict(d='M0 6L0 34', s='#8A3E78', w=3.6), dict(d='M0 6L0 34', s='#FFD9F0', w=2), ink(el(0, 34.6, 2.4), '#FFE27A', '#B9791A', .8), ink('M-3 3C-10 -2 -13 3 -11 8C-8 6 -5 6 -3 7zM3 3C10 -2 13 3 11 8C8 6 5 6 3 7z', '#FFFFFF', '#9AA6D6', .8),
+            ink(poly([pt(k * 36, 10 if k % 2 == 0 else 4.8, (0, -4)) for k in range(10)]), ['#FFF3B0', '#FFC43D'], '#B9791A', 1.1), ink('M0 0C-5 -3.4 -4 -7.4 -1.8 -7.4C-.6 -7.4 0 -6.4 0 -5.8C0 -6.4 .6 -7.4 1.8 -7.4C4 -7.4 5 -3.4 0 0z', '#FF6FAE', '#A82A66', .7)]
+    ribbon = [dict(d='M34 95C52 103 72 97 82 86C88 79 96 82 98 74', s='#A82A66', w=4.4), dict(d='M34 95C52 103 72 97 82 86C88 79 96 82 98 74', s=['#FFB3E0', '#C58BFF'], w=2.8)]
+    h = [l for i, (x, y, z) in enumerate(((5, 40, .5), (97, 52, .5), (14, 22, .4))) for l in move(put([ink(HEART, ['#FF9CCB', '#F0509A'], '#A82A66', .9)], x, y, z), 'bob', i * .3)]
+    return ribbon + h + sparkles([(30, 5, 4), (95, 64, 3.4), (4, 58, 3), (58, 99, 3)], '#FFF0A8') + put(wand, 16, 74, .82, -34) + put(girl(['#FFE9A0', '#F5B83D'], '#8F5A12', ('#8FD3FF', '#2F6BE0'), front=tie, wink=True), 72, 17, 1, 12) + put(hands(), 66.6, 31, 1, 20)
+
+def catgirl():
+    ear = ('M-6 3C-7 -4 -4 -10 -1 -13C4 -10 8 -5 8 1z', 'M-3 1C-3 -3 -2 -6 -.6 -8C2 -6 4 -3 4.6 0z')
+    e = [l for f in (True, False) for l in put([ink(ear[0], ['#4B4470', '#262140'], '#120E22', 1.1), dict(d=ear[1], f='#FF9CC4')], -9 if f else 9, -13.5, 1, -20 if f else 20, f)]
+    bell = [dict(d='M-8 12.6C-4 15 4 15 8 12.6', s='#E0456F', w=2.4), ink(el(0, 15, 2.4), '#FFD75A', '#8F5A12', .8), dict(d='M-1.4 15.4L1.4 15.4', s='#8F5A12', w=.6)]
+    prints = [l for i, (x, y, z, t) in enumerate(((10, 78, .52, -30), (22, 91, .6, -8), (37, 97, .46, 16), (4, 62, .4, -40))) for l in put([dict(d=el(0, 3, 4.6, 3.8) + el(-6, -2.4, 2) + el(-2.2, -5.4, 2.1) + el(2.2, -5.4, 2.1) + el(6, -2.4, 2), f='#C9A6FF', m='glow', p=i * .25)], x, y, z, t)]
+    tail = [{**l, 'm': 'sway', 'q': [88, 44], 'p': 0} for l in [dict(d='M88 44C98 48 102 60 95 68C91 72 87 68 90 64', s='#120E22', w=6), dict(d='M88 44C98 48 102 60 95 68C91 72 87 68 90 64', s='#4B4470', w=3.8)]]
+    return tail + prints + put(girl(['#5A5288', '#2C2648'], '#120E22', ('#FFC1F0', '#A03EE0'), tails='bob', shine='#B7A6FF', behind=e, front=bell), 71, 18, 1.04, 12) + put(hands(), 65.4, 32.4, 1.02, 20)
+
+def foxspirit():
+    fur, line = ['#FFFFFF', '#E9E4F2'], '#5B4A6B'
+    tail = 'M0 0C-3 -8 -12 -10 -13 -20C-14 -28 -7 -32 -4 -36C0 -30 6 -25 5 -14C4.6 -8 3 -4 0 0z'
+    t = [l for i, a in enumerate((62, 88, 114)) for l in put([ink(tail, fur, line, 1.1), ink('M-12.6 -23C-12 -29 -7 -32 -4 -36C0 -31 4 -27 4.6 -21C0 -25 -7 -26 -12.6 -23z', ['#FF7A66', '#D92B3A'], line, .8)], 71, 79, 1.05, a, m='sway', q=[71, 79], p=i * .33)]
+    mask = [ink('M-13 -2C-15 -10 -13 -17 -11 -20C-7 -17 -5 -14 -4 -12L4 -12C5 -14 7 -17 11 -20C13 -17 15 -10 13 -2C11 6 5 12 0 14C-5 12 -11 6 -13 -2z', fur, line, 1.2), dict(d='M-11.4 -9C-11.6 -13 -11 -15.4 -10.4 -17C-8.6 -15.4 -7.4 -13 -7 -11zM11.4 -9C11.6 -13 11 -15.4 10.4 -17C8.6 -15.4 7.4 -13 7 -11zM0 -10C-2 -7 -1.4 -4 0 -2C1.4 -4 2 -7 0 -10z', f='#D92B3A'),
+            dict(d='M-9.6 -1C-7 -4.4 -4 -3 -2.6 .6C-5 1.2 -8 1 -9.6 -1zM9.6 -1C7 -4.4 4 -3 2.6 .6C5 1.2 8 1 9.6 -1z', f='#2A1B33'), dict(d='M-10 3C-8 4.4 -6 4.8 -4.4 4.4M-8.6 6C-7 7 -5.6 7.2 -4.4 6.8M10 3C8 4.4 6 4.8 4.4 4.4M8.6 6C7 7 5.6 7.2 4.4 6.8', s='#D92B3A', w=1), dict(d='M-1.6 8.6L1.6 8.6L0 10.4z', f='#2A1B33')]
+    cord = [dict(d='M66 32C70 38 78 40 84 38M86 30C92 36 92 44 89 50', s='#D92B3A', w=1.5), ink(el(89, 51.6, 2.2), '#FFC93D', '#8F5A12', .7), dict(d='M88 53.6L87 58M89 53.8L89 59M90 53.6L91 58', s='#D92B3A', w=.9)]
+    fire = [l for i, (x, y, r) in enumerate(((9, 38, 3.4), (16, 20, 2.6), (8, 60, 2.8), (34, 5, 2.4))) for l in ({'d': f'M{n(x-r)} {y}C{n(x-r*1.3)} {n(y-r)} {n(x-r*.2)} {n(y-r*1.4)} {x} {n(y-r*2.6)}C{n(x+r*.3)} {n(y-r*1.5)} {n(x+r*1.3)} {n(y-r)} {n(x+r)} {y}C{n(x+r*.6)} {n(y+r)} {n(x-r*.6)} {n(y+r)} {n(x-r)} {y}z', 'f': ['#BFF3FF', '#4C9DFF'], 'm': 'glow', 'p': i * .25}, {'d': el(x, y - .4, r * .45, r * .7), 'f': '#FFFFFF', 'o': .85})]
+    return t + [dict(d=ring(41), s=['#FF7A66', '#D92B3A'], w=1.8)] + fire + cord + put(mask, 74, 17, .84, 18)
+
+def manga():
+    k = '#141414'; rays = ''.join(poly([pt(a - 1.3 - (i % 3) * .5, 53 - (i % 2) * 3), pt(a, 40.6 + (i % 4) * .8), pt(a + 1.3 + (i % 3) * .5, 53 - (i % 2) * 3)]) for i, a in enumerate(range(0, 360, 8)) if not 18 < a < 72 and not 196 < a < 250)
+    burst = poly([pt(i * 22.5, 17 if i % 2 == 0 else 11.5 + (i % 3)) if False else pt(i * 22.5 + 6, 16.5 if i % 2 == 0 else 11.4, (0, 0)) for i in range(16)])
+    bang = 'M-6.4 -8.6L-1.4 -9.4L-2.4 2.4L-5 2.8zM-3.6 4.4L-1.4 5L-1.8 7.6L-4.6 7.4zM2.8 -9.6L7.6 -8.6L5 2.4L2.6 2.2zM2.4 4.2L4.8 4.4L4.4 7.2L1.8 6.8z'
+    vein = 'M-5 -1.4C-2 -1.4 -1.4 -2 -1.4 -5M1.4 -5C1.4 -2 2 -1.4 5 -1.4M5 1.4C2 1.4 1.4 2 1.4 5M-1.4 5C-1.4 2 -2 1.4 -5 1.4'
+    return [dict(d=rays, f='#FFFFFF', s='#FFFFFF', w=1.6), dict(d=rays, f=k), dict(d=ring(40.6), s=k, w=2.4)] + put([dict(d=burst, f=k, s=k, w=3.4), dict(d=burst, f='#FFFFFF'), dict(d=bang, f='#F0304A', s=k, w=1)], 80, 17, 1, 10, m='bob', p=0) \
+        + put([dict(d=vein, s='#FFFFFF', w=4), dict(d=vein, s='#F0304A', w=2.4)], 16, 82, 1.3, 8, m='glow', p=0) + sparkles([(26, 92, 5), (8, 70, 3.6)], '#FFD23D')
+
+def katana():
+    steel, line = ['#FFFFFF', '#A9B7CC'], '#2B3247'
+    sword = [ink('M-2 -58C2 -66 5 -70 7 -72C7 -60 5 -40 2.6 -8L-2.6 -8C-2.6 -30 -3 -46 -2 -58z', steel, line, 1), dict(d='M1.4 -58C2.4 -44 1 -26 .6 -9', s='#8494B0', w=.8), ink(el(0, -6.6, 7, 2.6), ['#FFE08A', '#C98A1C'], '#5E3A08', 1), ink('M-2.8 -4L2.8 -4L3 20C2 22 -2 22 -3 20z', ['#C22A3F', '#7A1024'], '#2E0610', 1), dict(d='M-2.6 -1L2.6 4L-2.6 9L2.6 14L-2.6 19M2.6 -1L-2.6 4L2.6 9L-2.6 14L2.6 19', s='#FFE9C9', w=.8)]
+    tassel = [{**l, 'm': 'sway', 'q': [9, 88], 'p': 0} for l in [dict(d='M9 88C4 92 4 96 7 100M9 88C10 94 12 97 14 101', s='#C22A3F', w=1.6), ink(el(9, 88, 1.8), '#FFC93D', '#5E3A08', .6)]]
+    air = [l for i, (x, y, z, t) in enumerate(((84, 78, .9, 30), (92, 62, .7, -20), (70, 92, .8, 70), (12, 30, .7, 40), (28, 9, .8, -30))) for l in move(petal(x, y, z, t, '#FF7F92'), 'bob', i * .2)]
+    sun = [dict(d=circle((80, 20), 12), f=['#FF6A5C', '#C4162B'], o=.95), dict(d='M66 24L80 24M84 27L96 27M72 20L78 20', s='#FFD0C4', w=1.3, o=.8)]
+    # along the lower edge of the picture, not over a face
+    return sun + [dict(d=ring(41), s=['#C22A3F', '#3A0E1A'], w=2)] + put(sword, 24, 89.5, .92, 78) + tassel + air
+
+def moongirl():
+    pin = [ink('M-13 -17C-18 -15 -19 -8 -14 -5C-15.6 -9 -13 -12 -8.6 -11.4C-9 -14 -10.4 -16.4 -13 -17z', '#FFE9A0', '#8F6A1C', .8), dict(d=star((-10.6, -8), 2.6), f='#FFFFFF')]
+    cloud = fluff([(10, 86, 5), (17, 83, 6), (26, 87, 6.4), (35, 90, 5), (22, 91, 6)], '#3B3563', '#14102A', 1)
+    return [dict(d=arc(210, 330, 42), s=['#8E7BFF', '#2B2560'], w=1.6)] + bat(14, 24, .5, -16, p=0) + bat(28, 6, .38, 12, p=.4) + bat(95, 60, .46, 20, p=.7) + cloud + sparkles([(6, 50, 3.4), (90, 82, 4), (56, 98, 2.8), (40, 80, 2.4)], '#CFC2FF') \
+        + put(girl(['#F1F0FF', '#A9A3D9'], '#3B3563', ('#FF8FA8', '#B3123E'), tails='twin', behind=[], front=pin), 72, 16.5, 1, 13) + put(hands(), 66.4, 30.4, 1, 20)
+
+def rose(x, y, r, c=('#A81838', '#3A0614'), line='#16020A', hi='#E0526E'):
+    q = r / 10
+    return put([ink('M-10 0C-11 -7 -5 -11 0 -10C6 -11 11 -6 10 0C11 6 5 10 0 10C-6 10 -11 6 -10 0z', list(c), line, 1.1), dict(d='M-10 0C-5 5 5 5 10 0M-6 -6C-7 2 6 3 7 -4M-3 -5C-3 0 4 0 3 -4C2 -7 -2 -7 -3 -5M-4 7C-1 5 4 5 6 6', s=line, w=.9), dict(d='M-8 -3C-7 -7 -4 -8 -2 -8M4 -8C6 -7 8 -5 8 -3', s=hi, w=1, o=.8)], x, y, q)
+def blackrose():
+    vine = [dict(d=arc(100, 292, 43) + arc(10, 72, 43), s='#0E1512', w=4), dict(d=arc(100, 292, 43) + arc(10, 72, 43), s='#3C5A4A', w=1.9)]
+    thorns = ''.join(poly([pt(a - 2, 43 + d), pt(a + 1.6, 43 + d * 5), pt(a + 2, 43 + d)]) for i, a in enumerate((104, 118, 134, 150, 236, 252, 268, 284, 16, 30, 62)) for d in ((1,) if i % 2 else (-1,)))
+    leaves = ''.join(leaf(pt(a, 43), a + t, 11, 4) for a, t in ((196, 100), (214, 60), (228, -70), (172, -100), (34, 70), (60, -60), (52, 10)))
+    return vine + [dict(d=thorns, f='#3C5A4A', s='#0E1512', w=.7), ink(leaves, ['#3F6B52', '#16291F'], '#0A120E', .8)] + rose(16, 82, 11) + rose(30, 93, 7.4) + rose(6.5, 67, 6.4) + rose(82, 17, 10) + rose(93, 31, 6) + sparkles([(68, 6, 3), (90, 74, 3.4), (76, 90, 2.6)], '#FF6F8C', 'glow')
+
+def batnight():
+    moon = [dict(d=circle((80, 19), 17), f='#B7A6FF', o=.22), ink(circle((80, 19), 13), ['#F7F1D0', '#CDBE8C'], '#5A4F36', .9), dict(d=el(76, 15, 2.6, 2) + el(85, 22, 3, 2.4) + el(78, 25, 1.6, 1.2), f='#B3A472', o=.6)]
+    ground = 'M8.6 72C14 70 15 74 17 78C18 73 20 72 22 74C22 80 25 82 28 82C28 78 31 77 33 79C34 85 39 87 44 86C46 83 48 83 50 86C56 88 62 86 67 82C68 79 71 79 72 81C77 79 80 76 83 71C86 69 89 70 91.4 72C84 88 68 97 50 97C32 97 16 88 8.6 72z'
+    tomb = lambda x, y, z, t: put([ink('M-4.6 6L-4.6 -3C-4.6 -9 4.6 -9 4.6 -3L4.6 6z', ['#8C93AE', '#4A4F68'], '#14141F', .9), dict(d='M-2 -2L2 -2M-2 .6L2 .6', s='#2A2D3F', w=.8)], x, y, z, t)
+    return [dict(d=ring(41), s=['#6A5AA8', '#1C1636'], w=2)] + moon + [ink(ground, ['#3A3060', '#14102A'], '#0C0818', .8)] + tomb(33, 90, .8, -10) + tomb(58, 92, .95, 6) + bat(72, 24, .8, -10) + bat(14, 32, .62, 14, p=.35) + bat(34, 8, .48, -12, p=.7) + bat(94, 50, .5, 10, p=.5) \
+        + [dict(d=el(44, 91, 1, 1.3) + el(47, 91, 1, 1.3) + el(72, 86.4, .8, 1.1) + el(74.6, 86, .8, 1.1), f='#FFE45C', m='glow', p=.3)]
+
+def ghosts():
+    def g(x, y, z, t, mood, p, c=('#FFFFFF', '#CFD3F5')):
+        b = [ink('M-9 9C-10 -2 -8 -12 0 -12C8 -12 10 -2 9 9C7.6 12 6 8 4.4 9C2.8 12 1.4 8 0 9C-1.6 12 -3 8 -4.4 9C-6 12 -7.6 8 -9 9z', list(c), '#4A4675', 1.1), dict(d=el(-5.6, .6, 1.5, .9) + el(5.6, .6, 1.5, .9), f='#FF9CB8', o=.8)]
+        b += {'o': [dict(d=el(-3.2, -3, 1.5, 2) + el(3.2, -3, 1.5, 2) + el(0, 2, 1.4, 1.9), f='#2A2545'), dict(d=el(-3.7, -3.8, .5) + el(2.7, -3.8, .5), f='#FFFFFF')], 'smile': [dict(d='M-5 -3C-4 -5 -2.4 -5 -1.6 -3M1.6 -3C2.4 -5 4 -5 5 -3M-2 .6C-1 2.6 1 2.6 2 .6', s='#2A2545', w=1.1)], 'tongue': [dict(d=el(-3.2, -3, 1.5, 2) + el(3.2, -3, 1.5, 2), f='#2A2545'), dict(d='M-2.6 .6L2.6 .6', s='#2A2545', w=1), dict(d='M0 .8L2.4 .8C2.4 4 0 4 0 .8z', f='#FF6F91')]}[mood]
+        return move(put(b, x, y, z, t), 'bob', p)
+    hatp = [ink('M-9 0C-4 -2 4 -2 9 0C10 2 6 3 0 3C-6 3 -10 2 -9 0zM-5 -.6L1.4 -13C3 -14 4 -12 3 -11L5 -.6C2 .4 -2 .4 -5 -.6z', ['#6A4FC4', '#33206E'], '#160C38', 1), dict(d='M-4.6 -1.4C-2 -.6 2 -.6 4.8 -1.4', s='#FFB23D', w=1.6)]
+    pump = [ink(el(-4.4, 0, 4.6, 5.4) + el(4.4, 0, 4.6, 5.4), ['#FFB04D', '#E8641C'], '#6B2606', 1), ink(el(0, 0, 4.2, 5.8), ['#FFB04D', '#E8641C'], '#6B2606', 1), dict(d='M0 -5.6C0 -8 1 -9 3 -9', s='#4F8A3C', w=1.8), dict(d='M-5 -1.6L-3 -3.6L-1.4 -1zM5 -1.6L3 -3.6L1.4 -1zM-5 1.6C-3 4.6 3 4.6 5 1.6L3 2L2 3L.6 2L-1 3L-2.4 2z', f='#FFF08A', s='#6B2606', w=.4)]
+    return g(77, 17, 1.12, 12, 'o', 0) + move(put(hatp, 81.6, 3.4, .92, 18), 'bob', 0) + g(12, 40, .62, -14, 'smile', .4) + put(pump, 34, 92.5, .8, 8) + g(17, 80, .98, -10, 'tongue', .7) + sparkles([(38, 4, 3), (95, 46, 3.4), (92, 70, 2.4), (62, 98, 2.8)], '#C9C2FF')
+
+def shapla():
+    def lily(x, y, z):
+        out = [ink('M0 0C-8 -3 -16 -1 -19 -6C-13 -8 -6 -6 0 0zM0 0C8 -3 16 -1 19 -6C13 -8 6 -6 0 0z', ['#FFFFFF', '#FFC4DC'], '#B8527F', .9)]
+        for a, l in ((-62, 17), (62, 17), (-40, 19), (40, 19), (-20, 20), (20, 20), (0, 21)): out += put([ink(f'M0 0C-5 -{n(l*.35)} -4 -{n(l*.75)} 0 -{l}C4 -{n(l*.75)} 5 -{n(l*.35)} 0 0z', ['#FFFFFF', '#FF9CC4'], '#B8527F', .8)], 0, 1, .92, a)
+        return put(out + [ink('M-4 1C-4 -5 4 -5 4 1C2 2 -2 2 -4 1z', '#FFD23D', '#A86A0C', .7), dict(d='M-2 -2.6L-2 0M0 -3L0 0M2 -2.6L2 0', s='#A86A0C', w=.6)], x, y, z)
+    def pad(x, y, z, t): return put([ink('M0 0L10 -4C14 0 12 5 0 5.6C-13 5 -14 -3 -4 -5C0 -5.6 4 -5.4 7 -5z', ['#5CC47C', '#1C7A4A'], '#0E4529', .9), dict(d='M0 0L-9 0M0 0L-4 -3.6M0 0L-3 4M0 0L6 3.6', s='#A6E8B4', w=.6, o=.7)], x, y, z, t)
+    water = [dict(d='M10 92C16 89 22 95 28 92C34 89 40 95 46 92C52 89 58 95 64 92C70 89 76 95 82 92C86 90 90 92 92 92', s='#4CB8E0', w=1.6, m='bob', p=0), dict(d='M24 98C30 95 36 100 42 98C48 95 54 100 60 98C66 95 72 100 78 98', s='#8FDCF5', w=1.2, m='bob', p=.4)]
+    bud = put([dict(d='M0 0C2 10 -2 18 2 28', s='#2F8A55', w=1.8), ink('M0 2C-5 -2 -4 -9 0 -13C4 -9 5 -2 0 2z', ['#FFFFFF', '#FF9CC4'], '#B8527F', .9), ink('M0 2.4C-4 1 -5 -3 -4 -6C-2 -3 -1 -1 0 2.4C1 -1 2 -3 4 -6C5 -3 4 1 0 2.4z', '#4CB06C', '#0E4529', .7)], 92, 62, .84, 8, m='sway', q=[92, 84], p=0)
+    drag = put([dict(d='M-2 0L10 0', s='#1C6E8F', w=1.5), dict(d=el(-3, 0, 1.6), f='#1C6E8F')], 24, 13, .9, -24) + [l for f in (1, -1) for l in put([ink(el(2, -5.6 * f, 1.8, 5.6) + el(5, -4.8 * f, 1.5, 4.8), '#C9F3FF', '#3B9DBF', .6)], 24, 13, .9, -24, m='glow', p=.3)]
+    return [dict(d=ring(41), s=['#8FDCF5', '#2F8A55'], w=1.8)] + bud + water + pad(80, 87, 1.1, -8) + pad(46, 95, .9, 4) + pad(12, 78, .8, 10) + lily(24, 88, .98) + lily(66, 95, .62) + drag
+
+def doyel():
+    branch = [dict(d='M30 12C46 3 66 6 80 18C88 25 93 34 95 46M80 18C86 15 92 14 97 16', s='#3E2415', w=3.6), dict(d='M30 12C46 3 66 6 80 18C88 25 93 34 95 46M80 18C86 15 92 14 97 16', s='#8A5A36', w=2)]
+    lv = ink(''.join(leaf((x, y), a, l, 3.2) for x, y, a, l in ((32, 11, 235, 11), (39, 8, 330, 10), (92, 33, 60, 11), (94, 42, 200, 11), (97, 16, 40, 10), (87, 25, 215, 9))), ['#7FD07A', '#23864A'], '#0F4A26', .8)
+    bird = [ink('M10 4C17 1 24 -4 29 -10C25 -2 20 5 12 9z', ['#2C3550', '#10131F'], '#05070D', 1), dict(d='M13 6.6C18 4 22 .6 25 -3.4', s='#FFFFFF', w=1.6), ink('M-12 -8C-11 -15 -2 -16 1 -9C3 -4 10 -2 13 4C13 11 4 15 -3 12C-9 9 -12 0 -12 -8z', ['#2C3550', '#10131F'], '#05070D', 1.1), dict(d='M-7.6 4C-4 1 4 3 9 9C5 13 0 13.4 -3 12C-5.6 10.4 -7 7.6 -7.6 4z', f='#FFFFFF'),
+            ink('M-3 -1C3 -2 10 1 13 6C6 8 -1 6 -3 -1z', ['#1D2338', '#05070D'], '#05070D', .8), dict(d='M0 1.4C4 1.6 8 3.4 10 5.4', s='#FFFFFF', w=1.8), ink('M-11.6 -10L-18 -8.6L-11.6 -6.8z', '#4A4F60', '#05070D', .7), dict(d=el(-6.6, -9.6, 1.7), f='#FFFFFF'), dict(d=el(-6.8, -9.6, 1), f='#05070D'), dict(d='M-1 12.6L-1.6 17M3 13L3.4 17', s='#4A3A30', w=1.2)]
+    flowers = []
+    for x, y, r in ((18, 84, 8), (31, 92.6, 6.4), (8.4, 71, 5.4)):   # shiuli: white petals, an orange middle
+        flowers += [ink(flower((x, y), r, 6, 8, .62), ['#FFFFFF', '#FFF0E0'], '#D98A5A', .8), ink(el(x, y, r * .24), '#FF7A2A', '#B8480C', .6)]
+    note = lambda x, y, z, p: move(put([dict(d='M-2 4L-2 -6L4 -7.6L4 2.4', s='#FFD23D', w=1.4), dict(d=el(-3.8, 4, 2, 1.5) + el(2.2, 2.4, 2, 1.5), f='#FFD23D')], x, y, z, -8), 'bob', p)
+    return [dict(d=ring(41), s=['#5CC47C', '#0B7A4B'], w=1.6)] + branch + [lv, ink(leaf((14, 88), 215, 9, 3) + leaf((26, 95), 165, 8, 2.8), ['#7FD07A', '#23864A'], '#0F4A26', .7)] + flowers + put(bird, 62, -.5, .72, 6) + note(28, 0, .7, 0) + note(18, 16, .56, .4)
+
+def boishakh():
+    owl = [ink('M-14 13C-17 0 -16 -12 -13 -19C-8 -17 -4 -15 0 -15C4 -15 8 -17 13 -19C16 -12 17 0 14 13C6 18 -6 18 -14 13z', ['#FFD23D', '#F59A1C'], '#6B1E0A', 1.3), dict(d='M-13 -19C-9 -15 -4 -14 0 -9C4 -14 9 -15 13 -19C15 -13 15 -10 15 -8C10 -13 4 -10 0 -5C-4 -10 -10 -13 -15 -8C-15 -10 -15 -13 -13 -19z', f='#D9203A'),
+           ink(el(-6.6, -2, 6, 6) + el(6.6, -2, 6, 6), '#FFFFFF', '#6B1E0A', 1), dict(d=el(-6.6, -2, 4, 4) + el(6.6, -2, 4, 4), f='#0B7A4B'), dict(d=el(-6.6, -2, 2.4) + el(6.6, -2, 2.4), f='#16110E'), dict(d=el(-7.4, -3, .8) + el(5.8, -3, .8), f='#FFFFFF'),
+           ink('M0 0L3 5L0 9L-3 5z', '#F0601C', '#6B1E0A', .9), dict(d='M-11 9C-9 11 -7 11 -5 9.6M11 9C9 11 7 11 5 9.6M-4 13C-2 11.6 2 11.6 4 13', s='#D9203A', w=1.4), dict(d=el(-11.6, 5.6, 1) + el(11.6, 5.6, 1) + el(0, -12, 1.1), f='#FFFFFF')]
+    colors = ['#D9203A', '#FFD23D', '#0B7A4B', '#F0601C', '#1C7FD0', '#E0388A']
+    alpona = [dict(d=ring(43), s='#8E1428', w=7.4), dict(d=''.join(circle(pt(a, 45.4), .8) for a in range(0, 360, 9)), f='#FFF6E0')] + [dict(d=''.join(leaf(pt(a, 40.6), a, 5, 1.7) for a in range(k * 12, 360, 36)), f=c) for k, c in enumerate(('#FFD23D', '#FFF6E0', '#FF7A9C'))]
+    fan = [ink(poly([pt(a, 14 if a % 30 else 15.6, (0, -6)) for a in range(0, 360, 15)]), ['#FF6A5C', '#C4162B'], '#5B0818', 1), dict(d=el(0, -6, 10.4), f='#FFD23D'), dict(d=''.join(leaf((0, -6), a, 9.6, 2.4) for a in range(0, 360, 45)), f='#0B7A4B'), ink(el(0, -6, 2.8), '#D9203A', '#5B0818', .6), dict(d='M0 9L0 24', s='#5B3410', w=3.4), dict(d='M0 9L0 24', s='#C98A4A', w=1.9)]
+    return alpona + put(fan, 20, 82, .74, -132, m='sway', q=[29, 88], p=0) + put(owl, 77, 17, .86, 14)
+
+def rickshawart():
+    cols = ['#E0338A', '#FFC93D', '#1C8FD0', '#F0602C', '#1FA36A', '#8E54E9']
+    hood = []
+    for i in range(8):
+        a, b = -84 + i * 21, -63 + i * 21
+        A_, B_, C_, D_ = pt(a, 39.4), pt(a, 52), pt(b, 52), pt(b, 39.4); m1, m2 = pt((a + b) / 2, 54.6), pt((a + b) / 2, 36.6)
+        hood.append(ink(f'M{P(A_)}L{P(B_)}Q{P(m1)} {P(C_)}L{P(D_)}Q{P(m2)} {P(A_)}z', cols[i % 6], '#3A1030', 1))
+        mid = pt((a + b) / 2, 45.6); hood += [dict(d=flower(mid, 3.6, 6, a), f='#FFFFFF' if i % 2 else '#FFE9A0'), dict(d=circle(mid, 1.3), f='#D9203A')]
+    trim = [dict(d=''.join(circle(pt(a, 39), 1.1) for a in range(-82, 84, 6)), f='#FFE27A', s='#8F5A12', w=.4)]
+    tass = [l for x, c, p in ((5.4, '#E0338A', 0), (94.6, '#1C8FD0', .5)) for l in ({**k, 'm': 'sway', 'q': [x, 46], 'p': p} for k in [dict(d=f'M{x} 46L{x} 52', s='#FFC93D', w=1.4), ink(el(x, 53, 2.4), '#FFC93D', '#8F5A12', .7), ink(f'M{n(x-2)} 54.6L{n(x+2)} 54.6L{n(x+3.4)} 64L{n(x+1.2)} 62.4L{x} 65L{n(x-1.2)} 62.4L{n(x-3.4)} 64z', c, '#3A1030', .8)])]
+    pea = [ink('M4 2C12 -2 20 0 26 6C20 7 12 10 4 8z', ['#1FB58A', '#0B6B8F'], '#083A4A', .9)] + [dict(d=el(x, y, 2.1, 1.7), f='#FFD23D', s='#083A4A', w=.5) for x, y in ((11, 2.6), (17, 3), (22, 5), (13, 6.6))] + [dict(d=el(x, y, .9), f='#1C4FD0') for x, y in ((11, 2.6), (17, 3), (22, 5), (13, 6.6))] + [ink('M-6 -14C-2 -15 0 -12 -1 -8C-1 -4 7 -2 7 4C7 10 -1 12 -5 8C-9 4 -5 -4 -6 -8L-10 -9.6L-7.4 -11.4C-7.4 -12.8 -7 -13.6 -6 -14z', ['#3FA8FF', '#1540B8'], '#081E5B', 1), dict(d=el(-4.6, -10.6, .9), f='#FFFFFF'), dict(d='M-4 -14.4L-5 -18M-3 -14.4L-2 -18M-3.4 -14.6L-3.4 -19', s='#1540B8', w=.8), dict(d=el(-5, -18.4, .9) + el(-2, -18.4, .9) + el(-3.4, -19.4, .9), f='#FFD23D')]
+    base = [dict(d=arc(100, 260, 42), s='#3A1030', w=5), dict(d=arc(100, 260, 42), s=['#FFC93D', '#E0338A'], w=3)]
+    lotus = lambda x, y, z: put([ink(''.join(put([dict(d='M0 0C-4 -4 -3 -9 0 -12C3 -9 4 -4 0 0z')], 0, 0, 1, a)[0]['d'] for a in (-70, 70, -35, 35, 0)), ['#FFB3D1', '#E0338A'], '#6B0F40', .8), ink(leaf((0, 0), 90, 10, 2.6) + leaf((0, 0), 270, 10, 2.6), '#1FA36A', '#083A25', .7)], x, y, z)
+    return base + hood + trim + tass + lotus(76, 90, .9) + lotus(50, 98, .72) + put(pea, 22, 86, .8, -8)
+
+def bijoy():
+    pole = [dict(d='M78 44L78 0', s='#5B3410', w=3), dict(d='M78 44L78 0', s='#D9A35A', w=1.6), ink(el(78, -1, 2), '#FFD23D', '#8F5A12', .7)]
+    flag = [ink('M78 2C70 -3 62 6 54 2C50 0 47 0 44 1L44 21C47 20 50 20 54 22C62 26 70 17 78 22z', ['#0E9A6C', '#006A4E'], '#003827', 1.1), dict(d=el(62.4, 12, 6.2), f='#F42A41'), dict(d='M73 1.4C71 6 71 14 73 19.4M53 2C51 8 51 15 53 21', s='#003827', w=.9, o=.35)]
+    flag = [{**l, 'm': 'sway', 'q': [78, 12], 'p': 0} for l in flag]
+    ribbon = [dict(d=arc(118, 246, 42.4), s='#003827', w=7.4), dict(d=arc(118, 246, 42.4), s='#0E8A60', w=5.6), dict(d=arc(118, 246, 42.4), s='#F42A41', w=2)]
+    ends = [ink('M0 0L14 4L10 8L13 13L-2 7z', ['#0E9A6C', '#006A4E'], '#003827', 1)]
+    lotus = []
+    for a, l in ((-75, 12), (75, 12), (-50, 14), (50, 14), (-25, 15), (25, 15), (0, 16)): lotus += put([ink(f'M0 0C-4 -{n(l*.35)} -3.4 -{n(l*.75)} 0 -{l}C3.4 -{n(l*.75)} 4 -{n(l*.35)} 0 0z', ['#FF7A85', '#D9203A'], '#5B0818', .8)], 0, 0, 1, a)
+    birds = ''.join(f'M{x-r} {y}Q{x-r/2} {y-r*.8} {x} {y}Q{x+r/2} {y-r*.8} {x+r} {y}' for x, y, r in ((14, 20, 5), (24, 10, 4), (8, 34, 3.4)))
+    return ribbon + put(ends, 84, 71, .7, 60) + put(ends, 16, 70, .7, 120, True) + [dict(d=birds, s='#0E9A6C', w=1.6, m='bob', p=0)] + put(lotus, 50, 99, .9) + flag + pole + sparkles([(93, 30, 3.6), (95, 56, 2.6), (34, 3, 3)], '#FFD23D')
+
+def ilish():
+    fish = [ink('M20 0C26 -8 32 -11 36 -11C33 -4 33 4 37 10C31 9 25 6 20 1z', ['#C9D6E8', '#6F86A8'], '#22344F', 1), ink('M-2 -9C2 -15 8 -14 11 -7z', ['#C9D6E8', '#6F86A8'], '#22344F', .9), ink('M-26 1C-18 -10 0 -13 21 -1.4L21 2C6 12 -16 12 -26 1z', ['#FFFFFF', '#9DB4D2'], '#22344F', 1.2), dict(d='M-22 -2C-14 -9 2 -10.6 18 -2C4 -5 -12 -6 -22 -2z', f='#3F6FA8', o=.75),
+            dict(d='M-15 -5.6C-12 -2 -12 4 -15 7', s='#22344F', w=1), dict(d='M-9 -3C-7 -1 -7 2 -9 4M-4 -4C-2 -1.6 -2 2.4 -4 5M1 -4C3 -1.6 3 2.4 1 5M6 -3.4C8 -1.4 8 2 6 4.4M11 -2C12.6 -.6 12.6 1.6 11 3', s='#7F98BC', w=.9), dict(d=el(-19.4, -.6, 2), f='#FFD23D', s='#22344F', w=.7), dict(d=el(-19.4, -.6, .9), f='#0E1626'), ink('M-6 7C-4 12 1 13 3 8z', '#F59AA8', '#22344F', .8)]
+    def wavey(y, x0, x1, c, w, p): return dict(d=f'M{x0} {y}' + ''.join(f'Q{x+4} {y-5} {x+8} {y}Q{x+12} {y+4} {x+16} {y}' for x in range(x0, x1, 16)), s=c, w=w, m='bob', p=p)
+    drops = [ink(f'M{x} {n(y-r*1.8)}C{n(x+r)} {y} {n(x+r)} {n(y+r)} {x} {n(y+r)}C{n(x-r)} {n(y+r)} {n(x-r)} {y} {x} {n(y-r*1.8)}z', ['#D6F4FF', '#4CB8E0'], '#1C6E9F', .6) for x, y, r in ((38, 16, 2.2), (96, 40, 2.4), (30, 8, 1.6), (92, 50, 1.7))]
+    boat = [ink('M-15 0C-8 5 8 5 15 0C18 -3 20 -6 21 -9C16 -5 10 -3.6 0 -3.6C-10 -3.6 -16 -5 -21 -9C-20 -6 -18 -3 -15 0z', ['#A8652C', '#5B3410'], '#2A1504', 1), ink('M-6 -4C-6 -11 6 -11 6 -4z', ['#E8C27A', '#B8843A'], '#2A1504', .9), dict(d='M-3 -9L-3 -4M0 -9.6L0 -4M3 -9L3 -4', s='#7A5220', w=.7)]
+    return [dict(d=ring(41), s=['#8FDCF5', '#1C6E9F'], w=1.8)] + move(put(boat, 24, 85, .8, 8), 'bob', .3) + [wavey(92, 8, 88, '#1C8FC4', 2.6, 0), wavey(97, 20, 76, '#8FDCF5', 1.8, .4)] + drops + put(fish, 72, 15, .84, 34, m='bob', p=.5)
+
+SETS = {'Anime': dict(sakuragirl=sakuragirl, magicgirl=magicgirl, catgirl=catgirl, foxspirit=foxspirit, manga=manga, katana=katana),
+        'Dark': dict(moongirl=moongirl, blackrose=blackrose, batnight=batnight, ghosts=ghosts),
+        'Bangladesh': dict(shapla=shapla, doyel=doyel, boishakh=boishakh, rickshawart=rickshawart, bijoy=bijoy, ilish=ilish)}
+
+# ---- cover effects with a drawing (update 115): each thing that falls, floats or flies is drawn from the layers with the
+# same g (0, 1, 2...). How they move is the item's style: petals (fall and turn), drift (fall, swinging), rise, fly (across), hover (swing in one place).
+def pieces(*groups): return [{**l, **({'g': i} if i else {})} for i, g in enumerate(groups) for l in g]
+def flakes():
+    def flake(r, w): return [dict(d=''.join(put([dict(d=f'M0 0L0 -{r}M0 -{n(r*.55)}L-{n(r*.28)} -{n(r*.8)}M0 -{n(r*.55)}L{n(r*.28)} -{n(r*.8)}')], 50, 50, 1, a)[0]['d'] for a in range(0, 360, 60)), s='#FFFFFF', w=w)]
+    return pieces(flake(44, 7), [dict(d=el(50, 50, 22), f='#FFFFFF', o=.85)], flake(34, 6))
+def kite(a, b):
+    return [dict(d='M50 74C44 82 56 88 48 98', s='#FFF6E0', w=2.4), dict(d='M42 84L52 82L46 90zM54 92L44 94L52 100z', f=b), ink('M50 2L88 40L50 76L12 40z', a, '#2A1A10', 3), dict(d='M50 2L69 21L50 40L31 21zM50 40L69 58L50 76L31 58z', f=b), dict(d='M50 2L50 76M12 40L88 40', s='#2A1A10', w=2)]
+def sakurafx(): return pieces(petal(50, 50, 8, 20), petal(50, 50, 6.4, -50, '#FFD0E0'), blossom(50, 50, 42))
+def heartsfx(): return pieces(*[put([ink(HEART, [a, b], '#A82A66', .5), dict(d='M-5 -4.6C-4.6 -6.4 -3.4 -6.8 -2.4 -6.6', s='#FFFFFF', w=1, o=.8)], 50, 56, 6) for a, b in (('#FF9CCB', '#F0509A'), ('#E3B5FF', '#A45BEA'))], [dict(d=star((50, 50), 40), f='#FFF0A8')])
+def batsfx():
+    b = [{k: v for k, v in l.items() if k not in 'mpq'} for l in bat(50, 54, 2.8, 0, ('#A08CF0', '#5A49B0'), '#1D1440', '#FFD75A')]
+    return pieces(b)
+def shaplafx():
+    pet = put([ink('M0 14C-8 6 -7 -8 0 -15C7 -8 8 6 0 14z', ['#FFFFFF', '#FF9CC4'], '#B8527F', .6)], 50, 50, 2.8)
+    lily = []
+    for a, l in ((-72, 34), (72, 34), (-45, 40), (45, 40), (-20, 42), (20, 42), (0, 44)): lily += put([ink(f'M0 0C-11 -{n(l*.35)} -9 -{n(l*.75)} 0 -{l}C9 -{n(l*.75)} 11 -{n(l*.35)} 0 0z', ['#FFFFFF', '#FF9CC4'], '#B8527F', 1.8)], 50, 74, 1, a)
+    return pieces(pet, lily, put(pet, 100, 0, .8, 90))
+def krishnafx():
+    p1 = put([ink('M0 14C-13 6 -13 -8 -5 -14C-2 -12 2 -12 5 -14C13 -8 13 6 0 14z', ['#FF7A3D', '#D91E2B'], '#7A0E14', .6), dict(d='M0 11L0 -8M0 6L-5 -4M0 6L5 -4', s='#FFC94D', w=.8)], 50, 50, 2.7)
+    return pieces(p1, [ink(leaf((50, 92), 0, 84, 17), ['#A8E063', '#2F9A4A'], '#1D6230', 2), dict(d='M50 88L50 16', s='#1D6230', w=1.6)], put(p1, 10, 10, .8, 0))
+def kitesfx(): return pieces(kite('#F0304A', '#FFD23D'), kite('#0E9A6C', '#FFF6E0'), kite('#8E54E9', '#FF9CCB'))
+EFFECTS = dict(sakurafall=sakurafx, magichearts=heartsfx, batflight=batsfx, snowfall=flakes, kites=kitesfx, shaplafall=shaplafx, krishnafall=krishnafx)
+
 FRAMES = dict(sunrise=sunrise, river=river, leaf=leaf_frame, shiuli=shiuli, krishnachura=krishnachura, nakshi=nakshi, aurora=aurora, firefly=firefly, bloom=bloom, ember=ember, neon=neon)
 # name in the shop, price, and the two colours apps from before update 111 draw instead (a plain ring)
 SHOP = dict(santahat=('Santa hat', 180, '#FF6B6B,#C4162B'), sleepycat=('Sleepy cat', 240, '#FFD9A6,#E8812A'), crown=('Crown', 300, '#FFE27A,#D98A12'),
             headset=('Gamer cat', 260, '#8E7BFF,#3DF5E0'), kitty=('Kitty', 220, '#FFD3E4,#F58BB4'), tiger=('Tiger', 260, '#FFC04D,#F07A12'), bunny=('Bunny', 200, '#D9CCFF,#A48BEA'),
             strawberry=('Strawberries', 200, '#FF7A85,#2F9A4A'), moonlit=('Moonlight', 240, '#FFF3B8,#6C7BFF'), butterfly=('Butterflies', 260, '#C9B6FF,#6FD6E8'),
             party=('Party', 160, '#FFD84D,#FF6FAE'), angel=('Angel', 280, '#FFFFFF,#B9CCFF'), devil=('Little devil', 280, '#FF6A5C,#B3122E'), cricket=('Cricket', 180, '#1FA36A,#F0304A'))
-ALL = {**FRAMES, **THINGS}
+# (id, kind, name in the shop, price, style, colours) by collection; frames take theirs from SETS, effects from EFFECTS
+MORE = {
+'Anime': [('sakuragirl', 'frame', 'Sakura girl', 300, 'ring', '#FFB3D1,#F0689F'), ('magicgirl', 'frame', 'Magic girl', 320, 'ring', '#FFE9A0,#C58BFF'), ('catgirl', 'frame', 'Cat girl', 320, 'ring', '#4B4470,#C9A6FF'),
+  ('foxspirit', 'frame', 'Fox spirit', 280, 'ring', '#FF7A66,#D92B3A'), ('manga', 'frame', 'Manga', 200, 'ring', '#141414,#FFFFFF'), ('katana', 'frame', 'Katana', 260, 'ring', '#C22A3F,#3A0E1A'),
+  ('mangafont', 'font', 'Manga', 100, 'bangers', ''), ('cherryfont', 'font', 'Cherry', 100, 'cherrybomb', ''), ('jellyfont', 'font', 'Jelly', 100, 'chicle', ''),
+  ('sakurapink', 'name', 'Sakura', 120, 'gradient', '#C2266E,#9C3FC4,#FF9CC9,#FFD6E8'), ('magicalname', 'name', 'Magical', 200, 'shine', '#C2266E,#6A3FE0,#1565D8,#FFA6D6,#D3B5FF,#9FE3FF'), ('neoncity', 'name', 'Neon city', 200, 'shine', '#B0128F,#1257C9,#FF5FC4,#3DF5F5'),
+  ('cherrysky', 'profile', 'Cherry sky', 150, '', '#FF8FC0,#7FB8FF'), ('neonnight', 'profile', 'Neon night', 150, '', '#FF2E9A,#1FB6F9'), ('magicdream', 'profile', 'Magic dream', 150, '', '#A56BFF,#FF8FD6'),
+  ('sakurafall', 'effect', 'Sakura', 240, 'petals', '#FFB3D1,#FF8CBF,#FFE0EC'), ('magichearts', 'effect', 'Magic hearts', 240, 'rise', '#FF9CCB,#C58BFF'),
+  ('sakurachat', 'theme', 'Sakura', 50, '', '#D9508A,#8F55CF'), ('neonchat', 'theme', 'Neon city', 50, '', '#C4268F,#2467D8')],
+'Dark': [('moongirl', 'frame', 'Moon girl', 320, 'ring', '#8E7BFF,#2B2560'), ('blackrose', 'frame', 'Black rose', 260, 'ring', '#A81838,#16291F'), ('batnight', 'frame', 'Bat night', 280, 'ring', '#6A5AA8,#1C1636'), ('ghosts', 'frame', 'Little ghosts', 240, 'ring', '#FFFFFF,#8E7BFF'),
+  ('gothicfont', 'font', 'Gothic', 100, 'grenze', ''), ('fangfont', 'font', 'Fang', 100, 'newrocker', ''), ('glitchfont', 'font', 'Glitch', 120, 'rubikglitch', ''),
+  ('smoke', 'name', 'Smoke', 120, 'gradient', '#2B2F36,#7A828E,#8D96A3,#F1F3F5'), ('bloodmoon', 'name', 'Blood moon', 200, 'shine', '#5C0A14,#C2182B,#FF4D5E,#FFB0A0'), ('voidname', 'name', 'Void', 200, 'shine', '#2A1B4D,#6A3FE0,#8E6BFF,#E0D4FF'),
+  ('midnight', 'profile', 'Midnight', 150, '', '#1C2350,#3A1C5A'), ('darkrose', 'profile', 'Dark rose', 150, '', '#4A0A1E,#8A1538'), ('fog', 'profile', 'Fog', 150, '', '#39424F,#69768A'),
+  ('batflight', 'effect', 'Bats', 240, 'fly', '#A08CF0,#5A49B0'), ('wisps', 'effect', 'Wisps', 220, 'bugs', '#B79BFF,#7FE3FF,#FF8CBF'),
+  ('midnightchat', 'theme', 'Midnight', 50, '', '#3A4480,#1D2040'), ('darkrosechat', 'theme', 'Dark rose', 50, '', '#8A1A3E,#3A0A1C'), ('smokechat', 'theme', 'Smoke', 50, '', '#555C6B,#2C303A')],
+'Bangladesh': [('shapla', 'frame', 'Shapla', 260, 'ring', '#FF9CC4,#2F8A55'), ('doyel', 'frame', 'Doyel', 260, 'ring', '#5CC47C,#0B7A4B'), ('boishakh', 'frame', 'Boishakh', 280, 'ring', '#D9203A,#FFD23D'), ('rickshawart', 'frame', 'Rickshaw art', 300, 'ring', '#E0338A,#FFC93D'), ('bijoy', 'frame', 'Bijoy', 200, 'ring', '#006A4E,#F42A41'), ('ilish', 'frame', 'Ilish', 240, 'ring', '#8FDCF5,#1C6E9F'),
+  ('galadafont', 'font', 'Baul', 120, 'galada', ''), ('atmafont', 'font', 'Adda', 120, 'atma', ''),
+  ('redgreen', 'name', 'Red and green', 120, 'gradient', '#006A4E,#D81F35,#3FD69B,#FF7384'), ('sonarbangla', 'name', 'Sonar Bangla', 200, 'shine', '#8A5A00,#0B7A4B,#FFD75A,#7FE8A8'), ('riksha', 'name', 'Rickshaw', 200, 'shine', '#C2266E,#C2560C,#1565D8,#FF7EC0,#FFC44D,#6CC8FF'),
+  ('bijoytheme', 'profile', 'Bijoy', 150, '', '#006A4E,#E02A40'), ('sundarban', 'profile', 'Sundarban', 150, '', '#1F6B3E,#C79A2E'), ('shaplapond', 'profile', 'Shapla pond', 150, '', '#E86AA6,#1E8F8A'), ('jamdani', 'profile', 'Jamdani', 150, '', '#8A1538,#D9A441'),
+  ('kites', 'effect', 'Kites', 240, 'hover', '#F0304A,#FFD23D'), ('shaplafall', 'effect', 'Shapla petals', 240, 'drift', '#FF9CC4,#FFFFFF'), ('krishnafall', 'effect', 'Krishnachura', 240, 'petals', '#FF5A2A,#D91E2B,#8FD05A'),
+  ('bijoychat', 'theme', 'Bijoy', 50, '', '#00734F,#B8243A'), ('sundarbanchat', 'theme', 'Sundarban', 50, '', '#2F7A45,#7A5A1A'), ('jamdanichat', 'theme', 'Jamdani', 50, '', '#9A1F48,#A8711C')],
+'Fun': [('pixelfont', 'font', 'Pixelated', 100, 'pixelify', ''), ('arcadefont', 'font', 'Arcade', 120, 'pressstart', ''), ('modernfont', 'font', 'Modern', 100, 'museo', ''), ('neonfont', 'font', 'Neon sign', 120, 'monoton', ''),
+  ('snowfall', 'effect', 'Snowfall', 220, 'drift', '#FFFFFF')]}
+ALL = {**FRAMES, **THINGS, **{k: v for x in SETS.values() for k, v in x.items()}}
 
 def svg(layers):
     out, defs = '', ''
@@ -372,9 +599,17 @@ def svg(layers):
 
 if __name__ == '__main__':
     if len(sys.argv) > 2 and sys.argv[1] == '--svg':
-        for name, make in ALL.items():
+        for name, make in {**ALL, **EFFECTS}.items():
             defs, out = svg(make())
             open(f'{sys.argv[2]}/{name}.svg', 'w').write(f'<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 100 100"><defs>{defs.replace("id=" + chr(34), "id=" + chr(34) + name)}</defs>{out.replace("url(#", "url(#" + name)}</svg>')
+    elif len(sys.argv) > 1 and sys.argv[1] == '--more':
+        at = {'Anime': -400, 'Dark': -300, 'Bangladesh': -200, 'Fun': -60}
+        art = {**ALL, **EFFECTS}
+        for pack, rows in MORE.items():
+            for i, (id, kind, title, price, style, colors) in enumerate(rows):
+                print(f"insert into public.shop_items (id, kind, name, price, style, colors, sort) values ('{id}', '{kind}', '{title}', {price}, '{style}', '{{{colors}}}', {at[pack] + i}) on conflict (id) do nothing;")
+                if id in art: print(f"update public.shop_items set art = '{json.dumps(art[id](), separators=(',', ':'))}' where id = '{id}';")
+            print(f"update public.shop_items set pack = '{pack}' where id in ({', '.join(repr(r[0]) for r in rows)});")
     elif len(sys.argv) > 1 and sys.argv[1] == '--new':
         for i, (name, make) in enumerate(THINGS.items()):
             title, price, colors = SHOP[name]

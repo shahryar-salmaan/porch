@@ -2051,6 +2051,31 @@ input.ma-check { width: 20px; height: 20px; flex: none; margin: 0; }
 .nf-orbitron { font-family: 'NF orbitron', -apple-system, BlinkMacSystemFont, 'Inter', 'Segoe UI', sans-serif; }
 .nf-fredoka { font-family: 'NF fredoka', -apple-system, BlinkMacSystemFont, 'Inter', 'Segoe UI', sans-serif; }
 .nf-pirata { font-family: 'NF pirata', -apple-system, BlinkMacSystemFont, 'Inter', 'Segoe UI', sans-serif; }
+@font-face { font-family: 'NF pixelify'; src: url('/fonts/names/pixelify.woff2') format('woff2'); font-display: swap; }
+@font-face { font-family: 'NF cherrybomb'; src: url('/fonts/names/cherrybomb.woff2') format('woff2'); font-display: swap; }
+@font-face { font-family: 'NF chicle'; src: url('/fonts/names/chicle.woff2') format('woff2'); font-display: swap; }
+@font-face { font-family: 'NF museo'; src: url('/fonts/names/museo.woff2') format('woff2'); font-display: swap; }
+@font-face { font-family: 'NF grenze'; src: url('/fonts/names/grenze.woff2') format('woff2'); font-display: swap; }
+@font-face { font-family: 'NF newrocker'; src: url('/fonts/names/newrocker.woff2') format('woff2'); font-display: swap; }
+@font-face { font-family: 'NF bangers'; src: url('/fonts/names/bangers.woff2') format('woff2'); font-display: swap; }
+@font-face { font-family: 'NF rubikglitch'; src: url('/fonts/names/rubikglitch.woff2') format('woff2'); font-display: swap; }
+@font-face { font-family: 'NF monoton'; src: url('/fonts/names/monoton.woff2') format('woff2'); font-display: swap; }
+@font-face { font-family: 'NF pressstart'; src: url('/fonts/names/pressstart.woff2') format('woff2'); font-display: swap; }
+@font-face { font-family: 'NF galada'; src: url('/fonts/names/galada.woff2') format('woff2'); font-display: swap; }
+@font-face { font-family: 'NF atma'; src: url('/fonts/names/atma.woff2') format('woff2'); font-display: swap; }
+.nf-pixelify { font-family: 'NF pixelify', -apple-system, BlinkMacSystemFont, 'Inter', 'Segoe UI', sans-serif; }
+.nf-cherrybomb { font-family: 'NF cherrybomb', -apple-system, BlinkMacSystemFont, 'Inter', 'Segoe UI', sans-serif; }
+.nf-chicle { font-family: 'NF chicle', -apple-system, BlinkMacSystemFont, 'Inter', 'Segoe UI', sans-serif; }
+.nf-museo { font-family: 'NF museo', -apple-system, BlinkMacSystemFont, 'Inter', 'Segoe UI', sans-serif; }
+.nf-grenze { font-family: 'NF grenze', -apple-system, BlinkMacSystemFont, 'Inter', 'Segoe UI', sans-serif; }
+.nf-newrocker { font-family: 'NF newrocker', -apple-system, BlinkMacSystemFont, 'Inter', 'Segoe UI', sans-serif; }
+.nf-bangers { font-family: 'NF bangers', -apple-system, BlinkMacSystemFont, 'Inter', 'Segoe UI', sans-serif; }
+.nf-rubikglitch { font-family: 'NF rubikglitch', -apple-system, BlinkMacSystemFont, 'Inter', 'Segoe UI', sans-serif; }
+.nf-monoton { font-family: 'NF monoton', -apple-system, BlinkMacSystemFont, 'Inter', 'Segoe UI', sans-serif; }
+.nf-pressstart { font-family: 'NF pressstart', -apple-system, BlinkMacSystemFont, 'Inter', 'Segoe UI', sans-serif; }
+.nf-galada { font-family: 'NF galada', -apple-system, BlinkMacSystemFont, 'Inter', 'Segoe UI', sans-serif; }
+.nf-atma { font-family: 'NF atma', -apple-system, BlinkMacSystemFont, 'Inter', 'Segoe UI', sans-serif; }
+.nf-bangers { padding-right: 0.08em; }
 /* moving frames */
 .frame-art .m-spin { animation: shop-spin 14s linear infinite; transform-origin: 50px 50px; }
 .frame-art .m-back { animation: shop-spin 11s linear infinite reverse; transform-origin: 50px 50px; }
@@ -2077,11 +2102,25 @@ input.ma-check { width: 20px; height: 20px; flex: none; margin: 0; }
 .fx-bugs i { width: calc(7px * var(--s)); height: calc(7px * var(--s)); border-radius: 50%; background: var(--c); box-shadow: 0 0 10px 2px var(--c); animation: fx-bug calc(4.5s / var(--s)) ease-in-out infinite alternate; }
 .fx-stars i { color: var(--c); line-height: 0; animation: fx-star calc(3s / var(--s)) ease-in-out infinite; }
 .fx-stars svg { transform: scale(var(--s)); }
+.cover-effect.drawn i { width: calc(24px * var(--s)); height: calc(24px * var(--s)); border-radius: 0; background: none; }
+.cover-effect.drawn svg { display: block; width: 100%; height: 100%; overflow: visible; }
+.fx-drift i { top: -28px !important; animation: fx-swing calc(7s * var(--far) / var(--s)) linear infinite; }
+.fx-rise i { top: calc(100% + 4px) !important; animation: fx-rise calc(7s * var(--far) / var(--s)) linear infinite; }
+.fx-fly i { left: -44px !important; animation: fx-fly calc(11s / var(--s)) linear infinite; }
+.fx-fly.drawn i { width: calc(34px * var(--s)); height: calc(34px * var(--s)); }
+.fx-fly.drawn svg { animation: fx-wings 0.5s ease-in-out infinite; }
+.fx-hover i { margin-top: -30px; animation: fx-hover calc(6s / var(--s)) ease-in-out infinite; }
+.fx-hover.drawn i { width: calc(38px * var(--s)); height: calc(38px * var(--s)); }
+@keyframes fx-swing { 25% { transform: translate(20px, calc(25cqh + 12px)) rotate(26deg); } 75% { transform: translate(-20px, calc(75cqh + 36px)) rotate(-26deg); } to { transform: translate(0, calc(100cqh + 48px)); } }
+@keyframes fx-rise { 25% { transform: translate(10px, calc(-25cqh - 10px)) rotate(12deg); } 75% { transform: translate(-10px, calc(-75cqh - 30px)) rotate(-12deg); } to { transform: translate(0, calc(-100cqh - 40px)); } }
+@keyframes fx-fly { 25% { transform: translate(calc(25cqw + 22px), -12px); } 50% { transform: translate(calc(50cqw + 44px), 10px); } 75% { transform: translate(calc(75cqw + 66px), -12px); } to { transform: translate(calc(100cqw + 88px), 0); } }
+@keyframes fx-wings { 50% { transform: scaleY(0.7); } }
+@keyframes fx-hover { 0%, 100% { transform: translate(-10px, 4px) rotate(4deg); } 50% { transform: translate(12px, -6px) rotate(20deg); } }
 @keyframes fx-fall { to { transform: translate(-24px, calc(100cqh + 60px)) rotate(8deg); } }
 @keyframes fx-drift { 50% { transform: translate(26px, calc(50cqh + 20px)) rotate(160deg); } to { transform: translate(-8px, calc(100cqh + 40px)) rotate(320deg); } }
 @keyframes fx-bug { 0% { opacity: 0.1; transform: translate(0, 0); } 50% { opacity: 1; } 100% { opacity: 0.2; transform: translate(26px, -18px); } }
 @keyframes fx-star { 0%, 100% { opacity: 0.95; } 50% { opacity: 0.1; } }
-@media (prefers-reduced-motion: reduce) { .shop-name.shine, .frame-art path, .cover-effect i { animation: none; } .fx-rain i, .fx-petals i { top: 40% !important; } }
+@media (prefers-reduced-motion: reduce) { .shop-name.shine, .frame-art path, .cover-effect i { animation: none; } .cover-effect.drawn svg { animation: none; } .fx-rain i, .fx-petals i, .fx-drift i, .fx-rise i { top: 40% !important; } .fx-fly i { left: 45% !important; } }
 /* profile themes: a wash of two colours behind the top of the profile */
 .themed-profile { position: relative; isolation: isolate; }
 .themed-profile::before { content: ''; position: absolute; z-index: -1; inset: -8px -16px auto; height: min(560px, 100%); background: linear-gradient(180deg, color-mix(in srgb, var(--pa) 46%, var(--bg)), color-mix(in srgb, var(--pb) 26%, var(--bg)) 62%, var(--bg)); }
@@ -2103,6 +2142,7 @@ input.ma-check { width: 20px; height: 20px; flex: none; margin: 0; }
 .shop-kinds button { display: grid; justify-items: center; gap: 5px; min-width: 0; padding: 11px 4px 9px; border: 0; border-radius: 16px; background: var(--card); color: var(--ink); font: inherit; font-weight: 600; font-size: 13px; cursor: pointer; }
 .shop-kinds button.on { background: var(--ink); color: var(--bg); }
 .shop-kind-text { margin: 0 0 12px; }
+.shop-pack { margin: 18px 0 10px; font-size: 17px; }
 .shop-pic-tile { position: relative; display: block; width: 88%; border-radius: 14px; overflow: hidden; }
 .shop-pic-tile.dark { background: linear-gradient(180deg, #3b4a6b, #20263a); }
 .shop-welcome { gap: 12px; }

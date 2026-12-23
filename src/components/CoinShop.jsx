@@ -57,8 +57,11 @@ export default function CoinShop() {
       </div>
       <p className="muted small shop-kind-text">{t(`shop_${show}_text`)}</p>
       {list.length === 0 && <p className="muted">{t('shopNothing')}</p>}
+      {[...new Set(list.map((i) => i.pack || ''))].map((pack) => (
+      <section key={pack}>
+      {pack && <h3 className="shop-pack">{pack}</h3>}
       <div className="shop-grid">
-        {list.map((i) => (
+        {list.filter((i) => (i.pack || '') === pack).map((i) => (
           <button key={i.id} type="button" className={`shop-item ${i.on_sale || i.owned ? '' : 'hidden-item'}`} onClick={() => setOpen(i)}>
             <ItemPicture item={i} me={me} size={64} />
             <span className="shop-item-name">{i.name}</span>
@@ -66,6 +69,8 @@ export default function CoinShop() {
           </button>
         ))}
       </div>
+      </section>
+      ))}
       {open && <ShopItemSheet item={shop.items.find((i) => i.id === open.id) || open} shop={shop} onClose={() => setOpen(null)} onShop={(d) => { if (d) take(d); else load(); }} />}
     </>
   );

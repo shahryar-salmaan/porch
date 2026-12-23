@@ -53,8 +53,8 @@ import kotlinx.coroutines.launch
 internal class ShopKind(val id: String, val label: String, val icon: androidx.compose.ui.graphics.vector.ImageVector, val about: String)
 internal val shopKinds = listOf(
     ShopKind("frame", "Frames", PorchIcons.PersonCircle, "Hats, ears, animals and flowers around your picture, everywhere in Porch. Most of them move."),
-    ShopKind("font", "Fonts", PorchIcons.Text, "Fonts for your name, in English letters. Other letters keep the usual font."),
-    ShopKind("name", "Colours", PorchIcons.Palette, "Colours for your name, on your profile, posts and comments. The last three shimmer on your profile."),
+    ShopKind("font", "Fonts", PorchIcons.Text, "Fonts for your name. Baul and Adda work in Bangla too; the others are for English letters."),
+    ShopKind("name", "Colours", PorchIcons.Palette, "Colours for your name, on your profile, posts and comments. Some of them shimmer on your profile."),
     ShopKind("profile", "Themes", PorchIcons.Person, "Two colours for the top of your profile. Everyone who visits sees them."),
     ShopKind("effect", "Effects", PorchIcons.Sparkles, "Something moving over the top of your profile: across the cover and down behind your picture and name."),
     ShopKind("theme", "Chats", PorchIcons.Message, "Themes for your chats. Everyone in the chat sees the theme you pick."),
@@ -147,7 +147,10 @@ internal fun ShopBody(shop: Shop?, error: String?, me: Wearer, kind: String, onK
             Text(shopKinds.first { it.id == kind }.about, Modifier.padding(horizontal = Space.lg, vertical = Space.md), style = MaterialTheme.typography.bodySmall, color = grey)
         }
         if (list.isEmpty()) item(key = "none") { Text("Nothing here yet.", Modifier.padding(horizontal = Space.lg), color = grey) }
-        list.chunked(3).forEach { row ->
+        // one collection after the other; the names come from the database
+        list.groupBy { it.pack }.forEach { (pack, things) ->
+        if (pack.isNotEmpty()) item(key = "pack-$kind-$pack") { Text(pack, Modifier.padding(horizontal = Space.lg).padding(top = Space.md, bottom = Space.sm), style = MaterialTheme.typography.titleMedium, fontWeight = FontWeight.Bold) }
+        things.chunked(3).forEach { row ->
             item(key = "row-$kind-${row.first().id}") {
                 Row(Modifier.padding(horizontal = Space.lg).padding(bottom = Space.sm).height(IntrinsicSize.Min), horizontalArrangement = Arrangement.spacedBy(Space.sm)) {
                     row.forEach { i ->
@@ -168,6 +171,7 @@ internal fun ShopBody(shop: Shop?, error: String?, me: Wearer, kind: String, onK
                     repeat(3 - row.size) { Spacer(Modifier.weight(1f)) }
                 }
             }
+        }
         }
     }
 }

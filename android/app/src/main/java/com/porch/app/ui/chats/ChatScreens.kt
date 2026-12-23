@@ -952,7 +952,7 @@ fun ChatScreen(
     }
     // a theme from the coin shop: its colours come from the shop's list
     val shopThemes by com.porch.app.ui.components.Looks.items.collectAsState()
-    LaunchedEffect(info?.theme) { if (info?.theme != null && ChatStyle.themes.none { it.key == info?.theme }) com.porch.app.ui.components.Looks.wantItems() }
+    LaunchedEffect(info?.theme) { if (info?.theme != null && ChatStyle.themes.none { it.key == info?.theme }) com.porch.app.ui.components.Looks.wantItems(listOfNotNull(info?.theme)) }
     val chatAccent = ChatStyle.of(info?.theme, shopThemes)?.accent
     val scheme = MaterialTheme.colorScheme
     // A little theme colour without competing with the messages.

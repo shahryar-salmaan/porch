@@ -1024,6 +1024,8 @@ data class ArtLayer(
     val w: Float = 0f, val o: Float = 1f, val c: Int = 1, val m: String? = null, val p: Float = 0f,
     /** The point a swaying part hangs from or stands on (and for wings, the way the body leans). */
     val q: List<Float>? = null,
+    /** In a cover effect: which of its things (petal, flower...) this layer belongs to. */
+    val g: Int = 0,
 )
 
 /** Something in the coin shop (109). [shades]: its colours; a name colour has its first half for light screens and the rest for dark ones. */
@@ -1033,6 +1035,8 @@ data class ShopItem(
     @SerialName("on_sale") val onSale: Boolean = true, val owned: Boolean = false,
     /** Database update 111: a frame's drawing, layer by layer; null: drawn from [style]. */
     val art: List<ArtLayer>? = null,
+    /** The collection's name (update 115). */
+    val pack: String = "",
 ) {
     val shades: List<androidx.compose.ui.graphics.Color> by lazy(LazyThreadSafetyMode.PUBLICATION) {
         colors.mapNotNull { c -> c.removePrefix("#").toLongOrNull(16)?.let { androidx.compose.ui.graphics.Color(0xFF000000 or it) } }

@@ -7,7 +7,7 @@ import { supabase } from '../supabase.js';
 const FRESH = 10 * 60 * 1000;
 const looks = new Map(); // profile id -> { wears: { kind: item id }, at }
 let items = {};          // shop item id -> item
-let itemsAt = 0;
+const askedItems = new Map(); // shop item id -> when
 let version = 0;
 const waiting = new Set();
 let timer = null;
@@ -15,11 +15,15 @@ const listeners = new Set();
 const changed = () => { version += 1; listeners.forEach((l) => l()); };
 const subscribe = (l) => { listeners.add(l); return () => listeners.delete(l); };
 
-export async function loadShopItems() {
-  if (Date.now() - itemsAt < FRESH) return;
-  itemsAt = Date.now(); // also when it fails: no asking again and again
-  const { data } = await supabase.from('shop_items').select('*');
-  if (data) { items = Object.fromEntries(data.map((i) => [i.id, i])); changed(); }
+/** Only the things that somebody on screen wears (or a chat's theme), once each: the whole shop is big. */
+async function loadShopItems(ids) {
+  const now = Date.now();
+  const need = [...new Set(ids)].filter((id) => !items[id] && now - (askedItems.get(id) || 0) > FRESH);
+  need.forEach((id) => askedItems.set(id, now)); // also when it fails: no asking again and again
+  for (let i = 0; i < need.length; i += 60) {
+    const { data } = await supabase.from('shop_items').select('*').in('id', need.slice(i, i + 60));
+    if (data?.length) { items = { ...items, ...Object.fromEntries(data.map((x) => [x.id, x])) }; changed(); }
+  }
 }
 
 async function flush() {
@@ -29,7 +33,7 @@ async function flush() {
   if (waiting.size) timer = setTimeout(flush, 50);
   const { data } = await supabase.from('profile_looks').select('profile_id, wears').in('profile_id', ids);
   if (!data) return;
-  if (data.some((r) => Object.keys(r.wears || {}).length)) await loadShopItems();
+  await loadShopItems(data.flatMap((r) => Object.values(r.wears || {})));
   const found = Object.fromEntries(data.map((r) => [r.profile_id, r]));
   let any = false;
   for (const id of ids) {
@@ -62,10 +66,10 @@ export function useLook(id) {
   return Object.fromEntries(Object.entries(wears).map(([kind, key]) => [kind, items[key]]).filter(([, i]) => i));
 }
 
-/** A chat theme from the shop as { a, b }, or null. [on]: whether to load the shop's list at all. */
+/** A chat theme from the shop as { a, b }, or null. [on]: whether to ask for it at all. */
 export function useShopTheme(key, on = true) {
   useSyncExternalStore(subscribe, () => version);
-  useEffect(() => { if (on && key) loadShopItems(); }, [on, key]);
+  useEffect(() => { if (on && key) loadShopItems([key]); }, [on, key]);
   const i = items[key];
   return on && i?.kind === 'theme' ? { a: i.colors[0], b: i.colors[1] } : null;
 }

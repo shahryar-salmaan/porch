@@ -66,7 +66,7 @@ object Looks {
     val items = MutableStateFlow<Map<String, ShopItem>>(emptyMap())
     private val asked = HashMap<String, Long>()
     private val wanted = LinkedHashSet<String>()
-    private var itemsAt = 0L
+    private val askedItems = HashMap<String, Long>()
     private var loading = false
     private val scope = CoroutineScope(Dispatchers.IO + SupervisorJob())
     private fun now() = System.nanoTime() / 1_000_000
@@ -78,10 +78,12 @@ object Looks {
         if (!loading) { loading = true; scope.launch { load() } }
     }
 
-    /** The shop's list (names and colours); also when a chat has a theme from the shop. */
-    fun wantItems() {
-        synchronized(this) { if (itemsAt != 0L && now() - itemsAt < FRESH) return; itemsAt = now() }
-        scope.launch { runCatching { Repo.shopItems() }.onSuccess { l -> items.value = l.associateBy { it.id } } }
+    /** Only the things from the shop that somebody on screen wears (or a chat's theme), once each: the whole shop is big. */
+    fun wantItems(ids: Collection<String>) {
+        val new = synchronized(this) { ids.filter { id -> id !in items.value && askedItems[id].let { it == null || now() - it > FRESH } }.distinct().onEach { askedItems[it] = now() } }
+        if (new.isEmpty()) return
+        scope.launch { runCatching { new.chunked(60).flatMap { Repo.shopItems(it) } }.onSuccess(::learn)
+            .onFailure { synchronized(this@Looks) { askedItems -= new.toSet() } } }
     }
 
     /** After buying or changing what you wear: shows at once, everywhere. */
@@ -92,7 +94,7 @@ object Looks {
         delay(120)
         val ids = synchronized(this) { wanted.toList().also { wanted.clear() } }
         runCatching { ids.chunked(100).flatMap { Repo.looks(it) } }.onSuccess { rows ->
-            if (rows.any { it.wears.isNotEmpty() }) wantItems()
+            wantItems(rows.flatMap { it.wears.values })
             val found = rows.associateBy { it.profileId }
             worn.update { old -> old - ids.toSet() + found }
         }
@@ -134,7 +136,10 @@ private val fonts = mapOf(
     "pacifico" to NameFont(FontFamily(Font(R.font.name_pacifico)), 0.94f), "caveat" to NameFont(FontFamily(Font(R.font.name_caveat)), 1.22f),
     "playfair" to NameFont(FontFamily(Font(R.font.name_playfair)), 1f), "orbitron" to NameFont(FontFamily(Font(R.font.name_orbitron)), 0.9f),
     "fredoka" to NameFont(FontFamily(Font(R.font.name_fredoka)), 1.04f), "pirata" to NameFont(FontFamily(Font(R.font.name_pirata)), 1.12f),
-)
+) + mapOf(   // these files are already made to look equally big; Galada and Atma have Bangla letters too
+    "pixelify" to R.font.name_pixelify, "cherrybomb" to R.font.name_cherrybomb, "chicle" to R.font.name_chicle, "museo" to R.font.name_museo, "grenze" to R.font.name_grenze, "newrocker" to R.font.name_newrocker,
+    "bangers" to R.font.name_bangers, "rubikglitch" to R.font.name_rubikglitch, "monoton" to R.font.name_monoton, "pressstart" to R.font.name_pressstart, "galada" to R.font.name_galada, "atma" to R.font.name_atma,
+).mapValues { NameFont(FontFamily(Font(it.value)), 1f) }
 
 /**
  * [style] in the font and colour from [look]. The line stays as tall as before. [moving]: let a shimmering colour
@@ -191,7 +196,7 @@ private const val FRAME_MS = 28_000
 private val rounds = mapOf("spin" to 2, "back" to 3, "twinkle" to 12, "glow" to 6, "sway" to 8, "bob" to 9, "flap" to 24)
 
 /** One layer, ready to draw on a 100 x 100 square. */
-class FrameLayer(val path: Path, val fill: Brush?, val line: Brush?, val stroke: Stroke, val alpha: Float, val moves: String?, val phase: Float, pivot: List<Float>? = null) {
+class FrameLayer(val path: Path, val fill: Brush?, val line: Brush?, val stroke: Stroke, val alpha: Float, val moves: String?, val phase: Float, pivot: List<Float>? = null, val group: Int = 0) {
     val mid = path.getBounds().center
     val pin = if (pivot != null && pivot.size >= 2) Offset(pivot[0], pivot[1]) else mid
     val lean = pivot?.getOrNull(2) ?: 0f
@@ -212,7 +217,7 @@ fun frameArt(item: ShopItem): List<FrameLayer> {
     item.art?.let { list ->
         return list.mapNotNull { l ->
             val path = runCatching { PathParser().parsePathString(l.d).toPath() }.getOrNull() ?: return@mapNotNull null
-            FrameLayer(path, paint(l.f), paint(l.s), Stroke(l.w, cap = if (l.c == 0) StrokeCap.Butt else StrokeCap.Round, join = StrokeJoin.Round), l.o, l.m, l.p, l.q)
+            FrameLayer(path, paint(l.f), paint(l.s), Stroke(l.w, cap = if (l.c == 0) StrokeCap.Butt else StrokeCap.Round, join = StrokeJoin.Round), l.o, l.m, l.p, l.q, l.g)
         }
     }
     val c = item.shades.ifEmpty { return emptyList() }
@@ -262,14 +267,15 @@ private fun wave(t: Float) = (1 + cos(t * 2 * PI).toFloat()) / 2
 @Composable
 fun CoverEffect(item: ShopItem, modifier: Modifier = Modifier, fall: Dp? = null) {
     val at = turning(60_000, true)   // a minute; each drop has its own time within it
+    val art = remember(item) { if (item.art == null) emptyList() else frameArt(item).groupBy { it.group }.toSortedMap().values.toList() }
     val room = if (fall == null) modifier else modifier.fillMaxWidth().wrapContentHeight(Alignment.Top, unbounded = true).height(fall)
-    Box(room.clipToBounds().drawBehind { drawEffect(item, at.value * 60f, fall != null) })
+    Box(room.clipToBounds().drawBehind { drawEffect(item, at.value * 60f, fall != null, art) })
 }
 
-internal fun DrawScope.drawEffect(item: ShopItem, seconds: Float, fade: Boolean = false) {
+internal fun DrawScope.drawEffect(item: ShopItem, seconds: Float, fade: Boolean = false, art: List<List<FrameLayer>> = emptyList()) {
     val c = item.shades
     if (c.isEmpty()) return
-    val n = when (item.style) { "rain" -> 26; "bugs", "petals" -> 14; "stars" -> 20; else -> 0 } * if (fade) 2 else 1
+    val n = when (item.style) { "rain" -> 26; "bugs", "petals", "drift", "rise" -> 14; "stars" -> 20; "fly" -> 5; "hover" -> 6; else -> 0 } * if (fade) 2 else 1
     // A longer way down takes longer, so things fall as fast as on a small picture.
     val far = (size.height / 200.dp.toPx()).coerceAtLeast(1f)
     // Full over the cover, faint behind the words, gone at the end.
@@ -281,7 +287,25 @@ internal fun DrawScope.drawEffect(item: ShopItem, seconds: Float, fade: Boolean 
         val y = (i * 56.984f + 13) % 100 / 100 * size.height
         val s = 0.6f + ((i * 7) % 10) / 14f
         val color = c[i % c.size]
-        when (item.style) {
+        // A thing with its own drawing, around [mid], [turn]ed; [flat]: its wings are up or down.
+        fun thing(mid: Offset, turn: Float, flat: Float = 1f, big: Float = 24f) {
+            val side = big.dp.toPx() * s
+            val a = seen(mid.y)
+            translate(mid.x - side / 2, mid.y - side / 2) { rotate(turn, Offset(side / 2, side / 2)) { scale(side / 100f, side / 100f * flat, Offset.Zero) {
+                art[i % art.size].forEach { l -> l.fill?.let { drawPath(l.path, it, a * l.alpha) }; l.line?.let { drawPath(l.path, it, a * l.alpha, l.stroke) } }
+            } } }
+        }
+        val across = 40.dp.toPx()
+        if (art.isNotEmpty()) when (item.style) {
+            "petals", "drift" -> { val p = part(i, 7f * far / s); val swing = sin(p * 2 * PI).toFloat()
+                thing(Offset(x + swing * 22.dp.toPx(), -20.dp.toPx() + p * (size.height + 40.dp.toPx())), if (item.style == "petals") p * 320f else swing * 28f) }
+            "rise" -> { val p = part(i, 7f * far / s); val swing = sin(p * 4 * PI).toFloat()
+                thing(Offset(x + swing * 10.dp.toPx(), size.height + 20.dp.toPx() - p * (size.height + 40.dp.toPx())), swing * 12f, big = 20f) }
+            "fly" -> { val p = part(i, 11f / s)
+                thing(Offset(-across + p * (size.width + 2 * across), y * 0.6f + sin(p * 6 * PI).toFloat() * 12.dp.toPx()), -8f, 0.72f + 0.28f * wave(part(i, 0.5f)), 34f) }
+            "hover" -> { val w = sin(part(i, 6f / s) * 2 * PI).toFloat()
+                thing(Offset(x + w * 12.dp.toPx(), y * 0.7f + cos(part(i, 6f / s) * 2 * PI).toFloat() * 7.dp.toPx()), 12f + w * 9f, big = 38f) }
+        } else when (item.style) {
             "rain" -> {
                 val top = -30.dp.toPx() + part(i, 1.5f * far / s) * (size.height + 60.dp.toPx())
                 val left = x - part(i, 1.5f * far / s) * 24.dp.toPx()
