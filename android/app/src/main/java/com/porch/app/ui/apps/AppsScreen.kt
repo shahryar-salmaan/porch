@@ -68,7 +68,7 @@ enum class MiniApp(val label: String, val icon: ImageVector, val tint: Color) {
     Tasks("Tasks", PorchIcons.Done, Color(0xFF2F80ED)),
     Calendar("Calendar", PorchIcons.Calendar, Color(0xFFE5484D)),
     Wallet("Wallet", PorchIcons.Wallet, Color(0xFF1FA35B)),
-    Prayer("Prayer times", Icons.Outlined.Mosque, Color(0xFF0E8C8C)),
+    Prayer("Prayers", Icons.Outlined.Mosque, Color(0xFF0E8C8C)),
     Streaks("Streaks", PorchIcons.Flame, Color(0xFFF2711C)),
     Games("Games", PorchIcons.Game, Color(0xFF8E4EC6)),
     Coins("Coins", PorchIcons.Coins, CoinGold),
@@ -93,7 +93,7 @@ fun AppsScreen(onOpen: (MiniApp) -> Unit) {
         MiniApps.streaks.open(me.id); MiniApps.streakLogs.open(me.id)
         MiniApps.cleanup()
         launch { Birthdays.load(me.id) }
-        launch { attempt { Repo.myCoins() }.onSuccess { if (AppsMemory.who == me.id) AppsMemory.coins = it.balance; coinsNow = it.balance } }
+        launch { attempt { Repo.myCoins() }.onSuccess { if (AppsMemory.who == me.id) { AppsMemory.coins = it.balance; lastBalance = it.balance }; coinsNow = it.balance } }
         attempt {
             Repo.myGames().count { it.status == "playing" && it.turnId() == me.id && me.id !in it.hiddenBy } +
                 Repo.myLudo().count { it.status == "playing" && it.players.getOrNull(it.turn) == me.id && me.id !in it.hiddenBy }

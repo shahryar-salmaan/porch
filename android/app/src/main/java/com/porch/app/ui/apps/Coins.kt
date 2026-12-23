@@ -1,5 +1,7 @@
 package com.porch.app.ui.apps
 
+import androidx.compose.ui.semantics.Role
+import androidx.compose.foundation.selection.selectable
 import androidx.compose.foundation.background
 import androidx.compose.foundation.clickable
 import androidx.compose.foundation.layout.Arrangement
@@ -53,6 +55,7 @@ import com.porch.app.ui.components.Avatar
 import com.porch.app.ui.components.BackButton
 import com.porch.app.ui.components.BarTitle
 import com.porch.app.ui.components.DialogConfirm
+import com.porch.app.ui.components.LastSeen
 import com.porch.app.ui.components.PorchIcons
 import com.porch.app.ui.components.PorchSheet
 import com.porch.app.ui.components.PorchTopBar
@@ -64,6 +67,11 @@ import kotlinx.coroutines.launch
 
 internal val CoinGold = Color(0xFFE0A100)
 internal fun coins(n: Long): String = java.text.DecimalFormat("#,##0", java.text.DecimalFormatSymbols(java.util.Locale.US)).format(n)
+
+/** Your coins as last heard (memory only), so a sheet can show them before the database answers. */
+internal var lastBalance: Long?
+    get() = LastSeen.get("${AppState.me?.id}/coin-balance") as? Long
+    set(v) = LastSeen.put("${AppState.me?.id}/coin-balance", v)
 
 /** Porch coins (database update 097): points inside Porch, not money. The database moves them; this only asks. */
 @Composable
@@ -79,7 +87,7 @@ fun CoinsScreen(onBack: () -> Unit, onOpenPost: (Long) -> Unit = {}) {
     var to by remember { mutableStateOf<PickedPerson?>(null) }
     val owner = me.staffRole == "owner"
     suspend fun load() {
-        attempt { Repo.myCoins() }.onSuccess { data = it; error = null }.onFailure { error = Errors.message(it) }
+        attempt { Repo.myCoins() }.onSuccess { data = it; lastBalance = it.balance; error = null }.onFailure { error = Errors.message(it) }
         if (owner) attempt { Repo.coinTotals() }.onSuccess { totals = it }
         refreshing = false
     }
@@ -89,23 +97,56 @@ fun CoinsScreen(onBack: () -> Unit, onOpenPost: (Long) -> Unit = {}) {
             CoinsBody(data, error, totals.takeIf { owner }, onSend = { giving = false; picking = true }, onGive = { giving = true; picking = true }, onOpenPost = onOpenPost)
         }
     }
-    if (picking) PeoplePicker(if (giving) "Give coins to" else "Send coins to", multi = false, friendsOnly = !giving, onDismiss = { picking = false }) { to = it.first() }
+    if (picking) PeoplePicker(if (giving) "Whose coins?" else "Send coins to", multi = false, friendsOnly = !giving, withMe = giving, onDismiss = { picking = false }) { to = it.first() }
     to?.let { person ->
-        val request = remember(person.id) { java.util.UUID.randomUUID().toString() }   // a retry of this send can't count twice
-        var busy by remember { mutableStateOf(false) }
-        PorchSheet(if (giving) "Give coins" else "Send coins", onDismiss = { to = null }) { close ->
-            CoinAmount(person, if (giving) null else data?.balance ?: 0, busy) { amount, note ->
-                busy = true
-                scope.launch {
-                    attempt { if (giving) Repo.giveCoins(person.id, amount, note, request) else Repo.sendCoins(person.id, amount, note, request) }
-                        .onSuccess { AppState.toast("${coins(amount)} ${if (amount == 1L) "coin" else "coins"} sent to ${person.name}"); close {}; load() }
-                        .onFailure { AppState.toast(Errors.message(it)) }
-                    busy = false
+        if (giving) OwnerCoins(person, onDismiss = { to = null }) { scope.launch { load() } }
+        else {
+            val request = remember(person.id) { java.util.UUID.randomUUID().toString() }   // a retry of this send can't count twice
+            var busy by remember { mutableStateOf(false) }
+            PorchSheet("Send coins", onDismiss = { to = null }) { close ->
+                CoinAmount(person, data?.balance ?: 0, busy) { amount, note ->
+                    busy = true
+                    scope.launch {
+                        attempt { Repo.sendCoins(person.id, amount, note, request) }
+                            .onSuccess { AppState.toast("${coins(amount)} ${if (amount == 1L) "coin" else "coins"} sent to ${person.name}"); close {}; load() }
+                            .onFailure { AppState.toast(Errors.message(it)) }
+                        busy = false
+                    }
                 }
             }
         }
     }
 }
+
+/** The owner adds coins to a profile (their own too) or takes some away. The database checks it and logs it. */
+@Composable
+fun OwnerCoins(person: PickedPerson, onDismiss: () -> Unit, onDone: () -> Unit = {}) {
+    val scope = rememberCoroutineScope()
+    var has by remember(person.id) { mutableStateOf<Long?>(null) }
+    var take by remember(person.id) { mutableStateOf(false) }
+    var busy by remember { mutableStateOf(false) }
+    var request by remember(person.id) { mutableStateOf(java.util.UUID.randomUUID().toString()) }
+    var tried by remember(person.id) { mutableStateOf<Pair<Long, String>?>(null) }
+    LaunchedEffect(person.id) { attempt { Repo.coinsOf(person.id) }.onSuccess { has = it } }   // without it only the "has" line is missing
+    PorchSheet("Add or take coins", onDismiss = onDismiss) { close ->
+        CoinAmount(person, null, busy, OwnerSide(has, take) { take = it }) { amount, note ->
+            val change = if (take) -amount else amount
+            // the same try again keeps its number, so it can't count twice; another amount is a new one
+            if (tried != null && tried != change to note) request = java.util.UUID.randomUUID().toString()
+            tried = change to note
+            busy = true
+            scope.launch {
+                attempt { Repo.giveCoins(person.id, change, note, request) }
+                    .onSuccess { AppState.toast("${coins(amount)} ${if (amount == 1L) "coin" else "coins"} ${if (take) "taken from" else "added to"} ${person.name}"); close {}; onDone() }
+                    .onFailure { AppState.toast(Errors.message(it)) }
+                busy = false
+            }
+        }
+    }
+}
+
+/** What only the owner's sheet has: how many the person [has] (null until known), and adding or taking. */
+internal class OwnerSide(val has: Long?, val take: Boolean, val onTake: (Boolean) -> Unit)
 
 @Composable
 internal fun CoinMark(size: androidx.compose.ui.unit.Dp) = Box(Modifier.size(size).background(CoinGold, CircleShape), contentAlignment = Alignment.Center) {
@@ -127,8 +168,8 @@ internal fun CoinsBody(data: Coins?, error: String?, totals: Pair<Long, Long>?, 
                 }
                 Spacer(Modifier.height(Space.lg))
                 Row(horizontalArrangement = Arrangement.spacedBy(Space.sm)) {
-                    ProfileButton("Send to a friend", onSend, Modifier.weight(1f), primary = true, enabled = (data?.balance ?: 0) > 0, icon = PorchIcons.Send)
-                    if (totals != null) ProfileButton("Give coins", onGive, Modifier.weight(1f), icon = PorchIcons.Plus)
+                    ProfileButton(if (totals == null) "Send to a friend" else "Send", onSend, Modifier.weight(1f), primary = true, enabled = (data?.balance ?: 0) > 0, icon = PorchIcons.Send)
+                    if (totals != null) ProfileButton("Add or take", onGive, Modifier.weight(1f), icon = PorchIcons.Plus)
                 }
                 if (totals != null) Text("${coins(totals.first)} coins exist · ${totals.second} ${if (totals.second == 1L) "person has" else "people have"} some (only you see this)",
                     style = MaterialTheme.typography.bodySmall, color = MaterialTheme.colorScheme.onSurfaceVariant, modifier = Modifier.padding(top = Space.md))
@@ -164,25 +205,35 @@ private fun CoinLine(r: CoinRow, onOpenPost: (Long) -> Unit) {
     }
 }
 
-/** How many, and a few words with it. [balance] null: the owner giving new coins. */
+/** How many, and a few words with it. [balance]: what you can send from; null for the [owner], who makes or removes coins. */
 @Composable
-internal fun CoinAmount(to: PickedPerson, balance: Long?, busy: Boolean, onSend: (Long, String) -> Unit) {
+internal fun CoinAmount(to: PickedPerson, balance: Long?, busy: Boolean, owner: OwnerSide? = null, onSend: (Long, String) -> Unit) {
     var text by remember { mutableStateOf("") }
     var note by remember { mutableStateOf("") }
     val amount = text.toLongOrNull() ?: 0
-    val most = if (balance == null) 1_000_000L else minOf(balance, 100_000L)
+    val most = if (balance != null) minOf(balance, 100_000L) else if (owner?.take == true) minOf(owner.has ?: 1_000_000L, 1_000_000L) else 1_000_000L
     Column(Modifier.fillMaxWidth().padding(horizontal = Space.xl), verticalArrangement = Arrangement.spacedBy(Space.md)) {
         Row(verticalAlignment = Alignment.CenterVertically) {
             Avatar(to.avatar, to.name, 44.dp)
             Spacer(Modifier.width(Space.md))
             Column {
                 com.porch.app.ui.components.NameLine(to.name, to.verified, style = MaterialTheme.typography.bodyLarge)
-                Text("@${to.username}", style = MaterialTheme.typography.bodySmall, color = MaterialTheme.colorScheme.onSurfaceVariant)
+                Text("@${to.username}" + (owner?.has?.let { " · has ${coins(it)}" } ?: ""), style = MaterialTheme.typography.bodySmall, color = MaterialTheme.colorScheme.onSurfaceVariant)
+            }
+        }
+        if (owner != null) Row(horizontalArrangement = Arrangement.spacedBy(Space.sm)) {
+            listOf(false to "Add", true to "Take away").forEach { (t, label) ->
+                val on = owner.take == t
+                Box(Modifier.weight(1f).height(44.dp).clip(RoundedCornerShape(14.dp)).background(if (on) MaterialTheme.colorScheme.onSurface else MaterialTheme.colorScheme.surfaceContainerHighest)
+                    .selectable(on, enabled = !busy, role = Role.RadioButton) { owner.onTake(t) }, contentAlignment = Alignment.Center) {
+                    Text(label, style = MaterialTheme.typography.labelLarge, fontWeight = FontWeight.SemiBold, color = if (on) MaterialTheme.colorScheme.surface else MaterialTheme.colorScheme.onSurface)
+                }
             }
         }
         OutlinedTextField(text, { v -> text = v.filter { it in '0'..'9' }.take(7).trimStart('0') }, Modifier.fillMaxWidth(), singleLine = true, shape = RoundedCornerShape(14.dp),
             leadingIcon = { CoinMark(24.dp) }, label = { Text("How many coins?") }, isError = amount > most,
-            supportingText = { Text(if (balance == null) "New coins, given by Porch" else if (amount > balance) "You have ${coins(balance)}" else "${coins(balance - amount)} left after this") },
+            supportingText = { Text(if (owner != null) owner.has?.let { h -> if (owner.take && amount > h) "They have ${coins(h)}" else "${coins(if (owner.take) h - amount else h + amount)} after this" } ?: if (owner.take) "Taken back by Porch" else "New coins from Porch"
+                else if (balance == null) "" else if (amount > balance) "You have ${coins(balance)}" else "${coins(balance - amount)} left after this") },
             textStyle = MaterialTheme.typography.titleLarge, keyboardOptions = KeyboardOptions(keyboardType = KeyboardType.NumberPassword))
         Row(horizontalArrangement = Arrangement.spacedBy(Space.sm)) {
             listOf(10L, 50L, 100L, 500L).forEach { n ->
@@ -195,7 +246,8 @@ internal fun CoinAmount(to: PickedPerson, balance: Long?, busy: Boolean, onSend:
         }
         OutlinedTextField(note, { note = it.take(100) }, Modifier.fillMaxWidth(), singleLine = true, shape = RoundedCornerShape(14.dp), label = { Text("Add a note (optional)") })
         DialogConfirm({ onSend(amount, note.trim()) }, Modifier.fillMaxWidth(), enabled = !busy && amount in 1..most) {
-            Text(when { busy -> "Sending…"; amount > 0 -> "Send ${coins(amount)}"; else -> "Send" })
+            val verb = if (owner == null) "Send" else if (owner.take) "Take away" else "Add"
+            Text(when { busy -> "One moment…"; amount > 0 -> "$verb ${coins(amount)}"; else -> verb })
         }
     }
 }

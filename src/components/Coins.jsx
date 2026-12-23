@@ -12,7 +12,9 @@ export default function CoinsPage() {
   const t = useT();
   const [data, setData] = useState(null);
   const [error, setError] = useState(null);
+  const { staff } = useApp();
   const [sending, setSending] = useState(false);
+  const [managing, setManaging] = useState(false);
   const load = useCallback(async () => {
     const { data: d, error: e } = await supabase.rpc('my_coins');
     if (e) setError(e); else { setData(d); setError(null); }
@@ -30,6 +32,7 @@ export default function CoinsPage() {
           </div>
           <button type="button" className="btn primary" disabled={!data?.balance} onClick={() => setSending(true)}><Icon name="send" size={18} /> {t('coinsSend')}</button>
         </div>
+        {staff.role === 'owner' && <button type="button" className="btn coins-manage" onClick={() => setManaging(true)}><Icon name="plus" size={18} /> {t('coinsManage')}</button>}
         <p className="muted small">{t('coinsHelp')}</p>
       </section>
       <section className="card">
@@ -40,6 +43,7 @@ export default function CoinsPage() {
         {data?.history.map((r) => <CoinLine key={r.id} row={r} />)}
       </section>
       {sending && data && <SendCoins balance={data.balance} onClose={() => setSending(false)} onSent={load} />}
+      {managing && <OwnerCoins onClose={() => setManaging(false)} onDone={load} />}
     </>
   );
 }
@@ -132,6 +136,102 @@ function SendCoins({ balance, onClose, onSent }) {
             </div>
             <input className="input" maxLength={100} placeholder={t('coinsNote')} aria-label={t('coinsNote')} value={note} onChange={(e) => setNote(e.target.value)} />
             <button className="btn primary" disabled={busy || amount < 1 || amount > most}>{amount > 0 ? t('giftGive', { n: t.num(amount) }) : t('send')}</button>
+          </form>
+        )}
+      </div>
+    </div>
+  );
+}
+
+// Only for the owner: add coins to a profile (their own too) or take some away. The database checks and logs it.
+function OwnerCoins({ onClose, onDone }) {
+  const t = useT();
+  const { me } = useApp();
+  const [to, setTo] = useState(null);
+  const [query, setQuery] = useState('');
+  const [found, setFound] = useState(null);
+  const [failed, setFailed] = useState(null);
+  const [has, setHas] = useState(null);
+  const [take, setTake] = useState(false);
+  const [text, setText] = useState('');
+  const [note, setNote] = useState('');
+  const [busy, setBusy] = useState(false);
+  const request = useRef(null); // { id, what }: the same try again keeps its number, so it can't count twice
+
+  useEffect(() => {
+    if (to) return undefined;
+    let alive = true;
+    const timer = setTimeout(async () => {
+      const q = query.trim().toLowerCase().replace(/^@/, '').replace(/[%,()]/g, '');
+      let req = supabase.from('profiles').select('id, username, display_name, avatar_url, verified').eq('is_bot', false).neq('id', me.id).order('display_name').limit(30);
+      if (q) req = req.or(`username.ilike.%${q}%,display_name.ilike.%${q}%`);
+      const { data, error } = await req;
+      if (!alive) return;
+      setFailed(error);
+      if (!error) setFound(!q || me.username.includes(q) || me.display_name.toLowerCase().includes(q) ? [me, ...data] : data);
+    }, query ? 250 : 0);
+    return () => { alive = false; clearTimeout(timer); };
+  }, [query, to, me]);
+
+  useEffect(() => {
+    if (!to) return;
+    supabase.rpc('owner_coins_of', { p_profile: to.id }).then(({ data, error }) => { if (!error) setHas(data); });
+  }, [to]);
+
+  const amount = Number(text) || 0;
+  const most = take ? Math.min(has ?? 1000000, 1000000) : 1000000;
+  const title = to ? t('coinsOf', { name: to.display_name }) : t('coinsManage');
+
+  async function save(e) {
+    e.preventDefault();
+    if (busy || amount < 1 || amount > most) return;
+    const change = take ? -amount : amount;
+    const what = `${change}/${note.trim()}`;
+    if (request.current?.what !== what) request.current = { id: crypto.randomUUID(), what };
+    setBusy(true);
+    const { error } = await supabase.rpc('owner_give_coins', { p_to: to.id, p_amount: change, p_note: note.trim(), p_request: request.current.id });
+    setBusy(false);
+    if (error) return showError(error);
+    toast(t(take ? 'coinsTakenDone' : 'coinsAddedDone', { name: to.display_name, n: t.num(amount) }));
+    onDone?.();
+    onClose();
+  }
+
+  return (
+    <div className="sheet-backdrop" onClick={onClose}>
+      <div className="sheet card send-sheet" onClick={(e) => e.stopPropagation()} role="dialog" aria-modal="true" aria-label={title}>
+        <div className="row">
+          <h3 className="grow">{title}</h3>
+          <button type="button" className="btn icon-only" onClick={onClose} aria-label={t('close')}><Icon name="close" size={20} /></button>
+        </div>
+        {!to ? (
+          <>
+            <input className="input" placeholder={t('searchPeople')} aria-label={t('searchPeople')} value={query} onChange={(e) => setQuery(e.target.value)} />
+            <div className="send-list">
+              {failed && <LoadFailed error={failed} onRetry={() => setQuery((q) => `${q} `)} />}
+              {!failed && !found && <p className="muted small">{t('loading')}</p>}
+              {!failed && found?.length === 0 && <p className="muted small">{t('noMatch')}</p>}
+              {!failed && found?.map((p) => (
+                <button type="button" key={p.id} className="send-row coin-pick" onClick={() => setTo(p)}>
+                  <Avatar profile={{ ...p, id: null }} size={42} />
+                  <span className="grow send-who"><strong>{p.display_name} <NameBadges profile={p} /></strong><span className="muted small">@{p.username}{p.id === me.id ? ` · ${t('coinsYou')}` : ''}</span></span>
+                </button>
+              ))}
+            </div>
+          </>
+        ) : (
+          <form onSubmit={save} className="gift-sheet">
+            <div className="gift-amounts two">
+              <button type="button" className={take ? '' : 'on'} aria-pressed={!take} onClick={() => setTake(false)}>{t('coinsAdd')}</button>
+              <button type="button" className={take ? 'on' : ''} aria-pressed={take} onClick={() => setTake(true)}>{t('coinsTake')}</button>
+            </div>
+            <input className="input" inputMode="numeric" autoFocus aria-label={t('coinsHowMany')} placeholder={t('coinsHowMany')} value={text} onChange={(e) => setText(e.target.value.replace(/\D/g, '').replace(/^0+/, '').slice(0, 7))} />
+            <p className={`small ${amount > most ? 'error' : 'muted'}`}>
+              {amount > most ? (take && has !== null ? t('coinsHas', { n: t.num(has) }) : t('coinsMost', { n: t.num(most) }))
+                : has === null ? '\u00a0' : `${t('coinsHas', { n: t.num(has) })} · ${t('coinsLeft', { n: t.num(take ? has - amount : has + amount) })}`}
+            </p>
+            <input className="input" maxLength={100} placeholder={t('coinsNote')} aria-label={t('coinsNote')} value={note} onChange={(e) => setNote(e.target.value)} />
+            <button className="btn primary" disabled={busy || amount < 1 || amount > most}>{t(take ? 'coinsTake' : 'coinsAdd')}{amount > 0 ? ` ${t.num(amount)}` : ''}</button>
           </form>
         )}
       </div>

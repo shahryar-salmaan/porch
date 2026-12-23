@@ -1,5 +1,7 @@
 package com.porch.app.ui.profile
 
+import androidx.compose.ui.semantics.clearAndSetSemantics
+import androidx.compose.ui.draw.alpha
 import com.porch.app.ui.components.PorchSheet
 import com.porch.app.ui.settings.ItemRow
 import androidx.compose.ui.semantics.selected
@@ -858,6 +860,8 @@ fun EditProfileScreen(onBack: () -> Unit) {
                 }
             }
             if (!p.isPage && about.loaded) CompletionCard(profileSteps(hasAvatar, hasCover, bio, about), ::openPart)
+            // still loading (only the very first time): its room is kept, so nothing below is pushed down when it comes
+            else if (!p.isPage && !about.failed) Box(Modifier.alpha(0f).clearAndSetSemantics {}) { CompletionCard(profileSteps(false, false, "", about)) {} }
             com.porch.app.ui.settings.SettingsCard("Profile") {
                 ItemRow("Name", name.ifBlank { "Add your name" }, PorchIcons.IdCard, danger = name.isBlank(), onClick = { part = "name" })
                 ItemRow("Username", usernameNote ?: "@$username", PorchIcons.At, danger = usernameNote != null, onClick = { part = "username" })

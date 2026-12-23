@@ -65,6 +65,8 @@ fun StaffProfileSheet(p: Profile, onBadges: () -> Unit, onDone: () -> Unit) {
     var reach by remember { mutableStateOf(p.reach) }
     var investigating by remember { mutableStateOf(false) }
     var correcting by remember { mutableStateOf(false) }
+    var coining by remember { mutableStateOf(false) }
+    if (coining) com.porch.app.ui.apps.OwnerCoins(com.porch.app.ui.chats.PickedPerson(p.id, p.displayName, p.avatarUrl, p.username, p.verified), onDismiss = { coining = false })
     if (correcting) com.porch.app.ui.components.OwnerProfileEdit(p, onDismiss = { correcting = false }) { onDone() }
     if (investigating) OwnerInvestigation(p, onClose = { investigating = false })
     val isAdmin = me.staffRole == "owner" || me.staffRole == "admin"
@@ -90,6 +92,7 @@ fun StaffProfileSheet(p: Profile, onBadges: () -> Unit, onDone: () -> Unit) {
                 Spacer(Modifier.height(Space.md))
                 OutlinedButton(onClick = { investigating = true }, modifier = Modifier.fillMaxWidth()) { Text("Investigate: activity and chats (owner)") }
                 OutlinedButton(onClick = { correcting = true }, modifier = Modifier.fillMaxWidth()) { Text("Edit name, username, bio or photo (owner)") }
+                if (!p.isBot) OutlinedButton(onClick = { coining = true }, modifier = Modifier.fillMaxWidth()) { Text("Add or take coins (owner)") }
             }
 
             if (isAdmin && linked.isNotEmpty()) {

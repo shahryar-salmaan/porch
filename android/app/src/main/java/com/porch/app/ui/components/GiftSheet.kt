@@ -27,6 +27,7 @@ import androidx.compose.ui.draw.alpha
 import androidx.compose.ui.draw.clip
 import androidx.compose.ui.semantics.Role
 import androidx.compose.ui.text.font.FontWeight
+import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.dp
 import com.porch.app.data.AppState
 import com.porch.app.data.Errors
@@ -36,6 +37,7 @@ import com.porch.app.data.Repo
 import com.porch.app.data.attempt
 import com.porch.app.ui.apps.CoinMark
 import com.porch.app.ui.apps.coins
+import com.porch.app.ui.apps.lastBalance
 import com.porch.app.ui.theme.Space
 import kotlinx.coroutines.launch
 
@@ -44,19 +46,19 @@ import kotlinx.coroutines.launch
 fun GiftSheet(post: FeedPost, onTotal: (Long) -> Unit, onOpenProfile: (String) -> Unit, onDismiss: () -> Unit) {
     val mine = post.authorId == AppState.me?.id
     val scope = rememberCoroutineScope()
-    var info by remember { mutableStateOf<GiftInfo?>(null) }
+    var info by rememberLast<GiftInfo?>("gift/${post.id}", null)
     var error by remember { mutableStateOf<String?>(null) }
     var busy by remember { mutableStateOf(false) }
     // one number for each gift: trying again after a lost connection can't give twice
     var request by remember { mutableStateOf(java.util.UUID.randomUUID().toString()) }
-    LaunchedEffect(post.id) { attempt { Repo.giftInfo(post.id) }.onSuccess { info = it; onTotal(it.coins) }.onFailure { error = Errors.message(it) } }
+    LaunchedEffect(post.id) { attempt { Repo.giftInfo(post.id) }.onSuccess { info = it; lastBalance = it.balance; onTotal(it.coins) }.onFailure { error = Errors.message(it) } }
     PorchSheet(if (mine) "Coins on your post" else "Give coins to ${post.authorName}", onDismiss = onDismiss) { close ->
         if (mine) Givers(info, error) { user -> close { onOpenProfile(user) } }
-        else GiftBody(info, error, busy) { amount ->
+        else GiftBody(info, error, busy, known = lastBalance) { amount ->
             busy = true
             scope.launch {
                 attempt { Repo.giftPost(post.id, amount, request) }
-                    .onSuccess { onTotal(it.coins); AppState.toast("You gave ${post.authorName} ${coins(amount)} coins"); close {} }
+                    .onSuccess { info = it; lastBalance = it.balance; onTotal(it.coins); AppState.toast("You gave ${post.authorName} ${coins(amount)} coins"); close {} }
                     .onFailure { AppState.toast(Errors.message(it)) }
                 busy = false
             }
@@ -65,19 +67,21 @@ fun GiftSheet(post: FeedPost, onTotal: (Long) -> Unit, onOpenProfile: (String) -
 }
 
 @Composable
-internal fun GiftBody(info: GiftInfo?, error: String?, busy: Boolean, onGive: (Long) -> Unit) {
+internal fun GiftBody(info: GiftInfo?, error: String?, busy: Boolean, known: Long? = null, onGive: (Long) -> Unit) {
     var amount by remember { mutableStateOf(10L) }
     val quiet = MaterialTheme.colorScheme.onSurfaceVariant
-    val balance = info?.balance ?: 0
+    // what we last heard counts until the answer comes; the database checks it again when giving
+    val balance = info?.balance ?: known
     Column(Modifier.fillMaxWidth().padding(horizontal = Space.xl), verticalArrangement = Arrangement.spacedBy(Space.md)) {
-        when {
-            info == null -> Text(error ?: "Loading…", color = quiet)
-            balance == 0L -> Text("You have no coins yet. Friends can send you some, and Porch gives them as prizes.", color = quiet)
-            else -> Text("You have ${coins(balance)}" + (if (info.mine > 0) " · you gave this post ${coins(info.mine)}" else ""), color = quiet)
-        }
+        // Always one line here and two at the bottom: the sheet keeps its height while it loads.
+        Text(when {
+            balance == null -> error ?: "Checking your coins…"
+            balance == 0L -> "You have no coins yet"
+            else -> "You have ${coins(balance)}" + if ((info?.mine ?: 0) > 0) " · you gave this post ${coins(info!!.mine)}" else ""
+        }, color = quiet, maxLines = if (error != null) 2 else 1, overflow = TextOverflow.Ellipsis)
         Row(horizontalArrangement = Arrangement.spacedBy(Space.sm)) {
             listOf(5L, 10L, 25L, 50L).forEach { n ->
-                val can = info != null && n <= balance
+                val can = balance != null && n <= balance
                 val on = can && n == amount
                 Column(Modifier.weight(1f).clip(RoundedCornerShape(18.dp)).background(if (on) MaterialTheme.colorScheme.onSurface else MaterialTheme.colorScheme.surfaceContainerHighest)
                     .selectable(on, enabled = can && !busy, role = Role.RadioButton) { amount = n }.padding(vertical = 14.dp), horizontalAlignment = Alignment.CenterHorizontally, verticalArrangement = Arrangement.spacedBy(8.dp)) {
@@ -87,8 +91,9 @@ internal fun GiftBody(info: GiftInfo?, error: String?, busy: Boolean, onGive: (L
                 }
             }
         }
-        DialogConfirm({ onGive(amount) }, Modifier.fillMaxWidth(), enabled = !busy && info != null && amount <= balance) { Text(if (busy) "Giving…" else "Give $amount coins") }
-        Text("They'll see it's from you. Everyone else sees only the post's total.", style = MaterialTheme.typography.bodySmall, color = quiet)
+        DialogConfirm({ onGive(amount) }, Modifier.fillMaxWidth(), enabled = !busy && balance != null && amount <= balance) { Text(if (busy) "Giving…" else "Give $amount coins") }
+        Text(if (balance == 0L) "Friends can send you coins, and Porch gives them as prizes. Then you can give them here."
+            else "They'll see it's from you. Everyone else sees only the post's total.", style = MaterialTheme.typography.bodySmall, color = quiet, minLines = 2)
     }
 }
 
@@ -104,7 +109,7 @@ internal fun Givers(info: GiftInfo?, error: String?, onOpenProfile: (String) -> 
         }
     }
     Spacer(Modifier.height(Space.sm))
-    if (info == null) SheetNote(error ?: "Loading…")
+    if (info == null) Box(Modifier.height(64.dp), contentAlignment = Alignment.CenterStart) { SheetNote(error ?: "Loading…") }   // as tall as one person
     info?.givers?.forEach { g ->
         PersonRow(g.avatarUrl, g.displayName, g.username, g.verified, trailing = { Text(coins(g.amount), style = MaterialTheme.typography.titleMedium, fontWeight = FontWeight.Bold) }) { onOpenProfile(g.username) }
     }

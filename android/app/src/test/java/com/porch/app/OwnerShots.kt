@@ -59,6 +59,7 @@ class OwnerShots {
             com.porch.app.data.CoinRow(1, 500, "given", "Welcome", "2026-12-20T10:00:00Z"))
         shot("coins", true) { com.porch.app.ui.apps.CoinsBody(com.porch.app.data.Coins(482, rows), null, 12500L to 25L, {}, {}) }
         shot("coins-send", true) { com.porch.app.ui.apps.CoinAmount(com.porch.app.ui.chats.PickedPerson("9", "Nadia Rahman", null, "nadia", "person"), 482, false) { _, _ -> } }
+        shot("coins-owner", true) { com.porch.app.ui.apps.CoinAmount(com.porch.app.ui.chats.PickedPerson("9", "Nadia Rahman", null, "nadia", "person"), null, false, com.porch.app.ui.apps.OwnerSide(482, true) {}) { _, _ -> } }
     }
 
     @Test fun poll() {
@@ -101,6 +102,10 @@ class OwnerShots {
             com.porch.app.ui.components.PostCard(Fake.posts[2].copy(giftCoins = 85), {}, {}, {})
         } }
         shot("gift-give", true) { com.porch.app.ui.components.GiftBody(info, null, false) {} }
+        shot("gift-steady", true) { Column {   // the same height before and after the answer
+            com.porch.app.ui.components.GiftBody(null, null, false) {}
+            com.porch.app.ui.components.GiftBody(com.porch.app.data.GiftInfo(), null, false) {}
+        } }
         shot("gift-givers", true) { Column { com.porch.app.ui.components.Givers(info, null) {} } }
     }
 

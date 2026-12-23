@@ -448,6 +448,9 @@ object Repo {
         db.rpc("owner_give_coins", buildJsonObject { put("p_to", to); put("p_amount", amount); put("p_note", note); put("p_request", request) })
     }
 
+    /** Owner: how many coins this profile has (101). */
+    suspend fun coinsOf(profile: String): Long = db.rpc("owner_coins_of", buildJsonObject { put("p_profile", profile) }).decodeAs<Long>()
+
     /** Owner: how many coins exist, and how many profiles have some. */
     suspend fun coinTotals(): Pair<Long, Long> = db.rpc("owner_coin_totals").decodeAs<JsonObject>().let {
         (it["coins"]?.jsonPrimitive?.longOrNull ?: 0) to (it["holders"]?.jsonPrimitive?.longOrNull ?: 0)

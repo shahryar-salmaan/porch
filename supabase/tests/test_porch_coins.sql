@@ -15,6 +15,7 @@ select public.me() as me_a \gset
 select test.ok(:'me_a' = :'p_alice', 'alice is using her profile');
 select test.expect_error(format($$select public.owner_give_coins(%L, 5, '', gen_random_uuid())$$, :'p_alice'), 'not_allowed');
 select test.expect_error($$select public.owner_coin_totals()$$, 'not_allowed');
+select test.expect_error(format($$select public.owner_coins_of(%L)$$, :'p_alice'), 'not_allowed');
 select test.expect_error(format($$insert into public.coin_balances values (%L, 999)$$, :'p_alice'), 'permission denied');
 select test.expect_error(format($$insert into public.coin_ledger (profile_id, amount, kind) values (%L, 999, 'given')$$, :'p_alice'), 'permission denied');
 select test.expect_error(format($$select porch_private.coin_move(%L, 9, 'given', null, '', null)$$, :'p_alice'), 'permission denied');
@@ -35,6 +36,11 @@ select test.ok((select count(*) from public.coin_balances) = 1, 'only her own ba
 select set_config('request.jwt.claim.sub', :'owner', false);
 select test.expect_error(format($$select public.owner_give_coins(%L, -31, '', gen_random_uuid())$$, :'p_bob'), 'not_enough_coins');
 select test.ok((public.owner_coin_totals()->>'coins')::int = 100, 'sending makes no new coins');
+select test.ok(public.owner_coins_of(:'p_bob') = 30 and public.owner_coins_of(:'p_carol') = 0, 'the owner sees how many someone has');
+select public.me() as p_owner \gset
+select public.owner_give_coins(:'p_owner', 50, '', gen_random_uuid());
+select public.owner_give_coins(:'p_owner', -50, '', gen_random_uuid());
+select test.ok(public.owner_coins_of(:'p_owner') = 0, 'the owner can add coins to themselves and take them away');
 reset role;
 select test.ok((select balance from public.coin_balances where profile_id = :'p_bob') = 30, 'bob got them');
 select test.ok(not exists (select 1 from public.coin_balances b where balance <> (select coalesce(sum(amount), 0) from public.coin_ledger l where l.profile_id = b.profile_id)), 'every balance equals its history');

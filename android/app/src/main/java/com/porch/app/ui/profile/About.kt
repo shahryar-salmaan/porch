@@ -1,5 +1,6 @@
 package com.porch.app.ui.profile
 
+import com.porch.app.ui.components.LastSeen
 import com.porch.app.ui.components.PorchIcons
 import android.content.Intent
 import android.net.Uri
@@ -265,11 +266,38 @@ class AboutForm(val profileId: String) {
     /** The part being edited (its sheet is open), or null. */
     var editing by mutableStateOf<AboutPart?>(null)
 
+    /** It couldn't be loaded. Not the same as an empty About: nothing may be edited or saved then. */
+    var failed by mutableStateOf(false)
+
     private var saved: ProfileDetails? = null
 
+    // The same places the About box on your profile keeps what it showed, so this opens complete and checks quietly.
+    private val seen = "${com.porch.app.data.AppState.me?.id}/about/$profileId"
+    private val seenPartner = "${com.porch.app.data.AppState.me?.id}/partner/$profileId"
+
+    init {
+        (LastSeen.get(seen) as? ProfileDetails)?.let { d ->
+            exists = true
+            partnerName = (LastSeen.get(seenPartner) as? com.porch.app.data.Profile)?.takeIf { it.id == d.partner }?.displayName
+            fill(d)
+            loaded = true
+        }
+    }
+
     suspend fun load() {
-        val d = runCatching { Repo.profileDetails(profileId) }.getOrNull()
+        failed = false
+        val d = com.porch.app.data.attempt { Repo.profileDetails(profileId) }.getOrElse { failed = !loaded; return }
+        LastSeen.put(seen, d)
         exists = d != null
+        if (!changed) fill(d)   // already editing: what they typed stays
+        loaded = true
+        val partner = d?.partner?.let { runCatching { Repo.profileById(it) }.getOrNull() }
+        partnerName = partner?.displayName
+        LastSeen.put(seenPartner, partner)
+        request = runCatching { Repo.myRelationshipRequest(profileId) }.getOrNull()
+    }
+
+    private fun fill(d: ProfileDetails?) {
         visibility = d?.visibility ?: "friends"
         fieldVisibility.clear(); fieldVisibility.putAll(d?.fieldVisibility.orEmpty())
         status = d?.relationshipStatus
@@ -283,10 +311,7 @@ class AboutForm(val profileId: String) {
         links.clear(); links.addAll(d?.links.orEmpty())
         birthday = d?.birthday?.let { runCatching { LocalDate.parse(it.take(10)) }.getOrNull() }
         showBirthYear = d?.showBirthYear ?: false
-        partnerName = d?.partner?.let { runCatching { Repo.profileById(it)?.displayName }.getOrNull() }
-        request = runCatching { Repo.myRelationshipRequest(profileId) }.getOrNull()
         saved = current()
-        loaded = true
     }
 
     /** What would be saved now. */
@@ -314,6 +339,8 @@ class AboutForm(val profileId: String) {
         val p = pick
         if (p != null && status != null && status !in SOLO) Repo.askPartner(profileId, p.id)
         pick = null
+        exists = true; saved = current()
+        LastSeen.put(seen, null)
         load()
     }
 
@@ -375,6 +402,10 @@ fun profileSteps(hasAvatar: Boolean, hasCover: Boolean, bio: String, f: AboutFor
 /** Your About details as rows; each opens from the bottom. Saved by Edit profile's Save button. */
 @Composable
 fun AboutEditor(form: AboutForm) {
+    if (form.failed) {
+        val scope = androidx.compose.runtime.rememberCoroutineScope()
+        SettingsCard("About you") { ItemRow("Couldn't load your About", "Tap to try again", PorchIcons.Refresh, onClick = { scope.launch { form.load() } }) }
+    }
     if (!form.loaded) return
     SettingsCard("About you", footer = "Things you leave empty aren't shown. The small icon says who can see each one.") {
         AboutPart.entries.forEach { part ->
