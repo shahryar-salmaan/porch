@@ -267,7 +267,14 @@ object Repo {
 
     // ------------------------------------------------------------ posts
 
-    private suspend fun feedRpc(params: JsonObject): List<FeedPost> {
+    /** Remembers who was just shown, so their profile opens with its name and picture at once. */
+    private fun know(people: List<MiniProfile>) = KnownPeople.add(AppState.me?.id, people)
+
+    private suspend fun feedRpc(params: JsonObject): List<FeedPost> = loadFeed(params).also { posts ->
+        know(posts.map { MiniProfile(it.authorId, it.authorUsername, it.authorName, it.authorAvatar, it.authorVerified, it.authorIsBot) })
+    }
+
+    private suspend fun loadFeed(params: JsonObject): List<FeedPost> {
         try {
             return rpcList("feed_posts_with_photos", params)
         } catch (e: PostgrestRestException) {
@@ -409,6 +416,45 @@ object Repo {
             if (before != null) put("p_before", before)
         })
 
+    // Update 096: the same rules (owner, reason, code, logged) for media, reactions and removing.
+    suspend fun investigateMedia(chat: String, reason: String, before: Long? = null): List<InvestigatedMedia> =
+        rpcList("owner_investigate_media", buildJsonObject {
+            put("p_chat", chat); put("p_reason", reason)
+            if (before != null) put("p_before", before)
+        })
+
+    suspend fun investigateReactions(chat: String, reason: String): List<InvestigatedReaction> =
+        rpcList("owner_investigate_reactions", buildJsonObject { put("p_chat", chat); put("p_reason", reason) })
+
+    suspend fun removedMessages(profile: String, reason: String): List<RemovedMessage> =
+        rpcList("owner_removed_messages", buildJsonObject { put("p_profile", profile); put("p_reason", reason) })
+
+    suspend fun ownerRemoveMessage(id: Long, reason: String) {
+        db.rpc("owner_remove_message", buildJsonObject { put("p_message", id); put("p_reason", reason) })
+    }
+
+    suspend fun ownerRemoveReaction(message: Long, profile: String, reason: String) {
+        db.rpc("owner_remove_reaction", buildJsonObject { put("p_message", message); put("p_profile", profile); put("p_reason", reason) })
+    }
+
+    // Porch coins (097). [request] is made once per send, so trying again can't send twice.
+    suspend fun myCoins(): Coins = db.rpc("my_coins").decodeAs<Coins>()
+
+    suspend fun sendCoins(to: String, amount: Long, note: String, request: String) {
+        db.rpc("send_coins", buildJsonObject { put("p_to", to); put("p_amount", amount); put("p_note", note); put("p_request", request) })
+    }
+
+    suspend fun giveCoins(to: String, amount: Long, note: String, request: String) {
+        db.rpc("owner_give_coins", buildJsonObject { put("p_to", to); put("p_amount", amount); put("p_note", note); put("p_request", request) })
+    }
+
+    /** Owner: how many coins exist, and how many profiles have some. */
+    suspend fun coinTotals(): Pair<Long, Long> = db.rpc("owner_coin_totals").decodeAs<JsonObject>().let {
+        (it["coins"]?.jsonPrimitive?.longOrNull ?: 0) to (it["holders"]?.jsonPrimitive?.longOrNull ?: 0)
+    }
+
+    suspend fun topChatters(days: Int): List<TopChatter> = rpcList("owner_top_chatters", buildJsonObject { put("p_days", days) })
+
     /** Two-step check for the owner tools: the id of a verified authenticator, or null if none is set up. */
     suspend fun verifiedTotpFactor(): String? =
         sb.auth.mfa.retrieveFactorsForCurrentUser().firstOrNull { it.factorType == "totp" && it.isVerified }?.id
@@ -452,10 +498,13 @@ object Repo {
     suspend fun sendBroadcast(title: String, body: String, link: String): String =
         rpcText("send_broadcast", buildJsonObject { put("p_title", title); put("p_body", body); put("p_link", link) })
 
-    /** The newest lines of the audit log (owner and admins), with usernames. */
-    suspend fun auditLog(): Pair<List<AuditRow>, Map<String, String>> {
+    const val AUDIT_PAGE = 200
+
+    /** The audit log (owner and admins), newest first, with usernames. [before]: the page older than that line. */
+    suspend fun auditLog(before: Long? = null): Pair<List<AuditRow>, Map<String, String>> {
         val rows = db.from("audit_log").select(Columns.raw("id, created_at, actor_profile, actor_role, action, target_profile, details, result")) {
-            order("created_at", Order.DESCENDING); limit(200)
+            if (before != null) filter { lt("id", before) }
+            order("id", Order.DESCENDING); limit(AUDIT_PAGE.toLong())
         }.decodeList<AuditRow>()
         val ids = rows.flatMap { listOfNotNull(it.actorProfile, it.targetProfile) }.distinct()
         val names = if (ids.isEmpty()) emptyMap() else db.from("profiles").select(Columns.raw("id, username")) { filter { isIn("id", ids) } }
@@ -761,7 +810,9 @@ object Repo {
     private fun commentColumns(edited: Boolean, replies: Boolean = true) =
         Columns.raw("id, post_id, author_id, body, created_at, ${if (edited) "edited_at, " else ""}${if (replies) "reply_to, " else ""}author:profiles!comments_author_id_fkey($MINI)")
 
-    suspend fun comments(postId: Long): List<Comment> {
+    suspend fun comments(postId: Long): List<Comment> = loadComments(postId).also { rows -> know(rows.mapNotNull { it.author }) }
+
+    private suspend fun loadComments(postId: Long): List<Comment> {
         suspend fun get(edited: Boolean, replies: Boolean) = db.from("comments").select(commentColumns(edited, replies)) {
             filter { eq("post_id", postId) }
             order("created_at", Order.ASCENDING)
@@ -926,6 +977,7 @@ object Repo {
         listOf("my_stickers", "my_stickers", "profile_id", "id", "*"),
         listOf("favourite_stickers", "favourite_stickers", "profile_id", "sticker", "*"),
         listOf("reactions_on_stories", "story_reactions", "profile_id", "story_id", "*"),
+        listOf("coins", "coin_ledger", "profile_id", "id", "*"),
     )
 
     /**
@@ -1129,7 +1181,9 @@ object Repo {
     suspend fun respondFriendRequest(other: String, accept: Boolean): String =
         rpcText("respond_friend_request", buildJsonObject { put("p_other", other); put("p_accept", accept) })
     suspend fun removeFriend(other: String): String = rpcText("remove_friend", buildJsonObject { put("p_other", other) })
-    suspend fun friendLists(): List<FriendRow> = rpcList("friend_lists")
+    suspend fun friendLists(): List<FriendRow> = rpcList<FriendRow>("friend_lists").also { rows ->
+        know(rows.map { MiniProfile(it.id, it.username, it.displayName, it.avatarUrl, it.verified, it.isBot) })
+    }
 
     /** A post's earlier versions, newest first (only for posts you can see). */
     suspend fun postEdits(postId: Long): List<PostEdit> =
@@ -1186,6 +1240,7 @@ object Repo {
                 .recoverCatching { load("$base, broadcast:broadcasts(title, body, link)") }
                 .getOrElse { load(base) }
         }
+        know(rows.mapNotNull { it.actor })
         // "reacted 😂 to your post": which reaction each person left (your own posts' reactions).
         val likes = rows.filter { it.kind == "like" && it.postId != null && it.actor != null }
         if (likes.isEmpty()) return rows
@@ -1241,7 +1296,9 @@ object Repo {
         db.rpc("answer_chat_request", buildJsonObject { put("p_chat", chatId); put("p_accept", accept) })
     }
 
-    suspend fun myChats(): List<ChatSummary> = rpcList("my_chats")
+    suspend fun myChats(): List<ChatSummary> = rpcList<ChatSummary>("my_chats").also { rows ->
+        know(rows.filter { it.kind != "group" }.map { MiniProfile(it.otherId.orEmpty(), it.otherUsername.orEmpty(), it.otherName.orEmpty(), it.otherAvatar, it.otherVerified, it.otherIsBot == true) })
+    }
 
     suspend fun ignoredChats(): List<ChatSummary> =
         rpcList("chat_inbox", buildJsonObject { put("p_ignored", true) })

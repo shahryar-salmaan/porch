@@ -1,8 +1,10 @@
 package com.porch.app
 
+import com.porch.app.ui.components.PorchDialog
+import com.porch.app.ui.components.DialogConfirm
+import com.porch.app.ui.components.DialogCancel
 import android.content.Context
 import android.content.Intent
-import androidx.compose.material3.AlertDialog
 import androidx.compose.material3.Text
 import androidx.compose.material3.TextButton
 import androidx.compose.runtime.Composable
@@ -50,12 +52,12 @@ fun CrashReportPrompt() {
     val context = LocalContext.current
     var report by remember { mutableStateOf(CrashLog.take(context)) }
     val text = report ?: return
-    AlertDialog(
+    PorchDialog(
         onDismissRequest = { report = null },
         title = { Text("Porch closed unexpectedly") },
         text = { Text("Sorry about that. You can share the technical details with the developer so it can be fixed. They only say where the app failed, not your messages.") },
         confirmButton = {
-            TextButton(onClick = {
+            DialogConfirm(onClick = {
                 report = null
                 val send = Intent(Intent.ACTION_SEND).setType("text/plain")
                     .putExtra(Intent.EXTRA_SUBJECT, "Porch crash report")
@@ -63,6 +65,6 @@ fun CrashReportPrompt() {
                 runCatching { context.startActivity(Intent.createChooser(send, "Share crash details").addFlags(Intent.FLAG_ACTIVITY_NEW_TASK)) }
             }) { Text("Share details") }
         },
-        dismissButton = { TextButton(onClick = { report = null }) { Text("Not now") } },
+        dismissButton = { DialogCancel(onClick = { report = null }) { Text("Not now") } },
     )
 }

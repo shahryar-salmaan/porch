@@ -1,5 +1,6 @@
 package com.porch.app.ui.chats
 
+import androidx.compose.foundation.layout.statusBarsPadding
 import com.porch.app.ui.components.PorchIcons
 import androidx.activity.compose.BackHandler
 import androidx.compose.foundation.background
@@ -95,7 +96,7 @@ fun ChatInfoScreen(
     }
 
     Surface(Modifier.fillMaxSize(), color = MaterialTheme.colorScheme.background) {
-        Column(Modifier.fillMaxSize()) {
+        Column(Modifier.fillMaxSize().statusBarsPadding()) {
             Row(Modifier.fillMaxWidth().padding(4.dp), verticalAlignment = Alignment.CenterVertically) {
                 IconButton(onClick = onClose) { Icon(PorchIcons.Back, "Back to the chat") }
             }

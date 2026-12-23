@@ -1,5 +1,8 @@
 package com.porch.app.ui.apps
 
+import com.porch.app.ui.components.PorchDialog
+import com.porch.app.ui.components.DialogConfirm
+import com.porch.app.ui.components.DialogCancel
 import com.porch.app.ui.components.PorchIcons
 import androidx.compose.animation.animateColorAsState
 import androidx.compose.foundation.background
@@ -24,7 +27,6 @@ import androidx.compose.foundation.verticalScroll
 import androidx.compose.foundation.lazy.items
 import androidx.compose.foundation.shape.CircleShape
 import androidx.compose.foundation.shape.RoundedCornerShape
-import androidx.compose.material3.AlertDialog
 import androidx.compose.material3.Button
 import androidx.compose.material3.FilterChip
 import androidx.compose.material3.Icon
@@ -180,15 +182,15 @@ fun GamesScreen(onBack: () -> Unit, onOpen: (String) -> Unit) {
     picking?.let { kind ->
         PickFriend(kind, onDismiss = { picking = null }, onStarted = { id -> picking = null; onOpen(id) })
     }
-    if (clearing) AlertDialog(
+    if (clearing) PorchDialog(
         onDismissRequest = { clearing = false },
         title = { Text("Clear finished games?") },
         text = { Text("They're removed from your list. Your friends keep theirs.") },
-        confirmButton = { TextButton(onClick = {
+        confirmButton = { DialogConfirm(onClick = {
             clearing = false
             hide(games.orEmpty().filter { it.status != "playing" && me.id !in it.hiddenBy })
         }) { Text("Clear") } },
-        dismissButton = { TextButton(onClick = { clearing = false }) { Text("Cancel") } },
+        dismissButton = { DialogCancel(onClick = { clearing = false }) { Text("Cancel") } },
     )
 }
 
@@ -277,12 +279,10 @@ private fun LudoRow(l: LudoGame, me: String, people: Map<String, com.porch.app.d
 
 @Composable
 private fun PickFriend(kind: String, only: Set<String>? = null, onDismiss: () -> Unit, onStarted: (String) -> Unit) {
-    var friends by remember { mutableStateOf<List<FriendRow>?>(null) }
+    val rows by com.porch.app.ui.components.rememberFriendRows()
+    val friends = remember(rows, only) { rows?.filter { it.relation == "friends" && !it.isBot && (only == null || it.id in only) } }
     var busy by remember { mutableStateOf(false) }
     val scope = rememberCoroutineScope()
-    LaunchedEffect(Unit) {
-        friends = runCatching { Repo.friendLists().filter { it.relation == "friends" && !it.isBot && (only == null || it.id in only) } }.getOrElse { AppState.toast(Errors.message(it)); emptyList() }
-    }
     var query by remember { mutableStateOf("") }
     val multi = kind == "ludo"
     var chosen by remember { mutableStateOf(listOf<String>()) }
@@ -323,7 +323,7 @@ private fun PickFriend(kind: String, only: Set<String>? = null, onDismiss: () ->
                         Text(f.displayName, fontWeight = FontWeight.Medium)
                         if (f.username.isNotBlank()) Text("@${f.username}", style = MaterialTheme.typography.bodySmall, color = MaterialTheme.colorScheme.onSurfaceVariant)
                     }
-                    if (multi) androidx.compose.material3.Checkbox(f.id in chosen, onCheckedChange = null)
+                    if (multi) com.porch.app.ui.components.PickMark(f.id in chosen)
                 }
             }
         }
@@ -533,15 +533,15 @@ fun GameScreen(id: String, onBack: () -> Unit, onOpenProfile: (String) -> Unit, 
             }
         }
     }
-    if (resigning) AlertDialog(
+    if (resigning) PorchDialog(
         onDismissRequest = { resigning = false },
         title = { Text(if (g?.moves == 0) "Cancel this game?" else "Give up?") },
         text = { Text(if (g?.moves == 0) "Nobody has moved yet, so nobody wins or loses." else "${other?.displayName ?: "Your friend"} wins this game.") },
-        confirmButton = { TextButton(onClick = {
+        confirmButton = { DialogConfirm(onClick = {
             resigning = false
             scope.launch { runCatching { Repo.resignGame(id) }.onSuccess { runCatching { channel?.broadcast("moved", JsonObject(emptyMap())) }; load() }.onFailure { AppState.toast(Errors.message(it)) } }
         }) { Text(if (g?.moves == 0) "Cancel game" else "Give up") } },
-        dismissButton = { TextButton(onClick = { resigning = false }) { Text("Keep playing") } },
+        dismissButton = { DialogCancel(onClick = { resigning = false }) { Text("Keep playing") } },
     )
 }
 

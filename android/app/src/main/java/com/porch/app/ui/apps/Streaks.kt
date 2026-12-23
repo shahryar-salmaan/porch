@@ -1,5 +1,8 @@
 package com.porch.app.ui.apps
 
+import com.porch.app.ui.components.PorchDialog
+import com.porch.app.ui.components.DialogConfirm
+import com.porch.app.ui.components.DialogCancel
 import com.porch.app.ui.components.PorchIcons
 import androidx.compose.animation.core.FastOutSlowInEasing
 import androidx.compose.animation.core.animateFloatAsState
@@ -33,7 +36,6 @@ import androidx.compose.foundation.shape.CircleShape
 import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.foundation.text.KeyboardOptions
 import androidx.compose.foundation.verticalScroll
-import androidx.compose.material3.AlertDialog
 import androidx.compose.material3.Button
 import androidx.compose.material3.ButtonDefaults
 import androidx.compose.material3.DropdownMenu
@@ -421,21 +423,21 @@ private fun StreakDetail(s: MiniStreak, logs: List<StreakLog>, now: Instant, onB
     if (checkingIn) CheckInSheet(s, onDismiss = { checkingIn = false })
     if (relapsing) RelapseSheet(s, onDismiss = { relapsing = false }) { before -> relapsing = false; afterRelapse = StreakMath.afterRelapse(before) }
     afterRelapse?.let { text ->
-        AlertDialog(
+        PorchDialog(
             onDismissRequest = { afterRelapse = null },
             icon = { Text("🌱", fontSize = 32.sp) },
             title = { Text("A new try has started") },
             text = { Text(text + "\n\nWhat led to it? Noticing that is how the next try gets longer.") },
-            confirmButton = { TextButton(onClick = { afterRelapse = null }) { Text("Keep going") } },
+            confirmButton = { DialogConfirm(onClick = { afterRelapse = null }) { Text("Keep going") } },
         )
     }
     removing?.let { l ->
-        AlertDialog(
+        PorchDialog(
             onDismissRequest = { removing = null },
             title = { Text(if (l.kind == "relapse") "Remove this relapse?" else "Remove this check-in?") },
             text = { Text(if (l.kind == "relapse") "Your clean time will be counted as if it hadn't happened." else "It will be removed from your journal.") },
-            confirmButton = { TextButton(onClick = { MiniApps.streakLogs.put(l.copy(deleted = true)); removing = null }) { Text("Remove") } },
-            dismissButton = { TextButton(onClick = { removing = null }) { Text("Cancel") } },
+            confirmButton = { DialogConfirm(danger = true, onClick = { MiniApps.streakLogs.put(l.copy(deleted = true)); removing = null }) { Text("Remove") } },
+            dismissButton = { DialogCancel(onClick = { removing = null }) { Text("Cancel") } },
         )
     }
 }
@@ -679,15 +681,15 @@ private fun EditStreakSheet(start: MiniStreak, isNew: Boolean, onDismiss: () -> 
             s = s.copy(reminderTime = t?.toString()); picking = null
         }
     }
-    if (deleting) AlertDialog(
+    if (deleting) PorchDialog(
         onDismissRequest = { deleting = false },
         title = { Text("Delete this streak?") },
         text = { Text("Its whole history goes too. If you only want it out of the way, Archive keeps the history.") },
-        confirmButton = { TextButton(onClick = {
+        confirmButton = { DialogConfirm(danger = true, onClick = {
             MiniApps.streakLogs.rows.value.filter { it.streakId == start.id }.forEach { MiniApps.streakLogs.put(it.copy(deleted = true)) }
             MiniApps.streaks.put(start.copy(deleted = true)); deleting = false; onDeleted()
-        }) { Text("Delete", color = MaterialTheme.colorScheme.error) } },
-        dismissButton = { TextButton(onClick = { deleting = false }) { Text("Cancel") } },
+        }) { Text("Delete") } },
+        dismissButton = { DialogCancel(onClick = { deleting = false }) { Text("Cancel") } },
     )
 }
 

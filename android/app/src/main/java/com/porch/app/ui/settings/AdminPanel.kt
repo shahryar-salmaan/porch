@@ -1,5 +1,8 @@
 package com.porch.app.ui.settings
 
+import com.porch.app.ui.components.PorchDialog
+import com.porch.app.ui.components.DialogConfirm
+import com.porch.app.ui.components.DialogCancel
 import com.porch.app.ui.components.PorchIcons
 import androidx.compose.foundation.Canvas
 import androidx.compose.foundation.background
@@ -20,7 +23,6 @@ import androidx.compose.ui.text.style.TextOverflow
 import com.porch.app.data.AdminDay
 import com.porch.app.data.AdminItem
 import com.porch.app.data.AdminUser
-import com.porch.app.data.AuditRow
 import com.porch.app.ui.components.Avatar
 import com.porch.app.ui.components.timeAgo
 import kotlinx.coroutines.delay
@@ -36,7 +38,6 @@ import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.width
 import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.foundation.text.KeyboardOptions
-import androidx.compose.material3.AlertDialog
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.OutlinedTextField
 import androidx.compose.material3.Switch
@@ -130,6 +131,7 @@ fun AdminDashboard(onOpenTab: (String) -> Unit, onOpenProfile: (String) -> Unit 
             Bars("People active", usage.map { it.active.toDouble() }, Modifier.weight(1f), total = false)
             Bars("Minutes each", usage.map { it.avgMinutes }, Modifier.weight(1f), total = false)
         }
+        if (me?.staffRole == "owner") TopChatters(onOpenProfile)
         if (newest.isNotEmpty()) {
             Text("Newest people", style = MaterialTheme.typography.titleSmall, fontWeight = FontWeight.Bold, modifier = Modifier.padding(top = Space.sm))
             newest.forEach { u -> PersonRow(u, onOpenProfile) }
@@ -156,6 +158,52 @@ private fun Stat(label: String, value: Int, modifier: Modifier, urgent: Boolean 
             color = if (urgent) MaterialTheme.colorScheme.onErrorContainer else MaterialTheme.colorScheme.onSurface)
         Text(label, style = MaterialTheme.typography.labelMedium,
             color = if (urgent) MaterialTheme.colorScheme.onErrorContainer else MaterialTheme.colorScheme.onSurfaceVariant)
+    }
+}
+
+/** Owner only: who sends the most messages. Just numbers; who someone writes to is in an investigation, with a reason. */
+@Composable
+private fun TopChatters(onOpenProfile: (String) -> Unit) {
+    var days by androidx.compose.runtime.saveable.rememberSaveable { mutableStateOf(7) }
+    var rows by com.porch.app.ui.components.rememberLast<List<com.porch.app.data.TopChatter>?>("top-chatters/$days", null)
+    var error by remember(days) { mutableStateOf<String?>(null) }
+    LaunchedEffect(days) { com.porch.app.data.attempt { Repo.topChatters(days) }.onSuccess { rows = it }.onFailure { error = Errors.message(it) } }
+    TopChattersBody(days, { days = it }, rows, error, onOpenProfile)
+}
+
+@Composable
+internal fun TopChattersBody(days: Int, onDays: (Int) -> Unit, rows: List<com.porch.app.data.TopChatter>?, error: String?, onOpenProfile: (String) -> Unit) {
+    Row(Modifier.fillMaxWidth().padding(top = Space.sm), verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(Space.sm)) {
+        Text("Top chatters", style = MaterialTheme.typography.titleSmall, fontWeight = FontWeight.Bold, modifier = Modifier.weight(1f))
+        listOf(1 to "Today", 7 to "Week", 30 to "Month").forEach { (d, name) ->
+            val on = d == days
+            Text(name, style = MaterialTheme.typography.labelMedium, color = if (on) MaterialTheme.colorScheme.surface else MaterialTheme.colorScheme.onSurfaceVariant,
+                modifier = Modifier.clip(RoundedCornerShape(50)).background(if (on) MaterialTheme.colorScheme.onSurface else MaterialTheme.colorScheme.surfaceContainerHigh)
+                    .clickable { onDays(d) }.padding(horizontal = 12.dp, vertical = 7.dp))
+        }
+    }
+    when {
+        rows == null -> Text(error ?: "Loading…", color = MaterialTheme.colorScheme.onSurfaceVariant)
+        rows.isEmpty() -> Text("No messages in this time.", color = MaterialTheme.colorScheme.onSurfaceVariant)
+        else -> Column(Modifier.fillMaxWidth().clip(RoundedCornerShape(18.dp)).background(MaterialTheme.colorScheme.surfaceContainer).padding(vertical = 6.dp)) {
+            val most = rows.first().sent.coerceAtLeast(1)
+            rows.take(10).forEachIndexed { i, r ->
+                Row(Modifier.fillMaxWidth().clickable { onOpenProfile(r.username) }.padding(horizontal = Space.md, vertical = 8.dp), verticalAlignment = Alignment.CenterVertically) {
+                    Text("${i + 1}", style = MaterialTheme.typography.labelLarge, color = MaterialTheme.colorScheme.onSurfaceVariant, modifier = Modifier.width(24.dp))
+                    Avatar(r.avatarUrl, r.displayName, 38.dp)
+                    Spacer(Modifier.width(Space.md))
+                    Column(Modifier.weight(1f)) {
+                        com.porch.app.ui.components.NameLine(r.displayName, r.verified, style = MaterialTheme.typography.bodyLarge)
+                        Box(Modifier.padding(top = 5.dp).fillMaxWidth((r.sent.toFloat() / most).coerceIn(0.03f, 1f)).height(4.dp).clip(RoundedCornerShape(50)).background(MaterialTheme.colorScheme.onSurface))
+                    }
+                    Spacer(Modifier.width(Space.md))
+                    Column(horizontalAlignment = Alignment.End) {
+                        Text("${r.sent}", fontWeight = FontWeight.Bold)
+                        Text(if (r.chats == 1L) "1 chat" else "${r.chats} chats", style = MaterialTheme.typography.labelSmall, color = MaterialTheme.colorScheme.onSurfaceVariant)
+                    }
+                }
+            }
+        }
     }
 }
 
@@ -201,12 +249,12 @@ fun RulesPanel(canChange: Boolean) {
         var text by remember(r.key) { mutableStateOf(r.value.toString()) }
         val v = text.toIntOrNull()
         val ok = v != null && v in r.min..r.max
-        AlertDialog(
+        PorchDialog(
             onDismissRequest = { editing = null },
             title = { Text(r.label) },
             text = {
                 Column {
-                    OutlinedTextField(text, { text = it.filter(Char::isDigit).take(5) }, singleLine = true,
+                    OutlinedTextField(text, { text = it.filter(Char::isDigit).take(5) }, singleLine = true, modifier = Modifier.fillMaxWidth(),
                         keyboardOptions = KeyboardOptions(keyboardType = KeyboardType.Number),
                         supportingText = { Text("Between ${r.min} and ${r.max}. Default ${r.def}.") }, isError = !ok)
                     Spacer(Modifier.height(4.dp))
@@ -214,12 +262,12 @@ fun RulesPanel(canChange: Boolean) {
                 }
             },
             confirmButton = {
-                TextButton(enabled = ok, onClick = {
+                DialogConfirm(enabled = ok, onClick = {
                     editing = null
                     scope.launch { runCatching { Repo.setRule(r.key, v!!) }.onSuccess { reload++; AppState.toast("Saved") }.onFailure { AppState.toast(Errors.message(it)) } }
                 }) { Text("Save") }
             },
-            dismissButton = { TextButton(onClick = { editing = null }) { Text("Cancel") } },
+            dismissButton = { DialogCancel(onClick = { editing = null }) { Text("Cancel") } },
         )
     }
 }
@@ -278,7 +326,7 @@ private fun PersonRow(u: AdminUser, onOpen: (String) -> Unit) {
 }
 
 @Composable
-private fun SearchBox(value: String, onChange: (String) -> Unit, hint: String) {
+internal fun SearchBox(value: String, onChange: (String) -> Unit, hint: String) {
     OutlinedTextField(value, onChange, Modifier.fillMaxWidth().padding(horizontal = Space.lg), singleLine = true,
         leadingIcon = { Icon(PorchIcons.Search, null) }, placeholder = { Text(hint) }, shape = RoundedCornerShape(50))
 }
@@ -326,12 +374,12 @@ fun AdminPeople(onOpenProfile: (String) -> Unit) {
 @Composable
 private fun ReasonDialog(title: String, onDone: (String?) -> Unit) {
     var reason by remember { mutableStateOf("") }
-    AlertDialog(
+    PorchDialog(
         onDismissRequest = { onDone(null) },
         title = { Text(title) },
         text = { OutlinedTextField(reason, { reason = it.take(300) }, label = { Text("Reason (they will see it)") }, modifier = Modifier.fillMaxWidth()) },
-        confirmButton = { TextButton(onClick = { onDone(reason.trim()) }) { Text("Remove", color = MaterialTheme.colorScheme.error) } },
-        dismissButton = { TextButton(onClick = { onDone(null) }) { Text("Cancel") } },
+        confirmButton = { DialogConfirm(danger = true, onClick = { onDone(reason.trim()) }) { Text("Remove") } },
+        dismissButton = { DialogCancel(onClick = { onDone(null) }) { Text("Cancel") } },
     )
 }
 
@@ -407,11 +455,11 @@ fun AdminAnnounce() {
             OutlinedTextField(body, { body = it.take(500) }, Modifier.fillMaxWidth(), label = { Text("Message") }, minLines = 3)
             OutlinedTextField(link, { link = it.trim() }, Modifier.fillMaxWidth(), label = { Text("Link (optional)") }, placeholder = { Text("https://") }, singleLine = true)
             Button(onClick = { confirm = true }, enabled = !busy && title.isNotBlank() && body.isNotBlank()) { Text("Send to everyone") }
-            if (confirm) AlertDialog(
+            if (confirm) PorchDialog(
                 onDismissRequest = { confirm = false },
                 title = { Text("Send to everyone?") },
                 text = { Text("\"$title\" will go to every account's notifications and phone. This can't be taken back.") },
-                confirmButton = { TextButton(onClick = {
+                confirmButton = { DialogConfirm(onClick = {
                     confirm = false; busy = true
                     scope.launch {
                         runCatching { Repo.sendBroadcast(title.trim(), body.trim(), link) }
@@ -420,7 +468,7 @@ fun AdminAnnounce() {
                         busy = false
                     }
                 }) { Text("Send") } },
-                dismissButton = { TextButton(onClick = { confirm = false }) { Text("Cancel") } },
+                dismissButton = { DialogCancel(onClick = { confirm = false }) { Text("Cancel") } },
             )
         }
         if (me.can("platform.config")) {
@@ -449,43 +497,6 @@ fun AdminAnnounce() {
                 if (live) OutlinedButton(onClick = {
                     scope.launch { runCatching { Repo.setBanner("", "", "info") }.onSuccess { live = false; body = ""; link = ""; AppState.toast("Banner taken down") }.onFailure { AppState.toast(Errors.message(it)) } }
                 }) { Text("Take down") }
-            }
-        }
-    }
-}
-
-/** Admin → Audit log: who did what, newest first. */
-@Composable
-fun AdminAudit(onOpenProfile: (String) -> Unit) {
-    var data by remember { mutableStateOf<Pair<List<AuditRow>, Map<String, String>>?>(null) }
-    var q by androidx.compose.runtime.saveable.rememberSaveable { mutableStateOf("") }
-    LaunchedEffect(Unit) { runCatching { Repo.auditLog() }.onSuccess { data = it }.onFailure { data = emptyList<AuditRow>() to emptyMap(); AppState.toast(Errors.message(it)) } }
-    Column(Modifier.padding(vertical = Space.sm)) {
-        SearchBox(q, { q = it }, "Search the log")
-        Column(Modifier.padding(horizontal = Space.lg, vertical = Space.sm)) {
-            val (rows, names) = data ?: run { Text("Loading…", color = MaterialTheme.colorScheme.onSurfaceVariant); return@Column }
-            fun who(id: String?) = id?.let { names[it]?.let { n -> "@$n" } ?: "deleted profile" }
-            val s = q.trim().lowercase()
-            val shown = if (s.isEmpty()) rows else rows.filter { "${it.action} ${who(it.actorProfile)} ${who(it.targetProfile)} ${it.details}".lowercase().contains(s) }
-            if (shown.isEmpty()) Text("Nothing in the log.", color = MaterialTheme.colorScheme.onSurfaceVariant)
-            shown.forEach { r ->
-                Row(Modifier.fillMaxWidth().padding(vertical = 6.dp), verticalAlignment = Alignment.Top) {
-                    Box(Modifier.padding(top = 6.dp).size(8.dp).clip(RoundedCornerShape(50))
-                        .background(if (r.result == "ok") MaterialTheme.colorScheme.primary else MaterialTheme.colorScheme.error))
-                    Spacer(Modifier.width(Space.sm))
-                    Column(Modifier.weight(1f)) {
-                        Text(buildString {
-                            append(who(r.actorProfile) ?: "System")
-                            r.actorRole?.let { append(" ($it)") }
-                            append("  ").append(r.action)
-                            who(r.targetProfile)?.let { append(" → ").append(it) }
-                        }, style = MaterialTheme.typography.bodyMedium,
-                            modifier = Modifier.clickable(enabled = r.targetProfile?.let { names[it] } != null) { r.targetProfile?.let { names[it] }?.let(onOpenProfile) })
-                        val details = r.details?.entries?.joinToString(" · ") { (k, v) -> "$k: ${v.toString().trim('"')}" }
-                        if (!details.isNullOrBlank()) Text(details, style = MaterialTheme.typography.bodySmall, color = MaterialTheme.colorScheme.onSurfaceVariant, maxLines = 3)
-                    }
-                    Text(timeAgo(r.createdAt), style = MaterialTheme.typography.labelSmall, color = MaterialTheme.colorScheme.onSurfaceVariant)
-                }
             }
         }
     }

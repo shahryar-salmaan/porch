@@ -89,6 +89,7 @@ object Errors {
         // Codes and messages raised by Porch's own database functions
         return when {
             code == "23505" -> "That's already done."
+            code == "PGRST202" -> "This needs the latest Porch update on the server. Please try again later."
             raw.contains("latest database update") -> "This needs the latest Porch update on the server. Please try again later."
             raw.contains("comment_reactions") -> "Reacting to comments needs the latest Porch update on the server."
             raw.contains("set_group_photo") ->
@@ -102,6 +103,9 @@ object Errors {
             raw.contains("cannot ban this account") || raw.contains("cannot suspend this account") -> "You can't ban or suspend this account."
             raw.contains("already banned") -> "This person is already banned for good."
             raw.contains("cannot_review_own") -> "Someone else on the team has to review your own request."
+            raw.contains("not_enough_coins") -> "There aren't enough coins for that."
+            raw.contains("coins_friends_only") -> "You can send coins only to your friends."
+            raw.contains("bad_amount") -> "Type how many coins, from 1 up."
             raw.contains("rate_limited") -> "You're doing that too fast. Please wait a little and try again."
             raw.contains("banned") -> "Your account is restricted, so you can't do this right now."
             raw.contains("not_allowed") || raw.contains("row-level security") || code == "42501" ->

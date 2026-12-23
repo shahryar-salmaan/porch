@@ -1,0 +1,64 @@
+package com.porch.app
+
+import androidx.compose.foundation.background
+import androidx.compose.foundation.layout.Box
+import androidx.compose.foundation.layout.Column
+import androidx.compose.foundation.layout.fillMaxWidth
+import androidx.compose.foundation.layout.padding
+import androidx.compose.foundation.layout.width
+import androidx.compose.material3.MaterialTheme
+import androidx.compose.material3.Text
+import androidx.compose.material3.OutlinedTextField
+import androidx.compose.runtime.Composable
+import androidx.compose.ui.Modifier
+import androidx.compose.ui.graphics.Color
+import androidx.compose.ui.unit.dp
+import com.porch.app.ui.components.DialogCancel
+import com.porch.app.ui.components.DialogCard
+import com.porch.app.ui.components.DialogConfirm
+import com.porch.app.ui.components.SheetBody
+import com.porch.app.ui.chats.MuteChoices
+import org.junit.Assert.assertEquals
+import org.junit.Test
+import org.junit.runner.RunWith
+import org.robolectric.RobolectricTestRunner
+import org.robolectric.annotation.Config
+import org.robolectric.annotation.GraphicsMode
+
+@RunWith(RobolectricTestRunner::class)
+@GraphicsMode(GraphicsMode.Mode.NATIVE)
+@Config(sdk = [35], qualifiers = "w411dp-h1200dp-xxhdpi")
+class DialogShots {
+    @Composable private fun Dim(content: @Composable () -> Unit) = Box(Modifier.width(411.dp).background(Color(0xFF5A5A5A)).padding(28.dp)) { content() }
+    @Composable private fun Sheet(content: @Composable () -> Unit) = Box(Modifier.width(411.dp).background(MaterialTheme.colorScheme.surfaceContainerLow).padding(top = 20.dp)) { content() }
+
+    @Test fun dialogs() { listOf(false, true).forEach { dark -> shot("dialogs", dark) {
+        Dim { Column(verticalArrangement = androidx.compose.foundation.layout.Arrangement.spacedBy(20.dp)) {
+            DialogCard({ DialogConfirm({}, danger = true) { Text("Delete") } }, { DialogCancel({}) { Text("Cancel") } }, title = { Text("Delete conversation?") },
+                text = { Text("It's cleared for you only. The others still have it.") })
+            DialogCard({ DialogConfirm({}) { Text("Save") } }, { DialogCancel({}) { Text("Cancel") } }, title = { Text("Nickname for Nadia") },
+                text = { OutlinedTextField("Nadu", {}, Modifier.fillMaxWidth()) })
+            DialogCard({ DialogConfirm({}, enabled = false) { Text("Agree and ask to join this group") } }, { DialogCancel({}) { Text("Not now, thank you") } }, title = { Text("Long words") },
+                text = { Text("Buttons go under each other.") })
+            DialogCard({ DialogCancel({}) { Text("Close") } }, title = { Text("One button") }, text = { Text("Nothing to decide here.") })
+        } }
+    } } }
+
+    @Test fun sheets() { listOf(false, true).forEach { dark -> shot("choice-sheets", dark) {
+        Column(verticalArrangement = androidx.compose.foundation.layout.Arrangement.spacedBy(12.dp)) {
+            Sheet { SheetBody("Switch profile", null) {
+                com.porch.app.ui.profile.ProfileChoices(listOf(Fake.me, Fake.me.copy(id = "2", username = "nadia", displayName = "Nadia Rahman"), Fake.me.copy(id = "3", username = "porch", displayName = "Porch", isPage = true)), "me", {}, {}, {})
+            } }
+            Sheet { SheetBody("Mute notifications", "Messages still arrive. Your phone just stays quiet about this chat.") {
+                MuteChoices(java.time.LocalDateTime.of(2026, 12, 23, 20, 18)) {}
+            } }
+        }
+    } } }
+
+    @Test fun muteEndsReadsWell() {
+        val now = java.time.LocalDateTime.of(2026, 12, 23, 20, 18)
+        assertEquals("Until 9:18 PM", com.porch.app.ui.chats.muteEnds(now, 1))
+        assertEquals("Until tomorrow, 4:18 AM", com.porch.app.ui.chats.muteEnds(now, 8))
+        assertEquals("Until Wednesday, 30 December", com.porch.app.ui.chats.muteEnds(now, 168))
+    }
+}

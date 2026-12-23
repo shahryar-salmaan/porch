@@ -1,5 +1,11 @@
 package com.porch.app.ui.home
 
+import com.porch.app.ui.components.PorchSheet
+import androidx.compose.ui.semantics.selected
+import androidx.compose.ui.semantics.semantics
+import com.porch.app.ui.components.PorchDialog
+import com.porch.app.ui.components.DialogConfirm
+import com.porch.app.ui.components.DialogCancel
 import com.porch.app.ui.components.PorchIcons
 import kotlinx.coroutines.async
 import androidx.compose.foundation.horizontalScroll
@@ -23,7 +29,6 @@ import androidx.compose.ui.input.nestedscroll.nestedScroll
 import androidx.compose.ui.unit.sp
 import androidx.compose.ui.text.withStyle
 import androidx.compose.foundation.layout.size
-import androidx.compose.material3.AlertDialog
 import androidx.compose.material3.Checkbox
 import androidx.compose.material3.LocalContentColor
 import androidx.compose.material3.OutlinedTextField
@@ -131,6 +136,7 @@ import com.porch.app.ui.components.readPhoto
 import com.porch.app.ui.components.timeAgo
 import com.porch.app.ui.theme.Space
 import kotlinx.coroutines.Dispatchers
+import kotlinx.coroutines.async
 import kotlinx.coroutines.launch
 import kotlinx.coroutines.withContext
 
@@ -196,6 +202,7 @@ class PostListModel(
             attempt { Repo.setPin("post", post.id, pin) }
                 .onSuccess {
                     pinned = if (pin) post else null
+                    keepForNextTime()
                     AppState.toast(if (pin) "Pinned to profile" else "Post unpinned")
                 }.onFailure { AppState.toast(Errors.message(it)) }
         }
@@ -231,6 +238,8 @@ class PostListModel(
         if (offlineKey != null && me != null && app != null) {
             com.porch.app.data.OfflineStore.load(app, me, offlineKey, savedPosts)?.let { posts.addAll(it) }
         }
+        // a profile you were just on: its posts are there at once, then checked again
+        if (profileId != null && me != null) com.porch.app.ui.profile.ProfileMemory.posts(me, profileId)?.let { posts.addAll(it.first); pinned = it.second }
         refresh()
         // your comments count at once under the post, in every list it is in
         viewModelScope.launch {
@@ -240,6 +249,11 @@ class PostListModel(
                 pinned?.let { if (it.id == id) pinned = it.counted() }
             }
         }
+    }
+
+    private fun keepForNextTime() {
+        val me = AppState.me?.id ?: return
+        if (profileId != null) com.porch.app.ui.profile.ProfileMemory.putPosts(me, profileId, posts.take(20), pinned)
     }
 
     // Keep the ranking we checked so tapping the pill cannot fetch a different page.
@@ -255,16 +269,18 @@ class PostListModel(
         if (loading) return
         loading = true; refreshing = pull
         viewModelScope.launch {
+            // which post is pinned is asked at the same time, so it doesn't push the others down later
+            val pin = if (profileId == null) null else async { attempt { Repo.pinnedPostId(profileId) } }
             attempt { load(null) }
                 .onSuccess {
-                    showPage(it)
                     if (profileId != null) {
-                        pinned = attempt {
-                            Repo.pinnedPostId(profileId)?.let { id ->
-                                posts.find { p -> p.id == id && p.repostedBy == null } ?: Repo.post(id)
-                            }
-                        }.getOrNull()
+                        val asked = pin?.await()
+                        val id = asked?.getOrNull()
+                        val top = if (id == null) null else it.find { p -> p.id == id && p.repostedBy == null } ?: attempt { Repo.post(id) }.getOrNull()
+                        if (asked?.isSuccess == true) pinned = top
                     }
+                    showPage(it)
+                    keepForNextTime()
                     val me = AppState.me?.id
                     val app = com.porch.app.data.OfflineStore.app
                     if (offlineKey != null && me != null && app != null) viewModelScope.launch(kotlinx.coroutines.Dispatchers.IO) {
@@ -302,8 +318,9 @@ class PostListModel(
     fun replace(id: Long, p: FeedPost?) {
         if (pinned?.id == id) pinned = p?.takeUnless { it.hiddenFromProfile }?.copy(repostedBy = null, repostedAt = null)
         // the same post can be there twice on a profile (posted and reposted)
-        if (p == null) { posts.removeAll { it.id == id }; return }
-        for (i in posts.indices) if (posts[i].id == id) posts[i] = p.copy(repostedBy = posts[i].repostedBy, repostedAt = posts[i].repostedAt)
+        if (p == null) posts.removeAll { it.id == id }
+        else for (i in posts.indices) if (posts[i].id == id) posts[i] = p.copy(repostedBy = posts[i].repostedBy, repostedAt = posts[i].repostedAt)
+        keepForNextTime()
     }
 }
 
@@ -370,7 +387,7 @@ fun PostList(
             item { header() }
             when {
                 model.error != null && model.posts.isEmpty() -> item { ErrorState(model.error!!) { model.refresh() } }
-                !model.loadedOnce -> items(4) { com.porch.app.ui.components.PostSkeleton() }
+                !model.loadedOnce && model.posts.isEmpty() -> items(4) { com.porch.app.ui.components.PostSkeleton() }
                 model.posts.isEmpty() -> item { EmptyState(PorchIcons.Article, emptyTitle, emptyText) }
             }
             val pin = model.pinned
@@ -683,7 +700,7 @@ fun ComposeScreen(communityId: String?, onDone: () -> Unit, quoteOf: Long? = nul
     val pollChoices = pollOpts.map { it.trim() }.filter { it.isNotEmpty() }
     val canPost = !busy && left >= 0 && (text.text.isNotBlank() || photos.isNotEmpty() || quoteOf != null) &&
         (audience != "custom" || people.isNotEmpty()) &&
-        (!pollOn || (text.text.isNotBlank() && pollChoices.distinctBy { it.lowercase() }.size >= 2))
+        (!pollOn || pollNeeds(text.text, pollOpts) == null)
     val fixedPublic = communityId != null || me.active.isPage || (quoteOf != null && !me.active.isPrivate)
 
     fun post() {
@@ -746,32 +763,19 @@ fun ComposeScreen(communityId: String?, onDone: () -> Unit, quoteOf: Long? = nul
         Column(Modifier.padding(pad).consumeWindowInsets(pad).imePadding()) {
         Column(Modifier.weight(1f).verticalScroll(rememberScrollState()).padding(Space.lg)) {
             Row(verticalAlignment = Alignment.CenterVertically) {
-                Avatar(me.active.avatarUrl, me.active.displayName, 40.dp)
+                Avatar(me.active.avatarUrl, me.active.displayName, 48.dp)
                 Spacer(Modifier.width(Space.md))
-                Column {
-                    Text(me.active.displayName, style = MaterialTheme.typography.titleSmall)
-                    if (!fixedPublic) {
-                        Box {
-                            FilterChip(
-                                selected = true, onClick = { audienceMenu = true },
-                                leadingIcon = { Icon(audienceIcon(audience), null, Modifier.size(18.dp)) },
-                                label = {
-                                    Text(if (audience == "custom" && people.isNotEmpty()) "${people.size} friends" else audienceLabel(audience))
-                                },
-                            )
-                            DropdownMenu(expanded = audienceMenu, onDismissRequest = { audienceMenu = false }) {
-                                AUDIENCES.filterNot { me.active.isPrivate && it.first == "public" }.forEach { (key, label) ->
-                                    DropdownMenuItem(
-                                        text = { Text(label) },
-                                        leadingIcon = { Icon(audienceIcon(key), null) },
-                                        onClick = {
-                                            audience = key; audienceMenu = false
-                                            if (key == "custom") picking = "audience"
-                                        },
-                                    )
-                                }
-                            }
-                        }
+                Column(verticalArrangement = Arrangement.spacedBy(4.dp)) {
+                    com.porch.app.ui.components.NameLine(me.active.displayName, me.active.verified, style = MaterialTheme.typography.titleMedium)
+                    if (!fixedPublic) Row(
+                        Modifier.clip(RoundedCornerShape(50)).background(MaterialTheme.colorScheme.surfaceContainerHigh)
+                            .clickable(onClickLabel = "Choose who can see it") { audienceMenu = true }.padding(horizontal = 12.dp, vertical = 7.dp),
+                        verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(6.dp),
+                    ) {
+                        Icon(audienceIcon(audience), null, Modifier.size(15.dp))
+                        Text(if (audience == "custom" && people.isNotEmpty()) (if (people.size == 1) "1 friend" else "${people.size} friends") else audienceLabel(audience),
+                            style = MaterialTheme.typography.labelLarge)
+                        Icon(PorchIcons.Down, null, Modifier.size(15.dp), tint = MaterialTheme.colorScheme.onSurfaceVariant)
                     }
                 }
             }
@@ -781,8 +785,8 @@ fun ComposeScreen(communityId: String?, onDone: () -> Unit, quoteOf: Long? = nul
             LaunchedEffect(Unit) { runCatching { writeFocus.requestFocus() } }
             MentionTextField(
                 text, { text = it },
-                if (quoteOf != null) "Say something about this…" else "What's new? Type @ to mention someone.",
-                minLines = 4, maxLines = 20, maxLength = POST_MAX + 20, plain = true,
+                if (quoteOf != null) "Say something about this…" else if (pollOn) "Ask a question…" else "What's new? Type @ to mention someone.",
+                minLines = if (pollOn) 2 else 4, maxLines = 20, maxLength = POST_MAX + 20, plain = true,
                 fieldModifier = Modifier.focusRequester(writeFocus),
                 // a pasted photo, or a GIF or sticker from the keyboard, becomes the post's photo
                 onImage = { uri ->
@@ -801,33 +805,8 @@ fun ComposeScreen(communityId: String?, onDone: () -> Unit, quoteOf: Long? = nul
                     onClear = { location = ""; showLocation = false })
             }
             androidx.compose.animation.AnimatedVisibility(pollOn) {
-                Column(Modifier.fillMaxWidth().padding(top = Space.sm), verticalArrangement = Arrangement.spacedBy(6.dp)) {
-                    pollOpts.forEachIndexed { i, o ->
-                        Row(verticalAlignment = Alignment.CenterVertically) {
-                            androidx.compose.material3.OutlinedTextField(
-                                o, { v -> pollOpts = pollOpts.toMutableList().also { it[i] = v.take(80) } },
-                                Modifier.weight(1f), placeholder = { Text("Choice ${i + 1}") }, singleLine = true,
-                                shape = androidx.compose.foundation.shape.RoundedCornerShape(12.dp),
-                            )
-                            if (pollOpts.size > 2) IconButton(onClick = { pollOpts = pollOpts.filterIndexed { j, _ -> j != i } }) {
-                                Icon(PorchIcons.Close, "Remove choice")
-                            }
-                        }
-                    }
-                    Row(verticalAlignment = Alignment.CenterVertically) {
-                        if (pollOpts.size < 6) androidx.compose.material3.TextButton(onClick = { pollOpts = pollOpts + "" }) { Text("+ Add a choice") }
-                        Spacer(Modifier.weight(1f))
-                        listOf(1, 3, 7).forEach { d ->
-                            FilterChip(selected = pollDays == d, onClick = { pollDays = d }, label = { Text("$d day${if (d > 1) "s" else ""}") },
-                                modifier = Modifier.padding(start = 4.dp))
-                        }
-                    }
-                    Row(Modifier.fillMaxWidth().clickable { pollMulti = !pollMulti }, verticalAlignment = Alignment.CenterVertically) {
-                        androidx.compose.material3.Checkbox(pollMulti, { pollMulti = it })
-                        Text("Let people pick more than one", style = MaterialTheme.typography.bodyMedium)
-                    }
-                    if (text.text.isBlank()) Text("Write your question above.", style = MaterialTheme.typography.bodySmall,
-                        color = MaterialTheme.colorScheme.onSurfaceVariant)
+                Box(Modifier.padding(top = Space.sm)) {
+                    PollMaker(text.text, pollOpts, { pollOpts = it }, pollDays, { pollDays = it }, pollMulti, { pollMulti = it }, onRemove = { pollOn = false })
                 }
             }
             if (tagged.isNotEmpty()) {
@@ -864,6 +843,15 @@ fun ComposeScreen(communityId: String?, onDone: () -> Unit, quoteOf: Long? = nul
             CharRing(left, POST_MAX)
         }
         }
+    }
+
+    if (audienceMenu) PorchSheet("Who can see this post?", onDismiss = { audienceMenu = false }) { close ->
+        com.porch.app.ui.settings.PickList(
+            AUDIENCES.filterNot { me.active.isPrivate && it.first == "public" }.map { (k, label) -> com.porch.app.ui.settings.Pick(k, label, when (k) {
+                "public" -> "Anyone on Porch"; "friends" -> "Only your friends"; "fof" -> "Your friends and their friends"
+                "only_me" -> "Nobody else sees it"; else -> "You choose who"
+            }, audienceIcon(k)) }, audience,
+        ) { k -> close { audience = k; if (k == "custom") picking = "audience" } }
     }
 
     picking?.let { what ->
@@ -951,39 +939,28 @@ private fun ComposerExtra(icon: ImageVector, tint: Color, value: String, onChang
 /** Choose some of your friends (for tags or a "Specific friends" post). */
 @Composable
 fun FriendPickerDialog(title: String, chosen: List<FriendRow>, onDone: (List<FriendRow>) -> Unit) {
-    var friends by remember { mutableStateOf<List<FriendRow>?>(null) }
+    val rows by com.porch.app.ui.components.rememberFriendRows()
+    val friends = remember(rows) { rows?.filter { it.relation == "friends" } }
     var picked by remember { mutableStateOf(chosen.map { it.id }.toSet()) }
     var query by remember { mutableStateOf("") }
-    LaunchedEffect(Unit) { friends = runCatching { Repo.friendLists().filter { it.relation == "friends" } }.getOrDefault(emptyList()) }
-    AlertDialog(
-        onDismissRequest = { onDone(chosen) },
-        title = { Text(title) },
-        text = {
-            Column {
-                OutlinedTextField(query, { query = it }, placeholder = { Text("Search friends") }, singleLine = true, modifier = Modifier.fillMaxWidth())
-                val list = friends
-                when {
-                    list == null -> SmallLoading()
-                    list.isEmpty() -> Text("Add friends first.", modifier = Modifier.padding(top = Space.md))
-                    else -> LazyColumn(Modifier.heightIn(max = 360.dp)) {
-                        items(list.filter { query.isBlank() || it.displayName.contains(query, true) || it.username.contains(query, true) }, key = { it.id }) { f ->
-                            Row(
-                                Modifier.fillMaxWidth().clickable { picked = if (f.id in picked) picked - f.id else picked + f.id }.padding(vertical = Space.xs),
-                                verticalAlignment = Alignment.CenterVertically,
-                            ) {
-                                Checkbox(checked = f.id in picked, onCheckedChange = { picked = if (it) picked + f.id else picked - f.id })
-                                Avatar(f.avatarUrl, f.displayName, 32.dp)
-                                Spacer(Modifier.width(Space.sm))
-                                Text(f.displayName, maxLines = 1, overflow = TextOverflow.Ellipsis)
-                            }
-                        }
-                    }
-                }
+    var finished by remember { mutableStateOf<List<FriendRow>?>(null) }   // set by Done; closing any other way keeps what was chosen before
+    PorchSheet(title, scroll = false, onDismiss = { onDone(finished ?: chosen) }) { close ->
+        com.porch.app.ui.components.SheetSearch(query, { query = it }, "Search friends")
+        val list = friends
+        val shown = list.orEmpty().filter { query.isBlank() || it.displayName.contains(query, true) || it.username.contains(query, true) }
+        if (list == null) Loading(Modifier.fillMaxWidth().height(260.dp))
+        else LazyColumn(Modifier.weight(1f, fill = false).heightIn(min = 260.dp).padding(horizontal = Space.sm)) {
+            if (shown.isEmpty()) item { com.porch.app.ui.components.SheetNote(if (list.isEmpty()) "Add friends first." else "No one found.") }
+            items(shown, key = { it.id }) { f ->
+                val on = f.id in picked
+                com.porch.app.ui.components.PersonRow(f.avatarUrl, f.displayName, f.username, f.verified, Modifier.semantics { selected = on },
+                    trailing = { com.porch.app.ui.components.PickMark(on) }) { picked = if (on) picked - f.id else picked + f.id }
             }
-        },
-        confirmButton = { TextButton(onClick = { onDone(friends.orEmpty().filter { it.id in picked }) }) { Text("Done (${picked.size})") } },
-        dismissButton = { TextButton(onClick = { onDone(chosen) }) { Text("Cancel") } },
-    )
+        }
+        DialogConfirm({ finished = friends.orEmpty().filter { it.id in picked }; close {} }, Modifier.fillMaxWidth().padding(horizontal = Space.xl).padding(top = Space.md), enabled = list != null) {
+            Text(if (picked.isEmpty()) "Done" else "Done (${picked.size})")
+        }
+    }
 }
 
 /** One post with all its comments. */
@@ -1348,7 +1325,7 @@ private fun PostDiscussion(postId: Long, sheet: Boolean, onBack: () -> Unit, onO
                     .onFailure { comments = before; AppState.toast(Errors.message(it)) }
             }
         }
-        if (asStaff) androidx.compose.material3.AlertDialog(
+        if (asStaff) PorchDialog(
             onDismissRequest = { deleting = null },
             title = { Text("Remove this comment?") },
             text = {
@@ -1359,8 +1336,8 @@ private fun PostDiscussion(postId: Long, sheet: Boolean, onBack: () -> Unit, onO
                         label = { Text("Reason (the author sees it)") }, modifier = Modifier.fillMaxWidth())
                 }
             },
-            confirmButton = { androidx.compose.material3.TextButton(onClick = { remove() }) { Text("Remove", color = MaterialTheme.colorScheme.error) } },
-            dismissButton = { androidx.compose.material3.TextButton(onClick = { deleting = null }) { Text("Cancel") } },
+            confirmButton = { DialogConfirm(danger = true, onClick = { remove() }) { Text("Remove") } },
+            dismissButton = { DialogCancel(onClick = { deleting = null }) { Text("Cancel") } },
         )
         else ConfirmDialog("Delete comment?", "This can't be undone.", "Delete", danger = true,
             onConfirm = { remove() },

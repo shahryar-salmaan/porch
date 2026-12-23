@@ -107,17 +107,8 @@ private val PorchShapes = Shapes(
     extraLarge = RoundedCornerShape(32.dp),
 )
 
-// Inter: the open font closest to the iPhone's San Francisco (Apple's own font can't be
-// used outside Apple devices). Bangla and emoji fall back to the phone's fonts.
+// The font (Inter with Anek Bangla) is in PorchFont.kt.
 // Spacing is a little tighter, like iOS. Headlines are a little bolder.
-val Inter = FontFamily(
-    Font(R.font.inter_regular, FontWeight.Normal),
-    Font(R.font.inter_medium, FontWeight.Medium),
-    Font(R.font.inter_semibold, FontWeight.SemiBold),
-    Font(R.font.inter_bold, FontWeight.Bold),
-    Font(R.font.inter_extrabold, FontWeight.ExtraBold),
-    Font(R.font.inter_black, FontWeight.Black),
-)
 private val base = Typography()
 private fun TextStyle.inter(spacing: Double) = copy(fontFamily = Inter, letterSpacing = spacing.sp)
 private val PorchType = Typography(

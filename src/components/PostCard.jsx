@@ -203,13 +203,13 @@ export default function PostCard({ post, pinned, onPin, badges, onChanged, start
     if (!body && !post.image_url) return;
     let reason = null;
     if (!mine) {
-      // the owner corrects someone's post: a reason is needed, and the author gets it
+      // the owner corrects someone's post: the reason is optional, and the author gets a notice
       reason = await askText(t('ownerEditWhy'), { placeholder: t('ownerEditReason'), confirm: t('save') });
       if (reason === null) return;
     }
     const { error } = mine
       ? await supabase.from('posts').update({ body }).eq('id', post.id)
-      : await supabase.rpc('owner_edit_post', { p_post: post.id, p_body: body, p_reason: reason });
+      : await supabase.rpc('owner_edit_post', { p_post: post.id, p_body: body, p_reason: reason.trim().length >= 3 ? reason : 'No reason given' });
     if (error) return showError(error, /edited_at|permission denied|policy/i.test(error.message) ? t('needUpdate022') : null);
     setEdited(body);
     setEditText(null);
@@ -685,7 +685,7 @@ function Comments({ postId, postAuthor, authorName, onChanged }) {
       const own = before.find((c) => c.id === id)?.author_id === me.id;
       if (!own) {
         const reason = await askText(t('ownerEditWhy'), { placeholder: t('ownerEditReason'), confirm: t('save') });
-        const res = reason === null ? null : await supabase.rpc('owner_edit_comment', { p_comment: id, p_body: body, p_reason: reason });
+        const res = reason === null ? null : await supabase.rpc('owner_edit_comment', { p_comment: id, p_body: body, p_reason: reason.trim().length >= 3 ? reason : 'No reason given' });
         if (!res || res.error) { setItems(before); if (res) showError(res.error); }
         return;
       }

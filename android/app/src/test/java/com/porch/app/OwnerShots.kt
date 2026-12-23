@@ -1,0 +1,95 @@
+package com.porch.app
+
+import androidx.compose.foundation.layout.Arrangement
+import androidx.compose.foundation.layout.Column
+import androidx.compose.foundation.layout.padding
+import androidx.compose.ui.Modifier
+import androidx.compose.ui.unit.dp
+import com.porch.app.data.InvestigatedMessage
+import com.porch.app.data.InvestigatedReaction
+import com.porch.app.data.Note
+import com.porch.app.data.TopChatter
+import com.porch.app.ui.chats.FriendNoteBody
+import com.porch.app.ui.chats.MyNoteBody
+import com.porch.app.ui.profile.MessagesFound
+import com.porch.app.ui.profile.ReasonStep
+import com.porch.app.ui.settings.TopChattersBody
+import org.junit.Before
+import org.junit.Test
+import org.junit.runner.RunWith
+import org.robolectric.RobolectricTestRunner
+import org.robolectric.annotation.Config
+import org.robolectric.annotation.GraphicsMode
+
+/** Pictures of the note windows and the owner's tools. */
+@RunWith(RobolectricTestRunner::class)
+@GraphicsMode(GraphicsMode.Mode.NATIVE)
+@Config(sdk = [35], qualifiers = "w411dp-h800dp-xxhdpi")
+class OwnerShots {
+    @Before fun signIn() = Fake.signIn()
+    private val nadia get() = Fake.me.copy(id = "9", username = "nadia", displayName = "Nadia Rahman")
+
+    @Test fun notes() = listOf(false, true).forEach { dark ->
+        shot("note-friend", dark) { FriendNoteBody(nadia, Note("9", "exam finally over, who's up for tea? ☕", createdAt = "2026-12-20T10:00:00Z"), "", {}, false, {}, {}, {}) }
+        shot("note-mine", dark) { MyNoteBody(Fake.me, null, "", {}, "friends", {}, false, {}, {}) }
+    }
+
+    @Test fun owner() {
+        shot("owner-reason", true) { ReasonStep(nadia) {} }
+        shot("owner-messages", true) {
+            MessagesFound(listOf(InvestigatedMessage(2, "nadia", "Nadia Rahman", "Send me the code you got", createdAt = "2026-12-20T10:05:00Z"),
+                InvestigatedMessage(1, "rafi", "Rafi Ahmed", "", createdAt = "2026-12-20T10:00:00Z", deletedAt = "x")), true, listOf(InvestigatedReaction(2, "3", "rafi", "haha")), {}, {}, {}, {})
+        }
+        shot("owner-top", true) {
+            Column(Modifier.padding(16.dp), verticalArrangement = Arrangement.spacedBy(10.dp)) {
+                TopChattersBody(7, {}, listOf(TopChatter("1", "nadia", "Nadia Rahman", null, "person", 412, 9), TopChatter("2", "rafi", "Rafi Ahmed", null, null, 230, 1), TopChatter("3", "mim", "Mim", null, null, 12, 3)), null) {}
+            }
+        }
+    }
+
+    @Test fun bangla() = shot("bangla", true) {
+        Column(Modifier.padding(16.dp), verticalArrangement = Arrangement.spacedBy(10.dp)) {
+            androidx.compose.material3.Text("শুভ সকাল বন্ধুরা। মাকে ভালোবাসলে লাইক দিন।", style = androidx.compose.material3.MaterialTheme.typography.titleLarge)
+            androidx.compose.material3.Text("তুমি অন্যদের \"না\" বলতে পারো না। Porch আর ২০২৬: প্রবৃত্তি গোষ্ঠীর পরামর্শ আর ভয়ংকর আদেশের মধ্যে পার্থক্য করতে পারে, মস্তিষ্ক।", style = androidx.compose.material3.MaterialTheme.typography.bodyLarge)
+        }
+    }
+
+    @Test fun coins() {
+        val rows = listOf(com.porch.app.data.CoinRow(3, -30, "sent", "for tea ☕", "2026-12-22T10:00:00Z", "rafi", "Rafi Ahmed"), com.porch.app.data.CoinRow(2, 12, "received", "", "2026-12-21T10:00:00Z", "nadia", "Nadia Rahman"),
+            com.porch.app.data.CoinRow(1, 500, "given", "Welcome", "2026-12-20T10:00:00Z"))
+        shot("coins", true) { com.porch.app.ui.apps.CoinsBody(com.porch.app.data.Coins(482, rows), null, 12500L to 25L, {}, {}) }
+        shot("coins-send", true) { com.porch.app.ui.apps.CoinAmount(com.porch.app.ui.chats.PickedPerson("9", "Nadia Rahman", null, "nadia", "person"), 482, false) { _, _ -> } }
+    }
+
+    @Test fun poll() {
+        val p = @androidx.compose.runtime.Composable { q: String, c: List<String>, d: Int -> Column(Modifier.padding(16.dp)) { com.porch.app.ui.home.PollMaker(q, c, {}, d, {}, false, {}, {}) } }
+        shot("poll-new", true) { p("", listOf("", ""), 7) }
+        shot("poll-full", false) { p("Where next?", listOf("Cox's Bazar", "সাজেক ভ্যালি", "Sylhet"), 1) }
+    }
+
+    @Test fun pollNeeds() {
+        val needs = { q: String, c: List<String> -> com.porch.app.ui.home.pollNeeds(q, c) }
+        org.junit.Assert.assertNotNull(needs(" ", listOf("a", "b")))
+        org.junit.Assert.assertNotNull(needs("q", listOf("a", " ")))
+        org.junit.Assert.assertNotNull(needs("q", listOf("a", "b", "B ")))
+        org.junit.Assert.assertNull(needs("q", listOf("a", "b", "")))
+    }
+
+    private fun audit(id: Long, action: String, target: String?, json: String, at: String = java.time.Instant.now().toString()) = com.porch.app.data.AuditRow(id, at, "1", "owner", action, target,
+        kotlinx.serialization.json.Json.parseToJsonElement(json) as kotlinx.serialization.json.JsonObject)
+
+    @Test fun auditLog() {
+        val old = java.time.Instant.now().minusSeconds(86400).toString()
+        val rows = listOf(audit(9, "chat.investigate_read", null, """{"chat":"ca7b","before":null,"reason":"Reports of a scam or fraud"}"""),
+            audit(8, "chat.investigate_read", null, """{"chat":"aaa0","before":null,"reason":"Reports of a scam or fraud"}"""),
+            audit(7, "account.investigate_activity", "2", """{"reason":"Reports of a scam or fraud"}"""), audit(6, "verification.approved", "3", """{"kind":"creator","self":false,"reason":"","request_id":33}"""),
+            audit(5, "staff.role_changed", "3", """{"from":null,"to":"moderator"}""", old), audit(4, "user.suspended", "2", """{"days":7,"reason":"Spam"}""", old), audit(3, "coins.given", "3", """{"amount":50,"note":""}""", old))
+        val names = mapOf("1" to "shahryar", "2" to "rafi", "3" to "nadia")
+        org.junit.Assert.assertEquals("the same look twice is one line", 6, com.porch.app.ui.settings.auditFold(rows).size)
+        org.junit.Assert.assertEquals("None → moderator", com.porch.app.ui.settings.auditDetail(rows[4]).replaceFirstChar { it.uppercase() })
+        org.junit.Assert.assertEquals("7 days", com.porch.app.ui.settings.auditDetail(rows[5]))
+        org.junit.Assert.assertEquals("Something new", com.porch.app.ui.settings.auditKind("something.new").words)
+        shot("audit", true) { com.porch.app.ui.settings.AuditBody(rows, names, null, true, false, 40, "", {}, "all", {}, {}, {}) }
+        shot("audit-details", true) { com.porch.app.ui.settings.AuditDetails(rows.take(2), names) {} }
+    }
+}

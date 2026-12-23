@@ -357,6 +357,7 @@ object AppState {
             com.porch.app.ui.chats.ChatCache.clear()
             com.porch.app.ui.chats.Drafts.clearAll(com.porch.app.PorchApp.instance)
             com.porch.app.ui.profile.ProfileMemory.clear()
+            KnownPeople.clear()
             // nothing saved for offline, or waiting to be sent, stays for the next person
             Outbox.clear()
             OfflineStore.clearAll(com.porch.app.PorchApp.instance)

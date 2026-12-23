@@ -262,7 +262,7 @@ export function OwnerEditTool({ profile, onChanged }) {
   async function save() {
     setBusy(true);
     const { error } = await supabase.rpc('owner_edit_profile', {
-      p_profile: profile.id, p_reason: form.reason, p_name: name, p_username: username, p_bio: bio,
+      p_profile: profile.id, p_reason: form.reason.trim().length >= 3 ? form.reason.trim() : 'No reason given', p_name: name, p_username: username, p_bio: bio,
       p_remove_photo: form.photo, p_remove_cover: form.cover,
     });
     setBusy(false);
@@ -284,7 +284,7 @@ export function OwnerEditTool({ profile, onChanged }) {
       {profile.cover_url && <label className="radio"><input type="checkbox" checked={form.cover} onChange={set('cover')} /> {t('ownerRemoveCover')}</label>}
       <input className="input" maxLength={300} placeholder={t('ownerEditReason')} value={form.reason} onChange={set('reason')} />
       <div className="row gap">
-        <button className="btn small primary" disabled={busy || !any || form.reason.trim().length < 3} onClick={save}>{t('save')}</button>
+        <button className="btn small primary" disabled={busy || !any} onClick={save}>{t('save')}</button>
         <button className="btn small ghost" onClick={() => setForm(null)}>{t('cancel')}</button>
       </div>
     </div>

@@ -61,14 +61,16 @@ export function Terms({ signedIn }) {
       </p>
       <p>
         <strong>Corrections.</strong> The owner of {app} can also correct a post, comment, profile, page or group that breaks these
-        rules, for example to take out a slur or a fake name. You get a notice that says what changed and why, a post's earlier text
+        rules, for example to take out a slur or a fake name. You get a notice that says what changed, a post's earlier text
         stays in its edit history marked as changed by {app}, and every correction is recorded in the audit log. Private chats are never edited.
       </p>
       <p>
         <strong>Messages and investigations.</strong> Your chats are private: other people, and {app}'s moderators and admins,
         cannot read them. Staff only see a message when someone in the chat reports it. In serious cases the owner of {app}
         may read the chats of an account under investigation, and see a summary of its activity (how many messages, posts
-        and comments it sends, who it messages most, and reports about it): for example, after reports of scams, threats,
+        and comments it sends, who it messages most, and reports about it), and may see the photos and voice
+        messages in those chats and remove messages or reactions. If something of yours is removed you get a notice, and we keep the removed
+        text as a record of the decision. This is done, for example, after reports of scams, threats,
         abuse, child safety risks, or a legal request. Each time this happens it requires a written reason and a fresh
         security code, and is permanently recorded in an internal audit log. Passwords are never visible to anyone, including {app}. It is never done out of curiosity or for advertising, and doing so without a valid reason is
         itself a breach of these terms.
@@ -77,6 +79,11 @@ export function Terms({ signedIn }) {
 
       <h2>5. Verification, badges and pages</h2>
       <p>Badges and verification are given at our discretion and can be removed if they are misused or the details change.</p>
+
+      <p>
+        <strong>Porch coins.</strong> Coins are points for use inside {app}. They are not money: they can't be bought, sold, exchanged
+        or cashed out, and have no value outside {app}. We can correct mistakes, take back misused coins, or change or end coins.
+      </p>
 
       <h2>6. The app and updates</h2>
       <p>
@@ -136,6 +143,7 @@ export function Privacy({ signedIn }) {
         <li><strong>Muted words:</strong> words you choose to mute, so posts and comments with them are folded away for you. Only you can see the list.</li>
         <li><strong>Close friends list:</strong> the people you put on your Close friends list for stories. Only you can see the list; people on it can tell only because they see stories you share with Close friends.</li>
         <li><strong>Story views and reactions:</strong> who has seen your story and what they reacted with. The person whose story it is sees both; other viewers don't. You can take a reaction back.</li>
+        <li><strong>Porch coins:</strong> how many you have, who you sent them to or got them from, and the note. Only you and the other person see it; {app} can check it to fix mistakes or misuse.</li>
         <li><strong>Poll votes:</strong> which choice you picked in a poll. Other people, including the person who made the poll, see only the totals, never who voted for what.</li>
         <li><strong>Sign-up network:</strong> when an account is created we keep the internet address it came from (for IPv6, only the first part that identifies the connection) for 24 hours, to limit how many accounts one network can create and stop spam sign-ups. It is then deleted.</li>
       </ul>
@@ -144,7 +152,7 @@ export function Privacy({ signedIn }) {
       <h2>Who can see what</h2>
       <ul>
         <li>Posts go to the audience you pick (everyone, friends, a custom list or a group). A private profile shows its posts only to friends and approved followers.</li>
-        <li>Chats are seen only by the people in them. See "Messages and investigations" in the Terms for the rare cases the owner may look, which are always logged with a reason.</li>
+        <li>Chats are seen only by the people in them. See "Messages and investigations" in the Terms for the rare cases the owner may look, which are always logged with a reason. The owner can also see how many messages the most active accounts send, but not to whom or what they say.</li>
         <li>Moderators see content that has been reported to them.</li>
       </ul>
 

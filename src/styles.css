@@ -1,3 +1,12 @@
+/* Bangla letters: Anek Bangla, on every device. Only downloaded when a page has Bangla in it. */
+@font-face {
+  font-family: 'Porch Bangla';
+  src: url('./fonts/anek-bangla.woff2') format('woff2');
+  font-weight: 400 700;
+  font-display: swap;
+  unicode-range: U+0964-0965, U+0980-09FF;
+}
+
 :root {
   --accent: #d9692b;
   --accent-soft: #fbe9dd;
@@ -10,7 +19,7 @@
   --ok: #2e9e5b;
   --radius: 14px;
   /* iPhone, iPad and Mac: Apple's San Francisco. Everywhere else: Inter, the closest open font. */
-  font-family: -apple-system, BlinkMacSystemFont, 'Inter Variable', 'Noto Sans Bengali', 'Segoe UI', Roboto, sans-serif;
+  font-family: 'Porch Bangla', -apple-system, BlinkMacSystemFont, 'Inter Variable', 'Noto Sans Bengali', 'Segoe UI', Roboto, sans-serif;
   font-optical-sizing: auto;
   color: var(--ink);
   background: var(--bg);
@@ -484,7 +493,7 @@ a.mention:hover { text-decoration: underline; }
   --radius: 18px;
   --shadow: 0 8px 30px rgba(0, 0, 0, 0.08);
   /* iPhone, iPad and Mac: Apple's San Francisco. Everywhere else: Inter, the closest open font. */
-  font-family: -apple-system, BlinkMacSystemFont, 'Inter Variable', 'Noto Sans Bengali', 'Segoe UI', Roboto, sans-serif;
+  font-family: 'Porch Bangla', -apple-system, BlinkMacSystemFont, 'Inter Variable', 'Noto Sans Bengali', 'Segoe UI', Roboto, sans-serif;
   font-optical-sizing: auto;
   -webkit-font-smoothing: antialiased;
 }

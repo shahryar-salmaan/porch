@@ -1,0 +1,291 @@
+package com.porch.app.ui.settings
+
+import androidx.compose.foundation.background
+import androidx.compose.foundation.clickable
+import androidx.compose.foundation.layout.Arrangement
+import androidx.compose.foundation.layout.Box
+import androidx.compose.foundation.layout.Column
+import androidx.compose.foundation.layout.Row
+import androidx.compose.foundation.layout.Spacer
+import androidx.compose.foundation.layout.fillMaxWidth
+import androidx.compose.foundation.layout.heightIn
+import androidx.compose.foundation.layout.padding
+import androidx.compose.foundation.layout.size
+import androidx.compose.foundation.layout.width
+import androidx.compose.foundation.shape.CircleShape
+import androidx.compose.foundation.shape.RoundedCornerShape
+import androidx.compose.material3.Icon
+import androidx.compose.material3.MaterialTheme
+import androidx.compose.material3.Text
+import androidx.compose.material3.TextButton
+import androidx.compose.runtime.Composable
+import androidx.compose.runtime.LaunchedEffect
+import androidx.compose.runtime.getValue
+import androidx.compose.runtime.mutableStateOf
+import androidx.compose.runtime.remember
+import androidx.compose.runtime.rememberCoroutineScope
+import androidx.compose.runtime.saveable.rememberSaveable
+import androidx.compose.runtime.setValue
+import androidx.compose.ui.Alignment
+import androidx.compose.ui.Modifier
+import androidx.compose.ui.draw.clip
+import androidx.compose.ui.graphics.vector.ImageVector
+import androidx.compose.ui.text.SpanStyle
+import androidx.compose.ui.text.buildAnnotatedString
+import androidx.compose.ui.text.font.FontWeight
+import androidx.compose.ui.text.style.TextOverflow
+import androidx.compose.ui.text.withStyle
+import androidx.compose.ui.unit.dp
+import com.porch.app.data.AppState
+import com.porch.app.data.AuditRow
+import com.porch.app.data.Errors
+import com.porch.app.data.Repo
+import com.porch.app.data.attempt
+import com.porch.app.ui.components.DialogConfirm
+import com.porch.app.ui.components.PillTabs
+import com.porch.app.ui.components.PorchIcons
+import com.porch.app.ui.components.PorchSheet
+import com.porch.app.ui.components.rememberLast
+import com.porch.app.ui.theme.Space
+import java.time.LocalDate
+import java.time.OffsetDateTime
+import java.time.ZoneId
+import java.time.ZonedDateTime
+import java.time.format.DateTimeFormatter
+import java.util.Locale
+import kotlinx.coroutines.launch
+import kotlinx.serialization.json.JsonElement
+import kotlinx.serialization.json.JsonNull
+import kotlinx.serialization.json.JsonObject
+import kotlinx.serialization.json.JsonPrimitive
+
+/** What an action in the log is called in plain words, its group (for the buttons on top) and icon. "{who}" is the person it was about. */
+internal class AuditKind(val group: String, val icon: ImageVector, val words: String)
+
+internal val AUDIT_KINDS: Map<String, AuditKind> = mapOf(
+    "account.investigate_activity" to AuditKind("look", PorchIcons.Eye, "Looked at {who}'s activity"),
+    "chat.investigate_list" to AuditKind("look", PorchIcons.Eye, "Opened {who}'s list of chats"),
+    "chat.investigate_read" to AuditKind("look", PorchIcons.Eye, "Read messages in a chat"),
+    "chat.investigate_media" to AuditKind("look", PorchIcons.Eye, "Looked at photos and voice messages in a chat"),
+    "chat.investigate_reactions" to AuditKind("look", PorchIcons.Eye, "Looked at reactions in a chat"),
+    "chat.investigate_removed" to AuditKind("look", PorchIcons.Eye, "Looked at messages removed from {who}"),
+    "chat.message_removed" to AuditKind("content", PorchIcons.Trash, "Removed a chat message from {who}"),
+    "chat.reaction_removed" to AuditKind("content", PorchIcons.Trash, "Removed {who}'s reaction in a chat"),
+    "content.message_removed" to AuditKind("content", PorchIcons.Trash, "Removed a reported message from {who}"),
+    "content.post_removed" to AuditKind("content", PorchIcons.Trash, "Removed a post by {who}"),
+    "content.comment_removed" to AuditKind("content", PorchIcons.Trash, "Removed a comment by {who}"),
+    "content.story_removed" to AuditKind("content", PorchIcons.Trash, "Removed a story by {who}"),
+    "user.content_removed" to AuditKind("content", PorchIcons.Trash, "Removed everything {who} posted"),
+    "content.post_edited" to AuditKind("content", PorchIcons.Edit, "Edited a post by {who}"),
+    "content.comment_edited" to AuditKind("content", PorchIcons.Edit, "Edited a comment by {who}"),
+    "group.edited" to AuditKind("content", PorchIcons.Edit, "Edited a group made by {who}"),
+    "group.deleted" to AuditKind("content", PorchIcons.Trash, "Deleted a group made by {who}"),
+    "post.boost" to AuditKind("content", PorchIcons.Rocket, "Changed the reach of a post by {who}"),
+    "report.remove" to AuditKind("content", PorchIcons.Flag, "Handled a report: removed what {who} shared"),
+    "report.dismiss" to AuditKind("content", PorchIcons.Flag, "Dismissed a report about {who}"),
+    "user.banned" to AuditKind("people", PorchIcons.Block, "Banned {who}"),
+    "user.suspended" to AuditKind("people", PorchIcons.Block, "Suspended {who}"),
+    "user.unbanned" to AuditKind("people", PorchIcons.Check, "Lifted the ban on {who}"),
+    "user.restrict" to AuditKind("people", PorchIcons.Block, "Changed what {who} can do"),
+    "profile.edited" to AuditKind("people", PorchIcons.Edit, "Edited {who}'s profile"),
+    "profile.reach" to AuditKind("people", PorchIcons.Rocket, "Changed how far {who}'s posts reach"),
+    "staff.role_changed" to AuditKind("people", PorchIcons.Shield, "Changed {who}'s staff role"),
+    "account.recovery_requested" to AuditKind("people", PorchIcons.Key, "Started account recovery for {who}"),
+    "notice.sent" to AuditKind("people", PorchIcons.Mail, "Sent a notice to {who}"),
+    "bot.access_reviewed" to AuditKind("people", PorchIcons.Bot, "Reviewed what the bot {who} can do"),
+    "verification.approved" to AuditKind("badges", PorchIcons.Verified, "Verified {who}"),
+    "verification.declined" to AuditKind("badges", PorchIcons.Verified, "Declined {who}'s verification request"),
+    "verification.set" to AuditKind("badges", PorchIcons.Verified, "Changed {who}'s verification"),
+    "badge.give" to AuditKind("badges", PorchIcons.Star, "Gave {who} a badge"),
+    "badge.take" to AuditKind("badges", PorchIcons.Star, "Took a badge from {who}"),
+    "badge.save" to AuditKind("badges", PorchIcons.Star, "Saved a badge"),
+    "badge.delete" to AuditKind("badges", PorchIcons.Star, "Deleted a badge"),
+    "coins.given" to AuditKind("app", PorchIcons.Coins, "Gave coins to {who}"),
+    "coins.taken" to AuditKind("app", PorchIcons.Coins, "Took coins back from {who}"),
+    "announcement.set" to AuditKind("app", PorchIcons.Bell, "Put up the banner"),
+    "announcement.cleared" to AuditKind("app", PorchIcons.Bell, "Took the banner down"),
+    "broadcast.sent" to AuditKind("app", PorchIcons.Bell, "Sent a message to everyone"),
+    "rule.set" to AuditKind("app", PorchIcons.Settings, "Changed a rule"),
+)
+private val GROUPS = listOf("all" to "All", "look" to "Investigations", "people" to "People", "content" to "Posts and chats", "badges" to "Verification and badges", "app" to "App")
+
+/** Actions with no words of their own yet (a newer database) still read as words. */
+internal fun auditKind(action: String): AuditKind = AUDIT_KINDS[action] ?: when {
+    action.startsWith("report.") -> AuditKind("content", PorchIcons.Flag, "Handled a report about {who}")
+    action.startsWith("chat.investigate") || action.startsWith("account.investigate") -> AuditKind("look", PorchIcons.Eye, "Investigated {who}")
+    else -> AuditKind("app", PorchIcons.History, action.replace('.', ' ').replace('_', ' ').replaceFirstChar { it.uppercase() })
+}
+
+private fun plain(v: JsonElement?): String = when (v) {
+    null, JsonNull -> ""
+    is JsonPrimitive -> when (v.content) { "true" -> "yes"; "false" -> "no"; else -> v.content.replace("\\n", "\n") }
+    is JsonObject -> v.entries.filter { plain(it.value).isNotBlank() }.joinToString("\n") { (k, x) -> "${label(k)}: ${plain(x)}" }
+    else -> v.toString()
+}
+private fun label(key: String) = when (key) {
+    "post_id", "post" -> "Post number"; "comment_id" -> "Comment number"; "message_id" -> "Message number"; "request_id" -> "Request number"
+    "report_id" -> "Report number"; "notice_id" -> "Notice number"; "story_id" -> "Story number"; "chat" -> "Chat ID"; "self" -> "Own request"
+    "before" -> "Before"; "days" -> "Days"; "recipients" -> "Sent to"; "key" -> "Badge"; "what" -> "Asked for"
+    else -> key.replace('_', ' ').replaceFirstChar { it.uppercase() }
+}
+
+/** The one detail worth seeing without opening the line: "Member → Moderator", "7 days", "50 coins"... */
+internal fun auditDetail(r: AuditRow): String {
+    val d = r.details ?: return ""
+    fun s(k: String) = plain(d[k])
+    if ("from" in d || "to" in d) return listOfNotNull(s("rule").ifBlank { null }?.replace('_', ' ')?.let { "$it:" }, s("from").ifBlank { "none" }, "→", s("to").ifBlank { "none" }).joinToString(" ")
+    return when (r.action) {
+        "user.suspended" -> s("days").let { if (it == "1") "1 day" else if (it.isBlank()) "" else "$it days" }
+        "coins.given", "coins.taken" -> "${s("amount")} coins"
+        "broadcast.sent" -> listOf(s("title"), s("recipients").let { if (it.isBlank()) "" else "to $it people" }).filter { it.isNotBlank() }.joinToString(" · ")
+        "profile.edited" -> s("changed")
+        "bot.access_reviewed" -> s("what") + if (s("approved") == "yes") " · approved" else " · declined"
+        else -> listOf("kind", "name", "group", "title", "body", "key", "boost", "reach").firstNotNullOfOrNull { k -> s(k).ifBlank { null } }.orEmpty()
+    }.replaceFirstChar { it.uppercase() }
+}
+internal fun auditReason(r: AuditRow): String = listOf("reason", "note").firstNotNullOfOrNull { plain(r.details?.get(it)).trim().ifBlank { null } }.orEmpty()
+
+/** The same thing done again and again (reading page after page) is one line with a count; opening it shows every time. */
+internal fun auditFold(rows: List<AuditRow>): List<List<AuditRow>> {
+    val out = mutableListOf<MutableList<AuditRow>>()
+    rows.forEach { r ->
+        val last = out.lastOrNull()?.first()
+        if (last != null && last.action == r.action && last.actorProfile == r.actorProfile && last.targetProfile == r.targetProfile && last.result == r.result &&
+            auditReason(last) == auditReason(r) && auditDetail(last) == auditDetail(r) && localTime(last.createdAt)?.toLocalDate() == localTime(r.createdAt)?.toLocalDate()) out.last() += r
+        else out += mutableListOf(r)
+    }
+    return out
+}
+
+private fun localTime(iso: String): ZonedDateTime? = runCatching { OffsetDateTime.parse(iso).atZoneSameInstant(ZoneId.systemDefault()) }.getOrNull()
+private val CLOCK = DateTimeFormatter.ofPattern("h:mm a", Locale.ENGLISH)
+private fun dayName(d: LocalDate?): String = when (d) {
+    null -> ""; LocalDate.now() -> "Today"; LocalDate.now().minusDays(1) -> "Yesterday"
+    else -> d.format(DateTimeFormatter.ofPattern(if (d.year == LocalDate.now().year) "EEEE, d MMMM" else "d MMMM yyyy", Locale.ENGLISH))
+}
+
+/** Admin → Audit log: who did what, newest first. */
+@Composable
+fun AdminAudit(onOpenProfile: (String) -> Unit) {
+    val scope = rememberCoroutineScope()
+    var rows by rememberLast<List<AuditRow>?>("audit-rows", null)
+    var names by rememberLast<Map<String, String>>("audit-names", emptyMap())
+    var error by remember { mutableStateOf<String?>(null) }
+    var end by remember { mutableStateOf(false) }
+    var loading by remember { mutableStateOf(false) }
+    var show by rememberSaveable { mutableStateOf(PAGE) }
+    var q by rememberSaveable { mutableStateOf("") }
+    var group by rememberSaveable { mutableStateOf("all") }
+    var open by remember { mutableStateOf<List<AuditRow>?>(null) }
+    LaunchedEffect(Unit) {
+        attempt { Repo.auditLog() }.onSuccess { (r, n) -> rows = r; names = names + n; end = r.size < Repo.AUDIT_PAGE; error = null }.onFailure { error = Errors.message(it) }
+    }
+    fun more(lines: Int) {
+        if (lines > show) { show += PAGE; return }
+        val last = rows?.lastOrNull()?.id ?: return
+        if (loading) return
+        loading = true
+        scope.launch {
+            attempt { Repo.auditLog(before = last) }
+                .onSuccess { (r, n) -> rows = rows.orEmpty() + r; names = names + n; end = r.size < Repo.AUDIT_PAGE; show += PAGE }.onFailure { AppState.toast(Errors.message(it)) }
+            loading = false
+        }
+    }
+    AuditBody(rows, names, error, end, loading, show, q, { q = it; show = PAGE }, group, { group = it; show = PAGE }, onOpen = { open = it }, onMore = ::more)
+    open?.let { fold ->
+        PorchSheet("Log details", onDismiss = { open = null }) { close ->
+            AuditDetails(fold, names) { user -> close { onOpenProfile(user) } }
+        }
+    }
+}
+private const val PAGE = 40
+
+@Composable
+internal fun AuditBody(
+    rows: List<AuditRow>?, names: Map<String, String>, error: String?, end: Boolean, loading: Boolean, show: Int, q: String, onQ: (String) -> Unit,
+    group: String, onGroup: (String) -> Unit, onOpen: (List<AuditRow>) -> Unit, onMore: (Int) -> Unit,
+) {
+    val quiet = MaterialTheme.colorScheme.onSurfaceVariant
+    val lines = remember(rows, names, q, group) {
+        val s = q.trim().lowercase()
+        auditFold(rows.orEmpty().filter { r ->
+            (group == "all" || auditKind(r.action).group == group) &&
+                (s.isEmpty() || "${sentence(r, names)} ${names[r.actorProfile]} ${r.action} ${r.details}".lowercase().contains(s))
+        })
+    }
+    Column(Modifier.padding(vertical = Space.sm)) {
+        SearchBox(q, onQ, "Search the log")
+        PillTabs(GROUPS.map { it.second }, GROUPS.indexOfFirst { it.first == group }.coerceAtLeast(0), { onGroup(GROUPS[it].first) })
+        when {
+            rows == null -> Text(error ?: "Loading…", Modifier.padding(Space.lg), color = quiet)
+            lines.isEmpty() -> Text(if (q.isBlank()) "Nothing here yet." else "Nothing found.", Modifier.padding(Space.lg), color = quiet)
+        }
+        lines.take(show).groupBy { localTime(it.first().createdAt)?.toLocalDate() }.forEach { (day, list) ->
+            Text(dayName(day), Modifier.padding(horizontal = Space.lg).padding(top = Space.md, bottom = 4.dp), style = MaterialTheme.typography.titleSmall, fontWeight = FontWeight.Bold)
+            list.forEach { AuditLine(it, names) { onOpen(it) } }
+        }
+        if (rows != null && (lines.size > show || !end)) TextButton(onClick = { onMore(lines.size) }, enabled = !loading, modifier = Modifier.fillMaxWidth()) {
+            Text(if (loading) "Loading…" else "Show older")
+        }
+    }
+}
+
+private fun who(id: String?, names: Map<String, String>) = if (id == null) "someone" else names[id]?.let { "@$it" } ?: "a deleted profile"
+private fun sentence(r: AuditRow, names: Map<String, String>) = auditKind(r.action).words.replace("{who}", who(r.targetProfile, names))
+
+@Composable
+private fun AuditTitle(r: AuditRow, names: Map<String, String>, modifier: Modifier = Modifier) {
+    val parts = auditKind(r.action).words.split("{who}")
+    Text(buildAnnotatedString {
+        append(parts[0])
+        if (parts.size > 1) { withStyle(SpanStyle(fontWeight = FontWeight.Bold)) { append(who(r.targetProfile, names)) }; append(parts[1]) }
+    }, modifier, style = MaterialTheme.typography.bodyLarge)
+}
+
+@Composable
+private fun AuditLine(fold: List<AuditRow>, names: Map<String, String>, onClick: () -> Unit) {
+    val r = fold.first()
+    val quiet = MaterialTheme.colorScheme.onSurfaceVariant
+    val bad = r.result != "ok"
+    Row(Modifier.fillMaxWidth().clickable(onClickLabel = "See details", onClick = onClick).heightIn(min = 56.dp).padding(horizontal = Space.lg, vertical = 10.dp)) {
+        Box(Modifier.size(40.dp).background(MaterialTheme.colorScheme.surfaceContainerHigh, CircleShape), contentAlignment = Alignment.Center) {
+            Icon(auditKind(r.action).icon, null, Modifier.size(20.dp), tint = if (bad) MaterialTheme.colorScheme.error else MaterialTheme.colorScheme.onSurface)
+        }
+        Spacer(Modifier.width(Space.md))
+        Column(Modifier.weight(1f), verticalArrangement = Arrangement.spacedBy(2.dp)) {
+            AuditTitle(r, names)
+            val detail = auditDetail(r)
+            if (detail.isNotBlank()) Text(detail, style = MaterialTheme.typography.bodyMedium, color = quiet, maxLines = 2, overflow = TextOverflow.Ellipsis)
+            val reason = auditReason(r)
+            if (reason.isNotBlank()) Text("“$reason”", style = MaterialTheme.typography.bodyMedium, color = quiet, maxLines = 2, overflow = TextOverflow.Ellipsis)
+            Text(listOfNotNull(if (r.actorProfile == null) "System" else who(r.actorProfile, names), if (fold.size > 1) "${fold.size} times" else null, if (bad) "Didn't go through" else null)
+                .joinToString(" · "), style = MaterialTheme.typography.bodySmall, color = if (bad) MaterialTheme.colorScheme.error else quiet)
+        }
+        Spacer(Modifier.width(Space.sm))
+        Text(localTime(r.createdAt)?.format(CLOCK).orEmpty(), Modifier.padding(top = 3.dp), style = MaterialTheme.typography.labelSmall, color = quiet)
+    }
+}
+
+/** Everything the log holds about a line, with each exact time. */
+@Composable
+internal fun AuditDetails(fold: List<AuditRow>, names: Map<String, String>, onOpenProfile: (String) -> Unit) {
+    val r = fold.first()
+    val quiet = MaterialTheme.colorScheme.onSurfaceVariant
+    @Composable fun field(name: String, value: String) = Column {
+        Text(name, style = MaterialTheme.typography.labelMedium, color = quiet)
+        Text(value, style = MaterialTheme.typography.bodyLarge)
+    }
+    Column(Modifier.fillMaxWidth().padding(horizontal = Space.xl), verticalArrangement = Arrangement.spacedBy(Space.md)) {
+        AuditTitle(r, names)
+        field("Done by", (if (r.actorProfile == null) "System" else who(r.actorProfile, names)) + (r.actorRole?.let { " · $it" } ?: ""))
+        if (r.result != "ok") field("Result", r.result.replace('_', ' ').replaceFirstChar { it.uppercase() })
+        fold.forEach { x ->
+            val shown = x.details?.entries?.mapNotNull { (k, v) -> plain(v).ifBlank { null }?.let { label(k) to it } }.orEmpty()
+            Column(Modifier.fillMaxWidth().clip(RoundedCornerShape(16.dp)).background(MaterialTheme.colorScheme.surfaceContainerHigh).padding(Space.lg), verticalArrangement = Arrangement.spacedBy(Space.sm)) {
+                Text(localTime(x.createdAt)?.let { "${dayName(it.toLocalDate())}, ${it.format(CLOCK)}" }.orEmpty(), style = MaterialTheme.typography.titleSmall)
+                shown.forEach { (k, v) -> field(k, v) }
+            }
+        }
+        r.targetProfile?.let { names[it] }?.let { user -> DialogConfirm({ onOpenProfile(user) }, Modifier.fillMaxWidth()) { Text("Open @$user") } }
+    }
+}

@@ -1,5 +1,8 @@
 package com.porch.app.ui.settings
 
+import com.porch.app.ui.components.PorchDialog
+import com.porch.app.ui.components.DialogConfirm
+import com.porch.app.ui.components.DialogCancel
 import com.porch.app.ui.components.PorchIcons
 import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.ui.text.font.FontWeight
@@ -30,7 +33,6 @@ import androidx.compose.foundation.lazy.LazyColumn
 import androidx.compose.foundation.lazy.items
 import androidx.compose.foundation.rememberScrollState
 import androidx.compose.foundation.verticalScroll
-import androidx.compose.material3.AlertDialog
 import androidx.compose.material3.Button
 import androidx.compose.material3.Card
 import androidx.compose.material3.CardDefaults
@@ -309,27 +311,18 @@ private fun ActivitySection() {
         }
     }, modifier = Modifier.padding(horizontal = Space.lg)) { Text("Turn off and delete all activity data", color = MaterialTheme.colorScheme.error) }
 
-    if (showApps) AlertDialog(
-        onDismissRequest = { showApps = false },
-        title = { Text("Apps that may be shared") },
-        text = {
-            val list = apps
-            if (list == null) Loading(Modifier.fillMaxWidth().height(120.dp))
-            else LazyColumn(Modifier.height(420.dp)) {
-                items(list, key = { it.first }) { (pkg, label) ->
-                    val on = pkg in settings.activityAllowed
-                    ListItem(
-                        headlineContent = { Text(label) },
-                        trailingContent = { Checkbox(on, null) },
-                        modifier = Modifier.clickable {
-                            scope.launch { PorchApp.settings.setActivity(allowed = if (on) settings.activityAllowed - pkg else settings.activityAllowed + pkg) }
-                        },
-                    )
+    if (showApps) com.porch.app.ui.components.PorchSheet("Apps that may be shared", scroll = false, onDismiss = { showApps = false }) {
+        val list = apps
+        if (list == null) Loading(Modifier.fillMaxWidth().height(260.dp))
+        else LazyColumn(Modifier.weight(1f, fill = false).padding(horizontal = Space.sm)) {
+            items(list, key = { it.first }) { (pkg, label) ->
+                val on = pkg in settings.activityAllowed
+                ToggleRow(label, on) {
+                    scope.launch { PorchApp.settings.setActivity(allowed = if (on) settings.activityAllowed - pkg else settings.activityAllowed + pkg) }
                 }
             }
-        },
-        confirmButton = { TextButton(onClick = { showApps = false }) { Text("Done") } },
-    )
+        }
+    }
 }
 
 // ------------------------------------------------------------------ staff: reports
@@ -420,7 +413,7 @@ private fun ReportsSection(onOpenProfile: (String) -> Unit) {
     acting?.let { (r, action) ->
         var note by remember(r.id, action) { mutableStateOf("") }
         var busy by remember(r.id, action) { mutableStateOf(false) }
-        AlertDialog(
+        PorchDialog(
             onDismissRequest = { if (!busy) acting = null },
             title = { Text(if (action == "remove") "Remove and close?" else "Close without removing?") },
             text = {
@@ -432,7 +425,7 @@ private fun ReportsSection(onOpenProfile: (String) -> Unit) {
                 }
             },
             confirmButton = {
-                TextButton(enabled = !busy, onClick = {
+                DialogConfirm(enabled = !busy, onClick = {
                     busy = true
                     scope.launch {
                         attempt { Repo.resolveReport(r.id, action, note.trim()) }
@@ -441,7 +434,7 @@ private fun ReportsSection(onOpenProfile: (String) -> Unit) {
                     }
                 }) { Text(if (action == "remove") "Remove" else "Dismiss", color = if (action == "remove") MaterialTheme.colorScheme.error else MaterialTheme.colorScheme.primary) }
             },
-            dismissButton = { TextButton(enabled = !busy, onClick = { acting = null }) { Text("Cancel") } },
+            dismissButton = { DialogCancel(enabled = !busy, onClick = { acting = null }) { Text("Cancel") } },
         )
     }
 }
@@ -549,7 +542,7 @@ private fun VerificationQueue(onOpenProfile: (String) -> Unit) {
     }
     declining?.let { r ->
         var reason by remember(r.id) { mutableStateOf("") }
-        AlertDialog(
+        PorchDialog(
             onDismissRequest = { if (!busy) declining = null },
             title = { Text("Decline ${r.displayName}?") },
             text = {
@@ -559,8 +552,8 @@ private fun VerificationQueue(onOpenProfile: (String) -> Unit) {
                     OutlinedTextField(reason, { reason = it.take(300) }, label = { Text("Reason (optional)") }, modifier = Modifier.fillMaxWidth())
                 }
             },
-            confirmButton = { TextButton(enabled = !busy, onClick = { review(r, false, reason.trim()) }) { Text("Decline", color = MaterialTheme.colorScheme.error) } },
-            dismissButton = { TextButton(enabled = !busy, onClick = { declining = null }) { Text("Cancel") } },
+            confirmButton = { DialogConfirm(danger = true, enabled = !busy, onClick = { review(r, false, reason.trim()) }) { Text("Decline") } },
+            dismissButton = { DialogCancel(enabled = !busy, onClick = { declining = null }) { Text("Cancel") } },
         )
     }
 }
@@ -594,7 +587,7 @@ fun UpdateDialog(info: UpdateInfo, onDismiss: () -> Unit, @Suppress("UNUSED_PARA
         }
     }
 
-    AlertDialog(
+    PorchDialog(
         onDismissRequest = { if (progress == null || progress == 2f) onDismiss() },
         title = { Text("Porch ${info.versionName.ifBlank { "${info.versionCode}" }} is ready") },
         text = {
@@ -627,8 +620,8 @@ fun UpdateDialog(info: UpdateInfo, onDismiss: () -> Unit, @Suppress("UNUSED_PARA
             }
         },
         dismissButton = {
-            if (failed) TextButton(onClick = { UpdateChecker.openDownload(context, info); onDismiss() }) { Text("Use browser") }
-            else if (progress == null || progress == 2f) TextButton(onClick = onDismiss) { Text("Later") }
+            if (failed) DialogCancel(onClick = { UpdateChecker.openDownload(context, info); onDismiss() }) { Text("Use browser") }
+            else if (progress == null || progress == 2f) DialogCancel(onClick = onDismiss) { Text("Later") }
         },
     )
 }
@@ -737,21 +730,21 @@ internal fun PageAdminsSheet(page: MyPage, onDismiss: () -> Unit, onDeleted: () 
 @Composable
 internal fun TypeToConfirm(title: String, text: String, word: String, onConfirm: () -> Unit, onDismiss: () -> Unit) {
     var typed by remember { mutableStateOf("") }
-    AlertDialog(
+    PorchDialog(
         onDismissRequest = onDismiss,
         title = { Text(title) },
         text = {
             Column(verticalArrangement = Arrangement.spacedBy(Space.sm)) {
                 Text(text)
-                OutlinedTextField(typed, { typed = it.trim() }, placeholder = { Text(word) }, singleLine = true)
+                OutlinedTextField(typed, { typed = it.trim() }, placeholder = { Text(word) }, singleLine = true, modifier = Modifier.fillMaxWidth())
             }
         },
         confirmButton = {
-            TextButton(enabled = typed.equals(word, ignoreCase = true), onClick = { onDismiss(); onConfirm() }) {
-                Text("Delete", color = MaterialTheme.colorScheme.error)
+            DialogConfirm(danger = true, enabled = typed.equals(word, ignoreCase = true), onClick = { onDismiss(); onConfirm() }) {
+                Text("Delete")
             }
         },
-        dismissButton = { TextButton(onClick = onDismiss) { Text("Cancel") } },
+        dismissButton = { DialogCancel(onClick = onDismiss) { Text("Cancel") } },
     )
 }
 

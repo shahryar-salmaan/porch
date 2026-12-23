@@ -51,6 +51,7 @@ enum class MiniApp(val label: String, val icon: ImageVector, val tint: Color) {
     Prayer("Prayer times", Icons.Outlined.Mosque, Color(0xFF0E8C8C)),
     Streaks("Streaks", PorchIcons.Flame, Color(0xFFF2711C)),
     Games("Games", PorchIcons.Game, Color(0xFF8E4EC6)),
+    Coins("Coins", PorchIcons.Coins, CoinGold),
 }
 
 /** The Apps tab: Porch as your digital home. Everything here works offline. */
@@ -85,6 +86,7 @@ fun AppsScreen(onOpen: (MiniApp) -> Unit) {
             else "Best now: " + StreakMath.short(live.maxOf { StreakMath.current(it, streakLogs) })
         }
         MiniApp.Games -> "Play alone or with friends"
+        MiniApp.Coins -> "Send some to a friend"
     }
 
     Column(Modifier.fillMaxSize()) {

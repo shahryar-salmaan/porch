@@ -1,5 +1,18 @@
 package com.porch.app.ui.chats
 
+import com.porch.app.ui.components.PorchSheet
+import com.porch.app.ui.components.SheetSearch
+import com.porch.app.ui.components.SheetHeading
+import com.porch.app.ui.components.SheetNote
+import com.porch.app.ui.components.PickMark
+import com.porch.app.ui.settings.ItemRow
+import com.porch.app.ui.settings.Pick
+import com.porch.app.ui.settings.PickList
+import androidx.compose.ui.semantics.selected
+import androidx.compose.foundation.layout.ColumnScope
+import com.porch.app.ui.components.PorchDialog
+import com.porch.app.ui.components.DialogConfirm
+import com.porch.app.ui.components.DialogCancel
 import androidx.compose.ui.layout.positionInWindow
 import androidx.compose.ui.layout.onGloballyPositioned
 import androidx.compose.runtime.derivedStateOf
@@ -67,7 +80,6 @@ import androidx.compose.foundation.lazy.items
 import androidx.compose.foundation.lazy.itemsIndexed
 import androidx.compose.foundation.lazy.rememberLazyListState
 import androidx.compose.foundation.shape.RoundedCornerShape
-import androidx.compose.material3.AlertDialog
 import androidx.compose.material3.Button
 import androidx.compose.material3.OutlinedButton
 import androidx.compose.material3.Badge
@@ -673,6 +685,8 @@ fun ChatScreen(
     onOpenPost: (Long) -> Unit = {},
     onOpenSettings: ((String) -> Unit)? = null,
     onOpenApp: (() -> Unit)? = null,
+    /** False while a chat heads window keeps this chat ready but shows another one (or is put away). */
+    onScreen: Boolean = true,
 ) {
     val me = AppState.me
     if (me == null) { Loading(); return }
@@ -1143,6 +1157,8 @@ fun ChatScreen(
         val obs = LifecycleEventObserver { _, e ->
             when (e) {
                 Lifecycle.Event.ON_RESUME -> {
+                    // what came in by push while this chat was kept ready: there from the first frame
+                    if (resumes > 0) ChatCache.loaded[chatId]?.messages?.let { merge(it) }
                     resumes++; Notifier.visibleChatId = chatId; if (!inBubble) Notifier.clearChat(context, chatId)
                     if (insidePorch) com.porch.app.notify.ChatHeads.setInAppChat(chatId)
                 }
@@ -1293,6 +1309,19 @@ fun ChatScreen(
     // Back puts the keyboard away first, so it doesn't hang over the chat list.
     val keyboard = androidx.compose.ui.platform.LocalSoftwareKeyboardController.current
 
+    // Put aside (another chat head, or the window was closed) but kept ready: tidy up as if it were left.
+    LaunchedEffect(onScreen) {
+        if (onScreen) return@LaunchedEffect
+        if (recording) { recorder.stop(false); recording = false }
+        if (editing == null) Drafts.set(context, me.id, chatId, text.text)
+        ChatCache.loaded[chatId]?.let { ChatCache.keep(context, me.id, chatId, it) }
+        delay(200)   // once it's out of sight, so nothing jumps while it goes
+        stickersOpen = false; gamesOpen = false; searchOpen = false; infoOpen = false
+        holdFor = null; menuFor = null; allEmojisFor = null; flashId = null
+        stick = true
+        if (listState.firstVisibleItemIndex > 0 || listState.firstVisibleItemScrollOffset > 0) listState.requestScrollToItem(0)
+    }
+
     // Quoting or editing a message: the keyboard comes up by itself, like Messenger.
     LaunchedEffect(writeTo) {
         if (writeTo == 0) return@LaunchedEffect
@@ -1367,7 +1396,7 @@ fun ChatScreen(
                         if (pinned.audioUrl != null) "Voice message" else if (Stickers.isSticker(pinned.imageUrl)) "Sticker" else "Photo"
                     }, style = MaterialTheme.typography.bodySmall, maxLines = 1)
                 }
-                if (pinOpen) AlertDialog(onDismissRequest = { pinOpen = false },
+                if (pinOpen) PorchDialog(onDismissRequest = { pinOpen = false },
                     title = { Text("Pinned message") },
                     text = {
                         Column(Modifier.verticalScroll(androidx.compose.foundation.rememberScrollState())) {
@@ -1378,8 +1407,8 @@ fun ChatScreen(
                                 onOpenReactions = {}, onOpenSender = {}, onOpenProfile = onOpenProfile, onOpenPost = onOpenPost)
                         }
                     },
-                    dismissButton = { if (canPin) TextButton(enabled = !changingPin, onClick = { togglePin(pinned) }) { Text("Unpin") } },
-                    confirmButton = { TextButton(onClick = { pinOpen = false }) { Text("Close") } })
+                    dismissButton = { if (canPin) DialogCancel(enabled = !changingPin, onClick = { togglePin(pinned) }) { Text("Unpin") } },
+                    confirmButton = { DialogCancel(onClick = { pinOpen = false }) { Text("Close") } })
             }
             when {
                 error != null && messages.isEmpty() -> ErrorState(error!!) { scope.launch { loadAll() } }
@@ -1767,35 +1796,24 @@ fun ChatScreen(
     }
 
     val scopeInfo = info
-    if (showTimer) AlertDialog(
-        onDismissRequest = { if (!settingTimer) showTimer = false },
-        title = { Text("Disappearing messages") },
-        text = {
-            Column {
-                Text("Only new text is timed, starting when it is sent. Photos and voice messages are available when the timer is off.",
-                    modifier = Modifier.padding(bottom = Space.sm))
-                chatTimerLabels.forEach { (seconds, label) ->
-                    androidx.compose.material3.FilterChip(
-                        selected = seconds == timerSeconds,
-                        enabled = !settingTimer,
-                        label = { Text(label) },
-                        onClick = {
-                            settingTimer = true
-                            scope.launch {
-                                attempt { Repo.setChatDisappearing(chatId, seconds) }.onSuccess {
-                                    info = info?.copy(disappearingSeconds = seconds)
-                                    AppState.bumpChats()
-                                    showTimer = false
-                                }.onFailure { AppState.toast(Errors.message(it)) }
-                                settingTimer = false
-                            }
-                        },
-                    )
-                }
+    if (showTimer) PorchSheet("Disappearing messages",
+        "Only new text is timed, starting when it is sent. Photos and voice messages are available when the timer is off.",
+        onDismiss = { if (!settingTimer) showTimer = false }) { close ->
+        PickList(chatTimerLabels.map { (seconds, label) -> Pick("$seconds", label) }, timerSeconds.toString()) { picked ->
+            val seconds = picked.toInt()
+            if (settingTimer) return@PickList
+            if (seconds == timerSeconds) { close {}; return@PickList }
+            settingTimer = true
+            scope.launch {
+                attempt { Repo.setChatDisappearing(chatId, seconds) }.onSuccess {
+                    info = info?.copy(disappearingSeconds = seconds)
+                    AppState.bumpChats()
+                    close {}
+                }.onFailure { AppState.toast(Errors.message(it)) }
+                settingTimer = false
             }
-        },
-        confirmButton = { TextButton(enabled = !settingTimer, onClick = { showTimer = false }) { Text("Close") } },
-    )
+        }
+    }
     if (customize && scopeInfo != null) CustomizeChatSheet(
         theme = scopeInfo.theme, quick = scopeInfo.quickEmoji,
         onTheme = { key ->
@@ -1818,24 +1836,15 @@ fun ChatScreen(
     )
     if (nicknames) NicknamesDialog(chatId, members, onChanged = { scope.launch { attempt { Repo.chatMembers(chatId) }.onSuccess { members = it } } },
         onDismiss = { nicknames = false })
-    if (muteDialog) AlertDialog(
-        onDismissRequest = { muteDialog = false },
-        title = { Text("Mute notifications") },
-        confirmButton = { TextButton(onClick = { muteDialog = false }) { Text("Cancel") } },
-        text = {
-            Column {
-                listOf("For 1 hour" to 1, "For 8 hours" to 8, "For 1 week" to 168, "Until I turn it back on" to null).forEach { (label, h) ->
-                    ListItem(headlineContent = { Text(label) }, modifier = Modifier.clickable {
-                        muteDialog = false
-                        scope.launch {
-                            attempt { Repo.muteChat(chatId, me.id, h) }.onSuccess { members = Repo.chatMembers(chatId) }
-                                .onFailure { AppState.toast(Errors.message(it)) }
-                        }
-                    })
-                }
+    if (muteDialog) PorchSheet("Mute notifications", "Messages still arrive. Your phone just stays quiet about this chat.", onDismiss = { muteDialog = false }) { close ->
+        MuteChoices { hours ->
+            close {}
+            scope.launch {
+                attempt { Repo.muteChat(chatId, me.id, hours) }.onSuccess { members = Repo.chatMembers(chatId) }
+                    .onFailure { AppState.toast(Errors.message(it)) }
             }
-        },
-    )
+        }
+    }
     if (deleteChat) ConfirmDialog("Delete conversation?", "It's cleared for you only. The others still have it.", "Delete", danger = true,
         onConfirm = {
             scope.launch {
@@ -1847,25 +1856,17 @@ fun ChatScreen(
 
     reactorsFor?.let { id ->
         val list = reacts[id].orEmpty()
-        AlertDialog(
-            onDismissRequest = { reactorsFor = null },
-            confirmButton = { TextButton(onClick = { reactorsFor = null }) { Text("Close") } },
-            title = { Text("Reactions") },
-            text = {
-                Column {
-                    list.forEach { r ->
-                        val who = members.firstOrNull { it.profile?.id == r.profileId }?.profile
-                        Row(Modifier.fillMaxWidth().clickable { reactorsFor = null; who?.let { onOpenProfile(it.username) } }.padding(vertical = Space.sm),
-                            verticalAlignment = Alignment.CenterVertically) {
-                            Avatar(who?.avatarUrl, who?.displayName ?: "?", 32.dp)
-                            Spacer(Modifier.width(Space.md))
-                            Text(if (r.profileId == me.id) "You" else (nameOf(r.profileId) ?: "Someone"), Modifier.weight(1f))
-                            com.porch.app.ui.components.Emoji(reactionEmoji(r.emoji), 24.dp)
-                        }
-                    }
+        PorchSheet("Reactions", onDismiss = { reactorsFor = null }) { close ->
+            Column(Modifier.padding(horizontal = Space.sm)) {
+                list.forEach { r ->
+                    val who = members.firstOrNull { it.profile?.id == r.profileId }?.profile
+                    ItemRow(if (r.profileId == me.id) "You" else (nameOf(r.profileId) ?: "Someone"), who?.let { "@${it.username}" },
+                        leading = { Avatar(who?.avatarUrl, who?.displayName ?: "?", 44.dp) },
+                        trailing = { com.porch.app.ui.components.Emoji(reactionEmoji(r.emoji), 26.dp) },
+                        onClick = who?.let { w -> { close { onOpenProfile(w.username) } } })
                 }
-            },
-        )
+            }
+        }
     }
     deleting?.let { m ->
         ConfirmDialog("Unsend message?", "This will remove the message from the conversation for everyone.", "Unsend", danger = true,
@@ -1882,135 +1883,17 @@ fun ChatScreen(
     }
     if (renaming) {
         var name by remember { mutableStateOf(info?.name ?: "") }
-        AlertDialog(
+        PorchDialog(
             onDismissRequest = { renaming = false },
             title = { Text("Rename group") },
-            text = { OutlinedTextField(name, { name = it.take(60) }, singleLine = true, label = { Text("Group name") }) },
+            text = { OutlinedTextField(name, { name = it.take(60) }, singleLine = true, label = { Text("Group name") }, modifier = Modifier.fillMaxWidth()) },
             confirmButton = {
-                TextButton(enabled = name.isNotBlank(), onClick = {
+                DialogConfirm(enabled = name.isNotBlank(), onClick = {
                     renaming = false
                     scope.launch { attempt { Repo.renameGroupChat(chatId, name.trim()) }.onSuccess { info = info?.copy(name = name.trim()) }.onFailure { AppState.toast(Errors.message(it)) } }
                 }) { Text("Save") }
             },
-            dismissButton = { TextButton(onClick = { renaming = false }) { Text("Cancel") } },
-        )
-    }
-}
-
-data class PickedPerson(val id: String, val name: String, val avatar: String?)
-
-/** Search for people (friends first) and pick one or several. */
-@Composable
-fun PeoplePicker(title: String, multi: Boolean, exclude: Set<String> = emptySet(), onDismiss: () -> Unit, onPicked: (List<PickedPerson>) -> Unit) {
-    var q by remember { mutableStateOf("") }
-    var results by remember { mutableStateOf<List<PickedPerson>>(emptyList()) }
-    val chosen = remember { mutableStateListOf<PickedPerson>() }
-    LaunchedEffect(q) {
-        delay(250)
-        results = if (q.isBlank()) {
-            runCatching { Repo.friendLists().filter { it.relation == "friends" }.map { PickedPerson(it.id, it.displayName, it.avatarUrl) } }.getOrDefault(emptyList())
-        } else {
-            runCatching { Repo.search(q, "people").map { r: SearchResult -> PickedPerson(r.id, r.title, r.imageUrl) } }.getOrDefault(emptyList())
-        }.filter { it.id !in exclude && it.id != AppState.me?.id }
-    }
-    AlertDialog(
-        onDismissRequest = onDismiss,
-        title = { Text(title) },
-        text = {
-            Column {
-                OutlinedTextField(q, { q = it.take(40) }, singleLine = true, placeholder = { Text("Search people") },
-                    leadingIcon = { Icon(PorchIcons.Search, null) }, modifier = Modifier.fillMaxWidth())
-                if (q.isBlank()) Text("Your friends", style = MaterialTheme.typography.labelMedium, modifier = Modifier.padding(top = Space.sm))
-                LazyColumn(Modifier.heightIn(max = 360.dp)) {
-                    items(results, key = { it.id }) { p ->
-                        val on = chosen.any { it.id == p.id }
-                        ListItem(
-                            leadingContent = { Avatar(p.avatar, p.name, 36.dp) },
-                            headlineContent = { Text(p.name) },
-                            trailingContent = { if (multi) Checkbox(on, { if (on) chosen.removeAll { it.id == p.id } else chosen.add(p) }) },
-                            modifier = Modifier.clickable {
-                                if (!multi) onPicked(listOf(p)) else if (on) chosen.removeAll { it.id == p.id } else chosen.add(p)
-                            },
-                        )
-                    }
-                }
-            }
-        },
-        confirmButton = { if (multi) TextButton(enabled = chosen.isNotEmpty(), onClick = { onPicked(chosen.toList()) }) { Text("Next (${chosen.size})") } },
-        dismissButton = { TextButton(onClick = onDismiss) { Text("Cancel") } },
-    )
-}
-
-/** Start a chat with one person, or make a group. */
-@Composable
-fun NewChatScreen(onBack: () -> Unit, onOpened: (String) -> Unit) {
-    var group by remember { mutableStateOf(false) }
-    var groupPeople by remember { mutableStateOf<List<PickedPerson>?>(null) }
-    var groupName by remember { mutableStateOf("") }
-    var busy by remember { mutableStateOf(false) }
-    val scope = rememberCoroutineScope()
-
-    fun open(block: suspend () -> String) {
-        if (busy) return
-        busy = true
-        scope.launch {
-            attempt { block() }.onSuccess { AppState.bumpChats(); onOpened(it) }.onFailure { AppState.toast(Errors.message(it)) }
-            busy = false
-        }
-    }
-
-    Scaffold(topBar = { PorchTopBar(title = { com.porch.app.ui.components.BarTitle("New chat") }, navigationIcon = { BackButton(onBack) }) }) { pad ->
-        Column(Modifier.padding(pad).fillMaxSize()) {
-            ListItem(
-                leadingContent = { Icon(PorchIcons.AddPeople, null) },
-                headlineContent = { Text("New group") },
-                supportingContent = { Text("Chat with several people at once") },
-                modifier = Modifier.clickable { group = true },
-            )
-            if (busy) SmallLoading()
-            var q by remember { mutableStateOf("") }
-            var results by remember { mutableStateOf<List<PickedPerson>?>(null) }
-            LaunchedEffect(q) {
-                delay(250)
-                results = if (q.isBlank()) runCatching { Repo.friendLists().filter { it.relation == "friends" }.map { PickedPerson(it.id, it.displayName, it.avatarUrl) } }.getOrNull()
-                else runCatching { Repo.search(q, "people").map { PickedPerson(it.id, it.title, it.imageUrl) } }.getOrNull()
-                results = results?.filter { it.id != AppState.me?.id }
-            }
-            OutlinedTextField(q, { q = it.take(40) }, singleLine = true, placeholder = { Text("Who do you want to message?") },
-                leadingIcon = { Icon(PorchIcons.Search, null) }, modifier = Modifier.fillMaxWidth().padding(Space.lg))
-            LazyColumn {
-                items(results.orEmpty(), key = { it.id }) { p ->
-                    ListItem(
-                        leadingContent = { Avatar(p.avatar, p.name, 44.dp) },
-                        headlineContent = { Text(p.name) },
-                        modifier = Modifier.clickable { open { Repo.startDirectChat(p.id) } },
-                    )
-                }
-                if (results?.isEmpty() == true) item {
-                    EmptyState(PorchIcons.Search, if (q.isBlank()) "No friends yet" else "No one found", "Search for someone by name or @username.")
-                }
-            }
-        }
-    }
-    if (group && groupPeople == null) {
-        PeoplePicker("Choose people", multi = true, onDismiss = { group = false }) { groupPeople = it }
-    }
-    groupPeople?.let { people ->
-        AlertDialog(
-            onDismissRequest = { groupPeople = null; group = false },
-            title = { Text("Name your group") },
-            text = {
-                Column {
-                    OutlinedTextField(groupName, { groupName = it.take(60) }, singleLine = true, label = { Text("Group name") })
-                    Text(people.joinToString { it.name }, style = MaterialTheme.typography.bodySmall, modifier = Modifier.padding(top = Space.sm))
-                }
-            },
-            confirmButton = {
-                TextButton(enabled = groupName.isNotBlank() && !busy, onClick = {
-                    open { Repo.createGroupChat(groupName.trim(), people.map { it.id }) }
-                }) { Text("Create") }
-            },
-            dismissButton = { TextButton(onClick = { groupPeople = null; group = false }) { Text("Cancel") } },
+            dismissButton = { DialogCancel(onClick = { renaming = false }) { Text("Cancel") } },
         )
     }
 }
@@ -2093,7 +1976,7 @@ fun ChatOptionsMenu(
             if (isMuted(mutedUntil)) ChatMenuRow(PorchIcons.Bell, "Unmute") { run { Repo.unmuteChat(chatId, meId) } }
             else ChatMenuRow(PorchIcons.BellOff, "Mute") { muteOpen = !muteOpen }
             if (muteOpen) {
-                listOf("For 1 hour" to 1, "For 8 hours" to 8, "For 1 week" to 168, "Until I turn it back on" to null).forEach { (label, h) ->
+                muteTimes.forEach { (label, h) ->
                     ChatMenuRow(null, label) { run { Repo.muteChat(chatId, meId, h) } }
                 }
             }
@@ -2136,6 +2019,29 @@ fun ChatOptionsMenu(
                 }
             },
             onDismiss = { confirmDelete = false })
+    }
+}
+
+private val muteTimes = listOf("For 1 hour" to 1, "For 8 hours" to 8, "For 1 week" to 168, "Until I turn it back on" to null)
+
+/** How long to stay quiet, with the time it ends. */
+@Composable
+internal fun ColumnScope.MuteChoices(now: java.time.LocalDateTime = java.time.LocalDateTime.now(), onPick: (Int?) -> Unit) {
+    Column(Modifier.padding(horizontal = Space.sm)) {
+        muteTimes.forEach { (label, hours) ->
+            ItemRow(label, hours?.let { muteEnds(now, it) }, if (hours == null) PorchIcons.BellOff else PorchIcons.Clock, arrow = false, onClick = { onPick(hours) })
+        }
+    }
+}
+
+/** "Until 9:18 PM", "Until tomorrow, 4:18 AM", "Until Wednesday, 30 December". */
+internal fun muteEnds(now: java.time.LocalDateTime, hours: Int): String {
+    val end = now.plusHours(hours.toLong())
+    val time = end.format(java.time.format.DateTimeFormatter.ofPattern("h:mm a", java.util.Locale.ENGLISH))
+    return "Until " + when (java.time.temporal.ChronoUnit.DAYS.between(now.toLocalDate(), end.toLocalDate())) {
+        0L -> time
+        1L -> "tomorrow, $time"
+        else -> end.format(java.time.format.DateTimeFormatter.ofPattern("EEEE, d MMMM", java.util.Locale.ENGLISH))
     }
 }
 

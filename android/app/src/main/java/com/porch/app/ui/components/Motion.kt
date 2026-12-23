@@ -186,3 +186,18 @@ fun PostSkeleton() {
         }
     }
 }
+
+/** A person in a list, while the list loads: the same size as [PersonRow]. */
+@Composable
+fun PersonSkeleton() {
+    val round = RoundedCornerShape(6.dp)
+    Row(Modifier.fillMaxWidth().padding(horizontal = 16.dp, vertical = 10.dp), verticalAlignment = Alignment.CenterVertically) {
+        androidx.compose.foundation.layout.Box(Modifier.size(44.dp).clip(androidx.compose.foundation.shape.CircleShape).shimmer())
+        androidx.compose.foundation.layout.Spacer(Modifier.size(12.dp))
+        androidx.compose.foundation.layout.Column {
+            androidx.compose.foundation.layout.Box(Modifier.size(140.dp, 12.dp).clip(round).shimmer())
+            androidx.compose.foundation.layout.Spacer(Modifier.size(8.dp))
+            androidx.compose.foundation.layout.Box(Modifier.size(80.dp, 10.dp).clip(round).shimmer())
+        }
+    }
+}

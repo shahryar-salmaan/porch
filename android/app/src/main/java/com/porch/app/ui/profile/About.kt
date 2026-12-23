@@ -3,7 +3,17 @@ package com.porch.app.ui.profile
 import com.porch.app.ui.components.PorchIcons
 import android.content.Intent
 import android.net.Uri
+import androidx.compose.foundation.background
 import androidx.compose.foundation.clickable
+import androidx.compose.foundation.selection.selectable
+import androidx.compose.ui.draw.clip
+import com.porch.app.ui.components.DialogConfirm
+import com.porch.app.ui.components.PorchSheet
+import com.porch.app.ui.settings.ItemRow
+import com.porch.app.ui.settings.Pick
+import com.porch.app.ui.settings.PickRow
+import com.porch.app.ui.settings.SettingsCard
+import com.porch.app.ui.settings.ToggleRow
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.Column
@@ -13,27 +23,21 @@ import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.Spacer
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.height
+import androidx.compose.foundation.layout.offset
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.layout.width
 import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.foundation.text.KeyboardActions
 import androidx.compose.foundation.text.KeyboardOptions
-import androidx.compose.material3.AssistChip
 import androidx.compose.material3.DatePicker
 import androidx.compose.material3.DatePickerDialog
-import androidx.compose.material3.DropdownMenu
-import androidx.compose.material3.DropdownMenuItem
 import androidx.compose.material3.ExperimentalMaterial3Api
-import androidx.compose.material3.HorizontalDivider
 import androidx.compose.material3.Icon
 import androidx.compose.material3.IconButton
-import androidx.compose.material3.InputChip
 import androidx.compose.material3.MaterialTheme
-import androidx.compose.material3.OutlinedButton
 import androidx.compose.material3.OutlinedTextField
 import androidx.compose.material3.Surface
-import androidx.compose.material3.Switch
 import androidx.compose.material3.Text
 import androidx.compose.material3.TextButton
 import androidx.compose.material3.rememberDatePickerState
@@ -137,11 +141,12 @@ private fun joinAnd(list: List<String>) = when (list.size) {
 /** The About box on a profile. Shows only what the database lets you see (each item has its own audience). */
 @OptIn(ExperimentalLayoutApi::class)
 @Composable
-fun AboutCard(profileId: String, onOpenProfile: (String) -> Unit) {
+fun AboutCard(profileId: String, onOpenProfile: (String) -> Unit, onEdit: (() -> Unit)? = null) {
     var d by com.porch.app.ui.components.rememberLast<ProfileDetails?>("about/$profileId", null)
     var partner by com.porch.app.ui.components.rememberLast<com.porch.app.data.Profile?>("partner/$profileId", null)
     val version by AppState.version.collectAsState()
     LaunchedEffect(profileId, version) {
+        if (ProfileMemory.takeAsked("${AppState.me?.id}/about/$profileId")) return@LaunchedEffect
         com.porch.app.data.attempt { Repo.profileDetails(profileId) }.onSuccess { d = it }   // a failed try keeps what is there
         val id = d?.partner
         if (id == null) partner = null
@@ -150,8 +155,17 @@ fun AboutCard(profileId: String, onOpenProfile: (String) -> Unit) {
             com.porch.app.data.attempt { Repo.profileById(id) }.onSuccess { partner = it }
         }
     }
-    val x = d ?: return
+    d?.let { AboutBox(it, partner, onOpenProfile, onEdit) }
+}
+
+/** How many About lines a profile shows before "See all". */
+private const val ABOUT_LINES = 5
+
+@OptIn(ExperimentalLayoutApi::class)
+@Composable
+internal fun AboutBox(x: ProfileDetails, partner: com.porch.app.data.Profile?, onOpenProfile: (String) -> Unit, onEdit: (() -> Unit)? = null) {
     val context = LocalContext.current
+    var all by androidx.compose.runtime.saveable.rememberSaveable(x.profileId) { mutableStateOf(false) }
     fun open(url: String) { runCatching { context.startActivity(Intent(Intent.ACTION_VIEW, Uri.parse(url))) } }
     val rows = buildList<Pair<ImageVector, @Composable () -> Unit>> {
         if (x.pronouns.isNotBlank()) add(PorchIcons.Person to { Text(x.pronouns) })
@@ -189,19 +203,30 @@ fun AboutCard(profileId: String, onOpenProfile: (String) -> Unit) {
     }
     if (rows.isEmpty() && x.hobbies.isEmpty()) return
     // Sits inside the profile header, which already has the side padding.
-    Column(Modifier.fillMaxWidth().padding(bottom = Space.md)) {
-        Text("About", style = MaterialTheme.typography.titleMedium.copy(fontWeight = FontWeight.Bold), modifier = Modifier.padding(bottom = Space.xs))
-        rows.forEach { (icon, content) ->
-            Row(Modifier.padding(vertical = 5.dp), verticalAlignment = Alignment.CenterVertically) {
-                Icon(icon, null, Modifier.size(20.dp), tint = MaterialTheme.colorScheme.onSurfaceVariant)
-                Spacer(Modifier.width(Space.md))
-                Box(Modifier.weight(1f)) { content() }
+    Surface(color = MaterialTheme.colorScheme.surfaceContainer, shape = RoundedCornerShape(18.dp), modifier = Modifier.fillMaxWidth().padding(bottom = Space.md)) {
+        Column(Modifier.padding(start = Space.lg, end = Space.lg, top = Space.md, bottom = Space.md)) {
+            Row(Modifier.fillMaxWidth().padding(bottom = 6.dp), verticalAlignment = Alignment.CenterVertically) {
+                Text("About", style = MaterialTheme.typography.titleSmall.copy(fontWeight = FontWeight.Bold), modifier = Modifier.weight(1f))
+                if (onEdit != null) Text("Edit", style = MaterialTheme.typography.labelLarge, color = MaterialTheme.colorScheme.onSurfaceVariant,
+                    modifier = Modifier.offset(x = 6.dp).clip(RoundedCornerShape(8.dp)).clickable(onClickLabel = "Edit your About", onClick = onEdit).padding(horizontal = 6.dp, vertical = 4.dp))
             }
-        }
-        if (x.hobbies.isNotEmpty()) FlowRow(Modifier.padding(top = Space.sm), horizontalArrangement = Arrangement.spacedBy(6.dp), verticalArrangement = Arrangement.spacedBy(6.dp)) {
-            x.hobbies.forEach { h ->
-                Surface(shape = RoundedCornerShape(50), color = MaterialTheme.colorScheme.surfaceContainerHigh) {
-                    Text(h, style = MaterialTheme.typography.labelLarge, modifier = Modifier.padding(horizontal = 12.dp, vertical = 6.dp))
+            // one line more than fits isn't worth a "See all"
+            val shown = if (all || rows.size <= ABOUT_LINES + 1) rows else rows.take(ABOUT_LINES)
+            shown.forEach { (icon, content) ->
+                Row(Modifier.padding(vertical = 5.dp), verticalAlignment = Alignment.CenterVertically) {
+                    Icon(icon, null, Modifier.size(18.dp), tint = MaterialTheme.colorScheme.onSurfaceVariant)
+                    Spacer(Modifier.width(Space.md))
+                    Box(Modifier.weight(1f)) {
+                        androidx.compose.material3.ProvideTextStyle(MaterialTheme.typography.bodyMedium) { content() }
+                    }
+                }
+            }
+            if (shown.size < rows.size) Text("See all ${rows.size}", style = MaterialTheme.typography.labelLarge, fontWeight = FontWeight.SemiBold,
+                modifier = Modifier.clip(RoundedCornerShape(8.dp)).clickable { all = true }.padding(vertical = 8.dp))
+            if (x.hobbies.isNotEmpty()) FlowRow(Modifier.padding(top = Space.sm), horizontalArrangement = Arrangement.spacedBy(6.dp), verticalArrangement = Arrangement.spacedBy(6.dp)) {
+                x.hobbies.forEach { h ->
+                    Text(h, style = MaterialTheme.typography.labelMedium,
+                        modifier = Modifier.background(MaterialTheme.colorScheme.surfaceContainerHighest, RoundedCornerShape(50)).padding(horizontal = 12.dp, vertical = 6.dp))
                 }
             }
         }
@@ -236,6 +261,9 @@ class AboutForm(val profileId: String) {
     var partnerName by mutableStateOf<String?>(null)
     var request by mutableStateOf<RelationshipRequest?>(null)
     var friends by mutableStateOf<List<FriendRow>>(emptyList())
+
+    /** The part being edited (its sheet is open), or null. */
+    var editing by mutableStateOf<AboutPart?>(null)
 
     private var saved: ProfileDetails? = null
 
@@ -302,45 +330,124 @@ fun rememberAboutForm(profileId: String): AboutForm {
     return form
 }
 
-/** How much of the profile is filled in, and the next thing worth adding. */
-fun profileCompletion(hasAvatar: Boolean, hasCover: Boolean, bio: String, f: AboutForm): Pair<Float, String?> {
-    val steps = listOf(
-        hasAvatar to "Add a profile picture",
-        hasCover to "Add a cover photo",
-        bio.isNotBlank() to "Write a short bio",
-        f.city.isNotBlank() to "Add the city you live in",
-        (f.work.isNotBlank() || f.education.isNotBlank()) to "Add your work or school",
-        (f.birthday != null) to "Add your birthday so friends get a reminder",
-        f.hobbies.isNotEmpty() to "Add a few hobbies",
-        f.languages.isNotEmpty() to "Add the languages you speak",
-    )
-    return steps.count { it.first } / steps.size.toFloat() to steps.firstOrNull { !it.first }?.second
+/** The parts of About, as rows in Edit profile. [item] is the name its audience is saved under. */
+enum class AboutPart(val title: String, val hint: String, val icon: ImageVector, val item: String, val extraItem: String? = null) {
+    Pronouns("Pronouns", "Like he/him or she/her", PorchIcons.Person, "pronouns"),
+    Relationship("Relationship", "Add your status", PorchIcons.Heart, "relationship"),
+    Work("Work and education", "Add your work or school", PorchIcons.Work, "work", "education"),
+    Places("Places", "Add your city and hometown", PorchIcons.Place, "places"),
+    Birthday("Birthday", "Friends get a reminder", PorchIcons.Cake, "birthday"),
+    Hobbies("Hobbies", "Add what you enjoy", PorchIcons.Smile, "hobbies"),
+    Languages("Languages", "Add the languages you speak", PorchIcons.Language, "languages"),
+    Links("Website and links", "Instagram, YouTube, your site…", PorchIcons.Link, "website", "links"),
 }
 
-/** Editing your About details. Saved by Edit profile's Save button. */
-@OptIn(ExperimentalMaterial3Api::class)
+/** What a part says now, in one line; empty when nothing is filled in. */
+internal fun AboutForm.summary(part: AboutPart): String = when (part) {
+    AboutPart.Pronouns -> pronouns.trim()
+    AboutPart.Relationship -> statusName(status)?.let { s -> s + (partnerName ?: pick?.displayName)?.takeIf { status !in SOLO }?.let { " with $it" }.orEmpty() }.orEmpty()
+    AboutPart.Work -> listOf(work, education).map { it.trim() }.filter { it.isNotEmpty() }.joinToString(" · ")
+    AboutPart.Places -> listOfNotNull(
+        city.trim().takeIf { it.isNotEmpty() }?.let { "Lives in $it" }, hometown.trim().takeIf { it.isNotEmpty() }?.let { "From $it" },
+        places.takeIf { it.isNotEmpty() }?.let { "Lived in ${joinAnd(it.toList())}" }).joinToString(" · ")
+    AboutPart.Birthday -> birthday?.let { birthdayText(it.toString(), showBirthYear) }.orEmpty()
+    AboutPart.Hobbies -> hobbies.joinToString(", ")
+    AboutPart.Languages -> languages.joinToString(", ")
+    AboutPart.Links -> (listOf(website).filter { it.isNotBlank() }.map { shortLink(it) } +
+        links.filter { it.isNotBlank() }.map { linkName(cleanLink(it)) }).joinToString(", ")
+}
+
+/** One thing that makes a profile complete. [key]: "picture", "cover", "bio", or the name of an [AboutPart]. */
+data class ProfileStep(val done: Boolean, val next: String, val key: String)
+
+/** Everything worth filling in, most useful first. */
+fun profileSteps(hasAvatar: Boolean, hasCover: Boolean, bio: String, f: AboutForm): List<ProfileStep> = listOf(
+    ProfileStep(hasAvatar, "Add a profile picture", "picture"),
+    ProfileStep(hasCover, "Add a cover photo", "cover"),
+    ProfileStep(bio.isNotBlank(), "Write a short bio", "bio"),
+    ProfileStep(f.city.isNotBlank(), "Add the city you live in", AboutPart.Places.name),
+    ProfileStep(f.work.isNotBlank() || f.education.isNotBlank(), "Add your work or school", AboutPart.Work.name),
+    ProfileStep(f.birthday != null, "Add your birthday so friends get a reminder", AboutPart.Birthday.name),
+    ProfileStep(f.hobbies.isNotEmpty(), "Add a few hobbies", AboutPart.Hobbies.name),
+    ProfileStep(f.languages.isNotEmpty(), "Add the languages you speak", AboutPart.Languages.name),
+)
+
+/** Your About details as rows; each opens from the bottom. Saved by Edit profile's Save button. */
 @Composable
 fun AboutEditor(form: AboutForm) {
     if (!form.loaded) return
+    SettingsCard("About you", footer = "Things you leave empty aren't shown. The small icon says who can see each one.") {
+        AboutPart.entries.forEach { part ->
+            val says = form.summary(part)
+            val audience = form.audience(part.item)
+            ItemRow(part.title, says.ifEmpty { part.hint }, part.icon, onClick = { form.editing = part }, trailing = {
+                Row(verticalAlignment = Alignment.CenterVertically) {
+                    if (says.isNotEmpty()) Icon(audienceIcon(audience), "Seen by: ${audienceName(audience)}", Modifier.size(16.dp), tint = MaterialTheme.colorScheme.onSurfaceVariant)
+                    Icon(if (says.isEmpty()) PorchIcons.Plus else PorchIcons.Right, null, Modifier.padding(start = 6.dp).size(20.dp), tint = MaterialTheme.colorScheme.outline)
+                }
+            })
+        }
+    }
+    SettingsCard {
+        PickRow("Who can see your About", PorchIcons.Eye, AUDIENCES.map { (k, n) -> Pick(k, n, icon = audienceIcon(k)) }, form.visibility,
+            note = "For everything above, unless you chose something else for one of them.") { form.visibility = it }
+    }
+    form.editing?.let { part ->
+        PorchSheet(part.title, onDismiss = { form.editing = null }) { close ->
+            Column(Modifier.padding(horizontal = Space.xl), verticalArrangement = Arrangement.spacedBy(Space.md)) {
+                AboutFields(part, form)
+                AudienceLine(part, form)
+                DialogConfirm(onClick = { close {} }, modifier = Modifier.fillMaxWidth()) { Text("Done") }
+            }
+        }
+    }
+}
+
+private fun audienceName(a: String) = AUDIENCES.firstOrNull { it.first == a }?.second ?: a
+
+/** "Who can see this": three choices side by side. A choice made here stays, even if About's own setting changes later. */
+@Composable
+internal fun AudienceLine(part: AboutPart, form: AboutForm) {
+    val now = form.audience(part.item)
+    Column(verticalArrangement = Arrangement.spacedBy(Space.sm)) {
+        Text("Who can see this", style = MaterialTheme.typography.labelLarge, color = MaterialTheme.colorScheme.onSurfaceVariant)
+        Row(Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.spacedBy(Space.sm)) {
+            AUDIENCES.forEach { (key, name) ->
+                val on = key == now
+                val ink = if (on) MaterialTheme.colorScheme.surface else MaterialTheme.colorScheme.onSurface
+                Row(
+                    Modifier.weight(1f).height(44.dp).clip(RoundedCornerShape(12.dp))
+                        .background(if (on) MaterialTheme.colorScheme.onSurface else MaterialTheme.colorScheme.surfaceContainerHighest)
+                        .selectable(on, role = androidx.compose.ui.semantics.Role.RadioButton) {
+                            listOfNotNull(part.item, part.extraItem).forEach { k -> form.fieldVisibility[k] = key }
+                        },
+                    verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.Center,
+                ) {
+                    Icon(audienceIcon(key), null, Modifier.size(16.dp), tint = ink)
+                    Spacer(Modifier.width(6.dp))
+                    Text(name, style = MaterialTheme.typography.labelLarge, color = ink, maxLines = 1)
+                }
+            }
+        }
+        if (part.item in form.fieldVisibility) Text("Use the same as the rest of About (${audienceName(form.visibility)})",
+            style = MaterialTheme.typography.bodySmall, color = MaterialTheme.colorScheme.onSurfaceVariant,
+            modifier = Modifier.clip(RoundedCornerShape(8.dp)).clickable { listOfNotNull(part.item, part.extraItem).forEach { form.fieldVisibility.remove(it) } }.padding(vertical = 8.dp))
+    }
+}
+
+/** The boxes and choices of one part. */
+@OptIn(ExperimentalMaterial3Api::class)
+@Composable
+internal fun AboutFields(part: AboutPart, form: AboutForm) {
     val scope = rememberCoroutineScope()
     var ending by remember { mutableStateOf(false) }
     var pickingDate by remember { mutableStateOf(false) }
     val shape = RoundedCornerShape(14.dp)
     val wordCase = KeyboardOptions(capitalization = KeyboardCapitalization.Words)
+    when (part) {
+        AboutPart.Pronouns -> SuggestField(form.pronouns, { form.pronouns = it.take(24) }, "Pronouns", PRONOUN_SUGGESTIONS, shape, always = true)
 
-    Column(Modifier.fillMaxWidth().padding(horizontal = Space.lg, vertical = Space.lg), verticalArrangement = Arrangement.spacedBy(Space.md)) {
-        HorizontalDivider(color = MaterialTheme.colorScheme.outlineVariant)
-        Text("About you", style = MaterialTheme.typography.titleLarge.copy(fontWeight = FontWeight.Bold))
-        Text("Shown in the About box on your profile. Leave anything blank to keep it off. The icon next to each item sets who can see it.",
-            style = MaterialTheme.typography.bodySmall, color = MaterialTheme.colorScheme.onSurfaceVariant)
-        Choice("Who can see your About (unless an item says otherwise)", AUDIENCES, form.visibility) { form.visibility = it }
-
-        Section("Basics", "pronouns", form) {
-            SuggestField(form.pronouns, { form.pronouns = it.take(24) }, "Pronouns", PRONOUN_SUGGESTIONS, shape)
-        }
-
-        Section("Relationship", "relationship", form) {
-            Choice("Status", listOf<Pair<String?, String>>(null to "Not saying") + STATUSES, form.status) { form.status = it }
+        AboutPart.Relationship -> {
             if (form.status != null && form.status !in SOLO) {
                 when {
                     form.partnerName != null -> Row(verticalAlignment = Alignment.CenterVertically) {
@@ -352,54 +459,53 @@ fun AboutEditor(form: AboutForm) {
                             color = MaterialTheme.colorScheme.onSurfaceVariant)
                         TextButton(onClick = { scope.launch { runCatching { Repo.cancelPartnerAsk(form.profileId) }; form.load() } }) { Text("Cancel") }
                     }
-                    else -> Choice("With whom (they confirm it)", listOf<Pair<FriendRow?, String>>(null to "No one named") +
-                        form.friends.map { it to it.displayName }, form.pick) { form.pick = it }
+                    else -> Surface(color = MaterialTheme.colorScheme.surfaceContainerHighest, shape = shape) {
+                        PickRow("With", PorchIcons.People, listOf(Pick("", "No one named")) + form.friends.map { Pick(it.id, it.displayName) },
+                            form.pick?.id.orEmpty(), note = "They are asked to confirm it first.") { id -> form.pick = form.friends.firstOrNull { it.id == id } }
+                    }
+                }
+            }
+            Column {
+                (listOf<Pair<String?, String>>(null to "Not saying") + STATUSES).forEach { (key, name) ->
+                    val on = form.status == key
+                    Row(Modifier.fillMaxWidth().clip(RoundedCornerShape(12.dp)).selectable(on, role = androidx.compose.ui.semantics.Role.RadioButton) { form.status = key }
+                        .padding(vertical = 10.dp), verticalAlignment = Alignment.CenterVertically) {
+                        Text(name, Modifier.weight(1f), fontWeight = if (on) FontWeight.SemiBold else FontWeight.Normal)
+                        com.porch.app.ui.components.PickMark(on)
+                    }
                 }
             }
         }
 
-        Section("Work and education", "work", form, extraItem = "education") {
+        AboutPart.Work -> {
             OutlinedTextField(form.work, { form.work = it.take(80) }, Modifier.fillMaxWidth(), label = { Text("Work") },
                 placeholder = { Text("Designer at …") }, singleLine = true, shape = shape, keyboardOptions = wordCase)
             OutlinedTextField(form.education, { form.education = it.take(80) }, Modifier.fillMaxWidth(), label = { Text("School or university") },
                 placeholder = { Text("Dhaka University") }, singleLine = true, shape = shape, keyboardOptions = wordCase)
         }
 
-        Section("Places", "places", form) {
+        AboutPart.Places -> {
             SuggestField(form.city, { form.city = it.take(60) }, "Current city", PLACE_SUGGESTIONS, shape)
             SuggestField(form.hometown, { form.hometown = it.take(60) }, "Hometown", PLACE_SUGGESTIONS, shape)
             ChipsField("Other places you've lived", form.places, max = 10, maxLength = 60, suggestions = PLACE_SUGGESTIONS)
         }
 
-        Section("Birthday", "birthday", form) {
-            OutlinedButton(onClick = { pickingDate = true }, modifier = Modifier.fillMaxWidth(), shape = shape) {
-                Icon(PorchIcons.Cake, null, Modifier.size(18.dp))
-                Spacer(Modifier.width(Space.sm))
-                Text(form.birthday?.let { birthdayText(it.toString(), true) } ?: "Add your birthday", Modifier.weight(1f))
-                if (form.birthday != null) IconButton(onClick = { form.birthday = null }, modifier = Modifier.size(24.dp)) {
-                    Icon(PorchIcons.Close, "Remove birthday", Modifier.size(18.dp))
-                }
-            }
-            if (form.birthday != null) Row(verticalAlignment = Alignment.CenterVertically) {
-                Column(Modifier.weight(1f)) {
-                    Text("Show the year")
-                    Text("Off: people see only the day and month.", style = MaterialTheme.typography.bodySmall,
-                        color = MaterialTheme.colorScheme.onSurfaceVariant)
-                }
-                Switch(form.showBirthYear, { form.showBirthYear = it })
+        AboutPart.Birthday -> Surface(color = MaterialTheme.colorScheme.surfaceContainerHighest, shape = shape) {
+            Column {
+                ItemRow(form.birthday?.let { birthdayText(it.toString(), true) } ?: "Choose the date", icon = PorchIcons.Cake, onClick = { pickingDate = true },
+                    trailing = if (form.birthday == null) null else ({
+                        IconButton(onClick = { form.birthday = null }, modifier = Modifier.size(32.dp)) { Icon(PorchIcons.Close, "Remove birthday", Modifier.size(18.dp)) }
+                    }))
+                if (form.birthday != null) ToggleRow("Show the year", form.showBirthYear, "Off: people see only the day and month.", PorchIcons.Calendar) { form.showBirthYear = it }
             }
         }
 
-        Section("Hobbies", "hobbies", form) {
-            ChipsField("Add a hobby", form.hobbies, max = 15, maxLength = 30,
-                suggestions = listOf("Cricket", "Football", "Cooking", "Reading", "Travel", "Photography", "Music", "Gaming", "Drawing", "Gardening"))
-        }
+        AboutPart.Hobbies -> ChipsField("Add a hobby", form.hobbies, max = 15, maxLength = 30,
+            suggestions = listOf("Cricket", "Football", "Cooking", "Reading", "Travel", "Photography", "Music", "Gaming", "Drawing", "Gardening"))
 
-        Section("Languages", "languages", form) {
-            ChipsField("Add a language", form.languages, max = 10, maxLength = 30, suggestions = LANGUAGE_SUGGESTIONS)
-        }
+        AboutPart.Languages -> ChipsField("Add a language", form.languages, max = 10, maxLength = 30, suggestions = LANGUAGE_SUGGESTIONS)
 
-        Section("Website and links", "website", form, extraItem = "links") {
+        AboutPart.Links -> {
             OutlinedTextField(form.website, { form.website = it.take(200).trim() }, Modifier.fillMaxWidth(), label = { Text("Website") },
                 placeholder = { Text("example.com") }, singleLine = true, shape = shape,
                 isError = form.website.isNotBlank() && !looksLikeLink(form.website),
@@ -412,10 +518,7 @@ fun AboutEditor(form: AboutForm) {
                     keyboardOptions = KeyboardOptions(keyboardType = KeyboardType.Uri),
                     trailingIcon = { IconButton(onClick = { form.links.removeAt(i) }) { Icon(PorchIcons.Close, "Remove link") } })
             }
-            if (form.links.size < 6) TextButton(onClick = { form.links.add("") }) {
-                Icon(PorchIcons.Plus, null, Modifier.size(18.dp)); Spacer(Modifier.width(6.dp))
-                Text("Add a social link (Instagram, YouTube, LinkedIn…)")
-            }
+            if (form.links.size < 6) SuggestionRow(listOf("Add a social link")) { form.links.add("") }
         }
     }
     if (pickingDate) {
@@ -441,52 +544,18 @@ fun AboutEditor(form: AboutForm) {
         onConfirm = { scope.launch { runCatching { Repo.endRelationship() }; form.load() } }, onDismiss = { ending = false })
 }
 
-/** A titled group of items with its own "who can see this" button. */
-@Composable
-private fun Section(title: String, item: String, form: AboutForm, extraItem: String? = null, content: @Composable () -> Unit) {
-    Column(verticalArrangement = Arrangement.spacedBy(Space.sm)) {
-        Row(verticalAlignment = Alignment.CenterVertically) {
-            Text(title, style = MaterialTheme.typography.titleSmall.copy(fontWeight = FontWeight.Bold), modifier = Modifier.weight(1f))
-            AudienceButton(form.audience(item), own = form.fieldVisibility.containsKey(item), sectionDefault = form.visibility) { v ->
-                listOfNotNull(item, extraItem).forEach { k -> if (v == null) form.fieldVisibility.remove(k) else form.fieldVisibility[k] = v }
-            }
-        }
-        content()
-    }
-}
-
-/** Shows who can see an item; tap to choose Everyone / Friends / Only me / the section's choice. */
-@Composable
-private fun AudienceButton(value: String, own: Boolean, sectionDefault: String, onPick: (String?) -> Unit) {
-    var open by remember { mutableStateOf(false) }
-    val name = AUDIENCES.firstOrNull { it.first == value }?.second ?: value
-    Box {
-        AssistChip(onClick = { open = true }, label = { Text(name) },
-            leadingIcon = { Icon(audienceIcon(value), null, Modifier.size(16.dp)) },
-            modifier = Modifier.height(32.dp))
-        DropdownMenu(open, { open = false }) {
-            AUDIENCES.forEach { (v, n) ->
-                DropdownMenuItem(text = { Text(n) }, leadingIcon = { Icon(audienceIcon(v), null) },
-                    trailingIcon = { if (own && v == value) Text("✓") },
-                    onClick = { open = false; onPick(v) })
-            }
-            val def = AUDIENCES.firstOrNull { it.first == sectionDefault }?.second ?: sectionDefault
-            DropdownMenuItem(text = { Text("Same as About ($def)") }, trailingIcon = { if (!own) Text("✓") }, onClick = { open = false; onPick(null) })
-        }
-    }
-}
-
 /** A text field that suggests matching values as you type. */
 @Composable
-private fun SuggestField(value: String, onChange: (String) -> Unit, label: String, suggestions: List<String>, shape: RoundedCornerShape) {
+private fun SuggestField(value: String, onChange: (String) -> Unit, label: String, suggestions: List<String>, shape: RoundedCornerShape,
+    always: Boolean = false /* a short list: shown before anything is typed */) {
     var focused by remember { mutableStateOf(false) }
     val matches = remember(value) {
-        if (value.isBlank()) emptyList() else suggestions.filter { it.startsWith(value.trim(), true) && !it.equals(value.trim(), true) }.take(5)
+        if (value.isBlank()) (if (always) suggestions else emptyList()) else suggestions.filter { it.startsWith(value.trim(), true) && !it.equals(value.trim(), true) }.take(5)
     }
     Column {
         OutlinedTextField(value, onChange, Modifier.fillMaxWidth().onFocusChanged { focused = it.isFocused }, label = { Text(label) }, singleLine = true, shape = shape,
             keyboardOptions = KeyboardOptions(capitalization = KeyboardCapitalization.Words))
-        if (focused && matches.isNotEmpty()) SuggestionRow(matches) { onChange(it) }
+        if ((focused || always) && matches.isNotEmpty()) SuggestionRow(matches) { onChange(it) }
     }
 }
 
@@ -500,11 +569,13 @@ private fun ChipsField(label: String, items: MutableList<String>, max: Int, maxL
         if (t.isNotEmpty() && items.size < max && items.none { it.equals(t, true) }) items.add(t)
         text = ""
     }
+    // Typed something and closed the sheet without pressing "Add": it still counts.
+    val leave by androidx.compose.runtime.rememberUpdatedState { add(text) }
+    androidx.compose.runtime.DisposableEffect(Unit) { onDispose { leave() } }
     Column(verticalArrangement = Arrangement.spacedBy(6.dp)) {
         if (items.isNotEmpty()) FlowRow(horizontalArrangement = Arrangement.spacedBy(6.dp), verticalArrangement = Arrangement.spacedBy(6.dp)) {
             items.toList().forEach { item ->
-                InputChip(selected = false, onClick = { items.remove(item) }, label = { Text(item) },
-                    trailingIcon = { Icon(PorchIcons.Close, "Remove $item", Modifier.size(16.dp)) })
+                Pill(item, on = true, icon = PorchIcons.Close, label = "Remove $item") { items.remove(item) }
             }
         }
         if (items.size < max) {
@@ -522,26 +593,23 @@ private fun ChipsField(label: String, items: MutableList<String>, max: Int, maxL
 @OptIn(ExperimentalLayoutApi::class)
 @Composable
 private fun SuggestionRow(items: List<String>, onPick: (String) -> Unit) {
-    FlowRow(Modifier.padding(top = 4.dp), horizontalArrangement = Arrangement.spacedBy(6.dp), verticalArrangement = Arrangement.spacedBy(4.dp)) {
-        items.forEach { s ->
-            AssistChip(onClick = { onPick(s) }, label = { Text(s) }, leadingIcon = { Icon(PorchIcons.Plus, null, Modifier.size(14.dp)) })
-        }
+    FlowRow(Modifier.padding(top = 4.dp), horizontalArrangement = Arrangement.spacedBy(Space.sm), verticalArrangement = Arrangement.spacedBy(Space.sm)) {
+        items.forEach { s -> Pill(s, on = false, icon = PorchIcons.Plus, label = "Add $s") { onPick(s) } }
     }
 }
 
+/** A small rounded button: something you have (solid, with ×) or could add (soft, with +). */
 @Composable
-private fun <T> Choice(label: String, options: List<Pair<T, String>>, value: T, onPick: (T) -> Unit) {
-    var open by remember { mutableStateOf(false) }
-    Column {
-        Text(label, style = MaterialTheme.typography.labelLarge, color = MaterialTheme.colorScheme.onSurfaceVariant)
-        Box {
-            OutlinedButton(onClick = { open = true }, modifier = Modifier.fillMaxWidth().padding(top = 4.dp), shape = RoundedCornerShape(14.dp)) {
-                Text(options.firstOrNull { it.first == value }?.second ?: options.first().second, Modifier.weight(1f))
-                Text("▾")
-            }
-            DropdownMenu(open, { open = false }) {
-                options.forEach { (v, name) -> DropdownMenuItem(text = { Text(name) }, onClick = { open = false; onPick(v) }) }
-            }
-        }
+private fun Pill(text: String, on: Boolean, icon: ImageVector, label: String, onClick: () -> Unit) {
+    val ink = if (on) MaterialTheme.colorScheme.surface else MaterialTheme.colorScheme.onSurface
+    Row(
+        Modifier.height(38.dp).clip(RoundedCornerShape(50))
+            .background(if (on) MaterialTheme.colorScheme.onSurface else MaterialTheme.colorScheme.surfaceContainerHighest)
+            .clickable(onClickLabel = label, onClick = onClick).padding(horizontal = 14.dp),
+        verticalAlignment = Alignment.CenterVertically,
+    ) {
+        if (!on) { Icon(icon, null, Modifier.size(14.dp), tint = ink); Spacer(Modifier.width(6.dp)) }
+        Text(text, style = MaterialTheme.typography.labelLarge, color = ink, maxLines = 1)
+        if (on) { Spacer(Modifier.width(6.dp)); Icon(icon, null, Modifier.size(14.dp), tint = ink) }
     }
 }

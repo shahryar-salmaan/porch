@@ -141,7 +141,9 @@ internal data class Pick(val key: String, val label: String, val text: String? =
 internal fun PickRow(title: String, icon: ImageVector, options: List<Pick>, value: String, note: String? = null, onChange: (String) -> Unit) {
     var open by remember { mutableStateOf(false) }
     ItemRow(title, icon = icon, value = options.firstOrNull { it.key == value }?.label.orEmpty(), onClick = { open = true })
-    if (open) SettingsSheet(title, note, onDismiss = { open = false }) { PickList(options, value) { open = false; if (it != value) onChange(it) } }
+    if (open) com.porch.app.ui.components.PorchSheet(title, note, onDismiss = { open = false }) { close ->
+        PickList(options, value) { close {}; if (it != value) onChange(it) }
+    }
 }
 
 @Composable
@@ -166,20 +168,9 @@ internal fun PickList(options: List<Pick>, value: String, onPick: (String) -> Un
 }
 
 /** A page that slides up from the bottom, with a title and an optional explanation. */
-@OptIn(ExperimentalMaterial3Api::class)
 @Composable
-internal fun SettingsSheet(title: String, note: String? = null, onDismiss: () -> Unit, content: @Composable () -> Unit) {
-    ModalBottomSheet(onDismissRequest = onDismiss, containerColor = MaterialTheme.colorScheme.surfaceContainerLow,
-        sheetState = rememberModalBottomSheetState(skipPartiallyExpanded = true)) {
-        Column(Modifier.fillMaxWidth().verticalScroll(rememberScrollState()).navigationBarsPadding().padding(bottom = Space.lg)) {
-            Text(title, style = MaterialTheme.typography.titleLarge.copy(fontWeight = FontWeight.Bold), modifier = Modifier.padding(horizontal = Space.xl))
-            if (note != null) Text(note, style = MaterialTheme.typography.bodyMedium, color = MaterialTheme.colorScheme.onSurfaceVariant,
-                modifier = Modifier.padding(horizontal = Space.xl).padding(top = 4.dp))
-            Spacer(Modifier.size(Space.sm))
-            content()
-        }
-    }
-}
+internal fun SettingsSheet(title: String, note: String? = null, onDismiss: () -> Unit, content: @Composable () -> Unit) =
+    com.porch.app.ui.components.PorchSheet(title, note, onDismiss = onDismiss) { content() }
 
 /** Text boxes and buttons inside a card, with room around them. */
 @Composable

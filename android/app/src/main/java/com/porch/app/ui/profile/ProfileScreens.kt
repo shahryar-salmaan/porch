@@ -1,5 +1,12 @@
 package com.porch.app.ui.profile
 
+import com.porch.app.ui.components.PorchSheet
+import com.porch.app.ui.settings.ItemRow
+import androidx.compose.ui.semantics.selected
+import androidx.compose.ui.semantics.semantics
+import com.porch.app.ui.components.PorchDialog
+import com.porch.app.ui.components.DialogConfirm
+import com.porch.app.ui.components.DialogCancel
 import com.porch.app.ui.components.PorchIcons
 import com.porch.app.ui.components.BadgeMark
 import com.porch.app.ui.components.badgeIcon
@@ -53,7 +60,6 @@ import androidx.compose.foundation.selection.selectable
 import androidx.compose.ui.unit.sp
 import com.porch.app.ui.components.compactCount
 import com.porch.app.ui.components.shimmer
-import androidx.compose.material3.AlertDialog
 import androidx.compose.material3.AssistChip
 import androidx.compose.material3.Badge
 import androidx.compose.material3.BadgedBox
@@ -87,6 +93,7 @@ import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
+import androidx.compose.ui.focus.focusRequester
 import androidx.compose.ui.layout.ContentScale
 import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.text.style.TextOverflow
@@ -140,6 +147,8 @@ internal fun ProfileHeader(
     canSee: Boolean = true,
     isFriend: Boolean = false,
     onCountsChanged: () -> Unit = {},
+    /** Beside the picture, under the cover: your own Edit and Share. */
+    corner: (@Composable () -> Unit)? = null,
 ) {
     // Friends / Followers / Following sheet, opened on a tab; null = closed.
     var lists by remember(p.id) { mutableStateOf<PeopleTab?>(null) }
@@ -153,11 +162,11 @@ internal fun ProfileHeader(
         }, onCountsChanged) { lists = null }
     }
     Column {
-        Box(Modifier.fillMaxWidth().height(176.dp)) {
+        Box(Modifier.fillMaxWidth().height(192.dp)) {
             // A cover photo, or a soft wash of the person's colour when there isn't one.
             val tint = avatarColor(p.displayName)
             Box(
-                Modifier.fillMaxWidth().height(132.dp)
+                Modifier.fillMaxWidth().height(144.dp)
                     .background(androidx.compose.ui.graphics.Brush.verticalGradient(listOf(tint.copy(alpha = 0.45f), tint.copy(alpha = 0.12f)))),
             ) {
                 if (p.coverUrl != null) AsyncImage(p.coverUrl, "Cover photo", contentScale = ContentScale.Crop, modifier = Modifier.fillMaxSize())
@@ -169,6 +178,7 @@ internal fun ProfileHeader(
                     com.porch.app.ui.components.ActiveDot(it, 20.dp, Modifier.align(Alignment.BottomEnd).offset((-4).dp, (-4).dp))
                 }
             }
+            if (corner != null) Row(Modifier.align(Alignment.BottomEnd).padding(end = Space.lg), horizontalArrangement = Arrangement.spacedBy(Space.sm)) { corner() }
         }
         Column(Modifier.padding(horizontal = Space.lg)) {
             Spacer(Modifier.height(Space.sm))
@@ -239,6 +249,7 @@ private fun ProfileBadges(profileId: String) {
     val version by AppState.version.collectAsState()
     var badges by remember(viewer, profileId) { mutableStateOf(ProfileMemory.badges(viewer, profileId)) }
     LaunchedEffect(viewer, profileId, version) {
+        if (ProfileMemory.takeAsked("$viewer/badges/$profileId")) return@LaunchedEffect
         runCatching { Repo.profileBadges(profileId) }.onSuccess {
             if (AppState.me?.id == viewer) { badges = it; ProfileMemory.putBadges(viewer, profileId, it) }
         }
@@ -252,6 +263,16 @@ private fun ProfileBadges(profileId: String) {
         if (canManage && badges.isEmpty()) runCatching { Repo.badgeKeys(profileId) }.onSuccess { hidden = it.isNotEmpty() }
     }
     if (badges.isEmpty() && !(canManage && hidden) && !manage) return
+    // All hidden: one quiet line, like "Joined" under it.
+    if (badges.isEmpty()) {
+        Row(Modifier.clip(RoundedCornerShape(6.dp)).clickable { manage = true }.padding(vertical = 6.dp), verticalAlignment = Alignment.CenterVertically) {
+            Icon(PorchIcons.Hide, null, Modifier.size(15.dp), tint = MaterialTheme.colorScheme.onSurfaceVariant)
+            Spacer(Modifier.width(6.dp))
+            Text("Your badges are hidden · ", style = MaterialTheme.typography.bodySmall, color = MaterialTheme.colorScheme.onSurfaceVariant)
+            Text("Manage", style = MaterialTheme.typography.bodySmall, fontWeight = FontWeight.SemiBold)
+        }
+        return
+    }
     androidx.compose.foundation.layout.FlowRow(
         horizontalArrangement = Arrangement.spacedBy(6.dp), verticalArrangement = Arrangement.spacedBy(2.dp),
         modifier = Modifier.padding(bottom = Space.sm),
@@ -271,25 +292,15 @@ private fun ProfileBadges(profileId: String) {
         }
         if (canManage) {
             // Put the edit affordance beside the badges, not on a separate full-height row.
-            // With no visible badges keep the label so hidden badges are easy to restore.
             androidx.compose.material3.Surface(
                 onClick = { manage = true },
                 shape = RoundedCornerShape(50),
                 color = MaterialTheme.colorScheme.surface,
                 border = androidx.compose.foundation.BorderStroke(1.dp, MaterialTheme.colorScheme.outlineVariant),
             ) {
-                if (badges.isEmpty()) {
-                    Row(Modifier.heightIn(min = 40.dp).padding(horizontal = 12.dp),
-                        verticalAlignment = Alignment.CenterVertically) {
-                        Icon(PorchIcons.Edit, null, Modifier.size(16.dp))
-                        Spacer(Modifier.width(6.dp))
-                        Text("Manage badges", style = MaterialTheme.typography.labelLarge)
-                    }
-                } else {
-                    Box(Modifier.size(40.dp), contentAlignment = Alignment.Center) {
-                        Icon(PorchIcons.Edit, "Manage badges", Modifier.size(18.dp),
-                            tint = MaterialTheme.colorScheme.onSurfaceVariant)
-                    }
+                Box(Modifier.size(40.dp), contentAlignment = Alignment.Center) {
+                    Icon(PorchIcons.Edit, "Manage badges", Modifier.size(18.dp),
+                        tint = MaterialTheme.colorScheme.onSurfaceVariant)
                 }
             }
         }
@@ -331,8 +342,10 @@ fun ProfileScreen(
     var counts by remember(me.id, username) { mutableStateOf(seen?.counts ?: if (ownedProfile?.id == me.id) ProfileMemory.ownCounts(me.id) else null) }
     var friend by remember(me.id, username) { mutableStateOf(seen?.friend) }   // none | requested | incoming | friends | self
     var following by remember(me.id, username) { mutableStateOf(seen?.following ?: false) }
-    var messageAccess by remember(me.id, username) { mutableStateOf<String?>(null) }
-    var actionsReadyFor by remember(me.id, username) { mutableStateOf<String?>(null) }
+    var messageAccess by remember(me.id, username) { mutableStateOf(seen?.profile?.id?.takeIf { seen.canMessage }) }
+    var actionsReadyFor by remember(me.id, username) { mutableStateOf(seen?.profile?.id?.takeIf { seen.actionsReady }) }
+    // Never opened before, but their name and picture were just on the screen you came from.
+    val known = remember(me.id, username) { com.porch.app.data.KnownPeople.get(me.id, username) }
     var actionLoadFailed by remember(me.id, username) { mutableStateOf(false) }
     var canSee by remember(me.id, username) { mutableStateOf(seen?.canSee ?: (ownedProfile != null)) }   // false: a private profile you aren't let into
     var blocked by remember(me.id, username) { mutableStateOf(seen?.blocked ?: false) }
@@ -350,63 +363,54 @@ fun ProfileScreen(
     val version by AppState.version.collectAsState()
 
     suspend fun load() {
-        attempt { Repo.profileByUsername(username) }
-            .onSuccess { p ->
-                if (profile?.id != p?.id || p == null) {
-                    messageAccess = null
-                    actionsReadyFor = null
-                    actionLoadFailed = false
-                    canSee = p?.let { it.id == me.id || !it.isPrivate } == true
-                    counts = null
-                    friend = null
-                    following = false
-                    blocked = false
-                    activity = null
-                    mutuals = emptyList()
+        attempt {
+            kotlinx.coroutines.coroutineScope {
+                val first = profile == null
+                // Who it is, and everything else about them, asked at the same time when we know who they are.
+                val guess = profile?.id ?: known?.id
+                val person = async { Repo.profileByUsername(username) }
+                var rest = guess?.let { async { profileExtras(me.id, it, first) } }
+                val p = person.await()
+                if (rest != null && p?.id != guess) { rest.cancel(); rest = null }
+                if (p == null) {
+                    profile = null; missing = true; error = null
+                    ProfileMemory.forget(me.id, username); com.porch.app.data.KnownPeople.forget(me.id, username)
+                    return@coroutineScope
                 }
-                profile = p; missing = p == null; error = null
-                if (p != null) kotlinx.coroutines.coroutineScope {
-                    // everything else about them at the same time (not one question after another)
-                    val c = async { runCatching { Repo.followCounts(p.id) }.getOrNull() }
-                    val act = async { runCatching { Repo.sharedActivity(p.id) }.getOrNull() }
-                    if (p.id != me.id) {
-                        val f = async { runCatching { Repo.friendState(p.id) }.getOrNull() }
-                        val fol = async { runCatching { Repo.isFollowing(me.id, p.id) }.getOrNull() }
-                        val see = async { runCatching { Repo.canSeePrivate(me.id, p.id) }.getOrDefault(!p.isPrivate) }
-                        val reach = async { runCatching { Repo.canReach(me.id, p.id) }.getOrDefault(false) }
-                        val bl = async { runCatching { Repo.isBlocked(me.id, p.id) }.getOrNull() }
-                        val mu = async { runCatching { Repo.mutualConnections(p.id) }.getOrDefault(emptyList()) }
-                        val loadedCounts = c.await()
-                        val loadedFollow = fol.await()
-                        val loadedBlock = bl.await()
-                        val loadedReach = reach.await()
-                        canSee = see.await()
-                        loadedCounts?.let { counts = it }
-                        f.await()?.let { friend = it }
-                        if (loadedCounts != null && loadedFollow != null && loadedBlock != null) {
-                            following = loadedFollow && !loadedCounts.requested
-                            blocked = loadedBlock
-                            messageAccess = if (loadedReach) p.id else null
-                            actionsReadyFor = p.id
-                            actionLoadFailed = false
-                        } else {
-                            // A failed read is not evidence that the viewer isn't following or blocked.
-                            actionsReadyFor = null
-                            actionLoadFailed = true
-                        }
-                        mutuals = mu.await()
-                    } else {
-                        c.await()?.let { counts = it }
-                        friend = "self"; canSee = true
-                    }
-                    activity = act.await()
-                    ProfileMemory.put(me.id, username, ProfileMemory.Seen(p, counts, friend, following, canSee, blocked, activity, mutuals))
-                } else ProfileMemory.forget(me.id, username)
+                val asked = rest ?: async { profileExtras(me.id, p.id, first) }
+                // Opening it for the first time: wait a moment so the page appears whole, instead of piece by piece.
+                if (first) kotlinx.coroutines.withTimeoutOrNull(2_000) { asked.join() }
+                if (profile?.id != p.id) {
+                    messageAccess = null; actionsReadyFor = null; actionLoadFailed = false
+                    canSee = p.id == me.id || !p.isPrivate
+                    counts = null; friend = null; following = false; blocked = false; activity = null; mutuals = emptyList()
+                }
+                if (!asked.isCompleted) { profile = p; missing = false; error = null }
+                val x = asked.await()
+                x.counts?.let { counts = it }
+                if (p.id == me.id) { friend = "self"; canSee = true }
+                else {
+                    canSee = x.canSee ?: !p.isPrivate
+                    x.friend?.let { friend = it }
+                    if (x.counts != null && x.following != null && x.blocked != null) {
+                        following = x.following && !x.counts.requested
+                        blocked = x.blocked
+                        messageAccess = p.id.takeIf { x.canMessage }
+                        actionsReadyFor = p.id
+                        actionLoadFailed = false
+                    } else if (actionsReadyFor != p.id) actionLoadFailed = true
+                    // (else: a failed read is not evidence that anything changed, so the buttons stay)
+                    mutuals = x.mutuals
+                }
+                activity = x.activity
+                profile = p; missing = false; error = null
+                ProfileMemory.put(me.id, username, ProfileMemory.Seen(p, counts, friend, following, canSee, blocked, activity, mutuals,
+                    actionsReady = actionsReadyFor == p.id, canMessage = messageAccess == p.id))
             }
-            .onFailure {
-                error = Errors.message(it)
-                if (actionsReadyFor == null) actionLoadFailed = true
-            }
+        }.onFailure {
+            error = Errors.message(it)
+            if (actionsReadyFor == null) actionLoadFailed = true
+        }
     }
     LaunchedEffect(me.id, username, version, staffTools) { if (!staffTools) load() }
 
@@ -425,7 +429,7 @@ fun ProfileScreen(
     val isMe = p?.id == me.id || me.profiles.any { it.id == p?.id }
     Scaffold(topBar = {
         PorchTopBar(
-            title = { com.porch.app.ui.components.BarTitle(p?.displayName ?: "") },
+            title = { com.porch.app.ui.components.BarTitle(p?.displayName ?: known?.displayName?.takeIf { !missing && error == null } ?: "") },
             navigationIcon = { BackButton(onBack) },
             actions = {
                 if (p != null) Box {
@@ -449,12 +453,14 @@ fun ProfileScreen(
         )
     }) { pad ->
         Box(Modifier.padding(pad).fillMaxSize()) {
+            // Their posts start loading together with the profile, not after it.
+            if (p == null && known != null && !missing && error == null) profileModel(known.id)
             when {
                 error != null && p == null -> ErrorState(error!!) { scope.launch { load() } }
                 missing -> EmptyState(PorchIcons.RemovePerson, "Profile not found", "This profile doesn't exist or isn't available.")
-                p == null -> ProfileLoadingHeader()
+                p == null -> ProfileLoadingHeader(known)
                 else -> {
-                    val model = viewModel(key = "profile-${p.id}") { PostListModel(profileId = p.id) { before -> Repo.profilePostsWithReposts(p.id, before) } }
+                    val model = profileModel(p.id)
                     val requested = counts?.requested == true
                     PostList(model, onOpenProfile, onOpenPost,
                         if (canSee) "No posts yet" else "This profile is private",
@@ -468,23 +474,21 @@ fun ProfileScreen(
                             ProfileHeader(if (canSee) p else p.copy(coverUrl = null), counts, activity, onOpenProfile = onOpenProfile,
                                 mine = isMe && p.id == me.id, owned = isMe, canSee = canSee, isFriend = friend == "friends",
                                 onCountsChanged = { scope.launch { runCatching { Repo.followCounts(p.id) }.onSuccess { counts = it } } },
+                                corner = if (p.id == me.id) ({ OwnProfileButtons(onEditProfile) { shareProfile(context, p) } }) else null,
                                 actions = {
                                 if (!isMe && mutuals.isNotEmpty()) MutualLine(mutuals, onOpenProfile)
-                                Row(Modifier.fillMaxWidth().padding(bottom = Space.md), horizontalArrangement = Arrangement.spacedBy(Space.sm)) {
+                                if (p.id != me.id) Row(Modifier.fillMaxWidth().padding(bottom = Space.md), horizontalArrangement = Arrangement.spacedBy(Space.sm)) {
                                     val w = Modifier.weight(1f)
                                     if (isMe && p.id != me.id) {
                                         // Another profile or page of yours: switch to it first, then edit it there.
                                         ProfileButton(if (p.isPage) "Switch to this page" else "Switch to this profile",
                                             { AppState.switchProfile(p.id) }, w, primary = true)
                                         ProfileButton("Share", { shareProfile(context, p) }, w)
-                                    } else if (isMe) {
-                                        ProfileButton("Edit profile", onEditProfile, w)
-                                        ProfileButton("Share profile", { shareProfile(context, p) }, w)
                                     } else if (actionsReadyFor != p.id) {
                                         if (actionLoadFailed) {
                                             ProfileButton("Retry profile actions", { act {} }, w, enabled = !busy)
                                         } else {
-                                            repeat(if (p.isPage) 1 else 2) { ProfilePlaceholder(w.height(42.dp)) }
+                                            repeat(if (p.isPage) 1 else 2) { ProfilePlaceholder(w.height(38.dp)) }
                                         }
                                     } else if (blocked) {
                                         ProfileButton("Unblock", { act { Repo.setBlocked(me.id, p.id, false) } }, w, enabled = !busy)
@@ -505,7 +509,7 @@ fun ProfileScreen(
                                 if (isMe && p.id == me.id && p.verified == null) {
                                     ProfileButton("Get verified", { onOpenSettings("verification") }, Modifier.fillMaxWidth().padding(bottom = Space.md), icon = PorchIcons.Verified)
                                 }
-                                if (canSee && !blocked && !p.isPage) AboutCard(p.id, onOpenProfile)
+                                if (canSee && !blocked && !p.isPage) AboutCard(p.id, onOpenProfile, onEdit = onEditProfile.takeIf { p.id == me.id })
                                 if (canSee && !blocked) com.porch.app.ui.home.HighlightsRow(
                                     com.porch.app.data.MiniProfile(p.id, p.username, p.displayName, p.avatarUrl, p.verified, p.isBot),
                                     isMe = p.id == me.id, onOpenProfile = onOpenProfile)
@@ -525,7 +529,7 @@ fun ProfileScreen(
         onConfirm = { act { Repo.removeFriend(p.id) } }, onDismiss = { confirmUnfriend = false })
     if (confirmBlock && p != null) ConfirmDialog("Block ${p.displayName}?",
         "They won't be able to see your posts or message you, and you won't see theirs. They are not told.", "Block", danger = true,
-        onConfirm = { act { Repo.setBlocked(me.id, p.id, true) } }, onDismiss = { confirmBlock = false })
+        onConfirm = { act { Repo.setBlocked(me.id, p.id, true); ProfileMemory.forgetPosts(me.id, p.id) } }, onDismiss = { confirmBlock = false })
 }
 
 @Composable
@@ -534,20 +538,94 @@ private fun ProfilePlaceholder(modifier: Modifier) {
 }
 
 @Composable
-private fun ProfileLoadingHeader() {
-    Column(Modifier.fillMaxWidth()) {
-        Box(Modifier.fillMaxWidth().height(176.dp)) {
-            ProfilePlaceholder(Modifier.fillMaxWidth().height(132.dp))
-            Spacer(Modifier.align(Alignment.BottomStart).padding(start = Space.lg).size(88.dp)
-                .clip(CircleShape).background(MaterialTheme.colorScheme.surfaceContainerHighest))
-        }
-        Column(Modifier.padding(horizontal = Space.lg, vertical = Space.md), verticalArrangement = Arrangement.spacedBy(Space.md)) {
-            ProfilePlaceholder(Modifier.width(180.dp).height(26.dp))
-            ProfilePlaceholder(Modifier.width(112.dp).height(16.dp))
-            Row(Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.spacedBy(Space.sm)) {
-                repeat(2) { ProfilePlaceholder(Modifier.weight(1f).height(42.dp)) }
+private fun profileModel(id: String): PostListModel =
+    viewModel(key = "profile-$id") { PostListModel(profileId = id) { before -> Repo.profilePostsWithReposts(id, before) } }
+
+/** Everything about a profile besides the profile itself; null = couldn't be read. */
+private class ProfileExtras(
+    val counts: FollowCounts?, val activity: SharedActivity?, val friend: String?, val following: Boolean?,
+    val canSee: Boolean?, val canMessage: Boolean, val blocked: Boolean?, val mutuals: List<MutualRow>,
+)
+
+/** Asks for all of it at once. [whole]: also About, badges and highlights, so the page can appear in one go. */
+private suspend fun profileExtras(me: String, id: String, whole: Boolean): ProfileExtras = kotlinx.coroutines.coroutineScope {
+    val counts = async { attempt { Repo.followCounts(id) }.getOrNull() }
+    val activity = async { attempt { Repo.sharedActivity(id) }.getOrNull() }
+    val other = id != me
+    val friend = if (other) async { attempt { Repo.friendState(id) }.getOrNull() } else null
+    val following = if (other) async { attempt { Repo.isFollowing(me, id) }.getOrNull() } else null
+    val see = if (other) async { attempt { Repo.canSeePrivate(me, id) }.getOrNull() } else null
+    val reach = if (other) async { attempt { Repo.canReach(me, id) }.getOrDefault(false) } else null
+    val blocked = if (other) async { attempt { Repo.isBlocked(me, id) }.getOrNull() } else null
+    val mutuals = if (other) async { attempt { Repo.mutualConnections(id) }.getOrDefault(emptyList()) } else null
+    if (whole) {
+        // Kept where each part of the page looks for what it showed last time. One that fails is asked again there.
+        launch { attempt { Repo.profileBadges(id) }.onSuccess { ProfileMemory.putBadges(me, id, it); ProfileMemory.asked("$me/badges/$id") } }
+        launch {
+            attempt { Repo.profileHighlights(id) }.onSuccess {
+                com.porch.app.ui.components.LastSeen.put("$me/highlights/$id", it); ProfileMemory.asked("$me/highlights/$id")
             }
         }
+        launch {
+            attempt { Repo.profileDetails(id) }.onSuccess { d ->
+                val partner = d?.partner?.let { attempt { Repo.profileById(it) }.getOrNull() }
+                com.porch.app.ui.components.LastSeen.put("$me/about/$id", d)
+                com.porch.app.ui.components.LastSeen.put("$me/partner/$id", partner)
+                if (d?.partner == null || partner != null) ProfileMemory.asked("$me/about/$id")
+            }
+        }
+    }
+    ProfileExtras(counts.await(), activity.await(), friend?.await(), following?.await(), see?.await(), reach?.await() == true, blocked?.await(), mutuals?.await().orEmpty())
+}
+
+/** The page while it loads: with their picture and name when we already have them, laid out like the real one. */
+@Composable
+internal fun ProfileLoadingHeader(known: com.porch.app.data.MiniProfile? = null) {
+    Column(Modifier.fillMaxWidth()) {
+        Box(Modifier.fillMaxWidth().height(192.dp)) {
+            val cover = Modifier.fillMaxWidth().height(144.dp)
+            if (known == null) Spacer(cover.background(MaterialTheme.colorScheme.surfaceContainerHigh))
+            else {
+                val tint = avatarColor(known.displayName)
+                Spacer(cover.background(androidx.compose.ui.graphics.Brush.verticalGradient(listOf(tint.copy(alpha = 0.45f), tint.copy(alpha = 0.12f)))))
+            }
+            Box(Modifier.align(Alignment.BottomStart).offset(x = Space.lg)) {
+                if (known != null) com.porch.app.ui.home.StoryAvatar(known.id, known.avatarUrl, known.displayName, 88.dp, onOpenProfile = {})
+                else Spacer(Modifier.size(88.dp).clip(CircleShape).background(MaterialTheme.colorScheme.surfaceContainerHighest))
+            }
+        }
+        Column(Modifier.padding(horizontal = Space.lg)) {
+            Spacer(Modifier.height(Space.sm))
+            if (known != null) {
+                Row(verticalAlignment = Alignment.CenterVertically) {
+                    Text(known.displayName, style = MaterialTheme.typography.headlineSmall.copy(fontWeight = FontWeight.ExtraBold, letterSpacing = (-0.4).sp),
+                        maxLines = 2, overflow = TextOverflow.Ellipsis, modifier = Modifier.weight(1f, fill = false))
+                    Spacer(Modifier.width(Space.xs))
+                    NameBadges(known.verified, known.isBot, 20.dp)
+                }
+                Text("@${known.username}", color = MaterialTheme.colorScheme.onSurfaceVariant, style = MaterialTheme.typography.bodyMedium)
+            } else {
+                ProfilePlaceholder(Modifier.width(180.dp).height(26.dp))
+                Spacer(Modifier.height(Space.sm))
+                ProfilePlaceholder(Modifier.width(112.dp).height(16.dp))
+            }
+            Spacer(Modifier.height(Space.lg))
+            ProfilePlaceholder(Modifier.width(220.dp).height(16.dp))
+            Spacer(Modifier.height(Space.lg))
+            Row(Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.spacedBy(Space.sm)) {
+                repeat(2) { ProfilePlaceholder(Modifier.weight(1f).height(38.dp)) }
+            }
+        }
+    }
+}
+
+/** "Edit profile" and a share button, beside your own picture. */
+@Composable
+internal fun OwnProfileButtons(onEdit: () -> Unit, onShare: () -> Unit) {
+    ProfileButton("Edit profile", onEdit, icon = PorchIcons.Edit)
+    Box(Modifier.size(38.dp).clip(RoundedCornerShape(10.dp)).background(MaterialTheme.colorScheme.surfaceContainerHigh)
+        .clickable(role = androidx.compose.ui.semantics.Role.Button, onClickLabel = "Share profile", onClick = onShare), contentAlignment = Alignment.Center) {
+        Icon(PorchIcons.Share, "Share profile", Modifier.size(18.dp))
     }
 }
 
@@ -594,18 +672,14 @@ fun MeScreen(
             PostList(model, onOpenProfile, onOpenPost, "No posts yet", "Share your first post from the Home tab.", state = list, header = {
                 ProfileHeader(p, counts, null, onOpenProfile = onOpenProfile, mine = true,
                     onCountsChanged = { scope.launch { refreshCounts() } },
+                    corner = { val context = LocalContext.current; OwnProfileButtons(onEditProfile) { shareProfile(context, p) } },
                     actions = {
-                    val context = LocalContext.current
-                    Row(Modifier.fillMaxWidth().padding(bottom = Space.sm), horizontalArrangement = Arrangement.spacedBy(Space.sm)) {
-                        ProfileButton("Edit profile", onEditProfile, Modifier.weight(1f))
-                        ProfileButton("Share profile", { shareProfile(context, p) }, Modifier.weight(1f))
-                    }
                     Row(Modifier.fillMaxWidth().padding(bottom = Space.md), horizontalArrangement = Arrangement.spacedBy(Space.sm)) {
                         ProfileButton("Groups", onOpenGroups, Modifier.weight(1f), icon = PorchIcons.People)
                         if (p.verified == null) ProfileButton("Get verified", { onOpenSettings("verification") }, Modifier.weight(1f), icon = PorchIcons.Verified)
                     }
                     // your About details, as others see them (fill them in from Edit profile)
-                    if (!p.isPage) AboutCard(p.id, onOpenProfile)
+                    if (!p.isPage) AboutCard(p.id, onOpenProfile, onEdit = onEditProfile)
                     com.porch.app.ui.home.HighlightsRow(
                         com.porch.app.data.MiniProfile(p.id, p.username, p.displayName, p.avatarUrl, p.verified, p.isBot),
                         isMe = true, onOpenProfile = onOpenProfile)
@@ -614,33 +688,29 @@ fun MeScreen(
             })
         }
     }
-    if (switching) AlertDialog(
-        onDismissRequest = { switching = false },
-        title = { Text(if (me.profiles.size > 1) "Switch profile" else "Your profile") },
-        text = {
-            Column {
-                me.profiles.forEach { pr ->
-                    ListItem(
-                        leadingContent = { Avatar(pr.avatarUrl, pr.displayName, 40.dp) },
-                        headlineContent = { Text(pr.displayName, maxLines = 2, overflow = TextOverflow.Ellipsis) },
-                        supportingContent = { Text("@${pr.username}" + if (pr.isPage) " · Page" else "", maxLines = 2, overflow = TextOverflow.Ellipsis) },
-                        trailingContent = { RadioButton(pr.id == me.id, null) },
-                        modifier = Modifier.clickable { switching = false; if (pr.id != me.id) AppState.switchProfile(pr.id) },
-                    )
-                }
-            }
-        },
-        confirmButton = { TextButton(onClick = { switching = false }) { Text("Close") } },
-        dismissButton = {
-            TextButton(onClick = { switching = false; confirmSignOut = true }) {
-                Text("Sign out", color = MaterialTheme.colorScheme.error)
-            }
-        },
-    )
+    if (switching) PorchSheet(if (me.profiles.size > 1) "Switch profile" else "Your profile", onDismiss = { switching = false }) { close ->
+        ProfileChoices(me.profiles, me.id, onPick = { id -> close { if (id != me.id) AppState.switchProfile(id) } },
+            onAdd = { close { onOpenSettings("profile") } }, onSignOut = { close { confirmSignOut = true } })
+    }
     if (confirmSignOut) {
         val context = LocalContext.current
         ConfirmDialog("Sign out?", "You'll stop getting notifications on this phone.", "Sign out",
             onConfirm = { AppState.signOut { com.porch.app.notify.PushTokens.unregister(context) } }, onDismiss = { confirmSignOut = false })
+    }
+}
+
+/** Your profiles and pages with the one in use ticked, then adding another and signing out. */
+@Composable
+internal fun ProfileChoices(profiles: List<Profile>, current: String, onPick: (String) -> Unit, onAdd: () -> Unit, onSignOut: () -> Unit) {
+    Column(Modifier.padding(horizontal = Space.sm)) {
+        profiles.forEach { pr ->
+            val on = pr.id == current
+            ItemRow(pr.displayName, "@${pr.username}" + if (pr.isPage) " · Page" else "", leading = { Avatar(pr.avatarUrl, pr.displayName, 48.dp) },
+                trailing = { com.porch.app.ui.components.PickMark(on) }, modifier = Modifier.semantics { selected = on }, onClick = { onPick(pr.id) })
+        }
+        androidx.compose.material3.HorizontalDivider(Modifier.padding(horizontal = Space.lg, vertical = Space.sm), thickness = 0.5.dp, color = MaterialTheme.colorScheme.outlineVariant)
+        ItemRow("Add a profile or page", icon = PorchIcons.Plus, onClick = onAdd)
+        ItemRow("Sign out", icon = PorchIcons.Leave, danger = true, onClick = onSignOut)
     }
 }
 
@@ -727,7 +797,18 @@ fun EditProfileScreen(onBack: () -> Unit) {
     val leave = { if (changed && !busy) askDiscard = true else onBack() }
     androidx.activity.compose.BackHandler(enabled = changed && !busy) { askDiscard = true }
     val canSave = !busy && changed && name.isNotBlank() && usernameNote == null
-    val fieldShape = RoundedCornerShape(14.dp)
+    // "name", "username", "bio", "picture" or "cover": its sheet is open
+    var part by remember { mutableStateOf<String?>(null) }
+    val hasAvatar = avatar != null || (p.avatarUrl != null && !removeAvatar)
+    val hasCover = cover != null || (p.coverUrl != null && !removeCover)
+    // Nothing there yet: straight to your photos. Otherwise choose between a new one and none.
+    fun openPart(key: String) {
+        when {
+            key == "picture" && !hasAvatar -> pickAvatar.launch(image)
+            key == "cover" && !hasCover -> pickCover.launch(image)
+            else -> { val a = AboutPart.entries.firstOrNull { it.name == key }; if (a != null) about.editing = a else part = key }
+        }
+    }
 
     Scaffold(topBar = {
         PorchTopBar(title = { com.porch.app.ui.components.BarTitle("Edit profile") }, navigationIcon = { BackButton(leave) },
@@ -748,7 +829,7 @@ fun EditProfileScreen(onBack: () -> Unit) {
                 Box(
                     Modifier.padding(horizontal = Space.md).fillMaxWidth().height(150.dp).clip(RoundedCornerShape(20.dp))
                         .background(androidx.compose.ui.graphics.Brush.verticalGradient(listOf(tint.copy(alpha = 0.45f), tint.copy(alpha = 0.12f))))
-                        .clickable(onClickLabel = "Change cover photo") { pickCover.launch(image) },
+                        .clickable(onClickLabel = "Change cover photo") { openPart("cover") },
                 ) {
                     val c: Any? = cover ?: if (removeCover) null else p.coverUrl
                     if (c != null) AsyncImage(c, "Cover photo", contentScale = ContentScale.Crop, modifier = Modifier.fillMaxSize())
@@ -765,7 +846,7 @@ fun EditProfileScreen(onBack: () -> Unit) {
                     }
                 }
                 Box(Modifier.align(Alignment.BottomStart).offset(x = Space.lg + Space.md)
-                    .clickable(interactionSource = null, indication = null, onClickLabel = "Change profile picture") { pickAvatar.launch(image) }) {
+                    .clickable(interactionSource = null, indication = null, onClickLabel = "Change profile picture") { openPart("picture") }) {
                     if (avatar != null) AsyncImage(avatar, "Profile picture", contentScale = ContentScale.Crop,
                         modifier = Modifier.size(96.dp).clip(CircleShape).border(4.dp, MaterialTheme.colorScheme.background, CircleShape))
                     else Avatar(if (removeAvatar) null else p.avatarUrl, name, 96.dp, Modifier.border(4.dp, MaterialTheme.colorScheme.background, CircleShape))
@@ -776,53 +857,90 @@ fun EditProfileScreen(onBack: () -> Unit) {
                     ) { Icon(PorchIcons.Camera, null, Modifier.size(15.dp), tint = MaterialTheme.colorScheme.surface) }
                 }
             }
-            if (!p.isPage && about.loaded) {
-                val (done, next) = profileCompletion(
-                    hasAvatar = avatar != null || (p.avatarUrl != null && !removeAvatar),
-                    hasCover = cover != null || (p.coverUrl != null && !removeCover), bio = bio, f = about)
-                if (next != null) Column(Modifier.padding(horizontal = Space.lg, vertical = Space.sm).fillMaxWidth()
-                    .background(MaterialTheme.colorScheme.surfaceContainer, RoundedCornerShape(16.dp)).padding(Space.md)) {
-                    Row(verticalAlignment = Alignment.CenterVertically) {
-                        Text("Profile ${(done * 100).toInt()}% complete", fontWeight = FontWeight.SemiBold, modifier = Modifier.weight(1f))
-                    }
-                    Spacer(Modifier.height(6.dp))
-                    androidx.compose.material3.LinearProgressIndicator(progress = { done }, modifier = Modifier.fillMaxWidth().height(6.dp).clip(RoundedCornerShape(3.dp)))
-                    Spacer(Modifier.height(6.dp))
-                    Text("Next: $next", style = MaterialTheme.typography.bodySmall, color = MaterialTheme.colorScheme.onSurfaceVariant)
-                }
+            if (!p.isPage && about.loaded) CompletionCard(profileSteps(hasAvatar, hasCover, bio, about), ::openPart)
+            com.porch.app.ui.settings.SettingsCard("Profile") {
+                ItemRow("Name", name.ifBlank { "Add your name" }, PorchIcons.IdCard, danger = name.isBlank(), onClick = { part = "name" })
+                ItemRow("Username", usernameNote ?: "@$username", PorchIcons.At, danger = usernameNote != null, onClick = { part = "username" })
+                ItemRow("Bio", bio.trim().ifEmpty { "A few words about you" }, PorchIcons.NotePen, onClick = { part = "bio" })
             }
-            Row(Modifier.padding(horizontal = Space.lg), horizontalArrangement = Arrangement.spacedBy(Space.sm)) {
-                if ((p.avatarUrl != null && !removeAvatar) || avatar != null) TextButton(onClick = { avatar = null; removeAvatar = true }) { Text("Remove picture") }
-                if ((p.coverUrl != null && !removeCover) || cover != null) TextButton(onClick = { cover = null; removeCover = true }) { Text("Remove cover") }
-            }
-            Column(Modifier.padding(Space.lg), verticalArrangement = Arrangement.spacedBy(Space.md)) {
-                OutlinedTextField(name, { name = it.take(40) }, label = { Text("Name") }, singleLine = true, shape = fieldShape,
-                    supportingText = { Text("${name.length}/40", Modifier.fillMaxWidth(), textAlign = androidx.compose.ui.text.style.TextAlign.End) },
-                    modifier = Modifier.fillMaxWidth())
-                OutlinedTextField(username, { username = cleanUsername(it) }, label = { Text("Username") }, prefix = { Text("@") }, singleLine = true,
-                    shape = fieldShape, isError = usernameNote != null,
-                    supportingText = { Text(usernameNote ?: BuildConfig.SITE_URL.trimEnd('/').takeIf { it.startsWith("http") && username.isNotBlank() }
-                        ?.let { "${it.substringAfter("://")}/#/u/$username" } ?: "") },
-                    modifier = Modifier.fillMaxWidth())
-                OutlinedTextField(bio, { bio = it.take(160) }, label = { Text("Bio") }, minLines = 3, maxLines = 6, shape = fieldShape,
-                    placeholder = { Text("A few words about you") },
-                    supportingText = { Text("${bio.length}/160", Modifier.fillMaxWidth(), textAlign = androidx.compose.ui.text.style.TextAlign.End) },
-                    modifier = Modifier.fillMaxWidth())
-                androidx.compose.animation.AnimatedVisibility(error != null) {
-                    Text(error.orEmpty(), color = MaterialTheme.colorScheme.error)
-                }
+            androidx.compose.animation.AnimatedVisibility(error != null) {
+                Text(error.orEmpty(), Modifier.padding(horizontal = Space.xl, vertical = Space.sm), color = MaterialTheme.colorScheme.error)
             }
             if (!p.isPage) AboutEditor(about)
             Spacer(Modifier.height(Space.xl))
         }
     }
-    if (askDiscard) androidx.compose.material3.AlertDialog(
+    when (val k = part) {
+        "picture", "cover" -> PorchSheet(if (k == "picture") "Profile picture" else "Cover photo", onDismiss = { part = null }) { close ->
+            Column(Modifier.padding(horizontal = Space.sm)) {
+                ItemRow("Choose a new photo", icon = PorchIcons.Photo, onClick = { close { if (k == "picture") pickAvatar.launch(image) else pickCover.launch(image) } })
+                ItemRow(if (k == "picture") "Remove picture" else "Remove cover", icon = PorchIcons.Trash, danger = true, onClick = {
+                    close { if (k == "picture") { avatar = null; removeAvatar = true } else { cover = null; removeCover = true } }
+                })
+            }
+        }
+        "name" -> FieldSheet("Name", name, { name = it.take(40) }, onDismiss = { part = null }, note = "${name.length}/40", capitals = true)
+        "username" -> FieldSheet("Username", username, { username = cleanUsername(it) }, onDismiss = { part = null }, prefix = "@", error = usernameNote,
+            note = BuildConfig.SITE_URL.trimEnd('/').takeIf { it.startsWith("http") && username.isNotBlank() }?.let { "${it.substringAfter("://")}/#/u/$username" }.orEmpty())
+        "bio" -> FieldSheet("Bio", bio, { bio = it.take(160) }, onDismiss = { part = null }, note = "${bio.length}/160", hint = "A few words about you", lines = 4)
+    }
+    if (askDiscard) PorchDialog(
         onDismissRequest = { askDiscard = false },
         title = { Text("Discard changes?") },
         text = { Text("Your edits to your profile and About won't be saved.") },
-        confirmButton = { TextButton(onClick = { askDiscard = false; onBack() }) { Text("Discard", color = MaterialTheme.colorScheme.error) } },
-        dismissButton = { TextButton(onClick = { askDiscard = false }) { Text("Keep editing") } },
+        confirmButton = { DialogConfirm(danger = true, onClick = { askDiscard = false; onBack() }) { Text("Discard") } },
+        dismissButton = { DialogCancel(onClick = { askDiscard = false }) { Text("Keep editing") } },
     )
+}
+
+/** How far along the profile is: one piece of the bar for each thing. Tap it to add the next one. */
+@Composable
+internal fun CompletionCard(steps: List<ProfileStep>, onNext: (String) -> Unit) {
+    val next = steps.firstOrNull { !it.done } ?: return
+    val done = steps.count { it.done }
+    Column(
+        Modifier.padding(horizontal = Space.lg).padding(top = Space.md).fillMaxWidth().clip(RoundedCornerShape(18.dp))
+            .background(MaterialTheme.colorScheme.surfaceContainer).clickable(onClickLabel = next.next) { onNext(next.key) }.padding(Space.lg),
+        verticalArrangement = Arrangement.spacedBy(10.dp),
+    ) {
+        Row(verticalAlignment = Alignment.CenterVertically) {
+            Text("Complete your profile", style = MaterialTheme.typography.bodyLarge, fontWeight = FontWeight.SemiBold, modifier = Modifier.weight(1f))
+            Text("$done of ${steps.size}", style = MaterialTheme.typography.bodyMedium, color = MaterialTheme.colorScheme.onSurfaceVariant)
+        }
+        Row(horizontalArrangement = Arrangement.spacedBy(4.dp)) {
+            repeat(steps.size) { i ->
+                Box(Modifier.weight(1f).height(5.dp).clip(CircleShape)
+                    .background(if (i < done) MaterialTheme.colorScheme.onSurface else MaterialTheme.colorScheme.surfaceContainerHighest))
+            }
+        }
+        Row(verticalAlignment = Alignment.CenterVertically) {
+            Text(next.next, style = MaterialTheme.typography.bodyMedium, color = MaterialTheme.colorScheme.onSurfaceVariant, modifier = Modifier.weight(1f))
+            Icon(PorchIcons.Right, null, Modifier.size(18.dp), tint = MaterialTheme.colorScheme.outline)
+        }
+    }
+}
+
+/** One text box in a sheet, with the keyboard ready. */
+@Composable
+private fun FieldSheet(
+    title: String, value: String, onChange: (String) -> Unit, onDismiss: () -> Unit, note: String = "", error: String? = null,
+    prefix: String? = null, hint: String? = null, lines: Int = 1, capitals: Boolean = false,
+) = PorchSheet(title, onDismiss = onDismiss) { close ->
+    val focus = remember { androidx.compose.ui.focus.FocusRequester() }
+    LaunchedEffect(Unit) { kotlinx.coroutines.delay(200); runCatching { focus.requestFocus() } }   // once the sheet is up
+    Column(Modifier.padding(horizontal = Space.xl), verticalArrangement = Arrangement.spacedBy(Space.md)) {
+        OutlinedTextField(value, onChange, singleLine = lines == 1, minLines = lines, maxLines = if (lines == 1) 1 else 6, shape = RoundedCornerShape(14.dp),
+            prefix = prefix?.let { { Text(it) } }, placeholder = hint?.let { { Text(it) } }, isError = error != null,
+            supportingText = { Text(error ?: note) },
+            keyboardOptions = androidx.compose.foundation.text.KeyboardOptions(
+                capitalization = when { capitals -> androidx.compose.ui.text.input.KeyboardCapitalization.Words
+                    lines > 1 -> androidx.compose.ui.text.input.KeyboardCapitalization.Sentences
+                    else -> androidx.compose.ui.text.input.KeyboardCapitalization.None },
+                imeAction = if (lines == 1) androidx.compose.ui.text.input.ImeAction.Done else androidx.compose.ui.text.input.ImeAction.Default),
+            keyboardActions = androidx.compose.foundation.text.KeyboardActions(onDone = { close {} }),
+            modifier = Modifier.fillMaxWidth().focusRequester(focus))
+        DialogConfirm(onClick = { close {} }, modifier = Modifier.fillMaxWidth()) { Text("Done") }
+    }
 }
 
 // ------------------------------------------------------------------ groups
@@ -1057,7 +1175,7 @@ fun GroupScreen(slug: String, onBack: () -> Unit, onOpenProfile: (String) -> Uni
     if (joining && g != null) {
         var answer by remember { mutableStateOf("") }
         val needAnswer = g.joinQuestion.isNotBlank()
-        AlertDialog(
+        PorchDialog(
             onDismissRequest = { joining = false },
             title = { Text("Ask to join ${g.name}") },
             text = {
@@ -1075,10 +1193,10 @@ fun GroupScreen(slug: String, onBack: () -> Unit, onOpenProfile: (String) -> Uni
                 }
             },
             confirmButton = {
-                TextButton(onClick = { joining = false; act { Repo.joinCommunity(g.id, answer.trim()) } },
+                DialogConfirm(onClick = { joining = false; act { Repo.joinCommunity(g.id, answer.trim()) } },
                     enabled = !needAnswer || answer.isNotBlank()) { Text(if (g.rules.isNotBlank()) "Agree and ask" else "Ask to join") }
             },
-            dismissButton = { TextButton(onClick = { joining = false }) { Text("Cancel") } },
+            dismissButton = { DialogCancel(onClick = { joining = false }) { Text("Cancel") } },
         )
     }
 }
@@ -1218,7 +1336,8 @@ private fun ComposePrompt() {
         Row(Modifier.padding(Space.md), verticalAlignment = Alignment.CenterVertically) {
             Avatar(me.active.avatarUrl, me.active.displayName, 32.dp)
             Spacer(Modifier.width(Space.md))
-            Text("What's on your mind?", color = MaterialTheme.colorScheme.onSurfaceVariant)
+            Text("What's on your mind?", color = MaterialTheme.colorScheme.onSurfaceVariant, modifier = Modifier.weight(1f))
+            Icon(PorchIcons.Photo, null, Modifier.size(22.dp), tint = MaterialTheme.colorScheme.onSurfaceVariant)
         }
     }
 }
@@ -1246,29 +1365,16 @@ private fun MutualLine(rows: List<MutualRow>, onOpenProfile: (String) -> Unit) {
             color = MaterialTheme.colorScheme.onSurfaceVariant,
         )
     }
-    if (open) AlertDialog(
-        onDismissRequest = { open = false },
-        title = { Text("People you know · ${rows.size}") },
-        text = {
-            LazyColumn(Modifier.heightIn(max = 420.dp)) {
-                items(rows, key = { it.id }) { r ->
-                    Row(
-                        Modifier.fillMaxWidth().clickable { open = false; onOpenProfile(r.username) }.padding(vertical = Space.sm),
-                        verticalAlignment = Alignment.CenterVertically,
-                    ) {
-                        Avatar(r.avatarUrl, r.displayName, 36.dp)
-                        Spacer(Modifier.width(Space.md))
-                        Column(Modifier.weight(1f)) {
-                            NameLine(r.displayName, r.verified, style = MaterialTheme.typography.bodyLarge)
-                            Text("@${r.username}", style = MaterialTheme.typography.bodySmall, color = MaterialTheme.colorScheme.onSurfaceVariant)
-                        }
-                        if (r.relation == "friends") Text("Friends", style = MaterialTheme.typography.labelSmall, color = MaterialTheme.colorScheme.onSurfaceVariant)
-                    }
+    if (open) PorchSheet("People you know · ${rows.size}", scroll = false, onDismiss = { open = false }) { close ->
+        LazyColumn(Modifier.weight(1f, fill = false).padding(horizontal = Space.sm)) {
+            items(rows, key = { it.id }) { r ->
+                com.porch.app.ui.components.PersonRow(r.avatarUrl, r.displayName, r.username, r.verified,
+                    trailing = if (r.relation == "friends") ({ Text("Friends", style = MaterialTheme.typography.labelMedium, color = MaterialTheme.colorScheme.onSurfaceVariant) }) else null) {
+                    close { onOpenProfile(r.username) }
                 }
             }
-        },
-        confirmButton = { TextButton(onClick = { open = false }) { Text("Close") } },
-    )
+        }
+    }
 }
 
 /**
@@ -1380,41 +1486,27 @@ private fun BadgeEditor(p: Profile, onDone: () -> Unit) {
             .onSuccess { (a, h) -> all = a; has = h }
             .onFailure { AppState.toast(Errors.message(it)); onDone() }
     }
-    AlertDialog(
-        onDismissRequest = onDone,
-        title = { Text("Badges for ${p.displayName}") },
-        text = {
-            val list = all
-            if (list == null) Loading(Modifier.fillMaxWidth().height(80.dp))
-            else Column(Modifier.verticalScroll(androidx.compose.foundation.rememberScrollState())) {
-                val manual = list.filter { !it.automatic }
-                if (manual.isEmpty()) Text("No badges yet. Create them on the website: Admin → Badges.")
-                manual.forEach { b ->
-                    val on = b.key in has
-                    ListItem(
-                        headlineContent = { Text(b.name) },
-                        supportingContent = { if (b.description.isNotBlank()) Text(b.description) },
-                        trailingContent = {
-                            androidx.compose.material3.Switch(on, enabled = busy == null, onCheckedChange = { give ->
-                                busy = b.key
-                                scope.launch {
-                                    attempt { Repo.giveBadge(p.id, b.key, give) }
-                                        .onSuccess { has = if (give) has + b.key else has - b.key }
-                                        .onFailure { AppState.toast(Errors.message(it)) }
-                                    busy = null
-                                }
-                            })
-                        },
-                    )
+    PorchSheet("Badges for ${p.displayName}", onDismiss = onDone) {
+        val list = all
+        if (list == null) Loading(Modifier.fillMaxWidth().height(120.dp))
+        else Column(Modifier.padding(horizontal = Space.sm)) {
+            val manual = list.filter { !it.automatic }
+            if (manual.isEmpty()) com.porch.app.ui.components.SheetNote("No badges yet. Create them on the website: Admin → Badges.")
+            manual.forEach { b ->
+                com.porch.app.ui.settings.ToggleRow(b.name, b.key in has, b.description.ifBlank { null }, enabled = busy == null) { give ->
+                    busy = b.key
+                    scope.launch {
+                        attempt { Repo.giveBadge(p.id, b.key, give) }
+                            .onSuccess { has = if (give) has + b.key else has - b.key }
+                            .onFailure { AppState.toast(Errors.message(it)) }
+                        busy = null
+                    }
                 }
-                val auto = list.filter { it.automatic && it.key in has }
-                if (auto.isNotEmpty()) Text("Automatic: " + auto.joinToString { it.name },
-                    style = MaterialTheme.typography.bodySmall, color = MaterialTheme.colorScheme.onSurfaceVariant,
-                    modifier = Modifier.padding(top = 8.dp))
             }
-        },
-        confirmButton = { TextButton(onClick = onDone) { Text("Done") } },
-    )
+            val auto = list.filter { it.automatic && it.key in has }
+            if (auto.isNotEmpty()) com.porch.app.ui.components.SheetNote("Automatic: " + auto.joinToString { it.name })
+        }
+    }
 }
 
 /** The last view of each profile you opened (memory only, this session), so going back is instant. */
@@ -1422,6 +1514,8 @@ object ProfileMemory {
     data class Seen(
         val profile: Profile, val counts: FollowCounts?, val friend: String?, val following: Boolean,
         val canSee: Boolean, val blocked: Boolean, val activity: SharedActivity?, val mutuals: List<MutualRow>,
+        /** Follow, Message and so on were known, so they can be shown again at once. */
+        val actionsReady: Boolean = false, val canMessage: Boolean = false,
     )
     private val seen = object : LinkedHashMap<String, Seen>(32, 0.75f, true) {
         override fun removeEldestEntry(eldest: MutableMap.MutableEntry<String, Seen>?) = size > 40
@@ -1436,9 +1530,21 @@ object ProfileMemory {
     private val countCache = object : LinkedHashMap<String, FollowCounts>(8, 0.75f, true) {
         override fun removeEldestEntry(eldest: MutableMap.MutableEntry<String, FollowCounts>?) = size > 8
     }
+    private val postCache = object : LinkedHashMap<String, Pair<List<com.porch.app.data.FeedPost>, com.porch.app.data.FeedPost?>>(32, 0.75f, true) {
+        override fun removeEldestEntry(eldest: MutableMap.MutableEntry<String, Pair<List<com.porch.app.data.FeedPost>, com.porch.app.data.FeedPost?>>?) = size > 30
+    }
+    /** The first posts of a profile and the pinned one, as last seen. */
+    @Synchronized fun posts(viewer: String, target: String) = postCache["$viewer/$target"]
+    @Synchronized fun putPosts(viewer: String, target: String, posts: List<com.porch.app.data.FeedPost>, pinned: com.porch.app.data.FeedPost?) { postCache["$viewer/$target"] = posts to pinned }
+    @Synchronized fun forgetPosts(viewer: String, target: String) { postCache.remove("$viewer/$target") }
+
+    // Parts the profile page already asked for while it opened: the part itself then doesn't ask a second time.
+    private val justAsked = HashMap<String, Long>()
+    @Synchronized fun asked(what: String) { justAsked[what] = System.nanoTime() }
+    @Synchronized fun takeAsked(what: String): Boolean = justAsked.remove(what)?.let { System.nanoTime() - it < 10_000_000_000L } == true
     @Synchronized fun badges(viewer: String, target: String) = badgeCache[viewer to target].orEmpty()
     @Synchronized fun putBadges(viewer: String, target: String, badges: List<com.porch.app.data.BadgeInfo>) { badgeCache[viewer to target] = badges }
     @Synchronized fun ownCounts(viewer: String) = countCache[viewer]
     @Synchronized fun putOwnCounts(viewer: String, counts: FollowCounts) { countCache[viewer] = counts }
-    @Synchronized fun clear() { seen.clear(); badgeCache.clear(); countCache.clear() }
+    @Synchronized fun clear() { seen.clear(); badgeCache.clear(); countCache.clear(); postCache.clear(); justAsked.clear() }
 }

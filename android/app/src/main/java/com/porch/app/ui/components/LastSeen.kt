@@ -37,3 +37,20 @@ fun <T> rememberLast(what: String, initial: T): MutableState<T> {
     val key = "${AppState.me?.id}/$what"
     return remember(key) { LastState(key, initial) }
 }
+
+/** Your friend list (with requests), as last seen, checked again each time it's opened. Null only the first time, while it loads. */
+@Composable
+fun rememberFriendRows(): MutableState<List<com.porch.app.data.FriendRow>?> {
+    val viewer = AppState.me?.id
+    val rows = rememberLast<List<com.porch.app.data.FriendRow>?>("friend-rows", null)
+    androidx.compose.runtime.LaunchedEffect(viewer) {
+        com.porch.app.data.attempt { com.porch.app.data.Repo.friendLists() }.onSuccess { rows.value = it }.onFailure {
+            if (rows.value == null) {
+                rows.value = emptyList()
+                LastSeen.put("$viewer/friend-rows", null)   // not really known: ask again next time
+                AppState.toast(com.porch.app.data.Errors.message(it))
+            }
+        }
+    }
+    return rows
+}

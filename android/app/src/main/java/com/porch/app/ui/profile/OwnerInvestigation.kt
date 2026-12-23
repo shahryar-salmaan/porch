@@ -15,6 +15,21 @@ import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.height
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.width
+import androidx.compose.foundation.layout.FlowRow
+import androidx.compose.foundation.layout.aspectRatio
+import androidx.compose.foundation.layout.size
+import androidx.compose.foundation.lazy.LazyColumn
+import androidx.compose.foundation.lazy.items
+import androidx.compose.ui.layout.ContentScale
+import com.porch.app.data.InvestigatedMedia
+import com.porch.app.data.InvestigatedReaction
+import com.porch.app.data.RemovedMessage
+import com.porch.app.data.attempt
+import com.porch.app.ui.components.ConfirmDialog
+import com.porch.app.ui.components.DialogConfirm
+import com.porch.app.data.reactionEmoji
+import com.porch.app.ui.settings.ItemRow
+import com.porch.app.ui.settings.SettingsCard
 import androidx.compose.foundation.rememberScrollState
 import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.foundation.text.KeyboardOptions
@@ -70,7 +85,7 @@ import kotlinx.serialization.json.jsonPrimitive
 import kotlinx.serialization.json.longOrNull
 
 /**
- * The owner's investigation tool on the phone, the same as the website's (migrations 013, 032, 067).
+ * The owner's investigation tool on the phone, the same as the website's (migrations 013, 032, 067, 096).
  * Owner only. Each time: a fresh code from an authenticator app, then a written reason. The
  * database checks both and writes every look, with its reason, to the audit log. The Terms tell
  * people this can happen. After about 9 minutes it locks again.
@@ -153,18 +168,25 @@ private fun TwoStepCheck(onVerified: () -> Unit) {
     }
 }
 
+private val REASONS = listOf(
+    "Reports of a scam or fraud", "Reports of threats or harassment", "A child may be at risk", "Hacked or fake account", "Spam or abuse of the app", "A request from police or a court",
+)
+
+/** One tap on a usual reason, or your own words. It stays for this whole look, so it's asked only once. */
 @Composable
-private fun ReasonStep(p: Profile, onReason: (String) -> Unit) {
+internal fun ReasonStep(p: Profile, onReason: (String) -> Unit) {
     var text by remember { mutableStateOf("") }
-    Column(Modifier.fillMaxSize().verticalScroll(rememberScrollState()).padding(Space.lg), verticalArrangement = Arrangement.spacedBy(Space.md)) {
-        Text("Why are you looking?", style = MaterialTheme.typography.titleLarge, fontWeight = FontWeight.Bold)
-        Text("Write the reason, for example \"3 reports of a bKash scam\". It is saved with every look in the audit log, " +
-            "so you can show later why it was needed.", color = MaterialTheme.colorScheme.onSurfaceVariant)
-        OutlinedTextField(text, { text = it.take(500) }, Modifier.fillMaxWidth(), label = { Text("Reason") }, minLines = 3,
-            supportingText = { Text("${text.trim().length}/10 characters at least") })
-        Button(enabled = text.trim().length >= 10, onClick = { onReason(text.trim()) }) { Text("Continue") }
-        Text("Looking at ${p.displayName}'s account. Use this only for safety: scams, threats, abuse, or a legal request.",
-            style = MaterialTheme.typography.bodySmall, color = MaterialTheme.colorScheme.onSurfaceVariant)
+    Column(Modifier.fillMaxSize().verticalScroll(rememberScrollState()).padding(vertical = Space.lg), verticalArrangement = Arrangement.spacedBy(Space.md)) {
+        Column(Modifier.padding(horizontal = Space.lg), verticalArrangement = Arrangement.spacedBy(6.dp)) {
+            Text("Why are you looking?", style = MaterialTheme.typography.titleLarge, fontWeight = FontWeight.Bold)
+            Text("Tap one to start. It's saved in the audit log, so you can show later why ${p.displayName}'s chats were opened.", color = MaterialTheme.colorScheme.onSurfaceVariant)
+        }
+        SettingsCard { REASONS.forEach { r -> ItemRow(r, onClick = { onReason(r) }) } }
+        Column(Modifier.padding(horizontal = Space.lg), verticalArrangement = Arrangement.spacedBy(Space.sm)) {
+            OutlinedTextField(text, { text = it.take(500) }, Modifier.fillMaxWidth(), label = { Text("Something else") }, shape = RoundedCornerShape(14.dp),
+                supportingText = { Text("At least 10 letters") })
+            DialogConfirm({ onReason(text.trim()) }, Modifier.fillMaxWidth(), enabled = text.trim().length >= 10) { Text("Continue") }
+        }
     }
 }
 
@@ -173,11 +195,14 @@ private fun Findings(p: Profile, reason: String) {
     var activity by remember { mutableStateOf<JsonObject?>(null) }
     var chats by remember { mutableStateOf<List<InvestigatedChat>?>(null) }
     var open by remember { mutableStateOf<InvestigatedChat?>(null) }
+    var removed by remember { mutableStateOf<List<RemovedMessage>>(emptyList()) }
+    var looks by remember { mutableStateOf(0) }
+    LaunchedEffect(looks) { attempt { Repo.removedMessages(p.id, reason) }.onSuccess { removed = it } }   // (nothing before update 096)
     LaunchedEffect(Unit) {
         runCatching { Repo.ownerActivity(p.id, reason) }.onSuccess { activity = it }.onFailure { AppState.toast(Errors.message(it)) }
         runCatching { Repo.investigateChats(p.id, reason) }.onSuccess { chats = it }.onFailure { chats = emptyList(); AppState.toast(Errors.message(it)) }
     }
-    open?.let { c -> ChatReader(c, reason, onBack = { open = null }); return }
+    open?.let { c -> ChatReader(c, reason, onBack = { open = null; looks++ }); return }
     Column(Modifier.fillMaxSize().verticalScroll(rememberScrollState()).padding(Space.lg), verticalArrangement = Arrangement.spacedBy(Space.sm)) {
         activity?.let { a -> ActivitySummary(a) }
         Text("Chats", style = MaterialTheme.typography.titleMedium, fontWeight = FontWeight.Bold, modifier = Modifier.padding(top = Space.md))
@@ -186,12 +211,22 @@ private fun Findings(p: Profile, reason: String) {
             list == null -> Text("Loading…", color = MaterialTheme.colorScheme.onSurfaceVariant)
             list.isEmpty() -> Text("No chats.", color = MaterialTheme.colorScheme.onSurfaceVariant)
             else -> list.forEach { c ->
-                Column(Modifier.fillMaxWidth().clip(RoundedCornerShape(14.dp)).background(MaterialTheme.colorScheme.surfaceContainerLow)
+                Column(Modifier.fillMaxWidth().clip(RoundedCornerShape(14.dp)).background(MaterialTheme.colorScheme.surfaceContainer)
                     .clickable { open = c }.padding(12.dp)) {
                     Text(if (c.kind == "group") (c.name ?: "Group") + " · group" else c.members.orEmpty(), fontWeight = FontWeight.SemiBold, maxLines = 2)
                     if (c.kind == "group") Text(c.members.orEmpty(), style = MaterialTheme.typography.bodySmall, color = MaterialTheme.colorScheme.onSurfaceVariant, maxLines = 2)
                     Text("${c.messageCount} messages · last ${timeAgo(c.lastMessageAt)}", style = MaterialTheme.typography.labelMedium,
                         color = MaterialTheme.colorScheme.onSurfaceVariant)
+                }
+            }
+        }
+        if (removed.isNotEmpty()) {
+            Text("Removed messages", style = MaterialTheme.typography.titleMedium, fontWeight = FontWeight.Bold, modifier = Modifier.padding(top = Space.md))
+            Text("Messages you removed from this person's chats.", style = MaterialTheme.typography.bodySmall, color = MaterialTheme.colorScheme.onSurfaceVariant)
+            removed.forEach { m ->
+                Column(Modifier.fillMaxWidth().clip(RoundedCornerShape(14.dp)).background(MaterialTheme.colorScheme.surfaceContainer).padding(12.dp)) {
+                    Text(m.body.ifBlank { if (m.hadMedia) "Photo or voice message" else "Empty message" })
+                    Text("${timeAgo(m.removedAt)} · ${m.reason}", style = MaterialTheme.typography.labelMedium, color = MaterialTheme.colorScheme.onSurfaceVariant)
                 }
             }
         }
@@ -255,41 +290,135 @@ private fun ActivitySummary(a: JsonObject) {
 @Composable
 private fun ChatReader(c: InvestigatedChat, reason: String, onBack: () -> Unit) {
     val scope = rememberCoroutineScope()
+    var tab by remember { mutableStateOf(0) }
     var messages by remember { mutableStateOf<List<InvestigatedMessage>?>(null) }
     var done by remember { mutableStateOf(false) }
+    var reactions by remember { mutableStateOf<List<InvestigatedReaction>>(emptyList()) }
+    var media by remember { mutableStateOf<List<InvestigatedMedia>?>(null) }
+    var mediaDone by remember { mutableStateOf(false) }
+    var removing by remember { mutableStateOf<InvestigatedMessage?>(null) }
+    var unreacting by remember { mutableStateOf<InvestigatedReaction?>(null) }
+    var photo by remember { mutableStateOf<String?>(null) }
+    androidx.activity.compose.BackHandler(onBack = onBack)
     LaunchedEffect(c.chatId) {
-        runCatching { Repo.investigateMessages(c.chatId, reason) }.onSuccess { messages = it; done = it.size < 100 }
+        launch { attempt { Repo.investigateReactions(c.chatId, reason) }.onSuccess { reactions = it } }   // (nothing before update 096)
+        attempt { Repo.investigateMessages(c.chatId, reason) }.onSuccess { messages = it; done = it.size < 100 }
             .onFailure { messages = emptyList(); AppState.toast(Errors.message(it)) }
+    }
+    LaunchedEffect(tab) {
+        if (tab == 1 && media == null) attempt { Repo.investigateMedia(c.chatId, reason) }.onSuccess { media = it; mediaDone = it.size < 60 }
+            .onFailure { media = emptyList(); AppState.toast(Errors.message(it)) }
     }
     Column(Modifier.fillMaxSize()) {
         Row(verticalAlignment = Alignment.CenterVertically, modifier = Modifier.padding(horizontal = Space.sm)) {
             IconButton(onClick = onBack) { Icon(PorchIcons.Back, "Back to chats") }
             Text(if (c.kind == "group") c.name ?: "Group" else c.members.orEmpty(), fontWeight = FontWeight.SemiBold, maxLines = 1)
         }
-        Column(Modifier.fillMaxSize().verticalScroll(rememberScrollState()).padding(horizontal = Space.lg), verticalArrangement = Arrangement.spacedBy(8.dp)) {
-            val list = messages
-            if (list == null) { Text("Loading…"); return@Column }
-            if (!done && list.isNotEmpty()) TextButton(onClick = {
-                scope.launch {
-                    runCatching { Repo.investigateMessages(c.chatId, reason, before = list.last().id) }
-                        .onSuccess { older -> messages = list + older; done = older.size < 100 }.onFailure { AppState.toast(Errors.message(it)) }
-                }
-            }) { Text("Show older messages") }
-            list.asReversed().forEach { m ->
-                Column(Modifier.fillMaxWidth().clip(RoundedCornerShape(12.dp)).background(MaterialTheme.colorScheme.surfaceContainerLow).padding(10.dp)) {
-                    Text("${m.senderName ?: "Deleted account"} @${m.senderUsername.orEmpty()} · ${m.createdAt.take(16).replace('T', ' ')}",
+        com.porch.app.ui.components.PillTabs(listOf("Messages", "Photos and voice"), tab, { tab = it }, badges = listOf(0, 0))
+        if (tab == 1) MediaFound(media, mediaDone, onPhoto = { photo = it }, onMore = {
+            scope.launch {
+                attempt { Repo.investigateMedia(c.chatId, reason, before = media?.lastOrNull()?.id) }
+                    .onSuccess { older -> media = media.orEmpty() + older; mediaDone = older.size < 60 }.onFailure { AppState.toast(Errors.message(it)) }
+            }
+        })
+        else MessagesFound(messages, done, reactions, onPhoto = { photo = it }, onRemove = { removing = it }, onReaction = { unreacting = it }, onMore = {
+            scope.launch {
+                attempt { Repo.investigateMessages(c.chatId, reason, before = messages?.lastOrNull()?.id) }
+                    .onSuccess { older -> messages = messages.orEmpty() + older; done = older.size < 100 }.onFailure { AppState.toast(Errors.message(it)) }
+            }
+        })
+    }
+    photo?.let { com.porch.app.ui.components.PhotoViewer(it, onDismiss = { photo = null }) }
+    removing?.let { m ->
+        ConfirmDialog("Remove this message?", "It goes away for everyone in the chat. @${m.senderUsername.orEmpty()} gets a notice, and it's logged.", "Remove", danger = true, onConfirm = {
+            scope.launch {
+                attempt { Repo.ownerRemoveMessage(m.id, reason) }.onSuccess {
+                    messages = messages?.map { if (it.id == m.id) it.copy(body = "", imageUrl = null, audioUrl = null, deletedAt = "porch") else it }
+                    media = media?.filterNot { it.id == m.id }; reactions = reactions.filterNot { it.messageId == m.id }
+                    AppState.toast("Message removed")
+                }.onFailure { AppState.toast(Errors.message(it)) }
+            }
+        }, onDismiss = { removing = null })
+    }
+    unreacting?.let { x ->
+        ConfirmDialog("Remove this reaction?", "${reactionEmoji(x.emoji) ?: x.emoji} from @${x.username.orEmpty()}. They get a notice, and it's logged.", "Remove", danger = true, onConfirm = {
+            scope.launch {
+                attempt { Repo.ownerRemoveReaction(x.messageId, x.profileId, reason) }
+                    .onSuccess { reactions = reactions - x; AppState.toast("Reaction removed") }.onFailure { AppState.toast(Errors.message(it)) }
+            }
+        }, onDismiss = { unreacting = null })
+    }
+}
+
+/** The messages of a chat under investigation, oldest at the top, opened at the newest. */
+@OptIn(androidx.compose.foundation.layout.ExperimentalLayoutApi::class)
+@Composable
+internal fun MessagesFound(
+    messages: List<InvestigatedMessage>?, done: Boolean, reactions: List<InvestigatedReaction>,
+    onPhoto: (String) -> Unit, onRemove: (InvestigatedMessage) -> Unit, onReaction: (InvestigatedReaction) -> Unit, onMore: () -> Unit,
+) {
+    if (messages == null) { Text("Loading…", Modifier.padding(Space.lg)); return }
+    if (messages.isEmpty()) { Text("No messages.", Modifier.padding(Space.lg), color = MaterialTheme.colorScheme.onSurfaceVariant); return }
+    val byMessage = remember(reactions) { reactions.groupBy { it.messageId } }
+    LazyColumn(Modifier.fillMaxSize(), reverseLayout = true, contentPadding = androidx.compose.foundation.layout.PaddingValues(Space.lg), verticalArrangement = Arrangement.spacedBy(8.dp)) {
+        items(messages, key = { it.id }) { m ->
+            Column(Modifier.fillMaxWidth().clip(RoundedCornerShape(14.dp)).background(MaterialTheme.colorScheme.surfaceContainer).padding(start = 12.dp, end = 4.dp, top = 4.dp, bottom = 10.dp)) {
+                Row(verticalAlignment = Alignment.CenterVertically) {
+                    Text("${m.senderName ?: "Deleted account"} · ${m.createdAt.take(16).replace('T', ' ')}", Modifier.weight(1f), maxLines = 1,
                         style = MaterialTheme.typography.labelMedium, color = MaterialTheme.colorScheme.onSurfaceVariant)
-                    if (m.deletedAt != null) Text("(deleted by the sender)", style = MaterialTheme.typography.labelSmall, color = MaterialTheme.colorScheme.error)
-                    if (!m.body.isNullOrBlank()) Text(m.body)
-                    if (m.imageUrl != null) {
-                        if (m.imageUrl.startsWith("chat-media/")) Text("📷 Private photo", style = MaterialTheme.typography.bodySmall)
-                        else coil3.compose.AsyncImage(m.imageUrl, "Photo", Modifier.padding(top = 4.dp).fillMaxWidth(0.6f).clip(RoundedCornerShape(10.dp)))
+                    if (m.deletedAt == null) IconButton(onClick = { onRemove(m) }) { Icon(PorchIcons.Trash, "Remove message", Modifier.size(18.dp), tint = MaterialTheme.colorScheme.onSurfaceVariant) }
+                    else Spacer(Modifier.height(36.dp))
+                }
+                if (m.deletedAt != null) Text("Deleted message", style = MaterialTheme.typography.bodyMedium, color = MaterialTheme.colorScheme.onSurfaceVariant)
+                if (!m.body.isNullOrBlank()) Text(m.body, Modifier.padding(end = 8.dp))
+                m.imageUrl?.let { ref ->
+                    val url = com.porch.app.ui.chats.attachmentUrl(ref)
+                    coil3.compose.AsyncImage(url, "Photo", contentScale = ContentScale.Crop, modifier = Modifier.padding(top = 6.dp).size(160.dp).clip(RoundedCornerShape(12.dp))
+                        .background(MaterialTheme.colorScheme.surfaceContainerHighest).clickable(enabled = url != null) { url?.let(onPhoto) })
+                }
+                if (m.audioUrl != null) com.porch.app.ui.chats.VoicePlayer(com.porch.app.ui.chats.attachmentUrl(m.audioUrl), 0, MaterialTheme.colorScheme.onSurface)
+                byMessage[m.id]?.let { list ->
+                    FlowRow(Modifier.padding(top = 6.dp), horizontalArrangement = Arrangement.spacedBy(6.dp), verticalArrangement = Arrangement.spacedBy(6.dp)) {
+                        list.forEach { x ->
+                            Row(Modifier.clip(RoundedCornerShape(50)).background(MaterialTheme.colorScheme.surfaceContainerHighest).clickable(onClickLabel = "Remove reaction") { onReaction(x) }
+                                .padding(horizontal = 10.dp, vertical = 6.dp), verticalAlignment = Alignment.CenterVertically) {
+                                Text("${reactionEmoji(x.emoji) ?: x.emoji} @${x.username.orEmpty()}", style = MaterialTheme.typography.labelMedium)
+                                Spacer(Modifier.width(6.dp))
+                                Icon(PorchIcons.Close, null, Modifier.size(12.dp), tint = MaterialTheme.colorScheme.onSurfaceVariant)
+                            }
+                        }
                     }
-                    if (m.audioUrl != null) Text("🎤 Voice message", style = MaterialTheme.typography.bodySmall)
                 }
             }
-            Spacer(Modifier.height(Space.lg))
         }
+        if (!done) item { TextButton(onClick = onMore, modifier = Modifier.fillMaxWidth()) { Text("Show older messages") } }
+    }
+}
+
+/** Photos in a grid, then voice messages, newest first. */
+@Composable
+private fun MediaFound(media: List<InvestigatedMedia>?, done: Boolean, onPhoto: (String) -> Unit, onMore: () -> Unit) {
+    if (media == null) { Text("Loading…", Modifier.padding(Space.lg)); return }
+    if (media.isEmpty()) { Text("No photos or voice messages.", Modifier.padding(Space.lg), color = MaterialTheme.colorScheme.onSurfaceVariant); return }
+    val photos = media.flatMap { m -> m.photos.map { m to it } }
+    LazyColumn(Modifier.fillMaxSize(), contentPadding = androidx.compose.foundation.layout.PaddingValues(Space.lg), verticalArrangement = Arrangement.spacedBy(4.dp)) {
+        items(photos.chunked(3)) { row ->
+            Row(horizontalArrangement = Arrangement.spacedBy(4.dp)) {
+                row.forEach { (m, ref) ->
+                    val url = com.porch.app.ui.chats.attachmentUrl(ref)
+                    coil3.compose.AsyncImage(url, "Photo from ${m.senderName.orEmpty()}", contentScale = ContentScale.Crop, modifier = Modifier.weight(1f).aspectRatio(1f).clip(RoundedCornerShape(8.dp))
+                        .background(MaterialTheme.colorScheme.surfaceContainerHighest).clickable(enabled = url != null) { url?.let(onPhoto) })
+                }
+                repeat(3 - row.size) { Spacer(Modifier.weight(1f)) }
+            }
+        }
+        items(media.filter { it.audioUrl != null }, key = { it.id }) { m ->
+            Column(Modifier.padding(top = Space.sm).fillMaxWidth().clip(RoundedCornerShape(14.dp)).background(MaterialTheme.colorScheme.surfaceContainer).padding(12.dp)) {
+                Text("${m.senderName ?: "Deleted account"} · ${timeAgo(m.createdAt)}", style = MaterialTheme.typography.labelMedium, color = MaterialTheme.colorScheme.onSurfaceVariant)
+                com.porch.app.ui.chats.VoicePlayer(com.porch.app.ui.chats.attachmentUrl(m.audioUrl), m.audioMs ?: 0, MaterialTheme.colorScheme.onSurface)
+            }
+        }
+        if (!done) item { TextButton(onClick = onMore, modifier = Modifier.fillMaxWidth()) { Text("Show older") } }
     }
 }
 
