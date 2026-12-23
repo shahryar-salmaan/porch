@@ -1838,11 +1838,6 @@ body:has(.view-bar) .chat { height: calc(var(--chat-h, 100dvh) - 108px); }
 .reaction-room > i { width: 1px; height: 30px; }
 .reaction-room .reaction-others { flex: none; height: 30px; margin: 0; }
 @media (max-width: 420px) { .post-actions { gap: 12px; } }
-/* your own profile's buttons on a phone: one row */
-@media (max-width: 640px) {
-  .profile-actions > .btn.compact { flex: none; width: 44px; padding: 0; }
-  .profile-actions > .btn.compact > span { display: none; }
-}
 .badge-list .badge-manage { margin: 0; }
 @media (max-width: 380px) { .post-actions { gap: 5px; } }
 
