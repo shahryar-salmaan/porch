@@ -30,6 +30,7 @@ in plain words and keep setup steps simple.
 - Porch coins (migration 097) are points, not money: no buying, selling or cashing out. They move only through `send_coins` / `owner_give_coins` / `gift_post` (098, coins on a post: total public, givers shown only to the author);
   every change is a row in `coin_ledger`, which is never edited.
 - Polls in group chats (migration 107) live in `messages.poll`; votes change only through `vote_chat_poll` / `end_chat_poll`. Everyone in the group sees who picked what (the privacy page says so); votes on polls in posts stay secret.
+- Android: read server times with `parseInstant` (`data/Times.kt`), never `Instant.parse`: older phones can't read "+00:00" with it and every time was blank.
 - "Active now" (migration 105): staff see totals; who is active and time in Porch (`app_time`) are for the owner only, hidden statuses included, as the privacy page says. Never widen the names to other staff.
 - Staff roles (owner/admin/moderator/support) live in `staff_roles`; check powers with
   `has_perm('...')` in the database. Log staff actions with `audit(...)`. Guide in `STAFF.md`.

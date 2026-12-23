@@ -265,7 +265,7 @@ fun NoteEditor(id: String?, onBack: () -> Unit) {
                         if (note.reminderAt != null) "Change the reminder" else "Remind me", tint = if (note.reminderAt != null) MaterialTheme.colorScheme.primary else LocalContentColor.current)
                 }
                 note.reminderAt?.let { r ->
-                    val at = runCatching { java.time.Instant.parse(r).atZone(java.time.ZoneId.systemDefault()) }.getOrNull()
+                    val at = com.porch.app.data.parseInstant(r)?.atZone(java.time.ZoneId.systemDefault())
                     if (at != null) Text(at.format(java.time.format.DateTimeFormatter.ofPattern("d MMM, h:mm a")), style = MaterialTheme.typography.labelMedium,
                         color = MaterialTheme.colorScheme.primary, modifier = Modifier.clickable { remindStep = 1 })
                 }
@@ -358,7 +358,7 @@ fun NoteEditor(id: String?, onBack: () -> Unit) {
             dismissButton = { DialogCancel(onClick = { addingLabel = false }) { Text("Cancel") } },
         )
     }
-    if (remindStep == 1) PickDate(note.reminderAt?.let { runCatching { java.time.Instant.parse(it).atZone(java.time.ZoneId.systemDefault()).toLocalDate() }.getOrNull() },
+    if (remindStep == 1) PickDate(note.reminderAt?.let { com.porch.app.data.parseInstant(it)?.atZone(java.time.ZoneId.systemDefault())?.toLocalDate() },
         onDismiss = { remindStep = 0 }) { d ->
         if (d == null) { note = note.copy(reminderAt = null); remindStep = 0 } else { remindDay = d; remindStep = 2 }
     }

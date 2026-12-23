@@ -73,7 +73,6 @@ import com.porch.app.data.MessageReaction
 import com.porch.app.data.reactionEmoji
 import com.porch.app.ui.components.Avatar
 import com.porch.app.ui.components.RichText
-import com.porch.app.ui.components.normalizeIso
 import com.porch.app.ui.theme.Space
 import kotlinx.coroutines.CancellationException
 import kotlinx.coroutines.Dispatchers
@@ -93,7 +92,7 @@ import kotlin.math.roundToInt
  * you can swipe a message to the right to reply to it.
  */
 
-private fun instant(iso: String?): Instant? = runCatching { Instant.parse(normalizeIso(iso ?: "")) }.getOrNull()
+private fun instant(iso: String?): Instant? = com.porch.app.data.parseInstant(iso)
 
 /** Two messages belong to one group when the same person sent them within 5 minutes. */
 fun sameGroup(a: Message?, b: Message?): Boolean {

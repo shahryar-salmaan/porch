@@ -1743,6 +1743,10 @@ button.story-thumb { cursor: pointer; font: inherit; font-weight: 700; font-size
 @media (prefers-reduced-motion: reduce) { .sticker-preview img { animation: none; } .sticker-grid button { transition: none; } }
 
 /* grouped notification: two overlapping photos */
+.note-pic.note-coin { width: 52px; height: 52px; }
+.note-pic.note-coin.taken { background: var(--line); color: var(--muted); }
+.note-coins { flex: none; color: color-mix(in srgb, #e0a100 80%, var(--ink)); font-variant-numeric: tabular-nums; }
+.note-coins.taken { color: var(--muted); }
 .note-pic-pair { position: relative; width: 52px; height: 52px; }
 .note-pic-pair > .avatar, .note-pic-pair > img { position: absolute; left: 0; bottom: 0; box-shadow: 0 0 0 2px var(--card); border-radius: 50%; }
 .note-pic-back { position: absolute; right: 0; top: 0; }

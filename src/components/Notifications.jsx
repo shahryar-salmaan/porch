@@ -5,6 +5,7 @@ import { useT } from '../lib/i18n.jsx';
 import { acceptRequest, declineRequest, removeFriendship } from '../lib/friends.js';
 import { Avatar, LoadFailed } from './Bits.jsx';
 import { Icon } from './Icons.jsx';
+import { coinNews } from '../lib/coinNews.js';
 import { reactionEmoji } from '../lib/posts.js';
 
 // The small coloured sign on each picture, the same as the app.
@@ -35,7 +36,7 @@ export default function Notifications() {
       .limit(100);
     // Messages to everyone need database update 011; without it, load the rest as before.
     // Notices to one person (update 022) come back like broadcasts.
-    const full = `${base}, broadcast:broadcasts(title, body, link), notice:notices(title, body, link)`;
+    const full = `${base}, broadcast:broadcasts(title, body, link), notice:notices(kind, title, body, link)`;
     let { data, error } = await query(`${full}, reaction`);
     if (error?.code === '42703' || error?.code === 'PGRST200') ({ data, error } = await query(full));
     if (error?.code) ({ data, error } = await query(`${base}, broadcast:broadcasts(title, body, link)`));
@@ -133,6 +134,32 @@ export default function Notifications() {
       {items.length === 0 && <p className="muted center empty">{t('noNotifications')}</p>}
       {items.length > 0 && isNew(items[0]) && <h4 className="list-section">{t('newSection')}</h4>}
       {groups.map((n, i) => {
+        const coins = n.kind === 'broadcast' && coinNews(n.notice);
+        if (coins) {
+          // the sender can be missing if their account is gone: then the words the notice came with
+          const sender = !coins.fromPorch && n.actor.id !== me.id ? n.actor : null;
+          return (
+            <Fragment key={n.id}>
+            {i === firstOld && <h4 className="list-section">{t('earlierSection')}</h4>}
+            <div className={`notification ${fresh.has(n.id) ? 'unread' : ''}`}>
+              {sender ? (
+                <a className="note-pic" href={`#/u/${encodeURIComponent(sender.username)}`}>
+                  <Avatar profile={{ ...sender, id: null }} size={52} />
+                  <span className="note-sign" style={{ background: '#e0a100' }}><Icon name="coins" size={12} /></span>
+                </a>
+              ) : <span className={`note-pic coin-mark note-coin ${coins.taken ? 'taken' : ''}`}><Icon name="coins" size={26} /></span>}
+              <a className="grow note-text" href={n.post_id ? `#/p/${n.post_id}` : '#/coins'}>
+                {sender ? <><strong>{sender.display_name}</strong> {t(coins.post ? 'n_coins_post' : 'n_coins')}</>
+                  : coins.fromPorch ? <><strong>Porch</strong> {t(coins.taken ? 'n_coins_taken' : 'n_coins_given')}</> : coins.words}
+                <span className="muted"> · {t.ago(n.created_at)}</span>
+                {coins.quote && <span className="muted small block">“{coins.quote}”</span>}
+              </a>
+              <strong className={`note-coins ${coins.taken ? 'taken' : ''}`}>{coins.taken ? '−' : '+'}{coins.amount.toLocaleString('en-US')}</strong>
+              {fresh.has(n.id) && <span className="unread-dot" />}
+            </div>
+            </Fragment>
+          );
+        }
         if (n.kind === 'broadcast' && n.broadcast) {
           return (
             <Fragment key={n.id}>

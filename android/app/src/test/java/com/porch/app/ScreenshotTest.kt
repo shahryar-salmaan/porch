@@ -218,6 +218,32 @@ class ScreenshotTest {
     @Test fun setDeveloper() = page("developer")
     @Test fun setAbout() = page("about", true)
 
+    @Test fun coinNews() = listOf(false, true).forEach { dark -> shot("coin-news", dark) {
+        fun row(id: Long, title: String, body: String, by: com.porch.app.data.MiniProfile?, read: Boolean = true) =
+            com.porch.app.data.NotificationRow(id, "notice", read, ago(id * 7), actor = by, notice = com.porch.app.data.BroadcastSnippet(title, body, kind = "coins"))
+        Column(Modifier.fillMaxWidth().background(androidx.compose.material3.MaterialTheme.colorScheme.background)) {
+            listOf(
+                row(1, "You got 100 Porch coins", "${people[0].displayName} sent you coins.\n\n\"For the tea yesterday\"", people[0], read = false),
+                row(2, "You got 12000 Porch coins", "${people[1].displayName} sent you coins.", people[1]),
+                row(3, "Your post got 5 coins", "${people[2].displayName} gave coins to your post.\n\n\"Evening at the lake\"", people[2]),
+                row(4, "You got 500 Porch coins", "A gift from the Porch team.", null),
+                row(5, "20 Porch coins were taken back", "The Porch team took these coins back.", null),
+            ).forEach { com.porch.app.ui.people.NotificationItem(it, Modifier, {}, {}, {}) }
+        }
+    } }
+
+    /** Older Androids can't read "+00:00" with Instant.parse, which left every time blank. */
+    @Test fun serverTimesAreRead() {
+        val noon = java.time.Instant.parse("2026-12-23T12:00:00Z")
+        listOf("2026-12-23T12:00:00+00:00", "2026-12-23 12:00:00+00", "2026-12-23T12:00:00Z", "2026-12-23T18:00:00+06:00").forEach {
+            org.junit.Assert.assertEquals(noon, com.porch.app.data.parseInstant(it))
+        }
+        org.junit.Assert.assertNull(com.porch.app.data.parseInstant("soon"))
+        org.junit.Assert.assertNull(com.porch.app.data.parseInstant(null))
+        val slips = java.io.File("src/main/java").walkTopDown().filter { it.extension == "kt" && "Instant.parse(" in it.readText().replace("OffsetDateTime.parse(", "") }.map { it.name }.toList()
+        org.junit.Assert.assertEquals("use parseInstant for times from the server", listOf("StreakLogic.kt"), slips)
+    }
+
     @Test fun notificationParts() = shot("notifications-new", dark = true) {
         Column(Modifier.fillMaxWidth()) {
             people.take(2).forEachIndexed { i, p ->

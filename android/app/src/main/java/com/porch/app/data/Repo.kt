@@ -1260,7 +1260,7 @@ object Repo {
             limit(100)
         }.decodeList<NotificationRow>()
         // notices to one person need update 022, broadcasts update 011; older databases load the rest
-        val full = "$base, broadcast:broadcasts(title, body, link), notice:notices(title, body, link)"
+        val full = "$base, broadcast:broadcasts(title, body, link), notice:notices(kind, title, body, link)"
         val rows = try {
             load("$full, reaction")
         } catch (e: PostgrestRestException) {

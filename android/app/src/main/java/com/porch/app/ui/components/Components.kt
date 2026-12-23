@@ -346,7 +346,7 @@ fun ClickableRow(onClick: () -> Unit, modifier: Modifier = Modifier, content: @C
 
 fun timeAgo(iso: String?): String {
     if (iso.isNullOrBlank()) return ""
-    val then = runCatching { Instant.parse(normalizeIso(iso)) }.getOrNull() ?: return ""
+    val then = com.porch.app.data.parseInstant(iso) ?: return ""
     val d = Duration.between(then, Instant.now())
     return when {
         d.seconds < 60 -> "now"
@@ -358,22 +358,16 @@ fun timeAgo(iso: String?): String {
 }
 
 fun dateText(iso: String?): String {
-    val then = runCatching { Instant.parse(normalizeIso(iso ?: "")) }.getOrNull() ?: return ""
+    val then = com.porch.app.data.parseInstant(iso) ?: return ""
     return DateTimeFormatter.ofLocalizedDate(FormatStyle.LONG).withZone(ZoneId.systemDefault()).format(then)
 }
 
 fun clockText(iso: String?): String {
-    val then = runCatching { Instant.parse(normalizeIso(iso ?: "")) }.getOrNull() ?: return ""
+    val then = com.porch.app.data.parseInstant(iso) ?: return ""
     return DateTimeFormatter.ofLocalizedTime(FormatStyle.SHORT).withZone(ZoneId.systemDefault()).format(then)
 }
 
 /** Postgres sends "2026-01-02 10:11:12.123+00"; java.time wants ISO-8601. */
-fun normalizeIso(s: String): String {
-    var x = s.trim().replace(' ', 'T')
-    if (Regex("[+-]\\d\\d$").containsMatchIn(x)) x += ":00"
-    return x
-}
-
 // ------------------------------------------------------------------ photos
 
 /**

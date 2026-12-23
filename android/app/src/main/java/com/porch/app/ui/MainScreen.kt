@@ -459,7 +459,7 @@ fun MainScreen() {
             page<NotificationsRoute> {
                 NotificationsScreen(back, profile, post, chat, onOpenFriends = { nav.goTab(FriendsRoute) },
                     onOpenSettings = { nav.navigate(SettingsSectionRoute("notifications")) },
-                    onOpenVerification = { nav.navigate(SettingsSectionRoute("verification")) })
+                    onOpenVerification = { nav.navigate(SettingsSectionRoute("verification")) }, onOpenCoins = { nav.navigate(MiniAppRoute("coins")) })
             }
             page<EditProfileRoute> { EditProfileScreen(back) }
             page<GroupsRoute> { GroupsScreen(back, group, onCreate = { nav.navigate(CreateGroupRoute) }) }

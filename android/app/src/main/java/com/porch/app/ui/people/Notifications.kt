@@ -167,7 +167,7 @@ fun NotificationsScreen(
     onOpenChat: (String) -> Unit,
     onOpenFriends: () -> Unit,
     onOpenSettings: () -> Unit,
-    onOpenVerification: () -> Unit = onOpenSettings,
+    onOpenCoins: () -> Unit = {}, onOpenVerification: () -> Unit = onOpenSettings,
 ) {
     val cache = AppState.notificationCache
     val activeSession by cache.session.collectAsState()
@@ -302,6 +302,7 @@ fun NotificationsScreen(
                                             n.postId != null -> onOpenPost(n.postId)
                                             n.kind == "friend_request" -> onOpenFriends()
                                             system -> onOpenVerification()
+                                            n.notice?.coins() != null -> onOpenCoins()
                                             n.actor != null -> onOpenProfile(n.actor.username)
                                         }
                                     },
@@ -377,6 +378,7 @@ private fun NotificationMenu(n: NotificationRow, onDismiss: () -> Unit, onProfil
 fun NotificationItem(n: NotificationRow, modifier: Modifier, onClick: () -> Unit, onOpenActor: () -> Unit, onTag: (Boolean) -> Unit,
     onLongClick: () -> Unit = {}, others: List<NotificationRow> = emptyList()) {
     if (n.kind == "broadcast" && n.broadcast != null) return BroadcastItem(n, n.broadcast, modifier)
+    n.notice?.coins()?.let { if (n.kind == "notice") return CoinItem(n, it, modifier, onClick, onOpenActor, onLongClick) }
     if (n.kind == "notice" && n.notice != null) return BroadcastItem(n, n.notice, modifier)
     // grouped: "Rafi, Mim and 3 others" (each person once)
     val people = (listOf(n) + others).mapNotNull { it.actor }.distinctBy { it.id }
@@ -470,6 +472,53 @@ private fun PartnerAsk(fromId: String) {
     Row(horizontalArrangement = Arrangement.spacedBy(Space.sm), modifier = Modifier.padding(top = Space.sm)) {
         com.porch.app.ui.components.ProfileButton("Confirm", { answer(true) }, primary = true)
         com.porch.app.ui.components.ProfileButton("Decline", { answer(false) })
+    }
+}
+
+/** Coins: who sent them with a gold coin on their picture, their note, and how many on the right. */
+@OptIn(androidx.compose.foundation.ExperimentalFoundationApi::class)
+@Composable
+private fun CoinItem(n: NotificationRow, c: com.porch.app.data.CoinNews, modifier: Modifier, onClick: () -> Unit, onOpenActor: () -> Unit, onLongClick: () -> Unit) {
+    val gold = com.porch.app.ui.apps.CoinGold
+    val quiet = MaterialTheme.colorScheme.onSurfaceVariant
+    // the sender can be missing if their account is gone: then the words the notice came with
+    val sender = n.actor?.takeIf { !c.fromPorch && it.id != AppState.me?.id }
+    Row(
+        modifier.fillMaxWidth()
+            .background(if (n.read) Color.Transparent else com.porch.app.ui.theme.UnreadBlue.copy(alpha = 0.08f))
+            .combinedClickable(onClick = onClick, onLongClick = onLongClick, onLongClickLabel = "More")
+            .padding(horizontal = Space.lg, vertical = 10.dp),
+        verticalAlignment = Alignment.CenterVertically,
+    ) {
+        if (sender != null) Box {
+            Box(Modifier.clip(CircleShape).clickable(onClickLabel = "Open profile of ${sender.displayName}", onClick = onOpenActor)) { Avatar(sender.avatarUrl, sender.displayName, 48.dp) }
+            Box(
+                Modifier.align(Alignment.BottomEnd).offset(x = 4.dp, y = 4.dp).size(22.dp)
+                    .background(MaterialTheme.colorScheme.background, CircleShape).padding(2.dp).background(gold, CircleShape),
+                contentAlignment = Alignment.Center,
+            ) { Icon(PorchIcons.Coins, null, Modifier.size(12.dp), tint = Color.White) }
+        } else Box(Modifier.size(48.dp).background(if (c.taken) MaterialTheme.colorScheme.surfaceContainerHighest else gold, CircleShape), contentAlignment = Alignment.Center) {
+            Icon(PorchIcons.Coins, null, Modifier.size(26.dp), tint = if (c.taken) quiet else Color.White)
+        }
+        Spacer(Modifier.width(Space.md))
+        Column(Modifier.weight(1f)) {
+            Text(
+                androidx.compose.ui.text.buildAnnotatedString {
+                    val bold = androidx.compose.ui.text.SpanStyle(fontWeight = FontWeight.Bold)
+                    when {
+                        sender != null -> { withStyle(bold) { append(sender.displayName) }; append(if (c.post) " gave coins to your post" else " sent you coins") }
+                        c.fromPorch -> { withStyle(bold) { append("Porch") }; append(if (c.taken) " took back some coins" else " gave you coins") }
+                        else -> append(c.words.removeSuffix("."))
+                    }
+                    withStyle(androidx.compose.ui.text.SpanStyle(color = quiet)) { append("  " + timeAgo(n.createdAt)) }
+                },
+                style = MaterialTheme.typography.bodyMedium, maxLines = 3, overflow = TextOverflow.Ellipsis,
+            )
+            if (c.quote.isNotBlank()) Text("“${c.quote}”", style = MaterialTheme.typography.bodySmall, color = quiet, maxLines = 2, overflow = TextOverflow.Ellipsis, modifier = Modifier.padding(top = 2.dp))
+        }
+        Text((if (c.taken) "−" else "+") + com.porch.app.ui.apps.coins(c.amount), Modifier.padding(start = Space.md), maxLines = 1,
+            style = MaterialTheme.typography.titleMedium, fontWeight = FontWeight.Bold, color = if (c.taken) quiet else gold)
+        if (!n.read) Box(Modifier.padding(start = Space.sm).size(8.dp).background(com.porch.app.ui.theme.UnreadBlue, CircleShape))
     }
 }
 
