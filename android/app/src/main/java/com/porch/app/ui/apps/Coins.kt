@@ -100,22 +100,40 @@ fun CoinsScreen(onBack: () -> Unit, onOpenPost: (Long) -> Unit = {}) {
     if (picking) PeoplePicker(if (giving) "Whose coins?" else "Send coins to", multi = false, noBots = true, withMe = giving, onDismiss = { picking = false }) { to = it.first() }
     to?.let { person ->
         if (giving) OwnerCoins(person, onDismiss = { to = null }) { scope.launch { load() } }
-        else {
-            val request = remember(person.id) { java.util.UUID.randomUUID().toString() }   // a retry of this send can't count twice
-            var busy by remember { mutableStateOf(false) }
-            PorchSheet("Send coins", onDismiss = { to = null }) { close ->
-                CoinAmount(person, data?.balance ?: 0, busy) { amount, note ->
-                    busy = true
-                    scope.launch {
-                        attempt { Repo.sendCoins(person.id, amount, note, request) }
-                            .onSuccess { AppState.toast("${coins(amount)} ${if (amount == 1L) "coin" else "coins"} sent to ${person.name}"); close {}; load() }
-                            .onFailure { AppState.toast(Errors.message(it)) }
-                        busy = false
-                    }
-                }
+        else SendCoins(person, data?.balance ?: 0, onDismiss = { to = null }) { load() }
+    }
+}
+
+@Composable
+private fun SendCoins(person: PickedPerson, balance: Long, onDismiss: () -> Unit, onSent: suspend () -> Unit) {
+    val scope = rememberCoroutineScope()
+    val request = remember(person.id) { java.util.UUID.randomUUID().toString() }   // a retry of this send can't count twice
+    var busy by remember { mutableStateOf(false) }
+    PorchSheet("Send coins", onDismiss = onDismiss) { close ->
+        CoinAmount(person, balance, busy) { amount, note ->
+            busy = true
+            scope.launch {
+                attempt { Repo.sendCoins(person.id, amount, note, request) }
+                    .onSuccess { onSent(); AppState.toast("${coins(amount)} ${if (amount == 1L) "coin" else "coins"} sent to ${person.name}"); close {} }
+                    .onFailure { AppState.toast(Errors.message(it)) }
+                busy = false
             }
         }
     }
+}
+
+/** Coins from a chat: straight to the person you're writing with; in a group you pick who first. */
+@Composable
+fun ChatCoins(people: List<PickedPerson>, onDismiss: () -> Unit) {
+    var to by remember { mutableStateOf(people.singleOrNull()) }
+    var balance by remember { mutableStateOf(lastBalance) }
+    suspend fun load() { attempt { Repo.myCoins() }.onSuccess { balance = it.balance; lastBalance = it.balance } }
+    LaunchedEffect(Unit) { load() }
+    // The list closes just before it says who was picked, so look at both together.
+    var closed by remember { mutableStateOf(false) }
+    LaunchedEffect(closed) { if (closed && to == null) onDismiss() }
+    to?.let { SendCoins(it, balance ?: 0, onDismiss) { load() } }
+        ?: PeoplePicker("Send coins to", multi = false, from = people, onDismiss = { closed = true }) { to = it.first() }
 }
 
 /** The owner adds coins to a profile (their own too) or takes some away. The database checks it and logs it. */

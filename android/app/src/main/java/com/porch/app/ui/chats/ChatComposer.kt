@@ -6,6 +6,7 @@ import android.net.Uri
 import androidx.activity.compose.BackHandler
 import androidx.compose.animation.AnimatedVisibility
 import androidx.compose.animation.core.Animatable
+import androidx.compose.animation.core.animateFloatAsState
 import androidx.compose.animation.core.tween
 import androidx.compose.animation.expandHorizontally
 import androidx.compose.animation.expandVertically
@@ -17,8 +18,7 @@ import androidx.compose.foundation.background
 import androidx.compose.foundation.clickable
 import androidx.compose.foundation.layout.*
 import androidx.compose.foundation.shape.CircleShape
-import androidx.compose.material3.DropdownMenu
-import androidx.compose.material3.DropdownMenuItem
+import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.material3.Icon
 import androidx.compose.material3.IconButton
 import androidx.compose.material3.MaterialTheme
@@ -28,12 +28,15 @@ import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
 import androidx.compose.ui.draw.clipToBounds
+import androidx.compose.ui.draw.rotate
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.graphics.vector.ImageVector
+import androidx.compose.ui.layout.layout
 import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.platform.LocalDensity
 import androidx.compose.ui.platform.LocalFocusManager
 import androidx.compose.ui.platform.LocalWindowInfo
+import androidx.compose.ui.semantics.Role
 import androidx.compose.ui.text.input.TextFieldValue
 import androidx.compose.ui.unit.dp
 import com.porch.app.data.MentionSuggestion
@@ -112,12 +115,12 @@ internal fun PastePhotoRow(onPaste: () -> Unit, onClose: () -> Unit) {
 internal class ComposerActions(
     val onCamera: () -> Unit, val onPhotos: () -> Unit, val onPaste: () -> Unit,
     val onMic: () -> Unit, val onStickers: () -> Unit, val onImage: (Uri) -> Unit,
-    /** Null where there's nobody to play with (a bot). */ val onGame: (() -> Unit)? = null,
+    val onPlus: () -> Unit = {},
 )
 
 /**
  * The message box: + , the words, then photo, voice and stickers, all in one rounded bar.
- * While you type, photo and voice step aside so the message has the room (+ still has them).
+ * While you type, photo and voice step aside so the message has the room (they're still under the +).
  */
 @Composable
 internal fun ChatMessageBar(
@@ -126,30 +129,17 @@ internal fun ChatMessageBar(
     chatId: String? = null, people: List<MentionSuggestion>? = null, allowEveryone: Boolean = false,
     /** Photos, voice and stickers can be sent now (not while editing, or when only text is allowed). */
     extras: Boolean = true, canRecord: Boolean = true, canSticker: Boolean = true, stickersOpen: Boolean = false,
+    plusOpen: Boolean = false,
 ) {
-    val context = LocalContext.current
     val typing = text.text.isNotEmpty()
-    var plusOpen by remember { mutableStateOf(false) }
-    var canPaste by remember { mutableStateOf(false) }
+    val turn by animateFloatAsState(if (plusOpen) 45f else 0f, tween(PANEL_MS), label = "plus")
     MentionTextField(
         text, onText, "Message", modifier, chatId = chatId, maxLines = 5, maxLength = 2000, pill = true,
         fieldModifier = fieldModifier, allowEveryone = allowEveryone, localPeople = people, onImage = actions.onImage, barColor = barColor,
         leading = {
-            if (extras) Box {
-                BarIcon(PorchIcons.Plus, "Add to your message") { canPaste = ClipPhotos.available(context); plusOpen = true }
-                DropdownMenu(expanded = plusOpen, onDismissRequest = { plusOpen = false }) {
-                    @Composable fun row(icon: ImageVector, label: String, go: () -> Unit) = DropdownMenuItem(
-                        text = { Text(label, style = MaterialTheme.typography.bodyLarge) },
-                        leadingIcon = { Icon(icon, null, Modifier.size(24.dp)) },
-                        modifier = Modifier.heightIn(min = 52.dp),
-                        onClick = { plusOpen = false; go() },
-                    )
-                    if (canPaste) row(PorchIcons.Paste, "Paste photo", actions.onPaste)
-                    row(PorchIcons.Camera, "Take a photo", actions.onCamera)
-                    row(PorchIcons.Photos, "Photos and GIFs", actions.onPhotos)
-                    if (canRecord) row(PorchIcons.Mic, "Voice message", actions.onMic)
-                    actions.onGame?.let { row(PorchIcons.Game, "Play a game", it) }
-                }
+            // the + turns into a × while its panel is open
+            if (extras) {
+                BarIcon(PorchIcons.Plus, if (plusOpen) "Close" else "Add to your message", actions.onPlus, Modifier.rotate(turn))
             } else Spacer(Modifier.width(12.dp))
         },
         trailing = {
@@ -167,9 +157,68 @@ internal fun ChatMessageBar(
 }
 
 @Composable
-private fun BarIcon(icon: ImageVector, label: String, onClick: () -> Unit) {
+private fun BarIcon(icon: ImageVector, label: String, onClick: () -> Unit, iconModifier: Modifier = Modifier) {
     IconButton(onClick = onClick, modifier = Modifier.size(width = 42.dp, height = 48.dp)) {
-        Icon(icon, label, Modifier.size(24.dp), tint = MaterialTheme.colorScheme.onSurface)
+        Icon(icon, label, iconModifier.size(24.dp), tint = MaterialTheme.colorScheme.onSurface)
+    }
+}
+
+/** How long a panel under the message box takes to open or close. */
+private const val PANEL_MS = 220
+
+/** One thing you can add to a chat, in the panel the + opens. */
+internal class PlusChoice(val icon: ImageVector, val label: String, val onClick: () -> Unit)
+
+/**
+ * What the + opens, under the message box where the keyboard was, so no message is covered.
+ * As tall as what's in it: while the keyboard slides away the message box follows it down and stops here.
+ */
+@Composable
+internal fun PlusPanel(open: Boolean, tile: Color, choices: List<PlusChoice>, onClose: () -> Unit, onPaste: () -> Unit) {
+    val density = LocalDensity.current
+    val context = LocalContext.current
+    val ime = WindowInsets.ime.exclude(WindowInsets.navigationBars).getBottom(density)
+    val canPaste = remember(open) { open && ClipPhotos.available(context) }
+    val part = remember { Animatable(0f) }
+    LaunchedEffect(open) { part.animateTo(if (open) 1f else 0f, tween(PANEL_MS)) }
+    // Tapping the message box brings the keyboard back, and the panel gives it the place.
+    var settled by remember(open) { mutableStateOf(false) }
+    LaunchedEffect(open, ime) {
+        if (!open) return@LaunchedEffect
+        if (ime == 0) settled = true
+        else if (settled) { kotlinx.coroutines.delay(250); onClose() }
+    }
+    BackHandler(open, onClose)
+    if (!open && part.value == 0f) return
+    Box(Modifier.fillMaxWidth().clipToBounds().layout { measurable, limits ->
+        val placed = measurable.measure(limits.copy(minHeight = 0, maxHeight = androidx.compose.ui.unit.Constraints.Infinity))
+        layout(placed.width, ((placed.height * part.value).toInt() - ime).coerceAtLeast(0)) { placed.place(0, 0) }
+    }) { PlusBody(tile, choices, canPaste, onPaste) }
+}
+
+@Composable
+internal fun PlusBody(tile: Color, choices: List<PlusChoice>, canPaste: Boolean, onPaste: () -> Unit) {
+    Column(Modifier.fillMaxWidth().padding(horizontal = Space.sm).padding(top = Space.sm, bottom = Space.md)) {
+        if (canPaste) Row(
+            Modifier.fillMaxWidth().padding(horizontal = Space.xs).padding(bottom = Space.md).clip(CircleShape).background(tile)
+                .clickable(onClick = onPaste).heightIn(min = 48.dp),
+            horizontalArrangement = Arrangement.Center, verticalAlignment = Alignment.CenterVertically,
+        ) {
+            Icon(PorchIcons.Paste, null, Modifier.size(20.dp))
+            Spacer(Modifier.width(Space.sm))
+            Text("Paste copied photo", style = MaterialTheme.typography.labelLarge)
+        }
+        Row(Modifier.fillMaxWidth()) {
+            choices.forEach { c ->
+                Column(
+                    Modifier.weight(1f).clip(RoundedCornerShape(18.dp)).clickable(role = Role.Button, onClick = c.onClick).padding(vertical = 6.dp),
+                    horizontalAlignment = Alignment.CenterHorizontally,
+                ) {
+                    Box(Modifier.size(54.dp).background(tile, CircleShape), contentAlignment = Alignment.Center) { Icon(c.icon, null, Modifier.size(25.dp)) }
+                    Text(c.label, style = MaterialTheme.typography.labelMedium, maxLines = 1, color = MaterialTheme.colorScheme.onSurfaceVariant, modifier = Modifier.padding(top = 6.dp))
+                }
+            }
+        }
     }
 }
 
@@ -192,7 +241,7 @@ internal fun StickerPanel(profileId: String, open: Boolean, onClose: () -> Unit,
     val part = remember { Animatable(0f) }
     LaunchedEffect(open) {
         if (!open) searching = false
-        if (ime > 0) part.snapTo(if (open) 1f else 0f) else part.animateTo(if (open) 1f else 0f, tween(220))
+        if (ime > 0) part.snapTo(if (open) 1f else 0f) else part.animateTo(if (open) 1f else 0f, tween(PANEL_MS))
     }
     // The keyboard came back for the message box: the stickers give it its place.
     var settled by remember(open) { mutableStateOf(false) }
