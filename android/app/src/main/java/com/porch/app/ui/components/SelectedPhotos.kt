@@ -9,8 +9,6 @@ import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.rememberScrollState
 import androidx.compose.foundation.shape.CircleShape
-import androidx.compose.material.icons.Icons
-import androidx.compose.material.icons.filled.Close
 import androidx.compose.material3.Icon
 import androidx.compose.material3.IconButton
 import androidx.compose.material3.MaterialTheme
@@ -38,7 +36,7 @@ internal fun SelectedPhotos(photos: List<Uri>, onRemove: (Uri) -> Unit, modifier
                     )
                     IconButton(onClick = { onRemove(uri) }, modifier = Modifier.align(Alignment.TopEnd)) {
                         Box(Modifier.size(28.dp).background(Color.Black.copy(alpha = 0.65f), CircleShape), contentAlignment = Alignment.Center) {
-                            Icon(Icons.Filled.Close, "Remove photo ${index + 1}", Modifier.size(18.dp), tint = Color.White)
+                            Icon(PorchIcons.Close, "Remove photo ${index + 1}", Modifier.size(18.dp), tint = Color.White)
                         }
                     }
                 }

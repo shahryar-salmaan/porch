@@ -1,5 +1,6 @@
 package com.porch.app.ui.home
 
+import com.porch.app.ui.components.PorchIcons
 import androidx.compose.foundation.BorderStroke
 import androidx.compose.foundation.background
 import androidx.compose.foundation.border
@@ -25,9 +26,7 @@ import androidx.compose.foundation.rememberScrollState
 import androidx.compose.foundation.shape.CircleShape
 import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.material.icons.Icons
-import androidx.compose.material.icons.filled.Add
 import androidx.compose.material.icons.filled.CheckCircle
-import androidx.compose.material.icons.outlined.Edit
 import androidx.compose.material3.AlertDialog
 import androidx.compose.material3.Button
 import androidx.compose.material3.Icon
@@ -94,7 +93,7 @@ fun HighlightsRow(profile: MiniProfile, isMe: Boolean, onOpenProfile: (String) -
         horizontalArrangement = Arrangement.spacedBy(14.dp),
     ) {
         if (isMe) HighlightCircle("New", onClick = { making = true }) {
-            Icon(Icons.Filled.Add, null, tint = MaterialTheme.colorScheme.onSurfaceVariant)
+            Icon(PorchIcons.Plus, null, tint = MaterialTheme.colorScheme.onSurfaceVariant)
         }
         items.forEach { h ->
             HighlightCircle(h.title, bg = color(h.coverBg), onEdit = if (isMe) ({ editing = h }) else null, onClick = {
@@ -130,7 +129,7 @@ private fun HighlightCircle(title: String, bg: Color? = null, onEdit: (() -> Uni
         Spacer(Modifier.height(4.dp))
         Row(verticalAlignment = Alignment.CenterVertically) {
             Text(title, style = MaterialTheme.typography.labelSmall, maxLines = 1, overflow = TextOverflow.Ellipsis, modifier = Modifier.weight(1f, fill = false))
-            if (onEdit != null) Icon(Icons.Outlined.Edit, "Edit $title", Modifier.size(18.dp).clip(CircleShape).clickable(onClick = onEdit).padding(2.dp),
+            if (onEdit != null) Icon(PorchIcons.Edit, "Edit $title", Modifier.size(18.dp).clip(CircleShape).clickable(onClick = onEdit).padding(2.dp),
                 tint = MaterialTheme.colorScheme.onSurfaceVariant)
         }
     }

@@ -9,12 +9,6 @@ import android.graphics.Path
 import android.graphics.Rect
 import android.graphics.RectF
 import androidx.compose.foundation.clickable
-import androidx.compose.material.icons.filled.Close
-import androidx.compose.material.icons.filled.Star
-import androidx.compose.material.icons.outlined.AddPhotoAlternate
-import androidx.compose.material.icons.outlined.Schedule
-import androidx.compose.material.icons.outlined.Search
-import androidx.compose.material.icons.outlined.StarOutline
 import androidx.compose.ui.hapticfeedback.HapticFeedbackType
 import androidx.compose.ui.platform.LocalHapticFeedback
 import androidx.compose.ui.semantics.Role
@@ -35,13 +29,13 @@ import androidx.compose.foundation.lazy.grid.GridCells
 import androidx.compose.foundation.lazy.grid.LazyVerticalGrid
 import androidx.compose.foundation.lazy.grid.items
 import androidx.compose.foundation.shape.RoundedCornerShape
-import androidx.compose.material.icons.Icons
-import androidx.compose.material.icons.filled.Add
 import androidx.compose.material3.*
 import androidx.compose.runtime.*
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
+import androidx.compose.ui.focus.onFocusChanged
+import com.porch.app.ui.components.PorchIcons
 import androidx.compose.ui.layout.ContentScale
 import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.unit.dp
@@ -246,9 +240,8 @@ private val emojiStickers = listOf(
  * The sticker sheet: recent, favourites, your own, Porch's packs and big emoji, with search.
  * Tap sends; hold shows it bigger, with favourites and your own stickers.
  */
-@OptIn(ExperimentalMaterial3Api::class)
 @Composable
-fun StickerSheet(profileId: String, onDismiss: () -> Unit, onSend: (String) -> Unit, onEmoji: (String) -> Unit) {
+internal fun StickerPicker(profileId: String, modifier: Modifier, onSearching: (Boolean) -> Unit, onSend: (String) -> Unit, onEmoji: (String) -> Unit) {
     val context = LocalContext.current
     LaunchedEffect(profileId) {
         if (Stickers.mine.value == null) launch { attempt { Stickers.load(profileId) }.onFailure { Stickers.mine.value = emptyList() } }
@@ -271,10 +264,8 @@ fun StickerSheet(profileId: String, onDismiss: () -> Unit, onSend: (String) -> U
         }
     }
     var held by remember { mutableStateOf<String?>(null) }
-    ModalBottomSheet(onDismissRequest = onDismiss, sheetState = rememberModalBottomSheetState(skipPartiallyExpanded = true)) {
-        StickerBoard(recent, favourites, mine?.map { it.url }, busy, onSend, onEmoji, onHold = { held = it },
-            onMake = { pick.launch(PickVisualMediaRequest(ActivityResultContracts.PickVisualMedia.ImageOnly)) })
-    }
+    StickerBoard(recent, favourites, mine?.map { it.url }, busy, onSend, onEmoji, onHold = { held = it },
+        onMake = { pick.launch(PickVisualMediaRequest(ActivityResultContracts.PickVisualMedia.ImageOnly)) }, modifier = modifier, onSearching = onSearching)
     held?.let { StickerPreview(profileId, it, onDismiss = { held = null }, onSend = { s -> held = null; onSend(s) }) }
 }
 
@@ -284,16 +275,16 @@ fun StickerSheet(profileId: String, onDismiss: () -> Unit, onSend: (String) -> U
 internal fun StickerBoard(
     recent: List<String>, favourites: List<String>?, mine: List<String>?, making: Boolean,
     onSend: (String) -> Unit, onEmoji: (String) -> Unit, onHold: (String) -> Unit, onMake: () -> Unit,
+    modifier: Modifier = Modifier.height(500.dp), onSearching: (Boolean) -> Unit = {},
 ) {
     val firstPack = 3
     val emojiTab = firstPack + Stickers.packs.size
     var tab by remember { mutableIntStateOf(if (recent.isEmpty()) firstPack else 0) }
     var query by remember { mutableStateOf("") }
     val haptics = LocalHapticFeedback.current
-    Column(Modifier.fillMaxWidth().height(500.dp).padding(horizontal = Space.lg)) {
-        OutlinedTextField(query, { query = it.take(40) }, Modifier.fillMaxWidth(), singleLine = true, shape = RoundedCornerShape(50),
-            placeholder = { Text("Search: love, sorry, eid…") }, leadingIcon = { Icon(Icons.Outlined.Search, null) },
-            trailingIcon = if (query.isEmpty()) null else ({ IconButton(onClick = { query = "" }) { Icon(Icons.Filled.Close, "Clear") } }))
+    Column(modifier.fillMaxWidth().padding(horizontal = Space.lg)) {
+        com.porch.app.ui.components.SearchField(query, { query = it.take(40) }, "Search: love, sorry, eid…",
+            Modifier.fillMaxWidth().padding(top = Space.sm).onFocusChanged { onSearching(it.isFocused) })
         val searching = query.isNotBlank()
         Row(Modifier.fillMaxWidth().padding(vertical = Space.sm), horizontalArrangement = Arrangement.SpaceBetween) {
             @Composable fun tabButton(i: Int, label: String, content: @Composable (androidx.compose.ui.graphics.Color) -> Unit) {
@@ -305,9 +296,9 @@ internal fun StickerBoard(
                     content(if (on) MaterialTheme.colorScheme.primary else MaterialTheme.colorScheme.onSurfaceVariant)
                 }
             }
-            tabButton(0, "Recent") { Icon(Icons.Outlined.Schedule, null, tint = it) }
-            tabButton(1, "Favourites") { Icon(Icons.Outlined.StarOutline, null, tint = it) }
-            tabButton(2, "My stickers") { Icon(Icons.Outlined.AddPhotoAlternate, null, tint = it) }
+            tabButton(0, "Recent") { Icon(PorchIcons.Clock, null, tint = it) }
+            tabButton(1, "Favourites") { Icon(PorchIcons.Star, null, tint = it) }
+            tabButton(2, "My stickers") { Icon(PorchIcons.AddPhoto, null, tint = it) }
             Stickers.packs.forEachIndexed { i, (name, list) ->
                 tabButton(firstPack + i, name) { coil3.compose.AsyncImage(Stickers.assetUrl(list.first().name), null, Modifier.size(40.dp)) }
             }
@@ -339,7 +330,7 @@ internal fun StickerBoard(
                         .clickable(enabled = !making, onClick = onMake), horizontalAlignment = Alignment.CenterHorizontally, verticalArrangement = Arrangement.Center) {
                         if (making) CircularProgressIndicator(Modifier.size(24.dp), strokeWidth = 2.dp)
                         else {
-                            Icon(Icons.Filled.Add, null, tint = MaterialTheme.colorScheme.onSurfaceVariant)
+                            Icon(PorchIcons.Plus, null, tint = MaterialTheme.colorScheme.onSurfaceVariant)
                             Text("From a photo", style = MaterialTheme.typography.labelSmall, color = MaterialTheme.colorScheme.onSurfaceVariant)
                         }
                     }
@@ -350,7 +341,7 @@ internal fun StickerBoard(
                         onLongClick = { haptics.performHapticFeedback(HapticFeedbackType.LongPress); onHold(s) })) {
                         coil3.compose.AsyncImage(Stickers.picture(s), if (Stickers.isPorch(s)) s.replace('-', ' ') else "Sticker",
                             contentScale = ContentScale.Fit, modifier = Modifier.fillMaxSize().padding(3.dp))
-                        if (tab != 1 && favourites?.contains(s) == true) Icon(Icons.Filled.Star, "Favourite", tint = StarGold,
+                        if (tab != 1 && favourites?.contains(s) == true) Icon(PorchIcons.StarFull, "Favourite", tint = StarGold,
                             modifier = Modifier.align(Alignment.TopEnd).padding(3.dp).size(14.dp))
                     }
                 }
@@ -404,7 +395,7 @@ internal fun StickerPreviewCard(sticker: String, favourite: Boolean?, kept: Bool
             Spacer(Modifier.height(Space.md))
             if (onSend != null) Button(onClick = onSend, modifier = Modifier.fillMaxWidth()) { Text("Send") }
             TextButton(onClick = { onFavourite(favourite != true) }, enabled = favourite != null, modifier = Modifier.fillMaxWidth()) {
-                Icon(if (favourite == true) Icons.Filled.Star else Icons.Outlined.StarOutline, null, Modifier.size(20.dp), tint = StarGold)
+                Icon(if (favourite == true) PorchIcons.StarFull else PorchIcons.Star, null, Modifier.size(20.dp), tint = StarGold)
                 Spacer(Modifier.width(8.dp))
                 Text(if (favourite == true) "Remove from favourites" else "Add to favourites")
             }

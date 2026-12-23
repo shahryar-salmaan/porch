@@ -1,9 +1,9 @@
 package com.porch.app.ui.home
 
+import com.porch.app.ui.components.PorchIcons
+import kotlinx.coroutines.async
 import androidx.compose.foundation.horizontalScroll
-import androidx.compose.material.icons.filled.Add
 import androidx.compose.material3.Button
-import androidx.compose.material.icons.filled.ArrowUpward
 import androidx.compose.foundation.shape.CircleShape
 import androidx.compose.foundation.background
 import androidx.compose.foundation.shape.RoundedCornerShape
@@ -18,17 +18,11 @@ import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.graphics.graphicsLayer
 import androidx.compose.ui.graphics.vector.ImageVector
 import androidx.compose.ui.focus.focusRequester
-import androidx.compose.material.icons.outlined.Image
 import androidx.compose.material3.TopAppBarDefaults
 import androidx.compose.ui.input.nestedscroll.nestedScroll
 import androidx.compose.ui.unit.sp
 import androidx.compose.ui.text.withStyle
 import androidx.compose.foundation.layout.size
-import androidx.compose.material.icons.outlined.EmojiEmotions
-import androidx.compose.material.icons.outlined.PersonAdd
-import androidx.compose.material.icons.outlined.Place
-import androidx.compose.material.icons.outlined.Poll
-import androidx.compose.material.icons.outlined.Cake
 import androidx.compose.material3.AlertDialog
 import androidx.compose.material3.Checkbox
 import androidx.compose.material3.LocalContentColor
@@ -70,16 +64,6 @@ import androidx.compose.foundation.lazy.items
 import androidx.compose.foundation.lazy.rememberLazyListState
 import androidx.compose.foundation.rememberScrollState
 import androidx.compose.foundation.verticalScroll
-import androidx.compose.material.icons.Icons
-import androidx.compose.material.icons.automirrored.outlined.Reply
-import androidx.compose.material.icons.automirrored.filled.Send
-import androidx.compose.material.icons.filled.Close
-import androidx.compose.material.icons.outlined.AddPhotoAlternate
-import androidx.compose.material.icons.outlined.Article
-import androidx.compose.material.icons.outlined.ChatBubbleOutline
-import androidx.compose.material.icons.outlined.Edit
-import androidx.compose.material.icons.outlined.ErrorOutline
-import androidx.compose.material.icons.filled.Check
 import androidx.compose.foundation.layout.offset
 import androidx.compose.material3.Card
 import androidx.compose.material3.CardDefaults
@@ -146,7 +130,6 @@ import com.porch.app.ui.components.SmallLoading
 import com.porch.app.ui.components.readPhoto
 import com.porch.app.ui.components.timeAgo
 import com.porch.app.ui.theme.Space
-import androidx.compose.material.icons.outlined.PhotoCamera
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.launch
 import kotlinx.coroutines.withContext
@@ -249,6 +232,14 @@ class PostListModel(
             com.porch.app.data.OfflineStore.load(app, me, offlineKey, savedPosts)?.let { posts.addAll(it) }
         }
         refresh()
+        // your comments count at once under the post, in every list it is in
+        viewModelScope.launch {
+            AppState.commentChanges.collect { (id, by) ->
+                fun FeedPost.counted() = copy(commentCount = (commentCount + by).coerceAtLeast(0))
+                for (i in posts.indices) if (posts[i].id == id) posts[i] = posts[i].counted()
+                pinned?.let { if (it.id == id) pinned = it.counted() }
+            }
+        }
     }
 
     // Keep the ranking we checked so tapping the pill cannot fetch a different page.
@@ -380,7 +371,7 @@ fun PostList(
             when {
                 model.error != null && model.posts.isEmpty() -> item { ErrorState(model.error!!) { model.refresh() } }
                 !model.loadedOnce -> items(4) { com.porch.app.ui.components.PostSkeleton() }
-                model.posts.isEmpty() -> item { EmptyState(Icons.Outlined.Article, emptyTitle, emptyText) }
+                model.posts.isEmpty() -> item { EmptyState(PorchIcons.Article, emptyTitle, emptyText) }
             }
             val pin = model.pinned
             // Keep the chronological cursor independent from the pinned item.
@@ -483,7 +474,7 @@ fun FeedScreen(onOpenProfile: (String) -> Unit, onOpenPost: (Long) -> Unit, onCo
                 containerColor = MaterialTheme.colorScheme.onBackground,
                 contentColor = MaterialTheme.colorScheme.background,
                 shape = androidx.compose.foundation.shape.RoundedCornerShape(20.dp),
-                icon = { Icon(Icons.Outlined.Edit, null) },
+                icon = { Icon(PorchIcons.Edit, null) },
                 text = { Text("Post") },
                 expanded = atTop,
             )
@@ -524,7 +515,7 @@ fun FeedScreen(onOpenProfile: (String) -> Unit, onOpenPost: (Long) -> Unit, onCo
                                         modifier = Modifier.clickable(onClick = openMe))
                                     Text("What's new?", color = MaterialTheme.colorScheme.onSurfaceVariant, style = MaterialTheme.typography.bodyMedium)
                                 }
-                                Icon(Icons.Outlined.Image, "Add a photo", tint = MaterialTheme.colorScheme.onSurfaceVariant)
+                                Icon(PorchIcons.Photo, "Add a photo", tint = MaterialTheme.colorScheme.onSurfaceVariant)
                             }
                             HorizontalDivider(thickness = 0.5.dp, color = MaterialTheme.colorScheme.outlineVariant)
                         }
@@ -544,7 +535,7 @@ fun FeedScreen(onOpenProfile: (String) -> Unit, onOpenPost: (Long) -> Unit, onCo
                         shadowElevation = 6.dp,
                     ) {
                         Row(Modifier.padding(horizontal = 14.dp, vertical = 8.dp), verticalAlignment = Alignment.CenterVertically) {
-                            Icon(Icons.Filled.ArrowUpward, null, Modifier.size(16.dp))
+                            Icon(PorchIcons.Up, null, Modifier.size(16.dp))
                             Spacer(Modifier.width(6.dp))
                             Text("New posts", style = MaterialTheme.typography.labelLarge)
                         }
@@ -738,7 +729,7 @@ fun ComposeScreen(communityId: String?, onDone: () -> Unit, quoteOf: Long? = nul
         topBar = {
             PorchTopBar(
                 title = { com.porch.app.ui.components.BarTitle(when { quoteOf != null -> "Quote post"; communityId != null -> "Post in group"; else -> "New post" }) },
-                navigationIcon = { IconButton(onClick = onDone) { Icon(Icons.Filled.Close, "Close") } },
+                navigationIcon = { IconButton(onClick = onDone) { Icon(PorchIcons.Close, "Close") } },
                 actions = {
                     Button(
                         onClick = { post() }, enabled = canPost,
@@ -802,11 +793,11 @@ fun ComposeScreen(communityId: String?, onDone: () -> Unit, quoteOf: Long? = nul
                 },
             )
             androidx.compose.animation.AnimatedVisibility(showFeeling) {
-                ComposerExtra(Icons.Outlined.EmojiEmotions, ToolYellow, feeling, { feeling = it.take(60) }, "Feeling… happy, excited, tired",
+                ComposerExtra(PorchIcons.Smile, ToolYellow, feeling, { feeling = it.take(60) }, "Feeling… happy, excited, tired",
                     onClear = { feeling = ""; showFeeling = false })
             }
             androidx.compose.animation.AnimatedVisibility(showLocation) {
-                ComposerExtra(Icons.Outlined.Place, ToolRed, location, { location = it.take(80) }, "Where are you? Dhaka, a café, home…",
+                ComposerExtra(PorchIcons.Place, ToolRed, location, { location = it.take(80) }, "Where are you? Dhaka, a café, home…",
                     onClear = { location = ""; showLocation = false })
             }
             androidx.compose.animation.AnimatedVisibility(pollOn) {
@@ -819,7 +810,7 @@ fun ComposeScreen(communityId: String?, onDone: () -> Unit, quoteOf: Long? = nul
                                 shape = androidx.compose.foundation.shape.RoundedCornerShape(12.dp),
                             )
                             if (pollOpts.size > 2) IconButton(onClick = { pollOpts = pollOpts.filterIndexed { j, _ -> j != i } }) {
-                                Icon(Icons.Filled.Close, "Remove choice")
+                                Icon(PorchIcons.Close, "Remove choice")
                             }
                         }
                     }
@@ -862,13 +853,13 @@ fun ComposeScreen(communityId: String?, onDone: () -> Unit, quoteOf: Long? = nul
         // Tools sit just above the keyboard: photo, tag friends, feeling, place, and how much room is left.
         HorizontalDivider(color = MaterialTheme.colorScheme.outlineVariant.copy(alpha = 0.5f))
         Row(Modifier.fillMaxWidth().navigationBarsPadding().padding(horizontal = Space.sm, vertical = 4.dp), verticalAlignment = Alignment.CenterVertically) {
-            ComposerTool(Icons.Outlined.AddPhotoAlternate, "Add photos", ToolGreen, photos.isNotEmpty()) {
+            ComposerTool(PorchIcons.AddPhoto, "Add photos", ToolGreen, photos.isNotEmpty()) {
                 pick.launch(PickVisualMediaRequest(ActivityResultContracts.PickVisualMedia.ImageOnly))
             }
-            if (communityId == null && !me.active.isPage) ComposerTool(Icons.Outlined.PersonAdd, "Tag friends", ToolBlue, tagged.isNotEmpty()) { picking = "tags" }
-            ComposerTool(Icons.Outlined.EmojiEmotions, "Feeling", ToolYellow, showFeeling) { if (showFeeling) feeling = ""; showFeeling = !showFeeling }
-            ComposerTool(Icons.Outlined.Place, "Location", ToolRed, showLocation) { if (showLocation) location = ""; showLocation = !showLocation }
-            if (quoteOf == null) ComposerTool(androidx.compose.material.icons.Icons.Outlined.Poll, "Poll", ToolBlue, pollOn) { pollOn = !pollOn }
+            if (communityId == null && !me.active.isPage) ComposerTool(PorchIcons.AddPeople, "Tag friends", ToolBlue, tagged.isNotEmpty()) { picking = "tags" }
+            ComposerTool(PorchIcons.Smile, "Feeling", ToolYellow, showFeeling) { if (showFeeling) feeling = ""; showFeeling = !showFeeling }
+            ComposerTool(PorchIcons.Place, "Location", ToolRed, showLocation) { if (showLocation) location = ""; showLocation = !showLocation }
+            if (quoteOf == null) ComposerTool(PorchIcons.Poll, "Poll", ToolBlue, pollOn) { pollOn = !pollOn }
             Spacer(Modifier.weight(1f))
             CharRing(left, POST_MAX)
         }
@@ -953,7 +944,7 @@ private fun ComposerExtra(icon: ImageVector, tint: Color, value: String, onChang
                 inner()
             },
         )
-        IconButton(onClick = onClear) { Icon(Icons.Filled.Close, "Remove", Modifier.size(18.dp)) }
+        IconButton(onClick = onClear) { Icon(PorchIcons.Close, "Remove", Modifier.size(18.dp)) }
     }
 }
 
@@ -1005,14 +996,14 @@ fun PostScreen(postId: Long, onBack: () -> Unit, onOpenProfile: (String) -> Unit
  * comments first, and the comment box sits right above the keyboard. Dragging down or Back closes it.
  */
 @Composable
-fun CommentsSheet(postId: Long, onDismiss: () -> Unit, onOpenProfile: (String) -> Unit) {
+fun CommentsSheet(post: FeedPost, onDismiss: () -> Unit, onOpenProfile: (String) -> Unit) {
     androidx.compose.material3.ModalBottomSheet(
         onDismissRequest = onDismiss,
         sheetState = androidx.compose.material3.rememberModalBottomSheetState(skipPartiallyExpanded = true),
         contentWindowInsets = { androidx.compose.foundation.layout.WindowInsets(0, 0, 0, 0) },
         dragHandle = null,
     ) {
-        PostDiscussion(postId, sheet = true, onBack = onDismiss, onOpenProfile = { onDismiss(); onOpenProfile(it) })
+        PostDiscussion(post.id, sheet = true, known = post, onBack = onDismiss, onOpenProfile = { onDismiss(); onOpenProfile(it) })
     }
 }
 
@@ -1033,7 +1024,7 @@ private fun DiscussionFrame(sheet: Boolean, count: Int?, onBack: () -> Unit, con
         Row(Modifier.fillMaxWidth().padding(start = Space.lg, end = Space.xs), verticalAlignment = Alignment.CenterVertically) {
             Text(if (count == null || count == 0) "Comments" else "Comments · $count", style = MaterialTheme.typography.titleMedium,
                 fontWeight = FontWeight.Bold, modifier = Modifier.weight(1f))
-            IconButton(onClick = onBack) { Icon(Icons.Filled.Close, "Close comments") }
+            IconButton(onClick = onBack) { Icon(PorchIcons.Close, "Close comments") }
         }
         HorizontalDivider(color = MaterialTheme.colorScheme.outlineVariant, thickness = 0.5.dp)
         Box(Modifier.weight(1f).navigationBarsPadding()) { content(PaddingValues(0.dp)) }
@@ -1041,13 +1032,13 @@ private fun DiscussionFrame(sheet: Boolean, count: Int?, onBack: () -> Unit, con
 }
 
 @Composable
-private fun PostDiscussion(postId: Long, sheet: Boolean, onBack: () -> Unit, onOpenProfile: (String) -> Unit) {
+private fun PostDiscussion(postId: Long, sheet: Boolean, onBack: () -> Unit, onOpenProfile: (String) -> Unit, known: FeedPost? = null) {
     val me = AppState.me ?: return
     val focus = remember { androidx.compose.ui.focus.FocusRequester() }
     val list = rememberLazyListState()
     // Opened with the comment button: the keyboard is ready to write.
     val wantFocus = remember { !sheet && CommentFocus.postId == postId }.also { if (!sheet) CommentFocus.postId = null }
-    var post by remember { mutableStateOf<FeedPost?>(null) }
+    var post by remember { mutableStateOf(known) }   // in the sheet the post is already here: the comment box shows at once
     var gone by remember { mutableStateOf(false) }
     var pinnedComment by remember(postId) { mutableStateOf<Long?>(null) }
     // who can comment (086): the box is replaced by a note when you can't
@@ -1061,8 +1052,11 @@ private fun PostDiscussion(postId: Long, sheet: Boolean, onBack: () -> Unit, onO
     var deleting by remember { mutableStateOf<Comment?>(null) }
     var reporting by remember { mutableStateOf<Comment?>(null) }
     var editing by remember { mutableStateOf<Comment?>(null) }
+    var ownerEditing by remember { mutableStateOf<Comment?>(null) }
     // Comments you just wrote: shown at once, greyed while saving, with "Retry" if it failed.
     var mine by remember { mutableStateOf<List<Comment>>(emptyList()) }
+    // saved comments you just wrote -> the id they had while saving, so they keep their place on screen
+    var savedAs by remember { mutableStateOf<Map<Long, Long>>(emptyMap()) }
     // The comment you're answering: yours goes under it.
     var replyingTo by remember { mutableStateOf<Comment?>(null) }
     // Threads with every reply showing (others show the first two).
@@ -1078,7 +1072,13 @@ private fun PostDiscussion(postId: Long, sheet: Boolean, onBack: () -> Unit, onO
     val version by AppState.version.collectAsState()
 
     suspend fun load() {
-        attempt { Repo.post(postId) to Repo.comments(postId) }
+        attempt {
+            kotlinx.coroutines.coroutineScope {
+                val p = async { Repo.post(postId) }
+                val c = async { Repo.comments(postId) }
+                p.await() to c.await()
+            }
+        }
             .onSuccess { (p, c) -> post = p; gone = p == null; comments = c; error = null }
             .onFailure { error = Errors.message(it) }
         comments?.let { list ->
@@ -1115,9 +1115,29 @@ private fun PostDiscussion(postId: Long, sheet: Boolean, onBack: () -> Unit, onO
     fun save(c: Comment) {
         mine = mine.map { if (it.id == c.id) it.copy(pending = true, failed = false) else it }
         scope.launch {
-            attempt { Repo.addComment(postId, me.id, c.body, c.replyTo) }
-                .onSuccess { load(); mine = mine.filter { it.id != c.id } }
+            // closing the comments must not stop it halfway
+            attempt {
+                kotlinx.coroutines.withContext(kotlinx.coroutines.NonCancellable) {
+                    Repo.addComment(postId, me.id, c.body, c.replyTo).also { AppState.commentChanges.tryEmit(postId to 1) }
+                }
+            }
+                .onSuccess { id ->
+                    // "Posting…" turns into the saved comment in one step: never both at once
+                    if (id != null) {
+                        savedAs = savedAs + (id to c.id)
+                        comments = comments.orEmpty().filter { it.id != id } + c.copy(id = id, pending = false)
+                        mine = mine.filter { it.id != c.id }
+                        load()
+                    } else { load(); mine = mine.filter { it.id != c.id } }
+                }
                 .onFailure { mine = mine.map { x -> if (x.id == c.id) x.copy(pending = false, failed = true) else x } }
+        }
+    }
+
+    ownerEditing?.let { c ->
+        com.porch.app.ui.components.OwnerTextEdit("comment", c.body, 500, onDismiss = { ownerEditing = null }) { body, reason ->
+            Repo.ownerEditComment(c.id, body, reason)
+            comments = comments?.map { if (it.id == c.id) it.copy(body = body, editedAt = java.time.Instant.now().toString()) else it }
         }
     }
 
@@ -1151,10 +1171,10 @@ private fun PostDiscussion(postId: Long, sheet: Boolean, onBack: () -> Unit, onO
     }
 
     DiscussionFrame(sheet, comments?.let { it.size + mine.size }, onBack) { pad ->
-        Column(Modifier.padding(pad).fillMaxSize().imePadding()) {
+        Column(Modifier.padding(pad).consumeWindowInsets(pad).fillMaxSize().imePadding()) {
             when {
                 error != null && post == null -> ErrorState(error!!) { scope.launch { load() } }
-                gone -> EmptyState(Icons.Outlined.Article, "This post isn't available", "It may have been deleted, or you can't see it.")
+                gone -> EmptyState(PorchIcons.Article, "This post isn't available", "It may have been deleted, or you can't see it.")
                 post == null -> Column(Modifier.weight(1f)) { com.porch.app.ui.components.PostSkeleton() }
                 else -> {
                     LaunchedEffect(Unit) { if (wantFocus) runCatching { focus.requestFocus() } }
@@ -1182,8 +1202,10 @@ private fun PostDiscussion(postId: Long, sheet: Boolean, onBack: () -> Unit, onO
                                 }
                             }
                         }
-                        if (comments.isNullOrEmpty() && mine.isEmpty()) item {
-                            EmptyState(Icons.Outlined.ChatBubbleOutline, "No comments yet", "Start the conversation.")
+                        if (comments == null && error != null) item { ErrorState(error!!) { scope.launch { load() } } }
+                        else if (comments == null && mine.isEmpty()) item { com.porch.app.ui.components.PostSkeleton() }
+                        else if (comments.isNullOrEmpty() && mine.isEmpty()) item {
+                            EmptyState(PorchIcons.Message, "No comments yet", "Start the conversation.")
                         }
                         // Threads: each comment, then the replies under it (like Facebook).
                         val all = comments.orEmpty() + mine
@@ -1206,7 +1228,7 @@ private fun PostDiscussion(postId: Long, sheet: Boolean, onBack: () -> Unit, onO
                                 else addAll(replies)
                             }
                         }
-                        items(rows, key = { r -> if (r is Comment) r.id else "more-${(r as Pair<*, *>).first}" }) { r ->
+                        items(rows, key = { r -> if (r is Comment) savedAs[r.id] ?: r.id else "more-${(r as Pair<*, *>).first}" }) { r ->
                             if (r is Pair<*, *>) {
                                 val threadId = r.first as Long
                                 Text("View ${r.second} more ${if (r.second == 1) "reply" else "replies"}",
@@ -1234,14 +1256,14 @@ private fun PostDiscussion(postId: Long, sheet: Boolean, onBack: () -> Unit, onO
                                 meId = me.id,
                                 onReact = { e -> react(c, e) },
                                 canDelete = c.id > 0 && (c.authorId == me.id || post?.authorId == me.id || me.can("content.remove")),
-                                canEdit = c.id > 0 && c.authorId == me.id,
+                                canEdit = c.id > 0 && (c.authorId == me.id || me.staffRole == "owner"),
                                 canReport = c.authorId != me.id,
                                 onOpenProfile = onOpenProfile,
                                 onReply = { u ->
                                     editing = null; replyingTo = c
                                     text = TextFieldValue("@$u ", TextRange(u.length + 2)); runCatching { focus.requestFocus() }
                                 },
-                                onEdit = { editing = c; text = TextFieldValue(c.body, TextRange(c.body.length)); runCatching { focus.requestFocus() } },
+                                onEdit = { if (c.authorId != me.id) ownerEditing = c else { editing = c; text = TextFieldValue(c.body, TextRange(c.body.length)); runCatching { focus.requestFocus() } } },
                                 onDelete = { deleting = c },
                                 onReport = { reporting = c },
                                 onRetry = { save(c) },
@@ -1254,7 +1276,7 @@ private fun PostDiscussion(postId: Long, sheet: Boolean, onBack: () -> Unit, onO
                     HorizontalDivider(color = MaterialTheme.colorScheme.outlineVariant, thickness = 0.5.dp)
                     androidx.compose.animation.AnimatedVisibility(replyingTo != null && editing == null) {
                         Row(Modifier.fillMaxWidth().padding(start = Space.lg, end = Space.sm, top = Space.xs), verticalAlignment = Alignment.CenterVertically) {
-                            Icon(androidx.compose.material.icons.Icons.AutoMirrored.Outlined.Reply, null, Modifier.size(16.dp), tint = MaterialTheme.colorScheme.onSurfaceVariant)
+                            Icon(PorchIcons.Reply, null, Modifier.size(16.dp), tint = MaterialTheme.colorScheme.onSurfaceVariant)
                             Text("  Replying to ${replyingTo?.author?.displayName ?: "a comment"}", style = MaterialTheme.typography.labelMedium,
                                 color = MaterialTheme.colorScheme.onSurfaceVariant, modifier = Modifier.weight(1f), maxLines = 1)
                             TextButton(onClick = { replyingTo = null; text = TextFieldValue("") }) { Text("Cancel") }
@@ -1262,7 +1284,7 @@ private fun PostDiscussion(postId: Long, sheet: Boolean, onBack: () -> Unit, onO
                     }
                     androidx.compose.animation.AnimatedVisibility(editing != null) {
                         Row(Modifier.fillMaxWidth().padding(start = Space.lg, end = Space.sm, top = Space.xs), verticalAlignment = Alignment.CenterVertically) {
-                            Icon(Icons.Outlined.Edit, null, Modifier.size(16.dp), tint = MaterialTheme.colorScheme.onSurfaceVariant)
+                            Icon(PorchIcons.Edit, null, Modifier.size(16.dp), tint = MaterialTheme.colorScheme.onSurfaceVariant)
                             Text("  Editing your comment", style = MaterialTheme.typography.labelMedium, color = MaterialTheme.colorScheme.onSurfaceVariant,
                                 modifier = Modifier.weight(1f))
                             TextButton(onClick = { editing = null; text = TextFieldValue("") }) { Text("Cancel") }
@@ -1272,7 +1294,7 @@ private fun PostDiscussion(postId: Long, sheet: Boolean, onBack: () -> Unit, onO
                     if (whoComments != "everyone" && (isAuthor || mayComment)) {
                         // tell the author (and allowed friends) that comments are limited
                         Row(Modifier.fillMaxWidth().padding(start = Space.lg, end = Space.sm, top = Space.xs), verticalAlignment = Alignment.CenterVertically) {
-                            Icon(Icons.Outlined.ChatBubbleOutline, null, Modifier.size(16.dp), tint = MaterialTheme.colorScheme.onSurfaceVariant)
+                            Icon(PorchIcons.Message, null, Modifier.size(16.dp), tint = MaterialTheme.colorScheme.onSurfaceVariant)
                             Text(if (whoComments == "off") "  Comments are off. Only you can comment." else "  Only friends can comment.",
                                 style = MaterialTheme.typography.labelMedium, color = MaterialTheme.colorScheme.onSurfaceVariant, modifier = Modifier.weight(1f))
                             if (isAuthor) TextButton(onClick = { commentSetting = true }) { Text("Change") }
@@ -1301,7 +1323,7 @@ private fun PostDiscussion(postId: Long, sheet: Boolean, onBack: () -> Unit, onO
                         )
                         Spacer(Modifier.width(Space.xs))
                         IconButton(enabled = text.text.isNotBlank(), onClick = { submit() }) {
-                            Icon(if (editing != null) Icons.Filled.Check else Icons.AutoMirrored.Filled.Send,
+                            Icon(if (editing != null) PorchIcons.Check else PorchIcons.Send,
                                 if (editing != null) "Save comment" else "Send comment",
                                 tint = if (text.text.isNotBlank()) MaterialTheme.colorScheme.primary else MaterialTheme.colorScheme.outline)
                         }
@@ -1321,6 +1343,8 @@ private fun PostDiscussion(postId: Long, sheet: Boolean, onBack: () -> Unit, onO
             deleting = null
             scope.launch {
                 attempt { if (asStaff) Repo.modRemoveComment(c.id, reason.trim()) else Repo.deleteComment(c.id) }
+                    // its replies go with it
+                    .onSuccess { AppState.commentChanges.tryEmit(postId to -(1 + before.orEmpty().count { it.replyTo == c.id })) }
                     .onFailure { comments = before; AppState.toast(Errors.message(it)) }
             }
         }
@@ -1412,7 +1436,7 @@ private fun CommentRow(
             ) else RichText(c.body, onMention = onOpenProfile, style = MaterialTheme.typography.bodyMedium)
             val action = MaterialTheme.typography.labelMedium.copy(fontWeight = FontWeight.SemiBold)
             if (c.failed) Row(Modifier.padding(top = 4.dp), horizontalArrangement = Arrangement.spacedBy(4.dp), verticalAlignment = Alignment.CenterVertically) {
-                Icon(Icons.Outlined.ErrorOutline, null, Modifier.size(15.dp), tint = MaterialTheme.colorScheme.error)
+                Icon(PorchIcons.Alert, null, Modifier.size(15.dp), tint = MaterialTheme.colorScheme.error)
                 Text("Couldn't post", style = action, color = MaterialTheme.colorScheme.error, modifier = Modifier.weight(1f))
                 Text("Retry", style = action, color = MaterialTheme.colorScheme.primary, modifier = Modifier.clickable(onClick = onRetry).padding(horizontal = 6.dp, vertical = 12.dp))
                 Text("Remove", style = action, color = grey, modifier = Modifier.clickable(onClick = onDiscard).padding(horizontal = 6.dp, vertical = 12.dp))
@@ -1435,7 +1459,7 @@ private fun CommentRow(
                         verticalAlignment = Alignment.CenterVertically,
                     ) {
                         if (mineR == null) {
-                            Icon(Icons.Outlined.EmojiEmotions, null, Modifier.size(15.dp), tint = grey)
+                            Icon(PorchIcons.Smile, null, Modifier.size(15.dp), tint = grey)
                             Spacer(Modifier.width(4.dp))
                             Text("React", style = action, color = grey)
                         } else {
@@ -1459,7 +1483,7 @@ private fun CommentRow(
                                     .background(MaterialTheme.colorScheme.surfaceContainerHighest)
                                     .clickable { picking = false; allEmojis = true },
                                 contentAlignment = Alignment.Center,
-                            ) { Icon(androidx.compose.material.icons.Icons.Filled.Add, "More emojis", tint = MaterialTheme.colorScheme.onSurfaceVariant) }
+                            ) { Icon(PorchIcons.Plus, "More emojis", tint = MaterialTheme.colorScheme.onSurfaceVariant) }
                         }
                     }
                     if (allEmojis) com.porch.app.ui.components.EmojiPickerSheet(
@@ -1543,7 +1567,7 @@ private fun AnnouncementBanner() {
                 }
             }
             androidx.compose.material3.IconButton(onClick = { prefs.edit().putString("hidden", ann.updatedAt).apply(); hidden = ann.updatedAt }) {
-                Icon(androidx.compose.material.icons.Icons.Filled.Close, "Close", Modifier.size(18.dp))
+                Icon(PorchIcons.Close, "Close", Modifier.size(18.dp))
             }
         }
     }
@@ -1575,11 +1599,11 @@ private fun BirthdaysCard(onOpenProfile: (String) -> Unit) {
     ) {
         Column(Modifier.padding(start = Space.lg, end = Space.xs, top = Space.xs, bottom = Space.md)) {
             Row(verticalAlignment = Alignment.CenterVertically) {
-                Icon(Icons.Outlined.Cake, null, Modifier.size(20.dp), tint = MaterialTheme.colorScheme.primary)
+                Icon(PorchIcons.Cake, null, Modifier.size(20.dp), tint = MaterialTheme.colorScheme.primary)
                 Spacer(Modifier.width(Space.sm))
                 Text("Birthdays", style = MaterialTheme.typography.titleSmall.copy(fontWeight = FontWeight.SemiBold), modifier = Modifier.weight(1f))
                 IconButton(onClick = { prefs.edit().putString(me.id, today).apply(); hidden = true }) {
-                    Icon(Icons.Filled.Close, "Hide for today")
+                    Icon(PorchIcons.Close, "Hide for today")
                 }
             }
             todays.forEach { b ->
@@ -1653,7 +1677,7 @@ private fun AddPhotoCard() {
                     Modifier.align(Alignment.BottomEnd).size(22.dp).clip(CircleShape)
                         .background(MaterialTheme.colorScheme.primary),
                     contentAlignment = Alignment.Center,
-                ) { Icon(androidx.compose.material.icons.Icons.Outlined.PhotoCamera, null, Modifier.size(13.dp), tint = MaterialTheme.colorScheme.onPrimary) }
+                ) { Icon(PorchIcons.Camera, null, Modifier.size(13.dp), tint = MaterialTheme.colorScheme.onPrimary) }
             }
             Spacer(Modifier.width(Space.md))
             Column(Modifier.weight(1f)) {

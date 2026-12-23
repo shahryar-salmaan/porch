@@ -1,5 +1,6 @@
 package com.porch.app.ui.profile
 
+import com.porch.app.ui.components.PorchIcons
 import com.porch.app.ui.components.BadgeMark
 import com.porch.app.ui.components.badgeIcon
 import androidx.compose.foundation.layout.navigationBarsPadding
@@ -11,27 +12,8 @@ import androidx.compose.ui.unit.sp
 import androidx.compose.ui.text.font.FontWeight
 import com.porch.app.ui.components.avatarColor
 import com.porch.app.ui.components.ProfileButton
-import androidx.compose.material.icons.outlined.StarOutline
-import androidx.compose.material.icons.outlined.Shield
-import androidx.compose.material.icons.outlined.RocketLaunch
-import androidx.compose.material.icons.outlined.LocalFireDepartment
-import androidx.compose.material.icons.outlined.AutoAwesome
-import androidx.compose.material.icons.outlined.Code
-import androidx.compose.material.icons.outlined.PhotoCamera
-import androidx.compose.material.icons.outlined.FavoriteBorder
-import androidx.compose.material.icons.outlined.Bolt
-import androidx.compose.material.icons.outlined.EmojiEvents
-import androidx.compose.material.icons.outlined.MilitaryTech
-import androidx.compose.material.icons.outlined.SmartToy
-import androidx.compose.material.icons.outlined.Spa
-import androidx.compose.material.icons.outlined.WorkspacePremium
-import androidx.compose.material.icons.outlined.Check
-import androidx.compose.material.icons.outlined.PersonAdd
-import androidx.compose.material.icons.outlined.CalendarMonth
 import android.content.Intent
 import androidx.compose.foundation.layout.heightIn
-import androidx.compose.material.icons.outlined.Flag
-import androidx.compose.material.icons.outlined.Share
 import com.porch.app.ui.components.PorchTopBar
 import com.porch.app.BuildConfig
 import com.porch.app.data.MutualRow
@@ -54,6 +36,7 @@ import androidx.compose.foundation.layout.Spacer
 import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.height
+import androidx.compose.foundation.layout.consumeWindowInsets
 import androidx.compose.foundation.layout.imePadding
 import androidx.compose.foundation.layout.offset
 import androidx.compose.foundation.layout.padding
@@ -65,27 +48,11 @@ import androidx.compose.foundation.rememberScrollState
 import androidx.compose.foundation.shape.CircleShape
 import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.foundation.verticalScroll
-import androidx.compose.material.icons.Icons
 import androidx.compose.material3.HorizontalDivider
-import androidx.compose.material.icons.outlined.Add
-import androidx.compose.material.icons.outlined.Edit
-import androidx.compose.material.icons.outlined.Lock
-import androidx.compose.material.icons.outlined.Public
 import androidx.compose.foundation.selection.selectable
 import androidx.compose.ui.unit.sp
 import com.porch.app.ui.components.compactCount
 import com.porch.app.ui.components.shimmer
-import androidx.compose.material.icons.filled.MoreVert
-import androidx.compose.material.icons.outlined.CameraAlt
-import androidx.compose.material.icons.outlined.Groups
-import androidx.compose.material.icons.outlined.MusicNote
-import androidx.compose.material.icons.outlined.Notifications
-import androidx.compose.material.icons.outlined.PersonOff
-import androidx.compose.material.icons.outlined.AdminPanelSettings
-import androidx.compose.material.icons.outlined.Settings
-import androidx.compose.material.icons.outlined.SportsEsports
-import androidx.compose.material.icons.outlined.SwapHoriz
-import androidx.compose.material.icons.outlined.Verified
 import androidx.compose.material3.AlertDialog
 import androidx.compose.material3.AssistChip
 import androidx.compose.material3.Badge
@@ -210,7 +177,7 @@ internal fun ProfileHeader(
                     maxLines = 2, overflow = TextOverflow.Ellipsis, modifier = Modifier.weight(1f, fill = false))
                 Spacer(Modifier.width(Space.xs))
                 NameBadges(p.verified, p.isBot, 20.dp)
-                if (p.isPrivate) Icon(Icons.Outlined.Lock, "Private profile", Modifier.padding(start = 4.dp).size(16.dp), tint = MaterialTheme.colorScheme.onSurfaceVariant)
+                if (p.isPrivate) Icon(PorchIcons.Lock, "Private profile", Modifier.padding(start = 4.dp).size(16.dp), tint = MaterialTheme.colorScheme.onSurfaceVariant)
             }
             val kind = p.verified?.let { verifiedLabel(it) }.orEmpty()
             Text(
@@ -226,7 +193,7 @@ internal fun ProfileHeader(
             if (activity != null) {
                 AssistChip(
                     onClick = {},
-                    leadingIcon = { Icon(if (activity.kind == "music") Icons.Outlined.MusicNote else Icons.Outlined.SportsEsports, null) },
+                    leadingIcon = { Icon(if (activity.kind == "music") PorchIcons.Music else PorchIcons.Game, null) },
                     label = {
                         Text(
                             when (activity.kind) {
@@ -254,7 +221,7 @@ internal fun ProfileHeader(
             ProfileBadges(p.id)
             p.createdAt?.let { dateText(it).ifBlank { it.take(10) } }?.takeIf { it.isNotBlank() }?.let {
                 Row(verticalAlignment = Alignment.CenterVertically, modifier = Modifier.padding(bottom = Space.md)) {
-                    Icon(Icons.Outlined.CalendarMonth, null, Modifier.size(15.dp), tint = MaterialTheme.colorScheme.onSurfaceVariant)
+                    Icon(PorchIcons.Calendar, null, Modifier.size(15.dp), tint = MaterialTheme.colorScheme.onSurfaceVariant)
                     Spacer(Modifier.width(6.dp))
                     Text("Joined $it", style = MaterialTheme.typography.bodySmall, color = MaterialTheme.colorScheme.onSurfaceVariant)
                 }
@@ -314,13 +281,13 @@ private fun ProfileBadges(profileId: String) {
                 if (badges.isEmpty()) {
                     Row(Modifier.heightIn(min = 40.dp).padding(horizontal = 12.dp),
                         verticalAlignment = Alignment.CenterVertically) {
-                        Icon(Icons.Outlined.Edit, null, Modifier.size(16.dp))
+                        Icon(PorchIcons.Edit, null, Modifier.size(16.dp))
                         Spacer(Modifier.width(6.dp))
                         Text("Manage badges", style = MaterialTheme.typography.labelLarge)
                     }
                 } else {
                     Box(Modifier.size(40.dp), contentAlignment = Alignment.Center) {
-                        Icon(Icons.Outlined.Edit, "Manage badges", Modifier.size(18.dp),
+                        Icon(PorchIcons.Edit, "Manage badges", Modifier.size(18.dp),
                             tint = MaterialTheme.colorScheme.onSurfaceVariant)
                     }
                 }
@@ -462,14 +429,14 @@ fun ProfileScreen(
             navigationIcon = { BackButton(onBack) },
             actions = {
                 if (p != null) Box {
-                    IconButton(onClick = { menu = true }) { Icon(Icons.Filled.MoreVert, "More") }
+                    IconButton(onClick = { menu = true }) { Icon(PorchIcons.More, "More") }
                     DropdownMenu(menu, { menu = false }) {
-                        DropdownMenuItem(text = { Text("Share profile link") }, leadingIcon = { Icon(Icons.Outlined.Share, null) },
+                        DropdownMenuItem(text = { Text("Share profile link") }, leadingIcon = { Icon(PorchIcons.Share, null) },
                             onClick = { menu = false; shareProfile(context, p) })
                         if (listOf("verification.review", "badges.manage", "users.ban", "users.suspend").any { me.can(it) }) DropdownMenuItem(
-                            text = { Text("Staff tools") }, leadingIcon = { Icon(Icons.Outlined.Verified, null) },
+                            text = { Text("Staff tools") }, leadingIcon = { Icon(PorchIcons.Verified, null) },
                             onClick = { menu = false; staffTools = true })
-                        if (!isMe) DropdownMenuItem(text = { Text("Report profile") }, leadingIcon = { Icon(Icons.Outlined.Flag, null) },
+                        if (!isMe) DropdownMenuItem(text = { Text("Report profile") }, leadingIcon = { Icon(PorchIcons.Flag, null) },
                             onClick = { menu = false; reporting = true })
                         if (!isMe && friend == "friends") DropdownMenuItem(text = { Text("Unfollow") }, onClick = { menu = false; confirmUnfriend = true })
                         if (!isMe && actionsReadyFor == p.id) DropdownMenuItem(text = { Text(if (blocked) "Unblock" else "Block") }, onClick = {
@@ -484,7 +451,7 @@ fun ProfileScreen(
         Box(Modifier.padding(pad).fillMaxSize()) {
             when {
                 error != null && p == null -> ErrorState(error!!) { scope.launch { load() } }
-                missing -> EmptyState(Icons.Outlined.PersonOff, "Profile not found", "This profile doesn't exist or isn't available.")
+                missing -> EmptyState(PorchIcons.RemovePerson, "Profile not found", "This profile doesn't exist or isn't available.")
                 p == null -> ProfileLoadingHeader()
                 else -> {
                     val model = viewModel(key = "profile-${p.id}") { PostListModel(profileId = p.id) { before -> Repo.profilePostsWithReposts(p.id, before) } }
@@ -536,7 +503,7 @@ fun ProfileScreen(
                                     }
                                 }
                                 if (isMe && p.id == me.id && p.verified == null) {
-                                    ProfileButton("Get verified", { onOpenSettings("verification") }, Modifier.fillMaxWidth().padding(bottom = Space.md), icon = Icons.Outlined.Verified)
+                                    ProfileButton("Get verified", { onOpenSettings("verification") }, Modifier.fillMaxWidth().padding(bottom = Space.md), icon = PorchIcons.Verified)
                                 }
                                 if (canSee && !blocked && !p.isPage) AboutCard(p.id, onOpenProfile)
                                 if (canSee && !blocked) com.porch.app.ui.home.HighlightsRow(
@@ -611,11 +578,11 @@ fun MeScreen(
     Scaffold(topBar = {
         PorchTopBar(title = { com.porch.app.ui.components.BarTitle(p.username.ifBlank { "Profile" }) }, big = true, actions = {
             IconButton(onClick = onOpenNotifications) {
-                Box { Icon(Icons.Outlined.Notifications, "Notifications"); if (unread > 0) com.porch.app.ui.components.CountBadge(unread, Modifier.align(Alignment.TopEnd).offset(x = 8.dp, y = (-6).dp)) }
+                Box { Icon(PorchIcons.Bell, "Notifications"); if (unread > 0) com.porch.app.ui.components.CountBadge(unread, Modifier.align(Alignment.TopEnd).offset(x = 8.dp, y = (-6).dp)) }
             }
-            IconButton(onClick = { switching = true }) { Icon(Icons.Outlined.SwapHoriz, "Switch profile or sign out") }
-            if (me.staffRole != null) IconButton(onClick = { onOpenSettings("staff") }) { Icon(Icons.Outlined.AdminPanelSettings, "Admin") }
-            IconButton(onClick = { onOpenSettings(null) }) { Icon(Icons.Outlined.Settings, "Settings") }
+            IconButton(onClick = { switching = true }) { Icon(PorchIcons.Swap, "Switch profile or sign out") }
+            if (me.staffRole != null) IconButton(onClick = { onOpenSettings("staff") }) { Icon(PorchIcons.Admin, "Admin") }
+            IconButton(onClick = { onOpenSettings(null) }) { Icon(PorchIcons.Settings, "Settings") }
         })
     }) { pad ->
         Box(Modifier.padding(pad)) {
@@ -634,8 +601,8 @@ fun MeScreen(
                         ProfileButton("Share profile", { shareProfile(context, p) }, Modifier.weight(1f))
                     }
                     Row(Modifier.fillMaxWidth().padding(bottom = Space.md), horizontalArrangement = Arrangement.spacedBy(Space.sm)) {
-                        ProfileButton("Groups", onOpenGroups, Modifier.weight(1f), icon = Icons.Outlined.Groups)
-                        if (p.verified == null) ProfileButton("Get verified", { onOpenSettings("verification") }, Modifier.weight(1f), icon = Icons.Outlined.Verified)
+                        ProfileButton("Groups", onOpenGroups, Modifier.weight(1f), icon = PorchIcons.People)
+                        if (p.verified == null) ProfileButton("Get verified", { onOpenSettings("verification") }, Modifier.weight(1f), icon = PorchIcons.Verified)
                     }
                     // your About details, as others see them (fill them in from Edit profile)
                     if (!p.isPage) AboutCard(p.id, onOpenProfile)
@@ -775,7 +742,7 @@ fun EditProfileScreen(onBack: () -> Unit) {
                 }
             })
     }) { pad ->
-        Column(Modifier.padding(pad).imePadding().verticalScroll(rememberScrollState())) {
+        Column(Modifier.padding(pad).consumeWindowInsets(pad).imePadding().verticalScroll(rememberScrollState())) {
             val tint = avatarColor(name.ifBlank { p.displayName })
             Box(Modifier.fillMaxWidth().height(190.dp)) {
                 Box(
@@ -791,7 +758,7 @@ fun EditProfileScreen(onBack: () -> Unit) {
                             .padding(horizontal = 12.dp, vertical = 6.dp),
                         verticalAlignment = Alignment.CenterVertically,
                     ) {
-                        Icon(Icons.Outlined.CameraAlt, null, Modifier.size(16.dp), tint = androidx.compose.ui.graphics.Color.White)
+                        Icon(PorchIcons.Camera, null, Modifier.size(16.dp), tint = androidx.compose.ui.graphics.Color.White)
                         Spacer(Modifier.width(6.dp))
                         Text(if (c != null) "Change cover" else "Add cover", color = androidx.compose.ui.graphics.Color.White,
                             style = MaterialTheme.typography.labelMedium)
@@ -806,7 +773,7 @@ fun EditProfileScreen(onBack: () -> Unit) {
                         Modifier.align(Alignment.BottomEnd).size(30.dp).background(MaterialTheme.colorScheme.onSurface, CircleShape)
                             .border(3.dp, MaterialTheme.colorScheme.background, CircleShape),
                         contentAlignment = Alignment.Center,
-                    ) { Icon(Icons.Outlined.CameraAlt, null, Modifier.size(15.dp), tint = MaterialTheme.colorScheme.surface) }
+                    ) { Icon(PorchIcons.Camera, null, Modifier.size(15.dp), tint = MaterialTheme.colorScheme.surface) }
                 }
             }
             if (!p.isPage && about.loaded) {
@@ -876,7 +843,7 @@ fun GroupsScreen(onBack: () -> Unit, onOpenGroup: (String) -> Unit, onCreate: ()
     Scaffold(
         topBar = { PorchTopBar(title = { com.porch.app.ui.components.BarTitle("Groups") }, navigationIcon = { BackButton(onBack) }) },
         floatingActionButton = {
-            ExtendedFloatingActionButton(onClick = onCreate, icon = { Icon(Icons.Outlined.Add, null) }, text = { Text("New group") },
+            ExtendedFloatingActionButton(onClick = onCreate, icon = { Icon(PorchIcons.Plus, null) }, text = { Text("New group") },
                 containerColor = MaterialTheme.colorScheme.onBackground, contentColor = MaterialTheme.colorScheme.background,
                 shape = RoundedCornerShape(20.dp))
         },
@@ -893,7 +860,7 @@ fun GroupsScreen(onBack: () -> Unit, onOpenGroup: (String) -> Unit, onCreate: ()
                                 .background(MaterialTheme.colorScheme.surfaceContainer, RoundedCornerShape(20.dp)).padding(Space.lg),
                             horizontalAlignment = Alignment.CenterHorizontally,
                         ) {
-                            Icon(Icons.Outlined.Groups, null, Modifier.size(36.dp), tint = MaterialTheme.colorScheme.onSurfaceVariant)
+                            Icon(PorchIcons.People, null, Modifier.size(36.dp), tint = MaterialTheme.colorScheme.onSurfaceVariant)
                             Spacer(Modifier.height(Space.sm))
                             Text("No groups yet", fontWeight = FontWeight.Bold)
                             Text("Join one below, or start your own.", color = MaterialTheme.colorScheme.onSurfaceVariant,
@@ -960,7 +927,7 @@ private fun GroupRow(
         Column(Modifier.weight(1f)) {
             Row(verticalAlignment = Alignment.CenterVertically) {
                 Text(name, fontWeight = FontWeight.SemiBold, maxLines = 1, overflow = TextOverflow.Ellipsis, modifier = Modifier.weight(1f, fill = false))
-                if (private) Icon(Icons.Outlined.Lock, "Private", Modifier.padding(start = 4.dp).size(14.dp), tint = MaterialTheme.colorScheme.onSurfaceVariant)
+                if (private) Icon(PorchIcons.Lock, "Private", Modifier.padding(start = 4.dp).size(14.dp), tint = MaterialTheme.colorScheme.onSurfaceVariant)
             }
             Text(line, color = MaterialTheme.colorScheme.onSurfaceVariant, style = MaterialTheme.typography.bodyMedium,
                 maxLines = 2, overflow = TextOverflow.Ellipsis)
@@ -992,6 +959,7 @@ fun GroupScreen(slug: String, onBack: () -> Unit, onOpenProfile: (String) -> Uni
     var error by remember { mutableStateOf<String?>(null) }
     var confirmLeave by remember { mutableStateOf(false) }
     var managing by remember { mutableStateOf(false) }
+    var ownerEditing by remember { mutableStateOf(false) }
     var joining by remember { mutableStateOf(false) }
     val scope = rememberCoroutineScope()
     suspend fun load() {
@@ -1015,7 +983,7 @@ fun GroupScreen(slug: String, onBack: () -> Unit, onOpenProfile: (String) -> Uni
     Scaffold(
         topBar = { PorchTopBar(title = { com.porch.app.ui.components.BarTitle(g?.name ?: "Group") }, navigationIcon = { BackButton(onBack) }) },
         floatingActionButton = {
-            if (member && g != null) ExtendedFloatingActionButton(onClick = { onCompose(g.id) }, icon = { Icon(Icons.Outlined.Edit, null) }, text = { Text("Post") },
+            if (member && g != null) ExtendedFloatingActionButton(onClick = { onCompose(g.id) }, icon = { Icon(PorchIcons.Edit, null) }, text = { Text("Post") },
                 containerColor = MaterialTheme.colorScheme.onBackground, contentColor = MaterialTheme.colorScheme.background,
                 shape = RoundedCornerShape(20.dp))
         },
@@ -1023,7 +991,7 @@ fun GroupScreen(slug: String, onBack: () -> Unit, onOpenProfile: (String) -> Uni
         Box(Modifier.padding(pad).fillMaxSize()) {
             when {
                 error != null && g == null -> ErrorState(error!!) { scope.launch { load() } }
-                missing -> EmptyState(Icons.Outlined.Groups, "Group not found", "It may have been deleted.")
+                missing -> EmptyState(PorchIcons.People, "Group not found", "It may have been deleted.")
                 g == null -> Loading()
                 else -> {
                     val canSee = g.privacy == "public" || member
@@ -1044,7 +1012,7 @@ fun GroupScreen(slug: String, onBack: () -> Unit, onOpenProfile: (String) -> Uni
                             Column(Modifier.padding(horizontal = Space.lg, vertical = Space.md)) {
                                 Text(g.name, style = MaterialTheme.typography.headlineSmall, fontWeight = FontWeight.ExtraBold)
                                 Row(verticalAlignment = Alignment.CenterVertically, modifier = Modifier.padding(top = 2.dp)) {
-                                    Icon(if (g.privacy == "private") Icons.Outlined.Lock else Icons.Outlined.Public, null,
+                                    Icon(if (g.privacy == "private") PorchIcons.Lock else PorchIcons.Globe, null,
                                         Modifier.size(15.dp), tint = MaterialTheme.colorScheme.onSurfaceVariant)
                                     Spacer(Modifier.width(4.dp))
                                     Text("${if (g.privacy == "private") "Private" else "Public"} group · ", color = MaterialTheme.colorScheme.onSurfaceVariant)
@@ -1057,17 +1025,18 @@ fun GroupScreen(slug: String, onBack: () -> Unit, onOpenProfile: (String) -> Uni
                                 when {
                                     membership == null -> ProfileButton(if (g.privacy == "private") "Ask to join" else "Join group",
                                         { if (g.privacy == "private" && (g.joinQuestion.isNotBlank() || g.rules.isNotBlank())) joining = true else act { Repo.joinCommunity(g.id) } },
-                                        Modifier.fillMaxWidth(), primary = true, enabled = !busy, icon = Icons.Outlined.Add)
+                                        Modifier.fillMaxWidth(), primary = true, enabled = !busy, icon = PorchIcons.Plus)
                                     membership?.status == "pending" -> ProfileButton("Requested · Cancel",
                                         { act { Repo.leaveCommunity(g.id) } }, Modifier.fillMaxWidth(), enabled = !busy)
                                     else -> Row(horizontalArrangement = Arrangement.spacedBy(Space.sm)) {
-                                        ProfileButton("Joined", { confirmLeave = true }, Modifier.weight(1f), enabled = !busy, icon = Icons.Outlined.Check)
+                                        ProfileButton("Joined", { confirmLeave = true }, Modifier.weight(1f), enabled = !busy, icon = PorchIcons.Check)
                                         if (membership?.role == "admin" || membership?.role == "moderator")
                                             ProfileButton("Manage", { managing = true }, Modifier.weight(1f), primary = true)
-                                        ProfileButton("Share", { shareGroup(context, g) }, Modifier.weight(1f), icon = Icons.Outlined.Share)
+                                        ProfileButton("Share", { shareGroup(context, g) }, Modifier.weight(1f), icon = PorchIcons.Share)
                                     }
                                 }
                             }
+                            if (AppState.me?.staffRole == "owner" && membership?.role != "admin") TextButton(onClick = { ownerEditing = true }, modifier = Modifier.padding(horizontal = Space.sm)) { Text("Edit as Porch (owner)") }
                             HorizontalDivider(color = MaterialTheme.colorScheme.outlineVariant.copy(alpha = 0.5f))
                         }
                     }
@@ -1075,11 +1044,12 @@ fun GroupScreen(slug: String, onBack: () -> Unit, onOpenProfile: (String) -> Uni
                         val model = viewModel(key = "group-${g.id}") { PostListModel(load = { before -> Repo.groupPosts(g.id, before) }, showGroups = false) }
                         PostList(model, onOpenProfile, onOpenPost, "No posts yet", "Be the first to post in this group.", header = header,
                             canModerate = membership?.role == "admin" || membership?.role == "moderator")
-                    } else Column { header(); EmptyState(Icons.Outlined.Groups, "This group is private", "Join to see its posts.") }
+                    } else Column { header(); EmptyState(PorchIcons.People, "This group is private", "Join to see its posts.") }
                 }
             }
         }
     }
+    if (ownerEditing && g != null) com.porch.app.ui.components.OwnerGroupEdit(g, onDismiss = { ownerEditing = false }) { scope.launch { load() } }
     if (managing && g != null) GroupManageSheet(g, membership?.role ?: "member", onDismiss = { managing = false },
         onChanged = { scope.launch { load() } }, onOpenProfile = { managing = false; onOpenProfile(it) })
     if (confirmLeave && g != null) ConfirmDialog("Leave ${g.name}?", "You can ask to join again later.", "Leave", danger = true,
@@ -1171,7 +1141,7 @@ fun CreateGroupScreen(onBack: () -> Unit, onCreated: (String) -> Unit) {
             }
         })
     }) { pad ->
-        Column(Modifier.padding(pad).imePadding().verticalScroll(rememberScrollState()).padding(Space.lg), verticalArrangement = Arrangement.spacedBy(Space.md)) {
+        Column(Modifier.padding(pad).consumeWindowInsets(pad).imePadding().verticalScroll(rememberScrollState()).padding(Space.lg), verticalArrangement = Arrangement.spacedBy(Space.md)) {
             Row(verticalAlignment = Alignment.CenterVertically) {
                 GroupIcon(null, name.ifBlank { "#" }, 64.dp)
                 Spacer(Modifier.width(Space.md))
@@ -1188,8 +1158,8 @@ fun CreateGroupScreen(onBack: () -> Unit, onCreated: (String) -> Unit) {
                 supportingText = { Text("3–30 lowercase letters, numbers or dashes") }, modifier = Modifier.fillMaxWidth())
             OutlinedTextField(description, { description = it.take(300) }, label = { Text("What is it about?") }, minLines = 3, shape = fieldShape, modifier = Modifier.fillMaxWidth())
             Text("Who can see posts?", fontWeight = FontWeight.SemiBold, modifier = Modifier.padding(top = Space.sm))
-            PrivacyOption(Icons.Outlined.Public, "Public", "Anyone can see posts. Anyone can join.", privacy == "public") { privacy = "public" }
-            PrivacyOption(Icons.Outlined.Lock, "Private", "Only members see posts. You approve who joins.", privacy == "private") { privacy = "private" }
+            PrivacyOption(PorchIcons.Globe, "Public", "Anyone can see posts. Anyone can join.", privacy == "public") { privacy = "public" }
+            PrivacyOption(PorchIcons.Lock, "Private", "Only members see posts. You approve who joins.", privacy == "private") { privacy = "private" }
             androidx.compose.animation.AnimatedVisibility(error != null) { Text(error.orEmpty(), color = MaterialTheme.colorScheme.error) }
         }
     }

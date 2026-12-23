@@ -1,5 +1,6 @@
 package com.porch.app.ui.profile
 
+import com.porch.app.ui.components.PorchIcons
 import androidx.compose.foundation.clickable
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
@@ -14,10 +15,6 @@ import androidx.compose.foundation.layout.width
 import androidx.compose.foundation.lazy.LazyColumn
 import androidx.compose.foundation.lazy.items
 import androidx.compose.foundation.shape.RoundedCornerShape
-import androidx.compose.material.icons.Icons
-import androidx.compose.material.icons.outlined.Lock
-import androidx.compose.material.icons.outlined.People
-import androidx.compose.material.icons.outlined.Search
 import androidx.compose.material3.ExperimentalMaterial3Api
 import androidx.compose.material3.FilledTonalButton
 import androidx.compose.material3.Icon
@@ -112,7 +109,7 @@ fun FollowListSheet(
             }
             if (hidden(tab)) {
                 Box(Modifier.weight(1f)) {
-                    EmptyState(Icons.Outlined.Lock, "This list is private",
+                    EmptyState(PorchIcons.Lock, "This list is private",
                         if (!canSee) "Follow ${profile.displayName} to see their connections."
                         else "${profile.displayName} chose who can see it.")
                 }
@@ -121,7 +118,7 @@ fun FollowListSheet(
             TextField(
                 query, { query = it.take(40) }, singleLine = true,
                 placeholder = { Text("Search") },
-                leadingIcon = { Icon(Icons.Outlined.Search, null) },
+                leadingIcon = { Icon(PorchIcons.Search, null) },
                 shape = RoundedCornerShape(24.dp),
                 colors = TextFieldDefaults.colors(
                     focusedIndicatorColor = Color.Transparent, unfocusedIndicatorColor = Color.Transparent,
@@ -134,7 +131,7 @@ fun FollowListSheet(
             Box(Modifier.weight(1f)) {
                 when {
                     all == null && failed[tab] == true ->
-                        EmptyState(Icons.Outlined.People, "Couldn't load this list", "Check your connection and try again.")
+                        EmptyState(PorchIcons.People, "Couldn't load this list", "Check your connection and try again.")
                     all == null -> Loading()
                     else -> {
                         val q = query.trim().lowercase()
@@ -142,7 +139,7 @@ fun FollowListSheet(
                             it.displayName.lowercase().contains(q) || it.username.lowercase().contains(q)
                         }
                         if (shown.isEmpty()) EmptyState(
-                            Icons.Outlined.People,
+                            PorchIcons.People,
                             when {
                                 q.isNotEmpty() -> "No one found"
                                 tab == PeopleTab.Friends -> "No friends to show"

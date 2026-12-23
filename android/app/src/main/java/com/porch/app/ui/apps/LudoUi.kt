@@ -1,6 +1,6 @@
 package com.porch.app.ui.apps
 
-import androidx.compose.material.icons.outlined.SmartToy
+import com.porch.app.ui.components.PorchIcons
 import androidx.compose.animation.core.animateDpAsState
 import androidx.compose.runtime.key
 import androidx.compose.animation.core.VectorConverter
@@ -39,8 +39,6 @@ import androidx.compose.foundation.rememberScrollState
 import androidx.compose.foundation.shape.CircleShape
 import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.foundation.verticalScroll
-import androidx.compose.material.icons.Icons
-import androidx.compose.material.icons.automirrored.filled.ArrowBack
 import androidx.compose.material3.AlertDialog
 import androidx.compose.material3.Button
 import androidx.compose.material3.ExperimentalMaterial3Api
@@ -113,7 +111,8 @@ private val BoardBg = Color(0xFFFBF7F0)
 private val Grid = Color(0xFFE3DCCF)
 
 /** A player at the table: shown on their corner card. */
-data class LudoSeatInfo(val name: String, val avatarUrl: String? = null, val out: Boolean = false, val isMe: Boolean = false, val phone: Boolean = false)
+data class LudoSeatInfo(val name: String, val avatarUrl: String? = null, val out: Boolean = false, val isMe: Boolean = false, val phone: Boolean = false,
+                        /** The name behind the picture, when the card says "You". */ val fullName: String = name)
 
 /** The squares a piece passes through going from [from] to [to], for the hop animation. */
 private fun ludoPath(seat: Int, k: Int, from: Int, to: Int): List<Pair<Float, Float>> = when {
@@ -198,7 +197,7 @@ fun LudoBoard(seats: List<Int>, pieces: List<Int>, movable: Set<Int>, onPick: (p
             val shift = if (pos in 0..55) n * 0.2f else 0f
             val idx = player * 4 + k
             key(idx) {
-                LudoPiece(seat, k, pos, shift, cell, canMove = idx in movable, faded = choosing && player == movable.first() / 4 && idx !in movable,
+                LudoPiece(seat, k, pos, shift, cell, canMove = idx in movable, faded = choosing && movable.size > 1 && player == movable.first() / 4 && idx !in movable,
                     bounce = bounce, label = "${LudoColorNames[seat]} piece ${k + 1}") { onPick(player, k) }
             }
         }
@@ -301,23 +300,24 @@ private fun PlayerCard(
     val color = LudoColors[seat]
     val glow by animateFloatAsState(if (active) 1f else 0f, label = "glow")
     val avatar = @Composable {
-        Box(Modifier.size(46.dp).border(3.dp, color.copy(alpha = 0.4f + 0.6f * glow), CircleShape).padding(3.dp)) {
-            if (info.phone) Box(Modifier.size(40.dp).clip(CircleShape).background(color), contentAlignment = Alignment.Center) {
-                Icon(Icons.Outlined.SmartToy, null, Modifier.size(22.dp), tint = Color.White)
-            } else Avatar(info.avatarUrl, info.name, 40.dp)
+        Box(Modifier.size(42.dp).border(3.dp, color.copy(alpha = 0.4f + 0.6f * glow), CircleShape).padding(3.dp)) {
+            if (info.phone) Box(Modifier.size(36.dp).clip(CircleShape).background(color), contentAlignment = Alignment.Center) {
+                Icon(PorchIcons.Bot, null, Modifier.size(22.dp), tint = Color.White)
+            } else Avatar(info.avatarUrl, info.fullName, 36.dp)
         }
     }
     val text = @Composable {
-        Column(horizontalAlignment = if (alignEnd) Alignment.End else Alignment.Start, modifier = Modifier.padding(horizontal = 8.dp)) {
-            Text(info.name, fontWeight = if (active) FontWeight.ExtraBold else FontWeight.SemiBold, maxLines = 1, overflow = TextOverflow.Ellipsis,
+        Column(horizontalAlignment = if (alignEnd) Alignment.End else Alignment.Start, modifier = Modifier.padding(horizontal = 7.dp)) {
+            Text(info.name, style = MaterialTheme.typography.bodyMedium, fontWeight = FontWeight.SemiBold, maxLines = 1, overflow = TextOverflow.Ellipsis,
                 color = if (info.out) MaterialTheme.colorScheme.outline else MaterialTheme.colorScheme.onSurface)
             Text(if (info.out) "Left the game" else if (home > 0) "$home of 4 home" else if (info.phone) "Phone" else LudoColorNames[seat],
                 style = MaterialTheme.typography.labelSmall, color = if (active) color else MaterialTheme.colorScheme.onSurfaceVariant)
         }
     }
     val dice = @Composable {
-        Box(Modifier.size(56.dp), contentAlignment = Alignment.Center) {
-            if (active) LudoDice(diceValue, color, enabled = canRoll, rolling = rolling, size = 52.dp, onRoll = onRoll)
+        // everyone keeps their last roll on their card, faded until it's their turn again
+        Box(Modifier.size(52.dp).alpha(if (active) 1f else 0.35f), contentAlignment = Alignment.Center) {
+            if (active || diceValue != null) LudoDice(diceValue, color, enabled = active && canRoll, rolling = active && rolling, size = if (active) 48.dp else 40.dp, onRoll = onRoll)
         }
     }
     Row(
@@ -342,23 +342,28 @@ private fun LudoTable(
 ) {
     val bySeat = seats.indices.associateBy { seats[it] }
     val activeColor = turn?.let { LudoColors[seats[it]] } ?: MaterialTheme.colorScheme.primary
+    // what each player rolled last
+    val rolled = remember(seats) { androidx.compose.runtime.mutableStateMapOf<Int, Int>() }
+    LaunchedEffect(turn, diceValue, rolling) { if (turn != null && diceValue != null && !rolling) rolled[turn] = diceValue }
     Column(Modifier.fillMaxWidth(), horizontalAlignment = Alignment.CenterHorizontally) {
         androidx.compose.material3.Surface(
             shape = RoundedCornerShape(18.dp), color = activeColor.copy(alpha = 0.14f),
-            modifier = Modifier.fillMaxWidth().padding(bottom = Space.sm),
+            // always the same height, whatever it says: the board under it must not move
+            modifier = Modifier.fillMaxWidth().padding(bottom = Space.sm).height(62.dp),
         ) {
-            Column(Modifier.padding(horizontal = Space.md, vertical = 10.dp), horizontalAlignment = Alignment.CenterHorizontally) {
+            Column(Modifier.padding(horizontal = Space.md), horizontalAlignment = Alignment.CenterHorizontally, verticalArrangement = Arrangement.Center) {
                 AnimatedContent(headline, label = "headline") { h ->
-                    Text(h, style = MaterialTheme.typography.titleMedium, fontWeight = FontWeight.ExtraBold, textAlign = TextAlign.Center)
+                    Text(h, style = MaterialTheme.typography.titleMedium, fontWeight = FontWeight.ExtraBold, textAlign = TextAlign.Center, maxLines = 1, overflow = TextOverflow.Ellipsis)
                 }
-                if (subline != null) Text(subline, style = MaterialTheme.typography.bodySmall, color = MaterialTheme.colorScheme.onSurfaceVariant, textAlign = TextAlign.Center)
+                if (!subline.isNullOrBlank()) Text(subline, style = MaterialTheme.typography.bodySmall, color = MaterialTheme.colorScheme.onSurfaceVariant, textAlign = TextAlign.Center,
+                    maxLines = 1, overflow = TextOverflow.Ellipsis)
             }
         }
         @Composable fun Seat(seat: Int, end: Boolean, m: Modifier) {
             val p = bySeat[seat]
             PlayerCard(seat, p?.let { players.getOrNull(it) }, active = p != null && p == turn,
                 home = p?.let { i -> (0..3).count { pieces.getOrNull(i * 4 + it) == Ludo.HOME } } ?: 0,
-                diceValue = diceValue, rolling = rolling, canRoll = canRoll, alignEnd = end, onRoll = onRoll, modifier = m)
+                diceValue = (if (p != null && p == turn) diceValue else null) ?: p?.let { rolled[it] }, rolling = rolling, canRoll = canRoll, alignEnd = end, onRoll = onRoll, modifier = m)
         }
         Row(Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.spacedBy(Space.sm)) {
             Seat(0, false, Modifier.weight(1f)); Seat(1, true, Modifier.weight(1f))
@@ -441,7 +446,7 @@ fun LudoScreen(id: String, onBack: () -> Unit, onOpenProfile: (String) -> Unit) 
     Scaffold(
         topBar = {
             TopAppBar(
-                navigationIcon = { IconButton(onClick = onBack) { Icon(Icons.AutoMirrored.Filled.ArrowBack, "Back") } },
+                navigationIcon = { IconButton(onClick = onBack) { Icon(PorchIcons.Back, "Back") } },
                 title = { Text("Ludo", fontWeight = FontWeight.Bold) },
                 actions = {
                     if (game?.status == "playing" && me.id !in game.outPlayers) TextButton(onClick = { leaving = true }) { Text(if (game.moves == 0) "Cancel game" else "Leave") }
@@ -482,10 +487,11 @@ fun LudoScreen(id: String, onBack: () -> Unit, onOpenProfile: (String) -> Unit) 
                     else -> "$who rolled $r"
                 }
             }
-            val infos = game.players.map { p -> LudoSeatInfo(name(p), people[p]?.avatarUrl, out = p in game.outPlayers, isMe = p == me.id) }
+            val infos = game.players.map { p -> LudoSeatInfo(if (p == me.id) "You" else name(p).substringBefore(' '), people[p]?.avatarUrl, out = p in game.outPlayers, isMe = p == me.id,
+                fullName = people[p]?.displayName ?: name(p)) }
             LudoTable(
                 game.seats, game.pieces, infos, turn = game.turn.takeIf { game.status == "playing" }, headline = headline, subline = sub,
-                diceValue = if (myTurn) game.dice ?: game.lastRoll.takeIf { game.lastBy == myIndex } else game.lastRoll,
+                diceValue = game.dice ?: game.lastRoll.takeIf { game.lastBy == game.turn },
                 rolling = rolling, canRoll = myTurn && game.dice == null && !busy, movable = movable,
                 onRoll = {
                     rolling = true
@@ -549,6 +555,7 @@ fun SoloLudo(onBack: () -> Unit) {
     var winner by rememberSaveable(players) { mutableStateOf<Int?>(null) }
     var rolling by remember { mutableStateOf(false) }
     var settling by remember { mutableStateOf(false) }   // from the tap until the roll is dealt with: no second roll
+    var stuck by remember { mutableStateOf(false) }      // the last roll moved nothing: say so
     var myRoll by remember { mutableStateOf<kotlinx.coroutines.Job?>(null) }
     var event by remember { mutableStateOf<String?>(null) }
     var score by remember { mutableStateOf(prefs.getInt("ludo-w", 0) to prefs.getInt("ludo-l", 0)) }
@@ -572,13 +579,13 @@ fun SoloLudo(onBack: () -> Unit) {
         } else if (!r.again) next()
     }
     suspend fun roll() {
-        rolling = true
+        rolling = true; stuck = false
         try { delay(650) } finally { rolling = false }   // also when a new game interrupts the roll
         val d = (1..6).random()
         lastRoll = d; lastBy = turn
         if (d == 6 && sixes >= 2) { event = "Three 6s in a row · turn lost"; delay(700); next(); return }
         sixes = if (d == 6) sixes + 1 else 0
-        if (Ludo.movable(pieces, turn, d).isEmpty()) { delay(700); next(); return }
+        if (Ludo.movable(pieces, turn, d).isEmpty()) { stuck = true; delay(900); next(); return }
         dice = d
     }
     // the phone players, and your only possible move
@@ -597,13 +604,13 @@ fun SoloLudo(onBack: () -> Unit) {
     fun restart(n: Int) {
         myRoll?.cancel(); settling = false; rolling = false
         players = n; prefs.edit().putInt("ludo-players", n).apply()
-        pieces = List(4 * n) { -1 }; turn = 0; dice = null; lastRoll = null; lastBy = null; sixes = 0; winner = null; event = null
+        pieces = List(4 * n) { -1 }; turn = 0; dice = null; lastRoll = null; lastBy = null; sixes = 0; winner = null; event = null; stuck = false
     }
 
     Scaffold(
         topBar = {
             TopAppBar(
-                navigationIcon = { IconButton(onClick = onBack) { Icon(Icons.AutoMirrored.Filled.ArrowBack, "Back") } },
+                navigationIcon = { IconButton(onClick = onBack) { Icon(PorchIcons.Back, "Back") } },
                 title = { Text("Ludo", fontWeight = FontWeight.Bold) },
                 actions = { Text("You ${score.first} · Phone ${score.second}", style = MaterialTheme.typography.labelLarge,
                     color = MaterialTheme.colorScheme.onSurfaceVariant, modifier = Modifier.padding(end = Space.md)) },
@@ -623,8 +630,9 @@ fun SoloLudo(onBack: () -> Unit) {
                 turn == 0 -> "You rolled $dice"
                 else -> "${whoName(turn)}'s turn"
             }
-            val sub = event ?: lastRoll?.let { r -> lastBy?.let { b -> if (turn == 0 && dice != null) null else if (r == 6 && b == turn) "${whoName(b)} rolled a 6 · rolls again" else "${whoName(b)} rolled $r" } }
-            val infos = seats.indices.map { LudoSeatInfo(if (it == 0) "You" else LudoColorNames[seats[it]], isMe = it == 0, phone = it != 0) }
+            val sub = event ?: lastRoll?.let { r -> lastBy?.let { b -> if (turn == 0 && dice != null) null else if (r == 6 && b == turn) "${whoName(b)} rolled a 6 · rolls again" else "${whoName(b)} rolled $r" + if (stuck) " · no move" else "" } }
+            val infos = seats.indices.map { LudoSeatInfo(if (it == 0) "You" else LudoColorNames[seats[it]], if (it == 0) AppState.me?.active?.avatarUrl else null, isMe = it == 0, phone = it != 0,
+                fullName = AppState.me?.active?.displayName ?: "You") }
             LudoTable(
                 seats, pieces, infos, turn = turn.takeIf { winner == null }, headline = headline, subline = sub,
                 diceValue = if (turn == 0) dice ?: lastRoll.takeIf { lastBy == 0 } else lastRoll.takeIf { lastBy == turn },

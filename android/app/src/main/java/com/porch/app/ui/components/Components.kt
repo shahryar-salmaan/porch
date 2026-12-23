@@ -28,12 +28,7 @@ import androidx.compose.foundation.layout.width
 import androidx.compose.foundation.shape.CircleShape
 import androidx.compose.foundation.text.KeyboardOptions
 import androidx.compose.material.icons.Icons
-import androidx.compose.material.icons.automirrored.filled.ArrowBack
-import androidx.compose.material.icons.filled.CloudOff
 import androidx.compose.material.icons.filled.Verified
-import androidx.compose.material.icons.filled.Visibility
-import androidx.compose.material.icons.filled.VisibilityOff
-import androidx.compose.material.icons.outlined.SmartToy
 import androidx.compose.material3.AlertDialog
 import androidx.compose.material3.Button
 import androidx.compose.material3.ButtonDefaults
@@ -145,7 +140,7 @@ fun NameBadges(verified: String?, isBot: Boolean = false, size: Dp = 16.dp) {
     }
     if (isBot) {
         Spacer(Modifier.width(4.dp))
-        Icon(Icons.Outlined.SmartToy, contentDescription = "Bot", tint = MaterialTheme.colorScheme.onSurfaceVariant, modifier = Modifier.size(size))
+        Icon(PorchIcons.Bot, contentDescription = "Bot", tint = MaterialTheme.colorScheme.onSurfaceVariant, modifier = Modifier.size(size))
     }
 }
 
@@ -207,7 +202,7 @@ fun EmptyState(icon: ImageVector, title: String, text: String = "", action: Stri
 
 @Composable
 fun ErrorState(message: String, onRetry: () -> Unit) {
-    EmptyState(Icons.Filled.CloudOff, "Couldn't load this", message, action = "Try again", onAction = onRetry)
+    EmptyState(PorchIcons.CloudOff, "Couldn't load this", message, action = "Try again", onAction = onRetry)
 }
 
 /** A full-width button that shows a spinner and can't be pressed twice while busy. */
@@ -252,7 +247,7 @@ fun PasswordField(
         trailingIcon = {
             IconButton(onClick = { visible = !visible }) {
                 Icon(
-                    if (visible) Icons.Filled.VisibilityOff else Icons.Filled.Visibility,
+                    if (visible) PorchIcons.Hide else PorchIcons.Eye,
                     contentDescription = if (visible) "Hide password" else "Show password",
                 )
             }
@@ -302,7 +297,7 @@ fun ConfirmDialog(
 
 @Composable
 fun BackButton(onBack: () -> Unit) {
-    IconButton(onClick = onBack) { Icon(Icons.AutoMirrored.Filled.ArrowBack, contentDescription = "Back") }
+    IconButton(onClick = onBack) { Icon(PorchIcons.Back, contentDescription = "Back") }
 }
 
 @Composable
@@ -468,11 +463,14 @@ fun readChatPhoto(context: Context, uri: Uri): Pair<ByteArray, String> {
  * moment, so it is copied into the app's own cache straight away.
  */
 fun keepKeyboardImage(context: Context, uri: Uri): Uri {
+    // Photos are made smaller before sending, so a big one is fine; GIFs go out as they are.
+    val gif = runCatching { context.contentResolver.getType(uri) }.getOrNull() == "image/gif"
+    val most = if (gif) 5 else 30
     val bytes = context.contentResolver.openInputStream(uri)?.use { s ->
         val buf = ByteArrayOutputStream(); val chunk = ByteArray(64 * 1024); var total = 0
         while (true) {
             val n = s.read(chunk); if (n < 0) break
-            total += n; if (total > 5 * 1024 * 1024) error("That GIF is too big (over 5 MB).")
+            total += n; if (total > most * 1024 * 1024) error("That ${if (gif) "GIF" else "photo"} is too big (over $most MB).")
             buf.write(chunk, 0, n)
         }
         buf.toByteArray()

@@ -19,10 +19,6 @@ import androidx.compose.foundation.layout.widthIn
 import androidx.compose.foundation.lazy.LazyColumn
 import androidx.compose.foundation.lazy.items
 import androidx.compose.foundation.shape.RoundedCornerShape
-import androidx.compose.material.icons.Icons
-import androidx.compose.material.icons.outlined.Link
-import androidx.compose.material.icons.outlined.Lock
-import androidx.compose.material.icons.outlined.Search
 import androidx.compose.material3.ExperimentalMaterial3Api
 import androidx.compose.material3.Icon
 import androidx.compose.material3.MaterialTheme
@@ -120,7 +116,7 @@ fun SendPostSheet(post: FeedPost?, onDismiss: () -> Unit, forwardBody: String? =
             Text(if (post != null) "Send to" else "Forward to", style = MaterialTheme.typography.titleLarge.copy(fontWeight = FontWeight.Bold))
             Spacer(Modifier.size(Space.sm))
             OutlinedTextField(query, { query = it }, Modifier.fillMaxWidth(), placeholder = { Text("Search") },
-                leadingIcon = { Icon(Icons.Outlined.Search, null) }, singleLine = true, shape = RoundedCornerShape(14.dp))
+                leadingIcon = { Icon(PorchIcons.Search, null) }, singleLine = true, shape = RoundedCornerShape(14.dp))
             val q = query.trim().lowercase()
             val shown = targets?.filter { q.isEmpty() || it.name.lowercase().contains(q) || it.sub.lowercase().contains(q) }
             Box(Modifier.fillMaxWidth().heightIn(min = 120.dp, max = 380.dp)) {
@@ -153,7 +149,7 @@ fun SendPostSheet(post: FeedPost?, onDismiss: () -> Unit, forwardBody: String? =
                     .clickable { onDismiss(); sharePostOutside(context, post.id) }.padding(vertical = 12.dp),
                 horizontalArrangement = Arrangement.Center, verticalAlignment = Alignment.CenterVertically,
             ) {
-                Icon(Icons.Outlined.Link, null, Modifier.size(20.dp))
+                Icon(PorchIcons.Link, null, Modifier.size(20.dp))
                 Spacer(Modifier.width(Space.sm))
                 Text("Share outside Porch", fontWeight = FontWeight.SemiBold)
             }
@@ -178,7 +174,7 @@ fun SharedPostCard(id: Long, onOpen: (Long) -> Unit, modifier: Modifier = Modifi
         val p = post
         when {
             gone -> Row(Modifier.padding(12.dp), verticalAlignment = Alignment.CenterVertically) {
-                Icon(Icons.Outlined.Lock, null, Modifier.size(16.dp), tint = MaterialTheme.colorScheme.onSurfaceVariant)
+                Icon(PorchIcons.Lock, null, Modifier.size(16.dp), tint = MaterialTheme.colorScheme.onSurfaceVariant)
                 Spacer(Modifier.width(6.dp))
                 Text("This post isn't available", style = MaterialTheme.typography.bodyMedium, color = MaterialTheme.colorScheme.onSurfaceVariant)
             }

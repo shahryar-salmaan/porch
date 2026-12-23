@@ -1,5 +1,6 @@
 package com.porch.app.ui.chats
 
+import com.porch.app.ui.components.PorchIcons
 import androidx.activity.compose.BackHandler
 import androidx.compose.foundation.background
 import androidx.compose.foundation.clickable
@@ -10,9 +11,6 @@ import androidx.compose.foundation.rememberScrollState
 import androidx.compose.foundation.shape.CircleShape
 import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.foundation.verticalScroll
-import androidx.compose.material.icons.Icons
-import androidx.compose.material.icons.automirrored.outlined.ExitToApp
-import androidx.compose.material.icons.automirrored.filled.ArrowBack
 import androidx.compose.material.icons.outlined.*
 import androidx.compose.material3.*
 import androidx.compose.runtime.*
@@ -99,7 +97,7 @@ fun ChatInfoScreen(
     Surface(Modifier.fillMaxSize(), color = MaterialTheme.colorScheme.background) {
         Column(Modifier.fillMaxSize()) {
             Row(Modifier.fillMaxWidth().padding(4.dp), verticalAlignment = Alignment.CenterVertically) {
-                IconButton(onClick = onClose) { Icon(Icons.AutoMirrored.Filled.ArrowBack, "Back to the chat") }
+                IconButton(onClick = onClose) { Icon(PorchIcons.Back, "Back to the chat") }
             }
             Column(Modifier.weight(1f).verticalScroll(rememberScrollState())) {
                 // picture and name
@@ -115,12 +113,12 @@ fun ChatInfoScreen(
                 Spacer(Modifier.height(20.dp))
                 // round buttons
                 Row(Modifier.fillMaxWidth().padding(horizontal = 12.dp), horizontalArrangement = Arrangement.SpaceEvenly) {
-                    if (actions.onProfile != null) RoundAction(Icons.Outlined.Person, "Profile", actions.onProfile)
-                    else if (actions.onMembers != null) RoundAction(Icons.Outlined.Group, "Members", actions.onMembers)
-                    RoundAction(Icons.Outlined.TextFields, "Nicknames", actions.onNicknames)
-                    RoundAction(Icons.Outlined.Search, "Search", actions.onSearch)
-                    RoundAction(Icons.Outlined.Palette, "Customize", actions.onCustomize)
-                    RoundAction(if (muted) Icons.Outlined.NotificationsOff else Icons.Outlined.Notifications, if (muted) "Unmute" else "Mute",
+                    if (actions.onProfile != null) RoundAction(PorchIcons.Person, "Profile", actions.onProfile)
+                    else if (actions.onMembers != null) RoundAction(PorchIcons.People, "Members", actions.onMembers)
+                    RoundAction(PorchIcons.Text, "Nicknames", actions.onNicknames)
+                    RoundAction(PorchIcons.Search, "Search", actions.onSearch)
+                    RoundAction(PorchIcons.Palette, "Customize", actions.onCustomize)
+                    RoundAction(if (muted) PorchIcons.BellOff else PorchIcons.Bell, if (muted) "Unmute" else "Mute",
                         if (muted) actions.onUnmute else actions.onMute)
                 }
 
@@ -145,13 +143,13 @@ fun ChatInfoScreen(
                 // photos sent here
                 SectionHead("Chat info", null, null)
                 pinned?.let { pm ->
-                    if (actions.onPinned != null) InfoRow(Icons.Outlined.PushPin, "Pinned message",
+                    if (actions.onPinned != null) InfoRow(PorchIcons.Pin, "Pinned message",
                         pm.body.ifBlank { if (pm.audioUrl != null) "Voice message" else "Photo" }, onClick = actions.onPinned)
                 }
                 val list = photos
                 when {
                     list == null -> Box(Modifier.fillMaxWidth().height(96.dp), contentAlignment = Alignment.Center) { CircularProgressIndicator(Modifier.size(24.dp), strokeWidth = 2.dp) }
-                    list.isEmpty() -> InfoRow(Icons.Outlined.Image, "No photos yet", "Photos you send each other show here.", onClick = null)
+                    list.isEmpty() -> InfoRow(PorchIcons.Photo, "No photos yet", "Photos you send each other show here.", onClick = null)
                     else -> {
                         Column(Modifier.padding(horizontal = 16.dp), verticalArrangement = Arrangement.spacedBy(4.dp)) {
                             list.chunked(3).forEach { row ->
@@ -161,33 +159,33 @@ fun ChatInfoScreen(
                                 }
                             }
                         }
-                        if (!allPhotos && list.size >= 9) InfoRow(Icons.Outlined.PhotoLibrary, "View all photos", null) { allPhotos = true }
+                        if (!allPhotos && list.size >= 9) InfoRow(PorchIcons.Photos, "View all photos", null) { allPhotos = true }
                     }
                 }
 
                 SectionHead("Actions", null, null)
-                if (muted) InfoRow(Icons.Outlined.NotificationsOff, "Notifications", "Muted", onClick = actions.onUnmute)
-                else InfoRow(Icons.Outlined.Notifications, "Mute ${if (isGroup) "this group" else title}", "Notifications are on", onClick = actions.onMute)
-                actions.onTimer?.let { InfoRow(Icons.Outlined.Timer, "Disappearing messages", timerLabel, onClick = it) }
+                if (muted) InfoRow(PorchIcons.BellOff, "Notifications", "Muted", onClick = actions.onUnmute)
+                else InfoRow(PorchIcons.Bell, "Mute ${if (isGroup) "this group" else title}", "Notifications are on", onClick = actions.onMute)
+                actions.onTimer?.let { InfoRow(PorchIcons.Timer, "Disappearing messages", timerLabel, onClick = it) }
                 if (ignored != null) actions.onIgnore?.let {
-                    InfoRow(if (ignored) Icons.Outlined.Inbox else Icons.Outlined.VisibilityOff, if (ignored) "Move to inbox" else "Ignore chat",
+                    InfoRow(if (ignored) PorchIcons.Inbox else PorchIcons.Hide, if (ignored) "Move to inbox" else "Ignore chat",
                         if (ignored) null else "Moves it out of your inbox and silences it", onClick = it)
                 }
-                actions.onRename?.let { InfoRow(Icons.Outlined.Edit, "Rename group", null, onClick = it) }
-                actions.onGroupPhoto?.let { InfoRow(Icons.Outlined.AddAPhoto, if (avatarUrl != null) "Change group photo" else "Add group photo", null, onClick = it) }
-                actions.onRemoveGroupPhoto?.let { InfoRow(Icons.Outlined.HideImage, "Remove group photo", null, onClick = it) }
-                actions.onOpenApp?.let { InfoRow(Icons.AutoMirrored.Outlined.ExitToApp, "Open in Porch", null, onClick = it) }
+                actions.onRename?.let { InfoRow(PorchIcons.Edit, "Rename group", null, onClick = it) }
+                actions.onGroupPhoto?.let { InfoRow(PorchIcons.AddPhoto, if (avatarUrl != null) "Change group photo" else "Add group photo", null, onClick = it) }
+                actions.onRemoveGroupPhoto?.let { InfoRow(PorchIcons.RemovePhoto, "Remove group photo", null, onClick = it) }
+                actions.onOpenApp?.let { InfoRow(PorchIcons.Open, "Open in Porch", null, onClick = it) }
 
                 SectionHead("Privacy and support", null, null)
-                if (!isGroup && other != null && blocked != null) InfoRow(Icons.Outlined.Block,
+                if (!isGroup && other != null && blocked != null) InfoRow(PorchIcons.Block,
                     if (blocked == true) "Unblock" else "Block", if (blocked == true) "They can message you again" else "They can't message you or see your posts") {
                     if (blocked == true) scope.launch {
                         attempt { Repo.setBlocked(meId, other.profileId, false) }
                             .onSuccess { blocked = false; AppState.toast("Unblocked") }.onFailure { AppState.toast(Errors.message(it)) }
                     } else confirmBlock = true
                 }
-                InfoRow(Icons.Outlined.Delete, "Delete conversation", "Clears it for you only", danger = true, onClick = actions.onDelete)
-                actions.onLeave?.let { InfoRow(Icons.AutoMirrored.Outlined.ExitToApp, "Leave group", null, danger = true, onClick = it) }
+                InfoRow(PorchIcons.Trash, "Delete conversation", "Clears it for you only", danger = true, onClick = actions.onDelete)
+                actions.onLeave?.let { InfoRow(PorchIcons.Leave, "Leave group", null, danger = true, onClick = it) }
                 Spacer(Modifier.height(24.dp).navigationBarsPadding())
             }
         }

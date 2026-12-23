@@ -1,5 +1,6 @@
 package com.porch.app.ui.apps
 
+import com.porch.app.ui.components.PorchIcons
 import androidx.compose.foundation.BorderStroke
 import androidx.compose.foundation.background
 import androidx.compose.foundation.border
@@ -29,27 +30,7 @@ import androidx.compose.foundation.shape.CircleShape
 import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.foundation.text.BasicTextField
 import androidx.compose.foundation.text.KeyboardOptions
-import androidx.compose.material.icons.Icons
-import androidx.compose.material.icons.automirrored.filled.ArrowBack
-import androidx.compose.material.icons.filled.Add
-import androidx.compose.material.icons.filled.Close
-import androidx.compose.material.icons.filled.PushPin
-import androidx.compose.material.icons.outlined.Archive
 import androidx.compose.material3.LocalContentColor
-import androidx.compose.material.icons.outlined.AddAlert
-import androidx.compose.material.icons.outlined.NotificationsActive
-import androidx.compose.material.icons.outlined.CheckBox
-import androidx.compose.material.icons.outlined.CheckBoxOutlineBlank
-import androidx.compose.material.icons.outlined.Checklist
-import androidx.compose.material.icons.outlined.CloudOff
-import androidx.compose.material.icons.outlined.Delete
-import androidx.compose.material.icons.outlined.Label
-import androidx.compose.material.icons.outlined.Palette
-import androidx.compose.material.icons.outlined.PushPin
-import androidx.compose.material.icons.outlined.Search
-import androidx.compose.material.icons.outlined.Share
-import androidx.compose.material.icons.outlined.StickyNote2
-import androidx.compose.material.icons.outlined.Unarchive
 import androidx.compose.material3.AlertDialog
 import androidx.compose.material3.FilterChip
 import androidx.compose.material3.FloatingActionButton
@@ -131,7 +112,7 @@ fun NotesScreen(onBack: () -> Unit, onOpen: (String?) -> Unit) {
     Scaffold(
         topBar = {
             TopAppBar(
-                navigationIcon = { IconButton(onClick = { if (searching) { searching = false; query = "" } else onBack() }) { Icon(Icons.AutoMirrored.Filled.ArrowBack, "Back") } },
+                navigationIcon = { IconButton(onClick = { if (searching) { searching = false; query = "" } else onBack() }) { Icon(PorchIcons.Back, "Back") } },
                 title = {
                     if (searching) BasicTextField(query, { query = it }, singleLine = true, textStyle = MaterialTheme.typography.titleMedium.copy(color = MaterialTheme.colorScheme.onSurface),
                         cursorBrush = SolidColor(MaterialTheme.colorScheme.primary), modifier = Modifier.fillMaxWidth(),
@@ -139,22 +120,22 @@ fun NotesScreen(onBack: () -> Unit, onOpen: (String?) -> Unit) {
                     else Text(if (archive) "Archive" else "Notes", fontWeight = FontWeight.Bold)
                 },
                 actions = {
-                    if (!online && waiting > 0) Icon(Icons.Outlined.CloudOff, "$waiting changes will sync when you're online", Modifier.padding(end = 8.dp), tint = MaterialTheme.colorScheme.onSurfaceVariant)
-                    if (!searching) IconButton(onClick = { searching = true }) { Icon(Icons.Outlined.Search, "Search notes") }
-                    IconButton(onClick = { archive = !archive }) { Icon(if (archive) Icons.Outlined.StickyNote2 else Icons.Outlined.Archive, if (archive) "Notes" else "Archive") }
+                    if (!online && waiting > 0) Icon(PorchIcons.CloudOff, "$waiting changes will sync when you're online", Modifier.padding(end = 8.dp), tint = MaterialTheme.colorScheme.onSurfaceVariant)
+                    if (!searching) IconButton(onClick = { searching = true }) { Icon(PorchIcons.Search, "Search notes") }
+                    IconButton(onClick = { archive = !archive }) { Icon(if (archive) PorchIcons.Note else PorchIcons.Archive, if (archive) "Notes" else "Archive") }
                 },
             )
         },
-        floatingActionButton = { if (!archive) FloatingActionButton(onClick = { onOpen(null) }) { Icon(Icons.Filled.Add, "New note") } },
+        floatingActionButton = { if (!archive) FloatingActionButton(onClick = { onOpen(null) }) { Icon(PorchIcons.Plus, "New note") } },
     ) { pad ->
         Column(Modifier.padding(pad).fillMaxSize()) {
             if (labels.isNotEmpty()) Row(Modifier.horizontalScroll(rememberScrollState()).padding(horizontal = Space.lg), horizontalArrangement = Arrangement.spacedBy(8.dp)) {
                 FilterChip(label == null, { label = null }, { Text("All") })
-                labels.forEach { l -> FilterChip(label == l, { label = if (label == l) null else l }, { Text(l) }, leadingIcon = { Icon(Icons.Outlined.Label, null, Modifier.size(16.dp)) }) }
+                labels.forEach { l -> FilterChip(label == l, { label = if (label == l) null else l }, { Text(l) }, leadingIcon = { Icon(PorchIcons.Tag, null, Modifier.size(16.dp)) }) }
             }
             if (shown.isEmpty()) {
                 Column(Modifier.fillMaxSize().padding(Space.xl), verticalArrangement = Arrangement.Center, horizontalAlignment = Alignment.CenterHorizontally) {
-                    Icon(if (archive) Icons.Outlined.Archive else Icons.Outlined.StickyNote2, null, Modifier.size(64.dp), tint = Color(0xFFF5B700))
+                    Icon(if (archive) PorchIcons.Archive else PorchIcons.Note, null, Modifier.size(64.dp), tint = Color(0xFFF5B700))
                     Spacer(Modifier.height(Space.md))
                     Text(when { query.isNotBlank() -> "No notes match"; archive -> "Archived notes show here"; else -> "Notes you add show here" },
                         style = MaterialTheme.typography.titleMedium)
@@ -197,7 +178,7 @@ private fun NoteCard(n: MiniNote, onClick: () -> Unit) {
         if (list != null) {
             list.take(8).forEach { item ->
                 Row(verticalAlignment = Alignment.CenterVertically) {
-                    Icon(if (item.d) Icons.Outlined.CheckBox else Icons.Outlined.CheckBoxOutlineBlank, null, Modifier.size(16.dp), tint = MaterialTheme.colorScheme.onSurfaceVariant)
+                    Icon(if (item.d) PorchIcons.SquareCheck else PorchIcons.Square, null, Modifier.size(16.dp), tint = MaterialTheme.colorScheme.onSurfaceVariant)
                     Spacer(Modifier.width(4.dp))
                     Text(item.t, style = MaterialTheme.typography.bodySmall, maxLines = 1, overflow = TextOverflow.Ellipsis,
                         textDecoration = if (item.d) TextDecoration.LineThrough else null,
@@ -248,14 +229,14 @@ fun NoteEditor(id: String?, onBack: () -> Unit) {
         topBar = {
             TopAppBar(
                 colors = TopAppBarDefaults.topAppBarColors(containerColor = Color.Transparent),
-                navigationIcon = { IconButton(onClick = { leave() }) { Icon(Icons.AutoMirrored.Filled.ArrowBack, "Back") } },
+                navigationIcon = { IconButton(onClick = { leave() }) { Icon(PorchIcons.Back, "Back") } },
                 title = {},
                 actions = {
                     IconButton(onClick = { note = note.copy(pinned = !note.pinned) }) {
-                        Icon(if (note.pinned) Icons.Filled.PushPin else Icons.Outlined.PushPin, if (note.pinned) "Unpin" else "Pin")
+                        Icon(if (note.pinned) PorchIcons.PinFull else PorchIcons.Pin, if (note.pinned) "Unpin" else "Pin")
                     }
                     IconButton(onClick = { note = note.copy(archived = !note.archived, pinned = false); leave() }) {
-                        Icon(if (note.archived) Icons.Outlined.Unarchive else Icons.Outlined.Archive, if (note.archived) "Unarchive" else "Archive")
+                        Icon(if (note.archived) PorchIcons.Unarchive else PorchIcons.Archive, if (note.archived) "Unarchive" else "Archive")
                     }
                     IconButton(onClick = {
                         val text = buildString {
@@ -264,21 +245,21 @@ fun NoteEditor(id: String?, onBack: () -> Unit) {
                         }.trim()
                         context.startActivity(android.content.Intent.createChooser(
                             android.content.Intent(android.content.Intent.ACTION_SEND).setType("text/plain").putExtra(android.content.Intent.EXTRA_TEXT, text), "Share note"))
-                    }) { Icon(Icons.Outlined.Share, "Share") }
+                    }) { Icon(PorchIcons.Share, "Share") }
                 },
             )
         },
         bottomBar = {
             Row(Modifier.fillMaxWidth().imePadding().padding(horizontal = Space.sm, vertical = 4.dp), verticalAlignment = Alignment.CenterVertically) {
-                IconButton(onClick = { colors = !colors }) { Icon(Icons.Outlined.Palette, "Colour") }
+                IconButton(onClick = { colors = !colors }) { Icon(PorchIcons.Palette, "Colour") }
                 IconButton(onClick = {
                     note = if (note.checklist == null)
                         note.copy(checklist = note.body.lines().filter { it.isNotBlank() }.map { CheckItem(it.trim()) }.ifEmpty { listOf(CheckItem()) }, body = "")
                     else note.copy(body = note.checklist!!.joinToString("\n") { it.t }, checklist = null)
-                }) { Icon(Icons.Outlined.Checklist, if (note.checklist == null) "Make a checklist" else "Make plain text") }
-                IconButton(onClick = { addingLabel = true }) { Icon(Icons.Outlined.Label, "Add a label") }
+                }) { Icon(PorchIcons.Checklist, if (note.checklist == null) "Make a checklist" else "Make plain text") }
+                IconButton(onClick = { addingLabel = true }) { Icon(PorchIcons.Tag, "Add a label") }
                 IconButton(onClick = { remindStep = 1 }) {
-                    Icon(if (note.reminderAt != null) Icons.Outlined.NotificationsActive else Icons.Outlined.AddAlert,
+                    Icon(if (note.reminderAt != null) PorchIcons.BellRing else PorchIcons.BellPlus,
                         if (note.reminderAt != null) "Change the reminder" else "Remind me", tint = if (note.reminderAt != null) MaterialTheme.colorScheme.primary else LocalContentColor.current)
                 }
                 note.reminderAt?.let { r ->
@@ -287,7 +268,7 @@ fun NoteEditor(id: String?, onBack: () -> Unit) {
                         color = MaterialTheme.colorScheme.primary, modifier = Modifier.clickable { remindStep = 1 })
                 }
                 Spacer(Modifier.weight(1f))
-                if (MiniApps.notes.get(noteId) != null) IconButton(onClick = { confirmDelete = true }) { Icon(Icons.Outlined.Delete, "Delete note") }
+                if (MiniApps.notes.get(noteId) != null) IconButton(onClick = { confirmDelete = true }) { Icon(PorchIcons.Trash, "Delete note") }
             }
         },
     ) { pad ->
@@ -324,7 +305,7 @@ fun NoteEditor(id: String?, onBack: () -> Unit) {
                     val item = list[i]
                     Row(verticalAlignment = Alignment.CenterVertically) {
                         IconButton(onClick = { note = note.copy(checklist = list.toMutableList().also { it[i] = item.copy(d = !item.d) }) }) {
-                            Icon(if (item.d) Icons.Outlined.CheckBox else Icons.Outlined.CheckBoxOutlineBlank, if (item.d) "Untick" else "Tick")
+                            Icon(if (item.d) PorchIcons.SquareCheck else PorchIcons.Square, if (item.d) "Untick" else "Tick")
                         }
                         BasicTextField(item.t, { v -> note = note.copy(checklist = list.toMutableList().also { it[i] = item.copy(t = v.take(300)) }) },
                             textStyle = MaterialTheme.typography.bodyLarge.copy(
@@ -332,12 +313,12 @@ fun NoteEditor(id: String?, onBack: () -> Unit) {
                                 textDecoration = if (item.d) TextDecoration.LineThrough else null),
                             cursorBrush = SolidColor(MaterialTheme.colorScheme.primary), modifier = Modifier.weight(1f),
                             decorationBox = { inner -> if (item.t.isEmpty()) Text("List item", color = MaterialTheme.colorScheme.onSurfaceVariant); inner() })
-                        IconButton(onClick = { note = note.copy(checklist = list.filterIndexed { j, _ -> j != i }) }) { Icon(Icons.Filled.Close, "Remove item", Modifier.size(18.dp)) }
+                        IconButton(onClick = { note = note.copy(checklist = list.filterIndexed { j, _ -> j != i }) }) { Icon(PorchIcons.Close, "Remove item", Modifier.size(18.dp)) }
                     }
                 }
                 item {
                     if (list.size < 200) TextButton(onClick = { note = note.copy(checklist = list + CheckItem()) }) {
-                        Icon(Icons.Filled.Add, null); Spacer(Modifier.width(6.dp)); Text("List item")
+                        Icon(PorchIcons.Plus, null); Spacer(Modifier.width(6.dp)); Text("List item")
                     }
                     Spacer(Modifier.height(160.dp))
                 }
@@ -346,7 +327,7 @@ fun NoteEditor(id: String?, onBack: () -> Unit) {
                 Row(Modifier.horizontalScroll(rememberScrollState()), horizontalArrangement = Arrangement.spacedBy(6.dp)) {
                     note.labels.forEach { l ->
                         androidx.compose.material3.InputChip(true, { note = note.copy(labels = note.labels - l) }, { Text(l) },
-                            trailingIcon = { Icon(Icons.Filled.Close, "Remove label $l", Modifier.size(16.dp)) })
+                            trailingIcon = { Icon(PorchIcons.Close, "Remove label $l", Modifier.size(16.dp)) })
                     }
                 }
             }

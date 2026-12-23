@@ -237,7 +237,7 @@ function SignedIn({ accountId }) {
   }, []);
 
   const updateChatUnread = useCallback((rows) => {
-    setChatUnread(rows.reduce((total, chat) => total + Number(chat.unread || 0), 0));
+    setChatUnread(rows.filter((chat) => Number(chat.unread) > 0).length);
   }, []);
 
   useEffect(() => {

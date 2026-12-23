@@ -38,6 +38,7 @@ class PorchApp : Application(), SingletonImageLoader.Factory {
             .crossfade(true)
             // animated GIFs (profile pictures, photos) play instead of standing still
             .components {
+                add(com.porch.app.ui.chats.ChatPhotoCache)
                 if (android.os.Build.VERSION.SDK_INT >= 28) add(coil3.gif.AnimatedImageDecoder.Factory())
                 else add(coil3.gif.GifDecoder.Factory())
             }

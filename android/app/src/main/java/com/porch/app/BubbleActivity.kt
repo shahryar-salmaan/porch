@@ -61,6 +61,8 @@ open class BubbleActivity : ComponentActivity() {
     companion object {
         /** The "chat" id that means the chat list. */
         const val LIST = "list"
+        /** "New chat", opened from the list (floating window only). */
+        const val NEW = "new"
     }
 
     /** The chat on screen, or [LIST] for the chat list (floating window only). */
@@ -98,9 +100,10 @@ open class BubbleActivity : ComponentActivity() {
                             ) { target ->
                                 if (target == LIST) com.porch.app.ui.chats.ChatsScreen(
                                     onOpenChat = { openChat(it) },
-                                    onNewChat = { openApp("porch://chats") },
+                                    onNewChat = { screen = NEW },
                                     onOpenApp = { openApp("porch://chats") },
-                                ) else if (target != null) ChatScreen(
+                                ) else if (target == NEW) com.porch.app.ui.chats.NewChatScreen(onBack = { back() }, onOpened = { openChat(it) })
+                                else if (target != null) ChatScreen(
                                     chatId = target,
                                     onBack = { back() },
                                     onOpenProfile = { u -> openApp("porch://u/$u") },
@@ -207,7 +210,7 @@ class FloatingChatActivity : BubbleActivity() {
         currentFocus?.clearFocus()
         androidx.core.view.WindowCompat.getInsetsController(window, window.decorView).hide(androidx.core.view.WindowInsetsCompat.Type.ime())
         shown.targetState = false
-        com.porch.app.notify.ChatHeadService.current?.chatClosed()
+        com.porch.app.notify.ChatHeadService.current?.chatClosed(now = true)
     }
 
     // While this window is on screen the heads sit in a row above it; when it
@@ -215,7 +218,7 @@ class FloatingChatActivity : BubbleActivity() {
     override fun onStart() {
         super.onStart()
         com.porch.app.notify.ChatHeads.windowVisible = true
-        screen?.let { com.porch.app.notify.ChatHeadService.current?.chatShown(it) }
+        screen?.let { com.porch.app.notify.ChatHeadService.current?.chatShown(if (it == NEW) LIST else it) }
         // Tapping this chat's head again puts the chat away.
         com.porch.app.notify.ChatHeadService.minimize = { runOnUiThread { close() } }
     }
@@ -252,7 +255,7 @@ fun FloatingChatFrame(
     headX: Float? = null,
     content: @Composable () -> Unit,
 ) {
-    val scrim by animateFloatAsState(if (shown.targetState) 0.45f else 0f, tween(250), label = "scrim")
+    val scrim by animateFloatAsState(if (shown.targetState) 0.45f else 0f, tween(if (shown.targetState) 160 else 130), label = "scrim")
     // While the window closes the keyboard slides away too. The chat keeps the room the keyboard
     // had until the window is gone, so it doesn't re-arrange itself on every frame of the closing
     // animation (that made closing after typing slow and jumpy).
@@ -272,13 +275,12 @@ fun FloatingChatFrame(
             visibleState = shown,
             enter = if (headX != null) {
                 val from = androidx.compose.ui.graphics.TransformOrigin(headX, 0f)
-                androidx.compose.animation.scaleIn(androidx.compose.animation.core.spring(dampingRatio = 0.82f, stiffness = 420f), 0.12f, from) +
-                    fadeIn(tween(140))
-            } else slideInVertically(tween(320, easing = EaseOutCubic)) { it } + fadeIn(tween(150)),
+                androidx.compose.animation.scaleIn(tween(190, easing = EaseOutCubic), 0.5f, from) + fadeIn(tween(80))
+            } else slideInVertically(tween(240, easing = EaseOutCubic)) { it } + fadeIn(tween(100)),
             exit = if (headX != null) {
                 val to = androidx.compose.ui.graphics.TransformOrigin(headX, 0f)
-                androidx.compose.animation.scaleOut(tween(210, easing = EaseInCubic), 0.12f, to) + fadeOut(tween(190, delayMillis = 30))
-            } else slideOutVertically(tween(220, easing = EaseInCubic)) { it } + fadeOut(tween(220)),
+                androidx.compose.animation.scaleOut(tween(130, easing = EaseInCubic), 0.5f, to) + fadeOut(tween(110, delayMillis = 20))
+            } else slideOutVertically(tween(160, easing = EaseInCubic)) { it } + fadeOut(tween(160)),
             modifier = Modifier.align(Alignment.BottomCenter),
         ) {
             Column(

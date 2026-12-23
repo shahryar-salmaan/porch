@@ -1,5 +1,6 @@
 package com.porch.app.ui.apps
 
+import com.porch.app.ui.components.PorchIcons
 import android.Manifest
 import android.os.Build
 import androidx.activity.compose.rememberLauncherForActivityResult
@@ -20,12 +21,6 @@ import androidx.compose.foundation.layout.width
 import androidx.compose.foundation.lazy.LazyColumn
 import androidx.compose.foundation.lazy.items
 import androidx.compose.foundation.shape.RoundedCornerShape
-import androidx.compose.material.icons.Icons
-import androidx.compose.material.icons.automirrored.filled.ArrowBack
-import androidx.compose.material.icons.filled.Check
-import androidx.compose.material.icons.outlined.LocationOn
-import androidx.compose.material.icons.outlined.Notifications
-import androidx.compose.material.icons.outlined.NotificationsOff
 import androidx.compose.material3.Icon
 import androidx.compose.material3.IconButton
 import androidx.compose.material3.MaterialTheme
@@ -89,7 +84,7 @@ fun PrayerScreen(onBack: () -> Unit) {
     Scaffold(
         topBar = {
             TopAppBar(
-                navigationIcon = { IconButton(onClick = onBack) { Icon(Icons.AutoMirrored.Filled.ArrowBack, "Back") } },
+                navigationIcon = { IconButton(onClick = onBack) { Icon(PorchIcons.Back, "Back") } },
                 title = { Text("Prayer times", fontWeight = FontWeight.Bold) },
             )
         },
@@ -101,7 +96,7 @@ fun PrayerScreen(onBack: () -> Unit) {
                         .background(Brush.linearGradient(listOf(Color(0xFF0E8C8C), Color(0xFF16507A)))).padding(Space.lg),
                 ) {
                     Row(verticalAlignment = Alignment.CenterVertically, modifier = Modifier.clickable { choosingCity = true }) {
-                        Icon(Icons.Outlined.LocationOn, null, tint = Color.White, modifier = Modifier.size(18.dp))
+                        Icon(PorchIcons.Place, null, tint = Color.White, modifier = Modifier.size(18.dp))
                         Spacer(Modifier.width(4.dp))
                         Text(city.name + "  ·  change", color = Color.White.copy(alpha = 0.9f), style = MaterialTheme.typography.labelLarge)
                     }
@@ -155,7 +150,7 @@ fun PrayerScreen(onBack: () -> Unit) {
                         reminders = if (on) reminders - name else reminders + name
                         PrayerAlarm.setEnabled(context, reminders)
                     }) {
-                        Icon(if (on) Icons.Outlined.Notifications else Icons.Outlined.NotificationsOff,
+                        Icon(if (on) PorchIcons.Bell else PorchIcons.BellOff,
                             if (on) "Turn off the $name reminder" else "Remind me at $name", tint = if (on) Teal else MaterialTheme.colorScheme.outline)
                     } else Spacer(Modifier.width(48.dp))
                 }
@@ -194,7 +189,7 @@ fun PrayerScreen(onBack: () -> Unit) {
                 Row(Modifier.fillMaxWidth().clickable { PrayerTimes.setCity(context, c); version++; choosingCity = false }.padding(horizontal = Space.lg, vertical = 14.dp),
                     verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.SpaceBetween) {
                     Text(c.name, style = MaterialTheme.typography.bodyLarge)
-                    if (c.name == city.name) Icon(Icons.Filled.Check, "Chosen", tint = Teal)
+                    if (c.name == city.name) Icon(PorchIcons.Check, "Chosen", tint = Teal)
                 }
             }
         }

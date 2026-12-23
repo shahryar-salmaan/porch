@@ -60,6 +60,11 @@ export function Terms({ signedIn }) {
         risk. Where we can, we tell you why.
       </p>
       <p>
+        <strong>Corrections.</strong> The owner of {app} can also correct a post, comment, profile, page or group that breaks these
+        rules, for example to take out a slur or a fake name. You get a notice that says what changed and why, a post's earlier text
+        stays in its edit history marked as changed by {app}, and every correction is recorded in the audit log. Private chats are never edited.
+      </p>
+      <p>
         <strong>Messages and investigations.</strong> Your chats are private: other people, and {app}'s moderators and admins,
         cannot read them. Staff only see a message when someone in the chat reports it. In serious cases the owner of {app}
         may read the chats of an account under investigation, and see a summary of its activity (how many messages, posts
@@ -130,6 +135,7 @@ export function Privacy({ signedIn }) {
         <li><strong>Link previews:</strong> when a post or message has a web link, our server reads that page's title, short description and picture once and keeps them, so the link can show a preview card. We note who asked for a new page (kept one day) to stop anyone overusing this. The preview picture loads from the linked website, which can then see your internet address, as when you open any link.</li>
         <li><strong>Muted words:</strong> words you choose to mute, so posts and comments with them are folded away for you. Only you can see the list.</li>
         <li><strong>Close friends list:</strong> the people you put on your Close friends list for stories. Only you can see the list; people on it can tell only because they see stories you share with Close friends.</li>
+        <li><strong>Story views and reactions:</strong> who has seen your story and what they reacted with. The person whose story it is sees both; other viewers don't. You can take a reaction back.</li>
         <li><strong>Poll votes:</strong> which choice you picked in a poll. Other people, including the person who made the poll, see only the totals, never who voted for what.</li>
         <li><strong>Sign-up network:</strong> when an account is created we keep the internet address it came from (for IPv6, only the first part that identifies the connection) for 24 hours, to limit how many accounts one network can create and stop spam sign-ups. It is then deleted.</li>
       </ul>

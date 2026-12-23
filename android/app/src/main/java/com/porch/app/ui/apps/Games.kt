@@ -1,5 +1,6 @@
 package com.porch.app.ui.apps
 
+import com.porch.app.ui.components.PorchIcons
 import androidx.compose.animation.animateColorAsState
 import androidx.compose.foundation.background
 import androidx.compose.foundation.border
@@ -18,14 +19,11 @@ import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.layout.width
 import androidx.compose.foundation.lazy.LazyColumn
+import androidx.compose.foundation.rememberScrollState
+import androidx.compose.foundation.verticalScroll
 import androidx.compose.foundation.lazy.items
 import androidx.compose.foundation.shape.CircleShape
 import androidx.compose.foundation.shape.RoundedCornerShape
-import androidx.compose.material.icons.Icons
-import androidx.compose.material.icons.automirrored.filled.ArrowBack
-import androidx.compose.material.icons.outlined.Flag
-import androidx.compose.material.icons.outlined.Refresh
-import androidx.compose.material.icons.outlined.SmartToy
 import androidx.compose.material3.AlertDialog
 import androidx.compose.material3.Button
 import androidx.compose.material3.FilterChip
@@ -48,8 +46,6 @@ import androidx.compose.runtime.remember
 import androidx.compose.runtime.rememberCoroutineScope
 import androidx.compose.runtime.saveable.rememberSaveable
 import androidx.compose.runtime.setValue
-import androidx.compose.material.icons.outlined.Close
-import androidx.compose.material.icons.outlined.Search
 import androidx.compose.material3.OutlinedTextField
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
@@ -118,9 +114,9 @@ fun GamesScreen(onBack: () -> Unit, onOpen: (String) -> Unit) {
     Scaffold(
         topBar = {
             TopAppBar(
-                navigationIcon = { IconButton(onClick = onBack) { Icon(Icons.AutoMirrored.Filled.ArrowBack, "Back") } },
+                navigationIcon = { IconButton(onClick = onBack) { Icon(PorchIcons.Back, "Back") } },
                 title = { Text("Games", fontWeight = FontWeight.Bold) },
-                actions = { IconButton(onClick = { reload++ }) { Icon(Icons.Outlined.Refresh, "Refresh") } },
+                actions = { IconButton(onClick = { reload++ }) { Icon(PorchIcons.Refresh, "Refresh") } },
             )
         },
     ) { pad ->
@@ -214,7 +210,7 @@ private fun GameCard(kind: String, modifier: Modifier, solo: Boolean = false, on
         Spacer(Modifier.height(10.dp))
         Text(gameName(kind), fontWeight = FontWeight.Bold, maxLines = 1, style = MaterialTheme.typography.bodyMedium)
         Row(verticalAlignment = Alignment.CenterVertically) {
-            if (solo) Icon(Icons.Outlined.SmartToy, null, Modifier.size(14.dp), tint = MaterialTheme.colorScheme.onSurfaceVariant)
+            if (solo) Icon(PorchIcons.Bot, null, Modifier.size(14.dp), tint = MaterialTheme.colorScheme.onSurfaceVariant)
             Text(if (solo) " vs phone" else if (kind == "ludo") "2–4 friends" else "Challenge a friend", style = MaterialTheme.typography.bodySmall, color = MaterialTheme.colorScheme.onSurfaceVariant)
         }
     }
@@ -252,7 +248,7 @@ private fun GameRow(g: GameMatch, me: String, onRemove: (() -> Unit)? = null, on
             Text(status, style = MaterialTheme.typography.bodySmall,
                 color = if (g.status == "playing" && g.turnId() == me) MaterialTheme.colorScheme.primary else MaterialTheme.colorScheme.onSurfaceVariant)
         }
-        if (onRemove != null) IconButton(onClick = onRemove) { Icon(Icons.Outlined.Close, "Remove from list", tint = MaterialTheme.colorScheme.onSurfaceVariant) }
+        if (onRemove != null) IconButton(onClick = onRemove) { Icon(PorchIcons.Close, "Remove from list", tint = MaterialTheme.colorScheme.onSurfaceVariant) }
     }
 }
 
@@ -275,17 +271,17 @@ private fun LudoRow(l: LudoGame, me: String, people: Map<String, com.porch.app.d
             Text(status, style = MaterialTheme.typography.bodySmall,
                 color = if (l.status == "playing" && turnName == null && me !in l.outPlayers) MaterialTheme.colorScheme.primary else MaterialTheme.colorScheme.onSurfaceVariant)
         }
-        if (onRemove != null) IconButton(onClick = onRemove) { Icon(Icons.Outlined.Close, "Remove from list", tint = MaterialTheme.colorScheme.onSurfaceVariant) }
+        if (onRemove != null) IconButton(onClick = onRemove) { Icon(PorchIcons.Close, "Remove from list", tint = MaterialTheme.colorScheme.onSurfaceVariant) }
     }
 }
 
 @Composable
-private fun PickFriend(kind: String, onDismiss: () -> Unit, onStarted: (String) -> Unit) {
+private fun PickFriend(kind: String, only: Set<String>? = null, onDismiss: () -> Unit, onStarted: (String) -> Unit) {
     var friends by remember { mutableStateOf<List<FriendRow>?>(null) }
     var busy by remember { mutableStateOf(false) }
     val scope = rememberCoroutineScope()
     LaunchedEffect(Unit) {
-        friends = runCatching { Repo.friendLists().filter { it.relation == "friends" && !it.isBot } }.getOrElse { AppState.toast(Errors.message(it)); emptyList() }
+        friends = runCatching { Repo.friendLists().filter { it.relation == "friends" && !it.isBot && (only == null || it.id in only) } }.getOrElse { AppState.toast(Errors.message(it)); emptyList() }
     }
     var query by remember { mutableStateOf("") }
     val multi = kind == "ludo"
@@ -296,8 +292,8 @@ private fun PickFriend(kind: String, onDismiss: () -> Unit, onStarted: (String) 
         Text(if (multi) "Pick 1 to 3 friends. They each get a message. You go first." else "They get a message in your chat. You go first.", style = MaterialTheme.typography.bodySmall,
             color = MaterialTheme.colorScheme.onSurfaceVariant, modifier = Modifier.padding(horizontal = Space.lg, vertical = 4.dp))
         OutlinedTextField(query, { query = it.take(40) }, Modifier.fillMaxWidth().padding(horizontal = Space.lg, vertical = Space.xs),
-            singleLine = true, placeholder = { Text("Search your friends") }, leadingIcon = { Icon(Icons.Outlined.Search, null) },
-            trailingIcon = { if (query.isNotEmpty()) IconButton(onClick = { query = "" }) { Icon(Icons.Outlined.Close, "Clear") } },
+            singleLine = true, placeholder = { Text("Search your friends") }, leadingIcon = { Icon(PorchIcons.Search, null) },
+            trailingIcon = { if (query.isNotEmpty()) IconButton(onClick = { query = "" }) { Icon(PorchIcons.Close, "Clear") } },
             shape = RoundedCornerShape(24.dp))
         LazyColumn(Modifier.fillMaxWidth().height(440.dp)) {
             val q = query.trim().lowercase().removePrefix("@")
@@ -307,7 +303,7 @@ private fun PickFriend(kind: String, onDismiss: () -> Unit, onStarted: (String) 
                     all.filter { f -> (q in f.displayName.lowercase() || q in f.username.lowercase()) && !(f.displayName.lowercase().split(' ').any { w -> w.startsWith(q) } || f.username.lowercase().startsWith(q)) }
             }
             if (list == null) item { Text("Loading…", Modifier.padding(Space.lg)) }
-            else if (friends.isNullOrEmpty()) item { Text("Add some friends first, then challenge them here.", Modifier.padding(Space.lg)) }
+            else if (friends.isNullOrEmpty()) item { Text(if (only != null) "None of your friends are in this group yet." else "Add some friends first, then challenge them here.", Modifier.padding(Space.lg)) }
             else if (list.isEmpty()) item { Text("No friend matches \"$query\".", Modifier.padding(Space.lg), color = MaterialTheme.colorScheme.onSurfaceVariant) }
             else items(list, key = { it.id }) { f ->
                 Row(Modifier.fillMaxWidth().clickable(enabled = !busy) {
@@ -342,6 +338,56 @@ private fun PickFriend(kind: String, onDismiss: () -> Unit, onStarted: (String) 
             },
             modifier = Modifier.fillMaxWidth().padding(Space.lg),
         ) { Text(if (chosen.isEmpty()) "Pick your friends" else "Start Ludo with ${chosen.size + 1} players") }
+    }
+}
+
+/**
+ * "Play a game" from a chat: pick one and it starts with the person you're writing with (they get an
+ * invitation in the chat). In a group you pick which friends to play with.
+ */
+@OptIn(androidx.compose.material3.ExperimentalMaterial3Api::class)
+@Composable
+fun ChatGameSheet(group: Boolean, people: List<String>, name: String, onDismiss: () -> Unit) {
+    val scope = rememberCoroutineScope()
+    var picking by remember { mutableStateOf<String?>(null) }
+    var busy by remember { mutableStateOf(false) }
+    fun open(id: String) {
+        onDismiss()
+        com.porch.app.ui.PendingLink.uri.value = android.net.Uri.parse("porch://game/${id.removePrefix("ludo:")}")
+    }
+    picking?.let { kind -> PickFriend(kind, people.toSet(), onDismiss = onDismiss, onStarted = ::open); return }
+    ModalBottomSheet(onDismissRequest = onDismiss, sheetState = rememberModalBottomSheetState(skipPartiallyExpanded = true)) {
+        ChatGames(if (group) "Then pick your friends in this group." else "You go first. $name gets an invitation in this chat.", enabled = !busy) { kind ->
+            val friend = people.firstOrNull()
+            if (group || friend == null) { picking = kind; return@ChatGames }
+            busy = true
+            scope.launch {
+                runCatching { if (kind == "ludo") Repo.ludoStart(listOf(friend)) else Repo.startGame(friend, kind) }
+                    .onSuccess(::open).onFailure { AppState.toast(Errors.message(it)) }
+                busy = false
+            }
+        }
+    }
+}
+
+@Composable
+internal fun ChatGames(line: String, enabled: Boolean, onPick: (String) -> Unit) {
+    Column(Modifier.fillMaxWidth().padding(horizontal = Space.lg).padding(bottom = Space.lg)) {
+        Text("Play a game", style = MaterialTheme.typography.titleLarge, fontWeight = FontWeight.Bold)
+        Text(line, style = MaterialTheme.typography.bodyMedium, color = MaterialTheme.colorScheme.onSurfaceVariant, modifier = Modifier.padding(top = 2.dp, bottom = Space.md))
+        listOf(listOf("ludo", "chess"), listOf("tictactoe", "four")).forEach { pair ->
+            Row(Modifier.fillMaxWidth().padding(bottom = 10.dp), horizontalArrangement = Arrangement.spacedBy(10.dp)) {
+                pair.forEach { kind ->
+                    Column(
+                        Modifier.weight(1f).clip(RoundedCornerShape(20.dp)).background(MaterialTheme.colorScheme.surfaceContainerHighest)
+                            .clickable(enabled = enabled) { onPick(kind) }.padding(14.dp),
+                    ) {
+                        MiniBoard(kind)
+                        Text(gameName(kind), fontWeight = FontWeight.SemiBold, maxLines = 1, modifier = Modifier.padding(top = 10.dp))
+                    }
+                }
+            }
+        }
     }
 }
 
@@ -395,7 +441,7 @@ fun GameScreen(id: String, onBack: () -> Unit, onOpenProfile: (String) -> Unit, 
     Scaffold(
         topBar = {
             TopAppBar(
-                navigationIcon = { IconButton(onClick = onBack) { Icon(Icons.AutoMirrored.Filled.ArrowBack, "Back") } },
+                navigationIcon = { IconButton(onClick = onBack) { Icon(PorchIcons.Back, "Back") } },
                 title = { Text(game?.let { gameName(it.kind) } ?: "Game", fontWeight = FontWeight.Bold) },
                 actions = {
                     if (game?.status == "playing") TextButton(onClick = { resigning = true }) { Text(if (game.moves == 0) "Cancel game" else "Give up") }
@@ -406,49 +452,54 @@ fun GameScreen(id: String, onBack: () -> Unit, onOpenProfile: (String) -> Unit, 
             )
         },
     ) { pad ->
-        Column(Modifier.padding(pad).fillMaxSize().padding(Space.lg), horizontalAlignment = Alignment.CenterHorizontally) {
-            if (game == null) { Text(error ?: "Loading…", color = MaterialTheme.colorScheme.onSurfaceVariant); return@Column }
+        // Every line over the board keeps its height, so the board never jumps while you play.
+        Column(Modifier.padding(pad).fillMaxSize().verticalScroll(rememberScrollState()).padding(horizontal = Space.md), horizontalAlignment = Alignment.CenterHorizontally) {
+            if (game == null) { Text(error ?: "Loading…", color = MaterialTheme.colorScheme.onSurfaceVariant, modifier = Modifier.padding(Space.lg)); return@Column }
             val mine = if (game.xId == me.id) 'x' else 'o'
-            Row(verticalAlignment = Alignment.CenterVertically, modifier = Modifier.clickable { other?.let { onOpenProfile(it.id) } }) {
-                Avatar(other?.avatarUrl, other?.displayName ?: "", 36.dp)
-                Spacer(Modifier.width(8.dp))
-                Text("You vs ${other?.displayName ?: "a friend"}", fontWeight = FontWeight.SemiBold)
-            }
-            Spacer(Modifier.height(Space.sm))
-            if (game.kind == "chess") Text(if (mine == 'x') "You play white" else "You play black", color = MaterialTheme.colorScheme.onSurfaceVariant)
-            else Piece(game.kind, mine, Modifier.size(18.dp))
-            Spacer(Modifier.height(Space.md))
+            val them = other?.displayName ?: "Your friend"
+            val myMove = game.status == "playing" && game.turnId() == me.id
             val headline = when (game.status) {
-                "playing" -> if (game.turnId() == me.id) "Your move" else "${other?.displayName ?: "They"}'s move…"
+                "playing" -> if (myMove) "Your move" else "$them's move"
                 "draw" -> "It's a draw"
                 "cancelled" -> "Game cancelled"
-                else -> if (game.winner == me.id) "You won! 🎉" else if (game.status == "resigned") "You gave up" else "${other?.displayName ?: "They"} won"
+                "resigned" -> if (game.winner == me.id) "You won, $them gave up 🎉" else "You gave up"
+                else -> if (game.winner == me.id) "You won! 🎉" else "$them won"
             }
-            Text(headline, style = MaterialTheme.typography.headlineSmall, fontWeight = FontWeight.Bold)
             val chessPos = if (game.kind == "chess") remember(game.board) { runCatching { Chess.parse(game.board) }.getOrNull() } else null
+            val canMove = myMove && !sending
             if (chessPos != null) {
-                val you = "You"; val them = other?.displayName ?: "They"
-                chessStatus(chessPos, if (mine == 'x') you else them, if (mine == 'x') them else you)?.let {
-                    Text(it.replace("You: check!", "You're in check!"), color = MaterialTheme.colorScheme.error, fontWeight = FontWeight.SemiBold)
+                val status = if (game.status == "resigned" || game.status == "cancelled") null else chessStatus(chessPos, them, mine == 'x')
+                ChessTable(
+                    chessPos, mine == 'x', ChessSeat(me.active.displayName.ifBlank { "You" }, me.active.avatarUrl),
+                    ChessSeat(them, other?.avatarUrl, onClick = other?.let { o -> { onOpenProfile(o.id) } }), game.history.split(' ').lastOrNull()?.let(::uciSquares),
+                    headline = status ?: headline, alert = status != null && game.status == "playing", playing = game.status == "playing", otherNote = null,
+                    onMove = if (!canMove) null else { m ->
+                        val after = Chess.play(chessPos, m)
+                        val before = game
+                        g = game.copy(board = after.fen(), turn = if (mine == 'x') "o" else "x", history = (game.history + " " + m.uci()).trim())
+                        sending = true
+                        scope.launch {
+                            runCatching { Repo.chessMove(id, m.uci(), after.fen(), Chess.result(after)) }
+                                .onSuccess { runCatching { channel?.broadcast("moved", JsonObject(emptyMap())) }; load() }
+                                .onFailure { g = before; AppState.toast(Errors.message(it)) }
+                            sending = false
+                        }
+                    },
+                )
+            } else {
+                Row(verticalAlignment = Alignment.CenterVertically, modifier = Modifier.height(56.dp).clip(RoundedCornerShape(12.dp)).clickable { other?.let { onOpenProfile(it.id) } }.padding(horizontal = Space.sm)) {
+                    Avatar(other?.avatarUrl, them, 36.dp)
+                    Spacer(Modifier.width(10.dp))
+                    Text("You vs $them", fontWeight = FontWeight.SemiBold, maxLines = 1, modifier = Modifier.weight(1f, fill = false))
+                    Spacer(Modifier.width(10.dp))
+                    Text("You are", style = MaterialTheme.typography.bodyMedium, color = MaterialTheme.colorScheme.onSurfaceVariant)
+                    Spacer(Modifier.width(6.dp))
+                    Piece(game.kind, mine, Modifier.size(20.dp))
                 }
+                GameHeadline(headline, null)
+                Spacer(Modifier.height(Space.sm))
             }
-            if (game.status == "resigned" && game.winner == me.id) Text("They gave up.", color = MaterialTheme.colorScheme.onSurfaceVariant)
-            Spacer(Modifier.height(Space.lg))
-            val canMove = game.status == "playing" && game.turnId() == me.id && !sending
-            if (chessPos != null) ChessBoard(chessPos, whiteBottom = mine == 'x', last = game.history.split(' ').lastOrNull()?.let(::uciSquares),
-                onMove = if (!canMove || game.kind != "chess") null else { m ->
-                    val after = Chess.play(chessPos, m)
-                    val before = game
-                    g = game.copy(board = after.fen(), turn = if (mine == 'x') "o" else "x", history = (game.history + " " + m.uci()).trim())
-                    sending = true
-                    scope.launch {
-                        runCatching { Repo.chessMove(id, m.uci(), after.fen(), Chess.result(after)) }
-                            .onSuccess { runCatching { channel?.broadcast("moved", JsonObject(emptyMap())) }; load() }
-                            .onFailure { g = before; AppState.toast(Errors.message(it)) }
-                        sending = false
-                    }
-                })
-            else Board(game.kind, game.board, last = game.lastCell, win = GameLogic.winLine(game.kind, game.board), onMove = if (!canMove) null else { cell ->
+            if (game.kind != "chess") Board(game.kind, game.board, last = game.lastCell, win = GameLogic.winLine(game.kind, game.board), onMove = if (!canMove) null else { cell ->
                 val after = GameLogic.play(game.kind, game.board, cell, mine) ?: return@Board
                 // show it at once, then let the database check it
                 val before = game
@@ -528,21 +579,20 @@ private fun SoloGame(kind: String, onBack: () -> Unit) {
     Scaffold(
         topBar = {
             TopAppBar(
-                navigationIcon = { IconButton(onClick = onBack) { Icon(Icons.AutoMirrored.Filled.ArrowBack, "Back") } },
+                navigationIcon = { IconButton(onClick = onBack) { Icon(PorchIcons.Back, "Back") } },
                 title = { Text(gameName(kind), fontWeight = FontWeight.Bold) },
             )
         },
     ) { pad ->
-        Column(Modifier.padding(pad).fillMaxSize().padding(Space.lg), horizontalAlignment = Alignment.CenterHorizontally) {
+        Column(Modifier.padding(pad).fillMaxSize().verticalScroll(rememberScrollState()).padding(Space.lg), horizontalAlignment = Alignment.CenterHorizontally) {
             Text("You ${score.first}  ·  Phone ${score.second}  ·  Draws ${score.third}", color = MaterialTheme.colorScheme.onSurfaceVariant)
-            Spacer(Modifier.height(Space.md))
-            Text(when (result) {
-                null -> if (turn == you) "Your move" else "Phone is thinking…"
+            GameHeadline(when (result) {
+                null -> if (turn == you) "Your move" else "Phone's move"
                 "draw" -> "It's a draw"
                 you.toString() -> "You won! 🎉"
                 else -> "The phone won"
-            }, style = MaterialTheme.typography.headlineSmall, fontWeight = FontWeight.Bold)
-            Spacer(Modifier.height(Space.lg))
+            }, null)
+            Spacer(Modifier.height(Space.sm))
             Board(kind, board, last = last, win = GameLogic.winLine(kind, board), onMove = if (result != null || turn != you) null else { m ->
                 GameLogic.play(kind, board, m, you)?.let { last = GameLogic.landing(kind, board, m); board = it }
             })

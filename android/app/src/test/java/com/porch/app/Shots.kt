@@ -13,6 +13,16 @@ import com.porch.app.data.Me
 import com.porch.app.data.Profile
 import com.porch.app.ui.theme.PorchTheme
 
+/** The app itself and its settings, for screens that ask for them (the picture tests don't start the real app). */
+fun fakeApp() {
+    val app = PorchApp()
+    android.content.ContextWrapper::class.java.getDeclaredMethod("attachBaseContext", android.content.Context::class.java)
+        .apply { isAccessible = true }.invoke(app, org.robolectric.RuntimeEnvironment.getApplication())
+    fun put(name: String, value: Any) = PorchApp::class.java.getDeclaredField(name).apply { isAccessible = true }.set(null, value)
+    put("instance", app)
+    put("settings", com.porch.app.data.LocalSettings(app))
+}
+
 /** Fake data for screenshots. */
 object Fake {
     val me = Profile(id = "me", username = "shahryar", displayName = "Shahryar Salmaan", bio = "Building Porch 🇧🇩", verified = "creator")

@@ -107,7 +107,9 @@ object Errors {
             raw.contains("not_allowed") || raw.contains("row-level security") || code == "42501" ->
                 "You can't do that here."
             raw.contains("username_taken") || raw.contains("'taken'") || raw == "taken" -> "That username is taken."
-            raw.contains("bad_username") -> USERNAME_RULE
+            raw.contains("bad_username") || raw.contains("profiles_username_check") -> USERNAME_RULE
+            raw.contains("reason_needed") -> "Write why you are changing this."
+            raw.contains("empty_post") -> "Write something, or remove the post."
             raw.contains("already_verified") -> "This profile is already verified."
             raw.contains("pending") -> "You already have a request waiting for review."
             raw.contains("too_soon") -> "Your last request was declined less than a day ago. Please try again tomorrow."

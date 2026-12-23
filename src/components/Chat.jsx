@@ -25,6 +25,7 @@ import { rememberShape, shapeOf } from '../lib/photoShapes.js';
 import { SendPostSheet, SharedPostCard, sharedPostId } from './SendPost.jsx';
 import { StoryViewer, storyFromReply } from './Stories.jsx';
 import { LinkCard } from './LinkCard.jsx';
+import { isOnlyLink, shortLink } from '../lib/linkPreview.js';
 import { CHAT_JUMP_MAX, CHAT_SEARCH_LIMIT, chatSearchPattern, searchSnippet } from '../lib/chatSearch.js';
 import { QUICK_DEFAULT, THEMES, bigEmoji, messageActionTop, themeVars } from '../lib/chatStyle.js';
 import { sameSiteHash, tokenize } from '../lib/richText.js';
@@ -425,6 +426,7 @@ export function ChatView({ chatId }) {
   const boxRef = useRef(null);
   const innerRef = useRef(null);
   const atBottom = useRef(true);
+  const lastTop = useRef(0);
   const [away, setAway] = useState(false); // scrolled up: show the "newest" button
   const toBottom = useCallback(() => {
     const b = boxRef.current;
@@ -433,7 +435,11 @@ export function ChatView({ chatId }) {
   const onScroll = useCallback(() => {
     const b = boxRef.current;
     if (!b) return;
-    atBottom.current = b.scrollHeight - b.scrollTop - b.clientHeight < 60;
+    const movedUp = b.scrollTop < lastTop.current - 1;
+    lastTop.current = b.scrollTop;
+    // A link card or photo that grew just now also leaves a gap below: only moving up means you left.
+    if (b.scrollHeight - b.scrollTop - b.clientHeight < 60) atBottom.current = true;
+    else if (movedUp) atBottom.current = false;
     setAway(!atBottom.current);
   }, []);
   // Your own message, or the "newest" button: back to the bottom.
@@ -981,7 +987,7 @@ export function ChatView({ chatId }) {
 }
 
 // Shows @mentions in bold, and #hashtags and web addresses as links.
-function Body({ text, members }) {
+function Body({ text, members, shortLinks = false }) {
   const names = new Set(Object.values(members).map((m) => m.profile.username));
   return tokenize(text).map((part, i) => {
     if (part.type === 'mention' && names.has(part.username)) return <strong key={i} className="mention">{part.value}</strong>;
@@ -990,7 +996,7 @@ function Body({ text, members }) {
       const inside = sameSiteHash(part.value);
       return inside
         ? <a key={i} className="msg-link" href={inside}>{part.value}</a>
-        : <a key={i} className="msg-link" href={part.value} target="_blank" rel="noopener noreferrer nofollow ugc">{part.value}</a>;
+        : <a key={i} className="msg-link" href={part.value} target="_blank" rel="noopener noreferrer nofollow ugc" title={part.value}>{shortLinks ? shortLink(part.value) : part.value}</a>;
     }
     return <Fragment key={i}>{emojify(part.value)}</Fragment>;
   });
@@ -1152,7 +1158,7 @@ function Message({ m: msg, onJump = null, flash = false, canPin, pinned, fromMe,
         <div className="msg-bubble-anchor">
         <div
           ref={bubbleRef}
-          className={`bubble ${deleted ? 'deleted' : ''} ${!deleted && !replied && !m.image_url && bigEmoji(m.body) ? `emoji-only e${bigEmoji(m.body)}` : ''} ${!m.body && m.image_url && !replied ? 'photo-only' : ''} ${!deleted && m.body && m.image_url && !replied && !m.audio_url && !sharedPostId(m.body) ? 'photo-caption' : ''} ${!m.body && isSticker(m.image_url) && !m.additional_image_urls?.length ? 'sticker-only' : ''} ${!deleted && !replied && sharedPostId(m.body) ? 'post-only' : ''}`}
+          className={`bubble ${deleted ? 'deleted' : ''} ${!deleted && !replied && !m.image_url && bigEmoji(m.body) ? `emoji-only e${bigEmoji(m.body)}` : ''} ${!m.body && m.image_url && !replied ? 'photo-only' : ''} ${!deleted && m.body && m.image_url && !replied && !m.audio_url && !sharedPostId(m.body) ? 'photo-caption' : ''} ${!m.body && isSticker(m.image_url) && !m.additional_image_urls?.length ? 'sticker-only' : ''} ${!deleted && !replied && sharedPostId(m.body) ? 'post-only' : ''} ${!deleted && !replied && !m.image_url && !m.audio_url && isOnlyLink(m.body) ? 'link-only' : ''}`}
           title={new Date(m.created_at).toLocaleString([], { weekday: 'short', hour: 'numeric', minute: '2-digit' })}
           onPointerDown={onPointerDown}
           onPointerMove={onPointerMove}
@@ -1198,8 +1204,8 @@ function Message({ m: msg, onJump = null, flash = false, canPin, pinned, fromMe,
               {m.body && (sharedPostId(m.body)
                 ? <SharedPostCard id={sharedPostId(m.body)} />
                 : <>
-                  <span className="msg-text"><Body text={withoutGameCode(m.body, t)} members={members} /></span>
-                  {!m.image_url && <LinkCard text={m.body} compact />}
+                  {(m.image_url || !isOnlyLink(m.body)) && <span className="msg-text"><Body text={withoutGameCode(m.body, t)} members={members} shortLinks /></span>}
+                  {!m.image_url && <LinkCard text={m.body} chat />}
                 </>)}
             </>
           )}

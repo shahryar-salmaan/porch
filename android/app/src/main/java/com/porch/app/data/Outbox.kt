@@ -201,6 +201,7 @@ object Outbox {
                     true
                 }
                 cleanup(p)
+                if (msg != null) com.porch.app.ui.chats.ChatCache.sentHere(p.profileId, msg)
                 if (acceptedHere && msg != null && !msg.isExpired()) sent.tryEmit(p.id to msg)
             }.onFailure { t ->
                 val offline = Errors.isOffline(t)

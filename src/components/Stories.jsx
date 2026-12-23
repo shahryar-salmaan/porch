@@ -11,7 +11,7 @@ import { Emoji } from '../lib/emoji.jsx';
 import { storyKeyAction, storyProgress } from '../lib/storyPlayback.js';
 
 const STORY_MS = 5000;
-const COLORS = ['#d9692b', '#335577', '#2e9e5b', '#7b5cd6', '#c8412f', '#1f1d1a'];
+const COLORS = ['#d9692b', '#335577', '#2e9e5b', '#7b5cd6', '#c8412f', '#1f1d1a', '#0a7ea4', '#c2417c', '#b7791f', '#3f51b5'];
 
 // The row of story rings at the top of the Feed.
 export default function StoriesRow() {
@@ -98,6 +98,8 @@ export function StoryViewer({ groups, start, onClose, startStory = null }) {
   const { me, can } = useApp();
   const t = useT();
   const [gi, setGi] = useState(start);
+  const [reacted, setReacted] = useState({}); // story id -> your reaction
+  const [reacting, setReacting] = useState(false);
   // a given story (opened from a chat reply), else the first one not seen yet
   const [si, setSi] = useState(() => {
     const list = groups[start].stories;
@@ -180,13 +182,25 @@ export function StoryViewer({ groups, start, onClose, startStory = null }) {
   }, []);
 
   async function showViewers() {
-    const { data } = await supabase
-      .from('story_views')
-      .select('viewed_at, viewer:profiles!story_views_viewer_fkey(id, username, display_name, avatar_url)')
-      .eq('story_id', story.id)
-      .order('viewed_at', { ascending: false });
-    setViewers(data || []);
+    const [{ data }, { data: given }] = await Promise.all([
+      supabase.from('story_views')
+        .select('viewed_at, viewer:profiles!story_views_viewer_fkey(id, username, display_name, avatar_url)')
+        .eq('story_id', story.id)
+        .order('viewed_at', { ascending: false }),
+      // before database update 094 there are only views
+      supabase.from('story_reactions').select('profile_id, emoji').eq('story_id', story.id),
+    ]);
+    const by = new Map((given || []).map((r) => [r.profile_id, r.emoji]));
+    // people who reacted come first
+    setViewers((data || []).map((v) => ({ ...v, reaction: by.get(v.viewer?.id) })).sort((a, b) => Number(!a.reaction) - Number(!b.reaction)));
   }
+
+  // What you already reacted with on this story.
+  useEffect(() => {
+    if (storyId == null || mine || storyId in reacted) return;
+    supabase.from('story_reactions').select('emoji').eq('story_id', storyId).eq('profile_id', me.id).maybeSingle()
+      .then(({ data }) => { if (data) setReacted((r) => (storyId in r ? r : { ...r, [storyId]: data.emoji })); });
+  }, [storyId, mine, me.id]); // eslint-disable-line react-hooks/exhaustive-deps
 
   async function remove() {
     if (!(await ask(t('confirmDeleteStory')))) return;
@@ -204,8 +218,9 @@ export function StoryViewer({ groups, start, onClose, startStory = null }) {
   }
 
   // A reply or a reaction goes to your chat with them, with a little card of the story.
-  async function send(text) {
+  async function send(text, quiet = false) {
     const { data: chatId, error } = await supabase.rpc('start_direct_chat', { p_other: group.profile.id });
+    if (error && quiet) return false;
     if (error) { showError(error, /not_allowed/.test(error.message) ? t('cantMessage') : null); return false; }
     let { error: err } = await supabase.from('messages').insert({ chat_id: chatId, sender_id: me.id, body: text, story_id: story.id });
     if (err && /story_id/.test(err.message)) {
@@ -213,7 +228,7 @@ export function StoryViewer({ groups, start, onClose, startStory = null }) {
       const quote = story.text_body || t('photo');
       ({ error: err } = await supabase.from('messages').insert({ chat_id: chatId, sender_id: me.id, body: t('storyReplyText', { story: quote.slice(0, 60), reply: text }) }));
     }
-    if (err) { showError(err); return false; }
+    if (err) { if (!quiet) showError(err); return false; }
     return true;
   }
 
@@ -226,8 +241,22 @@ export function StoryViewer({ groups, start, onClose, startStory = null }) {
     toast(t('replySent'));
   }
 
+  // One reaction per story: tap again to take it back, tap another to change it.
   async function react(emoji) {
-    if (await send(emoji)) toast(t('storyReacted', { e: emoji }));
+    if (reacting) return;
+    setReacting(true);
+    const before = reacted[story.id] || null;
+    const next = before === emoji ? null : emoji;
+    const keep = (e) => setReacted((r) => ({ ...r, [story.id]: e }));
+    keep(next);
+    const row = { story_id: story.id, profile_id: me.id };
+    const { error } = next
+      ? await supabase.from('story_reactions').upsert({ ...row, emoji: next }, { onConflict: 'story_id,profile_id' })
+      : await supabase.from('story_reactions').delete().match(row);
+    // the first one also goes to their messages, so they hear about it
+    const told = !before && next ? await send(next, !error) : false;
+    if (error && !told) { keep(before); if (before) showError(error); } else toast(next ? t('storyReacted', { e: next }) : t('storyUnreacted'));
+    setReacting(false);
   }
 
   if (!story) return null;
@@ -283,7 +312,7 @@ export function StoryViewer({ groups, start, onClose, startStory = null }) {
             {!reply && (
               <div className="story-reacts">
                 {STORY_REACTIONS.map((e) => (
-                  <button key={e} type="button" aria-label={t('reactWith', { e })} onClick={() => react(e)}><Emoji e={e} /></button>
+                  <button key={e} type="button" className={reacted[story.id] === e ? 'on' : ''} aria-pressed={reacted[story.id] === e} aria-label={t('reactWith', { e })} onClick={() => react(e)}><Emoji e={e} /></button>
                 ))}
               </div>
             )}
@@ -315,6 +344,7 @@ export function StoryViewer({ groups, start, onClose, startStory = null }) {
                 <Avatar profile={{ ...v.viewer, id: null }} size={32} />
                 <span className="grow">{v.viewer.display_name}</span>
                 <span className="muted small">{t.ago(v.viewed_at)}</span>
+                {v.reaction && <Emoji e={v.reaction} />}
               </a>
             ))}
           </div>

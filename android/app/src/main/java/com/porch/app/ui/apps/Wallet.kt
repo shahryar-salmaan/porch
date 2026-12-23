@@ -1,5 +1,6 @@
 package com.porch.app.ui.apps
 
+import com.porch.app.ui.components.PorchIcons
 import androidx.compose.foundation.background
 import androidx.compose.foundation.clickable
 import androidx.compose.foundation.horizontalScroll
@@ -21,18 +22,6 @@ import androidx.compose.foundation.rememberScrollState
 import androidx.compose.foundation.shape.CircleShape
 import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.foundation.text.KeyboardOptions
-import androidx.compose.material.icons.Icons
-import androidx.compose.material.icons.automirrored.filled.ArrowBack
-import androidx.compose.material.icons.filled.Add
-import androidx.compose.material.icons.filled.ChevronLeft
-import androidx.compose.material.icons.filled.ChevronRight
-import androidx.compose.material.icons.outlined.AccountBalance
-import androidx.compose.material.icons.outlined.AccountBalanceWallet
-import androidx.compose.material.icons.outlined.CreditCard
-import androidx.compose.material.icons.outlined.Payments
-import androidx.compose.material.icons.outlined.PhoneAndroid
-import androidx.compose.material.icons.outlined.Savings
-import androidx.compose.material.icons.outlined.SwapHoriz
 import androidx.compose.material3.AlertDialog
 import androidx.compose.material3.AssistChip
 import androidx.compose.material3.Button
@@ -61,8 +50,6 @@ import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
 import androidx.compose.runtime.saveable.rememberSaveable
 import androidx.compose.runtime.setValue
-import androidx.compose.material.icons.outlined.Category
-import androidx.compose.material.icons.outlined.Edit
 import androidx.compose.foundation.layout.heightIn
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
@@ -123,12 +110,12 @@ fun categoryEmoji(c: String, mine: List<com.porch.app.data.WalletCategory>): Str
     (walletCategories("expense", mine, true) + walletCategories("income", mine, true)).firstOrNull { it.name.equals(c, ignoreCase = true) }?.emoji ?: categoryEmoji(c)
 
 private fun kindIcon(kind: String) = when (kind) {
-    "mobile" -> Icons.Outlined.PhoneAndroid
-    "bank" -> Icons.Outlined.AccountBalance
-    "card" -> Icons.Outlined.CreditCard
-    "savings" -> Icons.Outlined.Savings
-    "cash" -> Icons.Outlined.Payments
-    else -> Icons.Outlined.AccountBalanceWallet
+    "mobile" -> PorchIcons.Phone
+    "bank" -> PorchIcons.Bank
+    "card" -> PorchIcons.Card
+    "savings" -> PorchIcons.Savings
+    "cash" -> PorchIcons.Money
+    else -> PorchIcons.Wallet
 }
 
 /** What's in an account now: what it started with, plus money in, minus money out. */
@@ -176,17 +163,17 @@ fun WalletScreen(onBack: () -> Unit) {
     Scaffold(
         topBar = {
             TopAppBar(
-                navigationIcon = { IconButton(onClick = onBack) { Icon(Icons.AutoMirrored.Filled.ArrowBack, "Back") } },
+                navigationIcon = { IconButton(onClick = onBack) { Icon(PorchIcons.Back, "Back") } },
                 title = { Text("Wallet", fontWeight = FontWeight.Bold) },
                 actions = {
-                    if (accounts.isNotEmpty()) IconButton(onClick = { managing = true }) { Icon(Icons.Outlined.Category, "Categories and budgets") }
+                    if (accounts.isNotEmpty()) IconButton(onClick = { managing = true }) { Icon(PorchIcons.Shapes, "Categories and budgets") }
                 },
             )
         },
         floatingActionButton = {
             if (live.isNotEmpty()) FloatingActionButton(onClick = {
                 adding = WalletEntry(MiniApps.newId(), me.id, accountFilter ?: live.first().id, "expense", 0.0, happenedOn = LocalDate.now().toString())
-            }) { Icon(Icons.Filled.Add, "Add money in or out") }
+            }) { Icon(PorchIcons.Plus, "Add money in or out") }
         },
     ) { pad ->
         LazyColumn(Modifier.padding(pad).fillMaxSize(), contentPadding = PaddingValues(bottom = 120.dp)) {
@@ -222,7 +209,7 @@ fun WalletScreen(onBack: () -> Unit) {
                 Row(Modifier.fillMaxWidth().padding(start = Space.lg, end = Space.sm), verticalAlignment = Alignment.CenterVertically) {
                     Text("Accounts", Modifier.weight(1f), style = MaterialTheme.typography.titleSmall, fontWeight = FontWeight.Bold)
                     TextButton(onClick = { editingAccount = WalletAccount(MiniApps.newId(), me.id, "", "cash") }) {
-                        Icon(Icons.Filled.Add, null, Modifier.size(18.dp)); Spacer(Modifier.width(4.dp)); Text("Add account")
+                        Icon(PorchIcons.Plus, null, Modifier.size(18.dp)); Spacer(Modifier.width(4.dp)); Text("Add account")
                     }
                 }
             }
@@ -250,15 +237,15 @@ fun WalletScreen(onBack: () -> Unit) {
                             .clickable { editingAccount = WalletAccount(MiniApps.newId(), me.id, "", "cash") }.padding(12.dp),
                         horizontalAlignment = Alignment.CenterHorizontally,
                     ) {
-                        Icon(Icons.Filled.Add, null); Text("Account", style = MaterialTheme.typography.labelLarge)
+                        Icon(PorchIcons.Plus, null); Text("Account", style = MaterialTheme.typography.labelLarge)
                     }
                 }
             }
             item {
                 Row(Modifier.fillMaxWidth().padding(horizontal = Space.sm), verticalAlignment = Alignment.CenterVertically) {
-                    IconButton(onClick = { month = ym.minusMonths(1).toString() }) { Icon(Icons.Filled.ChevronLeft, "Previous month") }
+                    IconButton(onClick = { month = ym.minusMonths(1).toString() }) { Icon(PorchIcons.Left, "Previous month") }
                     Text(ym.format(DateTimeFormatter.ofPattern("MMMM yyyy")), Modifier.weight(1f), textAlign = TextAlign.Center, fontWeight = FontWeight.Bold)
-                    IconButton(onClick = { month = ym.plusMonths(1).toString() }, enabled = ym < YearMonth.now()) { Icon(Icons.Filled.ChevronRight, "Next month") }
+                    IconButton(onClick = { month = ym.plusMonths(1).toString() }, enabled = ym < YearMonth.now()) { Icon(PorchIcons.Right, "Next month") }
                 }
             }
             if (byCategory.isNotEmpty()) item {
@@ -317,7 +304,7 @@ fun WalletScreen(onBack: () -> Unit) {
 @Composable
 private fun FirstAccount(onPick: (String, String) -> Unit) {
     Column(Modifier.fillMaxWidth().padding(Space.xl), horizontalAlignment = Alignment.CenterHorizontally) {
-        Icon(Icons.Outlined.AccountBalanceWallet, null, Modifier.size(72.dp), tint = WalletGreen)
+        Icon(PorchIcons.Wallet, null, Modifier.size(72.dp), tint = WalletGreen)
         Spacer(Modifier.height(Space.md))
         Text("Know where your money goes", style = MaterialTheme.typography.titleLarge, fontWeight = FontWeight.Bold, textAlign = TextAlign.Center)
         Text("Add the places you keep money, then note what you spend and get. Only you can see it, and it works offline.",
@@ -335,7 +322,7 @@ private fun FirstAccount(onPick: (String, String) -> Unit) {
 private fun EntryRow(e: WalletEntry, names: Map<String, String>, onClick: () -> Unit) {
     Row(Modifier.fillMaxWidth().clickable(onClick = onClick).padding(horizontal = Space.lg, vertical = 8.dp), verticalAlignment = Alignment.CenterVertically) {
         Box(Modifier.size(40.dp).clip(CircleShape).background(MaterialTheme.colorScheme.surfaceContainerHigh), contentAlignment = Alignment.Center) {
-            if (e.kind == "transfer") Icon(Icons.Outlined.SwapHoriz, null) else Text(categoryEmoji(e.category, MiniApps.categories.rows.collectAsState().value), fontSize = 20.sp)
+            if (e.kind == "transfer") Icon(PorchIcons.Swap, null) else Text(categoryEmoji(e.category, MiniApps.categories.rows.collectAsState().value), fontSize = 20.sp)
         }
         Spacer(Modifier.width(Space.md))
         Column(Modifier.weight(1f)) {
@@ -393,7 +380,7 @@ private fun EntrySheet(start: WalletEntry, accounts: List<WalletAccount>, cats: 
                     // an old entry's category you've since hidden or removed still shows, so it isn't lost
                     if (e.category.isNotBlank() && list.none { it.name.equals(e.category, true) })
                         FilterChip(true, {}, { Text("${categoryEmoji(e.category, cats)} ${e.category}") })
-                    AssistChip({ newCategory = true }, { Text("New") }, leadingIcon = { Icon(Icons.Filled.Add, null, Modifier.size(16.dp)) })
+                    AssistChip({ newCategory = true }, { Text("New") }, leadingIcon = { Icon(PorchIcons.Plus, null, Modifier.size(16.dp)) })
                 }
             }
             Row(verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(8.dp)) {
@@ -537,12 +524,12 @@ private fun CategoriesSheet(profileId: String, cats: List<com.porch.app.data.Wal
                             val sub = listOfNotNull(c.budget?.let { "Budget ৳" + money(it) + " a month" }, "Hidden".takeIf { c.hidden }, "Yours".takeIf { !c.builtIn })
                             if (sub.isNotEmpty()) Text(sub.joinToString(" · "), style = MaterialTheme.typography.bodySmall, color = MaterialTheme.colorScheme.onSurfaceVariant)
                         }
-                        Icon(Icons.Outlined.Edit, "Change", tint = MaterialTheme.colorScheme.onSurfaceVariant, modifier = Modifier.size(18.dp))
+                        Icon(PorchIcons.Edit, "Change", tint = MaterialTheme.colorScheme.onSurfaceVariant, modifier = Modifier.size(18.dp))
                     }
                 }
             }
             Button(onClick = { adding = true }, Modifier.fillMaxWidth().padding(top = Space.sm)) {
-                Icon(Icons.Filled.Add, null); Spacer(Modifier.width(6.dp)); Text("New category")
+                Icon(PorchIcons.Plus, null); Spacer(Modifier.width(6.dp)); Text("New category")
             }
         }
     }

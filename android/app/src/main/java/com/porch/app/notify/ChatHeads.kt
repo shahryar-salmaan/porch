@@ -114,7 +114,7 @@ object ChatHeads {
     }
 
     /** A new message will show on a chat head (so no pop-up banner is needed): anywhere but a chat screen. */
-    fun willShow(context: Context): Boolean = enabled(context) && canDraw(context) && !(appVisible && inAppChat != null)
+    fun willShow(context: Context): Boolean = (enabled(context) || up.value) && canDraw(context) && !(appVisible && inAppChat != null)
 
     /** Called for each new message; shows or updates that chat's head when allowed. */
     fun show(context: Context, chatId: String, title: String, avatarUrl: String?, preview: String?, recipientId: String?): Boolean {
@@ -127,6 +127,36 @@ object ChatHeads {
         }.isSuccess
     }
 
+    /** Are any heads on screen? */
+    val up = kotlinx.coroutines.flow.MutableStateFlow(false)
+
+    /**
+     * Puts chat heads up because the person asked (even if they don't pop up by themselves):
+     * the one for [chatId], or just the one with all chats. False when Android's permission has to be
+     * given first; then [finishOpen] carries on once they come back.
+     */
+    fun open(context: Context, chatId: String = com.porch.app.BubbleActivity.LIST): Boolean {
+        val prefs = context.getSharedPreferences(PREFS, Context.MODE_PRIVATE)
+        if (!canDraw(context)) {
+            prefs.edit().putString("open_after", chatId).apply()
+            com.porch.app.data.AppState.toast("Allow Porch to display over other apps, then come back.")
+            runCatching { context.startActivity(permissionIntent(context).addFlags(Intent.FLAG_ACTIVITY_NEW_TASK)) }
+            return false
+        }
+        val i = Intent(context, ChatHeadService::class.java).putExtra("chat_id", chatId).putExtra("manual", true)
+            .putExtra("profile_id", com.porch.app.data.AppState.me?.id ?: return false)
+        return runCatching {
+            if (Build.VERSION.SDK_INT >= 26) context.startForegroundService(i) else context.startService(i)
+        }.isSuccess
+    }
+
+    fun finishOpen(context: Context) {
+        val prefs = context.getSharedPreferences(PREFS, Context.MODE_PRIVATE)
+        val chatId = prefs.getString("open_after", null) ?: return
+        prefs.edit().remove("open_after").apply()
+        if (canDraw(context)) open(context, chatId)
+    }
+
     fun createChannel(context: Context) {
         if (Build.VERSION.SDK_INT < 26) return
         val ch = NotificationChannel(CHANNEL, "Chat heads", NotificationManager.IMPORTANCE_MIN).apply {
@@ -137,13 +167,16 @@ object ChatHeads {
     }
 }
 
+/** How long the heads take between the stack and the row. Messenger's take about this long. */
+private const val HEADS_MS = 230L
+
 /**
- * A soft spring, like Messenger's heads: quick to start, a small overshoot, then it settles.
+ * A firm spring, like Messenger's heads: most of the way there at once, hardly any overshoot.
  * (A damped spring worked out over the animation's time, 0..1.)
  */
 private object Spring : android.animation.TimeInterpolator {
-    private const val Z = 0.62f          // damping: lower bounces more
-    private const val W = 11f            // how fast it swings
+    private const val Z = 0.85f          // damping: lower bounces more
+    private const val W = 8f             // how fast it swings
     private val wd = W * kotlin.math.sqrt(1 - Z * Z)
     override fun getInterpolation(t: Float): Float {
         if (t >= 1f) return 1f
@@ -218,6 +251,7 @@ class ChatHeadService : Service() {
         super.onCreate()
         wm = getSystemService(WindowManager::class.java)
         current = this
+        ChatHeads.up.value = true
         if (ChatHeads.inAppChat != null) covers = 1   // started while a chat is on screen: stay out of the way
         stackX = resources.displayMetrics.widthPixels - dp(64)
         stackY = dp(160)
@@ -247,6 +281,12 @@ class ChatHeadService : Service() {
         }
         profileId = recipient
         if (LIST !in heads) addListHead()
+        if (intent.getBooleanExtra("manual", false)) {
+            // Put up by hand from the chat list: no count, sound or preview.
+            if (chatId != LIST) { if (chatId in heads) bringToFront(chatId) else addOpenedHead(chatId) }
+            if (openId != null) lineUp() else layoutStack()
+            return START_NOT_STICKY
+        }
         val isNew = chatId !in heads
         val head = heads[chatId] ?: addHead(chatId)
         if (chatId == openId) return START_NOT_STICKY
@@ -414,9 +454,9 @@ class ChatHeadService : Service() {
             val h = heads[id] ?: return@forEachIndexed
             val shown = depth <= 2
             val x = stackX; val y = stackY + minOf(depth, 2) * dp(7)
-            if (animate) moveTo(h, x, y, delay = depth.coerceAtMost(3) * 28L) else { h.moving?.cancel(); h.params.x = x; h.params.y = y; runCatching { wm.updateViewLayout(h.view, h.params) } }
+            if (animate) moveTo(h, x, y) else { h.moving?.cancel(); h.params.x = x; h.params.y = y; runCatching { wm.updateViewLayout(h.view, h.params) } }
             val scale = 1f - minOf(depth, 2) * 0.07f
-            h.view.animate().scaleX(scale).scaleY(scale).alpha(if (shown) 1f else 0f).setDuration(if (animate) 200 else 0).start()
+            h.view.animate().scaleX(scale).scaleY(scale).alpha(if (shown) 1f else 0f).setDuration(if (animate) 160 else 0).start()
             if (depth == 0 && h.count > 0) {
                 h.badge.text = if (h.count > 9) "9+" else "${h.count}"; h.badge.visibility = View.VISIBLE
             } else h.badge.visibility = View.GONE
@@ -722,6 +762,12 @@ class ChatHeadService : Service() {
         val i = Intent(Intent.ACTION_VIEW, Notifier.deepLink("c/$chatId"), this, com.porch.app.FloatingChatActivity::class.java)
             .addFlags(Intent.FLAG_ACTIVITY_NEW_TASK)
         if (runCatching { startActivity(i) }.isFailure) return
+        // The heads set off with the tap, not once Android has brought the window up: waiting for
+        // the window made them arrive after the chat, one behind the other.
+        lineUpFor(chatId)
+        // Android wouldn't open the window after all: the heads go back.
+        main.removeCallbacks(neverOpened)
+        main.postDelayed(neverOpened, 5000)
         if (chatId != LIST) Notifier.clearChat(this, chatId)
     }
 
@@ -778,7 +824,11 @@ class ChatHeadService : Service() {
     }
 
     /** The chat window is on screen with this chat: line the heads up above it. */
-    fun chatShown(chatId: String) = main.post {
+    fun chatShown(chatId: String) = main.post { lineUpFor(chatId) }
+
+    private val neverOpened = Runnable { if (!ChatHeads.windowVisible) goHome.run() }
+
+    private fun lineUpFor(chatId: String) {
         main.removeCallbacks(goHome) // switching chats: stay lined up
         removePreview()
         heads[chatId]?.let { it.count = 0 }
@@ -824,8 +874,14 @@ class ChatHeadService : Service() {
         }
     }
 
-    /** The chat window closed: the heads go back to where they were. */
-    fun chatClosed() { main.removeCallbacks(goHome); main.postDelayed(goHome, 150) }
+    /**
+     * The chat window left the screen: the heads go back to where they were. [now]: you put the
+     * chat away, so they leave together with it. Otherwise wait a moment, in case it's coming back.
+     */
+    fun chatClosed(now: Boolean = false) {
+        main.removeCallbacks(goHome)
+        if (now) main.postAtFrontOfQueue(goHome) else main.postDelayed(goHome, 150)
+    }
 
     // The chat window closed: the heads gather back into the stack.
     private val goHome = Runnable {
@@ -841,9 +897,9 @@ class ChatHeadService : Service() {
         val top = statusBarHeight() + dp(6)
         order.reversed().forEachIndexed { i, id ->
             val h = heads[id] ?: return@forEachIndexed
-            moveTo(h, w - dp(72) - i * dp(64), top, delay = i * 28L)
+            moveTo(h, w - dp(72) - i * dp(64), top)
             val scale = if (h.chatId == openId) 1f else 0.86f
-            h.view.animate().scaleX(scale).scaleY(scale).alpha(1f).setDuration(200).start()
+            h.view.animate().scaleX(scale).scaleY(scale).alpha(1f).setDuration(160).start()
             // each head shows its own unread count here
             if (h.count > 0 && h.chatId != openId) {
                 h.badge.text = if (h.count > 9) "9+" else "${h.count}"; h.badge.visibility = View.VISIBLE
@@ -851,13 +907,12 @@ class ChatHeadService : Service() {
         }
     }
 
-    private fun moveTo(h: Head, x: Int, y: Int, delay: Long = 0) {
+    private fun moveTo(h: Head, x: Int, y: Int) {
         h.moving?.cancel()
         val fx = h.params.x; val fy = h.params.y
         if (fx == x && fy == y) return
-        val anim = android.animation.ValueAnimator.ofFloat(0f, 1f).setDuration(420)
+        val anim = android.animation.ValueAnimator.ofFloat(0f, 1f).setDuration(HEADS_MS)
         h.moving = anim
-        anim.startDelay = delay
         anim.interpolator = Spring
         anim.addUpdateListener {
             val f = it.animatedValue as Float
@@ -901,11 +956,12 @@ class ChatHeadService : Service() {
     }
 
     override fun onDestroy() {
-        if (current === this) current = null
+        if (current === this) { current = null; ChatHeads.up.value = false }
         com.porch.app.FloatingChatActivity.closeForGood()
         stopFollow()
         work.cancel()
         main.removeCallbacks(goHome)
+        main.removeCallbacks(neverOpened)
         removePreview()
         hideClose()
         heads.values.forEach { runCatching { wm.removeView(it.view) } }

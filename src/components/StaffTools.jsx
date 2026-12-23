@@ -245,3 +245,48 @@ export function NoticeTool({ profile }) {
     </div>
   );
 }
+
+// The owner corrects someone's name, username, bio or photos (database update 095). The person is told why.
+export function OwnerEditTool({ profile, onChanged }) {
+  const t = useT();
+  const [form, setForm] = useState(null);
+  const [busy, setBusy] = useState(false);
+  const set = (k) => (e) => setForm({ ...form, [k]: e.target.type === 'checkbox' ? e.target.checked : e.target.value });
+  const start = () => setForm({ name: profile.display_name, username: profile.username, bio: profile.bio || '', photo: false, cover: false, reason: '' });
+  if (!form) return <button className="btn small" onClick={start}><Icon name="pen" size={16} /> {t('ownerEditProfile')}</button>;
+  const changed = (a, b) => (a.trim() === (b || '').trim() ? null : a.trim());
+  const name = changed(form.name, profile.display_name);
+  const username = changed(form.username, profile.username);
+  const bio = changed(form.bio, profile.bio);
+  const any = name !== null || username !== null || bio !== null || form.photo || form.cover;
+  async function save() {
+    setBusy(true);
+    const { error } = await supabase.rpc('owner_edit_profile', {
+      p_profile: profile.id, p_reason: form.reason, p_name: name, p_username: username, p_bio: bio,
+      p_remove_photo: form.photo, p_remove_cover: form.cover,
+    });
+    setBusy(false);
+    if (error) return showError(error);
+    toast(t('saved'));
+    setForm(null);
+    // the page's address has the old username in it
+    if (username) window.location.hash = `#/u/${username.toLowerCase()}`;
+    onChanged?.();
+  }
+  return (
+    <div className="staff-block">
+      <h4><Icon name="pen" size={16} /> {t('ownerEditProfile')}</h4>
+      <p className="muted small">{t('ownerEditWhy')}</p>
+      <input className="input" maxLength={40} aria-label={t('name')} value={form.name} onChange={set('name')} />
+      <input className="input" maxLength={30} aria-label={t('username')} value={form.username} onChange={set('username')} />
+      <textarea className="input" rows={3} maxLength={160} aria-label={t('bio')} value={form.bio} onChange={set('bio')} />
+      {profile.avatar_url && <label className="radio"><input type="checkbox" checked={form.photo} onChange={set('photo')} /> {t('ownerRemovePhoto')}</label>}
+      {profile.cover_url && <label className="radio"><input type="checkbox" checked={form.cover} onChange={set('cover')} /> {t('ownerRemoveCover')}</label>}
+      <input className="input" maxLength={300} placeholder={t('ownerEditReason')} value={form.reason} onChange={set('reason')} />
+      <div className="row gap">
+        <button className="btn small primary" disabled={busy || !any || form.reason.trim().length < 3} onClick={save}>{t('save')}</button>
+        <button className="btn small ghost" onClick={() => setForm(null)}>{t('cancel')}</button>
+      </div>
+    </div>
+  );
+}

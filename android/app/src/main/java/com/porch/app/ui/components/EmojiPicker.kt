@@ -26,9 +26,6 @@ import androidx.compose.foundation.lazy.itemsIndexed
 import androidx.compose.foundation.shape.CircleShape
 import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.foundation.text.BasicTextField
-import androidx.compose.material.icons.Icons
-import androidx.compose.material.icons.filled.Close
-import androidx.compose.material.icons.filled.Search
 import androidx.compose.material3.ExperimentalMaterial3Api
 import androidx.compose.material3.Icon
 import androidx.compose.material3.MaterialTheme
@@ -107,7 +104,7 @@ fun EmojiPickerSheet(
                     .background(MaterialTheme.colorScheme.surfaceContainerHighest).padding(horizontal = Space.md, vertical = 10.dp),
                 verticalAlignment = Alignment.CenterVertically,
             ) {
-                Icon(Icons.Filled.Search, null, tint = MaterialTheme.colorScheme.onSurfaceVariant, modifier = Modifier.size(20.dp))
+                Icon(PorchIcons.Search, null, tint = MaterialTheme.colorScheme.onSurfaceVariant, modifier = Modifier.size(20.dp))
                 Spacer(Modifier.width(Space.sm))
                 Box(Modifier.weight(1f)) {
                     if (query.isEmpty()) Text("Search emoji", color = MaterialTheme.colorScheme.onSurfaceVariant, style = MaterialTheme.typography.bodyLarge)
@@ -118,7 +115,7 @@ fun EmojiPickerSheet(
                         modifier = Modifier.fillMaxWidth(),
                     )
                 }
-                if (query.isNotEmpty()) Icon(Icons.Filled.Close, "Clear", Modifier.size(20.dp).clip(CircleShape).clickable { query = "" },
+                if (query.isNotEmpty()) Icon(PorchIcons.Close, "Clear", Modifier.size(20.dp).clip(CircleShape).clickable { query = "" },
                     tint = MaterialTheme.colorScheme.onSurfaceVariant)
             }
             // Jump to a group (hidden while searching)

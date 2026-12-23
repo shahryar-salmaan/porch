@@ -1,5 +1,6 @@
 package com.porch.app.ui.profile
 
+import com.porch.app.ui.components.PorchIcons
 import android.content.Intent
 import android.net.Uri
 import androidx.compose.foundation.Canvas
@@ -18,10 +19,6 @@ import androidx.compose.foundation.rememberScrollState
 import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.foundation.text.KeyboardOptions
 import androidx.compose.foundation.verticalScroll
-import androidx.compose.material.icons.Icons
-import androidx.compose.material.icons.automirrored.filled.ArrowBack
-import androidx.compose.material.icons.outlined.Close
-import androidx.compose.material.icons.outlined.Lock
 import androidx.compose.material3.Button
 import androidx.compose.material3.Icon
 import androidx.compose.material3.IconButton
@@ -88,7 +85,7 @@ fun OwnerInvestigation(p: Profile, onClose: () -> Unit) {
         }
         Scaffold(topBar = {
             TopAppBar(
-                navigationIcon = { IconButton(onClick = onClose) { Icon(Icons.Outlined.Close, "Close") } },
+                navigationIcon = { IconButton(onClick = onClose) { Icon(PorchIcons.Close, "Close") } },
                 title = { Text("Investigate @${p.username}", fontWeight = FontWeight.Bold) },
             )
         }) { pad ->
@@ -118,7 +115,7 @@ private fun TwoStepCheck(onVerified: () -> Unit) {
         busy = false
     }
     Column(Modifier.fillMaxSize().verticalScroll(rememberScrollState()).padding(Space.lg), verticalArrangement = Arrangement.spacedBy(Space.md)) {
-        Icon(Icons.Outlined.Lock, null, tint = MaterialTheme.colorScheme.primary)
+        Icon(PorchIcons.Lock, null, tint = MaterialTheme.colorScheme.primary)
         Text("Confirm it's you", style = MaterialTheme.typography.titleLarge, fontWeight = FontWeight.Bold)
         Text("Reading someone's chats needs a code from an authenticator app (like Google Authenticator) each time. " +
             "If someone ever gets into your account, they still can't read anyone's chats without your phone.",
@@ -266,7 +263,7 @@ private fun ChatReader(c: InvestigatedChat, reason: String, onBack: () -> Unit) 
     }
     Column(Modifier.fillMaxSize()) {
         Row(verticalAlignment = Alignment.CenterVertically, modifier = Modifier.padding(horizontal = Space.sm)) {
-            IconButton(onClick = onBack) { Icon(Icons.AutoMirrored.Filled.ArrowBack, "Back to chats") }
+            IconButton(onClick = onBack) { Icon(PorchIcons.Back, "Back to chats") }
             Text(if (c.kind == "group") c.name ?: "Group" else c.members.orEmpty(), fontWeight = FontWeight.SemiBold, maxLines = 1)
         }
         Column(Modifier.fillMaxSize().verticalScroll(rememberScrollState()).padding(horizontal = Space.lg), verticalArrangement = Arrangement.spacedBy(8.dp)) {

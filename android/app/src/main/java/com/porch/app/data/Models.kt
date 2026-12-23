@@ -599,6 +599,8 @@ data class Story(
 data class StoryView(
     @SerialName("viewed_at") val viewedAt: String = "",
     val viewer: MiniProfile? = null,
+    /** What they reacted with, if they did (database update 094). */
+    val reaction: String? = null,
 )
 
 /** One person's stories, oldest first, for the row at the top of the feed. */
@@ -876,4 +878,6 @@ data class PostEdit(
     val id: Long,
     val body: String? = null,
     @SerialName("replaced_at") val replacedAt: String,
+    /** The Porch team replaced it, not the author (update 095). */
+    @SerialName("by_porch") val byPorch: Boolean = false,
 )

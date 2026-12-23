@@ -1,5 +1,6 @@
 package com.porch.app.ui.profile
 
+import com.porch.app.ui.components.PorchIcons
 import android.content.Intent
 import android.net.Uri
 import androidx.compose.foundation.clickable
@@ -18,23 +19,6 @@ import androidx.compose.foundation.layout.width
 import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.foundation.text.KeyboardActions
 import androidx.compose.foundation.text.KeyboardOptions
-import androidx.compose.material.icons.Icons
-import androidx.compose.material.icons.outlined.Add
-import androidx.compose.material.icons.outlined.Cake
-import androidx.compose.material.icons.outlined.Close
-import androidx.compose.material.icons.outlined.FavoriteBorder
-import androidx.compose.material.icons.outlined.Group
-import androidx.compose.material.icons.outlined.Home
-import androidx.compose.material.icons.outlined.Language
-import androidx.compose.material.icons.outlined.Link
-import androidx.compose.material.icons.outlined.Lock
-import androidx.compose.material.icons.outlined.Map
-import androidx.compose.material.icons.outlined.Person
-import androidx.compose.material.icons.outlined.Place
-import androidx.compose.material.icons.outlined.Public
-import androidx.compose.material.icons.outlined.School
-import androidx.compose.material.icons.outlined.Translate
-import androidx.compose.material.icons.outlined.Work
 import androidx.compose.material3.AssistChip
 import androidx.compose.material3.DatePicker
 import androidx.compose.material3.DatePickerDialog
@@ -94,7 +78,7 @@ private val SOLO = setOf("single", "divorced", "widowed", "separated")
 private fun statusName(s: String?) = STATUSES.firstOrNull { it.first == s }?.second
 
 private val AUDIENCES = listOf("everyone" to "Everyone", "friends" to "Friends", "only_me" to "Only me")
-private fun audienceIcon(a: String) = when (a) { "everyone" -> Icons.Outlined.Public; "only_me" -> Icons.Outlined.Lock; else -> Icons.Outlined.Group }
+private fun audienceIcon(a: String) = when (a) { "everyone" -> PorchIcons.Globe; "only_me" -> PorchIcons.Lock; else -> PorchIcons.People }
 
 /** Bangladesh's 64 districts and a few cities people often live in abroad: suggestions for city fields. */
 internal val PLACE_SUGGESTIONS = listOf(
@@ -170,9 +154,9 @@ fun AboutCard(profileId: String, onOpenProfile: (String) -> Unit) {
     val context = LocalContext.current
     fun open(url: String) { runCatching { context.startActivity(Intent(Intent.ACTION_VIEW, Uri.parse(url))) } }
     val rows = buildList<Pair<ImageVector, @Composable () -> Unit>> {
-        if (x.pronouns.isNotBlank()) add(Icons.Outlined.Person to { Text(x.pronouns) })
+        if (x.pronouns.isNotBlank()) add(PorchIcons.Person to { Text(x.pronouns) })
         statusName(x.relationshipStatus)?.let { s ->
-            add(Icons.Outlined.FavoriteBorder to {
+            add(PorchIcons.Heart to {
                 Row {
                     Text(s)
                     val p = partner
@@ -183,17 +167,17 @@ fun AboutCard(profileId: String, onOpenProfile: (String) -> Unit) {
                 }
             })
         }
-        if (x.work.isNotBlank()) add(Icons.Outlined.Work to { Text(x.work) })
-        if (x.education.isNotBlank()) add(Icons.Outlined.School to { Text("Studied at ${x.education}") })
-        if (x.currentCity.isNotBlank()) add(Icons.Outlined.Home to { Text("Lives in ${x.currentCity}") })
-        if (x.hometown.isNotBlank()) add(Icons.Outlined.Place to { Text("From ${x.hometown}") })
-        x.birthday?.let { b -> birthdayText(b, !x.birthYearHidden && (x.visibility == null || x.showBirthYear)).takeIf { it.isNotBlank() }?.let { t -> add(Icons.Outlined.Cake to { Text("Birthday: $t") }) } }
-        if (x.languages.isNotEmpty()) add(Icons.Outlined.Translate to { Text("Speaks ${joinAnd(x.languages)}") })
-        if (x.website.isNotBlank()) add(Icons.Outlined.Language to {
+        if (x.work.isNotBlank()) add(PorchIcons.Work to { Text(x.work) })
+        if (x.education.isNotBlank()) add(PorchIcons.School to { Text("Studied at ${x.education}") })
+        if (x.currentCity.isNotBlank()) add(PorchIcons.Home to { Text("Lives in ${x.currentCity}") })
+        if (x.hometown.isNotBlank()) add(PorchIcons.Place to { Text("From ${x.hometown}") })
+        x.birthday?.let { b -> birthdayText(b, !x.birthYearHidden && (x.visibility == null || x.showBirthYear)).takeIf { it.isNotBlank() }?.let { t -> add(PorchIcons.Cake to { Text("Birthday: $t") }) } }
+        if (x.languages.isNotEmpty()) add(PorchIcons.Language to { Text("Speaks ${joinAnd(x.languages)}") })
+        if (x.website.isNotBlank()) add(PorchIcons.Language to {
             Text(shortLink(x.website), color = MaterialTheme.colorScheme.primary, modifier = Modifier.clickable { open(x.website) })
         })
         x.links.forEach { url ->
-            add(Icons.Outlined.Link to {
+            add(PorchIcons.Link to {
                 Row {
                     Text("${linkName(url)} · ", color = MaterialTheme.colorScheme.onSurfaceVariant)
                     Text(shortLink(url), color = MaterialTheme.colorScheme.primary, maxLines = 1,
@@ -201,7 +185,7 @@ fun AboutCard(profileId: String, onOpenProfile: (String) -> Unit) {
                 }
             })
         }
-        if (x.places.isNotEmpty()) add(Icons.Outlined.Map to { Text("Lived in ${joinAnd(x.places)}") })
+        if (x.places.isNotEmpty()) add(PorchIcons.Map to { Text("Lived in ${joinAnd(x.places)}") })
     }
     if (rows.isEmpty() && x.hobbies.isEmpty()) return
     // Sits inside the profile header, which already has the side padding.
@@ -389,11 +373,11 @@ fun AboutEditor(form: AboutForm) {
 
         Section("Birthday", "birthday", form) {
             OutlinedButton(onClick = { pickingDate = true }, modifier = Modifier.fillMaxWidth(), shape = shape) {
-                Icon(Icons.Outlined.Cake, null, Modifier.size(18.dp))
+                Icon(PorchIcons.Cake, null, Modifier.size(18.dp))
                 Spacer(Modifier.width(Space.sm))
                 Text(form.birthday?.let { birthdayText(it.toString(), true) } ?: "Add your birthday", Modifier.weight(1f))
                 if (form.birthday != null) IconButton(onClick = { form.birthday = null }, modifier = Modifier.size(24.dp)) {
-                    Icon(Icons.Outlined.Close, "Remove birthday", Modifier.size(18.dp))
+                    Icon(PorchIcons.Close, "Remove birthday", Modifier.size(18.dp))
                 }
             }
             if (form.birthday != null) Row(verticalAlignment = Alignment.CenterVertically) {
@@ -426,10 +410,10 @@ fun AboutEditor(form: AboutForm) {
                     placeholder = { Text("instagram.com/yourname") }, singleLine = true, shape = shape,
                     isError = link.isNotBlank() && !looksLikeLink(link),
                     keyboardOptions = KeyboardOptions(keyboardType = KeyboardType.Uri),
-                    trailingIcon = { IconButton(onClick = { form.links.removeAt(i) }) { Icon(Icons.Outlined.Close, "Remove link") } })
+                    trailingIcon = { IconButton(onClick = { form.links.removeAt(i) }) { Icon(PorchIcons.Close, "Remove link") } })
             }
             if (form.links.size < 6) TextButton(onClick = { form.links.add("") }) {
-                Icon(Icons.Outlined.Add, null, Modifier.size(18.dp)); Spacer(Modifier.width(6.dp))
+                Icon(PorchIcons.Plus, null, Modifier.size(18.dp)); Spacer(Modifier.width(6.dp))
                 Text("Add a social link (Instagram, YouTube, LinkedIn…)")
             }
         }
@@ -520,7 +504,7 @@ private fun ChipsField(label: String, items: MutableList<String>, max: Int, maxL
         if (items.isNotEmpty()) FlowRow(horizontalArrangement = Arrangement.spacedBy(6.dp), verticalArrangement = Arrangement.spacedBy(6.dp)) {
             items.toList().forEach { item ->
                 InputChip(selected = false, onClick = { items.remove(item) }, label = { Text(item) },
-                    trailingIcon = { Icon(Icons.Outlined.Close, "Remove $item", Modifier.size(16.dp)) })
+                    trailingIcon = { Icon(PorchIcons.Close, "Remove $item", Modifier.size(16.dp)) })
             }
         }
         if (items.size < max) {
@@ -528,7 +512,7 @@ private fun ChipsField(label: String, items: MutableList<String>, max: Int, maxL
                 label = { Text(label) }, singleLine = true, shape = RoundedCornerShape(14.dp),
                 keyboardOptions = KeyboardOptions(capitalization = KeyboardCapitalization.Words, imeAction = ImeAction.Done),
                 keyboardActions = KeyboardActions(onDone = { add(text) }),
-                trailingIcon = { if (text.isNotBlank()) IconButton(onClick = { add(text) }) { Icon(Icons.Outlined.Add, "Add") } })
+                trailingIcon = { if (text.isNotBlank()) IconButton(onClick = { add(text) }) { Icon(PorchIcons.Plus, "Add") } })
             val shown = suggestions.filter { s -> items.none { it.equals(s, true) } && (text.isBlank() || s.startsWith(text.trim(), true)) }.take(6)
             if (shown.isNotEmpty()) SuggestionRow(shown) { add(it) }
         }
@@ -540,7 +524,7 @@ private fun ChipsField(label: String, items: MutableList<String>, max: Int, maxL
 private fun SuggestionRow(items: List<String>, onPick: (String) -> Unit) {
     FlowRow(Modifier.padding(top = 4.dp), horizontalArrangement = Arrangement.spacedBy(6.dp), verticalArrangement = Arrangement.spacedBy(4.dp)) {
         items.forEach { s ->
-            AssistChip(onClick = { onPick(s) }, label = { Text(s) }, leadingIcon = { Icon(Icons.Outlined.Add, null, Modifier.size(14.dp)) })
+            AssistChip(onClick = { onPick(s) }, label = { Text(s) }, leadingIcon = { Icon(PorchIcons.Plus, null, Modifier.size(14.dp)) })
         }
     }
 }

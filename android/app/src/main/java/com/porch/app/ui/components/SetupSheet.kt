@@ -21,10 +21,6 @@ import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.layout.width
 import androidx.compose.foundation.shape.CircleShape
 import androidx.compose.foundation.shape.RoundedCornerShape
-import androidx.compose.material.icons.Icons
-import androidx.compose.material.icons.filled.Check
-import androidx.compose.material.icons.outlined.ChatBubbleOutline
-import androidx.compose.material.icons.outlined.NotificationsActive
 import androidx.compose.material3.Button
 import androidx.compose.material3.ExperimentalMaterial3Api
 import androidx.compose.material3.FilledTonalButton
@@ -128,7 +124,7 @@ fun SetupSheet(onDismiss: () -> Unit) {
                 style = MaterialTheme.typography.bodyMedium, color = MaterialTheme.colorScheme.onSurfaceVariant)
             Spacer(Modifier.height(Space.xl))
             SetupRow(
-                Icons.Outlined.NotificationsActive, "Notifications",
+                PorchIcons.BellRing, "Notifications",
                 "New messages, friend requests and replies. Choose exactly which in Settings.",
                 done = notifyOn,
             ) {
@@ -137,7 +133,7 @@ fun SetupSheet(onDismiss: () -> Unit) {
             }
             Spacer(Modifier.height(Space.lg))
             SetupRow(
-                Icons.Outlined.ChatBubbleOutline, "Chat heads",
+                PorchIcons.Message, "Chat heads",
                 "Round pictures of your friends float over other apps. Tap one to reply without leaving what you're doing. " +
                     "Android will ask you to allow \"Display over other apps\".",
                 done = headsOn,
@@ -164,7 +160,7 @@ private fun SetupRow(icon: ImageVector, title: String, text: String, done: Boole
             Spacer(Modifier.height(Space.sm))
             if (done) Row(verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(6.dp)) {
                 Box(Modifier.size(20.dp).clip(CircleShape).background(MaterialTheme.colorScheme.primary), contentAlignment = Alignment.Center) {
-                    Icon(Icons.Filled.Check, null, Modifier.size(14.dp), tint = MaterialTheme.colorScheme.onPrimary)
+                    Icon(PorchIcons.Check, null, Modifier.size(14.dp), tint = MaterialTheme.colorScheme.onPrimary)
                 }
                 Text("On", style = MaterialTheme.typography.labelLarge, color = MaterialTheme.colorScheme.primary)
             } else if (title == "Notifications") Button(onClick = onTurnOn) { Text("Turn on") }

@@ -1,8 +1,7 @@
 package com.porch.app.ui.components
 
+import androidx.compose.ui.graphics.takeOrElse
 import androidx.compose.ui.focus.focusRequester
-import androidx.compose.material.icons.filled.Close
-import androidx.compose.material.icons.filled.Search
 import androidx.compose.animation.AnimatedContent
 import androidx.compose.animation.core.Animatable
 import androidx.compose.animation.core.Spring
@@ -109,9 +108,12 @@ fun BarTitle(text: String) {
         text.length > 14 -> 0.88f
         else -> 1f
     }
-    Text(
+    val size = style.fontSize * shrink
+    androidx.compose.foundation.text.BasicText(
         text, maxLines = 1, overflow = TextOverflow.Ellipsis,
-        style = if (shrink < 1f) style.copy(fontSize = style.fontSize * shrink) else style,
+        style = style.merge(color = style.color.takeOrElse { androidx.compose.material3.LocalContentColor.current }, fontSize = size),
+        // next to several buttons there may be less room still: a little smaller before cutting it off
+        autoSize = androidx.compose.foundation.text.TextAutoSize.StepBased(minFontSize = size * 0.65f, maxFontSize = size, stepSize = 0.5.sp),
     )
 }
 
@@ -268,7 +270,7 @@ fun SearchField(
                 Modifier.fillMaxWidth().height(44.dp).clip(shape).background(MaterialTheme.colorScheme.surfaceContainerHigh).padding(horizontal = 12.dp),
                 verticalAlignment = Alignment.CenterVertically,
             ) {
-                Icon(androidx.compose.material.icons.Icons.Filled.Search, null, Modifier.size(20.dp), tint = MaterialTheme.colorScheme.onSurfaceVariant)
+                Icon(PorchIcons.Search, null, Modifier.size(20.dp), tint = MaterialTheme.colorScheme.onSurfaceVariant)
                 androidx.compose.foundation.layout.Spacer(Modifier.size(8.dp))
                 Box(Modifier.weight(1f)) {
                     if (value.isEmpty()) Text(placeholder, style = MaterialTheme.typography.bodyLarge, color = MaterialTheme.colorScheme.onSurfaceVariant, maxLines = 1)
@@ -281,7 +283,7 @@ fun SearchField(
                         contentAlignment = Alignment.Center,
                     ) {
                         Box(Modifier.size(20.dp).background(MaterialTheme.colorScheme.onSurfaceVariant, CircleShape), contentAlignment = Alignment.Center) {
-                            Icon(androidx.compose.material.icons.Icons.Filled.Close, null, Modifier.size(14.dp), tint = MaterialTheme.colorScheme.surfaceContainerHigh)
+                            Icon(PorchIcons.Close, null, Modifier.size(14.dp), tint = MaterialTheme.colorScheme.surfaceContainerHigh)
                         }
                     }
                 }

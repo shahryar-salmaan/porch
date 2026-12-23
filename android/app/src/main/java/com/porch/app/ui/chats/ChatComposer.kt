@@ -1,0 +1,214 @@
+package com.porch.app.ui.chats
+
+import android.content.ClipboardManager
+import android.content.Context
+import android.net.Uri
+import androidx.activity.compose.BackHandler
+import androidx.compose.animation.AnimatedVisibility
+import androidx.compose.animation.core.Animatable
+import androidx.compose.animation.core.tween
+import androidx.compose.animation.expandHorizontally
+import androidx.compose.animation.expandVertically
+import androidx.compose.animation.fadeIn
+import androidx.compose.animation.fadeOut
+import androidx.compose.animation.shrinkHorizontally
+import androidx.compose.animation.shrinkVertically
+import androidx.compose.foundation.background
+import androidx.compose.foundation.clickable
+import androidx.compose.foundation.layout.*
+import androidx.compose.foundation.shape.CircleShape
+import androidx.compose.material3.DropdownMenu
+import androidx.compose.material3.DropdownMenuItem
+import androidx.compose.material3.Icon
+import androidx.compose.material3.IconButton
+import androidx.compose.material3.MaterialTheme
+import androidx.compose.material3.Text
+import androidx.compose.runtime.*
+import androidx.compose.ui.Alignment
+import androidx.compose.ui.Modifier
+import androidx.compose.ui.draw.clip
+import androidx.compose.ui.draw.clipToBounds
+import androidx.compose.ui.graphics.Color
+import androidx.compose.ui.graphics.vector.ImageVector
+import androidx.compose.ui.platform.LocalContext
+import androidx.compose.ui.platform.LocalDensity
+import androidx.compose.ui.platform.LocalFocusManager
+import androidx.compose.ui.platform.LocalWindowInfo
+import androidx.compose.ui.text.input.TextFieldValue
+import androidx.compose.ui.unit.dp
+import com.porch.app.data.MentionSuggestion
+import com.porch.app.ui.components.MentionTextField
+import com.porch.app.ui.components.PorchIcons
+import com.porch.app.ui.theme.Space
+
+/** A photo copied in another app (or a screenshot), ready to paste into a chat. */
+internal object ClipPhotos {
+    private const val RECENT = 10 * 60_000L
+    /** When the copied photo we already offered was copied: it isn't offered twice. */
+    private var handled = -1L
+
+    private fun manager(context: Context) = context.getSystemService(ClipboardManager::class.java)
+
+    /** Is there a photo to paste? Only looks at what kind of thing was copied, not at the photo. */
+    fun available(context: Context): Boolean =
+        runCatching { manager(context).primaryClipDescription?.hasMimeType("image/*") == true }.getOrDefault(false)
+
+    /** A photo copied in the last few minutes that hasn't been pasted or waved away yet. */
+    fun fresh(context: Context, now: Long = System.currentTimeMillis()): Boolean = available(context) && stamp(context).let {
+        it != handled && (it <= 0 || now - it < RECENT)
+    }
+
+    fun markHandled(context: Context) { handled = stamp(context) }
+
+    fun take(context: Context): List<Uri> = runCatching {
+        val clip = manager(context).primaryClip ?: return emptyList()
+        (0 until clip.itemCount).mapNotNull { clip.getItemAt(it).uri }
+    }.getOrDefault(emptyList())
+
+    private fun stamp(context: Context) = runCatching { manager(context).primaryClipDescription?.timestamp }.getOrNull() ?: 0L
+}
+
+/** "Paste photo", shown above the message box for a while after you copy a photo or a screenshot. */
+@Composable
+internal fun PastePhotoChip(enabled: Boolean, onPaste: () -> Unit) {
+    val context = LocalContext.current
+    var fresh by remember { mutableStateOf(false) }
+    // Android only lets the app you're looking at see what was copied, so look again on coming back.
+    val focused = LocalWindowInfo.current.isWindowFocused
+    LaunchedEffect(focused) { if (focused) fresh = ClipPhotos.fresh(context) }
+    DisposableEffect(Unit) {
+        val manager = context.getSystemService(ClipboardManager::class.java)
+        val listener = ClipboardManager.OnPrimaryClipChangedListener { fresh = ClipPhotos.fresh(context) }
+        manager.addPrimaryClipChangedListener(listener)
+        onDispose { manager.removePrimaryClipChangedListener(listener) }
+    }
+    AnimatedVisibility(enabled && fresh, enter = expandVertically() + fadeIn(), exit = shrinkVertically() + fadeOut()) {
+        PastePhotoRow(
+            onPaste = { ClipPhotos.markHandled(context); fresh = false; onPaste() },
+            onClose = { ClipPhotos.markHandled(context); fresh = false },
+        )
+    }
+}
+
+@Composable
+internal fun PastePhotoRow(onPaste: () -> Unit, onClose: () -> Unit) {
+    Row(Modifier.fillMaxWidth().padding(start = Space.md, top = Space.xs), verticalAlignment = Alignment.CenterVertically) {
+        Row(
+            Modifier.clip(CircleShape).background(MaterialTheme.colorScheme.surfaceContainerHighest).clickable(onClick = onPaste)
+                .heightIn(min = 44.dp).padding(horizontal = 16.dp),
+            verticalAlignment = Alignment.CenterVertically,
+        ) {
+            Icon(PorchIcons.Paste, null, Modifier.size(20.dp))
+            Spacer(Modifier.width(Space.sm))
+            Text("Paste photo", style = MaterialTheme.typography.labelLarge)
+        }
+        IconButton(onClick = onClose, modifier = Modifier.size(44.dp)) {
+            Icon(PorchIcons.Close, "Don't paste", Modifier.size(18.dp), tint = MaterialTheme.colorScheme.onSurfaceVariant)
+        }
+    }
+}
+
+/** What the buttons inside the message box do. */
+internal class ComposerActions(
+    val onCamera: () -> Unit, val onPhotos: () -> Unit, val onPaste: () -> Unit,
+    val onMic: () -> Unit, val onStickers: () -> Unit, val onImage: (Uri) -> Unit,
+    /** Null where there's nobody to play with (a bot). */ val onGame: (() -> Unit)? = null,
+)
+
+/**
+ * The message box: + , the words, then photo, voice and stickers, all in one rounded bar.
+ * While you type, photo and voice step aside so the message has the room (+ still has them).
+ */
+@Composable
+internal fun ChatMessageBar(
+    text: TextFieldValue, onText: (TextFieldValue) -> Unit, barColor: Color, actions: ComposerActions,
+    modifier: Modifier = Modifier, fieldModifier: Modifier = Modifier,
+    chatId: String? = null, people: List<MentionSuggestion>? = null, allowEveryone: Boolean = false,
+    /** Photos, voice and stickers can be sent now (not while editing, or when only text is allowed). */
+    extras: Boolean = true, canRecord: Boolean = true, canSticker: Boolean = true, stickersOpen: Boolean = false,
+) {
+    val context = LocalContext.current
+    val typing = text.text.isNotEmpty()
+    var plusOpen by remember { mutableStateOf(false) }
+    var canPaste by remember { mutableStateOf(false) }
+    MentionTextField(
+        text, onText, "Message", modifier, chatId = chatId, maxLines = 5, maxLength = 2000, pill = true,
+        fieldModifier = fieldModifier, allowEveryone = allowEveryone, localPeople = people, onImage = actions.onImage, barColor = barColor,
+        leading = {
+            if (extras) Box {
+                BarIcon(PorchIcons.Plus, "Add to your message") { canPaste = ClipPhotos.available(context); plusOpen = true }
+                DropdownMenu(expanded = plusOpen, onDismissRequest = { plusOpen = false }) {
+                    @Composable fun row(icon: ImageVector, label: String, go: () -> Unit) = DropdownMenuItem(
+                        text = { Text(label, style = MaterialTheme.typography.bodyLarge) },
+                        leadingIcon = { Icon(icon, null, Modifier.size(24.dp)) },
+                        modifier = Modifier.heightIn(min = 52.dp),
+                        onClick = { plusOpen = false; go() },
+                    )
+                    if (canPaste) row(PorchIcons.Paste, "Paste photo", actions.onPaste)
+                    row(PorchIcons.Camera, "Take a photo", actions.onCamera)
+                    row(PorchIcons.Photos, "Photos and GIFs", actions.onPhotos)
+                    if (canRecord) row(PorchIcons.Mic, "Voice message", actions.onMic)
+                    actions.onGame?.let { row(PorchIcons.Game, "Play a game", it) }
+                }
+            } else Spacer(Modifier.width(12.dp))
+        },
+        trailing = {
+            AnimatedVisibility(extras && !typing, enter = expandHorizontally() + fadeIn(), exit = shrinkHorizontally() + fadeOut()) {
+                Row {
+                    BarIcon(PorchIcons.Photo, "Add photos or GIFs", actions.onPhotos)
+                    if (canRecord) BarIcon(PorchIcons.Mic, "Record a voice message", actions.onMic)
+                }
+            }
+            if (extras && canSticker) BarIcon(if (stickersOpen) PorchIcons.Keyboard else PorchIcons.Smile,
+                if (stickersOpen) "Show the keyboard" else "Stickers and emoji", actions.onStickers)
+            else Spacer(Modifier.width(12.dp))
+        },
+    )
+}
+
+@Composable
+private fun BarIcon(icon: ImageVector, label: String, onClick: () -> Unit) {
+    IconButton(onClick = onClick, modifier = Modifier.size(width = 42.dp, height = 48.dp)) {
+        Icon(icon, label, Modifier.size(24.dp), tint = MaterialTheme.colorScheme.onSurface)
+    }
+}
+
+/** How tall this phone's keyboard was last time, so the sticker panel can take exactly its place. */
+private var keyboardPx = 0
+
+/**
+ * Stickers under the message box, in the keyboard's place. As the keyboard slides away the panel
+ * fills the room it leaves, so the chat above doesn't move. Typing a message closes it.
+ */
+@Composable
+internal fun StickerPanel(profileId: String, open: Boolean, onClose: () -> Unit, onSend: (String) -> Unit, onEmoji: (String) -> Unit) {
+    val density = LocalDensity.current
+    // the part of the keyboard above the phone's navigation strip (the page already leaves room for that)
+    val ime = WindowInsets.ime.exclude(WindowInsets.navigationBars).getBottom(density)
+    LaunchedEffect(ime) { if (ime > 0) { kotlinx.coroutines.delay(200); keyboardPx = ime } }
+    val screen = LocalWindowInfo.current.containerSize.height
+    val full = with(density) { maxOf(keyboardPx, 300.dp.roundToPx()) }.let { if (screen > 0) it.coerceAtMost(screen / 2) else it }
+    var searching by remember { mutableStateOf(false) }
+    val part = remember { Animatable(0f) }
+    LaunchedEffect(open) {
+        if (!open) searching = false
+        if (ime > 0) part.snapTo(if (open) 1f else 0f) else part.animateTo(if (open) 1f else 0f, tween(220))
+    }
+    // The keyboard came back for the message box: the stickers give it its place.
+    var settled by remember(open) { mutableStateOf(false) }
+    LaunchedEffect(open, ime, searching) {
+        if (!open) return@LaunchedEffect
+        if (ime == 0 || searching) settled = true
+        else if (settled) { kotlinx.coroutines.delay(250); onClose() }
+    }
+    val focus = LocalFocusManager.current
+    BackHandler(open) { if (searching) focus.clearFocus(); onClose() }
+    val least = if (open && searching) with(density) { 230.dp.roundToPx() } else 0
+    val height = maxOf(least, (full * part.value).toInt() - ime)
+    if (!open && height <= 0) return
+    Box(Modifier.fillMaxWidth().height(with(density) { height.coerceAtLeast(0).toDp() }).clipToBounds()) {
+        val inner = if (searching) height.coerceAtLeast(least) else full
+        StickerPicker(profileId, Modifier.wrapContentHeight(Alignment.Top, unbounded = true).height(with(density) { inner.toDp() }),
+            onSearching = { searching = it }, onSend = onSend, onEmoji = onEmoji)
+    }
+}

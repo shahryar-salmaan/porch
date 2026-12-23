@@ -1,5 +1,6 @@
 package com.porch.app.ui.apps
 
+import com.porch.app.ui.components.PorchIcons
 import androidx.compose.animation.animateColorAsState
 import androidx.compose.foundation.background
 import androidx.compose.foundation.border
@@ -26,19 +27,7 @@ import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.foundation.text.KeyboardActions
 import androidx.compose.foundation.text.KeyboardOptions
 import androidx.compose.material.icons.Icons
-import androidx.compose.material.icons.automirrored.filled.ArrowBack
-import androidx.compose.material.icons.filled.Add
 import androidx.compose.material.icons.filled.CheckCircle
-import androidx.compose.material.icons.filled.ChevronLeft
-import androidx.compose.material.icons.filled.ChevronRight
-import androidx.compose.material.icons.filled.Flag
-import androidx.compose.material.icons.outlined.Cake
-import androidx.compose.material.icons.outlined.CalendarMonth
-import androidx.compose.material.icons.outlined.Circle
-import androidx.compose.material.icons.outlined.Delete
-import androidx.compose.material.icons.outlined.Event
-import androidx.compose.material.icons.outlined.Schedule
-import androidx.compose.material.icons.outlined.TaskAlt
 import androidx.compose.material3.AlertDialog
 import androidx.compose.material3.Button
 import androidx.compose.material3.DatePicker
@@ -187,9 +176,9 @@ fun TasksScreen(onBack: () -> Unit, onCalendar: () -> Unit) {
     Scaffold(
         topBar = {
             TopAppBar(
-                navigationIcon = { IconButton(onClick = onBack) { Icon(Icons.AutoMirrored.Filled.ArrowBack, "Back") } },
+                navigationIcon = { IconButton(onClick = onBack) { Icon(PorchIcons.Back, "Back") } },
                 title = { Text("Tasks", fontWeight = FontWeight.Bold) },
-                actions = { IconButton(onClick = onCalendar) { Icon(Icons.Outlined.CalendarMonth, "Calendar") } },
+                actions = { IconButton(onClick = onCalendar) { Icon(PorchIcons.Calendar, "Calendar") } },
             )
         },
     ) { pad ->
@@ -203,7 +192,7 @@ fun TasksScreen(onBack: () -> Unit, onCalendar: () -> Unit) {
             }
             if (open.isEmpty() && done.isEmpty()) item {
                 Column(Modifier.fillMaxWidth().padding(Space.xl), horizontalAlignment = Alignment.CenterHorizontally) {
-                    Icon(Icons.Outlined.TaskAlt, null, Modifier.size(64.dp), tint = TaskBlue)
+                    Icon(PorchIcons.Done, null, Modifier.size(64.dp), tint = TaskBlue)
                     Spacer(Modifier.height(Space.md))
                     Text(if (filter == "all") "Nothing to do yet" else "Nothing here", style = MaterialTheme.typography.titleMedium)
                     Text("Type a task above and press enter.", color = MaterialTheme.colorScheme.onSurfaceVariant)
@@ -249,7 +238,7 @@ private fun QuickAdd(list: String) {
         OutlinedTextField(
             text, { text = it.take(300) }, Modifier.fillMaxWidth(), singleLine = true,
             placeholder = { Text("Add a task") }, shape = RoundedCornerShape(16.dp),
-            leadingIcon = { Icon(Icons.Filled.Add, null) },
+            leadingIcon = { Icon(PorchIcons.Plus, null) },
             trailingIcon = { if (text.isNotBlank()) IconButton(onClick = { add() }) { Icon(Icons.Filled.CheckCircle, "Add", tint = TaskBlue) } },
             keyboardOptions = KeyboardOptions(capitalization = KeyboardCapitalization.Sentences, imeAction = ImeAction.Done),
             keyboardActions = KeyboardActions(onDone = { add() }),
@@ -260,7 +249,7 @@ private fun QuickAdd(list: String) {
             FilterChip(due == tm, { due = if (due == tm) null else tm }, { Text("Tomorrow") })
             FilterChip(due != null && due != t && due != tm, { picking = true },
                 { Text(if (due != null && due != t && due != tm) dayLabel(LocalDate.parse(due)) else "Pick a date") },
-                leadingIcon = { Icon(Icons.Outlined.CalendarMonth, null, Modifier.size(16.dp)) })
+                leadingIcon = { Icon(PorchIcons.Calendar, null, Modifier.size(16.dp)) })
         }
     }
     if (picking) PickDate(parseDate(due), onDismiss = { picking = false }) { due = it?.toString(); picking = false }
@@ -273,7 +262,7 @@ private fun TaskRow(task: MiniTask, onOpen: () -> Unit) {
         IconButton(onClick = {
             MiniApps.tasks.put(task.copy(done = !task.done, doneAt = if (task.done) null else Instant.now().toString()))
         }) {
-            Icon(if (task.done) Icons.Filled.CheckCircle else Icons.Outlined.Circle, if (task.done) "Mark not done" else "Mark done",
+            Icon(if (task.done) Icons.Filled.CheckCircle else PorchIcons.Circle, if (task.done) "Mark not done" else "Mark done",
                 tint = if (task.done) TaskBlue else priorityColors[task.priority].takeIf { it != Color.Unspecified } ?: MaterialTheme.colorScheme.outline)
         }
         Column(Modifier.weight(1f).padding(vertical = 8.dp)) {
@@ -287,7 +276,7 @@ private fun TaskRow(task: MiniTask, onOpen: () -> Unit) {
             if (bits.isNotEmpty()) Text(bits.joinToString(" · "), style = MaterialTheme.typography.bodySmall, maxLines = 1, overflow = TextOverflow.Ellipsis,
                 color = if (!task.done && due != null && due.isBefore(today())) EventRed else MaterialTheme.colorScheme.onSurfaceVariant)
         }
-        if (task.priority > 0 && !task.done) Icon(Icons.Filled.Flag, if (task.priority == 2) "High priority" else "Medium priority",
+        if (task.priority > 0 && !task.done) Icon(PorchIcons.FlagFull, if (task.priority == 2) "High priority" else "Medium priority",
             Modifier.padding(end = Space.md).size(18.dp), tint = priorityColors[task.priority])
     }
 }
@@ -305,23 +294,23 @@ private fun TaskSheet(start: MiniTask, onDismiss: () -> Unit) {
             OutlinedTextField(task.notes, { task = task.copy(notes = it.take(2000)) }, Modifier.fillMaxWidth(), label = { Text("Details") }, minLines = 2)
             Row(horizontalArrangement = Arrangement.spacedBy(8.dp), modifier = Modifier.horizontalScroll(rememberScrollState())) {
                 FilterChip(task.dueOn != null, { pickingDate = true }, { Text(parseDate(task.dueOn)?.let { dayLabel(it) } ?: "Add date") },
-                    leadingIcon = { Icon(Icons.Outlined.CalendarMonth, null, Modifier.size(16.dp)) })
+                    leadingIcon = { Icon(PorchIcons.Calendar, null, Modifier.size(16.dp)) })
                 if (task.dueOn != null) FilterChip(task.dueTime != null, { pickingTime = true }, { Text(parseTime(task.dueTime)?.let { PrayerTimes.clock(it) } ?: "Add time") },
-                    leadingIcon = { Icon(Icons.Outlined.Schedule, null, Modifier.size(16.dp)) })
+                    leadingIcon = { Icon(PorchIcons.Clock, null, Modifier.size(16.dp)) })
                 if (task.dueOn != null) TextButton(onClick = { task = task.copy(dueOn = null, dueTime = null) }) { Text("No date") }
             }
             Text("Priority", style = MaterialTheme.typography.labelLarge)
             Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
                 listOf("None", "Medium", "High").forEachIndexed { i, l ->
                     FilterChip(task.priority == i, { task = task.copy(priority = i) }, { Text(l) },
-                        leadingIcon = if (i > 0) ({ Icon(Icons.Filled.Flag, null, Modifier.size(16.dp), tint = priorityColors[i]) }) else null)
+                        leadingIcon = if (i > 0) ({ Icon(PorchIcons.FlagFull, null, Modifier.size(16.dp), tint = priorityColors[i]) }) else null)
                 }
             }
             OutlinedTextField(task.list, { task = task.copy(list = it.take(40)) }, Modifier.fillMaxWidth(), singleLine = true,
                 label = { Text("List") }, placeholder = { Text("Like Home, Work or Shopping") })
             Row(verticalAlignment = Alignment.CenterVertically) {
                 TextButton(onClick = { MiniApps.tasks.put(start.copy(deleted = true)); onDismiss() }) {
-                    Icon(Icons.Outlined.Delete, null, tint = MaterialTheme.colorScheme.error); Spacer(Modifier.width(6.dp))
+                    Icon(PorchIcons.Trash, null, tint = MaterialTheme.colorScheme.error); Spacer(Modifier.width(6.dp))
                     Text("Delete", color = MaterialTheme.colorScheme.error)
                 }
                 Spacer(Modifier.weight(1f))
@@ -359,25 +348,25 @@ fun CalendarScreen(onBack: () -> Unit, onTasks: () -> Unit, onOpenProfile: (Stri
     Scaffold(
         topBar = {
             TopAppBar(
-                navigationIcon = { IconButton(onClick = onBack) { Icon(Icons.AutoMirrored.Filled.ArrowBack, "Back") } },
+                navigationIcon = { IconButton(onClick = onBack) { Icon(PorchIcons.Back, "Back") } },
                 title = { Text("Calendar", fontWeight = FontWeight.Bold) },
                 actions = {
                     TextButton(onClick = { month = YearMonth.now().toString(); selected = today().toString() }) { Text("Today") }
-                    IconButton(onClick = onTasks) { Icon(Icons.Outlined.TaskAlt, "Tasks") }
+                    IconButton(onClick = onTasks) { Icon(PorchIcons.Done, "Tasks") }
                 },
             )
         },
         floatingActionButton = {
-            FloatingActionButton(onClick = { editing = MiniEvent(MiniApps.newId(), me.id, "", startsOn = selected) }) { Icon(Icons.Filled.Add, "New event") }
+            FloatingActionButton(onClick = { editing = MiniEvent(MiniApps.newId(), me.id, "", startsOn = selected) }) { Icon(PorchIcons.Plus, "New event") }
         },
     ) { pad ->
         LazyColumn(Modifier.padding(pad).fillMaxSize(), contentPadding = PaddingValues(bottom = 120.dp)) {
             item {
                 Row(Modifier.fillMaxWidth().padding(horizontal = Space.sm), verticalAlignment = Alignment.CenterVertically) {
-                    IconButton(onClick = { month = ym.minusMonths(1).toString() }) { Icon(Icons.Filled.ChevronLeft, "Previous month") }
+                    IconButton(onClick = { month = ym.minusMonths(1).toString() }) { Icon(PorchIcons.Left, "Previous month") }
                     Text(ym.format(DateTimeFormatter.ofPattern("MMMM yyyy")), Modifier.weight(1f), textAlign = TextAlign.Center,
                         style = MaterialTheme.typography.titleMedium, fontWeight = FontWeight.Bold)
-                    IconButton(onClick = { month = ym.plusMonths(1).toString() }) { Icon(Icons.Filled.ChevronRight, "Next month") }
+                    IconButton(onClick = { month = ym.plusMonths(1).toString() }) { Icon(PorchIcons.Right, "Next month") }
                 }
             }
             item { MonthGrid(ym, day, ::marks) { d -> selected = d.toString(); if (YearMonth.from(d) != ym) month = YearMonth.from(d).toString() } }
@@ -394,15 +383,15 @@ fun CalendarScreen(onBack: () -> Unit, onTasks: () -> Unit, onOpenProfile: (Stri
                     modifier = Modifier.padding(horizontal = Space.lg, vertical = Space.md))
             }
             items(bdays, key = { "b" + it.profileId }) { b ->
-                AgendaRow(BirthdayPink, Icons.Outlined.Cake, "${b.displayName}'s birthday", "Friend", onClick = { onOpenProfile(b.username) })
+                AgendaRow(BirthdayPink, PorchIcons.Cake, "${b.displayName}'s birthday", "Friend", onClick = { onOpenProfile(b.username) })
             }
             items(dayEvents, key = { "e" + it.id }) { e ->
                 val time = parseTime(e.startTime)?.let { s -> PrayerTimes.clock(s) + (parseTime(e.endTime)?.let { " – " + PrayerTimes.clock(it) } ?: "") } ?: "All day"
                 val rep = when (e.repeat) { "weekly" -> " · every week"; "monthly" -> " · every month"; "yearly" -> " · every year"; else -> "" }
-                AgendaRow(EventRed, Icons.Outlined.Event, e.title, time + rep, onClick = { editing = e })
+                AgendaRow(EventRed, PorchIcons.Calendar, e.title, time + rep, onClick = { editing = e })
             }
             items(dayTasks, key = { "t" + it.id }) { t ->
-                AgendaRow(TaskBlue, if (t.done) Icons.Filled.CheckCircle else Icons.Outlined.Circle, t.title,
+                AgendaRow(TaskBlue, if (t.done) Icons.Filled.CheckCircle else PorchIcons.Circle, t.title,
                     parseTime(t.dueTime)?.let { PrayerTimes.clock(it) } ?: "Task", done = t.done,
                     onIcon = { MiniApps.tasks.put(t.copy(done = !t.done, doneAt = if (t.done) null else Instant.now().toString())) },
                     onClick = { editingTask = t })
@@ -482,10 +471,10 @@ private fun EventSheet(start: MiniEvent, onDismiss: () -> Unit) {
             OutlinedTextField(e.title, { e = e.copy(title = it.take(200)) }, Modifier.fillMaxWidth(), label = { Text("Title") }, singleLine = true,
                 keyboardOptions = KeyboardOptions(capitalization = KeyboardCapitalization.Sentences))
             Row(horizontalArrangement = Arrangement.spacedBy(8.dp), modifier = Modifier.horizontalScroll(rememberScrollState())) {
-                FilterChip(true, { picking = "start" }, { Text(dayLabel(LocalDate.parse(e.startsOn))) }, leadingIcon = { Icon(Icons.Outlined.CalendarMonth, null, Modifier.size(16.dp)) })
+                FilterChip(true, { picking = "start" }, { Text(dayLabel(LocalDate.parse(e.startsOn))) }, leadingIcon = { Icon(PorchIcons.Calendar, null, Modifier.size(16.dp)) })
                 FilterChip(e.endsOn != null, { picking = "end" }, { Text(parseDate(e.endsOn)?.let { "Until " + dayLabel(it) } ?: "Several days?") })
                 FilterChip(e.startTime != null, { picking = "from" }, { Text(parseTime(e.startTime)?.let { PrayerTimes.clock(it) } ?: "All day") },
-                    leadingIcon = { Icon(Icons.Outlined.Schedule, null, Modifier.size(16.dp)) })
+                    leadingIcon = { Icon(PorchIcons.Clock, null, Modifier.size(16.dp)) })
                 if (e.startTime != null) FilterChip(e.endTime != null, { picking = "to" }, { Text(parseTime(e.endTime)?.let { "to " + PrayerTimes.clock(it) } ?: "End time") })
             }
             Text("Repeat", style = MaterialTheme.typography.labelLarge)
