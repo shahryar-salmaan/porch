@@ -100,6 +100,10 @@ data class FeedPost(
     val poll: PollView? = null,
     /** Database update 098: coins people gave this post. */
     @SerialName("gift_coins") val giftCoins: Long = 0,
+    /** For You (110): seen on an earlier visit; seen, with new comments since; when this visit began. */
+    val again: Boolean = false,
+    val back: Boolean = false,
+    @SerialName("ranked_at") val rankedAt: String? = null,
     /** On a profile: shown because this person reposted it (when, and who). */
     @kotlinx.serialization.Transient val repostedBy: TagRef? = null,
     @kotlinx.serialization.Transient val repostedAt: String? = null,
@@ -1010,3 +1014,23 @@ data class PostEdit(
     /** The Porch team replaced it, not the author (update 095). */
     @SerialName("by_porch") val byPorch: Boolean = false,
 )
+
+/** Something in the coin shop (109). [shades]: its colours; a name colour has its first half for light screens and the rest for dark ones. */
+@Serializable
+data class ShopItem(
+    val id: String, val kind: String, val name: String = "", val price: Long = 0, val style: String = "", val colors: List<String> = emptyList(),
+    @SerialName("on_sale") val onSale: Boolean = true, val owned: Boolean = false,
+) {
+    val shades: List<androidx.compose.ui.graphics.Color> by lazy(LazyThreadSafetyMode.PUBLICATION) {
+        colors.mapNotNull { c -> c.removePrefix("#").toLongOrNull(16)?.let { androidx.compose.ui.graphics.Color(0xFF000000 or it) } }
+    }
+}
+
+@Serializable
+data class Shop(
+    val balance: Long = 0, val welcome: Boolean = false, val wears: Map<String, String> = emptyMap(), val items: List<ShopItem> = emptyList(),
+) { fun wears(i: ShopItem) = wears[i.kind] == i.id }
+
+/** What a profile wears from the shop: kind (frame, font, name, profile, effect) to shop item. */
+@Serializable
+data class ProfileLook(@SerialName("profile_id") val profileId: String, val wears: Map<String, String> = emptyMap())

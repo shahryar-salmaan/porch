@@ -47,6 +47,9 @@ export function normalize(r) {
     boost: r.boost ?? 1,
     bookmarkId: r.bookmark_id || null, // saved by you
     collection: r.collection || null,
+    again: Boolean(r.again), // For You (update 110): you saw it on an earlier visit
+    back: Boolean(r.back), // you saw it, and people wrote new comments since
+    rankedAt: r.ranked_at || null,
   };
 }
 

@@ -51,7 +51,7 @@ internal fun LazyListScope.peopleResults(people: List<PickedPerson>, onOpen: (Pi
     }
     items(people, key = { "person-${it.id}" }) { p ->
         Row(Modifier.fillMaxWidth().clickable { onOpen(p) }.padding(horizontal = 16.dp, vertical = 8.dp), verticalAlignment = Alignment.CenterVertically) {
-            Avatar(p.avatar, p.name, 48.dp)
+            Avatar(p.avatar, p.name, 48.dp, id = p.id)
             Spacer(Modifier.width(14.dp))
             Text(p.name, style = MaterialTheme.typography.titleSmall, maxLines = 1, overflow = TextOverflow.Ellipsis)
         }

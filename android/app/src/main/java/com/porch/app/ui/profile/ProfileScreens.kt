@@ -163,15 +163,17 @@ internal fun ProfileHeader(
             onOpenProfile(username)
         }, onCountsChanged) { lists = null }
     }
-    Column {
+    val look = com.porch.app.ui.components.wornBy(p.id)   // from the coin shop
+    Column(com.porch.app.ui.components.profileWash(look["profile"])) {
         Box(Modifier.fillMaxWidth().height(192.dp)) {
             // A cover photo, or a soft wash of the person's colour when there isn't one.
-            val tint = avatarColor(p.displayName)
+            val tint = look["profile"]?.shades?.firstOrNull() ?: avatarColor(p.displayName)
             Box(
                 Modifier.fillMaxWidth().height(144.dp)
                     .background(androidx.compose.ui.graphics.Brush.verticalGradient(listOf(tint.copy(alpha = 0.45f), tint.copy(alpha = 0.12f)))),
             ) {
                 if (p.coverUrl != null) AsyncImage(p.coverUrl, "Cover photo", contentScale = ContentScale.Crop, modifier = Modifier.fillMaxSize())
+                look["effect"]?.let { com.porch.app.ui.components.CoverEffect(it, Modifier.fillMaxSize()) }
             }
             val active by AppState.activeNow.collectAsState()
             Box(Modifier.align(Alignment.BottomStart).offset(x = Space.lg)) {
@@ -185,8 +187,7 @@ internal fun ProfileHeader(
         Column(Modifier.padding(horizontal = Space.lg)) {
             Spacer(Modifier.height(Space.sm))
             Row(verticalAlignment = Alignment.CenterVertically) {
-                Text(p.displayName, style = MaterialTheme.typography.headlineSmall.copy(fontWeight = FontWeight.ExtraBold, letterSpacing = (-0.4).sp),
-                    maxLines = 2, overflow = TextOverflow.Ellipsis, modifier = Modifier.weight(1f, fill = false))
+                com.porch.app.ui.components.BigName(p.displayName, MaterialTheme.typography.headlineSmall.copy(fontWeight = FontWeight.ExtraBold, letterSpacing = (-0.4).sp), look, Modifier.weight(1f, fill = false))
                 Spacer(Modifier.width(Space.xs))
                 NameBadges(p.verified, p.isBot, 20.dp)
                 if (p.isPrivate) Icon(PorchIcons.Lock, "Private profile", Modifier.padding(start = 4.dp).size(16.dp), tint = MaterialTheme.colorScheme.onSurfaceVariant)
@@ -603,8 +604,7 @@ internal fun ProfileLoadingHeader(known: com.porch.app.data.MiniProfile? = null)
             Spacer(Modifier.height(Space.sm))
             if (known != null) {
                 Row(verticalAlignment = Alignment.CenterVertically) {
-                    Text(known.displayName, style = MaterialTheme.typography.headlineSmall.copy(fontWeight = FontWeight.ExtraBold, letterSpacing = (-0.4).sp),
-                        maxLines = 2, overflow = TextOverflow.Ellipsis, modifier = Modifier.weight(1f, fill = false))
+                    com.porch.app.ui.components.BigName(known.displayName, MaterialTheme.typography.headlineSmall.copy(fontWeight = FontWeight.ExtraBold, letterSpacing = (-0.4).sp), com.porch.app.ui.components.wornBy(known.id), Modifier.weight(1f, fill = false))
                     Spacer(Modifier.width(Space.xs))
                     NameBadges(known.verified, known.isBot, 20.dp)
                 }
@@ -710,7 +710,7 @@ internal fun ProfileChoices(profiles: List<Profile>, current: String, onPick: (S
     Column(Modifier.padding(horizontal = Space.sm)) {
         profiles.forEach { pr ->
             val on = pr.id == current
-            ItemRow(pr.displayName, "@${pr.username}" + if (pr.isPage) " · Page" else "", leading = { Avatar(pr.avatarUrl, pr.displayName, 48.dp) },
+            ItemRow(pr.displayName, "@${pr.username}" + if (pr.isPage) " · Page" else "", leading = { Avatar(pr.avatarUrl, pr.displayName, 48.dp, id = pr.id) },
                 trailing = { com.porch.app.ui.components.PickMark(on) }, modifier = Modifier.semantics { selected = on }, onClick = { onPick(pr.id) })
         }
         androidx.compose.material3.HorizontalDivider(Modifier.padding(horizontal = Space.lg, vertical = Space.sm), thickness = 0.5.dp, color = MaterialTheme.colorScheme.outlineVariant)
@@ -1341,7 +1341,7 @@ private fun ComposePrompt() {
         modifier = Modifier.fillMaxWidth().padding(bottom = Space.md),
     ) {
         Row(Modifier.padding(Space.md), verticalAlignment = Alignment.CenterVertically) {
-            Avatar(me.active.avatarUrl, me.active.displayName, 32.dp)
+            Avatar(me.active.avatarUrl, me.active.displayName, 32.dp, id = me.active.id)
             Spacer(Modifier.width(Space.md))
             Text("What's on your mind?", color = MaterialTheme.colorScheme.onSurfaceVariant, modifier = Modifier.weight(1f))
             Icon(PorchIcons.Photo, null, Modifier.size(22.dp), tint = MaterialTheme.colorScheme.onSurfaceVariant)
@@ -1428,7 +1428,7 @@ private fun BadgeVisibility(id: String, visible: List<com.porch.app.data.BadgeIn
             if (me != null) item {
                 androidx.compose.material3.Surface(shape = RoundedCornerShape(20.dp), color = MaterialTheme.colorScheme.surfaceContainerHigh) {
                     Row(Modifier.fillMaxWidth().padding(Space.md), verticalAlignment = Alignment.CenterVertically) {
-                        Avatar(me.avatarUrl, me.displayName, 44.dp)
+                        Avatar(me.avatarUrl, me.displayName, 44.dp, id = me.id)
                         Spacer(Modifier.width(Space.md))
                         Column(Modifier.weight(1f)) {
                             Text("Preview", style = MaterialTheme.typography.labelSmall, color = MaterialTheme.colorScheme.onSurfaceVariant)

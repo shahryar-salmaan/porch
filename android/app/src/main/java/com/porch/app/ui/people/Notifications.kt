@@ -354,7 +354,7 @@ private const val ASKS_SHOWN = 2
 internal fun FollowAsk(n: NotificationRow, modifier: Modifier = Modifier, onOpen: () -> Unit, onAnswer: (Boolean) -> Unit) {
     val a = n.actor ?: return
     Row(modifier.fillMaxWidth().clickable(onClick = onOpen).padding(horizontal = Space.lg, vertical = 8.dp), verticalAlignment = Alignment.CenterVertically) {
-        Avatar(a.avatarUrl, a.displayName, 48.dp)
+        Avatar(a.avatarUrl, a.displayName, 48.dp, id = a.id)
         Spacer(Modifier.width(Space.md))
         Column(Modifier.weight(1f)) {
             Text(a.displayName, style = MaterialTheme.typography.bodyMedium.copy(fontWeight = FontWeight.Bold), maxLines = 1, overflow = TextOverflow.Ellipsis)
@@ -417,7 +417,7 @@ fun NotificationItem(n: NotificationRow, modifier: Modifier, onClick: () -> Unit
             if (second != null) {
                 // two overlapping photos for a group
                 Box(Modifier.size(48.dp)) {
-                    Box(Modifier.align(Alignment.TopEnd)) { Avatar(second.avatarUrl, second.displayName, 34.dp) }
+                    Box(Modifier.align(Alignment.TopEnd)) { Avatar(second.avatarUrl, second.displayName, 34.dp, id = second.id) }
                     Box(Modifier.align(Alignment.BottomStart).background(MaterialTheme.colorScheme.background, CircleShape).padding(2.dp)) {
                         Avatar(n.actor?.avatarUrl, n.actor?.displayName ?: "?", 34.dp)
                     }
@@ -505,7 +505,7 @@ private fun CoinItem(n: NotificationRow, c: com.porch.app.data.CoinNews, modifie
         verticalAlignment = Alignment.CenterVertically,
     ) {
         if (sender != null) Box {
-            Box(Modifier.clip(CircleShape).clickable(onClickLabel = "Open profile of ${sender.displayName}", onClick = onOpenActor)) { Avatar(sender.avatarUrl, sender.displayName, 48.dp) }
+            Box(Modifier.clip(CircleShape).clickable(onClickLabel = "Open profile of ${sender.displayName}", onClick = onOpenActor)) { Avatar(sender.avatarUrl, sender.displayName, 48.dp, id = sender.id) }
             Box(
                 Modifier.align(Alignment.BottomEnd).offset(x = 4.dp, y = 4.dp).size(22.dp)
                     .background(MaterialTheme.colorScheme.background, CircleShape).padding(2.dp).background(gold, CircleShape),

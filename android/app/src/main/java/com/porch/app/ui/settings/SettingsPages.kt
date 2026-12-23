@@ -193,11 +193,11 @@ internal fun ProfilesSection(onEditProfile: () -> Unit, onOpenProfile: (String) 
     fun reloadPages() { pagesTick++ }
     LaunchedEffect(pagesTick) { pages = runCatching { Repo.myPages() }.getOrDefault(emptyList()) }
     SettingsCard {
-        ItemRow("Edit ${me.active.displayName}", "Name, username, about and photos", leading = { Avatar(me.active.avatarUrl, me.active.displayName, 44.dp) }, onClick = onEditProfile)
+        ItemRow("Edit ${me.active.displayName}", "Name, username, about and photos", leading = { Avatar(me.active.avatarUrl, me.active.displayName, 44.dp, id = me.active.id) }, onClick = onEditProfile)
     }
     SettingsCard("Your profiles", footer = "Nobody else can see that your profiles belong to the same account.") {
         me.profiles.forEach { p ->
-            ItemRow(p.displayName, "@${p.username}" + if (p.isPage) " · Page" else "", leading = { Avatar(p.avatarUrl, p.displayName, 40.dp) },
+            ItemRow(p.displayName, "@${p.username}" + if (p.isPage) " · Page" else "", leading = { Avatar(p.avatarUrl, p.displayName, 40.dp, id = p.id) },
                 trailing = {
                     Row(verticalAlignment = Alignment.CenterVertically) {
                         if (p.id == me.id) Text("In use", color = MaterialTheme.colorScheme.primary, style = MaterialTheme.typography.labelLarge, modifier = Modifier.padding(end = Space.sm))
@@ -215,7 +215,7 @@ internal fun ProfilesSection(onEditProfile: () -> Unit, onOpenProfile: (String) 
     }
     SettingsCard("Pages", footer = "A page is for a shop, a team or a creator. Friends you choose can help run it.") {
         pages.forEach { p ->
-            ItemRow(p.displayName, "@${p.username} · " + if (p.role == "owner") "Owner" else "Admin", leading = { Avatar(p.avatarUrl, p.displayName, 40.dp) },
+            ItemRow(p.displayName, "@${p.username} · " + if (p.role == "owner") "Owner" else "Admin", leading = { Avatar(p.avatarUrl, p.displayName, 40.dp, id = p.id) },
                 trailing = { TextButton(onClick = { managingPage = p }) { Text("Admins") } }, onClick = { onOpenProfile(p.username) })
         }
         ItemRow("Create a page", icon = PorchIcons.Flag, onClick = { creating = "page" })

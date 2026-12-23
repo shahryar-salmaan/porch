@@ -3,6 +3,8 @@ import { BADGES, STATUS_COLOR } from '../config.js';
 import { Icon } from './Icons.jsx';
 import { useApp } from '../lib/live.js';
 import { useT } from '../lib/i18n.jsx';
+import { nameStyle, useLook } from '../lib/looks.js';
+import ShopFrame from './ShopFrame.jsx';
 import { friendlyError, loadBadgeCatalog } from '../lib/util.js';
 
 // Same colours and the same choice as the Android app, so a person looks the same everywhere.
@@ -23,18 +25,22 @@ function useVisiblePresence(id) {
   return onlineOnly && live?.state !== 'online' ? null : live;
 }
 
-export function Avatar({ profile, size = 40 }) {
+// frame: a shop item to show instead of the one the person wears (the shop's try-on)
+export function Avatar({ profile, size = 40, frame: tryOn }) {
   const t = useT();
   const live = useVisiblePresence(profile?.id);
+  const look = useLook(size >= 24 ? profile?.look_id || profile?.id : null);
+  const frame = tryOn || look.frame;
   const name = (profile?.display_name || profile?.username || '').trim();
   const initials = name.split(/\s+/).filter(Boolean).slice(0, 2).map((w) => w[0].toUpperCase()).join('') || '?';
   const photo = Boolean(profile?.avatar_url);
   return (
     <span
-      className={`avatar ${photo ? '' : 'initials'}`}
-      style={{ width: size, height: size, fontSize: size * 0.38, background: photo ? undefined : avatarColor(name) }}
+      className={`avatar ${photo ? '' : 'initials'} ${frame ? 'framed' : ''}`}
+      style={{ width: size, height: size, fontSize: size * (frame ? 0.31 : 0.38), background: photo || frame ? undefined : avatarColor(name) }}
     >
-      {photo ? <img src={profile.avatar_url} alt="" /> : initials}
+      {frame && <ShopFrame item={frame} moving={size >= 40} />}
+      {photo ? <img src={profile.avatar_url} alt="" /> : frame ? <span className="in-frame" style={{ background: avatarColor(name) }}>{initials}</span> : initials}
       {live && (
         <span
           className="dot"
@@ -116,6 +122,18 @@ export function StatusLine({ id }) {
       {live.activity && live.state !== 'offline' ? ` · ${live.activity}` : ''}
     </span>
   );
+}
+
+// A name in the font and colour the person wears from the coin shop, if any. look: to try things on in the shop.
+// Emoji keep their own colours. big: a moving colour moves only there, not on every post.
+const EMOJI = /(\p{Extended_Pictographic}(?:\ufe0f|\p{Emoji_Modifier}|\u200d\p{Extended_Pictographic})*|\p{Regional_Indicator}{2})/u;
+export function PersonName({ profile, id = profile?.id, look: tryOn, big = false }) {
+  const worn = useLook(tryOn ? null : id);
+  const { name: color, font } = tryOn || worn;
+  const name = profile.display_name;
+  if (!color && !font) return name;
+  const cls = `${font ? `name-font nf-${font.style}` : ''} ${color ? `shop-name ${big && color.style === 'shine' ? 'shine' : ''}` : ''}`;
+  return <span className={cls} style={nameStyle(color)}>{color ? name.split(EMOJI).map((x, i) => (i % 2 ? <span key={i} className="own-color">{x}</span> : x)) : name}</span>;
 }
 
 export function ProfileLink({ profile, children }) {

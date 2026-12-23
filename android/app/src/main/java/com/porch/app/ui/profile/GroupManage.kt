@@ -148,7 +148,7 @@ private fun PeopleList(list: List<GroupMember>?, empty: String, onOpenProfile: (
                 val p = m.profile!!
                 Row(Modifier.fillMaxWidth().padding(horizontal = Space.lg, vertical = 6.dp), verticalAlignment = Alignment.CenterVertically) {
                     Row(Modifier.weight(1f).clickable { onOpenProfile(p.username) }, verticalAlignment = Alignment.CenterVertically) {
-                        Avatar(p.avatarUrl, p.displayName, 40.dp)
+                        Avatar(p.avatarUrl, p.displayName, 40.dp, id = p.id)
                         Spacer(Modifier.width(Space.md))
                         Column {
                             Text(p.displayName, fontWeight = FontWeight.SemiBold, maxLines = 1, overflow = TextOverflow.Ellipsis)

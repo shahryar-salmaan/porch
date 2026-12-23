@@ -127,7 +127,7 @@ fun FriendsScreen(onOpenProfile: (String) -> Unit, onFindPeople: () -> Unit) {
                                     modifier = Modifier.clickable { onOpenProfile(f.username) },
                                     leadingContent = {
                                         Box {
-                                            Avatar(f.avatarUrl, f.displayName, 48.dp)
+                                            Avatar(f.avatarUrl, f.displayName, 48.dp, id = f.id)
                                             active[f.id]?.let { com.porch.app.ui.components.ActiveDot(it, 14.dp, Modifier.align(Alignment.BottomEnd)) }
                                         }
                                     },
@@ -179,7 +179,7 @@ private fun SuggestionList(
                 Modifier.animateItem().fillMaxWidth().clickable { onOpen(s.username) }.padding(start = Space.lg, end = Space.sm, top = 10.dp, bottom = 10.dp),
                 verticalAlignment = Alignment.CenterVertically,
             ) {
-                Avatar(s.avatarUrl, s.displayName, 64.dp)
+                Avatar(s.avatarUrl, s.displayName, 64.dp, id = s.id)
                 Spacer(Modifier.width(Space.md))
                 Column(Modifier.weight(1f)) {
                     NameLine(s.displayName, s.verified, false, style = MaterialTheme.typography.titleSmall.copy(fontSize = 16.sp))

@@ -38,6 +38,7 @@ export const EXPORT_LISTS = [
   ['my_stickers', 'my_stickers', 'profile_id', 'id', '*'],
   ['favourite_stickers', 'favourite_stickers', 'profile_id', 'sticker', '*'],
   ['coins', 'coin_ledger', 'profile_id', 'id', '*'],
+  ['from_the_coin_shop', 'shop_owned', 'profile_id', 'item_id', '*'],
   ['reactions_on_stories', 'story_reactions', 'profile_id', 'story_id', '*'],
 ];
 

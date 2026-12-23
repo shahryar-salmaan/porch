@@ -156,7 +156,7 @@ fun FollowListSheet(
                                         .padding(horizontal = Space.lg, vertical = Space.sm),
                                     verticalAlignment = Alignment.CenterVertically,
                                 ) {
-                                    Avatar(person.avatarUrl, person.displayName, 48.dp)
+                                    Avatar(person.avatarUrl, person.displayName, 48.dp, id = person.id)
                                     Spacer(Modifier.width(Space.md))
                                     Column(Modifier.weight(1f)) {
                                         NameLine(person.displayName, person.verified, person.isBot, style = MaterialTheme.typography.bodyLarge)

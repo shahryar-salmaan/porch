@@ -48,7 +48,10 @@ object ChatStyle {
         ChatTheme("love", "Love", Color(0xFFFF5C7A), Color(0xFFC9184A)),
     )
     /** The chat's theme, or null for Classic (the app's own colours). */
-    fun of(key: String?): ChatTheme? = key?.let { k -> themes.firstOrNull { it.key == k } }
+    fun of(key: String?, shop: Map<String, com.porch.app.data.ShopItem> = emptyMap()): ChatTheme? =
+        key?.let { k -> themes.firstOrNull { it.key == k } ?: shop[k]?.let(::fromShop) }
+    /** A theme from the coin shop (109). */
+    fun fromShop(i: com.porch.app.data.ShopItem): ChatTheme? = if (i.kind != "theme" || i.shades.size < 2) null else ChatTheme(i.id, i.name, i.shades[0], i.shades[1])
 }
 
 /** The open chat's theme (null: Classic). */
@@ -65,13 +68,17 @@ fun CustomizeChatSheet(
     onNicknames: () -> Unit,
     onDismiss: () -> Unit,
 ) {
+    // Themes from the coin shop: yours, and the ones you can buy (with their price).
+    var shop by remember { mutableStateOf<com.porch.app.data.Shop?>(null) }
+    var buying by remember { mutableStateOf<com.porch.app.data.ShopItem?>(null) }
+    LaunchedEffect(Unit) { com.porch.app.data.attempt { com.porch.app.ui.apps.loadShop() }.onSuccess { shop = it } }
     ModalBottomSheet(onDismissRequest = onDismiss) {
         Column(Modifier.padding(horizontal = 20.dp).padding(bottom = 28.dp)) {
             Text("Customize chat", style = MaterialTheme.typography.titleLarge.copy(fontWeight = FontWeight.Bold))
             Spacer(Modifier.height(16.dp))
             Text("Theme", style = MaterialTheme.typography.labelLarge, color = MaterialTheme.colorScheme.onSurfaceVariant)
             Spacer(Modifier.height(10.dp))
-            LazyVerticalGrid(GridCells.Adaptive(52.dp), Modifier.heightIn(max = 240.dp),
+            LazyVerticalGrid(GridCells.Adaptive(52.dp), Modifier.heightIn(max = 300.dp),
                 horizontalArrangement = Arrangement.spacedBy(12.dp), verticalArrangement = Arrangement.spacedBy(12.dp)) {
                 items(ChatStyle.themes, key = { it.key ?: "classic" }) { t ->
                     val on = t.key == theme
@@ -86,6 +93,26 @@ fun CustomizeChatSheet(
                             contentAlignment = Alignment.Center,
                         ) { if (on) Icon(PorchIcons.Check, null, tint = if (t.key == null) MaterialTheme.colorScheme.onPrimary else Color.White) }
                         Text(t.name, style = MaterialTheme.typography.labelSmall, color = MaterialTheme.colorScheme.onSurfaceVariant, maxLines = 1)
+                    }
+                }
+                shop?.items.orEmpty().filter { it.kind == "theme" && (it.owned || it.onSale) }.forEach { i ->
+                    val t = ChatStyle.fromShop(i) ?: return@forEach
+                    item(key = "shop-" + i.id) {
+                        val on = t.key == theme
+                        Column(horizontalAlignment = Alignment.CenterHorizontally) {
+                            Box(
+                                Modifier.size(48.dp)
+                                    .then(if (on) Modifier.border(2.dp, MaterialTheme.colorScheme.onSurface, CircleShape).padding(4.dp) else Modifier)
+                                    .clip(CircleShape).background(t.brush)
+                                    .clickable(role = Role.RadioButton) { if (i.owned) onTheme(i.id) else buying = i }
+                                    .semantics { contentDescription = "${t.name} theme" + if (on) ", chosen" else if (!i.owned) ", ${i.price} coins" else "" },
+                                contentAlignment = Alignment.Center,
+                            ) {
+                                if (on) Icon(PorchIcons.Check, null, tint = Color.White)
+                                else if (!i.owned) Text("${i.price}", color = Color.White, style = MaterialTheme.typography.labelMedium, fontWeight = FontWeight.Bold)
+                            }
+                            Text(t.name, style = MaterialTheme.typography.labelSmall, color = MaterialTheme.colorScheme.onSurfaceVariant, maxLines = 1)
+                        }
                     }
                 }
             }
@@ -106,4 +133,5 @@ fun CustomizeChatSheet(
             )
         }
     }
+    buying?.let { b -> com.porch.app.ui.apps.ShopSheet(shop?.items?.firstOrNull { it.id == b.id } ?: b, shop ?: return@let, onDismiss = { buying = null }) { shop = it } }
 }

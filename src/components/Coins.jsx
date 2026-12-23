@@ -38,6 +38,11 @@ export default function CoinsPage() {
         {totals && <p className="small">{t('coinsTotals', { coins: t.num(totals.coins), n: t.num(totals.holders) })}</p>}
         <p className="muted small">{t('coinsHelp')}</p>
       </section>
+      <a className="card row shop-link" href="#/shop">
+        <span className="coin-mark shop-mark"><Icon name="shop" size={22} /></span>
+        <span className="grow"><strong>{t('shop')}</strong><span className="muted small block">{t('shopLine')}</span></span>
+        <Icon name="chevron" size={18} />
+      </a>
       <section className="card">
         <h3>{t('coinsHistory')}</h3>
         {error && !data && <LoadFailed error={error} onRetry={load} />}
@@ -53,9 +58,9 @@ export default function CoinsPage() {
 
 function CoinLine({ row }) {
   const t = useT();
-  const porch = row.kind === 'given' || row.kind === 'taken';
+  const porch = row.kind === 'given' || row.kind === 'taken' || (row.kind === 'spent' && !row.other_name);
   const name = row.other_name || t('deletedProfile');
-  const title = row.kind === 'given' ? t('coinsFromPorch') : row.kind === 'taken' ? t('coinsTaken') : t(row.kind === 'sent' ? 'coinsTo' : 'coinsFrom', { name });
+  const title = row.kind === 'spent' ? t(row.other_name ? 'coinsGiftFor' : 'coinsShop', { name }) : row.kind === 'given' ? t('coinsFromPorch') : row.kind === 'taken' ? t('coinsTaken') : t(row.kind === 'sent' ? 'coinsTo' : 'coinsFrom', { name });
   const body = (
     <>
       {porch ? <span className="coin-mark"><Icon name="coins" size={22} /></span> : <Avatar profile={{ id: null, display_name: name, avatar_url: row.other_avatar }} size={42} />}

@@ -87,7 +87,13 @@ private val avatarColors = listOf(
 fun avatarColor(name: String): Color = avatarColors[(name.hashCode() and 0x7fffffff) % avatarColors.size]
 
 @Composable
-fun Avatar(url: String?, name: String, size: Dp = 44.dp, modifier: Modifier = Modifier) {
+fun Avatar(url: String?, name: String, size: Dp = 44.dp, modifier: Modifier = Modifier, id: String? = null, frame: com.porch.app.data.ShopItem? = null) {
+    // [id]: whose picture it is, to show the frame they wear from the coin shop. [frame]: this one instead (trying it on).
+    val around = if (size < 24.dp) null else frame ?: wornBy(id)["frame"]
+    if (around != null) {
+        Box(modifier.size(size).then(frameModifier(around, size)), contentAlignment = Alignment.Center) { Avatar(url, name, size * 0.8f) }
+        return
+    }
     // Tiny pictures (seen markers) have room for one letter only.
     val initials = name.trim().split(Regex("\\s+")).filter { it.isNotEmpty() }.take(if (size < 24.dp) 1 else 2)
         .joinToString("") { it.first().uppercase() }.ifEmpty { "?" }
@@ -152,9 +158,10 @@ fun verifiedLabel(kind: String) = when (kind) {
 }
 
 @Composable
-fun NameLine(name: String, verified: String?, isBot: Boolean = false, style: androidx.compose.ui.text.TextStyle = MaterialTheme.typography.titleSmall) {
+fun NameLine(name: String, verified: String?, isBot: Boolean = false, style: androidx.compose.ui.text.TextStyle = MaterialTheme.typography.titleSmall, id: String? = null) {
+    val styled = nameStyle(style, wornBy(id))   // [id]: shows the font and colour they wear from the coin shop
     Row(verticalAlignment = Alignment.CenterVertically) {
-        Text(name, style = style, maxLines = 1, overflow = TextOverflow.Ellipsis, modifier = Modifier.weight(1f, fill = false))
+        Text(name, style = styled, maxLines = 1, overflow = TextOverflow.Ellipsis, modifier = Modifier.weight(1f, fill = false))
         NameBadges(verified, isBot)
     }
 }

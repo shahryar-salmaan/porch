@@ -159,7 +159,7 @@ fun PorchTabBar(tabs: List<NavTab>, selected: Any?, onSelect: (NavTab) -> Unit, 
                             if (t.key == avatarFor && me != null) Box(
                                 Modifier.size(29.dp).border(if (isOn) 2.dp else 0.dp,
                                     if (isOn) MaterialTheme.colorScheme.onBackground else androidx.compose.ui.graphics.Color.Transparent, CircleShape).padding(3.dp),
-                            ) { Avatar(me.avatarUrl, me.displayName, 23.dp) }
+                            ) { Avatar(me.avatarUrl, me.displayName, 23.dp, id = me.id) }
                             else Icon(
                                 if (isOn) t.selectedIcon else t.icon, null, Modifier.size(27.dp),
                                 tint = if (isOn) MaterialTheme.colorScheme.onBackground else MaterialTheme.colorScheme.onSurfaceVariant,

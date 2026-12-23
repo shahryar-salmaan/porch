@@ -262,7 +262,7 @@ private fun SearchStart(past: List<String>, onPick: (String) -> Unit, onRemove: 
         // people you may know, so the empty search has somewhere to go
         if (suggested.isNotEmpty()) item(key = "h-people") { heading("People you may know") }
         items(suggested, key = { "s-${it.id}" }) { p ->
-            ResultRow({ onOpenProfile(p.username) }, { Avatar(p.avatarUrl, p.displayName, 48.dp) }) {
+            ResultRow({ onOpenProfile(p.username) }, { Avatar(p.avatarUrl, p.displayName, 48.dp, id = p.id) }) {
                 Text(p.displayName, style = MaterialTheme.typography.bodyLarge.copy(fontWeight = FontWeight.SemiBold), maxLines = 1, overflow = TextOverflow.Ellipsis)
                 Text(if (p.mutualCount > 0) "${p.mutualCount} mutual friend${if (p.mutualCount == 1) "" else "s"}" else "@${p.username}",
                     style = MaterialTheme.typography.bodySmall, color = MaterialTheme.colorScheme.onSurfaceVariant, maxLines = 1)

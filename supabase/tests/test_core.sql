@@ -328,7 +328,7 @@ select test.ok((select theme from public.chats where id = :'chat') = 'ocean', 't
 select test.ok((select count(*) from public.messages where chat_id = :'chat' and kind = 'system' and body like '% changed the theme to Ocean') = 1, 'theme event line');
 select public.set_chat_theme(:'chat', 'ocean');
 select test.ok((select count(*) from public.messages where chat_id = :'chat' and kind = 'system' and body like '% changed the theme to %') = 1, 'no repeat theme line');
-select test.expect_error($$select public.set_chat_theme('$$ || :'chat' || $$', 'rainbow')$$, 'chats_theme_check');
+select test.expect_error($$select public.set_chat_theme('$$ || :'chat' || $$', 'rainbow')$$, 'shop_not_yours');
 select public.set_chat_emoji(:'chat', '👍');
 select test.ok((select quick_emoji from public.chats where id = :'chat') = '👍', 'quick reaction set');
 select public.set_chat_emoji(:'chat', '❤️');

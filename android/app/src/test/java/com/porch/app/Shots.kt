@@ -39,6 +39,8 @@ object Fake {
 }
 
 fun shot(name: String, dark: Boolean = false, content: @Composable () -> Unit) {
+    // Things that move for ever (frames from the shop) would keep a picture waiting: "remove animations" is on, as on some phones.
+    android.provider.Settings.Global.putFloat(org.robolectric.RuntimeEnvironment.getApplication().contentResolver, android.provider.Settings.Global.ANIMATOR_DURATION_SCALE, 0f)
     captureRoboImage("build/shots/$name${if (dark) "-dark" else ""}.png") {
         PorchTheme(theme = if (dark) "dark" else "light") {
             androidx.compose.material3.Surface(color = MaterialTheme.colorScheme.background) { content() }
