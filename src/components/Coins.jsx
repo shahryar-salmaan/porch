@@ -20,6 +20,8 @@ export default function CoinsPage() {
     if (e) setError(e); else { setData(d); setError(null); }
   }, []);
   useEffect(() => { load(); }, [load]);
+  const [totals, setTotals] = useState(null);
+  useEffect(() => { if (staff.role === 'owner') supabase.rpc('owner_coin_totals').then(({ data: d, error: e }) => { if (!e) setTotals(d); }, () => {}); }, [staff.role, data]);
 
   return (
     <>
@@ -33,6 +35,7 @@ export default function CoinsPage() {
           <button type="button" className="btn primary" disabled={!data?.balance} onClick={() => setSending(true)}><Icon name="send" size={18} /> {t('coinsSend')}</button>
         </div>
         {staff.role === 'owner' && <button type="button" className="btn coins-manage" onClick={() => setManaging(true)}><Icon name="plus" size={18} /> {t('coinsManage')}</button>}
+        {totals && <p className="small">{t('coinsTotals', { coins: t.num(totals.coins), n: t.num(totals.holders) })}</p>}
         <p className="muted small">{t('coinsHelp')}</p>
       </section>
       <section className="card">

@@ -1133,9 +1133,21 @@ a.composer-name { display: inline-block; color: inherit; }
 .most-active-head { display: flex; align-items: center; gap: 6px; flex-wrap: wrap; }
 .most-active-head h3 { flex: 1; margin: 0; }
 @media (max-width: 520px) { .most-active-head h3 { flex-basis: 100%; } }
-.most-active { padding: 0 8px; }
-.most-active > :first-child { margin-inline: -8px; }
-.most-active-bar { display: block; height: 4px; border-radius: 4px; background: var(--accent); margin: -2px 0 8px; }
+.most-active-bar { display: block; height: 4px; border-radius: 4px; background: var(--accent);  margin-top: 5px; }
+.chip-row { display: flex; flex-wrap: wrap; gap: 6px; margin: 8px 0; }
+.chip-row:empty { display: none; }
+.rank-row { display: flex; align-items: center; gap: 10px; width: 100%; padding: 8px 0; background: none; border: 0; font: inherit; color: inherit; text-align: left; cursor: pointer; }
+.rank-n { width: 18px; } .rank-row .grow { min-width: 0; }
+.rank-line { display: flex; gap: 8px; justify-content: space-between; align-items: baseline; }
+.inv-numbers { display: grid; grid-template-columns: repeat(auto-fill, minmax(130px, 1fr)); gap: 8px; margin: 8px 0; }
+.inv-numbers > div { display: flex; flex-direction: column; padding: 10px; border-radius: 12px; background: var(--bg); }
+.inv-numbers > .hot { outline: 1px solid var(--danger); }
+.inv-days { display: flex; align-items: flex-end; gap: 3px; height: 56px; margin-bottom: 10px; }
+.inv-days span { flex: 1; background: var(--accent); border-radius: 3px; }
+.inv-top { display: flex; gap: 8px; align-items: center; }
+.inv-photos { display: grid; grid-template-columns: repeat(auto-fill, minmax(96px, 1fr)); gap: 4px; }
+.inv-photo { padding: 0; border: 0; border-radius: 10px; overflow: hidden; background: var(--line); width: 100%; max-width: 160px; aspect-ratio: 1; cursor: zoom-in; }
+.inv-photo img { width: 100%; height: 100%; object-fit: cover; display: block; }
 .chart-grid { display: grid; grid-template-columns: repeat(auto-fit, minmax(260px, 1fr)); gap: 10px; }
 .chart { margin: 0; padding: 14px 14px 10px; }
 .chart figcaption { display: flex; align-items: baseline; gap: 8px; margin-bottom: 10px; }

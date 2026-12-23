@@ -7,6 +7,7 @@ import { ask, askText, showError, toast } from '../lib/feedback.jsx';
 import { Avatar, BadgeList } from './Bits.jsx';
 import { Icon } from './Icons.jsx';
 import { openView } from '../lib/viewAs.js';
+import { AuditFilter, Investigate, OwnerCheck, OwnerEditGroup, RankList, TopChatters, auditFold, auditGroup } from './OwnerTools.jsx';
 import { BadgeManager, BadgeTools, NoticeTool, ReachTool, RestrictTools } from './StaffTools.jsx';
 
 // The staff dashboard. Every list and action here is a database function that
@@ -226,6 +227,7 @@ function Overview({ go, counts, openPerson }) {
       </section>
       {people.length > 0 && <ActivePeople people={people} onOpen={openPerson} />}
       {owner && <MostActive onOpen={openPerson} />}
+      {owner && <TopChatters onOpen={openPerson} />}
       {days === null ? null : days.length === 0 ? (
         <p className="muted small">{t('needUpdate010')}</p>
       ) : (
@@ -287,24 +289,10 @@ function MostActive({ onOpen }) {
     return () => { alive = false; };
   }, [span]);
   if (!data) return null;
-  const most = Math.max(1, data.people[0]?.seconds || 0);
   return (
     <>
-      <section className="card">
-        <div className="most-active-head">
-          <h3>{t('adm_mostActive')}</h3>
-          {[[1, 'adm_spanDay'], [7, 'adm_spanWeek'], [30, 'adm_spanMonth']].map(([n, label]) => (
-            <button key={n} className={`btn small ${n === span ? 'primary' : ''}`} aria-pressed={n === span} onClick={() => setSpan(n)}>{t(label)}</button>
-          ))}
-        </div>
-        {data.people.length === 0 && <p className="muted small">{t('adm_noTime')}</p>}
-        {data.people.slice(0, 10).map((p) => (
-          <div key={p.id} className="most-active">
-            <PersonLine p={p} onOpen={onOpen}><span className="muted small"> · {spent(p.seconds)}</span></PersonLine>
-            <span className="most-active-bar" style={{ width: `${Math.max(2, (p.seconds / most) * 100)}%` }} />
-          </div>
-        ))}
-      </section>
+      <RankList title={t('adm_mostActive')} empty={t('adm_noTime')} span={span} onSpan={setSpan} onOpen={onOpen}
+        rows={data.people.map((p) => ({ ...p, amount: p.seconds, shown: spent(p.seconds) }))} />
       <BarChart title={t('adm_chart_time')} rows={data.days} field="minutes" words={(n) => spent(n * 60)} />
     </>
   );
@@ -808,6 +796,7 @@ function Groups() {
     return () => clearTimeout(id);
   }, [load]);
   const canDelete = staff.role === 'owner' || staff.role === 'admin';
+  const [editing, setEditing] = useState(null);
 
   async function remove(g) {
     const reason = await askText(t('adm_deleteGroupAsk', { name: g.name }), { placeholder: t('adm_notePlaceholder'), danger: true, confirm: t('delete') });
@@ -825,7 +814,7 @@ function Groups() {
       <section className="card admin-list">
         {rows === null && <p className="muted small">{t('loading')}</p>}
         {rows?.length === 0 && <p className="muted small">{t('adm_nothingFound')}</p>}
-        {rows?.map((g) => (
+        {rows?.map((g) => (editing === g.id ? <OwnerEditGroup key={g.id} group={g} onDone={(saved) => { setEditing(null); if (saved) load(); }} /> :
           <div key={g.id} className="admin-item">
             <span className="group-thumb" style={g.cover_url ? { backgroundImage: `url(${g.cover_url})` } : undefined}>{!g.cover_url && g.name[0]}</span>
             <a className="grow" href={`#/g/${g.slug}`}>
@@ -834,6 +823,7 @@ function Groups() {
                 {t('adm_groupStats', { members: g.members, posts: g.posts })} · {t.ago(g.created_at)}{g.creator_username ? ` · @${g.creator_username}` : ''}
               </span>
             </a>
+            {staff.role === 'owner' && <button className="icon-btn" onClick={() => setEditing(g.id)} aria-label={t('edit')} title={t('edit')}><Icon name="pen" size={18} /></button>}
             {canDelete && <button className="icon-btn" onClick={() => remove(g)} aria-label={t('delete')} title={t('delete')}><Icon name="trash" size={18} /></button>}
           </div>
         ))}
@@ -1227,6 +1217,7 @@ function Audit() {
   const [rows, setRows] = useState(null);
   const [names, setNames] = useState({});
   const [q, setQ] = useKept('audit-q', '');
+  const [group, setGroup] = useKept('audit-group', 'all');
   useEffect(() => {
     (async () => {
       const { data, error } = await supabase
@@ -1247,10 +1238,11 @@ function Audit() {
   const who = (id) => (id ? (names[id] ? `@${names[id]}` : t('adm_deletedProfile')) : '');
   const shown = useMemo(() => {
     const s = q.trim().toLowerCase();
-    if (!rows || !s) return rows;
-    return rows.filter((r) => `${t(`act_${r.action}`)} ${r.action} ${who(r.actor_profile)} ${who(r.target_profile)} ${JSON.stringify(r.details || {})}`.toLowerCase().includes(s));
+    if (!rows) return rows;
+    const list = group === 'all' ? rows : rows.filter((r) => auditGroup(r.action) === group);
+    return auditFold(!s ? list : list.filter((r) => `${t(`act_${r.action}`)} ${r.action} ${who(r.actor_profile)} ${who(r.target_profile)} ${JSON.stringify(r.details || {})}`.toLowerCase().includes(s)));
     // eslint-disable-next-line react-hooks/exhaustive-deps
-  }, [rows, q, names]);
+  }, [rows, q, group, names]);
   return (
     <>
       <Head title={t('adm_tab_audit')} sub={t('adm_auditHelp')} />
@@ -1258,6 +1250,7 @@ function Audit() {
         <Icon name="search" size={18} />
         <input value={q} onChange={(e) => setQ(e.target.value)} placeholder={t('adm_searchAudit')} />
       </div>
+      <AuditFilter value={group} onChange={setGroup} rows={rows} />
       <section className="card admin-list">
         {shown === null && <p className="muted small">{t('loading')}</p>}
         {shown?.length === 0 && <p className="muted small">{t('adm_auditEmpty')}</p>}
@@ -1265,7 +1258,7 @@ function Audit() {
           <div key={r.id} className="audit-item">
             <span className={`audit-dot ${r.result !== 'ok' ? 'bad' : ''}`} />
             <div className="grow small">
-              {auditWords(t, r, who)}
+              {auditWords(t, r, who)}{r.times > 1 && <span className="muted"> × {r.times}</span>}
               {r.details?.reason?.trim() && <span className="block">“{r.details.reason.trim()}”</span>}
               <span className="muted block">{who(r.actor_profile) || t('adm_system')}{r.actor_role ? ` · ${t(`role_${r.actor_role}`)}` : ''}</span>
               {Object.keys(r.details || {}).length > 0 && (
@@ -1280,8 +1273,7 @@ function Audit() {
   );
 }
 
-// Owner only: read a person's chats for an investigation. Every look needs a
-// reason and is written to the audit log (see the Terms of Service).
+// Owner only: a one-time code so someone can set a new password.
 function PasswordHelp({ profile }) {
   const t = useT();
   const [stage, setStage] = useState('closed');
@@ -1322,115 +1314,3 @@ function PasswordHelp({ profile }) {
   </section>;
 }
 
-function OwnerCheck({ onVerified, help = 'ownerAuthHelp' }) {
-  const t = useT();
-  const [factor, setFactor] = useState(null);
-  const [code, setCode] = useState('');
-  const [busy, setBusy] = useState(false);
-  async function check(setup = false) {
-    setBusy(true);
-    try {
-      const { data, error } = await supabase.auth.mfa.listFactors();
-      if (error) throw error;
-      if (data.totp.length) return setFactor(data.totp[0]);
-      if (!setup) return setFactor({ needsSetup: true });
-      const enrolled = await supabase.auth.mfa.enroll({ factorType: 'totp' });
-      if (enrolled.error) throw enrolled.error;
-      setFactor({ id: enrolled.data.id, qr: enrolled.data.totp.qr_code });
-    } catch (error) { showError(error); }
-    finally { setBusy(false); }
-  }
-  async function verify(event) {
-    event.preventDefault();
-    setBusy(true);
-    try {
-      const { error } = await supabase.auth.mfa.challengeAndVerify({ factorId: factor.id, code });
-      if (error) throw error;
-      onVerified();
-    } catch { toast(t('ownerBadCode'), 'error'); }
-    finally { setCode(''); setBusy(false); }
-  }
-  return <div className="staff-block">
-    <p>{t(help)}</p>
-    {(factor?.needsSetup || factor?.qr) && <p>{t('ownerSetupInfo')}</p>}
-    {!factor?.id ? <button className="btn small" disabled={busy} onClick={() => check(!!factor?.needsSetup)}>
-      {t(factor?.needsSetup ? 'ownerSetup' : 'ownerCheck')}
-    </button> : <form onSubmit={verify}>
-      {factor.qr && <img src={factor.qr} width="192" alt={t('ownerSetup')} />}
-      <label>{t('ownerCode')}<input inputMode="numeric" autoComplete="one-time-code" value={code}
-        maxLength={6} onChange={e => setCode(e.target.value.replace(/[^0-9]/g, ''))} /></label>
-      <button className="btn small" disabled={busy || code.length !== 6}>{t('ownerConfirm')}</button>
-    </form>}
-  </div>;
-}
-
-function Investigate({ profile }) {
-  const [verified, setVerified] = useState(false);
-  useEffect(() => {
-    if (!verified) return;
-    const timer = setTimeout(() => { setVerified(false); setChats(null); setOpen(null); setReason(null); }, 570000);
-    return () => clearTimeout(timer);
-  }, [verified]);
-  const t = useT();
-  const [reason, setReason] = useState(null);
-  const [chats, setChats] = useState(null);
-  const [open, setOpen] = useState(null); // { chat, messages, done }
-
-  async function start() {
-    const r = await askText(t('adm_invReason', { name: profile.display_name }), { required: true, placeholder: t('adm_invReasonHint') });
-    if (r === null) return;
-    if (r.trim().length < 10) return toast(t('adm_invReasonShort'), 'error');
-    const res = await rpc('owner_investigate_chats', { p_profile: profile.id, p_reason: r }, t('needUpdate013'));
-    if (!res.ok) return;
-    setReason(r);
-    setChats(res.data || []);
-  }
-  async function read(chat, before = null) {
-    const res = await rpc('owner_investigate_messages', { p_chat: chat.chat_id, p_reason: reason, p_before: before, p_limit: 100 }, t('needUpdate013'));
-    if (!res.ok) return;
-    const rows = res.data || [];
-    setOpen((o) => ({ chat, messages: before && o ? [...o.messages, ...rows] : rows, done: rows.length < 100 }));
-  }
-
-  if (!verified) return <OwnerCheck onVerified={() => setVerified(true)} />;
-  return (
-    <div className="staff-block investigate">
-      <h4><Icon name="eye" size={16} /> {t('adm_invTitle')}</h4>
-      {chats === null ? (
-        <>
-          <p className="muted small">{t('adm_invHelp')}</p>
-          <button className="btn small" onClick={start}>{t('adm_invStart')}</button>
-        </>
-      ) : open ? (
-        <>
-          <button className="btn small" onClick={() => setOpen(null)}><Icon name="back" size={16} /> {t('adm_invBack')}</button>
-          <p className="small muted">{open.chat.members}</p>
-          <div className="inv-messages">
-            {[...open.messages].reverse().map((m) => (
-              <div key={m.id} className="inv-msg">
-                <span className="small"><strong>{m.sender_name || t('deletedUser')}</strong> <span className="muted">@{m.sender_username} · {new Date(m.created_at).toLocaleString()}</span></span>
-                {m.deleted_at && <em className="muted small"> {t('adm_invDeleted')}</em>}
-                {m.body && <p>{m.body}</p>}
-                {(m.image_url || m.audio_url)?.startsWith('chat-media/') && <span>{t('privateFile')}</span>}
-                {m.image_url && !m.image_url.startsWith('chat-media/') && <a href={m.image_url} target="_blank" rel="noreferrer" className="small">{t('photo')}</a>}
-                {m.audio_url && !m.audio_url.startsWith('chat-media/') && <audio controls preload="none" src={m.audio_url} />}
-              </div>
-            ))}
-          </div>
-          {!open.done && <button className="btn small" onClick={() => read(open.chat, open.messages[open.messages.length - 1].id)}>{t('adm_invOlder')}</button>}
-        </>
-      ) : chats.length === 0 ? (
-        <p className="muted small">{t('adm_invNone')}</p>
-      ) : (
-        chats.map((c) => (
-          <button key={c.chat_id} className="admin-post inv-chat" onClick={() => read(c)}>
-            <span className="grow">
-              <span className="clamp2">{c.kind === 'group' ? c.name || t('group') : c.members}</span>
-              <span className="muted small">{t('adm_invCount', { n: c.message_count })} · {t.ago(c.last_message_at)}</span>
-            </span>
-          </button>
-        ))
-      )}
-    </div>
-  );
-}
