@@ -48,6 +48,19 @@ select test.expect_error(format(
   'select public.owner_view_as_read(%L, %L, %L)', :'view_session', 'messages', gen_random_uuid()
 ), 'not_allowed');
 reset role;
+-- a chat of theirs: readable, nothing marked read, and opening it is logged once
+insert into public.chats (kind, name) values ('group', 'view-as test') returning id as view_chat \gset
+insert into public.chat_members (chat_id, profile_id) values (:'view_chat', :'view_target');
+select to_jsonb(m) as view_member from public.chat_members m where chat_id = :'view_chat' and profile_id = :'view_target' \gset
+set role authenticated;
+select test.ok((public.owner_view_as_read(:'view_session'::uuid, 'messages', :'view_chat')->>'expired')::boolean = false, 'owner can open their chat');
+select public.owner_view_as_read(:'view_session'::uuid, 'messages', :'view_chat', 1);
+reset role;
+select test.ok((select count(*) from public.audit_log where action = 'account.view_as_chat'
+  and details->>'chat' = :'view_chat' and details->>'reason' = 'support verification check') = 1, 'opening a chat is logged once, with the reason');
+select test.ok((select to_jsonb(m) from public.chat_members m where chat_id = :'view_chat' and profile_id = :'view_target') = :'view_member'::jsonb,
+  'their read markers stay as they were');
+delete from public.chats where id = :'view_chat';
 select test.ok((select count(*) from public.audit_log where action = 'account.view_as_enter'
   and target_profile = :'view_target') >= 1, 'start has audit entry');
 select test.ok((select count(*) from public.audit_log where action = 'account.view_as_exit'
@@ -65,6 +78,15 @@ select public.owner_view_as_end(:'view_session'::uuid, 'manual');
 reset role;
 select test.ok((select count(*) from public.audit_log where action = 'account.view_as_exit'
   and details->>'session' = :'view_session') = 1, 'expiry logged exactly once');
+
+-- However busy, a session ends after two hours.
+set role authenticated;
+select public.owner_view_as_start(:'view_target', 'a long support session')->>'session_id' as view_session3 \gset
+reset role;
+update public.owner_view_as_sessions set started_at = now() - interval '2 hours 1 minute' where id = :'view_session3';
+set role authenticated;
+select test.ok((public.owner_view_as_read(:'view_session3'::uuid)->>'expired')::boolean, 'ends after two hours');
+reset role;
 
 -- Explicit exit is audited too.
 set role authenticated;

@@ -65,6 +65,9 @@ internal class AuditKind(val group: String, val icon: ImageVector, val words: St
 internal val AUDIT_KINDS: Map<String, AuditKind> = mapOf(
     "account.investigate_activity" to AuditKind("look", PorchIcons.Eye, "Looked at {who}'s activity"),
     "chat.investigate_list" to AuditKind("look", PorchIcons.Eye, "Opened {who}'s list of chats"),
+    "account.view_as_enter" to AuditKind("look", PorchIcons.Eye, "Opened a read-only view of {who}'s account"),
+    "account.view_as_chat" to AuditKind("look", PorchIcons.Eye, "Opened one of {who}'s chats in the read-only view"),
+    "account.view_as_exit" to AuditKind("look", PorchIcons.Eye, "Closed the read-only view of {who}'s account"),
     "chat.investigate_read" to AuditKind("look", PorchIcons.Eye, "Read messages in a chat"),
     "chat.investigate_media" to AuditKind("look", PorchIcons.Eye, "Looked at photos and voice messages in a chat"),
     "chat.investigate_reactions" to AuditKind("look", PorchIcons.Eye, "Looked at reactions in a chat"),

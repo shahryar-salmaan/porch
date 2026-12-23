@@ -474,7 +474,7 @@ label.check input { width: auto; margin-top: 3px; }
 a.mention { color: var(--accent); font-weight: 600; text-decoration: none; }
 a.mention:hover { text-decoration: underline; }
 
-/* ==========================================================
+/* ===================================================
    2026 redesign: clean black-and-white, in the spirit of
    modern social apps. Colours, type and spacing live here;
    the rules above keep the layout.
@@ -815,7 +815,7 @@ select.audience { appearance: none; -webkit-appearance: none; font: inherit; fon
 .badge-row { gap: 10px; padding: 6px 0; border-bottom: 1px solid var(--line); }
 .icon-pick { gap: 6px; margin-top: 6px; }
 
-/* ==========================================================
+/* ===================================================
    2026, part 2: the same look as the Android app.
    ========================================================== */
 .avatar.initials { color: #fff; font-weight: 600; letter-spacing: 0; }
@@ -1545,7 +1545,7 @@ button.story-thumb { cursor: pointer; font: inherit; font-weight: 700; font-size
   background: radial-gradient(ellipse at left top, color-mix(in srgb, var(--mine-a) 13%, transparent), transparent 62%),
               radial-gradient(ellipse at right bottom, color-mix(in srgb, var(--mine-b) 12%, transparent), transparent 65%);
 }
-.post-body.short-text { font-size: clamp(19px, 2.5vw, 23px); font-weight: 500; line-height: 1.42; padding-block: 12px; text-wrap: pretty; }
+.post-body.short-text { font-size: clamp(19px, 2.5vw, 23px); font-weight: 500; line-height: 1.42; padding-block: 4px 2px; text-wrap: pretty; }
 .msg-row .bubble a.shared-post { color: var(--ink); background: var(--card); text-decoration: none; }
 .shared-post > img { object-fit: contain; max-height: 360px; }
 .shared-post-head img { width: 28px; height: 28px; border-radius: 50%; object-fit: cover; }
@@ -1782,10 +1782,14 @@ button.story-thumb { cursor: pointer; font: inherit; font-weight: 700; font-size
 .gift-sheet form .btn.primary, form.gift-sheet .btn.primary { margin-top: 12px; }
 
 
+
 /* Admin support view: visible, persistent read-only identity banner. */
 .owner-view { min-height: 65vh; }
-.owner-view-bar { position: sticky; top: 56px; z-index: 9; display: flex; align-items: center; gap: 10px; flex-wrap: wrap; padding: 10px 16px; border: 1px solid var(--line); border-radius: 12px; background: var(--card); box-shadow: 0 4px 18px #00000014; }
-.owner-view-bar .btn { margin-left: auto; }
+.owner-view-bar { position: sticky; top: 56px; z-index: 9; display: flex; align-items: center; gap: 10px; padding: 10px 16px; border: 1px solid var(--line); border-radius: 12px; background: var(--card); box-shadow: 0 4px 18px #00000014; }
+.owner-view-bar .btn { margin-left: auto; flex: none; }
+.owner-view-bar > strong { min-width: 0; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+.owner-view-pill { flex: none; }
+.owner-view-body > .btn { justify-self: start; }
 .owner-view-indicator { width: 10px; height: 10px; background: #168a76; border-radius: 50%; flex: none; }
 .owner-view-pill { border: 1px solid #168a76; color: #168a76; border-radius: 99px; padding: 2px 9px; font-size: 12px; font-weight: 700; }
 .owner-view-body { max-width: 760px; margin: 18px auto; display: grid; gap: 12px; }
@@ -1803,3 +1807,18 @@ button.story-thumb { cursor: pointer; font: inherit; font-weight: 700; font-size
   .owner-view-bar { border-radius: 0; margin: 0 -12px; }
   .owner-view-tabs button { flex: 1; padding: 9px 8px; }
 }
+
+/* a post's other reactions: they keep their size, and drop to a hidden second line when there's no room */
+.post-actions > * { flex: none; }
+.post-actions > .reaction-room { flex: 1 1 0; min-width: 0; height: 30px; overflow: hidden; display: flex; flex-wrap: wrap; justify-content: flex-end; }
+.reaction-room > i { width: 1px; height: 30px; }
+.reaction-room .reaction-others { flex: none; height: 30px; margin: 0; }
+@media (max-width: 420px) { .post-actions { gap: 12px; } }
+/* your own profile's buttons on a phone: one row */
+@media (max-width: 640px) {
+  .profile-actions > .btn.compact { flex: none; width: 44px; padding: 0; }
+  .profile-actions > .btn.compact > span { display: none; }
+}
+.badge-list .badge-manage { margin: 0; }
+@media (max-width: 380px) { .post-actions { gap: 5px; } }
+

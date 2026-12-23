@@ -3,7 +3,6 @@ import { useMemo, useSyncExternalStore } from 'react';
 // All words shown in the app, in English and Bangla.
 // To add or fix a translation, change it here only.
 const en = {
-  // general
   // Owner-only read-only support preview
   viewAsTitle: 'Support view',
   viewAsExplain: 'View this account without signing in or changing anything. Every entry and exit is audited.',
@@ -31,6 +30,7 @@ const en = {
   viewAsUpdated: 'Updated {date}',
   viewAsAttachment: 'Attachment (not displayed in support preview)',
   viewAsEmpty: 'Nothing to show here.',
+  // general
   loading: 'Loading…',
   feed: 'Feed',
   people: 'People',
@@ -1166,6 +1166,9 @@ const en = {
   adm_auditEmpty: 'No staff actions yet.',
   'act_account.investigate_activity': "Looked at {who}'s activity",
   'act_chat.investigate_list': "Opened {who}'s list of chats",
+  'act_account.view_as_enter': "Opened a read-only view of {who}'s account",
+  'act_account.view_as_chat': "Opened one of {who}'s chats in the read-only view",
+  'act_account.view_as_exit': "Closed the read-only view of {who}'s account",
   'act_chat.investigate_read': "Read messages in a chat",
   'act_chat.investigate_media': "Looked at photos and voice messages in a chat",
   'act_chat.investigate_reactions': "Looked at reactions in a chat",
@@ -1554,6 +1557,12 @@ export function num(n, lang = current) {
   return lang === 'bn' ? Number(n).toLocaleString('bn-BD') : String(n);
 }
 
+/** Counts under posts: 1240 → "1.2K", as in the app. */
+export function shortNum(n, lang = current) {
+  if (Number(n) < 1000) return num(n, lang);
+  return new Intl.NumberFormat(lang === 'bn' ? 'bn-BD' : 'en-US', { notation: 'compact', maximumFractionDigits: 1 }).format(n);
+}
+
 export function translate(key, vars = {}, lang = current) {
   let text = DICTS[lang][key] ?? en[key] ?? key;
   for (const [k, v] of Object.entries(vars)) {
@@ -1588,6 +1597,7 @@ export function useT() {
     const t = (key, vars) => translate(key, vars, lang);
     t.lang = lang;
     t.num = (n) => num(n, lang);
+    t.short = (n) => shortNum(n, lang);
     t.ago = (iso) => timeAgo(iso, lang);
     t.date = (iso) => formatDate(iso, lang);
     return t;

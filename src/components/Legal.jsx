@@ -75,8 +75,8 @@ export function Terms({ signedIn }) {
         security code, and is permanently recorded in an internal audit log. Passwords are never visible to anyone, including {app}. It is never done out of curiosity or for advertising, and doing so without a valid reason is
         itself a breach of these terms.
       </p>
-      <p>The account owner may access and act within accounts for support and maintenance. Actions taken this way are recorded in the admin log.</p>
-      <p>In the read-only support view, the owner can inspect a profile's posts, chats and notifications without signing in as that person or changing any content. This requires a written reason and a recent security code and is logged on entry and exit.</p>
+      <p>The owner of {app} may look at accounts and make changes to them, such as correcting a profile or removing content, for support, safety and maintenance. This is recorded in the admin log. The owner never signs in as you or writes in your name.</p>
+      <p>In the read-only support view, the owner can see a profile's posts, chats and notifications without changing anything. It needs a written reason and a recent security code, and opening it, each chat read and leaving it are logged.</p>
       <p>We may share information with the police or courts when Bangladeshi law requires it, or to protect someone from serious harm.</p>
 
       <h2>5. Verification, badges and pages</h2>

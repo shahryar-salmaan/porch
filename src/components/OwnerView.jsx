@@ -31,11 +31,9 @@ export default function OwnerView({ sessionId }) {
       p_session: sessionId,
       p_reason: reason,
     });
-    if (error) {
-      closing.current = false;
-      showError(error);
-      return;
-    }
+    // Leave the page either way: being stuck in it because the internet dropped helps nobody,
+    // and the database ends the session by itself.
+    if (error) showError(error);
     window.location.hash = '#/admin/users';
   }, [sessionId]);
 
@@ -166,7 +164,7 @@ export default function OwnerView({ sessionId }) {
         {section === 'chats' && rows.map((c) => (
           <button className="card owner-view-chat" key={c.id} type="button" onClick={() => openChat(c)}>
             <strong>{c.name || c.members || t('viewAsChat')}</strong>
-            <span className="muted small">{t('viewAsUpdated', { date: t.date(c.last_message_at) })}</span>
+            {c.last_message_at && <span className="muted small">{t('viewAsUpdated', { date: t.date(c.last_message_at) })}</span>}
           </button>
         ))}
 

@@ -17,31 +17,6 @@ alter table public.owner_view_as_sessions enable row level security;
 -- No direct client policy: only the audited functions below can use this table.
 revoke all on table public.owner_view_as_sessions from public, anon, authenticated;
 
--- Reserved for the next (separate) post-as implementation; ordinary client
--- messages must not be allowed to forge staff attribution.
-alter table public.messages add column if not exists written_by_admin uuid
-  references auth.users(id) on delete set null;
-create or replace function porch_private.guard_message_admin_attribution()
-returns trigger language plpgsql set search_path = public as $$
-begin
-  if current_user = 'authenticated' then
-    if tg_op = 'INSERT' and new.written_by_admin is not null then
-      raise exception 'not_allowed';
-    end if;
-    if tg_op = 'UPDATE' and new.written_by_admin is distinct from old.written_by_admin then
-      raise exception 'not_allowed';
-    end if;
-  end if;
-  return new;
-end;
-$$;
-revoke all on function porch_private.guard_message_admin_attribution()
-  from public, anon, authenticated;
-drop trigger if exists guard_message_admin_attribution on public.messages;
-create trigger guard_message_admin_attribution
-  before insert or update of written_by_admin on public.messages
-  for each row execute function porch_private.guard_message_admin_attribution();
-
 create or replace function public.owner_view_as_start(p_profile uuid, p_reason text)
 returns jsonb language plpgsql security definer set search_path = public, pg_temp as $$
 declare
@@ -62,8 +37,8 @@ begin
 end;
 $$;
 
--- For every read, verify owner identity, session ownership, and the 20-minute
--- inactivity limit. Expiry returns NULL instead of raising an exception so
+-- For every read, verify owner identity, session ownership, the 20-minute
+-- inactivity limit, and a 2-hour limit in all (then a new reason and code). Expiry returns NULL instead of raising an exception so
 -- the matching exit audit is committed (exceptions roll back audit inserts).
 create or replace function porch_private.owner_view_as_check(p_session uuid)
 returns public.owner_view_as_sessions
@@ -77,10 +52,11 @@ begin
    where id = p_session and actor_account = auth.uid() for update;
   if not found then raise exception 'not_allowed'; end if;
   if v.ended_at is not null then return null; end if;
-  if v.last_active_at <= now() - interval '20 minutes' then
+  if v.last_active_at <= now() - interval '20 minutes' or v.started_at <= now() - interval '2 hours' then
     update public.owner_view_as_sessions set ended_at = now() where id = p_session;
     perform public.audit('account.view_as_exit', v.target_profile,
-      jsonb_build_object('session', v.id, 'reason', 'idle_timeout'));
+      jsonb_build_object('session', v.id, 'reason',
+        case when v.started_at <= now() - interval '2 hours' then 'time_limit' else 'idle_timeout' end));
     return null;
   end if;
   update public.owner_view_as_sessions set last_active_at = now() where id = p_session;
@@ -157,13 +133,18 @@ begin
         from public.chat_members member
         join public.chats c on c.id = member.chat_id
        where member.profile_id = v.target_profile and not member.hidden
-       order by c.last_message_at desc limit v_limit
+       order by c.last_message_at desc limit 200   -- the whole list at once: it has no "load more"
     ) x;
 
   elsif p_section = 'messages' then
     if p_chat is null or not exists (
       select 1 from public.chat_members where profile_id = v.target_profile and chat_id = p_chat
     ) then raise exception 'not_allowed'; end if;
+    -- Which chat was opened is logged too, with the reason, as the investigation tool does (013).
+    if p_before is null then
+      perform public.audit('account.view_as_chat', v.target_profile,
+        jsonb_build_object('session', v.id, 'chat', p_chat, 'reason', v.reason));
+    end if;
     select coalesce(jsonb_agg(to_jsonb(x) order by x.id desc), '[]'::jsonb) into v_rows
     from (
       select m.id, m.body, m.image_url, m.audio_url, m.created_at,
