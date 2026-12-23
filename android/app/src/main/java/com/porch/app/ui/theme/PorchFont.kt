@@ -14,17 +14,17 @@ import androidx.compose.ui.text.font.FontWeight
 import com.porch.app.R
 
 /**
- * Inter for English letters, Hind Siliguri for Bangla, in the same thickness, so a sentence with both
+ * Inter for English letters, Noto Sans Bengali for Bangla, in the same thickness, so a sentence with both
  * looks like one font. Emoji and other scripts come from the phone. Phones before Android 10 can't
  * combine fonts, so there Bangla stays in the phone's own font.
  */
 val Inter = FontFamily(
-    pair(R.font.inter_regular, R.font.hind_siliguri_regular, 400),
-    pair(R.font.inter_medium, R.font.hind_siliguri_medium, 500),
-    pair(R.font.inter_semibold, R.font.hind_siliguri_semibold, 600),
-    pair(R.font.inter_bold, R.font.hind_siliguri_bold, 700),
-    pair(R.font.inter_extrabold, R.font.hind_siliguri_bold, 800),
-    pair(R.font.inter_black, R.font.hind_siliguri_bold, 900),
+    pair(R.font.inter_regular, R.font.noto_bengali_regular, 400),
+    pair(R.font.inter_medium, R.font.noto_bengali_medium, 500),
+    pair(R.font.inter_semibold, R.font.noto_bengali_semibold, 600),
+    pair(R.font.inter_bold, R.font.noto_bengali_bold, 700),
+    pair(R.font.inter_extrabold, R.font.noto_bengali_extrabold, 800),
+    pair(R.font.inter_black, R.font.noto_bengali_black, 900),
 )
 
 private fun pair(latin: Int, bangla: Int, weight: Int): Font =

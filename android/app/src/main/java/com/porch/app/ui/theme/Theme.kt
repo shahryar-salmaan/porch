@@ -107,7 +107,7 @@ private val PorchShapes = Shapes(
     extraLarge = RoundedCornerShape(32.dp),
 )
 
-// The font (Inter with Hind Siliguri) is in PorchFont.kt.
+// The font (Inter with Noto Sans Bengali) is in PorchFont.kt.
 // Spacing is a little tighter, like iOS. Headlines are a little bolder.
 private val base = Typography()
 private fun TextStyle.inter(spacing: Double) = copy(fontFamily = Inter, letterSpacing = spacing.sp)

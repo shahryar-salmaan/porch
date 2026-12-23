@@ -1,29 +1,8 @@
-/* Bangla letters: Hind Siliguri, on every device. Each thickness is only downloaded when a page has Bangla in it. */
+/* Bangla letters: Noto Sans Bengali, on every device. One file with every thickness, only downloaded when a page has Bangla in it. */
 @font-face {
   font-family: 'Porch Bangla';
-  src: url('./fonts/hind-siliguri-400.woff2') format('woff2');
-  font-weight: 400;
-  font-display: swap;
-  unicode-range: U+0964-0965, U+0980-09FF;
-}
-@font-face {
-  font-family: 'Porch Bangla';
-  src: url('./fonts/hind-siliguri-500.woff2') format('woff2');
-  font-weight: 500;
-  font-display: swap;
-  unicode-range: U+0964-0965, U+0980-09FF;
-}
-@font-face {
-  font-family: 'Porch Bangla';
-  src: url('./fonts/hind-siliguri-600.woff2') format('woff2');
-  font-weight: 600;
-  font-display: swap;
-  unicode-range: U+0964-0965, U+0980-09FF;
-}
-@font-face {
-  font-family: 'Porch Bangla';
-  src: url('./fonts/hind-siliguri-700.woff2') format('woff2');
-  font-weight: 700;
+  src: url('./fonts/noto-sans-bengali.woff2') format('woff2');
+  font-weight: 100 900;
   font-display: swap;
   unicode-range: U+0964-0965, U+0980-09FF;
 }
