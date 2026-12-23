@@ -208,8 +208,9 @@ internal fun PlusBody(tile: Color, choices: List<PlusChoice>, canPaste: Boolean,
             Spacer(Modifier.width(Space.sm))
             Text("Paste copied photo", style = MaterialTheme.typography.labelLarge)
         }
-        Row(Modifier.fillMaxWidth()) {
-            choices.forEach { c ->
+        // one row, or two of three when there's more to add (a group has polls too)
+        (if (choices.size > 5) choices.chunked(3) else listOf(choices)).forEach { line -> Row(Modifier.fillMaxWidth()) {
+            line.forEach { c ->
                 Column(
                     Modifier.weight(1f).clip(RoundedCornerShape(18.dp)).clickable(role = Role.Button, onClick = c.onClick).padding(vertical = 6.dp),
                     horizontalAlignment = Alignment.CenterHorizontally,
@@ -218,7 +219,7 @@ internal fun PlusBody(tile: Color, choices: List<PlusChoice>, canPaste: Boolean,
                     Text(c.label, style = MaterialTheme.typography.labelMedium, maxLines = 1, color = MaterialTheme.colorScheme.onSurfaceVariant, modifier = Modifier.padding(top = 6.dp))
                 }
             }
-        }
+        } }
     }
 }
 

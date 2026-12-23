@@ -187,6 +187,8 @@ fun MessageBubble(
     onOpenQuote: (() -> Unit)? = null,
     /** Send this sticker too (from the bigger view of a sticker). */
     onSendSticker: ((String) -> Unit)? = null,
+    /** Draws the poll of a message that has one; gets what press-and-hold does. */
+    pollCard: (@Composable (Modifier, () -> Unit) -> Unit)? = null,
 ) {
     // A reply to someone's note: the note is shown as a small quote above, the reply as the message.
     val note = if (msg.deletedAt == null && msg.imageUrl == null && msg.audioUrl == null) NoteReply.parse(msg.body) else null
@@ -280,7 +282,9 @@ fun MessageBubble(
                     )
                     val sharedPost = if (!deleted && quoted == null && !hasPhoto && msg.audioUrl == null) com.porch.app.ui.components.sharedPostId(m.body) else null
                     val invite = if (!deleted && !hasPhoto && msg.audioUrl == null) GameInvite.parse(m.body) else null
-                    if (invite != null) {
+                    if (msg.poll != null && !deleted && pollCard != null) {
+                        pollCard(click) { haptics.performHapticFeedback(HapticFeedbackType.LongPress); onLongPress() }
+                    } else if (invite != null) {
                         // a game invitation: a card with a button that opens the game
                         val context = androidx.compose.ui.platform.LocalContext.current
                         Surface(color = MaterialTheme.colorScheme.surfaceContainerHigh, shape = RoundedCornerShape(20.dp),
@@ -686,7 +690,7 @@ fun MessageSheet(
                         }
                     }
                 }
-                if (mine && m.body.isNotBlank()) SheetAction(PorchIcons.Edit, "Edit") { close(onEdit) }
+                if (mine && m.body.isNotBlank() && m.poll == null) SheetAction(PorchIcons.Edit, "Edit") { close(onEdit) }
                 if (mine) SheetAction(PorchIcons.Trash, "Unsend", danger = true) { close(onDelete) }
                 if (!mine) SheetAction(PorchIcons.Flag, "Report", danger = true) { close(onReport) }
             }
@@ -847,7 +851,7 @@ fun ChatPhoto(url: String?, maxHeight: androidx.compose.ui.unit.Dp, modifier: Mo
 
 /** Text messages and shared posts can be forwarded. Photos and voice messages are stored for their
  *  own chat, and disappearing messages must not travel on (the website has the same rule). */
-private fun Message.canBeForwarded(): Boolean = body.isNotBlank() && deletedAt == null && kind != "system" &&
+private fun Message.canBeForwarded(): Boolean = body.isNotBlank() && poll == null && deletedAt == null && kind != "system" &&
     imageUrl == null && audioUrl == null && expiresAt == null && additionalImageUrls.isEmpty()
 
 

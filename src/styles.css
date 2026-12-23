@@ -1,12 +1,3 @@
-/* Bangla letters: Noto Sans Bengali, on every device. One file with every thickness, only downloaded when a page has Bangla in it. */
-@font-face {
-  font-family: 'Porch Bangla';
-  src: url('./fonts/noto-sans-bengali.woff2') format('woff2');
-  font-weight: 100 900;
-  font-display: swap;
-  unicode-range: U+0964-0965, U+0980-09FF;
-}
-
 :root {
   --accent: #d9692b;
   --accent-soft: #fbe9dd;
@@ -19,7 +10,7 @@
   --ok: #2e9e5b;
   --radius: 14px;
   /* iPhone, iPad and Mac: Apple's San Francisco. Everywhere else: Inter, the closest open font. */
-  font-family: 'Porch Bangla', -apple-system, BlinkMacSystemFont, 'Inter Variable', 'Noto Sans Bengali', 'Segoe UI', Roboto, sans-serif;
+  font-family: -apple-system, BlinkMacSystemFont, 'Inter Variable', 'Noto Sans Bengali', 'Segoe UI', Roboto, sans-serif;
   font-optical-sizing: auto;
   color: var(--ink);
   background: var(--bg);
@@ -495,7 +486,7 @@ a.mention:hover { text-decoration: underline; }
   --radius: 18px;
   --shadow: 0 8px 30px rgba(0, 0, 0, 0.08);
   /* iPhone, iPad and Mac: Apple's San Francisco. Everywhere else: Inter, the closest open font. */
-  font-family: 'Porch Bangla', -apple-system, BlinkMacSystemFont, 'Inter Variable', 'Noto Sans Bengali', 'Segoe UI', Roboto, sans-serif;
+  font-family: -apple-system, BlinkMacSystemFont, 'Inter Variable', 'Noto Sans Bengali', 'Segoe UI', Roboto, sans-serif;
   font-optical-sizing: auto;
   -webkit-font-smoothing: antialiased;
 }
@@ -1611,6 +1602,29 @@ button.story-thumb { cursor: pointer; font: inherit; font-weight: 700; font-size
 .poll-bar.top { background: color-mix(in srgb, var(--accent) 22%, transparent); }
 .poll-text { position: relative; z-index: 1; flex: 1; overflow-wrap: anywhere; display: inline-flex; align-items: center; gap: 6px; }
 .poll-pct { position: relative; z-index: 1; font-variant-numeric: tabular-nums; font-weight: 600; }
+/* a poll in a group chat */
+/* on a phone the photo button (which takes GIFs too) is enough, so the message box keeps its room */
+@media (max-width: 600px) { .composer-row:has(.poll-btn) [data-gif] { display: none; } }
+.bubble.has-poll { background: var(--card); color: var(--ink); border: 1px solid var(--line); padding: 12px 0 0; width: min(300px, 100%); overflow: hidden; }
+.chat-poll { display: grid; }
+.chat-poll > strong, .chat-poll > .small { padding: 0 14px; overflow-wrap: anywhere; }
+.chat-poll button { font: inherit; color: inherit; background: none; border: 0; cursor: pointer; text-align: start; }
+.chat-poll-choice { display: flex; align-items: center; gap: 10px; min-height: 48px; padding: 7px 14px; }
+.chat-poll button:hover { background: color-mix(in srgb, currentColor 5%, transparent); }
+.chat-poll-choice.mine { font-weight: 600; }
+.chat-poll-mark { flex: none; display: grid; place-items: center; width: 22px; height: 22px; border-radius: 50%; border: 1.5px solid var(--muted); }
+.chat-poll-mark.square { border-radius: 7px; }
+.chat-poll-choice.mine .chat-poll-mark { background: var(--ink); border-color: var(--ink); color: var(--card); }
+.chat-poll-line { display: flex; align-items: center; gap: 6px; overflow-wrap: anywhere; }
+.chat-poll-who { display: inline-flex; }
+.chat-poll-who > * + * { margin-inline-start: -5px; }
+.chat-poll-bar { display: block; height: 6px; margin-top: 6px; border-radius: 3px; background: var(--line); overflow: hidden; }
+.chat-poll-bar i { display: block; height: 100%; border-radius: 3px; background: var(--ink); transition: width .25s; }
+.chat-poll .chat-poll-all { min-height: 44px; text-align: center; font-weight: 600; font-size: .9rem; }
+.chat-poll-votes { display: grid; gap: 8px; margin: 14px 0; }
+.chat-poll-votes a { color: inherit; }
+.chat-poll-maker { display: grid; gap: 10px; }
+.chat-poll-maker > .btn { justify-content: center; }
 .poll-edit { display: grid; gap: 6px; margin-top: 8px; }
 .poll-edit select { padding: 4px 8px; border-radius: 8px; border: 1px solid var(--line); background: none; color: inherit; }
 

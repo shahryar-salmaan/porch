@@ -716,6 +716,8 @@ fun ChatScreen(
     var gamesOpen by remember { mutableStateOf(false) }
     var plusOpen by remember { mutableStateOf(false) }
     var coinsOpen by remember { mutableStateOf(false) }
+    var pollOpen by remember { mutableStateOf(false) }
+    var pollVotes by remember(chatId) { mutableStateOf<Long?>(null) }   // whose "who voted" is open
     // @mention suggestions straight from the members already loaded (not the server, so they show at once)
     val mentionPeople = remember(members, me.id) {
         members.mapNotNull { m -> m.profile?.takeIf { it.id != me.id && it.username.isNotBlank() } }
@@ -1133,6 +1135,31 @@ fun ChatScreen(
         }
     }
 
+    // A vote shows at once; the database's answer follows. Quick taps go one after another, and only the last answer counts.
+    val pollSaves = remember(chatId) { kotlinx.coroutines.sync.Mutex() }
+    val pollTaps = remember(chatId) { HashMap<Long, Int>() }
+    fun setPoll(id: Long, change: (com.porch.app.data.ChatPoll) -> com.porch.app.data.ChatPoll) {
+        val i = messages.indexOfFirst { it.id == id }
+        messages.getOrNull(i)?.let { m -> m.poll?.let { messages[i] = m.copy(poll = change(it)) } }
+    }
+    fun vote(m: Message, choice: Int) {
+        val poll = m.poll ?: return
+        if (m.id <= 0 || poll.ended || com.porch.app.data.ViewAs.on) return
+        val before = poll.of(me.id)
+        val picked = poll.tapped(me.id, choice)
+        val tap = (pollTaps[m.id] ?: 0) + 1
+        pollTaps[m.id] = tap
+        setPoll(m.id) { it.with(me.id, picked) }
+        scope.launch {
+            pollSaves.lock()
+            try {
+                attempt { Repo.voteChatPoll(m.id, picked) }
+                    .onSuccess { saved -> if (pollTaps[m.id] == tap) setPoll(m.id) { saved } }
+                    .onFailure { if (pollTaps[m.id] == tap) setPoll(m.id) { it.with(me.id, before) }; AppState.toast(Errors.message(it)) }
+            } finally { pollSaves.unlock() }
+        }
+    }
+
     // The list is drawn from the bottom (newest first, like Messenger): it opens on the
     // newest message by itself, and the keyboard, new messages and photos that load late
     // push older messages up instead of moving what you are reading.
@@ -1346,7 +1373,7 @@ fun ChatScreen(
         if (editing == null) Drafts.set(context, me.id, chatId, text.text)
         ChatCache.loaded[chatId]?.let { ChatCache.keep(context, me.id, chatId, it) }
         delay(200)   // once it's out of sight, so nothing jumps while it goes
-        stickersOpen = false; plusOpen = false; gamesOpen = false; coinsOpen = false; searchOpen = false; infoOpen = false
+        stickersOpen = false; plusOpen = false; gamesOpen = false; coinsOpen = false; pollOpen = false; pollVotes = null; searchOpen = false; infoOpen = false
         holdFor = null; menuFor = null; allEmojisFor = null; flashId = null
         stick = true
         if (listState.firstVisibleItemIndex > 0 || listState.firstVisibleItemScrollOffset > 0) listState.requestScrollToItem(0)
@@ -1532,6 +1559,9 @@ fun ChatScreen(
                                         onOpenSender = { sender?.let { onOpenProfile(it.username) } },
                                         onOpenProfile = onOpenProfile,
                                         onSendSticker = { sendSticker(it) },
+                                        pollCard = m.poll?.let { poll -> { modifier, hold ->
+                                            ChatPollCard(com.porch.app.data.ChatPoll.question(m.body), poll, me.id, { byId[it]?.profile }, { vote(m, it) }, { pollVotes = m.id }, hold, modifier)
+                                        } },
                                     )
                                     }
                                 }
@@ -1696,6 +1726,7 @@ fun ChatScreen(
                         PlusChoice(PorchIcons.Camera, "Camera") { plusOpen = false; takePhoto() },
                         PlusChoice(PorchIcons.Photos, "Photos") { plusOpen = false; pickPhotos() },
                         if (text.text.isBlank() && photos.isEmpty()) PlusChoice(PorchIcons.Mic, "Voice", startVoice) else null,
+                        if (kind != "group") null else PlusChoice(PorchIcons.Poll, "Poll") { plusOpen = false; pollOpen = true },
                         if (isBot || members.size < 2) null else PlusChoice(PorchIcons.Game, "Game") { plusOpen = false; gamesOpen = true },
                         if (isBot || members.size < 2) null else PlusChoice(PorchIcons.Coins, "Coins") { plusOpen = false; coinsOpen = true },
                     ), onClose = { plusOpen = false }, onPaste = { plusOpen = false; pastePhotos() })
@@ -1708,6 +1739,17 @@ fun ChatScreen(
         }
         if (gamesOpen) com.porch.app.ui.apps.ChatGameSheet(kind == "group", members.map { it.profileId }.filter { it != me.id },
             other?.profile?.displayName ?: "They", onDismiss = { gamesOpen = false })
+        if (pollOpen) ChatPollSheet(onDismiss = { pollOpen = false }) { question, options, multi, key ->
+            attempt { Repo.sendChatPoll(chatId, me.id, question, options, multi, key) }
+                .onSuccess { merge(listOf(it)); stick = true; listState.requestScrollToItem(0) }
+                .onFailure { AppState.toast(Errors.message(it)) }.isSuccess
+        }
+        pollVotes?.let { id -> messages.firstOrNull { it.id == id }?.let { m -> m.poll?.let { poll ->
+            PollVotesSheet(com.porch.app.data.ChatPoll.question(m.body), poll, { byId[it]?.profile }, { nameOf(it) },
+                canEnd = !poll.ended && !com.porch.app.data.ViewAs.on && (m.senderId == me.id || amAdmin),
+                onEnd = { scope.launch { attempt { Repo.endChatPoll(id) }.onSuccess { saved -> setPoll(id) { saved } }.onFailure { AppState.toast(Errors.message(it)) } } },
+                onOpen = { u -> pollVotes = null; onOpenProfile(u) }, onDismiss = { pollVotes = null })
+        } } }
         if (coinsOpen) com.porch.app.ui.apps.ChatCoins(members.mapNotNull { it.profile }.filter { it.id != me.id && !it.isBot }
             .map { PickedPerson(it.id, it.displayName, it.avatarUrl, it.username, it.verified) }, onDismiss = { coinsOpen = false })
         if (searchOpen) ChatSearchSheet(
