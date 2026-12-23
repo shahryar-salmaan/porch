@@ -72,6 +72,7 @@ class LocalSettings(private val context: Context) {
     suspend fun setLastUpdateCheck(v: Long) = context.store.edit { it[K.lastUpdate] = v }
 
     suspend fun addSearch(q: String) = context.store.edit { p ->
+        if (ViewAs.on) return@edit
         val list = (listOf(q.trim()) + (p[K.history] ?: "").split('\n')).filter { it.isNotBlank() }.distinct().take(10)
         p[K.history] = list.joinToString("\n")
     }

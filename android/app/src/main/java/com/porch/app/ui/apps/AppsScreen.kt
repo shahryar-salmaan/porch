@@ -84,6 +84,13 @@ internal data class DayLine(val id: String, val app: MiniApp, val title: String,
 @Composable
 fun AppsScreen(onOpen: (MiniApp) -> Unit) {
     val me = AppState.me ?: return
+    if (com.porch.app.data.ViewAs.on) {
+        // The privacy page promises nobody else can see these; the database doesn't show them either.
+        val theirs = setOf(MiniApp.Notes, MiniApp.Tasks, MiniApp.Calendar, MiniApp.Wallet, MiniApp.Streaks)
+        AppsBody(LocalDate.now(), listOf(DayLine("private", MiniApp.Calendar, "Their day", "Private")), { if (it in theirs) "Private: not shown" else "Open" }, emptySet(),
+            onOpen = { if (it in theirs) AppState.toast("${it.label} is private to them, so it isn't part of this view.") else onOpen(it) }, onTick = {})
+        return
+    }
     if (AppsMemory.who != me.id) { AppsMemory.who = me.id; AppsMemory.coins = null; AppsMemory.moves = 0 }
     var coinsNow by remember(me.id) { mutableStateOf(AppsMemory.coins) }
     var moves by remember(me.id) { mutableIntStateOf(AppsMemory.moves) }

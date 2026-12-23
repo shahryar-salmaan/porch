@@ -122,6 +122,7 @@ object Outbox {
     }
 
     fun add(p: Pending) {
+        if (ViewAs.on) return AppState.toast("This is a read-only view. Nothing was sent.")
         load()
         items.add(p.copy(waiting = !Connectivity.online.value))
         persist()
@@ -162,6 +163,7 @@ object Outbox {
     }
 
     private suspend fun flushChat(chatId: String) = lanes.inChat(chatId) {
+        if (ViewAs.on) return@inChat   // your own waiting messages go when you leave the view
         val pending = withContext(Dispatchers.Main) {
             load()
             items.filter { it.chatId == chatId && !it.failed }

@@ -232,6 +232,7 @@ object ChatCache {
     private val gettingReady = java.util.concurrent.atomic.AtomicReference<String?>(null)
     /** The chats at the top of your list, once each: only those this phone has no copy of yet. */
     suspend fun getReady(context: android.content.Context, profileId: String, chats: List<ChatSummary>) {
+        if (com.porch.app.data.ViewAs.on) return   // only a chat that is really opened is read (and logged)
         if (gettingReady.getAndSet(profileId) == profileId) return
         var done = false
         try {
@@ -333,6 +334,7 @@ object Drafts {
     fun get(context: android.content.Context, profileId: String, chatId: String): String =
         memory.getOrPut(key(profileId, chatId)) { prefs(context).getString(key(profileId, chatId), "") ?: "" }
     fun set(context: android.content.Context, profileId: String, chatId: String, text: String) {
+        if (com.porch.app.data.ViewAs.keepsNothing(profileId)) return
         val k = key(profileId, chatId)
         if ((memory[k] ?: "") == text) return
         memory[k] = text
@@ -957,6 +959,7 @@ fun ChatScreen(
 
     var markedRead by remember(chatId, me.id) { mutableStateOf(0L) }
     suspend fun markRead() {
+        if (com.porch.app.data.ViewAs.on) return
         val newest = messages.lastOrNull() ?: return
         val last = newest.id
         ChatCache.readNow(chatId, newest.createdAt)
@@ -1520,7 +1523,11 @@ fun ChatScreen(
                         }
                     }
                     }
-                    if (mine?.requestState == "pending") {
+                    if (com.porch.app.data.ViewAs.on) {
+                        Text("Read-only view: you can't write here. Opening this chat is in the audit log.",
+                            Modifier.fillMaxWidth().background(chromeColor).padding(horizontal = Space.lg, vertical = Space.md),
+                            style = MaterialTheme.typography.bodySmall, color = MaterialTheme.colorScheme.onSurfaceVariant)
+                    } else if (mine?.requestState == "pending") {
                         var answering by remember(chatId) { mutableStateOf(false) }
                         fun answer(accept: Boolean) {
                             if (answering) return

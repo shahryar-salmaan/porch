@@ -59,6 +59,7 @@ object Backend {
                 sessionManager = DurableSessionManager(com.porch.app.PorchApp.instance)
             }
             httpConfig {
+                install(readOnlyView)
                 install(signedInRequests(BuildConfig.SUPABASE_ANON_KEY, signedIn = { AppState.me != null }) {
                     ensureSession()
                     client.auth.currentSessionOrNull()?.accessToken

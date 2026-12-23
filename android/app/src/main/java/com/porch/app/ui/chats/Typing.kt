@@ -74,7 +74,7 @@ fun rememberTyping(chatId: String, meId: String): TypingState {
     val scope = rememberCoroutineScope()
     // Only while the chat is on screen: one put aside or in the background has nobody to show it to.
     androidx.lifecycle.compose.LifecycleStartEffect(chatId) {
-        if (!Backend.isConfigured) return@LifecycleStartEffect onStopOrDispose { }
+        if (!Backend.isConfigured || com.porch.app.data.ViewAs.on) return@LifecycleStartEffect onStopOrDispose { }
         val ch = runCatching {
             Backend.client.channel("typing:$chatId") { broadcast { receiveOwnBroadcasts = false } }
         }.getOrNull()

@@ -61,7 +61,7 @@ object Repo {
 
     /** Returns true when the account still needs its email confirmed. */
     /** Same as the website's TERMS_VERSION (src/components/Legal.jsx). */
-    const val TERMS_VERSION = "2026-12-22"
+    const val TERMS_VERSION = "2026-12-23"
 
     suspend fun signUp(email: String, password: String, username: String, displayName: String): Boolean {
         sb.auth.signUpWith(Email, redirectUrl = Backend.AUTH_REDIRECT) {
@@ -108,7 +108,8 @@ object Repo {
     suspend fun signOut() = sb.auth.signOut(SignOutScope.LOCAL)
     suspend fun signOutOthers() = sb.auth.signOut(SignOutScope.OTHERS)
 
-    fun currentEmail(): String = sb.auth.currentUserOrNull()?.email ?: ""
+    /** Your own address (in the read-only view there is none to show: theirs stays private). */
+    fun currentEmail(): String = if (ViewAs.on) "Not shown in this view" else sb.auth.currentUserOrNull()?.email ?: ""
     fun accountId(): String? = sb.auth.currentUserOrNull()?.id
 
     /** 'ok', 'taken' or 'bad_username'. */
@@ -225,6 +226,7 @@ object Repo {
 
     /** "I'm here": keeps your status dot fresh while Porch is open (the database sets the time). */
     suspend fun savePresence(profile: Profile) {
+        if (ViewAs.on) return
         val state = if (profile.status in listOf("dnd", "playing", "invisible", "away")) profile.status else "online"
         db.from("presence").upsert(buildJsonObject {
             put("user_id", profile.id); put("state", state); put("activity", profile.activity.take(60)); put("source", "manual")
@@ -400,6 +402,19 @@ object Repo {
 
     suspend fun ownerActivity(profile: String, reason: String): JsonObject =
         db.rpc("owner_account_activity", buildJsonObject { put("p_profile", profile); put("p_reason", reason) }).decodeAs<JsonObject>()
+
+    // The read-only "See as them" view (ViewAs.kt, database update 102): these four run as the owner.
+    /** The view's id, and the account to load. */
+    suspend fun viewAsStart(profile: String, reason: String): Pair<String, String> =
+        db.rpc("owner_view_as_start", buildJsonObject { put("p_profile", profile); put("p_reason", reason) }).decodeAs<JsonObject>()
+            .let { it["session_id"]!!.jsonPrimitive.content to it["account_id"]!!.jsonPrimitive.content }
+
+    suspend fun viewAsOpenChat(session: String, chat: String): Boolean =
+        db.rpc("owner_view_as_open_chat", buildJsonObject { put("p_session", session); put("p_chat", chat) }).decodeAs<Boolean>()
+
+    suspend fun viewAsTouch(session: String): Boolean = db.rpc("owner_view_as_touch", buildJsonObject { put("p_session", session) }).decodeAs<Boolean>()
+
+    suspend fun viewAsEnd(session: String, why: String) { db.rpc("owner_view_as_end", buildJsonObject { put("p_session", session); put("p_reason", why) }) }
 
     suspend fun investigateChats(profile: String, reason: String): List<InvestigatedChat> =
         rpcList("owner_investigate_chats", buildJsonObject { put("p_profile", profile); put("p_reason", reason) })
@@ -1419,8 +1434,9 @@ object Repo {
         }) { select() }.decodeSingle()
     }
 
-    suspend fun messages(chatId: String, beforeId: Long? = null, limit: Int = 40): List<Message> =
-        db.from("messages").select {
+    suspend fun messages(chatId: String, beforeId: Long? = null, limit: Int = 40): List<Message> {
+        ViewAs.openChat(chatId)
+        return db.from("messages").select {
             filter {
                 eq("chat_id", chatId)
                 if (beforeId != null) lt("id", beforeId)
@@ -1428,6 +1444,7 @@ object Repo {
             order("id", Order.DESCENDING)
             limit(limit.toLong())
         }.decodeList<Message>().reversed()
+    }
 
     /** Search one chat (the database lets only its members read it). Newest first. */
     suspend fun searchChat(chatId: String, words: String, clearedId: Long): List<Message> {
@@ -1513,6 +1530,7 @@ object Repo {
 
     /** "Your messages reached my device": quietly does nothing before database update 017 or offline. */
     suspend fun markDelivered() {
+        if (ViewAs.on) return
         runCatching { db.rpc("mark_delivered") }
     }
 

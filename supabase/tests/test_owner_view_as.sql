@@ -1,4 +1,4 @@
--- Read-only "See as them": authorization, audit, 20-minute expiry, and no role swap.
+-- Read-only "See as them": authorization, audit, 20-minute expiry, and nothing can be changed.
 \set ON_ERROR_STOP 1
 \set QUIET 1
 \pset tuples_only on
@@ -38,40 +38,91 @@ select test.expect_error($$select * from public.owner_view_as_sessions$$, 'permi
 
 select public.owner_view_as_start(:'view_target', 'support verification check')->>'session_id' as view_session \gset
 select test.ok(public.owner_view_as_touch(:'view_session'::uuid), 'session is active');
-select test.ok((public.owner_view_as_read(:'view_session'::uuid, 'posts')->>'expired')::boolean = false,
-  'owner reads a read-only posts snapshot');
-select test.ok((public.owner_view_as_read(:'view_session'::uuid, 'profile')->'profile'->>'username') = 'alice',
-  'owner sees target profile without changing identity');
-select test.ok((public.owner_view_as_read(:'view_session'::uuid, 'chats')->>'expired')::boolean = false,
-  'owner can view chat list');
-select test.expect_error(format(
-  'select public.owner_view_as_read(%L, %L, %L)', :'view_session', 'messages', gen_random_uuid()
-), 'not_allowed');
 reset role;
--- a chat of theirs: readable, nothing marked read, and opening it is logged once
+
+\echo 'the view: the app as they see it, and the database refuses every change'
 insert into public.chats (kind, name) values ('group', 'view-as test') returning id as view_chat \gset
 insert into public.chat_members (chat_id, profile_id) values (:'view_chat', :'view_target');
+insert into public.messages (chat_id, sender_id, body, image_url) values (:'view_chat', :'view_target', 'hello', 'chat-media/' || :'view_target' || '/' || :'view_chat' || '/v.jpg');
+insert into storage.objects (bucket_id, name) values ('chat-media', :'view_target' || '/' || :'view_chat' || '/v.jpg');
+insert into public.mini_notes (id, profile_id, body) values (gen_random_uuid(), :'view_target', 'private');
 select to_jsonb(m) as view_member from public.chat_members m where chat_id = :'view_chat' and profile_id = :'view_target' \gset
+select current_setting('request.jwt.claims') as owner_claims \gset
+-- without the header nothing changes
 set role authenticated;
-select test.ok((public.owner_view_as_read(:'view_session'::uuid, 'messages', :'view_chat')->>'expired')::boolean = false, 'owner can open their chat');
-select public.owner_view_as_read(:'view_session'::uuid, 'messages', :'view_chat', 1);
+begin;
+select public.porch_before_request();
+select test.ok(auth.uid() = :'view_owner', 'a normal request stays yourself');
+select test.ok(current_setting('transaction_read_only') = 'off', 'a normal request can still write');
+select test.ok((select count(*) from public.messages where chat_id = :'view_chat') = 0, 'and the owner still can''t read the chat');
+select test.ok(not exists (select from storage.objects where name like '%/v.jpg'), 'nor its photo');
+commit;
+begin; set local role anon; select public.porch_before_request(); commit;
+-- with it: their eyes, their chats, no writing
+begin;
+select set_config('request.headers', json_build_object('x-porch-view', :'view_session')::text, true);
+select public.porch_before_request();
+select test.ok(auth.uid() = :'view_alice' and public.me() = :'view_target', 'seen as them');
+select test.ok(public.staff_role() is null, 'without the owner''s powers');
+select test.ok(exists (select from public.chat_members where chat_id = :'view_chat'), 'their chats are listed');
+select test.ok((select count(*) from public.messages where chat_id = :'view_chat') = 0, 'messages stay closed until opening the chat is logged');
+select test.ok((select count(*) from public.mini_notes) = 0, 'private notes are never shown');
+select test.expect_error('insert into public.posts (author_id, body) values (public.me(), ''x'')', 'read-only transaction');
+select test.expect_error('update public.chat_members set last_read_id = 999 where profile_id = public.me()', 'read-only transaction');
+select test.expect_error('delete from public.posts where author_id = public.me()', 'read-only transaction');
+select test.expect_error('select public.mark_delivered()', 'read-only transaction');
+select test.expect_error(format('select public.set_active_profile(%L)', :'view_target'), 'read-only transaction');
+select test.expect_error('select public.delete_my_account()', 'read-only transaction');
+select test.expect_error('set transaction read write', 'read-write mode');
+commit;
+select test.ok(auth.uid() = :'view_owner' and public.me() <> :'view_target', 'the next request is the owner again');
+-- their devices stay private
+begin;
+select set_config('request.headers', json_build_object('x-porch-view', :'view_session')::text, true), set_config('request.path', '/rpc/my_sessions', true);
+select test.expect_error('select public.porch_before_request()', 'view_as_private');
+commit;
+select set_config('request.path', '', false);
+-- opening a chat is logged once, then it can be read
+select test.expect_error(format('select public.owner_view_as_open_chat(%L, %L)', :'view_session', gen_random_uuid()), 'not_allowed');
+select test.ok(public.owner_view_as_open_chat(:'view_session', :'view_chat'), 'open their chat');
+select public.owner_view_as_open_chat(:'view_session', :'view_chat');
+select test.ok(exists (select from storage.objects where name like '%/v.jpg'), 'its photo opens');
+begin;
+select set_config('request.headers', json_build_object('x-porch-view', :'view_session')::text, true);
+select public.porch_before_request();
+select test.ok((select body from public.messages where chat_id = :'view_chat') = 'hello', 'and its messages');
+commit;
+select test.ok((select count(*) from public.messages where chat_id = :'view_chat') = 0, 'but not outside the view');
+-- a made-up view, somebody else's, or without two-step sign-in: refused, never run as yourself
+select set_config('request.headers', json_build_object('x-porch-view', gen_random_uuid())::text, false);
+select test.expect_error('select public.porch_before_request()', 'view_as_ended');
+select set_config('request.headers', json_build_object('x-porch-view', :'view_session')::text, false);
+select set_config('request.jwt.claims', '{"aal":"aal1"}', false);
+select test.expect_error('select public.porch_before_request()', 'view_as_ended');
+select set_config('request.jwt.claims', :'owner_claims', false);
+select set_config('request.jwt.claim.sub', :'view_alice', false);
+select test.expect_error('select public.porch_before_request()', 'view_as_ended');
+select set_config('request.jwt.claim.sub', :'view_admin', false);
+select test.expect_error('select public.porch_before_request()', 'view_as_ended');
+select set_config('request.jwt.claim.sub', :'view_owner', false);
 reset role;
 select test.ok((select count(*) from public.audit_log where action = 'account.view_as_chat'
   and details->>'chat' = :'view_chat' and details->>'reason' = 'support verification check') = 1, 'opening a chat is logged once, with the reason');
 select test.ok((select to_jsonb(m) from public.chat_members m where chat_id = :'view_chat' and profile_id = :'view_target') = :'view_member'::jsonb,
   'their read markers stay as they were');
+delete from storage.objects where name like '%/v.jpg';
+delete from public.mini_notes where profile_id = :'view_target' and body = 'private';
 delete from public.chats where id = :'view_chat';
 select test.ok((select count(*) from public.audit_log where action = 'account.view_as_enter'
   and target_profile = :'view_target') >= 1, 'start has audit entry');
 select test.ok((select count(*) from public.audit_log where action = 'account.view_as_exit'
   and target_profile = :'view_target') = 0, 'not exited early');
 
--- Expired read commits the exit audit instead of rolling it back.
+-- Expiry commits the exit audit instead of rolling it back.
 update public.owner_view_as_sessions set last_active_at = now() - interval '21 minutes'
   where id = :'view_session';
 set role authenticated;
-select test.ok((public.owner_view_as_read(:'view_session'::uuid)->>'expired')::boolean,
-  'server expires an idle session');
+select test.expect_error('select public.porch_before_request()', 'view_as_ended');
 select test.ok(not public.owner_view_as_touch(:'view_session'::uuid),
   'expired session cannot be reopened');
 select public.owner_view_as_end(:'view_session'::uuid, 'manual');
@@ -85,7 +136,7 @@ select public.owner_view_as_start(:'view_target', 'a long support session')->>'s
 reset role;
 update public.owner_view_as_sessions set started_at = now() - interval '2 hours 1 minute' where id = :'view_session3';
 set role authenticated;
-select test.ok((public.owner_view_as_read(:'view_session3'::uuid)->>'expired')::boolean, 'ends after two hours');
+select test.ok(not public.owner_view_as_touch(:'view_session3'::uuid), 'ends after two hours');
 reset role;
 
 -- Explicit exit is audited too.
@@ -97,3 +148,4 @@ reset role;
 select test.ok((select count(*) from public.audit_log where action = 'account.view_as_exit'
   and details->>'session' = :'view_session2') = 1, 'manual exit logged once');
 select set_config('request.jwt.claims', '{}', false);
+select set_config('request.headers', '', false);

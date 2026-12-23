@@ -116,7 +116,7 @@ fun OwnerInvestigation(p: Profile, onClose: () -> Unit) {
 }
 
 @Composable
-private fun TwoStepCheck(onVerified: () -> Unit) {
+internal fun TwoStepCheck(onVerified: () -> Unit) {
     val scope = rememberCoroutineScope()
     val context = LocalContext.current
     val clipboard = LocalClipboardManager.current

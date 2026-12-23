@@ -18,6 +18,7 @@ class ReplyReceiver : BroadcastReceiver() {
     override fun onReceive(context: Context, intent: Intent) {
         val chatId = intent.getStringExtra(Notifier.EXTRA_CHAT) ?: return
         val profileId = intent.getStringExtra(Notifier.EXTRA_PROFILE)
+        com.porch.app.data.ViewAs.leave()   // answering your own message: you are yourself again
         val pending = goAsync()
         CoroutineScope(SupervisorJob() + Dispatchers.IO).launch {
             try {

@@ -40,6 +40,12 @@ class OwnerShots {
             MessagesFound(listOf(InvestigatedMessage(2, "nadia", "Nadia Rahman", "Send me the code you got", createdAt = "2026-12-20T10:05:00Z"),
                 InvestigatedMessage(1, "rafi", "Rafi Ahmed", "", createdAt = "2026-12-20T10:00:00Z", deletedAt = "x")), true, listOf(InvestigatedReaction(2, "3", "rafi", "haha")), {}, {}, {}, {})
         }
+        shot("view-bar", true) {
+            Column {
+                com.porch.app.ui.profile.ViewBar(com.porch.app.data.Profile(id = "1", username = "nadia", displayName = "Nadia Rahman")) {}
+                com.porch.app.ui.apps.AppsBody(java.time.LocalDate.of(2026, 12, 23), listOf(com.porch.app.ui.apps.DayLine("private", com.porch.app.ui.apps.MiniApp.Calendar, "Their day", "Private")), { "Private: not shown" }, emptySet(), {}, {})
+            }
+        }
         shot("owner-top", true) {
             Column(Modifier.padding(16.dp), verticalArrangement = Arrangement.spacedBy(10.dp)) {
                 TopChattersBody(7, {}, listOf(TopChatter("1", "nadia", "Nadia Rahman", null, "person", 412, 9), TopChatter("2", "rafi", "Rafi Ahmed", null, null, 230, 1), TopChatter("3", "mim", "Mim", null, null, 12, 3)), null) {}

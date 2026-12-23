@@ -1,4 +1,6 @@
 import { createClient } from '@supabase/supabase-js';
+import { translate } from './lib/i18n.jsx';
+import { quietChannel, viewAs, viewFetch } from './lib/viewAs.js';
 
 const url = import.meta.env.VITE_SUPABASE_URL;
 const key = import.meta.env.VITE_SUPABASE_ANON_KEY;
@@ -20,7 +22,18 @@ export async function recoverWithCode(email, token, password) {
 }
 
 export const isConfigured = Boolean(url && key);
-export const supabase = isConfigured ? createClient(url, key) : null;
+export const supabase = isConfigured ? createClient(url, key, viewAs ? { global: { fetch: viewFetch(viewAs) } } : undefined) : null;
+if (supabase && viewAs) {
+  // The owner's read-only view (lib/viewAs.js): your own sign-in stays, and nothing about it shows as theirs.
+  supabase.channel = quietChannel;
+  supabase.removeChannel = async () => 'ok';
+  supabase.auth.getUser = async () => ({ data: { user: { email: translate('viewAsNotShown') } }, error: null });
+  supabase.auth.signOut = async () => {
+    const error = { message: 'read_only_view' };
+    import('./lib/feedback.jsx').then((m) => m.showError(error));
+    return { error };
+  };
+}
 
 // Where email links (confirm sign-up, reset password) should open.
 // Inside the Android app the page address is internal, so the app build

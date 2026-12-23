@@ -26,7 +26,7 @@ object PostViews {
 
     /** The posts that are now mostly on screen. */
     fun update(visible: Set<Long>) {
-        if (off) return
+        if (off || ViewAs.on) return
         val now = SystemClock.elapsedRealtime()
         synchronized(lock) {
             (shown.keys - visible).forEach { leave(it, now) }
@@ -39,7 +39,7 @@ object PostViews {
 
     /** Sends what was seen; [feedOpen] says the feed was on screen since the last call. */
     suspend fun flush(feedOpen: Boolean) {
-        if (off) return
+        if (off || ViewAs.on) return
         val now = SystemClock.elapsedRealtime()
         val (items, seconds) = synchronized(lock) {
             // close the time so far for posts still on screen, and keep counting
@@ -62,6 +62,9 @@ object PostViews {
             if ((e.message ?: "").contains("record_post_views")) off = true   // database without update 027
         }
     }
+
+    /** Another person is on screen now: what was on screen before isn't counted for them. */
+    fun forget() { synchronized(lock) { shown.clear() } }
 
     fun resetClock() { synchronized(lock) { lastFlush = SystemClock.elapsedRealtime() } }
 }

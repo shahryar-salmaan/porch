@@ -418,7 +418,7 @@ fun GameScreen(id: String, onBack: () -> Unit, onOpenProfile: (String) -> Unit, 
     // a tiny "I moved" signal to the other player (no game data goes through it), and a slow check in case it's missed
     var channel by remember { mutableStateOf<io.github.jan.supabase.realtime.RealtimeChannel?>(null) }
     DisposableEffect(id) {
-        val ch = runCatching { Backend.client.channel("game:$id") { broadcast { receiveOwnBroadcasts = false } } }.getOrNull()
+        val ch = if (com.porch.app.data.ViewAs.on) null else runCatching { Backend.client.channel("game:$id") { broadcast { receiveOwnBroadcasts = false } } }.getOrNull()
         channel = ch
         val job = ch?.let { c ->
             scope.launch {

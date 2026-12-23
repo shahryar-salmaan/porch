@@ -20,6 +20,8 @@ import { SinglePost } from './components/Feed.jsx';
 import { FeedbackHost, showError } from './lib/feedback.jsx';
 import Download, { GetAppBar } from './components/Download.jsx';
 import { lazyPage } from './lib/lazyPage.js';
+import { viewAs } from './lib/viewAs.js';
+import ViewBar from './components/ViewBar.jsx';
 
 // Not needed for the first screen: downloaded when opened (chats a moment after start, so they open at once).
 const chat = () => import('./components/Chat.jsx');
@@ -27,7 +29,6 @@ const ChatList = lazyPage(chat, 'ChatList');
 const ChatView = lazyPage(chat, 'ChatView');
 const Settings = lazyPage(() => import('./components/Settings.jsx'));
 const Admin = lazyPage(() => import('./components/Admin.jsx'));
-const OwnerView = lazyPage(() => import('./components/OwnerView.jsx'));
 
 const GroupsList = lazyPage(() => import('./components/Groups.jsx'), 'GroupsList');
 const GroupView = lazyPage(() => import('./components/Groups.jsx'), 'GroupView');
@@ -107,6 +108,8 @@ function Root() {
   if (!session && route.page === 'terms') return <main className="container"><Suspense fallback={null}><Terms /></Suspense></main>;
   if (!session && route.page === 'privacy') return <main className="container"><Suspense fallback={null}><Privacy /></Suspense></main>;
   if (!session) return <Auth />;
+  // The owner's read-only view: the same site, loaded as the viewed person (the sign-in stays the owner's).
+  if (viewAs) return <><ViewBar /><SignedIn accountId={viewAs.account} /></>;
   return <SignedIn accountId={session.user.id} />;
 }
 
@@ -147,7 +150,7 @@ function SignedIn({ accountId }) {
   const can = useCallback((perm) => staff.permissions.includes(perm), [staff]);
   const isAdmin = staff.role === 'owner' || staff.role === 'admin';
   const presence = usePresence(me);
-  useBrowserNotifications(me);
+  useBrowserNotifications(viewAs ? null : me);
   // Unread counts in the browser tab title, like "(3) Porch".
   useEffect(() => {
     const n = (unread || 0) + (chatUnread || 0);
@@ -171,17 +174,18 @@ function SignedIn({ accountId }) {
     }
     setLoadError(null);
     supabase.rpc('is_banned').then(({ data }) => setBanned(Boolean(data)));
-    const list = (owned || [])
+    let list = (owned || [])
       .filter((o) => o.profile)
       .map((o) => ({ ...o.profile, is_main: o.is_main }))
       .sort((a, b) => (b.is_main - a.is_main) || a.created_at.localeCompare(b.created_at));
     // Pages you run come after your profiles, so you can switch into them too.
     for (const pa of pages || []) if (pa.page) list.push({ ...pa.page, is_main: false, page_role: pa.role });
+    if (viewAs) list = list.filter((p) => p.id === viewAs.profile); // only the profile the view was opened for
     if (list.length === 0) return setMissing(true);
     setProfiles(list);
     const active = list.find((p) => p.id === settings?.active_profile) || list.find((p) => p.is_main) || list[0];
     setActiveId(active.id);
-    setStaff({ role: admin?.role || null, permissions: admin?.permissions || [] });
+    setStaff(viewAs ? { role: null, permissions: [] } : { role: admin?.role || null, permissions: admin?.permissions || [] });
   }, [accountId]);
 
   // Switching profile: save it, then reload so every screen starts fresh.
@@ -216,7 +220,7 @@ function SignedIn({ accountId }) {
   // The profile in use is shared by all your devices. Coming back to this tab after
   // switching on the phone: start fresh as that profile, so the site and the database agree.
   useEffect(() => {
-    if (!accountId || !activeId) return undefined;
+    if (!accountId || !activeId || viewAs) return undefined;
     let last = 0;
     const check = async () => {
       if (document.visibilityState !== 'visible' || Date.now() - last < 20000) return;
@@ -308,7 +312,6 @@ function SignedIn({ accountId }) {
   else if (route.page === 'pages') page = <PagesList />;
   else if (route.page === 'settings') page = <Settings section={route.param} />;
   else if (route.page === 'admin' && staff.role) page = <Admin tab={route.param} />;
-  else if (route.page === 'admin-view' && staff.role === 'owner' && route.param) page = <OwnerView sessionId={route.param} />;
   else if (route.page === 'download') page = <Download signedIn />;
   else if (route.page === 'terms') page = <Terms signedIn />;
   else if (route.page === 'privacy') page = <Privacy signedIn />;

@@ -94,6 +94,9 @@ export async function fetchFriendships(myId) {
 // Turns any error into words a person can understand. Database and server
 // details are never shown; they are logged to the developer console instead.
 const errorRules = [
+  [/read_only_view|read-only transaction/i, 'err_read_only'],
+  [/view_as_ended/i, 'err_view_ended'],
+  [/view_as_private/i, 'err_view_private'],
   [/too many new Porch accounts from this network|one new Porch account is allowed per network address every 24 hours/i, 'err_signup_ip_limit'],
   [/Failed to fetch|NetworkError|Load failed|network/i, 'err_network'],
   [/Invalid login credentials/i, 'err_login'],

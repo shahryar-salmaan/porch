@@ -108,6 +108,7 @@ internal fun AccountSection() {
         exporting = true
         scope.launch {
             attempt {
+                if (com.porch.app.data.ViewAs.on) error("read_only_view")   // looking, not taking a copy home
                 val text = Repo.exportMyData(me.accountId, Repo.currentEmail(), me.profiles.map { it.id })
                 kotlinx.coroutines.withContext(kotlinx.coroutines.Dispatchers.IO) {
                     context.contentResolver.openOutputStream(uri)?.use { it.write(text.toByteArray()) } ?: error("no file")
@@ -115,7 +116,7 @@ internal fun AccountSection() {
             }.onSuccess { AppState.toast("Your data is saved") }.onFailure {
                 // don't leave an empty or half-written file behind
                 runCatching { android.provider.DocumentsContract.deleteDocument(context.contentResolver, uri) }
-                AppState.toast("Couldn't save your data. Please try again.")
+                AppState.toast(if (com.porch.app.data.ViewAs.on) "This is a read-only view: their data can't be saved." else "Couldn't save your data. Please try again.")
             }
             exporting = false
         }
