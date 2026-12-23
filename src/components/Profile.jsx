@@ -255,8 +255,9 @@ export default function Profile({ username }) {
               onChanged={() => supabase.rpc('follow_counts', { p: profile.id }).then(({ data }) => data && setCounts(data))} />
           )}
           {!isMe && <MutualLine profileId={profile.id} />}
-          <BadgeList badges={badges} />
-          {isMe && <BadgeDisplay key={me.id} id={me.id} visible={badges} reload={load} />}
+          <BadgeList badges={badges}>
+            {isMe && <BadgeDisplay key={me.id} id={me.id} visible={badges} reload={load} />}
+          </BadgeList>
           <p className="small muted joined-line"><Icon name="clock" size={15} /> {t('joined', { date: t.date(profile.created_at) })}</p>
 
           <div className="row wrap profile-actions">
@@ -275,11 +276,12 @@ export default function Profile({ username }) {
                 {editing ? t('closeEditor') : t('editProfile')}
               </button>
             )}
-            {isMe && <a className="btn" href="#/saved"><Icon name="bookmark" size={18} /> {t('savedPosts')}</a>}
-            {isMe && <a className="btn" href="#/coins"><Icon name="coins" size={18} /> {t('coinsWord')}</a>}
             {isMe && !profile.verified && !profile.is_bot && (
               <a className="btn" href="#/settings/verification"><Icon name="verified" size={18} /> {t('getVerified')}</a>
             )}
+            {/* on a phone these two are only their icons, so all the buttons stay in one row */}
+            {isMe && <a className="btn compact" href="#/saved" aria-label={t('savedPosts')} title={t('savedPosts')}><Icon name="bookmark" size={18} /> <span>{t('savedPosts')}</span></a>}
+            {isMe && <a className="btn compact" href="#/coins" aria-label={t('coinsWord')} title={t('coinsWord')}><Icon name="coins" size={18} /> <span>{t('coinsWord')}</span></a>}
             {!isMe && !mineOther && !blocked && (
               <button className={`btn ${following || counts.requested ? '' : 'primary'}`} onClick={toggleFollow}>
                 {counts.requested ? t('requestedBtn') : following ? t('followingBtn') : t('follow')}

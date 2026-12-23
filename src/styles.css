@@ -1545,7 +1545,7 @@ button.story-thumb { cursor: pointer; font: inherit; font-weight: 700; font-size
   background: radial-gradient(ellipse at left top, color-mix(in srgb, var(--mine-a) 13%, transparent), transparent 62%),
               radial-gradient(ellipse at right bottom, color-mix(in srgb, var(--mine-b) 12%, transparent), transparent 65%);
 }
-.post-body.short-text { font-size: clamp(19px, 2.5vw, 23px); font-weight: 500; line-height: 1.42; padding-block: 12px; text-wrap: pretty; }
+.post-body.short-text { font-size: clamp(19px, 2.5vw, 23px); font-weight: 500; line-height: 1.42; padding-block: 4px 2px; text-wrap: pretty; }
 .msg-row .bubble a.shared-post { color: var(--ink); background: var(--card); text-decoration: none; }
 .shared-post > img { object-fit: contain; max-height: 360px; }
 .shared-post-head img { width: 28px; height: 28px; border-radius: 50%; object-fit: cover; }
@@ -1780,3 +1780,17 @@ button.story-thumb { cursor: pointer; font: inherit; font-weight: 700; font-size
 .coin-line { color: inherit; text-decoration: none; }
 .coin-pick { width: 100%; border: 0; background: none; color: inherit; font: inherit; text-align: left; cursor: pointer; }
 .gift-sheet form .btn.primary, form.gift-sheet .btn.primary { margin-top: 12px; }
+
+/* a post's other reactions: they keep their size, and drop to a hidden second line when there's no room */
+.post-actions > * { flex: none; }
+.post-actions > .reaction-room { flex: 1 1 0; min-width: 0; height: 30px; overflow: hidden; display: flex; flex-wrap: wrap; justify-content: flex-end; }
+.reaction-room > i { width: 1px; height: 30px; }
+.reaction-room .reaction-others { flex: none; height: 30px; margin: 0; }
+@media (max-width: 420px) { .post-actions { gap: 12px; } }
+/* your own profile's buttons on a phone: one row */
+@media (max-width: 640px) {
+  .profile-actions > .btn.compact { flex: none; width: 44px; padding: 0; }
+  .profile-actions > .btn.compact > span { display: none; }
+}
+.badge-list .badge-manage { margin: 0; }
+@media (max-width: 380px) { .post-actions { gap: 5px; } }
