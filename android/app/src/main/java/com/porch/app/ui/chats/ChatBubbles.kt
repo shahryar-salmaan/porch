@@ -172,7 +172,6 @@ fun MessageBubble(
     quoted: Message?,
     quotedName: String?,
     reactions: List<MessageReaction>,
-    footer: String? = null,
     onLongPress: () -> Unit,
     onDoubleTap: () -> Unit = {},
     onReply: () -> Unit,
@@ -395,7 +394,7 @@ fun MessageBubble(
             }
         }
         viewing?.let { url -> com.porch.app.ui.components.PhotoViewer(url, onDismiss = { viewing = null }) }
-        // time on tap, and "Seen"/"edited" under the last message
+        // time on tap, and "Edited" ("Sent" and the seen pictures: see ChatFoot)
         // Didn't go: say so, with Retry and Delete, like Messenger.
         if (m.failed) Row(
             Modifier.fillMaxWidth().padding(top = 3.dp, end = 4.dp),
@@ -418,12 +417,7 @@ fun MessageBubble(
             if (showTime) chatTimeLabel(m.createdAt) else null,
             if (m.editedAt != null && !deleted) "Edited" else null,
         )
-        if (footer != null) {
-            // Sent, then Delivered: the line stays as tall and only its words change, so nothing moves.
-            androidx.compose.animation.Crossfade((extra + footer).filter { it.isNotEmpty() }.joinToString(" · "),
-                Modifier.fillMaxWidth().heightIn(min = STATUS_LINE), androidx.compose.animation.core.tween(150), label = "status") { StatusText(it, mine) }
-        }
-        com.porch.app.ui.components.GrowIn(extra.takeIf { it.isNotEmpty() && footer == null }) { lines ->
+        com.porch.app.ui.components.GrowIn(extra.takeIf { it.isNotEmpty() }) { lines ->
             StatusText(lines.joinToString(" · "), mine)
         }
     }

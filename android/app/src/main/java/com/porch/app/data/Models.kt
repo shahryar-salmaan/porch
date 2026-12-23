@@ -693,6 +693,30 @@ data class CoinRow(
 )
 
 /** Admin dashboard, owner only (096): who sends the most messages. Numbers, never to whom. */
+/** Someone who has Porch open ([here]) or had it open in the last hour. [today]: seconds in Porch today. */
+@Serializable
+data class ActivePerson(
+    val id: String,
+    val username: String = "",
+    @SerialName("display_name") val displayName: String = "",
+    @SerialName("avatar_url") val avatarUrl: String? = null,
+    val verified: String? = null,
+    val here: Boolean = false,
+    @SerialName("seen_at") val seenAt: String? = null,
+    val today: Int = 0,
+    /** Other people see them as offline. */
+    val hidden: Boolean = false,
+    /** Only in the most active list: seconds in the chosen time, and on how many days. */
+    val seconds: Int = 0,
+    val days: Int = 0,
+)
+
+@Serializable
+data class AppTimeDay(val day: String = "", val minutes: Int = 0)
+
+@Serializable
+data class MostActive(val days: List<AppTimeDay> = emptyList(), val people: List<ActivePerson> = emptyList())
+
 @Serializable
 data class TopChatter(
     val id: String,

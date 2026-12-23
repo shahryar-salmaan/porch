@@ -34,6 +34,15 @@ class OwnerShots {
         shot("note-mine", dark) { MyNoteBody(Fake.me, null, "", {}, "friends", {}, false, {}, {}) }
     }
 
+    @Test fun activeNow() = shot("active-now", true) {
+        fun p(n: String, here: Boolean, s: Int, d: Int = 1) = com.porch.app.data.ActivePerson(n, n.lowercase(), n, here = here, seenAt = java.time.Instant.now().minusSeconds(700).toString(), today = s, seconds = s, days = d)
+        val some = listOf(p("Nadia", true, 7500, 6), p("Rafi", true, 2400, 5), p("Tisha", true, 30).copy(hidden = true), p("Junayed", false, 900, 3), p("Mim", false, 660, 2), p("Sami", false, 300))
+        Column(Modifier.padding(16.dp), verticalArrangement = androidx.compose.foundation.layout.Arrangement.spacedBy(10.dp)) {
+            com.porch.app.ui.settings.ActiveNow(kotlinx.serialization.json.Json.parseToJsonElement("""{"now":4,"hour":9,"day":48}""") as kotlinx.serialization.json.JsonObject, some)
+            com.porch.app.ui.settings.MostActiveBody(7, {}, com.porch.app.data.MostActive((1..14).map { com.porch.app.data.AppTimeDay("2026-12-$it", it * 17 % 90 + 20) }, some), null, {})
+        }
+    }
+
     @Test fun viewedApp() = shot("view-app", true) {
         com.porch.app.ui.profile.ViewedAppFrame("wallet", "2025-12-23T09:00:00+00:00", null, {}, {}) { com.porch.app.ui.apps.WalletScreen {} }
     }

@@ -108,15 +108,19 @@ fun rememberTyping(chatId: String, meId: String): TypingState {
     return state
 }
 
+/** Who shows as typing. Someone whose message just came isn't, from the same moment: the dots and the message never show together. */
+internal fun stillTyping(who: Map<String, Long>, lastFrom: String?, cameAt: Long): List<String> =
+    who.filter { (id, heard) -> id != lastFrom || heard > cameAt }.keys.toList()
+
 /** How high dot [i] is (0 low, 1 high) at [beat] of the loop: one wave through the three dots, then a short rest. */
 internal fun dotLift(beat: Float, i: Int): Float {
     val at = (beat - i * 0.13f) / 0.5f
     return if (at <= 0f || at >= 1f) 0f else (1f - kotlin.math.cos(at * 2f * Math.PI.toFloat())) / 2f
 }
 
-/** A grey bubble with three dots that bounce one after another. [seen]: who has read the last message, beside it instead of on a line of its own. */
+/** A grey bubble with three dots that bounce one after another. */
 @Composable
-fun TypingBubble(avatarUrl: String?, name: String, modifier: Modifier = Modifier, seen: (@Composable () -> Unit)? = null) {
+fun TypingBubble(avatarUrl: String?, name: String, modifier: Modifier = Modifier) {
     val beat by rememberInfiniteTransition(label = "typing").animateFloat(0f, 1f,
         infiniteRepeatable(tween(1200, easing = androidx.compose.animation.core.LinearEasing), RepeatMode.Restart), label = "dots")
     Row(modifier.fillMaxWidth().padding(top = 6.dp).semantics { contentDescription = "$name is typing" }, verticalAlignment = Alignment.Bottom) {
@@ -133,6 +137,5 @@ fun TypingBubble(avatarUrl: String?, name: String, modifier: Modifier = Modifier
                 )
             }
         }
-        if (seen != null) { Spacer(Modifier.weight(1f)); seen() }
     }
 }

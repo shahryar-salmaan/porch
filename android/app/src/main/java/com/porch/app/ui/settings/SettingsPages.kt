@@ -324,7 +324,7 @@ internal fun PrivacySection() {
             Pick("auto", "Automatic", "Online while you use Porch"),
             Pick("away", "Idle", "You look away from your phone"),
             Pick("dnd", "Do not disturb", "Shows friends you're busy"),
-            Pick("invisible", "Invisible", "You look offline to everyone"),
+            Pick("invisible", "Invisible", "You look offline to other people"),
         ), status) { save("status", it) }
         // Online status is only ever shown to friends.
         PickRow("Who sees you online", PorchIcons.Eye, listOf(Pick("friends", "Friends"), Pick("nobody", "Nobody")),

@@ -23,6 +23,7 @@ import com.porch.app.data.Message
 import com.porch.app.ui.chats.MessageBubble
 import com.porch.app.ui.chats.TypingBubble
 import com.porch.app.ui.chats.dotLift
+import com.porch.app.ui.chats.riseIn
 import com.porch.app.ui.components.GrowIn
 import com.porch.app.ui.components.LastSeen
 import com.porch.app.ui.profile.AboutForm
@@ -95,7 +96,6 @@ class ReplyMotionTest {
 
     /** Someone reads your next message: their little picture starts where it was and glides there; the chat keeps its height. */
     @Test fun seenPictureGlides() {
-        val nadia = com.porch.app.data.ChatMember(profileId = "x", profile = com.porch.app.data.MiniProfile("x", "nadia", "Nadia"))
         val places = com.porch.app.ui.chats.SeenPlaces()
         var at by mutableStateOf(1)
         rule.mainClock.autoAdvance = false
@@ -104,7 +104,7 @@ class ReplyMotionTest {
             Column(Modifier.width(300.dp)) {
                 for (i in 1..2) androidx.compose.runtime.key(i) {
                     androidx.compose.foundation.layout.Spacer(Modifier.height(40.dp))
-                    if (at == i) com.porch.app.ui.chats.SeenBy(listOf(nadia), places, move = true) { "Nadia" }
+                    androidx.compose.foundation.layout.Box(Modifier.height(16.dp)) { if (at == i) com.porch.app.ui.chats.SeenBy(listOf(nadia), places, move = true) { "Nadia" } }
                 }
             }
         }
@@ -112,21 +112,68 @@ class ReplyMotionTest {
         val tops = mutableListOf<Float>(); tops.look()
         rule.runOnUiThread { at = 2; androidx.compose.runtime.snapshots.Snapshot.sendApplyNotifications() }
         repeat(20) { rule.mainClock.advanceTimeByFrame(); tops.look() }
-        assertEquals(tops.first() + 40f, tops.last(), 0.5f)
-        assertTrue("glides: $tops", tops.zipWithNext().all { (a, b) -> b - a < 9f && b >= a - 0.1f })
+        assertEquals(tops.first() + 56f, tops.last(), 0.5f)
+        assertTrue("glides: $tops", tops.zipWithNext().all { (a, b) -> b - a < 14f && b >= a - 0.1f })
     }
 
-    /** "Sent" fits in the room kept for it while the message was on its way. */
-    @Test fun sentDoesNotPushTheChatUp() {
-        var status by mutableStateOf("")
+    private val nadia = com.porch.app.data.ChatMember(profileId = "x", profile = com.porch.app.data.MiniProfile("x", "nadia", "Nadia"))
+
+    /** Sent, Delivered, seen: the line at the bottom is as tall every time, so the chat above it stays still. */
+    @Test fun statusNeverMovesTheChat() {
+        var status by mutableStateOf<String?>("")
+        var read by mutableStateOf(false)
+        val places = com.porch.app.ui.chats.SeenPlaces()
         rule.setContent { Column(Modifier.width(300.dp).testTag("m")) {
-            MessageBubble(Message(id = 1, chatId = "c", senderId = "me", body = "Hi", createdAt = "2026-12-23T04:00:00Z"), true, true, true, null, null, false,
-                null, null, emptyList(), footer = status, onLongPress = {}, onReply = {}, onOpenReactions = {}, onOpenSender = {}, onOpenProfile = {})
+            com.porch.app.ui.chats.ChatFoot(status, if (read) listOf(nadia) else emptyList(), places, true, { "Nadia" })
         } }
-        val before = rule.onNodeWithTag("m").getUnclippedBoundsInRoot().height
-        rule.runOnIdle { status = "Sent" }
-        rule.onNodeWithText("Sent").assertIsDisplayed()
-        assertEquals(before.value, rule.onNodeWithTag("m").getUnclippedBoundsInRoot().height.value, 0.5f)
+        fun tall() = rule.onNodeWithTag("m").getUnclippedBoundsInRoot().height.value
+        val before = tall()
+        for (s in listOf("Sent", "Delivered")) { rule.runOnIdle { status = s }; rule.onNodeWithText(s).assertIsDisplayed(); assertEquals(before, tall(), 0.1f) }
+        rule.runOnIdle { status = null; read = true }
+        rule.onNodeWithText("N", useUnmergedTree = true).assertIsDisplayed()
+        assertEquals(before, tall(), 0.1f)
+    }
+
+    /** You send a message: it comes up from below while the others make room. They never cross, and nothing goes down first. */
+    @Test fun newMessageAndOlderOnesMoveTogether() {
+        var list by mutableStateOf((1..30).toList())
+        val state = androidx.compose.foundation.lazy.LazyListState()
+        val places = com.porch.app.ui.chats.SeenPlaces()
+        rule.mainClock.autoAdvance = false
+        rule.setContent {
+            com.porch.app.ui.chats.BeforeDrawing(list.last()) { state.requestScrollToItem(0) }
+            androidx.compose.foundation.lazy.LazyColumn(Modifier.width(300.dp).height(400.dp), state, reverseLayout = true) {
+                item(key = "foot") { com.porch.app.ui.chats.ChatFoot("", if (list.size == 30) listOf(nadia) else emptyList(), places, true, { "Nadia" }) }
+                items(list.size, key = { list[list.lastIndex - it] }) { i ->
+                    val n = list[list.lastIndex - i]
+                    androidx.compose.foundation.layout.Box(Modifier.animateItem(placementSpec = androidx.compose.animation.core.tween(com.porch.app.ui.chats.CHAT_MOVE_MS), fadeOutSpec = null)
+                        .riseIn(n == 31)) {
+                        Text("row $n", Modifier.fillMaxWidth().height(40.dp))
+                        if (n == 30 && list.size == 31) com.porch.app.ui.chats.SeenBy(listOf(nadia), places, true, Modifier.align(androidx.compose.ui.Alignment.BottomEnd), beside = true) { "Nadia" }
+                    }
+                }
+            }
+        }
+        rule.mainClock.advanceTimeBy(500)
+        fun top(t: String) = rule.onNodeWithText(t).getUnclippedBoundsInRoot().top.value
+        fun seen() = rule.onNodeWithText("N", useUnmergedTree = true).getUnclippedBoundsInRoot().top.value
+        val old = mutableListOf(top("row 30")); val pic = mutableListOf(seen())
+        rule.runOnUiThread { list = list + 31; androidx.compose.runtime.snapshots.Snapshot.sendApplyNotifications() }
+        repeat(20) {
+            rule.mainClock.advanceTimeByFrame()
+            old += top("row 30"); pic += seen()
+            assertTrue("crossed at frame $it: ${top("row 31") - old.last()}", top("row 31") - old.last() >= 38f)
+        }
+        assertEquals(old.first() - 40f, old.last(), 0.5f)
+        assertTrue("goes up only: $old", old.zipWithNext().all { (a, b) -> b <= a + 0.1f })
+        assertTrue("the seen picture never jumps: $pic", pic.zipWithNext().all { (a, b) -> kotlin.math.abs(b - a) < 14f })
+    }
+
+    /** Their message is here: the dots are gone in that same moment, not one frame later. */
+    @Test fun dotsGoWithTheMessage() {
+        val who = mapOf("a" to 100L, "b" to 100L)
+        assertEquals(listOf("a", "b"), com.porch.app.ui.chats.stillTyping(who, "a", 50))
+        assertEquals(listOf("b"), com.porch.app.ui.chats.stillTyping(who, "a", 150))
     }
 
     /** All three dots rest low, rise one after another, and end where they began (no jump when it starts over). */
@@ -154,7 +201,18 @@ class ReplyMotionTest {
                 quote, "Junayed", emptyList(), onLongPress = {}, onReply = {}, onOpenReactions = {}, onOpenSender = {}, onOpenProfile = {}, onOpenQuote = {})
             b(1, "Good morning", true, true, Message(id = 9, chatId = "c", senderId = "x", body = "Gd morning", createdAt = "2026-12-23T03:59:00Z"))
             b(2, "Are you coming to the lake?", false, true)
-            TypingBubble(null, "Nadia", seen = { com.porch.app.ui.components.Avatar(null, "Nadia", 16.dp) })
+            com.porch.app.ui.chats.ChatFoot(null, listOf(nadia), com.porch.app.ui.chats.SeenPlaces(), false, { "Nadia" }) { TypingBubble(null, "Nadia") }
+        }
+    }
+
+    @Test fun chatSeenBeside() = shot("chat-seen", true) {
+        Column(Modifier.width(411.dp).padding(horizontal = 12.dp, vertical = 8.dp)) {
+            for ((i, w) in listOf("Hae", "Rest", "Nite parini").withIndex()) androidx.compose.foundation.layout.Box(Modifier.padding(top = 2.dp)) {
+                Column(Modifier.padding(end = com.porch.app.ui.chats.SEEN_MARGIN)) { MessageBubble(Message(id = i + 1L, chatId = "c", senderId = "me", body = w, createdAt = "2026-12-23T04:00:00Z"), true, i == 0, i == 2,
+                    null, null, false, null, null, emptyList(), onLongPress = {}, onReply = {}, onOpenReactions = {}, onOpenSender = {}, onOpenProfile = {}) }
+                if (i == 1) com.porch.app.ui.chats.SeenBy(listOf(nadia), com.porch.app.ui.chats.SeenPlaces(), false, Modifier.align(androidx.compose.ui.Alignment.BottomEnd), beside = true) { "Nadia" }
+            }
+            com.porch.app.ui.chats.ChatFoot("Sent", emptyList(), com.porch.app.ui.chats.SeenPlaces(), false, { "Nadia" }) { TypingBubble(null, "Nadia") }
         }
     }
 
