@@ -44,7 +44,7 @@ class ProfileShots {
 
     @Test fun own() { listOf(false, true).forEach { dark -> shot("profile-own", dark) {
         ProfileHeader(Fake.me.copy(verified = null, bio = "", isPrivate = true, createdAt = "2026-12-17T10:00:00Z"), FollowCounts(10, 11), null, onOpenProfile = {}, mine = true,
-            corner = { OwnProfileButtons({}, {}) }, actions = {
+            corner = { OwnProfileButtons({}, {}) {} }, actions = {
                 Row(Modifier.fillMaxWidth().padding(bottom = 12.dp), horizontalArrangement = Arrangement.spacedBy(8.dp)) {
                     ProfileButton("Groups", {}, Modifier.weight(1f), icon = PorchIcons.People)
                     ProfileButton("Get verified", {}, Modifier.weight(1f), icon = PorchIcons.Verified)
@@ -61,7 +61,7 @@ class ProfileShots {
         }
     } } }
 
-    @Test fun screen() { fakeApp(); shot("profile-edit-screen", true) { com.porch.app.ui.profile.EditProfileScreen({}) } }
+    @Test fun screen() { fakeApp(); shot("profile-edit-screen", true) { com.porch.app.ui.profile.EditProfileScreen({}, {}) } }
 
     /** Edit profile opens with what the profile page already loaded: complete at once, nothing pushed down. */
     @Test fun aboutOpensWithWhatWasSeen() {

@@ -1216,10 +1216,10 @@ a.composer-name { display: inline-block; color: inherit; }
 .ep-chip { display: inline-flex; align-items: center; gap: 6px; background: rgba(0,0,0,.55); color: #fff; border: 0; border-radius: 999px; padding: 7px 12px; font: inherit; font-size: 13px; font-weight: 600; cursor: pointer; backdrop-filter: blur(6px); }
 .ep-chip:hover { background: rgba(0,0,0,.7); }
 .ep-photo-row { display: flex; align-items: flex-end; gap: 16px; padding: 0 18px; margin-top: -48px; position: relative; }
-.ep-photo { position: relative; flex: none; width: 104px; height: 104px; border-radius: 50%; border: 4px solid var(--card); background: var(--card); cursor: pointer; overflow: hidden; display: grid; place-items: center; }
+.ep-photo { position: relative; flex: none; width: 104px; height: 104px; border-radius: 50%; border: 4px solid var(--card); background: var(--card); cursor: pointer; display: grid; place-items: center; }
 .ep-photo img { width: 100%; height: 100%; object-fit: cover; }
 .ep-photo .avatar { width: 96px !important; height: 96px !important; }
-.ep-photo-cam { position: absolute; inset: 0; display: grid; place-items: center; background: rgba(0,0,0,.35); color: #fff; opacity: 0; transition: opacity .15s; }
+.ep-photo-cam { z-index: 2; border-radius: 50%; position: absolute; inset: 0; display: grid; place-items: center; background: rgba(0,0,0,.35); color: #fff; opacity: 0; transition: opacity .15s; }
 .ep-photo:hover .ep-photo-cam, .ep-photo:focus-within .ep-photo-cam { opacity: 1; }
 @media (hover: none) { .ep-photo-cam { opacity: 1; background: none; align-items: end; justify-items: end; } .ep-photo-cam .icon { background: var(--ink); color: var(--bg); border-radius: 999px; padding: 6px; box-sizing: content-box; margin: 0 4px 4px 0; } }
 .ep-photo-text { display: flex; flex-direction: column; gap: 4px; padding-bottom: 4px; min-width: 0; }
@@ -2056,6 +2056,12 @@ input.ma-check { width: 20px; height: 20px; flex: none; margin: 0; }
 .frame-art .m-back { animation: shop-spin 11s linear infinite reverse; transform-origin: 50px 50px; }
 .frame-art .m-glow { animation: shop-glow 4.4s ease-in-out infinite; }
 .frame-art .m-twinkle { animation: shop-twinkle 2.4s ease-in-out infinite; transform-box: fill-box; transform-origin: center; }
+.frame-art .m-sway { animation: shop-sway 3.5s linear infinite; }
+.frame-art .m-bob { animation: shop-bob 3.1s linear infinite; }
+.frame-art .m-flap { animation: shop-flap 1.17s ease-in-out infinite; }
+@keyframes shop-sway { 0%, 50%, 100% { transform: none; animation-timing-function: ease-out; } 25% { transform: rotate(5deg); animation-timing-function: ease-in; } 75% { transform: rotate(-5deg); animation-timing-function: ease-in; } }
+@keyframes shop-bob { 0%, 50%, 100% { transform: none; animation-timing-function: ease-out; } 25% { transform: translateY(-1.6px); animation-timing-function: ease-in; } 75% { transform: translateY(1.6px); animation-timing-function: ease-in; } }
+@keyframes shop-flap { 0%, 100% { transform: none; } 50% { transform: rotate(var(--lean)) scaleX(0.5) rotate(calc(-1 * var(--lean))); } }
 @keyframes shop-spin { to { transform: rotate(360deg); } }
 @keyframes shop-glow { 50% { opacity: 0.45; } }
 @keyframes shop-twinkle { 0%, 100% { opacity: 1; transform: scale(1); } 50% { opacity: 0.25; transform: scale(0.5); } }
@@ -2117,6 +2123,13 @@ input.ma-check { width: 20px; height: 20px; flex: none; margin: 0; }
 .shop-about { text-align: center; margin: 8px 0; }
 .shop-owner { margin-top: 16px; padding-top: 12px; border-top: 1px solid var(--line); }
 .shop-owner .input { min-width: 0; }
+.my-style h4 { margin: 14px 0 8px; font-size: 15px; }
+.my-style .shop-grid { grid-template-columns: repeat(4, 1fr); gap: 8px; }
+.my-style .shop-item { padding: 10px 4px; border: 2px solid transparent; background: var(--soft); }
+.my-style .shop-item.on { border-color: var(--ink); }
+.my-style .shop-item-name { max-width: 100%; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; font-size: 12.5px; }
+.no-style { display: grid; place-items: center; width: 40px; height: 40px; margin: 6px; border: 1.5px solid var(--line); border-radius: 50%; color: var(--muted); }
+.ep-style { display: flex; align-items: center; gap: 12px; width: 100%; padding: 12px 14px; border: 0; border-radius: 14px; background: var(--soft); color: var(--ink); font: inherit; text-align: left; cursor: pointer; }
 .swatch-price { font-size: 12px; font-weight: 700; }
 /* For You: where the new posts end (update 110) */
 .caught-up { display: grid; justify-items: center; gap: 4px; padding: 26px 20px; text-align: center; border-bottom: 1px solid var(--line); }

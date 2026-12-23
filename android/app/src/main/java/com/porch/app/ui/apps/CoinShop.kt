@@ -52,13 +52,13 @@ import kotlinx.coroutines.launch
 
 internal class ShopKind(val id: String, val label: String, val icon: androidx.compose.ui.graphics.vector.ImageVector, val about: String)
 internal val shopKinds = listOf(
-    ShopKind("frame", "Frames", PorchIcons.PersonCircle, "Around your picture, everywhere in Porch. Some of them move."),
+    ShopKind("frame", "Frames", PorchIcons.PersonCircle, "Hats, ears, animals and flowers around your picture, everywhere in Porch. Most of them move."),
     ShopKind("font", "Fonts", PorchIcons.Text, "Fonts for your name, in English letters. Other letters keep the usual font."),
     ShopKind("name", "Colours", PorchIcons.Palette, "Colours for your name, on your profile, posts and comments. The last three shimmer on your profile."),
     ShopKind("profile", "Themes", PorchIcons.Person, "Two colours for the top of your profile. Everyone who visits sees them."),
     ShopKind("effect", "Effects", PorchIcons.Sparkles, "Something moving over the top of your profile: across the cover and down behind your picture and name."),
     ShopKind("theme", "Chats", PorchIcons.Message, "Themes for your chats. Everyone in the chat sees the theme you pick."),
-    ShopKind("mine", "Yours", PorchIcons.Bag, "Everything you have. Tap one to use it or take it off."),
+    ShopKind("mine", "Yours", PorchIcons.Bag, "Everything you have. You can also change what you wear from your profile."),
 )
 
 /** The shop as the database says it is, and your look everywhere in the app with it. */
@@ -172,7 +172,7 @@ internal fun ShopBody(shop: Shop?, error: String?, me: Wearer, kind: String, onK
     }
 }
 
-private fun Shop.look(): Map<String, ShopItem> = wears.mapNotNull { (k, id) -> items.firstOrNull { it.id == id }?.let { k to it } }.toMap()
+internal fun Shop.look(): Map<String, ShopItem> = wears.mapNotNull { (k, id) -> items.firstOrNull { it.id == id }?.let { k to it } }.toMap()
 
 /** The top of a profile as others see it, with everything in [look]. */
 @Composable
@@ -185,7 +185,7 @@ internal fun ShopPreview(who: Wearer, look: Map<String, ShopItem>, modifier: Mod
                 if (who.cover != null) coil3.compose.AsyncImage(who.cover, null, contentScale = androidx.compose.ui.layout.ContentScale.Crop, modifier = Modifier.fillMaxSize())
                 look["effect"]?.let { CoverEffect(it, fall = 220.dp) }
             }
-            Box(Modifier.align(Alignment.BottomStart).padding(start = Space.lg).clip(androidx.compose.foundation.shape.CircleShape).background(base).padding(4.dp)) { Avatar(who.avatar, who.name, 76.dp, frame = look["frame"]) }
+            Box(Modifier.align(Alignment.BottomStart).padding(start = Space.lg).background(base, androidx.compose.foundation.shape.CircleShape).padding(4.dp)) { Avatar(who.avatar, who.name, 76.dp, frame = look["frame"]) }
         }
         Column(Modifier.padding(horizontal = Space.lg).padding(top = Space.xs, bottom = Space.md)) {
             BigName(who.name, MaterialTheme.typography.headlineSmall.copy(fontWeight = FontWeight.ExtraBold), look)

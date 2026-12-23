@@ -26,6 +26,7 @@ import androidx.compose.ui.graphics.drawscope.DrawScope
 import androidx.compose.ui.graphics.drawscope.Stroke
 import androidx.compose.ui.graphics.drawscope.rotate
 import androidx.compose.ui.graphics.drawscope.scale
+import androidx.compose.ui.graphics.drawscope.translate
 import androidx.compose.ui.graphics.vector.PathParser
 import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.text.PlatformTextStyle
@@ -180,17 +181,20 @@ fun profileWash(item: ShopItem?): Modifier {
 @Composable
 fun frameModifier(item: ShopItem, size: Dp): Modifier {
     val art = remember(item) { frameArt(item) }
-    val at = turning(FRAME_MS, size >= 40.dp && art.any { it.moves != null })
-    return Modifier.drawWithContent { drawContent(); drawFrame(art, at.value) }   // read while drawing, so nothing is built again
+    val moving = size >= 40.dp && art.any { it.moves != null } && !still()
+    val at = turning(FRAME_MS, moving)
+    return Modifier.drawWithContent { drawContent(); drawFrame(art, if (moving) at.value else null) }   // read while drawing, so nothing is built again
 }
 
 /** Everything in a frame repeats within this time, a whole number of times each, so there is no jump at the end. */
 private const val FRAME_MS = 28_000
-private val rounds = mapOf("spin" to 2, "back" to 3, "twinkle" to 12, "glow" to 6)
+private val rounds = mapOf("spin" to 2, "back" to 3, "twinkle" to 12, "glow" to 6, "sway" to 8, "bob" to 9, "flap" to 24)
 
 /** One layer, ready to draw on a 100 x 100 square. */
-class FrameLayer(val path: Path, val fill: Brush?, val line: Brush?, val stroke: Stroke, val alpha: Float, val moves: String?, val phase: Float) {
+class FrameLayer(val path: Path, val fill: Brush?, val line: Brush?, val stroke: Stroke, val alpha: Float, val moves: String?, val phase: Float, pivot: List<Float>? = null) {
     val mid = path.getBounds().center
+    val pin = if (pivot != null && pivot.size >= 2) Offset(pivot[0], pivot[1]) else mid
+    val lean = pivot?.getOrNull(2) ?: 0f
 }
 
 private val square = Offset(100f, 100f)
@@ -208,7 +212,7 @@ fun frameArt(item: ShopItem): List<FrameLayer> {
     item.art?.let { list ->
         return list.mapNotNull { l ->
             val path = runCatching { PathParser().parsePathString(l.d).toPath() }.getOrNull() ?: return@mapNotNull null
-            FrameLayer(path, paint(l.f), paint(l.s), Stroke(l.w, cap = if (l.c == 0) StrokeCap.Butt else StrokeCap.Round, join = StrokeJoin.Round), l.o, l.m, l.p)
+            FrameLayer(path, paint(l.f), paint(l.s), Stroke(l.w, cap = if (l.c == 0) StrokeCap.Butt else StrokeCap.Round, join = StrokeJoin.Round), l.o, l.m, l.p, l.q)
         }
     }
     val c = item.shades.ifEmpty { return emptyList() }
@@ -222,16 +226,19 @@ fun frameArt(item: ShopItem): List<FrameLayer> {
     }
 }
 
-/** Draws [art] over the whole box; [at] goes from 0 to 1. The website draws the same (ShopFrame.jsx). */
-fun DrawScope.drawFrame(art: List<FrameLayer>, at: Float = 0f) = scale(size.minDimension / 100f, Offset.Zero) {
+/** Draws [art] over the whole box, and past its edges where a hat or an ear sticks out; [at] goes from 0 to 1, null: nothing moves. The website draws the same (ShopFrame.jsx). */
+fun DrawScope.drawFrame(art: List<FrameLayer>, at: Float? = null) = scale(size.minDimension / 100f, Offset.Zero) {
     for (l in art) {
-        val t = (at * (rounds[l.moves] ?: 0) + l.phase) % 1f
+        val t = ((at ?: 0f) * (rounds[l.moves] ?: 0) + l.phase) % 1f
         val w = wave(t)
         fun DrawScope.put(alpha: Float) {
             l.fill?.let { drawPath(l.path, it, alpha) }
             l.line?.let { drawPath(l.path, it, alpha, l.stroke) }
         }
-        when (l.moves) {
+        when (if (at == null) null else l.moves) {
+            "sway" -> rotate(5f * sin(t * 2 * PI).toFloat(), l.pin) { put(l.alpha) }
+            "bob" -> translate(0f, -1.6f * sin(t * 2 * PI).toFloat()) { put(l.alpha) }
+            "flap" -> rotate(l.lean, l.pin) { scale(0.5f + 0.5f * w, 1f, l.pin) { rotate(-l.lean, l.pin) { put(l.alpha) } } }
             "spin" -> rotate(t * 360f, Offset(50f, 50f)) { put(l.alpha) }
             "back" -> rotate(-t * 360f, Offset(50f, 50f)) { put(l.alpha) }
             "twinkle" -> scale(0.5f + 0.5f * w, l.mid) { put(l.alpha * (0.25f + 0.75f * w)) }

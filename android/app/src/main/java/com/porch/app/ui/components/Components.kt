@@ -82,10 +82,14 @@ private val avatarColors = listOf(
     Color(0xFFC8412F), Color(0xFFB08A1E), Color(0xFF1E9AA8), Color(0xFF9C4A8B),
 )
 
-/** Profile picture, or coloured initials when there is none. */
 /** The colour someone's initials circle uses (also tints their profile when there's no cover). */
 fun avatarColor(name: String): Color = avatarColors[(name.hashCode() and 0x7fffffff) % avatarColors.size]
 
+/** A tap on a picture. The round shine isn't made by cutting the picture round: a hat or ears from the shop stick out. */
+fun Modifier.pictureTap(size: Dp, label: String? = null, onClick: () -> Unit): Modifier =
+    clickable(interactionSource = null, indication = androidx.compose.material3.ripple(bounded = false, radius = size / 2), onClickLabel = label, onClick = onClick)
+
+/** Profile picture, or coloured initials when there is none. */
 @Composable
 fun Avatar(url: String?, name: String, size: Dp = 44.dp, modifier: Modifier = Modifier, id: String? = null, frame: com.porch.app.data.ShopItem? = null) {
     // [id]: whose picture it is, to show the frame they wear from the coin shop. [frame]: this one instead (trying it on).

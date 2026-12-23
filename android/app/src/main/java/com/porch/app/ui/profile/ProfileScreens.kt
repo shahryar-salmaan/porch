@@ -333,6 +333,7 @@ fun ProfileScreen(
     onOpenPost: (Long) -> Unit,
     onOpenChat: (String) -> Unit,
     onEditProfile: () -> Unit,
+    onOpenShop: () -> Unit,
     onOpenSettings: (String) -> Unit,
 ) {
     val me = AppState.me ?: return
@@ -479,7 +480,7 @@ fun ProfileScreen(
                             ProfileHeader(if (canSee) p else p.copy(coverUrl = null), counts, activity, onOpenProfile = onOpenProfile,
                                 mine = isMe && p.id == me.id, owned = isMe, canSee = canSee, isFriend = friend == "friends",
                                 onCountsChanged = { scope.launch { runCatching { Repo.followCounts(p.id) }.onSuccess { counts = it } } },
-                                corner = if (p.id == me.id) ({ OwnProfileButtons(onEditProfile) { shareProfile(context, p) } }) else null,
+                                corner = if (p.id == me.id) ({ OwnProfileButtons(onEditProfile, rememberStyle(onOpenShop)) { shareProfile(context, p) } }) else null,
                                 actions = {
                                 if (!isMe && mutuals.isNotEmpty()) MutualLine(mutuals, onOpenProfile)
                                 if (p.id != me.id) Row(Modifier.fillMaxWidth().padding(bottom = Space.md), horizontalArrangement = Arrangement.spacedBy(Space.sm)) {
@@ -624,10 +625,25 @@ internal fun ProfileLoadingHeader(known: com.porch.app.data.MiniProfile? = null)
     }
 }
 
-/** "Edit profile" and a share button, beside your own picture. */
+/** Opens "Your style" when the button is tapped; null in the owner's read-only view, where nothing can change. */
 @Composable
-internal fun OwnProfileButtons(onEdit: () -> Unit, onShare: () -> Unit) {
+private fun rememberStyle(onShop: () -> Unit): (() -> Unit)? {
+    val viewing by com.porch.app.data.ViewAs.now.collectAsState()
+    var open by remember { mutableStateOf(false) }
+    if (viewing != null) return null
+    if (open) com.porch.app.ui.apps.MyStyleSheet(onShop) { open = false }
+    return { open = true }
+}
+
+/** "Edit profile", your style and a share button, beside your own picture. */
+@Composable
+internal fun OwnProfileButtons(onEdit: () -> Unit, onStyle: (() -> Unit)? = null, onShare: () -> Unit) {
     ProfileButton("Edit profile", onEdit, icon = PorchIcons.Edit)
+    // what you wear from the shop: on and off from here, without going there
+    if (onStyle != null) Box(Modifier.size(38.dp).clip(RoundedCornerShape(10.dp)).background(MaterialTheme.colorScheme.surfaceContainerHigh)
+        .clickable(role = androidx.compose.ui.semantics.Role.Button, onClickLabel = "Your style", onClick = onStyle), contentAlignment = Alignment.Center) {
+        Icon(PorchIcons.Palette, "Your style", Modifier.size(18.dp))
+    }
     Box(Modifier.size(38.dp).clip(RoundedCornerShape(10.dp)).background(MaterialTheme.colorScheme.surfaceContainerHigh)
         .clickable(role = androidx.compose.ui.semantics.Role.Button, onClickLabel = "Share profile", onClick = onShare), contentAlignment = Alignment.Center) {
         Icon(PorchIcons.Share, "Share profile", Modifier.size(18.dp))
@@ -640,6 +656,7 @@ fun MeScreen(
     onOpenProfile: (String) -> Unit,
     onOpenPost: (Long) -> Unit,
     onEditProfile: () -> Unit,
+    onOpenShop: () -> Unit,
     onOpenSettings: (String?) -> Unit,
     onOpenGroups: () -> Unit,
     onOpenNotifications: () -> Unit,
@@ -677,7 +694,7 @@ fun MeScreen(
             PostList(model, onOpenProfile, onOpenPost, "No posts yet", "Share your first post from the Home tab.", state = list, header = {
                 ProfileHeader(p, counts, null, onOpenProfile = onOpenProfile, mine = true,
                     onCountsChanged = { scope.launch { refreshCounts() } },
-                    corner = { val context = LocalContext.current; OwnProfileButtons(onEditProfile) { shareProfile(context, p) } },
+                    corner = { val context = LocalContext.current; OwnProfileButtons(onEditProfile, rememberStyle(onOpenShop)) { shareProfile(context, p) } },
                     actions = {
                     Row(Modifier.fillMaxWidth().padding(bottom = Space.md), horizontalArrangement = Arrangement.spacedBy(Space.sm)) {
                         ProfileButton("Groups", onOpenGroups, Modifier.weight(1f), icon = PorchIcons.People)
@@ -721,7 +738,7 @@ internal fun ProfileChoices(profiles: List<Profile>, current: String, onPick: (S
 
 /** Change name, @username, bio, picture and cover photo. */
 @Composable
-fun EditProfileScreen(onBack: () -> Unit) {
+fun EditProfileScreen(onBack: () -> Unit, onOpenShop: () -> Unit) {
     val me = AppState.me ?: return
     val p = me.active
     val context = LocalContext.current
@@ -804,6 +821,10 @@ fun EditProfileScreen(onBack: () -> Unit) {
     val canSave = !busy && changed && name.isNotBlank() && usernameNote == null
     // "name", "username", "bio", "picture" or "cover": its sheet is open
     var part by remember { mutableStateOf<String?>(null) }
+    var styling by remember { mutableStateOf(false) }
+    val viewing by com.porch.app.data.ViewAs.now.collectAsState()
+    // not to the shop with unsaved changes: they would be lost
+    if (styling) com.porch.app.ui.apps.MyStyleSheet(onOpenShop.takeIf { !changed }) { styling = false }
     val hasAvatar = avatar != null || (p.avatarUrl != null && !removeAvatar)
     val hasCover = cover != null || (p.coverUrl != null && !removeCover)
     // Nothing there yet: straight to your photos. Otherwise choose between a new one and none.
@@ -852,9 +873,10 @@ fun EditProfileScreen(onBack: () -> Unit) {
                 }
                 Box(Modifier.align(Alignment.BottomStart).offset(x = Space.lg + Space.md)
                     .clickable(interactionSource = null, indication = null, onClickLabel = "Change profile picture") { openPart("picture") }) {
-                    if (avatar != null) AsyncImage(avatar, "Profile picture", contentScale = ContentScale.Crop,
-                        modifier = Modifier.size(96.dp).clip(CircleShape).border(4.dp, MaterialTheme.colorScheme.background, CircleShape))
-                    else Avatar(if (removeAvatar) null else p.avatarUrl, name, 96.dp, Modifier.border(4.dp, MaterialTheme.colorScheme.background, CircleShape))
+                    // with the frame they wear, as others see it
+                    Box(Modifier.background(MaterialTheme.colorScheme.background, CircleShape).padding(4.dp)) {
+                        Avatar(avatar?.toString() ?: if (removeAvatar) null else p.avatarUrl, name, 88.dp, id = p.id)
+                    }
                     Box(
                         Modifier.align(Alignment.BottomEnd).size(30.dp).background(MaterialTheme.colorScheme.onSurface, CircleShape)
                             .border(3.dp, MaterialTheme.colorScheme.background, CircleShape),
@@ -869,6 +891,7 @@ fun EditProfileScreen(onBack: () -> Unit) {
                 ItemRow("Name", name.ifBlank { "Add your name" }, PorchIcons.IdCard, danger = name.isBlank(), onClick = { part = "name" })
                 ItemRow("Username", usernameNote ?: "@$username", PorchIcons.At, danger = usernameNote != null, onClick = { part = "username" })
                 ItemRow("Bio", bio.trim().ifEmpty { "A few words about you" }, PorchIcons.NotePen, onClick = { part = "bio" })
+                if (viewing == null) ItemRow("Your style", com.porch.app.ui.components.wornBy(p.id).values.joinToString { it.name }.ifEmpty { "Frame, font, colours and effects" }, PorchIcons.Palette, onClick = { styling = true })
             }
             com.porch.app.ui.components.GrowIn(error) {
                 Text(it, Modifier.padding(horizontal = Space.xl, vertical = Space.sm), color = MaterialTheme.colorScheme.error)

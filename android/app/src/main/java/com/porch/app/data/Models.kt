@@ -1022,6 +1022,8 @@ data class PostEdit(
 data class ArtLayer(
     val d: String, val f: kotlinx.serialization.json.JsonElement? = null, val s: kotlinx.serialization.json.JsonElement? = null,
     val w: Float = 0f, val o: Float = 1f, val c: Int = 1, val m: String? = null, val p: Float = 0f,
+    /** The point a swaying part hangs from or stands on (and for wings, the way the body leans). */
+    val q: List<Float>? = null,
 )
 
 /** Something in the coin shop (109). [shades]: its colours; a name colour has its first half for light screens and the rest for dark ones. */

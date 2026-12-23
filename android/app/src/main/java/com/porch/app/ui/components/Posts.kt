@@ -538,7 +538,7 @@ fun PostCard(
                 }
             }
             Row(verticalAlignment = Alignment.CenterVertically) {
-                Avatar(post.authorAvatar, post.authorName, 42.dp, Modifier.clip(CircleShape).clickable { onOpenProfile(post.authorUsername) }, id = post.authorId)
+                Avatar(post.authorAvatar, post.authorName, 42.dp, Modifier.pictureTap(42.dp) { onOpenProfile(post.authorUsername) }, id = post.authorId)
                 Spacer(Modifier.width(Space.md))
                 Column(Modifier.weight(1f)) {
                     // Name, then "› Group" for group posts, then a blue "· Follow" on For You.

@@ -72,10 +72,10 @@ export default function CoinShop() {
 }
 
 const worn = (item, shop) => shop.wears[item.kind] === item.id;
-const wornItems = (shop) => Object.fromEntries(Object.entries(shop.wears).map(([k, id]) => [k, shop.items.find((i) => i.id === id)]).filter(([, i]) => i));
+export const wornItems = (shop) => Object.fromEntries(Object.entries(shop.wears).map(([k, id]) => [k, shop.items.find((i) => i.id === id)]).filter(([, i]) => i));
 
 /** Your profile's top as others see it, with everything you wear (and what you are trying on). */
-function Preview({ me, look }) {
+export function Preview({ me, look }) {
   return (
     <div className={`shop-preview ${look.profile ? 'themed-profile' : ''}`} style={look.profile && { '--pa': look.profile.colors[0], '--pb': look.profile.colors[1] }}>
       <div className={`profile-cover ${me.cover_url ? '' : 'empty'}`} style={me.cover_url ? undefined : { '--tint': look.profile?.colors[0] || avatarColor(me.display_name) }}>
@@ -98,7 +98,7 @@ function ItemState({ item, shop }) {
 }
 
 /** What one thing looks like, on you. */
-function ItemPicture({ item, me, size }) {
+export function ItemPicture({ item, me, size }) {
   const t = useT();
   if (item.kind === 'frame') return <Avatar profile={{ ...me, id: null }} size={size} frame={item} />;
   if (item.kind === 'name' || item.kind === 'font') return <span className="shop-pic-name" style={{ height: size, fontSize: size * 0.27 }}><span><PersonName profile={me} look={{ [item.kind]: item }} big /></span></span>;
