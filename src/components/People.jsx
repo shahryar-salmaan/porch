@@ -1,3 +1,4 @@
+import { followersAmong } from '../lib/feedExtras.js';
 import { useEffect, useState } from 'react';
 import { supabase } from '../supabase.js';
 import { useApp } from '../lib/live.js';
@@ -24,6 +25,7 @@ const COLS = 'id, username, display_name, avatar_url, created_at, is_bot, verifi
 
 export default function People() {
   const [following, setFollowing] = useState({});
+  const [followers, setFollowers] = useState(() => new Set()); // of the people shown: who follows you
   const [friendBusy, setFriendBusy] = useState(false);
   const { me, rel, refreshRel, version } = useApp();
   const t = useT();
@@ -41,6 +43,7 @@ export default function People() {
     if (ids.length) supabase.from('follows').select('followee,status').eq('follower', me.id).in('followee', ids).then(({ data }) => {
       if (active && data) setFollowing(Object.fromEntries(data.map(f => [f.followee, f.status === 'pending' ? 'requested' : 'following'])));
     });
+    followersAmong(me.id, ids).then((s) => { if (active) setFollowers(s); }).catch(() => {});
     return () => { active = false; };
   }, [me.id, found, suggested]);
 
@@ -131,7 +134,7 @@ export default function People() {
       const result = await sendRequest(me.id, p.id);
       if (!result.error) setFollowing(old => ({ ...old, [p.id]: result.data }));
       return result;
-    })}>{t('follow')}</button>;
+    })}>{t(followers.has(p.id) ? 'followBack' : 'follow')}</button>;
   };
 
   const person = (p, actions) => (

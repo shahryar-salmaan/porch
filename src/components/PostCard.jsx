@@ -25,7 +25,7 @@ import { watchPost } from '../lib/views.js';
 
 const EmojiPicker = lazyPage(() => import('./EmojiPicker.jsx'), 'EmojiPicker'); // all the emoji: only when opened
 
-export default function PostCard({ post, pinned, onPin, badges, onChanged, startOpen = false, repostedBy = null, canModerate = false, group = null, canFollow = false, onFollowed, onHide = null, onSnooze = null }) {
+export default function PostCard({ post, pinned, onPin, badges, onChanged, startOpen = false, repostedBy = null, canModerate = false, group = null, canFollow = false, followsMe = false, onFollowed, onHide = null, onSnooze = null }) {
   const { me, can, staff } = useApp();
   const isOwner = staff?.role === 'owner';
   const t = useT();
@@ -282,7 +282,7 @@ export default function PostCard({ post, pinned, onPin, badges, onChanged, start
                 {canFollow && !mine && (
                   <>
                     <span className="follow-dot" aria-hidden="true">·</span>
-                    <button className="follow-link" disabled={following} onClick={follow}>{t('follow')}</button>
+                    <button className="follow-link" disabled={following} onClick={follow}>{t(followsMe ? 'followBack' : 'follow')}</button>
                   </>
                 )}
               </div>

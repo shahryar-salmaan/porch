@@ -443,6 +443,7 @@ fun PostCard(
     group: com.porch.app.data.Community? = null,
     canFollow: Boolean = false,
     onFollowed: () -> Unit = {},
+    followsMe: Boolean = false,
     pinned: Boolean = false,
     onPin: (() -> Unit)? = null,
     canModerate: Boolean = false, // group admins and moderators, in their group
@@ -562,7 +563,7 @@ fun PostCard(
                         }
                         AnimatedVisibility(visible = canFollow && !mine, enter = fadeIn(), exit = fadeOut() + shrinkHorizontally()) {
                             Text(
-                                " · Follow", style = MaterialTheme.typography.titleSmall, color = FollowBlue, maxLines = 1,
+                                if (followsMe) " · Follow back" else " · Follow", style = MaterialTheme.typography.titleSmall, color = FollowBlue, maxLines = 1,
                                 modifier = Modifier.clickable(enabled = !following) {
                                     following = true
                                     haptics.performHapticFeedback(HapticFeedbackType.TextHandleMove)

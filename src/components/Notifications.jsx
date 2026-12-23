@@ -5,6 +5,7 @@ import { useT } from '../lib/i18n.jsx';
 import { acceptRequest, declineRequest, removeFriendship } from '../lib/friends.js';
 import { Avatar, LoadFailed } from './Bits.jsx';
 import { Icon } from './Icons.jsx';
+import { followSuggestions, followersAmong } from '../lib/feedExtras.js';
 import { coinNews } from '../lib/coinNews.js';
 import { reactionEmoji } from '../lib/posts.js';
 
@@ -27,6 +28,7 @@ export default function Notifications() {
   const [failed, setFailed] = useState(null);
   // What was unread when you opened the page (it is marked read straight away).
   const [fresh, setFresh] = useState(() => new Set());
+  const [back, setBack] = useState(() => new Set()); // new followers you can follow back
 
   const load = useCallback(async () => {
     const base = 'id, kind, read, created_at, post_id, chat_id, actor:profiles!notifications_actor_id_fkey(id, username, display_name, avatar_url), post:posts!notifications_post_id_fkey(body, image_url)';
@@ -56,6 +58,8 @@ export default function Notifications() {
     }
     setFresh((old) => new Set([...old, ...rows.filter((n) => !n.read).map((n) => n.id)]));
     setItems(rows);
+    followSuggestions(me.id, rows.filter((n) => n.kind === 'follow').map((n) => n.actor))
+      .then((s) => followersAmong(me.id, [...s])).then(setBack).catch(() => {});
     // Opening this page marks everything as read.
     if (rows.some((n) => !n.read)) {
       await supabase.from('notifications').update({ read: true }).eq('user_id', me.id).is('chat_id', null).eq('read', false);
@@ -86,6 +90,15 @@ export default function Notifications() {
       setFriendBusy(false);
       refreshRel();
     }
+  }
+
+  async function followBack(who) {
+    const without = (old) => new Set([...old].filter((id) => id !== who.id));
+    setBack(without);
+    const { error } = await supabase.from('follows').insert({ follower: me.id, followee: who.id });
+    if (error) { setBack((old) => new Set([...old, who.id])); return showError(error); }
+    toast(t('followedBack', { name: who.display_name }));
+    refreshRel();
   }
 
   // Tag requests: show the post on your profile, or take your name off it.
@@ -225,6 +238,9 @@ export default function Notifications() {
                 )}
                 <button className="btn small" onClick={() => tagAnswer(n, false)}>{t('removeTag')}</button>
               </div>
+            )}
+            {n.kind === 'follow' && people.length === 1 && back.has(n.actor.id) && (
+              <button className="btn small primary" onClick={() => followBack(n.actor)}>{t('followBack')}</button>
             )}
             {n.kind === 'follow_request' && (
               <div className="row">

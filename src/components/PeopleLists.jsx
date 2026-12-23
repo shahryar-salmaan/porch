@@ -1,7 +1,7 @@
 import { useEffect, useState } from 'react';
 import { supabase } from '../supabase.js';
 import { useT } from '../lib/i18n.jsx';
-import { ask, showError } from '../lib/feedback.jsx';
+import { ask, showError, toast } from '../lib/feedback.jsx';
 import { Avatar, NameBadges } from './Bits.jsx';
 import { Icon } from './Icons.jsx';
 
@@ -18,6 +18,25 @@ export function PeopleLists({ profile, start, mine, owned, canSee, isFriend, meI
   const [lists, setLists] = useState({});
   const [failed, setFailed] = useState({});
   const [q, setQ] = useState('');
+  const [followed, setFollowed] = useState(null); // whom you follow or asked to; null until known
+  const [busy, setBusy] = useState(null);
+  useEffect(() => {
+    if (!mine) return undefined;
+    let alive = true;
+    supabase.from('follows').select('followee').eq('follower', meId).order('created_at', { ascending: false }).limit(1000)
+      .then(({ data }) => { if (alive && data) setFollowed(new Set(data.map((f) => f.followee))); });
+    return () => { alive = false; };
+  }, [mine, meId]);
+  const followBack = async (person) => {
+    setBusy(person.id);
+    const { error } = await supabase.from('follows').insert({ follower: meId, followee: person.id });
+    setBusy(null);
+    if (error) return showError(error, /row-level security/.test(error.message) ? t('cantFollow') : null);
+    setFollowed((old) => new Set([...old, person.id]));
+    setLists((l) => ({ ...l, following: undefined }));
+    if (person.is_private) toast(t('followRequested'));
+    onChanged?.();
+  };
   useEffect(() => {
     const esc = (e) => { if (e.key === 'Escape') onClose(); };
     document.addEventListener('keydown', esc);
@@ -60,6 +79,7 @@ export function PeopleLists({ profile, start, mine, owned, canSee, isFriend, meI
       : await supabase.from('follows').delete().match({ follower: meId, followee: person.id });
     if (error) return showError(error);
     setLists((l) => ({ ...l, [tab]: (l[tab] || []).filter((x) => x.id !== person.id) }));
+    if (!removing) setFollowed((old) => old && new Set([...old].filter((id) => id !== person.id)));
     onChanged?.();
   };
 
@@ -98,7 +118,12 @@ export function PeopleLists({ profile, start, mine, owned, canSee, isFriend, meI
                     <span className="muted small block">@{p.username}</span>
                   </span>
                 </a>
-                {mine && tab !== 'friends' && (
+                {mine && tab === 'followers' && !p.is_bot && followed && !followed.has(p.id) ? (
+                  <>
+                    <button className="btn small primary" disabled={busy === p.id} onClick={() => followBack(p)}>{t('followBack')}</button>
+                    <button className="icon-btn small" aria-label={t('remove')} title={t('remove')} onClick={() => act(p)}><Icon name="close" size={16} /></button>
+                  </>
+                ) : mine && tab !== 'friends' && (
                   <button className="btn small" onClick={() => act(p)}>{t(tab === 'followers' ? 'remove' : 'followingBtn')}</button>
                 )}
               </div>

@@ -30,3 +30,10 @@ export async function followSuggestions(meId, authors) {
   (friends.data || []).forEach((f) => skip.add(f.requester === meId ? f.addressee : f.requester));
   return new Set((open.data || []).map((p) => p.id).filter((id) => !skip.has(id)));
 }
+
+// Which of these people follow you (a request still waiting doesn't count): their button says "Follow back".
+export async function followersAmong(meId, ids) {
+  if (!ids.length) return new Set();
+  const { data } = await supabase.from('follows').select('follower').eq('followee', meId).eq('status', 'accepted').in('follower', ids);
+  return new Set((data || []).map((f) => f.follower));
+}

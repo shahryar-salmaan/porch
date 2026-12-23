@@ -344,6 +344,7 @@ fun ProfileScreen(
     var counts by remember(me.id, username) { mutableStateOf(seen?.counts ?: if (ownedProfile?.id == me.id) ProfileMemory.ownCounts(me.id) else null) }
     var friend by remember(me.id, username) { mutableStateOf(seen?.friend) }   // none | requested | incoming | friends | self
     var following by remember(me.id, username) { mutableStateOf(seen?.following ?: false) }
+    var followsMe by remember(me.id, username) { mutableStateOf(seen?.followsMe ?: false) }
     var messageAccess by remember(me.id, username) { mutableStateOf(seen?.profile?.id?.takeIf { seen.canMessage }) }
     var actionsReadyFor by remember(me.id, username) { mutableStateOf(seen?.profile?.id?.takeIf { seen.actionsReady }) }
     // Never opened before, but their name and picture were just on the screen you came from.
@@ -385,7 +386,7 @@ fun ProfileScreen(
                 if (profile?.id != p.id) {
                     messageAccess = null; actionsReadyFor = null; actionLoadFailed = false
                     canSee = p.id == me.id || !p.isPrivate
-                    counts = null; friend = null; following = false; blocked = false; activity = null; mutuals = emptyList()
+                    counts = null; friend = null; following = false; followsMe = false; blocked = false; activity = null; mutuals = emptyList()
                 }
                 if (!asked.isCompleted) { profile = p; missing = false; error = null }
                 val x = asked.await()
@@ -394,6 +395,7 @@ fun ProfileScreen(
                 else {
                     canSee = x.canSee ?: !p.isPrivate
                     x.friend?.let { friend = it }
+                    x.followsMe?.let { followsMe = it }
                     if (x.counts != null && x.following != null && x.blocked != null) {
                         following = x.following && !x.counts.requested
                         blocked = x.blocked
@@ -407,7 +409,7 @@ fun ProfileScreen(
                 activity = x.activity
                 profile = p; missing = false; error = null
                 ProfileMemory.put(me.id, username, ProfileMemory.Seen(p, counts, friend, following, canSee, blocked, activity, mutuals,
-                    actionsReady = actionsReadyFor == p.id, canMessage = messageAccess == p.id))
+                    actionsReady = actionsReadyFor == p.id, canMessage = messageAccess == p.id, followsMe = followsMe))
             }
         }.onFailure {
             error = Errors.message(it)
@@ -496,7 +498,7 @@ fun ProfileScreen(
                                         ProfileButton("Unblock", { act { Repo.setBlocked(me.id, p.id, false) } }, w, enabled = !busy)
                                     } else {
                                         ProfileButton(
-                                            when { requested -> "Requested"; following -> "Following"; else -> "Follow" },
+                                            when { requested -> "Requested"; following -> "Following"; followsMe -> "Follow back"; else -> "Follow" },
                                             {
                                                 act {
                                                     val start = !following && !requested
@@ -545,7 +547,7 @@ private fun profileModel(id: String): PostListModel =
 
 /** Everything about a profile besides the profile itself; null = couldn't be read. */
 private class ProfileExtras(
-    val counts: FollowCounts?, val activity: SharedActivity?, val friend: String?, val following: Boolean?,
+    val counts: FollowCounts?, val activity: SharedActivity?, val friend: String?, val following: Boolean?, val followsMe: Boolean?,
     val canSee: Boolean?, val canMessage: Boolean, val blocked: Boolean?, val mutuals: List<MutualRow>,
 )
 
@@ -556,6 +558,7 @@ private suspend fun profileExtras(me: String, id: String, whole: Boolean): Profi
     val other = id != me
     val friend = if (other) async { attempt { Repo.friendState(id) }.getOrNull() } else null
     val following = if (other) async { attempt { Repo.isFollowing(me, id) }.getOrNull() } else null
+    val followsMe = if (other) async { attempt { id in Repo.followersAmong(me, listOf(id)) }.getOrNull() } else null
     val see = if (other) async { attempt { Repo.canSeePrivate(me, id) }.getOrNull() } else null
     val reach = if (other) async { attempt { Repo.canReach(me, id) }.getOrDefault(false) } else null
     val blocked = if (other) async { attempt { Repo.isBlocked(me, id) }.getOrNull() } else null
@@ -577,7 +580,7 @@ private suspend fun profileExtras(me: String, id: String, whole: Boolean): Profi
             }
         }
     }
-    ProfileExtras(counts.await(), activity.await(), friend?.await(), following?.await(), see?.await(), reach?.await() == true, blocked?.await(), mutuals?.await().orEmpty())
+    ProfileExtras(counts.await(), activity.await(), friend?.await(), following?.await(), followsMe?.await(), see?.await(), reach?.await() == true, blocked?.await(), mutuals?.await().orEmpty())
 }
 
 /** The page while it loads: with their picture and name when we already have them, laid out like the real one. */
@@ -1519,7 +1522,7 @@ object ProfileMemory {
         val profile: Profile, val counts: FollowCounts?, val friend: String?, val following: Boolean,
         val canSee: Boolean, val blocked: Boolean, val activity: SharedActivity?, val mutuals: List<MutualRow>,
         /** Follow, Message and so on were known, so they can be shown again at once. */
-        val actionsReady: Boolean = false, val canMessage: Boolean = false,
+        val actionsReady: Boolean = false, val canMessage: Boolean = false, val followsMe: Boolean = false,
     )
     private val seen = object : LinkedHashMap<String, Seen>(32, 0.75f, true) {
         override fun removeEldestEntry(eldest: MutableMap.MutableEntry<String, Seen>?) = size > 40

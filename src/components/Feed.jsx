@@ -16,7 +16,7 @@ import { AUDIENCES, loadPost, loadPosts, loadReposts, loadSavedPosts, loadTagPos
 import StoriesRow from './Stories.jsx';
 import Birthdays from './Birthdays.jsx';
 import { mutedMatch, useMutedWords } from '../lib/mutedWords.js';
-import { followSuggestions, groupNames } from '../lib/feedExtras.js';
+import { followSuggestions, followersAmong, groupNames } from '../lib/feedExtras.js';
 
 export default function Feed() {
   const t = useT();
@@ -361,6 +361,7 @@ export function PostList({ authorId = null, friendsOnly = false, followingOnly =
   const [badges, setBadges] = useState({});
   const [groups, setGroups] = useState({});
   const [canFollow, setCanFollow] = useState(() => new Set());
+  const [followers, setFollowers] = useState(() => new Set()); // offered as "Follow back"
   const [error, setError] = useState('');
   const [more, setMore] = useState(false);
   const [busy, setBusy] = useState(false);
@@ -425,7 +426,11 @@ export function PostList({ authorId = null, friendsOnly = false, followingOnly =
     }
     if (ranked) {
       followSuggestions(me.id, posts.map((p) => p.author))
-        .then((s) => setCanFollow((old) => (add ? new Set([...old, ...s]) : s))).catch(() => {});
+        .then(async (s) => {
+          const back = await followersAmong(me.id, [...s]).catch(() => new Set());
+          setFollowers((old) => new Set([...old, ...back]));
+          setCanFollow((old) => (add ? new Set([...old, ...s]) : s));
+        }).catch(() => {});
     }
   }, [communityId, ranked, me.id]);
 
@@ -621,6 +626,7 @@ export function PostList({ authorId = null, friendsOnly = false, followingOnly =
           canModerate={canModerate}
           group={communityId ? null : groups[i.post.community_id]}
           canFollow={canFollow.has(i.post.author_id)}
+          followsMe={followers.has(i.post.author_id)}
           onFollowed={() => setCanFollow((old) => { const n = new Set(old); n.delete(i.post.author_id); return n; })}
           onHide={homeFeed ? () => hidePost(i.post) : null}
           onSnooze={homeFeed ? () => snoozeAuthor(i.post) : null}

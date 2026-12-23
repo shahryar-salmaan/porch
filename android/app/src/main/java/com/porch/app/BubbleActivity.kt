@@ -12,9 +12,12 @@ import androidx.compose.animation.core.animateFloatAsState
 import androidx.compose.animation.core.tween
 import androidx.compose.foundation.background
 import androidx.compose.foundation.gestures.detectTapGestures
-import androidx.compose.foundation.gestures.detectVerticalDragGestures
+import androidx.compose.foundation.gestures.awaitEachGesture
+import androidx.compose.foundation.gestures.awaitFirstDown
+import androidx.compose.foundation.gestures.awaitVerticalTouchSlopOrCancellation
+import androidx.compose.foundation.gestures.verticalDrag
+import androidx.compose.ui.input.pointer.positionChange
 import androidx.compose.foundation.layout.Box
-import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.WindowInsets
 import androidx.compose.foundation.layout.ime
 import androidx.compose.foundation.layout.consumeWindowInsets
@@ -295,6 +298,7 @@ fun FloatingChatFrame(
     val frozenIme = if (!shown.targetState) lastIme[0] else null
     var drag by remember { mutableFloatStateOf(0f) }
     val dragged by animateFloatAsState(drag, label = "drag")
+    LaunchedEffect(shown.currentState) { if (!shown.currentState) drag = 0f }   // in its place again for next time
     Box(
         Modifier.fillMaxSize()
             .background(Color.Black.copy(alpha = scrim))
@@ -314,36 +318,35 @@ fun FloatingChatFrame(
                 scaleX = 0.5f + 0.5f * size.value; scaleY = scaleX
             } else translationY = this.size.height * (1f - size.value)
         }) {
-            Column(
+            Box(
                 Modifier.fillMaxSize()
                     .windowInsetsPadding(WindowInsets.statusBars)
                     .padding(top = topGap)
                     .consumeWindowInsets(WindowInsets.statusBars)
+                    // Drag the top of the window (the chat's name and all) down to close.
+                    .pointerInput(Unit) {
+                        awaitEachGesture {
+                            val down = awaitFirstDown(requireUnconsumed = false)
+                            if (down.position.y > 56.dp.toPx()) return@awaitEachGesture
+                            val start = awaitVerticalTouchSlopOrCancellation(down.id) { change, over -> if (over > 0f) { change.consume(); drag = over } } ?: return@awaitEachGesture
+                            val ended = verticalDrag(start.id) { drag = (drag + it.positionChange().y).coerceAtLeast(0f); it.consume() }
+                            if (ended && drag > 140.dp.toPx()) onClose() else drag = 0f
+                        }
+                    }
                     .graphicsLayer { translationY = dragged }
                     .clip(RoundedCornerShape(topStart = 24.dp, topEnd = 24.dp))
                     .background(MaterialTheme.colorScheme.surface)
                     // taps inside the window must not reach the dim area behind it
                     .pointerInput(Unit) { detectTapGestures { } },
             ) {
-                // A handle: drag it down to close.
                 Box(
-                    Modifier.fillMaxWidth().height(20.dp)
-                        .pointerInput(Unit) {
-                            detectVerticalDragGestures(
-                                onDragEnd = { if (drag > 140.dp.toPx()) onClose() else drag = 0f },
-                                onDragCancel = { drag = 0f },
-                            ) { _, dy -> drag = (drag + dy).coerceAtLeast(0f) }
-                        },
-                    contentAlignment = Alignment.Center,
-                ) {
-                    Box(Modifier.size(36.dp, 4.dp).clip(RoundedCornerShape(2.dp)).background(MaterialTheme.colorScheme.outlineVariant))
-                }
-                Box(
-                    Modifier.weight(1f).then(
+                    Modifier.fillMaxSize().then(
                         if (frozenIme != null) Modifier.consumeWindowInsets(WindowInsets.ime).padding(bottom = with(density) { frozenIme.toDp() })
                         else Modifier,
                     ),
                 ) { content() }
+                // The handle lies on the chat's top bar instead of pushing it down (as high as Messenger's).
+                Box(Modifier.align(Alignment.TopCenter).padding(top = 5.dp).size(36.dp, 4.dp).clip(RoundedCornerShape(2.dp)).background(MaterialTheme.colorScheme.outlineVariant))
             }
         }
     }
