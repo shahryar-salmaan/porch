@@ -106,6 +106,7 @@ object Reminders {
             combine(MiniApps.tasks.rows, MiniApps.events.rows, MiniApps.notes.rows, MiniApps.streaks.rows, MiniApps.streakLogs.rows) { t, e, n, s, l -> listOf(t, e, n, s, l) }
                 .debounce(800)
                 .collect { all ->
+                    if (com.porch.app.data.ViewAs.on) return@collect   // somebody else's tasks never ring on your phone
                     // nothing loaded yet (the app is just starting, maybe for this very alarm): keep what's saved
                     if (MiniApps.tasks.openFor == null || MiniApps.events.openFor == null || MiniApps.notes.openFor == null) return@collect
                     @Suppress("UNCHECKED_CAST")

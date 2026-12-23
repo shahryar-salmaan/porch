@@ -82,6 +82,16 @@ object ViewAs {
         }
     }
 
+    /** Opening Notes, Tasks, Calendar or Wallet in the view is logged first (update 103). Gives the day from which things are shown. */
+    suspend fun openApp(app: String): String? {
+        val view = _now.value ?: return null
+        var since: String? = null
+        for (a in if (app == "calendar") listOf("calendar", "tasks") else listOf(app))   // Calendar shows tasks too
+            since = Repo.viewAsOpenApp(view.session, a) ?: throw IOException("view_as_ended")
+        MiniApps.look(app, view.profile.id)
+        return since
+    }
+
     const val HEADER = "x-porch-view"
     private const val IDLE_MS = 20 * 60_000L
     private const val LONGEST_MS = 2 * 60 * 60_000L

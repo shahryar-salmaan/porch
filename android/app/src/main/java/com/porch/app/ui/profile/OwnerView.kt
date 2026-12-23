@@ -8,6 +8,7 @@ import androidx.compose.foundation.layout.WindowInsets
 import androidx.compose.foundation.layout.consumeWindowInsets
 import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.fillMaxWidth
+import androidx.compose.foundation.layout.navigationBars
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.layout.statusBars
@@ -20,7 +21,9 @@ import androidx.compose.material3.Text
 import androidx.compose.material3.TextButton
 import androidx.compose.material3.TopAppBar
 import androidx.compose.runtime.Composable
+import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.getValue
+import androidx.compose.runtime.mutableIntStateOf
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
 import androidx.compose.runtime.rememberCoroutineScope
@@ -79,6 +82,45 @@ fun OwnerViewStart(p: Profile, onClose: () -> Unit) {
             }
         }
     }
+}
+
+/** One of their mini apps in the view: opening it is logged first, then what they added since the start date shows. */
+@Composable
+fun ViewedApp(app: String, onBack: () -> Unit, content: @Composable () -> Unit) {
+    if (!ViewAs.on) return content()
+    var since by remember(app) { mutableStateOf<String?>(null) }
+    var problem by remember(app) { mutableStateOf<String?>(null) }
+    var tries by remember(app) { mutableIntStateOf(0) }
+    LaunchedEffect(app, tries) {
+        problem = null
+        attempt { ViewAs.openApp(app) }.onSuccess { since = it }.onFailure { problem = Errors.message(it) }
+    }
+    ViewedAppFrame(app, since, problem, onBack, onRetry = { tries++ }, content)
+}
+
+@Composable
+internal fun ViewedAppFrame(app: String, since: String?, problem: String?, onBack: () -> Unit, onRetry: () -> Unit, content: @Composable () -> Unit) {
+    if (since == null) return Scaffold(topBar = {
+        TopAppBar(navigationIcon = { IconButton(onClick = onBack) { Icon(PorchIcons.Back, "Back") } },
+            title = { Text(app.replaceFirstChar { it.uppercase() }, fontWeight = FontWeight.Bold) })
+    }) { pad ->
+        Column(Modifier.padding(pad).padding(Space.lg)) {
+            Text(problem ?: "Opening…", color = MaterialTheme.colorScheme.onSurfaceVariant)
+            if (problem != null) TextButton(onClick = onRetry) { Text("Try again") }
+        }
+    }
+    Column(Modifier.fillMaxSize()) {
+        Box(Modifier.weight(1f).fillMaxWidth().consumeWindowInsets(WindowInsets.navigationBars)) { content() }
+        Text(viewedSince(app, since), Modifier.fillMaxWidth().background(MaterialTheme.colorScheme.surfaceContainer).windowInsetsPadding(WindowInsets.navigationBars)
+            .padding(horizontal = Space.lg, vertical = 10.dp), style = MaterialTheme.typography.bodySmall, color = MaterialTheme.colorScheme.onSurfaceVariant)
+    }
+}
+
+/** "Only things added since 23 December 2026. Older ones stay private." */
+internal fun viewedSince(app: String, since: String, zone: java.time.ZoneId = java.time.ZoneId.systemDefault()): String {
+    val day = runCatching { java.time.OffsetDateTime.parse(since).atZoneSameInstant(zone).format(java.time.format.DateTimeFormatter.ofPattern("d MMMM yyyy", java.util.Locale.ENGLISH)) }.getOrNull()
+    if (runCatching { java.time.OffsetDateTime.parse(since).isAfter(java.time.OffsetDateTime.now()) }.getOrDefault(false)) return "This starts on $day, as announced. Older things stay private."
+    return "Only things added since ${day ?: "the start date"}. Older ones stay private" + if (app == "wallet") ", so the totals can be incomplete." else "."
 }
 
 /** The whole app under a bar that always says whose account this is, that it's read-only, and how to leave. */

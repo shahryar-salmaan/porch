@@ -419,14 +419,14 @@ fun MainScreen() {
             } }
             page<MiniAppRoute> {
                 when (it.toRoute<MiniAppRoute>().app) {
-                    "notes" -> com.porch.app.ui.apps.NotesScreen(back, onOpen = { id -> nav.navigate(NoteRoute(id)) })
-                    "tasks" -> com.porch.app.ui.apps.TasksScreen(back, onCalendar = { nav.navigate(MiniAppRoute("calendar")) { launchSingleTop = true } })
-                    "wallet" -> com.porch.app.ui.apps.WalletScreen(back)
+                    "notes" -> com.porch.app.ui.profile.ViewedApp("notes", back) { com.porch.app.ui.apps.NotesScreen(back, onOpen = { id -> nav.navigate(NoteRoute(id)) }) }
+                    "tasks" -> com.porch.app.ui.profile.ViewedApp("tasks", back) { com.porch.app.ui.apps.TasksScreen(back, onCalendar = { nav.navigate(MiniAppRoute("calendar")) { launchSingleTop = true } }) }
+                    "wallet" -> com.porch.app.ui.profile.ViewedApp("wallet", back) { com.porch.app.ui.apps.WalletScreen(back) }
                     "coins" -> com.porch.app.ui.apps.CoinsScreen(back, onOpenPost = { id -> nav.navigate(PostRoute(id)) })
                     "prayer" -> com.porch.app.ui.apps.PrayerScreen(back)
                     "streaks" -> com.porch.app.ui.apps.StreaksScreen(back, onOpenChats = { nav.navigate(ChatsRoute) { launchSingleTop = true } })
                     "games" -> com.porch.app.ui.apps.GamesScreen(back, onOpen = { id -> nav.navigate(GameRoute(id)) })
-                    "calendar" -> com.porch.app.ui.apps.CalendarScreen(back, onTasks = { nav.navigate(MiniAppRoute("tasks")) { launchSingleTop = true } }, onOpenProfile = profile)
+                    "calendar" -> com.porch.app.ui.profile.ViewedApp("calendar", back) { com.porch.app.ui.apps.CalendarScreen(back, onTasks = { nav.navigate(MiniAppRoute("tasks")) { launchSingleTop = true } }, onOpenProfile = profile) }
                     else -> com.porch.app.ui.apps.ComingSoon(it.toRoute<MiniAppRoute>().app, back)
                 }
             }

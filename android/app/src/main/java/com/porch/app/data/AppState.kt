@@ -305,6 +305,7 @@ object AppState {
         stopLive()
         com.porch.app.notify.ChatHeadService.stopAll()
         change()
+        MiniApps.closeAll()   // theirs never mix with yours; your own open again from the phone
         com.porch.app.ui.chats.ChatCache.clear()
         com.porch.app.ui.profile.ProfileMemory.clear()
         KnownPeople.clear()

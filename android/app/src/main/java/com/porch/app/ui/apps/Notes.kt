@@ -240,7 +240,7 @@ fun NoteEditor(id: String?, onBack: () -> Unit) {
                     IconButton(onClick = { note = note.copy(archived = !note.archived, pinned = false); leave() }) {
                         Icon(if (note.archived) PorchIcons.Unarchive else PorchIcons.Archive, if (note.archived) "Unarchive" else "Archive")
                     }
-                    IconButton(onClick = {
+                    if (!com.porch.app.data.ViewAs.on) IconButton(onClick = {   // the owner's view: looking, not taking a copy
                         val text = buildString {
                             if (note.title.isNotBlank()) appendLine(note.title)
                             note.checklist?.forEach { appendLine((if (it.d) "☑ " else "☐ ") + it.t) } ?: append(note.body)

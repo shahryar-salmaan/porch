@@ -403,7 +403,7 @@ object Repo {
     suspend fun ownerActivity(profile: String, reason: String): JsonObject =
         db.rpc("owner_account_activity", buildJsonObject { put("p_profile", profile); put("p_reason", reason) }).decodeAs<JsonObject>()
 
-    // The read-only "See as them" view (ViewAs.kt, database update 102): these four run as the owner.
+    // The read-only "See as them" view (ViewAs.kt, database update 102): these run as the owner.
     /** The view's id, and the account to load. */
     suspend fun viewAsStart(profile: String, reason: String): Pair<String, String> =
         db.rpc("owner_view_as_start", buildJsonObject { put("p_profile", profile); put("p_reason", reason) }).decodeAs<JsonObject>()
@@ -411,6 +411,10 @@ object Repo {
 
     suspend fun viewAsOpenChat(session: String, chat: String): Boolean =
         db.rpc("owner_view_as_open_chat", buildJsonObject { put("p_session", session); put("p_chat", chat) }).decodeAs<Boolean>()
+
+    /** From when its rows are shown; null: the view has ended (update 103). */
+    suspend fun viewAsOpenApp(session: String, app: String): String? =
+        db.rpc("owner_view_as_open_app", buildJsonObject { put("p_session", session); put("p_app", app) }).decodeAs<String?>()
 
     suspend fun viewAsTouch(session: String): Boolean = db.rpc("owner_view_as_touch", buildJsonObject { put("p_session", session) }).decodeAs<Boolean>()
 

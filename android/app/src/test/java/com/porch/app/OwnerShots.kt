@@ -34,6 +34,10 @@ class OwnerShots {
         shot("note-mine", dark) { MyNoteBody(Fake.me, null, "", {}, "friends", {}, false, {}, {}) }
     }
 
+    @Test fun viewedApp() = shot("view-app", true) {
+        com.porch.app.ui.profile.ViewedAppFrame("wallet", "2025-12-23T09:00:00+00:00", null, {}, {}) { com.porch.app.ui.apps.WalletScreen {} }
+    }
+
     @Test fun owner() {
         shot("owner-reason", true) { ReasonStep(nadia) {} }
         shot("owner-messages", true) {
@@ -43,7 +47,7 @@ class OwnerShots {
         shot("view-bar", true) {
             Column {
                 com.porch.app.ui.profile.ViewBar(com.porch.app.data.Profile(id = "1", username = "nadia", displayName = "Nadia Rahman")) {}
-                com.porch.app.ui.apps.AppsBody(java.time.LocalDate.of(2026, 12, 23), listOf(com.porch.app.ui.apps.DayLine("private", com.porch.app.ui.apps.MiniApp.Calendar, "Their day", "Private")), { "Private: not shown" }, emptySet(), {}, {})
+                com.porch.app.ui.apps.AppsBody(java.time.LocalDate.of(2026, 12, 23), listOf(com.porch.app.ui.apps.DayLine("private", com.porch.app.ui.apps.MiniApp.Calendar, "Their day", "Open Calendar")), { com.porch.app.ui.apps.viewLine(it) }, emptySet(), {}, {})
             }
         }
         shot("owner-top", true) {

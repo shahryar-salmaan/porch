@@ -78,7 +78,7 @@ class MiniTable<T : MiniRow>(
 
     /** Opens the phone's copy for this profile (cheap if already open), then syncs in the background. */
     fun open(profileId: String) {
-        if (ViewAs.on) return   // these stay private to the person, also from the owner's view
+        if (ViewAs.on) return   // in the owner's view rows come from look(), and only after opening the app is logged
         if (owner != profileId) {
             owner = profileId
             val snap = OfflineStore.app?.let { OfflineStore.load(it, profileId, "mini-$table", snapSer) } ?: MiniSnapshot()
@@ -92,7 +92,7 @@ class MiniTable<T : MiniRow>(
 
     /** Saves a new or changed row on the phone and sends it soon. */
     fun put(row: T) {
-        if (ViewAs.on) return
+        if (ViewAs.on) return AppState.toast("This is a read-only view. Nothing was changed.")
         all[row.id] = row
         dirty += row.id
         publish()
@@ -101,6 +101,28 @@ class MiniTable<T : MiniRow>(
     }
 
     fun get(id: String): T? = all[id]?.takeIf { !it.deleted }
+
+    /**
+     * The owner's read-only view: their rows, in memory only. With no [owner] set, nothing here is saved on this
+     * phone, sent, or used for reminders. The database decides which rows a view may see.
+     */
+    suspend fun look(profileId: String, more: (List<T>) -> List<T> = { it }) = lock.withLock {
+        val view = ViewAs.now.value ?: return@withLock
+        close()
+        val found = mutableListOf<T>()
+        while (true) {
+            val page = Backend.client.from(table).select {
+                filter { eq("profile_id", profileId); eq("deleted", false) }
+                order("updated_at", Order.ASCENDING); order("id", Order.ASCENDING)
+                range(found.size.toLong(), found.size + 499L)
+            }.decodeList<JsonObject>().map { Backend.json.decodeFromJsonElement(serializer, it) }
+            found += page
+            if (page.size < 500) break
+        }
+        if (ViewAs.now.value !== view) return@withLock   // left meanwhile
+        all = LinkedHashMap(more(found).associateBy { it.id })
+        publish()
+    }
 
     /** Several changes made together are sent together, a moment later. */
     fun syncSoon(delayMs: Long = 1200) {
@@ -196,11 +218,27 @@ object MiniApps {
 
     fun closeAll() = tables.forEach { it.close() }
 
+    /** What a mini app needs in the owner's view, once opening it is logged. */
+    suspend fun look(app: String, profileId: String) = when (app) {
+        "notes" -> notes.look(profileId)
+        "tasks" -> tasks.look(profileId)
+        "calendar" -> { events.look(profileId); tasks.look(profileId) }
+        "wallet" -> { entries.look(profileId); categories.look(profileId); accounts.look(profileId) { withOlderAccounts(it, entries.rows.value, profileId) } }
+        else -> Unit
+    }
+
     /** Before signing out: a last try (5 s at most) to send changes still on the phone. */
     suspend fun flush() { kotlinx.coroutines.withTimeoutOrNull(5000) { tables.forEach { it.sync() } } }
 
     /** Removes deleted rows older than 60 days from the database (now and then). */
     fun cleanup() = MiniTable.scope.launch { runCatching { Backend.client.postgrest.rpc("mini_cleanup") } }
+}
+
+/** New wallet entries can belong to an account made before the view's start date, which stays private: a stand-in without its name. */
+internal fun withOlderAccounts(accounts: List<WalletAccount>, entries: List<WalletEntry>, profileId: String): List<WalletAccount> {
+    val known = accounts.map { it.id }.toSet()
+    val older = entries.flatMap { listOfNotNull(it.accountId, it.toAccountId) }.distinct().filter { it !in known }
+    return accounts + older.mapIndexed { i, id -> WalletAccount(id, profileId, if (older.size == 1) "Older account" else "Older account ${i + 1}", "other") }
 }
 
 // The rows ------------------------------------------------------------------------------------
