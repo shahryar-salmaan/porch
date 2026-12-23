@@ -4,6 +4,7 @@ import { useMemo, useSyncExternalStore } from 'react';
 // To add or fix a translation, change it here only.
 const en = {
   // Owner-only read-only support preview
+  readThem: 'Read them',
   viewAsTitle: 'Read-only view',
   viewAsExplain: 'Only for serious matters, when you must. The whole site opens as they see it. You can’t change anything, and every use is logged.',
   viewAsStart: 'See as them',
@@ -1166,6 +1167,7 @@ const en = {
   'act_chat.investigate_list': "Opened {who}'s list of chats",
   'act_account.view_as_enter': "Opened a read-only view of {who}'s account",
   'act_account.view_as_chat': "Opened one of {who}'s chats in the read-only view",
+  'act_account.view_as_app': "Opened one of {who}'s mini apps in the read-only view",
   'act_account.view_as_exit': "Closed the read-only view of {who}'s account",
   'act_chat.investigate_read': "Read messages in a chat",
   'act_chat.investigate_media': "Looked at photos and voice messages in a chat",

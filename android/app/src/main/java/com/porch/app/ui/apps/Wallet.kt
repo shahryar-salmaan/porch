@@ -179,6 +179,10 @@ fun WalletScreen(onBack: () -> Unit) {
         },
     ) { pad ->
         LazyColumn(Modifier.padding(pad).fillMaxSize(), contentPadding = PaddingValues(bottom = 120.dp)) {
+            if (accounts.isEmpty() && com.porch.app.data.ViewAs.on) {
+                item { Text("Nothing to show in their wallet.", Modifier.padding(Space.xl), color = MaterialTheme.colorScheme.onSurfaceVariant) }
+                return@LazyColumn
+            }
             if (accounts.isEmpty()) {
                 item { FirstAccount(onPick = { name, kind -> editingAccount = WalletAccount(MiniApps.newId(), me.id, name, kind) }) }
                 return@LazyColumn
@@ -309,7 +313,7 @@ private fun FirstAccount(onPick: (String, String) -> Unit) {
         Icon(PorchIcons.Wallet, null, Modifier.size(72.dp), tint = WalletGreen)
         Spacer(Modifier.height(Space.md))
         Text("Know where your money goes", style = MaterialTheme.typography.titleLarge, fontWeight = FontWeight.Bold, textAlign = TextAlign.Center)
-        Text("Add the places you keep money, then note what you spend and get. Only you can see it, and it works offline.",
+        Text("Add the places you keep money, then note what you spend and get. Other people on Porch can't see it, and it works offline.",
             color = MaterialTheme.colorScheme.onSurfaceVariant, textAlign = TextAlign.Center, modifier = Modifier.padding(vertical = Space.sm))
         Text("Start with:", style = MaterialTheme.typography.labelLarge, modifier = Modifier.padding(top = Space.md))
         Row(Modifier.horizontalScroll(rememberScrollState()).padding(top = Space.sm), horizontalArrangement = Arrangement.spacedBy(8.dp)) {

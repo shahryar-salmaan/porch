@@ -45,7 +45,11 @@ insert into public.chats (kind, name) values ('group', 'view-as test') returning
 insert into public.chat_members (chat_id, profile_id) values (:'view_chat', :'view_target');
 insert into public.messages (chat_id, sender_id, body, image_url) values (:'view_chat', :'view_target', 'hello', 'chat-media/' || :'view_target' || '/' || :'view_chat' || '/v.jpg');
 insert into storage.objects (bucket_id, name) values ('chat-media', :'view_target' || '/' || :'view_chat' || '/v.jpg');
-insert into public.mini_notes (id, profile_id, body) values (gen_random_uuid(), :'view_target', 'private');
+insert into public.mini_notes (id, profile_id, body, created_at) values (gen_random_uuid(), :'view_target', 'older than the rule', now() - interval '1 year');
+insert into public.mini_notes (id, profile_id, body) values (gen_random_uuid(), :'view_target', 'newer note');
+insert into public.mini_notes (id, profile_id, body, deleted) values (gen_random_uuid(), :'view_target', 'deleted note', true);
+insert into public.mini_tasks (id, profile_id, title) values (gen_random_uuid(), :'view_target', 'view task');
+insert into public.mini_streaks (id, profile_id, name, started_at) values (gen_random_uuid(), :'view_target', 'view streak', now());
 select to_jsonb(m) as view_member from public.chat_members m where chat_id = :'view_chat' and profile_id = :'view_target' \gset
 select current_setting('request.jwt.claims') as owner_claims \gset
 -- without the header nothing changes
@@ -66,7 +70,7 @@ select test.ok(auth.uid() = :'view_alice' and public.me() = :'view_target', 'see
 select test.ok(public.staff_role() is null, 'without the owner''s powers');
 select test.ok(exists (select from public.chat_members where chat_id = :'view_chat'), 'their chats are listed');
 select test.ok((select count(*) from public.messages where chat_id = :'view_chat') = 0, 'messages stay closed until opening the chat is logged');
-select test.ok((select count(*) from public.mini_notes) = 0, 'private notes are never shown');
+select test.ok((select count(*) from public.mini_notes) = 0, 'notes stay closed until opening them is logged');
 select test.expect_error('insert into public.posts (author_id, body) values (public.me(), ''x'')', 'read-only transaction');
 select test.expect_error('update public.chat_members set last_read_id = 999 where profile_id = public.me()', 'read-only transaction');
 select test.expect_error('delete from public.posts where author_id = public.me()', 'read-only transaction');
@@ -93,6 +97,38 @@ select public.porch_before_request();
 select test.ok((select body from public.messages where chat_id = :'view_chat') = 'hello', 'and its messages');
 commit;
 select test.ok((select count(*) from public.messages where chat_id = :'view_chat') = 0, 'but not outside the view');
+-- their mini apps: nothing before the announced day
+select test.ok(public.owner_view_as_open_app(:'view_session', 'notes') > now(), 'it starts only on the announced day');
+begin;
+select set_config('request.headers', json_build_object('x-porch-view', :'view_session')::text, true);
+select public.porch_before_request();
+select test.ok((select count(*) from public.mini_notes) = 0, 'nothing is shown before that day');
+commit;
+reset role;
+update porch_private.view_mini_start set starts_at = now() - interval '1 hour';
+set role authenticated;
+-- then: logged first, then only what was added since the rule began; Streaks never
+select test.expect_error(format('select public.owner_view_as_open_app(%L, %L)', :'view_session', 'streaks'), 'not_allowed');
+select test.ok(public.owner_view_as_open_app(:'view_session', 'notes') <= now(), 'open their notes');
+select public.owner_view_as_open_app(:'view_session', 'notes');
+begin;
+select set_config('request.headers', json_build_object('x-porch-view', :'view_session')::text, true);
+select public.porch_before_request();
+select test.ok((select string_agg(body, ',') from public.mini_notes) = 'newer note', 'only notes added since, and not deleted ones');
+select test.ok((select count(*) from public.mini_tasks) = 0, 'other apps stay closed');
+select test.ok((select count(*) from public.mini_streaks) = 0, 'streaks are never shown');
+select test.expect_error('update public.mini_notes set body = ''x''', 'read-only transaction');
+commit;
+select test.ok((select count(*) from public.mini_notes where profile_id = :'view_target') = 0, 'and nothing outside the view');
+select test.expect_error('select * from porch_private.view_mini_start', 'permission denied');
+select set_config('request.jwt.claim.sub', :'view_admin', false);
+select test.ok((select count(*) from public.mini_notes where profile_id = :'view_target') = 0, 'admins can''t read them');
+do $$ begin
+  if public.owner_view_as_open_app((select gen_random_uuid()), 'notes') is not null then raise exception 'an admin opened an app'; end if;
+exception when raise_exception then if sqlerrm = 'an admin opened an app' then raise; end if; end $$;
+select set_config('request.jwt.claim.sub', :'view_alice', false);
+select test.ok((select count(*) from public.mini_notes where body in ('older than the rule', 'newer note', 'deleted note')) = 3, 'the person still sees all their own');
+select set_config('request.jwt.claim.sub', :'view_owner', false);
 -- a made-up view, somebody else's, or without two-step sign-in: refused, never run as yourself
 select set_config('request.headers', json_build_object('x-porch-view', gen_random_uuid())::text, false);
 select test.expect_error('select public.porch_before_request()', 'view_as_ended');
@@ -111,7 +147,11 @@ select test.ok((select count(*) from public.audit_log where action = 'account.vi
 select test.ok((select to_jsonb(m) from public.chat_members m where chat_id = :'view_chat' and profile_id = :'view_target') = :'view_member'::jsonb,
   'their read markers stay as they were');
 delete from storage.objects where name like '%/v.jpg';
-delete from public.mini_notes where profile_id = :'view_target' and body = 'private';
+select test.ok((select count(*) from public.audit_log where action = 'account.view_as_app' and details->>'app' = 'notes'
+  and details->>'session' = :'view_session' and details->>'reason' = 'support verification check') = 1, 'opening an app is logged once, with the reason');
+delete from public.mini_notes where profile_id = :'view_target' and body in ('older than the rule', 'newer note', 'deleted note');
+delete from public.mini_tasks where title = 'view task';
+delete from public.mini_streaks where name = 'view streak';
 delete from public.chats where id = :'view_chat';
 select test.ok((select count(*) from public.audit_log where action = 'account.view_as_enter'
   and target_profile = :'view_target') >= 1, 'start has audit entry');

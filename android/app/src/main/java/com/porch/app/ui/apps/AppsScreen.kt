@@ -85,10 +85,9 @@ internal data class DayLine(val id: String, val app: MiniApp, val title: String,
 fun AppsScreen(onOpen: (MiniApp) -> Unit) {
     val me = AppState.me ?: return
     if (com.porch.app.data.ViewAs.on) {
-        // The privacy page promises nobody else can see these; the database doesn't show them either.
-        val theirs = setOf(MiniApp.Notes, MiniApp.Tasks, MiniApp.Calendar, MiniApp.Wallet, MiniApp.Streaks)
-        AppsBody(LocalDate.now(), listOf(DayLine("private", MiniApp.Calendar, "Their day", "Private")), { if (it in theirs) "Private: not shown" else "Open" }, emptySet(),
-            onOpen = { if (it in theirs) AppState.toast("${it.label} is private to them, so it isn't part of this view.") else onOpen(it) }, onTick = {})
+        // The privacy page promises Streaks is never shown; the database doesn't show it either.
+        AppsBody(LocalDate.now(), listOf(DayLine("their-day", MiniApp.Calendar, "Their day", "Open Calendar")), ::viewLine, emptySet(),
+            onOpen = { if (it == MiniApp.Streaks) AppState.toast("Streaks is always private, so it isn't part of this view.") else onOpen(it) }, onTick = {})
         return
     }
     if (AppsMemory.who != me.id) { AppsMemory.who = me.id; AppsMemory.coins = null; AppsMemory.moves = 0 }
@@ -166,6 +165,14 @@ fun AppsScreen(onOpen: (MiniApp) -> Unit) {
             }
         })
     }
+}
+
+/** The tiles in the owner's read-only view: nothing is counted before an app is opened, because opening it is logged. */
+internal fun viewLine(app: MiniApp): String = when (app) {
+    MiniApp.Notes, MiniApp.Tasks, MiniApp.Calendar, MiniApp.Wallet -> "Opening it is logged"
+    MiniApp.Streaks -> "Always private"
+    MiniApp.Prayer -> "Shows your own city"
+    else -> "Open"
 }
 
 /** "in 2 h 36 min", "in 5 min", "now". */
