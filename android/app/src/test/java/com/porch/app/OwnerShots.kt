@@ -138,6 +138,25 @@ class OwnerShots {
         } finally { wear(Fake.me.id); wear(Fake.posts[0].authorId) }
     }
 
+    /** For You: the question under a post, the answer, and people to follow where the new posts end (112). */
+    @Test fun interest() {
+        val people = listOf(
+            com.porch.app.data.Suggestion("s1", "riya", "Riya Sen", reason = "follows_you"),
+            com.porch.app.data.Suggestion("s2", "tanvir", "Tanvir Ahmed", reason = "mutual", reasonName = "Nadia Rahman", mutualCount = 3),
+            com.porch.app.data.Suggestion("s3", "mehedi", "Mehedi Hasan Chowdhury", reason = "new"))
+        listOf(false, true).forEach { dark -> shot("feed-interest", dark) { Column {
+            com.porch.app.ui.components.PostCard(Fake.posts[0], {}, {}, {})
+            com.porch.app.ui.home.AskInterest(Fake.posts[0].authorName, null) {}
+            com.porch.app.ui.home.AskInterest(Fake.posts[0].authorName, 1) {}
+            com.porch.app.ui.home.CaughtUp()
+            com.porch.app.ui.home.SomePeopleCard(people, mapOf("s3" to "following"), {}, {}, {}, {})
+        } } }
+        fun posts(n: Int) = List(n) { Fake.posts[0].copy(id = it + 1L, ask = true) }
+        assertEquals(setOf(4L, 16L), com.porch.app.ui.home.pickAsk(posts(60), emptySet()))
+        assertEquals(setOf(4L, 16L), com.porch.app.ui.home.pickAsk(posts(40), com.porch.app.ui.home.pickAsk(posts(10), emptySet())))
+        assertEquals(emptySet<Long>(), com.porch.app.ui.home.pickAsk(posts(3), emptySet()))
+    }
+
     /** For You: pages belong to one visit; pulling or 15 minutes away starts a new one. */
     @Test fun visits() {
         var now = 0L
@@ -147,6 +166,8 @@ class OwnerShots {
         assertEquals("2026-12-23T10:00:00+00:00", v.start)
         now += 16 * 60_000; assertEquals("infinity", v.start)
         v.seen(listOf(Fake.posts[0].copy(rankedAt = "b"))); v.seen(emptyList()); assertEquals("b", v.start)
+        v.asks[1L] = 1; v.seen(listOf(Fake.posts[0].copy(rankedAt = "b"))); assertEquals(1, v.asks.size)
+        v.seen(listOf(Fake.posts[0].copy(rankedAt = "c"))); assertEquals(0, v.asks.size)
         v.end(); assertEquals("infinity", v.start)
     }
 

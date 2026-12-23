@@ -314,6 +314,11 @@ object Repo {
         else db.from("feed_hides").delete { filter { eq("viewer", me); eq("post_id", postId) } }
     }
 
+    /** For You: 1 interested, -1 not interested, 0 closed the question, null takes it back (database update 112). */
+    suspend fun setInterest(postId: Long, value: Int?) {
+        db.rpc("set_feed_interest", buildJsonObject { put("p_post", postId); put("p_value", value) })
+    }
+
     /** Snooze someone for 30 days in your feeds, or end it. */
     suspend fun snooze(author: String, on: Boolean) {
         val me = AppState.me?.id ?: return

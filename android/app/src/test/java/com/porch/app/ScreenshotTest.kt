@@ -110,7 +110,7 @@ class ScreenshotTest {
     @Test fun postMenu() {
         listOf(false, true).forEach { dark ->
             shot("post-menu", dark) { com.porch.app.ui.components.PostMenu(Fake.posts[0], false, false, com.porch.app.ui.components.PostMenuActions(
-                onSave = {}, onReactions = {}, onHide = {}, onSnooze = {}, onReport = {}, onReach = {}, onOwnerEdit = {}, onStaffRemove = {})) {} }
+                onSave = {}, onReactions = {}, onInterest = {}, onHide = {}, onSnooze = {}, onReport = {}, onReach = {}, onOwnerEdit = {}, onStaffRemove = {})) {} }
         }
         shot("post-menu-mine") { com.porch.app.ui.components.PostMenu(Fake.posts[2], true, false, com.porch.app.ui.components.PostMenuActions(
             onSave = {}, onCollection = {}, onReactions = {}, onPin = {}, onAudience = {}, onHideFromProfile = {}, onWhoComments = {}, onEdit = {}, onDelete = {})) {} }

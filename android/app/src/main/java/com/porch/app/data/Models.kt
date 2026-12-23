@@ -104,6 +104,8 @@ data class FeedPost(
     val again: Boolean = false,
     val back: Boolean = false,
     @SerialName("ranked_at") val rankedAt: String? = null,
+    /** It makes sense to ask "Interested?" about it (112). */
+    val ask: Boolean = false,
     /** On a profile: shown because this person reposted it (when, and who). */
     @kotlinx.serialization.Transient val repostedBy: TagRef? = null,
     @kotlinx.serialization.Transient val repostedAt: String? = null,

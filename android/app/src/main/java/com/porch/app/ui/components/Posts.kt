@@ -449,6 +449,7 @@ fun PostCard(
     canModerate: Boolean = false, // group admins and moderators, in their group
     onHide: (() -> Unit)? = null,     // home feeds: hide this post
     onSnooze: (() -> Unit)? = null,   // home feeds: snooze the author for 30 days
+    onInterest: ((Boolean) -> Unit)? = null,   // For You: interested or not
 ) {
     val me = AppState.me ?: return
     val scope = rememberCoroutineScope()
@@ -645,6 +646,7 @@ fun PostCard(
                         onWhoComments = { commentSetting = true }.takeIf { mine },
                         onEdit = { editing = true }.takeIf { mine },
                         onDelete = { confirmDelete = true }.takeIf { mine },
+                        onInterest = onInterest.takeIf { !mine },
                         onHide = onHide.takeIf { !mine },
                         onSnooze = onSnooze.takeIf { !mine },
                         onReport = { reporting = true }.takeIf { !mine },

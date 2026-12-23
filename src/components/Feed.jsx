@@ -15,6 +15,9 @@ import PostCard, { QuotedPost } from './PostCard.jsx';
 import { AUDIENCES, loadPost, loadPosts, loadReposts, loadSavedPosts, loadTagPosts } from '../lib/posts.js';
 import StoriesRow from './Stories.jsx';
 import Birthdays from './Birthdays.jsx';
+import { AskInterest, CaughtUp } from './FeedCards.jsx';
+import { didAsk, mayAsk, pickAsk } from '../lib/feedAsk.js';
+import { viewAs } from '../lib/viewAs.js';
 import { mutedMatch, useMutedWords } from '../lib/mutedWords.js';
 import { followSuggestions, followersAmong, groupNames } from '../lib/feedExtras.js';
 
@@ -362,10 +365,22 @@ function FriendPicker({ ids, picked, onToggle, title }) {
 // One visit to For You (update 110). Posts seen before the visit go under "You're all caught up"; the ones you
 // scroll past now stay where they are, also when you open a post and come back. A new visit starts after 15
 // minutes, when the page is opened again, or when For You is tapped again.
-let visit = { me: null, at: null, used: 0 };
+let visit = { me: null, at: null, used: 0, asks: null };
 const VISIT = 15 * 60000;
 const visitStart = (me) => (visit.me === me && visit.at && Date.now() - visit.used < VISIT ? visit.at : 'infinity');
-const endVisit = () => { visit = { me: null, at: null, used: 0 }; };
+const endVisit = () => { visit = { me: null, at: null, used: 0, asks: null }; };
+
+// Which posts to ask about in this visit. Decided once and kept, so a question doesn't jump around or come back.
+function asksFor(me, posts) {
+  if (visit.me !== me) return new Set();
+  if (!visit.asks) visit.asks = { ids: new Set(), closed: !mayAsk(me) };
+  if (!visit.asks.closed) {
+    const ids = pickAsk(posts, visit.asks.ids);
+    if (ids.size > visit.asks.ids.size) didAsk(me);
+    visit.asks.ids = ids;
+  }
+  return visit.asks.ids;
+}
 
 export function PostList({ authorId = null, friendsOnly = false, followingOnly = false, postId = null, communityId = null, canModerate = false, homeFeed = false, tag = null, saved = false, collection = null, onSavedChange = null }) {
   const { version, feedVersion, me } = useApp();
@@ -376,6 +391,7 @@ export function PostList({ authorId = null, friendsOnly = false, followingOnly =
   const [groups, setGroups] = useState({});
   const [canFollow, setCanFollow] = useState(() => new Set());
   const [followers, setFollowers] = useState(() => new Set()); // offered as "Follow back"
+  const [answers, setAnswers] = useState({}); // For You: post or author id -> what you said (112)
   const [error, setError] = useState('');
   const [more, setMore] = useState(false);
   const [busy, setBusy] = useState(false);
@@ -399,6 +415,28 @@ export function PostList({ authorId = null, friendsOnly = false, followingOnly =
       if (e) return showError(e);
       setItems(before);
     });
+  }
+  // Interested / Not interested (112). From the menu, a no takes the post away at once.
+  async function interest(post, value) {
+    const before = items;
+    const name = post.author.display_name;
+    const say = (v) => supabase.rpc('set_feed_interest', { p_post: post.id, p_value: v });
+    setAnswers((old) => ({ ...old, [post.author_id]: value })); // no need to ask about them any more
+    if (value < 0) setItems((old) => old && old.filter((i) => i.post.id !== post.id));
+    const { error } = await say(value);
+    if (error) { setItems(before); return showError(error); }
+    toastAction(t(value > 0 ? 'interestMore' : 'interestLess', { name }), t('undo'), async () => {
+      const { error: e } = await say(null);
+      if (e) return showError(e);
+      if (value < 0) setItems(before);
+    });
+  }
+  // The answer to "Interested in posts from ...?" under a post: the post stays where it is.
+  async function answer(post, value) {
+    const was = answers[post.id];
+    setAnswers((old) => ({ ...old, [post.id]: value ?? undefined }));
+    const { error } = await supabase.rpc('set_feed_interest', { p_post: post.id, p_value: value });
+    if (error) { setAnswers((old) => ({ ...old, [post.id]: was })); showError(error); }
   }
   async function snoozeAuthor(post) {
     const before = items;
@@ -428,7 +466,10 @@ export function PostList({ authorId = null, friendsOnly = false, followingOnly =
     const posts = saved ? await loadSavedPosts(collection, last?.bookmarkId || null, PAGE)
       : tag ? await loadTagPosts(tag, last?.id || null, PAGE)
       : await loadPosts({ tab, authorId, communityId, postId, offset: ranked ? offset : 0, before: ranked ? visitStart(me.id) : last?.created_at || null, limit: PAGE });
-    if (ranked && posts[0]?.rankedAt) visit = { me: me.id, at: posts[0].rankedAt, used: Date.now() };
+    if (ranked && posts[0]?.rankedAt) {
+      const same = visit.me === me.id && visit.at === posts[0].rankedAt;
+      visit = { me: me.id, at: posts[0].rankedAt, used: Date.now(), asks: same ? visit.asks : null };
+    }
     return posts.map((p) => ({ key: `p${p.id}`, post: p, at: p.created_at, repostedBy: null }));
   }, [tab, authorId, communityId, postId, ranked, tag, saved, collection, me.id]);
 
@@ -614,6 +655,7 @@ export function PostList({ authorId = null, friendsOnly = false, followingOnly =
   const top = pin.id && (items.find(i => !i.repostedBy && i.post.id === pin.id)
     || (olderPin?.post.id === pin.id && olderPin.post.author_id === authorId ? olderPin : null));
   const displayed = top ? [top, ...items.filter(i => i.key !== top.key)] : items;
+  const asks = ranked && homeFeed && !viewAs ? asksFor(me.id, displayed.map((i) => i.post)) : null;
   const firstAgain = ranked ? displayed.find((i) => i.post.again)?.key : null;
   if (displayed.length === 0) {
     return (
@@ -630,11 +672,7 @@ export function PostList({ authorId = null, friendsOnly = false, followingOnly =
       {displayed.map((i) => (
         <Fragment key={i.key}>
         {i.key === firstAgain && (
-          <div className="caught-up" role="separator">
-            <Icon name="check" size={20} />
-            <strong>{t('caughtUp')}</strong>
-            <span className="muted small">{t('caughtUpText')}</span>
-          </div>
+          <CaughtUp />
         )}
         {ranked && i.post.back && <p className="back-again muted small"><Icon name="comment" size={14} /> {t('newSinceSeen')}</p>}
         <MutedFold post={i.post} off={Boolean(postId)}>
@@ -655,8 +693,12 @@ export function PostList({ authorId = null, friendsOnly = false, followingOnly =
           onFollowed={() => setCanFollow((old) => { const n = new Set(old); n.delete(i.post.author_id); return n; })}
           onHide={homeFeed ? () => hidePost(i.post) : null}
           onSnooze={homeFeed ? () => snoozeAuthor(i.post) : null}
+          onInterest={homeFeed && ranked ? (v) => interest(i.post, v) : null}
         />
         </MutedFold>
+        {asks?.has(i.post.id) && answers[i.post.id] !== 0 && answers[i.post.author_id] === undefined && (
+          <AskInterest name={i.post.author.display_name} answer={answers[i.post.id]} onAnswer={(v) => answer(i.post, v)} />
+        )}
         </Fragment>
       ))}
       {error && <p className="error" role="alert">{error}</p>}

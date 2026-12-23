@@ -45,6 +45,7 @@ internal class PostMenuActions(
     val onWhoComments: (() -> Unit)? = null,
     val onEdit: (() -> Unit)? = null,
     val onDelete: (() -> Unit)? = null,
+    val onInterest: ((Boolean) -> Unit)? = null,   // For You: more or less from this person
     val onHide: (() -> Unit)? = null,
     val onSnooze: (() -> Unit)? = null,
     val onReport: (() -> Unit)? = null,
@@ -103,6 +104,12 @@ internal fun PostMenu(post: FeedPost, saved: Boolean, pinned: Boolean, a: PostMe
                 if (a.onEdit != null || a.onDelete != null) SettingsCard {
                     a.onEdit?.let { ItemRow("Edit post", icon = PorchIcons.Edit, arrow = false) { go(it) } }
                     a.onDelete?.let { ItemRow("Delete post", icon = PorchIcons.Trash, danger = true) { go(it) } }
+                }
+                a.onInterest?.let { say ->
+                    SettingsCard {
+                        ItemRow("Interested", "More posts from ${post.authorName}", PorchIcons.ThumbUp, arrow = false) { go { say(true) } }
+                        ItemRow("Not interested", "Fewer posts from ${post.authorName}", PorchIcons.ThumbDown, arrow = false) { go { say(false) } }
+                    }
                 }
                 if (a.onHide != null || a.onSnooze != null || a.onReport != null || a.onGroupRemove != null) SettingsCard {
                     a.onHide?.let { ItemRow("Hide post", "You won't see it in your feed again", PorchIcons.Hide, arrow = false) { go(it) } }

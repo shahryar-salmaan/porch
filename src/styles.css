@@ -2109,4 +2109,12 @@ input.ma-check { width: 20px; height: 20px; flex: none; margin: 0; }
 /* For You: where the new posts end (update 110) */
 .caught-up { display: grid; justify-items: center; gap: 4px; padding: 26px 20px; text-align: center; border-bottom: 1px solid var(--line); }
 .caught-up svg { box-sizing: content-box; padding: 9px; margin-bottom: 4px; border-radius: 50%; color: #fff; background: #2f9e5b; }
+.ask-interest { margin: 4px 0 12px; padding: 12px 14px; border-radius: 16px; background: var(--card); }
+.ask-interest.done { display: flex; align-items: center; justify-content: space-between; gap: 12px; }
+.ask-buttons { display: grid; grid-template-columns: 1fr 1fr; gap: 8px; margin-top: 8px; }
+.ask-buttons .btn { display: flex; align-items: center; justify-content: center; gap: 6px; }
+.some-people { margin: 12px 0; }
+.some-people h3 { margin: 0; }
+.some-people .grow { min-width: 0; }
+.some-people .grow strong { display: block; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
 .back-again { display: flex; align-items: center; gap: 6px; margin: 0; padding: 10px 0 0 4px; }
