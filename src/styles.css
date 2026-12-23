@@ -1109,6 +1109,11 @@ a.composer-name { display: inline-block; color: inherit; }
 .admin .stat-grid { margin: 0; grid-template-columns: repeat(auto-fill, minmax(160px, 1fr)); }
 .admin .stat { cursor: default; margin: 0; padding: 14px; }
 .stat-icon { width: 32px; height: 32px; border-radius: 10px; background: var(--accent-soft); color: var(--accent); display: grid; place-items: center; margin-bottom: 6px; }
+.most-active-head { display: flex; align-items: center; gap: 6px; flex-wrap: wrap; }
+.most-active-head h3 { flex: 1 0 160px; margin: 0; }
+.most-active { padding: 0 8px; }
+.most-active > :first-child { margin-inline: -8px; }
+.most-active-bar { display: block; height: 4px; border-radius: 4px; background: var(--accent); margin: -2px 0 8px; }
 .chart-grid { display: grid; grid-template-columns: repeat(auto-fit, minmax(260px, 1fr)); gap: 10px; }
 .chart { margin: 0; padding: 14px 14px 10px; }
 .chart figcaption { display: flex; align-items: baseline; gap: 8px; margin-bottom: 10px; }

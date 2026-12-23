@@ -475,6 +475,10 @@ object Repo {
         (it["coins"]?.jsonPrimitive?.longOrNull ?: 0) to (it["holders"]?.jsonPrimitive?.longOrNull ?: 0)
     }
 
+    /** Owner only: who is here now or was in the last hour. Also people who hide their status from others (marked). */
+    suspend fun activePeople(): List<ActivePerson> = rpcList("owner_active_people", buildJsonObject { })
+    suspend fun mostActive(days: Int): MostActive = db.rpc("owner_most_active", buildJsonObject { put("p_days", days) }).decodeAs<MostActive>()
+
     suspend fun topChatters(days: Int): List<TopChatter> = rpcList("owner_top_chatters", buildJsonObject { put("p_days", days) })
 
     /** Two-step check for the owner tools: the id of a verified authenticator, or null if none is set up. */
@@ -494,6 +498,9 @@ object Repo {
     // ------------------------------------------------------------ admin: dashboard and rules
 
     /** The numbers on the Admin dashboard (staff with stats.view). */
+    /** How many people are here now, in the last hour and in the last 24 hours: totals, never who (update 105). */
+    suspend fun adminActive(): JsonObject = db.rpc("admin_active").decodeAs<JsonObject>()
+
     suspend fun adminOverview(): JsonObject = db.rpc("admin_overview").decodeAs<JsonObject>()
 
     suspend fun adminActivity(days: Int = 14): List<AdminDay> = rpcList("admin_activity", buildJsonObject { put("p_days", days) })

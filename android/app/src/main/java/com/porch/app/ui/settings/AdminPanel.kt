@@ -61,6 +61,7 @@ import com.porch.app.data.AppState
 import com.porch.app.data.Errors
 import com.porch.app.data.Repo
 import com.porch.app.ui.theme.Space
+import androidx.lifecycle.repeatOnLifecycle
 import kotlinx.coroutines.launch
 import kotlinx.serialization.json.JsonObject
 import kotlinx.serialization.json.intOrNull
@@ -76,6 +77,19 @@ fun AdminDashboard(onOpenTab: (String) -> Unit, onOpenProfile: (String) -> Unit 
     var usage by remember { mutableStateOf(DashboardCache.usage) }
     var newest by remember { mutableStateOf(DashboardCache.newest) }
     val me = AppState.me
+    // counted again every 30 seconds, only while this page is on screen
+    var active by remember { mutableStateOf(DashboardCache.active) }
+    var people by remember { mutableStateOf(DashboardCache.people) }
+    val here = androidx.lifecycle.compose.LocalLifecycleOwner.current
+    LaunchedEffect(here) {
+        here.lifecycle.repeatOnLifecycle(androidx.lifecycle.Lifecycle.State.STARTED) {
+            while (true) {
+                com.porch.app.data.attempt { Repo.adminActive() }.onSuccess { active = it; DashboardCache.active = it }
+                if (me?.staffRole == "owner") com.porch.app.data.attempt { Repo.activePeople() }.onSuccess { people = it; DashboardCache.people = it }
+                kotlinx.coroutines.delay(30_000)
+            }
+        }
+    }
     LaunchedEffect(Unit) {
         // all four at once, not one after another
         kotlinx.coroutines.coroutineScope {
@@ -94,6 +108,7 @@ fun AdminDashboard(onOpenTab: (String) -> Unit, onOpenProfile: (String) -> Unit 
             Stat("Open reports", n("open_reports"), Modifier.weight(1f), urgent = n("open_reports") > 0) { onOpenTab("Reports") }
             Stat("Verification", n("pending_verification"), Modifier.weight(1f), urgent = n("pending_verification") > 0) { onOpenTab("Verification") }
         }
+        active?.let { ActiveNow(it, people, onOpenProfile) }
         Text("People", style = MaterialTheme.typography.titleSmall, fontWeight = FontWeight.Bold, modifier = Modifier.padding(top = Space.sm))
         Row(horizontalArrangement = Arrangement.spacedBy(10.dp)) {
             Stat("Accounts", n("accounts"), Modifier.weight(1f))
@@ -131,7 +146,7 @@ fun AdminDashboard(onOpenTab: (String) -> Unit, onOpenProfile: (String) -> Unit 
             Bars("People active", usage.map { it.active.toDouble() }, Modifier.weight(1f), total = false)
             Bars("Minutes each", usage.map { it.avgMinutes }, Modifier.weight(1f), total = false)
         }
-        if (me?.staffRole == "owner") TopChatters(onOpenProfile)
+        if (me?.staffRole == "owner") { MostActivePeople(onOpenProfile); TopChatters(onOpenProfile) }
         if (newest.isNotEmpty()) {
             Text("Newest people", style = MaterialTheme.typography.titleSmall, fontWeight = FontWeight.Bold, modifier = Modifier.padding(top = Space.sm))
             newest.forEach { u -> PersonRow(u, onOpenProfile) }
@@ -142,9 +157,83 @@ fun AdminDashboard(onOpenTab: (String) -> Unit, onOpenProfile: (String) -> Unit 
 /** The Overview's last numbers, kept while the app is open (only staff with stats.view ever see this tab). */
 private object DashboardCache {
     var data: JsonObject? = null
+    var active: JsonObject? = null
+    var people: List<com.porch.app.data.ActivePerson> = emptyList()
     var days: List<AdminDay> = emptyList()
     var usage: List<AdminDay> = emptyList()
     var newest: List<AdminUser> = emptyList()
+}
+
+/** How many people have Porch open right now, with the last hour and day beside it. For the owner, also who. */
+@Composable
+internal fun ActiveNow(d: JsonObject, people: List<com.porch.app.data.ActivePerson> = emptyList(), onOpenProfile: (String) -> Unit = {}) {
+    fun n(k: String) = java.text.NumberFormat.getIntegerInstance().format(d[k]?.jsonPrimitive?.intOrNull ?: 0)
+    val soft = MaterialTheme.colorScheme.onSurfaceVariant
+    var all by androidx.compose.runtime.saveable.rememberSaveable { mutableStateOf(false) }
+    Column(Modifier.fillMaxWidth().clip(RoundedCornerShape(16.dp)).background(MaterialTheme.colorScheme.surfaceContainerLow)) {
+    Row(Modifier.fillMaxWidth().padding(14.dp), verticalAlignment = Alignment.CenterVertically) {
+        Column(Modifier.weight(1f)) {
+            Row(verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(8.dp)) {
+                Box(Modifier.size(10.dp).background(androidx.compose.ui.graphics.Color(0xFF31A24C), androidx.compose.foundation.shape.CircleShape))
+                Text("Active now", style = MaterialTheme.typography.labelLarge, color = soft)
+            }
+            Text(n("now"), style = MaterialTheme.typography.headlineMedium, fontWeight = FontWeight.Bold)
+        }
+        listOf("Last hour" to "hour", "Last 24 hours" to "day").forEach { (label, k) ->
+            Column(Modifier.padding(start = 20.dp), horizontalAlignment = Alignment.End) {
+                Text(n(k), style = MaterialTheme.typography.titleMedium, fontWeight = FontWeight.Bold)
+                Text(label, style = MaterialTheme.typography.labelMedium, color = soft)
+            }
+        }
+    }
+    (if (all) people else people.take(5)).forEach { p ->
+        Row(Modifier.fillMaxWidth().clickable { onOpenProfile(p.username) }.padding(horizontal = 14.dp, vertical = 7.dp), verticalAlignment = Alignment.CenterVertically) {
+            Box {
+                Avatar(p.avatarUrl, p.displayName, 38.dp)
+                if (p.here) Box(Modifier.align(Alignment.BottomEnd).size(12.dp).background(MaterialTheme.colorScheme.surfaceContainerLow, androidx.compose.foundation.shape.CircleShape)
+                    .padding(2.dp).background(androidx.compose.ui.graphics.Color(0xFF31A24C), androidx.compose.foundation.shape.CircleShape))
+            }
+            Spacer(Modifier.width(Space.md))
+            Column(Modifier.weight(1f)) {
+                com.porch.app.ui.components.NameLine(p.displayName, p.verified, style = MaterialTheme.typography.bodyLarge)
+                Text((if (p.here) "Active now" else "Active " + com.porch.app.ui.components.timeAgo(p.seenAt) + " ago") + (if (p.hidden) " · Hides status" else ""), style = MaterialTheme.typography.labelMedium, color = soft)
+            }
+            if (p.today >= 60) Text(spent(p.today) + " today", style = MaterialTheme.typography.labelMedium, color = soft)
+        }
+    }
+    if (people.size > 5) Text(if (all) "Show fewer" else "Show all ${people.size}", style = MaterialTheme.typography.labelLarge, fontWeight = FontWeight.SemiBold,
+        modifier = Modifier.fillMaxWidth().clickable { all = !all }.padding(horizontal = 14.dp, vertical = 12.dp))
+    else if (people.isNotEmpty()) Spacer(Modifier.height(7.dp))
+    }
+}
+
+/** 45 -> "under 1m", 300 -> "5m", 7500 -> "2h 5m". */
+internal fun spent(seconds: Int): String {
+    val m = seconds / 60
+    return when { m < 1 -> "under 1m"; m < 60 -> "${m}m"; m % 60 == 0 -> "${m / 60}h"; else -> "${m / 60}h ${m % 60}m" }
+}
+
+/** Owner only: who spends the most time in Porch, and everyone's time together for each of the last 14 days. */
+@Composable
+private fun MostActivePeople(onOpenProfile: (String) -> Unit) {
+    var days by androidx.compose.runtime.saveable.rememberSaveable { mutableStateOf(7) }
+    var data by com.porch.app.ui.components.rememberLast<com.porch.app.data.MostActive?>("most-active/$days", null)
+    var error by remember(days) { mutableStateOf<String?>(null) }
+    LaunchedEffect(days) { com.porch.app.data.attempt { Repo.mostActive(days) }.onSuccess { data = it }.onFailure { error = Errors.message(it) } }
+    MostActiveBody(days, { days = it }, data, error, onOpenProfile)
+}
+
+@Composable
+internal fun MostActiveBody(days: Int, onDays: (Int) -> Unit, data: com.porch.app.data.MostActive?, error: String?, onOpenProfile: (String) -> Unit) {
+    RankHead("Most active people", days, onDays)
+    when {
+        data == null -> Text(error ?: "Loading…", color = MaterialTheme.colorScheme.onSurfaceVariant)
+        data.people.isEmpty() -> Text("No time counted yet.", color = MaterialTheme.colorScheme.onSurfaceVariant)
+        else -> {
+            Bars("Time in Porch, everyone together", data.days.map { it.minutes.toDouble() }, Modifier.fillMaxWidth()) { spent(it.toInt() * 60) }
+            RankList(data.people.map { Ranked(it.username, it.displayName, it.avatarUrl, it.verified, it.seconds.toLong(), spent(it.seconds), if (it.days == 1) "1 day" else "${it.days} days") }, onOpenProfile)
+        }
+    }
 }
 
 @Composable
@@ -173,8 +262,19 @@ private fun TopChatters(onOpenProfile: (String) -> Unit) {
 
 @Composable
 internal fun TopChattersBody(days: Int, onDays: (Int) -> Unit, rows: List<com.porch.app.data.TopChatter>?, error: String?, onOpenProfile: (String) -> Unit) {
+    RankHead("Top chatters", days, onDays)
+    when {
+        rows == null -> Text(error ?: "Loading…", color = MaterialTheme.colorScheme.onSurfaceVariant)
+        rows.isEmpty() -> Text("No messages in this time.", color = MaterialTheme.colorScheme.onSurfaceVariant)
+        else -> RankList(rows.map { Ranked(it.username, it.displayName, it.avatarUrl, it.verified, it.sent, "${it.sent}", if (it.chats == 1L) "1 chat" else "${it.chats} chats") }, onOpenProfile)
+    }
+}
+
+/** A list's name with Today / Week / Month beside it. */
+@Composable
+private fun RankHead(title: String, days: Int, onDays: (Int) -> Unit) {
     Row(Modifier.fillMaxWidth().padding(top = Space.sm), verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(Space.sm)) {
-        Text("Top chatters", style = MaterialTheme.typography.titleSmall, fontWeight = FontWeight.Bold, modifier = Modifier.weight(1f))
+        Text(title, style = MaterialTheme.typography.titleSmall, fontWeight = FontWeight.Bold, modifier = Modifier.weight(1f))
         listOf(1 to "Today", 7 to "Week", 30 to "Month").forEach { (d, name) ->
             val on = d == days
             Text(name, style = MaterialTheme.typography.labelMedium, color = if (on) MaterialTheme.colorScheme.surface else MaterialTheme.colorScheme.onSurfaceVariant,
@@ -182,25 +282,28 @@ internal fun TopChattersBody(days: Int, onDays: (Int) -> Unit, rows: List<com.po
                     .clickable { onDays(d) }.padding(horizontal = 12.dp, vertical = 7.dp))
         }
     }
-    when {
-        rows == null -> Text(error ?: "Loading…", color = MaterialTheme.colorScheme.onSurfaceVariant)
-        rows.isEmpty() -> Text("No messages in this time.", color = MaterialTheme.colorScheme.onSurfaceVariant)
-        else -> Column(Modifier.fillMaxWidth().clip(RoundedCornerShape(18.dp)).background(MaterialTheme.colorScheme.surfaceContainer).padding(vertical = 6.dp)) {
-            val most = rows.first().sent.coerceAtLeast(1)
-            rows.take(10).forEachIndexed { i, r ->
-                Row(Modifier.fillMaxWidth().clickable { onOpenProfile(r.username) }.padding(horizontal = Space.md, vertical = 8.dp), verticalAlignment = Alignment.CenterVertically) {
-                    Text("${i + 1}", style = MaterialTheme.typography.labelLarge, color = MaterialTheme.colorScheme.onSurfaceVariant, modifier = Modifier.width(24.dp))
-                    Avatar(r.avatarUrl, r.displayName, 38.dp)
-                    Spacer(Modifier.width(Space.md))
-                    Column(Modifier.weight(1f)) {
-                        com.porch.app.ui.components.NameLine(r.displayName, r.verified, style = MaterialTheme.typography.bodyLarge)
-                        Box(Modifier.padding(top = 5.dp).fillMaxWidth((r.sent.toFloat() / most).coerceIn(0.03f, 1f)).height(4.dp).clip(RoundedCornerShape(50)).background(MaterialTheme.colorScheme.onSurface))
-                    }
-                    Spacer(Modifier.width(Space.md))
-                    Column(horizontalAlignment = Alignment.End) {
-                        Text("${r.sent}", fontWeight = FontWeight.Bold)
-                        Text(if (r.chats == 1L) "1 chat" else "${r.chats} chats", style = MaterialTheme.typography.labelSmall, color = MaterialTheme.colorScheme.onSurfaceVariant)
-                    }
+}
+
+private class Ranked(val username: String, val name: String, val avatar: String?, val verified: String?, val amount: Long, val shown: String, val under: String)
+
+/** The first ten, each with a bar against the first one. */
+@Composable
+private fun RankList(rows: List<Ranked>, onOpenProfile: (String) -> Unit) {
+    Column(Modifier.fillMaxWidth().clip(RoundedCornerShape(18.dp)).background(MaterialTheme.colorScheme.surfaceContainer).padding(vertical = 6.dp)) {
+        val most = rows.first().amount.coerceAtLeast(1)
+        rows.take(10).forEachIndexed { i, r ->
+            Row(Modifier.fillMaxWidth().clickable { onOpenProfile(r.username) }.padding(horizontal = Space.md, vertical = 8.dp), verticalAlignment = Alignment.CenterVertically) {
+                Text("${i + 1}", style = MaterialTheme.typography.labelLarge, color = MaterialTheme.colorScheme.onSurfaceVariant, modifier = Modifier.width(24.dp))
+                Avatar(r.avatar, r.name, 38.dp)
+                Spacer(Modifier.width(Space.md))
+                Column(Modifier.weight(1f)) {
+                    com.porch.app.ui.components.NameLine(r.name, r.verified, style = MaterialTheme.typography.bodyLarge)
+                    Box(Modifier.padding(top = 5.dp).fillMaxWidth((r.amount.toFloat() / most).coerceIn(0.03f, 1f)).height(4.dp).clip(RoundedCornerShape(50)).background(MaterialTheme.colorScheme.onSurface))
+                }
+                Spacer(Modifier.width(Space.md))
+                Column(horizontalAlignment = Alignment.End) {
+                    Text(r.shown, fontWeight = FontWeight.Bold)
+                    Text(r.under, style = MaterialTheme.typography.labelSmall, color = MaterialTheme.colorScheme.onSurfaceVariant)
                 }
             }
         }
@@ -275,13 +378,13 @@ fun RulesPanel(canChange: Boolean) {
 
 /** A small bar chart: one bar a day, today on the right. Shows the total, or today's number. */
 @Composable
-private fun Bars(label: String, values: List<Double>, modifier: Modifier, total: Boolean = true) {
+private fun Bars(label: String, values: List<Double>, modifier: Modifier, total: Boolean = true, words: ((Double) -> String)? = null) {
     val color = MaterialTheme.colorScheme.primary
     val max = (values.maxOrNull() ?: 0.0).coerceAtLeast(1.0)
     val shown = if (total) values.sum() else values.lastOrNull() ?: 0.0
     Column(modifier.clip(RoundedCornerShape(16.dp)).background(MaterialTheme.colorScheme.surfaceContainerLow).padding(12.dp)) {
         Text(label, style = MaterialTheme.typography.labelMedium, color = MaterialTheme.colorScheme.onSurfaceVariant)
-        Text(if (shown % 1.0 == 0.0) java.text.NumberFormat.getIntegerInstance().format(shown.toLong()) else "%.1f".format(shown),
+        Text(words?.invoke(shown) ?: if (shown % 1.0 == 0.0) java.text.NumberFormat.getIntegerInstance().format(shown.toLong()) else "%.1f".format(shown),
             style = MaterialTheme.typography.titleMedium, fontWeight = FontWeight.Bold)
         Text(if (total) "in 14 days" else "today", style = MaterialTheme.typography.labelSmall, color = MaterialTheme.colorScheme.onSurfaceVariant)
         Spacer(Modifier.height(6.dp))

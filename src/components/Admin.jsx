@@ -162,6 +162,20 @@ function Overview({ go, counts, openPerson }) {
   const [days, setDays] = useState(null);
   const [usage, setUsage] = useState([]);
   const [recent, setRecent] = useState([]);
+  const [active, setActive] = useState(null);
+  const [people, setPeople] = useState([]);
+  const owner = can('platform.config');
+  // How many people are here now, and for the owner who (migration 105). Read again every 30 seconds while the page is open.
+  useEffect(() => {
+    const load = () => {
+      if (document.hidden) return;
+      supabase.rpc('admin_active').then(({ data, error }) => { if (!error) setActive(data); }, () => {});
+      if (owner) supabase.rpc('owner_active_people').then(({ data, error }) => { if (!error) setPeople(data || []); }, () => {});
+    };
+    load();
+    const timer = setInterval(load, 30000);
+    return () => clearInterval(timer);
+  }, [owner]);
   useEffect(() => {
     rpc('admin_overview').then((r) => r.ok && setS(r.data));
     supabase.rpc('admin_activity', { p_days: 14 }).then(({ data, error }) => setDays(error ? [] : data));
@@ -176,8 +190,9 @@ function Overview({ go, counts, openPerson }) {
     ['bots', counts.bots, 'adm_wait_bots', 'bot'],
   ].filter(([key]) => TABS.find(([k, p]) => k === key && p !== 'announce' && can(p)));
   const tiles = [
+    ...(active ? [['active_now', active.now, t('adm_activeMore', { hour: active.hour, day: active.day }), 'zap']] : []),
     ['accounts', s.accounts, `+${s.new_accounts_7d} ${t('adm_this_week')}`, 'people'],
-    ['active_7d', s.active_7d, null, 'zap'],
+    ['active_7d', s.active_7d, null, 'people'],
     ['posts', s.posts, `+${s.posts_7d} ${t('adm_this_week')}`, 'page'],
     ['comments', s.comments, null, 'comment'],
     ['groups', s.groups, null, 'friends'],
@@ -209,6 +224,8 @@ function Overview({ go, counts, openPerson }) {
           </div>
         ))}
       </section>
+      {people.length > 0 && <ActivePeople people={people} onOpen={openPerson} />}
+      {owner && <MostActive onOpen={openPerson} />}
       {days === null ? null : days.length === 0 ? (
         <p className="muted small">{t('needUpdate010')}</p>
       ) : (
@@ -236,9 +253,66 @@ function Overview({ go, counts, openPerson }) {
   );
 }
 
+const spent = (seconds) => {
+  const m = Math.floor(seconds / 60);
+  if (m < 1) return '<1m';
+  return m < 60 ? `${m}m` : `${Math.floor(m / 60)}h${m % 60 ? ` ${m % 60}m` : ''}`;
+};
+
+// Owner only: who has Porch open, then who had it open in the last hour.
+function ActivePeople({ people, onOpen }) {
+  const t = useT();
+  const [all, setAll] = useState(false);
+  return (
+    <section className="card">
+      <h3>{t('adm_stat_active_now')}</h3>
+      {(all ? people : people.slice(0, 6)).map((p) => (
+        <PersonLine key={p.id} p={p} onOpen={onOpen}>
+          <span className="muted small"> · {p.here ? t('adm_activeHere') : t.ago(p.seen_at)}{p.today >= 60 ? ` · ${t('adm_timeToday', { time: spent(p.today) })}` : ''}{p.hidden ? ` · ${t('adm_hidesStatus')}` : ''}</span>
+        </PersonLine>
+      ))}
+      {people.length > 6 && <button className="btn small" onClick={() => setAll(!all)}>{all ? t('adm_showFewer') : t('adm_showAll', { n: people.length })}</button>}
+    </section>
+  );
+}
+
+// Owner only: who spends the most time in Porch, and everyone's time together for each day.
+function MostActive({ onOpen }) {
+  const t = useT();
+  const [span, setSpan] = useState(7);
+  const [data, setData] = useState(null);
+  useEffect(() => {
+    let alive = true;
+    supabase.rpc('owner_most_active', { p_days: span }).then(({ data: d, error }) => { if (alive && !error) setData(d); }, () => {});
+    return () => { alive = false; };
+  }, [span]);
+  if (!data) return null;
+  const most = Math.max(1, data.people[0]?.seconds || 0);
+  return (
+    <>
+      <section className="card">
+        <div className="most-active-head">
+          <h3>{t('adm_mostActive')}</h3>
+          {[[1, 'adm_spanDay'], [7, 'adm_spanWeek'], [30, 'adm_spanMonth']].map(([n, label]) => (
+            <button key={n} className={`btn small ${n === span ? 'primary' : ''}`} aria-pressed={n === span} onClick={() => setSpan(n)}>{t(label)}</button>
+          ))}
+        </div>
+        {data.people.length === 0 && <p className="muted small">{t('adm_noTime')}</p>}
+        {data.people.slice(0, 10).map((p) => (
+          <div key={p.id} className="most-active">
+            <PersonLine p={p} onOpen={onOpen}><span className="muted small"> · {spent(p.seconds)}</span></PersonLine>
+            <span className="most-active-bar" style={{ width: `${Math.max(2, (p.seconds / most) * 100)}%` }} />
+          </div>
+        ))}
+      </section>
+      <BarChart title={t('adm_chart_time')} rows={data.days} field="minutes" words={(n) => spent(n * 60)} />
+    </>
+  );
+}
+
 // One measure over the last days: thin bars, rounded tops, a tooltip on hover,
 // and the same numbers as a table for screen readers and anyone who prefers it.
-function BarChart({ title, rows, field }) {
+function BarChart({ title, rows, field, words = (n) => Number(n).toLocaleString() }) {
   const t = useT();
   const [hover, setHover] = useState(null);
   const max = Math.max(1, ...rows.map((r) => Number(r[field])));
@@ -249,7 +323,7 @@ function BarChart({ title, rows, field }) {
     <figure className="card chart">
       <figcaption>
         <span className="muted small">{title}</span>
-        <strong>{total.toLocaleString()}</strong>
+        <strong>{words(total)}</strong>
         <span className="muted small">{t('adm_last14')}</span>
       </figcaption>
       <div className="chart-plot" onMouseLeave={() => setHover(null)}>
