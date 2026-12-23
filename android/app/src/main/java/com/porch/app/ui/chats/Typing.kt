@@ -18,7 +18,6 @@ import androidx.compose.foundation.shape.CircleShape
 import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.runtime.Composable
-import androidx.compose.runtime.DisposableEffect
 import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableStateMapOf
@@ -73,8 +72,9 @@ class TypingState internal constructor() {
 fun rememberTyping(chatId: String, meId: String): TypingState {
     val state = remember(chatId) { TypingState() }
     val scope = rememberCoroutineScope()
-    DisposableEffect(chatId) {
-        if (!Backend.isConfigured) return@DisposableEffect onDispose { }
+    // Only while the chat is on screen: one put aside or in the background has nobody to show it to.
+    androidx.lifecycle.compose.LifecycleStartEffect(chatId) {
+        if (!Backend.isConfigured) return@LifecycleStartEffect onStopOrDispose { }
         val ch = runCatching {
             Backend.client.channel("typing:$chatId") { broadcast { receiveOwnBroadcasts = false } }
         }.getOrNull()
@@ -90,8 +90,9 @@ fun rememberTyping(chatId: String, meId: String): TypingState {
                 runCatching { c.subscribe() }
             }
         }
-        onDispose {
+        onStopOrDispose {
             job?.cancel()
+            state.who.clear()
             state.channel = null
             ch?.let { c -> scope.launch { runCatching { Backend.client.realtime.removeChannel(c) } } }
         }

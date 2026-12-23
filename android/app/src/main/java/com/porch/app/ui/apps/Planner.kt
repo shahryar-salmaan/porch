@@ -1,5 +1,8 @@
 package com.porch.app.ui.apps
 
+import com.porch.app.ui.components.PorchDialog
+import com.porch.app.ui.components.DialogConfirm
+import com.porch.app.ui.components.DialogCancel
 import com.porch.app.ui.components.PorchIcons
 import androidx.compose.animation.animateColorAsState
 import androidx.compose.foundation.background
@@ -28,7 +31,6 @@ import androidx.compose.foundation.text.KeyboardActions
 import androidx.compose.foundation.text.KeyboardOptions
 import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.filled.CheckCircle
-import androidx.compose.material3.AlertDialog
 import androidx.compose.material3.Button
 import androidx.compose.material3.DatePicker
 import androidx.compose.material3.DatePickerDialog
@@ -526,15 +528,12 @@ fun PickDate(initial: LocalDate?, allowClear: Boolean = true, onDismiss: () -> U
 fun PickTime(initial: LocalTime?, onDismiss: () -> Unit, onPick: (LocalTime?) -> Unit) {
     val now = initial ?: LocalTime.now().withMinute(0).plusHours(1)
     val state = rememberTimePickerState(now.hour, now.minute, is24Hour = false)
-    AlertDialog(
+    PorchDialog(
         onDismissRequest = onDismiss,
-        text = { TimePicker(state) },
-        confirmButton = { TextButton(onClick = { onPick(LocalTime.of(state.hour, state.minute)) }) { Text("OK") } },
-        dismissButton = {
-            Row {
-                if (initial != null) TextButton(onClick = { onPick(null) }) { Text("Clear") }
-                TextButton(onClick = onDismiss) { Text("Cancel") }
-            }
-        },
+        title = { Text("Pick a time") },
+        text = { TimePicker(state, Modifier.fillMaxWidth()) },
+        confirmButton = { DialogConfirm(onClick = { onPick(LocalTime.of(state.hour, state.minute)) }) { Text("OK") } },
+        dismissButton = { DialogCancel(onClick = onDismiss) { Text("Cancel") } },
+        extraButton = { if (initial != null) TextButton(onClick = { onPick(null) }, Modifier.fillMaxWidth()) { Text("Clear") } },
     )
 }

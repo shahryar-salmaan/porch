@@ -1,5 +1,8 @@
 package com.porch.app.ui.home
 
+import com.porch.app.ui.components.PorchDialog
+import com.porch.app.ui.components.DialogConfirm
+import com.porch.app.ui.components.DialogCancel
 import com.porch.app.ui.components.PorchIcons
 import androidx.compose.foundation.BorderStroke
 import androidx.compose.foundation.background
@@ -27,7 +30,6 @@ import androidx.compose.foundation.shape.CircleShape
 import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.filled.CheckCircle
-import androidx.compose.material3.AlertDialog
 import androidx.compose.material3.Button
 import androidx.compose.material3.Icon
 import androidx.compose.material3.MaterialTheme
@@ -202,15 +204,16 @@ private fun HighlightEditor(highlight: Highlight?, onDone: () -> Unit) {
             }
         }
     }
-    if (confirmDelete && highlight != null) AlertDialog(
+    if (confirmDelete && highlight != null) PorchDialog(
         onDismissRequest = { confirmDelete = false },
-        text = { Text("Delete this highlight? The stories themselves are not deleted.") },
+        title = { Text("Delete this highlight?") },
+        text = { Text("The stories themselves are not deleted.") },
         confirmButton = {
-            TextButton(onClick = {
+            DialogConfirm(danger = true, onClick = {
                 confirmDelete = false
                 scope.launch { attempt { Repo.deleteHighlight(highlight.id) }.onSuccess { onDone() }.onFailure { AppState.toast(Errors.message(it)) } }
-            }) { Text("Delete", color = MaterialTheme.colorScheme.error) }
+            }) { Text("Delete") }
         },
-        dismissButton = { TextButton(onClick = { confirmDelete = false }) { Text("Cancel") } },
+        dismissButton = { DialogCancel(onClick = { confirmDelete = false }) { Text("Cancel") } },
     )
 }

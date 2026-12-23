@@ -1,5 +1,8 @@
 package com.porch.app.ui.settings
 
+import com.porch.app.ui.components.PorchDialog
+import com.porch.app.ui.components.DialogConfirm
+import com.porch.app.ui.components.DialogCancel
 import androidx.compose.ui.graphics.drawscope.clipRect
 import com.porch.app.ui.components.PorchIcons
 import androidx.compose.ui.unit.sp
@@ -25,7 +28,6 @@ import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.height
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.width
-import androidx.compose.material3.AlertDialog
 import androidx.compose.material3.Button
 import androidx.compose.material3.FilterChip
 import androidx.compose.material3.Icon
@@ -154,17 +156,17 @@ internal fun AccountSection() {
     }
     if (leaving) ConfirmDialog("Sign out?", "You'll stop getting notifications on this phone.", "Sign out",
         onConfirm = { leaving = false; AppState.signOut { PushTokens.unregister(context) } }, onDismiss = { leaving = false })
-    if (deleting) AlertDialog(
+    if (deleting) PorchDialog(
         onDismissRequest = { deleting = false },
         title = { Text("Delete your account?") },
         text = {
             Column {
                 Text("Type DELETE to confirm. Everything will be removed for good.")
-                OutlinedTextField(typed, { typed = it }, singleLine = true, modifier = Modifier.padding(top = Space.sm))
+                OutlinedTextField(typed, { typed = it }, singleLine = true, modifier = Modifier.fillMaxWidth().padding(top = Space.sm))
             }
         },
         confirmButton = {
-            TextButton(enabled = typed == "DELETE", onClick = {
+            DialogConfirm(danger = true, enabled = typed == "DELETE", onClick = {
                 deleting = false
                 scope.launch {
                     PushTokens.unregister(context)
@@ -172,9 +174,9 @@ internal fun AccountSection() {
                         .onSuccess { AppState.signOut() }
                         .onFailure { AppState.toast(Errors.message(it)) }
                 }
-            }) { Text("Delete", color = MaterialTheme.colorScheme.error) }
+            }) { Text("Delete") }
         },
-        dismissButton = { TextButton(onClick = { deleting = false }) { Text("Cancel") } },
+        dismissButton = { DialogCancel(onClick = { deleting = false }) { Text("Cancel") } },
     )
 }
 
@@ -239,20 +241,20 @@ internal fun ProfilesSection(onEditProfile: () -> Unit, onOpenProfile: (String) 
         var category by remember { mutableStateOf("") }
         var busy by remember { mutableStateOf(false) }
         var error by remember { mutableStateOf<String?>(null) }
-        AlertDialog(
+        PorchDialog(
             onDismissRequest = { creating = null },
             title = { Text(if (kind == "page") "Create a page" else "Add a profile") },
             text = {
                 Column(verticalArrangement = Arrangement.spacedBy(Space.sm)) {
-                    OutlinedTextField(name, { name = it.take(50) }, label = { Text("Name") }, singleLine = true)
+                    OutlinedTextField(name, { name = it.take(50) }, label = { Text("Name") }, singleLine = true, modifier = Modifier.fillMaxWidth())
                     OutlinedTextField(username, { username = cleanUsername(it) }, label = { Text("Username") }, prefix = { Text("@") }, singleLine = true,
-                        isError = username.isNotEmpty() && !validUsername(username))
-                    if (kind == "page") OutlinedTextField(category, { category = it.take(40) }, label = { Text("Category (e.g. Restaurant)") }, singleLine = true)
+                        isError = username.isNotEmpty() && !validUsername(username), modifier = Modifier.fillMaxWidth())
+                    if (kind == "page") OutlinedTextField(category, { category = it.take(40) }, label = { Text("Category (e.g. Restaurant)") }, singleLine = true, modifier = Modifier.fillMaxWidth())
                     error?.let { Text(it, color = MaterialTheme.colorScheme.error) }
                 }
             },
             confirmButton = {
-                TextButton(enabled = !busy && name.isNotBlank() && validUsername(username), onClick = {
+                DialogConfirm(enabled = !busy && name.isNotBlank() && validUsername(username), onClick = {
                     busy = true
                     scope.launch {
                         attempt { if (kind == "page") Repo.createPage(username, name.trim(), category.trim()) else Repo.createProfile(username, name.trim()) }
@@ -262,7 +264,7 @@ internal fun ProfilesSection(onEditProfile: () -> Unit, onOpenProfile: (String) 
                     }
                 }) { Text("Create") }
             },
-            dismissButton = { TextButton(onClick = { creating = null }) { Text("Cancel") } },
+            dismissButton = { DialogCancel(onClick = { creating = null }) { Text("Cancel") } },
         )
     }
 }

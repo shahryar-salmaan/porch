@@ -1,5 +1,8 @@
 package com.porch.app.ui.apps
 
+import com.porch.app.ui.components.PorchDialog
+import com.porch.app.ui.components.DialogConfirm
+import com.porch.app.ui.components.DialogCancel
 import com.porch.app.ui.components.PorchIcons
 import androidx.compose.animation.core.animateDpAsState
 import androidx.compose.runtime.key
@@ -39,7 +42,6 @@ import androidx.compose.foundation.rememberScrollState
 import androidx.compose.foundation.shape.CircleShape
 import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.foundation.verticalScroll
-import androidx.compose.material3.AlertDialog
 import androidx.compose.material3.Button
 import androidx.compose.material3.ExperimentalMaterial3Api
 import androidx.compose.material3.FilterChip
@@ -509,15 +511,15 @@ fun LudoScreen(id: String, onBack: () -> Unit, onOpenProfile: (String) -> Unit) 
             LudoRulesNote()
         }
     }
-    if (leaving) AlertDialog(
+    if (leaving) PorchDialog(
         onDismissRequest = { leaving = false },
         title = { Text(if (g?.moves == 0) "Cancel this game?" else "Leave this game?") },
         text = { Text(if (g?.moves == 0) "Nobody has moved yet." else "The others play on without you.") },
-        confirmButton = { TextButton(onClick = {
+        confirmButton = { DialogConfirm(onClick = {
             leaving = false
             scope.launch { runCatching { Repo.ludoLeave(id) }.onSuccess { runCatching { channel?.broadcast("moved", JsonObject(emptyMap())) }; load() }.onFailure { AppState.toast(Errors.message(it)) } }
         }) { Text(if (g?.moves == 0) "Cancel game" else "Leave") } },
-        dismissButton = { TextButton(onClick = { leaving = false }) { Text("Keep playing") } },
+        dismissButton = { DialogCancel(onClick = { leaving = false }) { Text("Keep playing") } },
     )
 }
 

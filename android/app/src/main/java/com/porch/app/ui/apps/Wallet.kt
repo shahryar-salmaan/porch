@@ -1,5 +1,8 @@
 package com.porch.app.ui.apps
 
+import com.porch.app.ui.components.PorchDialog
+import com.porch.app.ui.components.DialogConfirm
+import com.porch.app.ui.components.DialogCancel
 import com.porch.app.ui.components.PorchIcons
 import androidx.compose.foundation.background
 import androidx.compose.foundation.clickable
@@ -22,7 +25,6 @@ import androidx.compose.foundation.rememberScrollState
 import androidx.compose.foundation.shape.CircleShape
 import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.foundation.text.KeyboardOptions
-import androidx.compose.material3.AlertDialog
 import androidx.compose.material3.AssistChip
 import androidx.compose.material3.Button
 import androidx.compose.material3.ExperimentalMaterial3Api
@@ -469,7 +471,7 @@ private fun CategoryDialog(cat: Cat?, kind: String, profileId: String, cats: Lis
         onSaved(name.trim())
         onDismiss()
     }
-    AlertDialog(
+    PorchDialog(
         onDismissRequest = onDismiss,
         title = { Text(if (cat == null) "New category" else cat.name) },
         text = {
@@ -491,8 +493,8 @@ private fun CategoryDialog(cat: Cat?, kind: String, profileId: String, cats: Lis
                 }
             }
         },
-        confirmButton = { TextButton(onClick = { save() }, enabled = ok) { Text("Save") } },
-        dismissButton = { TextButton(onClick = onDismiss) { Text("Cancel") } },
+        confirmButton = { DialogConfirm(onClick = { save() }, enabled = ok) { Text("Save") } },
+        dismissButton = { DialogCancel(onClick = onDismiss) { Text("Cancel") } },
     )
 }
 

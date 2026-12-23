@@ -1,5 +1,8 @@
 package com.porch.app.notify
 
+import com.porch.app.ui.components.PorchDialog
+import com.porch.app.ui.components.DialogConfirm
+import com.porch.app.ui.components.DialogCancel
 import android.content.ComponentName
 import android.content.Context
 import android.content.Intent
@@ -10,7 +13,6 @@ import android.provider.Settings
 import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.Spacer
 import androidx.compose.foundation.layout.height
-import androidx.compose.material3.AlertDialog
 import androidx.compose.material3.Text
 import androidx.compose.material3.TextButton
 import androidx.compose.runtime.Composable
@@ -89,7 +91,7 @@ fun BackgroundRunPrompt() {
     }
     if (!show) return
     fun close() { show = false; BackgroundRun.markAsked(context) }
-    AlertDialog(
+    PorchDialog(
         onDismissRequest = { close() },
         title = { Text("Get messages on time") },
         text = {
@@ -103,7 +105,7 @@ fun BackgroundRunPrompt() {
                 }
             }
         },
-        confirmButton = { TextButton(onClick = { close(); BackgroundRun.ask(context) }) { Text("Allow") } },
-        dismissButton = { TextButton(onClick = { close() }) { Text("Not now") } },
+        confirmButton = { DialogConfirm(onClick = { close(); BackgroundRun.ask(context) }) { Text("Allow") } },
+        dismissButton = { DialogCancel(onClick = { close() }) { Text("Not now") } },
     )
 }

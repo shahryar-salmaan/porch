@@ -219,6 +219,9 @@ class ChatHeadService : Service() {
                              val params: WindowManager.LayoutParams) {
         var count = 0
         var moving: android.animation.ValueAnimator? = null
+        /** Where [moving] is taking it. */
+        var toX = 0
+        var toY = 0
         /** The picture shown (to notice when it changes) and the name. */
         var url: String? = null
         var title: String? = null
@@ -422,6 +425,7 @@ class ChatHeadService : Service() {
     /** Puts a chat's head in front (newest), keeping the chat list head at the back. */
     private fun bringToFront(chatId: String) {
         if (chatId == LIST) return
+        if (order.lastOrNull() == chatId && raiseLater == null) return   // in front already
         order.remove(chatId); order.add(chatId)
         // A window added later is drawn on top, so add it again. Not while a finger is on a head:
         // then it waits for the finger to lift (before, it was skipped, so the count went on the
@@ -908,7 +912,11 @@ class ChatHeadService : Service() {
     }
 
     private fun moveTo(h: Head, x: Int, y: Int) {
+        // On its way there already (the tap and the window both ask for the row): starting over made
+        // every head stop and set off again, once more for each head.
+        if (h.moving?.isRunning == true && h.toX == x && h.toY == y) return
         h.moving?.cancel()
+        h.toX = x; h.toY = y
         val fx = h.params.x; val fy = h.params.y
         if (fx == x && fy == y) return
         val anim = android.animation.ValueAnimator.ofFloat(0f, 1f).setDuration(HEADS_MS)

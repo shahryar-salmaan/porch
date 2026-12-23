@@ -1,5 +1,8 @@
 package com.porch.app.ui.chats
 
+import com.porch.app.ui.components.PorchDialog
+import com.porch.app.ui.components.DialogConfirm
+import com.porch.app.ui.components.DialogCancel
 import androidx.compose.foundation.background
 import androidx.compose.foundation.clickable
 import androidx.compose.foundation.layout.imePadding
@@ -27,7 +30,6 @@ import androidx.compose.foundation.layout.widthIn
 import androidx.compose.foundation.lazy.LazyRow
 import androidx.compose.foundation.lazy.items
 import androidx.compose.foundation.shape.RoundedCornerShape
-import androidx.compose.material3.AlertDialog
 import androidx.compose.material3.FilterChip
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.OutlinedTextField
@@ -154,7 +156,7 @@ private fun MyNoteDialog(me: Profile, note: Note?, onDone: () -> Unit) {
     var body by remember { mutableStateOf(note?.body ?: "") }
     var audience by remember { mutableStateOf(note?.audience ?: if (me.isPage) "everyone" else "friends") }
     var busy by remember { mutableStateOf(false) }
-    AlertDialog(
+    PorchDialog(
         onDismissRequest = onDone,
         title = { Text("Your note") },
         text = {
@@ -171,7 +173,7 @@ private fun MyNoteDialog(me: Profile, note: Note?, onDone: () -> Unit) {
             }
         },
         confirmButton = {
-            TextButton(enabled = !busy && body.isNotBlank(), onClick = {
+            DialogConfirm(enabled = !busy && body.isNotBlank(), onClick = {
                 busy = true
                 scope.launch {
                     runCatching { Repo.saveNote(me.id, body, audience) }
@@ -179,17 +181,15 @@ private fun MyNoteDialog(me: Profile, note: Note?, onDone: () -> Unit) {
                 }
             }) { Text("Share") }
         },
-        dismissButton = {
-            Row {
-                if (note != null) TextButton(enabled = !busy, onClick = {
+        dismissButton = { DialogCancel(onClick = onDone) { Text("Cancel") } },
+        extraButton = {
+                if (note != null) TextButton(modifier = Modifier.fillMaxWidth(), enabled = !busy, onClick = {
                     busy = true
                     scope.launch {
                         runCatching { Repo.deleteNote(me.id) }
                             .onSuccess { onDone() }.onFailure { busy = false; AppState.toast(Errors.message(it)) }
                     }
                 }) { Text("Delete", color = MaterialTheme.colorScheme.error) }
-                TextButton(onClick = onDone) { Text("Cancel") }
-            }
         },
     )
 }

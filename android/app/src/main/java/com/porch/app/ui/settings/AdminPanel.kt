@@ -1,5 +1,8 @@
 package com.porch.app.ui.settings
 
+import com.porch.app.ui.components.PorchDialog
+import com.porch.app.ui.components.DialogConfirm
+import com.porch.app.ui.components.DialogCancel
 import com.porch.app.ui.components.PorchIcons
 import androidx.compose.foundation.Canvas
 import androidx.compose.foundation.background
@@ -36,7 +39,6 @@ import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.width
 import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.foundation.text.KeyboardOptions
-import androidx.compose.material3.AlertDialog
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.OutlinedTextField
 import androidx.compose.material3.Switch
@@ -201,12 +203,12 @@ fun RulesPanel(canChange: Boolean) {
         var text by remember(r.key) { mutableStateOf(r.value.toString()) }
         val v = text.toIntOrNull()
         val ok = v != null && v in r.min..r.max
-        AlertDialog(
+        PorchDialog(
             onDismissRequest = { editing = null },
             title = { Text(r.label) },
             text = {
                 Column {
-                    OutlinedTextField(text, { text = it.filter(Char::isDigit).take(5) }, singleLine = true,
+                    OutlinedTextField(text, { text = it.filter(Char::isDigit).take(5) }, singleLine = true, modifier = Modifier.fillMaxWidth(),
                         keyboardOptions = KeyboardOptions(keyboardType = KeyboardType.Number),
                         supportingText = { Text("Between ${r.min} and ${r.max}. Default ${r.def}.") }, isError = !ok)
                     Spacer(Modifier.height(4.dp))
@@ -214,12 +216,12 @@ fun RulesPanel(canChange: Boolean) {
                 }
             },
             confirmButton = {
-                TextButton(enabled = ok, onClick = {
+                DialogConfirm(enabled = ok, onClick = {
                     editing = null
                     scope.launch { runCatching { Repo.setRule(r.key, v!!) }.onSuccess { reload++; AppState.toast("Saved") }.onFailure { AppState.toast(Errors.message(it)) } }
                 }) { Text("Save") }
             },
-            dismissButton = { TextButton(onClick = { editing = null }) { Text("Cancel") } },
+            dismissButton = { DialogCancel(onClick = { editing = null }) { Text("Cancel") } },
         )
     }
 }
@@ -326,12 +328,12 @@ fun AdminPeople(onOpenProfile: (String) -> Unit) {
 @Composable
 private fun ReasonDialog(title: String, onDone: (String?) -> Unit) {
     var reason by remember { mutableStateOf("") }
-    AlertDialog(
+    PorchDialog(
         onDismissRequest = { onDone(null) },
         title = { Text(title) },
         text = { OutlinedTextField(reason, { reason = it.take(300) }, label = { Text("Reason (they will see it)") }, modifier = Modifier.fillMaxWidth()) },
-        confirmButton = { TextButton(onClick = { onDone(reason.trim()) }) { Text("Remove", color = MaterialTheme.colorScheme.error) } },
-        dismissButton = { TextButton(onClick = { onDone(null) }) { Text("Cancel") } },
+        confirmButton = { DialogConfirm(danger = true, onClick = { onDone(reason.trim()) }) { Text("Remove") } },
+        dismissButton = { DialogCancel(onClick = { onDone(null) }) { Text("Cancel") } },
     )
 }
 
@@ -407,11 +409,11 @@ fun AdminAnnounce() {
             OutlinedTextField(body, { body = it.take(500) }, Modifier.fillMaxWidth(), label = { Text("Message") }, minLines = 3)
             OutlinedTextField(link, { link = it.trim() }, Modifier.fillMaxWidth(), label = { Text("Link (optional)") }, placeholder = { Text("https://") }, singleLine = true)
             Button(onClick = { confirm = true }, enabled = !busy && title.isNotBlank() && body.isNotBlank()) { Text("Send to everyone") }
-            if (confirm) AlertDialog(
+            if (confirm) PorchDialog(
                 onDismissRequest = { confirm = false },
                 title = { Text("Send to everyone?") },
                 text = { Text("\"$title\" will go to every account's notifications and phone. This can't be taken back.") },
-                confirmButton = { TextButton(onClick = {
+                confirmButton = { DialogConfirm(onClick = {
                     confirm = false; busy = true
                     scope.launch {
                         runCatching { Repo.sendBroadcast(title.trim(), body.trim(), link) }
@@ -420,7 +422,7 @@ fun AdminAnnounce() {
                         busy = false
                     }
                 }) { Text("Send") } },
-                dismissButton = { TextButton(onClick = { confirm = false }) { Text("Cancel") } },
+                dismissButton = { DialogCancel(onClick = { confirm = false }) { Text("Cancel") } },
             )
         }
         if (me.can("platform.config")) {

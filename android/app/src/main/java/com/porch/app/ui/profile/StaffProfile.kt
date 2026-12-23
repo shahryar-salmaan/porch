@@ -1,5 +1,8 @@
 package com.porch.app.ui.profile
 
+import com.porch.app.ui.components.PorchDialog
+import com.porch.app.ui.components.DialogConfirm
+import com.porch.app.ui.components.DialogCancel
 import androidx.compose.foundation.clickable
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Column
@@ -11,7 +14,6 @@ import androidx.compose.foundation.layout.navigationBarsPadding
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.rememberScrollState
 import androidx.compose.foundation.verticalScroll
-import androidx.compose.material3.AlertDialog
 import androidx.compose.material3.Button
 import androidx.compose.material3.ButtonDefaults
 import androidx.compose.material3.ExperimentalMaterial3Api
@@ -154,7 +156,7 @@ fun StaffProfileSheet(p: Profile, onBadges: () -> Unit, onDone: () -> Unit) {
     if (noticing) {
         var title by remember { mutableStateOf("") }
         var body by remember { mutableStateOf("") }
-        AlertDialog(
+        PorchDialog(
             onDismissRequest = { if (!busy) noticing = false },
             title = { Text("Message from Porch") },
             text = {
@@ -168,7 +170,7 @@ fun StaffProfileSheet(p: Profile, onBadges: () -> Unit, onDone: () -> Unit) {
                 }
             },
             confirmButton = {
-                TextButton(enabled = title.isNotBlank() && body.isNotBlank() && !busy, onClick = {
+                DialogConfirm(enabled = title.isNotBlank() && body.isNotBlank() && !busy, onClick = {
                     busy = true
                     scope.launch {
                         try {
@@ -182,7 +184,7 @@ fun StaffProfileSheet(p: Profile, onBadges: () -> Unit, onDone: () -> Unit) {
                     }
                 }) { Text("Send") }
             },
-            dismissButton = { TextButton(enabled = !busy, onClick = { noticing = false }) { Text("Cancel") } },
+            dismissButton = { DialogCancel(enabled = !busy, onClick = { noticing = false }) { Text("Cancel") } },
         )
     }
 
@@ -190,7 +192,7 @@ fun StaffProfileSheet(p: Profile, onBadges: () -> Unit, onDone: () -> Unit) {
         var reason by remember { mutableStateOf("") }
         // 0 = for good; otherwise a suspension in days
         var days by remember { mutableIntStateOf(if (me.can("users.ban")) 0 else 7) }
-        AlertDialog(
+        PorchDialog(
             onDismissRequest = { if (!busy) banning = false },
             title = { Text("Ban or suspend ${p.displayName}?") },
             text = {
@@ -208,15 +210,15 @@ fun StaffProfileSheet(p: Profile, onBadges: () -> Unit, onDone: () -> Unit) {
                 }
             },
             confirmButton = {
-                TextButton(enabled = !busy && reason.isNotBlank(), onClick = {
+                DialogConfirm(danger = true, enabled = !busy && reason.isNotBlank(), onClick = {
                     val r = reason.trim()
                     banning = false
                     act(if (days == 0) "Banned" else "Suspended for $days days") {
                         if (days == 0) Repo.banProfileOwner(p.id, r) else Repo.suspendProfileOwner(p.id, r, days)
                     }
-                }) { Text(if (days == 0) "Ban" else "Suspend", color = MaterialTheme.colorScheme.error) }
+                }) { Text(if (days == 0) "Ban" else "Suspend") }
             },
-            dismissButton = { TextButton(enabled = !busy, onClick = { banning = false }) { Text("Cancel") } },
+            dismissButton = { DialogCancel(enabled = !busy, onClick = { banning = false }) { Text("Cancel") } },
         )
     }
 }

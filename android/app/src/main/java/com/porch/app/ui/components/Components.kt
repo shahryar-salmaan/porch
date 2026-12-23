@@ -29,7 +29,6 @@ import androidx.compose.foundation.shape.CircleShape
 import androidx.compose.foundation.text.KeyboardOptions
 import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.filled.Verified
-import androidx.compose.material3.AlertDialog
 import androidx.compose.material3.Button
 import androidx.compose.material3.ButtonDefaults
 import androidx.compose.material3.CircularWavyProgressIndicator
@@ -278,20 +277,14 @@ fun ConfirmDialog(
     onConfirm: () -> Unit,
     onDismiss: () -> Unit,
 ) {
-    AlertDialog(
+    PorchDialog(
         onDismissRequest = onDismiss,
         title = { Text(title) },
         text = { Text(text, modifier = Modifier.verticalScroll(rememberScrollState())) },
         confirmButton = {
-            Button(
-                onClick = { onConfirm(); onDismiss() },
-                colors = if (danger) ButtonDefaults.buttonColors(
-                    containerColor = MaterialTheme.colorScheme.error,
-                    contentColor = MaterialTheme.colorScheme.onError,
-                ) else ButtonDefaults.buttonColors(),
-            ) { Text(confirm) }
+            DialogConfirm(onClick = { onConfirm(); onDismiss() }, danger = danger) { Text(confirm) }
         },
-        dismissButton = { TextButton(onClick = onDismiss) { Text("Cancel") } },
+        dismissButton = { DialogCancel(onClick = onDismiss) { Text("Cancel") } },
     )
 }
 

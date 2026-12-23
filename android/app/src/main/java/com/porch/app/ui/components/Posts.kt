@@ -1,5 +1,9 @@
 package com.porch.app.ui.components
 
+import com.porch.app.ui.settings.ItemRow
+import com.porch.app.ui.settings.Pick
+import com.porch.app.ui.settings.PickList
+import androidx.compose.foundation.horizontalScroll
 import androidx.compose.foundation.rememberScrollState
 import androidx.compose.foundation.verticalScroll
 import androidx.compose.material3.LocalTextStyle
@@ -65,7 +69,6 @@ import androidx.compose.foundation.layout.width
 import androidx.compose.foundation.lazy.LazyColumn
 import androidx.compose.foundation.lazy.items
 import androidx.compose.foundation.text.KeyboardOptions
-import androidx.compose.material3.AlertDialog
 import androidx.compose.material3.RadioButton
 import androidx.compose.material3.Card
 import androidx.compose.material3.CardDefaults
@@ -863,7 +866,7 @@ fun PostCard(
     if (showReactions) ReactionsDialog(post.id, onOpenProfile) { showReactions = false }
     if (staffRemove) {
         var reason by remember { mutableStateOf("") }
-        androidx.compose.material3.AlertDialog(
+        PorchDialog(
             onDismissRequest = { staffRemove = false },
             title = { Text("Remove this post?") },
             text = {
@@ -875,22 +878,22 @@ fun PostCard(
                 }
             },
             confirmButton = {
-                androidx.compose.material3.TextButton(onClick = {
+                DialogConfirm(danger = true, onClick = {
                     staffRemove = false
                     scope.launch {
                         attempt { Repo.modRemovePost(post.id, reason.trim()) }
                             .onSuccess { AppState.toast("Post removed"); onChanged(null) }
                             .onFailure { AppState.toast(Errors.message(it)) }
                     }
-                }) { Text("Remove", color = MaterialTheme.colorScheme.error) }
+                }) { Text("Remove") }
             },
-            dismissButton = { androidx.compose.material3.TextButton(onClick = { staffRemove = false }) { Text("Cancel") } },
+            dismissButton = { DialogCancel(onClick = { staffRemove = false }) { Text("Cancel") } },
         )
     }
     if (editing) {
         var text by remember { mutableStateOf(editedBody ?: post.body) }
         var saving by remember { mutableStateOf(false) }
-        androidx.compose.material3.AlertDialog(
+        PorchDialog(
             onDismissRequest = { if (!saving) editing = false },
             title = { Text("Edit post") },
             text = {
@@ -898,7 +901,7 @@ fun PostCard(
                     minLines = 3, maxLines = 10, modifier = Modifier.fillMaxWidth())
             },
             confirmButton = {
-                androidx.compose.material3.TextButton(enabled = !saving && (text.isNotBlank() || post.imageUrl != null) && text.trim() != (editedBody ?: post.body), onClick = {
+                DialogConfirm(enabled = !saving && (text.isNotBlank() || post.imageUrl != null) && text.trim() != (editedBody ?: post.body), onClick = {
                     saving = true
                     scope.launch {
                         attempt { Repo.editPost(post.id, text) }
@@ -908,7 +911,7 @@ fun PostCard(
                     }
                 }) { Text("Save") }
             },
-            dismissButton = { androidx.compose.material3.TextButton(onClick = { editing = false }) { Text("Cancel") } },
+            dismissButton = { DialogCancel(onClick = { editing = false }) { Text("Cancel") } },
         )
     }
     if (ownerEditing) OwnerTextEdit("post", editedBody ?: post.body, 5000, onDismiss = { ownerEditing = false }) { body, reason ->
@@ -1090,35 +1093,25 @@ fun EditHistoryDialog(postId: Long, current: String?, onDismiss: () -> Unit) {
         com.porch.app.data.attempt { com.porch.app.data.Repo.postEdits(postId) }
             .onSuccess { rows = it }.onFailure { error = Errors.message(it) }
     }
-    androidx.compose.material3.AlertDialog(
-        onDismissRequest = onDismiss,
-        title = { Text("Edit history") },
-        confirmButton = { androidx.compose.material3.TextButton(onClick = onDismiss) { Text("Close") } },
-        text = {
-            val list = rows
-            when {
-                error != null -> Text(error!!)
-                list == null -> Box(Modifier.fillMaxWidth().padding(Space.lg), contentAlignment = Alignment.Center) { androidx.compose.material3.CircularProgressIndicator() }
-                else -> androidx.compose.foundation.lazy.LazyColumn(Modifier.heightIn(max = 440.dp)) {
-                    item {
-                        HistoryVersion("Now", current, highlight = true)
-                    }
-                    if (list.isEmpty()) item {
-                        Text("Earlier versions from before this feature weren't kept.", style = MaterialTheme.typography.bodySmall,
-                            color = MaterialTheme.colorScheme.onSurfaceVariant, modifier = Modifier.padding(top = Space.sm))
-                    }
-                    items(list.size) { i ->
-                        val e = list[i]
-                        val whenText = runCatching {
-                            java.time.format.DateTimeFormatter.ofLocalizedDateTime(java.time.format.FormatStyle.MEDIUM, java.time.format.FormatStyle.SHORT)
-                                .withZone(java.time.ZoneId.systemDefault()).format(java.time.Instant.parse(normalizeIso(e.replacedAt)))
-                        }.getOrDefault(timeAgo(e.replacedAt))
-                        HistoryVersion("${if (i == list.lastIndex) "Original · " else ""}${if (e.byPorch) "changed by Porch" else "replaced"} $whenText", e.body, highlight = false)
-                    }
+    PorchSheet("Edit history", scroll = false, onDismiss = onDismiss) {
+        val list = rows
+        when {
+            error != null -> SheetNote(error!!)
+            list == null -> Loading(Modifier.fillMaxWidth().heightIn(min = 160.dp))
+            else -> LazyColumn(Modifier.weight(1f, fill = false).padding(horizontal = Space.lg)) {
+                item { HistoryVersion("Now", current, highlight = true) }
+                if (list.isEmpty()) item { SheetNote("Earlier versions from before this feature weren't kept.") }
+                items(list.size) { i ->
+                    val e = list[i]
+                    val whenText = runCatching {
+                        java.time.format.DateTimeFormatter.ofLocalizedDateTime(java.time.format.FormatStyle.MEDIUM, java.time.format.FormatStyle.SHORT)
+                            .withZone(java.time.ZoneId.systemDefault()).format(java.time.Instant.parse(normalizeIso(e.replacedAt)))
+                    }.getOrDefault(timeAgo(e.replacedAt))
+                    HistoryVersion("${if (i == list.lastIndex) "Original · " else ""}${if (e.byPorch) "changed by Porch" else "replaced"} $whenText", e.body, highlight = false)
                 }
             }
-        },
-    )
+        }
+    }
 }
 
 @Composable
@@ -1138,41 +1131,26 @@ fun ReactionsDialog(postId: Long, onOpenProfile: (String) -> Unit, onDismiss: ()
     var rows by remember { mutableStateOf<List<PostReaction>?>(null) }
     var tab by remember { mutableStateOf<String?>(null) }
     LaunchedEffect(postId) { rows = runCatching { Repo.postReactions(postId) }.getOrDefault(emptyList()) }
-    AlertDialog(
-        onDismissRequest = onDismiss,
-        title = { Text("Reactions") },
-        text = {
-            Column {
-                val list = rows
-                if (list == null) { SmallLoading(); return@Column }
-                if (list.isEmpty()) { Text("Nothing to show"); return@Column }
+    PorchSheet("Reactions", scroll = false, onDismiss = onDismiss) { close ->
+        val list = rows
+        when {
+            list == null -> Loading(Modifier.fillMaxWidth().heightIn(min = 200.dp))
+            list.isEmpty() -> SheetNote("Nothing to show.")
+            else -> {
                 val kinds = list.groupBy { it.kind }.toList().sortedByDescending { it.second.size }
-                androidx.compose.foundation.layout.FlowRow(horizontalArrangement = Arrangement.spacedBy(Space.xs)) {
+                Row(Modifier.fillMaxWidth().horizontalScroll(rememberScrollState()).padding(horizontal = Space.xl), horizontalArrangement = Arrangement.spacedBy(Space.sm)) {
                     FilterChip(selected = tab == null, onClick = { tab = null }, label = { Text("All ${list.size}") })
                     kinds.forEach { (k, l) -> FilterChip(selected = tab == k, onClick = { tab = k }, label = { Text("${reactionEmoji(k)} ${l.size}") }) }
                 }
-                LazyColumn(Modifier.heightIn(max = 380.dp)) {
+                // keeps its height when you pick one reaction, so the sheet doesn't jump
+                LazyColumn(Modifier.weight(1f, fill = false).heightIn(min = (minOf(list.size, 6) * 64).dp).padding(horizontal = Space.sm)) {
                     items(list.filter { tab == null || it.kind == tab }, key = { it.profileId }) { r ->
-                        Row(
-                            Modifier.fillMaxWidth().clickable { onDismiss(); onOpenProfile(r.username) }.padding(vertical = Space.sm),
-                            verticalAlignment = Alignment.CenterVertically,
-                        ) {
-                            Box {
-                                Avatar(r.avatarUrl, r.displayName, 38.dp)
-                                Text(reactionEmoji(r.kind), fontSize = 13.sp, modifier = Modifier.align(Alignment.BottomEnd))
-                            }
-                            Spacer(Modifier.width(Space.md))
-                            Column(Modifier.weight(1f)) {
-                                NameLine(r.displayName, r.verified, style = MaterialTheme.typography.bodyLarge)
-                                Text("@${r.username}", style = MaterialTheme.typography.bodySmall, color = MaterialTheme.colorScheme.onSurfaceVariant)
-                            }
-                        }
+                        PersonRow(r.avatarUrl, r.displayName, r.username, r.verified, trailing = { Emoji(reactionEmoji(r.kind), 24.dp) }) { close { onOpenProfile(r.username) } }
                     }
                 }
             }
-        },
-        confirmButton = { TextButton(onClick = onDismiss) { Text("Close") } },
-    )
+        }
+    }
 }
 
 private val reportCategories = listOf(
@@ -1188,37 +1166,22 @@ fun ReportDialog(onDismiss: () -> Unit, send: suspend (String, String) -> Result
     var reason by remember { mutableStateOf("") }
     var busy by remember { mutableStateOf(false) }
     val scope = rememberCoroutineScope()
-    AlertDialog(
-        onDismissRequest = onDismiss,
-        title = { Text("Report") },
-        text = {
-            Column {
-                Text("Moderators will look at it. The person won't know who reported it.", style = MaterialTheme.typography.bodyMedium)
-                Spacer(Modifier.height(Space.sm))
-                androidx.compose.foundation.layout.FlowRow(horizontalArrangement = Arrangement.spacedBy(Space.xs)) {
-                    reportCategories.forEach { (k, label) ->
-                        FilterChip(selected = category == k, onClick = { category = k }, label = { Text(label) })
-                    }
-                }
-                OutlinedTextField(
-                    value = reason, onValueChange = { reason = it.take(300) },
-                    label = { Text("More details (optional)") }, modifier = Modifier.fillMaxWidth(),
-                )
+    PorchSheet("Report", "Moderators will look at it. The person won't know who reported it.", onDismiss = onDismiss) { close ->
+        PickList(reportCategories.map { (k, label) -> Pick(k, label) }, category) { category = it }
+        OutlinedTextField(
+            value = reason, onValueChange = { reason = it.take(300) }, label = { Text("More details (optional)") },
+            modifier = Modifier.fillMaxWidth().padding(horizontal = Space.xl, vertical = Space.sm),
+        )
+        DialogConfirm(enabled = !busy, danger = true, modifier = Modifier.fillMaxWidth().padding(horizontal = Space.xl), onClick = {
+            busy = true
+            scope.launch {
+                send(category, reason)
+                    .onSuccess { AppState.toast("Thanks. Moderators will review it."); close {} }
+                    .onFailure { AppState.toast(Errors.message(it)) }
+                busy = false
             }
-        },
-        confirmButton = {
-            TextButton(enabled = !busy, onClick = {
-                busy = true
-                scope.launch {
-                    send(category, reason)
-                        .onSuccess { AppState.toast("Thanks. Moderators will review it."); onDismiss() }
-                        .onFailure { AppState.toast(Errors.message(it)) }
-                    busy = false
-                }
-            }) { Text("Send report") }
-        },
-        dismissButton = { TextButton(onClick = onDismiss) { Text("Cancel") } },
-    )
+        }) { Text(if (busy) "Sending…" else "Send report") }
+    }
 }
 
 /** The blue used for "Follow" links in the feed. */
@@ -1232,43 +1195,23 @@ fun WhoCanCommentDialog(postId: Long, onDismiss: () -> Unit) {
     var current by remember { mutableStateOf<String?>(null) }
     var saving by remember { mutableStateOf(false) }
     LaunchedEffect(postId) { current = attempt { Repo.whoCanComment(postId) }.getOrNull() ?: "everyone" }
-    AlertDialog(
-        onDismissRequest = onDismiss,
-        title = { Text("Who can comment?") },
-        text = {
-            Column {
-                Text("Comments already there stay. You can always comment on your own post.",
-                    style = MaterialTheme.typography.bodySmall, color = MaterialTheme.colorScheme.onSurfaceVariant)
-                Spacer(Modifier.height(Space.sm))
-                listOf(
-                    "everyone" to "Everyone who can see the post",
-                    "friends" to "Only your friends",
-                    "off" to "Nobody (turn comments off)",
-                ).forEach { (key, label) ->
-                    Row(
-                        Modifier.fillMaxWidth().clip(MaterialTheme.shapes.small)
-                            .clickable(enabled = current != null && !saving) {
-                                if (key == current) { onDismiss(); return@clickable }
-                                saving = true
-                                scope.launch {
-                                    attempt { Repo.setWhoCanComment(postId, key) }
-                                        .onSuccess { AppState.toast(if (key == "off") "Comments turned off" else "Saved"); onDismiss() }
-                                        .onFailure { AppState.toast(Errors.message(it)) }
-                                    saving = false
-                                }
-                            }
-                            .padding(vertical = Space.sm),
-                        verticalAlignment = Alignment.CenterVertically,
-                    ) {
-                        RadioButton(selected = current == key, onClick = null)
-                        Spacer(Modifier.width(Space.sm))
-                        Text(label)
-                    }
-                }
+    PorchSheet("Who can comment?", "Comments already there stay. You can always comment on your own post.", onDismiss = onDismiss) { close ->
+        PickList(listOf(
+            Pick("everyone", "Everyone", "Anyone who can see the post", PorchIcons.Globe),
+            Pick("friends", "Friends", "Only your friends", PorchIcons.People),
+            Pick("off", "Nobody", "Comments are turned off", PorchIcons.Block),
+        ), current.orEmpty()) { key ->
+            if (current == null || saving) return@PickList
+            if (key == current) { close {}; return@PickList }
+            saving = true
+            scope.launch {
+                attempt { Repo.setWhoCanComment(postId, key) }
+                    .onSuccess { current = key; AppState.toast(if (key == "off") "Comments turned off" else "Saved"); close {} }
+                    .onFailure { AppState.toast(Errors.message(it)) }
+                saving = false
             }
-        },
-        confirmButton = { TextButton(onClick = onDismiss) { Text("Close") } },
-    )
+        }
+    }
 }
 
 
@@ -1278,28 +1221,18 @@ fun CollectionDialog(current: String?, onDismiss: () -> Unit, onPick: (String?) 
     var existing by remember { mutableStateOf<List<Pair<String, Int>>?>(null) }
     LaunchedEffect(Unit) { existing = runCatching { Repo.savedCollections() }.getOrDefault(emptyList()) }
     var newName by remember { mutableStateOf("") }
-    androidx.compose.material3.AlertDialog(
-        onDismissRequest = onDismiss,
-        title = { Text("Add to collection") },
-        text = {
-            Column(Modifier.verticalScroll(rememberScrollState())) {
-                existing?.forEach { (name, n) ->
-                    androidx.compose.material3.ListItem(
-                        headlineContent = { Text(name) },
-                        supportingContent = { Text("$n post${if (n == 1) "" else "s"}") },
-                        trailingContent = { if (name == current) Icon(PorchIcons.Check, "In this collection") },
-                        colors = androidx.compose.material3.ListItemDefaults.colors(containerColor = androidx.compose.ui.graphics.Color.Transparent),
-                        modifier = Modifier.clickable { onPick(name) },
-                    )
-                }
-                androidx.compose.material3.OutlinedTextField(
-                    newName, { newName = it.take(40) }, Modifier.fillMaxWidth().padding(top = 8.dp),
-                    placeholder = { Text("New collection, e.g. Recipes") }, singleLine = true,
-                )
-                if (current != null) androidx.compose.material3.TextButton(onClick = { onPick(null) }) { Text("Take it out of $current") }
+    PorchSheet("Add to collection", "Only you see your collections.", onDismiss = onDismiss) { close ->
+        Column(Modifier.padding(horizontal = Space.sm)) {
+            existing?.forEach { (name, n) ->
+                ItemRow(name, "$n post${if (n == 1) "" else "s"}", PorchIcons.Bookmark, trailing = { PickMark(name == current) },
+                    onClick = { close { onPick(name) } })
             }
-        },
-        confirmButton = { androidx.compose.material3.TextButton(onClick = { onPick(newName.trim()) }, enabled = newName.isNotBlank()) { Text("Create") } },
-        dismissButton = { androidx.compose.material3.TextButton(onClick = onDismiss) { Text("Cancel") } },
-    )
+            if (current != null) ItemRow("Take it out of $current", icon = PorchIcons.Close, arrow = false, onClick = { close { onPick(null) } })
+        }
+        Row(Modifier.fillMaxWidth().padding(horizontal = Space.xl).padding(top = Space.sm), verticalAlignment = Alignment.CenterVertically) {
+            OutlinedTextField(newName, { newName = it.take(40) }, Modifier.weight(1f), placeholder = { Text("New collection, e.g. Recipes") }, singleLine = true)
+            Spacer(Modifier.width(Space.sm))
+            DialogConfirm({ close { onPick(newName.trim()) } }, enabled = newName.isNotBlank()) { Text("Create") }
+        }
+    }
 }

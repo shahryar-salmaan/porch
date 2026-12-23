@@ -1,5 +1,12 @@
 package com.porch.app.ui.profile
 
+import com.porch.app.ui.components.PorchSheet
+import com.porch.app.ui.settings.ItemRow
+import androidx.compose.ui.semantics.selected
+import androidx.compose.ui.semantics.semantics
+import com.porch.app.ui.components.PorchDialog
+import com.porch.app.ui.components.DialogConfirm
+import com.porch.app.ui.components.DialogCancel
 import com.porch.app.ui.components.PorchIcons
 import com.porch.app.ui.components.BadgeMark
 import com.porch.app.ui.components.badgeIcon
@@ -53,7 +60,6 @@ import androidx.compose.foundation.selection.selectable
 import androidx.compose.ui.unit.sp
 import com.porch.app.ui.components.compactCount
 import com.porch.app.ui.components.shimmer
-import androidx.compose.material3.AlertDialog
 import androidx.compose.material3.AssistChip
 import androidx.compose.material3.Badge
 import androidx.compose.material3.BadgedBox
@@ -614,33 +620,29 @@ fun MeScreen(
             })
         }
     }
-    if (switching) AlertDialog(
-        onDismissRequest = { switching = false },
-        title = { Text(if (me.profiles.size > 1) "Switch profile" else "Your profile") },
-        text = {
-            Column {
-                me.profiles.forEach { pr ->
-                    ListItem(
-                        leadingContent = { Avatar(pr.avatarUrl, pr.displayName, 40.dp) },
-                        headlineContent = { Text(pr.displayName, maxLines = 2, overflow = TextOverflow.Ellipsis) },
-                        supportingContent = { Text("@${pr.username}" + if (pr.isPage) " · Page" else "", maxLines = 2, overflow = TextOverflow.Ellipsis) },
-                        trailingContent = { RadioButton(pr.id == me.id, null) },
-                        modifier = Modifier.clickable { switching = false; if (pr.id != me.id) AppState.switchProfile(pr.id) },
-                    )
-                }
-            }
-        },
-        confirmButton = { TextButton(onClick = { switching = false }) { Text("Close") } },
-        dismissButton = {
-            TextButton(onClick = { switching = false; confirmSignOut = true }) {
-                Text("Sign out", color = MaterialTheme.colorScheme.error)
-            }
-        },
-    )
+    if (switching) PorchSheet(if (me.profiles.size > 1) "Switch profile" else "Your profile", onDismiss = { switching = false }) { close ->
+        ProfileChoices(me.profiles, me.id, onPick = { id -> close { if (id != me.id) AppState.switchProfile(id) } },
+            onAdd = { close { onOpenSettings("profile") } }, onSignOut = { close { confirmSignOut = true } })
+    }
     if (confirmSignOut) {
         val context = LocalContext.current
         ConfirmDialog("Sign out?", "You'll stop getting notifications on this phone.", "Sign out",
             onConfirm = { AppState.signOut { com.porch.app.notify.PushTokens.unregister(context) } }, onDismiss = { confirmSignOut = false })
+    }
+}
+
+/** Your profiles and pages with the one in use ticked, then adding another and signing out. */
+@Composable
+internal fun ProfileChoices(profiles: List<Profile>, current: String, onPick: (String) -> Unit, onAdd: () -> Unit, onSignOut: () -> Unit) {
+    Column(Modifier.padding(horizontal = Space.sm)) {
+        profiles.forEach { pr ->
+            val on = pr.id == current
+            ItemRow(pr.displayName, "@${pr.username}" + if (pr.isPage) " · Page" else "", leading = { Avatar(pr.avatarUrl, pr.displayName, 48.dp) },
+                trailing = { com.porch.app.ui.components.PickMark(on) }, modifier = Modifier.semantics { selected = on }, onClick = { onPick(pr.id) })
+        }
+        androidx.compose.material3.HorizontalDivider(Modifier.padding(horizontal = Space.lg, vertical = Space.sm), thickness = 0.5.dp, color = MaterialTheme.colorScheme.outlineVariant)
+        ItemRow("Add a profile or page", icon = PorchIcons.Plus, onClick = onAdd)
+        ItemRow("Sign out", icon = PorchIcons.Leave, danger = true, onClick = onSignOut)
     }
 }
 
@@ -816,12 +818,12 @@ fun EditProfileScreen(onBack: () -> Unit) {
             Spacer(Modifier.height(Space.xl))
         }
     }
-    if (askDiscard) androidx.compose.material3.AlertDialog(
+    if (askDiscard) PorchDialog(
         onDismissRequest = { askDiscard = false },
         title = { Text("Discard changes?") },
         text = { Text("Your edits to your profile and About won't be saved.") },
-        confirmButton = { TextButton(onClick = { askDiscard = false; onBack() }) { Text("Discard", color = MaterialTheme.colorScheme.error) } },
-        dismissButton = { TextButton(onClick = { askDiscard = false }) { Text("Keep editing") } },
+        confirmButton = { DialogConfirm(danger = true, onClick = { askDiscard = false; onBack() }) { Text("Discard") } },
+        dismissButton = { DialogCancel(onClick = { askDiscard = false }) { Text("Keep editing") } },
     )
 }
 
@@ -1057,7 +1059,7 @@ fun GroupScreen(slug: String, onBack: () -> Unit, onOpenProfile: (String) -> Uni
     if (joining && g != null) {
         var answer by remember { mutableStateOf("") }
         val needAnswer = g.joinQuestion.isNotBlank()
-        AlertDialog(
+        PorchDialog(
             onDismissRequest = { joining = false },
             title = { Text("Ask to join ${g.name}") },
             text = {
@@ -1075,10 +1077,10 @@ fun GroupScreen(slug: String, onBack: () -> Unit, onOpenProfile: (String) -> Uni
                 }
             },
             confirmButton = {
-                TextButton(onClick = { joining = false; act { Repo.joinCommunity(g.id, answer.trim()) } },
+                DialogConfirm(onClick = { joining = false; act { Repo.joinCommunity(g.id, answer.trim()) } },
                     enabled = !needAnswer || answer.isNotBlank()) { Text(if (g.rules.isNotBlank()) "Agree and ask" else "Ask to join") }
             },
-            dismissButton = { TextButton(onClick = { joining = false }) { Text("Cancel") } },
+            dismissButton = { DialogCancel(onClick = { joining = false }) { Text("Cancel") } },
         )
     }
 }
@@ -1246,29 +1248,16 @@ private fun MutualLine(rows: List<MutualRow>, onOpenProfile: (String) -> Unit) {
             color = MaterialTheme.colorScheme.onSurfaceVariant,
         )
     }
-    if (open) AlertDialog(
-        onDismissRequest = { open = false },
-        title = { Text("People you know · ${rows.size}") },
-        text = {
-            LazyColumn(Modifier.heightIn(max = 420.dp)) {
-                items(rows, key = { it.id }) { r ->
-                    Row(
-                        Modifier.fillMaxWidth().clickable { open = false; onOpenProfile(r.username) }.padding(vertical = Space.sm),
-                        verticalAlignment = Alignment.CenterVertically,
-                    ) {
-                        Avatar(r.avatarUrl, r.displayName, 36.dp)
-                        Spacer(Modifier.width(Space.md))
-                        Column(Modifier.weight(1f)) {
-                            NameLine(r.displayName, r.verified, style = MaterialTheme.typography.bodyLarge)
-                            Text("@${r.username}", style = MaterialTheme.typography.bodySmall, color = MaterialTheme.colorScheme.onSurfaceVariant)
-                        }
-                        if (r.relation == "friends") Text("Friends", style = MaterialTheme.typography.labelSmall, color = MaterialTheme.colorScheme.onSurfaceVariant)
-                    }
+    if (open) PorchSheet("People you know · ${rows.size}", scroll = false, onDismiss = { open = false }) { close ->
+        LazyColumn(Modifier.weight(1f, fill = false).padding(horizontal = Space.sm)) {
+            items(rows, key = { it.id }) { r ->
+                com.porch.app.ui.components.PersonRow(r.avatarUrl, r.displayName, r.username, r.verified,
+                    trailing = if (r.relation == "friends") ({ Text("Friends", style = MaterialTheme.typography.labelMedium, color = MaterialTheme.colorScheme.onSurfaceVariant) }) else null) {
+                    close { onOpenProfile(r.username) }
                 }
             }
-        },
-        confirmButton = { TextButton(onClick = { open = false }) { Text("Close") } },
-    )
+        }
+    }
 }
 
 /**
@@ -1380,41 +1369,27 @@ private fun BadgeEditor(p: Profile, onDone: () -> Unit) {
             .onSuccess { (a, h) -> all = a; has = h }
             .onFailure { AppState.toast(Errors.message(it)); onDone() }
     }
-    AlertDialog(
-        onDismissRequest = onDone,
-        title = { Text("Badges for ${p.displayName}") },
-        text = {
-            val list = all
-            if (list == null) Loading(Modifier.fillMaxWidth().height(80.dp))
-            else Column(Modifier.verticalScroll(androidx.compose.foundation.rememberScrollState())) {
-                val manual = list.filter { !it.automatic }
-                if (manual.isEmpty()) Text("No badges yet. Create them on the website: Admin → Badges.")
-                manual.forEach { b ->
-                    val on = b.key in has
-                    ListItem(
-                        headlineContent = { Text(b.name) },
-                        supportingContent = { if (b.description.isNotBlank()) Text(b.description) },
-                        trailingContent = {
-                            androidx.compose.material3.Switch(on, enabled = busy == null, onCheckedChange = { give ->
-                                busy = b.key
-                                scope.launch {
-                                    attempt { Repo.giveBadge(p.id, b.key, give) }
-                                        .onSuccess { has = if (give) has + b.key else has - b.key }
-                                        .onFailure { AppState.toast(Errors.message(it)) }
-                                    busy = null
-                                }
-                            })
-                        },
-                    )
+    PorchSheet("Badges for ${p.displayName}", onDismiss = onDone) {
+        val list = all
+        if (list == null) Loading(Modifier.fillMaxWidth().height(120.dp))
+        else Column(Modifier.padding(horizontal = Space.sm)) {
+            val manual = list.filter { !it.automatic }
+            if (manual.isEmpty()) com.porch.app.ui.components.SheetNote("No badges yet. Create them on the website: Admin → Badges.")
+            manual.forEach { b ->
+                com.porch.app.ui.settings.ToggleRow(b.name, b.key in has, b.description.ifBlank { null }, enabled = busy == null) { give ->
+                    busy = b.key
+                    scope.launch {
+                        attempt { Repo.giveBadge(p.id, b.key, give) }
+                            .onSuccess { has = if (give) has + b.key else has - b.key }
+                            .onFailure { AppState.toast(Errors.message(it)) }
+                        busy = null
+                    }
                 }
-                val auto = list.filter { it.automatic && it.key in has }
-                if (auto.isNotEmpty()) Text("Automatic: " + auto.joinToString { it.name },
-                    style = MaterialTheme.typography.bodySmall, color = MaterialTheme.colorScheme.onSurfaceVariant,
-                    modifier = Modifier.padding(top = 8.dp))
             }
-        },
-        confirmButton = { TextButton(onClick = onDone) { Text("Done") } },
-    )
+            val auto = list.filter { it.automatic && it.key in has }
+            if (auto.isNotEmpty()) com.porch.app.ui.components.SheetNote("Automatic: " + auto.joinToString { it.name })
+        }
+    }
 }
 
 /** The last view of each profile you opened (memory only, this session), so going back is instant. */

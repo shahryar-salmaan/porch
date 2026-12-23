@@ -1,5 +1,8 @@
 package com.porch.app.ui.apps
 
+import com.porch.app.ui.components.PorchDialog
+import com.porch.app.ui.components.DialogConfirm
+import com.porch.app.ui.components.DialogCancel
 import com.porch.app.ui.components.PorchIcons
 import androidx.compose.foundation.BorderStroke
 import androidx.compose.foundation.background
@@ -31,7 +34,6 @@ import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.foundation.text.BasicTextField
 import androidx.compose.foundation.text.KeyboardOptions
 import androidx.compose.material3.LocalContentColor
-import androidx.compose.material3.AlertDialog
 import androidx.compose.material3.FilterChip
 import androidx.compose.material3.FloatingActionButton
 import androidx.compose.material3.Icon
@@ -337,23 +339,23 @@ fun NoteEditor(id: String?, onBack: () -> Unit) {
     if (addingLabel) {
         var text by remember { mutableStateOf("") }
         val existing = MiniApps.notes.rows.value.flatMap { it.labels }.distinct().filter { it !in note.labels }
-        AlertDialog(
+        PorchDialog(
             onDismissRequest = { addingLabel = false },
             title = { Text("Add a label") },
             text = {
                 Column {
-                    OutlinedTextField(text, { text = it.take(30) }, singleLine = true, placeholder = { Text("Like Work or Recipes") })
+                    OutlinedTextField(text, { text = it.take(30) }, singleLine = true, placeholder = { Text("Like Work or Recipes") }, modifier = Modifier.fillMaxWidth())
                     if (existing.isNotEmpty()) Row(Modifier.horizontalScroll(rememberScrollState()).padding(top = 8.dp), horizontalArrangement = Arrangement.spacedBy(6.dp)) {
                         existing.forEach { l -> FilterChip(false, { note = note.copy(labels = (note.labels + l).take(10)); addingLabel = false }, { Text(l) }) }
                     }
                 }
             },
             confirmButton = {
-                TextButton(enabled = text.isNotBlank(), onClick = {
+                DialogConfirm(enabled = text.isNotBlank(), onClick = {
                     note = note.copy(labels = (note.labels + text.trim()).distinct().take(10)); addingLabel = false
                 }) { Text("Add") }
             },
-            dismissButton = { TextButton(onClick = { addingLabel = false }) { Text("Cancel") } },
+            dismissButton = { DialogCancel(onClick = { addingLabel = false }) { Text("Cancel") } },
         )
     }
     if (remindStep == 1) PickDate(note.reminderAt?.let { runCatching { java.time.Instant.parse(it).atZone(java.time.ZoneId.systemDefault()).toLocalDate() }.getOrNull() },
@@ -369,15 +371,16 @@ fun NoteEditor(id: String?, onBack: () -> Unit) {
         }
         remindStep = 0
     }
-    if (confirmDelete) AlertDialog(
+    if (confirmDelete) PorchDialog(
         onDismissRequest = { confirmDelete = false },
-        text = { Text("Delete this note?") },
+        title = { Text("Delete this note?") },
+        text = { Text("It goes from all your devices.") },
         confirmButton = {
-            TextButton(onClick = { MiniApps.notes.put(note.copy(deleted = true)); confirmDelete = false; onBack() }) {
-                Text("Delete", color = MaterialTheme.colorScheme.error)
+            DialogConfirm(danger = true, onClick = { MiniApps.notes.put(note.copy(deleted = true)); confirmDelete = false; onBack() }) {
+                Text("Delete")
             }
         },
-        dismissButton = { TextButton(onClick = { confirmDelete = false }) { Text("Cancel") } },
+        dismissButton = { DialogCancel(onClick = { confirmDelete = false }) { Text("Cancel") } },
     )
 }
 

@@ -1,5 +1,8 @@
 package com.porch.app.ui.home
 
+import com.porch.app.ui.components.PorchDialog
+import com.porch.app.ui.components.DialogConfirm
+import com.porch.app.ui.components.DialogCancel
 import com.porch.app.ui.components.PorchIcons
 import androidx.compose.foundation.rememberScrollState
 import androidx.compose.foundation.horizontalScroll
@@ -443,7 +446,7 @@ internal fun StoryViewer(groups: List<StoryGroup>, start: Int, onOpenProfile: (S
         }
         if (staffRemoving && story != null) {
             var reason by remember { mutableStateOf("") }
-            androidx.compose.material3.AlertDialog(
+            PorchDialog(
                 onDismissRequest = { staffRemoving = false },
                 title = { Text("Remove this story?") },
                 text = {
@@ -455,16 +458,16 @@ internal fun StoryViewer(groups: List<StoryGroup>, start: Int, onOpenProfile: (S
                     }
                 },
                 confirmButton = {
-                    TextButton(onClick = {
+                    DialogConfirm(danger = true, onClick = {
                         staffRemoving = false
                         scope.launch {
                             attempt { Repo.modRemoveStory(story.id, reason.trim()) }
                                 .onSuccess { AppState.toast("Story removed"); onClose() }
                                 .onFailure { AppState.toast(Errors.message(it)) }
                         }
-                    }) { Text("Remove", color = MaterialTheme.colorScheme.error) }
+                    }) { Text("Remove") }
                 },
-                dismissButton = { TextButton(onClick = { staffRemoving = false }) { Text("Cancel") } },
+                dismissButton = { DialogCancel(onClick = { staffRemoving = false }) { Text("Cancel") } },
             )
         }
         if (confirmDelete && story != null) com.porch.app.ui.components.ConfirmDialog(

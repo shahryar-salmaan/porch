@@ -1,5 +1,10 @@
 package com.porch.app.ui.chats
 
+import com.porch.app.ui.components.PorchSheet
+import com.porch.app.ui.settings.ItemRow
+import com.porch.app.ui.components.PorchDialog
+import com.porch.app.ui.components.DialogConfirm
+import com.porch.app.ui.components.DialogCancel
 import com.porch.app.ui.components.PorchIcons
 import android.content.Context
 import android.media.MediaPlayer
@@ -24,7 +29,6 @@ import androidx.compose.foundation.shape.CircleShape
 import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.filled.Pause
 import androidx.compose.material.icons.filled.PlayArrow
-import androidx.compose.material3.AlertDialog
 import androidx.compose.material3.Icon
 import androidx.compose.material3.Slider
 import androidx.compose.material3.SliderState
@@ -278,27 +282,19 @@ fun NicknamesDialog(chatId: String, members: List<ChatMember>, onChanged: () -> 
     val scope = rememberCoroutineScope()
     var editing by remember { mutableStateOf<ChatMember?>(null) }
     var value by remember { mutableStateOf("") }
-    AlertDialog(
-        onDismissRequest = onDismiss,
-        title = { Text("Nicknames") },
-        confirmButton = { TextButton(onClick = onDismiss) { Text("Done") } },
-        text = {
-            Column {
-                members.forEach { m ->
-                    val real = m.profile?.displayName ?: "Someone"
-                    ListItem(
-                        leadingContent = { Avatar(m.profile?.avatarUrl, real, 36.dp) },
-                        headlineContent = { Text(m.nickname ?: real) },
-                        supportingContent = { Text(if (m.nickname != null) real else "Set nickname") },
-                        trailingContent = { Icon(PorchIcons.Edit, null) },
-                        modifier = Modifier.clickable { editing = m; value = m.nickname ?: "" },
-                    )
-                }
+    PorchSheet("Nicknames", "Everyone in this chat sees them.", onDismiss = onDismiss) {
+        Column(Modifier.padding(horizontal = Space.sm)) {
+            members.forEach { m ->
+                val real = m.profile?.displayName ?: "Someone"
+                ItemRow(m.nickname ?: real, if (m.nickname != null) real else "Set a nickname",
+                    leading = { Avatar(m.profile?.avatarUrl, real, 44.dp) },
+                    trailing = { Icon(PorchIcons.Edit, null, Modifier.size(20.dp), tint = MaterialTheme.colorScheme.onSurfaceVariant) },
+                    onClick = { editing = m; value = m.nickname ?: "" })
             }
-        },
-    )
+        }
+    }
     editing?.let { m ->
-        AlertDialog(
+        PorchDialog(
             onDismissRequest = { editing = null },
             title = { Text("Nickname for ${m.profile?.displayName ?: "them"}") },
             text = {
@@ -306,7 +302,7 @@ fun NicknamesDialog(chatId: String, members: List<ChatMember>, onChanged: () -> 
                     placeholder = { Text("Leave empty to remove") }, modifier = Modifier.fillMaxWidth())
             },
             confirmButton = {
-                TextButton(onClick = {
+                DialogConfirm(onClick = {
                     val nick = value.trim().ifEmpty { null }
                     editing = null
                     scope.launch {
@@ -316,7 +312,7 @@ fun NicknamesDialog(chatId: String, members: List<ChatMember>, onChanged: () -> 
                     }
                 }) { Text("Save") }
             },
-            dismissButton = { TextButton(onClick = { editing = null }) { Text("Cancel") } },
+            dismissButton = { DialogCancel(onClick = { editing = null }) { Text("Cancel") } },
         )
     }
 }

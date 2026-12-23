@@ -1,5 +1,7 @@
 package com.porch.app.ui.apps
 
+import com.porch.app.ui.components.PorchDialog
+import com.porch.app.ui.components.DialogCancel
 import com.porch.app.ui.components.PorchIcons
 import androidx.compose.foundation.background
 import androidx.compose.foundation.clickable
@@ -20,7 +22,6 @@ import androidx.compose.foundation.rememberScrollState
 import androidx.compose.foundation.shape.CircleShape
 import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.foundation.verticalScroll
-import androidx.compose.material3.AlertDialog
 import androidx.compose.material3.Button
 import androidx.compose.material3.ExperimentalMaterial3Api
 import androidx.compose.material3.FilterChip
@@ -248,7 +249,7 @@ fun ChessBoard(pos: Chess.Pos, whiteBottom: Boolean, last: Pair<Int, Int>?, onMo
         }
     }
     promoting?.let { moves ->
-        AlertDialog(
+        PorchDialog(
             onDismissRequest = { promoting = null; dropped = false },
             title = { Text("Promote to") },
             text = {
@@ -261,7 +262,7 @@ fun ChessBoard(pos: Chess.Pos, whiteBottom: Boolean, last: Pair<Int, Int>?, onMo
                 }
             },
             confirmButton = {},
-            dismissButton = { TextButton(onClick = { promoting = null; dropped = false }) { Text("Cancel") } },
+            dismissButton = { DialogCancel(onClick = { promoting = null; dropped = false }) { Text("Cancel") } },
         )
     }
 }

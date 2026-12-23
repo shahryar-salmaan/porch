@@ -1,5 +1,11 @@
 package com.porch.app.ui.home
 
+import com.porch.app.ui.components.PorchSheet
+import androidx.compose.ui.semantics.selected
+import androidx.compose.ui.semantics.semantics
+import com.porch.app.ui.components.PorchDialog
+import com.porch.app.ui.components.DialogConfirm
+import com.porch.app.ui.components.DialogCancel
 import com.porch.app.ui.components.PorchIcons
 import kotlinx.coroutines.async
 import androidx.compose.foundation.horizontalScroll
@@ -23,7 +29,6 @@ import androidx.compose.ui.input.nestedscroll.nestedScroll
 import androidx.compose.ui.unit.sp
 import androidx.compose.ui.text.withStyle
 import androidx.compose.foundation.layout.size
-import androidx.compose.material3.AlertDialog
 import androidx.compose.material3.Checkbox
 import androidx.compose.material3.LocalContentColor
 import androidx.compose.material3.OutlinedTextField
@@ -954,36 +959,25 @@ fun FriendPickerDialog(title: String, chosen: List<FriendRow>, onDone: (List<Fri
     var friends by remember { mutableStateOf<List<FriendRow>?>(null) }
     var picked by remember { mutableStateOf(chosen.map { it.id }.toSet()) }
     var query by remember { mutableStateOf("") }
+    var finished by remember { mutableStateOf<List<FriendRow>?>(null) }   // set by Done; closing any other way keeps what was chosen before
     LaunchedEffect(Unit) { friends = runCatching { Repo.friendLists().filter { it.relation == "friends" } }.getOrDefault(emptyList()) }
-    AlertDialog(
-        onDismissRequest = { onDone(chosen) },
-        title = { Text(title) },
-        text = {
-            Column {
-                OutlinedTextField(query, { query = it }, placeholder = { Text("Search friends") }, singleLine = true, modifier = Modifier.fillMaxWidth())
-                val list = friends
-                when {
-                    list == null -> SmallLoading()
-                    list.isEmpty() -> Text("Add friends first.", modifier = Modifier.padding(top = Space.md))
-                    else -> LazyColumn(Modifier.heightIn(max = 360.dp)) {
-                        items(list.filter { query.isBlank() || it.displayName.contains(query, true) || it.username.contains(query, true) }, key = { it.id }) { f ->
-                            Row(
-                                Modifier.fillMaxWidth().clickable { picked = if (f.id in picked) picked - f.id else picked + f.id }.padding(vertical = Space.xs),
-                                verticalAlignment = Alignment.CenterVertically,
-                            ) {
-                                Checkbox(checked = f.id in picked, onCheckedChange = { picked = if (it) picked + f.id else picked - f.id })
-                                Avatar(f.avatarUrl, f.displayName, 32.dp)
-                                Spacer(Modifier.width(Space.sm))
-                                Text(f.displayName, maxLines = 1, overflow = TextOverflow.Ellipsis)
-                            }
-                        }
-                    }
-                }
+    PorchSheet(title, scroll = false, onDismiss = { onDone(finished ?: chosen) }) { close ->
+        com.porch.app.ui.components.SheetSearch(query, { query = it }, "Search friends")
+        val list = friends
+        val shown = list.orEmpty().filter { query.isBlank() || it.displayName.contains(query, true) || it.username.contains(query, true) }
+        if (list == null) Loading(Modifier.fillMaxWidth().height(260.dp))
+        else LazyColumn(Modifier.weight(1f, fill = false).heightIn(min = 260.dp).padding(horizontal = Space.sm)) {
+            if (shown.isEmpty()) item { com.porch.app.ui.components.SheetNote(if (list.isEmpty()) "Add friends first." else "No one found.") }
+            items(shown, key = { it.id }) { f ->
+                val on = f.id in picked
+                com.porch.app.ui.components.PersonRow(f.avatarUrl, f.displayName, f.username, f.verified, Modifier.semantics { selected = on },
+                    trailing = { com.porch.app.ui.components.PickMark(on) }) { picked = if (on) picked - f.id else picked + f.id }
             }
-        },
-        confirmButton = { TextButton(onClick = { onDone(friends.orEmpty().filter { it.id in picked }) }) { Text("Done (${picked.size})") } },
-        dismissButton = { TextButton(onClick = { onDone(chosen) }) { Text("Cancel") } },
-    )
+        }
+        DialogConfirm({ finished = friends.orEmpty().filter { it.id in picked }; close {} }, Modifier.fillMaxWidth().padding(horizontal = Space.xl).padding(top = Space.md), enabled = list != null) {
+            Text(if (picked.isEmpty()) "Done" else "Done (${picked.size})")
+        }
+    }
 }
 
 /** One post with all its comments. */
@@ -1348,7 +1342,7 @@ private fun PostDiscussion(postId: Long, sheet: Boolean, onBack: () -> Unit, onO
                     .onFailure { comments = before; AppState.toast(Errors.message(it)) }
             }
         }
-        if (asStaff) androidx.compose.material3.AlertDialog(
+        if (asStaff) PorchDialog(
             onDismissRequest = { deleting = null },
             title = { Text("Remove this comment?") },
             text = {
@@ -1359,8 +1353,8 @@ private fun PostDiscussion(postId: Long, sheet: Boolean, onBack: () -> Unit, onO
                         label = { Text("Reason (the author sees it)") }, modifier = Modifier.fillMaxWidth())
                 }
             },
-            confirmButton = { androidx.compose.material3.TextButton(onClick = { remove() }) { Text("Remove", color = MaterialTheme.colorScheme.error) } },
-            dismissButton = { androidx.compose.material3.TextButton(onClick = { deleting = null }) { Text("Cancel") } },
+            confirmButton = { DialogConfirm(danger = true, onClick = { remove() }) { Text("Remove") } },
+            dismissButton = { DialogCancel(onClick = { deleting = null }) { Text("Cancel") } },
         )
         else ConfirmDialog("Delete comment?", "This can't be undone.", "Delete", danger = true,
             onConfirm = { remove() },

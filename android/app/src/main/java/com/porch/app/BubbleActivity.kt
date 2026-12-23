@@ -4,17 +4,12 @@ import android.os.Bundle
 import androidx.activity.ComponentActivity
 import androidx.activity.compose.setContent
 import androidx.activity.enableEdgeToEdge
-import androidx.compose.animation.AnimatedVisibility
 import androidx.compose.animation.core.EaseInCubic
 import androidx.compose.animation.core.EaseOutCubic
 import androidx.compose.animation.core.MutableTransitionState
+import androidx.compose.animation.core.animateFloat
 import androidx.compose.animation.core.animateFloatAsState
 import androidx.compose.animation.core.tween
-import androidx.compose.animation.fadeIn
-import androidx.compose.animation.fadeOut
-import androidx.compose.animation.slideInVertically
-import androidx.compose.animation.slideOutVertically
-import androidx.compose.animation.togetherWith
 import androidx.compose.foundation.background
 import androidx.compose.foundation.gestures.detectTapGestures
 import androidx.compose.foundation.gestures.detectVerticalDragGestures
@@ -43,7 +38,9 @@ import androidx.compose.ui.draw.clip
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.graphics.graphicsLayer
 import androidx.compose.ui.input.pointer.pointerInput
+import androidx.compose.ui.layout.layout
 import androidx.compose.ui.unit.dp
+import androidx.compose.ui.zIndex
 import androidx.compose.runtime.collectAsState
 import androidx.compose.runtime.getValue
 import com.porch.app.data.AppState
@@ -67,12 +64,44 @@ open class BubbleActivity : ComponentActivity() {
 
     /** The chat on screen, or [LIST] for the chat list (floating window only). */
     protected var screen by androidx.compose.runtime.mutableStateOf<String?>(null)
+        private set
+
+    /**
+     * The screens used last, newest at the end. They stay built (not drawn, and asleep) so that going
+     * back to one, as you do when talking to two people, doesn't build the whole chat again.
+     */
+    protected val kept = androidx.compose.runtime.mutableStateListOf<String>()
+
+    /** False while the window is closing or put away. */
+    protected open val windowOpen: Boolean get() = true
+
+    /** Fully open, not still growing out of its chat head. */
+    protected open val windowSettled: Boolean get() = true
+
+    protected fun show(id: String) {
+        val before = screen
+        if (before != null && before != id) {
+            currentFocus?.clearFocus()   // the keyboard belongs to the chat you leave
+            com.porch.app.ui.chats.VoicePlayback.stopOther?.invoke()
+            // A dialog or sheet of the old chat is open (it has the focus): don't keep that chat, or it would stay on top.
+            if (!hasWindowFocus() || before == NEW) kept.remove(before)
+        }
+        val next = keepScreen(kept, id)
+        if (kept.toList() != next) { kept.clear(); kept.addAll(next) }
+        screen = id
+    }
+
+    /** Memory is short: only the screen in front stays. */
+    @Suppress("OVERRIDE_DEPRECATION")
+    override fun onTrimMemory(level: Int) {
+        super.onTrimMemory(level)
+        if (level >= android.content.ComponentCallbacks2.TRIM_MEMORY_BACKGROUND) kept.removeAll { it != screen }
+    }
 
     override fun onCreate(savedInstanceState: Bundle?) {
         super.onCreate(savedInstanceState)
         setUpWindow()
-        screen = intent?.data?.lastPathSegment
-        if (screen == null) { finish(); return }
+        show(intent?.data?.lastPathSegment ?: run { finish(); return })
         setContent {
             val settings by PorchApp.settings.flow.collectAsState(initial = DeviceSettings())
             val status by AppState.status.collectAsState()
@@ -80,36 +109,20 @@ open class BubbleActivity : ComponentActivity() {
                 Frame {
                     when (status) {
                         is AppStatus.SignedIn -> {
-                            val current = screen
-                            androidx.compose.animation.AnimatedContent(
-                                targetState = current,
-                                transitionSpec = {
-                                    if (initialState != LIST && targetState != LIST) {
-                                        // one chat head to another: a quick crossfade, like Messenger
-                                        // (the new chat is ready from the phone's copy, so no sliding is needed)
-                                        // (the old chat stays solid underneath while the new one fades in on top: no see-through dip)
-                                        fadeIn(tween(150, easing = EaseOutCubic)) togetherWith androidx.compose.animation.ExitTransition.KeepUntilTransitionsFinished
-                                    } else {
-                                        // into a chat: slides in from the right; back to the list: the reverse
-                                        val forward = targetState != LIST
-                                        (androidx.compose.animation.slideInHorizontally(tween(260, easing = EaseOutCubic)) { w -> if (forward) w / 4 else -w / 4 } + fadeIn(tween(200))) togetherWith
-                                            (androidx.compose.animation.slideOutHorizontally(tween(200)) { w -> if (forward) -w / 8 else w / 8 } + fadeOut(tween(140)))
-                                    }
-                                },
-                                label = "floating",
-                            ) { target ->
+                            KeptScreens(kept, screen, windowOpen, windowSettled) { target, onScreen ->
                                 if (target == LIST) com.porch.app.ui.chats.ChatsScreen(
                                     onOpenChat = { openChat(it) },
-                                    onNewChat = { screen = NEW },
+                                    onNewChat = { openChat(NEW) },
                                     onOpenApp = { openApp("porch://chats") },
                                 ) else if (target == NEW) com.porch.app.ui.chats.NewChatScreen(onBack = { back() }, onOpened = { openChat(it) })
-                                else if (target != null) ChatScreen(
+                                else ChatScreen(
                                     chatId = target,
                                     onBack = { back() },
                                     onOpenProfile = { u -> openApp("porch://u/$u") },
                                     inBubble = inAndroidBubble,
                                     onOpenPost = { id -> openApp("porch://p/$id") },
                                     onOpenApp = { openApp("porch://c/$target") },
+                                    onScreen = onScreen,
                                 )
                             }
                         }
@@ -126,7 +139,7 @@ open class BubbleActivity : ComponentActivity() {
     }
 
     /** Shows another chat in this window. */
-    protected open fun openChat(chatId: String) { screen = chatId }
+    protected open fun openChat(chatId: String) = show(chatId)
 
     /** Back from a chat. */
     protected open fun back() = close()
@@ -164,7 +177,7 @@ class FloatingChatActivity : BubbleActivity() {
         /** Shows [chatId] at once if the window is on screen now; false if it has to be opened. */
         fun showIfOpen(chatId: String): Boolean {
             val a = current?.get() ?: return false
-            if (a.isFinishing || !a.lifecycle.currentState.isAtLeast(androidx.lifecycle.Lifecycle.State.STARTED) || !a.shown.targetState) return false
+            if (a.isFinishing || a.puttingAway || !a.lifecycle.currentState.isAtLeast(androidx.lifecycle.Lifecycle.State.STARTED)) return false
             a.openChat(chatId)
             return true
         }
@@ -181,10 +194,19 @@ class FloatingChatActivity : BubbleActivity() {
      * while chat heads are up; otherwise close it.
      */
     private fun putAway() {
+        if (shown.targetState || puttingAway) return   // tapped again meanwhile: it's opening
+        puttingAway = true
+        if (dropOnClose) { kept.clear(); dropOnClose = false }
         if (com.porch.app.notify.ChatHeadService.current != null && !isFinishing) {
             if (!moveTaskToBack(true)) finish()
         } else finish()
     }
+    /** On its way to the back: from now on only Android can bring the window up again. */
+    private var puttingAway = false
+    /** The chat was closed with a dialog of its own still open: build it anew next time. */
+    private var dropOnClose = false
+    override val windowOpen get() = shown.targetState
+    override val windowSettled get() = shown.targetState && shown.currentState
     internal val shown = MutableTransitionState(false).apply { targetState = true }
 
     override fun setUpWindow() {
@@ -198,14 +220,18 @@ class FloatingChatActivity : BubbleActivity() {
     override fun back() { if (screen != LIST) openChat(LIST) else close() }
 
     public override fun openChat(chatId: String) {
+        puttingAway = false
+        dropOnClose = false
         if (!shown.targetState) shown.targetState = true
-        screen = chatId
-        com.porch.app.notify.ChatHeadService.current?.chatShown(chatId)
-        if (chatId != LIST) com.porch.app.notify.Notifier.clearChat(this, chatId)
+        show(chatId)
+        com.porch.app.notify.ChatHeadService.current?.chatShown(if (chatId == NEW) LIST else chatId)
+        if (chatId != LIST && chatId != NEW) com.porch.app.notify.Notifier.clearChat(this, chatId)
     }
 
     override fun close() {
         if (!shown.targetState) return
+        dropOnClose = !hasWindowFocus()
+        com.porch.app.ui.chats.VoicePlayback.stopOther?.invoke()
         // The keyboard goes down at once, together with the window (not after it).
         currentFocus?.clearFocus()
         androidx.core.view.WindowCompat.getInsetsController(window, window.decorView).hide(androidx.core.view.WindowInsetsCompat.Type.ime())
@@ -217,6 +243,7 @@ class FloatingChatActivity : BubbleActivity() {
     // leaves (closed, home button, another app) they go back where they were.
     override fun onStart() {
         super.onStart()
+        puttingAway = false
         com.porch.app.notify.ChatHeads.windowVisible = true
         screen?.let { com.porch.app.notify.ChatHeadService.current?.chatShown(if (it == NEW) LIST else it) }
         // Tapping this chat's head again puts the chat away.
@@ -225,7 +252,9 @@ class FloatingChatActivity : BubbleActivity() {
 
     override fun onStop() {
         com.porch.app.notify.ChatHeads.windowVisible = false
-        com.porch.app.notify.ChatHeadService.current?.chatClosed()
+        // (put away by you: the heads went back with it. Saying it again now, late, would pull them
+        // back down while you are already opening the next chat.)
+        if (shown.targetState) com.porch.app.notify.ChatHeadService.current?.chatClosed()
         super.onStop()
     }
 
@@ -271,18 +300,20 @@ fun FloatingChatFrame(
             .background(Color.Black.copy(alpha = scrim))
             .pointerInput(Unit) { detectTapGestures { onClose() } },
     ) {
-        AnimatedVisibility(
-            visibleState = shown,
-            enter = if (headX != null) {
-                val from = androidx.compose.ui.graphics.TransformOrigin(headX, 0f)
-                androidx.compose.animation.scaleIn(tween(190, easing = EaseOutCubic), 0.5f, from) + fadeIn(tween(80))
-            } else slideInVertically(tween(240, easing = EaseOutCubic)) { it } + fadeIn(tween(100)),
-            exit = if (headX != null) {
-                val to = androidx.compose.ui.graphics.TransformOrigin(headX, 0f)
-                androidx.compose.animation.scaleOut(tween(130, easing = EaseInCubic), 0.5f, to) + fadeOut(tween(110, delayMillis = 20))
-            } else slideOutVertically(tween(160, easing = EaseInCubic)) { it } + fadeOut(tween(160)),
-            modifier = Modifier.align(Alignment.BottomCenter),
-        ) {
+        // Only drawn smaller and lighter, never taken apart: the chat inside stays built while the window is away.
+        val move = androidx.compose.animation.core.rememberTransition(shown, label = "window")
+        val size = move.animateFloat({
+            if (targetState) tween(if (headX != null) 190 else 240, easing = EaseOutCubic)
+            else tween(if (headX != null) 130 else 160, easing = EaseInCubic)
+        }, label = "size") { if (it) 1f else 0f }
+        val solid = move.animateFloat({ if (targetState) tween(80) else tween(110, delayMillis = 20) }, label = "solid") { if (it) 1f else 0f }
+        Box(Modifier.fillMaxSize().align(Alignment.BottomCenter).graphicsLayer {
+            alpha = solid.value
+            if (headX != null) {
+                transformOrigin = androidx.compose.ui.graphics.TransformOrigin(headX, 0f)
+                scaleX = 0.5f + 0.5f * size.value; scaleY = scaleX
+            } else translationY = this.size.height * (1f - size.value)
+        }) {
             Column(
                 Modifier.fillMaxSize()
                     .windowInsetsPadding(WindowInsets.statusBars)
@@ -317,3 +348,60 @@ fun FloatingChatFrame(
         }
     }
 }
+
+/** How many screens the window keeps built: the chat list and the chats used last. */
+internal const val KEPT_SCREENS = 4
+
+/** The screens to keep once [id] is shown, newest at the end; the one used longest ago goes. */
+internal fun keepScreen(kept: List<String>, id: String, most: Int = KEPT_SCREENS): List<String> =
+    (kept.filter { it != id } + id).takeLast(most)
+
+/**
+ * The window's screens, with [current] in front. The others stay built but aren't measured or
+ * drawn, and their lifecycle is stopped, exactly as if the app were in the background: no live
+ * updates, no "back" button, nothing marked as read.
+ */
+@Composable
+internal fun KeptScreens(
+    kept: List<String>, current: String?, windowOpen: Boolean, windowSettled: Boolean,
+    content: @Composable (id: String, onScreen: Boolean) -> Unit,
+) {
+    // The screen you leave stays underneath, solid, until the new one is in place.
+    val last = remember { arrayOf(current) }
+    val from = remember(current) { last[0].also { last[0] = current } }
+    // Only between two screens of an open window. While the window itself opens, one movement is enough.
+    val enter = remember(current) {
+        androidx.compose.animation.core.Animatable(if (from != null && from != current && windowSettled && from in kept) 0f else 1f)
+    }
+    LaunchedEffect(current) { enter.animateTo(1f, tween(if (isList(from) || isList(current)) 240 else 130, easing = EaseOutCubic)) }
+    val moving by remember(current) { androidx.compose.runtime.derivedStateOf { enter.value < 1f } }
+    val side = if (isList(current)) -1f else if (isList(from)) 1f else 0f   // into a chat: from the right; back: from the left
+    Box(Modifier.fillMaxSize()) {
+        kept.forEach { id ->
+            androidx.compose.runtime.key(id) {
+                val front = id == current
+                val drawn = front || (moving && id == from)
+                val owner = androidx.lifecycle.compose.rememberLifecycleOwner(
+                    if (front) androidx.lifecycle.Lifecycle.State.RESUMED else androidx.lifecycle.Lifecycle.State.CREATED)
+                Box(
+                    Modifier.fillMaxSize()
+                        .zIndex(if (front) 1f else 0f)
+                        .layout { measurable, limits ->
+                            if (!drawn) layout(limits.maxWidth, limits.maxHeight) {}
+                            else measurable.measure(limits).let { p -> layout(p.width, p.height) { p.place(0, 0) } }
+                        }
+                        .graphicsLayer {
+                            if (front) { alpha = enter.value; translationX = side * (1f - enter.value) * size.width / 4 }
+                        }
+                        .background(MaterialTheme.colorScheme.surface),
+                ) {
+                    androidx.compose.runtime.CompositionLocalProvider(androidx.lifecycle.compose.LocalLifecycleOwner provides owner) {
+                        content(id, front && windowOpen)
+                    }
+                }
+            }
+        }
+    }
+}
+
+private fun isList(id: String?) = id == BubbleActivity.LIST || id == BubbleActivity.NEW
