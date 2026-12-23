@@ -111,6 +111,7 @@ import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
 import androidx.compose.ui.layout.ContentScale
 import androidx.compose.ui.platform.LocalClipboardManager
+import androidx.compose.ui.layout.onPlaced
 import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.text.AnnotatedString
 import androidx.compose.ui.text.font.FontWeight
@@ -711,9 +712,20 @@ fun ChatScreen(
     val imeOpen by remember(imeInsets, imeDensity) { derivedStateOf { imeInsets.getBottom(imeDensity) > 0 } }
     val composerFocus = remember(chatId, me.id) { androidx.compose.ui.focus.FocusRequester() }
     var reactionPanelInline by remember(chatId, me.id) { mutableStateOf(false) }
+    val listState = rememberLazyListState()
+    var holdFor by remember(chatId, me.id) { mutableStateOf<Pair<Message, Int>?>(null) }   // the message being held, and where its top is
+    val screenAt = remember { arrayOfNulls<androidx.compose.ui.layout.LayoutCoordinates>(2) }   // this screen, and the list in it
     fun openMenu(m: Message) {
         reactionPanelInline = imeOpen
-        menuFor = m
+        val key = Outbox.keyOf(m.id)
+        val list = listState.layoutInfo
+        val row = list.visibleItemsInfo.firstOrNull { it.key == key }
+        val (screen, inList) = screenAt
+        // The list is drawn from the bottom, so a row's place counts up from there.
+        val top = if (row != null && screen?.isAttached == true && inList?.isAttached == true)
+            screen.localPositionOf(inList, androidx.compose.ui.geometry.Offset(0f,
+                (list.viewportSize.height + list.viewportStartOffset - row.offset - row.size).toFloat())).y.toInt() else 0
+        holdFor = m to top
     }
     var allEmojisFor by remember(chatId, me.id) { mutableStateOf<Message?>(null) }
     // reactions on the messages on screen: message id -> list
@@ -733,7 +745,6 @@ fun ChatScreen(
     var renaming by remember { mutableStateOf(false) }
     var showMembers by remember { mutableStateOf(false) }
     var leaving by remember { mutableStateOf(false) }
-    val listState = rememberLazyListState()
     // Only while this chat is on screen. In the background it would also mark messages read that nobody has seen.
     val peopleVersion by AppState.chatPeopleVersion.collectAsStateWithLifecycle()
     val historyMarks by AppState.chatHistory.collectAsStateWithLifecycle()
@@ -839,7 +850,7 @@ fun ChatScreen(
     LaunchedEffect(chatId) {
         snapshotFlow {
             val cached = Outbox.justSent.filter { it.chatId == chatId }
-            (messages + cached + listOfNotNull(replyTo, editing, menuFor, allEmojisFor)).mapNotNull { it.expiresAtMillis }.minOrNull()
+            (messages + cached + listOfNotNull(replyTo, editing, menuFor, holdFor?.first, allEmojisFor)).mapNotNull { it.expiresAtMillis }.minOrNull()
         }.collectLatest { deadline ->
             if (deadline == null) return@collectLatest
             delay((deadline - System.currentTimeMillis()).coerceAtLeast(0))
@@ -852,6 +863,7 @@ fun ChatScreen(
                 text = TextFieldValue("")
             }
             if (menuFor?.isExpired(now) == true) menuFor = null
+            if (holdFor?.first?.isExpired(now) == true) holdFor = null
             if (allEmojisFor?.isExpired(now) == true) allEmojisFor = null
         }
     }
@@ -1335,7 +1347,7 @@ fun ChatScreen(
         },
     ) { pad ->
         // The keyboard covers the phone's navigation strip: without "consume" its height was added twice (a black bar above the keyboard).
-        Box(Modifier.padding(pad).consumeWindowInsets(pad).fillMaxSize().imePadding()) {
+        Box(Modifier.padding(pad).consumeWindowInsets(pad).fillMaxSize().imePadding().onPlaced { screenAt[0] = it }) {
         Column(Modifier.fillMaxSize()) {
             if (pinned != null) {
                 Column(Modifier.fillMaxWidth().background(MaterialTheme.colorScheme.surfaceContainer)
@@ -1378,7 +1390,7 @@ fun ChatScreen(
                         Modifier.background(androidx.compose.ui.graphics.Brush.verticalGradient(
                             listOf(accent.copy(alpha = 0.13f), accent.copy(alpha = 0.025f), accent.copy(alpha = 0.1f))))
                     } ?: Modifier
-                    LazyColumn(state = listState, modifier = Modifier.fillMaxSize().then(backdrop), reverseLayout = true,
+                    LazyColumn(state = listState, modifier = Modifier.fillMaxSize().onPlaced { screenAt[1] = it }.then(backdrop), reverseLayout = true,
                         contentPadding = PaddingValues(horizontal = Space.md, vertical = Space.sm),
                         verticalArrangement = Arrangement.spacedBy(2.dp, Alignment.Bottom)) {
                         // Drawn from the bottom: the first item here is the lowest on screen.
@@ -1409,8 +1421,8 @@ fun ChatScreen(
                                 if (flashId == m.id) MaterialTheme.colorScheme.primary.copy(alpha = 0.18f) else androidx.compose.ui.graphics.Color.Transparent,
                                 androidx.compose.animation.core.tween(400), label = "found")
                             Column((if (live) Modifier.animateItem(
-                                fadeInSpec = androidx.compose.animation.core.tween(140),
-                                placementSpec = androidx.compose.animation.core.tween(190),
+                                fadeInSpec = androidx.compose.animation.core.tween(70),
+                                placementSpec = androidx.compose.animation.core.tween(140),
                                 fadeOutSpec = null,
                             ) else Modifier).background(lit, RoundedCornerShape(12.dp))) {
                                 val timeLine = needsTimeLine(prev, m)
@@ -1580,8 +1592,8 @@ fun ChatScreen(
                         androidx.compose.animation.AnimatedContent(
                             canRecord,
                             transitionSpec = {
-                                (androidx.compose.animation.scaleIn(androidx.compose.animation.core.spring(dampingRatio = 0.6f), 0.6f) + androidx.compose.animation.fadeIn()) togetherWith
-                                    (androidx.compose.animation.scaleOut(targetScale = 0.6f) + androidx.compose.animation.fadeOut())
+                                (androidx.compose.animation.scaleIn(androidx.compose.animation.core.tween(120), 0.8f) + androidx.compose.animation.fadeIn(androidx.compose.animation.core.tween(70))) togetherWith
+                                    androidx.compose.animation.fadeOut(androidx.compose.animation.core.tween(50))
                             },
                             label = "send",
                         ) { record ->
@@ -1612,9 +1624,21 @@ fun ChatScreen(
             onDismiss = { searchOpen = false },
             onPick = { id -> searchOpen = false; jumpTo(id) },
         )
+        holdFor?.let { (m, top) ->
+            MessageHold(
+                m, mine = m.senderId == me.id, myEmoji = reacts[m.id]?.firstOrNull { it.profileId == me.id }?.emoji, messageTop = top,
+                onDismiss = { holdFor = null },
+                onReact = { key -> react(m, key) },
+                onAllEmojis = { allEmojisFor = m },
+                onReply = { replyTo = m; editing = null },
+                onCopy = { clipboard.setText(AnnotatedString(m.body)); AppState.toast("Copied") },
+                onForward = { forwarding = m },
+                onMore = { menuFor = m },
+            )
+        }
         menuFor?.let { m ->
             MessageSheet(
-                m, mine = m.senderId == me.id,
+                m, actionsOnly = true, mine = m.senderId == me.id,
                 myEmoji = reacts[m.id]?.firstOrNull { it.profileId == me.id }?.emoji,
                 pinned = pinned?.id == m.id,
                 onPin = if (canPin && !changingPin && m.canBePinned()) ({ togglePin(m) }) else null,

@@ -7,6 +7,7 @@ import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.background
 import com.github.takahirom.roborazzi.captureRoboImage
 import androidx.compose.foundation.layout.padding
+import androidx.compose.foundation.layout.size
 import androidx.compose.ui.unit.dp
 import com.porch.app.ui.components.PostCard
 import org.junit.Before
@@ -282,5 +283,21 @@ class ScreenshotTest {
                 b(4, "https://plain.example.com/a", true)
             }
         }
+    }
+    @Test fun messageHold() { listOf(false, true).forEach { dark ->
+        shot("message-hold", dark) {
+            androidx.compose.foundation.layout.Box(Modifier.size(411.dp, 600.dp)) {
+                com.porch.app.ui.chats.MessageBubble(com.porch.app.data.Message(id = 1, chatId = "c", senderId = "x", body = "Are you coming to the lake on Friday?", createdAt = ago(3)),
+                    false, true, true, null, null, true, null, null, emptyList(), onLongPress = {}, onReply = {}, onOpenReactions = {}, onOpenSender = {}, onOpenProfile = {},
+                    modifier = Modifier.padding(top = 300.dp, start = 12.dp))
+                com.porch.app.ui.chats.MessageHold(com.porch.app.data.Message(id = 1, chatId = "c", senderId = "x", body = "Hi", createdAt = ago(3)), false, "love", 900, {}, {}, {}, {}, {}, {}, {}, still = true)
+            }
+        }
+    } }
+    @Test fun heldReactionsStayOnScreen() {
+        val at = { top: Int -> com.porch.app.ui.chats.reactionsTop(top, 100, 1000, 150, 10) }
+        org.junit.Assert.assertEquals(390, at(500))     // just above the message
+        org.junit.Assert.assertEquals(10, at(-400))     // a long message that starts off screen
+        org.junit.Assert.assertEquals(740, at(990))     // clear of the bar at the bottom
     }
 }

@@ -426,6 +426,7 @@ export function ChatView({ chatId }) {
   const boxRef = useRef(null);
   const innerRef = useRef(null);
   const atBottom = useRef(true);
+  const lastTop = useRef(0);
   const [away, setAway] = useState(false); // scrolled up: show the "newest" button
   const toBottom = useCallback(() => {
     const b = boxRef.current;
@@ -434,7 +435,11 @@ export function ChatView({ chatId }) {
   const onScroll = useCallback(() => {
     const b = boxRef.current;
     if (!b) return;
-    atBottom.current = b.scrollHeight - b.scrollTop - b.clientHeight < 60;
+    const movedUp = b.scrollTop < lastTop.current - 1;
+    lastTop.current = b.scrollTop;
+    // A link card or photo that grew just now also leaves a gap below: only moving up means you left.
+    if (b.scrollHeight - b.scrollTop - b.clientHeight < 60) atBottom.current = true;
+    else if (movedUp) atBottom.current = false;
     setAway(!atBottom.current);
   }, []);
   // Your own message, or the "newest" button: back to the bottom.

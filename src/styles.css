@@ -1635,7 +1635,9 @@ button.story-thumb { cursor: pointer; font: inherit; font-weight: 700; font-size
 .link-card.in-chat { width: 252px; max-width: 100%; margin: 6px 0 2px; border: 0; border-radius: 14px; background: color-mix(in srgb, currentColor 9%, transparent); }
 .link-card.in-chat:hover { background: color-mix(in srgb, currentColor 14%, transparent); }
 .link-card.in-chat img { aspect-ratio: 1.91; }
-.link-card.in-chat .link-card-title { overflow-wrap: anywhere; }
+.bubble .link-card.in-chat, .bubble .link-card.in-chat:hover { text-decoration: none; font-weight: 400; }
+.link-card.in-chat .link-card-title { overflow-wrap: anywhere; font-size: 14px; }
+.link-card.in-chat .link-card-site { text-transform: none; }
 .bubble.link-only { padding: 4px; }
 .bubble.link-only .link-card { margin: 0; border-radius: 16px; }
 .bubble.link-only .msg-time { padding: 0 10px 2px; }

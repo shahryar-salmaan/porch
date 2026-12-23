@@ -210,7 +210,10 @@ fun MessageBubble(
     val shape = if (mine) RoundedCornerShape(big, if (first) big else small, if (last) big else small, big)
     else RoundedCornerShape(if (first) big else small, big, big, if (last) big else small)
 
-    val fade by androidx.compose.animation.core.animateFloatAsState(if (m.sending) 0.55f else 1f, label = "sending")
+    // Words usually arrive in a blink: look sent at once, like Messenger, and only say "Sending…" when it takes a while.
+    var slow by remember(m.sending) { mutableStateOf(m.sending && (m.imageUrl != null || m.audioUrl != null)) }
+    androidx.compose.runtime.LaunchedEffect(m.sending) { if (m.sending && !slow) { kotlinx.coroutines.delay(1_200); slow = true } }
+    val fade by androidx.compose.animation.core.animateFloatAsState(if (m.sending && slow) 0.55f else 1f, label = "sending")
     Column(
         modifier.fillMaxWidth().padding(top = if (first) 6.dp else 1.dp)
             .graphicsLayer { alpha = fade }
@@ -408,7 +411,7 @@ fun MessageBubble(
             when {
                 m.failed -> null // The failure row already explains the status.
                 m.waiting -> "Waiting for internet · sends by itself"
-                m.sending -> "Sending…"
+                m.sending && slow -> "Sending…"
                 else -> null
             },
             if (showTime) chatTimeLabel(m.createdAt) else null,
@@ -565,6 +568,8 @@ fun MessageSheet(
     pinned: Boolean = false, onPin: (() -> Unit)? = null,
     inlineAboveKeyboard: Boolean = false,
     onForward: (() -> Unit)? = null,
+    /** Opened with "More" from the reactions on the message: only the list of things to do. */
+    actionsOnly: Boolean = false,
 ) {
     val state = androidx.compose.material3.rememberModalBottomSheetState(skipPartiallyExpanded = true)
     val scope = rememberCoroutineScope()
@@ -579,7 +584,7 @@ fun MessageSheet(
     }
     val content: @Composable () -> Unit = {
         // the message itself, so you see what you're acting on
-        if (m.body.isNotBlank()) Text(
+        if (!actionsOnly && m.body.isNotBlank()) Text(
             m.body, maxLines = 3, overflow = TextOverflow.Ellipsis, style = MaterialTheme.typography.bodyMedium,
             color = MaterialTheme.colorScheme.onSurfaceVariant, textAlign = TextAlign.Center,
             modifier = Modifier.fillMaxWidth().padding(horizontal = Space.xl, vertical = Space.sm),
@@ -587,7 +592,7 @@ fun MessageSheet(
         // Your reactions, the one you used if it isn't among them, then + for every emoji.
         val set = com.porch.app.data.MyReactions.set
         val row = if (myEmoji == null || set.any { it.first == myEmoji }) set else set + (myEmoji to com.porch.app.data.reactionEmoji(myEmoji))
-        androidx.compose.foundation.layout.BoxWithConstraints(Modifier.fillMaxWidth().padding(horizontal = Space.md, vertical = Space.sm)) {
+        if (!actionsOnly) androidx.compose.foundation.layout.BoxWithConstraints(Modifier.fillMaxWidth().padding(horizontal = Space.md, vertical = Space.sm)) {
             val cell = minOf(52.dp, maxWidth / (row.size + 1))
             Row(Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.SpaceEvenly, verticalAlignment = Alignment.CenterVertically) {
                 row.forEachIndexed { i, (key, emoji) ->
