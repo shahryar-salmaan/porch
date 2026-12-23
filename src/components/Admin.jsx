@@ -519,6 +519,7 @@ function PersonPanel({ id, onClose }) {
             </div>
           )}
           {staff.role === 'owner' && !isSelf && !d.is_bot && !d.is_page && <PasswordHelp key={d.id} profile={d} />}
+          {staff.role === 'owner' && !isSelf && !d.is_bot && !d.is_page && <ViewAsStart profile={d} />}
           {staff.role === 'owner' && !isSelf && <Investigate profile={d} />}
           {posts.length > 0 && (
             <div className="staff-block">
@@ -536,6 +537,37 @@ function PersonPanel({ id, onClose }) {
           )}
         </div>
       </aside>
+    </div>
+  );
+}
+
+// Only the owner can start an audited read-only preview. Use the same fresh
+// authenticator check as the existing Investigate tool, never swap credentials.
+function ViewAsStart({ profile }) {
+  const t = useT();
+  const [checking, setChecking] = useState(false);
+
+  async function start() {
+    const reason = await askText(t('viewAsReason', { name: profile.display_name }), {
+      required: true, placeholder: t('viewAsReasonHint'),
+    });
+    if (reason === null) return;
+    if (reason.trim().length < 10) return toast(t('viewAsReasonShort'), 'error');
+    const res = await rpc('owner_view_as_start', {
+      p_profile: profile.id, p_reason: reason,
+    }, t('viewAsNeedMigration'));
+    if (res.ok && res.data?.session_id) {
+      window.location.hash = '#/admin-view/' + res.data.session_id;
+    }
+  }
+
+  return (
+    <div className="staff-block">
+      <h4><Icon name="eye" size={16} /> {t('viewAsTitle')}</h4>
+      <p className="muted small">{t('viewAsExplain')}</p>
+      {!checking ? (
+        <button className="btn small" type="button" onClick={() => setChecking(true)}>{t('viewAsStart')}</button>
+      ) : <OwnerCheck onVerified={start} help="viewAsVerifyHelp" />}
     </div>
   );
 }
