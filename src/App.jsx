@@ -27,6 +27,8 @@ const ChatList = lazyPage(chat, 'ChatList');
 const ChatView = lazyPage(chat, 'ChatView');
 const Settings = lazyPage(() => import('./components/Settings.jsx'));
 const Admin = lazyPage(() => import('./components/Admin.jsx'));
+const OwnerView = lazyPage(() => import('./components/OwnerView.jsx'));
+
 const GroupsList = lazyPage(() => import('./components/Groups.jsx'), 'GroupsList');
 const GroupView = lazyPage(() => import('./components/Groups.jsx'), 'GroupView');
 const PagesList = lazyPage(() => import('./components/Pages.jsx'), 'PagesList');
@@ -306,6 +308,7 @@ function SignedIn({ accountId }) {
   else if (route.page === 'pages') page = <PagesList />;
   else if (route.page === 'settings') page = <Settings section={route.param} />;
   else if (route.page === 'admin' && staff.role) page = <Admin tab={route.param} />;
+  else if (route.page === 'admin-view' && staff.role === 'owner' && route.param) page = <OwnerView sessionId={route.param} />;
   else if (route.page === 'download') page = <Download signedIn />;
   else if (route.page === 'terms') page = <Terms signedIn />;
   else if (route.page === 'privacy') page = <Privacy signedIn />;
