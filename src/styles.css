@@ -1290,8 +1290,6 @@ a.composer-name { display: inline-block; color: inherit; }
 .get-app { display: flex; align-items: center; gap: 10px; background: var(--card); border: 1px solid var(--line); border-radius: 14px; padding: 10px 12px; margin-bottom: 10px; }
 .get-app img { width: 38px; height: 38px; border-radius: 10px; }
 @media (max-width: 420px) { .download-features { grid-template-columns: minmax(0, 1fr); } }
-.auth-get-app { display: inline-flex; align-items: center; gap: 8px; margin-top: 18px; font-weight: 600; color: var(--muted); }
-.auth-get-app img { width: 24px; height: 24px; border-radius: 7px; }
 .card.form > h3 { display: flex; flex-direction: row; align-items: center; gap: 8px; margin: 0; }
 
 /* Private profiles */
@@ -2001,3 +1999,25 @@ input.ma-check { width: 20px; height: 20px; flex: none; margin: 0; }
 :root { color-scheme: light; }
 @media (prefers-color-scheme: dark) { :root:not([data-theme='light']) { color-scheme: dark; } }
 :root[data-theme='dark'] { color-scheme: dark; }
+
+/* Getting the Android app */
+.download-page h2 { font-size: 19px; margin: 0 0 8px; }
+.download-page .download-btn { font-size: 19px; padding: 17px 30px; background: #d9581b; border-color: #d9581b; color: #fff; justify-content: center; }
+.download-steps li { font-size: 16px; } .download-steps li::marker { font-weight: 800; color: #d9581b; }
+.download-now { border: 2px solid #d9581b; scroll-margin-top: 70px; outline: 0; }
+.dl-pic { display: block; margin-top: 8px; padding: 12px; border-radius: 14px; background: var(--soft); max-width: 340px; }
+.dl-note { display: flex; align-items: center; gap: 10px; padding: 10px 12px; border-radius: 12px; background: var(--card); border: 1px solid var(--line); font-size: 14px; }
+.dl-note img { width: 30px; height: 30px; border-radius: 8px; } .dl-note > span:not(.dl-switch) { flex: 1; } .dl-note i { display: block; font-style: normal; font-size: 12.5px; color: var(--muted); }
+.dl-note em { font-style: normal; font-weight: 700; color: #d9581b; }
+.dl-switch { width: 40px; height: 22px; border-radius: 11px; background: #2e9e5b; position: relative; } .dl-switch::after { content: ''; position: absolute; right: 3px; top: 3px; width: 16px; height: 16px; border-radius: 50%; background: #fff; }
+.download-help details { border-top: 1px solid var(--line); padding: 12px 0; } .download-help summary { cursor: pointer; font-weight: 600; } .download-help p { color: var(--muted); }
+.download-chrome { display: flex; flex-direction: column; align-items: center; gap: 10px; padding: 16px; border-radius: 18px; background: var(--soft); max-width: 420px; margin-top: 8px; } .download-chrome > strong { font-size: 18px; } .download-chrome .row { flex-wrap: wrap; justify-content: center; gap: 14px; }
+.get-app-big { position: relative; display: flex; flex-direction: column; align-items: center; gap: 8px; text-align: center; padding: 20px 16px 10px; margin: 8px 0 14px; border-radius: 22px; background: linear-gradient(150deg, #cf4f12, #a8320f); color: #fff; }
+.get-app-big img { width: 58px; height: 58px; border-radius: 16px; } .get-app-big h2, .get-app-big p { margin: 0; } .get-app-big p { font-size: 15px; max-width: 320px; }
+.get-app-big .download-btn { background: #fff; border-color: #fff; color: #a8320f; width: 100%; max-width: 340px; justify-content: center; }
+.get-app-big .row button { border: 0; background: none; color: #fff; font: inherit; font-size: 14px; font-weight: 600; padding: 12px; cursor: pointer; }
+.auth-app.auth-app { display: flex; align-items: center; gap: 12px; text-align: left; margin: 18px auto 0; max-width: 400px; width: 100%; padding: 12px 16px; border-radius: 18px; background: var(--soft); }
+.auth-app .grow { text-align: left; }
+.auth-app img { width: 40px; height: 40px; border-radius: 11px; } .auth-app .grow { display: flex; flex-direction: column; } .auth-app .small { opacity: .85; }
+.auth-app.auth-app.on { margin: 0 0 18px; padding: 16px; background: linear-gradient(150deg, #cf4f12, #a8320f); color: #fff; } .auth-app.on strong { font-size: 17px; }
+.get-pill { background: #cf4f12; color: #fff; font-weight: 700; font-size: 13px; padding: 6px 11px; border-radius: 999px; white-space: nowrap; }

@@ -5,6 +5,8 @@ import { friendlyError } from '../lib/util.js';
 import { useT } from '../lib/i18n.jsx';
 import { UsernameHint, USERNAME_PATTERN, cleanUsername } from './UsernameHint.jsx';
 import PasswordInput from './PasswordInput.jsx';
+import { AuthGetApp } from './Download.jsx';
+import { isAndroid } from '../lib/getApp.js';
 import { TERMS_VERSION } from '../config.js';
 
 export default function Auth() {
@@ -91,6 +93,8 @@ export default function Auth() {
           </div>
         </div>
 
+        {isAndroid() && <AuthGetApp />}
+
         {mode === 'signup' && (
           <>
             <label>
@@ -175,7 +179,7 @@ export default function Auth() {
         </div>
       </form>
       <p className="auth-legal small muted"><a href="#/terms">{t('termsTitle')}</a> · <a href="#/privacy">{t('privacyTitle')}</a></p>
-      <a className="auth-get-app" href="#/download"><img src="/icon.svg" alt="" /> {t('dl_barTitle')}</a>
+      {!isAndroid() && <AuthGetApp />}
     </div>
   );
 }

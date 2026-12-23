@@ -2,6 +2,7 @@ import { APP } from '../config.js';
 import { useApp } from '../lib/live.js';
 import { useT } from '../lib/i18n.jsx';
 import { ProfileMenu } from './Profiles.jsx';
+import { isAndroid } from '../lib/getApp.js';
 import { Icon } from './Icons.jsx';
 import { Avatar } from './Bits.jsx';
 
@@ -56,7 +57,7 @@ export default function Header({ page }) {
           )}
           {APP.releasesRepo && (
             <a className={`top-icon top-get-app ${isOn('download') ? 'active' : ''}`} href="#/download" aria-label={t('getAndroidApp')} title={t('getAndroidApp')}>
-              <Icon name="download" size={22} />
+              {isAndroid() ? <span className="get-pill">{t('dl_getApp')}</span> : <Icon name="download" size={22} />}
             </a>
           )}
           <a className={`top-icon ${isOn('alerts') ? 'active' : ''}`} href="#/alerts" aria-label={t('notifications')}>
