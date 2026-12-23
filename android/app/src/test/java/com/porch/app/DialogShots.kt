@@ -55,6 +55,16 @@ class DialogShots {
         }
     } } }
 
+    @Test fun mutePage() { listOf(false, true).forEach { dark -> shot("mute-page", dark) {
+        com.porch.app.ui.chats.MutePage("Ritz", {}, java.time.LocalDateTime.of(2026, 12, 23, 20, 18)) {}
+    } } }
+    @Test fun mutedSaysUntilWhen() {
+        val now = java.time.LocalDateTime.of(2026, 12, 23, 20, 18); val dhaka = java.time.ZoneId.of("Asia/Dhaka")
+        fun says(until: String) = com.porch.app.ui.chats.mutedTill(until, now, dhaka)
+        assertEquals("until you turn it back on", says("infinity"))
+        assertEquals("until 9:18 PM", says("2026-12-23T15:18:00+00:00"))
+        assertEquals("until tomorrow, 4:18 AM", says("2026-12-23T22:18:00.123456+00:00"))
+    }
     @Test fun muteEndsReadsWell() {
         val now = java.time.LocalDateTime.of(2026, 12, 23, 20, 18)
         assertEquals("Until 9:18 PM", com.porch.app.ui.chats.muteEnds(now, 1))

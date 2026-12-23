@@ -75,6 +75,8 @@ fun ChatInfoScreen(
     other: ChatMember?,
     pinned: Message?,
     muted: Boolean,
+    /** "until 9:18 PM", while muted. */
+    mutedTill: String? = null,
     ignored: Boolean?,
     timerLabel: String,
     actions: ChatInfoActions,
@@ -165,7 +167,7 @@ fun ChatInfoScreen(
                 }
 
                 SectionHead("Actions", null, null)
-                if (muted) InfoRow(PorchIcons.BellOff, "Notifications", "Muted", onClick = actions.onUnmute)
+                if (muted) InfoRow(PorchIcons.BellOff, "Unmute ${if (isGroup) "this group" else title}", "Muted ${mutedTill.orEmpty()}".trim(), onClick = actions.onUnmute)
                 else InfoRow(PorchIcons.Bell, "Mute ${if (isGroup) "this group" else title}", "Notifications are on", onClick = actions.onMute)
                 actions.onTimer?.let { InfoRow(PorchIcons.Timer, "Disappearing messages", timerLabel, onClick = it) }
                 if (ignored != null) actions.onIgnore?.let {

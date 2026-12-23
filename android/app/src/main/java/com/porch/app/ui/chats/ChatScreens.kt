@@ -1752,7 +1752,7 @@ fun ChatScreen(
             subtitle = if (kind == "group") "${members.size} members" else username?.let { "@$it" },
             avatarUrl = avatarUrl, isGroup = kind == "group", members = members,
             other = if (kind == "group") null else other, pinned = pinned,
-            muted = isMuted(mine?.mutedUntil), ignored = chatIgnored,
+            muted = isMuted(mine?.mutedUntil), mutedTill = mine?.mutedUntil?.let { mutedTill(it) }, ignored = chatIgnored,
             timerLabel = chatTimerLabels[info?.disappearingSeconds ?: 0] ?: "On",
             actions = ChatInfoActions(
                 onProfile = if (kind != "group") username?.let { u -> { onOpenProfile(u) } } else null,
@@ -1872,7 +1872,7 @@ fun ChatScreen(
         MuteChoices { hours ->
             close {}
             scope.launch {
-                attempt { Repo.muteChat(chatId, me.id, hours) }.onSuccess { members = Repo.chatMembers(chatId) }
+                attempt { Repo.muteChat(chatId, me.id, hours) }.onSuccess { AppState.toast(mutedToast(hours)); members = Repo.chatMembers(chatId) }
                     .onFailure { AppState.toast(Errors.message(it)) }
             }
         }
@@ -2005,13 +2005,10 @@ fun ChatOptionsMenu(
                     }
                 }
             }
-            if (isMuted(mutedUntil)) ChatMenuRow(PorchIcons.Bell, "Unmute") { run { Repo.unmuteChat(chatId, meId) } }
-            else ChatMenuRow(PorchIcons.BellOff, "Mute") { muteOpen = !muteOpen }
-            if (muteOpen) {
-                muteTimes.forEach { (label, h) ->
-                    ChatMenuRow(null, label) { run { Repo.muteChat(chatId, meId, h) } }
-                }
+            if (isMuted(mutedUntil)) ChatMenuRow(PorchIcons.Bell, "Unmute", note = mutedUntil?.let { "Muted ${mutedTill(it)}" }) {
+                run { Repo.unmuteChat(chatId, meId); AppState.toast("Notifications are on") }
             }
+            else ChatMenuRow(PorchIcons.BellOff, "Mute", more = true) { muteOpen = true }
             if (canHead) ChatMenuRow(PorchIcons.ChatHeads, "Open chat head") { open = false; com.porch.app.notify.ChatHeads.open(context, chatId) }
             if (unread) ChatMenuRow(PorchIcons.MarkRead, "Mark as read") { run { Repo.setChatUnread(chatId, meId, false) } }
             else ChatMenuRow(PorchIcons.MarkUnread, "Mark as unread") { ChatCache.unreadNow(chatId); run { Repo.setChatUnread(chatId, meId, true) } }
@@ -2024,7 +2021,15 @@ fun ChatOptionsMenu(
         if (sheetTitle != null) {
             if (open) ModalBottomSheet(onDismissRequest = { open = false; muteOpen = false },
                 sheetState = rememberModalBottomSheetState(skipPartiallyExpanded = true)) {
-                Column(Modifier.fillMaxWidth().verticalScroll(androidx.compose.foundation.rememberScrollState()).padding(bottom = 12.dp)) {
+                androidx.activity.compose.BackHandler(enabled = muteOpen) { muteOpen = false }
+                // "Mute" slides to its own page of the sheet; the arrow goes back to the menu
+                androidx.compose.animation.AnimatedContent(muteOpen, transitionSpec = {
+                    val side = if (targetState) 1 else -1
+                    (androidx.compose.animation.slideInHorizontally(androidx.compose.animation.core.tween(220)) { side * it / 4 } + androidx.compose.animation.fadeIn(androidx.compose.animation.core.tween(180))) togetherWith
+                        (androidx.compose.animation.slideOutHorizontally(androidx.compose.animation.core.tween(220)) { -side * it / 4 } + androidx.compose.animation.fadeOut(androidx.compose.animation.core.tween(100)))
+                }, label = "mute") { muting ->
+                if (muting) MutePage(sheetTitle, onBack = { muteOpen = false }) { hours -> run { Repo.muteChat(chatId, meId, hours); AppState.toast(mutedToast(hours)) } }
+                else Column(Modifier.fillMaxWidth().verticalScroll(androidx.compose.foundation.rememberScrollState()).padding(bottom = 12.dp)) {
                     Row(Modifier.fillMaxWidth().padding(start = 20.dp, end = 20.dp, bottom = 12.dp), verticalAlignment = Alignment.CenterVertically) {
                         Avatar(sheetAvatar, sheetTitle, 48.dp)
                         Spacer(Modifier.width(12.dp))
@@ -2033,6 +2038,7 @@ fun ChatOptionsMenu(
                     }
                     actions()
                     Spacer(Modifier.height(12.dp))
+                }
                 }
             }
         } else DropdownMenu(expanded = open, onDismissRequest = { open = false; muteOpen = false }) { actions() }
@@ -2056,6 +2062,21 @@ fun ChatOptionsMenu(
 
 private val muteTimes = listOf("For 1 hour" to 1, "For 8 hours" to 8, "For 1 week" to 168, "Until I turn it back on" to null)
 
+/** The chat menu's second page: how long to mute this chat. */
+@Composable
+internal fun MutePage(name: String, onBack: () -> Unit, now: java.time.LocalDateTime = java.time.LocalDateTime.now(), onPick: (Int?) -> Unit) {
+    Column(Modifier.fillMaxWidth().verticalScroll(androidx.compose.foundation.rememberScrollState()).padding(bottom = 24.dp)) {
+        Row(Modifier.fillMaxWidth().padding(start = 4.dp, end = 20.dp), verticalAlignment = Alignment.CenterVertically) {
+            IconButton(onClick = onBack) { Icon(PorchIcons.Back, "Back to the menu") }
+            Text("Mute $name", style = MaterialTheme.typography.titleMedium, fontWeight = FontWeight.Bold, maxLines = 1, overflow = TextOverflow.Ellipsis,
+                modifier = Modifier.padding(start = 4.dp))
+        }
+        Text("Messages still arrive. Your phone just stays quiet about this chat.", style = MaterialTheme.typography.bodyMedium,
+            color = MaterialTheme.colorScheme.onSurfaceVariant, modifier = Modifier.padding(start = 20.dp, end = 20.dp, top = 4.dp, bottom = 8.dp))
+        MuteChoices(now, onPick)
+    }
+}
+
 /** How long to stay quiet, with the time it ends. */
 @Composable
 internal fun ColumnScope.MuteChoices(now: java.time.LocalDateTime = java.time.LocalDateTime.now(), onPick: (Int?) -> Unit) {
@@ -2067,8 +2088,16 @@ internal fun ColumnScope.MuteChoices(now: java.time.LocalDateTime = java.time.Lo
 }
 
 /** "Until 9:18 PM", "Until tomorrow, 4:18 AM", "Until Wednesday, 30 December". */
-internal fun muteEnds(now: java.time.LocalDateTime, hours: Int): String {
-    val end = now.plusHours(hours.toLong())
+internal fun muteEnds(now: java.time.LocalDateTime, hours: Int): String = untilWords(now, now.plusHours(hours.toLong()))
+
+/** When a muted chat makes sound again: "until 9:18 PM", or "until you turn it back on". */
+internal fun mutedTill(until: String, now: java.time.LocalDateTime = java.time.LocalDateTime.now(), zone: java.time.ZoneId = java.time.ZoneId.systemDefault()): String =
+    if (until == "infinity") "until you turn it back on"
+    else runCatching { untilWords(now, java.time.OffsetDateTime.parse(until).atZoneSameInstant(zone).toLocalDateTime()).replaceFirstChar { it.lowercase() } }.getOrDefault("")
+
+private fun mutedToast(hours: Int?) = "Muted " + if (hours == null) mutedTill("infinity") else muteEnds(java.time.LocalDateTime.now(), hours).replaceFirstChar { it.lowercase() }
+
+private fun untilWords(now: java.time.LocalDateTime, end: java.time.LocalDateTime): String {
     val time = end.format(java.time.format.DateTimeFormatter.ofPattern("h:mm a", java.util.Locale.ENGLISH))
     return "Until " + when (java.time.temporal.ChronoUnit.DAYS.between(now.toLocalDate(), end.toLocalDate())) {
         0L -> time
@@ -2077,15 +2106,19 @@ internal fun muteEnds(now: java.time.LocalDateTime, hours: Int): String {
     }
 }
 
-/** One roomy line of a chat's menu: the icon first, then what it does. No icon: a choice under the line above. */
+/** One roomy line of a chat's menu: the icon first, then what it does, with a small [note] under it. [more]: it opens another page. */
 @Composable
-private fun ChatMenuRow(icon: ImageVector?, label: String, danger: Boolean = false, onClick: () -> Unit) {
+private fun ChatMenuRow(icon: ImageVector, label: String, danger: Boolean = false, note: String? = null, more: Boolean = false, onClick: () -> Unit) {
     val color = if (danger) MaterialTheme.colorScheme.error else MaterialTheme.colorScheme.onSurface
-    Row(Modifier.fillMaxWidth().clickable(onClick = onClick).heightIn(min = if (icon != null) 54.dp else 48.dp).padding(horizontal = 20.dp),
+    Row(Modifier.fillMaxWidth().clickable(onClick = onClick).heightIn(min = 54.dp).padding(horizontal = 20.dp),
         verticalAlignment = Alignment.CenterVertically) {
-        if (icon != null) Icon(icon, null, Modifier.size(24.dp), tint = color) else Spacer(Modifier.width(24.dp))
+        Icon(icon, null, Modifier.size(24.dp), tint = color)
         Spacer(Modifier.width(20.dp))
-        Text(label, color = color, style = if (icon != null) MaterialTheme.typography.bodyLarge else MaterialTheme.typography.bodyMedium)
+        Column(Modifier.weight(1f)) {
+            Text(label, color = color, style = MaterialTheme.typography.bodyLarge)
+            if (!note.isNullOrBlank()) Text(note, color = MaterialTheme.colorScheme.onSurfaceVariant, style = MaterialTheme.typography.bodySmall)
+        }
+        if (more) Icon(PorchIcons.Right, null, Modifier.size(20.dp), tint = MaterialTheme.colorScheme.outline)
     }
 }
 
