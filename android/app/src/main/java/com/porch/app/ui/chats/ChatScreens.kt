@@ -1283,7 +1283,10 @@ fun ChatScreen(
 
     // Who else is typing right now (live, nothing stored).
     val typingState = rememberTyping(chatId, me.id)
-    val typers = typingState.typing
+    // When each message first showed here (0: it was there when the chat opened), so only new ones slide in.
+    val arrived = remember(chatId) { HashMap<Long, Long>() }
+    remember(shown, live) { val now = System.currentTimeMillis(); shown.forEach { m -> arrived.getOrPut(Outbox.keyOf(m.id)) { if (live) now else 0L } } }
+    val typers = stillTyping(typingState.who, shown.lastOrNull()?.senderId, shown.lastOrNull()?.let { arrived[Outbox.keyOf(it.id)] } ?: 0L)
     LaunchedEffect(text.text) { if (text.text.isNotBlank() && editing == null) typingState.ping(me.id) }
     LaunchedEffect(text.text, editing) { if (editing == null) { kotlinx.coroutines.delay(400); Drafts.set(context, me.id, chatId, text.text) } }
     DisposableEffect(chatId) { onDispose { if (editing == null) Drafts.set(context, me.id, chatId, text.text) } }
@@ -1305,7 +1308,7 @@ fun ChatScreen(
             val at = shown.indexOfFirst { it.id == id }
             if (at < 0) { AppState.toast("That message is no longer here."); return@launch }
             flashId = id
-            listState.animateScrollToItem((shown.lastIndex - at) + (if (typers.isNotEmpty()) 1 else 0))
+            listState.animateScrollToItem(shown.lastIndex - at + 1)
             kotlinx.coroutines.delay(2000)
             if (flashId == id) flashId = null
         }
@@ -1313,7 +1316,7 @@ fun ChatScreen(
 
     val nearEnd by remember {
         derivedStateOf {
-            listState.firstVisibleItemIndex <= 1
+            listState.firstVisibleItemIndex <= 2   // 0 is the line at the bottom
         }
     }
     // Anchor the bottom in the same layout pass as new items, instead of starting another
@@ -1455,30 +1458,31 @@ fun ChatScreen(
                             listOf(accent.copy(alpha = 0.13f), accent.copy(alpha = 0.025f), accent.copy(alpha = 0.1f))))
                     } ?: Modifier
                     LazyColumn(state = listState, modifier = Modifier.fillMaxSize().onPlaced { screenAt[1] = it }.then(backdrop), reverseLayout = true,
-                        contentPadding = PaddingValues(horizontal = Space.md, vertical = Space.sm),
+                        contentPadding = PaddingValues(start = Space.md, end = Space.md, top = Space.sm, bottom = 2.dp),
                         verticalArrangement = Arrangement.spacedBy(2.dp, Alignment.Bottom)) {
                         // Drawn from the bottom: the first item here is the lowest on screen.
                         // Seen: each other person's picture under the newest message they have read (like the website).
                         val seenAt = members.filter { it.profileId != me.id && it.lastReadId > 0 }.mapNotNull { mem ->
                             shown.lastOrNull { it.id in 1..mem.lastReadId }?.let { it.id to mem }
                         }.groupBy({ it.first }, { it.second })
-                        if (typers.isNotEmpty()) item(key = "typing") {
-                            val p = members.firstOrNull { it.profileId == typers.first() }?.profile
-                            TypingBubble(p?.avatarUrl ?: avatarUrl, nameOf(typers.first()) ?: "Someone", // when the message arrives the dots go at once (fading out, they sat on top of the new message)
-                                if (live) Modifier.animateItem(fadeOutSpec = null) else Modifier,
-                                // who has read the newest message sits beside the dots, so no empty line opens between them
-                                seen = shown.lastOrNull()?.let { seenAt[it.id] }?.let { r -> { SeenBy(r, seenPlaces, live, Modifier) { nameOf(it) } } })
-                        }
-                        // Under your newest message, until someone has seen it: Sent, then Delivered (like Messenger).
-                        val myLast = shown.lastOrNull { it.senderId == me.id && !it.failed && it.kind != "system" }
+                        // Under your message while it is the newest, until someone has seen it: Sent, then Delivered (like Messenger).
+                        val newest = shown.lastOrNull()
+                        val myLast = newest?.takeIf { it.senderId == me.id && !it.failed && it.kind != "system" }
                         val others = members.filter { it.profileId != me.id }
                         val myLastState = myLast?.let { ml ->
                             when {
-                                ml.id < 0 -> ""   // on its way: the line is already there, so "Sent" doesn't push the chat up again
+                                ml.id < 0 -> ""   // on its way
                                 others.any { it.lastReadId >= ml.id } -> null   // their picture shows instead
                                 others.any { it.lastDeliveredId >= ml.id } -> "Delivered"
                                 else -> "Sent"
                             }
+                        }
+                        // Always there and always the same height (taller only while someone types), so nothing above it hops.
+                        item(key = "foot") {
+                            ChatFoot(myLastState, newest?.let { seenAt[it.id] }.orEmpty(), seenPlaces, live, { nameOf(it) }, typing = typers.firstOrNull()?.let { who -> {
+                                val p = members.firstOrNull { it.profileId == who }?.profile
+                                TypingBubble(p?.avatarUrl ?: avatarUrl, nameOf(who) ?: "Someone", Modifier.riseIn(live))
+                            } })
                         }
                         itemsIndexed(shown.asReversed(), key = { _, m -> Outbox.keyOf(m.id) }) { idx, m ->
                             val at = shown.lastIndex - idx   // its place from the oldest
@@ -1488,11 +1492,13 @@ fun ChatScreen(
                                 if (flashId == m.id) MaterialTheme.colorScheme.primary.copy(alpha = 0.18f) else androidx.compose.ui.graphics.Color.Transparent,
                                 androidx.compose.animation.core.tween(400), label = "found")
                             // (above its neighbours while a "seen" picture glides past them)
-                            Column(Modifier.zIndex(if (seenAt.containsKey(m.id)) 1f else 0f).then(if (live) Modifier.animateItem(
-                                fadeInSpec = androidx.compose.animation.core.tween(70),
-                                placementSpec = androidx.compose.animation.core.tween(140),
+                            val justCame = remember { live && idx < 3 && System.currentTimeMillis() - (arrived[Outbox.keyOf(m.id)] ?: 0L) < 400 }
+                            Box(Modifier.zIndex(if (seenAt.containsKey(m.id)) 1f else 0f).then(if (live) Modifier.animateItem(
+                                fadeInSpec = androidx.compose.animation.core.tween(90),
+                                placementSpec = androidx.compose.animation.core.tween(CHAT_MOVE_MS),
                                 fadeOutSpec = null,
-                            ) else Modifier).background(lit, RoundedCornerShape(12.dp))) {
+                            ) else Modifier).riseIn(justCame)) {
+                            Column(Modifier.padding(end = if (m.senderId == me.id && m.kind != "system") SEEN_MARGIN else 0.dp).background(lit, RoundedCornerShape(12.dp))) {
                                 val timeLine = needsTimeLine(prev, m)
                                 if (timeLine) ChatTimeLine(m.createdAt)
                                 val mine = m.senderId == me.id
@@ -1514,7 +1520,6 @@ fun ChatScreen(
                                             if (q.senderId == me.id) "yourself".takeIf { mine } ?: "you" else nameOf(q.senderId)
                                         },
                                         reactions = reacts[m.id].orEmpty(),
-                                        footer = if (m.id == myLast?.id) myLastState else null,
                                         onLongPress = { if (m.id > 0) openMenu(m) },
                                         onDoubleTap = { react(m, com.porch.app.data.MyReactions.quickKind) },
                                         onRetry = { Outbox.retry(m.id) },
@@ -1527,8 +1532,10 @@ fun ChatScreen(
                                         onSendSticker = { sendSticker(it) },
                                     )
                                     }
-                                    if (idx > 0 || typers.isEmpty()) seenAt[m.id]?.let { readers -> SeenBy(readers, seenPlaces, live) { nameOf(it) } }
                                 }
+                            }
+                            // read up to an older message: beside it, in the margin
+                            if (idx > 0) seenAt[m.id]?.let { SeenBy(it, seenPlaces, live, Modifier.align(Alignment.BottomEnd), beside = true) { id -> nameOf(id) } }
                             }
                         }
                         item(key = "top") { if (loadingOlder) SmallLoading() else if (shown.isEmpty()) EmptyState(PorchIcons.Message, "No messages yet", "Say hello!") }

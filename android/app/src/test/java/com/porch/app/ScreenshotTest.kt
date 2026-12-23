@@ -63,7 +63,7 @@ class ScreenshotTest {
                     last = !com.porch.app.ui.chats.sameGroup(m, next) || (next != null && com.porch.app.ui.chats.needsTimeLine(m, next)),
                     senderName = null, senderAvatar = null, showAvatar = m.senderId != "me",
                     quoted = m.replyTo?.let { r -> msgs.first { it.id == r } }, quotedName = "you",
-                    reactions = react[m.id].orEmpty(), footer = if (i == msgs.lastIndex) "Seen" else null,
+                    reactions = react[m.id].orEmpty(),
                     onLongPress = {}, onReply = {}, onOpenReactions = {}, onOpenSender = {}, onOpenProfile = {},
                 )
             }
