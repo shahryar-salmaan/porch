@@ -92,4 +92,32 @@ class OwnerShots {
         shot("audit", true) { com.porch.app.ui.settings.AuditBody(rows, names, null, true, false, 40, "", {}, "all", {}, {}, {}) }
         shot("audit-details", true) { com.porch.app.ui.settings.AuditDetails(rows.take(2), names) {} }
     }
+
+    @Test @Config(sdk = [35], qualifiers = "w360dp-h800dp-xxhdpi") fun gifts() {
+        val info = com.porch.app.data.GiftInfo(85, 10, 42, listOf(com.porch.app.data.Giver("2", "rafi", "Rafi Ahmed", amount = 60), com.porch.app.data.Giver("9", "nadia", "Nadia Rahman", null, "person", 25)))
+        shot("gift-posts", true) { Column {
+            com.porch.app.ui.components.PostCard(Fake.posts[0].copy(giftCoins = 1250, likeCount = 1240, commentCount = 118, repostCount = 34, topReactions = listOf("love", "haha", "wow", "sad")), {}, {}, {})
+            com.porch.app.ui.components.PostCard(Fake.posts[1], {}, {}, {})
+            com.porch.app.ui.components.PostCard(Fake.posts[2].copy(giftCoins = 85), {}, {}, {})
+        } }
+        shot("gift-give", true) { com.porch.app.ui.components.GiftBody(info, null, false) {} }
+        shot("gift-givers", true) { Column { com.porch.app.ui.components.Givers(info, null) {} } }
+    }
+
+    @Test fun apps() {
+        val at = java.time.LocalDateTime.of(2026, 12, 23, 9, 21)
+        org.junit.Assert.assertEquals("in 2 h 36 min", com.porch.app.ui.apps.untilText(at.withSecond(40), at.withHour(11).withMinute(57)))
+        org.junit.Assert.assertEquals("in 1 min", com.porch.app.ui.apps.untilText(at.withSecond(40), at.plusMinutes(1)))
+        org.junit.Assert.assertEquals("now", com.porch.app.ui.apps.untilText(at, at))
+        val m = com.porch.app.ui.apps.MiniApp.entries.associateBy { it.name }
+        val lines = mapOf("Notes" to "1 note", "Tasks" to "4 to do", "Calendar" to "Fri: Dinner at Nadia's place in Banani", "Wallet" to "৳12,450 this month", "Prayer" to "Dhaka", "Streaks" to "Best now: 15 hours", "Games" to "Your move in 2 games", "Coins" to "You have 482")
+        val prayer = com.porch.app.ui.apps.DayLine("p", m.getValue("Prayer"), "Dhuhr", "11:57 AM · in 2 h 36 min")
+        val full = listOf(prayer, com.porch.app.ui.apps.DayLine("b", m.getValue("Calendar"), "Nadia Rahman's birthday", "Today"),
+            com.porch.app.ui.apps.DayLine("1", m.getValue("Tasks"), "Pay the electricity bill before the office closes", "Due yesterday", false, true),
+            com.porch.app.ui.apps.DayLine("2", m.getValue("Tasks"), "Buy tea", "Today", true),
+            com.porch.app.ui.apps.DayLine("3", m.getValue("Tasks"), "Call Ma", "8:00 PM", false), com.porch.app.ui.apps.DayLine("4", m.getValue("Tasks"), "Read", "Today", false))
+        listOf(false, true).forEach { dark -> shot("apps", dark) {
+            com.porch.app.ui.apps.AppsBody(at.toLocalDate(), full, { lines.getValue(it.name) }, setOf(m.getValue("Games")), {}, {}) } }
+        shot("apps-empty", true) { com.porch.app.ui.apps.AppsBody(at.toLocalDate(), listOf(prayer), { lines.getValue(it.name) }, emptySet(), {}, {}) }
+    }
 }

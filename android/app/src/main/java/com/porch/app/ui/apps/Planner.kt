@@ -94,8 +94,8 @@ private val BirthdayPink = Color(0xFFE5489F)
 private val priorityColors = listOf(Color.Unspecified, Color(0xFFF5A623), Color(0xFFE5484D))
 
 private fun today() = LocalDate.now()
-private fun parseDate(s: String?) = s?.let { runCatching { LocalDate.parse(it.take(10)) }.getOrNull() }
-private fun parseTime(s: String?) = s?.let { runCatching { LocalTime.parse(it.take(5)) }.getOrNull() }
+internal fun parseDate(s: String?) = s?.let { runCatching { LocalDate.parse(it.take(10)) }.getOrNull() }
+internal fun parseTime(s: String?) = s?.let { runCatching { LocalTime.parse(it.take(5)) }.getOrNull() }
 
 /** "Today", "Tomorrow", "Yesterday", "Fri", or "12 Jan" (with the year if it's not this year). */
 fun dayLabel(d: LocalDate): String {
@@ -124,7 +124,7 @@ fun MiniEvent.on(d: LocalDate): Boolean {
 }
 
 /** Friends' birthdays for the next year, kept on the phone so the calendar works offline. */
-private object Birthdays {
+internal object Birthdays {
     val list = kotlinx.coroutines.flow.MutableStateFlow<List<FriendBirthday>>(emptyList())
     private var loadedFor: String? = null
     suspend fun load(profileId: String) {
