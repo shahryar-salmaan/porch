@@ -120,7 +120,7 @@ fun HighlightsRow(profile: MiniProfile, isMe: Boolean, onOpenProfile: (String) -
 
 @Composable
 private fun HighlightCircle(title: String, bg: Color? = null, onEdit: (() -> Unit)? = null, onClick: () -> Unit, content: @Composable () -> Unit) {
-    Column(Modifier.width(72.dp), horizontalAlignment = Alignment.CenterHorizontally) {
+    Column(Modifier.width(64.dp), horizontalAlignment = Alignment.CenterHorizontally) {
         Box(
             Modifier.size(64.dp).clip(CircleShape)
                 .border(BorderStroke(2.dp, MaterialTheme.colorScheme.outlineVariant), CircleShape)

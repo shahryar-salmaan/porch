@@ -1,0 +1,81 @@
+package com.porch.app
+
+import androidx.compose.foundation.layout.Arrangement
+import androidx.compose.foundation.layout.Column
+import androidx.compose.foundation.layout.Row
+import androidx.compose.foundation.layout.fillMaxWidth
+import androidx.compose.foundation.layout.padding
+import androidx.compose.ui.Modifier
+import androidx.compose.ui.unit.dp
+import com.porch.app.data.FollowCounts
+import com.porch.app.data.ProfileDetails
+import com.porch.app.ui.components.PorchIcons
+import com.porch.app.ui.components.ProfileButton
+import com.porch.app.ui.components.SheetBody
+import com.porch.app.ui.profile.AboutBox
+import com.porch.app.ui.profile.AboutEditor
+import com.porch.app.ui.profile.AboutFields
+import com.porch.app.ui.profile.AboutForm
+import com.porch.app.ui.profile.AboutPart
+import com.porch.app.ui.profile.AudienceLine
+import com.porch.app.ui.profile.CompletionCard
+import com.porch.app.ui.profile.OwnProfileButtons
+import com.porch.app.ui.profile.ProfileHeader
+import com.porch.app.ui.profile.profileSteps
+import com.porch.app.ui.profile.summary
+import org.junit.Assert.assertEquals
+import org.junit.Before
+import org.junit.Test
+import org.junit.runner.RunWith
+import org.robolectric.RobolectricTestRunner
+import org.robolectric.annotation.Config
+import org.robolectric.annotation.GraphicsMode
+
+@RunWith(RobolectricTestRunner::class)
+@GraphicsMode(GraphicsMode.Mode.NATIVE)
+@Config(sdk = [35], qualifiers = "w411dp-h1100dp-xxhdpi")
+class ProfileShots {
+    @Before fun signIn() = Fake.signIn()
+
+    private fun form() = AboutForm("me").apply {
+        loaded = true; visibility = "everyone"; status = "single"; city = "Dhaka"
+        birthday = java.time.LocalDate.of(2003, 12, 18); hobbies.addAll(listOf("Anime", "Coding", "Excel")); fieldVisibility["birthday"] = "friends"
+    }
+
+    @Test fun own() { listOf(false, true).forEach { dark -> shot("profile-own", dark) {
+        ProfileHeader(Fake.me.copy(verified = null, bio = "", isPrivate = true, createdAt = "2026-12-17T10:00:00Z"), FollowCounts(10, 11), null, onOpenProfile = {}, mine = true,
+            corner = { OwnProfileButtons({}, {}) }, actions = {
+                Row(Modifier.fillMaxWidth().padding(bottom = 12.dp), horizontalArrangement = Arrangement.spacedBy(8.dp)) {
+                    ProfileButton("Groups", {}, Modifier.weight(1f), icon = PorchIcons.People)
+                    ProfileButton("Get verified", {}, Modifier.weight(1f), icon = PorchIcons.Verified)
+                }
+                AboutBox(ProfileDetails("me", relationshipStatus = "single", currentCity = "Dhaka", hometown = "Feni", work = "Designer", education = "Dhaka University",
+                    birthday = "2003-12-18", languages = listOf("Bangla", "English"), hobbies = listOf("Anime", "Coding", "Excel")), null, {}, {})
+            })
+    } } }
+
+    @Test fun editing() { listOf(false, true).forEach { dark -> shot("profile-edit", dark) {
+        Column {
+            CompletionCard(profileSteps(true, true, "", form())) {}
+            AboutEditor(form())
+        }
+    } } }
+
+    @Test fun screen() { fakeApp(); shot("profile-edit-screen", true) { com.porch.app.ui.profile.EditProfileScreen({}) } }
+
+    @Test fun parts() = shot("profile-parts", true) {
+        Column { listOf(AboutPart.Birthday, AboutPart.Hobbies, AboutPart.Links).forEach { part -> SheetBody(part.title, null, scroll = false) {
+            Column(Modifier.padding(horizontal = 24.dp), verticalArrangement = Arrangement.spacedBy(12.dp)) { AboutFields(part, form()); AudienceLine(part, form()) }
+        } } }
+    }
+
+    @Test fun saysWhatIsFilledIn() {
+        val f = form().apply { hometown = "Feni"; website = "https://www.porch.app/"; links.add("instagram.com/ann") }
+        assertEquals("Single", f.summary(AboutPart.Relationship))
+        assertEquals("Lives in Dhaka · From Feni", f.summary(AboutPart.Places))
+        assertEquals("18 December", f.summary(AboutPart.Birthday))   // the year stays off unless it's shown
+        assertEquals("porch.app, Instagram", f.summary(AboutPart.Links))
+        assertEquals("", f.summary(AboutPart.Work))
+        assertEquals(listOf("bio", "Work", "Languages"), profileSteps(true, true, "", f).filter { !it.done }.map { it.key })
+    }
+}

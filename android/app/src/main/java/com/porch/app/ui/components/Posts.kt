@@ -522,7 +522,7 @@ fun PostCard(
     }
 
     Column(modifier.fillMaxWidth().clickable { onOpenPost(post.id) }) {
-        Column(Modifier.padding(start = Space.lg, end = Space.sm, top = Space.md, bottom = Space.xs)) {
+        Column(Modifier.padding(start = Space.lg, end = Space.lg, top = Space.md, bottom = Space.xs)) {
             if (pinned) Text("Pinned post", style = MaterialTheme.typography.labelMedium, color = MaterialTheme.colorScheme.primary)
             post.repostedBy?.let { who ->
                 Row(verticalAlignment = Alignment.CenterVertically, modifier = Modifier.padding(start = 28.dp, bottom = Space.xs)) {
@@ -610,7 +610,8 @@ fun PostCard(
                     }
                 }
                 // The menu sits in the same Box as the button, so it opens right under the dots.
-                Box {
+                // (moved out by the button's own empty edge, so the dots line up with the photo's right side)
+                Box(Modifier.offset(x = 12.dp)) {
                     IconButton(onClick = { menu = true }) {
                         Icon(PorchIcons.MoreRow, contentDescription = "More options", tint = MaterialTheme.colorScheme.onSurfaceVariant)
                     }
@@ -662,7 +663,7 @@ fun PostCard(
                 val long = body.length > SHORT + 40
                 val shortText = post.imageUrl == null && post.quoteOf == null && post.poll == null && body.length <= 140
                 RichText(if (long && !more) body.take(SHORT).trimEnd() + "…" else body, onMention = onOpenProfile,
-                    modifier = Modifier.fillMaxWidth().padding(vertical = if (shortText) 12.dp else 0.dp),
+                    modifier = Modifier.fillMaxWidth().padding(vertical = if (shortText) 4.dp else 0.dp),
                     mentionAccent = if (MaterialTheme.colorScheme.surface.luminance() < 0.5f) FollowBlue else LightMentionBlue,
                     style = if (shortText) MaterialTheme.typography.titleLarge.copy(lineHeight = 30.sp) else MaterialTheme.typography.bodyLarge)
                 if (long) {
@@ -854,7 +855,8 @@ fun PostCard(
                 if (likes > 0 && tops.isNotEmpty()) {
                     Spacer(Modifier.weight(1f))
                     Row(
-                        Modifier.clip(RoundedCornerShape(50)).clickable { showReactions = true }.padding(horizontal = 8.dp, vertical = 8.dp),
+                        // (18 = this row's shift to the left and the padding here: the faces end where the photo does)
+                        Modifier.offset(x = 18.dp).clip(RoundedCornerShape(50)).clickable { showReactions = true }.padding(horizontal = 8.dp, vertical = 8.dp),
                         horizontalArrangement = Arrangement.spacedBy((-4).dp),
                     ) { tops.take(3).forEach { Text(reactionEmoji(it), fontSize = 14.sp) } }
                 }

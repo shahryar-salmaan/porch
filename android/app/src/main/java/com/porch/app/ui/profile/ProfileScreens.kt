@@ -93,6 +93,7 @@ import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
+import androidx.compose.ui.focus.focusRequester
 import androidx.compose.ui.layout.ContentScale
 import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.text.style.TextOverflow
@@ -146,6 +147,8 @@ internal fun ProfileHeader(
     canSee: Boolean = true,
     isFriend: Boolean = false,
     onCountsChanged: () -> Unit = {},
+    /** Beside the picture, under the cover: your own Edit and Share. */
+    corner: (@Composable () -> Unit)? = null,
 ) {
     // Friends / Followers / Following sheet, opened on a tab; null = closed.
     var lists by remember(p.id) { mutableStateOf<PeopleTab?>(null) }
@@ -159,11 +162,11 @@ internal fun ProfileHeader(
         }, onCountsChanged) { lists = null }
     }
     Column {
-        Box(Modifier.fillMaxWidth().height(176.dp)) {
+        Box(Modifier.fillMaxWidth().height(192.dp)) {
             // A cover photo, or a soft wash of the person's colour when there isn't one.
             val tint = avatarColor(p.displayName)
             Box(
-                Modifier.fillMaxWidth().height(132.dp)
+                Modifier.fillMaxWidth().height(144.dp)
                     .background(androidx.compose.ui.graphics.Brush.verticalGradient(listOf(tint.copy(alpha = 0.45f), tint.copy(alpha = 0.12f)))),
             ) {
                 if (p.coverUrl != null) AsyncImage(p.coverUrl, "Cover photo", contentScale = ContentScale.Crop, modifier = Modifier.fillMaxSize())
@@ -175,6 +178,7 @@ internal fun ProfileHeader(
                     com.porch.app.ui.components.ActiveDot(it, 20.dp, Modifier.align(Alignment.BottomEnd).offset((-4).dp, (-4).dp))
                 }
             }
+            if (corner != null) Row(Modifier.align(Alignment.BottomEnd).padding(end = Space.lg), horizontalArrangement = Arrangement.spacedBy(Space.sm)) { corner() }
         }
         Column(Modifier.padding(horizontal = Space.lg)) {
             Spacer(Modifier.height(Space.sm))
@@ -258,6 +262,16 @@ private fun ProfileBadges(profileId: String) {
         if (canManage && badges.isEmpty()) runCatching { Repo.badgeKeys(profileId) }.onSuccess { hidden = it.isNotEmpty() }
     }
     if (badges.isEmpty() && !(canManage && hidden) && !manage) return
+    // All hidden: one quiet line, like "Joined" under it.
+    if (badges.isEmpty()) {
+        Row(Modifier.clip(RoundedCornerShape(6.dp)).clickable { manage = true }.padding(vertical = 6.dp), verticalAlignment = Alignment.CenterVertically) {
+            Icon(PorchIcons.Hide, null, Modifier.size(15.dp), tint = MaterialTheme.colorScheme.onSurfaceVariant)
+            Spacer(Modifier.width(6.dp))
+            Text("Your badges are hidden · ", style = MaterialTheme.typography.bodySmall, color = MaterialTheme.colorScheme.onSurfaceVariant)
+            Text("Manage", style = MaterialTheme.typography.bodySmall, fontWeight = FontWeight.SemiBold)
+        }
+        return
+    }
     androidx.compose.foundation.layout.FlowRow(
         horizontalArrangement = Arrangement.spacedBy(6.dp), verticalArrangement = Arrangement.spacedBy(2.dp),
         modifier = Modifier.padding(bottom = Space.sm),
@@ -277,25 +291,15 @@ private fun ProfileBadges(profileId: String) {
         }
         if (canManage) {
             // Put the edit affordance beside the badges, not on a separate full-height row.
-            // With no visible badges keep the label so hidden badges are easy to restore.
             androidx.compose.material3.Surface(
                 onClick = { manage = true },
                 shape = RoundedCornerShape(50),
                 color = MaterialTheme.colorScheme.surface,
                 border = androidx.compose.foundation.BorderStroke(1.dp, MaterialTheme.colorScheme.outlineVariant),
             ) {
-                if (badges.isEmpty()) {
-                    Row(Modifier.heightIn(min = 40.dp).padding(horizontal = 12.dp),
-                        verticalAlignment = Alignment.CenterVertically) {
-                        Icon(PorchIcons.Edit, null, Modifier.size(16.dp))
-                        Spacer(Modifier.width(6.dp))
-                        Text("Manage badges", style = MaterialTheme.typography.labelLarge)
-                    }
-                } else {
-                    Box(Modifier.size(40.dp), contentAlignment = Alignment.Center) {
-                        Icon(PorchIcons.Edit, "Manage badges", Modifier.size(18.dp),
-                            tint = MaterialTheme.colorScheme.onSurfaceVariant)
-                    }
+                Box(Modifier.size(40.dp), contentAlignment = Alignment.Center) {
+                    Icon(PorchIcons.Edit, "Manage badges", Modifier.size(18.dp),
+                        tint = MaterialTheme.colorScheme.onSurfaceVariant)
                 }
             }
         }
@@ -474,18 +478,16 @@ fun ProfileScreen(
                             ProfileHeader(if (canSee) p else p.copy(coverUrl = null), counts, activity, onOpenProfile = onOpenProfile,
                                 mine = isMe && p.id == me.id, owned = isMe, canSee = canSee, isFriend = friend == "friends",
                                 onCountsChanged = { scope.launch { runCatching { Repo.followCounts(p.id) }.onSuccess { counts = it } } },
+                                corner = if (p.id == me.id) ({ OwnProfileButtons(onEditProfile) { shareProfile(context, p) } }) else null,
                                 actions = {
                                 if (!isMe && mutuals.isNotEmpty()) MutualLine(mutuals, onOpenProfile)
-                                Row(Modifier.fillMaxWidth().padding(bottom = Space.md), horizontalArrangement = Arrangement.spacedBy(Space.sm)) {
+                                if (p.id != me.id) Row(Modifier.fillMaxWidth().padding(bottom = Space.md), horizontalArrangement = Arrangement.spacedBy(Space.sm)) {
                                     val w = Modifier.weight(1f)
                                     if (isMe && p.id != me.id) {
                                         // Another profile or page of yours: switch to it first, then edit it there.
                                         ProfileButton(if (p.isPage) "Switch to this page" else "Switch to this profile",
                                             { AppState.switchProfile(p.id) }, w, primary = true)
                                         ProfileButton("Share", { shareProfile(context, p) }, w)
-                                    } else if (isMe) {
-                                        ProfileButton("Edit profile", onEditProfile, w)
-                                        ProfileButton("Share profile", { shareProfile(context, p) }, w)
                                     } else if (actionsReadyFor != p.id) {
                                         if (actionLoadFailed) {
                                             ProfileButton("Retry profile actions", { act {} }, w, enabled = !busy)
@@ -511,7 +513,7 @@ fun ProfileScreen(
                                 if (isMe && p.id == me.id && p.verified == null) {
                                     ProfileButton("Get verified", { onOpenSettings("verification") }, Modifier.fillMaxWidth().padding(bottom = Space.md), icon = PorchIcons.Verified)
                                 }
-                                if (canSee && !blocked && !p.isPage) AboutCard(p.id, onOpenProfile)
+                                if (canSee && !blocked && !p.isPage) AboutCard(p.id, onOpenProfile, onEdit = onEditProfile.takeIf { p.id == me.id })
                                 if (canSee && !blocked) com.porch.app.ui.home.HighlightsRow(
                                     com.porch.app.data.MiniProfile(p.id, p.username, p.displayName, p.avatarUrl, p.verified, p.isBot),
                                     isMe = p.id == me.id, onOpenProfile = onOpenProfile)
@@ -542,8 +544,8 @@ private fun ProfilePlaceholder(modifier: Modifier) {
 @Composable
 private fun ProfileLoadingHeader() {
     Column(Modifier.fillMaxWidth()) {
-        Box(Modifier.fillMaxWidth().height(176.dp)) {
-            ProfilePlaceholder(Modifier.fillMaxWidth().height(132.dp))
+        Box(Modifier.fillMaxWidth().height(192.dp)) {
+            ProfilePlaceholder(Modifier.fillMaxWidth().height(144.dp))
             Spacer(Modifier.align(Alignment.BottomStart).padding(start = Space.lg).size(88.dp)
                 .clip(CircleShape).background(MaterialTheme.colorScheme.surfaceContainerHighest))
         }
@@ -554,6 +556,16 @@ private fun ProfileLoadingHeader() {
                 repeat(2) { ProfilePlaceholder(Modifier.weight(1f).height(42.dp)) }
             }
         }
+    }
+}
+
+/** "Edit profile" and a share button, beside your own picture. */
+@Composable
+internal fun OwnProfileButtons(onEdit: () -> Unit, onShare: () -> Unit) {
+    ProfileButton("Edit profile", onEdit, icon = PorchIcons.Edit)
+    Box(Modifier.size(38.dp).clip(RoundedCornerShape(10.dp)).background(MaterialTheme.colorScheme.surfaceContainerHigh)
+        .clickable(role = androidx.compose.ui.semantics.Role.Button, onClickLabel = "Share profile", onClick = onShare), contentAlignment = Alignment.Center) {
+        Icon(PorchIcons.Share, "Share profile", Modifier.size(18.dp))
     }
 }
 
@@ -600,18 +612,14 @@ fun MeScreen(
             PostList(model, onOpenProfile, onOpenPost, "No posts yet", "Share your first post from the Home tab.", state = list, header = {
                 ProfileHeader(p, counts, null, onOpenProfile = onOpenProfile, mine = true,
                     onCountsChanged = { scope.launch { refreshCounts() } },
+                    corner = { val context = LocalContext.current; OwnProfileButtons(onEditProfile) { shareProfile(context, p) } },
                     actions = {
-                    val context = LocalContext.current
-                    Row(Modifier.fillMaxWidth().padding(bottom = Space.sm), horizontalArrangement = Arrangement.spacedBy(Space.sm)) {
-                        ProfileButton("Edit profile", onEditProfile, Modifier.weight(1f))
-                        ProfileButton("Share profile", { shareProfile(context, p) }, Modifier.weight(1f))
-                    }
                     Row(Modifier.fillMaxWidth().padding(bottom = Space.md), horizontalArrangement = Arrangement.spacedBy(Space.sm)) {
                         ProfileButton("Groups", onOpenGroups, Modifier.weight(1f), icon = PorchIcons.People)
                         if (p.verified == null) ProfileButton("Get verified", { onOpenSettings("verification") }, Modifier.weight(1f), icon = PorchIcons.Verified)
                     }
                     // your About details, as others see them (fill them in from Edit profile)
-                    if (!p.isPage) AboutCard(p.id, onOpenProfile)
+                    if (!p.isPage) AboutCard(p.id, onOpenProfile, onEdit = onEditProfile)
                     com.porch.app.ui.home.HighlightsRow(
                         com.porch.app.data.MiniProfile(p.id, p.username, p.displayName, p.avatarUrl, p.verified, p.isBot),
                         isMe = true, onOpenProfile = onOpenProfile)
@@ -729,7 +737,18 @@ fun EditProfileScreen(onBack: () -> Unit) {
     val leave = { if (changed && !busy) askDiscard = true else onBack() }
     androidx.activity.compose.BackHandler(enabled = changed && !busy) { askDiscard = true }
     val canSave = !busy && changed && name.isNotBlank() && usernameNote == null
-    val fieldShape = RoundedCornerShape(14.dp)
+    // "name", "username", "bio", "picture" or "cover": its sheet is open
+    var part by remember { mutableStateOf<String?>(null) }
+    val hasAvatar = avatar != null || (p.avatarUrl != null && !removeAvatar)
+    val hasCover = cover != null || (p.coverUrl != null && !removeCover)
+    // Nothing there yet: straight to your photos. Otherwise choose between a new one and none.
+    fun openPart(key: String) {
+        when {
+            key == "picture" && !hasAvatar -> pickAvatar.launch(image)
+            key == "cover" && !hasCover -> pickCover.launch(image)
+            else -> { val a = AboutPart.entries.firstOrNull { it.name == key }; if (a != null) about.editing = a else part = key }
+        }
+    }
 
     Scaffold(topBar = {
         PorchTopBar(title = { com.porch.app.ui.components.BarTitle("Edit profile") }, navigationIcon = { BackButton(leave) },
@@ -750,7 +769,7 @@ fun EditProfileScreen(onBack: () -> Unit) {
                 Box(
                     Modifier.padding(horizontal = Space.md).fillMaxWidth().height(150.dp).clip(RoundedCornerShape(20.dp))
                         .background(androidx.compose.ui.graphics.Brush.verticalGradient(listOf(tint.copy(alpha = 0.45f), tint.copy(alpha = 0.12f))))
-                        .clickable(onClickLabel = "Change cover photo") { pickCover.launch(image) },
+                        .clickable(onClickLabel = "Change cover photo") { openPart("cover") },
                 ) {
                     val c: Any? = cover ?: if (removeCover) null else p.coverUrl
                     if (c != null) AsyncImage(c, "Cover photo", contentScale = ContentScale.Crop, modifier = Modifier.fillMaxSize())
@@ -767,7 +786,7 @@ fun EditProfileScreen(onBack: () -> Unit) {
                     }
                 }
                 Box(Modifier.align(Alignment.BottomStart).offset(x = Space.lg + Space.md)
-                    .clickable(interactionSource = null, indication = null, onClickLabel = "Change profile picture") { pickAvatar.launch(image) }) {
+                    .clickable(interactionSource = null, indication = null, onClickLabel = "Change profile picture") { openPart("picture") }) {
                     if (avatar != null) AsyncImage(avatar, "Profile picture", contentScale = ContentScale.Crop,
                         modifier = Modifier.size(96.dp).clip(CircleShape).border(4.dp, MaterialTheme.colorScheme.background, CircleShape))
                     else Avatar(if (removeAvatar) null else p.avatarUrl, name, 96.dp, Modifier.border(4.dp, MaterialTheme.colorScheme.background, CircleShape))
@@ -778,45 +797,32 @@ fun EditProfileScreen(onBack: () -> Unit) {
                     ) { Icon(PorchIcons.Camera, null, Modifier.size(15.dp), tint = MaterialTheme.colorScheme.surface) }
                 }
             }
-            if (!p.isPage && about.loaded) {
-                val (done, next) = profileCompletion(
-                    hasAvatar = avatar != null || (p.avatarUrl != null && !removeAvatar),
-                    hasCover = cover != null || (p.coverUrl != null && !removeCover), bio = bio, f = about)
-                if (next != null) Column(Modifier.padding(horizontal = Space.lg, vertical = Space.sm).fillMaxWidth()
-                    .background(MaterialTheme.colorScheme.surfaceContainer, RoundedCornerShape(16.dp)).padding(Space.md)) {
-                    Row(verticalAlignment = Alignment.CenterVertically) {
-                        Text("Profile ${(done * 100).toInt()}% complete", fontWeight = FontWeight.SemiBold, modifier = Modifier.weight(1f))
-                    }
-                    Spacer(Modifier.height(6.dp))
-                    androidx.compose.material3.LinearProgressIndicator(progress = { done }, modifier = Modifier.fillMaxWidth().height(6.dp).clip(RoundedCornerShape(3.dp)))
-                    Spacer(Modifier.height(6.dp))
-                    Text("Next: $next", style = MaterialTheme.typography.bodySmall, color = MaterialTheme.colorScheme.onSurfaceVariant)
-                }
+            if (!p.isPage && about.loaded) CompletionCard(profileSteps(hasAvatar, hasCover, bio, about), ::openPart)
+            com.porch.app.ui.settings.SettingsCard("Profile") {
+                ItemRow("Name", name.ifBlank { "Add your name" }, PorchIcons.IdCard, danger = name.isBlank(), onClick = { part = "name" })
+                ItemRow("Username", usernameNote ?: "@$username", PorchIcons.At, danger = usernameNote != null, onClick = { part = "username" })
+                ItemRow("Bio", bio.trim().ifEmpty { "A few words about you" }, PorchIcons.NotePen, onClick = { part = "bio" })
             }
-            Row(Modifier.padding(horizontal = Space.lg), horizontalArrangement = Arrangement.spacedBy(Space.sm)) {
-                if ((p.avatarUrl != null && !removeAvatar) || avatar != null) TextButton(onClick = { avatar = null; removeAvatar = true }) { Text("Remove picture") }
-                if ((p.coverUrl != null && !removeCover) || cover != null) TextButton(onClick = { cover = null; removeCover = true }) { Text("Remove cover") }
-            }
-            Column(Modifier.padding(Space.lg), verticalArrangement = Arrangement.spacedBy(Space.md)) {
-                OutlinedTextField(name, { name = it.take(40) }, label = { Text("Name") }, singleLine = true, shape = fieldShape,
-                    supportingText = { Text("${name.length}/40", Modifier.fillMaxWidth(), textAlign = androidx.compose.ui.text.style.TextAlign.End) },
-                    modifier = Modifier.fillMaxWidth())
-                OutlinedTextField(username, { username = cleanUsername(it) }, label = { Text("Username") }, prefix = { Text("@") }, singleLine = true,
-                    shape = fieldShape, isError = usernameNote != null,
-                    supportingText = { Text(usernameNote ?: BuildConfig.SITE_URL.trimEnd('/').takeIf { it.startsWith("http") && username.isNotBlank() }
-                        ?.let { "${it.substringAfter("://")}/#/u/$username" } ?: "") },
-                    modifier = Modifier.fillMaxWidth())
-                OutlinedTextField(bio, { bio = it.take(160) }, label = { Text("Bio") }, minLines = 3, maxLines = 6, shape = fieldShape,
-                    placeholder = { Text("A few words about you") },
-                    supportingText = { Text("${bio.length}/160", Modifier.fillMaxWidth(), textAlign = androidx.compose.ui.text.style.TextAlign.End) },
-                    modifier = Modifier.fillMaxWidth())
-                androidx.compose.animation.AnimatedVisibility(error != null) {
-                    Text(error.orEmpty(), color = MaterialTheme.colorScheme.error)
-                }
+            androidx.compose.animation.AnimatedVisibility(error != null) {
+                Text(error.orEmpty(), Modifier.padding(horizontal = Space.xl, vertical = Space.sm), color = MaterialTheme.colorScheme.error)
             }
             if (!p.isPage) AboutEditor(about)
             Spacer(Modifier.height(Space.xl))
         }
+    }
+    when (val k = part) {
+        "picture", "cover" -> PorchSheet(if (k == "picture") "Profile picture" else "Cover photo", onDismiss = { part = null }) { close ->
+            Column(Modifier.padding(horizontal = Space.sm)) {
+                ItemRow("Choose a new photo", icon = PorchIcons.Photo, onClick = { close { if (k == "picture") pickAvatar.launch(image) else pickCover.launch(image) } })
+                ItemRow(if (k == "picture") "Remove picture" else "Remove cover", icon = PorchIcons.Trash, danger = true, onClick = {
+                    close { if (k == "picture") { avatar = null; removeAvatar = true } else { cover = null; removeCover = true } }
+                })
+            }
+        }
+        "name" -> FieldSheet("Name", name, { name = it.take(40) }, onDismiss = { part = null }, note = "${name.length}/40", capitals = true)
+        "username" -> FieldSheet("Username", username, { username = cleanUsername(it) }, onDismiss = { part = null }, prefix = "@", error = usernameNote,
+            note = BuildConfig.SITE_URL.trimEnd('/').takeIf { it.startsWith("http") && username.isNotBlank() }?.let { "${it.substringAfter("://")}/#/u/$username" }.orEmpty())
+        "bio" -> FieldSheet("Bio", bio, { bio = it.take(160) }, onDismiss = { part = null }, note = "${bio.length}/160", hint = "A few words about you", lines = 4)
     }
     if (askDiscard) PorchDialog(
         onDismissRequest = { askDiscard = false },
@@ -825,6 +831,56 @@ fun EditProfileScreen(onBack: () -> Unit) {
         confirmButton = { DialogConfirm(danger = true, onClick = { askDiscard = false; onBack() }) { Text("Discard") } },
         dismissButton = { DialogCancel(onClick = { askDiscard = false }) { Text("Keep editing") } },
     )
+}
+
+/** How far along the profile is: one piece of the bar for each thing. Tap it to add the next one. */
+@Composable
+internal fun CompletionCard(steps: List<ProfileStep>, onNext: (String) -> Unit) {
+    val next = steps.firstOrNull { !it.done } ?: return
+    val done = steps.count { it.done }
+    Column(
+        Modifier.padding(horizontal = Space.lg).padding(top = Space.md).fillMaxWidth().clip(RoundedCornerShape(18.dp))
+            .background(MaterialTheme.colorScheme.surfaceContainer).clickable(onClickLabel = next.next) { onNext(next.key) }.padding(Space.lg),
+        verticalArrangement = Arrangement.spacedBy(10.dp),
+    ) {
+        Row(verticalAlignment = Alignment.CenterVertically) {
+            Text("Complete your profile", style = MaterialTheme.typography.bodyLarge, fontWeight = FontWeight.SemiBold, modifier = Modifier.weight(1f))
+            Text("$done of ${steps.size}", style = MaterialTheme.typography.bodyMedium, color = MaterialTheme.colorScheme.onSurfaceVariant)
+        }
+        Row(horizontalArrangement = Arrangement.spacedBy(4.dp)) {
+            repeat(steps.size) { i ->
+                Box(Modifier.weight(1f).height(5.dp).clip(CircleShape)
+                    .background(if (i < done) MaterialTheme.colorScheme.onSurface else MaterialTheme.colorScheme.surfaceContainerHighest))
+            }
+        }
+        Row(verticalAlignment = Alignment.CenterVertically) {
+            Text(next.next, style = MaterialTheme.typography.bodyMedium, color = MaterialTheme.colorScheme.onSurfaceVariant, modifier = Modifier.weight(1f))
+            Icon(PorchIcons.Right, null, Modifier.size(18.dp), tint = MaterialTheme.colorScheme.outline)
+        }
+    }
+}
+
+/** One text box in a sheet, with the keyboard ready. */
+@Composable
+private fun FieldSheet(
+    title: String, value: String, onChange: (String) -> Unit, onDismiss: () -> Unit, note: String = "", error: String? = null,
+    prefix: String? = null, hint: String? = null, lines: Int = 1, capitals: Boolean = false,
+) = PorchSheet(title, onDismiss = onDismiss) { close ->
+    val focus = remember { androidx.compose.ui.focus.FocusRequester() }
+    LaunchedEffect(Unit) { kotlinx.coroutines.delay(200); runCatching { focus.requestFocus() } }   // once the sheet is up
+    Column(Modifier.padding(horizontal = Space.xl), verticalArrangement = Arrangement.spacedBy(Space.md)) {
+        OutlinedTextField(value, onChange, singleLine = lines == 1, minLines = lines, maxLines = if (lines == 1) 1 else 6, shape = RoundedCornerShape(14.dp),
+            prefix = prefix?.let { { Text(it) } }, placeholder = hint?.let { { Text(it) } }, isError = error != null,
+            supportingText = { Text(error ?: note) },
+            keyboardOptions = androidx.compose.foundation.text.KeyboardOptions(
+                capitalization = when { capitals -> androidx.compose.ui.text.input.KeyboardCapitalization.Words
+                    lines > 1 -> androidx.compose.ui.text.input.KeyboardCapitalization.Sentences
+                    else -> androidx.compose.ui.text.input.KeyboardCapitalization.None },
+                imeAction = if (lines == 1) androidx.compose.ui.text.input.ImeAction.Done else androidx.compose.ui.text.input.ImeAction.Default),
+            keyboardActions = androidx.compose.foundation.text.KeyboardActions(onDone = { close {} }),
+            modifier = Modifier.fillMaxWidth().focusRequester(focus))
+        DialogConfirm(onClick = { close {} }, modifier = Modifier.fillMaxWidth()) { Text("Done") }
+    }
 }
 
 // ------------------------------------------------------------------ groups
@@ -1220,7 +1276,8 @@ private fun ComposePrompt() {
         Row(Modifier.padding(Space.md), verticalAlignment = Alignment.CenterVertically) {
             Avatar(me.active.avatarUrl, me.active.displayName, 32.dp)
             Spacer(Modifier.width(Space.md))
-            Text("What's on your mind?", color = MaterialTheme.colorScheme.onSurfaceVariant)
+            Text("What's on your mind?", color = MaterialTheme.colorScheme.onSurfaceVariant, modifier = Modifier.weight(1f))
+            Icon(PorchIcons.Photo, null, Modifier.size(22.dp), tint = MaterialTheme.colorScheme.onSurfaceVariant)
         }
     }
 }
