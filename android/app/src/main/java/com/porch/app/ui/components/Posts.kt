@@ -388,6 +388,7 @@ private fun ImageTextField(
         placeholder = { Text(placeholder, maxLines = if (plain) 3 else 1, overflow = TextOverflow.Ellipsis) },
         textStyle = if (plain) MaterialTheme.typography.bodyLarge.copy(fontSize = 17.sp, lineHeight = 24.sp) else LocalTextStyle.current,
         contentPadding = if (inBar) androidx.compose.foundation.layout.PaddingValues(horizontal = 4.dp, vertical = 12.dp)
+            else if (plain) androidx.compose.foundation.layout.PaddingValues(vertical = 8.dp)   // lines up with the picture above it
             else TextFieldDefaults.contentPaddingWithoutLabel(),
         lineLimits = androidx.compose.foundation.text.input.TextFieldLineLimits.MultiLine(minLines, maxLines),
         inputTransformation = androidx.compose.foundation.text.input.InputTransformation.maxLength(maxLength),

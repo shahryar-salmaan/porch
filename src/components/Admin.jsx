@@ -1106,6 +1106,15 @@ function Bots() {
 
 // ------------------------------------------------------------------ audit log
 
+/** An action in plain words ("Banned @name"); a new kind of action without words yet shows its own name. */
+function auditWords(t, r, who) {
+  const key = `act_${r.action}`;
+  let words = t(key, { who: '{who}' });
+  if (words === key) words = r.action.startsWith('report.') ? t('act_other', { who: '{who}' }) : r.action.replace(/[._]/g, ' ');
+  const [before, after] = words.split('{who}');
+  return <span>{before}{after !== undefined && <strong>{who(r.target_profile) || t('adm_someone')}</strong>}{after}</span>;
+}
+
 function Audit() {
   const t = useT();
   const [rows, setRows] = useState(null);
@@ -1132,7 +1141,7 @@ function Audit() {
   const shown = useMemo(() => {
     const s = q.trim().toLowerCase();
     if (!rows || !s) return rows;
-    return rows.filter((r) => `${r.action} ${who(r.actor_profile)} ${who(r.target_profile)} ${JSON.stringify(r.details || {})}`.toLowerCase().includes(s));
+    return rows.filter((r) => `${t(`act_${r.action}`)} ${r.action} ${who(r.actor_profile)} ${who(r.target_profile)} ${JSON.stringify(r.details || {})}`.toLowerCase().includes(s));
     // eslint-disable-next-line react-hooks/exhaustive-deps
   }, [rows, q, names]);
   return (
@@ -1149,11 +1158,11 @@ function Audit() {
           <div key={r.id} className="audit-item">
             <span className={`audit-dot ${r.result !== 'ok' ? 'bad' : ''}`} />
             <div className="grow small">
-              <strong>{who(r.actor_profile) || t('adm_system')}</strong>
-              {r.actor_role ? <span className="muted"> ({t(`role_${r.actor_role}`)})</span> : ''}{' '}
-              <code>{r.action}</code>{r.target_profile ? <> → <strong>{who(r.target_profile)}</strong></> : ''}
+              {auditWords(t, r, who)}
+              {r.details?.reason?.trim() && <span className="block">“{r.details.reason.trim()}”</span>}
+              <span className="muted block">{who(r.actor_profile) || t('adm_system')}{r.actor_role ? ` · ${t(`role_${r.actor_role}`)}` : ''}</span>
               {Object.keys(r.details || {}).length > 0 && (
-                <span className="muted block">{Object.entries(r.details).map(([k, v]) => `${k}: ${typeof v === 'object' ? JSON.stringify(v) : v}`).join(' · ')}</span>
+                <span className="muted block">{Object.entries(r.details).filter(([k, v]) => k !== 'reason' && v !== null && v !== '' && v !== false).map(([k, v]) => `${k}: ${typeof v === 'object' ? JSON.stringify(v) : v}`).join(' · ')}</span>
               )}
             </div>
             <span className="muted small nowrap">{t.ago(r.created_at)}</span>

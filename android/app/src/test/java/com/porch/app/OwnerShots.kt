@@ -60,4 +60,36 @@ class OwnerShots {
         shot("coins", true) { com.porch.app.ui.apps.CoinsBody(com.porch.app.data.Coins(482, rows), null, 12500L to 25L, {}, {}) }
         shot("coins-send", true) { com.porch.app.ui.apps.CoinAmount(com.porch.app.ui.chats.PickedPerson("9", "Nadia Rahman", null, "nadia", "person"), 482, false) { _, _ -> } }
     }
+
+    @Test fun poll() {
+        val p = @androidx.compose.runtime.Composable { q: String, c: List<String>, d: Int -> Column(Modifier.padding(16.dp)) { com.porch.app.ui.home.PollMaker(q, c, {}, d, {}, false, {}, {}) } }
+        shot("poll-new", true) { p("", listOf("", ""), 7) }
+        shot("poll-full", false) { p("Where next?", listOf("Cox's Bazar", "সাজেক ভ্যালি", "Sylhet"), 1) }
+    }
+
+    @Test fun pollNeeds() {
+        val needs = { q: String, c: List<String> -> com.porch.app.ui.home.pollNeeds(q, c) }
+        org.junit.Assert.assertNotNull(needs(" ", listOf("a", "b")))
+        org.junit.Assert.assertNotNull(needs("q", listOf("a", " ")))
+        org.junit.Assert.assertNotNull(needs("q", listOf("a", "b", "B ")))
+        org.junit.Assert.assertNull(needs("q", listOf("a", "b", "")))
+    }
+
+    private fun audit(id: Long, action: String, target: String?, json: String, at: String = java.time.Instant.now().toString()) = com.porch.app.data.AuditRow(id, at, "1", "owner", action, target,
+        kotlinx.serialization.json.Json.parseToJsonElement(json) as kotlinx.serialization.json.JsonObject)
+
+    @Test fun auditLog() {
+        val old = java.time.Instant.now().minusSeconds(86400).toString()
+        val rows = listOf(audit(9, "chat.investigate_read", null, """{"chat":"ca7b","before":null,"reason":"Reports of a scam or fraud"}"""),
+            audit(8, "chat.investigate_read", null, """{"chat":"aaa0","before":null,"reason":"Reports of a scam or fraud"}"""),
+            audit(7, "account.investigate_activity", "2", """{"reason":"Reports of a scam or fraud"}"""), audit(6, "verification.approved", "3", """{"kind":"creator","self":false,"reason":"","request_id":33}"""),
+            audit(5, "staff.role_changed", "3", """{"from":null,"to":"moderator"}""", old), audit(4, "user.suspended", "2", """{"days":7,"reason":"Spam"}""", old), audit(3, "coins.given", "3", """{"amount":50,"note":""}""", old))
+        val names = mapOf("1" to "shahryar", "2" to "rafi", "3" to "nadia")
+        org.junit.Assert.assertEquals("the same look twice is one line", 6, com.porch.app.ui.settings.auditFold(rows).size)
+        org.junit.Assert.assertEquals("None → moderator", com.porch.app.ui.settings.auditDetail(rows[4]).replaceFirstChar { it.uppercase() })
+        org.junit.Assert.assertEquals("7 days", com.porch.app.ui.settings.auditDetail(rows[5]))
+        org.junit.Assert.assertEquals("Something new", com.porch.app.ui.settings.auditKind("something.new").words)
+        shot("audit", true) { com.porch.app.ui.settings.AuditBody(rows, names, null, true, false, 40, "", {}, "all", {}, {}, {}) }
+        shot("audit-details", true) { com.porch.app.ui.settings.AuditDetails(rows.take(2), names) {} }
+    }
 }

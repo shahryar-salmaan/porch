@@ -700,7 +700,7 @@ fun ComposeScreen(communityId: String?, onDone: () -> Unit, quoteOf: Long? = nul
     val pollChoices = pollOpts.map { it.trim() }.filter { it.isNotEmpty() }
     val canPost = !busy && left >= 0 && (text.text.isNotBlank() || photos.isNotEmpty() || quoteOf != null) &&
         (audience != "custom" || people.isNotEmpty()) &&
-        (!pollOn || (text.text.isNotBlank() && pollChoices.distinctBy { it.lowercase() }.size >= 2))
+        (!pollOn || pollNeeds(text.text, pollOpts) == null)
     val fixedPublic = communityId != null || me.active.isPage || (quoteOf != null && !me.active.isPrivate)
 
     fun post() {
@@ -763,32 +763,19 @@ fun ComposeScreen(communityId: String?, onDone: () -> Unit, quoteOf: Long? = nul
         Column(Modifier.padding(pad).consumeWindowInsets(pad).imePadding()) {
         Column(Modifier.weight(1f).verticalScroll(rememberScrollState()).padding(Space.lg)) {
             Row(verticalAlignment = Alignment.CenterVertically) {
-                Avatar(me.active.avatarUrl, me.active.displayName, 40.dp)
+                Avatar(me.active.avatarUrl, me.active.displayName, 48.dp)
                 Spacer(Modifier.width(Space.md))
-                Column {
-                    Text(me.active.displayName, style = MaterialTheme.typography.titleSmall)
-                    if (!fixedPublic) {
-                        Box {
-                            FilterChip(
-                                selected = true, onClick = { audienceMenu = true },
-                                leadingIcon = { Icon(audienceIcon(audience), null, Modifier.size(18.dp)) },
-                                label = {
-                                    Text(if (audience == "custom" && people.isNotEmpty()) "${people.size} friends" else audienceLabel(audience))
-                                },
-                            )
-                            DropdownMenu(expanded = audienceMenu, onDismissRequest = { audienceMenu = false }) {
-                                AUDIENCES.filterNot { me.active.isPrivate && it.first == "public" }.forEach { (key, label) ->
-                                    DropdownMenuItem(
-                                        text = { Text(label) },
-                                        leadingIcon = { Icon(audienceIcon(key), null) },
-                                        onClick = {
-                                            audience = key; audienceMenu = false
-                                            if (key == "custom") picking = "audience"
-                                        },
-                                    )
-                                }
-                            }
-                        }
+                Column(verticalArrangement = Arrangement.spacedBy(4.dp)) {
+                    com.porch.app.ui.components.NameLine(me.active.displayName, me.active.verified, style = MaterialTheme.typography.titleMedium)
+                    if (!fixedPublic) Row(
+                        Modifier.clip(RoundedCornerShape(50)).background(MaterialTheme.colorScheme.surfaceContainerHigh)
+                            .clickable(onClickLabel = "Choose who can see it") { audienceMenu = true }.padding(horizontal = 12.dp, vertical = 7.dp),
+                        verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(6.dp),
+                    ) {
+                        Icon(audienceIcon(audience), null, Modifier.size(15.dp))
+                        Text(if (audience == "custom" && people.isNotEmpty()) (if (people.size == 1) "1 friend" else "${people.size} friends") else audienceLabel(audience),
+                            style = MaterialTheme.typography.labelLarge)
+                        Icon(PorchIcons.Down, null, Modifier.size(15.dp), tint = MaterialTheme.colorScheme.onSurfaceVariant)
                     }
                 }
             }
@@ -798,8 +785,8 @@ fun ComposeScreen(communityId: String?, onDone: () -> Unit, quoteOf: Long? = nul
             LaunchedEffect(Unit) { runCatching { writeFocus.requestFocus() } }
             MentionTextField(
                 text, { text = it },
-                if (quoteOf != null) "Say something about this…" else "What's new? Type @ to mention someone.",
-                minLines = 4, maxLines = 20, maxLength = POST_MAX + 20, plain = true,
+                if (quoteOf != null) "Say something about this…" else if (pollOn) "Ask a question…" else "What's new? Type @ to mention someone.",
+                minLines = if (pollOn) 2 else 4, maxLines = 20, maxLength = POST_MAX + 20, plain = true,
                 fieldModifier = Modifier.focusRequester(writeFocus),
                 // a pasted photo, or a GIF or sticker from the keyboard, becomes the post's photo
                 onImage = { uri ->
@@ -818,33 +805,8 @@ fun ComposeScreen(communityId: String?, onDone: () -> Unit, quoteOf: Long? = nul
                     onClear = { location = ""; showLocation = false })
             }
             androidx.compose.animation.AnimatedVisibility(pollOn) {
-                Column(Modifier.fillMaxWidth().padding(top = Space.sm), verticalArrangement = Arrangement.spacedBy(6.dp)) {
-                    pollOpts.forEachIndexed { i, o ->
-                        Row(verticalAlignment = Alignment.CenterVertically) {
-                            androidx.compose.material3.OutlinedTextField(
-                                o, { v -> pollOpts = pollOpts.toMutableList().also { it[i] = v.take(80) } },
-                                Modifier.weight(1f), placeholder = { Text("Choice ${i + 1}") }, singleLine = true,
-                                shape = androidx.compose.foundation.shape.RoundedCornerShape(12.dp),
-                            )
-                            if (pollOpts.size > 2) IconButton(onClick = { pollOpts = pollOpts.filterIndexed { j, _ -> j != i } }) {
-                                Icon(PorchIcons.Close, "Remove choice")
-                            }
-                        }
-                    }
-                    Row(verticalAlignment = Alignment.CenterVertically) {
-                        if (pollOpts.size < 6) androidx.compose.material3.TextButton(onClick = { pollOpts = pollOpts + "" }) { Text("+ Add a choice") }
-                        Spacer(Modifier.weight(1f))
-                        listOf(1, 3, 7).forEach { d ->
-                            FilterChip(selected = pollDays == d, onClick = { pollDays = d }, label = { Text("$d day${if (d > 1) "s" else ""}") },
-                                modifier = Modifier.padding(start = 4.dp))
-                        }
-                    }
-                    Row(Modifier.fillMaxWidth().clickable { pollMulti = !pollMulti }, verticalAlignment = Alignment.CenterVertically) {
-                        androidx.compose.material3.Checkbox(pollMulti, { pollMulti = it })
-                        Text("Let people pick more than one", style = MaterialTheme.typography.bodyMedium)
-                    }
-                    if (text.text.isBlank()) Text("Write your question above.", style = MaterialTheme.typography.bodySmall,
-                        color = MaterialTheme.colorScheme.onSurfaceVariant)
+                Box(Modifier.padding(top = Space.sm)) {
+                    PollMaker(text.text, pollOpts, { pollOpts = it }, pollDays, { pollDays = it }, pollMulti, { pollMulti = it }, onRemove = { pollOn = false })
                 }
             }
             if (tagged.isNotEmpty()) {
@@ -881,6 +843,15 @@ fun ComposeScreen(communityId: String?, onDone: () -> Unit, quoteOf: Long? = nul
             CharRing(left, POST_MAX)
         }
         }
+    }
+
+    if (audienceMenu) PorchSheet("Who can see this post?", onDismiss = { audienceMenu = false }) { close ->
+        com.porch.app.ui.settings.PickList(
+            AUDIENCES.filterNot { me.active.isPrivate && it.first == "public" }.map { (k, label) -> com.porch.app.ui.settings.Pick(k, label, when (k) {
+                "public" -> "Anyone on Porch"; "friends" -> "Only your friends"; "fof" -> "Your friends and their friends"
+                "only_me" -> "Nobody else sees it"; else -> "You choose who"
+            }, audienceIcon(k)) }, audience,
+        ) { k -> close { audience = k; if (k == "custom") picking = "audience" } }
     }
 
     picking?.let { what ->

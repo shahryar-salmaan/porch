@@ -498,10 +498,13 @@ object Repo {
     suspend fun sendBroadcast(title: String, body: String, link: String): String =
         rpcText("send_broadcast", buildJsonObject { put("p_title", title); put("p_body", body); put("p_link", link) })
 
-    /** The newest lines of the audit log (owner and admins), with usernames. */
-    suspend fun auditLog(): Pair<List<AuditRow>, Map<String, String>> {
+    const val AUDIT_PAGE = 200
+
+    /** The audit log (owner and admins), newest first, with usernames. [before]: the page older than that line. */
+    suspend fun auditLog(before: Long? = null): Pair<List<AuditRow>, Map<String, String>> {
         val rows = db.from("audit_log").select(Columns.raw("id, created_at, actor_profile, actor_role, action, target_profile, details, result")) {
-            order("created_at", Order.DESCENDING); limit(200)
+            if (before != null) filter { lt("id", before) }
+            order("id", Order.DESCENDING); limit(AUDIT_PAGE.toLong())
         }.decodeList<AuditRow>()
         val ids = rows.flatMap { listOfNotNull(it.actorProfile, it.targetProfile) }.distinct()
         val names = if (ids.isEmpty()) emptyMap() else db.from("profiles").select(Columns.raw("id, username")) { filter { isIn("id", ids) } }

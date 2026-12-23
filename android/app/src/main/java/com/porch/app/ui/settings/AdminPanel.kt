@@ -23,7 +23,6 @@ import androidx.compose.ui.text.style.TextOverflow
 import com.porch.app.data.AdminDay
 import com.porch.app.data.AdminItem
 import com.porch.app.data.AdminUser
-import com.porch.app.data.AuditRow
 import com.porch.app.ui.components.Avatar
 import com.porch.app.ui.components.timeAgo
 import kotlinx.coroutines.delay
@@ -327,7 +326,7 @@ private fun PersonRow(u: AdminUser, onOpen: (String) -> Unit) {
 }
 
 @Composable
-private fun SearchBox(value: String, onChange: (String) -> Unit, hint: String) {
+internal fun SearchBox(value: String, onChange: (String) -> Unit, hint: String) {
     OutlinedTextField(value, onChange, Modifier.fillMaxWidth().padding(horizontal = Space.lg), singleLine = true,
         leadingIcon = { Icon(PorchIcons.Search, null) }, placeholder = { Text(hint) }, shape = RoundedCornerShape(50))
 }
@@ -498,43 +497,6 @@ fun AdminAnnounce() {
                 if (live) OutlinedButton(onClick = {
                     scope.launch { runCatching { Repo.setBanner("", "", "info") }.onSuccess { live = false; body = ""; link = ""; AppState.toast("Banner taken down") }.onFailure { AppState.toast(Errors.message(it)) } }
                 }) { Text("Take down") }
-            }
-        }
-    }
-}
-
-/** Admin → Audit log: who did what, newest first. */
-@Composable
-fun AdminAudit(onOpenProfile: (String) -> Unit) {
-    var data by remember { mutableStateOf<Pair<List<AuditRow>, Map<String, String>>?>(null) }
-    var q by androidx.compose.runtime.saveable.rememberSaveable { mutableStateOf("") }
-    LaunchedEffect(Unit) { runCatching { Repo.auditLog() }.onSuccess { data = it }.onFailure { data = emptyList<AuditRow>() to emptyMap(); AppState.toast(Errors.message(it)) } }
-    Column(Modifier.padding(vertical = Space.sm)) {
-        SearchBox(q, { q = it }, "Search the log")
-        Column(Modifier.padding(horizontal = Space.lg, vertical = Space.sm)) {
-            val (rows, names) = data ?: run { Text("Loading…", color = MaterialTheme.colorScheme.onSurfaceVariant); return@Column }
-            fun who(id: String?) = id?.let { names[it]?.let { n -> "@$n" } ?: "deleted profile" }
-            val s = q.trim().lowercase()
-            val shown = if (s.isEmpty()) rows else rows.filter { "${it.action} ${who(it.actorProfile)} ${who(it.targetProfile)} ${it.details}".lowercase().contains(s) }
-            if (shown.isEmpty()) Text("Nothing in the log.", color = MaterialTheme.colorScheme.onSurfaceVariant)
-            shown.forEach { r ->
-                Row(Modifier.fillMaxWidth().padding(vertical = 6.dp), verticalAlignment = Alignment.Top) {
-                    Box(Modifier.padding(top = 6.dp).size(8.dp).clip(RoundedCornerShape(50))
-                        .background(if (r.result == "ok") MaterialTheme.colorScheme.primary else MaterialTheme.colorScheme.error))
-                    Spacer(Modifier.width(Space.sm))
-                    Column(Modifier.weight(1f)) {
-                        Text(buildString {
-                            append(who(r.actorProfile) ?: "System")
-                            r.actorRole?.let { append(" ($it)") }
-                            append("  ").append(r.action)
-                            who(r.targetProfile)?.let { append(" → ").append(it) }
-                        }, style = MaterialTheme.typography.bodyMedium,
-                            modifier = Modifier.clickable(enabled = r.targetProfile?.let { names[it] } != null) { r.targetProfile?.let { names[it] }?.let(onOpenProfile) })
-                        val details = r.details?.entries?.joinToString(" · ") { (k, v) -> "$k: ${v.toString().trim('"')}" }
-                        if (!details.isNullOrBlank()) Text(details, style = MaterialTheme.typography.bodySmall, color = MaterialTheme.colorScheme.onSurfaceVariant, maxLines = 3)
-                    }
-                    Text(timeAgo(r.createdAt), style = MaterialTheme.typography.labelSmall, color = MaterialTheme.colorScheme.onSurfaceVariant)
-                }
             }
         }
     }
