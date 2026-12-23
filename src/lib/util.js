@@ -99,6 +99,7 @@ const errorRules = [
   [/view_as_ended/i, 'err_view_ended'],
   [/view_as_private/i, 'err_view_private'],
   [/too many new Porch accounts from this network|one new Porch account is allowed per network address every 24 hours/i, 'err_signup_ip_limit'],
+  [/^57014$|^53300$|^PGRST00[0-3]$|statement timeout|connection pool|upstream|gateway time-?out/i, 'err_busy'],
   [/Failed to fetch|NetworkError|Load failed|network/i, 'err_network'],
   [/Invalid login credentials/i, 'err_login'],
   [/Email not confirmed/i, 'err_email_unconfirmed'],

@@ -9,6 +9,7 @@ import io.github.jan.supabase.createSupabaseClient
 import io.github.jan.supabase.postgrest.Postgrest
 import io.github.jan.supabase.realtime.Realtime
 import io.github.jan.supabase.storage.Storage
+import kotlinx.coroutines.launch
 import kotlinx.coroutines.sync.withLock
 import kotlinx.serialization.json.Json
 
@@ -60,6 +61,7 @@ object Backend {
             }
             httpConfig {
                 install(readOnlyView)
+                install(serverPace)
                 install(signedInRequests(BuildConfig.SUPABASE_ANON_KEY, signedIn = { AppState.me != null }) {
                     ensureSession()
                     client.auth.currentSessionOrNull()?.accessToken
@@ -105,6 +107,31 @@ internal fun signedInRequests(anonKey: String, signedIn: () -> Boolean, token: s
             request.headers[name] = "Bearer " + (token() ?: throw java.io.IOException("The sign-in isn't ready yet"))
         }
     }
+
+/**
+ * Whether Porch's server is slow right now, for the small note at the top of the screen: something has waited
+ * 8 seconds for an answer. It goes away with the next quick one. (On 23 Dec 2026 the server froze for five
+ * minutes, and all the app showed was loading, or "No internet".)
+ */
+object ServerPace {
+    private const val SLOW_MS = 8_000L
+    private const val QUICK_MS = 3_000L
+    private val _slow = kotlinx.coroutines.flow.MutableStateFlow(false)
+    val slow: kotlinx.coroutines.flow.StateFlow<Boolean> = _slow
+
+    internal suspend fun <T> watch(slowAfter: Long = SLOW_MS, quick: Long = QUICK_MS, block: suspend () -> T): T = kotlinx.coroutines.coroutineScope {
+        val start = System.nanoTime()
+        val late = launch { kotlinx.coroutines.delay(slowAfter); _slow.value = true }
+        try { block().also { if (System.nanoTime() - start < quick * 1_000_000) _slow.value = false } } finally { late.cancel() }
+    }
+}
+
+/** Times database requests only: photos and voice messages may take long on any server. */
+internal val serverPace = io.ktor.client.plugins.api.createClientPlugin("PorchServerPace") {
+    on(io.ktor.client.plugins.api.Send) { request ->
+        if (request.url.build().encodedPath.startsWith("/rest/v1/")) ServerPace.watch { proceed(request) } else proceed(request)
+    }
+}
 
 /** A database or file request carrying only the app's public key, not a person's sign-in. */
 internal fun asksAsNobody(path: String, authorization: String?, anonKey: String): Boolean =

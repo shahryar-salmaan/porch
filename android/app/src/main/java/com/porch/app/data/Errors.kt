@@ -17,11 +17,21 @@ object Errors {
     /** True when it failed only because there's no internet (worth trying again later). */
     fun isOffline(t: Throwable): Boolean {
         val raw = (t.message ?: "").lowercase()
-        return t is HttpRequestException || t is IOException || t.cause is IOException ||
+        return isBusy(t) || t is HttpRequestException || t is IOException || t.cause is IOException ||
             raw.contains("unable to resolve host") || raw.contains("timeout") || raw.contains("failed to connect")
     }
 
-    fun message(t: Throwable): String {
+    /** The server is too busy to answer: it gave up on a slow request, or had no room for it. Not the internet's fault. */
+    fun isBusy(t: Throwable): Boolean =
+        (t as? PostgrestRestException)?.code in BUSY_CODES || (t as? RestException)?.statusCode in 502..504 ||
+            (t.message ?: "").contains("statement timeout", ignoreCase = true)
+
+    // 57014 took too long, 53300 too many connections, PGRST00x no connection to the database
+    private val BUSY_CODES = setOf("57014", "53300", "PGRST000", "PGRST001", "PGRST002", "PGRST003")
+
+    fun message(t: Throwable): String = message(t, Connectivity.online.value)
+
+    internal fun message(t: Throwable, online: Boolean): String {
         if (t is CancellationException) return ""
         Log.w("Porch", "error shown to user", t)
         val raw = buildString {
@@ -57,14 +67,15 @@ object Errors {
         // that's not the internet's fault.
         if (t is java.io.FileNotFoundException || t is SecurityException || t.cause is java.io.FileNotFoundException)
             return "Couldn't open that photo. Please pick it again."
+        if (isBusy(t)) return BUSY
         // Slow, not offline
         if (t is io.ktor.client.plugins.HttpRequestTimeoutException || t.cause is io.ktor.client.plugins.HttpRequestTimeoutException ||
             t is java.net.SocketTimeoutException || raw.contains("request timeout"))
-            return "That took too long. Your connection may be slow; please try again."
+            return "That took too long. Porch or your connection may be slow right now; please try again."
         // Connection problems
         if (t is HttpRequestException || t is IOException || t.cause is IOException ||
             raw.contains("unable to resolve host") || raw.contains("timeout") || raw.contains("failed to connect")
-        ) return "No internet connection. Check your connection and try again."
+        ) return if (online) "Couldn't reach Porch. Please try again in a moment." else "No internet connection. Check your connection and try again."
 
         // Sign-in and sign-up
         if (t is AuthRestException) {
@@ -155,6 +166,8 @@ object Errors {
             else -> "Something went wrong. Please try again."
         }
     }
+
+    private const val BUSY = "Porch is very busy right now. Please try again in a minute."
 
     const val USERNAME_RULE =
         "Usernames are 3 to 20 lowercase letters, numbers, dots, dashes or underscores, " +
