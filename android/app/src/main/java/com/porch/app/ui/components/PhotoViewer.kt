@@ -18,10 +18,6 @@ import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.safeDrawingPadding
 import androidx.compose.foundation.layout.size
-import androidx.compose.material.icons.Icons
-import androidx.compose.material.icons.filled.Close
-import androidx.compose.material.icons.outlined.FileDownload
-import androidx.compose.material.icons.filled.Favorite
 import androidx.compose.material3.Icon
 import androidx.compose.material3.Text
 import androidx.compose.material3.IconButton
@@ -129,7 +125,7 @@ fun PhotoViewer(url: String, onDismiss: () -> Unit, footer: (@Composable () -> U
             // screenshot hid the Save button completely).
             IconButton(onClick = onDismiss, modifier = Modifier.align(Alignment.TopStart).safeDrawingPadding().padding(8.dp),
                 colors = androidx.compose.material3.IconButtonDefaults.iconButtonColors(containerColor = Color.Black.copy(alpha = 0.45f), contentColor = Color.White)) {
-                Icon(Icons.Filled.Close, "Close", tint = Color.White)
+                Icon(PorchIcons.Close, "Close", tint = Color.White)
             }
             // Save the photo to the phone's gallery (Pictures/Porch), like Messenger's download button.
             val context = androidx.compose.ui.platform.LocalContext.current
@@ -162,7 +158,7 @@ fun PhotoViewer(url: String, onDismiss: () -> Unit, footer: (@Composable () -> U
                         modifier = Modifier.size(20.dp), color = Color.White, strokeWidth = 2.dp,
                     )
                 } else {
-                    Icon(androidx.compose.material.icons.Icons.Outlined.FileDownload, "Save photo", tint = Color.White)
+                    Icon(PorchIcons.Download, "Save photo", tint = Color.White)
                 }
             }
             // e.g. a post's love button, on a soft dark fade at the bottom
@@ -189,7 +185,7 @@ fun BigHeart(key: Int, modifier: Modifier = Modifier) {
     if (s.value <= 0.01f) return
     val m = modifier.graphicsLayer { scaleX = s.value; scaleY = s.value; alpha = s.value.coerceIn(0f, 1f) }
     // your quick reaction pops up (a heart unless you chose another in Settings)
-    if (com.porch.app.data.MyReactions.quickKind == "love") Icon(Icons.Filled.Favorite, null, tint = LikeRed, modifier = m.size(96.dp))
+    if (com.porch.app.data.MyReactions.quickKind == "love") Icon(PorchIcons.HeartFull, null, tint = LikeRed, modifier = m.size(96.dp))
     else Text(com.porch.app.data.MyReactions.quickEmoji, fontSize = 80.sp, modifier = m)
 }
 

@@ -1,5 +1,6 @@
 package com.porch.app.ui.chats
 
+import com.porch.app.ui.components.PorchIcons
 import androidx.compose.foundation.background
 import androidx.compose.foundation.border
 import androidx.compose.foundation.clickable
@@ -8,10 +9,6 @@ import androidx.compose.foundation.lazy.grid.GridCells
 import androidx.compose.foundation.lazy.grid.LazyVerticalGrid
 import androidx.compose.foundation.lazy.grid.items
 import androidx.compose.foundation.shape.CircleShape
-import androidx.compose.material.icons.Icons
-import androidx.compose.material.icons.automirrored.filled.KeyboardArrowRight
-import androidx.compose.material.icons.filled.Check
-import androidx.compose.material.icons.outlined.Badge
 import androidx.compose.material3.*
 import androidx.compose.runtime.*
 import androidx.compose.ui.Alignment
@@ -87,7 +84,7 @@ fun CustomizeChatSheet(
                                 .clickable(role = Role.RadioButton) { onTheme(t.key) }
                                 .semantics { contentDescription = "${t.name} theme" + if (on) ", chosen" else "" },
                             contentAlignment = Alignment.Center,
-                        ) { if (on) Icon(Icons.Filled.Check, null, tint = if (t.key == null) MaterialTheme.colorScheme.onPrimary else Color.White) }
+                        ) { if (on) Icon(PorchIcons.Check, null, tint = if (t.key == null) MaterialTheme.colorScheme.onPrimary else Color.White) }
                         Text(t.name, style = MaterialTheme.typography.labelSmall, color = MaterialTheme.colorScheme.onSurfaceVariant, maxLines = 1)
                     }
                 }
@@ -102,8 +99,8 @@ fun CustomizeChatSheet(
             )
             ListItem(
                 headlineContent = { Text("Nicknames") },
-                leadingContent = { Icon(Icons.Outlined.Badge, null) },
-                trailingContent = { Icon(Icons.AutoMirrored.Filled.KeyboardArrowRight, null) },
+                leadingContent = { Icon(PorchIcons.IdCard, null) },
+                trailingContent = { Icon(PorchIcons.Right, null) },
                 modifier = Modifier.clip(MaterialTheme.shapes.medium).clickable(onClick = onNicknames),
                 colors = ListItemDefaults.colors(containerColor = Color.Transparent),
             )

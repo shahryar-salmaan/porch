@@ -118,3 +118,10 @@ AUTHORS OR COPYRIGHT HOLDERS BE LIABLE FOR ANY CLAIM, DAMAGES OR OTHER
 LIABILITY, WHETHER IN AN ACTION OF CONTRACT, TORT OR OTHERWISE, ARISING FROM,
 OUT OF OR IN CONNECTION WITH THE SOFTWARE OR THE USE OR OTHER DEALINGS IN THE
 SOFTWARE.
+
+## Chess pieces (pictures) — Android app
+Drawn by Colin M.L. Burnett (Cburnett) and Rfc1394 for Wikimedia Commons
+(https://commons.wikimedia.org/wiki/Category:SVG_chess_pieces/Standard), from the copy in cm-chessboard
+(https://github.com/shaack/cm-chessboard). Licensed under Creative Commons Attribution-ShareAlike 3.0 Unported
+(https://creativecommons.org/licenses/by-sa/3.0/). Porch changed the colours a little; the changed pieces,
+in ChessPieces.kt, are under the same licence.

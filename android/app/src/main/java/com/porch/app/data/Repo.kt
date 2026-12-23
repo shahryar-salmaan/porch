@@ -882,6 +882,27 @@ object Repo {
         db.rpc("mod_remove_comment", buildJsonObject { put("p_comment", id); put("p_reason", reason) })
     }
 
+    // ------------------------------------------------------------ the owner corrects something (update 095)
+
+    suspend fun ownerEditPost(id: Long, body: String, reason: String) {
+        db.rpc("owner_edit_post", buildJsonObject { put("p_post", id); put("p_body", body); put("p_reason", reason) })
+    }
+    suspend fun ownerEditComment(id: Long, body: String, reason: String) {
+        db.rpc("owner_edit_comment", buildJsonObject { put("p_comment", id); put("p_body", body); put("p_reason", reason) })
+    }
+    /** Null leaves a thing as it is. */
+    suspend fun ownerEditProfile(id: String, reason: String, name: String?, username: String?, bio: String?, removePhoto: Boolean, removeCover: Boolean) {
+        db.rpc("owner_edit_profile", buildJsonObject {
+            put("p_profile", id); put("p_reason", reason); put("p_name", name); put("p_username", username); put("p_bio", bio)
+            put("p_remove_photo", removePhoto); put("p_remove_cover", removeCover)
+        })
+    }
+    suspend fun ownerEditGroup(id: String, reason: String, name: String?, about: String?, rules: String?, removeCover: Boolean) {
+        db.rpc("owner_edit_group", buildJsonObject {
+            put("p_group", id); put("p_reason", reason); put("p_name", name); put("p_description", about); put("p_rules", rules); put("p_remove_cover", removeCover)
+        })
+    }
+
     /** Everything your profiles posted, liked, commented and sent, as JSON (same file as the website's Download my data). */
     /** The lists in "Download your data": name, table, owner column, order column, columns. Same as the website. */
     private val exportLists = listOf(
@@ -902,6 +923,9 @@ object Repo {
         listOf("poll_votes", "poll_votes", "profile_id", "post_id", "*"),
         listOf("close_friends", "close_friends", "owner_id", "friend_id", "*"),
         listOf("muted_words", "muted_words", "owner_id", "word", "*"),
+        listOf("my_stickers", "my_stickers", "profile_id", "id", "*"),
+        listOf("favourite_stickers", "favourite_stickers", "profile_id", "sticker", "*"),
+        listOf("reactions_on_stories", "story_reactions", "profile_id", "story_id", "*"),
     )
 
     /**
@@ -1109,7 +1133,7 @@ object Repo {
 
     /** A post's earlier versions, newest first (only for posts you can see). */
     suspend fun postEdits(postId: Long): List<PostEdit> =
-        db.from("post_edits").select(Columns.raw("id, body, replaced_at")) {
+        db.from("post_edits").select {
             filter { eq("post_id", postId) }
             order("id", io.github.jan.supabase.postgrest.query.Order.DESCENDING)
         }.decodeList()
@@ -1495,11 +1519,39 @@ object Repo {
         runCatching { db.from("story_views").insert(buildJsonObject { put("story_id", storyId); put("viewer", me) }) }
     }
 
-    suspend fun storyViewers(storyId: Long): List<StoryView> =
-        db.from("story_views").select(Columns.raw("viewed_at, viewer:profiles!story_views_viewer_fkey($MINI)")) {
+    /** Everyone who saw your story, with what they reacted with. */
+    suspend fun storyViewers(storyId: Long): List<StoryView> = kotlinx.coroutines.coroutineScope {
+        // before database update 094 there are only views
+        val reactions = async {
+            runCatching {
+                db.from("story_reactions").select(Columns.raw("profile_id, emoji")) { filter { eq("story_id", storyId) } }.decodeList<JsonObject>()
+                    .associate { it["profile_id"]?.jsonPrimitive?.contentOrNull to it["emoji"]?.jsonPrimitive?.contentOrNull }
+            }.getOrDefault(emptyMap())
+        }
+        val views = db.from("story_views").select(Columns.raw("viewed_at, viewer:profiles!story_views_viewer_fkey($MINI)")) {
             filter { eq("story_id", storyId) }
             order("viewed_at", Order.DESCENDING)
-        }.decodeList()
+        }.decodeList<StoryView>()
+        val given = reactions.await()
+        views.map { it.copy(reaction = given[it.viewer?.id]) }
+    }
+
+    /** What you reacted with on these stories. */
+    suspend fun myStoryReactions(me: String, stories: List<Long>): Map<Long, String> {
+        if (stories.isEmpty()) return emptyMap()
+        return db.from("story_reactions").select(Columns.raw("story_id, emoji")) { filter { eq("profile_id", me); isIn("story_id", stories) } }
+            .decodeList<JsonObject>().mapNotNull { row ->
+                val id = row["story_id"]?.jsonPrimitive?.longOrNull
+                val e = row["emoji"]?.jsonPrimitive?.contentOrNull
+                if (id != null && e != null) id to e else null
+            }.toMap()
+    }
+
+    /** React to a story, change your reaction, or take it back ([emoji] null). */
+    suspend fun setStoryReaction(storyId: Long, me: String, emoji: String?) {
+        if (emoji == null) db.from("story_reactions").delete { filter { eq("story_id", storyId); eq("profile_id", me) } }
+        else db.from("story_reactions").upsert(buildJsonObject { put("story_id", storyId); put("profile_id", me); put("emoji", emoji) }) { onConflict = "story_id,profile_id" }
+    }
 
     suspend fun postStory(me: String, imageUrl: String?, text: String, bg: String, audience: String) {
         db.from("stories").insert(buildJsonObject {

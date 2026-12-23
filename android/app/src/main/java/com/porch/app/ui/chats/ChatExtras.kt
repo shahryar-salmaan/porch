@@ -1,5 +1,6 @@
 package com.porch.app.ui.chats
 
+import com.porch.app.ui.components.PorchIcons
 import android.content.Context
 import android.media.MediaPlayer
 import android.media.MediaRecorder
@@ -23,7 +24,6 @@ import androidx.compose.foundation.shape.CircleShape
 import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.filled.Pause
 import androidx.compose.material.icons.filled.PlayArrow
-import androidx.compose.material.icons.outlined.Edit
 import androidx.compose.material3.AlertDialog
 import androidx.compose.material3.Icon
 import androidx.compose.material3.Slider
@@ -290,7 +290,7 @@ fun NicknamesDialog(chatId: String, members: List<ChatMember>, onChanged: () -> 
                         leadingContent = { Avatar(m.profile?.avatarUrl, real, 36.dp) },
                         headlineContent = { Text(m.nickname ?: real) },
                         supportingContent = { Text(if (m.nickname != null) real else "Set nickname") },
-                        trailingContent = { Icon(Icons.Outlined.Edit, null) },
+                        trailingContent = { Icon(PorchIcons.Edit, null) },
                         modifier = Modifier.clickable { editing = m; value = m.nickname ?: "" },
                     )
                 }

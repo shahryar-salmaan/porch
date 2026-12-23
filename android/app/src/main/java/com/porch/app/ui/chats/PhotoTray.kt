@@ -1,5 +1,6 @@
 package com.porch.app.ui.chats
 
+import com.porch.app.ui.components.PorchIcons
 import android.net.Uri
 import androidx.compose.animation.animateContentSize
 import androidx.compose.foundation.background
@@ -17,10 +18,6 @@ import androidx.compose.foundation.lazy.LazyRow
 import androidx.compose.foundation.lazy.itemsIndexed
 import androidx.compose.foundation.shape.CircleShape
 import androidx.compose.foundation.shape.RoundedCornerShape
-import androidx.compose.material.icons.Icons
-import androidx.compose.material.icons.filled.Close
-import androidx.compose.material.icons.outlined.AddPhotoAlternate
-import androidx.compose.material.icons.outlined.PhotoCamera
 import androidx.compose.material3.Icon
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.Text
@@ -85,12 +82,12 @@ fun ChatPhotoTray(
                         Modifier.align(Alignment.TopEnd).padding(5.dp).size(26.dp).clip(CircleShape)
                             .background(Color.Black.copy(alpha = 0.65f)).clickable { onRemove(uri) },
                         contentAlignment = Alignment.Center,
-                    ) { Icon(Icons.Filled.Close, "Remove photo ${i + 1}", Modifier.size(16.dp), tint = Color.White) }
+                    ) { Icon(PorchIcons.Close, "Remove photo ${i + 1}", Modifier.size(16.dp), tint = Color.White) }
                 }
             }
             if (photos.size < MAX_PHOTOS) {
-                item(key = "add") { AddTile(Icons.Outlined.AddPhotoAlternate, "Add more", line, onAddMore) }
-                item(key = "camera") { AddTile(Icons.Outlined.PhotoCamera, "Camera", line, onCamera) }
+                item(key = "add") { AddTile(PorchIcons.AddPhoto, "Add more", line, onAddMore) }
+                item(key = "camera") { AddTile(PorchIcons.Camera, "Camera", line, onCamera) }
             }
         }
     }

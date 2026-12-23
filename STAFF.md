@@ -19,6 +19,7 @@ Everything is checked by the database, not by the app, so hiding a button never 
 | Restrict someone from messages, comments or posts | ✓ | ✓ | ✓ | |
 | Change how much a post or profile shows in For You | ✓ | ✓ | | |
 | Create badges and give or take them | ✓ | ✓ | | |
+| Correct anyone's post, comment, profile, page or group (update 095) | ✓ | | | |
 
 Rules the database enforces:
 
@@ -27,6 +28,8 @@ Rules the database enforces:
 - **The owner can investigate** (Admin → People → a person → "Investigate chats"). Each time asks for a written
   reason and saves it in the audit log (`chat.investigate_list`, `chat.investigate_read`). Use it only for real
   cases (scams, threats, abuse, legal requests): the Terms of Service tell users it exists and that misuse is a breach.
+- **The owner can correct public things** (⋯ on a post, Edit under a comment, Staff tools on a profile, "Edit as Porch" on a group). Each edit
+  needs a reason; the person gets a notice, a post keeps its old text in its history, and it goes in the audit log. Chats can't be edited.
 - Staff can't approve their own verification request (except the owner, who has nobody above them).
 - Every staff action (role changes, bans, removals, verification decisions) goes into the **audit log**.
 - **Staff can't see friends-only, only-me or specific-friends posts or stories**, unless the post was reported.

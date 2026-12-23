@@ -2,7 +2,6 @@ package com.porch.app.ui.components
 
 import androidx.compose.foundation.rememberScrollState
 import androidx.compose.foundation.verticalScroll
-import androidx.compose.material.icons.outlined.Schedule
 import androidx.compose.material3.LocalTextStyle
 import androidx.compose.animation.Crossfade
 import androidx.compose.animation.core.Animatable
@@ -15,11 +14,6 @@ import androidx.compose.animation.AnimatedVisibility
 import androidx.compose.animation.fadeIn
 import androidx.compose.animation.fadeOut
 import androidx.compose.animation.shrinkHorizontally
-import androidx.compose.material.icons.automirrored.filled.KeyboardArrowRight
-import androidx.compose.material.icons.automirrored.outlined.Send
-import androidx.compose.material.icons.outlined.BookmarkBorder
-import androidx.compose.material.icons.outlined.ChatBubbleOutline
-import androidx.compose.material.icons.outlined.Repeat
 import androidx.compose.ui.graphics.graphicsLayer
 import androidx.compose.ui.platform.LocalContext
 import kotlinx.coroutines.delay
@@ -36,19 +30,7 @@ import androidx.compose.foundation.combinedClickable
 import androidx.compose.foundation.pager.HorizontalPager
 import androidx.compose.foundation.pager.rememberPagerState
 import androidx.compose.foundation.shape.CircleShape
-import androidx.compose.material.icons.filled.Add
-import androidx.compose.material.icons.filled.Check
-import androidx.compose.material.icons.outlined.Delete
-import androidx.compose.material.icons.outlined.Image
 import androidx.compose.runtime.collectAsState
-import androidx.compose.material.icons.outlined.Edit
-import androidx.compose.material.icons.outlined.EditNote
-import androidx.compose.material.icons.outlined.Flag
-import androidx.compose.material.icons.outlined.Groups
-import androidx.compose.material.icons.outlined.Lock
-import androidx.compose.material.icons.outlined.Person
-import androidx.compose.material.icons.outlined.Visibility
-import androidx.compose.material.icons.outlined.VisibilityOff
 import androidx.compose.ui.graphics.vector.ImageVector
 import androidx.compose.ui.hapticfeedback.HapticFeedbackType
 import androidx.compose.ui.platform.LocalHapticFeedback
@@ -83,14 +65,6 @@ import androidx.compose.foundation.layout.width
 import androidx.compose.foundation.lazy.LazyColumn
 import androidx.compose.foundation.lazy.items
 import androidx.compose.foundation.text.KeyboardOptions
-import androidx.compose.material.icons.Icons
-import androidx.compose.material.icons.automirrored.outlined.Comment
-import androidx.compose.material.icons.filled.Favorite
-import androidx.compose.material.icons.filled.MoreHoriz
-import androidx.compose.material.icons.filled.Repeat
-import androidx.compose.material.icons.outlined.FavoriteBorder
-import androidx.compose.material.icons.outlined.Group
-import androidx.compose.material.icons.outlined.Public
 import androidx.compose.material3.AlertDialog
 import androidx.compose.material3.RadioButton
 import androidx.compose.material3.Card
@@ -159,12 +133,14 @@ fun RichText(
     linkColor: androidx.compose.ui.graphics.Color = MaterialTheme.colorScheme.primary,
     mentionAccent: androidx.compose.ui.graphics.Color? = null,
     onPostLink: ((Long) -> Unit)? = null,
+    /** Chats: show "site.com/page", not the whole address. */
+    shortLinks: Boolean = false,
 ) {
     val context = LocalContext.current
     val uri = LocalUriHandler.current
     val openProfile by androidx.compose.runtime.rememberUpdatedState(onMention)
     val openPost by androidx.compose.runtime.rememberUpdatedState(onPostLink)
-    val annotated: AnnotatedString = remember(text, linkColor, mentionAccent) {
+    val annotated: AnnotatedString = remember(text, linkColor, mentionAccent, shortLinks) {
         buildAnnotatedString {
             var last = 0
             for (m in tokenRegex.findAll(text)) {
@@ -203,7 +179,7 @@ fun RichText(
                                 context.startActivity(intent)
                             }
                         }
-                    }) { append(url) }
+                    }) { append(if (shortLinks) com.porch.app.data.LinkPreviews.shortLink(url) else url) }
                     append(m.value.removePrefix(url))
                 }
                 last = m.range.last + 1
@@ -261,6 +237,10 @@ fun MentionTextField(
     allowEveryone: Boolean = false,
     /** People already on the phone (a chat's members): suggestions come from them at once, with no trip to the server. */
     localPeople: List<MentionSuggestion>? = null,
+    /** Buttons inside the box, before and after the words (the chat's message bar). */
+    barColor: Color = Color.Unspecified,
+    leading: (@Composable () -> Unit)? = null,
+    trailing: (@Composable () -> Unit)? = null,
 ) {
     var suggestions by remember { mutableStateOf<List<MentionSuggestion>>(emptyList()) }
     // the "@word" being typed right before the cursor
@@ -317,7 +297,15 @@ fun MentionTextField(
                 }
             }
         }
-        if ((pill || plain) && onImage != null) {
+        if (leading != null || trailing != null) {
+            Row(Modifier.fillMaxWidth().clip(RoundedCornerShape(24.dp)).background(barColor), verticalAlignment = Alignment.Bottom) {
+                leading?.invoke()
+                Box(Modifier.weight(1f)) {
+                    ImageTextField(value, onValueChange, placeholder, minLines, maxLines, maxLength, fieldModifier, onImage ?: {}, inBar = true)
+                }
+                trailing?.invoke()
+            }
+        } else if ((pill || plain) && onImage != null) {
             ImageTextField(value, onValueChange, placeholder, minLines, maxLines, maxLength, fieldModifier, onImage, plain)
         } else if (pill || plain) {
             // A soft grey rounded box with no outline, like chat and comment boxes in modern apps.
@@ -368,6 +356,7 @@ private fun ImageTextField(
     fieldModifier: Modifier,
     onImage: (android.net.Uri) -> Unit,
     plain: Boolean = false, // the post box: big text, no grey background
+    inBar: Boolean = false, // inside the chat's message bar, which draws the background itself
 ) {
     val state = androidx.compose.foundation.text.input.rememberTextFieldState(value.text, value.selection)
     val current by androidx.compose.runtime.rememberUpdatedState(value)
@@ -395,18 +384,20 @@ private fun ImageTextField(
         state = state,
         placeholder = { Text(placeholder, maxLines = if (plain) 3 else 1, overflow = TextOverflow.Ellipsis) },
         textStyle = if (plain) MaterialTheme.typography.bodyLarge.copy(fontSize = 17.sp, lineHeight = 24.sp) else LocalTextStyle.current,
+        contentPadding = if (inBar) androidx.compose.foundation.layout.PaddingValues(horizontal = 4.dp, vertical = 12.dp)
+            else TextFieldDefaults.contentPaddingWithoutLabel(),
         lineLimits = androidx.compose.foundation.text.input.TextFieldLineLimits.MultiLine(minLines, maxLines),
         inputTransformation = androidx.compose.foundation.text.input.InputTransformation.maxLength(maxLength),
         shape = RoundedCornerShape(24.dp),
         colors = TextFieldDefaults.colors(
-            focusedContainerColor = if (plain) Color.Transparent else MaterialTheme.colorScheme.surfaceContainerHigh,
-            unfocusedContainerColor = if (plain) Color.Transparent else MaterialTheme.colorScheme.surfaceContainerHigh,
+            focusedContainerColor = if (plain || inBar) Color.Transparent else MaterialTheme.colorScheme.surfaceContainerHigh,
+            unfocusedContainerColor = if (plain || inBar) Color.Transparent else MaterialTheme.colorScheme.surfaceContainerHigh,
             focusedIndicatorColor = Color.Transparent,
             unfocusedIndicatorColor = Color.Transparent,
             disabledIndicatorColor = Color.Transparent,
         ),
         keyboardOptions = KeyboardOptions(capitalization = KeyboardCapitalization.Sentences),
-        modifier = fieldModifier.fillMaxWidth().heightIn(min = 44.dp)
+        modifier = fieldModifier.fillMaxWidth().heightIn(min = if (inBar) 48.dp else 44.dp)
             .contentReceiver { content ->
                 if (!content.hasMediaType(MediaType.Image)) return@contentReceiver content
                 var got = false
@@ -425,11 +416,11 @@ val AUDIENCES = listOf(
 )
 fun audienceLabel(a: String) = AUDIENCES.firstOrNull { it.first == a }?.second ?: "Public"
 fun audienceIcon(a: String): ImageVector = when (a) {
-    "friends" -> Icons.Outlined.Group
-    "fof" -> Icons.Outlined.Groups
-    "only_me" -> Icons.Outlined.Lock
-    "custom" -> Icons.Outlined.Person
-    else -> Icons.Outlined.Public
+    "friends" -> PorchIcons.People
+    "fof" -> PorchIcons.People
+    "only_me" -> PorchIcons.Lock
+    "custom" -> PorchIcons.Person
+    else -> PorchIcons.Globe
 }
 
 private const val SHORT = 420
@@ -492,6 +483,7 @@ fun PostCard(
     var commentSetting by remember { mutableStateOf(false) }
     var staffRemove by remember { mutableStateOf(false) }
     var editing by remember { mutableStateOf(false) }
+    var ownerEditing by remember { mutableStateOf(false) }
     var editedBody by remember(post.id) { mutableStateOf<String?>(null) }
     var showHistory by remember(post.id) { mutableStateOf(false) }
     if (showHistory) EditHistoryDialog(post.id, editedBody ?: post.body) { showHistory = false }
@@ -531,7 +523,7 @@ fun PostCard(
             if (pinned) Text("Pinned post", style = MaterialTheme.typography.labelMedium, color = MaterialTheme.colorScheme.primary)
             post.repostedBy?.let { who ->
                 Row(verticalAlignment = Alignment.CenterVertically, modifier = Modifier.padding(start = 28.dp, bottom = Space.xs)) {
-                    Icon(Icons.Outlined.Repeat, null, Modifier.size(14.dp), tint = MaterialTheme.colorScheme.onSurfaceVariant)
+                    Icon(PorchIcons.Repost, null, Modifier.size(14.dp), tint = MaterialTheme.colorScheme.onSurfaceVariant)
                     Spacer(Modifier.width(6.dp))
                     Text(if (who.id == me.id) "You reposted" else "${who.displayName} reposted",
                         style = MaterialTheme.typography.labelMedium, color = MaterialTheme.colorScheme.onSurfaceVariant,
@@ -552,7 +544,7 @@ fun PostCard(
                         }
                         if (group != null) {
                             Icon(
-                                Icons.AutoMirrored.Filled.KeyboardArrowRight, contentDescription = "posted in",
+                                PorchIcons.Right, contentDescription = "posted in",
                                 modifier = Modifier.size(16.dp), tint = MaterialTheme.colorScheme.onSurfaceVariant,
                             )
                             Text(
@@ -610,22 +602,18 @@ fun PostCard(
                         )
                         if (mine && post.hiddenFromProfile) {
                             Spacer(Modifier.width(4.dp))
-                            Icon(Icons.Outlined.VisibilityOff, "Hidden from your profile", Modifier.size(14.dp), tint = MaterialTheme.colorScheme.onSurfaceVariant)
+                            Icon(PorchIcons.Hide, "Hidden from your profile", Modifier.size(14.dp), tint = MaterialTheme.colorScheme.onSurfaceVariant)
                         }
                     }
                 }
                 // The menu sits in the same Box as the button, so it opens right under the dots.
                 Box {
                     IconButton(onClick = { menu = true }) {
-                        Icon(Icons.Filled.MoreHoriz, contentDescription = "More options", tint = MaterialTheme.colorScheme.onSurfaceVariant)
+                        Icon(PorchIcons.MoreRow, contentDescription = "More options", tint = MaterialTheme.colorScheme.onSurfaceVariant)
                     }
-                    DropdownMenu(expanded = menu, onDismissRequest = { menu = false }) {
-                        DropdownMenuItem(
-                            text = { Text(if (bookmarkId == null) "Save post" else "Remove from saved posts") },
-                            leadingIcon = { Icon(Icons.Outlined.BookmarkBorder, null) },
-                            enabled = !bookmarking,
-                            onClick = {
-                                menu = false
+                    if (menu) PostMenuSheet(post, saved = bookmarkId != null, pinned = pinned, onDismiss = { menu = false }, actions = PostMenuActions(
+                        onSave = {
+                            if (!bookmarking) {
                                 bookmarking = true
                                 scope.launch {
                                     attempt { Repo.setPostSaved(post.id, me.id, bookmarkId == null) }
@@ -638,81 +626,31 @@ fun PostCard(
                                         .onFailure { AppState.toast(Errors.message(it)) }
                                     bookmarking = false
                                 }
-                            },
-                        )
-                        if (bookmarkId != null) DropdownMenuItem(
-                            text = { Text(if (post.collection == null) "Add to collection" else "Move to another collection") },
-                            leadingIcon = { Icon(Icons.Outlined.BookmarkBorder, null) },
-                            onClick = { menu = false; collectionOpen = true },
-                        )
-                        if (likes > 0) {
-                            DropdownMenuItem(text = { Text("See reactions") }, leadingIcon = { Icon(Icons.Outlined.FavoriteBorder, null) },
-                                onClick = { menu = false; showReactions = true })
-                        }
-                        if (mine) {
-                            if (post.communityId == null) {
-                                if (onPin != null && !post.hiddenFromProfile) DropdownMenuItem(
-                                    text = { Text(if (pinned) "Unpin from profile" else "Pin to profile") },
-                                    onClick = { menu = false; onPin() })
-                                Text("Who can see this", style = MaterialTheme.typography.labelMedium,
-                                    color = MaterialTheme.colorScheme.onSurfaceVariant, modifier = Modifier.padding(horizontal = Space.md, vertical = Space.xs))
-                                AUDIENCES.filter { it.first != "custom" || post.audience == "custom" }.forEach { (key, label) ->
-                                    DropdownMenuItem(
-                                        text = { Text(label) },
-                                        leadingIcon = { Icon(audienceIcon(key), null) },
-                                        trailingIcon = { if (post.audience == key) Icon(Icons.Filled.Check, "Chosen") },
-                                        onClick = { menu = false; if (key != post.audience) changeOptions(audience = key) },
-                                    )
-                                }
-                                HorizontalDivider()
-                                DropdownMenuItem(
-                                    text = { Text(if (post.hiddenFromProfile) "Show on my profile" else "Hide from my profile") },
-                                    leadingIcon = { Icon(if (post.hiddenFromProfile) Icons.Outlined.Visibility else Icons.Outlined.VisibilityOff, null) },
-                                    onClick = { menu = false; changeOptions(hidden = !post.hiddenFromProfile) },
-                                )
                             }
-                            DropdownMenuItem(text = { Text("Who can comment") }, leadingIcon = { Icon(Icons.Outlined.ChatBubbleOutline, null) },
-                                onClick = { menu = false; commentSetting = true })
-                            DropdownMenuItem(text = { Text("Edit post") }, leadingIcon = { Icon(Icons.Outlined.Edit, null) },
-                                onClick = { menu = false; editing = true })
-                            DropdownMenuItem(text = { Text("Delete post") }, leadingIcon = { Icon(Icons.Outlined.Delete, null) },
-                                onClick = { menu = false; confirmDelete = true })
-                        } else {
-                            if (onHide != null) DropdownMenuItem(text = { Text("Hide post") }, leadingIcon = { Icon(Icons.Outlined.VisibilityOff, null) },
-                                onClick = { menu = false; onHide() })
-                            if (onSnooze != null) DropdownMenuItem(text = { Text("Snooze ${post.authorName} for 30 days") },
-                                leadingIcon = { Icon(Icons.Outlined.Schedule, null) }, onClick = { menu = false; onSnooze() })
-                            DropdownMenuItem(text = { Text("Report post") }, leadingIcon = { Icon(Icons.Outlined.Flag, null) },
-                                onClick = { menu = false; reporting = true })
-                            if (canModerate) DropdownMenuItem(
-                                text = { Text("Remove from group", color = MaterialTheme.colorScheme.error) },
-                                leadingIcon = { Icon(Icons.Outlined.Delete, null, tint = MaterialTheme.colorScheme.error) },
-                                onClick = { menu = false; confirmDelete = true })
-                            else if (me.can("content.remove")) DropdownMenuItem(
-                                text = { Text("Remove (staff)", color = MaterialTheme.colorScheme.error) },
-                                leadingIcon = { Icon(Icons.Outlined.Delete, null, tint = MaterialTheme.colorScheme.error) },
-                                onClick = { menu = false; staffRemove = true })
-                        }
-                        if (me.can("content.boost")) {
-                            HorizontalDivider()
-                            Text("For You reach", style = MaterialTheme.typography.labelMedium,
-                                color = MaterialTheme.colorScheme.onSurfaceVariant, modifier = Modifier.padding(horizontal = Space.md, vertical = Space.xs))
-                            com.porch.app.data.REACH_LEVELS.forEach { (v, label) ->
-                                DropdownMenuItem(
-                                    text = { Text(label) },
-                                    trailingIcon = { if (post.boost == v) Icon(Icons.Filled.Check, "Chosen") },
-                                    onClick = {
-                                        menu = false
-                                        scope.launch {
-                                            attempt { Repo.setPostBoost(post.id, v) }
-                                                .onSuccess { AppState.toast("Reach: ${label.lowercase()}"); onChanged(post.copy(boost = v)) }
-                                                .onFailure { AppState.toast(Errors.message(it)) }
-                                        }
-                                    },
-                                )
+                        },
+                        onCollection = { collectionOpen = true }.takeIf { bookmarkId != null },
+                        onReactions = { showReactions = true }.takeIf { likes > 0 },
+                        onPin = onPin.takeIf { mine && post.communityId == null && !post.hiddenFromProfile },
+                        onAudience = { k: String -> changeOptions(audience = k) }.takeIf { mine && post.communityId == null },
+                        onHideFromProfile = { changeOptions(hidden = !post.hiddenFromProfile) }.takeIf { mine && post.communityId == null },
+                        onWhoComments = { commentSetting = true }.takeIf { mine },
+                        onEdit = { editing = true }.takeIf { mine },
+                        onDelete = { confirmDelete = true }.takeIf { mine },
+                        onHide = onHide.takeIf { !mine },
+                        onSnooze = onSnooze.takeIf { !mine },
+                        onReport = { reporting = true }.takeIf { !mine },
+                        onGroupRemove = { confirmDelete = true }.takeIf { !mine && canModerate },
+                        onReach = { v: Float ->
+                            scope.launch {
+                                attempt { Repo.setPostBoost(post.id, v) }
+                                    .onSuccess { AppState.toast("Reach: ${com.porch.app.data.REACH_LEVELS.first { it.first == v }.second.lowercase()}"); onChanged(post.copy(boost = v)) }
+                                    .onFailure { AppState.toast(Errors.message(it)) }
                             }
-                        }
-                    }
+                            Unit
+                        }.takeIf { me.can("content.boost") },
+                        onOwnerEdit = { ownerEditing = true }.takeIf { !mine && me.staffRole == "owner" },
+                        onStaffRemove = { staffRemove = true }.takeIf { !mine && !canModerate && me.can("content.remove") },
+                    ))
                 }
             }
             val body = editedBody ?: post.body
@@ -779,9 +717,9 @@ fun PostCard(
                                 verticalAlignment = Alignment.CenterVertically,
                             ) {
                                 when (val r = reaction) {
-                                    null -> if (MyReactions.quickKind == "love") Icon(Icons.Outlined.FavoriteBorder, "Love", Modifier.size(26.dp), tint = Color.White)
+                                    null -> if (MyReactions.quickKind == "love") Icon(PorchIcons.Heart, "Love", Modifier.size(26.dp), tint = Color.White)
                                         else Text(MyReactions.quickEmoji, fontSize = 22.sp)
-                                    "love" -> Icon(Icons.Filled.Favorite, "Remove reaction", Modifier.size(26.dp), tint = LikeRed)
+                                    "love" -> Icon(PorchIcons.HeartFull, "Remove reaction", Modifier.size(26.dp), tint = LikeRed)
                                     else -> Text(reactionEmoji(r), fontSize = 22.sp)
                                 }
                                 if (likes > 0) Text("  ${compactCount(likes)}", color = Color.White, style = MaterialTheme.typography.titleSmall)
@@ -816,10 +754,10 @@ fun PostCard(
                     ) {
                         Crossfade(reaction, animationSpec = tween(150), label = "reaction") { r ->
                             when (r) {
-                                null -> if (MyReactions.quickKind == "love") Icon(Icons.Outlined.FavoriteBorder, null, Modifier.size(22.dp))
+                                null -> if (MyReactions.quickKind == "love") Icon(PorchIcons.Heart, null, Modifier.size(22.dp))
                                     // your quick reaction, greyed until you use it
                                     else Text(MyReactions.quickEmoji, fontSize = 18.sp, modifier = Modifier.graphicsLayer { alpha = 0.55f })
-                                "love" -> Icon(Icons.Filled.Favorite, null, Modifier.size(22.dp), tint = LikeRed)
+                                "love" -> Icon(PorchIcons.HeartFull, null, Modifier.size(22.dp), tint = LikeRed)
                                 else -> Text(reactionEmoji(r), fontSize = 18.sp)
                             }
                         }
@@ -852,7 +790,7 @@ fun PostCard(
                                     .background(MaterialTheme.colorScheme.surfaceContainerHighest)
                                     .clickable { picker = false; allEmojis = true },
                                 contentAlignment = Alignment.Center,
-                            ) { Icon(Icons.Filled.Add, "More emojis", tint = MaterialTheme.colorScheme.onSurfaceVariant) }
+                            ) { Icon(PorchIcons.Plus, "More emojis", tint = MaterialTheme.colorScheme.onSurfaceVariant) }
                         }
                     }
                 }
@@ -867,18 +805,18 @@ fun PostCard(
                     onDismiss = { allEmojis = false },
                 )
                 ActionPill(onClick = { if (expanded) { com.porch.app.ui.home.CommentFocus.postId = post.id; onOpenPost(post.id) } else commentsOpen = true }, label = "Comments", count = post.commentCount) {
-                    Icon(Icons.Outlined.ChatBubbleOutline, null, Modifier.size(21.dp))
+                    Icon(PorchIcons.Message, null, Modifier.size(21.dp))
                 }
                 if (canRepost) {
                     Box {
                         ActionPill(
                             onClick = { repostMenu = true }, label = "Repost or quote", count = reposts, enabled = !busy,
                             tint = if (reposted) RepostGreen else MaterialTheme.colorScheme.onSurface,
-                        ) { Icon(Icons.Outlined.Repeat, null, Modifier.size(22.dp)) }
+                        ) { Icon(PorchIcons.Repost, null, Modifier.size(22.dp)) }
                         DropdownMenu(expanded = repostMenu, onDismissRequest = { repostMenu = false }) {
                             DropdownMenuItem(
                                 text = { Text(if (reposted) "Undo repost" else "Repost") },
-                                leadingIcon = { Icon(Icons.Outlined.Repeat, null) },
+                                leadingIcon = { Icon(PorchIcons.Repost, null) },
                                 onClick = {
                                     repostMenu = false
                                     val want = !reposted
@@ -897,7 +835,7 @@ fun PostCard(
                             )
                             DropdownMenuItem(
                                 text = { Text("Quote: add your own words") },
-                                leadingIcon = { Icon(Icons.Outlined.EditNote, null) },
+                                leadingIcon = { Icon(PorchIcons.NotePen, null) },
                                 onClick = { repostMenu = false; AppState.quote(post.id) },
                             )
                         }
@@ -905,7 +843,7 @@ fun PostCard(
                 }
                 var sending by remember { mutableStateOf(false) }
                 ActionPill(onClick = { sending = true }, label = "Send to a friend", count = 0) {
-                    Icon(Icons.AutoMirrored.Outlined.Send, null, Modifier.size(20.dp))
+                    Icon(PorchIcons.Send, null, Modifier.size(20.dp))
                 }
                 if (sending) SendPostSheet(post, onDismiss = { sending = false })
                 // Other reactions than hearts: tap the little faces to see who reacted.
@@ -972,6 +910,10 @@ fun PostCard(
             },
             dismissButton = { androidx.compose.material3.TextButton(onClick = { editing = false }) { Text("Cancel") } },
         )
+    }
+    if (ownerEditing) OwnerTextEdit("post", editedBody ?: post.body, 5000, onDismiss = { ownerEditing = false }) { body, reason ->
+        Repo.ownerEditPost(post.id, body, reason)
+        editedBody = body; onChanged(post.copy(body = body, editedAt = post.editedAt ?: "now"))
     }
     if (commentSetting) WhoCanCommentDialog(post.id) { commentSetting = false }
     if (confirmDelete) {
@@ -1041,7 +983,7 @@ fun SaverImage(
             modifier = Modifier.matchParentSize(),
         )
         if (held && missing) Column(horizontalAlignment = Alignment.CenterHorizontally) {
-            Icon(Icons.Outlined.Image, null, tint = MaterialTheme.colorScheme.onSurfaceVariant)
+            Icon(PorchIcons.Photo, null, tint = MaterialTheme.colorScheme.onSurfaceVariant)
             Text("Tap to load photo", style = MaterialTheme.typography.labelMedium, color = MaterialTheme.colorScheme.onSurfaceVariant)
         }
     }
@@ -1171,7 +1113,7 @@ fun EditHistoryDialog(postId: Long, current: String?, onDismiss: () -> Unit) {
                             java.time.format.DateTimeFormatter.ofLocalizedDateTime(java.time.format.FormatStyle.MEDIUM, java.time.format.FormatStyle.SHORT)
                                 .withZone(java.time.ZoneId.systemDefault()).format(java.time.Instant.parse(normalizeIso(e.replacedAt)))
                         }.getOrDefault(timeAgo(e.replacedAt))
-                        HistoryVersion("${if (i == list.lastIndex) "Original · " else ""}replaced $whenText", e.body, highlight = false)
+                        HistoryVersion("${if (i == list.lastIndex) "Original · " else ""}${if (e.byPorch) "changed by Porch" else "replaced"} $whenText", e.body, highlight = false)
                     }
                 }
             }
@@ -1345,7 +1287,7 @@ fun CollectionDialog(current: String?, onDismiss: () -> Unit, onPick: (String?) 
                     androidx.compose.material3.ListItem(
                         headlineContent = { Text(name) },
                         supportingContent = { Text("$n post${if (n == 1) "" else "s"}") },
-                        trailingContent = { if (name == current) Icon(Icons.Filled.Check, "In this collection") },
+                        trailingContent = { if (name == current) Icon(PorchIcons.Check, "In this collection") },
                         colors = androidx.compose.material3.ListItemDefaults.colors(containerColor = androidx.compose.ui.graphics.Color.Transparent),
                         modifier = Modifier.clickable { onPick(name) },
                     )

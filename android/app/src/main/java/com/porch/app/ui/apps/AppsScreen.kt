@@ -1,5 +1,6 @@
 package com.porch.app.ui.apps
 
+import com.porch.app.ui.components.PorchIcons
 import androidx.compose.foundation.background
 import androidx.compose.foundation.clickable
 import androidx.compose.foundation.layout.Arrangement
@@ -20,13 +21,7 @@ import androidx.compose.foundation.lazy.grid.LazyVerticalGrid
 import androidx.compose.foundation.lazy.grid.items
 import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.material.icons.Icons
-import androidx.compose.material.icons.outlined.AccountBalanceWallet
-import androidx.compose.material.icons.outlined.CalendarMonth
-import androidx.compose.material.icons.outlined.CheckCircle
-import androidx.compose.material.icons.outlined.LocalFireDepartment
 import androidx.compose.material.icons.outlined.Mosque
-import androidx.compose.material.icons.outlined.SportsEsports
-import androidx.compose.material.icons.outlined.StickyNote2
 import androidx.compose.material3.Icon
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.Text
@@ -43,20 +38,19 @@ import androidx.compose.ui.graphics.vector.ImageVector
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.dp
-import androidx.compose.material.icons.automirrored.filled.ArrowBack
 import com.porch.app.data.AppState
 import com.porch.app.data.MiniApps
 import com.porch.app.ui.theme.Space
 
 /** The mini apps Porch has: where each opens, and a line about what's in it today. */
 enum class MiniApp(val label: String, val icon: ImageVector, val tint: Color) {
-    Notes("Notes", Icons.Outlined.StickyNote2, Color(0xFFF5B700)),
-    Tasks("Tasks", Icons.Outlined.CheckCircle, Color(0xFF2F80ED)),
-    Calendar("Calendar", Icons.Outlined.CalendarMonth, Color(0xFFE5484D)),
-    Wallet("Wallet", Icons.Outlined.AccountBalanceWallet, Color(0xFF1FA35B)),
+    Notes("Notes", PorchIcons.Note, Color(0xFFF5B700)),
+    Tasks("Tasks", PorchIcons.Done, Color(0xFF2F80ED)),
+    Calendar("Calendar", PorchIcons.Calendar, Color(0xFFE5484D)),
+    Wallet("Wallet", PorchIcons.Wallet, Color(0xFF1FA35B)),
     Prayer("Prayer times", Icons.Outlined.Mosque, Color(0xFF0E8C8C)),
-    Streaks("Streaks", Icons.Outlined.LocalFireDepartment, Color(0xFFF2711C)),
-    Games("Games", Icons.Outlined.SportsEsports, Color(0xFF8E4EC6)),
+    Streaks("Streaks", PorchIcons.Flame, Color(0xFFF2711C)),
+    Games("Games", PorchIcons.Game, Color(0xFF8E4EC6)),
 }
 
 /** The Apps tab: Porch as your digital home. Everything here works offline. */
@@ -136,7 +130,7 @@ fun money(v: Double): String {
 fun ComingSoon(app: String, onBack: () -> Unit) {
     Column(Modifier.fillMaxSize()) {
         TopAppBar(
-            navigationIcon = { androidx.compose.material3.IconButton(onClick = onBack) { Icon(androidx.compose.material.icons.Icons.AutoMirrored.Filled.ArrowBack, "Back") } },
+            navigationIcon = { androidx.compose.material3.IconButton(onClick = onBack) { Icon(PorchIcons.Back, "Back") } },
             title = { Text(app.replaceFirstChar { it.uppercase() }) },
         )
         Box(Modifier.fillMaxSize(), contentAlignment = Alignment.Center) { Text("Coming soon", color = MaterialTheme.colorScheme.onSurfaceVariant) }

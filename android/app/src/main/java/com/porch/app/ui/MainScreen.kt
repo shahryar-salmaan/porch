@@ -1,11 +1,10 @@
 package com.porch.app.ui
 
+import com.porch.app.ui.components.PorchIcons
 import androidx.compose.foundation.layout.statusBars
 import androidx.compose.foundation.layout.width
 import androidx.compose.foundation.layout.Spacer
 import androidx.compose.foundation.layout.Row
-import androidx.compose.material.icons.outlined.BookmarkBorder
-import androidx.compose.material.icons.outlined.CloudOff
 import androidx.compose.animation.core.MutableTransitionState
 import androidx.compose.animation.core.FastOutLinearInEasing
 import androidx.compose.animation.core.FastOutSlowInEasing
@@ -21,7 +20,6 @@ import androidx.compose.foundation.layout.consumeWindowInsets
 import androidx.compose.foundation.layout.navigationBars
 import androidx.compose.foundation.layout.offset
 import androidx.compose.foundation.layout.size
-import androidx.compose.material.icons.outlined.FavoriteBorder
 import androidx.compose.ui.unit.Dp
 import androidx.compose.ui.unit.dp
 import androidx.navigation.NavBackStackEntry
@@ -48,20 +46,6 @@ import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.imePadding
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.safeDrawingPadding
-import androidx.compose.material.icons.Icons
-import androidx.compose.material.icons.filled.ChatBubble
-import androidx.compose.material.icons.filled.Group
-import androidx.compose.material.icons.filled.Home
-import androidx.compose.material.icons.filled.Person
-import androidx.compose.material.icons.filled.Search
-import androidx.compose.material.icons.filled.Apps
-import androidx.compose.material.icons.outlined.ChatBubbleOutline
-import androidx.compose.material.icons.outlined.Group
-import androidx.compose.material.icons.outlined.Home
-import androidx.compose.material.icons.outlined.Notifications
-import androidx.compose.material.icons.outlined.Person
-import androidx.compose.material.icons.outlined.Search
-import androidx.compose.material.icons.outlined.Apps
 import androidx.compose.material3.AlertDialog
 import androidx.compose.material3.Badge
 import androidx.compose.material3.BadgedBox
@@ -154,11 +138,11 @@ object TabReselect {
 private data class Tab(val route: Any, val label: String, val icon: ImageVector, val selectedIcon: ImageVector)
 
 private val tabs = listOf(
-    Tab(HomeRoute, "Home", Icons.Outlined.Home, Icons.Filled.Home),
-    Tab(FriendsRoute, "Friends", Icons.Outlined.Group, Icons.Filled.Group),
-    Tab(ChatsRoute, "Chats", Icons.Outlined.ChatBubbleOutline, Icons.Filled.ChatBubble),
-    Tab(AppsRoute, "Apps", Icons.Outlined.Apps, Icons.Filled.Apps),
-    Tab(MeRoute, "Profile", Icons.Outlined.Person, Icons.Filled.Person),
+    Tab(HomeRoute, "Home", PorchIcons.Home, PorchIcons.HomeFull),
+    Tab(FriendsRoute, "Friends", PorchIcons.People, PorchIcons.PeopleFull),
+    Tab(ChatsRoute, "Chats", PorchIcons.Message, PorchIcons.MessageFull),
+    Tab(AppsRoute, "Apps", PorchIcons.Apps, PorchIcons.AppsFull),
+    Tab(MeRoute, "Profile", PorchIcons.Person, PorchIcons.PersonFull),
 )
 
 /** Decides what to show: sign in, a loading screen, or the app. */
@@ -318,7 +302,7 @@ fun MainScreen() {
                             shadowElevation = 4.dp,
                         ) {
                             Row(Modifier.padding(horizontal = 14.dp, vertical = 8.dp), verticalAlignment = Alignment.CenterVertically) {
-                                Icon(Icons.Outlined.CloudOff, null, Modifier.size(16.dp), tint = MaterialTheme.colorScheme.inverseOnSurface)
+                                Icon(PorchIcons.CloudOff, null, Modifier.size(16.dp), tint = MaterialTheme.colorScheme.inverseOnSurface)
                                 Spacer(Modifier.width(8.dp))
                                 Text("No internet · messages you send will wait", style = MaterialTheme.typography.labelMedium,
                                     color = MaterialTheme.colorScheme.inverseOnSurface)
@@ -395,14 +379,14 @@ fun MainScreen() {
             page<HomeRoute> { TabPage(tabPad) {
                 FeedScreen(profile, post, onCompose = { nav.navigate(ComposeRoute()) }, topBarActions = {
                     IconButton(onClick = { nav.navigate(SearchRoute) }) {
-                        Icon(Icons.Outlined.Search, "Search", Modifier.size(26.dp))
+                        Icon(PorchIcons.Search, "Search", Modifier.size(26.dp))
                     }
                     IconButton(onClick = { nav.navigate(SavedPostsRoute) }) {
-                        Icon(Icons.Outlined.BookmarkBorder, "Saved posts", Modifier.size(26.dp))
+                        Icon(PorchIcons.Bookmark, "Saved posts", Modifier.size(26.dp))
                     }
                     IconButton(onClick = { nav.navigate(NotificationsRoute) }) {
                         Box {
-                            Icon(Icons.Outlined.Notifications, "Notifications" + if (unreadNotes > 0) ", $unreadNotes new" else "", Modifier.size(26.dp))
+                            Icon(PorchIcons.Bell, "Notifications" + if (unreadNotes > 0) ", $unreadNotes new" else "", Modifier.size(26.dp))
                             if (unreadNotes > 0) CountBadge(unreadNotes, Modifier.align(Alignment.TopEnd).offset(x = 8.dp, y = (-6).dp))
                         }
                     }
@@ -433,7 +417,7 @@ fun MainScreen() {
             }
             page<NoteRoute> { com.porch.app.ui.apps.NoteEditor(it.toRoute<NoteRoute>().id, back) }
             page<FriendsRoute> { TabPage(tabPad) { FriendsScreen(profile, onFindPeople = { nav.navigate(SearchRoute) }) } }
-            page<ChatsRoute> { TabPage(tabPad) { ChatsScreen(chat, onNewChat = { nav.navigate(NewChatRoute) }, onHeads = { nav.navigate(SettingsSectionRoute("notifications")) }) } }
+            page<ChatsRoute> { TabPage(tabPad) { ChatsScreen(chat, onNewChat = { nav.navigate(NewChatRoute) }) } }
             page<MeRoute> { TabPage(tabPad) {
                 MeScreen(profile, post, onEditProfile = { nav.navigate(EditProfileRoute) },
                     onOpenSettings = { s -> nav.navigate(if (s == null) SettingsRoute else SettingsSectionRoute(s)) },
@@ -455,7 +439,8 @@ fun MainScreen() {
             }
             page<NotificationsRoute> {
                 NotificationsScreen(back, profile, post, chat, onOpenFriends = { nav.goTab(FriendsRoute) },
-                    onOpenSettings = { nav.navigate(SettingsSectionRoute("verification")) })
+                    onOpenSettings = { nav.navigate(SettingsSectionRoute("notifications")) },
+                    onOpenVerification = { nav.navigate(SettingsSectionRoute("verification")) })
             }
             page<EditProfileRoute> { EditProfileScreen(back) }
             page<GroupsRoute> { GroupsScreen(back, group, onCreate = { nav.navigate(CreateGroupRoute) }) }

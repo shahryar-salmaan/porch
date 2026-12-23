@@ -1,12 +1,10 @@
 package com.porch.app.ui.settings
 
+import com.porch.app.ui.components.PorchIcons
 import androidx.compose.foundation.Canvas
 import androidx.compose.foundation.background
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.size
-import androidx.compose.material.icons.Icons
-import androidx.compose.material.icons.outlined.Delete
-import androidx.compose.material.icons.outlined.Search
 import androidx.compose.material3.Button
 import androidx.compose.material3.FilterChip
 import androidx.compose.material3.Icon
@@ -282,7 +280,7 @@ private fun PersonRow(u: AdminUser, onOpen: (String) -> Unit) {
 @Composable
 private fun SearchBox(value: String, onChange: (String) -> Unit, hint: String) {
     OutlinedTextField(value, onChange, Modifier.fillMaxWidth().padding(horizontal = Space.lg), singleLine = true,
-        leadingIcon = { Icon(Icons.Outlined.Search, null) }, placeholder = { Text(hint) }, shape = RoundedCornerShape(50))
+        leadingIcon = { Icon(PorchIcons.Search, null) }, placeholder = { Text(hint) }, shape = RoundedCornerShape(50))
 }
 
 /** Admin → People: find anyone; tap to open their profile, where the staff actions are (suspend, ban, restrict, badges...). */
@@ -373,7 +371,7 @@ fun AdminContent(onOpenProfile: (String) -> Unit) {
                             if (!comments) Text("❤ ${item.likes}   💬 ${item.comments}" + if (item.reports > 0) "   ⚑ ${item.reports} reports" else "",
                                 style = MaterialTheme.typography.labelSmall, color = if (item.reports > 0) MaterialTheme.colorScheme.error else MaterialTheme.colorScheme.onSurfaceVariant)
                         }
-                        IconButton(onClick = { removing = item }) { Icon(Icons.Outlined.Delete, "Remove", tint = MaterialTheme.colorScheme.error) }
+                        IconButton(onClick = { removing = item }) { Icon(PorchIcons.Trash, "Remove", tint = MaterialTheme.colorScheme.error) }
                     }
                 }
             }

@@ -1,11 +1,9 @@
 package com.porch.app.ui.chats
 
-import androidx.compose.material.icons.outlined.Refresh
+import com.porch.app.ui.components.PorchIcons
 import androidx.compose.material3.IconButton
 import androidx.compose.runtime.LaunchedEffect
-import androidx.compose.material.icons.outlined.AddReaction
 import androidx.compose.foundation.border
-import androidx.compose.material.icons.filled.Add
 import androidx.compose.animation.core.Animatable
 import androidx.compose.animation.core.Spring
 import androidx.compose.animation.core.spring
@@ -34,9 +32,6 @@ import androidx.compose.foundation.layout.width
 import androidx.compose.foundation.layout.widthIn
 import androidx.compose.foundation.shape.CircleShape
 import androidx.compose.foundation.shape.RoundedCornerShape
-import androidx.compose.material.icons.Icons
-import androidx.compose.material.icons.automirrored.outlined.Reply
-import androidx.compose.material.icons.automirrored.filled.Send
 import androidx.compose.material3.Icon
 import androidx.compose.material3.LocalContentColor
 import androidx.compose.material3.MaterialTheme
@@ -44,7 +39,6 @@ import androidx.compose.material3.Surface
 import androidx.compose.material3.Text
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.getValue
-import androidx.compose.material.icons.outlined.ErrorOutline
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
 import androidx.compose.runtime.rememberCoroutineScope
@@ -60,16 +54,10 @@ import androidx.compose.ui.input.pointer.pointerInput
 import androidx.compose.ui.layout.ContentScale
 import androidx.compose.ui.platform.LocalDensity
 import androidx.compose.ui.platform.LocalHapticFeedback
-import androidx.compose.material.icons.outlined.FileDownload
 import androidx.compose.ui.semantics.CustomAccessibilityAction
 import androidx.compose.ui.semantics.customActions
 import androidx.compose.ui.semantics.semantics
 import androidx.compose.ui.semantics.contentDescription
-import androidx.compose.material.icons.outlined.ContentCopy
-import androidx.compose.material.icons.outlined.Delete
-import androidx.compose.material.icons.outlined.PushPin
-import androidx.compose.material.icons.outlined.Edit
-import androidx.compose.material.icons.outlined.Flag
 import androidx.compose.ui.text.font.FontStyle
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.text.style.TextAlign
@@ -241,7 +229,7 @@ fun MessageBubble(
             // the reply arrow that appears while swiping
             val progress = (drag.value / limit).coerceIn(0f, 1f)
             Icon(
-                Icons.AutoMirrored.Outlined.Reply, null,
+                PorchIcons.Reply, null,
                 Modifier.align(Alignment.CenterStart).padding(start = 8.dp).size(22.dp)
                     .graphicsLayer { alpha = progress; scaleX = 0.6f + 0.4f * progress; scaleY = 0.6f + 0.4f * progress },
                 tint = MaterialTheme.colorScheme.onSurfaceVariant,
@@ -343,6 +331,8 @@ fun MessageBubble(
                                 onOpen = { viewing = it },
                                 onOptions = { haptics.performHapticFeedback(HapticFeedbackType.LongPress); onLongPress() })
                         }
+                        val link = remember(m.body, hasPhoto, deleted) { if (deleted || hasPhoto) null else com.porch.app.data.LinkPreviews.firstLink(m.body) }
+                        val onlyLink = link != null && msg.audioUrl == null && com.porch.app.data.LinkPreviews.isOnlyLink(m.body)
                         val chatTheme = LocalChatTheme.current
                         val themed = mine && !deleted && chatTheme != null
                         Surface(
@@ -364,7 +354,7 @@ fun MessageBubble(
                                 .then(click),
                         ) {
                             Column(
-                                Modifier.padding(horizontal = 13.dp, vertical = 8.dp)
+                                (if (onlyLink) Modifier.padding(4.dp) else Modifier.padding(horizontal = 13.dp, vertical = 8.dp))
                                     .then(if (photoInBubble) Modifier.width(ChatPhotoWidth) else Modifier),
                             ) {
                                 if (deleted) {
@@ -381,11 +371,14 @@ fun MessageBubble(
                                         m.audioUrl, (m.audioMs ?: 0).toLong(), LocalContentColor.current,
                                         onLongPress = { haptics.performHapticFeedback(HapticFeedbackType.LongPress); onLongPress() },
                                     )
-                                    if (m.body.isNotBlank()) com.porch.app.ui.components.HugLines { onLayout ->
+                                    // A message that is only a link is its card; otherwise the words, then the card.
+                                    if (m.body.isNotBlank() && !onlyLink) com.porch.app.ui.components.HugLines { onLayout ->
                                         RichText(m.body, onMention = onOpenProfile, onTextLayout = onLayout, linkColor = LocalContentColor.current, onPostLink = onOpenPost,
-                                            style = MaterialTheme.typography.bodyLarge.copy(fontSize = 16.sp, lineHeight = 21.sp))
+                                            style = MaterialTheme.typography.bodyLarge.copy(fontSize = 16.sp, lineHeight = 21.sp), shortLinks = true)
                                     }
-                                    if (m.body.isNotBlank() && !hasPhoto) com.porch.app.ui.components.LinkPreviewCard(m.body, compact = true, contentColor = LocalContentColor.current)
+                                    if (link != null) com.porch.app.ui.components.ChatLinkCard(link, LocalContentColor.current,
+                                        onLongPress = { haptics.performHapticFeedback(HapticFeedbackType.LongPress); onLongPress() },
+                                        modifier = Modifier.padding(top = if (onlyLink) 0.dp else 7.dp, bottom = if (onlyLink) 0.dp else 3.dp))
                                 }
                             }
                         }
@@ -404,7 +397,7 @@ fun MessageBubble(
             Modifier.fillMaxWidth().padding(top = 3.dp, end = 4.dp),
             horizontalArrangement = Arrangement.End, verticalAlignment = Alignment.CenterVertically,
         ) {
-            Icon(Icons.Outlined.ErrorOutline, null, Modifier.size(14.dp), tint = MaterialTheme.colorScheme.error)
+            Icon(PorchIcons.Alert, null, Modifier.size(14.dp), tint = MaterialTheme.colorScheme.error)
             Text(" Not sent", style = MaterialTheme.typography.labelSmall, color = MaterialTheme.colorScheme.error)
             Text("Retry", style = MaterialTheme.typography.labelSmall.copy(fontWeight = androidx.compose.ui.text.font.FontWeight.Bold),
                 color = MaterialTheme.colorScheme.primary, modifier = Modifier.clickable(onClick = onRetry).padding(horizontal = 8.dp, vertical = 12.dp))
@@ -617,22 +610,28 @@ fun MessageSheet(
                         .background(MaterialTheme.colorScheme.surfaceContainerHighest)
                         .clickable { close(onMore) },
                     contentAlignment = Alignment.Center,
-                ) { Icon(androidx.compose.material.icons.Icons.Filled.Add, "More emojis", tint = MaterialTheme.colorScheme.onSurfaceVariant) }
+                ) { Icon(PorchIcons.Plus, "More emojis", tint = MaterialTheme.colorScheme.onSurfaceVariant) }
             }
         }
         Spacer(Modifier.height(Space.sm))
         Surface(color = MaterialTheme.colorScheme.surfaceContainerHigh, shape = RoundedCornerShape(18.dp), modifier = Modifier.padding(horizontal = Space.lg)) {
             Column {
-                SheetAction(Icons.AutoMirrored.Outlined.Reply, "Reply") { close(onReply) }
-                if (onPin != null) SheetAction(androidx.compose.material.icons.Icons.Outlined.PushPin, if (pinned) "Unpin message" else "Pin message") { close(onPin) }
-                if (m.body.isNotBlank()) SheetAction(androidx.compose.material.icons.Icons.Outlined.ContentCopy, "Copy text") { close(onCopy) }
-                if (onForward != null && m.canBeForwarded()) SheetAction(androidx.compose.material.icons.Icons.AutoMirrored.Filled.Send, "Forward") { close(onForward) }
+                SheetAction(PorchIcons.Reply, "Reply") { close(onReply) }
+                if (onPin != null) SheetAction(PorchIcons.Pin, if (pinned) "Unpin message" else "Pin message") { close(onPin) }
+                val link = remember(m.body) { com.porch.app.data.LinkPreviews.firstLink(m.body) }
+                val onlyLink = link != null && com.porch.app.data.LinkPreviews.isOnlyLink(m.body)
+                if (link != null) {
+                    val uri = androidx.compose.ui.platform.LocalUriHandler.current
+                    SheetAction(PorchIcons.Globe, "Open link") { close { runCatching { uri.openUri(link) } } }
+                }
+                if (m.body.isNotBlank()) SheetAction(PorchIcons.Copy, if (onlyLink) "Copy link" else "Copy text") { close(onCopy) }
+                if (onForward != null && m.canBeForwarded()) SheetAction(PorchIcons.Forward, "Forward") { close(onForward) }
                 // Add a photo or sticker to your stickers
                 val porchSticker = m.imageUrl?.let { Stickers.isSticker(it) && Stickers.isPorch(Stickers.nameOf(it)) } == true
                 if (m.imageUrl != null && m.additionalImageUrls.isEmpty() && !porchSticker) {
                     var adding by remember(m.id) { mutableStateOf(false) }
                     val sticker = Stickers.isSticker(m.imageUrl)
-                    SheetAction(androidx.compose.material.icons.Icons.Outlined.AddReaction,
+                    SheetAction(PorchIcons.React,
                         if (adding) "Adding…" else if (sticker) "Save sticker" else "Make it a sticker", enabled = !adding) {
                         val profileId = sheetProfileId ?: return@SheetAction
                         adding = true
@@ -648,7 +647,7 @@ fun MessageSheet(
                 m.imageUrl?.takeIf { !Stickers.isSticker(it) }?.let { ref ->
                     val context = androidx.compose.ui.platform.LocalContext.current
                     var saving by remember(ref) { mutableStateOf(false) }
-                    SheetAction(androidx.compose.material.icons.Icons.Outlined.FileDownload,
+                    SheetAction(PorchIcons.Download,
                         if (saving) "Saving photo…" else if (m.photoUrls.size > 1) "Save first photo" else "Save photo", enabled = !saving) {
                         if (android.os.Build.VERSION.SDK_INT < 29 && androidx.core.content.ContextCompat.checkSelfPermission(context,
                                 android.Manifest.permission.WRITE_EXTERNAL_STORAGE) != android.content.pm.PackageManager.PERMISSION_GRANTED) {
@@ -682,9 +681,9 @@ fun MessageSheet(
                         }
                     }
                 }
-                if (mine && m.body.isNotBlank()) SheetAction(androidx.compose.material.icons.Icons.Outlined.Edit, "Edit") { close(onEdit) }
-                if (mine) SheetAction(androidx.compose.material.icons.Icons.Outlined.Delete, "Unsend", danger = true) { close(onDelete) }
-                if (!mine) SheetAction(androidx.compose.material.icons.Icons.Outlined.Flag, "Report", danger = true) { close(onReport) }
+                if (mine && m.body.isNotBlank()) SheetAction(PorchIcons.Edit, "Edit") { close(onEdit) }
+                if (mine) SheetAction(PorchIcons.Trash, "Unsend", danger = true) { close(onDelete) }
+                if (!mine) SheetAction(PorchIcons.Flag, "Report", danger = true) { close(onReport) }
             }
         }
         Spacer(Modifier.height(Space.xl))
@@ -830,7 +829,7 @@ fun ChatPhoto(url: String?, maxHeight: androidx.compose.ui.unit.Dp, modifier: Mo
         modifier = Modifier.matchParentSize(),
     ) }
     if (failed) IconButton(onClick = { failed = false; tries++ }) {
-        Icon(Icons.Outlined.Refresh, "Photo didn't load. Try again", tint = MaterialTheme.colorScheme.onSurfaceVariant)
+        Icon(PorchIcons.Refresh, "Photo didn't load. Try again", tint = MaterialTheme.colorScheme.onSurfaceVariant)
     } else if (!loaded) {
         // only when it is really slow: photos already on the phone just appear
         var slow by remember(shapeKey) { mutableStateOf(false) }

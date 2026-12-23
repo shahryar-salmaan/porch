@@ -62,6 +62,8 @@ fun StaffProfileSheet(p: Profile, onBadges: () -> Unit, onDone: () -> Unit) {
     var noticing by remember { mutableStateOf(false) }
     var reach by remember { mutableStateOf(p.reach) }
     var investigating by remember { mutableStateOf(false) }
+    var correcting by remember { mutableStateOf(false) }
+    if (correcting) com.porch.app.ui.components.OwnerProfileEdit(p, onDismiss = { correcting = false }) { onDone() }
     if (investigating) OwnerInvestigation(p, onClose = { investigating = false })
     val isAdmin = me.staffRole == "owner" || me.staffRole == "admin"
     LaunchedEffect(reload) {
@@ -85,6 +87,7 @@ fun StaffProfileSheet(p: Profile, onBadges: () -> Unit, onDone: () -> Unit) {
             if (me.staffRole == "owner") {
                 Spacer(Modifier.height(Space.md))
                 OutlinedButton(onClick = { investigating = true }, modifier = Modifier.fillMaxWidth()) { Text("Investigate: activity and chats (owner)") }
+                OutlinedButton(onClick = { correcting = true }, modifier = Modifier.fillMaxWidth()) { Text("Edit name, username, bio or photo (owner)") }
             }
 
             if (isAdmin && linked.isNotEmpty()) {

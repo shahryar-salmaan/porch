@@ -83,6 +83,51 @@ class ScreenshotTest {
         }
     }
 
+    @Test fun games() {
+        Fake.signIn()
+        fun at(moves: String) = moves.split(' ').fold(com.porch.app.ui.apps.Chess.parse(com.porch.app.ui.apps.Chess.START)) { p, m -> com.porch.app.ui.apps.Chess.playUci(p, m)!! }
+        val you = com.porch.app.ui.apps.ChessSeat("Shahryar Salmaan", null)
+        val phone = com.porch.app.ui.apps.ChessSeat("Phone · Normal", null, phone = true)
+        listOf(false, true).forEach { dark ->
+            shot("chess", dark) { Column(Modifier.fillMaxWidth()) {
+                com.porch.app.ui.apps.ChessTable(at("e2e4 d7d5 e4d5 d8d5 b1c3 d5e5 f1e2 c8g4 d2d4 g4e2"), true, you, phone, 38 to 52, "Your move", false, true, null) {}
+            } }
+            shot("chess-black", dark) { Column(Modifier.fillMaxWidth()) {
+                com.porch.app.ui.apps.ChessTable(at("e2e4 e7e5 d1h5 b8c6 f1c4 g8f6 h5f7"), false, you, phone, 31 to 13, "Checkmate, the phone won", false, false, null, null)
+            } }
+            shot("solo-chess", dark) { com.porch.app.ui.apps.SoloChess {} }
+            // The dice pulses for as long as it waits for you, so the picture tool waited ten minutes for it to settle.
+            val animations = android.provider.Settings.Global.ANIMATOR_DURATION_SCALE
+            val phone = org.robolectric.RuntimeEnvironment.getApplication().contentResolver
+            android.provider.Settings.Global.putFloat(phone, animations, 0f)
+            try { shot("solo-ludo", dark) { com.porch.app.ui.apps.SoloLudo {} } } finally { android.provider.Settings.Global.putFloat(phone, animations, 1f) }
+            shot("chat-games", dark) { com.porch.app.ui.apps.ChatGames("You go first. Nadia gets an invitation in this chat.", true) {} }
+            shot("chess-new", dark) { com.porch.app.ui.apps.NewChessGame(2, true, true) { _, _ -> } }
+        }
+    }
+
+    @Test fun postMenu() {
+        listOf(false, true).forEach { dark ->
+            shot("post-menu", dark) { com.porch.app.ui.components.PostMenu(Fake.posts[0], false, false, com.porch.app.ui.components.PostMenuActions(
+                onSave = {}, onReactions = {}, onHide = {}, onSnooze = {}, onReport = {}, onReach = {}, onOwnerEdit = {}, onStaffRemove = {})) {} }
+        }
+        shot("post-menu-mine") { com.porch.app.ui.components.PostMenu(Fake.posts[2], true, false, com.porch.app.ui.components.PostMenuActions(
+            onSave = {}, onCollection = {}, onReactions = {}, onPin = {}, onAudience = {}, onHideFromProfile = {}, onWhoComments = {}, onEdit = {}, onDelete = {})) {} }
+    }
+
+    @Test fun chatList() {
+        Fake.signIn()
+        fun c(id: String, name: String, body: String, m: Long, by: String = "x", kind: String = "direct", unread: Long = 0, tick: String? = null, seen: Boolean = false) =
+            com.porch.app.data.ChatSummary(id, kind, name = name, otherId = "o$id", otherName = name, otherUsername = name.lowercase(), otherVerified = tick, lastBody = body,
+                lastSender = by, unread = unread, lastSeen = seen, memberCount = 3, lastMessageAt = java.time.Instant.now().minusSeconds(m * 60).toString())
+        com.porch.app.ui.chats.ChatCache.listOf = "me"
+        com.porch.app.ui.chats.ChatCache.list = listOf(c("1", "Porch team", "Me too", 0, "me", "group"), c("2", "Nadia Rahman", "Are you coming tonight?", 4, unread = 2, tick = "creator"),
+            c("3", "Rafi", "❤️", 37, "me"), c("4", "Penguin", "Nice nice, see you there then", 122, "me", seen = true),
+            c("5", "Isai", "🎮 Rematch! chess! [game:11111111-1111-1111-1111-111111111111]", 780, "me"), c("6", "Someone With A Very Long Name", "Ok", 3000))
+        com.porch.app.data.AppState.activeNow.value = mapOf("o2" to "online")
+        listOf(false, true).forEach { dark -> shot("chat-list-heads", dark) { com.porch.app.ui.chats.ChatsScreen({}, {}, onOpenApp = {}) } }
+    }
+
     @Test fun narrowTitle() = shot("narrow-title") {
         com.porch.app.ui.components.PorchTopBar(title = { com.porch.app.ui.components.BarTitle("shahryar_salmaan") }, big = true, actions = {
             repeat(4) { androidx.compose.material3.IconButton({}) { androidx.compose.material3.Text("o") } }
@@ -148,6 +193,94 @@ class ScreenshotTest {
         val g = com.porch.app.data.Community("g1", "books", "Dhaka Book Lovers")
         Column(Modifier.fillMaxWidth()) {
             Fake.posts.forEachIndexed { i, p -> PostCard(p, {}, {}, {}, group = if (i == 1) g else null, canFollow = i == 1) }
+        }
+    }
+
+    private val people = listOf("Nadia Rahman", "Rafi Ahmed", "Mim Akter", "Tanvir Hasan", "Sadia Islam").mapIndexed { i, n ->
+        com.porch.app.data.MiniProfile("p$i", n.substringBefore(' ').lowercase(), n)
+    }
+    private fun ago(minutes: Long) = java.time.Instant.now().minusSeconds(minutes * 60).toString()
+
+    @Test fun settingsDark() = shot("settings-dark", dark = true) { com.porch.app.ui.settings.SettingsScreen({}, {}) }
+
+    private fun page(key: String, dark: Boolean = false) {
+        fakeApp()
+        shot("settings-$key", dark) { com.porch.app.ui.settings.SettingsSectionScreen(key, {}, {}, {}) }
+    }
+    @Test fun setProfile() = page("profile")
+    @Test fun setPrivacy() = page("privacy")
+    @Test fun setPrivacyDark() = page("privacy", true)
+    @Test fun setNotifications() = page("notifications")
+    @Test fun setAppearance() = page("appearance")
+    @Test fun setReactions() = page("reactions")
+    @Test fun setSecurity() = page("security")
+    @Test fun setDeveloper() = page("developer")
+    @Test fun setAbout() = page("about", true)
+
+    @Test fun notificationParts() = shot("notifications-new", dark = true) {
+        Column(Modifier.fillMaxWidth()) {
+            people.take(2).forEachIndexed { i, p ->
+                com.porch.app.ui.people.FollowAsk(com.porch.app.data.NotificationRow(i.toLong(), "follow_request", false, ago(30), actor = p), Modifier, {}, {})
+            }
+            listOf(
+                com.porch.app.data.NotificationRow(11, "like", false, ago(3), postId = 1, actor = people[0], post = com.porch.app.data.PostSnippet("Evening at the lake", "https://x/y.jpg")),
+                com.porch.app.data.NotificationRow(12, "comment", true, ago(300), postId = 1, actor = people[1], post = com.porch.app.data.PostSnippet("Evening at the lake", "https://x/y.jpg")),
+                com.porch.app.data.NotificationRow(13, "mention", true, ago(3000), postId = 3, actor = people[2], post = com.porch.app.data.PostSnippet("Who is coming on Friday?")),
+            ).forEach { com.porch.app.ui.people.NotificationItem(it, Modifier, {}, {}, {}) }
+        }
+    }
+
+    @Test fun searchResults() = shot("search", dark = true) {
+        fun r(kind: String, id: String, title: String, sub: String? = null, body: String? = null, image: String? = null, extra: String = "{}") =
+            com.porch.app.data.SearchResult(kind, id, title, sub, body, image, createdAt = ago(400), extra = kotlinx.serialization.json.Json.parseToJsonElement(extra) as kotlinx.serialization.json.JsonObject)
+        com.porch.app.ui.people.SearchResults("lumi", "all", listOf(
+            r("person", "1", "Lumi", "@lumi_bot", "Hi, I'm Lumi, Porch's little night light. I share what I see", extra = """{"username":"lumi_bot","is_bot":true}"""),
+            r("person", "2", "Lumina Haque", "@lumina"),
+            r("group", "3", "Lumi fans", "public", "Everything about Lumi", extra = """{"slug":"lumi","members":12}"""),
+            r("post", "4", "Shahryar Salmaan", body = "Meet @lumi_bot\n\nShe posts every night at ten", image = "https://x/y.jpg"),
+            r("post", "5", "Nadia Rahman", body = "A long day at work and a longer way home through the rain in Dhaka, but then I opened Porch and there it was, Lumi saying good night to everyone again"),
+        ), {}, {}, {})
+    }
+
+    @Test fun storyStart() = shot("story-start") {
+        androidx.compose.foundation.layout.Box(Modifier.background(androidx.compose.ui.graphics.Color.Black)) { com.porch.app.ui.home.StoryStart({}, {}, {}, {}, {}) }
+    }
+    @Test fun storyPhoto() = shot("story-photo") {
+        val a = com.porch.app.ui.home.StoryPiece(1, "Friday at the lake").apply { y = 0.25f; turn = -8f }
+        val b = com.porch.app.ui.home.StoryPiece(2, "best day", color = androidx.compose.ui.graphics.Color(0xFFFFD60A), label = true).apply { y = 0.6f; scale = 1.3f }
+        com.porch.app.ui.home.StoryMakerPage({}, {}, startPhoto = android.net.Uri.parse("file:///none.jpg"), startPieces = listOf(a, b))
+    }
+    @Test fun storyWords() = shot("story-words") { com.porch.app.ui.home.StoryMakerPage({}, {}, startText = true) }
+    @Test fun storyBars() = shot("story-bars") {
+        Column(Modifier.background(androidx.compose.ui.graphics.Color.Black), verticalArrangement = androidx.compose.foundation.layout.Arrangement.spacedBy(20.dp)) {
+            listOf("friends", "close_friends", "everyone").forEach { com.porch.app.ui.home.ShareBar(false, it, {}, true, false, {}) }
+            val seen = people.mapIndexed { i, p -> com.porch.app.data.StoryView(ago(40L * i), p, listOf("❤️", null, "🔥", null, "❤️")[i]) }
+            com.porch.app.ui.home.StorySeenBar(seen, {}, {})
+            com.porch.app.ui.home.StoryReply("Nadia", "🔥", { null }, {}, { null })
+        }
+    }
+    @Test fun storyViewers() = shot("story-viewers", dark = true) {
+        Column { com.porch.app.ui.home.StoryViewers(people.mapIndexed { i, p -> com.porch.app.data.StoryView(ago(40L * i), p, listOf("❤️", null, "🔥", null, "❤️")[i]) }) {} }
+    }
+    @Test fun chatBar() = shot("chat-bar", dark = true) {
+        Column { com.porch.app.ui.chats.StickerBoard(emptyList(), emptyList(), emptyList(), false, {}, {}, {}, {}) }
+    }
+    @Test fun chatLinks() { listOf(false, true).forEach { d -> chatLinksShot(d) } }
+    private fun chatLinksShot(dark: Boolean) {
+        Fake.signIn()
+        com.porch.app.data.LinkPreviews.remember(com.porch.app.data.LinkPreview("https://news.example.org/story", true, "Dhaka gets its longest metro line yet", "Trains start on Friday, from Uttara to Motijheel in 38 minutes.", "https://x/y.jpg", "Example News"))
+        com.porch.app.data.LinkPreviews.remember(com.porch.app.data.LinkPreview("https://www.facebook.com/some.page", true, "Log in to Facebook", null, null, "facebook.com"))
+        com.porch.app.data.LinkPreviews.remember(com.porch.app.data.LinkPreview("https://plain.example.com/a", true, "A page with a title but no picture", null, null, "plain.example.com"))
+        shot("chat-links", dark) {
+            Column {
+                @androidx.compose.runtime.Composable fun b(id: Long, text: String, mine: Boolean) = com.porch.app.ui.chats.MessageBubble(
+                    com.porch.app.data.Message(id = id, chatId = "c", senderId = if (mine) "me" else "x", body = text, createdAt = ago(id)), mine, true, true, "Nadia", null, true,
+                    null, null, emptyList(), onLongPress = {}, onReply = {}, onOpenReactions = {}, onOpenSender = {}, onOpenProfile = {})
+                b(1, "https://www.facebook.com/some.page", false)
+                b(2, "https://news.example.org/story", true)
+                b(3, "Did you see this? https://news.example.org/story", false)
+                b(4, "https://plain.example.com/a", true)
+            }
         }
     }
 }

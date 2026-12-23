@@ -51,6 +51,33 @@ object LinkPreviews {
 
     fun cached(url: String): LinkPreview? = known[url]
 
+    /** Used by the picture tests. */
+    internal fun remember(p: LinkPreview) { known[p.url] = p }
+
+    /** True when the message is a link to another site and nothing else. */
+    fun isOnlyLink(text: String): Boolean = text.trim().let { link.matchEntire(it) != null } && firstLink(text) != null
+
+    /** "facebook.com": the site, without www. */
+    fun siteOf(url: String): String = runCatching { java.net.URI(url).host.orEmpty().lowercase().removePrefix("www.").removePrefix("m.") }.getOrDefault("").ifEmpty { url }
+
+    /** "facebook.com/some.page": the address without https://, www. and tracking bits, cut short when long. */
+    fun shortLink(url: String, max: Int = 42): String {
+        val s = url.replaceFirst(Regex("^https?://(www\\.)?", RegexOption.IGNORE_CASE), "").substringBefore('#').let { full ->
+            val path = full.substringBefore('?'); val query = full.substringAfter('?', "")
+            // ?v=... names the page on some sites; fbclid, utm_... only say where you came from
+            val kept = query.split('&').filter { it.isNotEmpty() && !tracking.containsMatchIn(it) }.joinToString("&")
+            if (kept.isEmpty()) path else "$path?$kept"
+        }.trimEnd('/')
+        return if (s.length <= max) s else s.take(max - 1) + "…"
+    }
+    private val tracking = Regex("^(utm_|fbclid|gclid|igsh|igshid|si=|mibextid|ref=|ref_src)", RegexOption.IGNORE_CASE)
+
+    // Sites that show our server a sign-in or "are you a robot" page: that title says nothing about the link.
+    private val wall = Regex("^(log ?in|sign ?(in|up)|login)\\b|\\b(log ?in|sign ?up)$|just a moment|attention required|access denied|are you a robot|captcha|page not found|^(403|404|error)\\b", RegexOption.IGNORE_CASE)
+
+    /** The page's title, or null when it is only a sign-in page's. */
+    fun usefulTitle(p: LinkPreview?): String? = p?.title?.trim()?.takeIf { it.isNotEmpty() && !wall.containsMatchIn(it) }
+
     /** The preview, or null when the page has nothing to show or can't be read right now. */
     suspend fun get(url: String): LinkPreview? {
         known[url]?.let { return it }

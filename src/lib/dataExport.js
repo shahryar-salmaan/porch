@@ -37,6 +37,7 @@ export const EXPORT_LISTS = [
   ['muted_words', 'muted_words', 'owner_id', 'word', '*'],
   ['my_stickers', 'my_stickers', 'profile_id', 'id', '*'],
   ['favourite_stickers', 'favourite_stickers', 'profile_id', 'sticker', '*'],
+  ['reactions_on_stories', 'story_reactions', 'profile_id', 'story_id', '*'],
 ];
 
 // Lists from newer database updates: if the table isn't there yet, the file says so instead of failing.

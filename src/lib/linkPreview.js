@@ -19,6 +19,35 @@ export function firstLink(text) {
   return null;
 }
 
+/** "facebook.com": the site, without www. */
+export function siteOf(url) {
+  try { return new URL(url).hostname.replace(/^(www|m)\./, ''); } catch { return url; }
+}
+
+const TRACKING = /^(utm_|fbclid|gclid|igsh|igshid|si=|mibextid|ref=|ref_src)/i;
+
+/** The address without https://, www. and tracking bits, cut short when long. */
+export function shortLink(url, max = 42) {
+  const [path, query = ''] = url.replace(/^https?:\/\/(www\.)?/i, '').split('#')[0].split(/\?(.*)/s);
+  const kept = query.split('&').filter((q) => q && !TRACKING.test(q)).join('&');
+  const s = (kept ? `${path}?${kept}` : path).replace(/\/+$/, '');
+  return s.length <= max ? s : `${s.slice(0, max - 1)}…`;
+}
+
+// Sites that show our server a sign-in or "are you a robot" page: that title says nothing about the link.
+const WALL = /^(log ?in|sign ?(in|up)|login)\b|\b(log ?in|sign ?up)$|just a moment|attention required|access denied|are you a robot|captcha|page not found|^(403|404|error)\b/i;
+
+/** The page's title, or null when it is only a sign-in page's. */
+export function usefulTitle(p) {
+  const t = p?.title?.trim();
+  return t && !WALL.test(t) ? t : null;
+}
+
+/** True when the message is a link to another site and nothing else. */
+export function isOnlyLink(text) {
+  return /^https?:\/\/\S+$/.test((text || '').trim()) && firstLink(text) !== null;
+}
+
 async function load(url) {
   // Most links were seen before: read the kept copy first, ask the server only when it's new.
   const { data } = await supabase.from('link_previews').select('url, ok, title, description, image, site').eq('url', url).maybeSingle();

@@ -25,7 +25,8 @@ import { watchPost } from '../lib/views.js';
 const EmojiPicker = lazyPage(() => import('./EmojiPicker.jsx'), 'EmojiPicker'); // all the emoji: only when opened
 
 export default function PostCard({ post, pinned, onPin, badges, onChanged, startOpen = false, repostedBy = null, canModerate = false, group = null, canFollow = false, onFollowed, onHide = null, onSnooze = null }) {
-  const { me, can } = useApp();
+  const { me, can, staff } = useApp();
+  const isOwner = staff?.role === 'owner';
   const t = useT();
   const reactSet = useReactionSet(me?.id);
   const quick = reactSet[0];
@@ -200,7 +201,15 @@ export default function PostCard({ post, pinned, onPin, badges, onChanged, start
   async function saveEdit() {
     const body = (editText || '').trim();
     if (!body && !post.image_url) return;
-    const { error } = await supabase.from('posts').update({ body }).eq('id', post.id);
+    let reason = null;
+    if (!mine) {
+      // the owner corrects someone's post: a reason is needed, and the author gets it
+      reason = await askText(t('ownerEditWhy'), { placeholder: t('ownerEditReason'), confirm: t('save') });
+      if (reason === null) return;
+    }
+    const { error } = mine
+      ? await supabase.from('posts').update({ body }).eq('id', post.id)
+      : await supabase.rpc('owner_edit_post', { p_post: post.id, p_body: body, p_reason: reason });
     if (error) return showError(error, /edited_at|permission denied|policy/i.test(error.message) ? t('needUpdate022') : null);
     setEdited(body);
     setEditText(null);
@@ -312,7 +321,7 @@ export default function PostCard({ post, pinned, onPin, badges, onChanged, start
                       ))}
                     </>
                   )}
-                  {mine && <button onClick={() => { setMenu(false); setEditText(edited ?? post.body ?? ''); }}><Icon name="pen" size={18} /> {t('editPost')}</button>}
+                  {(mine || isOwner) && <button onClick={() => { setMenu(false); setEditText(edited ?? post.body ?? ''); }}><Icon name="pen" size={18} /> {t(mine ? 'editPost' : 'ownerEdit')}</button>}
                   {can('content.boost') && (
                     <>
                       <div className="menu-label">{t('reachLabel')}</div>
@@ -561,7 +570,7 @@ function EditHistory({ postId, current, onClose }) {
   const t = useT();
   const [rows, setRows] = useState(null);
   useEffect(() => {
-    supabase.from('post_edits').select('id, body, replaced_at').eq('post_id', postId).order('id', { ascending: false })
+    supabase.from('post_edits').select('*').eq('post_id', postId).order('id', { ascending: false })
       .then(({ data, error }) => { if (error) { showError(error); onClose(); } else setRows(data || []); });
   }, [postId]); // eslint-disable-line react-hooks/exhaustive-deps
   return (
@@ -579,7 +588,7 @@ function EditHistory({ postId, current, onClose }) {
             {rows.length === 0 && <p className="muted small">{t('editNoneKept')}</p>}
             {rows.map((r, i) => (
               <div key={r.id} className="edit-version">
-                <span className="muted small">{i === rows.length - 1 ? `${t('editOriginal')} · ` : ''}{t('editChanged', { when: new Date(r.replaced_at).toLocaleString(undefined, { dateStyle: 'medium', timeStyle: 'short' }) })}</span>
+                <span className="muted small">{i === rows.length - 1 ? `${t('editOriginal')} · ` : ''}{t(r.by_porch ? 'editByPorch' : 'editChanged', { when: new Date(r.replaced_at).toLocaleString(undefined, { dateStyle: 'medium', timeStyle: 'short' }) })}</span>
                 <p>{r.body || t('editNoText')}</p>
               </div>
             ))}
@@ -673,6 +682,13 @@ function Comments({ postId, postAuthor, authorName, onChanged }) {
       const id = editing;
       setEditing(null);
       setItems((list) => list.map((c) => (c.id === id ? { ...c, body, edited_at: new Date().toISOString() } : c)));
+      const own = before.find((c) => c.id === id)?.author_id === me.id;
+      if (!own) {
+        const reason = await askText(t('ownerEditWhy'), { placeholder: t('ownerEditReason'), confirm: t('save') });
+        const res = reason === null ? null : await supabase.rpc('owner_edit_comment', { p_comment: id, p_body: body, p_reason: reason });
+        if (!res || res.error) { setItems(before); if (res) showError(res.error); }
+        return;
+      }
       const { data, error } = await supabase.from('comments').update({ body }).eq('id', id).select('id');
       if (error || !data?.length) { setItems(before); showError(error || new Error('not saved'), error ? null : t('needUpdate008')); }
       return;
@@ -837,7 +853,8 @@ function Comments({ postId, postAuthor, authorName, onChanged }) {
 
 // One comment: name, text, then "Love · Reply · Edit" and a small count of reactions.
 function CommentRow({ c, pinned, onPin, isReply, badges, reactions, canDelete, onReact, onReply, onEdit, onDelete, onRetry, onDrop }) {
-  const { me } = useApp();
+  const { me, staff } = useApp();
+  const isOwner = staff?.role === 'owner';
   const t = useT();
   const reactSet = useReactionSet(me.id);
   const [pick, setPick] = useState(false);
@@ -913,7 +930,7 @@ function CommentRow({ c, pinned, onPin, isReply, badges, reactions, canDelete, o
             {pinned && <small>{t('pinnedComment')}</small>}
             {onPin && <button type="button" className="link-btn" onClick={onPin}>{t(pinned ? 'unpinItem' : 'pinItem')}</button>}
             <button type="button" className="link-btn muted" style={{ minHeight: 44 }} onClick={onReply}>{t('reply')}</button>
-            {c.author_id === me.id && <button type="button" className="link-btn muted" style={{ minHeight: 44 }} onClick={onEdit}>{t('edit')}</button>}
+            {(c.author_id === me.id || isOwner) && <button type="button" className="link-btn muted" style={{ minHeight: 44 }} onClick={onEdit}>{t('edit')}</button>}
             {reactions.length > 0 && (
               <span className="comment-react-sum" title={top.map((k) => reactionLabel(t, k)).join(', ')}>
                 {top.map((k) => <Emoji key={k} e={reactionEmoji(k)} />)} {reactions.length}

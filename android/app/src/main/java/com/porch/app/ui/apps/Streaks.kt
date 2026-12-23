@@ -1,5 +1,6 @@
 package com.porch.app.ui.apps
 
+import com.porch.app.ui.components.PorchIcons
 import androidx.compose.animation.core.FastOutSlowInEasing
 import androidx.compose.animation.core.animateFloatAsState
 import androidx.compose.animation.core.tween
@@ -32,16 +33,6 @@ import androidx.compose.foundation.shape.CircleShape
 import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.foundation.text.KeyboardOptions
 import androidx.compose.foundation.verticalScroll
-import androidx.compose.material.icons.Icons
-import androidx.compose.material.icons.automirrored.filled.ArrowBack
-import androidx.compose.material.icons.filled.Add
-import androidx.compose.material.icons.filled.ChevronLeft
-import androidx.compose.material.icons.filled.ChevronRight
-import androidx.compose.material.icons.outlined.Delete
-import androidx.compose.material.icons.outlined.Edit
-import androidx.compose.material.icons.outlined.FavoriteBorder
-import androidx.compose.material.icons.outlined.Lock
-import androidx.compose.material.icons.filled.MoreVert
 import androidx.compose.material3.AlertDialog
 import androidx.compose.material3.Button
 import androidx.compose.material3.ButtonDefaults
@@ -169,16 +160,16 @@ private fun StreakList(
     Scaffold(
         topBar = {
             TopAppBar(
-                navigationIcon = { IconButton(onClick = onBack) { Icon(Icons.AutoMirrored.Filled.ArrowBack, "Back") } },
+                navigationIcon = { IconButton(onClick = onBack) { Icon(PorchIcons.Back, "Back") } },
                 title = { Text("Streaks", fontWeight = FontWeight.Bold) },
                 actions = {
                     TextButton(onClick = onHelp) {
-                        Icon(Icons.Outlined.FavoriteBorder, null, Modifier.size(18.dp)); Spacer(Modifier.width(4.dp)); Text("Need help?")
+                        Icon(PorchIcons.Heart, null, Modifier.size(18.dp)); Spacer(Modifier.width(4.dp)); Text("Need help?")
                     }
                 },
             )
         },
-        floatingActionButton = { if (live.isNotEmpty()) FloatingActionButton(onClick = { onNew("", "") }) { Icon(Icons.Filled.Add, "New streak") } },
+        floatingActionButton = { if (live.isNotEmpty()) FloatingActionButton(onClick = { onNew("", "") }) { Icon(PorchIcons.Plus, "New streak") } },
     ) { pad ->
         LazyColumn(Modifier.padding(pad).fillMaxSize(), contentPadding = PaddingValues(start = Space.lg, end = Space.lg, bottom = 120.dp),
             verticalArrangement = Arrangement.spacedBy(Space.md)) {
@@ -211,7 +202,7 @@ private fun StreakList(
                             Modifier.clip(RoundedCornerShape(50)).border(1.dp, MaterialTheme.colorScheme.outline, RoundedCornerShape(50))
                                 .clickable { onNew("", "") }.padding(horizontal = 14.dp, vertical = 9.dp),
                             verticalAlignment = Alignment.CenterVertically,
-                        ) { Icon(Icons.Filled.Add, null, Modifier.size(16.dp)); Spacer(Modifier.width(4.dp)); Text("Something else", style = MaterialTheme.typography.labelLarge) }
+                        ) { Icon(PorchIcons.Plus, null, Modifier.size(16.dp)); Spacer(Modifier.width(4.dp)); Text("Something else", style = MaterialTheme.typography.labelLarge) }
                     }
                 }
             }
@@ -222,7 +213,7 @@ private fun StreakList(
             if (showArchived) items(archived, key = { it.id }) { s -> StreakCard(s, logs, now, onClick = { onOpen(s) }, onCheckIn = null) }
             item {
                 Row(Modifier.fillMaxWidth().padding(top = Space.sm), horizontalArrangement = Arrangement.Center, verticalAlignment = Alignment.CenterVertically) {
-                    Icon(Icons.Outlined.Lock, null, Modifier.size(14.dp), tint = MaterialTheme.colorScheme.onSurfaceVariant)
+                    Icon(PorchIcons.Lock, null, Modifier.size(14.dp), tint = MaterialTheme.colorScheme.onSurfaceVariant)
                     Spacer(Modifier.width(4.dp))
                     Text("Private: only you can see your streaks", style = MaterialTheme.typography.labelSmall, color = MaterialTheme.colorScheme.onSurfaceVariant)
                 }
@@ -304,13 +295,13 @@ private fun StreakDetail(s: MiniStreak, logs: List<StreakLog>, now: Instant, onB
     Scaffold(
         topBar = {
             TopAppBar(
-                navigationIcon = { IconButton(onClick = onBack) { Icon(Icons.AutoMirrored.Filled.ArrowBack, "Back") } },
+                navigationIcon = { IconButton(onClick = onBack) { Icon(PorchIcons.Back, "Back") } },
                 title = { Text(s.name, maxLines = 1, overflow = TextOverflow.Ellipsis) },
                 actions = {
-                    IconButton(onClick = onHelp) { Icon(Icons.Outlined.FavoriteBorder, "I need help now") }
-                    IconButton(onClick = onEdit) { Icon(Icons.Outlined.Edit, "Edit") }
+                    IconButton(onClick = onHelp) { Icon(PorchIcons.Heart, "I need help now") }
+                    IconButton(onClick = onEdit) { Icon(PorchIcons.Edit, "Edit") }
                     Box {
-                        IconButton(onClick = { menu = true }) { Icon(Icons.Filled.MoreVert, "More") }
+                        IconButton(onClick = { menu = true }) { Icon(PorchIcons.More, "More") }
                         DropdownMenu(menu, { menu = false }) {
                             DropdownMenuItem(text = { Text(if (s.archived) "Bring back" else "Archive") }, onClick = {
                                 menu = false; MiniApps.streaks.put(s.copy(archived = !s.archived))
@@ -482,7 +473,7 @@ private fun JournalRow(l: StreakLog, onRemove: () -> Unit) {
             at?.let { Text(it.format(DateTimeFormatter.ofPattern("EEE d MMM, h:mm a")), style = MaterialTheme.typography.labelSmall, color = MaterialTheme.colorScheme.onSurfaceVariant) }
             if (l.note.isNotBlank()) Text(l.note, style = MaterialTheme.typography.bodyMedium)
         }
-        IconButton(onClick = onRemove) { Icon(Icons.Outlined.Delete, "Remove", tint = MaterialTheme.colorScheme.onSurfaceVariant) }
+        IconButton(onClick = onRemove) { Icon(PorchIcons.Trash, "Remove", tint = MaterialTheme.colorScheme.onSurfaceVariant) }
     }
 }
 
@@ -492,9 +483,9 @@ private fun StreakCalendar(s: MiniStreak, logs: List<StreakLog>, ym: YearMonth, 
     val today = LocalDate.now(zone())
     Column(Modifier.fillMaxWidth().clip(RoundedCornerShape(20.dp)).background(MaterialTheme.colorScheme.surfaceContainerLow).padding(Space.md)) {
         Row(verticalAlignment = Alignment.CenterVertically) {
-            IconButton(onClick = { onMonth(ym.minusMonths(1)) }) { Icon(Icons.Filled.ChevronLeft, "Previous month") }
+            IconButton(onClick = { onMonth(ym.minusMonths(1)) }) { Icon(PorchIcons.Left, "Previous month") }
             Text(ym.format(DateTimeFormatter.ofPattern("MMMM yyyy")), Modifier.weight(1f), textAlign = TextAlign.Center, fontWeight = FontWeight.Bold)
-            IconButton(onClick = { onMonth(ym.plusMonths(1)) }, enabled = ym < YearMonth.from(today)) { Icon(Icons.Filled.ChevronRight, "Next month") }
+            IconButton(onClick = { onMonth(ym.plusMonths(1)) }, enabled = ym < YearMonth.from(today)) { Icon(PorchIcons.Right, "Next month") }
         }
         Row(Modifier.fillMaxWidth()) {
             listOf("S", "M", "T", "W", "T", "F", "S").forEach {

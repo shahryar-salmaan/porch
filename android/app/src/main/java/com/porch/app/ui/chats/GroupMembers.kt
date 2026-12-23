@@ -1,5 +1,6 @@
 package com.porch.app.ui.chats
 
+import com.porch.app.ui.components.PorchIcons
 import androidx.activity.compose.BackHandler
 import androidx.compose.foundation.clickable
 import androidx.compose.foundation.layout.Box
@@ -15,9 +16,6 @@ import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.width
 import androidx.compose.foundation.lazy.LazyColumn
 import androidx.compose.foundation.lazy.items
-import androidx.compose.material.icons.Icons
-import androidx.compose.material.icons.automirrored.filled.ArrowBack
-import androidx.compose.material.icons.outlined.MoreVert
 import androidx.compose.material3.DropdownMenu
 import androidx.compose.material3.DropdownMenuItem
 import androidx.compose.material3.Icon
@@ -81,7 +79,7 @@ fun GroupMembersScreen(
     Surface(Modifier.fillMaxSize(), color = MaterialTheme.colorScheme.background) {
         Column(Modifier.fillMaxSize()) {
             Row(Modifier.fillMaxWidth().padding(4.dp), verticalAlignment = Alignment.CenterVertically) {
-                IconButton(onClick = onClose) { Icon(Icons.AutoMirrored.Filled.ArrowBack, "Back") }
+                IconButton(onClick = onClose) { Icon(PorchIcons.Back, "Back") }
                 Column(Modifier.weight(1f).padding(start = 4.dp)) {
                     Text("Members", style = MaterialTheme.typography.titleLarge, fontWeight = FontWeight.Bold)
                     Text(if (members.size == 1) "1 person" else "${members.size} people", style = MaterialTheme.typography.bodySmall,
@@ -144,7 +142,7 @@ private fun MemberRow(
         if (amAdmin && !mine) Box {
             var open by remember { mutableStateOf(false) }
             IconButton(onClick = { open = true }) {
-                Icon(Icons.Outlined.MoreVert, "Options for ${p?.displayName ?: "this person"}", tint = MaterialTheme.colorScheme.onSurfaceVariant)
+                Icon(PorchIcons.More, "Options for ${p?.displayName ?: "this person"}", tint = MaterialTheme.colorScheme.onSurfaceVariant)
             }
             DropdownMenu(open, { open = false }) {
                 DropdownMenuItem({ Text(if (m.role == "admin") "Remove as admin" else "Make admin") }, { open = false; onAdmin() }, enabled = !busy)

@@ -17,4 +17,18 @@ class LinkPreviewsTest {
         assertEquals("https://news.example.org/story", LinkPreviews.firstLink("look at https://news.example.org/story. so good"))
         assertNull(LinkPreviews.firstLink("no links here"))
     }
+
+    @Test fun linksInChats() {
+        assertEquals("facebook.com/some.page", LinkPreviews.shortLink("https://www.facebook.com/some.page/?fbclid=abc&mibextid=z"))
+        assertEquals("youtube.com/watch?v=1", LinkPreviews.shortLink("https://www.youtube.com/watch?v=1&si=xyz"))
+        assertEquals(42, LinkPreviews.shortLink("https://example.com/" + "a".repeat(200)).length)
+        assertEquals("example.com", LinkPreviews.siteOf("https://m.example.com/x"))
+        assertEquals(true, LinkPreviews.isOnlyLink(" https://example.com/x "))
+        assertEquals(false, LinkPreviews.isOnlyLink("see https://example.com/x"))
+        fun title(t: String) = LinkPreviews.usefulTitle(com.porch.app.data.LinkPreview(title = t))
+        assertNull(title("Log in to Facebook"))
+        assertNull(title("Just a moment..."))
+        assertEquals("How to sign up voters", title("How to sign up voters"))
+        assertNull(title("Login • Instagram"))
+    }
 }

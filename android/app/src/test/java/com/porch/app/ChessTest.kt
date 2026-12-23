@@ -57,4 +57,22 @@ class ChessTest {
         assertEquals("a1a8", Chess.bestMove(mateInOne, 2)!!.uci())
         assertTrue(Chess.legal(Chess.parse(Chess.START)).isNotEmpty())
     }
+
+    private fun at(moves: String) = moves.split(' ').filter { it.isNotBlank() }.fold(Chess.parse(Chess.START)) { p, m -> Chess.playUci(p, m)!! }
+
+    @Test fun movesSlideAndCastlingBringsTheRook() {
+        val a = at("e2e4 e7e5 g1f3 b8c6 f1c4 f8c5"); val b = Chess.playUci(a, "e1g1")!!
+        assertEquals(mapOf(62 to 60, 61 to 63), com.porch.app.ui.apps.chessSlides(a, b, 60 to 62))
+        assertEquals(emptyMap<Int, Int>(), com.porch.app.ui.apps.chessSlides(null, b, 60 to 62))
+        // taking moves back shows an older position: nothing slides
+        assertEquals(emptyMap<Int, Int>(), com.porch.app.ui.apps.chessSlides(at("e2e4 e7e5 g1f3"), at("e2e4"), 52 to 36))
+    }
+
+    @Test fun takenPiecesAndLead() {
+        val p = at("e2e4 d7d5 e4d5 d8d5 b1c3 a7a6 c3d5")
+        assertEquals(listOf('q', 'p'), com.porch.app.ui.apps.chessTaken(p, true))
+        assertEquals(listOf('P'), com.porch.app.ui.apps.chessTaken(p, false))
+        assertEquals(9, com.porch.app.ui.apps.chessLead(p, true))
+        assertEquals("You're in check", com.porch.app.ui.apps.chessStatus(at("e2e4 f7f6 d1h5"), "Rafi", false))
+    }
 }
