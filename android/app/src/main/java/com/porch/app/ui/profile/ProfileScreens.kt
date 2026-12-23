@@ -1116,7 +1116,8 @@ fun GroupScreen(slug: String, onBack: () -> Unit, onOpenProfile: (String) -> Uni
 /** The group's rules, numbered, folded after three. */
 @Composable
 private fun GroupRulesCard(rules: String, modifier: Modifier = Modifier) {
-    val lines = rules.lines().map { it.trim() }.filter { it.isNotEmpty() }
+    // the list numbers them, so a number someone typed ("1. Be kind") goes
+    val lines = rules.lines().map { it.trim().replace(Regex("""^\d{1,2}[.)]\s+"""), "") }.filter { it.isNotEmpty() }
     var open by remember(rules) { mutableStateOf(false) }
     androidx.compose.material3.Surface(modifier.fillMaxWidth(), shape = RoundedCornerShape(16.dp), color = MaterialTheme.colorScheme.surfaceContainer) {
         Column(Modifier.padding(Space.md)) {

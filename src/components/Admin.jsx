@@ -1,3 +1,4 @@
+import { AnnouncementBar } from './AnnouncementBar.jsx';
 import { useCallback, useEffect, useMemo, useRef, useState } from 'react';
 import { supabase } from '../supabase.js';
 import { useApp } from '../lib/live.js';
@@ -936,18 +937,6 @@ function Banner() {
         {current && <p className="muted small">{t('adm_announceNow', { when: t.ago(current.updated_at) })}</p>}
       </section>
     </>
-  );
-}
-
-// The banner itself, also used at the top of the app (see App.jsx).
-export function AnnouncementBar({ a, onClose }) {
-  const icon = a.tone === 'warning' ? 'info' : a.tone === 'celebrate' ? 'sparkles' : 'bell';
-  return (
-    <div className={`announce announce-${a.tone}`} role="status">
-      <Icon name={icon} size={18} />
-      <span className="grow">{a.body}{a.link && <> <a href={a.link} target="_blank" rel="noreferrer noopener">{new URL(a.link, 'https://x').hostname}</a></>}</span>
-      {onClose && <button className="icon-btn" onClick={onClose} aria-label="Close"><Icon name="close" size={16} /></button>}
-    </div>
   );
 }
 

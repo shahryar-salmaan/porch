@@ -184,7 +184,7 @@ export function GroupView({ slug }) {
       </div>
       <div className="card group-head">
         <h2>{group.name}</h2>
-        <p className="small muted">
+        <p className="small muted group-meta">
           {group.privacy === 'private' ? <><Icon name="lock" size={14} /> {t('privateGroup')}</> : <><Icon name="globe" size={14} /> {t('publicGroup')}</>} · {t('membersCount', { n: count })}
         </p>
         {group.description && <p className="bio">{group.description}</p>}
@@ -373,7 +373,8 @@ function GroupSettings({ group, onSaved }) {
 function GroupRules({ rules }) {
   const t = useT();
   const [open, setOpen] = useState(false);
-  const lines = rules.split('\n').map((l) => l.trim()).filter(Boolean);
+  // the list numbers them, so a number someone typed ("1. Be kind") goes
+  const lines = rules.split('\n').map((l) => l.trim().replace(/^\d{1,2}[.)]\s+/, '')).filter(Boolean);
   return (
     <div className="group-rules">
       <strong>{t('groupRules')}</strong>

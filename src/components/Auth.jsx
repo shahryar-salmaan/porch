@@ -5,7 +5,7 @@ import { friendlyError } from '../lib/util.js';
 import { useT } from '../lib/i18n.jsx';
 import { UsernameHint, USERNAME_PATTERN, cleanUsername } from './UsernameHint.jsx';
 import PasswordInput from './PasswordInput.jsx';
-import { TERMS_VERSION } from './Legal.jsx';
+import { TERMS_VERSION } from '../config.js';
 
 export default function Auth() {
   const t = useT();

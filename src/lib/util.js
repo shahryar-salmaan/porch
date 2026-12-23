@@ -132,3 +132,13 @@ export function pastedImage(e) {
   const item = items.find((i) => i.kind === 'file' && i.type.startsWith('image/'));
   return item ? item.getAsFile() : null;
 }
+
+// The chat list and the unread number need the same answer after each change: ask once.
+let sharedChats = null;
+export function loadMyChats(key) {
+  if (sharedChats?.key === key && Date.now() - sharedChats.at < 3000) return sharedChats.answer;
+  const answer = Promise.resolve(supabase.rpc('my_chats'));
+  sharedChats = { key, at: Date.now(), answer };
+  answer.then(({ error }) => { if (error && sharedChats?.answer === answer) sharedChats = null; });
+  return answer;
+}

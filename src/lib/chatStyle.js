@@ -13,7 +13,7 @@ export const THEMES = [
   { key: 'candy', a: '#FF9A8B', b: '#FF5FA2' },
   { key: 'midnight', a: '#4B5D8A', b: '#1E2A4A' },
   { key: 'mono', a: '#6B6B6B', b: '#2A2A2A' },
-  { key: 'gold', a: '#F7C948', b: '#E07B00' },
+  { key: 'gold', a: '#D9920A', b: '#B45F00' },
   { key: 'love', a: '#FF5C7A', b: '#C9184A' },
 ];
 

@@ -4,9 +4,8 @@ import { useT } from '../lib/i18n.jsx';
 function RecoveryText({ name }) { const t = useT(); return <li>{t(name)}</li>; }
 
 // Terms of Service and Privacy Policy. Plain words on purpose.
-// When you change either one in a way that matters, bump TERMS_VERSION and
+// When you change either one in a way that matters, bump TERMS_VERSION (src/config.js) and
 // the date: new accounts record which version they agreed to.
-export const TERMS_VERSION = '2026-12-22';
 const UPDATED = '22 December 2026';
 
 function Page({ title, signedIn, children }) {
