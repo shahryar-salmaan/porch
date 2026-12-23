@@ -7,8 +7,8 @@ Copyright 2016-2023 The Inter Project Authors (https://github.com/rsms/inter).
 Licensed under the SIL Open Font License 1.1. The Android app carries a smaller copy
 (only the letters it needs) of the Regular to Black weights.
 
-## Anek Bangla (font) — website and Android app
-Copyright 2021 The Anek Project Authors (https://github.com/EkType/Anek).
+## Hind Siliguri (font) — website and Android app
+Copyright (c) 2015 Indian Type Foundry (info@indiantypefoundry.com).
 Licensed under the SIL Open Font License 1.1, the same licence as Inter (its text is below).
 Porch carries a smaller copy with only the Bangla letters.
 
