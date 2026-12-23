@@ -1,3 +1,5 @@
+import { useLook } from '../lib/looks.js';
+import ShopEffect from './ShopEffect.jsx';
 import { followersAmong } from '../lib/feedExtras.js';
 import HighlightsRow from './Highlights.jsx';
 import { PhotoCrop } from './PhotoCrop.jsx';
@@ -10,7 +12,7 @@ import { useApp } from '../lib/live.js';
 import { useT } from '../lib/i18n.jsx';
 import { fetchBadges, loadBadgeCatalog, uploadPhoto, friendlyError } from '../lib/util.js';
 import { relationTo, removeFriendship } from '../lib/friends.js';
-import { Avatar, BadgeList, NameBadges, StatusLine, avatarColor } from './Bits.jsx';
+import { Avatar, BadgeList, NameBadges, PersonName, StatusLine, avatarColor } from './Bits.jsx';
 import { PostList } from './Feed.jsx';
 import { About, AboutFields, profileCompletion, useAboutForm } from './ProfileAbout.jsx';
 import { UsernameHint, USERNAME_PATTERN, cleanUsername } from './UsernameHint.jsx';
@@ -116,6 +118,7 @@ export default function Profile({ username }) {
   const [followsMe, setFollowsMe] = useState(seen?.followsMe || false);
   const [messageAccess, setMessageAccess] = useState(null);
   const [canSee, setCanSee] = useState(seen ? seen.canSee : true); // false: a private profile you aren't allowed into
+  const look = useLook(profile?.id);
   const [people, setPeople] = useState(null); // 'friends' | 'followers' | 'following' sheet, or null
   const closePeople = useCallback(() => setPeople(null), []);
 
@@ -218,19 +221,20 @@ export default function Profile({ username }) {
   }
 
   return (
-    <>
+    <div className={`profile-top ${look.profile ? 'themed-profile' : ''}`} style={look.profile && { '--pa': look.profile.colors[0], '--pb': look.profile.colors[1] }}>
       {/* A cover photo, or a soft wash of the person's colour, like the app */}
       <div
         className={`profile-cover ${profile.cover_url && canSee ? '' : 'empty'}`}
-        style={profile.cover_url && canSee ? undefined : { '--tint': avatarColor(profile.display_name) }}
+        style={profile.cover_url && canSee ? undefined : { '--tint': look.profile?.colors[0] || avatarColor(profile.display_name) }}
       >
         {profile.cover_url && canSee && <img src={profile.cover_url} alt="" />}
+        {look.effect && <ShopEffect item={look.effect} />}
       </div>
       <div className="card profile-head with-cover">
         <Avatar profile={profile} size={88} />
         <div className="grow">
           <h2 className="profile-name">
-            {profile.display_name} <NameBadges profile={profile} />
+            <PersonName profile={profile} big /> <NameBadges profile={profile} />
             {profile.is_private && <span className="private-lock" title={t('privateProfile')}><Icon name="lock" size={16} /></span>}
           </h2>
           <p className="muted profile-handle">
@@ -325,7 +329,7 @@ export default function Profile({ username }) {
       {isMe && !editing && <Composer />}
       {canSee && <h3 className="section-title">{isMe ? t('yourPosts') : t('posts')}</h3>}
       {blocked ? <p className="muted center">{t('youBlocked')}</p> : canSee && <PostList authorId={profile.id} />}
-    </>
+    </div>
   );
 }
 

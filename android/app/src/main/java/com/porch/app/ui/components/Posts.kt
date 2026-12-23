@@ -289,7 +289,7 @@ fun MentionTextField(
                             }.padding(horizontal = Space.md, vertical = Space.sm),
                             verticalAlignment = Alignment.CenterVertically,
                         ) {
-                            Avatar(s.avatarUrl, s.displayName, 32.dp)
+                            Avatar(s.avatarUrl, s.displayName, 32.dp, id = s.id)
                             Spacer(Modifier.width(Space.sm))
                             Column(Modifier.weight(1f)) {
                                 NameLine(s.displayName, s.verified, style = MaterialTheme.typography.bodyMedium)
@@ -539,14 +539,14 @@ fun PostCard(
                 }
             }
             Row(verticalAlignment = Alignment.CenterVertically) {
-                Avatar(post.authorAvatar, post.authorName, 42.dp, Modifier.clip(CircleShape).clickable { onOpenProfile(post.authorUsername) })
+                Avatar(post.authorAvatar, post.authorName, 42.dp, Modifier.clip(CircleShape).clickable { onOpenProfile(post.authorUsername) }, id = post.authorId)
                 Spacer(Modifier.width(Space.md))
                 Column(Modifier.weight(1f)) {
                     // Name, then "› Group" for group posts, then a blue "· Follow" on For You.
                     Row(verticalAlignment = Alignment.CenterVertically) {
                         Box(Modifier.weight(1f, fill = false).clickable { onOpenProfile(post.authorUsername) }) {
                             Row(verticalAlignment = Alignment.CenterVertically) {
-                                NameLine(post.authorName, post.authorVerified, post.authorIsBot)
+                                NameLine(post.authorName, post.authorVerified, post.authorIsBot, id = post.authorId)
                                 BadgeIcons(post.authorId)
                             }
                         }

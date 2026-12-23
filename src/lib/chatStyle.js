@@ -22,9 +22,9 @@ export function themeOf(key) {
 }
 
 /** CSS variables for a chat's theme (nothing for Classic). */
-export function themeVars(key) {
-  const th = themeOf(key);
-  if (!th.key) return undefined;
+export function themeVars(key, shop) {
+  const th = shop || themeOf(key);
+  if (!th.a) return undefined;
   return { '--mine-a': th.a, '--mine-b': th.b, '--chat-accent': th.b };
 }
 

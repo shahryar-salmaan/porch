@@ -2018,3 +2018,97 @@ input.ma-check { width: 20px; height: 20px; flex: none; margin: 0; }
 .auth-app img { width: 40px; height: 40px; border-radius: 11px; } .auth-app .grow { display: flex; flex-direction: column; } .auth-app .small { opacity: .85; }
 .auth-app.auth-app.on { margin: 0 0 18px; padding: 16px; background: linear-gradient(150deg, #cf4f12, #a8320f); color: #fff; } .auth-app.on strong { font-size: 17px; }
 .get-pill { background: #cf4f12; color: #fff; font-weight: 700; font-size: 13px; padding: 6px 11px; border-radius: 999px; white-space: nowrap; }
+
+/* the coin shop: frames, name colours, chat themes */
+.avatar.framed { background: none; }
+.avatar.framed img { inset: 10%; width: 80%; height: 80%; }
+.avatar .in-frame { display: grid; place-items: center; width: 80%; height: 80%; border-radius: 50%; }
+.avatar .frame-art { position: absolute; inset: 0; width: 100%; height: 100%; overflow: visible; }
+.shop-name { background: var(--name-l); background-size: 100% 100%; -webkit-background-clip: text; background-clip: text; -webkit-text-fill-color: transparent; -webkit-box-decoration-break: clone; box-decoration-break: clone; }
+@media (prefers-color-scheme: dark) { :root:not([data-theme='light']) .shop-name { background-image: var(--name-d); } }
+:root[data-theme='dark'] .shop-name { background-image: var(--name-d); }
+.shop-name .own-color { -webkit-text-fill-color: var(--ink); }
+.shop-name.shine { background-size: 200% 100%; animation: shop-shine 4s linear infinite; }
+@keyframes shop-shine { to { background-position: -200% 0; } }
+/* name fonts: only names use them, and the file is fetched only when one shows. size-adjust keeps every line as tall as before */
+@font-face { font-family: 'NF pacifico'; src: url('/fonts/names/pacifico.woff2') format('woff2'); font-display: swap; ascent-override: 97%; descent-override: 32%; line-gap-override: 0%; }
+@font-face { font-family: 'NF caveat'; src: url('/fonts/names/caveat.woff2') format('woff2'); font-display: swap; size-adjust: 125%; ascent-override: 80%; descent-override: 24%; line-gap-override: 0%; }
+@font-face { font-family: 'NF playfair'; src: url('/fonts/names/playfair.woff2') format('woff2'); font-display: swap; ascent-override: 97%; descent-override: 24%; line-gap-override: 0%; }
+@font-face { font-family: 'NF orbitron'; src: url('/fonts/names/orbitron.woff2') format('woff2'); font-display: swap; size-adjust: 92%; }
+@font-face { font-family: 'NF fredoka'; src: url('/fonts/names/fredoka.woff2') format('woff2'); font-display: swap; size-adjust: 106%; }
+@font-face { font-family: 'NF pirata'; src: url('/fonts/names/pirata.woff2') format('woff2'); font-display: swap; size-adjust: 115%; ascent-override: 88%; descent-override: 24%; }
+.name-font { font-weight: 400; letter-spacing: 0; }
+.nf-pacifico { font-family: 'NF pacifico', -apple-system, BlinkMacSystemFont, 'Inter', 'Segoe UI', sans-serif; }
+.nf-caveat { font-family: 'NF caveat', -apple-system, BlinkMacSystemFont, 'Inter', 'Segoe UI', sans-serif; }
+.nf-playfair { font-family: 'NF playfair', -apple-system, BlinkMacSystemFont, 'Inter', 'Segoe UI', sans-serif; }
+.nf-orbitron { font-family: 'NF orbitron', -apple-system, BlinkMacSystemFont, 'Inter', 'Segoe UI', sans-serif; }
+.nf-fredoka { font-family: 'NF fredoka', -apple-system, BlinkMacSystemFont, 'Inter', 'Segoe UI', sans-serif; }
+.nf-pirata { font-family: 'NF pirata', -apple-system, BlinkMacSystemFont, 'Inter', 'Segoe UI', sans-serif; }
+/* moving frames */
+.frame-art.spin { animation: shop-spin 9s linear infinite; }
+.frame-art .glow { animation: shop-glow 2.2s ease-in-out infinite alternate; }
+.frame-art .twinkle { animation: shop-twinkle 2.4s ease-in-out infinite; transform-box: fill-box; transform-origin: center; }
+@keyframes shop-spin { to { transform: rotate(360deg); } }
+@keyframes shop-glow { from { opacity: 0.15; } to { opacity: 0.85; } }
+@keyframes shop-twinkle { 0%, 100% { opacity: 1; transform: scale(1); } 50% { opacity: 0.25; transform: scale(0.5); } }
+/* cover effects */
+.profile-cover { position: relative; }
+.cover-effect { position: absolute; inset: 0; overflow: hidden; pointer-events: none; }
+.cover-effect i { position: absolute; display: block; }
+.fx-rain i { top: -30px !important; width: 1.5px; height: calc(26px * var(--s)); border-radius: 2px; background: var(--c); opacity: 0.55; transform: rotate(8deg); animation: fx-fall calc(1.5s / var(--s)) linear infinite; }
+.fx-petals i { top: -20px !important; width: calc(13px * var(--s)); height: calc(9px * var(--s)); border-radius: 80% 10% 80% 30%; background: var(--c); animation: fx-drift calc(6s / var(--s)) linear infinite; }
+.fx-bugs i { width: calc(7px * var(--s)); height: calc(7px * var(--s)); border-radius: 50%; background: var(--c); box-shadow: 0 0 10px 2px var(--c); animation: fx-bug calc(4.5s / var(--s)) ease-in-out infinite alternate; }
+.fx-stars i { color: var(--c); line-height: 0; animation: fx-star calc(3s / var(--s)) ease-in-out infinite; }
+.fx-stars svg { transform: scale(var(--s)); }
+@keyframes fx-fall { to { transform: translate(-24px, 230px) rotate(8deg); } }
+@keyframes fx-drift { 50% { transform: translate(26px, 95px) rotate(160deg); } to { transform: translate(-8px, 200px) rotate(320deg); } }
+@keyframes fx-bug { 0% { opacity: 0.1; transform: translate(0, 0); } 50% { opacity: 1; } 100% { opacity: 0.2; transform: translate(26px, -18px); } }
+@keyframes fx-star { 0%, 100% { opacity: 0.95; } 50% { opacity: 0.1; } }
+@media (prefers-reduced-motion: reduce) { .shop-name.shine, .frame-art.spin, .frame-art .glow, .frame-art .twinkle, .cover-effect i { animation: none; } .fx-rain i, .fx-petals i { top: 40% !important; } }
+/* profile themes: a wash of two colours behind the top of the profile */
+.themed-profile { position: relative; isolation: isolate; }
+.themed-profile::before { content: ''; position: absolute; z-index: -1; inset: -8px -16px auto; height: min(560px, 100%); background: linear-gradient(180deg, color-mix(in srgb, var(--pa) 46%, var(--bg)), color-mix(in srgb, var(--pb) 26%, var(--bg)) 62%, var(--bg)); }
+/* the shop's page */
+.shop-head h2 { margin: 0; }
+.shop-balance { display: inline-flex; align-items: center; gap: 6px; padding: 8px 14px; border-radius: 99px; background: var(--card); font-weight: 700; font-variant-numeric: tabular-nums; }
+.shop-balance svg { color: #e0a100; }
+.shop-mark { background: #e0457b; }
+.shop-link { margin-bottom: 12px; }
+.shop-preview { overflow: hidden; margin: 14px 0; border-radius: 22px; border: 1px solid var(--line); background: var(--card); }
+.shop-preview .profile-cover { margin: 0; height: 110px; }
+.shop-preview.themed-profile::before { inset: 0; height: 100%; }
+.shop-preview.themed-profile { background: none; }
+.shop-preview-me { display: flex; align-items: flex-end; gap: 12px; padding: 0 16px 14px; margin-top: -34px; position: relative; }
+.shop-preview-me > .avatar { box-shadow: 0 0 0 4px var(--card); background-color: var(--card); }
+.shop-preview-me > div { min-width: 0; }
+.shop-preview-name { font-size: 21px; font-weight: 800; line-height: 1.3; overflow-wrap: anywhere; }
+.shop-kinds { display: flex; gap: 8px; overflow-x: auto; scrollbar-width: none; margin: 4px -16px 10px; padding: 0 16px; }
+.shop-kinds::-webkit-scrollbar { display: none; }
+.shop-kinds button { flex: none; padding: 9px 15px; border: 1px solid var(--line); border-radius: 99px; background: none; color: var(--ink); font: inherit; font-weight: 600; font-size: 14.5px; cursor: pointer; }
+.shop-kinds button.on { background: var(--ink); border-color: var(--ink); color: var(--bg); }
+.shop-kind-text { margin: 0 0 12px; }
+.shop-pic-tile { position: relative; display: block; width: 88%; border-radius: 14px; overflow: hidden; }
+.shop-pic-tile.dark { background: linear-gradient(180deg, #3b4a6b, #20263a); }
+.shop-welcome { gap: 12px; }
+.shop-grid { display: grid; grid-template-columns: repeat(auto-fill, minmax(92px, 1fr)); gap: 10px; }
+.shop-item { display: grid; justify-items: center; align-content: start; gap: 6px; min-width: 0; padding: 14px 8px 12px; border: 0; border-radius: 18px; background: var(--card); color: var(--ink); font: inherit; cursor: pointer; }
+.shop-item.hidden-item { opacity: 0.5; }
+.shop-item-name { font-weight: 700; font-size: 13.5px; }
+.shop-price { display: inline-flex; align-items: center; gap: 4px; font-size: 12.5px; color: var(--muted); font-variant-numeric: tabular-nums; }
+.shop-price svg { color: #e0a100; }
+.shop-price.on, .shop-price.on svg { color: var(--ink); }
+.shop-pic-name { display: grid; place-items: center; max-width: 100%; font-weight: 800; text-align: center; overflow: hidden; overflow-wrap: anywhere; line-height: 1.15; }
+.shop-pic-theme { display: grid; align-content: center; gap: 0.4em; width: 7em; }
+.shop-pic-theme > * { font-style: normal; font-weight: 600; padding: 0.4em 0.9em; border-radius: 1.2em; }
+.shop-pic-theme i { justify-self: start; background: var(--soft); }
+.shop-pic-theme b { justify-self: end; color: #fff; }
+.shop-big { display: grid; place-items: center; padding: 20px 0 12px; }
+.shop-sheet > .btn { width: 100%; justify-content: center; margin-top: 8px; }
+.shop-about { text-align: center; margin: 8px 0; }
+.shop-owner { margin-top: 16px; padding-top: 12px; border-top: 1px solid var(--line); }
+.shop-owner .input { min-width: 0; }
+.swatch-price { font-size: 12px; font-weight: 700; }
+/* For You: where the new posts end (update 110) */
+.caught-up { display: grid; justify-items: center; gap: 4px; padding: 26px 20px; text-align: center; border-bottom: 1px solid var(--line); }
+.caught-up svg { box-sizing: content-box; padding: 9px; margin-bottom: 4px; border-radius: 50%; color: #fff; background: #2f9e5b; }
+.back-again { display: flex; align-items: center; gap: 6px; margin: 0; padding: 10px 0 0 4px; }

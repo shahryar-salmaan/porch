@@ -93,7 +93,8 @@ export function Terms({ signedIn }) {
 
       <p>
         <strong>Porch coins.</strong> Coins are points for use inside {app}. They are not money: they can't be bought, sold, exchanged
-        or cashed out, and have no value outside {app}. We can correct mistakes, take back misused coins, or change or end coins.
+        or cashed out, and have no value outside {app}. You can send them, give them to posts, or use them in the coin shop for
+        looks such as picture frames; what you spend there can't be turned back into coins. We can correct mistakes, take back misused coins, or change or end coins.
       </p>
 
       <h2>6. The app and updates</h2>
@@ -144,7 +145,7 @@ export function Privacy({ signedIn }) {
         <li><strong>Ignored chats:</strong> we remember which chats each profile ignores so we can put them in a separate inbox and silence their alerts.</li>
         <li><strong>Saved posts:</strong> we store which posts each profile saves so it can open them again. Your list is private and only includes posts that profile can still see.</li>
         <li><strong>When and how long you use {app}:</strong> when your app was last open, and how many minutes a day it is open (kept for 90 days). Other people see when you were active only if your settings let them, and never how long. Staff see totals. The owner of {app} can also see who is active and who uses {app} the most, to run it and spot misuse. Choosing Invisible, or letting no one see your status, hides it from other people, not from the owner.</li>
-        <li><strong>Feed use:</strong> which posts appeared on your screen and for how long, and how many minutes a day you spend in the feed. We use this only to choose what "For you" shows (for example, to move posts you've already seen down) and as totals for running {app}. No one else can see your list.</li>
+        <li><strong>Feed use:</strong> which posts appeared on your screen and for how long, and how many minutes a day you spend in the feed. We use this only to choose what "For you" shows (for example, to move posts you've already seen down or leave them out) and as totals for running {app}. No one else can see your list.</li>
         <li><strong>Technical:</strong> a notification token for your phone, the app version, and basic logs needed to keep the service secure.</li>
         <li><strong>Mini apps (Notes, Tasks, Calendar, Wallet, Streaks):</strong> what you write in them, kept in our database so it is there on the website and on a new phone, and also on your phone by the Android app so it works offline. The website keeps no copy in your browser. For Streaks, that is what you are quitting, when you started, relapses and check-ins with any notes, mood and urge levels you add. Other people can't see it, and moderators and admins cannot read it. In a serious investigation the owner of {app} can look at Notes, Tasks, Calendar and Wallet in the read-only view described below, but only at things added after we announced this in the app in December 2026. Streaks is never shown to anyone but you, and its reminders never say what you are quitting. Prayer-time settings stay on your phone or in your browser.</li>
         <li><strong>Games with friends:</strong> the board, moves and result of each game, seen only by the two players. Games against the phone stay on your phone.</li>
@@ -155,7 +156,7 @@ export function Privacy({ signedIn }) {
         <li><strong>Muted words:</strong> words you choose to mute, so posts and comments with them are folded away for you. Only you can see the list.</li>
         <li><strong>Close friends list:</strong> the people you put on your Close friends list for stories. Only you can see the list; people on it can tell only because they see stories you share with Close friends.</li>
         <li><strong>Story views and reactions:</strong> who has seen your story and what they reacted with. The person whose story it is sees both; other viewers don't. You can take a reaction back.</li>
-        <li><strong>Porch coins:</strong> how many you have, who you sent them to or got them from, and the note. Only you and the other person see it. When you give coins to a post, its writer sees that it was you, and everyone who can see the post sees the total; {app} can check it to fix mistakes or misuse.</li>
+        <li><strong>Porch coins:</strong> how many you have, who you sent them to or got them from, and the note. Only you and the other person see it. When you give coins to a post, its writer sees that it was you, and everyone who can see the post sees the total; what you wear from the coin shop (frames, name styles, profile themes and effects) shows to everyone who can see your profile, and a friend you give something to sees that it was from you; {app} can check it to fix mistakes or misuse.</li>
         <li><strong>Poll votes:</strong> which choice you picked in a poll. Other people, including the person who made the poll, see only the totals, never who voted for what. Polls in group chats are different: everyone in the group sees who picked what.</li>
         <li><strong>Sign-up network:</strong> when an account is created we keep the internet address it came from (for IPv6, only the first part that identifies the connection) for 24 hours, to limit how many accounts one network can create and stop spam sign-ups. It is then deleted.</li>
       </ul>

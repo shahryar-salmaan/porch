@@ -33,6 +33,8 @@ import { LinkCard } from './LinkCard.jsx';
 import { isOnlyLink, shortLink } from '../lib/linkPreview.js';
 import { CHAT_JUMP_MAX, CHAT_SEARCH_LIMIT, chatSearchPattern, searchSnippet } from '../lib/chatSearch.js';
 import { QUICK_DEFAULT, THEMES, bigEmoji, messageActionTop, themeVars } from '../lib/chatStyle.js';
+import { useShopTheme } from '../lib/looks.js';
+import { ShopItemSheet } from './CoinShop.jsx';
 import { sameSiteHash, tokenize } from '../lib/richText.js';
 import { Emoji, emojify } from '../lib/emoji.jsx';
 
@@ -342,6 +344,7 @@ export function ChatView({ chatId }) {
   const memKey = `${me.id}:${chatId}`;
   const [mem] = useState(() => chatMemory.get(memKey)); // this chat as you left it, if lately
   const [chat, setChat] = useState(mem ? mem.chat : undefined);
+  const shopTheme = useShopTheme(chat?.theme, !THEMES.some((x) => x.key === (chat?.theme || null)));
   const [members, setMembers] = useState(mem?.members || []);
   const [messages, setMessages] = useState(mem?.messages || []);
   const [hasMore, setHasMore] = useState(mem?.hasMore || false);
@@ -872,7 +875,7 @@ export function ChatView({ chatId }) {
   ];
 
   return (
-    <div className={`chat ${chat.theme ? 'themed' : ''}`} style={themeVars(chat.theme)}>
+    <div className={`chat ${chat.theme ? 'themed' : ''}`} style={themeVars(chat.theme, shopTheme)}>
       <div className="chat-head">
         <a className="icon-btn" href="#/chats" aria-label={t('back')}><Icon name="back" size={24} /></a>
         {chat.kind === 'direct' && other ? (
@@ -1629,6 +1632,12 @@ function ChatCustomize({ chat, onStyle }) {
   const { me } = useApp();
   const t = useT();
   const [picking, setPicking] = useState(false);
+  // Themes from the coin shop: yours, and the ones you can buy (their price shows).
+  const [shop, setShop] = useState(null);
+  const [buying, setBuying] = useState(null);
+  const loadShop = useCallback(() => supabase.rpc('my_shop').then(({ data }) => { if (data?.items) setShop(data); }, () => {}), []);
+  useEffect(() => { loadShop(); }, [loadShop]);
+  const shopThemes = (shop?.items || []).filter((i) => i.kind === 'theme' && (i.owned || i.on_sale));
   const needs019 = !('theme' in chat);
 
   async function save(fn, args, change) {
@@ -1658,6 +1667,25 @@ function ChatCustomize({ chat, onStyle }) {
           </button>
         ))}
       </div>
+      {shopThemes.length > 0 && (
+        <>
+          <p className="small muted">{t('shopThemes')}</p>
+          <div className="theme-grid">
+            {shopThemes.map((i) => {
+              const on = chat.theme === i.id;
+              return (
+                <button key={i.id} type="button" className={`theme-swatch ${on ? 'on' : ''}`} aria-pressed={on} title={i.name}
+                  aria-label={i.owned ? i.name : `${i.name}, ${t('shopCosts', { n: i.price })}`}
+                  style={{ background: `linear-gradient(135deg, ${i.colors[0]}, ${i.colors[1]})` }}
+                  onClick={() => (i.owned ? save('set_chat_theme', { p_chat: chat.id, p_theme: i.id }, { theme: i.id }) : setBuying(i))}>
+                  {on ? <Icon name="check" size={18} /> : !i.owned && <span className="swatch-price">{i.price}</span>}
+                </button>
+              );
+            })}
+          </div>
+        </>
+      )}
+      {buying && <ShopItemSheet item={shop.items.find((i) => i.id === buying.id) || buying} shop={shop} onClose={() => setBuying(null)} onShop={(d) => (d ? setShop(d) : loadShop())} />}
       <div className="row between quick-row">
         <span className="small muted">{t('quickReaction')}</span>
         <button type="button" className="btn small" disabled={needs019} onClick={() => setPicking(true)}>

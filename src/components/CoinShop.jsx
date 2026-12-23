@@ -1,0 +1,211 @@
+import { useCallback, useEffect, useRef, useState } from 'react';
+import { supabase } from '../supabase.js';
+import { useApp } from '../lib/live.js';
+import { useT } from '../lib/i18n.jsx';
+import { showError, toast } from '../lib/feedback.jsx';
+import { setLook } from '../lib/looks.js';
+import { Avatar, LoadFailed, PersonName, avatarColor } from './Bits.jsx';
+import ShopEffect from './ShopEffect.jsx';
+import { Icon } from './Icons.jsx';
+
+// The coin shop (#/shop, update 109): picture frames, name fonts and colours, profile themes and cover effects, and
+// chat themes. The database decides everything; how a thing looks comes with it, so new things need no new website.
+const KINDS = ['frame', 'font', 'name', 'profile', 'effect', 'theme'];
+
+export default function CoinShop() {
+  const t = useT();
+  const { me } = useApp();
+  const [shop, setShop] = useState(null);
+  const [error, setError] = useState(null);
+  const [open, setOpen] = useState(null);
+  const [busy, setBusy] = useState(false);
+  const [show, setShow] = useState('frame'); // a kind, or 'mine'
+  const take = useCallback((d) => { setShop(d); setLook(me.id, d.wears, d.items); }, [me.id]);
+  const load = useCallback(async () => {
+    const { data, error: e } = await supabase.rpc('my_shop');
+    if (e) setError(e); else { take(data); setError(null); }
+  }, [take]);
+  useEffect(() => { load(); }, [load]);
+
+  async function claim() {
+    setBusy(true);
+    const { error: e } = await supabase.rpc('claim_welcome_coins');
+    setBusy(false);
+    if (e) showError(e); else toast(t('shopWelcomeDone'));
+    load();
+  }
+
+  if (error && !shop) return <section className="card"><LoadFailed error={error} onRetry={load} /></section>;
+  if (!shop) return <section className="card"><p className="muted">{t('loading')}</p></section>;
+  const list = shop.items.filter((i) => (show === 'mine' ? i.owned : i.kind === show));
+  return (
+    <>
+      <div className="row shop-head">
+        <h2 className="grow">{t('shop')}</h2>
+        <a className="shop-balance" href="#/coins" aria-label={`${t('coinsYours')}: ${t.num(shop.balance)}`}><Icon name="coins" size={18} /> {t.num(shop.balance)}</a>
+      </div>
+      <Preview me={me} look={wornItems(shop)} />
+      {shop.welcome && (
+        <section className="card row shop-welcome">
+          <span className="coin-mark"><Icon name="gift" size={22} /></span>
+          <div className="grow"><strong>{t('shopWelcome')}</strong><div className="muted small">{t('shopWelcomeText')}</div></div>
+          <button type="button" className="btn primary" disabled={busy} onClick={claim}>{t('shopWelcomeGet')}</button>
+        </section>
+      )}
+      <div className="shop-kinds" role="tablist" aria-label={t('shop')}>
+        {[...KINDS, 'mine'].map((k) => <button key={k} type="button" role="tab" aria-selected={show === k} className={show === k ? 'on' : ''} onClick={() => setShow(k)}>{t(`shop_${k}`)}</button>)}
+      </div>
+      <p className="muted small shop-kind-text">{t(`shop_${show}_text`)}</p>
+      {list.length === 0 && <p className="muted">{t('shopNothing')}</p>}
+      <div className="shop-grid">
+        {list.map((i) => (
+          <button key={i.id} type="button" className={`shop-item ${i.on_sale || i.owned ? '' : 'hidden-item'}`} onClick={() => setOpen(i)}>
+            <ItemPicture item={i} me={me} size={64} />
+            <span className="shop-item-name">{i.name}</span>
+            <ItemState item={i} shop={shop} />
+          </button>
+        ))}
+      </div>
+      {open && <ShopItemSheet item={shop.items.find((i) => i.id === open.id) || open} shop={shop} onClose={() => setOpen(null)} onShop={(d) => { if (d) take(d); else load(); }} />}
+    </>
+  );
+}
+
+const worn = (item, shop) => shop.wears[item.kind] === item.id;
+const wornItems = (shop) => Object.fromEntries(Object.entries(shop.wears).map(([k, id]) => [k, shop.items.find((i) => i.id === id)]).filter(([, i]) => i));
+
+/** Your profile's top as others see it, with everything you wear (and what you are trying on). */
+function Preview({ me, look }) {
+  return (
+    <div className={`shop-preview ${look.profile ? 'themed-profile' : ''}`} style={look.profile && { '--pa': look.profile.colors[0], '--pb': look.profile.colors[1] }}>
+      <div className={`profile-cover ${me.cover_url ? '' : 'empty'}`} style={me.cover_url ? undefined : { '--tint': look.profile?.colors[0] || avatarColor(me.display_name) }}>
+        {me.cover_url && <img src={me.cover_url} alt="" />}
+        {look.effect && <ShopEffect item={look.effect} />}
+      </div>
+      <div className="shop-preview-me">
+        <Avatar profile={{ ...me, id: null }} size={76} frame={look.frame} />
+        <div><strong className="shop-preview-name"><PersonName profile={me} look={look} big /></strong><span className="muted small block">@{me.username}</span></div>
+      </div>
+    </div>
+  );
+}
+
+function ItemState({ item, shop }) {
+  const t = useT();
+  if (worn(item, shop)) return <span className="shop-price on"><Icon name="check" size={13} /> {t('shopWearing')}</span>;
+  if (item.owned) return <span className="shop-price">{t('shopYours')}</span>;
+  return <span className="shop-price">{item.on_sale ? <><Icon name="coins" size={13} /> {t.num(item.price)}</> : t('shopHidden')}</span>;
+}
+
+/** What one thing looks like, on you. */
+function ItemPicture({ item, me, size }) {
+  const t = useT();
+  if (item.kind === 'frame') return <Avatar profile={{ ...me, id: null }} size={size} frame={item} />;
+  if (item.kind === 'name' || item.kind === 'font') return <span className="shop-pic-name" style={{ height: size, fontSize: size * 0.27 }}><span><PersonName profile={me} look={{ [item.kind]: item }} big /></span></span>;
+  if (item.kind === 'profile') return <span className="shop-pic-tile" style={{ height: size, background: `linear-gradient(160deg, ${item.colors[0]}, ${item.colors[1]})` }} />;
+  if (item.kind === 'effect') return <span className="shop-pic-tile dark" style={{ height: size }}><ShopEffect item={item} /></span>;
+  return (
+    <span className="shop-pic-theme" style={{ height: size, fontSize: size * 0.18 }} aria-hidden="true">
+      <i>{t('shopHi')}</i><b style={{ background: `linear-gradient(135deg, ${item.colors[0]}, ${item.colors[1]})` }}>{t('shopHello')}</b>
+    </span>
+  );
+}
+
+/** Buy it, use it, or give it to a friend. onShop(newShop or undefined). Also opened from a chat's themes. */
+export function ShopItemSheet({ item, shop, onClose, onShop }) {
+  const t = useT();
+  const { me, rel, staff } = useApp();
+  const [busy, setBusy] = useState(false);
+  const [giving, setGiving] = useState(false);
+  const [friends, setFriends] = useState(null);
+  const [query, setQuery] = useState('');
+  const [to, setTo] = useState(null);
+  const [price, setPrice] = useState(String(item.price));
+  const request = useRef(null); // { id, what }: trying the same again keeps its number, so it can't pay twice
+  const enough = shop.balance >= item.price;
+  const left = shop.balance - item.price;
+
+  useEffect(() => {
+    if (!giving || friends) return;
+    const ids = [...rel.friends].slice(0, 1000);
+    if (!ids.length) { setFriends([]); return; }
+    supabase.from('profiles').select('id, username, display_name, avatar_url, cover_url, is_bot').in('id', ids).order('display_name')
+      .then(({ data, error }) => { if (error) showError(error); else setFriends(data.filter((p) => !p.is_bot)); });
+  }, [giving, friends, rel.friends]);
+
+  async function run(work, done, close = true) {
+    if (busy) return;
+    setBusy(true);
+    const { data, error } = await work();
+    setBusy(false);
+    if (error) { showError(error); if (/shop_(price|gone|has)/.test(error.message)) onShop(); return; }
+    if (done) toast(done);
+    onShop(data?.items ? data : undefined);
+    if (close) onClose();
+  }
+  const buy = (person) => {
+    const what = `${item.id}/${person?.id || ''}`;
+    if (request.current?.what !== what) request.current = { id: crypto.randomUUID(), what };
+    return run(() => supabase.rpc('buy_shop_item', { p_item: item.id, p_price: item.price, p_to: person?.id || null, p_request: request.current.id }),
+      person ? t('shopGiven', { name: person.display_name }) : t('shopBought', { name: item.name }));
+  };
+  const wear = (on) => run(() => supabase.rpc('wear_shop_item', { p_kind: item.kind, p_item: on ? item.id : null }));
+  const ownerSave = (onSale) => run(() => supabase.rpc('owner_shop_item', { p_item: item.id, p_price: Number(price) || 0, p_on_sale: onSale }), t('saved'));
+
+  const q = query.trim().toLowerCase().replace(/^@/, '');
+  const title = giving ? t('shopGiveTo') : item.name;
+  return (
+    <div className="sheet-backdrop" onClick={onClose}>
+      <div className="sheet card send-sheet shop-sheet" onClick={(e) => e.stopPropagation()} role="dialog" aria-modal="true" aria-label={title}>
+        <div className="row">
+          <h3 className="grow">{title}</h3>
+          <button type="button" className="btn icon-only" onClick={onClose} aria-label={t('close')}><Icon name="close" size={20} /></button>
+        </div>
+        {giving && !to ? (
+          <>
+            <input className="input" autoFocus placeholder={t('search')} aria-label={t('search')} value={query} onChange={(e) => setQuery(e.target.value)} />
+            <div className="send-list">
+              {!friends && <p className="muted small">{t('loading')}</p>}
+              {friends?.length === 0 && <p className="muted small">{t('coinsNoFriends')}</p>}
+              {friends?.filter((p) => !q || p.display_name.toLowerCase().includes(q) || p.username.includes(q)).slice(0, 100).map((p) => (
+                <button type="button" key={p.id} className="send-row coin-pick" onClick={() => setTo(p)}>
+                  <Avatar profile={p} size={42} />
+                  <span className="grow send-who"><strong>{p.display_name}</strong><span className="muted small">@{p.username}</span></span>
+                </button>
+              ))}
+            </div>
+          </>
+        ) : (
+          <>
+            {item.kind === 'theme' ? <div className="shop-big"><ItemPicture item={item} me={me} size={112} /></div>
+              : <Preview me={to || me} look={{ ...(to ? {} : wornItems(shop)), [item.kind]: item }} />}
+            <p className="muted small shop-about">{item.kind === 'theme' ? t('shop_theme_about') : t(to ? 'shopGiftAbout' : 'shopKeep')}</p>
+            {to ? (
+              <>
+                <button type="button" className="btn primary" disabled={busy || !enough} onClick={() => buy(to)}>{t('shopGiveFor', { name: to.display_name, n: t.num(item.price) })}</button>
+                <button type="button" className="btn" disabled={busy} onClick={() => setTo(null)}>{t('back')}</button>
+              </>
+            ) : (
+              <>
+                {!item.owned && item.on_sale && <button type="button" className="btn primary" disabled={busy || !enough} onClick={() => buy(null)}>{t('shopBuy', { n: t.num(item.price) })}</button>}
+                {item.owned && item.kind !== 'theme' && <button type="button" className="btn primary" disabled={busy} onClick={() => wear(!worn(item, shop))}>{t(worn(item, shop) ? 'shopTakeOff' : 'shopUse')}</button>}
+                {item.on_sale && <button type="button" className="btn" disabled={busy || !enough} onClick={() => setGiving(true)}><Icon name="gift" size={18} /> {t('shopGive')}</button>}
+              </>
+            )}
+            {item.on_sale && (to || !item.owned || !enough) && <p className="muted small shop-about">{enough ? t('coinsLeft', { n: t.num(left) }) : t('shopNeed', { n: t.num(-left) })}</p>}
+            {staff.role === 'owner' && !to && (
+              <div className="shop-owner">
+                <label className="small muted" htmlFor="shop-price">{t('shopOwner')}</label>
+                <div className="row">
+                  <input id="shop-price" className="input grow" inputMode="numeric" value={price} onChange={(e) => setPrice(e.target.value.replace(/\D/g, '').slice(0, 7))} />
+                  <button type="button" className="btn" disabled={busy || !Number(price) || Number(price) === item.price} onClick={() => ownerSave(item.on_sale)}>{t('save')}</button>
+                  <button type="button" className="btn" disabled={busy || !Number(price)} onClick={() => ownerSave(!item.on_sale)}>{t(item.on_sale ? 'shopHide' : 'shopShow')}</button>
+                </div>
+              </div>
+            )}
+          </>
+        )}
+      </div>
+    </div>
+  );
+}

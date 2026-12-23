@@ -145,6 +145,18 @@ import kotlinx.coroutines.withContext
 const val POST_MAX = 5000
 
 /**
+ * One visit to For You (database update 110). Posts seen before the visit go under "You're all caught up"; the ones
+ * you scroll past now stay where they are. A new visit starts when you pull to refresh, or after 15 minutes away.
+ */
+class FeedVisit(private val now: () -> Long = android.os.SystemClock::elapsedRealtime) {
+    private var began: String? = null
+    private var used = 0L
+    val start: String get() = began?.takeIf { now() - used < 15 * 60_000 } ?: "infinity"   // the database reads it as "now"
+    fun end() { began = null }
+    fun seen(page: List<FeedPost>) { page.firstOrNull()?.rankedAt?.let { began = it; used = now() } }
+}
+
+/**
  * A list of posts that loads 20 at a time. Used by the feed, profiles and groups.
  * [load] gets the next page: posts older than the given time (null = newest).
  */
@@ -158,6 +170,7 @@ class PostListModel(
     private val offlineKey: String? = null,
     private val cursor: (FeedPost) -> String = { it.createdAt },
     val profileId: String? = null,
+    private val visit: FeedVisit? = null,   // For You only
     private val load: suspend (before: String?) -> List<FeedPost>,
 ) : ViewModel() {
     val posts = mutableStateListOf<FeedPost>()
@@ -230,6 +243,9 @@ class PostListModel(
         }
     }
 
+    /** The first page as it would be now, without starting a new visit. */
+    suspend fun checkAgain(tab: String): List<FeedPost> = Repo.feed(tab, visit?.start)
+
     fun followed(profileId: String) { canFollow[profileId] = false }
     var loading by mutableStateOf(false); private set
     var refreshing by mutableStateOf(false); private set
@@ -274,6 +290,8 @@ class PostListModel(
         if (loading) return
         loading = true; refreshing = pull
         viewModelScope.launch {
+            // pulled: what you just saw counts as seen
+            if (pull && visit != null) { com.porch.app.data.PostViews.flush(true); visit.end() }
             // which post is pinned is asked at the same time, so it doesn't push the others down later
             val pin = if (profileId == null) null else async { attempt { Repo.pinnedPostId(profileId) } }
             attempt { load(null) }
@@ -399,6 +417,9 @@ fun PostList(
             // Keep the chronological cursor independent from the pinned item.
             val displayed = if (pin == null) model.posts else listOf(pin) + model.posts.filterNot { it.id == pin.id && it.repostedBy == null }
             items(displayed, key = { if (it.repostedBy != null) "r${it.id}" else it.id }) { p ->
+                Column {
+                if (model.homeFeed && p.again && p.id == displayed.firstOrNull { it.again }?.id) CaughtUp()
+                if (model.homeFeed && p.back) BackAgain()
                 // No sliding into place: when something above changed size, posts slid across it.
                 MutedFold(p, Modifier.animateItem(placementSpec = null)) {
                 PostCard(
@@ -415,10 +436,32 @@ fun PostList(
                     onSnooze = if (model.homeFeed) ({ model.snooze(p) }) else null,
                 )
                 }
+                }
             }
             if (model.loading && model.posts.isNotEmpty()) item { SmallLoading() }
         }
     }
+}
+
+/** Where the new posts of For You end (110). */
+@Composable
+internal fun CaughtUp() {
+    Column(Modifier.fillMaxWidth().padding(horizontal = Space.xl, vertical = 26.dp), horizontalAlignment = Alignment.CenterHorizontally) {
+        Box(Modifier.size(40.dp).background(androidx.compose.ui.graphics.Color(0xFF2F9E5B), CircleShape), contentAlignment = Alignment.Center) {
+            Icon(PorchIcons.Check, null, Modifier.size(20.dp), tint = androidx.compose.ui.graphics.Color.White)
+        }
+        Text("You're all caught up", Modifier.padding(top = Space.sm), style = MaterialTheme.typography.titleMedium)
+        Text("You've seen everything new. Below are posts you saw before.", style = MaterialTheme.typography.bodySmall,
+            color = MaterialTheme.colorScheme.onSurfaceVariant, textAlign = androidx.compose.ui.text.style.TextAlign.Center)
+    }
+    HorizontalDivider(thickness = 0.5.dp, color = MaterialTheme.colorScheme.outlineVariant)
+}
+
+/** Why a post you saw is up here again. */
+@Composable
+internal fun BackAgain() = Row(Modifier.padding(start = Space.lg, top = 10.dp), verticalAlignment = Alignment.CenterVertically) {
+    Icon(PorchIcons.Message, null, Modifier.size(14.dp), tint = MaterialTheme.colorScheme.onSurfaceVariant)
+    Text("  New comments since you saw this", style = MaterialTheme.typography.bodySmall, color = MaterialTheme.colorScheme.onSurfaceVariant)
 }
 
 private val tabs = listOf("for_you" to "For You", "following" to "Following", "friends" to "Friends")
@@ -428,9 +471,11 @@ fun FeedScreen(onOpenProfile: (String) -> Unit, onOpenPost: (Long) -> Unit, onCo
     var tab by rememberSaveable { mutableStateOf(0) }
     val key = tabs[tab].first
     val model = viewModel(key = "feed-$key") {
+        val visit = if (key == "for_you") FeedVisit() else null
         PostListModel(
-            loadAt = if (key == "for_you") { off -> Repo.feed(key, offset = off) } else null,
-            load = { before -> Repo.feed(key, before) },
+            loadAt = if (visit != null) { off -> Repo.feed(key, visit.start, off).also(visit::seen) } else null,
+            load = { before -> Repo.feed(key, visit?.start ?: before).also { visit?.seen(it) } },
+            visit = visit,
             suggestFollows = key == "for_you",
             offlineKey = "feed-$key",
         )
@@ -451,7 +496,7 @@ fun FeedScreen(onOpenProfile: (String) -> Unit, onOpenPost: (Long) -> Unit, onCo
         pending = null
         checked = fresh
         if (model.loading || listState.firstVisibleItemIndex == 0 || model.posts.any { it.id == fresh }) return@LaunchedEffect
-        attempt { Repo.feed(key) }.onSuccess { page ->
+        attempt { model.checkAgain(key) }.onSuccess { page ->
             if (listState.firstVisibleItemIndex > 0) pending = pageForNewPost(fresh, model.posts, page)
         }
     }
@@ -769,7 +814,7 @@ fun ComposeScreen(communityId: String?, onDone: () -> Unit, quoteOf: Long? = nul
         Column(Modifier.padding(pad).consumeWindowInsets(pad).imePadding()) {
         Column(Modifier.weight(1f).verticalScroll(rememberScrollState()).padding(Space.lg)) {
             Row(verticalAlignment = Alignment.CenterVertically) {
-                Avatar(me.active.avatarUrl, me.active.displayName, 48.dp)
+                Avatar(me.active.avatarUrl, me.active.displayName, 48.dp, id = me.active.id)
                 Spacer(Modifier.width(Space.md))
                 Column(verticalArrangement = Arrangement.spacedBy(4.dp)) {
                     com.porch.app.ui.components.NameLine(me.active.displayName, me.active.verified, style = MaterialTheme.typography.titleMedium)
@@ -1315,7 +1360,7 @@ private fun PostDiscussion(postId: Long, sheet: Boolean, onBack: () -> Unit, onO
                         Modifier.fillMaxWidth().padding(horizontal = Space.md, vertical = Space.sm),
                         verticalAlignment = Alignment.CenterVertically,
                     ) {
-                        Avatar(me.active.avatarUrl, me.active.displayName, 34.dp)
+                        Avatar(me.active.avatarUrl, me.active.displayName, 34.dp, id = me.active.id)
                         Spacer(Modifier.width(Space.sm))
                         MentionTextField(
                             text, { text = it }, if (replyingTo != null) "Write a reply…" else "Add a comment…",
@@ -1413,7 +1458,7 @@ internal fun CommentRow(
         .combinedClickable(enabled = c.id > 0, interactionSource = null, indication = null, onLongClickLabel = "More options",
             onLongClick = { held.performHapticFeedback(androidx.compose.ui.hapticfeedback.HapticFeedbackType.LongPress); menu = true }) {}
         .padding(start = Space.lg + if (isReply) 48.dp else 0.dp, end = Space.sm, top = Space.sm, bottom = Space.xs)) {
-        Avatar(c.author?.avatarUrl, c.author?.displayName ?: "?", if (isReply) 28.dp else 36.dp, Modifier.clip(CircleShape).clickable(onClick = open))
+        Avatar(c.author?.avatarUrl, c.author?.displayName ?: "?", if (isReply) 28.dp else 36.dp, Modifier.clip(CircleShape).clickable(onClick = open), id = c.authorId)
         Spacer(Modifier.width(Space.md))
         Column(Modifier.weight(1f)) {
             if (pinned) Row(verticalAlignment = Alignment.CenterVertically, modifier = Modifier.padding(bottom = 2.dp)) {
@@ -1425,7 +1470,7 @@ internal fun CommentRow(
                     Row(verticalAlignment = Alignment.CenterVertically) {
                         NameLine(
                             c.author?.displayName ?: "Someone", c.author?.verified, c.author?.isBot == true,
-                            style = MaterialTheme.typography.bodyMedium.copy(fontWeight = FontWeight.Bold),
+                            style = MaterialTheme.typography.bodyMedium.copy(fontWeight = FontWeight.Bold), id = c.authorId,
                         )
                         com.porch.app.ui.components.BadgeIcons(c.authorId, 13)
                     }
@@ -1643,7 +1688,7 @@ private fun BirthdaysCard(onOpenProfile: (String) -> Unit) {
             }
             todays.forEach { b ->
                 Row(Modifier.fillMaxWidth().padding(end = Space.md, top = 4.dp, bottom = 4.dp), verticalAlignment = Alignment.CenterVertically) {
-                    Box(Modifier.clip(CircleShape).clickable { onOpenProfile(b.username) }) { Avatar(b.avatarUrl, b.displayName, 40.dp) }
+                    Box(Modifier.clip(CircleShape).clickable { onOpenProfile(b.username) }) { Avatar(b.avatarUrl, b.displayName, 40.dp, id = b.profileId) }
                     Spacer(Modifier.width(Space.md))
                     Text("Today is ${b.displayName}'s birthday", Modifier.weight(1f), style = MaterialTheme.typography.bodyMedium)
                     Button(onClick = {

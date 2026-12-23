@@ -186,7 +186,7 @@ internal fun StaffBody(
     onReach: (Float) -> Unit, onMessage: () -> Unit, onBan: () -> Unit, onUnban: () -> Unit,
 ) = Column {
     Row(Modifier.fillMaxWidth().padding(horizontal = Space.xl, vertical = Space.sm), verticalAlignment = Alignment.CenterVertically) {
-        Avatar(p.avatarUrl, p.displayName, 56.dp)
+        Avatar(p.avatarUrl, p.displayName, 56.dp, id = p.id)
         Spacer(Modifier.width(Space.md))
         Column(Modifier.weight(1f)) {
             NameLine(p.displayName, tick, style = MaterialTheme.typography.titleMedium)

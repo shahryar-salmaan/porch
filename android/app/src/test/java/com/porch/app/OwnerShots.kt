@@ -15,6 +15,7 @@ import com.porch.app.ui.profile.MessagesFound
 import com.porch.app.ui.profile.ReasonStep
 import com.porch.app.ui.settings.TopChattersBody
 import org.junit.Before
+import org.junit.Assert.assertEquals
 import org.junit.Test
 import org.junit.runner.RunWith
 import org.robolectric.RobolectricTestRunner
@@ -90,6 +91,57 @@ class OwnerShots {
         shot("coins-owner", true) { com.porch.app.ui.apps.CoinAmount(com.porch.app.ui.chats.PickedPerson("9", "Nadia Rahman", null, "nadia", "person"), null, false, com.porch.app.ui.apps.OwnerSide(482, true) {}) { _, _ -> } }
     }
 
+    /** The things in the shop, straight from the database update, so a style the app can't draw is noticed here. */
+    private fun shopItems(vararg owned: String) = Regex("""\('(\w+)', '(\w+)', '([^']+)', (\d+), '([\w-]*)', '\{([^}]*)\}', \d+\)""")
+        .findAll(java.io.File("../../supabase/migrations/109_coin_shop.sql").readText())
+        .map { it.groupValues }.map { (_, id, kind, name, price, style, c) -> com.porch.app.data.ShopItem(id, kind, name, price.toLong(), style, c.split(',').filter { it.isNotBlank() }, true, id in owned) }.toList()
+    private operator fun List<String>.component6() = get(5)
+    private operator fun List<String>.component7() = get(6)
+
+    @Test fun shop() {
+        val items = shopItems("aurora", "nebula", "script", "dusk", "fireflies")
+        assertEquals(43, items.size)
+        val shop = com.porch.app.data.Shop(140, true, mapOf("frame" to "aurora", "name" to "nebula", "font" to "script", "profile" to "dusk", "effect" to "fireflies"), items)
+        val me = com.porch.app.ui.apps.Wearer("Nadia Rahman", "nadia", null)
+        listOf("frame", "font", "name", "profile", "effect", "theme").forEach { k ->
+            shot("shop-$k", k != "name") { com.porch.app.ui.apps.ShopBody(shop, null, me, k, {}, false, {}, {}) }
+        }
+        shot("shop-item", true) { com.porch.app.ui.apps.ShopSheetBody(items.first { it.id == "starlight" }, shop, me, null, false, true, {}, {}, {}, { _, _ -> }) }
+        assertEquals(true, shop.wears(items.first { it.id == "aurora" })); assertEquals(false, shop.wears(items.first { it.id == "river" }))
+        val byId = items.associateBy { it.id }
+        assertEquals("Rickshaw", com.porch.app.ui.chats.ChatStyle.of("rickshaw", byId)?.name)
+        assertEquals(null, com.porch.app.ui.chats.ChatStyle.of("sunrise", byId))
+        assertEquals(emptyList<String>(), items.filter { it.kind != "font" && it.shades.isEmpty() }.map { it.id })
+    }
+
+    /** Looks from the shop on a real profile and on posts. */
+    @Test fun looks() {
+        com.porch.app.ui.components.Looks.learn(shopItems())
+        fun wear(id: String, vararg w: Pair<String, String>) = com.porch.app.ui.components.Looks.set(id, com.porch.app.data.ProfileLook(id, w.toMap()))
+        wear(Fake.me.id, "frame" to "shiuli", "name" to "lagoon", "font" to "elegant", "profile" to "rosewater", "effect" to "petalfall")
+        wear(Fake.posts[0].authorId, "frame" to "nakshi", "name" to "lava", "font" to "bubbly")
+        try {
+            listOf(false, true).forEach { dark -> shot("looks-profile", dark) {
+                com.porch.app.ui.profile.ProfileHeader(Fake.me, com.porch.app.data.FollowCounts(10, 11), null, onOpenProfile = {}, mine = true, corner = {}, actions = {})
+            } }
+            shot("looks-feed", true) { androidx.compose.foundation.layout.Column {
+                com.porch.app.ui.home.BackAgain(); com.porch.app.ui.components.PostCard(Fake.posts[0], {}, {}, {}); com.porch.app.ui.home.CaughtUp(); com.porch.app.ui.components.PostCard(Fake.posts[2], {}, {}, {})
+            } }
+        } finally { wear(Fake.me.id); wear(Fake.posts[0].authorId) }
+    }
+
+    /** For You: pages belong to one visit; pulling or 15 minutes away starts a new one. */
+    @Test fun visits() {
+        var now = 0L
+        val v = com.porch.app.ui.home.FeedVisit { now }
+        assertEquals("infinity", v.start)
+        v.seen(listOf(Fake.posts[0].copy(rankedAt = "2026-12-23T10:00:00+00:00")))
+        assertEquals("2026-12-23T10:00:00+00:00", v.start)
+        now += 16 * 60_000; assertEquals("infinity", v.start)
+        v.seen(listOf(Fake.posts[0].copy(rankedAt = "b"))); v.seen(emptyList()); assertEquals("b", v.start)
+        v.end(); assertEquals("infinity", v.start)
+    }
+
     @Test fun poll() {
         val p = @androidx.compose.runtime.Composable { q: String, c: List<String>, d: Int -> Column(Modifier.padding(16.dp)) { com.porch.app.ui.home.PollMaker(q, c, {}, d, {}, false, {}, {}) } }
         shot("poll-new", true) { p("", listOf("", ""), 7) }
@@ -143,7 +195,7 @@ class OwnerShots {
         org.junit.Assert.assertEquals("in 1 min", com.porch.app.ui.apps.untilText(at.withSecond(40), at.plusMinutes(1)))
         org.junit.Assert.assertEquals("now", com.porch.app.ui.apps.untilText(at, at))
         val m = com.porch.app.ui.apps.MiniApp.entries.associateBy { it.name }
-        val lines = mapOf("Notes" to "1 note", "Tasks" to "4 to do", "Calendar" to "Fri: Dinner at Nadia's place in Banani", "Wallet" to "৳12,450 this month", "Prayer" to "Dhaka", "Streaks" to "Best now: 15 hours", "Games" to "Your move in 2 games", "Coins" to "You have 482")
+        val lines = mapOf("Notes" to "1 note", "Tasks" to "4 to do", "Calendar" to "Fri: Dinner at Nadia's place in Banani", "Wallet" to "৳12,450 this month", "Prayer" to "Dhaka", "Streaks" to "Best now: 15 hours", "Games" to "Your move in 2 games", "Coins" to "You have 482", "Shop" to "Frames, names and themes")
         val prayer = com.porch.app.ui.apps.DayLine("p", m.getValue("Prayer"), "Dhuhr", "11:57 AM · in 2 h 36 min")
         val full = listOf(prayer, com.porch.app.ui.apps.DayLine("b", m.getValue("Calendar"), "Nadia Rahman's birthday", "Today"),
             com.porch.app.ui.apps.DayLine("1", m.getValue("Tasks"), "Pay the electricity bill before the office closes", "Due yesterday", false, true),

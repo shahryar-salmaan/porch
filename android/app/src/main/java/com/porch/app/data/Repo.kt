@@ -295,8 +295,8 @@ object Repo {
     suspend fun feed(tab: String, before: String? = null, offset: Int = 0, limit: Int = 20): List<FeedPost> =
         feedRpc(buildJsonObject {
             put("p_tab", tab); put("p_limit", limit)
-            if (tab == "for_you") { if (offset > 0) put("p_offset", offset) }
-            else if (before != null) put("p_before", before)
+            if (tab == "for_you" && offset > 0) put("p_offset", offset)
+            if (before != null) put("p_before", before)   // For You: when this visit began (110), see FeedVisit
         })
 
     suspend fun setPin(kind: String, id: Long, pin: Boolean) {
@@ -455,6 +455,19 @@ object Repo {
 
     suspend fun sendCoins(to: String, amount: Long, note: String, request: String) {
         db.rpc("send_coins", buildJsonObject { put("p_to", to); put("p_amount", amount); put("p_note", note); put("p_request", request) })
+    }
+
+    // The coin shop (109)
+    suspend fun myShop(): Shop = db.rpc("my_shop").decodeAs<Shop>()
+    suspend fun shopItems(): List<ShopItem> = db.from("shop_items").select(Columns.raw("id, kind, name, price, style, colors")).decodeList()
+    suspend fun looks(ids: List<String>): List<ProfileLook> = db.from("profile_looks").select { filter { isIn("profile_id", ids) } }.decodeList()
+    suspend fun claimWelcomeCoins() { db.rpc("claim_welcome_coins") }
+    suspend fun buyShopItem(item: String, price: Long, to: String?, request: String) {
+        db.rpc("buy_shop_item", buildJsonObject { put("p_item", item); put("p_price", price); put("p_to", to); put("p_request", request) })
+    }
+    suspend fun wearShopItem(kind: String, item: String?) { db.rpc("wear_shop_item", buildJsonObject { put("p_kind", kind); put("p_item", item) }) }
+    suspend fun ownerShopItem(item: String, price: Long, onSale: Boolean) {
+        db.rpc("owner_shop_item", buildJsonObject { put("p_item", item); put("p_price", price); put("p_on_sale", onSale) })
     }
 
     // Coins on a post (098)
@@ -1007,6 +1020,7 @@ object Repo {
         listOf("favourite_stickers", "favourite_stickers", "profile_id", "sticker", "*"),
         listOf("reactions_on_stories", "story_reactions", "profile_id", "story_id", "*"),
         listOf("coins", "coin_ledger", "profile_id", "id", "*"),
+        listOf("from_the_coin_shop", "shop_owned", "profile_id", "item_id", "*"),
     )
 
     /**

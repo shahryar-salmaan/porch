@@ -72,6 +72,7 @@ enum class MiniApp(val label: String, val icon: ImageVector, val tint: Color) {
     Streaks("Streaks", PorchIcons.Flame, Color(0xFFF2711C)),
     Games("Games", PorchIcons.Game, Color(0xFF8E4EC6)),
     Coins("Coins", PorchIcons.Coins, CoinGold),
+    Shop("Shop", PorchIcons.Shop, Color(0xFFE0457B)),
 }
 
 /** Counts that come from the server, kept while the app is open so the tab never starts empty. */
@@ -154,6 +155,7 @@ fun AppsScreen(onOpen: (MiniApp) -> Unit) {
         }
         MiniApp.Games -> if (moves == 0) "Alone or with friends" else if (moves == 1) "Your move in 1 game" else "Your move in $moves games"
         MiniApp.Coins -> coinsNow?.takeIf { it > 0 }?.let { if (it == 1L) "You have 1" else "You have ${coins(it)}" } ?: "Send some to a friend"
+        MiniApp.Shop -> "Frames, names and themes"
     }
 
     Column(Modifier.fillMaxSize()) {

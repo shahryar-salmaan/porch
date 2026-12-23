@@ -262,7 +262,7 @@ fun MessageBubble(
             ) {
                 if (!mine) {
                     Box(Modifier.width(36.dp)) {
-                        if (showAvatar && last) Box(Modifier.padding(bottom = if (!deleted && reactions.isNotEmpty()) 18.dp else 0.dp).clickable(onClick = onOpenSender)) { Avatar(senderAvatar, avatarName ?: senderName ?: "?", 28.dp) }
+                        if (showAvatar && last) Box(Modifier.padding(bottom = if (!deleted && reactions.isNotEmpty()) 18.dp else 0.dp).clickable(onClick = onOpenSender)) { Avatar(senderAvatar, avatarName ?: senderName ?: "?", 28.dp, id = m.senderId) }
                     }
                     Spacer(Modifier.width(6.dp))
                 }

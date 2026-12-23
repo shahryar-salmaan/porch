@@ -1,7 +1,7 @@
 import { newOnFirstPage } from '../lib/newPosts.js';
 import { usePin } from '../lib/pins.js';
 import { PhotoCrop } from './PhotoCrop.jsx';
-import { useCallback, useEffect, useId, useRef, useState } from 'react';
+import { Fragment, useCallback, useEffect, useId, useRef, useState } from 'react';
 import { supabase } from '../supabase.js';
 import { MentionInput } from './Mentions.jsx';
 import { Icon } from './Icons.jsx';
@@ -21,6 +21,12 @@ import { followSuggestions, followersAmong, groupNames } from '../lib/feedExtras
 export default function Feed() {
   const t = useT();
   const [filter, setFilter] = useState('everyone'); // everyone (shown as "For You") | following | friends
+  const [round, setRound] = useState(0);
+  // The open tab tapped again: look for new posts, and what you saw so far counts as seen.
+  function again(key) {
+    if (key === 'everyone') endVisit();
+    setRound((n) => n + 1);
+  }
   const tabsId = useId();
   const tabs = [['everyone', t('everyone')], ['following', t('followingTab')], ['friends', t('friends')]];
   function navigateTabs(event, index) {
@@ -34,7 +40,7 @@ export default function Feed() {
     <FeedPresenceContext.Provider value={true}>
       <div className="pill-tabs" role="tablist">
         {tabs.map(([key, label], index) => (
-          <button key={key} id={`${tabsId}-${key}`} role="tab" type="button" tabIndex={filter === key ? 0 : -1} aria-controls={`${tabsId}-panel`} aria-selected={filter === key} className={filter === key ? 'on' : ''} onKeyDown={event => navigateTabs(event, index)} onClick={() => setFilter(key)}>{label}</button>
+          <button key={key} id={`${tabsId}-${key}`} role="tab" type="button" tabIndex={filter === key ? 0 : -1} aria-controls={`${tabsId}-panel`} aria-selected={filter === key} className={filter === key ? 'on' : ''} onKeyDown={event => navigateTabs(event, index)} onClick={() => (filter === key ? again(key) : setFilter(key))}>{label}</button>
         ))}
       </div>
       <AddPhotoCard />
@@ -42,7 +48,7 @@ export default function Feed() {
       <Birthdays />
       <Composer />
       <div role="tabpanel" id={`${tabsId}-panel`} aria-labelledby={`${tabsId}-${filter}`} style={{ marginBlockStart: 12 }}>
-        <PostList key={filter} homeFeed friendsOnly={filter === 'friends'} followingOnly={filter === 'following'} />
+        <PostList key={`${filter}-${round}`} homeFeed friendsOnly={filter === 'friends'} followingOnly={filter === 'following'} />
       </div>
     </FeedPresenceContext.Provider>
   );
@@ -353,6 +359,14 @@ function FriendPicker({ ids, picked, onToggle, title }) {
 
 // Shared by the feed, profile, group and single-post pages.
 // On a profile, the person's reposts are mixed in, newest first.
+// One visit to For You (update 110). Posts seen before the visit go under "You're all caught up"; the ones you
+// scroll past now stay where they are, also when you open a post and come back. A new visit starts after 15
+// minutes, when the page is opened again, or when For You is tapped again.
+let visit = { me: null, at: null, used: 0 };
+const VISIT = 15 * 60000;
+const visitStart = (me) => (visit.me === me && visit.at && Date.now() - visit.used < VISIT ? visit.at : 'infinity');
+const endVisit = () => { visit = { me: null, at: null, used: 0 }; };
+
 export function PostList({ authorId = null, friendsOnly = false, followingOnly = false, postId = null, communityId = null, canModerate = false, homeFeed = false, tag = null, saved = false, collection = null, onSavedChange = null }) {
   const { version, feedVersion, me } = useApp();
   const refreshVersion = homeFeed ? feedVersion : version;
@@ -413,9 +427,10 @@ export function PostList({ authorId = null, friendsOnly = false, followingOnly =
   const fetchPage = useCallback(async (offset, last = null) => {
     const posts = saved ? await loadSavedPosts(collection, last?.bookmarkId || null, PAGE)
       : tag ? await loadTagPosts(tag, last?.id || null, PAGE)
-      : await loadPosts({ tab, authorId, communityId, postId, offset: ranked ? offset : 0, before: ranked ? null : last?.created_at || null, limit: PAGE });
+      : await loadPosts({ tab, authorId, communityId, postId, offset: ranked ? offset : 0, before: ranked ? visitStart(me.id) : last?.created_at || null, limit: PAGE });
+    if (ranked && posts[0]?.rankedAt) visit = { me: me.id, at: posts[0].rankedAt, used: Date.now() };
     return posts.map((p) => ({ key: `p${p.id}`, post: p, at: p.created_at, repostedBy: null }));
-  }, [tab, authorId, communityId, postId, ranked, tag, saved, collection]);
+  }, [tab, authorId, communityId, postId, ranked, tag, saved, collection, me.id]);
 
   // Group names for posts made in groups (not needed inside a group), and
   // "Follow" offers on the For you feed. Failures just leave them out.
@@ -490,14 +505,14 @@ export function PostList({ authorId = null, friendsOnly = false, followingOnly =
     if (shown.length <= PAGE && window.scrollY < 150) { load(); return; }
     try {
       const own = shown.filter((i) => !i.repostedBy).length;
-      const fresh = saved || tag ? (await fetchPage(0)).map((i) => i.post) : await loadPosts({ tab, authorId, communityId, postId, offset: 0, limit: Math.min(50, Math.max(PAGE, own)) });
+      const fresh = saved || tag ? (await fetchPage(0)).map((i) => i.post) : await loadPosts({ tab, authorId, communityId, postId, offset: 0, before: ranked ? visitStart(me.id) : null, limit: Math.min(50, Math.max(PAGE, own)) });
       if (request !== generation.current) return;
       const byId = new Map(fresh.map((p) => [p.id, p]));
       setItems((old) => old && old.map((i) => (byId.has(i.post.id) ? { ...i, post: byId.get(i.post.id) } : i)));
       const additions = saved ? [] : newOnFirstPage(shown, fresh, PAGE);
       setNewPosts(additions.length ? additions : false);
     } catch { /* keep what's shown */ }
-  }, [load, fetchPage, saved, tag, tab, authorId, communityId, postId]);
+  }, [load, fetchPage, saved, tag, tab, authorId, communityId, postId, ranked, me.id]);
 
   const firstVersion = useRef(refreshVersion);
   useEffect(() => {
@@ -599,6 +614,7 @@ export function PostList({ authorId = null, friendsOnly = false, followingOnly =
   const top = pin.id && (items.find(i => !i.repostedBy && i.post.id === pin.id)
     || (olderPin?.post.id === pin.id && olderPin.post.author_id === authorId ? olderPin : null));
   const displayed = top ? [top, ...items.filter(i => i.key !== top.key)] : items;
+  const firstAgain = ranked ? displayed.find((i) => i.post.again)?.key : null;
   if (displayed.length === 0) {
     return (
       <p className="muted center empty">
@@ -612,7 +628,16 @@ export function PostList({ authorId = null, friendsOnly = false, followingOnly =
         <button className="new-posts-pill" onClick={showNew}><Icon name="arrowUp" size={16} /> {t('newPostsPill')}</button>
       )}
       {displayed.map((i) => (
-        <MutedFold key={i.key} post={i.post} off={Boolean(postId)}>
+        <Fragment key={i.key}>
+        {i.key === firstAgain && (
+          <div className="caught-up" role="separator">
+            <Icon name="check" size={20} />
+            <strong>{t('caughtUp')}</strong>
+            <span className="muted small">{t('caughtUpText')}</span>
+          </div>
+        )}
+        {ranked && i.post.back && <p className="back-again muted small"><Icon name="comment" size={14} /> {t('newSinceSeen')}</p>}
+        <MutedFold post={i.post} off={Boolean(postId)}>
         <PostCard
           pinned={i === top}
           onPin={authorId === me.id && !i.repostedBy && !i.post.community_id && !i.post.hidden
@@ -632,6 +657,7 @@ export function PostList({ authorId = null, friendsOnly = false, followingOnly =
           onSnooze={homeFeed ? () => snoozeAuthor(i.post) : null}
         />
         </MutedFold>
+        </Fragment>
       ))}
       {error && <p className="error" role="alert">{error}</p>}
       {more && !postId && <button ref={moreButton} className="btn wide" disabled={busy} onClick={loadMore}>{busy ? t('loading') : error ? t('tryAgain') : t('loadMore')}</button>}

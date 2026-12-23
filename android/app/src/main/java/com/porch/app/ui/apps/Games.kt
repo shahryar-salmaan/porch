@@ -317,7 +317,7 @@ private fun PickFriend(kind: String, only: Set<String>? = null, onDismiss: () ->
                         busy = false
                     }
                 }.padding(horizontal = Space.lg, vertical = 10.dp), verticalAlignment = Alignment.CenterVertically) {
-                    Avatar(f.avatarUrl, f.displayName, 40.dp)
+                    Avatar(f.avatarUrl, f.displayName, 40.dp, id = f.id)
                     Spacer(Modifier.width(Space.md))
                     Column(Modifier.weight(1f)) {
                         Text(f.displayName, fontWeight = FontWeight.Medium)

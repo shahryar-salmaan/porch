@@ -186,7 +186,7 @@ fun StoryAvatar(profileId: String, url: String?, name: String, size: androidx.co
     Box(
         modifier.clip(CircleShape).background(MaterialTheme.colorScheme.background).then(ring)
             .then(if (g != null) Modifier.clickable(onClickLabel = "Open story") { open = true } else Modifier),
-    ) { Avatar(url, name, size) }
+    ) { Avatar(url, name, size, id = profileId) }
     if (open && g != null) StoryViewer(listOf(g), 0, onOpenProfile, onClose = {
         open = false
         scope.launch { me?.let { m -> attempt { Repo.storyGroupFor(m.id, profileId) }.onSuccess { group = it } } }
@@ -381,7 +381,7 @@ internal fun StoryViewer(groups: List<StoryGroup>, start: Int, onOpenProfile: (S
                                 Modifier.weight(1f).clip(RoundedCornerShape(20.dp)).clickable { onClose(); onOpenProfile(grp.profile.username) },
                                 verticalAlignment = Alignment.CenterVertically,
                             ) {
-                                Avatar(grp.profile.avatarUrl, grp.profile.displayName, 32.dp)
+                                Avatar(grp.profile.avatarUrl, grp.profile.displayName, 32.dp, id = grp.profile.id)
                                 Spacer(Modifier.width(8.dp))
                                 Text(if (grp.profile.id == me.id) "Your story" else grp.profile.displayName,
                                     color = Color.White, fontWeight = FontWeight.SemiBold, maxLines = 1, overflow = TextOverflow.Ellipsis,
@@ -570,7 +570,7 @@ internal fun StorySeenBar(seen: List<StoryView>?, onOpen: () -> Unit, onDelete: 
             val faces = seen.orEmpty().mapNotNull { it.viewer }.take(3)
             if (faces.isEmpty()) Icon(PorchIcons.Eye, null, Modifier.padding(start = 6.dp), tint = Color.White)
             else Row(horizontalArrangement = Arrangement.spacedBy((-10).dp)) {
-                faces.forEach { p -> Box(Modifier.border(2.dp, Color(0xFF1F1F1F), CircleShape).padding(2.dp)) { Avatar(p.avatarUrl, p.displayName, 30.dp) } }
+                faces.forEach { p -> Box(Modifier.border(2.dp, Color(0xFF1F1F1F), CircleShape).padding(2.dp)) { Avatar(p.avatarUrl, p.displayName, 30.dp, id = p.id) } }
             }
             Spacer(Modifier.width(8.dp))
             Text(when { seen == null -> "Seen by"; seen.isEmpty() -> "No views yet"; seen.size == 1 -> "1 view"; else -> "${seen.size} views" },
@@ -600,7 +600,7 @@ internal fun StoryViewers(list: List<StoryView>, onOpen: (String) -> Unit) {
         items(sorted, key = { it.viewer!!.id }) { v ->
             val p = v.viewer!!
             Row(Modifier.fillMaxWidth().clickable { onOpen(p.username) }.padding(horizontal = Space.lg, vertical = 10.dp), verticalAlignment = Alignment.CenterVertically) {
-                Avatar(p.avatarUrl, p.displayName, 48.dp)
+                Avatar(p.avatarUrl, p.displayName, 48.dp, id = p.id)
                 Spacer(Modifier.width(Space.md))
                 Column(Modifier.weight(1f)) {
                     Text(p.displayName, style = MaterialTheme.typography.bodyLarge.copy(fontWeight = FontWeight.SemiBold), maxLines = 1, overflow = TextOverflow.Ellipsis)
@@ -671,7 +671,7 @@ fun CloseFriendsSheet(onDismiss: () -> Unit) {
                                     }
                                 }
                             }.padding(vertical = 8.dp), verticalAlignment = Alignment.CenterVertically) {
-                                com.porch.app.ui.components.Avatar(f.avatarUrl, f.displayName, 40.dp)
+                                com.porch.app.ui.components.Avatar(f.avatarUrl, f.displayName, 40.dp, id = f.id)
                                 Spacer(Modifier.width(Space.md))
                                 Text(f.displayName, Modifier.weight(1f), maxLines = 1, overflow = TextOverflow.Ellipsis)
                                 Icon(if (on) Icons.Filled.CheckCircle else PorchIcons.Plus, if (on) "On the list" else "Add",

@@ -108,6 +108,13 @@ internal fun rememberPeople(typed: String, exclude: Set<String> = emptySet(), no
     return PeopleFound(everyone?.filter { it.id !in exclude && it.id != me }?.let { you + it }, q.isNotEmpty() && others?.first != q && failed == null, failed)
 }
 
+/** Your friends, for a [PeoplePicker]; null while they load. */
+@Composable
+internal fun rememberFriends(): List<PickedPerson>? {
+    val rows by rememberFriendRows()
+    return rows?.filter { it.relation == "friends" }?.map { it.picked() }
+}
+
 /** The list under a search box: friends or results, or grey rows while there is nothing to show yet. */
 internal fun LazyListScope.peopleRows(found: PeopleFound, typed: String, heading: Boolean = true, trailing: (@Composable (PickedPerson) -> Unit)? = null, isOn: (PickedPerson) -> Boolean = { false }, onClick: (PickedPerson) -> Unit) {
     val people = found.people
@@ -143,7 +150,7 @@ internal fun ColumnScope.PickerBody(q: String, onType: (String) -> Unit, found: 
             items(chosen, key = { it.id }) { p ->
                 Column(Modifier.animateItem().width(60.dp).clip(RoundedCornerShape(12.dp)).clickable(onClickLabel = "Remove ${p.name}") { onTap(p) }, horizontalAlignment = Alignment.CenterHorizontally) {
                     Box {
-                        Avatar(p.avatar, p.name, 52.dp)
+                        Avatar(p.avatar, p.name, 52.dp, id = p.id)
                         Box(Modifier.align(Alignment.TopEnd).size(20.dp).background(MaterialTheme.colorScheme.surfaceContainerLow, CircleShape).padding(2.dp)
                             .background(MaterialTheme.colorScheme.onSurface, CircleShape), contentAlignment = Alignment.Center) {
                             Icon(PorchIcons.Close, null, Modifier.size(10.dp), tint = MaterialTheme.colorScheme.surface)
@@ -222,7 +229,7 @@ internal fun GroupNameBody(people: List<PickedPerson>, busy: Boolean, onCreate: 
     Column(Modifier.fillMaxWidth().padding(horizontal = Space.xl), horizontalAlignment = Alignment.CenterHorizontally) {
         Row(Modifier.padding(vertical = Space.md), horizontalArrangement = Arrangement.spacedBy((-14).dp)) {
             people.take(5).forEach { p ->
-                Box(Modifier.background(MaterialTheme.colorScheme.surfaceContainerLow, CircleShape).padding(3.dp)) { Avatar(p.avatar, p.name, 52.dp) }
+                Box(Modifier.background(MaterialTheme.colorScheme.surfaceContainerLow, CircleShape).padding(3.dp)) { Avatar(p.avatar, p.name, 52.dp, id = p.id) }
             }
         }
         val names = people.take(3).joinToString { it.name }

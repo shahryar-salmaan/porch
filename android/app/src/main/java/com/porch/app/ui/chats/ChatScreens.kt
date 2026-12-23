@@ -640,7 +640,7 @@ fun ChatRow(
         ) {
             val active by AppState.activeNow.collectAsState()
             Box {
-                Avatar(c.picture, c.title, 54.dp)
+                Avatar(c.picture, c.title, 54.dp, id = c.otherId.takeIf { c.kind == "direct" })
                 com.porch.app.ui.components.ActiveDot(
                     if (c.kind == "direct") active[c.otherId] else null, 16.dp,
                     Modifier.align(Alignment.BottomEnd).offset(x = (-1).dp, y = (-1).dp),
@@ -950,7 +950,10 @@ fun ChatScreen(
     LaunchedEffect(avatarUrl, title, loaded) {
         if (loaded && title.isNotEmpty()) com.porch.app.notify.ChatHeadService.current?.updateHead(chatId, title, avatarUrl)
     }
-    val chatAccent = ChatStyle.of(info?.theme)?.accent
+    // a theme from the coin shop: its colours come from the shop's list
+    val shopThemes by com.porch.app.ui.components.Looks.items.collectAsState()
+    LaunchedEffect(info?.theme) { if (info?.theme != null && ChatStyle.themes.none { it.key == info?.theme }) com.porch.app.ui.components.Looks.wantItems() }
+    val chatAccent = ChatStyle.of(info?.theme, shopThemes)?.accent
     val scheme = MaterialTheme.colorScheme
     // A little theme colour without competing with the messages.
     val chromeColor = chatAccent?.let { lerp(scheme.surface, it, 0.09f) } ?: scheme.surface
@@ -1535,7 +1538,7 @@ fun ChatScreen(
                                     val first = timeLine || !sameGroup(prev, m)
                                     val lastInGroup = !sameGroup(m, next) || (next != null && needsTimeLine(m, next))
                                     val sender = byId[m.senderId]?.profile
-                                    CompositionLocalProvider(LocalChatTheme provides ChatStyle.of(info?.theme)) {
+                                    CompositionLocalProvider(LocalChatTheme provides ChatStyle.of(info?.theme, shopThemes)) {
                                     MessageBubble(
                                         m, mine, first = first, last = lastInGroup,
                                         senderName = if (info?.kind == "group" && prev?.senderId != m.senderId) nameOf(m.senderId) ?: "Someone" else null,

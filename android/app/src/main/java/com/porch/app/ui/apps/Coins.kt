@@ -75,7 +75,7 @@ internal var lastBalance: Long?
 
 /** Porch coins (database update 097): points inside Porch, not money. The database moves them; this only asks. */
 @Composable
-fun CoinsScreen(onBack: () -> Unit, onOpenPost: (Long) -> Unit = {}) {
+fun CoinsScreen(onBack: () -> Unit, onOpenPost: (Long) -> Unit = {}, onShop: () -> Unit = {}) {
     val me = AppState.me ?: return
     val scope = rememberCoroutineScope()
     var data by rememberLast<Coins?>("coins", null)
@@ -94,7 +94,7 @@ fun CoinsScreen(onBack: () -> Unit, onOpenPost: (Long) -> Unit = {}) {
     LaunchedEffect(me.id) { load() }
     Scaffold(topBar = { PorchTopBar(title = { BarTitle("Coins") }, navigationIcon = { BackButton(onBack) }) }) { pad ->
         PullToRefreshBox(refreshing, { refreshing = true; scope.launch { load() } }, Modifier.padding(pad).fillMaxSize()) {
-            CoinsBody(data, error, totals.takeIf { owner }, onSend = { giving = false; picking = true }, onGive = { giving = true; picking = true }, onOpenPost = onOpenPost)
+            CoinsBody(data, error, totals.takeIf { owner }, onSend = { giving = false; picking = true }, onGive = { giving = true; picking = true }, onOpenPost = onOpenPost, onShop = onShop)
         }
     }
     if (picking) PeoplePicker(if (giving) "Whose coins?" else "Send coins to", multi = false, noBots = true, withMe = giving, onDismiss = { picking = false }) { to = it.first() }
@@ -172,7 +172,7 @@ internal fun CoinMark(size: androidx.compose.ui.unit.Dp) = Box(Modifier.size(siz
 }
 
 @Composable
-internal fun CoinsBody(data: Coins?, error: String?, totals: Pair<Long, Long>?, onSend: () -> Unit, onGive: () -> Unit, onOpenPost: (Long) -> Unit = {}) {
+internal fun CoinsBody(data: Coins?, error: String?, totals: Pair<Long, Long>?, onSend: () -> Unit, onGive: () -> Unit, onOpenPost: (Long) -> Unit = {}, onShop: () -> Unit = {}) {
     LazyColumn(Modifier.fillMaxSize(), contentPadding = PaddingValues(bottom = 96.dp)) {
         item {
             Column(Modifier.padding(horizontal = Space.lg).fillMaxWidth().clip(RoundedCornerShape(24.dp)).background(MaterialTheme.colorScheme.surfaceContainer).padding(Space.xl)) {
@@ -194,6 +194,15 @@ internal fun CoinsBody(data: Coins?, error: String?, totals: Pair<Long, Long>?, 
             }
             Text("Porch coins are points to enjoy inside Porch. They aren't money and can't be bought, sold or cashed out.",
                 style = MaterialTheme.typography.bodySmall, color = MaterialTheme.colorScheme.onSurfaceVariant, modifier = Modifier.padding(horizontal = Space.xl, vertical = Space.md))
+            Row(Modifier.padding(horizontal = Space.lg).padding(bottom = Space.md).fillMaxWidth().clip(RoundedCornerShape(20.dp)).background(MaterialTheme.colorScheme.surfaceContainer)
+                .clickable(onClick = onShop).padding(Space.lg), verticalAlignment = Alignment.CenterVertically) {
+                Box(Modifier.size(44.dp).background(MiniApp.Shop.tint, CircleShape), contentAlignment = Alignment.Center) { Icon(PorchIcons.Shop, null, Modifier.size(22.dp), tint = Color.White) }
+                Column(Modifier.weight(1f).padding(horizontal = Space.md)) {
+                    Text("Shop", style = MaterialTheme.typography.titleSmall, fontWeight = FontWeight.Bold)
+                    Text("Frames, name styles and themes", style = MaterialTheme.typography.bodySmall, color = MaterialTheme.colorScheme.onSurfaceVariant)
+                }
+                Icon(PorchIcons.Right, null, Modifier.size(18.dp), tint = MaterialTheme.colorScheme.onSurfaceVariant)
+            }
             Text("History", style = MaterialTheme.typography.titleSmall, fontWeight = FontWeight.Bold, modifier = Modifier.padding(horizontal = Space.lg, vertical = Space.sm))
         }
         val rows = data?.history
@@ -207,12 +216,13 @@ internal fun CoinsBody(data: Coins?, error: String?, totals: Pair<Long, Long>?, 
 
 @Composable
 private fun CoinLine(r: CoinRow, onOpenPost: (Long) -> Unit) {
-    val who = r.otherName ?: if (r.kind == "given" || r.kind == "taken") "Porch" else "Deleted profile"
+    val porch = r.kind == "given" || r.kind == "taken" || (r.kind == "spent" && r.otherName == null)
+    val who = r.otherName ?: if (porch) "Porch" else "Deleted profile"
     Row(Modifier.fillMaxWidth().then(r.postId?.let { id -> Modifier.clickable(onClickLabel = "Open the post") { onOpenPost(id) } } ?: Modifier).padding(horizontal = Space.lg, vertical = 10.dp), verticalAlignment = Alignment.CenterVertically) {
-        if (r.kind == "given" || r.kind == "taken") CoinMark(44.dp) else Avatar(r.otherAvatar, who, 44.dp)
+        if (porch) CoinMark(44.dp) else Avatar(r.otherAvatar, who, 44.dp)
         Spacer(Modifier.width(Space.md))
         Column(Modifier.weight(1f)) {
-            Text(when (r.kind) { "sent" -> "To $who"; "received" -> "From $who"; "taken" -> "Taken back by Porch"; else -> "From Porch" },
+            Text(when (r.kind) { "sent" -> "To $who"; "received" -> "From $who"; "taken" -> "Taken back by Porch"; "spent" -> if (r.otherName != null) "A gift for $who" else "Shop"; else -> "From Porch" },
                 style = MaterialTheme.typography.bodyLarge, maxLines = 1, overflow = TextOverflow.Ellipsis)
             Text(listOf(timeAgo(r.createdAt), if (r.postId != null) "for a post" else "", r.note).filter { it.isNotBlank() }.joinToString(" · "), style = MaterialTheme.typography.bodySmall,
                 color = MaterialTheme.colorScheme.onSurfaceVariant, maxLines = 2, overflow = TextOverflow.Ellipsis)

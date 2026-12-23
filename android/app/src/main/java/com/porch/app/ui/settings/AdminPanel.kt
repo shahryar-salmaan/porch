@@ -189,7 +189,7 @@ internal fun ActiveNow(d: JsonObject, people: List<com.porch.app.data.ActivePers
     (if (all) people else people.take(5)).forEach { p ->
         Row(Modifier.fillMaxWidth().clickable { onOpenProfile(p.username) }.padding(horizontal = 14.dp, vertical = 7.dp), verticalAlignment = Alignment.CenterVertically) {
             Box {
-                Avatar(p.avatarUrl, p.displayName, 38.dp)
+                Avatar(p.avatarUrl, p.displayName, 38.dp, id = p.id)
                 if (p.here) Box(Modifier.align(Alignment.BottomEnd).size(12.dp).background(MaterialTheme.colorScheme.surfaceContainerLow, androidx.compose.foundation.shape.CircleShape)
                     .padding(2.dp).background(androidx.compose.ui.graphics.Color(0xFF31A24C), androidx.compose.foundation.shape.CircleShape))
             }
@@ -403,7 +403,7 @@ private fun Bars(label: String, values: List<Double>, modifier: Modifier, total:
 @Composable
 private fun PersonRow(u: AdminUser, onOpen: (String) -> Unit) {
     Row(Modifier.fillMaxWidth().clip(RoundedCornerShape(12.dp)).clickable { onOpen(u.username.ifBlank { u.id }) }.padding(vertical = 8.dp), verticalAlignment = Alignment.CenterVertically) {
-        Avatar(u.avatarUrl, u.displayName, 40.dp)
+        Avatar(u.avatarUrl, u.displayName, 40.dp, id = u.id)
         Spacer(Modifier.width(Space.md))
         Column(Modifier.weight(1f)) {
             Row(verticalAlignment = Alignment.CenterVertically) {

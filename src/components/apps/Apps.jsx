@@ -18,7 +18,7 @@ import Streaks from './Streaks.jsx';
 import Wallet from './Wallet.jsx';
 
 const APPS = [['notes', 'note', '#f5b700'], ['tasks', 'circleCheck', '#2f80ed'], ['calendar', 'calendar', '#e5484d'], ['wallet', 'wallet', '#1fa35b'],
-  ['prayer', 'prayer', '#0e8c8c'], ['streaks', 'flame', '#f2711c'], ['coins', 'coins', '#d99a00']];
+  ['prayer', 'prayer', '#0e8c8c'], ['streaks', 'flame', '#f2711c'], ['coins', 'coins', '#d99a00'], ['shop', 'shop', '#e0457b']];
 const PAGES = { notes: Notes, tasks: Tasks, calendar: Calendar, wallet: Wallet, prayer: Prayer, streaks: Streaks };
 const looks = Object.fromEntries(APPS.map(([k, icon, tint]) => [k, { icon, tint }]));
 
@@ -34,7 +34,7 @@ function Tiles({ line, waiting = [] }) {
   return (
     <div className="app-tiles">
       {APPS.map(([k, icon, tint]) => (
-        <a key={k} className="app-tile" style={{ '--tint': tint }} href={k === 'coins' ? '#/coins' : `#/apps/${k}`} onClick={(e) => { if (viewAs && k === 'streaks') { e.preventDefault(); toast(t('ma_viewStreaks')); } }}>
+        <a key={k} className="app-tile" style={{ '--tint': tint }} href={k === 'coins' || k === 'shop' ? `#/${k}` : `#/apps/${k}`} onClick={(e) => { if (viewAs && k === 'streaks') { e.preventDefault(); toast(t('ma_viewStreaks')); } }}>
           <span className="row"><i><Icon name={icon} size={22} /></i><strong>{t(`ma_${k}`)}</strong></span>
           <span className={`small ${waiting.includes(k) ? '' : 'muted'}`}>{line(k)}</span>
         </a>
@@ -46,7 +46,7 @@ function Tiles({ line, waiting = [] }) {
 // The owner's read-only view: nothing is counted before an app is opened, because opening it is logged.
 function TheirApps() {
   const t = useT();
-  return <><h2>{t('ma_apps')}</h2><Tiles line={(k) => t(k === 'streaks' ? 'ma_viewPrivate' : k === 'prayer' ? 'ma_viewCity' : k === 'coins' ? 'ma_open' : 'ma_viewLogged')} /></>;
+  return <><h2>{t('ma_apps')}</h2><Tiles line={(k) => t(k === 'streaks' ? 'ma_viewPrivate' : k === 'prayer' ? 'ma_viewCity' : k === 'coins' || k === 'shop' ? 'ma_open' : 'ma_viewLogged')} /></>;
 }
 
 function Home() {
@@ -76,6 +76,7 @@ function Home() {
     if (k === 'calendar') { for (let i = 1; i <= 7; i++) { const d = addDays(today, i), e = events.rows.find((x) => happensOn(x, d)); if (e) return `${dayLabel(d, t)}: ${e.title}`; } return t('ma_calendarLine'); }
     if (k === 'wallet') return entries.rows.length ? t('ma_walletMonth', { a: `৳${money(monthSums(entries.rows.filter((e) => bdt.has(e.account_id)), today.slice(0, 7)).spent)}` }) : t('ma_walletLine');
     if (k === 'prayer') return city.name;
+    if (k === 'shop') return t('shopLine');
     // no names: someone glancing at the screen shouldn't learn what you're quitting
     if (k === 'streaks') return live.length ? t('ma_bestNow', { n: S.short(Math.max(...live.map((s) => S.current(s, logs.rows, now))), t) }) : t('ma_streaksLine');
     return coins ? t('ma_haveCoins', { n: coins }) : t('ma_coinsLine');

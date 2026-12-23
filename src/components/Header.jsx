@@ -11,7 +11,7 @@ export default function Header({ page }) {
   const t = useT();
   const count = (n) => (n > 0 ? <span className="count">{n > 99 ? t('num99') : t.num(n)}</span> : null);
   const isOn = (name) =>
-    page === name || (name === 'chats' && page === 'c') || (name === 'apps' && page === 'coins') || (name === 'people' && ['groups', 'g', 'pages'].includes(page)) ||
+    page === name || (name === 'chats' && page === 'c') || (name === 'apps' && ['coins', 'shop'].includes(page)) || (name === 'people' && ['groups', 'g', 'pages'].includes(page)) ||
     (name === 'me' && page === 'u' && me && window.location.hash.startsWith(`#/u/${encodeURIComponent(me.username)}`));
   const tab = (name, href, icon, label, extra = null, desktopOnly = false, phoneOnly = false) => (
     <a className={`tab ${isOn(name) ? 'active' : ''} ${desktopOnly ? 'desk-only' : ''} ${phoneOnly ? 'phone-only' : ''}`} href={href} aria-label={label} title={label}>

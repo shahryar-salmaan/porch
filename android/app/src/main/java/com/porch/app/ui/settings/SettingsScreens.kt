@@ -129,7 +129,7 @@ fun SettingsScreen(onBack: () -> Unit, onOpen: (String) -> Unit) {
                             Modifier.fillMaxWidth().clickable { onOpen("profile") }.padding(Space.md),
                             verticalAlignment = Alignment.CenterVertically,
                         ) {
-                            com.porch.app.ui.components.Avatar(p.avatarUrl, p.displayName, 56.dp)
+                            com.porch.app.ui.components.Avatar(p.avatarUrl, p.displayName, 56.dp, id = p.id)
                             Spacer(Modifier.width(Space.md))
                             Column(Modifier.weight(1f)) {
                                 Text(p.displayName, style = MaterialTheme.typography.titleMedium.copy(fontWeight = FontWeight.Bold))

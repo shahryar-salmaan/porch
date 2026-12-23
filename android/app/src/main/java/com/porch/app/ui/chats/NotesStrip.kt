@@ -215,7 +215,7 @@ internal fun MyNoteBody(me: Profile, note: Note?, body: String, onBody: (String)
                     }
                 })
         }
-        Avatar(me.avatarUrl, me.displayName, 96.dp)
+        Avatar(me.avatarUrl, me.displayName, 96.dp, id = me.id)
         Text("${body.length}/$NOTE_MAX", style = MaterialTheme.typography.labelMedium, color = MaterialTheme.colorScheme.onSurfaceVariant, modifier = Modifier.padding(top = Space.sm))
         if (!me.isPage) Row(Modifier.fillMaxWidth().padding(top = Space.lg), horizontalArrangement = Arrangement.spacedBy(Space.sm)) {
             listOf(Triple("friends", "Friends", PorchIcons.People), Triple("everyone", "Everyone", PorchIcons.Globe)).forEach { (key, name, icon) ->
@@ -266,7 +266,7 @@ internal fun FriendNoteBody(p: Profile, note: Note, reply: String, onReply: (Str
     Column(Modifier.fillMaxWidth().padding(horizontal = Space.lg).padding(bottom = Space.lg), horizontalAlignment = Alignment.CenterHorizontally) {
         Spacer(Modifier.height(Space.sm))
         NoteBubble { Text(note.body, style = MaterialTheme.typography.titleLarge.copy(fontSize = 20.sp, lineHeight = 27.sp), fontWeight = FontWeight.SemiBold, textAlign = TextAlign.Center) }
-        Avatar(p.avatarUrl, p.displayName, 104.dp)
+        Avatar(p.avatarUrl, p.displayName, 104.dp, id = p.id)
         Spacer(Modifier.height(Space.md))
         com.porch.app.ui.components.NameLine(p.displayName, p.verified, style = MaterialTheme.typography.titleMedium.copy(fontWeight = FontWeight.Bold))
         val ago = com.porch.app.ui.components.timeAgo(note.createdAt)

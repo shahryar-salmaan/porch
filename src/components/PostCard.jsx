@@ -6,7 +6,7 @@ import { supabase } from '../supabase.js';
 import { useApp } from '../lib/live.js';
 import { useT } from '../lib/i18n.jsx';
 import { fetchBadges } from '../lib/util.js';
-import { Avatar, BadgeIcons, NameBadges, ProfileLink } from './Bits.jsx';
+import { Avatar, BadgeIcons, NameBadges, PersonName, ProfileLink } from './Bits.jsx';
 import { ask, askText, showError, toast, toastAction } from '../lib/feedback.jsx';
 import { MentionInput, MentionText } from './Mentions.jsx';
 import { Icon } from './Icons.jsx';
@@ -269,7 +269,7 @@ export default function PostCard({ post, pinned, onPin, badges, onChanged, start
             <div className="post-who" style={{ minWidth: 0, overflowWrap: 'anywhere' }}>
               <div className="name-line">
                 <ProfileLink profile={post.author}>
-                  <strong>{post.author.display_name}</strong>
+                  <strong><PersonName profile={post.author} id={post.author_id || post.author.id} /></strong>
                 </ProfileLink>
                 <NameBadges profile={post.author} />
                 <BadgeIcons badges={badges} />
@@ -896,7 +896,7 @@ function CommentRow({ c, pinned, onPin, isReply, badges, reactions, canDelete, o
       </ProfileLink>
       <div className="grow">
         <ProfileLink profile={c.author}>
-          <strong className="small">{c.author.display_name}</strong>
+          <strong className="small"><PersonName profile={c.author} /></strong>
         </ProfileLink>
         <NameBadges profile={c.author} />
         <BadgeIcons badges={badges} />

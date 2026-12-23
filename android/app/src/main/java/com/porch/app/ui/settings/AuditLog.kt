@@ -104,6 +104,7 @@ internal val AUDIT_KINDS: Map<String, AuditKind> = mapOf(
     "badge.take" to AuditKind("badges", PorchIcons.Star, "Took a badge from {who}"),
     "badge.save" to AuditKind("badges", PorchIcons.Star, "Saved a badge"),
     "badge.delete" to AuditKind("badges", PorchIcons.Star, "Deleted a badge"),
+    "shop.changed" to AuditKind("app", PorchIcons.Coins, "Changed the coin shop"),
     "coins.given" to AuditKind("app", PorchIcons.Coins, "Gave coins to {who}"),
     "coins.taken" to AuditKind("app", PorchIcons.Coins, "Took coins back from {who}"),
     "announcement.set" to AuditKind("app", PorchIcons.Bell, "Put up the banner"),
@@ -140,6 +141,7 @@ internal fun auditDetail(r: AuditRow): String {
     if ("from" in d || "to" in d) return listOfNotNull(s("rule").ifBlank { null }?.replace('_', ' ')?.let { "$it:" }, s("from").ifBlank { "none" }, "→", s("to").ifBlank { "none" }).joinToString(" ")
     return when (r.action) {
         "user.suspended" -> s("days").let { if (it == "1") "1 day" else if (it.isBlank()) "" else "$it days" }
+        "shop.changed" -> "${s("item")} · ${s("amount")} coins" + if (s("on_sale") == "yes") "" else " · hidden"
         "coins.given", "coins.taken" -> "${s("amount")} coins"
         "broadcast.sent" -> listOf(s("title"), s("recipients").let { if (it.isBlank()) "" else "to $it people" }).filter { it.isNotBlank() }.joinToString(" · ")
         "profile.edited" -> s("changed")
