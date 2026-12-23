@@ -114,7 +114,9 @@ jobs:
             export UPDATE_MANIFEST_URL="https://github.com/$RELEASES_REPO/releases/latest/download/latest.json"
           fi
           chmod +x gradlew
-          ./gradlew testDebugUnitTest assembleRelease --no-daemon --stacktrace
+          # one after the other: packing the app at the same time made the test tool crash at start-up (Dec 2026)
+          ./gradlew testDebugUnitTest --no-daemon --stacktrace
+          ./gradlew assembleRelease --no-daemon --stacktrace
 
       - name: Check the signature and package name
         run: |

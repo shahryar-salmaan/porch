@@ -98,6 +98,10 @@ select test.ok((select body from public.messages where chat_id = :'view_chat') =
 commit;
 select test.ok((select count(*) from public.messages where chat_id = :'view_chat') = 0, 'but not outside the view');
 -- their mini apps: nothing before the announced day
+reset role;
+select test.ok((select starts_at <= now() from porch_private.view_mini_start), 'update 104 starts it at once');
+update porch_private.view_mini_start set starts_at = now() + interval '1 day';
+set role authenticated;
 select test.ok(public.owner_view_as_open_app(:'view_session', 'notes') > now(), 'it starts only on the announced day');
 begin;
 select set_config('request.headers', json_build_object('x-porch-view', :'view_session')::text, true);
