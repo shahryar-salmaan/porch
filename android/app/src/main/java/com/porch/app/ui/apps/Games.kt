@@ -194,7 +194,7 @@ fun GamesScreen(onBack: () -> Unit, onOpen: (String) -> Unit) {
     )
 }
 
-private fun GameMatch.turnId() = if (turn == "x") xId else oId
+internal fun GameMatch.turnId() = if (turn == "x") xId else oId
 private fun GameMatch.other(me: String) = if (xId == me) o else x
 
 @Composable
@@ -349,11 +349,12 @@ private fun PickFriend(kind: String, only: Set<String>? = null, onDismiss: () ->
 @Composable
 fun ChatGameSheet(group: Boolean, people: List<String>, name: String, onDismiss: () -> Unit) {
     val scope = rememberCoroutineScope()
+    val context = androidx.compose.ui.platform.LocalContext.current
     var picking by remember { mutableStateOf<String?>(null) }
     var busy by remember { mutableStateOf(false) }
     fun open(id: String) {
         onDismiss()
-        com.porch.app.ui.PendingLink.uri.value = android.net.Uri.parse("porch://game/${id.removePrefix("ludo:")}")
+        com.porch.app.ui.PendingLink.open(context, android.net.Uri.parse("porch://game/${id.removePrefix("ludo:")}"))
     }
     picking?.let { kind -> PickFriend(kind, people.toSet(), onDismiss = onDismiss, onStarted = ::open); return }
     ModalBottomSheet(onDismissRequest = onDismiss, sheetState = rememberModalBottomSheetState(skipPartiallyExpanded = true)) {
@@ -628,7 +629,8 @@ private fun Board(kind: String, board: String, onMove: ((Int) -> Unit)?, last: I
                     val bg by animateColorAsState(if (lit) (if (ch == 'x') XColor else OColor).copy(alpha = 0.18f) else MaterialTheme.colorScheme.surfaceContainerHigh, label = "cell")
                     Box(
                         Modifier.weight(1f).fillMaxSize().clip(RoundedCornerShape(if (small) 4.dp else 16.dp)).background(bg)
-                            .clickable(enabled = onMove != null && ch == '.', onClickLabel = "Play row ${r + 1}, column ${c + 1}") { onMove?.invoke(i) },
+                            // a picture of the board takes no taps: they belong to the card it stands on
+                            .then(if (onMove == null) Modifier else Modifier.clickable(enabled = ch == '.', onClickLabel = "Play row ${r + 1}, column ${c + 1}") { onMove(i) }),
                         contentAlignment = Alignment.Center,
                     ) {
                         if (ch != '.') Text(if (ch == 'x') "✕" else "◯", color = if (ch == 'x') XColor else OColor, fontWeight = FontWeight.Bold,
@@ -647,7 +649,7 @@ private fun Board(kind: String, board: String, onMove: ((Int) -> Unit)?, last: I
                     val ch = board[i]
                     val lit = win?.contains(i) == true
                     Box(
-                        Modifier.weight(1f).fillMaxSize().clickable(enabled = onMove != null, onClickLabel = "Drop in column ${c + 1}") { onMove?.invoke(c) },
+                        Modifier.weight(1f).fillMaxSize().then(if (onMove == null) Modifier else Modifier.clickable(onClickLabel = "Drop in column ${c + 1}") { onMove(c) }),
                         contentAlignment = Alignment.Center,
                     ) {
                         Box(

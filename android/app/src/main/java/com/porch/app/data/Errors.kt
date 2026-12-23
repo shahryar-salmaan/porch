@@ -105,6 +105,7 @@ object Errors {
             raw.contains("cannot_review_own") -> "Someone else on the team has to review your own request."
             raw.contains("not_enough_coins") -> "There aren't enough coins for that."
             raw.contains("coins_friends_only") -> "You can send coins only to your friends."
+            raw.contains("coins_own_post") -> "This post is yours, so you can't give it coins."
             raw.contains("bad_amount") -> "Type how many coins, from 1 up."
             raw.contains("rate_limited") -> "You're doing that too fast. Please wait a little and try again."
             raw.contains("banned") -> "Your account is restricted, so you can't do this right now."

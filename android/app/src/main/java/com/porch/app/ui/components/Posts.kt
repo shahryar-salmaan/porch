@@ -106,6 +106,7 @@ import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.text.input.KeyboardCapitalization
 import androidx.compose.ui.text.input.TextFieldValue
 import androidx.compose.ui.text.withLink
+import androidx.compose.ui.layout.layout
 import androidx.compose.ui.unit.dp
 import coil3.compose.AsyncImage
 import com.porch.app.data.AppState
@@ -161,8 +162,8 @@ fun RichText(
                     val tag = m.groups[3]!!.value
                     if (tag.all { it.isDigit() }) append(m.value)
                     else withLink(LinkAnnotation.Clickable("t:$tag", TextLinkStyles(SpanStyle(color = mentionAccent ?: linkColor, fontWeight = FontWeight.Bold))) {
-                        com.porch.app.ui.PendingLink.uri.value = android.net.Uri.Builder().scheme("porch").authority("tag")
-                            .appendPath(tag.lowercase()).build()
+                        com.porch.app.ui.PendingLink.open(context, android.net.Uri.Builder().scheme("porch").authority("tag")
+                            .appendPath(tag.lowercase()).build())
                     }) { append(m.value) }
                 } else {
                     val url = m.value.trimEnd('.', ',', ')', '!', '?')
@@ -460,6 +461,8 @@ fun PostCard(
     var likes by remember(post.id, post.likeCount) { mutableStateOf(post.likeCount) }
     var reposted by remember(post.id, post.repostedByMe) { mutableStateOf(post.repostedByMe) }
     var reposts by remember(post.id, post.repostCount) { mutableStateOf(post.repostCount) }
+    var gifts by remember(post.id, post.giftCoins) { mutableStateOf(post.giftCoins) }
+    var gifting by remember { mutableStateOf(false) }
     var busy by remember { mutableStateOf(false) }
     var following by remember { mutableStateOf(false) }
     var bookmarking by remember(post.id) { mutableStateOf(false) }
@@ -851,13 +854,22 @@ fun PostCard(
                     Icon(PorchIcons.Send, null, Modifier.size(20.dp))
                 }
                 if (sending) SendPostSheet(post, onDismiss = { sending = false })
+                // Coins: give some to the author; on your own post it shows once someone gave.
+                if (if (mine) gifts > 0 else !post.authorIsBot) ActionPill(onClick = { gifting = true }, label = if (mine) "See who gave coins" else "Give coins", count = gifts) {
+                    Icon(PorchIcons.Coins, null, Modifier.size(21.dp), tint = if (gifts > 0) com.porch.app.ui.apps.CoinGold else MaterialTheme.colorScheme.onSurface)
+                }
+                if (gifting) GiftSheet(post, onTotal = { gifts = it }, onOpenProfile = onOpenProfile, onDismiss = { gifting = false })
                 // Other reactions than hearts: tap the little faces to see who reacted.
                 val tops = post.topReactions.map { if (it == "like") "love" else it }.distinct().filter { it != "love" }
                 if (likes > 0 && tops.isNotEmpty()) {
-                    Spacer(Modifier.weight(1f))
                     Row(
+                        // At the right end, only when they fit whole: a narrow phone with big numbers has no room left.
                         // (18 = this row's shift to the left and the padding here: the faces end where the photo does)
-                        Modifier.offset(x = 18.dp).clip(RoundedCornerShape(50)).clickable { showReactions = true }.padding(horizontal = 8.dp, vertical = 8.dp),
+                        Modifier.weight(1f).layout { faces, room ->
+                            val p = faces.measure(androidx.compose.ui.unit.Constraints(maxHeight = room.maxHeight))
+                            val x = room.maxWidth + 18.dp.roundToPx() - p.width
+                            layout(room.maxWidth, p.height) { if (x >= 0) p.place(x, 0) }
+                        }.clip(RoundedCornerShape(50)).clickable { showReactions = true }.padding(horizontal = 8.dp, vertical = 8.dp),
                         horizontalArrangement = Arrangement.spacedBy((-4).dp),
                     ) { tops.take(3).forEach { Text(reactionEmoji(it), fontSize = 14.sp) } }
                 }

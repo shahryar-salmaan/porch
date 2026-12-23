@@ -1764,3 +1764,13 @@ button.story-thumb { cursor: pointer; font: inherit; font-weight: 700; font-size
   .people-row > .row:not(:empty) { flex-basis: 100%; padding-left: 52px; }
   .people-row > .row:empty { display: none; }
 }
+
+/* coins on a post */
+.action.gifted .icon, .action.gifted svg { color: #e0a100; }
+.gift-sheet h3 { margin: 0; }
+.gift-sheet .btn.primary { width: 100%; justify-content: center; text-align: center; }
+.gift-amounts { display: grid; grid-template-columns: repeat(4, 1fr); gap: 8px; margin: 12px 0; }
+.gift-amounts button { display: grid; justify-items: center; gap: 6px; padding: 12px 0; border: 0; border-radius: 16px; font: inherit; font-weight: 700; background: var(--bg); color: var(--ink); cursor: pointer; }
+.gift-amounts button svg { color: #e0a100; }
+.gift-amounts button.on { background: var(--ink); color: var(--card); }
+.gift-amounts button:disabled { opacity: 0.45; cursor: default; }

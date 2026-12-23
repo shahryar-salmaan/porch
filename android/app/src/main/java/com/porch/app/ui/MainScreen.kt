@@ -124,7 +124,18 @@ import kotlinx.coroutines.flow.MutableStateFlow
 import kotlinx.coroutines.launch
 
 /** A porch:// link waiting to be opened (from a notification or another app). */
-object PendingLink { val uri = MutableStateFlow<Uri?>(null) }
+object PendingLink {
+    val uri = MutableStateFlow<Uri?>(null)
+
+    /** Opens a porch:// link from any window. A chat head or bubble is a window of its own, so there the app itself is brought to the front. */
+    fun open(context: android.content.Context, link: Uri) {
+        var at: android.content.Context? = context
+        while (at is android.content.ContextWrapper && at !is android.app.Activity) at = at.baseContext
+        if (at is com.porch.app.MainActivity) uri.value = link
+        else context.startActivity(android.content.Intent(android.content.Intent.ACTION_VIEW, link, context, com.porch.app.MainActivity::class.java)
+            .addFlags(android.content.Intent.FLAG_ACTIVITY_NEW_TASK))
+    }
+}
 
 /** Tapping the tab you're already on: that screen scrolls back to the top (or refreshes). */
 object TabReselect {

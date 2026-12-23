@@ -6,7 +6,7 @@ import {
   Crown, Ellipsis, Eye, FileText, Flag, Globe, GraduationCap, Heart, House, Image, ImagePlay, Info, Laptop, Link,
   Lock, LogOut, Mail, MailOpen, Map, MapPin, Pin, MessageCircle, Mic, PenLine, Pause, Pencil, Play, Plus, Repeat2,
   Reply, Search, Send, Settings, Shield, Smartphone, Sprout, Square, Star, Sticker, Tag, Trash2, UserPlus, UserRound,
-  Users, X, Download as DownloadIcon, ChartBarBig,
+  Users, X, Coins, Download as DownloadIcon, ChartBarBig,
 } from 'lucide-react';
 
 const icons = {
@@ -36,6 +36,7 @@ const icons = {
   arrowUp: ArrowUp,
   down: ArrowDown,
   close: X,
+  coins: Coins,
   check: Check,
   checkCircle: CircleCheck,
   verified: BadgeCheck,

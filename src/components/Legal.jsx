@@ -143,7 +143,7 @@ export function Privacy({ signedIn }) {
         <li><strong>Muted words:</strong> words you choose to mute, so posts and comments with them are folded away for you. Only you can see the list.</li>
         <li><strong>Close friends list:</strong> the people you put on your Close friends list for stories. Only you can see the list; people on it can tell only because they see stories you share with Close friends.</li>
         <li><strong>Story views and reactions:</strong> who has seen your story and what they reacted with. The person whose story it is sees both; other viewers don't. You can take a reaction back.</li>
-        <li><strong>Porch coins:</strong> how many you have, who you sent them to or got them from, and the note. Only you and the other person see it; {app} can check it to fix mistakes or misuse.</li>
+        <li><strong>Porch coins:</strong> how many you have, who you sent them to or got them from, and the note. Only you and the other person see it. When you give coins to a post, its writer sees that it was you, and everyone who can see the post sees the total; {app} can check it to fix mistakes or misuse.</li>
         <li><strong>Poll votes:</strong> which choice you picked in a poll. Other people, including the person who made the poll, see only the totals, never who voted for what.</li>
         <li><strong>Sign-up network:</strong> when an account is created we keep the internet address it came from (for IPv6, only the first part that identifies the connection) for 24 hours, to limit how many accounts one network can create and stop spam sign-ups. It is then deleted.</li>
       </ul>

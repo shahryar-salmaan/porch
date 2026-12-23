@@ -155,7 +155,7 @@ private fun CoinLine(r: CoinRow) {
         Column(Modifier.weight(1f)) {
             Text(when (r.kind) { "sent" -> "To $who"; "received" -> "From $who"; "taken" -> "Taken back by Porch"; else -> "From Porch" },
                 style = MaterialTheme.typography.bodyLarge, maxLines = 1, overflow = TextOverflow.Ellipsis)
-            Text(listOf(timeAgo(r.createdAt), r.note).filter { it.isNotBlank() }.joinToString(" · "), style = MaterialTheme.typography.bodySmall,
+            Text(listOf(timeAgo(r.createdAt), if (r.postId != null) "for a post" else "", r.note).filter { it.isNotBlank() }.joinToString(" · "), style = MaterialTheme.typography.bodySmall,
                 color = MaterialTheme.colorScheme.onSurfaceVariant, maxLines = 2, overflow = TextOverflow.Ellipsis)
         }
         Spacer(Modifier.width(Space.sm))

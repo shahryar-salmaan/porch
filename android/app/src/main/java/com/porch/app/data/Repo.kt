@@ -444,6 +444,12 @@ object Repo {
         db.rpc("send_coins", buildJsonObject { put("p_to", to); put("p_amount", amount); put("p_note", note); put("p_request", request) })
     }
 
+    // Coins on a post (098)
+    suspend fun giftInfo(post: Long): GiftInfo = db.rpc("post_gift_info", buildJsonObject { put("p_post", post) }).decodeAs<GiftInfo>()
+
+    suspend fun giftPost(post: Long, amount: Long, request: String): GiftInfo =
+        db.rpc("gift_post", buildJsonObject { put("p_post", post); put("p_amount", amount); put("p_request", request) }).decodeAs<GiftInfo>()
+
     suspend fun giveCoins(to: String, amount: Long, note: String, request: String) {
         db.rpc("owner_give_coins", buildJsonObject { put("p_to", to); put("p_amount", amount); put("p_note", note); put("p_request", request) })
     }
