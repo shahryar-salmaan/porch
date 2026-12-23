@@ -146,6 +146,7 @@ fun AboutCard(profileId: String, onOpenProfile: (String) -> Unit, onEdit: (() ->
     var partner by com.porch.app.ui.components.rememberLast<com.porch.app.data.Profile?>("partner/$profileId", null)
     val version by AppState.version.collectAsState()
     LaunchedEffect(profileId, version) {
+        if (ProfileMemory.takeAsked("${AppState.me?.id}/about/$profileId")) return@LaunchedEffect
         com.porch.app.data.attempt { Repo.profileDetails(profileId) }.onSuccess { d = it }   // a failed try keeps what is there
         val id = d?.partner
         if (id == null) partner = null

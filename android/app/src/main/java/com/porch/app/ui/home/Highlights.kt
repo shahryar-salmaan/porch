@@ -85,6 +85,7 @@ fun HighlightsRow(profile: MiniProfile, isMe: Boolean, onOpenProfile: (String) -
     var making by remember { mutableStateOf(false) }
     val scope = rememberCoroutineScope()
     LaunchedEffect(profile.id, version, reload) {
+        if (com.porch.app.ui.profile.ProfileMemory.takeAsked("${AppState.me?.id}/highlights/${profile.id}")) return@LaunchedEffect
         // (nothing before update 061) A failed try keeps what is there.
         attempt { Repo.profileHighlights(profile.id) }.onSuccess { list = it }
     }

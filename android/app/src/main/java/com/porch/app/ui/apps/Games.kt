@@ -279,12 +279,10 @@ private fun LudoRow(l: LudoGame, me: String, people: Map<String, com.porch.app.d
 
 @Composable
 private fun PickFriend(kind: String, only: Set<String>? = null, onDismiss: () -> Unit, onStarted: (String) -> Unit) {
-    var friends by remember { mutableStateOf<List<FriendRow>?>(null) }
+    val rows by com.porch.app.ui.components.rememberFriendRows()
+    val friends = remember(rows, only) { rows?.filter { it.relation == "friends" && !it.isBot && (only == null || it.id in only) } }
     var busy by remember { mutableStateOf(false) }
     val scope = rememberCoroutineScope()
-    LaunchedEffect(Unit) {
-        friends = runCatching { Repo.friendLists().filter { it.relation == "friends" && !it.isBot && (only == null || it.id in only) } }.getOrElse { AppState.toast(Errors.message(it)); emptyList() }
-    }
     var query by remember { mutableStateOf("") }
     val multi = kind == "ludo"
     var chosen by remember { mutableStateOf(listOf<String>()) }
@@ -325,7 +323,7 @@ private fun PickFriend(kind: String, only: Set<String>? = null, onDismiss: () ->
                         Text(f.displayName, fontWeight = FontWeight.Medium)
                         if (f.username.isNotBlank()) Text("@${f.username}", style = MaterialTheme.typography.bodySmall, color = MaterialTheme.colorScheme.onSurfaceVariant)
                     }
-                    if (multi) androidx.compose.material3.Checkbox(f.id in chosen, onCheckedChange = null)
+                    if (multi) com.porch.app.ui.components.PickMark(f.id in chosen)
                 }
             }
         }

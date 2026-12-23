@@ -136,6 +136,7 @@ import com.porch.app.ui.components.readPhoto
 import com.porch.app.ui.components.timeAgo
 import com.porch.app.ui.theme.Space
 import kotlinx.coroutines.Dispatchers
+import kotlinx.coroutines.async
 import kotlinx.coroutines.launch
 import kotlinx.coroutines.withContext
 
@@ -201,6 +202,7 @@ class PostListModel(
             attempt { Repo.setPin("post", post.id, pin) }
                 .onSuccess {
                     pinned = if (pin) post else null
+                    keepForNextTime()
                     AppState.toast(if (pin) "Pinned to profile" else "Post unpinned")
                 }.onFailure { AppState.toast(Errors.message(it)) }
         }
@@ -236,6 +238,8 @@ class PostListModel(
         if (offlineKey != null && me != null && app != null) {
             com.porch.app.data.OfflineStore.load(app, me, offlineKey, savedPosts)?.let { posts.addAll(it) }
         }
+        // a profile you were just on: its posts are there at once, then checked again
+        if (profileId != null && me != null) com.porch.app.ui.profile.ProfileMemory.posts(me, profileId)?.let { posts.addAll(it.first); pinned = it.second }
         refresh()
         // your comments count at once under the post, in every list it is in
         viewModelScope.launch {
@@ -245,6 +249,11 @@ class PostListModel(
                 pinned?.let { if (it.id == id) pinned = it.counted() }
             }
         }
+    }
+
+    private fun keepForNextTime() {
+        val me = AppState.me?.id ?: return
+        if (profileId != null) com.porch.app.ui.profile.ProfileMemory.putPosts(me, profileId, posts.take(20), pinned)
     }
 
     // Keep the ranking we checked so tapping the pill cannot fetch a different page.
@@ -260,16 +269,18 @@ class PostListModel(
         if (loading) return
         loading = true; refreshing = pull
         viewModelScope.launch {
+            // which post is pinned is asked at the same time, so it doesn't push the others down later
+            val pin = if (profileId == null) null else async { attempt { Repo.pinnedPostId(profileId) } }
             attempt { load(null) }
                 .onSuccess {
-                    showPage(it)
                     if (profileId != null) {
-                        pinned = attempt {
-                            Repo.pinnedPostId(profileId)?.let { id ->
-                                posts.find { p -> p.id == id && p.repostedBy == null } ?: Repo.post(id)
-                            }
-                        }.getOrNull()
+                        val asked = pin?.await()
+                        val id = asked?.getOrNull()
+                        val top = if (id == null) null else it.find { p -> p.id == id && p.repostedBy == null } ?: attempt { Repo.post(id) }.getOrNull()
+                        if (asked?.isSuccess == true) pinned = top
                     }
+                    showPage(it)
+                    keepForNextTime()
                     val me = AppState.me?.id
                     val app = com.porch.app.data.OfflineStore.app
                     if (offlineKey != null && me != null && app != null) viewModelScope.launch(kotlinx.coroutines.Dispatchers.IO) {
@@ -307,8 +318,9 @@ class PostListModel(
     fun replace(id: Long, p: FeedPost?) {
         if (pinned?.id == id) pinned = p?.takeUnless { it.hiddenFromProfile }?.copy(repostedBy = null, repostedAt = null)
         // the same post can be there twice on a profile (posted and reposted)
-        if (p == null) { posts.removeAll { it.id == id }; return }
-        for (i in posts.indices) if (posts[i].id == id) posts[i] = p.copy(repostedBy = posts[i].repostedBy, repostedAt = posts[i].repostedAt)
+        if (p == null) posts.removeAll { it.id == id }
+        else for (i in posts.indices) if (posts[i].id == id) posts[i] = p.copy(repostedBy = posts[i].repostedBy, repostedAt = posts[i].repostedAt)
+        keepForNextTime()
     }
 }
 
@@ -375,7 +387,7 @@ fun PostList(
             item { header() }
             when {
                 model.error != null && model.posts.isEmpty() -> item { ErrorState(model.error!!) { model.refresh() } }
-                !model.loadedOnce -> items(4) { com.porch.app.ui.components.PostSkeleton() }
+                !model.loadedOnce && model.posts.isEmpty() -> items(4) { com.porch.app.ui.components.PostSkeleton() }
                 model.posts.isEmpty() -> item { EmptyState(PorchIcons.Article, emptyTitle, emptyText) }
             }
             val pin = model.pinned
@@ -956,11 +968,11 @@ private fun ComposerExtra(icon: ImageVector, tint: Color, value: String, onChang
 /** Choose some of your friends (for tags or a "Specific friends" post). */
 @Composable
 fun FriendPickerDialog(title: String, chosen: List<FriendRow>, onDone: (List<FriendRow>) -> Unit) {
-    var friends by remember { mutableStateOf<List<FriendRow>?>(null) }
+    val rows by com.porch.app.ui.components.rememberFriendRows()
+    val friends = remember(rows) { rows?.filter { it.relation == "friends" } }
     var picked by remember { mutableStateOf(chosen.map { it.id }.toSet()) }
     var query by remember { mutableStateOf("") }
     var finished by remember { mutableStateOf<List<FriendRow>?>(null) }   // set by Done; closing any other way keeps what was chosen before
-    LaunchedEffect(Unit) { friends = runCatching { Repo.friendLists().filter { it.relation == "friends" } }.getOrDefault(emptyList()) }
     PorchSheet(title, scroll = false, onDismiss = { onDone(finished ?: chosen) }) { close ->
         com.porch.app.ui.components.SheetSearch(query, { query = it }, "Search friends")
         val list = friends

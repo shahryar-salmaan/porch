@@ -51,6 +51,7 @@ import com.porch.app.data.FeedPost
 import com.porch.app.data.Repo
 import com.porch.app.data.attempt
 import com.porch.app.ui.theme.Space
+import kotlinx.coroutines.async
 import kotlinx.coroutines.launch
 
 // Sending a post to a friend: the chat gets a message holding the post's link,
@@ -81,14 +82,20 @@ fun SendPostSheet(post: FeedPost?, onDismiss: () -> Unit, forwardBody: String? =
     val context = LocalContext.current
     val scope = rememberCoroutineScope()
     val state = rememberModalBottomSheetState(skipPartiallyExpanded = true)
-    var targets by remember { mutableStateOf<List<SendTarget>?>(null) }
+    var targets by rememberLast<List<SendTarget>?>("send-targets", null)
     var query by remember { mutableStateOf("") }
     var note by remember { mutableStateOf("") }
     val sent = remember { mutableStateMapOf<String, Boolean>() } // false = sending, true = sent
 
     LaunchedEffect(me.id) {
-        val chats = runCatching { Repo.myChats() }.getOrDefault(emptyList())
-        val friends = runCatching { Repo.friendLists().filter { it.relation == "friends" && !it.isBot } }.getOrDefault(emptyList())
+        val (gotChats, gotFriends) = kotlinx.coroutines.coroutineScope {
+            val c = async { attempt { Repo.myChats() } }
+            val f = async { attempt { Repo.friendLists() } }
+            c.await() to f.await()
+        }
+        if (targets != null && (gotChats.isFailure || gotFriends.isFailure)) return@LaunchedEffect   // keep the list from last time
+        val chats = gotChats.getOrDefault(emptyList())
+        val friends = gotFriends.getOrDefault(emptyList()).filter { it.relation == "friends" && !it.isBot }
         val list = chats.map {
             SendTarget("c-${it.id}", it.id, null, it.title,
                 if (it.kind == "group") "Group chat" else "@${it.otherUsername.orEmpty()}",

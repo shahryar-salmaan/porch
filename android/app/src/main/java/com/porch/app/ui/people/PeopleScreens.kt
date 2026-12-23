@@ -58,7 +58,7 @@ import kotlinx.coroutines.launch
 @Composable
 fun FriendsScreen(onOpenProfile: (String) -> Unit, onFindPeople: () -> Unit) {
     val viewer = AppState.me?.id ?: return
-    var rows by remember(viewer) { mutableStateOf<List<FriendRow>?>(null) }
+    var rows by com.porch.app.ui.components.rememberLast<List<FriendRow>?>("friend-rows", null)
     var error by remember { mutableStateOf<String?>(null) }
     var refreshing by remember { mutableStateOf(false) }
     var tab by rememberSaveable { mutableStateOf(0) }
@@ -66,12 +66,14 @@ fun FriendsScreen(onOpenProfile: (String) -> Unit, onFindPeople: () -> Unit) {
     val scope = rememberCoroutineScope()
     val version by AppState.version.collectAsState()
 
-    var suggestions by remember(viewer) { mutableStateOf<List<Suggestion>?>(null) }
+    var suggestions by com.porch.app.ui.components.rememberLast<List<Suggestion>?>("friend-suggestions", null)
     val sent = remember(viewer) { mutableStateMapOf<String, String>() }
 
     suspend fun load() {
-        attempt { Repo.friendLists() }.onSuccess { rows = it; error = null }.onFailure { error = Errors.message(it) }
-        attempt { Repo.peopleSuggestions() }.onSuccess { suggestions = it }.onFailure { if (suggestions == null) suggestions = emptyList() }
+        kotlinx.coroutines.coroutineScope {
+            launch { attempt { Repo.friendLists() }.onSuccess { rows = it; error = null }.onFailure { error = Errors.message(it) } }
+            launch { attempt { Repo.peopleSuggestions() }.onSuccess { suggestions = it }.onFailure { if (suggestions == null) suggestions = emptyList() } }
+        }
         refreshing = false
     }
     LaunchedEffect(viewer, version) { load() }

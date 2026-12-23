@@ -249,6 +249,7 @@ private fun ProfileBadges(profileId: String) {
     val version by AppState.version.collectAsState()
     var badges by remember(viewer, profileId) { mutableStateOf(ProfileMemory.badges(viewer, profileId)) }
     LaunchedEffect(viewer, profileId, version) {
+        if (ProfileMemory.takeAsked("$viewer/badges/$profileId")) return@LaunchedEffect
         runCatching { Repo.profileBadges(profileId) }.onSuccess {
             if (AppState.me?.id == viewer) { badges = it; ProfileMemory.putBadges(viewer, profileId, it) }
         }
@@ -341,8 +342,10 @@ fun ProfileScreen(
     var counts by remember(me.id, username) { mutableStateOf(seen?.counts ?: if (ownedProfile?.id == me.id) ProfileMemory.ownCounts(me.id) else null) }
     var friend by remember(me.id, username) { mutableStateOf(seen?.friend) }   // none | requested | incoming | friends | self
     var following by remember(me.id, username) { mutableStateOf(seen?.following ?: false) }
-    var messageAccess by remember(me.id, username) { mutableStateOf<String?>(null) }
-    var actionsReadyFor by remember(me.id, username) { mutableStateOf<String?>(null) }
+    var messageAccess by remember(me.id, username) { mutableStateOf(seen?.profile?.id?.takeIf { seen.canMessage }) }
+    var actionsReadyFor by remember(me.id, username) { mutableStateOf(seen?.profile?.id?.takeIf { seen.actionsReady }) }
+    // Never opened before, but their name and picture were just on the screen you came from.
+    val known = remember(me.id, username) { com.porch.app.data.KnownPeople.get(me.id, username) }
     var actionLoadFailed by remember(me.id, username) { mutableStateOf(false) }
     var canSee by remember(me.id, username) { mutableStateOf(seen?.canSee ?: (ownedProfile != null)) }   // false: a private profile you aren't let into
     var blocked by remember(me.id, username) { mutableStateOf(seen?.blocked ?: false) }
@@ -360,63 +363,54 @@ fun ProfileScreen(
     val version by AppState.version.collectAsState()
 
     suspend fun load() {
-        attempt { Repo.profileByUsername(username) }
-            .onSuccess { p ->
-                if (profile?.id != p?.id || p == null) {
-                    messageAccess = null
-                    actionsReadyFor = null
-                    actionLoadFailed = false
-                    canSee = p?.let { it.id == me.id || !it.isPrivate } == true
-                    counts = null
-                    friend = null
-                    following = false
-                    blocked = false
-                    activity = null
-                    mutuals = emptyList()
+        attempt {
+            kotlinx.coroutines.coroutineScope {
+                val first = profile == null
+                // Who it is, and everything else about them, asked at the same time when we know who they are.
+                val guess = profile?.id ?: known?.id
+                val person = async { Repo.profileByUsername(username) }
+                var rest = guess?.let { async { profileExtras(me.id, it, first) } }
+                val p = person.await()
+                if (rest != null && p?.id != guess) { rest.cancel(); rest = null }
+                if (p == null) {
+                    profile = null; missing = true; error = null
+                    ProfileMemory.forget(me.id, username); com.porch.app.data.KnownPeople.forget(me.id, username)
+                    return@coroutineScope
                 }
-                profile = p; missing = p == null; error = null
-                if (p != null) kotlinx.coroutines.coroutineScope {
-                    // everything else about them at the same time (not one question after another)
-                    val c = async { runCatching { Repo.followCounts(p.id) }.getOrNull() }
-                    val act = async { runCatching { Repo.sharedActivity(p.id) }.getOrNull() }
-                    if (p.id != me.id) {
-                        val f = async { runCatching { Repo.friendState(p.id) }.getOrNull() }
-                        val fol = async { runCatching { Repo.isFollowing(me.id, p.id) }.getOrNull() }
-                        val see = async { runCatching { Repo.canSeePrivate(me.id, p.id) }.getOrDefault(!p.isPrivate) }
-                        val reach = async { runCatching { Repo.canReach(me.id, p.id) }.getOrDefault(false) }
-                        val bl = async { runCatching { Repo.isBlocked(me.id, p.id) }.getOrNull() }
-                        val mu = async { runCatching { Repo.mutualConnections(p.id) }.getOrDefault(emptyList()) }
-                        val loadedCounts = c.await()
-                        val loadedFollow = fol.await()
-                        val loadedBlock = bl.await()
-                        val loadedReach = reach.await()
-                        canSee = see.await()
-                        loadedCounts?.let { counts = it }
-                        f.await()?.let { friend = it }
-                        if (loadedCounts != null && loadedFollow != null && loadedBlock != null) {
-                            following = loadedFollow && !loadedCounts.requested
-                            blocked = loadedBlock
-                            messageAccess = if (loadedReach) p.id else null
-                            actionsReadyFor = p.id
-                            actionLoadFailed = false
-                        } else {
-                            // A failed read is not evidence that the viewer isn't following or blocked.
-                            actionsReadyFor = null
-                            actionLoadFailed = true
-                        }
-                        mutuals = mu.await()
-                    } else {
-                        c.await()?.let { counts = it }
-                        friend = "self"; canSee = true
-                    }
-                    activity = act.await()
-                    ProfileMemory.put(me.id, username, ProfileMemory.Seen(p, counts, friend, following, canSee, blocked, activity, mutuals))
-                } else ProfileMemory.forget(me.id, username)
+                val asked = rest ?: async { profileExtras(me.id, p.id, first) }
+                // Opening it for the first time: wait a moment so the page appears whole, instead of piece by piece.
+                if (first) kotlinx.coroutines.withTimeoutOrNull(2_000) { asked.join() }
+                if (profile?.id != p.id) {
+                    messageAccess = null; actionsReadyFor = null; actionLoadFailed = false
+                    canSee = p.id == me.id || !p.isPrivate
+                    counts = null; friend = null; following = false; blocked = false; activity = null; mutuals = emptyList()
+                }
+                if (!asked.isCompleted) { profile = p; missing = false; error = null }
+                val x = asked.await()
+                x.counts?.let { counts = it }
+                if (p.id == me.id) { friend = "self"; canSee = true }
+                else {
+                    canSee = x.canSee ?: !p.isPrivate
+                    x.friend?.let { friend = it }
+                    if (x.counts != null && x.following != null && x.blocked != null) {
+                        following = x.following && !x.counts.requested
+                        blocked = x.blocked
+                        messageAccess = p.id.takeIf { x.canMessage }
+                        actionsReadyFor = p.id
+                        actionLoadFailed = false
+                    } else if (actionsReadyFor != p.id) actionLoadFailed = true
+                    // (else: a failed read is not evidence that anything changed, so the buttons stay)
+                    mutuals = x.mutuals
+                }
+                activity = x.activity
+                profile = p; missing = false; error = null
+                ProfileMemory.put(me.id, username, ProfileMemory.Seen(p, counts, friend, following, canSee, blocked, activity, mutuals,
+                    actionsReady = actionsReadyFor == p.id, canMessage = messageAccess == p.id))
             }
-            .onFailure {
-                error = Errors.message(it)
-                if (actionsReadyFor == null) actionLoadFailed = true
-            }
+        }.onFailure {
+            error = Errors.message(it)
+            if (actionsReadyFor == null) actionLoadFailed = true
+        }
     }
     LaunchedEffect(me.id, username, version, staffTools) { if (!staffTools) load() }
 
@@ -435,7 +429,7 @@ fun ProfileScreen(
     val isMe = p?.id == me.id || me.profiles.any { it.id == p?.id }
     Scaffold(topBar = {
         PorchTopBar(
-            title = { com.porch.app.ui.components.BarTitle(p?.displayName ?: "") },
+            title = { com.porch.app.ui.components.BarTitle(p?.displayName ?: known?.displayName?.takeIf { !missing && error == null } ?: "") },
             navigationIcon = { BackButton(onBack) },
             actions = {
                 if (p != null) Box {
@@ -459,12 +453,14 @@ fun ProfileScreen(
         )
     }) { pad ->
         Box(Modifier.padding(pad).fillMaxSize()) {
+            // Their posts start loading together with the profile, not after it.
+            if (p == null && known != null && !missing && error == null) profileModel(known.id)
             when {
                 error != null && p == null -> ErrorState(error!!) { scope.launch { load() } }
                 missing -> EmptyState(PorchIcons.RemovePerson, "Profile not found", "This profile doesn't exist or isn't available.")
-                p == null -> ProfileLoadingHeader()
+                p == null -> ProfileLoadingHeader(known)
                 else -> {
-                    val model = viewModel(key = "profile-${p.id}") { PostListModel(profileId = p.id) { before -> Repo.profilePostsWithReposts(p.id, before) } }
+                    val model = profileModel(p.id)
                     val requested = counts?.requested == true
                     PostList(model, onOpenProfile, onOpenPost,
                         if (canSee) "No posts yet" else "This profile is private",
@@ -492,7 +488,7 @@ fun ProfileScreen(
                                         if (actionLoadFailed) {
                                             ProfileButton("Retry profile actions", { act {} }, w, enabled = !busy)
                                         } else {
-                                            repeat(if (p.isPage) 1 else 2) { ProfilePlaceholder(w.height(42.dp)) }
+                                            repeat(if (p.isPage) 1 else 2) { ProfilePlaceholder(w.height(38.dp)) }
                                         }
                                     } else if (blocked) {
                                         ProfileButton("Unblock", { act { Repo.setBlocked(me.id, p.id, false) } }, w, enabled = !busy)
@@ -533,7 +529,7 @@ fun ProfileScreen(
         onConfirm = { act { Repo.removeFriend(p.id) } }, onDismiss = { confirmUnfriend = false })
     if (confirmBlock && p != null) ConfirmDialog("Block ${p.displayName}?",
         "They won't be able to see your posts or message you, and you won't see theirs. They are not told.", "Block", danger = true,
-        onConfirm = { act { Repo.setBlocked(me.id, p.id, true) } }, onDismiss = { confirmBlock = false })
+        onConfirm = { act { Repo.setBlocked(me.id, p.id, true); ProfileMemory.forgetPosts(me.id, p.id) } }, onDismiss = { confirmBlock = false })
 }
 
 @Composable
@@ -542,18 +538,82 @@ private fun ProfilePlaceholder(modifier: Modifier) {
 }
 
 @Composable
-private fun ProfileLoadingHeader() {
+private fun profileModel(id: String): PostListModel =
+    viewModel(key = "profile-$id") { PostListModel(profileId = id) { before -> Repo.profilePostsWithReposts(id, before) } }
+
+/** Everything about a profile besides the profile itself; null = couldn't be read. */
+private class ProfileExtras(
+    val counts: FollowCounts?, val activity: SharedActivity?, val friend: String?, val following: Boolean?,
+    val canSee: Boolean?, val canMessage: Boolean, val blocked: Boolean?, val mutuals: List<MutualRow>,
+)
+
+/** Asks for all of it at once. [whole]: also About, badges and highlights, so the page can appear in one go. */
+private suspend fun profileExtras(me: String, id: String, whole: Boolean): ProfileExtras = kotlinx.coroutines.coroutineScope {
+    val counts = async { attempt { Repo.followCounts(id) }.getOrNull() }
+    val activity = async { attempt { Repo.sharedActivity(id) }.getOrNull() }
+    val other = id != me
+    val friend = if (other) async { attempt { Repo.friendState(id) }.getOrNull() } else null
+    val following = if (other) async { attempt { Repo.isFollowing(me, id) }.getOrNull() } else null
+    val see = if (other) async { attempt { Repo.canSeePrivate(me, id) }.getOrNull() } else null
+    val reach = if (other) async { attempt { Repo.canReach(me, id) }.getOrDefault(false) } else null
+    val blocked = if (other) async { attempt { Repo.isBlocked(me, id) }.getOrNull() } else null
+    val mutuals = if (other) async { attempt { Repo.mutualConnections(id) }.getOrDefault(emptyList()) } else null
+    if (whole) {
+        // Kept where each part of the page looks for what it showed last time. One that fails is asked again there.
+        launch { attempt { Repo.profileBadges(id) }.onSuccess { ProfileMemory.putBadges(me, id, it); ProfileMemory.asked("$me/badges/$id") } }
+        launch {
+            attempt { Repo.profileHighlights(id) }.onSuccess {
+                com.porch.app.ui.components.LastSeen.put("$me/highlights/$id", it); ProfileMemory.asked("$me/highlights/$id")
+            }
+        }
+        launch {
+            attempt { Repo.profileDetails(id) }.onSuccess { d ->
+                val partner = d?.partner?.let { attempt { Repo.profileById(it) }.getOrNull() }
+                com.porch.app.ui.components.LastSeen.put("$me/about/$id", d)
+                com.porch.app.ui.components.LastSeen.put("$me/partner/$id", partner)
+                if (d?.partner == null || partner != null) ProfileMemory.asked("$me/about/$id")
+            }
+        }
+    }
+    ProfileExtras(counts.await(), activity.await(), friend?.await(), following?.await(), see?.await(), reach?.await() == true, blocked?.await(), mutuals?.await().orEmpty())
+}
+
+/** The page while it loads: with their picture and name when we already have them, laid out like the real one. */
+@Composable
+internal fun ProfileLoadingHeader(known: com.porch.app.data.MiniProfile? = null) {
     Column(Modifier.fillMaxWidth()) {
         Box(Modifier.fillMaxWidth().height(192.dp)) {
-            ProfilePlaceholder(Modifier.fillMaxWidth().height(144.dp))
-            Spacer(Modifier.align(Alignment.BottomStart).padding(start = Space.lg).size(88.dp)
-                .clip(CircleShape).background(MaterialTheme.colorScheme.surfaceContainerHighest))
+            val cover = Modifier.fillMaxWidth().height(144.dp)
+            if (known == null) Spacer(cover.background(MaterialTheme.colorScheme.surfaceContainerHigh))
+            else {
+                val tint = avatarColor(known.displayName)
+                Spacer(cover.background(androidx.compose.ui.graphics.Brush.verticalGradient(listOf(tint.copy(alpha = 0.45f), tint.copy(alpha = 0.12f)))))
+            }
+            Box(Modifier.align(Alignment.BottomStart).offset(x = Space.lg)) {
+                if (known != null) com.porch.app.ui.home.StoryAvatar(known.id, known.avatarUrl, known.displayName, 88.dp, onOpenProfile = {})
+                else Spacer(Modifier.size(88.dp).clip(CircleShape).background(MaterialTheme.colorScheme.surfaceContainerHighest))
+            }
         }
-        Column(Modifier.padding(horizontal = Space.lg, vertical = Space.md), verticalArrangement = Arrangement.spacedBy(Space.md)) {
-            ProfilePlaceholder(Modifier.width(180.dp).height(26.dp))
-            ProfilePlaceholder(Modifier.width(112.dp).height(16.dp))
+        Column(Modifier.padding(horizontal = Space.lg)) {
+            Spacer(Modifier.height(Space.sm))
+            if (known != null) {
+                Row(verticalAlignment = Alignment.CenterVertically) {
+                    Text(known.displayName, style = MaterialTheme.typography.headlineSmall.copy(fontWeight = FontWeight.ExtraBold, letterSpacing = (-0.4).sp),
+                        maxLines = 2, overflow = TextOverflow.Ellipsis, modifier = Modifier.weight(1f, fill = false))
+                    Spacer(Modifier.width(Space.xs))
+                    NameBadges(known.verified, known.isBot, 20.dp)
+                }
+                Text("@${known.username}", color = MaterialTheme.colorScheme.onSurfaceVariant, style = MaterialTheme.typography.bodyMedium)
+            } else {
+                ProfilePlaceholder(Modifier.width(180.dp).height(26.dp))
+                Spacer(Modifier.height(Space.sm))
+                ProfilePlaceholder(Modifier.width(112.dp).height(16.dp))
+            }
+            Spacer(Modifier.height(Space.lg))
+            ProfilePlaceholder(Modifier.width(220.dp).height(16.dp))
+            Spacer(Modifier.height(Space.lg))
             Row(Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.spacedBy(Space.sm)) {
-                repeat(2) { ProfilePlaceholder(Modifier.weight(1f).height(42.dp)) }
+                repeat(2) { ProfilePlaceholder(Modifier.weight(1f).height(38.dp)) }
             }
         }
     }
@@ -1454,6 +1514,8 @@ object ProfileMemory {
     data class Seen(
         val profile: Profile, val counts: FollowCounts?, val friend: String?, val following: Boolean,
         val canSee: Boolean, val blocked: Boolean, val activity: SharedActivity?, val mutuals: List<MutualRow>,
+        /** Follow, Message and so on were known, so they can be shown again at once. */
+        val actionsReady: Boolean = false, val canMessage: Boolean = false,
     )
     private val seen = object : LinkedHashMap<String, Seen>(32, 0.75f, true) {
         override fun removeEldestEntry(eldest: MutableMap.MutableEntry<String, Seen>?) = size > 40
@@ -1468,9 +1530,21 @@ object ProfileMemory {
     private val countCache = object : LinkedHashMap<String, FollowCounts>(8, 0.75f, true) {
         override fun removeEldestEntry(eldest: MutableMap.MutableEntry<String, FollowCounts>?) = size > 8
     }
+    private val postCache = object : LinkedHashMap<String, Pair<List<com.porch.app.data.FeedPost>, com.porch.app.data.FeedPost?>>(32, 0.75f, true) {
+        override fun removeEldestEntry(eldest: MutableMap.MutableEntry<String, Pair<List<com.porch.app.data.FeedPost>, com.porch.app.data.FeedPost?>>?) = size > 30
+    }
+    /** The first posts of a profile and the pinned one, as last seen. */
+    @Synchronized fun posts(viewer: String, target: String) = postCache["$viewer/$target"]
+    @Synchronized fun putPosts(viewer: String, target: String, posts: List<com.porch.app.data.FeedPost>, pinned: com.porch.app.data.FeedPost?) { postCache["$viewer/$target"] = posts to pinned }
+    @Synchronized fun forgetPosts(viewer: String, target: String) { postCache.remove("$viewer/$target") }
+
+    // Parts the profile page already asked for while it opened: the part itself then doesn't ask a second time.
+    private val justAsked = HashMap<String, Long>()
+    @Synchronized fun asked(what: String) { justAsked[what] = System.nanoTime() }
+    @Synchronized fun takeAsked(what: String): Boolean = justAsked.remove(what)?.let { System.nanoTime() - it < 10_000_000_000L } == true
     @Synchronized fun badges(viewer: String, target: String) = badgeCache[viewer to target].orEmpty()
     @Synchronized fun putBadges(viewer: String, target: String, badges: List<com.porch.app.data.BadgeInfo>) { badgeCache[viewer to target] = badges }
     @Synchronized fun ownCounts(viewer: String) = countCache[viewer]
     @Synchronized fun putOwnCounts(viewer: String, counts: FollowCounts) { countCache[viewer] = counts }
-    @Synchronized fun clear() { seen.clear(); badgeCache.clear(); countCache.clear() }
+    @Synchronized fun clear() { seen.clear(); badgeCache.clear(); countCache.clear(); postCache.clear(); justAsked.clear() }
 }

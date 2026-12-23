@@ -267,7 +267,14 @@ object Repo {
 
     // ------------------------------------------------------------ posts
 
-    private suspend fun feedRpc(params: JsonObject): List<FeedPost> {
+    /** Remembers who was just shown, so their profile opens with its name and picture at once. */
+    private fun know(people: List<MiniProfile>) = KnownPeople.add(AppState.me?.id, people)
+
+    private suspend fun feedRpc(params: JsonObject): List<FeedPost> = loadFeed(params).also { posts ->
+        know(posts.map { MiniProfile(it.authorId, it.authorUsername, it.authorName, it.authorAvatar, it.authorVerified, it.authorIsBot) })
+    }
+
+    private suspend fun loadFeed(params: JsonObject): List<FeedPost> {
         try {
             return rpcList("feed_posts_with_photos", params)
         } catch (e: PostgrestRestException) {
@@ -761,7 +768,9 @@ object Repo {
     private fun commentColumns(edited: Boolean, replies: Boolean = true) =
         Columns.raw("id, post_id, author_id, body, created_at, ${if (edited) "edited_at, " else ""}${if (replies) "reply_to, " else ""}author:profiles!comments_author_id_fkey($MINI)")
 
-    suspend fun comments(postId: Long): List<Comment> {
+    suspend fun comments(postId: Long): List<Comment> = loadComments(postId).also { rows -> know(rows.mapNotNull { it.author }) }
+
+    private suspend fun loadComments(postId: Long): List<Comment> {
         suspend fun get(edited: Boolean, replies: Boolean) = db.from("comments").select(commentColumns(edited, replies)) {
             filter { eq("post_id", postId) }
             order("created_at", Order.ASCENDING)
@@ -1129,7 +1138,9 @@ object Repo {
     suspend fun respondFriendRequest(other: String, accept: Boolean): String =
         rpcText("respond_friend_request", buildJsonObject { put("p_other", other); put("p_accept", accept) })
     suspend fun removeFriend(other: String): String = rpcText("remove_friend", buildJsonObject { put("p_other", other) })
-    suspend fun friendLists(): List<FriendRow> = rpcList("friend_lists")
+    suspend fun friendLists(): List<FriendRow> = rpcList<FriendRow>("friend_lists").also { rows ->
+        know(rows.map { MiniProfile(it.id, it.username, it.displayName, it.avatarUrl, it.verified, it.isBot) })
+    }
 
     /** A post's earlier versions, newest first (only for posts you can see). */
     suspend fun postEdits(postId: Long): List<PostEdit> =
@@ -1186,6 +1197,7 @@ object Repo {
                 .recoverCatching { load("$base, broadcast:broadcasts(title, body, link)") }
                 .getOrElse { load(base) }
         }
+        know(rows.mapNotNull { it.actor })
         // "reacted 😂 to your post": which reaction each person left (your own posts' reactions).
         val likes = rows.filter { it.kind == "like" && it.postId != null && it.actor != null }
         if (likes.isEmpty()) return rows
@@ -1241,7 +1253,9 @@ object Repo {
         db.rpc("answer_chat_request", buildJsonObject { put("p_chat", chatId); put("p_accept", accept) })
     }
 
-    suspend fun myChats(): List<ChatSummary> = rpcList("my_chats")
+    suspend fun myChats(): List<ChatSummary> = rpcList<ChatSummary>("my_chats").also { rows ->
+        know(rows.filter { it.kind != "group" }.map { MiniProfile(it.otherId.orEmpty(), it.otherUsername.orEmpty(), it.otherName.orEmpty(), it.otherAvatar, it.otherVerified, it.otherIsBot == true) })
+    }
 
     suspend fun ignoredChats(): List<ChatSummary> =
         rpcList("chat_inbox", buildJsonObject { put("p_ignored", true) })
