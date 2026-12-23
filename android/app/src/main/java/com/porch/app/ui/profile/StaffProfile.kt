@@ -206,12 +206,12 @@ fun StaffProfileSheet(p: Profile, onBadges: () -> Unit, onDone: () -> Unit) {
                         if (me.can("users.ban")) FilterChip(days == 0, { days = 0 }, { Text("For good") })
                     }
                     Spacer(Modifier.height(Space.sm))
-                    OutlinedTextField(reason, { reason = it.take(300) }, label = { Text("Reason (they'll see it)") }, modifier = Modifier.fillMaxWidth())
+                    OutlinedTextField(reason, { reason = it.take(300) }, label = { Text(if (me.staffRole == "owner") "Reason (optional, they'll see it)" else "Reason (they'll see it)") }, modifier = Modifier.fillMaxWidth())
                 }
             },
             confirmButton = {
-                DialogConfirm(danger = true, enabled = !busy && reason.isNotBlank(), onClick = {
-                    val r = reason.trim()
+                DialogConfirm(danger = true, enabled = !busy && (reason.isNotBlank() || me.staffRole == "owner"), onClick = {
+                    val r = reason.trim().ifEmpty { "No reason given" }
                     banning = false
                     act(if (days == 0) "Banned" else "Suspended for $days days") {
                         if (days == 0) Repo.banProfileOwner(p.id, r) else Repo.suspendProfileOwner(p.id, r, days)

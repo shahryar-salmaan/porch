@@ -634,6 +634,59 @@ data class InvestigatedMessage(
     @SerialName("deleted_at") val deletedAt: String? = null,
 )
 
+/** Owner investigation (096): photos and voice messages of a chat, reactions in it, what Porch removed. */
+@Serializable
+data class InvestigatedMedia(
+    val id: Long,
+    @SerialName("sender_username") val senderUsername: String? = null,
+    @SerialName("sender_name") val senderName: String? = null,
+    val photos: List<String> = emptyList(),
+    @SerialName("audio_url") val audioUrl: String? = null,
+    @SerialName("audio_ms") val audioMs: Long? = null,
+    @SerialName("created_at") val createdAt: String,
+)
+
+@Serializable
+data class InvestigatedReaction(@SerialName("message_id") val messageId: Long, @SerialName("profile_id") val profileId: String, val username: String? = null, val emoji: String)
+
+@Serializable
+data class RemovedMessage(
+    @SerialName("message_id") val messageId: Long,
+    @SerialName("chat_id") val chatId: String,
+    val body: String = "",
+    @SerialName("had_media") val hadMedia: Boolean = false,
+    val reason: String = "",
+    @SerialName("removed_at") val removedAt: String,
+)
+
+/** Porch coins (097): your balance and history. */
+@Serializable
+data class Coins(val balance: Long = 0, val history: List<CoinRow> = emptyList())
+
+@Serializable
+data class CoinRow(
+    val id: Long,
+    val amount: Long,
+    val kind: String,   // sent, received, given (by Porch) or taken
+    val note: String = "",
+    @SerialName("created_at") val createdAt: String,
+    @SerialName("other_username") val otherUsername: String? = null,
+    @SerialName("other_name") val otherName: String? = null,
+    @SerialName("other_avatar") val otherAvatar: String? = null,
+)
+
+/** Admin dashboard, owner only (096): who sends the most messages. Numbers, never to whom. */
+@Serializable
+data class TopChatter(
+    val id: String,
+    val username: String = "",
+    @SerialName("display_name") val displayName: String = "",
+    @SerialName("avatar_url") val avatarUrl: String? = null,
+    val verified: String? = null,
+    val sent: Long = 0,
+    val chats: Long = 0,
+)
+
 /** One day on the Admin charts (admin_activity and admin_usage). */
 @Serializable
 data class AdminDay(

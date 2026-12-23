@@ -86,14 +86,14 @@ internal class PeopleFound(val people: List<PickedPerson>?, val searching: Boole
 
 /** Your friends at once (matched on the phone as you type), then everyone else who matches. */
 @Composable
-internal fun rememberPeople(typed: String, exclude: Set<String> = emptySet()): PeopleFound {
+internal fun rememberPeople(typed: String, exclude: Set<String> = emptySet(), friendsOnly: Boolean = false): PeopleFound {
     val rows by rememberFriendRows()
     var others by remember { mutableStateOf<Pair<String, List<PickedPerson>>?>(null) }   // what was searched, who was found
     var failed by remember { mutableStateOf<String?>(null) }
     val q = typed.trim()
     LaunchedEffect(q) {
         failed = null
-        if (q.isEmpty()) return@LaunchedEffect
+        if (q.isEmpty() || friendsOnly) return@LaunchedEffect
         delay(250)
         attempt { Repo.search(q, "people") }
             .onSuccess { found -> others = q to found.map { PickedPerson(it.id, it.title, it.imageUrl, it.subtitle.orEmpty().removePrefix("@"), it.verified) } }
@@ -102,7 +102,7 @@ internal fun rememberPeople(typed: String, exclude: Set<String> = emptySet()): P
     val me = AppState.me?.id
     val friends = rows?.filter { it.relation == "friends" }?.map { it.picked() }
     val everyone = if (q.isEmpty()) friends else (friendsMatching(friends.orEmpty(), q) + others?.takeIf { it.first == q }?.second.orEmpty()).distinctBy { it.id }
-    return PeopleFound(everyone?.filter { it.id !in exclude && it.id != me }, q.isNotEmpty() && others?.first != q && failed == null, failed)
+    return PeopleFound(everyone?.filter { it.id !in exclude && it.id != me }, q.isNotEmpty() && !friendsOnly && others?.first != q && failed == null, failed)
 }
 
 /** The list under a search box: friends or results, or grey rows while there is nothing to show yet. */
@@ -121,11 +121,11 @@ internal fun LazyListScope.peopleRows(found: PeopleFound, typed: String, trailin
 
 /** Search for people (friends first) and pick one or several. */
 @Composable
-fun PeoplePicker(title: String, multi: Boolean, exclude: Set<String> = emptySet(), onDismiss: () -> Unit, onPicked: (List<PickedPerson>) -> Unit) {
+fun PeoplePicker(title: String, multi: Boolean, exclude: Set<String> = emptySet(), friendsOnly: Boolean = false, onDismiss: () -> Unit, onPicked: (List<PickedPerson>) -> Unit) {
     var q by remember { mutableStateOf("") }
     val chosen = remember { mutableStateListOf<PickedPerson>() }
     PorchSheet(title, scroll = false, onDismiss = onDismiss) { close ->
-        PickerBody(q, { q = it.take(40) }, rememberPeople(q, exclude), chosen, multi,
+        PickerBody(q, { q = it.take(40) }, rememberPeople(q, exclude, friendsOnly), chosen, multi,
             onTap = { p -> if (!multi) close { onPicked(listOf(p)) } else if (!chosen.removeAll { it.id == p.id }) { chosen.add(p); q = "" } },
             onNext = { close { onPicked(chosen.toList()) } })
     }

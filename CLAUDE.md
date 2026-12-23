@@ -25,6 +25,9 @@ in plain words and keep setup steps simple.
 - Admins and moderators must not read private chats, only reported messages. The one exception is the
   owner's investigation tool (migration 013): owner role only, a written reason every time, logged with
   `audit(...)`, disclosed in the Terms (`src/components/Legal.jsx`). Never widen it to other roles.
+  Migration 096 adds removing a message or reaction and seeing photos/voice messages, under the same rules. Never add editing the words of private messages or signing in as someone else.
+- Porch coins (migration 097) are points, not money: no buying, selling or cashing out. They move only through `send_coins` / `owner_give_coins`;
+  every change is a row in `coin_ledger`, which is never edited.
 - Staff roles (owner/admin/moderator/support) live in `staff_roles`; check powers with
   `has_perm('...')` in the database. Log staff actions with `audit(...)`. Guide in `STAFF.md`.
 - Live updates (Supabase Realtime) must be filtered to the person's own rows (`user_id=eq.`, `chat_id=in.(...)`).

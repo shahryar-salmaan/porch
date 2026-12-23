@@ -416,6 +416,45 @@ object Repo {
             if (before != null) put("p_before", before)
         })
 
+    // Update 096: the same rules (owner, reason, code, logged) for media, reactions and removing.
+    suspend fun investigateMedia(chat: String, reason: String, before: Long? = null): List<InvestigatedMedia> =
+        rpcList("owner_investigate_media", buildJsonObject {
+            put("p_chat", chat); put("p_reason", reason)
+            if (before != null) put("p_before", before)
+        })
+
+    suspend fun investigateReactions(chat: String, reason: String): List<InvestigatedReaction> =
+        rpcList("owner_investigate_reactions", buildJsonObject { put("p_chat", chat); put("p_reason", reason) })
+
+    suspend fun removedMessages(profile: String, reason: String): List<RemovedMessage> =
+        rpcList("owner_removed_messages", buildJsonObject { put("p_profile", profile); put("p_reason", reason) })
+
+    suspend fun ownerRemoveMessage(id: Long, reason: String) {
+        db.rpc("owner_remove_message", buildJsonObject { put("p_message", id); put("p_reason", reason) })
+    }
+
+    suspend fun ownerRemoveReaction(message: Long, profile: String, reason: String) {
+        db.rpc("owner_remove_reaction", buildJsonObject { put("p_message", message); put("p_profile", profile); put("p_reason", reason) })
+    }
+
+    // Porch coins (097). [request] is made once per send, so trying again can't send twice.
+    suspend fun myCoins(): Coins = db.rpc("my_coins").decodeAs<Coins>()
+
+    suspend fun sendCoins(to: String, amount: Long, note: String, request: String) {
+        db.rpc("send_coins", buildJsonObject { put("p_to", to); put("p_amount", amount); put("p_note", note); put("p_request", request) })
+    }
+
+    suspend fun giveCoins(to: String, amount: Long, note: String, request: String) {
+        db.rpc("owner_give_coins", buildJsonObject { put("p_to", to); put("p_amount", amount); put("p_note", note); put("p_request", request) })
+    }
+
+    /** Owner: how many coins exist, and how many profiles have some. */
+    suspend fun coinTotals(): Pair<Long, Long> = db.rpc("owner_coin_totals").decodeAs<JsonObject>().let {
+        (it["coins"]?.jsonPrimitive?.longOrNull ?: 0) to (it["holders"]?.jsonPrimitive?.longOrNull ?: 0)
+    }
+
+    suspend fun topChatters(days: Int): List<TopChatter> = rpcList("owner_top_chatters", buildJsonObject { put("p_days", days) })
+
     /** Two-step check for the owner tools: the id of a verified authenticator, or null if none is set up. */
     suspend fun verifiedTotpFactor(): String? =
         sb.auth.mfa.retrieveFactorsForCurrentUser().firstOrNull { it.factorType == "totp" && it.isVerified }?.id
@@ -935,6 +974,7 @@ object Repo {
         listOf("my_stickers", "my_stickers", "profile_id", "id", "*"),
         listOf("favourite_stickers", "favourite_stickers", "profile_id", "sticker", "*"),
         listOf("reactions_on_stories", "story_reactions", "profile_id", "story_id", "*"),
+        listOf("coins", "coin_ledger", "profile_id", "id", "*"),
     )
 
     /**

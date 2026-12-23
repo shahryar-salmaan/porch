@@ -1,8 +1,6 @@
 package com.porch.app.ui.chats
 
-import com.porch.app.ui.components.PorchDialog
 import com.porch.app.ui.components.DialogConfirm
-import com.porch.app.ui.components.DialogCancel
 import androidx.compose.foundation.background
 import androidx.compose.foundation.clickable
 import androidx.compose.foundation.layout.imePadding
@@ -12,7 +10,6 @@ import androidx.compose.foundation.verticalScroll
 import androidx.compose.material3.ExperimentalMaterial3Api
 import androidx.compose.material3.ModalBottomSheet
 import androidx.compose.material3.rememberModalBottomSheetState
-import androidx.compose.ui.graphics.Brush
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.foundation.layout.Arrangement
@@ -29,10 +26,14 @@ import androidx.compose.foundation.layout.width
 import androidx.compose.foundation.layout.widthIn
 import androidx.compose.foundation.lazy.LazyRow
 import androidx.compose.foundation.lazy.items
+import androidx.compose.foundation.shape.CircleShape
 import androidx.compose.foundation.shape.RoundedCornerShape
-import androidx.compose.material3.FilterChip
+import androidx.compose.foundation.selection.selectable
+import androidx.compose.material3.Icon
+import androidx.compose.ui.draw.alpha
+import com.porch.app.data.attempt
+import com.porch.app.ui.components.PorchIcons
 import androidx.compose.material3.MaterialTheme
-import androidx.compose.material3.OutlinedTextField
 import androidx.compose.material3.Surface
 import androidx.compose.material3.Text
 import androidx.compose.material3.TextButton
@@ -150,108 +151,145 @@ private fun StripItem(avatar: String?, name: String, label: String, note: String
     }
 }
 
+/** "3h ago" for a note, or how long is left of your own. */
+private fun hoursLeft(expiresAt: String): String? = runCatching {
+    val min = java.time.Duration.between(java.time.Instant.now(), java.time.OffsetDateTime.parse(expiresAt).toInstant()).toMinutes()
+    when { min <= 0 -> null; min < 60 -> "Disappears in ${min}m"; else -> "Disappears in ${min / 60}h" }
+}.getOrNull()
+
+/** The note as a speech bubble with two small dots leading to the picture under it. */
+@Composable
+private fun NoteBubble(modifier: Modifier = Modifier, content: @Composable () -> Unit) {
+    val color = MaterialTheme.colorScheme.surfaceContainerHighest
+    Column(modifier, horizontalAlignment = Alignment.CenterHorizontally) {
+        Surface(shape = RoundedCornerShape(26.dp), color = color, modifier = Modifier.widthIn(min = 120.dp, max = 300.dp)) {
+            Box(Modifier.padding(horizontal = 22.dp, vertical = 16.dp), contentAlignment = Alignment.Center) { content() }
+        }
+        Box(Modifier.offset(x = (-16).dp, y = (-5).dp).size(14.dp).background(color, CircleShape))
+        Box(Modifier.offset(x = (-7).dp, y = (-3).dp).size(7.dp).background(color, CircleShape))
+    }
+}
+
+@OptIn(ExperimentalMaterial3Api::class)
+@Composable
+private fun NoteSheet(busy: Boolean, onDismiss: () -> Unit, content: @Composable () -> Unit) {
+    ModalBottomSheet(onDismissRequest = { if (!busy) onDismiss() }, sheetState = rememberModalBottomSheetState(skipPartiallyExpanded = true),
+        containerColor = MaterialTheme.colorScheme.surfaceContainerLow) {
+        Box(Modifier.imePadding().verticalScroll(rememberScrollState())) { content() }
+    }
+}
+
 @Composable
 private fun MyNoteDialog(me: Profile, note: Note?, onDone: () -> Unit) {
     val scope = rememberCoroutineScope()
     var body by remember { mutableStateOf(note?.body ?: "") }
     var audience by remember { mutableStateOf(note?.audience ?: if (me.isPage) "everyone" else "friends") }
     var busy by remember { mutableStateOf(false) }
-    PorchDialog(
-        onDismissRequest = onDone,
-        title = { Text("Your note") },
-        text = {
-            Column {
-                Text("A short line friends see above your picture. It disappears after 24 hours.",
-                    style = MaterialTheme.typography.bodySmall, color = MaterialTheme.colorScheme.onSurfaceVariant)
-                Spacer(Modifier.height(Space.sm))
-                OutlinedTextField(body, { body = it.take(NOTE_MAX) }, singleLine = true, placeholder = { Text("What's on your mind?") },
-                    supportingText = { Text("${NOTE_MAX - body.length}") }, modifier = Modifier.fillMaxWidth())
-                if (!me.isPage) Row(horizontalArrangement = Arrangement.spacedBy(Space.sm)) {
-                    FilterChip(audience == "friends", { audience = "friends" }, label = { Text("Friends") })
-                    FilterChip(audience == "everyone", { audience = "everyone" }, label = { Text("Everyone") })
-                }
-            }
-        },
-        confirmButton = {
-            DialogConfirm(enabled = !busy && body.isNotBlank(), onClick = {
-                busy = true
-                scope.launch {
-                    runCatching { Repo.saveNote(me.id, body, audience) }
-                        .onSuccess { onDone() }.onFailure { busy = false; AppState.toast(Errors.message(it)) }
-                }
-            }) { Text("Share") }
-        },
-        dismissButton = { DialogCancel(onClick = onDone) { Text("Cancel") } },
-        extraButton = {
-                if (note != null) TextButton(modifier = Modifier.fillMaxWidth(), enabled = !busy, onClick = {
-                    busy = true
-                    scope.launch {
-                        runCatching { Repo.deleteNote(me.id) }
-                            .onSuccess { onDone() }.onFailure { busy = false; AppState.toast(Errors.message(it)) }
-                    }
-                }) { Text("Delete", color = MaterialTheme.colorScheme.error) }
-        },
-    )
+    fun run(done: String, block: suspend () -> Unit) {
+        if (busy) return
+        busy = true
+        scope.launch { attempt { block() }.onSuccess { AppState.toast(done); onDone() }.onFailure { busy = false; AppState.toast(Errors.message(it)) } }
+    }
+    NoteSheet(busy, onDone) {
+        MyNoteBody(me, note, body, { body = it.replace('\n', ' ').take(NOTE_MAX) }, audience, { audience = it }, busy,
+            onShare = { run("Note shared") { Repo.saveNote(me.id, body, audience) } }, onDelete = { run("Note deleted") { Repo.deleteNote(me.id) } })
+    }
 }
 
-@OptIn(ExperimentalMaterial3Api::class)
+/** You write right inside the bubble, over your own picture: what you see is what friends see. */
+@Composable
+internal fun MyNoteBody(me: Profile, note: Note?, body: String, onBody: (String) -> Unit, audience: String, onAudience: (String) -> Unit, busy: Boolean, onShare: () -> Unit, onDelete: () -> Unit) {
+    val style = MaterialTheme.typography.titleMedium.copy(textAlign = TextAlign.Center, color = MaterialTheme.colorScheme.onSurface)
+    Column(Modifier.fillMaxWidth().padding(horizontal = Space.xl).padding(bottom = Space.lg), horizontalAlignment = Alignment.CenterHorizontally) {
+        Text("Your note", style = MaterialTheme.typography.titleLarge.copy(fontWeight = FontWeight.Bold))
+        Text(note?.let { hoursLeft(it.expiresAt) } ?: "Friends see it above your picture for 24 hours", style = MaterialTheme.typography.bodySmall, color = MaterialTheme.colorScheme.onSurfaceVariant)
+        Spacer(Modifier.height(Space.xl))
+        NoteBubble {
+            androidx.compose.foundation.text.BasicTextField(body, onBody, enabled = !busy, textStyle = style, maxLines = 4,
+                cursorBrush = androidx.compose.ui.graphics.SolidColor(MaterialTheme.colorScheme.onSurface),
+                keyboardOptions = androidx.compose.foundation.text.KeyboardOptions(capitalization = androidx.compose.ui.text.input.KeyboardCapitalization.Sentences),
+                decorationBox = { inner ->
+                    Box(contentAlignment = Alignment.Center) {
+                        if (body.isEmpty()) Text("What's on your mind?", style = style, color = MaterialTheme.colorScheme.onSurfaceVariant)
+                        inner()
+                    }
+                })
+        }
+        Avatar(me.avatarUrl, me.displayName, 96.dp)
+        Text("${body.length}/$NOTE_MAX", style = MaterialTheme.typography.labelMedium, color = MaterialTheme.colorScheme.onSurfaceVariant, modifier = Modifier.padding(top = Space.sm))
+        if (!me.isPage) Row(Modifier.fillMaxWidth().padding(top = Space.lg), horizontalArrangement = Arrangement.spacedBy(Space.sm)) {
+            listOf(Triple("friends", "Friends", PorchIcons.People), Triple("everyone", "Everyone", PorchIcons.Globe)).forEach { (key, name, icon) ->
+                val on = key == audience
+                val ink = if (on) MaterialTheme.colorScheme.surface else MaterialTheme.colorScheme.onSurface
+                Row(Modifier.weight(1f).height(44.dp).clip(RoundedCornerShape(12.dp)).background(if (on) MaterialTheme.colorScheme.onSurface else MaterialTheme.colorScheme.surfaceContainerHighest)
+                    .selectable(on, role = androidx.compose.ui.semantics.Role.RadioButton) { onAudience(key) }, horizontalArrangement = Arrangement.Center, verticalAlignment = Alignment.CenterVertically) {
+                    Icon(icon, null, Modifier.size(16.dp), tint = ink)
+                    Spacer(Modifier.width(6.dp))
+                    Text(name, style = MaterialTheme.typography.labelLarge, color = ink)
+                }
+            }
+        }
+        DialogConfirm(onShare, Modifier.fillMaxWidth().padding(top = Space.md), enabled = !busy && body.isNotBlank() && (body.trim() != note?.body || audience != note.audience)) {
+            Text(if (note == null) "Share note" else "Save changes")
+        }
+        if (note != null) TextButton(onClick = onDelete, enabled = !busy, modifier = Modifier.fillMaxWidth()) { Text("Delete note", color = MaterialTheme.colorScheme.error) }
+    }
+}
+
 @Composable
 private fun FriendNoteDialog(me: Profile, note: Note, onOpenChat: (String) -> Unit, onDismiss: () -> Unit) {
     val scope = rememberCoroutineScope()
     val p = note.profile ?: return
     var reply by remember { mutableStateOf("") }
     var busy by remember { mutableStateOf(false) }
-    fun open(first: String?) {
+    // A reaction or reply is sent from here and you stay where you were; "Message" opens the chat.
+    fun go(first: String?) {
+        if (busy) return
         busy = true
         scope.launch {
-            runCatching {
+            attempt {
                 val id = Repo.startDirectChat(p.id)
-                if (first != null) Repo.sendMessage(id, me.id, first)
+                if (first != null) Repo.sendMessage(id, me.id, NoteReply.write(note.body, first))
                 id
-            }.onSuccess { onDismiss(); onOpenChat(it) }
-                .onFailure { busy = false; AppState.toast(Errors.message(it)) }
+            }.onSuccess { id ->
+                onDismiss()
+                if (first == null) onOpenChat(id) else { AppState.bumpChats(); AppState.toast("Sent to ${p.displayName.substringBefore(' ')}", "Open chat") { onOpenChat(id) } }
+            }.onFailure { busy = false; AppState.toast(Errors.message(it)) }
         }
     }
-    val sheet = rememberModalBottomSheetState(skipPartiallyExpanded = true)
-    ModalBottomSheet(onDismissRequest = { if (!busy) onDismiss() }, sheetState = sheet) {
-        Column(
-            Modifier.fillMaxWidth().imePadding().verticalScroll(rememberScrollState()).padding(horizontal = 16.dp, vertical = 8.dp),
-            horizontalAlignment = Alignment.CenterHorizontally,
-        ) {
-            Row(Modifier.fillMaxWidth(), verticalAlignment = Alignment.CenterVertically) {
-                Avatar(p.avatarUrl, p.displayName, 36.dp)
-                Spacer(Modifier.width(10.dp))
-                Text(p.displayName, modifier = Modifier.weight(1f), style = MaterialTheme.typography.titleMedium,
-                    fontWeight = FontWeight.Bold, maxLines = 1, overflow = TextOverflow.Ellipsis)
-                TextButton(enabled = !busy, onClick = { open(null) }) { Text("Message") }
-            }
-            Spacer(Modifier.height(16.dp))
-            Box(Modifier.fillMaxWidth(), contentAlignment = Alignment.Center) {
-                Box(Modifier.size(220.dp).background(Brush.radialGradient(listOf(MaterialTheme.colorScheme.primary.copy(alpha = 0.32f), Color.Transparent))))
-                Column(horizontalAlignment = Alignment.CenterHorizontally) {
-                    Surface(shape = RoundedCornerShape(20.dp), color = MaterialTheme.colorScheme.surfaceContainerHighest,
-                        modifier = Modifier.widthIn(max = 260.dp)) {
-                        Text(note.body, style = MaterialTheme.typography.titleMedium, textAlign = TextAlign.Center,
-                            modifier = Modifier.padding(horizontal = 18.dp, vertical = 12.dp))
-                    }
-                    Spacer(Modifier.height(10.dp))
-                    Avatar(p.avatarUrl, p.displayName, 100.dp)
-                }
-            }
-            Spacer(Modifier.height(12.dp))
-            LazyRow(Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.spacedBy(8.dp)) {
-                items(listOf("❤️", "😂", "😮", "👏", "🔥")) { emoji ->
-                    TextButton(enabled = !busy, onClick = { open(NoteReply.write(note.body, emoji)) },
-                        modifier = Modifier.size(52.dp)) { Text(emoji, fontSize = 26.sp) }
-                }
-            }
-            Row(Modifier.fillMaxWidth().padding(top = 8.dp, bottom = 12.dp), verticalAlignment = Alignment.CenterVertically) {
-                OutlinedTextField(reply, { reply = it.take(500) }, singleLine = true,
-                    enabled = !busy, shape = RoundedCornerShape(28.dp),
-                    placeholder = { Text("Reply to ${p.displayName.substringBefore(' ')}") },
-                    modifier = Modifier.weight(1f))
-                TextButton(enabled = !busy && reply.isNotBlank(), onClick = { open(NoteReply.write(note.body, reply)) }) { Text("Send") }
+    NoteSheet(busy, onDismiss) { FriendNoteBody(p, note, reply, { reply = it.take(500) }, busy, onReact = { go(it) }, onSend = { go(reply) }, onMessage = { go(null) }) }
+}
+
+@Composable
+internal fun FriendNoteBody(p: Profile, note: Note, reply: String, onReply: (String) -> Unit, busy: Boolean, onReact: (String) -> Unit, onSend: () -> Unit, onMessage: () -> Unit) {
+    val first = p.displayName.substringBefore(' ')
+    Column(Modifier.fillMaxWidth().padding(horizontal = Space.lg).padding(bottom = Space.lg), horizontalAlignment = Alignment.CenterHorizontally) {
+        Spacer(Modifier.height(Space.sm))
+        NoteBubble { Text(note.body, style = MaterialTheme.typography.titleLarge.copy(fontSize = 20.sp, lineHeight = 27.sp), fontWeight = FontWeight.SemiBold, textAlign = TextAlign.Center) }
+        Avatar(p.avatarUrl, p.displayName, 104.dp)
+        Spacer(Modifier.height(Space.md))
+        com.porch.app.ui.components.NameLine(p.displayName, p.verified, style = MaterialTheme.typography.titleMedium.copy(fontWeight = FontWeight.Bold))
+        val ago = com.porch.app.ui.components.timeAgo(note.createdAt)
+        Text(listOf("@${p.username}", ago).filter { it.isNotBlank() }.joinToString(" · "), style = MaterialTheme.typography.bodySmall, color = MaterialTheme.colorScheme.onSurfaceVariant)
+        Spacer(Modifier.height(Space.xl))
+        Row(Modifier.fillMaxWidth().alpha(if (busy) 0.5f else 1f), horizontalArrangement = Arrangement.SpaceBetween) {
+            listOf("❤️", "😂", "😮", "😢", "👏", "🔥").forEach { emoji ->
+                Box(Modifier.size(50.dp).clip(CircleShape).background(MaterialTheme.colorScheme.surfaceContainerHigh)
+                    .clickable(enabled = !busy, onClickLabel = "React with $emoji") { onReact(emoji) }, contentAlignment = Alignment.Center) { Text(emoji, fontSize = 24.sp) }
             }
         }
+        Spacer(Modifier.height(Space.md))
+        Row(Modifier.fillMaxWidth().clip(RoundedCornerShape(26.dp)).background(MaterialTheme.colorScheme.surfaceContainerHigh).padding(start = 18.dp, end = 6.dp), verticalAlignment = Alignment.CenterVertically) {
+            androidx.compose.foundation.text.BasicTextField(reply, onReply, Modifier.weight(1f).padding(vertical = 16.dp), enabled = !busy, maxLines = 4,
+                textStyle = MaterialTheme.typography.bodyLarge.copy(color = MaterialTheme.colorScheme.onSurface),
+                cursorBrush = androidx.compose.ui.graphics.SolidColor(MaterialTheme.colorScheme.onSurface),
+                keyboardOptions = androidx.compose.foundation.text.KeyboardOptions(capitalization = androidx.compose.ui.text.input.KeyboardCapitalization.Sentences),
+                decorationBox = { inner -> Box { if (reply.isEmpty()) Text("Reply to $first", style = MaterialTheme.typography.bodyLarge, color = MaterialTheme.colorScheme.onSurfaceVariant); inner() } })
+            val on = reply.isNotBlank() && !busy
+            Box(Modifier.size(40.dp).clip(CircleShape).background(if (on) MaterialTheme.colorScheme.onSurface else Color.Transparent).clickable(enabled = on, onClick = onSend), contentAlignment = Alignment.Center) {
+                Icon(PorchIcons.Send, "Send reply", Modifier.size(20.dp), tint = if (on) MaterialTheme.colorScheme.surface else MaterialTheme.colorScheme.onSurfaceVariant)
+            }
+        }
+        TextButton(enabled = !busy, onClick = onMessage, modifier = Modifier.padding(top = 4.dp)) { Text("Open chat with $first") }
     }
 }

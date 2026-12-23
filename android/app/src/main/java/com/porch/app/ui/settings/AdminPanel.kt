@@ -132,6 +132,7 @@ fun AdminDashboard(onOpenTab: (String) -> Unit, onOpenProfile: (String) -> Unit 
             Bars("People active", usage.map { it.active.toDouble() }, Modifier.weight(1f), total = false)
             Bars("Minutes each", usage.map { it.avgMinutes }, Modifier.weight(1f), total = false)
         }
+        if (me?.staffRole == "owner") TopChatters(onOpenProfile)
         if (newest.isNotEmpty()) {
             Text("Newest people", style = MaterialTheme.typography.titleSmall, fontWeight = FontWeight.Bold, modifier = Modifier.padding(top = Space.sm))
             newest.forEach { u -> PersonRow(u, onOpenProfile) }
@@ -158,6 +159,52 @@ private fun Stat(label: String, value: Int, modifier: Modifier, urgent: Boolean 
             color = if (urgent) MaterialTheme.colorScheme.onErrorContainer else MaterialTheme.colorScheme.onSurface)
         Text(label, style = MaterialTheme.typography.labelMedium,
             color = if (urgent) MaterialTheme.colorScheme.onErrorContainer else MaterialTheme.colorScheme.onSurfaceVariant)
+    }
+}
+
+/** Owner only: who sends the most messages. Just numbers; who someone writes to is in an investigation, with a reason. */
+@Composable
+private fun TopChatters(onOpenProfile: (String) -> Unit) {
+    var days by androidx.compose.runtime.saveable.rememberSaveable { mutableStateOf(7) }
+    var rows by com.porch.app.ui.components.rememberLast<List<com.porch.app.data.TopChatter>?>("top-chatters/$days", null)
+    var error by remember(days) { mutableStateOf<String?>(null) }
+    LaunchedEffect(days) { com.porch.app.data.attempt { Repo.topChatters(days) }.onSuccess { rows = it }.onFailure { error = Errors.message(it) } }
+    TopChattersBody(days, { days = it }, rows, error, onOpenProfile)
+}
+
+@Composable
+internal fun TopChattersBody(days: Int, onDays: (Int) -> Unit, rows: List<com.porch.app.data.TopChatter>?, error: String?, onOpenProfile: (String) -> Unit) {
+    Row(Modifier.fillMaxWidth().padding(top = Space.sm), verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(Space.sm)) {
+        Text("Top chatters", style = MaterialTheme.typography.titleSmall, fontWeight = FontWeight.Bold, modifier = Modifier.weight(1f))
+        listOf(1 to "Today", 7 to "Week", 30 to "Month").forEach { (d, name) ->
+            val on = d == days
+            Text(name, style = MaterialTheme.typography.labelMedium, color = if (on) MaterialTheme.colorScheme.surface else MaterialTheme.colorScheme.onSurfaceVariant,
+                modifier = Modifier.clip(RoundedCornerShape(50)).background(if (on) MaterialTheme.colorScheme.onSurface else MaterialTheme.colorScheme.surfaceContainerHigh)
+                    .clickable { onDays(d) }.padding(horizontal = 12.dp, vertical = 7.dp))
+        }
+    }
+    when {
+        rows == null -> Text(error ?: "Loading…", color = MaterialTheme.colorScheme.onSurfaceVariant)
+        rows.isEmpty() -> Text("No messages in this time.", color = MaterialTheme.colorScheme.onSurfaceVariant)
+        else -> Column(Modifier.fillMaxWidth().clip(RoundedCornerShape(18.dp)).background(MaterialTheme.colorScheme.surfaceContainer).padding(vertical = 6.dp)) {
+            val most = rows.first().sent.coerceAtLeast(1)
+            rows.take(10).forEachIndexed { i, r ->
+                Row(Modifier.fillMaxWidth().clickable { onOpenProfile(r.username) }.padding(horizontal = Space.md, vertical = 8.dp), verticalAlignment = Alignment.CenterVertically) {
+                    Text("${i + 1}", style = MaterialTheme.typography.labelLarge, color = MaterialTheme.colorScheme.onSurfaceVariant, modifier = Modifier.width(24.dp))
+                    Avatar(r.avatarUrl, r.displayName, 38.dp)
+                    Spacer(Modifier.width(Space.md))
+                    Column(Modifier.weight(1f)) {
+                        com.porch.app.ui.components.NameLine(r.displayName, r.verified, style = MaterialTheme.typography.bodyLarge)
+                        Box(Modifier.padding(top = 5.dp).fillMaxWidth((r.sent.toFloat() / most).coerceIn(0.03f, 1f)).height(4.dp).clip(RoundedCornerShape(50)).background(MaterialTheme.colorScheme.onSurface))
+                    }
+                    Spacer(Modifier.width(Space.md))
+                    Column(horizontalAlignment = Alignment.End) {
+                        Text("${r.sent}", fontWeight = FontWeight.Bold)
+                        Text(if (r.chats == 1L) "1 chat" else "${r.chats} chats", style = MaterialTheme.typography.labelSmall, color = MaterialTheme.colorScheme.onSurfaceVariant)
+                    }
+                }
+            }
+        }
     }
 }
 

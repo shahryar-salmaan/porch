@@ -58,18 +58,18 @@ private fun OwnerEditSheet(title: String, fields: List<Field>, switches: List<St
         Column(Modifier.fillMaxWidth().verticalScroll(rememberScrollState()).imePadding().navigationBarsPadding().padding(horizontal = Space.lg).padding(bottom = Space.lg),
             verticalArrangement = Arrangement.spacedBy(10.dp)) {
             Text(title, style = MaterialTheme.typography.titleLarge, fontWeight = FontWeight.Bold)
-            Text("They get a notice with your reason, and it's saved in the audit log.", style = MaterialTheme.typography.bodyMedium,
+            Text("They get a notice that says what changed, and it's saved in the audit log.", style = MaterialTheme.typography.bodyMedium,
                 color = MaterialTheme.colorScheme.onSurfaceVariant)
             fields.forEachIndexed { i, f ->
                 OutlinedTextField(texts[i], { v -> texts = texts.toMutableList().also { it[i] = v.take(f.max) } }, Modifier.fillMaxWidth(),
                     label = { Text(f.label) }, singleLine = f.lines == 1, minLines = f.lines, maxLines = if (f.lines == 1) 1 else 10, shape = shape)
             }
             switches.forEachIndexed { i, s -> ToggleRow(s, on[i]) { v -> on = on.toMutableList().also { it[i] = v } } }
-            OutlinedTextField(reason, { reason = it.take(300) }, Modifier.fillMaxWidth(), label = { Text("Reason (they see it)") }, minLines = 2, shape = shape)
-            Button(enabled = changed && reason.trim().length >= 3 && !busy, modifier = Modifier.fillMaxWidth().height(50.dp), onClick = {
+            OutlinedTextField(reason, { reason = it.take(300) }, Modifier.fillMaxWidth(), label = { Text("Reason (optional, they see it)") }, minLines = 2, shape = shape)
+            Button(enabled = changed && !busy, modifier = Modifier.fillMaxWidth().height(50.dp), onClick = {
                 busy = true
                 scope.launch {
-                    attempt { onSave(texts.mapIndexed { i, t -> t.trim().takeIf { it != fields[i].now.trim() } }, on, reason.trim()) }
+                    attempt { onSave(texts.mapIndexed { i, t -> t.trim().takeIf { it != fields[i].now.trim() } }, on, reason.trim().takeIf { it.length >= 3 } ?: "No reason given") }
                         .onSuccess { AppState.toast("Changed"); onDismiss() }
                         .onFailure { AppState.toast(Errors.message(it)) }
                     busy = false
