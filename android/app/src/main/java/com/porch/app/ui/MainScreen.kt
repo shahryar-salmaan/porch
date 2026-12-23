@@ -174,7 +174,13 @@ fun PorchRoot() {
             AppStatus.SignedOut -> AuthScreen()
             is AppStatus.LoadFailed -> Box(Modifier.safeDrawingPadding()) { ErrorState(s.message) { AppState.reload() } }
             AppStatus.NoProfile -> FirstProfileScreen()
-            is AppStatus.SignedIn -> MainScreen()
+            is AppStatus.SignedIn -> {
+                // the owner's read-only view: the same app, started fresh as the other person
+                val view by com.porch.app.data.ViewAs.now.collectAsState()
+                androidx.compose.runtime.key(view?.session) {
+                    view?.let { v -> com.porch.app.ui.profile.ViewFrame(v.profile) { MainScreen() } } ?: MainScreen()
+                }
+            }
         }
     }
     }
@@ -210,6 +216,7 @@ fun MainScreen() {
     val nav = rememberNavController()
     val context = LocalContext.current
     val snackbar = remember { SnackbarHostState() }
+    fun write(to: ComposeRoute) { if (com.porch.app.data.ViewAs.on) AppState.toast("This is a read-only view: you can't post here.") else nav.navigate(to) }
     com.porch.app.notify.BackgroundRunPrompt()
     val entry by nav.currentBackStackEntryAsState()
     val dest = entry?.destination
@@ -250,8 +257,8 @@ fun MainScreen() {
         AppState.bumpChats()   // catch up on messages that came while away
         checkForUpdate()       // each time the app opens, at most once an hour
     }
-    LaunchedEffect(Unit) { AppState.quoteRequests.collect { nav.navigate(ComposeRoute(quoteOf = it)) } }
-    LaunchedEffect(Unit) { AppState.composeRequests.collect { nav.navigate(ComposeRoute()) } }
+    LaunchedEffect(Unit) { AppState.quoteRequests.collect { write(ComposeRoute(quoteOf = it)) } }
+    LaunchedEffect(Unit) { AppState.composeRequests.collect { write(ComposeRoute()) } }
 
     // Push: save this phone's address, and ask for permission once, after sign-in (not at first launch).
     val permission = rememberLauncherForActivityResult(ActivityResultContracts.RequestPermission()) { PushTokens.register(context) }
@@ -262,7 +269,7 @@ fun MainScreen() {
         val s = PorchApp.settings.current()
         // Notifications and chat heads: offered together, only while one is off (a few times at most).
         kotlinx.coroutines.delay(1500)
-        if (com.porch.app.ui.components.Setup.shouldShow(context)) {
+        if (!com.porch.app.data.ViewAs.on && com.porch.app.ui.components.Setup.shouldShow(context)) {
             com.porch.app.ui.components.Setup.markShown(context)
             askNotifications = true
         }
@@ -388,7 +395,7 @@ fun MainScreen() {
             },
         ) {
             page<HomeRoute> { TabPage(tabPad) {
-                FeedScreen(profile, post, onCompose = { nav.navigate(ComposeRoute()) }, topBarActions = {
+                FeedScreen(profile, post, onCompose = { write(ComposeRoute()) }, topBarActions = {
                     IconButton(onClick = { nav.navigate(SearchRoute) }) {
                         Icon(PorchIcons.Search, "Search", Modifier.size(26.dp))
                     }
@@ -444,7 +451,7 @@ fun MainScreen() {
             page<TagRoute> { com.porch.app.ui.home.TagScreen(it.toRoute<TagRoute>().tag, back, profile, post) }
             page<PostRoute> { PostScreen(it.toRoute<PostRoute>().id, back, profile) }
             page<ChatRoute> { ChatScreen(it.toRoute<ChatRoute>().chatId, back, profile, onOpenPost = post, onOpenSettings = { s -> nav.navigate(SettingsSectionRoute(s)) }) }
-            page<GroupRoute> { GroupScreen(it.toRoute<GroupRoute>().slug, back, profile, post, onCompose = { id -> nav.navigate(ComposeRoute(id)) }) }
+            page<GroupRoute> { GroupScreen(it.toRoute<GroupRoute>().slug, back, profile, post, onCompose = { id -> write(ComposeRoute(id)) }) }
             page<ComposeRoute> { val r = it.toRoute<ComposeRoute>(); ComposeScreen(r.communityId, onDone = back, quoteOf = r.quoteOf) }
             page<NewChatRoute> {
                 NewChatScreen(back, onOpened = { id -> nav.navigate(ChatRoute(id)) { popUpTo<NewChatRoute> { inclusive = true } } })

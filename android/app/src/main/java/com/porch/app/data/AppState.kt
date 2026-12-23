@@ -125,12 +125,12 @@ object AppState {
         // Signed out (on purpose or not): chat heads go away; a head that can't open a chat
         // would only be confusing. They come back with the next message after signing in.
         scope.launch {
-            status.collect { if (it == AppStatus.SignedOut) com.porch.app.notify.ChatHeadService.stopAll() }
+            status.collect { if (it == AppStatus.SignedOut) { com.porch.app.notify.ChatHeadService.stopAll(); ViewAs.leave() } }
         }
         scope.launch {
             Backend.client.auth.sessionStatus.collect { s ->
                 when (s) {
-                    is SessionStatus.Authenticated -> {
+                    is SessionStatus.Authenticated -> if (!ViewAs.on) {   // (in the view the sign-in stays the owner's)
                         // Opening Porch (or a chat head) after Android closed it: show your saved
                         // profile at once, then check it with the server in the background.
                         val account = s.session.user?.id
@@ -258,6 +258,7 @@ object AppState {
 
     /** Loads (or reloads) the signed-in person's profiles. */
     fun reload() {
+        if (ViewAs.on) return reloadView()
         scope.launch {
             // the saved sign-in may still be loading (just back in the app): wait for it first
             val accountId = Repo.accountId()
@@ -272,6 +273,7 @@ object AppState {
                     Triple(profiles, activeId, staffQ.await() to banQ.await())
                 }
             }
+            if (ViewAs.on) return@launch   // a view opened meanwhile
             result.onSuccess { (profiles, activeId, extra) ->
                 if (profiles.isEmpty()) {
                     publishStatus(AppStatus.NoProfile)
@@ -295,6 +297,64 @@ object AppState {
                 if (me == null) publishStatus(AppStatus.LoadFailed(Errors.message(it)))
             }
         }
+    }
+
+    // ---- the owner's read-only view (ViewAs.kt)
+    /** Shows the app as somebody else, or as yourself again. Nothing of one person stays in memory for the other. */
+    internal fun changePerson(change: () -> Unit) {
+        stopLive()
+        com.porch.app.notify.ChatHeadService.stopAll()
+        change()
+        com.porch.app.ui.chats.ChatCache.clear()
+        com.porch.app.ui.profile.ProfileMemory.clear()
+        KnownPeople.clear()
+        sharedChats.clear()
+        receiptBook.clear()
+        PostViews.forget()
+        streaks.value = emptyMap(); pinnedChats.value = emptyMap()
+        unreadNotifications.value = 0; unreadChats.value = 0; incomingRequests.value = 0
+        val view = ViewAs.now.value
+        if (view != null) {
+            publishStatus(AppStatus.SignedIn(Me(view.account, listOf(view.profile), view.profile, null, null)))
+            startView()
+            reloadView()
+        } else {
+            clearPictures()
+            publishStatus(AppStatus.Starting)
+            val account = Repo.accountId()
+            if (account != null) restore(account)   // yourself again at once, then checked
+            reload()
+        }
+        bump(); bumpChats()
+        refreshCounters()
+    }
+
+    private fun reloadView() {
+        val view = ViewAs.now.value ?: return
+        scope.launch {
+            val profile = runCatching { Repo.myProfiles(view.account).first.firstOrNull { it.id == view.profile.id } }.getOrNull() ?: view.profile
+            val ban = runCatching { Repo.myBan() }.getOrNull()
+            if (ViewAs.now.value === view) publishStatus(AppStatus.SignedIn(Me(view.account, listOf(profile), profile, null, ban)))
+        }
+    }
+
+    /** Live updates follow your own sign-in, so in the view the app simply asks again every 20 seconds. */
+    private fun startView() {
+        liveJob = scope.launch {
+            while (true) {
+                runCatching { Repo.activeNow() }.onSuccess { activeNow.value = it }
+                delay(20_000)
+                if (!com.porch.app.notify.ChatHeads.appVisible) continue
+                _chatHistory.update { applyHistoryChanges(it, ChatHistoryChanges(emptySet(), emptySet(), true)) }
+                bumpGeneral(refreshHomeFeed = false); bumpChats(); refreshCounters()
+            }
+        }
+    }
+
+    /** Their private photos don't stay on this phone. */
+    private fun clearPictures() {
+        val app = runCatching { com.porch.app.PorchApp.instance }.getOrNull() ?: return
+        scope.launch(Dispatchers.IO) { runCatching { coil3.SingletonImageLoader.get(app).run { memoryCache?.clear(); diskCache?.clear() } } }
     }
 
     fun switchProfile(id: String) {
@@ -346,6 +406,7 @@ object AppState {
     internal fun refreshChatUnread() = enqueueCounters(CounterRefresh.CHATS)
 
     fun signOut(beforeSignOut: suspend () -> Unit = {}) {
+        if (ViewAs.on) return toast("This is a read-only view. Tap Exit at the top to go back to your own account.")
         scope.launch {
             notificationCache.clear()
             chatAttachmentLinks.clear()

@@ -1,6 +1,7 @@
 import { createContext, useContext, useEffect, useMemo, useRef, useState } from 'react';
 import { supabase } from '../supabase.js';
 import { changesFeed, hasNewerPost, inFilter, LIVE_CHAT_LIMIT, NEW_POST_CHECK_MS } from './feedRefresh.js';
+import { viewAs } from './viewAs.js';
 import { watchPresenceVisibility } from './presenceSchedule.js';
 
 export const AppContext = createContext(null);
@@ -122,6 +123,8 @@ export function useLiveVersion(profileId) {
     connect();
     checkPosts();
     const postTimer = setInterval(checkPosts, NEW_POST_CHECK_MS);
+    // Live updates follow your own sign-in, so the owner's read-only view asks again now and then instead.
+    const viewTimer = viewAs && setInterval(() => { if (!document.hidden) { bump(); bumpChat(); } }, 20000);
     document.addEventListener('visibilitychange', onVisible);
     return () => {
       alive = false;
@@ -130,6 +133,7 @@ export function useLiveVersion(profileId) {
       clearTimeout(feedTimer);
       clearTimeout(rebuildTimer);
       clearInterval(postTimer);
+      if (viewTimer) clearInterval(viewTimer);
       document.removeEventListener('visibilitychange', onVisible);
       if (channel) supabase.removeChannel(channel);
     };

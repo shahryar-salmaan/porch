@@ -74,6 +74,7 @@ object OfflineStore {
         File(dir(context, profileId), key.filter { it.isLetterOrDigit() || it == '-' } + ".json")
 
     fun <T> save(context: Context, profileId: String, key: String, serializer: KSerializer<T>, value: T) {
+        if (ViewAs.keepsNothing(profileId)) return
         runCatching {
             val f = file(context, profileId, key)
             val tmp = File(f.parentFile, f.name + ".tmp")

@@ -1,3 +1,4 @@
+import { viewAs } from '../lib/viewAs.js';
 import { isSticker, rememberSticker, stickerRef, stickerSrc, stickerUrl } from '../lib/stickers.js';
 import { StickerPanel, StickerPreview } from './StickerPanel.jsx';
 import { usePin } from '../lib/pins.js';
@@ -961,6 +962,8 @@ export function ChatView({ chatId }) {
         <p className="muted center">{t('requestDeclined')}</p>
       ) : messages.length > 0 && members.some(m => m.request_state === 'pending') ? (
         <p className="muted center">{t('requestWaiting')}</p>
+      ) : viewAs ? (
+        <p className="muted center">{t('viewAsChatNote')}</p>
       ) : banned ? (
         <p className="muted center">{t('bannedNotice')}</p>
       ) : (

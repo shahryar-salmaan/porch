@@ -6,6 +6,7 @@ import { useT } from '../lib/i18n.jsx';
 import { ask, askText, showError, toast } from '../lib/feedback.jsx';
 import { Avatar, BadgeList } from './Bits.jsx';
 import { Icon } from './Icons.jsx';
+import { openView } from '../lib/viewAs.js';
 import { BadgeManager, BadgeTools, NoticeTool, ReachTool, RestrictTools } from './StaffTools.jsx';
 
 // The staff dashboard. Every list and action here is a database function that
@@ -557,7 +558,7 @@ function ViewAsStart({ profile }) {
       p_profile: profile.id, p_reason: reason,
     }, t('viewAsNeedMigration'));
     if (res.ok && res.data?.session_id) {
-      window.location.hash = '#/admin-view/' + res.data.session_id;
+      openView({ session: res.data.session_id, account: res.data.account_id, profile: profile.id, name: profile.display_name });
     }
   }
 

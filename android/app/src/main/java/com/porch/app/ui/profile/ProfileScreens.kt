@@ -571,7 +571,7 @@ private suspend fun profileExtras(me: String, id: String, whole: Boolean): Profi
         launch {
             attempt { Repo.profileDetails(id) }.onSuccess { d ->
                 val partner = d?.partner?.let { attempt { Repo.profileById(it) }.getOrNull() }
-                com.porch.app.ui.components.LastSeen.put("$me/about/$id", d)
+                keepAbout(me, id, d)
                 com.porch.app.ui.components.LastSeen.put("$me/partner/$id", partner)
                 if (d?.partner == null || partner != null) ProfileMemory.asked("$me/about/$id")
             }
@@ -867,8 +867,8 @@ fun EditProfileScreen(onBack: () -> Unit) {
                 ItemRow("Username", usernameNote ?: "@$username", PorchIcons.At, danger = usernameNote != null, onClick = { part = "username" })
                 ItemRow("Bio", bio.trim().ifEmpty { "A few words about you" }, PorchIcons.NotePen, onClick = { part = "bio" })
             }
-            androidx.compose.animation.AnimatedVisibility(error != null) {
-                Text(error.orEmpty(), Modifier.padding(horizontal = Space.xl, vertical = Space.sm), color = MaterialTheme.colorScheme.error)
+            com.porch.app.ui.components.GrowIn(error) {
+                Text(it, Modifier.padding(horizontal = Space.xl, vertical = Space.sm), color = MaterialTheme.colorScheme.error)
             }
             if (!p.isPage) AboutEditor(about)
             Spacer(Modifier.height(Space.xl))
@@ -1282,7 +1282,7 @@ fun CreateGroupScreen(onBack: () -> Unit, onCreated: (String) -> Unit) {
             Text("Who can see posts?", fontWeight = FontWeight.SemiBold, modifier = Modifier.padding(top = Space.sm))
             PrivacyOption(PorchIcons.Globe, "Public", "Anyone can see posts. Anyone can join.", privacy == "public") { privacy = "public" }
             PrivacyOption(PorchIcons.Lock, "Private", "Only members see posts. You approve who joins.", privacy == "private") { privacy = "private" }
-            androidx.compose.animation.AnimatedVisibility(error != null) { Text(error.orEmpty(), color = MaterialTheme.colorScheme.error) }
+            com.porch.app.ui.components.GrowIn(error) { Text(it, color = MaterialTheme.colorScheme.error) }
         }
     }
 }

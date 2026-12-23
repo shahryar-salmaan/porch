@@ -76,7 +76,15 @@ export function Terms({ signedIn }) {
         itself a breach of these terms.
       </p>
       <p>The owner of {app} may look at accounts and make changes to them, such as correcting a profile or removing content, for support, safety and maintenance. This is recorded in the admin log. The owner never signs in as you or writes in your name.</p>
-      <p>In the read-only support view, the owner can see a profile's posts, chats and notifications without changing anything. It needs a written reason and a recent security code, and opening it, each chat read and leaving it are logged.</p>
+      <p>
+        <strong>Read-only view.</strong> In serious matters, and only when it is necessary, the owner of {app} can open a read-only view of an
+        account: the app as that person sees it, with their posts (including ones shared with few people), chats, photos in chats, notifications,
+        profile and settings. It doesn't show their email, password, devices, Notes, Tasks, Calendar, Wallet or Streaks. Serious matters are, for example, scams or fraud, threats or
+        harassment, a child at risk, a hacked or fake account, a serious problem you ask us to fix, or a legal request. The view can't post, send,
+        change or delete anything, and doesn't mark anything as read. Only the owner can open it, never moderators or admins. Each time it needs
+        a written reason and a fresh security code, it closes by itself, and opening it, each chat opened and leaving it are kept
+        in the audit log. You are not told each time it is used.
+      </p>
       <p>We may share information with the police or courts when Bangladeshi law requires it, or to protect someone from serious harm.</p>
 
       <h2>5. Verification, badges and pages</h2>
@@ -156,7 +164,7 @@ export function Privacy({ signedIn }) {
         <li>Posts go to the audience you pick (everyone, friends, a custom list or a group). A private profile shows its posts only to friends and approved followers.</li>
         <li>Chats are seen only by the people in them. See "Messages and investigations" in the Terms for the rare cases the owner may look, which are always logged with a reason. The owner can also see how many messages the most active accounts send, but not to whom or what they say.</li>
         <li>Moderators see content that has been reported to them.</li>
-        <li>The owner can open a reason-logged, read-only support view of your profile, posts, chats and notifications. This does not mark your messages read or change your account.</li>
+        <li>In serious matters, and only when it is necessary, the owner can open a read-only view of the app as you see it: your profile, posts, chats, notifications and settings, but not your email, devices, Notes, Tasks, Calendar, Wallet or Streaks. It needs a written reason, is logged every time, and does not mark your messages read or change your account. See "Read-only view" in the Terms.</li>
       </ul>
 
       <h2>Where it is kept</h2>

@@ -78,6 +78,7 @@ class MiniTable<T : MiniRow>(
 
     /** Opens the phone's copy for this profile (cheap if already open), then syncs in the background. */
     fun open(profileId: String) {
+        if (ViewAs.on) return   // these stay private to the person, also from the owner's view
         if (owner != profileId) {
             owner = profileId
             val snap = OfflineStore.app?.let { OfflineStore.load(it, profileId, "mini-$table", snapSer) } ?: MiniSnapshot()
@@ -91,6 +92,7 @@ class MiniTable<T : MiniRow>(
 
     /** Saves a new or changed row on the phone and sends it soon. */
     fun put(row: T) {
+        if (ViewAs.on) return
         all[row.id] = row
         dirty += row.id
         publish()
@@ -108,6 +110,7 @@ class MiniTable<T : MiniRow>(
 
     suspend fun sync() {
         val who = owner ?: return
+        if (ViewAs.on) return
         if (!Connectivity.online.value) return
         lock.withLock {
             _syncing.value = true

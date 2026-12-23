@@ -1,4 +1,5 @@
 import { buildExport } from '../lib/dataExport.js';
+import { viewAs } from '../lib/viewAs.js';
 import { useCallback, useEffect, useState } from 'react';
 import { Icon } from './Icons.jsx';
 import { friendlyError, shrinkImage } from '../lib/util.js';
@@ -222,6 +223,7 @@ export function AccountDetailsSection() {
   const [exporting, setExporting] = useState(false);
   async function download() {
     if (exporting) return;
+    if (viewAs) return showError({ message: 'read_only_view' }); // looking, not taking a copy home
     setExporting(true);
     try {
       const lists = await buildExport(supabase, profiles.map((p) => p.id));

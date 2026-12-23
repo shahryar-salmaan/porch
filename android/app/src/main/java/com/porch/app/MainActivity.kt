@@ -62,6 +62,7 @@ class MainActivity : ComponentActivity() {
             }
             return
         }
+        com.porch.app.data.ViewAs.leave()   // a link or notification from outside is for you, not for the person being viewed
         PendingLink.uri.value = uri
     }
 }

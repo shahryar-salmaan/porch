@@ -156,7 +156,7 @@ fun SearchScreen(onOpenProfile: (String) -> Unit, onOpenPost: (Long) -> Unit, on
             }
             val found = results
             when {
-                query.isBlank() -> SearchStart(history?.searchHistory.orEmpty(), onPick = { query = it }, onRemove = { q -> scope.launch { settings.removeSearch(q) } },
+                query.isBlank() -> SearchStart(history?.searchHistory.orEmpty().takeUnless { com.porch.app.data.ViewAs.on }.orEmpty(), onPick = { query = it }, onRemove = { q -> scope.launch { settings.removeSearch(q) } },
                     onClear = { scope.launch { settings.clearSearchHistory() } }, onOpenProfile)
                 error != null && found == null -> ErrorState(error!!) { error = null; tries++ }
                 found == null -> Column { repeat(6) { NotificationSkeleton() } }

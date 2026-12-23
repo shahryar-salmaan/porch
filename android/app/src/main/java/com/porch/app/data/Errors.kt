@@ -35,6 +35,11 @@ object Errors {
         }
         val code = (t as? PostgrestRestException)?.code
 
+        // The owner's read-only view (ViewAs.kt)
+        if ("read_only_view" in raw || "read-only transaction" in raw) return "This is a read-only view. Nothing was changed."
+        if ("view_as_ended" in raw) return "The read-only view has ended. Open it again with a new code."
+        if ("view_as_private" in raw) return "This isn't shown in the read-only view."
+
         if ("disappearing_text_only" in raw) return "Only text can be sent while disappearing messages are on."
         // Owner investigation tool
         if ("recent_verification_required" in raw) return "For your safety, enter a new code from your authenticator app first."

@@ -413,7 +413,7 @@ fun LudoScreen(id: String, onBack: () -> Unit, onOpenProfile: (String) -> Unit) 
     }
     var channel by remember { mutableStateOf<io.github.jan.supabase.realtime.RealtimeChannel?>(null) }
     DisposableEffect(id) {
-        val ch = runCatching { Backend.client.channel("game:$id") { broadcast { receiveOwnBroadcasts = false } } }.getOrNull()
+        val ch = if (com.porch.app.data.ViewAs.on) null else runCatching { Backend.client.channel("game:$id") { broadcast { receiveOwnBroadcasts = false } } }.getOrNull()
         channel = ch
         val job = ch?.let { c -> scope.launch { launch { c.broadcastFlow<JsonObject>("moved").collect { load() } }; runCatching { c.subscribe() } } }
         onDispose { job?.cancel(); channel = null; ch?.let { c -> scope.launch { runCatching { Backend.client.realtime.removeChannel(c) } } } }

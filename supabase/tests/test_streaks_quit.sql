@@ -30,6 +30,6 @@ select test.expect_error(format($$insert into public.mini_streaks (id, profile_i
 select test.expect_error($$insert into public.mini_streak_logs (id, profile_id, streak_id, kind, happened_at)
   values (gen_random_uuid(), public.me(), '00000000-0000-4000-8000-0000000000a1', 'relapse', now())$$, 'streak_not_yours');
 reset role;
--- staff (the database owner aside) get nothing extra: only the "own rows only" policy exists
-select test.ok((select count(*) = 1 from pg_policies where tablename = 'mini_streaks'), 'one policy: own rows only');
+-- staff (the database owner aside) get nothing extra: only "own rows only" lets anyone in (migration 102's rule only narrows it)
+select test.ok((select count(*) = 1 from pg_policies where tablename = 'mini_streaks' and permissive = 'PERMISSIVE'), 'one policy: own rows only');
 rollback;

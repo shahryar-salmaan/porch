@@ -27,17 +27,19 @@ class PushService : FirebaseMessagingService() {
 
     override fun onMessageReceived(message: RemoteMessage) {
         val d = message.data
-        val activeId = com.porch.app.data.AppState.me?.id
+        // in the owner's read-only view, this phone still gets the owner's own notifications
+        val view = com.porch.app.data.ViewAs.now.value
+        val activeId = if (view != null) view.home else com.porch.app.data.AppState.me?.id
         if (activeId != null && d["recipient_id"] != null && d["recipient_id"] != activeId) return
         // A new message: any open chat (in the app or a chat head) fetches it now,
         // even if the live connection is a moment behind.
-        if (d["type"] == "message") {
+        if (d["type"] == "message" && view == null) {
             com.porch.app.data.AppState.messagePushed(d["chat_id"])
             // "Delivered": tell the sender it reached this phone (needs the saved sign-in; quietly skips if not)
             kotlinx.coroutines.CoroutineScope(kotlinx.coroutines.Dispatchers.IO).launch {
                 if (com.porch.app.data.Backend.ensureSession(waitMillis = 3000)) {
-                    com.porch.app.data.Repo.markDelivered()
-                    // so the chat (or its chat head) opens with this message already there
+                    launch { com.porch.app.data.Repo.markDelivered() }
+                    // so the chat (or its chat head) opens with this message already there (it waits for nothing else)
                     val chat = d["chat_id"]; val me = d["recipient_id"]
                     if (chat != null && me != null && d["event"] != "1") runCatching {
                         com.porch.app.ui.chats.ChatCache.catchUp(applicationContext, me, chat)
@@ -109,7 +111,7 @@ object PushTokens {
         if (!available(context)) return
         scope.launch {
             runCatching {
-                if (Repo.accountId() == null) return@launch
+                if (Repo.accountId() == null || com.porch.app.data.ViewAs.on) return@launch
                 val t = token ?: FirebaseMessaging.getInstance().token.await()
                 Repo.registerPushDevice(t, BuildConfig.VERSION_CODE, "${Build.MANUFACTURER} ${Build.MODEL}".trim())
             }.onFailure { Log.w("Porch", "push registration failed", it) }

@@ -130,6 +130,7 @@ import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.text.input.TextFieldValue
 import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.dp
+import androidx.compose.ui.zIndex
 import androidx.lifecycle.Lifecycle
 import androidx.lifecycle.LifecycleEventObserver
 import androidx.lifecycle.compose.collectAsStateWithLifecycle
@@ -172,11 +173,20 @@ import kotlinx.coroutines.async
 import kotlinx.coroutines.delay
 import kotlinx.coroutines.ensureActive
 import kotlinx.coroutines.flow.collectLatest
+import kotlinx.coroutines.flow.first
 import kotlinx.coroutines.launch
 import kotlinx.coroutines.sync.withLock
 import kotlinx.coroutines.withContext
 import kotlinx.serialization.json.contentOrNull
 import kotlinx.serialization.json.jsonPrimitive
+
+/**
+ * Runs [act] when a key changes, before that change is drawn. For keeping a list at its newest row: asked any later
+ * (a LaunchedEffect), the list is first drawn once with the new row out of sight, then jumps, and its rows can't glide.
+ */
+@Composable
+internal fun BeforeDrawing(vararg keys: Any?, act: () -> Unit) =
+    DisposableEffect(*keys) { act(); onDispose { } }
 
 /**
  * What we already know about a chat, so opening it shows the right name and the
@@ -221,7 +231,9 @@ object ChatCache {
     suspend fun catchUp(context: android.content.Context, profileId: String, chatId: String) {
         val have = saved(context, profileId, chatId) ?: return prefetch(context, profileId, chatId)
         val last = have.messages.lastOrNull { it.id > 0 }?.id ?: return
-        val newer = runCatching { com.porch.app.data.Repo.messagesAfter(chatId, last) }.getOrNull().orEmpty()
+        // the phone may only just be waking its internet: one more try
+        val newer = (com.porch.app.data.attempt { com.porch.app.data.Repo.messagesAfter(chatId, last) }.getOrNull()
+            ?: run { delay(1_000); com.porch.app.data.attempt { com.porch.app.data.Repo.messagesAfter(chatId, last) }.getOrNull() }).orEmpty()
         if (newer.isEmpty()) return
         // the chat may have been opened meanwhile and saved something newer: merge with that
         val now = loaded[chatId] ?: have
@@ -232,6 +244,7 @@ object ChatCache {
     private val gettingReady = java.util.concurrent.atomic.AtomicReference<String?>(null)
     /** The chats at the top of your list, once each: only those this phone has no copy of yet. */
     suspend fun getReady(context: android.content.Context, profileId: String, chats: List<ChatSummary>) {
+        if (com.porch.app.data.ViewAs.on) return   // only a chat that is really opened is read (and logged)
         if (gettingReady.getAndSet(profileId) == profileId) return
         var done = false
         try {
@@ -333,6 +346,7 @@ object Drafts {
     fun get(context: android.content.Context, profileId: String, chatId: String): String =
         memory.getOrPut(key(profileId, chatId)) { prefs(context).getString(key(profileId, chatId), "") ?: "" }
     fun set(context: android.content.Context, profileId: String, chatId: String, text: String) {
+        if (com.porch.app.data.ViewAs.keepsNothing(profileId)) return
         val k = key(profileId, chatId)
         if ((memory[k] ?: "") == text) return
         memory[k] = text
@@ -717,7 +731,9 @@ fun ChatScreen(
     var replyTo by remember { mutableStateOf<Message?>(null) }
     var editing by remember { mutableStateOf<Message?>(null) }
     var writeTo by remember(chatId) { mutableIntStateOf(0) }   // goes up with every "Reply" or "Edit": time to type
-    fun quote(m: Message) { replyTo = m; editing = null; writeTo++ }
+    var writeNow by remember(chatId) { mutableStateOf(false) }
+    /** [now]: nothing was open over the chat (a swipe), so the keyboard can start with the quote. */
+    fun quote(m: Message, now: Boolean = false) { replyTo = m; editing = null; writeNow = now; writeTo++ }
     var searchOpen by remember(chatId) { mutableStateOf(false) }   // "Search in this chat"
     var flashId by remember(chatId) { mutableStateOf<Long?>(null) }  // the message a search result jumped to
     var menuFor by remember(chatId, me.id) { mutableStateOf<Message?>(null) }
@@ -957,6 +973,7 @@ fun ChatScreen(
 
     var markedRead by remember(chatId, me.id) { mutableStateOf(0L) }
     suspend fun markRead() {
+        if (com.porch.app.data.ViewAs.on) return
         val newest = messages.lastOrNull() ?: return
         val last = newest.id
         ChatCache.readNow(chatId, newest.createdAt)
@@ -1123,7 +1140,15 @@ fun ChatScreen(
     // with no sliding in. Only what arrives once the chat is open moves like a new message.
     // Same when you come back to the app: what came in while you were away is already "seen".
     var live by remember(chatId) { mutableStateOf(false) }
-    LaunchedEffect(chatId, loaded, resumes) { live = false; if (loaded) { kotlinx.coroutines.delay(800); live = true } }
+    val seenPlaces = remember(chatId) { SeenPlaces() }
+    // With messages already on screen, one that comes a moment after opening slides in too (it used to jump in).
+    LaunchedEffect(chatId, resumes) {
+        live = false
+        val had = messages.isNotEmpty()
+        if (!had) snapshotFlow { loaded }.first { it }
+        kotlinx.coroutines.delay(if (had) 250 else 800)
+        live = true
+    }
     // Are you reading the newest messages? Only your own scrolling changes this. (Index alone
     // can't tell: when new messages arrive the list keeps the message you saw in place, so
     // it moves up by one for each new message, even though you never scrolled.)
@@ -1296,8 +1321,8 @@ fun ChatScreen(
     val latest = shown.lastOrNull()
     val latestKey = latest?.let { Outbox.keyOf(it.id) }
     var followedKey by remember(chatId, me.id) { mutableStateOf<Long?>(null) }
-    LaunchedEffect(latestKey, typers.isNotEmpty(), loaded) {
-        if (latest == null) return@LaunchedEffect
+    BeforeDrawing(latestKey, typers.isNotEmpty(), loaded) {
+        if (latest == null) return@BeforeDrawing
         val justQueuedHere = latest.id < 0 && latest.senderId == me.id && latestKey != followedKey
         followedKey = latestKey
         if (stick || justQueuedHere) {
@@ -1326,7 +1351,7 @@ fun ChatScreen(
     LaunchedEffect(writeTo) {
         if (writeTo == 0) return@LaunchedEffect
         stickersOpen = false
-        kotlinx.coroutines.delay(50)   // a sheet or menu that was open has to let go of the keyboard first
+        if (!writeNow) kotlinx.coroutines.delay(50)   // a sheet or menu that was open has to let go of the keyboard first
         if (runCatching { composerFocus.requestFocus() }.isSuccess) keyboard?.show()
     }
 
@@ -1433,20 +1458,23 @@ fun ChatScreen(
                         contentPadding = PaddingValues(horizontal = Space.md, vertical = Space.sm),
                         verticalArrangement = Arrangement.spacedBy(2.dp, Alignment.Bottom)) {
                         // Drawn from the bottom: the first item here is the lowest on screen.
-                        if (typers.isNotEmpty()) item(key = "typing") {
-                            val p = members.firstOrNull { it.profileId == typers.first() }?.profile
-                            TypingBubble(p?.avatarUrl ?: avatarUrl, nameOf(typers.first()) ?: "Someone", // when the message arrives the dots go at once (fading out, they sat on top of the new message)
-                                if (live) Modifier.animateItem(fadeOutSpec = null) else Modifier)
-                        }
                         // Seen: each other person's picture under the newest message they have read (like the website).
                         val seenAt = members.filter { it.profileId != me.id && it.lastReadId > 0 }.mapNotNull { mem ->
                             shown.lastOrNull { it.id in 1..mem.lastReadId }?.let { it.id to mem }
                         }.groupBy({ it.first }, { it.second })
+                        if (typers.isNotEmpty()) item(key = "typing") {
+                            val p = members.firstOrNull { it.profileId == typers.first() }?.profile
+                            TypingBubble(p?.avatarUrl ?: avatarUrl, nameOf(typers.first()) ?: "Someone", // when the message arrives the dots go at once (fading out, they sat on top of the new message)
+                                if (live) Modifier.animateItem(fadeOutSpec = null) else Modifier,
+                                // who has read the newest message sits beside the dots, so no empty line opens between them
+                                seen = shown.lastOrNull()?.let { seenAt[it.id] }?.let { r -> { SeenBy(r, seenPlaces, live, Modifier) { nameOf(it) } } })
+                        }
                         // Under your newest message, until someone has seen it: Sent, then Delivered (like Messenger).
-                        val myLast = shown.lastOrNull { it.senderId == me.id && it.id > 0 }
+                        val myLast = shown.lastOrNull { it.senderId == me.id && !it.failed && it.kind != "system" }
                         val others = members.filter { it.profileId != me.id }
                         val myLastState = myLast?.let { ml ->
                             when {
+                                ml.id < 0 -> ""   // on its way: the line is already there, so "Sent" doesn't push the chat up again
                                 others.any { it.lastReadId >= ml.id } -> null   // their picture shows instead
                                 others.any { it.lastDeliveredId >= ml.id } -> "Delivered"
                                 else -> "Sent"
@@ -1459,7 +1487,8 @@ fun ChatScreen(
                             val lit by androidx.compose.animation.animateColorAsState(
                                 if (flashId == m.id) MaterialTheme.colorScheme.primary.copy(alpha = 0.18f) else androidx.compose.ui.graphics.Color.Transparent,
                                 androidx.compose.animation.core.tween(400), label = "found")
-                            Column((if (live) Modifier.animateItem(
+                            // (above its neighbours while a "seen" picture glides past them)
+                            Column(Modifier.zIndex(if (seenAt.containsKey(m.id)) 1f else 0f).then(if (live) Modifier.animateItem(
                                 fadeInSpec = androidx.compose.animation.core.tween(70),
                                 placementSpec = androidx.compose.animation.core.tween(140),
                                 fadeOutSpec = null,
@@ -1491,14 +1520,14 @@ fun ChatScreen(
                                         onRetry = { Outbox.retry(m.id) },
                                         onDiscard = { Outbox.discard(m.id) },
                                         onOpenPost = onOpenPost,
-                                        onReply = { quote(m) },
+                                        onReply = { quote(m, now = true) },
                                         onOpenReactions = { reactorsFor = m.id },
                                         onOpenSender = { sender?.let { onOpenProfile(it.username) } },
                                         onOpenProfile = onOpenProfile,
                                         onSendSticker = { sendSticker(it) },
                                     )
                                     }
-                                    seenAt[m.id]?.let { readers -> SeenBy(readers) { nameOf(it) } }
+                                    if (idx > 0 || typers.isEmpty()) seenAt[m.id]?.let { readers -> SeenBy(readers, seenPlaces, live) { nameOf(it) } }
                                 }
                             }
                         }
@@ -1520,7 +1549,11 @@ fun ChatScreen(
                         }
                     }
                     }
-                    if (mine?.requestState == "pending") {
+                    if (com.porch.app.data.ViewAs.on) {
+                        Text("Read-only view: you can't write here. Opening this chat is in the audit log.",
+                            Modifier.fillMaxWidth().background(chromeColor).padding(horizontal = Space.lg, vertical = Space.md),
+                            style = MaterialTheme.typography.bodySmall, color = MaterialTheme.colorScheme.onSurfaceVariant)
+                    } else if (mine?.requestState == "pending") {
                         var answering by remember(chatId) { mutableStateOf(false) }
                         fun answer(accept: Boolean) {
                             if (answering) return
@@ -1556,8 +1589,7 @@ fun ChatScreen(
                         Text("New text disappears after ${chatTimerLabels[timerSeconds]}.", color = MaterialTheme.colorScheme.onSurfaceVariant,
                             style = MaterialTheme.typography.labelMedium, modifier = Modifier.padding(horizontal = Space.md, vertical = Space.xs))
                     }
-                    androidx.compose.animation.AnimatedVisibility(replyTo != null || editing != null) {
-                        val r = replyTo
+                    com.porch.app.ui.components.GrowIn(editing?.let { it to true } ?: replyTo?.let { it to false }) { (r, edit) ->
                         Row(
                             Modifier.fillMaxWidth().padding(horizontal = Space.sm, vertical = Space.xs)
                                 .clip(RoundedCornerShape(16.dp)).background(controlColor)
@@ -1566,14 +1598,14 @@ fun ChatScreen(
                         ) {
                             Column(Modifier.weight(1f)) {
                                 Text(
-                                    if (editing != null) "Editing message" else "Replying to ${if (r?.senderId == me.id) "yourself" else nameOf(r?.senderId) ?: ""}",
+                                    if (edit) "Editing message" else "Replying to ${if (r.senderId == me.id) "yourself" else nameOf(r.senderId) ?: ""}",
                                     style = MaterialTheme.typography.labelMedium.copy(fontWeight = FontWeight.SemiBold),
                                 )
-                                val body = (editing ?: r)?.let { it.body.ifBlank { if (it.audioUrl != null) "Voice message" else if (Stickers.isSticker(it.imageUrl)) "Sticker" else "Photo" } }.orEmpty()
+                                val body = r.body.ifBlank { if (r.audioUrl != null) "Voice message" else if (Stickers.isSticker(r.imageUrl)) "Sticker" else "Photo" }
                                 com.porch.app.ui.components.EmojiText(body, maxLines = 2, style = MaterialTheme.typography.bodySmall,
                                     color = MaterialTheme.colorScheme.onSurfaceVariant)
                             }
-                            IconButton(onClick = { replyTo = null; if (editing != null) { editing = null; text = TextFieldValue("") } }) { Icon(PorchIcons.Close, if (editing != null) "Cancel editing" else "Cancel reply") }
+                            IconButton(onClick = { replyTo = null; if (editing != null) { editing = null; text = TextFieldValue("") } }) { Icon(PorchIcons.Close, if (edit) "Cancel editing" else "Cancel reply") }
                         }
                     }
                     if (photos.isNotEmpty()) {
@@ -1688,7 +1720,7 @@ fun ChatScreen(
                 onMore = { allEmojisFor = m },
                 onReply = { quote(m) },
                 onCopy = { clipboard.setText(AnnotatedString(m.body)); AppState.toast("Copied") },
-                onEdit = { editing = m; replyTo = null; text = TextFieldValue(m.body, androidx.compose.ui.text.TextRange(m.body.length)); writeTo++ },
+                onEdit = { editing = m; replyTo = null; writeNow = false; text = TextFieldValue(m.body, androidx.compose.ui.text.TextRange(m.body.length)); writeTo++ },
                 onDelete = { deleting = m },
                 onReport = { reporting = m },
                 onForward = { forwarding = m },
@@ -2077,22 +2109,6 @@ private data class Outgoing(
     val createdAt: String,
     val sticker: String? = null,
 )
-
-/** Little round pictures of who has read up to here, on the right. */
-@Composable
-private fun SeenBy(readers: List<ChatMember>, nameOf: (String?) -> String?) {
-    Row(
-        Modifier.fillMaxWidth().padding(end = 4.dp, top = 2.dp, bottom = 2.dp)
-            .semantics(mergeDescendants = true) { contentDescription = "Seen by " + readers.joinToString { nameOf(it.profileId) ?: "someone" } },
-        horizontalArrangement = Arrangement.spacedBy(2.dp, Alignment.End),
-    ) {
-        readers.take(6).forEach { r ->
-            Avatar(r.profile?.avatarUrl, nameOf(r.profileId) ?: r.profile?.displayName ?: "?", 16.dp,
-                androidx.compose.ui.Modifier.border(1.dp, MaterialTheme.colorScheme.surface, androidx.compose.foundation.shape.CircleShape))
-        }
-    }
-}
-
 
 /** Sends the chat's quick reaction with one tap; it bounces like Messenger's like button. */
 @Composable

@@ -136,6 +136,7 @@ object ChatHeads {
      * given first; then [finishOpen] carries on once they come back.
      */
     fun open(context: Context, chatId: String = com.porch.app.BubbleActivity.LIST): Boolean {
+        if (com.porch.app.data.ViewAs.on) { com.porch.app.data.AppState.toast("Chat heads are off in the read-only view."); return false }
         val prefs = context.getSharedPreferences(PREFS, Context.MODE_PRIVATE)
         if (!canDraw(context)) {
             prefs.edit().putString("open_after", chatId).apply()
