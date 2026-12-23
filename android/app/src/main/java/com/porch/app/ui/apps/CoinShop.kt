@@ -56,7 +56,7 @@ internal val shopKinds = listOf(
     ShopKind("font", "Fonts", PorchIcons.Text, "Fonts for your name, in English letters. Other letters keep the usual font."),
     ShopKind("name", "Colours", PorchIcons.Palette, "Colours for your name, on your profile, posts and comments. The last three shimmer on your profile."),
     ShopKind("profile", "Themes", PorchIcons.Person, "Two colours for the top of your profile. Everyone who visits sees them."),
-    ShopKind("effect", "Effects", PorchIcons.Sparkles, "Something moving over the cover of your profile."),
+    ShopKind("effect", "Effects", PorchIcons.Sparkles, "Something moving over the top of your profile: across the cover and down behind your picture and name."),
     ShopKind("theme", "Chats", PorchIcons.Message, "Themes for your chats. Everyone in the chat sees the theme you pick."),
     ShopKind("mine", "Yours", PorchIcons.Bag, "Everything you have. Tap one to use it or take it off."),
 )
@@ -183,7 +183,7 @@ internal fun ShopPreview(who: Wearer, look: Map<String, ShopItem>, modifier: Mod
         Box(Modifier.fillMaxWidth().height(144.dp)) {
             Box(Modifier.fillMaxWidth().height(110.dp).background(Brush.verticalGradient(listOf(tint.copy(alpha = 0.45f), tint.copy(alpha = 0.12f))))) {
                 if (who.cover != null) coil3.compose.AsyncImage(who.cover, null, contentScale = androidx.compose.ui.layout.ContentScale.Crop, modifier = Modifier.fillMaxSize())
-                look["effect"]?.let { CoverEffect(it, Modifier.fillMaxSize()) }
+                look["effect"]?.let { CoverEffect(it, fall = 220.dp) }
             }
             Box(Modifier.align(Alignment.BottomStart).padding(start = Space.lg).clip(androidx.compose.foundation.shape.CircleShape).background(base).padding(4.dp)) { Avatar(who.avatar, who.name, 76.dp, frame = look["frame"]) }
         }

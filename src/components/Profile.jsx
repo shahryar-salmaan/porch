@@ -228,8 +228,8 @@ export default function Profile({ username }) {
         style={profile.cover_url && canSee ? undefined : { '--tint': look.profile?.colors[0] || avatarColor(profile.display_name) }}
       >
         {profile.cover_url && canSee && <img src={profile.cover_url} alt="" />}
-        {look.effect && <ShopEffect item={look.effect} />}
       </div>
+      {look.effect && <ShopEffect item={look.effect} tall />}
       <div className="card profile-head with-cover">
         <Avatar profile={profile} size={88} />
         <div className="grow">

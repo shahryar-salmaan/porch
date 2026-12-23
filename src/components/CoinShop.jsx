@@ -80,8 +80,8 @@ function Preview({ me, look }) {
     <div className={`shop-preview ${look.profile ? 'themed-profile' : ''}`} style={look.profile && { '--pa': look.profile.colors[0], '--pb': look.profile.colors[1] }}>
       <div className={`profile-cover ${me.cover_url ? '' : 'empty'}`} style={me.cover_url ? undefined : { '--tint': look.profile?.colors[0] || avatarColor(me.display_name) }}>
         {me.cover_url && <img src={me.cover_url} alt="" />}
-        {look.effect && <ShopEffect item={look.effect} />}
       </div>
+      {look.effect && <ShopEffect item={look.effect} tall />}
       <div className="shop-preview-me">
         <Avatar profile={{ ...me, id: null }} size={76} frame={look.frame} />
         <div><strong className="shop-preview-name"><PersonName profile={me} look={look} big /></strong><span className="muted small block">@{me.username}</span></div>

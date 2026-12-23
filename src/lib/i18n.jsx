@@ -1060,7 +1060,7 @@ const en = {
   shop_profile: 'Themes',
   shop_profile_text: 'Two colours for the top of your profile. Everyone who visits sees them.',
   shop_effect: 'Effects',
-  shop_effect_text: 'Something moving over the cover of your profile.',
+  shop_effect_text: 'Something moving over the top of your profile: across the cover and down behind your picture and name.',
   shop_theme: 'Chats',
   shop_theme_text: 'Themes for your chats. Everyone in the chat sees the theme you pick.',
   shop_mine: 'Yours',

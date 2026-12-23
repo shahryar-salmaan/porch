@@ -1,5 +1,9 @@
 package com.porch.app.ui.components
 
+import androidx.compose.ui.Alignment
+import androidx.compose.foundation.layout.height
+import androidx.compose.foundation.layout.fillMaxWidth
+import androidx.compose.foundation.layout.wrapContentHeight
 import androidx.compose.animation.core.LinearEasing
 import androidx.compose.animation.core.RepeatMode
 import androidx.compose.animation.core.animateFloat
@@ -244,19 +248,27 @@ private fun star(mid: Offset, r: Float) = Path().apply {
 /** 1 at the start, 0 halfway, 1 at the end. */
 private fun wave(t: Float) = (1 + cos(t * 2 * PI).toFloat()) / 2
 
-/** A cover effect (rain, glow bugs, petals or stars) over a profile's cover. The same places and times as the website (ShopEffect.jsx). */
+/**
+ * A cover effect (rain, glow bugs, petals or stars). The same places and times as the website (ShopEffect.jsx).
+ * [fall]: put in the cover, it goes on below it for this far, behind the picture, name and bio, and fades out.
+ */
 @Composable
-fun CoverEffect(item: ShopItem, modifier: Modifier = Modifier) {
+fun CoverEffect(item: ShopItem, modifier: Modifier = Modifier, fall: Dp? = null) {
     val at = turning(60_000, true)   // a minute; each drop has its own time within it
-    Box(modifier.clipToBounds().drawBehind { drawEffect(item, at.value * 60f) })
+    val room = if (fall == null) modifier else modifier.fillMaxWidth().wrapContentHeight(Alignment.Top, unbounded = true).height(fall)
+    Box(room.clipToBounds().drawBehind { drawEffect(item, at.value * 60f, fall != null) })
 }
 
-internal fun DrawScope.drawEffect(item: ShopItem, seconds: Float) {
+internal fun DrawScope.drawEffect(item: ShopItem, seconds: Float, fade: Boolean = false) {
     val c = item.shades
     if (c.isEmpty()) return
-    val n = when (item.style) { "rain" -> 26; "bugs", "petals" -> 14; "stars" -> 20; else -> 0 }
+    val n = when (item.style) { "rain" -> 26; "bugs", "petals" -> 14; "stars" -> 20; else -> 0 } * if (fade) 2 else 1
+    // A longer way down takes longer, so things fall as fast as on a small picture.
+    val far = (size.height / 200.dp.toPx()).coerceAtLeast(1f)
+    // Full over the cover, faint behind the words, gone at the end.
+    fun seen(y: Float): Float { val p = y / size.height; return if (!fade || p < 0.35f) 1f else if (p < 0.6f) 1 - (p - 0.35f) / 0.25f * 0.65f else (0.35f * (1 - p) / 0.4f).coerceAtLeast(0f) }
     // How far drop [i] is, 0..1. Its time is rounded so a whole number of turns fits the minute: no jump at the end.
-    fun part(i: Int, takes: Float): Float { val turns = (60f / takes).roundToInt().coerceAtLeast(1); return ((seconds / 60f) * turns + ((i * 29) % 40) / 10f / takes) % 1f }
+    fun part(i: Int, takes: Float): Float { val turns = (60f / takes).roundToInt().coerceAtLeast(1); return ((seconds / 60f) * turns + (if (fade) ((i * 29) % 40) / 40f else ((i * 29) % 40) / 10f / takes)) % 1f }
     repeat(n) { i ->
         val x = (i * 75.488f + 7) % 100 / 100 * size.width
         val y = (i * 56.984f + 13) % 100 / 100 * size.height
@@ -264,22 +276,22 @@ internal fun DrawScope.drawEffect(item: ShopItem, seconds: Float) {
         val color = c[i % c.size]
         when (item.style) {
             "rain" -> {
-                val top = -30.dp.toPx() + part(i, 1.5f / s) * (size.height + 60.dp.toPx())
-                val left = x - part(i, 1.5f / s) * 24.dp.toPx()
-                drawLine(color, Offset(left, top), Offset(left - 3.5.dp.toPx() * s, top + 26.dp.toPx() * s), 1.5.dp.toPx(), StrokeCap.Round, alpha = 0.55f)
+                val top = -30.dp.toPx() + part(i, 1.5f * far / s) * (size.height + 60.dp.toPx())
+                val left = x - part(i, 1.5f * far / s) * 24.dp.toPx()
+                drawLine(color, Offset(left, top), Offset(left - 3.5.dp.toPx() * s, top + 26.dp.toPx() * s), 1.5.dp.toPx(), StrokeCap.Round, alpha = 0.55f * seen(top))
             }
             "petals" -> {
-                val p = part(i, 6f / s)
+                val p = part(i, 6f * far / s)
                 val mid = Offset(x + sin(p * 2 * PI).toFloat() * 22.dp.toPx(), -20.dp.toPx() + p * (size.height + 40.dp.toPx()))
-                rotate(p * 320f, mid) { drawOval(color, mid - Offset(6.5.dp.toPx() * s, 4.dp.toPx() * s), Size(13.dp.toPx() * s, 8.dp.toPx() * s)) }
+                rotate(p * 320f, mid) { drawOval(color, mid - Offset(6.5.dp.toPx() * s, 4.dp.toPx() * s), Size(13.dp.toPx() * s, 8.dp.toPx() * s), alpha = seen(mid.y)) }
             }
             "bugs" -> {
                 val w = 1 - wave(part(i, 9f / s))
                 val mid = Offset(x + 26.dp.toPx() * w, y - 18.dp.toPx() * w)
-                val a = 0.15f + 0.85f * (1 - abs(2 * w - 1))
+                val a = (0.15f + 0.85f * (1 - abs(2 * w - 1))) * seen(mid.y)
                 drawCircle(color, 8.dp.toPx() * s, mid, alpha = a * 0.25f); drawCircle(color, 3.5.dp.toPx() * s, mid, alpha = a)
             }
-            "stars" -> drawPath(star(Offset(x, y), 6.5.dp.toPx() * s), color, alpha = 0.1f + 0.85f * wave(part(i, 3f / s)))
+            "stars" -> drawPath(star(Offset(x, y), 6.5.dp.toPx() * s), color, alpha = (0.1f + 0.85f * wave(part(i, 3f / s))) * seen(y))
         }
     }
 }

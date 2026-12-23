@@ -2049,15 +2049,18 @@ input.ma-check { width: 20px; height: 20px; flex: none; margin: 0; }
 @keyframes shop-twinkle { 0%, 100% { opacity: 1; transform: scale(1); } 50% { opacity: 0.25; transform: scale(0.5); } }
 /* cover effects */
 .profile-cover { position: relative; }
-.cover-effect { position: absolute; inset: 0; overflow: hidden; pointer-events: none; }
+.cover-effect { --far: 1; container-type: size; position: absolute; inset: 0; overflow: hidden; pointer-events: none; }
+.profile-top, .shop-preview { position: relative; }
+.cover-effect.tall { --far: 2.2; inset: -8px -16px auto; height: min(440px, 100% + 8px); -webkit-mask-image: linear-gradient(#000 35%, rgb(0 0 0 / .35) 60%, transparent); mask-image: linear-gradient(#000 35%, rgb(0 0 0 / .35) 60%, transparent); }
+.shop-preview .cover-effect.tall { --far: 1.2; inset: 0; height: 100%; }
 .cover-effect i { position: absolute; display: block; }
-.fx-rain i { top: -30px !important; width: 1.5px; height: calc(26px * var(--s)); border-radius: 2px; background: var(--c); opacity: 0.55; transform: rotate(8deg); animation: fx-fall calc(1.5s / var(--s)) linear infinite; }
-.fx-petals i { top: -20px !important; width: calc(13px * var(--s)); height: calc(9px * var(--s)); border-radius: 80% 10% 80% 30%; background: var(--c); animation: fx-drift calc(6s / var(--s)) linear infinite; }
+.fx-rain i { top: -30px !important; width: 1.5px; height: calc(26px * var(--s)); border-radius: 2px; background: var(--c); opacity: 0.55; transform: rotate(8deg); animation: fx-fall calc(1.5s * var(--far) / var(--s)) linear infinite; }
+.fx-petals i { top: -20px !important; width: calc(13px * var(--s)); height: calc(9px * var(--s)); border-radius: 80% 10% 80% 30%; background: var(--c); animation: fx-drift calc(6s * var(--far) / var(--s)) linear infinite; }
 .fx-bugs i { width: calc(7px * var(--s)); height: calc(7px * var(--s)); border-radius: 50%; background: var(--c); box-shadow: 0 0 10px 2px var(--c); animation: fx-bug calc(4.5s / var(--s)) ease-in-out infinite alternate; }
 .fx-stars i { color: var(--c); line-height: 0; animation: fx-star calc(3s / var(--s)) ease-in-out infinite; }
 .fx-stars svg { transform: scale(var(--s)); }
-@keyframes fx-fall { to { transform: translate(-24px, 230px) rotate(8deg); } }
-@keyframes fx-drift { 50% { transform: translate(26px, 95px) rotate(160deg); } to { transform: translate(-8px, 200px) rotate(320deg); } }
+@keyframes fx-fall { to { transform: translate(-24px, calc(100cqh + 60px)) rotate(8deg); } }
+@keyframes fx-drift { 50% { transform: translate(26px, calc(50cqh + 20px)) rotate(160deg); } to { transform: translate(-8px, calc(100cqh + 40px)) rotate(320deg); } }
 @keyframes fx-bug { 0% { opacity: 0.1; transform: translate(0, 0); } 50% { opacity: 1; } 100% { opacity: 0.2; transform: translate(26px, -18px); } }
 @keyframes fx-star { 0%, 100% { opacity: 0.95; } 50% { opacity: 0.1; } }
 @media (prefers-reduced-motion: reduce) { .shop-name.shine, .frame-art path, .cover-effect i { animation: none; } .fx-rain i, .fx-petals i { top: 40% !important; } }

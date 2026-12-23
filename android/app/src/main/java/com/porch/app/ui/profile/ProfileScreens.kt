@@ -173,7 +173,7 @@ internal fun ProfileHeader(
                     .background(androidx.compose.ui.graphics.Brush.verticalGradient(listOf(tint.copy(alpha = 0.45f), tint.copy(alpha = 0.12f)))),
             ) {
                 if (p.coverUrl != null) AsyncImage(p.coverUrl, "Cover photo", contentScale = ContentScale.Crop, modifier = Modifier.fillMaxSize())
-                look["effect"]?.let { com.porch.app.ui.components.CoverEffect(it, Modifier.fillMaxSize()) }
+                look["effect"]?.let { com.porch.app.ui.components.CoverEffect(it, fall = 440.dp) }
             }
             val active by AppState.activeNow.collectAsState()
             Box(Modifier.align(Alignment.BottomStart).offset(x = Space.lg)) {
