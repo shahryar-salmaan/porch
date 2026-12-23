@@ -287,9 +287,6 @@ export default function Profile({ username }) {
             {isMe && !profile.verified && !profile.is_bot && (
               <a className="btn" href="#/settings/verification"><Icon name="verified" size={18} /> {t('getVerified')}</a>
             )}
-            {/* on a phone these two are only their icons, so all the buttons stay in one row */}
-            {isMe && <a className="btn compact" href="#/saved" aria-label={t('savedPosts')} title={t('savedPosts')}><Icon name="bookmark" size={18} /> <span>{t('savedPosts')}</span></a>}
-            {isMe && <a className="btn compact" href="#/coins" aria-label={t('coinsWord')} title={t('coinsWord')}><Icon name="coins" size={18} /> <span>{t('coinsWord')}</span></a>}
             {!isMe && !mineOther && !blocked && (
               <button className={`btn ${following || counts.requested ? '' : 'primary'}`} onClick={toggleFollow}>
                 {counts.requested ? t('requestedBtn') : following ? t('followingBtn') : t(followsMe ? 'followBack' : 'follow')}
@@ -618,6 +615,9 @@ function ProfileMenu({ profile, isMe, blocked, friends, onUnfriend, onBlock }) {
       <button className="btn icon-only" aria-label={t('moreOptions')} onClick={() => setOpen(!open)}><Icon name="more" size={20} /></button>
       {open && (
         <div className="menu">
+          {isMe && [['saved', 'bookmark', 'savedPosts'], ['coins', 'coins', 'coinsWord'], ['shop', 'shop', 'shop']].map(([to, icon, label]) => (
+            <a key={to} href={`#/${to}`} onClick={() => setOpen(false)}><Icon name={icon} size={18} /> {t(label)}</a>
+          ))}
           <button onClick={async () => {
             setOpen(false);
             try { await navigator.clipboard.writeText(link); toast(t('linkCopied')); }

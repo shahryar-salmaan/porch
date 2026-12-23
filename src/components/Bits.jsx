@@ -34,6 +34,9 @@ export function Avatar({ profile, size = 40, frame: tryOn }) {
   const name = (profile?.display_name || profile?.username || '').trim();
   const initials = name.split(/\s+/).filter(Boolean).slice(0, 2).map((w) => w[0].toUpperCase()).join('') || '?';
   const photo = Boolean(profile?.avatar_url);
+  // the online dot: on the edge of the circle, and never bigger than 18px
+  const dot = Math.min(size * 0.3, 18);
+  const dotAt = Math.max(-1, size * 0.146 - dot / 2);
   return (
     <span
       className={`avatar ${photo ? '' : 'initials'} ${frame ? 'framed' : ''}`}
@@ -45,7 +48,7 @@ export function Avatar({ profile, size = 40, frame: tryOn }) {
         <span
           className="dot"
           title={t(`st_${live.state}`)}
-          style={{ background: STATUS_COLOR[live.state], width: size * 0.3, height: size * 0.3 }}
+          style={{ background: STATUS_COLOR[live.state], width: dot, height: dot, right: dotAt, bottom: dotAt }}
         />
       )}
     </span>
