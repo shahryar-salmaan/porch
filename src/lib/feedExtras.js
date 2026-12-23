@@ -37,3 +37,12 @@ export async function followersAmong(meId, ids) {
   const { data } = await supabase.from('follows').select('follower').eq('followee', meId).eq('status', 'accepted').in('follower', ids);
   return new Set((data || []).map((f) => f.follower));
 }
+
+// Why someone is suggested: "Friends with Rina", "Follows you" and the like.
+export function suggestionReason(p, t) {
+  if (p.reason === 'follows_you') return t('sg_followsYou');
+  if (p.reason === 'mutual') return p.mutual_count > 1 ? t('sg_mutualMany', { name: p.reason_name, n: p.mutual_count - 1 }) : t('sg_mutualOne', { name: p.reason_name });
+  if (p.reason === 'followed_by') return t('sg_followedBy', { name: p.reason_name });
+  if (p.reason === 'new') return t('sg_new');
+  return null;
+}

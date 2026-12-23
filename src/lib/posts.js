@@ -50,6 +50,7 @@ export function normalize(r) {
     again: Boolean(r.again), // For You (update 110): you saw it on an earlier visit
     back: Boolean(r.back), // you saw it, and people wrote new comments since
     rankedAt: r.ranked_at || null,
+    ask: Boolean(r.ask), // it makes sense to ask "Interested?" about it (update 112)
   };
 }
 

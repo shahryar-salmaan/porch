@@ -1,4 +1,4 @@
--- For You after update 110: new posts first, seen ones under the line, back only with news.
+-- For You after updates 110 and 112: new posts first, seen ones under the line, back only with news.
 \set ON_ERROR_STOP on
 \echo 'For You: seen posts (110)'
 begin;
@@ -24,7 +24,7 @@ insert into public.post_views(profile_id,post_id,first_seen,last_seen,views) val
  (:'r',:seen,now()-interval '1 hour',now()-interval '1 hour',1), (:'r',:talked,now()-interval '20 hours',now()-interval '20 hours',1),
  (:'r',:tired,now()-interval '20 hours',now()-interval '20 hours',4), (:'r',:minute,now()-interval '1 minute',now()-interval '1 minute',1);
 insert into public.comments(post_id,author_id,body,created_at) values
- (:talked,:'c','one',now()-interval '3 hours'), (:talked,:'c','two',now()-interval '2 hours');
+ (:talked,:'c','one',now()-interval '3 hours');
 
 create function pg_temp.at(p bigint, t timestamptz default 'infinity') returns bigint language sql as
  $$ select o from (select f.id, row_number() over () o from public.feed_posts('for_you', t, 50) f) x where id = p $$;
@@ -34,21 +34,28 @@ set local role authenticated;
 set local request.jwt.claim.sub = :'ru';
 select test.ok(pg_temp.at(:fresh) < pg_temp.at(:stranger) and pg_temp.at(:mine_new) < pg_temp.at(:stranger), 'new posts first, then a new face');
 select test.ok(pg_temp.at(:stranger) < least(pg_temp.at(:seen), pg_temp.at(:talked), pg_temp.at(:minute), pg_temp.at(:mine_old)), 'everything seen is under everything new');
-select test.ok(pg_temp.at(:tired) is null, 'after four visits a post leaves For You');
-select test.ok(exists (select from public.feed_posts('following', null, 50) where id = :tired) and exists (select from public.feed_posts(p_author => :'a') where id = :tired), 'but not Following or the profile');
+select test.ok(pg_temp.at(:tired) > greatest(pg_temp.at(:seen), pg_temp.at(:talked)) and pg_temp.flag(:tired,'again'), 'a post seen on four visits goes near the end, it does not leave');
 select test.ok(pg_temp.flag(:seen,'again') and not pg_temp.flag(:fresh,'again') and not pg_temp.flag(:stranger,'again') and pg_temp.flag(:mine_old,'again'), 'the app knows where the line goes');
 select test.ok(pg_temp.at(:minute, null) < pg_temp.at(:stranger, null) and pg_temp.at(:seen, null) > pg_temp.at(:stranger, null), 'older apps keep their 15 minutes');
 
 reset role;
-insert into public.comments(post_id,author_id,body,created_at) values (:talked,:'c','three',now()-interval '1 hour'), (:seen,:'c','a',now()-interval '9 minutes'), (:seen,:'c','b',now()-interval '8 minutes'), (:seen,:'c','c',now()-interval '7 minutes');
+insert into public.comments(post_id,author_id,body,created_at) values (:talked,:'c','two',now()-interval '1 hour'), (:seen,:'c','a',now()-interval '9 minutes'), (:seen,:'c','b',now()-interval '8 minutes'), (:seen,:'c','c',now()-interval '7 minutes');
 set local role authenticated;
-select test.ok(pg_temp.at(:talked) < pg_temp.at(:stranger) and pg_temp.flag(:talked,'back') and not pg_temp.flag(:talked,'again'), 'three new comments bring a seen post back');
+select test.ok(pg_temp.at(:talked) < pg_temp.at(:stranger) and pg_temp.flag(:talked,'back') and not pg_temp.flag(:talked,'again'), 'two new comments bring a seen post back');
 select test.ok(pg_temp.at(:seen) > pg_temp.at(:stranger), 'not when you saw it an hour ago');
 select test.ok(not pg_temp.flag(:fresh,'back'), 'a post you never saw is not "back"');
 reset role;
 update public.post_views set views = 4 where post_id = :talked;
 set local role authenticated;
-select test.ok(pg_temp.at(:talked) is null, 'and not again and again');
+select test.ok(pg_temp.at(:talked) > pg_temp.at(:stranger) and not pg_temp.flag(:talked,'back'), 'and not again and again');
+reset role;
+update public.post_views set last_seen = now()-interval '25 hours' where post_id = :tired;
+set local role authenticated;
+select test.ok(pg_temp.at(:tired) > pg_temp.at(:stranger) and pg_temp.at(:tired) < pg_temp.at(:minute) and pg_temp.flag(:tired,'again'), 'a day later it is before what you just saw, still under the line');
+reset role;
+update public.post_views set last_seen = now(), prev_seen = now()-interval '25 hours', views = 5 where post_id = :tired;
+set local role authenticated;
+select test.ok(pg_temp.at(:tired, now()-interval '1 second') < pg_temp.at(:minute, now()-interval '1 second'), 'and stays there while you scroll past it');
 reset role;
 update public.post_views set views = 1 where post_id = :talked;
 

@@ -395,7 +395,7 @@ fun MainScreen() {
             },
         ) {
             page<HomeRoute> { TabPage(tabPad) {
-                FeedScreen(profile, post, onCompose = { write(ComposeRoute()) }, topBarActions = {
+                FeedScreen(profile, post, onCompose = { write(ComposeRoute()) }, onFindPeople = { nav.navigate(SearchRoute) }, topBarActions = {
                     IconButton(onClick = { nav.navigate(SearchRoute) }) {
                         Icon(PorchIcons.Search, "Search", Modifier.size(26.dp))
                     }

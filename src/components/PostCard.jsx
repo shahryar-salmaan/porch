@@ -25,7 +25,7 @@ import { watchPost } from '../lib/views.js';
 
 const EmojiPicker = lazyPage(() => import('./EmojiPicker.jsx'), 'EmojiPicker'); // all the emoji: only when opened
 
-export default function PostCard({ post, pinned, onPin, badges, onChanged, startOpen = false, repostedBy = null, canModerate = false, group = null, canFollow = false, followsMe = false, onFollowed, onHide = null, onSnooze = null }) {
+export default function PostCard({ post, pinned, onPin, badges, onChanged, startOpen = false, repostedBy = null, canModerate = false, group = null, canFollow = false, followsMe = false, onFollowed, onHide = null, onSnooze = null, onInterest = null }) {
   const { me, can, staff } = useApp();
   const isOwner = staff?.role === 'owner';
   const t = useT();
@@ -337,6 +337,12 @@ export default function PostCard({ post, pinned, onPin, badges, onChanged, start
                     </>
                   )}
                   {(mine || can('content.remove') || canModerate) && <button className="danger-text" onClick={remove}><Icon name="trash" size={18} /> {t('deletePost')}</button>}
+                  {!mine && onInterest && (
+                    <>
+                      <button onClick={() => { setMenu(false); onInterest(1); }}><Icon name="thumbUp" size={18} /> {t('interested')}</button>
+                      <button onClick={() => { setMenu(false); onInterest(-1); }}><Icon name="thumbDown" size={18} /> {t('notInterested')}</button>
+                    </>
+                  )}
                   {!mine && onHide && <button onClick={() => { setMenu(false); onHide(); }}><Icon name="eye" size={18} /> {t('hidePost')}</button>}
                   {!mine && onSnooze && <button onClick={() => { setMenu(false); onSnooze(); }}><Icon name="clock" size={18} /> {t('snoozeName', { name: post.author.display_name })}</button>}
                   {!mine && <button onClick={report}><Icon name="flag" size={18} /> {t('reportPost')}</button>}

@@ -1,42 +1,36 @@
 import { useId } from 'react';
-import { frameShapes, starPath } from '../lib/looks.js';
+import { starPath, starSpots } from '../lib/looks.js';
 
-// A picture frame from the coin shop, drawn around a profile picture. The Android app draws the same shapes (Looks.kt).
-// A style ending in "-spin" turns slowly; "glow" breathes and "stars" twinkle (not on tiny pictures, nor when the
-// phone or computer asks for less movement).
+// A picture frame from the coin shop, drawn on top of a profile picture. Most frames are drawings kept in the database
+// (shop_items.art, update 111; what the letters mean is in supabase/tools/shop_frames.py), so a new frame needs no new
+// website or app. The Android app draws the same (Looks.kt). Things move only on bigger pictures, and not when the
+// phone or computer asks for less movement.
+const TURN = { twinkle: 2.4, glow: 4.4 };
+
 export default function ShopFrame({ item, moving }) {
   const id = useId();
-  const c = item.colors;
-  const [style, anim] = item.style.split('-');
-  const cls = `frame-art ${moving && anim === 'spin' ? 'spin' : ''}`;
-  if (style === 'beads' || style === 'petals') {
-    return <svg className={cls} viewBox="0 0 100 100" aria-hidden="true">{frameShapes(style, c).map((s, i) => <circle key={i} cx={s.x} cy={s.y} r={s.r} fill={s.c} />)}</svg>;
-  }
-  if (style === 'stitch') {
-    const step = (2 * Math.PI * 46) / 24;
-    return (
-      <svg className={cls} viewBox="0 0 100 100" aria-hidden="true">
-        <circle cx="50" cy="50" r="46" fill="none" stroke={c[0]} strokeWidth="8" />
-        <circle cx="50" cy="50" r="46" fill="none" stroke={c[1]} strokeWidth="2.6" strokeDasharray={`${step * 0.6} ${step * 0.4}`} />
-        <circle cx="50" cy="50" r="41.4" fill="none" stroke={c[2] || c[0]} strokeWidth="2" />
-      </svg>
-    );
-  }
-  const fill = `url(#${id})`;
-  const gradient = <defs><linearGradient id={id} x1="0" y1="0" x2="1" y2="1">{c.map((k, i) => <stop key={k} offset={c.length > 1 ? i / (c.length - 1) : 0} stopColor={k} />)}</linearGradient></defs>;
-  if (style === 'stars') {
-    return (
-      <svg className={cls} viewBox="0 0 100 100" aria-hidden="true">
-        {gradient}<circle cx="50" cy="50" r="43" fill="none" stroke={fill} strokeWidth="3" />
-        {frameShapes(style, c).map((s, i) => <path key={i} className={moving ? 'twinkle' : ''} style={{ animationDelay: `${(i * 37) % 24 / -10}s` }} d={starPath(s.x, s.y, s.r)} fill={s.c} />)}
-      </svg>
-    );
-  }
+  const gradients = [];
+  const paint = (v) => {
+    if (!Array.isArray(v)) return v || 'none';
+    gradients.push(v);
+    return `url(#${id}-${gradients.length - 1})`;
+  };
+  const art = item.art || (item.style === 'stars'
+    ? [{ d: 'M7 50a43 43 0 1 0 86 0a43 43 0 1 0-86 0z', s: item.colors, w: 3 },
+      ...starSpots.map(([x, y, r], i) => ({ d: starPath(x, y, r), f: item.colors[i % item.colors.length], m: 'twinkle', p: ((i * 37) % 24) / 24 }))]
+    : [{ d: 'M3.5 50a46.5 46.5 0 1 0 93 0a46.5 46.5 0 1 0-93 0z', s: item.colors, w: 7 }]);
+  const paths = art.map((l, i) => (
+    <path key={i} d={l.d} fill={paint(l.f)} stroke={paint(l.s)} strokeWidth={l.w} strokeLinecap={l.c === 0 ? 'butt' : 'round'} strokeLinejoin="round" opacity={l.o}
+      className={moving && l.m ? `m-${l.m}` : undefined} style={moving && TURN[l.m] ? { animationDelay: `${-(l.p || 0) * TURN[l.m]}s` } : undefined} />
+  ));
   return (
-    <svg className={cls} viewBox="0 0 100 100" aria-hidden="true">
-      {gradient}
-      {style === 'glow' && <circle className={moving ? 'glow' : ''} cx="50" cy="50" r="45.5" fill="none" stroke={fill} strokeWidth="9" opacity="0.45" />}
-      <circle cx="50" cy="50" r={style === 'glow' ? 43 : 46.5} fill="none" stroke={fill} strokeWidth={style === 'glow' ? 4 : 7} />
+    <svg className="frame-art" viewBox="0 0 100 100" aria-hidden="true">
+      <defs>{gradients.map((c, n) => (
+        <linearGradient key={n} id={`${id}-${n}`} gradientUnits="userSpaceOnUse" x1="0" y1="0" x2="100" y2="100">
+          {c.map((k, i) => <stop key={i} offset={c.length > 1 ? i / (c.length - 1) : 0} stopColor={k} />)}
+        </linearGradient>
+      ))}</defs>
+      {paths}
     </svg>
   );
 }

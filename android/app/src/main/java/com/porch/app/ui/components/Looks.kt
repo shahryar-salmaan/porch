@@ -1,5 +1,9 @@
 package com.porch.app.ui.components
 
+import androidx.compose.ui.Alignment
+import androidx.compose.foundation.layout.height
+import androidx.compose.foundation.layout.fillMaxWidth
+import androidx.compose.foundation.layout.wrapContentHeight
 import androidx.compose.animation.core.LinearEasing
 import androidx.compose.animation.core.RepeatMode
 import androidx.compose.animation.core.animateFloat
@@ -14,12 +18,15 @@ import androidx.compose.runtime.*
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clipToBounds
 import androidx.compose.ui.draw.drawBehind
+import androidx.compose.ui.draw.drawWithContent
 import androidx.compose.ui.geometry.Offset
 import androidx.compose.ui.geometry.Size
 import androidx.compose.ui.graphics.*
 import androidx.compose.ui.graphics.drawscope.DrawScope
 import androidx.compose.ui.graphics.drawscope.Stroke
 import androidx.compose.ui.graphics.drawscope.rotate
+import androidx.compose.ui.graphics.drawscope.scale
+import androidx.compose.ui.graphics.vector.PathParser
 import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.text.PlatformTextStyle
 import androidx.compose.ui.text.TextStyle
@@ -169,12 +176,69 @@ fun profileWash(item: ShopItem?): Modifier {
     return Modifier.background(Brush.verticalGradient(0f to c[0].copy(alpha = 0.46f).compositeOver(bg), 0.62f to c[1].copy(alpha = 0.26f).compositeOver(bg), 1f to bg))
 }
 
-/** A frame around a picture, moving when it is big enough to enjoy. */
+/** A frame drawn over a picture, moving when it is big enough to enjoy. */
 @Composable
 fun frameModifier(item: ShopItem, size: Dp): Modifier {
-    val moves = size >= 40.dp && (item.style.endsWith("-spin") || item.style == "glow" || item.style == "stars")
-    val at = turning(if (item.style.endsWith("-spin")) 9000 else 4400, moves)
-    return Modifier.drawBehind { drawFrame(item, at.value) }   // read while drawing, so nothing is built again
+    val art = remember(item) { frameArt(item) }
+    val at = turning(FRAME_MS, size >= 40.dp && art.any { it.moves != null })
+    return Modifier.drawWithContent { drawContent(); drawFrame(art, at.value) }   // read while drawing, so nothing is built again
+}
+
+/** Everything in a frame repeats within this time, a whole number of times each, so there is no jump at the end. */
+private const val FRAME_MS = 28_000
+private val rounds = mapOf("spin" to 2, "back" to 3, "twinkle" to 12, "glow" to 6)
+
+/** One layer, ready to draw on a 100 x 100 square. */
+class FrameLayer(val path: Path, val fill: Brush?, val line: Brush?, val stroke: Stroke, val alpha: Float, val moves: String?, val phase: Float) {
+    val mid = path.getBounds().center
+}
+
+private val square = Offset(100f, 100f)
+private fun paint(v: kotlinx.serialization.json.JsonElement?): Brush? {
+    val c = when (v) {
+        is kotlinx.serialization.json.JsonArray -> v.map { (it as kotlinx.serialization.json.JsonPrimitive).content }
+        is kotlinx.serialization.json.JsonPrimitive -> listOf(v.content)
+        else -> return null
+    }.mapNotNull { h -> h.removePrefix("#").toLongOrNull(16)?.let { Color(0xFF000000 or it) } }
+    return if (c.isEmpty()) null else if (c.size == 1) SolidColor(c[0]) else Brush.linearGradient(c, Offset.Zero, square)
+}
+
+/** The frame's drawing from the shop, or (Starlight, and frames without one) made from its style and colours. */
+fun frameArt(item: ShopItem): List<FrameLayer> {
+    item.art?.let { list ->
+        return list.mapNotNull { l ->
+            val path = runCatching { PathParser().parsePathString(l.d).toPath() }.getOrNull() ?: return@mapNotNull null
+            FrameLayer(path, paint(l.f), paint(l.s), Stroke(l.w, cap = if (l.c == 0) StrokeCap.Butt else StrokeCap.Round, join = StrokeJoin.Round), l.o, l.m, l.p)
+        }
+    }
+    val c = item.shades.ifEmpty { return emptyList() }
+    val across = if (c.size > 1) Brush.linearGradient(c, Offset.Zero, square) else SolidColor(c[0])
+    fun ring(r: Float, w: Float) = FrameLayer(Path().apply { addOval(androidx.compose.ui.geometry.Rect(Offset(50f, 50f), r)) }, null, across, Stroke(w), 1f, null, 0f)
+    if (item.style != "stars") return listOf(ring(46.5f, 7f))
+    return listOf(ring(43f, 3f)) + List(10) { i ->
+        val a = i * 2 * PI / 10 - PI / 2
+        val p = Offset(50f + (cos(a) * 43.5).toFloat(), 50f + (sin(a) * 43.5).toFloat())
+        FrameLayer(star(p, if (i % 2 == 1) 6f else 9.5f), SolidColor(c[i % c.size]), null, Stroke(0f), 1f, "twinkle", (i * 37 % 24) / 24f)
+    }
+}
+
+/** Draws [art] over the whole box; [at] goes from 0 to 1. The website draws the same (ShopFrame.jsx). */
+fun DrawScope.drawFrame(art: List<FrameLayer>, at: Float = 0f) = scale(size.minDimension / 100f, Offset.Zero) {
+    for (l in art) {
+        val t = (at * (rounds[l.moves] ?: 0) + l.phase) % 1f
+        val w = wave(t)
+        fun DrawScope.put(alpha: Float) {
+            l.fill?.let { drawPath(l.path, it, alpha) }
+            l.line?.let { drawPath(l.path, it, alpha, l.stroke) }
+        }
+        when (l.moves) {
+            "spin" -> rotate(t * 360f, Offset(50f, 50f)) { put(l.alpha) }
+            "back" -> rotate(-t * 360f, Offset(50f, 50f)) { put(l.alpha) }
+            "twinkle" -> scale(0.5f + 0.5f * w, l.mid) { put(l.alpha * (0.25f + 0.75f * w)) }
+            "glow" -> put(l.alpha * (0.45f + 0.55f * w))
+            else -> put(l.alpha)
+        }
+    }
 }
 
 private fun star(mid: Offset, r: Float) = Path().apply {
@@ -184,54 +248,27 @@ private fun star(mid: Offset, r: Float) = Path().apply {
 /** 1 at the start, 0 halfway, 1 at the end. */
 private fun wave(t: Float) = (1 + cos(t * 2 * PI).toFloat()) / 2
 
-/** A frame, drawn inside the picture's own square: the picture keeps the middle 80%. The same shapes as the website (ShopFrame.jsx). */
-fun DrawScope.drawFrame(item: ShopItem, at: Float = 0f) {
-    val u = size.minDimension / 100f
-    val c = item.shades
-    if (c.isEmpty()) return
-    val mid = Offset(size.width / 2, size.height / 2)
-    val across = Brush.linearGradient(if (c.size > 1) c else c + c, Offset.Zero, Offset(size.width, size.height))
-    fun around(n: Int, far: Float, draw: (Int, Offset) -> Unit) = repeat(n) { i ->
-        val a = i * 2 * PI / n - PI / 2
-        draw(i, mid + Offset((cos(a) * far * u).toFloat(), (sin(a) * far * u).toFloat()))
-    }
-    val spin = item.style.endsWith("-spin")
-    rotate(if (spin) at * 360f else 0f, mid) {
-        when (item.style.removeSuffix("-spin")) {
-            "beads" -> around(24, 46f) { i, p -> drawCircle(c[i % c.size], (if (i % 2 == 1) 2.4f else 3.8f) * u, p) }
-            "petals" -> around(16, 42.5f) { i, p -> drawCircle(c[i % c.size], 7.4f * u, p) }
-            "stitch" -> {
-                val step = (2 * PI * 46 / 24).toFloat() * u
-                drawCircle(c[0], 46 * u, mid, style = Stroke(8 * u))
-                drawCircle(c.getOrElse(1) { Color.White }, 46 * u, mid, style = Stroke(2.6f * u, pathEffect = PathEffect.dashPathEffect(floatArrayOf(step * 0.6f, step * 0.4f))))
-                drawCircle(c.getOrElse(2) { c[0] }, 41.4f * u, mid, style = Stroke(2 * u))
-            }
-            "stars" -> {
-                drawCircle(across, 43 * u, mid, style = Stroke(3 * u))
-                around(10, 43.5f) { i, p -> val w = wave(at * 2 + i * 0.37f); drawPath(star(p, (if (i % 2 == 1) 6f else 9.5f) * u * (0.5f + 0.5f * w)), c[i % c.size], alpha = 0.25f + 0.75f * w) }
-            }
-            "glow" -> {
-                drawCircle(across, 45.5f * u, mid, alpha = 0.15f + 0.7f * wave(at), style = Stroke(9 * u))
-                drawCircle(across, 43 * u, mid, style = Stroke(4 * u))
-            }
-            else -> drawCircle(across, 46.5f * u, mid, style = Stroke(7 * u))
-        }
-    }
-}
-
-/** A cover effect (rain, glow bugs, petals or stars) over a profile's cover. The same places and times as the website (ShopEffect.jsx). */
+/**
+ * A cover effect (rain, glow bugs, petals or stars). The same places and times as the website (ShopEffect.jsx).
+ * [fall]: put in the cover, it goes on below it for this far, behind the picture, name and bio, and fades out.
+ */
 @Composable
-fun CoverEffect(item: ShopItem, modifier: Modifier = Modifier) {
+fun CoverEffect(item: ShopItem, modifier: Modifier = Modifier, fall: Dp? = null) {
     val at = turning(60_000, true)   // a minute; each drop has its own time within it
-    Box(modifier.clipToBounds().drawBehind { drawEffect(item, at.value * 60f) })
+    val room = if (fall == null) modifier else modifier.fillMaxWidth().wrapContentHeight(Alignment.Top, unbounded = true).height(fall)
+    Box(room.clipToBounds().drawBehind { drawEffect(item, at.value * 60f, fall != null) })
 }
 
-internal fun DrawScope.drawEffect(item: ShopItem, seconds: Float) {
+internal fun DrawScope.drawEffect(item: ShopItem, seconds: Float, fade: Boolean = false) {
     val c = item.shades
     if (c.isEmpty()) return
-    val n = when (item.style) { "rain" -> 26; "bugs", "petals" -> 14; "stars" -> 20; else -> 0 }
+    val n = when (item.style) { "rain" -> 26; "bugs", "petals" -> 14; "stars" -> 20; else -> 0 } * if (fade) 2 else 1
+    // A longer way down takes longer, so things fall as fast as on a small picture.
+    val far = (size.height / 200.dp.toPx()).coerceAtLeast(1f)
+    // Full over the cover, faint behind the words, gone at the end.
+    fun seen(y: Float): Float { val p = y / size.height; return if (!fade || p < 0.35f) 1f else if (p < 0.6f) 1 - (p - 0.35f) / 0.25f * 0.65f else (0.35f * (1 - p) / 0.4f).coerceAtLeast(0f) }
     // How far drop [i] is, 0..1. Its time is rounded so a whole number of turns fits the minute: no jump at the end.
-    fun part(i: Int, takes: Float): Float { val turns = (60f / takes).roundToInt().coerceAtLeast(1); return ((seconds / 60f) * turns + ((i * 29) % 40) / 10f / takes) % 1f }
+    fun part(i: Int, takes: Float): Float { val turns = (60f / takes).roundToInt().coerceAtLeast(1); return ((seconds / 60f) * turns + (if (fade) ((i * 29) % 40) / 40f else ((i * 29) % 40) / 10f / takes)) % 1f }
     repeat(n) { i ->
         val x = (i * 75.488f + 7) % 100 / 100 * size.width
         val y = (i * 56.984f + 13) % 100 / 100 * size.height
@@ -239,22 +276,22 @@ internal fun DrawScope.drawEffect(item: ShopItem, seconds: Float) {
         val color = c[i % c.size]
         when (item.style) {
             "rain" -> {
-                val top = -30.dp.toPx() + part(i, 1.5f / s) * (size.height + 60.dp.toPx())
-                val left = x - part(i, 1.5f / s) * 24.dp.toPx()
-                drawLine(color, Offset(left, top), Offset(left - 3.5.dp.toPx() * s, top + 26.dp.toPx() * s), 1.5.dp.toPx(), StrokeCap.Round, alpha = 0.55f)
+                val top = -30.dp.toPx() + part(i, 1.5f * far / s) * (size.height + 60.dp.toPx())
+                val left = x - part(i, 1.5f * far / s) * 24.dp.toPx()
+                drawLine(color, Offset(left, top), Offset(left - 3.5.dp.toPx() * s, top + 26.dp.toPx() * s), 1.5.dp.toPx(), StrokeCap.Round, alpha = 0.55f * seen(top))
             }
             "petals" -> {
-                val p = part(i, 6f / s)
+                val p = part(i, 6f * far / s)
                 val mid = Offset(x + sin(p * 2 * PI).toFloat() * 22.dp.toPx(), -20.dp.toPx() + p * (size.height + 40.dp.toPx()))
-                rotate(p * 320f, mid) { drawOval(color, mid - Offset(6.5.dp.toPx() * s, 4.dp.toPx() * s), Size(13.dp.toPx() * s, 8.dp.toPx() * s)) }
+                rotate(p * 320f, mid) { drawOval(color, mid - Offset(6.5.dp.toPx() * s, 4.dp.toPx() * s), Size(13.dp.toPx() * s, 8.dp.toPx() * s), alpha = seen(mid.y)) }
             }
             "bugs" -> {
                 val w = 1 - wave(part(i, 9f / s))
                 val mid = Offset(x + 26.dp.toPx() * w, y - 18.dp.toPx() * w)
-                val a = 0.15f + 0.85f * (1 - abs(2 * w - 1))
+                val a = (0.15f + 0.85f * (1 - abs(2 * w - 1))) * seen(mid.y)
                 drawCircle(color, 8.dp.toPx() * s, mid, alpha = a * 0.25f); drawCircle(color, 3.5.dp.toPx() * s, mid, alpha = a)
             }
-            "stars" -> drawPath(star(Offset(x, y), 6.5.dp.toPx() * s), color, alpha = 0.1f + 0.85f * wave(part(i, 3f / s)))
+            "stars" -> drawPath(star(Offset(x, y), 6.5.dp.toPx() * s), color, alpha = (0.1f + 0.85f * wave(part(i, 3f / s))) * seen(y))
         }
     }
 }

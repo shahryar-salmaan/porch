@@ -152,8 +152,12 @@ class FeedVisit(private val now: () -> Long = android.os.SystemClock::elapsedRea
     private var began: String? = null
     private var used = 0L
     val start: String get() = began?.takeIf { now() - used < 15 * 60_000 } ?: "infinity"   // the database reads it as "now"
-    fun end() { began = null }
-    fun seen(page: List<FeedPost>) { page.firstOrNull()?.rankedAt?.let { began = it; used = now() } }
+    /** The posts to ask "Interested?" about in this visit (112), and whether it is too soon to ask again. */
+    val asks = mutableStateMapOf<Long, Int>()   // post -> your answer, WAITING until you gave one
+    var mayAsk: Boolean? = null
+    fun end() { began = null; asks.clear(); mayAsk = null }
+    fun seen(page: List<FeedPost>) { page.firstOrNull()?.rankedAt?.let { if (it != began) { asks.clear(); mayAsk = null }; began = it; used = now() } }
+    companion object { const val WAITING = 9 }
 }
 
 /**
@@ -193,6 +197,46 @@ class PostListModel(
                     }
                 }
                 .onFailure { if (at >= 0) posts.add(at.coerceIn(0, posts.size), post); AppState.toast(Errors.message(it)) }
+        }
+    }
+
+    val forYou: Boolean get() = visit != null
+
+    private fun chooseAsks() {
+        val v = visit ?: return
+        val me = AppState.me?.id ?: return
+        if (com.porch.app.data.ViewAs.on) return
+        if (v.mayAsk == null) v.mayAsk = AskRest.over(me)
+        if (v.mayAsk != true) return
+        (pickAsk(posts, v.asks.keys.toSet()) - v.asks.keys).forEach { v.asks[it] = FeedVisit.WAITING; AskRest.start(me) }
+    }
+
+    /** What to show under a post: null nothing, WAITING the question, else your answer. */
+    fun asked(id: Long): Int? = visit?.asks?.get(id)?.takeIf { it != 0 }
+
+    /** The answer to "Interested in posts from ...?"; the post stays where it is. */
+    fun answer(post: FeedPost, value: Int?) {
+        val asks = visit?.asks ?: return
+        val was = asks[post.id]
+        asks[post.id] = value ?: FeedVisit.WAITING
+        viewModelScope.launch { attempt { Repo.setInterest(post.id, value) }.onFailure { if (was != null) asks[post.id] = was; AppState.toast(Errors.message(it)) } }
+    }
+
+    /** Interested / Not interested from the post's menu; a no takes the post away at once. */
+    fun interest(post: FeedPost, yes: Boolean) {
+        val at = posts.indexOfFirst { it.id == post.id }
+        if (!yes) posts.removeAll { it.id == post.id }
+        fun back() { if (!yes && at >= 0 && posts.none { it.id == post.id }) posts.add(at.coerceIn(0, posts.size), post) }
+        viewModelScope.launch {
+            attempt { Repo.setInterest(post.id, if (yes) 1 else -1) }
+                .onSuccess {
+                    // no need to ask about them any more
+                    posts.filter { it.authorId == post.authorId }.forEach { p -> if (visit?.asks?.get(p.id) == FeedVisit.WAITING) visit.asks[p.id] = 0 }
+                    AppState.toast(if (yes) "Thanks. You'll see more from ${post.authorName}." else "Thanks. You'll see less from ${post.authorName}.", "Undo") {
+                        viewModelScope.launch { attempt { Repo.setInterest(post.id, null) }.onSuccess { back() }.onFailure { AppState.toast(Errors.message(it)) } }
+                    }
+                }
+                .onFailure { back(); AppState.toast(Errors.message(it)) }
         }
     }
 
@@ -283,6 +327,7 @@ class PostListModel(
         posts.addAll(page)
         endReached = page.size < 20
         error = null
+        chooseAsks()
         loadExtras(page)
     }
 
@@ -330,6 +375,7 @@ class PostListModel(
                 .onSuccess { page ->
                     val fresh = page.filter { p -> posts.none { it.id == p.id && it.repostedBy == p.repostedBy } }
                     posts.addAll(fresh)
+                    chooseAsks()
                     loadExtras(fresh)
                     endReached = page.size < 20 || fresh.isEmpty()
                 }
@@ -400,6 +446,7 @@ fun PostList(
     canModerate: Boolean = false,
     savedOnly: Boolean = false,
     collection: String? = null,   // Saved posts: the collection shown (a post moved elsewhere leaves it)
+    onFindPeople: () -> Unit = {},
 ) {
     val nearEnd by remember { derivedStateOf { state.layoutInfo.visibleItemsInfo.lastOrNull()?.index ?: 0 >= state.layoutInfo.totalItemsCount - 4 } }
     LaunchedEffect(nearEnd, model.loadedOnce) { if (nearEnd) model.more() }
@@ -418,7 +465,7 @@ fun PostList(
             val displayed = if (pin == null) model.posts else listOf(pin) + model.posts.filterNot { it.id == pin.id && it.repostedBy == null }
             items(displayed, key = { if (it.repostedBy != null) "r${it.id}" else it.id }) { p ->
                 Column {
-                if (model.homeFeed && p.again && p.id == displayed.firstOrNull { it.again }?.id) CaughtUp()
+                if (model.homeFeed && p.again && p.id == displayed.firstOrNull { it.again }?.id) { CaughtUp(); SomePeople(onOpenProfile, onFindPeople) }
                 if (model.homeFeed && p.back) BackAgain()
                 // No sliding into place: when something above changed size, posts slid across it.
                 MutedFold(p, Modifier.animateItem(placementSpec = null)) {
@@ -434,8 +481,10 @@ fun PostList(
                     onFollowed = { model.followed(p.authorId) },
                     onHide = if (model.homeFeed) ({ model.hide(p) }) else null,
                     onSnooze = if (model.homeFeed) ({ model.snooze(p) }) else null,
+                    onInterest = if (model.forYou) ({ yes -> model.interest(p, yes) }) else null,
                 )
                 }
+                model.asked(p.id)?.let { a -> AskInterest(p.authorName, a.takeIf { it != FeedVisit.WAITING }) { model.answer(p, it) } }
                 }
             }
             if (model.loading && model.posts.isNotEmpty()) item { SmallLoading() }
@@ -467,7 +516,7 @@ internal fun BackAgain() = Row(Modifier.padding(start = Space.lg, top = 10.dp), 
 private val tabs = listOf("for_you" to "For You", "following" to "Following", "friends" to "Friends")
 
 @Composable
-fun FeedScreen(onOpenProfile: (String) -> Unit, onOpenPost: (Long) -> Unit, onCompose: () -> Unit, topBarActions: @Composable () -> Unit) {
+fun FeedScreen(onOpenProfile: (String) -> Unit, onOpenPost: (Long) -> Unit, onCompose: () -> Unit, onFindPeople: () -> Unit = {}, topBarActions: @Composable () -> Unit) {
     var tab by rememberSaveable { mutableStateOf(0) }
     val key = tabs[tab].first
     val model = viewModel(key = "feed-$key") {
@@ -553,6 +602,7 @@ fun FeedScreen(onOpenProfile: (String) -> Unit, onOpenPost: (Long) -> Unit, onCo
             Box {
                 PostList(
                     model, onOpenProfile, onOpenPost,
+                    onFindPeople = onFindPeople,
                     emptyTitle = when (tab) { 0 -> "No posts yet"; 1 -> "Nothing from people you follow"; else -> "Nothing from friends yet" },
                     emptyText = when (tab) {
                         0 -> "Be the first to share something."

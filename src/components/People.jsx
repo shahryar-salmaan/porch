@@ -1,4 +1,4 @@
-import { followersAmong } from '../lib/feedExtras.js';
+import { followersAmong, suggestionReason } from '../lib/feedExtras.js';
 import { useEffect, useState } from 'react';
 import { supabase } from '../supabase.js';
 import { useApp } from '../lib/live.js';
@@ -119,13 +119,7 @@ export default function People() {
 
   const friends = known.filter((p) => rel.friends.has(p.id)).sort((a, b) => a.display_name.localeCompare(b.display_name));
 
-  const why = (p) => {
-    if (p.reason === 'follows_you') return t('sg_followsYou');
-    if (p.reason === 'mutual') return p.mutual_count > 1 ? t('sg_mutualMany', { name: p.reason_name, n: p.mutual_count - 1 }) : t('sg_mutualOne', { name: p.reason_name });
-    if (p.reason === 'followed_by') return t('sg_followedBy', { name: p.reason_name });
-    if (p.reason === 'new') return t('sg_new');
-    return null;
-  };
+  const why = (p) => suggestionReason(p, t);
 
   const friendButton = (p) => {
     if (rel.friends.has(p.id)) return <span className="btn small static">{t('friendsWord')}</span>;

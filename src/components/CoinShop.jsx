@@ -10,7 +10,7 @@ import { Icon } from './Icons.jsx';
 
 // The coin shop (#/shop, update 109): picture frames, name fonts and colours, profile themes and cover effects, and
 // chat themes. The database decides everything; how a thing looks comes with it, so new things need no new website.
-const KINDS = ['frame', 'font', 'name', 'profile', 'effect', 'theme'];
+const KINDS = { frame: 'frame', font: 'font', name: 'palette', profile: 'person', effect: 'sparkles', theme: 'chat', mine: 'bag' };
 
 export default function CoinShop() {
   const t = useT();
@@ -53,7 +53,7 @@ export default function CoinShop() {
         </section>
       )}
       <div className="shop-kinds" role="tablist" aria-label={t('shop')}>
-        {[...KINDS, 'mine'].map((k) => <button key={k} type="button" role="tab" aria-selected={show === k} className={show === k ? 'on' : ''} onClick={() => setShow(k)}>{t(`shop_${k}`)}</button>)}
+        {Object.entries(KINDS).map(([k, icon]) => <button key={k} type="button" role="tab" aria-selected={show === k} className={show === k ? 'on' : ''} onClick={() => setShow(k)}><Icon name={icon} size={20} />{t(`shop_${k}`)}</button>)}
       </div>
       <p className="muted small shop-kind-text">{t(`shop_${show}_text`)}</p>
       {list.length === 0 && <p className="muted">{t('shopNothing')}</p>}
@@ -80,8 +80,8 @@ function Preview({ me, look }) {
     <div className={`shop-preview ${look.profile ? 'themed-profile' : ''}`} style={look.profile && { '--pa': look.profile.colors[0], '--pb': look.profile.colors[1] }}>
       <div className={`profile-cover ${me.cover_url ? '' : 'empty'}`} style={me.cover_url ? undefined : { '--tint': look.profile?.colors[0] || avatarColor(me.display_name) }}>
         {me.cover_url && <img src={me.cover_url} alt="" />}
-        {look.effect && <ShopEffect item={look.effect} />}
       </div>
+      {look.effect && <ShopEffect item={look.effect} tall />}
       <div className="shop-preview-me">
         <Avatar profile={{ ...me, id: null }} size={76} frame={look.frame} />
         <div><strong className="shop-preview-name"><PersonName profile={me} look={look} big /></strong><span className="muted small block">@{me.username}</span></div>

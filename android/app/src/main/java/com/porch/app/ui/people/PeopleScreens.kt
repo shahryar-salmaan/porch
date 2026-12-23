@@ -148,7 +148,7 @@ fun FriendsScreen(onOpenProfile: (String) -> Unit, onFindPeople: () -> Unit) {
 }
 
 /** "Friends with Rina", "Follows you" and the like, from the database's reason. */
-private fun suggestionReason(s: Suggestion): String? = when (s.reason) {
+internal fun suggestionReason(s: Suggestion): String? = when (s.reason) {
     "follows_you" -> "Follows you"
     "mutual" -> if (s.mutualCount > 1) "Friends with ${s.reasonName} and ${s.mutualCount - 1} more" else "Friends with ${s.reasonName}"
     "followed_by" -> "Followed by ${s.reasonName}"

@@ -18,7 +18,7 @@ const subscribe = (l) => { listeners.add(l); return () => listeners.delete(l); }
 export async function loadShopItems() {
   if (Date.now() - itemsAt < FRESH) return;
   itemsAt = Date.now(); // also when it fails: no asking again and again
-  const { data } = await supabase.from('shop_items').select('id, kind, name, style, colors');
+  const { data } = await supabase.from('shop_items').select('*');
   if (data) { items = Object.fromEntries(data.map((i) => [i.id, i])); changed(); }
 }
 
@@ -70,15 +70,11 @@ export function useShopTheme(key, on = true) {
   return on && i?.kind === 'theme' ? { a: i.colors[0], b: i.colors[1] } : null;
 }
 
-/** The small shapes of a frame on a 100 × 100 picture, all inside it: the picture itself keeps the middle 80. */
-export function frameShapes(style, colors) {
-  const at = (i, n, r) => { const a = (i / n) * 2 * Math.PI - Math.PI / 2; return [50 + r * Math.cos(a), 50 + r * Math.sin(a)]; };
-  const dots = (n, far, r) => Array.from({ length: n }, (_, i) => { const [x, y] = at(i, n, far); return { x, y, r: r(i), c: colors[i % colors.length] }; });
-  if (style === 'beads') return dots(24, 46, (i) => (i % 2 ? 2.4 : 3.8));
-  if (style === 'petals') return dots(16, 42.5, () => 7.4);
-  if (style === 'stars') return dots(10, 43.5, (i) => (i % 2 ? 6 : 9.5));
-  return [];
-}
+/** The ten stars of the Starlight frame: x, y and size. */
+export const starSpots = Array.from({ length: 10 }, (_, i) => {
+  const a = (i / 10) * 2 * Math.PI - Math.PI / 2;
+  return [50 + 43.5 * Math.cos(a), 50 + 43.5 * Math.sin(a), i % 2 ? 6 : 9.5];
+});
 
 /** A four-pointed star around (x, y). */
 export const starPath = (x, y, r) => `M${x} ${y - r}Q${x} ${y} ${x + r} ${y}Q${x} ${y} ${x} ${y + r}Q${x} ${y} ${x - r} ${y}Q${x} ${y} ${x} ${y - r}Z`;

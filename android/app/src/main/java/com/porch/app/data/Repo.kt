@@ -314,6 +314,11 @@ object Repo {
         else db.from("feed_hides").delete { filter { eq("viewer", me); eq("post_id", postId) } }
     }
 
+    /** For You: 1 interested, -1 not interested, 0 closed the question, null takes it back (database update 112). */
+    suspend fun setInterest(postId: Long, value: Int?) {
+        db.rpc("set_feed_interest", buildJsonObject { put("p_post", postId); put("p_value", value) })
+    }
+
     /** Snooze someone for 30 days in your feeds, or end it. */
     suspend fun snooze(author: String, on: Boolean) {
         val me = AppState.me?.id ?: return
@@ -459,7 +464,7 @@ object Repo {
 
     // The coin shop (109)
     suspend fun myShop(): Shop = db.rpc("my_shop").decodeAs<Shop>()
-    suspend fun shopItems(): List<ShopItem> = db.from("shop_items").select(Columns.raw("id, kind, name, price, style, colors")).decodeList()
+    suspend fun shopItems(): List<ShopItem> = db.from("shop_items").select(Columns.raw("*")).decodeList()
     suspend fun looks(ids: List<String>): List<ProfileLook> = db.from("profile_looks").select { filter { isIn("profile_id", ids) } }.decodeList()
     suspend fun claimWelcomeCoins() { db.rpc("claim_welcome_coins") }
     suspend fun buyShopItem(item: String, price: Long, to: String?, request: String) {

@@ -42,8 +42,8 @@ export function Avatar({ profile, size = 40, frame: tryOn }) {
       className={`avatar ${photo ? '' : 'initials'} ${frame ? 'framed' : ''}`}
       style={{ width: size, height: size, fontSize: size * (frame ? 0.31 : 0.38), background: photo || frame ? undefined : avatarColor(name) }}
     >
-      {frame && <ShopFrame item={frame} moving={size >= 40} />}
       {photo ? <img src={profile.avatar_url} alt="" /> : frame ? <span className="in-frame" style={{ background: avatarColor(name) }}>{initials}</span> : initials}
+      {frame && <ShopFrame item={frame} moving={size >= 40} />}
       {live && (
         <span
           className="dot"
