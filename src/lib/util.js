@@ -94,6 +94,7 @@ export async function fetchFriendships(myId) {
 // Turns any error into words a person can understand. Database and server
 // details are never shown; they are logged to the developer console instead.
 const errorRules = [
+  [/mini_app_full/, 'err_mini_full'],
   [/read_only_view|read-only transaction/i, 'err_read_only'],
   [/view_as_ended/i, 'err_view_ended'],
   [/view_as_private/i, 'err_view_private'],
