@@ -194,13 +194,16 @@ import kotlinx.serialization.json.jsonPrimitive
 object ChatCache {
     data class Preview(val kind: String, val title: String, val avatarUrl: String?, val username: String?, val verified: String?, val isBot: Boolean)
     @kotlinx.serialization.Serializable
-    data class Loaded(val info: ChatInfo?, val members: List<ChatMember>, val messages: List<Message>)
+    data class Loaded(val info: ChatInfo?, val members: List<ChatMember>, val messages: List<Message>,
+        /** Reactions on them; null in copies saved before they were kept. */
+        val reactions: List<MessageReaction>? = null)
 
     /** What we had last time: from memory, or from the phone's offline copy. */
     fun saved(context: android.content.Context, profileId: String, chatId: String): Loaded? {
         val value = loaded[chatId]
             ?: com.porch.app.data.OfflineStore.load(context, profileId, "chat-$chatId", Loaded.serializer())
             ?: return null
+        value.reactions?.let { r -> reactions.putIfAbsent(chatId, r.groupBy { it.messageId }) }
         return value.copy(messages = value.messages.filterNot { it.isExpired() }).also { loaded[chatId] = it }
     }
 
@@ -208,7 +211,13 @@ object ChatCache {
     fun keep(context: android.content.Context, profileId: String, chatId: String, value: Loaded) {
         loaded[chatId] = value
         freshAt[chatId] = System.currentTimeMillis()
-        val small = value.copy(messages = value.messages.filter { it.expiresAt == null }.takeLast(80))
+        keepQuietly(context, profileId, chatId, value)
+    }
+    /** Only the copy on the phone: doesn't say the messages are up to date. */
+    private fun keepQuietly(context: android.content.Context, profileId: String, chatId: String, value: Loaded) {
+        val recent = value.messages.filter { it.expiresAt == null }.takeLast(80)
+        val ids = recent.mapTo(HashSet()) { it.id }
+        val small = value.copy(messages = recent, reactions = reactions[chatId]?.filterKeys { it in ids }?.values?.flatten() ?: value.reactions)
         kotlinx.coroutines.CoroutineScope(kotlinx.coroutines.Dispatchers.IO).launch {
             com.porch.app.data.OfflineStore.save(context, profileId, "chat-$chatId", Loaded.serializer(), small)
         }
@@ -245,9 +254,31 @@ object ChatCache {
 
     /** Loads a chat you haven't opened yet in the background, so it opens at once (a new chat head). */
     suspend fun prefetch(context: android.content.Context, profileId: String, chatId: String) {
-        if (saved(context, profileId, chatId) != null) return
+        saved(context, profileId, chatId)?.let { have ->
+            if (reactions[chatId] == null) { getReactions(chatId, have.messages); loaded[chatId]?.let { keepQuietly(context, profileId, chatId, it) } }
+            return
+        }
         runCatching { Triple(com.porch.app.data.Repo.chatInfo(chatId), com.porch.app.data.Repo.chatMembers(chatId), com.porch.app.data.Repo.messages(chatId)) }
-            .onSuccess { (i, m, msgs) -> if (i != null && loaded[chatId] == null) keep(context, profileId, chatId, Loaded(i, m, msgs)) }
+            .onSuccess { (i, m, msgs) -> if (i != null && loaded[chatId] == null) {
+                if (msgs.size < 40) startOf[chatId] = msgs.firstOrNull()?.id ?: 0
+                getReactions(chatId, msgs)
+                if (loaded[chatId] == null) keep(context, profileId, chatId, Loaded(i, m, msgs))
+            } }
+    }
+    private suspend fun getReactions(chatId: String, messages: List<Message>) {
+        val ids = messages.map { it.id }.filter { it > 0 }.takeLast(200)
+        runCatching { com.porch.app.data.Repo.messageReactions(ids) }.onSuccess { r -> reactions.putIfAbsent(chatId, r.groupBy { it.messageId }) }
+    }
+    /** The first message of chats known to have nothing older, so opening them doesn't look for more each time. */
+    val startOf = java.util.concurrent.ConcurrentHashMap<String, Long>()
+
+    /** Your message was sent: the chat list says so at once, instead of the old last message for a moment. */
+    fun sentHere(profileId: String, m: Message) {
+        val before = list?.takeIf { listOf == profileId && m.expiresAt == null } ?: return
+        val c = before.firstOrNull { it.id == m.chatId } ?: return
+        list = kotlin.collections.listOf(c.copy(lastBody = m.body, lastSender = m.senderId, lastMessageAt = m.createdAt, lastKind = m.kind,
+            lastHasImage = m.imageUrl != null, lastHasAudio = m.audioUrl != null, lastGif = m.imageUrl?.endsWith(".gif") == true,
+            lastSeen = false)) + before.filter { it.id != m.chatId }
     }
 
     val previews = java.util.concurrent.ConcurrentHashMap<String, Preview>()
@@ -273,7 +304,7 @@ object ChatCache {
     }
     /** You pulled to refresh: load everything again, not only what changed. */
     fun refreshAll() { extrasAt = 0; forgetStrip() }
-    fun clear() { com.porch.app.ui.components.LastSeen.clear(); forgetStrip(); extrasAt = 0; previews.clear(); loaded.clear(); reactions.clear(); freshAt.clear(); readHere.clear(); list = null; listOf = null }
+    fun clear() { com.porch.app.ui.components.LastSeen.clear(); forgetStrip(); extrasAt = 0; previews.clear(); loaded.clear(); reactions.clear(); startOf.clear(); freshAt.clear(); readHere.clear(); list = null; listOf = null }
 
     /**
      * Chats you've read on this phone, and up to when. Opening a chat clears its unread mark at
@@ -290,7 +321,7 @@ object ChatCache {
         val removed = before.firstOrNull { it.id == chatId }?.unread ?: 0
         if (removed > 0) {
             list = before.map { if (it.id == chatId) it.copy(unread = 0) else it }
-            AppState.unreadChats.value = (AppState.unreadChats.value - removed.toInt()).coerceAtLeast(0)
+            AppState.unreadChats.value = (AppState.unreadChats.value - 1).coerceAtLeast(0)
         }
     }
     /** "Mark as unread": forget that it was read here. */
@@ -646,7 +677,7 @@ fun ChatScreen(
     var error by remember { mutableStateOf<String?>(null) }
     var loaded by remember(chatId) { mutableStateOf(false) }
     var resumes by remember(chatId) { mutableIntStateOf(0) }
-    var olderDone by remember { mutableStateOf(false) }
+    var olderDone by remember(chatId) { mutableStateOf(messages.isNotEmpty() && ChatCache.startOf[chatId] == messages.first().id) }
     var loadingOlder by remember { mutableStateOf(false) }
     var text by remember(chatId) { Drafts.get(context, me.id, chatId).let { mutableStateOf(TextFieldValue(it, androidx.compose.ui.text.TextRange(it.length))) } }
     var photos by remember(chatId) { mutableStateOf(emptyList<Uri>()) }
@@ -672,7 +703,8 @@ fun ChatScreen(
     val reacts = remember(savedReacts, pendingReacts, me.id) { savedReacts.withPending(pendingReacts, me.id) }
     val reactSaving = remember(chatId) { kotlinx.coroutines.sync.Mutex() }
     var reactSaves by remember(chatId) { mutableIntStateOf(0) }
-    LaunchedEffect(chatId, reacts) { ChatCache.reactions[chatId] = reacts }
+    // (nothing yet is not the same as "no reactions")
+    LaunchedEffect(chatId, reacts) { if (reacts.isNotEmpty() || ChatCache.reactions.containsKey(chatId)) ChatCache.reactions[chatId] = reacts }
     var reactTick by remember { mutableStateOf(0) }
     var reactorsFor by remember { mutableStateOf<Long?>(null) }
     var deleting by remember { mutableStateOf<Message?>(null) }
@@ -919,6 +951,7 @@ fun ChatScreen(
                 val from = msgs.firstOrNull()?.id
                 if (from == null) messages.clear() else messages.removeAll { it.id >= from && it.id !in fresh }
                 merge(msgs); olderDone = msgs.size < 40; error = null
+                if (olderDone) ChatCache.startOf[chatId] = messages.firstOrNull()?.id ?: 0
                 ChatCache.keep(context, me.id, chatId, ChatCache.Loaded(i, m, msgs))
                 if (i == null) error = "This chat isn't available. You may have left it."
             }
@@ -999,7 +1032,10 @@ fun ChatScreen(
         val saves = reactSaves
         attempt { Repo.messageReactions(ids) }.onSuccess {
             // asked before your last reaction was saved: out of date, and a newer answer is coming
-            if (saves == reactSaves) savedReacts = it.groupBy { r -> r.messageId }
+            if (saves == reactSaves) {
+                savedReacts = it.groupBy { r -> r.messageId }
+                ChatCache.reactions.putIfAbsent(chatId, savedReacts)
+            }
         }
     }
     fun react(m: Message, emoji: String) {
@@ -1048,6 +1084,7 @@ fun ChatScreen(
                     olderDone = older.size < 40
                     // older messages go on top; what you are reading stays put
                     merge(older)
+                    if (olderDone) ChatCache.startOf[chatId] = messages.firstOrNull()?.id ?: 0
                 }
             loadingOlder = false
         }
@@ -1207,6 +1244,9 @@ fun ChatScreen(
         }
     }
 
+    // Back puts the keyboard away first, so it doesn't hang over the chat list.
+    val keyboard = androidx.compose.ui.platform.LocalSoftwareKeyboardController.current
+
     Box(Modifier.fillMaxSize()) {
     Scaffold(
         topBar = {
@@ -1214,7 +1254,7 @@ fun ChatScreen(
             TopAppBar(
                 expandedHeight = 56.dp,
                 colors = TopAppBarDefaults.topAppBarColors(containerColor = chromeColor),
-                navigationIcon = { if (!inBubble) BackButton(onBack) },
+                navigationIcon = { if (!inBubble) BackButton { keyboard?.hide(); onBack() } },
                 title = {
                     Row(verticalAlignment = Alignment.CenterVertically,
                         modifier = Modifier.clickable(enabled = info != null) { infoOpen = true }) {
@@ -1229,10 +1269,10 @@ fun ChatScreen(
                             if (title.isNotEmpty()) NameLine(title, verified, isBot,
                                 style = MaterialTheme.typography.titleMedium.copy(fontWeight = FontWeight.SemiBold))
                             // last seen: asked once when the chat opens, and again when they go offline
-                            var seenAt by remember(other?.profileId) { mutableStateOf<String?>(null) }
+                            var seenAt by com.porch.app.ui.components.rememberLast<String?>("last-seen/${other?.profileId}", null)
                             LaunchedEffect(other?.profileId, otherState) {
                                 val id = other?.profileId
-                                if (kind != "group" && id != null && otherState == null) seenAt = runCatching { Repo.lastSeen(id) }.getOrNull()
+                                if (kind != "group" && id != null && otherState == null) attempt { Repo.lastSeen(id) }.onSuccess { seenAt = it }
                             }
                             val sub = when {
                                 kind == "group" && members.isNotEmpty() -> {
@@ -1626,6 +1666,43 @@ fun ChatScreen(
             onClose = { infoOpen = false },
         )
     }
+    if (showMembers) {
+        var adding by remember { mutableStateOf(false) }
+        var relations by com.porch.app.ui.components.rememberLast<Map<String, String>?>("friend-relations", null)
+        var busy by remember { mutableStateOf(emptySet<String>()) }
+        LaunchedEffect(Unit) { attempt { Repo.friendLists() }.onSuccess { rows -> relations = rows.associate { it.id to it.relation } } }
+        fun act(m: ChatMember, block: suspend () -> Unit) {
+            busy = busy + m.profileId
+            scope.launch {
+                attempt { block() }.onFailure { AppState.toast(Errors.message(it)) }
+                busy = busy - m.profileId
+            }
+        }
+        GroupMembersScreen(
+            members, me.id, amAdmin, relations, busy,
+            onClose = { showMembers = false },
+            onAdd = { adding = true },
+            onOpen = { m -> m.profile?.let { showMembers = false; infoOpen = false; onOpenProfile(it.username) } },
+            onFriend = { m ->
+                act(m) {
+                    if (relations?.get(m.profileId) == "incoming") Repo.respondFriendRequest(m.profileId, true) else Repo.sendFriendRequest(m.profileId)
+                    relations = Repo.friendLists().associate { it.id to it.relation }
+                }
+            },
+            onAdmin = { m -> act(m) { Repo.setGroupAdmin(chatId, m.profileId, m.role != "admin"); members = Repo.chatMembers(chatId) } },
+            onRemove = { m -> act(m) { Repo.removeGroupMember(chatId, m.profileId); members = members.filter { it.profileId != m.profileId } } },
+        )
+        if (adding) PeoplePicker(
+            title = "Add to group", multi = true, exclude = members.map { it.profileId }.toSet(),
+            onDismiss = { adding = false },
+        ) { picked ->
+            adding = false
+            scope.launch {
+                picked.forEach { p -> attempt { Repo.addGroupMember(chatId, p.id) }.onFailure { AppState.toast(Errors.message(it)) } }
+                attempt { Repo.chatMembers(chatId) }.onSuccess { members = it }
+            }
+        }
+    }
     }
 
     val scopeInfo = info
@@ -1756,56 +1833,6 @@ fun ChatScreen(
             },
             dismissButton = { TextButton(onClick = { renaming = false }) { Text("Cancel") } },
         )
-    }
-    if (showMembers) {
-        var adding by remember { mutableStateOf(false) }
-        AlertDialog(
-            onDismissRequest = { showMembers = false },
-            title = { Text("Members") },
-            text = {
-                LazyColumn(Modifier.heightIn(max = 420.dp)) {
-                    items(members, key = { it.profileId }) { mem ->
-                        ListItem(
-                            leadingContent = { Avatar(mem.profile?.avatarUrl, mem.profile?.displayName ?: "?", 36.dp) },
-                            headlineContent = { Text(mem.profile?.displayName ?: "Someone") },
-                            supportingContent = { Text(if (mem.role == "admin") "Admin" else "@${mem.profile?.username ?: ""}") },
-                            trailingContent = {
-                                if (amAdmin && mem.profileId != me.id) Column {
-                                TextButton(onClick = {
-                                    scope.launch {
-                                        runCatching {
-                                            Repo.setGroupAdmin(chatId, mem.profileId, mem.role != "admin")
-                                            Repo.chatMembers(chatId)
-                                        }.onSuccess { members = it }.onFailure { AppState.toast(Errors.message(it)) }
-                                    }
-                                }) { Text(if (mem.role == "admin") "Remove admin" else "Make admin") }
-                                TextButton(onClick = {
-                                    scope.launch {
-                                        attempt { Repo.removeGroupMember(chatId, mem.profileId) }
-                                            .onSuccess { members = members.filter { it.profileId != mem.profileId } }
-                                            .onFailure { AppState.toast(Errors.message(it)) }
-                                    }
-                                }) { Text("Remove") }
-                                }
-                            },
-                            modifier = Modifier.clickable { mem.profile?.let { showMembers = false; onOpenProfile(it.username) } },
-                        )
-                    }
-                }
-            },
-            confirmButton = { TextButton(onClick = { showMembers = false }) { Text("Done") } },
-            dismissButton = { if (amAdmin) TextButton(onClick = { adding = true }) { Text("Add people") } },
-        )
-        if (adding) PeoplePicker(
-            title = "Add to group", multi = false, exclude = members.map { it.profileId }.toSet(),
-            onDismiss = { adding = false },
-        ) { picked ->
-            adding = false
-            scope.launch {
-                picked.forEach { p -> attempt { Repo.addGroupMember(chatId, p.id) }.onFailure { AppState.toast(Errors.message(it)) } }
-                attempt { Repo.chatMembers(chatId) }.onSuccess { members = it }
-            }
-        }
     }
 }
 

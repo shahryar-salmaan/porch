@@ -830,13 +830,13 @@ object Repo {
         })
     }
 
-    suspend fun addComment(postId: Long, me: String, body: String, replyTo: Long? = null) {
+    suspend fun addComment(postId: Long, me: String, body: String, replyTo: Long? = null): Long? {
         suspend fun add(withReply: Boolean) = db.from("comments").insert(buildJsonObject {
             put("post_id", postId); put("author_id", me); put("body", body.trim())
             if (withReply && replyTo != null) put("reply_to", replyTo)
-        })
+        }) { select(Columns.raw("id")) }.decodeList<JsonObject>().firstOrNull()?.get("id")?.jsonPrimitive?.contentOrNull?.toLongOrNull()
         // before database update 015 there are no replies: post it as a plain comment
-        try { add(true) } catch (e: io.github.jan.supabase.postgrest.exception.PostgrestRestException) {
+        return try { add(true) } catch (e: io.github.jan.supabase.postgrest.exception.PostgrestRestException) {
             if (replyTo != null && e.message.orEmpty().contains("reply_to")) add(false) else throw e
         }
     }

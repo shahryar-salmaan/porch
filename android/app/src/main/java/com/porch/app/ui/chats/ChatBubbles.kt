@@ -1,5 +1,8 @@
 package com.porch.app.ui.chats
 
+import androidx.compose.material.icons.outlined.Refresh
+import androidx.compose.material3.IconButton
+import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.material.icons.outlined.AddReaction
 import androidx.compose.foundation.border
 import androidx.compose.material.icons.filled.Add
@@ -729,14 +732,6 @@ object NoteReply {
  */
 object PhotoShapes {
     private val known = java.util.concurrent.ConcurrentHashMap<String, Float>()
-    private val frames = object : LinkedHashMap<String, Float>(32, 0.75f, true) {
-        override fun removeEldestEntry(eldest: MutableMap.MutableEntry<String, Float>?) = size > 256
-    }
-    // Freeze each frame for this viewing session. A first-time download can teach us its
-    // aspect ratio for a later session, but must not resize the current scrolling list.
-    @Synchronized
-    fun frameOf(ref: String): Float = frames.getOrPut(ref) { of(ref) ?: 1f }
-
     private val prefs get() = runCatching { com.porch.app.PorchApp.instance.getSharedPreferences("porch_photo_shapes", 0) }.getOrNull()
     private fun key(url: String) = url.substringBefore('?').hashCode().toString()
 
@@ -775,7 +770,7 @@ private fun MessagePhotos(
                     androidx.compose.runtime.key(ref) {
                         val url = attachmentUrl(ref)
                         AsyncImage(
-                            chatPhotoModel(url), "Photo ${row * 2 + column + 1}", contentScale = ContentScale.Crop,
+                            chatPhotoModel(url, ref), "Photo ${row * 2 + column + 1}", contentScale = ContentScale.Crop,
                             modifier = Modifier.weight(1f).height(108.dp)
                                 .background(MaterialTheme.colorScheme.surfaceContainerHighest)
                                 .combinedClickable(
@@ -793,37 +788,57 @@ private fun MessagePhotos(
 
 /** Unlike a feed entrance, a photo remount on scroll should not replay a fade. */
 @Composable
-private fun chatPhotoModel(url: String?): ImageRequest? {
+private fun chatPhotoModel(url: String?, ref: String? = null): ImageRequest? {
     val context = androidx.compose.ui.platform.LocalContext.current
-    return remember(context, url) {
-        url?.let { ImageRequest.Builder(context).data(it).crossfade(false).build() }
+    return remember(context, url, ref) {
+        // No private link yet: show the copy saved on the phone, if there is one.
+        val data = url ?: ref?.takeIf { it.startsWith("chat-media/") }?.let { ChatPhotoCache.SAVED_ONLY + it } ?: return@remember null
+        ImageRequest.Builder(context).data(data).crossfade(false)
+            .placeholderMemoryCacheKey(ChatPhotoCache.key(data, com.porch.app.data.AppState.me?.id))
+            .apply { if (url == null) networkCachePolicy(coil3.request.CachePolicy.DISABLED) }
+            .build()
     }
 }
 
-/** A photo frame keeps its size while loading; fit the image without cropping. */
+/** One photo in a chat, in its own shape (very wide or tall ones are fitted into a limit). */
 @Composable
 fun ChatPhoto(url: String?, maxHeight: androidx.compose.ui.unit.Dp, modifier: Modifier = Modifier, shapeKey: String? = url) {
     val width = ChatPhotoWidth
-    val ratio = remember(shapeKey) { shapeKey?.let(PhotoShapes::frameOf) ?: 1f }
+    // Square only until the photo is here, then its real shape: no grey bars, nothing cut off.
+    // The chat is laid out from the bottom, so the newer messages below stay where they are.
+    var ratio by remember(shapeKey) { mutableStateOf(shapeKey?.let(PhotoShapes::of) ?: 1f) }
     val shown = ratio.coerceIn(width.value / maxHeight.value, 2.2f)
     val frame = modifier.width(width).aspectRatio(shown)
         .background(MaterialTheme.colorScheme.surfaceContainerHighest)
     // Keep the photo bubble on screen even while the private URL is being fetched.
-    if (url == null) {
-        Box(frame)
-        return
-    }
-    AsyncImage(
-        chatPhotoModel(url), "Photo", contentScale = ContentScale.Fit,
+    var loaded by remember(shapeKey) { mutableStateOf(false) }
+    var failed by remember(shapeKey) { mutableStateOf(false) }
+    var tries by remember(shapeKey) { mutableStateOf(0) }
+    Box(frame, contentAlignment = Alignment.Center) {
+    androidx.compose.runtime.key(tries) { AsyncImage(
+        chatPhotoModel(url, shapeKey), "Photo", contentScale = ContentScale.Fit,
+        onError = { if (url != null && !loaded) failed = true },
         onSuccess = { s ->
+            loaded = true; failed = false
             val size = s.painter.intrinsicSize
             if (size.width > 0f && size.height > 0f) {
                 val r = size.width / size.height
+                ratio = r
                 shapeKey?.let { PhotoShapes.remember(it, r) }
             }
         },
-        modifier = frame,
-    )
+        modifier = Modifier.matchParentSize(),
+    ) }
+    if (failed) IconButton(onClick = { failed = false; tries++ }) {
+        Icon(Icons.Outlined.Refresh, "Photo didn't load. Try again", tint = MaterialTheme.colorScheme.onSurfaceVariant)
+    } else if (!loaded) {
+        // only when it is really slow: photos already on the phone just appear
+        var slow by remember(shapeKey) { mutableStateOf(false) }
+        LaunchedEffect(shapeKey) { kotlinx.coroutines.delay(400); slow = true }
+        if (slow) androidx.compose.material3.CircularProgressIndicator(Modifier.size(24.dp), strokeWidth = 2.dp,
+            color = MaterialTheme.colorScheme.onSurfaceVariant)
+    }
+    }
 }
 
 /** Text messages and shared posts can be forwarded. Photos and voice messages are stored for their

@@ -625,7 +625,8 @@ function Comments({ postId, postAuthor, authorName, onChanged }) {
   }, [postId, me.id, version]);
   const isAuthor = postAuthor === me.id;
 
-  const load = useCallback(async () => {
+  // `saved`: the "Posting…" copy to drop in the same step as the real comment appears (never both)
+  const load = useCallback(async (saved) => {
     const q = (cols) => supabase.from('comments').select(cols).eq('post_id', postId).order('created_at', { ascending: true });
     let { data, error } = await q(`${COMMENT_COLS}, edited_at, reply_to`);
     // older databases: no "reply_to" (update 015) or no "edited_at" (update 008)
@@ -633,6 +634,7 @@ function Comments({ postId, postAuthor, authorName, onChanged }) {
     if (error && /edited_at/.test(error.message)) ({ data } = await q(COMMENT_COLS));
     const rows = (data || []).filter((c) => c.author);
     setItems(rows);
+    if (saved) setPending((list) => list.filter((x) => x.id !== saved));
     setBadges(await fetchBadges(rows.map((c) => c.author_id)));
     if (rows.length) {
       const { data: rs } = await supabase.from('comment_reactions').select('comment_id, profile_id, emoji').in('comment_id', rows.map((c) => c.id));
@@ -656,9 +658,8 @@ function Comments({ postId, postAuthor, authorName, onChanged }) {
       setPending((list) => list.map((x) => (x.id === c.id ? { ...x, failed: true } : x)));
       return;
     }
-    await load();
-    setPending((list) => list.filter((x) => x.id !== c.id));
     onChanged();
+    await load(c.id);
   }
 
   async function send(e) {

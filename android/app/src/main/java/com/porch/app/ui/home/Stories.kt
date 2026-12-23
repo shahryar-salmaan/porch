@@ -412,7 +412,9 @@ internal fun StoryViewer(groups: List<StoryGroup>, start: Int, onOpenProfile: (S
                     TextButton(onClick = { scope.launch { attempt { Repo.storyViewers(story.id) }.onSuccess { viewers = it }.onFailure { AppState.toast(Errors.message(it)) } } }) {
                         Icon(Icons.Outlined.Visibility, null, tint = Color.White)
                         Spacer(Modifier.width(6.dp))
-                        Text("Seen by", color = Color.White)
+                        var seen by com.porch.app.ui.components.rememberLast<Int?>("story-seen/${story.id}", null)
+                        LaunchedEffect(story.id, viewers) { viewers?.let { seen = it.size } ?: attempt { Repo.storyViewers(story.id) }.onSuccess { seen = it.size } }
+                        Text(seen?.let { "Seen by $it" } ?: "Seen by", color = Color.White)
                     }
                     Spacer(Modifier.weight(1f))
                     IconButton(onClick = { confirmDelete = true }) { Icon(Icons.Outlined.DeleteOutline, "Delete story", tint = Color.White) }

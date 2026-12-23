@@ -1,5 +1,6 @@
 package com.porch.app.ui.components
 
+import androidx.compose.ui.graphics.takeOrElse
 import androidx.compose.ui.focus.focusRequester
 import androidx.compose.material.icons.filled.Close
 import androidx.compose.material.icons.filled.Search
@@ -109,9 +110,12 @@ fun BarTitle(text: String) {
         text.length > 14 -> 0.88f
         else -> 1f
     }
-    Text(
+    val size = style.fontSize * shrink
+    androidx.compose.foundation.text.BasicText(
         text, maxLines = 1, overflow = TextOverflow.Ellipsis,
-        style = if (shrink < 1f) style.copy(fontSize = style.fontSize * shrink) else style,
+        style = style.merge(color = style.color.takeOrElse { androidx.compose.material3.LocalContentColor.current }, fontSize = size),
+        // next to several buttons there may be less room still: a little smaller before cutting it off
+        autoSize = androidx.compose.foundation.text.TextAutoSize.StepBased(minFontSize = size * 0.65f, maxFontSize = size, stepSize = 0.5.sp),
     )
 }
 

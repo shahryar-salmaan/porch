@@ -1,5 +1,6 @@
 package com.porch.app.ui.home
 
+import kotlinx.coroutines.async
 import androidx.compose.foundation.horizontalScroll
 import androidx.compose.material.icons.filled.Add
 import androidx.compose.material3.Button
@@ -249,6 +250,14 @@ class PostListModel(
             com.porch.app.data.OfflineStore.load(app, me, offlineKey, savedPosts)?.let { posts.addAll(it) }
         }
         refresh()
+        // your comments count at once under the post, in every list it is in
+        viewModelScope.launch {
+            AppState.commentChanges.collect { (id, by) ->
+                fun FeedPost.counted() = copy(commentCount = (commentCount + by).coerceAtLeast(0))
+                for (i in posts.indices) if (posts[i].id == id) posts[i] = posts[i].counted()
+                pinned?.let { if (it.id == id) pinned = it.counted() }
+            }
+        }
     }
 
     // Keep the ranking we checked so tapping the pill cannot fetch a different page.
@@ -1005,14 +1014,14 @@ fun PostScreen(postId: Long, onBack: () -> Unit, onOpenProfile: (String) -> Unit
  * comments first, and the comment box sits right above the keyboard. Dragging down or Back closes it.
  */
 @Composable
-fun CommentsSheet(postId: Long, onDismiss: () -> Unit, onOpenProfile: (String) -> Unit) {
+fun CommentsSheet(post: FeedPost, onDismiss: () -> Unit, onOpenProfile: (String) -> Unit) {
     androidx.compose.material3.ModalBottomSheet(
         onDismissRequest = onDismiss,
         sheetState = androidx.compose.material3.rememberModalBottomSheetState(skipPartiallyExpanded = true),
         contentWindowInsets = { androidx.compose.foundation.layout.WindowInsets(0, 0, 0, 0) },
         dragHandle = null,
     ) {
-        PostDiscussion(postId, sheet = true, onBack = onDismiss, onOpenProfile = { onDismiss(); onOpenProfile(it) })
+        PostDiscussion(post.id, sheet = true, known = post, onBack = onDismiss, onOpenProfile = { onDismiss(); onOpenProfile(it) })
     }
 }
 
@@ -1041,13 +1050,13 @@ private fun DiscussionFrame(sheet: Boolean, count: Int?, onBack: () -> Unit, con
 }
 
 @Composable
-private fun PostDiscussion(postId: Long, sheet: Boolean, onBack: () -> Unit, onOpenProfile: (String) -> Unit) {
+private fun PostDiscussion(postId: Long, sheet: Boolean, onBack: () -> Unit, onOpenProfile: (String) -> Unit, known: FeedPost? = null) {
     val me = AppState.me ?: return
     val focus = remember { androidx.compose.ui.focus.FocusRequester() }
     val list = rememberLazyListState()
     // Opened with the comment button: the keyboard is ready to write.
     val wantFocus = remember { !sheet && CommentFocus.postId == postId }.also { if (!sheet) CommentFocus.postId = null }
-    var post by remember { mutableStateOf<FeedPost?>(null) }
+    var post by remember { mutableStateOf(known) }   // in the sheet the post is already here: the comment box shows at once
     var gone by remember { mutableStateOf(false) }
     var pinnedComment by remember(postId) { mutableStateOf<Long?>(null) }
     // who can comment (086): the box is replaced by a note when you can't
@@ -1063,6 +1072,8 @@ private fun PostDiscussion(postId: Long, sheet: Boolean, onBack: () -> Unit, onO
     var editing by remember { mutableStateOf<Comment?>(null) }
     // Comments you just wrote: shown at once, greyed while saving, with "Retry" if it failed.
     var mine by remember { mutableStateOf<List<Comment>>(emptyList()) }
+    // saved comments you just wrote -> the id they had while saving, so they keep their place on screen
+    var savedAs by remember { mutableStateOf<Map<Long, Long>>(emptyMap()) }
     // The comment you're answering: yours goes under it.
     var replyingTo by remember { mutableStateOf<Comment?>(null) }
     // Threads with every reply showing (others show the first two).
@@ -1078,7 +1089,13 @@ private fun PostDiscussion(postId: Long, sheet: Boolean, onBack: () -> Unit, onO
     val version by AppState.version.collectAsState()
 
     suspend fun load() {
-        attempt { Repo.post(postId) to Repo.comments(postId) }
+        attempt {
+            kotlinx.coroutines.coroutineScope {
+                val p = async { Repo.post(postId) }
+                val c = async { Repo.comments(postId) }
+                p.await() to c.await()
+            }
+        }
             .onSuccess { (p, c) -> post = p; gone = p == null; comments = c; error = null }
             .onFailure { error = Errors.message(it) }
         comments?.let { list ->
@@ -1115,8 +1132,21 @@ private fun PostDiscussion(postId: Long, sheet: Boolean, onBack: () -> Unit, onO
     fun save(c: Comment) {
         mine = mine.map { if (it.id == c.id) it.copy(pending = true, failed = false) else it }
         scope.launch {
-            attempt { Repo.addComment(postId, me.id, c.body, c.replyTo) }
-                .onSuccess { load(); mine = mine.filter { it.id != c.id } }
+            // closing the comments must not stop it halfway
+            attempt {
+                kotlinx.coroutines.withContext(kotlinx.coroutines.NonCancellable) {
+                    Repo.addComment(postId, me.id, c.body, c.replyTo).also { AppState.commentChanges.tryEmit(postId to 1) }
+                }
+            }
+                .onSuccess { id ->
+                    // "Posting…" turns into the saved comment in one step: never both at once
+                    if (id != null) {
+                        savedAs = savedAs + (id to c.id)
+                        comments = comments.orEmpty().filter { it.id != id } + c.copy(id = id, pending = false)
+                        mine = mine.filter { it.id != c.id }
+                        load()
+                    } else { load(); mine = mine.filter { it.id != c.id } }
+                }
                 .onFailure { mine = mine.map { x -> if (x.id == c.id) x.copy(pending = false, failed = true) else x } }
         }
     }
@@ -1182,7 +1212,9 @@ private fun PostDiscussion(postId: Long, sheet: Boolean, onBack: () -> Unit, onO
                                 }
                             }
                         }
-                        if (comments.isNullOrEmpty() && mine.isEmpty()) item {
+                        if (comments == null && error != null) item { ErrorState(error!!) { scope.launch { load() } } }
+                        else if (comments == null && mine.isEmpty()) item { com.porch.app.ui.components.PostSkeleton() }
+                        else if (comments.isNullOrEmpty() && mine.isEmpty()) item {
                             EmptyState(Icons.Outlined.ChatBubbleOutline, "No comments yet", "Start the conversation.")
                         }
                         // Threads: each comment, then the replies under it (like Facebook).
@@ -1206,7 +1238,7 @@ private fun PostDiscussion(postId: Long, sheet: Boolean, onBack: () -> Unit, onO
                                 else addAll(replies)
                             }
                         }
-                        items(rows, key = { r -> if (r is Comment) r.id else "more-${(r as Pair<*, *>).first}" }) { r ->
+                        items(rows, key = { r -> if (r is Comment) savedAs[r.id] ?: r.id else "more-${(r as Pair<*, *>).first}" }) { r ->
                             if (r is Pair<*, *>) {
                                 val threadId = r.first as Long
                                 Text("View ${r.second} more ${if (r.second == 1) "reply" else "replies"}",
@@ -1321,6 +1353,8 @@ private fun PostDiscussion(postId: Long, sheet: Boolean, onBack: () -> Unit, onO
             deleting = null
             scope.launch {
                 attempt { if (asStaff) Repo.modRemoveComment(c.id, reason.trim()) else Repo.deleteComment(c.id) }
+                    // its replies go with it
+                    .onSuccess { AppState.commentChanges.tryEmit(postId to -(1 + before.orEmpty().count { it.replyTo == c.id })) }
                     .onFailure { comments = before; AppState.toast(Errors.message(it)) }
             }
         }

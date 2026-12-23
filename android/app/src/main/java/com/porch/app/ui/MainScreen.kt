@@ -9,6 +9,7 @@ import androidx.compose.material.icons.outlined.CloudOff
 import androidx.compose.animation.core.MutableTransitionState
 import androidx.compose.animation.core.FastOutLinearInEasing
 import androidx.compose.animation.core.FastOutSlowInEasing
+import androidx.compose.animation.core.LinearEasing
 import androidx.compose.animation.core.tween
 import androidx.compose.animation.core.LinearOutSlowInEasing
 import androidx.compose.animation.core.EaseOutCubic
@@ -379,6 +380,16 @@ fun MainScreen() {
             popExitTransition = {
                 if (initialState.isTab() && targetState.isTab()) fadeOut(tween(160, easing = FastOutSlowInEasing))
                 else slideOutHorizontally(tween(240, easing = FastOutSlowInEasing)) { it }
+            },
+            // Swiping back: the page follows your finger off to the side, the same way as the back arrow.
+            // (Without these the library shrinks the page into a small floating box.)
+            predictivePopEnterTransition = { _ ->
+                if (initialState.isTab() && targetState.isTab()) fadeIn(tween(160, easing = LinearEasing))
+                else slideInHorizontally(tween(240, easing = LinearEasing)) { -(it * 0.15f).toInt() }
+            },
+            predictivePopExitTransition = { _ ->
+                if (initialState.isTab() && targetState.isTab()) fadeOut(tween(160, easing = LinearEasing))
+                else slideOutHorizontally(tween(240, easing = LinearEasing)) { it }
             },
         ) {
             page<HomeRoute> { TabPage(tabPad) {

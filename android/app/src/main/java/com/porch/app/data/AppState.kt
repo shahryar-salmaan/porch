@@ -63,7 +63,10 @@ object AppState {
 
     /** Counters for the navigation badges. */
     val unreadNotifications = MutableStateFlow(0)
+    /** How many chats have something new (not how many messages), like the Unread filter. */
     val unreadChats = MutableStateFlow(0)
+    /** You commented on a post or removed a comment: post id and how the number changed, for the posts on screen. */
+    val commentChanges = kotlinx.coroutines.flow.MutableSharedFlow<Pair<Long, Int>>(extraBufferCapacity = 16)
     val incomingRequests = MutableStateFlow(0)
 
     /** Goes up whenever something changes in the database that screens may show. */
@@ -207,7 +210,7 @@ object AppState {
         receiptBook.markedHere(chatId, upTo)
         val id = me?.id ?: return
         val known = sharedChats.latest(id) ?: return refreshChatUnread()
-        unreadChats.value = com.porch.app.ui.chats.ChatCache.withReadHere(known).sumOf { it.unread }.toInt()
+        unreadChats.value = com.porch.app.ui.chats.ChatCache.withReadHere(known).count { it.unread > 0 }
     }
 
     private val heardAt = java.util.concurrent.ConcurrentHashMap<String, Long>()
@@ -320,7 +323,7 @@ object AppState {
                     }
                 }
                 if ((mask and CounterRefresh.CHATS) != 0 && stillViewing()) {
-                    runCatching { com.porch.app.ui.chats.ChatCache.withReadHere(chatList()).sumOf { it.unread }.toInt() }.onSuccess {
+                    runCatching { com.porch.app.ui.chats.ChatCache.withReadHere(chatList()).count { it.unread > 0 } }.onSuccess {
                         if (stillViewing()) unreadChats.value = it
                     }
                 }
