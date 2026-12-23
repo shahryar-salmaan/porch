@@ -9,6 +9,7 @@ import io.github.jan.supabase.createSupabaseClient
 import io.github.jan.supabase.postgrest.Postgrest
 import io.github.jan.supabase.realtime.Realtime
 import io.github.jan.supabase.storage.Storage
+import kotlinx.coroutines.sync.withLock
 import kotlinx.serialization.json.Json
 
 /**
@@ -31,6 +32,7 @@ object Backend {
         encodeDefaults = true
     }
 
+    @OptIn(io.github.jan.supabase.annotations.SupabaseInternal::class)   // httpConfig: the only way to add our own step to every request
     val client: SupabaseClient by lazy {
         createSupabaseClient(
             supabaseUrl = BuildConfig.SUPABASE_URL.ifBlank { "https://not-configured.supabase.co" },
@@ -56,6 +58,12 @@ object Backend {
                 autoLoadFromStorage = true
                 sessionManager = DurableSessionManager(com.porch.app.PorchApp.instance)
             }
+            httpConfig {
+                install(signedInRequests(BuildConfig.SUPABASE_ANON_KEY, signedIn = { AppState.me != null }) {
+                    ensureSession()
+                    client.auth.currentSessionOrNull()?.accessToken
+                })
+            }
             install(Postgrest)
             install(Storage)
             install(Realtime)
@@ -71,9 +79,33 @@ object Backend {
     suspend fun ensureSession(waitMillis: Long = 3000): Boolean {
         val auth = client.auth
         kotlinx.coroutines.withTimeoutOrNull(waitMillis) { auth.awaitInitialization() }
-        if (auth.currentSessionOrNull() == null) runCatching { auth.loadFromStorage(autoRefresh = false) }
-        val s = auth.currentSessionOrNull() ?: return false
-        if (s.expiresAt.toEpochMilliseconds() < System.currentTimeMillis() + 60_000) runCatching { auth.refreshCurrentSession() }
+        fun soonOver() = auth.currentSessionOrNull().let { it == null || it.expiresAt.toEpochMilliseconds() < System.currentTimeMillis() + 60_000 }
+        // One at a time: several screens wake up together, and renewing the same sign-in twice at once is refused.
+        if (soonOver()) renewing.withLock {
+            if (auth.currentSessionOrNull() == null) runCatching { auth.loadFromStorage(autoRefresh = false) }
+            if (auth.currentSessionOrNull() != null && soonOver()) runCatching { auth.refreshCurrentSession() }
+        }
         return auth.currentSessionOrNull() != null
     }
+    private val renewing = kotlinx.coroutines.sync.Mutex()
 }
+
+/**
+ * Back in the app after a while, screens refresh before the saved sign-in is ready again. The library
+ * then asks as "nobody", which the database refuses (about 1,900 times a day in Dec 2026) and the screen
+ * stays old. So a request about to go out like that waits for the sign-in ([token]) first.
+ */
+internal fun signedInRequests(anonKey: String, signedIn: () -> Boolean, token: suspend () -> String?) =
+    io.ktor.client.plugins.api.createClientPlugin("PorchSignedInRequests") {
+        onRequest { request, _ ->
+            val name = io.ktor.http.HttpHeaders.Authorization
+            if (!signedIn() || !asksAsNobody(request.url.build().encodedPath, request.headers[name], anonKey)) return@onRequest
+            // still no sign-in (no internet to renew it): the same as being offline, not a refusal
+            request.headers[name] = "Bearer " + (token() ?: throw java.io.IOException("The sign-in isn't ready yet"))
+        }
+    }
+
+/** A database or file request carrying only the app's public key, not a person's sign-in. */
+internal fun asksAsNobody(path: String, authorization: String?, anonKey: String): Boolean =
+    (path.startsWith("/rest/v1/") || path.startsWith("/storage/v1/")) &&
+        (authorization == null || authorization.removePrefix("Bearer ").trim() == anonKey)
