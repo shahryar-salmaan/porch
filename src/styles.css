@@ -1774,3 +1774,9 @@ button.story-thumb { cursor: pointer; font: inherit; font-weight: 700; font-size
 .gift-amounts button svg { color: #e0a100; }
 .gift-amounts button.on { background: var(--ink); color: var(--card); }
 .gift-amounts button:disabled { opacity: 0.45; cursor: default; }
+.coin-mark { display: inline-grid; place-items: center; flex: none; width: 42px; height: 42px; border-radius: 50%; background: #e0a100; color: #fff; }
+.coins-total { font-size: 30px; font-weight: 800; line-height: 1.15; }
+.coins-card p { margin: 12px 0 0; }
+.coin-line { color: inherit; text-decoration: none; }
+.coin-pick { width: 100%; border: 0; background: none; color: inherit; font: inherit; text-align: left; cursor: pointer; }
+.gift-sheet form .btn.primary, form.gift-sheet .btn.primary { margin-top: 12px; }

@@ -363,19 +363,13 @@ object Repo {
     suspend fun profilePostsWithReposts(authorId: String, before: String? = null): List<FeedPost> = coroutineScope {
         val own = async { profilePosts(authorId, before) }
         if (before != null) return@coroutineScope own.await()
+        // all of them in one request (database update 099)
         val extra = runCatching {
-            val rows = db.from("reposts").select(Columns.raw("created_at, post_id, reposter:profiles!reposts_profile_id_fkey(id, username, display_name)")) {
-                filter { eq("profile_id", authorId) }
-                order("created_at", Order.DESCENDING)
-                limit(20)
-            }.decodeList<JsonObject>()
-            rows.map { r ->
-                async {
-                    val id = r["post_id"]?.jsonPrimitive?.contentOrNull?.toLongOrNull() ?: return@async null
-                    val who = r["reposter"]?.let { Backend.json.decodeFromJsonElement(TagRef.serializer(), it) }
-                    runCatching { post(id) }.getOrNull()?.copy(repostedBy = who, repostedAt = r["created_at"]?.jsonPrimitive?.contentOrNull)
-                }
-            }.mapNotNull { it.await() }
+            db.rpc("profile_reposts", buildJsonObject { put("p_profile", authorId); put("p_limit", 20) }).decodeAs<List<JsonObject>>().map { r ->
+                Backend.json.decodeFromJsonElement(FeedPost.serializer(), r).copy(
+                    repostedBy = r["reposter"]?.let { Backend.json.decodeFromJsonElement(TagRef.serializer(), it) },
+                    repostedAt = r["reposted_at"]?.jsonPrimitive?.contentOrNull)
+            }
         }.getOrDefault(emptyList())
         (own.await() + extra).sortedByDescending { it.repostedAt ?: it.createdAt }
     }
