@@ -1015,11 +1015,20 @@ data class PostEdit(
     @SerialName("by_porch") val byPorch: Boolean = false,
 )
 
+/** One layer of a drawing on a 100 x 100 square; what the letters mean is in supabase/tools/shop_frames.py. */
+@Serializable
+data class ArtLayer(
+    val d: String, val f: kotlinx.serialization.json.JsonElement? = null, val s: kotlinx.serialization.json.JsonElement? = null,
+    val w: Float = 0f, val o: Float = 1f, val c: Int = 1, val m: String? = null, val p: Float = 0f,
+)
+
 /** Something in the coin shop (109). [shades]: its colours; a name colour has its first half for light screens and the rest for dark ones. */
 @Serializable
 data class ShopItem(
     val id: String, val kind: String, val name: String = "", val price: Long = 0, val style: String = "", val colors: List<String> = emptyList(),
     @SerialName("on_sale") val onSale: Boolean = true, val owned: Boolean = false,
+    /** Database update 111: a frame's drawing, layer by layer; null: drawn from [style]. */
+    val art: List<ArtLayer>? = null,
 ) {
     val shades: List<androidx.compose.ui.graphics.Color> by lazy(LazyThreadSafetyMode.PUBLICATION) {
         colors.mapNotNull { c -> c.removePrefix("#").toLongOrNull(16)?.let { androidx.compose.ui.graphics.Color(0xFF000000 or it) } }

@@ -459,7 +459,7 @@ object Repo {
 
     // The coin shop (109)
     suspend fun myShop(): Shop = db.rpc("my_shop").decodeAs<Shop>()
-    suspend fun shopItems(): List<ShopItem> = db.from("shop_items").select(Columns.raw("id, kind, name, price, style, colors")).decodeList()
+    suspend fun shopItems(): List<ShopItem> = db.from("shop_items").select(Columns.raw("*")).decodeList()
     suspend fun looks(ids: List<String>): List<ProfileLook> = db.from("profile_looks").select { filter { isIn("profile_id", ids) } }.decodeList()
     suspend fun claimWelcomeCoins() { db.rpc("claim_welcome_coins") }
     suspend fun buyShopItem(item: String, price: Long, to: String?, request: String) {

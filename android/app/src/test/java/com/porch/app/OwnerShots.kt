@@ -92,9 +92,11 @@ class OwnerShots {
     }
 
     /** The things in the shop, straight from the database update, so a style the app can't draw is noticed here. */
+    private val art by lazy { Regex("set art = '(.*)' where id = '(\\w+)'").findAll(java.io.File("../../supabase/migrations/111_shop_frame_art.sql").readText())
+        .associate { it.groupValues[2] to kotlinx.serialization.json.Json.decodeFromString<List<com.porch.app.data.ArtLayer>>(it.groupValues[1]) } }
     private fun shopItems(vararg owned: String) = Regex("""\('(\w+)', '(\w+)', '([^']+)', (\d+), '([\w-]*)', '\{([^}]*)\}', \d+\)""")
         .findAll(java.io.File("../../supabase/migrations/109_coin_shop.sql").readText())
-        .map { it.groupValues }.map { (_, id, kind, name, price, style, c) -> com.porch.app.data.ShopItem(id, kind, name, price.toLong(), style, c.split(',').filter { it.isNotBlank() }, true, id in owned) }.toList()
+        .map { it.groupValues }.map { (_, id, kind, name, price, style, c) -> com.porch.app.data.ShopItem(id, kind, name, price.toLong(), style, c.split(',').filter { it.isNotBlank() }, true, id in owned, art = art[id]) }.toList()
     private operator fun List<String>.component6() = get(5)
     private operator fun List<String>.component7() = get(6)
 
@@ -108,6 +110,12 @@ class OwnerShots {
         }
         shot("shop-item", true) { com.porch.app.ui.apps.ShopSheetBody(items.first { it.id == "starlight" }, shop, me, null, false, true, {}, {}, {}, { _, _ -> }) }
         assertEquals(true, shop.wears(items.first { it.id == "aurora" })); assertEquals(false, shop.wears(items.first { it.id == "river" }))
+        // every layer of every drawing can be read, and has a colour the app knows
+        assertEquals(11, art.size)
+        items.filter { it.art != null }.forEach { i ->
+            val layers = com.porch.app.ui.components.frameArt(i)
+            assertEquals(i.id, i.art!!.size, layers.count { it.fill != null || it.line != null })
+        }
         val byId = items.associateBy { it.id }
         assertEquals("Rickshaw", com.porch.app.ui.chats.ChatStyle.of("rickshaw", byId)?.name)
         assertEquals(null, com.porch.app.ui.chats.ChatStyle.of("sunrise", byId))

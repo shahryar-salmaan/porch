@@ -50,14 +50,15 @@ import kotlinx.coroutines.launch
 // The coin shop (database update 109): picture frames, name fonts and colours, profile themes and cover effects, and
 // chat themes. The database decides everything; how a thing looks comes with it, so new things need no new app.
 
+internal class ShopKind(val id: String, val label: String, val icon: androidx.compose.ui.graphics.vector.ImageVector, val about: String)
 internal val shopKinds = listOf(
-    Triple("frame", "Frames", "Around your picture, everywhere in Porch. Some of them move."),
-    Triple("font", "Name fonts", "For names in English letters. Other letters keep the usual font."),
-    Triple("name", "Name colours", "On your profile, posts and comments. The last three shimmer on your profile."),
-    Triple("profile", "Profile themes", "Two colours for the top of your profile. Everyone who visits sees them."),
-    Triple("effect", "Cover effects", "Something moving over the cover of your profile."),
-    Triple("theme", "Chat themes", "Everyone in the chat sees the theme you pick."),
-    Triple("mine", "Yours", "Everything you have. Tap one to use it or take it off."),
+    ShopKind("frame", "Frames", PorchIcons.PersonCircle, "Around your picture, everywhere in Porch. Some of them move."),
+    ShopKind("font", "Fonts", PorchIcons.Text, "Fonts for your name, in English letters. Other letters keep the usual font."),
+    ShopKind("name", "Colours", PorchIcons.Palette, "Colours for your name, on your profile, posts and comments. The last three shimmer on your profile."),
+    ShopKind("profile", "Themes", PorchIcons.Person, "Two colours for the top of your profile. Everyone who visits sees them."),
+    ShopKind("effect", "Effects", PorchIcons.Sparkles, "Something moving over the cover of your profile."),
+    ShopKind("theme", "Chats", PorchIcons.Message, "Themes for your chats. Everyone in the chat sees the theme you pick."),
+    ShopKind("mine", "Yours", PorchIcons.Bag, "Everything you have. Tap one to use it or take it off."),
 )
 
 /** The shop as the database says it is, and your look everywhere in the app with it. */
@@ -125,17 +126,25 @@ internal fun ShopBody(shop: Shop?, error: String?, me: Wearer, kind: String, onK
             }
         }
         item(key = "kinds") {
-            androidx.compose.foundation.lazy.LazyRow(contentPadding = PaddingValues(horizontal = Space.lg), horizontalArrangement = Arrangement.spacedBy(Space.sm)) {
-                items(shopKinds.size) { n ->
-                    val (k, label) = shopKinds[n]
-                    val on = k == kind
-                    Box(Modifier.height(40.dp).clip(RoundedCornerShape(99.dp)).background(if (on) MaterialTheme.colorScheme.onSurface else MaterialTheme.colorScheme.surfaceContainer)
-                        .selectable(on, role = androidx.compose.ui.semantics.Role.Tab) { onKind(k) }.padding(horizontal = Space.lg), contentAlignment = Alignment.Center) {
-                        Text(label, style = MaterialTheme.typography.labelLarge, fontWeight = FontWeight.SemiBold, color = if (on) MaterialTheme.colorScheme.surface else MaterialTheme.colorScheme.onSurface)
+            // All of them in view: a row that slides hides the last ones from people who don't know it does.
+            Column(Modifier.padding(horizontal = Space.lg), verticalArrangement = Arrangement.spacedBy(Space.sm)) {
+                shopKinds.chunked(4).forEach { row ->
+                    Row(horizontalArrangement = Arrangement.spacedBy(Space.sm)) {
+                        row.forEach { k ->
+                            val on = k.id == kind
+                            val ink = if (on) MaterialTheme.colorScheme.surface else MaterialTheme.colorScheme.onSurface
+                            Column(Modifier.weight(1f).clip(RoundedCornerShape(16.dp)).background(if (on) MaterialTheme.colorScheme.onSurface else MaterialTheme.colorScheme.surfaceContainer)
+                                .selectable(on, role = androidx.compose.ui.semantics.Role.Tab) { onKind(k.id) }.padding(horizontal = 4.dp, vertical = 10.dp),
+                                horizontalAlignment = Alignment.CenterHorizontally, verticalArrangement = Arrangement.spacedBy(4.dp)) {
+                                Icon(k.icon, null, Modifier.size(20.dp), tint = ink)
+                                Text(k.label, style = MaterialTheme.typography.labelMedium, fontWeight = FontWeight.SemiBold, color = ink, maxLines = 1, overflow = TextOverflow.Ellipsis)
+                            }
+                        }
+                        repeat(4 - row.size) { Spacer(Modifier.weight(1f)) }
                     }
                 }
             }
-            Text(shopKinds.first { it.first == kind }.third, Modifier.padding(horizontal = Space.lg, vertical = Space.md), style = MaterialTheme.typography.bodySmall, color = grey)
+            Text(shopKinds.first { it.id == kind }.about, Modifier.padding(horizontal = Space.lg, vertical = Space.md), style = MaterialTheme.typography.bodySmall, color = grey)
         }
         if (list.isEmpty()) item(key = "none") { Text("Nothing here yet.", Modifier.padding(horizontal = Space.lg), color = grey) }
         list.chunked(3).forEach { row ->

@@ -66,4 +66,7 @@ select public.wear_shop_item('frame', 'sunrise');
 reset role;
 select test.ok((select count(*) from public.notices where profile_id = :'p_bob' and title = 'You got a gift') = 1, 'the friend was told');
 select test.ok((select count(*) from public.audit_log where action = 'shop.changed') = 1, 'the owner''s change is in the log');
+reset role;
+select test.ok((select count(*) from public.shop_items where kind = 'frame' and jsonb_typeof(art) = 'array') = 11
+  and not exists (select from public.shop_items, jsonb_array_elements(art) l where not (l ? 'd') or not (l ? 'f' or l ? 's')), 'frames come with their drawings (111)');
 rollback;
