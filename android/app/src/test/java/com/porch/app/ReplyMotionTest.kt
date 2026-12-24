@@ -206,6 +206,18 @@ class ReplyMotionTest {
         }
     }
 
+    @Test fun coinAndGameCards() { for (dark in listOf(false, true)) shot("chat-cards", dark) {
+        Column(Modifier.width(411.dp).padding(horizontal = 12.dp, vertical = 8.dp)) {
+            @androidx.compose.runtime.Composable fun b(id: Long, text: String, mine: Boolean, coins: com.porch.app.data.ChatCoins? = null, to: String? = null) = MessageBubble(
+                Message(id = id, chatId = "c", senderId = if (mine) "me" else "x", body = text, createdAt = "2026-12-23T04:00:00Z", coins = coins), mine, true, true, null, null, !mine,
+                null, null, emptyList(), onLongPress = {}, onReply = {}, onOpenReactions = {}, onOpenSender = {}, onOpenProfile = {}, coinsTo = to)
+            b(1, "🪙 Sent 50 Porch coins", true, com.porch.app.data.ChatCoins(50, "x", "For the tea yesterday, thank you!"))
+            b(2, "🪙 Sent 1,200 Porch coins", false, com.porch.app.data.ChatCoins(1200, "me"))
+            b(3, "🪙 Sent 1 Porch coin to Nadia", false, com.porch.app.data.ChatCoins(1, "n"), "Nadia")
+            b(4, "🎲 Let's play Ludo! [game:0b6f2d3c-1a2b-4c5d-8e9f-001122334455]", false)
+        }
+    } }
+
     @Test fun chatSeenBeside() = shot("chat-seen", true) {
         Column(Modifier.width(411.dp).padding(horizontal = 12.dp, vertical = 8.dp)) {
             for ((i, w) in listOf("Hae", "Rest", "Nite parini").withIndex()) androidx.compose.foundation.layout.Box(Modifier.padding(top = 2.dp)) {

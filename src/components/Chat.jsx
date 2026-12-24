@@ -27,6 +27,7 @@ import { isMuted, uploadVoice } from '../lib/chatActions.js';
 import { reactionEmoji, reactionLabel } from '../lib/posts.js';
 import { useReactionSet, toKind } from '../lib/reactions.js';
 import { POLL_MARK, tapped, withVote } from '../lib/chatPolls.js';
+import { ChatCoins, CoinCard } from './Coins.jsx';
 import { ChatPollCard, PollMaker, PollVotes } from './ChatPoll.jsx';
 import { settle, withMine, withPending } from '../lib/chatReactions.js';
 import { lazyPage } from '../lib/lazyPage.js';
@@ -816,6 +817,8 @@ function OneChat({ chatId }) {
 
   // Polls in groups: a vote shows at once. Quick taps go one after another, and only the last answer counts.
   const [pollMaker, setPollMaker] = useState(false);
+  const [coins, setCoins] = useState(false); // sending coins to someone here
+  const coinPeople = useMemo(() => members.map((x) => x.profile).filter((p) => p && p.id !== me.id && !p.is_bot), [members, me.id]);
   const [votesFor, setVotesFor] = useState(null);
   const votesOf = votesFor && messages.find((m) => m.id === votesFor);
   const pollSaves = useRef(Promise.resolve());
@@ -937,6 +940,7 @@ function OneChat({ chatId }) {
           unread={false}
           mutedUntil={mine?.muted_until}
           onChanged={loadMembers}
+          onCoins={!viewAs && !banned && coinPeople.length > 0 ? () => setCoins(true) : null}
           onDeleted={() => { window.location.hash = '#/chats'; }}
         />
       </div>
@@ -1073,6 +1077,7 @@ function OneChat({ chatId }) {
           onPoll={chat.kind === 'group' ? () => setPollMaker(true) : null}
         />
       )}
+      {coins && <ChatCoins chatId={chatId} people={coinPeople} onClose={() => setCoins(false)} />}
       {pollMaker && <PollMaker onSend={sendPoll} onClose={() => setPollMaker(false)} />}
       {votesOf?.poll && (
         <PollVotes m={votesOf} members={memberById} onEnd={() => endPoll(votesOf)} onClose={() => setVotesFor(null)}
@@ -1240,7 +1245,7 @@ function Message({ m: msg, onJump = null, flash = false, canPin, pinned, fromMe,
         <div className="msg-bubble-anchor">
         <div
           ref={bubbleRef}
-          className={`bubble ${deleted ? 'deleted' : m.poll ? 'has-poll' : ''} ${!deleted && !replied && !m.image_url && bigEmoji(m.body) ? `emoji-only e${bigEmoji(m.body)}` : ''} ${!m.body && m.image_url && !replied ? 'photo-only' : ''} ${!deleted && m.body && m.image_url && !replied && !m.audio_url && !sharedPostId(m.body) ? 'photo-caption' : ''} ${!m.body && isSticker(m.image_url) && !m.additional_image_urls?.length ? 'sticker-only' : ''} ${!deleted && !replied && sharedPostId(m.body) ? 'post-only' : ''} ${!deleted && !replied && !m.image_url && !m.audio_url && isOnlyLink(m.body) ? 'link-only' : ''}`}
+          className={`bubble ${deleted ? 'deleted' : m.poll ? 'has-poll' : m.coins ? 'has-coins' : ''} ${!deleted && !replied && !m.image_url && bigEmoji(m.body) ? `emoji-only e${bigEmoji(m.body)}` : ''} ${!m.body && m.image_url && !replied ? 'photo-only' : ''} ${!deleted && m.body && m.image_url && !replied && !m.audio_url && !sharedPostId(m.body) ? 'photo-caption' : ''} ${!m.body && isSticker(m.image_url) && !m.additional_image_urls?.length ? 'sticker-only' : ''} ${!deleted && !replied && sharedPostId(m.body) ? 'post-only' : ''} ${!deleted && !replied && !m.image_url && !m.audio_url && isOnlyLink(m.body) ? 'link-only' : ''}`}
           title={new Date(m.created_at).toLocaleString([], { weekday: 'short', hour: 'numeric', minute: '2-digit' })}
           onPointerDown={onPointerDown}
           onPointerMove={onPointerMove}
@@ -1276,6 +1281,8 @@ function Message({ m: msg, onJump = null, flash = false, canPin, pinned, fromMe,
             <em>{t('messageDeleted')}</em>
           ) : m.poll ? (
             <ChatPollCard m={m} meId={meId} members={members} onVote={(choice) => onAction('vote', { ...m, choice })} onVotes={() => onAction('votes', m)} />
+          ) : m.coins ? (
+            <CoinCard coins={m.coins} fromMe={fromMe} to={Object.keys(members).length > 2 ? (m.coins.to === meId ? t('coinsYou') : members[m.coins.to]?.profile?.display_name || t('deletedProfile')) : null} />
           ) : (
             <>
               {m.image_url && (m.additional_image_urls?.length ? (
@@ -1420,7 +1427,7 @@ function ChatSearch({ chatId, clearedId, members, onPick, onClose }) {
 // Text messages and shared posts can be forwarded. Photos and voice messages
 // are stored for their own chat, and disappearing messages must not travel on.
 function canForward(m) {
-  return Boolean(m.body && !m.poll && !m.deleted_at && m.kind !== 'system' && !m.image_url && !m.audio_url && !m.expires_at
+  return Boolean(m.body && !m.poll && !m.coins && !m.deleted_at && m.kind !== 'system' && !m.image_url && !m.audio_url && !m.expires_at
     && !(m.additional_image_urls || []).length);
 }
 
@@ -1443,7 +1450,7 @@ function MessageActions({ canPin, pinned, at, fromMe, m, reactSet, myReact, t, o
     canPin && ['pin', t(pinned ? 'unpinItem' : 'pinItem'), 'pushpin'],
     m.body && ['copy', t('copy'), 'copy'],
     canForward(m) && ['forward', t('forward'), 'send'],
-    fromMe && m.body && !m.poll && ['edit', t('edit'), 'edit'],
+    fromMe && m.body && !m.poll && !m.coins && ['edit', t('edit'), 'edit'],
     fromMe && ['delete', t('unsendMessage'), 'trash'],
     !fromMe && ['report', t('report'), 'flag'],
   ].filter(Boolean);

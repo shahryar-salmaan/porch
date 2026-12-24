@@ -458,8 +458,8 @@ object Repo {
     // Porch coins (097). [request] is made once per send, so trying again can't send twice.
     suspend fun myCoins(): Coins = db.rpc("my_coins").decodeAs<Coins>()
 
-    suspend fun sendCoins(to: String, amount: Long, note: String, request: String) {
-        db.rpc("send_coins", buildJsonObject { put("p_to", to); put("p_amount", amount); put("p_note", note); put("p_request", request) })
+    suspend fun sendCoins(to: String, amount: Long, note: String, request: String, chat: String? = null) {
+        db.rpc("send_coins", buildJsonObject { put("p_to", to); put("p_amount", amount); put("p_note", note); put("p_request", request); if (chat != null) put("p_chat", chat) })
     }
 
     // The coin shop (109)

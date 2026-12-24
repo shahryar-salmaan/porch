@@ -4,6 +4,16 @@ import androidx.compose.animation.core.Animatable
 import androidx.compose.animation.core.animateFloatAsState
 import androidx.compose.animation.core.spring
 import androidx.compose.animation.core.tween
+import androidx.compose.foundation.clickable
+import androidx.compose.foundation.interaction.MutableInteractionSource
+import androidx.compose.runtime.DisposableEffect
+import androidx.compose.runtime.LaunchedEffect
+import androidx.compose.runtime.derivedStateOf
+import androidx.compose.runtime.snapshotFlow
+import androidx.compose.ui.platform.LocalDensity
+import androidx.compose.ui.semantics.Role
+import kotlinx.coroutines.delay
+import kotlin.math.sign
 import androidx.compose.foundation.background
 import androidx.compose.foundation.gestures.Orientation
 import androidx.compose.foundation.gestures.draggable
@@ -42,14 +52,19 @@ import androidx.compose.ui.semantics.semantics
 import androidx.compose.ui.unit.IntOffset
 import androidx.compose.ui.unit.dp
 import com.porch.app.ui.components.PorchIcons
+import com.porch.app.ui.components.Pulled
 import com.porch.app.ui.theme.Space
 import kotlinx.coroutines.launch
 import kotlin.math.abs
 import kotlin.math.roundToInt
 
+/** The row that rests open with its Delete button showing: only one at a time. */
+private val openRow = mutableStateOf<Any?>(null)
+
 /**
- * A row you can swipe: left deletes (whoever uses it offers Undo), right does the good thing ([onDone]).
- * It follows the finger, buzzes once when letting go would do it, and slides back if you change your mind.
+ * A row you can swipe. Left: a short swipe shows a Delete button to tap, a long one deletes at once (whoever uses
+ * it offers Undo). Right does the good thing ([onDone]). It follows the finger, buzzes once when letting go would
+ * do it, and always ends somewhere: open, closed or gone.
  */
 @Composable
 internal fun SwipeRow(
@@ -57,38 +72,69 @@ internal fun SwipeRow(
     content: @Composable () -> Unit,
 ) {
     if (com.porch.app.data.ViewAs.on) return Box(modifier) { content() }   // the owner's view only looks
-    val x = remember { Animatable(0f) }
+    val x = remember { Pulled() }
+    val me = remember { Any() }
     var width by remember { mutableIntStateOf(1) }
     var ready by remember { mutableStateOf(false) }
+    var gone by remember { mutableStateOf(false) }
     val scope = rememberCoroutineScope()
     val haptics = LocalHapticFeedback.current
+    val buttonWidth = with(LocalDensity.current) { 112.dp.toPx() }
     val delete by rememberUpdatedState(onDelete)
     val done by rememberUpdatedState(onDone)
+    fun glideTo(to: Float) = x.glide(scope, to, spring(dampingRatio = 0.85f, stiffness = 500f))
+    fun close() { if (openRow.value === me) openRow.value = null; glideTo(0f) }
+    fun remove() {
+        if (gone) return
+        gone = true
+        if (openRow.value === me) openRow.value = null
+        x.glide(scope, -width.toFloat(), tween(140)) {
+            delete()
+            delay(1_000)   // still here (it wasn't removed after all): show it again
+            gone = false; x.put(0f)
+        }
+    }
+    // another row was opened, or this one left the screen
+    LaunchedEffect(Unit) { snapshotFlow { openRow.value }.collect { if (it !== me && !gone && x.value < 0f) glideTo(0f) } }
+    DisposableEffect(Unit) { onDispose { if (openRow.value === me) openRow.value = null } }
     val drag = rememberDraggableState { by ->
         val to = (x.value + by).coerceIn(-width.toFloat(), if (done == null) 0f else width.toFloat())
-        val now = abs(to) > width * 0.35f
+        val now = abs(to) > width * 0.42f
         if (now != ready) { ready = now; if (now) haptics.performHapticFeedback(HapticFeedbackType.GestureThresholdActivate) }
-        scope.launch { x.snapTo(to) }
+        x.put(to)
     }
     Box(modifier.fillMaxWidth().onSizeChanged { width = it.width.coerceAtLeast(1) }.semantics {
         customActions = listOfNotNull(CustomAccessibilityAction("Delete") { delete(); true }, done?.let { CustomAccessibilityAction(doneLabel) { it(); true } })
-    }) {
-        val side = x.value
+    }.draggable(drag, Orientation.Horizontal, enabled = !gone,
+        onDragStarted = { x.put(x.value); openRow.value = me },
+        onDragStopped = { speed ->
+            val at = x.value
+            val back = at != 0f && speed * at < 0 && abs(speed) > 600   // pushed back the other way
+            val go = ready && !back
+            ready = false
+            when {
+                at > 0f -> { if (go || !back && speed > 1800 && at > width * 0.12f) done?.invoke(); close() }
+                go -> remove()
+                !back && (at < -buttonWidth / 2 || speed < -600 && at < 0f) -> glideTo(-buttonWidth)
+                else -> close()
+            }
+        })) {
+        val side by remember { derivedStateOf { sign(x.value) } }   // not again for every step of the finger
         if (side != 0f) Row(
-            Modifier.matchParentSize().background(if (side > 0) doneColor else MaterialTheme.colorScheme.error).padding(horizontal = Space.xl),
+            Modifier.matchParentSize().background(if (side > 0) doneColor else MaterialTheme.colorScheme.error)
+                .then(if (side < 0) Modifier.clickable(enabled = !gone, role = Role.Button) { remove() } else Modifier).padding(horizontal = Space.lg),
             verticalAlignment = Alignment.CenterVertically, horizontalArrangement = if (side > 0) androidx.compose.foundation.layout.Arrangement.Start else androidx.compose.foundation.layout.Arrangement.End,
         ) {
             val big by animateFloatAsState(if (ready) 1.2f else 0.9f, spring(dampingRatio = 0.5f), label = "ready")
             val ink = if (side > 0) Color.White else MaterialTheme.colorScheme.onError
             Icon(if (side > 0) PorchIcons.Check else PorchIcons.Trash, null, Modifier.size(22.dp).graphicsLayer { scaleX = big; scaleY = big }, tint = ink)
-            Text(if (side > 0) doneLabel else "Delete", Modifier.padding(start = 8.dp), color = ink, style = MaterialTheme.typography.labelLarge)
+            Text(if (side > 0) doneLabel else "Delete", Modifier.padding(start = 8.dp), color = ink, style = MaterialTheme.typography.labelLarge, maxLines = 1)
         }
-        Box(Modifier.offset { IntOffset(x.value.roundToInt(), 0) }.background(MaterialTheme.colorScheme.background).draggable(drag, Orientation.Horizontal, onDragStopped = { speed ->
-            val go = ready || abs(speed) > 1800 && speed * x.value > 0 && abs(x.value) > width * 0.12f
-            ready = false
-            if (go && x.value < 0) { x.animateTo(-width.toFloat(), tween(140)); delete() }
-            else { if (go && x.value > 0) done?.invoke(); x.animateTo(0f, spring(dampingRatio = 0.85f, stiffness = 500f)) }
-        })) { content() }
+        Box(Modifier.offset { IntOffset(x.value.roundToInt(), 0) }.background(MaterialTheme.colorScheme.background)) {
+            content()
+            // open: a tap on the row closes it instead of opening the entry
+            if (side < 0) Box(Modifier.matchParentSize().clickable(remember { MutableInteractionSource() }, null) { if (!gone) close() })
+        }
     }
 }
 

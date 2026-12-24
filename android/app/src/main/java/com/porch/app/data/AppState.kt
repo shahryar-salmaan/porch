@@ -55,6 +55,9 @@ sealed interface AppStatus {
 object AppState {
     private val scope = CoroutineScope(SupervisorJob() + Dispatchers.Main.immediate)
 
+    /** For things you did that must be saved even when you leave the screen at once (a like, a repost). */
+    fun finish(work: suspend CoroutineScope.() -> Unit) = scope.launch(block = work)
+
     private val _status = MutableStateFlow<AppStatus>(AppStatus.Starting)
     val status: StateFlow<AppStatus> = _status.asStateFlow()
 

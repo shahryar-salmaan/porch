@@ -59,7 +59,7 @@ fun PhotoViewer(url: String, onDismiss: () -> Unit, footer: (@Composable () -> U
     Dialog(onDismissRequest = onDismiss, properties = DialogProperties(usePlatformDefaultWidth = false, decorFitsSystemWindows = false)) {
         var scale by remember { mutableFloatStateOf(1f) }
         var offset by remember { mutableStateOf(Offset.Zero) }
-        val drop = remember { Animatable(0f) }   // how far it's been pulled down to close
+        val drop = remember { Pulled() }   // how far it's been pulled down to close
         val scope = rememberCoroutineScope()
         val fade = (1f - abs(drop.value) / 900f).coerceIn(0.3f, 1f)
         Box(Modifier.fillMaxSize().background(Color.Black.copy(alpha = fade))) {
@@ -105,14 +105,14 @@ fun PhotoViewer(url: String, onDismiss: () -> Unit, footer: (@Composable () -> U
                                     pulled += pan.y
                                     if (!pulling && abs(pulled) > slop) pulling = true
                                     if (pulling) {
-                                        scope.launch { drop.snapTo(drop.value + pan.y) }
+                                        drop.put(drop.value + pan.y)
                                         event.changes.forEach { if (it.positionChanged()) it.consume() }
                                     }
                                 }
                             } while (event.changes.any { it.pressed })
                             if (pulling) {
                                 if (abs(drop.value) > 220f) onDismiss()
-                                else scope.launch { drop.animateTo(0f, spring()) }
+                                else drop.glide(scope, 0f)
                             }
                         }
                     }
