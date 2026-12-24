@@ -77,6 +77,13 @@ fun StaffProfileSheet(p: Profile, onBadges: () -> Unit, onDone: () -> Unit) {
         banned = if (me.can("users.view")) runCatching { Repo.profileIsBanned(p.id) }.getOrNull() else false
         if (isAdmin) linked = runCatching { Repo.linkedProfiles(p.id) }.getOrDefault(emptyList()).filter { it.id != p.id }
     }
+    // Their staff role: the list names each person's main profile, so their other profiles are looked up too
+    var role by remember { mutableStateOf<String?>(null) }   // null until known, empty for none
+    LaunchedEffect(reload, linked) {
+        if (me.can("roles.manage")) attempt { Repo.staffList() }.onSuccess { l -> role = l.firstOrNull { s -> s.id == p.id || linked.any { it.id == s.id } }?.role.orEmpty() }
+    }
+    var newRole by remember { mutableStateOf<String?>(null) }
+    newRole?.let { r -> com.porch.app.ui.settings.ConfirmRole(p.id, p.displayName, r, onClose = { newRole = null }) { role = r; reload++ } }
     fun act(done: String, block: suspend () -> Unit) {
         busy = true
         scope.launch {
@@ -96,6 +103,7 @@ fun StaffProfileSheet(p: Profile, onBadges: () -> Unit, onDone: () -> Unit) {
             onBadges = { close(onBadges) },
             onReach = { v -> act("Reach: ${REACH_LEVELS.first { it.first == v }.second.lowercase()}") { Repo.setProfileReach(p.id, v); reach = v } },
             onMessage = { noticing = true }, onBan = { banning = true }, onUnban = { act("Unbanned") { Repo.unbanProfileOwner(p.id) } },
+            role = role.takeIf { !p.isBot && !p.isPage && p.id != me.id && linked.none { it.id == me.id } }, onRole = { newRole = it },
         )
     }
 
@@ -183,7 +191,7 @@ internal fun StaffBody(
     p: Profile, banned: Boolean?, linked: List<com.porch.app.data.LinkedProfile>, tick: String?, reach: Float, coins: Long?, busy: Boolean,
     owner: Boolean, can: (String) -> Boolean,
     onInvestigate: () -> Unit, onView: () -> Unit, onEdit: () -> Unit, onCoins: () -> Unit, onTick: (String?) -> Unit, onBadges: () -> Unit,
-    onReach: (Float) -> Unit, onMessage: () -> Unit, onBan: () -> Unit, onUnban: () -> Unit,
+    onReach: (Float) -> Unit, onMessage: () -> Unit, onBan: () -> Unit, onUnban: () -> Unit, role: String? = null, onRole: (String) -> Unit = {},
 ) = Column {
     Row(Modifier.fillMaxWidth().padding(horizontal = Space.xl, vertical = Space.sm), verticalAlignment = Alignment.CenterVertically) {
         Avatar(p.avatarUrl, p.displayName, 56.dp, id = p.id)
@@ -219,6 +227,8 @@ internal fun StaffBody(
         if (boost) PickRow("Reach in For You", PorchIcons.Rocket, REACH_LEVELS.map { (v, label) -> Pick(v.toString(), label, reachWords(v)) }, reach.toString(),
             "How often their posts show up for other people.") { if (!busy) onReach(it.toFloat()) }
     }
+    val roles = if (role == null) emptyList() else com.porch.app.ui.settings.rolesToGive(role, can)
+    if (roles.isNotEmpty()) SettingsCard("Staff") { PickRow("Staff role", PorchIcons.Shield, roles, role.orEmpty(), "What they can do in Porch. It covers all their profiles.", onRole) }
     val ban = can("users.ban") || can("users.suspend")
     if (can("users.restrict") || ban) SettingsCard("Account", footer = if (ban && banned == true) "This covers all their profiles and bots." else null) {
         if (can("users.restrict")) ItemRow("Message from Porch", "They see Porch, not your name", PorchIcons.Mail, onClick = onMessage)

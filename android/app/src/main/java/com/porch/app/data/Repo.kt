@@ -1835,6 +1835,10 @@ object Repo {
 
     suspend fun linkedProfiles(id: String): List<LinkedProfile> = rpcList("linked_profiles", buildJsonObject { put("p", id) })
 
+    suspend fun staffList(): List<StaffMember> = rpcList("staff_list", buildJsonObject { })
+    /** Gives, changes or (null) takes away a staff role. The database checks that you may, and logs it. */
+    suspend fun setStaffRole(id: String, role: String?) { db.rpc("set_staff_role", buildJsonObject { put("p_profile", id); put("p_role", role) }) }
+
     suspend fun setVerified(id: String, kind: String?) {
         db.rpc("set_verified", buildJsonObject { put("p_profile", id); put("p_kind", kind) })
     }

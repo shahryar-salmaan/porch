@@ -456,6 +456,17 @@ data class LinkedProfile(
     @SerialName("is_main") val isMain: Boolean = false,
 )
 
+/** Someone on the staff (staff_list), shown by their main profile. */
+@Serializable
+data class StaffMember(
+    @SerialName("profile_id") val id: String? = null,
+    val username: String? = null,
+    @SerialName("display_name") val displayName: String? = null,
+    @SerialName("avatar_url") val avatarUrl: String? = null,
+    val role: String? = null,
+    @SerialName("granted_by_username") val grantedBy: String? = null,
+)
+
 /** A pending verification request, for staff who review them. */
 @Serializable
 data class VerifyQueueItem(

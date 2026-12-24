@@ -44,9 +44,24 @@ class OwnerShots {
         shot("staff", dark) {
             com.porch.app.ui.components.SheetBody("Staff tools", "Everything here is logged", scroll = false) {
                 com.porch.app.ui.profile.StaffBody(nadia.copy(createdAt = "2026-11-03T09:00:00+00:00"), dark, listOf(com.porch.app.data.LinkedProfile(id = "2", username = "nadia_cooks")),
-                    "creator", 1f, 1240, false, true, { true }, {}, {}, {}, {}, {}, {}, {}, {}, {}, {})
+                    "creator", 1f, 1240, false, true, { true }, {}, {}, {}, {}, {}, {}, {}, {}, {}, {}, role = "moderator")
             }
         }
+    }
+
+    @Test fun staffTeam() = listOf(false, true).forEach { dark ->
+        fun s(n: String, role: String) = com.porch.app.data.StaffMember(n, n.lowercase(), n, role = role, grantedBy = if (role == "owner") null else "samir")
+        shot("staff-team", dark) { com.porch.app.ui.settings.StaffTeamBody(listOf(s("Samir", "owner"), s("Nadia Rahman", "admin"), s("Rafi", "moderator"), s("Tisha", "support")), null, "Samir", { true }, {}, {}, {}, {}) }
+    }
+
+    @Test fun whoMayGiveWhichRole() {
+        val owner = { _: String -> true }; val admin = { p: String -> p == "roles.manage" }; val mod = { _: String -> false }
+        fun keys(now: String?, can: (String) -> Boolean) = com.porch.app.ui.settings.rolesToGive(now, can).map { it.key }
+        org.junit.Assert.assertEquals(listOf("", "support", "moderator", "admin"), keys(null, owner))
+        org.junit.Assert.assertEquals(listOf("", "support", "moderator"), keys("support", admin))
+        org.junit.Assert.assertEquals("an admin can't change an admin", emptyList<String>(), keys("admin", admin))
+        org.junit.Assert.assertEquals("nobody can change the owner", emptyList<String>(), keys("owner", owner))
+        org.junit.Assert.assertEquals(emptyList<String>(), keys(null, mod))
     }
 
     @Test fun activeNow() = shot("active-now", true) {
