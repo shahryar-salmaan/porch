@@ -1214,6 +1214,7 @@ private fun PostDiscussion(postId: Long, sheet: Boolean, onBack: () -> Unit, onO
         }
     }
     LaunchedEffect(postId, version) { load() }
+    LaunchedEffect(postId) { AppState.postNews.collect { if (it == postId) load() } }
     LaunchedEffect(postId, refreshing) {
         if (!refreshing) attempt { Repo.pinnedCommentId(postId) }.onSuccess { pinnedComment = it }
     }

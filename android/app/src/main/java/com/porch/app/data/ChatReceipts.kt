@@ -88,3 +88,29 @@ internal class SharedLoad<T : Any>(
     fun latest(key: String): T? = last?.takeIf { it.key == key }?.value
     fun clear() { last = null }
 }
+
+/** Remembers up to when "your messages reached my phone" was told, so the list doesn't say it again for nothing. */
+internal object Delivered {
+    private var told: Pair<String, java.time.Instant>? = null
+
+    /** True when a chat has something from somebody else newer than last time. */
+    @Synchronized fun due(profileId: String, chats: List<ChatSummary>): Boolean {
+        val newest = chats.filter { it.lastSender != null && it.lastSender != profileId }.mapNotNull { parseInstant(it.lastMessageAt) }.maxOrNull() ?: return false
+        if (told?.let { it.first == profileId && it.second >= newest } == true) return false
+        told = profileId to newest
+        return true
+    }
+}
+
+/** Which messages' reactions an open chat already has. */
+internal class ReactionsAsked(private val now: () -> java.time.Instant = { java.time.Instant.now() }) {
+    private var why: Any? = null
+    private val have = HashSet<Long>()
+
+    fun done(why: Any, ids: Collection<Long>) { this.why = why; have += ids }
+
+    /** Nothing changed but messages from this very minute coming in: no need to ask. */
+    fun covers(why: Any, messages: List<Message>): Boolean = this.why == why && messages.all { m ->
+        m.id <= 0 || m.id in have || (parseInstant(m.createdAt)?.let { java.time.Duration.between(it, now()).abs().seconds < 60 } == true)
+    }
+}

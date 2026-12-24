@@ -235,6 +235,24 @@ object Repo {
         })
     }
 
+    /**
+     * "I'm here" for [profile] (null: only look), and who else is around: one request since database update 125.
+     * The server compares the times, so a phone whose clock is wrong sees the same people.
+     */
+    suspend fun imHere(profile: Profile?): Map<String, String> = try {
+        rpcList<HereRow>("im_here", buildJsonObject {
+            if (profile != null && !ViewAs.on) {
+                put("p_profile", profile.id)
+                put("p_state", if (profile.status in listOf("dnd", "playing", "invisible", "away")) profile.status else "online")
+                put("p_activity", profile.activity.take(60))
+            }
+        }).filter { it.ago < 75 && it.state != "invisible" }.associate { it.userId to it.state }
+    } catch (e: io.github.jan.supabase.postgrest.exception.PostgrestRestException) {
+        if (e.code != "PGRST202") throw e
+        if (profile != null) savePresence(profile)   // a database without update 125
+        activeNow()
+    }
+
     /** Who is around right now, among the people the database lets you see (like the website: fresh within 70 s). */
     suspend fun activeNow(): Map<String, String> {
         val now = java.time.Instant.now()

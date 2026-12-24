@@ -228,8 +228,8 @@ fun MainScreen() {
     // Tasks, events and notes are opened once you're signed in, so their reminders are set even if you never open those apps.
     val meId = AppState.me?.id
     LaunchedEffect(meId) {
-        if (meId != null) { com.porch.app.data.MiniApps.tasks.open(meId); com.porch.app.data.MiniApps.events.open(meId); com.porch.app.data.MiniApps.notes.open(meId)
-            com.porch.app.data.MiniApps.streaks.open(meId); com.porch.app.data.MiniApps.streakLogs.open(meId) }
+        if (meId != null) { com.porch.app.data.MiniApps.tasks.open(meId, com.porch.app.data.MiniTable.AWHILE); com.porch.app.data.MiniApps.events.open(meId, com.porch.app.data.MiniTable.AWHILE); com.porch.app.data.MiniApps.notes.open(meId, com.porch.app.data.MiniTable.AWHILE)
+            com.porch.app.data.MiniApps.streaks.open(meId, com.porch.app.data.MiniTable.AWHILE); com.porch.app.data.MiniApps.streakLogs.open(meId, com.porch.app.data.MiniTable.AWHILE) }
     }
     val scope = rememberCoroutineScope()
     var update by remember { mutableStateOf<UpdateInfo?>(null) }

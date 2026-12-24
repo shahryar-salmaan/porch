@@ -910,6 +910,9 @@ data class Highlight(
 )
 
 @Serializable
+data class HereRow(@SerialName("user_id") val userId: String, val state: String = "online", val ago: Int = 0)
+
+@Serializable
 data class PresenceRow(
     @SerialName("user_id") val userId: String,
     val state: String = "online",

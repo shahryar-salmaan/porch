@@ -8,7 +8,6 @@ function setup(hidden = false, publish) {
   const doc = { hidden, addEventListener(_, f) { this.changed = f; }, removeEventListener() { this.changed = null; } };
   const schedule = watchPresenceVisibility({
     doc, publish: publish || (away => events.push(away ? 'away' : 'online')),
-    read: () => events.push('read'),
     every: (f, interval) => { timers.set(interval, f); return interval; },
     clear: (interval) => timers.delete(interval),
   });
@@ -16,29 +15,27 @@ function setup(hidden = false, publish) {
 }
 const settle = async () => { await Promise.resolve(); await Promise.resolve(); };
 
-test('hidden tabs publish away once, then stop both network timers', async () => {
+test('hidden tabs publish away once, then stop asking', async () => {
   const f = setup();
-  assert.deepEqual(f.events, ['online', 'read']);
+  assert.deepEqual(f.events, ['online']);
   await settle();
   f.setHidden(true);
   await settle();
-  f.timers.get(25000)();
-  f.timers.get(60000)();
+  f.timers.get(30000)();
   f.schedule.refresh();
-  assert.deepEqual(f.events, ['online', 'read', 'away']);
+  assert.deepEqual(f.events, ['online', 'away']);
   f.setHidden(false);
-  assert.deepEqual(f.events, ['online', 'read', 'away', 'online', 'read']);
+  assert.deepEqual(f.events, ['online', 'away', 'online']);
   f.schedule.stop();
   assert.equal(f.timers.size, 0);
 });
 
 test('a tab opened behind another tab stays silent until shown', () => {
   const f = setup(true);
-  f.timers.get(25000)();
-  f.timers.get(60000)();
+  f.timers.get(30000)();
   assert.deepEqual(f.events, []);
   f.setHidden(false);
-  assert.deepEqual(f.events, ['online', 'read']);
+  assert.deepEqual(f.events, ['online']);
 });
 
 test('rapid visibility changes cannot overwrite a newer status with an older write', async () => {
