@@ -168,6 +168,19 @@ object ChatHeads {
     }
 }
 
+/**
+ * The window jumps to each new place at once. Otherwise Android glides it there by itself, starting that glide
+ * over with every new place: while you drag, the heads then float along far behind your finger.
+ */
+internal fun WindowManager.LayoutParams.movesAtOnce() {
+    if (Build.VERSION.SDK_INT >= 34) { setCanPlayMoveAnimation(false); return }
+    // Older Androids have the same switch without a public name (0x40, "no move animation"). Without it they only glide.
+    runCatching {
+        val flags = WindowManager.LayoutParams::class.java.getField("privateFlags")
+        flags.setInt(this, flags.getInt(this) or 0x40)
+    }
+}
+
 /** How long the heads take between the stack and the row. Messenger's take about this long. */
 private const val HEADS_MS = 230L
 
@@ -241,6 +254,7 @@ class ChatHeadService : Service() {
      */
     private fun WindowManager.LayoutParams.wholeScreen() {
         flags = flags or WindowManager.LayoutParams.FLAG_LAYOUT_IN_SCREEN
+        movesAtOnce()
         if (Build.VERSION.SDK_INT >= 30) {
             setFitInsetsTypes(0)
             layoutInDisplayCutoutMode = WindowManager.LayoutParams.LAYOUT_IN_DISPLAY_CUTOUT_MODE_ALWAYS
@@ -317,38 +331,42 @@ class ChatHeadService : Service() {
         return START_NOT_STICKY
     }
 
+    // What a head is made of: the picture, its count, and the two together.
+    private fun picture() = ImageView(this).apply {
+        layoutParams = FrameLayout.LayoutParams(dp(60), dp(60))
+        elevation = dp(6).toFloat()
+        // The picture itself is already a smooth circle (see circle()). No white backing and no
+        // outline clipping: both left a jagged, pale ring around the photo. The oval outline is
+        // only for the soft shadow.
+        outlineProvider = object : android.view.ViewOutlineProvider() {
+            override fun getOutline(view: android.view.View, outline: android.graphics.Outline) {
+                outline.setOval(0, 0, view.width, view.height)
+            }
+        }
+        scaleType = ImageView.ScaleType.FIT_XY
+    }
+
+    private fun badge() = TextView(this).apply {
+        setTextColor(Color.WHITE)
+        textSize = 11f
+        gravity = Gravity.CENTER
+        minWidth = dp(20); minHeight = dp(20)
+        setPadding(dp(5), 0, dp(5), 0)
+        background = GradientDrawable().apply { cornerRadius = dp(10).toFloat(); setColor(Color.rgb(255, 48, 64)); setStroke(dp(2), Color.WHITE) }
+        elevation = dp(8).toFloat()
+        layoutParams = FrameLayout.LayoutParams(FrameLayout.LayoutParams.WRAP_CONTENT, FrameLayout.LayoutParams.WRAP_CONTENT, Gravity.TOP or Gravity.END)
+    }
+
+    private fun holder(image: View, badge: View) = FrameLayout(this).apply {
+        setPadding(dp(4), dp(4), dp(4), dp(4))
+        addView(image); addView(badge)
+    }
+
     @SuppressLint("ClickableViewAccessibility")
     private fun addHead(chatId: String): Head {
         // Keep at most 6 chats; the one you heard from longest ago goes.
         order.filter { it != LIST }.let { chats -> if (chats.size >= 6) removeHead(chats.first()) }
-        val size = dp(60)
-        val image = ImageView(this).apply {
-            layoutParams = FrameLayout.LayoutParams(size, size)
-            elevation = dp(6).toFloat()
-            // The picture itself is already a smooth circle (see circle()). No white backing and no
-            // outline clipping: both left a jagged, pale ring around the photo. The oval outline is
-            // only for the soft shadow.
-            outlineProvider = object : android.view.ViewOutlineProvider() {
-                override fun getOutline(view: android.view.View, outline: android.graphics.Outline) {
-                    outline.setOval(0, 0, view.width, view.height)
-                }
-            }
-            scaleType = ImageView.ScaleType.FIT_XY
-        }
-        val badge = TextView(this).apply {
-            setTextColor(Color.WHITE)
-            textSize = 11f
-            gravity = Gravity.CENTER
-            minWidth = dp(20); minHeight = dp(20)
-            setPadding(dp(5), 0, dp(5), 0)
-            background = GradientDrawable().apply { cornerRadius = dp(10).toFloat(); setColor(Color.rgb(255, 48, 64)); setStroke(dp(2), Color.WHITE) }
-            elevation = dp(8).toFloat()
-            layoutParams = FrameLayout.LayoutParams(FrameLayout.LayoutParams.WRAP_CONTENT, FrameLayout.LayoutParams.WRAP_CONTENT, Gravity.TOP or Gravity.END)
-        }
-        val frame = FrameLayout(this).apply {
-            setPadding(dp(4), dp(4), dp(4), dp(4))
-            addView(image); addView(badge)
-        }
+        val image = picture(); val badge = badge(); val frame = holder(image, badge)
         val params = WindowManager.LayoutParams(
             WindowManager.LayoutParams.WRAP_CONTENT, WindowManager.LayoutParams.WRAP_CONTENT, overlayType,
             WindowManager.LayoutParams.FLAG_NOT_FOCUSABLE or WindowManager.LayoutParams.FLAG_LAYOUT_NO_LIMITS,
@@ -369,6 +387,7 @@ class ChatHeadService : Service() {
                 MotionEvent.ACTION_DOWN -> {
                     velocity?.recycle(); velocity = android.view.VelocityTracker.obtain().also { it.addMovement(e) }
                     touching = true
+                    drag?.let { finishDrag() }   // caught while still settling
                     head.moving?.cancel()
                     if (openId == null) heads.values.forEach { it.moving?.cancel() }
                     downX = e.rawX; downY = e.rawY; moved = false
@@ -377,16 +396,15 @@ class ChatHeadService : Service() {
                 }
                 MotionEvent.ACTION_MOVE -> {
                     val dx = e.rawX - downX; val dy = e.rawY - downY
-                    if (!moved && hypot(dx, dy) > slop) { moved = true; showClose(); removePreview() }
+                    if (!moved && hypot(dx, dy) > slop) {
+                        moved = true; removePreview(); showClose()
+                        startDrag(if (openId == null) order.asReversed().take(3) else listOf(chatId))
+                    }
                     if (moved) {
                         if (openId == null) {
-                            // the front head is under your finger; the ones behind trail after it
                             stackX = startX + dx.toInt(); stackY = startY + dy.toInt()
-                            follow()
-                        } else {
-                            params.x = startX + dx.toInt(); params.y = startY + dy.toInt()
-                            runCatching { wm.updateViewLayout(frame, params) }
                         }
+                        drag?.to(startX + dx, startY + dy)
                         closeTarget?.let { it.scaleX = if (nearClose(e.rawX, e.rawY)) 1.25f else 1f; it.scaleY = it.scaleX }
                     }
                 }
@@ -396,15 +414,14 @@ class ChatHeadService : Service() {
                     velocity?.computeCurrentVelocity(1000)
                     val vx = velocity?.xVelocity ?: 0f; val vy = velocity?.yVelocity ?: 0f
                     velocity?.recycle(); velocity = null
-                    stopFollow()
                     frame.animate().scaleX(1f).scaleY(1f).setDuration(80).start()
                     val close = moved && nearClose(e.rawX, e.rawY)
                     hideClose()
                     val stacked = openId == null
                     when {
                         close && stacked -> stopSelf()          // the whole stack goes
-                        close -> removeHead(chatId)
-                        moved && !stacked -> lineUp()
+                        close -> { dropDrag(); removeHead(chatId) }
+                        moved && !stacked -> settle { startX to startY }
                         moved -> snapStack(vx, vy)
                         e.actionMasked == MotionEvent.ACTION_UP -> when {
                             stacked -> openChat(order.lastOrNull { it != LIST } ?: LIST)   // the front chat
@@ -416,6 +433,7 @@ class ChatHeadService : Service() {
             }
             true
         }
+        if (drag != null) { image.alpha = 0f; badge.alpha = 0f }   // the drag layer is showing the heads
         if (covers > 0) { frame.alpha = 0f; params.flags = params.flags or WindowManager.LayoutParams.FLAG_NOT_TOUCHABLE }
         wm.addView(frame, params)
         heads[chatId] = head
@@ -449,7 +467,7 @@ class ChatHeadService : Service() {
      * never shown on the wrong person's picture.
      */
     private fun layoutStack(animate: Boolean = true) {
-        if (openId != null) return
+        if (openId != null || drag != null) return   // (a drag ends with this)
         val top = order.lastOrNull { it != LIST }
         if (top != null && (heads[top]?.count ?: 0) == 0) {
             order.lastOrNull { it != LIST && (heads[it]?.count ?: 0) > 0 }?.let { bringToFront(it) }
@@ -490,7 +508,7 @@ class ChatHeadService : Service() {
      * replaces the words in place. Tap it to open the chat; swipe it sideways to dismiss it.
      */
     private fun showPreview(chatId: String, title: String?, text: String) {
-        if (covers > 0) return   // a photo is open: no previews on top of it
+        if (covers > 0 || drag != null) return   // a photo is open: no previews on top of it
         val w = resources.displayMetrics.widthPixels
         val onRight = stackX + dp(34) >= w / 2
         val old = preview
@@ -685,39 +703,128 @@ class ChatHeadService : Service() {
         }
         stackX = if (right) w - dp(64) else -dp(4)
         stackY = (stackY + (vy * 0.12f).toInt()).coerceIn(statusBarHeight(), h - dp(200))
-        layoutStack()
+        settle { depth -> stackX to stackY + minOf(depth, 2) * dp(7) }
     }
 
-    // While you drag the stack: every frame each head behind moves part of the way to its
-    // place, so they trail after the one under your finger instead of moving as one block.
-    private var following = false
-    private val followFrame = object : android.view.Choreographer.FrameCallback {
+    /**
+     * While a finger drags heads, they are drawn on one clear layer over the whole screen and move there, like
+     * Messenger's. (Before, each head's own window was moved for every step of the finger; on some phones the system
+     * falls behind with that, and the heads floated along half a second late.) The real windows stay where they are,
+     * unseen, and take the heads' place again once they have settled.
+     */
+    private inner class Drag(ids: List<String>) : android.view.Choreographer.FrameCallback {
+        inner class Piece(val view: FrameLayout, val badge: TextView, var x: Float, var y: Float) {
+            fun put(toX: Float, toY: Float) { x = toX; y = toY; view.translationX = toX; view.translationY = toY }
+        }
+        val layer = FrameLayout(this@ChatHeadService)
+        /** Front head first. */
+        val pieces = ids.mapNotNull { id ->
+            val h = heads[id] ?: return@mapNotNull null
+            val image = picture().apply { setImageDrawable(h.image.drawable?.let { it.constantState?.newDrawable(resources) ?: it }) }
+            val badge = badge().apply { text = h.badge.text; visibility = h.badge.visibility
+                (layoutParams as FrameLayout.LayoutParams).gravity = (h.badge.layoutParams as FrameLayout.LayoutParams).gravity }
+            Piece(holder(image, badge).apply { scaleX = h.view.scaleX; scaleY = h.view.scaleY }, badge, 0f, 0f).apply { put(h.params.x.toFloat(), h.params.y.toFloat()) }
+        }
+        var settling: android.animation.ValueAnimator? = null
+        private var x = pieces.firstOrNull()?.x ?: 0f
+        private var y = pieces.firstOrNull()?.y ?: 0f
+        private var frames = 0
+        private var over = false
+
+        fun show(): Boolean {
+            // the front head is drawn last, on top
+            pieces.asReversed().forEach { layer.addView(it.view, FrameLayout.LayoutParams(dp(68), dp(68))) }
+            val p = WindowManager.LayoutParams(
+                WindowManager.LayoutParams.MATCH_PARENT, WindowManager.LayoutParams.MATCH_PARENT, overlayType,
+                WindowManager.LayoutParams.FLAG_NOT_FOCUSABLE or WindowManager.LayoutParams.FLAG_NOT_TOUCHABLE or
+                    WindowManager.LayoutParams.FLAG_LAYOUT_NO_LIMITS, PixelFormat.TRANSLUCENT,
+            ).apply { gravity = Gravity.TOP or Gravity.START; wholeScreen() }
+            if (runCatching { wm.addView(layer, p) }.isFailure) return false
+            android.view.Choreographer.getInstance().postFrameCallback(this)
+            return true
+        }
+
+        /** Where the finger wants the front head. */
+        fun to(toX: Float, toY: Float) { if (settling == null) { x = toX; y = toY; pieces.firstOrNull()?.put(x, y) } }
+
         override fun doFrame(t: Long) {
-            if (!following) return
-            order.asReversed().take(3).forEachIndexed { depth, id ->
-                val h = heads[id] ?: return@forEachIndexed
-                h.moving?.cancel()
-                val tx = stackX; val ty = stackY + minOf(depth, 2) * dp(7)
-                if (h.params.x == tx && h.params.y == ty) return@forEachIndexed
-                if (depth == 0) { h.params.x = tx; h.params.y = ty } else {
-                    val k = 0.42f / depth.coerceAtMost(3)
-                    h.params.x += ((tx - h.params.x) * k).toInt()
-                    h.params.y += ((ty - h.params.y) * k).toInt()
-                }
-                runCatching { wm.updateViewLayout(h.view, h.params) }
+            if (over) return
+            // the real heads go once the layer has surely been drawn
+            if (++frames == 3) heads.values.forEach { it.image.alpha = 0f; it.badge.alpha = 0f }
+            // the heads behind trail after the front one instead of moving as one block
+            if (settling == null) pieces.forEachIndexed { depth, it ->
+                if (depth > 0) { val k = 0.42f / depth; it.put(it.x + (x - it.x) * k, it.y + (y + minOf(depth, 2) * dp(7) - it.y) * k) }
             }
             android.view.Choreographer.getInstance().postFrameCallback(this)
         }
+
+        fun remove(soon: Boolean) {
+            over = true
+            settling?.cancel()
+            android.view.Choreographer.getInstance().removeFrameCallback(this)
+            val gone = Runnable { runCatching { wm.removeViewImmediate(layer) } }
+            if (soon) main.postDelayed(gone, 50) else gone.run()
+        }
     }
-    private fun follow() {
-        if (following) return
-        following = true
-        android.view.Choreographer.getInstance().postFrameCallback(followFrame)
+    private var drag: Drag? = null
+
+    private fun startDrag(ids: List<String>) {
+        dropDrag()
+        drag = Drag(ids).takeIf { it.show() }
     }
-    private fun stopFollow() {
-        following = false
-        android.view.Choreographer.getInstance().removeFrameCallback(followFrame)
+
+    /** The finger let go: the heads glide to [place] (by depth, 0 is the front one), then the real ones show there. */
+    private fun settle(place: (Int) -> Pair<Int, Int>) {
+        val d = drag
+        val now = if (openId == null) order.asReversed() else emptyList()
+        now.forEachIndexed { depth, id -> heads[id]?.let { h ->
+            val (x, y) = place(depth)
+            h.moving?.cancel(); h.params.x = x; h.params.y = y
+            runCatching { wm.updateViewLayout(h.view, h.params) }
+        } }
+        if (d == null) { if (openId != null) lineUp() else layoutStack(); return }
+        val from = d.pieces.map { it.x to it.y }
+        val onRight = stackX + dp(34) >= resources.displayMetrics.widthPixels / 2
+        d.pieces.forEachIndexed { depth, it ->
+            if (openId == null) {
+                it.badge.layoutParams = (it.badge.layoutParams as FrameLayout.LayoutParams).apply { gravity = Gravity.TOP or if (onRight) Gravity.START else Gravity.END }
+            }
+            val scale = if (openId == null) 1f - minOf(depth, 2) * 0.07f else 0.86f
+            it.view.animate().scaleX(scale).scaleY(scale).setDuration(120).start()
+        }
+        val anim = android.animation.ValueAnimator.ofFloat(0f, 1f).setDuration(HEADS_MS)
+        d.settling = anim
+        anim.interpolator = Spring
+        anim.addUpdateListener {
+            val f = it.animatedValue as Float
+            d.pieces.forEachIndexed { depth, p ->
+                val (x, y) = place(depth); val (fx, fy) = from[depth]
+                p.put(fx + (x - fx) * f, fy + (y - fy) * f)
+            }
+        }
+        anim.addListener(object : android.animation.AnimatorListenerAdapter() {
+            override fun onAnimationEnd(a: android.animation.Animator) { if (drag === d) finishDrag() }
+        })
+        anim.start()
     }
+
+    /** The real heads take over, where the drawn ones are now. */
+    private fun finishDrag() {
+        val d = drag ?: return
+        drag = null
+        showReal()
+        if (openId != null) lineUp() else layoutStack(animate = false)
+        d.remove(soon = true)
+    }
+
+    /** Something else needs the heads (a chat opened, they are going away): no more drag layer. */
+    private fun dropDrag() {
+        val d = drag ?: return
+        drag = null
+        showReal()
+        d.remove(soon = false)
+    }
+    private fun showReal() = heads.values.forEach { it.image.alpha = 1f; it.badge.alpha = 1f }
 
     private fun nearClose(x: Float, y: Float): Boolean {
         val m = resources.displayMetrics
@@ -810,6 +917,7 @@ class ChatHeadService : Service() {
         covers = (covers + if (on) 1 else -1).coerceAtLeast(0)
         val now = covers > 0
         if (was == now) return@post
+        dropDrag()
         if (now) removePreview()
         heads.values.forEach { h ->
             h.view.animate().cancel()
@@ -898,6 +1006,7 @@ class ChatHeadService : Service() {
 
     // A row along the top, right to left, newest on the right; the open chat's head is raised a little.
     private fun lineUp() {
+        dropDrag()
         val w = resources.displayMetrics.widthPixels
         val top = statusBarHeight() + dp(6)
         order.reversed().forEachIndexed { i, id ->
@@ -967,7 +1076,7 @@ class ChatHeadService : Service() {
     override fun onDestroy() {
         if (current === this) { current = null; ChatHeads.up.value = false }
         com.porch.app.FloatingChatActivity.closeForGood()
-        stopFollow()
+        dropDrag()
         work.cancel()
         main.removeCallbacks(goHome)
         main.removeCallbacks(neverOpened)
