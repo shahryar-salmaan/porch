@@ -35,6 +35,12 @@ export function noteMatches(n, query) {
   const q = query.trim().toLowerCase();
   return !q || n.title.toLowerCase().includes(q) || n.body.toLowerCase().includes(q) || (n.checklist || []).some((i) => i.t.toLowerCase().includes(q));
 }
+/** Where a note stands when arranged by hand (update 117): its own place, or when it was made. Bigger is higher. */
+export const placeOf = (n) => n.position ?? (n.created_at ? Date.parse(n.created_at) / 1000 : 1e12);
+/** The number between a note's new neighbours, so moving one changes only that one. */
+export const placeBetween = (above, below) => (above && below ? (placeOf(above) + placeOf(below)) / 2 : below ? placeOf(below) + 1 : above ? placeOf(above) - 1 : null);
+/** Rename a label on every note, or take it off (next = null). */
+export const relabel = (notes, old, next) => notes.filter((n) => n.labels.includes(old)).map((n) => ({ ...n, labels: [...new Set(n.labels.map((l) => (l === old ? next : l)).filter(Boolean))] }));
 export const noteEmpty = (n) => !n.title.trim() && !n.body.trim() && !(n.checklist || []).some((i) => i.t.trim());
 
 /** Moves a chosen day into another month, keeping the day number where it exists. */

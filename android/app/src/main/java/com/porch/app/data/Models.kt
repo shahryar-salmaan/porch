@@ -288,6 +288,9 @@ data class ChatSummary(
     @SerialName("request_state") val requestState: String = "open",
     @SerialName("last_seen") val lastSeen: Boolean = false,
     @SerialName("last_gif") val lastGif: Boolean = false,
+    /** Update 118: a sticker rather than a photo, and who wrote it (in groups, other people only). */
+    @SerialName("last_sticker") val lastSticker: Boolean = false,
+    @SerialName("last_sender_name") val lastSenderName: String? = null,
 ) {
     val title: String get() = if (kind == "group") name ?: "Group" else otherNickname ?: otherName ?: otherUsername ?: "Chat"
     val picture: String? get() = if (kind == "group") avatarUrl else otherAvatar

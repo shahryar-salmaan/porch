@@ -2,6 +2,8 @@ package com.porch.app
 
 import com.porch.app.data.*
 import com.porch.app.ui.apps.*
+import androidx.compose.ui.graphics.asAndroidBitmap
+import androidx.compose.ui.test.*
 import org.junit.Assert.assertEquals
 import org.junit.Assert.assertTrue
 import org.junit.Before
@@ -50,7 +52,43 @@ class MiniShots {
 
     @Test fun tasks() { shot("mini-tasks") { TasksScreen({}, {}) }; shot("mini-tasks", true) { TasksScreen({}, {}) } }
     @Test fun calendar() { shot("mini-calendar") { CalendarScreen({}, {}, {}) }; shot("mini-calendar", true) { CalendarScreen({}, {}, {}) } }
-    @Test fun notes() { shot("mini-notes") { NotesScreen({}, {}) }; shot("mini-notes", true) { NotesScreen({}, {}) }; shot("mini-note", true) { NoteEditor("1") {} } }
+    @Test fun notes() { shot("mini-notes") { NotesScreen {} }; shot("mini-notes", true) { NotesScreen {} }; shot("mini-note", true) { NoteEditor("1") {} } }
+    @Test fun apps() { listOf(false, true).forEach { dark -> shot("mini-apps", dark) { AppsScreen {} } } }
+
+    @Test fun notesOpenAndArrange() {
+        fun n(id: String, at: String, place: Double? = null, labels: List<String> = emptyList()) = MiniNote(id, "me", id, createdAt = at, position = place, labels = labels)
+        val old = n("old", "2026-12-01T00:00:00+00:00"); val mid = n("mid", "2026-12-02T00:00:00+00:00"); val new = n("new", "2026-12-03T00:00:00+00:00", labels = listOf("Work", "Home"))
+        fun order(vararg x: MiniNote) = x.sortedByDescending { placeOf(it) }.map { it.id }
+        assertEquals(listOf("new", "mid", "old"), order(old, mid, new))
+        assertEquals(listOf("new", "old", "mid"), order(old.copy(position = placeBetween(new, mid)), mid, new))
+        assertEquals(listOf("old", "new", "mid"), order(old.copy(position = placeBetween(null, new)), mid, new))
+        assertEquals(listOf("mid", "old", "new"), order(old, mid, new.copy(position = placeBetween(old, null))))
+        assertEquals(listOf(listOf("Home")), relabel(listOf(old, new), "Work", "Home").map { it.labels })
+        assertEquals(listOf(listOf("Home")), relabel(listOf(old, new), "Work", null).map { it.labels })
+        assertTrue(wiped(new).let { it.deleted && it.title.isEmpty() && it.labels.isEmpty() && it.id == "new" })
+        assertEquals(listOf("https://porch.app/a", "www.bbc.com"), linksIn("See https://porch.app/a, and www.bbc.com. Not a.b"))
+    }
+
+    /** Tap a card, the note opens out of it; back closes it into the card again. */
+    @Test fun noteGrowsOutOfItsCard() {
+        val rule = androidx.compose.ui.test.junit4.createComposeRule()
+        rule.apply(object : org.junit.runners.model.Statement() { override fun evaluate() {
+            rule.setContent { com.porch.app.ui.theme.PorchTheme { NotesScreen {} } }
+            rule.mainClock.autoAdvance = false
+            rule.onNodeWithText("Book ideas").performClick()
+            rule.mainClock.advanceTimeBy(130); save(rule, "mini-note-opening")
+            rule.mainClock.autoAdvance = true; rule.waitForIdle()
+            rule.onNodeWithContentDescription("Share", useUnmergedTree = true).assertDoesNotExist()
+            rule.onNodeWithContentDescription("Pin").assertExists(); save(rule, "mini-note-open")
+            rule.onNodeWithContentDescription("Back").performClick(); rule.waitForIdle()
+            rule.onNodeWithText("Search your notes").assertExists(); rule.onNodeWithText("Book ideas").assertExists(); save(rule, "mini-note-closed")
+        } }, org.junit.runner.Description.EMPTY).evaluate()
+    }
+    private fun save(rule: androidx.compose.ui.test.junit4.ComposeContentTestRule, name: String) {
+        val b = rule.onRoot().captureToImage().asAndroidBitmap()
+        java.io.File("build/shots").apply { mkdirs() }.resolve("$name.png").outputStream().use { b.compress(android.graphics.Bitmap.CompressFormat.PNG, 100, it) }
+    }
+
     @Test fun wallet() { shot("mini-wallet") { WalletScreen {} }; shot("mini-wallet", true) { WalletScreen {} } }
 
     @Test fun sums() {

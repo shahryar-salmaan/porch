@@ -455,7 +455,7 @@ fun PostList(
     PullToRefreshBox(isRefreshing = model.refreshing, onRefresh = { model.refresh(pull = true) }, modifier = Modifier.fillMaxSize()) {
         AppState.me?.id?.let { id -> LaunchedEffect(id) { com.porch.app.data.MutedWords.load(id) } }
         LazyColumn(state = state, contentPadding = PaddingValues(bottom = 96.dp), modifier = Modifier.fillMaxSize()) {
-            item { header() }
+            item(contentType = "header") { header() }
             when {
                 model.error != null && model.posts.isEmpty() -> item { ErrorState(model.error!!) { model.refresh() } }
                 !model.loadedOnce && model.posts.isEmpty() -> items(4) { com.porch.app.ui.components.PostSkeleton() }
@@ -464,9 +464,12 @@ fun PostList(
             val pin = model.pinned
             // Keep the chronological cursor independent from the pinned item.
             val displayed = if (pin == null) model.posts else listOf(pin) + model.posts.filterNot { it.id == pin.id && it.repostedBy == null }
-            items(displayed, key = { if (it.repostedBy != null) "r${it.id}" else it.id }) { p ->
+            val firstAgain = if (model.homeFeed) displayed.firstOrNull { it.again }?.id else null
+            // a card of the same kind that left the screen is used again for the next one
+            items(displayed, key = { if (it.repostedBy != null) "r${it.id}" else it.id },
+                contentType = { (if (it.imageUrl != null) 1 else 0) + (if (it.poll != null) 2 else 0) + (if (it.quoteOf != null) 4 else 0) }) { p ->
                 Column {
-                if (model.homeFeed && p.again && p.id == displayed.firstOrNull { it.again }?.id) { CaughtUp(); SomePeople(onOpenProfile, onFindPeople) }
+                if (model.homeFeed && p.again && p.id == firstAgain) { CaughtUp(); SomePeople(onOpenProfile, onFindPeople) }
                 if (model.homeFeed && p.back) BackAgain()
                 // No sliding into place: when something above changed size, posts slid across it.
                 MutedFold(p, Modifier.animateItem(placementSpec = null)) {
@@ -516,6 +519,7 @@ internal fun BackAgain() = Row(Modifier.padding(start = Space.lg, top = 10.dp), 
 
 private val tabs = listOf("for_you" to "For You", "following" to "Following", "friends" to "Friends")
 
+@OptIn(androidx.compose.foundation.ExperimentalFoundationApi::class)
 @Composable
 fun FeedScreen(onOpenProfile: (String) -> Unit, onOpenPost: (Long) -> Unit, onCompose: () -> Unit, onFindPeople: () -> Unit = {}, topBarActions: @Composable () -> Unit) {
     var tab by rememberSaveable { mutableStateOf(0) }
@@ -531,7 +535,9 @@ fun FeedScreen(onOpenProfile: (String) -> Unit, onOpenPost: (Long) -> Unit, onCo
         )
     }
     val version by AppState.homeFeedVersion.collectAsState()
-    val states = tabs.map { rememberLazyListState() }
+    // builds the next posts between frames and keeps the last ones, so nothing big happens while your finger moves
+    val ahead = remember { androidx.compose.foundation.lazy.layout.LazyLayoutCacheWindow(aheadFraction = 0.6f, behindFraction = 0.4f) }
+    val states = tabs.map { rememberLazyListState(cacheWindow = ahead) }
     val listState = states[tab]
     var pending by remember(model) { mutableStateOf<List<FeedPost>?>(null) }
     var checked by remember(model) { mutableStateOf(AppState.newPosts.value) }
@@ -722,8 +728,8 @@ private fun MutedFold(p: FeedPost, modifier: Modifier, content: @Composable () -
     val muted by com.porch.app.data.MutedWords.words.collectAsState()
     var reveal by remember(p.id) { mutableStateOf(false) }
     val me = AppState.me?.id
-    val word = if (reveal || p.authorId == me) null
-        else com.porch.app.data.MutedWords.match(p.body + " " + p.poll?.options.orEmpty().joinToString(" "), muted)
+    val word = if (reveal || p.authorId == me || muted.isEmpty()) null
+        else remember(p, muted) { com.porch.app.data.MutedWords.match(p.body + " " + p.poll?.options.orEmpty().joinToString(" "), muted) }
     if (word == null) { Box(modifier) { content() }; return }
     Row(
         modifier.fillMaxWidth().padding(horizontal = Space.lg, vertical = Space.md),

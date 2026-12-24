@@ -43,9 +43,9 @@ export function ask(text, { confirm, danger = true } = {}) {
 }
 
 /** Asks for a short text (e.g. a reason). Resolves to the text, or null if cancelled. */
-export function askText(text, { confirm, placeholder = '', danger = false, required = false } = {}) {
+export function askText(text, { confirm, value = '', placeholder = '', danger = false, required = false } = {}) {
   return new Promise((resolve) => {
-    question = { text: String(text), confirm, danger, placeholder, required, input: true, resolve };
+    question = { text: String(text), confirm, danger, placeholder, required, value, input: true, resolve };
     emit();
   });
 }
@@ -74,7 +74,7 @@ export function FeedbackHost() {
   const [, force] = useState(0);
   useEffect(() => {
     if (!q) return;
-    setValue('');
+    setValue(q?.value || '');
     (q.input ? field.current : yes.current)?.focus();
     const onKey = (e) => { if (e.key === 'Escape') answer(false); };
     window.addEventListener('keydown', onKey);

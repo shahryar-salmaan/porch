@@ -1,0 +1,9 @@
+# Tells the phone to prepare Porch's own code (and the picture loader) when it installs or while it charges,
+# instead of working it out while you scroll. Compose brings its own list. The names are changed with the app's by R8.
+HSPLcom/porch/app/**->**(**)**
+Lcom/porch/app/**;
+HSPLcoil3/**->**(**)**
+Lcoil3/**;
+HSPLokio/**->**(**)**
+HSPLkotlinx/coroutines/**->**(**)**
+HSPLkotlinx/serialization/**->**(**)**

@@ -1,4 +1,4 @@
-import { useCallback, useEffect, useState } from 'react';
+import { useCallback, useEffect, useRef, useState } from 'react';
 import { supabase } from '../../supabase.js';
 import { useApp } from '../../lib/live.js';
 import { useT } from '../../lib/i18n.jsx';
@@ -7,6 +7,7 @@ import { viewAs } from '../../lib/viewAs.js';
 import { newId, save, useRows } from '../../lib/apps/store.js';
 import { EVENT_COLORS, REPEATS, TASK_GROUPS, birthdaysOn, eventColor, happensOn, holiday, parseQuick, sameDayIn, taskGroup, taskOrder, ticked } from '../../lib/apps/planner.js';
 import { addDays, clock, dayLabel, isoDay, isoTime, monthGrid, showDay } from '../../lib/apps/dates.js';
+import { startsHere } from '../../lib/apps/start.js';
 import { Icon } from '../Icons.jsx';
 import { AppHead, Chips, Empty, MonthBar, Sheet, Waiting } from './Shared.jsx';
 
@@ -84,6 +85,8 @@ function QuickAdd({ list }) {
   const [text, setText] = useState('');
   const [due, setDue] = useState('');
   const [plain, setPlain] = useState(false);
+  const field = useRef(null);
+  useEffect(() => { if (startsHere('tasks')) field.current?.focus(); }, []);
   const today = isoDay(), tomorrow = addDays(today, 1);
   const read = plain ? { title: text.trim(), due: null, time: null, priority: 0, repeat: 'none' } : parseQuick(text, today, isoTime());
   const day = due || read.due;
@@ -97,7 +100,7 @@ function QuickAdd({ list }) {
   return (
     <form className="ma-quick" onSubmit={add}>
       <div className="row">
-        <input className="input grow" maxLength={300} placeholder={t('ma_addTask')} aria-label={t('ma_addTask')} value={text} onChange={(e) => setText(e.target.value)} />
+        <input className="input grow" maxLength={300} placeholder={t('ma_addTask')} aria-label={t('ma_addTask')} ref={field} value={text} onChange={(e) => setText(e.target.value)} />
         <button className="btn primary" disabled={!text.trim()}><Icon name="plus" size={18} /> {t('ma_add')}</button>
       </div>
       {bits.length > 0 && <div className="ma-read"><Icon name="sparkles" size={16} /> <strong>{bits.join(' · ')}</strong> <button type="button" className="link small" onClick={() => setPlain(true)}>{t('ma_keepWords')}</button></div>}
@@ -182,6 +185,8 @@ export function Calendar() {
   const [task, setTask] = useState(null);
   const month = day.slice(0, 7);
   const cakes = birthdaysOn(birthdays, day);
+  const blank = () => setEvent({ id: newId(), title: '', notes: '', starts_on: day, ends_on: null, start_time: null, end_time: null, color: '', repeat: 'none' });
+  useEffect(() => { if (events.ready && startsHere('calendar')) blank(); });
   const dayEvents = events.rows.filter((e) => happensOn(e, day)).sort((a, b) => ((a.start_time || '') < (b.start_time || '') ? -1 : 1));
   const dayTasks = tasks.rows.filter((x) => x.due_on === day).sort((a, b) => a.done - b.done || taskOrder(a, b));
   const special = holiday(day);
@@ -199,7 +204,7 @@ export function Calendar() {
       <AppHead title={t('ma_calendar')}>
         <button type="button" className="btn small" onClick={() => setDay(today)}>{t('ma_today')}</button>
         <a className="icon-btn" href="#/apps/tasks" aria-label={t('ma_tasks')} title={t('ma_tasks')}><Icon name="circleCheck" size={22} /></a>
-        {!viewAs && events.ready && <button type="button" className="btn primary" onClick={() => setEvent({ id: newId(), title: '', notes: '', starts_on: day, ends_on: null, start_time: null, end_time: null, color: '', repeat: 'none' })}><Icon name="plus" size={18} /> {t('ma_event')}</button>}
+        {!viewAs && events.ready && <button type="button" className="btn primary" onClick={blank}><Icon name="plus" size={18} /> {t('ma_event')}</button>}
       </AppHead>
       <MonthBar month={month} onMonth={(m) => setDay(m === today.slice(0, 7) ? today : sameDayIn(m, day))} />
       <div className="cal">

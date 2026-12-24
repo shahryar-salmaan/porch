@@ -54,6 +54,10 @@ import com.porch.app.BuildConfig
 @Composable
 fun pressedScale(source: MutableInteractionSource, pressed: Float = 0.92f): Float {
     val isPressed by source.collectIsPressedAsState()
+    // nothing to animate until the first touch: a long list has hundreds of buttons nobody presses
+    val touched = remember { booleanArrayOf(false) }
+    if (isPressed) touched[0] = true
+    if (!touched[0]) return 1f
     val anim = remember { Animatable(1f) }
     LaunchedEffect(isPressed) {
         anim.animateTo(if (isPressed) pressed else 1f, spring(dampingRatio = Spring.DampingRatioMediumBouncy, stiffness = Spring.StiffnessMediumLow))
@@ -64,6 +68,11 @@ fun pressedScale(source: MutableInteractionSource, pressed: Float = 0.92f): Floa
 /** A number that rolls up or down when it changes (counts of likes, comments...). */
 @Composable
 fun RollingCount(value: Long, modifier: Modifier = Modifier, color: Color = LocalContentColor.current) {
+    val style = MaterialTheme.typography.labelLarge.copy(fontWeight = FontWeight.Medium)
+    // plain words until it changes the first time (most counts on screen never do)
+    val first = remember { longArrayOf(value, 0) }
+    if (first[0] != value) first[1] = 1
+    if (first[1] == 0L) { Text(compactCount(value), modifier, style = style, color = color); return }
     AnimatedContent(
         targetState = value,
         transitionSpec = {
@@ -74,7 +83,7 @@ fun RollingCount(value: Long, modifier: Modifier = Modifier, color: Color = Loca
         modifier = modifier,
         label = "count",
     ) { n ->
-        Text(compactCount(n), style = MaterialTheme.typography.labelLarge.copy(fontWeight = FontWeight.Medium), color = color)
+        Text(compactCount(n), style = style, color = color)
     }
 }
 
@@ -110,11 +119,9 @@ fun ActionPill(
     val source = remember { MutableInteractionSource() }
     val press = pressedScale(source, 0.9f)
     val bounce = remember { Animatable(1f) }
-    LaunchedEffect(pop) {
-        if (pop > 0) {
-            bounce.snapTo(0.6f)
-            bounce.animateTo(1f, spring(dampingRatio = 0.35f, stiffness = Spring.StiffnessMedium))
-        }
+    if (pop > 0) LaunchedEffect(pop) {
+        bounce.snapTo(0.6f)
+        bounce.animateTo(1f, spring(dampingRatio = 0.35f, stiffness = Spring.StiffnessMedium))
     }
     Row(
         modifier

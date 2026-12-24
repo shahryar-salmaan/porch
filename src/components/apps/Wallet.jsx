@@ -1,4 +1,4 @@
-import { useCallback, useState } from 'react';
+import { useCallback, useEffect, useState } from 'react';
 import { useApp } from '../../lib/live.js';
 import { useT } from '../../lib/i18n.jsx';
 import { ask, toastAction } from '../../lib/feedback.jsx';
@@ -6,6 +6,7 @@ import { viewAs } from '../../lib/viewAs.js';
 import { newId, save, useRows } from '../../lib/apps/store.js';
 import { addMonths, dayLabel, isoDay, monthName, showDay } from '../../lib/apps/dates.js';
 import { ACCOUNT_KINDS, CURRENCIES, balance, categoriesOf, categoryEmoji, entryMatches, money, monthSums, paceOf, parseMoney, round2, shortMoney, spentByMonth, symbol, usuals, withOlderAccounts } from '../../lib/apps/wallet.js';
+import { startsHere } from '../../lib/apps/start.js';
 import { Icon } from '../Icons.jsx';
 import { AppHead, Chips, Empty, MonthBar, Sheet, Waiting } from './Shared.jsx';
 
@@ -53,12 +54,15 @@ export default function Wallet() {
   const days = [...new Set(listed.map((e) => e.happened_on))].sort().reverse();
   const sign = symbol(main);
 
+  const blank = () => setEntry({ id: newId(), account_id: only || live[0].id, kind: 'expense', amount: null, to_account_id: null, category: '', note: '', happened_on: isoDay() });
+  useEffect(() => { if (ready && startsHere('wallet') && live.length) blank(); });
+
   if (!ready) return <><AppHead title={t('ma_wallet')} /><Waiting of={[acc, ent, cat]} /></>;
   return (
     <>
       <AppHead title={t('ma_wallet')}>
         {accounts.length > 0 && <button type="button" className="icon-btn" aria-label={t('ma_categories')} title={t('ma_categories')} onClick={() => setCats(true)}><Icon name="shapes" size={22} /></button>}
-        {live.length > 0 && !viewAs && <button type="button" className="btn primary" onClick={() => setEntry({ id: newId(), account_id: only || live[0].id, kind: 'expense', amount: null, to_account_id: null, category: '', note: '', happened_on: isoDay() })}><Icon name="plus" size={18} /> {t('ma_add')}</button>}
+        {live.length > 0 && !viewAs && <button type="button" className="btn primary" onClick={blank}><Icon name="plus" size={18} /> {t('ma_add')}</button>}
       </AppHead>
       {accounts.length === 0 ? (viewAs ? <p className="muted center">{t('ma_theirWalletEmpty')}</p> : (
         <Empty icon="wallet" tint="#1fa35b" title={t('ma_walletStart')}>

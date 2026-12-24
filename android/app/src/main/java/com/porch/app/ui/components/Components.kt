@@ -89,6 +89,19 @@ fun avatarColor(name: String): Color = avatarColors[(name.hashCode() and 0x7ffff
 fun Modifier.pictureTap(size: Dp, label: String? = null, onClick: () -> Unit): Modifier =
     clickable(interactionSource = null, indication = androidx.compose.material3.ripple(bounded = false, radius = size / 2), onClickLabel = label, onClick = onClick)
 
+private val spaces = Regex("\\s+")
+private val picturesShown = HashSet<String>()
+
+/** True inside a conversation: moving profile pictures show their first picture only, so nothing moves beside the words. */
+val LocalStillPictures = androidx.compose.runtime.staticCompositionLocalOf { false }
+
+/** The first picture of a moving one: on a slow phone, small moving pictures all over a list make scrolling stutter. */
+@Composable
+private fun stillPicture(url: String): Any {
+    val context = androidx.compose.ui.platform.LocalContext.current
+    return remember(url) { coil3.request.ImageRequest.Builder(context).data(url).memoryCacheKey("still:$url").decoderFactory(coil3.decode.BitmapFactoryDecoder.Factory()).build() }
+}
+
 /** Profile picture, or coloured initials when there is none. */
 @Composable
 fun Avatar(url: String?, name: String, size: Dp = 44.dp, modifier: Modifier = Modifier, id: String? = null, frame: com.porch.app.data.ShopItem? = null) {
@@ -99,8 +112,10 @@ fun Avatar(url: String?, name: String, size: Dp = 44.dp, modifier: Modifier = Mo
         return
     }
     // Tiny pictures (seen markers) have room for one letter only.
-    val initials = name.trim().split(Regex("\\s+")).filter { it.isNotEmpty() }.take(if (size < 24.dp) 1 else 2)
-        .joinToString("") { it.first().uppercase() }.ifEmpty { "?" }
+    val initials = remember(name, size) { name.trim().split(spaces).filter { it.isNotEmpty() }.take(if (size < 24.dp) 1 else 2)
+        .joinToString("") { it.first().uppercase() }.ifEmpty { "?" } }
+    // The letters wait under the picture only until it is there. One that showed before comes straight from memory.
+    var shown by remember(url) { mutableStateOf(url != null && url in picturesShown) }
     val color = avatarColors[(name.hashCode() and 0x7fffffff) % avatarColors.size]
     Box(
         modifier
@@ -111,7 +126,7 @@ fun Avatar(url: String?, name: String, size: Dp = 44.dp, modifier: Modifier = Mo
     ) {
         // Sized from the circle (not the phone's text size), with no extra line spacing or font
         // padding, so the letters sit exactly in the middle even in the smallest circles.
-        val fontSize = with(androidx.compose.ui.platform.LocalDensity.current) { (size * if (initials.length > 1) 0.38f else 0.46f).toSp() }
+        if (!shown) { val fontSize = with(androidx.compose.ui.platform.LocalDensity.current) { (size * if (initials.length > 1) 0.38f else 0.46f).toSp() }
         Text(
             initials, color = Color.White, fontWeight = FontWeight.SemiBold, maxLines = 1, softWrap = false,
             style = androidx.compose.ui.text.TextStyle(
@@ -123,10 +138,12 @@ fun Avatar(url: String?, name: String, size: Dp = 44.dp, modifier: Modifier = Mo
                 ),
                 textAlign = androidx.compose.ui.text.style.TextAlign.Center,
             ),
-        )
+        ) }
         if (!url.isNullOrBlank()) {
             AsyncImage(
-                model = url,
+                model = if (LocalStillPictures.current || com.porch.app.data.SlowPhone.yes && size < 60.dp) stillPicture(url) else url,
+                onSuccess = { if (!shown) { shown = true; if (picturesShown.size > 2000) picturesShown.clear(); picturesShown += url } },
+                onError = { shown = false },
                 contentDescription = null,
                 contentScale = ContentScale.Crop,
                 modifier = Modifier.fillMaxSize(),
@@ -328,7 +345,7 @@ fun PillButton(text: String, onClick: () -> Unit, primary: Boolean, enabled: Boo
  * [primary] is filled black (or white in dark mode); others are light grey.
  */
 @Composable
-fun ProfileButton(text: String, onClick: () -> Unit, modifier: Modifier = Modifier, primary: Boolean = false, enabled: Boolean = true, icon: ImageVector? = null) {
+fun ProfileButton(text: String, onClick: () -> Unit, modifier: Modifier = Modifier, primary: Boolean = false, enabled: Boolean = true, icon: ImageVector? = null, waiting: Boolean = false) {
     val src = remember { androidx.compose.foundation.interaction.MutableInteractionSource() }
     val press = pressedScale(src, 0.96f)
     Button(
@@ -340,7 +357,8 @@ fun ProfileButton(text: String, onClick: () -> Unit, modifier: Modifier = Modifi
             containerColor = MaterialTheme.colorScheme.surfaceContainerHigh, contentColor = MaterialTheme.colorScheme.onSurface),
     ) {
         if (icon != null) { Icon(icon, null, Modifier.size(18.dp)); Spacer(Modifier.width(6.dp)) }
-        Text(text, style = MaterialTheme.typography.labelLarge.copy(fontWeight = FontWeight.SemiBold), maxLines = 1)
+        if (waiting) androidx.compose.material3.CircularProgressIndicator(Modifier.size(16.dp), color = androidx.compose.material3.LocalContentColor.current, strokeWidth = 2.dp)
+        else Text(text, style = MaterialTheme.typography.labelLarge.copy(fontWeight = FontWeight.SemiBold), maxLines = 1)
     }
 }
 

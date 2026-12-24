@@ -36,6 +36,9 @@ $$;
 revoke execute on function public.set_chat_ignored(uuid, boolean) from public, anon;
 grant execute on function public.set_chat_ignored(uuid, boolean) to authenticated;
 
+-- (dropped first: update 118 gives these more columns, and this file must stay safe to run again)
+drop function if exists public.my_chats();
+drop function if exists public.chat_inbox(boolean);
 create or replace function public.chat_inbox(p_ignored boolean)
 returns table (
   id uuid, kind text, name text, avatar_url text, last_message_at timestamptz,

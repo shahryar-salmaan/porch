@@ -57,6 +57,10 @@ import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.focus.onFocusChanged
 import androidx.compose.ui.graphics.vector.ImageVector
+import androidx.compose.foundation.layout.heightIn
+import androidx.compose.foundation.layout.ColumnScope
+import androidx.compose.foundation.selection.selectableGroup
+import androidx.compose.foundation.shape.CircleShape
 import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.text.input.ImeAction
@@ -266,6 +270,7 @@ class AboutForm(val profileId: String) {
     var showBirthYear by mutableStateOf(false)
     // relationship
     var partnerName by mutableStateOf<String?>(null)
+    var partner by mutableStateOf<com.porch.app.data.Profile?>(null)
     var request by mutableStateOf<RelationshipRequest?>(null)
     var friends by mutableStateOf<List<FriendRow>>(emptyList())
 
@@ -285,7 +290,8 @@ class AboutForm(val profileId: String) {
         val d = LastSeen.get(seen) as? ProfileDetails
         if (d != null || LastSeen.get("$seen/none") == true) {
             exists = d != null
-            partnerName = (LastSeen.get(seenPartner) as? com.porch.app.data.Profile)?.takeIf { it.id == d?.partner }?.displayName
+            partner = (LastSeen.get(seenPartner) as? com.porch.app.data.Profile)?.takeIf { it.id == d?.partner }
+            partnerName = partner?.displayName
             fill(d)
             loaded = true
         }
@@ -299,7 +305,7 @@ class AboutForm(val profileId: String) {
         if (!changed) fill(d)   // already editing: what they typed stays
         loaded = true
         val partner = d?.partner?.let { runCatching { Repo.profileById(it) }.getOrNull() }
-        partnerName = partner?.displayName
+        this.partner = partner; partnerName = partner?.displayName
         LastSeen.put(seenPartner, partner)
         request = runCatching { Repo.myRelationshipRequest(profileId) }.getOrNull()
     }
@@ -473,6 +479,35 @@ internal fun AudienceLine(part: AboutPart, form: AboutForm) {
     }
 }
 
+/** The person in your relationship: picture, name, how it stands, and one button. */
+@Composable
+private fun PartnerCard(avatar: String?, name: String, says: String, button: String, onOpen: (() -> Unit)? = null, onButton: () -> Unit) =
+    Row(Modifier.fillMaxWidth().clip(RoundedCornerShape(14.dp)).background(MaterialTheme.colorScheme.surfaceContainerHighest)
+        .then(if (onOpen != null) Modifier.clickable(onClickLabel = "Choose someone else", onClick = onOpen) else Modifier).padding(start = 12.dp, top = 12.dp, bottom = 12.dp, end = 4.dp), verticalAlignment = Alignment.CenterVertically) {
+        com.porch.app.ui.components.Avatar(avatar, name, 44.dp)
+        Column(Modifier.weight(1f).padding(start = Space.md)) {
+            Text(name, style = MaterialTheme.typography.bodyLarge, fontWeight = FontWeight.SemiBold, maxLines = 1, overflow = androidx.compose.ui.text.style.TextOverflow.Ellipsis)
+            Text(says, style = MaterialTheme.typography.bodySmall, color = MaterialTheme.colorScheme.onSurfaceVariant)
+        }
+        TextButton(onClick = onButton) { Text(button) }
+    }
+
+/** Your friends with their pictures; type to find one. */
+@Composable
+internal fun ColumnScope.PartnerList(friends: List<FriendRow>, chosen: String?, onPick: (FriendRow) -> Unit) {
+    var query by remember { mutableStateOf("") }
+    if (friends.size > 6) com.porch.app.ui.components.SheetSearch(query, { query = it }, "Search friends")
+    val q = query.trim().removePrefix("@")
+    val shown = remember(friends, q) { friends.filter { !it.isBot && (q.isEmpty() || it.displayName.contains(q, true) || it.username.contains(q, true)) }.sortedBy { it.displayName.lowercase() } }
+    if (shown.isEmpty()) com.porch.app.ui.components.SheetNote(if (friends.isEmpty()) "Your friends show here once you have some." else "No friend by that name.")
+    else androidx.compose.foundation.lazy.LazyColumn(Modifier.weight(1f, fill = false)) {
+        items(shown.size, key = { shown[it].id }) { i ->
+            val f = shown[i]
+            com.porch.app.ui.components.PersonRow(f.avatarUrl, f.displayName, f.username, f.verified, trailing = if (f.id == chosen) ({ com.porch.app.ui.components.PickMark(true) }) else null) { onPick(f) }
+        }
+    }
+}
+
 /** The boxes and choices of one part. */
 @OptIn(ExperimentalMaterial3Api::class)
 @Composable
@@ -486,32 +521,42 @@ internal fun AboutFields(part: AboutPart, form: AboutForm) {
         AboutPart.Pronouns -> SuggestField(form.pronouns, { form.pronouns = it.take(24) }, "Pronouns", PRONOUN_SUGGESTIONS, shape, always = true)
 
         AboutPart.Relationship -> {
-            if (form.status != null && form.status !in SOLO) {
-                when {
-                    form.partnerName != null -> Row(verticalAlignment = Alignment.CenterVertically) {
-                        Text("With ${form.partnerName}", Modifier.weight(1f))
-                        TextButton(onClick = { ending = true }) { Text("Remove") }
-                    }
-                    form.request != null -> Row(verticalAlignment = Alignment.CenterVertically) {
-                        Text("Waiting for ${form.request?.to?.displayName ?: "them"} to confirm", Modifier.weight(1f),
-                            color = MaterialTheme.colorScheme.onSurfaceVariant)
-                        TextButton(onClick = { scope.launch { runCatching { Repo.cancelPartnerAsk(form.profileId) }; form.load() } }) { Text("Cancel") }
-                    }
-                    else -> Surface(color = MaterialTheme.colorScheme.surfaceContainerHighest, shape = shape) {
-                        PickRow("With", PorchIcons.People, listOf(Pick("", "No one named")) + form.friends.map { Pick(it.id, it.displayName) },
-                            form.pick?.id.orEmpty(), note = "They are asked to confirm it first.") { id -> form.pick = form.friends.firstOrNull { it.id == id } }
+            var choosing by remember { mutableStateOf(false) }
+            FlowRow(horizontalArrangement = Arrangement.spacedBy(8.dp), verticalArrangement = Arrangement.spacedBy(8.dp), modifier = Modifier.selectableGroup()) {
+                (listOf<Pair<String?, String>>(null to "Not saying") + STATUSES).forEach { (key, name) ->
+                    val on = form.status == key
+                    val back by androidx.compose.animation.animateColorAsState(if (on) MaterialTheme.colorScheme.onSurface else MaterialTheme.colorScheme.surfaceContainerHighest, label = "status")
+                    Row(Modifier.heightIn(min = 44.dp).clip(RoundedCornerShape(50)).background(back)
+                        .selectable(on, role = androidx.compose.ui.semantics.Role.RadioButton) { form.status = key }.padding(horizontal = 16.dp), verticalAlignment = Alignment.CenterVertically) {
+                        Text(name.removePrefix("In an ").removePrefix("In a ").replaceFirstChar { it.uppercase() }, style = MaterialTheme.typography.labelLarge,
+                            color = if (on) MaterialTheme.colorScheme.surface else MaterialTheme.colorScheme.onSurface)
                     }
                 }
             }
-            Column {
-                (listOf<Pair<String?, String>>(null to "Not saying") + STATUSES).forEach { (key, name) ->
-                    val on = form.status == key
-                    Row(Modifier.fillMaxWidth().clip(RoundedCornerShape(12.dp)).selectable(on, role = androidx.compose.ui.semantics.Role.RadioButton) { form.status = key }
-                        .padding(vertical = 10.dp), verticalAlignment = Alignment.CenterVertically) {
-                        Text(name, Modifier.weight(1f), fontWeight = if (on) FontWeight.SemiBold else FontWeight.Normal)
-                        com.porch.app.ui.components.PickMark(on)
+            com.porch.app.ui.components.GrowIn(form.status != null && form.status !in SOLO) {
+                val asked = form.request?.to
+                val who = form.pick
+                Column(verticalArrangement = Arrangement.spacedBy(Space.sm)) {
+                    Text("With", style = MaterialTheme.typography.labelLarge, color = MaterialTheme.colorScheme.onSurfaceVariant)
+                    when {
+                        form.partnerName != null -> PartnerCard(form.partner?.avatarUrl, form.partnerName.orEmpty(), "Shown on both your profiles", "Remove") { ending = true }
+                        form.request != null -> PartnerCard(form.friends.firstOrNull { it.id == form.request?.toProfile }?.avatarUrl, asked?.displayName ?: "Them", "Waiting for them to confirm", "Cancel") {
+                            scope.launch { runCatching { Repo.cancelPartnerAsk(form.profileId) }; form.load() }
+                        }
+                        who != null -> PartnerCard(who.avatarUrl, who.displayName, "Asked to confirm when you save", "Clear", onOpen = { choosing = true }) { form.pick = null }
+                        else -> Row(Modifier.fillMaxWidth().clip(shape).background(MaterialTheme.colorScheme.surfaceContainerHighest).clickable { choosing = true }.padding(12.dp), verticalAlignment = Alignment.CenterVertically) {
+                            Box(Modifier.size(44.dp).clip(CircleShape).background(MaterialTheme.colorScheme.surfaceContainerLow), contentAlignment = Alignment.Center) { Icon(PorchIcons.Plus, null, Modifier.size(20.dp)) }
+                            Column(Modifier.weight(1f).padding(start = Space.md)) {
+                                Text("Add someone", style = MaterialTheme.typography.bodyLarge)
+                                Text("If you want to. They confirm it first.", style = MaterialTheme.typography.bodySmall, color = MaterialTheme.colorScheme.onSurfaceVariant)
+                            }
+                            Icon(PorchIcons.Right, null, Modifier.size(20.dp), tint = MaterialTheme.colorScheme.outline)
+                        }
                     }
                 }
+            }
+            if (choosing) PorchSheet("Who is it?", "They are asked to confirm it before it shows.", scroll = false, onDismiss = { choosing = false }) { close ->
+                PartnerList(form.friends, form.pick?.id) { f -> form.pick = f; close {} }
             }
         }
 

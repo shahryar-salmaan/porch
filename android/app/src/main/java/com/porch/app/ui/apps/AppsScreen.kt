@@ -33,6 +33,12 @@ import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.dp
 import com.porch.app.data.AppState
 import com.porch.app.data.MiniApps
+import com.porch.app.data.MiniEvent
+import androidx.compose.foundation.layout.Spacer
+import androidx.compose.foundation.shape.CircleShape
+import androidx.compose.ui.semantics.clearAndSetSemantics
+import androidx.compose.ui.semantics.contentDescription
+import androidx.compose.ui.semantics.semantics
 import com.porch.app.ui.theme.Space
 import androidx.compose.foundation.layout.IntrinsicSize
 import androidx.compose.foundation.layout.fillMaxHeight
@@ -78,6 +84,25 @@ enum class MiniApp(val label: String, val icon: ImageVector, val tint: Color) {
 /** Counts that come from the server, kept while the app is open so the tab never starts empty. */
 private object AppsMemory { var who: String? = null; var coins: Long? = null; var moves = 0 }
 
+/** "New note" and the others on the Apps tab: the app looks here when it opens and starts a new one. */
+object MiniStart {
+    var app: MiniApp? = null
+    fun take(which: MiniApp): Boolean = (app == which).also { if (it) app = null }
+}
+
+/** One prayer in the strip on the day card. */
+internal data class PrayerSpot(val name: String, val time: String, val next: Boolean, val passed: Boolean)
+
+/** What the big tiles show before an app is opened. */
+internal class AppsLook(
+    val prayers: List<PrayerSpot> = emptyList(), val nextPrayer: String = "",
+    val notes: List<String> = emptyList(), val noteCount: Int = 0,
+    val open: Int = 0, val dueToday: Int = 0, val doneToday: Int = 0,
+    val event: Pair<LocalDate, MiniEvent>? = null,
+    val spent: Double? = null, val week: List<Double> = emptyList(),
+    val short: Map<MiniApp, String> = emptyMap(),
+)
+
 /** One line of the day: a prayer, birthday, event or task. */
 internal data class DayLine(val id: String, val app: MiniApp, val title: String, val detail: String, val done: Boolean? = null, val late: Boolean = false)
 
@@ -116,6 +141,7 @@ fun AppsScreen(onOpen: (MiniApp) -> Unit) {
     val tasks by MiniApps.tasks.rows.collectAsState()
     val events by MiniApps.events.rows.collectAsState()
     val entries by MiniApps.entries.rows.collectAsState()
+    val accounts by MiniApps.accounts.rows.collectAsState()
     val streaks by MiniApps.streaks.rows.collectAsState()
     val streakLogs by MiniApps.streakLogs.rows.collectAsState()
     val birthdays by Birthdays.list.collectAsState()
@@ -123,13 +149,14 @@ fun AppsScreen(onOpen: (MiniApp) -> Unit) {
     var ticked by remember(me.id) { mutableStateOf(emptySet<String>()) }
     val date = now.toLocalDate()
     val today = date.toString()
-    val spent = entries.filter { it.kind == "expense" && it.happenedOn.startsWith(today.take(7)) }.sumOf { it.amount }
+    // taka only: money of different currencies is never added together
+    val taka = remember(entries, accounts) { val other = accounts.filter { it.currency != "BDT" }.map { it.id }.toSet(); entries.filter { it.kind == "expense" && it.accountId !in other } }
+    val spent = remember(taka, today) { cents(taka.filter { it.happenedOn.startsWith(today.take(7)) }.sumOf { it.amount }) }
     val (prayer, prayerAt) = PrayerTimes.next(com.porch.app.PorchApp.instance)
     // the chosen city can be in another time zone than the phone
     val cityNow = now.atZone(ZoneId.systemDefault()).withZoneSameInstant(ZoneId.of(PrayerTimes.city(com.porch.app.PorchApp.instance).zone)).toLocalDateTime()
 
     val day = buildList {
-        add(DayLine("prayer", MiniApp.Prayer, prayer, "${PrayerTimes.clock(prayerAt.toLocalTime())} · ${untilText(cityNow, prayerAt)}"))
         birthdays.filter { b -> parseDate(b.nextBirthday)?.let { it.month == date.month && it.dayOfMonth == date.dayOfMonth } == true }
             .forEach { add(DayLine("b-${it.username}", MiniApp.Calendar, "${it.displayName}'s birthday", "Today")) }
         events.filter { it.on(date) }.sortedBy { it.startTime ?: "" }
@@ -158,6 +185,25 @@ fun AppsScreen(onOpen: (MiniApp) -> Unit) {
         MiniApp.Shop -> "Frames, names and themes"
     }
 
+    val prayers = remember(cityNow.toLocalDate(), prayerAt) {
+        PrayerTimes.today(com.porch.app.PorchApp.instance).let { t -> listOf("Fajr" to t[0], "Dhuhr" to t[2], "Asr" to t[3], "Maghrib" to t[4], "Isha" to t[5]) }
+            .map { (n, at) -> PrayerSpot(n, PrayerTimes.clock(if (n == prayer) prayerAt.toLocalTime() else at).substringBefore(' '), n == prayer, n != prayer && cityNow.toLocalDate().atTime(at).isBefore(cityNow)) }
+    }
+    val written = remember(notes) { notes.filter { !it.archived && !it.isEmpty() } }
+    val look = AppsLook(
+        prayers, "$prayer ${untilText(cityNow, prayerAt)}",
+        // names only, never what's written: someone may be looking over your shoulder
+        notes = remember(written) { written.sortedWith(compareByDescending<com.porch.app.data.MiniNote> { it.pinned }.thenByDescending { placeOf(it) }).map { it.title.trim() }.filter { it.isNotEmpty() }.take(2) }, noteCount = written.size,
+        open = tasks.count { !it.done }, dueToday = tasks.count { !it.done && it.dueOn != null && it.dueOn <= today },
+        doneToday = tasks.count { t -> t.done && com.porch.app.data.parseInstant(t.doneAt)?.atZone(ZoneId.systemDefault())?.toLocalDate() == date },
+        event = remember(events, date) { (0L..45L).firstNotNullOfOrNull { n -> date.plusDays(n).let { d -> events.filter { it.on(d) }.minByOrNull { it.startTime ?: "" }?.let { d to it } } } },
+        spent = spent.takeIf { entries.isNotEmpty() }, week = remember(taka, today) { (6L downTo 0L).map { n -> date.minusDays(n).toString().let { d -> taka.filter { it.happenedOn == d }.sumOf { it.amount } } } },
+        short = mapOf(
+            MiniApp.Prayer to PrayerTimes.city(com.porch.app.PorchApp.instance).name,
+            MiniApp.Streaks to (streaks.filter { !it.archived }.maxOfOrNull { StreakMath.current(it, streakLogs) }?.let { StreakMath.short(it) } ?: "Start one"),
+            MiniApp.Games to if (moves > 0) "Your move" else "Play", MiniApp.Coins to (coinsNow?.takeIf { it > 0 }?.let { shortMoney(it.toDouble()) } ?: "Send"), MiniApp.Shop to "Your style"),
+    )
+
     Column(Modifier.fillMaxSize()) {
         TopAppBar(title = { Text("Apps", fontWeight = FontWeight.Bold) })
         AppsBody(date, day, ::line, waiting = if (moves > 0) setOf(MiniApp.Games) else emptySet(), onOpen = onOpen, onTick = { id ->
@@ -165,7 +211,7 @@ fun AppsScreen(onOpen: (MiniApp) -> Unit) {
                 ticked = ticked + id
                 MiniApps.tasks.put(t.copy(done = !t.done, doneAt = if (t.done) null else java.time.Instant.now().toString()))
             }
-        })
+        }, look = look, onNew = { MiniStart.app = it; onOpen(it) })
     }
 }
 
@@ -189,27 +235,128 @@ internal fun untilText(now: LocalDateTime, at: LocalDateTime): String {
     }
 }
 
-private const val DAY_LINES = 5
+private const val DAY_LINES = 4
+private val Big = listOf(MiniApp.Notes, MiniApp.Tasks, MiniApp.Calendar, MiniApp.Wallet)
+private val TileShape = RoundedCornerShape(22.dp)
 
+/** [look] is null in the owner's read-only view: then the tiles say nothing about what's inside. */
 @Composable
-internal fun AppsBody(date: LocalDate, day: List<DayLine>, line: (MiniApp) -> String, waiting: Set<MiniApp>, onOpen: (MiniApp) -> Unit, onTick: (String) -> Unit) {
+internal fun AppsBody(date: LocalDate, day: List<DayLine>, line: (MiniApp) -> String, waiting: Set<MiniApp>, onOpen: (MiniApp) -> Unit, onTick: (String) -> Unit, look: AppsLook? = null, onNew: ((MiniApp) -> Unit)? = null) {
     Column(
         Modifier.fillMaxSize().verticalScroll(rememberScrollState()).padding(horizontal = Space.lg).padding(bottom = Space.lg),
         verticalArrangement = Arrangement.spacedBy(10.dp),
     ) {
-        Column(Modifier.fillMaxWidth().clip(RoundedCornerShape(22.dp)).background(MaterialTheme.colorScheme.surfaceContainerLow).padding(vertical = Space.sm)) {
+        Column(Modifier.fillMaxWidth().clip(TileShape).background(MaterialTheme.colorScheme.surfaceContainerLow).padding(vertical = Space.sm)) {
             Row(Modifier.fillMaxWidth().clickable(onClickLabel = "Open Calendar") { onOpen(MiniApp.Calendar) }.padding(horizontal = Space.lg, vertical = Space.sm), verticalAlignment = Alignment.CenterVertically) {
                 Text(date.format(DateTimeFormatter.ofPattern("EEEE", Locale.ENGLISH)), style = MaterialTheme.typography.titleLarge, fontWeight = FontWeight.Bold, modifier = Modifier.weight(1f))
                 Text(date.format(DateTimeFormatter.ofPattern("d MMMM", Locale.ENGLISH)), color = MaterialTheme.colorScheme.onSurfaceVariant)
             }
+            if (look != null && look.prayers.isNotEmpty()) PrayerStrip(look) { onOpen(MiniApp.Prayer) }
             day.take(DAY_LINES).forEach { l -> key(l.id) { DayRow(l, onOpen = { onOpen(l.app) }, onTick = { onTick(l.id) }) } }
             val more = day.drop(DAY_LINES)
             if (more.isNotEmpty()) QuietRow("${more.size} more today") { onOpen(more.first().app) }
-            else if (day.none { it.app != MiniApp.Prayer }) QuietRow("Nothing planned. Add a task") { onOpen(MiniApp.Tasks) }
+            else if (day.none { it.app != MiniApp.Prayer }) Text("Nothing else planned today", Modifier.padding(horizontal = Space.lg, vertical = 10.dp),
+                style = MaterialTheme.typography.bodyMedium, color = MaterialTheme.colorScheme.onSurfaceVariant)
         }
-        MiniApp.entries.chunked(2).forEach { pair ->
+        if (onNew != null) Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
+            listOf(MiniApp.Notes to "Note", MiniApp.Tasks to "Task", MiniApp.Calendar to "Event", MiniApp.Wallet to "Money").forEach { (app, name) ->
+                Row(Modifier.weight(1f).clip(CircleShape).background(MaterialTheme.colorScheme.surfaceContainerHigh).clickable(onClickLabel = "Add") { onNew(app) }.heightIn(min = 44.dp).semantics(mergeDescendants = true) { },
+                    horizontalArrangement = Arrangement.Center, verticalAlignment = Alignment.CenterVertically) {
+                    Icon(PorchIcons.Plus, null, Modifier.size(17.dp), tint = app.tint)
+                    Text(name, Modifier.padding(start = 4.dp), style = MaterialTheme.typography.labelLarge, maxLines = 1)
+                }
+            }
+        }
+        Big.chunked(2).forEach { pair ->
             Row(Modifier.height(IntrinsicSize.Min), horizontalArrangement = Arrangement.spacedBy(10.dp)) {
-                pair.forEach { app -> AppTile(app, line(app), app in waiting, Modifier.weight(1f).fillMaxHeight()) { onOpen(app) } }
+                pair.forEach { app -> BigTile(app, line(app), look, date, Modifier.weight(1f).fillMaxHeight()) { onOpen(app) } }
+            }
+        }
+        Row(Modifier.fillMaxWidth().clip(TileShape).background(MaterialTheme.colorScheme.surfaceContainerLow).padding(6.dp)) {
+            (MiniApp.entries - Big.toSet()).forEach { app ->
+                Column(Modifier.weight(1f).clip(RoundedCornerShape(16.dp)).clickable(onClickLabel = "Open ${app.label}") { onOpen(app) }.padding(vertical = 10.dp)
+                    .semantics(mergeDescendants = true) { contentDescription = "${app.label}, ${line(app)}" }, horizontalAlignment = Alignment.CenterHorizontally) {
+                    Box {
+                        AppIcon(app, 46)
+                        if (app in waiting) Box(Modifier.align(Alignment.TopEnd).size(13.dp).clip(CircleShape).background(MaterialTheme.colorScheme.surfaceContainerLow).padding(2.dp).clip(CircleShape).background(Color(0xFFE5484D)))
+                    }
+                    Column(Modifier.clearAndSetSemantics { }, horizontalAlignment = Alignment.CenterHorizontally) {
+                        Text(app.label, Modifier.padding(top = 7.dp), style = MaterialTheme.typography.labelLarge, maxLines = 1, softWrap = false)
+                        look?.short?.get(app)?.let { Text(it, style = MaterialTheme.typography.labelSmall, color = if (app in waiting) MaterialTheme.colorScheme.onSurface else MaterialTheme.colorScheme.onSurfaceVariant, maxLines = 1, overflow = TextOverflow.Ellipsis) }
+                    }
+                }
+            }
+        }
+    }
+}
+
+/** Today's five prayers in a line, the next one lit. */
+@Composable
+private fun PrayerStrip(look: AppsLook, onOpen: () -> Unit) {
+    val teal = MiniApp.Prayer.tint
+    Column(Modifier.fillMaxWidth().clickable(onClickLabel = "Open Prayers", onClick = onOpen).padding(horizontal = Space.md, vertical = 6.dp)) {
+        Row(Modifier.padding(start = 4.dp, bottom = 8.dp), verticalAlignment = Alignment.CenterVertically) {
+            Icon(MiniApp.Prayer.icon, null, Modifier.size(18.dp), tint = teal)
+            Text(look.nextPrayer, Modifier.padding(start = 8.dp), style = MaterialTheme.typography.bodyMedium)
+        }
+        Row(horizontalArrangement = Arrangement.spacedBy(4.dp)) {
+            look.prayers.forEach { p ->
+                val ink = if (p.next) Color.White else if (p.passed) MaterialTheme.colorScheme.onSurfaceVariant.copy(alpha = 0.7f) else MaterialTheme.colorScheme.onSurface
+                Column(Modifier.weight(1f).clip(RoundedCornerShape(14.dp)).background(if (p.next) teal else Color.Transparent).padding(vertical = 7.dp), horizontalAlignment = Alignment.CenterHorizontally) {
+                    Text(p.name, style = MaterialTheme.typography.labelSmall, color = ink, maxLines = 1, softWrap = false)
+                    Text(p.time, style = MaterialTheme.typography.labelLarge, color = ink, maxLines = 1, softWrap = false)
+                }
+            }
+        }
+    }
+}
+
+@Composable
+private fun AppIcon(app: MiniApp, size: Int) =
+    Box(Modifier.size(size.dp).clip(RoundedCornerShape((size * 0.32f).dp)).background(app.tint), contentAlignment = Alignment.Center) { Icon(app.icon, null, Modifier.size((size * 0.56f).dp), tint = Color.White) }
+
+/** Notes, Tasks, Calendar and Wallet: a look at what's inside. */
+@Composable
+private fun BigTile(app: MiniApp, line: String, look: AppsLook?, date: LocalDate, modifier: Modifier, onClick: () -> Unit) {
+    val quiet = MaterialTheme.colorScheme.onSurfaceVariant
+    @Composable fun Big(text: String) = Text(text, style = MaterialTheme.typography.titleLarge, fontWeight = FontWeight.Bold, maxLines = 1, overflow = TextOverflow.Ellipsis)
+    @Composable fun Small(text: String, lines: Int = 1) = Text(text, style = MaterialTheme.typography.bodySmall, color = quiet, maxLines = lines, overflow = TextOverflow.Ellipsis)
+    Column(modifier.clip(TileShape).background(app.tint.copy(alpha = 0.12f)).clickable(onClickLabel = "Open ${app.label}", onClick = onClick).padding(14.dp)) {
+        Row(verticalAlignment = Alignment.CenterVertically) {
+            AppIcon(app, 32)
+            Text(app.label, Modifier.padding(start = 10.dp), style = MaterialTheme.typography.titleMedium, fontWeight = FontWeight.Bold, maxLines = 1, overflow = TextOverflow.Ellipsis)
+        }
+        Spacer(Modifier.height(10.dp))
+        Column(Modifier.heightIn(min = 52.dp), verticalArrangement = Arrangement.spacedBy(3.dp)) {
+            when {
+                app == MiniApp.Notes && look != null && look.notes.isNotEmpty() -> {
+                    look.notes.forEach { Text(it, style = MaterialTheme.typography.bodyMedium, fontWeight = FontWeight.Medium, maxLines = 1, overflow = TextOverflow.Ellipsis) }
+                    (look.noteCount - look.notes.size).let { if (it > 0) Small("and $it more") }
+                }
+                app == MiniApp.Tasks && look != null && look.open > 0 -> {
+                    Big("${look.open} to do")
+                    if (look.dueToday > 0) {
+                        val all = look.dueToday + look.doneToday
+                        Box(Modifier.padding(vertical = 3.dp).fillMaxWidth().height(5.dp).clip(CircleShape).background(app.tint.copy(alpha = 0.25f))) {
+                            Box(Modifier.fillMaxWidth(look.doneToday / all.toFloat()).fillMaxHeight().clip(CircleShape).background(app.tint)) }
+                        Small("${look.dueToday} for today")
+                    } else Small("Nothing due today")
+                }
+                app == MiniApp.Calendar && look?.event != null -> look.event.let { (d, e) ->
+                    Text(e.title, style = MaterialTheme.typography.bodyMedium, fontWeight = FontWeight.Medium, maxLines = 2, overflow = TextOverflow.Ellipsis)
+                    Small((if (d == date) "Today" else dayLabel(d)) + (parseTime(e.startTime)?.let { ", " + PrayerTimes.clock(it) } ?: ""))
+                }
+                app == MiniApp.Wallet && look?.spent != null -> {
+                    Big("৳${money(look.spent)}")
+                    Row(verticalAlignment = Alignment.Bottom) {
+                        Box(Modifier.weight(1f)) { Small("this month") }
+                        val top = look.week.maxOrNull() ?: 0.0
+                        if (top > 0) Row(Modifier.height(22.dp).clearAndSetSemantics { contentDescription = "The last 7 days" }, horizontalArrangement = Arrangement.spacedBy(3.dp), verticalAlignment = Alignment.Bottom) {
+                            look.week.forEachIndexed { i, v -> Box(Modifier.size(5.dp, (3 + 19 * (v / top)).dp).clip(CircleShape).background(app.tint.copy(alpha = if (i == look.week.lastIndex) 1f else 0.5f))) }
+                        }
+                    }
+                }
+                else -> Small(line, 2)
             }
         }
     }
@@ -230,22 +377,6 @@ private fun DayRow(l: DayLine, onOpen: () -> Unit, onTick: () -> Unit) {
         Text(l.title, Modifier.weight(1f).padding(start = 6.dp, end = Space.sm), maxLines = 1, overflow = TextOverflow.Ellipsis,
             color = if (l.done == true) quiet else MaterialTheme.colorScheme.onSurface, textDecoration = if (l.done == true) TextDecoration.LineThrough else null)
         Text(l.detail, style = MaterialTheme.typography.bodySmall, color = if (l.late) MaterialTheme.colorScheme.error else quiet, maxLines = 1)
-    }
-}
-
-@Composable
-private fun AppTile(app: MiniApp, line: String, waiting: Boolean, modifier: Modifier, onClick: () -> Unit) {
-    Column(
-        modifier.clip(RoundedCornerShape(20.dp)).background(app.tint.copy(alpha = 0.12f)).clickable(onClickLabel = "Open ${app.label}", onClick = onClick).padding(14.dp),
-    ) {
-        Row(verticalAlignment = Alignment.CenterVertically) {
-            Box(Modifier.size(38.dp).clip(RoundedCornerShape(12.dp)).background(app.tint), contentAlignment = Alignment.Center) {
-                Icon(app.icon, null, tint = Color.White, modifier = Modifier.size(22.dp))
-            }
-            Text(app.label, Modifier.padding(start = 10.dp), style = MaterialTheme.typography.titleMedium, fontWeight = FontWeight.Bold, maxLines = 1, overflow = TextOverflow.Ellipsis)
-        }
-        Text(line, Modifier.padding(top = 10.dp), style = MaterialTheme.typography.bodySmall, maxLines = 1, overflow = TextOverflow.Ellipsis,
-            color = if (waiting) MaterialTheme.colorScheme.onSurface else MaterialTheme.colorScheme.onSurfaceVariant, fontWeight = if (waiting) FontWeight.Bold else null)
     }
 }
 

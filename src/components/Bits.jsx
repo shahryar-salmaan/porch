@@ -1,4 +1,4 @@
-import { createContext, useContext, useEffect, useState } from 'react';
+import { createContext, useContext, useEffect, useLayoutEffect, useRef, useState } from 'react';
 import { BADGES, STATUS_COLOR } from '../config.js';
 import { Icon } from './Icons.jsx';
 import { useApp } from '../lib/live.js';
@@ -25,9 +25,42 @@ function useVisiblePresence(id) {
   return onlineOnly && live?.state !== 'online' ? null : live;
 }
 
+// Inside a conversation, a moving (GIF) profile picture shows its first picture only.
+export const StillPictures = createContext(false);
+const stills = new Map(); // address -> its first picture, small, ready to draw
+
+function StillPicture({ src }) {
+  const ref = useRef(null);
+  useLayoutEffect(() => {
+    let active = true;
+    const draw = (from) => {
+      const c = ref.current;
+      if (!active || !c) return;
+      c.width = from.width; c.height = from.height;
+      c.getContext('2d').drawImage(from, 0, 0);
+    };
+    const kept = stills.get(src);
+    if (kept) { draw(kept); return undefined; }
+    const img = new Image();
+    img.onload = () => {
+      const side = Math.min(img.naturalWidth, img.naturalHeight);
+      const small = document.createElement('canvas');
+      small.width = small.height = Math.min(side, 200) || 1;
+      small.getContext('2d').drawImage(img, (img.naturalWidth - side) / 2, (img.naturalHeight - side) / 2, side, side, 0, 0, small.width, small.height);
+      if (stills.size > 100) stills.delete(stills.keys().next().value);
+      stills.set(src, small);
+      draw(small);
+    };
+    img.src = src;
+    return () => { active = false; };
+  }, [src]);
+  return <canvas ref={ref} aria-hidden="true" />;
+}
+
 // frame: a shop item to show instead of the one the person wears (the shop's try-on)
 export function Avatar({ profile, size = 40, frame: tryOn }) {
   const t = useT();
+  const still = useContext(StillPictures);
   const live = useVisiblePresence(profile?.id);
   const look = useLook(size >= 24 ? profile?.look_id || profile?.id : null);
   const frame = tryOn || look.frame;
@@ -42,7 +75,8 @@ export function Avatar({ profile, size = 40, frame: tryOn }) {
       className={`avatar ${photo ? '' : 'initials'} ${frame ? 'framed' : ''}`}
       style={{ width: size, height: size, fontSize: size * (frame ? 0.31 : 0.38), background: photo || frame ? undefined : avatarColor(name) }}
     >
-      {photo ? <img src={profile.avatar_url} alt="" /> : frame ? <span className="in-frame" style={{ background: avatarColor(name) }}>{initials}</span> : initials}
+      {photo && still && /\.gif(\?|$)/i.test(profile.avatar_url) ? <StillPicture src={profile.avatar_url} />
+        : photo ? <img src={profile.avatar_url} alt="" /> : frame ? <span className="in-frame" style={{ background: avatarColor(name) }}>{initials}</span> : initials}
       {frame && <ShopFrame item={frame} moving={size >= 40} />}
       {live && (
         <span

@@ -38,6 +38,7 @@ import kotlinx.coroutines.withTimeoutOrNull
  */
 object Notifier {
     const val CH_MESSAGES = "messages"
+    private const val CH_MESSAGES_QUIET = "messages_quiet"
     const val CH_SOCIAL = "social"
     const val CH_ACCOUNT = "account"
     const val CH_UPDATES = "updates"
@@ -85,6 +86,10 @@ object Notifier {
             NotificationChannel(CH_MESSAGES, "Messages", NotificationManager.IMPORTANCE_HIGH).apply {
                 description = "Direct and group messages"
                 if (Build.VERSION.SDK_INT >= 29) setAllowBubbles(true)
+            },
+            // Some phones pop up a banner even for a silent message; from this channel they can't.
+            NotificationChannel(CH_MESSAGES_QUIET, "Messages shown on a chat head", NotificationManager.IMPORTANCE_LOW).apply {
+                description = "The chat head already shows these, so they only wait in the list"
             },
             NotificationChannel(CH_SOCIAL, "Activity", NotificationManager.IMPORTANCE_DEFAULT).apply {
                 description = "Friend requests, comments, reactions and mentions"
@@ -260,7 +265,7 @@ object Notifier {
             ),
         ).setSemanticAction(NotificationCompat.Action.SEMANTIC_ACTION_MARK_AS_READ).setShowsUserInterface(false).build()
 
-        val n = NotificationCompat.Builder(context, CH_MESSAGES)
+        val n = NotificationCompat.Builder(context, if (quiet && Build.VERSION.SDK_INT >= 26) CH_MESSAGES_QUIET else CH_MESSAGES)
             .setSmallIcon(R.drawable.ic_stat_porch)
             .setColor(ContextCompat.getColor(context, R.color.porch_orange))
             .setStyle(style)

@@ -8,29 +8,34 @@ import { showError } from '../lib/feedback.jsx';
 
 const NOTE_MAX = 60;
 
+let memory = null; // { owner, friends, notes }: the row as you left it, so it's there at once
+
 // The row at the top of Chats and the Feed: your note, then friends with
 // notes or who are active now. Like Messenger's active row + Instagram notes.
 export default function ActiveStrip() {
   const { me, rel, version, statusOf, banned } = useApp();
   const t = useT();
-  const [friends, setFriends] = useState([]);
-  const [notes, setNotes] = useState({});
+  const kept = memory?.owner === me.id ? memory : null;
+  const [friends, setFriends] = useState(kept?.friends || null); // null: not known yet
+  const [notes, setNotes] = useState(kept?.notes || {});
   const [open, setOpen] = useState(null); // { kind: 'mine' } | { kind: 'friend', profile }
 
   const friendKey = [...rel.friends].sort().join(',');
 
   const load = useCallback(async () => {
     const ids = friendKey ? friendKey.split(',') : [];
-    const [{ data: people }, { data: noteRows }] = await Promise.all([
+    const [{ data: people, error }, { data: noteRows }] = await Promise.all([
       ids.length
         ? supabase.from('profiles').select('id, username, display_name, avatar_url, verified').in('id', ids)
         : Promise.resolve({ data: [] }),
       supabase.from('notes').select('profile_id, body, audience, created_at, expires_at').in('profile_id', [me.id, ...ids]),
     ]);
+    if (error) return; // no internet: keep the row as it is
     setFriends(people || []);
     const map = {};
     for (const n of noteRows || []) if (new Date(n.expires_at) > new Date()) map[n.profile_id] = n;
     setNotes(map);
+    memory = { owner: me.id, friends: people || [], notes: map };
   }, [friendKey, me.id]);
 
   useEffect(() => {
@@ -41,7 +46,7 @@ export default function ActiveStrip() {
     const s = statusOf(id);
     return Boolean(s && s.state !== 'offline');
   };
-  const shown = friends
+  const shown = (friends || [])
     .filter((p) => notes[p.id] || isActive(p.id))
     .sort((a, b) => Number(Boolean(notes[b.id])) - Number(Boolean(notes[a.id])) || Number(isActive(b.id)) - Number(isActive(a.id)));
 
@@ -62,7 +67,7 @@ export default function ActiveStrip() {
             <span className="strip-name">{p.display_name.split(' ')[0]}</span>
           </button>
         ))}
-        {shown.length === 0 && <p className="strip-empty muted small">{t('noActiveFriends')}</p>}
+        {friends && shown.length === 0 && <p className="strip-empty muted small">{t('noActiveFriends')}</p>}
       </div>
 
       {open?.kind === 'mine' && <MyNoteSheet note={myNote} onClose={() => setOpen(null)} onSaved={load} />}

@@ -184,6 +184,7 @@ fun WalletScreen(onBack: () -> Unit) {
     fun newEntry() = WalletEntry(MiniApps.newId(), me.id, accountFilter?.takeIf { id -> live.any { it.id == id } }
         ?: entries.maxByOrNull { it.createdAt ?: "9" }?.accountId?.takeIf { id -> live.any { it.id == id } } ?: live.first().id,   // where you last added something
         "expense", 0.0, happenedOn = LocalDate.now().toString())
+    LaunchedEffect(Unit) { if (MiniStart.take(MiniApp.Wallet)) { kotlinx.coroutines.delay(260); if (live.isNotEmpty()) adding = newEntry() } }
     fun stopSearch() { searching = false; query = "" }
     androidx.activity.compose.BackHandler(searching) { stopSearch() }
 
