@@ -2,8 +2,8 @@ package com.porch.app
 
 import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.fillMaxWidth
-import androidx.compose.foundation.layout.height
 import androidx.compose.foundation.layout.padding
+import androidx.compose.foundation.layout.height
 import androidx.compose.foundation.layout.width
 import androidx.compose.material3.Text
 import androidx.compose.runtime.getValue
@@ -239,5 +239,46 @@ class ReplyMotionTest {
         rule.runOnIdle { assertEquals(1, tapped); open = false }
         rule.waitForIdle()
         assertEquals(0f, tall(), 0.1f)
+    }
+
+    /** Double tap to react: frame by frame, the message above never overlaps or leaves the bubble, and nothing jumps. */
+    @Test fun reactionGlidesWithEverythingAbove() {
+        var on by mutableStateOf(false)
+        val growth = com.porch.app.ui.chats.ListGrowth()
+        fun msg(id: Long, body: String) = Message(id = id, chatId = "c", senderId = "x", body = body, createdAt = "2026-12-23T04:00:00Z")
+        val list = listOf(msg(3, "Newest"), msg(2, "Loved"), msg(1, "Above"))
+        rule.mainClock.autoAdvance = false
+        rule.setContent {
+            androidx.compose.runtime.CompositionLocalProvider(com.porch.app.ui.chats.LocalListGrowth provides growth) {
+                androidx.compose.foundation.lazy.LazyColumn(Modifier.width(360.dp).height(400.dp), reverseLayout = true) {
+                    items(list.size, key = { list[it].id }) { i ->
+                        androidx.compose.foundation.layout.Box(Modifier.animateItem(fadeInSpec = null, fadeOutSpec = null,
+                            placementSpec = if (growth.busy) null else androidx.compose.animation.core.tween(180))) {
+                            MessageBubble(list[i], false, true, true, null, null, false, null, null,
+                                if (on && list[i].id == 2L) listOf(com.porch.app.data.MessageReaction(2, "me", "love")) else emptyList(),
+                                onLongPress = {}, onReply = {}, onOpenReactions = {}, onOpenSender = {}, onOpenProfile = {})
+                        }
+                    }
+                }
+            }
+        }
+        rule.mainClock.advanceTimeBy(500)
+        fun top(t: String) = rule.onNodeWithText(t).getUnclippedBoundsInRoot().top.value
+        val gap = top("Loved") - top("Above"); val start = top("Loved"); val foot = top("Newest")
+        for (shown in listOf(true, false)) {
+            var before = top("Loved"); var steps = 0
+            rule.runOnUiThread { on = shown }
+            repeat(40) {
+                rule.mainClock.advanceTimeByFrame()
+                val now = top("Loved")
+                assertEquals("frame $it", gap, now - top("Above"), 0.6f)
+                assertEquals(foot, top("Newest"), 0.6f)
+                assertTrue("jumped ${before - now} in frame $it", kotlin.math.abs(before - now) < 7f)
+                if (before != now) steps++
+                before = now
+            }
+            assertTrue("moved in $steps steps", steps > 5)
+            assertEquals(if (shown) start - 20f else start, before, 0.6f)
+        }
     }
 }

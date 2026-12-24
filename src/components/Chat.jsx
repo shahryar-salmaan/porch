@@ -1086,7 +1086,10 @@ function QuoteThumb({ ref_ }) {
   return <span className="quote-thumb">{url && <img src={url} alt="" loading="lazy" />}</span>;
 }
 
-function Message({ m: msg, onJump = null, flash = false, canPin, pinned, fromMe, sender, showSender, showAvatar, first, last, replied, repliedSender, members, onAction, reacts, meId, onReact, onRetry, onDiscard }) {
+function Message({ m: msg, onJump = null, flash = false, canPin, pinned, fromMe, sender, showSender, showAvatar, first, last, replied, repliedSender, members, onAction, reacts, meId, onReact: saveReact, onRetry, onDiscard }) {
+  // the one you just picked pops up; the ones that load with the chat are simply there
+  const [picked, setPicked] = useState(null);
+  const onReact = (kind) => { setPicked(kind); saveReact(kind); };
   const t = useT();
   const reactSet = useReactionSet(meId);
   // Press and hold (or right-click, or the 😊 on a computer): reactions and actions float over
@@ -1264,7 +1267,7 @@ function Message({ m: msg, onJump = null, flash = false, canPin, pinned, fromMe,
         {!deleted && Object.keys(groups).length > 0 && (
           <div className="msg-reacts">
             {Object.entries(groups).map(([e, names]) => (
-              <button key={e} className={myReact === e ? 'mine' : ''} title={names.filter(Boolean).join(', ')} onClick={() => onReact(e)}>
+              <button key={e} className={[myReact === e && 'mine', myReact === e && picked === e && 'pop'].filter(Boolean).join(' ')} title={names.filter(Boolean).join(', ')} onClick={() => onReact(e)}>
                 <Emoji e={reactionEmoji(e)} />{names.length > 1 ? ` ${names.length}` : ''}
               </button>
             ))}

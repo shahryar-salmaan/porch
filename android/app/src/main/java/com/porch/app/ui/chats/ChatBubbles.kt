@@ -188,6 +188,8 @@ fun MessageBubble(
     onSendSticker: ((String) -> Unit)? = null,
     /** Draws the poll of a message that has one; gets what press-and-hold does. */
     pollCard: (@Composable (Modifier, () -> Unit) -> Unit)? = null,
+    /** Reactions that come and go now move; the ones there when the chat opens are simply there. */
+    moveReactions: Boolean = true,
 ) {
     // A reply to someone's note: the note is shown as a small quote above, the reply as the message.
     val note = if (msg.deletedAt == null && msg.imageUrl == null && msg.audioUrl == null) NoteReply.parse(msg.body) else null
@@ -203,6 +205,7 @@ fun MessageBubble(
     var viewing by remember { mutableStateOf<String?>(null) }
     var sticker by remember { mutableStateOf<String?>(null) }
     val deleted = m.deletedAt != null
+    val reactionMotion = rememberReactionMotion(if (deleted) emptyList() else reactions, moveReactions)
 
     val big = 20.dp
     val small = 5.dp
@@ -262,7 +265,7 @@ fun MessageBubble(
             ) {
                 if (!mine) {
                     Box(Modifier.width(36.dp)) {
-                        if (showAvatar && last) Box(Modifier.padding(bottom = if (!deleted && reactions.isNotEmpty()) 18.dp else 0.dp).clickable(onClick = onOpenSender)) { Avatar(senderAvatar, avatarName ?: senderName ?: "?", 28.dp, id = m.senderId) }
+                        if (showAvatar && last) Box(Modifier.offset { IntOffset(0, -reactionMotion.lift(REACTION_ROOM).roundToPx()) }.clickable(onClick = onOpenSender)) { Avatar(senderAvatar, avatarName ?: senderName ?: "?", 28.dp, id = m.senderId) }
                     }
                     Spacer(Modifier.width(6.dp))
                 }
@@ -273,6 +276,8 @@ fun MessageBubble(
                     val hasPhoto = !deleted && msg.imageUrl != null
                     val emojiOnly = !deleted && !hasPhoto && msg.audioUrl == null && onlyEmoji(m.body)
                     val click = Modifier.combinedClickable(
+                        // no grey flash over the bubble on every tap; the phone's little buzz says it was felt
+                        interactionSource = null, indication = null,
                         onClick = { showTime = !showTime },
                         // double tap: ❤️ (again to take it back), like Instagram
                         onDoubleClick = { if (!deleted) { haptics.performHapticFeedback(HapticFeedbackType.LongPress); onDoubleTap() } },
@@ -314,6 +319,7 @@ fun MessageBubble(
                         // a sticker: no bubble, a fixed size
                         coil3.compose.AsyncImage(msg.imageUrl, "Sticker", contentScale = androidx.compose.ui.layout.ContentScale.Fit,
                             modifier = Modifier.size(150.dp).clip(RoundedCornerShape(12.dp)).combinedClickable(
+                                interactionSource = null, indication = null,
                                 // tap: see it bigger, send it too, or make it a favourite
                                 onClick = { if (msg.id > 0) sticker = Stickers.nameOf(msg.imageUrl!!) else showTime = !showTime },
                                 onDoubleClick = { haptics.performHapticFeedback(HapticFeedbackType.LongPress); onDoubleTap() },
@@ -390,8 +396,8 @@ fun MessageBubble(
                         }
                     }
                     // Only reserve room when a reaction is actually visible.
-                    if (!deleted && reactions.isNotEmpty()) {
-                        ReactionChip(reactions, onOpenReactions)
+                    if (reactionMotion.drawn || (!deleted && reactions.isNotEmpty())) {
+                        Box(Modifier.reactionRoom(reactionMotion)) { ReactionChip(reactionMotion.last, onOpenReactions) }
                     }
                 }
             }
@@ -420,6 +426,11 @@ fun MessageBubble(
             if (showTime) chatTimeLabel(m.createdAt) else null,
             if (m.editedAt != null && !deleted) "Edited" else null,
         )
+        val growth = LocalListGrowth.current
+        val opened = remember { booleanArrayOf(false) }
+        androidx.compose.runtime.LaunchedEffect(extra.isNotEmpty()) {
+            if (opened[0]) growth.during { kotlinx.coroutines.delay(240) } else opened[0] = true
+        }
         com.porch.app.ui.components.GrowIn(extra.takeIf { it.isNotEmpty() }) { lines ->
             StatusText(lines.joinToString(" · "), mine)
         }
