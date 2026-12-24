@@ -32,4 +32,11 @@ class RemindersTest {
         assertEquals(Instant.parse("2026-12-24T02:00:00Z").toEpochMilli(), list.first { it.title == "Trip" }.at)   // 8 am
         assertEquals(listOf("2026-12-22", "2026-12-29", "2027-01-05"), list.filter { it.title == "Class" }.map { it.key.substringAfterLast(':') })
     }
+
+    @Test fun eventsRemindBefore() {
+        fun e(id: String, min: Int?) = MiniEvent(id, "p", id, startsOn = "2026-12-24", startTime = "15:00", remindMin = min)
+        val list = Reminders.upcoming(emptyList(), listOf(e("day", 1440), e("half", 30), e("never", -1)), emptyList(), now, zone)
+        assertEquals(listOf("day" to "Tomorrow", "half" to "Starts in 30 minutes"), list.map { it.title to it.text })
+        assertEquals(Instant.parse("2026-12-24T08:30:00Z").toEpochMilli(), list[1].at)
+    }
 }

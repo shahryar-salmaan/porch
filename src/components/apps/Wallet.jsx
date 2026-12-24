@@ -1,11 +1,11 @@
 import { useCallback, useState } from 'react';
 import { useApp } from '../../lib/live.js';
 import { useT } from '../../lib/i18n.jsx';
-import { ask } from '../../lib/feedback.jsx';
+import { ask, toastAction } from '../../lib/feedback.jsx';
 import { viewAs } from '../../lib/viewAs.js';
 import { newId, save, useRows } from '../../lib/apps/store.js';
-import { dayLabel, isoDay } from '../../lib/apps/dates.js';
-import { ACCOUNT_KINDS, CURRENCIES, balance, categoriesOf, categoryEmoji, money, monthSums, parseMoney, round2, symbol, withOlderAccounts } from '../../lib/apps/wallet.js';
+import { addMonths, dayLabel, isoDay, monthName, showDay } from '../../lib/apps/dates.js';
+import { ACCOUNT_KINDS, CURRENCIES, balance, categoriesOf, categoryEmoji, entryMatches, money, monthSums, paceOf, parseMoney, round2, shortMoney, spentByMonth, symbol, usuals, withOlderAccounts } from '../../lib/apps/wallet.js';
 import { Icon } from '../Icons.jsx';
 import { AppHead, Chips, Empty, MonthBar, Sheet, Waiting } from './Shared.jsx';
 
@@ -21,6 +21,8 @@ export default function Wallet() {
   const ready = acc.ready && ent.ready && cat.ready;
   const [month, setMonth] = useState(() => isoDay().slice(0, 7));
   const [only, setOnly] = useState(null);
+  const [category, setCategory] = useState(null);
+  const [query, setQuery] = useState('');
   const [entry, setEntry] = useState(null);
   const [account, setAccount] = useState(null);
   const [cats, setCats] = useState(false);
@@ -38,7 +40,17 @@ export default function Wallet() {
   const { rows, spent, earned, byCategory } = monthSums(inMain, month, only);
   const others = only ? 0 : monthSums(ent.rows, month).rows.length - rows.length;
   const budgets = Object.fromEntries(categoriesOf('expense', cat.rows, true).map((c) => [c.name.toLowerCase(), c.budget]));
-  const days = [...new Set(rows.map((e) => e.happened_on))].sort().reverse();
+  const names = Object.fromEntries(accounts.map((a) => [a.id, a.name]));
+  const finding = Boolean(query.trim());
+  const picked = byCategory.some(([n]) => n === category) ? category : null;
+  const listed = finding ? ent.rows.filter((e) => entryMatches(e, query, names)) : picked ? rows.filter((e) => e.kind === 'expense' && (e.category || 'Other') === picked) : rows;
+  const thisMonth = isoDay().slice(0, 7);
+  const ahead = addMonths(month, 5);
+  const bars = spentByMonth(inMain.filter((e) => !only || e.account_id === only), ahead < thisMonth ? ahead : thisMonth > month ? thisMonth : month);
+  const most = Math.max(1, ...bars.map(([, v]) => v));
+  const pace = month === thisMonth ? paceOf(inMain.filter((e) => !only || e.account_id === only), isoDay()) : null;
+  const diff = pace && round2(pace[0] - pace[1]);
+  const days = [...new Set(listed.map((e) => e.happened_on))].sort().reverse();
   const sign = symbol(main);
 
   if (!ready) return <><AppHead title={t('ma_wallet')} /><Waiting of={[acc, ent, cat]} /></>;
@@ -73,28 +85,41 @@ export default function Wallet() {
             {!viewAs && <button type="button" className="wallet-account add" onClick={() => setAccount(newAccount())}><Icon name="plus" size={20} /> {t('ma_account')}</button>}
           </div>
           {hidden > 0 && <button type="button" className="link small" onClick={() => setShowHidden(!showHidden)}>{t(showHidden ? 'ma_hideHidden' : 'ma_showHidden', { n: hidden })}</button>}
-          <MonthBar month={month} onMonth={setMonth} max={isoDay().slice(0, 7)} />
-          {byCategory.length > 0 && (
+          <input className="input" type="search" placeholder={t('ma_searchMoney')} aria-label={t('ma_searchMoney')} value={query} onChange={(e) => setQuery(e.target.value)} />
+          {!finding && <MonthBar month={month} onMonth={setMonth} max={thisMonth} />}
+          {!finding && bars.filter(([, v]) => v > 0).length > 1 && (
+            <section className="wallet-months">
+              <h3>{t('ma_spentMonths')}</h3>
+              <div>{bars.map(([m, v]) => (
+                <button key={m} type="button" className={m === month ? 'on' : ''} aria-pressed={m === month} title={`${monthName(m, t.lang)}: ${sign}${money(v)}`} onClick={() => setMonth(m)}>
+                  <span>{v > 0 ? shortMoney(v) : ''}</span><i style={{ height: `${v > 0 ? Math.max(3, (v * 72) / most) : 2}px` }} className={v > 0 ? '' : 'none'} /><span className="m">{showDay(`${m}-01`, { month: 'short' }, t.lang)}</span>
+                </button>
+              ))}</div>
+            </section>
+          )}
+          {!finding && pace && <p className="wallet-pace"><Icon name={diff > 0 ? 'up' : 'down'} size={18} /> {diff === 0 ? t('ma_paceSame') : t(diff > 0 ? 'ma_paceMore' : 'ma_paceLess', { a: sign + money(Math.abs(diff)) })}</p>}
+          {!finding && byCategory.length > 0 && (
             <section className="card">
               <h3>{t('ma_whereWent')}</h3>
               {(allCats ? byCategory : byCategory.slice(0, 6)).map(([name, amount]) => {
                 const budget = budgets[name.toLowerCase()];
                 const over = budget != null && amount > budget;
                 return (
-                  <div key={name} className="wallet-cat">
+                  <button key={name} type="button" className={`wallet-cat ${picked === name ? 'on' : ''}`} aria-pressed={picked === name} onClick={() => setCategory(picked === name ? null : name)}>
                     <div className="row between"><span>{categoryEmoji(name, cat.rows)} {name}</span>
                       <span className={`small ${over ? 'late' : 'muted'}`}>{budget == null ? `${sign}${money(amount)} · ${Math.round((amount * 100) / spent)}%`
                         : t(over ? 'ma_overBudget' : 'ma_leftBudget', { a: sign + money(amount), b: sign + money(budget), c: sign + money(round2(Math.abs(budget - amount))) })}</span></div>
                     <div className={`wallet-bar ${budget != null && !over ? 'ok' : ''}`}><i style={{ width: `${Math.min(100, (amount * 100) / (budget ?? spent))}%` }} /></div>
-                  </div>
+                  </button>
                 );
               })}
               {byCategory.length > 6 && <button type="button" className="link small" onClick={() => setAllCats(!allCats)}>{t(allCats ? 'ma_showLess' : 'ma_showAll', { n: byCategory.length })}</button>}
             </section>
           )}
-          {rows.length === 0 && <p className="muted">{t('ma_monthEmpty')}</p>}
+          {listed.length === 0 && <p className="muted">{t(finding ? 'ma_nothingFound' : 'ma_monthEmpty')}</p>}
+          {!finding && picked && <button type="button" className="chip on" onClick={() => setCategory(null)}>{t('ma_onlyCategory', { name: picked })} <Icon name="close" size={13} /></button>}
           {days.map((d) => {
-            const list = rows.filter((e) => e.happened_on === d).sort((a, b) => ((a.created_at || '9') < (b.created_at || '9') ? 1 : -1));
+            const list = listed.filter((e) => e.happened_on === d).sort((a, b) => ((a.created_at || '9') < (b.created_at || '9') ? 1 : -1));
             const net = round2(list.reduce((n, e) => n + (e.kind === 'income' ? 1 : e.kind === 'expense' ? -1 : 0) * Number(e.amount), 0));
             return (
               <section key={d}>
@@ -109,10 +134,10 @@ export default function Wallet() {
               </section>
             );
           })}
-          {others > 0 && <p className="muted small">{t('ma_otherCurrency', { n: others })}</p>}
+          {!finding && others > 0 && <p className="muted small">{t('ma_otherCurrency', { n: others })}</p>}
         </>
       )}
-      {entry && <EntrySheet start={entry} isNew={!ent.rows.some((e) => e.id === entry.id)} accounts={live.length ? live : accounts} byId={byId} cats={cat.rows} onClose={closeEntry} />}
+      {entry && <EntrySheet start={entry} isNew={!ent.rows.some((e) => e.id === entry.id)} accounts={live.length ? live : accounts} byId={byId} cats={cat.rows} entries={ent.rows} onClose={closeEntry} />}
       {account && <AccountSheet start={account} isNew={!acc.rows.some((a) => a.id === account.id)} entries={ent.rows} onClose={closeAccount} />}
       {cats && <CategoriesSheet cats={cat.rows} onClose={closeCats} />}
     </>
@@ -121,7 +146,7 @@ export default function Wallet() {
 
 const typed = (v, minus = false) => v.replace(minus ? /[^\d.-]/g : /[^\d.]/g, '').slice(0, 14);
 
-function EntrySheet({ start, isNew, accounts, byId, cats, onClose }) {
+function EntrySheet({ start, isNew, accounts, byId, cats, entries, onClose }) {
   const t = useT();
   const [e, setE] = useState(start);
   const [amount, setAmount] = useState(start.amount ? String(Number(start.amount)) : '');
@@ -134,18 +159,28 @@ function EntrySheet({ start, isNew, accounts, byId, cats, onClose }) {
   const targets = list.filter((a) => a.id !== e.account_id && a.currency === cur);
   const ok = value && round2(value) > 0 && value < 1e12 && e.happened_on && (e.kind !== 'transfer' || targets.some((a) => a.id === e.to_account_id));
   const choices = categoriesOf(e.kind, cats);
+  const usual = isNew ? usuals(entries, e.kind, isoDay(), accounts.map((a) => a.id)) : [];
+  const ready = () => { const move = e.kind === 'transfer'; return { ...e, amount: round2(value), category: move ? '' : e.category || 'Other', to_account_id: move ? e.to_account_id : null, note: e.note.trim() }; };
   function done(ev) {
     ev.preventDefault();
     if (!ok) return;
-    const move = e.kind === 'transfer';
-    save('wallet_entries', { ...e, amount: round2(value), category: move ? '' : e.category || 'Other', to_account_id: move ? e.to_account_id : null, note: e.note.trim() });
+    save('wallet_entries', ready());
     onClose();
   }
-  async function remove() { if (await ask(t('ma_deleteEntry'), { confirm: t('delete') })) { save('wallet_entries', { ...start, deleted: true }); onClose(); } }
+  function again() { // the same thing once more, today
+    const next = { ...ready(), id: newId(), happened_on: isoDay() };
+    delete next.created_at;
+    delete next.updated_at;
+    save('wallet_entries', next);
+    toastAction(t('ma_addedAgain'), t('undo'), () => save('wallet_entries', { ...next, deleted: true }));
+    onClose();
+  }
+  function remove() { save('wallet_entries', { ...start, deleted: true }); toastAction(t('ma_entryDeleted'), t('undo'), () => save('wallet_entries', { ...start, deleted: false })); onClose(); }
   return (
     <Sheet title={t(isNew ? 'ma_newEntry' : 'ma_entry')} onClose={onClose}>
       <form onSubmit={done} className="ma-form">
         <Chips label={t('ma_entry')} value={e.kind} onPick={(kind) => set({ kind, category: '', to_account_id: kind === 'transfer' ? targets[0]?.id || null : null })} options={['expense', 'income', 'transfer'].map((k) => [k, t(`ma_${k}`)])} />
+        {usual.length > 0 && <div className="chip-row ma-chips">{usual.map((u) => <button key={u.id} type="button" className="chip" onClick={() => { set({ category: u.category, note: u.note, account_id: u.account_id }); setAmount(String(Number(u.amount))); }}>{categoryEmoji(u.category, cats)} {u.note || u.category} · {money(u.amount)}</button>)}</div>}
         <div className="wallet-amount"><span>{symbol(cur)}</span><input inputMode="decimal" autoFocus={isNew} placeholder="0" aria-label={t('ma_amount')} value={amount} onChange={(x) => setAmount(typed(x.target.value))} /></div>
         <span className="ma-field">{t(e.kind === 'transfer' ? 'ma_fromAccount' : 'ma_account')}</span>
         <Chips label={t('ma_account')} value={e.account_id} onPick={(id) => set({ account_id: id, to_account_id: e.kind === 'transfer' ? list.find((a) => a.id !== id && a.currency === byId[id].currency)?.id || null : null })} options={list.map((a) => [a.id, a.name, KIND_ICON[a.kind]])} />
@@ -165,7 +200,7 @@ function EntrySheet({ start, isNew, accounts, byId, cats, onClose }) {
           </>
         )}
         <div className="ma-two"><label>{t('ma_date')}<input type="date" value={e.happened_on} onChange={(x) => set({ happened_on: x.target.value })} /></label><label>{t('ma_note')}<input maxLength={300} value={e.note} onChange={(x) => set({ note: x.target.value })} /></label></div>
-        {!viewAs && <div className="row between">{isNew ? <span /> : <button type="button" className="btn danger" onClick={remove}>{t('delete')}</button>}<button className="btn primary" disabled={!ok}>{t('save')}</button></div>}
+        {!viewAs && <div className="row between">{isNew ? <span /> : <span className="row"><button type="button" className="btn danger" onClick={remove}>{t('delete')}</button><button type="button" className="btn" disabled={!ok} onClick={again}>{t('ma_addAgain')}</button></span>}<button className="btn primary" disabled={!ok}>{t('save')}</button></div>}
       </form>
       {adding && <CategoryForm kind={e.kind} cats={cats} onClose={() => setAdding(false)} onSaved={(category) => set({ category })} />}
     </Sheet>

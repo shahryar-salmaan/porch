@@ -58,6 +58,8 @@ class MiniTable<T : MiniRow>(
     private var owner: String? = null
     /** Whose rows are loaded (null before open and after sign-out). */
     val openFor: String? get() = owner
+    // Changed by the screen and by syncing at the same time, so only touched inside synchronized(guard).
+    private val guard = Any()
     private var all = LinkedHashMap<String, T>()
     private var dirty = mutableSetOf<String>()
     private var cursor: String? = null
@@ -65,26 +67,37 @@ class MiniTable<T : MiniRow>(
     private val snapSer = MiniSnapshot.serializer(serializer)
     private var pending: Job? = null
 
-    private fun publish() {
+    private fun publish() = synchronized(guard) {
         _rows.value = all.values.filter { !it.deleted }
         _waiting.value = dirty.size
     }
 
-    private fun persist() {
+    private val writing = Any()
+    private val writeAsked = java.util.concurrent.atomic.AtomicBoolean(false)
+
+    /** Writes the phone's copy now. The newest rows are read inside the lock, so an older copy can't land last. */
+    private fun persist() { synchronized(writing) {
+        writeAsked.set(false)
         val context = OfflineStore.app ?: return
-        val who = owner ?: return
-        OfflineStore.save(context, who, "mini-$table", snapSer, MiniSnapshot(all.values.toList(), dirty.toSet(), cursor))
-    }
+        val (who, snap) = synchronized(guard) { (owner ?: return) to MiniSnapshot(all.values.toList(), dirty.toSet(), cursor) }
+        OfflineStore.save(context, who, "mini-$table", snapSer, snap)
+    } }
+
+    /** The same, at once but beside the screen: with many rows, writing them made every tap stutter. */
+    private fun persistSoon() { if (writeAsked.compareAndSet(false, true)) scope.launch { persist() } }
 
     /** Opens the phone's copy for this profile (cheap if already open), then syncs in the background. */
     fun open(profileId: String) {
         if (ViewAs.on) return   // in the owner's view rows come from look(), and only after opening the app is logged
         if (owner != profileId) {
-            owner = profileId
+            persist()   // what the profile before this one changed a moment ago
             val snap = OfflineStore.app?.let { OfflineStore.load(it, profileId, "mini-$table", snapSer) } ?: MiniSnapshot()
-            all = LinkedHashMap(snap.rows.associateBy { it.id })
-            dirty = snap.dirty.toMutableSet()
-            cursor = snap.cursor
+            synchronized(guard) {
+                owner = profileId
+                all = LinkedHashMap(snap.rows.associateBy { it.id })
+                dirty = snap.dirty.toMutableSet()
+                cursor = snap.cursor
+            }
             publish()
         }
         syncSoon(0)
@@ -93,14 +106,26 @@ class MiniTable<T : MiniRow>(
     /** Saves a new or changed row on the phone and sends it soon. */
     fun put(row: T) {
         if (ViewAs.on) return AppState.toast("This is a read-only view. Nothing was changed.")
-        all[row.id] = row
-        dirty += row.id
+        putAll(listOf(row))
+    }
+
+    /** Several at once: one redraw and one write, however many. */
+    fun putAll(changed: List<T>) {
+        if (ViewAs.on) return AppState.toast("This is a read-only view. Nothing was changed.")
+        if (changed.isEmpty()) return
+        synchronized(guard) { changed.forEach { all[it.id] = it; dirty += it.id } }
         publish()
-        persist()
+        persistSoon()
         syncSoon()
     }
 
-    fun get(id: String): T? = all[id]?.takeIf { !it.deleted }
+    /** Rows for the picture tests, which have no server. */
+    internal fun showForTests(profileId: String, list: List<T>) {
+        synchronized(guard) { owner = profileId; all = LinkedHashMap(list.associateBy { it.id }); dirty = mutableSetOf() }
+        publish()
+    }
+
+    fun get(id: String): T? = synchronized(guard) { all[id]?.takeIf { !it.deleted } }
 
     /**
      * The owner's read-only view: their rows, in memory only. With no [owner] set, nothing here is saved on this
@@ -120,7 +145,7 @@ class MiniTable<T : MiniRow>(
             if (page.size < 500) break
         }
         if (ViewAs.now.value !== view) return@withLock   // left meanwhile
-        all = LinkedHashMap(more(found).associateBy { it.id })
+        synchronized(guard) { all = LinkedHashMap(more(found).associateBy { it.id }) }
         publish()
     }
 
@@ -156,14 +181,12 @@ class MiniTable<T : MiniRow>(
     }
 
     private suspend fun push(who: String) {
-        val send = dirty.mapNotNull { all[it] }.filter { it.profileId == who }
+        val send = synchronized(guard) { dirty.mapNotNull { all[it] } }.filter { it.profileId == who }
         for (part in send.chunked(200)) {
-            val body = JsonArray(part.map { row ->
-                JsonObject(Backend.json.encodeToJsonElement(serializer, row).jsonObject - "updated_at" - "created_at")
-            })
+            val body = JsonArray(part.map { toSend(serializer, it) })
             Backend.client.from(table).upsert(body) { onConflict = "id" }
             // only rows not changed again while sending stop being marked
-            part.forEach { sent -> if (all[sent.id] === sent) dirty -= sent.id }
+            synchronized(guard) { part.forEach { sent -> if (all[sent.id] === sent) dirty -= sent.id } }
         }
     }
 
@@ -182,22 +205,34 @@ class MiniTable<T : MiniRow>(
                 range(from, from + 499)
             }.decodeList<JsonObject>().map { Backend.json.decodeFromJsonElement(serializer, it) }
             for (row in page) {
-                if (row.id !in dirty) all[row.id] = row
+                synchronized(guard) { if (owner == who && row.id !in dirty) all[row.id] = row }
                 if (newest == null || (row.updatedAt ?: "") > newest!!) newest = row.updatedAt
             }
             if (page.size < 500) break
             from += 500
         }
-        cursor = newest
+        synchronized(guard) { if (owner == who) cursor = newest }
     }
 
     /** Signing out or switching profiles: forget what's in memory (the files stay with their profile). */
-    fun close() { owner = null; all = LinkedHashMap(); dirty = mutableSetOf(); cursor = null; publish() }
+    fun close() {
+        if (writeAsked.get()) persist()   // a change made a moment ago
+        synchronized(guard) { owner = null; all = LinkedHashMap(); dirty = mutableSetOf(); cursor = null }
+        publish()
+    }
 
     companion object {
         val scope = CoroutineScope(SupervisorJob() + Dispatchers.IO)
     }
 }
+
+/**
+ * A row as it is sent. Empty things are sent as empty (null): left out, the database would keep the old value,
+ * so a date or reminder you removed came back with the next sync.
+ */
+internal fun <T> toSend(serializer: KSerializer<T>, row: T): JsonObject =
+    JsonObject(sendJson.encodeToJsonElement(serializer, row).jsonObject - "updated_at" - "created_at")
+private val sendJson = kotlinx.serialization.json.Json(Backend.json) { explicitNulls = true }
 
 /** Every mini app's tables, so they can be synced together (when the internet comes back, for example). */
 object MiniApps {
@@ -275,6 +310,10 @@ data class MiniTask(
     val priority: Int = 0,
     val done: Boolean = false,
     @kotlinx.serialization.SerialName("done_at") val doneAt: String? = null,
+    /** "none", "daily", "weekdays" (Sunday to Thursday), "weekly", "monthly" or "yearly" (update 116). */
+    val repeat: String = "none",
+    /** Smaller steps inside the task (update 116). */
+    val steps: List<CheckItem>? = null,
     override val deleted: Boolean = false,
     @kotlinx.serialization.SerialName("created_at") val createdAt: String? = null,
     @kotlinx.serialization.SerialName("updated_at") override val updatedAt: String? = null,
@@ -292,6 +331,8 @@ data class MiniEvent(
     @kotlinx.serialization.SerialName("end_time") val endTime: String? = null,
     val color: String = "",
     val repeat: String = "none",
+    /** Minutes before to remind; null: when it starts (8 in the morning for all-day ones); -1: never (update 116). */
+    @kotlinx.serialization.SerialName("remind_min") val remindMin: Int? = null,
     override val deleted: Boolean = false,
     @kotlinx.serialization.SerialName("created_at") val createdAt: String? = null,
     @kotlinx.serialization.SerialName("updated_at") override val updatedAt: String? = null,
