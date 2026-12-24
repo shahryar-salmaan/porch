@@ -289,7 +289,7 @@ fun MainScreen() {
             "game" -> id?.let { nav.navigate(GameRoute(it)) }
             "g" -> id?.let { nav.navigate(GroupRoute(it)) }
             "tag" -> id?.let { nav.navigate(TagRoute(it)) }
-            "apps" -> id?.takeIf { it in setOf("notes", "tasks", "calendar", "wallet", "prayer", "games", "streaks", "coins", "shop") }?.let { nav.navigate(MiniAppRoute(it)) { launchSingleTop = true } }
+            "apps" -> id?.takeIf { it in setOf("notes", "tasks", "calendar", "wallet", "prayer", "games", "streaks", "coins", "shop", "trip") }?.let { nav.navigate(MiniAppRoute(it)) { launchSingleTop = true } }
             "notifications" -> nav.navigate(NotificationsRoute) { launchSingleTop = true }
             "friends" -> nav.navigate(FriendsRoute) { launchSingleTop = true }
             "update" -> update = runCatching { UpdateChecker.check() }.getOrNull().also { if (it == null) AppState.toast("You have the newest version.") }
@@ -425,6 +425,7 @@ fun MainScreen() {
                     "wallet" -> com.porch.app.ui.profile.ViewedApp("wallet", back) { com.porch.app.ui.apps.WalletScreen(back) }
                     "coins" -> com.porch.app.ui.apps.CoinsScreen(back, onOpenPost = { id -> nav.navigate(PostRoute(id)) }, onShop = { nav.navigate(MiniAppRoute("shop")) { launchSingleTop = true } })
                     "shop" -> com.porch.app.ui.apps.ShopScreen(back, onCoins = { nav.navigate(MiniAppRoute("coins")) { launchSingleTop = true } })
+                    "trip" -> com.porch.app.ui.apps.TripScreen(back)
                     "prayer" -> com.porch.app.ui.apps.PrayerScreen(back)
                     "streaks" -> com.porch.app.ui.apps.StreaksScreen(back, onOpenChats = { nav.navigate(ChatsRoute) { launchSingleTop = true } })
                     "games" -> com.porch.app.ui.apps.GamesScreen(back, onOpen = { id -> nav.navigate(GameRoute(id)) })

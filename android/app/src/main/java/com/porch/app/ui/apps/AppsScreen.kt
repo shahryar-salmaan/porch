@@ -75,6 +75,7 @@ enum class MiniApp(val label: String, val icon: ImageVector, val tint: Color) {
     Calendar("Calendar", PorchIcons.Calendar, Color(0xFFE5484D)),
     Wallet("Wallet", PorchIcons.Wallet, Color(0xFF1FA35B)),
     Prayer("Prayers", Icons.Outlined.Mosque, Color(0xFF0E8C8C)),
+    Trip("Trip alarm", PorchIcons.Place, Color(0xFF4C5BD4)),
     Streaks("Streaks", PorchIcons.Flame, Color(0xFFF2711C)),
     Games("Games", PorchIcons.Game, Color(0xFF8E4EC6)),
     Coins("Coins", PorchIcons.Coins, CoinGold),
@@ -156,7 +157,9 @@ fun AppsScreen(onOpen: (MiniApp) -> Unit) {
     // the chosen city can be in another time zone than the phone
     val cityNow = now.atZone(ZoneId.systemDefault()).withZoneSameInstant(ZoneId.of(PrayerTimes.city(com.porch.app.PorchApp.instance).zone)).toLocalDateTime()
 
+    val trip by com.porch.app.notify.TripAlarm.now.collectAsState()
     val day = buildList {
+        trip?.takeIf { !it.test }?.let { add(DayLine("trip", MiniApp.Trip, "Trip alarm: ${it.trip.name}", it.metres?.let { m -> kmText(m) + " away" } ?: "On")) }
         birthdays.filter { b -> parseDate(b.nextBirthday)?.let { it.month == date.month && it.dayOfMonth == date.dayOfMonth } == true }
             .forEach { add(DayLine("b-${it.username}", MiniApp.Calendar, "${it.displayName}'s birthday", "Today")) }
         events.filter { it.on(date) }.sortedBy { it.startTime ?: "" }
@@ -183,6 +186,7 @@ fun AppsScreen(onOpen: (MiniApp) -> Unit) {
         MiniApp.Games -> if (moves == 0) "Alone or with friends" else if (moves == 1) "Your move in 1 game" else "Your move in $moves games"
         MiniApp.Coins -> coinsNow?.takeIf { it > 0 }?.let { if (it == 1L) "You have 1" else "You have ${coins(it)}" } ?: "Send some to a friend"
         MiniApp.Shop -> "Frames, names and themes"
+        MiniApp.Trip -> trip?.let { "On, for ${it.trip.name}" } ?: "Wakes you near your stop"
     }
 
     val prayers = remember(cityNow.toLocalDate(), prayerAt) {
@@ -201,7 +205,7 @@ fun AppsScreen(onOpen: (MiniApp) -> Unit) {
         short = mapOf(
             MiniApp.Prayer to PrayerTimes.city(com.porch.app.PorchApp.instance).name,
             MiniApp.Streaks to (streaks.filter { !it.archived }.maxOfOrNull { StreakMath.current(it, streakLogs) }?.let { StreakMath.short(it) } ?: "Start one"),
-            MiniApp.Games to if (moves > 0) "Your move" else "Play", MiniApp.Coins to (coinsNow?.takeIf { it > 0 }?.let { shortMoney(it.toDouble()) } ?: "Send"), MiniApp.Shop to "Your style"),
+            MiniApp.Games to if (moves > 0) "Your move" else "Play", MiniApp.Coins to (coinsNow?.takeIf { it > 0 }?.let { shortMoney(it.toDouble()) } ?: "Send"), MiniApp.Shop to "Your style", MiniApp.Trip to if (trip?.test == false) "On" else "Wake up there"),
     )
 
     Column(Modifier.fillMaxSize()) {
@@ -220,6 +224,7 @@ internal fun viewLine(app: MiniApp): String = when (app) {
     MiniApp.Notes, MiniApp.Tasks, MiniApp.Calendar, MiniApp.Wallet -> "Opening it is logged"
     MiniApp.Streaks -> "Always private"
     MiniApp.Prayer -> "Shows your own city"
+    MiniApp.Trip -> "Your own, on this phone"
     else -> "Open"
 }
 
@@ -272,8 +277,8 @@ internal fun AppsBody(date: LocalDate, day: List<DayLine>, line: (MiniApp) -> St
                 pair.forEach { app -> BigTile(app, line(app), look, date, Modifier.weight(1f).fillMaxHeight()) { onOpen(app) } }
             }
         }
-        Row(Modifier.fillMaxWidth().clip(TileShape).background(MaterialTheme.colorScheme.surfaceContainerLow).padding(6.dp)) {
-            (MiniApp.entries - Big.toSet()).forEach { app ->
+        Column(Modifier.fillMaxWidth().clip(TileShape).background(MaterialTheme.colorScheme.surfaceContainerLow).padding(6.dp)) {
+            (MiniApp.entries - Big.toSet()).chunked(3).forEach { three -> Row { three.forEach { app ->
                 Column(Modifier.weight(1f).clip(RoundedCornerShape(16.dp)).clickable(onClickLabel = "Open ${app.label}") { onOpen(app) }.padding(vertical = 10.dp)
                     .semantics(mergeDescendants = true) { contentDescription = "${app.label}, ${line(app)}" }, horizontalAlignment = Alignment.CenterHorizontally) {
                     Box {
@@ -285,7 +290,7 @@ internal fun AppsBody(date: LocalDate, day: List<DayLine>, line: (MiniApp) -> St
                         look?.short?.get(app)?.let { Text(it, style = MaterialTheme.typography.labelSmall, color = if (app in waiting) MaterialTheme.colorScheme.onSurface else MaterialTheme.colorScheme.onSurfaceVariant, maxLines = 1, overflow = TextOverflow.Ellipsis) }
                     }
                 }
-            }
+            } } }
         }
     }
 }

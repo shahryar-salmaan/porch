@@ -6,7 +6,7 @@ function RecoveryText({ name }) { const t = useT(); return <li>{t(name)}</li>; }
 // Terms of Service and Privacy Policy. Plain words on purpose.
 // When you change either one in a way that matters, bump TERMS_VERSION (src/config.js) and
 // the date: new accounts record which version they agreed to.
-const UPDATED = '23 December 2026';
+const UPDATED = '25 December 2026';
 
 function Page({ title, signedIn, children }) {
   const t = useT();
@@ -148,6 +148,7 @@ export function Privacy({ signedIn }) {
         <li><strong>Feed use:</strong> which posts appeared on your screen and for how long, and how many minutes a day you spend in the feed. We use this only to choose what "For you" shows (for example, to move posts you've already seen down or leave them out) and as totals for running {app}. If you say Interested or Not interested about a post, we keep that answer for the same reason; it counts for 90 days. No one else can see your list or your answers.</li>
         <li><strong>Technical:</strong> a notification token for your phone, the app version, and basic logs needed to keep the service secure.</li>
         <li><strong>Mini apps (Notes, Tasks, Calendar, Wallet, Streaks):</strong> what you write in them, kept in our database so it is there on the website and on a new phone, and also on your phone by the Android app so it works offline. The website keeps no copy in your browser. For Streaks, that is what you are quitting, when you started, relapses and check-ins with any notes, mood and urge levels you add. Other people can't see it, and moderators and admins cannot read it. In a serious investigation the owner of {app} can look at Notes, Tasks, Calendar and Wallet in the read-only view described below, but only at things added after we announced this in the app in December 2026. Streaks is never shown to anyone but you, and its reminders never say what you are quitting. Prayer-time settings stay on your phone or in your browser.</li>
+        <li><strong>Trip alarm (Android app):</strong> if you use it, your phone works out by itself how far your stop is, and only while an alarm is on or its screen is open. Your location, your stops and the places you search in the app's own list stay on your phone and are never sent to {app}. The map pictures come from OpenStreetMap, which can see your internet address and which part of the map you look at, and "Search online" uses the place search built into your phone (usually Google's).</li>
         <li><strong>Games with friends:</strong> the board, moves and result of each game, seen only by the two players. Games against the phone stay on your phone.</li>
         <li><strong>Friendship streaks:</strong> for one-to-one chats, the days on which each of you sent a message (not what you wrote), to count days in a row. Only the two of you see it.</li>
         <li><strong>Stickers and pinned chats:</strong> stickers you make are pictures in your public photos folder (anyone with the link can open one, like a profile photo); your sticker collection, your favourite stickers and the chats you pin are private to you. The stickers you used lately are remembered only on your device.</li>
@@ -160,7 +161,7 @@ export function Privacy({ signedIn }) {
         <li><strong>Poll votes:</strong> which choice you picked in a poll. Other people, including the person who made the poll, see only the totals, never who voted for what. Polls in group chats are different: everyone in the group sees who picked what.</li>
         <li><strong>Sign-up network:</strong> when an account is created we keep the internet address it came from (for IPv6, only the first part that identifies the connection) for 24 hours, to limit how many accounts one network can create and stop spam sign-ups. It is then deleted.</li>
       </ul>
-      <p>We do not collect your contacts, location, screen contents or microphone in the background, and we don't sell your data or use it for advertising.</p>
+      <p>We do not collect your contacts, your location, screen contents or microphone in the background, and we don't sell your data or use it for advertising.</p>
 
       <h2>Who can see what</h2>
       <ul>
