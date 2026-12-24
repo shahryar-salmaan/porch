@@ -1,5 +1,4 @@
 import { useEffect, useRef, useState } from 'react';
-import QRCode from 'qrcode';
 import { toast } from '../lib/feedback.jsx';
 import { APP } from '../config.js';
 import { useT } from '../lib/i18n.jsx';
@@ -219,7 +218,8 @@ function OnComputer({ apk }) {
   const url = shareUrl();
   const [qr, setQr] = useState(null);
   useEffect(() => {
-    QRCode.toDataURL(url, { margin: 1, width: 400, color: { dark: '#141414', light: '#ffffff' } }).then(setQr, () => setQr(null));
+    // the QR maker is downloaded only on this page
+    import('qrcode').then((m) => (m.default || m).toDataURL(url, { margin: 1, width: 400, color: { dark: '#141414', light: '#ffffff' } })).then(setQr, () => setQr(null));
   }, [url]);
   return (
     <div className="download-computer">

@@ -1056,6 +1056,8 @@ data class ShopItem(
     @SerialName("on_sale") val onSale: Boolean = true, val owned: Boolean = false,
     /** Database update 111: a frame's drawing, layer by layer; null: drawn from [style]. */
     val art: List<ArtLayer>? = null,
+    /** Changes with the drawing (update 123), see [ShopArt]. */
+    @SerialName("art_key") val artKey: String? = null,
     /** The collection's name (update 115). */
     val pack: String = "",
 ) {

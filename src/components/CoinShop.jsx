@@ -4,6 +4,7 @@ import { useApp } from '../lib/live.js';
 import { useT } from '../lib/i18n.jsx';
 import { showError, toast } from '../lib/feedback.jsx';
 import { setLook } from '../lib/looks.js';
+import { loadShop } from '../lib/shop.js';
 import { Avatar, LoadFailed, PersonName, avatarColor } from './Bits.jsx';
 import ShopEffect from './ShopEffect.jsx';
 import { Icon } from './Icons.jsx';
@@ -22,7 +23,7 @@ export default function CoinShop() {
   const [show, setShow] = useState('frame'); // a kind, or 'mine'
   const take = useCallback((d) => { setShop(d); setLook(me.id, d.wears, d.items); }, [me.id]);
   const load = useCallback(async () => {
-    const { data, error: e } = await supabase.rpc('my_shop');
+    const { data, error: e } = await loadShop();
     if (e) setError(e); else { take(data); setError(null); }
   }, [take]);
   useEffect(() => { load(); }, [load]);
@@ -151,7 +152,7 @@ export function ShopItemSheet({ item, shop, onClose, onShop }) {
   const buy = (person) => {
     const what = `${item.id}/${person?.id || ''}`;
     if (request.current?.what !== what) request.current = { id: crypto.randomUUID(), what };
-    return run(() => supabase.rpc('buy_shop_item', { p_item: item.id, p_price: item.price, p_to: person?.id || null, p_request: request.current.id }),
+    return run(() => supabase.rpc('buy_from_shop', { p_item: item.id, p_price: item.price, p_to: person?.id || null, p_request: request.current.id }),
       person ? t('shopGiven', { name: person.display_name }) : t('shopBought', { name: item.name }));
   };
   const wear = (on) => run(() => supabase.rpc('wear_shop_item', { p_kind: item.kind, p_item: on ? item.id : null }));

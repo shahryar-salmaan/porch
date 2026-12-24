@@ -5,6 +5,7 @@ import { useApp } from '../lib/live.js';
 import { useT } from '../lib/i18n.jsx';
 import { showError } from '../lib/feedback.jsx';
 import { setLook } from '../lib/looks.js';
+import { loadShop } from '../lib/shop.js';
 import { LoadFailed } from './Bits.jsx';
 import { ItemPicture, Preview, wornItems } from './CoinShop.jsx';
 import { Icon } from './Icons.jsx';
@@ -21,7 +22,7 @@ export default function MyStyle({ onClose, shopLink = true }) {
   const waiting = useRef(0);
 
   async function load() {
-    const { data, error: e } = await supabase.rpc('my_shop');
+    const { data, error: e } = await loadShop();
     if (e) { setError(e); return; }
     if (waiting.current) return;
     setShop(data); setLook(me.id, data.wears, data.items); setError(null);

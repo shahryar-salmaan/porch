@@ -40,6 +40,7 @@ import { CHAT_JUMP_MAX, CHAT_SEARCH_LIMIT, chatSearchPattern, searchSnippet } fr
 import { QUICK_DEFAULT, THEMES, bigEmoji, messageActionTop, themeVars } from '../lib/chatStyle.js';
 import { useShopTheme } from '../lib/looks.js';
 import { ShopItemSheet } from './CoinShop.jsx';
+import { loadShop as fetchShop } from '../lib/shop.js';
 import { sameSiteHash, tokenize } from '../lib/richText.js';
 import { Emoji, emojify } from '../lib/emoji.jsx';
 
@@ -1697,7 +1698,7 @@ function ChatCustomize({ chat, onStyle }) {
   // Themes from the coin shop: yours, and the ones you can buy (their price shows).
   const [shop, setShop] = useState(null);
   const [buying, setBuying] = useState(null);
-  const loadShop = useCallback(() => supabase.rpc('my_shop').then(({ data }) => { if (data?.items) setShop(data); }, () => {}), []);
+  const loadShop = useCallback(() => fetchShop().then(({ data }) => { if (data?.items) setShop(data); }, () => {}), []);
   useEffect(() => { loadShop(); }, [loadShop]);
   const shopThemes = (shop?.items || []).filter((i) => i.kind === 'theme' && (i.owned || i.on_sale));
   const needs019 = !('theme' in chat);

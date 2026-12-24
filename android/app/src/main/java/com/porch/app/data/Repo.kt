@@ -21,6 +21,8 @@ import kotlinx.coroutines.coroutineScope
 import kotlinx.coroutines.async
 import kotlinx.serialization.json.buildJsonObject
 import kotlinx.serialization.json.put
+import kotlinx.serialization.json.add
+import kotlinx.serialization.json.putJsonArray
 import kotlinx.serialization.json.putJsonArray
 import kotlinx.serialization.json.add
 import kotlinx.serialization.json.jsonPrimitive
@@ -463,12 +465,14 @@ object Repo {
     }
 
     // The coin shop (109)
-    suspend fun myShop(): Shop = db.rpc("my_shop").decodeAs<Shop>()
+    suspend fun myShop(): Shop = ShopArt.fill(OfflineStore.app) { have ->
+        db.rpc("my_shop_light", buildJsonObject { putJsonArray("p_have") { have.forEach { add(it) } } }).decodeAs<Shop>()
+    }
     suspend fun shopItems(ids: List<String>): List<ShopItem> = db.from("shop_items").select(Columns.raw("*")) { filter { isIn("id", ids) } }.decodeList()
     suspend fun looks(ids: List<String>): List<ProfileLook> = db.from("profile_looks").select { filter { isIn("profile_id", ids) } }.decodeList()
     suspend fun claimWelcomeCoins() { db.rpc("claim_welcome_coins") }
     suspend fun buyShopItem(item: String, price: Long, to: String?, request: String) {
-        db.rpc("buy_shop_item", buildJsonObject { put("p_item", item); put("p_price", price); put("p_to", to); put("p_request", request) })
+        db.rpc("buy_from_shop", buildJsonObject { put("p_item", item); put("p_price", price); put("p_to", to); put("p_request", request) })
     }
     suspend fun wearShopItem(kind: String, item: String?) { db.rpc("wear_shop_item", buildJsonObject { put("p_kind", kind); put("p_item", item) }) }
     suspend fun ownerShopItem(item: String, price: Long, onSale: Boolean) {

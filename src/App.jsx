@@ -9,13 +9,7 @@ import { translate, useT } from './lib/i18n.jsx';
 import Auth, { NewPassword } from './components/Auth.jsx';
 import Header from './components/Header.jsx';
 import Feed from './components/Feed.jsx';
-import Profile from './components/Profile.jsx';
-import People from './components/People.jsx';
-import TagPage from './components/TagPage.jsx';
-import SavedPage from './components/Saved.jsx';
-import Search from './components/Search.jsx';
 import { AnnouncementBar } from './components/AnnouncementBar.jsx';
-import Notifications from './components/Notifications.jsx';
 import { SinglePost } from './components/Feed.jsx';
 import { FeedbackHost, showError } from './lib/feedback.jsx';
 import Download, { GetAppBar } from './components/Download.jsx';
@@ -28,6 +22,12 @@ import ChatSkeleton from './components/ChatSkeleton.jsx';
 const chat = () => import('./components/Chat.jsx');
 const ChatList = lazyPage(chat, 'ChatList');
 const ChatView = lazyPage(chat, 'ChatView');
+const Profile = lazyPage(() => import('./components/Profile.jsx'));
+const Notifications = lazyPage(() => import('./components/Notifications.jsx'));
+const People = lazyPage(() => import('./components/People.jsx'));
+const Search = lazyPage(() => import('./components/Search.jsx'));
+const TagPage = lazyPage(() => import('./components/TagPage.jsx'));
+const SavedPage = lazyPage(() => import('./components/Saved.jsx'));
 const Settings = lazyPage(() => import('./components/Settings.jsx'));
 const Admin = lazyPage(() => import('./components/Admin.jsx'));
 
@@ -242,7 +242,7 @@ function SignedIn({ accountId }) {
 
   // Chats next, once the first screen is up.
   useEffect(() => {
-    const timer = setTimeout(ChatList.preload, 2500);
+    const timer = setTimeout(() => [ChatList, Profile, Notifications, People, Search].forEach((p) => p.preload()), 2500);
     return () => clearTimeout(timer);
   }, []);
 
