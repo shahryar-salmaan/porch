@@ -529,23 +529,37 @@ def ilish():
 
 # ---- Palestine (update 122), free
 def palestine():
-    """Only the flag, waving in the lower right corner; the rest of the picture stays free."""
-    wide, high, n_ = 39, 25.5, 26
-    turn = lambda x: x / wide * math.tau * 1.15 + .5
-    y = lambda x: 2.7 * min(1, .25 + x / 16) * math.sin(turn(x))           # the wave, small at the pole
-    xs = [wide * i / n_ for i in range(n_ + 1)]
-    band = lambda a, b, x0=0, x1=wide: poly([(x, y(x) + a * high) for x in xs if x0 <= x <= x1] + [(x, y(x) + b * high) for x in reversed(xs) if x0 <= x <= x1])
-    tip = 14.6; k = [tip * i / 10 for i in range(11)]
-    triangle = poly([(x, y(x) + high * x / tip / 2) for x in k] + [(x, y(x) + high * (1 - x / tip / 2)) for x in reversed(k)])
-    cloth = [dict(d=band(0, 1), f='#FFFFFF', s='#AEB6BF', w=2.6), dict(d=band(0, 1), f='#FFFFFF', s='#FFFFFF', w=1.8),
-             dict(d=band(0, 1 / 3), f='#1A1A1D'), dict(d=band(2 / 3, 1), f='#0A9B52'), dict(d=triangle, f='#E8302A')]
-    for i in range(n_):         # light on the cloth's hills, shade in its valleys
-        c = math.cos(turn((xs[i] + xs[i + 1]) / 2)); d = band(0, 1, xs[i], xs[i + 1])
-        if c > .15: cloth.append(dict(d=d, f='#000000', o=round(.24 * c, 2)))
-        elif c < -.15: cloth.append(dict(d=d, f='#FFFFFF', o=round(-.20 * c, 2)))
-    pole = [dict(d='M-1 -2.6L-1 34', s='#7C8792', w=3), dict(d='M-1 -2.6L-1 34', s='#F3F6F8', w=1.9), dict(d='M-.6 -2.6L-.6 34', s='#B9C2CB', w=.6), ink(el(-1, -3.6, 2.1), ['#FFE58A', '#D99A1C'], '#8F5A12', .6)]
-    at = lambda layers: put(layers, 67, 68, .8, 7)
-    return [{**l, 'm': 'sway', 'q': [63, 95], 'p': 0} for l in at(cloth + pole)]
+    """Only the flag, in the upper right corner: soft round corners, one gentle wave, no stick."""
+    w, h, r, size, slant = 37, 25, 7, .92, math.radians(8)
+    def at(q):                   # a spot on the flat flag, waved, turned and put in its corner
+        u, v = q; v += 1.7 * math.sin(u / w * math.tau * .92 + .35)
+        return 65 + size * (u * math.cos(slant) - v * math.sin(slant)), 4 + size * (u * math.sin(slant) + v * math.cos(slant))
+    f2 = lambda q: f'{q[0]:.2f} {q[1]:.2f}'
+    line = lambda a, b, k=14: [(a[0] + (b[0] - a[0]) * i / k, a[1] + (b[1] - a[1]) * i / k) for i in range(k + 1)]
+    turn = lambda x, y, a0: [(x + r * math.cos(math.radians(a0 + i * 9)), y + r * math.sin(math.radians(a0 + i * 9))) for i in range(11)]
+    shape = lambda pts: 'M' + 'L'.join(f2(at(q)) for q in pts) + 'z'
+    top = turn(r, r, 180) + line((r, 0), (w - r, 0)) + turn(w - r, r, -90)
+    low = turn(w - r, h - r, 0) + line((w - r, h), (r, h)) + turn(r, h - r, 90)
+    # the outline as true curves: evenly spaced spots with a smooth line through them
+    far = [0]; loop = [at(q) for q in top + low + top[:1]]
+    for a, b in zip(loop, loop[1:]): far.append(far[-1] + math.dist(a, b))
+    def spot(d):
+        k = next(i for i in range(1, len(far)) if far[i] >= d - 1e-9); t = (d - far[k - 1]) / ((far[k] - far[k - 1]) or 1)
+        return tuple(loop[k - 1][c] + (loop[k][c] - loop[k - 1][c]) * t for c in (0, 1))
+    c = [spot(far[-1] * i / 36) for i in range(36)]
+    bend = lambda a, b, d: (b[0] + (d[0] - a[0]) / 6, b[1] + (d[1] - a[1]) / 6)
+    round_ = f'M{f2(c[0])}' + ''.join(f'C{f2(bend(c[i - 1], c[i], c[(i + 1) % 36]))} {f2(bend(c[(i + 2) % 36], c[(i + 1) % 36], c[i]))} {f2(c[(i + 1) % 36])}' for i in range(36)) + 'z'
+    black, green = top + line((w, h / 3), (0, h / 3), 20), low + line((0, h * 2 / 3), (w, h * 2 / 3), 20)
+    tip = 14; red = [q for q in turn(r, h - r, 90) + turn(r, r, 180) if abs(q[1] - h / 2) <= h / 2 * (1 - q[0] / tip)]
+    red += [(tip - 1.9 + 1.2 * math.cos(math.radians(a)), h / 2 + 1.4 * math.sin(math.radians(a))) for a in range(-60, 61, 15)]
+    # one soft light across the cloth: the colours run from corner to corner of the picture, so it needs many small steps
+    def silk(dark, base, light):
+        mix = lambda a, b, t: '#' + ''.join(f'{round(int(a[k:k+2], 16) * (1 - t) + int(b[k:k+2], 16) * t):02X}' for k in (1, 3, 5))
+        waves = [math.sin((i / 40 - .36) * math.tau / .24) for i in range(41)]
+        return [mix(base, light, v * .9) if v > 0 else mix(base, dark, -v * .8) for v in waves]
+    flag = [dict(d=round_, s='#000000', w=3.3, o=.15), dict(d=round_, f=silk('#D9DEE4', '#F6F8FA', '#FFFFFF')), dict(d=shape(black), f=silk('#101012', '#1F1F23', '#3C3C44')),
+            dict(d=shape(green), f=silk('#067A41', '#0E9F57', '#2FBF78')), dict(d=shape(red), f=silk('#C9201F', '#E8342F', '#FA5C52')), dict(d=round_, s='#FFFFFF', w=1.5)]
+    return move(flag, 'bob', 0)
 
 SETS = {'Anime': dict(sakuragirl=sakuragirl, magicgirl=magicgirl, catgirl=catgirl, foxspirit=foxspirit, manga=manga, katana=katana),
         'Dark': dict(moongirl=moongirl, blackrose=blackrose, batnight=batnight, ghosts=ghosts),
