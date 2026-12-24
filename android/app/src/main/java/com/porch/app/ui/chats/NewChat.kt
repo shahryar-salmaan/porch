@@ -190,7 +190,7 @@ fun NewChatScreen(onBack: () -> Unit, onOpened: (String) -> Unit) {
     val found = rememberPeople(q)
     Scaffold(topBar = { PorchTopBar(title = { BarTitle("New chat") }, navigationIcon = { BackButton(onBack) }) }) { pad ->
         Column(Modifier.padding(pad).fillMaxSize()) {
-            NewChatBody(q, { q = it.take(40) }, found, opening, onGroup = { group = true }) { p -> open(p.id) { Repo.startDirectChat(p.id) } }
+            NewChatBody(q, { q = it.take(40) }, found, opening, onGroup = { group = true }) { p -> open(p.id) { ChatCache.withPerson(AppState.me?.id.orEmpty(), p) } }
         }
     }
     if (group) PeoplePicker("New group", multi = true, onDismiss = { group = false }) { groupPeople = it }

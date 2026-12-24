@@ -428,6 +428,26 @@ fun audienceIcon(a: String): ImageVector = when (a) {
 
 private const val SHORT = 420
 
+/** True from the first time [open] is true: a menu nobody opened isn't built, one that closes can still slide away. */
+@Composable
+private fun opened(open: Boolean): Boolean {
+    val was = remember { booleanArrayOf(false) }
+    if (open) was[0] = true
+    return was[0]
+}
+
+/** Quoted posts seen lately, so scrolling back shows them at once, without a jump or another request. */
+private object Quotes {
+    private const val FRESH = 5 * 60_000L
+    private val seen = object : LinkedHashMap<String, Pair<Long, FeedPost>>(32, 0.75f, true) {
+        override fun removeEldestEntry(e: Map.Entry<String, Pair<Long, FeedPost>>) = size > 80
+    }
+    private fun key(id: Long) = "${AppState.me?.id}/$id"
+    fun of(id: Long): FeedPost? = seen[key(id)]?.second
+    fun fresh(id: Long) = seen[key(id)]?.let { android.os.SystemClock.elapsedRealtime() - it.first < FRESH } == true
+    fun put(id: Long, p: FeedPost?) { if (p == null) seen.remove(key(id)) else seen[key(id)] = android.os.SystemClock.elapsedRealtime() to p }
+}
+
 /** One post in a list: author, text, photo, reactions, comments and reposts. */
 @OptIn(ExperimentalFoundationApi::class)
 @Composable
@@ -560,7 +580,9 @@ fun PostCard(
                                     .clickable { com.porch.app.ui.PendingLink.uri.value = android.net.Uri.parse("porch://g/${group.slug}") },
                             )
                         }
-                        AnimatedVisibility(visible = canFollow && !mine, enter = fadeIn(), exit = fadeOut() + shrinkHorizontally()) {
+                        val couldFollow = remember(post.id) { booleanArrayOf(false) }
+                        if (canFollow && !mine) couldFollow[0] = true
+                        if (couldFollow[0]) AnimatedVisibility(visible = canFollow && !mine, enter = fadeIn(), exit = fadeOut() + shrinkHorizontally()) {
                             Text(
                                 if (followsMe) " · Follow back" else " · Follow", style = MaterialTheme.typography.titleSmall, color = FollowBlue, maxLines = 1,
                                 modifier = Modifier.clickable(enabled = !following) {
@@ -760,17 +782,15 @@ fun PostCard(
                         longClickLabel = "Choose a reaction",
                         pop = pop,
                     ) {
-                        Crossfade(reaction, animationSpec = tween(150), label = "reaction") { r ->
-                            when (r) {
+                        when (val r = reaction) {
                                 null -> if (MyReactions.quickKind == "love") Icon(PorchIcons.Heart, null, Modifier.size(22.dp))
                                     // your quick reaction, greyed until you use it
                                     else Text(MyReactions.quickEmoji, fontSize = 18.sp, modifier = Modifier.graphicsLayer { alpha = 0.55f })
                                 "love" -> Icon(PorchIcons.HeartFull, null, Modifier.size(22.dp), tint = LikeRed)
                                 else -> Text(reactionEmoji(r), fontSize = 18.sp)
-                            }
                         }
                     }
-                    DropdownMenu(offset = androidx.compose.ui.unit.DpOffset(0.dp, (-108).dp), expanded = picker, onDismissRequest = { picker = false }, shape = RoundedCornerShape(28.dp)) {
+                    if (opened(picker)) DropdownMenu(offset = androidx.compose.ui.unit.DpOffset(0.dp, (-108).dp), expanded = picker, onDismissRequest = { picker = false }, shape = RoundedCornerShape(28.dp)) {
                         Row(Modifier.padding(horizontal = Space.sm)) {
                             MyReactions.set.forEachIndexed { i, (key, emoji) ->
                                 // each emoji pops in a moment after the one before
@@ -821,7 +841,7 @@ fun PostCard(
                             onClick = { repostMenu = true }, label = "Repost or quote", count = reposts, enabled = !busy,
                             tint = if (reposted) RepostGreen else MaterialTheme.colorScheme.onSurface,
                         ) { Icon(PorchIcons.Repost, null, Modifier.size(22.dp)) }
-                        DropdownMenu(expanded = repostMenu, onDismissRequest = { repostMenu = false }) {
+                        if (opened(repostMenu)) DropdownMenu(expanded = repostMenu, onDismissRequest = { repostMenu = false }) {
                             DropdownMenuItem(
                                 text = { Text(if (reposted) "Undo repost" else "Repost") },
                                 leadingIcon = { Icon(PorchIcons.Repost, null) },
@@ -1059,10 +1079,11 @@ private fun PostExtras(post: FeedPost, onOpenProfile: (String) -> Unit) {
 /** A small box showing the post that was quoted. */
 @Composable
 fun QuotedPost(id: Long, onOpenPost: (Long) -> Unit) {
-    var p by remember(id) { mutableStateOf<FeedPost?>(null) }
+    var p by remember(id) { mutableStateOf(Quotes.of(id)) }
     var gone by remember(id) { mutableStateOf(false) }
     LaunchedEffect(id) {
-        runCatching { Repo.post(id) }.onSuccess { p = it; gone = it == null }.onFailure { gone = true }
+        if (Quotes.fresh(id)) return@LaunchedEffect
+        attempt { Repo.post(id) }.onSuccess { p = it; gone = it == null; Quotes.put(id, it) }.onFailure { gone = p == null }
     }
     Surface(
         shape = MaterialTheme.shapes.medium,

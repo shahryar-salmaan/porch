@@ -287,6 +287,13 @@ object ChatCache {
     }
 
     val previews = java.util.concurrent.ConcurrentHashMap<String, Preview>()
+
+    /** Your chat with [p]: straight from the chat list when it is there, otherwise made (or found) by the server. Their name and picture come along, so the chat never opens as "?". */
+    suspend fun withPerson(me: String, p: PickedPerson): String {
+        val id = list?.takeIf { listOf == me }?.firstOrNull { it.kind == "direct" && it.otherId == p.id }?.id ?: Repo.startDirectChat(p.id)
+        previews.putIfAbsent(id, Preview("direct", p.name, p.avatar, p.username.ifBlank { null }, p.verified, false))
+        return id
+    }
     val loaded = java.util.concurrent.ConcurrentHashMap<String, Loaded>()
     /** Reactions on each chat's messages as last seen (memory only). */
     val reactions = java.util.concurrent.ConcurrentHashMap<String, Map<Long, List<MessageReaction>>>()
@@ -458,7 +465,7 @@ fun ChatsScreen(
         if (starting) return
         starting = true
         scope.launch {
-            attempt { Repo.startDirectChat(p.id) }.onSuccess { search = ""; AppState.bumpChats(); onOpenChat(it) }
+            attempt { ChatCache.withPerson(me.id, p) }.onSuccess { search = ""; AppState.bumpChats(); onOpenChat(it) }
                 .onFailure { AppState.toast(Errors.message(it)) }
             starting = false
         }
@@ -1477,14 +1484,20 @@ fun ChatScreen(
             when {
                 error != null && messages.isEmpty() -> ErrorState(error!!) { scope.launch { loadAll() } }
                 !loaded && messages.isEmpty() -> {
-                    ChatSkeleton(Modifier.weight(1f).fillMaxWidth())
+                    // not in the chat list: a new chat, so who it is with instead of grey bubbles that turn into nothing
+                    val maybeNew = remember(chatId) { preview?.kind == "direct" && ChatCache.list?.none { it.id == chatId } == true }
+                    if (maybeNew) Box(Modifier.weight(1f).fillMaxWidth(), contentAlignment = Alignment.Center) { ChatIntro(me.id, title, avatarUrl, username, verified, isBot, null, null) }
+                    else ChatSkeleton(Modifier.weight(1f).fillMaxWidth())
                     // the message box keeps its place while the chat loads
                     HorizontalDivider(thickness = 0.5.dp, color = chromeLine)
-                    Box(Modifier.fillMaxWidth().background(chromeColor).padding(horizontal = Space.md, vertical = Space.sm)) {
-                        Box(Modifier.fillMaxWidth().height(44.dp).clip(RoundedCornerShape(22.dp)).background(controlColor)
-                            .padding(horizontal = Space.lg), contentAlignment = Alignment.CenterStart) {
-                            Text("Message…", color = MaterialTheme.colorScheme.onSurfaceVariant.copy(alpha = 0.6f))
+                    Box(Modifier.background(chromeColor)) {
+                        Row(Modifier.fillMaxWidth().padding(horizontal = Space.xs, vertical = Space.sm), verticalAlignment = Alignment.Bottom) {
+                            ChatMessageBar(text, {}, controlColor, ComposerActions({}, {}, {}, {}, {}, {}, {}), modifier = Modifier.weight(1f).padding(start = Space.xs), fieldModifier = Modifier,
+                                chatId = chatId, people = emptyList(), allowEveryone = false, extras = true, canRecord = text.text.isBlank(), canSticker = true, stickersOpen = false, plusOpen = false)
+                            Spacer(Modifier.width(Space.xs))
+                            QuickReactionButton(ChatStyle.QUICK_DEFAULT) {}
                         }
+                        Spacer(Modifier.matchParentSize().clickable(remember { androidx.compose.foundation.interaction.MutableInteractionSource() }, null) {})   // not ready yet
                     }
                 }
                 else -> {
@@ -1578,7 +1591,14 @@ fun ChatScreen(
                             if (idx > 0) seenAt[m.id]?.let { SeenBy(it, seenPlaces, live, Modifier.align(Alignment.BottomEnd), beside = true) { id -> nameOf(id) } }
                             }
                         }
-                        item(key = "top") { if (loadingOlder) SmallLoading() else if (shown.isEmpty()) EmptyState(PorchIcons.Message, "No messages yet", "Say hello!") }
+                        item(key = "top") { if (loadingOlder) SmallLoading()
+                            else if (kind == "direct" && (shown.isEmpty() || (olderDone && clearedId == 0L))) Box(if (shown.isEmpty()) Modifier.fillMaxWidth().fillParentMaxHeight(0.95f) else Modifier.fillMaxWidth().padding(top = Space.xl, bottom = Space.lg), contentAlignment = Alignment.Center) {
+                                ChatIntro(me.id, title, avatarUrl, username, verified, isBot, username?.let { u -> { onOpenProfile(u) } },
+                                    if (shown.isEmpty() && mine != null && mine.requestState != "pending" && !com.porch.app.data.ViewAs.on) ({
+                                        queue(Outgoing(-System.nanoTime(), "👋", emptyList(), null, null, java.time.Instant.now().toString()))
+                                    }) else null)
+                            }
+                            else if (shown.isEmpty()) EmptyState(PorchIcons.Message, "No messages yet", "Say hello!") }
                     }
                     // Scrolled up to read older messages: a round button back to the newest.
                     androidx.compose.animation.AnimatedVisibility(
@@ -2016,6 +2036,32 @@ private fun ChatRowSkeleton() {
 }
 
 /** Soft grey message shapes shown for a moment while a chat opens for the first time. */
+/** Who this chat is with, at its very start: big picture, name, how you know each other, and a hello to send with one tap. */
+@Composable
+internal fun ChatIntro(me: String, name: String, avatar: String?, username: String?, verified: String?, isBot: Boolean, onProfile: (() -> Unit)?, onHello: (() -> Unit)?) {
+    val seen = remember(me, username) { username?.let { com.porch.app.ui.profile.ProfileMemory.get(me, it) } }
+    val grey = MaterialTheme.colorScheme.onSurfaceVariant
+    val lines = buildList {
+        if (seen?.friend == "friends") add("You're friends on Porch") else if (seen?.followsMe == true) add("Follows you")
+        val m = seen?.mutuals.orEmpty()
+        if (m.isNotEmpty()) add("You both know ${m[0].displayName}" + when (m.size) { 1 -> ""; 2 -> " and ${m[1].displayName}"; else -> " and ${m.size - 1} others" })
+    }
+    Column(Modifier.fillMaxWidth().padding(horizontal = Space.xl), horizontalAlignment = Alignment.CenterHorizontally) {
+        Avatar(avatar, name, 96.dp, if (onProfile != null) Modifier.clip(CircleShape).clickable(onClickLabel = "View profile", onClick = onProfile) else Modifier, id = seen?.profile?.id)
+        Row(Modifier.padding(top = Space.lg), verticalAlignment = Alignment.CenterVertically) {
+            Text(name, style = MaterialTheme.typography.titleLarge.copy(fontWeight = FontWeight.Bold), maxLines = 1, overflow = TextOverflow.Ellipsis, modifier = Modifier.weight(1f, fill = false))
+            Spacer(Modifier.width(4.dp))
+            com.porch.app.ui.components.NameBadges(verified, isBot)
+        }
+        if (username != null) Text("@$username", style = MaterialTheme.typography.bodyMedium, color = grey)
+        lines.forEach { Text(it, style = MaterialTheme.typography.bodySmall, color = grey, textAlign = androidx.compose.ui.text.style.TextAlign.Center, modifier = Modifier.padding(top = 4.dp)) }
+        Row(Modifier.padding(top = Space.lg).height(38.dp), horizontalArrangement = Arrangement.spacedBy(Space.sm)) {   // the place stays while it loads, so nothing moves
+            if (onProfile != null) com.porch.app.ui.components.ProfileButton("View profile", onProfile)
+            if (onHello != null) com.porch.app.ui.components.ProfileButton("Say hi 👋", onHello, primary = true)
+        }
+    }
+}
+
 @Composable
 private fun ChatSkeleton(modifier: Modifier = Modifier) {
     val pulse = androidx.compose.animation.core.rememberInfiniteTransition(label = "skeleton")

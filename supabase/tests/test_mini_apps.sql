@@ -24,6 +24,11 @@ insert into public.mini_notes (id, profile_id, title, body) values ('00000000-00
 select test.ok((select updated_at > :'t1'::timestamptz and body = 'eggs, milk' from public.mini_notes where id = '00000000-0000-4000-8000-000000000001'), 'upsert updates and moves the sync time');
 select test.expect_error($$delete from public.mini_notes$$, 'permission denied');
 
+-- 117: a note's place by hand
+insert into public.mini_notes (id, profile_id, title, position) values ('00000000-0000-4000-8000-000000000117', public.me(), 'Moved', 1766500000.5);
+select test.expect_error($$update public.mini_notes set position = 'NaN' where id = '00000000-0000-4000-8000-000000000117'$$, 'check constraint');
+update public.mini_notes set deleted = true where id = '00000000-0000-4000-8000-000000000117';
+
 -- 116: repeating tasks with steps, events every working day with a reminder; an older app's upsert leaves them alone
 update public.mini_tasks set repeat = 'weekly', steps = '[{"t":"Count it","d":false}]' where id = '00000000-0000-4000-8000-000000000002';
 insert into public.mini_tasks (id, profile_id, title) values ('00000000-0000-4000-8000-000000000002', public.me(), 'Pay the rent')

@@ -927,7 +927,15 @@ export function ChatView({ chatId }) {
         {hasMore && !(mine?.cleared_id && messages[0]?.id <= mine.cleared_id) && (
           <button className="btn small ghost center-btn" onClick={loadEarlier}>{t('loadEarlier')}</button>
         )}
-        {shown.length === 0 && <p className="muted center empty">{t('sayHi')}</p>}
+        {shown.length === 0 && (other ? (
+          <div className="chat-intro">
+            <Avatar profile={other} size={96} />
+            <h2>{title} <NameBadges profile={other} /></h2>
+            <p className="muted">@{other.username}</p>
+            <a className="btn small ghost" href={`#/u/${encodeURIComponent(other.username)}`}>{t('viewProfile')}</a>
+            <p className="muted small">{t('sayHi')}</p>
+          </div>
+        ) : <p className="muted center empty">{t('sayHi')}</p>)}
         {shown.map((m, i) => {
           const prev = shown[i - 1];
           const next = shown[i + 1];

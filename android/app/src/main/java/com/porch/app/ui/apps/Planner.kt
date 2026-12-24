@@ -16,6 +16,7 @@ import androidx.compose.foundation.pager.PagerState
 import androidx.compose.foundation.pager.rememberPagerState
 import androidx.compose.runtime.rememberCoroutineScope
 import androidx.compose.ui.draw.drawBehind
+import androidx.compose.ui.focus.focusRequester
 import androidx.compose.ui.focus.onFocusChanged
 import androidx.compose.ui.graphics.graphicsLayer
 import androidx.compose.ui.layout.layout
@@ -285,6 +286,8 @@ private fun QuickAdd(list: String) {
     var plain by rememberSaveable { mutableStateOf(false) }            // "keep my words": nothing in this one is read as a date
     var picking by remember { mutableStateOf(false) }
     var focused by remember { mutableStateOf(false) }
+    val field = remember { androidx.compose.ui.focus.FocusRequester() }
+    LaunchedEffect(Unit) { if (MiniStart.take(MiniApp.Tasks)) { kotlinx.coroutines.delay(260); runCatching { field.requestFocus() } } }   // after the page has slid in
     val read = remember(text, plain) { if (plain) Quick(text.trim()) else parseQuick(text, today(), LocalTime.now()) }
     val due = picked?.let(::parseDate) ?: read.due
     fun add() {
@@ -295,7 +298,7 @@ private fun QuickAdd(list: String) {
     }
     Column(Modifier.padding(horizontal = Space.lg, vertical = Space.sm)) {
         OutlinedTextField(
-            text, { text = it.take(300); if (it.isBlank()) plain = false }, Modifier.fillMaxWidth().onFocusChanged { focused = it.isFocused }, singleLine = true,
+            text, { text = it.take(300); if (it.isBlank()) plain = false }, Modifier.fillMaxWidth().focusRequester(field).onFocusChanged { focused = it.isFocused }, singleLine = true,
             placeholder = { Text(if (list.isEmpty()) "Add a task" else "Add to $list") }, shape = RoundedCornerShape(16.dp),
             leadingIcon = { Icon(PorchIcons.Plus, null) },
             trailingIcon = { if (text.isNotBlank()) IconButton(onClick = { add() }) { Icon(Icons.Filled.CheckCircle, "Add", tint = TaskBlue) } },
@@ -485,6 +488,7 @@ fun CalendarScreen(onBack: () -> Unit, onTasks: () -> Unit, onOpenProfile: (Stri
             pager.animateScrollToPage(page)
         }
     }
+    LaunchedEffect(Unit) { if (MiniStart.take(MiniApp.Calendar)) { kotlinx.coroutines.delay(260); editing = MiniEvent(MiniApps.newId(), me.id, "", startsOn = selected) } }
     val plan = agenda.on(day)
     val coming = remember(agenda, selected) { (1L..45L).asSequence().map { day.plusDays(it) }.map { it to agenda.on(it) }.filter { !it.second.empty }.take(5).toList() }
 

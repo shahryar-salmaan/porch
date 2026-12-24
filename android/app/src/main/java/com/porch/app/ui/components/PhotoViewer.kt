@@ -174,6 +174,7 @@ fun PhotoViewer(url: String, onDismiss: () -> Unit, footer: (@Composable () -> U
 /** The big heart that pops over a photo when you double-tap it. [key] goes up by one each time. */
 @Composable
 fun BigHeart(key: Int, modifier: Modifier = Modifier) {
+    if (key == 0) return
     val s = remember { Animatable(0f) }
     LaunchedEffect(key) {
         if (key == 0) return@LaunchedEffect

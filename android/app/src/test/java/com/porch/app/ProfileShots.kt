@@ -14,6 +14,7 @@ import com.porch.app.ui.components.ProfileButton
 import com.porch.app.ui.components.SheetBody
 import com.porch.app.ui.profile.AboutBox
 import com.porch.app.ui.profile.AboutEditor
+import com.porch.app.ui.profile.PartnerList
 import com.porch.app.ui.profile.AboutFields
 import com.porch.app.ui.profile.AboutForm
 import com.porch.app.ui.profile.AboutPart
@@ -60,6 +61,27 @@ class ProfileShots {
             AboutEditor(form())
         }
     } } }
+
+    @Test fun opening() {
+        val nadia = com.porch.app.data.MiniProfile("p7", "nadia", "Nadia Rahman", null, "creator", false)
+        com.porch.app.ui.profile.ProfileMemory.put("me", "nadia", com.porch.app.ui.profile.ProfileMemory.Seen(Fake.me.copy(id = "p7", username = "nadia"), null, "friends", true, true, false, null,
+            listOf(com.porch.app.data.MutualRow("a", "rafi", "Rafi Islam"), com.porch.app.data.MutualRow("b", "mim", "Mim"), com.porch.app.data.MutualRow("c", "oni", "Oni"))))
+        listOf(false, true).forEach { dark ->
+            shot("profile-loading", dark) { com.porch.app.ui.profile.ProfileLoadingHeader(nadia) }
+            shot("chat-intro", dark) { com.porch.app.ui.chats.ChatIntro("me", "Nadia Rahman", null, "nadia", "creator", false, {}, {}) }
+        }
+    }
+
+    @Test fun relationship() {
+        fun f(n: String) = com.porch.app.data.FriendRow("friends", id = n, username = n.lowercase(), displayName = n)
+        listOf(false, true).forEach { dark -> shot("profile-relationship", dark) {
+            val form = form().apply { status = "complicated"; pick = f("Nadia"); friends = listOf("Rafi", "Nadia", "Tanvir", "Mim", "Oni", "Sadia", "Zara").map(::f) }
+            Column {
+                Column(Modifier.padding(24.dp), verticalArrangement = Arrangement.spacedBy(12.dp)) { AboutFields(AboutPart.Relationship, form); AudienceLine(AboutPart.Relationship, form) }
+                PartnerList(form.friends, "Nadia") {}
+            }
+        } }
+    }
 
     @Test fun screen() { fakeApp(); shot("profile-edit-screen", true) { com.porch.app.ui.profile.EditProfileScreen({}, {}) } }
 

@@ -356,6 +356,7 @@ fun ProfileScreen(
     var blocked by remember(me.id, username) { mutableStateOf(seen?.blocked ?: false) }
     var activity by remember(me.id, username) { mutableStateOf(seen?.activity) }
     var busy by remember { mutableStateOf(false) }
+    var openingChat by remember { mutableStateOf(false) }
     var menu by remember { mutableStateOf(false) }
     var confirmUnfriend by remember { mutableStateOf(false) }
     var confirmBlock by remember { mutableStateOf(false) }
@@ -383,6 +384,9 @@ fun ProfileScreen(
                     return@coroutineScope
                 }
                 val asked = rest ?: async { profileExtras(me.id, p.id, first) }
+                // the cover starts downloading now, so it is there with the page instead of popping in after it
+                if (first && !p.isPrivate && !p.coverUrl.isNullOrBlank()) coil3.SingletonImageLoader.get(context).enqueue(coil3.request.ImageRequest.Builder(context)
+                    .data(p.coverUrl).memoryCachePolicy(coil3.request.CachePolicy.DISABLED).size(64).build())
                 // Opening it for the first time: wait a moment so the page appears whole, instead of piece by piece.
                 if (first) kotlinx.coroutines.withTimeoutOrNull(2_000) { asked.join() }
                 if (profile?.id != p.id) {
@@ -509,7 +513,13 @@ fun ProfileScreen(
                                                 }
                                             }, w,
                                             primary = !following && !requested, enabled = !busy)
-                                        if (!p.isPage && messageAccess == p.id) ProfileButton("Message", { act { onOpenChat(Repo.startDirectChat(p.id)) } }, w, enabled = !busy)
+                                        if (!p.isPage && messageAccess == p.id) ProfileButton("Message", {
+                                            if (!openingChat) { openingChat = true; scope.launch {
+                                                attempt { com.porch.app.ui.chats.ChatCache.withPerson(me.id, com.porch.app.ui.chats.PickedPerson(p.id, p.displayName, p.avatarUrl, p.username, p.verified)) }
+                                                    .onSuccess(onOpenChat).onFailure { AppState.toast(Errors.message(it)) }
+                                                openingChat = false
+                                            } }
+                                        }, w, waiting = openingChat)
                                     }
                                 }
                                 if (isMe && p.id == me.id && p.verified == null) {
@@ -620,6 +630,16 @@ internal fun ProfileLoadingHeader(known: com.porch.app.data.MiniProfile? = null)
             Spacer(Modifier.height(Space.lg))
             Row(Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.spacedBy(Space.sm)) {
                 repeat(2) { ProfilePlaceholder(Modifier.weight(1f).height(38.dp)) }
+            }
+            // About, as it will stand here
+            Spacer(Modifier.height(Space.md))
+            androidx.compose.material3.Surface(color = MaterialTheme.colorScheme.surfaceContainer, shape = RoundedCornerShape(18.dp), modifier = Modifier.fillMaxWidth()) {
+                Column(Modifier.padding(Space.lg), verticalArrangement = Arrangement.spacedBy(14.dp)) {
+                    ProfilePlaceholder(Modifier.width(64.dp).height(16.dp))
+                    listOf(0.35f, 0.5f, 0.6f, 0.45f).forEach { w -> Row(verticalAlignment = Alignment.CenterVertically) {
+                        ProfilePlaceholder(Modifier.size(18.dp)); Spacer(Modifier.width(Space.md)); ProfilePlaceholder(Modifier.fillMaxWidth(w).height(14.dp))
+                    } }
+                }
             }
         }
     }
@@ -849,7 +869,7 @@ fun EditProfileScreen(onBack: () -> Unit, onOpenShop: () -> Unit) {
                 }
             })
     }) { pad ->
-        Column(Modifier.padding(pad).consumeWindowInsets(pad).imePadding().verticalScroll(rememberScrollState())) {
+        Column(Modifier.padding(pad).consumeWindowInsets(pad).verticalScroll(rememberScrollState())) {
             val tint = avatarColor(name.ifBlank { p.displayName })
             Box(Modifier.fillMaxWidth().height(190.dp)) {
                 Box(
@@ -957,9 +977,13 @@ private fun FieldSheet(
     prefix: String? = null, hint: String? = null, lines: Int = 1, capitals: Boolean = false,
 ) = PorchSheet(title, onDismiss = onDismiss) { close ->
     val focus = remember { androidx.compose.ui.focus.FocusRequester() }
-    LaunchedEffect(Unit) { kotlinx.coroutines.delay(200); runCatching { focus.requestFocus() } }   // once the sheet is up
+    // at once: the keyboard and the sheet come up together, not one after the other
+    LaunchedEffect(Unit) { repeat(2) { androidx.compose.runtime.withFrameNanos { } }; runCatching { focus.requestFocus() } }
+    // typing goes on after the last letter, not before the first
+    var box by remember { mutableStateOf(androidx.compose.ui.text.input.TextFieldValue(value, androidx.compose.ui.text.TextRange(value.length))) }
+    if (box.text != value) box = box.copy(text = value, selection = androidx.compose.ui.text.TextRange(minOf(box.selection.end, value.length)))
     Column(Modifier.padding(horizontal = Space.xl), verticalArrangement = Arrangement.spacedBy(Space.md)) {
-        OutlinedTextField(value, onChange, singleLine = lines == 1, minLines = lines, maxLines = if (lines == 1) 1 else 6, shape = RoundedCornerShape(14.dp),
+        OutlinedTextField(box, { box = it; if (it.text != value) onChange(it.text) }, singleLine = lines == 1, minLines = lines, maxLines = if (lines == 1) 1 else 6, shape = RoundedCornerShape(14.dp),
             prefix = prefix?.let { { Text(it) } }, placeholder = hint?.let { { Text(it) } }, isError = error != null,
             supportingText = { Text(error ?: note) },
             keyboardOptions = androidx.compose.foundation.text.KeyboardOptions(

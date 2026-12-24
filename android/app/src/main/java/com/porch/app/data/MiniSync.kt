@@ -67,8 +67,13 @@ class MiniTable<T : MiniRow>(
     private val snapSer = MiniSnapshot.serializer(serializer)
     private var pending: Job? = null
 
+    private val _gone = MutableStateFlow<List<T>>(emptyList())
+    /** Deleted rows still on this phone (the database keeps them for 60 days): the Trash of Notes. */
+    val gone: StateFlow<List<T>> = _gone.asStateFlow()
+
     private fun publish() = synchronized(guard) {
         _rows.value = all.values.filter { !it.deleted }
+        _gone.value = all.values.filter { it.deleted }
         _waiting.value = dirty.size
     }
 
@@ -293,6 +298,8 @@ data class MiniNote(
     val pinned: Boolean = false,
     val archived: Boolean = false,
     @kotlinx.serialization.SerialName("reminder_at") val reminderAt: String? = null,
+    /** Its place when arranged by hand (update 117), bigger is higher; null: by when it was made. */
+    val position: Double? = null,
     override val deleted: Boolean = false,
     @kotlinx.serialization.SerialName("created_at") val createdAt: String? = null,
     @kotlinx.serialization.SerialName("updated_at") override val updatedAt: String? = null,

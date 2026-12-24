@@ -248,7 +248,7 @@ private fun FriendNoteDialog(me: Profile, note: Note, onOpenChat: (String) -> Un
         busy = true
         scope.launch {
             attempt {
-                val id = Repo.startDirectChat(p.id)
+                val id = ChatCache.withPerson(me.id, PickedPerson(p.id, p.displayName, p.avatarUrl, p.username, p.verified))
                 if (first != null) Repo.sendMessage(id, me.id, NoteReply.write(note.body, first))
                 id
             }.onSuccess { id ->

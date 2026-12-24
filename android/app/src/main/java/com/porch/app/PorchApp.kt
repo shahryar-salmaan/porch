@@ -7,6 +7,7 @@ import coil3.SingletonImageLoader
 import coil3.disk.DiskCache
 import coil3.disk.directory
 import coil3.memory.MemoryCache
+import coil3.request.allowRgb565
 import coil3.request.crossfade
 import com.porch.app.data.AppState
 import com.porch.app.data.LocalSettings
@@ -19,6 +20,7 @@ class PorchApp : Application(), SingletonImageLoader.Factory {
         instance = this
         CrashLog.install(this)
         settings = LocalSettings(this)
+        com.porch.app.data.SlowPhone.check(this)
         Notifier.createChannels(this)
         Notifier.refreshShortcutsAfterUpdate(this)
         com.porch.app.notify.ChatHeads.watchApp(this)
@@ -36,6 +38,7 @@ class PorchApp : Application(), SingletonImageLoader.Factory {
             .memoryCache { MemoryCache.Builder().maxSizePercent(context, 0.2).build() }
             .diskCache { DiskCache.Builder().directory(cacheDir.resolve("images")).maxSizeBytes(150L * 1024 * 1024).build() }
             .crossfade(true)
+            .allowRgb565(com.porch.app.data.SlowPhone.yes)
             // animated GIFs (profile pictures, photos) play instead of standing still
             .components {
                 add(com.porch.app.ui.chats.ChatPhotoCache)

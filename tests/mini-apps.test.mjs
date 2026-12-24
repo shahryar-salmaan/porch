@@ -109,3 +109,16 @@ test('rows: only what changed is sent, and every page is read', async () => {
   assert.equal((await readAll(async (a, b) => ({ data: all.slice(a, b + 1), error: null }))).length, 2300);
   await assert.rejects(readAll(async () => ({ data: null, error: new Error('x') })));
 });
+
+test('notes: arranged by hand, labels', async () => {
+  const { placeOf, placeBetween, relabel } = await import('../src/lib/apps/planner.js');
+  const n = (id, created_at, labels = []) => ({ id, created_at, position: null, labels });
+  const old = n('old', '2026-12-01T00:00:00+00:00'), mid = n('mid', '2026-12-02T00:00:00+00:00'), fresh = n('new', '2026-12-03T00:00:00+00:00', ['Work', 'Home']);
+  const order = (...x) => x.sort((a, b) => placeOf(b) - placeOf(a)).map((y) => y.id).join(' ');
+  assert.equal(order(old, mid, fresh), 'new mid old');
+  assert.equal(order({ ...old, position: placeBetween(fresh, mid) }, mid, fresh), 'new old mid');
+  assert.equal(order({ ...old, position: placeBetween(undefined, fresh) }, mid, fresh), 'old new mid');
+  assert.equal(order(old, mid, { ...fresh, position: placeBetween(old, undefined) }), 'mid old new');
+  assert.deepEqual(relabel([old, fresh], 'Work', 'Home').map((x) => x.labels), [['Home']]);
+  assert.deepEqual(relabel([old, fresh], 'Work', null).map((x) => x.labels), [['Home']]);
+});

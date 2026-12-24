@@ -1,14 +1,16 @@
-import { useEffect, useRef, useState } from 'react';
+import { useCallback, useEffect, useRef, useState } from 'react';
 import { flushSync } from 'react-dom';
+import { supabase } from '../../supabase.js';
 import { useApp } from '../../lib/live.js';
 import { useT } from '../../lib/i18n.jsx';
-import { askText, showError, toast, toastAction } from '../../lib/feedback.jsx';
+import { ask, askText, showError, toast, toastAction } from '../../lib/feedback.jsx';
 import { viewAs } from '../../lib/viewAs.js';
 import { newId, save, useRows } from '../../lib/apps/store.js';
-import { noteEmpty, noteMatches, wordsIn } from '../../lib/apps/planner.js';
+import { noteEmpty, noteMatches, placeBetween, placeOf, relabel, wordsIn } from '../../lib/apps/planner.js';
 import { clock, isoDay, isoTime, showDay } from '../../lib/apps/dates.js';
 import { Icon } from '../Icons.jsx';
-import { AppHead, Empty, Waiting } from './Shared.jsx';
+import { LoadFailed } from '../Bits.jsx';
+import { AppHead, Empty, Sheet, Waiting } from './Shared.jsx';
 
 const COLORS = ['', 'red', 'orange', 'yellow', 'green', 'teal', 'blue', 'purple', 'pink', 'brown', 'gray'];
 
@@ -24,52 +26,187 @@ export default function Notes({ sub }) {
   return <List notes={notes} />;
 }
 
+const remembered = (k, or) => { try { return localStorage.getItem(`porch-notes-${k}`) || or; } catch { return or; } };
+const remember = (k, v) => { try { localStorage.setItem(`porch-notes-${k}`, v); } catch { /* private window */ } };
+const byNew = (key) => (a, b) => (a[key] < b[key] ? 1 : -1);
+const ORDER = { custom: (a, b) => placeOf(b) - placeOf(a), edited: byNew('updated_at'), created: byNew('created_at'), title: (a, b) => (a.title || a.body || '\uffff').localeCompare(b.title || b.body || '\uffff') };
+
+/** The card grows into the note, and shrinks back into its card, where the browser can do that. */
+function morph(id, hash) {
+  const go = () => { window.location.hash = hash; };
+  if (!document.startViewTransition || matchMedia('(prefers-reduced-motion: reduce)').matches) return go();
+  const card = () => document.querySelector(`[data-note="${id}"]`);
+  const name = (el) => { if (el) el.style.viewTransitionName = 'open-note'; return el; };
+  name(card());
+  const done = document.startViewTransition(async () => {
+    const changed = new Promise((ok) => { window.addEventListener('hashchange', ok, { once: true }); setTimeout(ok, 300); });
+    go();
+    await changed;
+    await new Promise((ok) => setTimeout(ok, 30)); // the new page is on
+    if (hash === '#/apps/notes') name(card());
+  });
+  return done.finished.catch(() => {}).then(() => { const el = card(); if (el) el.style.viewTransitionName = ''; });
+}
+
 function List({ notes }) {
   const t = useT();
   const [query, setQuery] = useState('');
   const [label, setLabel] = useState(null);
-  const [archive, setArchive] = useState(false);
-  const [sort, setSort] = useState('edited');
-  const labels = [...new Set(notes.rows.flatMap((n) => n.labels))].sort();
-  const shown = notes.rows.filter((n) => n.archived === archive && !noteEmpty(n) && (!label || n.labels.includes(label)) && noteMatches(n, query))
-    .sort((a, b) => (sort === 'title' ? (a.title || a.body || '\uffff').localeCompare(b.title || b.body || '\uffff') : sort === 'created' ? (a.created_at < b.created_at ? 1 : -1) : a.updated_at < b.updated_at ? 1 : -1));
-  const pinned = shown.filter((n) => n.pinned), others = shown.filter((n) => !n.pinned);
+  const [place, setPlace] = useState('notes'); // notes, reminders, archive, trash
+  const [sort, setSort] = useState(() => remembered('sort', 'custom'));
+  const [wide, setWide] = useState(() => remembered('wide', '') === '1');
+  const [editing, setEditing] = useState(false);
+  const labels = [...new Set(notes.rows.flatMap((n) => n.labels))].sort((a, b) => a.localeCompare(b));
+  const own = place === 'notes', now = new Date().toISOString();
+  const at = (n) => Date.parse(n.reminder_at), past = (n) => at(n) < Date.now();
+  const shown = notes.rows.filter((n) => !noteEmpty(n) && (place === 'reminders' ? n.reminder_at : n.archived === (place === 'archive')) && (!own || !label || n.labels.includes(label)) && noteMatches(n, query))
+    .sort(place === 'reminders' ? (a, b) => past(a) - past(b) || at(a) - at(b) : ORDER[sort] || ORDER.custom);
+  const pinned = own ? shown.filter((n) => n.pinned) : [], others = own ? shown.filter((n) => !n.pinned) : shown;
+  const canMove = own && sort === 'custom' && !query && !viewAs;
+  const go = (to) => { setPlace(to); setLabel(null); setQuery(''); };
   return (
     <>
-      <AppHead title={t(archive ? 'ma_archive' : 'ma_notes')}>
-        <button type="button" className="icon-btn" aria-label={t(archive ? 'ma_notes' : 'ma_archive')} title={t(archive ? 'ma_notes' : 'ma_archive')} onClick={() => { setArchive(!archive); setLabel(null); }}>
-          <Icon name={archive ? 'note' : 'archive'} size={22} />
-        </button>
-        {!viewAs && !archive && <a className="btn primary" href="#/apps/notes/new"><Icon name="plus" size={18} /> {t('ma_newNote')}</a>}
+      <AppHead title={t('ma_notes')}>
+        {!viewAs && own && <a className="btn primary note-new" href="#/apps/notes/new"><Icon name="plus" size={18} /> <span>{t('ma_newNote')}</span></a>}
       </AppHead>
-      <div className="row">
-        <input className="input grow" type="search" placeholder={t('ma_searchNotes')} aria-label={t('ma_searchNotes')} value={query} onChange={(e) => setQuery(e.target.value)} />
-        <select className="ma-sort" aria-label={t('ma_sort')} value={sort} onChange={(e) => setSort(e.target.value)}>{['edited', 'created', 'title'].map((k) => <option key={k} value={k}>{t(`ma_sort_${k}`)}</option>)}</select>
+      <div className="chip-row wrap-chips note-places">
+        {[['notes', 'note'], ['reminders', 'bell'], ['archive', 'archive'], ['trash', 'trash']].filter(([k]) => k !== 'trash' || !viewAs).map(([k, icon]) => (
+          <button key={k} type="button" className={`chip ${place === k ? 'on' : ''}`} aria-pressed={place === k} onClick={() => go(k)}><Icon name={icon} size={15} /> {t(`ma_${k}`)}</button>
+        ))}
       </div>
-      {labels.length > 0 && (
-        <div className="chip-row ma-chips">
-          <button type="button" className={`chip ${label ? '' : 'on'}`} onClick={() => setLabel(null)}>{t('ma_all')}</button>
-          {labels.map((l) => <button key={l} type="button" className={`chip ${label === l ? 'on' : ''}`} onClick={() => setLabel(label === l ? null : l)}><Icon name="tag" size={14} /> {l}</button>)}
-        </div>
+      {place === 'trash' ? <Trash key={now.slice(0, 10)} /> : (
+        <>
+          <div className="note-search">
+            <Icon name="search" size={18} />
+            <input type="search" placeholder={t('ma_searchNotes')} aria-label={t('ma_searchNotes')} value={query} onChange={(e) => setQuery(e.target.value)} />
+            <button type="button" className="icon-btn" aria-label={t(wide ? 'ma_grid' : 'ma_rows')} title={t(wide ? 'ma_grid' : 'ma_rows')} onClick={() => { setWide(!wide); remember('wide', wide ? '' : '1'); }}><Icon name={wide ? 'apps' : 'rows'} size={20} /></button>
+            {place !== 'reminders' && (
+              <label className="icon-btn" title={t('ma_sort')}><Icon name="sort" size={20} />
+                <select aria-label={t('ma_sort')} value={sort} onChange={(e) => { setSort(e.target.value); remember('sort', e.target.value); }}>{Object.keys(ORDER).map((k) => <option key={k} value={k}>{t(`ma_sort_${k}`)}</option>)}</select>
+              </label>
+            )}
+          </div>
+          {own && labels.length > 0 && (
+            <div className="chip-row ma-chips">
+              <button type="button" className={`chip ${label ? '' : 'on'}`} onClick={() => setLabel(null)}>{t('ma_all')}</button>
+              {labels.map((l) => <button key={l} type="button" className={`chip ${label === l ? 'on' : ''}`} onClick={() => setLabel(label === l ? null : l)}><Icon name="tag" size={14} /> {l}</button>)}
+              {!viewAs && <button type="button" className="chip" onClick={() => setEditing(true)}><Icon name="pen" size={14} /> {t('ma_editLabels')}</button>}
+            </div>
+          )}
+          <Waiting of={[notes]} />
+          {notes.ready && shown.length === 0 && (
+            <Empty icon={own ? 'note' : place === 'archive' ? 'archive' : 'bell'} tint="#f5b700" title={t(query || label ? 'ma_noNoteMatch' : own ? 'ma_notesEmpty' : place === 'archive' ? 'ma_archiveEmpty' : 'ma_remindersEmpty')}>
+              {own && !query && !label && !viewAs && t('ma_notesHelp')}
+            </Empty>
+          )}
+          {pinned.length > 0 && <><h4 className="ma-label">{t('ma_pinned')}</h4><Wall notes={pinned} wide={wide} canMove={canMove} /></>}
+          {others.length > 0 && <>{pinned.length > 0 && <h4 className="ma-label">{t('ma_others')}</h4>}<Wall notes={others} wide={wide} canMove={canMove} /></>}
+          {canMove && shown.length > 1 && <p className="muted small">{t('ma_dragNotes')}</p>}
+        </>
       )}
-      <Waiting of={[notes]} />
-      {notes.ready && shown.length === 0 && (
-        <Empty icon={archive ? 'archive' : 'note'} tint="#f5b700" title={t(query || label ? 'ma_noNoteMatch' : archive ? 'ma_archiveEmpty' : 'ma_notesEmpty')}>
-          {!archive && !query && !label && !viewAs && t('ma_notesHelp')}
-        </Empty>
-      )}
-      {pinned.length > 0 && <><h4 className="ma-label">{t('ma_pinned')}</h4><Wall notes={pinned} /></>}
-      {others.length > 0 && <>{pinned.length > 0 && <h4 className="ma-label">{t('ma_others')}</h4>}<Wall notes={others} /></>}
+      {editing && <Labels labels={labels} notes={notes.rows} onClose={() => setEditing(false)} />}
     </>
   );
 }
 
-const Wall = ({ notes }) => <div className="note-wall">{notes.map((n) => <Card key={n.id} n={n} />)}</div>;
+/** The cards. Drag one to its place, or use Alt and the arrow keys. */
+function Wall({ notes, wide, canMove }) {
+  const [moving, setMoving] = useState(null); // { id, ids }: the order while a card is dragged
+  const sorted = moving ? [...notes].sort((a, b) => moving.ids.indexOf(a.id) - moving.ids.indexOf(b.id)) : notes;
+  const put = (list, id) => {
+    const i = list.findIndex((n) => n.id === id);
+    if (i >= 0 && notes[i]?.id !== id) save('mini_notes', { ...list[i], position: placeBetween(list[i - 1], list[i + 1]) });
+  };
+  const moved = (list, id, to) => { const rest = list.filter((x) => x !== id); rest.splice(to, 0, id); return rest; };
+  const props = (n) => (!canMove ? {} : {
+    draggable: true,
+    onDragStart: (e) => { e.dataTransfer.effectAllowed = 'move'; e.dataTransfer.setData('text/plain', n.title); const ids = notes.map((x) => x.id); setTimeout(() => setMoving({ id: n.id, ids })); },
+    onDragEnter: () => setMoving((m) => (m && m.id !== n.id && m.ids.includes(n.id) ? { ...m, ids: moved(m.ids, m.id, m.ids.indexOf(n.id)) } : m)),
+    onDragOver: (e) => { if (moving) { e.preventDefault(); e.dataTransfer.dropEffect = 'move'; } },
+    onDrop: (e) => { if (moving) { e.preventDefault(); put(sorted, moving.id); } },
+    onDragEnd: () => setMoving(null),
+    onKeyDown: (e) => {
+      const by = { ArrowLeft: -1, ArrowUp: -1, ArrowRight: 1, ArrowDown: 1 }[e.key], i = notes.indexOf(n);
+      if (!e.altKey || !by || i + by < 0 || i + by >= notes.length) return;
+      e.preventDefault();
+      const ids = moved(notes.map((x) => x.id), n.id, i + by);
+      put([...notes].sort((a, b) => ids.indexOf(a.id) - ids.indexOf(b.id)), n.id);
+    },
+  });
+  return <div className={`note-wall ${wide ? 'wide' : ''}`}>{sorted.map((n) => <Card key={n.id} n={n} lifted={moving?.id === n.id} {...props(n)} />)}</div>;
+}
 
-function Card({ n }) {
+/** Deleted notes, kept for 60 days. Loaded only when opened. */
+function Trash() {
+  const t = useT();
+  const { me } = useApp();
+  const [rows, setRows] = useState(null);
+  const [failed, setFailed] = useState(false);
+  const load = useCallback(() => {
+    setFailed(false);
+    supabase.from('mini_notes').select('*').eq('profile_id', me.id).eq('deleted', true).gt('updated_at', new Date(Date.now() - 60 * 86400000).toISOString()).order('updated_at', { ascending: false }).limit(300)
+      .then(({ data, error }) => { if (error) setFailed(error); else setRows(data.filter((n) => !noteEmpty(n))); }, setFailed);
+  }, [me.id]);
+  useEffect(load, [load]);
+  if (failed) return <LoadFailed error={failed} onRetry={load} />;
+  if (!rows) return <p className="muted center">{t('loading')}</p>;
+  const drop = (list) => setRows((r) => r.filter((n) => !list.includes(n)));
+  const restore = async (n) => { drop([n]); if (await save('mini_notes', { ...n, deleted: false })) toast(t('ma_noteRestored')); else load(); };
+  async function wipe(list) {
+    if (!(await ask(t(list.length === 1 ? 'ma_deleteForever' : 'ma_emptyTrashAsk'), { confirm: t('delete'), danger: true }))) return;
+    drop(list);
+    // the words go now; the empty rows follow within 60 days
+    for (let i = 0; i < list.length; i += 50) {
+      const { error } = await supabase.from('mini_notes').update({ title: '', body: '', checklist: null, labels: [], color: '', reminder_at: null, pinned: false }).in('id', list.slice(i, i + 50).map((n) => n.id));
+      if (error) { showError(error); load(); return; }
+    }
+  }
+  if (!rows.length) return <Empty icon="trash" tint="#f5b700" title={t('ma_trashEmpty')} />;
+  return (
+    <>
+      <div className="row between"><p className="muted small">{t('ma_trashNote')}</p><button type="button" className="btn small" onClick={() => wipe(rows)}>{t('ma_emptyTrash')}</button></div>
+      <div className="note-wall">
+        {rows.map((n) => (
+          <div key={n.id} className={`note-card ${n.color ? `note-${n.color}` : ''}`}>
+            <Face n={n} />
+            <span className="row"><button type="button" className="btn small" onClick={() => restore(n)}>{t('ma_restore')}</button><button type="button" className="icon-btn" aria-label={t('ma_deleteForever')} title={t('ma_deleteForever')} onClick={() => wipe([n])}><Icon name="trash" size={17} /></button></span>
+          </div>
+        ))}
+      </div>
+    </>
+  );
+}
+
+function Labels({ labels, notes, onClose }) {
+  const t = useT();
+  const change = (list) => list.forEach((n) => save('mini_notes', n));
+  async function rename(l) {
+    const next = (await askText(t('ma_renameLabel'), { value: l, confirm: t('save') }))?.trim().slice(0, 30);
+    if (next && next !== l) change(relabel(notes, l, next));
+  }
+  const remove = (l) => { const before = notes.filter((n) => n.labels.includes(l)); change(relabel(notes, l, null)); toastAction(t('ma_labelDeleted'), t('undo'), () => change(before)); };
+  return (
+    <Sheet title={t('ma_editLabels')} onClose={onClose}>
+      <p className="muted small">{t('ma_labelsNote')}</p>
+      {labels.map((l) => (
+        <div key={l} className="ma-row"><Icon name="tag" size={18} /><span className="grow">{l}</span>
+          <button type="button" className="icon-btn" aria-label={`${t('ma_renameLabel')}: ${l}`} title={t('ma_renameLabel')} onClick={() => rename(l)}><Icon name="pen" size={18} /></button>
+          <button type="button" className="icon-btn" aria-label={`${t('delete')}: ${l}`} title={t('delete')} onClick={() => remove(l)}><Icon name="trash" size={18} /></button>
+        </div>
+      ))}
+    </Sheet>
+  );
+}
+
+function Card({ n, lifted, ...props }) {
+  const open = (e) => { if (e.metaKey || e.ctrlKey || e.shiftKey || e.button) return; e.preventDefault(); morph(n.id, `#/apps/notes/${n.id}`); };
+  return <a className={`note-card ${n.color ? `note-${n.color}` : ''} ${lifted ? 'lifted' : ''}`} data-note={n.id} href={`#/apps/notes/${n.id}`} onClick={open} {...props}><Face n={n} /></a>;
+}
+
+function Face({ n }) {
   const t = useT();
   return (
-    <a className={`note-card ${n.color ? `note-${n.color}` : ''}`} href={`#/apps/notes/${n.id}`}>
+    <>
       {n.title && <strong>{n.title}</strong>}
       {n.checklist ? (
         <>
@@ -82,7 +219,7 @@ function Card({ n }) {
       ) : n.body && <p>{n.body}</p>}
       {n.reminder_at && <span className="note-tag"><Icon name="bell" size={12} /> {when(n.reminder_at, t)}</span>}
       {n.labels.slice(0, 3).map((l) => <span key={l} className="note-tag">{l}</span>)}
-    </a>
+    </>
   );
 }
 const when = (iso, t) => { const d = new Date(iso); return `${showDay(isoDay(d), { day: 'numeric', month: 'short' }, t.lang)}, ${clock(isoTime(d))}`; };
@@ -172,7 +309,7 @@ function Editor({ id, isNew, notes }) {
   }
 
   return (
-    <div className={`note-page ${note.color ? `note-${note.color}` : ''}`}>
+    <div className={`note-page ${note.color ? `note-${note.color}` : ''}`} onClickCapture={(e) => { if (e.target.closest('a[href="#/apps/notes"]') && !e.ctrlKey && !e.metaKey) { e.preventDefault(); morph(id, '#/apps/notes'); } }}>
       <AppHead title="" back="#/apps/notes">
         <span className="muted small" role="status">{state && t(`ma_${state}`)}</span>
         <button type="button" className="icon-btn" aria-pressed={note.pinned} aria-label={t(note.pinned ? 'ma_unpin' : 'ma_pin')} title={t(note.pinned ? 'ma_unpin' : 'ma_pin')} onClick={() => set({ pinned: !note.pinned })}><Icon name={note.pinned ? 'pinFilled' : 'pushpin'} size={21} /></button>

@@ -420,7 +420,7 @@ fun MainScreen() {
             } }
             page<MiniAppRoute> {
                 when (it.toRoute<MiniAppRoute>().app) {
-                    "notes" -> com.porch.app.ui.profile.ViewedApp("notes", back) { com.porch.app.ui.apps.NotesScreen(back, onOpen = { id -> nav.navigate(NoteRoute(id)) }) }
+                    "notes" -> com.porch.app.ui.profile.ViewedApp("notes", back) { com.porch.app.ui.apps.NotesScreen(back) }
                     "tasks" -> com.porch.app.ui.profile.ViewedApp("tasks", back) { com.porch.app.ui.apps.TasksScreen(back, onCalendar = { nav.navigate(MiniAppRoute("calendar")) { launchSingleTop = true } }) }
                     "wallet" -> com.porch.app.ui.profile.ViewedApp("wallet", back) { com.porch.app.ui.apps.WalletScreen(back) }
                     "coins" -> com.porch.app.ui.apps.CoinsScreen(back, onOpenPost = { id -> nav.navigate(PostRoute(id)) }, onShop = { nav.navigate(MiniAppRoute("shop")) { launchSingleTop = true } })
@@ -436,7 +436,7 @@ fun MainScreen() {
                 com.porch.app.ui.apps.GameScreen(entry.toRoute<GameRoute>().id, back, onOpenProfile = profile,
                     onOpenGame = { id -> nav.navigate(GameRoute(id)) { popUpTo<GameRoute> { inclusive = true } } })
             }
-            page<NoteRoute> { com.porch.app.ui.apps.NoteEditor(it.toRoute<NoteRoute>().id, back) }
+            page<NoteRoute> { com.porch.app.ui.apps.NoteEditor(it.toRoute<NoteRoute>().id, onBack = back) }
             page<FriendsRoute> { TabPage(tabPad) { FriendsScreen(profile, onFindPeople = { nav.navigate(SearchRoute) }) } }
             page<ChatsRoute> { TabPage(tabPad) { ChatsScreen(chat, onNewChat = { nav.navigate(NewChatRoute) }) } }
             page<MeRoute> { TabPage(tabPad) {

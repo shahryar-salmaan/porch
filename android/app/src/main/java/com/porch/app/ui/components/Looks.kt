@@ -193,7 +193,7 @@ fun OnWash(item: ShopItem?, content: @Composable () -> Unit) {
 @Composable
 fun frameModifier(item: ShopItem, size: Dp): Modifier {
     val art = remember(item) { frameArt(item) }
-    val moving = size >= 40.dp && art.any { it.moves != null } && !still()
+    val moving = size >= (if (com.porch.app.data.SlowPhone.yes) 60.dp else 40.dp) && art.any { it.moves != null } && !still()
     val at = turning(FRAME_MS, moving)
     return Modifier.drawWithContent { drawContent(); drawFrame(art, if (moving) at.value else null) }   // read while drawing, so nothing is built again
 }
