@@ -105,15 +105,15 @@ fun CoinsScreen(onBack: () -> Unit, onOpenPost: (Long) -> Unit = {}, onShop: () 
 }
 
 @Composable
-private fun SendCoins(person: PickedPerson, balance: Long, onDismiss: () -> Unit, onSent: suspend () -> Unit) {
+private fun SendCoins(person: PickedPerson, balance: Long, onDismiss: () -> Unit, chat: String? = null, group: Boolean = false, onSent: suspend () -> Unit) {
     val scope = rememberCoroutineScope()
     val request = remember(person.id) { java.util.UUID.randomUUID().toString() }   // a retry of this send can't count twice
     var busy by remember { mutableStateOf(false) }
     PorchSheet("Send coins", onDismiss = onDismiss) { close ->
-        CoinAmount(person, balance, busy) { amount, note ->
+        CoinAmount(person, balance, busy, about = if (group) "Everyone in this group will see it, with your note." else null) { amount, note ->
             busy = true
             scope.launch {
-                attempt { Repo.sendCoins(person.id, amount, note, request) }
+                attempt { Repo.sendCoins(person.id, amount, note, request, chat) }
                     .onSuccess { onSent(); AppState.toast("${coins(amount)} ${if (amount == 1L) "coin" else "coins"} sent to ${person.name}"); close {} }
                     .onFailure { AppState.toast(Errors.message(it)) }
                 busy = false
@@ -122,9 +122,9 @@ private fun SendCoins(person: PickedPerson, balance: Long, onDismiss: () -> Unit
     }
 }
 
-/** Coins from a chat: straight to the person you're writing with; in a group you pick who first. */
+/** Coins from a chat: straight to the person you're writing with; in a group you pick who first. A card about it appears in the chat (120). */
 @Composable
-fun ChatCoins(people: List<PickedPerson>, onDismiss: () -> Unit) {
+fun ChatCoins(chatId: String, group: Boolean, people: List<PickedPerson>, onSent: suspend () -> Unit = {}, onDismiss: () -> Unit) {
     var to by remember { mutableStateOf(people.singleOrNull()) }
     var balance by remember { mutableStateOf(lastBalance) }
     suspend fun load() { attempt { Repo.myCoins() }.onSuccess { balance = it.balance; lastBalance = it.balance } }
@@ -132,7 +132,7 @@ fun ChatCoins(people: List<PickedPerson>, onDismiss: () -> Unit) {
     // The list closes just before it says who was picked, so look at both together.
     var closed by remember { mutableStateOf(false) }
     LaunchedEffect(closed) { if (closed && to == null) onDismiss() }
-    to?.let { SendCoins(it, balance ?: 0, onDismiss) { load() } }
+    to?.let { SendCoins(it, balance ?: 0, onDismiss, chatId, group) { onSent(); load() } }
         ?: PeoplePicker("Send coins to", multi = false, from = people, onDismiss = { closed = true }) { to = it.first() }
 }
 
@@ -235,7 +235,7 @@ private fun CoinLine(r: CoinRow, onOpenPost: (Long) -> Unit) {
 
 /** How many, and a few words with it. [balance]: what you can send from; null for the [owner], who makes or removes coins. */
 @Composable
-internal fun CoinAmount(to: PickedPerson, balance: Long?, busy: Boolean, owner: OwnerSide? = null, onSend: (Long, String) -> Unit) {
+internal fun CoinAmount(to: PickedPerson, balance: Long?, busy: Boolean, owner: OwnerSide? = null, about: String? = null, onSend: (Long, String) -> Unit) {
     var text by remember { mutableStateOf("") }
     var note by remember { mutableStateOf("") }
     val amount = text.toLongOrNull() ?: 0
@@ -273,6 +273,7 @@ internal fun CoinAmount(to: PickedPerson, balance: Long?, busy: Boolean, owner: 
             }
         }
         OutlinedTextField(note, { note = it.take(100) }, Modifier.fillMaxWidth(), singleLine = true, shape = RoundedCornerShape(14.dp), label = { Text("Add a note (optional)") })
+        if (about != null) Text(about, style = MaterialTheme.typography.bodySmall, color = MaterialTheme.colorScheme.onSurfaceVariant)
         DialogConfirm({ onSend(amount, note.trim()) }, Modifier.fillMaxWidth(), enabled = !busy && amount in 1..most) {
             val verb = if (owner == null) "Send" else if (owner.take) "Take away" else "Add"
             Text(when { busy -> "One moment…"; amount > 0 -> "$verb ${coins(amount)}"; else -> verb })

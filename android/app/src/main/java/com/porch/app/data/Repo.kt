@@ -458,8 +458,8 @@ object Repo {
     // Porch coins (097). [request] is made once per send, so trying again can't send twice.
     suspend fun myCoins(): Coins = db.rpc("my_coins").decodeAs<Coins>()
 
-    suspend fun sendCoins(to: String, amount: Long, note: String, request: String) {
-        db.rpc("send_coins", buildJsonObject { put("p_to", to); put("p_amount", amount); put("p_note", note); put("p_request", request) })
+    suspend fun sendCoins(to: String, amount: Long, note: String, request: String, chat: String? = null) {
+        db.rpc("send_coins", buildJsonObject { put("p_to", to); put("p_amount", amount); put("p_note", note); put("p_request", request); if (chat != null) put("p_chat", chat) })
     }
 
     // The coin shop (109)
@@ -1834,6 +1834,10 @@ object Repo {
     suspend fun profileIsBanned(id: String): Boolean = rpcText("profile_is_banned", buildJsonObject { put("p_profile", id) }) == "true"
 
     suspend fun linkedProfiles(id: String): List<LinkedProfile> = rpcList("linked_profiles", buildJsonObject { put("p", id) })
+
+    suspend fun staffList(): List<StaffMember> = rpcList("staff_list", buildJsonObject { })
+    /** Gives, changes or (null) takes away a staff role. The database checks that you may, and logs it. */
+    suspend fun setStaffRole(id: String, role: String?) { db.rpc("set_staff_role", buildJsonObject { put("p_profile", id); put("p_role", role) }) }
 
     suspend fun setVerified(id: String, kind: String?) {
         db.rpc("set_verified", buildJsonObject { put("p_profile", id); put("p_kind", kind) })

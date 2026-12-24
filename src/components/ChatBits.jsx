@@ -8,7 +8,7 @@ import { ask, showError, toast } from '../lib/feedback.jsx';
 import { clearChat, isMuted, markRead, markUnread, setMute } from '../lib/chatActions.js';
 
 // The "⋯" menu for a chat: read/unread, mute, delete. Used in the list and the chat header.
-export function ChatMenu({ chatId, meId, unread, mutedUntil, ignored, onChanged, onDeleted, align = 'right' }) {
+export function ChatMenu({ chatId, meId, unread, mutedUntil, ignored, onChanged, onDeleted, onCoins = null, align = 'right' }) {
   const t = useT();
   const [open, setOpen] = useState(false);
   const [muteOpen, setMuteOpen] = useState(false);
@@ -30,6 +30,7 @@ export function ChatMenu({ chatId, meId, unread, mutedUntil, ignored, onChanged,
       </button>
       {open && (
         <div className={`menu ${align === 'left' ? 'menu-left' : ''}`} role="menu">
+          {onCoins && <button onClick={() => { setOpen(false); onCoins(); }}><Icon name="coins" size={18} /> {t('coinsSend')}</button>}
           {unread
             ? <button onClick={() => run(() => markRead(chatId, meId))}><Icon name="markRead" size={18} /> {t('markRead')}</button>
             : <button onClick={() => run(() => markUnread(chatId, meId))}><Icon name="markUnread" size={18} /> {t('markUnread')}</button>}

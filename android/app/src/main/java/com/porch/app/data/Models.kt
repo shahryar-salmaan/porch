@@ -109,6 +109,7 @@ data class FeedPost(
     /** On a profile: shown because this person reposted it (when, and who). */
     @kotlinx.serialization.Transient val repostedBy: TagRef? = null,
     @kotlinx.serialization.Transient val repostedAt: String? = null,
+    @kotlinx.serialization.Transient val loadedAt: LoadedAt = LoadedAt(),
 ) {
     val photoUrls: List<String> get() = listOfNotNull(imageUrl) + additionalImageUrls
 }
@@ -316,6 +317,8 @@ data class Message(
     @SerialName("story_ref") val storyRef: StoryRef? = null,
     /** A poll in a group (update 107): the message's words are the question. */
     val poll: ChatPoll? = null,
+    /** Porch coins sent with this message (update 120): only the server can write it. */
+    val coins: ChatCoins? = null,
     // only on this phone: a message you sent that is still on its way, or didn't go
     @kotlinx.serialization.Transient val sending: Boolean = false,
     @kotlinx.serialization.Transient val failed: Boolean = false,
@@ -331,9 +334,13 @@ data class Message(
 
     /** Text messages and shared posts can be forwarded. Photos and voice messages are stored for their
      *  own chat, and disappearing messages must not travel on (the website has the same rule). */
-    fun canBeForwarded(): Boolean = body.isNotBlank() && deletedAt == null && poll == null && kind != "system" && imageUrl == null &&
+    fun canBeForwarded(): Boolean = body.isNotBlank() && deletedAt == null && poll == null && coins == null && kind != "system" && imageUrl == null &&
         audioUrl == null && expiresAt == null && additionalImageUrls.isEmpty()
 }
+
+/** Coins in a chat: how many, for whom, and the note that went with them. */
+@Serializable
+data class ChatCoins(val amount: Long = 0, val to: String? = null, val note: String = "")
 
 @Serializable
 data class StoryRef(
@@ -447,6 +454,17 @@ data class LinkedProfile(
     val username: String = "",
     @SerialName("display_name") val displayName: String = "",
     @SerialName("is_main") val isMain: Boolean = false,
+)
+
+/** Someone on the staff (staff_list), shown by their main profile. */
+@Serializable
+data class StaffMember(
+    @SerialName("profile_id") val id: String? = null,
+    val username: String? = null,
+    @SerialName("display_name") val displayName: String? = null,
+    @SerialName("avatar_url") val avatarUrl: String? = null,
+    val role: String? = null,
+    @SerialName("granted_by_username") val grantedBy: String? = null,
 )
 
 /** A pending verification request, for staff who review them. */

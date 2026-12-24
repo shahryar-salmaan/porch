@@ -470,6 +470,7 @@ fun PostCard(
     onInterest: ((Boolean) -> Unit)? = null,   // For You: interested or not
 ) {
     val me = AppState.me ?: return
+    @Suppress("NAME_SHADOWING") val post = com.porch.app.data.PostMemory.now(me.id, post)   // with what you did since it was loaded
     val scope = rememberCoroutineScope()
     val haptics = LocalHapticFeedback.current
     // Comments slide up over the list (the post page still has them all under the post)
@@ -524,10 +525,12 @@ fun PostCard(
         busy = true
         reaction = kind
         likes += (if (kind != null) 1 else 0) - (if (before != null) 1 else 0)
-        scope.launch {
+        com.porch.app.data.PostMemory.reacted(me.id, post.id, kind)
+        AppState.finish {
             attempt { Repo.setReaction(post.id, me.id, kind, hadOne = before != null) }.onFailure {
                 reaction = before
                 likes += (if (before != null) 1 else 0) - (if (kind != null) 1 else 0)
+                com.porch.app.data.PostMemory.reacted(me.id, post.id, before)
                 AppState.toast(Errors.message(it))
             }
             busy = false
@@ -649,6 +652,7 @@ fun PostCard(
                                     attempt { Repo.setPostSaved(post.id, me.id, bookmarkId == null) }
                                         .onSuccess {
                                             bookmarkId = it
+                                            com.porch.app.data.PostMemory.saved(me.id, post.id, it)
                                             onChanged(post.copy(bookmarkId = it))
                                             if (it == null) AppState.toast("Removed from saved posts")
                                             else AppState.toast("Post saved", "Add to collection") { collectionOpen = true }
@@ -850,11 +854,13 @@ fun PostCard(
                                     val want = !reposted
                                     busy = true
                                     reposted = want; reposts += if (want) 1 else -1
-                                    scope.launch {
+                                    com.porch.app.data.PostMemory.reposted(me.id, post.id, want)
+                                    AppState.finish {
                                         attempt { Repo.setReposted(post.id, me.id, want) }
                                             .onSuccess { AppState.toast(if (want) "Reposted to your profile" else "Repost removed") }
                                             .onFailure {
                                                 reposted = !want; reposts += if (want) -1 else 1
+                                                com.porch.app.data.PostMemory.reposted(me.id, post.id, !want)
                                                 AppState.toast(Errors.message(it))
                                             }
                                         busy = false
@@ -878,7 +884,7 @@ fun PostCard(
                 if (if (mine) gifts > 0 else !post.authorIsBot) ActionPill(onClick = { gifting = true }, label = if (mine) "See who gave coins" else "Give coins", count = gifts) {
                     Icon(PorchIcons.Coins, null, Modifier.size(21.dp), tint = if (gifts > 0) com.porch.app.ui.apps.CoinGold else MaterialTheme.colorScheme.onSurface)
                 }
-                if (gifting) GiftSheet(post, onTotal = { gifts = it }, onOpenProfile = onOpenProfile, onDismiss = { gifting = false })
+                if (gifting) GiftSheet(post, onTotal = { gifts = it; com.porch.app.data.PostMemory.gifted(me.id, post.id, it) }, onOpenProfile = onOpenProfile, onDismiss = { gifting = false })
                 // Other reactions than hearts: tap the little faces to see who reacted.
                 val tops = post.topReactions.map { if (it == "like") "love" else it }.distinct().filter { it != "love" }
                 if (likes > 0 && tops.isNotEmpty()) {

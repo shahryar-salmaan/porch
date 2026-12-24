@@ -1597,6 +1597,7 @@ private fun OneChat(
                                         onOpenSender = { sender?.let { onOpenProfile(it.username) } },
                                         onOpenProfile = onOpenProfile,
                                         onSendSticker = { sendSticker(it) },
+                                        coinsTo = if (info?.kind == "group") m.coins?.to?.let { if (it == me.id) "you" else nameOf(it) ?: "someone" } else null,
                                         pollCard = m.poll?.let { poll -> { modifier, hold ->
                                             ChatPollCard(com.porch.app.data.ChatPoll.question(m.body), poll, me.id, { byId[it]?.profile }, { vote(m, it) }, { pollVotes = m.id }, hold, modifier)
                                         } },
@@ -1795,8 +1796,10 @@ private fun OneChat(
                 onEnd = { scope.launch { attempt { Repo.endChatPoll(id) }.onSuccess { saved -> setPoll(id) { saved } }.onFailure { AppState.toast(Errors.message(it)) } } },
                 onOpen = { u -> pollVotes = null; onOpenProfile(u) }, onDismiss = { pollVotes = null })
         } } }
-        if (coinsOpen) com.porch.app.ui.apps.ChatCoins(members.mapNotNull { it.profile }.filter { it.id != me.id && !it.isBot }
-            .map { PickedPerson(it.id, it.displayName, it.avatarUrl, it.username, it.verified) }, onDismiss = { coinsOpen = false })
+        if (coinsOpen) com.porch.app.ui.apps.ChatCoins(chatId, kind == "group", members.mapNotNull { it.profile }.filter { it.id != me.id && !it.isBot }
+            .map { PickedPerson(it.id, it.displayName, it.avatarUrl, it.username, it.verified) },
+            // the card is on its way by live update; ask too, in case that is slow
+            onSent = { stick = true; messages.maxOfOrNull { it.id }?.takeIf { it > 0 }?.let { last -> attempt { Repo.messagesAfter(chatId, last) }.onSuccess { merge(it) } } }, onDismiss = { coinsOpen = false })
         if (searchOpen) ChatSearchSheet(
             chatId, clearedId, nameOf = { id -> nameOf(id) },
             onDismiss = { searchOpen = false },

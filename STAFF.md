@@ -52,7 +52,9 @@ select po.owner_id, 'owner'
 on conflict (owner_id) do update set role = 'owner';
 ```
 
-Refresh Porch: the **Admin** tab appears. Add other staff from **Admin → Staff**.
+Refresh Porch: the **Admin** tab appears. Add, change or remove other staff from **Admin → Staff** on the website, or
+**Settings → Staff tools → Staff** in the Android app. On both you can also open someone's profile, then their staff tools,
+and change **Staff role**.
 
 ## Restrictions, For You reach and badges (database update 006)
 

@@ -279,7 +279,7 @@ internal fun StoryViewer(groups: List<StoryGroup>, start: Int, onOpenProfile: (S
     val seenNow = remember { mutableSetOf<Long>() }
     val scope = rememberCoroutineScope()
     val haptic = LocalHapticFeedback.current
-    val dragY = remember { Animatable(0f) }
+    val dragY = remember { com.porch.app.ui.components.Pulled() }
     val density = LocalDensity.current
 
     val group = groups.getOrNull(gi)
@@ -332,10 +332,10 @@ internal fun StoryViewer(groups: List<StoryGroup>, start: Int, onOpenProfile: (S
                             onDragEnd = {
                                 dragging = false
                                 if (dragY.value > 140.dp.toPx()) onClose()
-                                else scope.launch { dragY.animateTo(0f, spring(dampingRatio = 0.8f)) }
+                                else dragY.glide(scope, 0f, spring(dampingRatio = 0.8f))
                             },
-                            onDragCancel = { dragging = false; scope.launch { dragY.animateTo(0f) } },
-                        ) { _, dy -> scope.launch { dragY.snapTo((dragY.value + dy).coerceAtLeast(0f)) } }
+                            onDragCancel = { dragging = false; dragY.glide(scope, 0f) },
+                        ) { _, dy -> dragY.put((dragY.value + dy).coerceAtLeast(0f)) }
                     },
             ) { g ->
                 val grp = groups.getOrNull(g) ?: return@AnimatedContent

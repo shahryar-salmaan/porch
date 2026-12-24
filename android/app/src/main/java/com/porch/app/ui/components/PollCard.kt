@@ -39,6 +39,7 @@ import androidx.compose.ui.unit.dp
 import com.porch.app.data.AppState
 import com.porch.app.data.Errors
 import com.porch.app.data.PollView
+import com.porch.app.data.PostMemory
 import com.porch.app.data.Repo
 import com.porch.app.ui.theme.Space
 import kotlinx.coroutines.launch
@@ -64,10 +65,12 @@ fun PollCard(postId: Long, start: PollView) {
         val before = poll
         poll = poll.tappedLocally(i)
         busy = true
-        scope.launch {
+        val me = AppState.me?.id.orEmpty()
+        PostMemory.voted(me, postId, poll)
+        AppState.finish {
             runCatching { Repo.votePoll(postId, choice) }
-                .onSuccess { it?.let { fresh -> poll = fresh } }
-                .onFailure { poll = before; AppState.toast(Errors.message(it)) }
+                .onSuccess { it?.let { fresh -> poll = fresh; PostMemory.voted(me, postId, fresh) } }
+                .onFailure { poll = before; PostMemory.voted(me, postId, before); AppState.toast(Errors.message(it)) }
             busy = false
         }
     }

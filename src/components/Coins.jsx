@@ -75,24 +75,26 @@ function CoinLine({ row }) {
   return link ? <a className="send-row coin-line" href={link}>{body}</a> : <div className="send-row coin-line">{body}</div>;
 }
 
-function SendCoins({ balance, onClose, onSent }) {
+// From a chat: `chat` is its id and `people` who can get them; with one person there's nothing to pick.
+export function SendCoins({ balance, chat = null, people = null, onClose, onSent }) {
   const t = useT();
   const { rel, me } = useApp();
   const [friends, setFriends] = useState(null);
   const [failed, setFailed] = useState(null);
   const [query, setQuery] = useState('');
-  const [to, setTo] = useState(null);
+  const [to, setTo] = useState(people?.length === 1 ? people[0] : null);
   const [text, setText] = useState('');
   const [note, setNote] = useState('');
   const [busy, setBusy] = useState(false);
-  const request = useRef(null); // one per send: trying again after a lost connection can't send twice
+  const request = useRef(people?.length === 1 ? crypto.randomUUID() : null); // one per send: trying again after a lost connection can't send twice
 
   const load = useCallback(async () => {
+    if (people) return;
     const ids = [...rel.friends].slice(0, 1000);
     if (ids.length === 0) return setFriends([]);
     const { data, error } = await supabase.from('profiles').select('id, username, display_name, avatar_url, verified, is_bot').in('id', ids).order('display_name');
     if (error) setFailed(error); else { setFailed(null); setFriends(data.filter((p) => !p.is_bot)); }
-  }, [rel.friends]);
+  }, [rel.friends, people]);
   useEffect(() => { load(); }, [load]);
 
   // Friends at once, then everyone else who matches.
@@ -100,7 +102,7 @@ function SendCoins({ balance, onClose, onSent }) {
   const [found, setFound] = useState({ q: '', rows: [] });
   const [again, setAgain] = useState(0);
   useEffect(() => {
-    if (!q) return undefined;
+    if (!q || people) return undefined;
     let alive = true;
     const timer = setTimeout(async () => {
       const { data, error } = await supabase.rpc('search_all', { p_query: q, p_kind: 'people', p_limit: 30, p_offset: 0 });
@@ -110,9 +112,9 @@ function SendCoins({ balance, onClose, onSent }) {
         .map((r) => ({ id: r.id, username: r.extra?.username || '', display_name: r.title, avatar_url: r.image_url, verified: r.verified })) });
     }, 250);
     return () => { alive = false; clearTimeout(timer); };
-  }, [q, me.id, again]);
-  const mine = (friends || []).filter((p) => !q || p.display_name.toLowerCase().includes(q) || p.username.includes(q)).slice(0, 100);
-  const searching = Boolean(q) && found.q !== q && !failed;
+  }, [q, me.id, again, people]);
+  const mine = (people || friends || []).filter((p) => !q || p.display_name.toLowerCase().includes(q) || p.username.includes(q)).slice(0, 100);
+  const searching = !people && Boolean(q) && found.q !== q && !failed;
   const rows = q && found.q === q ? [...mine, ...found.rows.filter((r) => !mine.some((p) => p.id === r.id))] : mine;
   const amount = Number(text) || 0;
   const most = Math.min(balance, 100000);
@@ -122,7 +124,7 @@ function SendCoins({ balance, onClose, onSent }) {
     e.preventDefault();
     if (busy || amount < 1 || amount > most) return;
     setBusy(true);
-    const { error } = await supabase.rpc('send_coins', { p_to: to.id, p_amount: amount, p_note: note.trim(), p_request: request.current });
+    const { error } = await supabase.rpc('send_coins', { p_to: to.id, p_amount: amount, p_note: note.trim(), p_request: request.current, ...(chat ? { p_chat: chat } : {}) });
     setBusy(false);
     if (error) return showError(error);
     toast(t('giftDone', { name: to.display_name, n: t.num(amount) }));
@@ -142,8 +144,8 @@ function SendCoins({ balance, onClose, onSent }) {
             <input className="input" autoFocus placeholder={t('coinsSearch')} aria-label={t('coinsSearch')} value={query} onChange={(e) => setQuery(e.target.value)} />
             <div className="send-list">
               {failed && <LoadFailed error={failed} onRetry={() => { setFailed(null); load(); setAgain((n) => n + 1); }} />}
-              {!q && rows.length > 0 && <p className="muted small">{t('coinsYourFriends')}</p>}
-              {!failed && rows.length === 0 && <p className="muted small">{(q ? searching : !friends) ? t('loading') : t(q ? 'noMatch' : 'coinsNoFriends')}</p>}
+              {!q && !people && rows.length > 0 && <p className="muted small">{t('coinsYourFriends')}</p>}
+              {!failed && rows.length === 0 && <p className="muted small">{(q ? searching : !friends && !people) ? t('loading') : t(q || people ? 'noMatch' : 'coinsNoFriends')}</p>}
               {rows.map((p) => (
                 <button type="button" key={p.id} className="send-row coin-pick" onClick={() => { request.current = crypto.randomUUID(); setTo(p); }}>
                   <Avatar profile={{ ...p, id: null }} size={42} />
@@ -160,6 +162,7 @@ function SendCoins({ balance, onClose, onSent }) {
               {[10, 50, 100, 500].map((n) => <button key={n} type="button" className={amount === n ? 'on' : ''} disabled={n > most} onClick={() => setText(String(n))}>{n}</button>)}
             </div>
             <input className="input" maxLength={100} placeholder={t('coinsNote')} aria-label={t('coinsNote')} value={note} onChange={(e) => setNote(e.target.value)} />
+            {people?.length > 1 && <p className="small muted">{t('coinsGroupSees')}</p>}
             <button className="btn primary" disabled={busy || amount < 1 || amount > most}>{amount > 0 ? t('giftGive', { n: t.num(amount) }) : t('send')}</button>
           </form>
         )}
@@ -260,6 +263,37 @@ function OwnerCoins({ onClose, onDone }) {
           </form>
         )}
       </div>
+    </div>
+  );
+}
+
+// "Send coins" in a chat's menu: reads the balance first, then the usual form. A card about it shows in the chat (update 120).
+export function ChatCoins({ chatId, people, onClose }) {
+  const [balance, setBalance] = useState(null);
+  const close = useRef(onClose);
+  close.current = onClose;
+  useEffect(() => {
+    let alive = true;
+    supabase.rpc('my_coins').then(({ data, error }) => {
+      if (!alive) return;
+      if (error) { showError(error); close.current(); } else setBalance(Number(data?.balance) || 0);
+    });
+    return () => { alive = false; };
+  }, []);
+  return balance === null ? null : <SendCoins balance={balance} chat={chatId} people={people} onClose={onClose} onSent={() => {}} />;
+}
+
+// The card in the chat: how many, who got them (in a group) and the note.
+export function CoinCard({ coins, fromMe, to }) {
+  const t = useT();
+  return (
+    <div className="coin-card">
+      <span className="coin-mark"><Icon name="coins" size={22} /></span>
+      <span className="coin-card-text">
+        <span className="small muted">{to ? t(fromMe ? 'coinsYouSentTo' : 'coinsSentTo', { name: to }) : t(fromMe ? 'coinsYouSent' : 'coinsSentYou')}</span>
+        <strong>{t(coins.amount === 1 ? 'coinsOne' : 'shopCosts', { n: t.num(coins.amount) })}</strong>
+      </span>
+      {coins.note && <span className="coin-card-note">{coins.note}</span>}
     </div>
   );
 }

@@ -188,6 +188,8 @@ fun MessageBubble(
     onSendSticker: ((String) -> Unit)? = null,
     /** Draws the poll of a message that has one; gets what press-and-hold does. */
     pollCard: (@Composable (Modifier, () -> Unit) -> Unit)? = null,
+    /** In a group: who got the coins of this message. */
+    coinsTo: String? = null,
     /** Reactions that come and go now move; the ones there when the chat opens are simply there. */
     moveReactions: Boolean = true,
 ) {
@@ -199,7 +201,7 @@ fun MessageBubble(
     val scope = rememberCoroutineScope()
     val density = LocalDensity.current
     val limit = with(density) { 72.dp.toPx() }
-    val drag = remember { Animatable(0f) }
+    val drag = remember { com.porch.app.ui.components.Pulled() }
     var armed by remember { mutableStateOf(false) }
     var showTime by remember { mutableStateOf(false) }
     var viewing by remember { mutableStateOf<String?>(null) }
@@ -233,11 +235,10 @@ fun MessageBubble(
         }
         Box(Modifier.fillMaxWidth()) {
             // the reply arrow that appears while swiping
-            val progress = (drag.value / limit).coerceIn(0f, 1f)
             Icon(
                 PorchIcons.Reply, null,
                 Modifier.align(Alignment.CenterStart).padding(start = 8.dp).size(22.dp)
-                    .graphicsLayer { alpha = progress; scaleX = 0.6f + 0.4f * progress; scaleY = 0.6f + 0.4f * progress },
+                    .graphicsLayer { val progress = (drag.value / limit).coerceIn(0f, 1f); alpha = progress; scaleX = 0.6f + 0.4f * progress; scaleY = 0.6f + 0.4f * progress },
                 tint = MaterialTheme.colorScheme.onSurfaceVariant,
             )
             Row(
@@ -249,13 +250,13 @@ fun MessageBubble(
                             onDragEnd = {
                                 if (armed) onReply()
                                 armed = false
-                                scope.launch { drag.animateTo(0f, spring(dampingRatio = Spring.DampingRatioNoBouncy, stiffness = Spring.StiffnessMediumLow)) }
+                                drag.glide(scope, 0f, spring(dampingRatio = Spring.DampingRatioNoBouncy, stiffness = Spring.StiffnessMediumLow))
                             },
-                            onDragCancel = { armed = false; scope.launch { drag.animateTo(0f) } },
+                            onDragCancel = { armed = false; drag.glide(scope, 0f) },
                         ) { change, amount ->
                             val next = (drag.value + amount * 0.55f).coerceIn(0f, limit * 1.15f)
                             if (next > 0f) change.consume()
-                            scope.launch { drag.snapTo(next) }
+                            drag.put(next)
                             if (!armed && next >= limit) { armed = true; haptics.performHapticFeedback(HapticFeedbackType.LongPress) }
                             if (armed && next < limit * 0.8f) armed = false
                         }
@@ -288,16 +289,18 @@ fun MessageBubble(
                     val invite = if (!deleted && !hasPhoto && msg.audioUrl == null) GameInvite.parse(m.body) else null
                     if (msg.poll != null && !deleted && pollCard != null) {
                         pollCard(click) { haptics.performHapticFeedback(HapticFeedbackType.LongPress); onLongPress() }
+                    } else if (msg.coins != null && !deleted) {
+                        CoinCard(msg.coins, mine, coinsTo, click)
                     } else if (invite != null) {
                         // a game invitation: a card with a button that opens the game
                         val context = androidx.compose.ui.platform.LocalContext.current
-                        Surface(color = MaterialTheme.colorScheme.surfaceContainerHigh, shape = RoundedCornerShape(20.dp),
+                        Surface(color = MaterialTheme.colorScheme.surfaceContainerHigh, contentColor = MaterialTheme.colorScheme.onSurface, shape = RoundedCornerShape(20.dp),
                             modifier = Modifier.widthIn(max = 260.dp).then(click)) {
                             Column(Modifier.padding(14.dp)) {
                                 Text(invite.text, style = MaterialTheme.typography.bodyLarge, fontWeight = FontWeight.SemiBold)
                                 Text(if (mine) "You go first. They'll get your move." else "Tap Play to open the board.",
                                     style = MaterialTheme.typography.bodySmall, color = MaterialTheme.colorScheme.onSurfaceVariant, modifier = Modifier.padding(top = 2.dp))
-                                androidx.compose.material3.FilledTonalButton(onClick = {
+                                androidx.compose.material3.Button(onClick = {
                                     com.porch.app.ui.PendingLink.open(context, android.net.Uri.parse(if (invite.id != null) "porch://game/${invite.id}" else "porch://apps/games"))
                                 }, modifier = Modifier.padding(top = 10.dp).fillMaxWidth()) { Text(if (invite.id != null) "Play" else "Open Games") }
                             }
@@ -700,7 +703,7 @@ fun MessageSheet(
                         }
                     }
                 }
-                if (mine && m.body.isNotBlank() && m.poll == null) SheetAction(PorchIcons.Edit, "Edit") { close(onEdit) }
+                if (mine && m.body.isNotBlank() && m.poll == null && m.coins == null) SheetAction(PorchIcons.Edit, "Edit") { close(onEdit) }
                 if (mine) SheetAction(PorchIcons.Trash, "Unsend", danger = true) { close(onDelete) }
                 if (!mine) SheetAction(PorchIcons.Flag, "Report", danger = true) { close(onReport) }
             }
@@ -875,6 +878,26 @@ data class GameInvite(val text: String, val id: String?) {
             withId.matchEntire(b)?.let { return GameInvite(it.groupValues[1].trim(), it.groupValues[2]) }
             if (b.endsWith("Open Apps → Games to make your move.")) return GameInvite(b.removeSuffix("Open Apps → Games to make your move.").trim(), null)
             return null
+        }
+    }
+}
+
+/** Porch coins sent in this chat: how many, who got them (in a group) and the note. */
+@Composable
+private fun CoinCard(coins: com.porch.app.data.ChatCoins, mine: Boolean, to: String?, click: Modifier) {
+    val gold = com.porch.app.ui.apps.CoinGold
+    Surface(color = MaterialTheme.colorScheme.surfaceContainerHigh, contentColor = MaterialTheme.colorScheme.onSurface, shape = RoundedCornerShape(20.dp),
+        border = androidx.compose.foundation.BorderStroke(1.dp, gold.copy(alpha = 0.45f)), modifier = Modifier.widthIn(min = 170.dp, max = 260.dp).clip(RoundedCornerShape(20.dp)).then(click)) {
+        Column(Modifier.padding(14.dp)) {
+            Row(verticalAlignment = Alignment.CenterVertically) {
+                com.porch.app.ui.apps.CoinMark(40.dp)
+                Column(Modifier.padding(start = 12.dp)) {
+                    Text(if (to != null) (if (mine) "You sent $to" else "Sent $to") else if (mine) "You sent" else "Sent you", maxLines = 1, overflow = androidx.compose.ui.text.style.TextOverflow.Ellipsis,
+                        style = MaterialTheme.typography.bodySmall, color = MaterialTheme.colorScheme.onSurfaceVariant)
+                    Text("${java.text.NumberFormat.getIntegerInstance(java.util.Locale.US).format(coins.amount)} ${if (coins.amount == 1L) "coin" else "coins"}", style = MaterialTheme.typography.titleMedium, fontWeight = FontWeight.Bold)
+                }
+            }
+            if (coins.note.isNotBlank()) Text(coins.note, Modifier.padding(top = 10.dp), style = MaterialTheme.typography.bodyMedium)
         }
     }
 }
