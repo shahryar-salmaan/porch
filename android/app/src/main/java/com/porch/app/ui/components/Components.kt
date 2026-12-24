@@ -40,7 +40,7 @@ import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.OutlinedButton
 import androidx.compose.material3.OutlinedTextField
 import androidx.compose.material3.Surface
-import androidx.compose.material3.Text
+import com.porch.app.ui.components.Text
 import androidx.compose.material3.TextButton
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.getValue
@@ -89,7 +89,6 @@ fun avatarColor(name: String): Color = avatarColors[(name.hashCode() and 0x7ffff
 fun Modifier.pictureTap(size: Dp, label: String? = null, onClick: () -> Unit): Modifier =
     clickable(interactionSource = null, indication = androidx.compose.material3.ripple(bounded = false, radius = size / 2), onClickLabel = label, onClick = onClick)
 
-private val spaces = Regex("\\s+")
 private val picturesShown = HashSet<String>()
 
 /** True inside a conversation: moving profile pictures show their first picture only, so nothing moves beside the words. */
@@ -112,8 +111,7 @@ fun Avatar(url: String?, name: String, size: Dp = 44.dp, modifier: Modifier = Mo
         return
     }
     // Tiny pictures (seen markers) have room for one letter only.
-    val initials = remember(name, size) { name.trim().split(spaces).filter { it.isNotEmpty() }.take(if (size < 24.dp) 1 else 2)
-        .joinToString("") { it.first().uppercase() }.ifEmpty { "?" } }
+    val initials = remember(name, size) { com.porch.app.data.initialsOf(name, if (size < 24.dp) 1 else 2) }
     // The letters wait under the picture only until it is there. One that showed before comes straight from memory.
     var shown by remember(url) { mutableStateOf(url != null && url in picturesShown) }
     val color = avatarColors[(name.hashCode() and 0x7fffffff) % avatarColors.size]

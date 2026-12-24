@@ -35,7 +35,7 @@ import com.porch.app.data.attempt
 import com.porch.app.ui.components.PorchIcons
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.Surface
-import androidx.compose.material3.Text
+import com.porch.app.ui.components.Text
 import androidx.compose.material3.TextButton
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.LaunchedEffect

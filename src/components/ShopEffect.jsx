@@ -4,7 +4,7 @@ import { Drawing } from './ShopFrame.jsx';
 // A cover effect from the coin shop: rain, glow bugs, petals or stars over the top of a profile. [tall]: over the
 // cover and on down behind the picture, name and bio, fading out; else inside one box (the shop's small pictures). Fixed places, so it
 // looks the same each time; the movement is CSS and stops where people asked for less movement. As in Looks.kt.
-const COUNT = { rain: 26, bugs: 14, petals: 14, stars: 20, drift: 14, rise: 14, fly: 5, hover: 6 };
+const COUNT = { rain: 26, bugs: 14, petals: 14, stars: 20, drift: 14, rise: 14, fly: 5, hover: 6, glide: 4, dash: 14, flash: 14, drop: 18 };
 export const effectSpot = (i) => ({ x: (i * 75.488 + 7) % 100, y: (i * 56.984 + 13) % 100, size: 0.6 + ((i * 7) % 10) / 14, delay: ((i * 29) % 40) / 10 });
 
 export default function ShopEffect({ item, tall }) {

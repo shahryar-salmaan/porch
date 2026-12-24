@@ -56,13 +56,13 @@ export default function ActiveStrip() {
     <>
       <div className="active-strip" role="list">
         <button className="strip-item" role="listitem" onClick={() => !banned && setOpen({ kind: 'mine' })}>
-          <span className={`note-bubble ${myNote ? '' : 'empty'}`}>{myNote ? myNote.body : t('addNote')}</span>
+          <span className={`note-bubble ${myNote ? '' : 'empty'}`}><b>{myNote ? myNote.body : t('addNote')}</b></span>
           <Avatar profile={me} size={58} />
           <span className="strip-name">{t('yourNote')}</span>
         </button>
         {shown.map((p) => (
           <button key={p.id} className="strip-item" role="listitem" onClick={() => setOpen({ kind: 'friend', profile: p })}>
-            {notes[p.id] && <span className="note-bubble">{notes[p.id].body}</span>}
+            {notes[p.id] && <span className="note-bubble"><b>{notes[p.id].body}</b></span>}
             <Avatar profile={p} size={58} />
             <span className="strip-name">{p.display_name.split(' ')[0]}</span>
           </button>

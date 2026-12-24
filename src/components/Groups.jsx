@@ -1,4 +1,5 @@
 import { useCallback, useEffect, useState } from 'react';
+import { initialsOf } from '../lib/initials.js';
 import { Icon } from './Icons.jsx';
 import { supabase } from '../supabase.js';
 import { useApp } from '../lib/live.js';
@@ -64,7 +65,7 @@ function GroupRow({ g, extra }) {
   return (
     <a className="card group-row" href={`#/g/${g.slug}`}>
       <span className="group-thumb" style={g.cover_url ? { backgroundImage: `url(${g.cover_url})` } : undefined}>
-        {!g.cover_url && g.name.charAt(0).toUpperCase()}
+        {!g.cover_url && initialsOf(g.name, 1)}
       </span>
       <span className="grow">
         <strong>{g.name}</strong>

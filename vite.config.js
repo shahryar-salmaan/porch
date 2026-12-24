@@ -26,7 +26,9 @@ function emojiAssets() {
 }
 
 export default defineConfig({
-  plugins: [react(), emojiAssets()],
+  // JSX goes through src/lib/words, which turns emoji in any text into the same pictures everywhere.
+  plugins: [react({ jsxImportSource: 'porch-words' }), emojiAssets()],
+  resolve: { alias: { 'porch-words': path.resolve('src/lib/words') } },
   build: {
     rollupOptions: {
       output: {

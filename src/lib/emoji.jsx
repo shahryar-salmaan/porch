@@ -7,11 +7,14 @@ let set = null;
 const has = (code) => (set ||= new Set(names.split(' '))).has(code);
 
 const PICTO = /\p{Extended_Pictographic}|\p{Regional_Indicator}|\u20e3/u;
+// Signs that are part of ordinary writing: a picture only when the person picked the emoji (it then ends in fe0f).
+const SIGNS = new Set('©®™‼⁉ℹ↔↕↖↗↘↙↩↪▪▫▶◀◻◼☑♀♂♠♣♦♟✔✖✳✴❇➡⬅⬆⬇〰〽Ⓜ');
 const segmenter = typeof Intl !== 'undefined' && Intl.Segmenter ? new Intl.Segmenter(undefined, { granularity: 'grapheme' }) : null;
 
 /** The picture's name for one emoji (like "1f600" or "2764-fe0f"), or null if there's none. */
 export function emojiCode(g) {
   if (!PICTO.test(g)) return null;
+  if (SIGNS.has(g)) return null;
   const parts = [...g].map((c) => c.codePointAt(0).toString(16).padStart(4, '0'));
   const full = parts.join('-');
   if (has(full)) return full;
