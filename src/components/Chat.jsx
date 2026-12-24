@@ -10,9 +10,12 @@ import { supabase } from '../supabase.js';
 import { useApp } from '../lib/live.js';
 import { useT } from '../lib/i18n.jsx';
 import { useDismiss } from '../lib/useDismiss.js';
-import { chatInboxRows } from '../lib/chatInbox.js';
+import { chatInboxRows, withLast } from '../lib/chatInbox.js';
+import { StreakDays, useStreaks } from '../lib/friendStreaks.jsx';
+import { lastSeenText } from '../lib/lastSeen.js';
+import ChatSkeleton from './ChatSkeleton.jsx';
 import { pastedImage, uploadPhoto, loadMyChats } from '../lib/util.js';
-import { Avatar, NameBadges, LoadFailed } from './Bits.jsx';
+import { Avatar, NameBadges, LoadFailed, StillPictures } from './Bits.jsx';
 import ActiveStrip from './ActiveStrip.jsx';
 import { ask, showError, toast } from '../lib/feedback.jsx';
 import { Icon } from './Icons.jsx';
@@ -89,6 +92,7 @@ export function ChatList({ section }) {
   const [menuOpen, setMenuOpen] = useState(false);
   const menuRef = useDismiss(menuOpen, useCallback(() => setMenuOpen(false), []));
   const [ignoredChats, setIgnoredChats] = useState(null);
+  const streaks = useStreaks();
   const [chats, setChats] = useState(listMemory?.owner === me.id ? listMemory.chats : null);
   const [mode, setMode] = useState(null); // null | 'direct' | 'group'
 
@@ -201,8 +205,9 @@ export function ChatList({ section }) {
             const pic = c.kind === 'group'
               ? { id: null, display_name: c.name, avatar_url: c.avatar_url }
               : { id: c.other_id, display_name: c.other_name, avatar_url: c.other_avatar };
-            const said = c.last_kind === 'temporary' ? t('disappearingMessage') : c.last_gif && !c.last_body ? t('gifSent') : c.last_has_audio ? t('voiceMessage') : c.last_has_image && !c.last_body ? t('photo') : (sharedPostId(c.last_body) ? t('sharedAPost') : parseNoteReply(c.last_body)?.reply || withoutGameCode(c.last_body, t) || '');
-            const preview = said && c.last_sender === me.id && c.last_kind !== 'system' ? `${t('youPrefix')}${said}` : said;
+            const said = c.last_kind === 'temporary' ? t('disappearingMessage') : c.last_gif && !c.last_body ? t('gifSent') : c.last_has_audio ? t('voiceMessage') : c.last_sticker && !c.last_body ? t('sticker') : c.last_has_image && !c.last_body ? t('photo') : (sharedPostId(c.last_body) ? t('sharedAPost') : parseNoteReply(c.last_body)?.reply || withoutGameCode(c.last_body, t) || '');
+            const preview = said && c.last_sender === me.id && c.last_kind !== 'system' ? `${t('youPrefix')}${said}`
+              : said && c.last_sender_name ? `${c.last_sender_name.split(' ')[0]}: ${said}` : said;
             const unread = Number(c.unread) > 0;
             const muted = isMuted(c.muted_until);
             return (
@@ -215,6 +220,7 @@ export function ChatList({ section }) {
                   <div className="chat-preview">
                     <span className="ellipsis">{c.last_seen && t('seen') + ' · '}{preview || (c.kind === 'group' ? t('membersCount', { n: Number(c.member_count) }) : '')}</span>
                     {c.last_message_at && <span className="chat-time"> · {t.ago(c.last_message_at)}</span>}
+                    <StreakDays streak={streaks[c.id]} />
                   </div>
                 </div>
                 <span className="row chat-row-end">
@@ -335,12 +341,17 @@ async function loadChatRow(chatId) {
   const select = (cols) => supabase.from('chats').select(cols).eq('id', chatId).maybeSingle();
   let { data, error } = await select(`${style}, disappearing_seconds`);
   if (error?.code === '42703') ({ data, error } = await select(style));
-  if (error?.code === '42703') ({ data } = await select(base));
-  return data;
+  if (error?.code === '42703') ({ data, error } = await select(base));
+  return { data, error };
 }
 
-export function ChatView({ chatId }) {
-  const { me, chatVersion, banned } = useApp();
+// Moving profile pictures stay still inside a conversation: many small ones moving at once is a distraction.
+export function ChatView(props) {
+  return <StillPictures.Provider value><OneChat {...props} /></StillPictures.Provider>;
+}
+
+function OneChat({ chatId }) {
+  const { me, chatVersion, banned, statusOf } = useApp();
   const t = useT();
   const memKey = `${me.id}:${chatId}`;
   const [mem] = useState(() => chatMemory.get(memKey)); // this chat as you left it, if lately
@@ -349,6 +360,9 @@ export function ChatView({ chatId }) {
   const [members, setMembers] = useState(mem?.members || []);
   const [messages, setMessages] = useState(mem?.messages || []);
   const [hasMore, setHasMore] = useState(mem?.hasMore || false);
+  const [ready, setReady] = useState(Boolean(mem)); // the messages are here: until then, never "No messages yet"
+  const [failed, setFailed] = useState(null);
+  const [retry, setRetry] = useState(0);
   const [replyTo, setReplyTo] = useState(null);
   const [editing, setEditing] = useState(null);
   const [forwarding, setForwarding] = useState(null); // a message being forwarded to other chats
@@ -396,6 +410,7 @@ export function ChatView({ chatId }) {
       });
   }, [missingIds, members.length]);
   const other = chat?.kind === 'direct' ? others[0]?.profile : null;
+  const streaks = useStreaks();
 
   const loadMembers = useCallback(async () => {
     const base = `role, last_read_id, profile:profiles(${PROFILE_FIELDS})`;
@@ -482,23 +497,28 @@ export function ChatView({ chatId }) {
   // First load: chat, members and the newest messages. Back in a chat you saw in the last
   // few minutes: only what came in since, and who has read what.
   useEffect(() => {
+    let active = true;
     (async () => {
       // Paint from memory, then reconcile edits, removals and membership as well as inserts.
-      const data = await loadChatRow(chatId);
-      setChat(data || null);
-      if (!data) return;
-      await loadMembers();
-      const { data: msgs } = await supabase
-        .from('messages')
-        .select('*')
-        .eq('chat_id', chatId)
-        .order('id', { ascending: false })
-        .limit(PAGE);
-      if (!msgs) return;
-      setMessages([...msgs].reverse());
-      setHasMore((msgs || []).length === PAGE);
+      // The three asks go together, and the chat shows once all are here: no nameless, empty chat first.
+      const [row, , got] = await Promise.all([
+        loadChatRow(chatId),
+        loadMembers(),
+        supabase.from('messages').select('*').eq('chat_id', chatId).order('id', { ascending: false }).limit(PAGE),
+      ]);
+      if (!active) return;
+      const error = row.error || got.error;
+      setFailed(error || null);
+      if (error) return; // no internet: keep what is on screen
+      const newestFirst = got.data || [];
+      // one that arrived live while these were on their way stays
+      setMessages((list) => [...[...newestFirst].reverse(), ...list.filter((m) => m.id > (newestFirst[0]?.id || 0))]);
+      setHasMore(newestFirst.length === PAGE);
+      setChat(row.data || null);
+      setReady(true);
     })();
-  }, [chatId, loadMembers]);
+    return () => { active = false; };
+  }, [chatId, loadMembers, retry]);
 
   // Reactions on the messages on screen; reloaded when someone reacts.
   useEffect(() => {
@@ -530,9 +550,9 @@ export function ChatView({ chatId }) {
   const reactSaves = useRef({ count: 0, last: Promise.resolve() });
   // Remember this chat as it is now (live updates included) for coming back to it.
   useEffect(() => {
-    if (!chat) return;
+    if (!chat || !ready) return;
     remember(memKey, { chat, members, messages: messages.filter((m) => m.id > 0 && !m.sending && !m.failed && !m.expires_at), hasMore, reactions, at: Date.now() });
-  }, [memKey, chat, members, messages, hasMore, reactions]);
+  }, [memKey, chat, ready, members, messages, hasMore, reactions]);
   useEffect(() => () => { const e = chatMemory.get(memKey); if (e) e.at = Date.now(); }, [memKey]);
   const [reactTick, setReactTick] = useState(0);
   const msgIdsKey = messages.map((m) => m.id).join(',');
@@ -593,9 +613,12 @@ export function ChatView({ chatId }) {
   }
 
   // Seen markers and member changes come through chatVersion.
+  const membersAt = useRef(chatVersion); // the first load brings them too
   useEffect(() => {
-    if (chat) loadMembers();
-  }, [chatVersion, chat, loadMembers]);
+    if (membersAt.current === chatVersion) return;
+    membersAt.current = chatVersion;
+    loadMembers();
+  }, [chatVersion, loadMembers]);
 
   // Live: someone else typing.
   useEffect(() => {
@@ -618,7 +641,7 @@ export function ChatView({ chatId }) {
   useEffect(() => {
     let closed = false;
     async function refreshChat() {
-      const row = await loadChatRow(chatId);
+      const { data: row } = await loadChatRow(chatId);
       if (row && !closed) setChat((current) => current?.id === chatId ? { ...current, ...row } : current);
     }
     function refreshVisibleChat() {
@@ -661,6 +684,12 @@ export function ChatView({ chatId }) {
         .then(() => {});
     }
   }, [newest, mine, chatId, me.id]);
+
+  // The chats list you go back to already knows this message, and that you've read it.
+  useEffect(() => {
+    const last = messages[messages.length - 1];
+    if (ready && last && listMemory?.owner === me.id && !viewAs) listMemory = { ...listMemory, chats: withLast(listMemory.chats, last, me.id) };
+  }, [ready, messages, me.id]);
 
   // Coming back to the app marks what's on screen as seen.
   useEffect(() => {
@@ -719,8 +748,9 @@ export function ChatView({ chatId }) {
   // faded with "Sending…", or "Not sent" with Retry and Delete.
   const [outbox, setOutbox] = useState([]);
   // A sent message keeps the place (and the photo already on screen) of its "Sending…" copy,
-  // so it isn't rebuilt and its picture isn't downloaded again: real id -> { key, preview }.
+  // so it isn't rebuilt and its picture isn't downloaded again: client id -> { key, preview }.
   const sentKeys = useRef(new Map());
+  const sentAs = (m) => (m.client_id ? sentKeys.current.get(m.client_id) : undefined);
 
   async function deliver(o) {
     setOutbox((list) => list.map((x) => (x.id === o.id ? { ...x, failed: false } : x)));
@@ -749,7 +779,6 @@ export function ChatView({ chatId }) {
         if (!existing.data) throw error;
         data = existing.data;
       }
-      sentKeys.current.set(data.id, { key: o.id, preview: o.preview });
       setOutbox((list) => list.filter((x) => x.id !== o.id));
       setMessages((list) => (list.some((m) => m.id === data.id) ? list : [...list, data].sort((a, b) => a.id - b.id)));
     } catch (err) {
@@ -780,6 +809,7 @@ export function ChatView({ chatId }) {
     if (sticker) rememberSticker(me.id, sticker);
     setReplyTo(null);
     goBottom();
+    sentKeys.current.set(o.clientId, { key: o.id, preview: o.preview });
     setOutbox((list) => [...list, o]);
     deliver(o);
   }
@@ -845,7 +875,8 @@ export function ChatView({ chatId }) {
     }
   }
 
-  if (chat === undefined) return <ChatSkeleton label={t('loading')} />;
+  if (failed && !ready) return <LoadFailed error={failed} onRetry={() => { setFailed(null); setRetry((n) => n + 1); }} />;
+  if (!ready) return <ChatSkeleton label={t('loading')} />;
   if (chat === null) return <p className="muted center">{t('chatGone')}</p>;
 
   const visibleMessages = messages.filter((m) => m.id > (mine?.cleared_id || 0) && !m.deleted_at && !messageExpired(m));
@@ -866,10 +897,11 @@ export function ChatView({ chatId }) {
   const title = chat.kind === 'group' ? chat.name : other?.display_name || t('deletedUser');
   const shown = [
     ...visibleMessages.map((m) => {
-      const sent = sentKeys.current.get(m.id);
+      const sent = sentAs(m);
       return sent?.preview && m.image_url ? { ...m, image_url: sent.preview } : m;
     }),
-    ...outbox.map((o) => ({
+    // (the live connection can bring a message back before its "sent" answer: then it's there already)
+    ...outbox.filter((o) => !messages.some((m) => m.client_id === o.clientId)).map((o) => ({
       id: o.id, sender_id: me.id, body: o.voice ? `🎤 ${t('voiceMessage')}` : o.body, image_url: o.preview,
       reply_to: o.reply_to, created_at: o.created_at, sending: !o.failed, failed: o.failed,
     })),
@@ -882,8 +914,9 @@ export function ChatView({ chatId }) {
         {chat.kind === 'direct' && other ? (
           <a className="row grow" href={`#/u/${encodeURIComponent(other.username)}`}>
             <Avatar profile={other} size={36} />
-            <span className="ellipsis">
-              <strong>{title}</strong> <NameBadges profile={other} />
+            <span className="chat-who">
+              <span className="ellipsis"><strong>{title}</strong> <NameBadges profile={other} /></span>
+              <span className="chat-sub"><LastSeen profile={other} live={statusOf(other.id)} /><StreakDays streak={streaks[chatId]} /></span>
             </span>
           </a>
         ) : (
@@ -948,8 +981,9 @@ export function ChatView({ chatId }) {
           // Messages from one person within a few minutes sit together, like the app.
           const firstOfRun = Boolean(timeLine) || !sameRun(prev, m);
           const lastOfRun = !sameRun(m, next) || (next && needsTimeLine(m, next));
+          const seen = seenAt[m.id];
           return (
-            <Fragment key={sentKeys.current.get(m.id)?.key || m.id}>
+            <Fragment key={sentAs(m)?.key || m.id}>
               {timeLine}
               <Message
                 flash={flash === m.id}
@@ -977,9 +1011,9 @@ export function ChatView({ chatId }) {
                 onDiscard={() => setOutbox((list) => list.filter((x) => x.id !== m.id))}
               />
               {myLastState && m.id === myLast.id && <div className="msg-delivery">{myLastState}</div>}
-              {seenAt[m.id] && (
-                <div className={`seen-by ${fromMe ? 'mine' : ''}`}>
-                  {seenAt[m.id].map((p) => (
+              {seen && (
+                <div className={`seen-by ${fromMe ? 'mine' : ''} ${next ? 'beside' : ''}`}>
+                  {seen.map((p) => (
                     <span key={p.id} title={t('seenBy', { name: p.display_name })}>
                       <Avatar profile={{ ...p, id: null }} size={16} />
                     </span>
@@ -1471,17 +1505,20 @@ function ChatPhoto({ src, onLoad, onOpen }) {
   );
 }
 
-// While a chat loads for the first time: the outline of a conversation, softly pulsing.
-function ChatSkeleton({ label }) {
-  const rows = [['', 62], ['mine', 44], ['mine', 70], ['', 38], ['', 56], ['mine', 50]];
-  return (
-    <div className="chat chat-skeleton" aria-busy="true" aria-label={label}>
-      <div className="chat-head"><span className="skel skel-circle" /><span className="skel skel-line" style={{ width: 120 }} /></div>
-      <div className="skel-msgs">
-        {rows.map(([side, w], i) => <div key={i} className={`skel-row ${side}`}><span className="skel skel-bubble" style={{ width: `${w}%` }} /></div>)}
-      </div>
-    </div>
-  );
+// Under the name: "Active now", or when they were last here (never for people who hide it, like in the app).
+function LastSeen({ profile, live }) {
+  const t = useT();
+  const [at, setAt] = useState(null);
+  const away = !live;
+  useEffect(() => {
+    if (!away || profile.is_bot) return undefined;
+    let active = true;
+    supabase.from('presence').select('state, updated_at').eq('user_id', profile.id).maybeSingle()
+      .then(({ data }) => { if (active) setAt(data && data.state !== 'invisible' ? data.updated_at : null); });
+    return () => { active = false; };
+  }, [profile.id, profile.is_bot, away]);
+  const on = live && (live.state === 'online' || live.state === 'playing');
+  return <span className="ellipsis">{on ? t('activeNow') : !live && at ? lastSeenText(at, t) : `@${profile.username}`}</span>;
 }
 
 function Composer({ members, replyTo, replySender, editing, onCancel, onTyping, onSend, quick, textOnly, allowEveryone, onPoll }) {
@@ -1510,6 +1547,17 @@ function Composer({ members, replyTo, replySender, editing, onCancel, onTyping, 
   useEffect(() => {
     if (replyTo || editing) inputRef.current?.focus();
   }, [replyTo, editing]);
+
+  // The box grows with what you write, up to about five lines.
+  useLayoutEffect(() => {
+    const box = inputRef.current;
+    if (!box) return;
+    box.style.height = 'auto';
+    box.style.height = `${box.scrollHeight + box.offsetHeight - box.clientHeight}px`;
+  }, [text, voice.recording]);
+
+  // A tap on a button leaves the keyboard up (the button would take the cursor and close it).
+  const keepKeyboard = (e) => { if (document.activeElement === inputRef.current) e.preventDefault(); };
 
   // @mention suggestions while typing a name
   const match = /(^|\s)@([a-z0-9._-]*)$/i.exec(text);
@@ -1573,7 +1621,7 @@ function Composer({ members, replyTo, replySender, editing, onCancel, onTyping, 
       ) : (
         <>
         {stickers && <StickerPanel onPick={(ref) => { setStickers(false); onSend({ sticker: ref }); }} />}
-        <div className="row composer-row">
+        <div className={`row composer-row ${text ? 'writing' : ''}`}>
           {!editing && !textOnly && (
             <>
               <label className="icon-btn accent" title={t('sendPhoto')} aria-label={t('sendPhoto')}>
@@ -1584,7 +1632,7 @@ function Composer({ members, replyTo, replySender, editing, onCancel, onTyping, 
                 <Icon name="gif" size={22} />
                 <input type="file" accept="image/gif" hidden onChange={(e) => setFile(e.target.files?.[0] || null)} />
               </label>
-              <button type="button" className={`icon-btn accent ${stickers ? 'on' : ''}`} title={t('stickers')} aria-label={t('stickers')}
+              <button type="button" className={`icon-btn accent ${stickers ? 'on' : ''}`} title={t('stickers')} aria-label={t('stickers')} data-sticker
                 aria-expanded={stickers} onClick={() => setStickers((v) => !v)}>
                 <Icon name="sticker" size={22} />
               </button>
@@ -1616,13 +1664,13 @@ function Composer({ members, replyTo, replySender, editing, onCancel, onTyping, 
                   <Icon name="mic" size={22} />
                 </button>
               )}
-              <button type="button" className="quick-btn" onClick={() => onSend({ body: quick || QUICK_DEFAULT })}
+              <button type="button" className="quick-btn" onMouseDown={keepKeyboard} onClick={() => onSend({ body: quick || QUICK_DEFAULT })}
                 aria-label={t('sendQuick', { emoji: quick || QUICK_DEFAULT })} title={t('sendQuick', { emoji: quick || QUICK_DEFAULT })}>
                 <Emoji e={quick || QUICK_DEFAULT} />
               </button>
             </>
           ) : (
-            <button className="send-btn" disabled={busy || (!text.trim() && !file)} aria-label={editing ? t('save') : t('send')}>
+            <button className="send-btn" onMouseDown={keepKeyboard} disabled={busy || (!text.trim() && !file)} aria-label={editing ? t('save') : t('send')}>
               <Icon name={editing ? 'check' : 'send'} size={20} />
             </button>
           )}

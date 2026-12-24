@@ -92,6 +92,9 @@ fun Modifier.pictureTap(size: Dp, label: String? = null, onClick: () -> Unit): M
 private val spaces = Regex("\\s+")
 private val picturesShown = HashSet<String>()
 
+/** True inside a conversation: moving profile pictures show their first picture only, so nothing moves beside the words. */
+val LocalStillPictures = androidx.compose.runtime.staticCompositionLocalOf { false }
+
 /** The first picture of a moving one: on a slow phone, small moving pictures all over a list make scrolling stutter. */
 @Composable
 private fun stillPicture(url: String): Any {
@@ -138,7 +141,7 @@ fun Avatar(url: String?, name: String, size: Dp = 44.dp, modifier: Modifier = Mo
         ) }
         if (!url.isNullOrBlank()) {
             AsyncImage(
-                model = if (com.porch.app.data.SlowPhone.yes && size < 60.dp) stillPicture(url) else url,
+                model = if (LocalStillPictures.current || com.porch.app.data.SlowPhone.yes && size < 60.dp) stillPicture(url) else url,
                 onSuccess = { if (!shown) { shown = true; if (picturesShown.size > 2000) picturesShown.clear(); picturesShown += url } },
                 onError = { shown = false },
                 contentDescription = null,

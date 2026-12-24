@@ -198,7 +198,14 @@ object ChatCache {
     @kotlinx.serialization.Serializable
     data class Loaded(val info: ChatInfo?, val members: List<ChatMember>, val messages: List<Message>,
         /** Reactions on them; null in copies saved before they were kept. */
-        val reactions: List<MessageReaction>? = null)
+        val reactions: List<MessageReaction>? = null) {
+        /** With the messages in [other] that are newer than everything here. */
+        fun withNewer(other: Loaded?): Loaded {
+            val last = messages.lastOrNull { it.id > 0 }?.id ?: return this
+            val newer = other?.messages.orEmpty().filter { it.id > last }
+            return if (newer.isEmpty()) this else copy(messages = messages + newer)
+        }
+    }
 
     /** What we had last time: from memory, or from the phone's offline copy. */
     fun saved(context: android.content.Context, profileId: String, chatId: String): Loaded? {
@@ -283,7 +290,7 @@ object ChatCache {
         val c = before.firstOrNull { it.id == m.chatId } ?: return
         list = kotlin.collections.listOf(c.copy(lastBody = m.body, lastSender = m.senderId, lastMessageAt = m.createdAt, lastKind = m.kind,
             lastHasImage = m.imageUrl != null, lastHasAudio = m.audioUrl != null, lastGif = m.imageUrl?.endsWith(".gif") == true,
-            lastSeen = false)) + before.filter { it.id != m.chatId }
+            lastSticker = Stickers.isSticker(m.imageUrl), lastSenderName = null, lastSeen = false)) + before.filter { it.id != m.chatId }
     }
 
     val previews = java.util.concurrent.ConcurrentHashMap<String, Preview>()
@@ -604,12 +611,20 @@ fun lastSeenLabel(iso: String, now: java.time.ZonedDateTime = java.time.ZonedDat
     }
 }
 
-/** What a chat's last message says, in a few words. */
-fun chatPreview(c: ChatSummary, meId: String): String = when {
+/** What a chat's last message says, in a few words; in groups, who wrote it too. */
+fun chatPreview(c: ChatSummary, meId: String): String {
+    val said = lastWords(c, meId)
+    val who = c.lastSenderName?.trim()?.substringBefore(' ')?.takeIf { it.isNotEmpty() && c.kind == "group" && c.lastSender != meId } ?: return said
+    // "Rafi sent a photo", "Rafi: see you there"
+    return if (c.lastBody.isNullOrBlank() && said.startsWith("Sent ")) "$who s" + said.drop(1) else "$who: $said"
+}
+
+private fun lastWords(c: ChatSummary, meId: String): String = when {
     c.lastGif && c.lastBody.isNullOrBlank() -> if (c.lastSender == meId) "You sent a GIF" else "Sent a GIF"
     c.lastKind == "system" -> c.lastBody.orEmpty()
     c.lastKind == "temporary" -> "Disappearing message"
     c.lastBody.isNullOrBlank() && c.lastHasAudio == true -> if (c.lastSender == meId) "You sent a voice message" else "Sent a voice message"
+    c.lastBody.isNullOrBlank() && c.lastSticker -> if (c.lastSender == meId) "You sent a sticker" else "Sent a sticker"
     c.lastBody.isNullOrBlank() && c.lastHasImage == true -> if (c.lastSender == meId) "You sent a photo" else "Sent a photo"
     c.lastBody.isNullOrBlank() -> if (c.kind == "group") "${c.memberCount} members" else "Say hello 👋"
     com.porch.app.ui.components.sharedPostId(c.lastBody) != null -> if (c.lastSender == meId) "You sent a post" else "Sent a post"
@@ -708,6 +723,15 @@ fun ChatScreen(
     onOpenApp: (() -> Unit)? = null,
     /** False while a chat heads window keeps this chat ready but shows another one (or is put away). */
     onScreen: Boolean = true,
+) = androidx.compose.runtime.CompositionLocalProvider(com.porch.app.ui.components.LocalStillPictures provides true) {
+    OneChat(chatId, onBack, onOpenProfile, inBubble, onOpenPost, onOpenSettings, onOpenApp, onScreen)
+}
+
+@OptIn(ExperimentalMaterial3Api::class, ExperimentalFoundationApi::class)
+@Composable
+private fun OneChat(
+    chatId: String, onBack: () -> Unit, onOpenProfile: (String) -> Unit, inBubble: Boolean,
+    onOpenPost: (Long) -> Unit, onOpenSettings: ((String) -> Unit)?, onOpenApp: (() -> Unit)?, onScreen: Boolean,
 ) {
     val me = AppState.me
     if (me == null) { Loading(); return }
@@ -1067,9 +1091,15 @@ fun ChatScreen(
     // Keep the copy in memory up to date while the chat is open (messages you send and get,
     // edits, members), so coming back to it (another chat head and back) shows exactly what
     // you saw last, not the copy from when you first opened it. Saved on the phone on leaving.
+    val lifecycleHere = LocalLifecycleOwner.current.lifecycle
     LaunchedEffect(chatId) {
         snapshotFlow { if (loaded && info != null) ChatCache.Loaded(info, members, messages.filter { it.id > 0 }.takeLast(300)) else null }
-            .collect { if (it != null) ChatCache.loaded[chatId] = it }
+            .collect {
+                // Put away (a chat head kept ready), a push may already have added a newer message to the kept copy:
+                // someone's "seen" arriving just after must not write the older list over it.
+                val away = !lifecycleHere.currentState.isAtLeast(Lifecycle.State.RESUMED)
+                if (it != null) ChatCache.loaded[chatId] = if (away) it.withNewer(ChatCache.loaded[chatId]) else it
+            }
     }
     DisposableEffect(chatId) {
         onDispose { ChatCache.loaded[chatId]?.let { ChatCache.keep(context, me.id, chatId, it) } }

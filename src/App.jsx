@@ -22,6 +22,7 @@ import Download, { GetAppBar } from './components/Download.jsx';
 import { lazyPage } from './lib/lazyPage.js';
 import { viewAs } from './lib/viewAs.js';
 import ViewBar from './components/ViewBar.jsx';
+import ChatSkeleton from './components/ChatSkeleton.jsx';
 
 // Not needed for the first screen: downloaded when opened (chats a moment after start, so they open at once).
 const chat = () => import('./components/Chat.jsx');
@@ -328,7 +329,7 @@ function SignedIn({ accountId }) {
       <main className={`container ${route.page === 'c' ? 'chat-page' : ''} ${route.page === 'admin' ? 'admin-page' : ''}`}>
         {route.page !== 'c' && route.page !== 'admin' && <SiteAnnouncement />}
         {route.page === 'feed' && <GetAppBar />}
-        <Suspense fallback={<p className="muted center">{t('loading')}</p>}>{page}</Suspense>
+        <Suspense fallback={route.page === 'c' ? <ChatSkeleton label={t('loading')} /> : <p className="muted center">{t('loading')}</p>}>{page}</Suspense>
       </main>
     </AppContext.Provider>
   );
