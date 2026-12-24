@@ -426,7 +426,7 @@ fun ChatsScreen(
                 scope.launch(Dispatchers.IO) { ChatCache.getReady(context, me.id, list) }
                 scope.launch(Dispatchers.IO) {
                     com.porch.app.data.OfflineStore.save(context, me.id, "chats", kotlinx.serialization.builtins.ListSerializer(ChatSummary.serializer()), list)
-                    Repo.markDelivered()
+                    if (com.porch.app.data.Delivered.due(me.id, list)) Repo.markDelivered()
                 }
             }
             list.forEach { c ->
@@ -1040,8 +1040,7 @@ private fun OneChat(
             }.isSuccess
             if (ok) {
                 loaded = true
-                markRead()
-                Repo.markDelivered()
+                markRead()   // ("read" says it was delivered, too)
                 return
             }
         }
@@ -1069,7 +1068,6 @@ private fun OneChat(
             .onFailure { error = Errors.message(it) }
         loaded = true
         markRead()
-        Repo.markDelivered()
     }
 
     LaunchedEffect(chatId, me.id) {
@@ -1137,13 +1135,18 @@ private fun OneChat(
         }
     }
     // Reactions: reload when messages or this chat's reactions change, you react, or you come back to the app.
+    // A message that only just arrived has none yet (and says so itself when it gets one), so it asks nothing.
+    val reactsAsked = remember(chatId) { com.porch.app.data.ReactionsAsked() }
     LaunchedEffect(messages.size, messages.lastOrNull()?.id, reactionMark, resumes.coerceAtLeast(1), reactTick) {
         val ids = messages.takeLast(200).map { it.id }.filter { it > 0 }
         if (ids.isEmpty()) return@LaunchedEffect
+        val why = listOf(reactionMark, resumes.coerceAtLeast(1), reactTick)
+        if (reactsAsked.covers(why, messages.takeLast(200))) return@LaunchedEffect
         val saves = reactSaves
         attempt { Repo.messageReactions(ids) }.onSuccess {
             // asked before your last reaction was saved: out of date, and a newer answer is coming
             if (saves == reactSaves) {
+                reactsAsked.done(why, ids)
                 savedReacts = it.groupBy { r -> r.messageId }
                 ChatCache.reactions.putIfAbsent(chatId, savedReacts)
             }

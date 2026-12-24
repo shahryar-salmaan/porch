@@ -1,6 +1,7 @@
+// publish(hidden) says "I'm here" and, on screen, brings back who else is.
 // A hidden tab reports the visibility transition once, then stops polling.
 export function watchPresenceVisibility({
-  doc, publish, read, every = setInterval, clear = clearInterval,
+  doc, publish, every = setInterval, clear = clearInterval,
 }) {
   let visible = !doc.hidden;
   let stopped = false;
@@ -30,12 +31,10 @@ export function watchPresenceVisibility({
     if (next === visible) return;
     visible = next;
     write(true);
-    if (visible) read();
   }
 
-  if (visible) { write(); read(); }
-  const heartbeat = every(() => { if (visible) write(); }, 25000);
-  const refreshList = every(() => { if (visible) read(); }, 60000);
+  if (visible) write();
+  const heartbeat = every(() => { if (visible) write(); }, 30000);
   doc.addEventListener('visibilitychange', visibilityChanged);
 
   return {
@@ -43,7 +42,6 @@ export function watchPresenceVisibility({
     stop() {
       stopped = true;
       clear(heartbeat);
-      clear(refreshList);
       doc.removeEventListener('visibilitychange', visibilityChanged);
     },
   };

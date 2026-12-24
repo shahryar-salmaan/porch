@@ -76,10 +76,14 @@ object ChatHeads {
 
     // Is any Porch screen on top right now?
     @Volatile var appVisible = false
-        private set
+        private set(v) { field = v; inUse.value = v || windowVisible }
+
+    /** Porch or a chat head's window is on screen: only then does the app keep asking the server for things. */
+    val inUse = kotlinx.coroutines.flow.MutableStateFlow(false)
 
     /** Is the chat window a head opens on screen? Chatting there counts as using Porch (green dot). */
     @Volatile var windowVisible = false
+        set(v) { field = v; inUse.value = v || appVisible }
 
     fun watchApp(app: Application) {
         app.registerActivityLifecycleCallbacks(object : Application.ActivityLifecycleCallbacks {

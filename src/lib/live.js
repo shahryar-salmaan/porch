@@ -23,6 +23,13 @@ export function onLiveMessage(listener) {
   return () => messageListeners.delete(listener);
 }
 
+// Called when someone in one of your chats read or got messages, joined, left or changed their settings.
+const memberListeners = new Set();
+export function onLiveMember(listener) {
+  memberListeners.add(listener);
+  return () => memberListeners.delete(listener);
+}
+
 export function useLiveVersion(profileId) {
   const [version, setVersion] = useState(0);
   const [chatVersion, setChatVersion] = useState(0);
@@ -32,6 +39,7 @@ export function useLiveVersion(profileId) {
     let alive = true;
     let timer;
     let chatTimer;
+    let seenTimer = null;
     let feedTimer;
     let rebuildTimer;
     let channel = null;
@@ -93,7 +101,17 @@ export function useLiveVersion(profileId) {
             try { listener(payload); } catch { /* one listener's problem stays its own */ }
           }
         });
-        on('chat_members', chats, bumpChat); // others reading your messages
+        on('chat_members', chats, (payload) => {
+          // Others reading your messages: the open chat takes it from here. The list only shows a small
+          // "seen" mark, so it may come a moment later, together with what else happens.
+          if (payload.eventType !== 'UPDATE') bumpChat();
+          else if (payload.new?.profile_id !== profileId && !seenTimer) {
+            seenTimer = setTimeout(() => { seenTimer = null; bumpChat(); }, 3000);
+          }
+          for (const listener of memberListeners) {
+            try { listener(payload); } catch { /* one listener's problem stays its own */ }
+          }
+        });
         // (reactions: the open chat listens for its own, and the list doesn't show them)
         on('chats', inFilter('id', (data || []).map((r) => r.chat_id)), bumpChat);
       }
@@ -130,6 +148,7 @@ export function useLiveVersion(profileId) {
       alive = false;
       clearTimeout(timer);
       clearTimeout(chatTimer);
+      clearTimeout(seenTimer);
       clearTimeout(feedTimer);
       clearTimeout(rebuildTimer);
       clearInterval(postTimer);
@@ -142,7 +161,7 @@ export function useLiveVersion(profileId) {
 }
 
 // Live status dots use the database's normal presence and visibility rules.
-// Read once a minute (not live: live presence sent every heartbeat of every
+// Read twice a minute (not live: live presence sent every heartbeat of every
 // person to every open app). Only rows from the last few minutes are read, so a
 // clock that is a little off on this device can't hide people.
 const STALE_MS = 70000;
@@ -168,6 +187,19 @@ export function usePresence(me) {
       const state = ['dnd', 'playing', 'invisible', 'away'].includes(s.status) ? s.status : hidden ? 'away' : 'online';
       await supabase.from('presence').upsert({ user_id: id, state, activity: s.activity || '', source: 'manual' });
     };
+    // "I'm here" and who else is, in one request (database update 125).
+    const here = async () => {
+      if (viewAs) return loadAll(); // looking only
+      const s = stateRef.current;
+      const state = ['dnd', 'playing', 'invisible', 'away'].includes(s.status) ? s.status : 'online';
+      const { data, error } = await supabase.rpc('im_here', { p_profile: id, p_state: state, p_activity: (s.activity || '').slice(0, 60) });
+      if (error?.code === 'PGRST202') { await publish(false); return loadAll(); }
+      if (!alive || error) return undefined;
+      const at = Date.now();
+      setRows(Object.fromEntries((data || []).map((r) => [r.user_id, { ...r, updated_at: new Date(at - r.ago * 1000).toISOString() }])));
+      setNow(at);
+      return undefined;
+    };
     const loadAll = async () => {
       if (reading) return;
       reading = true;
@@ -183,7 +215,7 @@ export function usePresence(me) {
     };
 
     lastSettings.current = stateRef.current;
-    const schedule = watchPresenceVisibility({ doc: document, publish, read: loadAll });
+    const schedule = watchPresenceVisibility({ doc: document, publish: (hidden) => (hidden ? publish(true) : here()) });
     scheduleRef.current = schedule;
     const tick = setInterval(() => { if (!document.hidden) setNow(Date.now()); }, 15000);
 

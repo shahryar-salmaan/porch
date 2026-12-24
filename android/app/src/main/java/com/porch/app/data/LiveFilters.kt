@@ -11,6 +11,12 @@ internal object LiveFilters {
     /** Home looks for new posts with one small request a minute while Porch is on screen. */
     const val NEW_POST_CHECK_MS = 60_000L
 
+    /** How often an open app says "I'm here" (people count as here for 70 to 75 seconds). */
+    const val HERE_MS = 30_000L
+
+    /** How long the live connection stays after you leave Porch. */
+    const val KEEP_LIVE_MS = 120_000L
+
     private val uuid = Regex("^[0-9a-fA-F-]{36}$")
 
     /** "chat_id=in.(a,b,c)" for a live-update filter, or null when there are none. */

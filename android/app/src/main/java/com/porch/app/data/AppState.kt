@@ -22,6 +22,7 @@ import kotlinx.coroutines.flow.StateFlow
 import kotlinx.coroutines.flow.asStateFlow
 import kotlinx.coroutines.delay
 import kotlinx.coroutines.flow.conflate
+import kotlinx.coroutines.flow.first
 import kotlinx.coroutines.flow.launchIn
 import kotlinx.coroutines.flow.merge
 import kotlinx.coroutines.flow.onEach
@@ -71,6 +72,8 @@ object AppState {
     /** You commented on a post or removed a comment: post id and how the number changed, for the posts on screen. */
     val commentChanges = kotlinx.coroutines.flow.MutableSharedFlow<Pair<Long, Int>>(extraBufferCapacity = 16)
     val incomingRequests = MutableStateFlow(0)
+    /** You were told about something on this post (a comment, a reaction): it loads again if it is open. */
+    val postNews = MutableSharedFlow<Long>(extraBufferCapacity = 16)
 
     /** Goes up whenever something changes in the database that screens may show. */
     private val _version = MutableStateFlow(0)
@@ -142,7 +145,11 @@ object AppState {
                             chatAttachmentLinks.clear()
                         }
                         if (me == null && account != null) restore(account)
-                        if (me?.accountId != account || !checkedOnce) reload()
+                        if (me?.accountId != account) reload()
+                        // Woken by a push while Porch is closed: the saved profile is enough. Checked once you look.
+                        else if (!checkedOnce && checkWaits.compareAndSet(false, true)) scope.launch {
+                            try { com.porch.app.notify.ChatHeads.inUse.first { it }; if (!checkedOnce) recheck() } finally { checkWaits.set(false) }
+                        }
                     }
                     is SessionStatus.NotAuthenticated -> {
                         // Coming back to Porch, the library reloads the saved sign-in and says
@@ -220,7 +227,8 @@ object AppState {
     /** A push says a chat has a new message. If the live connection hasn't told us by now, it's behind: catch up. */
     fun messagePushed(chatId: String?) {
         val heard = chatId?.let { heardAt[it] }
-        if (heard != null && android.os.SystemClock.elapsedRealtime() - heard < 10_000) return
+        if (heard != null && android.os.SystemClock.elapsedRealtime() - heard < 10_000) return   // (it counted the unread chats too)
+        enqueueCounters(CounterRefresh.CHATS)
         if (chatId != null) _chatHistory.update { applyHistoryChanges(it, ChatHistoryChanges(setOf(chatId), emptySet(), false)) }
         bumpChats()
     }
@@ -234,13 +242,13 @@ object AppState {
      * who you are; otherwise reactions and posts would be refused.
      */
     fun recheck() {
-        if (me == null || System.currentTimeMillis() - lastCheck < 20_000) return
-        lastCheck = System.currentTimeMillis()
+        if (me == null || System.currentTimeMillis() - lastCheck < 60_000) return
         reload()
     }
 
     // ---- your profile kept on the phone, so the app and chat heads open without waiting
     @Volatile private var checkedOnce = false
+    private val checkWaits = AtomicBoolean(false)
     private val saveJson = kotlinx.serialization.json.Json { ignoreUnknownKeys = true }
     private val mePrefs get() = com.porch.app.PorchApp.instance.getSharedPreferences("porch_me", 0)
 
@@ -262,6 +270,7 @@ object AppState {
     /** Loads (or reloads) the signed-in person's profiles. */
     fun reload() {
         if (ViewAs.on) return reloadView()
+        lastCheck = System.currentTimeMillis()
         scope.launch {
             // the saved sign-in may still be loading (just back in the app): wait for it first
             val accountId = Repo.accountId()
@@ -374,6 +383,8 @@ object AppState {
     private val counterWorker by lazy {
         scope.launch {
             for (signal in counterWake) {
+                // Nobody is looking: the numbers wait, and are asked for once when you come back.
+                if (!com.porch.app.notify.ChatHeads.inUse.value) continue
                 val mask = pendingCounters.take()
                 if (mask == 0) continue
                 val viewer = me ?: continue
@@ -408,6 +419,8 @@ object AppState {
 
     fun refreshCounters() = enqueueCounters(CounterRefresh.ALL)
     internal fun refreshChatUnread() = enqueueCounters(CounterRefresh.CHATS)
+    /** A push says something happened: only the numbers it is about. */
+    internal fun notificationPushed(kind: String) = enqueueCounters(CounterRefresh.forPush(kind))
 
     fun signOut(beforeSignOut: suspend () -> Unit = {}) {
         if (ViewAs.on) return toast("This is a read-only view. Tap Exit at the top to go back to your own account.")
@@ -446,22 +459,27 @@ object AppState {
         val generalCounters = PendingCounterRefresh()
         val listChanged = Channel<Unit>(Channel.CONFLATED)
         val pendingHomeFeedRefresh = AtomicBoolean(false)
+        val pendingScreens = AtomicBoolean(false)
         val historyChanges = PendingChatHistoryChange()
         // Joining or leaving a chat: connect again, following the new list of chats.
         val reconnect = Channel<Unit>(Channel.CONFLATED)
-        liveJob = scope.launch {
+        var wasAway = false
+        // Closed for two minutes, the connection is let go (pushes tell you about messages): the server can
+        // hold only so many at once. Coming back, it connects again and asks once for what it missed.
+        liveJob = scope.launch { whileInUse(com.porch.app.notify.ChatHeads.inUse, LiveFilters.KEEP_LIVE_MS) {
             var followed: String? = null
             var connection: Job? = null
-            while (true) {
+            var ours: RealtimeChannel? = null
+            try { while (true) {
                 val chatIds = runCatching { Repo.myChatIds(profileId, LiveFilters.CHAT_LIMIT) }.getOrNull()
                 val chats = LiveFilters.inList("chat_id", chatIds.orEmpty())
                 if (chatIds != null || followed == null) {
-                    if (chats != followed || liveChannel == null) {
+                    if (chats != followed || ours == null) {
                         followed = chats
                         connection?.cancel()
-                        liveChannel?.let { old -> runCatching { Backend.client.realtime.removeChannel(old) } }
+                        ours?.let { old -> runCatching { Backend.client.realtime.removeChannel(old) } }
                         val channel = Backend.client.channel("porch-app-${System.currentTimeMillis()}")
-                        liveChannel = channel
+                        ours = channel; liveChannel = channel
                         val general = merge(
                             channel.postgresChangeFlow<PostgresAction>(schema = "public") {
                                 table = "notifications"; filter = "user_id=eq.$profileId"
@@ -469,13 +487,15 @@ object AppState {
                                 generalCounters.add(CounterRefresh.NOTIFICATIONS)
                                 // Metadata-only updates (including our own mark-read) need no full list reload.
                                 if (it is PostgresAction.Insert || it is PostgresAction.Delete) _notificationVersion.value++
+                                if (it is PostgresAction.Insert && changesScreens((it.record["kind"] as? kotlinx.serialization.json.JsonPrimitive)?.content)) pendingScreens.set(true)
+                                if (it is PostgresAction.Insert) (it.record["post_id"] as? kotlinx.serialization.json.JsonPrimitive)?.content?.toLongOrNull()?.let(postNews::tryEmit)
                             },
                             channel.postgresChangeFlow<PostgresAction>(schema = "public") {
                                 table = "friendships"; filter = "requester=eq.$profileId"
-                            }.onEach { generalCounters.add(CounterRefresh.FRIENDS); pendingHomeFeedRefresh.set(true) },
+                            }.onEach { pendingScreens.set(true); generalCounters.add(CounterRefresh.FRIENDS); pendingHomeFeedRefresh.set(true) },
                             channel.postgresChangeFlow<PostgresAction>(schema = "public") {
                                 table = "friendships"; filter = "addressee=eq.$profileId"
-                            }.onEach { generalCounters.add(CounterRefresh.FRIENDS); pendingHomeFeedRefresh.set(true) },
+                            }.onEach { pendingScreens.set(true); generalCounters.add(CounterRefresh.FRIENDS); pendingHomeFeedRefresh.set(true) },
                         )
                         val mine = channel.postgresChangeFlow<PostgresAction>(schema = "public") {
                             table = "chat_members"; filter = "profile_id=eq.$profileId"
@@ -527,7 +547,8 @@ object AppState {
                         connection = launch {
                             general.conflate().onEach {
                                 // A notification alone must not reload Home or swallow a coalesced feed change.
-                                bumpGeneral(refreshHomeFeed = pendingHomeFeedRefresh.getAndSet(false))
+                                // Nor does somebody liking a post load the profile you are looking at again.
+                                if (pendingScreens.getAndSet(false)) bumpGeneral(refreshHomeFeed = pendingHomeFeedRefresh.getAndSet(false))
                                 enqueueCounters(generalCounters.take())
                                 delay(500)
                             }.launchIn(this)
@@ -541,18 +562,31 @@ object AppState {
                                 for (change in listChanged) {
                                     bumpChats()
                                     enqueueCounters(CounterRefresh.CHATS)
-                                    delay(1_000)
+                                    // Inside a chat neither the list nor the number is on screen: less often, until you leave it.
+                                    var waited = 0
+                                    do { delay(1_000); waited++ } while (waited < 8 && com.porch.app.notify.ChatHeads.inAppChat != null)
                                 }
                             }
                         }
+                        if (wasAway) connection?.let { c -> launch(c) {
+                            channel.status.first { it == RealtimeChannel.Status.SUBSCRIBED }
+                            bumpChats(); enqueueCounters(CounterRefresh.CHATS or CounterRefresh.NOTIFICATIONS); _notificationVersion.value++
+                            chatPeopleVersion.value++
+                            com.porch.app.notify.ChatHeads.inAppChat?.let { open ->
+                                _chatHistory.update { applyHistoryChanges(it, ChatHistoryChanges(setOf(open), emptySet(), false)) }
+                            }
+                        } }
+                        wasAway = true
                         runCatching { channel.subscribe() }.onFailure { Log.w("Porch", "live updates unavailable", it) }
                     }
                 }
                 reconnect.receive()
                 delay(1_000) // let a burst of membership changes settle
                 while (reconnect.tryReceive().isSuccess) Unit
+            } } finally {
+                ours?.let { c -> if (liveChannel === c) liveChannel = null; scope.launch { runCatching { Backend.client.realtime.removeChannel(c) } } }
             }
-        }
+        } }
         // New posts: one small request a minute while Porch is on screen.
         newPostJob = scope.launch {
             var newest = Long.MIN_VALUE
@@ -571,19 +605,18 @@ object AppState {
         }
         // Who's around: its own job, so a hiccup in live updates (weak internet) can't stop it.
         // While Porch is on screen: tell friends you're around and see who else is, every
-        // 25 seconds (like the website), and straight away when you come back to the app.
+        // 30 seconds (like the website), and straight away when you come back to the app.
         presenceJob = scope.launch {
             var wasVisible = false
             var next = 0L
             while (true) {
                 // Porch on screen, or chatting in a chat head's window (that counts as using Porch too)
-                val visible = com.porch.app.notify.ChatHeads.appVisible || com.porch.app.notify.ChatHeads.windowVisible
+                val visible = com.porch.app.notify.ChatHeads.inUse.value
+                if (visible && !wasVisible) counterWake.trySend(Unit)   // numbers that changed while Porch was closed
                 if (visible && (!wasVisible || System.currentTimeMillis() >= next || refreshActive)) {
                     refreshActive = false
-                    next = System.currentTimeMillis() + 25_000
-                    val active = me?.active
-                    if (active != null && !active.isPage) runCatching { Repo.savePresence(active) }
-                    runCatching { Repo.activeNow() }.onSuccess { activeNow.value = it }
+                    next = System.currentTimeMillis() + LiveFilters.HERE_MS
+                    runCatching { Repo.imHere(me?.active?.takeIf { !it.isPage }) }.onSuccess { activeNow.value = it }
                 }
                 wasVisible = visible
                 delay(1_000)

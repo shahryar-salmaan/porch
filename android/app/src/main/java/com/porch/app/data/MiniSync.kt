@@ -31,7 +31,8 @@ interface MiniRow {
 
 /** What is kept on the phone for one mini-app table: every row, which ones still need sending, and the last sync time. */
 @Serializable
-data class MiniSnapshot<T>(val rows: List<T> = emptyList(), val dirty: Set<String> = emptySet(), val cursor: String? = null)
+data class MiniSnapshot<T>(val rows: List<T> = emptyList(), val dirty: Set<String> = emptySet(), val cursor: String? = null,
+    /** When the last full sync ended (the phone's clock). */ val at: Long = 0)
 
 /**
  * One mini-app table, kept on the phone so it opens instantly and works offline (like Google Keep).
@@ -63,6 +64,7 @@ class MiniTable<T : MiniRow>(
     private var all = LinkedHashMap<String, T>()
     private var dirty = mutableSetOf<String>()
     private var cursor: String? = null
+    private var syncedAt = 0L
     private val lock = Mutex()
     private val snapSer = MiniSnapshot.serializer(serializer)
     private var pending: Job? = null
@@ -84,15 +86,21 @@ class MiniTable<T : MiniRow>(
     private fun persist() { synchronized(writing) {
         writeAsked.set(false)
         val context = OfflineStore.app ?: return
-        val (who, snap) = synchronized(guard) { (owner ?: return) to MiniSnapshot(all.values.toList(), dirty.toSet(), cursor) }
+        val (who, snap) = synchronized(guard) { (owner ?: return) to MiniSnapshot(all.values.toList(), dirty.toSet(), cursor, syncedAt) }
         OfflineStore.save(context, who, "mini-$table", snapSer, snap)
     } }
 
     /** The same, at once but beside the screen: with many rows, writing them made every tap stutter. */
     private fun persistSoon() { if (writeAsked.compareAndSet(false, true)) scope.launch { persist() } }
 
-    /** Opens the phone's copy for this profile (cheap if already open), then syncs in the background. */
-    fun open(profileId: String) {
+    /** Nothing to send, and what's here was checked less than [maxAge] ago. */
+    private fun fresh(maxAge: Long) = synchronized(guard) { dirty.isEmpty() && System.currentTimeMillis() - syncedAt in 0 until maxAge }
+
+    /**
+     * Opens the phone's copy for this profile (cheap if already open), then syncs in the background.
+     * With [maxAge], a copy checked that recently is good enough (Porch opening, only for the reminders).
+     */
+    fun open(profileId: String, maxAge: Long = 5_000) {
         if (ViewAs.on) return   // in the owner's view rows come from look(), and only after opening the app is logged
         if (owner != profileId) {
             persist()   // what the profile before this one changed a moment ago
@@ -101,12 +109,15 @@ class MiniTable<T : MiniRow>(
                 owner = profileId
                 all = LinkedHashMap(snap.rows.associateBy { it.id })
                 dirty = snap.dirty.toMutableSet()
-                cursor = snap.cursor
+                cursor = snap.cursor; syncedAt = snap.at
             }
             publish()
         }
-        syncSoon(0)
+        if (!fresh(maxAge)) syncSoon(0)
     }
+
+    /** The internet is back: send what waits, and look for news unless that was done a moment ago. */
+    internal fun syncIfDue() { if (!fresh(AWHILE)) syncSoon(500) }
 
     /** Saves a new or changed row on the phone and sends it soon. */
     fun put(row: T) {
@@ -170,6 +181,7 @@ class MiniTable<T : MiniRow>(
                 after.forEach { it.pushOnly() }
                 push(who)
                 pull(who)
+                synchronized(guard) { if (owner == who) syncedAt = System.currentTimeMillis() }
             } catch (_: Exception) {
                 // offline or the server is busy: the changes stay marked and go next time
             } finally {
@@ -222,11 +234,13 @@ class MiniTable<T : MiniRow>(
     /** Signing out or switching profiles: forget what's in memory (the files stay with their profile). */
     fun close() {
         if (writeAsked.get()) persist()   // a change made a moment ago
-        synchronized(guard) { owner = null; all = LinkedHashMap(); dirty = mutableSetOf(); cursor = null }
+        synchronized(guard) { owner = null; all = LinkedHashMap(); dirty = mutableSetOf(); cursor = null; syncedAt = 0 }
         publish()
     }
 
     companion object {
+        /** How old a copy may be when nobody has the mini app open. */
+        const val AWHILE = 15 * 60_000L
         val scope = CoroutineScope(SupervisorJob() + Dispatchers.IO)
     }
 }
@@ -254,7 +268,7 @@ object MiniApps {
     fun newId(): String = java.util.UUID.randomUUID().toString()
 
     /** Internet came back: send whatever was waiting. */
-    fun syncAll() = tables.forEach { it.syncSoon(500) }
+    fun syncAll() = tables.forEach { it.syncIfDue() }
 
     fun closeAll() = tables.forEach { it.close() }
 

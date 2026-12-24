@@ -7,7 +7,8 @@ import { parseNoteReply } from '../lib/notes.js';
 import { createPortal } from 'react-dom';
 import { Fragment, useCallback, useEffect, useLayoutEffect, useMemo, useRef, useState, Suspense } from 'react';
 import { supabase } from '../supabase.js';
-import { useApp } from '../lib/live.js';
+import { onLiveMember, useApp } from '../lib/live.js';
+import { withReadMark } from '../lib/readMarks.js';
 import { useT } from '../lib/i18n.jsx';
 import { useDismiss } from '../lib/useDismiss.js';
 import { chatInboxRows, withLast } from '../lib/chatInbox.js';
@@ -614,10 +615,27 @@ function OneChat({ chatId }) {
     return (await supabase.from('message_reactions').insert({ ...mine, emoji })).error;
   }
 
-  // Seen markers and member changes come through chatVersion.
-  const membersAt = useRef(chatVersion); // the first load brings them too
+  // Who has read what comes with the live update itself: nothing to ask. Only when somebody joins, leaves
+  // or changes something here (a nickname, mute, role), or you come back to this tab, the members load again.
+  const membersNow = useRef(members);
+  membersNow.current = members;
   useEffect(() => {
-    if (membersAt.current === chatVersion) return;
+    let timer;
+    const again = () => { clearTimeout(timer); timer = setTimeout(loadMembers, 250); };
+    const stop = onLiveMember((payload) => {
+      const row = payload.eventType === 'DELETE' ? payload.old : payload.new;
+      if (row?.chat_id && row.chat_id !== chatId) return;
+      const next = payload.eventType === 'UPDATE' && withReadMark(membersNow.current, row);
+      if (next) setMembers((list) => withReadMark(list, row) || list);
+      else again();
+    });
+    const onVisible = () => { if (!document.hidden) again(); };
+    document.addEventListener('visibilitychange', onVisible);
+    return () => { clearTimeout(timer); stop(); document.removeEventListener('visibilitychange', onVisible); };
+  }, [chatId, loadMembers]);
+  const membersAt = useRef(chatVersion); // (the owner's view has no live updates: it asks again now and then)
+  useEffect(() => {
+    if (!viewAs || membersAt.current === chatVersion) return;
     membersAt.current = chatVersion;
     loadMembers();
   }, [chatVersion, loadMembers]);

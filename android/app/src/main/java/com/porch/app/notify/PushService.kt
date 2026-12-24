@@ -30,7 +30,10 @@ class PushService : FirebaseMessagingService() {
         // in the owner's read-only view, this phone still gets the owner's own notifications
         val view = com.porch.app.data.ViewAs.now.value
         val activeId = if (view != null) view.home else com.porch.app.data.AppState.me?.id
-        if (activeId != null && d["recipient_id"] != null && d["recipient_id"] != activeId) return
+        if (activeId != null && d["recipient_id"] != null && d["recipient_id"] != activeId) {
+            com.porch.app.data.AppState.recheck()   // perhaps you switched profiles on another device
+            return
+        }
         // A new message: any open chat (in the app or a chat head) fetches it now,
         // even if the live connection is a moment behind.
         if (d["type"] == "message" && view == null) {
@@ -41,7 +44,8 @@ class PushService : FirebaseMessagingService() {
                     launch { com.porch.app.data.Repo.markDelivered() }
                     // so the chat (or its chat head) opens with this message already there (it waits for nothing else)
                     val chat = d["chat_id"]; val me = d["recipient_id"]
-                    if (chat != null && me != null && d["event"] != "1") runCatching {
+                    val onScreen = ChatHeads.appVisible && ChatHeads.inAppChat == chat   // that chat fetches it itself
+                    if (chat != null && me != null && d["event"] != "1" && !onScreen) runCatching {
                         com.porch.app.ui.chats.ChatCache.catchUp(applicationContext, me, chat)
                     }
                 }
@@ -88,7 +92,7 @@ class PushService : FirebaseMessagingService() {
             }
             else -> Log.d("Porch", "unknown push type ${d["type"]}")
         }
-        AppState.refreshCounters()
+        if (d["type"] != "message") AppState.notificationPushed(d["kind"].orEmpty())
     }
 
     /** The words in a chat head's speech bubble: "Name: text" in groups, a short note for photos and voice. */

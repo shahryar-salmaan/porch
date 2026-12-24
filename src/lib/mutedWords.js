@@ -33,9 +33,19 @@ export async function loadMutedWords(owner) {
   return error;
 }
 
+// Every post on screen uses the list: they all wait for one answer (each used to ask by itself).
+let asking = null;
+function loadOnce(owner) {
+  if (asking?.owner === owner) return;
+  const mine = { owner };
+  asking = mine;
+  const done = () => { if (asking === mine) asking = null; };
+  loadMutedWords(owner).then(done, done);
+}
+
 export function useMutedWords(owner) {
   const snap = useSyncExternalStore((l) => { listeners.add(l); return () => listeners.delete(l); }, () => state);
-  useEffect(() => { if (owner && state.owner !== owner) loadMutedWords(owner); }, [owner]);
+  useEffect(() => { if (owner && state.owner !== owner) loadOnce(owner); }, [owner]);
   return snap.owner === owner ? snap.words : [];
 }
 
