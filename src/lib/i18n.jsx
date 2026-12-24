@@ -205,6 +205,7 @@ const en = {
   mutualFriends: 'Friends with {names}',
   mutualFollows: 'Followed by {names}',
   andOthers: '{list} and {n} others',
+  andOneOther: '{list} and 1 other',
   mutualTitle: 'People you know',
   staffRestrict: 'Restrictions',
   restrictMessages: 'No messages',

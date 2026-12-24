@@ -182,6 +182,13 @@ fun profileWash(item: ShopItem?): Modifier {
     return Modifier.background(Brush.verticalGradient(0f to c[0].copy(alpha = 0.46f).compositeOver(bg), 0.62f to c[1].copy(alpha = 0.26f).compositeOver(bg), 1f to bg))
 }
 
+/** Grey words are hard to read on a profile theme's colours: there they are a softer white (or black) instead. */
+@Composable
+fun OnWash(item: ShopItem?, content: @Composable () -> Unit) {
+    val c = MaterialTheme.colorScheme
+    MaterialTheme(if (item == null) c else c.copy(onSurfaceVariant = c.onSurface.copy(alpha = 0.76f)), content = content)
+}
+
 /** A frame drawn over a picture, moving when it is big enough to enjoy. */
 @Composable
 fun frameModifier(item: ShopItem, size: Dp): Modifier {
@@ -279,7 +286,7 @@ internal fun DrawScope.drawEffect(item: ShopItem, seconds: Float, fade: Boolean 
     // A longer way down takes longer, so things fall as fast as on a small picture.
     val far = (size.height / 200.dp.toPx()).coerceAtLeast(1f)
     // Full over the cover, faint behind the words, gone at the end.
-    fun seen(y: Float): Float { val p = y / size.height; return if (!fade || p < 0.35f) 1f else if (p < 0.6f) 1 - (p - 0.35f) / 0.25f * 0.65f else (0.35f * (1 - p) / 0.4f).coerceAtLeast(0f) }
+    fun seen(y: Float): Float { val p = y / size.height; return if (!fade || p < 0.35f) 1f else if (p < 0.45f) 1 - (p - 0.35f) / 0.1f * 0.65f else (0.35f * (1 - p) / 0.55f).coerceAtLeast(0f) }
     // How far drop [i] is, 0..1. Its time is rounded so a whole number of turns fits the minute: no jump at the end.
     fun part(i: Int, takes: Float): Float { val turns = (60f / takes).roundToInt().coerceAtLeast(1); return ((seconds / 60f) * turns + (if (fade) ((i * 29) % 40) / 40f else ((i * 29) % 40) / 10f / takes)) % 1f }
     repeat(n) { i ->

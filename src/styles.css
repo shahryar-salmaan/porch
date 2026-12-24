@@ -960,6 +960,8 @@ select.audience { appearance: none; -webkit-appearance: none; font: inherit; fon
 .profile-cover.empty { background: linear-gradient(180deg, color-mix(in srgb, var(--tint, var(--accent)) 45%, var(--bg)), color-mix(in srgb, var(--tint, var(--accent)) 12%, var(--bg))); }
 .card.profile-head.with-cover { background: transparent; border: 0; border-radius: 0; padding: 0; margin: 0 0 6px; display: block; }
 .profile-head.with-cover > .avatar { margin-top: -48px; border: 4px solid var(--bg); }
+/* a frame from the shop has its own shape: no ring in the page's colour round it */
+.profile-head.with-cover > .avatar.framed { border-color: transparent; }
 .profile-name { font-size: 25px; font-weight: 850; letter-spacing: -0.03em; margin: 10px 0 2px; }
 .profile-handle { margin: 0 0 6px; }
 .profile-head .bio { margin: 6px 0; font-size: 15.5px; }
@@ -2097,7 +2099,7 @@ input.ma-check { width: 20px; height: 20px; flex: none; margin: 0; }
 .profile-cover { position: relative; }
 .cover-effect { --far: 1; container-type: size; position: absolute; inset: 0; overflow: hidden; pointer-events: none; }
 .profile-top, .shop-preview { position: relative; }
-.cover-effect.tall { --far: 2.2; inset: -8px -16px auto; height: min(440px, 100% + 8px); -webkit-mask-image: linear-gradient(#000 35%, rgb(0 0 0 / .35) 60%, transparent); mask-image: linear-gradient(#000 35%, rgb(0 0 0 / .35) 60%, transparent); }
+.cover-effect.tall { --far: 2.2; inset: -8px -16px auto; height: min(440px, 100% + 8px); -webkit-mask-image: linear-gradient(#000 35%, rgb(0 0 0 / .35) 45%, transparent); mask-image: linear-gradient(#000 35%, rgb(0 0 0 / .35) 45%, transparent); }
 .shop-preview .cover-effect.tall { --far: 1.2; inset: 0; height: 100%; }
 .cover-effect i { position: absolute; display: block; }
 .fx-rain i { top: -30px !important; width: 1.5px; height: calc(26px * var(--s)); border-radius: 2px; background: var(--c); opacity: 0.55; transform: rotate(8deg); animation: fx-fall calc(1.5s * var(--far) / var(--s)) linear infinite; }
@@ -2127,6 +2129,8 @@ input.ma-check { width: 20px; height: 20px; flex: none; margin: 0; }
 /* profile themes: a wash of two colours behind the top of the profile */
 .themed-profile { position: relative; isolation: isolate; }
 .themed-profile::before { content: ''; position: absolute; z-index: -1; inset: -8px -16px auto; height: min(560px, 100%); background: linear-gradient(180deg, color-mix(in srgb, var(--pa) 46%, var(--bg)), color-mix(in srgb, var(--pb) 26%, var(--bg)) 62%, var(--bg)); }
+/* grey words are hard to read on a theme's colours */
+.themed-profile > * { --muted: color-mix(in srgb, var(--ink) 76%, transparent); }
 /* the shop's page */
 .shop-head h2 { margin: 0; }
 .shop-balance { display: inline-flex; align-items: center; gap: 6px; padding: 8px 14px; border-radius: 99px; background: var(--card); font-weight: 700; font-variant-numeric: tabular-nums; }
@@ -2139,6 +2143,7 @@ input.ma-check { width: 20px; height: 20px; flex: none; margin: 0; }
 .shop-preview.themed-profile { background: none; }
 .shop-preview-me { display: flex; align-items: flex-end; gap: 12px; padding: 0 16px 14px; margin-top: -34px; position: relative; }
 .shop-preview-me > .avatar { box-shadow: 0 0 0 4px var(--card); background-color: var(--card); }
+.shop-preview-me > .avatar.framed { box-shadow: none; background: none; }
 .shop-preview-me > div { min-width: 0; }
 .shop-preview-name { font-size: 21px; font-weight: 800; line-height: 1.3; overflow-wrap: anywhere; }
 .shop-kinds { display: grid; grid-template-columns: repeat(4, 1fr); gap: 8px; margin: 4px 0 12px; }
