@@ -163,6 +163,7 @@ internal fun ShopBody(shop: Shop?, error: String?, me: Wearer, kind: String, onK
                                     shop.wears(i) -> { Icon(PorchIcons.Check, null, Modifier.size(13.dp)); Text(" On", style = MaterialTheme.typography.bodySmall) }
                                     i.owned -> Text("Yours", style = MaterialTheme.typography.bodySmall, color = grey)
                                     !i.onSale -> Text("Hidden", style = MaterialTheme.typography.bodySmall, color = grey)
+                                    i.price == 0L -> Text("Free", style = MaterialTheme.typography.bodySmall, color = grey)
                                     else -> { CoinMark(13.dp); Text(" ${coins(i.price)}", style = MaterialTheme.typography.bodySmall, color = grey) }
                                 }
                             }
@@ -262,25 +263,25 @@ internal fun ShopSheetBody(
     Column(Modifier.fillMaxWidth().padding(horizontal = Space.xl), horizontalAlignment = Alignment.CenterHorizontally, verticalArrangement = Arrangement.spacedBy(Space.sm)) {
         if (item.kind == "theme") Box(Modifier.padding(vertical = Space.md)) { ShopPicture(item, who, 112.dp) }
         else ShopPreview(who, (if (giftTo == null) shop.look() else emptyMap()) + (item.kind to item))
-        Text(when { giftTo != null -> "$giftTo gets it at once and chooses if they use it."; item.kind == "theme" -> "Yours to keep, for any of your chats: open the chat, then Customize."; else -> "Pay once and keep it." },
+        Text(when { giftTo != null -> "$giftTo gets it at once and chooses if they use it."; item.kind == "theme" -> "Yours to keep, for any of your chats: open the chat, then Customize."; else -> (if (item.price == 0L) "Free for everyone, and yours to keep." else "Pay once and keep it.") },
             style = MaterialTheme.typography.bodyMedium, color = grey, textAlign = TextAlign.Center, modifier = Modifier.padding(bottom = Space.sm))
         if (giftTo != null) {
-            DialogConfirm(onBuy, Modifier.fillMaxWidth(), enabled = !busy && enough && item.onSale) { Text("Give for ${coins(item.price)} coins") }
+            DialogConfirm(onBuy, Modifier.fillMaxWidth(), enabled = !busy && enough && item.onSale) { Text(if (item.price == 0L) "Give it, free" else "Give for ${coins(item.price)} coins") }
             DialogCancel(onGive, Modifier.fillMaxWidth(), enabled = !busy) { Text("Back") }
         } else {
-            if (!item.owned && item.onSale) DialogConfirm(onBuy, Modifier.fillMaxWidth(), enabled = !busy && enough) { Text("Buy for ${coins(item.price)} coins") }
+            if (!item.owned && item.onSale) DialogConfirm(onBuy, Modifier.fillMaxWidth(), enabled = !busy && enough) { Text(if (item.price == 0L) "Get it free" else "Buy for ${coins(item.price)} coins") }
             if (item.owned && item.kind != "theme") DialogConfirm({ onWear(!shop.wears(item)) }, Modifier.fillMaxWidth(), enabled = !busy) { Text(if (shop.wears(item)) "Take it off" else "Use it") }
             if (item.onSale) DialogCancel(onGive, Modifier.fillMaxWidth(), enabled = !busy && enough) { Text("Give to a friend") }
         }
-        if (item.onSale && (giftTo != null || !item.owned || !enough)) Text(if (enough) "${coins(shop.balance - item.price)} left after this" else "You need ${coins(item.price - shop.balance)} more coins",
+        if (item.onSale && item.price > 0 && (giftTo != null || !item.owned || !enough)) Text(if (enough) "${coins(shop.balance - item.price)} left after this" else "You need ${coins(item.price - shop.balance)} more coins",
             style = MaterialTheme.typography.bodySmall, color = grey)
         if (owner && giftTo == null) {
             var price by remember(item.id, item.price) { mutableStateOf(item.price.toString()) }
-            val n = price.toLongOrNull() ?: 0
+            val n = price.toLongOrNull() ?: -1
             OutlinedTextField(price, { v -> price = v.filter { it in '0'..'9' }.take(7) }, Modifier.fillMaxWidth().padding(top = Space.md), singleLine = true, shape = RoundedCornerShape(14.dp),
                 label = { Text("Price (only you see this)") }, leadingIcon = { CoinMark(24.dp) }, isError = n !in 1..1_000_000, keyboardOptions = KeyboardOptions(keyboardType = KeyboardType.NumberPassword))
             Row(horizontalArrangement = Arrangement.spacedBy(Space.sm)) {
-                DialogCancel({ onOwner(n, item.onSale) }, Modifier.weight(1f), enabled = !busy && n in 1..1_000_000 && n != item.price) { Text("Save price") }
+                DialogCancel({ onOwner(n, item.onSale) }, Modifier.weight(1f), enabled = !busy && n in 0..1_000_000 && n != item.price) { Text("Save price") }
                 DialogCancel({ onOwner(item.price, !item.onSale) }, Modifier.weight(1f), enabled = !busy) { Text(if (item.onSale) "Hide from shop" else "Show in shop") }
             }
         }

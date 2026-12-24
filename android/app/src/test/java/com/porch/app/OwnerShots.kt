@@ -124,28 +124,29 @@ class OwnerShots {
 
     /** The things in the shop, straight from the database update, so a style the app can't draw is noticed here. */
     private fun updates(vararg names: String) = names.joinToString("\n") { java.io.File("../../supabase/migrations/$it.sql").readText() }
-    private val art by lazy { Regex("set art = '(.*)' where id = '(\\w+)'").findAll(updates("111_shop_frame_art", "114_hats_and_animals", "115_shop_collections", "121_more_effects"))
+    private val art by lazy { Regex("set art = '(.*)' where id = '(\\w+)'").findAll(updates("111_shop_frame_art", "114_hats_and_animals", "115_shop_collections", "121_more_effects", "122_palestine_frame"))
         .associate { it.groupValues[2] to kotlinx.serialization.json.Json.decodeFromString<List<com.porch.app.data.ArtLayer>>(it.groupValues[1]) } }
     private val packs by lazy { Regex("set pack = '(\\w+)' where id in \\((.*)\\)").findAll(updates("115_shop_collections")).groupBy({ it.groupValues[1] }, { it.groupValues[2] })
         .mapValues { (_, v) -> v.flatMap { l -> l.split(", ").map { it.trim('\'') } }.toSet() } }
     private fun shopItems(vararg owned: String) = Regex("""\('(\w+)', '(\w+)', '([^']+)', (\d+), '([\w-]*)', '\{([^}]*)\}', -?\d+(?:, '(\w+)')?\)""")
-        .findAll(updates("121_more_effects", "115_shop_collections", "114_hats_and_animals", "109_coin_shop"))
+        .findAll(updates("122_palestine_frame", "121_more_effects", "115_shop_collections", "114_hats_and_animals", "109_coin_shop"))
         .map { it.groupValues }.map { g -> val (_, id, kind, name, price, style, c) = g; com.porch.app.data.ShopItem(id, kind, name, price.toLong(), style, c.split(',').filter { it.isNotBlank() }, true, id in owned, art = art[id], pack = g[7].ifEmpty { null } ?: packs.entries.firstOrNull { id in it.value }?.key ?: "Classics") }.toList()
     private operator fun List<String>.component6() = get(5)
     private operator fun List<String>.component7() = get(6)
 
     @Test fun shop() {
         val items = shopItems("aurora", "nebula", "script", "dusk", "fireflies")
-        assertEquals(141, items.size)
+        assertEquals(142, items.size)
         val shop = com.porch.app.data.Shop(140, true, mapOf("frame" to "aurora", "name" to "nebula", "font" to "script", "profile" to "dusk", "effect" to "fireflies"), items)
         val me = com.porch.app.ui.apps.Wearer("Nadia Rahman", "nadia", null)
         listOf("frame", "font", "name", "profile", "effect", "theme").forEach { k ->
             shot("shop-$k", k != "name") { com.porch.app.ui.apps.ShopBody(shop, null, me, k, {}, false, {}, {}) }
         }
         shot("shop-item", true) { com.porch.app.ui.apps.ShopSheetBody(items.first { it.id == "starlight" }, shop, me, null, false, true, {}, {}, {}, { _, _ -> }) }
+        shot("shop-free", true) { com.porch.app.ui.apps.ShopSheetBody(items.first { it.id == "palestine" }, shop, me, null, false, false, {}, {}, {}, { _, _ -> }) }
         assertEquals(true, shop.wears(items.first { it.id == "aurora" })); assertEquals(false, shop.wears(items.first { it.id == "river" }))
         // every layer of every drawing can be read, and has a colour the app knows
-        assertEquals(69, art.size)
+        assertEquals(70, art.size)
         items.filter { it.art != null }.forEach { i ->
             val layers = com.porch.app.ui.components.frameArt(i)
             assertEquals(i.id, i.art!!.size, layers.count { it.fill != null || it.line != null })

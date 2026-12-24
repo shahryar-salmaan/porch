@@ -527,6 +527,26 @@ def ilish():
     boat = [ink('M-15 0C-8 5 8 5 15 0C18 -3 20 -6 21 -9C16 -5 10 -3.6 0 -3.6C-10 -3.6 -16 -5 -21 -9C-20 -6 -18 -3 -15 0z', ['#A8652C', '#5B3410'], '#2A1504', 1), ink('M-6 -4C-6 -11 6 -11 6 -4z', ['#E8C27A', '#B8843A'], '#2A1504', .9), dict(d='M-3 -9L-3 -4M0 -9.6L0 -4M3 -9L3 -4', s='#7A5220', w=.7)]
     return [dict(d=ring(41), s=['#8FDCF5', '#1C6E9F'], w=1.8)] + move(put(boat, 24, 85, .8, 8), 'bob', .3) + [wavey(92, 8, 88, '#1C8FC4', 2.6, 0), wavey(97, 20, 76, '#8FDCF5', 1.8, .4)] + drops + put(fish, 72, 15, .84, 34, m='bob', p=.5)
 
+# ---- Palestine (update 122), free
+def palestine():
+    """Only the flag, waving in the lower right corner; the rest of the picture stays free."""
+    wide, high, n_ = 39, 25.5, 26
+    turn = lambda x: x / wide * math.tau * 1.15 + .5
+    y = lambda x: 2.7 * min(1, .25 + x / 16) * math.sin(turn(x))           # the wave, small at the pole
+    xs = [wide * i / n_ for i in range(n_ + 1)]
+    band = lambda a, b, x0=0, x1=wide: poly([(x, y(x) + a * high) for x in xs if x0 <= x <= x1] + [(x, y(x) + b * high) for x in reversed(xs) if x0 <= x <= x1])
+    tip = 14.6; k = [tip * i / 10 for i in range(11)]
+    triangle = poly([(x, y(x) + high * x / tip / 2) for x in k] + [(x, y(x) + high * (1 - x / tip / 2)) for x in reversed(k)])
+    cloth = [dict(d=band(0, 1), f='#FFFFFF', s='#AEB6BF', w=2.6), dict(d=band(0, 1), f='#FFFFFF', s='#FFFFFF', w=1.8),
+             dict(d=band(0, 1 / 3), f='#1A1A1D'), dict(d=band(2 / 3, 1), f='#0A9B52'), dict(d=triangle, f='#E8302A')]
+    for i in range(n_):         # light on the cloth's hills, shade in its valleys
+        c = math.cos(turn((xs[i] + xs[i + 1]) / 2)); d = band(0, 1, xs[i], xs[i + 1])
+        if c > .15: cloth.append(dict(d=d, f='#000000', o=round(.24 * c, 2)))
+        elif c < -.15: cloth.append(dict(d=d, f='#FFFFFF', o=round(-.20 * c, 2)))
+    pole = [dict(d='M-1 -2.6L-1 34', s='#7C8792', w=3), dict(d='M-1 -2.6L-1 34', s='#F3F6F8', w=1.9), dict(d='M-.6 -2.6L-.6 34', s='#B9C2CB', w=.6), ink(el(-1, -3.6, 2.1), ['#FFE58A', '#D99A1C'], '#8F5A12', .6)]
+    at = lambda layers: put(layers, 67, 68, .8, 7)
+    return [{**l, 'm': 'sway', 'q': [63, 95], 'p': 0} for l in at(cloth + pole)]
+
 SETS = {'Anime': dict(sakuragirl=sakuragirl, magicgirl=magicgirl, catgirl=catgirl, foxspirit=foxspirit, manga=manga, katana=katana),
         'Dark': dict(moongirl=moongirl, blackrose=blackrose, batnight=batnight, ghosts=ghosts),
         'Bangladesh': dict(shapla=shapla, doyel=doyel, boishakh=boishakh, rickshawart=rickshawart, bijoy=bijoy, ilish=ilish)}
@@ -686,6 +706,7 @@ def svg(layers):
     return defs, out
 
 # update 121 (--effects): (id, name in the shop, price, style, colours), by collection and place
+PALESTINE = ('palestine', 'Palestine', '#0B9A54,#E5322D')   # update 122, free (--palestine)
 FX121 = {
 ('Cool', -500): [('lightning', 'Lightning', 280, 'flash', '#FFE14D,#7FD8FF'), ('dragons', 'Dragons', 320, 'fly', '#5CDDA0,#FF6A4D'), ('meteors', 'Meteor shower', 280, 'dash', '#8FD0FF,#FFB06A'), ('embers', 'Fire', 240, 'rise', '#FFC23D,#F0421A'),
   ('coderain', 'Code rain', 260, 'drop', '#3DF58A,#1FB65E'), ('slashes', 'Blade cuts', 280, 'flash', '#FF3D55,#5CC8FF'), ('racing', 'Street race', 280, 'glide', '#FF4D3D,#3D9BFF'), ('pixelquest', 'Pixel quest', 260, 'rise', '#F0304A,#5CC8FF'),
@@ -695,6 +716,11 @@ FX121 = {
   ('autumn', 'Autumn leaves', 220, 'petals', '#FFC23D,#B3202E'), ('bubbles', 'Bubbles', 220, 'rise', '#8FE8FF,#C9A6FF')]}
 
 if __name__ == '__main__':
+    if sys.argv[1:] == ['--palestine']:
+        id, title, colors = PALESTINE
+        print(f"insert into public.shop_items (id, kind, name, price, style, colors, sort, pack) values ('{id}', 'frame', '{title}', 0, 'ring', '{{{colors}}}', -600, 'Palestine') on conflict (id) do nothing;")
+        print(f"update public.shop_items set art = '{json.dumps(palestine(), separators=(',', ':'))}' where id = '{id}';")
+        sys.exit()
     if sys.argv[1:] == ['--effects']:
         for (pack, at), rows in FX121.items():
             for i, (id, title, price, style, colors) in enumerate(rows):
