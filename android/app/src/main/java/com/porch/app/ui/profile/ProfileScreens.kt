@@ -80,7 +80,7 @@ import androidx.compose.material3.OutlinedButton
 import androidx.compose.material3.OutlinedTextField
 import androidx.compose.material3.RadioButton
 import androidx.compose.material3.Scaffold
-import androidx.compose.material3.Text
+import com.porch.app.ui.components.Text
 import androidx.compose.material3.TextButton
 import androidx.compose.material3.TopAppBar
 import androidx.compose.runtime.Composable
@@ -1079,7 +1079,7 @@ fun GroupIcon(url: String?, name: String, size: androidx.compose.ui.unit.Dp, mod
             .background(androidx.compose.ui.graphics.Brush.linearGradient(listOf(tint, tint.copy(alpha = 0.7f)))),
         contentAlignment = Alignment.Center,
     ) {
-        Text(name.trim().firstOrNull()?.uppercase() ?: "#", color = androidx.compose.ui.graphics.Color.White,
+        Text(com.porch.app.data.initialsOf(name, 1), color = androidx.compose.ui.graphics.Color.White,
             fontWeight = FontWeight.Bold, fontSize = (size.value * 0.42f).sp)
         if (!url.isNullOrBlank()) AsyncImage(url, null, contentScale = ContentScale.Crop, modifier = Modifier.fillMaxSize())
     }

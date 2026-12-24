@@ -206,6 +206,13 @@ class ReplyMotionTest {
         }
     }
 
+    @Test fun signsStayWords() {
+        val c = androidx.test.core.app.ApplicationProvider.getApplicationContext<android.content.Context>()
+        fun code(s: String) = com.porch.app.ui.components.EmojiImages.code(c, s)
+        assertEquals(listOf(null, null, null), listOf(code("©"), code("™"), code("✔")))
+        assertTrue(listOf("🔥", "😢", "❤️", "❤", "👏", "✔️").all { code(it) != null })
+    }
+
     @Test fun coinAndGameCards() { for (dark in listOf(false, true)) shot("chat-cards", dark) {
         Column(Modifier.width(411.dp).padding(horizontal = 12.dp, vertical = 8.dp)) {
             @androidx.compose.runtime.Composable fun b(id: Long, text: String, mine: Boolean, coins: com.porch.app.data.ChatCoins? = null, to: String? = null) = MessageBubble(

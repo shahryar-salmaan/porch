@@ -13,7 +13,7 @@ import androidx.compose.animation.core.tween
 import androidx.compose.foundation.background
 import androidx.compose.foundation.layout.Box
 import androidx.compose.material3.MaterialTheme
-import androidx.compose.material3.Text
+import com.porch.app.ui.components.Text
 import androidx.compose.runtime.*
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clipToBounds
@@ -264,6 +264,8 @@ private fun star(mid: Offset, r: Float) = Path().apply {
     moveTo(mid.x, mid.y - r); quadraticTo(mid.x, mid.y, mid.x + r, mid.y); quadraticTo(mid.x, mid.y, mid.x, mid.y + r)
     quadraticTo(mid.x, mid.y, mid.x - r, mid.y); quadraticTo(mid.x, mid.y, mid.x, mid.y - r); close()
 }
+/** How bright a flash is, [q] of its time gone: on, a quick dip, on again, then fading. The same steps as fx-flash on the website. */
+private fun flicker(q: Float) = when { q < 0.1f -> q / 0.1f; q < 0.25f -> 1 - (q - 0.1f) / 0.15f * 0.7f; q < 0.4f -> 0.3f + (q - 0.25f) / 0.15f * 0.7f; else -> 1 - (q - 0.4f) / 0.6f }
 /** 1 at the start, 0 halfway, 1 at the end. */
 private fun wave(t: Float) = (1 + cos(t * 2 * PI).toFloat()) / 2
 
@@ -282,7 +284,7 @@ fun CoverEffect(item: ShopItem, modifier: Modifier = Modifier, fall: Dp? = null)
 internal fun DrawScope.drawEffect(item: ShopItem, seconds: Float, fade: Boolean = false, art: List<List<FrameLayer>> = emptyList()) {
     val c = item.shades
     if (c.isEmpty()) return
-    val n = when (item.style) { "rain" -> 26; "bugs", "petals", "drift", "rise" -> 14; "stars" -> 20; "fly" -> 5; "hover" -> 6; else -> 0 } * if (fade) 2 else 1
+    val n = when (item.style) { "rain" -> 26; "bugs", "petals", "drift", "rise" -> 14; "stars" -> 20; "fly" -> 5; "hover" -> 6; "glide" -> 4; "dash", "flash" -> 14; "drop" -> 18; else -> 0 } * if (fade) 2 else 1
     // A longer way down takes longer, so things fall as fast as on a small picture.
     val far = (size.height / 200.dp.toPx()).coerceAtLeast(1f)
     // Full over the cover, faint behind the words, gone at the end.
@@ -295,9 +297,9 @@ internal fun DrawScope.drawEffect(item: ShopItem, seconds: Float, fade: Boolean 
         val s = 0.6f + ((i * 7) % 10) / 14f
         val color = c[i % c.size]
         // A thing with its own drawing, around [mid], [turn]ed; [flat]: its wings are up or down.
-        fun thing(mid: Offset, turn: Float, flat: Float = 1f, big: Float = 24f) {
+        fun thing(mid: Offset, turn: Float, flat: Float = 1f, big: Float = 24f, show: Float = 1f) {
             val side = big.dp.toPx() * s
-            val a = seen(mid.y)
+            val a = seen(mid.y) * show
             translate(mid.x - side / 2, mid.y - side / 2) { rotate(turn, Offset(side / 2, side / 2)) { scale(side / 100f, side / 100f * flat, Offset.Zero) {
                 art[i % art.size].forEach { l -> l.fill?.let { drawPath(l.path, it, a * l.alpha) }; l.line?.let { drawPath(l.path, it, a * l.alpha, l.stroke) } }
             } } }
@@ -312,6 +314,18 @@ internal fun DrawScope.drawEffect(item: ShopItem, seconds: Float, fade: Boolean 
                 thing(Offset(-across + p * (size.width + 2 * across), y * 0.6f + sin(p * 6 * PI).toFloat() * 12.dp.toPx()), -8f, 0.72f + 0.28f * wave(part(i, 0.5f)), 34f) }
             "hover" -> { val w = sin(part(i, 6f / s) * 2 * PI).toFloat()
                 thing(Offset(x + w * 12.dp.toPx(), y * 0.7f + cos(part(i, 6f / s) * 2 * PI).toFloat() * 7.dp.toPx()), 12f + w * 9f, big = 38f) }
+            // (121) straight across, without flapping
+            "glide" -> { val p = part(i, 9f / s)
+                thing(Offset(-across + p * (size.width + 2 * across), y * 0.65f + sin(p * 4 * PI).toFloat() * 5.dp.toPx()), 0f, big = 40f) }
+            // a fast streak down to the left, then a rest
+            "dash" -> { val q = part(i, 5.5f / s) / 0.3f
+                if (q < 1f) { val go = q * (size.height * 0.6f + 90.dp.toPx())
+                    thing(Offset(x + size.width * 0.3f + 20.dp.toPx() - go, y * 0.55f - 45.dp.toPx() + go), 0f, big = 58f, show = sin(q * PI).toFloat()) } }
+            // pops up where it is, flickers and goes
+            "flash" -> { val q = part(i, 4.2f / s) / 0.24f
+                if (q < 1f) thing(Offset(x, y * 0.8f), 0f, big = 46f * (0.8f + 0.25f * minOf(q * 5, 1f)), show = flicker(q)) }
+            "drop" -> { val p = part(i, 5f * far / s)
+                thing(Offset(x, -20.dp.toPx() + p * (size.height + 40.dp.toPx())), 0f, big = 20f) }
         } else when (item.style) {
             "rain" -> {
                 val top = -30.dp.toPx() + part(i, 1.5f * far / s) * (size.height + 60.dp.toPx())

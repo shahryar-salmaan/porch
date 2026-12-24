@@ -99,7 +99,7 @@ function ItemState({ item, shop }) {
   const t = useT();
   if (worn(item, shop)) return <span className="shop-price on"><Icon name="check" size={13} /> {t('shopWearing')}</span>;
   if (item.owned) return <span className="shop-price">{t('shopYours')}</span>;
-  return <span className="shop-price">{item.on_sale ? <><Icon name="coins" size={13} /> {t.num(item.price)}</> : t('shopHidden')}</span>;
+  return <span className="shop-price">{item.on_sale && !item.price ? t('shopFree') : item.on_sale ? <><Icon name="coins" size={13} /> {t.num(item.price)}</> : t('shopHidden')}</span>;
 }
 
 /** What one thing looks like, on you. */
@@ -184,27 +184,27 @@ export function ShopItemSheet({ item, shop, onClose, onShop }) {
           <>
             {item.kind === 'theme' ? <div className="shop-big"><ItemPicture item={item} me={me} size={112} /></div>
               : <Preview me={to || me} look={{ ...(to ? {} : wornItems(shop)), [item.kind]: item }} />}
-            <p className="muted small shop-about">{item.kind === 'theme' ? t('shop_theme_about') : t(to ? 'shopGiftAbout' : 'shopKeep')}</p>
+            <p className="muted small shop-about">{item.kind === 'theme' ? t('shop_theme_about') : t(to ? 'shopGiftAbout' : item.price ? 'shopKeep' : 'shopFreeAbout')}</p>
             {to ? (
               <>
-                <button type="button" className="btn primary" disabled={busy || !enough} onClick={() => buy(to)}>{t('shopGiveFor', { name: to.display_name, n: t.num(item.price) })}</button>
+                <button type="button" className="btn primary" disabled={busy || !enough} onClick={() => buy(to)}>{item.price ? t('shopGiveFor', { name: to.display_name, n: t.num(item.price) }) : t('shopGiveFree', { name: to.display_name })}</button>
                 <button type="button" className="btn" disabled={busy} onClick={() => setTo(null)}>{t('back')}</button>
               </>
             ) : (
               <>
-                {!item.owned && item.on_sale && <button type="button" className="btn primary" disabled={busy || !enough} onClick={() => buy(null)}>{t('shopBuy', { n: t.num(item.price) })}</button>}
+                {!item.owned && item.on_sale && <button type="button" className="btn primary" disabled={busy || !enough} onClick={() => buy(null)}>{item.price ? t('shopBuy', { n: t.num(item.price) }) : t('shopGetFree')}</button>}
                 {item.owned && item.kind !== 'theme' && <button type="button" className="btn primary" disabled={busy} onClick={() => wear(!worn(item, shop))}>{t(worn(item, shop) ? 'shopTakeOff' : 'shopUse')}</button>}
                 {item.on_sale && <button type="button" className="btn" disabled={busy || !enough} onClick={() => setGiving(true)}><Icon name="gift" size={18} /> {t('shopGive')}</button>}
               </>
             )}
-            {item.on_sale && (to || !item.owned || !enough) && <p className="muted small shop-about">{enough ? t('coinsLeft', { n: t.num(left) }) : t('shopNeed', { n: t.num(-left) })}</p>}
+            {item.on_sale && item.price > 0 && (to || !item.owned || !enough) && <p className="muted small shop-about">{enough ? t('coinsLeft', { n: t.num(left) }) : t('shopNeed', { n: t.num(-left) })}</p>}
             {staff.role === 'owner' && !to && (
               <div className="shop-owner">
                 <label className="small muted" htmlFor="shop-price">{t('shopOwner')}</label>
                 <div className="row">
                   <input id="shop-price" className="input grow" inputMode="numeric" value={price} onChange={(e) => setPrice(e.target.value.replace(/\D/g, '').slice(0, 7))} />
-                  <button type="button" className="btn" disabled={busy || !Number(price) || Number(price) === item.price} onClick={() => ownerSave(item.on_sale)}>{t('save')}</button>
-                  <button type="button" className="btn" disabled={busy || !Number(price)} onClick={() => ownerSave(!item.on_sale)}>{t(item.on_sale ? 'shopHide' : 'shopShow')}</button>
+                  <button type="button" className="btn" disabled={busy || price === '' || Number(price) === item.price} onClick={() => ownerSave(item.on_sale)}>{t('save')}</button>
+                  <button type="button" className="btn" disabled={busy || price === ''} onClick={() => ownerSave(!item.on_sale)}>{t(item.on_sale ? 'shopHide' : 'shopShow')}</button>
                 </div>
               </div>
             )}

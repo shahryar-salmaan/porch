@@ -1,4 +1,5 @@
 import { createContext, useContext, useEffect, useLayoutEffect, useRef, useState } from 'react';
+import { initialsOf } from '../lib/initials.js';
 import { BADGES, STATUS_COLOR } from '../config.js';
 import { Icon } from './Icons.jsx';
 import { useApp } from '../lib/live.js';
@@ -65,7 +66,7 @@ export function Avatar({ profile, size = 40, frame: tryOn }) {
   const look = useLook(size >= 24 ? profile?.look_id || profile?.id : null);
   const frame = tryOn || look.frame;
   const name = (profile?.display_name || profile?.username || '').trim();
-  const initials = name.split(/\s+/).filter(Boolean).slice(0, 2).map((w) => w[0].toUpperCase()).join('') || '?';
+  const initials = initialsOf(name);
   const photo = Boolean(profile?.avatar_url);
   // the online dot: on the edge of the circle, and never bigger than 18px
   const dot = Math.min(size * 0.3, 18);

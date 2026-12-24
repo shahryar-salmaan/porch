@@ -14,7 +14,7 @@ set role authenticated;
 select set_config('request.jwt.claim.sub', :'alice', false);
 select test.ok((public.my_shop()->>'welcome')::boolean, 'a welcome gift is waiting');
 select test.expect_error($$select public.buy_shop_item('sunrise', 60, null, gen_random_uuid())$$, 'not_enough_coins');
-select test.ok(json_array_length(public.my_shop()->'items') = 120 and not exists (select 1 from public.shop_owned), 'nothing is yours without paying');
+select test.ok(json_array_length(public.my_shop()->'items') = 142 and not exists (select 1 from public.shop_owned), 'nothing is yours without paying');
 select test.ok(public.claim_welcome_coins() = 100, 'the welcome gift is 100');
 select test.expect_error('select public.claim_welcome_coins()', 'welcome_taken');
 select test.ok(not (public.my_shop()->>'welcome')::boolean, 'and only once');
@@ -34,6 +34,15 @@ select test.expect_error(format($$update public.profile_looks set wears = '{"fra
 select test.expect_error(format($$insert into public.shop_owned (profile_id, item_id) values (%L, 'nakshi')$$, :'p_alice'), 'permission denied');
 select test.expect_error($$update public.shop_items set price = 1$$, 'permission denied');
 select test.expect_error($$select public.owner_shop_item('nakshi', 1, true)$$, 'not_allowed');
+-- free things (122): no coins, nothing in the ledger
+reset role; create temp table before_free as select (select balance from public.coin_balances where profile_id = :'p_alice') b, (select count(*) from public.coin_ledger) n; grant select on before_free to authenticated; set role authenticated;
+select test.expect_error($$select public.buy_shop_item('palestine', 1, null, gen_random_uuid())$$, 'shop_price_changed');
+select public.buy_shop_item('palestine', 0, null, gen_random_uuid());
+select public.buy_shop_item('palestine', 0, null, gen_random_uuid());
+select test.ok((select wears->>'frame' from public.profile_looks where profile_id = :'p_alice') = 'palestine', 'the free frame is worn at once, and asking twice is fine');
+reset role; select test.ok((select b = (select balance from public.coin_balances where profile_id = :'p_alice') and n = (select count(*) from public.coin_ledger) from before_free), 'and it moved no coins');
+select test.expect_error($$update public.shop_items set price = -1 where id = 'palestine'$$, 'shop_items_price_check');
+set role authenticated; select public.wear_shop_item('frame', null);
 -- themes
 select test.expect_error(format($$select public.set_chat_theme(%L, 'monsoon')$$, :'chat'), 'shop_not_yours');
 select public.set_chat_theme(:'chat', 'ocean');
@@ -56,7 +65,7 @@ select set_config('request.jwt.claim.sub', :'alice', false);
 select test.ok((select wears->>'name' from public.profile_looks where profile_id = :'p_bob') = 'sky', 'others see what you wear');
 -- the owner
 select set_config('request.jwt.claim.sub', :'owner', false);
-select test.expect_error($$select public.owner_shop_item('nakshi', 0, true)$$, 'bad_amount');
+select test.expect_error($$select public.owner_shop_item('nakshi', -1, true)$$, 'bad_amount');
 select public.owner_shop_item('sunrise', 90, false);
 select set_config('request.jwt.claim.sub', :'bob', false);
 select test.ok(not exists (select 1 from json_array_elements(public.my_shop()->'items') x where x->>'id' = 'sunrise'), 'hidden things leave the shop');
@@ -67,8 +76,8 @@ reset role;
 select test.ok((select count(*) from public.notices where profile_id = :'p_bob' and title = 'You got a gift') = 1, 'the friend was told');
 select test.ok((select count(*) from public.audit_log where action = 'shop.changed') = 1, 'the owner''s change is in the log');
 reset role;
-select test.ok((select count(*) from public.shop_items where kind = 'frame' and jsonb_typeof(art) = 'array') = 41
+select test.ok((select count(*) from public.shop_items where kind = 'frame' and jsonb_typeof(art) = 'array') = 42
   and not exists (select from public.shop_items, jsonb_array_elements(art) l where not (l ? 'd') or not (l ? 'f' or l ? 's')), 'frames come with their drawings (111, 114)');
-select test.ok((select count(distinct pack) from public.shop_items) = 5 and (public.my_shop()->'items'->0)::jsonb ? 'pack', 'collections (115)');
+select test.ok((select count(distinct pack) from public.shop_items) = 7 and (public.my_shop()->'items'->0)::jsonb ? 'pack', 'collections (115)');
 select test.ok(not exists (select from public.shop_items where kind = 'effect' and style in ('drift', 'rise', 'fly', 'hover') and art is null), 'effects that need a drawing have one');
 rollback;

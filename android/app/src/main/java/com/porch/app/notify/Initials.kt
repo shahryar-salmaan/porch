@@ -17,8 +17,7 @@ object Initials {
         0xFFC8412F.toInt(), 0xFFB08A1E.toInt(), 0xFF1E9AA8.toInt(), 0xFF9C4A8B.toInt(),
     )
 
-    fun text(name: String): String = name.trim().split(Regex("\\s+")).filter { it.isNotEmpty() }.take(2)
-        .joinToString("") { it.first().uppercase() }.ifEmpty { "?" }
+    fun text(name: String): String = com.porch.app.data.initialsOf(name)
 
     fun color(name: String): Int = colors[(name.hashCode() and 0x7fffffff) % colors.size]
 

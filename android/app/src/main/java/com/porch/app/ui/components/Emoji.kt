@@ -7,7 +7,7 @@ import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.text.InlineTextContent
 import androidx.compose.foundation.text.appendInlineContent
 import androidx.compose.material3.LocalTextStyle
-import androidx.compose.material3.Text
+import androidx.compose.material3.Text as PlainText
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableStateOf
@@ -24,6 +24,17 @@ import androidx.compose.ui.text.buildAnnotatedString
 import androidx.compose.ui.unit.Dp
 import androidx.compose.ui.unit.em
 import androidx.compose.ui.unit.sp
+import androidx.compose.foundation.text.TextAutoSize
+import androidx.compose.ui.graphics.Color
+import androidx.compose.ui.text.TextLayoutResult
+import androidx.compose.ui.text.TextStyle
+import androidx.compose.ui.text.font.FontFamily
+import androidx.compose.ui.text.font.FontStyle
+import androidx.compose.ui.text.font.FontWeight
+import androidx.compose.ui.text.style.TextAlign
+import androidx.compose.ui.text.style.TextDecoration
+import androidx.compose.ui.text.style.TextOverflow
+import androidx.compose.ui.unit.TextUnit
 import coil3.compose.AsyncImage
 import com.porch.app.BuildConfig
 
@@ -46,10 +57,14 @@ object EmojiImages {
         cp in 0x2B00..0x2BFF || cp == 0x20E3 || cp == 0x00A9 || cp == 0x00AE || cp in 0x2100..0x21FF || cp in 0x2900..0x297F ||
         cp == 0x3030 || cp == 0x303D || cp == 0x3297 || cp == 0x3299
 
+    /** Signs that are part of ordinary writing: a picture only when the person picked the emoji (it then ends in fe0f). */
+    private val SIGNS = "©®™‼⁉ℹ↔↕↖↗↘↙↩↪▪▫▶◀◻◼☑♀♂♠♣♦♟✔✖✳✴❇➡⬅⬆⬇〰〽Ⓜ".codePoints().toArray().toHashSet()
+
     /** The picture's name for one emoji ("1f600", "2764-fe0f"…), or null if there's none. */
     fun code(context: Context, g: String): String? {
         val cps = g.codePoints().toArray()
         if (cps.none { pictographic(it) }) return null
+        if (cps.size == 1 && cps[0] in SIGNS) return null
         val set = names(context)
         val parts = cps.map { Integer.toHexString(it).padStart(4, '0') }
         val full = parts.joinToString("-")
@@ -93,7 +108,7 @@ fun Emoji(e: String, size: Dp, modifier: Modifier = Modifier) {
     var failed by remember(e) { mutableStateOf(false) }
     if (code == null || failed) {
         val px = with(LocalDensity.current) { (size * 0.82f).toSp() }
-        Box(modifier.size(size), contentAlignment = Alignment.Center) { Text(e, fontSize = px, lineHeight = px) }
+        Box(modifier.size(size), contentAlignment = Alignment.Center) { PlainText(e, fontSize = px, lineHeight = px) }
     } else {
         AsyncImage(EmojiImages.url(code), e, modifier.size(size), onError = { failed = true })
     }
@@ -128,7 +143,10 @@ fun rememberEmojiText(text: AnnotatedString): Pair<AnnotatedString, Map<String, 
         out to codes.mapValues { (code, g) ->
             InlineTextContent(Placeholder(1.25.em, 1.25.em, PlaceholderVerticalAlign.TextCenter)) {
                 var failed by remember { mutableStateOf(false) }
-                if (failed) Box(Modifier.fillMaxSize(), contentAlignment = Alignment.Center) { Text(g) }
+                if (failed) androidx.compose.foundation.layout.BoxWithConstraints(Modifier.fillMaxSize(), contentAlignment = Alignment.Center) {
+                    val px = with(LocalDensity.current) { (maxHeight * 0.8f).toSp() }   // as big as the words around it
+                    PlainText(g, fontSize = px, lineHeight = px, softWrap = false)
+                }
                 else AsyncImage(EmojiImages.url(code), g, Modifier.fillMaxSize(), onError = { failed = true })
             }
         }
@@ -145,6 +163,35 @@ fun EmojiText(
     maxLines: Int = Int.MAX_VALUE,
 ) {
     val (t, inline) = rememberEmojiText(AnnotatedString(text))
-    Text(t, modifier, color = color, style = style, maxLines = maxLines, inlineContent = inline,
+    PlainText(t, modifier, color = color, style = style, maxLines = maxLines, inlineContent = inline,
         overflow = androidx.compose.ui.text.style.TextOverflow.Ellipsis)
+}
+
+/**
+ * All words in the app are drawn with these two instead of Material's Text (files import this one), so an emoji
+ * looks the same everywhere: a name, a note, a chat's last line. Words without emoji cost only a quick look.
+ */
+@Composable
+fun Text(
+    text: String, modifier: Modifier = Modifier, color: Color = Color.Unspecified, autoSize: TextAutoSize? = null, fontSize: TextUnit = TextUnit.Unspecified,
+    fontStyle: FontStyle? = null, fontWeight: FontWeight? = null, fontFamily: FontFamily? = null, letterSpacing: TextUnit = TextUnit.Unspecified,
+    textDecoration: TextDecoration? = null, textAlign: TextAlign? = null, lineHeight: TextUnit = TextUnit.Unspecified, overflow: TextOverflow = TextOverflow.Clip,
+    softWrap: Boolean = true, maxLines: Int = Int.MAX_VALUE, minLines: Int = 1, onTextLayout: ((TextLayoutResult) -> Unit)? = null, style: TextStyle = LocalTextStyle.current,
+) {
+    if (remember(text) { EmojiImages.mayHave(text) })
+        Text(AnnotatedString(text), modifier, color, autoSize, fontSize, fontStyle, fontWeight, fontFamily, letterSpacing, textDecoration, textAlign, lineHeight, overflow, softWrap, maxLines, minLines, emptyMap(), onTextLayout ?: {}, style)
+    else PlainText(text, modifier, color, autoSize, fontSize, fontStyle, fontWeight, fontFamily, letterSpacing, textDecoration, textAlign, lineHeight, overflow, softWrap, maxLines, minLines, onTextLayout, style)
+}
+
+/** Text with links or styles. One that comes with its own [inlineContent] is drawn as it is. */
+@Composable
+fun Text(
+    text: AnnotatedString, modifier: Modifier = Modifier, color: Color = Color.Unspecified, autoSize: TextAutoSize? = null, fontSize: TextUnit = TextUnit.Unspecified,
+    fontStyle: FontStyle? = null, fontWeight: FontWeight? = null, fontFamily: FontFamily? = null, letterSpacing: TextUnit = TextUnit.Unspecified,
+    textDecoration: TextDecoration? = null, textAlign: TextAlign? = null, lineHeight: TextUnit = TextUnit.Unspecified, overflow: TextOverflow = TextOverflow.Clip,
+    softWrap: Boolean = true, maxLines: Int = Int.MAX_VALUE, minLines: Int = 1, inlineContent: Map<String, InlineTextContent> = emptyMap(),
+    onTextLayout: (TextLayoutResult) -> Unit = {}, style: TextStyle = LocalTextStyle.current,
+) {
+    val (words, pictures) = if (inlineContent.isEmpty()) rememberEmojiText(text) else text to inlineContent
+    PlainText(words, modifier, color, autoSize, fontSize, fontStyle, fontWeight, fontFamily, letterSpacing, textDecoration, textAlign, lineHeight, overflow, softWrap, maxLines, minLines, pictures, onTextLayout, style)
 }

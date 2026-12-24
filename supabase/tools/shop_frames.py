@@ -527,12 +527,46 @@ def ilish():
     boat = [ink('M-15 0C-8 5 8 5 15 0C18 -3 20 -6 21 -9C16 -5 10 -3.6 0 -3.6C-10 -3.6 -16 -5 -21 -9C-20 -6 -18 -3 -15 0z', ['#A8652C', '#5B3410'], '#2A1504', 1), ink('M-6 -4C-6 -11 6 -11 6 -4z', ['#E8C27A', '#B8843A'], '#2A1504', .9), dict(d='M-3 -9L-3 -4M0 -9.6L0 -4M3 -9L3 -4', s='#7A5220', w=.7)]
     return [dict(d=ring(41), s=['#8FDCF5', '#1C6E9F'], w=1.8)] + move(put(boat, 24, 85, .8, 8), 'bob', .3) + [wavey(92, 8, 88, '#1C8FC4', 2.6, 0), wavey(97, 20, 76, '#8FDCF5', 1.8, .4)] + drops + put(fish, 72, 15, .84, 34, m='bob', p=.5)
 
+# ---- Palestine (update 122), free
+def palestine():
+    """Only the flag, in the upper right corner: soft round corners, one gentle wave, no stick."""
+    w, h, r, size, slant = 37, 25, 7, .92, math.radians(8)
+    def at(q):                   # a spot on the flat flag, waved, turned and put in its corner
+        u, v = q; v += 1.7 * math.sin(u / w * math.tau * .92 + .35)
+        return 65 + size * (u * math.cos(slant) - v * math.sin(slant)), 4 + size * (u * math.sin(slant) + v * math.cos(slant))
+    f2 = lambda q: f'{q[0]:.2f} {q[1]:.2f}'
+    line = lambda a, b, k=14: [(a[0] + (b[0] - a[0]) * i / k, a[1] + (b[1] - a[1]) * i / k) for i in range(k + 1)]
+    turn = lambda x, y, a0: [(x + r * math.cos(math.radians(a0 + i * 9)), y + r * math.sin(math.radians(a0 + i * 9))) for i in range(11)]
+    shape = lambda pts: 'M' + 'L'.join(f2(at(q)) for q in pts) + 'z'
+    top = turn(r, r, 180) + line((r, 0), (w - r, 0)) + turn(w - r, r, -90)
+    low = turn(w - r, h - r, 0) + line((w - r, h), (r, h)) + turn(r, h - r, 90)
+    # the outline as true curves: evenly spaced spots with a smooth line through them
+    far = [0]; loop = [at(q) for q in top + low + top[:1]]
+    for a, b in zip(loop, loop[1:]): far.append(far[-1] + math.dist(a, b))
+    def spot(d):
+        k = next(i for i in range(1, len(far)) if far[i] >= d - 1e-9); t = (d - far[k - 1]) / ((far[k] - far[k - 1]) or 1)
+        return tuple(loop[k - 1][c] + (loop[k][c] - loop[k - 1][c]) * t for c in (0, 1))
+    c = [spot(far[-1] * i / 36) for i in range(36)]
+    bend = lambda a, b, d: (b[0] + (d[0] - a[0]) / 6, b[1] + (d[1] - a[1]) / 6)
+    round_ = f'M{f2(c[0])}' + ''.join(f'C{f2(bend(c[i - 1], c[i], c[(i + 1) % 36]))} {f2(bend(c[(i + 2) % 36], c[(i + 1) % 36], c[i]))} {f2(c[(i + 1) % 36])}' for i in range(36)) + 'z'
+    black, green = top + line((w, h / 3), (0, h / 3), 20), low + line((0, h * 2 / 3), (w, h * 2 / 3), 20)
+    tip = 14; red = [q for q in turn(r, h - r, 90) + turn(r, r, 180) if abs(q[1] - h / 2) <= h / 2 * (1 - q[0] / tip)]
+    red += [(tip - 1.9 + 1.2 * math.cos(math.radians(a)), h / 2 + 1.4 * math.sin(math.radians(a))) for a in range(-60, 61, 15)]
+    # one soft light across the cloth: the colours run from corner to corner of the picture, so it needs many small steps
+    def silk(dark, base, light):
+        mix = lambda a, b, t: '#' + ''.join(f'{round(int(a[k:k+2], 16) * (1 - t) + int(b[k:k+2], 16) * t):02X}' for k in (1, 3, 5))
+        waves = [math.sin((i / 40 - .36) * math.tau / .24) for i in range(41)]
+        return [mix(base, light, v * .9) if v > 0 else mix(base, dark, -v * .8) for v in waves]
+    flag = [dict(d=round_, s='#000000', w=3.3, o=.15), dict(d=round_, f=silk('#D9DEE4', '#F6F8FA', '#FFFFFF')), dict(d=shape(black), f=silk('#101012', '#1F1F23', '#3C3C44')),
+            dict(d=shape(green), f=silk('#067A41', '#0E9F57', '#2FBF78')), dict(d=shape(red), f=silk('#C9201F', '#E8342F', '#FA5C52')), dict(d=round_, s='#FFFFFF', w=1.5)]
+    return move(flag, 'bob', 0)
+
 SETS = {'Anime': dict(sakuragirl=sakuragirl, magicgirl=magicgirl, catgirl=catgirl, foxspirit=foxspirit, manga=manga, katana=katana),
         'Dark': dict(moongirl=moongirl, blackrose=blackrose, batnight=batnight, ghosts=ghosts),
         'Bangladesh': dict(shapla=shapla, doyel=doyel, boishakh=boishakh, rickshawart=rickshawart, bijoy=bijoy, ilish=ilish)}
 
 # ---- cover effects with a drawing (update 115): each thing that falls, floats or flies is drawn from the layers with the
-# same g (0, 1, 2...). How they move is the item's style: petals (fall and turn), drift (fall, swinging), rise, fly (across), hover (swing in one place).
+# same g (0, 1, 2...). How they move is the item's style: petals (fall and turn), drift (fall, swinging), rise, fly (across, wings flapping), hover (swing in one place).
 def pieces(*groups): return [{**l, **({'g': i} if i else {})} for i, g in enumerate(groups) for l in g]
 def flakes():
     def flake(r, w): return [dict(d=''.join(put([dict(d=f'M0 0L0 -{r}M0 -{n(r*.55)}L-{n(r*.28)} -{n(r*.8)}M0 -{n(r*.55)}L{n(r*.28)} -{n(r*.8)}')], 50, 50, 1, a)[0]['d'] for a in range(0, 360, 60)), s='#FFFFFF', w=w)]
@@ -553,7 +587,95 @@ def krishnafx():
     p1 = put([ink('M0 14C-13 6 -13 -8 -5 -14C-2 -12 2 -12 5 -14C13 -8 13 6 0 14z', ['#FF7A3D', '#D91E2B'], '#7A0E14', .6), dict(d='M0 11L0 -8M0 6L-5 -4M0 6L5 -4', s='#FFC94D', w=.8)], 50, 50, 2.7)
     return pieces(p1, [ink(leaf((50, 92), 0, 84, 17), ['#A8E063', '#2F9A4A'], '#1D6230', 2), dict(d='M50 88L50 16', s='#1D6230', w=1.6)], put(p1, 10, 10, .8, 0))
 def kitesfx(): return pieces(kite('#F0304A', '#FFD23D'), kite('#0E9A6C', '#FFF6E0'), kite('#8E54E9', '#FF9CCB'))
-EFFECTS = dict(sakurafall=sakurafx, magichearts=heartsfx, batflight=batsfx, snowfall=flakes, kites=kitesfx, shaplafall=shaplafx, krishnafall=krishnafx)
+# ---- update 121: cool and neutral effects. Four new movements: glide (straight across), dash (fast streaks, down to the left),
+# flash (pops up in place) and drop (straight down).
+def px(rows, colors, size=None):
+    """Pixel art: one letter per square, one path per colour."""
+    h, w = len(rows), max(map(len, rows)); q = size or 92 / max(h, w); x0, y0 = 50 - w * q / 2, 50 - h * q / 2
+    return [dict(d=''.join(f'M{n(x0 + x * q)} {n(y0 + y * q)}h{n(q + .3)}v{n(q + .3)}h-{n(q + .3)}z' for y, r in enumerate(rows) for x, c in enumerate(r) if c == k), f=v) for k, v in colors.items()]
+def flame(a, b, inner):
+    return [ink('M50 96C22 96 14 74 24 56C30 45 36 42 36 24C50 32 52 42 52 50C58 46 60 38 59 30C76 44 88 62 80 80C76 90 66 96 50 96z', [a, b], b, 1), dict(d='M50 94C36 94 33 80 40 70C45 63 48 62 48 54C58 62 68 74 63 85C61 91 56 94 50 94z', f=inner)]
+def spark(c): return [dict(d='M50 14C58 34 62 40 62 52A12 12 0 0 1 38 52C38 40 42 34 50 14z', f=c), dict(d=el(50, 54, 5), f='#FFFFFF', o=.8)]
+def embersfx(): return pieces(flame('#FFC23D', '#F0421A', '#FFF0A0'), spark('#FF8A2A'), spark('#FFC94D'))
+def bluefirefx(): return pieces(flame('#5CE1FF', '#2B4BFF', '#E6FBFF'), spark('#4DA8FF'), spark('#9BE8FF'))
+def bolt(a, b, d='M60 2L22 54L46 54L34 98L80 38L54 38L70 2z'): return [dict(d=d, s=a, w=12, o=.28), ink(d, ['#FFFFFF', a], b, 3)]
+def lightningfx(): return pieces(bolt('#FFE14D', '#E08A00'), bolt('#7FD8FF', '#2467D8', 'M44 2L62 34L48 40L70 66L54 70L60 98L36 64L50 58L30 38L44 32z'), bolt('#C9A6FF', '#6A3FE0'))
+def meteorfx():
+    def m(a, b, r, tail): return [dict(d=f'M{n(24-r*.7)} {n(76-r*.7)}L{tail} {100-tail}L{n(24+r*.7)} {n(76+r*.7)}z', f=[b, a, '#FFFFFF'], o=.55), dict(d=f'M24 76L{tail-14} {114-tail}', s='#FFFFFF', w=2.4, o=.9), dict(d=el(24, 76, r + 5), f=a, o=.35), dict(d=el(24, 76, r), f='#FFFFFF')]
+    return pieces(m('#8FD0FF', '#2B4BFF', 7, 96), m('#FFB06A', '#E0421A', 9, 88), m('#D9C2FF', '#6A3FE0', 6, 94))
+def spacefx():
+    saturn = [dict(d='M8 62C2 72 40 62 66 46C92 30 102 14 88 18', s='#8A5A2B', w=1), ink(el(50, 50, 27), ['#FFD08A', '#D9793A'], '#5E3210', 2.4), dict(d='M26 42C40 50 60 46 74 36M25 56C42 63 62 58 76 46', s='#B85E24', w=4, o=.6), dict(d='M25 60C2 78 12 80 42 66C76 50 100 26 76 32', s='#3B2412', w=8), dict(d='M25 60C2 78 12 80 42 66C76 50 100 26 76 32', s='#FFE7B8', w=5)]
+    earth = [ink(el(50, 50, 32), ['#7FD8FF', '#2467D8'], '#123A7A', 2.4), dict(d='M30 32C38 22 50 24 52 32C52 40 42 38 40 46C36 52 26 46 30 32zM58 50C66 42 80 46 78 56C76 66 66 74 60 70C54 64 60 58 58 50zM36 64C42 62 48 68 44 74C38 76 34 70 36 64z', f='#4FC46A'), dict(d='M28 38C32 28 40 22 48 21', s='#FFFFFF', w=3, o=.6)]
+    ufo = [dict(d='M34 62L18 98L82 98L66 62z', f=['#B7FFCB', '#3DF5A0'], o=.35), ink('M32 44C32 18 68 18 68 44z', ['#E6FBFF', '#7FD8FF'], '#1C3A5E', 2.4), ink(el(50, 50, 40, 14), ['#C9D2E3', '#6B7690'], '#232B3E', 2.4), dict(d=el(26, 51, 4) + el(42, 56, 4) + el(58, 56, 4) + el(74, 51, 4), f='#FFE14D')]
+    moon = [ink('M62 14A38 38 0 1 0 88 66A30 30 0 0 1 62 14z', ['#FFF6D0', '#D9C27A'], '#7A6530', 2.4), dict(d=el(36, 58, 5) + el(50, 74, 4) + el(38, 38, 3), f='#B89F58', o=.7)]
+    return pieces(saturn, ufo, earth, moon)
+def rocketfx():
+    # flying to the right
+    r = [ink('M20 40L2 50L20 60z', ['#FFF0A0', '#F0421A'], '#B33A0A', 1.6), dict(d='M20 45L9 50L20 55z', f='#FFFFFF'), ink('M36 36L20 18L48 30zM36 64L20 82L48 70z', ['#FF5A4D', '#B3122E'], '#5A0A18', 2.4), ink('M20 38C44 26 74 30 96 50C74 70 44 74 20 62z', ['#FFFFFF', '#AEB8CC'], '#2A3348', 2.6), ink('M76 34C84 38 90 44 96 50C90 56 84 62 76 66C80 56 80 44 76 34z', ['#FF5A4D', '#C4162B'], '#5A0A18', 2), ink(el(60, 50, 8), ['#BFF0FF', '#2B8BD9'], '#2A3348', 2.6), dict(d='M30 50L42 50', s='#5A0A18', w=4)]
+    return pieces(r)
+def racefx():
+    def car(a, b, line):
+        return [dict(d='M2 40L16 40M-6 54L12 54M0 66L10 66', s='#FFFFFF', w=2.4, o=.55), ink('M10 34L22 34L24 46L16 48z', a, line, 2), ink('M14 62C14 48 26 46 38 44L52 32C64 30 72 36 76 46C88 48 98 52 98 62z', [a, b], line, 2.6), ink('M44 44L54 35C62 34 67 38 70 45z', ['#D8F4FF', '#4A8BB8'], line, 1.8), dict(d='M24 54L92 54', s='#FFFFFF', w=3), *[l for x in (32, 78) for l in (ink(el(x, 63, 10), '#1A1D26', '#05070C', 2), dict(d=el(x, 63, 4.4), f='#C9D2E3'))]]
+    return pieces(car('#FF4D3D', '#B3122E', '#3A0610'), car('#3D9BFF', '#1C3FB8', '#0A1640'), car('#FFD23D', '#E08A00', '#4A2A00'))
+def codefx():
+    zero, one = [' ### ', '#   #', '#  ##', '# # #', '##  #', '#   #', ' ### '], ['  #  ', ' ##  ', '# #  ', '  #  ', '  #  ', '  #  ', '#####']
+    a, b, c = [' #  ', '#   ', '#   ', '#   ', ' #  '], ['####', '   #', '  # ', ' #  ', ' #  '], ['# # ', '####', '# # ', '####', '# # ']
+    g = lambda rows, col, o=1: [dict(l, o=o) for l in px(rows, {'#': col}, 12)]
+    return pieces(g(zero, '#3DF58A'), g(one, '#B7FFD2'), g(b, '#1FB65E', .85), g(one, '#1FB65E', .8), g(c, '#3DF58A', .9), g(zero, '#0F8A45', .9))
+def pixelfx():
+    heart = px([' oo oo ', 'orrorro', 'owrrrro', 'orrrrro', ' orrro ', '  oro  ', '   o   '], dict(o='#3A0610', r='#F0304A', w='#FFFFFF'))
+    coin = px(['  oooo  ', ' oyyyyo ', 'oywyyyyo', 'oywyydyo', 'oywyydyo', 'oyyyydyo', ' oyddyo ', '  oooo  '], dict(o='#5A3200', y='#FFD23D', w='#FFF6C8', d='#E08A00'))
+    sword = px(['       ooo', '      obwo', '     obwo ', '    obwo  ', ' o obwo   ', ' oobwo    ', '  ogo     ', ' obogo    ', 'obo  oo   ', 'oo        '], dict(o='#101828', b='#5CC8FF', w='#E6FBFF', g='#FFD23D'))
+    gem = px(['  ooooo  ', ' owbbbdo ', 'owbbbbbdo', 'obbbbbddo', ' obbbddo ', '  obddo  ', '   odo   ', '    o    '], dict(o='#0A3A2E', w='#FFFFFF', b='#3DF5B0', d='#12A878'))
+    return pieces(heart, sword, coin, gem)
+def slashfx():
+    def cut(a, b, flip=False):
+        d = 'M96 4C76 40 44 72 4 96C36 78 80 46 96 4z' if not flip else 'M4 4C24 40 56 72 96 96C64 78 20 46 4 4z'
+        return [dict(d=d, s=a, w=9, o=.35), dict(d=d, f=['#FFFFFF', b], s=a, w=2.4), dict(d='M66 58L74 66M40 70L46 80M74 34L84 38' if not flip else 'M34 58L26 66M60 70L54 80M26 34L16 38', s='#FFFFFF', w=2.6)]
+    return pieces(cut('#FF3D55', '#FFC2C8'), cut('#5CC8FF', '#D8F4FF', True), cut('#B58CFF', '#EDE2FF'))
+def dragonfx():
+    # flying to the right; the wings are what makes the flapping show
+    d = [ink('M34 60C22 66 14 60 4 68C10 56 20 54 30 52z', ['#3FBF8A', '#0E5A44'], '#052A20', 2), ink('M46 52C40 30 26 14 8 8C14 18 14 24 12 30C18 30 22 34 22 40C28 38 34 42 36 48z', ['#7CF0B8', '#127A58'], '#052A20', 2.2), ink('M28 54C40 46 56 48 66 44C70 36 78 32 86 36L96 44C94 50 86 50 80 50C76 58 66 68 50 68C40 68 30 62 28 54z', ['#5CDDA0', '#0E6A50'], '#052A20', 2.4), ink('M56 50C54 28 62 12 78 4C74 14 78 20 78 26C72 28 70 34 70 42z', ['#9BFFD0', '#1A9A70'], '#052A20', 2.2), ink('M76 34L70 22L82 32z', '#FFE7A8', '#052A20', 1.6), dict(d=el(85, 41, 2.4), f='#FFE14D'), dict(d='M46 62C54 64 64 60 70 54', s='#FFE7A8', w=3.4)]
+    return pieces(d, [dict(l, **({'f': {'#7CF0B8': ['#FF9A6A', '#B3122E'], '#5CDDA0': ['#FF6A4D', '#8A0E1E'], '#9BFFD0': ['#FFC28A', '#D9381E'], '#3FBF8A': ['#E0421A', '#6A0A14']}.get(l['f'][0], l['f'])} if isinstance(l.get('f'), list) else {}), **({'s': '#2A0408'} if l.get('s') == '#052A20' else {})) for l in d])
+def ravenfx():
+    r = [ink('M20 58L2 62L8 68L4 74L24 68z', '#171B26', '#6B7690', 1.4), ink('M48 54C40 30 28 16 10 10C16 18 14 22 18 28C16 32 22 36 22 42C28 44 30 52 38 58z', ['#39425A', '#0C0F18'], '#7A86A3', 1.6), ink('M18 62C32 50 54 50 68 46C72 38 84 38 88 44L99 49L88 52C82 62 62 72 44 72C32 72 24 68 18 62z', ['#2A3144', '#080A10'], '#7A86A3', 1.6), ink('M50 54C48 32 58 16 76 6C74 14 78 18 76 24C80 30 72 36 72 44C66 50 58 56 50 54z', ['#4A556F', '#10141F'], '#7A86A3', 1.6), dict(d=el(83, 45, 2.4), f='#FF3D55')]
+    return pieces(r)
+def skullfx():
+    def sk(a, b, eye): return [ink('M50 8C22 8 12 28 14 48C15 58 24 62 26 68L28 84L72 84L74 68C76 62 85 58 86 48C88 28 78 8 50 8z', [a, b], '#1B1626', 3), dict(d=el(34, 48, 10, 11) + el(66, 48, 10, 11), f='#1B1626'), dict(d=el(35, 49, 4) + el(65, 49, 4), f=eye), dict(d='M50 58L44 68L56 68z', f='#1B1626'), dict(d='M40 74L40 84M50 74L50 84M60 74L60 84', s='#1B1626', w=3)]
+    return pieces(sk('#FFFFFF', '#B9BED0', '#FF3D55'), sk('#EDE6FF', '#9C8FC8', '#7FE3FF'))
+def cricketfx():
+    ball = [ink(el(50, 50, 30), ['#FF5A4D', '#8A0E1E'], '#3A0610', 3), dict(d='M36 24C48 40 48 60 36 76M44 22C56 40 56 60 44 78', s='#FFE7D6', w=2.4), dict(d='M37 34L45 31M42 46L51 45M42 56L51 57M36 68L45 70', s='#FFE7D6', w=2)]
+    bat = put([ink('M-3.4 -44L3.4 -44L3.4 -16L-3.4 -16z', '#1FA36A', '#06301E', 2.4), ink('M-9 -16C-9 -20 9 -20 9 -16L10 36C10 46 -10 46 -10 36z', ['#FFE3B0', '#C98A3D'], '#5A3410', 2.6), dict(d='M0 -12L0 38', s='#A86A28', w=2), dict(d='M-3.4 -36L3.4 -34M-3.4 -28L3.4 -26', s='#FFFFFF', w=1.6)], 50, 50, 1, 32)
+    stumps = [ink('M24 24L32 24L32 94L24 94zM46 24L54 24L54 94L46 94zM68 24L76 24L76 94L68 94z', ['#FFE3B0', '#C98A3D'], '#5A3410', 2.4), ink('M22 16L48 16L48 23L22 23zM52 16L78 16L78 23L52 23z', '#F0304A', '#5A0A18', 2)]
+    return pieces(ball, bat, stumps)
+def footballfx():
+    pent = lambda c, r, t=0: poly([pt(a + t, r, c) for a in range(0, 360, 72)])
+    ball = [ink(el(50, 50, 40), ['#FFFFFF', '#C3CAD8'], '#141824', 3.4), dict(d=pent((50, 50), 14), f='#141824'), dict(d=''.join('M' + P(pt(a, 14)) + 'L' + P(pt(a, 28)) for a in range(0, 360, 72)), s='#141824', w=3), dict(d=''.join(f'M{P(pt(a - 13, 39))}L{P(pt(a - 11, 30))}L{P(pt(a, 26))}L{P(pt(a + 11, 30))}L{P(pt(a + 13, 39))}A40 40 0 0 0 {P(pt(a - 13, 39))}z' for a in range(0, 360, 72)), f='#141824')]
+    return pieces(ball)
+def musicfx():
+    def note(a, b, line): return [ink('M40 22L82 12L82 66A13 10 0 1 1 74 57L74 32L48 38L48 78A13 10 0 1 1 40 69z', [a, b], line, 2.6)]
+    one = [ink('M46 10C52 26 74 26 74 46C74 54 70 58 68 62C70 46 58 42 54 40L54 78A15 12 0 1 1 46 68z', ['#7FF0E0', '#1C9AA8'], '#0A4048', 2.6)]
+    return pieces(note('#FFE14D', '#F07A12', '#5A2A00'), one, note('#C9A6FF', '#6A3FE0', '#24104F'))
+def planesfx():
+    def plane(a, b, line): return [dict(d='M-8 74C6 80 12 66 22 62', s='#FFFFFF', w=2, o=.5), ink('M98 34L14 40L40 56z', a, line, 2.2), ink('M98 34L40 56L46 82L58 63z', b, line, 2.2), ink('M98 34L58 63L78 74z', a, line, 2.2)]
+    return pieces(plane('#FFFFFF', '#B9C6DD', '#3A4866'), plane('#BFE9FF', '#5CA8E0', '#17406A'), plane('#FFE9A8', '#E8B04A', '#6A4608'))
+def leaffx():
+    maple = 'M50 6L57 22L68 16L66 34L84 30L79 42L94 50L74 60L78 70L56 68L50 78L44 68L22 70L26 60L6 50L21 42L16 30L34 34L32 16L43 22z'
+    def lf(a, b, line): return [ink(maple, [a, b], line, 2.6), dict(d='M50 20L50 96M50 60L30 44M50 60L70 44', s=line, w=2.6)]
+    return pieces(lf('#FFC23D', '#E0561A', '#6A2408'), lf('#FF7A3D', '#B3202E', '#4F0A12'), lf('#FFE07A', '#D9931E', '#6A4208'))
+def bubblefx():
+    def bb(r, a, b): return [dict(d=el(50, 50, r), f=[a, b], o=.22), dict(d=el(50, 50, r), s=['#FFFFFF', a, b], w=3.4), dict(d=f'M{n(50 - r * .62)} {n(50 - r * .16)}A{n(r * .7)} {n(r * .7)} 0 0 1 {n(50 - r * .1)} {n(50 - r * .66)}', s='#FFFFFF', w=5), dict(d=el(50 + r * .4, 50 + r * .45, r * .1), f='#FFFFFF', o=.8)]
+    return pieces(bb(42, '#8FE8FF', '#C9A6FF'), bb(28, '#B7FFD2', '#7FD8FF'), bb(34, '#FFD0E0', '#8FE8FF'))
+def glitchfx():
+    def gl(bars): return [dict(d=''.join(f'M{x} {y}h{w}v{h}h-{w}z' for x, y, w, h in b), f=c, o=o) for c, o, b in bars]
+    return pieces(gl([('#FF2E63', .9, [(4, 20, 60, 8), (30, 62, 58, 6)]), ('#22E5F0', .9, [(16, 28, 72, 7), (8, 68, 50, 8)]), ('#FFFFFF', .95, [(12, 40, 78, 10)])]), gl([('#22E5F0', .9, [(10, 34, 30, 30)]), ('#FF2E63', .9, [(18, 40, 30, 30)]), ('#FFFFFF', .95, [(52, 30, 34, 7), (58, 60, 24, 5)])]), gl([('#7CF56A', .9, [(0, 48, 96, 5)]), ('#FFFFFF', .9, [(20, 38, 40, 6)]), ('#B58CFF', .9, [(40, 58, 52, 7)])]))
+def tigerfx():
+    # three claw marks that light up
+    def claws(a, b): return [dict(d=''.join(f'M{26 + x} {10 + y}C{34 + x} {36 + y} {30 + x} {62 + y} {14 + x} {88 + y}C{22 + x} {62 + y} {22 + x} {36 + y} {26 + x} {10 + y}z' for x, y in ((0, 6), (24, 0), (48, 6))), f=['#FFFFFF', a], s=b, w=3)]
+    return pieces(claws('#FF9A2A', '#B3400A'), claws('#FF4D5E', '#7A0A18'))
+COOL = dict(embers=embersfx, bluefire=bluefirefx, lightning=lightningfx, meteors=meteorfx, spacetrip=spacefx, rockets=rocketfx, racing=racefx, coderain=codefx, pixelquest=pixelfx, slashes=slashfx,
+            dragons=dragonfx, ravens=ravenfx, skulls=skullfx, claws=tigerfx, glitchfx=glitchfx, cricketrain=cricketfx, football=footballfx, music=musicfx, paperplanes=planesfx, autumn=leaffx, bubbles=bubblefx)
+EFFECTS = dict(sakurafall=sakurafx, magichearts=heartsfx, batflight=batsfx, snowfall=flakes, kites=kitesfx, shaplafall=shaplafx, krishnafall=krishnafx, **COOL)
 
 FRAMES = dict(sunrise=sunrise, river=river, leaf=leaf_frame, shiuli=shiuli, krishnachura=krishnachura, nakshi=nakshi, aurora=aurora, firefly=firefly, bloom=bloom, ember=ember, neon=neon)
 # name in the shop, price, and the two colours apps from before update 111 draw instead (a plain ring)
@@ -597,7 +719,28 @@ def svg(layers):
         out += f'<path d="{l["d"]}" fill="{col(l["f"], "f") if "f" in l else "none"}"' + (f' stroke="{col(l["s"], "s")}" stroke-width="{l["w"]}" stroke-linecap="{"butt" if l.get("c") == 0 else "round"}" stroke-linejoin="round"' if 's' in l else '') + f' opacity="{l.get("o", 1)}"/>'
     return defs, out
 
+# update 121 (--effects): (id, name in the shop, price, style, colours), by collection and place
+PALESTINE = ('palestine', 'Palestine', '#0B9A54,#E5322D')   # update 122, free (--palestine)
+FX121 = {
+('Cool', -500): [('lightning', 'Lightning', 280, 'flash', '#FFE14D,#7FD8FF'), ('dragons', 'Dragons', 320, 'fly', '#5CDDA0,#FF6A4D'), ('meteors', 'Meteor shower', 280, 'dash', '#8FD0FF,#FFB06A'), ('embers', 'Fire', 240, 'rise', '#FFC23D,#F0421A'),
+  ('coderain', 'Code rain', 260, 'drop', '#3DF58A,#1FB65E'), ('slashes', 'Blade cuts', 280, 'flash', '#FF3D55,#5CC8FF'), ('racing', 'Street race', 280, 'glide', '#FF4D3D,#3D9BFF'), ('pixelquest', 'Pixel quest', 260, 'rise', '#F0304A,#5CC8FF'),
+  ('spacetrip', 'Space trip', 260, 'hover', '#FFD08A,#7FD8FF'), ('rockets', 'Rockets', 260, 'glide', '#FFFFFF,#FF5A4D'), ('bluefire', 'Blue fire', 260, 'rise', '#5CE1FF,#2B4BFF'), ('claws', 'Tiger claws', 260, 'flash', '#FF9A2A,#FF4D5E'), ('glitchfx', 'Glitch', 240, 'flash', '#FF2E63,#22E5F0')],
+('Dark', -283): [('ravens', 'Ravens', 260, 'fly', '#39425A,#0C0F18'), ('skulls', 'Skulls', 240, 'rise', '#FFFFFF,#9C8FC8')],
+('Fun', -50): [('cricketrain', 'Cricket fever', 240, 'petals', '#FF5A4D,#1FA36A'), ('football', 'Football', 220, 'petals', '#FFFFFF,#141824'), ('music', 'Music', 220, 'rise', '#FFE14D,#1C9AA8'), ('paperplanes', 'Paper planes', 220, 'glide', '#FFFFFF,#5CA8E0'),
+  ('autumn', 'Autumn leaves', 220, 'petals', '#FFC23D,#B3202E'), ('bubbles', 'Bubbles', 220, 'rise', '#8FE8FF,#C9A6FF')]}
+
 if __name__ == '__main__':
+    if sys.argv[1:] == ['--palestine']:
+        id, title, colors = PALESTINE
+        print(f"insert into public.shop_items (id, kind, name, price, style, colors, sort, pack) values ('{id}', 'frame', '{title}', 0, 'ring', '{{{colors}}}', -600, 'Palestine') on conflict (id) do nothing;")
+        print(f"update public.shop_items set art = '{json.dumps(palestine(), separators=(',', ':'))}' where id = '{id}';")
+        sys.exit()
+    if sys.argv[1:] == ['--effects']:
+        for (pack, at), rows in FX121.items():
+            for i, (id, title, price, style, colors) in enumerate(rows):
+                print(f"insert into public.shop_items (id, kind, name, price, style, colors, sort, pack) values ('{id}', 'effect', '{title}', {price}, '{style}', '{{{colors}}}', {at + i}, '{pack}') on conflict (id) do nothing;")
+                print(f"update public.shop_items set art = '{json.dumps(COOL[id](), separators=(',', ':'))}' where id = '{id}' and kind = 'effect';")
+        sys.exit()
     if len(sys.argv) > 2 and sys.argv[1] == '--svg':
         for name, make in {**ALL, **EFFECTS}.items():
             defs, out = svg(make())

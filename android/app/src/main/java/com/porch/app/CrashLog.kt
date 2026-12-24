@@ -5,7 +5,7 @@ import com.porch.app.ui.components.DialogConfirm
 import com.porch.app.ui.components.DialogCancel
 import android.content.Context
 import android.content.Intent
-import androidx.compose.material3.Text
+import com.porch.app.ui.components.Text
 import androidx.compose.material3.TextButton
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.getValue
