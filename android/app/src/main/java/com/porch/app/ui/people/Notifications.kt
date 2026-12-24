@@ -374,7 +374,7 @@ internal fun FollowAsk(n: NotificationRow, modifier: Modifier = Modifier, onOpen
 @OptIn(androidx.compose.material3.ExperimentalMaterial3Api::class)
 @Composable
 private fun NotificationMenu(n: NotificationRow, onDismiss: () -> Unit, onProfile: (() -> Unit)?, onRemove: () -> Unit) {
-    androidx.compose.material3.ModalBottomSheet(onDismissRequest = onDismiss, containerColor = MaterialTheme.colorScheme.surfaceContainerLow) {
+    com.porch.app.ui.components.ModalBottomSheet(onDismissRequest = onDismiss, containerColor = MaterialTheme.colorScheme.surfaceContainerLow) {
         @Composable
         fun line(icon: ImageVector, text: String, onClick: () -> Unit) = Row(
             Modifier.fillMaxWidth().clickable(onClick = onClick).padding(horizontal = Space.xl, vertical = 16.dp), verticalAlignment = Alignment.CenterVertically) {

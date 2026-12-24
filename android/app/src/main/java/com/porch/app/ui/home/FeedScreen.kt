@@ -1082,7 +1082,7 @@ fun PostScreen(postId: Long, onBack: () -> Unit, onOpenProfile: (String) -> Unit
  */
 @Composable
 fun CommentsSheet(post: FeedPost, onDismiss: () -> Unit, onOpenProfile: (String) -> Unit) {
-    androidx.compose.material3.ModalBottomSheet(
+    com.porch.app.ui.components.ModalBottomSheet(
         onDismissRequest = onDismiss,
         sheetState = androidx.compose.material3.rememberModalBottomSheetState(skipPartiallyExpanded = true),
         contentWindowInsets = { androidx.compose.foundation.layout.WindowInsets(0, 0, 0, 0) },

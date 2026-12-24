@@ -14,7 +14,7 @@ import com.porch.app.ui.components.BadgeMark
 import com.porch.app.ui.components.badgeIcon
 import androidx.compose.foundation.layout.navigationBarsPadding
 import androidx.compose.material3.rememberModalBottomSheetState
-import androidx.compose.material3.ModalBottomSheet
+import com.porch.app.ui.components.ModalBottomSheet
 import androidx.compose.material3.ExperimentalMaterial3Api
 import androidx.compose.ui.text.withStyle
 import androidx.compose.ui.unit.sp

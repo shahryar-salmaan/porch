@@ -122,6 +122,9 @@ update public.profiles x set is_private = random() < 0.3,
        status_visibility = (array['everyone', 'friends', 'nobody'])[1 + floor(random() * 3)::int],
        -- different days, so the order never depends on a tie
        created_at = now() - (interval '1 day' * p.n) from p where p.id = x.id;
+-- (124) the older test people too: some were made in the same instant
+update public.profiles x set created_at = now() - interval '100 days' - q.n * interval '1 hour'
+  from (select id, row_number() over (order by username) n from public.profiles where username not like 'flp%') q where q.id = x.id;
 insert into public.friendships (requester, addressee, status)
   select a.id, b.id, case when random() < 0.8 then 'accepted' else 'pending' end from p a join p b on a.n < b.n where random() < 0.12;
 insert into public.follows (follower, followee, status)

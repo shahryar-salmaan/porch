@@ -677,7 +677,7 @@ internal fun PageAdminsSheet(page: MyPage, onDismiss: () -> Unit, onDeleted: () 
         busy = true
         scope.launch { attempt { block() }.onFailure { AppState.toast(Errors.message(it)) }; load(); busy = false }
     }
-    androidx.compose.material3.ModalBottomSheet(onDismissRequest = onDismiss, containerColor = MaterialTheme.colorScheme.surfaceContainerLow,
+    com.porch.app.ui.components.ModalBottomSheet(onDismissRequest = onDismiss, containerColor = MaterialTheme.colorScheme.surfaceContainerLow,
         sheetState = androidx.compose.material3.rememberModalBottomSheetState(skipPartiallyExpanded = true)) {
         Column(Modifier.windowInsetsPadding(androidx.compose.foundation.layout.WindowInsets.Companion.navigationBars).padding(horizontal = Space.lg).padding(bottom = Space.lg)) {
             Text("${page.displayName}: admins", style = MaterialTheme.typography.titleLarge)

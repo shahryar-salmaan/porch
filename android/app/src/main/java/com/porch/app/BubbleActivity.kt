@@ -198,12 +198,19 @@ class FloatingChatActivity : BubbleActivity() {
      */
     private fun putAway() {
         if (shown.targetState || puttingAway) return   // tapped again meanwhile: it's opening
+        android.os.Handler(mainLooper).postDelayed(stillHere, 1500)
         puttingAway = true
         if (dropOnClose) { kept.clear(); dropOnClose = false }
         if (com.porch.app.notify.ChatHeadService.current != null && !isFinishing) {
             if (!moveTaskToBack(true)) finish()
         } else finish()
     }
+    /** Android left the window on screen after all: unseen, it would swallow every tap meant for the app below. */
+    private val stillHere = Runnable {
+        if (!shown.targetState && lifecycle.currentState.isAtLeast(androidx.lifecycle.Lifecycle.State.STARTED)) finish()
+    }
+    /** Goes up each time the window is asked to close or comes up, see [Frame]. */
+    private var checks by androidx.compose.runtime.mutableIntStateOf(0)
     /** On its way to the back: from now on only Android can bring the window up again. */
     private var puttingAway = false
     /** The chat was closed with a dialog of its own still open: build it anew next time. */
@@ -239,6 +246,7 @@ class FloatingChatActivity : BubbleActivity() {
         currentFocus?.clearFocus()
         androidx.core.view.WindowCompat.getInsetsController(window, window.decorView).hide(androidx.core.view.WindowInsetsCompat.Type.ime())
         shown.targetState = false
+        checks++
         com.porch.app.notify.ChatHeadService.current?.chatClosed(now = true)
     }
 
@@ -247,6 +255,7 @@ class FloatingChatActivity : BubbleActivity() {
     override fun onStart() {
         super.onStart()
         puttingAway = false
+        checks++
         com.porch.app.notify.ChatHeads.windowVisible = true
         screen?.let { com.porch.app.notify.ChatHeadService.current?.chatShown(if (it == NEW) LIST else it) }
         // Tapping this chat's head again puts the chat away.
@@ -270,13 +279,24 @@ class FloatingChatActivity : BubbleActivity() {
     @Composable
     override fun Frame(content: @Composable () -> Unit) {
         // Put the window away once the closing animation has played.
-        LaunchedEffect(shown.currentState, shown.isIdle) { if (shown.isIdle && !shown.currentState) putAway() }
+        WhenClosed(shown, checks, ::putAway)
         // Leave room at the top for the row of chat heads.
         val gap = if (com.porch.app.notify.ChatHeadService.current != null) 76.dp else 8.dp
         // The window grows out of the chat's head at the top and shrinks back into it, like Messenger.
         val origin = com.porch.app.notify.ChatHeadService.current?.openHeadX()
         FloatingChatFrame(shown, ::close, gap, origin, content)
     }
+}
+
+/**
+ * Calls [then] once the window has finished closing. If it was closed before it was ever drawn, nothing about [shown]
+ * changes and the window stayed: clear, over the whole screen, taking every tap ("the button is stuck"). So each
+ * closing (each new [checks]) is looked at again a little later.
+ */
+@Composable
+internal fun WhenClosed(shown: MutableTransitionState<Boolean>, checks: Int, then: () -> Unit) {
+    LaunchedEffect(shown.currentState, shown.isIdle) { if (shown.isIdle && !shown.currentState) then() }
+    LaunchedEffect(checks) { kotlinx.coroutines.delay(400); if (shown.isIdle && !shown.currentState) then() }
 }
 
 /** The dimmed backdrop and the rounded, full-width window of a floating chat. */

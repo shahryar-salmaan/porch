@@ -712,7 +712,7 @@ fun MessageSheet(
     }
     if (inlineAboveKeyboard) com.porch.app.ui.components.KeyboardSafeChatPanel(onDismiss) {
         Column(Modifier.verticalScroll(rememberScrollState())) { content() }
-    } else androidx.compose.material3.ModalBottomSheet(
+    } else com.porch.app.ui.components.ModalBottomSheet(
         onDismissRequest = onDismiss, sheetState = state, containerColor = MaterialTheme.colorScheme.surfaceContainerLow,
     ) { content() }
 }

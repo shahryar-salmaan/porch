@@ -83,7 +83,7 @@ import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.material3.Button
 import androidx.compose.material3.OutlinedButton
 import androidx.compose.material3.Badge
-import androidx.compose.material3.ModalBottomSheet
+import com.porch.app.ui.components.ModalBottomSheet
 import androidx.compose.material3.ExperimentalMaterial3Api
 import androidx.compose.material3.rememberModalBottomSheetState
 import androidx.compose.material3.Checkbox
@@ -2318,7 +2318,7 @@ private fun ChatSearchSheet(chatId: String, clearedId: Long, nameOf: (String) ->
             .onSuccess { list -> results = list.filter { com.porch.app.ui.components.sharedPostId(it.body) == null } }
             .onFailure { AppState.toast(Errors.message(it)) }
     }
-    androidx.compose.material3.ModalBottomSheet(onDismissRequest = onDismiss,
+    com.porch.app.ui.components.ModalBottomSheet(onDismissRequest = onDismiss,
         sheetState = androidx.compose.material3.rememberModalBottomSheetState(skipPartiallyExpanded = true)) {
         Column(Modifier.padding(horizontal = Space.lg, vertical = Space.sm)) {
             val focus = remember { androidx.compose.ui.focus.FocusRequester() }
