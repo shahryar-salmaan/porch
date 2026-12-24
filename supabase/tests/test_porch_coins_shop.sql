@@ -14,7 +14,7 @@ set role authenticated;
 select set_config('request.jwt.claim.sub', :'alice', false);
 select test.ok((public.my_shop()->>'welcome')::boolean, 'a welcome gift is waiting');
 select test.expect_error($$select public.buy_shop_item('sunrise', 60, null, gen_random_uuid())$$, 'not_enough_coins');
-select test.ok(json_array_length(public.my_shop()->'items') = 43 and not exists (select 1 from public.shop_owned), 'nothing is yours without paying');
+select test.ok(json_array_length(public.my_shop()->'items') = 120 and not exists (select 1 from public.shop_owned), 'nothing is yours without paying');
 select test.ok(public.claim_welcome_coins() = 100, 'the welcome gift is 100');
 select test.expect_error('select public.claim_welcome_coins()', 'welcome_taken');
 select test.ok(not (public.my_shop()->>'welcome')::boolean, 'and only once');
@@ -67,6 +67,8 @@ reset role;
 select test.ok((select count(*) from public.notices where profile_id = :'p_bob' and title = 'You got a gift') = 1, 'the friend was told');
 select test.ok((select count(*) from public.audit_log where action = 'shop.changed') = 1, 'the owner''s change is in the log');
 reset role;
-select test.ok((select count(*) from public.shop_items where kind = 'frame' and jsonb_typeof(art) = 'array') = 11
-  and not exists (select from public.shop_items, jsonb_array_elements(art) l where not (l ? 'd') or not (l ? 'f' or l ? 's')), 'frames come with their drawings (111)');
+select test.ok((select count(*) from public.shop_items where kind = 'frame' and jsonb_typeof(art) = 'array') = 41
+  and not exists (select from public.shop_items, jsonb_array_elements(art) l where not (l ? 'd') or not (l ? 'f' or l ? 's')), 'frames come with their drawings (111, 114)');
+select test.ok((select count(distinct pack) from public.shop_items) = 5 and (public.my_shop()->'items'->0)::jsonb ? 'pack', 'collections (115)');
+select test.ok(not exists (select from public.shop_items where kind = 'effect' and style in ('drift', 'rise', 'fly', 'hover') and art is null), 'effects that need a drawing have one');
 rollback;

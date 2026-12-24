@@ -166,7 +166,7 @@ class ScreenshotTest {
 
     @Test fun settings() = shot("settings") { com.porch.app.ui.settings.SettingsScreen({}, {}) }
 
-    @Test fun editProfile() = shot("editProfile") { com.porch.app.ui.profile.EditProfileScreen({}) }
+    @Test fun editProfile() = shot("editProfile") { com.porch.app.ui.profile.EditProfileScreen({}, {}) }
 
     @Test fun createGroup() = shot("createGroup") { com.porch.app.ui.profile.CreateGroupScreen({}, {}) }
 

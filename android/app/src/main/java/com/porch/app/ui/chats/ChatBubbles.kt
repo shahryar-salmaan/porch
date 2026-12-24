@@ -379,7 +379,7 @@ fun MessageBubble(
                                     )
                                     // A message that is only a link is its card; otherwise the words, then the card.
                                     if (m.body.isNotBlank() && !onlyLink) com.porch.app.ui.components.HugLines { onLayout ->
-                                        RichText(m.body, onMention = onOpenProfile, onTextLayout = onLayout, linkColor = LocalContentColor.current, onPostLink = onOpenPost,
+                                        RichText(m.body, onMention = onOpenProfile, onTextLayout = onLayout, linkColor = LocalContentColor.current, mentionColor = LocalContentColor.current, onPostLink = onOpenPost,
                                             style = MaterialTheme.typography.bodyLarge.copy(fontSize = 16.sp, lineHeight = 21.sp), shortLinks = true)
                                     }
                                     if (link != null) com.porch.app.ui.components.ChatLinkCard(link, LocalContentColor.current,

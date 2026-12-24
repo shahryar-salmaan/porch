@@ -110,13 +110,19 @@ fun rememberEmojiText(text: AnnotatedString): Pair<AnnotatedString, Map<String, 
         if (!EmojiImages.mayHave(text.text)) return@remember text to emptyMap()
         val codes = HashMap<String, String>()   // inline id -> the emoji
         val out = buildAnnotatedString {
+            // the words between two emoji go in as one piece, so a link or an @name in them stays whole
             var pos = 0
+            var kept = 0
             for (g in EmojiImages.graphemes(text.text)) {
                 val code = EmojiImages.code(context, g)
-                if (code == null) append(text.subSequence(pos, pos + g.length))
-                else { codes[code] = g; appendInlineContent(code, g) }
+                if (code != null) {
+                    if (pos > kept) append(text.subSequence(kept, pos))
+                    codes[code] = g; appendInlineContent(code, g)
+                    kept = pos + g.length
+                }
                 pos += g.length
             }
+            if (pos > kept) append(text.subSequence(kept, pos))
         }
         if (codes.isEmpty()) return@remember text to emptyMap()
         out to codes.mapValues { (code, g) ->

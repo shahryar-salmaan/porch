@@ -94,6 +94,7 @@ import com.porch.app.data.StoryGroup
 import com.porch.app.data.StoryView
 import com.porch.app.data.attempt
 import com.porch.app.ui.components.Avatar
+import com.porch.app.ui.components.pictureTap
 import com.porch.app.ui.components.shimmer
 import com.porch.app.ui.components.timeAgo
 import com.porch.app.ui.theme.Space
@@ -183,10 +184,14 @@ fun StoryAvatar(profileId: String, url: String?, name: String, size: androidx.co
         else -> Modifier.border(2.dp, MaterialTheme.colorScheme.outlineVariant, CircleShape).padding(3.dp)
             .border(2.dp, MaterialTheme.colorScheme.background, CircleShape)
     }
-    Box(
-        modifier.clip(CircleShape).background(MaterialTheme.colorScheme.background).then(ring)
-            .then(if (g != null) Modifier.clickable(onClickLabel = "Open story") { open = true } else Modifier),
-    ) { Avatar(url, name, size, id = profileId) }
+    val tap = if (g != null) Modifier.pictureTap(size + 6.dp, "Open story") { open = true } else Modifier
+    // The ring is behind the picture and nothing is cut round, so a hat or ears from the shop can stick out over it.
+    Box(modifier.then(tap), contentAlignment = Alignment.Center) {
+        Box(Modifier.matchParentSize().background(MaterialTheme.colorScheme.background, CircleShape).then(ring))
+        Avatar(url, name, size, Modifier.padding(3.dp), id = profileId)
+        // without a frame the picture fills the circle, and a thin line keeps it off the ring
+        if (com.porch.app.ui.components.wornBy(profileId)["frame"] == null) Box(Modifier.matchParentSize().padding(3.dp).border(2.dp, MaterialTheme.colorScheme.background, CircleShape))
+    }
     if (open && g != null) StoryViewer(listOf(g), 0, onOpenProfile, onClose = {
         open = false
         scope.launch { me?.let { m -> attempt { Repo.storyGroupFor(m.id, profileId) }.onSuccess { group = it } } }

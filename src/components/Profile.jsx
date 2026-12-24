@@ -1,5 +1,7 @@
 import { useLook } from '../lib/looks.js';
 import ShopEffect from './ShopEffect.jsx';
+import MyStyle from './MyStyle.jsx';
+import { viewAs } from '../lib/viewAs.js';
 import { followersAmong } from '../lib/feedExtras.js';
 import HighlightsRow from './Highlights.jsx';
 import { PhotoCrop } from './PhotoCrop.jsx';
@@ -113,6 +115,7 @@ export default function Profile({ username }) {
   const [badges, setBadges] = useState(seen?.badges || []);
   const [blocked, setBlocked] = useState(seen?.blocked || false);
   const [editing, setEditing] = useState(false);
+  const [styling, setStyling] = useState(false);
   const [counts, setCounts] = useState(seen?.counts || { followers: 0, following: 0 });
   const [following, setFollowing] = useState(seen?.following || false);
   const [followsMe, setFollowsMe] = useState(seen?.followsMe || false);
@@ -284,6 +287,8 @@ export default function Profile({ username }) {
                 {editing ? t('closeEditor') : t('editProfile')}
               </button>
             )}
+            {isMe && !viewAs && <button className="btn" onClick={() => setStyling(true)} aria-label={t('myStyle')} title={t('myStyle')}><Icon name="palette" size={18} /></button>}
+            {styling && <MyStyle onClose={() => setStyling(false)} />}
             {isMe && !profile.verified && !profile.is_bot && (
               <a className="btn" href="#/settings/verification"><Icon name="verified" size={18} /> {t('getVerified')}</a>
             )}
@@ -372,6 +377,8 @@ function EditProfile({ onSaved, isPage }) {
   const [cover, setCover] = useState(undefined);
   // a new picture waits here while you position it in the circle
   const [cropping, setCropping] = useState(null);
+  const [styling, setStyling] = useState(false);
+  const look = useLook(me.id);
   const [busy, setBusy] = useState(false);
   const [error, setError] = useState('');
   const set = (k) => (e) => setForm({ ...form, [k]: e.target.value });
@@ -450,7 +457,7 @@ function EditProfile({ onSaved, isPage }) {
       </div>
       <div className="ep-photo-row">
         <label className="ep-photo" title={t('changePhoto')}>
-          {photoUrl ? <img src={photoUrl} alt="" /> : <Avatar profile={{ display_name: form.display_name || me.display_name }} size={96} />}
+          <Avatar profile={{ display_name: form.display_name || me.display_name, avatar_url: photoUrl }} size={96} frame={look.frame} />
           <span className="ep-photo-cam"><Icon name="camera" size={18} /></span>
           <input type="file" accept="image/*" hidden onChange={pick(cropThen)} />
         </label>
@@ -490,6 +497,14 @@ function EditProfile({ onSaved, isPage }) {
           <textarea value={form.bio} onChange={set('bio')} maxLength={160} rows={3} placeholder={t('bioPlaceholder')} />
         </label>
         <p className="small muted">{t('gifHint')}</p>
+        {!viewAs && (
+          <button type="button" className="ep-style" onClick={() => setStyling(true)}>
+            <Icon name="palette" size={20} />
+            <span className="grow"><strong className="block">{t('myStyle')}</strong><span className="small muted">{Object.values(look).map((i) => i.name).join(', ') || t('myStyleText')}</span></span>
+          </button>
+        )}
+        {/* not to the shop with unsaved changes: they would be lost */}
+        {styling && <MyStyle onClose={() => setStyling(false)} shopLink={!changed} />}
       </div>
 
       {completion?.next && (

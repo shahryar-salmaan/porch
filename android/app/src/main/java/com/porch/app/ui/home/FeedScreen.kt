@@ -121,6 +121,7 @@ import com.porch.app.data.FeedPost
 import com.porch.app.data.Repo
 import com.porch.app.data.attempt
 import com.porch.app.ui.components.Avatar
+import com.porch.app.ui.components.pictureTap
 import com.porch.app.ui.components.BackButton
 import com.porch.app.ui.components.BusyButton
 import com.porch.app.ui.components.ConfirmDialog
@@ -1508,7 +1509,7 @@ internal fun CommentRow(
         .combinedClickable(enabled = c.id > 0, interactionSource = null, indication = null, onLongClickLabel = "More options",
             onLongClick = { held.performHapticFeedback(androidx.compose.ui.hapticfeedback.HapticFeedbackType.LongPress); menu = true }) {}
         .padding(start = Space.lg + if (isReply) 48.dp else 0.dp, end = Space.sm, top = Space.sm, bottom = Space.xs)) {
-        Avatar(c.author?.avatarUrl, c.author?.displayName ?: "?", if (isReply) 28.dp else 36.dp, Modifier.clip(CircleShape).clickable(onClick = open), id = c.authorId)
+        Avatar(c.author?.avatarUrl, c.author?.displayName ?: "?", if (isReply) 28.dp else 36.dp, Modifier.pictureTap(if (isReply) 28.dp else 36.dp, onClick = open), id = c.authorId)
         Spacer(Modifier.width(Space.md))
         Column(Modifier.weight(1f)) {
             if (pinned) Row(verticalAlignment = Alignment.CenterVertically, modifier = Modifier.padding(bottom = 2.dp)) {
@@ -1738,7 +1739,7 @@ private fun BirthdaysCard(onOpenProfile: (String) -> Unit) {
             }
             todays.forEach { b ->
                 Row(Modifier.fillMaxWidth().padding(end = Space.md, top = 4.dp, bottom = 4.dp), verticalAlignment = Alignment.CenterVertically) {
-                    Box(Modifier.clip(CircleShape).clickable { onOpenProfile(b.username) }) { Avatar(b.avatarUrl, b.displayName, 40.dp, id = b.profileId) }
+                    Box(Modifier.pictureTap(40.dp) { onOpenProfile(b.username) }) { Avatar(b.avatarUrl, b.displayName, 40.dp, id = b.profileId) }
                     Spacer(Modifier.width(Space.md))
                     Text("Today is ${b.displayName}'s birthday", Modifier.weight(1f), style = MaterialTheme.typography.bodyMedium)
                     Button(onClick = {

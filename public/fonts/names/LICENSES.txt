@@ -568,3 +568,46 @@ FROM, OUT OF THE USE OR INABILITY TO USE THE FONT SOFTWARE OR FROM
 OTHER DEALINGS IN THE FONT SOFTWARE.
 
 
+=== Added with update 115 (all under the same SIL Open Font License, Version 1.1, as above) ===
+
+Copyright 2021 The Pixelify Sans Project Authors (https://github.com/eifetx/Pixelify-Sans)
+(the font called pixelify here; changed: fewer letters, a new name and new line heights)
+
+Copyright 2019 The Cherry Bomb Project Authors (https://github.com/satsuyako/CherryBomb)
+(the font called cherrybomb here; changed: fewer letters, a new name and new line heights)
+
+Copyright (c) 2011 Angel Koziupa (sudtipos@sudtipos.com),
+Copyright (c) 2011 Alejandro Paul (sudtipos@sudtipos.com), 
+with Reserved Font Name "Chicle"
+(the font called chicle here; changed: fewer letters, a new name and new line heights)
+
+Copyright 2020 The MuseoModerno Project Authors (https://github.com/Omnibus-Type/MuseoModerno)
+(the font called museo here; changed: fewer letters, a new name and new line heights)
+
+Copyright 2020 The Grenze Gotisch Project Authors (https://github.com/Omnibus-Type/Grenze-Gotisch)
+(the font called grenze here; changed: fewer letters, a new name and new line heights)
+
+Copyright (c) 2011, Pablo Impallari (www.impallari.com|impallari@gmail.com),
+Copyright (c) 2011, Brenda Gallo (gbrenda1987@gmail.com),
+Copyright (c) 2011, Rodrigo Fuenzalida (www.rfuenzalida.com|hello@rfuenzalida.com), 
+with Reserved Font Name 'New Rocker'
+(the font called newrocker here; changed: fewer letters, a new name and new line heights)
+
+Copyright 2010 The Bangers Project Authors (https://github.com/googlefonts/bangers)
+(the font called bangers here; changed: fewer letters, a new name and new line heights)
+
+Copyright 2020 The Rubik Filtered Project Authors (https://https://github.com/NaN-xyz/Rubik-Filtered)
+(the font called rubikglitch here; changed: fewer letters, a new name and new line heights)
+
+Copyright (c) 2011 by vernon adams (vern@newtypography.co.uk),
+with Reserved Font Names "Monoton"
+(the font called monoton here; changed: fewer letters, a new name and new line heights)
+
+Copyright 2012 The Press Start 2P Project Authors (cody@zone38.net), with Reserved Font Name "Press Start 2P".
+(the font called pressstart here; changed: fewer letters, a new name and new line heights)
+
+Copyright 2015 Jeremie Hornus, Yoann Minet, Juan Bruce Copyright (c) 2010, Pablo Impallari (www.impallari.com|impallari@gmail.com). Copyright (c) 2010, 2011, Alexei Vanyashin (www.cyreal.org|a@cyreal.org), with Reserved Font Name Lobster.
+(the font called galada here; changed: fewer letters, a new name and new line heights)
+
+Copyright 2010 The Atma Project Authors (https://github.com/BlackFoundryCom/Atma)
+(the font called atma here; changed: fewer letters, a new name and new line heights)

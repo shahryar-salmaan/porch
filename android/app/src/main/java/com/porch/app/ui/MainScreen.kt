@@ -440,13 +440,13 @@ fun MainScreen() {
             page<FriendsRoute> { TabPage(tabPad) { FriendsScreen(profile, onFindPeople = { nav.navigate(SearchRoute) }) } }
             page<ChatsRoute> { TabPage(tabPad) { ChatsScreen(chat, onNewChat = { nav.navigate(NewChatRoute) }) } }
             page<MeRoute> { TabPage(tabPad) {
-                MeScreen(profile, post, onEditProfile = { nav.navigate(EditProfileRoute) },
+                MeScreen(profile, post, onEditProfile = { nav.navigate(EditProfileRoute) }, onOpenShop = { nav.navigate(MiniAppRoute("shop")) { launchSingleTop = true } },
                     onOpenSettings = { s -> nav.navigate(if (s == null) SettingsRoute else SettingsSectionRoute(s)) },
                     onOpenGroups = { nav.navigate(GroupsRoute) }, onOpenNotifications = { nav.navigate(NotificationsRoute) })
             } }
             page<ProfileRoute> {
                 val r = it.toRoute<ProfileRoute>()
-                ProfileScreen(r.username, back, profile, post, chat, onEditProfile = { nav.navigate(EditProfileRoute) },
+                ProfileScreen(r.username, back, profile, post, chat, onEditProfile = { nav.navigate(EditProfileRoute) }, onOpenShop = { nav.navigate(MiniAppRoute("shop")) { launchSingleTop = true } },
                     onOpenSettings = { s -> nav.navigate(SettingsSectionRoute(s)) })
             }
             page<SavedPostsRoute> { SavedPostsScreen(back, profile, post) }
@@ -463,7 +463,7 @@ fun MainScreen() {
                     onOpenSettings = { nav.navigate(SettingsSectionRoute("notifications")) },
                     onOpenVerification = { nav.navigate(SettingsSectionRoute("verification")) }, onOpenCoins = { nav.navigate(MiniAppRoute("coins")) })
             }
-            page<EditProfileRoute> { EditProfileScreen(back) }
+            page<EditProfileRoute> { EditProfileScreen(back, onOpenShop = { nav.navigate(MiniAppRoute("shop")) { launchSingleTop = true } }) }
             page<GroupsRoute> { GroupsScreen(back, group, onCreate = { nav.navigate(CreateGroupRoute) }) }
             page<CreateGroupRoute> {
                 CreateGroupScreen(back, onCreated = { slug -> nav.navigate(GroupRoute(slug)) { popUpTo<CreateGroupRoute> { inclusive = true } } })

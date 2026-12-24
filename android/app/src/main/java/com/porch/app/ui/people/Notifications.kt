@@ -72,6 +72,7 @@ import com.porch.app.data.NotificationRow
 import com.porch.app.data.Repo
 import com.porch.app.data.attempt
 import com.porch.app.ui.components.Avatar
+import com.porch.app.ui.components.pictureTap
 import com.porch.app.ui.components.EmptyState
 import com.porch.app.ui.components.ErrorState
 import com.porch.app.ui.components.timeAgo
@@ -505,7 +506,7 @@ private fun CoinItem(n: NotificationRow, c: com.porch.app.data.CoinNews, modifie
         verticalAlignment = Alignment.CenterVertically,
     ) {
         if (sender != null) Box {
-            Box(Modifier.clip(CircleShape).clickable(onClickLabel = "Open profile of ${sender.displayName}", onClick = onOpenActor)) { Avatar(sender.avatarUrl, sender.displayName, 48.dp, id = sender.id) }
+            Box(Modifier.pictureTap(48.dp, "Open profile of ${sender.displayName}", onOpenActor)) { Avatar(sender.avatarUrl, sender.displayName, 48.dp, id = sender.id) }
             Box(
                 Modifier.align(Alignment.BottomEnd).offset(x = 4.dp, y = 4.dp).size(22.dp)
                     .background(MaterialTheme.colorScheme.background, CircleShape).padding(2.dp).background(gold, CircleShape),

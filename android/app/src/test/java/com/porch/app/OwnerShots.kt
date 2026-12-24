@@ -1,5 +1,10 @@
 package com.porch.app
 
+import com.porch.app.ui.components.drawEffect
+import androidx.compose.foundation.layout.fillMaxWidth
+import androidx.compose.foundation.layout.height
+import androidx.compose.ui.draw.clipToBounds
+import androidx.compose.foundation.background
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.padding
@@ -92,17 +97,20 @@ class OwnerShots {
     }
 
     /** The things in the shop, straight from the database update, so a style the app can't draw is noticed here. */
-    private val art by lazy { Regex("set art = '(.*)' where id = '(\\w+)'").findAll(java.io.File("../../supabase/migrations/111_shop_frame_art.sql").readText())
+    private fun updates(vararg names: String) = names.joinToString("\n") { java.io.File("../../supabase/migrations/$it.sql").readText() }
+    private val art by lazy { Regex("set art = '(.*)' where id = '(\\w+)'").findAll(updates("111_shop_frame_art", "114_hats_and_animals", "115_shop_collections"))
         .associate { it.groupValues[2] to kotlinx.serialization.json.Json.decodeFromString<List<com.porch.app.data.ArtLayer>>(it.groupValues[1]) } }
-    private fun shopItems(vararg owned: String) = Regex("""\('(\w+)', '(\w+)', '([^']+)', (\d+), '([\w-]*)', '\{([^}]*)\}', \d+\)""")
-        .findAll(java.io.File("../../supabase/migrations/109_coin_shop.sql").readText())
-        .map { it.groupValues }.map { (_, id, kind, name, price, style, c) -> com.porch.app.data.ShopItem(id, kind, name, price.toLong(), style, c.split(',').filter { it.isNotBlank() }, true, id in owned, art = art[id]) }.toList()
+    private val packs by lazy { Regex("set pack = '(\\w+)' where id in \\((.*)\\)").findAll(updates("115_shop_collections")).groupBy({ it.groupValues[1] }, { it.groupValues[2] })
+        .mapValues { (_, v) -> v.flatMap { l -> l.split(", ").map { it.trim('\'') } }.toSet() } }
+    private fun shopItems(vararg owned: String) = Regex("""\('(\w+)', '(\w+)', '([^']+)', (\d+), '([\w-]*)', '\{([^}]*)\}', -?\d+\)""")
+        .findAll(updates("115_shop_collections", "114_hats_and_animals", "109_coin_shop"))
+        .map { it.groupValues }.map { (_, id, kind, name, price, style, c) -> com.porch.app.data.ShopItem(id, kind, name, price.toLong(), style, c.split(',').filter { it.isNotBlank() }, true, id in owned, art = art[id], pack = packs.entries.firstOrNull { id in it.value }?.key ?: "Classics") }.toList()
     private operator fun List<String>.component6() = get(5)
     private operator fun List<String>.component7() = get(6)
 
     @Test fun shop() {
         val items = shopItems("aurora", "nebula", "script", "dusk", "fireflies")
-        assertEquals(43, items.size)
+        assertEquals(120, items.size)
         val shop = com.porch.app.data.Shop(140, true, mapOf("frame" to "aurora", "name" to "nebula", "font" to "script", "profile" to "dusk", "effect" to "fireflies"), items)
         val me = com.porch.app.ui.apps.Wearer("Nadia Rahman", "nadia", null)
         listOf("frame", "font", "name", "profile", "effect", "theme").forEach { k ->
@@ -111,7 +119,7 @@ class OwnerShots {
         shot("shop-item", true) { com.porch.app.ui.apps.ShopSheetBody(items.first { it.id == "starlight" }, shop, me, null, false, true, {}, {}, {}, { _, _ -> }) }
         assertEquals(true, shop.wears(items.first { it.id == "aurora" })); assertEquals(false, shop.wears(items.first { it.id == "river" }))
         // every layer of every drawing can be read, and has a colour the app knows
-        assertEquals(11, art.size)
+        assertEquals(48, art.size)
         items.filter { it.art != null }.forEach { i ->
             val layers = com.porch.app.ui.components.frameArt(i)
             assertEquals(i.id, i.art!!.size, layers.count { it.fill != null || it.line != null })
@@ -120,6 +128,37 @@ class OwnerShots {
         assertEquals("Rickshaw", com.porch.app.ui.chats.ChatStyle.of("rickshaw", byId)?.name)
         assertEquals(null, com.porch.app.ui.chats.ChatStyle.of("sunrise", byId))
         assertEquals(emptyList<String>(), items.filter { it.kind != "font" && it.shades.isEmpty() }.map { it.id })
+    }
+
+    /** Hats and animals (update 114), and putting them on from your own profile. */
+    @Test fun myStyle() {
+        val items = shopItems("santahat", "sleepycat", "crown", "kitty", "aurora", "nebula", "lagoon", "script", "dusk", "fireflies")
+        val shop = com.porch.app.data.Shop(140, false, mapOf("frame" to "santahat", "name" to "nebula", "profile" to "dusk"), items)
+        val me = com.porch.app.ui.apps.Wearer("Nadia Rahman", "nadia", null)
+        listOf(false, true).forEach { dark -> shot("my-style", dark) { com.porch.app.ui.apps.MyStyleBody(shop, null, me, { _, _ -> }, {}) } }
+        shot("my-style-none", true) { com.porch.app.ui.apps.MyStyleBody(shop.copy(wears = emptyMap(), items = shopItems()), null, me, { _, _ -> }, {}) }
+        com.porch.app.ui.components.Looks.learn(items)
+        fun wear(id: String, vararg w: Pair<String, String>) = com.porch.app.ui.components.Looks.set(id, com.porch.app.data.ProfileLook(id, w.toMap()))
+        wear(Fake.me.id, "frame" to "sleepycat"); wear(Fake.posts[0].authorId, "frame" to "santahat"); wear(Fake.posts[2].authorId, "frame" to "kitty")
+        try {
+            listOf(false, true).forEach { dark -> shot("my-style-profile", dark) { Column {
+                com.porch.app.ui.profile.ProfileHeader(Fake.me, com.porch.app.data.FollowCounts(10, 11), null, onOpenProfile = {}, mine = true, corner = { com.porch.app.ui.profile.OwnProfileButtons({}, {}) {} }, actions = {})
+                com.porch.app.ui.components.PostCard(Fake.posts[0], {}, {}, {}); com.porch.app.ui.components.PostCard(Fake.posts[2], {}, {}, {})
+            } } }
+        } finally { wear(Fake.me.id); wear(Fake.posts[0].authorId); wear(Fake.posts[2].authorId) }
+    }
+
+    /** Every font and new effect from update 115, in both alphabets. */
+    @Test fun collections() {
+        val items = shopItems()
+        listOf(false, true).forEach { dark -> shot("shop-all-fonts", dark) { Column(androidx.compose.ui.Modifier.padding(16.dp)) {
+            items.filter { it.kind == "font" }.forEach { f -> androidx.compose.material3.Text("Nadia Rahman 27 নাদিয়া রহমান", maxLines = 1,
+                style = com.porch.app.ui.components.nameStyle(androidx.compose.material3.MaterialTheme.typography.titleLarge, mapOf("font" to f, "name" to items.first { it.id == "sakurapink" }))) }
+        } } }
+        shot("shop-all-effects", true) { Column {
+            items.filter { it.kind == "effect" && it.art != null }.forEach { e -> val art = com.porch.app.ui.components.frameArt(e).groupBy { it.group }.values.toList()
+                androidx.compose.foundation.Canvas(androidx.compose.ui.Modifier.fillMaxWidth().height(96.dp).padding(2.dp).background(androidx.compose.ui.graphics.Color(0xFF26304A)).clipToBounds()) { drawEffect(e, 7.3f, false, art) } }
+        } }
     }
 
     /** Looks from the shop on a real profile and on posts. */
