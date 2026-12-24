@@ -774,6 +774,9 @@ fun ChatScreen(
     // (nothing yet is not the same as "no reactions")
     LaunchedEffect(chatId, reacts) { if (reacts.isNotEmpty() || ChatCache.reactions.containsKey(chatId)) ChatCache.reactions[chatId] = reacts }
     var reactTick by remember { mutableStateOf(0) }
+    // reactions that load with the chat are simply there; the ones after that pop up
+    var reactsReady by remember(chatId) { mutableStateOf(false) }
+    val growth = remember(chatId) { ListGrowth() }
     var reactorsFor by remember { mutableStateOf<Long?>(null) }
     var deleting by remember { mutableStateOf<Message?>(null) }
     var reporting by remember { mutableStateOf<Message?>(null) }
@@ -1120,6 +1123,7 @@ fun ChatScreen(
                 savedReacts = it.groupBy { r -> r.messageId }
                 ChatCache.reactions.putIfAbsent(chatId, savedReacts)
             }
+            if (!reactsReady) { repeat(2) { androidx.compose.runtime.withFrameNanos { } }; reactsReady = true }
         }
     }
     fun react(m: Message, emoji: String) {
@@ -1527,7 +1531,7 @@ fun ChatScreen(
                             val justCame = remember { live && idx < 3 && System.currentTimeMillis() - (arrived[Outbox.keyOf(m.id)] ?: 0L) < 400 }
                             Box(Modifier.zIndex(if (seenAt.containsKey(m.id)) 1f else 0f).then(if (live) Modifier.animateItem(
                                 fadeInSpec = androidx.compose.animation.core.tween(90),
-                                placementSpec = androidx.compose.animation.core.tween(CHAT_MOVE_MS),
+                                placementSpec = if (growth.busy) null else androidx.compose.animation.core.tween(CHAT_MOVE_MS),
                                 fadeOutSpec = null,
                             ) else Modifier).riseIn(justCame)) {
                             Column(Modifier.padding(end = if (m.senderId == me.id && m.kind != "system") SEEN_MARGIN else 0.dp).background(lit, RoundedCornerShape(12.dp))) {
@@ -1538,7 +1542,7 @@ fun ChatScreen(
                                     val first = timeLine || !sameGroup(prev, m)
                                     val lastInGroup = !sameGroup(m, next) || (next != null && needsTimeLine(m, next))
                                     val sender = byId[m.senderId]?.profile
-                                    CompositionLocalProvider(LocalChatTheme provides ChatStyle.of(info?.theme, shopThemes)) {
+                                    CompositionLocalProvider(LocalChatTheme provides ChatStyle.of(info?.theme, shopThemes), LocalListGrowth provides growth) {
                                     MessageBubble(
                                         m, mine, first = first, last = lastInGroup,
                                         senderName = if (info?.kind == "group" && prev?.senderId != m.senderId) nameOf(m.senderId) ?: "Someone" else null,
@@ -1552,6 +1556,7 @@ fun ChatScreen(
                                             if (q.senderId == me.id) "yourself".takeIf { mine } ?: "you" else nameOf(q.senderId)
                                         },
                                         reactions = reacts[m.id].orEmpty(),
+                                        moveReactions = live && (reactsReady || pendingReacts.containsKey(m.id)),
                                         onLongPress = { if (m.id > 0) openMenu(m) },
                                         onDoubleTap = { react(m, com.porch.app.data.MyReactions.quickKind) },
                                         onRetry = { Outbox.retry(m.id) },
