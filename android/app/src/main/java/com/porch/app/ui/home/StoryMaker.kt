@@ -376,7 +376,7 @@ private fun WordsEditor(p: StoryPiece, onDone: () -> Unit) {
 @OptIn(androidx.compose.material3.ExperimentalMaterial3Api::class)
 @Composable
 private fun StoryStickers(meId: String, onDismiss: () -> Unit, onPick: (String) -> Unit) {
-    androidx.compose.material3.ModalBottomSheet(onDismissRequest = onDismiss, sheetState = androidx.compose.material3.rememberModalBottomSheetState(skipPartiallyExpanded = true)) {
+    com.porch.app.ui.components.ModalBottomSheet(onDismissRequest = onDismiss, sheetState = androidx.compose.material3.rememberModalBottomSheetState(skipPartiallyExpanded = true)) {
         val scope = rememberCoroutineScope()
         val context = LocalContext.current
         StickerPicker(meId, Modifier.height(500.dp), {}, onPick) { emoji ->
@@ -445,7 +445,7 @@ internal fun audienceName(a: String) = when (a) { "everyone" -> "Everyone"; "clo
 @OptIn(androidx.compose.material3.ExperimentalMaterial3Api::class)
 @Composable
 private fun AudienceSheet(audience: String, onDismiss: () -> Unit, onPick: (String) -> Unit, onEditList: () -> Unit) {
-    androidx.compose.material3.ModalBottomSheet(onDismissRequest = onDismiss) {
+    com.porch.app.ui.components.ModalBottomSheet(onDismissRequest = onDismiss) {
         Text("Who can see this story?", style = MaterialTheme.typography.titleLarge.copy(fontWeight = FontWeight.Bold), modifier = Modifier.padding(horizontal = Space.xl).padding(bottom = Space.sm))
         listOf("friends" to "All your friends on Porch", "close_friends" to "Only people on your Close friends list", "everyone" to "Anyone who can open your profile").forEach { (k, note) ->
             Row(Modifier.fillMaxWidth().clickable { onPick(k) }.padding(start = Space.xl, end = Space.md).heightIn(min = 64.dp), verticalAlignment = Alignment.CenterVertically) {

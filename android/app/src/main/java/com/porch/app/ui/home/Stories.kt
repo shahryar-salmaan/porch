@@ -51,7 +51,7 @@ import androidx.compose.material3.ExperimentalMaterial3Api
 import androidx.compose.material3.Icon
 import androidx.compose.material3.IconButton
 import androidx.compose.material3.MaterialTheme
-import androidx.compose.material3.ModalBottomSheet
+import com.porch.app.ui.components.ModalBottomSheet
 import com.porch.app.ui.components.Text
 import androidx.compose.material3.TextButton
 import androidx.compose.runtime.Composable
@@ -653,7 +653,7 @@ fun CloseFriendsSheet(onDismiss: () -> Unit) {
             .onSuccess { (ids, people) -> chosen = ids.toSet(); friends = people }
             .onFailure { problem = com.porch.app.data.Errors.message(it) }
     }
-    androidx.compose.material3.ModalBottomSheet(onDismissRequest = onDismiss,
+    com.porch.app.ui.components.ModalBottomSheet(onDismissRequest = onDismiss,
         sheetState = androidx.compose.material3.rememberModalBottomSheetState(skipPartiallyExpanded = true)) {
         Column(Modifier.padding(horizontal = Space.lg, vertical = Space.sm)) {
             Text("Close friends" + if (chosen.isNotEmpty()) " · ${chosen.size}" else "",
