@@ -198,14 +198,7 @@ object ChatCache {
     @kotlinx.serialization.Serializable
     data class Loaded(val info: ChatInfo?, val members: List<ChatMember>, val messages: List<Message>,
         /** Reactions on them; null in copies saved before they were kept. */
-        val reactions: List<MessageReaction>? = null) {
-        /** With the messages in [other] that are newer than everything here. */
-        fun withNewer(other: Loaded?): Loaded {
-            val last = messages.lastOrNull { it.id > 0 }?.id ?: return this
-            val newer = other?.messages.orEmpty().filter { it.id > last }
-            return if (newer.isEmpty()) this else copy(messages = messages + newer)
-        }
-    }
+        val reactions: List<MessageReaction>? = null)
 
     /** What we had last time: from memory, or from the phone's offline copy. */
     fun saved(context: android.content.Context, profileId: String, chatId: String): Loaded? {
@@ -1091,15 +1084,9 @@ private fun OneChat(
     // Keep the copy in memory up to date while the chat is open (messages you send and get,
     // edits, members), so coming back to it (another chat head and back) shows exactly what
     // you saw last, not the copy from when you first opened it. Saved on the phone on leaving.
-    val lifecycleHere = LocalLifecycleOwner.current.lifecycle
     LaunchedEffect(chatId) {
         snapshotFlow { if (loaded && info != null) ChatCache.Loaded(info, members, messages.filter { it.id > 0 }.takeLast(300)) else null }
-            .collect {
-                // Put away (a chat head kept ready), a push may already have added a newer message to the kept copy:
-                // someone's "seen" arriving just after must not write the older list over it.
-                val away = !lifecycleHere.currentState.isAtLeast(Lifecycle.State.RESUMED)
-                if (it != null) ChatCache.loaded[chatId] = if (away) it.withNewer(ChatCache.loaded[chatId]) else it
-            }
+            .collect { if (it != null) ChatCache.loaded[chatId] = it }
     }
     DisposableEffect(chatId) {
         onDispose { ChatCache.loaded[chatId]?.let { ChatCache.keep(context, me.id, chatId, it) } }

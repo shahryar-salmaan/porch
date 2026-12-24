@@ -44,6 +44,7 @@ in plain words and keep setup steps simple.
 - The server is the smallest free one and freezes when overworked (23 Dec 2026, five minutes). Requests made often must read few rows: check new ones with `explain (analyze, buffers)` as the `authenticated` role, because the privacy rules run once per row read. Never blame the internet for a slow server (`Errors.isBusy`, `ServerPace`, `err_busy`).
 - Vercel deploys only `main` (`git.deploymentEnabled` in `vercel.json`). Previews of every branch used up the free plan's 100 deployments a day, and in Dec 2026 the live site could not update. Don't turn branch previews back on.
 - Inside a conversation, moving (GIF) profile pictures stay still in both apps (`LocalStillPictures`, `StillPictures`): the owner's wish.
+- Chat heads (`ChatHeads.kt`): while dragged they are drawn on one clear full-screen layer (`Drag`); never move the heads' own windows with the finger, some phones do that half a second late.
 - The chats list's last lines come from `chat_inbox` / `my_chats` (118: `last_sticker`, `last_sender_name`).
 - @names look the same everywhere: blue words on a soft rounded patch, never underlined (`Mentions.kt`, `Mentions.jsx`, `.mention`). In chat bubbles they take the bubble's own text colour.
 - Show errors with `showError`/`friendlyError` (`src/lib/feedback.jsx`, `src/lib/util.js`), never raw database text.
