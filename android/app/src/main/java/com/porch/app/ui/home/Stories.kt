@@ -184,13 +184,20 @@ fun StoryAvatar(profileId: String, url: String?, name: String, size: androidx.co
         else -> Modifier.border(2.dp, MaterialTheme.colorScheme.outlineVariant, CircleShape).padding(3.dp)
             .border(2.dp, MaterialTheme.colorScheme.background, CircleShape)
     }
+    // A frame from the shop has its own shape: a dark disc behind it would show all round it. Only a story's ring stays.
+    val framed = com.porch.app.ui.components.wornBy(profileId)["frame"] != null
     val tap = if (g != null) Modifier.pictureTap(size + 6.dp, "Open story") { open = true } else Modifier
     // The ring is behind the picture and nothing is cut round, so a hat or ears from the shop can stick out over it.
     Box(modifier.then(tap), contentAlignment = Alignment.Center) {
-        Box(Modifier.matchParentSize().background(MaterialTheme.colorScheme.background, CircleShape).then(ring))
+        if (!framed) Box(Modifier.matchParentSize().background(MaterialTheme.colorScheme.background, CircleShape).then(ring))
+        else if (g != null) Box(Modifier.matchParentSize().then(when {
+            g.unseenClose -> Modifier.border(3.dp, CloseRing, CircleShape)
+            g.unseen -> Modifier.border(BorderStroke(3.dp, UnseenRing), CircleShape)
+            else -> Modifier.border(2.dp, MaterialTheme.colorScheme.outlineVariant, CircleShape)
+        }))
         Avatar(url, name, size, Modifier.padding(3.dp), id = profileId)
         // without a frame the picture fills the circle, and a thin line keeps it off the ring
-        if (com.porch.app.ui.components.wornBy(profileId)["frame"] == null) Box(Modifier.matchParentSize().padding(3.dp).border(2.dp, MaterialTheme.colorScheme.background, CircleShape))
+        if (!framed) Box(Modifier.matchParentSize().padding(3.dp).border(2.dp, MaterialTheme.colorScheme.background, CircleShape))
     }
     if (open && g != null) StoryViewer(listOf(g), 0, onOpenProfile, onClose = {
         open = false

@@ -182,20 +182,20 @@ internal fun Shop.look(): Map<String, ShopItem> = wears.mapNotNull { (k, id) -> 
 @Composable
 internal fun ShopPreview(who: Wearer, look: Map<String, ShopItem>, modifier: Modifier = Modifier) {
     val base = MaterialTheme.colorScheme.surfaceContainer
-    Column(modifier.fillMaxWidth().clip(RoundedCornerShape(22.dp)).background(base).then(profileWash(look["profile"]))) {
+    com.porch.app.ui.components.OnWash(look["profile"]) { Column(modifier.fillMaxWidth().clip(RoundedCornerShape(22.dp)).background(base).then(profileWash(look["profile"]))) {
         val tint = look["profile"]?.shades?.firstOrNull() ?: com.porch.app.ui.components.avatarColor(who.name)
         Box(Modifier.fillMaxWidth().height(144.dp)) {
             Box(Modifier.fillMaxWidth().height(110.dp).background(Brush.verticalGradient(listOf(tint.copy(alpha = 0.45f), tint.copy(alpha = 0.12f))))) {
                 if (who.cover != null) coil3.compose.AsyncImage(who.cover, null, contentScale = androidx.compose.ui.layout.ContentScale.Crop, modifier = Modifier.fillMaxSize())
                 look["effect"]?.let { CoverEffect(it, fall = 220.dp) }
             }
-            Box(Modifier.align(Alignment.BottomStart).padding(start = Space.lg).background(base, androidx.compose.foundation.shape.CircleShape).padding(4.dp)) { Avatar(who.avatar, who.name, 76.dp, frame = look["frame"]) }
+            Box(Modifier.align(Alignment.BottomStart).padding(start = Space.lg).then(if (look["frame"] == null) Modifier.background(base, androidx.compose.foundation.shape.CircleShape) else Modifier).padding(4.dp)) { Avatar(who.avatar, who.name, 76.dp, frame = look["frame"]) }
         }
         Column(Modifier.padding(horizontal = Space.lg).padding(top = Space.xs, bottom = Space.md)) {
             BigName(who.name, MaterialTheme.typography.headlineSmall.copy(fontWeight = FontWeight.ExtraBold), look)
             Text("@${who.username}", style = MaterialTheme.typography.bodyMedium, color = MaterialTheme.colorScheme.onSurfaceVariant)
         }
-    }
+    } }
 }
 
 /** What one thing looks like, on you. */

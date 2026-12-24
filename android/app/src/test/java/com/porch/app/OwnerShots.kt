@@ -171,6 +171,10 @@ class OwnerShots {
             listOf(false, true).forEach { dark -> shot("looks-profile", dark) {
                 com.porch.app.ui.profile.ProfileHeader(Fake.me, com.porch.app.data.FollowCounts(10, 11), null, onOpenProfile = {}, mine = true, corner = {}, actions = {})
             } }
+            wear(Fake.me.id, "frame" to "foxspirit", "name" to "sakurapink", "font" to "pixelfont", "profile" to "dusk", "effect" to "sakurafall")
+            listOf(false, true).forEach { dark -> shot("looks-fox", dark) {
+                com.porch.app.ui.profile.ProfileHeader(Fake.me, com.porch.app.data.FollowCounts(10, 6), null, onOpenProfile = {}, actions = {})
+            } }
             shot("looks-feed", true) { androidx.compose.foundation.layout.Column {
                 com.porch.app.ui.home.BackAgain(); com.porch.app.ui.components.PostCard(Fake.posts[0], {}, {}, {}); com.porch.app.ui.home.CaughtUp(); com.porch.app.ui.components.PostCard(Fake.posts[2], {}, {}, {})
             } }

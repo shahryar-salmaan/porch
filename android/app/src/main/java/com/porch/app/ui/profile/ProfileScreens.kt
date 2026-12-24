@@ -164,7 +164,7 @@ internal fun ProfileHeader(
         }, onCountsChanged) { lists = null }
     }
     val look = com.porch.app.ui.components.wornBy(p.id)   // from the coin shop
-    Column(com.porch.app.ui.components.profileWash(look["profile"])) {
+    com.porch.app.ui.components.OnWash(look["profile"]) { Column(com.porch.app.ui.components.profileWash(look["profile"])) {
         Box(Modifier.fillMaxWidth().height(192.dp)) {
             // A cover photo, or a soft wash of the person's colour when there isn't one.
             val tint = look["profile"]?.shades?.firstOrNull() ?: avatarColor(p.displayName)
@@ -241,7 +241,7 @@ internal fun ProfileHeader(
             }
             actions()
         }
-    }
+    } }
 }
 
 /** Badges such as Founder and Early member, in small pills; tap one to see what it means. */
@@ -874,7 +874,7 @@ fun EditProfileScreen(onBack: () -> Unit, onOpenShop: () -> Unit) {
                 Box(Modifier.align(Alignment.BottomStart).offset(x = Space.lg + Space.md)
                     .clickable(interactionSource = null, indication = null, onClickLabel = "Change profile picture") { openPart("picture") }) {
                     // with the frame they wear, as others see it
-                    Box(Modifier.background(MaterialTheme.colorScheme.background, CircleShape).padding(4.dp)) {
+                    Box((if (com.porch.app.ui.components.wornBy(p.id)["frame"] == null) Modifier.background(MaterialTheme.colorScheme.background, CircleShape) else Modifier).padding(4.dp)) {
                         Avatar(avatar?.toString() ?: if (removeAvatar) null else p.avatarUrl, name, 88.dp, id = p.id)
                     }
                     Box(
@@ -1380,7 +1380,7 @@ private fun MutualLine(rows: List<MutualRow>, onOpenProfile: (String) -> Unit) {
     val lead = friends.ifEmpty { rows }
     val names = lead.take(2).map { it.displayName }
     val rest = rows.size - names.size
-    val list = if (rest > 0) names.joinToString(", ") + " and $rest others" else names.joinToString(" and ")
+    val list = if (rest > 0) names.joinToString(", ") + " and $rest " + (if (rest == 1) "other" else "others") else names.joinToString(" and ")
     Row(
         Modifier.fillMaxWidth().clip(MaterialTheme.shapes.small).clickable { open = true }.padding(bottom = Space.sm),
         verticalAlignment = Alignment.CenterVertically,

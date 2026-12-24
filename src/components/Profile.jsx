@@ -671,7 +671,7 @@ function MutualLine({ profileId }) {
   const lead = friends.length ? friends : rows;
   const names = lead.slice(0, 2).map((r) => r.display_name);
   const rest = rows.length - names.length;
-  const list = rest > 0 ? t('andOthers', { list: names.join(', '), n: t.num(rest) }) : names.join(` ${t('andWord')} `);
+  const list = rest > 0 ? t(rest === 1 ? 'andOneOther' : 'andOthers', { list: names.join(', '), n: t.num(rest) }) : names.join(` ${t('andWord')} `);
   return (
     <>
       <button className="mutual-line" onClick={() => setOpen(true)}>
