@@ -2,8 +2,8 @@
 import test from 'node:test';
 import assert from 'node:assert/strict';
 import { addMonths, clock, dayLabel, monthGrid } from '../src/lib/apps/dates.js';
-import { birthdaysOn, happensOn, noteEmpty, taskGroup, taskOrder } from '../src/lib/apps/planner.js';
-import { balance, categoriesOf, monthSums, money, parseMoney, withOlderAccounts } from '../src/lib/apps/wallet.js';
+import { birthdaysOn, happensOn, nextDue, noteEmpty, parseQuick, taskGroup, taskOrder, ticked } from '../src/lib/apps/planner.js';
+import { balance, categoriesOf, entryMatches, monthSums, money, paceOf, parseMoney, shortMoney, spentByMonth, usuals, withOlderAccounts } from '../src/lib/apps/wallet.js';
 import * as S from '../src/lib/apps/streaks.js';
 import { CITIES, avoidTimes, currentWaqt, nextPrayer, timesOf, wallClock, waqts } from '../src/lib/apps/prayer.js';
 import { changed, readAll } from '../src/lib/apps/rows.js';
@@ -47,6 +47,32 @@ test('wallet', () => {
   assert.equal(cats[0].emoji, '🍕'); assert.ok(cats[0].hidden); assert.equal(cats[0].budget, 500);
   assert.equal(cats.at(-1).name, 'Other'); assert.equal(cats.at(-2).name, 'Tea');
   assert.equal(withOlderAccounts([a], entries, 'Older account')[1].name, 'Older account');
+});
+
+test('quick add, repeats and working days (the Android app has the same examples)', () => {
+  const wed = '2026-12-23', q = (s) => parseQuick(s, wed, '10:00');
+  assert.deepEqual(q('Pay rent tomorrow 5pm !!'), { title: 'Pay rent', due: '2026-12-24', time: '17:00', priority: 2, repeat: 'none' });
+  assert.deepEqual(q('Gym every Friday at 7:30 am'), { title: 'Gym', due: '2026-12-25', time: '07:30', priority: 0, repeat: 'weekly' });
+  assert.equal(q('Call Ma 9am').due, '2026-12-24'); assert.equal(q('Meet next wednesday').due, '2026-12-30'); assert.equal(q('Medicine every day').repeat, 'daily');
+  for (const s of ['Buy 12 eggs', 'Sun cream', 'Read chapter 5', 'Tomorrow', 'Send mon ami card']) assert.deepEqual(q(s), { title: s, due: null, time: null, priority: 0, repeat: 'none' });
+  const next = (d, r) => nextDue(d, r, wed);
+  assert.deepEqual([next('2026-12-23', 'daily'), next('2026-12-01', 'daily'), next('2026-12-21', 'weekly'), next('2026-12-26', 'weekly'), next('2026-12-31', 'monthly'), next('2026-12-24', 'weekdays'), next(wed, 'none')],
+    ['2026-12-24', '2026-12-24', '2026-12-28', '2027-01-02', '2027-01-31', '2026-12-27', null]);
+  const [done, again] = ticked({ id: 'a', title: 'Rent', due_on: wed, repeat: 'monthly', done: false, steps: [{ t: 'x', d: true }], created_at: 'c' }, wed, 'now', () => 'b');
+  assert.ok(done.done && done.repeat === 'none'); assert.deepEqual(again, { id: 'b', title: 'Rent', due_on: '2027-01-23', repeat: 'monthly', done: false, steps: [{ t: 'x', d: false }] });
+  const e = { starts_on: '2026-12-20', repeat: 'weekdays' };
+  assert.deepEqual(['2026-12-24', '2026-12-25', '2026-12-26', '2026-12-27'].map((d) => happensOn(e, d)), [true, false, false, true]);
+});
+
+test('wallet: months, pace, usual entries and search', () => {
+  const e = (amount, happened_on, note = '', kind = 'expense') => ({ account_id: 'a', kind, amount, category: 'Food', note, happened_on });
+  const list = [e(30.1, '2026-12-01'), e(40, '2026-11-01'), e(500, '2026-11-28'), e(50, '2026-12-02', '', 'income')];
+  assert.deepEqual(spentByMonth(list, '2026-12', 3), [['2026-10', 0], ['2026-11', 540], ['2026-12', 30.1]]);
+  assert.deepEqual(paceOf(list, '2026-12-24'), [30.1, 40]);
+  const tea = [e(10, '2026-12-01', 'Tea'), e(10, '2026-12-03', 'tea '), e(99, '2026-12-03')];
+  assert.deepEqual(usuals(tea, 'expense', '2026-12-24', ['a']).map((x) => x.happened_on), ['2026-12-03']);
+  assert.ok(entryMatches(tea[0], 'TEA', {}) && entryMatches(tea[0], '10', {}) && !entryMatches(tea[0], '9', {}));
+  assert.deepEqual([950, 1200, 45000, 1300000].map(shortMoney), ['950', '1.2k', '45k', '1.3m']);
 });
 
 test('streaks', () => {

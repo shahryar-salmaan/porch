@@ -61,13 +61,19 @@ object Reminders {
             out += Item(d.atTime(tm).atZone(zone).toInstant().toEpochMilli(), t.title.ifBlank { "Task" }, "Task due now", "tasks", "t:${t.id}:$d")
         }
         for (e in events) {
-            if (e.deleted) continue
-            for (i in 0..14) {
+            if (e.deleted || e.remindMin == -1) continue
+            for (i in 0..15) {
                 val d = today.plusDays(i.toLong())
                 if (!e.on(d) || e.on(d.minusDays(1)) && e.repeat == "none") continue   // only the first day of a multi-day event
                 val tm = time(e.startTime)
-                val at = d.atTime(tm ?: LocalTime.of(MORNING, 0)).atZone(zone).toInstant().toEpochMilli()
-                val text = if (tm == null) "Today" else "Starts now"
+                val before = e.remindMin ?: 0
+                val at = d.atTime(tm ?: LocalTime.of(MORNING, 0)).atZone(zone).toInstant().toEpochMilli() - before * 60_000L
+                val text = when {
+                    before == 0 -> if (tm == null) "Today" else "Starts now"
+                    before >= 1440 -> if (before == 1440) "Tomorrow" else "In ${before / 1440} days"
+                    before >= 60 -> "Starts in " + if (before == 60) "an hour" else "${before / 60} hours"
+                    else -> "Starts in $before minutes"
+                }
                 out += Item(at, e.title.ifBlank { "Event" }, text, "calendar", "e:${e.id}:$d")
             }
         }

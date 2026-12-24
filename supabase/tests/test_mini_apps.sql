@@ -24,6 +24,16 @@ insert into public.mini_notes (id, profile_id, title, body) values ('00000000-00
 select test.ok((select updated_at > :'t1'::timestamptz and body = 'eggs, milk' from public.mini_notes where id = '00000000-0000-4000-8000-000000000001'), 'upsert updates and moves the sync time');
 select test.expect_error($$delete from public.mini_notes$$, 'permission denied');
 
+-- 116: repeating tasks with steps, events every working day with a reminder; an older app's upsert leaves them alone
+update public.mini_tasks set repeat = 'weekly', steps = '[{"t":"Count it","d":false}]' where id = '00000000-0000-4000-8000-000000000002';
+insert into public.mini_tasks (id, profile_id, title) values ('00000000-0000-4000-8000-000000000002', public.me(), 'Pay the rent')
+  on conflict (id) do update set title = excluded.title;
+select test.ok((select repeat = 'weekly' and jsonb_array_length(steps) = 1 from public.mini_tasks where id = '00000000-0000-4000-8000-000000000002'), 'an older app keeps repeat and steps');
+select test.expect_error($$update public.mini_tasks set repeat = 'hourly'$$, 'check constraint');
+select test.expect_error($$update public.mini_tasks set steps = '{"t":1}'$$, 'check constraint');
+insert into public.mini_events (id, profile_id, title, starts_on, repeat, remind_min) values ('00000000-0000-4000-8000-000000000009', public.me(), 'Class', current_date, 'weekdays', 30);
+select test.expect_error($$update public.mini_events set remind_min = 99999$$, 'check constraint');
+
 select set_config('request.jwt.claim.sub', :'alice', false);
 select test.ok(not exists (select 1 from public.mini_notes) and not exists (select 1 from public.wallet_entries)
                and not exists (select 1 from public.mini_tasks), 'nobody else can read them');
