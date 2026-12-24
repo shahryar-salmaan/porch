@@ -1,11 +1,10 @@
 import { useLook } from '../lib/looks.js';
 import ShopEffect from './ShopEffect.jsx';
-import MyStyle from './MyStyle.jsx';
 import { viewAs } from '../lib/viewAs.js';
 import { followersAmong } from '../lib/feedExtras.js';
 import HighlightsRow from './Highlights.jsx';
 import { PhotoCrop } from './PhotoCrop.jsx';
-import { useCallback, useEffect, useState } from 'react';
+import { Suspense, useCallback, useEffect, useState } from 'react';
 import { useDismiss } from '../lib/useDismiss.js';
 import { Composer } from './Feed.jsx';
 import { Icon } from './Icons.jsx';
@@ -18,10 +17,19 @@ import { Avatar, BadgeList, NameBadges, PersonName, StatusLine, avatarColor } fr
 import { PostList } from './Feed.jsx';
 import { About, AboutFields, profileCompletion, useAboutForm } from './ProfileAbout.jsx';
 import { UsernameHint, USERNAME_PATTERN, cleanUsername } from './UsernameHint.jsx';
-import { PageAdmins } from './Pages.jsx';
 import { PeopleLists } from './PeopleLists.jsx';
 import { ask, showError, toast } from '../lib/feedback.jsx';
-import { BadgeTools, NoticeTool, OwnerEditTool, ReachTool, RestrictTools } from './StaffTools.jsx';
+import { lazyPage } from '../lib/lazyPage.js';
+
+// Downloaded only when used: the style picker (with the shop), page admins and the staff's tools.
+const MyStyle = lazyPage(() => import('./MyStyle.jsx'));
+const PageAdmins = lazyPage(() => import('./Pages.jsx'), 'PageAdmins');
+const staffTools = () => import('./StaffTools.jsx');
+const BadgeTools = lazyPage(staffTools, 'BadgeTools');
+const NoticeTool = lazyPage(staffTools, 'NoticeTool');
+const OwnerEditTool = lazyPage(staffTools, 'OwnerEditTool');
+const ReachTool = lazyPage(staffTools, 'ReachTool');
+const RestrictTools = lazyPage(staffTools, 'RestrictTools');
 
 // Profiles seen lately (this tab only, keyed by the profile in use): going back is instant.
 const profileMemory = new Map();
@@ -288,7 +296,7 @@ export default function Profile({ username }) {
               </button>
             )}
             {isMe && !viewAs && <button className="btn" onClick={() => setStyling(true)} aria-label={t('myStyle')} title={t('myStyle')}><Icon name="palette" size={18} /></button>}
-            {styling && <MyStyle onClose={() => setStyling(false)} />}
+            {styling && <Suspense fallback={null}><MyStyle onClose={() => setStyling(false)} /></Suspense>}
             {isMe && !profile.verified && !profile.is_bot && (
               <a className="btn" href="#/settings/verification"><Icon name="verified" size={18} /> {t('getVerified')}</a>
             )}
@@ -316,7 +324,7 @@ export default function Profile({ username }) {
       </div>
 
       {!blocked && canSee && <HighlightsRow key={profile.id} profile={profile} isMe={isMe} />}
-      {isMe && profile.is_page && <PageAdmins page={profile} />}
+      {isMe && profile.is_page && <Suspense fallback={null}><PageAdmins page={profile} /></Suspense>}
       {isMe && profile.is_private && counts.requests > 0 && <FollowRequests profileId={profile.id} onChanged={load} />}
       {!canSee && !blocked && (
         <section className="card private-card">
@@ -504,7 +512,7 @@ function EditProfile({ onSaved, isPage }) {
           </button>
         )}
         {/* not to the shop with unsaved changes: they would be lost */}
-        {styling && <MyStyle onClose={() => setStyling(false)} shopLink={!changed} />}
+        {styling && <Suspense fallback={null}><MyStyle onClose={() => setStyling(false)} shopLink={!changed} /></Suspense>}
       </div>
 
       {completion?.next && (
@@ -595,11 +603,13 @@ function AdminTools({ profile, badges, onChanged }) {
         )}
       </div>}
       {isAdmin && banned && <p className="error small">{t('isBanned')}</p>}
-      {staff.role === 'owner' && <OwnerEditTool profile={profile} onChanged={onChanged} />}
-      {can('content.boost') && <ReachTool profile={profile} onChanged={onChanged} />}
-      {can('users.restrict') && <RestrictTools profile={profile} />}
-      {can('users.restrict') && <NoticeTool profile={profile} />}
-      {can('badges.manage') && <BadgeTools profile={profile} badges={badges} onChanged={onChanged} />}
+      <Suspense fallback={null}>
+        {staff.role === 'owner' && <OwnerEditTool profile={profile} onChanged={onChanged} />}
+        {can('content.boost') && <ReachTool profile={profile} onChanged={onChanged} />}
+        {can('users.restrict') && <RestrictTools profile={profile} />}
+        {can('users.restrict') && <NoticeTool profile={profile} />}
+        {can('badges.manage') && <BadgeTools profile={profile} badges={badges} onChanged={onChanged} />}
+      </Suspense>
     </section>
   );
 }
