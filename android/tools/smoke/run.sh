@@ -130,6 +130,7 @@ go notes apps/notes "Notes"
 go calendar apps/calendar "Calendar"
 go wallet apps/wallet "Wallet"
 go games apps/games "Games"
+go chess game/solo:chess "Your move"; tap "e2, white pawn"; tap e4; look chess-move "e4, white pawn"; tap "Turn sounds off"; look chess-quiet "Turn sounds on"
 go shop apps/shop "Paper hat"
 go tasks apps/tasks "Tasks"
 go prayer apps/prayer "Next: "
@@ -139,6 +140,12 @@ go coins apps/coins "Coins"
 go trip apps/trip "Trip"
 echo "== another account, there and back"
 sh_ am force-stop $PKG; sh_ am start -n $PKG/.MainActivity > /dev/null
+# sliding between the main tabs, at the top, where there are no photos that slide themselves
+# (not right after signing in: the offer to turn on notifications comes then and lies over everything)
+slide() { sh_ input swipe "$1" 170 "$2" 170 250; sleep 3; }
+look before-slide "Rain on the roof"
+slide 950 130; look slide-friends "Suggested"; slide 950 130; look slide-chats "New chat"; slide 950 130; look slide-apps "Wallet"
+slide 130 950; slide 130 950; slide 130 950; look slide-home "Rain on the roof"
 me() { look "$1-home" "For You"; tap Profile; look "$1" "$2"; }   # after switching, Porch starts at Home again
 me account-one "@salma"
 tap "Switch profile or sign out"; look switch "Add another account"; tap "Add another account"; look add-account "Cancel"

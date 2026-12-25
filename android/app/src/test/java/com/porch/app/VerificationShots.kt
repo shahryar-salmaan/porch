@@ -27,12 +27,14 @@ class VerificationShots {
     @Test fun words() {
         assertEquals("ID verified", verifiedWords("identity"))
         assertEquals("Verified creator", verifiedWords("creator"))
+        assertEquals("Porch Staff", verifiedWords("staff"))
     }
 
     @Test fun asking() {
         shot("verify-id", true) { Column { VerificationBody("Nadia Rahman", null, false, null, {}, { _, _, _ -> }, {}, startWith = "identity", username = "nadia") } }
         shot("verify-blue") { Column { VerificationBody("Nadia Rahman", null, false, VerificationRequest(1, "creator", "declined", t, declineReason = "The link didn't open"), {}, { _, _, _ -> }, {}, startWith = "creator", username = "nadia") } }
         shot("verify-kinds", true) { Column { listOf("creator", "figure", "business", "media", "organization", "government", "official", "identity").forEach { com.porch.app.ui.settings.ProfilePreview("Nadia Rahman", "nadia", null, it) } } }
+        shot("verify-staff", true) { Column { listOf("official", "staff").forEach { com.porch.app.ui.settings.ProfilePreview("Nadia Rahman", "nadia", null, it) } } }
         shot("verify-pick", true) { Column { VerificationBody("Nadia Rahman", null, false, null, {}, { _, _, _ -> }, {}, username = "nadia") } }
         shot("verify-has", true) { Column { VerificationBody("Nadia Rahman", "identity", false, null, {}, { _, _, _ -> }, {}) } }
         shot("verify-wait", true) { Column { VerificationBody("Nadia Rahman", null, false, VerificationRequest(1, "identity", "pending", t), {}, { _, _, _ -> }, {}) } }

@@ -179,11 +179,16 @@ fun verifiedLabel(kind: String) = when (kind) {
     "government" -> "Government"
     "official" -> "Official"
     "identity" -> "ID"
+    "staff" -> "Porch Staff"
     else -> ""
 }
 
-/** The whole words: "Verified creator", "ID verified". */
-fun verifiedWords(kind: String) = if (kind == "identity") "ID verified" else "Verified ${verifiedLabel(kind).lowercase()}".trim()
+/** The whole words: "Verified creator", "ID verified", "Porch Staff". */
+fun verifiedWords(kind: String) = when (kind) {
+    "identity" -> "ID verified"
+    "staff" -> verifiedLabel(kind)
+    else -> "Verified ${verifiedLabel(kind).lowercase()}".trim()
+}
 
 @Composable
 fun NameLine(name: String, verified: String?, isBot: Boolean = false, style: androidx.compose.ui.text.TextStyle = MaterialTheme.typography.titleSmall, id: String? = null) {

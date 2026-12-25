@@ -80,8 +80,8 @@ export function Terms({ signedIn }) {
       <h2>5. Verification, badges and pages</h2>
       <p>There are two ways to get a verified badge:</p>
       <ul>
-        <li><strong>With a link that shows who you are:</strong> for creators, public figures and businesses (blue), news and media (red), organizations such as charities, schools and clubs (purple), and government offices and officials (grey). Our team may message you on {app} about your request; they never ask for a password, code, money or your ID in a chat. (Gold is for {app}'s own official accounts.)</li>
-        <li><strong>With an official ID (green):</strong> for anyone who wants to show they are really who they say. You apply with an official ID, such as a government ID. It means that we compared the ID with your profile. It doesn't mean that we recommend you or vouch for what you post.</li>
+        <li><strong>With a link that shows who you are:</strong> for creators, public figures and businesses (blue), news and media (red), organizations such as charities, schools and clubs (purple), and government offices and officials (grey). Our team may message you on {app} about your request; they never ask for a password, code, money or your ID in a chat. (Gold is for {app}'s own official accounts, and the orange badge with the {app} logo shows that someone is on our team.)</li>
+        <li><strong>With an official ID (green):</strong> for anyone who wants to show they are really who they say. You apply with an official ID, such as a government ID, or the owner of {app} checks it with you directly, for example in person. It means that we compared the ID with your profile. It doesn't mean that we recommend you or vouch for what you post.</li>
       </ul>
       <p>
         Send only your own, real ID, and only through Settings → Verification; {app} never asks for it in a chat or by email. The privacy policy says who can see it and when it is

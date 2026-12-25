@@ -20,10 +20,19 @@ private val SIGNS = mapOf(
     "organization" to "M12 17.2l-.8-.72C8.3 13.86 6.5 12.22 6.5 10.2 6.5 8.56 7.8 7.3 9.4 7.3c1 0 1.95.46 2.6 1.18.65-.72 1.6-1.18 2.6-1.18 1.6 0 2.9 1.26 2.9 2.9 0 2.02-1.8 3.66-4.7 6.28z",
     "government" to "M12 6L17.4 8.9v1.3H6.6V8.9z M7.8 11h1.7v3.5H7.8z M11.15 11h1.7v3.5h-1.7z M14.5 11h1.7v3.5h-1.7z M6.6 15.3h10.8v1.6H6.6z",
 )
+// The Porch Staff badge (update 136) is Porch's logo: a white house with three dots on an orange seal, so it brings its own colours.
+private const val HOUSE = "M12 6.7L17.33 10.88V15.34Q17.33 16.71 15.96 16.71H10.78L8.26 18.36L8.04 16.71Q6.67 16.71 6.67 15.34V10.88z"
+private const val DOTS = "M8.8 13.1a.85 .85 0 1 0 1.7 0a.85 .85 0 1 0 -1.7 0z M11.15 13.1a.85 .85 0 1 0 1.7 0a.85 .85 0 1 0 -1.7 0z M13.5 13.1a.85 .85 0 1 0 1.7 0a.85 .85 0 1 0 -1.7 0z"
+private val PorchOrange = Color(0xFFE0702F)
+private val staffBadge by lazy {
+    fun ImageVector.Builder.shape(path: String, color: Color) = addPath(PathParser().parsePathString(path).toNodes(), fill = SolidColor(color))
+    ImageVector.Builder("Porch-staff", 24.dp, 24.dp, 24f, 24f).shape(SEAL, PorchOrange).shape(HOUSE, Color.White).shape(DOTS, PorchOrange).build()
+}
 private val drawn = HashMap<String, ImageVector>()
 
 internal fun verifiedIcon(kind: String): ImageVector = when (kind) {
     "identity" -> Icons.Filled.VerifiedUser
+    "staff" -> staffBadge
     in SIGNS -> drawn.getOrPut(kind) {
         ImageVector.Builder("Verified-$kind", 24.dp, 24.dp, 24f, 24f)
             .addPath(PathParser().parsePathString("$SEAL ${SIGNS[kind]}").toNodes(), PathFillType.EvenOdd, fill = SolidColor(Color.Black)).build()
@@ -32,6 +41,7 @@ internal fun verifiedIcon(kind: String): ImageVector = when (kind) {
 }
 
 internal fun verifiedColor(kind: String) = when (kind) {
+    "staff" -> Color.Unspecified   // its own colours
     "official" -> Color(0xFFD4AF37)
     "identity" -> Color(0xFF12A06A)
     "media" -> Color(0xFFE5484D)

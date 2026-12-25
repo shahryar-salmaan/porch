@@ -2,7 +2,7 @@ import test from 'node:test';
 import assert from 'node:assert/strict';
 import { porchLabel, sharedProfileName } from '../src/lib/porchLinks.js';
 import { addPhotos, canForward } from '../src/lib/forward.js';
-import { countedFrom, spent } from '../src/lib/spent.js';
+import { spent } from '../src/lib/spent.js';
 
 const site = 'https://porch-alpha.vercel.app';
 test('a link to a profile is shown as the person', () => {
@@ -32,9 +32,6 @@ test('ten photos at most, and only photos', () => {
   assert.equal(addPhotos([], f(2, 'text/plain')).files.length, 0);
 });
 
-test('time in words, and from when it is counted', () => {
+test('time in words', () => {
   assert.deepEqual([spent(30), spent(2700), spent(7500), spent(7200)], ['<1m', '45m', '2h 5m', '2h']);
-  const today = new Date('2026-12-25T12:00:00');
-  assert.equal(countedFrom('2026-12-23', today), '2026-12-23');
-  assert.equal(countedFrom('2026-11-20', today), null);
 });

@@ -35,8 +35,6 @@ import android.os.Build
 import androidx.activity.compose.rememberLauncherForActivityResult
 import androidx.activity.result.contract.ActivityResultContracts
 import androidx.compose.animation.AnimatedVisibility
-import androidx.compose.animation.fadeIn
-import androidx.compose.animation.fadeOut
 import androidx.compose.animation.slideInHorizontally
 import androidx.compose.animation.slideOutHorizontally
 import androidx.compose.foundation.layout.Arrangement
@@ -75,8 +73,6 @@ import androidx.compose.ui.graphics.vector.ImageVector
 import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.text.style.TextAlign
 import androidx.navigation.NavDestination.Companion.hasRoute
-import androidx.navigation.NavGraph.Companion.findStartDestination
-import androidx.navigation.NavHostController
 import androidx.navigation.NavGraphBuilder
 import androidx.navigation.compose.NavHost
 import androidx.navigation.compose.composable
@@ -229,7 +225,7 @@ fun MainScreen() {
     com.porch.app.notify.BackgroundRunPrompt()
     val entry by nav.currentBackStackEntryAsState()
     val dest = entry?.destination
-    val onTab = dest == null || tabs.any { t -> dest.hasRoute(t.route::class) }
+    val onTab = dest == null || dest.hasRoute(HomeRoute::class)
     val unreadChats by AppState.unreadChats.collectAsState()
     val requests by AppState.incomingRequests.collectAsState()
     val unreadNotes by AppState.unreadNotifications.collectAsState()
@@ -241,6 +237,10 @@ fun MainScreen() {
             com.porch.app.data.MiniApps.streaks.open(meId, com.porch.app.data.MiniTable.AWHILE); com.porch.app.data.MiniApps.streakLogs.open(meId, com.porch.app.data.MiniTable.AWHILE) }
     }
     val scope = rememberCoroutineScope()
+    val pager = androidx.compose.foundation.pager.rememberPagerState { tabs.size }
+    val mainTabs = remember(pager) { MainTabs(pager, scope) }
+    /** To one of the main tabs, closing what is open over them. */
+    fun goTab(route: Any) { mainTabs.go(tabs.indexOfFirst { it.route == route }); nav.popBackStack(HomeRoute, false) }
     var update by remember { mutableStateOf<UpdateInfo?>(null) }
     // a version you closed with "Later" isn't offered again until the app restarts
     var skipped by remember { mutableStateOf(0L) }
@@ -300,7 +300,7 @@ fun MainScreen() {
             "tag" -> id?.let { nav.navigate(TagRoute(it)) }
             "apps" -> id?.takeIf { it in setOf("notes", "tasks", "calendar", "wallet", "prayer", "games", "streaks", "coins", "shop", "trip") }?.let { nav.navigate(MiniAppRoute(it)) { launchSingleTop = true } }
             "notifications" -> nav.navigate(NotificationsRoute) { launchSingleTop = true }
-            "friends" -> nav.navigate(FriendsRoute) { launchSingleTop = true }
+            "friends" -> goTab(FriendsRoute)
             "update" -> update = runCatching { UpdateChecker.check() }.getOrNull().also { if (it == null) AppState.toast("You have the newest version.") }
         }
     }
@@ -351,7 +351,7 @@ fun MainScreen() {
                 enter = slideInVertically(tween(260, easing = FastOutSlowInEasing)) { it },
                 exit = slideOutVertically(tween(200, easing = FastOutLinearInEasing)) { it },
             ) {
-                val current = if (dest == null) HomeRoute else tabs.firstOrNull { t -> dest.hasRoute(t.route::class) }?.route
+                val current = tabs[pager.currentPage].route
                 PorchTabBar(
                     tabs.map { t ->
                         NavTab(t.route, t.label, t.icon, t.selectedIcon, when (t.route) { ChatsRoute -> unreadChats; FriendsRoute -> requests; else -> 0 })
@@ -359,13 +359,13 @@ fun MainScreen() {
                     selected = current,
                     avatarFor = MeRoute,
                     onSelect = { t ->
-                        if (t.key == current) TabReselect.events.tryEmit(t.key) else { TabReselect.opened(t.key); nav.goTab(t.key) }
+                        if (t.key == current) TabReselect.events.tryEmit(t.key) else { TabReselect.opened(t.key); goTab(t.key) }
                     },
                 )
             }
         },
     ) { _ ->  // each tab page keeps its own room for the tab bar (see TabPage)
-        val back: () -> Unit = { if (!nav.popBackStack()) nav.goTab(HomeRoute) }
+        val back: () -> Unit = { if (!nav.popBackStack()) goTab(HomeRoute) }
         val profile: (String) -> Unit = { nav.navigate(ProfileRoute(it)) }
         val post: (Long) -> Unit = { nav.navigate(PostRoute(it)) }
         val chat: (String) -> Unit = { nav.navigate(ChatRoute(it)) { launchSingleTop = true } }
@@ -375,58 +375,54 @@ fun MainScreen() {
         val tabPad = TabBarHeight + 0.5.dp + WindowInsets.navigationBars.asPaddingValues().calculateBottomPadding()
         NavHost(
             nav, startDestination = HomeRoute,
-            // Keep tab transitions short and symmetric. Push and pop use the same
-            // easing and reverse each other's direction, with opaque page surfaces.
-            enterTransition = {
-                if (initialState.isTab() && targetState.isTab()) fadeIn(tween(160, easing = FastOutSlowInEasing))
-                else slideInHorizontally(tween(240, easing = FastOutSlowInEasing)) { it }
-            },
-            exitTransition = {
-                if (initialState.isTab() && targetState.isTab()) fadeOut(tween(160, easing = FastOutSlowInEasing))
-                else slideOutHorizontally(tween(240, easing = FastOutSlowInEasing)) { -(it * 0.15f).toInt() }
-            },
-            popEnterTransition = {
-                if (initialState.isTab() && targetState.isTab()) fadeIn(tween(160, easing = FastOutSlowInEasing))
-                else slideInHorizontally(tween(240, easing = FastOutSlowInEasing)) { -(it * 0.15f).toInt() }
-            },
-            popExitTransition = {
-                if (initialState.isTab() && targetState.isTab()) fadeOut(tween(160, easing = FastOutSlowInEasing))
-                else slideOutHorizontally(tween(240, easing = FastOutSlowInEasing)) { it }
-            },
+            // Push and pop use the same easing and reverse each other's direction, with opaque page surfaces.
+            enterTransition = { slideInHorizontally(tween(240, easing = FastOutSlowInEasing)) { it } },
+            exitTransition = { slideOutHorizontally(tween(240, easing = FastOutSlowInEasing)) { -(it * 0.15f).toInt() } },
+            popEnterTransition = { slideInHorizontally(tween(240, easing = FastOutSlowInEasing)) { -(it * 0.15f).toInt() } },
+            popExitTransition = { slideOutHorizontally(tween(240, easing = FastOutSlowInEasing)) { it } },
             // Swiping back: the page follows your finger off to the side, the same way as the back arrow.
             // (Without these the library shrinks the page into a small floating box.)
-            predictivePopEnterTransition = { _ ->
-                if (initialState.isTab() && targetState.isTab()) fadeIn(tween(160, easing = LinearEasing))
-                else slideInHorizontally(tween(240, easing = LinearEasing)) { -(it * 0.15f).toInt() }
-            },
-            predictivePopExitTransition = { _ ->
-                if (initialState.isTab() && targetState.isTab()) fadeOut(tween(160, easing = LinearEasing))
-                else slideOutHorizontally(tween(240, easing = LinearEasing)) { it }
-            },
+            predictivePopEnterTransition = { _ -> slideInHorizontally(tween(240, easing = LinearEasing)) { -(it * 0.15f).toInt() } },
+            predictivePopExitTransition = { _ -> slideOutHorizontally(tween(240, easing = LinearEasing)) { it } },
         ) {
-            page<HomeRoute> { TabPage(tabPad) {
-                FeedScreen(profile, post, onCompose = { write(ComposeRoute()) }, onFindPeople = { nav.navigate(SearchRoute) }, topBarActions = {
-                    IconButton(onClick = { nav.navigate(SearchRoute) }) {
-                        Icon(PorchIcons.Search, "Search", Modifier.size(26.dp))
-                    }
-                    IconButton(onClick = { nav.navigate(SavedPostsRoute) }) {
-                        Icon(PorchIcons.Bookmark, "Saved posts", Modifier.size(26.dp))
-                    }
-                    IconButton(onClick = { nav.navigate(NotificationsRoute) }) {
-                        Box {
-                            Icon(PorchIcons.Bell, "Notifications" + if (unreadNotes > 0) ", $unreadNotes new" else "", Modifier.size(26.dp))
-                            if (unreadNotes > 0) CountBadge(unreadNotes, Modifier.align(Alignment.TopEnd).offset(x = 8.dp, y = (-6).dp))
+            page<HomeRoute> { MainTabsPager(mainTabs) { n -> TabPage(tabPad) { when (tabs[n].route) {
+                HomeRoute -> {
+                    FeedScreen(profile, post, onCompose = { write(ComposeRoute()) }, onFindPeople = { nav.navigate(SearchRoute) }, topBarActions = {
+                        IconButton(onClick = { nav.navigate(SearchRoute) }) {
+                            Icon(PorchIcons.Search, "Search", Modifier.size(26.dp))
                         }
-                    }
-                })
-            } }
+                        IconButton(onClick = { nav.navigate(SavedPostsRoute) }) {
+                            Icon(PorchIcons.Bookmark, "Saved posts", Modifier.size(26.dp))
+                        }
+                        IconButton(onClick = { nav.navigate(NotificationsRoute) }) {
+                            Box {
+                                Icon(PorchIcons.Bell, "Notifications" + if (unreadNotes > 0) ", $unreadNotes new" else "", Modifier.size(26.dp))
+                                if (unreadNotes > 0) CountBadge(unreadNotes, Modifier.align(Alignment.TopEnd).offset(x = 8.dp, y = (-6).dp))
+                            }
+                        }
+                    })
+                }
+                FriendsRoute -> FriendsScreen(profile, onFindPeople = { nav.navigate(SearchRoute) })
+                ChatsRoute -> ChatsScreen(chat, onNewChat = { nav.navigate(NewChatRoute) }, onNotificationSettings = { nav.navigate(SettingsSectionRoute("notifications")) })
+                AppsRoute -> {
+                    com.porch.app.ui.apps.AppsScreen(onOpen = { app ->
+                        if (app == com.porch.app.ui.apps.MiniApp.Notes) nav.navigate(MiniAppRoute("notes"))
+                        else nav.navigate(MiniAppRoute(app.name.lowercase()))
+                    })
+                }
+                MeRoute -> {
+                    MeScreen(profile, post, onEditAbout = { nav.navigate(EditProfileRoute(about = true)) { launchSingleTop = true } }, onEditProfile = { nav.navigate(EditProfileRoute()) { launchSingleTop = true } }, onOpenShop = { nav.navigate(MiniAppRoute("shop")) { launchSingleTop = true } },
+                        onOpenSettings = { s -> nav.navigate(if (s == null) SettingsRoute else SettingsSectionRoute(s)) },
+                        onOpenGroups = { nav.navigate(GroupsRoute) }, onOpenNotifications = { nav.navigate(NotificationsRoute) },
+                        onPreview = { nav.navigate(ProfilePreviewRoute) { launchSingleTop = true } })
+                }
+            } } } }
+            // The tabs were screens of their own once: a place saved by an older version, or a link, still finds them.
+            page<FriendsRoute> { LaunchedEffect(Unit) { goTab(FriendsRoute) } }
+            page<ChatsRoute> { LaunchedEffect(Unit) { goTab(ChatsRoute) } }
+            page<AppsRoute> { LaunchedEffect(Unit) { goTab(AppsRoute) } }
+            page<MeRoute> { LaunchedEffect(Unit) { goTab(MeRoute) } }
             page<SearchRoute> { SearchScreen(profile, post, group, onBack = back) }
-            page<AppsRoute> { TabPage(tabPad) {
-                com.porch.app.ui.apps.AppsScreen(onOpen = { app ->
-                    if (app == com.porch.app.ui.apps.MiniApp.Notes) nav.navigate(MiniAppRoute("notes"))
-                    else nav.navigate(MiniAppRoute(app.name.lowercase()))
-                })
-            } }
             page<MiniAppRoute> {
                 when (it.toRoute<MiniAppRoute>().app) {
                     "notes" -> com.porch.app.ui.profile.ViewedApp("notes", back) { com.porch.app.ui.apps.NotesScreen(back) }
@@ -436,7 +432,7 @@ fun MainScreen() {
                     "shop" -> com.porch.app.ui.apps.ShopScreen(back, onCoins = { nav.navigate(MiniAppRoute("coins")) { launchSingleTop = true } })
                     "trip" -> com.porch.app.ui.apps.TripScreen(back)
                     "prayer" -> com.porch.app.ui.apps.PrayerScreen(back)
-                    "streaks" -> com.porch.app.ui.apps.StreaksScreen(back, onOpenChats = { nav.navigate(ChatsRoute) { launchSingleTop = true } })
+                    "streaks" -> com.porch.app.ui.apps.StreaksScreen(back, onOpenChats = { goTab(ChatsRoute) })
                     "games" -> com.porch.app.ui.apps.GamesScreen(back, onOpen = { id -> nav.navigate(GameRoute(id)) })
                     "calendar" -> com.porch.app.ui.profile.ViewedApp("calendar", back) { com.porch.app.ui.apps.CalendarScreen(back, onTasks = { nav.navigate(MiniAppRoute("tasks")) { launchSingleTop = true } }, onOpenProfile = profile) }
                     else -> com.porch.app.ui.apps.ComingSoon(it.toRoute<MiniAppRoute>().app, back)
@@ -447,14 +443,6 @@ fun MainScreen() {
                     onOpenGame = { id -> nav.navigate(GameRoute(id)) { popUpTo<GameRoute> { inclusive = true } } })
             }
             page<NoteRoute> { com.porch.app.ui.apps.NoteEditor(it.toRoute<NoteRoute>().id, onBack = back) }
-            page<FriendsRoute> { TabPage(tabPad) { FriendsScreen(profile, onFindPeople = { nav.navigate(SearchRoute) }) } }
-            page<ChatsRoute> { TabPage(tabPad) { ChatsScreen(chat, onNewChat = { nav.navigate(NewChatRoute) }, onNotificationSettings = { nav.navigate(SettingsSectionRoute("notifications")) }) } }
-            page<MeRoute> { TabPage(tabPad) {
-                MeScreen(profile, post, onEditAbout = { nav.navigate(EditProfileRoute(about = true)) { launchSingleTop = true } }, onEditProfile = { nav.navigate(EditProfileRoute()) { launchSingleTop = true } }, onOpenShop = { nav.navigate(MiniAppRoute("shop")) { launchSingleTop = true } },
-                    onOpenSettings = { s -> nav.navigate(if (s == null) SettingsRoute else SettingsSectionRoute(s)) },
-                    onOpenGroups = { nav.navigate(GroupsRoute) }, onOpenNotifications = { nav.navigate(NotificationsRoute) },
-                    onPreview = { nav.navigate(ProfilePreviewRoute) { launchSingleTop = true } })
-            } }
             page<ProfileRoute> {
                 val r = it.toRoute<ProfileRoute>()
                 ProfileScreen(r.username, back, profile, post, chat, onEditAbout = { nav.navigate(EditProfileRoute(about = true)) { launchSingleTop = true } }, onEditProfile = { nav.navigate(EditProfileRoute()) { launchSingleTop = true } }, onOpenShop = { nav.navigate(MiniAppRoute("shop")) { launchSingleTop = true } },
@@ -471,7 +459,7 @@ fun MainScreen() {
                 NewChatScreen(back, onOpened = { id -> nav.navigate(ChatRoute(id)) { popUpTo<NewChatRoute> { inclusive = true } } })
             }
             page<NotificationsRoute> {
-                NotificationsScreen(back, profile, post, chat, onOpenFriends = { nav.goTab(FriendsRoute) },
+                NotificationsScreen(back, profile, post, chat, onOpenFriends = { goTab(FriendsRoute) },
                     onOpenSettings = { nav.navigate(SettingsSectionRoute("notifications")) },
                     onOpenVerification = { nav.navigate(SettingsSectionRoute("verification")) }, onOpenCoins = { nav.navigate(MiniAppRoute("coins")) })
             }
@@ -507,17 +495,5 @@ private inline fun <reified T : Any> NavGraphBuilder.page(
     composable<T> { entry ->
         val anim = this
         Box(Modifier.fillMaxSize().background(MaterialTheme.colorScheme.background)) { anim.content(entry) }
-    }
-}
-
-private val tabRoutes = listOf(HomeRoute::class, FriendsRoute::class, ChatsRoute::class, AppsRoute::class, MeRoute::class)
-private fun NavBackStackEntry.isTab() = tabRoutes.any { destination.hasRoute(it) }
-
-/** Switch bottom tabs the usual Android way (each tab keeps its own place). */
-private fun NavHostController.goTab(route: Any) {
-    navigate(route) {
-        popUpTo(graph.findStartDestination().id) { saveState = true }
-        launchSingleTop = true
-        restoreState = true
     }
 }

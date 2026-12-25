@@ -41,7 +41,7 @@ select test.ok((select kind from public.verification_queue() where id = :req) = 
 select test.expect_error(format($$select public.open_verification_id(%s)$$, :req), 'not_allowed');
 select test.expect_error($$select public.verification_id_leftovers()$$, 'not_allowed');
 select test.expect_error(format($$select public.review_verification(%s, true)$$, :req), 'owner_only');
-select test.expect_error(format($$select public.set_verified(%L, 'identity')$$, :'p_alice'), 'id_not_opened');
+select test.expect_error(format($$select public.set_verified(%L, 'identity')$$, :'p_alice'), 'owner_only');
 select set_config('request.jwt.claim.sub', :'owner', false), set_config('request.jwt.claims', '{}', false);
 select test.ok((select count(*) from storage.objects where bucket_id = 'verification-ids') = 0, 'nor the owner, before opening');
 select test.expect_error(format($$select public.open_verification_id(%s)$$, :req), 'recent_verification_required');

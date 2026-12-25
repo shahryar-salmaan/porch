@@ -1,4 +1,4 @@
-import { SEAL, SIGNS } from '../lib/verifiedSigns.js';
+import { SEAL, SIGNS, STAFF } from '../lib/verifiedSigns.js';
 import { fastPhoto } from '../lib/photoHost.js';
 import { createContext, useContext, useEffect, useLayoutEffect, useRef, useState } from 'react';
 import { initialsOf } from '../lib/initials.js';
@@ -192,7 +192,9 @@ export function NameBadges({ profile }) {
     <>
       {profile.verified && (
         <span className={`tick ${profile.verified}`} title={t(`verified_${profile.verified}`)}>
-          {SIGNS[profile.verified]
+          {profile.verified === 'staff'
+            ? <svg className="sign" width={16} height={16} viewBox="0 0 24 24" role="img" aria-label={t('verified_staff')}><path d={SEAL} /><path className="house" d={STAFF.house} /><path d={STAFF.dots} /></svg>
+            : SIGNS[profile.verified]
             ? <svg className="sign" width={16} height={16} viewBox="0 0 24 24" role="img" aria-label={t(`verified_${profile.verified}`)}><path fillRule="evenodd" d={`${SEAL} ${SIGNS[profile.verified]}`} /></svg>
             : <Icon name={profile.verified === 'identity' ? 'idCheck' : 'verified'} size={16} strokeWidth={2.2} label={t(`verified_${profile.verified}`)} />}
         </span>

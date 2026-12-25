@@ -3,6 +3,7 @@ import { accounts, supabase, isConfigured } from './supabase.js';
 import { APP } from './config.js';
 import { AppContext, useLiveVersion, usePresence } from './lib/live.js';
 import { startScrollMemory } from './lib/scrollMemory.js';
+import { startTabSwipe } from './lib/tabSwipe.js';
 import { useBrowserNotifications } from './lib/browserNotify.js';
 import { forgetChatFiles } from './lib/attachment.js';
 import { fetchFriendships, forgetChats, friendlyError, loadMyChats } from './lib/util.js';
@@ -131,6 +132,7 @@ let routeScroll = null;
 
 function useHashRoute() {
   const [hash, setHash] = useState(window.location.hash || '#/');
+  useEffect(startTabSwipe, []);
   useEffect(() => {
     routeScroll ||= startScrollMemory();
     const onChange = () => {

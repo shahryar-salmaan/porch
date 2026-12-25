@@ -832,8 +832,6 @@ data class PersonStats(
     val level: String? = null,
     val here: Boolean = false,
     @SerialName("seen_at") val seenAt: String? = null,
-    /** Time in Porch is counted from this day. */
-    val since: String? = null,
     val today: Int = 0,
     val week: Int = 0,
     val month: Int = 0,

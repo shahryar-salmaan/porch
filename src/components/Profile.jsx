@@ -598,6 +598,12 @@ function AdminTools({ profile, badges, onChanged }) {
     refresh();
     onChanged();
   }
+  // the ID badge without a request: the owner only, for people
+  const idByHand = staff?.role === 'owner' && !profile.is_bot && !profile.is_page;
+  async function giveTick(kind) {
+    if (kind === 'identity' && !(await ask(t('adm_idByHand', { name: profile.display_name }), { danger: false, confirm: t('adm_idGive') }))) return;
+    call('set_verified', { p_profile: profile.id, p_kind: kind });
+  }
 
   return (
     <section className="card admin-tools">
@@ -606,12 +612,13 @@ function AdminTools({ profile, badges, onChanged }) {
         <p className="linked">{t('samePerson', { list: linked.map((p) => `@${p.username}${p.is_main ? ' (main)' : ''}`).join(', ') })}</p>
       )}
       {isAdmin && <div className="row wrap">
-        <select value={profile.verified || ''} onChange={(e) => call('set_verified', { p_profile: profile.id, p_kind: e.target.value || null })}>
+        <select value={profile.verified || ''} onChange={(e) => giveTick(e.target.value || null)}>
           <option value="">{t('noTick')}</option>
           {profile.verified === 'person' && <option value="person">{t('verified_person')}</option>}
-          <option value="identity" disabled={profile.verified !== 'identity'}>{t(profile.verified === 'identity' ? 'verified_identity' : 'adm_idAskThem')}</option>
+          <option value="identity" disabled={!idByHand && profile.verified !== 'identity'}>{t(idByHand || profile.verified === 'identity' ? 'verified_identity' : 'adm_idAskThem')}</option>
           {LINK_KINDS.map((k) => <option key={k} value={k}>{t(`verified_${k}`)}</option>)}
           <option value="official">{t('verified_official')}</option>
+          {((staff?.role === 'owner' && !profile.is_bot && !profile.is_page) || profile.verified === 'staff') && <option value="staff">{t('verified_staff')}</option>}
         </select>
         {banned === false && (
           <button

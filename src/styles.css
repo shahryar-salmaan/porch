@@ -2444,6 +2444,9 @@ button.note-pic { padding: 0; border: 0; background: none; cursor: pointer; }
 .place-field-row { display: flex; align-items: center; gap: 4px; }
 .place-field-main { flex: 1; min-width: 0; display: flex; align-items: center; gap: 10px; min-height: 46px; padding: 10px 12px; border: 1px solid var(--line); border-radius: 12px; background: none; color: inherit; font: inherit; text-align: left; cursor: pointer; }
 .tick svg.sign, .tick svg.sign path:first-child { stroke: none; }
+.tick.staff svg { fill: #E0702F; }
+.tick.staff svg path { stroke: none; }
+.tick.staff svg .house { fill: #fff; }
 .tick.media svg { fill: #E5484D; }
 .tick.organization svg { fill: #8B5CF6; }
 .tick.government svg { fill: #5F7396; }
@@ -2502,3 +2505,15 @@ button.note-pic { padding: 0; border: 0; background: none; cursor: pointer; }
 .preview-who button { display: inline-flex; align-items: center; justify-content: center; gap: 6px; min-width: 0; flex: 1 1 0; min-height: 40px; padding: 6px 10px; border: 1px solid var(--line); border-radius: 999px; background: transparent; color: var(--ink); font: inherit; font-size: 14px; font-weight: 600; cursor: pointer; }
 .preview-who button.on { background: var(--ink); color: var(--card); border-color: var(--ink); }
 .preview-friend { width: 100%; text-align: left; display: flex; align-items: center; gap: 10px; padding: 8px 0; }
+
+/* Phones: sliding from one main page to the next (src/lib/tabSwipe.js). The bars stand still, the page slides. */
+@media (max-width: 640px) { html { overscroll-behavior-x: none; } }
+[data-slide] .topbar { view-transition-name: porch-top; }
+[data-slide] .tabs { view-transition-name: porch-tabs; }
+[data-slide]::view-transition-old(root), [data-slide]::view-transition-new(root) { mix-blend-mode: normal; animation: .22s ease-out both slide-out; }
+[data-slide]::view-transition-new(root) { animation-name: slide-in; }
+[data-slide]::view-transition-group(porch-top), [data-slide]::view-transition-group(porch-tabs) { animation-duration: .12s; }
+[data-slide='next'] { --slide: 100%; }
+[data-slide='back'] { --slide: -100%; }
+@keyframes slide-out { to { transform: translateX(calc(var(--slide) * -1)); } }
+@keyframes slide-in { from { transform: translateX(var(--slide)); } }

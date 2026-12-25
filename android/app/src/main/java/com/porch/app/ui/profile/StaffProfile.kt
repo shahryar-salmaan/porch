@@ -100,7 +100,7 @@ fun StaffProfileSheet(p: Profile, onBadges: () -> Unit, onDone: () -> Unit) {
         StaffBody(
             p, banned, linked, tick, reach, coins, busy, owner = me.staffRole == "owner", can = me::can,
             onInvestigate = { investigating = true }, onView = { viewing = true }, onEdit = { correcting = true }, onCoins = { coining = true },
-            onTick = { k -> act(if (k == null) "Tick removed" else "Verified as ${verifiedLabel(k).lowercase()}") { Repo.setVerified(p.id, k); tick = k; AppState.bump() } },
+            onTick = { k -> act(if (k == null) "Tick removed" else if (k == "staff") "Porch Staff badge given" else if (k == "identity") "ID badge given" else "Verified as ${verifiedLabel(k).lowercase()}") { Repo.setVerified(p.id, k); tick = k; AppState.bump() } },
             onBadges = { close(onBadges) },
             onReach = { v -> act("Reach: ${REACH_LEVELS.first { it.first == v }.second.lowercase()}") { Repo.setProfileReach(p.id, v); reach = v } },
             onMessage = { noticing = true }, onBan = { banning = true }, onUnban = { act("Unbanned") { Repo.unbanProfileOwner(p.id) } },
@@ -183,13 +183,19 @@ private val TICKS = listOf(
     Pick("figure", "Public figure", "Blue star. Artist, athlete, writer, leader"), Pick("business", "Business", "Blue. A shop or company"),
     Pick("media", "News or media", "Red. A newspaper, channel or news site"), Pick("organization", "Organization", "Purple. A charity, school or club"),
 )
-/** The old blue badge and the ID badge can be kept or taken away here, not given. Government is only for the owner to give. */
-private fun ticks(now: String?, owner: Boolean) = TICKS + listOfNotNull(
+/** The old blue badge can be kept or taken away here, not given. The ID badge (without a request), Government and Porch Staff are only for the owner to give. */
+private fun ticks(now: String?, owner: Boolean, person: Boolean) = TICKS + listOfNotNull(
     if (owner || now == "government") Pick("government", "Government", "Grey. An office or official. Only you can give it".takeIf { owner } ?: "Grey. An office or official") else null,
     Pick("official", "Official", "Gold. Porch's own accounts"),
-    if (now == "person") Pick("person", "Old blue badge", "Given before December 2026") else null,
-    Pick("identity", "ID verified", if (now == "identity") "Green. They sent an official ID" else "Green. Can't be given here: they send an ID in Settings, under Verification"),
+    if (owner && person || now == "staff") Pick("staff", "Porch Staff", "Porch's logo. Only for people with a staff role; it goes when they leave the team. Only you can give it".takeIf { owner } ?: "Porch's logo. Only the owner changes it") else null,
+    if (now == "person") Pick("person", "Old blue badge", "Not given any more") else null,
+    Pick("identity", "ID verified", if (now == "identity") "Green. Their official ID was checked" else if (owner) "Green. For someone whose official ID you checked yourself" else "Green. Only the owner can give it by hand. They can send an ID in Settings, under Verification"),
 )
+/** The owner gives the ID badge without a request: only after looking at the ID themselves. */
+@Composable
+private fun GiveIdBadge(name: String, onDismiss: () -> Unit, onGive: () -> Unit) = com.porch.app.ui.components.ConfirmDialog("Give $name the ID badge?",
+    "It tells everyone that their official ID was checked. Only give it if you checked it yourself.", "I checked it", onConfirm = onGive, onDismiss = onDismiss)
+
 private fun reachWords(v: Float) = when (v) {
     0f -> "Not in For You at all"; 0.1f -> "Only after everything else"; 0.5f -> "Shown less than usual"; 1f -> "Like everyone else's"; 2f -> "Shown more than usual"; else -> "Shown the most"
 }
@@ -202,6 +208,8 @@ internal fun StaffBody(
     onInvestigate: () -> Unit, onView: () -> Unit, onEdit: () -> Unit, onCoins: () -> Unit, onTick: (String?) -> Unit, onBadges: () -> Unit,
     onReach: (Float) -> Unit, onMessage: () -> Unit, onBan: () -> Unit, onUnban: () -> Unit, role: String? = null, onRole: (String) -> Unit = {}, stats: com.porch.app.data.PersonStats? = null,
 ) = Column {
+    var givingId by remember { mutableStateOf(false) }
+    if (givingId) GiveIdBadge(p.displayName, onDismiss = { givingId = false }) { if (!busy) onTick("identity") }
     Row(Modifier.fillMaxWidth().padding(horizontal = Space.xl, vertical = Space.sm), verticalAlignment = Alignment.CenterVertically) {
         Avatar(p.avatarUrl, p.displayName, 56.dp, id = p.id)
         Spacer(Modifier.width(Space.md))
@@ -232,8 +240,8 @@ internal fun StaffBody(
     }
     val ticks = can("verification.review"); val badges = can("badges.manage"); val boost = can("content.boost")
     if (ticks || badges || boost) SettingsCard("Profile") {
-        if (ticks) PickRow("Verified badge", PorchIcons.Verified, ticks(tick, owner), tick.orEmpty()) {
-            if (it == "identity") AppState.toast("They have to send an ID first: Settings, Verification, It's really me.") else if (!busy) onTick(it.ifEmpty { null })
+        if (ticks) PickRow("Verified badge", PorchIcons.Verified, ticks(tick, owner, !p.isBot && !p.isPage), tick.orEmpty()) {
+            if (it == "identity") { if (owner && !p.isBot && !p.isPage) givingId = true else AppState.toast("They have to send an ID first: Settings, Verification, It's really me.") } else if (!busy) onTick(it.ifEmpty { null })
         }
         if (badges) ItemRow("Badges", icon = PorchIcons.Trophy, onClick = onBadges)
         if (boost) PickRow("Reach in For You", PorchIcons.Rocket, REACH_LEVELS.map { (v, label) -> Pick(v.toString(), label, reachWords(v)) }, reach.toString(),
