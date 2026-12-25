@@ -203,6 +203,13 @@ private object Spring : android.animation.TimeInterpolator {
     }
 }
 
+/** How many chats can have a head at once, next to the Porch logo that opens the chat list. */
+internal const val MOST_HEADS = 4
+
+/** The chat whose head makes room for a new one: the one used longest ago ([used]: when each last was), never the [open] one. */
+internal fun headToReplace(used: Map<String, Long>, open: String?, most: Int = MOST_HEADS): String? =
+    if (used.size < most) null else used.filterKeys { it != open }.minByOrNull { it.value }?.key
+
 class ChatHeadService : Service() {
     private val LIST = com.porch.app.BubbleActivity.LIST
     companion object {
@@ -236,6 +243,8 @@ class ChatHeadService : Service() {
     private inner class Head(val chatId: String, val view: FrameLayout, val image: ImageView, val badge: TextView,
                              val params: WindowManager.LayoutParams) {
         var count = 0
+        /** When a message last came in, or you last opened it. */
+        var used = android.os.SystemClock.elapsedRealtime()
         var moving: android.animation.ValueAnimator? = null
         /** Where [moving] is taking it. */
         var toX = 0
@@ -315,6 +324,7 @@ class ChatHeadService : Service() {
         // The newest chat comes to the front of the stack (left alone while you read another chat).
         if (isNew || openId == null) bringToFront(chatId)
         head.count++
+        head.used = android.os.SystemClock.elapsedRealtime()
         if (openId != null) lineUp() else layoutStack()
         head.view.contentDescription = "Chat head: ${intent.getStringExtra("title") ?: "chat"}"
         // little "pop" so a new message is noticed
@@ -368,8 +378,7 @@ class ChatHeadService : Service() {
 
     @SuppressLint("ClickableViewAccessibility")
     private fun addHead(chatId: String): Head {
-        // Keep at most 6 chats; the one you heard from longest ago goes.
-        order.filter { it != LIST }.let { chats -> if (chats.size >= 6) removeHead(chats.first()) }
+        if (chatId != LIST) headToReplace(heads.filterKeys { it != LIST }.mapValues { it.value.used }, openId)?.let { removeHead(it) }
         val image = picture(); val badge = badge(); val frame = holder(image, badge)
         val params = WindowManager.LayoutParams(
             WindowManager.LayoutParams.WRAP_CONTENT, WindowManager.LayoutParams.WRAP_CONTENT, overlayType,
@@ -948,7 +957,7 @@ class ChatHeadService : Service() {
     private fun lineUpFor(chatId: String) {
         main.removeCallbacks(goHome) // switching chats: stay lined up
         removePreview()
-        heads[chatId]?.let { it.count = 0 }
+        heads[chatId]?.let { it.count = 0; it.used = android.os.SystemClock.elapsedRealtime() }
         // Opened from the chats head: that chat gets a head of its own too, like Messenger.
         if (chatId != LIST && chatId !in heads) addOpenedHead(chatId)
         openId = chatId
