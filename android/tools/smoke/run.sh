@@ -106,6 +106,9 @@ adb push session.xml $TMP/session.xml > /dev/null
 sh_ "U=\$(stat -c %u $DATA); mkdir -p $DATA/shared_prefs; cp $TMP/session.xml $DATA/shared_prefs/porch_session.xml; chown -R \$U:\$U $DATA/shared_prefs; chmod 771 $DATA/shared_prefs; chmod 660 $DATA/shared_prefs/porch_session.xml; restorecon -R $DATA/shared_prefs" 2>&1 | grep -v SELinux || true
 sh_ am start -n $PKG/.MainActivity > /dev/null
 look home "Rain on the roof"
+# sliding between the main tabs: three to the left is Apps, and back again (at the top, where there are no photos that slide themselves)
+slide() { sh_ input swipe "$1" 170 "$2" 170 200; sleep 2; }
+slide 950 130; slide 950 130; slide 950 130; look slide-apps "Wallet"; slide 130 950; slide 130 950; slide 130 950; look slide-home "Rain on the roof"
 go() { sh_ am start -n $PKG/.MainActivity -a android.intent.action.VIEW -d "porch://$2" > /dev/null 2>&1; look "$1" "$3"; }
 go chat c/cccccccc-cccc-4ccc-8ccc-cccccccccccc "Bring the blue umbrella"
 # files go through the helper: a chat's photo and voice message get their link there, a sticker is saved there
