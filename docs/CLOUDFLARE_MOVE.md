@@ -13,11 +13,12 @@ All the work is on the branch `claude/zealous-cray-nd6ebm`, not merged. Delete t
 ## Checks
 - Database tests: all passed. Website: builds, 133 tests passed, only the 4 old lint errors.
 - Android: all tests passed (run again after the pause).
-- `tools/copy-files.sh` and the new part of `tools/backup.sh`: **no result seen yet**.
+- `tools/copy-files.sh` and the new part of `tools/backup.sh`: tried with made-up folders, both right.
+- Opening a chat file is cheap on the live database (indexes find the message).
 - Not tried with the real helper, or on a real phone.
 
 ## Next, in this order
-1. Try the two scripts with made-up folders. Read the whole change once more.
+1. Done: scripts tried, change read again.
 2. Ask the owner for a yes: apply update 134 to the live database, then merge.
 3. The owner pastes the new `photos.js` into the helper at Cloudflare (steps in `cloudflare/README.md`, "Update it"). Until then the apps go on using Supabase.
 4. Send a photo and a voice message from the app and the website, and check that both open.
