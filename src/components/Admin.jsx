@@ -710,7 +710,14 @@ function Content({ openPerson }) {
   const [rows, setRows] = useState(null);
   const load = useCallback(async () => {
     const r = await rpc(kind === 'posts' ? 'admin_posts' : 'admin_comments', { p_query: q.trim(), p_author: null, p_limit: 50, p_offset: 0 }, t('needUpdate010'));
-    setRows(r.ok ? r.data : []);
+    let list = r.ok ? r.data : [];
+    if (kind !== 'posts' && list.length) {
+      // the photos of comments (update 128)
+      const { data } = await supabase.from('comments').select('id, image_url').in('id', list.map((c) => c.id)).not('image_url', 'is', null);
+      const photo = Object.fromEntries((data || []).map((c) => [c.id, c.image_url]));
+      list = list.map((c) => ({ ...c, image_url: photo[c.id] || null }));
+    }
+    setRows(list);
   }, [kind, q, t]);
   useEffect(() => {
     const id = setTimeout(load, 300);

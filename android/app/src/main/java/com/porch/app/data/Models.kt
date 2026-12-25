@@ -176,6 +176,8 @@ data class Comment(
     @SerialName("edited_at") val editedAt: String? = null,
     /** The comment this one answers (database update 015); replies sit under it. */
     @SerialName("reply_to") val replyTo: Long? = null,
+    /** A photo with the comment (database update 128); while it's being posted, the picture on this phone. */
+    @SerialName("image_url") val imageUrl: String? = null,
     // only on this phone: shown at once while it's still being saved, or if saving failed
     @kotlinx.serialization.Transient val pending: Boolean = false,
     @kotlinx.serialization.Transient val failed: Boolean = false,
@@ -337,6 +339,18 @@ data class Message(
     fun canBeForwarded(): Boolean = body.isNotBlank() && deletedAt == null && poll == null && coins == null && kind != "system" && imageUrl == null &&
         audioUrl == null && expiresAt == null && additionalImageUrls.isEmpty()
 }
+
+/** A message request you declined (update 128). */
+@Serializable
+data class DeclinedRequest(
+    val id: String,
+    @SerialName("other_id") val otherId: String,
+    @SerialName("other_username") val username: String = "",
+    @SerialName("other_name") val displayName: String = "",
+    @SerialName("other_avatar") val avatarUrl: String? = null,
+    @SerialName("other_is_bot") val isBot: Boolean = false,
+    @SerialName("other_verified") val verified: String? = null,
+)
 
 /** Coins in a chat: how many, for whom, and the note that went with them. */
 @Serializable

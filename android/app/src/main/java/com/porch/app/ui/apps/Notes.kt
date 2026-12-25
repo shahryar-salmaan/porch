@@ -40,7 +40,11 @@ import androidx.compose.foundation.layout.Spacer
 import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.height
-import androidx.compose.foundation.layout.imePadding
+import androidx.compose.foundation.layout.WindowInsets
+import androidx.compose.foundation.layout.ime
+import androidx.compose.foundation.layout.navigationBars
+import androidx.compose.foundation.layout.union
+import androidx.compose.foundation.layout.windowInsetsPadding
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.layout.width
@@ -752,7 +756,7 @@ fun NoteEditor(id: String?, kind: String = "note", label: String? = null, still:
             )
         },
         bottomBar = {
-            Row(Modifier.fillMaxWidth().imePadding().padding(horizontal = Space.sm, vertical = 4.dp), verticalAlignment = Alignment.CenterVertically) {
+            Row(Modifier.fillMaxWidth().windowInsetsPadding(WindowInsets.ime.union(WindowInsets.navigationBars)).padding(start = Space.lg, end = Space.lg, top = 6.dp, bottom = 14.dp), verticalAlignment = Alignment.CenterVertically) {
                 IconButton(onClick = { colors = !colors }) { Icon(PorchIcons.Palette, "Colour") }
                 IconButton(onClick = {
                     edit(if (note.checklist == null)

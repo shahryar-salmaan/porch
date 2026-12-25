@@ -16,6 +16,7 @@ import { AUDIENCES, loadPost, loadPosts, loadReposts, loadSavedPosts, loadTagPos
 import StoriesRow from './Stories.jsx';
 import Birthdays from './Birthdays.jsx';
 import { AskInterest, CaughtUp } from './FeedCards.jsx';
+import { PlacePicker } from './PlacePicker.jsx';
 import { didAsk, mayAsk, pickAsk } from '../lib/feedAsk.js';
 import { viewAs } from '../lib/viewAs.js';
 import { mutedMatch, useMutedWords } from '../lib/mutedWords.js';
@@ -248,7 +249,7 @@ export function Composer({ communityId = null }) {
         <input className="extra-input" autoFocus maxLength={60} placeholder={t('feelingPlaceholder')} value={feeling} onChange={(e) => setFeeling(e.target.value)} />
       )}
       {extra === 'location' && (
-        <input className="extra-input" autoFocus maxLength={80} placeholder={t('locationPlaceholder')} value={location} onChange={(e) => setLocation(e.target.value)} />
+        <PlacePicker profile={me.id} value={location} onPick={(name) => { setLocation(name); setExtra(null); }} />
       )}
       {pollOn && (
         <div className="poll-edit">

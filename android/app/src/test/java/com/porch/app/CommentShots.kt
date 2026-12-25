@@ -43,6 +43,8 @@ class CommentShots {
             row(c(3, "b", "Ritz", "The lake looked lovely this morning. Who is coming on Friday, and should we bring tea?"), r(3, "love", "haha", "love", "wow"))
             row(c(4, "d", "Arashi", "Hi"), r(4, "love").map { it.copy(profileId = "z") })
             row(c(5, "e", "Khubaib", "👌").copy(failed = true))
+            row(c(6, "f", "Nadia", "The view from the roof").copy(imageUrl = "https://x.supabase.co/a.jpg"))
+            com.porch.app.ui.home.CommentPhotoPreview("content://x/1") {}
             Column(Modifier.padding(8.dp)) { CommentChoices(c(1, "a", "Sam", "Hey"), false, {}, {}, {}, {}, {}, {}) }
         }
     } } }

@@ -784,7 +784,26 @@ fun EditProfileScreen(onBack: () -> Unit, onOpenShop: () -> Unit) {
     cropping?.let { u ->
         com.porch.app.ui.components.PhotoCropDialog(u, onDone = { avatar = it; removeAvatar = false; cropping = null }, onCancel = { cropping = null })
     }
-    val pickCover = rememberLauncherForActivityResult(ActivityResultContracts.PickVisualMedia()) { if (it != null) { cover = it; removeCover = false } }
+    // a new cover is positioned in its wide frame, and the one you have can be positioned again
+    var croppingCover by remember { mutableStateOf<Uri?>(null) }
+    var coverFrom by remember { mutableStateOf<Uri?>(null) }   // the whole photo behind a new cover
+    val pickCover = rememberLauncherForActivityResult(ActivityResultContracts.PickVisualMedia()) {
+        if (it == null) return@rememberLauncherForActivityResult
+        if (com.porch.app.ui.components.typeOf(context, it) == "image/gif") { cover = it; coverFrom = null; removeCover = false } else croppingCover = it
+    }
+    croppingCover?.let { u ->
+        com.porch.app.ui.components.PhotoCropDialog(u, cover = true, onDone = { cover = it; coverFrom = u; removeCover = false; croppingCover = null }, onCancel = { croppingCover = null })
+    }
+    fun adjustCover() {
+        val from = coverFrom
+        val now = p.coverUrl
+        if (from != null) croppingCover = from
+        else if (now != null) scope.launch {
+            attempt { com.porch.app.ui.components.photoAsFile(context, now) }.onSuccess { croppingCover = it }.onFailure { AppState.toast(Errors.message(it)) }
+        }
+    }
+    // moving pictures stay whole: cutting one would stop it
+    val coverMoves = coverFrom == null && (cover != null || p.coverUrl?.endsWith(".gif", ignoreCase = true) == true)
     val image = PickVisualMediaRequest(ActivityResultContracts.PickVisualMedia.ImageOnly)
 
     LaunchedEffect(username) {
@@ -924,8 +943,9 @@ fun EditProfileScreen(onBack: () -> Unit, onOpenShop: () -> Unit) {
         "picture", "cover" -> PorchSheet(if (k == "picture") "Profile picture" else "Cover photo", onDismiss = { part = null }) { close ->
             Column(Modifier.padding(horizontal = Space.sm)) {
                 ItemRow("Choose a new photo", icon = PorchIcons.Photo, onClick = { close { if (k == "picture") pickAvatar.launch(image) else pickCover.launch(image) } })
+                if (k == "cover" && !coverMoves) ItemRow("Adjust position", icon = PorchIcons.Crop, onClick = { close { adjustCover() } })
                 ItemRow(if (k == "picture") "Remove picture" else "Remove cover", icon = PorchIcons.Trash, danger = true, onClick = {
-                    close { if (k == "picture") { avatar = null; removeAvatar = true } else { cover = null; removeCover = true } }
+                    close { if (k == "picture") { avatar = null; removeAvatar = true } else { cover = null; coverFrom = null; removeCover = true } }
                 })
             }
         }

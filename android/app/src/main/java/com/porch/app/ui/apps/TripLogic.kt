@@ -161,6 +161,12 @@ fun searchPlaces(all: List<TripPlace>, typed: String, most: Int = 40): List<Trip
     }.sortedBy { it.second }.take(most).map { it.first }
 }
 
+/** What a post says you are at: "Dhanmondi, Dhaka"; a town, station or airport by its name alone. (The website: `placeLabel` in places.js.) */
+fun placeLabel(p: TripPlace): String {
+    val part = if (p.kind == 'w') p.area.substringBefore(", ") else p.area.substringAfterLast(", ")
+    return (if (p.kind in "cabrf" || part.isBlank() || part == p.name) p.name else "${p.name}, $part").take(80)
+}
+
 /** What to call a spot on the map: the place it is in, or the nearest one it is by. */
 fun placeAt(all: List<TripPlace>, lat: Double, lng: Double): TripPlace {
     val kx = cos(lat * PI / 180)

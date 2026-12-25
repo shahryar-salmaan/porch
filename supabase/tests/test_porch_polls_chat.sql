@@ -1,4 +1,4 @@
--- 107: polls in group chats: members vote, others can't, and nobody can fake votes.
+-- 107 (and 128): polls in chats: members vote, others can't, and nobody can fake votes.
 begin;
 select po.owner_id as alice, p.id as p_alice from public.profiles p join public.profile_owners po on po.profile_id = p.id where p.username = 'alice' \gset
 select po.owner_id as bob, p.id as p_bob from public.profiles p join public.profile_owners po on po.profile_id = p.id where p.username = 'bob' \gset
@@ -15,7 +15,8 @@ select test.ok((select poll from public.messages where id = :poll) = '{"options"
 select test.expect_error(format($$insert into public.messages (chat_id, sender_id, body, poll) values (%L, %L, 'x', '{"options": ["One"]}')$$, :'chat', :'p_alice'), 'poll_bad');
 select test.expect_error(format($$insert into public.messages (chat_id, sender_id, body, poll) values (%L, %L, 'x', '{"options": ["One", "one"]}')$$, :'chat', :'p_alice'), 'poll_bad');
 select test.expect_error(format($$insert into public.messages (chat_id, sender_id, body, poll) values (%L, %L, 'x', '[]')$$, :'chat', :'p_alice'), 'poll_bad');
-select test.expect_error(format($$insert into public.messages (chat_id, sender_id, body, poll) values (%L, %L, 'x', '{"options": ["a", "b"]}')$$, :'direct', :'p_alice'), 'poll_groups_only');
+insert into public.messages (chat_id, sender_id, body, poll) values (:'direct', :'p_alice', 'Tea?', '{"options": ["a", "b"]}') returning id as two \gset
+select test.ok(public.vote_chat_poll(:two, '{0}')->'votes'->:'p_alice' = '[0]', 'one-to-one chats have polls too (128)');
 select test.expect_error(format($$update public.messages set poll = null where id = %s$$, :poll), 'permission denied');
 select test.expect_error(format($$update public.messages set body = 'Lunch?' where id = %s$$, :poll), 'poll_no_edit');
 select test.ok(public.vote_chat_poll(:poll, '{0}')->'votes'->:'p_alice' = '[0]', 'a vote counts');
@@ -26,6 +27,7 @@ select set_config('request.jwt.claim.sub', :'bob', false);
 select test.ok(public.vote_chat_poll(:poll, '{0}')->'votes' = jsonb_build_object(:'p_alice', '[1]'::jsonb, :'p_bob', '[0]'::jsonb), 'others'' votes stay');
 select test.ok(not public.vote_chat_poll(:poll, '{}')->'votes' ? :'p_bob', 'a vote can be taken back');
 select set_config('request.jwt.claim.sub', :'carol', false);
+select test.expect_error(format($$select public.vote_chat_poll(%s, '{0}')$$, :two), 'poll_gone');
 select test.expect_error(format($$select public.vote_chat_poll(%s, '{0}')$$, :poll), 'poll_gone');
 select test.expect_error(format($$select public.end_chat_poll(%s)$$, :poll), 'not_allowed');
 select set_config('request.jwt.claim.sub', :'bob', false);

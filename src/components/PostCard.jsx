@@ -1,4 +1,3 @@
-import { forgetPhotos } from '../lib/photoHost.js';
 import { usePin } from '../lib/pins.js';
 import { LinkCard } from './LinkCard.jsx';
 import { Fragment, useCallback, useEffect, useRef, useState, Suspense } from 'react';
@@ -6,7 +5,8 @@ import { useDismiss } from '../lib/useDismiss.js';
 import { supabase } from '../supabase.js';
 import { useApp } from '../lib/live.js';
 import { useT } from '../lib/i18n.jsx';
-import { fetchBadges } from '../lib/util.js';
+import { deletePhotos, fetchBadges, pastedImage, uploadPhoto } from '../lib/util.js';
+import { PhotoViewer } from './PhotoViewer.jsx';
 import { Avatar, BadgeIcons, NameBadges, PersonName, ProfileLink } from './Bits.jsx';
 import { ask, askText, showError, toast, toastAction } from '../lib/feedback.jsx';
 import { MentionInput, MentionText } from './Mentions.jsx';
@@ -164,14 +164,7 @@ export default function PostCard({ post, pinned, onPin, badges, onChanged, start
       ? await supabase.rpc('mod_remove_post', { p_post: post.id, p_reason: reason })
       : await supabase.from('posts').delete().eq('id', post.id);
     if (error) return showError(error);
-    if (mine && post.image_url) {
-      const paths = [post.image_url, ...(post.additional_image_urls || [])]
-        .map((url) => url.split('/photos/')[1]).filter(Boolean).map(decodeURIComponent);
-      if (paths.length) {
-        await supabase.storage.from('photos').remove(paths);
-        forgetPhotos(paths.map((p) => `photos/${p}`));
-      }
-    }
+    if (mine && post.image_url) await deletePhotos(me.id, [post.image_url, ...(post.additional_image_urls || [])]);
     onChanged({ removed: post.id });
   }
 
@@ -623,7 +616,7 @@ function EditHistory({ postId, current, onClose }) {
   );
 }
 
-const COMMENT_COLS = 'id, body, created_at, author_id, author:profiles!comments_author_id_fkey(id, username, display_name, avatar_url, is_bot, verified)';
+const COMMENT_COLS = 'id, body, image_url, created_at, author_id, author:profiles!comments_author_id_fkey(id, username, display_name, avatar_url, is_bot, verified)';
 const SHOWN_REPLIES = 2;
 const REACT_NAMES = new Set(['love', 'haha', 'wow', 'sad', 'angry']);
 
@@ -636,6 +629,13 @@ function Comments({ postId, postAuthor, authorName, onChanged }) {
   const [items, setItems] = useState(null);
   const [badges, setBadges] = useState({});
   const [text, setText] = useState('');
+  // a photo to go with the comment you're writing: { file, url }
+  const [photo, setPhoto] = useState(null);
+  const takePhoto = (file) => {
+    if (!file) return;
+    if (!file.type.startsWith('image/')) return toast(t('err_notImage'), 'error');
+    setPhoto({ file, url: URL.createObjectURL(file) });
+  };
   // comments you just wrote: shown at once, faded while saving, with Retry if it failed
   const [pending, setPending] = useState([]);
   const [editing, setEditing] = useState(null);
@@ -683,14 +683,18 @@ function Comments({ postId, postAuthor, authorName, onChanged }) {
 
   async function save(c) {
     setPending((list) => list.map((x) => (x.id === c.id ? { ...x, failed: false } : x)));
-    const row = { post_id: postId, author_id: me.id, body: c.body };
+    const failed = () => setPending((list) => list.map((x) => (x.id === c.id ? { ...x, failed: true } : x)));
+    let url = c.uploaded || null;
+    if (c.file && !url) {
+      // the photo first; "Retry" doesn't send it a second time
+      try { url = await uploadPhoto(me.id, c.file, 1400); } catch (err) { failed(); return showError(err); }
+      setPending((list) => list.map((x) => (x.id === c.id ? { ...x, uploaded: url } : x)));
+    }
+    const row = { post_id: postId, author_id: me.id, body: c.body, ...(url && { image_url: url }) };
     let { error } = await supabase.from('comments').insert(c.reply_to ? { ...row, reply_to: c.reply_to } : row);
     // database without update 015: post it as a normal comment
     if (error && c.reply_to && /reply_to/.test(error.message)) ({ error } = await supabase.from('comments').insert(row));
-    if (error) {
-      setPending((list) => list.map((x) => (x.id === c.id ? { ...x, failed: true } : x)));
-      return;
-    }
+    if (error) return failed();
     onChanged();
     await load(c.id);
   }
@@ -698,7 +702,7 @@ function Comments({ postId, postAuthor, authorName, onChanged }) {
   async function send(e) {
     e.preventDefault();
     const body = text.trim();
-    if (!body) return;
+    if (!ready) return;
     setText('');
     if (editing) {
       // change it on screen at once; put it back if saving fails
@@ -718,7 +722,8 @@ function Comments({ postId, postAuthor, authorName, onChanged }) {
       return;
     }
     const root = replyTo ? (replyTo.reply_to || replyTo.id) : null;
-    const c = { id: `tmp${Date.now()}`, body, created_at: new Date().toISOString(), author_id: me.id, author: me, pending: true, reply_to: root };
+    const c = { id: `tmp${Date.now()}`, body, created_at: new Date().toISOString(), author_id: me.id, author: me, pending: true, reply_to: root, image_url: photo?.url || null, file: photo?.file || null };
+    setPhoto(null);
     if (root) setOpenThreads((s) => new Set(s).add(root));
     setReplyTo(null);
     setPending((list) => [...list, c]);
@@ -778,9 +783,13 @@ function Comments({ postId, postAuthor, authorName, onChanged }) {
       ? await supabase.rpc('mod_remove_comment', { p_comment: id, p_reason: reason })
       : await supabase.from('comments').delete().eq('id', id);
     if (error) { setItems(before); return showError(error); }
+    if (c?.author_id === me.id && c.image_url) deletePhotos(me.id, [c.image_url]);
     onChanged();
   }
 
+  const edited = editing && items?.find((c) => c.id === editing);
+  // a photo may go without words, also when its words are taken away later
+  const ready = Boolean(text.trim()) || (editing ? Boolean(edited?.image_url && edited.author_id === me.id) : Boolean(photo));
   const all = [...(items || []), ...pending];
   const ids = new Set(all.map((c) => c.id));
   const repliesOf = {};
@@ -809,7 +818,7 @@ function Comments({ postId, postAuthor, authorName, onChanged }) {
       onEdit={() => startEdit(c)}
       onDelete={() => remove(c.id)}
       onRetry={() => save(c)}
-      onDrop={() => setPending((l) => l.filter((x) => x.id !== c.id))}
+      onDrop={() => { setPending((l) => l.filter((x) => x.id !== c.id)); if (c.uploaded) deletePhotos(me.id, [c.uploaded]); }}
     />
   );
 
@@ -858,6 +867,13 @@ function Comments({ postId, postAuthor, authorName, onChanged }) {
       {!allowed && !isAuthor ? (
         <p className="small muted center">{t(who === 'off' ? 'commentsOffBy' : 'commentsFriendsOf', { name: authorName || '' })}</p>
       ) : (
+      <>
+      {photo && !editing && (
+        <div className="comment-photo-new">
+          <img src={photo.url} alt={t('photo')} />
+          <button type="button" onClick={() => setPhoto(null)} aria-label={t('removePhotoShort')} title={t('removePhotoShort')}><Icon name="close" size={14} /></button>
+        </div>
+      )}
       <form className="row" onSubmit={send}>
         <MentionInput
           as="input"
@@ -867,11 +883,40 @@ function Comments({ postId, postAuthor, authorName, onChanged }) {
           value={text}
           maxLength={500}
           onChange={(e) => setText(e.target.value)}
+          onPaste={(e) => { const f = !editing && pastedImage(e); if (f) { e.preventDefault(); takePhoto(f); } }}
         />
-        <button className="btn small primary" disabled={!text.trim()}>{editing ? t('save') : t('send')}</button>
+        {!editing && (
+          <label className="icon-btn" title={t('addPhoto')} aria-label={t('addPhoto')}>
+            <Icon name="image" size={21} />
+            <input type="file" accept="image/*" hidden onChange={(e) => { takePhoto(e.target.files?.[0]); e.target.value = ''; }} />
+          </label>
+        )}
+        <button className="btn small primary" disabled={!ready}>{editing ? t('save') : t('send')}</button>
       </form>
+      </>
       )}
     </div>
+  );
+}
+
+// The photo of a comment: its own shape, never very tall. Click to see it whole.
+function CommentPhoto({ src }) {
+  const t = useT();
+  const [shape, setShape] = useState(() => shapeOf(src) || 1.2);
+  const [viewing, setViewing] = useState(false);
+  const [allowed, setAllowed] = useState(() => !holdPhotos());
+  const ratio = Math.min(1.9, Math.max(0.7, shape));
+  if (!allowed) return <button type="button" className="btn small comment-photo-held" onClick={() => setAllowed(true)}><Icon name="image" size={16} /> {t('loadPhoto')}</button>;
+  return (
+    <>
+      <button type="button" className="comment-photo" style={{ width: Math.min(240, 260 * ratio), aspectRatio: ratio }} onClick={() => setViewing(true)}>
+        <img src={src} alt={t('commentPhoto')} loading="lazy" decoding="async" onLoad={(e) => {
+          const { naturalWidth: w, naturalHeight: h } = e.currentTarget;
+          if (w && h) { setShape(w / h); rememberShape(src, w / h); }
+        }} />
+      </button>
+      {viewing && <PhotoViewer src={src} onClose={() => setViewing(false)} />}
+    </>
   );
 }
 
@@ -913,7 +958,10 @@ function CommentRow({ c, pinned, onPin, isReply, badges, reactions, canDelete, o
         {!c.failed && <span className="muted small"> · {c.pending ? t('posting') : t.ago(c.created_at)}{c.edited_at ? ` · ${t('edited')}` : ''}</span>}
         {mutedBy
           ? <p className="comment-body muted small">{t('mutedHidden', { word: mutedBy })} <button type="button" className="link-btn" onClick={() => setReveal(true)}>{t('showAnyway')}</button></p>
-          : <p className="comment-body" style={{ overflowWrap: 'anywhere' }}><MentionText text={c.body} /></p>}
+          : <>
+            {c.body && <p className="comment-body" style={{ overflowWrap: 'anywhere' }}><MentionText text={c.body} /></p>}
+            {c.image_url && <CommentPhoto src={c.image_url} />}
+          </>}
         {c.failed && (
           <p className="comment-failed small">
             <Icon name="info" size={14} /> {t('notPosted')}

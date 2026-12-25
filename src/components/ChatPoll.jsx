@@ -64,7 +64,7 @@ export function PollVotes({ m, members, canEnd, onEnd, onClose }) {
 }
 
 // Make a poll. onSend says whether it went; if not, everything you wrote stays.
-export function PollMaker({ onSend, onClose }) {
+export function PollMaker({ group, onSend, onClose }) {
   const t = useT();
   const [question, setQuestion] = useState('');
   const [choices, setChoices] = useState(['', '']);
@@ -83,7 +83,7 @@ export function PollMaker({ onSend, onClose }) {
     <div className="modal-back" onClick={onClose}>
       <form className="modal card chat-poll-maker" role="dialog" aria-label={t('chatPollNew')} onClick={(e) => e.stopPropagation()} onSubmit={submit}>
         <div className="row between"><h3>{t('chatPollNew')}</h3><button type="button" className="icon-btn" onClick={onClose} aria-label={t('close')}><Icon name="close" size={20} /></button></div>
-        <p className="small muted">{t('chatPollOpen')}</p>
+        <p className="small muted">{t(group ? 'chatPollOpen' : 'chatPollOpenTwo')}</p>
         <input autoFocus maxLength={300} placeholder={t('chatPollQuestion')} aria-label={t('chatPollQuestion')} value={question} onChange={(e) => setQuestion(e.target.value)} />
         {choices.map((c, i) => (
           <div className="row tight" key={i}>

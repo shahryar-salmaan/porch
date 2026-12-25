@@ -21,6 +21,8 @@ import androidx.compose.runtime.Composable
 import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableStateMapOf
+import androidx.compose.runtime.mutableStateOf
+import androidx.compose.runtime.setValue
 import androidx.compose.runtime.remember
 import androidx.compose.runtime.rememberCoroutineScope
 import androidx.compose.ui.Alignment
@@ -41,19 +43,29 @@ import kotlinx.coroutines.launch
 import kotlinx.serialization.json.JsonObject
 import kotlinx.serialization.json.buildJsonObject
 import kotlinx.serialization.json.jsonPrimitive
+import kotlinx.serialization.json.longOrNull
 import kotlinx.serialization.json.put
 
 /*
  * "Someone is typing…", the same way the website does it: a short live
  * message on the channel "typing:<chat>" that only says which profile is
  * typing (never what). Nothing is stored.
+ *
+ * "Seen" takes the same short way: "read up to message 123" goes straight to the others who have the
+ * chat open, instead of waiting for the database to be changed and to tell everyone. The database is
+ * still told as before (that is the one that counts); this only shows it sooner. The website does the same.
  */
 
 class TypingState internal constructor() {
     /** profile id -> when we last heard they were typing */
     internal val who = mutableStateMapOf<String, Long>()
+    /** profile id -> "I've read up to here", just heard */
+    internal val seen = mutableStateMapOf<String, Heard>()
     internal var channel: RealtimeChannel? = null
+    /** The live connection for this chat is ready. */
+    internal var joined by mutableStateOf(false)
     private var lastSent = 0L
+    private var lastSeen = 0L
 
     val typing: List<String> get() = who.keys.toList()
 
@@ -64,6 +76,14 @@ class TypingState internal constructor() {
         if (now - lastSent < 2000) return
         lastSent = now
         runCatching { ch.broadcast("typing", buildJsonObject { put("id", meId) }) }
+    }
+
+    /** Tells the others who have this chat open that you've read up to [message]; each message once. */
+    suspend fun tellSeen(meId: String, message: Long) {
+        val ch = channel ?: return
+        if (!joined || message <= lastSeen) return
+        lastSeen = message
+        runCatching { ch.broadcast("seen", buildJsonObject { put("id", meId); put("m", message) }) }
     }
 }
 
@@ -87,12 +107,19 @@ fun rememberTyping(chatId: String, meId: String): TypingState {
                         if (id != null && id != meId) state.who[id] = System.currentTimeMillis()
                     }
                 }
-                runCatching { c.subscribe() }
+                launch {
+                    c.broadcastFlow<JsonObject>("seen").collect { msg ->
+                        val id = runCatching { msg["id"]?.jsonPrimitive?.content }.getOrNull()
+                        val upTo = runCatching { msg["m"]?.jsonPrimitive?.longOrNull }.getOrNull()
+                        if (id != null && id != meId && upTo != null) state.seen[id] = Heard(upTo, System.currentTimeMillis())
+                    }
+                }
+                runCatching { c.subscribe(blockUntilSubscribed = true); state.joined = true }
             }
         }
         onStopOrDispose {
             job?.cancel()
-            state.who.clear()
+            state.who.clear(); state.seen.clear(); state.joined = false
             state.channel = null
             ch?.let { c -> scope.launch { runCatching { Backend.client.realtime.removeChannel(c) } } }
         }
@@ -106,6 +133,23 @@ fun rememberTyping(chatId: String, meId: String): TypingState {
         }
     }
     return state
+}
+
+internal data class Heard(val upTo: Long, val at: Long)
+
+/**
+ * The members with the "seen" just heard. Only for messages that are here ([newest] is the last of them),
+ * only for people in the chat, and only forwards. A mark ahead of what's here waits a few seconds for the message.
+ */
+internal fun List<com.porch.app.data.ChatMember>.withSeen(seen: Map<String, Heard>, newest: Long, now: Long): List<com.porch.app.data.ChatMember> {
+    if (seen.isEmpty() || newest <= 0) return this
+    var changed = false
+    val next = map { m ->
+        val h = seen[m.profileId]?.takeIf { now - it.at < 10_000 } ?: return@map m
+        val upTo = minOf(h.upTo, newest)
+        if (m.requestState != "open" || upTo <= m.lastReadId) m else { changed = true; m.copy(lastReadId = upTo) }
+    }
+    return if (changed) next else this
 }
 
 /** Who shows as typing. Someone whose message just came isn't, from the same moment: the dots and the message never show together. */

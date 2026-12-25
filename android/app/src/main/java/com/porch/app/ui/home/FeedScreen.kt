@@ -28,6 +28,7 @@ import androidx.compose.material3.TopAppBarDefaults
 import androidx.compose.ui.input.nestedscroll.nestedScroll
 import androidx.compose.ui.unit.sp
 import androidx.compose.ui.text.withStyle
+import androidx.compose.foundation.layout.aspectRatio
 import androidx.compose.foundation.layout.size
 import androidx.compose.material3.Checkbox
 import androidx.compose.material3.LocalContentColor
@@ -787,7 +788,6 @@ fun ComposeScreen(communityId: String?, onDone: () -> Unit, quoteOf: Long? = nul
     var feeling by rememberSaveable { mutableStateOf("") }
     var location by rememberSaveable { mutableStateOf("") }
     var showFeeling by rememberSaveable { mutableStateOf(false) }
-    var showLocation by rememberSaveable { mutableStateOf(false) }
     // a poll: the post's text is the question; 2 to 6 choices (089), one pick or several
     var pollOn by rememberSaveable { mutableStateOf(false) }
     var pollOpts by rememberSaveable { mutableStateOf(listOf("", "")) }
@@ -908,10 +908,7 @@ fun ComposeScreen(communityId: String?, onDone: () -> Unit, quoteOf: Long? = nul
                 ComposerExtra(PorchIcons.Smile, ToolYellow, feeling, { feeling = it.take(60) }, "Feeling… happy, excited, tired",
                     onClear = { feeling = ""; showFeeling = false })
             }
-            com.porch.app.ui.components.GrowIn(showLocation) {
-                ComposerExtra(PorchIcons.Place, ToolRed, location, { location = it.take(80) }, "Where are you? Dhaka, a café, home…",
-                    onClear = { location = ""; showLocation = false })
-            }
+            com.porch.app.ui.components.GrowIn(location.takeIf { it.isNotBlank() }) { at -> ComposerPlace(at, { picking = "place" }) { location = "" } }
             com.porch.app.ui.components.GrowIn(pollOn) {
                 Box(Modifier.padding(top = Space.sm)) {
                     PollMaker(text.text, pollOpts, { pollOpts = it }, pollDays, { pollDays = it }, pollMulti, { pollMulti = it }, onRemove = { pollOn = false })
@@ -945,7 +942,7 @@ fun ComposeScreen(communityId: String?, onDone: () -> Unit, quoteOf: Long? = nul
             }
             if (communityId == null && !me.active.isPage) ComposerTool(PorchIcons.AddPeople, "Tag friends", ToolBlue, tagged.isNotEmpty()) { picking = "tags" }
             ComposerTool(PorchIcons.Smile, "Feeling", ToolYellow, showFeeling) { if (showFeeling) feeling = ""; showFeeling = !showFeeling }
-            ComposerTool(PorchIcons.Place, "Location", ToolRed, showLocation) { if (showLocation) location = ""; showLocation = !showLocation }
+            ComposerTool(PorchIcons.Place, "Location", ToolRed, location.isNotBlank()) { picking = "place" }
             if (quoteOf == null) ComposerTool(PorchIcons.Poll, "Poll", ToolBlue, pollOn) { pollOn = !pollOn }
             Spacer(Modifier.weight(1f))
             CharRing(left, POST_MAX)
@@ -962,7 +959,8 @@ fun ComposeScreen(communityId: String?, onDone: () -> Unit, quoteOf: Long? = nul
         ) { k -> close { audience = k; if (k == "custom") picking = "audience" } }
     }
 
-    picking?.let { what ->
+    if (picking == "place") PlacePickerSheet(me.active.id, onPick = { location = it }, onDismiss = { picking = null })
+    picking?.takeIf { it != "place" }?.let { what ->
         FriendPickerDialog(
             title = if (what == "tags") "Tag friends" else "Who can see this?",
             chosen = if (what == "tags") tagged else people,
@@ -1042,6 +1040,18 @@ private fun ComposerExtra(icon: ImageVector, tint: Color, value: String, onChang
         )
         IconButton(onClick = onClear) { Icon(PorchIcons.Close, "Remove", Modifier.size(18.dp)) }
     }
+}
+
+/** The place you picked: tap to pick another, or the cross to take it away. */
+@Composable
+internal fun ComposerPlace(at: String, onChange: () -> Unit, onClear: () -> Unit) = Row(
+    Modifier.padding(top = Space.sm).fillMaxWidth().clip(RoundedCornerShape(14.dp)).background(MaterialTheme.colorScheme.surfaceContainer)
+        .clickable(onClickLabel = "Change the location", onClick = onChange).padding(start = 12.dp),
+    verticalAlignment = Alignment.CenterVertically,
+) {
+    Icon(PorchIcons.Place, null, Modifier.size(20.dp), tint = ToolRed)
+    Text(at, Modifier.weight(1f).padding(horizontal = 10.dp, vertical = 14.dp), style = MaterialTheme.typography.bodyLarge, maxLines = 1, overflow = androidx.compose.ui.text.style.TextOverflow.Ellipsis)
+    IconButton(onClick = onClear) { Icon(PorchIcons.Close, "Remove the location", Modifier.size(18.dp)) }
 }
 
 /** Choose some of your friends (for tags or a "Specific friends" post). */
@@ -1154,6 +1164,10 @@ private fun PostDiscussion(postId: Long, sheet: Boolean, onBack: () -> Unit, onO
     var comments by remember { mutableStateOf<List<Comment>?>(null) }
     var error by remember { mutableStateOf<String?>(null) }
     var text by remember { mutableStateOf(TextFieldValue("")) }
+    // a photo to go with the comment you're writing
+    var photo by remember { mutableStateOf<android.net.Uri?>(null) }
+    val pickPhoto = rememberLauncherForActivityResult(ActivityResultContracts.PickVisualMedia()) { if (it != null) photo = it }
+    val context = LocalContext.current
     var sending by remember { mutableStateOf(false) }
     var deleting by remember { mutableStateOf<Comment?>(null) }
     var reporting by remember { mutableStateOf<Comment?>(null) }
@@ -1219,20 +1233,31 @@ private fun PostDiscussion(postId: Long, sheet: Boolean, onBack: () -> Unit, onO
         if (!refreshing) attempt { Repo.pinnedCommentId(postId) }.onSuccess { pinnedComment = it }
     }
 
+    val sent = remember { HashMap<Long, String>() }   // photos uploaded for comments still being posted
     fun save(c: Comment) {
         mine = mine.map { if (it.id == c.id) it.copy(pending = true, failed = false) else it }
         scope.launch {
             // closing the comments must not stop it halfway
             attempt {
                 kotlinx.coroutines.withContext(kotlinx.coroutines.NonCancellable) {
-                    Repo.addComment(postId, me.id, c.body, c.replyTo).also { AppState.commentChanges.tryEmit(postId to 1) }
+                    // the photo first; "Retry" doesn't send it a second time
+                    val local = c.imageUrl?.takeIf { !it.startsWith("https://") }
+                    val url = if (local == null) c.imageUrl else {
+                        val (bytes, gif) = kotlinx.coroutines.withContext(kotlinx.coroutines.Dispatchers.IO) { com.porch.app.ui.components.readPhoto(context, android.net.Uri.parse(local), 1400) }
+                        Repo.uploadPhoto(me.id, bytes, gif).also { up ->
+                            com.porch.app.ui.chats.PhotoShapes.of(local)?.let { com.porch.app.ui.chats.PhotoShapes.remember(up, it) }
+                            sent[c.id] = up
+                            mine = mine.map { if (it.id == c.id) it.copy(imageUrl = up) else it }
+                        }
+                    }
+                    Repo.addComment(postId, me.id, c.body, c.replyTo, url).also { AppState.commentChanges.tryEmit(postId to 1) }
                 }
             }
                 .onSuccess { id ->
                     // "Posting…" turns into the saved comment in one step: never both at once
                     if (id != null) {
                         savedAs = savedAs + (id to c.id)
-                        comments = comments.orEmpty().filter { it.id != id } + c.copy(id = id, pending = false)
+                        comments = comments.orEmpty().filter { it.id != id } + c.copy(id = id, pending = false, imageUrl = sent.remove(c.id) ?: c.imageUrl)
                         mine = mine.filter { it.id != c.id }
                         load()
                     } else { load(); mine = mine.filter { it.id != c.id } }
@@ -1250,8 +1275,8 @@ private fun PostDiscussion(postId: Long, sheet: Boolean, onBack: () -> Unit, onO
 
     fun submit() {
         val body = text.text.trim()
-        if (body.isEmpty()) return
         val e = editing
+        if (body.isEmpty() && (if (e != null) e.imageUrl == null else photo == null)) return
         text = TextFieldValue("")
         if (e != null) {
             // Edit: change it on screen at once, put it back if saving fails.
@@ -1264,10 +1289,12 @@ private fun PostDiscussion(postId: Long, sheet: Boolean, onBack: () -> Unit, onO
             return
         }
         val root = replyingTo?.let { it.replyTo ?: it.id }
+        val picture = photo?.toString()
+        photo = null
         replyingTo = null
         if (root != null) openThreads = openThreads + root
         val c = Comment(
-            id = -System.nanoTime(), postId = postId, authorId = me.id, body = body, replyTo = root,
+            id = -System.nanoTime(), postId = postId, authorId = me.id, body = body, replyTo = root, imageUrl = picture,
             createdAt = java.time.Instant.now().toString(), pending = true,
             author = com.porch.app.data.MiniProfile(me.active.id, me.active.username, me.active.displayName, me.active.avatarUrl, me.active.verified, me.active.isBot),
         )
@@ -1371,7 +1398,10 @@ private fun PostDiscussion(postId: Long, sheet: Boolean, onBack: () -> Unit, onO
                                 onDelete = { deleting = c },
                                 onReport = { reporting = c },
                                 onRetry = { save(c) },
-                                onDiscard = { mine = mine.filter { it.id != c.id } },
+                                onDiscard = {
+                                    mine = mine.filter { it.id != c.id }
+                                    sent.remove(c.id)?.let { AppState.finish { Repo.deleteMyPhotos(me.id, listOf(it)) } }
+                                },
                             )
                         }
                         item { Spacer(Modifier.height(Space.lg)) }
@@ -1413,7 +1443,9 @@ private fun PostDiscussion(postId: Long, sheet: Boolean, onBack: () -> Unit, onO
                             modifier = Modifier.fillMaxWidth().padding(Space.lg),
                         )
                     } else
-                    // Comment box: your picture, a rounded field, and a send button, like Instagram.
+                    // Comment box: your picture, a rounded field, and a send button, like Instagram. A photo waits above it.
+                    Column {
+                    com.porch.app.ui.components.GrowIn(photo.takeIf { editing == null }) { p -> CommentPhotoPreview(p) { photo = null } }
                     Row(
                         Modifier.fillMaxWidth().padding(horizontal = Space.md, vertical = Space.sm),
                         verticalAlignment = Alignment.CenterVertically,
@@ -1424,13 +1456,18 @@ private fun PostDiscussion(postId: Long, sheet: Boolean, onBack: () -> Unit, onO
                             text, { text = it }, if (replyingTo != null) "Write a reply…" else "Add a comment…",
                             Modifier.weight(1f), maxLines = 4, maxLength = 500, pill = true,
                             fieldModifier = Modifier.focusRequester(focus),
+                            onImage = { if (editing == null) photo = it },
                         )
-                        Spacer(Modifier.width(Space.xs))
-                        IconButton(enabled = text.text.isNotBlank(), onClick = { submit() }) {
+                        if (editing == null) IconButton(onClick = { pickPhoto.launch(PickVisualMediaRequest(ActivityResultContracts.PickVisualMedia.ImageOnly)) }) {
+                            Icon(PorchIcons.Photo, "Add a photo", tint = MaterialTheme.colorScheme.onSurfaceVariant)
+                        }
+                        val ready = text.text.isNotBlank() || (if (editing != null) editing?.imageUrl != null else photo != null)
+                        IconButton(enabled = ready, onClick = { submit() }) {
                             Icon(if (editing != null) PorchIcons.Check else PorchIcons.Send,
                                 if (editing != null) "Save comment" else "Send comment",
-                                tint = if (text.text.isNotBlank()) MaterialTheme.colorScheme.primary else MaterialTheme.colorScheme.outline)
+                                tint = if (ready) MaterialTheme.colorScheme.primary else MaterialTheme.colorScheme.outline)
                         }
+                    }
                     }
                 }
             }
@@ -1447,8 +1484,11 @@ private fun PostDiscussion(postId: Long, sheet: Boolean, onBack: () -> Unit, onO
             deleting = null
             scope.launch {
                 attempt { if (asStaff) Repo.modRemoveComment(c.id, reason.trim()) else Repo.deleteComment(c.id) }
-                    // its replies go with it
-                    .onSuccess { AppState.commentChanges.tryEmit(postId to -(1 + before.orEmpty().count { it.replyTo == c.id })) }
+                    // its replies go with it, and its photo
+                    .onSuccess {
+                        if (c.authorId == me.id && c.imageUrl != null) AppState.finish { Repo.deleteMyPhotos(me.id, listOf(c.imageUrl)) }
+                        AppState.commentChanges.tryEmit(postId to -(1 + before.orEmpty().count { it.replyTo == c.id }))
+                    }
                     .onFailure { comments = before; AppState.toast(Errors.message(it)) }
             }
         }
@@ -1550,7 +1590,10 @@ internal fun CommentRow(
                 "Hidden: it mentions “$mutedBy”, a word you muted. Show anyway",
                 style = MaterialTheme.typography.bodySmall, color = MaterialTheme.colorScheme.onSurfaceVariant,
                 modifier = Modifier.clickable(onClickLabel = "Show anyway") { reveal = true },
-            ) else RichText(c.body, onMention = onOpenProfile, style = MaterialTheme.typography.bodyMedium)
+            ) else {
+                if (c.body.isNotBlank()) RichText(c.body, onMention = onOpenProfile, style = MaterialTheme.typography.bodyMedium)
+                c.imageUrl?.let { CommentPhoto(it) }
+            }
             val action = MaterialTheme.typography.labelMedium.copy(fontWeight = FontWeight.SemiBold)
             if (c.failed) Row(Modifier.padding(top = 4.dp), horizontalArrangement = Arrangement.spacedBy(4.dp), verticalAlignment = Alignment.CenterVertically) {
                 Icon(PorchIcons.Alert, null, Modifier.size(15.dp), tint = MaterialTheme.colorScheme.error)
@@ -1622,6 +1665,33 @@ internal fun CommentRow(
     }
     if (menu) CommentMenu(c, pinned, onPin, onReply = c.author?.username?.let { u -> { onReply(u) } }, onEdit = onEdit.takeIf { canEdit },
         onReport = onReport.takeIf { canReport }, onDelete = onDelete.takeIf { canDelete }) { menu = false }
+}
+
+/** The photo of a comment: its own shape, never very tall. Tap to see it whole. */
+@Composable
+private fun CommentPhoto(url: String) {
+    var shape by remember(url) { mutableStateOf(com.porch.app.ui.chats.PhotoShapes.of(url)) }
+    var viewing by remember { mutableStateOf(false) }
+    val ratio = (shape ?: 1.2f).coerceIn(0.7f, 1.9f)
+    com.porch.app.ui.components.SaverImage(url, "Photo in a comment", androidx.compose.ui.layout.ContentScale.Crop,
+        // at most 220 wide or 240 tall
+        Modifier.padding(top = 6.dp).width(minOf(220f, 240f * ratio).dp).aspectRatio(ratio).clip(RoundedCornerShape(16.dp)).background(MaterialTheme.colorScheme.surfaceContainerHigh),
+        onSuccess = { s ->
+            val size = s.painter.intrinsicSize
+            if (size.width > 0f && size.height > 0f) { shape = size.width / size.height; com.porch.app.ui.chats.PhotoShapes.remember(url, size.width / size.height) }
+        },
+        onOpen = { viewing = true })
+    if (viewing) com.porch.app.ui.components.PhotoViewer(url, onDismiss = { viewing = false })
+}
+
+/** The photo you picked for a comment, above the box, with a cross to take it away. */
+@Composable
+internal fun CommentPhotoPreview(uri: Any, onRemove: () -> Unit) = Box(Modifier.padding(start = Space.lg, top = Space.sm)) {
+    AsyncImage(uri, "Your photo", contentScale = androidx.compose.ui.layout.ContentScale.Crop,
+        modifier = Modifier.padding(top = 6.dp, end = 6.dp).size(84.dp).clip(RoundedCornerShape(14.dp)).background(MaterialTheme.colorScheme.surfaceContainerHigh))
+    Box(Modifier.align(Alignment.TopEnd).size(26.dp).clip(CircleShape).background(MaterialTheme.colorScheme.onSurface).clickable(onClickLabel = "Remove the photo", onClick = onRemove), contentAlignment = Alignment.Center) {
+        Icon(PorchIcons.Close, "Remove the photo", Modifier.size(15.dp), tint = MaterialTheme.colorScheme.surface)
+    }
 }
 
 /** What you can do with a comment, from ⋯ or by pressing and holding it. */

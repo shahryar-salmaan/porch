@@ -98,9 +98,16 @@ private val Ink = Color(0xFF4C5BD4)
 
 /** The towns and stations inside the app, read once. */
 private var places: List<TripPlace>? = null
-private suspend fun allPlaces(c: Context) = places ?: withContext(Dispatchers.IO) {
+internal suspend fun allPlaces(c: Context) = places ?: withContext(Dispatchers.IO) {
     runCatching { readPlaces(c.assets.open("places_bd.tsv").bufferedReader().use { it.readText() }) }.getOrDefault(emptyList())
 }.also { if (it.isNotEmpty()) places = it }
+
+/** The phone's own place search (needs internet), or null if it didn't answer. */
+internal suspend fun placesOnline(c: Context, q: String): List<TripPlace>? = withContext(Dispatchers.IO) {
+    @Suppress("DEPRECATION") runCatching { Geocoder(c).getFromLocationName(q, 8) }.getOrNull()
+}?.filter { it.hasLatitude() && it.hasLongitude() }?.map { a ->
+    TripPlace(a.featureName?.takeIf { f -> f.any(Char::isLetter) } ?: q, listOfNotNull(a.subLocality, a.locality, a.subAdminArea, a.countryName).distinct().filter { it != a.featureName }.take(3).joinToString(", "), a.latitude, a.longitude, 'w')
+}
 
 /** Something on this phone that could keep the alarm from working, and the way to put it right. */
 internal class TripWarning(val icon: ImageVector, val text: String, val button: String, val onFix: () -> Unit)
@@ -372,13 +379,11 @@ private fun TripSearch(recent: List<SavedTrip>, me: Pair<Double, Double>?, onBac
     fun searchWider() {
         val q = typed.trim(); busy = true
         scope.launch {
-            val r = withContext(Dispatchers.IO) {
-                @Suppress("DEPRECATION") runCatching { Geocoder(context).getFromLocationName(q, 8) }.getOrNull()
-            }
+            val r = placesOnline(context, q)
             if (q != typed.trim()) return@launch
             busy = false
             if (r == null) AppState.toast("That search needs internet. You can also find the place on the map.")
-            else wider = r.filter { it.hasLatitude() && it.hasLongitude() }.map { a -> TripPlace(a.featureName?.takeIf { f -> f.any(Char::isLetter) } ?: q, listOfNotNull(a.subLocality, a.locality, a.subAdminArea, a.countryName).distinct().filter { it != a.featureName }.take(3).joinToString(", "), a.latitude, a.longitude) }
+            else wider = r
         }
     }
     TripSearchBody(typed, { typed = it }, recent, found, wider, busy, me, onBack, onForget, onPick, if (Geocoder.isPresent()) ::searchWider else null)
@@ -418,14 +423,14 @@ internal fun TripSearchBody(
 }
 
 @Composable
-private fun PlaceRow(p: TripPlace, me: Pair<Double, Double>?, onClick: () -> Unit) = Row(Modifier.fillMaxWidth().clickable(onClick = onClick).heightIn(min = 60.dp).padding(horizontal = Space.lg), verticalAlignment = Alignment.CenterVertically) {
+internal fun PlaceRow(p: TripPlace, me: Pair<Double, Double>?, onClick: () -> Unit) = Row(Modifier.fillMaxWidth().clickable(onClick = onClick).heightIn(min = 60.dp).padding(horizontal = Space.lg), verticalAlignment = Alignment.CenterVertically) {
     Icon(when (p.kind) { 'a' -> PorchIcons.Send; 'b' -> Icons.Outlined.DirectionsBus; 'r' -> Icons.Outlined.Train; 'f' -> Icons.Outlined.DirectionsBoat; 's' -> PorchIcons.Rows; else -> PorchIcons.Place }, null, Modifier.size(22.dp), tint = MaterialTheme.colorScheme.onSurfaceVariant)
     PlaceWords(p.name, p.area, Modifier.weight(1f).padding(horizontal = 14.dp))
     if (me != null) Text(kmText(metresBetween(me.first, me.second, p.lat, p.lng)), style = MaterialTheme.typography.bodySmall, color = MaterialTheme.colorScheme.onSurfaceVariant)
 }
 
 @Composable
-private fun PlaceWords(name: String, area: String, modifier: Modifier) = Column(modifier.padding(vertical = 8.dp)) {
+internal fun PlaceWords(name: String, area: String, modifier: Modifier) = Column(modifier.padding(vertical = 8.dp)) {
     Text(name, maxLines = 1, overflow = TextOverflow.Ellipsis, style = MaterialTheme.typography.bodyLarge)
     if (area.isNotBlank()) Text(area, maxLines = 1, overflow = TextOverflow.Ellipsis, style = MaterialTheme.typography.bodySmall, color = MaterialTheme.colorScheme.onSurfaceVariant)
 }

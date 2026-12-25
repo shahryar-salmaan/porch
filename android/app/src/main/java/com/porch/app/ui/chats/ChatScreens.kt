@@ -249,7 +249,7 @@ object ChatCache {
         var done = false
         try {
             kotlinx.coroutines.delay(1_000)   // the list and its pictures first
-            chats.filter { it.requestState != "pending" }.take(8).forEach {
+            chats.filter { it.requestState == "open" }.take(8).forEach {
                 kotlinx.coroutines.currentCoroutineContext().ensureActive()
                 prefetch(context, profileId, it.id)
             }
@@ -371,7 +371,7 @@ private enum class ChatInbox(val title: String) {
 internal enum class ChatFilter(val label: String) {
     All("All"), Unread("Unread"), Groups("Groups");
 
-    fun includes(chat: ChatSummary): Boolean = chat.requestState != "pending" && when (this) {
+    fun includes(chat: ChatSummary): Boolean = chat.requestState == "open" && when (this) {
         All -> true
         Unread -> chat.unread > 0
         Groups -> chat.kind == "group"
@@ -471,6 +471,24 @@ fun ChatsScreen(
         }
     }
     val requestCount = chats?.count { it.requestState == "pending" } ?: 0
+    // requests you declined: under the waiting ones, so a slip of the finger isn't the end
+    var declined by remember(me.id) { mutableStateOf<List<com.porch.app.data.DeclinedRequest>>(emptyList()) }
+    var answering by remember(me.id) { mutableStateOf<String?>(null) }
+    val requestsOpen = inbox == ChatInbox.Requests
+    LaunchedEffect(me.id, requestsOpen, version) { if (requestsOpen) attempt { Repo.declinedRequests() }.onSuccess { declined = it } }
+    fun answer(chat: String, accept: Boolean) {
+        if (answering != null) return
+        answering = chat
+        scope.launch {
+            attempt { Repo.answerRequest(chat, accept) }.onSuccess {
+                chats = chats?.mapNotNull { if (it.id != chat) it else if (accept) it.copy(requestState = "open") else null }
+                declined = declined.filter { it.id != chat }
+                AppState.bumpChats(); AppState.refreshChatUnread()
+                if (accept) onOpenChat(chat) else declinedToast(chat)
+            }.onFailure { AppState.toast(Errors.message(it)) }
+            answering = null
+        }
+    }
     Scaffold(
         topBar = {
             PorchTopBar(
@@ -549,7 +567,7 @@ fun ChatsScreen(
                         }
                     }
                     val rows = when (inbox) {
-                        ChatInbox.Main -> if (searching) visible.filter { it.requestState != "pending" && it.matches(search) } else visible.filter(filter::includes).let { list ->
+                        ChatInbox.Main -> if (searching) visible.filter { it.requestState == "open" && it.matches(search) } else visible.filter(filter::includes).let { list ->
                             // pinned chats first (the last one pinned on top), the rest as they were
                             val (pinned, rest) = list.partition { it.id in pins }
                             pinned.sortedByDescending { pins[it.id] } + rest
@@ -557,10 +575,10 @@ fun ChatsScreen(
                         ChatInbox.Requests -> visible.filter { it.requestState == "pending" }
                         ChatInbox.Ignored -> visible
                     }
-                    if (rows.isEmpty() && !searching) item(key = "empty") {
+                    if (rows.isEmpty() && !searching && !(requestsOpen && declined.isNotEmpty())) item(key = "empty") {
                         val (title, description) = when (inbox) {
                             ChatInbox.Ignored -> "No ignored chats" to "Chats you ignore are moved here."
-                            ChatInbox.Requests -> "No message requests" to "New message requests will appear here."
+                            ChatInbox.Requests -> "No message requests" to "When someone who isn't your friend writes to you, it shows here first."
                             ChatInbox.Main -> when (filter) {
                                 ChatFilter.All -> "No chats yet" to "Message a friend or start a group."
                                 ChatFilter.Unread -> "You're all caught up" to "Unread conversations will appear here."
@@ -569,7 +587,19 @@ fun ChatsScreen(
                         }
                         EmptyState(PorchIcons.Message, title, description)
                     }
-                    items(rows, key = { it.id }) { c ->
+                    if (requestsOpen) {
+                        if (rows.isNotEmpty()) item(key = "about-requests") {
+                            Text("These people aren't your friends on Porch. Read first, then decide. They won't see that you've read it until you accept.",
+                                style = MaterialTheme.typography.bodySmall, color = MaterialTheme.colorScheme.onSurfaceVariant, modifier = Modifier.padding(horizontal = Space.xl, vertical = Space.sm))
+                        }
+                        items(rows, key = { it.id }) { c -> RequestCard(c, me.id, answering != null, { onOpenChat(c.id) }, { answer(c.id, it) }, Modifier.animateItem()) }
+                        if (declined.isNotEmpty()) {
+                            item(key = "declined-title") {
+                                Text("Declined", style = MaterialTheme.typography.titleSmall, color = MaterialTheme.colorScheme.onSurfaceVariant, modifier = Modifier.animateItem().padding(start = Space.lg, top = Space.xl, bottom = Space.xs))
+                            }
+                            items(declined, key = { "declined-" + it.id }) { d -> DeclinedRow(d, answering != null, { onOpenChat(d.id) }, { answer(d.id, true) }, Modifier.animateItem()) }
+                        }
+                    } else items(rows, key = { it.id }) { c ->
                         ChatRow(c, me.id, onOpen = { onOpenChat(c.id) },
                             onChanged = { AppState.bumpChats(); AppState.refreshChatUnread() },
                             Modifier.animateItem(), ignored = ignoredInbox)
@@ -584,6 +614,11 @@ fun ChatsScreen(
             }
         }
     }
+}
+
+/** "Request declined", with Undo: it waits for your answer again. */
+private fun declinedToast(chat: String) = AppState.toast("Request declined", "Undo") {
+    AppState.finish { Repo.undoDecline(chat); AppState.bumpChats(); AppState.refreshChatUnread() }
 }
 
 private val chatTimerLabels = linkedMapOf(0 to "Off", 3600 to "1 hour", 86400 to "24 hours", 604800 to "7 days", 7776000 to "90 days")
@@ -953,23 +988,28 @@ private fun OneChat(
     val isBot = other?.profile?.isBot ?: preview?.isBot ?: false
     val amAdmin = byId[me.id]?.role == "admin"
     val canPin = mine != null && members.all { it.requestState == "open" } && (kind == "direct" || amAdmin)
-    var pin by remember(chatId, me.id) { mutableStateOf<Message?>(null) }
-    var pinOpen by remember(chatId, me.id) { mutableStateOf(false) }
+    var pins by remember(chatId, me.id) { mutableStateOf<List<Message>>(emptyList()) }
+    var showingPin by remember(chatId, me.id) { mutableStateOf<Long?>(null) }   // the one in the bar
+    var pinsOpen by remember(chatId, me.id) { mutableStateOf(false) }
     var changingPin by remember(chatId, me.id) { mutableStateOf(false) }
     LaunchedEffect(chatId, me.id, resumes, clearedId, changingPin) {
-        if (resumes > 0 && !changingPin) pin = attempt { Repo.pinnedMessage(chatId) }.getOrNull()
+        if (resumes > 0 && !changingPin) attempt { Repo.pinnedMessages(chatId) }.onSuccess { pins = it }
     }
-    val pinned = pin?.let { messageById[it.id] ?: it }?.takeIf {
-        loaded && info != null && mine != null && it.chatId == chatId && it.id > clearedId && it.canBePinned()
-    }
+    // as they are now (edited or deleted meanwhile), newest message first
+    val pinned = if (!loaded || info == null || mine == null) emptyList()
+        else pins.map { messageById[it.id] ?: it }.filter { it.chatId == chatId && it.id > clearedId && it.canBePinned() }
     fun togglePin(message: Message) {
         if (changingPin || !canPin || !message.canBePinned()) return
-        val add = pinned?.id != message.id
+        val add = pinned.none { it.id == message.id }
         changingPin = true
         scope.launch {
             attempt { Repo.setPin("message", message.id, add) }
-                .onSuccess { pin = if (add) message else null; pinOpen = false }
-                .onFailure { AppState.toast(Errors.message(it)) }
+                .onSuccess {
+                    pins = (pins.filter { it.id != message.id } + if (add) listOf(message) else emptyList()).sortedByDescending { it.id }
+                    if (add) { showingPin = message.id; if (pins.size > 1) AppState.toast("Pinned. This chat has ${pins.size} pinned messages.") }
+                    else if (pinsOpen) AppState.toast("Unpinned", "Undo") { AppState.finish { Repo.setPin("message", message.id, true); pins = (pins.filter { it.id != message.id } + message).sortedByDescending { it.id } } }
+                }
+                .onFailure { AppState.toast(if ("too_many_pinned" in it.message.orEmpty()) "A chat can have 50 pinned messages. Unpin one first." else Errors.message(it)) }
             changingPin = false
         }
     }
@@ -1346,6 +1386,17 @@ private fun OneChat(
 
     // Who else is typing right now (live, nothing stored).
     val typingState = rememberTyping(chatId, me.id)
+    // Seen, at once: the newest message is on this screen, so whoever wrote it hears so straight away (not while
+    // you haven't accepted their request). `markRead` saves it in the database as before.
+    val newestHere = messages.lastOrNull { it.id > 0 }
+    val iAmIn = members.any { it.profileId == me.id && it.requestState == "open" }
+    LaunchedEffect(newestHere?.id, typingState.joined, iAmIn) {
+        if (newestHere != null && iAmIn && newestHere.senderId != me.id) typingState.tellSeen(me.id, newestHere.id)
+    }
+    LaunchedEffect(chatId) {
+        snapshotFlow { typingState.seen.toMap() to (messages.lastOrNull { it.id > 0 }?.id ?: 0L) }
+            .collect { (seen, newest) -> members = members.withSeen(seen, newest, System.currentTimeMillis()) }
+    }
     // When each message first showed here (0: it was there when the chat opened), so only new ones slide in.
     val arrived = remember(chatId) { HashMap<Long, Long>() }
     remember(shown, live) { val now = System.currentTimeMillis(); shown.forEach { m -> arrived.getOrPut(Outbox.keyOf(m.id)) { if (live) now else 0L } } }
@@ -1479,27 +1530,10 @@ private fun OneChat(
         // The keyboard covers the phone's navigation strip: without "consume" its height was added twice (a black bar above the keyboard).
         Box(Modifier.padding(pad).consumeWindowInsets(pad).fillMaxSize().imePadding().onPlaced { screenAt[0] = it }) {
         Column(Modifier.fillMaxSize()) {
-            if (pinned != null) {
-                Column(Modifier.fillMaxWidth().background(MaterialTheme.colorScheme.surfaceContainer)
-                    .clickable { pinOpen = true }.padding(horizontal = Space.lg, vertical = Space.sm)) {
-                    Text("Pinned message", style = MaterialTheme.typography.labelMedium, color = MaterialTheme.colorScheme.primary)
-                    com.porch.app.ui.components.EmojiText(pinned.body.ifBlank {
-                        if (pinned.audioUrl != null) "Voice message" else if (Stickers.isSticker(pinned.imageUrl)) "Sticker" else "Photo"
-                    }, style = MaterialTheme.typography.bodySmall, maxLines = 1)
-                }
-                if (pinOpen) PorchDialog(onDismissRequest = { pinOpen = false },
-                    title = { Text("Pinned message") },
-                    text = {
-                        Column(Modifier.verticalScroll(androidx.compose.foundation.rememberScrollState())) {
-                            MessageBubble(pinned, mine = pinned.senderId == me.id, first = true, last = true,
-                                senderName = nameOf(pinned.senderId), senderAvatar = null, showAvatar = false,
-                                quoted = null, quotedName = null, reactions = emptyList(),
-                                onLongPress = {}, onReply = { pinOpen = false; quote(pinned) },
-                                onOpenReactions = {}, onOpenSender = {}, onOpenProfile = onOpenProfile, onOpenPost = onOpenPost)
-                        }
-                    },
-                    dismissButton = { if (canPin) DialogCancel(enabled = !changingPin, onClick = { togglePin(pinned) }) { Text("Unpin") } },
-                    confirmButton = { DialogCancel(onClick = { pinOpen = false }) { Text("Close") } })
+            if (pinned.isNotEmpty()) {
+                PinnedBar(pinned, showingPin, chromeColor, accent = chatAccent ?: MaterialTheme.colorScheme.primary,
+                    onOpen = { m -> jumpTo(m.id); showingPin = nextPin(pinned, m.id) }, onAll = { pinsOpen = true })
+                HorizontalDivider(thickness = 0.5.dp, color = chromeLine)
             }
             when {
                 error != null && messages.isEmpty() -> ErrorState(error!!) { scope.launch { loadAll() } }
@@ -1531,7 +1565,7 @@ private fun OneChat(
                         verticalArrangement = Arrangement.spacedBy(2.dp, Alignment.Bottom)) {
                         // Drawn from the bottom: the first item here is the lowest on screen.
                         // Seen: each other person's picture under the newest message they have read (like the website).
-                        val seenAt = members.filter { it.profileId != me.id && it.lastReadId > 0 }.mapNotNull { mem ->
+                        val seenAt = members.filter { it.profileId != me.id && it.lastReadId > 0 && it.requestState == "open" }.mapNotNull { mem ->
                             shown.lastOrNull { it.id in 1..mem.lastReadId }?.let { it.id to mem }
                         }.groupBy({ it.first }, { it.second })
                         // Under your message while it is the newest, until someone has seen it: Sent, then Delivered (like Messenger).
@@ -1541,7 +1575,7 @@ private fun OneChat(
                         val myLastState = myLast?.let { ml ->
                             when {
                                 ml.id < 0 -> ""   // on its way
-                                others.any { it.lastReadId >= ml.id } -> null   // their picture shows instead
+                                others.any { it.requestState == "open" && it.lastReadId >= ml.id } -> null   // their picture shows instead
                                 others.any { it.lastDeliveredId >= ml.id } -> "Delivered"
                                 else -> "Sent"
                             }
@@ -1615,7 +1649,7 @@ private fun OneChat(
                         item(key = "top") { if (loadingOlder) SmallLoading()
                             else if (kind == "direct" && (shown.isEmpty() || (olderDone && clearedId == 0L))) Box(if (shown.isEmpty()) Modifier.fillMaxWidth().fillParentMaxHeight(0.95f) else Modifier.fillMaxWidth().padding(top = Space.xl, bottom = Space.lg), contentAlignment = Alignment.Center) {
                                 ChatIntro(me.id, title, avatarUrl, username, verified, isBot, username?.let { u -> { onOpenProfile(u) } },
-                                    if (shown.isEmpty() && mine != null && mine.requestState != "pending" && !com.porch.app.data.ViewAs.on) ({
+                                    if (shown.isEmpty() && mine != null && mine.requestState == "open" && !com.porch.app.data.ViewAs.on) ({
                                         queue(Outgoing(-System.nanoTime(), "👋", emptyList(), null, null, java.time.Instant.now().toString()))
                                     }) else null)
                             }
@@ -1641,34 +1675,34 @@ private fun OneChat(
                         Text("Read-only view: you can't write here. Opening this chat is in the audit log.",
                             Modifier.fillMaxWidth().background(chromeColor).padding(horizontal = Space.lg, vertical = Space.md),
                             style = MaterialTheme.typography.bodySmall, color = MaterialTheme.colorScheme.onSurfaceVariant)
-                    } else if (mine?.requestState == "pending") {
+                    } else if (mine != null && mine.requestState != "open") {
+                        // someone you don't know wrote to you: still waiting, or you declined it before
                         var answering by remember(chatId) { mutableStateOf(false) }
+                        var blocking by remember(chatId) { mutableStateOf(false) }
                         fun answer(accept: Boolean) {
                             if (answering) return
                             answering = true
                             scope.launch {
-                                try {
-                                    runCatching { Repo.answerRequest(chatId, accept) }
-                                        .onSuccess {
-                                            AppState.bumpChats()
-                                            if (accept) members = members.map { it.copy(requestState = "open") } else onBack()
-                                        }.onFailure { AppState.toast(Errors.message(it)) }
-                                } finally { answering = false }
+                                attempt { Repo.answerRequest(chatId, accept) }
+                                    .onSuccess {
+                                        AppState.bumpChats(); AppState.refreshChatUnread()
+                                        if (accept) members = members.map { it.copy(requestState = "open") } else { declinedToast(chatId); onBack() }
+                                    }.onFailure { AppState.toast(Errors.message(it)) }
+                                answering = false
                             }
                         }
-                        Column(Modifier.fillMaxWidth().background(MaterialTheme.colorScheme.surfaceContainerLow).padding(16.dp)) {
-                            Text("Message request", style = MaterialTheme.typography.titleMedium, fontWeight = FontWeight.Bold)
-                            Text("Accept to start chatting, or decline this request.", style = MaterialTheme.typography.bodySmall,
-                                color = MaterialTheme.colorScheme.onSurfaceVariant, modifier = Modifier.padding(top = 4.dp, bottom = 12.dp))
-                            Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
-                                OutlinedButton(onClick = { answer(false) }, enabled = !answering, modifier = Modifier.weight(1f)) { Text("Decline") }
-                                Button(onClick = { answer(true) }, enabled = !answering, modifier = Modifier.weight(1f)) { Text("Accept") }
-                            }
-                        }
-                    } else if (members.any { it.requestState == "declined" }) {
-                        Text("This conversation is closed.", Modifier.padding(Space.md))
-                    } else if (messages.isNotEmpty() && other?.requestState == "pending") {
-                        Text("Waiting for the recipient to accept your message request.", Modifier.padding(Space.md))
+                        if (mine.requestState == "pending") RequestBar(title.ifEmpty { "Someone" }, answering, ::answer, onBlock = other?.let { { blocking = true } })
+                        else DeclinedBar(title, answering) { answer(true) }
+                        if (blocking && other != null) ConfirmDialog("Block $title?", "They won't be able to message you, see your posts or find your profile. They aren't told.", "Block", danger = true,
+                            onConfirm = {
+                                blocking = false
+                                scope.launch {
+                                    attempt { Repo.setBlocked(me.id, other.profileId, true); if (mine.requestState == "pending") Repo.answerRequest(chatId, false) }
+                                        .onSuccess { AppState.toast("Blocked"); AppState.bumpChats(); onBack() }.onFailure { AppState.toast(Errors.message(it)) }
+                                }
+                            }, onDismiss = { blocking = false })
+                    } else if (messages.isNotEmpty() && kind != "group" && other != null && other.requestState != "open") {
+                        WaitingBar(title)
                     } else {
                     // Keep the composer inside the existing keyboard-aware layout.
                     Column(Modifier.fillMaxWidth().background(chromeColor)) {
@@ -1775,7 +1809,7 @@ private fun OneChat(
                         PlusChoice(PorchIcons.Camera, "Camera") { plusOpen = false; takePhoto() },
                         PlusChoice(PorchIcons.Photos, "Photos") { plusOpen = false; pickPhotos() },
                         if (text.text.isBlank() && photos.isEmpty()) PlusChoice(PorchIcons.Mic, "Voice", startVoice) else null,
-                        if (kind != "group") null else PlusChoice(PorchIcons.Poll, "Poll") { plusOpen = false; pollOpen = true },
+                        if (isBot || members.size < 2) null else PlusChoice(PorchIcons.Poll, "Poll") { plusOpen = false; pollOpen = true },
                         if (isBot || members.size < 2) null else PlusChoice(PorchIcons.Game, "Game") { plusOpen = false; gamesOpen = true },
                         if (isBot || members.size < 2) null else PlusChoice(PorchIcons.Coins, "Coins") { plusOpen = false; coinsOpen = true },
                     ), onClose = { plusOpen = false }, onPaste = { plusOpen = false; pastePhotos() })
@@ -1788,7 +1822,7 @@ private fun OneChat(
         }
         if (gamesOpen) com.porch.app.ui.apps.ChatGameSheet(kind == "group", members.map { it.profileId }.filter { it != me.id },
             other?.profile?.displayName ?: "They", onDismiss = { gamesOpen = false })
-        if (pollOpen) ChatPollSheet(onDismiss = { pollOpen = false }) { question, options, multi, key ->
+        if (pollOpen) ChatPollSheet(kind == "group", onDismiss = { pollOpen = false }) { question, options, multi, key ->
             attempt { Repo.sendChatPoll(chatId, me.id, question, options, multi, key) }
                 .onSuccess { merge(listOf(it)); stick = true; listState.requestScrollToItem(0) }
                 .onFailure { AppState.toast(Errors.message(it)) }.isSuccess
@@ -1825,7 +1859,7 @@ private fun OneChat(
             MessageSheet(
                 m, actionsOnly = true, mine = m.senderId == me.id,
                 myEmoji = reacts[m.id]?.firstOrNull { it.profileId == me.id }?.emoji,
-                pinned = pinned?.id == m.id,
+                pinned = pinned.any { it.id == m.id },
                 onPin = if (canPin && !changingPin && m.canBePinned()) ({ togglePin(m) }) else null,
                 onDismiss = { menuFor = null },
                 inlineAboveKeyboard = reactionPanelInline,
@@ -1864,7 +1898,7 @@ private fun OneChat(
             chatId = chatId, clearedId = clearedId, meId = me.id, title = title,
             subtitle = if (kind == "group") "${members.size} members" else username?.let { "@$it" },
             avatarUrl = avatarUrl, isGroup = kind == "group", members = members,
-            other = if (kind == "group") null else other, pinned = pinned,
+            other = if (kind == "group") null else other, pinnedCount = pinned.size,
             muted = isMuted(mine?.mutedUntil), mutedTill = mine?.mutedUntil?.let { mutedTill(it) }, ignored = chatIgnored,
             timerLabel = chatTimerLabels[info?.disappearingSeconds ?: 0] ?: "On",
             actions = ChatInfoActions(
@@ -1876,7 +1910,7 @@ private fun OneChat(
                 onUnmute = { scope.launch { attempt { Repo.unmuteChat(chatId, me.id) }.onSuccess { members = Repo.chatMembers(chatId) } } },
                 onMembers = if (kind == "group") ({ showMembers = true }) else null,
                 onOpenMember = { u -> infoOpen = false; onOpenProfile(u) },
-                onPinned = if (pinned != null) ({ infoOpen = false; pinOpen = true }) else null,
+                onPinned = { pinsOpen = true },
                 onJump = { id -> infoOpen = false; jumpTo(id) },
                 onIgnore = if (members.isNotEmpty() && members.all { it.requestState == "open" }) ({
                     val ignored = chatIgnored == true
@@ -1901,6 +1935,10 @@ private fun OneChat(
             onClose = { infoOpen = false },
         )
     }
+    if (pinsOpen) PinnedMessagesScreen(pinned, me.id, nameOf = { id -> id?.let { if (it == me.id) me.active.displayName else nameOf(it) } },
+        pictureOf = { id -> if (id == me.id) me.active.avatarUrl else byId[id]?.profile?.avatarUrl },
+        onOpen = { m -> pinsOpen = false; infoOpen = false; showingPin = m.id; jumpTo(m.id) },
+        onUnpin = if (canPin && !com.porch.app.data.ViewAs.on) ({ m -> togglePin(m) }) else null, busy = changingPin, onClose = { pinsOpen = false })
     if (showMembers) {
         var adding by remember { mutableStateOf(false) }
         var relations by com.porch.app.ui.components.rememberLast<Map<String, String>?>("friend-relations", null)

@@ -180,7 +180,7 @@ class FloatingChatActivity : BubbleActivity() {
         /** Shows [chatId] at once if the window is on screen now; false if it has to be opened. */
         fun showIfOpen(chatId: String): Boolean {
             val a = current?.get() ?: return false
-            if (a.isFinishing || a.puttingAway || !a.lifecycle.currentState.isAtLeast(androidx.lifecycle.Lifecycle.State.STARTED)) return false
+            if (a.isFinishing || a.puttingAway || a.left || !a.lifecycle.currentState.isAtLeast(androidx.lifecycle.Lifecycle.State.STARTED)) return false
             a.openChat(chatId)
             return true
         }
@@ -262,11 +262,33 @@ class FloatingChatActivity : BubbleActivity() {
         com.porch.app.notify.ChatHeadService.minimize = { runOnUiThread { close() } }
     }
 
+    /**
+     * You went to the home screen or another app, and the heads already went back to their place. Android says "stopped"
+     * only when its own animation is over, up to a second later: until then the heads hung at the top with no chat below.
+     */
+    @Volatile private var left = false
+    private fun leave(now: Boolean) {
+        if (left || !shown.targetState) return
+        left = true
+        com.porch.app.notify.ChatHeadService.current?.chatClosed(now)
+    }
+
+    override fun onUserLeaveHint() { super.onUserLeaveHint(); leave(now = true) }
+
+    override fun onPause() { super.onPause(); leave(now = false) }
+
+    override fun onResume() {
+        super.onResume()
+        // Back without having been away (a permission was asked, or the swipe was taken back): line up again.
+        if (left && shown.targetState) screen?.let { com.porch.app.notify.ChatHeadService.current?.chatShown(if (it == NEW) LIST else it) }
+        left = false
+    }
+
     override fun onStop() {
         com.porch.app.notify.ChatHeads.windowVisible = false
         // (put away by you: the heads went back with it. Saying it again now, late, would pull them
         // back down while you are already opening the next chat.)
-        if (shown.targetState) com.porch.app.notify.ChatHeadService.current?.chatClosed()
+        if (shown.targetState && !left) com.porch.app.notify.ChatHeadService.current?.chatClosed()
         super.onStop()
     }
 

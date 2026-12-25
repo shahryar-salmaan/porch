@@ -25,9 +25,21 @@ function emojiAssets() {
   };
 }
 
+// Places to choose from for a post: one list for both apps, kept with the Android app.
+const PLACES = path.resolve('android/app/src/main/assets/places_bd.tsv');
+function placeList() {
+  return {
+    name: 'porch-places',
+    configureServer(server) {
+      server.middlewares.use('/places_bd.tsv', (req, res) => { res.setHeader('Content-Type', 'text/plain; charset=utf-8'); fs.createReadStream(PLACES).pipe(res); });
+    },
+    closeBundle() { fs.copyFileSync(PLACES, path.resolve('dist/places_bd.tsv')); },
+  };
+}
+
 export default defineConfig({
   // JSX goes through src/lib/words, which turns emoji in any text into the same pictures everywhere.
-  plugins: [react({ jsxImportSource: 'porch-words' }), emojiAssets()],
+  plugins: [react({ jsxImportSource: 'porch-words' }), emojiAssets(), placeList()],
   resolve: { alias: { 'porch-words': path.resolve('src/lib/words') } },
   build: {
     rollupOptions: {

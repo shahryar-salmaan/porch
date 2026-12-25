@@ -5,8 +5,10 @@ import { useT } from '../lib/i18n.jsx';
 // sits in the circle. Gives back a square JPEG file (512×512), ready to upload.
 // Animated GIFs are not cropped (they would stop moving); callers skip this for them.
 const OUT = 512;
+// A cover's width for a height of 1. The app uses the same (`COVER_RATIO` in PhotoCrop.kt).
+const COVER_RATIO = 2.7;
 
-export function PhotoCrop({ file, onDone, onCancel }) {
+export function PhotoCrop({ file, cover = false, onDone, onCancel }) {
   const t = useT();
   const [img, setImg] = useState(null);
   const [url, setUrl] = useState(null);
@@ -28,11 +30,11 @@ export function PhotoCrop({ file, onDone, onCancel }) {
   }, [file]); // eslint-disable-line react-hooks/exhaustive-deps
 
   useEffect(() => {
-    const fit = () => setSize(Math.min(300, Math.round(window.innerWidth * 0.78)));
+    const fit = () => setSize(Math.min(cover ? 560 : 300, Math.round(window.innerWidth * (cover ? 0.9 : 0.78))));
     fit();
     window.addEventListener('resize', fit);
     return () => window.removeEventListener('resize', fit);
-  }, []);
+  }, [cover]);
 
   useEffect(() => {
     const esc = (e) => { if (e.key === 'Escape') onCancel(); };
@@ -42,17 +44,21 @@ export function PhotoCrop({ file, onDone, onCancel }) {
 
   const w = img?.naturalWidth || 1;
   const h = img?.naturalHeight || 1;
-  const scale = (size / Math.min(w, h)) * zoom;
+  // the frame the photo is cut to, and the view around it (a cover shows, dimmed, what is left out)
+  const tall = cover ? size / COVER_RATIO : size;
+  const viewH = cover ? Math.round(tall * 1.7) : size;
+  const fill = Math.max(size / w, tall / h);
+  const scale = fill * zoom;
   // keep the photo covering the whole circle
   const clamp = (p, s = scale) => {
     const mx = Math.max(0, (w * s - size) / 2);
-    const my = Math.max(0, (h * s - size) / 2);
+    const my = Math.max(0, (h * s - tall) / 2);
     return { x: Math.min(mx, Math.max(-mx, p.x)), y: Math.min(my, Math.max(-my, p.y)) };
   };
 
   function setZoomKeep(z) {
     const next = Math.min(4, Math.max(1, z));
-    const s = (size / Math.min(w, h)) * next;
+    const s = fill * next;
     setZoom(next);
     setPos((p) => clamp({ x: (p.x * next) / zoom, y: (p.y * next) / zoom }, s));
   }
@@ -79,14 +85,17 @@ export function PhotoCrop({ file, onDone, onCancel }) {
     if (!img) return;
     setBusy(true);
     const left = size / 2 - (w * scale) / 2 + pos.x;
-    const top = size / 2 - (h * scale) / 2 + pos.y;
+    const top = tall / 2 - (h * scale) / 2 + pos.y;
+    // a cover is never made bigger than the part of the photo it shows
+    const outW = cover ? Math.round(Math.min(1600, Math.max(540, size / scale))) : OUT;
+    const outH = cover ? Math.round(outW / COVER_RATIO) : OUT;
     const canvas = document.createElement('canvas');
-    canvas.width = OUT;
-    canvas.height = OUT;
+    canvas.width = outW;
+    canvas.height = outH;
     const ctx = canvas.getContext('2d');
     ctx.fillStyle = '#fff'; // see-through PNGs get a white background, not black
-    ctx.fillRect(0, 0, OUT, OUT);
-    ctx.drawImage(img, -left / scale, -top / scale, size / scale, size / scale, 0, 0, OUT, OUT);
+    ctx.fillRect(0, 0, outW, outH);
+    ctx.drawImage(img, -left / scale, -top / scale, size / scale, tall / scale, 0, 0, outW, outH);
     canvas.toBlob((b) => {
       setBusy(false);
       if (b) onDone(new File([b], 'photo.jpg', { type: 'image/jpeg' }));
@@ -96,16 +105,16 @@ export function PhotoCrop({ file, onDone, onCancel }) {
 
   return (
     <div className="sheet-backdrop crop-backdrop" onClick={onCancel}>
-      <div className="sheet card crop-sheet" role="dialog" aria-label={t('crop_title')} onClick={(e) => e.stopPropagation()}>
-        <h3>{t('crop_title')}</h3>
-        <p className="muted small">{t('crop_hint')}</p>
+      <div className={`sheet card crop-sheet${cover ? ' wide' : ''}`} role="dialog" aria-label={t(cover ? 'crop_coverTitle' : 'crop_title')} onClick={(e) => e.stopPropagation()}>
+        <h3>{t(cover ? 'crop_coverTitle' : 'crop_title')}</h3>
+        <p className="muted small">{t(cover ? 'crop_coverHint' : 'crop_hint')}</p>
         <div
           ref={view}
           className="crop-view"
-          style={{ width: size, height: size }}
+          style={{ width: size, height: viewH }}
           tabIndex={0}
           role="application"
-          aria-label={t('crop_hint')}
+          aria-label={t(cover ? 'crop_coverHint' : 'crop_hint')}
           onPointerDown={down}
           onPointerMove={move}
           onPointerUp={up}
@@ -122,11 +131,11 @@ export function PhotoCrop({ file, onDone, onCancel }) {
                 width: w * scale,
                 height: h * scale,
                 left: size / 2 - (w * scale) / 2 + pos.x,
-                top: size / 2 - (h * scale) / 2 + pos.y,
+                top: viewH / 2 - (h * scale) / 2 + pos.y,
               }}
             />
           )}
-          <span className="crop-ring" aria-hidden="true" />
+          <span className={cover ? 'crop-ring crop-wide' : 'crop-ring'} style={cover ? { inset: `${(viewH - tall) / 2}px 0` } : undefined} aria-hidden="true" />
         </div>
         <label className="crop-zoom">
           <span className="muted small">{t('crop_zoom')}</span>
@@ -134,7 +143,7 @@ export function PhotoCrop({ file, onDone, onCancel }) {
         </label>
         <div className="row crop-actions">
           <button type="button" className="btn small" onClick={onCancel}>{t('cancel')}</button>
-          <button type="button" className="btn small primary" disabled={!img || busy} onClick={use}>{t('crop_use')}</button>
+          <button type="button" className="btn small primary" disabled={!img || busy} onClick={use}>{t(cover ? 'crop_coverUse' : 'crop_use')}</button>
         </div>
       </div>
     </div>

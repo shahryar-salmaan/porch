@@ -1227,9 +1227,11 @@ a.composer-name { display: inline-block; color: inherit; }
 /* overflow: clip (not hidden) keeps the rounded corners without breaking the sticky Save bar */
 .ep-head { display: flex; align-items: center; justify-content: space-between; padding: 12px 12px 12px 18px; }
 .ep-head h3 { margin: 0; font-size: 18px; }
-.ep-cover { position: relative; height: 170px; background: linear-gradient(135deg, var(--accent), #f0b27a) center/cover; }
+.ep-cover { position: relative; aspect-ratio: 2.7; background: linear-gradient(135deg, var(--accent), #f0b27a) center/cover; }
 .ep-cover-actions { position: absolute; right: 12px; bottom: 12px; display: flex; gap: 6px; }
+@media (max-width: 560px) { .ep-cover-actions { top: 10px; bottom: auto; right: 10px; } }
 .ep-chip { display: inline-flex; align-items: center; gap: 6px; background: rgba(0,0,0,.55); color: #fff; border: 0; border-radius: 999px; padding: 7px 12px; font: inherit; font-size: 13px; font-weight: 600; cursor: pointer; backdrop-filter: blur(6px); }
+.ep-cover-actions .ep-chip { margin: 0; height: 34px; min-height: 0; padding: 0 12px; }
 .ep-chip:hover { background: rgba(0,0,0,.7); }
 .ep-photo-row { display: flex; align-items: flex-end; gap: 16px; padding: 0 18px; margin-top: -48px; position: relative; }
 .ep-photo { position: relative; flex: none; width: 104px; height: 104px; border-radius: 50%; border: 4px solid var(--card); background: var(--card); cursor: pointer; display: grid; place-items: center; }
@@ -2321,3 +2323,62 @@ button.note-pic { padding: 0; border: 0; background: none; cursor: pointer; }
 .id-look { display: grid; grid-template-columns: repeat(auto-fit, minmax(200px, 1fr)); gap: 8px; margin: 8px 0; }
 .id-look img { width: 100%; max-height: 360px; object-fit: contain; border-radius: 12px; background: var(--line); display: block; }
 .recheck-top p { margin: 0; }
+
+/* Pinned messages: one line under the chat's top bar, and the list of all of them */
+.pin-bar { display: flex; align-items: center; gap: 4px; flex-shrink: 0; border-bottom: 1px solid var(--line); }
+.pin-bar-main { flex: 1; min-width: 0; display: flex; align-items: center; gap: 10px; padding: 8px 4px; border: 0; background: none; color: inherit; font: inherit; text-align: left; cursor: pointer; }
+.pin-pieces { align-self: stretch; display: flex; flex-direction: column; gap: 2px; width: 3px; flex-shrink: 0; }
+.pin-pieces i { flex: 1; border-radius: 2px; background: color-mix(in srgb, var(--muted) 35%, transparent); }
+.pin-pieces i.on { background: var(--accent); }
+.chat.themed .pin-pieces i.on { background: var(--chat-accent); }
+.pin-text { flex: 1; min-width: 0; display: flex; flex-direction: column; gap: 1px; font-size: 14px; line-height: 1.35; }
+.pin-bar .pin-text strong { font-size: 12.5px; }
+.pin-picture { width: 36px; height: 36px; flex-shrink: 0; border-radius: 8px; overflow: hidden; background: var(--line); }
+.pin-picture img { width: 100%; height: 100%; object-fit: cover; display: block; }
+.pin-list { max-height: 80vh; overflow-y: auto; }
+.pin-list h3 { margin: 0; }
+.pin-card { display: flex; align-items: center; gap: 4px; border: 1px solid var(--line); border-radius: 16px; padding-right: 6px; }
+.pin-card-main { flex: 1; min-width: 0; display: flex; gap: 10px; padding: 12px; border: 0; background: none; color: inherit; font: inherit; text-align: left; cursor: pointer; overflow-wrap: anywhere; }
+.pin-card .pin-picture { width: 72px; height: 72px; margin-top: 6px; }
+.chat-info-row { display: flex; align-items: center; gap: 10px; width: 100%; padding: 10px 0; border: 0; background: none; color: inherit; font: inherit; text-align: left; cursor: pointer; }
+
+/* Message requests */
+.request-bar { flex-shrink: 0; display: flex; flex-direction: column; align-items: center; gap: 4px; padding: 16px 16px calc(16px + env(safe-area-inset-bottom)); border-top: 1px solid var(--line); text-align: center; }
+.request-bar p { margin: 0; color: var(--muted); font-size: 13.5px; }
+.request-buttons { display: flex; gap: 10px; width: 100%; max-width: 420px; margin-top: 10px; }
+.request-buttons .btn { flex: 1; min-height: 44px; justify-content: center; }
+.request-bar .link-btn { margin-top: 8px; color: var(--danger); min-height: 36px; }
+.request-card { display: block; }
+.request-card a { display: flex; flex-wrap: wrap; align-items: center; gap: 12px; color: inherit; text-decoration: none; }
+.request-card .request-buttons { max-width: none; margin-top: 12px; }
+.request-who { flex: 1; min-width: 0; display: flex; flex-direction: column; }
+.request-words { flex-basis: 100%; overflow-wrap: anywhere; }
+.declined-row { display: flex; align-items: center; gap: 10px; padding: 10px 12px; }
+.declined-row a { flex: 1; min-width: 0; display: flex; align-items: center; gap: 12px; color: inherit; text-decoration: none; }
+
+/* Photos in comments */
+.comment-photo { display: block; max-width: 100%; margin-top: 6px; padding: 0; border: 0; border-radius: 14px; overflow: hidden; background: var(--line); cursor: zoom-in; }
+.comment-photo img { width: 100%; height: 100%; object-fit: cover; display: block; }
+.comment-photo-held { margin-top: 6px; }
+.comment-photo-new { position: relative; width: 84px; height: 84px; margin: 8px 0; }
+.comment-photo-new img { width: 100%; height: 100%; object-fit: cover; border-radius: 14px; display: block; }
+.comment-photo-new button { position: absolute; top: -6px; right: -6px; width: 26px; height: 26px; display: grid; place-items: center; padding: 0; border: 0; border-radius: 50%; background: var(--ink); color: var(--bg); cursor: pointer; }
+
+/* Covers keep the shape they were positioned in */
+.profile-cover:not(.empty) { height: auto; aspect-ratio: 2.7; }
+.crop-sheet.wide { max-width: 620px; }
+.crop-ring.crop-wide { border-radius: 0; }
+.cover-preview { width: 100%; aspect-ratio: 2.7; object-fit: cover; border-radius: 14px; }
+
+/* Choosing a place for a post */
+.place-picker { margin: 8px 0 0 52px; }
+.place-picker > input { width: 100%; }
+.place-list { max-height: 260px; overflow-y: auto; margin: 6px 0; }
+.place-row { display: flex; align-items: center; gap: 12px; width: 100%; min-height: 44px; padding: 6px 8px; border: 0; border-radius: 10px; background: none; color: inherit; font: inherit; text-align: left; cursor: pointer; }
+.place-row:hover { background: var(--accent-soft); }
+.place-row > span { flex: 1; min-width: 0; display: flex; flex-direction: column; }
+.place-picker p { margin: 0; }
+@media (max-width: 640px) { .place-picker { margin-left: 0; } }
+.place-field .place-picker, .ab-chips .place-picker { margin: 6px 0 0; }
+.place-field-row { display: flex; align-items: center; gap: 4px; }
+.place-field-main { flex: 1; min-width: 0; display: flex; align-items: center; gap: 10px; min-height: 46px; padding: 10px 12px; border: 1px solid var(--line); border-radius: 12px; background: none; color: inherit; font: inherit; text-align: left; cursor: pointer; }

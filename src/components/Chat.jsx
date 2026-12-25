@@ -1,14 +1,18 @@
 import { viewAs } from '../lib/viewAs.js';
 import { isSticker, rememberSticker, stickerRef, stickerSrc, stickerUrl } from '../lib/stickers.js';
 import { StickerPanel, StickerPreview } from './StickerPanel.jsx';
-import { usePin } from '../lib/pins.js';
+import { usePinnedMessages } from '../lib/pins.js';
+import { nextPin } from '../lib/pinWords.js';
+import { PinnedBar, PinnedList } from './Pins.jsx';
+import { DeclinedBar, DeclinedList, RequestBar, RequestCard, WaitingBar, declinedToast } from './Requests.jsx';
 import { PhotoCrop } from './PhotoCrop.jsx';
 import { parseNoteReply } from '../lib/notes.js';
 import { createPortal } from 'react-dom';
 import { Fragment, useCallback, useEffect, useLayoutEffect, useMemo, useRef, useState, Suspense } from 'react';
 import { supabase } from '../supabase.js';
 import { onLiveMember, useApp } from '../lib/live.js';
-import { withReadMark } from '../lib/readMarks.js';
+import { canEdit, lastEditable } from '../lib/editMessage.js';
+import { withReadMark, withSeen } from '../lib/readMarks.js';
 import { useT } from '../lib/i18n.jsx';
 import { useDismiss } from '../lib/useDismiss.js';
 import { chatInboxRows, withLast } from '../lib/chatInbox.js';
@@ -18,7 +22,7 @@ import ChatSkeleton from './ChatSkeleton.jsx';
 import { pastedImage, uploadPhoto, loadMyChats } from '../lib/util.js';
 import { Avatar, NameBadges, LoadFailed, StillPictures } from './Bits.jsx';
 import ActiveStrip from './ActiveStrip.jsx';
-import { ask, showError, toast } from '../lib/feedback.jsx';
+import { ask, showError, toast, toastAction } from '../lib/feedback.jsx';
 import { Icon } from './Icons.jsx';
 import { MentionList } from './Mentions.jsx';
 import { PhotoViewer } from './PhotoViewer.jsx';
@@ -52,6 +56,9 @@ const withoutGameCode = (body, t) => typeof body === 'string' && /\[game:[0-9a-f
   ? body.replace(/\s*\[game:[0-9a-f-]{36}\]\s*$/, ' ' + t('playInApp'))
   : body;
 
+// The newest message of a chat, in the list.
+const rowWords = (c, t) => c.last_kind === 'temporary' ? t('disappearingMessage') : c.last_gif && !c.last_body ? t('gifSent') : c.last_has_audio ? t('voiceMessage') : c.last_sticker && !c.last_body ? t('sticker') : c.last_has_image && !c.last_body ? t('photo') : (sharedPostId(c.last_body) ? t('sharedAPost') : parseNoteReply(c.last_body)?.reply || withoutGameCode(c.last_body, t) || '');
+
 const PROFILE_FIELDS = 'id, username, display_name, avatar_url, is_bot, verified';
 const PAGE = 60;
 
@@ -62,10 +69,13 @@ const typingChannels = new Map();
 function typingChannel(chatId) {
   if (!typingChannels.has(chatId)) {
     const listeners = new Set();
+    const entry = { listeners, joined: false, told: 0 };
     const channel = supabase.channel(`typing:${chatId}`, { config: { broadcast: { self: false } } });
     channel.on('broadcast', { event: 'typing' }, ({ payload }) => listeners.forEach((fn) => fn(payload)));
-    channel.subscribe();
-    typingChannels.set(chatId, { channel, listeners });
+    // "Seen" the same short way: "read up to message 123", straight to whoever has the chat open
+    channel.on('broadcast', { event: 'seen' }, ({ payload }) => listeners.forEach((fn) => fn(payload, 'seen')));
+    channel.subscribe((status) => { entry.joined = status === 'SUBSCRIBED'; if (entry.joined) listeners.forEach((fn) => fn(null, 'joined')); });
+    typingChannels.set(chatId, Object.assign(entry, { channel }));
   }
   return typingChannels.get(chatId);
 }
@@ -201,14 +211,18 @@ export function ChatList({ section }) {
         </div>
       )}
       {rows?.length === 0 && <p className="muted center empty">{t(emptyKey)}</p>}
-      {rows?.length > 0 && (
+      {inbox === 'requests' && rows?.map((c) => (
+        <RequestCard key={c.id} c={c} meId={me.id} words={rowWords(c, t)} onAnswered={() => setReload((n) => n + 1)} />
+      ))}
+      {inbox === 'requests' && <DeclinedList version={`${chatVersion}:${reload}`} onAccepted={() => setReload((n) => n + 1)} />}
+      {inbox !== 'requests' && rows?.length > 0 && (
         <div className="card chat-list">
           {rows.map((c) => {
             const title = c.kind === 'group' ? c.name : c.other_nickname || c.other_name || t('deletedUser');
             const pic = c.kind === 'group'
               ? { id: null, display_name: c.name, avatar_url: c.avatar_url }
               : { id: c.other_id, display_name: c.other_name, avatar_url: c.other_avatar };
-            const said = c.last_kind === 'temporary' ? t('disappearingMessage') : c.last_gif && !c.last_body ? t('gifSent') : c.last_has_audio ? t('voiceMessage') : c.last_sticker && !c.last_body ? t('sticker') : c.last_has_image && !c.last_body ? t('photo') : (sharedPostId(c.last_body) ? t('sharedAPost') : parseNoteReply(c.last_body)?.reply || withoutGameCode(c.last_body, t) || '');
+            const said = rowWords(c, t);
             const preview = said && c.last_sender === me.id && c.last_kind !== 'system' ? `${t('youPrefix')}${said}`
               : said && c.last_sender_name ? `${c.last_sender_name.split(' ')[0]}: ${said}` : said;
             const unread = Number(c.unread) > 0;
@@ -368,10 +382,21 @@ function OneChat({ chatId }) {
   const [retry, setRetry] = useState(0);
   const [replyTo, setReplyTo] = useState(null);
   const [editing, setEditing] = useState(null);
+  const typeAgain = useRef(false); // after an edit the cursor goes back to the box
+  function editLast() {
+    const m = lastEditable(messages, me.id);
+    if (!m || messageExpired(m)) return false;
+    setReplyTo(null);
+    setEditing(m);
+    document.querySelector(`[data-mid="${m.id}"]`)?.scrollIntoView({ block: 'nearest' });
+    return true;
+  }
   const [forwarding, setForwarding] = useState(null); // a message being forwarded to other chats
   const [searching, setSearching] = useState(false); // the search bar under the chat's title
   const [flash, setFlash] = useState(null); // the message a search result jumped to, lit up for a moment
   const [typing, setTyping] = useState({});
+  const [heard, setHeard] = useState({}); // "seen" just heard, straight from the others
+  const [joined, setJoined] = useState(0);
   const [showInfo, setShowInfo] = useState(false);
 
   const [formerMembers, setFormerMembers] = useState({});
@@ -389,8 +414,10 @@ function OneChat({ chatId }) {
       .then(({ data }) => { if (data?.length) setExtraQuotes((x) => ({ ...x, ...Object.fromEntries(data.map((m) => [m.id, m])) })); });
   }, [messages, byId, chatId]); // eslint-disable-line react-hooks/exhaustive-deps
   const mine = memberById[me.id];
-  const pin = usePin('message', chatId, me.id);
-  const pinned = byId[pin.id] || pin.message;
+  const pins = usePinnedMessages(chatId, me.id);
+  const pinIds = useMemo(() => new Set(pins.list.map((m) => m.id)), [pins.list]);
+  const [showingPin, setShowingPin] = useState(null); // the pin in the bar
+  const [pinsOpen, setPinsOpen] = useState(false);
   const canPin = mine && members.every(m => m.request_state === 'open') &&
     (chat?.kind === 'direct' || mine.role === 'admin');
   const others = members.filter((m) => m.profile.id !== me.id);
@@ -643,8 +670,13 @@ function OneChat({ chatId }) {
   // Live: someone else typing.
   useEffect(() => {
     const tc = typingChannel(chatId);
-    const onTyping = (payload) => {
+    const onTyping = (payload, what) => {
+      if (what === 'joined') return setJoined((n) => n + 1);
       if (!payload?.id || payload.id === me.id) return;
+      if (what === 'seen') {
+        if (Number(payload.m) > 0) setHeard((h) => ({ ...h, [payload.id]: { upTo: Number(payload.m), at: Date.now() } }));
+        return;
+      }
       setTyping((tp) => ({ ...tp, [payload.id]: Date.now() }));
     };
     tc.listeners.add(onTyping);
@@ -656,6 +688,25 @@ function OneChat({ chatId }) {
       clearInterval(sweep);
     };
   }, [chatId, me.id]);
+
+  // Seen, at once: the newest message is on this screen, so whoever wrote it hears so straight away (not while you
+  // haven't accepted their request). It is saved in the database as before, further down.
+  const newestHere = messages[messages.length - 1];
+  const iAmIn = mine && !['pending', 'declined'].includes(mine.request_state);
+  useEffect(() => {
+    const tell = () => {
+      const tc = typingChannel(chatId);
+      if (viewAs || !iAmIn || !newestHere || document.hidden || newestHere.sender_id === me.id || !tc.joined || newestHere.id <= tc.told) return;
+      tc.told = newestHere.id;
+      tc.channel.send({ type: 'broadcast', event: 'seen', payload: { id: me.id, m: newestHere.id } });
+    };
+    tell();
+    document.addEventListener('visibilitychange', tell);
+    return () => document.removeEventListener('visibilitychange', tell);
+  }, [chatId, me.id, iAmIn, newestHere?.id, joined]); // eslint-disable-line react-hooks/exhaustive-deps
+  useEffect(() => {
+    setMembers((list) => withSeen(list, heard, newestHere?.id || 0));
+  }, [heard, newestHere?.id]);
 
   // Live: new and edited messages.
   useEffect(() => {
@@ -812,6 +863,7 @@ function OneChat({ chatId }) {
     if (editing) {
       // change it on screen at once; put it back if saving fails
       const before = editing;
+      typeAgain.current = true;
       setEditing(null);
       setMessages((list) => list.map((m) => (m.id === before.id ? { ...m, body, edited_at: new Date().toISOString() } : m)));
       const { error } = await supabase.from('messages').update({ body }).eq('id', before.id);
@@ -872,10 +924,31 @@ function OneChat({ chatId }) {
     return true;
   }
 
+  async function answer(accept) {
+    const { error } = await supabase.rpc('answer_chat_request', { p_chat: chatId, p_accept: accept });
+    if (error) return showError(error);
+    if (accept) return loadMembers();
+    declinedToast(chatId, t);
+    window.location.hash = '#/chats/requests';
+  }
+  async function blockThem() {
+    if (!(await ask(t('confirmBlockProfile', { name: other.display_name })))) return;
+    const { error } = await supabase.from('blocks').insert({ blocker: me.id, blocked: other.id });
+    if (error) return showError(error);
+    window.location.hash = '#/chats';
+  }
+
+  async function togglePin(m) {
+    const on = !pinIds.has(m.id);
+    if (!(await pins.set(m.id, on))) return;
+    if (on) { setShowingPin(m.id); toast(t('messagePinned')); }
+    else toastAction(t('messageUnpinned'), t('undo'), () => pins.set(m.id, true));
+  }
+
   async function act(action, m) {
     if (action === 'vote') return vote(m, m.choice);
     if (action === 'votes') return setVotesFor(m.id);
-    if (action === 'pin') return pin.toggle(m.id);
+    if (action === 'pin') return togglePin(m);
     if (action === 'sticker') return send({ sticker: stickerRef(m.image_url) });
     if (action === 'reply') setReplyTo(m);
     if (action === 'edit') setEditing(m);
@@ -904,17 +977,23 @@ function OneChat({ chatId }) {
   const visibleMessages = messages.filter((m) => m.id > (mine?.cleared_id || 0) && !m.deleted_at && !messageExpired(m));
   const newestFirst = [...visibleMessages].reverse();
   // Seen markers attach to the newest visible message each other person has seen.
+  // (someone who hasn't accepted your request yet: you aren't told they read it)
+  const othersIn = others.filter((o) => !['pending', 'declined'].includes(o.request_state));
   const seenAt = {};
-  for (const m of others) {
+  for (const m of othersIn) {
     const seen = newestFirst.find((x) => x.id <= m.last_read_id);
     if (seen) (seenAt[seen.id] ||= []).push(m.profile);
   }
   const myLast = newestFirst.find((x) => x.sender_id === me.id && x.id > 0 && !x.sending && !x.failed);
-  const myLastState = !myLast || others.some((o) => (o.last_read_id || 0) >= myLast.id) ? null
-    : others.some((o) => (o.last_delivered_id || 0) >= myLast.id) ? t('delivered') : t('sent');
+  const myLastState = !myLast || othersIn.some((o) => (o.last_read_id || 0) >= myLast.id) ? null
+    : othersIn.some((o) => (o.last_delivered_id || 0) >= myLast.id) ? t('delivered') : t('sent');
   const typingNames = Object.keys(typing)
     .map((id) => memberById[id]?.profile.display_name)
     .filter(Boolean);
+
+  // the newest copy of each pin, without those deleted, cleared away or set to disappear
+  const pinned = !mine ? [] : pins.list.map((m) => byId[m.id] || m)
+    .filter((m) => m.id > (mine.cleared_id || 0) && !m.deleted_at && !m.expires_at);
 
   const title = chat.kind === 'group' ? chat.name : other?.display_name || t('deletedUser');
   const shown = [
@@ -965,17 +1044,16 @@ function OneChat({ chatId }) {
       </div>
 
       {searching && <ChatSearch chatId={chatId} clearedId={mine?.cleared_id || 0} members={memberById} onPick={jumpTo} onClose={() => setSearching(false)} />}
-      {showInfo && <ChatInfo chat={chat} members={members} clearedId={mine?.cleared_id || 0} onJump={jumpTo} onChanged={loadMembers} onStyle={(c) => setChat((old) => ({ ...old, ...c }))} onClose={() => setShowInfo(false)} />}
+      {showInfo && <ChatInfo chat={chat} members={members} clearedId={mine?.cleared_id || 0} onJump={jumpTo} onChanged={loadMembers} onStyle={(c) => setChat((old) => ({ ...old, ...c }))} onClose={() => setShowInfo(false)}
+        pinnedCount={pinned.length} onPinned={() => { setShowInfo(false); setPinsOpen(true); }} />}
 
-      {mine && pinned && pinned.id > (mine.cleared_id || 0) && !pinned.deleted_at && !pinned.expires_at && (
-        <details key={pinned.id} style={{ padding: '8px 16px', maxHeight: '36%', overflowY: 'auto', flexShrink: 0 }}>
-          <summary style={{ cursor: 'pointer' }}><Icon name="pushpin" size={15} /> {t('pinnedMessage')}</summary>
-          <Message m={pinned} fromMe={pinned.sender_id === me.id} first last
-            sender={memberById[pinned.sender_id]?.profile} members={memberById} meId={me.id}
-            onAction={act} reacts={reactions[pinned.id]} onReact={emoji => react(pinned, emoji)}
-            canPin={canPin} pinned />
-          {canPin && <button className="link-btn" onClick={() => pin.toggle(pinned.id)}>{t('unpinItem')}</button>}
-        </details>
+      {pinned.length > 0 && !searching && (
+        <PinnedBar pins={pinned} showing={showingPin} onAll={() => setPinsOpen(true)}
+          onOpen={(m) => { jumpTo(m.id); setShowingPin(nextPin(pinned, m.id)); }} />
+      )}
+      {pinsOpen && (
+        <PinnedList pins={pinned} meId={me.id} members={memberById} onUnpin={canPin && !viewAs ? togglePin : null}
+          onClose={() => setPinsOpen(false)} onOpen={(m) => { setPinsOpen(false); setShowingPin(m.id); jumpTo(m.id); }} />
       )}
       <div className="messages-wrap">
       <div className="messages" ref={boxRef} onScroll={onScroll}>
@@ -1011,7 +1089,7 @@ function OneChat({ chatId }) {
               <Message
                 flash={flash === m.id}
                 canPin={canPin && m.id > 0 && !m.expires_at}
-                pinned={m.id === pin.id}
+                pinned={pinIds.has(m.id)}
                 first={firstOfRun}
                 last={lastOfRun}
                 m={m}
@@ -1061,18 +1139,12 @@ function OneChat({ chatId }) {
       </div>
 
       {mine?.request_state === 'pending' ? (
-        <div className="row center">
-          {[true, false].map(accept => <button key={String(accept)} className="btn" onClick={async () => {
-            const { error } = await supabase.rpc('answer_chat_request', { p_chat: chatId, p_accept: accept });
-            if (error) return showError(error);
-            if (accept) await loadMembers();
-            else window.location.hash = '#/chats';
-          }}>{t(accept ? 'accept' : 'decline')}</button>)}
-        </div>
-      ) : members.some(m => m.request_state === 'declined') ? (
-        <p className="muted center">{t('requestDeclined')}</p>
-      ) : messages.length > 0 && members.some(m => m.request_state === 'pending') ? (
-        <p className="muted center">{t('requestWaiting')}</p>
+        <RequestBar name={title} isGroup={chat.kind === 'group'} onAnswer={answer} onBlock={other ? blockThem : null} />
+      ) : mine?.request_state === 'declined' ? (
+        <DeclinedBar name={title} onAccept={() => answer(true)} />
+      ) : chat.kind === 'direct' && othersIn.length === 0 && others.length > 0 && messages.length > 0 ? (
+        // whether they said no is theirs to know
+        <WaitingBar name={title} />
       ) : viewAs ? (
         <p className="muted center">{t('viewAsChatNote')}</p>
       ) : banned ? (
@@ -1085,19 +1157,22 @@ function OneChat({ chatId }) {
           replySender={replyTo ? memberById[replyTo.sender_id]?.profile : null}
           editing={editing}
           onCancel={() => {
+            typeAgain.current = Boolean(editing);
             setReplyTo(null);
             setEditing(null);
           }}
+          onEditLast={editLast}
+          typeAgain={typeAgain}
           onTyping={sendTyping}
           quick={chat.quick_emoji}
           textOnly={Boolean(chat.disappearing_seconds)}
           allowEveryone={chat.kind === 'group'}
           onSend={send}
-          onPoll={chat.kind === 'group' ? () => setPollMaker(true) : null}
+          onPoll={chat.kind === 'group' || (other && !other.is_bot) ? () => setPollMaker(true) : null}
         />
       )}
       {coins && <ChatCoins chatId={chatId} people={coinPeople} onClose={() => setCoins(false)} />}
-      {pollMaker && <PollMaker onSend={sendPoll} onClose={() => setPollMaker(false)} />}
+      {pollMaker && <PollMaker group={chat.kind === 'group'} onSend={sendPoll} onClose={() => setPollMaker(false)} />}
       {votesOf?.poll && (
         <PollVotes m={votesOf} members={memberById} onEnd={() => endPoll(votesOf)} onClose={() => setVotesFor(null)}
           canEnd={!viewAs && !votesOf.poll.ended && (votesOf.sender_id === me.id || mine?.role === 'admin')} />
@@ -1469,7 +1544,7 @@ function MessageActions({ canPin, pinned, at, fromMe, m, reactSet, myReact, t, o
     canPin && ['pin', t(pinned ? 'unpinItem' : 'pinItem'), 'pushpin'],
     m.body && ['copy', t('copy'), 'copy'],
     canForward(m) && ['forward', t('forward'), 'send'],
-    fromMe && m.body && !m.poll && !m.coins && ['edit', t('edit'), 'edit'],
+    fromMe && canEdit(m, m.sender_id) && ['edit', t('edit'), 'edit'],
     fromMe && ['delete', t('unsendMessage'), 'trash'],
     !fromMe && ['report', t('report'), 'flag'],
   ].filter(Boolean);
@@ -1547,7 +1622,7 @@ function LastSeen({ profile, live }) {
   return <span className="ellipsis">{on ? t('activeNow') : !live && at ? lastSeenText(at, t) : `@${profile.username}`}</span>;
 }
 
-function Composer({ members, replyTo, replySender, editing, onCancel, onTyping, onSend, quick, textOnly, allowEveryone, onPoll }) {
+function Composer({ members, replyTo, replySender, editing, onCancel, onTyping, onSend, quick, textOnly, allowEveryone, onPoll, onEditLast, typeAgain }) {
   const t = useT();
   const [text, setText] = useState(editing?.body || '');
   const [file, setFile] = useState(null);
@@ -1572,7 +1647,12 @@ function Composer({ members, replyTo, replySender, editing, onCancel, onTyping, 
 
   useEffect(() => {
     if (replyTo || editing) inputRef.current?.focus();
+    if (editing) inputRef.current?.setSelectionRange(editing.body.length, editing.body.length); // carry on at the end
   }, [replyTo, editing]);
+  useEffect(() => {
+    if (typeAgain.current && !editing && window.matchMedia('(pointer: fine)').matches) inputRef.current?.focus();
+    typeAgain.current = false;
+  }, [editing, typeAgain]);
 
   // The box grows with what you write, up to about five lines.
   useLayoutEffect(() => {
@@ -1680,6 +1760,9 @@ function Composer({ members, replyTo, replySender, editing, onCancel, onTyping, 
             }}
             onKeyDown={(e) => {
               if (e.key === 'Enter' && !e.shiftKey && window.matchMedia('(pointer: fine)').matches) submit(e);
+              // Up in an empty box: edit your last message. Escape: leave it as it was.
+              else if (e.key === 'ArrowUp' && !text && !file && !editing && !e.shiftKey && !e.ctrlKey && !e.altKey && !e.metaKey) { if (onEditLast()) e.preventDefault(); }
+              else if (e.key === 'Escape' && (editing || replyTo)) { e.preventDefault(); onCancel(); }
             }}
             onPaste={(e) => { const f = !editing && !textOnly && pastedImage(e); if (f) { e.preventDefault(); setFile(f); } }}
           />
@@ -1815,7 +1898,7 @@ function ChatPhotoTile({ m, onClick, label }) {
   );
 }
 
-function ChatInfo({ chat, members, clearedId = 0, onJump = () => {}, onChanged, onStyle, onClose }) {
+function ChatInfo({ chat, members, clearedId = 0, pinnedCount = 0, onPinned, onJump = () => {}, onChanged, onStyle, onClose }) {
   const { me } = useApp();
   const t = useT();
   const [adding, setAdding] = useState(false);
@@ -1875,6 +1958,10 @@ function ChatInfo({ chat, members, clearedId = 0, onJump = () => {}, onChanged, 
         <h3>{chat.kind === 'group' ? chat.name : t('chatInfo')}</h3>
         <button className="icon-btn" onClick={onClose} aria-label={t('cancel')}><Icon name="close" size={20} /></button>
       </div>
+      <button type="button" className="chat-info-row" onClick={onPinned}>
+        <Icon name="pushpin" size={20} /> <span className="grow">{t('pinnedMessages')}</span>
+        {pinnedCount > 0 && <span className="muted">{pinnedCount}</span>} <Icon name="chevron" size={18} />
+      </button>
       <ChatPhotos chatId={chat.id} clearedId={clearedId} onJump={(id) => { onClose(); onJump(id); }} />
       {chat.disappearing_seconds != null && members.length > 0 && members.every((m) => m.request_state === 'open')
         && (chat.kind !== 'group' || isGroupAdmin) && (

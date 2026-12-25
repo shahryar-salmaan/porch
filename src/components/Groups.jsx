@@ -5,6 +5,7 @@ import { supabase } from '../supabase.js';
 import { useApp } from '../lib/live.js';
 import { useT } from '../lib/i18n.jsx';
 import { uploadPhoto, friendlyError } from '../lib/util.js';
+import { PhotoCrop } from './PhotoCrop.jsx';
 import { Avatar, NameBadges, LoadFailed } from './Bits.jsx';
 import { Composer, PostList } from './Feed.jsx';
 import { ExploreTabs } from './People.jsx';
@@ -331,13 +332,22 @@ function GroupSettings({ group, onSaved }) {
   const t = useT();
   const [form, setForm] = useState({ name: group.name, description: group.description, privacy: group.privacy, rules: group.rules || '', question: group.join_question || '' });
   const [cover, setCover] = useState(null);
+  const [cropping, setCropping] = useState(null); // a cover being positioned
   const [busy, setBusy] = useState(false);
+
+  const [coverUrl, setCoverUrl] = useState(null);
+  useEffect(() => {
+    if (!cover) return setCoverUrl(null);
+    const u = URL.createObjectURL(cover);
+    setCoverUrl(u);
+    return () => URL.revokeObjectURL(u);
+  }, [cover]);
 
   async function save(e) {
     e.preventDefault();
     setBusy(true);
     try {
-      const cover_url = cover ? await uploadPhoto(me.id, cover, 1500) : null;
+      const cover_url = cover ? await uploadPhoto(me.id, cover, 1600) : null;
       const { error } = await supabase.rpc('update_community', {
         p_id: group.id, p_name: form.name, p_description: form.description, p_privacy: form.privacy, p_cover_url: cover_url,
       });
@@ -359,7 +369,12 @@ function GroupSettings({ group, onSaved }) {
     <form className="card form" onSubmit={save}>
       <label>{t('groupName')}<input value={form.name} onChange={(e) => setForm({ ...form, name: e.target.value })} maxLength={60} required /></label>
       <label>{t('groupDescription')}<textarea rows={3} maxLength={500} value={form.description} onChange={(e) => setForm({ ...form, description: e.target.value })} /></label>
-      <label>{t('coverPhoto')}<input type="file" accept="image/*" onChange={(e) => setCover(e.target.files?.[0] || null)} /></label>
+      <label>{t('coverPhoto')}<input type="file" accept="image/*" onChange={(e) => {
+        const f = e.target.files?.[0] || null;
+        if (f && f.type.startsWith('image/') && f.type !== 'image/gif') { e.target.value = ''; setCropping(f); } else setCover(f);
+      }} /></label>
+      {coverUrl && <img className="cover-preview" src={coverUrl} alt="" />}
+      {cropping && <PhotoCrop cover file={cropping} onCancel={() => setCropping(null)} onDone={(f) => { setCropping(null); setCover(f); }} />}
       <div className="segmented">
         <button type="button" className={form.privacy === 'public' ? 'on' : ''} onClick={() => setForm({ ...form, privacy: 'public' })}><Icon name="globe" size={16} /> {t('publicGroup')}</button>
         <button type="button" className={form.privacy === 'private' ? 'on' : ''} onClick={() => setForm({ ...form, privacy: 'private' })}><Icon name="lock" size={16} /> {t('privateGroup')}</button>

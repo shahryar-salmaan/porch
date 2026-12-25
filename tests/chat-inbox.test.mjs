@@ -8,6 +8,7 @@ const chats = [
   { id: 3, kind: 'direct', request_state: 'pending', unread: 2 },
   { id: 4, kind: 'group', request_state: 'open', unread: 0 },
   { id: 5, kind: 'direct', request_state: 'open', unread: 1 },
+  { id: 6, kind: 'direct', request_state: 'declined', unread: 1 },
 ];
 const ids = (inbox, filter) => chatInboxRows(chats, inbox, filter).map(({ id }) => id);
 
