@@ -91,7 +91,7 @@ fun ChatPhotoTray(
             }
         }
     }
-    viewing?.let { u -> PhotoViewer(u.toString(), onDismiss = { viewing = null }) }
+    viewing?.let { u -> PhotoViewer(photos.map { it.toString() }, photos.indexOf(u), onDismiss = { viewing = null }) }
 }
 
 @Composable

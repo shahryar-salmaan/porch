@@ -12,6 +12,8 @@ import androidx.compose.foundation.gestures.calculateZoom
 import androidx.compose.ui.geometry.isSpecified
 import androidx.compose.ui.input.pointer.positionChanged
 import androidx.compose.foundation.layout.Box
+import androidx.compose.foundation.pager.HorizontalPager
+import androidx.compose.foundation.pager.rememberPagerState
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.navigationBarsPadding
 import androidx.compose.foundation.layout.fillMaxSize
@@ -45,82 +47,54 @@ import com.porch.app.ui.theme.LikeRed
 import kotlinx.coroutines.launch
 import kotlin.math.abs
 
+/** One photo on a black screen. */
+@Composable
+fun PhotoViewer(url: String, onDismiss: () -> Unit, footer: (@Composable () -> Unit)? = null) =
+    PhotoViewer(listOf(url), 0, onDismiss, footer = footer?.let { f -> { f() } })
+
 /**
- * A photo on a black screen. Pinch or double-tap to zoom, drag to look
- * around, and swipe down (or tap X) to close.
+ * Photos on a black screen, starting with number [start]: slide sideways for the next one, pinch or
+ * double-tap to zoom, drag to look around, and swipe down (or tap X) to close.
+ * [link] turns what is in [photos] into an address (private chat photos need a fresh link); null while it is on its way.
  */
 @Composable
-fun PhotoViewer(url: String, onDismiss: () -> Unit, footer: (@Composable () -> Unit)? = null) {
+fun PhotoViewer(
+    photos: List<String>, start: Int, onDismiss: () -> Unit,
+    link: @Composable (String) -> String? = { it }, onPage: (Int) -> Unit = {}, footer: (@Composable (Int) -> Unit)? = null,
+) {
     // Floating chat heads sit above every window: move them out of the way while the photo is open.
     androidx.compose.runtime.DisposableEffect(Unit) {
         com.porch.app.notify.ChatHeadService.current?.setCovered(true)
         onDispose { com.porch.app.notify.ChatHeadService.current?.setCovered(false) }
     }
     Dialog(onDismissRequest = onDismiss, properties = DialogProperties(usePlatformDefaultWidth = false, decorFitsSystemWindows = false)) {
-        var scale by remember { mutableFloatStateOf(1f) }
-        var offset by remember { mutableStateOf(Offset.Zero) }
+        PhotoPages(photos, start, onDismiss, link, onPage, footer)
+    }
+}
+
+@Composable
+internal fun PhotoPages(
+    photos: List<String>, start: Int, onDismiss: () -> Unit,
+    link: @Composable (String) -> String? = { it }, onPage: (Int) -> Unit = {}, footer: (@Composable (Int) -> Unit)? = null,
+) {
+        val pager = rememberPagerState(start.coerceIn(0, photos.lastIndex)) { photos.size }
+        val at = pager.currentPage
+        LaunchedEffect(pager.settledPage) { onPage(pager.settledPage) }
+        var zoomed by remember { mutableStateOf(false) }   // the photo on screen: then a finger moves it, not the page
+        var url by remember { mutableStateOf<String?>(null) }   // its address, for Save
         val drop = remember { Pulled() }   // how far it's been pulled down to close
         val scope = rememberCoroutineScope()
         val fade = (1f - abs(drop.value) / 900f).coerceIn(0.3f, 1f)
         Box(Modifier.fillMaxSize().background(Color.Black.copy(alpha = fade))) {
-            AsyncImage(
-                url, "Photo", contentScale = ContentScale.Fit,
-                modifier = Modifier.fillMaxSize()
-                    .pointerInput(Unit) {
-                        detectTapGestures(onDoubleTap = { tap ->
-                            if (scale > 1f) { scale = 1f; offset = Offset.Zero }
-                            else { scale = 2.5f; offset = (Offset(size.width / 2f, size.height / 2f) - tap) * 1.5f }
-                        })
-                    }
-                    // One handler for everything, so pinching, panning and pulling down to close
-                    // never fight: two fingers zoom around the point between them; one finger moves
-                    // a zoomed photo (kept on screen) or, when not zoomed, pulls it down to close.
-                    .pointerInput(Unit) {
-                        awaitEachGesture {
-                            awaitFirstDown(requireUnconsumed = false)
-                            var pinched = false
-                            var pulling = false
-                            var pulled = 0f
-                            val slop = viewConfiguration.touchSlop
-                            do {
-                                val event = awaitPointerEvent()
-                                val fingers = event.changes.count { it.pressed }
-                                val zoom = event.calculateZoom()
-                                val pan = event.calculatePan()
-                                if (fingers >= 2) pinched = true
-                                if (fingers >= 2 || (scale > 1f && !pulling)) {
-                                    if (zoom != 1f || pan != Offset.Zero) {
-                                        val middle = Offset(size.width / 2f, size.height / 2f)
-                                        val focus = event.calculateCentroid(useCurrent = true).let { if (it.isSpecified) it - middle else Offset.Zero }
-                                        val next = (scale * zoom).coerceIn(1f, 5f)
-                                        var o = focus - (focus - offset) * (next / scale) + pan
-                                        val maxX = size.width * (next - 1f) / 2f
-                                        val maxY = size.height * (next - 1f) / 2f
-                                        o = Offset(o.x.coerceIn(-maxX, maxX), o.y.coerceIn(-maxY, maxY))
-                                        scale = next
-                                        offset = if (next == 1f) Offset.Zero else o
-                                        event.changes.forEach { if (it.positionChanged()) it.consume() }
-                                    }
-                                } else if (fingers == 1 && !pinched && scale == 1f) {
-                                    pulled += pan.y
-                                    if (!pulling && abs(pulled) > slop) pulling = true
-                                    if (pulling) {
-                                        drop.put(drop.value + pan.y)
-                                        event.changes.forEach { if (it.positionChanged()) it.consume() }
-                                    }
-                                }
-                            } while (event.changes.any { it.pressed })
-                            if (pulling) {
-                                if (abs(drop.value) > 220f) onDismiss()
-                                else drop.glide(scope, 0f)
-                            }
-                        }
-                    }
-                    .graphicsLayer {
-                        scaleX = scale; scaleY = scale
-                        translationX = offset.x; translationY = offset.y + drop.value
-                    },
-            )
+            HorizontalPager(pager, Modifier.fillMaxSize(), userScrollEnabled = photos.size > 1 && !zoomed, pageSpacing = 16.dp,
+                beyondViewportPageCount = if (photos.size > 1) 1 else 0) { page ->
+                val address = link(photos[page])
+                if (page == at) androidx.compose.runtime.SideEffect { url = address }
+                PhotoPage(address, page == at, drop, onZoom = { if (page == at) zoomed = it }, onDismiss)
+            }
+            if (photos.size > 1) Text("${at + 1} of ${photos.size}", color = Color.White, fontSize = 14.sp,
+                modifier = Modifier.align(Alignment.TopCenter).safeDrawingPadding().padding(top = 16.dp)
+                    .background(Color.Black.copy(alpha = 0.45f), androidx.compose.foundation.shape.CircleShape).padding(horizontal = 12.dp, vertical = 6.dp))
             // Dark circles behind the buttons, so they show on bright photos too (a white
             // screenshot hid the Save button completely).
             IconButton(onClick = onDismiss, modifier = Modifier.align(Alignment.TopStart).safeDrawingPadding().padding(8.dp),
@@ -131,10 +105,11 @@ fun PhotoViewer(url: String, onDismiss: () -> Unit, footer: (@Composable () -> U
             val context = androidx.compose.ui.platform.LocalContext.current
             var saving by remember { mutableStateOf(false) }
             fun save() {
-                if (saving) return
+                val now = url
+                if (saving || now == null) return
                 saving = true
                 scope.launch {
-                    val ok = kotlinx.coroutines.withContext(kotlinx.coroutines.Dispatchers.IO) { runCatching { savePhoto(context, url) } }
+                    val ok = kotlinx.coroutines.withContext(kotlinx.coroutines.Dispatchers.IO) { runCatching { savePhoto(context, now) } }
                     saving = false
                     com.porch.app.data.AppState.toast(if (ok.isSuccess) "Saved to your photos" else "Couldn't save the photo. Please try again.")
                 }
@@ -162,12 +137,85 @@ fun PhotoViewer(url: String, onDismiss: () -> Unit, footer: (@Composable () -> U
                 }
             }
             // e.g. a post's love button, on a soft dark fade at the bottom
-            if (footer != null && scale == 1f) Box(
+            if (footer != null && !zoomed) Box(
                 Modifier.align(Alignment.BottomCenter).fillMaxWidth()
                     .background(androidx.compose.ui.graphics.Brush.verticalGradient(listOf(Color.Transparent, Color.Black.copy(alpha = 0.6f))))
                     .navigationBarsPadding().padding(horizontal = 12.dp, vertical = 10.dp),
-            ) { footer() }
+            ) { footer(at) }
         }
+}
+
+/** One of the photos. Its zoom goes back to normal once you slide away from it. */
+@Composable
+private fun PhotoPage(url: String?, now: Boolean, drop: Pulled, onZoom: (Boolean) -> Unit, onDismiss: () -> Unit) {
+    var scale by remember { mutableFloatStateOf(1f) }
+    var offset by remember { mutableStateOf(Offset.Zero) }
+    var shown by remember(url) { mutableStateOf(false) }
+    val scope = rememberCoroutineScope()
+    LaunchedEffect(now) { if (!now) { scale = 1f; offset = Offset.Zero } }
+    LaunchedEffect(now, scale > 1f) { if (now) onZoom(scale > 1f) }
+    Box(Modifier.fillMaxSize(), contentAlignment = Alignment.Center) {
+        if (!shown) androidx.compose.material3.CircularProgressIndicator(Modifier.size(28.dp), color = Color.White.copy(alpha = 0.7f), strokeWidth = 2.5.dp)
+        AsyncImage(
+            url, "Photo", contentScale = ContentScale.Fit,
+            onState = { if (it is coil3.compose.AsyncImagePainter.State.Success || it is coil3.compose.AsyncImagePainter.State.Error) shown = true },
+            modifier = Modifier.fillMaxSize()
+                .pointerInput(Unit) {
+                    detectTapGestures(onDoubleTap = { tap ->
+                        if (scale > 1f) { scale = 1f; offset = Offset.Zero }
+                        else { scale = 2.5f; offset = (Offset(size.width / 2f, size.height / 2f) - tap) * 1.5f }
+                    })
+                }
+                // One handler for everything, so pinching, panning and pulling down to close
+                // never fight: two fingers zoom around the point between them; one finger moves
+                // a zoomed photo (kept on screen) or, when not zoomed, pulls it down to close.
+                .pointerInput(Unit) {
+                    awaitEachGesture {
+                        awaitFirstDown(requireUnconsumed = false)
+                        var pinched = false
+                        var pulling = false
+                        var pulled = 0f
+                        var across = 0f   // sideways: that is for the next photo
+                        val slop = viewConfiguration.touchSlop
+                        do {
+                            val event = awaitPointerEvent()
+                            val fingers = event.changes.count { it.pressed }
+                            val zoom = event.calculateZoom()
+                            val pan = event.calculatePan()
+                            if (fingers >= 2) pinched = true
+                            if (fingers >= 2 || (scale > 1f && !pulling)) {
+                                if (zoom != 1f || pan != Offset.Zero) {
+                                    val middle = Offset(size.width / 2f, size.height / 2f)
+                                    val focus = event.calculateCentroid(useCurrent = true).let { if (it.isSpecified) it - middle else Offset.Zero }
+                                    val next = (scale * zoom).coerceIn(1f, 5f)
+                                    var o = focus - (focus - offset) * (next / scale) + pan
+                                    val maxX = size.width * (next - 1f) / 2f
+                                    val maxY = size.height * (next - 1f) / 2f
+                                    o = Offset(o.x.coerceIn(-maxX, maxX), o.y.coerceIn(-maxY, maxY))
+                                    scale = next
+                                    offset = if (next == 1f) Offset.Zero else o
+                                    event.changes.forEach { if (it.positionChanged()) it.consume() }
+                                }
+                            } else if (fingers == 1 && !pinched && scale == 1f) {
+                                pulled += pan.y; across += pan.x
+                                if (!pulling && abs(pulled) > slop && abs(pulled) > abs(across) && abs(across) < slop) pulling = true
+                                if (pulling) {
+                                    drop.put(drop.value + pan.y)
+                                    event.changes.forEach { if (it.positionChanged()) it.consume() }
+                                }
+                            }
+                        } while (event.changes.any { it.pressed })
+                        if (pulling) {
+                            if (abs(drop.value) > 220f) onDismiss()
+                            else drop.glide(scope, 0f)
+                        }
+                    }
+                }
+                .graphicsLayer {
+                    scaleX = scale; scaleY = scale
+                    translationX = offset.x; translationY = offset.y + if (now) drop.value else 0f
+                },
+        )
     }
 }
 

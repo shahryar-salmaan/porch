@@ -1622,6 +1622,7 @@ private fun OneChat(
                         Modifier.background(androidx.compose.ui.graphics.Brush.verticalGradient(
                             listOf(accent.copy(alpha = 0.13f), accent.copy(alpha = 0.025f), accent.copy(alpha = 0.1f))))
                     } ?: Modifier
+                    val album = remember(chatId, clearedId) { { chatAlbum(shown) } }
                     LazyColumn(state = listState, modifier = Modifier.fillMaxSize().onPlaced { screenAt[1] = it }.then(backdrop), reverseLayout = true,
                         contentPadding = PaddingValues(start = Space.md, end = Space.md, top = Space.sm, bottom = 2.dp),
                         verticalArrangement = Arrangement.spacedBy(2.dp, Alignment.Bottom)) {
@@ -1674,7 +1675,7 @@ private fun OneChat(
                                     val first = timeLine || !sameGroup(prev, m)
                                     val lastInGroup = (!sameGroup(m, next) && !(idx == 0 && dotsFollow)) || (next != null && needsTimeLine(m, next))
                                     val sender = byId[m.senderId]?.profile
-                                    CompositionLocalProvider(LocalChatTheme provides ChatStyle.of(info?.theme, shopThemes), LocalListGrowth provides growth) {
+                                    CompositionLocalProvider(LocalChatTheme provides ChatStyle.of(info?.theme, shopThemes), LocalListGrowth provides growth, LocalChatAlbum provides album) {
                                     MessageBubble(
                                         m, mine, first = first, last = lastInGroup,
                                         senderName = if (info?.kind == "group" && prev?.senderId != m.senderId) nameOf(m.senderId) ?: "Someone" else null,
