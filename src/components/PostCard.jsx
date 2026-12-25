@@ -599,7 +599,10 @@ function ReactionsList({ postId, given, onClose }) {
               <Avatar profile={{ id: r.profile_id, display_name: r.display_name, avatar_url: r.avatar_url }} size={36} />
               <span className="mini-react"><Emoji e={reactionEmoji(r.kind)} /></span>
             </span>
-            <span className="grow" style={{ minWidth: 0, overflowWrap: 'anywhere' }}><strong>{r.display_name}</strong> <NameBadges profile={r} /><span className="muted small"> @{r.username}</span></span>
+            <span className="grow react-who">
+              <span className="react-name"><strong>{r.display_name}</strong><NameBadges profile={r} /></span>
+              <span className="muted small">@{r.username}</span>
+            </span>
           </a>
         ))}
       </div>
