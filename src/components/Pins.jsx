@@ -1,12 +1,14 @@
 import { useEffect } from 'react';
 import { useT } from '../lib/i18n.jsx';
 import { useAttachment } from '../lib/attachment.js';
+import { useApp } from '../lib/live.js';
 import { Avatar } from './Bits.jsx';
 import { Icon } from './Icons.jsx';
 import { pinWords } from '../lib/pinWords.js';
 
 function PinPicture({ m }) {
-  const url = useAttachment(m.image_url);
+  const { me } = useApp();
+  const url = useAttachment(m.image_url, m.expires_at ? null : me.id);
   return m.image_url ? <span className="pin-picture">{url && <img src={url} alt="" loading="lazy" />}</span> : null;
 }
 

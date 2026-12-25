@@ -166,7 +166,7 @@ export function StatusLine({ id }) {
 }
 
 // A name in the font and colour the person wears from the coin shop, if any. look: to try things on in the shop.
-// Emoji keep their own colours. big: a moving colour moves only there, not on every post.
+// Emoji keep their own colours. big: a moving colour moves only there. Used on profiles and in chats; names in the feed and comments stay plain.
 const EMOJI = /(\p{Extended_Pictographic}(?:\ufe0f|\p{Emoji_Modifier}|\u200d\p{Extended_Pictographic})*|\p{Regional_Indicator}{2})/u;
 export function PersonName({ profile, id = profile?.id, look: tryOn, big = false }) {
   const worn = useLook(tryOn ? null : id);

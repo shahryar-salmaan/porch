@@ -568,7 +568,7 @@ fun PostCard(
                     Row(verticalAlignment = Alignment.CenterVertically) {
                         Box(Modifier.weight(1f, fill = false).clickable { onOpenProfile(post.authorUsername) }) {
                             Row(verticalAlignment = Alignment.CenterVertically) {
-                                NameLine(post.authorName, post.authorVerified, post.authorIsBot, id = post.authorId)
+                                NameLine(post.authorName, post.authorVerified, post.authorIsBot)
                                 BadgeIcons(post.authorId)
                             }
                         }

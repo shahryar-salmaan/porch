@@ -709,6 +709,15 @@ fun ChatRow(
                             NameLine(c.title, if (c.kind == "direct") c.otherVerified else null, c.otherIsBot == true,
                                 style = MaterialTheme.typography.titleSmall.copy(fontSize = 16.sp, fontWeight = if (unread) FontWeight.Bold else FontWeight.Medium))
                         }
+                        // beside the name, small and soft: the right side is only for the time and who has seen it
+                        val streaks by AppState.streaks.collectAsState()
+                        streaks[c.id]?.let { st ->
+                            // ⌛ instead of the flame after 8 pm when you haven't both written today
+                            val ending = !st.todayDone && java.time.LocalTime.now(java.time.ZoneId.of("Asia/Dhaka")).hour >= 20
+                            Text((if (ending) "⌛" else "🔥") + st.days, color = soft, maxLines = 1,
+                                style = MaterialTheme.typography.labelMedium,
+                                modifier = Modifier.padding(start = 6.dp).semantics { contentDescription = "${st.days} day streak" + if (ending) ", write today to keep it" else "" })
+                        }
                         val pinsNow by AppState.pinnedChats.collectAsState()
                         if (c.id in pinsNow) Icon(PorchIcons.Pin, "Pinned", Modifier.padding(start = 6.dp).size(14.dp), tint = soft)
                         if (muted) Icon(PorchIcons.BellOff, "Muted", Modifier.padding(start = 6.dp).size(14.dp), tint = soft)
@@ -725,13 +734,6 @@ fun ChatRow(
                     Text(draft.ifEmpty { oneLine(chatPreview(c, meId)) }, color = if (unread) MaterialTheme.colorScheme.onSurface else soft, maxLines = 1, overflow = TextOverflow.Ellipsis,
                         fontWeight = if (unread) FontWeight.SemiBold else FontWeight.Normal,
                         style = MaterialTheme.typography.bodyMedium, modifier = Modifier.weight(1f))
-                    val streaks by AppState.streaks.collectAsState()
-                    streaks[c.id]?.let { st ->
-                        // ⌛ instead of the flame after 8 pm when you haven't both written today
-                        val ending = !st.todayDone && java.time.LocalTime.now(java.time.ZoneId.of("Asia/Dhaka")).hour >= 20
-                        Text((if (ending) "⌛" else "🔥") + st.days, maxLines = 1, style = MaterialTheme.typography.bodyMedium,
-                            modifier = Modifier.padding(start = Space.sm).semantics { contentDescription = "${st.days} day streak" + if (ending) ", write today to keep it" else "" })
-                    }
                     if (unread) Box(
                         Modifier.padding(start = Space.sm).size(10.dp)
                             .background(if (muted) MaterialTheme.colorScheme.outline else com.porch.app.ui.theme.UnreadBlue, CircleShape)
@@ -1551,7 +1553,7 @@ private fun OneChat(
                         }
                         Spacer(Modifier.width(Space.sm))
                         Column {
-                            if (title.isNotEmpty()) NameLine(title, verified, isBot,
+                            if (title.isNotEmpty()) NameLine(title, verified, isBot, id = other?.profileId.takeIf { kind != "group" },
                                 style = MaterialTheme.typography.titleMedium.copy(fontWeight = FontWeight.SemiBold))
                             // last seen: asked once when the chat opens, and again when they go offline
                             var seenAt by com.porch.app.ui.components.rememberLast<String?>("last-seen/${other?.profileId}", null)
@@ -2211,7 +2213,7 @@ internal fun ChatIntro(me: String, name: String, avatar: String?, username: Stri
     Column(Modifier.fillMaxWidth().padding(horizontal = Space.xl), horizontalAlignment = Alignment.CenterHorizontally) {
         Avatar(avatar, name, 96.dp, if (onProfile != null) Modifier.clip(CircleShape).clickable(onClickLabel = "View profile", onClick = onProfile) else Modifier, id = seen?.profile?.id)
         Row(Modifier.padding(top = Space.lg), verticalAlignment = Alignment.CenterVertically) {
-            Text(name, style = MaterialTheme.typography.titleLarge.copy(fontWeight = FontWeight.Bold), maxLines = 1, overflow = TextOverflow.Ellipsis, modifier = Modifier.weight(1f, fill = false))
+            Text(name, style = com.porch.app.ui.components.nameStyle(MaterialTheme.typography.titleLarge.copy(fontWeight = FontWeight.Bold), com.porch.app.ui.components.wornBy(seen?.profile?.id)), maxLines = 1, overflow = TextOverflow.Ellipsis, modifier = Modifier.weight(1f, fill = false))
             Spacer(Modifier.width(4.dp))
             com.porch.app.ui.components.NameBadges(verified, isBot)
         }

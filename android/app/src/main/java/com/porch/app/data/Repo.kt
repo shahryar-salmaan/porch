@@ -23,6 +23,7 @@ import kotlinx.serialization.json.buildJsonObject
 import kotlinx.serialization.json.put
 import kotlinx.serialization.json.add
 import kotlinx.serialization.json.putJsonArray
+import kotlinx.serialization.json.putJsonObject
 import kotlinx.serialization.json.putJsonArray
 import kotlinx.serialization.json.add
 import kotlinx.serialization.json.jsonPrimitive
@@ -1310,6 +1311,9 @@ object Repo {
     suspend fun respondFriendRequest(other: String, accept: Boolean): String =
         rpcText("respond_friend_request", buildJsonObject { put("p_other", other); put("p_accept", accept) })
     suspend fun removeFriend(other: String): String = rpcText("remove_friend", buildJsonObject { put("p_other", other) })
+    /** How many friend requests wait for you (without the whole friends list). */
+    suspend fun incomingRequests(): Int = db.rpc("incoming_requests").data.trim().toInt()
+
     suspend fun friendLists(): List<FriendRow> = rpcList<FriendRow>("friend_lists").also { rows ->
         know(rows.map { MiniProfile(it.id, it.username, it.displayName, it.avatarUrl, it.verified, it.isBot) })
     }
@@ -1430,7 +1434,21 @@ object Repo {
 
     suspend fun declinedRequests(): List<DeclinedRequest> = rpcList("declined_requests")
 
-    suspend fun myChats(): List<ChatSummary> = rpcList<ChatSummary>("my_chats").also { rows ->
+    @Volatile private var knownChats: KnownChats? = null
+    fun forgetChats() { knownChats = null }
+
+    /** Your chats. Only the ones that changed since last time are downloaded. */
+    suspend fun myChats(): List<ChatSummary> {
+        val owner = AppState.me?.id.orEmpty()
+        val had = knownChats?.takeIf { it.owner == owner } ?: KnownChats(owner)
+        val new = db.rpc("my_chats_since", buildJsonObject {
+            putJsonObject("p_have") { had.marks.forEach { (id, mark) -> put(id, mark) } }
+        }).decodeAs<ChatChanges>()
+        learn(new.rows)
+        return had.with(new).also { if (AppState.me?.id.orEmpty() == owner) knownChats = it }.chats
+    }
+
+    private fun learn(rows: List<ChatSummary>) {
         know(rows.filter { it.kind != "group" }.map { MiniProfile(it.otherId.orEmpty(), it.otherUsername.orEmpty(), it.otherName.orEmpty(), it.otherAvatar, it.otherVerified, it.otherIsBot == true) })
     }
 
