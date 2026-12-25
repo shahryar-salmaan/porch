@@ -24,7 +24,7 @@ jobs:
       RCLONE_CONFIG_R2_NO_CHECK_BUCKET: 'true'
     steps:
       - uses: actions/checkout@v4
-      - run: sudo apt-get update -q >/dev/null && sudo apt-get install -y -q rclone >/dev/null
+      - run: bash tools/get-rclone.sh
       - env:
           FROM: 'porch:'
           TO: r2:porch-photos
