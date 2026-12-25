@@ -127,6 +127,7 @@ class ScreenshotTest {
         com.porch.app.ui.chats.ChatCache.list = listOf(c("1", "Porch team", "Me too", 0, "me", "group"), c("2", "Nadia Rahman", "Are you coming tonight?", 4, unread = 2, tick = "creator"),
             c("3", "Rafi", "❤️", 37, "me"), c("4", "Penguin", "Nice nice, see you there then", 122, "me", seen = true),
             c("5", "Isai", "🎮 Rematch! chess! [game:11111111-1111-1111-1111-111111111111]", 780, "me"), c("6", "Someone With A Very Long Name", "Ok", 3000))
+        com.porch.app.data.AppState.streaks.value = listOf("2" to 12, "3" to 2, "4" to 4, "6" to 130).associate { (id, n) -> id to com.porch.app.data.Streak(id, n, todayDone = true) }
         com.porch.app.data.AppState.activeNow.value = mapOf("o2" to "online")
         listOf(false, true).forEach { dark -> shot("chat-list-heads", dark) { com.porch.app.ui.chats.ChatsScreen({}, {}, onOpenApp = {}) } }
     }

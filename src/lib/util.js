@@ -1,3 +1,4 @@
+import { withChanges } from './changedChats.js';
 import { forgetPhotos } from './photoHost.js';
 import { supabase } from '../supabase.js';
 import { translate } from './i18n.jsx';
@@ -178,9 +179,19 @@ export const pastedImages = (e) => [...(e.clipboardData?.items || [])]
 
 // The chat list and the unread number need the same answer after each change: ask once.
 let sharedChats = null;
+let hadChats = null; // { owner, chats, marks }: only what changed since is sent (database update 133)
+export function forgetChats() { sharedChats = null; hadChats = null; } // signed out
+async function askChats(owner) {
+  const had = hadChats?.owner === owner ? hadChats : { chats: [], marks: {} };
+  const { data, error } = await supabase.rpc('my_chats_since', { p_have: had.marks });
+  if (error?.code === 'PGRST202') return supabase.rpc('my_chats');
+  if (error) return { data: null, error };
+  hadChats = { owner, ...withChanges(had, data || {}) };
+  return { data: hadChats.chats, error: null };
+}
 export function loadMyChats(key) {
   if (sharedChats?.key === key && Date.now() - sharedChats.at < 3000) return sharedChats.answer;
-  const answer = Promise.resolve(supabase.rpc('my_chats'));
+  const answer = askChats(key.split(':')[0]);
   sharedChats = { key, at: Date.now(), answer };
   answer.then(({ error }) => { if (error && sharedChats?.answer === answer) sharedChats = null; });
   return answer;

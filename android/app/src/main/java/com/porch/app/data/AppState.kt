@@ -403,7 +403,7 @@ object AppState {
                     }
                 }
                 if ((mask and CounterRefresh.FRIENDS) != 0 && stillViewing()) {
-                    runCatching { Repo.friendLists().count { it.relation == "incoming" } }.onSuccess {
+                    runCatching { Repo.incomingRequests() }.onSuccess {
                         if (stillViewing()) incomingRequests.value = it
                     }
                 }
@@ -434,7 +434,7 @@ object AppState {
             com.porch.app.ui.chats.VoicePlayback.stop(); com.porch.app.ui.chats.VoiceFiles.clear()
             com.porch.app.notify.Reminders.clear(com.porch.app.PorchApp.instance)
             com.porch.app.notify.TripAlarm.clear(com.porch.app.PorchApp.instance)
-            com.porch.app.ui.chats.ChatCache.clear()
+            com.porch.app.ui.chats.ChatCache.clear(); Repo.forgetChats()
             com.porch.app.ui.chats.Drafts.clearAll(com.porch.app.PorchApp.instance)
             com.porch.app.ui.profile.ProfileMemory.clear()
             KnownPeople.clear()

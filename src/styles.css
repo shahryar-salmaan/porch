@@ -951,7 +951,7 @@ select.audience { appearance: none; -webkit-appearance: none; font: inherit; fon
 .chat-head strong { font-weight: 650; }
 .chat-who { display: flex; flex-direction: column; min-width: 0; line-height: 1.25; }
 .chat-sub { display: flex; min-width: 0; font-size: 12px; color: var(--muted); }
-.chat-sub .streak-days { font-size: 12px; }
+.chat-sub .streak-days, .chat-top .streak-days { font-size: 12px; }
 .streak-days { flex: none; font-size: 13px; font-weight: 600; white-space: pre; margin-left: 6px; color: var(--muted); }
 @media (max-width: 640px) {
   .topbar.in-chat { display: none; }

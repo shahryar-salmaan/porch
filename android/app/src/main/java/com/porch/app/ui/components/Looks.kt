@@ -143,7 +143,7 @@ private val fonts = mapOf(
 
 /**
  * [style] in the font and colour from [look]. The line stays as tall as before. [moving]: let a shimmering colour
- * move (only on profiles and in the shop, not on every post).
+ * move (only on profiles and in the shop). Styled names show on profiles and in chats, never in the feed or comments.
  */
 @Composable
 fun nameStyle(style: TextStyle, look: Map<String, ShopItem>, moving: Boolean = false): TextStyle {

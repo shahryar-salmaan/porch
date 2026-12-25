@@ -4,7 +4,8 @@ import { APP } from './config.js';
 import { AppContext, useLiveVersion, usePresence } from './lib/live.js';
 import { startScrollMemory } from './lib/scrollMemory.js';
 import { useBrowserNotifications } from './lib/browserNotify.js';
-import { fetchFriendships, friendlyError, loadMyChats } from './lib/util.js';
+import { forgetChatFiles } from './lib/attachment.js';
+import { fetchFriendships, forgetChats, friendlyError, loadMyChats } from './lib/util.js';
 import { translate, useT } from './lib/i18n.jsx';
 import Auth, { NewPassword } from './components/Auth.jsx';
 import Header from './components/Header.jsx';
@@ -99,6 +100,7 @@ function Root() {
     supabase.auth.getSession().then(({ data }) => setSession(data.session));
     const { data } = supabase.auth.onAuthStateChange((event, s) => {
       setSession(s);
+      if (event === 'SIGNED_OUT') { forgetChats(); forgetChatFiles(); }
       if (event === 'PASSWORD_RECOVERY') setRecovery(true);
     });
     return () => data.subscription.unsubscribe();

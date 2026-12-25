@@ -23,13 +23,14 @@ import { StreakDays, useStreaks } from '../lib/friendStreaks.jsx';
 import { lastSeenText } from '../lib/lastSeen.js';
 import ChatSkeleton from './ChatSkeleton.jsx';
 import { pastedImages, uploadPhoto, loadMyChats } from '../lib/util.js';
-import { Avatar, NameBadges, LoadFailed, StillPictures } from './Bits.jsx';
+import { Avatar, NameBadges, PersonName, LoadFailed, StillPictures } from './Bits.jsx';
 import ActiveStrip from './ActiveStrip.jsx';
 import { ask, showError, toast, toastAction } from '../lib/feedback.jsx';
 import { Icon } from './Icons.jsx';
 import { MentionList } from './Mentions.jsx';
 import { PhotoViewer } from './PhotoViewer.jsx';
 import { useAttachment } from '../lib/attachment.js';
+import { reactionsAsked } from '../lib/reactionsAsked.js';
 import { ChatMenu } from './ChatBits.jsx';
 import { MicButton, VoiceBar, VoicePlayer } from './Voice.jsx';
 import { useVoiceRecorder } from '../lib/voiceRecorder.js';
@@ -246,13 +247,13 @@ export function ChatList({ section }) {
                   <strong className="ellipsis chat-title">
                     {title} {c.kind === 'direct' && <NameBadges profile={{ is_bot: c.other_is_bot, verified: c.other_verified }} />}
                   </strong>
+                  <StreakDays streak={streaks[c.id]} />
                   {muted && <Icon name="bellOff" size={14} className="muted" label={t('mutedChat')} />}
                   {c.last_message_at && <span className="chat-when">{listTime(c.last_message_at)}</span>}
                   </div>
                   <div className="chat-preview">
                     <span className="ellipsis">{preview || (c.kind === 'group' ? t('membersCount', { n: Number(c.member_count) }) : '')}</span>
                     <span className="chat-end">
-                      <StreakDays streak={streaks[c.id]} />
                       {unread ? <span className={`unread-dot ${muted ? 'quiet' : ''}`} aria-label={t('unreadCount', { n: Number(c.unread) })} />
                         : c.last_seen && <span className="chat-seen" role="img" aria-label={t('seen')} title={t('seen')}><Avatar profile={{ ...pic, id: null }} size={16} /></span>}
                     </span>
@@ -601,12 +602,16 @@ function OneChat({ chatId }) {
   useEffect(() => () => { const e = chatMemory.get(memKey); if (e) e.at = Date.now(); }, [memKey]);
   const [reactTick, setReactTick] = useState(0);
   const msgIdsKey = messages.map((m) => m.id).join(',');
+  const [reactsAsked] = useState(reactionsAsked);
+  const latest = useRef(messages);
+  latest.current = messages;
   useEffect(() => {
-    const ids = msgIdsKey ? msgIdsKey.split(',').map(Number) : [];
-    if (ids.length === 0) return;
+    const recent = latest.current.filter((m) => m.id > 0).slice(-200);
+    const ids = recent.map((m) => m.id);
+    if (ids.length === 0 || reactsAsked.covers(reactTick, recent)) return;
     let alive = true;
     const saves = reactSaves.current.count;
-    supabase.from('message_reactions').select('message_id, profile_id, emoji').in('message_id', ids.slice(-200))
+    supabase.from('message_reactions').select('message_id, profile_id, emoji').in('message_id', ids)
       .then(({ data, error }) => {
         // (before database update 006: no reactions yet)
         // Asked before your last reaction was saved: out of date, and a newer answer is coming.
@@ -614,9 +619,16 @@ function OneChat({ chatId }) {
         const map = {};
         for (const r of data || []) (map[r.message_id] ||= []).push(r);
         setSavedReactions(map);
+        reactsAsked.done(reactTick, ids);
       });
     return () => { alive = false; };
-  }, [msgIdsKey, reactTick]);
+  }, [msgIdsKey, reactTick, reactsAsked]);
+  // Back in this tab: ask once, in case a reaction was missed while away.
+  useEffect(() => {
+    const back = () => { if (!document.hidden) setReactTick((n) => n + 1); };
+    document.addEventListener('visibilitychange', back);
+    return () => document.removeEventListener('visibilitychange', back);
+  }, []);
   useEffect(() => {
     const channel = supabase
       .channel(`reacts-${chatId}-${Math.random().toString(36).slice(2)}`)
@@ -1082,7 +1094,7 @@ function OneChat({ chatId }) {
           <a className="row grow" href={`#/u/${encodeURIComponent(other.username)}`}>
             <Avatar profile={other} size={36} />
             <span className="chat-who">
-              <span className="ellipsis"><strong>{title}</strong> <NameBadges profile={other} /></span>
+              <span className="ellipsis"><strong><PersonName profile={{ ...other, display_name: title }} /></strong> <NameBadges profile={other} /></span>
               <span className="chat-sub"><LastSeen profile={other} live={statusOf(other.id)} /><StreakDays streak={streaks[chatId]} /></span>
             </span>
           </a>
@@ -1130,7 +1142,7 @@ function OneChat({ chatId }) {
         {shown.length === 0 && (other ? (
           <div className="chat-intro">
             <Avatar profile={other} size={96} />
-            <h2>{title} <NameBadges profile={other} /></h2>
+            <h2><PersonName profile={{ ...other, display_name: title }} /> <NameBadges profile={other} /></h2>
             <p className="muted">@{other.username}</p>
             <a className="btn small ghost" href={`#/u/${encodeURIComponent(other.username)}`}>{t('viewProfile')}</a>
             <p className="muted small">{t('sayHi')}</p>
@@ -1301,8 +1313,8 @@ function chatTimeLabel(iso, t) {
 }
 
 // A small picture of a quoted photo.
-function QuoteThumb({ ref_ }) {
-  const url = useAttachment(ref_);
+function QuoteThumb({ ref_, viewer }) {
+  const url = useAttachment(ref_, viewer);
   return <span className="quote-thumb">{url && <img src={url} alt="" loading="lazy" />}</span>;
 }
 
@@ -1444,7 +1456,7 @@ function Message({ m: msg, removes = false, onJump = null, flash = false, canPin
             // tap to go to the message it answers, like WhatsApp
             <button type="button" className="quote quote-btn" disabled={!onJump || Boolean(replied.deleted_at)} aria-label={t('goToOriginal')}
               onClick={(e) => { e.stopPropagation(); onJump?.(); }}>
-              {replied.image_url && !replied.deleted_at && <QuoteThumb ref_={replied.image_url} />}
+              {replied.image_url && !replied.deleted_at && <QuoteThumb ref_={replied.image_url} viewer={replied.expires_at ? null : meId} />}
               <span className="quote-text">
                 <strong>{repliedSender?.display_name || ''}</strong>
                 <span>{replied.deleted_at ? t('messageDeleted') : sharedPostId(replied.body) ? t('sharedAPost') : sharedProfileName(replied.body) ? `@${sharedProfileName(replied.body)}` : replied.body || (replied.audio_url ? t('voiceMessage') : (replied.additional_image_urls?.length ? t('nPhotos', { n: replied.additional_image_urls.length + 1 }) : isSticker(replied.image_url) ? t('sticker') : t('photo')))}</span>
@@ -1463,9 +1475,9 @@ function Message({ m: msg, removes = false, onJump = null, flash = false, canPin
               {m.image_url && (m.additional_image_urls?.length ? (
                 <div className="chat-photo-grid">
                   {[m.image_url, ...m.additional_image_urls].map((ref) =>
-                    <ChatAttachmentPhoto key={ref} photoRef={ref} onOpen={openPhoto} />)}
+                    <ChatAttachmentPhoto key={ref} photoRef={ref} viewer={m.expires_at ? null : meId} onOpen={openPhoto} />)}
                 </div>
-              ) : <ChatAttachmentPhoto photoRef={m.image_url} onOpen={openPhoto} />)}
+              ) : <ChatAttachmentPhoto photoRef={m.image_url} viewer={m.expires_at ? null : meId} onOpen={openPhoto} />)}
               {m.audio_url && <VoicePlayer at={m.audio_url} ms={m.audio_ms} wave={m.audio_wave} id={m.id} unheard={!fromMe && isNewVoice(m)} />}
               {m.body && (sharedPostId(m.body)
                 ? <SharedPostCard id={sharedPostId(m.body)} />
@@ -1680,13 +1692,13 @@ function MessageActions({ removes, hasReacts, canPin, pinned, at, fromMe, m, rea
 
 // A photo in a chat: a steady size from the first frame (its shape is remembered in this
 // browser), with a soft placeholder while it loads, so the chat doesn't jump.
-function ChatAttachmentPhoto({ photoRef, onOpen }) {
-  const src = useAttachment(photoRef);
-  return <ChatPhoto src={src} onOpen={src ? () => onOpen(src) : undefined} />;
+function ChatAttachmentPhoto({ photoRef, viewer, onOpen }) {
+  const src = useAttachment(photoRef, viewer);
+  return <ChatPhoto src={src} shapeKey={photoRef} onOpen={src ? () => onOpen(src) : undefined} />;
 }
 
-function ChatPhoto({ src, onLoad, onOpen }) {
-  const [ratio, setRatio] = useState(() => shapeOf(src) || 1);
+function ChatPhoto({ src, shapeKey = src, onLoad, onOpen }) {
+  const [ratio, setRatio] = useState(() => shapeOf(shapeKey) || 1);
   const [ready, setReady] = useState(false);
   return (
     <img className={`msg-img ${ready ? 'ready' : ''}`} src={src} alt="" loading="lazy"
@@ -1694,7 +1706,7 @@ function ChatPhoto({ src, onLoad, onOpen }) {
       onClick={onOpen ? (e) => { e.stopPropagation(); onOpen(); } : undefined}
       onLoad={(e) => {
         const { naturalWidth: w, naturalHeight: h } = e.currentTarget;
-        if (w && h) { setRatio(w / h); rememberShape(src, w / h); }
+        if (w && h) { setRatio(w / h); rememberShape(shapeKey, w / h); }
         setReady(true);
         onLoad?.();
       }} />
@@ -2018,7 +2030,8 @@ function ChatPhotos({ chatId, clearedId, onJump }) {
 }
 
 function ChatPhotoTile({ m, onClick, label }) {
-  const url = useAttachment(m.image_url);
+  const { me } = useApp();
+  const url = useAttachment(m.image_url, m.expires_at ? null : me.id);
   return (
     <button type="button" className="chat-photo-tile" onClick={onClick} aria-label={label}>
       {url && <img src={url} alt="" loading="lazy" />}

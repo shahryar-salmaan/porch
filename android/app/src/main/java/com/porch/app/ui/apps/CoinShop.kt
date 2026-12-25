@@ -53,8 +53,8 @@ import kotlinx.coroutines.launch
 internal class ShopKind(val id: String, val label: String, val icon: androidx.compose.ui.graphics.vector.ImageVector, val about: String)
 internal val shopKinds = listOf(
     ShopKind("frame", "Frames", PorchIcons.PersonCircle, "Hats, ears, animals and flowers around your picture, everywhere in Porch. Most of them move."),
-    ShopKind("font", "Fonts", PorchIcons.Text, "Fonts for your name. Baul and Adda work in Bangla too; the others are for English letters."),
-    ShopKind("name", "Colours", PorchIcons.Palette, "Colours for your name, on your profile, posts and comments. Some of them shimmer on your profile."),
+    ShopKind("font", "Fonts", PorchIcons.Text, "Fonts for your name, on your profile and in chats. Baul and Adda work in Bangla too; the others are for English letters."),
+    ShopKind("name", "Colours", PorchIcons.Palette, "Colours for your name, on your profile and in chats. Some of them shimmer on your profile."),
     ShopKind("profile", "Themes", PorchIcons.Person, "Two colours for the top of your profile. Everyone who visits sees them."),
     ShopKind("effect", "Effects", PorchIcons.Sparkles, "Something moving over the top of your profile: across the cover and down behind your picture and name."),
     ShopKind("theme", "Chats", PorchIcons.Message, "Themes for your chats. Everyone in the chat sees the theme you pick."),

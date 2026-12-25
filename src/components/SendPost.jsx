@@ -9,6 +9,7 @@ import { VoicePlayer } from './Voice.jsx';
 import { isVoice } from '../lib/voiceWave.js';
 import { photosOf } from '../lib/forward.js';
 import { useAttachment } from '../lib/attachment.js';
+import { loadMyChats } from '../lib/util.js';
 import { copyChatPhoto, uploadVoice } from '../lib/chatActions.js';
 import { voiceBlob } from '../lib/voicePlayback.js';
 
@@ -37,7 +38,7 @@ export function SendPostSheet({ post, message, onClose }) {
   const [sent, setSent] = useState({}); // key -> 'sending' | 'sent'
 
   useEffect(() => {
-    supabase.rpc('my_chats').then(({ data }) => setChats(data || []));
+    loadMyChats(`${me.id}:send`).then(({ data }) => setChats(data || []));
     const ids = [...rel.friends];
     if (ids.length) {
       supabase.from('profiles').select('id, username, display_name, avatar_url, verified, is_bot').in('id', ids.slice(0, 500))
@@ -142,8 +143,9 @@ export function SendPostSheet({ post, message, onClose }) {
 }
 
 function ForwardPhoto({ photoRef }) {
+  const { me } = useApp();
   const t = useT();
-  const src = useAttachment(photoRef);
+  const src = useAttachment(photoRef, me.id);
   return src ? <img src={src} alt={t('photo')} /> : <span />;
 }
 

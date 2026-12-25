@@ -187,7 +187,7 @@ fun verifiedWords(kind: String) = if (kind == "identity") "ID verified" else "Ve
 
 @Composable
 fun NameLine(name: String, verified: String?, isBot: Boolean = false, style: androidx.compose.ui.text.TextStyle = MaterialTheme.typography.titleSmall, id: String? = null) {
-    val styled = nameStyle(style, wornBy(id))   // [id]: shows the font and colour they wear from the coin shop
+    val styled = nameStyle(style, wornBy(id))   // [id]: shows the font and colour they wear (in chats; names in the feed stay plain)
     Row(verticalAlignment = Alignment.CenterVertically) {
         Text(name, style = styled, maxLines = 1, overflow = TextOverflow.Ellipsis, modifier = Modifier.weight(1f, fill = false))
         NameBadges(verified, isBot)
