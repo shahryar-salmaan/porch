@@ -448,7 +448,11 @@ private object Quotes {
     fun put(id: Long, p: FeedPost?) { if (p == null) seen.remove(key(id)) else seen[key(id)] = android.os.SystemClock.elapsedRealtime() to p }
 }
 
-/** One post in a list: author, text, photo, reactions, comments and reposts. */
+/**
+ * One post in a list: author, text, photo, reactions, comments and reposts.
+ * Don't make this function bigger: put new things in functions of their own. The step that shrinks the app wrote code for it
+ * that phones refuse to run, and 1.0.209 closed on everyone. android/tools/smoke checks for that before anything is published.
+ */
 @OptIn(ExperimentalFoundationApi::class)
 @Composable
 fun PostCard(
@@ -504,8 +508,6 @@ fun PostCard(
     var showReactions by remember { mutableStateOf(false) }
     var more by remember(post.id) { mutableStateOf(expanded) }
     var pop by remember { mutableStateOf(0) }
-    var heart by remember { mutableStateOf(0) }
-    var viewing by remember(post.id) { mutableStateOf<String?>(null) }
     val context = LocalContext.current
     var confirmDelete by remember { mutableStateOf(false) }
     var commentSetting by remember { mutableStateOf(false) }
@@ -710,59 +712,14 @@ fun PostCard(
             PostExtras(post, onOpenProfile)
             if (post.imageUrl != null) {
                 Spacer(Modifier.height(Space.sm))
-                val photos = post.photoUrls
-                if (photos.size == 1) {
-                    Box(contentAlignment = Alignment.Center) {
-                        PostPhoto(photos.first(), onOpen = { viewing = photos.first() }, onLove = {
-                            heart++
-                            haptics.performHapticFeedback(HapticFeedbackType.LongPress)
-                            if (reaction == null) { pop++; react("love") }
-                        })
-                        BigHeart(heart)
-                    }
-                } else {
-                    val pager = rememberPagerState { photos.size }
-                    Box {
-                        HorizontalPager(pager, key = { photos[it] }) { index ->
-                            Box(contentAlignment = Alignment.Center) {
-                                PostPhoto(photos[index], fixedRatio = 1f, onOpen = { viewing = photos[index] }, onLove = {
-                                    heart++
-                                    haptics.performHapticFeedback(HapticFeedbackType.LongPress)
-                                    if (reaction == null) { pop++; react("love") }
-                                })
-                                if (pager.currentPage == index) BigHeart(heart)
-                            }
-                        }
-                        Text("${pager.currentPage + 1} / ${photos.size}",
-                            color = Color.White, style = MaterialTheme.typography.labelMedium,
-                            modifier = Modifier.align(Alignment.TopEnd).padding(8.dp).clip(CircleShape)
-                                .background(Color.Black.copy(alpha = 0.65f)).padding(horizontal = 8.dp, vertical = 4.dp))
-                    }
-                }
-                viewing?.let { url ->
-                    PhotoViewer(url, onDismiss = { viewing = null }) {
-                        Row(verticalAlignment = Alignment.CenterVertically) {
-                            Row(
-                                Modifier.clip(CircleShape).clickable {
-                                    val next = if (reaction == null) "love" else null
-                                    if (next != null) { haptics.performHapticFeedback(HapticFeedbackType.LongPress); pop++ }
-                                    react(next)
-                                }.padding(horizontal = 10.dp, vertical = 8.dp),
-                                verticalAlignment = Alignment.CenterVertically,
-                            ) {
-                                when (val r = reaction) {
-                                    null -> Icon(PorchIcons.Heart, "Love", Modifier.size(26.dp), tint = Color.White)
-                                    "love" -> Icon(PorchIcons.HeartFull, "Remove reaction", Modifier.size(26.dp), tint = LikeRed)
-                                    else -> Text(reactionEmoji(r), fontSize = 22.sp)
-                                }
-                                if (likes > 0) Text("  ${compactCount(likes)}", color = Color.White, style = MaterialTheme.typography.titleSmall)
-                            }
-                            Spacer(Modifier.width(8.dp))
-                            Text(post.authorName, color = Color.White.copy(alpha = 0.85f), style = MaterialTheme.typography.bodyMedium,
-                                maxLines = 1, overflow = TextOverflow.Ellipsis)
-                        }
-                    }
-                }
+                PostPhotos(post.id, post.photoUrls, post.authorName, reaction, likes, onLove = {
+                    haptics.performHapticFeedback(HapticFeedbackType.LongPress)
+                    if (reaction == null) { pop++; react("love") }
+                }, onReact = {
+                    val next = if (reaction == null) "love" else null
+                    if (next != null) { haptics.performHapticFeedback(HapticFeedbackType.LongPress); pop++ }
+                    react(next)
+                })
             }
             post.quoteOf?.let { q ->
                 Spacer(Modifier.height(Space.sm))
@@ -1032,6 +989,56 @@ fun SaverImage(
         if (held && missing) Column(horizontalAlignment = Alignment.CenterHorizontally) {
             Icon(PorchIcons.Photo, null, tint = MaterialTheme.colorScheme.onSurfaceVariant)
             Text("Tap to load photo", style = MaterialTheme.typography.labelMedium, color = MaterialTheme.colorScheme.onSurfaceVariant)
+        }
+    }
+}
+
+/** The photos of a post, and the same ones full screen. Kept out of [PostCard]: that one is big enough (see the note there). */
+@Composable
+private fun PostPhotos(post: Long, photos: List<String>, author: String, reaction: String?, likes: Int, onLove: () -> Unit, onReact: () -> Unit) {
+    var heart by remember(post) { mutableStateOf(0) }
+    var viewing by remember(post) { mutableStateOf<String?>(null) }
+    if (photos.size == 1) {
+        Box(contentAlignment = Alignment.Center) {
+            PostPhoto(photos.first(), onOpen = { viewing = photos.first() }, onLove = { heart++; onLove() })
+            BigHeart(heart)
+        }
+        viewing?.let { FullPhotos(photos, it, author, reaction, likes, onReact, onPage = {}) { viewing = null } }
+        return
+    }
+    val pager = rememberPagerState { photos.size }
+    val scope = rememberCoroutineScope()
+    Box {
+        HorizontalPager(pager, key = { photos[it] }) { index ->
+            Box(contentAlignment = Alignment.Center) {
+                PostPhoto(photos[index], fixedRatio = 1f, onOpen = { viewing = photos[index] }, onLove = { heart++; onLove() })
+                if (pager.currentPage == index) BigHeart(heart)
+            }
+        }
+        Text("${pager.currentPage + 1} / ${photos.size}",
+            color = Color.White, style = MaterialTheme.typography.labelMedium,
+            modifier = Modifier.align(Alignment.TopEnd).padding(8.dp).clip(CircleShape)
+                .background(Color.Black.copy(alpha = 0.65f)).padding(horizontal = 8.dp, vertical = 4.dp))
+    }
+    // closing leaves the card on the photo you were at
+    viewing?.let { FullPhotos(photos, it, author, reaction, likes, onReact, onPage = { n -> scope.launch { pager.scrollToPage(n) } }) { viewing = null } }
+}
+
+/** A post's photos full screen, with its heart below them. */
+@Composable
+private fun FullPhotos(photos: List<String>, first: String, author: String, reaction: String?, likes: Int, onReact: () -> Unit, onPage: (Int) -> Unit, onDismiss: () -> Unit) {
+    PhotoViewer(photos, photos.indexOf(first), onDismiss = onDismiss, onPage = onPage) {
+        Row(verticalAlignment = Alignment.CenterVertically) {
+            Row(Modifier.clip(CircleShape).clickable(onClick = onReact).padding(horizontal = 10.dp, vertical = 8.dp), verticalAlignment = Alignment.CenterVertically) {
+                when (reaction) {
+                    null -> Icon(PorchIcons.Heart, "Love", Modifier.size(26.dp), tint = Color.White)
+                    "love" -> Icon(PorchIcons.HeartFull, "Remove reaction", Modifier.size(26.dp), tint = LikeRed)
+                    else -> Text(reactionEmoji(reaction), fontSize = 22.sp)
+                }
+                if (likes > 0) Text("  ${compactCount(likes)}", color = Color.White, style = MaterialTheme.typography.titleSmall)
+            }
+            Spacer(Modifier.width(8.dp))
+            Text(author, color = Color.White.copy(alpha = 0.85f), style = MaterialTheme.typography.bodyMedium, maxLines = 1, overflow = TextOverflow.Ellipsis)
         }
     }
 }

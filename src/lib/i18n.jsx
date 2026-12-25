@@ -117,6 +117,7 @@ const en = {
   whatsHappening: "What's happening, {name}?",
   photo: 'Photo',
   photosLabel: 'Post photos',
+  photoOf: '{n} of {all}', photoBefore: 'Photo before', photoNext: 'Next photo',
   removePhoto: 'Remove photo',
   post: 'Post',
   everyone: 'For You',
