@@ -39,16 +39,32 @@ In the repository: **Settings → Secrets and variables → Actions → New repo
 **Actions → Nightly backup → Run workflow**. Both parts should turn green. After that it runs by itself. GitHub emails you if a night fails.
 GitHub turns off nightly jobs in a public repository after 60 days without any change to the code. It emails you first; press **Enable** if that happens.
 
+## Is the backup any good?
+
+Every night, right after saving, GitHub also practises the worst day (`tools/restore-check.sh`): it takes the newest backup from
+Cloudflare, puts it into an empty database without internet, and checks that every table, row, rule and permission is back, that people could
+sign in, and that chats and the feed open. The practice copy is thrown away. Porch itself is never touched. If it fails, GitHub emails you.
+
 ## Getting things back
 
-Download the newest `database/porch-<date>.dump.gpg` from the bucket, then:
+Download the newest `database/porch-<date>.dump.gpg` from the bucket and unlock it:
 
 ```bash
 gpg -o porch.dump -d porch-2027-01-01.dump.gpg
-pg_restore --list porch.dump
+```
+
+**A few lost things** (say, one table): put them in a new, empty project first and copy from there. Never restore straight into the live one.
+
+```bash
 pg_restore --no-owner --data-only --table=posts -d "<address of a new, empty project>" porch.dump
 ```
 
-Try it on a new project first, never on the live one. Photos: an rclone "crypt" remote over `porch-backup/files`, with the same password
-(standard file names, no second password), then copy `now/`
-(`now/cloudflare` is what was in the bucket `porch-photos`).
+**Everything, on a new server** (one with Supabase's own Postgres, as its main user `supabase_admin`). In this order:
+1. `tools/restore/before.sql`: gets the empty database ready.
+2. `pg_restore --no-owner -d "<address>" porch.dump`
+3. `tools/restore/after.sql`: what a backup doesn't hold (the clock jobs, live updates, time limits).
+
+Not in the backup, to be set again by hand: sign-in settings (email, Google), the three edge functions and their secrets, the phone notification webhooks.
+
+**Photos and voice messages:** an rclone "crypt" remote over `porch-backup/files`, with the same password
+(standard file names, no second password), then copy `now/` (`now/cloudflare` is what was in the bucket `porch-photos`).
