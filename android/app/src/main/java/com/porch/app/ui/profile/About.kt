@@ -7,6 +7,8 @@ import android.net.Uri
 import androidx.compose.foundation.background
 import androidx.compose.foundation.clickable
 import androidx.compose.foundation.selection.selectable
+import androidx.compose.ui.semantics.contentDescription
+import androidx.compose.ui.semantics.semantics
 import androidx.compose.ui.draw.clip
 import com.porch.app.ui.components.DialogConfirm
 import com.porch.app.ui.components.PorchSheet
@@ -207,15 +209,23 @@ internal fun AboutBox(x: ProfileDetails, partner: com.porch.app.data.Profile?, o
     Surface(color = MaterialTheme.colorScheme.surfaceContainer, shape = RoundedCornerShape(18.dp), modifier = Modifier.fillMaxWidth().padding(bottom = Space.md)) {
         Column(Modifier.padding(start = Space.lg, end = Space.lg, top = Space.md, bottom = Space.md)) {
             Row(Modifier.fillMaxWidth().padding(bottom = 6.dp), verticalAlignment = Alignment.CenterVertically) {
-                Text("About", style = MaterialTheme.typography.titleSmall.copy(fontWeight = FontWeight.Bold), modifier = Modifier.weight(1f))
-                if (onEdit != null) Text("Edit", style = MaterialTheme.typography.labelLarge, color = MaterialTheme.colorScheme.onSurfaceVariant,
-                    modifier = Modifier.offset(x = 6.dp).clip(RoundedCornerShape(8.dp)).clickable(onClickLabel = "Edit your About", onClick = onEdit).padding(horizontal = 6.dp, vertical = 4.dp))
+                Text("About", style = MaterialTheme.typography.titleMedium.copy(fontWeight = FontWeight.Bold), modifier = Modifier.weight(1f))
+                // drawn small, but a whole finger's width can be pressed
+                if (onEdit != null) Surface(onClick = onEdit, shape = RoundedCornerShape(50), color = MaterialTheme.colorScheme.surfaceContainerHighest,
+                    modifier = Modifier.semantics { contentDescription = "Edit your About" }) {
+                    Row(Modifier.padding(start = 10.dp, end = 13.dp, top = 6.dp, bottom = 6.dp), verticalAlignment = Alignment.CenterVertically) {
+                        Icon(PorchIcons.Edit, null, Modifier.size(15.dp))
+                        Text("Edit", Modifier.padding(start = 6.dp), style = MaterialTheme.typography.labelLarge, fontWeight = FontWeight.SemiBold)
+                    }
+                }
             }
             // one line more than fits isn't worth a "See all"
             val shown = if (all || rows.size <= ABOUT_LINES + 1) rows else rows.take(ABOUT_LINES)
             shown.forEach { (icon, content) ->
                 Row(Modifier.padding(vertical = 5.dp), verticalAlignment = Alignment.CenterVertically) {
-                    Icon(icon, null, Modifier.size(18.dp), tint = MaterialTheme.colorScheme.onSurfaceVariant)
+                    Box(Modifier.size(34.dp).background(MaterialTheme.colorScheme.surfaceContainerHighest, RoundedCornerShape(11.dp)), contentAlignment = Alignment.Center) {
+                        Icon(icon, null, Modifier.size(18.dp))
+                    }
                     Spacer(Modifier.width(Space.md))
                     Box(Modifier.weight(1f)) {
                         androidx.compose.material3.ProvideTextStyle(MaterialTheme.typography.bodyMedium) { content() }

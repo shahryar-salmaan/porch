@@ -58,6 +58,7 @@ function answer(name, { host, one, eq, signIn }) {
     case 'feed_posts_with_photos': case 'feed_posts': case 'tag_posts': case 'saved_posts': return posts;
     case 'posts': return list(eq('id') ? posts.filter((p) => String(p.id) === eq('id')) : posts);
     case 'comments': return [1, 2].map((n) => ({ id: n, post_id: 1, author_id: who[n].id, author: who[n], body: n === 1 ? 'The light in this one!' : 'Save me some cha 🙏', parent_id: n === 2 ? 1 : null, created_at: ago(20 - n), like_count: n }));
+    case 'comment_reactions': return [nadia, tanvir, me].map((p, i) => ({ comment_id: 1, profile_id: p.id, emoji: ['love', 'haha', 'love'][i] }));
     case 'story_tray': return [nadia, tanvir].map((p, i) => ({ id: i + 1, profile_id: p.id, image_url: i ? null : photo(host, 's5'), text_body: i ? 'Exam done.' : null, bg: '#5b2161', audience: 'everyone', created_at: ago(60), expires_at: ago(-900), author: p }));
     case 'my_chats_since': return { rows: chats, marks: {}, gone: [] };
     case 'my_chats': case 'chat_inbox': return chats;
@@ -66,7 +67,7 @@ function answer(name, { host, one, eq, signIn }) {
     case 'messages': return list([...messages].reverse());
     case 'message_reactions': return [{ message_id: 3, profile_id: me.id, emoji: '✔️' }, { message_id: 1, profile_id: nadia.id, emoji: 'love' }];
     case 'message_pins': return [{ message_id: 1, pinned_at: ago(10), message: messages[0] }];
-    case 'profiles': return list(who.filter((p) => (!eq('id') || p.id === eq('id')) && (!eq('username') || p.username === eq('username'))));
+    case 'profiles': return list(who.filter((p) => (!eq('id') || eq('id').includes(p.id)) && (!eq('username') || p.username === eq('username'))));
     case 'friendships': return [{ id: 1, requester: nadia.id, addressee: me.id, status: 'accepted', created_at: ago(9000) }];
     case 'follow_counts': return { followers: 184, following: 92, friends: 37, requested: false };
     case 'can_see_private': case 'can_reach': return true;
@@ -76,6 +77,8 @@ function answer(name, { host, one, eq, signIn }) {
     case 'my_shop_light': return { balance: 120, welcome: true, wears: { frame: 'sunrise' }, items: [['sunrise', 'frame', 'Sunrise', 'ring', ['#FFB03A', '#FF4F7B']], ['aurora', 'frame', 'Aurora', 'ring-spin', ['#3DF5B0', '#4C7DFF']],
       ['hat', 'frame', 'Paper hat', 'art', ['#D62839'], [{ d: 'M20 30 L50 2 L80 30 Z', f: '#D62839', m: 'sway', p: 0.2, q: [50, 30] }]], ['petals', 'effect', 'Petals', 'petals', ['#FF8CC6', '#FFD1E8']]]
       .map(([i, kind, title, style, colors, art = null]) => ({ id: i, kind, name: title, price: 60, style, colors, art, art_key: art && i, pack: 'Porch', on_sale: true, owned: i === 'sunrise' })) };
+    case 'profile_preview': return { can_see: true, about: { profile_id: me.id, current_city: 'Dhaka', hobbies: ['Tea'], links: [], languages: [], places: [] }, friends_list: false, follows_list: true, status: false, message: false, highlights: [] };
+    case 'profile_preview_posts': return { pinned: null, posts: [post(4, me, 'Old windows, again.', { image_url: photo(host, 's6'), like_count: 3 })], reposts: [] };
     case 'my_streaks': return [{ chat_id: CHAT, days: 12, best: 14, today_done: true }];
     default: return one ? null : [];
   }

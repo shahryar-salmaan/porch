@@ -448,6 +448,9 @@ private object Quotes {
     fun put(id: Long, p: FeedPost?) { if (p == null) seen.remove(key(id)) else seen[key(id)] = android.os.SystemClock.elapsedRealtime() to p }
 }
 
+/** "View as": your own posts, but not as their author. (Not one more setting of [PostCard]: see the note there.) */
+val LocalAsOthersSee = androidx.compose.runtime.staticCompositionLocalOf { false }
+
 /**
  * One post in a list: author, text, photo, reactions, comments and reposts.
  * Don't make this function bigger: put new things in functions of their own. The step that shrinks the app wrote code for it
@@ -518,7 +521,7 @@ fun PostCard(
     var showHistory by remember(post.id) { mutableStateOf(false) }
     if (showHistory) EditHistoryDialog(post.id, editedBody ?: post.body) { showHistory = false }
     var reporting by remember { mutableStateOf(false) }
-    val mine = post.authorId == me.id
+    val mine = post.authorId == me.id && !LocalAsOthersSee.current
     val canRepost = post.audience == "public" && post.communityId == null
 
     fun react(kind: String?) {
@@ -1179,13 +1182,20 @@ private fun HistoryVersion(label: String, body: String?, highlight: Boolean) {
 
 /** Everyone who reacted, with a tab per reaction. */
 @Composable
-fun ReactionsDialog(postId: Long, onOpenProfile: (String) -> Unit, onDismiss: () -> Unit) {
+fun ReactionsDialog(postId: Long, onOpenProfile: (String) -> Unit, onDismiss: () -> Unit) =
+    ReactionsSheet("post$postId", { Repo.postReactions(postId) }, onOpenProfile, onDismiss)
+
+/** The same for anything people react to. [of] names it, [load] gets the people. */
+@Composable
+internal fun ReactionsSheet(of: String, load: suspend () -> List<PostReaction>, onOpenProfile: (String) -> Unit, onDismiss: () -> Unit) {
+    var failed by remember(of) { mutableStateOf<String?>(null) }
     var rows by remember { mutableStateOf<List<PostReaction>?>(null) }
     var tab by remember { mutableStateOf<String?>(null) }
-    LaunchedEffect(postId) { rows = runCatching { Repo.postReactions(postId) }.getOrDefault(emptyList()) }
+    LaunchedEffect(of) { attempt { load() }.onSuccess { rows = it }.onFailure { failed = Errors.message(it) } }
     PorchSheet("Reactions", scroll = false, onDismiss = onDismiss) { close ->
         val list = rows
         when {
+            failed != null -> SheetNote(failed.orEmpty())
             list == null -> Loading(Modifier.fillMaxWidth().heightIn(min = 200.dp))
             list.isEmpty() -> SheetNote("Nothing to show.")
             else -> {

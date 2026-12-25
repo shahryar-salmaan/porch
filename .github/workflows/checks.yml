@@ -74,6 +74,14 @@ jobs:
           cd android
           chmod +x gradlew
           ./gradlew compileDebugKotlin testDebugUnitTest --no-daemon
+      # when a test fails: why (made-up data only)
+      - if: failure()
+        uses: actions/upload-artifact@v4
+        with:
+          name: failed-tests
+          path: android/app/build/test-results/testDebugUnitTest/*.xml
+          retention-days: 3
+          if-no-files-found: ignore
   # the finished app (shrunk by R8, as people get it), opened on a test phone with a pretend server
   finished-app:
     needs: changes

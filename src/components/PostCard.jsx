@@ -29,7 +29,7 @@ import { watchPost } from '../lib/views.js';
 
 const EmojiPicker = lazyPage(() => import('./EmojiPicker.jsx'), 'EmojiPicker'); // all the emoji: only when opened
 
-export default function PostCard({ post, pinned, onPin, badges, onChanged, startOpen = false, repostedBy = null, canModerate = false, group = null, canFollow = false, followsMe = false, onFollowed, onHide = null, onSnooze = null, onInterest = null }) {
+export default function PostCard({ post, pinned, onPin, badges, onChanged, startOpen = false, repostedBy = null, canModerate = false, group = null, canFollow = false, followsMe = false, onFollowed, onHide = null, onSnooze = null, onInterest = null, preview = false }) {
   const { me, can, staff } = useApp();
   const isOwner = staff?.role === 'owner';
   const t = useT();
@@ -61,12 +61,12 @@ export default function PostCard({ post, pinned, onPin, badges, onChanged, start
   const [following, setFollowing] = useState(false);
   const holdTimer = useRef(null);
   const cardRef = useRef(null);
-  useEffect(() => watchPost(cardRef.current, post.id), [post.id]);
+  useEffect(() => (preview ? undefined : watchPost(cardRef.current, post.id)), [post.id, preview]);
 
   const menuRef = useDismiss(menu, useCallback(() => setMenu(false), []));
   const repostRef = useDismiss(repostMenu, useCallback(() => setRepostMenu(false), []));
   const pickerRef = useDismiss(picker, useCallback(() => setPicker(false), []));
-  const mine = post.author_id === me.id;
+  const mine = !preview && post.author_id === me.id; // preview: "View as", so not as its author
   const reaction = local ? local.reaction : post.myReaction;
   const likeCount = local ? local.count : post.likeCount;
   const top = reaction && !post.topReactions.includes(reaction) ? [reaction, ...post.topReactions].slice(0, 3) : post.topReactions;
@@ -268,7 +268,7 @@ export default function PostCard({ post, pinned, onPin, badges, onChanged, start
 
   return (
     <article className="card post" ref={cardRef}>
-      {pinned && <div className="small muted"><Icon name="pushpin" size={14} /> {t('pinnedPost')}</div>}
+      {pinned && <div className="small muted pinned-line"><Icon name="pushpin" size={14} /> {t('pinnedPost')}</div>}
       {repostedBy && (
         <div className="repost-line">
           <Icon name="repost" size={14} /> {repostedBy.id === me.id ? t('youReposted') : t('nameReposted', { name: repostedBy.display_name })}
@@ -556,12 +556,20 @@ export function QuotedPost({ id }) {
   );
 }
 
-// Who reacted, with a tab per reaction.
-function ReactionsList({ postId, onClose }) {
+// Who reacted to a post, or to a comment (given: its reactions), with a tab per reaction.
+function ReactionsList({ postId, given, onClose }) {
   const t = useT();
   const [rows, setRows] = useState(null);
   const [tab, setTab] = useState('all');
   useEffect(() => {
+    if (given) {
+      supabase.from('profiles').select('id, username, display_name, avatar_url, verified, is_bot').in('id', given.map((r) => r.profile_id)).then(({ data, error }) => {
+        if (error) { showError(error); return onClose(); }
+        const people = new Map(data.map((p) => [p.id, p]));
+        setRows(given.filter((r) => people.has(r.profile_id)).map((r) => ({ ...people.get(r.profile_id), profile_id: r.profile_id, kind: r.emoji })));
+      });
+      return;
+    }
     supabase.rpc('post_reactions', { p_post: postId }).then(async ({ data, error }) => {
       if (!error) return setRows(data || []);
       // before database update 006
@@ -591,7 +599,10 @@ function ReactionsList({ postId, onClose }) {
               <Avatar profile={{ id: r.profile_id, display_name: r.display_name, avatar_url: r.avatar_url }} size={36} />
               <span className="mini-react"><Emoji e={reactionEmoji(r.kind)} /></span>
             </span>
-            <span className="grow" style={{ minWidth: 0, overflowWrap: 'anywhere' }}><strong>{r.display_name}</strong> <NameBadges profile={r} /><span className="muted small"> @{r.username}</span></span>
+            <span className="grow react-who">
+              <span className="react-name"><strong>{r.display_name}</strong><NameBadges profile={r} /></span>
+              <span className="muted small">@{r.username}</span>
+            </span>
           </a>
         ))}
       </div>
@@ -947,6 +958,7 @@ function CommentRow({ c, pinned, onPin, isReply, badges, reactions, canDelete, o
   const reactSet = useReactionSet(me.id);
   const [pick, setPick] = useState(false);
   const [allEmojis, setAllEmojis] = useState(false);
+  const [who, setWho] = useState(false); // who reacted
   const closeAllEmojis = useCallback(() => setAllEmojis(false), []);
   const pickRef = useDismiss(pick, () => setPick(false));
   const hold = useRef(null);
@@ -1012,10 +1024,10 @@ function CommentRow({ c, pinned, onPin, isReply, badges, reactions, canDelete, o
                 onPointerLeave={holdEnd}
                 onContextMenu={(e) => e.preventDefault()}
               >
-                {/* Not reacted: a smiley and "React". Reacted: your emoji and its name. */}
+                {/* Not reacted: a heart and "React". Reacted: your emoji and its name. */}
                 {mine
                   ? `${reactionEmoji(mine)} ${REACT_NAMES.has(mine) ? t(`r_${mine}`) : ''}`.trim()
-                  : <span className="comment-react-btn"><Icon name="smile" size={14} /> {t('reactToMessage')}</span>}
+                  : <span className="comment-react-btn"><Icon name="heart" size={15} /> {t('reactToMessage')}</span>}
               </button>
             </span>
             {pinned && <small>{t('pinnedComment')}</small>}
@@ -1023,10 +1035,11 @@ function CommentRow({ c, pinned, onPin, isReply, badges, reactions, canDelete, o
             <button type="button" className="link-btn muted" style={{ minHeight: 44 }} onClick={onReply}>{t('reply')}</button>
             {(c.author_id === me.id || isOwner) && <button type="button" className="link-btn muted" style={{ minHeight: 44 }} onClick={onEdit}>{t('edit')}</button>}
             {reactions.length > 0 && (
-              <span className="comment-react-sum" title={top.map((k) => reactionLabel(t, k)).join(', ')}>
-                {top.map((k) => <Emoji key={k} e={reactionEmoji(k)} />)} {reactions.length}
-              </span>
+              <button type="button" className="comment-react-sum" title={t('whoReacted')} aria-label={`${t('whoReacted')}: ${reactions.length}`} onClick={() => setWho(true)}>
+                {top.map((k) => <Emoji key={k} e={reactionEmoji(k)} />)} <b>{reactions.length}</b>
+              </button>
             )}
+            {who && <ReactionsList given={reactions} onClose={() => setWho(false)} />}
           </div>
         )}
       </div>

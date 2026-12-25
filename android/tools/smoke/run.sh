@@ -16,8 +16,14 @@ fail() { echo "::error::$1"; adb exec-out screencap -p > "$OUT/failed.png" 2>/de
 SERVER=''
 trap '[ -z "$SERVER" ] || kill "$SERVER" 2>/dev/null || true; rm -rf "$W"' EXIT
 
+adb wait-for-device
 [ "$(adb shell getprop ro.kernel.qemu | tr -d '\r')" = 1 ] || { echo "This isn't an emulator."; exit 1; }
-adb root > /dev/null; sleep 2; adb wait-for-device
+# just switched on, it can refuse for a moment
+for n in 1 2 3 4 5 6 7 8; do
+  adb root > /dev/null 2>&1 || true; sleep 2; timeout 30 adb wait-for-device || true
+  [ "$(timeout 10 adb shell id -u 2> /dev/null | tr -d '\r')" = 0 ] && break
+  [ $n -lt 8 ] || fail "The test phone doesn't answer. Run the job again."; sleep 3
+done
 sh_ settings put global hide_error_dialogs 1
 
 echo "== Android reads all the code"
@@ -96,11 +102,15 @@ look home "Rain on the roof"
 go() { sh_ am start -n $PKG/.MainActivity -a android.intent.action.VIEW -d "porch://$2" > /dev/null 2>&1; look "$1" "$3"; }
 go chat c/cccccccc-cccc-4ccc-8ccc-cccccccccccc "Bring the blue umbrella"
 go post p/1 "The light in this one"
+sh_ input swipe 540 1300 540 900 400; look comments "3 reactions, see who"; tap "3 reactions, see who"; look who-reacted "All 3"; sh_ input keyevent 4; look post-again "The light in this one"
 tap Photo; look photo "1 of 3"
 sh_ input swipe 900 1000 150 1000 200; look next-photo "2 of 3"
 sh_ input keyevent 4
 go profile u/nadia "@nadia"
 go my-profile u/salma "@salma"
+tap "Edit your About"; look edit-about "Pronouns"; sh_ input keyevent 4; look my-profile-again "@salma"
+tap More; look menu "View as"; tap "View as"; look view-as "connected to you sees"
+sh_ input keyevent 4
 go notifications notifications "Porch has a new look"
 go friends friends "Friends"
 go notes apps/notes "Notes"

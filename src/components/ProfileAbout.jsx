@@ -38,7 +38,8 @@ export function linkName(url) {
 const joinAnd = (t, list) => (list.length < 2 ? list.join('') : `${list.slice(0, -1).join(', ')} ${t('andWord')} ${list[list.length - 1]}`);
 
 // The "About" box on a profile. The database leaves out every item you may not see (084).
-export function About({ profileId }) {
+// given: what "View as" got from the database, instead of asking
+export function About({ profileId, given }) {
   const { version } = useApp();
   const t = useT();
   const [d, setD] = useState(undefined);
@@ -46,7 +47,7 @@ export function About({ profileId }) {
 
   useEffect(() => {
     (async () => {
-      let { data, error } = await supabase.rpc('profile_about', { p_profile: profileId });
+      let { data, error } = given !== undefined ? { data: given } : await supabase.rpc('profile_about', { p_profile: profileId });
       // before database update 084
       if (error) ({ data } = await supabase.from('profile_details').select('*').eq('profile_id', profileId));
       const row = (Array.isArray(data) ? data[0] : data) || null;
@@ -56,7 +57,7 @@ export function About({ profileId }) {
         setPartner(p || null);
       } else setPartner(null);
     })();
-  }, [profileId, version]);
+  }, [profileId, version, given]);
 
   if (!d) return null;
   const rows = [];

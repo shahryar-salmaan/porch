@@ -32,6 +32,8 @@ import kotlinx.serialization.json.longOrNull
 import kotlinx.serialization.json.contentOrNull
 import kotlinx.serialization.json.JsonNull
 import kotlinx.serialization.json.JsonPrimitive
+import kotlinx.serialization.json.jsonObject
+import kotlinx.serialization.json.booleanOrNull
 
 /**
  * Every call the app makes to the database. Screens never talk to Supabase
@@ -967,6 +969,13 @@ object Repo {
         // throws if they couldn't be loaded (then keep what you have)
         return db.from("comment_reactions").select(Columns.list("comment_id", "profile_id", "emoji")) { filter { isIn("comment_id", ids) } }
             .decodeList<CommentReaction>()
+    }
+
+    /** The people behind a comment's reactions, for "who reacted" (someone whose profile you can't see is left out). */
+    suspend fun commentReactors(comment: Long): List<PostReaction> {
+        val given = commentReactions(listOf(comment))
+        val people = given.map { it.profileId }.chunked(80).fold(emptyMap<String, Profile>()) { have, ids -> have + profilesById(ids) }
+        return given.mapNotNull { r -> people[r.profileId]?.let { PostReaction(it.id, it.username, it.displayName, it.avatarUrl, it.verified, r.emoji) } }
     }
 
     /** React to a comment, change your reaction, or take it away (emoji null). Not an upsert: only the emoji may change. */
@@ -1970,6 +1979,27 @@ object Repo {
     /** Someone's About, with only the items you may see (each item has its own audience, 084). */
     suspend fun profileDetails(id: String): ProfileDetails? =
         db.rpc("profile_about", buildJsonObject { put("p_profile", id) }).decodeList<ProfileDetails>().firstOrNull()
+
+    const val PREVIEW_PAGE = 20
+
+    /** Your own profile as others see it (135). [who]: "public", "friend", or "person" with one of your friends. */
+    suspend fun profilePreview(who: String, person: String?): ProfileView =
+        db.rpc("profile_preview", buildJsonObject { put("p_as", who); put("p_person", person) }).decodeAs()
+
+    suspend fun profilePreviewPosts(who: String, person: String?, before: String? = null): PreviewPosts =
+        previewPosts(db.rpc("profile_preview_posts", buildJsonObject { put("p_as", who); put("p_person", person); put("p_before", before) }).decodeAs())
+
+    internal fun previewPosts(o: JsonObject): PreviewPosts {
+        fun post(r: JsonObject) = Backend.json.decodeFromJsonElement(FeedPost.serializer(), r).let { p ->
+            // a quoted post that isn't for them: number -1 is nobody's, so the card says it isn't available
+            if (r["quote_hidden"]?.jsonPrimitive?.booleanOrNull == true) p.copy(quoteOf = -1) else p
+        }
+        fun list(key: String) = (o[key] as? kotlinx.serialization.json.JsonArray).orEmpty().map { it.jsonObject }
+        return PreviewPosts((o["pinned"] as? JsonObject)?.let(::post), list("posts").map(::post), list("reposts").map { r ->
+            post(r).copy(repostedBy = r["reposter"]?.let { Backend.json.decodeFromJsonElement(TagRef.serializer(), it) },
+                repostedAt = r["reposted_at"]?.jsonPrimitive?.contentOrNull)
+        })
+    }
 
     suspend fun saveProfileDetails(d: ProfileDetails, exists: Boolean) {
         val row = buildJsonObject {

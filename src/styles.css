@@ -691,8 +691,8 @@ select.audience { appearance: none; -webkit-appearance: none; font: inherit; fon
 .tick.official svg path:first-child { stroke: #D4AF37; }
 .badge-icons { display: inline-flex; gap: 3px; vertical-align: -2px; color: var(--muted); }
 .badge-chip .icon { vertical-align: -3px; }
-.about-row { align-items: center; }
-.about-row .icon { flex: none; }
+.about-row { align-items: center; gap: 12px; margin: 10px 0 0; }
+.about-row .icon { flex: none; box-sizing: content-box; padding: 8px; border-radius: 11px; background: color-mix(in srgb, var(--ink) 9%, transparent); color: var(--ink); width: 18px; height: 18px; }
 .username-hint .icon, .muted .icon, .pill .icon, .seg button .icon, .chip .icon { vertical-align: -2px; }
 .story-time .icon { vertical-align: -2px; }
 
@@ -769,7 +769,12 @@ select.audience { appearance: none; -webkit-appearance: none; font: inherit; fon
 .modal { width: min(440px, 100%); max-height: 80vh; overflow: auto; margin: 0; }
 .modal .person { display: flex; align-items: center; gap: 10px; padding: 8px 0; color: inherit; text-decoration: none; }
 .avatar-react { position: relative; display: inline-block; }
-.mini-react { position: absolute; right: -4px; bottom: -4px; font-size: 14px; }
+.react-who { min-width: 0; display: block; }
+.react-who > span { display: block; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+.react-who > .react-name { display: flex; align-items: center; gap: 4px; }
+.react-name strong { min-width: 0; overflow: hidden; text-overflow: ellipsis; }
+.react-name .tick, .react-name .bot-tag { flex: none; }
+.mini-react { z-index: 3; position: absolute; right: -4px; bottom: -4px; font-size: 14px; }
 .small-seg button { font-size: 13px; padding: 8px 10px; }
 @media (max-width: 640px) { .action .action-label { display: none; } .extra-input, .friend-picker, .quote-box { margin-left: 0; width: 100%; } }
 .quoted .row { flex-wrap: nowrap; min-width: 0; }
@@ -1353,9 +1358,13 @@ a:focus-visible, button:focus-visible { outline: 2px solid var(--accent); outlin
 .comment-actions .reacted { color: var(--danger); }
 .comment-actions .reacted:not(.r-love) { color: var(--accent); }
 .comment-picker button { font-size: 22px; }
-.comment-react { position: relative; display: inline-flex; }
+.comment-react { position: relative; display: inline-flex; align-items: center; }
+.comment-actions .link-btn { display: inline-flex; align-items: center; }
 .comment-picker { bottom: calc(100% + 4px); left: -6px; }
-.comment-react-sum { margin-left: auto; background: var(--accent-soft); border-radius: 999px; padding: 1px 7px; font-size: 12px; color: var(--muted); }
+.comment-react-sum { position: relative; margin-left: auto; display: inline-flex; align-items: center; gap: 2px; background: color-mix(in srgb, var(--ink) 9%, transparent); border: 0; border-radius: 999px; padding: 4px 10px; font: inherit; font-size: 13px; color: var(--ink); cursor: pointer; }
+.comment-react-sum::after { content: ''; position: absolute; inset: -8px -4px; }
+.comment-react-sum b { font-weight: 600; margin-left: 3px; }
+.comment-react-sum:hover { background: color-mix(in srgb, var(--ink) 15%, transparent); }
 .comment-more { display: block; margin: -4px 0 10px 36px; padding: 0; font-weight: 600; }
 .comment-picker::after { content: ''; position: absolute; left: 0; right: 0; top: 100%; height: 8px; }
 .react-picker button.on, .msg-quick-pick button.on { background: var(--accent-soft); }
@@ -2468,3 +2477,12 @@ button.note-pic { padding: 0; border: 0; background: none; cursor: pointer; }
 .shared-profile .grow { display: flex; flex-direction: column; min-width: 0; }
 .shared-profile-go { font-size: 13px; font-weight: 600; margin-top: 3px; }
 .shared-profile .avatar img { width: 100%; height: 100%; max-height: none; object-fit: cover; border-radius: 50%; }
+
+/* "View as": your own profile as others see it */
+.preview-bar { position: sticky; top: 8px; z-index: 6; display: grid; gap: 8px; }
+.preview-bar p { margin: 0; }
+.preview-bar p:has(> svg), .pinned-line { display: flex; align-items: center; gap: 6px; }
+.preview-who { display: flex; gap: 6px; min-width: 0; }
+.preview-who button { display: inline-flex; align-items: center; justify-content: center; gap: 6px; min-width: 0; flex: 1 1 0; min-height: 40px; padding: 6px 10px; border: 1px solid var(--line); border-radius: 999px; background: transparent; color: var(--ink); font: inherit; font-size: 14px; font-weight: 600; cursor: pointer; }
+.preview-who button.on { background: var(--ink); color: var(--card); border-color: var(--ink); }
+.preview-friend { width: 100%; text-align: left; display: flex; align-items: center; gap: 10px; padding: 8px 0; }

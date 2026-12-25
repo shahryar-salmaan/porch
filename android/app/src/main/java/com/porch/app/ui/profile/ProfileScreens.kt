@@ -1,5 +1,7 @@
 package com.porch.app.ui.profile
 
+import androidx.compose.ui.layout.onPlaced
+import androidx.compose.ui.layout.positionInParent
 import androidx.compose.ui.semantics.clearAndSetSemantics
 import androidx.compose.ui.draw.alpha
 import com.porch.app.ui.components.PorchSheet
@@ -151,6 +153,8 @@ internal fun ProfileHeader(
     onCountsChanged: () -> Unit = {},
     /** Beside the picture, under the cover: your own Edit and Share. */
     corner: (@Composable () -> Unit)? = null,
+    /** "View as": your own profile, without what only you see. */
+    preview: Boolean = false,
 ) {
     // Friends / Followers / Following sheet, opened on a tab; null = closed.
     var lists by remember(p.id) { mutableStateOf<PeopleTab?>(null) }
@@ -231,7 +235,7 @@ internal fun ProfileHeader(
                         modifier = Modifier.clip(RoundedCornerShape(6.dp)).clickable { lists = PeopleTab.Friends }.padding(vertical = 4.dp, horizontal = 2.dp))
                 }
             }
-            ProfileBadges(p.id)
+            ProfileBadges(p.id, preview)
             p.createdAt?.let { dateText(it).ifBlank { it.take(10) } }?.takeIf { it.isNotBlank() }?.let {
                 Row(verticalAlignment = Alignment.CenterVertically, modifier = Modifier.padding(bottom = Space.md)) {
                     Icon(PorchIcons.Calendar, null, Modifier.size(15.dp), tint = MaterialTheme.colorScheme.onSurfaceVariant)
@@ -247,7 +251,7 @@ internal fun ProfileHeader(
 /** Badges such as Founder and Early member, in small pills; tap one to see what it means. */
 @OptIn(androidx.compose.foundation.layout.ExperimentalLayoutApi::class)
 @Composable
-private fun ProfileBadges(profileId: String) {
+private fun ProfileBadges(profileId: String, preview: Boolean = false) {
     val viewer = AppState.me?.id ?: return
     val version by AppState.version.collectAsState()
     var badges by remember(viewer, profileId) { mutableStateOf(ProfileMemory.badges(viewer, profileId)) }
@@ -257,7 +261,7 @@ private fun ProfileBadges(profileId: String) {
             if (AppState.me?.id == viewer) { badges = it; ProfileMemory.putBadges(viewer, profileId, it) }
         }
     }
-    val canManage = viewer == profileId
+    val canManage = viewer == profileId && !preview
     var manage by remember(viewer, profileId) { mutableStateOf(false) }
     if (canManage && manage) BadgeVisibility(profileId, badges) { manage = false }
     // Your own badges may all be hidden: then the button stays, so you can show them again.
@@ -335,6 +339,8 @@ fun ProfileScreen(
     onEditProfile: () -> Unit,
     onOpenShop: () -> Unit,
     onOpenSettings: (String) -> Unit,
+    onPreview: () -> Unit = {},
+    onEditAbout: () -> Unit = onEditProfile,
 ) {
     val me = AppState.me ?: return
     // the last view of this profile (this session), shown at once while it is checked again
@@ -447,6 +453,8 @@ fun ProfileScreen(
                     DropdownMenu(menu, { menu = false }) {
                         DropdownMenuItem(text = { Text("Share profile link") }, leadingIcon = { Icon(PorchIcons.Share, null) },
                             onClick = { menu = false; shareProfile(context, p) })
+                        if (p.id == me.id && !com.porch.app.data.ViewAs.on) DropdownMenuItem(text = { Text("View as") }, leadingIcon = { Icon(PorchIcons.Eye, null) },
+                            onClick = { menu = false; onPreview() })
                         if (listOf("verification.review", "badges.manage", "users.ban", "users.suspend").any { me.can(it) }) DropdownMenuItem(
                             text = { Text("Staff tools") }, leadingIcon = { Icon(PorchIcons.Verified, null) },
                             onClick = { menu = false; staffTools = true })
@@ -526,7 +534,7 @@ fun ProfileScreen(
                                 if (isMe && p.id == me.id && p.verified == null) {
                                     ProfileButton("Get verified", { onOpenSettings("verification") }, Modifier.fillMaxWidth().padding(bottom = Space.md), icon = PorchIcons.Verified)
                                 }
-                                if (canSee && !blocked && !p.isPage) AboutCard(p.id, onOpenProfile, onEdit = onEditProfile.takeIf { p.id == me.id })
+                                if (canSee && !blocked && !p.isPage) AboutCard(p.id, onOpenProfile, onEdit = onEditAbout.takeIf { p.id == me.id })
                                 if (canSee && !blocked) com.porch.app.ui.home.HighlightsRow(
                                     com.porch.app.data.MiniProfile(p.id, p.username, p.displayName, p.avatarUrl, p.verified, p.isBot),
                                     isMe = p.id == me.id, onOpenProfile = onOpenProfile)
@@ -681,6 +689,8 @@ fun MeScreen(
     onOpenSettings: (String?) -> Unit,
     onOpenGroups: () -> Unit,
     onOpenNotifications: () -> Unit,
+    onPreview: () -> Unit = {},
+    onEditAbout: () -> Unit = onEditProfile,
 ) {
     val status by AppState.status.collectAsState()
     val me = AppState.me ?: return
@@ -719,10 +729,12 @@ fun MeScreen(
                     actions = {
                     Row(Modifier.fillMaxWidth().padding(bottom = Space.md), horizontalArrangement = Arrangement.spacedBy(Space.sm)) {
                         ProfileButton("Groups", onOpenGroups, Modifier.weight(1f), icon = PorchIcons.People)
-                        if (p.verified == null) ProfileButton("Get verified", { onOpenSettings("verification") }, Modifier.weight(1f), icon = PorchIcons.Verified)
+                        // (not in the owner's read-only view)
+                        if (!com.porch.app.data.ViewAs.on) ProfileButton("View as", onPreview, Modifier.weight(1f), icon = PorchIcons.Eye)
                     }
+                    if (p.verified == null) ProfileButton("Get verified", { onOpenSettings("verification") }, Modifier.fillMaxWidth().padding(bottom = Space.md), icon = PorchIcons.Verified)
                     // your About details, as others see them (fill them in from Edit profile)
-                    if (!p.isPage) AboutCard(p.id, onOpenProfile, onEdit = onEditProfile)
+                    if (!p.isPage) AboutCard(p.id, onOpenProfile, onEdit = onEditAbout)
                     com.porch.app.ui.home.HighlightsRow(
                         com.porch.app.data.MiniProfile(p.id, p.username, p.displayName, p.avatarUrl, p.verified, p.isBot),
                         isMe = true, onOpenProfile = onOpenProfile)
@@ -759,7 +771,7 @@ internal fun ProfileChoices(profiles: List<Profile>, current: String, onPick: (S
 
 /** Change name, @username, bio, picture and cover photo. */
 @Composable
-fun EditProfileScreen(onBack: () -> Unit, onOpenShop: () -> Unit) {
+fun EditProfileScreen(onBack: () -> Unit, onOpenShop: () -> Unit, atAbout: Boolean = false) {
     val me = AppState.me ?: return
     val p = me.active
     val context = LocalContext.current
@@ -889,7 +901,12 @@ fun EditProfileScreen(onBack: () -> Unit, onOpenShop: () -> Unit) {
                 }
             })
     }) { pad ->
-        Column(Modifier.padding(pad).consumeWindowInsets(pad).verticalScroll(rememberScrollState())) {
+        val place = rememberScrollState()
+        var aboutTop by remember { mutableStateOf(0) }
+        // from "Edit" in the About box: straight to that part, once
+        var arrived by rememberSaveable { mutableStateOf(!atAbout) }
+        LaunchedEffect(aboutTop, about.loaded) { if (!arrived && about.loaded && aboutTop > 0) { place.scrollTo(aboutTop); arrived = true } }
+        Column(Modifier.padding(pad).consumeWindowInsets(pad).verticalScroll(place)) {
             val tint = avatarColor(name.ifBlank { p.displayName })
             Box(Modifier.fillMaxWidth().height(190.dp)) {
                 Box(
@@ -936,7 +953,7 @@ fun EditProfileScreen(onBack: () -> Unit, onOpenShop: () -> Unit) {
             com.porch.app.ui.components.GrowIn(error) {
                 Text(it, Modifier.padding(horizontal = Space.xl, vertical = Space.sm), color = MaterialTheme.colorScheme.error)
             }
-            if (!p.isPage) AboutEditor(about)
+            if (!p.isPage) Column(Modifier.onPlaced { aboutTop = it.positionInParent().y.toInt() }) { AboutEditor(about) }
             Spacer(Modifier.height(Space.xl))
         }
     }

@@ -148,8 +148,11 @@ fun PorchTheme(theme: String = "system", dynamicColor: Boolean = false, content:
         typography = PorchType,
         shapes = PorchShapes,
         motionScheme = MotionScheme.expressive(),
-        content = content,
-    )
+    ) {
+        val system = androidx.compose.foundation.LocalOverscrollFactory.current
+        val pressable = androidx.compose.runtime.remember(system) { if (system == null || system is PressableOverscroll) system else PressableOverscroll(system) }
+        androidx.compose.runtime.CompositionLocalProvider(androidx.compose.foundation.LocalOverscrollFactory provides pressable, content = content)
+    }
 }
 
 /** Spacing steps used everywhere, so screens line up. */

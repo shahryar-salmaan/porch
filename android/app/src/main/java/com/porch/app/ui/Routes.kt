@@ -25,7 +25,9 @@ import kotlinx.serialization.Serializable
 @Serializable data object NewChatRoute
 @Serializable data object NotificationsRoute
 @Serializable data object SavedPostsRoute
-@Serializable data object EditProfileRoute
+/** [about]: opens at the About part. */
+@Serializable data class EditProfileRoute(val about: Boolean = false)
+@Serializable data object ProfilePreviewRoute
 @Serializable data object GroupsRoute
 @Serializable data object CreateGroupRoute
 @Serializable data object SettingsRoute
