@@ -55,6 +55,9 @@ jobs:
           PG_DUMP: docker run --rm -i postgres:17 pg_dump
           PG_RESTORE: docker run --rm -i postgres:17 pg_restore
         run: tools/backup.sh database
+      - name: Practise getting it back
+        if: matrix.what == 'database'
+        run: tools/restore-check.sh
       - name: Save photos and voice messages
         if: matrix.what == 'files'
         env:
