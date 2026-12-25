@@ -1,5 +1,5 @@
 import { withChanges } from './changedChats.js';
-import { forgetPhotos } from './photoHost.js';
+import { files, publicUrl } from './files.js';
 import { supabase } from '../supabase.js';
 import { translate } from './i18n.jsx';
 
@@ -44,10 +44,9 @@ export async function uploadPhoto(profileId, file, maxSize, { square = false, ch
   const ext = animated ? 'gif' : 'jpg';
   const bucket = chatId ? "chat-media" : "photos";
   const path = `${profileId}/${chatId ? chatId + "/" : ""}${Date.now()}-${Math.random().toString(36).slice(2, 8)}.${ext}`;
-  const { error } = await supabase.storage.from(bucket).upload(path, blob, { contentType: animated ? 'image/gif' : 'image/jpeg' });
-  if (error) throw error;
+  await files.upload(bucket, path, blob, animated ? 'image/gif' : 'image/jpeg');
   if (chatId) return 'chat-media/' + path;
-  return supabase.storage.from('photos').getPublicUrl(path).data.publicUrl;
+  return publicUrl('photos', path);
 }
 
 /** Removes your own uploaded photos (public ones) for good. Stickers are shared, so they stay. */
@@ -55,8 +54,7 @@ export async function deletePhotos(profileId, urls) {
   const paths = urls.filter(Boolean).filter((url) => !url.includes('/stickers/')).map((url) => url.split('/photos/')[1]).filter(Boolean)
     .map((p) => decodeURIComponent(p.split('?')[0])).filter((p) => p.startsWith(`${profileId}/`));
   if (!paths.length) return;
-  await supabase.storage.from('photos').remove(paths);
-  forgetPhotos(paths.map((p) => `photos/${p}`));
+  await files.remove('photos', paths).catch(() => {});
 }
 
 // Fetches badges for a list of people: { [id]: ['founder', ...] }
@@ -118,6 +116,11 @@ const errorRules = [
   [/Email not confirmed/i, 'err_email_unconfirmed'],
   [/User already registered|already been registered/i, 'err_already_registered'],
   [/Password should be|weak.?password/i, 'err_weak_password'],
+  [/file_too_big/, 'err_file_big'],
+  [/file_day_limit/, 'err_file_limit'],
+  [/file_no_room/, 'err_file_room'],
+  [/file_gone/, 'err_file_gone'],
+  [/file_not_allowed|file_bad_type/, 'err_file_refused'],
   [/too_many_pinned_messages/i, 'err_too_many_pins'],
   [/not_enough_coins/i, 'err_not_enough_coins'],
   [/coins_own_post/i, 'err_coins_own_post'],

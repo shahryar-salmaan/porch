@@ -101,6 +101,11 @@ sh_ am start -n $PKG/.MainActivity > /dev/null
 look home "Rain on the roof"
 go() { sh_ am start -n $PKG/.MainActivity -a android.intent.action.VIEW -d "porch://$2" > /dev/null 2>&1; look "$1" "$3"; }
 go chat c/cccccccc-cccc-4ccc-8ccc-cccccccccccc "Bring the blue umbrella"
+# files go through the helper: a chat's photo and voice message get their link there, a sticker is saved there
+asked() { local end=$((SECONDS + 25 * SLOW)); until grep -qE -- "$1" "$W/requests.log"; do [ $SECONDS -lt $end ] || { tail -20 "$W/requests.log"; fail "The app never asked for this: $1"; }; sleep 1; done; echo "ok  $1"; }
+asked "200 POST porch-photos[^ ]*/sign"; asked "200 GET porch-photos[^ ]*/object/sign/chat-media"
+tap "Stickers and emoji"; look stickers "mishti hi"
+tap "mishti hi"; asked "200 POST porch-photos[^ ]*/file/photos/[^ ]*/stickers/"
 go post p/1 "The light in this one"
 sh_ input swipe 540 1300 540 900 400; look comments "3 reactions, see who"; tap "3 reactions, see who"; look who-reacted "All 3"; sh_ input keyevent 4; look post-again "The light in this one"
 tap Photo; look photo "1 of 3"

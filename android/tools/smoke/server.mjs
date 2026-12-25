@@ -100,6 +100,13 @@ createServer({ key: readFileSync(`${dir}/srv.key`), cert: readFileSync(`${dir}/s
     const url = new URL(q.url, `https://${q.headers.host}`);
     const send = (status, type, body) => { appendFileSync(`${dir}/requests.log`, `${status} ${q.method} ${url.host}${url.pathname}\n`); s.writeHead(status, { 'content-type': type, 'content-range': '0-9/10' }); s.end(body); };
     if (url.pathname.endsWith('.png')) return send(200, 'image/png', PICTURE);
+    // the file helper (cloudflare/photos.js)
+    if (url.host.startsWith('porch-photos.')) {
+      if (url.pathname.startsWith('/object/sign/')) return send(200, 'image/png', PICTURE);
+      if (!q.headers.authorization) return send(401, 'application/json', '{"error":"sign_in"}');
+      if (url.pathname === '/sign') return send(200, 'application/json', JSON.stringify({ url: `https://${url.host}/object/sign/chat-media/${JSON.parse(sent).name}?until=1&sig=1` }));
+      if (url.pathname.startsWith('/file/')) return send(200, 'application/json', JSON.stringify({ name: url.pathname.split('/').slice(3).join('/') }));
+    }
     if (!/^\/(rest|auth)\//.test(url.pathname)) return send(404, 'application/json', '{}');
     if (url.pathname === '/auth/v1/token') {
       const ask = JSON.parse(sent || '{}'); const account = ask.email ? (ask.email === 'second@example.com' ? SECOND : ACCOUNT) : good.get(ask.refresh_token);

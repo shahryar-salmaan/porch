@@ -1,4 +1,5 @@
 import { useSyncExternalStore } from 'react';
+import { files as saved } from './files.js';
 import { supabase } from '../supabase.js';
 
 // Plays voice messages, one at a time. It belongs to the page and not to the message on screen,
@@ -33,8 +34,7 @@ export function keepVoice(ref, blob) {
 }
 export async function voiceBlob(ref) {
   if (!files.has(ref)) {
-    const { data, error } = await supabase.storage.from('chat-media').download(ref.slice('chat-media/'.length));
-    if (error) throw error;
+    const data = await saved.download(ref.slice('chat-media/'.length));
     keepVoice(ref, data);
     return data;
   }
