@@ -12,7 +12,7 @@ PKG=com.porch.app; DATA=/data/data/$PKG; TMP=/data/local/tmp; PORT=${PORT:-8443}
 SLOW=${SLOW:-1}   # an emulator without hardware help: SLOW=6
 mkdir -p "$OUT"; OUT=$(cd "$OUT" && pwd); W=$(mktemp -d)
 sh_() { timeout $((60 * SLOW)) adb shell "$@"; }
-fail() { echo "::error::$1"; adb exec-out screencap -p > "$OUT/failed.png" 2>/dev/null || true; exit 1; }
+fail() { echo "::error::$1"; adb exec-out screencap -p > "$OUT/failed.png" 2>/dev/null || true; timeout 20 adb shell cat $TMP/ui.xml > "$OUT/failed.xml" 2>/dev/null || true; exit 1; }
 SERVER=''
 trap '[ -z "$SERVER" ] || kill "$SERVER" 2>/dev/null || true; rm -rf "$W"' EXIT
 
@@ -61,11 +61,17 @@ sh_ "logcat -b crash -c"
 # what the screen says now (one line)
 words() { sh_ "uiautomator dump $TMP/ui.xml > /dev/null 2>&1 && cat $TMP/ui.xml" 2>/dev/null | grep -oE '(text|content-desc)="[^"]+"' | cut -d'"' -f2 | tr '\n' '|' || true; }
 # presses the button with these words
+# (Android sometimes says 0,0 for a picture on a button: then the button around it, the next line, is pressed)
 tap() {
-  local at; at=$(sh_ "cat $TMP/ui.xml" | tr '>' '\n' | grep -E "(text|content-desc)=\"$1\"" | head -1 | grep -oE 'bounds="\[[0-9]+,[0-9]+\]\[[0-9]+,[0-9]+\]"' | grep -oE '[0-9]+' | tr '\n' ' ' || true)
-  echo "    (tap $1 at $at)"
+  local at='' n
+  for n in 1 2 3 4 5; do
+    at=$(sh_ "cat $TMP/ui.xml" | tr '>' '\n' | grep -A1 -E "(text|content-desc)=\"$1\"" | grep -oE 'bounds="\[[0-9]+,[0-9]+\]\[[0-9]+,[0-9]+\]"' | grep -v '"\[0,0\]\[0,0\]"' | head -1 | grep -oE '[0-9]+' | tr '\n' ' ' || true)
+    [ -z "$at" ] || break
+    sleep 1; words > /dev/null
+  done
+  [ -n "$at" ] || { echo "    (no place for $1)"; return 0; }
   # shellcheck disable=SC2086
-  set -- $at; [ $# -ge 4 ] && sh_ input tap $((($1 + $3) / 2)) $((($2 + $4) / 2)) || true
+  set -- $at; sh_ input tap $((($1 + $3) / 2)) $((($2 + $4) / 2)) || true
 }
 crashed() { sh_ "logcat -d -b crash" > crash.txt 2>/dev/null || true; grep -qE "Process: $PKG|>>> $PKG" crash.txt; }
 # look <name> <words that must be there>: waits for the screen, takes a picture; a crash ends everything
@@ -106,7 +112,7 @@ go chat c/cccccccc-cccc-4ccc-8ccc-cccccccccccc "Bring the blue umbrella"
 asked() { local end=$((SECONDS + 25 * SLOW)); until grep -qE -- "$1" "$W/requests.log"; do [ $SECONDS -lt $end ] || { tail -20 "$W/requests.log"; fail "The app never asked for this: $1"; }; sleep 1; done; echo "ok  $1"; }
 asked "200 POST porch-photos[^ ]*/sign"; asked "200 GET porch-photos[^ ]*/object/sign/chat-media"
 sleep 1; words > /dev/null   # the chat may still have been sliding in: where things are now
-tap "Stickers and emoji"; look stickers "mishti hi"
+tap "Stickers and emoji"; look emoji "Show the keyboard"; tap Stickers; look stickers "mishti hi"
 tap "mishti hi"; asked "200 POST porch-photos[^ ]*/file/photos/[^ ]*/stickers/"
 go post p/1 "The light in this one"
 sh_ input swipe 540 1300 540 900 400; look comments "3 reactions, see who"; tap "3 reactions, see who"; look who-reacted "All 3"; sh_ input keyevent 4; look post-again "The light in this one"
