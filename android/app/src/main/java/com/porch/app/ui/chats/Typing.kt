@@ -11,6 +11,7 @@ import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.Spacer
 import androidx.compose.foundation.layout.fillMaxWidth
+import androidx.compose.foundation.layout.heightIn
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.layout.width
@@ -33,6 +34,7 @@ import androidx.compose.ui.semantics.semantics
 import androidx.compose.ui.unit.dp
 import com.porch.app.data.Backend
 import com.porch.app.ui.components.Avatar
+import com.porch.app.ui.components.Text
 import io.github.jan.supabase.realtime.RealtimeChannel
 import io.github.jan.supabase.realtime.broadcast
 import io.github.jan.supabase.realtime.broadcastFlow
@@ -78,6 +80,14 @@ class TypingState internal constructor() {
         runCatching { ch.broadcast("typing", buildJsonObject { put("id", meId) }) }
     }
 
+    /** You emptied the message box without sending: the dots needn't stay for seconds more. */
+    suspend fun stopped(meId: String) {
+        val ch = channel ?: return
+        if (System.currentTimeMillis() - lastSent > 5000) return
+        lastSent = 0
+        runCatching { ch.broadcast("stopped", buildJsonObject { put("id", meId) }) }
+    }
+
     /** Tells the others who have this chat open that you've read up to [message]; each message once. */
     suspend fun tellSeen(meId: String, message: Long) {
         val ch = channel ?: return
@@ -105,6 +115,11 @@ fun rememberTyping(chatId: String, meId: String): TypingState {
                     c.broadcastFlow<JsonObject>("typing").collect { msg ->
                         val id = runCatching { msg["id"]?.jsonPrimitive?.content }.getOrNull()
                         if (id != null && id != meId) state.who[id] = System.currentTimeMillis()
+                    }
+                }
+                launch {
+                    c.broadcastFlow<JsonObject>("stopped").collect { msg ->
+                        runCatching { msg["id"]?.jsonPrimitive?.content }.getOrNull()?.let { state.who.remove(it) }
                     }
                 }
                 launch {
@@ -162,24 +177,66 @@ internal fun dotLift(beat: Float, i: Int): Float {
     return if (at <= 0f || at >= 1f) 0f else (1f - kotlin.math.cos(at * 2f * Math.PI.toFloat())) / 2f
 }
 
-/** A grey bubble with three dots that bounce one after another. */
+/** "Nadia is typing", "Nadia and Rafi are typing", "Nadia and 2 others are typing". The website says the same (`typing.js`). */
+internal fun typingWords(names: List<String>): String = when (names.size) {
+    0 -> ""
+    1 -> "${names[0]} is typing"
+    2 -> "${names[0]} and ${names[1]} are typing"
+    else -> "${names[0]} and ${names.size - 1} others are typing"
+}
+
+/** Whether the dots carry on the last message: the same person, alone, wrote it within the last five minutes. */
+internal fun dotsFollow(newest: com.porch.app.data.Message?, typers: List<String>, now: Long): Boolean {
+    if (newest == null || newest.kind == "system" || typers.size != 1 || typers[0] != newest.senderId) return false
+    val at = com.porch.app.data.parseInstant(newest.createdAt)?.toEpochMilli() ?: return false
+    return now - at < 5 * 60_000
+}
+
+internal class Typer(val name: String, val avatarUrl: String?)
+
+/**
+ * Three dots in a bubble as tall as a one-line message, with the same space above and below as between messages.
+ * [follows]: it joins the person's last message, which hands it their picture. [says]: in groups, who it is.
+ * [clear]: room kept free on the right for the seen pictures.
+ */
 @Composable
-fun TypingBubble(avatarUrl: String?, name: String, modifier: Modifier = Modifier) {
+internal fun TypingBubble(people: List<Typer>, modifier: Modifier = Modifier, follows: Boolean = false, says: Boolean = false, pop: Boolean = false, clear: androidx.compose.ui.unit.Dp = 0.dp) {
     val beat by rememberInfiniteTransition(label = "typing").animateFloat(0f, 1f,
         infiniteRepeatable(tween(1200, easing = androidx.compose.animation.core.LinearEasing), RepeatMode.Restart), label = "dots")
-    Row(modifier.fillMaxWidth().padding(top = 6.dp).semantics { contentDescription = "$name is typing" }, verticalAlignment = Alignment.Bottom) {
-        Box(Modifier.width(36.dp)) { Avatar(avatarUrl, name, 28.dp) }
+    val come = remember { androidx.compose.animation.core.Animatable(if (pop) 0f else 1f) }
+    LaunchedEffect(Unit) { if (come.value < 1f) come.animateTo(1f, androidx.compose.animation.core.spring(dampingRatio = 0.7f, stiffness = 500f)) }
+    val words = typingWords(people.map { it.name })
+    val faces = people.take(3)
+    val dot = MaterialTheme.colorScheme.onSurfaceVariant
+    Row(modifier.fillMaxWidth().padding(top = if (follows) 0.dp else 6.dp, bottom = 6.dp).semantics(mergeDescendants = true) { contentDescription = words }, verticalAlignment = Alignment.Bottom) {
+        Box(Modifier.width((36 + 16 * (faces.size - 1).coerceAtLeast(0)).dp)) {
+            faces.forEachIndexed { i, p ->
+                Box(Modifier.padding(start = (16 * i).dp).then(if (i > 0) Modifier.background(MaterialTheme.colorScheme.surface, CircleShape).padding(2.dp) else Modifier)) {
+                    Avatar(p.avatarUrl, p.name, if (i > 0) 24.dp else 28.dp)
+                }
+            }
+        }
         Spacer(Modifier.width(6.dp))
         Row(
-            Modifier.background(MaterialTheme.colorScheme.surfaceContainerHigh, RoundedCornerShape(20.dp)).padding(horizontal = 16.dp, vertical = 14.dp),
-            horizontalArrangement = Arrangement.spacedBy(5.dp),
+            Modifier.graphicsLayer {
+                val c = come.value
+                scaleX = 0.5f + 0.5f * c; scaleY = scaleX; alpha = (c * 2f).coerceIn(0f, 1f)
+                transformOrigin = androidx.compose.ui.graphics.TransformOrigin(0f, 1f)
+            }.background(MaterialTheme.colorScheme.surfaceContainerHigh, RoundedCornerShape(topStart = if (follows) 5.dp else 20.dp, topEnd = 20.dp, bottomEnd = 20.dp, bottomStart = 20.dp))
+                .heightIn(min = 37.dp).padding(horizontal = 14.dp),
+            horizontalArrangement = Arrangement.spacedBy(5.dp), verticalAlignment = Alignment.CenterVertically,
         ) {
             repeat(3) { i ->
                 Box(
-                    Modifier.size(7.dp).graphicsLayer { val y = dotLift(beat, i); translationY = (0.5f - y) * 5.dp.toPx(); alpha = 0.45f + 0.55f * y }
-                        .background(MaterialTheme.colorScheme.onSurfaceVariant, CircleShape),
+                    Modifier.size(8.dp).graphicsLayer {
+                        val y = dotLift(beat, i)
+                        translationY = (0.4f - y) * 4.dp.toPx(); alpha = 0.4f + 0.6f * y
+                        scaleX = 0.85f + 0.15f * y; scaleY = scaleX
+                    }.background(dot, CircleShape),
                 )
             }
         }
+        if (says) Text(words, Modifier.align(Alignment.CenterVertically).weight(1f, fill = false).padding(start = 8.dp, end = clear),
+            style = MaterialTheme.typography.labelMedium, color = dot, maxLines = 1, overflow = androidx.compose.ui.text.style.TextOverflow.Ellipsis)
     }
 }

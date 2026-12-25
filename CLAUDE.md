@@ -65,6 +65,8 @@ in plain words and keep setup steps simple.
 - @names look the same everywhere: blue words on a soft rounded patch, never underlined (`Mentions.kt`, `Mentions.jsx`, `.mention`). In chat bubbles they take the bubble's own text colour.
 - Owner's quick removal (migration 131): `owner_remove_in_chat` (messages and reactions in a chat the owner is in, no reason asked) and `owner_view_as_remove` (from "See as them"). Both are logged and the person is told. The view itself stays read-only: the call is made as the owner, outside the view, and only removes. Never let it add or edit.
 - A person's numbers (`owner_person_stats`, `PersonNumbers.kt` / `.jsx`): owner only; how much, never with whom. Who someone chats with most shows only inside the owner's investigation (reason, code, log), as the privacy page says.
+- Typing dots (`TypingBubble`, `.typing-row`, `typing.js`): as tall as a one-line message, 8dp above and below; they join the same person's last message and take over their picture; in groups they say who. "stopped" on the `typing:<chat>` channel ends them when the box is emptied.
+- Grey lines about a group (added, removed) show at once from the phone (`withEvent`, `showSoon`) and are swapped for the server's line.
 - Swipe to reply goes towards the middle: right for their messages, left for your own, in both apps. Forwarded messages (132) carry `messages.forwarded`, can't be edited, and never say who wrote them first; photos are copied into the other chat.
 - A message that is only a link to a Porch profile shows as a small card (`sharedProfileName` in `SendPost.kt` and `src/lib/porchLinks.js`).
 - Grouped notifications ("Sam, Dip and 5 others"): each name opens its own person, "5 others" and the two pictures open the list of everyone, in both apps.

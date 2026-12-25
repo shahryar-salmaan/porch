@@ -215,6 +215,29 @@ class ReplyMotionTest {
         assertEquals(false, AboutForm("p8").loaded)
     }
 
+    /** The dots: joined to the last message when the same person goes on, else on their own; who it is in groups. */
+    @Test fun typingDots() {
+        val m = Message(id = 1, chatId = "c", senderId = "x", body = "Hi", createdAt = "2026-12-23T04:00:00Z")
+        val at = java.time.Instant.parse("2026-12-23T04:01:00Z").toEpochMilli()
+        assertEquals(listOf(true, false, false, false), listOf(
+            com.porch.app.ui.chats.dotsFollow(m, listOf("x"), at), com.porch.app.ui.chats.dotsFollow(m, listOf("y"), at),
+            com.porch.app.ui.chats.dotsFollow(m, listOf("x", "y"), at), com.porch.app.ui.chats.dotsFollow(m, listOf("x"), at + 600_000)))
+        assertEquals(listOf("Nadia is typing", "Nadia and Rafi are typing", "Nadia and 2 others are typing"),
+            listOf(listOf("Nadia"), listOf("Nadia", "Rafi"), listOf("Nadia", "Rafi", "Mim")).map { com.porch.app.ui.chats.typingWords(it) })
+        val people = listOf("Nadia", "Rafi", "Mim").map { com.porch.app.ui.chats.Typer(it, null) }
+        shot("chat-typing", true) { Column(Modifier.width(411.dp).padding(horizontal = 12.dp)) {
+            for ((follows, n) in listOf(true to 1, false to 1, false to 3)) {
+                MessageBubble(m.copy(body = "Are you coming to the lake?"), false, true, !follows, null, null, true,
+                    null, null, emptyList(), onLongPress = {}, onReply = {}, onOpenReactions = {}, onOpenSender = {}, onOpenProfile = {})
+                androidx.compose.foundation.layout.Spacer(Modifier.height(2.dp))
+                com.porch.app.ui.chats.ChatFoot(null, listOf(nadia), com.porch.app.ui.chats.SeenPlaces(), false, { "Nadia" }) { TypingBubble(people.take(n), follows = follows, says = !follows, clear = 16.dp) }
+                androidx.compose.foundation.layout.Spacer(Modifier.height(2.dp))
+                androidx.compose.material3.HorizontalDivider()
+                androidx.compose.foundation.layout.Spacer(Modifier.height(20.dp))
+            }
+        } }
+    }
+
     @Test fun chatBottom() = shot("chat-bottom", true) {
         Column(Modifier.width(411.dp).padding(horizontal = 12.dp, vertical = 8.dp)) {
             @androidx.compose.runtime.Composable fun b(id: Long, text: String, mine: Boolean, last: Boolean, quote: Message? = null) = MessageBubble(
@@ -222,7 +245,7 @@ class ReplyMotionTest {
                 quote, "Junayed", emptyList(), onLongPress = {}, onReply = {}, onOpenReactions = {}, onOpenSender = {}, onOpenProfile = {}, onOpenQuote = {})
             b(1, "Good morning", true, true, Message(id = 9, chatId = "c", senderId = "x", body = "Gd morning", createdAt = "2026-12-23T03:59:00Z"))
             b(2, "Are you coming to the lake?", false, true)
-            com.porch.app.ui.chats.ChatFoot(null, listOf(nadia), com.porch.app.ui.chats.SeenPlaces(), false, { "Nadia" }) { TypingBubble(null, "Nadia") }
+            com.porch.app.ui.chats.ChatFoot(null, listOf(nadia), com.porch.app.ui.chats.SeenPlaces(), false, { "Nadia" }) { TypingBubble(listOf(com.porch.app.ui.chats.Typer("Nadia", null))) }
         }
     }
 
@@ -255,7 +278,7 @@ class ReplyMotionTest {
                     null, null, false, null, null, emptyList(), onLongPress = {}, onReply = {}, onOpenReactions = {}, onOpenSender = {}, onOpenProfile = {}) }
                 if (i == 1) com.porch.app.ui.chats.SeenBy(listOf(nadia), com.porch.app.ui.chats.SeenPlaces(), false, Modifier.align(androidx.compose.ui.Alignment.BottomEnd), beside = true) { "Nadia" }
             }
-            com.porch.app.ui.chats.ChatFoot("Sent", emptyList(), com.porch.app.ui.chats.SeenPlaces(), false, { "Nadia" }) { TypingBubble(null, "Nadia") }
+            com.porch.app.ui.chats.ChatFoot("Sent", emptyList(), com.porch.app.ui.chats.SeenPlaces(), false, { "Nadia" }) { TypingBubble(listOf(com.porch.app.ui.chats.Typer("Nadia", null))) }
         }
     }
 

@@ -997,6 +997,8 @@ private fun OneChat(
             if (allEmojisFor?.isExpired(now) == true) allEmojisFor = null
         }
     }
+    // "Sam added Nadia", said here at once; the real line takes its place when it comes back from the server.
+    val eventsSoon = remember(chatId) { androidx.compose.runtime.mutableStateListOf<Message>() }
     val shown by remember(chatId, clearedId) {
         derivedStateOf {
             val have = messages.filter { it.id > clearedId && it.deletedAt == null && !it.isExpired() }
@@ -1004,7 +1006,7 @@ private fun OneChat(
             // just sent from here but not in the list yet: show it already (no blink)
             val sentNow = Outbox.justSent.filter { it.chatId == chatId && it.id > clearedId && it.id !in ids && !it.isExpired() }
             val real = if (sentNow.isEmpty()) have else (have + sentNow).sortedBy { it.id }
-            real + Outbox.items.filter { it.chatId == chatId && it.profileId == me.id }.map { it.asMessage() }
+            real + eventsSoon + Outbox.items.filter { it.chatId == chatId && it.profileId == me.id }.map { it.asMessage() }
         }
     }
     val messageById by remember(messages) { derivedStateOf { messages.associateBy { it.id } } }
@@ -1088,6 +1090,21 @@ private fun OneChat(
         if (!inBubble) Notifier.clearChat(context, chatId)
         AppState.readHere(chatId, last)
     }
+
+    /** Something the server writes a grey line for: the line shows at once, and the real one is fetched instead of waited for. */
+    suspend fun withEvent(words: String, block: suspend () -> Unit) {
+        val line = Message(id = -System.nanoTime(), chatId = chatId, senderId = me.id, kind = "system", body = words, createdAt = java.time.Instant.now().toString())
+        eventsSoon.add(line)
+        try {
+            block()
+            attempt { Repo.messagesAfter(chatId, messages.lastOrNull { it.id > 0 }?.id ?: 0) }.onSuccess { new ->
+                androidx.compose.runtime.snapshots.Snapshot.withMutableSnapshot { eventsSoon.remove(line); merge(new) }
+            }
+        } finally { eventsSoon.remove(line) }
+    }
+
+    /** What was written since the last message here (the grey line about what you just changed). */
+    suspend fun refreshNews() { attempt { Repo.messagesAfter(chatId, messages.lastOrNull { it.id > 0 }?.id ?: 0) }.onSuccess { merge(it) } }
 
     suspend fun loadAll() {
         // Opened from a notification, Porch may still be reading your saved sign-in: wait for it,
@@ -1436,7 +1453,15 @@ private fun OneChat(
     val arrived = remember(chatId) { HashMap<Long, Long>() }
     remember(shown, live) { val now = System.currentTimeMillis(); shown.forEach { m -> arrived.getOrPut(Outbox.keyOf(m.id)) { if (live) now else 0L } } }
     val typers = stillTyping(typingState.who, shown.lastOrNull()?.senderId, shown.lastOrNull()?.let { arrived[Outbox.keyOf(it.id)] } ?: 0L)
-    LaunchedEffect(text.text) { if (text.text.isNotBlank() && editing == null) typingState.ping(me.id) }
+    LaunchedEffect(text.text) {
+        if (text.text.isNotBlank()) { if (editing == null) typingState.ping(me.id) }
+        else {
+            // emptied, not sent: sending also empties it, and then the message itself ends the dots
+            kotlinx.coroutines.delay(150)
+            val mineNow = shown.lastOrNull()?.takeIf { it.senderId == me.id }?.let { it.id < 0 || System.currentTimeMillis() - (arrived[Outbox.keyOf(it.id)] ?: 0L) < 3000 } == true
+            if (!mineNow) typingState.stopped(me.id)
+        }
+    }
     LaunchedEffect(text.text, editing) { if (editing == null) { kotlinx.coroutines.delay(400); Drafts.set(context, me.id, chatId, text.text) } }
     DisposableEffect(chatId) { onDispose { if (editing == null) Drafts.set(context, me.id, chatId, text.text) } }
     LaunchedEffect(shown.lastOrNull()?.id) { shown.lastOrNull()?.senderId?.let { typingState.who.remove(it) } }
@@ -1615,12 +1640,16 @@ private fun OneChat(
                                 else -> "Sent"
                             }
                         }
+                        // The person whose message is the last one is typing more: the dots join it and take over the picture.
+                        val dotsFollow = dotsFollow(newest, typers, System.currentTimeMillis())
                         // Always there and always the same height (taller only while someone types), so nothing above it hops.
                         item(key = "foot") {
-                            ChatFoot(myLastState, newest?.let { seenAt[it.id] }.orEmpty(), seenPlaces, live, { nameOf(it) }, typing = typers.firstOrNull()?.let { who -> {
-                                val p = members.firstOrNull { it.profileId == who }?.profile
-                                TypingBubble(p?.avatarUrl ?: avatarUrl, nameOf(who) ?: "Someone", Modifier.riseIn(live))
-                            } })
+                            ChatFoot(myLastState, newest?.let { seenAt[it.id] }.orEmpty(), seenPlaces, live, { nameOf(it) }, typing = if (typers.isEmpty()) null else ({
+                                val group = info?.kind == "group"
+                                TypingBubble(typers.map { who -> Typer(nameOf(who) ?: "Someone", byId[who]?.profile?.avatarUrl ?: avatarUrl.takeIf { !group }) },
+                                    Modifier.riseIn(live), follows = dotsFollow, says = group, pop = live,
+                                    clear = (16 * (newest?.let { seenAt[it.id] }?.size ?: 0).coerceAtMost(6)).dp)
+                            }))
                         }
                         itemsIndexed(shown.asReversed(), key = { _, m -> Outbox.keyOf(m.id) }) { idx, m ->
                             val at = shown.lastIndex - idx   // its place from the oldest
@@ -1642,7 +1671,7 @@ private fun OneChat(
                                 val mine = m.senderId == me.id
                                 if (m.kind == "system") ChatEventLine(m.body) else {
                                     val first = timeLine || !sameGroup(prev, m)
-                                    val lastInGroup = !sameGroup(m, next) || (next != null && needsTimeLine(m, next))
+                                    val lastInGroup = (!sameGroup(m, next) && !(idx == 0 && dotsFollow)) || (next != null && needsTimeLine(m, next))
                                     val sender = byId[m.senderId]?.profile
                                     CompositionLocalProvider(LocalChatTheme provides ChatStyle.of(info?.theme, shopThemes), LocalListGrowth provides growth) {
                                     MessageBubble(
@@ -2011,8 +2040,8 @@ private fun OneChat(
                     relations = Repo.friendLists().associate { it.id to it.relation }
                 }
             },
-            onAdmin = { m -> act(m) { Repo.setGroupAdmin(chatId, m.profileId, m.role != "admin"); members = Repo.chatMembers(chatId) } },
-            onRemove = { m -> act(m) { Repo.removeGroupMember(chatId, m.profileId); members = members.filter { it.profileId != m.profileId } } },
+            onAdmin = { m -> act(m) { Repo.setGroupAdmin(chatId, m.profileId, m.role != "admin"); refreshNews(); members = Repo.chatMembers(chatId) } },
+            onRemove = { m -> act(m) { withEvent("${me.active.displayName} removed ${m.profile?.displayName ?: "Someone"}") { Repo.removeGroupMember(chatId, m.profileId) }; members = members.filter { it.profileId != m.profileId } } },
         )
         if (adding) PeoplePicker(
             title = "Add to group", multi = true, exclude = members.map { it.profileId }.toSet(),
@@ -2020,7 +2049,7 @@ private fun OneChat(
         ) { picked ->
             adding = false
             scope.launch {
-                picked.forEach { p -> attempt { Repo.addGroupMember(chatId, p.id) }.onFailure { AppState.toast(Errors.message(it)) } }
+                picked.forEach { p -> attempt { withEvent("${me.active.displayName} added ${p.name}") { Repo.addGroupMember(chatId, p.id) } }.onFailure { AppState.toast(Errors.message(it)) } }
                 attempt { Repo.chatMembers(chatId) }.onSuccess { members = it }
             }
         }
@@ -2145,7 +2174,7 @@ private fun OneChat(
             confirmButton = {
                 DialogConfirm(enabled = name.isNotBlank(), onClick = {
                     renaming = false
-                    scope.launch { attempt { Repo.renameGroupChat(chatId, name.trim()) }.onSuccess { info = info?.copy(name = name.trim()) }.onFailure { AppState.toast(Errors.message(it)) } }
+                    scope.launch { attempt { Repo.renameGroupChat(chatId, name.trim()); refreshNews() }.onSuccess { info = info?.copy(name = name.trim()) }.onFailure { AppState.toast(Errors.message(it)) } }
                 }) { Text("Save") }
             },
             dismissButton = { DialogCancel(onClick = { renaming = false }) { Text("Cancel") } },

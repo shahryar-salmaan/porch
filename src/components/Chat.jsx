@@ -44,6 +44,7 @@ import { ChatPollCard, PollMaker, PollVotes } from './ChatPoll.jsx';
 import { settle, withMine, withPending } from '../lib/chatReactions.js';
 import { lazyPage } from '../lib/lazyPage.js';
 import { rememberShape, shapeOf } from '../lib/photoShapes.js';
+import { dotsFollow, typingWords } from '../lib/typing.js';
 import { porchPlace, sharedProfileName } from '../lib/porchLinks.js';
 import { SharedProfileCard } from './SharedProfile.jsx';
 import { SendPostSheet, SharedPostCard, sharedPostId } from './SendPost.jsx';
@@ -81,6 +82,7 @@ function typingChannel(chatId) {
     const entry = { listeners, joined: false, told: 0 };
     const channel = supabase.channel(`typing:${chatId}`, { config: { broadcast: { self: false } } });
     channel.on('broadcast', { event: 'typing' }, ({ payload }) => listeners.forEach((fn) => fn(payload)));
+    channel.on('broadcast', { event: 'stopped' }, ({ payload }) => listeners.forEach((fn) => fn(payload, 'stopped')));
     // "Seen" the same short way: "read up to message 123", straight to whoever has the chat open
     channel.on('broadcast', { event: 'seen' }, ({ payload }) => listeners.forEach((fn) => fn(payload, 'seen')));
     channel.subscribe((status) => { entry.joined = status === 'SUBSCRIBED'; if (entry.joined) listeners.forEach((fn) => fn(null, 'joined')); });
@@ -288,7 +290,7 @@ function PeoplePicker({ onPick, exclude = [], multi = false, picked = [] }) {
       let req = supabase.from('profiles').select(PROFILE_FIELDS).neq('id', me.id).order('display_name').limit(20);
       if (q) req = req.or(`username.ilike.%${q}%,display_name.ilike.%${q}%`);
       const { data } = await req;
-      if (alive) setResults((data || []).filter((p) => !exclude.includes(p.id)));
+      if (alive) setResults(data || []);
     };
     const timer = setTimeout(run, 250);
     return () => {
@@ -302,7 +304,7 @@ function PeoplePicker({ onPick, exclude = [], multi = false, picked = [] }) {
     <div className="picker">
       <input autoFocus placeholder={t('searchPeople')} value={query} onChange={(e) => setQuery(e.target.value)} />
       <div className="picker-list">
-        {results.map((p) => {
+        {results.filter((p) => !exclude.includes(p.id)).map((p) => {
           const on = picked.includes(p.id);
           return (
             <button key={p.id} type="button" className={`picker-row ${on ? 'on' : ''}`} onClick={() => onPick(p)}>
@@ -407,6 +409,7 @@ function OneChat({ chatId }) {
   const [searching, setSearching] = useState(false); // the search bar under the chat's title
   const [flash, setFlash] = useState(null); // the message a search result jumped to, lit up for a moment
   const [typing, setTyping] = useState({});
+  const [soon, setSoon] = useState([]);   // "Sam added Nadia", until the real line is here
   const [heard, setHeard] = useState({}); // "seen" just heard, straight from the others
   const [joined, setJoined] = useState(0);
   const [showInfo, setShowInfo] = useState(false);
@@ -689,6 +692,7 @@ function OneChat({ chatId }) {
         if (Number(payload.m) > 0) setHeard((h) => ({ ...h, [payload.id]: { upTo: Number(payload.m), at: Date.now() } }));
         return;
       }
+      if (what === 'stopped') return setTyping((tp) => Object.fromEntries(Object.entries(tp).filter(([id]) => id !== payload.id)));
       setTyping((tp) => ({ ...tp, [payload.id]: Date.now() }));
     };
     tc.listeners.add(onTyping);
@@ -784,6 +788,21 @@ function OneChat({ chatId }) {
     return () => document.removeEventListener('visibilitychange', onVisible);
   }, [newest, chatId, me.id]);
 
+  // A change in the group that the server writes a grey line for: the line shows at once, and the real one is
+  // asked for instead of waited for. Returns what to call when the change is done (or failed).
+  function showSoon(body) {
+    const after = messages[messages.length - 1]?.id || 0;
+    const line = { id: -Date.now(), kind: 'system', sender_id: me.id, body, after, created_at: new Date().toISOString() };
+    if (body) setSoon((list) => [...list, line]);
+    return async (ok) => {
+      if (ok) {
+        const { data } = await supabase.from('messages').select('*').eq('chat_id', chatId).gt('id', after).order('id').limit(PAGE);
+        if (data?.length) setMessages((list) => { const have = new Set(list.map((m) => m.id)); return [...list, ...data.filter((m) => !have.has(m.id))].sort((a, b) => a.id - b.id); });
+      }
+      setSoon((list) => list.filter((e) => e !== line));
+    };
+  }
+
   async function loadEarlier() {
     const oldest = messages[0]?.id;
     const { data } = await supabase
@@ -821,7 +840,13 @@ function OneChat({ chatId }) {
   }
 
   const lastTyping = useRef(0);
-  function sendTyping() {
+  function sendTyping(writing = true) {
+    if (viewAs) return;
+    if (!writing) {   // emptied without sending: the dots needn't stay for seconds more
+      if (Date.now() - lastTyping.current < 5000) typingChannel(chatId).channel.send({ type: 'broadcast', event: 'stopped', payload: { id: me.id } });
+      lastTyping.current = 0;
+      return;
+    }
     if (Date.now() - lastTyping.current < 2000) return;
     lastTyping.current = Date.now();
     typingChannel(chatId).channel.send({ type: 'broadcast', event: 'typing', payload: { id: me.id } });
@@ -1025,9 +1050,7 @@ function OneChat({ chatId }) {
   const myLast = newestFirst.find((x) => x.sender_id === me.id && x.id > 0 && !x.sending && !x.failed);
   const myLastState = !myLast || othersIn.some((o) => (o.last_read_id || 0) >= myLast.id) ? null
     : othersIn.some((o) => (o.last_delivered_id || 0) >= myLast.id) ? t('delivered') : t('sent');
-  const typingNames = Object.keys(typing)
-    .map((id) => memberById[id]?.profile.display_name)
-    .filter(Boolean);
+  const typers = Object.keys(typing).map((id) => memberById[id]?.profile).filter(Boolean);
 
   // the newest copy of each pin, without those deleted, cleared away or set to disappear
   const pinned = !mine ? [] : pins.list.map((m) => byId[m.id] || m)
@@ -1045,7 +1068,11 @@ function OneChat({ chatId }) {
       ...(o.voice ? { audio_url: o.voiceUrl, audio_ms: Math.round(o.voice.ms), audio_wave: o.voice.wave } : {}),
       reply_to: o.reply_to, created_at: o.created_at, sending: !o.failed, failed: o.failed,
     })),
+    ...soon.filter((e) => !messages.some((m) => m.kind === 'system' && m.id > e.after && m.body === e.body)),
   ];
+  // The person whose message is the last one is typing more: the dots join it and take over the picture.
+  const dotsJoin = dotsFollow(shown[shown.length - 1], typers.map((p) => p.id), Date.now());
+  const typingText = typingWords(typers.map((p) => p.display_name), t);
 
   return (
     <div className={`chat ${chat.theme ? 'themed' : ''}`} style={themeVars(chat.theme, shopTheme)}>
@@ -1083,7 +1110,7 @@ function OneChat({ chatId }) {
       </div>
 
       {searching && <ChatSearch chatId={chatId} clearedId={mine?.cleared_id || 0} members={memberById} onPick={jumpTo} onClose={() => setSearching(false)} />}
-      {showInfo && <ChatInfo chat={chat} members={members} clearedId={mine?.cleared_id || 0} onJump={jumpTo} onChanged={loadMembers} onStyle={(c) => setChat((old) => ({ ...old, ...c }))} onClose={() => setShowInfo(false)}
+      {showInfo && <ChatInfo chat={chat} members={members} clearedId={mine?.cleared_id || 0} onJump={jumpTo} onChanged={loadMembers} onEvent={showSoon} onStyle={(c) => setChat((old) => ({ ...old, ...c }))} onClose={() => setShowInfo(false)}
         pinnedCount={pinned.length} onPinned={() => { setShowInfo(false); setPinsOpen(true); }} />}
 
       {pinned.length > 0 && !searching && (
@@ -1120,7 +1147,7 @@ function OneChat({ chatId }) {
           const sender = memberById[m.sender_id]?.profile;
           // Messages from one person within a few minutes sit together, like the app.
           const firstOfRun = Boolean(timeLine) || !sameRun(prev, m);
-          const lastOfRun = !sameRun(m, next) || (next && needsTimeLine(m, next));
+          const lastOfRun = (!sameRun(m, next) && !(dotsJoin && !next)) || (next && needsTimeLine(m, next));
           const seen = seenAt[m.id];
           return (
             <Fragment key={sentAs(m)?.key || m.id}>
@@ -1164,9 +1191,11 @@ function OneChat({ chatId }) {
             </Fragment>
           );
         })}
-        {typingNames.length > 0 && (
-          <div className="typing-row" aria-label={t('typing', { names: typingNames.join(', ') })} title={t('typing', { names: typingNames.join(', ') })}>
+        {typers.length > 0 && (
+          <div className={`typing-row ${dotsJoin ? 'follows' : ''}`} role="status" aria-label={typingText} title={typingText}>
+            <span className="typing-faces">{typers.slice(0, 3).map((p) => <Avatar key={p.id} profile={{ ...p, id: null }} size={28} />)}</span>
             <span className="typing-bubble"><i /><i /><i /></span>
+            {chat.kind === 'group' && <span className="typing-who ellipsis">{typingText}</span>}
           </div>
         )}
         </div>
@@ -1857,7 +1886,7 @@ function Composer({ members, replyTo, replySender, editing, onCancel, onTyping, 
             maxLength={4000}
             onChange={(e) => {
               setText(e.target.value);
-              onTyping();
+              onTyping(e.target.value.trim() !== '');
             }}
             onKeyDown={(e) => {
               if (e.key === 'Enter' && !e.shiftKey && window.matchMedia('(pointer: fine)').matches) submit(e);
@@ -1998,7 +2027,7 @@ function ChatPhotoTile({ m, onClick, label }) {
   );
 }
 
-function ChatInfo({ chat, members, clearedId = 0, pinnedCount = 0, onPinned, onJump = () => {}, onChanged, onStyle, onClose }) {
+function ChatInfo({ chat, members, clearedId = 0, pinnedCount = 0, onPinned, onJump = () => {}, onChanged, onEvent, onStyle, onClose }) {
   const { me } = useApp();
   const t = useT();
   const [adding, setAdding] = useState(false);
@@ -2014,9 +2043,12 @@ function ChatInfo({ chat, members, clearedId = 0, pinnedCount = 0, onPinned, onJ
     onStyle({ disappearing_seconds: seconds });
   }
 
-  async function call(fn, args) {
+  const myName = members.find((m) => m.profile.id === me.id)?.profile.real_name || me.display_name;
+  async function call(fn, args, line = null) {
+    const done = onEvent(line);
     const { error } = await supabase.rpc(fn, args);
     if (error) showError(error, /not_allowed/.test(error.message) ? t('cantAdd') : null);
+    done(!error);
     onChanged();
   }
 
@@ -2102,7 +2134,7 @@ function ChatInfo({ chat, members, clearedId = 0, pinnedCount = 0, onPinned, onJ
                   <button className="btn small" onClick={() => call('set_group_admin', { p_chat: chat.id, p_profile: m.profile.id, p_admin: m.role !== 'admin' })}>
                     {m.role === 'admin' ? t('removeAdmin') : t('makeAdmin')}
                   </button>
-                  <button className="btn small danger" onClick={async () => (await ask(t('confirmRemoveMember'))) && call('remove_group_member', { p_chat: chat.id, p_profile: m.profile.id })}>
+                  <button className="btn small danger" onClick={async () => (await ask(t('confirmRemoveMember'))) && call('remove_group_member', { p_chat: chat.id, p_profile: m.profile.id }, t('evRemoved', { a: myName, b: m.profile.real_name || m.profile.display_name }))}>
                     {t('remove')}
                   </button>
                 </div>
@@ -2118,7 +2150,7 @@ function ChatInfo({ chat, members, clearedId = 0, pinnedCount = 0, onPinned, onJ
           {adding && (
             <PeoplePicker
               exclude={members.map((m) => m.profile.id)}
-              onPick={(p) => call('add_group_member', { p_chat: chat.id, p_profile: p.id })}
+              onPick={(p) => call('add_group_member', { p_chat: chat.id, p_profile: p.id }, t('evAdded', { a: myName, b: p.display_name }))}
             />
           )}
         </>
