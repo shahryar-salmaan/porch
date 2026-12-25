@@ -576,7 +576,7 @@ function ReactionsList({ postId, given, onClose }) {
       const { data: old } = await supabase.from('likes').select('created_at, profile:profiles!likes_user_id_fkey(id, username, display_name, avatar_url, verified)').eq('post_id', postId);
       setRows((old || []).filter((x) => x.profile).map((x) => ({ ...x.profile, profile_id: x.profile.id, kind: 'love' })));
     });
-  }, [postId]); // eslint-disable-line react-hooks/exhaustive-deps
+  }, [postId]);
   const kinds = rows ? [...new Set(rows.map((r) => r.kind))] : [];
   const shown = rows?.filter((r) => tab === 'all' || r.kind === tab) || [];
   return (
@@ -1021,10 +1021,10 @@ function CommentRow({ c, pinned, onPin, isReply, badges, reactions, canDelete, o
                 onPointerLeave={holdEnd}
                 onContextMenu={(e) => e.preventDefault()}
               >
-                {/* Not reacted: a smiley and "React". Reacted: your emoji and its name. */}
+                {/* Not reacted: a heart and "React". Reacted: your emoji and its name. */}
                 {mine
                   ? `${reactionEmoji(mine)} ${REACT_NAMES.has(mine) ? t(`r_${mine}`) : ''}`.trim()
-                  : <span className="comment-react-btn"><Icon name="smile" size={14} /> {t('reactToMessage')}</span>}
+                  : <span className="comment-react-btn"><Icon name="heart" size={15} /> {t('reactToMessage')}</span>}
               </button>
             </span>
             {pinned && <small>{t('pinnedComment')}</small>}

@@ -1353,7 +1353,8 @@ a:focus-visible, button:focus-visible { outline: 2px solid var(--accent); outlin
 .comment-actions .reacted { color: var(--danger); }
 .comment-actions .reacted:not(.r-love) { color: var(--accent); }
 .comment-picker button { font-size: 22px; }
-.comment-react { position: relative; display: inline-flex; }
+.comment-react { position: relative; display: inline-flex; align-items: center; }
+.comment-actions .link-btn { display: inline-flex; align-items: center; }
 .comment-picker { bottom: calc(100% + 4px); left: -6px; }
 .comment-react-sum { position: relative; margin-left: auto; display: inline-flex; align-items: center; gap: 2px; background: color-mix(in srgb, var(--ink) 9%, transparent); border: 0; border-radius: 999px; padding: 4px 10px; font: inherit; font-size: 13px; color: var(--ink); cursor: pointer; }
 .comment-react-sum::after { content: ''; position: absolute; inset: -8px -4px; }
