@@ -63,6 +63,11 @@ class DialogShots {
     @Test fun addAccount() { listOf(false, true).forEach { dark -> shot("add-account", dark) { com.porch.app.ui.auth.AuthScreen(adding = "Shahryar Salmaan") } } }
     @Test fun chatsMenu() { listOf(false, true).forEach { dark -> shot("chats-menu", dark) { Box(Modifier.width(260.dp)) { Column { com.porch.app.ui.chats.ChatHeadsChoice({}) {} } } } } }
 
+    @Test fun prayerCity() { listOf(false, true).forEach { dark -> shot("prayer-city", dark) {
+        val all = java.io.File("src/main/assets/cities.tsv").useLines { com.porch.app.ui.apps.WorldCities.parse(it) }
+        com.porch.app.ui.apps.CityChoices(all, all.first { it.code == "MA" }.places[0].city) {}
+    } } }
+
     @Test fun mutePage() { listOf(false, true).forEach { dark -> shot("mute-page", dark) {
         com.porch.app.ui.chats.MutePage("Ritz", {}, java.time.LocalDateTime.of(2026, 12, 23, 20, 18)) {}
     } } }

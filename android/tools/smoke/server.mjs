@@ -80,6 +80,7 @@ function answer(name, { host, one, eq, signIn, account }) {
       .map(([i, kind, title, style, colors, art = null]) => ({ id: i, kind, name: title, price: 60, style, colors, art, art_key: art && i, pack: 'Porch', on_sale: true, owned: i === 'sunrise' })) };
     case 'profile_preview': return { can_see: true, about: { profile_id: me.id, current_city: 'Dhaka', hobbies: ['Tea'], links: [], languages: [], places: [] }, friends_list: false, follows_list: true, status: false, message: false, highlights: [] };
     case 'profile_preview_posts': return { pinned: null, posts: [post(4, me, 'Old windows, again.', { image_url: photo(host, 's6'), like_count: 3 })], reposts: [] };
+    case 'my_coins': return { balance: 120, history: [] };
     case 'my_streaks': return [{ chat_id: CHAT, days: 12, best: 14, today_done: true }];
     default: return one ? null : [];
   }

@@ -1971,7 +1971,7 @@ button.ma-open { cursor: pointer; }
 .ma-form { display: flex; flex-direction: column; gap: 10px; }
 .ma-form label { margin: 0; }
 .ma-form p { margin: 0; }
-.ma-form select, .prayer-city select { display: block; width: 100%; font: inherit; color: var(--ink); background: var(--bg); border: 1px solid var(--line); border-radius: 10px; padding: 9px 11px; }
+.ma-form select { display: block; width: 100%; font: inherit; color: var(--ink); background: var(--bg); border: 1px solid var(--line); border-radius: 10px; padding: 9px 11px; }
 .ma-form label select { margin-top: 4px; font-weight: 400; }
 .ma-form .btn.primary.wide { margin: 0; }
 .ma-field { font-size: 14px; font-weight: 600; margin-bottom: -6px; }
@@ -2049,7 +2049,11 @@ button.cal-d { cursor: pointer; } button.cal-d:hover { background: var(--soft); 
 .wallet-pace { display: flex; align-items: center; gap: 6px; margin: 8px 0; }
 
 .prayer-card { padding: 20px; border-radius: 24px; color: #fff; background: linear-gradient(135deg, #0e8c8c, #16507a); margin-bottom: 12px; display: grid; gap: 4px; }
-.prayer-city { color: #fff; display: flex; align-items: center; gap: 8px; margin: 0 0 8px; } .prayer-city select { width: auto; padding: 6px 10px; }
+.prayer-city { font: inherit; justify-self: start; color: #fff; background: rgba(255, 255, 255, .16); border: 0; border-radius: 999px; padding: 7px 14px; margin: 0 0 8px; font-weight: 600; }
+.prayer-method { display: grid; gap: 6px; margin-bottom: 12px; }
+.city-picker input { width: 100%; } .city-list { max-height: 52vh; overflow-y: auto; margin: 8px -6px; } .city-list h4 { margin: 10px 8px 4px; }
+.city-list button { font: inherit; display: flex; justify-content: space-between; align-items: center; gap: 10px; width: 100%; text-align: start; background: none; border: 0; border-radius: 10px; padding: 10px 8px; color: var(--ink); font-weight: 400; }
+.city-list button:hover { background: var(--soft); } .city-list button.on { font-weight: 700; color: #0e8c8c; }
 .prayer-big { font-size: 40px; font-weight: 700; line-height: 1.15; }
 .prayer-bad { color: #ffe08a; font-size: 14px; }
 .prayer-foot { display: flex; flex-wrap: wrap; gap: 4px 18px; margin-top: 8px; font-size: 14px; }

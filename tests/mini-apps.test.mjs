@@ -97,6 +97,7 @@ test('prayer times', () => {
   assert.equal(nextPrayer({ day: '2026-12-23', wall: w[4].start + 5 }, dhaka).name, 'Fajr');
   assert.equal(avoidTimes('2026-12-23', dhaka)[2].end, w[3].start);
   assert.ok(timesOf('2026-12-23', dhaka, true)[3] < timesOf('2026-12-23', dhaka)[3]);
+  // (the world list has its own tests in prayer.test.mjs)
   for (const c of CITIES) for (const d of ['2026-06-21', '2026-12-21']) waqts(d, c).forEach((x) => assert.ok(x.end >= x.start, `${c.name} ${d} ${x.name}`));
 });
 

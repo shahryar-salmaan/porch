@@ -72,14 +72,16 @@ fun PrayerScreen(onBack: () -> Unit) {
     val askNotify = rememberLauncherForActivityResult(ActivityResultContracts.RequestPermission()) { }
 
     val city = remember(version) { PrayerTimes.city(context) }
-    val zone = ZoneId.of(city.zone)
+    val zone = PrayerTimes.zoneOf(city)
     val shafi = remember(version) { PrayerTimes.shafi(context) }
+    val method = remember(version) { PrayerTimes.method(context) }
+    var choosingMethod by remember { mutableStateOf(false) }
     val date = LocalDate.now(zone)
-    val times = remember(version, date) { PrayerTimes.forDay(date, city.lat, city.lng, zone, shafi) }
-    val waqts = remember(version, date) { PrayerTimes.waqts(date, city.lat, city.lng, zone, shafi).associateBy { it.name } }
-    val avoid = remember(version, date) { PrayerTimes.avoid(date, city.lat, city.lng, zone, shafi) }
+    val times = remember(version, date) { PrayerTimes.forDay(date, city.lat, city.lng, zone, shafi, method) }
+    val waqts = remember(version, date) { PrayerTimes.waqts(date, city.lat, city.lng, zone, shafi, method).associateBy { it.name } }
+    val avoid = remember(version, date) { PrayerTimes.avoid(date, city.lat, city.lng, zone, shafi, method) }
     val now = remember(tick) { LocalDateTime.now(zone) }
-    val current = remember(version, tick) { PrayerTimes.current(now, city.lat, city.lng, zone, shafi) }
+    val current = remember(version, tick) { PrayerTimes.current(now, city.lat, city.lng, zone, shafi, method) }
     val (nextName, nextAt) = remember(version, tick) { PrayerTimes.next(context) }
     val left = java.time.Duration.between(LocalDateTime.now(zone), nextAt).coerceAtLeast(java.time.Duration.ZERO)
     LaunchedEffect(version) { PrayerAlarm.schedule(context) }
@@ -175,26 +177,18 @@ fun PrayerScreen(onBack: () -> Unit) {
                 Row(Modifier.fillMaxWidth().padding(horizontal = Space.lg, vertical = Space.md), verticalAlignment = Alignment.CenterVertically) {
                     Column(Modifier.weight(1f)) {
                         Text("Earlier Asr (Shafi'i)", style = MaterialTheme.typography.bodyLarge)
-                        Text("Off: Hanafi time, used by most mosques in Bangladesh", style = MaterialTheme.typography.bodySmall, color = MaterialTheme.colorScheme.onSurfaceVariant)
+                        Text("Off: the later Hanafi time, usual in Bangladesh, India and Pakistan. Most other countries pray at the earlier time.", style = MaterialTheme.typography.bodySmall, color = MaterialTheme.colorScheme.onSurfaceVariant)
                     }
                     Switch(shafi, { PrayerTimes.setShafi(context, it); version++ })
                 }
             }
             item {
-                Text("Times are calculated on your phone (Karachi method, Fajr and Isha at 18°), so they can differ from your mosque by a minute or two. Reminders can arrive a few minutes late when the phone is saving battery.",
+                com.porch.app.ui.settings.ItemRow("Calculation", method.label, onClick = { choosingMethod = true })
+                Text("Times are calculated on your phone, so they can differ from your mosque by a few minutes. If they differ more, choose the calculation your mosque uses. Reminders can arrive a few minutes late when the phone is saving battery.",
                     style = MaterialTheme.typography.bodySmall, color = MaterialTheme.colorScheme.onSurfaceVariant, modifier = Modifier.padding(horizontal = Space.lg))
             }
         }
     }
-    if (choosingCity) ModalBottomSheet(onDismissRequest = { choosingCity = false }, sheetState = rememberModalBottomSheetState(skipPartiallyExpanded = true)) {
-        LazyColumn(Modifier.fillMaxWidth().height(480.dp)) {
-            items(PrayerTimes.cities) { c ->
-                Row(Modifier.fillMaxWidth().clickable { PrayerTimes.setCity(context, c); version++; choosingCity = false }.padding(horizontal = Space.lg, vertical = 14.dp),
-                    verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.SpaceBetween) {
-                    Text(c.name, style = MaterialTheme.typography.bodyLarge)
-                    if (c.name == city.name) Icon(PorchIcons.Check, "Chosen", tint = Teal)
-                }
-            }
-        }
-    }
+    if (choosingCity) CitySheet(city, { choosingCity = false }) { PrayerTimes.setCity(context, it); version++; choosingCity = false }
+    if (choosingMethod) MethodSheet(city, { choosingMethod = false }) { PrayerTimes.setMethod(context, it); version++; choosingMethod = false }
 }

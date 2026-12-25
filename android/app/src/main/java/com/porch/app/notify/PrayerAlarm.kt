@@ -35,15 +35,15 @@ object PrayerAlarm {
         val on = enabled(c)
         if (on.isEmpty()) return
         val city = PrayerTimes.city(c)
-        val zone = ZoneId.of(city.zone)
+        val zone = PrayerTimes.zoneOf(city)
         val now = LocalDateTime.now(zone)
-        for (day in 0..2) {
+        for (day in -1..2) {
             val date = now.toLocalDate().plusDays(day.toLong())
-            val times = PrayerTimes.forDay(date, city.lat, city.lng, zone, PrayerTimes.shafi(c))
+            val times = PrayerTimes.moments(date, city.lat, city.lng, zone, PrayerTimes.shafi(c), PrayerTimes.method(c))
             for (i in times.indices) {
                 val name = PrayerTimes.names[i]
                 if (name !in on) continue
-                val at = date.atTime(times[i])
+                val at = times[i]
                 if (!at.isAfter(now)) continue
                 prefs(c).edit().putString("next", name).apply()
                 am.setAndAllowWhileIdle(AlarmManager.RTC_WAKEUP, at.atZone(zone).toInstant().toEpochMilli(), pi)
