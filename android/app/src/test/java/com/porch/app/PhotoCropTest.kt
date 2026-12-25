@@ -31,4 +31,18 @@ class PhotoCropTest {
         assertEquals(800, r.bottom)
         assertEquals(400, r.top)
     }
+
+    @Test
+    fun coverKeepsItsWideShape() {
+        // a tall photo: its whole width, the middle of its height
+        val r = cropRect(1080, 1920, 1f, Offset.Zero, 1080f, 400f)
+        assertEquals(android.graphics.Rect(0, 760, 1080, 1160), r)
+        // pulled down as far as it goes: the top
+        assertEquals(0, cropRect(1080, 1920, 1f, Offset(0f, 9999f), 1080f, 400f).top)
+        // a very wide photo: its whole height
+        val w = cropRect(4000, 500, 1f, Offset.Zero, 1080f, 400f)
+        assertEquals(500, w.height()); assertEquals(1350, w.width())
+        // zoomed in twice: half of each
+        assertEquals(540, cropRect(1080, 1920, 2f, Offset.Zero, 1080f, 400f).width())
+    }
 }

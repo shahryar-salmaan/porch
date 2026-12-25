@@ -6,8 +6,35 @@ import { showError } from './feedback.jsx';
 const types = {
   post: ['profile_pins', 'profile_id', 'post_id'],
   comment: ['comment_pins', 'post_id', 'comment_id'],
-  message: ['message_pins', 'chat_id', 'message_id, message:messages(*)'],
 };
+
+/** The pinned messages of a chat, newest first (several since update 128). `set(id, on)` tells whether it worked. */
+export function usePinnedMessages(chatId, viewer) {
+  const [row, setRow] = useState(null);
+  const [revision, setRevision] = useState(0);
+  useEffect(() => {
+    if (!chatId) return;
+    let current = true;
+    let request = 0;
+    async function refresh() {
+      if (document.hidden) return;
+      const ticket = ++request;
+      const { data, error } = await supabase.from('message_pins').select('message_id, message:messages(*)').eq('chat_id', chatId);
+      if (current && ticket === request && !error) setRow({ chatId, viewer, list: (data || []).map((r) => r.message).filter(Boolean).sort((a, b) => b.id - a.id) });
+    }
+    refresh();
+    document.addEventListener('visibilitychange', refresh);
+    return () => { current = false; document.removeEventListener('visibilitychange', refresh); };
+  }, [chatId, viewer, revision]);
+  async function set(id, on) {
+    const { error } = await supabase.rpc('set_pin', { p_kind: 'message', p_id: id, p_pin: on });
+    if (error) { showError(error); return false; }
+    setRevision((n) => n + 1);
+    return true;
+  }
+  return { list: row && row.chatId === chatId && row.viewer === viewer ? row.list : NONE, set };
+}
+const NONE = [];
 
 export function usePin(kind, parent, viewer) {
   const [row, setRow] = useState(null);
@@ -34,5 +61,5 @@ export function usePin(kind, parent, viewer) {
     if (error) return showError(error);
     setRevision(n => n + 1);
   }
-  return { id, message: data?.message, toggle };
+  return { id, toggle };
 }

@@ -136,11 +136,11 @@ internal fun PollVotesBody(poll: ChatPoll, person: (String) -> MiniProfile?, nam
 
 /** Make a poll for a group. [onSend] says whether it went; if not, everything you wrote stays. */
 @Composable
-internal fun ChatPollSheet(onDismiss: () -> Unit, onSend: suspend (String, List<String>, Boolean, String) -> Boolean) {
+internal fun ChatPollSheet(group: Boolean, onDismiss: () -> Unit, onSend: suspend (String, List<String>, Boolean, String) -> Boolean) {
     val scope = rememberCoroutineScope()
     val key = remember { java.util.UUID.randomUUID().toString() }
     var busy by remember { mutableStateOf(false) }
-    PorchSheet("New poll", "Everyone in the group sees who voted for what.", onDismiss = onDismiss) { close ->
+    PorchSheet("New poll", if (group) "Everyone in the group sees who voted for what." else "You both see who voted for what.", onDismiss = onDismiss) { close ->
         ChatPollMaker(busy) { q, options, multi ->
             busy = true
             scope.launch { if (onSend(q, options, multi, key)) close {}; busy = false }

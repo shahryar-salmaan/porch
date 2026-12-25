@@ -90,16 +90,6 @@ private val AUDIENCES = listOf("everyone" to "Everyone", "friends" to "Friends",
 private fun audienceIcon(a: String) = when (a) { "everyone" -> PorchIcons.Globe; "only_me" -> PorchIcons.Lock; else -> PorchIcons.People }
 
 /** Bangladesh's 64 districts and a few cities people often live in abroad: suggestions for city fields. */
-internal val PLACE_SUGGESTIONS = listOf(
-    "Dhaka", "Chattogram", "Sylhet", "Rajshahi", "Khulna", "Barishal", "Rangpur", "Mymensingh", "Cumilla", "Gazipur",
-    "Narayanganj", "Bogura", "Cox's Bazar", "Jashore", "Noakhali", "Feni", "Brahmanbaria", "Tangail", "Dinajpur", "Pabna",
-    "Kushtia", "Faridpur", "Narsingdi", "Sirajganj", "Habiganj", "Moulvibazar", "Sunamganj", "Kishoreganj", "Jamalpur",
-    "Sherpur", "Netrokona", "Manikganj", "Munshiganj", "Madaripur", "Gopalganj", "Shariatpur", "Rajbari", "Chandpur",
-    "Lakshmipur", "Khagrachhari", "Rangamati", "Bandarban", "Naogaon", "Natore", "Chapai Nawabganj", "Joypurhat",
-    "Gaibandha", "Kurigram", "Lalmonirhat", "Nilphamari", "Panchagarh", "Thakurgaon", "Satkhira", "Bagerhat", "Magura",
-    "Narail", "Jhenaidah", "Chuadanga", "Meherpur", "Patuakhali", "Pirojpur", "Jhalokati", "Bhola", "Barguna",
-    "London", "New York", "Toronto", "Sydney", "Dubai", "Riyadh", "Doha", "Kuala Lumpur", "Singapore", "Tokyo", "Kolkata",
-)
 private val LANGUAGE_SUGGESTIONS = listOf("Bangla", "English", "Hindi", "Urdu", "Arabic", "Chittagonian", "Sylheti", "Chinese", "Japanese", "Korean", "French", "German", "Spanish", "Malay")
 private val PRONOUN_SUGGESTIONS = listOf("he/him", "she/her", "they/them")
 
@@ -568,9 +558,20 @@ internal fun AboutFields(part: AboutPart, form: AboutForm) {
         }
 
         AboutPart.Places -> {
-            SuggestField(form.city, { form.city = it.take(60) }, "Current city", PLACE_SUGGESTIONS, shape)
-            SuggestField(form.hometown, { form.hometown = it.take(60) }, "Hometown", PLACE_SUGGESTIONS, shape)
-            ChipsField("Other places you've lived", form.places, max = 10, maxLength = 60, suggestions = PLACE_SUGGESTIONS)
+            var finding by remember { mutableStateOf<String?>(null) }   // which one is being searched for
+            PlaceField("Current city", form.city, { form.city = "" }) { finding = "Current city" }
+            PlaceField("Hometown", form.hometown, { form.hometown = "" }) { finding = "Hometown" }
+            LivedPlaces(form.places) { finding = "A place you've lived" }
+            finding?.let { what ->
+                com.porch.app.ui.home.PlacePickerSheet(null, what, onPick = { at ->
+                    val name = at.take(60)
+                    when (what) {
+                        "Current city" -> form.city = name
+                        "Hometown" -> form.hometown = name
+                        else -> if (form.places.size < 10 && form.places.none { it.equals(name, true) }) form.places.add(name)
+                    }
+                }, onDismiss = { finding = null })
+            }
         }
 
         AboutPart.Birthday -> Surface(color = MaterialTheme.colorScheme.surfaceContainerHighest, shape = shape) {
@@ -625,6 +626,32 @@ internal fun AboutFields(part: AboutPart, form: AboutForm) {
     }
     if (ending) ConfirmDialog("Remove your partner?", "Both profiles stop showing it.", "Remove", danger = true,
         onConfirm = { scope.launch { runCatching { Repo.endRelationship() }; form.load() } }, onDismiss = { ending = false })
+}
+
+/** A place in your profile: tap to search for it. */
+@Composable
+internal fun PlaceField(label: String, value: String, onClear: () -> Unit, onOpen: () -> Unit) = Row(
+    Modifier.fillMaxWidth().clip(RoundedCornerShape(14.dp)).background(MaterialTheme.colorScheme.surfaceContainerHighest).clickable(onClickLabel = "Search for a place", onClick = onOpen)
+        .heightIn(min = 60.dp).padding(start = 14.dp),
+    verticalAlignment = Alignment.CenterVertically,
+) {
+    Icon(if (value.isBlank()) PorchIcons.Search else PorchIcons.Place, null, Modifier.size(20.dp), tint = MaterialTheme.colorScheme.onSurfaceVariant)
+    Column(Modifier.weight(1f).padding(horizontal = 12.dp, vertical = 8.dp)) {
+        Text(label, style = if (value.isBlank()) MaterialTheme.typography.bodyLarge else MaterialTheme.typography.labelMedium, color = MaterialTheme.colorScheme.onSurfaceVariant)
+        if (value.isNotBlank()) Text(value, style = MaterialTheme.typography.bodyLarge)
+    }
+    if (value.isNotBlank()) IconButton(onClick = onClear) { Icon(PorchIcons.Close, "Remove $label", Modifier.size(18.dp)) }
+}
+
+/** Other places you've lived: each one a chip, up to ten. */
+@OptIn(ExperimentalLayoutApi::class)
+@Composable
+internal fun LivedPlaces(places: MutableList<String>, onAdd: () -> Unit) = Column(verticalArrangement = Arrangement.spacedBy(8.dp)) {
+    Text("Other places you've lived", style = MaterialTheme.typography.labelLarge, color = MaterialTheme.colorScheme.onSurfaceVariant)
+    FlowRow(horizontalArrangement = Arrangement.spacedBy(6.dp), verticalArrangement = Arrangement.spacedBy(6.dp)) {
+        places.toList().forEach { item -> Pill(item, on = true, icon = PorchIcons.Close, label = "Remove $item") { places.remove(item) } }
+        if (places.size < 10) Pill("Add a place", on = false, icon = PorchIcons.Plus, label = "Add a place", onClick = onAdd)
+    }
 }
 
 /** A text field that suggests matching values as you type. */

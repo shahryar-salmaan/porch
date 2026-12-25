@@ -3,7 +3,7 @@
 // modern apps. Use: <Icon name="heart" size={20} />. Add a new one to the list below.
 import {
   ArrowDown, ArrowLeft, ArrowUp, ArrowUpDown, Rows2, Undo2, Award, Gift, ThumbsUp, ThumbsDown, Store, ShoppingBag, CircleUserRound, Type, Bookmark, BadgeCheck, Ban, Bot, Code, EyeOff, Flame, Gamepad2, Moon, Music, Rocket, Smile, Sparkles, Trophy, Zap, Bell, BellOff, Briefcase, Cake, Camera, Check, ChevronLeft, ChevronRight, CircleCheck, Clock, Copy,
-  Crown, Ellipsis, Eye, FileText, Flag, Globe, GraduationCap, Heart, House, Image, ImagePlay, Info, Laptop, Link,
+  Crop, Crown, Ellipsis, Eye, FileText, Flag, Globe, GraduationCap, Heart, House, Image, ImagePlay, Info, Laptop, Link,
   Lock, LogOut, Mail, MailOpen, Map, MapPin, Pin, MessageCircle, Mic, PenLine, Pause, Pencil, Play, Plus, Repeat2,
   Reply, Search, Send, Settings, Shield, ShieldCheck, Smartphone, Sprout, Square, Star, Sticker, Tag, Trash2, UserPlus, UserRound,
   Users, X, Archive, ArchiveRestore, ArrowLeftRight, Banknote, CalendarDays, Circle, CreditCard, Landmark, LayoutGrid, ListChecks, MoonStar, Palette, PiggyBank, Shapes, SquareCheck, StickyNote, Wallet, Coins, Download as DownloadIcon, ChartBarBig,
@@ -99,6 +99,7 @@ const icons = {
   thumbDown: ThumbsDown,
   bag: ShoppingBag,
   frame: CircleUserRound,
+  crop: Crop,
   font: Type,
   trophy: Trophy,
   zap: Zap,

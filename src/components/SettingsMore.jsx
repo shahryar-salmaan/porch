@@ -4,6 +4,7 @@ import { useCallback, useEffect, useRef, useState } from 'react';
 import { cancelRequest, requestIdBadge } from '../lib/verification.js';
 import { Icon } from './Icons.jsx';
 import { friendlyError, shrinkImage } from '../lib/util.js';
+import { PhotoCrop } from './PhotoCrop.jsx';
 import { supabase } from '../supabase.js';
 import { useApp } from '../lib/live.js';
 import { useT } from '../lib/i18n.jsx';
@@ -487,8 +488,10 @@ export function DeveloperSection() {
                     </label>
                     <label>{t('coverPhoto')}
                       <input type="file" accept="image/jpeg,image/png,image/webp" disabled={savingBot}
-                        onChange={(e) => setEditing({ ...editing, coverFile: e.target.files?.[0] || null })} />
+                        onChange={(e) => { const f = e.target.files?.[0]; if (f) setEditing({ ...editing, cropCover: f }); }} />
                     </label>
+                    {editing.cropCover && <PhotoCrop cover file={editing.cropCover} onCancel={() => setEditing((b) => ({ ...b, cropCover: null }))}
+                      onDone={(f) => setEditing((b) => ({ ...b, cropCover: null, coverFile: f }))} />}
                     <div className="row wrap">
                       <button type="submit" className="btn small primary" disabled={savingBot || !editing.name.trim()}>{t('save')}</button>
                       <button type="button" className="btn small" disabled={savingBot} onClick={() => setEditing(null)}>{t('cancel')}</button>

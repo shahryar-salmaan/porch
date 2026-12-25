@@ -1,3 +1,4 @@
+import { forgetPhotos } from './photoHost.js';
 import { supabase } from '../supabase.js';
 import { translate } from './i18n.jsx';
 
@@ -46,6 +47,15 @@ export async function uploadPhoto(profileId, file, maxSize, { square = false, ch
   if (error) throw error;
   if (chatId) return 'chat-media/' + path;
   return supabase.storage.from('photos').getPublicUrl(path).data.publicUrl;
+}
+
+/** Removes your own uploaded photos (public ones) for good. Stickers are shared, so they stay. */
+export async function deletePhotos(profileId, urls) {
+  const paths = urls.filter(Boolean).filter((url) => !url.includes('/stickers/')).map((url) => url.split('/photos/')[1]).filter(Boolean)
+    .map((p) => decodeURIComponent(p.split('?')[0])).filter((p) => p.startsWith(`${profileId}/`));
+  if (!paths.length) return;
+  await supabase.storage.from('photos').remove(paths);
+  forgetPhotos(paths.map((p) => `photos/${p}`));
 }
 
 // Fetches badges for a list of people: { [id]: ['founder', ...] }
@@ -105,6 +115,7 @@ const errorRules = [
   [/Email not confirmed/i, 'err_email_unconfirmed'],
   [/User already registered|already been registered/i, 'err_already_registered'],
   [/Password should be|weak.?password/i, 'err_weak_password'],
+  [/too_many_pinned_messages/i, 'err_too_many_pins'],
   [/not_enough_coins/i, 'err_not_enough_coins'],
   [/coins_own_post/i, 'err_coins_own_post'],
   [/poll_ended/i, 'err_poll_ended'],

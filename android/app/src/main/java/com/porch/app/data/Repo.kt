@@ -379,11 +379,12 @@ object Repo {
         db.from("comment_pins").select(Columns.raw("comment_id")) { filter { eq("post_id", post) } }
             .decodeList<JsonObject>().firstOrNull()?.get("comment_id")?.jsonPrimitive?.longOrNull
 
-    suspend fun pinnedMessage(chat: String): Message? =
-        db.from("message_pins").select(Columns.raw("message:messages(*)")) { filter { eq("chat_id", chat) } }
-            .decodeList<JsonObject>().firstOrNull()?.get("message")?.let {
-                if (it == JsonNull) null else Backend.json.decodeFromJsonElement(Message.serializer(), it)
-            }
+    /** The pinned messages of a chat, newest message first (update 128 allows several). */
+    suspend fun pinnedMessages(chat: String): List<Message> =
+        db.from("message_pins").select(Columns.raw("message:messages(*)")) { filter { eq("chat_id", chat) }; limit(50) }
+            .decodeList<JsonObject>().mapNotNull { row ->
+                row["message"]?.takeIf { it != JsonNull }?.let { Backend.json.decodeFromJsonElement(Message.serializer(), it) }
+            }.sortedByDescending { it.id }
 
     suspend fun profilePosts(authorId: String, before: String? = null): List<FeedPost> =
         feedRpc(buildJsonObject {
@@ -556,9 +557,19 @@ object Repo {
         rpcList("admin_users", buildJsonObject { put("p_query", query); put("p_filter", filter); put("p_limit", limit); put("p_offset", offset) })
 
     /** Admin → Posts: newest posts or comments, or those matching the search. */
-    suspend fun adminContent(comments: Boolean, query: String, offset: Int = 0): List<AdminItem> =
-        rpcList(if (comments) "admin_comments" else "admin_posts",
+    suspend fun adminContent(comments: Boolean, query: String, offset: Int = 0): List<AdminItem> {
+        val rows = rpcList<AdminItem>(if (comments) "admin_comments" else "admin_posts",
             buildJsonObject { put("p_query", query); put("p_author", kotlinx.serialization.json.JsonNull); put("p_limit", 40); put("p_offset", offset) })
+        return if (comments) withCommentPhotos(rows) else rows
+    }
+
+    /** The photos of these comments (admin_comments gives only the words). */
+    private suspend fun withCommentPhotos(rows: List<AdminItem>): List<AdminItem> {
+        if (rows.isEmpty()) return rows
+        val photos = db.from("comments").select(Columns.raw("id, image_url")) { filter { isIn("id", rows.map { it.id }) } }.decodeList<JsonObject>()
+            .associate { it["id"]?.jsonPrimitive?.longOrNull to it["image_url"]?.jsonPrimitive?.contentOrNull }
+        return rows.map { it.copy(imageUrl = photos[it.id]) }
+    }
 
     suspend fun siteBanner(): SiteBanner? =
         db.from("site_announcement").select(Columns.raw("body, link, tone, updated_at")).decodeSingleOrNull()
@@ -882,7 +893,7 @@ object Repo {
     }
 
     private fun commentColumns(edited: Boolean, replies: Boolean = true) =
-        Columns.raw("id, post_id, author_id, body, created_at, ${if (edited) "edited_at, " else ""}${if (replies) "reply_to, " else ""}author:profiles!comments_author_id_fkey($MINI)")
+        Columns.raw("id, post_id, author_id, body, image_url, created_at, ${if (edited) "edited_at, " else ""}${if (replies) "reply_to, " else ""}author:profiles!comments_author_id_fkey($MINI)")
 
     suspend fun comments(postId: Long): List<Comment> = loadComments(postId).also { rows -> know(rows.mapNotNull { it.author }) }
 
@@ -955,9 +966,10 @@ object Repo {
         })
     }
 
-    suspend fun addComment(postId: Long, me: String, body: String, replyTo: Long? = null): Long? {
+    suspend fun addComment(postId: Long, me: String, body: String, replyTo: Long? = null, imageUrl: String? = null): Long? {
         suspend fun add(withReply: Boolean) = db.from("comments").insert(buildJsonObject {
             put("post_id", postId); put("author_id", me); put("body", body.trim())
+            if (imageUrl != null) put("image_url", imageUrl)
             if (withReply && replyTo != null) put("reply_to", replyTo)
         }) { select(Columns.raw("id")) }.decodeList<JsonObject>().firstOrNull()?.get("id")?.jsonPrimitive?.contentOrNull?.toLongOrNull()
         // before database update 015 there are no replies: post it as a plain comment
@@ -1098,6 +1110,13 @@ object Repo {
 
     suspend fun deleteComment(id: Long) {
         db.from("comments").delete { filter { eq("id", id) } }
+    }
+
+    /** Takes away the picture files of something of yours that is gone (a post, a comment), here and at the photo helper. */
+    suspend fun deleteMyPhotos(profileId: String, urls: List<String>) {
+        val paths = urls.mapNotNull { it.substringAfter("/object/public/photos/", "").takeIf { p -> p.startsWith("$profileId/") && "/stickers/" !in p } }
+        if (paths.isEmpty()) return
+        runCatching { sb.storage.from("photos").delete(paths); PhotoHost.forget(paths.map { "photos/$it" }) }
     }
 
     suspend fun report(me: String, postId: Long? = null, commentId: Long? = null, messageId: Long? = null, category: String, reason: String,
@@ -1386,6 +1405,11 @@ object Repo {
     suspend fun answerRequest(chatId: String, accept: Boolean) {
         db.rpc("answer_chat_request", buildJsonObject { put("p_chat", chatId); put("p_accept", accept) })
     }
+
+    /** Right after declining: the request waits for your answer again (update 128). */
+    suspend fun undoDecline(chatId: String) { db.rpc("undo_decline_request", buildJsonObject { put("p_chat", chatId) }) }
+
+    suspend fun declinedRequests(): List<DeclinedRequest> = rpcList("declined_requests")
 
     suspend fun myChats(): List<ChatSummary> = rpcList<ChatSummary>("my_chats").also { rows ->
         know(rows.filter { it.kind != "group" }.map { MiniProfile(it.otherId.orEmpty(), it.otherUsername.orEmpty(), it.otherName.orEmpty(), it.otherAvatar, it.otherVerified, it.otherIsBot == true) })

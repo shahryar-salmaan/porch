@@ -3,6 +3,7 @@ import { Icon } from './Icons.jsx';
 import { supabase } from '../supabase.js';
 import { useApp } from '../lib/live.js';
 import { useT } from '../lib/i18n.jsx';
+import { LivedPlaces, PlaceField } from './PlacePicker.jsx';
 import { ask, showError } from '../lib/feedback.jsx';
 
 const STATUSES = ['single', 'in_relationship', 'engaged', 'married', 'civil_union', 'domestic_partnership',
@@ -14,14 +15,6 @@ const audLabel = (t, a) => (a === 'only_me' ? t('onlyMe') : t(`vis_${a}`));
 const audIcon = (a) => (a === 'everyone' ? 'globe' : a === 'only_me' ? 'lock' : 'friends');
 
 // Bangladesh's 64 districts and a few cities people often live in abroad.
-export const PLACE_SUGGESTIONS = ['Dhaka', 'Chattogram', 'Sylhet', 'Rajshahi', 'Khulna', 'Barishal', 'Rangpur', 'Mymensingh',
-  'Cumilla', 'Gazipur', 'Narayanganj', 'Bogura', "Cox's Bazar", 'Jashore', 'Noakhali', 'Feni', 'Brahmanbaria', 'Tangail',
-  'Dinajpur', 'Pabna', 'Kushtia', 'Faridpur', 'Narsingdi', 'Sirajganj', 'Habiganj', 'Moulvibazar', 'Sunamganj',
-  'Kishoreganj', 'Jamalpur', 'Sherpur', 'Netrokona', 'Manikganj', 'Munshiganj', 'Madaripur', 'Gopalganj', 'Shariatpur',
-  'Rajbari', 'Chandpur', 'Lakshmipur', 'Khagrachhari', 'Rangamati', 'Bandarban', 'Naogaon', 'Natore', 'Chapai Nawabganj',
-  'Joypurhat', 'Gaibandha', 'Kurigram', 'Lalmonirhat', 'Nilphamari', 'Panchagarh', 'Thakurgaon', 'Satkhira', 'Bagerhat',
-  'Magura', 'Narail', 'Jhenaidah', 'Chuadanga', 'Meherpur', 'Patuakhali', 'Pirojpur', 'Jhalokati', 'Bhola', 'Barguna',
-  'London', 'New York', 'Toronto', 'Sydney', 'Dubai', 'Riyadh', 'Doha', 'Kuala Lumpur', 'Singapore', 'Tokyo', 'Kolkata'];
 const LANGUAGES = ['Bangla', 'English', 'Hindi', 'Urdu', 'Arabic', 'Chittagonian', 'Sylheti', 'Chinese', 'Japanese', 'Korean', 'French', 'German', 'Spanish', 'Malay'];
 const HOBBIES = ['Cricket', 'Football', 'Cooking', 'Reading', 'Travel', 'Photography', 'Music', 'Gaming', 'Drawing', 'Gardening'];
 const PRONOUNS = ['he/him', 'she/her', 'they/them'];
@@ -359,10 +352,9 @@ export function AboutFields({ about }) {
       </Section>
 
       <Section about={about} title={t('ab_places')} items={['places']}>
-        <datalist id="ab-places">{PLACE_SUGGESTIONS.map((p) => <option key={p} value={p} />)}</datalist>
-        <label className="ep-field"><span className="ep-label">{t('currentCity')}</span><input value={form.current_city} onChange={set('current_city')} maxLength={60} list="ab-places" /></label>
-        <label className="ep-field"><span className="ep-label">{t('hometown')}</span><input value={form.hometown} onChange={set('hometown')} maxLength={60} list="ab-places" /></label>
-        <Chips label={t('placesLivedLabel')} values={form.places} onChange={(v) => setForm({ ...form, places: v })} max={10} maxLength={60} />
+        <PlaceField label={t('currentCity')} value={form.current_city} onChange={(v) => setForm({ ...form, current_city: v })} />
+        <PlaceField label={t('hometown')} value={form.hometown} onChange={(v) => setForm({ ...form, hometown: v })} />
+        <LivedPlaces label={t('placesLivedLabel')} values={form.places} onChange={(v) => setForm({ ...form, places: v })} />
       </Section>
 
       <Section about={about} title={t('birthday')} items={['birthday']}>

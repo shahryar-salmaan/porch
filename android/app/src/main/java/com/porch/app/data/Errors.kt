@@ -58,6 +58,7 @@ object Errors {
         // Games (database update 065)
         if ("out_of_range" in raw) return (t as? RestException)?.description?.takeIf { it.isNotBlank() }?.let { "That number is outside the allowed range. $it" } ?: "That number is outside the allowed range."
         if ("friends_only" in raw) return "You can play with your friends."
+        if ("too_many_pinned_messages" in raw) return "This chat has 50 pinned messages already. Unpin one first."
         if ("too_many_games" in raw) return "Finish a game first: you can have 20 going at once."
         if ("not_your_turn" in raw) return "Wait for your turn."
         if ("game_over" in raw) return "This game is over."
@@ -123,7 +124,7 @@ object Errors {
             raw.contains("poll_ended") -> "This poll has ended."
             raw.contains("poll_gone") -> "This poll isn't there any more."
             raw.contains("poll_no_edit") -> "A poll can't be changed. Delete it and make a new one."
-            raw.contains("poll_groups_only") -> "Polls are for group chats."
+            raw.contains("poll_groups_only") -> "This chat can't have a poll."
             raw.contains("poll_bad") -> "Check your choices: at least 2, and no two the same."
             raw.contains("welcome_taken") -> "Your account already took its welcome gift."
             raw.contains("shop_gone") -> "This isn't in the shop any more."

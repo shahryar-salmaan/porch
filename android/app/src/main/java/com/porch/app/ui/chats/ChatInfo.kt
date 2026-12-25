@@ -46,7 +46,7 @@ class ChatInfoActions(
     val onUnmute: () -> Unit,
     val onMembers: (() -> Unit)?,
     val onOpenMember: (String) -> Unit,
-    val onPinned: (() -> Unit)?,
+    val onPinned: () -> Unit,
     val onJump: (Long) -> Unit,
     val onIgnore: (() -> Unit)?,
     val onTimer: (() -> Unit)?,
@@ -74,7 +74,7 @@ fun ChatInfoScreen(
     isGroup: Boolean,
     members: List<ChatMember>,
     other: ChatMember?,
-    pinned: Message?,
+    pinnedCount: Int,
     muted: Boolean,
     /** "until 9:18 PM", while muted. */
     mutedTill: String? = null,
@@ -146,10 +146,7 @@ fun ChatInfoScreen(
 
                 // photos sent here
                 SectionHead("Chat info", null, null)
-                pinned?.let { pm ->
-                    if (actions.onPinned != null) InfoRow(PorchIcons.Pin, "Pinned message",
-                        pm.body.ifBlank { if (pm.audioUrl != null) "Voice message" else "Photo" }, onClick = actions.onPinned)
-                }
+                InfoRow(PorchIcons.Pin, "Pinned messages", when (pinnedCount) { 0 -> "None yet"; 1 -> "1 message"; else -> "$pinnedCount messages" }, onClick = actions.onPinned)
                 val list = photos
                 when {
                     list == null -> Box(Modifier.fillMaxWidth().height(96.dp), contentAlignment = Alignment.Center) { CircularProgressIndicator(Modifier.size(24.dp), strokeWidth = 2.dp) }

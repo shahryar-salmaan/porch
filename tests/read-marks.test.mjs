@@ -1,6 +1,6 @@
 import test from 'node:test';
 import assert from 'node:assert/strict';
-import { withReadMark } from '../src/lib/readMarks.js';
+import { withReadMark, withSeen } from '../src/lib/readMarks.js';
 
 const members = [
   { profile: { id: 'me' }, role: 'admin', nickname: null, muted_until: null, cleared_id: 0, request_state: 'open', last_read_id: 9, last_delivered_id: 9 },
@@ -25,4 +25,16 @@ test('anything else means loading the members again', () => {
   assert.equal(withReadMark(members, { ...row, role: 'admin' }), null);
   assert.equal(withReadMark(members, { ...row, profile_id: 'new' }), null);
   assert.equal(withReadMark(members, undefined), null);
+});
+
+// The same examples are in the app's SeenTest.
+test('"seen" heard straight from someone moves only their mark, forwards, never past what is here', () => {
+  const read = (h, newest = 8) => withSeen(members, h, newest, 20000).map((m) => m.last_read_id);
+  assert.deepEqual(read({ sam: { upTo: 7, at: 19000 } }), [9, 7]);
+  assert.deepEqual(read({ sam: { upTo: 999, at: 19000 } }), [9, 8]);
+  assert.equal(withSeen(members, { sam: { upTo: 2, at: 19000 } }, 8, 20000), members);
+  assert.equal(withSeen(members, { sam: { upTo: 999, at: 5000 } }, 8, 20000), members, 'heard too long ago');
+  assert.equal(withSeen(members, { stranger: { upTo: 7, at: 19000 } }, 8, 20000), members);
+  const asked = members.map((m) => ({ ...m, request_state: 'pending' }));
+  assert.equal(withSeen(asked, { sam: { upTo: 7, at: 19000 } }, 8, 20000), asked, 'a request not answered yet stays quiet');
 });

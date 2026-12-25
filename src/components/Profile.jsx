@@ -4,6 +4,7 @@ import { viewAs } from '../lib/viewAs.js';
 import { followersAmong } from '../lib/feedExtras.js';
 import HighlightsRow from './Highlights.jsx';
 import { PhotoCrop } from './PhotoCrop.jsx';
+import { fastPhoto } from '../lib/photoHost.js';
 import { Suspense, useCallback, useEffect, useState } from 'react';
 import { useDismiss } from '../lib/useDismiss.js';
 import { Composer } from './Feed.jsx';
@@ -385,6 +386,9 @@ function EditProfile({ onSaved, isPage }) {
   const [cover, setCover] = useState(undefined);
   // a new picture waits here while you position it in the circle
   const [cropping, setCropping] = useState(null);
+  // the same for a cover, in its wide frame; `coverFrom` is the whole photo behind it, to position it again
+  const [croppingCover, setCroppingCover] = useState(null);
+  const [coverFrom, setCoverFrom] = useState(null);
   const [styling, setStyling] = useState(false);
   const look = useLook(me.id);
   const [busy, setBusy] = useState(false);
@@ -415,6 +419,17 @@ function EditProfile({ onSaved, isPage }) {
 
   // GIFs stay as they are so they keep moving; other photos are positioned first
   const cropThen = (f) => (f.type === 'image/gif' ? setPhoto(f) : setCropping(f));
+  const coverThen = (f) => { if (f.type === 'image/gif') { setCover(f); setCoverFrom(null); } else setCroppingCover(f); };
+  const canAdjust = coverFrom || (cover === undefined && me.cover_url && !/\.gif$/i.test(me.cover_url));
+  async function adjustCover() {
+    if (coverFrom) return setCroppingCover(coverFrom);
+    try {
+      const got = await fetch(fastPhoto(me.cover_url)).catch(() => null);
+      const res = got?.ok ? got : await fetch(me.cover_url);
+      if (!res.ok) throw new Error('network');
+      setCroppingCover(new File([await res.blob()], 'cover.jpg'));
+    } catch (err) { setError(friendlyError(err)); }
+  }
 
   async function save(e) {
     e.preventDefault();
@@ -431,7 +446,7 @@ function EditProfile({ onSaved, isPage }) {
         bio: form.bio.trim(),
       };
       if (photo !== undefined) changes.avatar_url = photo ? await uploadPhoto(me.id, photo, 512, { square: true }) : null;
-      if (cover !== undefined) changes.cover_url = cover ? await uploadPhoto(me.id, cover, 1500) : null;
+      if (cover !== undefined) changes.cover_url = cover ? await uploadPhoto(me.id, cover, 1600) : null;
       const { error: err } = await supabase.from('profiles').update(changes).eq('id', me.id);
       if (err) throw new Error(err.code === '23505' ? t('err_taken') : friendlyError(err));
       await refreshMe();
@@ -449,6 +464,7 @@ function EditProfile({ onSaved, isPage }) {
   return (
     <form className="card edit-profile" onSubmit={save}>
       {cropping && <PhotoCrop file={cropping} onCancel={() => setCropping(null)} onDone={(f) => { setCropping(null); setPhoto(f); }} />}
+      {croppingCover && <PhotoCrop cover file={croppingCover} onCancel={() => setCroppingCover(null)} onDone={(f) => { setCoverFrom(croppingCover); setCroppingCover(null); setCover(f); }} />}
       <div className="ep-head">
         <h3>{t('editProfile')}</h3>
         <button type="button" className="icon-btn" onClick={onSaved} aria-label={t('cancel')}><Icon name="close" size={20} /></button>
@@ -458,9 +474,10 @@ function EditProfile({ onSaved, isPage }) {
         <div className="ep-cover-actions">
           <label className="ep-chip">
             <Icon name="camera" size={16} /> {coverUrl ? t('changeCover') : t('addCover')}
-            <input type="file" accept="image/*" hidden onChange={pick(setCover)} />
+            <input type="file" accept="image/*" hidden onChange={pick(coverThen)} />
           </label>
-          {coverUrl && <button type="button" className="ep-chip" onClick={() => setCover(null)} aria-label={t('removeCover')}><Icon name="trash" size={16} /></button>}
+          {coverUrl && canAdjust && <button type="button" className="ep-chip" onClick={adjustCover}><Icon name="crop" size={16} /> {t('adjustCover')}</button>}
+          {coverUrl && <button type="button" className="ep-chip" onClick={() => { setCover(null); setCoverFrom(null); }} aria-label={t('removeCover')}><Icon name="trash" size={16} /></button>}
         </div>
       </div>
       <div className="ep-photo-row">
