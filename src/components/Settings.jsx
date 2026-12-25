@@ -1,3 +1,4 @@
+import { forgetPhotos } from '../lib/photoHost.js';
 import { deleteMyIds } from '../lib/verification.js';
 import CloseFriendsEditor from './CloseFriends.jsx';
 import { addMutedWord, cleanMutedWord, removeMutedWord, useMutedWords } from '../lib/mutedWords.js';
@@ -54,7 +55,11 @@ function AccountCategory() {
     // Remove your photo files first, then the account itself.
     for (const p of profiles) {
       const { data: files } = await supabase.storage.from('photos').list(p.id, { limit: 1000 });
-      if (files?.length) await supabase.storage.from('photos').remove(files.map((f) => `${p.id}/${f.name}`));
+      if (files?.length) {
+        const paths = files.map((f) => `${p.id}/${f.name}`);
+        await supabase.storage.from('photos').remove(paths);
+        forgetPhotos(paths.map((x) => `photos/${x}`));
+      }
       await deleteMyIds(p.id);
     }
     const { error } = await supabase.rpc('delete_my_account');

@@ -5,7 +5,10 @@ export const APP = {
   name: 'Porch',
   // The PUBLIC GitHub repository the Android build publishes each APK to (see ANDROID.md).
   // The download page (#/download) and the app's update check read its latest release.
-  releasesRepo: import.meta.env.VITE_RELEASES_REPO || 'shahryar-salmaan/porch-releases',
+  releasesRepo: import.meta.env?.VITE_RELEASES_REPO || 'shahryar-salmaan/porch-releases',
+  // Porch's photo helper at Cloudflare (cloudflare/README.md). Empty: photos come straight from Supabase.
+  // The Android app has the same address in android/app/build.gradle.kts (PHOTOS_URL).
+  photosUrl: import.meta.env?.VITE_PHOTOS_URL || '',
 };
 
 // Badges are awarded by the database (see supabase/schema.sql).

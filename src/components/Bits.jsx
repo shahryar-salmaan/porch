@@ -1,3 +1,4 @@
+import { fastPhoto } from '../lib/photoHost.js';
 import { createContext, useContext, useEffect, useLayoutEffect, useRef, useState } from 'react';
 import { initialsOf } from '../lib/initials.js';
 import { BADGES, STATUS_COLOR } from '../config.js';
@@ -52,7 +53,8 @@ function StillPicture({ src }) {
       stills.set(src, small);
       draw(small);
     };
-    img.src = src;
+    img.onerror = () => { if (img.src !== src) { img.onerror = null; img.src = src; } };
+    img.src = fastPhoto(src);
     return () => { active = false; };
   }, [src]);
   return <canvas ref={ref} aria-hidden="true" />;

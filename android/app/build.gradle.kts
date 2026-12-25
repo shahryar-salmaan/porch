@@ -58,6 +58,8 @@ android {
         buildConfigField("String", "SUPABASE_URL", quoted(setting("SUPABASE_URL", "VITE_SUPABASE_URL")))
         buildConfigField("String", "SUPABASE_ANON_KEY", quoted(setting("SUPABASE_ANON_KEY", "VITE_SUPABASE_ANON_KEY")))
         buildConfigField("String", "SITE_URL", quoted(setting("SITE_URL", "VITE_SITE_URL", default = "https://porch-alpha.vercel.app")))
+        // Porch's photo helper at Cloudflare (cloudflare/README.md); the website has the same address in src/config.js
+        buildConfigField("String", "PHOTOS_URL", quoted(setting("PHOTOS_URL", "VITE_PHOTOS_URL")))
         buildConfigField("String", "UPDATE_MANIFEST_URL", quoted(setting("UPDATE_MANIFEST_URL")))
         buildConfigField("boolean", "ACTIVITY_SHARING", activitySharing.toString())
     }

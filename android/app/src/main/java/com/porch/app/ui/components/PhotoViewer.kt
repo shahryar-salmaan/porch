@@ -193,7 +193,9 @@ fun BigHeart(key: Int, modifier: Modifier = Modifier) {
 
 /** Downloads the photo and adds it to the phone's gallery, in an album called Porch. */
 fun savePhoto(context: android.content.Context, url: String) {
-    val bytes = java.net.URL(url).openStream().use { it.readBytes() }
+    fun load(from: String) = java.net.URL(from).openStream().use { it.readBytes() }
+    val near = com.porch.app.data.PhotoHost.fast(url)
+    val bytes = if (near == null) load(url) else runCatching { load(near) }.getOrElse { load(url) }
     val ext = url.substringAfterLast('.').substringBefore('?').lowercase().takeIf { it in setOf("jpg", "jpeg", "png", "gif", "webp") } ?: "jpg"
     val mime = when (ext) { "png" -> "image/png"; "gif" -> "image/gif"; "webp" -> "image/webp"; else -> "image/jpeg" }
     val name = "Porch_${System.currentTimeMillis()}.$ext"
