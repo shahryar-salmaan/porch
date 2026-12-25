@@ -953,7 +953,7 @@ fun EditProfileScreen(onBack: () -> Unit, onOpenShop: () -> Unit, atAbout: Boole
             com.porch.app.ui.components.GrowIn(error) {
                 Text(it, Modifier.padding(horizontal = Space.xl, vertical = Space.sm), color = MaterialTheme.colorScheme.error)
             }
-            if (!p.isPage) Box(Modifier.onPlaced { aboutTop = it.positionInParent().y.toInt() }) { AboutEditor(about) }
+            if (!p.isPage) Column(Modifier.onPlaced { aboutTop = it.positionInParent().y.toInt() }) { AboutEditor(about) }
             Spacer(Modifier.height(Space.xl))
         }
     }
