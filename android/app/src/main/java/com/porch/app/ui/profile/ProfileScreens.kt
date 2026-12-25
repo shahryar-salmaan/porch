@@ -1,5 +1,7 @@
 package com.porch.app.ui.profile
 
+import androidx.compose.ui.layout.onPlaced
+import androidx.compose.ui.layout.positionInParent
 import androidx.compose.ui.semantics.clearAndSetSemantics
 import androidx.compose.ui.draw.alpha
 import com.porch.app.ui.components.PorchSheet
@@ -338,6 +340,7 @@ fun ProfileScreen(
     onOpenShop: () -> Unit,
     onOpenSettings: (String) -> Unit,
     onPreview: () -> Unit = {},
+    onEditAbout: () -> Unit = onEditProfile,
 ) {
     val me = AppState.me ?: return
     // the last view of this profile (this session), shown at once while it is checked again
@@ -531,7 +534,7 @@ fun ProfileScreen(
                                 if (isMe && p.id == me.id && p.verified == null) {
                                     ProfileButton("Get verified", { onOpenSettings("verification") }, Modifier.fillMaxWidth().padding(bottom = Space.md), icon = PorchIcons.Verified)
                                 }
-                                if (canSee && !blocked && !p.isPage) AboutCard(p.id, onOpenProfile, onEdit = onEditProfile.takeIf { p.id == me.id })
+                                if (canSee && !blocked && !p.isPage) AboutCard(p.id, onOpenProfile, onEdit = onEditAbout.takeIf { p.id == me.id })
                                 if (canSee && !blocked) com.porch.app.ui.home.HighlightsRow(
                                     com.porch.app.data.MiniProfile(p.id, p.username, p.displayName, p.avatarUrl, p.verified, p.isBot),
                                     isMe = p.id == me.id, onOpenProfile = onOpenProfile)
@@ -687,6 +690,7 @@ fun MeScreen(
     onOpenGroups: () -> Unit,
     onOpenNotifications: () -> Unit,
     onPreview: () -> Unit = {},
+    onEditAbout: () -> Unit = onEditProfile,
 ) {
     val status by AppState.status.collectAsState()
     val me = AppState.me ?: return
@@ -730,7 +734,7 @@ fun MeScreen(
                     }
                     if (p.verified == null) ProfileButton("Get verified", { onOpenSettings("verification") }, Modifier.fillMaxWidth().padding(bottom = Space.md), icon = PorchIcons.Verified)
                     // your About details, as others see them (fill them in from Edit profile)
-                    if (!p.isPage) AboutCard(p.id, onOpenProfile, onEdit = onEditProfile)
+                    if (!p.isPage) AboutCard(p.id, onOpenProfile, onEdit = onEditAbout)
                     com.porch.app.ui.home.HighlightsRow(
                         com.porch.app.data.MiniProfile(p.id, p.username, p.displayName, p.avatarUrl, p.verified, p.isBot),
                         isMe = true, onOpenProfile = onOpenProfile)
@@ -767,7 +771,7 @@ internal fun ProfileChoices(profiles: List<Profile>, current: String, onPick: (S
 
 /** Change name, @username, bio, picture and cover photo. */
 @Composable
-fun EditProfileScreen(onBack: () -> Unit, onOpenShop: () -> Unit) {
+fun EditProfileScreen(onBack: () -> Unit, onOpenShop: () -> Unit, atAbout: Boolean = false) {
     val me = AppState.me ?: return
     val p = me.active
     val context = LocalContext.current
@@ -897,7 +901,12 @@ fun EditProfileScreen(onBack: () -> Unit, onOpenShop: () -> Unit) {
                 }
             })
     }) { pad ->
-        Column(Modifier.padding(pad).consumeWindowInsets(pad).verticalScroll(rememberScrollState())) {
+        val place = rememberScrollState()
+        var aboutTop by remember { mutableStateOf(0) }
+        // from "Edit" in the About box: straight to that part, once
+        var arrived by rememberSaveable { mutableStateOf(!atAbout) }
+        LaunchedEffect(aboutTop, about.loaded) { if (!arrived && about.loaded && aboutTop > 0) { place.scrollTo(aboutTop); arrived = true } }
+        Column(Modifier.padding(pad).consumeWindowInsets(pad).verticalScroll(place)) {
             val tint = avatarColor(name.ifBlank { p.displayName })
             Box(Modifier.fillMaxWidth().height(190.dp)) {
                 Box(
@@ -944,7 +953,7 @@ fun EditProfileScreen(onBack: () -> Unit, onOpenShop: () -> Unit) {
             com.porch.app.ui.components.GrowIn(error) {
                 Text(it, Modifier.padding(horizontal = Space.xl, vertical = Space.sm), color = MaterialTheme.colorScheme.error)
             }
-            if (!p.isPage) AboutEditor(about)
+            if (!p.isPage) Box(Modifier.onPlaced { aboutTop = it.positionInParent().y.toInt() }) { AboutEditor(about) }
             Spacer(Modifier.height(Space.xl))
         }
     }

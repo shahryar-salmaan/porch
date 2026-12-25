@@ -441,14 +441,14 @@ fun MainScreen() {
             page<FriendsRoute> { TabPage(tabPad) { FriendsScreen(profile, onFindPeople = { nav.navigate(SearchRoute) }) } }
             page<ChatsRoute> { TabPage(tabPad) { ChatsScreen(chat, onNewChat = { nav.navigate(NewChatRoute) }) } }
             page<MeRoute> { TabPage(tabPad) {
-                MeScreen(profile, post, onEditProfile = { nav.navigate(EditProfileRoute) }, onOpenShop = { nav.navigate(MiniAppRoute("shop")) { launchSingleTop = true } },
+                MeScreen(profile, post, onEditAbout = { nav.navigate(EditProfileRoute(about = true)) { launchSingleTop = true } }, onEditProfile = { nav.navigate(EditProfileRoute()) { launchSingleTop = true } }, onOpenShop = { nav.navigate(MiniAppRoute("shop")) { launchSingleTop = true } },
                     onOpenSettings = { s -> nav.navigate(if (s == null) SettingsRoute else SettingsSectionRoute(s)) },
                     onOpenGroups = { nav.navigate(GroupsRoute) }, onOpenNotifications = { nav.navigate(NotificationsRoute) },
                     onPreview = { nav.navigate(ProfilePreviewRoute) { launchSingleTop = true } })
             } }
             page<ProfileRoute> {
                 val r = it.toRoute<ProfileRoute>()
-                ProfileScreen(r.username, back, profile, post, chat, onEditProfile = { nav.navigate(EditProfileRoute) }, onOpenShop = { nav.navigate(MiniAppRoute("shop")) { launchSingleTop = true } },
+                ProfileScreen(r.username, back, profile, post, chat, onEditAbout = { nav.navigate(EditProfileRoute(about = true)) { launchSingleTop = true } }, onEditProfile = { nav.navigate(EditProfileRoute()) { launchSingleTop = true } }, onOpenShop = { nav.navigate(MiniAppRoute("shop")) { launchSingleTop = true } },
                     onOpenSettings = { s -> nav.navigate(SettingsSectionRoute(s)) }, onPreview = { nav.navigate(ProfilePreviewRoute) { launchSingleTop = true } })
             }
             page<ProfilePreviewRoute> { com.porch.app.ui.profile.ProfilePreviewScreen(back) }
@@ -466,14 +466,14 @@ fun MainScreen() {
                     onOpenSettings = { nav.navigate(SettingsSectionRoute("notifications")) },
                     onOpenVerification = { nav.navigate(SettingsSectionRoute("verification")) }, onOpenCoins = { nav.navigate(MiniAppRoute("coins")) })
             }
-            page<EditProfileRoute> { EditProfileScreen(back, onOpenShop = { nav.navigate(MiniAppRoute("shop")) { launchSingleTop = true } }) }
+            page<EditProfileRoute> { EditProfileScreen(back, atAbout = it.toRoute<EditProfileRoute>().about, onOpenShop = { nav.navigate(MiniAppRoute("shop")) { launchSingleTop = true } }) }
             page<GroupsRoute> { GroupsScreen(back, group, onCreate = { nav.navigate(CreateGroupRoute) }) }
             page<CreateGroupRoute> {
                 CreateGroupScreen(back, onCreated = { slug -> nav.navigate(GroupRoute(slug)) { popUpTo<CreateGroupRoute> { inclusive = true } } })
             }
             page<SettingsRoute> { SettingsScreen(back, onOpen = { s -> nav.navigate(SettingsSectionRoute(s)) }) }
             page<SettingsSectionRoute> {
-                SettingsSectionScreen(it.toRoute<SettingsSectionRoute>().section, back, onEditProfile = { nav.navigate(EditProfileRoute) }, onOpenProfile = profile)
+                SettingsSectionScreen(it.toRoute<SettingsSectionRoute>().section, back, onEditProfile = { nav.navigate(EditProfileRoute()) { launchSingleTop = true } }, onOpenProfile = profile)
             }
         }
     }

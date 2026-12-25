@@ -101,6 +101,7 @@ sh_ input swipe 900 1000 150 1000 200; look next-photo "2 of 3"
 sh_ input keyevent 4
 go profile u/nadia "@nadia"
 go my-profile u/salma "@salma"
+tap "Edit your About"; look edit-about "About you"; sh_ input keyevent 4; look my-profile-again "@salma"
 tap More; look menu "View as"; tap "View as"; look view-as "connected to you sees"
 sh_ input keyevent 4
 go notifications notifications "Porch has a new look"

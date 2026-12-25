@@ -691,8 +691,8 @@ select.audience { appearance: none; -webkit-appearance: none; font: inherit; fon
 .tick.official svg path:first-child { stroke: #D4AF37; }
 .badge-icons { display: inline-flex; gap: 3px; vertical-align: -2px; color: var(--muted); }
 .badge-chip .icon { vertical-align: -3px; }
-.about-row { align-items: center; }
-.about-row .icon { flex: none; }
+.about-row { align-items: center; gap: 12px; margin: 10px 0 0; }
+.about-row .icon { flex: none; box-sizing: content-box; padding: 8px; border-radius: 11px; background: color-mix(in srgb, var(--ink) 9%, transparent); color: var(--ink); width: 18px; height: 18px; }
 .username-hint .icon, .muted .icon, .pill .icon, .seg button .icon, .chip .icon { vertical-align: -2px; }
 .story-time .icon { vertical-align: -2px; }
 
