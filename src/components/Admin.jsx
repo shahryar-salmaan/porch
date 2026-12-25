@@ -456,7 +456,10 @@ function PersonPanel({ id, onClose }) {
     if (!(await ask(t('adm_unbanConfirm', { name: d.display_name }), { danger: false }))) return;
     if ((await rpc('unban_profile_owner', { p_profile: d.id })).ok) { toast(t('adm_done')); load(); }
   }
+  // the ID badge without a request: the owner only, for people
+  const noId = (k) => k === 'identity' && d.verified !== k && (staff.role !== 'owner' || d.is_bot || d.is_page);
   async function verify(kind) {
+    if (kind === 'identity' && d.verified !== 'identity' && !(await ask(t('adm_idByHand', { name: d.display_name }), { danger: false, confirm: t('adm_idGive') }))) return;
     if ((await rpc('set_verified', { p_profile: d.id, p_kind: kind || null })).ok) { toast(t('saved')); load(); }
   }
   async function role(newRole) {
@@ -545,7 +548,7 @@ function PersonPanel({ id, onClose }) {
               <h4><Icon name="verified" size={16} /> {t('adm_verification')}</h4>
               <div className="segmented wrap">
                 {['', ...LINK_KINDS.filter((k) => k !== 'government' || staff.role === 'owner' || d.verified === k), 'official', ...((staff.role === 'owner' && d.role) || d.verified === 'staff' ? ['staff'] : []), ...(d.verified === 'person' ? ['person'] : []), 'identity'].map((k) => (
-                  <button key={k || 'none'} disabled={k === 'identity' && d.verified !== k} title={k === 'identity' && d.verified !== k ? t('adm_idAskThem') : undefined} className={(d.verified || '') === k ? 'on' : ''} onClick={() => verify(k)}>
+                  <button key={k || 'none'} disabled={noId(k)} title={noId(k) ? t('adm_idAskThem') : undefined} className={(d.verified || '') === k ? 'on' : ''} onClick={() => verify(k)}>
                     {k ? t(`verified_${k}`) : t('adm_notVerified')}
                   </button>
                 ))}

@@ -30,6 +30,23 @@ select public.set_staff_role(:'p_adam', null);
 reset role;
 select test.ok((select verified is null from public.profiles where id = :'p_adam'), 'it goes with the role');
 select test.ok((select count(*) from public.verification_checks where profile_id = :'p_adam') = 0, 'and its check too');
+-- the ID badge by hand: the owner only, people only, and not while an ID they sent is waiting
+set role authenticated;
+select public.set_verified(:'p_alice', 'identity');
+reset role;
+select test.ok((select verified from public.profiles where id = :'p_alice') = 'identity', 'the owner gives the ID badge by hand');
+select test.ok((select count(*) from public.audit_log where action = 'verification.set' and target_profile = :'p_alice' and details->>'to' = 'identity') >= 1, 'and it is logged');
+update public.profiles set verified = null where id = :'p_alice';
+delete from public.verification_requests where profile_id = :'p_alice';
+insert into public.verification_requests (profile_id, kind, note) values (:'p_alice', 'identity', '');
+set role authenticated;
+select test.expect_error(format($$select public.set_verified(%L, 'identity')$$, :'p_alice'), 'badge_id_waiting');
+reset role;
+delete from public.verification_requests where profile_id = :'p_alice';
+update public.profiles set is_page = true where id = :'p_alice';
+set role authenticated;
+select test.expect_error(format($$select public.set_verified(%L, 'identity')$$, :'p_alice'), 'badge_people_only');
+reset role;
 -- other badges stay when someone leaves; deleting the whole account works with the badge on
 insert into public.staff_roles (owner_id, role) values (:'adam', 'support');
 update public.profiles set verified = 'creator' where id = :'p_adam';

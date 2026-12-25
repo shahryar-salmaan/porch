@@ -1,6 +1,7 @@
 -- 136: the "Porch Staff" badge (the Porch logo in orange).
 -- Only the OWNER role gives it or takes it away, only to a profile of someone in the staff team, one profile per account.
 -- It goes away by itself when they leave the team. It isn't on the recheck list: the staff role is the proof.
+-- The ID badge can also be given by hand, without a request: by the OWNER role only, who has checked the ID another way.
 -- Safe to run more than once.
 begin;
 set local lock_timeout = '5s';
@@ -13,7 +14,12 @@ returns void language plpgsql security definer set search_path = public as $$
 declare v_old text := (select verified from public.profiles where id = p_profile);
 begin
   if not public.has_perm('verification.review') then raise exception 'not_allowed'; end if;
-  if p_kind = 'identity' and v_old is distinct from 'identity' then raise exception 'id_not_opened'; end if;   -- only by checking an ID
+  if p_kind = 'identity' and v_old is distinct from 'identity' then
+    if public.staff_role() is distinct from 'owner' then raise exception 'owner_only'; end if;
+    if exists (select 1 from public.profiles where id = p_profile and (is_bot or is_page)) then raise exception 'badge_people_only'; end if;
+    -- they sent an ID here: that request must be decided, which also deletes its pictures
+    if exists (select 1 from public.verification_requests where profile_id = p_profile and kind = 'identity' and status = 'pending') then raise exception 'badge_id_waiting'; end if;
+  end if;
   if p_kind = 'government' and v_old is distinct from 'government' and public.staff_role() is distinct from 'owner' then raise exception 'owner_only'; end if;
   if 'staff' in (coalesce(p_kind, ''), coalesce(v_old, '')) and public.staff_role() is distinct from 'owner' then raise exception 'owner_only'; end if;
   if p_kind is not null and p_kind not in ('person', 'creator', 'figure', 'business', 'media', 'organization', 'government', 'official', 'identity', 'staff') then raise exception 'bad_kind'; end if;

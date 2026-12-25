@@ -149,6 +149,8 @@ const errorRules = [
   [/link_required/i, 'err_link_required'],
   [/id_needed/i, 'err_id_needed'],
   [/owner_only/i, 'err_owner_only'],
+  [/badge_id_waiting/i, 'err_badge_waiting'],
+  [/badge_people_only/i, 'err_badge_people'],
   [/badge_needs_role/i, 'err_badge_role'],
   [/badge_on_another/i, 'err_badge_other'],
   [/id_not_opened|id_not_deleted/i, 'err_id_open_first'],
