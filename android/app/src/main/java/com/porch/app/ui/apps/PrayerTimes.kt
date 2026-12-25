@@ -60,7 +60,12 @@ object PrayerTimes {
      * [maghribAngle] where Maghrib is later than sunset; [plus]: minutes the ministry adds to each of the six times.
      * The website has the same list (src/lib/apps/prayer.js). Source: the published conventions (api.aladhan.com/v1/methods).
      */
-    data class Method(val key: String, val label: String, val fajr: Double, val isha: Double, val ishaMinutes: Int = 0, val maghribAngle: Double = 0.0, val plus: List<Int> = listOf(0, 0, 0, 0, 0, 0))
+    data class Method(val key: String, val label: String, val fajr: Double, val isha: Double, val ishaMinutes: Int = 0, val maghribAngle: Double = 0.0, val plus: List<Int> = listOf(0, 0, 0, 0, 0, 0),
+        /** Minutes you added yourself, so the times are your mosque's. */
+        val mine: List<Int> = NONE)
+    val NONE = List(6) { 0 }
+    /** The most minutes you can add or take away. */
+    const val MOST_MINE = 30
 
     val methods = listOf(
         Method("karachi", "University of Islamic Sciences, Karachi", 18.0, 18.0),
@@ -117,7 +122,7 @@ object PrayerTimes {
         val guess = p.getString("guess", null)?.takeIf { it.startsWith("$here>") }?.substringAfter('>')?.let { read(it) }
         return guess ?: (WorldCities.biggestIn(context, here) ?: DHAKA).also { p.edit().putString("guess", "$here>${write(it)}").apply() }
     }
-    fun setCity(context: Context, c: City) = prefs(context).edit().putString("place", write(c)).remove("city").apply()
+    fun setCity(context: Context, c: City) = prefs(context).edit().putString("place", write(c)).remove("city").apply().also { setMine(context, NONE) }
     internal fun write(c: City) = listOf(c.name, c.lat, c.lng, c.zone, c.country).joinToString("|")
     internal fun read(s: String): City? = s.split('|').takeIf { it.size == 5 }?.let { (n, a, b, z, c) -> City(n, a.toDoubleOrNull() ?: return null, b.toDoubleOrNull() ?: return null, z, c) }
 
@@ -127,8 +132,13 @@ object PrayerTimes {
 
     /** The rule you picked yourself, or null: the country's own. */
     fun chosenMethod(context: Context): Method? = prefs(context).getString("method", null)?.let { k -> methods.firstOrNull { it.key == k } }
-    fun setMethod(context: Context, m: Method?) = prefs(context).edit().apply { if (m == null) remove("method") else putString("method", m.key) }.apply()
-    fun method(context: Context): Method = chosenMethod(context) ?: methodOf(city(context).country)
+    fun setMethod(context: Context, m: Method?) = prefs(context).edit().apply { if (m == null) remove("method") else putString("method", m.key) }.apply().also { setMine(context, NONE) }
+    fun method(context: Context): Method = (chosenMethod(context) ?: methodOf(city(context).country)).copy(mine = mine(context))
+
+    /** Your own minutes for the six times. They belong to one city and calculation: choosing another starts at 0 again. */
+    fun mine(context: Context): List<Int> = readMine(prefs(context).getString("mine", null))
+    fun setMine(context: Context, m: List<Int>) = prefs(context).edit().apply { if (m.all { it == 0 }) remove("mine") else putString("mine", m.joinToString(",")) }.apply()
+    internal fun readMine(s: String?): List<Int> = s?.split(',')?.map { (it.toIntOrNull() ?: 0).coerceIn(-MOST_MINE, MOST_MINE) }?.takeIf { it.size == 6 } ?: NONE
 
     /** The six times for a day, in that place's own time zone. */
     fun forDay(date: LocalDate, lat: Double, lng: Double, zone: ZoneId, shafi: Boolean = false, method: Method = KARACHI): List<LocalTime> =
@@ -172,7 +182,7 @@ object PrayerTimes {
         val shift = offset - lng / 15.0
         val clock = fixHour(middle + shift) - middle   // from the sun's hours to that place's clock
         return listOf(fajr, sunrise, middle, asr, maghrib, isha).mapIndexed { i, h ->
-            date.atStartOfDay().plusMinutes(floor((h + clock) * 60.0 + 0.5).toLong() + method.plus[i])
+            date.atStartOfDay().plusMinutes(floor((h + clock) * 60.0 + 0.5).toLong() + method.plus[i] + method.mine[i])
         }
     }
 

@@ -799,6 +799,8 @@ const en = {
   hideChat: 'Remove from my chats',
   n_mention: 'mentioned you in a group chat',
   n_verified: 'approved your verification. Your badge now shows on your profile.',
+  bannedUntil: 'Your account is suspended until {date}. You can look around but not post, comment or send messages.',
+  bannedWhy: 'Reason: {reason}',
   bannedNotice: 'Your account is banned. You can look around but not post, comment or send messages.',
 
   // verification
@@ -1832,8 +1834,11 @@ const en = {
   ma_shafiHelp: 'Off: the later Hanafi time, usual in Bangladesh, India and Pakistan. Most other countries pray at the earlier time.',
   ma_cityChange: '{name} · change', ma_citySearch: 'Search any city or country', ma_allCountries: 'All countries', ma_allIn: 'All cities in {name}',
   ma_noCity: 'No city found. Try the nearest bigger one.', ma_cityFrom: 'City list: GeoNames, CC BY 4.0.',
+  ma_mine: 'Match my mosque', ma_mineNone: 'Add or take away a few minutes', ma_mineReset: 'Reset',
+  ma_mineHelp: 'Press + or − until the times are the same as at your mosque. Choosing another city or calculation starts at 0 again.',
+  ma_earlier: '{name} one minute earlier', ma_later: '{name} one minute later',
   ma_method: 'Calculation', ma_methodAuto: 'Automatic: {name}', ma_methodNow: 'Fajr {fajr}°, Isha {isha}', ma_ishaMinutes: '{n} minutes after Maghrib',
-  ma_prayerHelp: 'Times are calculated in your browser, so they can differ from your mosque by a few minutes. If they differ more, choose the calculation your mosque uses. For reminders, turn them on in the Android app.',
+  ma_prayerHelp: 'Times are calculated in your browser, so they can differ from your mosque by a few minutes. You can match them to it above. For reminders, turn them on in the Android app.',
   ma_categories: 'Categories',
   ma_theirWalletEmpty: 'Nothing to show in their wallet.',
   ma_walletStart: 'Know where your money goes',

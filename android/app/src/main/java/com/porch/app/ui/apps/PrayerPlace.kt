@@ -7,11 +7,14 @@ import androidx.compose.foundation.layout.Spacer
 import androidx.compose.foundation.layout.fillMaxHeight
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.padding
+import androidx.compose.foundation.layout.width
 import androidx.compose.foundation.lazy.LazyColumn
 import androidx.compose.foundation.lazy.items
 import androidx.compose.material3.ExperimentalMaterial3Api
 import androidx.compose.material3.Icon
+import androidx.compose.material3.IconButton
 import androidx.compose.material3.MaterialTheme
+import androidx.compose.material3.TextButton
 import androidx.compose.material3.rememberModalBottomSheetState
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.getValue
@@ -23,6 +26,7 @@ import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.text.font.FontWeight
+import androidx.compose.ui.text.style.TextAlign
 import androidx.compose.ui.unit.dp
 import com.porch.app.ui.components.ModalBottomSheet
 import com.porch.app.ui.components.PorchIcons
@@ -108,3 +112,38 @@ internal fun MethodSheet(city: PrayerTimes.City, onDismiss: () -> Unit, onPick: 
 }
 private val PrayerTimes.Method.angles get() = "Fajr ${num(fajr)}°, Isha " + if (ishaMinutes > 0) "$ishaMinutes minutes after Maghrib" else "${num(isha)}°"
 private fun num(d: Double) = if (d % 1.0 == 0.0) d.toInt().toString() else d.toString()
+
+private fun signed(n: Int) = if (n > 0) "+$n" else "$n"
+/** "Fajr +2, Isha -5" */
+internal fun mineSaid(mine: List<Int>): String =
+    mine.withIndex().filter { it.value != 0 }.joinToString { "${PrayerTimes.names[it.index]} ${signed(it.value)}" }.ifEmpty { "Add or take away a few minutes" }
+
+/** A mosque's own times are often a few minutes off the calculated ones: here you make them the same. */
+@OptIn(ExperimentalMaterial3Api::class)
+@Composable
+internal fun MineSheet(times: List<java.time.LocalTime>, mine: List<Int>, onDismiss: () -> Unit, onChange: (List<Int>) -> Unit) {
+    ModalBottomSheet(onDismissRequest = onDismiss, sheetState = rememberModalBottomSheetState(skipPartiallyExpanded = true)) { MineChoices(times, mine, onChange) }
+}
+
+@Composable
+internal fun MineChoices(times: List<java.time.LocalTime>, mine: List<Int>, onChange: (List<Int>) -> Unit) = Column(Modifier.fillMaxWidth().padding(bottom = 32.dp)) {
+    fun change(i: Int, by: Int) = onChange(mine.mapIndexed { j, n -> if (j == i) (n + by).coerceIn(-PrayerTimes.MOST_MINE, PrayerTimes.MOST_MINE) else n })
+    Head("Match my mosque")
+    Text("Press + or − until the times are the same as at your mosque. Reminders follow them too.", Modifier.padding(horizontal = Space.lg).padding(bottom = 8.dp),
+        style = MaterialTheme.typography.bodySmall, color = MaterialTheme.colorScheme.onSurfaceVariant)
+    PrayerTimes.names.forEachIndexed { i, name ->
+        Row(Modifier.fillMaxWidth().padding(start = Space.lg, end = Space.sm), verticalAlignment = Alignment.CenterVertically) {
+            Text(name, Modifier.weight(1f), style = MaterialTheme.typography.bodyLarge)
+            Text(PrayerTimes.clock(times[i]), style = MaterialTheme.typography.bodyLarge, fontWeight = FontWeight.SemiBold)
+            Spacer(Modifier.width(Space.sm))
+            IconButton({ change(i, -1) }, enabled = mine[i] > -PrayerTimes.MOST_MINE) { Icon(PorchIcons.Minus, "$name one minute earlier") }
+            Text(signed(mine[i]), Modifier.width(32.dp), textAlign = TextAlign.Center,
+                color = if (mine[i] == 0) MaterialTheme.colorScheme.onSurfaceVariant else MaterialTheme.colorScheme.primary)
+            IconButton({ change(i, 1) }, enabled = mine[i] < PrayerTimes.MOST_MINE) { Icon(PorchIcons.Plus, "$name one minute later") }
+        }
+    }
+    Row(Modifier.fillMaxWidth().padding(horizontal = Space.lg), verticalAlignment = Alignment.CenterVertically) {
+        Text("Choosing another city or calculation starts at 0 again.", Modifier.weight(1f), style = MaterialTheme.typography.bodySmall, color = MaterialTheme.colorScheme.onSurfaceVariant)
+        if (mine.any { it != 0 }) TextButton({ onChange(PrayerTimes.NONE) }) { Text("Reset") }
+    }
+}

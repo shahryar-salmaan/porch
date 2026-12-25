@@ -58,4 +58,11 @@ class WorldPrayerTest {
         assertEquals("Dhaka", WorldCities.biggestIn(all, "Asia/Dhaka")?.name); assertEquals("Paris", WorldCities.biggestIn(all, "Europe/Paris")?.name)
         val c = city("MA", "Rabat"); assertEquals(c, PrayerTimes.read(PrayerTimes.write(c)))
     }
+    @Test fun yourOwnMinutes() {
+        val c = city("MA", "Rabat"); val m = PrayerTimes.methodOf("SA"); val day = LocalDate.parse("2026-12-25"); val zone = ZoneId.of(c.zone)
+        val plain = PrayerTimes.moments(day, c.lat, c.lng, zone, true, m)
+        val mine = PrayerTimes.moments(day, c.lat, c.lng, zone, true, m.copy(mine = PrayerTimes.readMine("-2,0,0,5,3,0")))
+        assertEquals(listOf(-2L, 0L, 0L, 5L, 3L, 0L), plain.zip(mine).map { (a, b) -> java.time.Duration.between(a, b).toMinutes() })   // Isha stays, also where it follows Maghrib
+        assertEquals(listOf(30, 0, 0, 0, 0, -30), PrayerTimes.readMine("99,0,x,0,0,-99")); assertEquals(PrayerTimes.NONE, PrayerTimes.readMine("1,2"))
+    }
 }
