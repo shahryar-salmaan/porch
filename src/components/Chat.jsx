@@ -2022,7 +2022,8 @@ function ChatPhotos({ chatId, clearedId, onJump }) {
   const [all, setAll] = useState(false);
   useEffect(() => {
     supabase.from('messages').select('id, image_url, additional_image_urls').eq('chat_id', chatId).gt('id', clearedId)
-      .not('image_url', 'is', null).is('deleted_at', null).order('id', { ascending: false }).limit(all ? 90 : 9)
+      .not('image_url', 'like', '%/stickers/%')   // stickers aren't photos (and no picture at all isn't either)
+      .is('deleted_at', null).order('id', { ascending: false }).limit(all ? 90 : 9)
       .then(({ data }) => setList(data || []));
   }, [chatId, clearedId, all]);
   if (!list?.length) return null;

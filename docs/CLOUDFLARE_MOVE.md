@@ -1,7 +1,8 @@
-# Moving files to Cloudflare: where we stopped (25 December 2026)
+# Moving files to Cloudflare: where we are
 
-Paused by the owner. **Nothing here is live.** The live app is 1.0.207 (update 133) and saves files at Supabase as before.
-All the work is on the branch `claude/zealous-cray-nd6ebm`, not merged. Delete this page when the move is done.
+**Live since 25 December 2026** (pull request 178, updates 134 and 135): the database rules, the helper `porch-photos` with the code from
+`cloudflare/photos.js`, the website, and the Android app from the next release. New files are saved at Cloudflare and at Supabase.
+Delete this page when the move is done.
 
 ## What is written
 - `cloudflare/photos.js`: the helper now also saves, opens, copies and deletes files. It asks the database each time.
@@ -15,12 +16,12 @@ All the work is on the branch `claude/zealous-cray-nd6ebm`, not merged. Delete t
 - Android: all tests passed (run again after the pause).
 - `tools/copy-files.sh` and the new part of `tools/backup.sh`: tried with made-up folders, both right.
 - Opening a chat file is cheap on the live database (indexes find the message).
-- Not tried with the real helper, or on a real phone.
+- The real helper refuses what it should (no sign-in, false links, private files). Not tried on a real phone yet.
 
 ## Next, in this order
 1. Done: scripts tried, change read again.
-2. Ask the owner for a yes: apply update 134 to the live database, then merge.
-3. The owner pastes the new `photos.js` into the helper at Cloudflare (steps in `cloudflare/README.md`, "Update it"). Until then the apps go on using Supabase.
+2. Done: update 134 is live, merged.
+3. Done: the new `photos.js` is in the helper.
 4. Send a photo and a voice message from the app and the website, and check that both open.
 5. The backup: the owner finishes its secrets. The Cloudflare token must open both buckets, `porch-backup` and `porch-photos`.
 6. Run "Copy files to Cloudflare", and compare.
