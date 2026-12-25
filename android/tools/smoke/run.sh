@@ -125,9 +125,12 @@ go streaks apps/streaks "Streaks"
 go coins apps/coins "Coins"
 go trip apps/trip "Trip"
 echo "== another account, there and back"
-go own-profile u/salma "@salma"; sh_ input keyevent 4; look tabs "Profile"; tap Profile; look me "Switch profile or sign out"
+sh_ am force-stop $PKG; sh_ am start -n $PKG/.MainActivity > /dev/null
+me() { look "$1-home" "For You"; tap Profile; look "$1" "$2"; }   # after switching, Porch starts at Home again
+me account-one "@salma"
 tap "Switch profile or sign out"; look switch "Add another account"; tap "Add another account"; look add-account "Cancel"
-tap Email; sleep 1; sh_ input text second@example.com; sh_ input keyevent 61; sh_ input text rightpass1; sh_ input keyevent 66
-look second-account "@nadia"
-tap "Switch profile or sign out"; look switch-back "Salma Khatun"; tap "Salma Khatun"; look first-account "@salma"
+tap Email; sleep 1; sh_ input text second@example.com; words > /dev/null; tap Password; sleep 1; sh_ input text rightpass1; sh_ input keyevent 66
+me account-two "@nadia"
+tap "Switch profile or sign out"; look switch-back "Salma Khatun"; tap "Salma Khatun"
+me account-one-again "@salma"
 echo "The finished app works."
