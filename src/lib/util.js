@@ -172,6 +172,10 @@ export function pastedImage(e) {
   return item ? item.getAsFile() : null;
 }
 
+/** All of them: several pictures can be copied at once from a folder. */
+export const pastedImages = (e) => [...(e.clipboardData?.items || [])]
+  .filter((i) => i.kind === 'file' && i.type.startsWith('image/')).map((i) => i.getAsFile()).filter(Boolean);
+
 // The chat list and the unread number need the same answer after each change: ask once.
 let sharedChats = null;
 export function loadMyChats(key) {

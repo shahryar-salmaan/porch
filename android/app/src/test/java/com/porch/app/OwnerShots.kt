@@ -13,12 +13,10 @@ import androidx.compose.ui.unit.dp
 import com.porch.app.data.InvestigatedMessage
 import com.porch.app.data.InvestigatedReaction
 import com.porch.app.data.Note
-import com.porch.app.data.TopChatter
 import com.porch.app.ui.chats.FriendNoteBody
 import com.porch.app.ui.chats.MyNoteBody
 import com.porch.app.ui.profile.MessagesFound
 import com.porch.app.ui.profile.ReasonStep
-import com.porch.app.ui.settings.TopChattersBody
 import org.junit.Before
 import org.junit.Assert.assertEquals
 import org.junit.Test
@@ -51,14 +49,41 @@ class OwnerShots {
         shot("note-mine", dark) { MyNoteBody(Fake.me, null, "", {}, "friends", {}, false, {}, {}) }
     }
 
+    private val stats = com.porch.app.data.PersonStats("very", false, java.time.Instant.now().minusSeconds(7300).toString(), "2026-12-23", 2700, 18720, 41000, 6, 9, 3,
+        listOf(0, 0, 0, 0, 12, 35, 0, 48, 90, 22, 64, 15, 71, 45).mapIndexed { i, m -> com.porch.app.data.AppTimeDay("2026-12-${12 + i}", m) }, 1240, 9, 14, 86, 312, 0, 1240)
+
     @Test fun staffSheet() = listOf(false, true).forEach { dark ->
         shot("staff", dark) {
-            com.porch.app.ui.components.SheetBody("Staff tools", "Everything here is logged", scroll = false) {
+            com.porch.app.ui.components.SheetBody("Staff tools", "Everything you do here is logged", scroll = false) {
                 com.porch.app.ui.profile.StaffBody(nadia.copy(createdAt = "2026-11-03T09:00:00+00:00"), dark, listOf(com.porch.app.data.LinkedProfile(id = "2", username = "nadia_cooks")),
-                    "creator", 1f, 1240, false, true, { true }, {}, {}, {}, {}, {}, {}, {}, {}, {}, {}, role = "moderator")
+                    "creator", 1f, 1240, false, true, { true }, {}, {}, {}, {}, {}, {}, {}, {}, {}, {}, role = "moderator", stats = stats)
             }
         }
+        shot("glance", dark) { Column(Modifier.padding(16.dp)) {
+            com.porch.app.ui.profile.GlancePill("Very active", stats) {}
+            com.porch.app.ui.profile.TopChats("Who they chat with most", listOf(com.porch.app.ui.profile.TopChat("Rafi Ahmed", "@rafi", null, 420, 388), com.porch.app.ui.profile.TopChat("Tisha", "@tisha", null, 96, 4)))
+        } }
     }
+
+    @Test fun countedFrom() {
+        val today = java.time.LocalDate.of(2026, 12, 25)
+        assertEquals("23 Dec", com.porch.app.ui.profile.countedFrom("2026-12-23", today))
+        assertEquals("a whole month needs no note", null, com.porch.app.ui.profile.countedFrom("2026-11-26", today))
+        assertEquals(null, com.porch.app.ui.profile.countedFrom(null, today))
+    }
+
+    @Test fun dashboard() = listOf(false, true).forEach { dark -> shot("dashboard", dark) {
+        fun r(n: String, a: Long, s: String, u: String) = com.porch.app.ui.settings.Ranked(n.lowercase(), n, null, null, a, s, u)
+        Column(Modifier.padding(16.dp), verticalArrangement = Arrangement.spacedBy(10.dp)) {
+            com.porch.app.ui.settings.FindPerson {}
+            com.porch.app.ui.settings.WaitingCard(if (dark) listOf(com.porch.app.ui.settings.Waiting("Reports", 0, "", "", com.porch.app.ui.components.PorchIcons.Flag))
+                else listOf(com.porch.app.ui.settings.Waiting("Reports", 1, "report to check", "reports to check", com.porch.app.ui.components.PorchIcons.Flag), com.porch.app.ui.settings.Waiting("Verification", 22, "badge request", "badge requests", com.porch.app.ui.components.PorchIcons.Verified))) {}
+            com.porch.app.ui.settings.TodayCard(com.porch.app.data.AdminDay("2026-12-25", signups = 4, posts = 31, comments = 120, messages = 2412), com.porch.app.data.AdminDay("2026-12-24", signups = 9, posts = 44, comments = 201, messages = 5100))
+            com.porch.app.ui.settings.TopPeopleBody(if (dark) "posts" else "time", {}, 7, {}, listOf(r("Nadia Rahman", 18720, "5h 12m", "6 days"), r("Rafi", 9000, "2h 30m", "5 days"), r("Mim", 900, "15m", "1 day")),
+                (1..14).map { com.porch.app.data.AppTimeDay("2026-12-$it", it * 17 % 90 + 20) }, null, {})
+            com.porch.app.ui.settings.Totals(listOf("Accounts" to 195, "New this week" to 60, "Here this week" to 140, "Posts" to 1204, "Banned" to 1))
+        }
+    } }
 
     @Test fun staffTeam() = listOf(false, true).forEach { dark ->
         fun s(n: String, role: String) = com.porch.app.data.StaffMember(n, n.lowercase(), n, role = role, grantedBy = if (role == "owner") null else "samir")
@@ -80,7 +105,6 @@ class OwnerShots {
         val some = listOf(p("Nadia", true, 7500, 6), p("Rafi", true, 2400, 5), p("Tisha", true, 30).copy(hidden = true), p("Junayed", false, 900, 3), p("Mim", false, 660, 2), p("Sami", false, 300))
         Column(Modifier.padding(16.dp), verticalArrangement = androidx.compose.foundation.layout.Arrangement.spacedBy(10.dp)) {
             com.porch.app.ui.settings.ActiveNow(kotlinx.serialization.json.Json.parseToJsonElement("""{"now":4,"hour":9,"day":48}""") as kotlinx.serialization.json.JsonObject, some)
-            com.porch.app.ui.settings.MostActiveBody(7, {}, com.porch.app.data.MostActive((1..14).map { com.porch.app.data.AppTimeDay("2026-12-$it", it * 17 % 90 + 20) }, some), null, {})
         }
     }
 
@@ -98,11 +122,6 @@ class OwnerShots {
             Column {
                 com.porch.app.ui.profile.ViewBar(com.porch.app.data.Profile(id = "1", username = "nadia", displayName = "Nadia Rahman")) {}
                 com.porch.app.ui.apps.AppsBody(java.time.LocalDate.of(2026, 12, 23), listOf(com.porch.app.ui.apps.DayLine("private", com.porch.app.ui.apps.MiniApp.Calendar, "Their day", "Open Calendar")), { com.porch.app.ui.apps.viewLine(it) }, emptySet(), {}, {})
-            }
-        }
-        shot("owner-top", true) {
-            Column(Modifier.padding(16.dp), verticalArrangement = Arrangement.spacedBy(10.dp)) {
-                TopChattersBody(7, {}, listOf(TopChatter("1", "nadia", "Nadia Rahman", null, "person", 412, 9), TopChatter("2", "rafi", "Rafi Ahmed", null, null, 230, 1), TopChatter("3", "mim", "Mim", null, null, 12, 3)), null) {}
             }
         }
     }

@@ -32,6 +32,9 @@ import org.junit.Assert.assertEquals
 import org.junit.Assert.assertTrue
 import org.junit.Rule
 import androidx.compose.ui.test.performClick
+import androidx.compose.ui.test.performTouchInput
+import androidx.compose.ui.test.swipeLeft
+import androidx.compose.ui.test.swipeRight
 import org.junit.Test
 import org.junit.runner.RunWith
 import org.robolectric.RobolectricTestRunner
@@ -43,6 +46,23 @@ import org.robolectric.annotation.GraphicsMode
 @Config(sdk = [35], qualifiers = "w411dp-h891dp-xxhdpi")
 class ReplyMotionTest {
     @get:Rule val rule = createComposeRule()
+
+    /** You answer by pulling a message towards the middle: theirs to the right, your own to the left. */
+    @Test fun swipesTowardsTheMiddle() {
+        val replies = mutableListOf<String>()
+        rule.setContent { Column(Modifier.width(400.dp)) {
+            @androidx.compose.runtime.Composable fun b(id: Long, who: String, mine: Boolean) = MessageBubble(
+                Message(id = id, chatId = "c", senderId = who, body = "Hello", createdAt = "2026-12-23T04:00:00Z"), mine, true, true, null, null, !mine,
+                null, null, emptyList(), onLongPress = {}, onReply = { replies += who }, onOpenReactions = {}, onOpenSender = {}, onOpenProfile = {}, modifier = Modifier.testTag(who))
+            b(1, "mine", true)
+            b(2, "theirs", false)
+        } }
+        fun swipe(tag: String, left: Boolean) { rule.onNodeWithTag(tag).performTouchInput { if (left) swipeLeft() else swipeRight() }; rule.waitForIdle() }
+        swipe("mine", left = false); swipe("theirs", left = true)
+        assertEquals("away from the middle does nothing", emptyList<String>(), replies)
+        swipe("mine", left = true); swipe("theirs", left = false)
+        assertEquals(listOf("mine", "theirs"), replies)
+    }
 
     /** The quote above the message box only grows upwards: full width all the way, and its words stay until it has closed. */
     @Test fun quoteGrowsOnlyInHeight() {
@@ -222,6 +242,9 @@ class ReplyMotionTest {
             b(2, "🪙 Sent 1,200 Porch coins", false, com.porch.app.data.ChatCoins(1200, "me"))
             b(3, "🪙 Sent 1 Porch coin to Nadia", false, com.porch.app.data.ChatCoins(1, "n"), "Nadia")
             b(4, "🎲 Let's play Ludo! [game:0b6f2d3c-1a2b-4c5d-8e9f-001122334455]", false)
+            com.porch.app.ui.components.SharedProfileBody("nadia", Fake.me.copy(username = "nadia", displayName = "Nadia Rahman", verified = "creator"), false, {})
+            for (mine in listOf(false, true)) MessageBubble(Message(id = 5, chatId = "c", senderId = "x", body = "The bus leaves at 7", createdAt = "2026-12-23T04:00:00Z", forwarded = true), mine, true, true, null, null, !mine,
+                null, null, emptyList(), onLongPress = {}, onReply = {}, onOpenReactions = {}, onOpenSender = {}, onOpenProfile = {})
         }
     } }
 

@@ -92,6 +92,16 @@ object ViewAs {
         return since
     }
 
+    /**
+     * Takes something away for everyone from inside the view (update 131). The view still changes nothing: the owner
+     * does it as the owner, with this view's reason, and the person gets the usual notice. [kind]: post, comment,
+     * story, message, reaction (of [profile], on message [id]) or note (of [profile]).
+     */
+    suspend fun remove(kind: String, id: Long?, profile: String? = null) {
+        val view = _now.value ?: throw IOException("view_as_ended")
+        if (!Repo.viewAsRemove(view.session, kind, id, profile)) throw IOException("view_as_ended")
+    }
+
     const val HEADER = "x-porch-view"
     private const val IDLE_MS = 20 * 60_000L
     private const val LONGEST_MS = 2 * 60 * 60_000L

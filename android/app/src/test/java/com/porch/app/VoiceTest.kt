@@ -44,6 +44,10 @@ class VoiceTest {
     @Test fun forwarding() {
         val voice = Message(1, "c", "a", createdAt = "2026-12-25T10:00:00Z", audioUrl = "chat-media/a/c/1.m4a", audioMs = 5000)
         assertTrue(voice.canBeForwarded())
+        val photo = voice.copy(audioUrl = null, imageUrl = "chat-media/a/b/1.jpg", additionalImageUrls = listOf("chat-media/a/b/2.jpg"))
+        assertTrue("photos too", photo.canBeForwarded())
+        assertFalse("still being sent", photo.copy(sending = true).canBeForwarded())
+        assertFalse("a disappearing one never", photo.copy(expiresAt = "2026-12-25T00:00:00Z").canBeForwarded())
         assertFalse(voice.copy(deletedAt = "2026-12-25T00:00:00Z").canBeForwarded())
         assertFalse(voice.copy(expiresAt = "2026-12-25T00:00:00Z").canBeForwarded())
         assertFalse(voice.copy(audioUrl = "/data/voice.m4a").canBeForwarded())   // still on its way

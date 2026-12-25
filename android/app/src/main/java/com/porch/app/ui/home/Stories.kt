@@ -418,7 +418,7 @@ internal fun StoryViewer(groups: List<StoryGroup>, start: Int, onOpenProfile: (S
                     StorySeenBar(seen, onOpen = {
                         seen?.let { viewers = it }
                         scope.launch { attempt { Repo.storyViewers(story.id) }.onSuccess { seen = it; viewers = it }.onFailure { if (seen == null) AppState.toast(Errors.message(it)) } }
-                    }, onDelete = { confirmDelete = true })
+                    }, onDelete = { if (com.porch.app.data.ViewAs.on) staffRemoving = true else confirmDelete = true })
                 } else if (story != null && group != null) Column {
                     StoryReply(group.profile.displayName.substringBefore(' '), reacted[story.id],
                         onReact = { emoji ->
@@ -446,7 +446,7 @@ internal fun StoryViewer(groups: List<StoryGroup>, start: Int, onOpenProfile: (S
                                 Repo.sendStoryReply(chat, me.id, text, story.id, "Re your story \"$quote\": $text")
                             }.onSuccess { AppState.bumpChats() }.map { null }.getOrElse { Errors.message(it) }
                         })
-                    if (me.can("content.remove")) TextButton(onClick = { staffRemoving = true }, modifier = Modifier.align(Alignment.CenterHorizontally)) {
+                    if (me.can("content.remove") || com.porch.app.data.ViewAs.on) TextButton(onClick = { staffRemoving = true }, modifier = Modifier.align(Alignment.CenterHorizontally)) {
                         Text("Remove story (staff)", color = Color(0xFFFF8A80))
                     }
                 }
@@ -463,7 +463,9 @@ internal fun StoryViewer(groups: List<StoryGroup>, start: Int, onOpenProfile: (S
                 title = { Text("Remove this story?") },
                 text = {
                     Column {
-                        Text("They get a \"We removed your story\" notice with your reason. This is logged.")
+                        val viewing = com.porch.app.data.ViewAs.on
+                        Text("They get a \"We removed your story\" notice" + (if (viewing) "" else " with your reason") + ". This is logged.")
+                        if (viewing) return@Column
                         Spacer(Modifier.height(Space.sm))
                         androidx.compose.material3.OutlinedTextField(reason, { reason = it.take(300) },
                             label = { Text("Reason (they see it)") }, modifier = Modifier.fillMaxWidth())

@@ -659,6 +659,7 @@ private fun lastWords(c: ChatSummary, meId: String): String = when {
     c.lastBody.isNullOrBlank() && c.lastHasImage == true -> if (c.lastSender == meId) "You sent a photo" else "Sent a photo"
     c.lastBody.isNullOrBlank() -> if (c.kind == "group") "${c.memberCount} members" else "Say hello 👋"
     com.porch.app.ui.components.sharedPostId(c.lastBody) != null -> if (c.lastSender == meId) "You sent a post" else "Sent a post"
+    com.porch.app.ui.components.sharedProfileName(c.lastBody) != null -> if (c.lastSender == meId) "You sent a profile" else "Sent a profile"
     GameInvite.parse(c.lastBody) != null -> GameInvite.parse(c.lastBody)!!.text.let { if (c.lastSender == meId) "You: $it" else it }
     NoteReply.parse(c.lastBody) != null -> NoteReply.parse(c.lastBody)!!.reply.let { if (c.lastSender == meId) "You replied to a note: $it" else "Replied to your note: $it" }
     c.lastSender == meId -> "You: ${c.lastBody}"
@@ -861,6 +862,8 @@ private fun OneChat(
     val growth = remember(chatId) { ListGrowth() }
     var reactorsFor by remember { mutableStateOf<Long?>(null) }
     var deleting by remember { mutableStateOf<Message?>(null) }
+    var removing by remember { mutableStateOf<Message?>(null) }
+    var unreacting by remember { mutableStateOf<com.porch.app.data.MessageReaction?>(null) }
     var reporting by remember { mutableStateOf<Message?>(null) }
     var infoOpen by remember(chatId) { mutableStateOf(false) }
     var renaming by remember { mutableStateOf(false) }
@@ -1704,7 +1707,7 @@ private fun OneChat(
                     }
                     }
                     if (com.porch.app.data.ViewAs.on) {
-                        Text("Read-only view: you can't write here. Opening this chat is in the audit log.",
+                        Text("Read-only view: you can't write here. Hold a message to remove it. Opening this chat is in the audit log.",
                             Modifier.fillMaxWidth().background(chromeColor).padding(horizontal = Space.lg, vertical = Space.md),
                             style = MaterialTheme.typography.bodySmall, color = MaterialTheme.colorScheme.onSurfaceVariant)
                     } else if (mine != null && mine.requestState != "open") {
@@ -1897,6 +1900,7 @@ private fun OneChat(
                 onForward = { forwarding = m },
                 onDelete = { deleting = m },
                 onMore = { menuFor = m },
+                onRemove = if (ownerMayRemove(m, me)) ({ removing = m }) else null,
             )
         }
         menuFor?.let { m ->
@@ -1915,6 +1919,7 @@ private fun OneChat(
                 onDelete = { deleting = m },
                 onReport = { reporting = m },
                 onForward = { forwarding = m },
+                onRemove = if (ownerMayRemove(m, me)) ({ removing = m }) else null,
             )
         }
         forwarding?.let { m ->
@@ -2089,11 +2094,34 @@ private fun OneChat(
                     val who = members.firstOrNull { it.profile?.id == r.profileId }?.profile
                     ItemRow(if (r.profileId == me.id) "You" else (nameOf(r.profileId) ?: "Someone"), who?.let { "@${it.username}" },
                         leading = { Avatar(who?.avatarUrl, who?.displayName ?: "?", 44.dp) },
-                        trailing = { com.porch.app.ui.components.Emoji(reactionEmoji(r.emoji), 26.dp) },
+                        trailing = {
+                            com.porch.app.ui.components.Emoji(reactionEmoji(r.emoji), 26.dp)
+                            if (com.porch.app.data.ViewAs.on || (me.staffRole == "owner" && r.profileId != me.id))
+                                IconButton(onClick = { close { unreacting = r } }) { Icon(PorchIcons.Close, "Remove reaction", Modifier.size(18.dp), tint = MaterialTheme.colorScheme.onSurfaceVariant) }
+                        },
                         onClick = who?.let { w -> { close { onOpenProfile(w.username) } } })
                 }
             }
         }
+    }
+    removing?.let { m ->
+        val from = if (m.senderId == me.id) me.active.displayName else nameOf(m.senderId) ?: "The sender"
+        ConfirmDialog("Remove this message?", "It goes away for everyone here. $from is told that Porch removed it, and it's logged.", "Remove", danger = true,
+            onConfirm = { scope.launch {
+                attempt { Repo.ownerRemoveInChat(m.id) }.onSuccess {
+                    merge(listOf(m.copy(deletedAt = java.time.Instant.now().toString()))); AppState.bumpChats(); AppState.toast("Message removed")
+                }.onFailure { AppState.toast(Errors.message(it)) }
+            } },
+            onDismiss = { removing = null })
+    }
+    unreacting?.let { r ->
+        ConfirmDialog("Remove this reaction?", "${nameOf(r.profileId) ?: "They"} will be told that Porch removed it, and it's logged.", "Remove", danger = true,
+            onConfirm = { scope.launch {
+                attempt { Repo.ownerRemoveInChat(r.messageId, r.profileId) }.onSuccess {
+                    savedReacts[r.messageId]?.let { l -> savedReacts = savedReacts + (r.messageId to l.filterNot { it.profileId == r.profileId }) }; AppState.toast("Reaction removed")
+                }.onFailure { AppState.toast(Errors.message(it)) }
+            } },
+            onDismiss = { unreacting = null })
     }
     deleting?.let { m ->
         ConfirmDialog("Unsend message?", "This will remove the message from the conversation for everyone.", "Unsend", danger = true,

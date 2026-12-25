@@ -7,7 +7,9 @@ import { Avatar, NameBadges } from './Bits.jsx';
 import { Icon } from './Icons.jsx';
 import { VoicePlayer } from './Voice.jsx';
 import { isVoice } from '../lib/voiceWave.js';
-import { uploadVoice } from '../lib/chatActions.js';
+import { photosOf } from '../lib/forward.js';
+import { useAttachment } from '../lib/attachment.js';
+import { copyChatPhoto, uploadVoice } from '../lib/chatActions.js';
 import { voiceBlob } from '../lib/voicePlayback.js';
 
 // Sending a post to a friend: the chat gets a message holding the post's link,
@@ -24,7 +26,7 @@ export function sharedPostId(body) {
   return m ? Number(m[1]) : null;
 }
 
-// Also forwards a message (message instead of post): its words, or a voice message, which is copied into the other chat.
+// Also forwards a message (message instead of post): its words, photos or a voice message, copied into the other chat.
 export function SendPostSheet({ post, message, onClose }) {
   const t = useT();
   const { me, rel } = useApp();
@@ -74,7 +76,9 @@ export function SendPostSheet({ post, message, onClose }) {
       }
       const voice = !post && isVoice(message) ? await uploadVoice(me.id, await voiceBlob(message.audio_url), chatId) : null;
       const body = voice ? '' : post ? postLink(post.id) : String(message?.body || '').slice(0, 4000);
-      const msgs = [{ chat_id: chatId, sender_id: me.id, body, ...(voice ? { audio_url: voice, audio_ms: message.audio_ms, audio_wave: message.audio_wave } : {}) }];
+      const [photo, ...more] = post ? [] : await Promise.all(photosOf(message).map((ref) => copyChatPhoto(ref, me.id, chatId)));
+      const msgs = [{ chat_id: chatId, sender_id: me.id, body, ...(post ? {} : { forwarded: true }),
+        ...(photo ? { image_url: photo, additional_image_urls: more } : {}), ...(voice ? { audio_url: voice, audio_ms: message.audio_ms, audio_wave: message.audio_wave } : {}) }];
       if (note.trim()) msgs.push({ chat_id: chatId, sender_id: me.id, body: note.trim().slice(0, 4000) });
       for (const row of msgs) {
         const { error } = await supabase.from('messages').insert(row);
@@ -103,6 +107,12 @@ export function SendPostSheet({ post, message, onClose }) {
           <button className="btn icon-only" onClick={onClose} aria-label={t('close')}><Icon name="close" size={20} /></button>
         </div>
         {message && isVoice(message) && <div className="forward-voice"><VoicePlayer at={message.audio_url} ms={message.audio_ms} wave={message.audio_wave} /></div>}
+        {message && photosOf(message).length > 0 && (
+          <div className="forward-photos">
+            {photosOf(message).slice(0, 5).map((ref) => <ForwardPhoto key={ref} photoRef={ref} />)}
+            {photosOf(message).length > 5 && <strong className="muted">+{photosOf(message).length - 5}</strong>}
+          </div>
+        )}
         <input className="input" placeholder={t('searchWord')} value={query} onChange={(e) => setQuery(e.target.value)} />
         <div className="send-list">
           {chats === null && <p className="muted small">{t('loading')}</p>}
@@ -129,6 +139,12 @@ export function SendPostSheet({ post, message, onClose }) {
       </div>
     </div>
   );
+}
+
+function ForwardPhoto({ photoRef }) {
+  const t = useT();
+  const src = useAttachment(photoRef);
+  return src ? <img src={src} alt={t('photo')} /> : <span />;
 }
 
 /** A post shown inside a chat bubble. Loads only if you are allowed to see it. */

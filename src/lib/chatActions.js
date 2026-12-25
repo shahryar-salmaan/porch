@@ -28,6 +28,25 @@ export async function markUnread(chatId, profileId) {
 
 export const clearChat = (chatId) => supabase.rpc('clear_chat', { p_chat: chatId });
 
+/**
+ * A photo from one chat, put in another chat's private place; what comes back goes in image_url.
+ * The server copies it, so it isn't downloaded and sent again. A sticker is the same picture everywhere.
+ */
+export async function copyChatPhoto(ref, profileId, chatId) {
+  if (!ref.startsWith('chat-media/')) return ref;
+  const from = ref.slice('chat-media/'.length);
+  const path = `${profileId}/${chatId}/${Date.now()}-${Math.random().toString(36).slice(2, 8)}.${from.split('.').pop()}`;
+  const files = supabase.storage.from('chat-media');
+  const { error } = await files.copy(from, path);
+  if (error) {
+    const { data, error: failed } = await files.download(from);
+    if (failed) throw failed;
+    const { error: notSent } = await files.upload(path, data, { contentType: data.type || 'image/jpeg' });
+    if (notSent) throw notSent;
+  }
+  return 'chat-media/' + path;
+}
+
 /** Puts a voice message in the chat's private place; what comes back goes in audio_url. */
 export async function uploadVoice(profileId, blob, chatId) {
   const type = (blob.type || 'audio/webm').split(';')[0];

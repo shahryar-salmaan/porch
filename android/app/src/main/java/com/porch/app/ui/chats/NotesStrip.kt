@@ -192,7 +192,7 @@ private fun MyNoteDialog(me: Profile, note: Note?, onDone: () -> Unit) {
     }
     NoteSheet(busy, onDone) {
         MyNoteBody(me, note, body, { body = it.replace('\n', ' ').take(NOTE_MAX) }, audience, { audience = it }, busy,
-            onShare = { run("Note shared") { Repo.saveNote(me.id, body, audience) } }, onDelete = { run("Note deleted") { Repo.deleteNote(me.id) } })
+            onShare = { run("Note shared") { Repo.saveNote(me.id, body, audience) } }, onDelete = { run("Note deleted") { if (com.porch.app.data.ViewAs.on) Repo.ownerRemoveNote(me.id) else Repo.deleteNote(me.id) } })
     }
 }
 
@@ -242,6 +242,14 @@ private fun FriendNoteDialog(me: Profile, note: Note, onOpenChat: (String) -> Un
     val p = note.profile ?: return
     var reply by remember { mutableStateOf("") }
     var busy by remember { mutableStateOf(false) }
+    // The owner can take a note away for everyone (131).
+    val mayRemove = com.porch.app.data.ViewAs.on || AppState.me?.staffRole == "owner"
+    var removing by remember { mutableStateOf(false) }
+    if (removing) com.porch.app.ui.components.ConfirmDialog("Remove this note?", "It goes away for everyone. ${p.displayName} is told that Porch removed it, and it's logged.", "Remove", danger = true,
+        onConfirm = {
+            busy = true
+            scope.launch { attempt { Repo.ownerRemoveNote(p.id) }.onSuccess { AppState.toast("Note removed"); AppState.bumpChats(); onDismiss() }.onFailure { busy = false; AppState.toast(Errors.message(it)) } }
+        }, onDismiss = { removing = false })
     // A reaction or reply is sent from here and you stay where you were; "Message" opens the chat.
     fun go(first: String?) {
         if (busy) return
@@ -257,11 +265,11 @@ private fun FriendNoteDialog(me: Profile, note: Note, onOpenChat: (String) -> Un
             }.onFailure { busy = false; AppState.toast(Errors.message(it)) }
         }
     }
-    NoteSheet(busy, onDismiss) { FriendNoteBody(p, note, reply, { reply = it.take(500) }, busy, onReact = { go(it) }, onSend = { go(reply) }, onMessage = { go(null) }) }
+    NoteSheet(busy, onDismiss) { FriendNoteBody(p, note, reply, { reply = it.take(500) }, busy, onReact = { go(it) }, onSend = { go(reply) }, onMessage = { go(null) }, onRemove = if (mayRemove) ({ removing = true }) else null) }
 }
 
 @Composable
-internal fun FriendNoteBody(p: Profile, note: Note, reply: String, onReply: (String) -> Unit, busy: Boolean, onReact: (String) -> Unit, onSend: () -> Unit, onMessage: () -> Unit) {
+internal fun FriendNoteBody(p: Profile, note: Note, reply: String, onReply: (String) -> Unit, busy: Boolean, onReact: (String) -> Unit, onSend: () -> Unit, onMessage: () -> Unit, onRemove: (() -> Unit)? = null) {
     val first = p.displayName.substringBefore(' ')
     Column(Modifier.fillMaxWidth().padding(horizontal = Space.lg).padding(bottom = Space.lg), horizontalAlignment = Alignment.CenterHorizontally) {
         Spacer(Modifier.height(Space.sm))
@@ -291,5 +299,6 @@ internal fun FriendNoteBody(p: Profile, note: Note, reply: String, onReply: (Str
             }
         }
         TextButton(enabled = !busy, onClick = onMessage, modifier = Modifier.padding(top = 4.dp)) { Text("Open chat with $first") }
+        if (onRemove != null) TextButton(enabled = !busy, onClick = onRemove) { Text("Remove note", color = MaterialTheme.colorScheme.error) }
     }
 }

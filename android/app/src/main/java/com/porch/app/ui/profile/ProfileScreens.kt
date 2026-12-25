@@ -486,6 +486,7 @@ fun ProfileScreen(
                                 onCountsChanged = { scope.launch { runCatching { Repo.followCounts(p.id) }.onSuccess { counts = it } } },
                                 corner = if (p.id == me.id) ({ OwnProfileButtons(onEditProfile, rememberStyle(onOpenShop)) { shareProfile(context, p) } }) else null,
                                 actions = {
+                                if (me.staffRole == "owner" && !isMe && !p.isBot && !p.isPage) OwnerGlance(p) { staffTools = true }
                                 if (!isMe && mutuals.isNotEmpty()) MutualLine(mutuals, onOpenProfile)
                                 if (p.id != me.id) Row(Modifier.fillMaxWidth().padding(bottom = Space.md), horizontalArrangement = Arrangement.spacedBy(Space.sm)) {
                                     val w = Modifier.weight(1f)

@@ -63,6 +63,10 @@ in plain words and keep setup steps simple.
 - The chats list looks like Messenger's: time top right (`listTime`, same in both apps), "Seen" is their small picture on the right, the last line is always one line (`oneLine`).
 - The chats list's last lines come from `chat_inbox` / `my_chats` (118: `last_sticker`, `last_sender_name`).
 - @names look the same everywhere: blue words on a soft rounded patch, never underlined (`Mentions.kt`, `Mentions.jsx`, `.mention`). In chat bubbles they take the bubble's own text colour.
+- Owner's quick removal (migration 131): `owner_remove_in_chat` (messages and reactions in a chat the owner is in, no reason asked) and `owner_view_as_remove` (from "See as them"). Both are logged and the person is told. The view itself stays read-only: the call is made as the owner, outside the view, and only removes. Never let it add or edit.
+- A person's numbers (`owner_person_stats`, `PersonNumbers.kt` / `.jsx`): owner only; how much, never with whom. Who someone chats with most shows only inside the owner's investigation (reason, code, log), as the privacy page says.
+- Swipe to reply goes towards the middle: right for their messages, left for your own, in both apps. Forwarded messages (132) carry `messages.forwarded`, can't be edited, and never say who wrote them first; photos are copied into the other chat.
+- A message that is only a link to a Porch profile shows as a small card (`sharedProfileName` in `SendPost.kt` and `src/lib/porchLinks.js`).
 - Grouped notifications ("Sam, Dip and 5 others"): each name opens its own person, "5 others" and the two pictures open the list of everyone, in both apps.
 - Emoji look the same everywhere (Porch's 3D pictures). Android: files import `com.porch.app.ui.components.Text`, never Material's `Text`. Website: every JSX string passes through `src/lib/words` (set in `vite.config.js`), so nothing extra is needed. Text boxes and phone notifications can only show the device's own emoji.
 - Show errors with `showError`/`friendlyError` (`src/lib/feedback.jsx`, `src/lib/util.js`), never raw database text.

@@ -143,7 +143,7 @@ export function Privacy({ signedIn }) {
         <li><strong>Ignored chats:</strong> we remember which chats each profile ignores so we can put them in a separate inbox and silence their alerts.</li>
         <li><strong>Saved posts:</strong> we store which posts each profile saves so it can open them again. Your list is private and only includes posts that profile can still see.</li>
         <li><strong>Verification:</strong> if you apply for a badge, what you write, your link and our decision. For the ID badge, also one or two photos of an official ID, and only if you choose to apply. They are kept apart from other photos, where only you and the owner of {app} can open them, never moderators, admins or other people. The owner needs a fresh security code, and each opening is recorded. We use them only to check that it's you, and delete them before we answer your request, or when you take it back or delete your account. Afterwards we keep only that you were checked, not the ID or its number. You can cover the ID number.</li>
-        <li><strong>When and how long you use {app}:</strong> when your app was last open, and how many minutes a day it is open (kept for 90 days). Other people see when you were active only if your settings let them, and never how long. Staff see totals. The owner of {app} can also see who is active and who uses {app} the most, to run it and spot misuse. Choosing Invisible, or letting no one see your status, hides it from other people, not from the owner.</li>
+        <li><strong>When and how long you use {app}:</strong> when your app was last open, and how many minutes a day it is open (kept for 90 days). Other people see when you were active only if your settings let them, and never how long. Staff see totals. The owner of {app} can also see who is active and how much each account uses {app} (time, and how many posts, comments and messages), to run it, spot misuse, and decide on things like staff roles and thank-you coins. Choosing Invisible, or letting no one see your status, hides it from other people, not from the owner.</li>
         <li><strong>Feed use:</strong> which posts appeared on your screen and for how long, and how many minutes a day you spend in the feed. We use this only to choose what "For you" shows (for example, to move posts you've already seen down or leave them out) and as totals for running {app}. If you say Interested or Not interested about a post, we keep that answer for the same reason; it counts for 90 days. No one else can see your list or your answers.</li>
         <li><strong>Technical:</strong> a notification token for your phone, the app version, and basic logs needed to keep the service secure.</li>
         <li><strong>Mini apps (Notes, Tasks, Calendar, Wallet, Streaks):</strong> what you write in them, kept in our database so it is there on the website and on a new phone, and also on your phone by the Android app so it works offline. The website keeps no copy in your browser. For Streaks, that is what you are quitting, when you started, relapses and check-ins with any notes, mood and urge levels you add. Other people can't see it, and moderators and admins cannot read it. Notes, Tasks, Calendar and Wallet can be part of a safety review (see below). Streaks is never shown to anyone but you, and its reminders never say what you are quitting. Prayer-time settings stay on your phone or in your browser.</li>
@@ -166,15 +166,15 @@ export function Privacy({ signedIn }) {
       <h2>Who can see what</h2>
       <ul>
         <li>Posts go to the audience you pick (everyone, friends, a custom list or a group). A private profile shows its posts only to friends and approved followers.</li>
-        <li>Chats are seen only by the people in them. A safety review (see below) is the only exception. The owner can also see how many messages the most active accounts send, but not to whom or what they say.</li>
+        <li>Chats are seen only by the people in them. A safety review (see below) is the only exception. The owner can also see how many messages an account sends and in how many chats, but not to whom or what they say. A message you forward is marked as forwarded, without saying who wrote it first.</li>
         <li>Moderators see content that has been reported to them.</li>
       </ul>
 
       <h2>Safety reviews</h2>
       <p>
-        In rare and serious cases, described in the Terms, the owner of {app} may review an account. A review may include its account details and activity, posts, chats and the
+        In rare and serious cases, described in the Terms, the owner of {app} may review an account. A review may include its account details and activity, who it chats with most, posts, chats and the
         photos and voice messages in them, notifications, settings, and entries added to Notes, Tasks, Calendar and Wallet since we announced this in December 2026.
-        The owner may see these in a read-only view of the account, which can't change anything. Each review is recorded with its reason. Passwords and Streaks are never included.
+        The owner may see these in a read-only view of the account. The view can't write or change anything; the owner can only remove something that breaks the rules, and the person is told when that happens. Each review is recorded with its reason. Passwords and Streaks are never included.
       </p>
 
       <h2>Where it is kept</h2>

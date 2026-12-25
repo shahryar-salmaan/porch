@@ -89,7 +89,7 @@ import kotlin.math.roundToInt
 /*
  * Message bubbles, Messenger style: messages from the same person close
  * together share one rounded block, times only show up between gaps, and
- * you can swipe a message to the right to reply to it.
+ * you can swipe a message towards the middle to reply to it: theirs to the right, your own to the left.
  */
 
 private fun instant(iso: String?): Instant? = com.porch.app.data.parseInstant(iso)
@@ -200,7 +200,8 @@ fun MessageBubble(
     val scope = rememberCoroutineScope()
     val density = LocalDensity.current
     val limit = with(density) { 72.dp.toPx() }
-    val drag = remember { com.porch.app.ui.components.Pulled() }
+    val drag = remember { com.porch.app.ui.components.Pulled() }   // how far towards the middle, never below 0
+    val way = if (mine) -1 else 1
     var armed by remember { mutableStateOf(false) }
     var showTime by remember { mutableStateOf(false) }
     var viewing by remember { mutableStateOf<String?>(null) }
@@ -236,14 +237,14 @@ fun MessageBubble(
             // the reply arrow that appears while swiping
             Icon(
                 PorchIcons.Reply, null,
-                Modifier.align(Alignment.CenterStart).padding(start = 8.dp).size(22.dp)
+                Modifier.align(if (mine) Alignment.CenterEnd else Alignment.CenterStart).padding(horizontal = 8.dp).size(22.dp)
                     .graphicsLayer { val progress = (drag.value / limit).coerceIn(0f, 1f); alpha = progress; scaleX = 0.6f + 0.4f * progress; scaleY = 0.6f + 0.4f * progress },
                 tint = MaterialTheme.colorScheme.onSurfaceVariant,
             )
             Row(
                 Modifier.fillMaxWidth()
-                    .offset { IntOffset(drag.value.roundToInt(), 0) }
-                    .pointerInput(m.id, deleted) {
+                    .offset { IntOffset(drag.value.roundToInt() * way, 0) }
+                    .pointerInput(m.id, deleted, way) {
                         if (deleted) return@pointerInput
                         detectHorizontalDragGestures(
                             onDragEnd = {
@@ -253,7 +254,7 @@ fun MessageBubble(
                             },
                             onDragCancel = { armed = false; drag.glide(scope, 0f) },
                         ) { change, amount ->
-                            val next = (drag.value + amount * 0.55f).coerceIn(0f, limit * 1.15f)
+                            val next = (drag.value + amount * way * 0.55f).coerceIn(0f, limit * 1.15f)
                             if (next > 0f) change.consume()
                             drag.put(next)
                             if (!armed && next >= limit) { armed = true; haptics.performHapticFeedback(HapticFeedbackType.LongPress) }
@@ -270,6 +271,10 @@ fun MessageBubble(
                     Spacer(Modifier.width(6.dp))
                 }
                 Column(horizontalAlignment = if (mine) Alignment.End else Alignment.Start, modifier = Modifier.widthIn(max = 290.dp)) {
+                    if (m.forwarded && !deleted) Row(Modifier.padding(horizontal = 4.dp).padding(bottom = 2.dp), verticalAlignment = Alignment.CenterVertically) {
+                        Icon(PorchIcons.Forward, null, Modifier.size(13.dp), tint = MaterialTheme.colorScheme.onSurfaceVariant)
+                        Text("Forwarded", Modifier.padding(start = 4.dp), style = MaterialTheme.typography.labelSmall, color = MaterialTheme.colorScheme.onSurfaceVariant)
+                    }
                     if (quoted != null) QuotedLine(quoted, quotedName, mine, onOpenQuote)
                     if (note != null) NoteLine(note.note, mine)
                     if (m.storyRef != null && !deleted) StoryLine(m.storyRef, mine, onlyEmoji(m.body), onOpenProfile)
@@ -285,6 +290,7 @@ fun MessageBubble(
                         onLongClickLabel = "More options",
                     )
                     val sharedPost = if (!deleted && quoted == null && !hasPhoto && msg.audioUrl == null) com.porch.app.ui.components.sharedPostId(m.body) else null
+                    val sharedProfile = if (!deleted && quoted == null && !hasPhoto && msg.audioUrl == null) com.porch.app.ui.components.sharedProfileName(m.body) else null
                     val invite = if (!deleted && !hasPhoto && msg.audioUrl == null) GameInvite.parse(m.body) else null
                     if (msg.poll != null && !deleted && pollCard != null) {
                         pollCard(click) { haptics.performHapticFeedback(HapticFeedbackType.LongPress); onLongPress() }
@@ -310,6 +316,11 @@ fun MessageBubble(
                             onClick = { onOpenPost(sharedPost) },
                             onLongClick = { haptics.performHapticFeedback(HapticFeedbackType.LongPress); onLongPress() },
                         )) { com.porch.app.ui.components.SharedPostCard(sharedPost, onOpenPost) }
+                    } else if (sharedProfile != null) {
+                        Box(Modifier.clip(RoundedCornerShape(18.dp)).combinedClickable(
+                            onClickLabel = "Open profile", onClick = { onOpenProfile(sharedProfile) },
+                            onLongClick = { haptics.performHapticFeedback(HapticFeedbackType.LongPress); onLongPress() },
+                        )) { com.porch.app.ui.components.SharedProfileCard(sharedProfile, onOpenProfile) }
                     } else if (emojiOnly) {
                         // one to three emoji, big like Messenger (fewer = bigger)
                         val glyphs = remember(m.body) { com.porch.app.ui.components.EmojiImages.graphemes(m.body.trim()).filter { it.isNotBlank() } }
@@ -521,6 +532,7 @@ private fun QuotedLine(q: Message, name: String?, mine: Boolean, onOpen: (() -> 
     val text = when {
         deleted -> "Message deleted"
         com.porch.app.ui.components.sharedPostId(q.body) != null -> "Shared a post"
+        com.porch.app.ui.components.sharedProfileName(q.body) != null -> "@${com.porch.app.ui.components.sharedProfileName(q.body)}"
         q.body.isNotBlank() -> q.body
         q.audioUrl != null -> "Voice message"
         q.photoUrls.size > 1 -> "${q.photoUrls.size} photos"
@@ -585,6 +597,8 @@ fun MessageSheet(
     onForward: (() -> Unit)? = null,
     /** Opened with "More" from the reactions on the message: only the list of things to do. */
     actionsOnly: Boolean = false,
+    /** The owner takes it away for everyone (migration 131); inside the read-only view also "their own". */
+    onRemove: (() -> Unit)? = null,
 ) {
     val state = androidx.compose.material3.rememberModalBottomSheetState(skipPartiallyExpanded = true)
     val scope = rememberCoroutineScope()
@@ -701,8 +715,9 @@ fun MessageSheet(
                         }
                     }
                 }
-                if (mine && m.body.isNotBlank() && m.poll == null && m.coins == null) SheetAction(PorchIcons.Edit, "Edit") { close(onEdit) }
-                if (mine) SheetAction(PorchIcons.Trash, "Unsend", danger = true) { close(onDelete) }
+                if (mine && onRemove == null && !m.forwarded && m.body.isNotBlank() && m.poll == null && m.coins == null) SheetAction(PorchIcons.Edit, "Edit") { close(onEdit) }
+                if (onRemove != null) SheetAction(PorchIcons.Trash, "Remove for everyone", danger = true) { close(onRemove) }
+                else if (mine) SheetAction(PorchIcons.Trash, "Unsend", danger = true) { close(onDelete) }
                 if (!mine) SheetAction(PorchIcons.Flag, "Report", danger = true) { close(onReport) }
             }
         }

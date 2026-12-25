@@ -24,6 +24,7 @@ import { ask, showError, toast } from '../lib/feedback.jsx';
 import { lazyPage } from '../lib/lazyPage.js';
 
 // Downloaded only when used: the style picker (with the shop), page admins and the staff's tools.
+const OwnerGlance = lazyPage(() => import('./PersonNumbers.jsx'), 'OwnerGlance');
 const MyStyle = lazyPage(() => import('./MyStyle.jsx'));
 const PageAdmins = lazyPage(() => import('./Pages.jsx'), 'PageAdmins');
 const staffTools = () => import('./StaffTools.jsx');
@@ -116,7 +117,7 @@ function ProfileSkeleton() {
 
 export default function Profile({ username }) {
   const [friendBusy, setFriendBusy] = useState(false);
-  const { me, rel, refreshRel, version, isAdmin, can, profiles } = useApp();
+  const { me, rel, refreshRel, version, isAdmin, can, staff, profiles } = useApp();
   const staffTools = isAdmin || can('users.restrict') || can('content.boost') || can('badges.manage');
   const t = useT();
   // the last view of this profile (this tab), shown at once while it is checked again
@@ -275,6 +276,7 @@ export default function Profile({ username }) {
               isFriend={relation === 'friends'} meId={me.id} onClose={closePeople}
               onChanged={() => supabase.rpc('follow_counts', { p: profile.id }).then(({ data }) => data && setCounts(data))} />
           )}
+          {staff?.role === 'owner' && !isMe && !profile.is_bot && !profile.is_page && <Suspense fallback={null}><OwnerGlance id={profile.id} /></Suspense>}
           {!isMe && <MutualLine profileId={profile.id} />}
           <BadgeList badges={badges}>
             {isMe && <BadgeDisplay key={me.id} id={me.id} visible={badges} reload={load} />}

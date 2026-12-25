@@ -20,6 +20,11 @@ class LinkPreviewsTest {
 
     @Test fun linksInChats() {
         assertEquals("facebook.com/some.page", LinkPreviews.shortLink("https://www.facebook.com/some.page/?fbclid=abc&mibextid=z"))
+        val site = BuildConfig.SITE_URL.trimEnd('/')
+        assertEquals("a Porch link says who it is", "@nadia", LinkPreviews.shortLink("$site/#/u/nadia"))
+        assertEquals("nadia", com.porch.app.ui.components.sharedProfileName(" $site/#/u/nadia "))
+        assertEquals("with words it stays a message", null, com.porch.app.ui.components.sharedProfileName("look $site/#/u/nadia"))
+        assertEquals("another site is not Porch", null, com.porch.app.ui.components.sharedProfileName("https://example.com/#/u/nadia"))
         assertEquals("youtube.com/watch?v=1", LinkPreviews.shortLink("https://www.youtube.com/watch?v=1&si=xyz"))
         assertEquals(42, LinkPreviews.shortLink("https://example.com/" + "a".repeat(200)).length)
         assertEquals("example.com", LinkPreviews.siteOf("https://m.example.com/x"))

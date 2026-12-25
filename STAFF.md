@@ -92,3 +92,16 @@ them; only the owner can change them, and each change is written in the audit lo
 - **Everyone**: posts, comments, messages, friend requests, follows and reports, per hour or minute.
 
 Each rule shows its default when you've changed it, so it's easy to go back.
+
+## The owner's quick tools (database update 131)
+
+Only the owner has these. Each removal is written in the audit log, and the person is told Porch removed something.
+
+- **In your own chats and groups**: hold a message and tap **Remove**. To take away one reaction, open the list of
+  reactions and tap the X beside the person.
+- **In "See as them"**: hold a message, or use the menu of a post, comment, story or note, and tap **Remove**.
+  Nothing else can be changed there.
+- **On someone's profile**: a small line says how active they are and how long they were here this week. Tap it for
+  more: time each day, messages, posts, comments, likes and reports.
+- **Who they chat with most** is inside the investigation tool (reason and code), as the privacy page promises.
+- **Dashboard**: what is waiting comes first, then today, then the top people by time, messages or posts.
