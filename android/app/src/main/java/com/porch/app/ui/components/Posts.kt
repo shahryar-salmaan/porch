@@ -995,7 +995,7 @@ fun SaverImage(
 
 /** The photos of a post, and the same ones full screen. Kept out of [PostCard]: that one is big enough (see the note there). */
 @Composable
-private fun PostPhotos(post: Long, photos: List<String>, author: String, reaction: String?, likes: Int, onLove: () -> Unit, onReact: () -> Unit) {
+private fun PostPhotos(post: Long, photos: List<String>, author: String, reaction: String?, likes: Long, onLove: () -> Unit, onReact: () -> Unit) {
     var heart by remember(post) { mutableStateOf(0) }
     var viewing by remember(post) { mutableStateOf<String?>(null) }
     if (photos.size == 1) {
@@ -1026,7 +1026,7 @@ private fun PostPhotos(post: Long, photos: List<String>, author: String, reactio
 
 /** A post's photos full screen, with its heart below them. */
 @Composable
-private fun FullPhotos(photos: List<String>, first: String, author: String, reaction: String?, likes: Int, onReact: () -> Unit, onPage: (Int) -> Unit, onDismiss: () -> Unit) {
+private fun FullPhotos(photos: List<String>, first: String, author: String, reaction: String?, likes: Long, onReact: () -> Unit, onPage: (Int) -> Unit, onDismiss: () -> Unit) {
     PhotoViewer(photos, photos.indexOf(first), onDismiss = onDismiss, onPage = onPage) {
         Row(verticalAlignment = Alignment.CenterVertically) {
             Row(Modifier.clip(CircleShape).clickable(onClick = onReact).padding(horizontal = 10.dp, vertical = 8.dp), verticalAlignment = Alignment.CenterVertically) {
