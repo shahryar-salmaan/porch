@@ -6,6 +6,8 @@ import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.padding
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.ui.Modifier
+import androidx.compose.ui.test.onNodeWithContentDescription
+import androidx.compose.ui.test.onRoot
 import androidx.compose.ui.text.input.TextFieldValue
 import androidx.compose.ui.unit.dp
 import com.porch.app.ui.chats.ChatMessageBar
@@ -35,6 +37,16 @@ class PlusPanelShots {
             }
         }
     } }
+
+    @get:org.junit.Rule val rule = androidx.compose.ui.test.junit4.createComposeRule()
+
+    /** The middle of the box is right above the phone's home button: nothing to press there, or thumbs open the photos by accident. */
+    @Test fun nothingToPressAboveTheHomeButton() {
+        rule.setContent { com.porch.app.ui.theme.PorchTheme { ChatMessageBar(TextFieldValue(""), {}, androidx.compose.ui.graphics.Color.Gray, ComposerActions({}, {}, {}, {}, {}, {}), Modifier.fillMaxWidth()) } }
+        val wide = rule.onRoot().fetchSemanticsNode().boundsInRoot.width
+        listOf("Add to your message", "Add photos or GIFs").forEach { org.junit.Assert.assertTrue(it, rule.onNodeWithContentDescription(it).fetchSemanticsNode().boundsInRoot.right < wide * 0.35f) }
+        listOf("Stickers and emoji").forEach { org.junit.Assert.assertTrue(it, rule.onNodeWithContentDescription(it).fetchSemanticsNode().boundsInRoot.left > wide * 0.65f) }
+    }
 
     private val people = listOf("Nadia Rahman", "Arif Hossain", "Rafi", "Mitu Akter").mapIndexed { i, n -> com.porch.app.data.MiniProfile("p$i", n.substringBefore(' ').lowercase(), n) }
     private val poll = com.porch.app.data.ChatPoll(listOf("Kacchi at Sultan's", "Pizza", "ঘরে রান্না করি"), votes = mapOf("p0" to listOf(0), "p1" to listOf(0), "p2" to listOf(1), "p3" to listOf(0)))
