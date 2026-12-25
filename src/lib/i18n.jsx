@@ -1129,6 +1129,7 @@ const en = {
   acc_checkEmail: 'Check your email and tap the link to finish. Open it on this device and {name} stays saved here too.',
   acc_signOutKeeps: 'Sign out of Porch on this device? Your other accounts stay saved here.',
   err_account_same: 'You are already using that account.',
+  err_account_not_kept: "Couldn't save your sign-in in this browser, so nothing was changed. Try again.",
   err_account_expired: 'That sign-in has ended. Add the account again with its password.',
   samePerson: 'Same person as: {list}',
   privacy: 'Privacy',
