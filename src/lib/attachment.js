@@ -1,5 +1,5 @@
 import { useEffect, useState } from 'react';
-import { files } from './files.js';
+import { supabase } from '../supabase.js';
 import { viewAs } from './viewAs.js';
 
 // Private chat files. Each needs a link that works for ten minutes, and a new link meant downloading the
@@ -16,7 +16,11 @@ export function forgetChatFiles() {
   globalThis.caches?.delete(STORE).catch(() => {});
 }
 
-const sign = (ref) => files.link(ref.slice(11));
+async function sign(ref) {
+  const { data, error } = await supabase.storage.from('chat-media').createSignedUrl(ref.slice(11), 600);
+  if (error) throw error;
+  return data.signedUrl;
+}
 
 async function load(key, ref) {
   const at = `https://porch.invalid/${key}`;

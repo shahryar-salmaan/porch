@@ -414,12 +414,7 @@ fun MessageBubble(
                 }
             }
         }
-        viewing?.let { ref ->
-            // slide on to the other photos of the conversation
-            val album = LocalChatAlbum.current
-            val list = remember(ref) { album().takeIf { ref in it } ?: msg.photoUrls }
-            com.porch.app.ui.components.PhotoViewer(list, list.indexOf(ref), onDismiss = { viewing = null }, link = { attachmentUrl(it) })
-        }
+        viewing?.let { url -> com.porch.app.ui.components.PhotoViewer(url, onDismiss = { viewing = null }) }
         // time on tap, and "Edited" ("Sent" and the seen pictures: see ChatFoot)
         // Didn't go: say so, with Retry and Delete, like Messenger.
         if (m.failed) Row(
@@ -783,13 +778,6 @@ object PhotoShapes {
     }
 }
 
-/** Every photo in the messages on screen now, oldest first (stickers aren't photos). Read when one is opened. */
-internal val LocalChatAlbum = androidx.compose.runtime.staticCompositionLocalOf<() -> List<String>> { { emptyList() } }
-
-/** The photos of [messages] in order, for sliding through them. */
-internal fun chatAlbum(messages: List<Message>): List<String> =
-    messages.filter { it.deletedAt == null && !it.isExpired() && !Stickers.isSticker(it.imageUrl) }.flatMap { it.photoUrls }
-
 // Keep a captioned bubble's content width aligned with its photo.
 private val ChatPhotoWidth = 228.dp
 
@@ -805,7 +793,7 @@ private fun MessagePhotos(
     if (photos.size == 1) {
         val url = attachmentUrl(photos.first())
         ChatPhoto(url, maxHeight, modifier.combinedClickable(
-            onClick = { if (url != null) onOpen(photos.first()) }, onLongClick = onOptions, onLongClickLabel = "More options",
+            onClick = { url?.let(onOpen) }, onLongClick = onOptions, onLongClickLabel = "More options",
         ), shapeKey = photos.first())
         return
     }
@@ -820,7 +808,7 @@ private fun MessagePhotos(
                             modifier = Modifier.weight(1f).height(108.dp)
                                 .background(MaterialTheme.colorScheme.surfaceContainerHighest)
                                 .combinedClickable(
-                                    onClick = { if (url != null) onOpen(ref) }, onLongClick = onOptions,
+                                    onClick = { url?.let(onOpen) }, onLongClick = onOptions,
                                     onClickLabel = "View photo", onLongClickLabel = "More options",
                                 ),
                         )

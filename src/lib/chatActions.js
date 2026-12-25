@@ -1,6 +1,5 @@
 // Small helpers for the chat menu: read/unread, mute, delete for me, voice upload.
 import { supabase } from '../supabase.js';
-import { files } from './files.js';
 
 export const isMuted = (until) => Boolean(until) && (until === 'infinity' || new Date(until) > new Date());
 
@@ -37,7 +36,14 @@ export async function copyChatPhoto(ref, profileId, chatId) {
   if (!ref.startsWith('chat-media/')) return ref;
   const from = ref.slice('chat-media/'.length);
   const path = `${profileId}/${chatId}/${Date.now()}-${Math.random().toString(36).slice(2, 8)}.${from.split('.').pop()}`;
-  await files.copy(from, path);
+  const files = supabase.storage.from('chat-media');
+  const { error } = await files.copy(from, path);
+  if (error) {
+    const { data, error: failed } = await files.download(from);
+    if (failed) throw failed;
+    const { error: notSent } = await files.upload(path, data, { contentType: data.type || 'image/jpeg' });
+    if (notSent) throw notSent;
+  }
   return 'chat-media/' + path;
 }
 
@@ -46,6 +52,7 @@ export async function uploadVoice(profileId, blob, chatId) {
   const type = (blob.type || 'audio/webm').split(';')[0];
   const ext = type.includes('mp4') ? 'm4a' : type.includes('ogg') ? 'ogg' : 'webm';
   const path = `${profileId}/${chatId}/${Date.now()}-${Math.random().toString(36).slice(2, 8)}.${ext}`;
-  await files.upload('chat-media', path, blob, type);
+  const { error } = await supabase.storage.from('chat-media').upload(path, blob, { contentType: type });
+  if (error) throw error;
   return 'chat-media/' + path;
 }

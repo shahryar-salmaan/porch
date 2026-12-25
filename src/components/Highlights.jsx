@@ -8,10 +8,10 @@ import { StoryViewer } from './Stories.jsx';
 
 // Story highlights on a profile (database update 061): old stories kept in named groups.
 // Each story keeps its own audience, so people only see the ones they were allowed to.
-export default function HighlightsRow({ profile, isMe, given = null }) {
+export default function HighlightsRow({ profile, isMe }) {
   const t = useT();
   const { version } = useApp();
-  const [list, setList] = useState(given);
+  const [list, setList] = useState(null);
   const [viewing, setViewing] = useState(null);   // { stories }
   const [editing, setEditing] = useState(null);   // null, 'new' or a highlight
 
@@ -19,7 +19,7 @@ export default function HighlightsRow({ profile, isMe, given = null }) {
     const { data, error } = await supabase.rpc('profile_highlights', { p_profile: profile.id });
     setList(error ? [] : data || []);   // quietly nothing before update 061
   }, [profile.id]);
-  useEffect(() => { if (given) setList(given); else load(); }, [load, version, given]);
+  useEffect(() => { load(); }, [load, version]);
 
   async function open(h) {
     const { data, error } = await supabase.rpc('highlight_stories', { p_highlight: h.id });

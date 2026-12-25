@@ -1622,7 +1622,6 @@ private fun OneChat(
                         Modifier.background(androidx.compose.ui.graphics.Brush.verticalGradient(
                             listOf(accent.copy(alpha = 0.13f), accent.copy(alpha = 0.025f), accent.copy(alpha = 0.1f))))
                     } ?: Modifier
-                    val album = remember(chatId, clearedId) { { chatAlbum(shown) } }
                     LazyColumn(state = listState, modifier = Modifier.fillMaxSize().onPlaced { screenAt[1] = it }.then(backdrop), reverseLayout = true,
                         contentPadding = PaddingValues(start = Space.md, end = Space.md, top = Space.sm, bottom = 2.dp),
                         verticalArrangement = Arrangement.spacedBy(2.dp, Alignment.Bottom)) {
@@ -1650,7 +1649,8 @@ private fun OneChat(
                             ChatFoot(myLastState, newest?.let { seenAt[it.id] }.orEmpty(), seenPlaces, live, { nameOf(it) }, typing = if (typers.isEmpty()) null else ({
                                 val group = info?.kind == "group"
                                 TypingBubble(typers.map { who -> Typer(nameOf(who) ?: "Someone", byId[who]?.profile?.avatarUrl ?: avatarUrl.takeIf { !group }) },
-                                    Modifier.riseIn(live), follows = dotsFollow, pop = live)
+                                    Modifier.riseIn(live), follows = dotsFollow, says = group, pop = live,
+                                    clear = (16 * (newest?.let { seenAt[it.id] }?.size ?: 0).coerceAtMost(6)).dp)
                             }))
                         }
                         itemsIndexed(shown.asReversed(), key = { _, m -> Outbox.keyOf(m.id) }) { idx, m ->
@@ -1675,7 +1675,7 @@ private fun OneChat(
                                     val first = timeLine || !sameGroup(prev, m)
                                     val lastInGroup = (!sameGroup(m, next) && !(idx == 0 && dotsFollow)) || (next != null && needsTimeLine(m, next))
                                     val sender = byId[m.senderId]?.profile
-                                    CompositionLocalProvider(LocalChatTheme provides ChatStyle.of(info?.theme, shopThemes), LocalListGrowth provides growth, LocalChatAlbum provides album) {
+                                    CompositionLocalProvider(LocalChatTheme provides ChatStyle.of(info?.theme, shopThemes), LocalListGrowth provides growth) {
                                     MessageBubble(
                                         m, mine, first = first, last = lastInGroup,
                                         senderName = if (info?.kind == "group" && prev?.senderId != m.senderId) nameOf(m.senderId) ?: "Someone" else null,

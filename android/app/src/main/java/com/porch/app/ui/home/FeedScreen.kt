@@ -1189,14 +1189,6 @@ private fun PostDiscussion(postId: Long, sheet: Boolean, onBack: () -> Unit, onO
     var reactSaving by remember { mutableIntStateOf(0) }
     var refreshing by remember { mutableStateOf(false) }
     val scope = rememberCoroutineScope()
-    /** A photo or GIF from the keyboard, or pasted. It is only lent for a moment, so it is copied at once. */
-    fun keepPhoto(uri: android.net.Uri) {
-        if (editing != null) return
-        scope.launch {
-            runCatching { kotlinx.coroutines.withContext(kotlinx.coroutines.Dispatchers.IO) { com.porch.app.ui.components.keepKeyboardImage(context, uri) } }
-                .onSuccess { photo = it }.onFailure { AppState.toast(Errors.message(it)) }
-        }
-    }
     val version by AppState.version.collectAsState()
 
     suspend fun load() {
@@ -1251,8 +1243,8 @@ private fun PostDiscussion(postId: Long, sheet: Boolean, onBack: () -> Unit, onO
                     // the photo first; "Retry" doesn't send it a second time
                     val local = c.imageUrl?.takeIf { !it.startsWith("https://") }
                     val url = if (local == null) c.imageUrl else {
-                        val (bytes, kind) = kotlinx.coroutines.withContext(kotlinx.coroutines.Dispatchers.IO) { com.porch.app.ui.components.readCommentPhoto(context, android.net.Uri.parse(local)) }
-                        Repo.uploadPhoto(me.id, bytes, ext = kind).also { up ->
+                        val (bytes, gif) = kotlinx.coroutines.withContext(kotlinx.coroutines.Dispatchers.IO) { com.porch.app.ui.components.readPhoto(context, android.net.Uri.parse(local), 1400) }
+                        Repo.uploadPhoto(me.id, bytes, gif).also { up ->
                             com.porch.app.ui.chats.PhotoShapes.of(local)?.let { com.porch.app.ui.chats.PhotoShapes.remember(up, it) }
                             sent[c.id] = up
                             mine = mine.map { if (it.id == c.id) it.copy(imageUrl = up) else it }
@@ -1453,9 +1445,6 @@ private fun PostDiscussion(postId: Long, sheet: Boolean, onBack: () -> Unit, onO
                     } else
                     // Comment box: your picture, a rounded field, and a send button, like Instagram. A photo waits above it.
                     Column {
-                    com.porch.app.ui.chats.PastePhotoChip(editing == null && photo == null) {
-                        com.porch.app.ui.chats.ClipPhotos.take(context).firstOrNull()?.let(::keepPhoto) ?: AppState.toast("There's no photo to paste.")
-                    }
                     com.porch.app.ui.components.GrowIn(photo.takeIf { editing == null }) { p -> CommentPhotoPreview(p) { photo = null } }
                     Row(
                         Modifier.fillMaxWidth().padding(horizontal = Space.md, vertical = Space.sm),
@@ -1467,7 +1456,7 @@ private fun PostDiscussion(postId: Long, sheet: Boolean, onBack: () -> Unit, onO
                             text, { text = it }, if (replyingTo != null) "Write a reply…" else "Add a comment…",
                             Modifier.weight(1f), maxLines = 4, maxLength = 500, pill = true,
                             fieldModifier = Modifier.focusRequester(focus),
-                            onImage = ::keepPhoto,
+                            onImage = { if (editing == null) photo = it },
                         )
                         if (editing == null) IconButton(onClick = { pickPhoto.launch(PickVisualMediaRequest(ActivityResultContracts.PickVisualMedia.ImageOnly)) }) {
                             Icon(PorchIcons.Photo, "Add a photo", tint = MaterialTheme.colorScheme.onSurfaceVariant)

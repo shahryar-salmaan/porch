@@ -468,7 +468,6 @@ fun PostCard(
     onHide: (() -> Unit)? = null,     // home feeds: hide this post
     onSnooze: (() -> Unit)? = null,   // home feeds: snooze the author for 30 days
     onInterest: ((Boolean) -> Unit)? = null,   // For You: interested or not
-    preview: Boolean = false,   // "View as": your own post, but not as its author
 ) {
     val me = AppState.me ?: return
     @Suppress("NAME_SHADOWING") val post = com.porch.app.data.PostMemory.now(me.id, post)   // with what you did since it was loaded
@@ -517,7 +516,7 @@ fun PostCard(
     var showHistory by remember(post.id) { mutableStateOf(false) }
     if (showHistory) EditHistoryDialog(post.id, editedBody ?: post.body) { showHistory = false }
     var reporting by remember { mutableStateOf(false) }
-    val mine = !preview && post.authorId == me.id
+    val mine = post.authorId == me.id
     val canRepost = post.audience == "public" && post.communityId == null
 
     fun react(kind: String?) {
@@ -712,7 +711,6 @@ fun PostCard(
             if (post.imageUrl != null) {
                 Spacer(Modifier.height(Space.sm))
                 val photos = post.photoUrls
-                var turnTo: (Int) -> Unit = {}   // closing the full-screen photos leaves the card on the one you were at
                 if (photos.size == 1) {
                     Box(contentAlignment = Alignment.Center) {
                         PostPhoto(photos.first(), onOpen = { viewing = photos.first() }, onLove = {
@@ -724,7 +722,6 @@ fun PostCard(
                     }
                 } else {
                     val pager = rememberPagerState { photos.size }
-                    turnTo = { n -> scope.launch { pager.scrollToPage(n) } }
                     Box {
                         HorizontalPager(pager, key = { photos[it] }) { index ->
                             Box(contentAlignment = Alignment.Center) {
@@ -743,7 +740,7 @@ fun PostCard(
                     }
                 }
                 viewing?.let { url ->
-                    PhotoViewer(photos, photos.indexOf(url), onDismiss = { viewing = null }, onPage = { last -> turnTo(last) }) {
+                    PhotoViewer(url, onDismiss = { viewing = null }) {
                         Row(verticalAlignment = Alignment.CenterVertically) {
                             Row(
                                 Modifier.clip(CircleShape).clickable {

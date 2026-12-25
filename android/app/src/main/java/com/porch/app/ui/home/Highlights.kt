@@ -76,7 +76,7 @@ private fun color(hex: String?): Color =
  * Each story keeps its own audience, so people only see the ones they were allowed to.
  */
 @Composable
-fun HighlightsRow(profile: MiniProfile, isMe: Boolean, onOpenProfile: (String) -> Unit, given: List<Highlight>? = null) {
+fun HighlightsRow(profile: MiniProfile, isMe: Boolean, onOpenProfile: (String) -> Unit) {
     val version by AppState.version.collectAsState()
     var list by com.porch.app.ui.components.rememberLast<List<Highlight>?>("highlights/${profile.id}", null)
     var reload by remember { mutableStateOf(0) }
@@ -85,12 +85,11 @@ fun HighlightsRow(profile: MiniProfile, isMe: Boolean, onOpenProfile: (String) -
     var making by remember { mutableStateOf(false) }
     val scope = rememberCoroutineScope()
     LaunchedEffect(profile.id, version, reload) {
-        if (given != null) return@LaunchedEffect   // "View as": the database already said which
         if (com.porch.app.ui.profile.ProfileMemory.takeAsked("${AppState.me?.id}/highlights/${profile.id}")) return@LaunchedEffect
         // (nothing before update 061) A failed try keeps what is there.
         attempt { Repo.profileHighlights(profile.id) }.onSuccess { list = it }
     }
-    val items = given ?: list ?: if (isMe) emptyList() else return   // yours always has "New", so keep its place
+    val items = list ?: if (isMe) emptyList() else return   // yours always has "New", so keep its place
     if (items.isEmpty() && !isMe) return
     Row(
         Modifier.fillMaxWidth().horizontalScroll(rememberScrollState()).padding(vertical = Space.sm),

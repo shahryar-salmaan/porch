@@ -25,7 +25,6 @@ function useVisiblePresence(id) {
   const { statusOf } = useApp();
   const onlineOnly = useContext(FeedPresenceContext);
   const live = id ? statusOf(id) : null;
-  if (onlineOnly === 'none') return null; // "View as": they can't see your status
   return onlineOnly && live?.state !== 'online' ? null : live;
 }
 

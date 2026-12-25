@@ -27,8 +27,6 @@ import kotlinx.serialization.json.putJsonObject
 import kotlinx.serialization.json.putJsonArray
 import kotlinx.serialization.json.add
 import kotlinx.serialization.json.jsonPrimitive
-import kotlinx.serialization.json.jsonObject
-import kotlinx.serialization.json.booleanOrNull
 import kotlinx.serialization.json.jsonArray
 import kotlinx.serialization.json.longOrNull
 import kotlinx.serialization.json.contentOrNull
@@ -158,9 +156,12 @@ object Repo {
     suspend fun deleteMyAccount(profileIds: List<String>) {
         for (p in profileIds) {
             runCatching {
-                val names = attempt { db.rpc("my_files", buildJsonObject { put("p_profile", p) }).decodeAs<List<String>>() }.getOrNull()
-                    ?: sb.storage.from("photos").list(p).map { "$p/${it.name}" }
-                FileHost.remove(names)
+                val files = sb.storage.from("photos").list(p)
+                if (files.isNotEmpty()) {
+                    val paths = files.map { "$p/${it.name}" }
+                    sb.storage.from("photos").delete(paths)
+                    PhotoHost.forget(paths.map { "photos/$it" })
+                }
             }
             runCatching { deleteMyIds(p) }
         }
@@ -176,21 +177,32 @@ object Repo {
         val bucket = if (chatId == null) "photos" else "chat-media"
         val folder = if (chatId == null) profileId else "$profileId/$chatId"
         val name = "$folder/${System.currentTimeMillis()}-${(100000..999999).random()}.$kind"
-        FileHost.upload(bucket, name, bytes, if (kind == "jpg") "image/jpeg" else "image/$kind")
+        sb.storage.from(bucket).upload(name, bytes) {
+            upsert = false
+            contentType = when (kind) {
+                "gif" -> ContentType.Image.GIF; "png" -> ContentType.Image.PNG
+                "webp" -> ContentType("image", "webp"); else -> ContentType.Image.JPEG
+            }
+        }
         return if (chatId == null) sb.storage.from(bucket).publicUrl(name) else "chat-media/$name"
     }
 
     /** A sticker picture into photos/<profile>/stickers/ (update 069); returns its public address. */
     suspend fun uploadSticker(profileId: String, webp: ByteArray): String {
         val name = "$profileId/stickers/${System.currentTimeMillis()}-${(100000..999999).random()}.webp"
-        FileHost.upload("photos", name, webp, "image/webp")
+        sb.storage.from("photos").upload(name, webp) { upsert = false; contentType = ContentType("image", "webp") }
         return sb.storage.from("photos").publicUrl(name)
     }
 
     /** A Porch sticker copied into your photos folder once, under a fixed name (so it's sent, not re-uploaded). */
     suspend fun uploadPorchSticker(profileId: String, name: String, webp: ByteArray): String {
         val path = "$profileId/stickers/porch2-$name.webp" // "2": redrawn in Dec 2026; ones sent before keep the old drawing
-        FileHost.upload("photos", path, webp, "image/webp", mayExist = true)   // already there from an earlier send: use it
+        try {
+            sb.storage.from("photos").upload(path, webp) { upsert = false; contentType = ContentType("image", "webp") }
+        } catch (e: Exception) {
+            // already there from an earlier send: use it
+            if ("exists" !in (e.message ?: "").lowercase() && "duplicate" !in (e.message ?: "").lowercase() && "409" !in (e.message ?: "")) throw e
+        }
         return sb.storage.from("photos").publicUrl(path)
     }
 
@@ -1124,7 +1136,7 @@ object Repo {
     suspend fun deleteMyPhotos(profileId: String, urls: List<String>) {
         val paths = urls.mapNotNull { it.substringAfter("/object/public/photos/", "").takeIf { p -> p.startsWith("$profileId/") && "/stickers/" !in p } }
         if (paths.isEmpty()) return
-        runCatching { FileHost.remove(paths) }
+        runCatching { sb.storage.from("photos").delete(paths); PhotoHost.forget(paths.map { "photos/$it" }) }
     }
 
     suspend fun report(me: String, postId: Long? = null, commentId: Long? = null, messageId: Long? = null, category: String, reason: String,
@@ -1537,18 +1549,19 @@ object Repo {
         db.rpc("set_chat_nickname", buildJsonObject { put("p_chat", chatId); put("p_profile", profile); put("p_nickname", nickname) })
     }
 
-    suspend fun chatLink(ref: String): String = FileHost.link(ref.removePrefix("chat-media/"))
+    suspend fun chatLink(ref: String): String =
+        sb.storage.from("chat-media").createSignedUrl(ref.removePrefix("chat-media/"), 10.minutes)
 
     /** A photo from one chat, put in another chat's private place. The server copies it, so it isn't downloaded and sent again. */
     suspend fun copyChatPhoto(ref: String, me: String, chatId: String): String {
         if (!ref.startsWith("chat-media/")) return ref   // a sticker: the same picture everywhere
         val ext = ref.substringAfterLast('.', "jpg")
         val name = "$me/$chatId/${System.currentTimeMillis()}-${(100000..999999).random()}.$ext"
-        return if (FileHost.copy(ref.removePrefix("chat-media/"), name)) "chat-media/$name"
+        return if (attempt { sb.storage.from("chat-media").copy(ref.removePrefix("chat-media/"), name) }.isSuccess) "chat-media/$name"
         else uploadPhoto(me, chatFile(ref), gif = ext == "gif", ext = ext, chatId = chatId)
     }
 
-    suspend fun chatFile(ref: String): ByteArray = FileHost.download(ref.removePrefix("chat-media/"))
+    suspend fun chatFile(ref: String): ByteArray = sb.storage.from("chat-media").downloadAuthenticated(ref.removePrefix("chat-media/"))
 
     suspend fun sentMessage(chatId: String, sender: String, clientId: String): Message? =
         db.from("messages").select {
@@ -1557,7 +1570,7 @@ object Repo {
 
     suspend fun sendVoice(chatId: String, me: String, bytes: ByteArray, ms: Long, replyTo: Long? = null, clientId: String? = null, wave: String? = null, ext: String = "m4a", forwarded: Boolean = false): Message {
         val name = "$me/$chatId/${System.currentTimeMillis()}-${(100000..999999).random()}.$ext"
-        FileHost.upload("chat-media", name, bytes, if (ext == "m4a") "audio/mp4" else "audio/$ext")
+        sb.storage.from("chat-media").upload(name, bytes) { upsert = false; contentType = ContentType.parse(if (ext == "m4a") "audio/mp4" else "audio/$ext") }
         val url = "chat-media/$name"
         com.porch.app.ui.chats.VoiceFiles.keep(url, bytes)   // your own is never downloaded again
         return db.from("messages").insert(buildJsonObject {
@@ -1601,10 +1614,10 @@ object Repo {
     }
 
     /** Every message from fromId up to (not including) beforeId, oldest first: to open a search result in place. */
-    /** Photos sent in a chat, newest first (for the chat's info screen). Stickers aren't photos; messages without a picture don't match either. */
+    /** Photos sent in a chat, newest first (for the chat's info screen). */
     suspend fun chatPhotos(chatId: String, afterCleared: Long, max: Int): List<Message> =
         db.from("messages").select {
-            filter { eq("chat_id", chatId); gt("id", afterCleared); filterNot("image_url", io.github.jan.supabase.postgrest.query.filter.FilterOperator.LIKE, "%/stickers/%"); exact("deleted_at", null) }
+            filter { eq("chat_id", chatId); gt("id", afterCleared); filterNot("image_url", io.github.jan.supabase.postgrest.query.filter.FilterOperator.IS, "null"); exact("deleted_at", null) }
             order("id", Order.DESCENDING)
             limit(max.toLong())
         }.decodeList<Message>()
@@ -1957,27 +1970,6 @@ object Repo {
     /** Someone's About, with only the items you may see (each item has its own audience, 084). */
     suspend fun profileDetails(id: String): ProfileDetails? =
         db.rpc("profile_about", buildJsonObject { put("p_profile", id) }).decodeList<ProfileDetails>().firstOrNull()
-
-    const val PREVIEW_PAGE = 20
-
-    /** Your own profile as others see it (135). [who]: "public", "friend", or "person" with one of your friends. */
-    suspend fun profilePreview(who: String, person: String?): ProfileView =
-        db.rpc("profile_preview", buildJsonObject { put("p_as", who); put("p_person", person) }).decodeAs()
-
-    suspend fun profilePreviewPosts(who: String, person: String?, before: String? = null): PreviewPosts =
-        previewPosts(db.rpc("profile_preview_posts", buildJsonObject { put("p_as", who); put("p_person", person); put("p_before", before) }).decodeAs())
-
-    internal fun previewPosts(o: JsonObject): PreviewPosts {
-        fun post(r: JsonObject) = Backend.json.decodeFromJsonElement(FeedPost.serializer(), r).let { p ->
-            // a quoted post that isn't for them: number -1 is nobody's, so the card says it isn't available
-            if (r["quote_hidden"]?.jsonPrimitive?.booleanOrNull == true) p.copy(quoteOf = -1) else p
-        }
-        fun list(key: String) = (o[key] as? kotlinx.serialization.json.JsonArray).orEmpty().map { it.jsonObject }
-        return PreviewPosts((o["pinned"] as? JsonObject)?.let(::post), list("posts").map(::post), list("reposts").map { r ->
-            post(r).copy(repostedBy = r["reposter"]?.let { Backend.json.decodeFromJsonElement(TagRef.serializer(), it) },
-                repostedAt = r["reposted_at"]?.jsonPrimitive?.contentOrNull)
-        })
-    }
 
     suspend fun saveProfileDetails(d: ProfileDetails, exists: Boolean) {
         val row = buildJsonObject {
