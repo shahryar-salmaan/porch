@@ -1,0 +1,16 @@
+#!/usr/bin/env bash
+# Starts a throw-away Android 11 phone on GitHub's computer, for run.sh.
+set -euo pipefail
+echo 'KERNEL=="kvm", GROUP="kvm", MODE="0666", OPTIONS+="static_node=kvm"' | sudo tee /etc/udev/rules.d/99-kvm4all.rules > /dev/null
+sudo udevadm control --reload-rules; sudo udevadm trigger --name-match=kvm; sleep 1
+IMAGE="system-images;android-30;default;x86_64"; BIN="$ANDROID_HOME/cmdline-tools/latest/bin"
+yes | "$BIN/sdkmanager" --licenses > /dev/null || true
+"$BIN/sdkmanager" "platform-tools" "emulator" "$IMAGE" > /dev/null
+echo no | "$BIN/avdmanager" create avd -f -n porch -k "$IMAGE" -d pixel_5 > /dev/null
+echo "$ANDROID_HOME/platform-tools" >> "$GITHUB_PATH"
+nohup "$ANDROID_HOME/emulator/emulator" -avd porch -no-window -no-audio -no-boot-anim -no-snapshot -no-metrics -gpu swiftshader_indirect -memory 3072 > "$RUNNER_TEMP/emulator.log" 2>&1 &
+for _ in $(seq 1 90); do
+  [ "$(timeout 8 "$ANDROID_HOME/platform-tools/adb" shell getprop sys.boot_completed 2> /dev/null | tr -d '\r')" = 1 ] && { echo "The phone is on."; exit 0; }
+  sleep 3
+done
+tail -30 "$RUNNER_TEMP/emulator.log"; echo "::error::The test phone didn't start. Run the job again."; exit 1

@@ -74,3 +74,36 @@ jobs:
           cd android
           chmod +x gradlew
           ./gradlew compileDebugKotlin testDebugUnitTest --no-daemon
+  # the finished app (shrunk by R8, as people get it), opened on a test phone with a pretend server
+  finished-app:
+    needs: changes
+    if: needs.changes.outputs.android == 'true'
+    runs-on: ubuntu-latest
+    timeout-minutes: 40
+    env:
+      SUPABASE_URL: https://porch-test.supabase.co
+      SUPABASE_ANON_KEY: test
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-java@v4
+        with:
+          distribution: temurin
+          java-version: 21
+      - uses: gradle/actions/setup-gradle@v4
+      - name: Build it, signed with a key made only for this test
+        run: |
+          "$ANDROID_HOME/cmdline-tools/latest/bin/sdkmanager" "platforms;android-37.2" "build-tools;37.0.0" > /dev/null
+          export ANDROID_KEYSTORE_FILE="$RUNNER_TEMP/test.keystore" ANDROID_KEYSTORE_PASSWORD=only-a-test
+          keytool -genkeypair -keystore "$ANDROID_KEYSTORE_FILE" -storetype pkcs12 -storepass only-a-test -alias porch -keyalg RSA -validity 2 -dname CN=test
+          cd android && chmod +x gradlew && ./gradlew assembleRelease --no-daemon
+      - run: bash android/tools/smoke/emulator.sh
+      - run: bash android/tools/smoke/run.sh android/app/build/outputs/apk/release/app-release.apk smoke-out
+      - uses: actions/upload-artifact@v4
+        if: always()
+        with:
+          name: test-phone
+          path: |
+            smoke-out/
+            android/app/build/outputs/mapping/release/mapping.txt
+          if-no-files-found: ignore
+          retention-days: 14

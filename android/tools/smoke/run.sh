@@ -1,0 +1,105 @@
+#!/usr/bin/env bash
+# Tries the FINISHED app (after R8 has shrunk it) on an emulator, before anyone gets it.
+#   bash android/tools/smoke/run.sh <app.apk> [folder for the pictures]
+# 1. Android itself reads every piece of code in the app. R8 can write code that Android refuses to run: 1.0.209 closed
+#    on everyone's Home feed because of one such piece, and no test on the computer could see it (25 Dec 2026).
+# 2. The app opens signed out, then signed in as a made-up person at a pretend server (server.mjs), and visits its screens.
+# Needs a running emulator you may be root on (emulator.sh starts one), node and openssl. Never use it on a real phone.
+set -euo pipefail
+APK=$1; OUT=${2:-smoke-out}; HERE=$(cd "$(dirname "$0")" && pwd)
+HOST=${SUPABASE_URL:?the address the app was built with}; HOST=${HOST#https://}; HOST=${HOST%%/*}
+PKG=com.porch.app; DATA=/data/data/$PKG; TMP=/data/local/tmp; PORT=${PORT:-8443}
+SLOW=${SLOW:-1}   # an emulator without hardware help: SLOW=6
+mkdir -p "$OUT"; OUT=$(cd "$OUT" && pwd); W=$(mktemp -d)
+sh_() { timeout $((60 * SLOW)) adb shell "$@"; }
+fail() { echo "::error::$1"; adb exec-out screencap -p > "$OUT/failed.png" 2>/dev/null || true; exit 1; }
+trap 'kill ${SERVER:-0} 2>/dev/null || true; rm -rf "$W"' EXIT
+
+[ "$(adb shell getprop ro.kernel.qemu | tr -d '\r')" = 1 ] || { echo "This isn't an emulator."; exit 1; }
+adb root > /dev/null; sleep 2; adb wait-for-device
+sh_ settings put global hide_error_dialogs 1
+
+echo "== Android reads all the code"
+adb push "$APK" $TMP/app.apk > /dev/null
+ABI=$(sh_ getprop ro.product.cpu.abi | tr -d '\r'); case $ABI in arm64*) ABI=arm64;; esac
+if ! timeout $((240 * SLOW)) adb shell "cd $TMP && logcat -c && dex2oat --dex-file=app.apk --oat-file=$TMP/app.odex --compiler-filter=verify --instruction-set=$ABI \
+  --abort-on-hard-verifier-error --runtime-arg -Xms64m --runtime-arg -Xmx512m; r=\$?; rm -f app.odex app.vdex; exit \$r"; then
+  sh_ "logcat -d" | grep -iE "verification error|failed to verify|rejected" | cut -c1-600 | tee "$OUT/refused-code.txt" | head -20
+  fail "Android refuses to run some of this app's code, so it would close by itself. It must not be published."
+fi
+
+echo "== a pretend server"
+cd "$W"
+openssl req -x509 -newkey rsa:2048 -nodes -keyout ca.key -out ca.pem -days 2 -subj "/CN=Porch test" -addext "basicConstraints=critical,CA:TRUE" 2>/dev/null
+NAMES="$HOST porch-photos.porch-bd.workers.dev porch-alpha.vercel.app github.com"
+openssl req -newkey rsa:2048 -nodes -keyout srv.key -out srv.csr -subj "/CN=porch-test" 2>/dev/null
+{ printf 'subjectAltName='; for n in $NAMES; do printf 'DNS:%s,' "$n"; done | sed 's/,$//'; printf '\nextendedKeyUsage=serverAuth\n'; } > ext
+openssl x509 -req -in srv.csr -CA ca.pem -CAkey ca.key -CAcreateserial -out srv.pem -days 2 -extfile ext 2>/dev/null
+CA=$(openssl x509 -subject_hash_old -noout -in ca.pem).0
+node "$HERE/server.mjs" "$PORT" "$W" > server.log 2>&1 & SERVER=$!
+for _ in 1 2 3 4 5 6 7 8 9 10; do grep -q ready server.log && break; sleep 0.5; done
+grep -q ready server.log || { cat server.log; fail "The pretend server didn't start."; }
+adb reverse tcp:443 "tcp:$PORT" > /dev/null
+# only this emulator, until it is switched off: it trusts the pretend server, and Porch's addresses lead there
+adb push ca.pem "$TMP/$CA" > /dev/null
+{ echo '127.0.0.1 localhost'; for n in $NAMES; do echo "127.0.0.1 $n"; done; } > hosts; adb push hosts $TMP/hosts > /dev/null
+sh_ "C=/system/etc/security/cacerts; if [ ! -f $TMP/ca.done ] || ! mount | grep -q \$C; then mkdir -p $TMP/ca; cp \$C/* $TMP/ca/; mount -t tmpfs tmpfs \$C; cp $TMP/ca/* \$C/; touch $TMP/ca.done; fi
+  cp $TMP/$CA \$C/; chmod 644 \$C/*; chcon u:object_r:system_file:s0 \$C \$C/*
+  chmod 644 $TMP/hosts; chcon u:object_r:system_file:s0 $TMP/hosts; umount /system/etc/hosts 2>/dev/null; mount -o bind $TMP/hosts /system/etc/hosts" 2>&1 | grep -v SELinux || true
+
+adb uninstall $PKG > /dev/null 2>&1 || true
+timeout $((120 * SLOW)) adb install "$APK" > /dev/null || fail "The app can't be installed."
+sh_ "logcat -b crash -c"
+
+# what the screen says now (one line)
+words() { sh_ "uiautomator dump $TMP/ui.xml > /dev/null 2>&1 && cat $TMP/ui.xml" 2>/dev/null | grep -oE '(text|content-desc)="[^"]+"' | cut -d'"' -f2 | tr '\n' '|' || true; }
+# presses the button with these words
+tap() {
+  local at; at=$(sh_ "cat $TMP/ui.xml" | tr '>' '\n' | grep -F "text=\"$1\"" | grep -oE 'bounds="\[[0-9]+,[0-9]+\]\[[0-9]+,[0-9]+\]"' | grep -oE '[0-9]+' | tr '\n' ' ' || true)
+  # shellcheck disable=SC2086
+  set -- $at; [ $# -ge 4 ] && sh_ input tap $((($1 + $3) / 2)) $((($2 + $4) / 2)) || true
+}
+crashed() { sh_ "logcat -d -b crash" > crash.txt 2>/dev/null || true; grep -qE "Process: $PKG|>>> $PKG" crash.txt; }
+# look <name> <words that must be there>: waits for the screen, takes a picture; a crash ends everything
+look() {
+  local seen="" end=$((SECONDS + 40 * SLOW))
+  while :; do
+    if crashed; then grep -v '^-----' crash.txt | cut -c1-400 | head -40 | tee "$OUT/crash.txt"; fail "The finished app closes by itself ($1)."; fi
+    seen=$(words)
+    case $seen in *"Not now"*) sh_ input keyevent 4;; esac   # it offers notifications once
+    case $seen in *"isn't responding"*) echo "    (a slow moment: ${seen%%|*})"; tap Wait;; esac   # the test phone itself can be slow
+    grep -qF -- "$2" <<< "$seen" && break
+    [ $SECONDS -lt $end ] || { echo "On the screen: $seen"; tail -20 "$W/requests.log" 2>/dev/null; fail "'$2' never showed ($1)."; }
+    sleep 1
+  done
+  adb exec-out screencap -p > "$OUT/$1.png"; echo "ok  $1"
+}
+
+echo "== signed out"
+sh_ am start -n $PKG/.MainActivity > /dev/null
+look signed-out "Sign in"
+
+echo "== signed in"
+sh_ am force-stop $PKG
+node -e '
+const b=(o)=>Buffer.from(JSON.stringify(o)).toString("base64url"),A="aaaaaaaa-aaaa-4aaa-8aaa-aaaaaaaaaaaa",exp=Math.floor(Date.now()/1000)+86400,t=(s)=>new Date(s*1000).toISOString();
+const s={access_token:b({alg:"HS256",typ:"JWT"})+"."+b({sub:A,exp,role:"authenticated",aal:"aal1",session_id:A})+".x",refresh_token:"r",expires_in:86400,token_type:"bearer",type:"",expires_at:t(exp),
+user:{id:A,aud:"authenticated",role:"authenticated",email:"test@example.com",created_at:t(exp-1e6),updated_at:t(exp-1e6),app_metadata:{},user_metadata:{},identities:[]}};
+console.log(`<?xml version="1.0" encoding="utf-8" standalone="yes" ?>\n<map><string name="session">${JSON.stringify(s).replaceAll("&","&amp;").replaceAll("\"","&quot;")}</string></map>`)' > session.xml
+adb push session.xml $TMP/session.xml > /dev/null
+sh_ "U=\$(stat -c %u $DATA); mkdir -p $DATA/shared_prefs; cp $TMP/session.xml $DATA/shared_prefs/porch_session.xml; chown -R \$U:\$U $DATA/shared_prefs; chmod 771 $DATA/shared_prefs; chmod 660 $DATA/shared_prefs/porch_session.xml; restorecon -R $DATA/shared_prefs" 2>&1 | grep -v SELinux || true
+sh_ am start -n $PKG/.MainActivity > /dev/null
+look home "Rain on the roof"
+go() { sh_ am start -a android.intent.action.VIEW -d "porch://$2" $PKG > /dev/null 2>&1; look "$1" "$3"; }
+go chat c/cccccccc-cccc-4ccc-8ccc-cccccccccccc "Bring the blue umbrella"
+go post p/1 "The light in this one"
+go profile u/nadia "@nadia"
+go my-profile u/salma "@salma"
+go notifications notifications "Porch has a new look"
+go friends friends "Friends"
+go notes apps/notes "Notes"
+go calendar apps/calendar "Calendar"
+go wallet apps/wallet "Wallet"
+go games apps/games "Games"
+go shop apps/shop "Shop"
+echo "The finished app works."

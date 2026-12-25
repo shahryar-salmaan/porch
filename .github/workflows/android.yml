@@ -139,6 +139,23 @@ jobs:
         if: always()
         run: rm -f "$RUNNER_TEMP/porch.keystore" android/app/google-services.json
 
+      # Unit tests run on code that isn't shrunk yet. 1.0.209 passed them all and closed on every phone (25 Dec 2026),
+      # so the finished app itself is opened here, and nothing is published when it doesn't work.
+      - name: Start a test phone
+        run: bash android/tools/smoke/emulator.sh
+      - name: Open the finished app on the test phone
+        run: bash android/tools/smoke/run.sh "out/Porch-${{ steps.version.outputs.name }}.apk" smoke-out
+      - name: Pictures from the test phone, and the list that makes crash reports readable
+        if: always()
+        uses: actions/upload-artifact@v4
+        with:
+          name: test-phone-${{ steps.version.outputs.name }}
+          path: |
+            smoke-out/
+            android/app/build/outputs/mapping/release/mapping.txt
+          if-no-files-found: ignore
+          retention-days: 90
+
       - name: Save the APKs (download from this run's Artifacts)
         uses: actions/upload-artifact@v4
         with:
