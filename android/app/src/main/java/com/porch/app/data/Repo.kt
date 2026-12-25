@@ -971,6 +971,13 @@ object Repo {
             .decodeList<CommentReaction>()
     }
 
+    /** The people behind a comment's reactions, for "who reacted" (someone whose profile you can't see is left out). */
+    suspend fun commentReactors(comment: Long): List<PostReaction> {
+        val given = commentReactions(listOf(comment))
+        val people = given.map { it.profileId }.chunked(80).fold(emptyMap<String, Profile>()) { have, ids -> have + profilesById(ids) }
+        return given.mapNotNull { r -> people[r.profileId]?.let { PostReaction(it.id, it.username, it.displayName, it.avatarUrl, it.verified, r.emoji) } }
+    }
+
     /** React to a comment, change your reaction, or take it away (emoji null). Not an upsert: only the emoji may change. */
     suspend fun setCommentReaction(commentId: Long, me: String, emoji: String?) {
         if (emoji == null) {

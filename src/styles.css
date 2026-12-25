@@ -1355,7 +1355,10 @@ a:focus-visible, button:focus-visible { outline: 2px solid var(--accent); outlin
 .comment-picker button { font-size: 22px; }
 .comment-react { position: relative; display: inline-flex; }
 .comment-picker { bottom: calc(100% + 4px); left: -6px; }
-.comment-react-sum { margin-left: auto; background: var(--accent-soft); border-radius: 999px; padding: 1px 7px; font-size: 12px; color: var(--muted); }
+.comment-react-sum { position: relative; margin-left: auto; display: inline-flex; align-items: center; gap: 2px; background: color-mix(in srgb, var(--ink) 9%, transparent); border: 0; border-radius: 999px; padding: 4px 10px; font: inherit; font-size: 13px; color: var(--ink); cursor: pointer; }
+.comment-react-sum::after { content: ''; position: absolute; inset: -8px -4px; }
+.comment-react-sum b { font-weight: 600; margin-left: 3px; }
+.comment-react-sum:hover { background: color-mix(in srgb, var(--ink) 15%, transparent); }
 .comment-more { display: block; margin: -4px 0 10px 36px; padding: 0; font-weight: 600; }
 .comment-picker::after { content: ''; position: absolute; left: 0; right: 0; top: 100%; height: 8px; }
 .react-picker button.on, .msg-quick-pick button.on { background: var(--accent-soft); }

@@ -1182,13 +1182,20 @@ private fun HistoryVersion(label: String, body: String?, highlight: Boolean) {
 
 /** Everyone who reacted, with a tab per reaction. */
 @Composable
-fun ReactionsDialog(postId: Long, onOpenProfile: (String) -> Unit, onDismiss: () -> Unit) {
+fun ReactionsDialog(postId: Long, onOpenProfile: (String) -> Unit, onDismiss: () -> Unit) =
+    ReactionsSheet("post$postId", { Repo.postReactions(postId) }, onOpenProfile, onDismiss)
+
+/** The same for anything people react to. [of] names it, [load] gets the people. */
+@Composable
+internal fun ReactionsSheet(of: String, load: suspend () -> List<PostReaction>, onOpenProfile: (String) -> Unit, onDismiss: () -> Unit) {
+    var failed by remember(of) { mutableStateOf<String?>(null) }
     var rows by remember { mutableStateOf<List<PostReaction>?>(null) }
     var tab by remember { mutableStateOf<String?>(null) }
-    LaunchedEffect(postId) { rows = runCatching { Repo.postReactions(postId) }.getOrDefault(emptyList()) }
+    LaunchedEffect(of) { attempt { load() }.onSuccess { rows = it }.onFailure { failed = Errors.message(it) } }
     PorchSheet("Reactions", scroll = false, onDismiss = onDismiss) { close ->
         val list = rows
         when {
+            failed != null -> SheetNote(failed.orEmpty())
             list == null -> Loading(Modifier.fillMaxWidth().heightIn(min = 200.dp))
             list.isEmpty() -> SheetNote("Nothing to show.")
             else -> {

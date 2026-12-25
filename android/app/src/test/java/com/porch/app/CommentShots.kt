@@ -54,9 +54,14 @@ class CommentShots {
         Fake.signIn()
         var got: String? = null; var deleted = 0
         rule.setContent { com.porch.app.ui.theme.PorchTheme { CommentRow(c(1, "a", "Sam Hasan", "Good morning"), pinned = false, onPin = null, canDelete = true, canReport = true,
-            onOpenProfile = {}, onReply = {}, onDelete = { deleted++ }, onReport = {}, meId = "me", onReact = { got = it }) } }
+            onOpenProfile = {}, onReply = {}, onDelete = { deleted++ }, onReport = {}, meId = "me", reactions = listOf(CommentReaction(1, "z", "haha")), onReact = { got = it }) } }
         rule.onNodeWithContentDescription("React").performClick()
         rule.runOnIdle { assertEquals("love", got) }
+        // the pill opens who reacted
+        rule.onNodeWithContentDescription("1 reaction, see who").performClick()
+        rule.onNodeWithText("Reactions").assertExists()
+        androidx.test.espresso.Espresso.pressBack()
+        rule.waitForIdle()
         rule.onNodeWithText("Good morning").performTouchInput { longClick() }
         rule.onNodeWithText("Delete").performClick()
         rule.runOnIdle { assertEquals(1, deleted) }

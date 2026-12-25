@@ -58,6 +58,7 @@ function answer(name, { host, one, eq, signIn }) {
     case 'feed_posts_with_photos': case 'feed_posts': case 'tag_posts': case 'saved_posts': return posts;
     case 'posts': return list(eq('id') ? posts.filter((p) => String(p.id) === eq('id')) : posts);
     case 'comments': return [1, 2].map((n) => ({ id: n, post_id: 1, author_id: who[n].id, author: who[n], body: n === 1 ? 'The light in this one!' : 'Save me some cha 🙏', parent_id: n === 2 ? 1 : null, created_at: ago(20 - n), like_count: n }));
+    case 'comment_reactions': return [nadia, tanvir, me].map((p, i) => ({ comment_id: 1, profile_id: p.id, emoji: ['love', 'haha', 'love'][i] }));
     case 'story_tray': return [nadia, tanvir].map((p, i) => ({ id: i + 1, profile_id: p.id, image_url: i ? null : photo(host, 's5'), text_body: i ? 'Exam done.' : null, bg: '#5b2161', audience: 'everyone', created_at: ago(60), expires_at: ago(-900), author: p }));
     case 'my_chats_since': return { rows: chats, marks: {}, gone: [] };
     case 'my_chats': case 'chat_inbox': return chats;
@@ -66,7 +67,7 @@ function answer(name, { host, one, eq, signIn }) {
     case 'messages': return list([...messages].reverse());
     case 'message_reactions': return [{ message_id: 3, profile_id: me.id, emoji: '✔️' }, { message_id: 1, profile_id: nadia.id, emoji: 'love' }];
     case 'message_pins': return [{ message_id: 1, pinned_at: ago(10), message: messages[0] }];
-    case 'profiles': return list(who.filter((p) => (!eq('id') || p.id === eq('id')) && (!eq('username') || p.username === eq('username'))));
+    case 'profiles': return list(who.filter((p) => (!eq('id') || eq('id').includes(p.id)) && (!eq('username') || p.username === eq('username'))));
     case 'friendships': return [{ id: 1, requester: nadia.id, addressee: me.id, status: 'accepted', created_at: ago(9000) }];
     case 'follow_counts': return { followers: 184, following: 92, friends: 37, requested: false };
     case 'can_see_private': case 'can_reach': return true;

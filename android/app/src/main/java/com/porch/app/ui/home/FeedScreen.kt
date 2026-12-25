@@ -1,6 +1,8 @@
 package com.porch.app.ui.home
 
 import com.porch.app.ui.components.PorchSheet
+import androidx.compose.ui.semantics.contentDescription
+import androidx.compose.ui.semantics.semantics
 import androidx.compose.ui.semantics.selected
 import androidx.compose.ui.semantics.semantics
 import com.porch.app.ui.components.PorchDialog
@@ -1560,6 +1562,7 @@ internal fun CommentRow(
     byAuthor: Boolean = false,
 ) {
     var menu by remember(c.id) { mutableStateOf(false) }
+    var who by remember(c.id) { mutableStateOf(false) }   // who reacted
     val held = LocalHapticFeedback.current
     val open = { c.author?.let { onOpenProfile(it.username) }; Unit }
     val grey = MaterialTheme.colorScheme.onSurfaceVariant
@@ -1581,7 +1584,7 @@ internal fun CommentRow(
                     Row(verticalAlignment = Alignment.CenterVertically) {
                         NameLine(
                             c.author?.displayName ?: "Someone", c.author?.verified, c.author?.isBot == true,
-                            style = MaterialTheme.typography.bodyMedium.copy(fontWeight = FontWeight.Bold), id = c.authorId,
+                            style = MaterialTheme.typography.bodyMedium.copy(fontWeight = FontWeight.Bold),   // plain, like in the feed (no id)
                         )
                         com.porch.app.ui.components.BadgeIcons(c.authorId, 13)
                     }
@@ -1617,14 +1620,10 @@ internal fun CommentRow(
                 c.author?.username?.let { u -> Text("Reply", style = action, color = grey,
                     modifier = Modifier.clip(RoundedCornerShape(8.dp)).clickable { onReply(u) }.padding(top = 8.dp, bottom = 8.dp, end = Space.md)) }
                 Icon(PorchIcons.MoreRow, "More options", Modifier.clip(CircleShape).clickable { menu = true }.padding(8.dp).size(18.dp), tint = grey)
-                // Different reactions: which ones. (One kind only is already on the right.)
-                val kinds = reactions.groupingBy { it.emoji }.eachCount().entries.sortedByDescending { it.value }.take(3).map { it.key }
-                if (kinds.size > 1) Row(Modifier.padding(start = Space.xs), horizontalArrangement = Arrangement.spacedBy((-3).dp)) {
-                    kinds.forEach { com.porch.app.ui.components.Emoji(com.porch.app.data.reactionEmoji(it), 15.dp) }
-                }
+                if (reactions.isNotEmpty()) { Spacer(Modifier.weight(1f)); ReactedPill(reactions) { who = true } }
             }
         }
-        // React: tap for a heart (tap again to take it back), hold to pick another.
+        // React: tap for a heart (tap again to take it back), hold to pick another. How many, and who: the pill below the words.
         if (!c.pending && !c.failed) {
             val mineR = reactions.firstOrNull { it.profileId == meId }?.emoji
             var picking by remember { mutableStateOf(false) }
@@ -1632,11 +1631,14 @@ internal fun CommentRow(
             Box(Modifier.padding(start = Space.xs)) {
                 Column(
                     Modifier.width(44.dp).heightIn(min = 48.dp).clip(RoundedCornerShape(12.dp)).combinedClickable(
-                        onClick = { onReact(if (mineR == null) "love" else null) },
+                        onClick = {
+                            if (mineR == null) held.performHapticFeedback(androidx.compose.ui.hapticfeedback.HapticFeedbackType.LongPress)
+                            onReact(if (mineR == null) "love" else null)
+                        },
                         onLongClick = { held.performHapticFeedback(androidx.compose.ui.hapticfeedback.HapticFeedbackType.LongPress); picking = true },
                         onClickLabel = if (mineR == null) "React with ${com.porch.app.data.reactionName("love")}" else "Remove reaction",
                         onLongClickLabel = "Pick a reaction",
-                    ).padding(top = 8.dp, bottom = 4.dp),
+                    ).padding(top = 9.dp),
                     horizontalAlignment = Alignment.CenterHorizontally,
                 ) {
                     val pop = remember { androidx.compose.animation.core.Animatable(1f) }
@@ -1645,16 +1647,15 @@ internal fun CommentRow(
                         if (mineR != null && mineR != before[0]) { pop.snapTo(0.6f); pop.animateTo(1f, androidx.compose.animation.core.spring(dampingRatio = 0.45f, stiffness = 500f)) }
                         before[0] = mineR
                     }
-                    if (mineR == null) Icon(PorchIcons.Heart, "React", Modifier.size(19.dp), tint = grey)
-                    else com.porch.app.ui.components.Emoji(com.porch.app.data.reactionEmoji(mineR), 19.dp, Modifier.graphicsLayer { scaleX = pop.value; scaleY = pop.value })
-                    // its line is always there, so the first reaction doesn't make the comment taller
-                    Text(if (reactions.isEmpty()) "" else "${reactions.size}", style = MaterialTheme.typography.labelSmall,
-                        color = if (mineR == "love") androidx.compose.ui.graphics.Color(0xFFFF3040) else grey, modifier = Modifier.padding(top = 2.dp))
+                    if (mineR == null) Icon(PorchIcons.Heart, "React", Modifier.size(22.dp), tint = grey)
+                    else if (mineR == "love") Icon(PorchIcons.HeartFull, null, Modifier.size(22.dp).graphicsLayer { scaleX = pop.value; scaleY = pop.value }, tint = CommentRed)
+                    else com.porch.app.ui.components.Emoji(com.porch.app.data.reactionEmoji(mineR), 22.dp, Modifier.graphicsLayer { scaleX = pop.value; scaleY = pop.value })
                 }
             DropdownMenu(picking, { picking = false }, shape = androidx.compose.foundation.shape.RoundedCornerShape(28.dp)) {
                 Row(Modifier.padding(horizontal = Space.sm)) {
                     com.porch.app.data.MyReactions.set.forEach { (key, emoji) ->
                         Text(emoji, fontSize = 26.sp, modifier = Modifier.clip(CircleShape)
+                            .background(if (mineR == key) MaterialTheme.colorScheme.surfaceContainerHighest else androidx.compose.ui.graphics.Color.Transparent)
                             .clickable(onClickLabel = com.porch.app.data.reactionName(key)) { picking = false; onReact(if (mineR == key) null else key) }
                             .padding(6.dp))
                     }
@@ -1675,8 +1676,24 @@ internal fun CommentRow(
             }
         }
     }
+    if (who) com.porch.app.ui.components.ReactionsSheet("comment${c.id}", { Repo.commentReactors(c.id) }, onOpenProfile) { who = false }
     if (menu) CommentMenu(c, pinned, onPin, onReply = c.author?.username?.let { u -> { onReply(u) } }, onEdit = onEdit.takeIf { canEdit },
         onReport = onReport.takeIf { canReport }, onDelete = onDelete.takeIf { canDelete }) { menu = false }
+}
+
+private val CommentRed = androidx.compose.ui.graphics.Color(0xFFFF3040)
+
+/** Which reactions a comment has and how many; press it to see who. */
+@Composable
+private fun ReactedPill(reactions: List<com.porch.app.data.CommentReaction>, onOpen: () -> Unit) {
+    val kinds = reactions.groupingBy { it.emoji }.eachCount().entries.sortedByDescending { it.value }.take(3).map { it.key }
+    androidx.compose.material3.Surface(onClick = onOpen, shape = CircleShape, color = MaterialTheme.colorScheme.surfaceContainerHigh,
+        modifier = Modifier.semantics { contentDescription = "${reactions.size} ${if (reactions.size == 1) "reaction" else "reactions"}, see who" }) {
+        Row(Modifier.padding(start = 7.dp, end = 9.dp, top = 5.dp, bottom = 5.dp), verticalAlignment = Alignment.CenterVertically) {
+            Row(horizontalArrangement = Arrangement.spacedBy((-3).dp)) { kinds.forEach { com.porch.app.ui.components.Emoji(com.porch.app.data.reactionEmoji(it), 16.dp) } }
+            Text("${reactions.size}", Modifier.padding(start = 5.dp), style = MaterialTheme.typography.labelMedium, fontWeight = FontWeight.SemiBold)
+        }
+    }
 }
 
 /** The photo of a comment: its own shape, never very tall. Tap to see it whole. */

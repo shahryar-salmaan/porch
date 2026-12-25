@@ -556,19 +556,27 @@ export function QuotedPost({ id }) {
   );
 }
 
-// Who reacted, with a tab per reaction.
-function ReactionsList({ postId, onClose }) {
+// Who reacted to a post, or to a comment (given: its reactions), with a tab per reaction.
+function ReactionsList({ postId, given, onClose }) {
   const t = useT();
   const [rows, setRows] = useState(null);
   const [tab, setTab] = useState('all');
   useEffect(() => {
+    if (given) {
+      supabase.from('profiles').select('id, username, display_name, avatar_url, verified, is_bot').in('id', given.map((r) => r.profile_id)).then(({ data, error }) => {
+        if (error) { showError(error); return onClose(); }
+        const people = new Map(data.map((p) => [p.id, p]));
+        setRows(given.filter((r) => people.has(r.profile_id)).map((r) => ({ ...people.get(r.profile_id), profile_id: r.profile_id, kind: r.emoji })));
+      });
+      return;
+    }
     supabase.rpc('post_reactions', { p_post: postId }).then(async ({ data, error }) => {
       if (!error) return setRows(data || []);
       // before database update 006
       const { data: old } = await supabase.from('likes').select('created_at, profile:profiles!likes_user_id_fkey(id, username, display_name, avatar_url, verified)').eq('post_id', postId);
       setRows((old || []).filter((x) => x.profile).map((x) => ({ ...x.profile, profile_id: x.profile.id, kind: 'love' })));
     });
-  }, [postId]);
+  }, [postId]); // eslint-disable-line react-hooks/exhaustive-deps
   const kinds = rows ? [...new Set(rows.map((r) => r.kind))] : [];
   const shown = rows?.filter((r) => tab === 'all' || r.kind === tab) || [];
   return (
@@ -947,6 +955,7 @@ function CommentRow({ c, pinned, onPin, isReply, badges, reactions, canDelete, o
   const reactSet = useReactionSet(me.id);
   const [pick, setPick] = useState(false);
   const [allEmojis, setAllEmojis] = useState(false);
+  const [who, setWho] = useState(false); // who reacted
   const closeAllEmojis = useCallback(() => setAllEmojis(false), []);
   const pickRef = useDismiss(pick, () => setPick(false));
   const hold = useRef(null);
@@ -1023,10 +1032,11 @@ function CommentRow({ c, pinned, onPin, isReply, badges, reactions, canDelete, o
             <button type="button" className="link-btn muted" style={{ minHeight: 44 }} onClick={onReply}>{t('reply')}</button>
             {(c.author_id === me.id || isOwner) && <button type="button" className="link-btn muted" style={{ minHeight: 44 }} onClick={onEdit}>{t('edit')}</button>}
             {reactions.length > 0 && (
-              <span className="comment-react-sum" title={top.map((k) => reactionLabel(t, k)).join(', ')}>
-                {top.map((k) => <Emoji key={k} e={reactionEmoji(k)} />)} {reactions.length}
-              </span>
+              <button type="button" className="comment-react-sum" title={t('whoReacted')} aria-label={`${t('whoReacted')}: ${reactions.length}`} onClick={() => setWho(true)}>
+                {top.map((k) => <Emoji key={k} e={reactionEmoji(k)} />)} <b>{reactions.length}</b>
+              </button>
             )}
+            {who && <ReactionsList given={reactions} onClose={() => setWho(false)} />}
           </div>
         )}
       </div>
