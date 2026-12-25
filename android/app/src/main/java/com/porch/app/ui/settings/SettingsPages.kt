@@ -531,7 +531,7 @@ private fun ThemeTile(kind: String, label: String, on: Boolean, modifier: Modifi
     }
 }
 
-/** Like Messenger: choose the emojis in your picker. The first is your quick reaction. Shared with the website. */
+/** Like Messenger: choose the emojis in your picker. The first is your quick reaction in chats. Shared with the website. */
 @OptIn(androidx.compose.foundation.layout.ExperimentalLayoutApi::class)
 @Composable
 internal fun ReactionsSection() {
@@ -562,7 +562,7 @@ internal fun ReactionsSection() {
         }
     }
 
-    SettingsCard("Yours", footer = "The first one is your quick reaction: one tap gives it. Tap another to make it the first. The website uses the same ones.") {
+    SettingsCard("Yours", footer = "Hold a heart or a message to pick from these. The first one is your quick reaction for chats: double-tap a message to give it. Tap another to make it the first. Posts and comments always start with a heart.") {
         Box(Modifier.padding(vertical = Space.sm)) {
     androidx.compose.foundation.layout.FlowRow(
         Modifier.fillMaxWidth().padding(horizontal = Space.lg, vertical = Space.sm),

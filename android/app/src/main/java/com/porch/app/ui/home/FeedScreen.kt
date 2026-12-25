@@ -1613,18 +1613,17 @@ internal fun CommentRow(
                 }
             }
         }
-        // React: tap for your quick reaction (tap again to take it back), hold to pick another.
+        // React: tap for a heart (tap again to take it back), hold to pick another.
         if (!c.pending && !c.failed) {
             val mineR = reactions.firstOrNull { it.profileId == meId }?.emoji
-            val quick = com.porch.app.data.MyReactions.quickKind
             var picking by remember { mutableStateOf(false) }
             var allEmojis by remember { mutableStateOf(false) }
             Box(Modifier.padding(start = Space.xs)) {
                 Column(
                     Modifier.width(44.dp).heightIn(min = 48.dp).clip(RoundedCornerShape(12.dp)).combinedClickable(
-                        onClick = { onReact(if (mineR == null) quick else null) },
+                        onClick = { onReact(if (mineR == null) "love" else null) },
                         onLongClick = { held.performHapticFeedback(androidx.compose.ui.hapticfeedback.HapticFeedbackType.LongPress); picking = true },
-                        onClickLabel = if (mineR == null) "React with ${com.porch.app.data.reactionName(quick)}" else "Remove reaction",
+                        onClickLabel = if (mineR == null) "React with ${com.porch.app.data.reactionName("love")}" else "Remove reaction",
                         onLongClickLabel = "Pick a reaction",
                     ).padding(top = 8.dp, bottom = 4.dp),
                     horizontalAlignment = Alignment.CenterHorizontally,
@@ -1635,7 +1634,7 @@ internal fun CommentRow(
                         if (mineR != null && mineR != before[0]) { pop.snapTo(0.6f); pop.animateTo(1f, androidx.compose.animation.core.spring(dampingRatio = 0.45f, stiffness = 500f)) }
                         before[0] = mineR
                     }
-                    if (mineR == null) Icon(if (quick == "love") PorchIcons.Heart else PorchIcons.Smile, "React", Modifier.size(19.dp), tint = grey)
+                    if (mineR == null) Icon(PorchIcons.Heart, "React", Modifier.size(19.dp), tint = grey)
                     else com.porch.app.ui.components.Emoji(com.porch.app.data.reactionEmoji(mineR), 19.dp, Modifier.graphicsLayer { scaleX = pop.value; scaleY = pop.value })
                     // its line is always there, so the first reaction doesn't make the comment taller
                     Text(if (reactions.isEmpty()) "" else "${reactions.size}", style = MaterialTheme.typography.labelSmall,

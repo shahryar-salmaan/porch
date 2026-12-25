@@ -677,7 +677,7 @@ const en = {
   crop_coverTitle: 'Position your cover', crop_coverHint: 'Drag to move it, zoom to fit. Your profile picture covers a little of the bottom left.', crop_coverUse: 'Use cover', adjustCover: 'Adjust position',
   commentPhoto: 'Photo in a comment', removePhotoShort: 'Remove the photo',
   rx_title: 'Your reactions',
-  rx_hint: 'Choose the emojis you react with on posts, comments and messages. The first one is your quick reaction: a single tap or double-tap gives it. This works on the website and in the app.',
+  rx_hint: 'Choose the emojis you react with on posts, comments and messages. The first one is your quick reaction for chats: double-tap a message to give it. Posts and comments always start with a heart. The website and the app share them.',
   rx_quick: 'Quick',
   rx_makeQuick: 'Make this your quick reaction',
   rx_pickHint: 'Tap emojis to add or remove them (up to {n}). Tap one above to make it your quick reaction.',

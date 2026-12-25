@@ -13,7 +13,8 @@ SLOW=${SLOW:-1}   # an emulator without hardware help: SLOW=6
 mkdir -p "$OUT"; OUT=$(cd "$OUT" && pwd); W=$(mktemp -d)
 sh_() { timeout $((60 * SLOW)) adb shell "$@"; }
 fail() { echo "::error::$1"; adb exec-out screencap -p > "$OUT/failed.png" 2>/dev/null || true; exit 1; }
-trap 'kill ${SERVER:-0} 2>/dev/null || true; rm -rf "$W"' EXIT
+SERVER=''
+trap '[ -z "$SERVER" ] || kill "$SERVER" 2>/dev/null || true; rm -rf "$W"' EXIT
 
 [ "$(adb shell getprop ro.kernel.qemu | tr -d '\r')" = 1 ] || { echo "This isn't an emulator."; exit 1; }
 adb root > /dev/null; sleep 2; adb wait-for-device

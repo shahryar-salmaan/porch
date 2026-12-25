@@ -185,9 +185,7 @@ fun BigHeart(key: Int, modifier: Modifier = Modifier) {
     }
     if (s.value <= 0.01f) return
     val m = modifier.graphicsLayer { scaleX = s.value; scaleY = s.value; alpha = s.value.coerceIn(0f, 1f) }
-    // your quick reaction pops up (a heart unless you chose another in Settings)
-    if (com.porch.app.data.MyReactions.quickKind == "love") Icon(PorchIcons.HeartFull, null, tint = LikeRed, modifier = m.size(96.dp))
-    else Text(com.porch.app.data.MyReactions.quickEmoji, fontSize = 80.sp, modifier = m)
+    Icon(PorchIcons.HeartFull, null, tint = LikeRed, modifier = m.size(96.dp))
 }
 
 

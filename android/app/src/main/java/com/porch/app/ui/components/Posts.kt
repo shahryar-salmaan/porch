@@ -716,7 +716,7 @@ fun PostCard(
                         PostPhoto(photos.first(), onOpen = { viewing = photos.first() }, onLove = {
                             heart++
                             haptics.performHapticFeedback(HapticFeedbackType.LongPress)
-                            if (reaction == null) { pop++; react(MyReactions.quickKind) }
+                            if (reaction == null) { pop++; react("love") }
                         })
                         BigHeart(heart)
                     }
@@ -728,7 +728,7 @@ fun PostCard(
                                 PostPhoto(photos[index], fixedRatio = 1f, onOpen = { viewing = photos[index] }, onLove = {
                                     heart++
                                     haptics.performHapticFeedback(HapticFeedbackType.LongPress)
-                                    if (reaction == null) { pop++; react(MyReactions.quickKind) }
+                                    if (reaction == null) { pop++; react("love") }
                                 })
                                 if (pager.currentPage == index) BigHeart(heart)
                             }
@@ -744,15 +744,14 @@ fun PostCard(
                         Row(verticalAlignment = Alignment.CenterVertically) {
                             Row(
                                 Modifier.clip(CircleShape).clickable {
-                                    val next = if (reaction == null) MyReactions.quickKind else null
+                                    val next = if (reaction == null) "love" else null
                                     if (next != null) { haptics.performHapticFeedback(HapticFeedbackType.LongPress); pop++ }
                                     react(next)
                                 }.padding(horizontal = 10.dp, vertical = 8.dp),
                                 verticalAlignment = Alignment.CenterVertically,
                             ) {
                                 when (val r = reaction) {
-                                    null -> if (MyReactions.quickKind == "love") Icon(PorchIcons.Heart, "Love", Modifier.size(26.dp), tint = Color.White)
-                                        else Text(MyReactions.quickEmoji, fontSize = 22.sp)
+                                    null -> Icon(PorchIcons.Heart, "Love", Modifier.size(26.dp), tint = Color.White)
                                     "love" -> Icon(PorchIcons.HeartFull, "Remove reaction", Modifier.size(26.dp), tint = LikeRed)
                                     else -> Text(reactionEmoji(r), fontSize = 22.sp)
                                 }
@@ -776,20 +775,18 @@ fun PostCard(
                 Box {
                     ActionPill(
                         onClick = {
-                            val next = if (reaction == null) MyReactions.quickKind else null
+                            val next = if (reaction == null) "love" else null
                             if (next != null) { haptics.performHapticFeedback(HapticFeedbackType.LongPress); pop++ }
                             react(next)
                         },
-                        label = if (reaction == null) reactionName(MyReactions.quickKind) else "Remove reaction",
+                        label = if (reaction == null) reactionName("love") else "Remove reaction",
                         count = likes,
                         onLongClick = { haptics.performHapticFeedback(HapticFeedbackType.LongPress); picker = true },
                         longClickLabel = "Choose a reaction",
                         pop = pop,
                     ) {
                         when (val r = reaction) {
-                                null -> if (MyReactions.quickKind == "love") Icon(PorchIcons.Heart, null, Modifier.size(22.dp))
-                                    // your quick reaction, greyed until you use it
-                                    else Text(MyReactions.quickEmoji, fontSize = 18.sp, modifier = Modifier.graphicsLayer { alpha = 0.55f })
+                                null -> Icon(PorchIcons.Heart, null, Modifier.size(22.dp))   // always the heart: your quick reaction is for chats
                                 "love" -> Icon(PorchIcons.HeartFull, null, Modifier.size(22.dp), tint = LikeRed)
                                 else -> Text(reactionEmoji(r), fontSize = 18.sp)
                         }
