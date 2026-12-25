@@ -179,6 +179,17 @@ label.radio { display: flex; gap: 10px; align-items: center; font-weight: 400; }
 /* Auth */
 .auth h1 { margin: 0; }
 .brand-big { display: flex; align-items: center; gap: 12px; margin-bottom: 8px; }
+.saved-accounts { margin: 4px 0 14px; }
+.saved-accounts h2, .auth-adding h2 { margin: 0; font-size: 18px; }
+.auth-adding { margin-bottom: 14px; }
+.auth-adding p { margin: 8px 0 0; }
+.saved-account { display: flex; align-items: center; gap: 4px; margin-top: 8px; }
+.saved-open { flex: 1; min-width: 0; display: flex; align-items: center; gap: 12px; padding: 10px 12px; border: 1px solid var(--line); border-radius: 14px; background: none; color: inherit; font: inherit; text-align: left; cursor: pointer; }
+.saved-open:hover { background: var(--accent-soft); }
+.saved-name { min-width: 0; display: flex; flex-direction: column; }
+.saved-name > * { overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+.saved-accounts > p { margin: 14px 0 0; text-align: center; }
+.menu .menu-account { display: flex; align-items: center; gap: 10px; }
 .auth-links { display: flex; flex-direction: column; align-items: center; gap: 6px; margin-top: 14px; }
 .auth-links .link { padding: 6px 8px; }
 

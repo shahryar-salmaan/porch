@@ -22,7 +22,7 @@ export const avatarColor = (name) => AVATAR_COLORS[(javaHash(name || '') & 0x7ff
 export const FeedPresenceContext = createContext(false);
 
 function useVisiblePresence(id) {
-  const { statusOf } = useApp();
+  const { statusOf } = useApp() || {}; // nobody is signed in on the sign-in page
   const onlineOnly = useContext(FeedPresenceContext);
   const live = id ? statusOf(id) : null;
   if (onlineOnly === 'none') return null; // "View as": they can't see your status

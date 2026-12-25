@@ -3,6 +3,7 @@ import { useDismiss } from '../lib/useDismiss.js';
 import { Icon } from './Icons.jsx';
 import { friendlyError } from '../lib/util.js';
 import { supabase } from '../supabase.js';
+import { AccountsSection, SwitchTo, signOutText } from './SavedAccounts.jsx';
 import { useApp } from '../lib/live.js';
 import { useT } from '../lib/i18n.jsx';
 import { Avatar } from './Bits.jsx';
@@ -13,7 +14,7 @@ const MAX_ALTERNATIVES = 3;
 
 // Settings section: your main profile plus up to 3 alternative profiles.
 export function ProfilesSection() {
-  const { me, profiles, switchProfile, refreshMe } = useApp();
+  const { me, accountId, profiles, switchProfile, refreshMe } = useApp();
   const t = useT();
   const [form, setForm] = useState({ name: '', username: '' });
   const [busy, setBusy] = useState(false);
@@ -49,6 +50,7 @@ export function ProfilesSection() {
   }
 
   return (
+    <>
     <section className="card">
       <h3>{t('yourProfiles')}</h3>
       <p className="small muted">{t('profilesHint')}</p>
@@ -102,12 +104,14 @@ export function ProfilesSection() {
         <p className="small muted">{t('err_limit')}</p>
       )}
     </section>
+    <AccountsSection accountId={accountId} me={me} />
+    </>
   );
 }
 
 // Tapping your picture in the top bar: view profile or switch quickly.
 export function ProfileMenu() {
-  const { me, profiles, switchProfile } = useApp();
+  const { me, accountId } = useApp();
   const t = useT();
   const [open, setOpen] = useState(false);
   const ref = useDismiss(open, useCallback(() => setOpen(false), []));
@@ -123,13 +127,7 @@ export function ProfileMenu() {
             <strong>{me.display_name}</strong>
             <div className="small muted">{t('viewProfile')}</div>
           </a>
-          {profiles
-            .filter((p) => p.id !== me.id)
-            .map((p) => (
-              <button key={p.id} onClick={() => switchProfile(p.id)}>
-                {t('switchTo', { name: p.display_name })} <span className="muted small">{p.is_page ? t('pageWord') : `@${p.username}`}</span>
-              </button>
-            ))}
+          <SwitchTo onDone={() => setOpen(false)} />
           <a href="#/saved" onClick={() => setOpen(false)} className="menu-icon-row menu-sep">
             <Icon name="bookmark" size={18} /> {t('savedPosts')}
           </a>
@@ -139,7 +137,7 @@ export function ProfileMenu() {
           </a>
           <button className="menu-icon-row" onClick={async () => {
             setOpen(false);
-            if (await ask(t('signOutConfirm'), { danger: false, confirm: t('signOut') })) supabase.auth.signOut({ scope: 'local' });
+            if (await ask(t(signOutText(accountId)), { danger: false, confirm: t('signOut') })) supabase.auth.signOut({ scope: 'local' });
           }}>
             <Icon name="logout" size={18} /> {t('signOut')}
           </button>

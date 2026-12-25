@@ -1,5 +1,7 @@
 import { useState } from 'react';
-import { recoverWithCode, supabase, siteUrl } from '../supabase.js';
+import { accounts, recoverWithCode, supabase, siteUrl } from '../supabase.js';
+import { MOST_ACCOUNTS, expectLink } from '../lib/accounts.js';
+import { SavedAccounts } from './SavedAccounts.jsx';
 import { APP } from '../config.js';
 import { friendlyError } from '../lib/util.js';
 import { useT } from '../lib/i18n.jsx';
@@ -9,8 +11,10 @@ import { AuthGetApp } from './Download.jsx';
 import { isAndroid } from '../lib/getApp.js';
 import { TERMS_VERSION } from '../config.js';
 
-export default function Auth() {
+// [adding]: somebody is signed in (their profile) and adds another account beside it.
+export default function Auth({ adding = null, accountId = null }) {
   const t = useT();
+  const full = adding && accounts.others(accountId).length + 1 >= MOST_ACCOUNTS;
   const [byCode, setByCode] = useState(false);
   const [code, setCode] = useState('');
   const [newPassword, setNewPassword] = useState('');
@@ -42,6 +46,8 @@ export default function Auth() {
         switchTo('signin');
         setForm(old => ({ ...old, password: '' }));
         setNotice(t('recoveryDone'));
+      } else if (mode === 'signin' && adding) {
+        await accounts.add(form.email.trim(), form.password, adding);
       } else if (mode === 'signin') {
         const { error: err } = await supabase.auth.signInWithPassword({
           email: form.email.trim(),
@@ -58,7 +64,8 @@ export default function Auth() {
         if (!form.adult) throw new Error(t('mustBeAdult'));
         if (!form.terms) throw new Error(t('mustAcceptTerms'));
 
-        const { data, error: err } = await supabase.auth.signUp({
+        const client = adding ? accounts.beside() : supabase; // never replaces the sign-in in use
+        const { data, error: err } = await client.auth.signUp({
           email: form.email.trim(),
           password: form.password,
           options: {
@@ -67,7 +74,9 @@ export default function Auth() {
           },
         });
         if (err) throw err;
-        if (!data.session) setNotice(t('checkEmail'));
+        if (adding && data.session) await accounts.adopt(client, data.session, adding);
+        else if (adding) { expectLink(localStorage, accountId, adding); setNotice(t('acc_checkEmail', { name: adding.display_name })); }
+        else if (!data.session) setNotice(t('checkEmail'));
       } else {
         const { error: err } = await supabase.auth.resetPasswordForEmail(form.email.trim(), {
           redirectTo: siteUrl,
@@ -82,18 +91,38 @@ export default function Auth() {
     }
   }
 
+  if (full) return (
+    <div className="center-page">
+      <div className="card narrow auth">
+        <h2>{t('acc_addTitle')}</h2>
+        <p>{t('acc_full')}</p>
+        <a className="btn primary wide" href="#/settings/profile">{t('manageProfiles')}</a>
+        <div className="auth-links"><a className="link" href="#/">{t('cancel')}</a></div>
+      </div>
+    </div>
+  );
   return (
     <div className="center-page">
       <form className="card narrow auth" onSubmit={submit}>
-        <div className="brand-big">
+        {adding && (
+          <div className="auth-adding">
+            <div className="row between">
+              <h2>{t('acc_addTitle')}</h2>
+              <a className="btn small" href="#/">{t('cancel')}</a>
+            </div>
+            <p className="small muted">{t('acc_addHint', { name: adding.display_name })}</p>
+          </div>
+        )}
+        {!adding && <div className="brand-big">
           <img src="/icon.svg" alt="" width="48" height="48" />
           <div>
             <h1>{APP.name}</h1>
             <p className="muted">{t('tagline')}</p>
           </div>
-        </div>
+        </div>}
 
-        {isAndroid() && <AuthGetApp />}
+        {!adding && isAndroid() && <AuthGetApp />}
+        {!adding && mode === 'signin' && <SavedAccounts />}
 
         {mode === 'signup' && (
           <>
@@ -179,7 +208,7 @@ export default function Auth() {
         </div>
       </form>
       <p className="auth-legal small muted"><a href="#/terms">{t('termsTitle')}</a> · <a href="#/privacy">{t('privacyTitle')}</a></p>
-      {!isAndroid() && <AuthGetApp />}
+      {!adding && !isAndroid() && <AuthGetApp />}
     </div>
   );
 }
