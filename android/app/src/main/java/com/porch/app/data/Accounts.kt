@@ -72,10 +72,10 @@ internal class AccountSteps(private val book: AccountBook, private val signIns: 
         book.drop(id)
     }
 
-    /** Yours is kept first: if that fails (the phone is full), nothing changes. */
+    /** Yours is kept first: if that fails (the phone is full, or your sign-in can't be read just now), nothing changes. */
     private suspend fun change(to: UserSession, me: Me?, their: Me?) {
         val mine = signIns.current()
-        if (mine != null && me != null) book.keep(SavedAccount(me.accountId, me, mine))
+        if (me != null) book.keep(SavedAccount(me.accountId, me, mine ?: throw IOException("account_not_kept")))
         signIns.take(to, their)
     }
 
@@ -115,7 +115,7 @@ object Accounts {
     private val _kept = MutableStateFlow<List<SavedAccount>>(emptyList())
     /** Everything kept; the account in use can be among them, so screens leave it out ([others]). */
     val kept: StateFlow<List<SavedAccount>> = _kept.asStateFlow()
-    fun others(all: List<SavedAccount> = _kept.value): List<SavedAccount> = if (ViewAs.on) emptyList() else all.filter { it.id != (AppState.me?.accountId ?: "") }
+    fun others(all: List<SavedAccount> = _kept.value, now: Me? = AppState.me): List<SavedAccount> = if (ViewAs.on) emptyList() else all.filter { it.id != (now?.accountId ?: "") }
 
     private val _busy = MutableStateFlow<String?>(null)
     /** The account being opened now. */

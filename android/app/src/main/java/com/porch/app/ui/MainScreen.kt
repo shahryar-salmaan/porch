@@ -177,7 +177,7 @@ fun PorchRoot() {
             is AppStatus.SignedIn -> {
                 // the owner's read-only view: the same app, started fresh as the other person
                 val view by com.porch.app.data.ViewAs.now.collectAsState()
-                androidx.compose.runtime.key(view?.session) {
+                androidx.compose.runtime.key(view?.session, s.me.accountId) {   // another account starts fresh too: "Starting" can pass too quickly to be drawn, and its open menu stayed (Dec 2026)
                     view?.let { v -> com.porch.app.ui.profile.ViewFrame(v.profile) { MainScreen() } } ?: MainScreen()
                 }
                 // "Add another account": over the app, which waits underneath

@@ -12,7 +12,7 @@ PKG=com.porch.app; DATA=/data/data/$PKG; TMP=/data/local/tmp; PORT=${PORT:-8443}
 SLOW=${SLOW:-1}   # an emulator without hardware help: SLOW=6
 mkdir -p "$OUT"; OUT=$(cd "$OUT" && pwd); W=$(mktemp -d)
 sh_() { timeout $((60 * SLOW)) adb shell "$@"; }
-fail() { echo "::error::$1"; adb exec-out screencap -p > "$OUT/failed.png" 2>/dev/null || true; timeout 20 adb shell cat $TMP/ui.xml > "$OUT/failed.xml" 2>/dev/null || true; exit 1; }
+fail() { echo "::error::$1"; timeout 20 adb logcat -d -s Porch 2>/dev/null | tail -40 || true; echo "Accounts kept: $(timeout 20 adb shell cat $DATA/shared_prefs/porch_session.xml 2>/dev/null | grep -oE 'username&quot;:&quot;[a-z]+' | cut -d';' -f3 | tr '\n' ' ' || true)"; adb exec-out screencap -p > "$OUT/failed.png" 2>/dev/null || true; timeout 20 adb shell cat $TMP/ui.xml > "$OUT/failed.xml" 2>/dev/null || true; exit 1; }
 SERVER=''
 trap '[ -z "$SERVER" ] || kill "$SERVER" 2>/dev/null || true; rm -rf "$W"' EXIT
 
@@ -144,6 +144,11 @@ me account-one "@salma"
 tap "Switch profile or sign out"; look switch "Add another account"; tap "Add another account"; look add-account "Cancel"
 tap Email; sleep 1; sh_ input text second@example.com; words > /dev/null; tap Password; sleep 1; sh_ input text rightpass1; sh_ input keyevent 66
 me account-two "@nadia"
-tap "Switch profile or sign out"; look switch-back "Salma Khatun"; tap "Salma Khatun"
-me account-one-again "@salma"
+# There and back more than once: one time in many the menu stayed open (25 Dec 2026). The one you left must still be kept each time.
+for n in 1 2 3; do
+  tap "Switch profile or sign out"; look "switch-back-$n" "Salma Khatun"; tap "Salma Khatun"
+  me "account-one-again-$n" "@salma"
+  tap "Switch profile or sign out"; look "both-kept-$n" "Nadia Rahman"; tap "Nadia Rahman"
+  me "account-two-again-$n" "@nadia"
+done
 echo "The finished app works."

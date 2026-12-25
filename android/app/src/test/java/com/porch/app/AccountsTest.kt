@@ -66,6 +66,11 @@ class AccountsTest {
         assertEquals("account_not_kept", problem { steps.add("b", "pass", me("a")) })
         assertEquals("a1", inUse?.refreshToken)
     }
+    @Test fun yourSignInCantBeReadSoNothingChanges() {
+        book.keep(SavedAccount("accb", me("b"), session("b", "b1"))); inUse = null
+        assertEquals("account_not_kept", problem { steps.use("accb", me("a")) })
+        assertEquals("pa", shown?.id); assertEquals(1, steps.others("acca").size)
+    }
     @Test fun offlineKeepsTheAccountForLater() {
         book.keep(SavedAccount("accb", me("b"), session("b", "b1"))); offline = true
         assertEquals("no internet", problem { steps.use("accb", me("a")) })
