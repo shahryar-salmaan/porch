@@ -49,7 +49,7 @@ class OwnerShots {
         shot("note-mine", dark) { MyNoteBody(Fake.me, null, "", {}, "friends", {}, false, {}, {}) }
     }
 
-    private val stats = com.porch.app.data.PersonStats("very", false, java.time.Instant.now().minusSeconds(7300).toString(), "2026-12-23", 2700, 18720, 41000, 6, 9, 3,
+    private val stats = com.porch.app.data.PersonStats("very", false, java.time.Instant.now().minusSeconds(7300).toString(), 2700, 18720, 41000, 6, 9, 3,
         listOf(0, 0, 0, 0, 12, 35, 0, 48, 90, 22, 64, 15, 71, 45).mapIndexed { i, m -> com.porch.app.data.AppTimeDay("2026-12-${12 + i}", m) }, 1240, 9, 14, 86, 312, 0, 1240)
 
     @Test fun staffSheet() = listOf(false, true).forEach { dark ->
@@ -63,13 +63,6 @@ class OwnerShots {
             com.porch.app.ui.profile.GlancePill("Very active", stats) {}
             com.porch.app.ui.profile.TopChats("Who they chat with most", listOf(com.porch.app.ui.profile.TopChat("Rafi Ahmed", "@rafi", null, 420, 388), com.porch.app.ui.profile.TopChat("Tisha", "@tisha", null, 96, 4)))
         } }
-    }
-
-    @Test fun countedFrom() {
-        val today = java.time.LocalDate.of(2026, 12, 25)
-        assertEquals("23 Dec", com.porch.app.ui.profile.countedFrom("2026-12-23", today))
-        assertEquals("a whole month needs no note", null, com.porch.app.ui.profile.countedFrom("2026-11-26", today))
-        assertEquals(null, com.porch.app.ui.profile.countedFrom(null, today))
     }
 
     @Test fun dashboard() = listOf(false, true).forEach { dark -> shot("dashboard", dark) {

@@ -100,7 +100,7 @@ fun StaffProfileSheet(p: Profile, onBadges: () -> Unit, onDone: () -> Unit) {
         StaffBody(
             p, banned, linked, tick, reach, coins, busy, owner = me.staffRole == "owner", can = me::can,
             onInvestigate = { investigating = true }, onView = { viewing = true }, onEdit = { correcting = true }, onCoins = { coining = true },
-            onTick = { k -> act(if (k == null) "Tick removed" else "Verified as ${verifiedLabel(k).lowercase()}") { Repo.setVerified(p.id, k); tick = k; AppState.bump() } },
+            onTick = { k -> act(if (k == null) "Tick removed" else if (k == "staff") "Porch Staff badge given" else "Verified as ${verifiedLabel(k).lowercase()}") { Repo.setVerified(p.id, k); tick = k; AppState.bump() } },
             onBadges = { close(onBadges) },
             onReach = { v -> act("Reach: ${REACH_LEVELS.first { it.first == v }.second.lowercase()}") { Repo.setProfileReach(p.id, v); reach = v } },
             onMessage = { noticing = true }, onBan = { banning = true }, onUnban = { act("Unbanned") { Repo.unbanProfileOwner(p.id) } },
@@ -183,11 +183,12 @@ private val TICKS = listOf(
     Pick("figure", "Public figure", "Blue star. Artist, athlete, writer, leader"), Pick("business", "Business", "Blue. A shop or company"),
     Pick("media", "News or media", "Red. A newspaper, channel or news site"), Pick("organization", "Organization", "Purple. A charity, school or club"),
 )
-/** The old blue badge and the ID badge can be kept or taken away here, not given. Government is only for the owner to give. */
-private fun ticks(now: String?, owner: Boolean) = TICKS + listOfNotNull(
+/** The old blue badge and the ID badge can be kept or taken away here, not given. Government and Porch Staff are only for the owner to give. */
+private fun ticks(now: String?, owner: Boolean, person: Boolean) = TICKS + listOfNotNull(
     if (owner || now == "government") Pick("government", "Government", "Grey. An office or official. Only you can give it".takeIf { owner } ?: "Grey. An office or official") else null,
     Pick("official", "Official", "Gold. Porch's own accounts"),
-    if (now == "person") Pick("person", "Old blue badge", "Given before December 2026") else null,
+    if (owner && person || now == "staff") Pick("staff", "Porch Staff", "Porch's logo. Only for people with a staff role; it goes when they leave the team. Only you can give it".takeIf { owner } ?: "Porch's logo. Only the owner changes it") else null,
+    if (now == "person") Pick("person", "Old blue badge", "Not given any more") else null,
     Pick("identity", "ID verified", if (now == "identity") "Green. They sent an official ID" else "Green. Can't be given here: they send an ID in Settings, under Verification"),
 )
 private fun reachWords(v: Float) = when (v) {
@@ -232,7 +233,7 @@ internal fun StaffBody(
     }
     val ticks = can("verification.review"); val badges = can("badges.manage"); val boost = can("content.boost")
     if (ticks || badges || boost) SettingsCard("Profile") {
-        if (ticks) PickRow("Verified badge", PorchIcons.Verified, ticks(tick, owner), tick.orEmpty()) {
+        if (ticks) PickRow("Verified badge", PorchIcons.Verified, ticks(tick, owner, !p.isBot && !p.isPage), tick.orEmpty()) {
             if (it == "identity") AppState.toast("They have to send an ID first: Settings, Verification, It's really me.") else if (!busy) onTick(it.ifEmpty { null })
         }
         if (badges) ItemRow("Badges", icon = PorchIcons.Trophy, onClick = onBadges)

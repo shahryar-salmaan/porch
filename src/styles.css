@@ -2444,6 +2444,9 @@ button.note-pic { padding: 0; border: 0; background: none; cursor: pointer; }
 .place-field-row { display: flex; align-items: center; gap: 4px; }
 .place-field-main { flex: 1; min-width: 0; display: flex; align-items: center; gap: 10px; min-height: 46px; padding: 10px 12px; border: 1px solid var(--line); border-radius: 12px; background: none; color: inherit; font: inherit; text-align: left; cursor: pointer; }
 .tick svg.sign, .tick svg.sign path:first-child { stroke: none; }
+.tick.staff svg { fill: #E0702F; }
+.tick.staff svg path { stroke: none; }
+.tick.staff svg .house { fill: #fff; }
 .tick.media svg { fill: #E5484D; }
 .tick.organization svg { fill: #8B5CF6; }
 .tick.government svg { fill: #5F7396; }

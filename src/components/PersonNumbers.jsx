@@ -1,7 +1,7 @@
 import { useEffect, useState } from 'react';
 import { supabase } from '../supabase.js';
 import { useT } from '../lib/i18n.jsx';
-import { countedFrom, spent } from '../lib/spent.js';
+import { spent } from '../lib/spent.js';
 import { Icon } from './Icons.jsx';
 
 // Owner only (the database checks): how much one person uses Porch (migration 131).
@@ -39,7 +39,6 @@ export function PersonNumbers({ s }) {
   const t = useT();
   const days = s.by_day || [];
   const most = Math.max(1, ...days.map((d) => d.minutes));
-  const from = countedFrom(s.since);
   const time = (n) => (n >= 60 ? spent(n) : '0m');
   const number = (value, label, hot) => <div className={hot ? 'hot' : ''}><strong>{value}</strong><span className="muted small">{t(label)}</span></div>;
   return (
@@ -64,7 +63,6 @@ export function PersonNumbers({ s }) {
         {number(t.num(s.messages), 'lvl_messages')}{number(t.num(s.posts), 'lvl_posts')}{number(t.num(s.comments), 'lvl_comments')}
         {number(t.num(s.chats), 'lvl_chats')}{number(t.num(s.likes), 'lvl_likes')}{number(t.num(s.reports), 'lvl_reports', s.reports > 0)}
       </div>
-      {s.level && from && <p className="small muted">{t('lvl_since', { date: t.date(`${from}T00:00:00`) })}</p>}
     </section>
   );
 }

@@ -612,6 +612,7 @@ function AdminTools({ profile, badges, onChanged }) {
           <option value="identity" disabled={profile.verified !== 'identity'}>{t(profile.verified === 'identity' ? 'verified_identity' : 'adm_idAskThem')}</option>
           {LINK_KINDS.map((k) => <option key={k} value={k}>{t(`verified_${k}`)}</option>)}
           <option value="official">{t('verified_official')}</option>
+          {((staff?.role === 'owner' && !profile.is_bot && !profile.is_page) || profile.verified === 'staff') && <option value="staff">{t('verified_staff')}</option>}
         </select>
         {banned === false && (
           <button

@@ -544,7 +544,7 @@ function PersonPanel({ id, onClose }) {
             <div className="staff-block">
               <h4><Icon name="verified" size={16} /> {t('adm_verification')}</h4>
               <div className="segmented wrap">
-                {['', ...LINK_KINDS.filter((k) => k !== 'government' || staff.role === 'owner' || d.verified === k), 'official', ...(d.verified === 'person' ? ['person'] : []), 'identity'].map((k) => (
+                {['', ...LINK_KINDS.filter((k) => k !== 'government' || staff.role === 'owner' || d.verified === k), 'official', ...((staff.role === 'owner' && d.role) || d.verified === 'staff' ? ['staff'] : []), ...(d.verified === 'person' ? ['person'] : []), 'identity'].map((k) => (
                   <button key={k || 'none'} disabled={k === 'identity' && d.verified !== k} title={k === 'identity' && d.verified !== k ? t('adm_idAskThem') : undefined} className={(d.verified || '') === k ? 'on' : ''} onClick={() => verify(k)}>
                     {k ? t(`verified_${k}`) : t('adm_notVerified')}
                   </button>

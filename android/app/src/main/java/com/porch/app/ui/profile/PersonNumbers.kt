@@ -111,14 +111,7 @@ internal fun PersonNumbers(s: PersonStats) {
             Number(compactCount(s.chats), if (s.chats == 1L) "chat used" else "chats used", Modifier.weight(1f)); Number(compactCount(s.likes), "likes received", Modifier.weight(1f))
             Number(compactCount(s.reports), "reports, ever", Modifier.weight(1f), bad = s.reports > 0)
         }
-        countedFrom(s.since)?.takeIf { s.level != null }?.let { Text("Time in Porch is counted from $it.", Modifier.padding(top = Space.md), style = MaterialTheme.typography.labelSmall, color = soft) }
     }
-}
-
-/** "23 Dec", when the counting began less than 30 days ago; after that the 30 days are whole and it need not be said. */
-internal fun countedFrom(since: String?, today: java.time.LocalDate = java.time.LocalDate.now(java.time.ZoneId.of("Asia/Dhaka"))): String? {
-    val day = runCatching { java.time.LocalDate.parse(since) }.getOrNull() ?: return null
-    return if (day > today.minusDays(29)) day.format(java.time.format.DateTimeFormatter.ofPattern("d MMM", java.util.Locale.ENGLISH)) else null
 }
 
 @Composable

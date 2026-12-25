@@ -158,6 +158,8 @@ object Errors {
             raw.contains("use_id_badge") -> "Pick Creator or Business for the blue badge, or send an ID for the green one."
             raw.contains("link_required") -> "Add a link that shows it, like your channel, page or website."
             raw.contains("id_needed") -> "The ID photo didn't arrive. Please add it again."
+            raw.contains("badge_needs_role") -> "Give them a staff role first, then the badge."
+            raw.contains("badge_on_another") -> "Another profile of theirs already has this badge. Take it off there first."
             raw.contains("owner_only") -> "Only the owner can decide this one."
             raw.contains("id_not_opened") || raw.contains("id_not_deleted") -> "Open the ID again, then decide."
             raw.contains("already_verified") -> "This profile is already verified."
