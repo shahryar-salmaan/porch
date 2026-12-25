@@ -7,7 +7,8 @@ import com.porch.app.PorchApp
 
 /**
  * Your own reactions, like Messenger: the emojis in your picker, in order.
- * The first is your quick reaction (a tap or double-tap gives it).
+ * The first is your quick reaction in chats (a double-tap gives it). On posts and comments a tap always gives
+ * a heart: with another emoji there the heart seemed gone (25 Dec 2026).
  * Saved in the database (reaction_sets, update 016) so the website and the app share it,
  * and kept on the phone too so pickers open at once.
  */

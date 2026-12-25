@@ -939,7 +939,6 @@ select.audience { appearance: none; -webkit-appearance: none; font: inherit; fon
 .msg-delivery + .typing-row { margin-top: -20px; }
 .typing-faces { display: flex; flex: none; }
 .typing-faces .avatar + .avatar { margin-left: -12px; box-shadow: 0 0 0 2px var(--bg); }
-.typing-who { min-width: 0; align-self: center; padding-right: 36px; font-size: 12px; color: var(--muted); }
 /* as tall as a one-line message */
 .typing-bubble { display: inline-flex; flex: none; align-items: center; gap: 5px; height: 36px; background: var(--soft); border-radius: 20px; padding: 0 14px; transform-origin: 0 100%; animation: typingIn 0.28s cubic-bezier(0.3, 1.4, 0.6, 1); }
 .typing-bubble i { width: 8px; height: 8px; border-radius: 50%; background: var(--muted); animation: typingDot 1.2s ease-in-out infinite; }
@@ -1359,9 +1358,6 @@ a:focus-visible, button:focus-visible { outline: 2px solid var(--accent); outlin
 .comment-react-sum { margin-left: auto; background: var(--accent-soft); border-radius: 999px; padding: 1px 7px; font-size: 12px; color: var(--muted); }
 .comment-more { display: block; margin: -4px 0 10px 36px; padding: 0; font-weight: 600; }
 .comment-picker::after { content: ''; position: absolute; left: 0; right: 0; top: 100%; height: 8px; }
-.r-emoji.idle { filter: grayscale(1); opacity: .7; }
-.action:hover .r-emoji.idle { filter: none; opacity: 1; }
-.big-emoji { font-size: 80px; line-height: 1; }
 .react-picker button.on, .msg-quick-pick button.on { background: var(--accent-soft); }
 
 /* Settings: your reactions */
@@ -1524,8 +1520,20 @@ img.emo { width: 1.25em; height: 1.25em; vertical-align: -0.28em; display: inlin
 .ep-grid img.emo, .msg-sheet-reacts img.emo { width: 1.15em; height: 1.15em; vertical-align: middle; }
 
 /* A chat photo full screen, with Save and Close */
-.photo-viewer { position: fixed; inset: 0; z-index: 80; background: rgba(0,0,0,.92); display: grid; place-items: center; animation: pvIn .16s ease-out; }
+.photo-viewer { overflow: hidden; position: fixed; inset: 0; z-index: 80; background: rgba(0,0,0,.92); display: grid; place-items: center; animation: pvIn .16s ease-out; }
 .photo-viewer img { max-width: 100vw; max-height: 100dvh; object-fit: contain; }
+.pv-slide { position: absolute; inset: 0; display: grid; place-items: center; }
+.pv-slide.glide { transition: transform .26s cubic-bezier(.2,.8,.2,1); }
+.pv-touch { width: 100%; height: 100%; display: grid; place-items: center; touch-action: none; }
+.pv-wait { width: 32px; height: 32px; border-radius: 50%; border: 3px solid rgba(255,255,255,.25); border-top-color: #fff; animation: pvWait .8s linear infinite; }
+@keyframes pvWait { to { transform: rotate(1turn); } }
+.pv-count { align-self: center; padding: 6px 12px; border-radius: 999px; background: rgba(0,0,0,.5); color: #fff; font-size: 14px; font-weight: 600; }
+.pv-side { position: fixed; top: calc(50% - 22px); }
+.pv-side.left { left: 14px; }
+.pv-side.right { right: 14px; }
+.pv-side.right svg { transform: scaleX(-1); }
+@media (hover: none) { .pv-side { display: none; } }
+@media (prefers-reduced-motion: reduce) { .pv-slide.glide { transition: none; } }
 .pv-bar { position: fixed; top: max(10px, env(safe-area-inset-top)); left: 10px; right: 10px; display: flex; justify-content: space-between; pointer-events: none; }
 .pv-btn { pointer-events: auto; width: 44px; height: 44px; border-radius: 50%; border: 0; background: rgba(255,255,255,.14); color: #fff; display: grid; place-items: center; cursor: pointer; }
 .pv-btn:hover { background: rgba(255,255,255,.24); }

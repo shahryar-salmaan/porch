@@ -1,5 +1,5 @@
 // Your own reactions, like Messenger: everyone picks the emojis in their picker.
-// The first one is what a single tap (or double-click) gives.
+// The first one is what a double-click on a message gives. Posts and comments always start with a heart.
 // The set is saved in the database (table reaction_sets, update 016), so it follows
 // you between the website and the app. Until then it lives in this browser only.
 import { useEffect, useSyncExternalStore } from 'react';

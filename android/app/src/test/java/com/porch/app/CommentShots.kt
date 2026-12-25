@@ -49,14 +49,14 @@ class CommentShots {
         }
     } } }
 
-    /** Press and hold opens the choices; the heart sends your quick reaction. */
+    /** Press and hold opens the choices; the heart always gives a heart, whatever your quick reaction is. */
     @Test fun holdAndReact() {
         Fake.signIn()
         var got: String? = null; var deleted = 0
         rule.setContent { com.porch.app.ui.theme.PorchTheme { CommentRow(c(1, "a", "Sam Hasan", "Good morning"), pinned = false, onPin = null, canDelete = true, canReport = true,
             onOpenProfile = {}, onReply = {}, onDelete = { deleted++ }, onReport = {}, meId = "me", onReact = { got = it }) } }
         rule.onNodeWithContentDescription("React").performClick()
-        rule.runOnIdle { assertEquals(com.porch.app.data.MyReactions.quickKind, got) }
+        rule.runOnIdle { assertEquals("love", got) }
         rule.onNodeWithText("Good morning").performTouchInput { longClick() }
         rule.onNodeWithText("Delete").performClick()
         rule.runOnIdle { assertEquals(1, deleted) }

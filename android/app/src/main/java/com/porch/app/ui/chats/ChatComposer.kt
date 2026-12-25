@@ -137,8 +137,10 @@ internal class ComposerActions(
 )
 
 /**
- * The message box: + , the words, then photo, voice and stickers, all in one rounded bar.
+ * The message box: + and photo, the words, then voice and stickers, all in one rounded bar.
  * While you type, photo and voice step aside so the message has the room (they're still under the +).
+ * Nothing to press stands in the middle: that is right above the phone's home button, and a thumb on its way there
+ * kept opening the photos.
  */
 @Composable
 internal fun ChatMessageBar(
@@ -158,14 +160,14 @@ internal fun ChatMessageBar(
             // the + turns into a × while its panel is open
             if (extras) {
                 BarIcon(PorchIcons.Plus, if (plusOpen) "Close" else "Add to your message", actions.onPlus, Modifier.rotate(turn))
+                AnimatedVisibility(!typing, enter = expandHorizontally() + fadeIn(), exit = shrinkHorizontally() + fadeOut()) {
+                    BarIcon(PorchIcons.Photo, "Add photos or GIFs", actions.onPhotos)
+                }
             } else Spacer(Modifier.width(12.dp))
         },
         trailing = {
-            AnimatedVisibility(extras && !typing, enter = expandHorizontally() + fadeIn(), exit = shrinkHorizontally() + fadeOut()) {
-                Row {
-                    BarIcon(PorchIcons.Photo, "Add photos or GIFs", actions.onPhotos)
-                    if (canRecord) MicButton(actions.onMic, actions.hold)
-                }
+            AnimatedVisibility(extras && canRecord && !typing, enter = expandHorizontally() + fadeIn(), exit = shrinkHorizontally() + fadeOut()) {
+                MicButton(actions.onMic, actions.hold)
             }
             BarIcon(if (stickersOpen) PorchIcons.Keyboard else PorchIcons.Smile,
                 if (stickersOpen) "Show the keyboard" else if (extras && canSticker) "Stickers and emoji" else "Emoji", actions.onStickers)

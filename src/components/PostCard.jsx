@@ -7,7 +7,8 @@ import { useApp } from '../lib/live.js';
 import { viewAs } from '../lib/viewAs.js';
 import { ownerRemove } from '../lib/ownerRemove.js';
 import { useT } from '../lib/i18n.jsx';
-import { deletePhotos, fetchBadges, pastedImage, uploadPhoto } from '../lib/util.js';
+import { pastedPictures } from '../lib/pasted.js';
+import { deletePhotos, fetchBadges, uploadPhoto } from '../lib/util.js';
 import { PhotoViewer } from './PhotoViewer.jsx';
 import { Avatar, BadgeIcons, NameBadges, ProfileLink } from './Bits.jsx';
 import { ask, askText, showError, toast, toastAction } from '../lib/feedback.jsx';
@@ -33,7 +34,6 @@ export default function PostCard({ post, pinned, onPin, badges, onChanged, start
   const isOwner = staff?.role === 'owner';
   const t = useT();
   const reactSet = useReactionSet(me?.id);
-  const quick = reactSet[0];
   const [open, setOpen] = useState(startOpen);
   const [menu, setMenu] = useState(false);
   // who can comment (086): read when your own post's menu opens
@@ -101,10 +101,20 @@ export default function PostCard({ post, pinned, onPin, badges, onChanged, start
     const now = Date.now();
     if (now - lastTap.current < 320) {
       lastTap.current = 0;
+      clearTimeout(openTimer.current);
       setBurst((n) => n + 1);
-      if (!reaction) react(quick.kind);
-    } else lastTap.current = now;
+      if (!reaction) react('love');
+    } else {
+      // one tap opens it, once it's sure that no second one follows
+      lastTap.current = now;
+      const n = e.target.closest?.('[data-photo]')?.dataset.photo;
+      clearTimeout(openTimer.current);
+      if (n !== undefined) openTimer.current = setTimeout(() => setViewing(Number(n)), 320);
+    }
   }
+  const openTimer = useRef(null);
+  useEffect(() => () => clearTimeout(openTimer.current), []);
+  const [viewing, setViewing] = useState(null); // the photo open full screen (its number)
 
   async function toggleSave() {
     setMenu(false);
@@ -379,15 +389,16 @@ export default function PostCard({ post, pinned, onPin, badges, onChanged, start
               <div className={post.additional_image_urls?.length ? 'post-photo-gallery' : undefined}
                 tabIndex={post.additional_image_urls?.length ? 0 : undefined}
                 aria-label={post.additional_image_urls?.length ? t('photosLabel') : undefined}>
-                {[post.image_url, ...(post.additional_image_urls || [])].map((url) => (
-                  <img key={url} className="post-img" src={url} alt="" loading="lazy" decoding="async" draggable="false"
+                {[post.image_url, ...(post.additional_image_urls || [])].map((url, n) => (
+                  <img key={url} data-photo={n} className="post-img" src={url} alt="" loading="lazy" decoding="async" draggable="false"
                     style={{ aspectRatio: Math.min(2.4, Math.max(0.8, shapeOf(url) || 1.33)) }}
                     onLoad={(e) => { const { naturalWidth: w, naturalHeight: h } = e.currentTarget; if (w && h) { rememberShape(url, w / h); e.currentTarget.style.aspectRatio = String(Math.min(2.4, Math.max(0.8, w / h))); } }} />
                 ))}
               </div>
-              {burst > 0 && <span key={burst} className="big-heart" aria-hidden="true">{quick.kind === 'love' ? <Icon name="heartFilled" size={88} /> : <span className="big-emoji"><Emoji e={quick.emoji} /></span>}</span>}
+              {burst > 0 && <span key={burst} className="big-heart" aria-hidden="true"><Icon name="heartFilled" size={88} /></span>}
             </div>
           )}
+          {viewing !== null && post.image_url && <PhotoViewer list={[post.image_url, ...(post.additional_image_urls || [])]} start={viewing} onClose={() => setViewing(null)} />}
           {post.quoteOf && <QuotedPost id={post.quoteOf} />}
           <div className="post-actions">
             <div className="react-wrap" ref={pickerRef} onMouseEnter={() => window.matchMedia('(hover: hover)').matches && setPicker(true)} onMouseLeave={() => setPicker(false)}>
@@ -404,18 +415,17 @@ export default function PostCard({ post, pinned, onPin, badges, onChanged, start
               )}
               <button
                 className={`action ${reaction ? `reacted r-${reaction}` : ''}`}
-                onClick={() => react(reaction || quick.kind)}
+                onClick={() => react(reaction || 'love')}
                 onPointerDown={holdStart}
                 onPointerUp={holdEnd}
                 onPointerLeave={holdEnd}
                 onPointerCancel={holdEnd}
                 onContextMenu={(e) => e.preventDefault()}
-                aria-label={reactionLabel(t, reaction || quick.kind)}
+                aria-label={reactionLabel(t, reaction || 'love')}
                 aria-pressed={Boolean(reaction)}
               >
                 {reaction && reaction !== 'love' ? <span className="r-emoji"><Emoji e={reactionEmoji(reaction)} /></span>
-                  : reaction || quick.kind === 'love' ? <Icon name={reaction ? 'heartFilled' : 'heart'} size={20} />
-                  : <span className="r-emoji idle"><Emoji e={quick.emoji} /></span>}
+                  : <Icon name={reaction ? 'heartFilled' : 'heart'} size={20} /> /* always the heart: your quick reaction is for chats */}
               </button>
               {/* the count sits right next to the heart, as in the app */}
               {likeCount > 0 && (
@@ -892,7 +902,7 @@ function Comments({ postId, postAuthor, authorName, onChanged }) {
           value={text}
           maxLength={500}
           onChange={(e) => setText(e.target.value)}
-          onPaste={(e) => { const f = !editing && pastedImage(e); if (f) { e.preventDefault(); takePhoto(f); } }}
+          onPaste={(e) => { const got = editing ? null : pastedPictures(e); if (got) { e.preventDefault(); got.then(([f]) => takePhoto(f)); } }}
         />
         {!editing && (
           <label className="icon-btn" title={t('addPhoto')} aria-label={t('addPhoto')}>
@@ -996,7 +1006,7 @@ function CommentRow({ c, pinned, onPin, isReply, badges, reactions, canDelete, o
                 type="button"
                 className={`link-btn ${mine ? `reacted r-${mine}` : 'muted'}`}
                 style={{ minHeight: 44 }}
-                onClick={() => { if (hold.current === 'done') { hold.current = null; return; } onReact(mine || reactSet[0].kind); }}
+                onClick={() => { if (hold.current === 'done') { hold.current = null; return; } onReact(mine || 'love'); }}
                 onPointerDown={holdStart}
                 onPointerUp={holdEnd}
                 onPointerLeave={holdEnd}
