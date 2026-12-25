@@ -45,7 +45,8 @@ different=$(comm -23 "$work/rows" "$work/have" | wc -l)
 sql < tools/restore/after.sql > /dev/null 2> "$work/log" || { echo "The last steps failed."; errors "$work/log"; exit 1; }
 
 # every table, function, rule and permission must be word for word what the backup has
-plain() { grep -vE '^(--|SET |SELECT pg_catalog|\\(un)?restrict |$)' | tr -d '() ' | sort; }   # Postgres writes some brackets another way the second time
+# (the two storage lines are about their owner at Supabase, who isn't the owner in this copy)
+plain() { grep -vE '^(--|SET |SELECT pg_catalog|\\(un)?restrict |REVOKE ALL ON TABLE storage\.(buckets|objects) FROM supabase_storage_admin;$|$)' | tr -d '() ' | sort; }   # Postgres writes some brackets another way the second time
 docker exec -i "$box" pg_restore --schema-only --no-owner -f - < "$work/dump" | plain > "$work/want"
 docker exec "$box" pg_dump -U supabase_admin -d postgres --schema-only --no-owner --schema=public --schema=porch_private --schema=auth --schema=storage | plain > "$work/have"
 different=$(diff "$work/want" "$work/have" | grep -c '^[<>]' || true)
