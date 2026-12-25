@@ -24,11 +24,11 @@ import kotlinx.serialization.json.Json
 data class SavedAccount(val id: String, val me: Me, val session: UserSession)
 
 /** The kept accounts, written down at once (a sign-in key works only once, so the newest one must never be lost). */
-internal class AccountBook(private val read: () -> String?, private val write: (String) -> Boolean) {
+internal class AccountBook(private val read: () -> String?, private val write: (String) -> Boolean, private val trouble: (Throwable) -> Unit = {}) {
     private val json = Json { ignoreUnknownKeys = true; encodeDefaults = true }
     private val list = ListSerializer(SavedAccount.serializer())
 
-    fun all(): List<SavedAccount> = runCatching { read()?.let { json.decodeFromString(list, it) } }.getOrNull().orEmpty()
+    fun all(): List<SavedAccount> = runCatching { read()?.let { json.decodeFromString(list, it) } }.onFailure { trouble(it) }.getOrNull().orEmpty()
     fun keep(a: SavedAccount) { if (!write(json.encodeToString(list, listOf(a) + all().filter { it.id != a.id }))) throw IOException("account_not_kept") }
     fun drop(id: String) { val now = all(); if (now.any { it.id == id }) write(json.encodeToString(list, now.filter { it.id != id })) }
 }
@@ -45,7 +45,7 @@ internal interface SignIns {
 }
 
 /** The steps of adding, switching and removing, in an order that never leaves you without a sign-in. The website does the same (accounts.js). */
-internal class AccountSteps(private val book: AccountBook, private val signIns: SignIns) {
+internal class AccountSteps(private val book: AccountBook, private val signIns: SignIns, private val note: (String) -> Unit = {}) {
     fun others(current: String?) = book.all().filter { it.id != current }
 
     suspend fun add(email: String, password: String, me: Me) {
@@ -76,7 +76,7 @@ internal class AccountSteps(private val book: AccountBook, private val signIns: 
     private suspend fun change(to: UserSession, me: Me?, their: Me?) {
         val mine = signIns.current()
         if (me != null) book.keep(SavedAccount(me.accountId, me, mine ?: throw IOException("account_not_kept")))
-        signIns.take(to, their)
+        note("kept yours"); signIns.take(to, their); note("changed")
     }
 
     private suspend fun renew(saved: SavedAccount): UserSession {
@@ -98,7 +98,7 @@ object Accounts {
     const val MOST = 5   // the one in use included
 
     private val prefs get() = PorchApp.instance.getSharedPreferences("porch_session", Context.MODE_PRIVATE)
-    private val book = AccountBook({ prefs.getString("accounts", null) }, { prefs.edit().putString("accounts", it).commit() })
+    private val book = AccountBook({ prefs.getString("accounts", null) }, { prefs.edit().putString("accounts", it).commit() }, { android.util.Log.w("Porch", "accounts can't be read: ${it.javaClass.name}") })
     private val steps = AccountSteps(book, object : SignIns {
         override suspend fun current() = if (Backend.ensureSession()) Backend.client.auth.currentSessionOrNull() else null
         override suspend fun renew(key: String) = try { Backend.client.auth.refreshSession(key) }   // (only answers; the sign-in in use isn't touched)
@@ -106,7 +106,7 @@ object Accounts {
         override suspend fun signIn(email: String, password: String) = Repo.signInBeside(email, password)
         override suspend fun signOut(session: UserSession) = Repo.signOutBeside(session)
         override suspend fun take(session: UserSession, me: Me?) = AppState.changeAccount(me) { Backend.client.auth.importSession(session) }
-    })
+    }, { android.util.Log.i("Porch", "switching account: $it") })
 
     // Not tied to a screen: the screen you switch from goes away half-way.
     private val scope = CoroutineScope(SupervisorJob() + Dispatchers.Main.immediate)
@@ -123,7 +123,8 @@ object Accounts {
     /** "Add another account" is on screen. */
     val adding = MutableStateFlow(false)
 
-    fun load() { _kept.value = runCatching { book.all() }.getOrDefault(emptyList()) }
+    // (the log says how many, never who)
+    fun load() { _kept.value = runCatching { book.all() }.getOrDefault(emptyList()); android.util.Log.i("Porch", "accounts kept: ${_kept.value.size}") }
 
     private suspend fun <T> run(work: suspend () -> T): T = scope.async { one.withLock { try { work() } finally { load() } } }.await()
 
