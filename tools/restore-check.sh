@@ -49,7 +49,9 @@ plain() { grep -vE '^(--|SET |SELECT pg_catalog|\\(un)?restrict |$)' | tr -d '()
 docker exec -i "$box" pg_restore --schema-only --no-owner -f - < "$work/dump" | plain > "$work/want"
 docker exec "$box" pg_dump -U supabase_admin -d postgres --schema-only --no-owner --schema=public --schema=porch_private --schema=auth --schema=storage | plain > "$work/have"
 different=$(diff "$work/want" "$work/have" | grep -c '^[<>]' || true)
-[ -s "$work/want" ] && [ "$different" = 0 ] || { echo "$different lines of the tables, functions or permissions are not the same as in the backup."; exit 1; }
+[ -s "$work/want" ] && [ "$different" = 0 ] || { echo "$different lines of the tables, functions or permissions are not the same as in the backup."
+  # permission lines only; a webhook's line has a secret in it, so of anything else just how it begins
+  diff "$work/want" "$work/have" | grep '^[<>]' | sed -E '/^. (GRANT|REVOKE)[A-Za-z0-9_,.;"]*$/!s/^(.{14}).*/\1.../' | head; exit 1; }
 
 sql < tools/restore/check.sql > /dev/null 2> "$work/log" || { echo "Everything is there, but it doesn't work:"; errors "$work/log"; exit 1; }
 echo "Practice restore worked: $(wc -l < "$work/rows") tables, every row back, sign-ins, chats and feed open, privacy rules on. It took $((SECONDS - began)) seconds."
