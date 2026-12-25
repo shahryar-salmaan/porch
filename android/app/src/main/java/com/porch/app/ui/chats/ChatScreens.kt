@@ -364,6 +364,11 @@ object Drafts {
     }
     /** For the chat list: the draft, if any (memory only after the first look, so the list stays quick). */
     fun peek(context: android.content.Context, profileId: String, chatId: String): String = get(context, profileId, chatId)
+    fun clear(context: android.content.Context, profileId: String) {
+        val mine = "$profileId:"
+        memory.keys.removeAll { it.startsWith(mine) }
+        prefs(context).edit().apply { prefs(context).all.keys.filter { it.startsWith(mine) }.forEach(::remove) }.apply()
+    }
     fun clearAll(context: android.content.Context) { memory.clear(); prefs(context).edit().clear().apply() }
 }
 
@@ -388,6 +393,7 @@ fun ChatsScreen(
     onOpenChat: (String) -> Unit,
     onNewChat: () -> Unit,
     onOpenApp: (() -> Unit)? = null,
+    onNotificationSettings: (() -> Unit)? = null,
 ) {
     val me = AppState.me ?: return
     var search by rememberSaveable(me.id) { mutableStateOf("") }
@@ -529,6 +535,7 @@ fun ChatsScreen(
                                     text = { Text(ChatInbox.Ignored.title) },
                                     onClick = { menuOpen = false; inbox = ChatInbox.Ignored },
                                 )
+                                ChatHeadsChoice(onNotificationSettings) { menuOpen = false }
                             }
                         }
                     }

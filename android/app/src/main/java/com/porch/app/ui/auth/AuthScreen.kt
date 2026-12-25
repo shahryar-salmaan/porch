@@ -26,6 +26,7 @@ import com.porch.app.ui.components.Text
 import androidx.compose.material3.TextButton
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.LaunchedEffect
+import androidx.compose.runtime.collectAsState
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.rememberCoroutineScope
@@ -59,8 +60,9 @@ import kotlinx.coroutines.launch
 private enum class Mode { SignIn, SignUp, Reset }
 
 /** Sign in, create an account (open to everyone), or get a password-reset email. */
+/** [adding]: the name of who is signed in, when another account is added beside theirs. */
 @Composable
-fun AuthScreen() {
+fun AuthScreen(adding: String? = null, onCancel: () -> Unit = {}) {
     var byCode by remember { mutableStateOf(false) }
     var code by remember { mutableStateOf("") }
     var replacement by remember { mutableStateOf("") }
@@ -78,6 +80,9 @@ fun AuthScreen() {
     var notice by rememberSaveable { mutableStateOf<String?>(null) }
     var triedSubmit by rememberSaveable { mutableStateOf(false) }
     val scope = rememberCoroutineScope()
+
+    val kept by com.porch.app.data.Accounts.kept.collectAsState()
+    val others = adding == null && com.porch.app.data.Accounts.others(kept).isNotEmpty()
 
     // Check the username while typing (after a short pause).
     LaunchedEffect(username, mode) {
@@ -131,15 +136,15 @@ fun AuthScreen() {
         scope.launch {
             val r = attempt {
                 when (mode) {
-                    Mode.SignIn -> { Repo.signIn(email, password); null }
-                    Mode.SignUp -> if (Repo.signUp(email, password, username, name)) "check" else null
+                    Mode.SignIn -> { if (adding != null) com.porch.app.data.Accounts.add(email, password) else Repo.signIn(email, password); null }
+                    Mode.SignUp -> if (if (adding != null) com.porch.app.data.Accounts.signUp(email, password, username, name) else Repo.signUp(email, password, username, name)) "check" else null
                     Mode.Reset -> { Repo.sendPasswordReset(email); "reset" }
                 }
             }
             busy = false
             r.onSuccess {
                 when (it) {
-                    "check" -> { notice = "Almost done! We sent a link to $email. Open it to confirm your account, then sign in."; mode = Mode.SignIn }
+                    "check" -> { notice = "Almost done! We sent a link to $email. Open it to confirm your account, then sign in." + if (adding != null) " $adding stays saved on this phone." else ""; mode = Mode.SignIn }
                     "reset" -> notice = "If an account uses $email, we sent it a link to choose a new password."
                 }
             }.onFailure { error = Errors.message(it) }
@@ -153,6 +158,7 @@ fun AuthScreen() {
         horizontalAlignment = Alignment.CenterHorizontally,
         verticalArrangement = Arrangement.Center,
     ) {
+        if (adding != null) AddingTop(adding, onCancel) else {
         Image(
             painterResource(R.drawable.ic_porch_logo), contentDescription = null,
             modifier = Modifier.size(76.dp).shadow(18.dp, androidx.compose.foundation.shape.RoundedCornerShape(20.dp), clip = true),
@@ -173,7 +179,9 @@ fun AuthScreen() {
             color = MaterialTheme.colorScheme.onSurfaceVariant,
             textAlign = TextAlign.Center,
         )
+        }
         Spacer(Modifier.height(Space.xl))
+        if (adding == null && mode == Mode.SignIn) ContinueAs()
 
         Card(
             // no box around the form: just the fields on the page
@@ -183,7 +191,7 @@ fun AuthScreen() {
             AnimatedContent(targetState = mode, label = "auth mode") { m ->
                 Column(Modifier.padding(vertical = Space.md), verticalArrangement = Arrangement.spacedBy(Space.md)) {
                     Text(
-                        when (m) { Mode.SignIn -> "Sign in"; Mode.SignUp -> "Create your account"; Mode.Reset -> "Reset your password" },
+                        when (m) { Mode.SignIn -> if (others) "Or sign in" else "Sign in"; Mode.SignUp -> "Create your account"; Mode.Reset -> "Reset your password" },
                         style = MaterialTheme.typography.headlineSmall.copy(fontWeight = androidx.compose.ui.text.font.FontWeight.Bold),
                         color = MaterialTheme.colorScheme.onBackground,
                     )

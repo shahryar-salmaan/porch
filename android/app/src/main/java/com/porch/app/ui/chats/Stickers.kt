@@ -122,9 +122,13 @@ object Stickers {
         create(profileId, bytes)
     }
 
+    /** Another account is used now: out of memory only, each profile's recent ones stay on the phone. */
+    fun forget() { mine.value = null; favourites.value = null; recent.value = emptyList(); sent.clear() }
+    fun clear(context: Context, profileId: String) { prefs(context).edit().remove("recent:$profileId").apply() }
+
     /** Signed out: nothing stays for the next person on this phone. */
     fun clear() {
-        mine.value = null; favourites.value = null; recent.value = emptyList(); sent.clear()
+        forget()
         prefs(com.porch.app.PorchApp.instance).edit().clear().apply()
     }
 

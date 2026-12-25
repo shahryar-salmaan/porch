@@ -26,6 +26,7 @@ class PorchApp : Application(), SingletonImageLoader.Factory {
         com.porch.app.notify.ChatHeads.watchApp(this)
         AppState.start()
         // Messages written with no internet wait in the outbox; send them when it's back.
+        com.porch.app.data.Accounts.load()
         com.porch.app.data.Outbox.load()
         com.porch.app.data.Connectivity.start(this) { com.porch.app.data.Outbox.flush(); com.porch.app.data.MiniApps.syncAll(); AppState.bump(); AppState.bumpChats() }
         com.porch.app.data.Outbox.flush()

@@ -112,7 +112,10 @@ android {
         unitTests.all { it.systemProperty("roborazzi.test.record", "true") }
     }
     lint {
-        abortOnError = false
+        // Only one question, and it must pass: does Porch use anything that older phones (Android 8 and up) don't have?
+        // The Prayer times page did, and closed Porch on Android 11 and older (25 Dec 2026).
+        checkOnly += "NewApi"
+        abortOnError = true
         checkReleaseBuilds = false
     }
 }

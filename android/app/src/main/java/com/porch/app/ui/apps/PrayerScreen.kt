@@ -57,6 +57,9 @@ import java.time.format.DateTimeFormatter
 
 private val Teal = Color(0xFF0E8C8C)
 
+/** "2 h 5 min". Never Duration.toMinutesPart() and the like: Android 11 and older don't have them, and Porch closed there. */
+internal fun hoursMinutes(d: java.time.Duration): String = (if (d.toHours() > 0) "${d.toHours()} h " else "") + "${d.toMinutes() % 60} min"
+
 /** Today's prayer times, the next one with a countdown, and optional reminders. */
 @Composable
 fun PrayerScreen(onBack: () -> Unit) {
@@ -103,12 +106,12 @@ fun PrayerScreen(onBack: () -> Unit) {
                     Spacer(Modifier.height(Space.sm))
                     Text("Next: $nextName", color = Color.White.copy(alpha = 0.9f))
                     Text(PrayerTimes.clock(nextAt.toLocalTime()), color = Color.White, fontSize = 40.sp, fontWeight = FontWeight.Bold)
-                    Text("in " + (if (left.toHours() > 0) "${left.toHours()} h " else "") + "${left.toMinutesPart()} min",
+                    Text("in ${hoursMinutes(left)}",
                         color = Color.White.copy(alpha = 0.9f))
                     if (current != null) {
                         val until = java.time.Duration.between(now, current.end)
                         Text("Now: ${current.name} waqt, until ${PrayerTimes.clock(current.end.toLocalTime())} · " +
-                            (if (until.toHours() > 0) "${until.toHours()} h " else "") + "${until.toMinutesPart()} min left",
+                            "${hoursMinutes(until)} left",
                             color = Color.White, fontWeight = FontWeight.SemiBold, style = MaterialTheme.typography.bodyMedium, modifier = Modifier.padding(top = 6.dp))
                     }
                     avoid.firstOrNull { !now.isBefore(it.start) && now.isBefore(it.end) }?.let { a ->

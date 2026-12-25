@@ -8,6 +8,7 @@ const [port, dir] = process.argv.slice(2);
 const id = (n) => `${String(n).repeat(8)}-${String(n).repeat(4)}-4${String(n).repeat(3)}-8${String(n).repeat(3)}-${String(n).repeat(12)}`;
 const ago = (minutes) => new Date(Date.now() - minutes * 60_000).toISOString().replace('Z', '+00:00');
 const ACCOUNT = id('a');
+const SECOND = id('b');   // another account, for "Add another account"
 const CHAT = id('c');
 const GROUP = id('d');
 
@@ -26,7 +27,7 @@ const people = (host) => [['salma', 'Salma Khatun'], ['nadia', 'Nadia Rahman', '
   .map(([username, display_name, verified = null], i) => ({ id: id(i + 1), username, display_name, verified, avatar_url: i < 3 ? photo(host, `p${i}`) : null, cover_url: null, bio: 'Tea first, talk later.',
     created_at: ago(300_000), is_bot: false, is_page: false, discoverable: true, status: 'auto', activity: '' }));
 
-function answer(name, { host, one, eq, signIn }) {
+function answer(name, { host, one, eq, signIn, account }) {
   const who = people(host);
   const [me, nadia, tanvir, arif] = who;
   const list = (rows) => (one ? rows[0] ?? null : rows);
@@ -51,8 +52,8 @@ function answer(name, { host, one, eq, signIn }) {
   ];
   switch (name) {
     case 'user': return signIn;
-    case 'profile_owners': return [{ is_main: true, profile: me }];
-    case 'account_settings': return list([{ active_profile: me.id }]);
+    case 'profile_owners': return [{ is_main: true, profile: account === SECOND ? nadia : me }];
+    case 'account_settings': return list([{ active_profile: (account === SECOND ? nadia : me).id }]);
     case 'is_banned': return false;
     case 'my_staff': case 'my_ban': case 'im_here': return null;
     case 'feed_posts_with_photos': case 'feed_posts': case 'tag_posts': case 'saved_posts': return posts;
@@ -84,15 +85,29 @@ function answer(name, { host, one, eq, signIn }) {
   }
 }
 
-const signIn = { id: ACCOUNT, aud: 'authenticated', role: 'authenticated', email: 'test@example.com', app_metadata: {}, user_metadata: {}, identities: [], created_at: ago(9000), updated_at: ago(9000) };
+const person = (account) => ({ id: account, aud: 'authenticated', role: 'authenticated', email: 'test@example.com', app_metadata: {}, user_metadata: {}, identities: [], created_at: ago(9000), updated_at: ago(9000) });
+const b64 = (o) => Buffer.from(JSON.stringify(o)).toString('base64url');
+const accountOf = (q) => { try { return JSON.parse(Buffer.from(q.headers.authorization.split('.')[1], 'base64url')).sub || ACCOUNT; } catch { return ACCOUNT; } };
+// Signing in as at the real server: each refresh key works once.
+let keys = 0; const good = new Map([['r', ACCOUNT]]);
+const signInAs = (account) => {
+  const exp = Math.floor(Date.now() / 1000) + 86400; const key = `r${++keys}`; good.set(key, account);
+  return { access_token: `${b64({ alg: 'HS256', typ: 'JWT' })}.${b64({ sub: account, exp, role: 'authenticated', aal: 'aal1', session_id: account })}.x`, refresh_token: key, expires_in: 86400, expires_at: exp, token_type: 'bearer', user: person(account) };
+};
 createServer({ key: readFileSync(`${dir}/srv.key`), cert: readFileSync(`${dir}/srv.pem`) }, (q, s) => {
-  q.resume().on('end', () => {
+  let sent = ''; q.on('data', (d) => { sent += d; }).on('end', () => {
     const url = new URL(q.url, `https://${q.headers.host}`);
     const send = (status, type, body) => { appendFileSync(`${dir}/requests.log`, `${status} ${q.method} ${url.host}${url.pathname}\n`); s.writeHead(status, { 'content-type': type, 'content-range': '0-9/10' }); s.end(body); };
     if (url.pathname.endsWith('.png')) return send(200, 'image/png', PICTURE);
     if (!/^\/(rest|auth)\//.test(url.pathname)) return send(404, 'application/json', '{}');
+    if (url.pathname === '/auth/v1/token') {
+      const ask = JSON.parse(sent || '{}'); const account = ask.email ? (ask.email === 'second@example.com' ? SECOND : ACCOUNT) : good.get(ask.refresh_token);
+      good.delete(ask.refresh_token);
+      return account ? send(200, 'application/json', JSON.stringify(signInAs(account))) : send(400, 'application/json', '{"code":400,"error_code":"refresh_token_already_used","msg":"Invalid Refresh Token: Already Used"}');
+    }
+    const account = accountOf(q); const signIn = person(account);
     const eq = (k) => (url.searchParams.get(k) || '').replace(/^eq\./, '');
     const one = (q.headers.accept || '').includes('object');
-    return send(200, 'application/json', JSON.stringify(answer(url.pathname.split('/').pop(), { host: url.host, one, eq, signIn })));
+    return send(200, 'application/json', JSON.stringify(answer(url.pathname.split('/').pop(), { host: url.host, one, eq, signIn, account })));
   });
 }).on('upgrade', (q, socket) => socket.destroy()).listen(Number(port), '127.0.0.1', () => console.log('ready'));

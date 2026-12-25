@@ -180,6 +180,15 @@ fun PorchRoot() {
                 androidx.compose.runtime.key(view?.session) {
                     view?.let { v -> com.porch.app.ui.profile.ViewFrame(v.profile) { MainScreen() } } ?: MainScreen()
                 }
+                // "Add another account": over the app, which waits underneath
+                val adding by com.porch.app.data.Accounts.adding.collectAsState()
+                if (adding && view == null) {
+                    fun back() { com.porch.app.data.Accounts.adding.value = false }
+                    androidx.activity.compose.BackHandler(onBack = ::back)
+                    androidx.compose.material3.Surface(Modifier.fillMaxSize(), color = MaterialTheme.colorScheme.background) {
+                        AuthScreen(adding = s.me.active.displayName, onCancel = ::back)
+                    }
+                }
             }
         }
     }
@@ -439,7 +448,7 @@ fun MainScreen() {
             }
             page<NoteRoute> { com.porch.app.ui.apps.NoteEditor(it.toRoute<NoteRoute>().id, onBack = back) }
             page<FriendsRoute> { TabPage(tabPad) { FriendsScreen(profile, onFindPeople = { nav.navigate(SearchRoute) }) } }
-            page<ChatsRoute> { TabPage(tabPad) { ChatsScreen(chat, onNewChat = { nav.navigate(NewChatRoute) }) } }
+            page<ChatsRoute> { TabPage(tabPad) { ChatsScreen(chat, onNewChat = { nav.navigate(NewChatRoute) }, onNotificationSettings = { nav.navigate(SettingsSectionRoute("notifications")) }) } }
             page<MeRoute> { TabPage(tabPad) {
                 MeScreen(profile, post, onEditAbout = { nav.navigate(EditProfileRoute(about = true)) { launchSingleTop = true } }, onEditProfile = { nav.navigate(EditProfileRoute()) { launchSingleTop = true } }, onOpenShop = { nav.navigate(MiniAppRoute("shop")) { launchSingleTop = true } },
                     onOpenSettings = { s -> nav.navigate(if (s == null) SettingsRoute else SettingsSectionRoute(s)) },

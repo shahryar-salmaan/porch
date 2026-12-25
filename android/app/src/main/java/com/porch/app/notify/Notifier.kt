@@ -288,6 +288,15 @@ object Notifier {
         ChatHeadService.current?.chatRead(chatId)
     }
 
+    /** Another account is used now: chats and news of the one before go (alarms and a trip stay). */
+    fun clearSocial(context: Context) {
+        synchronized(history) { history.clear() }
+        runCatching {
+            val nm = context.getSystemService(android.app.NotificationManager::class.java)
+            nm.activeNotifications.filter { it.tag == TAG_CHAT || it.tag == TAG_GENERAL }.forEach { nm.cancel(it.tag, it.id) }
+        }
+    }
+
     /** Friend requests, comments, reactions, mentions and account news. */
     fun showGeneral(context: Context, key: String, channel: String, title: String, text: String, link: String, avatarUrl: String? = null) {
         if (!firstTime("n:$key")) return
