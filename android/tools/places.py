@@ -6,7 +6,7 @@
 
 Data: GeoNames (geonames.org), licence CC BY 4.0.
 """
-import math, re, sys, unicodedata, zipfile
+import math, os, re, sys, unicodedata, zipfile
 
 NOW = {'Chittagong': 'Chattogram', 'Comilla': 'Cumilla', 'Jessore': 'Jashore', 'Bogra': 'Bogura', 'Barisal': 'Barishal', 'Maulvibazar': 'Moulvibazar',
        'Kishoregonj': 'Kishoreganj', 'Brahmanbaria': 'Brahmanbaria', 'Nilphamari Zila': 'Nilphamari', 'Lalmonirhat District': 'Lalmonirhat', 'Chapai Nababganj': 'Chapainawabganj'}
@@ -93,7 +93,8 @@ def main(src, dst):
         k = (name, area, round(at[0], 2), round(at[1], 2))
         if k in seen: continue
         seen.add(k); lines.append('\t'.join([name, area, kind, f'{at[0]:.4f}', f'{at[1]:.4f}', other]))
-    open(dst, 'w').write('# Places from GeoNames (geonames.org), CC BY 4.0. Made by android/tools/places.py\n' + '\n'.join(lines) + '\n')
+    open(dst, 'w').write('# Places from GeoNames (geonames.org), CC BY 4.0; bus terminals from OpenStreetMap, ODbL. Made by android/tools/places.py\n' + '\n'.join(lines) + '\n'
+        + ''.join(l for l in open(os.path.join(os.path.dirname(os.path.abspath(__file__)), 'stops_bd.tsv')) if not l.startswith('#')))
     print(len(lines), 'places;', unsure, 'upazilas without a town of that name')
 
 main(*sys.argv[1:3])

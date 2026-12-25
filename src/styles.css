@@ -2290,3 +2290,15 @@ input.ma-check { width: 20px; height: 20px; flex: none; margin: 0; }
 .chat-intro p { margin: 0; }
 .chat-intro .btn { margin: 14px 0 10px; }
 .note-places { margin-bottom: 10px; }
+
+/* Notifications: each name opens its own person, the rest of the row opens the thing itself */
+.notification { position: relative; }
+.note-name, .note-open { padding: 0; border: 0; background: none; font: inherit; color: inherit; text-align: left; cursor: pointer; }
+.note-name { font-weight: 700; }
+.note-open::after { content: ''; position: absolute; inset: 0; }
+.note-name, .notification > .note-pic, .notification > .row, .notification > .btn, .notification > div:not(.note-text) { position: relative; z-index: 1; }
+button.note-pic { padding: 0; border: 0; background: none; cursor: pointer; }
+.note-people { max-height: 60vh; overflow-y: auto; }
+.note-person { padding: 7px 0; }
+.note-person .avatar { flex: none; }
+.note-emoji { font-size: 22px; }

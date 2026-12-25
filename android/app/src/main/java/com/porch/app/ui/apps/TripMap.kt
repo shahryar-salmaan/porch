@@ -1,5 +1,7 @@
 package com.porch.app.ui.apps
 
+import androidx.compose.animation.core.animate
+import androidx.compose.animation.core.tween
 import androidx.compose.foundation.Canvas
 import androidx.compose.foundation.background
 import androidx.compose.foundation.clickable
@@ -20,6 +22,7 @@ import androidx.compose.runtime.mutableDoubleStateOf
 import androidx.compose.runtime.mutableStateMapOf
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
+import androidx.compose.runtime.rememberCoroutineScope
 import androidx.compose.runtime.setValue
 import androidx.compose.runtime.snapshotFlow
 import androidx.compose.ui.Alignment
@@ -33,6 +36,7 @@ import androidx.compose.ui.graphics.ColorMatrix
 import androidx.compose.ui.graphics.FilterQuality
 import androidx.compose.ui.graphics.ImageBitmap
 import androidx.compose.ui.graphics.Path
+import androidx.compose.ui.graphics.PathEffect
 import androidx.compose.ui.graphics.asImageBitmap
 import androidx.compose.ui.graphics.drawscope.Stroke
 import androidx.compose.ui.graphics.luminance
@@ -55,6 +59,7 @@ import coil3.request.allowHardware
 import coil3.toBitmap
 import com.porch.app.BuildConfig
 import com.porch.app.ui.components.Text
+import kotlinx.coroutines.Job
 import kotlinx.coroutines.launch
 import kotlinx.coroutines.sync.Semaphore
 import kotlinx.coroutines.sync.withPermit
@@ -76,7 +81,17 @@ class MapLook(lat: Double, lng: Double, zoom: Double) {
     /** Close enough that a circle of [radius] metres fills most of the map. */
     fun fit(radius: Int, tile: Float) {
         val room = minOf(size.width, size.height).takeIf { it > 0 } ?: return
-        zoom = log2(room * 0.36 / (mapSpan(radius.toDouble(), lat) * tile)).coerceIn(4.0, 17.0)
+        zoom = closeFor(radius.toDouble(), room, tile)
+    }
+    private fun closeFor(metres: Double, room: Int, tile: Float) = log2(room * 0.36 / (mapSpan(metres, lat) * tile)).coerceIn(4.0, 17.0)
+    /** Far enough out that a place this many metres away is on the map too. */
+    fun reach(metres: Double, tile: Float): Double = minOf(size.width, size.height).takeIf { it > 0 }?.let { closeFor(metres, it, tile) } ?: zoom
+    /** The ring is too small to see: a finger here is kilometres off. */
+    fun tooFar(radius: Int, tile: Float) = mapSpan(radius.toDouble(), lat) * 2.0.pow(zoom) < 0.1
+    /** Moves there in a moment, not with a jump. */
+    suspend fun glide(toX: Double = x, toY: Double = y, to: Double = zoom) {
+        val x0 = x; val y0 = y; val z0 = zoom
+        animate(0f, 1f, animationSpec = tween(260)) { f, _ -> x = x0 + (toX - x0) * f; y = y0 + (toY - y0) * f; zoom = z0 + (to - z0) * f }
     }
 }
 
@@ -89,9 +104,9 @@ internal fun keepTileForTests(z: Int, x: Int, y: Int, picture: ImageBitmap) { ke
 
 private val Night = ColorFilter.colorMatrix(ColorMatrix(floatArrayOf(
     // light and dark change places, each colour stays itself: water blue, woods green
-    0.471f, -1.173f, -0.118f, 0f, 226f,
-    -0.349f, -0.353f, -0.118f, 0f, 226f,
-    -0.349f, -1.173f, 0.702f, 0f, 226f,
+    0.471f, -1.173f, -0.118f, 0f, 222f,
+    -0.349f, -0.353f, -0.118f, 0f, 229f,
+    -0.349f, -1.173f, 0.702f, 0f, 242f,
     0f, 0f, 0f, 1f, 0f)))
 
 /** The width of one map picture on the screen. */
@@ -108,6 +123,8 @@ fun TripMap(look: MapLook, radius: Int, me: Pair<Double, Double>?, modifier: Mod
     val dark = MaterialTheme.colorScheme.background.luminance() < 0.5f
     val accent = MiniApp.Trip.tint
     var failed by remember { mutableStateOf(false) }
+    val scope = rememberCoroutineScope()
+    var gliding by remember { mutableStateOf<Job?>(null) }
 
     LaunchedEffect(look) {
         val loading = HashSet<Tile>()
@@ -137,6 +154,7 @@ fun TripMap(look: MapLook, radius: Int, me: Pair<Double, Double>?, modifier: Mod
     Box(modifier.clipToBounds().background(if (dark) Color(0xFF1D2023) else Color(0xFFE9E7E2)).onSizeChanged { look.size = it }
         .then(if (onMoved == null) Modifier else Modifier.pointerInput(look, tile) {
             detectTransformGestures { finger, pan, pinch, _ ->
+                gliding?.cancel()
                 val from = look.zoom
                 val to = (from + log2(pinch.toDouble())).coerceIn(4.0, 18.0)
                 val a = tile * 2.0.pow(from); val b = tile * 2.0.pow(to)
@@ -148,11 +166,14 @@ fun TripMap(look: MapLook, radius: Int, me: Pair<Double, Double>?, modifier: Mod
                 onMoved()
             }
         }.pointerInput(look, tile) {
-            detectTapGestures(onDoubleTap = { look.zoom = (look.zoom + 1).coerceAtMost(18.0) }) { at ->
+            fun there(at: Offset, closer: Double) {
                 val w = tile * 2.0.pow(look.zoom)
-                look.x += (at.x - size.width / 2.0) / w; look.y += (at.y - size.height / 2.0) / w
-                onMoved()
+                val x = look.x + (at.x - size.width / 2.0) / w; val y = look.y + (at.y - size.height / 2.0) / w
+                gliding?.cancel()
+                gliding = scope.launch { look.glide(x, y, (look.zoom + closer).coerceAtMost(18.0)); onMoved() }
             }
+            // far away a finger covers a whole town: go closer as well
+            detectTapGestures(onDoubleTap = { there(it, 1.5) }) { there(it, if (look.zoom < 11) 2.0 else 0.0) }
         }).semantics { contentDescription = if (onMoved == null) "Map of your stop" else "Map. Drag it to put the pin on your stop" }) {
         Canvas(Modifier.fillMaxSize()) {
             val z = level(look.zoom)
@@ -178,6 +199,7 @@ fun TripMap(look: MapLook, radius: Int, me: Pair<Double, Double>?, modifier: Mod
             drawCircle(accent, r, center, style = Stroke(2.dp.toPx()))
             me?.let { (lat, lng) ->
                 val at = Offset(sx(mapX(lng)), sy(mapY(lat)))
+                if (radius > 0) drawLine(Color(0xFF2F80ED).copy(alpha = 0.7f), at, center, 2.dp.toPx(), pathEffect = PathEffect.dashPathEffect(floatArrayOf(6.dp.toPx(), 5.dp.toPx())))
                 drawCircle(Color.White, 9.dp.toPx(), at); drawCircle(Color(0xFF2F80ED), 6.5f.dp.toPx(), at)
             }
         }

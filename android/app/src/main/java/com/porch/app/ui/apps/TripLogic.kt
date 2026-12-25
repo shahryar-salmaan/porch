@@ -41,6 +41,21 @@ class TripWatch(private val lat: Double, private val lng: Double, private val ra
     private var nearest = Double.MAX_VALUE
     private var sureAt: Long? = null
     private var before: Triple<Double, Double, Long>? = null
+    private val way = ArrayDeque<Pair<Long, Double>>()   // when, and how far the stop was: the last quarter of an hour
+
+    /** The longest way it has been, for the line that fills up. */
+    var longest = 0.0; private set
+    /** About how many minutes are left, going on as in the last quarter of an hour. Null while standing still or just started. */
+    var minutes: Int? = null; private set
+
+    private fun pace(away: Double, now: Long) {
+        longest = maxOf(longest, away)
+        if (way.isEmpty() || now - way.last().first >= 30_000) way.addLast(now to away)
+        while (way.size > 2 && now - way.first().first > 15 * 60_000) way.removeFirst()
+        val (since, was) = way.first()
+        val speed = if (now - since < 3 * 60_000) 0.0 else (was - away) / ((now - since) / 1000.0)   // metres a second, towards the stop
+        minutes = if (speed < 1.5) null else (away / speed / 60).roundToInt().takeIf { it < 24 * 60 }
+    }
 
     fun found(atLat: Double, atLng: Double, accuracy: Float, now: Long): TripRing? {
         val away = metresBetween(atLat, atLng, lat, lng)
@@ -52,7 +67,7 @@ class TripWatch(private val lat: Double, private val lng: Double, private val ra
         }
         val fresh = metres == null
         metres = away; foundAt = now
-        if (sure) sureAt = now
+        if (sure) { sureAt = now; pace(away, now) }
         if (fresh) {
             first = away
             // ten minutes without finding you and then inside: you travelled there, so that is the stop
@@ -106,10 +121,16 @@ fun kmText(metres: Double): String = when {
 
 /** The distances to choose from, and the one that suits a trip of this length. */
 val TripRadii = listOf(500, 1_000, 2_000, 5_000, 10_000)
-fun suggestedRadius(metres: Double?): Int = when { metres == null -> 2_000; metres > 40_000 -> 5_000; metres > 12_000 -> 2_000; metres > 5_000 -> 1_000; else -> 500 }
+fun suggestedRadius(metres: Double?): Int = when { metres == null -> 5_000; metres > 40_000 -> 5_000; metres > 12_000 -> 2_000; metres > 5_000 -> 1_000; else -> 500 }
 
 /** About how long that is in a bus or train doing 50 km an hour. */
-fun minutesText(radius: Int): String = (radius / 833.0).roundToInt().let { if (it <= 1) "about a minute" else "about $it minutes" }
+fun minutesText(radius: Int): String = (radius / 833.0).let { if (it < 1) "under 1 min" else "${it.roundToInt()} min" }
+
+/** "about 8 min", "about 1 h 40 min": to the nearest five when it is long, because it is only a guess. */
+fun leftText(minutes: Int): String {
+    val m = if (minutes > 20) (minutes / 5.0).roundToInt() * 5 else maxOf(1, minutes)
+    return "about " + if (m < 60) "$m min" else "${m / 60} h" + if (m % 60 == 0) "" else " ${m % 60} min"
+}
 
 // ---------- finding a place ----------
 
@@ -136,8 +157,20 @@ fun searchPlaces(all: List<TripPlace>, typed: String, most: Int = 40): List<Trip
             words.all { whole.contains(it) } -> 4
             else -> return@mapNotNull null
         }
-        p to rank * 10 + "cdursfa".indexOf(p.kind).let { if (it < 0) 8 else it }
+        p to rank * 10 + "cdubrsfa".indexOf(p.kind).let { if (it < 0) 8 else it }
     }.sortedBy { it.second }.take(most).map { it.first }
+}
+
+/** What to call a spot on the map: the place it is in, or the nearest one it is by. */
+fun placeAt(all: List<TripPlace>, lat: Double, lng: Double): TripPlace {
+    val kx = cos(lat * PI / 180)
+    val p = all.minByOrNull { val x = (it.lng - lng) * kx; val y = it.lat - lat; x * x + y * y }
+    val away = p?.let { metresBetween(lat, lng, it.lat, it.lng) } ?: Double.MAX_VALUE
+    return when {
+        p == null || away > 40_000 -> TripPlace("Pinned place", "", lat, lng)
+        away < 700 && p.kind != 'u' -> TripPlace(p.name, p.area, lat, lng)
+        else -> TripPlace("Near ${p.name}", p.area.substringAfterLast(", ").takeIf { "istrict" !in it } ?: "", lat, lng)
+    }
 }
 
 /** "23.81, 90.41", or a map link with that in it. */

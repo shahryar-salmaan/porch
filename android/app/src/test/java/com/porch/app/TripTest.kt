@@ -67,10 +67,28 @@ class TripTest {
         r.at(2.1, 65.0); assertEquals(3_000L, r.w.nextLook())
     }
 
+    @Test fun howLongIsLeft() {
+        val r = Ride(2_000, lat, lng)
+        r.at(60.0, 0.0); assertNull(r.w.minutes)
+        for (m in 1..30) r.at(60.0 - m, m.toDouble())                    // a kilometre a minute
+        assertEquals(30, r.w.minutes); assertEquals(60_000.0, r.w.longest, 50.0)
+        for (m in 31..50) r.at(30.0, m.toDouble())                       // a long stop for tea
+        assertNull(r.w.minutes)
+    }
+
+    @Test fun namesForAPin() {
+        val all = readPlaces(File("src/main/assets/places_bd.tsv").readText())
+        assertEquals("Sayedabad bus terminal", placeAt(all, 23.7155, 90.4277).name)
+        assertTrue(placeAt(all, 22.4, 90.05).name.startsWith("Near "))
+        assertEquals("Pinned place", placeAt(all, 19.0, 88.5).name); assertEquals("Pinned place", placeAt(emptyList(), 23.0, 90.0).name)
+        listOf("gabtoli", "মহাখালী", "saidabad").forEach { assertEquals(it, 'b', searchPlaces(all, it).first().kind) }
+    }
+
     @Test fun words() {
         assertEquals(listOf("500 m", "1 km", "2 km", "5 km", "10 km"), TripRadii.map { kmText(it.toDouble()) })
         assertEquals(listOf("850 m", "2.4 km", "214 km"), listOf(849.0, 2_420.0, 213_900.0).map(::kmText))
-        assertEquals("about a minute", minutesText(500)); assertEquals("about 6 minutes", minutesText(5_000))
+        assertEquals("under 1 min", minutesText(500)); assertEquals("6 min", minutesText(5_000))
+        assertEquals(listOf("about 1 min", "about 8 min", "about 40 min", "about 1 h", "about 2 h 15 min"), listOf(0, 8, 41, 61, 133).map(::leftText))
         assertEquals(23.8103 to 90.4125, placeInText("https://www.google.com/maps/@23.8103,90.4125,15z")); assertNull(placeInText("Dhaka 1207, 12"))
         assertEquals(24.8949, mapLat(mapY(24.8949)), 1e-9); assertEquals(91.8687, mapLng(mapX(91.8687)), 1e-9)
     }

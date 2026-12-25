@@ -1,0 +1,39 @@
+# Bus and launch terminals, looked up one by one in OpenStreetMap (© OpenStreetMap contributors, ODbL). places.py adds them to the list.
+Gabtoli bus terminal	Bus, Dhaka	b	23.7810	90.3440	গাবতলী,gabtali,gabtoly
+Sayedabad bus terminal	Bus, Dhaka	b	23.7153	90.4275	সায়েদাবাদ,saidabad,saydabad
+Mohakhali bus terminal	Bus, Dhaka	b	23.7726	90.4016	মহাখালী,mohakhali
+Gulistan bus terminal	Bus, Dhaka	b	23.7228	90.4103	গুলিস্তান,fulbaria,phulbaria
+Abdullahpur	Uttara, Dhaka	b	23.8807	90.4018	আব্দুল্লাহপুর,abdullapur,uttara
+Gazipur Chowrasta	Joydebpur, Gazipur	b	23.9897	90.3820	গাজীপুর চৌরাস্তা,chourasta,chandona
+Kadamtali bus terminal	Bus, Sylhet	b	24.8824	91.8698	কদমতলী,kodomtoli,sylhet bus terminal
+Alankar	Bus, Chattogram	b	22.3603	91.7821	অলংকার,alongkar,ak khan
+New Bridge bus stand	Bus, Chattogram	b	22.3311	91.8487	নতুন ব্রিজ,notun bridge,karnaphuli bridge
+Bahaddarhat bus terminal	Bus, Chattogram	b	22.3753	91.8508	বহদ্দারহাট,bohoddarhat
+Cox's Bazar bus terminal	Bus, Cox's Bazar	b	21.4272	92.0040	কক্সবাজার বাস টার্মিনাল,coxs bazar bus terminal
+Chakaria bus terminal	Bus, Cox's Bazar	b	21.7556	92.0764	চকরিয়া বাস টার্মিনাল
+Sonadanga bus terminal	Bus, Khulna	b	22.8159	89.5413	সোনাডাঙ্গা,khulna bus terminal
+Rupatoli bus terminal	Bus, Barishal	b	22.6784	90.3459	রূপাতলী,rupatali,barishal bus terminal,barisal bus terminal
+Nawdapara bus terminal	Bus, Rajshahi	b	24.4059	88.6157	নওদাপাড়া,naodapara,rajshahi bus terminal
+Charmatha bus terminal	Bus, Bogura	b	24.8576	89.3498	চারমাথা,bogura bus terminal,bogra bus terminal
+Rangpur bus terminal	Bus, Rangpur	b	25.7436	89.2321	রংপুর বাস টার্মিনাল
+Dinajpur bus terminal	Bus, Dinajpur	b	25.6449	88.6478	দিনাজপুর বাস টার্মিনাল
+Mashkanda bus terminal	Bus, Mymensingh	b	24.7349	90.4088	মাসকান্দা,maskanda,mymensingh bus terminal
+Jangalia bus terminal	Bus, Cumilla	b	23.4345	91.1724	জাঙ্গালিয়া,cumilla bus terminal,comilla bus terminal
+Mohipal bus stand	Bus, Feni	b	23.0109	91.3791	মহিপাল,feni bus terminal
+Jashore bus terminal	Bus, Jashore	b	23.1444	89.2154	যশোর বাস টার্মিনাল,jessore bus terminal,chachra
+Mojompur bus terminal	Bus, Kushtia	b	23.9080	89.1205	মজমপুর,kushtia bus terminal
+Jhenaidah bus terminal	Bus, Jhenaidah	b	23.5435	89.1910	ঝিনাইদহ বাস টার্মিনাল
+Magura bus terminal	Bus, Magura	b	23.4971	89.4325	মাগুরা বাস টার্মিনাল
+Pabna bypass bus terminal	Bus, Pabna	b	24.0079	89.2578	পাবনা বাস টার্মিনাল,pabna bus terminal
+Sirajganj bus terminal	Bus, Sirajganj	b	24.4515	89.6976	সিরাজগঞ্জ বাস টার্মিনাল
+Hatikumrul	Bus crossing, Sirajganj	b	24.4182	89.5518	হাটিকুমরুল,hatikamrul
+Naogaon bus terminal	Bus, Naogaon	b	24.8331	88.9222	নওগাঁ বাস টার্মিনাল
+Satkhira bus terminal	Bus, Satkhira	b	22.7234	89.0665	সাতক্ষীরা বাস টার্মিনাল
+Patuakhali bus terminal	Bus, Patuakhali	b	22.3571	90.3188	পটুয়াখালী বাস টার্মিনাল
+Khagrachhari bus terminal	Bus, Khagrachhari	b	23.1107	91.9743	খাগড়াছড়ি বাস টার্মিনাল,khagrachari bus terminal
+Moulvibazar bus terminal	Bus, Moulvibazar	b	24.4857	91.7659	মৌলভীবাজার বাস টার্মিনাল
+Brahmanbaria bus terminal	Bus, Brahmanbaria	b	23.9528	91.1163	ব্রাহ্মণবাড়িয়া বাস টার্মিনাল
+Sonapur bus terminal	Bus, Noakhali	b	22.8239	91.0984	সোনাপুর,noakhali bus terminal
+Chandpur launch terminal	Launch, Chandpur	f	23.2332	90.6486	চাঁদপুর লঞ্চ ঘাট,chandpur launch ghat
+Daulatdia ghat	Ferry, Rajbari	f	23.7698	89.7873	দৌলতদিয়া,doulatdia
+Paturia ghat	Ferry, Manikganj	f	23.7893	89.8100	পাটুরিয়া

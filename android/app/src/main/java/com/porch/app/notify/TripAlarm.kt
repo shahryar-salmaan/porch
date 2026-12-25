@@ -38,6 +38,8 @@ import com.porch.app.ui.apps.TripPlace
 import com.porch.app.ui.apps.TripRing
 import com.porch.app.ui.apps.TripWatch
 import com.porch.app.ui.apps.kmText
+import com.porch.app.ui.apps.leftText
+import com.porch.app.ui.apps.metresBetween
 import kotlinx.coroutines.flow.MutableStateFlow
 import kotlinx.serialization.Serializable
 import kotlinx.serialization.builtins.ListSerializer
@@ -47,7 +49,8 @@ import kotlinx.serialization.json.Json
 data class SavedTrip(val name: String, val area: String, val lat: Double, val lng: Double, val radius: Int)
 
 /** The trip going on: where to, how far it still is, and whether it is ringing. */
-data class TripNow(val trip: SavedTrip, val metres: Double? = null, val seenAt: Long = 0, val alreadyThere: Boolean = false, val ringing: TripRing? = null, val test: Boolean = false, val again: Boolean = false)
+data class TripNow(val trip: SavedTrip, val metres: Double? = null, val seenAt: Long = 0, val alreadyThere: Boolean = false, val ringing: TripRing? = null, val test: Boolean = false, val again: Boolean = false,
+    /** The longest way it has been, and about how many minutes are left. */ val longest: Double = 0.0, val minutes: Int? = null)
 
 /**
  * "Wake me when I'm there": the phone watches its own GPS and rings near the chosen place. Everything stays on this
@@ -70,7 +73,7 @@ object TripAlarm {
     }
 
     fun recent(c: Context): List<SavedTrip> = prefs(c).getString("recent", null)?.let { runCatching { json.decodeFromString(ListSerializer(SavedTrip.serializer()), it) }.getOrNull() } ?: emptyList()
-    fun remember(c: Context, t: SavedTrip) = keep(c, (listOf(t) + recent(c).filter { it.name != t.name || it.area != t.area }).take(8))
+    fun remember(c: Context, t: SavedTrip) = keep(c, (listOf(t) + recent(c).filter { metresBetween(it.lat, it.lng, t.lat, t.lng) > 300 }).take(8))
     fun forget(c: Context, t: SavedTrip) = keep(c, recent(c) - t)
     private fun keep(c: Context, l: List<SavedTrip>) = prefs(c).edit().putString("recent", json.encodeToString(ListSerializer(SavedTrip.serializer()), l)).apply()
 
@@ -143,14 +146,16 @@ object TripAlarm {
     }
     private fun cancelStopped(c: Context) = NotificationManagerCompat.from(c).cancel("trip", 7004)
 
+    /** A pin put by hand is called "Near Kuakata", which reads badly in a sentence. */
+    private fun stopName(name: String) = if (name.startsWith("Near ") || name == "Pinned place") "your stop" else name
     fun ringTitle(r: TripRing, name: String) = when (r) {
-        TripRing.Near -> "Wake up! $name is near"
-        TripRing.Passed -> "Wake up! You may have passed $name"
+        TripRing.Near -> "Wake up! ${stopName(name).replaceFirstChar { it.uppercase() }} is near"
+        TripRing.Passed -> "Wake up! You may have passed ${stopName(name)}"
         TripRing.Lost -> "Wake up and check where you are"
     }
     fun ringText(n: TripNow): String = when {
         n.test -> "This is only a test. It will sound like this."
-        n.ringing == TripRing.Lost -> "Your phone lost its location, so ${n.trip.name} could be close."
+        n.ringing == TripRing.Lost -> "Your phone lost its location, so ${stopName(n.trip.name)} could be close."
         n.metres != null -> "${kmText(n.metres)} to go"
         else -> "Get ready to get off."
     }
@@ -230,7 +235,7 @@ class TripService : Service() {
         if (now - l.elapsedRealtimeNanos / 1_000_000 > 60_000) return   // where the phone was some time ago
         val r = w.found(l.latitude, l.longitude, if (l.hasAccuracy()) l.accuracy else 100f, now)
         val n = TripAlarm.now.value ?: return
-        TripAlarm.now.value = n.copy(metres = w.metres, seenAt = System.currentTimeMillis(), alreadyThere = w.alreadyThere)
+        TripAlarm.now.value = n.copy(metres = w.metres, seenAt = System.currentTimeMillis(), alreadyThere = w.alreadyThere, longest = w.longest, minutes = w.minutes)
         if (r != null && n.ringing == null) ring(r) else { look(); show() }
     }
 
@@ -242,7 +247,7 @@ class TripService : Service() {
             n?.metres == null -> "Finding where you are. Stay near a window or outside."
             n.alreadyThere -> "You're already within ${kmText(t!!.radius.toDouble())}. It rings when you come back."
             !TripAlarm.locationOn(this) -> "Location is off. Turn it on, or the alarm can't work."
-            else -> "${kmText(n.metres)} away. Rings ${kmText(t!!.radius.toDouble())} before."
+            else -> "${kmText(n.metres)} away${n.minutes?.let { ", " + leftText(it) } ?: ""}. Rings ${kmText(t!!.radius.toDouble())} before."
         }
         shown = text
         return NotificationCompat.Builder(this, TripAlarm.WATCH).setSmallIcon(R.drawable.ic_stat_porch).setContentTitle("Trip alarm: ${t?.name ?: ""}").setContentText(text)
