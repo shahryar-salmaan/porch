@@ -24,11 +24,11 @@ import kotlinx.serialization.json.Json
 data class SavedAccount(val id: String, val me: Me, val session: UserSession)
 
 /** The kept accounts, written down at once (a sign-in key works only once, so the newest one must never be lost). */
-internal class AccountBook(private val read: () -> String?, private val write: (String) -> Boolean) {
+internal class AccountBook(private val read: () -> String?, private val write: (String) -> Boolean, private val trouble: (Throwable) -> Unit = {}) {
     private val json = Json { ignoreUnknownKeys = true; encodeDefaults = true }
     private val list = ListSerializer(SavedAccount.serializer())
 
-    fun all(): List<SavedAccount> = runCatching { read()?.let { json.decodeFromString(list, it) } }.getOrNull().orEmpty()
+    fun all(): List<SavedAccount> = runCatching { read()?.let { json.decodeFromString(list, it) } }.onFailure { trouble(it) }.getOrNull().orEmpty()
     fun keep(a: SavedAccount) { if (!write(json.encodeToString(list, listOf(a) + all().filter { it.id != a.id }))) throw IOException("account_not_kept") }
     fun drop(id: String) { val now = all(); if (now.any { it.id == id }) write(json.encodeToString(list, now.filter { it.id != id })) }
 }
@@ -45,7 +45,7 @@ internal interface SignIns {
 }
 
 /** The steps of adding, switching and removing, in an order that never leaves you without a sign-in. The website does the same (accounts.js). */
-internal class AccountSteps(private val book: AccountBook, private val signIns: SignIns) {
+internal class AccountSteps(private val book: AccountBook, private val signIns: SignIns, private val note: (String) -> Unit = {}) {
     fun others(current: String?) = book.all().filter { it.id != current }
 
     suspend fun add(email: String, password: String, me: Me) {
@@ -72,11 +72,11 @@ internal class AccountSteps(private val book: AccountBook, private val signIns: 
         book.drop(id)
     }
 
-    /** Yours is kept first: if that fails (the phone is full), nothing changes. */
+    /** Yours is kept first: if that fails (the phone is full, or your sign-in can't be read just now), nothing changes. */
     private suspend fun change(to: UserSession, me: Me?, their: Me?) {
         val mine = signIns.current()
-        if (mine != null && me != null) book.keep(SavedAccount(me.accountId, me, mine))
-        signIns.take(to, their)
+        if (me != null) book.keep(SavedAccount(me.accountId, me, mine ?: throw IOException("account_not_kept")))
+        note("kept yours"); signIns.take(to, their); note("changed")
     }
 
     private suspend fun renew(saved: SavedAccount): UserSession {
@@ -98,7 +98,7 @@ object Accounts {
     const val MOST = 5   // the one in use included
 
     private val prefs get() = PorchApp.instance.getSharedPreferences("porch_session", Context.MODE_PRIVATE)
-    private val book = AccountBook({ prefs.getString("accounts", null) }, { prefs.edit().putString("accounts", it).commit() })
+    private val book = AccountBook({ prefs.getString("accounts", null) }, { prefs.edit().putString("accounts", it).commit() }, { android.util.Log.w("Porch", "accounts can't be read: ${it.javaClass.name}") })
     private val steps = AccountSteps(book, object : SignIns {
         override suspend fun current() = if (Backend.ensureSession()) Backend.client.auth.currentSessionOrNull() else null
         override suspend fun renew(key: String) = try { Backend.client.auth.refreshSession(key) }   // (only answers; the sign-in in use isn't touched)
@@ -106,7 +106,7 @@ object Accounts {
         override suspend fun signIn(email: String, password: String) = Repo.signInBeside(email, password)
         override suspend fun signOut(session: UserSession) = Repo.signOutBeside(session)
         override suspend fun take(session: UserSession, me: Me?) = AppState.changeAccount(me) { Backend.client.auth.importSession(session) }
-    })
+    }, { android.util.Log.i("Porch", "switching account: $it") })
 
     // Not tied to a screen: the screen you switch from goes away half-way.
     private val scope = CoroutineScope(SupervisorJob() + Dispatchers.Main.immediate)
@@ -115,7 +115,7 @@ object Accounts {
     private val _kept = MutableStateFlow<List<SavedAccount>>(emptyList())
     /** Everything kept; the account in use can be among them, so screens leave it out ([others]). */
     val kept: StateFlow<List<SavedAccount>> = _kept.asStateFlow()
-    fun others(all: List<SavedAccount> = _kept.value): List<SavedAccount> = if (ViewAs.on) emptyList() else all.filter { it.id != (AppState.me?.accountId ?: "") }
+    fun others(all: List<SavedAccount> = _kept.value, now: Me? = AppState.me): List<SavedAccount> = if (ViewAs.on) emptyList() else all.filter { it.id != (now?.accountId ?: "") }
 
     private val _busy = MutableStateFlow<String?>(null)
     /** The account being opened now. */
@@ -123,22 +123,24 @@ object Accounts {
     /** "Add another account" is on screen. */
     val adding = MutableStateFlow(false)
 
-    fun load() { _kept.value = runCatching { book.all() }.getOrDefault(emptyList()) }
+    // (the log says how many, never who)
+    fun load() { _kept.value = runCatching { book.all() }.getOrDefault(emptyList()); android.util.Log.i("Porch", "accounts kept: ${_kept.value.size}") }
 
-    private suspend fun <T> run(work: suspend () -> T): T = scope.async { one.withLock { try { work() } finally { load() } } }.await()
+    // (never call it "run": inside a coroutine Kotlin then takes its own run, and the list was not read again, Dec 2026)
+    private suspend fun <T> oneAtATime(work: suspend () -> T): T = scope.async { one.withLock { try { work() } finally { load() } } }.await()
 
-    suspend fun add(email: String, password: String) = run { steps.add(email, password, AppState.me ?: throw IllegalStateException("account_expired")); adding.value = false }
+    suspend fun add(email: String, password: String) = oneAtATime { steps.add(email, password, AppState.me ?: throw IllegalStateException("account_expired")); adding.value = false }
 
     fun open(id: String) {
         if (ViewAs.on || !_busy.compareAndSet(null, id)) return
         scope.async {
-            attempt { run { steps.use(id, AppState.me) } }.onFailure { AppState.toast(Errors.message(it)) }
+            attempt { oneAtATime { steps.use(id, AppState.me) } }.onFailure { AppState.toast(Errors.message(it)) }
             _busy.value = null
         }
     }
 
     /** Takes an account off this phone, with what was saved for it. */
-    suspend fun remove(a: SavedAccount) = run {
+    suspend fun remove(a: SavedAccount) = oneAtATime {
         steps.forget(a.id)
         AppState.wipe(a.me)
     }
@@ -147,7 +149,7 @@ object Accounts {
     internal fun drop(id: String) { runCatching { book.drop(id) }; load() }
 
     /** Makes a new account beside yours. True: its email must be confirmed first. */
-    suspend fun signUp(email: String, password: String, username: String, name: String): Boolean = run {
+    suspend fun signUp(email: String, password: String, username: String, name: String): Boolean = oneAtATime {
         val me = AppState.me ?: throw IllegalStateException("account_expired")
         if (others().size + 1 >= MOST) throw IllegalStateException("account_too_many")
         val session = Repo.signUpBeside(email, password, username, name)

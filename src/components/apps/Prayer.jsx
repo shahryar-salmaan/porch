@@ -1,7 +1,7 @@
 import { useEffect, useState } from 'react';
 import { useT } from '../../lib/i18n.jsx';
 import { clock, showDay } from '../../lib/apps/dates.js';
-import { METHODS, PRAYERS, avoidTimes, chosenMethod, cityNow, currentWaqt, methodOf, nextPrayer, readCity, readShafi, savePrayer, timesOf, wallClock, waqts } from '../../lib/apps/prayer.js';
+import { METHODS, MOST_MINE, NONE, PRAYERS, avoidTimes, chosenMethod, cityNow, currentWaqt, methodOf, nextPrayer, readCity, readMine, readShafi, savePrayer, timesOf, wallClock, waqts } from '../../lib/apps/prayer.js';
 import { allCities, guessCity, searchCities } from '../../lib/apps/cities.js';
 import { showError } from '../../lib/feedback.jsx';
 import { AppHead } from './Shared.jsx';
@@ -43,7 +43,7 @@ export default function Prayer() {
         {bad && <strong className="prayer-bad">{t('ma_avoidNow', { name: t(`ma_${bad.name}`), time: show(bad.end) })}</strong>}
         <div className="prayer-foot"><span>{t('ma_sehri', { time: clock(hm(times[0])) })}</span><span>{t('ma_iftar', { time: clock(hm(times[4])) })}</span><span>{showDay(now.day, { weekday: 'long', day: 'numeric', month: 'long' }, t.lang)}</span></div>
       </section>
-      {picking && <CityPicker city={city} onPick={(c) => { savePrayer('place', JSON.stringify(c)); setCity(c); setPicking(false); }} />}
+      {picking && <CityPicker city={city} onPick={(c) => { savePrayer('place', JSON.stringify(c)); savePrayer('mine', null); setCity(c); setPicking(false); }} />}
       <section className="card prayer-list">
         {PRAYERS.map((name, i) => {
           const w = parts.find((x) => x.name === name);
@@ -62,14 +62,38 @@ export default function Prayer() {
       </section>
       <label className="radio card"><input type="checkbox" className="ma-check" checked={shafi} onChange={(e) => { savePrayer('shafi', e.target.checked ? '1' : '0'); refresh((n) => n + 1); }} /><span><strong>{t('ma_shafi')}</strong><br /><span className="muted small">{t('ma_shafiHelp')}</span></span></label>
       <label className="card ma-form prayer-method"><strong>{t('ma_method')}</strong>
-        <select value={chosenMethod()?.key || ''} onChange={(e) => { savePrayer('method', e.target.value || null); refresh((n) => n + 1); }}>
+        <select value={chosenMethod()?.key || ''} onChange={(e) => { savePrayer('method', e.target.value || null); savePrayer('mine', null); refresh((n) => n + 1); }}>
           <option value="">{t('ma_methodAuto', { name: methodOf(city.country).label })}</option>
           {METHODS.map((m) => <option key={m.key} value={m.key}>{m.label}</option>)}
         </select>
         <span className="muted small">{t('ma_methodNow', { fajr: method.fajr, isha: method.ishaMinutes ? t('ma_ishaMinutes', { n: method.ishaMinutes }) : `${method.isha}°` })}</span>
       </label>
+      <MatchMosque times={times} onChange={() => refresh((n) => n + 1)} />
       <p className="muted small">{t('ma_prayerHelp')}</p>
     </>
+  );
+}
+
+/** A mosque's own times are often a few minutes off the calculated ones: here you make them the same. */
+function MatchMosque({ times, onChange }) {
+  const t = useT();
+  const mine = readMine();
+  const save = (m) => { savePrayer('mine', m.some(Boolean) ? m.join(',') : null); onChange(); };
+  const add = (i, by) => save(mine.map((n, j) => (j === i ? n + by : n)));
+  return (
+    <details className="card prayer-mine">
+      <summary><strong>{t('ma_mine')}</strong><span className="muted small">{PRAYERS.map((p, i) => mine[i] && `${p} ${mine[i] > 0 ? '+' : ''}${mine[i]}`).filter(Boolean).join(', ') || t('ma_mineNone')}</span></summary>
+      <p className="muted small">{t('ma_mineHelp')}</p>
+      {PRAYERS.map((p, i) => (
+        <div key={p} className="row">
+          <span className="grow">{p}</span><strong>{clock(hm(times[i]))}</strong>
+          <button type="button" className="btn small" aria-label={t('ma_earlier', { name: p })} disabled={mine[i] <= -MOST_MINE} onClick={() => add(i, -1)}>−</button>
+          <span className="n">{mine[i] > 0 ? '+' : ''}{mine[i]}</span>
+          <button type="button" className="btn small" aria-label={t('ma_later', { name: p })} disabled={mine[i] >= MOST_MINE} onClick={() => add(i, 1)}>+</button>
+        </div>
+      ))}
+      {mine.some(Boolean) && <button type="button" className="btn small" onClick={() => save(NONE)}>{t('ma_mineReset')}</button>}
+    </details>
   );
 }
 

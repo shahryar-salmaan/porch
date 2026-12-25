@@ -55,6 +55,12 @@ object Errors {
         if ("recent_verification_required" in raw) return "For your safety, enter a new code from your authenticator app first."
         if ("reason_required" in raw) return "Write the reason (at least 10 characters)."
         if ("invalid totp code" in raw || "mfa_verification_failed" in raw || "invalid_code" in raw) return "That code didn't work. Check the time on your phone and try the newest code."
+        // Files (FileHost.kt)
+        if ("file_too_big" in raw) return "That file is too big. Try a smaller one."
+        if ("file_day_limit" in raw) return "You have sent a lot of photos today. Please try again tomorrow."
+        if ("file_no_room" in raw) return "Porch has no room for new photos right now. Please try again later."
+        if ("file_gone" in raw) return "This file is not here any more."
+        if ("file_not_allowed" in raw || "file_bad_type" in raw) return "This file can't be sent here."
         // Games (database update 065)
         if ("out_of_range" in raw) return (t as? RestException)?.description?.takeIf { it.isNotBlank() }?.let { "That number is outside the allowed range. $it" } ?: "That number is outside the allowed range."
         if ("friends_only" in raw) return "You can play with your friends."

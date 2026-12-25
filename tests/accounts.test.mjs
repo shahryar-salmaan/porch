@@ -52,6 +52,13 @@ test('if yours cannot be saved first, nothing is replaced', async () => {
   assert.equal(w.who(), 'one');
 });
 
+test('if yours cannot be read just now, nothing is replaced', async () => {
+  const w = world();
+  await w.accounts.add('two@x', 'right', me); w.out();
+  await assert.rejects(w.accounts.use('one', { username: 'two' }), { code: 'account_not_kept' });
+  assert.equal(w.who(), undefined); assert.equal(w.accounts.others('two').length, 1);
+});
+
 test('an ended sign-in is taken off the list; a bad connection keeps it', async () => {
   const w = world();
   await w.accounts.add('two@x', 'right', me);

@@ -2050,6 +2050,7 @@ button.cal-d { cursor: pointer; } button.cal-d:hover { background: var(--soft); 
 
 .prayer-card { padding: 20px; border-radius: 24px; color: #fff; background: linear-gradient(135deg, #0e8c8c, #16507a); margin-bottom: 12px; display: grid; gap: 4px; }
 .prayer-city { font: inherit; justify-self: start; color: #fff; background: rgba(255, 255, 255, .16); border: 0; border-radius: 999px; padding: 7px 14px; margin: 0 0 8px; font-weight: 600; }
+.prayer-mine { margin-bottom: 12px; } .prayer-mine summary { display: grid; gap: 2px; cursor: pointer; } .prayer-mine .row { margin: 8px 0; align-items: center; } .prayer-mine .n { width: 30px; text-align: center; }
 .prayer-method { display: grid; gap: 6px; margin-bottom: 12px; }
 .city-picker input { width: 100%; } .city-list { max-height: 52vh; overflow-y: auto; margin: 8px -6px; } .city-list h4 { margin: 10px 8px 4px; }
 .city-list button { font: inherit; display: flex; justify-content: space-between; align-items: center; gap: 10px; width: 100%; text-align: start; background: none; border: 0; border-radius: 10px; padding: 10px 8px; color: var(--ink); font-weight: 400; }

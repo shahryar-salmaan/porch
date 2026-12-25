@@ -19,9 +19,11 @@ export function makeAccounts({ store, main, beside }) {
   const others = (current) => read().filter((a) => a.id !== current);
   const drop = (id) => { if (read().some((a) => a.id === id)) write(read().filter((a) => a.id !== id)); };
 
-  /** The new sign-in takes over. Yours is saved first: if that fails (storage is full or off), nothing changes. */
+  /** The new sign-in takes over. [me]: who you are now; none when nobody is signed in.
+   *  Yours is saved first: if that fails (storage is full or off, or your sign-in can't be read just now), nothing changes. */
   async function change(session, me) {
     const { data } = await main.auth.getSession();
+    if (me && !data.session) throw problem('account_not_kept');
     if (data.session) keep(data.session.user.id, card(me), data.session);
     const { error } = await main.auth.setSession({ access_token: session.access_token, refresh_token: session.refresh_token });
     if (error) throw error;

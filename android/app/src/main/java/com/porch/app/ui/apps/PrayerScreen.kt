@@ -76,6 +76,7 @@ fun PrayerScreen(onBack: () -> Unit) {
     val shafi = remember(version) { PrayerTimes.shafi(context) }
     val method = remember(version) { PrayerTimes.method(context) }
     var choosingMethod by remember { mutableStateOf(false) }
+    var matching by remember { mutableStateOf(false) }
     val date = LocalDate.now(zone)
     val times = remember(version, date) { PrayerTimes.forDay(date, city.lat, city.lng, zone, shafi, method) }
     val waqts = remember(version, date) { PrayerTimes.waqts(date, city.lat, city.lng, zone, shafi, method).associateBy { it.name } }
@@ -184,11 +185,13 @@ fun PrayerScreen(onBack: () -> Unit) {
             }
             item {
                 com.porch.app.ui.settings.ItemRow("Calculation", method.label, onClick = { choosingMethod = true })
-                Text("Times are calculated on your phone, so they can differ from your mosque by a few minutes. If they differ more, choose the calculation your mosque uses. Reminders can arrive a few minutes late when the phone is saving battery.",
+                com.porch.app.ui.settings.ItemRow("Match my mosque", mineSaid(method.mine), onClick = { matching = true })
+                Text("Times are calculated on your phone, so they can differ from your mosque by a few minutes. You can match them to it above. Reminders can arrive a few minutes late when the phone is saving battery.",
                     style = MaterialTheme.typography.bodySmall, color = MaterialTheme.colorScheme.onSurfaceVariant, modifier = Modifier.padding(horizontal = Space.lg))
             }
         }
     }
     if (choosingCity) CitySheet(city, { choosingCity = false }) { PrayerTimes.setCity(context, it); version++; choosingCity = false }
     if (choosingMethod) MethodSheet(city, { choosingMethod = false }) { PrayerTimes.setMethod(context, it); version++; choosingMethod = false }
+    if (matching) MineSheet(times, method.mine, { matching = false }) { PrayerTimes.setMine(context, it); version++ }
 }

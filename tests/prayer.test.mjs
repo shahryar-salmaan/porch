@@ -2,7 +2,7 @@
 import test from 'node:test';
 import assert from 'node:assert/strict';
 import { readFileSync } from 'node:fs';
-import { hanafi, methodOf, moments, timesOf, wallClock } from '../src/lib/apps/prayer.js';
+import { NONE, hanafi, methodOf, moments, parseMine, timesOf, wallClock } from '../src/lib/apps/prayer.js';
 import { biggestIn, parseCities, searchCities } from '../src/lib/apps/cities.js';
 
 const file = readFileSync(new URL('../src/lib/apps/cities.txt', import.meta.url), 'utf8');
@@ -48,4 +48,11 @@ test('finds cities and countries, in other languages too', () => {
   assert.equal(first('الدار البيضاء'), 'Casablanca, Morocco'); assert.equal(first('paris'), 'Paris, France'); assert.equal(first('dhaka'), 'Dhaka, Bangladesh');
   assert.ok(searchCities(all, 'morocco').every((f) => f.country === 'Morocco')); assert.deepEqual(searchCities(all, 'zzqq'), []);
   assert.equal(biggestIn(all, 'Africa/Casablanca').name, 'Casablanca'); assert.equal(biggestIn(all, 'Africa/Algiers').name, 'Algiers'); assert.equal(biggestIn(all, 'Asia/Dhaka').name, 'Dhaka');
+});
+
+test('your own minutes, only for the prayer you changed', () => {
+  const c = land('MA').places.find((p) => p.city.name === 'Rabat').city, m = methodOf('SA');
+  const plain = moments('2026-12-25', c, true, m), mine = moments('2026-12-25', c, true, { ...m, mine: parseMine('-2,0,0,5,3,0') });
+  assert.deepEqual(mine.map((x, i) => x - plain[i]), [-2, 0, 0, 5, 3, 0]);
+  assert.deepEqual(parseMine('99,0,x,0,0,-99'), [30, 0, 0, 0, 0, -30]); assert.deepEqual(parseMine('1,2'), NONE); assert.deepEqual(parseMine(null), NONE);
 });

@@ -157,6 +157,7 @@ function SignedIn({ accountId }) {
   const { version, chatVersion, feedVersion } = useLiveVersion(activeId);
   const [chatUnread, setChatUnread] = useState(0);
   const [banned, setBanned] = useState(false);
+  const [ban, setBan] = useState(null); // why, and until when
   const route = useHashRoute();
   const t = useT();
 
@@ -187,7 +188,10 @@ function SignedIn({ accountId }) {
       return;
     }
     setLoadError(null);
-    supabase.rpc('is_banned').then(({ data }) => setBanned(Boolean(data)));
+    supabase.rpc('is_banned').then(({ data }) => {
+      setBanned(Boolean(data));
+      if (data && !viewAs) supabase.rpc('my_ban').then(({ data: rows }) => setBan(rows?.[0] || null));
+    });
     let list = (owned || [])
       .filter((o) => o.profile)
       .map((o) => ({ ...o.profile, is_main: o.is_main }))
@@ -337,7 +341,8 @@ function SignedIn({ accountId }) {
   return (
     <AppContext.Provider value={ctx}>
       <Header page={route.page} />
-      {banned && <div className="banned-bar">{t('bannedNotice')}</div>}
+      {banned && <div className="banned-bar">{ban?.until ? t('bannedUntil', { date: new Date(ban.until).toLocaleDateString(t.lang, { day: 'numeric', month: 'long', year: 'numeric' }) }) : t('bannedNotice')}
+        {ban?.reason && <><br />{t('bannedWhy', { reason: ban.reason })}</>}</div>}
       <main className={`container ${route.page === 'c' ? 'chat-page' : ''} ${route.page === 'admin' ? 'admin-page' : ''}`}>
         {route.page !== 'c' && route.page !== 'admin' && <SiteAnnouncement />}
         {route.page === 'feed' && <GetAppBar />}

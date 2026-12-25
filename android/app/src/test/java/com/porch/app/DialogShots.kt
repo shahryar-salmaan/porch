@@ -68,6 +68,10 @@ class DialogShots {
         com.porch.app.ui.apps.CityChoices(all, all.first { it.code == "MA" }.places[0].city) {}
     } } }
 
+    @Test fun prayerMine() { listOf(false, true).forEach { dark -> shot("prayer-mine", dark) {
+        com.porch.app.ui.apps.MineChoices(listOf("05:54", "07:31", "12:32", "15:06", "17:32", "18:49").map(java.time.LocalTime::parse), listOf(-2, 0, 0, 0, 3, 0)) {}
+    } } }
+
     @Test fun mutePage() { listOf(false, true).forEach { dark -> shot("mute-page", dark) {
         com.porch.app.ui.chats.MutePage("Ritz", {}, java.time.LocalDateTime.of(2026, 12, 23, 20, 18)) {}
     } } }

@@ -1,7 +1,8 @@
 # Moving files to Cloudflare: where we are
 
-**Live since 25 December 2026** (pull request 178, updates 134 and 135): the database rules, the helper `porch-photos` with the code from
-`cloudflare/photos.js`, the website, and the Android app from the next release. New files are saved at Cloudflare and at Supabase.
+**The helper and the database rules are live since 25 December 2026** (updates 134 and 135). The apps' part was taken out the same day,
+while the crash of 1.0.209 was looked for (it had nothing to do with it), and is back in the version after 1.0.213.
+New files are saved at Cloudflare and at Supabase.
 Delete this page when the move is done.
 
 ## What is written

@@ -52,6 +52,13 @@ export const needsGuess = () => !parse(read('place')) && !read('city') && here()
 /** Until you choose, the country decides about Asr and the rule. */
 export const readShafi = (city = readCity()) => { const own = read('shafi'); return own === null ? !hanafi(city.country) : own === '1'; };
 export const chosenMethod = () => METHODS.find((m) => m.key === read('method')) || null;
+export const MOST_MINE = 30, NONE = [0, 0, 0, 0, 0, 0];
+/** Your own minutes for the six times, so they are your mosque's ("-2,0,0,5,3,0"). For one city and calculation: choosing another starts at 0. */
+export function parseMine(text) {
+  const m = (text || '').split(',').map((n) => (/^-?\d+$/.test(n) ? Math.max(-MOST_MINE, Math.min(MOST_MINE, Number(n))) : 0));
+  return m.length === 6 ? m : NONE;
+}
+export const readMine = () => parseMine(read('mine'));
 export const savePrayer = (key, value) => { try { if (value === null) localStorage.removeItem(`porch.prayer.${key}`); else localStorage.setItem(`porch.prayer.${key}`, value); } catch { /* private window: only for now */ } };
 
 /** The city's clock at a moment: { day: 'YYYY-MM-DD', wall: minutes since 1970 on that clock }. */
@@ -71,7 +78,7 @@ const wrap = (a, n) => a - n * Math.floor(a / n);
 const ramadan = (day) => { try { return new Intl.DateTimeFormat('en-u-ca-islamic-umalqura-nu-latn', { month: 'numeric', timeZone: 'UTC' }).format(new Date(`${day}T12:00:00Z`)) === '9'; } catch { return false; } };
 
 /** The six times of a day, as wall clock numbers of the city (far north in summer, Maghrib and Isha can come after midnight). */
-export function moments(day, { lat, lng, zone, country = 'BD' }, shafi = false, method = chosenMethod() || methodOf(country)) {
+export function moments(day, { lat, lng, zone, country = 'BD' }, shafi = false, method = { ...(chosenMethod() || methodOf(country)), mine: readMine() }) {
   const middle = Date.parse(`${day}T12:00:00Z`);
   const offset = (cityNow(zone, middle).wall - middle / 60000) / 60;
   const jd = Date.parse(`${day}T00:00:00Z`) / 86400000 + 2440587.5 - lng / 360;
@@ -99,11 +106,12 @@ export function moments(day, { lat, lng, zone, country = 'BD' }, shafi = false, 
   // In northern summers dawn and dusk meet: then Fajr and Isha take their share of the night, as mosques there do.
   const fajr = Math.max(angle(method.fajr, 5, true) ?? -99, sunrise - (method.fajr / 60) * night);
   const maghrib = method.maghribAngle ? Math.min(angle(method.maghribAngle, 18, false) ?? 99, sunset + (method.maghribAngle / 60) * night) : sunset;
+  const mine = method.mine || NONE;
   const wait = method.key === 'makkah' && ramadan(day) ? 120 : method.ishaMinutes; // Umm al-Qura: two hours in Ramadan
   const isha = wait ? maghrib + (wait + method.plus[4]) / 60 : Math.min(angle(method.isha, 18, false) ?? 99, sunset + (method.isha / 60) * night);
   const mid = noon(12), shift = offset - lng / 15;
   const clock = wrap(mid + shift, 24) - mid; // from the sun's hours to the city's clock
-  return [fajr, sunrise, mid, asr, maghrib, isha].map((h, i) => wallOf(day, Math.floor((h + clock) * 60 + 0.5) + method.plus[i]));
+  return [fajr, sunrise, mid, asr, maghrib, isha].map((h, i) => wallOf(day, Math.floor((h + clock) * 60 + 0.5) + method.plus[i] + mine[i]));
 }
 /** The same as minutes since midnight. */
 export const timesOf = (day, city, shafi) => moments(day, city, shafi).map((w) => wrap(w, 1440));
