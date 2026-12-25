@@ -1,5 +1,6 @@
 import { cloneElement, createElement } from 'react';
 import { emojify } from '../emoji.jsx';
+import { fastPhoto } from '../photoHost.js';
 
 // Every word on the site passes through here (vite.config.js builds JSX with this instead of React's own jsx),
 // so an emoji looks the same everywhere: a name, a note, a chat's last line. The Android app does the same in Emoji.kt.
@@ -14,6 +15,7 @@ const swap = (c, i) => {
 };
 
 export function withPictures(type, props) {
+  if (type === 'img') { const src = fastPhoto(props.src); return src === props.src ? props : { ...props, src }; }
   const kids = props?.children;
   if (typeof type !== 'string' || kids == null || PLAIN.has(type)) return props;
   if (typeof kids === 'string') { const out = swap(kids, 0); return out === kids ? props : { ...props, children: out }; }

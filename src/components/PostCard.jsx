@@ -1,3 +1,4 @@
+import { forgetPhotos } from '../lib/photoHost.js';
 import { usePin } from '../lib/pins.js';
 import { LinkCard } from './LinkCard.jsx';
 import { Fragment, useCallback, useEffect, useRef, useState, Suspense } from 'react';
@@ -166,7 +167,10 @@ export default function PostCard({ post, pinned, onPin, badges, onChanged, start
     if (mine && post.image_url) {
       const paths = [post.image_url, ...(post.additional_image_urls || [])]
         .map((url) => url.split('/photos/')[1]).filter(Boolean).map(decodeURIComponent);
-      if (paths.length) await supabase.storage.from('photos').remove(paths);
+      if (paths.length) {
+        await supabase.storage.from('photos').remove(paths);
+        forgetPhotos(paths.map((p) => `photos/${p}`));
+      }
     }
     onChanged({ removed: post.id });
   }

@@ -156,7 +156,11 @@ object Repo {
         for (p in profileIds) {
             runCatching {
                 val files = sb.storage.from("photos").list(p)
-                if (files.isNotEmpty()) sb.storage.from("photos").delete(files.map { "$p/${it.name}" })
+                if (files.isNotEmpty()) {
+                    val paths = files.map { "$p/${it.name}" }
+                    sb.storage.from("photos").delete(paths)
+                    PhotoHost.forget(paths.map { "photos/$it" })
+                }
             }
             runCatching { deleteMyIds(p) }
         }

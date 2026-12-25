@@ -1,3 +1,4 @@
+import { fastPhoto } from '../lib/photoHost.js';
 import { useEffect, useRef, useState } from 'react';
 import { createPortal } from 'react-dom';
 import { useT } from '../lib/i18n.jsx';
@@ -17,7 +18,8 @@ export function PhotoViewer({ src, onClose }) {
     setBusy(true);
     try {
       // The photo is on another address (storage), so fetch it first; a plain link would just open it.
-      const blob = await (await fetch(src)).blob();
+      const got = await fetch(fastPhoto(src)).catch(() => null);
+      const blob = await (got?.ok ? got : await fetch(src)).blob();
       const ext = (src.split('?')[0].split('.').pop() || 'jpg').toLowerCase();
       const a = document.createElement('a');
       a.href = URL.createObjectURL(blob);
