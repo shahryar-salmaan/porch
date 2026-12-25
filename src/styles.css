@@ -2302,3 +2302,22 @@ button.note-pic { padding: 0; border: 0; background: none; cursor: pointer; }
 .note-person { padding: 7px 0; }
 .note-person .avatar { flex: none; }
 .note-emoji { font-size: 22px; }
+
+/* Verification: the green ID badge, the choice of badge, and the ID photos */
+.tick.identity svg { fill: #12a06a; }
+.tick.identity svg path:first-child { stroke: #12a06a; }
+.verify-now { display: flex; gap: 8px; align-items: flex-start; }
+.verify-now p { margin: 2px 0 0; }
+.verify-kinds { display: grid; gap: 8px; margin: 4px 0 8px; }
+.verify-kind { display: flex; gap: 8px; align-items: flex-start; text-align: left; font: inherit; color: var(--ink); background: var(--card); border: 1.5px solid var(--line); border-radius: 14px; padding: 12px; cursor: pointer; }
+.verify-kind.on { border-color: var(--accent); }
+.verify-kind > span:last-child { display: grid; gap: 2px; }
+.id-sides { display: grid; grid-template-columns: 1fr 1fr; gap: 10px; }
+.id-side { display: grid; gap: 4px; justify-items: center; align-content: start; }
+.id-pick { width: 100%; aspect-ratio: 1.55; margin: 0; display: flex; flex-direction: column; align-items: center; justify-content: center; gap: 2px; border: 1.5px dashed var(--line); border-radius: 14px; cursor: pointer; overflow: hidden; }
+.id-pick.has { border-style: solid; }
+.id-pick img { width: 100%; height: 100%; object-fit: contain; }
+.id-promises { margin: 10px 0; padding-left: 18px; }
+.id-look { display: grid; grid-template-columns: repeat(auto-fit, minmax(200px, 1fr)); gap: 8px; margin: 8px 0; }
+.id-look img { width: 100%; max-height: 360px; object-fit: contain; border-radius: 12px; background: var(--line); display: block; }
+.recheck-top p { margin: 0; }

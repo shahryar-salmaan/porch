@@ -178,8 +178,13 @@ fun StaffProfileSheet(p: Profile, onBadges: () -> Unit, onDone: () -> Unit) {
 }
 
 private val TICKS = listOf(
-    Pick("", "None", "No tick"), Pick("person", "Person", "It's really them"), Pick("creator", "Creator", "Known for what they make"),
-    Pick("business", "Business", "A shop, company or group"), Pick("official", "Official", "A gold tick"),
+    Pick("", "None", "No tick"), Pick("creator", "Creator", "Blue. Known for what they make"),
+    Pick("business", "Business", "Blue. A shop, company or group"), Pick("official", "Official", "A gold tick"),
+)
+/** The old blue badge and the ID badge can be kept or taken away here, not given. */
+private fun ticks(now: String?) = TICKS + listOfNotNull(
+    if (now == "person") Pick("person", "Old blue badge", "Given before December 2026") else null,
+    if (now == "identity") Pick("identity", "ID verified", "Green. They sent an official ID") else null,
 )
 private fun reachWords(v: Float) = when (v) {
     0f -> "Not in For You at all"; 0.1f -> "Only after everything else"; 0.5f -> "Shown less than usual"; 1f -> "Like everyone else's"; 2f -> "Shown more than usual"; else -> "Shown the most"
@@ -222,7 +227,7 @@ internal fun StaffBody(
     }
     val ticks = can("verification.review"); val badges = can("badges.manage"); val boost = can("content.boost")
     if (ticks || badges || boost) SettingsCard("Profile") {
-        if (ticks) PickRow("Blue tick", PorchIcons.Verified, TICKS, tick.orEmpty()) { if (!busy) onTick(it.ifEmpty { null }) }
+        if (ticks) PickRow("Verified badge", PorchIcons.Verified, ticks(tick), tick.orEmpty()) { if (!busy) onTick(it.ifEmpty { null }) }
         if (badges) ItemRow("Badges", icon = PorchIcons.Trophy, onClick = onBadges)
         if (boost) PickRow("Reach in For You", PorchIcons.Rocket, REACH_LEVELS.map { (v, label) -> Pick(v.toString(), label, reachWords(v)) }, reach.toString(),
             "How often their posts show up for other people.") { if (!busy) onReach(it.toFloat()) }

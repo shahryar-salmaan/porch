@@ -554,6 +554,22 @@ data class FollowRequest(
 )
 
 @Serializable
+data class VerifiedProfile(
+    val id: String,
+    val username: String = "",
+    @SerialName("display_name") val displayName: String = "",
+    @SerialName("avatar_url") val avatarUrl: String? = null,
+    val verified: String = "",
+    val followers: Long = 0,
+    val posts: Long = 0,
+    val note: String? = null,
+    val link: String? = null,
+    @SerialName("checked_at") val checkedAt: String? = null,
+    @SerialName("old_name") val oldName: String? = null,
+    @SerialName("is_mine") val isMine: Boolean = false,
+)
+
+@Serializable
 data class VerificationRequest(
     val id: Long,
     val kind: String,

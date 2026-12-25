@@ -89,7 +89,16 @@ export function Terms({ signedIn }) {
       <p>We may share information with the police or courts when Bangladeshi law requires it, or to protect someone from serious harm.</p>
 
       <h2>5. Verification, badges and pages</h2>
-      <p>Badges and verification are given at our discretion and can be removed if they are misused or the details change.</p>
+      <p>There are two kinds of verified badge:</p>
+      <ul>
+        <li><strong>Blue badge:</strong> for rising, creative or popular creators and public figures, on {app} or at least one other site, and for real businesses and organizations. You apply with a link that shows it. (Gold is for {app}'s own official accounts.)</li>
+        <li><strong>ID badge (green, not blue):</strong> for anyone who wants to show they are really who they say. You apply with an official ID, such as a government ID. It means that we compared the ID with your profile. It doesn't mean that we recommend you or vouch for what you post.</li>
+      </ul>
+      <p>
+        Send only your own, real ID, and only through Settings → Verification; {app} never asks for it in a chat or by email. The privacy policy says who can see it and when it is
+        deleted. Badges are given at our discretion. We recheck them from time to time, also when you change your name, and can remove one that
+        doesn't fit any more, was given by mistake or is misused. We tell you if a recheck removes yours, and you can apply again. Badges are never sold.
+      </p>
 
       <p>
         <strong>Porch coins.</strong> Coins are points for use inside {app}. They are not money: they can't be bought, sold, exchanged
@@ -144,6 +153,7 @@ export function Privacy({ signedIn }) {
         <li><strong>Disappearing messages:</strong> a chat can set a timer for new text, starting when it is sent. Expired messages are hidden and their text is cleared from the conversation. Messages reported before expiry may be retained as safety evidence. Recipients can still copy or screenshot text, and backups can retain copies under their normal retention schedule.</li>
         <li><strong>Ignored chats:</strong> we remember which chats each profile ignores so we can put them in a separate inbox and silence their alerts.</li>
         <li><strong>Saved posts:</strong> we store which posts each profile saves so it can open them again. Your list is private and only includes posts that profile can still see.</li>
+        <li><strong>Verification:</strong> if you apply for a badge, what you write, your link and our decision. For the ID badge, also one or two photos of an official ID, and only if you choose to apply. They are kept apart from other photos, where only you and the owner of {app} can open them, never moderators, admins or other people. The owner needs a fresh security code, and each opening is recorded. We use them only to check that it's you, and delete them before we answer your request, or when you take it back or delete your account. Afterwards we keep only that you were checked, not the ID or its number. You can cover the ID number.</li>
         <li><strong>When and how long you use {app}:</strong> when your app was last open, and how many minutes a day it is open (kept for 90 days). Other people see when you were active only if your settings let them, and never how long. Staff see totals. The owner of {app} can also see who is active and who uses {app} the most, to run it and spot misuse. Choosing Invisible, or letting no one see your status, hides it from other people, not from the owner.</li>
         <li><strong>Feed use:</strong> which posts appeared on your screen and for how long, and how many minutes a day you spend in the feed. We use this only to choose what "For you" shows (for example, to move posts you've already seen down or leave them out) and as totals for running {app}. If you say Interested or Not interested about a post, we keep that answer for the same reason; it counts for 90 days. No one else can see your list or your answers.</li>
         <li><strong>Technical:</strong> a notification token for your phone, the app version, and basic logs needed to keep the service secure.</li>

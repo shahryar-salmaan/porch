@@ -679,57 +679,6 @@ internal fun SecuritySection() {
 }
 
 @Composable
-internal fun VerificationSection() {
-    val me = AppState.me ?: return
-    val scope = rememberCoroutineScope()
-    var latest by remember { mutableStateOf<VerificationRequest?>(null) }
-    var loaded by remember { mutableStateOf(false) }
-    var kind by remember { mutableStateOf("person") }
-    var note by remember { mutableStateOf("") }
-    var link by remember { mutableStateOf("") }
-    var busy by remember { mutableStateOf(false) }
-    var error by remember { mutableStateOf<String?>(null) }
-    suspend fun load() { latest = runCatching { Repo.latestVerification(me.id) }.getOrNull(); loaded = true }
-    LaunchedEffect(me.id) { load() }
-    if (!loaded) { Loading(Modifier.fillMaxWidth().height(120.dp)); return }
-    val v = me.active.verified
-    if (v != null) {
-        SettingsCard { ItemRow("${me.active.displayName} is verified", verifiedLabel(v), PorchIcons.Verified) }
-        return
-    }
-    latest?.let { r ->
-        SettingsCard {
-            ItemRow(when (r.status) { "pending" -> "Waiting for review"; "declined" -> "Your last request was declined"; else -> "Your badge was removed. You can ask again below." },
-                listOfNotNull(if (r.status != "approved") "Sent ${dateText(r.createdAt)} · ${verifiedLabel(r.kind)}" else null,
-                    if (r.status == "declined" && r.declineReason.isNotBlank()) "Reason: ${r.declineReason}" else null).joinToString("\n"),
-                if (r.status == "pending") PorchIcons.Clock else PorchIcons.Info)
-        }
-    }
-    if (latest?.status == "pending") return
-    SettingsCard("Ask to be verified", footer = "For eligible creators, businesses, public figures and organizations. Staff check that it's really you.") {
-        CardForm {
-        Row(horizontalArrangement = Arrangement.spacedBy(Space.sm)) {
-            listOf("person" to "Person", "creator" to "Creator", "business" to "Business").forEach { (k, l) ->
-                FilterChip(kind == k, { kind = k }, label = { Text(l) })
-            }
-        }
-        OutlinedTextField(note, { note = it.take(500) }, label = { Text("Why should this profile be verified?") }, minLines = 3, modifier = Modifier.fillMaxWidth())
-        OutlinedTextField(link, { link = it.trim().take(300) }, label = { Text("A link that proves it (optional)") }, singleLine = true, modifier = Modifier.fillMaxWidth())
-        error?.let { Text(it, color = MaterialTheme.colorScheme.error) }
-        BusyButton("Send request", busy, enabled = note.isNotBlank(), onClick = {
-            busy = true; error = null
-            scope.launch {
-                attempt { Repo.requestVerification(kind, note.trim(), link) }
-                    .onSuccess { AppState.toast("Request sent"); note = ""; link = ""; load() }
-                    .onFailure { error = Errors.message(it) }
-                busy = false
-            }
-        })
-    }
-    }
-}
-
-@Composable
 internal fun DeveloperSection() {
     val me = AppState.me ?: return
     val context = LocalContext.current

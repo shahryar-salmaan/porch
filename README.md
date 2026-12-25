@@ -35,7 +35,7 @@ Anyone can sign up (18+). It runs as a website and as a native Android app
 - Six badges, awarded automatically by the database (nobody can fake them)
 - Live status dots: Online, Away, Do not disturb, Playing, Offline, plus an activity like "Playing Ludo"
 - Privacy settings: choose who sees your status (everyone, friends, nobody), who can start a chat with you, and whether to share the app or website you're using
-- Blue tick: people request verification in Settings; admins approve it (Verified, Creator, Business, Official)
+- Badges: blue for creators and businesses (admins approve), green for people who proved who they are with an ID (the owner approves; the ID is deleted), gold for official accounts
 - Logged-in devices: see every device you're logged in on and log any of them out
 - Settings for theme (light, dark, automatic), changing email or password, and downloading your data
 - Bots: developers make chat bots in Settings → Developer (see BOTS.md). Posting and reading the feed need admin approval

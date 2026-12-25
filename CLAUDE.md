@@ -40,6 +40,7 @@ in plain words and keep setup steps simple.
 - Polls in group chats (migration 107) live in `messages.poll`; votes change only through `vote_chat_poll` / `end_chat_poll`. Everyone in the group sees who picked what (the privacy page says so); votes on polls in posts stay secret.
 - Android: read server times with `parseInstant` (`data/Times.kt`), never `Instant.parse`: older phones can't read "+00:00" with it and every time was blank.
 - "Active now" (migration 105): staff see totals; who is active and time in Porch (`app_time`) are for the owner only, hidden statuses included, as the privacy page says. Never widen the names to other staff.
+- Verified badges (migration 127): blue (`creator`, `business`) needs a link that shows it; green (`identity`) needs an official ID; gold is `official`; `person` is the old blue badge, given no more. ID pictures are in the private bucket `verification-ids`: only the owner role opens them (`open_verification_id`: fresh code, logged, ten minutes), never other staff, and a request can't be decided until they are deleted. The Terms and privacy page promise all of this. Name changes bring someone back to the recheck list (`verified_list`).
 - Staff roles (owner/admin/moderator/support) live in `staff_roles`; check powers with
   `has_perm('...')` in the database. Log staff actions with `audit(...)`. Guide in `STAFF.md`.
 - Live updates (Supabase Realtime) must be filtered to the person's own rows (`user_id=eq.`, `chat_id=in.(...)`).

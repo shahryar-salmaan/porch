@@ -63,7 +63,7 @@ object Repo {
 
     /** Returns true when the account still needs its email confirmed. */
     /** Same as the website's TERMS_VERSION (src/components/Legal.jsx). */
-    const val TERMS_VERSION = "2026-12-23"
+    const val TERMS_VERSION = "2026-12-25"
 
     suspend fun signUp(email: String, password: String, username: String, displayName: String): Boolean {
         sb.auth.signUpWith(Email, redirectUrl = Backend.AUTH_REDIRECT) {
@@ -158,6 +158,7 @@ object Repo {
                 val files = sb.storage.from("photos").list(p)
                 if (files.isNotEmpty()) sb.storage.from("photos").delete(files.map { "$p/${it.name}" })
             }
+            runCatching { deleteMyIds(p) }
         }
         db.rpc("delete_my_account")
         runCatching { sb.auth.signOut() }
@@ -1966,6 +1967,49 @@ object Repo {
 
     suspend fun requestVerification(kind: String, note: String, link: String) {
         db.rpc("request_verification", buildJsonObject { put("p_kind", kind); put("p_note", note); put("p_link", link) })
+    }
+
+    // ID pictures (update 127): a private place. Only the person who sent them and, with a code, the owner
+    // of Porch can open them, and they are deleted before a request is decided.
+    private val ids get() = sb.storage.from("verification-ids")
+
+    suspend fun deleteIds(paths: List<String>) { if (paths.isNotEmpty()) ids.delete(paths) }
+
+    suspend fun deleteMyIds(profileId: String) = deleteIds(ids.list(profileId).map { "$profileId/${it.name}" })
+
+    /** Sends the pictures, then the request. If anything fails, the pictures are taken back. */
+    suspend fun requestIdBadge(profileId: String, pictures: List<ByteArray>) {
+        deleteMyIds(profileId) // left from a try that didn't finish
+        val sent = mutableListOf<String>()
+        try {
+            for (bytes in pictures) {
+                val path = "$profileId/${java.util.UUID.randomUUID()}.jpg"
+                ids.upload(path, bytes) { upsert = false; contentType = ContentType("image", "jpeg") }
+                sent += path
+            }
+            db.rpc("request_verification", buildJsonObject {
+                put("p_kind", "identity"); put("p_note", ""); put("p_link", ""); put("p_files", kotlinx.serialization.json.JsonArray(sent.map { JsonPrimitive(it) }))
+            })
+        } catch (e: Exception) {
+            kotlinx.coroutines.withContext(kotlinx.coroutines.NonCancellable) { runCatching { deleteIds(sent) } }
+            throw e
+        }
+    }
+
+    /** Your own waiting request. Its pictures go first. */
+    suspend fun cancelVerification(profileId: String) { deleteMyIds(profileId); db.rpc("cancel_verification") }
+
+    /** The owner opens the pictures of one request (needs a fresh code; it is logged). They stay in memory only. */
+    suspend fun openIds(request: Long): List<Pair<String, ByteArray>> =
+        db.rpc("open_verification_id", buildJsonObject { put("p_request", request) }).decodeAs<List<String>>().map { it to ids.downloadAuthenticated(it) }
+
+    /** Pictures that belong to no waiting request. The owner's app deletes them. */
+    suspend fun deleteLeftoverIds() = deleteIds(db.rpc("verification_id_leftovers").decodeAs<List<String>>())
+
+    suspend fun verifiedList(): List<VerifiedProfile> = rpcList("verified_list")
+
+    suspend fun recheckVerified(id: String, keep: Boolean, reason: String = "") {
+        db.rpc("recheck_verified", buildJsonObject { put("p_profile", id); put("p_keep", keep); put("p_reason", reason) })
     }
 
     suspend fun myBots(accountId: String): List<BotRow> =

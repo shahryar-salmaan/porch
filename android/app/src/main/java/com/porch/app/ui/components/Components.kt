@@ -29,6 +29,7 @@ import androidx.compose.foundation.shape.CircleShape
 import androidx.compose.foundation.text.KeyboardOptions
 import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.filled.Verified
+import androidx.compose.material.icons.filled.VerifiedUser
 import androidx.compose.material3.Button
 import androidx.compose.material3.ButtonDefaults
 import androidx.compose.material3.CircularWavyProgressIndicator
@@ -150,15 +151,15 @@ fun Avatar(url: String?, name: String, size: Dp = 44.dp, modifier: Modifier = Mo
     }
 }
 
-/** Blue tick (verified), or a small robot for bots. */
+/** Blue tick (creators, businesses), gold tick (official), green shield (proved who they are with an ID), or a small robot for bots. */
 @Composable
 fun NameBadges(verified: String?, isBot: Boolean = false, size: Dp = 16.dp) {
     if (verified != null) {
         Spacer(Modifier.width(4.dp))
         Icon(
-            Icons.Filled.Verified,
-            contentDescription = "Verified ${verifiedLabel(verified).lowercase()}".trim(),
-            tint = if (verified == "official") Color(0xFFD4AF37) else Color(0xFF1D9BF0),
+            if (verified == "identity") Icons.Filled.VerifiedUser else Icons.Filled.Verified,
+            contentDescription = verifiedWords(verified),
+            tint = when (verified) { "official" -> Color(0xFFD4AF37); "identity" -> Color(0xFF12A06A); else -> Color(0xFF1D9BF0) },
             modifier = Modifier.size(size),
         )
     }
@@ -173,8 +174,12 @@ fun verifiedLabel(kind: String) = when (kind) {
     "creator" -> "Creator"
     "business" -> "Business"
     "official" -> "Official"
+    "identity" -> "ID"
     else -> ""
 }
+
+/** The whole words: "Verified creator", "ID verified". */
+fun verifiedWords(kind: String) = if (kind == "identity") "ID verified" else "Verified ${verifiedLabel(kind).lowercase()}".trim()
 
 @Composable
 fun NameLine(name: String, verified: String?, isBot: Boolean = false, style: androidx.compose.ui.text.TextStyle = MaterialTheme.typography.titleSmall, id: String? = null) {

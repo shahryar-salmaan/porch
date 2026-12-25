@@ -116,7 +116,11 @@ fun OwnerInvestigation(p: Profile, onClose: () -> Unit) {
 }
 
 @Composable
-internal fun TwoStepCheck(onVerified: () -> Unit) {
+internal fun TwoStepCheck(
+    why: String = "Reading someone's chats needs a code from an authenticator app (like Google Authenticator) each time. " +
+        "If someone ever gets into your account, they still can't read anyone's chats without your phone.",
+    onVerified: () -> Unit,
+) {
     val scope = rememberCoroutineScope()
     val context = LocalContext.current
     val clipboard = LocalClipboardManager.current
@@ -132,9 +136,7 @@ internal fun TwoStepCheck(onVerified: () -> Unit) {
     Column(Modifier.fillMaxSize().verticalScroll(rememberScrollState()).padding(Space.lg), verticalArrangement = Arrangement.spacedBy(Space.md)) {
         Icon(PorchIcons.Lock, null, tint = MaterialTheme.colorScheme.primary)
         Text("Confirm it's you", style = MaterialTheme.typography.titleLarge, fontWeight = FontWeight.Bold)
-        Text("Reading someone's chats needs a code from an authenticator app (like Google Authenticator) each time. " +
-            "If someone ever gets into your account, they still can't read anyone's chats without your phone.",
-            color = MaterialTheme.colorScheme.onSurfaceVariant)
+        Text(why, color = MaterialTheme.colorScheme.onSurfaceVariant)
         if (needsSetup && setup == null) {
             Text("First, set up an authenticator app. This is a one-time step.", fontWeight = FontWeight.SemiBold)
             Button(enabled = !busy, onClick = {

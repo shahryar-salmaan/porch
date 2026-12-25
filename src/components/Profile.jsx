@@ -582,7 +582,8 @@ function AdminTools({ profile, badges, onChanged }) {
       {isAdmin && <div className="row wrap">
         <select value={profile.verified || ''} onChange={(e) => call('set_verified', { p_profile: profile.id, p_kind: e.target.value || null })}>
           <option value="">{t('noTick')}</option>
-          <option value="person">{t('verified_person')}</option>
+          {profile.verified === 'person' && <option value="person">{t('verified_person')}</option>}
+          {profile.verified === 'identity' && <option value="identity">{t('verified_identity')}</option>}
           <option value="creator">{t('verified_creator')}</option>
           <option value="business">{t('verified_business')}</option>
           <option value="official">{t('verified_official')}</option>

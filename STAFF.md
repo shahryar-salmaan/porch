@@ -11,7 +11,8 @@ Everything is checked by the database, not by the app, so hiding a button never 
 | Resolve reports, remove posts / comments / reported messages | ✓ | ✓ | ✓ | |
 | Suspend someone for a while | ✓ | ✓ | ✓ | |
 | Ban and unban | ✓ | ✓ | | |
-| Approve or decline verification | ✓ | ✓ | | |
+| Approve or decline the blue badge, recheck everyone with a badge | ✓ | ✓ | | |
+| Open an ID someone sent and give the ID badge | ✓ | | | |
 | Approve bots | ✓ | ✓ | | |
 | Make moderators and support staff | ✓ | ✓ | | |
 | Make or remove admins | ✓ | | | |
@@ -30,6 +31,9 @@ Rules the database enforces:
   cases (scams, threats, abuse, legal requests): the Terms of Service tell users it exists and that misuse is a breach.
 - **The owner can correct public things** (⋯ on a post, Edit under a comment, Staff tools on a profile, "Edit as Porch" on a group). Each edit
   needs a reason; the person gets a notice, a post keeps its old text in its history, and it goes in the audit log. Chats can't be edited.
+- **Badges:** blue is for creators, public figures and businesses with a link that shows it; green (ID badge) is for anyone who sent an official ID; gold is for official accounts. Never ask for an ID in a chat or by email.
+- The owner opens an ID with an authenticator code. It is recorded, and the pictures are deleted when the owner decides.
+- **Recheck:** Admin → Verification → Everyone with a badge. Keep or remove each one; people get a notice when theirs is removed. Someone who changes their name comes back to the list.
 - Staff can't approve their own verification request (except the owner, who has nobody above them).
 - Every staff action (role changes, bans, removals, verification decisions) goes into the **audit log**.
 - **Staff can't see friends-only, only-me or specific-friends posts or stories**, unless the post was reported.
