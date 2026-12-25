@@ -6,7 +6,7 @@
 # 2. The app opens signed out, then signed in as a made-up person at a pretend server (server.mjs), and visits its screens.
 # Needs a running emulator you may be root on (emulator.sh starts one), node and openssl. Never use it on a real phone.
 set -euo pipefail
-APK=$1; OUT=${2:-smoke-out}; HERE=$(cd "$(dirname "$0")" && pwd)
+APK=$(realpath "$1"); OUT=${2:-smoke-out}; HERE=$(cd "$(dirname "$0")" && pwd)
 HOST=${SUPABASE_URL:?the address the app was built with}; HOST=${HOST#https://}; HOST=${HOST%%/*}
 PKG=com.porch.app; DATA=/data/data/$PKG; TMP=/data/local/tmp; PORT=${PORT:-8443}
 SLOW=${SLOW:-1}   # an emulator without hardware help: SLOW=6
