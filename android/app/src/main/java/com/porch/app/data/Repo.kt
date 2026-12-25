@@ -1601,10 +1601,10 @@ object Repo {
     }
 
     /** Every message from fromId up to (not including) beforeId, oldest first: to open a search result in place. */
-    /** Photos sent in a chat, newest first (for the chat's info screen). */
+    /** Photos sent in a chat, newest first (for the chat's info screen). Stickers aren't photos; messages without a picture don't match either. */
     suspend fun chatPhotos(chatId: String, afterCleared: Long, max: Int): List<Message> =
         db.from("messages").select {
-            filter { eq("chat_id", chatId); gt("id", afterCleared); filterNot("image_url", io.github.jan.supabase.postgrest.query.filter.FilterOperator.IS, "null"); exact("deleted_at", null) }
+            filter { eq("chat_id", chatId); gt("id", afterCleared); filterNot("image_url", io.github.jan.supabase.postgrest.query.filter.FilterOperator.LIKE, "%/stickers/%"); exact("deleted_at", null) }
             order("id", Order.DESCENDING)
             limit(max.toLong())
         }.decodeList<Message>()

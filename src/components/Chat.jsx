@@ -22,7 +22,8 @@ import { chatInboxRows, withLast } from '../lib/chatInbox.js';
 import { StreakDays, useStreaks } from '../lib/friendStreaks.jsx';
 import { lastSeenText } from '../lib/lastSeen.js';
 import ChatSkeleton from './ChatSkeleton.jsx';
-import { pastedImages, uploadPhoto, loadMyChats } from '../lib/util.js';
+import { pastedPictures } from '../lib/pasted.js';
+import { uploadPhoto, loadMyChats } from '../lib/util.js';
 import { Avatar, NameBadges, PersonName, LoadFailed, StillPictures } from './Bits.jsx';
 import ActiveStrip from './ActiveStrip.jsx';
 import { ask, showError, toast, toastAction } from '../lib/feedback.jsx';
@@ -1914,7 +1915,7 @@ function Composer({ members, replyTo, replySender, editing, onCancel, onTyping, 
               else if (e.key === 'ArrowUp' && !text && !files.length && !editing && !e.shiftKey && !e.ctrlKey && !e.altKey && !e.metaKey) { if (onEditLast()) e.preventDefault(); }
               else if (e.key === 'Escape' && (editing || replyTo)) { e.preventDefault(); onCancel(); }
             }}
-            onPaste={(e) => { const got = editing || textOnly ? [] : pastedImages(e); if (got.length) { e.preventDefault(); pick(got); } }}
+            onPaste={(e) => { const got = editing || textOnly ? null : pastedPictures(e); if (got) { e.preventDefault(); got.then(pick); } }}
           />
           {!editing && !text.trim() && !files.length ? (
             <>
@@ -2022,7 +2023,8 @@ function ChatPhotos({ chatId, clearedId, onJump }) {
   const [all, setAll] = useState(false);
   useEffect(() => {
     supabase.from('messages').select('id, image_url, additional_image_urls').eq('chat_id', chatId).gt('id', clearedId)
-      .not('image_url', 'is', null).is('deleted_at', null).order('id', { ascending: false }).limit(all ? 90 : 9)
+      .not('image_url', 'like', '%/stickers/%')   // stickers aren't photos (and no picture at all isn't either)
+      .is('deleted_at', null).order('id', { ascending: false }).limit(all ? 90 : 9)
       .then(({ data }) => setList(data || []));
   }, [chatId, clearedId, all]);
   if (!list?.length) return null;
