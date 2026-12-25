@@ -26,6 +26,7 @@ import { lazyPage } from '../lib/lazyPage.js';
 // Downloaded only when used: the style picker (with the shop), page admins and the staff's tools.
 const OwnerGlance = lazyPage(() => import('./PersonNumbers.jsx'), 'OwnerGlance');
 const MyStyle = lazyPage(() => import('./MyStyle.jsx'));
+const ProfilePreview = lazyPage(() => import('./ProfilePreview.jsx'));
 const PageAdmins = lazyPage(() => import('./Pages.jsx'), 'PageAdmins');
 const staffTools = () => import('./StaffTools.jsx');
 const BadgeTools = lazyPage(staffTools, 'BadgeTools');
@@ -127,6 +128,7 @@ export default function Profile({ username }) {
   const [blocked, setBlocked] = useState(seen?.blocked || false);
   const [editing, setEditing] = useState(false);
   const [styling, setStyling] = useState(false);
+  const [previewing, setPreviewing] = useState(false); // "View as"
   const [counts, setCounts] = useState(seen?.counts || { followers: 0, following: 0 });
   const [following, setFollowing] = useState(seen?.following || false);
   const [followsMe, setFollowsMe] = useState(seen?.followsMe || false);
@@ -234,6 +236,8 @@ export default function Profile({ username }) {
     );
   }
 
+  if (isMe && previewing) return <Suspense fallback={<ProfileSkeleton />}><ProfilePreview profile={profile} counts={counts} onClose={() => { setPreviewing(false); window.scrollTo(0, 0); }} /></Suspense>;
+
   return (
     <div className={`profile-top ${look.profile ? 'themed-profile' : ''}`} style={look.profile && { '--pa': look.profile.colors[0], '--pb': look.profile.colors[1] }}>
       {/* A cover photo, or a soft wash of the person's colour, like the app */}
@@ -318,6 +322,7 @@ export default function Profile({ username }) {
             <ProfileMenu
               profile={profile}
               isMe={isMe}
+              onPreview={isMe && !viewAs ? () => { setPreviewing(true); window.scrollTo(0, 0); } : null}
               blocked={blocked}
               friends={relation === 'friends'}
               onUnfriend={async () => (await ask(t('confirmRemoveFriend'))) && act(() => removeFriendship(me.id, profile.id))}
@@ -635,7 +640,7 @@ function AdminTools({ profile, badges, onChanged }) {
 }
 
 // The "⋯" next to the profile buttons: share link, report, unfriend, block.
-function ProfileMenu({ profile, isMe, blocked, friends, onUnfriend, onBlock }) {
+function ProfileMenu({ profile, isMe, onPreview, blocked, friends, onUnfriend, onBlock }) {
   const t = useT();
   const { me } = useApp();
   const [open, setOpen] = useState(false);
@@ -660,6 +665,7 @@ function ProfileMenu({ profile, isMe, blocked, friends, onUnfriend, onBlock }) {
       <button className="btn icon-only" aria-label={t('moreOptions')} onClick={() => setOpen(!open)}><Icon name="more" size={20} /></button>
       {open && (
         <div className="menu">
+          {onPreview && <button onClick={() => { setOpen(false); onPreview(); }}><Icon name="eye" size={18} /> {t('viewAsMine')}</button>}
           {isMe && [['saved', 'bookmark', 'savedPosts'], ['coins', 'coins', 'coinsWord'], ['shop', 'shop', 'shop']].map(([to, icon, label]) => (
             <a key={to} href={`#/${to}`} onClick={() => setOpen(false)}><Icon name={icon} size={18} /> {t(label)}</a>
           ))}
