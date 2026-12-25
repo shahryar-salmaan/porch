@@ -8,6 +8,8 @@ set -euo pipefail
 : "${BACKUP_PASSWORD:?}" "${TO:?}"      # TO = an rclone place, like r2:porch-backup
 KEEP=30d
 today=$(date -u +%F)
+# what went wrong, as kinds of errors and how often: never the lines themselves, they have file names in them
+why() { grep -oE 'AccessDenied|InvalidAccessKeyId|SignatureDoesNotMatch|NotImplemented|NoSuchBucket|NoSuchKey|SlowDown|TooManyRequests|InternalError|InvalidRequest|max-delete|[Tt]imeout|connection reset|corrupted on transfer|directory not found|StatusCode: [0-9]+' "$1" | sort | uniq -c | head -8; }
 work=$(mktemp -d); trap 'rm -rf "$work"' EXIT
 
 case "${1:-}" in
@@ -31,16 +33,24 @@ files)
   : "${FROM:?}"                         # FROM = an rclone place with the buckets, like porch:
   export RCLONE_CONFIG_LOCKED_TYPE=crypt RCLONE_CONFIG_LOCKED_REMOTE="$TO/files"
   RCLONE_CONFIG_LOCKED_PASSWORD=$(rclone obscure "$BACKUP_PASSWORD"); export RCLONE_CONFIG_LOCKED_PASSWORD
+  # a file never changes under the same name, so its size is enough to compare (and asks far less of both sides)
+  copy() { rclone sync "$@" --size-only --max-delete 500 --transfers 8 -q 2> "$work/log" || { why "$work/log"; return 1; }; }
   for bucket in photos voice chat-media bot-avatars; do
     # deleted files wait in "removed" for a month, then go
-    rclone sync "$FROM$bucket" "locked:now/$bucket" --backup-dir "locked:removed/$today/$bucket" --max-delete 500 --transfers 8 -q 2>/dev/null \
+    copy "$FROM$bucket" "locked:now/$bucket" --backup-dir "locked:removed/$today/$bucket" \
       || { echo "$bucket could not be saved."; exit 1; }
-    echo "$bucket saved: $(rclone lsf -R --files-only "locked:now/$bucket" | wc -l) files."
+    # get one back, open it and compare it: a backup that can't be opened is no backup
+    rclone lsf -R --files-only "locked:now/$bucket" -q > "$work/list"; one=$(shuf -n 1 "$work/list")
+    if [ -n "$one" ]; then
+      rclone copyto "$FROM$bucket/$one" "$work/first" -q 2>/dev/null || true; rclone copyto "locked:now/$bucket/$one" "$work/second" -q 2>/dev/null || true
+      [ -f "$work/first" ] && cmp -s "$work/first" "$work/second" || { echo "A saved file from $bucket does not match."; exit 1; }
+    fi
+    echo "$bucket saved: $(wc -l < "$work/list") files, one opened and compared."
   done
   # files kept at Cloudflare (cloudflare/README.md); "secret" is the key for links, made again by itself
   if [ -n "${KEPT:-}" ]; then
     if rclone lsf "$KEPT" --max-depth 1 >/dev/null 2>&1; then
-      rclone sync "$KEPT" "locked:now/cloudflare" --exclude 'secret/**' --exclude 'sweep/**' --backup-dir "locked:removed/$today/cloudflare" --max-delete 500 --transfers 8 -q 2>/dev/null \
+      copy "$KEPT" "locked:now/cloudflare" --exclude 'secret/**' --exclude 'sweep/**' --backup-dir "locked:removed/$today/cloudflare" \
         || { echo "The files at Cloudflare could not be saved."; exit 1; }
       echo "cloudflare saved: $(rclone lsf -R --files-only "locked:now/cloudflare" | wc -l) files."
     else
