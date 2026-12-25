@@ -76,6 +76,8 @@ function answer(name, { host, one, eq, signIn }) {
     case 'my_shop_light': return { balance: 120, welcome: true, wears: { frame: 'sunrise' }, items: [['sunrise', 'frame', 'Sunrise', 'ring', ['#FFB03A', '#FF4F7B']], ['aurora', 'frame', 'Aurora', 'ring-spin', ['#3DF5B0', '#4C7DFF']],
       ['hat', 'frame', 'Paper hat', 'art', ['#D62839'], [{ d: 'M20 30 L50 2 L80 30 Z', f: '#D62839', m: 'sway', p: 0.2, q: [50, 30] }]], ['petals', 'effect', 'Petals', 'petals', ['#FF8CC6', '#FFD1E8']]]
       .map(([i, kind, title, style, colors, art = null]) => ({ id: i, kind, name: title, price: 60, style, colors, art, art_key: art && i, pack: 'Porch', on_sale: true, owned: i === 'sunrise' })) };
+    case 'profile_preview': return { can_see: true, about: { profile_id: me.id, current_city: 'Dhaka', hobbies: ['Tea'], links: [], languages: [], places: [] }, friends_list: false, follows_list: true, status: false, message: false, highlights: [] };
+    case 'profile_preview_posts': return { pinned: null, posts: [post(4, me, 'Old windows, again.', { image_url: photo(host, 's6'), like_count: 3 })], reposts: [] };
     case 'my_streaks': return [{ chat_id: CHAT, days: 12, best: 14, today_done: true }];
     default: return one ? null : [];
   }

@@ -448,6 +448,9 @@ private object Quotes {
     fun put(id: Long, p: FeedPost?) { if (p == null) seen.remove(key(id)) else seen[key(id)] = android.os.SystemClock.elapsedRealtime() to p }
 }
 
+/** "View as": your own posts, but not as their author. (Not one more setting of [PostCard]: see the note there.) */
+val LocalAsOthersSee = androidx.compose.runtime.staticCompositionLocalOf { false }
+
 /**
  * One post in a list: author, text, photo, reactions, comments and reposts.
  * Don't make this function bigger: put new things in functions of their own. The step that shrinks the app wrote code for it
@@ -518,7 +521,7 @@ fun PostCard(
     var showHistory by remember(post.id) { mutableStateOf(false) }
     if (showHistory) EditHistoryDialog(post.id, editedBody ?: post.body) { showHistory = false }
     var reporting by remember { mutableStateOf(false) }
-    val mine = post.authorId == me.id
+    val mine = post.authorId == me.id && !LocalAsOthersSee.current
     val canRepost = post.audience == "public" && post.communityId == null
 
     fun react(kind: String?) {

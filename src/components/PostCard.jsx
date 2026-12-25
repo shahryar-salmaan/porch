@@ -29,7 +29,7 @@ import { watchPost } from '../lib/views.js';
 
 const EmojiPicker = lazyPage(() => import('./EmojiPicker.jsx'), 'EmojiPicker'); // all the emoji: only when opened
 
-export default function PostCard({ post, pinned, onPin, badges, onChanged, startOpen = false, repostedBy = null, canModerate = false, group = null, canFollow = false, followsMe = false, onFollowed, onHide = null, onSnooze = null, onInterest = null }) {
+export default function PostCard({ post, pinned, onPin, badges, onChanged, startOpen = false, repostedBy = null, canModerate = false, group = null, canFollow = false, followsMe = false, onFollowed, onHide = null, onSnooze = null, onInterest = null, preview = false }) {
   const { me, can, staff } = useApp();
   const isOwner = staff?.role === 'owner';
   const t = useT();
@@ -61,12 +61,12 @@ export default function PostCard({ post, pinned, onPin, badges, onChanged, start
   const [following, setFollowing] = useState(false);
   const holdTimer = useRef(null);
   const cardRef = useRef(null);
-  useEffect(() => watchPost(cardRef.current, post.id), [post.id]);
+  useEffect(() => (preview ? undefined : watchPost(cardRef.current, post.id)), [post.id, preview]);
 
   const menuRef = useDismiss(menu, useCallback(() => setMenu(false), []));
   const repostRef = useDismiss(repostMenu, useCallback(() => setRepostMenu(false), []));
   const pickerRef = useDismiss(picker, useCallback(() => setPicker(false), []));
-  const mine = post.author_id === me.id;
+  const mine = !preview && post.author_id === me.id; // preview: "View as", so not as its author
   const reaction = local ? local.reaction : post.myReaction;
   const likeCount = local ? local.count : post.likeCount;
   const top = reaction && !post.topReactions.includes(reaction) ? [reaction, ...post.topReactions].slice(0, 3) : post.topReactions;
@@ -268,7 +268,7 @@ export default function PostCard({ post, pinned, onPin, badges, onChanged, start
 
   return (
     <article className="card post" ref={cardRef}>
-      {pinned && <div className="small muted"><Icon name="pushpin" size={14} /> {t('pinnedPost')}</div>}
+      {pinned && <div className="small muted pinned-line"><Icon name="pushpin" size={14} /> {t('pinnedPost')}</div>}
       {repostedBy && (
         <div className="repost-line">
           <Icon name="repost" size={14} /> {repostedBy.id === me.id ? t('youReposted') : t('nameReposted', { name: repostedBy.display_name })}

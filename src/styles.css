@@ -2468,3 +2468,12 @@ button.note-pic { padding: 0; border: 0; background: none; cursor: pointer; }
 .shared-profile .grow { display: flex; flex-direction: column; min-width: 0; }
 .shared-profile-go { font-size: 13px; font-weight: 600; margin-top: 3px; }
 .shared-profile .avatar img { width: 100%; height: 100%; max-height: none; object-fit: cover; border-radius: 50%; }
+
+/* "View as": your own profile as others see it */
+.preview-bar { position: sticky; top: 8px; z-index: 6; display: grid; gap: 8px; }
+.preview-bar p { margin: 0; }
+.preview-bar p:has(> svg), .pinned-line { display: flex; align-items: center; gap: 6px; }
+.preview-who { display: flex; gap: 6px; min-width: 0; }
+.preview-who button { display: inline-flex; align-items: center; justify-content: center; gap: 6px; min-width: 0; flex: 1 1 0; min-height: 40px; padding: 6px 10px; border: 1px solid var(--line); border-radius: 999px; background: transparent; color: var(--ink); font: inherit; font-size: 14px; font-weight: 600; cursor: pointer; }
+.preview-who button.on { background: var(--ink); color: var(--card); border-color: var(--ink); }
+.preview-friend { width: 100%; text-align: left; display: flex; align-items: center; gap: 10px; padding: 8px 0; }

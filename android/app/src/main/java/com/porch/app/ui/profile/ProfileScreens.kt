@@ -151,6 +151,8 @@ internal fun ProfileHeader(
     onCountsChanged: () -> Unit = {},
     /** Beside the picture, under the cover: your own Edit and Share. */
     corner: (@Composable () -> Unit)? = null,
+    /** "View as": your own profile, without what only you see. */
+    preview: Boolean = false,
 ) {
     // Friends / Followers / Following sheet, opened on a tab; null = closed.
     var lists by remember(p.id) { mutableStateOf<PeopleTab?>(null) }
@@ -231,7 +233,7 @@ internal fun ProfileHeader(
                         modifier = Modifier.clip(RoundedCornerShape(6.dp)).clickable { lists = PeopleTab.Friends }.padding(vertical = 4.dp, horizontal = 2.dp))
                 }
             }
-            ProfileBadges(p.id)
+            ProfileBadges(p.id, preview)
             p.createdAt?.let { dateText(it).ifBlank { it.take(10) } }?.takeIf { it.isNotBlank() }?.let {
                 Row(verticalAlignment = Alignment.CenterVertically, modifier = Modifier.padding(bottom = Space.md)) {
                     Icon(PorchIcons.Calendar, null, Modifier.size(15.dp), tint = MaterialTheme.colorScheme.onSurfaceVariant)
@@ -247,7 +249,7 @@ internal fun ProfileHeader(
 /** Badges such as Founder and Early member, in small pills; tap one to see what it means. */
 @OptIn(androidx.compose.foundation.layout.ExperimentalLayoutApi::class)
 @Composable
-private fun ProfileBadges(profileId: String) {
+private fun ProfileBadges(profileId: String, preview: Boolean = false) {
     val viewer = AppState.me?.id ?: return
     val version by AppState.version.collectAsState()
     var badges by remember(viewer, profileId) { mutableStateOf(ProfileMemory.badges(viewer, profileId)) }
@@ -257,7 +259,7 @@ private fun ProfileBadges(profileId: String) {
             if (AppState.me?.id == viewer) { badges = it; ProfileMemory.putBadges(viewer, profileId, it) }
         }
     }
-    val canManage = viewer == profileId
+    val canManage = viewer == profileId && !preview
     var manage by remember(viewer, profileId) { mutableStateOf(false) }
     if (canManage && manage) BadgeVisibility(profileId, badges) { manage = false }
     // Your own badges may all be hidden: then the button stays, so you can show them again.
@@ -335,6 +337,7 @@ fun ProfileScreen(
     onEditProfile: () -> Unit,
     onOpenShop: () -> Unit,
     onOpenSettings: (String) -> Unit,
+    onPreview: () -> Unit = {},
 ) {
     val me = AppState.me ?: return
     // the last view of this profile (this session), shown at once while it is checked again
@@ -447,6 +450,8 @@ fun ProfileScreen(
                     DropdownMenu(menu, { menu = false }) {
                         DropdownMenuItem(text = { Text("Share profile link") }, leadingIcon = { Icon(PorchIcons.Share, null) },
                             onClick = { menu = false; shareProfile(context, p) })
+                        if (p.id == me.id && !com.porch.app.data.ViewAs.on) DropdownMenuItem(text = { Text("View as") }, leadingIcon = { Icon(PorchIcons.Eye, null) },
+                            onClick = { menu = false; onPreview() })
                         if (listOf("verification.review", "badges.manage", "users.ban", "users.suspend").any { me.can(it) }) DropdownMenuItem(
                             text = { Text("Staff tools") }, leadingIcon = { Icon(PorchIcons.Verified, null) },
                             onClick = { menu = false; staffTools = true })
@@ -681,6 +686,7 @@ fun MeScreen(
     onOpenSettings: (String?) -> Unit,
     onOpenGroups: () -> Unit,
     onOpenNotifications: () -> Unit,
+    onPreview: () -> Unit = {},
 ) {
     val status by AppState.status.collectAsState()
     val me = AppState.me ?: return
@@ -719,8 +725,10 @@ fun MeScreen(
                     actions = {
                     Row(Modifier.fillMaxWidth().padding(bottom = Space.md), horizontalArrangement = Arrangement.spacedBy(Space.sm)) {
                         ProfileButton("Groups", onOpenGroups, Modifier.weight(1f), icon = PorchIcons.People)
-                        if (p.verified == null) ProfileButton("Get verified", { onOpenSettings("verification") }, Modifier.weight(1f), icon = PorchIcons.Verified)
+                        // (not in the owner's read-only view)
+                        if (!com.porch.app.data.ViewAs.on) ProfileButton("View as", onPreview, Modifier.weight(1f), icon = PorchIcons.Eye)
                     }
+                    if (p.verified == null) ProfileButton("Get verified", { onOpenSettings("verification") }, Modifier.fillMaxWidth().padding(bottom = Space.md), icon = PorchIcons.Verified)
                     // your About details, as others see them (fill them in from Edit profile)
                     if (!p.isPage) AboutCard(p.id, onOpenProfile, onEdit = onEditProfile)
                     com.porch.app.ui.home.HighlightsRow(
