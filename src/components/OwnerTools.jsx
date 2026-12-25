@@ -7,6 +7,7 @@ import { useAttachment } from '../lib/attachment.js';
 import { PhotoViewer } from './PhotoViewer.jsx';
 import { Avatar } from './Bits.jsx';
 import { Icon } from './Icons.jsx';
+import { spent } from '../lib/spent.js';
 
 // The owner's own tools. Every power is checked by the database; hiding a button here protects nothing.
 
@@ -157,12 +158,29 @@ function Activity({ a }) {
           </div>
         </>
       )}
-      {a.top_contacts?.length > 0 && (
-        <>
-          <p className="muted small">{t('invMost')}</p>
-          {a.top_contacts.map((p) => <p key={p.username} className="small inv-top"><span className="grow">{p.display_name} <span className="muted">@{p.username}</span></span><strong>{t('invSent', { n: p.sent })}</strong></p>)}
-        </>
-      )}
+      {a.top_contacts?.length > 0 && <TopChats title={t('invMost')} rows={a.top_contacts} />}
+      {a.top_groups?.length > 0 && <TopChats title={t('invMostGroups')} rows={a.top_groups.map((g) => ({ ...g, display_name: g.name, avatar_url: null }))} />}
+    </>
+  );
+}
+
+/** The people or groups of the last 30 days, each with a bar against the first one. */
+function TopChats({ title, rows }) {
+  const t = useT();
+  const most = Math.max(1, ...rows.map((r) => Number(r.sent)));
+  return (
+    <>
+      <p className="muted small">{title}</p>
+      {rows.map((r) => (
+        <div key={r.id || r.username} className="rank-row static">
+          <Avatar profile={{ ...r, id: null }} size={34} />
+          <span className="grow">
+            <span className="rank-line"><strong className="ellipsis">{r.display_name}</strong>
+              <span className="small nowrap">{t('invSent', { n: r.sent })}{r.got != null && <span className="muted"> · {t('invGot', { n: r.got })}</span>}</span></span>
+            <span className="most-active-bar" style={{ width: `${Math.max(2, (r.sent / most) * 100)}%` }} />
+          </span>
+        </div>
+      ))}
     </>
   );
 }
@@ -263,45 +281,59 @@ function Voice({ at }) {
   return url ? <audio controls preload="none" src={url} /> : null;
 }
 
-/** Who sends the most messages: numbers only. Who someone writes to is in an investigation, with a reason. */
-export function TopChatters({ onOpen }) {
+/**
+ * The people who use Porch the most: by time, by messages or by posts (131). Only numbers; who someone writes to is in an
+ * investigation, with a reason. `chart` draws everyone's time together.
+ */
+export function TopPeople({ onOpen, chart }) {
   const t = useT();
+  const [by, setBy] = useState('time');
   const [span, setSpan] = useState(7);
-  const [rows, setRows] = useState(null);
+  const [got, setGot] = useState(null); // { key, rows, days }
+  const key = `${by}/${span}`;
   useEffect(() => {
     let alive = true;
-    supabase.rpc('owner_top_chatters', { p_days: span }).then(({ data, error }) => { if (alive && !error) setRows(data || []); }, () => {});
+    const fn = { time: 'owner_most_active', messages: 'owner_top_chatters', posts: 'owner_top_posters' }[by];
+    supabase.rpc(fn, { p_days: span }).then(({ data, error }) => {
+      if (!alive || error) return;
+      const n = (x) => Number(x).toLocaleString();
+      const rows = by === 'time' ? data.people.map((p) => ({ ...p, amount: p.seconds, shown: spent(p.seconds) }))
+        : by === 'messages' ? (data || []).map((p) => ({ ...p, amount: Number(p.sent), shown: `${n(p.sent)} · ${t('adm_inChats', { n: p.chats })}` }))
+          : (data || []).map((p) => ({ ...p, amount: Number(p.posts) + Number(p.comments), shown: t('adm_postsAnd', { p: n(p.posts), c: n(p.comments) }) }));
+      setGot((old) => ({ key: `${by}/${span}`, rows, days: by === 'time' ? data.days : old?.days }));
+    }, () => {});
     return () => { alive = false; };
-  }, [span]);
-  if (!rows) return null;
-  return <RankList title={t('adm_topChatters')} empty={t('adm_noMessages')} span={span} onSpan={setSpan} onOpen={onOpen}
-    rows={rows.map((r) => ({ ...r, amount: r.sent, shown: `${Number(r.sent).toLocaleString()} · ${t('adm_inChats', { n: r.chats })}` }))} />;
-}
-
-/** The first ten of a ranking, each with a bar against the first one, and Today / Week / Month on top. */
-export function RankList({ title, empty, span, onSpan, rows, onOpen }) {
-  const t = useT();
-  const most = Math.max(1, rows[0]?.amount || 0);
+  }, [by, span, t]);
+  const rows = got?.key === key ? got.rows : null;
+  const most = Math.max(1, rows?.[0]?.amount || 0);
+  const choices = (list, value, set) => (
+    <div className="segmented" role="group">
+      {list.map(([k, label]) => <button key={k} type="button" className={k === value ? 'on' : ''} aria-pressed={k === value} onClick={() => set(k)}>{t(label)}</button>)}
+    </div>
+  );
   return (
-    <section className="card">
-      <div className="most-active-head">
-        <h3>{title}</h3>
-        {[[1, 'adm_spanDay'], [7, 'adm_spanWeek'], [30, 'adm_spanMonth']].map(([n, label]) => (
-          <button key={n} className={`btn small ${n === span ? 'primary' : ''}`} aria-pressed={n === span} onClick={() => onSpan(n)}>{t(label)}</button>
+    <>
+      <section className="card">
+        <div className="top-people-head">
+          <h3>{t('adm_topPeople')}</h3>
+          {choices([['time', 'adm_byTime'], ['messages', 'invMessages'], ['posts', 'adm_stat_posts']], by, setBy)}
+          {choices([[1, 'adm_spanDay'], [7, 'adm_spanWeek'], [30, 'adm_spanMonth']], span, setSpan)}
+        </div>
+        {!rows && <p className="muted small">{t('loading')}</p>}
+        {rows?.length === 0 && <p className="muted small">{t('adm_nothingYet')}</p>}
+        {rows?.slice(0, 10).map((p, i) => (
+          <button key={p.id} className="rank-row" onClick={() => onOpen(p.id)}>
+            <span className="muted rank-n">{i + 1}</span>
+            <Avatar profile={p} size={38} />
+            <span className="grow">
+              <span className="rank-line"><strong className="ellipsis">{p.display_name}</strong><span className="small nowrap">{p.shown}</span></span>
+              <span className="most-active-bar" style={{ width: `${Math.max(2, (p.amount / most) * 100)}%` }} />
+            </span>
+          </button>
         ))}
-      </div>
-      {rows.length === 0 && <p className="muted small">{empty}</p>}
-      {rows.slice(0, 10).map((p, i) => (
-        <button key={p.id} className="rank-row" onClick={() => onOpen(p)}>
-          <span className="muted rank-n">{i + 1}</span>
-          <Avatar profile={p} size={38} />
-          <span className="grow">
-            <span className="rank-line"><strong className="ellipsis">{p.display_name}</strong><span className="small nowrap">{p.shown}</span></span>
-            <span className="most-active-bar" style={{ width: `${Math.max(2, (p.amount / most) * 100)}%` }} />
-          </span>
-        </button>
-      ))}
-    </section>
+      </section>
+      {by === 'time' && got?.days?.length > 0 && chart(got.days)}
+    </>
   );
 }
 

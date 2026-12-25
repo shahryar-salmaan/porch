@@ -151,15 +151,15 @@ fun Avatar(url: String?, name: String, size: Dp = 44.dp, modifier: Modifier = Mo
     }
 }
 
-/** Blue tick (creators, businesses), gold tick (official), green shield (proved who they are with an ID), or a small robot for bots. */
+/** The verified badge (blue: creators, public figures, businesses; news, organizations and government have their own; gold: official; green shield: proved it with an ID), or a small robot for bots. */
 @Composable
 fun NameBadges(verified: String?, isBot: Boolean = false, size: Dp = 16.dp) {
     if (verified != null) {
         Spacer(Modifier.width(4.dp))
         Icon(
-            if (verified == "identity") Icons.Filled.VerifiedUser else Icons.Filled.Verified,
+            verifiedIcon(verified),
             contentDescription = verifiedWords(verified),
-            tint = when (verified) { "official" -> Color(0xFFD4AF37); "identity" -> Color(0xFF12A06A); else -> Color(0xFF1D9BF0) },
+            tint = verifiedColor(verified),
             modifier = Modifier.size(size),
         )
     }
@@ -173,6 +173,10 @@ fun verifiedLabel(kind: String) = when (kind) {
     "person" -> "Person"
     "creator" -> "Creator"
     "business" -> "Business"
+    "figure" -> "Public figure"
+    "media" -> "News"
+    "organization" -> "Organization"
+    "government" -> "Government"
     "official" -> "Official"
     "identity" -> "ID"
     else -> ""

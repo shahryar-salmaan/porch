@@ -668,8 +668,8 @@ fun PostCard(
                         onAudience = { k: String -> changeOptions(audience = k) }.takeIf { mine && post.communityId == null },
                         onHideFromProfile = { changeOptions(hidden = !post.hiddenFromProfile) }.takeIf { mine && post.communityId == null },
                         onWhoComments = { commentSetting = true }.takeIf { mine },
-                        onEdit = { editing = true }.takeIf { mine },
-                        onDelete = { confirmDelete = true }.takeIf { mine },
+                        onEdit = { editing = true }.takeIf { mine && !com.porch.app.data.ViewAs.on },
+                        onDelete = { confirmDelete = true }.takeIf { mine && !com.porch.app.data.ViewAs.on },
                         onInterest = onInterest.takeIf { !mine },
                         onHide = onHide.takeIf { !mine },
                         onSnooze = onSnooze.takeIf { !mine },
@@ -684,7 +684,7 @@ fun PostCard(
                             Unit
                         }.takeIf { me.can("content.boost") },
                         onOwnerEdit = { ownerEditing = true }.takeIf { !mine && me.staffRole == "owner" },
-                        onStaffRemove = { staffRemove = true }.takeIf { !mine && !canModerate && me.can("content.remove") },
+                        onStaffRemove = { staffRemove = true }.takeIf { com.porch.app.data.ViewAs.on || (!mine && !canModerate && me.can("content.remove")) },
                     ))
                 }
             }
@@ -912,7 +912,10 @@ fun PostCard(
             title = { Text("Remove this post?") },
             text = {
                 Column {
-                    Text("It will be gone for everyone. The author gets a \"We removed your post\" notice with your reason. This is logged.")
+                    // from the read-only view its own reason is logged, and never shown to them
+                    val viewing = com.porch.app.data.ViewAs.on
+                    Text("It will be gone for everyone. The author gets a \"We removed your post\" notice" + (if (viewing) "" else " with your reason") + ". This is logged.")
+                    if (viewing) return@Column
                     Spacer(Modifier.height(Space.sm))
                     androidx.compose.material3.OutlinedTextField(reason, { reason = it.take(300) },
                         label = { Text("Reason (the author sees it)") }, modifier = Modifier.fillMaxWidth())

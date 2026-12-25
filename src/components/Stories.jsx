@@ -3,6 +3,8 @@ import { Icon } from './Icons.jsx';
 import CloseFriendsEditor from './CloseFriends.jsx';
 import { supabase } from '../supabase.js';
 import { useApp } from '../lib/live.js';
+import { viewAs } from '../lib/viewAs.js';
+import { ownerRemove } from '../lib/ownerRemove.js';
 import { useT } from '../lib/i18n.jsx';
 import { uploadPhoto } from '../lib/util.js';
 import { Avatar } from './Bits.jsx';
@@ -203,12 +205,20 @@ export function StoryViewer({ groups, start, onClose, startStory = null }) {
   }, [storyId, mine, me.id]); // eslint-disable-line react-hooks/exhaustive-deps
 
   async function remove() {
+    if (viewAs) return staffRemove();
     if (!(await ask(t('confirmDeleteStory')))) return;
     await supabase.from('stories').delete().eq('id', story.id);
     onClose();
   }
 
   async function staffRemove() {
+    if (viewAs) {
+      if (!(await ask(t('ownRemoveThing'), { confirm: t('remove') }))) return;
+      const failed = await ownerRemove('story', story.id);
+      if (failed) return showError(failed);
+      toast(t('ownRemoved'));
+      return onClose();
+    }
     const reason = await askText(t('removeStoryAsk'), { placeholder: t('adm_reasonShown'), danger: true, confirm: t('adm_remove') });
     if (reason === null) return;
     const { error } = await supabase.rpc('mod_remove_story', { p_story: story.id, p_reason: reason });
@@ -327,7 +337,7 @@ export function StoryViewer({ groups, start, onClose, startStory = null }) {
               />
               {reply.trim() && <button className="story-send" aria-label={t('send')}><Icon name="send" size={20} /></button>}
             </form>
-            {can('content.remove') && (
+            {(can('content.remove') || viewAs) && (
               <button type="button" className="link-btn story-staff" onClick={staffRemove}>{t('removeStoryStaff')}</button>
             )}
           </>

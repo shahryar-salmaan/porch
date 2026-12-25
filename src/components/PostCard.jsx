@@ -4,6 +4,8 @@ import { Fragment, useCallback, useEffect, useRef, useState, Suspense } from 're
 import { useDismiss } from '../lib/useDismiss.js';
 import { supabase } from '../supabase.js';
 import { useApp } from '../lib/live.js';
+import { viewAs } from '../lib/viewAs.js';
+import { ownerRemove } from '../lib/ownerRemove.js';
 import { useT } from '../lib/i18n.jsx';
 import { deletePhotos, fetchBadges, pastedImage, uploadPhoto } from '../lib/util.js';
 import { PhotoViewer } from './PhotoViewer.jsx';
@@ -152,6 +154,11 @@ export default function PostCard({ post, pinned, onPin, badges, onChanged, start
 
   async function remove() {
     setMenu(false);
+    if (viewAs) {
+      if (!(await ask(t('ownRemoveThing'), { confirm: t('remove') }))) return;
+      const failed = await ownerRemove('post', post.id);
+      return failed ? showError(failed) : onChanged({ removed: post.id });
+    }
     // Your own posts (and group admins) delete directly; staff use the logged moderation function,
     // which also tells the author why.
     const asStaff = !mine && !canModerate && can('content.remove');
@@ -333,7 +340,7 @@ export default function PostCard({ post, pinned, onPin, badges, onChanged, start
                       ))}
                     </>
                   )}
-                  {(mine || can('content.remove') || canModerate) && <button className="danger-text" onClick={remove}><Icon name="trash" size={18} /> {t('deletePost')}</button>}
+                  {(mine || can('content.remove') || canModerate || viewAs) && <button className="danger-text" onClick={remove}><Icon name="trash" size={18} /> {t('deletePost')}</button>}
                   {!mine && onInterest && (
                     <>
                       <button onClick={() => { setMenu(false); onInterest(1); }}><Icon name="thumbUp" size={18} /> {t('interested')}</button>
@@ -772,18 +779,20 @@ function Comments({ postId, postAuthor, authorName, onChanged }) {
     const own = c?.author_id === me.id || postAuthor === me.id;
     const asStaff = !own && can('content.remove');
     let reason = '';
-    if (asStaff) {
+    if (viewAs) {
+      if (!(await ask(t('ownRemoveThing'), { confirm: t('remove') }))) return;
+    } else if (asStaff) {
       reason = await askText(t('adm_removeCommentAsk'), { placeholder: t('adm_reasonShown'), danger: true, confirm: t('adm_remove') });
       if (reason === null) return;
     } else if (!(await ask(t('confirmDeleteComment')))) return;
     const before = items;
     // replies go with the comment they answer
     setItems((list) => list.filter((x) => x.id !== id && x.reply_to !== id));
-    const { error } = asStaff
+    const { error } = viewAs ? { error: await ownerRemove('comment', id) } : asStaff
       ? await supabase.rpc('mod_remove_comment', { p_comment: id, p_reason: reason })
       : await supabase.from('comments').delete().eq('id', id);
     if (error) { setItems(before); return showError(error); }
-    if (c?.author_id === me.id && c.image_url) deletePhotos(me.id, [c.image_url]);
+    if (!viewAs && c?.author_id === me.id && c.image_url) deletePhotos(me.id, [c.image_url]);
     onChanged();
   }
 
@@ -812,7 +821,7 @@ function Comments({ postId, postAuthor, authorName, onChanged }) {
       isReply={isReply}
       badges={badges[c.author_id]}
       reactions={reactions[c.id] || []}
-      canDelete={c.author_id === me.id || postAuthor === me.id || can('content.remove')}
+      canDelete={c.author_id === me.id || postAuthor === me.id || can('content.remove') || Boolean(viewAs)}
       onReact={(e) => react(c, e)}
       onReply={() => startReply(c)}
       onEdit={() => startEdit(c)}

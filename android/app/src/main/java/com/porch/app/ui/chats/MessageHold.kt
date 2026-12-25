@@ -47,6 +47,10 @@ import com.porch.app.ui.components.PorchIcons
 internal fun reactionsTop(messageTop: Int, height: Int, screen: Int, bar: Int, gap: Int): Int =
     (messageTop - height - gap).coerceIn(gap, (screen - bar - height - gap).coerceAtLeast(gap))
 
+/** The owner can take any message in their own chats away for everyone, and any message in the read-only view (migration 131). */
+internal fun ownerMayRemove(m: Message, me: com.porch.app.data.Me): Boolean =
+    m.id > 0 && m.deletedAt == null && (com.porch.app.data.ViewAs.on || (me.staffRole == "owner" && m.senderId != me.id))
+
 /**
  * Holding a message, like Messenger: the reactions pop up on the message itself and the usual
  * actions take the message box's place. The chat stays in view, and the keyboard stays up if it was.
@@ -59,6 +63,8 @@ internal fun MessageHold(
     onReply: () -> Unit, onCopy: () -> Unit, onForward: (() -> Unit)?, onDelete: () -> Unit, onMore: () -> Unit,
     /** No opening animation (the picture tests). */
     still: Boolean = false,
+    /** The owner takes it away for everyone (migration 131). */
+    onRemove: (() -> Unit)? = null,
 ) {
     androidx.activity.compose.BackHandler(onBack = onDismiss)
     fun then(act: () -> Unit) { onDismiss(); act() }
@@ -80,7 +86,8 @@ internal fun MessageHold(
                         if (m.body.isNotBlank()) BarAction(PorchIcons.Copy, "Copy", Modifier.weight(1f)) { then(onCopy) }
                         if (onForward != null && m.canBeForwarded()) BarAction(PorchIcons.Forward, "Forward", Modifier.weight(1f)) { then(onForward) }
                         // Only your own messages can be taken back (it asks first).
-                        if (mine) BarAction(PorchIcons.Trash, "Delete", Modifier.weight(1f), danger = true) { then(onDelete) }
+                        if (onRemove != null) BarAction(PorchIcons.Trash, "Remove", Modifier.weight(1f), danger = true) { then(onRemove) }
+                        else if (mine) BarAction(PorchIcons.Trash, "Delete", Modifier.weight(1f), danger = true) { then(onDelete) }
                         BarAction(PorchIcons.More, "More", Modifier.weight(1f)) { then(onMore) }
                     }
                 }

@@ -33,6 +33,8 @@ class ScreenshotTest {
                 com.porch.app.data.ChatSummary("1", "direct", otherId = "nadia", otherName = "Nadia Rahman", otherVerified = "creator", lastBody = "See you at the book fair!", lastSender = "a", unread = 2, lastMessageAt = "2026-12-17T10:50:00Z"),
                 com.porch.app.data.ChatSummary("2", "group", name = "Dhaka foodies", lastBody = "Biryani on Friday?", lastSender = "me", memberCount = 8, lastMessageAt = "2026-12-17T08:00:00Z"),
                 com.porch.app.data.ChatSummary("3", "direct", otherName = "Rafi Ahmed", lastHasAudio = true, lastSender = "b", unread = 1, mutedUntil = "infinity", lastMessageAt = "2026-12-16T08:00:00Z"),
+                com.porch.app.data.ChatSummary("4", "direct", otherName = "Mim Akter", lastBody = "Ok ok", lastSender = "me", lastSeen = true, lastMessageAt = java.time.Instant.now().toString()),
+                com.porch.app.data.ChatSummary("5", "direct", otherName = "Tania", lastBody = "- Photos on comments\n- Pins that you can all see", lastSender = "x", lastMessageAt = "2026-12-24T08:00:00Z"),
             ).forEach { com.porch.app.ui.chats.ChatRow(it, "me", {}, {}) }
         }
     }

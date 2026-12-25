@@ -120,6 +120,9 @@ import androidx.compose.runtime.saveable.rememberSaveable
 import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
+import androidx.compose.foundation.gestures.detectTapGestures
+import androidx.compose.ui.input.pointer.pointerInput
+import androidx.compose.ui.semantics.clearAndSetSemantics
 import androidx.compose.ui.draw.clip
 import androidx.compose.ui.layout.ContentScale
 import androidx.compose.ui.platform.LocalClipboardManager
@@ -656,6 +659,7 @@ private fun lastWords(c: ChatSummary, meId: String): String = when {
     c.lastBody.isNullOrBlank() && c.lastHasImage == true -> if (c.lastSender == meId) "You sent a photo" else "Sent a photo"
     c.lastBody.isNullOrBlank() -> if (c.kind == "group") "${c.memberCount} members" else "Say hello 👋"
     com.porch.app.ui.components.sharedPostId(c.lastBody) != null -> if (c.lastSender == meId) "You sent a post" else "Sent a post"
+    com.porch.app.ui.components.sharedProfileName(c.lastBody) != null -> if (c.lastSender == meId) "You sent a profile" else "Sent a profile"
     GameInvite.parse(c.lastBody) != null -> GameInvite.parse(c.lastBody)!!.text.let { if (c.lastSender == meId) "You: $it" else it }
     NoteReply.parse(c.lastBody) != null -> NoteReply.parse(c.lastBody)!!.reply.let { if (c.lastSender == meId) "You replied to a note: $it" else "Replied to your note: $it" }
     c.lastSender == meId -> "You: ${c.lastBody}"
@@ -698,41 +702,59 @@ fun ChatRow(
             }
             Spacer(Modifier.width(Space.md))
             Column(Modifier.weight(1f)) {
-                NameLine(c.title, if (c.kind == "direct") c.otherVerified else null, c.otherIsBot == true,
-                    style = MaterialTheme.typography.titleSmall.copy(fontSize = 16.sp, fontWeight = if (unread) FontWeight.Bold else FontWeight.Medium))
-                Spacer(Modifier.height(2.dp))
+                val soft = MaterialTheme.colorScheme.onSurfaceVariant
                 Row(verticalAlignment = Alignment.CenterVertically) {
-                    val color = if (unread) MaterialTheme.colorScheme.onSurface else MaterialTheme.colorScheme.onSurfaceVariant
+                    Row(Modifier.weight(1f), verticalAlignment = Alignment.CenterVertically) {
+                        Box(Modifier.weight(1f, fill = false)) {
+                            NameLine(c.title, if (c.kind == "direct") c.otherVerified else null, c.otherIsBot == true,
+                                style = MaterialTheme.typography.titleSmall.copy(fontSize = 16.sp, fontWeight = if (unread) FontWeight.Bold else FontWeight.Medium))
+                        }
+                        val pinsNow by AppState.pinnedChats.collectAsState()
+                        if (c.id in pinsNow) Icon(PorchIcons.Pin, "Pinned", Modifier.padding(start = 6.dp).size(14.dp), tint = soft)
+                        if (muted) Icon(PorchIcons.BellOff, "Muted", Modifier.padding(start = 6.dp).size(14.dp), tint = soft)
+                    }
+                    if (c.lastMessageAt != null) Text(listTime(c.lastMessageAt), Modifier.padding(start = Space.sm), color = soft, maxLines = 1, style = MaterialTheme.typography.bodySmall)
+                }
+                Spacer(Modifier.height(2.dp))
+                Row(Modifier.heightIn(min = 20.dp), verticalAlignment = Alignment.CenterVertically) {
                     val ctx = LocalContext.current
                     val draft = remember(c.id, c.lastMessageAt) { Drafts.peek(ctx, meId, c.id).lines().first().trim() }
                     if (draft.isNotEmpty()) Text("Draft: ", color = MaterialTheme.colorScheme.error, fontWeight = FontWeight.SemiBold,
                         style = MaterialTheme.typography.bodyMedium)
-                    Text(if (draft.isNotEmpty()) draft else (if (c.lastSeen) "Seen · " else "") + chatPreview(c, meId), color = color, maxLines = 1, overflow = TextOverflow.Ellipsis,
+                    // One line, whatever the message has in it: a new line in it would leave an empty space here.
+                    Text(draft.ifEmpty { oneLine(chatPreview(c, meId)) }, color = if (unread) MaterialTheme.colorScheme.onSurface else soft, maxLines = 1, overflow = TextOverflow.Ellipsis,
                         fontWeight = if (unread) FontWeight.SemiBold else FontWeight.Normal,
-                        style = MaterialTheme.typography.bodyMedium, modifier = Modifier.weight(1f, fill = false))
-                    if (c.lastMessageAt != null) Text(" · ${timeAgo(c.lastMessageAt)}", color = color, maxLines = 1,
-                        style = MaterialTheme.typography.bodyMedium)
+                        style = MaterialTheme.typography.bodyMedium, modifier = Modifier.weight(1f))
                     val streaks by AppState.streaks.collectAsState()
                     streaks[c.id]?.let { st ->
                         // ⌛ instead of the flame after 8 pm when you haven't both written today
                         val ending = !st.todayDone && java.time.LocalTime.now(java.time.ZoneId.of("Asia/Dhaka")).hour >= 20
-                        Text("  " + (if (ending) "⌛" else "🔥") + st.days, maxLines = 1, style = MaterialTheme.typography.bodyMedium,
-                            modifier = Modifier.semantics { contentDescription = "${st.days} day streak" + if (ending) ", write today to keep it" else "" })
+                        Text((if (ending) "⌛" else "🔥") + st.days, maxLines = 1, style = MaterialTheme.typography.bodyMedium,
+                            modifier = Modifier.padding(start = Space.sm).semantics { contentDescription = "${st.days} day streak" + if (ending) ", write today to keep it" else "" })
+                    }
+                    if (unread) Box(
+                        Modifier.padding(start = Space.sm).size(10.dp)
+                            .background(if (muted) MaterialTheme.colorScheme.outline else com.porch.app.ui.theme.UnreadBlue, CircleShape)
+                            .semantics { contentDescription = "${c.unread} unread" },
+                    ) else if (c.lastSeen) androidx.compose.runtime.CompositionLocalProvider(com.porch.app.ui.components.LocalStillPictures provides true) {
+                        // their small picture: they have read your last message
+                        Avatar(c.picture, c.title, 16.dp, Modifier.padding(start = Space.sm).semantics { contentDescription = "Seen" })
                     }
                 }
             }
-            val pinsNow by AppState.pinnedChats.collectAsState()
-            if (c.id in pinsNow) Icon(PorchIcons.Pin, "Pinned", Modifier.padding(start = Space.sm).size(16.dp),
-                tint = MaterialTheme.colorScheme.onSurfaceVariant)
-            if (muted) Icon(PorchIcons.BellOff, "Muted", Modifier.padding(start = Space.sm).size(16.dp),
-                tint = MaterialTheme.colorScheme.onSurfaceVariant)
-            if (unread) Box(
-                Modifier.padding(start = Space.sm).size(10.dp)
-                    .background(if (muted) MaterialTheme.colorScheme.outline else com.porch.app.ui.theme.UnreadBlue, CircleShape)
-                    .semantics { contentDescription = "${c.unread} unread" },
-            )
         }
     }
+}
+
+/** Every run of new lines and spaces becomes one space. */
+internal fun oneLine(text: String) = text.trim().replace(Regex("\\s+"), " ")
+
+/** When, on the right of the chats list: "12:36 PM" today, "Thu" this week, "3 Dec" before that. */
+internal fun listTime(iso: String?, now: java.time.ZonedDateTime = java.time.ZonedDateTime.now()): String {
+    val then = com.porch.app.data.parseInstant(iso ?: return "")?.atZone(now.zone) ?: return ""
+    val days = java.time.temporal.ChronoUnit.DAYS.between(then.toLocalDate(), now.toLocalDate())
+    val pattern = when { days <= 0 -> "h:mm a"; days < 7 -> "EEE"; then.year == now.year -> "d MMM"; else -> "d MMM yyyy" }
+    return then.format(java.time.format.DateTimeFormatter.ofPattern(pattern, java.util.Locale.ENGLISH))
 }
 
 /**
@@ -772,6 +794,8 @@ private fun OneChat(
     var info by remember(chatId) { mutableStateOf(cached?.info) }
     var members by remember(chatId) { mutableStateOf(cached?.members ?: emptyList()) }
     var stickersOpen by remember { mutableStateOf(false) }
+    var backToKeyboard by remember { mutableStateOf(false) }   // the keyboard is on its way up over the panel
+    LaunchedEffect(stickersOpen) { if (!stickersOpen) backToKeyboard = false }
     var gamesOpen by remember { mutableStateOf(false) }
     var plusOpen by remember { mutableStateOf(false) }
     var coinsOpen by remember { mutableStateOf(false) }
@@ -838,6 +862,8 @@ private fun OneChat(
     val growth = remember(chatId) { ListGrowth() }
     var reactorsFor by remember { mutableStateOf<Long?>(null) }
     var deleting by remember { mutableStateOf<Message?>(null) }
+    var removing by remember { mutableStateOf<Message?>(null) }
+    var unreacting by remember { mutableStateOf<com.porch.app.data.MessageReaction?>(null) }
     var reporting by remember { mutableStateOf<Message?>(null) }
     var infoOpen by remember(chatId) { mutableStateOf(false) }
     var renaming by remember { mutableStateOf(false) }
@@ -910,8 +936,8 @@ private fun OneChat(
         com.porch.app.ui.components.PhotoCropDialog(u, onDone = { croppingGroup = null; setGroupPhoto(it) }, onCancel = { croppingGroup = null })
     }
     val recorder = remember { VoiceRecorder(context) }
-    var recording by remember { mutableStateOf(false) }
-    var recordMs by remember { mutableStateOf(0L) }
+    val recording = recorder.active
+    var held by remember { mutableStateOf<Float?>(null) }   // a finger is on the microphone, and how close it is to throwing it away
     var nicknames by remember { mutableStateOf(false) }
     var customize by remember { mutableStateOf(false) }
     var pickQuick by remember { mutableStateOf(false) }
@@ -921,10 +947,16 @@ private fun OneChat(
     }
     var muteDialog by remember { mutableStateOf(false) }
     var deleteChat by remember { mutableStateOf(false) }
-    LaunchedEffect(recording) { while (recording) { recordMs = System.currentTimeMillis() - recorder.startedAt; delay(250) } }
-    DisposableEffect(Unit) { onDispose { recorder.stop(false) } }
+    DisposableEffect(Unit) { onDispose { recorder.discard() } }
+    // Voice messages play on while you scroll, one after the other, and stop when you leave the chat.
+    val voiceList by androidx.compose.runtime.rememberUpdatedState(messages)
+    DisposableEffect(chatId, onScreen) {
+        val after: (String) -> Message? = { ref -> voiceAfter(voiceList, ref, me.id, VoiceFiles::isNew) }
+        if (onScreen) VoicePlayback.next = after
+        onDispose { if (onScreen) { if (VoicePlayback.next === after) VoicePlayback.next = null; VoicePlayback.stop() } }
+    }
     fun startRecording() {
-        runCatching { recorder.start() }.onSuccess { recording = true }.onFailure { AppState.toast("Couldn't start recording.") }
+        runCatching { recorder.start() }.onFailure { AppState.toast("Couldn't start recording.") }
     }
     val micPermission = rememberLauncherForActivityResult(ActivityResultContracts.RequestPermission()) { ok ->
         if (ok) startRecording() else AppState.toast("Allow the microphone to send voice messages.")
@@ -965,6 +997,8 @@ private fun OneChat(
             if (allEmojisFor?.isExpired(now) == true) allEmojisFor = null
         }
     }
+    // "Sam added Nadia", said here at once; the real line takes its place when it comes back from the server.
+    val eventsSoon = remember(chatId) { androidx.compose.runtime.mutableStateListOf<Message>() }
     val shown by remember(chatId, clearedId) {
         derivedStateOf {
             val have = messages.filter { it.id > clearedId && it.deletedAt == null && !it.isExpired() }
@@ -972,7 +1006,7 @@ private fun OneChat(
             // just sent from here but not in the list yet: show it already (no blink)
             val sentNow = Outbox.justSent.filter { it.chatId == chatId && it.id > clearedId && it.id !in ids && !it.isExpired() }
             val real = if (sentNow.isEmpty()) have else (have + sentNow).sortedBy { it.id }
-            real + Outbox.items.filter { it.chatId == chatId && it.profileId == me.id }.map { it.asMessage() }
+            real + eventsSoon + Outbox.items.filter { it.chatId == chatId && it.profileId == me.id }.map { it.asMessage() }
         }
     }
     val messageById by remember(messages) { derivedStateOf { messages.associateBy { it.id } } }
@@ -1056,6 +1090,21 @@ private fun OneChat(
         if (!inBubble) Notifier.clearChat(context, chatId)
         AppState.readHere(chatId, last)
     }
+
+    /** Something the server writes a grey line for: the line shows at once, and the real one is fetched instead of waited for. */
+    suspend fun withEvent(words: String, block: suspend () -> Unit) {
+        val line = Message(id = -System.nanoTime(), chatId = chatId, senderId = me.id, kind = "system", body = words, createdAt = java.time.Instant.now().toString())
+        eventsSoon.add(line)
+        try {
+            block()
+            attempt { Repo.messagesAfter(chatId, messages.lastOrNull { it.id > 0 }?.id ?: 0) }.onSuccess { new ->
+                androidx.compose.runtime.snapshots.Snapshot.withMutableSnapshot { eventsSoon.remove(line); merge(new) }
+            }
+        } finally { eventsSoon.remove(line) }
+    }
+
+    /** What was written since the last message here (the grey line about what you just changed). */
+    suspend fun refreshNews() { attempt { Repo.messagesAfter(chatId, messages.lastOrNull { it.id > 0 }?.id ?: 0) }.onSuccess { merge(it) } }
 
     suspend fun loadAll() {
         // Opened from a notification, Porch may still be reading your saved sign-in: wait for it,
@@ -1318,7 +1367,7 @@ private fun OneChat(
                         Pending(
                             id = o.id, chatId = chatId, profileId = me.id, body = o.body,
                             photoPath = paths.firstOrNull(), additionalPhotoPaths = paths.drop(1),
-                            voicePath = o.voice?.let { Outbox.keepFile(it.first, "voice") }, voiceMs = o.voice?.second ?: 0,
+                            voicePath = o.voice?.let { Outbox.keepFile(it.bytes, "m4a") }, voiceMs = o.voice?.ms ?: 0, voiceWave = o.voice?.wave,
                             replyTo = o.replyTo, createdAt = o.createdAt, sticker = o.sticker,
                         )
                     }
@@ -1345,15 +1394,18 @@ private fun OneChat(
 
     fun sendVoice() {
         if (timerSeconds > 0) {
-            recorder.stop(false)
-            recording = false
+            recorder.discard()
             AppState.toast("Only text can be sent while disappearing messages are on.")
             return
         }
-        val clip = recorder.stop(true)
-        recording = false
-        if (clip == null) { AppState.toast("Hold on a little longer to record a voice message."); return }
-        queue(Outgoing(-System.nanoTime(), "", emptyList(), clip, replyTo?.id, java.time.Instant.now().toString()))
+        val answers = replyTo?.id
+        scope.launch {
+            runCatching { recorder.finish() }
+                .onSuccess { clip ->
+                    if (clip == null) AppState.toast("Too short. Hold the microphone while you talk, or tap it once.")
+                    else queue(Outgoing(-System.nanoTime(), "", emptyList(), clip, answers, java.time.Instant.now().toString()))
+                }.onFailure { if (it is kotlinx.coroutines.CancellationException) throw it; AppState.toast("Couldn't save the recording. Please try again.") }
+        }
     }
 
     fun send() {
@@ -1401,7 +1453,15 @@ private fun OneChat(
     val arrived = remember(chatId) { HashMap<Long, Long>() }
     remember(shown, live) { val now = System.currentTimeMillis(); shown.forEach { m -> arrived.getOrPut(Outbox.keyOf(m.id)) { if (live) now else 0L } } }
     val typers = stillTyping(typingState.who, shown.lastOrNull()?.senderId, shown.lastOrNull()?.let { arrived[Outbox.keyOf(it.id)] } ?: 0L)
-    LaunchedEffect(text.text) { if (text.text.isNotBlank() && editing == null) typingState.ping(me.id) }
+    LaunchedEffect(text.text) {
+        if (text.text.isNotBlank()) { if (editing == null) typingState.ping(me.id) }
+        else {
+            // emptied, not sent: sending also empties it, and then the message itself ends the dots
+            kotlinx.coroutines.delay(150)
+            val mineNow = shown.lastOrNull()?.takeIf { it.senderId == me.id }?.let { it.id < 0 || System.currentTimeMillis() - (arrived[Outbox.keyOf(it.id)] ?: 0L) < 3000 } == true
+            if (!mineNow) typingState.stopped(me.id)
+        }
+    }
     LaunchedEffect(text.text, editing) { if (editing == null) { kotlinx.coroutines.delay(400); Drafts.set(context, me.id, chatId, text.text) } }
     DisposableEffect(chatId) { onDispose { if (editing == null) Drafts.set(context, me.id, chatId, text.text) } }
     LaunchedEffect(shown.lastOrNull()?.id) { shown.lastOrNull()?.senderId?.let { typingState.who.remove(it) } }
@@ -1454,7 +1514,7 @@ private fun OneChat(
     // Put aside (another chat head, or the window was closed) but kept ready: tidy up as if it were left.
     LaunchedEffect(onScreen) {
         if (onScreen) return@LaunchedEffect
-        if (recording) { recorder.stop(false); recording = false }
+        if (recorder.active) recorder.discard()
         if (editing == null) Drafts.set(context, me.id, chatId, text.text)
         ChatCache.loaded[chatId]?.let { ChatCache.keep(context, me.id, chatId, it) }
         delay(200)   // once it's out of sight, so nothing jumps while it goes
@@ -1580,12 +1640,16 @@ private fun OneChat(
                                 else -> "Sent"
                             }
                         }
+                        // The person whose message is the last one is typing more: the dots join it and take over the picture.
+                        val dotsFollow = dotsFollow(newest, typers, System.currentTimeMillis())
                         // Always there and always the same height (taller only while someone types), so nothing above it hops.
                         item(key = "foot") {
-                            ChatFoot(myLastState, newest?.let { seenAt[it.id] }.orEmpty(), seenPlaces, live, { nameOf(it) }, typing = typers.firstOrNull()?.let { who -> {
-                                val p = members.firstOrNull { it.profileId == who }?.profile
-                                TypingBubble(p?.avatarUrl ?: avatarUrl, nameOf(who) ?: "Someone", Modifier.riseIn(live))
-                            } })
+                            ChatFoot(myLastState, newest?.let { seenAt[it.id] }.orEmpty(), seenPlaces, live, { nameOf(it) }, typing = if (typers.isEmpty()) null else ({
+                                val group = info?.kind == "group"
+                                TypingBubble(typers.map { who -> Typer(nameOf(who) ?: "Someone", byId[who]?.profile?.avatarUrl ?: avatarUrl.takeIf { !group }) },
+                                    Modifier.riseIn(live), follows = dotsFollow, says = group, pop = live,
+                                    clear = (16 * (newest?.let { seenAt[it.id] }?.size ?: 0).coerceAtMost(6)).dp)
+                            }))
                         }
                         itemsIndexed(shown.asReversed(), key = { _, m -> Outbox.keyOf(m.id) }) { idx, m ->
                             val at = shown.lastIndex - idx   // its place from the oldest
@@ -1607,7 +1671,7 @@ private fun OneChat(
                                 val mine = m.senderId == me.id
                                 if (m.kind == "system") ChatEventLine(m.body) else {
                                     val first = timeLine || !sameGroup(prev, m)
-                                    val lastInGroup = !sameGroup(m, next) || (next != null && needsTimeLine(m, next))
+                                    val lastInGroup = (!sameGroup(m, next) && !(idx == 0 && dotsFollow)) || (next != null && needsTimeLine(m, next))
                                     val sender = byId[m.senderId]?.profile
                                     CompositionLocalProvider(LocalChatTheme provides ChatStyle.of(info?.theme, shopThemes), LocalListGrowth provides growth) {
                                     MessageBubble(
@@ -1672,7 +1736,7 @@ private fun OneChat(
                     }
                     }
                     if (com.porch.app.data.ViewAs.on) {
-                        Text("Read-only view: you can't write here. Opening this chat is in the audit log.",
+                        Text("Read-only view: you can't write here. Hold a message to remove it. Opening this chat is in the audit log.",
                             Modifier.fillMaxWidth().background(chromeColor).padding(horizontal = Space.lg, vertical = Space.md),
                             style = MaterialTheme.typography.bodySmall, color = MaterialTheme.colorScheme.onSurfaceVariant)
                     } else if (mine != null && mine.requestState != "open") {
@@ -1738,36 +1802,44 @@ private fun OneChat(
                         )
                     }
                     PastePhotoChip(editing == null && timerSeconds == 0 && !recording) { pastePhotos() }
+                    fun micAllowed() = androidx.core.content.ContextCompat.checkSelfPermission(context, android.Manifest.permission.RECORD_AUDIO) == android.content.pm.PackageManager.PERMISSION_GRANTED
                     val startVoice = {
                         stickersOpen = false; plusOpen = false
-                        if (androidx.core.content.ContextCompat.checkSelfPermission(context, android.Manifest.permission.RECORD_AUDIO) ==
-                            android.content.pm.PackageManager.PERMISSION_GRANTED) startRecording()
+                        if (micAllowed()) startRecording()
                         else micPermission.launch(android.Manifest.permission.RECORD_AUDIO)
                     }
-                    if (recording) Row(Modifier.fillMaxWidth().padding(horizontal = Space.xs, vertical = Space.xs), verticalAlignment = Alignment.CenterVertically) {
-                        ChatChromeIcon(PorchIcons.Trash, "Cancel recording") { recorder.stop(false); recording = false }
-                        Box(Modifier.size(10.dp).clip(CircleShape).background(com.porch.app.ui.theme.LikeRed))
-                        Spacer(Modifier.width(Space.sm))
-                        Column(Modifier.weight(1f).clip(RoundedCornerShape(20.dp)).background(controlColor).padding(horizontal = 14.dp, vertical = 6.dp)) {
-                            Text("Recording voice message", style = MaterialTheme.typography.labelMedium, color = MaterialTheme.colorScheme.onSurfaceVariant)
-                            Text(voiceTime(recordMs), style = MaterialTheme.typography.titleMedium, fontWeight = FontWeight.SemiBold)
-                        }
-                        Spacer(Modifier.width(Space.xs))
-                        FilledIconButton(onClick = { sendVoice() }, modifier = Modifier.size(48.dp), colors = sendColors) {
-                            Icon(PorchIcons.Send, "Send voice message", Modifier.size(20.dp))
-                        }
-                    } else Row(Modifier.fillMaxWidth().padding(horizontal = Space.xs, vertical = Space.sm), verticalAlignment = Alignment.Bottom) {
-                        ChatMessageBar(text, { text = it }, controlColor,
+                    Box {
+                    // While recording, the message box stays underneath, out of sight: the finger holding the microphone and the keyboard stay where they are.
+                    Row(Modifier.fillMaxWidth().then(if (recording) Modifier.graphicsLayer { alpha = 0f }.clearAndSetSemantics {} else Modifier)
+                        .padding(horizontal = Space.xs, vertical = Space.sm), verticalAlignment = Alignment.Bottom) {
+                        ChatMessageBar(text, { if (!recorder.active) text = it }, controlColor,
                             ComposerActions(
                                 onCamera = { takePhoto() },
                                 onPhotos = { pick.launch(PickVisualMediaRequest(ActivityResultContracts.PickVisualMedia.ImageOnly)) },
                                 onPaste = { pastePhotos() },
                                 onMic = startVoice,
+                                hold = HoldToTalk(
+                                    start = {
+                                        if (!micAllowed()) { micPermission.launch(android.Manifest.permission.RECORD_AUDIO); false }
+                                        else { stickersOpen = false; plusOpen = false; startRecording(); if (recorder.active) held = 0f; recorder.active }
+                                    },
+                                    move = { held = it },
+                                    end = { how ->
+                                        held = null
+                                        when (how) {
+                                            Released.Send -> if (!recorder.paused) sendVoice()   // paused: it reached the longest time, so you decide
+                                            Released.Cancel -> recorder.discard()
+                                            Released.KeepRecording -> {}
+                                        }
+                                    },
+                                ),
                                 onStickers = {
-                                    if (stickersOpen) {
+                                    if (stickersOpen && !backToKeyboard) {
+                                        backToKeyboard = true
                                         composerFocus.requestFocus(); keyboard?.show()
-                                        scope.launch { kotlinx.coroutines.delay(600); stickersOpen = false }
-                                    } else { plusOpen = false; stickersOpen = true; keyboard?.hide() }
+                                        // the panel closes itself once the keyboard is up; this is for phones where none comes
+                                        scope.launch { kotlinx.coroutines.delay(1500); if (backToKeyboard) stickersOpen = false }
+                                    } else { backToKeyboard = false; plusOpen = false; stickersOpen = true; keyboard?.hide() }
                                 },
                                 // A GIF or sticker from the keyboard, or a pasted photo: copied at once, then waits above the box like a picked one.
                                 onImage = { keepPhotos(listOf(it)) },
@@ -1776,7 +1848,7 @@ private fun OneChat(
                             modifier = Modifier.weight(1f).padding(start = Space.xs), fieldModifier = Modifier.focusRequester(composerFocus),
                             chatId = chatId, people = mentionPeople, allowEveryone = kind == "group",
                             extras = editing == null && timerSeconds == 0, canRecord = text.text.isBlank() && photos.isEmpty(),
-                            canSticker = photos.isEmpty(), stickersOpen = stickersOpen, plusOpen = plusOpen)
+                            canSticker = photos.isEmpty(), stickersOpen = stickersOpen && !backToKeyboard, plusOpen = plusOpen)
                         if (text.text.length > 1800) Text("${2000 - text.text.length}", style = MaterialTheme.typography.labelSmall,
                             color = if (text.text.length >= 2000) MaterialTheme.colorScheme.error else MaterialTheme.colorScheme.onSurfaceVariant,
                             modifier = Modifier.padding(start = 4.dp))
@@ -1804,6 +1876,9 @@ private fun OneChat(
                             }
                         }
                     }
+                    if (recording) RecordingBar(recorder, held, controlColor, sendColors, onSend = { sendVoice() },
+                        modifier = Modifier.matchParentSize().pointerInput(Unit) { detectTapGestures {} })
+                    }
                     val pickPhotos = { pick.launch(PickVisualMediaRequest(ActivityResultContracts.PickVisualMedia.ImageOnly)) }
                     PlusPanel(plusOpen && !recording && editing == null && timerSeconds == 0, controlColor, listOfNotNull(
                         PlusChoice(PorchIcons.Camera, "Camera") { plusOpen = false; takePhoto() },
@@ -1814,7 +1889,8 @@ private fun OneChat(
                         if (isBot || members.size < 2) null else PlusChoice(PorchIcons.Coins, "Coins") { plusOpen = false; coinsOpen = true },
                     ), onClose = { plusOpen = false }, onPaste = { plusOpen = false; pastePhotos() })
                     StickerPanel(me.id, stickersOpen && !recording, onClose = { stickersOpen = false }, onSend = { sendSticker(it) },
-                        onEmoji = { e -> queue(Outgoing(-System.nanoTime(), e, emptyList(), null, replyTo?.id, java.time.Instant.now().toString())) })
+                        onEmoji = { e -> text = text.insert(e, 2000) }, onDelete = { text = text.deleteOne() },
+                        stickers = editing == null && timerSeconds == 0 && photos.isEmpty())
                     }
                     }
                 }
@@ -1853,6 +1929,7 @@ private fun OneChat(
                 onForward = { forwarding = m },
                 onDelete = { deleting = m },
                 onMore = { menuFor = m },
+                onRemove = if (ownerMayRemove(m, me)) ({ removing = m }) else null,
             )
         }
         menuFor?.let { m ->
@@ -1871,10 +1948,11 @@ private fun OneChat(
                 onDelete = { deleting = m },
                 onReport = { reporting = m },
                 onForward = { forwarding = m },
+                onRemove = if (ownerMayRemove(m, me)) ({ removing = m }) else null,
             )
         }
         forwarding?.let { m ->
-            com.porch.app.ui.components.SendPostSheet(post = null, forwardBody = m.body, onDismiss = { forwarding = null })
+            com.porch.app.ui.components.SendPostSheet(post = null, forward = m, onDismiss = { forwarding = null })
         }
         allEmojisFor?.let { m ->
             val had = reacts[m.id]?.firstOrNull { it.profileId == me.id }?.emoji
@@ -1962,8 +2040,8 @@ private fun OneChat(
                     relations = Repo.friendLists().associate { it.id to it.relation }
                 }
             },
-            onAdmin = { m -> act(m) { Repo.setGroupAdmin(chatId, m.profileId, m.role != "admin"); members = Repo.chatMembers(chatId) } },
-            onRemove = { m -> act(m) { Repo.removeGroupMember(chatId, m.profileId); members = members.filter { it.profileId != m.profileId } } },
+            onAdmin = { m -> act(m) { Repo.setGroupAdmin(chatId, m.profileId, m.role != "admin"); refreshNews(); members = Repo.chatMembers(chatId) } },
+            onRemove = { m -> act(m) { withEvent("${me.active.displayName} removed ${m.profile?.displayName ?: "Someone"}") { Repo.removeGroupMember(chatId, m.profileId) }; members = members.filter { it.profileId != m.profileId } } },
         )
         if (adding) PeoplePicker(
             title = "Add to group", multi = true, exclude = members.map { it.profileId }.toSet(),
@@ -1971,7 +2049,7 @@ private fun OneChat(
         ) { picked ->
             adding = false
             scope.launch {
-                picked.forEach { p -> attempt { Repo.addGroupMember(chatId, p.id) }.onFailure { AppState.toast(Errors.message(it)) } }
+                picked.forEach { p -> attempt { withEvent("${me.active.displayName} added ${p.name}") { Repo.addGroupMember(chatId, p.id) } }.onFailure { AppState.toast(Errors.message(it)) } }
                 attempt { Repo.chatMembers(chatId) }.onSuccess { members = it }
             }
         }
@@ -2045,11 +2123,34 @@ private fun OneChat(
                     val who = members.firstOrNull { it.profile?.id == r.profileId }?.profile
                     ItemRow(if (r.profileId == me.id) "You" else (nameOf(r.profileId) ?: "Someone"), who?.let { "@${it.username}" },
                         leading = { Avatar(who?.avatarUrl, who?.displayName ?: "?", 44.dp) },
-                        trailing = { com.porch.app.ui.components.Emoji(reactionEmoji(r.emoji), 26.dp) },
+                        trailing = {
+                            com.porch.app.ui.components.Emoji(reactionEmoji(r.emoji), 26.dp)
+                            if (com.porch.app.data.ViewAs.on || (me.staffRole == "owner" && r.profileId != me.id))
+                                IconButton(onClick = { close { unreacting = r } }) { Icon(PorchIcons.Close, "Remove reaction", Modifier.size(18.dp), tint = MaterialTheme.colorScheme.onSurfaceVariant) }
+                        },
                         onClick = who?.let { w -> { close { onOpenProfile(w.username) } } })
                 }
             }
         }
+    }
+    removing?.let { m ->
+        val from = if (m.senderId == me.id) me.active.displayName else nameOf(m.senderId) ?: "The sender"
+        ConfirmDialog("Remove this message?", "It goes away for everyone here. $from is told that Porch removed it, and it's logged.", "Remove", danger = true,
+            onConfirm = { scope.launch {
+                attempt { Repo.ownerRemoveInChat(m.id) }.onSuccess {
+                    merge(listOf(m.copy(deletedAt = java.time.Instant.now().toString()))); AppState.bumpChats(); AppState.toast("Message removed")
+                }.onFailure { AppState.toast(Errors.message(it)) }
+            } },
+            onDismiss = { removing = null })
+    }
+    unreacting?.let { r ->
+        ConfirmDialog("Remove this reaction?", "${nameOf(r.profileId) ?: "They"} will be told that Porch removed it, and it's logged.", "Remove", danger = true,
+            onConfirm = { scope.launch {
+                attempt { Repo.ownerRemoveInChat(r.messageId, r.profileId) }.onSuccess {
+                    savedReacts[r.messageId]?.let { l -> savedReacts = savedReacts + (r.messageId to l.filterNot { it.profileId == r.profileId }) }; AppState.toast("Reaction removed")
+                }.onFailure { AppState.toast(Errors.message(it)) }
+            } },
+            onDismiss = { unreacting = null })
     }
     deleting?.let { m ->
         ConfirmDialog("Unsend message?", "This will remove the message from the conversation for everyone.", "Unsend", danger = true,
@@ -2073,7 +2174,7 @@ private fun OneChat(
             confirmButton = {
                 DialogConfirm(enabled = name.isNotBlank(), onClick = {
                     renaming = false
-                    scope.launch { attempt { Repo.renameGroupChat(chatId, name.trim()) }.onSuccess { info = info?.copy(name = name.trim()) }.onFailure { AppState.toast(Errors.message(it)) } }
+                    scope.launch { attempt { Repo.renameGroupChat(chatId, name.trim()); refreshNews() }.onSuccess { info = info?.copy(name = name.trim()) }.onFailure { AppState.toast(Errors.message(it)) } }
                 }) { Text("Save") }
             },
             dismissButton = { DialogCancel(onClick = { renaming = false }) { Text("Cancel") } },
@@ -2304,7 +2405,7 @@ internal fun Pending.asMessage(): Message {
     val urls = if (sticker != null) listOf(Stickers.picture(sticker)) else photoPaths.map { Uri.fromFile(java.io.File(it)).toString() }
     return Message(
         id = id, chatId = chatId, senderId = profileId,
-        body = if (voicePath != null) "🎤 Voice message · ${voiceTime(voiceMs)}" else body,
+        body = body, audioUrl = voicePath, audioMs = voiceMs.toInt().takeIf { voicePath != null }, audioWave = voiceWave,
         imageUrl = urls.firstOrNull(), additionalImageUrls = urls.drop(1), replyTo = replyTo, createdAt = createdAt,
         sending = !failed && !waiting, failed = failed, waiting = waiting && !failed,
     )
@@ -2314,7 +2415,7 @@ private data class Outgoing(
     val id: Long,
     val body: String,
     val photos: List<Uri>,
-    val voice: Pair<ByteArray, Long>?,
+    val voice: VoiceClip?,
     val replyTo: Long?,
     val createdAt: String,
     val sticker: String? = null,

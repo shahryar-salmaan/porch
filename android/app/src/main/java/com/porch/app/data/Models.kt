@@ -315,12 +315,16 @@ data class Message(
     val kind: String = "text",   // "system" = a grey event line like "Ann added Bob"
     @SerialName("audio_url") val audioUrl: String? = null,
     @SerialName("audio_ms") val audioMs: Int? = null,
+    /** The shape of the voice, 0 to f (update 130); older ones have none. */
+    @SerialName("audio_wave") val audioWave: String? = null,
     /** A reply or reaction to a story: a small copy of it, made by the database (update 025). */
     @SerialName("story_ref") val storyRef: StoryRef? = null,
     /** A poll in a group (update 107): the message's words are the question. */
     val poll: ChatPoll? = null,
     /** Porch coins sent with this message (update 120): only the server can write it. */
     val coins: ChatCoins? = null,
+    /** Sent on from another chat (update 132). It never says which. */
+    val forwarded: Boolean = false,
     // only on this phone: a message you sent that is still on its way, or didn't go
     @kotlinx.serialization.Transient val sending: Boolean = false,
     @kotlinx.serialization.Transient val failed: Boolean = false,
@@ -334,10 +338,13 @@ data class Message(
 
     val photoUrls: List<String> get() = listOfNotNull(imageUrl) + additionalImageUrls
 
-    /** Text messages and shared posts can be forwarded. Photos and voice messages are stored for their
-     *  own chat, and disappearing messages must not travel on (the website has the same rule). */
-    fun canBeForwarded(): Boolean = body.isNotBlank() && deletedAt == null && poll == null && coins == null && kind != "system" && imageUrl == null &&
-        audioUrl == null && expiresAt == null && additionalImageUrls.isEmpty()
+    /** A voice message kept in this chat's private place (not the oldest ones, and not one still on its way). */
+    val isVoice: Boolean get() = body.isBlank() && audioUrl?.startsWith("chat-media/") == true
+
+    /** Words, shared posts, voice messages, photos and stickers can be forwarded (photos and voices are copied into the other chat).
+     *  Disappearing messages must not travel on (the website has the same rule: `src/lib/forward.js`). */
+    fun canBeForwarded(): Boolean = deletedAt == null && expiresAt == null && poll == null && coins == null && kind != "system" && !sending && !failed &&
+        (isVoice || audioUrl == null && (body.isNotBlank() || imageUrl != null)) && photoUrls.all { it.startsWith("chat-media/") || com.porch.app.ui.chats.Stickers.isSticker(it) }
 }
 
 /** A message request you declined (update 128). */
@@ -492,6 +499,8 @@ data class VerifyQueueItem(
     val username: String = "",
     @SerialName("display_name") val displayName: String = "",
     @SerialName("avatar_url") val avatarUrl: String? = null,
+    @SerialName("profile_id") val profileId: String = "",
+    @SerialName("is_page") val isPage: Boolean = false,
     @SerialName("profile_created_at") val profileCreatedAt: String = "",
     val followers: Long = 0,
     val posts: Long = 0,
@@ -799,6 +808,42 @@ data class TopChatter(
     val verified: String? = null,
     val sent: Long = 0,
     val chats: Long = 0,
+)
+
+/** One person's numbers for the owner (131). Times are in seconds, by_day in minutes; the counts are of the last 30 days. */
+@Serializable
+data class PersonStats(
+    /** very, active, sometimes, quiet or new; null for bots and pages. */
+    val level: String? = null,
+    val here: Boolean = false,
+    @SerialName("seen_at") val seenAt: String? = null,
+    /** Time in Porch is counted from this day. */
+    val since: String? = null,
+    val today: Int = 0,
+    val week: Int = 0,
+    val month: Int = 0,
+    @SerialName("days_week") val daysWeek: Int = 0,
+    @SerialName("days_month") val daysMonth: Int = 0,
+    val rank: Int? = null,
+    @SerialName("by_day") val byDay: List<AppTimeDay> = emptyList(),
+    val messages: Long = 0,
+    val chats: Long = 0,
+    val posts: Long = 0,
+    val comments: Long = 0,
+    val likes: Long = 0,
+    val reports: Long = 0,
+    val coins: Long = 0,
+)
+
+@Serializable
+data class TopPoster(
+    val id: String,
+    val username: String = "",
+    @SerialName("display_name") val displayName: String = "",
+    @SerialName("avatar_url") val avatarUrl: String? = null,
+    val verified: String? = null,
+    val posts: Long = 0,
+    val comments: Long = 0,
 )
 
 /** One day on the Admin charts (admin_activity and admin_usage). */

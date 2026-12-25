@@ -447,6 +447,9 @@ object Repo {
     suspend fun viewAsOpenApp(session: String, app: String): String? =
         db.rpc("owner_view_as_open_app", buildJsonObject { put("p_session", session); put("p_app", app) }).decodeAs<String?>()
 
+    suspend fun viewAsRemove(session: String, kind: String, id: Long?, profile: String?): Boolean =
+        db.rpc("owner_view_as_remove", buildJsonObject { put("p_session", session); put("p_kind", kind); put("p_id", id); put("p_profile", profile) }).decodeAs<Boolean>()
+
     suspend fun viewAsTouch(session: String): Boolean = db.rpc("owner_view_as_touch", buildJsonObject { put("p_session", session) }).decodeAs<Boolean>()
 
     suspend fun viewAsEnd(session: String, why: String) { db.rpc("owner_view_as_end", buildJsonObject { put("p_session", session); put("p_reason", why) }) }
@@ -479,6 +482,16 @@ object Repo {
 
     suspend fun ownerRemoveReaction(message: Long, profile: String, reason: String) {
         db.rpc("owner_remove_reaction", buildJsonObject { put("p_message", message); put("p_profile", profile); put("p_reason", reason) })
+    }
+
+    /** Owner, in a chat they are in, or in the read-only view: a message, or [reactionOf]'s reaction to it (131). */
+    suspend fun ownerRemoveInChat(message: Long, reactionOf: String? = null) {
+        if (ViewAs.on) return ViewAs.remove(if (reactionOf == null) "message" else "reaction", message, reactionOf)
+        db.rpc("owner_remove_in_chat", buildJsonObject { put("p_message", message); put("p_profile", reactionOf) })
+    }
+    suspend fun ownerRemoveNote(profile: String) {
+        if (ViewAs.on) return ViewAs.remove("note", null, profile)
+        db.rpc("owner_remove_note", buildJsonObject { put("p_profile", profile) })
     }
 
     // Porch coins (097). [request] is made once per send, so trying again can't send twice.
@@ -524,6 +537,10 @@ object Repo {
     /** Owner only: who is here now or was in the last hour. Also people who hide their status from others (marked). */
     suspend fun activePeople(): List<ActivePerson> = rpcList("owner_active_people", buildJsonObject { })
     suspend fun mostActive(days: Int): MostActive = db.rpc("owner_most_active", buildJsonObject { put("p_days", days) }).decodeAs<MostActive>()
+
+    /** Owner only: how much one person uses Porch. Numbers, never whom they write to (131). */
+    suspend fun personStats(profile: String): PersonStats = db.rpc("owner_person_stats", buildJsonObject { put("p_profile", profile) }).decodeAs<PersonStats>()
+    suspend fun topPosters(days: Int): List<TopPoster> = rpcList("owner_top_posters", buildJsonObject { put("p_days", days) })
 
     suspend fun topChatters(days: Int): List<TopChatter> = rpcList("owner_top_chatters", buildJsonObject { put("p_days", days) })
 
@@ -1012,10 +1029,12 @@ object Repo {
 
     /** Staff removal of someone else's post or comment: the database checks the permission and logs it. */
     suspend fun modRemovePost(id: Long, reason: String = "") {
+        if (ViewAs.on) return ViewAs.remove("post", id)
         db.rpc("mod_remove_post", buildJsonObject { put("p_post", id); put("p_reason", reason) })
     }
 
     suspend fun modRemoveComment(id: Long, reason: String = "") {
+        if (ViewAs.on) return ViewAs.remove("comment", id)
         db.rpc("mod_remove_comment", buildJsonObject { put("p_comment", id); put("p_reason", reason) })
     }
 
@@ -1515,19 +1534,32 @@ object Repo {
     suspend fun chatLink(ref: String): String =
         sb.storage.from("chat-media").createSignedUrl(ref.removePrefix("chat-media/"), 10.minutes)
 
+    /** A photo from one chat, put in another chat's private place. The server copies it, so it isn't downloaded and sent again. */
+    suspend fun copyChatPhoto(ref: String, me: String, chatId: String): String {
+        if (!ref.startsWith("chat-media/")) return ref   // a sticker: the same picture everywhere
+        val ext = ref.substringAfterLast('.', "jpg")
+        val name = "$me/$chatId/${System.currentTimeMillis()}-${(100000..999999).random()}.$ext"
+        return if (attempt { sb.storage.from("chat-media").copy(ref.removePrefix("chat-media/"), name) }.isSuccess) "chat-media/$name"
+        else uploadPhoto(me, chatFile(ref), gif = ext == "gif", ext = ext, chatId = chatId)
+    }
+
+    suspend fun chatFile(ref: String): ByteArray = sb.storage.from("chat-media").downloadAuthenticated(ref.removePrefix("chat-media/"))
+
     suspend fun sentMessage(chatId: String, sender: String, clientId: String): Message? =
         db.from("messages").select {
             filter { eq("chat_id", chatId); eq("sender_id", sender); eq("client_id", clientId) }
         }.decodeList<Message>().firstOrNull()
 
-    suspend fun sendVoice(chatId: String, me: String, bytes: ByteArray, ms: Long, replyTo: Long? = null, clientId: String? = null): Message {
-        val name = "$me/$chatId/${System.currentTimeMillis()}-${(100000..999999).random()}.m4a"
-        sb.storage.from("chat-media").upload(name, bytes) { upsert = false; contentType = ContentType.parse("audio/mp4") }
+    suspend fun sendVoice(chatId: String, me: String, bytes: ByteArray, ms: Long, replyTo: Long? = null, clientId: String? = null, wave: String? = null, ext: String = "m4a", forwarded: Boolean = false): Message {
+        val name = "$me/$chatId/${System.currentTimeMillis()}-${(100000..999999).random()}.$ext"
+        sb.storage.from("chat-media").upload(name, bytes) { upsert = false; contentType = ContentType.parse(if (ext == "m4a") "audio/mp4" else "audio/$ext") }
         val url = "chat-media/$name"
+        com.porch.app.ui.chats.VoiceFiles.keep(url, bytes)   // your own is never downloaded again
         return db.from("messages").insert(buildJsonObject {
             put("chat_id", chatId); put("sender_id", me); put("body", ""); if (clientId != null) put("client_id", clientId)
-            put("audio_url", url); put("audio_ms", ms.coerceAtMost(600000))
+            put("audio_url", url); put("audio_ms", ms.coerceAtMost(600000)); if (wave != null) put("audio_wave", wave)
             if (replyTo != null) put("reply_to", replyTo)
+            if (forwarded) put("forwarded", true)
         }) { select() }.decodeSingle()
     }
 
@@ -1592,13 +1624,14 @@ object Repo {
             limit(100)
         }.decodeList()
 
-    suspend fun sendMessage(chatId: String, me: String, body: String, replyTo: Long? = null, photoUrls: List<String> = emptyList(), clientId: String? = null): Message =
+    suspend fun sendMessage(chatId: String, me: String, body: String, replyTo: Long? = null, photoUrls: List<String> = emptyList(), clientId: String? = null, forwarded: Boolean = false): Message =
         db.from("messages").insert(buildJsonObject {
             put("chat_id", chatId); put("sender_id", me); put("body", body.trim())
             if (replyTo != null) put("reply_to", replyTo)
             if (clientId != null) put("client_id", clientId)
             photoUrls.firstOrNull()?.let { put("image_url", it) }
             putAdditionalPhotos(photoUrls)
+            if (forwarded) put("forwarded", true)
         }) { select() }.decodeSingle()
 
     /** A poll in a group (update 107). A retry with the same [clientId] can't make a second one. */
@@ -1630,6 +1663,7 @@ object Repo {
 
     /** Staff: remove someone's story; they get a notice with the reason (update 025). */
     suspend fun modRemoveStory(id: Long, reason: String) {
+        if (ViewAs.on) return ViewAs.remove("story", id)
         db.rpc("mod_remove_story", buildJsonObject { put("p_story", id); put("p_reason", reason) })
     }
 

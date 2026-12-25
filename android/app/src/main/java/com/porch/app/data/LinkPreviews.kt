@@ -60,8 +60,9 @@ object LinkPreviews {
     /** "facebook.com": the site, without www. */
     fun siteOf(url: String): String = runCatching { java.net.URI(url).host.orEmpty().lowercase().removePrefix("www.").removePrefix("m.") }.getOrDefault("").ifEmpty { url }
 
-    /** "facebook.com/some.page": the address without https://, www. and tracking bits, cut short when long. */
+    /** "facebook.com/some.page": the address without https://, www. and tracking bits, cut short when long. A link to Porch says what it is: "@nadia". */
     fun shortLink(url: String, max: Int = 42): String {
+        com.porch.app.ui.porchWebLink(url, com.porch.app.BuildConfig.SITE_URL)?.let { return when (it.type) { "u" -> "@${it.id}"; "p" -> "Porch post"; else -> "Porch group" } }
         val s = url.replaceFirst(Regex("^https?://(www\\.)?", RegexOption.IGNORE_CASE), "").substringBefore('#').let { full ->
             val path = full.substringBefore('?'); val query = full.substringAfter('?', "")
             // ?v=... names the page on some sites; fbclid, utm_... only say where you came from

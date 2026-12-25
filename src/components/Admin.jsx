@@ -7,8 +7,10 @@ import { ask, askText, showError, toast } from '../lib/feedback.jsx';
 import { Avatar, NameBadges, BadgeList } from './Bits.jsx';
 import { Icon } from './Icons.jsx';
 import { openView } from '../lib/viewAs.js';
-import { deleteIds, deleteLeftoverIds, openIds } from '../lib/verification.js';
-import { AuditFilter, Investigate, OwnerCheck, OwnerEditGroup, RankList, TopChatters, auditFold, auditGroup } from './OwnerTools.jsx';
+import { spent } from '../lib/spent.js';
+import { PersonNumbers, usePersonStats } from './PersonNumbers.jsx';
+import { LINK_KINDS, deleteIds, deleteLeftoverIds, openIds } from '../lib/verification.js';
+import { AuditFilter, Investigate, OwnerCheck, OwnerEditGroup, TopPeople, auditFold, auditGroup } from './OwnerTools.jsx';
 import { BadgeManager, BadgeTools, NoticeTool, ReachTool, RestrictTools } from './StaffTools.jsx';
 
 // The staff dashboard. Every list and action here is a database function that
@@ -192,7 +194,6 @@ function Overview({ go, counts, openPerson }) {
     ['bots', counts.bots, 'adm_wait_bots', 'bot'],
   ].filter(([key]) => TABS.find(([k, p]) => k === key && p !== 'announce' && can(p)));
   const tiles = [
-    ...(active ? [['active_now', active.now, t('adm_activeMore', { hour: active.hour, day: active.day }), 'zap']] : []),
     ['accounts', s.accounts, `+${s.new_accounts_7d} ${t('adm_this_week')}`, 'people'],
     ['active_7d', s.active_7d, null, 'people'],
     ['posts', s.posts, `+${s.posts_7d} ${t('adm_this_week')}`, 'page'],
@@ -206,29 +207,32 @@ function Overview({ go, counts, openPerson }) {
   return (
     <>
       <Head title={t('adm_tab_overview')} sub={t('adm_overviewSub')} />
+      {can('users.view') && <button type="button" className="admin-search as-button" onClick={() => go('users')}><Icon name="search" size={18} /> {t('adm_findPerson')}</button>}
+      {waiting.length > 0 && waiting.every(([, n]) => !n) && <p className="card admin-calm"><Icon name="check" size={18} /> {t('adm_allCalm')}</p>}
       <div className="admin-waiting">
-        {waiting.map(([key, n, label, icon]) => (
-          <button key={key} className={`admin-wait ${n > 0 ? 'hot' : ''}`} onClick={() => go(key)}>
+        {waiting.filter(([, n]) => n > 0).map(([key, n, label, icon]) => (
+          <button key={key} className="admin-wait hot" onClick={() => go(key)}>
             <Icon name={icon} size={20} />
             <span className="grow">{t(label)}</span>
-            <strong>{n || 0}</strong>
+            <strong>{n}</strong>
             <Icon name="chevron" size={16} />
           </button>
         ))}
       </div>
-      <section className="stat-grid">
-        {tiles.map(([key, value, sub, icon]) => (
-          <div key={key} className="card stat">
-            <span className="stat-icon"><Icon name={icon} size={18} /></span>
-            <span className="stat-value">{Number(value || 0).toLocaleString()}</span>
-            <span className="stat-label">{t(`adm_stat_${key}`)}</span>
-            {sub && <span className="muted small">{sub}</span>}
+      {days?.length > 1 && (
+        <section className="card admin-today">
+          <h3>{t('adm_todaySoFar')}</h3>
+          <div className="pn-row four">
+            {['signups', 'posts', 'comments', 'messages'].map((k) => (
+              <div key={k}><strong>{Number(days[days.length - 1][k] || 0).toLocaleString()}</strong><span className="small">{t(`adm_chart_${k}`)}</span>
+                <span className="muted small">{t('adm_yesterdayN', { n: Number(days[days.length - 2][k] || 0).toLocaleString() })}</span></div>
+            ))}
           </div>
-        ))}
-      </section>
+        </section>
+      )}
+      {active && <p className="muted small admin-active"><strong>{active.now}</strong> {t('adm_stat_active_now')} · {t('adm_activeMore', { hour: active.hour, day: active.day })}</p>}
       {people.length > 0 && <ActivePeople people={people} onOpen={openPerson} />}
-      {owner && <MostActive onOpen={openPerson} />}
-      {owner && <TopChatters onOpen={openPerson} />}
+      {owner && <TopPeople onOpen={openPerson} chart={(rows) => <BarChart title={t('adm_chart_time')} rows={rows} field="minutes" words={(n) => spent(n * 60)} />} />}
       {days === null ? null : days.length === 0 ? (
         <p className="muted small">{t('needUpdate010')}</p>
       ) : (
@@ -242,6 +246,16 @@ function Overview({ go, counts, openPerson }) {
           {usage.length > 0 && <BarChart title={t('adm_chart_seen')} rows={usage} field="posts_seen" />}
         </div>
       )}
+      <section className="stat-grid">
+        {tiles.map(([key, value, sub, icon]) => (
+          <div key={key} className="card stat">
+            <span className="stat-icon"><Icon name={icon} size={18} /></span>
+            <span className="stat-value">{Number(value || 0).toLocaleString()}</span>
+            <span className="stat-label">{t(`adm_stat_${key}`)}</span>
+            {sub && <span className="muted small">{sub}</span>}
+          </div>
+        ))}
+      </section>
       {recent.length > 0 && (
         <section className="card">
           <h3>{t('adm_newest')}</h3>
@@ -255,12 +269,6 @@ function Overview({ go, counts, openPerson }) {
     </>
   );
 }
-
-const spent = (seconds) => {
-  const m = Math.floor(seconds / 60);
-  if (m < 1) return '<1m';
-  return m < 60 ? `${m}m` : `${Math.floor(m / 60)}h${m % 60 ? ` ${m % 60}m` : ''}`;
-};
 
 // Owner only: who has Porch open, then who had it open in the last hour.
 function ActivePeople({ people, onOpen }) {
@@ -276,26 +284,6 @@ function ActivePeople({ people, onOpen }) {
       ))}
       {people.length > 6 && <button className="btn small" onClick={() => setAll(!all)}>{all ? t('adm_showFewer') : t('adm_showAll', { n: people.length })}</button>}
     </section>
-  );
-}
-
-// Owner only: who spends the most time in Porch, and everyone's time together for each day.
-function MostActive({ onOpen }) {
-  const t = useT();
-  const [span, setSpan] = useState(7);
-  const [data, setData] = useState(null);
-  useEffect(() => {
-    let alive = true;
-    supabase.rpc('owner_most_active', { p_days: span }).then(({ data: d, error }) => { if (alive && !error) setData(d); }, () => {});
-    return () => { alive = false; };
-  }, [span]);
-  if (!data) return null;
-  return (
-    <>
-      <RankList title={t('adm_mostActive')} empty={t('adm_noTime')} span={span} onSpan={setSpan} onOpen={onOpen}
-        rows={data.people.map((p) => ({ ...p, amount: p.seconds, shown: spent(p.seconds) }))} />
-      <BarChart title={t('adm_chart_time')} rows={data.days} field="minutes" words={(n) => spent(n * 60)} />
-    </>
   );
 }
 
@@ -423,6 +411,7 @@ function PersonPanel({ id, onClose }) {
   const [d, setD] = useState(null);
   const [posts, setPosts] = useState([]);
   const [linked, setLinked] = useState(null);
+  const stats = usePersonStats(id, staff.role === 'owner');
   // Only a different person loads again (or an action that calls load): the parent's onClose is
   // a new function on each of its renders, so it is read through a ref, not a dependency.
   const closeRef = useRef(onClose);
@@ -511,6 +500,7 @@ function PersonPanel({ id, onClose }) {
           {d.bio && <p className="small">{d.bio}</p>}
           <BadgeList badges={d.badges} />
 
+          {stats && <PersonNumbers s={stats} />}
           <div className="admin-mini-stats">
             {[['posts', d.posts], ['comments', d.comments], ['friends', d.friends], ['followers', d.followers],
               ['reports_against', d.reports_against], ['reports_made', d.reports_made]].map(([k, v]) => (
@@ -554,8 +544,8 @@ function PersonPanel({ id, onClose }) {
             <div className="staff-block">
               <h4><Icon name="verified" size={16} /> {t('adm_verification')}</h4>
               <div className="segmented wrap">
-                {['', 'creator', 'business', 'official', ...(['person', 'identity'].includes(d.verified) ? [d.verified] : [])].map((k) => (
-                  <button key={k || 'none'} className={(d.verified || '') === k ? 'on' : ''} onClick={() => verify(k)}>
+                {['', ...LINK_KINDS.filter((k) => k !== 'government' || staff.role === 'owner' || d.verified === k), 'official', ...(d.verified === 'person' ? ['person'] : []), 'identity'].map((k) => (
+                  <button key={k || 'none'} disabled={k === 'identity' && d.verified !== k} title={k === 'identity' && d.verified !== k ? t('adm_idAskThem') : undefined} className={(d.verified || '') === k ? 'on' : ''} onClick={() => verify(k)}>
                     {k ? t(`verified_${k}`) : t('adm_notVerified')}
                   </button>
                 ))}
@@ -1083,6 +1073,13 @@ function Requests() {
     if ((await rpc('review_verification', { p_request: r.id, p_approve: approve, p_reason: reason })).ok) { toast(t('adm_done')); load(); }
   }
 
+  // Talk to them before deciding: opens a chat, like Message on their profile.
+  async function message(r) {
+    const { data, error } = await supabase.rpc('start_direct_chat', { p_other: r.profile_id });
+    if (error) return showError(error, /not_allowed/.test(error.message) ? t('cantMessage') : null);
+    window.location.hash = `#/c/${data}`;
+  }
+
   return (
     <>
       {rows === null && <p className="muted small">{t('loading')}</p>}
@@ -1106,9 +1103,12 @@ function Requests() {
             <p className="muted small">{t('adm_ownRequest')}</p>
           ) : r.kind === 'identity' ? (
             owner ? <IdCheck request={r} onDone={load} /> : <p className="muted small">{t('adm_idOwnerOnly')}</p>
+          ) : r.kind === 'government' && !owner ? (
+            <p className="muted small">{t('adm_govOwnerOnly')}</p>
           ) : (
-            <div className="row">
-              <button className="btn small primary" onClick={() => review(r, true)}><Icon name="check" size={15} /> {t('adm_giveBlue')}</button>
+            <div className="row wrap">
+              <button className="btn small primary" onClick={() => review(r, true)}><Icon name="check" size={15} /> {t('adm_approve')}</button>
+              {!r.is_mine && !r.is_page && <button className="btn small" onClick={() => message(r)}><Icon name="chat" size={15} /> {t('message')}</button>}
               <button className="btn small" onClick={() => review(r, false)}>{t('declineRequest')}</button>
             </div>
           )}

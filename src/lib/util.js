@@ -141,6 +141,7 @@ const errorRules = [
   [/use_id_badge/i, 'err_use_id_badge'],
   [/link_required/i, 'err_link_required'],
   [/id_needed/i, 'err_id_needed'],
+  [/owner_only/i, 'err_owner_only'],
   [/id_not_opened|id_not_deleted/i, 'err_id_open_first'],
   [/already_verified/i, 'err_already_verified'],
   [/verification.*pending|\bpending\b/i, 'err_verify_pending'],
@@ -170,6 +171,10 @@ export function pastedImage(e) {
   const item = items.find((i) => i.kind === 'file' && i.type.startsWith('image/'));
   return item ? item.getAsFile() : null;
 }
+
+/** All of them: several pictures can be copied at once from a folder. */
+export const pastedImages = (e) => [...(e.clipboardData?.items || [])]
+  .filter((i) => i.kind === 'file' && i.type.startsWith('image/')).map((i) => i.getAsFile()).filter(Boolean);
 
 // The chat list and the unread number need the same answer after each change: ask once.
 let sharedChats = null;

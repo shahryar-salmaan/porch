@@ -3,6 +3,7 @@ package com.porch.app.ui.components
 import android.content.Context
 import android.content.Intent
 import androidx.compose.foundation.BorderStroke
+import androidx.compose.foundation.background
 import androidx.compose.foundation.clickable
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
@@ -66,6 +67,44 @@ private val POST_LINK = Regex("""^https?://\S+/#/p/(\d+)$""")
 /** The post id when a whole message is just a link to a Porch post, else null. */
 fun sharedPostId(body: String?): Long? = body?.trim()?.let { POST_LINK.matchEntire(it) }?.groupValues?.get(1)?.toLongOrNull()
 
+/** The username when a whole message is just a link to a Porch profile, else null. */
+fun sharedProfileName(body: String?): String? = body?.trim()?.takeIf { it.startsWith("http", ignoreCase = true) && it.none(Char::isWhitespace) }
+    ?.let { com.porch.app.ui.porchWebLink(it, BuildConfig.SITE_URL) }?.takeIf { it.type == "u" }?.id
+
+/** People from profile links in chats: asked once while the app is open, not each time a message scrolls by. */
+private val linkedPeople = java.util.concurrent.ConcurrentHashMap<String, com.porch.app.data.Profile>()
+
+/** A link to someone's profile, shown in a chat as the person. */
+@Composable
+fun SharedProfileCard(name: String, onOpen: (String) -> Unit, modifier: Modifier = Modifier) {
+    var person by remember(name) { mutableStateOf(linkedPeople[name]) }
+    var gone by remember(name) { mutableStateOf(false) }
+    LaunchedEffect(name) {
+        if (person == null) attempt { Repo.profileByUsername(name) }.onSuccess { p -> gone = p == null; if (p != null) { linkedPeople[name] = p; person = p } }
+    }
+    SharedProfileBody(name, person, gone, onOpen, modifier)
+}
+
+@Composable
+internal fun SharedProfileBody(name: String, p: com.porch.app.data.Profile?, gone: Boolean, onOpen: (String) -> Unit, modifier: Modifier = Modifier) {
+    val soft = MaterialTheme.colorScheme.onSurfaceVariant
+    Surface(shape = RoundedCornerShape(18.dp), color = MaterialTheme.colorScheme.surface, border = BorderStroke(1.dp, MaterialTheme.colorScheme.outlineVariant), modifier = modifier.width(252.dp)) {
+        if (gone) Row(Modifier.padding(12.dp), verticalAlignment = Alignment.CenterVertically) {
+            Icon(PorchIcons.Lock, null, Modifier.size(16.dp), tint = soft)
+            Spacer(Modifier.width(6.dp))
+            Text("This profile isn't available", style = MaterialTheme.typography.bodyMedium, color = soft)
+        } else Row(Modifier.padding(12.dp), verticalAlignment = Alignment.CenterVertically) {
+            Avatar(p?.avatarUrl, p?.displayName ?: name, 48.dp, id = p?.id)
+            Spacer(Modifier.width(Space.md))
+            Column(Modifier.weight(1f)) {
+                NameLine(p?.displayName ?: name, p?.verified, style = MaterialTheme.typography.bodyLarge.copy(fontWeight = FontWeight.SemiBold))
+                Text("@$name", style = MaterialTheme.typography.bodySmall, color = soft, maxLines = 1, overflow = TextOverflow.Ellipsis)
+                Text(if (p?.isPage == true) "View page" else "View profile", Modifier.padding(top = 3.dp), style = MaterialTheme.typography.labelLarge, fontWeight = FontWeight.SemiBold)
+            }
+        }
+    }
+}
+
 /** Android's share sheet with the post's link, for apps outside Porch. */
 fun sharePostOutside(context: Context, id: Long) {
     val send = Intent(Intent.ACTION_SEND).setType("text/plain").putExtra(Intent.EXTRA_TEXT, postLink(id))
@@ -76,8 +115,8 @@ private data class SendTarget(val key: String, val chatId: String?, val profileI
 
 @OptIn(ExperimentalMaterial3Api::class)
 @Composable
-/** Sends a post, or forwards a text message (post = null, forwardBody = its text). */
-fun SendPostSheet(post: FeedPost?, onDismiss: () -> Unit, forwardBody: String? = null) {
+/** Sends a post, or forwards a message (post = null): its words, photos or a voice message, copied into the other chat. */
+fun SendPostSheet(post: FeedPost?, onDismiss: () -> Unit, forward: com.porch.app.data.Message? = null) {
     val me = AppState.me ?: return
     val context = LocalContext.current
     val scope = rememberCoroutineScope()
@@ -111,7 +150,10 @@ fun SendPostSheet(post: FeedPost?, onDismiss: () -> Unit, forwardBody: String? =
         scope.launch {
             attempt {
                 val chatId = t.chatId ?: Repo.startDirectChat(t.profileId!!)
-                Repo.sendMessage(chatId, me.id, post?.let { postLink(it.id) } ?: forwardBody.orEmpty().take(4000))
+                val voice = forward?.audioUrl?.takeIf { forward.isVoice }
+                if (voice != null) Repo.sendVoice(chatId, me.id, com.porch.app.ui.chats.VoiceFiles.bytes(voice), (forward.audioMs ?: 0).toLong(), wave = forward.audioWave, ext = voice.substringAfterLast('.', "m4a"), forwarded = true)
+                else Repo.sendMessage(chatId, me.id, post?.let { postLink(it.id) } ?: forward?.body.orEmpty().take(4000),
+                    photoUrls = forward?.photoUrls.orEmpty().map { Repo.copyChatPhoto(it, me.id, chatId) }, forwarded = forward != null)
                 if (note.isNotBlank()) Repo.sendMessage(chatId, me.id, note.trim().take(4000))
             }.onSuccess { sent[t.key] = true }
                 .onFailure { sent.remove(t.key); AppState.toast(Errors.message(it)) }
@@ -121,6 +163,10 @@ fun SendPostSheet(post: FeedPost?, onDismiss: () -> Unit, forwardBody: String? =
     ModalBottomSheet(onDismissRequest = onDismiss, sheetState = state, containerColor = MaterialTheme.colorScheme.surfaceContainerLow) {
         Column(Modifier.padding(horizontal = Space.lg).navigationBarsPadding()) {
             Text(if (post != null) "Send to" else "Forward to", style = MaterialTheme.typography.titleLarge.copy(fontWeight = FontWeight.Bold))
+            if (forward?.isVoice == true) Box(Modifier.padding(top = Space.sm).clip(RoundedCornerShape(18.dp)).background(MaterialTheme.colorScheme.surfaceContainerHighest).padding(horizontal = 8.dp, vertical = 4.dp)) {
+                com.porch.app.ui.chats.VoicePlayer(forward.audioUrl.orEmpty(), (forward.audioMs ?: 0).toLong(), MaterialTheme.colorScheme.onSurface, forward.audioWave)
+            }
+            forward?.photoUrls?.takeIf { it.isNotEmpty() }?.let { ForwardedPhotos(it) }
             Spacer(Modifier.size(Space.sm))
             OutlinedTextField(query, { query = it }, Modifier.fillMaxWidth(), placeholder = { Text("Search") },
                 leadingIcon = { Icon(PorchIcons.Search, null) }, singleLine = true, shape = RoundedCornerShape(14.dp))
@@ -161,6 +207,18 @@ fun SendPostSheet(post: FeedPost?, onDismiss: () -> Unit, forwardBody: String? =
                 Text("Share outside Porch", fontWeight = FontWeight.SemiBold)
             }
         }
+    }
+}
+
+/** The photos that are about to be forwarded, small. */
+@Composable
+private fun ForwardedPhotos(refs: List<String>) {
+    Row(Modifier.padding(top = Space.sm), horizontalArrangement = Arrangement.spacedBy(6.dp), verticalAlignment = Alignment.CenterVertically) {
+        refs.take(5).forEach { ref ->
+            AsyncImage(com.porch.app.ui.chats.attachmentUrl(ref), "Photo to forward", contentScale = ContentScale.Crop,
+                modifier = Modifier.size(56.dp).clip(RoundedCornerShape(12.dp)).background(MaterialTheme.colorScheme.surfaceContainerHighest))
+        }
+        if (refs.size > 5) Text("+${refs.size - 5}", fontWeight = FontWeight.SemiBold, color = MaterialTheme.colorScheme.onSurfaceVariant)
     }
 }
 

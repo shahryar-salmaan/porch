@@ -7,6 +7,7 @@ import androidx.compose.foundation.Canvas
 import androidx.compose.foundation.background
 import androidx.compose.foundation.clickable
 import androidx.compose.foundation.layout.Arrangement
+import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.Spacer
@@ -277,13 +278,38 @@ private fun ActivitySummary(a: JsonObject) {
         }
     }
     val top = (a["top_contacts"] as? JsonArray).orEmpty().map { it.jsonObject }
-    if (top.isNotEmpty()) {
-        Text("Messages most (last 30 days)", style = MaterialTheme.typography.labelMedium, color = MaterialTheme.colorScheme.onSurfaceVariant,
-            modifier = Modifier.padding(top = Space.sm))
-        top.forEach { t ->
-            Row(Modifier.fillMaxWidth().padding(vertical = 2.dp)) {
-                Text("${t["display_name"]?.jsonPrimitive?.content} @${t["username"]?.jsonPrimitive?.content}", Modifier.weight(1f))
-                Text("${t["sent"]?.jsonPrimitive?.content} sent", fontWeight = FontWeight.SemiBold)
+    val groups = (a["top_groups"] as? JsonArray).orEmpty().map { it.jsonObject }
+    if (top.isNotEmpty()) TopChats("Who they chat with most", top.map { t ->
+        TopChat(t["display_name"]?.jsonPrimitive?.contentOrNull.orEmpty(), "@" + t["username"]?.jsonPrimitive?.contentOrNull.orEmpty(), t["avatar_url"]?.jsonPrimitive?.contentOrNull,
+            t["sent"]?.jsonPrimitive?.longOrNull ?: 0, t["got"]?.jsonPrimitive?.longOrNull)   // (what came back: since update 131)
+    })
+    if (groups.isNotEmpty()) TopChats("Groups they write in most", groups.map { t ->
+        TopChat(t["name"]?.jsonPrimitive?.contentOrNull.orEmpty(), "${t["members"]?.jsonPrimitive?.contentOrNull} members", null, t["sent"]?.jsonPrimitive?.longOrNull ?: 0, null)
+    })
+}
+
+internal class TopChat(val name: String, val under: String, val avatar: String?, val sent: Long, val got: Long?)
+
+/** The people or groups of the last 30 days, each with a bar against the first one. */
+@Composable
+internal fun TopChats(title: String, rows: List<TopChat>) {
+    val soft = MaterialTheme.colorScheme.onSurfaceVariant
+    Text(title, style = MaterialTheme.typography.titleMedium, fontWeight = FontWeight.Bold, modifier = Modifier.padding(top = Space.md))
+    Text("Last 30 days", style = MaterialTheme.typography.bodySmall, color = soft)
+    Column(Modifier.fillMaxWidth().clip(RoundedCornerShape(18.dp)).background(MaterialTheme.colorScheme.surfaceContainer).padding(vertical = 6.dp)) {
+        val most = rows.maxOf { it.sent }.coerceAtLeast(1)
+        rows.forEach { r ->
+            Row(Modifier.fillMaxWidth().padding(horizontal = Space.md, vertical = 8.dp), verticalAlignment = Alignment.CenterVertically) {
+                com.porch.app.ui.components.Avatar(r.avatar, r.name, 38.dp)
+                Column(Modifier.weight(1f).padding(horizontal = Space.md)) {
+                    Text(r.name, style = MaterialTheme.typography.bodyLarge, maxLines = 1, overflow = androidx.compose.ui.text.style.TextOverflow.Ellipsis)
+                    Text(r.under, style = MaterialTheme.typography.labelMedium, color = soft, maxLines = 1)
+                    Box(Modifier.padding(top = 5.dp).fillMaxWidth((r.sent.toFloat() / most).coerceIn(0.03f, 1f)).height(4.dp).clip(RoundedCornerShape(50)).background(MaterialTheme.colorScheme.onSurface))
+                }
+                Column(horizontalAlignment = Alignment.End) {
+                    Text("${r.sent} sent", fontWeight = FontWeight.Bold)
+                    r.got?.let { Text("$it back", style = MaterialTheme.typography.labelMedium, color = soft) }
+                }
             }
         }
     }
@@ -378,7 +404,7 @@ internal fun MessagesFound(
                     coil3.compose.AsyncImage(url, "Photo", contentScale = ContentScale.Crop, modifier = Modifier.padding(top = 6.dp).size(160.dp).clip(RoundedCornerShape(12.dp))
                         .background(MaterialTheme.colorScheme.surfaceContainerHighest).clickable(enabled = url != null) { url?.let(onPhoto) })
                 }
-                if (m.audioUrl != null) com.porch.app.ui.chats.VoicePlayer(com.porch.app.ui.chats.attachmentUrl(m.audioUrl), 0, MaterialTheme.colorScheme.onSurface)
+                if (m.audioUrl != null) com.porch.app.ui.chats.VoicePlayer(m.audioUrl, 0, MaterialTheme.colorScheme.onSurface, keep = false)
                 byMessage[m.id]?.let { list ->
                     FlowRow(Modifier.padding(top = 6.dp), horizontalArrangement = Arrangement.spacedBy(6.dp), verticalArrangement = Arrangement.spacedBy(6.dp)) {
                         list.forEach { x ->
@@ -417,7 +443,7 @@ private fun MediaFound(media: List<InvestigatedMedia>?, done: Boolean, onPhoto: 
         items(media.filter { it.audioUrl != null }, key = { it.id }) { m ->
             Column(Modifier.padding(top = Space.sm).fillMaxWidth().clip(RoundedCornerShape(14.dp)).background(MaterialTheme.colorScheme.surfaceContainer).padding(12.dp)) {
                 Text("${m.senderName ?: "Deleted account"} · ${timeAgo(m.createdAt)}", style = MaterialTheme.typography.labelMedium, color = MaterialTheme.colorScheme.onSurfaceVariant)
-                com.porch.app.ui.chats.VoicePlayer(com.porch.app.ui.chats.attachmentUrl(m.audioUrl), m.audioMs ?: 0, MaterialTheme.colorScheme.onSurface)
+                com.porch.app.ui.chats.VoicePlayer(m.audioUrl.orEmpty(), m.audioMs ?: 0, MaterialTheme.colorScheme.onSurface, keep = false)
             }
         }
         if (!done) item { TextButton(onClick = onMore, modifier = Modifier.fillMaxWidth()) { Text("Show older") } }

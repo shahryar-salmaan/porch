@@ -2,9 +2,11 @@ import { writeNoteReply } from '../lib/notes.js';
 import { useCallback, useEffect, useState } from 'react';
 import { supabase } from '../supabase.js';
 import { useApp } from '../lib/live.js';
+import { viewAs } from '../lib/viewAs.js';
+import { ownerRemove } from '../lib/ownerRemove.js';
 import { useT } from '../lib/i18n.jsx';
 import { Avatar } from './Bits.jsx';
-import { showError } from '../lib/feedback.jsx';
+import { ask, showError, toast } from '../lib/feedback.jsx';
 
 const NOTE_MAX = 60;
 
@@ -72,7 +74,7 @@ export default function ActiveStrip() {
 
       {open?.kind === 'mine' && <MyNoteSheet note={myNote} onClose={() => setOpen(null)} onSaved={load} />}
       {open?.kind === 'friend' && (
-        <FriendSheet profile={open.profile} note={notes[open.profile.id]} onClose={() => setOpen(null)} />
+        <FriendSheet profile={open.profile} note={notes[open.profile.id]} onClose={() => setOpen(null)} onRemoved={load} />
       )}
     </>
   );
@@ -109,7 +111,10 @@ function MyNoteSheet({ note, onClose, onSaved }) {
   }
 
   async function remove() {
-    await supabase.from('notes').delete().eq('profile_id', me.id);
+    if (viewAs) {
+      const failed = await ownerRemove('note', null, me.id);
+      if (failed) return showError(failed);
+    } else await supabase.from('notes').delete().eq('profile_id', me.id);
     onSaved();
     onClose();
   }
@@ -148,12 +153,22 @@ function MyNoteSheet({ note, onClose, onSaved }) {
   );
 }
 
-function FriendSheet({ profile, note, onClose }) {
-  const { me, statusOf } = useApp();
+function FriendSheet({ profile, note, onClose, onRemoved }) {
+  const { me, staff, statusOf } = useApp();
   const t = useT();
   const [reply, setReply] = useState('');
   const [busy, setBusy] = useState(false);
   const live = statusOf(profile.id);
+
+  // The owner can take a note away for everyone (131).
+  async function remove() {
+    if (!(await ask(t('ownRemoveAsk', { name: profile.display_name }), { confirm: t('remove') }))) return;
+    const failed = await ownerRemove('note', null, profile.id);
+    if (failed) return showError(failed);
+    toast(t('ownRemoved'));
+    onRemoved();
+    onClose();
+  }
 
   async function openChat(firstMessage) {
     setBusy(true);
@@ -191,7 +206,7 @@ function FriendSheet({ profile, note, onClose }) {
             {['❤️','😂','😮','👏','🔥'].map(e => <button type="button" disabled={busy} key={e}
               onClick={() => openChat(writeNoteReply(note.body, e))}>{e}</button>)}
           </div>
-          <p className="small muted">{t.ago(note.created_at)}</p>
+          <p className="small muted">{t.ago(note.created_at)}{(viewAs || staff?.role === 'owner') && <> · <button type="button" className="link-btn danger-text" onClick={remove}>{t('ownRemoveNote')}</button></>}</p>
           <form
             className="row"
             onSubmit={(e) => {

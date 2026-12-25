@@ -2,14 +2,15 @@
 // page's picture, title and site. The server keeps one copy per link; this file asks for it
 // once per link while the page is open.
 import { supabase } from '../supabase.js';
-import { tokenize, sameSiteHash } from './richText.js';
+import { tokenize } from './richText.js';
+import { porchLabel, porchPlace } from './porchLinks.js';
 
 const cache = new Map(); // url -> Promise<preview | null>
 
 /** The first outside web link in the text, tidied as the server keeps it, or null. */
 export function firstLink(text) {
   for (const part of tokenize(text || '')) {
-    if (part.type !== 'url' || sameSiteHash(part.value)) continue;
+    if (part.type !== 'url' || porchPlace(part.value)) continue;
     try {
       const u = new URL(part.value);
       u.hash = '';
@@ -26,8 +27,10 @@ export function siteOf(url) {
 
 const TRACKING = /^(utm_|fbclid|gclid|igsh|igshid|si=|mibextid|ref=|ref_src)/i;
 
-/** The address without https://, www. and tracking bits, cut short when long. */
+/** The address without https://, www. and tracking bits, cut short when long. A link to Porch says what it is: "@nadia". */
 export function shortLink(url, max = 42) {
+  const porch = porchLabel(url);
+  if (porch) return porch;
   const [path, query = ''] = url.replace(/^https?:\/\/(www\.)?/i, '').split('#')[0].split(/\?(.*)/s);
   const kept = query.split('&').filter((q) => q && !TRACKING.test(q)).join('&');
   const s = (kept ? `${path}?${kept}` : path).replace(/\/+$/, '');

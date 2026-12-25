@@ -1386,8 +1386,8 @@ private fun PostDiscussion(postId: Long, sheet: Boolean, onBack: () -> Unit, onO
                                 meId = me.id,
                                 onReact = { e -> react(c, e) },
                                 byAuthor = c.authorId != null && c.authorId == post?.authorId,
-                                canDelete = c.id > 0 && (c.authorId == me.id || post?.authorId == me.id || me.can("content.remove")),
-                                canEdit = c.id > 0 && (c.authorId == me.id || me.staffRole == "owner"),
+                                canDelete = c.id > 0 && (c.authorId == me.id || post?.authorId == me.id || me.can("content.remove") || com.porch.app.data.ViewAs.on),
+                                canEdit = c.id > 0 && !com.porch.app.data.ViewAs.on && (c.authorId == me.id || me.staffRole == "owner"),
                                 canReport = c.authorId != me.id,
                                 onOpenProfile = onOpenProfile,
                                 onReply = { u ->
@@ -1476,7 +1476,7 @@ private fun PostDiscussion(postId: Long, sheet: Boolean, onBack: () -> Unit, onO
     deleting?.let { c ->
         // your own comments, or on your own post, delete directly; staff use the logged moderation function,
         // which also tells the author why
-        val asStaff = c.authorId != me.id && post?.authorId != me.id
+        val asStaff = com.porch.app.data.ViewAs.on || (c.authorId != me.id && post?.authorId != me.id)
         var reason by remember(c.id) { mutableStateOf("") }
         fun remove() {
             val before = comments
@@ -1486,7 +1486,7 @@ private fun PostDiscussion(postId: Long, sheet: Boolean, onBack: () -> Unit, onO
                 attempt { if (asStaff) Repo.modRemoveComment(c.id, reason.trim()) else Repo.deleteComment(c.id) }
                     // its replies go with it, and its photo
                     .onSuccess {
-                        if (c.authorId == me.id && c.imageUrl != null) AppState.finish { Repo.deleteMyPhotos(me.id, listOf(c.imageUrl)) }
+                        if (!asStaff && c.authorId == me.id && c.imageUrl != null) AppState.finish { Repo.deleteMyPhotos(me.id, listOf(c.imageUrl)) }
                         AppState.commentChanges.tryEmit(postId to -(1 + before.orEmpty().count { it.replyTo == c.id }))
                     }
                     .onFailure { comments = before; AppState.toast(Errors.message(it)) }
@@ -1497,7 +1497,9 @@ private fun PostDiscussion(postId: Long, sheet: Boolean, onBack: () -> Unit, onO
             title = { Text("Remove this comment?") },
             text = {
                 Column {
-                    Text("The author gets a \"We removed your comment\" notice with your reason. This is logged.")
+                    val viewing = com.porch.app.data.ViewAs.on
+                    Text("The author gets a \"We removed your comment\" notice" + (if (viewing) "" else " with your reason") + ". This is logged.")
+                    if (viewing) return@Column
                     Spacer(Modifier.height(Space.sm))
                     androidx.compose.material3.OutlinedTextField(reason, { reason = it.take(300) },
                         label = { Text("Reason (the author sees it)") }, modifier = Modifier.fillMaxWidth())

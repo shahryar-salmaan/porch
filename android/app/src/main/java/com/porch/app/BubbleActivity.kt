@@ -85,7 +85,7 @@ open class BubbleActivity : ComponentActivity() {
         val before = screen
         if (before != null && before != id) {
             currentFocus?.clearFocus()   // the keyboard belongs to the chat you leave
-            com.porch.app.ui.chats.VoicePlayback.stopOther?.invoke()
+            com.porch.app.ui.chats.VoicePlayback.stop()
             // A dialog or sheet of the old chat is open (it has the focus): don't keep that chat, or it would stay on top.
             if (!hasWindowFocus() || before == NEW) kept.remove(before)
         }
@@ -241,7 +241,7 @@ class FloatingChatActivity : BubbleActivity() {
     override fun close() {
         if (!shown.targetState) return
         dropOnClose = !hasWindowFocus()
-        com.porch.app.ui.chats.VoicePlayback.stopOther?.invoke()
+        com.porch.app.ui.chats.VoicePlayback.stop()
         // The keyboard goes down at once, together with the window (not after it).
         currentFocus?.clearFocus()
         androidx.core.view.WindowCompat.getInsetsController(window, window.decorView).hide(androidx.core.view.WindowInsetsCompat.Type.ime())

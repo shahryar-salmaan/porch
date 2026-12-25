@@ -31,7 +31,7 @@ Rules the database enforces:
   cases (scams, threats, abuse, legal requests): the Terms of Service tell users it exists and that misuse is a breach.
 - **The owner can correct public things** (⋯ on a post, Edit under a comment, Staff tools on a profile, "Edit as Porch" on a group). Each edit
   needs a reason; the person gets a notice, a post keeps its old text in its history, and it goes in the audit log. Chats can't be edited.
-- **Badges:** blue is for creators, public figures and businesses with a link that shows it; green (ID badge) is for anyone who sent an official ID; gold is for official accounts. Never ask for an ID in a chat or by email.
+- **Badges:** blue is for creators, public figures and businesses with a link that shows it; green (ID badge) is for anyone who sent an official ID; news and media (red), organizations (purple) and government (grey) also need a link; only the owner can give the government one; gold is for Porch's own accounts. **Message** on a request opens a chat to talk first. When a request is approved, the person gets a notification. Never ask for an ID in a chat or by email.
 - The owner opens an ID with an authenticator code. It is recorded, and the pictures are deleted when the owner decides.
 - **Recheck:** Admin → Verification → Everyone with a badge. Keep or remove each one; people get a notice when theirs is removed. Someone who changes their name comes back to the list.
 - Staff can't approve their own verification request (except the owner, who has nobody above them).
@@ -92,3 +92,16 @@ them; only the owner can change them, and each change is written in the audit lo
 - **Everyone**: posts, comments, messages, friend requests, follows and reports, per hour or minute.
 
 Each rule shows its default when you've changed it, so it's easy to go back.
+
+## The owner's quick tools (database update 131)
+
+Only the owner has these. Each removal is written in the audit log, and the person is told Porch removed something.
+
+- **In your own chats and groups**: hold a message and tap **Remove**. To take away one reaction, open the list of
+  reactions and tap the X beside the person.
+- **In "See as them"**: hold a message, or use the menu of a post, comment, story or note, and tap **Remove**.
+  Nothing else can be changed there.
+- **On someone's profile**: a small line says how active they are and how long they were here this week. Tap it for
+  more: time each day, messages, posts, comments, likes and reports.
+- **Who they chat with most** is inside the investigation tool (reason and code), as the privacy page promises.
+- **Dashboard**: what is waiting comes first, then today, then the top people by time, messages or posts.

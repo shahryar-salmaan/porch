@@ -242,7 +242,7 @@ private val emojiStickers = listOf(
  * Tap sends; hold shows it bigger, with favourites and your own stickers.
  */
 @Composable
-internal fun StickerPicker(profileId: String, modifier: Modifier, onSearching: (Boolean) -> Unit, onSend: (String) -> Unit, onEmoji: (String) -> Unit) {
+internal fun StickerPicker(profileId: String, modifier: Modifier, onSearching: (Boolean) -> Unit, onSend: (String) -> Unit, onEmoji: ((String) -> Unit)?) {
     val context = LocalContext.current
     LaunchedEffect(profileId) {
         if (Stickers.mine.value == null) launch { attempt { Stickers.load(profileId) }.onFailure { Stickers.mine.value = emptyList() } }
@@ -270,12 +270,12 @@ internal fun StickerPicker(profileId: String, modifier: Modifier, onSearching: (
     held?.let { StickerPreview(profileId, it, onDismiss = { held = null }, onSend = { s -> held = null; onSend(s) }) }
 }
 
-/** What's in the sticker sheet (null lists are still loading). */
+/** What's in the sticker sheet; without [onEmoji] no big emoji (null lists are still loading). */
 @OptIn(ExperimentalFoundationApi::class)
 @Composable
 internal fun StickerBoard(
     recent: List<String>, favourites: List<String>?, mine: List<String>?, making: Boolean,
-    onSend: (String) -> Unit, onEmoji: (String) -> Unit, onHold: (String) -> Unit, onMake: () -> Unit,
+    onSend: (String) -> Unit, onEmoji: ((String) -> Unit)?, onHold: (String) -> Unit, onMake: () -> Unit,
     modifier: Modifier = Modifier.height(500.dp), onSearching: (Boolean) -> Unit = {},
 ) {
     val firstPack = 3
@@ -303,9 +303,9 @@ internal fun StickerBoard(
             Stickers.packs.forEachIndexed { i, (name, list) ->
                 tabButton(firstPack + i, name) { coil3.compose.AsyncImage(Stickers.assetUrl(list.first().name), null, Modifier.size(40.dp)) }
             }
-            tabButton(emojiTab, "Big emoji") { com.porch.app.ui.components.Emoji("😂", 28.dp) }
+            if (onEmoji != null) tabButton(emojiTab, "Big emoji") { com.porch.app.ui.components.Emoji("😂", 28.dp) }
         }
-        if (!searching && tab == emojiTab) {
+        if (!searching && tab == emojiTab && onEmoji != null) {
             LazyVerticalGrid(GridCells.Fixed(6), Modifier.weight(1f), contentPadding = PaddingValues(bottom = Space.xl)) {
                 items(emojiStickers) { e ->
                     Box(Modifier.aspectRatio(1f).clip(RoundedCornerShape(12.dp)).clickable { onEmoji(e) }, contentAlignment = Alignment.Center) {
@@ -346,11 +346,11 @@ internal fun StickerBoard(
                             modifier = Modifier.align(Alignment.TopEnd).padding(3.dp).size(14.dp))
                     }
                 }
-            }
-            Text(if (canMake && list.isEmpty()) "Make a sticker from any photo, or tap a sticker someone sent you to save it."
+                item(span = { androidx.compose.foundation.lazy.grid.GridItemSpan(maxLineSpan) }) { Text(if (canMake && list.isEmpty()) "Make a sticker from any photo, or tap a sticker someone sent you to save it."
                 else "Tap to send. Hold one to add it to your favourites.",
                 Modifier.fillMaxWidth().padding(vertical = Space.sm), textAlign = TextAlign.Center,
-                style = MaterialTheme.typography.bodySmall, color = MaterialTheme.colorScheme.onSurfaceVariant)
+                style = MaterialTheme.typography.bodySmall, color = MaterialTheme.colorScheme.onSurfaceVariant) }
+            }
         }
     }
 }
