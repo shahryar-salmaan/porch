@@ -440,9 +440,10 @@ private fun ReportsSection(onOpenProfile: (String) -> Unit) {
 }
 
 /** The last staff lists shown, so returning from a profile shows them at once, at the same place. */
-private object StaffCache {
+internal object StaffCache {
     val reports = mutableMapOf<Boolean, List<com.porch.app.data.ModReport>>()
     var verification: List<com.porch.app.data.VerifyQueueItem>? = null
+    var badges: List<com.porch.app.data.VerifiedProfile>? = null
 }
 
 /** The Admin panel on the phone: the same main tools as the website's Admin. Each tab shows only with the permission for it; the database checks again. */
@@ -465,7 +466,7 @@ private fun StaffSection(onOpenProfile: (String) -> Unit) {
     var tab by rememberSaveable { mutableStateOf(0) }
     if (tabs.size > 1) com.porch.app.ui.components.PillTabs(tabs, tab, { tab = it })
     when (tabs.getOrNull(tab)) {
-        "Verification" -> VerificationQueue(onOpenProfile)
+        "Verification" -> VerificationTab(onOpenProfile)
         "Overview" -> AdminDashboard(onOpenTab = { name -> tabs.indexOf(name).takeIf { it >= 0 }?.let { tab = it } }, onOpenProfile = onOpenProfile)
         "People" -> AdminPeople(onOpenProfile)
         "Posts" -> AdminContent(onOpenProfile)
@@ -474,89 +475,6 @@ private fun StaffSection(onOpenProfile: (String) -> Unit) {
         "Audit log" -> AdminAudit(onOpenProfile)
         "Rules" -> RulesPanel(canChange = me.can("platform.config"))
         else -> ReportsSection(onOpenProfile)
-    }
-}
-
-@Composable
-private fun VerificationQueue(onOpenProfile: (String) -> Unit) {
-    val scope = rememberCoroutineScope()
-    var rows by remember { mutableStateOf(StaffCache.verification) }
-    var reload by remember { mutableStateOf(0) }
-    var declining by remember { mutableStateOf<com.porch.app.data.VerifyQueueItem?>(null) }
-    var busy by remember { mutableStateOf(false) }
-    LaunchedEffect(reload) {
-        attempt { Repo.verificationQueue() }
-            .onSuccess { rows = it; StaffCache.verification = it }
-            .onFailure { if (rows == null) rows = emptyList(); AppState.toast(Errors.message(it)) }
-    }
-    fun review(r: com.porch.app.data.VerifyQueueItem, approve: Boolean, reason: String = "") {
-        busy = true
-        scope.launch {
-            attempt { Repo.reviewVerification(r.id, approve, reason) }
-                .onSuccess { AppState.toast(if (approve) "Verified ${r.displayName}" else "Declined"); declining = null; reload++ }
-                .onFailure { AppState.toast(Errors.message(it)) }
-            busy = false
-        }
-    }
-    val list = rows
-    when {
-        list == null -> Loading()
-        list.isEmpty() -> Note("No verification requests right now.")
-        else -> list.forEach { r ->
-            androidx.compose.material3.Surface(
-                color = MaterialTheme.colorScheme.surfaceContainer,
-                shape = androidx.compose.foundation.shape.RoundedCornerShape(18.dp),
-                modifier = Modifier.fillMaxWidth().padding(horizontal = Space.lg, vertical = Space.xs),
-            ) {
-                Column(Modifier.padding(Space.md)) {
-                    Row(Modifier.clickable { onOpenProfile(r.username) }, verticalAlignment = Alignment.CenterVertically) {
-                        Avatar(r.avatarUrl, r.displayName, 44.dp)
-                        Spacer(Modifier.width(Space.sm))
-                        Column(Modifier.weight(1f)) {
-                            Text(r.displayName, style = MaterialTheme.typography.titleSmall)
-                            Text("@${r.username} · ${verifiedLabel(r.kind)} · ${timeAgo(r.createdAt)}",
-                                style = MaterialTheme.typography.bodySmall, color = MaterialTheme.colorScheme.onSurfaceVariant)
-                        }
-                    }
-                    Text("${r.followers} followers · ${r.posts} posts · joined ${dateText(r.profileCreatedAt)}" +
-                        (if (r.previousDeclines > 0) " · declined ${r.previousDeclines}× before" else ""),
-                        style = MaterialTheme.typography.labelMedium, color = MaterialTheme.colorScheme.onSurfaceVariant,
-                        modifier = Modifier.padding(top = Space.sm))
-                    if (r.note.isNotBlank()) Text(r.note, style = MaterialTheme.typography.bodyMedium, modifier = Modifier.padding(top = Space.xs))
-                    r.link?.takeIf { it.isNotBlank() }?.let { link ->
-                        val context = LocalContext.current
-                        Text(link, style = MaterialTheme.typography.bodySmall, color = MaterialTheme.colorScheme.primary, maxLines = 1,
-                            overflow = androidx.compose.ui.text.style.TextOverflow.Ellipsis,
-                            modifier = Modifier.padding(top = 2.dp).clickable {
-                                if (link.startsWith("https://") || link.startsWith("http://"))
-                                    runCatching { context.startActivity(android.content.Intent(android.content.Intent.ACTION_VIEW, android.net.Uri.parse(link))) }
-                            })
-                    }
-                    if (r.isMine) Text("This is your own request.", style = MaterialTheme.typography.labelSmall,
-                        color = MaterialTheme.colorScheme.error, modifier = Modifier.padding(top = Space.xs))
-                    Row(Modifier.padding(top = Space.sm), horizontalArrangement = Arrangement.spacedBy(Space.sm)) {
-                        Button(enabled = !busy, onClick = { review(r, true) }) { Text("Verify") }
-                        OutlinedButton(enabled = !busy, onClick = { declining = r }) { Text("Decline") }
-                    }
-                }
-            }
-        }
-    }
-    declining?.let { r ->
-        var reason by remember(r.id) { mutableStateOf("") }
-        PorchDialog(
-            onDismissRequest = { if (!busy) declining = null },
-            title = { Text("Decline ${r.displayName}?") },
-            text = {
-                Column {
-                    Text("They'll be told it was declined. A short reason helps them try again.")
-                    Spacer(Modifier.height(Space.sm))
-                    OutlinedTextField(reason, { reason = it.take(300) }, label = { Text("Reason (optional)") }, modifier = Modifier.fillMaxWidth())
-                }
-            },
-            confirmButton = { DialogConfirm(danger = true, enabled = !busy, onClick = { review(r, false, reason.trim()) }) { Text("Decline") } },
-            dismissButton = { DialogCancel(enabled = !busy, onClick = { declining = null }) { Text("Cancel") } },
-        )
     }
 }
 

@@ -144,6 +144,10 @@ object Errors {
             raw.contains("bad_username") || raw.contains("profiles_username_check") -> USERNAME_RULE
             raw.contains("reason_needed") -> "Write why you are changing this."
             raw.contains("empty_post") -> "Write something, or remove the post."
+            raw.contains("use_id_badge") -> "Pick Creator or Business for the blue badge, or send an ID for the green one."
+            raw.contains("link_required") -> "Add a link that shows it, like your channel, page or website."
+            raw.contains("id_needed") -> "The ID photo didn't arrive. Please add it again."
+            raw.contains("id_not_opened") || raw.contains("id_not_deleted") -> "Open the ID again, then decide."
             raw.contains("already_verified") -> "This profile is already verified."
             raw.contains("pending") -> "You already have a request waiting for review."
             raw.contains("too_soon") -> "Your last request was declined less than a day ago. Please try again tomorrow."

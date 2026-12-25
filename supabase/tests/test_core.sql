@@ -162,15 +162,15 @@ select test.ok((select count(*) from public.audit_log where action in ('report.r
 \echo '5. verification: request, status, no self-approval'
 select set_config('request.jwt.claim.sub', :'alice', false);
 set role authenticated;
-select test.expect_error($$select public.request_verification('person', 'short')$$, 'note_required');
-select test.expect_error($$select public.request_verification('person', 'I am Alice, a real person', 'not a link')$$, 'bad_link');
-select public.request_verification('person', 'I am Alice, a real person', 'https://example.com/alice');
-select test.expect_error($$select public.request_verification('person', 'I am Alice, a real person')$$, 'pending');
+select test.expect_error($$select public.request_verification('creator', 'short')$$, 'note_required');
+select test.expect_error($$select public.request_verification('creator', 'I am Alice, a real person', 'not a link')$$, 'bad_link');
+select public.request_verification('creator', 'I am Alice, a real person', 'https://example.com/alice');
+select test.expect_error($$select public.request_verification('creator', 'I am Alice, a real person')$$, 'pending');
 select test.ok((select status from public.verification_requests where profile_id = public.me()) = 'pending', 'alice sees her status');
 reset role;
 select set_config('request.jwt.claim.sub', :'adam', false);
 set role authenticated;
-select public.request_verification('creator', 'Adam the admin wants a tick');
+select public.request_verification('creator', 'Adam the admin wants a tick', 'https://example.com/adam');
 select test.ok((select count(*) from public.verification_queue()) = 2, 'queue');
 select test.ok((select is_mine from public.verification_queue() where username = 'adam'), 'own request marked');
 select test.expect_error($$select public.review_verification((select id from public.verification_queue() where username = 'adam'), true)$$, 'cannot_review_own');
@@ -181,16 +181,16 @@ select test.ok((select count(*) from public.notifications where user_id = :'p_al
 select set_config('request.jwt.claim.sub', :'alice', false);
 set role authenticated;
 select test.ok((select decline_reason from public.verification_requests where profile_id = public.me()) like 'Please add%', 'reason visible');
-select test.expect_error($$select public.request_verification('person', 'I am Alice, a real person')$$, 'too_soon');
+select test.expect_error($$select public.request_verification('creator', 'I am Alice, a real person')$$, 'too_soon');
 reset role;
 select set_config('request.jwt.claim.sub', :'owner', false);
 set role authenticated;
 select public.review_verification((select id from public.verification_queue() where username = 'adam'), true);
-select public.request_verification('person', 'The owner of Porch asks too');
+select public.request_verification('creator', 'The owner of Porch asks too', 'https://example.com/me');
 select public.review_verification((select id from public.verification_queue() where username = 'shahryar'), true);
 reset role;
 select test.ok((select verified from public.profiles where username = 'adam') = 'creator', 'adam verified by owner');
-select test.ok((select verified from public.profiles where username = 'shahryar') = 'person', 'owner may approve own (logged)');
+select test.ok((select verified from public.profiles where username = 'shahryar') = 'creator', 'owner may approve own (logged)');
 select test.ok(exists (select 1 from public.audit_log where action = 'verification.approved' and (details ->> 'self')::boolean), 'self approval logged');
 
 \echo '6. mentions resolve to real profiles that can see the post'

@@ -303,5 +303,7 @@ class OwnerShots {
         listOf(false, true).forEach { dark -> shot("apps", dark) {
             com.porch.app.ui.apps.AppsBody(at.toLocalDate(), full, { lines.getValue(it.name) }, setOf(m.getValue("Games")), {}, {}) } }
         shot("apps-empty", true) { com.porch.app.ui.apps.AppsBody(at.toLocalDate(), listOf(prayer), { lines.getValue(it.name) }, emptySet(), {}, {}) }
+        shot("apps-new", true) { com.porch.app.ui.apps.AppsBody(at.toLocalDate(), full.take(1), { lines.getValue(it.name) }, emptySet(), {}, {}, look = com.porch.app.ui.apps.AppsLook(
+            listOf("Fajr", "Dhuhr", "Asr", "Maghrib", "Isha").mapIndexed { i, n -> com.porch.app.ui.apps.PrayerSpot(n, "5:1$i", i == 1, i == 0) }, "Dhuhr in 1 h 49 min", noteCount = 1), onNew = {}) }
     }
 }

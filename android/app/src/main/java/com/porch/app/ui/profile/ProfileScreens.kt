@@ -198,7 +198,7 @@ internal fun ProfileHeader(
                     "@${p.username}",
                     // "Business · Verified business" says it twice: keep only the second.
                     p.pageCategory.takeIf { p.isPage && it.isNotBlank() && !it.equals(kind, ignoreCase = true) },
-                    kind.takeIf { it.isNotBlank() }?.let { "Verified ${it.lowercase()}" },
+                    p.verified?.takeIf { kind.isNotBlank() }?.let { com.porch.app.ui.components.verifiedWords(it) },
                 ).joinToString(" · "),
                 color = MaterialTheme.colorScheme.onSurfaceVariant, style = MaterialTheme.typography.bodyMedium,
             )

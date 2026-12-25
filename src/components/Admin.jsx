@@ -4,9 +4,10 @@ import { supabase } from '../supabase.js';
 import { useApp } from '../lib/live.js';
 import { useT } from '../lib/i18n.jsx';
 import { ask, askText, showError, toast } from '../lib/feedback.jsx';
-import { Avatar, BadgeList } from './Bits.jsx';
+import { Avatar, NameBadges, BadgeList } from './Bits.jsx';
 import { Icon } from './Icons.jsx';
 import { openView } from '../lib/viewAs.js';
+import { deleteIds, deleteLeftoverIds, openIds } from '../lib/verification.js';
 import { AuditFilter, Investigate, OwnerCheck, OwnerEditGroup, RankList, TopChatters, auditFold, auditGroup } from './OwnerTools.jsx';
 import { BadgeManager, BadgeTools, NoticeTool, ReachTool, RestrictTools } from './StaffTools.jsx';
 
@@ -553,7 +554,7 @@ function PersonPanel({ id, onClose }) {
             <div className="staff-block">
               <h4><Icon name="verified" size={16} /> {t('adm_verification')}</h4>
               <div className="segmented wrap">
-                {['', 'person', 'creator', 'business', 'official'].map((k) => (
+                {['', 'creator', 'business', 'official', ...(['person', 'identity'].includes(d.verified) ? [d.verified] : [])].map((k) => (
                   <button key={k || 'none'} className={(d.verified || '') === k ? 'on' : ''} onClick={() => verify(k)}>
                     {k ? t(`verified_${k}`) : t('adm_notVerified')}
                   </button>
@@ -1041,13 +1042,30 @@ function Banner() {
 
 function Verification() {
   const t = useT();
+  const [part, setPart] = useKept('verify-part', 'requests');
+  return (
+    <>
+      <Head title={t('adm_tab_verification')} sub={t(part === 'badges' ? 'adm_recheckSub' : 'adm_verifySub')} />
+      <div className="segmented">
+        <button className={part === 'requests' ? 'on' : ''} onClick={() => setPart('requests')}>{t('verificationRequests')}</button>
+        <button className={part === 'badges' ? 'on' : ''} onClick={() => setPart('badges')}>{t('adm_recheck')}</button>
+      </div>
+      {part === 'badges' ? <Recheck /> : <Requests />}
+    </>
+  );
+}
+
+function Requests() {
+  const t = useT();
   const { version, staff } = useApp();
   const [rows, setRows] = useState(null);
+  const owner = staff.role === 'owner';
   const load = useCallback(async () => {
     const r = await rpc('verification_queue');
     setRows(r.ok ? r.data : []);
   }, []);
   useEffect(() => { load(); }, [load, version]);
+  useEffect(() => { if (owner) deleteLeftoverIds().catch(() => {}); }, [owner]);
 
   async function review(r, approve) {
     let reason = '';
@@ -1060,7 +1078,6 @@ function Verification() {
 
   return (
     <>
-      <Head title={t('verificationRequests')} />
       {rows === null && <p className="muted small">{t('loading')}</p>}
       {rows?.length === 0 && <div className="card admin-empty"><Icon name="checkCircle" size={28} /><p>{t('nothingToReview')}</p></div>}
       {rows?.map((r) => (
@@ -1070,19 +1087,149 @@ function Verification() {
             <div className="grow">
               <a href={`#/u/${r.username}`}><strong>{r.display_name}</strong></a> <span className="muted small">@{r.username}</span>
               <div className="muted small">
-                {t(`verified_${r.kind}`)} · {t.ago(r.created_at)} · {t('adm_verifyStats', { followers: r.followers, posts: r.posts })}
+                {t(`adm_wants_${r.kind}`)} · {t.ago(r.created_at)} · {t('adm_verifyStats', { followers: r.followers, posts: r.posts })}
                 {r.previous_declines > 0 && <> · {t('adm_prevDeclines', { n: r.previous_declines })}</>}
               </div>
             </div>
           </div>
+          {r.kind === 'person' && <p className="small muted">{t('adm_oldRequest')}</p>}
           {r.note && <blockquote>{r.note}</blockquote>}
           {r.link && <p className="small"><a href={r.link} target="_blank" rel="noreferrer noopener">{r.link}</a></p>}
-          {r.is_mine && staff.role !== 'owner' ? (
+          {r.is_mine && !owner ? (
             <p className="muted small">{t('adm_ownRequest')}</p>
+          ) : r.kind === 'identity' ? (
+            owner ? <IdCheck request={r} onDone={load} /> : <p className="muted small">{t('adm_idOwnerOnly')}</p>
           ) : (
             <div className="row">
-              <button className="btn small primary" onClick={() => review(r, true)}><Icon name="check" size={15} /> {t('approve')}</button>
+              <button className="btn small primary" onClick={() => review(r, true)}><Icon name="check" size={15} /> {t('adm_giveBlue')}</button>
               <button className="btn small" onClick={() => review(r, false)}>{t('declineRequest')}</button>
+            </div>
+          )}
+        </section>
+      ))}
+    </>
+  );
+}
+
+/** The owner looks at an ID: a code first, then the pictures, then a decision. The pictures are deleted before the decision is saved. */
+function IdCheck({ request: r, onDone }) {
+  const t = useT();
+  const [stage, setStage] = useState('closed');   // closed, code, open
+  const [pictures, setPictures] = useState([]);
+  const [busy, setBusy] = useState(false);
+  const urls = useRef([]);
+  useEffect(() => () => urls.current.forEach((u) => URL.revokeObjectURL(u)), []);
+
+  async function open() {
+    setBusy(true);
+    try {
+      const got = await openIds(r.id);
+      urls.current.push(...got.map((p) => p.url));
+      setPictures(got);
+      setStage('open');
+    } catch (error) {
+      if (/recent_verification_required/.test(error.message)) setStage('code');
+      else showError(error);
+    }
+    setBusy(false);
+  }
+  async function decide(approve) {
+    let reason = '';
+    if (!approve) {
+      reason = await askText(t('adm_declineReason'), { danger: true, confirm: t('declineRequest') });
+      if (reason === null) return;
+    } else if (!(await ask(t('adm_idApproveAsk', { name: r.display_name }), { danger: false, confirm: t('adm_giveId') }))) return;
+    setBusy(true);
+    try {
+      await deleteIds(pictures.map((p) => p.path));
+      const { error } = await supabase.rpc('review_verification', { p_request: r.id, p_approve: approve, p_reason: reason });
+      if (error) throw error;
+      toast(t('adm_done'));
+      onDone();
+    } catch (error) {
+      showError(error);
+      if (/id_not_deleted|id_not_opened/.test(error.message)) setStage('code');   // the ten minutes are over
+    }
+    setBusy(false);
+  }
+
+  if (stage === 'code') return <OwnerCheck help="adm_idCodeHelp" onVerified={open} />;
+  if (stage === 'closed') return (
+    <>
+      <p className="small muted">{t('adm_idLogged')}</p>
+      <button className="btn small primary" disabled={busy} onClick={open}><Icon name="eye" size={15} /> {t('adm_idOpen')}</button>
+    </>
+  );
+  return (
+    <>
+      <div className="id-look">
+        {pictures.map((p, i) => <a key={p.path} href={p.url} target="_blank" rel="noreferrer"><img src={p.url} alt={t(i ? 'idBack' : 'idFront')} /></a>)}
+        {pictures.length === 0 && <p className="small error">{t('adm_idMissing')}</p>}
+      </div>
+      <p className="small muted">{t('adm_idCheckHint', { name: r.display_name })}</p>
+      <div className="row wrap">
+        <button className="btn small primary" disabled={busy} onClick={() => decide(true)}><Icon name="check" size={15} /> {t('adm_giveId')}</button>
+        <button className="btn small" disabled={busy} onClick={() => decide(false)}>{t('declineRequest')}</button>
+      </div>
+    </>
+  );
+}
+
+/** Everyone who has a badge: keep it or remove it. Ones not looked at yet come first. */
+function Recheck() {
+  const t = useT();
+  const { staff } = useApp();
+  const [rows, setRows] = useState(null);
+  const [show, setShow] = useKept('verify-show', 'todo');
+  const [busy, setBusy] = useState(null);
+  const load = useCallback(async () => {
+    const r = await rpc('verified_list');
+    setRows(r.ok ? r.data : []);
+  }, []);
+  useEffect(() => { load(); }, [load]);
+
+  async function decide(p, keep) {
+    let reason = '';
+    if (!keep) {
+      reason = await askText(t('adm_recheckReason', { name: p.display_name }), { danger: true, confirm: t('adm_recheckRemove') });
+      if (reason === null) return;
+    }
+    setBusy(p.id);
+    if ((await rpc('recheck_verified', { p_profile: p.id, p_keep: keep, p_reason: reason })).ok) {
+      setRows((all) => keep ? all.map((x) => (x.id === p.id ? { ...x, checked_at: new Date().toISOString(), old_name: null } : x)) : all.filter((x) => x.id !== p.id));
+      toast(t(keep ? 'adm_recheckKept' : 'adm_recheckRemoved'));
+    }
+    setBusy(null);
+  }
+
+  if (rows === null) return <p className="muted small">{t('loading')}</p>;
+  const todo = rows.filter((p) => !p.checked_at);
+  const list = show === 'all' ? rows : todo;
+  return (
+    <>
+      <div className="row recheck-top">
+        <p className="small muted grow">{t('adm_recheckCount', { n: todo.length, all: rows.length })}</p>
+        <button className="link small" onClick={() => setShow(show === 'all' ? 'todo' : 'all')}>{t(show === 'all' ? 'adm_recheckTodo' : 'adm_recheckAll')}</button>
+      </div>
+      {list.length === 0 && <div className="card admin-empty"><Icon name="checkCircle" size={28} /><p>{t('adm_recheckDone')}</p></div>}
+      {list.map((p) => (
+        <section key={p.id} className="card report">
+          <div className="row">
+            <a href={`#/u/${p.username}`}><Avatar profile={p} size={44} /></a>
+            <div className="grow">
+              <a href={`#/u/${p.username}`}><strong>{p.display_name}</strong></a> <NameBadges profile={p} /> <span className="muted small">@{p.username}</span>
+              <div className="muted small">{p.verified === 'person' ? t('adm_oldBadge') : t(`verified_${p.verified}`)} · {t('adm_verifyStats', { followers: p.followers, posts: p.posts })}</div>
+            </div>
+          </div>
+          {p.old_name && <p className="small error">{t('adm_recheckRenamed', { name: p.old_name })}</p>}
+          {p.note && <blockquote>{p.note}</blockquote>}
+          {p.link && <p className="small"><a href={p.link} target="_blank" rel="noreferrer noopener">{p.link}</a></p>}
+          {!p.note && !p.link && p.verified !== 'identity' && <p className="small muted">{t('adm_recheckNoRequest')}</p>}
+          {p.is_mine && staff.role !== 'owner' ? <p className="muted small">{t('adm_ownBadge')}</p> : (
+            <div className="row wrap">
+              {p.checked_at ? <span className="small muted grow">{t('adm_recheckChecked', { ago: t.ago(p.checked_at) })}</span>
+                : <button className="btn small primary" disabled={busy === p.id} onClick={() => decide(p, true)}><Icon name="check" size={15} /> {t('adm_recheckKeep')}</button>}
+              <button className="btn small danger" disabled={busy === p.id} onClick={() => decide(p, false)}>{t('adm_recheckRemove')}</button>
             </div>
           )}
         </section>

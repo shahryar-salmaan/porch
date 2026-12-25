@@ -274,7 +274,7 @@ internal fun AppsBody(date: LocalDate, day: List<DayLine>, line: (MiniApp) -> St
         }
         Big.chunked(2).forEach { pair ->
             Row(Modifier.height(IntrinsicSize.Min), horizontalArrangement = Arrangement.spacedBy(10.dp)) {
-                pair.forEach { app -> BigTile(app, line(app), look, date, Modifier.weight(1f).fillMaxHeight()) { onOpen(app) } }
+                pair.forEach { app -> BigTile(app, line(app), look, date, pair.any { look.has(it) }, Modifier.weight(1f).fillMaxHeight()) { onOpen(app) } }
             }
         }
         Column(Modifier.fillMaxWidth().clip(TileShape).background(MaterialTheme.colorScheme.surfaceContainerLow).padding(6.dp)) {
@@ -320,9 +320,14 @@ private fun PrayerStrip(look: AppsLook, onOpen: () -> Unit) {
 private fun AppIcon(app: MiniApp, size: Int) =
     Box(Modifier.size(size.dp).clip(RoundedCornerShape((size * 0.32f).dp)).background(app.tint), contentAlignment = Alignment.Center) { Icon(app.icon, null, Modifier.size((size * 0.56f).dp), tint = Color.White) }
 
+/** There is something of your own to show on the tile, so the row needs its full height. */
+private fun AppsLook?.has(app: MiniApp) = this != null && when (app) {
+    MiniApp.Notes -> notes.isNotEmpty(); MiniApp.Tasks -> open > 0; MiniApp.Calendar -> event != null; MiniApp.Wallet -> spent != null; else -> false
+}
+
 /** Notes, Tasks, Calendar and Wallet: a look at what's inside. */
 @Composable
-private fun BigTile(app: MiniApp, line: String, look: AppsLook?, date: LocalDate, modifier: Modifier, onClick: () -> Unit) {
+private fun BigTile(app: MiniApp, line: String, look: AppsLook?, date: LocalDate, tall: Boolean, modifier: Modifier, onClick: () -> Unit) {
     val quiet = MaterialTheme.colorScheme.onSurfaceVariant
     @Composable fun Big(text: String) = Text(text, style = MaterialTheme.typography.titleLarge, fontWeight = FontWeight.Bold, maxLines = 1, overflow = TextOverflow.Ellipsis)
     @Composable fun Small(text: String, lines: Int = 1) = Text(text, style = MaterialTheme.typography.bodySmall, color = quiet, maxLines = lines, overflow = TextOverflow.Ellipsis)
@@ -332,7 +337,7 @@ private fun BigTile(app: MiniApp, line: String, look: AppsLook?, date: LocalDate
             Text(app.label, Modifier.padding(start = 10.dp), style = MaterialTheme.typography.titleMedium, fontWeight = FontWeight.Bold, maxLines = 1, overflow = TextOverflow.Ellipsis)
         }
         Spacer(Modifier.height(10.dp))
-        Column(Modifier.heightIn(min = 52.dp), verticalArrangement = Arrangement.spacedBy(3.dp)) {
+        Column(Modifier.heightIn(min = if (tall) 52.dp else 0.dp), verticalArrangement = Arrangement.spacedBy(3.dp)) {
             when {
                 app == MiniApp.Notes && look != null && look.notes.isNotEmpty() -> {
                     look.notes.forEach { Text(it, style = MaterialTheme.typography.bodyMedium, fontWeight = FontWeight.Medium, maxLines = 1, overflow = TextOverflow.Ellipsis) }

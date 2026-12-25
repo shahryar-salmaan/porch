@@ -178,15 +178,16 @@ export function ProfileLink({ profile, children }) {
   return <a href={`#/u/${encodeURIComponent(profile.username)}`}>{children}</a>;
 }
 
-// Blue tick for verified profiles and a BOT label for bots.
+// Blue tick (creators, businesses), gold tick (official), green shield (proved who they are with an ID),
+// and a BOT label for bots.
 export function NameBadges({ profile }) {
   const t = useT();
   if (!profile) return null;
   return (
     <>
       {profile.verified && (
-        <span className={profile.verified === 'official' ? 'tick official' : 'tick'} title={t(`verified_${profile.verified}`)}>
-          <Icon name="verified" size={16} strokeWidth={2.2} label={t(`verified_${profile.verified}`)} />
+        <span className={['official', 'identity'].includes(profile.verified) ? `tick ${profile.verified}` : 'tick'} title={t(`verified_${profile.verified}`)}>
+          <Icon name={profile.verified === 'identity' ? 'idCheck' : 'verified'} size={16} strokeWidth={2.2} label={t(`verified_${profile.verified}`)} />
         </span>
       )}
       {profile.is_bot && <span className="bot-tag">BOT</span>}

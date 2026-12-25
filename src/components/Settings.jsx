@@ -1,3 +1,4 @@
+import { deleteMyIds } from '../lib/verification.js';
 import CloseFriendsEditor from './CloseFriends.jsx';
 import { addMutedWord, cleanMutedWord, removeMutedWord, useMutedWords } from '../lib/mutedWords.js';
 import { Icon } from './Icons.jsx';
@@ -54,6 +55,7 @@ function AccountCategory() {
     for (const p of profiles) {
       const { data: files } = await supabase.storage.from('photos').list(p.id, { limit: 1000 });
       if (files?.length) await supabase.storage.from('photos').remove(files.map((f) => `${p.id}/${f.name}`));
+      await deleteMyIds(p.id);
     }
     const { error } = await supabase.rpc('delete_my_account');
     if (error) return showError(error);

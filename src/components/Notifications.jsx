@@ -28,6 +28,7 @@ export default function Notifications() {
   const [failed, setFailed] = useState(null);
   // What was unread when you opened the page (it is marked read straight away).
   const [fresh, setFresh] = useState(() => new Set());
+  const [everyone, setEveryone] = useState(null); // the people of a grouped row
   const [back, setBack] = useState(() => new Set()); // new followers you can follow back
 
   const load = useCallback(async () => {
@@ -207,28 +208,47 @@ export default function Notifications() {
         const [signIcon, signColor] = SIGNS[n.kind] || ['bell', '#6b6b70'];
         const people = [n.actor, ...n.others.map((o) => o.actor)].filter((a, k, all) => a && all.findIndex((b) => b?.id === a.id) === k);
         const second = people[1];
-        const names = people.length <= 1 ? n.actor.display_name
-          : people.length === 2 ? t('namesTwo', { a: people[0].display_name, b: people[1].display_name })
-          : people.length === 3 ? t('namesThree', { a: people[0].display_name, b: people[1].display_name, c: people[2].display_name })
-          : t('namesMany', { a: people[0].display_name, b: people[1].display_name, n: people.length - 2 });
+        // every name opens its own person, and "5 others" shows them all
+        const profileLink = (p) => `#/u/${encodeURIComponent(p.username)}`;
+        const named = people.length > 3 ? 2 : people.length;
+        const names = people.slice(0, named).map((p, k) => (
+          <Fragment key={p.id}>
+            {k > 0 && <strong>{k === people.length - 1 ? ` ${t('and')} ` : ', '}</strong>}
+            <a className="note-name" href={profileLink(p)}>{p.display_name}</a>
+          </Fragment>
+        ));
+        const showAll = () => setEveryone([n, ...n.others]);
+        if (people.length > named) names.push(<Fragment key="others"><strong> {t('and')} </strong><button type="button" className="note-name" onClick={showAll}>{t('nOthers', { n: people.length - named })}</button></Fragment>);
         const mixed = n.kind === 'like' && new Set([n, ...n.others].map((o) => o.reaction)).size > 1;
         return (
           <Fragment key={n.id}>
           {i === firstOld && <h4 className="list-section">{t('earlierSection')}</h4>}
           <div className={`notification ${fresh.has(n.id) ? 'unread' : ''}`}>
-            <a className={`note-pic ${second ? 'note-pic-pair' : ''}`} href={`#/u/${encodeURIComponent(n.actor.username)}`}>
-              {second && <span className="note-pic-back"><Avatar profile={{ ...second, id: null }} size={36} /></span>}
-              <Avatar profile={{ ...n.actor, id: null }} size={second ? 36 : 52} />
-              <span className="note-sign" style={{ background: signColor }}><Icon name={signIcon} size={12} /></span>
-            </a>
-            <a className="grow note-text" href={link}>
-              <strong>{names}</strong> {n.kind !== 'like' ? reactionLabel
-                : !n.reaction || mixed ? t('n_react_any')
-                : n.reaction === 'like' || n.reaction === 'love' ? t('n_like')
-                : t('n_react', { e: reactionEmoji(n.reaction) })}
-              {snippet && <span className="muted"> "{snippet.length > 60 ? `${snippet.slice(0, 60)}…` : snippet}"</span>}
-              <span className="muted"> · {t.ago(n.created_at)}</span>
-            </a>
+            {second ? (
+              <button type="button" className="note-pic note-pic-pair" onClick={showAll} aria-label={t('seeEveryone')}>
+                <span className="note-pic-back"><Avatar profile={{ ...second, id: null }} size={36} /></span>
+                <Avatar profile={{ ...n.actor, id: null }} size={36} />
+                <span className="note-sign" style={{ background: signColor }}><Icon name={signIcon} size={12} /></span>
+              </button>
+            ) : (
+              <a className="note-pic" href={profileLink(n.actor)}>
+                <Avatar profile={{ ...n.actor, id: null }} size={52} />
+                <span className="note-sign" style={{ background: signColor }}><Icon name={signIcon} size={12} /></span>
+              </a>
+            )}
+            <span className="grow note-text">
+              {names}{' '}
+              {(() => {
+                const words = <>{n.kind !== 'like' ? reactionLabel
+                  : !n.reaction || mixed ? t('n_react_any')
+                  : n.reaction === 'like' || n.reaction === 'love' ? t('n_like')
+                  : t('n_react', { e: reactionEmoji(n.reaction) })}
+                {snippet && <span className="muted"> "{snippet.length > 60 ? `${snippet.slice(0, 60)}…` : snippet}"</span>}
+                <span className="muted"> · {t.ago(n.created_at)}</span></>;
+                // the whole row opens it, except the names
+                return second && n.kind === 'follow' ? <button type="button" className="note-open" onClick={showAll}>{words}</button> : <a className="note-open" href={link}>{words}</a>;
+              })()}
+            </span>
             {fresh.has(n.id) && <span className="unread-dot" />}
             {n.kind === 'relationship' && <RelationshipRequest fromId={n.actor.id} />}
             {(n.kind === 'tag_request' || n.kind === 'tag') && n.post_id && (
@@ -258,6 +278,42 @@ export default function Notifications() {
           </Fragment>
         );
       })}
+      {everyone && <PeopleSheet rows={everyone} back={back} onFollowBack={followBack} onClose={() => setEveryone(null)} />}
     </section>
+  );
+}
+
+/** The people behind "Sam, Dip and 5 others". */
+function PeopleSheet({ rows, back, onFollowBack, onClose }) {
+  const t = useT();
+  const [first] = rows;
+  const people = rows.filter((r, k) => r.actor && rows.findIndex((x) => x.actor?.id === r.actor.id) === k);
+  useEffect(() => {
+    const key = (e) => { if (e.key === 'Escape') onClose(); };
+    window.addEventListener('keydown', key);
+    return () => window.removeEventListener('keydown', key);
+  }, [onClose]);
+  const title = t({ follow: 'whoFollowed', like: 'whoReacted', comment: 'whoCommented', repost: 'whoShared' }[first.kind] || 'people');
+  return (
+    <div className="sheet-backdrop" onClick={onClose}>
+      <div className="sheet card" onClick={(e) => e.stopPropagation()} role="dialog" aria-label={title}>
+        <div className="row between">
+          <h3>{title}</h3>
+          {first.post_id && <a className="btn small ghost" href={`#/p/${first.post_id}`}>{t('openPost')}</a>}
+        </div>
+        <div className="note-people">
+          {people.map((r) => (
+            <div className="row note-person" key={r.id}>
+              <a className="row grow" href={`#/u/${encodeURIComponent(r.actor.username)}`}>
+                <Avatar profile={{ ...r.actor, id: null }} size={44} />
+                <span className="grow"><strong className="block">{r.actor.display_name}</strong><span className="muted small">@{r.actor.username} · {t.ago(r.created_at)}</span></span>
+              </a>
+              {r.kind === 'like' && r.reaction && <span className="note-emoji">{reactionEmoji(r.reaction)}</span>}
+              {r.kind === 'follow' && back.has(r.actor.id) && <button className="btn small primary" onClick={() => onFollowBack(r.actor)}>{t('followBack')}</button>}
+            </div>
+          ))}
+        </div>
+      </div>
+    </div>
   );
 }

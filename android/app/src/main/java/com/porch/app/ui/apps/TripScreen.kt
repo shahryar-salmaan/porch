@@ -21,7 +21,9 @@ import androidx.compose.foundation.background
 import androidx.compose.foundation.clickable
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
+import androidx.compose.foundation.layout.BoxWithConstraints
 import androidx.compose.foundation.layout.Column
+import androidx.compose.foundation.layout.FlowRow
 import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.Spacer
 import androidx.compose.foundation.layout.fillMaxSize
@@ -38,6 +40,12 @@ import androidx.compose.foundation.rememberScrollState
 import androidx.compose.foundation.shape.CircleShape
 import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.foundation.verticalScroll
+import androidx.compose.material.icons.Icons
+import androidx.compose.material.icons.outlined.DirectionsBoat
+import androidx.compose.material.icons.outlined.DirectionsBus
+import androidx.compose.material.icons.outlined.MyLocation
+import androidx.compose.material.icons.outlined.Remove
+import androidx.compose.material.icons.outlined.Train
 import androidx.compose.material3.Button
 import androidx.compose.material3.ButtonDefaults
 import androidx.compose.material3.Icon
@@ -117,11 +125,14 @@ fun TripScreen(onBack: () -> Unit) {
     var searching by rememberSaveable { mutableStateOf(false) }
     var recent by remember { mutableStateOf(TripAlarm.recent(context)) }
     val look = remember { MapLook(23.7, 90.4, 7.0) }
+    var byHand by remember { mutableStateOf(false) }   // the pin was put there by moving the map
+    val list by produceState(places ?: emptyList()) { value = allPlaces(context) }
+    val scope = rememberCoroutineScope()
     val tile = mapTile()
     val away = place?.let { p -> me?.let { metresBetween(it.first, it.second, p.lat, p.lng) } }
     val r = if (radius == 0) suggestedRadius(away) else radius
 
-    fun choose(p: TripPlace, own: Int = 0) { place = p; radius = own; searching = false; look.go(p.lat, p.lng); look.fit(if (own > 0) own else suggestedRadius(me?.let { metresBetween(it.first, it.second, p.lat, p.lng) }), tile) }
+    fun choose(p: TripPlace, own: Int = 0) { place = p; byHand = false; radius = own; searching = false; look.go(p.lat, p.lng); look.fit(if (own > 0) own else suggestedRadius(me?.let { metresBetween(it.first, it.second, p.lat, p.lng) }), tile) }
     fun trip() = place!!.let { SavedTrip(it.name, it.area, it.lat, it.lng, r) }
     fun begin() { if (!TripAlarm.start(context, trip())) AppState.toast("Your phone didn't let the alarm start. Please try again."); recent = TripAlarm.recent(context) }
     val ask = rememberLauncherForActivityResult(ActivityResultContracts.RequestMultiplePermissions()) { got ->
@@ -137,11 +148,31 @@ fun TripScreen(onBack: () -> Unit) {
         if (need.isEmpty()) begin() else ask.launch(need.toTypedArray())
     }
 
+    val findMe = rememberLauncherForActivityResult(ActivityResultContracts.RequestMultiplePermissions()) { checks++ }
+    fun showMe() {
+        val at = me
+        when {
+            !may -> findMe.launch(arrayOf(Manifest.permission.ACCESS_FINE_LOCATION, Manifest.permission.ACCESS_COARSE_LOCATION))
+            at == null -> AppState.toast(if (TripAlarm.locationOn(context)) "Still finding you. Try near a window." else "Location is off on this phone")
+            // the pin is the middle of the map: with a stop chosen, look from further away instead of moving it
+            place != null -> scope.launch { look.glide(to = look.reach(maxOf(away ?: 0.0, r.toDouble()), tile)) }
+            else -> scope.launch { look.glide(mapX(at.second), mapY(at.first), 12.0) }
+        }
+    }
+
     if (searching) TripSearch(recent, me, onBack = { searching = false }, onForget = { TripAlarm.forget(context, it); recent = TripAlarm.recent(context) },
         onPick = { p, own -> choose(p, own) })
     else TripPickBody(place, look, r, away, me, recent, warnings, onBack, onSearch = { searching = true }, onRadius = { radius = it; look.fit(it, tile) },
-        onMoved = { val p = place; place = TripPlace(p?.name?.takeIf { metresBetween(p.lat, p.lng, look.lat, look.lng) < 4_000 } ?: "Pinned place", p?.area?.takeIf { p.name != "Pinned place" && metresBetween(p.lat, p.lng, look.lat, look.lng) < 4_000 } ?: "", look.lat, look.lng) },
-        onRecent = { choose(TripPlace(it.name, it.area, it.lat, it.lng), it.radius) }, onTest = { TripAlarm.test(context, trip()) }, onStart = ::start)
+        onMoved = {
+            // a stop that was searched for keeps its name while the pin is put right
+            val p = place?.takeIf { !byHand && metresBetween(it.lat, it.lng, look.lat, look.lng) < 4_000 }
+            if (p == null) byHand = true
+            place = p?.copy(lat = look.lat, lng = look.lng, kind = 'p') ?: placeAt(list, look.lat, look.lng)
+        },
+        onRecent = { choose(TripPlace(it.name, it.area, it.lat, it.lng), it.radius) }, onTest = { TripAlarm.test(context, trip()) }, onStart = ::start,
+        rough = byHand && look.tooFar(r, tile), onCloser = { scope.launch { look.glide(to = maxOf(look.zoom + 1, look.reach(r.toDouble(), tile))) } },
+        onZoom = { by -> scope.launch { look.glide(to = (look.zoom + by).coerceIn(4.0, 18.0)) } }, onShowMe = ::showMe,
+        popular = remember(list) { Popular.mapNotNull { n -> list.firstOrNull { it.name == n } } }, onPopular = { choose(it) })
 }
 
 private fun warnings(c: Context): List<TripWarning> = buildList {
@@ -152,6 +183,9 @@ private fun warnings(c: Context): List<TripWarning> = buildList {
         add(TripWarning(PorchIcons.BellRing, "Let the alarm fill the screen when it rings", "Allow") { open(Intent(Settings.ACTION_MANAGE_APP_USE_FULL_SCREEN_INTENT, Uri.parse("package:${c.packageName}"))) })
     if (!BackgroundRun.allowed(c)) add(TripWarning(PorchIcons.Bolt, "Let Porch run while you sleep", "Allow") { BackgroundRun.ask(c) })
 }
+
+/** One tap for the trips most people make, until there are trips of your own to go again. */
+private val Popular = listOf("Dhaka", "Chattogram", "Sylhet", "Cox's Bazar", "Rajshahi", "Khulna", "Barishal", "Rangpur", "Mymensingh")
 
 /** Where the phone is, while the screen is looked at. */
 @SuppressLint("MissingPermission")
@@ -191,6 +225,7 @@ private fun TripBar(onBack: () -> Unit) = TopAppBar(navigationIcon = { IconButto
 internal fun TripPickBody(
     place: TripPlace?, look: MapLook, radius: Int, away: Double?, me: Pair<Double, Double>?, recent: List<SavedTrip>, warnings: List<TripWarning>,
     onBack: () -> Unit, onSearch: () -> Unit, onRadius: (Int) -> Unit, onMoved: () -> Unit, onRecent: (SavedTrip) -> Unit, onTest: () -> Unit, onStart: () -> Unit,
+    rough: Boolean = false, onCloser: () -> Unit = {}, onZoom: (Double) -> Unit = {}, onShowMe: () -> Unit = {}, popular: List<TripPlace> = emptyList(), onPopular: (TripPlace) -> Unit = {},
 ) {
     val quiet = MaterialTheme.colorScheme.onSurfaceVariant
     Column(Modifier.fillMaxSize().navigationBarsPadding()) {
@@ -199,10 +234,18 @@ internal fun TripPickBody(
             Icon(PorchIcons.Search, null, Modifier.size(20.dp), tint = quiet)
             Text(place?.let { it.name + if (it.area.isBlank()) "" else ", ${it.area}" } ?: "Where are you going?", Modifier.padding(start = 12.dp), color = if (place == null) quiet else MaterialTheme.colorScheme.onSurface, maxLines = 1, overflow = TextOverflow.Ellipsis)
         }
-        Box(Modifier.weight(1f).fillMaxWidth().heightIn(min = 140.dp).padding(horizontal = Space.lg, vertical = 12.dp).clip(RoundedCornerShape(22.dp))) {
+        BoxWithConstraints(Modifier.weight(1f).fillMaxWidth().heightIn(min = 140.dp).padding(horizontal = Space.lg, vertical = 12.dp).clip(RoundedCornerShape(22.dp))) {
             TripMap(look, if (place == null) 0 else radius, me, Modifier.fillMaxSize(), onMoved)
-            if (place != null && place.kind != 'p') Text("Drag the map to put the pin on your stop", Modifier.align(Alignment.TopCenter).padding(10.dp).background(MaterialTheme.colorScheme.surface.copy(alpha = 0.92f), CircleShape).padding(horizontal = 12.dp, vertical = 6.dp), style = MaterialTheme.typography.labelMedium)
-            if (me != null) IconButton({ look.go(me.first, me.second); look.zoom = 14.0; onMoved() }, Modifier.align(Alignment.BottomEnd).padding(10.dp).background(MaterialTheme.colorScheme.surface, CircleShape)) { Icon(PorchIcons.Place, "Go to where I am", tint = Color(0xFF2F80ED)) }
+            val roomy = maxHeight > 230.dp   // on a small phone the map itself comes first
+            val hint = when { !roomy -> null; place == null -> "Search, or move the map to your stop"; rough -> "Zoom in to put the pin on your stop"; place.kind == 'c' -> "Drag the map to put the pin on your stop"; else -> null }
+            if (hint != null) Text(hint, Modifier.align(Alignment.TopCenter).padding(10.dp).background(MaterialTheme.colorScheme.surface.copy(alpha = 0.92f), CircleShape).padding(horizontal = 12.dp, vertical = 6.dp), style = MaterialTheme.typography.labelMedium)
+            Column(Modifier.align(Alignment.BottomEnd).padding(10.dp), verticalArrangement = Arrangement.spacedBy(8.dp)) {
+                IconButton(onShowMe, Modifier.size(44.dp).background(MaterialTheme.colorScheme.surface, CircleShape)) { Icon(Icons.Outlined.MyLocation, "Show where I am", Modifier.size(22.dp), tint = Color(0xFF2F80ED)) }
+                if (roomy) Column(Modifier.clip(CircleShape).background(MaterialTheme.colorScheme.surface)) {
+                    IconButton({ onZoom(1.0) }, Modifier.size(44.dp)) { Icon(PorchIcons.Plus, "Zoom in", Modifier.size(22.dp)) }
+                    IconButton({ onZoom(-1.0) }, Modifier.size(44.dp)) { Icon(Icons.Outlined.Remove, "Zoom out", Modifier.size(22.dp)) }
+                }
+            }
         }
         Column(Modifier.fillMaxWidth().heightIn(max = 380.dp).verticalScroll(rememberScrollState()).padding(horizontal = Space.lg), verticalArrangement = Arrangement.spacedBy(10.dp)) {
             if (place == null) {
@@ -212,6 +255,11 @@ internal fun TripPickBody(
                         Icon(PorchIcons.History, null, Modifier.size(20.dp), tint = quiet)
                         Text(t.name, Modifier.weight(1f).padding(horizontal = 12.dp), maxLines = 1, overflow = TextOverflow.Ellipsis)
                         Text(kmText(t.radius.toDouble()) + " before", style = MaterialTheme.typography.bodySmall, color = quiet)
+                    }
+                }
+                if (recent.isEmpty() && popular.isNotEmpty()) FlowRow(horizontalArrangement = Arrangement.spacedBy(8.dp), verticalArrangement = Arrangement.spacedBy(8.dp)) {
+                    popular.forEach { p ->
+                        Text(p.name, Modifier.clip(CircleShape).background(MaterialTheme.colorScheme.surfaceContainerHigh).clickable(role = Role.Button) { onPopular(p) }.padding(horizontal = 14.dp, vertical = 11.dp), style = MaterialTheme.typography.labelLarge)
                     }
                 }
                 Text("Sleep on the bus or train. Your phone rings when your stop is near, also with the screen off and without internet.", color = quiet, style = MaterialTheme.typography.bodyMedium)
@@ -224,16 +272,19 @@ internal fun TripPickBody(
                 Row(horizontalArrangement = Arrangement.spacedBy(6.dp)) {
                     TripRadii.forEach { m ->
                         val chosen = m == radius
-                        Box(Modifier.weight(1f).clip(RoundedCornerShape(14.dp)).background(if (chosen) Ink else MaterialTheme.colorScheme.surfaceContainerHigh).clickable(role = Role.RadioButton) { onRadius(m) }.semantics { selected = chosen }.heightIn(min = 48.dp), contentAlignment = Alignment.Center) {
-                            Text(kmText(m.toDouble()), color = if (chosen) Color.White else MaterialTheme.colorScheme.onSurface, style = MaterialTheme.typography.labelLarge, maxLines = 1, softWrap = false)
+                        Box(Modifier.weight(1f).clip(RoundedCornerShape(14.dp)).background(if (chosen) Ink else MaterialTheme.colorScheme.surfaceContainerHigh).clickable(role = Role.RadioButton) { onRadius(m) }.semantics { selected = chosen }.heightIn(min = 54.dp), contentAlignment = Alignment.Center) {
+                            Column(horizontalAlignment = Alignment.CenterHorizontally) {
+                                Text(kmText(m.toDouble()), color = if (chosen) Color.White else MaterialTheme.colorScheme.onSurface, style = MaterialTheme.typography.labelLarge, maxLines = 1, softWrap = false)
+                                Text(minutesText(m).replace("under ", "<"), color = if (chosen) Color.White.copy(alpha = 0.85f) else quiet, style = MaterialTheme.typography.labelSmall, maxLines = 1, softWrap = false)
+                            }
                         }
                     }
                 }
                 val inside = away != null && away <= radius
-                Text(if (inside) "You're already this close. Choose a shorter distance, or another place." else "before your stop, ${minutesText(radius)} at 50 km an hour",
+                Text(if (inside) "You're already this close. Choose a shorter distance, or another place." else "before your stop, going 50 km an hour",
                     style = MaterialTheme.typography.bodySmall, color = if (inside) MaterialTheme.colorScheme.error else quiet)
-                warnings.forEach { TripWarningRow(it) }
-                Button(onStart, Modifier.fillMaxWidth().height(54.dp), enabled = !inside, colors = ButtonDefaults.buttonColors(containerColor = Ink, contentColor = Color.White)) { Text("Start the alarm", style = MaterialTheme.typography.titleMedium) }
+                TripWarnings(warnings)
+                Button(if (rough) onCloser else onStart, Modifier.fillMaxWidth().height(54.dp), enabled = rough || !inside, colors = ButtonDefaults.buttonColors(containerColor = Ink, contentColor = Color.White)) { Text(if (rough) "Zoom in to your stop" else "Start the alarm", style = MaterialTheme.typography.titleMedium) }
                 Row(verticalAlignment = Alignment.CenterVertically) {
                     Text("Your location stays on this phone.", Modifier.weight(1f), style = MaterialTheme.typography.bodySmall, color = quiet)
                     TextButton(onTest) { Text("Hear the alarm") }
@@ -244,8 +295,18 @@ internal fun TripPickBody(
     }
 }
 
+/** What could keep it from ringing, all in one box. */
 @Composable
-private fun TripWarningRow(w: TripWarning) = Row(Modifier.fillMaxWidth().clip(RoundedCornerShape(14.dp)).background(Color(0xFFF5B700).copy(alpha = 0.14f)).padding(start = 14.dp), verticalAlignment = Alignment.CenterVertically) {
+private fun TripWarnings(all: List<TripWarning>) {
+    if (all.isEmpty()) return
+    Column(Modifier.fillMaxWidth().clip(RoundedCornerShape(18.dp)).background(Color(0xFFF5B700).copy(alpha = 0.14f)).padding(vertical = 4.dp)) {
+        if (all.size > 1) Text("To be sure it rings", Modifier.padding(start = 14.dp, top = 8.dp), style = MaterialTheme.typography.labelLarge, fontWeight = FontWeight.Bold)
+        all.forEach { TripWarningRow(it) }
+    }
+}
+
+@Composable
+private fun TripWarningRow(w: TripWarning) = Row(Modifier.fillMaxWidth().padding(start = 14.dp), verticalAlignment = Alignment.CenterVertically) {
     Icon(w.icon, null, Modifier.size(20.dp), tint = Color(0xFFD29A00))
     Text(w.text, Modifier.weight(1f).padding(horizontal = 12.dp, vertical = 8.dp), style = MaterialTheme.typography.bodyMedium)
     TextButton(w.onFix) { Text(w.button) }
@@ -258,7 +319,9 @@ internal fun TripOnBody(n: TripNow, me: Pair<Double, Double>?, warnings: List<Tr
     val quiet = MaterialTheme.colorScheme.onSurfaceVariant
     val look = remember(t) { MapLook(t.lat, t.lng, 11.0) }
     val tile = mapTile()
-    LaunchedEffect(look, look.size) { look.fit(t.radius, tile) }
+    // the stop in the middle, and from far enough away to see yourself coming closer
+    val far = maxOf(t.radius.toDouble(), me?.let { metresBetween(it.first, it.second, t.lat, t.lng) } ?: 0.0)
+    LaunchedEffect(look, look.size, far) { look.reach(far, tile).let { if (kotlin.math.abs(it - look.zoom) > 0.3) look.zoom = it } }
     Column(Modifier.fillMaxSize().navigationBarsPadding()) {
         TripBar(onBack)
         Column(Modifier.weight(1f).verticalScroll(rememberScrollState()).padding(horizontal = Space.lg), verticalArrangement = Arrangement.spacedBy(12.dp)) {
@@ -268,14 +331,25 @@ internal fun TripOnBody(n: TripNow, me: Pair<Double, Double>?, warnings: List<Tr
                 if (t.area.isNotBlank()) Text(t.area, color = Color.White.copy(alpha = 0.85f))
                 Spacer(Modifier.height(Space.md))
                 Text(if (n.metres == null) "Finding you…" else "${kmText(n.metres)} to go", color = Color.White, style = MaterialTheme.typography.headlineMedium, fontWeight = FontWeight.Bold)
+                if (n.metres != null && !n.alreadyThere) {
+                    val whole = n.longest - t.radius
+                    val done = if (whole <= 0) 0f else (1 - (n.metres - t.radius) / whole).toFloat().coerceIn(0f, 1f)
+                    Box(Modifier.padding(vertical = 12.dp).fillMaxWidth().height(8.dp).clip(CircleShape).background(Color.White.copy(alpha = 0.25f))) {
+                        Box(Modifier.fillMaxWidth(maxOf(done, 0.03f)).height(8.dp).clip(CircleShape).background(Color.White))
+                    }
+                    n.minutes?.let { left ->
+                        val at = java.time.LocalTime.now().plusMinutes(left.toLong())
+                        Text("${leftText(left).replaceFirstChar { it.uppercase() }}, near ${PrayerTimes.clock(at)}", color = Color.White, style = MaterialTheme.typography.titleMedium, fontWeight = FontWeight.SemiBold)
+                    }
+                }
                 Text(when {
                     n.metres == null -> "Go near a window or outside until this shows a distance, then you can sleep. Without internet it can take a few minutes."
                     n.alreadyThere -> "You're already this close. It rings after you leave and come back."
                     else -> "Rings ${kmText(t.radius.toDouble())} before. You can lock your phone and sleep."
                 }, color = Color.White.copy(alpha = 0.9f), style = MaterialTheme.typography.bodyMedium, modifier = Modifier.padding(top = 2.dp))
             }
-            warnings.forEach { TripWarningRow(it) }
-            TripMap(look, t.radius, me, Modifier.fillMaxWidth().height(260.dp).clip(RoundedCornerShape(22.dp)))
+            TripWarnings(warnings)
+            TripMap(look, t.radius, me, Modifier.fillMaxWidth().height(320.dp).clip(RoundedCornerShape(22.dp)))
             Text("Keep your phone charged and near a window if you can. If it loses your location for long, it rings to be safe. Don't close Porch from the recent apps list: some phones stop the alarm then.",
                 style = MaterialTheme.typography.bodySmall, color = quiet)
         }
@@ -327,7 +401,7 @@ internal fun TripSearchBody(
                     IconButton({ onForget(t) }) { Icon(PorchIcons.Close, "Remove ${t.name}", Modifier.size(18.dp), tint = quiet) }
                 }
             }
-            item { Text("Type in English or Bangla. You can also paste a spot copied from a map, like 23.81, 90.41.\n\nPlaces from GeoNames.", Modifier.padding(Space.lg), color = quiet, style = MaterialTheme.typography.bodyMedium) }
+            item { Text("Type in English or Bangla. You can also paste a spot copied from a map, like 23.81, 90.41.\n\nPlaces from GeoNames, bus terminals from OpenStreetMap.", Modifier.padding(Space.lg), color = quiet, style = MaterialTheme.typography.bodyMedium) }
         } else {
             items(found) { p -> PlaceRow(p, me) { onPick(p, 0) } }
             if (wider != null) {
@@ -345,7 +419,7 @@ internal fun TripSearchBody(
 
 @Composable
 private fun PlaceRow(p: TripPlace, me: Pair<Double, Double>?, onClick: () -> Unit) = Row(Modifier.fillMaxWidth().clickable(onClick = onClick).heightIn(min = 60.dp).padding(horizontal = Space.lg), verticalAlignment = Alignment.CenterVertically) {
-    Icon(when (p.kind) { 'a' -> PorchIcons.Send; 'r', 's' -> PorchIcons.Rows; else -> PorchIcons.Place }, null, Modifier.size(22.dp), tint = MaterialTheme.colorScheme.onSurfaceVariant)
+    Icon(when (p.kind) { 'a' -> PorchIcons.Send; 'b' -> Icons.Outlined.DirectionsBus; 'r' -> Icons.Outlined.Train; 'f' -> Icons.Outlined.DirectionsBoat; 's' -> PorchIcons.Rows; else -> PorchIcons.Place }, null, Modifier.size(22.dp), tint = MaterialTheme.colorScheme.onSurfaceVariant)
     PlaceWords(p.name, p.area, Modifier.weight(1f).padding(horizontal = 14.dp))
     if (me != null) Text(kmText(metresBetween(me.first, me.second, p.lat, p.lng)), style = MaterialTheme.typography.bodySmall, color = MaterialTheme.colorScheme.onSurfaceVariant)
 }

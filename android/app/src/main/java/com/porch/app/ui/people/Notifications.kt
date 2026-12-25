@@ -64,6 +64,10 @@ import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.graphics.vector.ImageVector
 import androidx.compose.ui.text.style.TextOverflow
+import androidx.compose.ui.text.LinkAnnotation
+import androidx.compose.ui.text.TextLinkStyles
+import androidx.compose.ui.text.withLink
+import androidx.compose.foundation.layout.heightIn
 import androidx.compose.ui.unit.dp
 import com.porch.app.ui.components.PorchTopBar
 import com.porch.app.data.AppState
@@ -210,6 +214,7 @@ fun NotificationsScreen(
     var filter by rememberSaveable { mutableStateOf(NotificationFilter.All) }
     var allRequests by rememberSaveable { mutableStateOf(false) }
     var picked by remember { mutableStateOf<List<NotificationRow>?>(null) }
+    var everyone by remember { mutableStateOf<List<NotificationRow>?>(null) }   // the people of a grouped row
     // People who started following you and whom you can follow back.
     var back by remember(profileId) { mutableStateOf<Set<String>>(emptySet()) }
     val newFollowers = rows.orEmpty().filter { it.kind == "follow" }.mapNotNull { it.actor?.id }.toSet()
@@ -243,9 +248,15 @@ fun NotificationsScreen(
             remove(rows.orEmpty().map { it.id }.toSet()) { Repo.clearNotifications(profileId) }
         }, onDismiss = { clearing = false })
     picked?.let { group ->
-        NotificationMenu(group.first(), onDismiss = { picked = null },
-            onProfile = group.first().actor?.let { a -> { picked = null; onOpenProfile(a.username) } },
+        val many = peopleOf(group).size > 1
+        NotificationMenu(group.first(), many, onDismiss = { picked = null },
+            onProfile = group.first().actor?.let { a -> { picked = null; if (many) everyone = group else onOpenProfile(a.username) } },
             onRemove = { picked = null; remove(group.map { it.id }.toSet()) { group.forEach { Repo.deleteNotification(it.id) } } })
+    }
+
+    everyone?.let { group ->
+        PeopleSheet(group, back, onDismiss = { everyone = null }, onOpen = { everyone = null; onOpenProfile(it) }, onFollowBack = ::followBack,
+            onOpenPost = group.first().postId?.let { id -> { everyone = null; onOpenPost(id) } })
     }
 
     Scaffold(topBar = {
@@ -316,12 +327,14 @@ fun NotificationsScreen(
                                             n.kind == "friend_request" -> onOpenFriends()
                                             system -> onOpenVerification()
                                             n.notice?.coins() != null -> onOpenCoins()
+                                            peopleOf(group).size > 1 -> everyone = group
                                             n.actor != null -> onOpenProfile(n.actor.username)
                                         }
                                     },
                                     onLongClick = { picked = group },
                                     onFollowBack = n.actor?.takeIf { n.kind == "follow" && it.id in back && group.all { g -> g.actor?.id == it.id } }?.let { who -> { followBack(who) } },
                                     onOpenActor = { n.actor?.let { onOpenProfile(it.username) } },
+                                    onOpenPerson = { onOpenProfile(it.username) }, onPeople = { everyone = group },
                                     onTag = { keep ->
                                         scope.launch {
                                             if (!cache.isActive(session)) return@launch
@@ -373,16 +386,56 @@ internal fun FollowAsk(n: NotificationRow, modifier: Modifier = Modifier, onOpen
 /** Press and hold a notification: open the person, or take it off the list. */
 @OptIn(androidx.compose.material3.ExperimentalMaterial3Api::class)
 @Composable
-private fun NotificationMenu(n: NotificationRow, onDismiss: () -> Unit, onProfile: (() -> Unit)?, onRemove: () -> Unit) {
+private fun NotificationMenu(n: NotificationRow, many: Boolean, onDismiss: () -> Unit, onProfile: (() -> Unit)?, onRemove: () -> Unit) {
     com.porch.app.ui.components.ModalBottomSheet(onDismissRequest = onDismiss, containerColor = MaterialTheme.colorScheme.surfaceContainerLow) {
         @Composable
         fun line(icon: ImageVector, text: String, onClick: () -> Unit) = Row(
             Modifier.fillMaxWidth().clickable(onClick = onClick).padding(horizontal = Space.xl, vertical = 16.dp), verticalAlignment = Alignment.CenterVertically) {
             Icon(icon, null, Modifier.size(24.dp)); Spacer(Modifier.width(Space.lg)); Text(text, style = MaterialTheme.typography.bodyLarge)
         }
-        if (onProfile != null) line(PorchIcons.Person, "Open ${n.actor?.displayName ?: "profile"}", onProfile)
+        if (onProfile != null) line(if (many) PorchIcons.People else PorchIcons.Person, if (many) "See everyone" else "Open ${n.actor?.displayName ?: "profile"}", onProfile)
         line(PorchIcons.Trash, "Remove this notification", onRemove)
         Spacer(Modifier.height(Space.xl))
+    }
+}
+
+/** Everyone in a row, each person once, the newest first. */
+internal fun peopleOf(group: List<NotificationRow>) = group.mapNotNull { it.actor }.distinctBy { it.id }
+
+/** The people behind "Sam, Dip and 5 others": tap one to open their profile. */
+@OptIn(androidx.compose.material3.ExperimentalMaterial3Api::class)
+@Composable
+private fun PeopleSheet(group: List<NotificationRow>, back: Set<String>, onDismiss: () -> Unit, onOpen: (String) -> Unit, onFollowBack: (com.porch.app.data.MiniProfile) -> Unit, onOpenPost: (() -> Unit)?) =
+    com.porch.app.ui.components.ModalBottomSheet(onDismissRequest = onDismiss, containerColor = MaterialTheme.colorScheme.surfaceContainerLow) { PeopleOfRow(group, back, onOpen, onFollowBack, onOpenPost) }
+
+@Composable
+internal fun PeopleOfRow(group: List<NotificationRow>, back: Set<String>, onOpen: (String) -> Unit, onFollowBack: (com.porch.app.data.MiniProfile) -> Unit, onOpenPost: (() -> Unit)?) {
+    val first = group.first()
+    val quiet = MaterialTheme.colorScheme.onSurfaceVariant
+    val title = when (first.kind) {
+        "follow" -> "New followers"; "like" -> "Reacted to your post"; "comment" -> "Commented on your post"
+        "comment_reply" -> "Replied to your comments"; "repost" -> "Shared your post"; else -> "People"
+    }
+    Row(Modifier.fillMaxWidth().padding(start = Space.xl, end = Space.md).heightIn(min = 48.dp), verticalAlignment = Alignment.CenterVertically) {
+        Column(Modifier.weight(1f)) {
+            Text(title, style = MaterialTheme.typography.titleMedium.copy(fontWeight = FontWeight.Bold))
+            first.post?.body?.takeIf { it.isNotBlank() }?.let { Text(it, style = MaterialTheme.typography.bodySmall, color = quiet, maxLines = 1, overflow = TextOverflow.Ellipsis) }
+        }
+        if (onOpenPost != null) TextButton(onClick = onOpenPost) { Text("Open post") }
+    }
+    LazyColumn(contentPadding = PaddingValues(bottom = Space.xl)) {
+        items(group.filter { it.actor != null }.distinctBy { it.actor!!.id }, key = { it.id }) { n ->
+            val a = n.actor!!
+            Row(Modifier.fillMaxWidth().clickable { onOpen(a.username) }.heightIn(min = 64.dp).padding(horizontal = Space.xl, vertical = 6.dp), verticalAlignment = Alignment.CenterVertically) {
+                Avatar(a.avatarUrl, a.displayName, 46.dp, id = a.id)
+                Column(Modifier.weight(1f).padding(horizontal = Space.md)) {
+                    Text(a.displayName, style = MaterialTheme.typography.bodyLarge.copy(fontWeight = FontWeight.SemiBold), maxLines = 1, overflow = TextOverflow.Ellipsis)
+                    Text("@${a.username} · ${timeAgo(n.createdAt)}", style = MaterialTheme.typography.bodySmall, color = quiet, maxLines = 1, overflow = TextOverflow.Ellipsis)
+                }
+                if (n.kind == "like" && n.reaction != null) Text(com.porch.app.data.reactionEmoji(n.reaction), style = MaterialTheme.typography.titleLarge)
+                if (n.kind == "follow" && a.id in back) com.porch.app.ui.components.ProfileButton("Follow back", { onFollowBack(a) }, primary = true)
+            }
+        }
     }
 }
 
@@ -390,18 +443,14 @@ private fun NotificationMenu(n: NotificationRow, onDismiss: () -> Unit, onProfil
 @OptIn(androidx.compose.foundation.ExperimentalFoundationApi::class)
 @Composable
 fun NotificationItem(n: NotificationRow, modifier: Modifier, onClick: () -> Unit, onOpenActor: () -> Unit, onTag: (Boolean) -> Unit,
-    onLongClick: () -> Unit = {}, others: List<NotificationRow> = emptyList(), onFollowBack: (() -> Unit)? = null) {
+    onLongClick: () -> Unit = {}, others: List<NotificationRow> = emptyList(), onFollowBack: (() -> Unit)? = null,
+    onOpenPerson: (com.porch.app.data.MiniProfile) -> Unit = { onOpenActor() }, onPeople: () -> Unit = onClick) {
     if (n.kind == "broadcast" && n.broadcast != null) return BroadcastItem(n, n.broadcast, modifier)
     n.notice?.coins()?.let { if (n.kind == "notice") return CoinItem(n, it, modifier, onClick, onOpenActor, onLongClick) }
     if (n.kind == "notice" && n.notice != null) return BroadcastItem(n, n.notice, modifier)
     // grouped: "Rafi, Mim and 3 others" (each person once)
-    val people = (listOf(n) + others).mapNotNull { it.actor }.distinctBy { it.id }
-    val actorName = when {
-        people.size <= 1 -> n.actor?.displayName ?: "Someone"
-        people.size == 2 -> "${people[0].displayName} and ${people[1].displayName}"
-        people.size == 3 -> "${people[0].displayName}, ${people[1].displayName} and ${people[2].displayName}"
-        else -> "${people[0].displayName}, ${people[1].displayName} and ${people.size - 2} others"
-    }
+    val people = peopleOf(listOf(n) + others)
+    val actorName = people.firstOrNull()?.displayName ?: "Someone"
     val text = if (others.isNotEmpty() && n.kind == "like" && (listOf(n) + others).map { it.reaction }.distinct().size > 1) "reacted to your post"
         else notificationText(n)
     val second = people.getOrNull(1)
@@ -417,7 +466,7 @@ fun NotificationItem(n: NotificationRow, modifier: Modifier, onClick: () -> Unit
         Box {
             if (second != null) {
                 // two overlapping photos for a group
-                Box(Modifier.size(48.dp)) {
+                Box(Modifier.size(48.dp).clip(RoundedCornerShape(16.dp)).clickable(onClickLabel = "See everyone", onClick = onPeople)) {
                     Box(Modifier.align(Alignment.TopEnd)) { Avatar(second.avatarUrl, second.displayName, 34.dp, id = second.id) }
                     Box(Modifier.align(Alignment.BottomStart).background(MaterialTheme.colorScheme.background, CircleShape).padding(2.dp)) {
                         Avatar(n.actor?.avatarUrl, n.actor?.displayName ?: "?", 34.dp)
@@ -437,7 +486,16 @@ fun NotificationItem(n: NotificationRow, modifier: Modifier, onClick: () -> Unit
             Text(
                 androidx.compose.ui.text.buildAnnotatedString {
                     if (!system) {
-                        withStyle(androidx.compose.ui.text.SpanStyle(fontWeight = FontWeight.Bold)) { append(actorName) }
+                        // every name opens its own person, and "5 others" shows them all
+                        val bold = androidx.compose.ui.text.SpanStyle(fontWeight = FontWeight.Bold)
+                        val named = if (people.size > 3) 2 else people.size
+                        fun part(tag: String, words: String, go: () -> Unit) = withLink(LinkAnnotation.Clickable(tag, TextLinkStyles(bold)) { go() }) { append(words) }
+                        if (people.isEmpty()) withStyle(bold) { append(actorName) }
+                        people.take(named).forEachIndexed { i, who ->
+                            if (i > 0) withStyle(bold) { append(if (i == people.size - 1) " and " else ", ") }
+                            part("who:${who.id}", who.displayName) { onOpenPerson(who) }
+                        }
+                        if (people.size > named) { withStyle(bold) { append(" and ") }; part("others", "${people.size - named} others", onPeople) }
                         append(" ")
                     }
                     append(text)

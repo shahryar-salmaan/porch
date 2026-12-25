@@ -65,31 +65,29 @@ export function Terms({ signedIn }) {
         stays in its edit history marked as changed by {app}, and every correction is recorded in the audit log. Private chats are never edited.
       </p>
       <p>
-        <strong>Messages and investigations.</strong> Your chats are private: other people, and {app}'s moderators and admins,
-        cannot read them. Staff only see a message when someone in the chat reports it. In serious cases the owner of {app}
-        may read the chats of an account under investigation, and see a summary of its activity (how many messages, posts
-        and comments it sends, who it messages most, and reports about it), and may see the photos and voice
-        messages in those chats and remove messages or reactions. If something of yours is removed you get a notice, and we keep the removed
-        text as a record of the decision. This is done, for example, after reports of scams, threats,
-        abuse, child safety risks, or a legal request. Each time this happens it requires a written reason and a fresh
-        security code, and is permanently recorded in an internal audit log. Passwords are never visible to anyone, including {app}. It is never done out of curiosity or for advertising, and doing so without a valid reason is
-        itself a breach of these terms.
+        <strong>Private messages.</strong> Your chats are private. Other people, and {app}'s moderators and admins, cannot read them. Staff only
+        see a message when someone in the chat reports it.
       </p>
-      <p>The owner of {app} may look at accounts and make changes to them, such as correcting a profile or removing content, for support, safety and maintenance. This is recorded in the admin log. The owner never signs in as you or writes in your name.</p>
       <p>
-        <strong>Read-only view.</strong> In serious matters, and only when it is necessary, the owner of {app} can open a read-only view of an
-        account: the app as that person sees it, with their posts (including ones shared with few people), chats, photos in chats, notifications,
-        profile and settings. It can also show their Notes, Tasks, Calendar and Wallet, but only things added after
-        we announced this in the app in December 2026; older ones stay private. It never shows their email, password, devices or Streaks. Serious matters are, for example, scams or fraud, threats or
-        harassment, a child at risk, a hacked or fake account, a serious problem you ask us to fix, or a legal request. The view can't post, send,
-        change or delete anything, and doesn't mark anything as read. Only the owner can open it, never moderators or admins. Each time it needs
-        a written reason and a fresh security code, it closes by itself, and opening it, each chat or mini app opened and leaving it are kept
-        in the audit log. You are not told each time it is used.
+        <strong>Safety reviews.</strong> In rare and serious cases, such as fraud, threats, a child at risk, a hacked account or a legal request, the
+        owner of {app} may review an account, including its chats, to keep people safe. Each review requires a written reason and a security check, and is
+        recorded. Only the owner can carry one out. We don't send a notice about a review, but we tell you if something of yours is removed. The{' '}
+        <a href="#/privacy">Privacy Policy</a> explains what a review may include.
       </p>
+      <p>The owner may also correct or remove content for support, safety and maintenance. This is recorded. {app} never signs in as you or writes in your name.</p>
       <p>We may share information with the police or courts when Bangladeshi law requires it, or to protect someone from serious harm.</p>
 
       <h2>5. Verification, badges and pages</h2>
-      <p>Badges and verification are given at our discretion and can be removed if they are misused or the details change.</p>
+      <p>There are two kinds of verified badge:</p>
+      <ul>
+        <li><strong>Blue badge:</strong> for rising, creative or popular creators and public figures, on {app} or at least one other site, and for real businesses and organizations. You apply with a link that shows it. (Gold is for {app}'s own official accounts.)</li>
+        <li><strong>ID badge (green, not blue):</strong> for anyone who wants to show they are really who they say. You apply with an official ID, such as a government ID. It means that we compared the ID with your profile. It doesn't mean that we recommend you or vouch for what you post.</li>
+      </ul>
+      <p>
+        Send only your own, real ID, and only through Settings → Verification; {app} never asks for it in a chat or by email. The privacy policy says who can see it and when it is
+        deleted. Badges are given at our discretion. We recheck them from time to time, also when you change your name, and can remove one that
+        doesn't fit any more, was given by mistake or is misused. We tell you if a recheck removes yours, and you can apply again. Badges are never sold.
+      </p>
 
       <p>
         <strong>Porch coins.</strong> Coins are points for use inside {app}. They are not money: they can't be bought, sold, exchanged
@@ -144,10 +142,11 @@ export function Privacy({ signedIn }) {
         <li><strong>Disappearing messages:</strong> a chat can set a timer for new text, starting when it is sent. Expired messages are hidden and their text is cleared from the conversation. Messages reported before expiry may be retained as safety evidence. Recipients can still copy or screenshot text, and backups can retain copies under their normal retention schedule.</li>
         <li><strong>Ignored chats:</strong> we remember which chats each profile ignores so we can put them in a separate inbox and silence their alerts.</li>
         <li><strong>Saved posts:</strong> we store which posts each profile saves so it can open them again. Your list is private and only includes posts that profile can still see.</li>
+        <li><strong>Verification:</strong> if you apply for a badge, what you write, your link and our decision. For the ID badge, also one or two photos of an official ID, and only if you choose to apply. They are kept apart from other photos, where only you and the owner of {app} can open them, never moderators, admins or other people. The owner needs a fresh security code, and each opening is recorded. We use them only to check that it's you, and delete them before we answer your request, or when you take it back or delete your account. Afterwards we keep only that you were checked, not the ID or its number. You can cover the ID number.</li>
         <li><strong>When and how long you use {app}:</strong> when your app was last open, and how many minutes a day it is open (kept for 90 days). Other people see when you were active only if your settings let them, and never how long. Staff see totals. The owner of {app} can also see who is active and who uses {app} the most, to run it and spot misuse. Choosing Invisible, or letting no one see your status, hides it from other people, not from the owner.</li>
         <li><strong>Feed use:</strong> which posts appeared on your screen and for how long, and how many minutes a day you spend in the feed. We use this only to choose what "For you" shows (for example, to move posts you've already seen down or leave them out) and as totals for running {app}. If you say Interested or Not interested about a post, we keep that answer for the same reason; it counts for 90 days. No one else can see your list or your answers.</li>
         <li><strong>Technical:</strong> a notification token for your phone, the app version, and basic logs needed to keep the service secure.</li>
-        <li><strong>Mini apps (Notes, Tasks, Calendar, Wallet, Streaks):</strong> what you write in them, kept in our database so it is there on the website and on a new phone, and also on your phone by the Android app so it works offline. The website keeps no copy in your browser. For Streaks, that is what you are quitting, when you started, relapses and check-ins with any notes, mood and urge levels you add. Other people can't see it, and moderators and admins cannot read it. In a serious investigation the owner of {app} can look at Notes, Tasks, Calendar and Wallet in the read-only view described below, but only at things added after we announced this in the app in December 2026. Streaks is never shown to anyone but you, and its reminders never say what you are quitting. Prayer-time settings stay on your phone or in your browser.</li>
+        <li><strong>Mini apps (Notes, Tasks, Calendar, Wallet, Streaks):</strong> what you write in them, kept in our database so it is there on the website and on a new phone, and also on your phone by the Android app so it works offline. The website keeps no copy in your browser. For Streaks, that is what you are quitting, when you started, relapses and check-ins with any notes, mood and urge levels you add. Other people can't see it, and moderators and admins cannot read it. Notes, Tasks, Calendar and Wallet can be part of a safety review (see below). Streaks is never shown to anyone but you, and its reminders never say what you are quitting. Prayer-time settings stay on your phone or in your browser.</li>
         <li><strong>Trip alarm (Android app):</strong> if you use it, your phone works out by itself how far your stop is, and only while an alarm is on or its screen is open. Your location, your stops and the places you search in the app's own list stay on your phone and are never sent to {app}. The map pictures come from OpenStreetMap, which can see your internet address and which part of the map you look at, and "Search online" uses the place search built into your phone (usually Google's).</li>
         <li><strong>Games with friends:</strong> the board, moves and result of each game, seen only by the two players. Games against the phone stay on your phone.</li>
         <li><strong>Friendship streaks:</strong> for one-to-one chats, the days on which each of you sent a message (not what you wrote), to count days in a row. Only the two of you see it.</li>
@@ -166,15 +165,21 @@ export function Privacy({ signedIn }) {
       <h2>Who can see what</h2>
       <ul>
         <li>Posts go to the audience you pick (everyone, friends, a custom list or a group). A private profile shows its posts only to friends and approved followers.</li>
-        <li>Chats are seen only by the people in them. See "Messages and investigations" in the Terms for the rare cases the owner may look, which are always logged with a reason. The owner can also see how many messages the most active accounts send, but not to whom or what they say.</li>
+        <li>Chats are seen only by the people in them. A safety review (see below) is the only exception. The owner can also see how many messages the most active accounts send, but not to whom or what they say.</li>
         <li>Moderators see content that has been reported to them.</li>
-        <li>In serious matters, and only when it is necessary, the owner can open a read-only view of the app as you see it: your profile, posts, chats, notifications and settings, and things you add to Notes, Tasks, Calendar and Wallet after we announced this in the app in December 2026, but never your email, devices or Streaks. It needs a written reason, is logged every time, and does not mark your messages read or change your account. See "Read-only view" in the Terms.</li>
       </ul>
+
+      <h2>Safety reviews</h2>
+      <p>
+        In rare and serious cases, described in the Terms, the owner of {app} may review an account. A review may include its account details and activity, posts, chats and the
+        photos and voice messages in them, notifications, settings, and entries added to Notes, Tasks, Calendar and Wallet since we announced this in December 2026.
+        The owner may see these in a read-only view of the account, which can't change anything. Each review is recorded with its reason. Passwords and Streaks are never included.
+      </p>
 
       <h2>Where it is kept</h2>
       <p>
         {app} uses Supabase (database, storage, sign-in) and Google Firebase (phone notifications). Your data may be stored on
-        their servers outside Bangladesh. We keep it while your account exists; deleting your account removes it, except
+        their servers outside Bangladesh. A locked (encrypted) backup may be kept with Cloudflare for up to 30 days, without ID photos. We keep it while your account exists; deleting your account removes it, except
         what we must keep for safety reports or the law.
       </p>
 

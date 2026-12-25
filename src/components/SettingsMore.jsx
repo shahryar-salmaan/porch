@@ -1,6 +1,7 @@
 import { buildExport } from '../lib/dataExport.js';
 import { viewAs } from '../lib/viewAs.js';
-import { useCallback, useEffect, useState } from 'react';
+import { useCallback, useEffect, useRef, useState } from 'react';
+import { cancelRequest, requestIdBadge } from '../lib/verification.js';
 import { Icon } from './Icons.jsx';
 import { friendlyError, shrinkImage } from '../lib/util.js';
 import { supabase } from '../supabase.js';
@@ -18,8 +19,8 @@ export function VerificationSection() {
   const { me, version } = useApp();
   const t = useT();
   const [request, setRequest] = useState(undefined);
-  const [form, setForm] = useState({ kind: 'person', note: '', link: '' });
-  const [busy, setBusy] = useState(false);
+  const [kind, setKind] = useState(null);
+  const [asking, setAsking] = useState(false);
 
   const load = useCallback(async () => {
     const { data } = await supabase
@@ -35,62 +36,140 @@ export function VerificationSection() {
     load();
   }, [load, version]);
 
-  async function submit(e) {
-    e.preventDefault();
-    setBusy(true);
-    // The database checks everything: one request at a time, a day's wait after
-    // a decline, a note, and a safe link.
-    const { error } = await supabase.rpc('request_verification', {
-      p_kind: form.kind,
-      p_note: form.note.trim().slice(0, 500),
-      p_link: form.link.trim().slice(0, 300),
-    });
-    setBusy(false);
-    if (error) return showError(error);
-    toast(t('verificationSent'));
+  async function cancel() {
+    if (!(await ask(t('verifyCancelAsk'), { confirm: t('verifyCancel') }))) return;
+    try { await cancelRequest(me.id); toast(t('verifyCancelled')); } catch (error) { showError(error); }
     load();
   }
 
   if (request === undefined) return null;
+  const pending = request?.status === 'pending';
+  const canId = !me.is_page && me.verified !== 'identity';
+  const chosen = kind === 'identity' && !canId ? null : kind;
+  // Someone with the ID badge can still ask for the blue one.
+  const showForm = !pending && (!me.verified || (me.verified === 'identity' && asking));
   return (
     <section className="card form" id="verification">
       <h3>{t('verification')}</h3>
-      {me.verified ? (
-        <p>
-          <NameBadges profile={me} /> {t('youAreVerified', { kind: t(`verified_${me.verified}`) })}
-        </p>
-      ) : request?.status === 'pending' ? (
-        <p className="muted">{t('verificationPending')}</p>
-      ) : (
-        <form onSubmit={submit}>
-          <p className="small muted">{t('verificationHint')}</p>
-          {request?.status === 'approved' && <p className="small muted">{t('badgeRemoved')}</p>}
+      {me.verified && (
+        <div className="verify-now">
+          <NameBadges profile={me} /> <div><strong>{t(`verified_${me.verified}`)}</strong><p className="small muted">{t(`youHave_${me.verified === 'identity' ? 'identity' : 'other'}`)}</p></div>
+        </div>
+      )}
+      {me.verified === 'identity' && !pending && !asking && (
+        <button className="btn small" onClick={() => { setAsking(true); setKind('creator'); }}>{t('verifyAskBlue')}</button>
+      )}
+      {pending && (
+        <>
+          <p><strong>{t('verificationPending')}</strong></p>
+          <p className="small muted">{t(request.kind === 'identity' ? 'verifyPendingId' : 'verifyPendingBlue')}</p>
+          <button className="btn small" onClick={cancel}>{t('verifyCancel')}</button>
+        </>
+      )}
+      {showForm && (
+        <>
+          {request?.status === 'approved' && !me.verified && <p className="small muted">{t('badgeRemoved')}</p>}
           {request?.status === 'declined' && (
             <p className="small error">
               {t('verificationDeclined')}
               {request.decline_reason ? ` ${t('declineReasonWas', { reason: request.decline_reason })}` : ''}
             </p>
           )}
-          <label>
-            {t('verifyAs')}
-            <select value={form.kind} onChange={(e) => setForm({ ...form, kind: e.target.value })}>
-              <option value="person">{t('verified_person')}</option>
-              <option value="creator">{t('verified_creator')}</option>
-              <option value="business">{t('verified_business')}</option>
-            </select>
-          </label>
-          <label>
-            {t('verifyNote')}
-            <textarea rows={2} maxLength={500} value={form.note} onChange={(e) => setForm({ ...form, note: e.target.value })} required />
-          </label>
-          <label>
-            {t('verifyLink')}
-            <input type="url" placeholder="https://" maxLength={300} value={form.link} onChange={(e) => setForm({ ...form, link: e.target.value })} />
-          </label>
-          <button className="btn primary" disabled={busy}>{t('requestVerification')}</button>
-        </form>
+          <div className="verify-kinds" role="radiogroup" aria-label={t('verifyAs')}>
+            {['creator', 'business', ...(canId ? ['identity'] : [])].map((k) => (
+              <button key={k} type="button" role="radio" aria-checked={chosen === k} className={`verify-kind${chosen === k ? ' on' : ''}`} onClick={() => setKind(k)}>
+                <NameBadges profile={{ verified: k }} />
+                <span><strong>{t(`verifyKind_${k}`)}</strong><span className="small muted">{t(`verifyKind_${k}_what`)}</span></span>
+              </button>
+            ))}
+          </div>
+          {chosen === 'identity' ? <IdForm key="id" profileId={me.id} onSent={load} /> : chosen && <BlueForm key={chosen} kind={chosen} onSent={load} />}
+        </>
       )}
     </section>
+  );
+}
+
+/** The blue badge: who you are and a link that shows it. */
+function BlueForm({ kind, onSent }) {
+  const t = useT();
+  const [note, setNote] = useState('');
+  const [link, setLink] = useState('');
+  const [busy, setBusy] = useState(false);
+  async function submit(e) {
+    e.preventDefault();
+    setBusy(true);
+    // The database checks everything: one request at a time, a day's wait after
+    // a decline, a note, and a safe link.
+    const { error } = await supabase.rpc('request_verification', { p_kind: kind, p_note: note.trim().slice(0, 500), p_link: link.trim().slice(0, 300) });
+    setBusy(false);
+    if (error) return showError(error);
+    toast(t('verificationSent'));
+    onSent();
+  }
+  return (
+    <form onSubmit={submit}>
+      <label>
+        {t(kind === 'business' ? 'verifyNoteBusiness' : 'verifyNote')}
+        <textarea rows={3} maxLength={500} value={note} onChange={(e) => setNote(e.target.value)} required />
+      </label>
+      <label>
+        {t('verifyLink')}
+        <input type="url" placeholder="https://" maxLength={300} value={link} onChange={(e) => setLink(e.target.value)} required />
+      </label>
+      <p className="small muted">{t('verifyLinkHint')}</p>
+      <button className="btn primary" disabled={busy}>{t('requestVerification')}</button>
+    </form>
+  );
+}
+
+/** The ID badge: one or two pictures of an official ID, sent to the private place. */
+function IdForm({ profileId, onSent }) {
+  const t = useT();
+  const [sides, setSides] = useState([null, null]);
+  const [agreed, setAgreed] = useState(false);
+  const [busy, setBusy] = useState(false);
+  const shown = useRef([]);
+  useEffect(() => () => shown.current.forEach((u) => URL.revokeObjectURL(u)), []);
+
+  function pick(i, file) {
+    if (!file) return;
+    const url = URL.createObjectURL(file);
+    shown.current.push(url);
+    setSides((s) => s.map((x, n) => (n === i ? { file, url } : x)));
+  }
+  async function submit(e) {
+    e.preventDefault();
+    setBusy(true);
+    try {
+      await requestIdBadge(profileId, sides.filter(Boolean).map((s) => s.file));
+      toast(t('verificationSent'));
+      onSent();
+    } catch (error) { showError(error); }
+    setBusy(false);
+  }
+  return (
+    <form onSubmit={submit}>
+      <p className="small">{t('idWhich')}</p>
+      <div className="id-sides">
+        {sides.map((s, i) => (
+          <div key={i} className="id-side">
+            <label className={s ? 'id-pick has' : 'id-pick'}>
+              {s ? <img src={s.url} alt={t(i ? 'idBack' : 'idFront')} /> : <><Icon name="camera" size={22} /><span>{t(i ? 'idBack' : 'idFront')}</span>{i === 1 && <span className="small muted">{t('idIfAny')}</span>}</>}
+              <input type="file" accept="image/*" hidden disabled={busy} onChange={(e) => { pick(i, e.target.files[0]); e.target.value = ''; }} />
+            </label>
+            {s && <button type="button" className="link small" disabled={busy} onClick={() => setSides((x) => x.map((y, n) => (n === i ? null : y)))}>{t('remove')}</button>}
+          </div>
+        ))}
+      </div>
+      <ul className="small muted id-promises">
+        <li>{t('idPromiseWho')}</li>
+        <li>{t('idPromiseDeleted')}</li>
+        <li>{t('idPromiseCover')}</li>
+      </ul>
+      <label className="check"><input type="checkbox" checked={agreed} onChange={(e) => setAgreed(e.target.checked)} /> <span>{t('idAgree')}</span></label>
+      <button className="btn primary" disabled={busy || !agreed || !sides[0]}>{busy ? t('sending') : t('idSend')}</button>
+    </form>
   );
 }
 
