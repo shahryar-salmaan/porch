@@ -134,11 +134,13 @@ fun ChessBoard(pos: Chess.Pos, whiteBottom: Boolean, last: Pair<Int, Int>?, onMo
     var finger by remember { mutableStateOf(Offset.Zero) }
     var dropped by remember { mutableStateOf(false) }      // you put the piece there yourself: nothing to slide
 
+    val heard = remember { arrayOf<GameSound?>(null) }
     // the last move slides from where it was
     val shown = remember { arrayOf<Chess.Pos?>(null) }
     val captured = remember { arrayOf<Pair<Int, Char>?>(null) }
     val slides = remember(fen) {
         val before = shown[0]
+        if (!small) heard[0] = chessSound(before, pos)
         val m = if (small || dropped) emptyMap() else chessSlides(before, pos, last)
         captured[0] = last?.takeIf { m.isNotEmpty() }?.second?.let { to -> before?.at(to)?.takeIf { it != '.' }?.let { to to it } }
         shown[0] = pos
@@ -149,6 +151,7 @@ fun ChessBoard(pos: Chess.Pos, whiteBottom: Boolean, last: Pair<Int, Int>?, onMo
     var first by remember { mutableStateOf(true) }
     LaunchedEffect(fen) {
         dropped = false
+        if (!small) { GameSounds.play(heard[0]); heard[0] = null }
         if (slide.value < 1f) slide.animateTo(1f, tween(240, easing = FastOutSlowInEasing))
         if (!first && !small) haptics.performHapticFeedback(HapticFeedbackType.TextHandleMove)
         first = false
@@ -404,6 +407,7 @@ fun SoloChess(onBack: () -> Unit) {
             score = Triple(prefs.getInt("chess-w", 0), prefs.getInt("chess-l", 0), prefs.getInt("chess-d", 0))
         }
     }
+    GameEndSounds(when { result == null -> null; result != "checkmate" -> GameSound.Draw; pos.white != youWhite -> GameSound.Win; else -> GameSound.Lose })
     fun newGame(white: Boolean, at: Int) {
         history = emptyList(); youWhite = white; counted = false
         level = at; prefs.edit().putInt("chess-level", at).apply()
@@ -414,7 +418,7 @@ fun SoloChess(onBack: () -> Unit) {
             TopAppBar(
                 navigationIcon = { IconButton(onClick = onBack) { Icon(PorchIcons.Back, "Back") } },
                 title = { Text("Chess", fontWeight = FontWeight.Bold) },
-                actions = { Text("You ${score.first} · Phone ${score.second} · Draws ${score.third}", style = MaterialTheme.typography.labelLarge,
+                actions = { GameSoundButton(); Text("You ${score.first} · Phone ${score.second} · Draws ${score.third}", style = MaterialTheme.typography.labelLarge,
                     color = MaterialTheme.colorScheme.onSurfaceVariant, modifier = Modifier.padding(end = Space.md)) },
             )
         },

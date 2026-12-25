@@ -216,9 +216,11 @@ private fun LudoPiece(seat: Int, k: Int, pos: Int, shift: Float, cell: Dp, canMo
     LaunchedEffect(pos, shift) {
         val from = last; last = pos
         val steps = ludoPath(seat, k, from, pos)
-        if (pos == -1 && from != -1) haptics.performHapticFeedback(HapticFeedbackType.LongPress)   // sent home
+        if (pos == -1 && from != -1) { haptics.performHapticFeedback(HapticFeedbackType.LongPress); GameSounds.play(GameSound.Back) }   // sent home
+        if (from == -1 && pos != -1) GameSounds.play(GameSound.Mark)                               // out of the yard
         steps.forEachIndexed { i, (sx, sy) ->
             val final = i == steps.lastIndex
+            if (from != -1 && pos > from) GameSounds.play(if (final && pos == Ludo.HOME) GameSound.Home else GameSound.Hop)
             val target = Offset(sx + if (final) shift else 0f, sy - if (final) shift else 0f)
             if (steps.size == 1 || pos == -1) { at.animateTo(target, tween(320, easing = FastOutSlowInEasing)); return@forEachIndexed }
             launch { lift.animateTo(0.32f, tween(70)); lift.animateTo(0f, tween(70)) }
@@ -263,6 +265,7 @@ fun LudoDice(value: Int?, color: Color, enabled: Boolean, rolling: Boolean, size
             spin.animateTo(0f, spring(dampingRatio = Spring.DampingRatioMediumBouncy))
         }
     }
+    LaunchedEffect(rolling) { if (rolling) GameSounds.play(GameSound.Dice) }
     val ready by rememberInfiniteTransition(label = "ready").animateFloat(1f, 1.08f,
         infiniteRepeatable(tween(600, easing = FastOutSlowInEasing), RepeatMode.Reverse), label = "ready")
     val haptics = LocalHapticFeedback.current
@@ -437,6 +440,8 @@ fun LudoScreen(id: String, onBack: () -> Unit, onOpenProfile: (String) -> Unit) 
     }
     val game = g
     fun name(p: String) = if (p == me.id) "You" else people[p]?.displayName ?: "A friend"
+    GameEndSounds(if (game?.status != "won") null else if (game.winner == me.id) GameSound.Win else GameSound.Lose,
+        myTurn = game?.takeIf { it.status == "playing" }?.let { it.players.getOrNull(it.turn) == me.id })
     // say what changed: captures
     var before by remember { mutableStateOf<List<Int>?>(null) }
     LaunchedEffect(game?.pieces) {
@@ -451,6 +456,7 @@ fun LudoScreen(id: String, onBack: () -> Unit, onOpenProfile: (String) -> Unit) 
                 navigationIcon = { IconButton(onClick = onBack) { Icon(PorchIcons.Back, "Back") } },
                 title = { Text("Ludo", fontWeight = FontWeight.Bold) },
                 actions = {
+                    GameSoundButton()
                     if (game?.status == "playing" && me.id !in game.outPlayers) TextButton(onClick = { leaving = true }) { Text(if (game.moves == 0) "Cancel game" else "Leave") }
                     else if (game != null) TextButton(onClick = {
                         scope.launch { runCatching { Repo.ludoHide(id) }.onSuccess { AppState.toast("Removed from your games"); onBack() }.onFailure { AppState.toast(Errors.message(it)) } }
@@ -564,6 +570,7 @@ fun SoloLudo(onBack: () -> Unit) {
     val scope = rememberCoroutineScope()
     val whoName = { i: Int -> if (i == 0) "You" else LudoColorNames[seats[i]] }
 
+    GameEndSounds(winner?.let { if (it == 0) GameSound.Win else GameSound.Lose })
     fun next() { turn = (turn + 1) % players; dice = null; sixes = 0 }
     fun applyMove(k: Int) {
         val d = dice ?: return
@@ -614,7 +621,7 @@ fun SoloLudo(onBack: () -> Unit) {
             TopAppBar(
                 navigationIcon = { IconButton(onClick = onBack) { Icon(PorchIcons.Back, "Back") } },
                 title = { Text("Ludo", fontWeight = FontWeight.Bold) },
-                actions = { Text("You ${score.first} · Phone ${score.second}", style = MaterialTheme.typography.labelLarge,
+                actions = { GameSoundButton(); Text("You ${score.first} · Phone ${score.second}", style = MaterialTheme.typography.labelLarge,
                     color = MaterialTheme.colorScheme.onSurfaceVariant, modifier = Modifier.padding(end = Space.md)) },
             )
         },

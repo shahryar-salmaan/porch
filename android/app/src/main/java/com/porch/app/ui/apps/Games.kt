@@ -394,7 +394,10 @@ internal fun ChatGames(line: String, enabled: Boolean, onPick: (String) -> Unit)
 
 /** One game: with a friend (updates live), or against the phone ("solo:<kind>"). */
 @Composable
-fun GameScreen(id: String, onBack: () -> Unit, onOpenProfile: (String) -> Unit, onOpenGame: (String) -> Unit = {}) {
+fun GameScreen(id: String, onBack: () -> Unit, onOpenProfile: (String) -> Unit, onOpenGame: (String) -> Unit = {}) = WithGameSounds { OneGame(id, onBack, onOpenProfile, onOpenGame) }
+
+@Composable
+private fun OneGame(id: String, onBack: () -> Unit, onOpenProfile: (String) -> Unit, onOpenGame: (String) -> Unit) {
     if (id == "solo:chess") { SoloChess(onBack); return }
     if (id == "solo:ludo") { SoloLudo(onBack); return }
     if (id.startsWith("ludo:")) { LudoScreen(id.removePrefix("ludo:"), onBack, onOpenProfile); return }
@@ -439,12 +442,18 @@ fun GameScreen(id: String, onBack: () -> Unit, onOpenProfile: (String) -> Unit, 
     if (isLudo) { LudoScreen(id, onBack, onOpenProfile); return }
     val game = g
     val other = game?.other(me.id)
+    if (game != null) {
+        if (game.kind != "chess") BoardSounds(game.kind, game.board)
+        GameEndSounds(when (game.status) { "playing", "cancelled" -> null; "draw" -> GameSound.Draw; else -> if (game.winner == me.id) GameSound.Win else GameSound.Lose },
+            myTurn = if (game.status == "playing") game.turnId() == me.id else null)
+    }
     Scaffold(
         topBar = {
             TopAppBar(
                 navigationIcon = { IconButton(onClick = onBack) { Icon(PorchIcons.Back, "Back") } },
                 title = { Text(game?.let { gameName(it.kind) } ?: "Game", fontWeight = FontWeight.Bold) },
                 actions = {
+                    GameSoundButton()
                     if (game?.status == "playing") TextButton(onClick = { resigning = true }) { Text(if (game.moves == 0) "Cancel game" else "Give up") }
                     else if (game != null) TextButton(onClick = {
                         scope.launch { runCatching { Repo.hideGame(id) }.onSuccess { AppState.toast("Removed from your games"); onBack() }.onFailure { AppState.toast(Errors.message(it)) } }
@@ -561,6 +570,8 @@ private fun SoloGame(kind: String, onBack: () -> Unit) {
     val xs = board.count { it == 'x' }; val os = board.count { it == 'o' }
     val turn = if (xs == os) 'x' else 'o'
 
+    BoardSounds(kind, board)
+    GameEndSounds(when (result) { null -> null; "draw" -> GameSound.Draw; you.toString() -> GameSound.Win; else -> GameSound.Lose })
     // the phone's turn, after a short pause so it feels like a move
     LaunchedEffect(board, youFirst) {
         if (result == null && turn == phone) {
@@ -582,6 +593,7 @@ private fun SoloGame(kind: String, onBack: () -> Unit) {
             TopAppBar(
                 navigationIcon = { IconButton(onClick = onBack) { Icon(PorchIcons.Back, "Back") } },
                 title = { Text(gameName(kind), fontWeight = FontWeight.Bold) },
+                actions = { GameSoundButton() },
             )
         },
     ) { pad ->
