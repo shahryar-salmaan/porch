@@ -126,20 +126,21 @@ object Accounts {
     // (the log says how many, never who)
     fun load() { _kept.value = runCatching { book.all() }.getOrDefault(emptyList()); android.util.Log.i("Porch", "accounts kept: ${_kept.value.size}") }
 
-    private suspend fun <T> run(work: suspend () -> T): T = scope.async { one.withLock { try { work() } finally { load() } } }.await()
+    // (never call it "run": inside a coroutine Kotlin then takes its own run, and the list was not read again, Dec 2026)
+    private suspend fun <T> oneAtATime(work: suspend () -> T): T = scope.async { one.withLock { try { work() } finally { load() } } }.await()
 
-    suspend fun add(email: String, password: String) = run { steps.add(email, password, AppState.me ?: throw IllegalStateException("account_expired")); adding.value = false }
+    suspend fun add(email: String, password: String) = oneAtATime { steps.add(email, password, AppState.me ?: throw IllegalStateException("account_expired")); adding.value = false }
 
     fun open(id: String) {
         if (ViewAs.on || !_busy.compareAndSet(null, id)) return
         scope.async {
-            attempt { run { steps.use(id, AppState.me) } }.onFailure { AppState.toast(Errors.message(it)) }
+            attempt { oneAtATime { steps.use(id, AppState.me) } }.onFailure { AppState.toast(Errors.message(it)) }
             _busy.value = null
         }
     }
 
     /** Takes an account off this phone, with what was saved for it. */
-    suspend fun remove(a: SavedAccount) = run {
+    suspend fun remove(a: SavedAccount) = oneAtATime {
         steps.forget(a.id)
         AppState.wipe(a.me)
     }
@@ -148,7 +149,7 @@ object Accounts {
     internal fun drop(id: String) { runCatching { book.drop(id) }; load() }
 
     /** Makes a new account beside yours. True: its email must be confirmed first. */
-    suspend fun signUp(email: String, password: String, username: String, name: String): Boolean = run {
+    suspend fun signUp(email: String, password: String, username: String, name: String): Boolean = oneAtATime {
         val me = AppState.me ?: throw IllegalStateException("account_expired")
         if (others().size + 1 >= MOST) throw IllegalStateException("account_too_many")
         val session = Repo.signUpBeside(email, password, username, name)
