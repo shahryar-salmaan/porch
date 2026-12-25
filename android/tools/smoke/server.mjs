@@ -73,6 +73,9 @@ function answer(name, { host, one, eq, signIn }) {
     case 'profile_about': return [{ profile_id: eq('id') || nadia.id, current_city: 'Dhaka', hobbies: ['Tea'], links: [], languages: [], places: [] }];
     case 'notifications': return [['like', { post_id: 1, reaction: 'love' }], ['comment', { post_id: 1 }], ['follow', {}], ['broadcast', { broadcast: { title: 'Porch has a new look', body: 'Same house.' } }]]
       .map(([kind, more], i) => ({ id: i + 1, kind, created_at: ago(i * 100 + 5), read: i > 1, actor: who[1 + (i % 3)], ...more }));
+    case 'my_shop_light': return { balance: 120, welcome: true, wears: { frame: 'sunrise' }, items: [['sunrise', 'frame', 'Sunrise', 'ring', ['#FFB03A', '#FF4F7B']], ['aurora', 'frame', 'Aurora', 'ring-spin', ['#3DF5B0', '#4C7DFF']],
+      ['hat', 'frame', 'Paper hat', 'art', ['#D62839'], [{ d: 'M20 30 L50 2 L80 30 Z', f: '#D62839', m: 'sway', p: 0.2, q: [50, 30] }]], ['petals', 'effect', 'Petals', 'petals', ['#FF8CC6', '#FFD1E8']]]
+      .map(([i, kind, title, style, colors, art = null]) => ({ id: i, kind, name: title, price: 60, style, colors, art, art_key: art && i, pack: 'Porch', on_sale: true, owned: i === 'sunrise' })) };
     case 'my_streaks': return [{ chat_id: CHAT, days: 12, best: 14, today_done: true }];
     default: return one ? null : [];
   }

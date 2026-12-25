@@ -73,7 +73,9 @@ look() {
     [ $SECONDS -lt $end ] || { echo "On the screen: $seen"; tail -20 "$W/requests.log" 2>/dev/null; fail "'$2' never showed ($1)."; }
     sleep 1
   done
-  adb exec-out screencap -p > "$OUT/$1.png"; echo "ok  $1"
+  adb exec-out screencap -p > "$OUT/$1.png"
+  case $(words) in *"Something went wrong"*) fail "It says that something went wrong ($1).";; esac
+  echo "ok  $1"
 }
 
 echo "== signed out"
@@ -105,5 +107,5 @@ go notes apps/notes "Notes"
 go calendar apps/calendar "Calendar"
 go wallet apps/wallet "Wallet"
 go games apps/games "Games"
-go shop apps/shop "Shop"
+go shop apps/shop "Paper hat"
 echo "The finished app works."
