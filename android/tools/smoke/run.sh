@@ -56,7 +56,7 @@ sh_ "logcat -b crash -c"
 words() { sh_ "uiautomator dump $TMP/ui.xml > /dev/null 2>&1 && cat $TMP/ui.xml" 2>/dev/null | grep -oE '(text|content-desc)="[^"]+"' | cut -d'"' -f2 | tr '\n' '|' || true; }
 # presses the button with these words
 tap() {
-  local at; at=$(sh_ "cat $TMP/ui.xml" | tr '>' '\n' | grep -F "text=\"$1\"" | grep -oE 'bounds="\[[0-9]+,[0-9]+\]\[[0-9]+,[0-9]+\]"' | grep -oE '[0-9]+' | tr '\n' ' ' || true)
+  local at; at=$(sh_ "cat $TMP/ui.xml" | tr '>' '\n' | grep -E "(text|content-desc)=\"$1\"" | head -1 | grep -oE 'bounds="\[[0-9]+,[0-9]+\]\[[0-9]+,[0-9]+\]"' | grep -oE '[0-9]+' | tr '\n' ' ' || true)
   # shellcheck disable=SC2086
   set -- $at; [ $# -ge 4 ] && sh_ input tap $((($1 + $3) / 2)) $((($2 + $4) / 2)) || true
 }
@@ -91,9 +91,12 @@ adb push session.xml $TMP/session.xml > /dev/null
 sh_ "U=\$(stat -c %u $DATA); mkdir -p $DATA/shared_prefs; cp $TMP/session.xml $DATA/shared_prefs/porch_session.xml; chown -R \$U:\$U $DATA/shared_prefs; chmod 771 $DATA/shared_prefs; chmod 660 $DATA/shared_prefs/porch_session.xml; restorecon -R $DATA/shared_prefs" 2>&1 | grep -v SELinux || true
 sh_ am start -n $PKG/.MainActivity > /dev/null
 look home "Rain on the roof"
-go() { sh_ am start -a android.intent.action.VIEW -d "porch://$2" $PKG > /dev/null 2>&1; look "$1" "$3"; }
+go() { sh_ am start -n $PKG/.MainActivity -a android.intent.action.VIEW -d "porch://$2" > /dev/null 2>&1; look "$1" "$3"; }
 go chat c/cccccccc-cccc-4ccc-8ccc-cccccccccccc "Bring the blue umbrella"
 go post p/1 "The light in this one"
+tap Photo; look photo "1 of 3"
+sh_ input swipe 900 1000 150 1000 200; look next-photo "2 of 3"
+sh_ input keyevent 4
 go profile u/nadia "@nadia"
 go my-profile u/salma "@salma"
 go notifications notifications "Porch has a new look"
