@@ -156,12 +156,9 @@ object Repo {
     suspend fun deleteMyAccount(profileIds: List<String>) {
         for (p in profileIds) {
             runCatching {
-                val files = sb.storage.from("photos").list(p)
-                if (files.isNotEmpty()) {
-                    val paths = files.map { "$p/${it.name}" }
-                    sb.storage.from("photos").delete(paths)
-                    PhotoHost.forget(paths.map { "photos/$it" })
-                }
+                val names = attempt { db.rpc("my_files", buildJsonObject { put("p_profile", p) }).decodeAs<List<String>>() }.getOrNull()
+                    ?: sb.storage.from("photos").list(p).map { "$p/${it.name}" }
+                FileHost.remove(names)
             }
             runCatching { deleteMyIds(p) }
         }
@@ -177,32 +174,21 @@ object Repo {
         val bucket = if (chatId == null) "photos" else "chat-media"
         val folder = if (chatId == null) profileId else "$profileId/$chatId"
         val name = "$folder/${System.currentTimeMillis()}-${(100000..999999).random()}.$kind"
-        sb.storage.from(bucket).upload(name, bytes) {
-            upsert = false
-            contentType = when (kind) {
-                "gif" -> ContentType.Image.GIF; "png" -> ContentType.Image.PNG
-                "webp" -> ContentType("image", "webp"); else -> ContentType.Image.JPEG
-            }
-        }
+        FileHost.upload(bucket, name, bytes, if (kind == "jpg") "image/jpeg" else "image/$kind")
         return if (chatId == null) sb.storage.from(bucket).publicUrl(name) else "chat-media/$name"
     }
 
     /** A sticker picture into photos/<profile>/stickers/ (update 069); returns its public address. */
     suspend fun uploadSticker(profileId: String, webp: ByteArray): String {
         val name = "$profileId/stickers/${System.currentTimeMillis()}-${(100000..999999).random()}.webp"
-        sb.storage.from("photos").upload(name, webp) { upsert = false; contentType = ContentType("image", "webp") }
+        FileHost.upload("photos", name, webp, "image/webp")
         return sb.storage.from("photos").publicUrl(name)
     }
 
     /** A Porch sticker copied into your photos folder once, under a fixed name (so it's sent, not re-uploaded). */
     suspend fun uploadPorchSticker(profileId: String, name: String, webp: ByteArray): String {
         val path = "$profileId/stickers/porch2-$name.webp" // "2": redrawn in Dec 2026; ones sent before keep the old drawing
-        try {
-            sb.storage.from("photos").upload(path, webp) { upsert = false; contentType = ContentType("image", "webp") }
-        } catch (e: Exception) {
-            // already there from an earlier send: use it
-            if ("exists" !in (e.message ?: "").lowercase() && "duplicate" !in (e.message ?: "").lowercase() && "409" !in (e.message ?: "")) throw e
-        }
+        FileHost.upload("photos", path, webp, "image/webp", mayExist = true)   // already there from an earlier send: use it
         return sb.storage.from("photos").publicUrl(path)
     }
 
@@ -1136,7 +1122,7 @@ object Repo {
     suspend fun deleteMyPhotos(profileId: String, urls: List<String>) {
         val paths = urls.mapNotNull { it.substringAfter("/object/public/photos/", "").takeIf { p -> p.startsWith("$profileId/") && "/stickers/" !in p } }
         if (paths.isEmpty()) return
-        runCatching { sb.storage.from("photos").delete(paths); PhotoHost.forget(paths.map { "photos/$it" }) }
+        runCatching { FileHost.remove(paths) }
     }
 
     suspend fun report(me: String, postId: Long? = null, commentId: Long? = null, messageId: Long? = null, category: String, reason: String,
@@ -1549,19 +1535,18 @@ object Repo {
         db.rpc("set_chat_nickname", buildJsonObject { put("p_chat", chatId); put("p_profile", profile); put("p_nickname", nickname) })
     }
 
-    suspend fun chatLink(ref: String): String =
-        sb.storage.from("chat-media").createSignedUrl(ref.removePrefix("chat-media/"), 10.minutes)
+    suspend fun chatLink(ref: String): String = FileHost.link(ref.removePrefix("chat-media/"))
 
     /** A photo from one chat, put in another chat's private place. The server copies it, so it isn't downloaded and sent again. */
     suspend fun copyChatPhoto(ref: String, me: String, chatId: String): String {
         if (!ref.startsWith("chat-media/")) return ref   // a sticker: the same picture everywhere
         val ext = ref.substringAfterLast('.', "jpg")
         val name = "$me/$chatId/${System.currentTimeMillis()}-${(100000..999999).random()}.$ext"
-        return if (attempt { sb.storage.from("chat-media").copy(ref.removePrefix("chat-media/"), name) }.isSuccess) "chat-media/$name"
+        return if (FileHost.copy(ref.removePrefix("chat-media/"), name)) "chat-media/$name"
         else uploadPhoto(me, chatFile(ref), gif = ext == "gif", ext = ext, chatId = chatId)
     }
 
-    suspend fun chatFile(ref: String): ByteArray = sb.storage.from("chat-media").downloadAuthenticated(ref.removePrefix("chat-media/"))
+    suspend fun chatFile(ref: String): ByteArray = FileHost.download(ref.removePrefix("chat-media/"))
 
     suspend fun sentMessage(chatId: String, sender: String, clientId: String): Message? =
         db.from("messages").select {
@@ -1570,7 +1555,7 @@ object Repo {
 
     suspend fun sendVoice(chatId: String, me: String, bytes: ByteArray, ms: Long, replyTo: Long? = null, clientId: String? = null, wave: String? = null, ext: String = "m4a", forwarded: Boolean = false): Message {
         val name = "$me/$chatId/${System.currentTimeMillis()}-${(100000..999999).random()}.$ext"
-        sb.storage.from("chat-media").upload(name, bytes) { upsert = false; contentType = ContentType.parse(if (ext == "m4a") "audio/mp4" else "audio/$ext") }
+        FileHost.upload("chat-media", name, bytes, if (ext == "m4a") "audio/mp4" else "audio/$ext")
         val url = "chat-media/$name"
         com.porch.app.ui.chats.VoiceFiles.keep(url, bytes)   // your own is never downloaded again
         return db.from("messages").insert(buildJsonObject {

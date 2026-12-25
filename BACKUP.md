@@ -10,7 +10,7 @@ ID pictures sent for the green badge are never copied, because we promise to del
 1. Make a free account at https://dash.cloudflare.com/sign-up and turn on two-step sign-in (Profile → Authentication).
 2. Open **R2 Object Storage** and finish the sign-up there. It asks for your card. The first 10 GB are free; Porch needs less than 1 GB now.
 3. **Create bucket**. Name: `porch-backup`. Leave public access off.
-4. In R2, open **Manage API tokens** → **Create API token**. Permission: **Object Read & Write**, only for `porch-backup`. Keep the page open: it shows the keys once.
+4. In R2, open **Manage API tokens** → **Create API token**. Permission: **Object Read & Write**, only for the two buckets `porch-backup` and `porch-photos`. Keep the page open: it shows the keys once.
 
 **2. Supabase**
 1. Press **Connect** at the top of the project, and copy the **Session pooler** address (port 5432). Put your database password in it, in place of `[YOUR-PASSWORD]`.
@@ -50,4 +50,5 @@ pg_restore --no-owner --data-only --table=posts -d "<address of a new, empty pro
 ```
 
 Try it on a new project first, never on the live one. Photos: an rclone "crypt" remote over `porch-backup/files`, with the same password
-(standard file names, no second password), then copy `now/`.
+(standard file names, no second password), then copy `now/`
+(`now/cloudflare` is what was in the bucket `porch-photos`).

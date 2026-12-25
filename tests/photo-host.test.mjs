@@ -12,8 +12,9 @@ function setup(originals) {
     get: async (k) => (kept.has(k) ? { body: kept.get(k).body, httpEtag: '"e"', httpMetadata: { contentType: kept.get(k).type }, text: async () => kept.get(k).body } : null),
     put: async (k, body, o) => { kept.set(k, { body, type: o?.httpMetadata?.contentType }); },
     delete: async (ks) => { for (const k of ks) kept.delete(k); },
-    list: async ({ limit, cursor }) => {
-      const all = [...kept.keys()].sort(); const from = Number(cursor || 0);
+    head: async (k) => (kept.has(k) ? { customMetadata: {} } : null),
+    list: async ({ prefix = '', limit, cursor }) => {
+      const all = [...kept.keys()].filter((k) => k.startsWith(prefix)).sort(); const from = Number(cursor || 0);
       return { objects: all.slice(from, from + limit).map((key) => ({ key })), truncated: from + limit < all.length, cursor: String(from + limit) };
     },
   } };

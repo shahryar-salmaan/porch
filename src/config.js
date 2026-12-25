@@ -6,7 +6,7 @@ export const APP = {
   // The PUBLIC GitHub repository the Android build publishes each APK to (see ANDROID.md).
   // The download page (#/download) and the app's update check read its latest release.
   releasesRepo: import.meta.env?.VITE_RELEASES_REPO || 'shahryar-salmaan/porch-releases',
-  // Porch's photo helper at Cloudflare (cloudflare/README.md). Set to nothing, photos come straight from Supabase.
+  // Porch's file helper at Cloudflare (cloudflare/README.md). Set to nothing, files are saved at and come from Supabase.
   // The Android app has the same address in android/app/build.gradle.kts (PHOTOS_URL).
   photosUrl: import.meta.env?.VITE_PHOTOS_URL ?? 'https://porch-photos.porch-bd.workers.dev',
 };

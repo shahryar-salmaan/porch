@@ -1,5 +1,6 @@
 import { buildExport } from '../lib/dataExport.js';
 import { viewAs } from '../lib/viewAs.js';
+import { files, publicUrl } from '../lib/files.js';
 import { useCallback, useEffect, useRef, useState } from 'react';
 import { LINK_KINDS, cancelRequest, requestIdBadge } from '../lib/verification.js';
 import { Icon } from './Icons.jsx';
@@ -419,14 +420,12 @@ export function DeveloperSection() {
     if (!editing || !editing.name.trim() || savingBot) return;
     setSavingBot(true);
     try {
-      const bucket = supabase.storage.from('bot-avatars');
       const uploadImage = async (file, square) => {
         if (!file) return null;
         const photo = await shrinkImage(file, square ? 512 : 1200, 0.8, square);
         const path = `${editing.id}/${crypto.randomUUID()}.jpg`;
-        const { error } = await bucket.upload(path, photo, { contentType: 'image/jpeg', upsert: false });
-        if (error) throw error;
-        return bucket.getPublicUrl(path).data.publicUrl;
+        await files.upload('bot-avatars', path, photo, 'image/jpeg');
+        return publicUrl('bot-avatars', path);
       };
       const avatarUrl = await uploadImage(editing.avatarFile, true);
       const coverUrl = await uploadImage(editing.coverFile, false);

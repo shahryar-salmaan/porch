@@ -59,6 +59,7 @@ jobs:
         if: matrix.what == 'files'
         env:
           FROM: 'porch:'
+          KEPT: 'r2:porch-photos'
           RCLONE_CONFIG_PORCH_TYPE: s3
           RCLONE_CONFIG_PORCH_PROVIDER: Other
           RCLONE_CONFIG_PORCH_ENDPOINT: https://${{ secrets.SUPABASE_PROJECT_REF }}.storage.supabase.co/storage/v1/s3

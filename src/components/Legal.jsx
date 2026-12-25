@@ -180,8 +180,8 @@ export function Privacy({ signedIn }) {
 
       <h2>Where it is kept</h2>
       <p>
-        {app} uses Supabase (database, storage, sign-in) and Google Firebase (phone notifications). Your data may be stored on
-        their servers outside Bangladesh. A locked (encrypted) backup may be kept with Cloudflare for up to 30 days, without ID photos. Cloudflare also delivers photos from posts, comments and profiles, never chat photos. We keep it while your account exists; deleting your account removes it, except
+        {app} uses Supabase (database, sign-in and some files), Cloudflare (photos and voice messages) and Google Firebase (phone notifications). Your data may be stored on
+        their servers outside Bangladesh. A locked (encrypted) backup may be kept with Cloudflare for up to 30 days, without ID photos. Photos and voice messages from chats are kept in a private place there and open only for people in the chat, or in a safety review. ID photos are never kept with Cloudflare. We keep it while your account exists; deleting your account removes it, except
         what we must keep for safety reports or the law.
       </p>
 
