@@ -106,6 +106,8 @@ export async function fetchFriendships(myId) {
 // details are never shown; they are logged to the developer console instead.
 const errorRules = [
   [/mini_app_full/, 'err_mini_full'],
+  [/^account_same$/, 'err_account_same'],
+  [/^account_expired$/, 'err_account_expired'],
   [/read_only_view|read-only transaction/i, 'err_read_only'],
   [/view_as_ended/i, 'err_view_ended'],
   [/view_as_private/i, 'err_view_private'],

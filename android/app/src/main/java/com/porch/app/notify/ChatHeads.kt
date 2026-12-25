@@ -58,8 +58,9 @@ object ChatHeads {
     private const val PREFS = "chat_heads"
     const val CHANNEL = "chat_heads"
 
+    /** On unless the person switched them off. They show only once Android's permission is given ([canDraw]), which nobody can give for them. */
     fun enabled(context: Context): Boolean =
-        context.getSharedPreferences(PREFS, Context.MODE_PRIVATE).getBoolean("on", false)
+        context.getSharedPreferences(PREFS, Context.MODE_PRIVATE).getBoolean("on", true)
 
     fun setEnabled(context: Context, on: Boolean) {
         context.getSharedPreferences(PREFS, Context.MODE_PRIVATE).edit().putBoolean("on", on).apply()

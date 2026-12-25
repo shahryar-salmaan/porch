@@ -389,7 +389,7 @@ fun MessageBubble(
                                         MessagePhotos(msg.photoUrls, 260.dp,
                                             Modifier.padding(bottom = 6.dp).clip(RoundedCornerShape(14.dp)),
                                             onOpen = { viewing = it },
-                                            onOptions = { haptics.performHapticFeedback(HapticFeedbackType.LongPress); onLongPress() })
+                                            onOptions = { haptics.performHapticFeedback(HapticFeedbackType.LongPress); onLongPress() }, fill = true)
                                     }
                                     if (msg.audioUrl != null) VoicePlayer(
                                         msg.audioUrl, (m.audioMs ?: 0).toLong(), LocalContentColor.current, m.audioWave, m.id, unheard = !mine && VoiceFiles.isNew(msg),
@@ -801,12 +801,13 @@ private fun MessagePhotos(
     modifier: Modifier,
     onOpen: (String) -> Unit,
     onOptions: () -> Unit,
+    fill: Boolean = false,
 ) {
     if (photos.size == 1) {
         val url = attachmentUrl(photos.first())
         ChatPhoto(url, maxHeight, modifier.combinedClickable(
             onClick = { if (url != null) onOpen(photos.first()) }, onLongClick = onOptions, onLongClickLabel = "More options",
-        ), shapeKey = photos.first())
+        ), shapeKey = photos.first(), fill = fill)
         return
     }
     Column(modifier.width(ChatPhotoWidth), verticalArrangement = Arrangement.spacedBy(2.dp)) {
@@ -846,15 +847,20 @@ private fun chatPhotoModel(url: String?, ref: String? = null): ImageRequest? {
     }
 }
 
-/** One photo in a chat, in its own shape (very wide or tall ones are fitted into a limit). */
+/** How big a photo of this shape (width / height) is in a chat: a tall one is narrower, never with empty bars beside it. */
+internal fun chatPhotoSize(ratio: Float, maxHeight: Float, fill: Boolean = false, width: Float = 228f): Pair<Float, Float> {
+    val shape = ratio.coerceIn(if (fill) width / maxHeight else 0.4f, 2.6f)   // beyond that a little is cut off; the whole photo opens on a tap
+    return if (width / shape <= maxHeight) width to width / shape else maxHeight * shape to maxHeight
+}
+
+/** One photo in a chat, in its own shape. [fill]: always the full width, for a bubble that holds something else too. */
 @Composable
-fun ChatPhoto(url: String?, maxHeight: androidx.compose.ui.unit.Dp, modifier: Modifier = Modifier, shapeKey: String? = url) {
-    val width = ChatPhotoWidth
+fun ChatPhoto(url: String?, maxHeight: androidx.compose.ui.unit.Dp, modifier: Modifier = Modifier, shapeKey: String? = url, fill: Boolean = false) {
     // Square only until the photo is here, then its real shape: no grey bars, nothing cut off.
     // The chat is laid out from the bottom, so the newer messages below stay where they are.
     var ratio by remember(shapeKey) { mutableStateOf(shapeKey?.let(PhotoShapes::of) ?: 1f) }
-    val shown = ratio.coerceIn(width.value / maxHeight.value, 2.2f)
-    val frame = modifier.width(width).aspectRatio(shown)
+    val (wide, high) = chatPhotoSize(ratio, maxHeight.value, fill, ChatPhotoWidth.value)
+    val frame = modifier.width(wide.dp).aspectRatio(wide / high)
         .background(MaterialTheme.colorScheme.surfaceContainerHighest)
     // Keep the photo bubble on screen even while the private URL is being fetched.
     var loaded by remember(shapeKey) { mutableStateOf(false) }
@@ -862,7 +868,7 @@ fun ChatPhoto(url: String?, maxHeight: androidx.compose.ui.unit.Dp, modifier: Mo
     var tries by remember(shapeKey) { mutableStateOf(0) }
     Box(frame, contentAlignment = Alignment.Center) {
     androidx.compose.runtime.key(tries) { AsyncImage(
-        chatPhotoModel(url, shapeKey), "Photo", contentScale = ContentScale.Fit,
+        chatPhotoModel(url, shapeKey), "Photo", contentScale = ContentScale.Crop,
         onError = { if (url != null && !loaded) failed = true },
         onSuccess = { s ->
             loaded = true; failed = false

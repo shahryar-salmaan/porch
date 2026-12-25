@@ -1709,9 +1709,10 @@ function ChatAttachmentPhoto({ photoRef, viewer, onOpen }) {
 function ChatPhoto({ src, shapeKey = src, onLoad, onOpen }) {
   const [ratio, setRatio] = useState(() => shapeOf(shapeKey) || 1);
   const [ready, setReady] = useState(false);
+  const shape = Math.min(2.6, Math.max(0.4, ratio)); // a tall photo is narrower: nothing cut off, no bars beside it
   return (
     <img className={`msg-img ${ready ? 'ready' : ''}`} src={src} alt="" loading="lazy"
-      style={{ aspectRatio: Math.min(2.2, Math.max(0.75, ratio)), cursor: onOpen ? 'zoom-in' : undefined }}
+      style={{ aspectRatio: shape, '--wide': `${Math.round(320 * shape)}px`, cursor: onOpen ? 'zoom-in' : undefined }}
       onClick={onOpen ? (e) => { e.stopPropagation(); onOpen(); } : undefined}
       onLoad={(e) => {
         const { naturalWidth: w, naturalHeight: h } = e.currentTarget;

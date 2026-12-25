@@ -745,25 +745,30 @@ fun MeScreen(
     }
     if (switching) PorchSheet(if (me.profiles.size > 1) "Switch profile" else "Your profile", onDismiss = { switching = false }) { close ->
         ProfileChoices(me.profiles, me.id, onPick = { id -> close { if (id != me.id) AppState.switchProfile(id) } },
-            onAdd = { close { onOpenSettings("profile") } }, onSignOut = { close { confirmSignOut = true } })
+            onAdd = { close { onOpenSettings("profile") } },
+            accounts = { if (!com.porch.app.data.ViewAs.on) com.porch.app.ui.auth.KeptAccounts(removable = false) },
+            onAddAccount = { close { com.porch.app.data.Accounts.adding.value = true } }.takeIf { !com.porch.app.data.ViewAs.on }, onSignOut = { close { confirmSignOut = true } })
     }
     if (confirmSignOut) {
         val context = LocalContext.current
-        ConfirmDialog("Sign out?", "You'll stop getting notifications on this phone.", "Sign out",
+        ConfirmDialog("Sign out?", com.porch.app.ui.auth.signOutWords(), "Sign out",
             onConfirm = { AppState.signOut { com.porch.app.notify.PushTokens.unregister(context) } }, onDismiss = { confirmSignOut = false })
     }
 }
 
 /** Your profiles and pages with the one in use ticked, then adding another and signing out. */
 @Composable
-internal fun ProfileChoices(profiles: List<Profile>, current: String, onPick: (String) -> Unit, onAdd: () -> Unit, onSignOut: () -> Unit) {
+internal fun ProfileChoices(profiles: List<Profile>, current: String, onPick: (String) -> Unit, onAdd: () -> Unit, onSignOut: () -> Unit,
+    accounts: @Composable () -> Unit = {}, onAddAccount: (() -> Unit)? = null) {
     Column(Modifier.padding(horizontal = Space.sm)) {
         profiles.forEach { pr ->
             val on = pr.id == current
             ItemRow(pr.displayName, "@${pr.username}" + if (pr.isPage) " · Page" else "", leading = { Avatar(pr.avatarUrl, pr.displayName, 48.dp, id = pr.id) },
                 trailing = { com.porch.app.ui.components.PickMark(on) }, modifier = Modifier.semantics { selected = on }, onClick = { onPick(pr.id) })
         }
+        accounts()   // other accounts kept on this phone
         androidx.compose.material3.HorizontalDivider(Modifier.padding(horizontal = Space.lg, vertical = Space.sm), thickness = 0.5.dp, color = MaterialTheme.colorScheme.outlineVariant)
+        if (onAddAccount != null) ItemRow("Add another account", icon = PorchIcons.AddPeople, onClick = onAddAccount)
         ItemRow("Add a profile or page", icon = PorchIcons.Plus, onClick = onAdd)
         ItemRow("Sign out", icon = PorchIcons.Leave, danger = true, onClick = onSignOut)
     }

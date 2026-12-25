@@ -88,6 +88,9 @@ object OfflineStore {
         if (f.exists()) Backend.json.decodeFromString(serializer, f.readText()) else null
     }.getOrNull()
 
+    /** One profile's things only (its account left this phone, others stay). */
+    fun clear(context: Context, profileId: String) { runCatching { dir(context, profileId).deleteRecursively() } }
+
     fun clearAll(context: Context) {
         runCatching { File(context.filesDir, "offline").deleteRecursively() }
     }

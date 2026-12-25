@@ -140,6 +140,8 @@ object AppState {
                         // Opening Porch (or a chat head) after Android closed it: show your saved
                         // profile at once, then check it with the server in the background.
                         val account = s.session.user?.id
+                        // Another account took over (an email link): nothing of the one before stays on screen.
+                        if (me != null && account != null && me?.accountId != account) { leaveAccount(); publishStatus(AppStatus.Starting) }
                         if (me?.accountId != account) {
                             notificationCache.clear()
                             chatAttachmentLinks.clear()
@@ -285,7 +287,7 @@ object AppState {
                     Triple(profiles, activeId, staffQ.await() to banQ.await())
                 }
             }
-            if (ViewAs.on) return@launch   // a view opened meanwhile
+            if (ViewAs.on || (Repo.accountId() ?: accountId) != accountId) return@launch   // a view opened, or you switched accounts, meanwhile
             result.onSuccess { (profiles, activeId, extra) ->
                 if (profiles.isEmpty()) {
                     publishStatus(AppStatus.NoProfile)
@@ -317,15 +319,7 @@ object AppState {
         stopLive()
         com.porch.app.notify.ChatHeadService.stopAll()
         change()
-        MiniApps.closeAll()   // theirs never mix with yours; your own open again from the phone
-        com.porch.app.ui.chats.ChatCache.clear()
-        com.porch.app.ui.profile.ProfileMemory.clear()
-        KnownPeople.clear()
-        sharedChats.clear()
-        receiptBook.clear()
-        PostViews.forget()
-        streaks.value = emptyMap(); pinnedChats.value = emptyMap()
-        unreadNotifications.value = 0; unreadChats.value = 0; incomingRequests.value = 0
+        forgetPerson()
         val view = ViewAs.now.value
         if (view != null) {
             publishStatus(AppStatus.SignedIn(Me(view.account, listOf(view.profile), view.profile, null, null)))
@@ -340,6 +334,74 @@ object AppState {
         }
         bump(); bumpChats()
         refreshCounters()
+    }
+
+    /** Everything about one person that is only in memory. */
+    private fun forgetPerson() {
+        MiniApps.closeAll()   // theirs never mix with yours; your own open again from the phone
+        com.porch.app.ui.chats.ChatCache.clear()
+        com.porch.app.ui.profile.ProfileMemory.clear()
+        KnownPeople.clear()
+        sharedChats.clear()
+        receiptBook.clear()
+        PostViews.forget()
+        streaks.value = emptyMap(); pinnedChats.value = emptyMap()
+        unreadNotifications.value = 0; unreadChats.value = 0; incomingRequests.value = 0
+    }
+
+    // ---- several accounts on this phone (Accounts.kt)
+    /** Leaves the account in use without signing it out. What is saved for it stays on the phone, under its own profiles. A Trip alarm keeps running. */
+    private fun leaveAccount() {
+        stopLive()
+        com.porch.app.notify.ChatHeadService.stopAll()
+        forgetPerson()
+        Repo.forgetChats()
+        com.porch.app.ui.chats.Stickers.forget()
+        com.porch.app.ui.chats.VoicePlayback.stop()
+        _chatHistory.value = emptyMap(); _reactionVersions.value = emptyMap()
+        checkedOnce = false; lastCheck = 0L; switching = false
+        val app = runCatching { com.porch.app.PorchApp.instance }.getOrNull() ?: return
+        com.porch.app.notify.Notifier.clearSocial(app)
+        com.porch.app.notify.Reminders.clear(app)   // the next account's own are set when its mini apps open
+    }
+
+    /** The app becomes another account. [to]: who they are, as saved, shown at once and then checked; [take] brings in their sign-in. */
+    internal suspend fun changeAccount(to: Me?, take: suspend () -> Unit) {
+        val before = me
+        if (before != null) kotlinx.coroutines.coroutineScope {
+            // this phone gets notifications for the account in use only
+            launch { kotlinx.coroutines.withTimeoutOrNull(3000) { com.porch.app.notify.PushTokens.unregister(com.porch.app.PorchApp.instance) } }
+            if (MiniApps.unsent) launch { runCatching { MiniApps.flush() } }
+        }
+        leaveAccount()
+        if (to != null) saveMe(to) else forgetMe()
+        publishStatus(AppStatus.Starting)
+        try { take() } catch (e: Throwable) {
+            if (before != null) { saveMe(before); restore(before.accountId) }
+            reload(); throw e
+        }
+        Outbox.flush()   // what waited for this account
+    }
+
+    /** An account left this phone while others stay: what was saved for its profiles goes. */
+    internal fun wipe(who: Me) {
+        val app = com.porch.app.PorchApp.instance
+        val shared = Accounts.kept.value.filter { it.id != who.accountId }.flatMap { a -> a.me.profiles.map { it.id } } +
+            (me?.takeIf { it.accountId != who.accountId }?.profiles?.map { it.id }.orEmpty())   // a page two accounts run
+        val ids = who.profiles.map { it.id } - shared.toSet()
+        Outbox.clear(ids)
+        ids.forEach {
+            OfflineStore.clear(app, it)
+            com.porch.app.ui.chats.Drafts.clear(app, it)
+            com.porch.app.ui.chats.Stickers.clear(app, it)
+        }
+    }
+
+    /** See [Accounts.keepBeforeLink]. The app may only just be opening, so both are read from the phone. */
+    internal fun keepBeforeLink() {
+        val saved = me ?: runCatching { mePrefs.getString("me", null)?.let { saveJson.decodeFromString(Me.serializer(), it) } }.getOrNull()
+        val session = DurableSessionManager(com.porch.app.PorchApp.instance).saved()
+        Accounts.keepBeforeLink(saved, session?.takeIf { it.user?.id == saved?.accountId })
     }
 
     private fun reloadView() {
@@ -430,17 +492,23 @@ object AppState {
             runCatching { beforeSignOut() }
             runCatching { MiniApps.flush() }
             MiniApps.closeAll()
-            com.porch.app.ui.chats.Stickers.clear()
+            val leaving = me; val stay = Accounts.others().isNotEmpty()
+            leaving?.let { Accounts.drop(it.accountId) }
+            com.porch.app.ui.chats.Stickers.forget()
             com.porch.app.ui.chats.VoicePlayback.stop(); com.porch.app.ui.chats.VoiceFiles.clear()
             com.porch.app.notify.Reminders.clear(com.porch.app.PorchApp.instance)
             com.porch.app.notify.TripAlarm.clear(com.porch.app.PorchApp.instance)
             com.porch.app.ui.chats.ChatCache.clear(); Repo.forgetChats()
-            com.porch.app.ui.chats.Drafts.clearAll(com.porch.app.PorchApp.instance)
             com.porch.app.ui.profile.ProfileMemory.clear()
             KnownPeople.clear()
             // nothing saved for offline, or waiting to be sent, stays for the next person
-            Outbox.clear()
-            OfflineStore.clearAll(com.porch.app.PorchApp.instance)
+            if (stay && leaving != null) wipe(leaving)   // (other accounts stay on this phone, with their own things)
+            else {
+                Outbox.clear()
+                OfflineStore.clearAll(com.porch.app.PorchApp.instance)
+                com.porch.app.ui.chats.Drafts.clearAll(com.porch.app.PorchApp.instance)
+                com.porch.app.ui.chats.Stickers.clear()
+            }
             runCatching { Repo.signOut() }
             stopLive(); forgetMe()
             publishStatus(AppStatus.SignedOut)

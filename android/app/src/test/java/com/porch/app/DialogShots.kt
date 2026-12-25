@@ -47,12 +47,25 @@ class DialogShots {
     @Test fun sheets() { listOf(false, true).forEach { dark -> shot("choice-sheets", dark) {
         Column(verticalArrangement = androidx.compose.foundation.layout.Arrangement.spacedBy(12.dp)) {
             Sheet { SheetBody("Switch profile", null) {
-                com.porch.app.ui.profile.ProfileChoices(listOf(Fake.me, Fake.me.copy(id = "2", username = "nadia", displayName = "Nadia Rahman"), Fake.me.copy(id = "3", username = "porch", displayName = "Porch", isPage = true)), "me", {}, {}, {})
+                com.porch.app.ui.profile.ProfileChoices(listOf(Fake.me, Fake.me.copy(id = "2", username = "nadia", displayName = "Nadia Rahman"), Fake.me.copy(id = "3", username = "porch", displayName = "Porch", isPage = true)), "me", {}, {}, {},
+                    accounts = { com.porch.app.ui.auth.SavedAccountRows(listOf(keptAccount), null, {}) }, onAddAccount = {})
             } }
             Sheet { SheetBody("Mute notifications", "Messages still arrive. Your phone just stays quiet about this chat.") {
                 MuteChoices(java.time.LocalDateTime.of(2026, 12, 23, 20, 18)) {}
             } }
         }
+    } } }
+
+    private val keptAccount = Fake.me.copy(id = "9", username = "salma", displayName = "Salma Khatun").let {
+        com.porch.app.data.SavedAccount("acc9", com.porch.app.data.Me("acc9", listOf(it), it, null, null),
+            io.github.jan.supabase.auth.user.UserSession(accessToken = "", refreshToken = "", expiresIn = 0, tokenType = "bearer", user = null))
+    }
+    @Test fun addAccount() { listOf(false, true).forEach { dark -> shot("add-account", dark) { com.porch.app.ui.auth.AuthScreen(adding = "Shahryar Salmaan") } } }
+    @Test fun chatsMenu() { listOf(false, true).forEach { dark -> shot("chats-menu", dark) { Box(Modifier.width(260.dp)) { Column { com.porch.app.ui.chats.ChatHeadsChoice({}) {} } } } } }
+
+    @Test fun prayerCity() { listOf(false, true).forEach { dark -> shot("prayer-city", dark) {
+        val all = java.io.File("src/main/assets/cities.tsv").useLines { com.porch.app.ui.apps.WorldCities.parse(it) }
+        com.porch.app.ui.apps.CityChoices(all, all.first { it.code == "MA" }.places[0].city) {}
     } } }
 
     @Test fun mutePage() { listOf(false, true).forEach { dark -> shot("mute-page", dark) {

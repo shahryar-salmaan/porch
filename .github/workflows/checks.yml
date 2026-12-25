@@ -73,7 +73,7 @@ jobs:
           "$ANDROID_HOME/cmdline-tools/latest/bin/sdkmanager" "platforms;android-37.2" "build-tools;37.0.0"
           cd android
           chmod +x gradlew
-          ./gradlew compileDebugKotlin testDebugUnitTest --no-daemon
+          ./gradlew compileDebugKotlin testDebugUnitTest lintDebug --no-daemon   # lint: nothing older phones don't have
       # when a test fails: why (made-up data only)
       - if: failure()
         uses: actions/upload-artifact@v4

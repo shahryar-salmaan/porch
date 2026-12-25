@@ -1,5 +1,5 @@
 import { Component, Suspense, useCallback, useEffect, useMemo, useState } from 'react';
-import { supabase, isConfigured } from './supabase.js';
+import { accounts, supabase, isConfigured } from './supabase.js';
 import { APP } from './config.js';
 import { AppContext, useLiveVersion, usePresence } from './lib/live.js';
 import { startScrollMemory } from './lib/scrollMemory.js';
@@ -15,7 +15,7 @@ import { SinglePost } from './components/Feed.jsx';
 import { FeedbackHost, showError } from './lib/feedback.jsx';
 import Download, { GetAppBar } from './components/Download.jsx';
 import { lazyPage } from './lib/lazyPage.js';
-import { viewAs } from './lib/viewAs.js';
+import { closeView, viewAs } from './lib/viewAs.js';
 import ViewBar from './components/ViewBar.jsx';
 import ChatSkeleton from './components/ChatSkeleton.jsx';
 
@@ -97,10 +97,19 @@ function Root() {
   const [recovery, setRecovery] = useState(false);
 
   useEffect(() => {
-    supabase.auth.getSession().then(({ data }) => setSession(data.session));
+    let last = null; // whose sign-in this tab shows
+    supabase.auth.getSession().then(({ data }) => { last ||= data.session?.user.id; setSession(data.session); });
     const { data } = supabase.auth.onAuthStateChange((event, s) => {
+      // Another account took over, here or in another tab: start fresh, so nothing of the one before is on screen.
+      if (s && last && s.user.id !== last) {
+        if (viewAs) return closeView();
+        try { sessionStorage.clear(); } catch { /* blocked */ }
+        window.location.hash = '#/';
+        return window.location.reload();
+      }
+      if (event === 'SIGNED_OUT') { forgetChats(); forgetChatFiles(); accounts?.drop(last); }
+      last = s?.user.id || null;
       setSession(s);
-      if (event === 'SIGNED_OUT') { forgetChats(); forgetChatFiles(); }
       if (event === 'PASSWORD_RECOVERY') setRecovery(true);
     });
     return () => data.subscription.unsubscribe();
@@ -300,6 +309,7 @@ function SignedIn({ accountId }) {
     );
   }
   if (!me) return <div className="center-page muted">{t('loading')}</div>;
+  if (route.page === 'add-account' && accounts) return <Auth adding={me} accountId={accountId} />;
 
   let page;
   if (route.page === 'u' && route.param) page = <Profile username={route.param} />;

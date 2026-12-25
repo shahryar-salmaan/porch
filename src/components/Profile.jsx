@@ -11,6 +11,7 @@ import { useDismiss } from '../lib/useDismiss.js';
 import { Composer } from './Feed.jsx';
 import { Icon } from './Icons.jsx';
 import { supabase } from '../supabase.js';
+import { SwitchTo, signOutText } from './SavedAccounts.jsx';
 import { useApp } from '../lib/live.js';
 import { useT } from '../lib/i18n.jsx';
 import { fetchBadges, loadBadgeCatalog, uploadPhoto, friendlyError } from '../lib/util.js';
@@ -642,7 +643,7 @@ function AdminTools({ profile, badges, onChanged }) {
 // The "⋯" next to the profile buttons: share link, report, unfriend, block.
 function ProfileMenu({ profile, isMe, onPreview, blocked, friends, onUnfriend, onBlock }) {
   const t = useT();
-  const { me } = useApp();
+  const { me, accountId } = useApp();
   const [open, setOpen] = useState(false);
   const link = `${window.location.origin}/#/u/${encodeURIComponent(profile.username)}`;
   async function share() {
@@ -666,6 +667,7 @@ function ProfileMenu({ profile, isMe, onPreview, blocked, friends, onUnfriend, o
       {open && (
         <div className="menu">
           {onPreview && <button onClick={() => { setOpen(false); onPreview(); }}><Icon name="eye" size={18} /> {t('viewAsMine')}</button>}
+          {isMe && <SwitchTo onDone={() => setOpen(false)} />}
           {isMe && [['saved', 'bookmark', 'savedPosts'], ['coins', 'coins', 'coinsWord'], ['shop', 'shop', 'shop']].map(([to, icon, label]) => (
             <a key={to} href={`#/${to}`} onClick={() => setOpen(false)}><Icon name={icon} size={18} /> {t(label)}</a>
           ))}
@@ -682,7 +684,7 @@ function ProfileMenu({ profile, isMe, onPreview, blocked, friends, onUnfriend, o
           {isMe && (
             <button onClick={async () => {
               setOpen(false);
-              if (await ask(t('signOutConfirm'), { danger: false, confirm: t('signOut') })) supabase.auth.signOut({ scope: 'local' });
+              if (await ask(t(signOutText(accountId)), { danger: false, confirm: t('signOut') })) supabase.auth.signOut({ scope: 'local' });
             }}><Icon name="logout" size={18} /> {t('signOut')}</button>
           )}
         </div>

@@ -64,12 +64,42 @@ object Repo {
         sb.auth.signInWith(Email) { this.email = email.trim(); this.password = password }
     }
 
-    /** Returns true when the account still needs its email confirmed. */
     /** Same as the website's TERMS_VERSION (src/components/Legal.jsx). */
     const val TERMS_VERSION = "2026-12-25"
 
+    /** A connection of its own, kept nowhere: what it signs in to never replaces the sign-in in use. */
+    private suspend fun <T> beside(work: suspend (Auth) -> T): T {
+        val temporary = createSupabaseClient(
+            com.porch.app.BuildConfig.SUPABASE_URL,
+            com.porch.app.BuildConfig.SUPABASE_ANON_KEY,
+        ) { install(Auth) { minimalConfig() } }
+        try { return work(temporary.auth) } finally { temporary.close() }
+    }
+
+    suspend fun signInBeside(email: String, password: String) = beside { auth ->
+        auth.signInWith(Email) { this.email = email.trim(); this.password = password }
+        auth.currentSessionOrNull() ?: error("account_expired")
+    }
+
+    suspend fun signOutBeside(session: io.github.jan.supabase.auth.user.UserSession) = beside { auth ->
+        auth.importSession(session, autoRefresh = false)
+        auth.signOut(SignOutScope.LOCAL)
+    }
+
+    /** Null: the new account's email must be confirmed first. */
+    suspend fun signUpBeside(email: String, password: String, username: String, displayName: String) = beside { auth ->
+        signUpAt(auth, email, password, username, displayName)
+        auth.currentSessionOrNull()
+    }
+
+    /** Returns true when the account still needs its email confirmed. */
     suspend fun signUp(email: String, password: String, username: String, displayName: String): Boolean {
-        sb.auth.signUpWith(Email, redirectUrl = Backend.AUTH_REDIRECT) {
+        signUpAt(sb.auth, email, password, username, displayName)
+        return sb.auth.currentSessionOrNull() == null
+    }
+
+    private suspend fun signUpAt(auth: Auth, email: String, password: String, username: String, displayName: String) {
+        auth.signUpWith(Email, redirectUrl = Backend.AUTH_REDIRECT) {
             this.email = email.trim()
             this.password = password
             data = buildJsonObject {
@@ -79,22 +109,16 @@ object Repo {
                 put("terms_version", TERMS_VERSION)
             }
         }
-        return sb.auth.currentSessionOrNull() == null
     }
 
     // An OTP is a login credential. Never persist its session or attach it to the main app.
     suspend fun recoverWithCode(email: String, code: String, password: String) {
-        val temporary = createSupabaseClient(
-            com.porch.app.BuildConfig.SUPABASE_URL,
-            com.porch.app.BuildConfig.SUPABASE_ANON_KEY,
-        ) { install(Auth) { minimalConfig() } }
-        try {
-            temporary.auth.verifyEmailOtp(type = OtpType.Email.RECOVERY, email = email.trim(), token = code.trim())
-            check(temporary.auth.currentSessionOrNull() != null)
-            temporary.auth.updateUser { this.password = password }
-        } finally {
-            runCatching { temporary.auth.signOut(SignOutScope.LOCAL) }
-            temporary.close()
+        beside { auth ->
+            try {
+                auth.verifyEmailOtp(type = OtpType.Email.RECOVERY, email = email.trim(), token = code.trim())
+                check(auth.currentSessionOrNull() != null)
+                auth.updateUser { this.password = password }
+            } finally { runCatching { auth.signOut(SignOutScope.LOCAL) } }
         }
     }
 

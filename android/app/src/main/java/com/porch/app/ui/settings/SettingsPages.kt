@@ -155,7 +155,7 @@ internal fun AccountSection() {
         ItemRow("Sign out of this phone", icon = PorchIcons.Leave, arrow = false, onClick = { leaving = true })
         ItemRow("Delete my account", "All your profiles, pages, posts, photos and messages, for good", PorchIcons.Trash, danger = true, onClick = { deleting = true })
     }
-    if (leaving) ConfirmDialog("Sign out?", "You'll stop getting notifications on this phone.", "Sign out",
+    if (leaving) ConfirmDialog("Sign out?", com.porch.app.ui.auth.signOutWords(), "Sign out",
         onConfirm = { leaving = false; AppState.signOut { PushTokens.unregister(context) } }, onDismiss = { leaving = false })
     if (deleting) PorchDialog(
         onDismissRequest = { deleting = false },
@@ -212,6 +212,10 @@ internal fun ProfilesSection(onEditProfile: () -> Unit, onOpenProfile: (String) 
                 }, onClick = { onOpenProfile(p.username) })
         }
         ItemRow("Add a profile", icon = PorchIcons.AddPeople, onClick = { creating = "profile" })
+    }
+    if (!com.porch.app.data.ViewAs.on) SettingsCard("Other accounts on this phone", footer = "Switch without a password. They are kept only on this phone, and nobody can see that they belong together. Notifications come only for the account you are using.") {
+        com.porch.app.ui.auth.KeptAccounts(removable = true)
+        ItemRow("Add another account", icon = PorchIcons.AddPeople, onClick = { com.porch.app.data.Accounts.adding.value = true })
     }
     SettingsCard("Pages", footer = "A page is for a shop, a team or a creator. Friends you choose can help run it.") {
         pages.forEach { p ->

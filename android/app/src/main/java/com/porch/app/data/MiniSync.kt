@@ -282,6 +282,7 @@ object MiniApps {
     }
 
     /** Before signing out: a last try (5 s at most) to send changes still on the phone. */
+    val unsent get() = tables.any { it.waiting.value > 0 }
     suspend fun flush() { kotlinx.coroutines.withTimeoutOrNull(5000) { tables.forEach { it.sync() } } }
 
     /** Removes deleted rows older than 60 days from the database (now and then). */

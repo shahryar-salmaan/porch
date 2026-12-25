@@ -155,7 +155,7 @@ fun AppsScreen(onOpen: (MiniApp) -> Unit) {
     val spent = remember(taka, today) { cents(taka.filter { it.happenedOn.startsWith(today.take(7)) }.sumOf { it.amount }) }
     val (prayer, prayerAt) = PrayerTimes.next(com.porch.app.PorchApp.instance)
     // the chosen city can be in another time zone than the phone
-    val cityNow = now.atZone(ZoneId.systemDefault()).withZoneSameInstant(ZoneId.of(PrayerTimes.city(com.porch.app.PorchApp.instance).zone)).toLocalDateTime()
+    val cityNow = now.atZone(ZoneId.systemDefault()).withZoneSameInstant(PrayerTimes.zoneOf(PrayerTimes.city(com.porch.app.PorchApp.instance))).toLocalDateTime()
 
     val trip by com.porch.app.notify.TripAlarm.now.collectAsState()
     val day = buildList {

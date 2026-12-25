@@ -160,7 +160,7 @@ object Outbox {
             items.filterNot { it.failed }.map { it.chatId }.distinct()
         }
         chats.map { chatId -> async { flushChat(chatId) } }.awaitAll()
-        withContext(Dispatchers.Main) { items.none { !it.failed } }
+        withContext(Dispatchers.Main) { items.none { !it.failed && !Accounts.belongsToAnother(it.profileId) } }
     }
 
     private suspend fun flushChat(chatId: String) = lanes.inChat(chatId) {
@@ -171,6 +171,7 @@ object Outbox {
         }
         for (p in pending) {
             if (!sessionLock.withLock { Backend.ensureSession(waitMillis = 3000) }) return@inChat
+            if (Accounts.belongsToAnother(p.profileId)) continue   // goes when you switch back to that account
             val result = lanes.sendOne {
                 // Sign-out/discard can remove this item while it waits for a send slot.
                 val stillQueued = withContext(Dispatchers.Main) {
@@ -243,6 +244,14 @@ object Outbox {
             .setConstraints(Constraints.Builder().setRequiredNetworkType(NetworkType.CONNECTED).build())
             .build()
         WorkManager.getInstance(ctx).enqueueUniqueWork("porch-outbox", ExistingWorkPolicy.REPLACE, req)
+    }
+
+    /** An account left this phone: only what its profiles were still sending. */
+    fun clear(profiles: List<String>) {
+        val theirs = items.filter { it.profileId in profiles }
+        theirs.forEach(::cleanup)
+        items.removeAll(theirs)
+        persist()
     }
 
     /** Signing out: nothing waiting should go as the next person. */

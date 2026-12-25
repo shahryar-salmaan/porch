@@ -38,6 +38,9 @@ class DurableSessionManager(context: Context) : SessionManager {
         old
     }
 
+    /** What is saved now, without waiting for the library to load it. */
+    fun saved(): UserSession? = prefs.getString(KEY, null)?.let { text -> runCatching { json.decodeFromString(UserSession.serializer(), text) }.getOrNull() }
+
     override suspend fun deleteSession() = withContext(Dispatchers.IO) {
         prefs.edit().remove(KEY).commit()
         runCatching { previous.deleteSession() }

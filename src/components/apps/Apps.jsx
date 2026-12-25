@@ -14,6 +14,7 @@ import { cityNow, nextPrayer, readCity, readShafi, wallClock, waqts } from '../.
 import { Icon } from '../Icons.jsx';
 import Notes from './Notes.jsx';
 import { Calendar, Tasks, tick, useBirthdays } from './Planner.jsx';
+import { guessCity } from '../../lib/apps/cities.js';
 import Prayer, { untilText, useMinute } from './Prayer.jsx';
 import Streaks from './Streaks.jsx';
 import Wallet from './Wallet.jsx';
@@ -72,6 +73,8 @@ function Home() {
   const [coins, setCoins] = useState(null);
   const [ticked, setTicked] = useState([]); // ticked here: stays, crossed out, so a wrong click can be undone
   const now = useMinute();
+  const [, guessed] = useState(false);
+  useEffect(() => { guessCity().then((found) => found && guessed(true), () => {}); }, []);
   useEffect(() => { supabase.rpc('my_coins').then(({ data }) => setCoins(data?.balance ?? null), () => {}); supabase.rpc('mini_cleanup').then(() => {}, () => {}); }, []);
 
   const today = isoDay(new Date(now));

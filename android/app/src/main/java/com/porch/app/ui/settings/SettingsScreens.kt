@@ -160,7 +160,7 @@ fun SettingsScreen(onBack: () -> Unit, onOpen: (String) -> Unit) {
             }
         }
     }
-    if (confirmSignOut) ConfirmDialog("Sign out?", "You'll stop getting notifications on this phone.", "Sign out",
+    if (confirmSignOut) ConfirmDialog("Sign out?", com.porch.app.ui.auth.signOutWords(), "Sign out",
         onConfirm = { AppState.signOut { PushTokens.unregister(context) } }, onDismiss = { confirmSignOut = false })
 }
 

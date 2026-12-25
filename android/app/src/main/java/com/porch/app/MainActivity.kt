@@ -54,6 +54,7 @@ class MainActivity : ComponentActivity() {
             // A sign-in link from an email (confirm address, or reset password).
             if (!Backend.isConfigured) return
             val recovery = (uri.fragment ?: "").contains("type=recovery") || (uri.query ?: "").contains("type=recovery")
+            if (!recovery && (uri.fragment ?: "").contains("access_token=")) AppState.keepBeforeLink()   // a new account beside yours
             runCatching {
                 Backend.client.handleDeeplinks(intent) {
                     if (recovery) AppState.passwordRecovery.value = true
