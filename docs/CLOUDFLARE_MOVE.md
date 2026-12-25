@@ -17,15 +17,15 @@ Delete this page when the move is done.
 - Android: all tests passed (run again after the pause).
 - `tools/copy-files.sh` and the new part of `tools/backup.sh`: tried with made-up folders, both right.
 - Opening a chat file is cheap on the live database (indexes find the message).
-- The real helper refuses what it should (no sign-in, false links, private files). Not tried on a real phone yet.
+- The real helper refuses what it should (no sign-in, false links, private files).
 
 ## Next, in this order
 1. Done: scripts tried, change read again.
 2. Done: update 134 is live, merged.
 3. Done: the new `photos.js` is in the helper.
-4. Send a photo and a voice message from the app and the website, and check that both open.
-5. The backup: the owner finishes its secrets. The Cloudflare token must open both buckets, `porch-backup` and `porch-photos`.
-6. Run "Copy files to Cloudflare", and compare.
+4. Done: a photo and a voice message were sent after 1.0.214 came out, and both were saved at Cloudflare and at Supabase.
+5. Done: the backup works (database, files at Supabase, files at Cloudflare).
+6. Done, 25 December 2026: all 1,128 older files (photos, chat files, bot pictures) are at Cloudflare too, same number, sizes and kinds.
 7. When nearly everyone has the new app: `ALSO_AT_SUPABASE = false`. Old files at Supabase are deleted only after a good backup and the owner's yes.
 
 After this: videos.
