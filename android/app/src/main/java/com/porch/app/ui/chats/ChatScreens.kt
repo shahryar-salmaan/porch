@@ -1649,8 +1649,7 @@ private fun OneChat(
                             ChatFoot(myLastState, newest?.let { seenAt[it.id] }.orEmpty(), seenPlaces, live, { nameOf(it) }, typing = if (typers.isEmpty()) null else ({
                                 val group = info?.kind == "group"
                                 TypingBubble(typers.map { who -> Typer(nameOf(who) ?: "Someone", byId[who]?.profile?.avatarUrl ?: avatarUrl.takeIf { !group }) },
-                                    Modifier.riseIn(live), follows = dotsFollow, says = group, pop = live,
-                                    clear = (16 * (newest?.let { seenAt[it.id] }?.size ?: 0).coerceAtMost(6)).dp)
+                                    Modifier.riseIn(live), follows = dotsFollow, pop = live)
                             }))
                         }
                         itemsIndexed(shown.asReversed(), key = { _, m -> Outbox.keyOf(m.id) }) { idx, m ->

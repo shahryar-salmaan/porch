@@ -1207,7 +1207,6 @@ function OneChat({ chatId }) {
           <div className={`typing-row ${dotsJoin ? 'follows' : ''}`} role="status" aria-label={typingText} title={typingText}>
             <span className="typing-faces">{typers.slice(0, 3).map((p) => <Avatar key={p.id} profile={{ ...p, id: null }} size={28} />)}</span>
             <span className="typing-bubble"><i /><i /><i /></span>
-            {chat.kind === 'group' && <span className="typing-who ellipsis">{typingText}</span>}
           </div>
         )}
         </div>

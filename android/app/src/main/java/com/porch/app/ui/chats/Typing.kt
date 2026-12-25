@@ -34,7 +34,6 @@ import androidx.compose.ui.semantics.semantics
 import androidx.compose.ui.unit.dp
 import com.porch.app.data.Backend
 import com.porch.app.ui.components.Avatar
-import com.porch.app.ui.components.Text
 import io.github.jan.supabase.realtime.RealtimeChannel
 import io.github.jan.supabase.realtime.broadcast
 import io.github.jan.supabase.realtime.broadcastFlow
@@ -196,11 +195,11 @@ internal class Typer(val name: String, val avatarUrl: String?)
 
 /**
  * Three dots in a bubble as tall as a one-line message, with the same space above and below as between messages.
- * [follows]: it joins the person's last message, which hands it their picture. [says]: in groups, who it is.
- * [clear]: room kept free on the right for the seen pictures.
+ * [follows]: it joins the person's last message, which hands it their picture. Who it is shows in the picture only;
+ * the words are for screen readers.
  */
 @Composable
-internal fun TypingBubble(people: List<Typer>, modifier: Modifier = Modifier, follows: Boolean = false, says: Boolean = false, pop: Boolean = false, clear: androidx.compose.ui.unit.Dp = 0.dp) {
+internal fun TypingBubble(people: List<Typer>, modifier: Modifier = Modifier, follows: Boolean = false, pop: Boolean = false) {
     val beat by rememberInfiniteTransition(label = "typing").animateFloat(0f, 1f,
         infiniteRepeatable(tween(1200, easing = androidx.compose.animation.core.LinearEasing), RepeatMode.Restart), label = "dots")
     val come = remember { androidx.compose.animation.core.Animatable(if (pop) 0f else 1f) }
@@ -236,7 +235,5 @@ internal fun TypingBubble(people: List<Typer>, modifier: Modifier = Modifier, fo
                 )
             }
         }
-        if (says) Text(words, Modifier.align(Alignment.CenterVertically).weight(1f, fill = false).padding(start = 8.dp, end = clear),
-            style = MaterialTheme.typography.labelMedium, color = dot, maxLines = 1, overflow = androidx.compose.ui.text.style.TextOverflow.Ellipsis)
     }
 }

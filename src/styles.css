@@ -939,7 +939,6 @@ select.audience { appearance: none; -webkit-appearance: none; font: inherit; fon
 .msg-delivery + .typing-row { margin-top: -20px; }
 .typing-faces { display: flex; flex: none; }
 .typing-faces .avatar + .avatar { margin-left: -12px; box-shadow: 0 0 0 2px var(--bg); }
-.typing-who { min-width: 0; align-self: center; padding-right: 36px; font-size: 12px; color: var(--muted); }
 /* as tall as a one-line message */
 .typing-bubble { display: inline-flex; flex: none; align-items: center; gap: 5px; height: 36px; background: var(--soft); border-radius: 20px; padding: 0 14px; transform-origin: 0 100%; animation: typingIn 0.28s cubic-bezier(0.3, 1.4, 0.6, 1); }
 .typing-bubble i { width: 8px; height: 8px; border-radius: 50%; background: var(--muted); animation: typingDot 1.2s ease-in-out infinite; }
