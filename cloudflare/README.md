@@ -15,6 +15,6 @@ Free every month: 10 GB of copies and no charge for traffic. Free every day: 100
 5. **Hourly check** (removes copies of deleted photos). **Settings** → **Trigger events** → **Add** → **Cron** → once an hour (`0 * * * *`).
 
 The helper's address looks like `https://porch-photos.<your name>.workers.dev`. It isn't secret.
-It goes in two places: `photosUrl` in `src/config.js` and `PHOTOS_URL` in `android/app/build.gradle.kts`. While it's empty, nothing uses the helper.
+It is in two places: `photosUrl` in `src/config.js` and `PHOTOS_URL` in `android/app/build.gradle.kts` (now `https://porch-photos.porch-bd.workers.dev`).
 
 When Porch moves to another Supabase project, change `ORIGIN` at the top of `photos.js` and paste it in again.
