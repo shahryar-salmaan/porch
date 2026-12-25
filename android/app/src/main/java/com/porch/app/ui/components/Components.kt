@@ -481,20 +481,6 @@ fun readChatPhoto(context: Context, uri: Uri): Pair<ByteArray, String> {
     return bytes to (if (gif) "gif" else "jpg")
 }
 
-/** A photo for a comment: a GIF or a moving sticker stays as it is; everything else is shrunk to a JPEG (which also drops where it was taken). */
-fun readCommentPhoto(context: Context, uri: Uri): Pair<ByteArray, String> {
-    if (typeOf(context, uri) == "image/webp") {
-        val bytes = context.contentResolver.openInputStream(uri)?.use { it.readBytes() } ?: error("Couldn't read that photo.")
-        if (bytes.size <= 1024 * 1024 && isMovingWebp(bytes)) return bytes to "webp"
-    }
-    val (bytes, gif) = readPhoto(context, uri, 1400)
-    return bytes to (if (gif) "gif" else "jpg")
-}
-
-/** Does this WebP picture move? Its header says so (the "VP8X" part, second bit). */
-internal fun isMovingWebp(b: ByteArray): Boolean =
-    b.size > 20 && String(b, 0, 4, Charsets.ISO_8859_1) == "RIFF" && String(b, 8, 8, Charsets.ISO_8859_1) == "WEBPVP8X" && (b[20].toInt() and 2) != 0
-
 /**
  * A picture the keyboard gave us (a GIF or sticker). The keyboard only lends it for a
  * moment, so it is copied into the app's own cache straight away.

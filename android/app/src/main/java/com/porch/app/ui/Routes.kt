@@ -26,7 +26,6 @@ import kotlinx.serialization.Serializable
 @Serializable data object NotificationsRoute
 @Serializable data object SavedPostsRoute
 @Serializable data object EditProfileRoute
-@Serializable data object ProfilePreviewRoute
 @Serializable data object GroupsRoute
 @Serializable data object CreateGroupRoute
 @Serializable data object SettingsRoute

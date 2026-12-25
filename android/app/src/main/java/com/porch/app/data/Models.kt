@@ -440,21 +440,6 @@ data class ProfileDetails(
     @SerialName("birth_year_hidden") val birthYearHidden: Boolean = false,
 )
 
-/** "View as" (135): what others get of your own profile. */
-@Serializable
-data class ProfileView(
-    @SerialName("can_see") val canSee: Boolean = false,
-    val about: ProfileDetails? = null,
-    @SerialName("friends_list") val friendsList: Boolean = false,
-    @SerialName("follows_list") val followsList: Boolean = false,
-    val status: Boolean = false,
-    val message: Boolean = false,
-    val highlights: List<Highlight> = emptyList(),
-)
-
-/** Its posts: the pinned one and the reposts come with the first page only. */
-class PreviewPosts(val pinned: FeedPost?, val posts: List<FeedPost>, val reposts: List<FeedPost>)
-
 @Serializable
 data class RelationshipRequest(
     val id: Long,

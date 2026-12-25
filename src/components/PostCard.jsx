@@ -7,8 +7,7 @@ import { useApp } from '../lib/live.js';
 import { viewAs } from '../lib/viewAs.js';
 import { ownerRemove } from '../lib/ownerRemove.js';
 import { useT } from '../lib/i18n.jsx';
-import { pastedPictures } from '../lib/pasted.js';
-import { deletePhotos, fetchBadges, uploadPhoto } from '../lib/util.js';
+import { deletePhotos, fetchBadges, pastedImage, uploadPhoto } from '../lib/util.js';
 import { PhotoViewer } from './PhotoViewer.jsx';
 import { Avatar, BadgeIcons, NameBadges, ProfileLink } from './Bits.jsx';
 import { ask, askText, showError, toast, toastAction } from '../lib/feedback.jsx';
@@ -29,7 +28,7 @@ import { watchPost } from '../lib/views.js';
 
 const EmojiPicker = lazyPage(() => import('./EmojiPicker.jsx'), 'EmojiPicker'); // all the emoji: only when opened
 
-export default function PostCard({ post, pinned, onPin, badges, onChanged, startOpen = false, repostedBy = null, canModerate = false, group = null, canFollow = false, followsMe = false, onFollowed, onHide = null, onSnooze = null, onInterest = null, preview = false }) {
+export default function PostCard({ post, pinned, onPin, badges, onChanged, startOpen = false, repostedBy = null, canModerate = false, group = null, canFollow = false, followsMe = false, onFollowed, onHide = null, onSnooze = null, onInterest = null }) {
   const { me, can, staff } = useApp();
   const isOwner = staff?.role === 'owner';
   const t = useT();
@@ -62,12 +61,12 @@ export default function PostCard({ post, pinned, onPin, badges, onChanged, start
   const [following, setFollowing] = useState(false);
   const holdTimer = useRef(null);
   const cardRef = useRef(null);
-  useEffect(() => (preview ? undefined : watchPost(cardRef.current, post.id)), [post.id, preview]);
+  useEffect(() => watchPost(cardRef.current, post.id), [post.id]);
 
   const menuRef = useDismiss(menu, useCallback(() => setMenu(false), []));
   const repostRef = useDismiss(repostMenu, useCallback(() => setRepostMenu(false), []));
   const pickerRef = useDismiss(picker, useCallback(() => setPicker(false), []));
-  const mine = !preview && post.author_id === me.id; // preview: "View as", so not as its author
+  const mine = post.author_id === me.id;
   const reaction = local ? local.reaction : post.myReaction;
   const likeCount = local ? local.count : post.likeCount;
   const top = reaction && !post.topReactions.includes(reaction) ? [reaction, ...post.topReactions].slice(0, 3) : post.topReactions;
@@ -102,20 +101,10 @@ export default function PostCard({ post, pinned, onPin, badges, onChanged, start
     const now = Date.now();
     if (now - lastTap.current < 320) {
       lastTap.current = 0;
-      clearTimeout(openTimer.current);
       setBurst((n) => n + 1);
       if (!reaction) react(quick.kind);
-    } else {
-      // one tap opens it, once it's sure that no second one follows
-      lastTap.current = now;
-      const n = e.target.closest?.('[data-photo]')?.dataset.photo;
-      clearTimeout(openTimer.current);
-      if (n !== undefined) openTimer.current = setTimeout(() => setViewing(Number(n)), 320);
-    }
+    } else lastTap.current = now;
   }
-  const openTimer = useRef(null);
-  useEffect(() => () => clearTimeout(openTimer.current), []);
-  const [viewing, setViewing] = useState(null); // the photo open full screen (its number)
 
   async function toggleSave() {
     setMenu(false);
@@ -269,7 +258,7 @@ export default function PostCard({ post, pinned, onPin, badges, onChanged, start
 
   return (
     <article className="card post" ref={cardRef}>
-      {pinned && <div className="small muted pinned-line"><Icon name="pushpin" size={14} /> {t('pinnedPost')}</div>}
+      {pinned && <div className="small muted"><Icon name="pushpin" size={14} /> {t('pinnedPost')}</div>}
       {repostedBy && (
         <div className="repost-line">
           <Icon name="repost" size={14} /> {repostedBy.id === me.id ? t('youReposted') : t('nameReposted', { name: repostedBy.display_name })}
@@ -390,8 +379,8 @@ export default function PostCard({ post, pinned, onPin, badges, onChanged, start
               <div className={post.additional_image_urls?.length ? 'post-photo-gallery' : undefined}
                 tabIndex={post.additional_image_urls?.length ? 0 : undefined}
                 aria-label={post.additional_image_urls?.length ? t('photosLabel') : undefined}>
-                {[post.image_url, ...(post.additional_image_urls || [])].map((url, n) => (
-                  <img key={url} data-photo={n} className="post-img" src={url} alt="" loading="lazy" decoding="async" draggable="false"
+                {[post.image_url, ...(post.additional_image_urls || [])].map((url) => (
+                  <img key={url} className="post-img" src={url} alt="" loading="lazy" decoding="async" draggable="false"
                     style={{ aspectRatio: Math.min(2.4, Math.max(0.8, shapeOf(url) || 1.33)) }}
                     onLoad={(e) => { const { naturalWidth: w, naturalHeight: h } = e.currentTarget; if (w && h) { rememberShape(url, w / h); e.currentTarget.style.aspectRatio = String(Math.min(2.4, Math.max(0.8, w / h))); } }} />
                 ))}
@@ -399,7 +388,6 @@ export default function PostCard({ post, pinned, onPin, badges, onChanged, start
               {burst > 0 && <span key={burst} className="big-heart" aria-hidden="true">{quick.kind === 'love' ? <Icon name="heartFilled" size={88} /> : <span className="big-emoji"><Emoji e={quick.emoji} /></span>}</span>}
             </div>
           )}
-          {viewing !== null && post.image_url && <PhotoViewer list={[post.image_url, ...(post.additional_image_urls || [])]} start={viewing} onClose={() => setViewing(null)} />}
           {post.quoteOf && <QuotedPost id={post.quoteOf} />}
           <div className="post-actions">
             <div className="react-wrap" ref={pickerRef} onMouseEnter={() => window.matchMedia('(hover: hover)').matches && setPicker(true)} onMouseLeave={() => setPicker(false)}>
@@ -904,7 +892,7 @@ function Comments({ postId, postAuthor, authorName, onChanged }) {
           value={text}
           maxLength={500}
           onChange={(e) => setText(e.target.value)}
-          onPaste={(e) => { const got = editing ? null : pastedPictures(e); if (got) { e.preventDefault(); got.then(([f]) => takePhoto(f)); } }}
+          onPaste={(e) => { const f = !editing && pastedImage(e); if (f) { e.preventDefault(); takePhoto(f); } }}
         />
         {!editing && (
           <label className="icon-btn" title={t('addPhoto')} aria-label={t('addPhoto')}>

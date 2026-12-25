@@ -1,5 +1,5 @@
 import { withChanges } from './changedChats.js';
-import { files, publicUrl } from './files.js';
+import { forgetPhotos } from './photoHost.js';
 import { supabase } from '../supabase.js';
 import { translate } from './i18n.jsx';
 
@@ -44,9 +44,10 @@ export async function uploadPhoto(profileId, file, maxSize, { square = false, ch
   const ext = animated ? 'gif' : 'jpg';
   const bucket = chatId ? "chat-media" : "photos";
   const path = `${profileId}/${chatId ? chatId + "/" : ""}${Date.now()}-${Math.random().toString(36).slice(2, 8)}.${ext}`;
-  await files.upload(bucket, path, blob, animated ? 'image/gif' : 'image/jpeg');
+  const { error } = await supabase.storage.from(bucket).upload(path, blob, { contentType: animated ? 'image/gif' : 'image/jpeg' });
+  if (error) throw error;
   if (chatId) return 'chat-media/' + path;
-  return publicUrl('photos', path);
+  return supabase.storage.from('photos').getPublicUrl(path).data.publicUrl;
 }
 
 /** Removes your own uploaded photos (public ones) for good. Stickers are shared, so they stay. */
@@ -54,7 +55,8 @@ export async function deletePhotos(profileId, urls) {
   const paths = urls.filter(Boolean).filter((url) => !url.includes('/stickers/')).map((url) => url.split('/photos/')[1]).filter(Boolean)
     .map((p) => decodeURIComponent(p.split('?')[0])).filter((p) => p.startsWith(`${profileId}/`));
   if (!paths.length) return;
-  await files.remove('photos', paths).catch(() => {});
+  await supabase.storage.from('photos').remove(paths);
+  forgetPhotos(paths.map((p) => `photos/${p}`));
 }
 
 // Fetches badges for a list of people: { [id]: ['founder', ...] }
@@ -114,11 +116,6 @@ const errorRules = [
   [/Email not confirmed/i, 'err_email_unconfirmed'],
   [/User already registered|already been registered/i, 'err_already_registered'],
   [/Password should be|weak.?password/i, 'err_weak_password'],
-  [/file_too_big/, 'err_file_big'],
-  [/file_day_limit/, 'err_file_limit'],
-  [/file_no_room/, 'err_file_room'],
-  [/file_gone/, 'err_file_gone'],
-  [/file_not_allowed|file_bad_type/, 'err_file_refused'],
   [/too_many_pinned_messages/i, 'err_too_many_pins'],
   [/not_enough_coins/i, 'err_not_enough_coins'],
   [/coins_own_post/i, 'err_coins_own_post'],
@@ -168,6 +165,17 @@ export function friendlyError(err) {
   if (err instanceof Error && !err.code && !/[_{}]|\bsql\b|relation|column|function|violat/i.test(msg) && msg.length < 160) return msg;
   return translate('err_generic');
 }
+
+// A picture pasted into a text box (a copied image or screenshot), or null for plain text.
+export function pastedImage(e) {
+  const items = [...(e.clipboardData?.items || [])];
+  const item = items.find((i) => i.kind === 'file' && i.type.startsWith('image/'));
+  return item ? item.getAsFile() : null;
+}
+
+/** All of them: several pictures can be copied at once from a folder. */
+export const pastedImages = (e) => [...(e.clipboardData?.items || [])]
+  .filter((i) => i.kind === 'file' && i.type.startsWith('image/')).map((i) => i.getAsFile()).filter(Boolean);
 
 // The chat list and the unread number need the same answer after each change: ask once.
 let sharedChats = null;

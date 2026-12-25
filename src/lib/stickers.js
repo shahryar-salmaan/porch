@@ -2,7 +2,6 @@
 // (kept in the database, the same as in the Android app). Sending one of Porch's stickers copies
 // it once into your photos folder, so every app shows it.
 import { supabase } from '../supabase.js';
-import { files, publicUrl } from './files.js';
 import { RECENT_MAX, isPorchSticker, stickerAsset, withRecent } from './stickerPacks.js';
 
 export * from './stickerPacks.js';
@@ -15,9 +14,10 @@ async function porchStickerUrl(profileId, name) {
   const path = `${profileId}/stickers/porch2-${name}.webp`;
   const file = await fetch(stickerAsset(name));
   if (!file.ok) throw new Error('Failed to fetch');
+  const { error } = await supabase.storage.from('photos').upload(path, await file.blob(), { contentType: 'image/webp', upsert: false });
   // already there from an earlier send: use it
-  await files.upload('photos', path, await file.blob(), 'image/webp').catch((e) => { if (!/exist/.test(e.message)) throw e; });
-  const url = publicUrl('photos', path);
+  if (error && !/exist|duplicate|409/i.test(`${error.message} ${error.statusCode || ''}`)) throw error;
+  const url = supabase.storage.from('photos').getPublicUrl(path).data.publicUrl;
   sent.set(key, url);
   return url;
 }
@@ -80,8 +80,9 @@ export async function makeSticker(profileId, file) {
   } finally { URL.revokeObjectURL(src); }
   const ext = blob.type === 'image/webp' ? 'webp' : 'png'; // some browsers can't write WebP
   const path = `${profileId}/stickers/${Date.now()}-${Math.floor(Math.random() * 900000) + 100000}.${ext}`;
-  await files.upload('photos', path, blob, blob.type);
-  const url = publicUrl('photos', path);
+  const { error } = await supabase.storage.from('photos').upload(path, blob, { contentType: blob.type });
+  if (error) throw error;
+  const url = supabase.storage.from('photos').getPublicUrl(path).data.publicUrl;
   await saveMine(profileId, url);
   return url;
 }
