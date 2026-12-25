@@ -28,6 +28,7 @@ export async function markUnread(chatId, profileId) {
 
 export const clearChat = (chatId) => supabase.rpc('clear_chat', { p_chat: chatId });
 
+/** Puts a voice message in the chat's private place; what comes back goes in audio_url. */
 export async function uploadVoice(profileId, blob, chatId) {
   const type = (blob.type || 'audio/webm').split(';')[0];
   const ext = type.includes('mp4') ? 'm4a' : type.includes('ogg') ? 'ogg' : 'webm';

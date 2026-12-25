@@ -4,6 +4,7 @@ import { useApp } from '../lib/live.js';
 import { useT } from '../lib/i18n.jsx';
 import { showError, toast } from '../lib/feedback.jsx';
 import { Icon } from './Icons.jsx';
+import { EmojiPane } from './EmojiPicker.jsx';
 import {
   STICKER_PACKS, findStickers, isPorchSticker, loadFavourites, loadMine, makeSticker, recentStickers,
   removeMine, saveMine, setFavourite, stickerAsset, stickerSrc,
@@ -15,8 +16,29 @@ function stickerProblem(t, err) {
   return showError(err);
 }
 
-/** The stickers under the message box: recent, favourites, your own and Porch's packs. */
-export function StickerPanel({ onPick }) {
+let last = 'emoji'; // what was open last time
+
+/** Under the message box: emoji to write with, and stickers. stickers = false when only words can be sent now. */
+export function EmojiAndStickers({ stickers, onSticker, onEmoji }) {
+  const t = useT();
+  const [picked, setPicked] = useState(last);
+  const tab = stickers ? picked : 'emoji';
+  return (
+    <div className="sticker-panel" role="dialog" aria-label={t('emojiAndStickers')}>
+      {stickers && (
+        <div className="panel-switch" role="tablist">
+          {[['emoji', t('emojiWord')], ['stickers', t('stickers')]].map(([key, label]) => (
+            <button key={key} type="button" role="tab" aria-selected={tab === key} className={tab === key ? 'on' : ''} onClick={() => { last = key; setPicked(key); }}>{label}</button>
+          ))}
+        </div>
+      )}
+      {tab === 'emoji' ? <EmojiPane onPick={onEmoji} /> : <StickerPanel onPick={onSticker} />}
+    </div>
+  );
+}
+
+/** The stickers: recent, favourites, your own and Porch's packs. */
+function StickerPanel({ onPick }) {
   const { me } = useApp();
   const t = useT();
   const [recent] = useState(() => recentStickers(me.id));
@@ -54,7 +76,7 @@ export function StickerPanel({ onPick }) {
     ['mine', t('stickersMine'), <Icon name="image" size={22} />], ...STICKER_PACKS.map(([name, all]) => [name, name, <img src={stickerAsset(all[0][0])} alt="" />])];
 
   return (
-    <div className="sticker-panel" role="dialog" aria-label={t('stickers')}>
+    <div>
       <div className="sticker-top">
         <div className="sticker-tabs" role="tablist">
           {tabs.map(([key, label, icon]) => (

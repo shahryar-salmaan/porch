@@ -431,6 +431,7 @@ object AppState {
             runCatching { MiniApps.flush() }
             MiniApps.closeAll()
             com.porch.app.ui.chats.Stickers.clear()
+            com.porch.app.ui.chats.VoicePlayback.stop(); com.porch.app.ui.chats.VoiceFiles.clear()
             com.porch.app.notify.Reminders.clear(com.porch.app.PorchApp.instance)
             com.porch.app.notify.TripAlarm.clear(com.porch.app.PorchApp.instance)
             com.porch.app.ui.chats.ChatCache.clear()

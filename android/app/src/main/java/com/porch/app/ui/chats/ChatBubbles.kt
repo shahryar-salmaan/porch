@@ -195,8 +195,7 @@ fun MessageBubble(
 ) {
     // A reply to someone's note: the note is shown as a small quote above, the reply as the message.
     val note = if (msg.deletedAt == null && msg.imageUrl == null && msg.audioUrl == null) NoteReply.parse(msg.body) else null
-    val m = msg.copy(body = note?.reply ?: msg.body,
-        audioUrl = attachmentUrl(msg.audioUrl))
+    val m = msg.copy(body = note?.reply ?: msg.body)
     val haptics = LocalHapticFeedback.current
     val scope = rememberCoroutineScope()
     val density = LocalDensity.current
@@ -381,9 +380,8 @@ fun MessageBubble(
                                             onOpen = { viewing = it },
                                             onOptions = { haptics.performHapticFeedback(HapticFeedbackType.LongPress); onLongPress() })
                                     }
-                                    // Keep the full voice player frame while its private link is loading.
                                     if (msg.audioUrl != null) VoicePlayer(
-                                        m.audioUrl, (m.audioMs ?: 0).toLong(), LocalContentColor.current,
+                                        msg.audioUrl, (m.audioMs ?: 0).toLong(), LocalContentColor.current, m.audioWave, m.id, unheard = !mine && VoiceFiles.isNew(msg),
                                         onLongPress = { haptics.performHapticFeedback(HapticFeedbackType.LongPress); onLongPress() },
                                     )
                                     // A message that is only a link is its card; otherwise the words, then the card.
@@ -861,12 +859,6 @@ fun ChatPhoto(url: String?, maxHeight: androidx.compose.ui.unit.Dp, modifier: Mo
     }
     }
 }
-
-/** Text messages and shared posts can be forwarded. Photos and voice messages are stored for their
- *  own chat, and disappearing messages must not travel on (the website has the same rule). */
-private fun Message.canBeForwarded(): Boolean = body.isNotBlank() && poll == null && deletedAt == null && kind != "system" &&
-    imageUrl == null && audioUrl == null && expiresAt == null && additionalImageUrls.isEmpty()
-
 
 /** "🎮 Let's play Tic-tac-toe! [game:<id>]" (update 072), or an older invitation without the game in it. */
 data class GameInvite(val text: String, val id: String?) {

@@ -1,7 +1,7 @@
 import { listTime } from '../lib/listTime.js';
 import { viewAs } from '../lib/viewAs.js';
 import { isSticker, rememberSticker, stickerRef, stickerSrc, stickerUrl } from '../lib/stickers.js';
-import { StickerPanel, StickerPreview } from './StickerPanel.jsx';
+import { EmojiAndStickers, StickerPreview } from './StickerPanel.jsx';
 import { usePinnedMessages } from '../lib/pins.js';
 import { nextPin } from '../lib/pinWords.js';
 import { PinnedBar, PinnedList } from './Pins.jsx';
@@ -28,7 +28,11 @@ import { Icon } from './Icons.jsx';
 import { MentionList } from './Mentions.jsx';
 import { PhotoViewer } from './PhotoViewer.jsx';
 import { useAttachment } from '../lib/attachment.js';
-import { ChatMenu, VoicePlayer, useVoiceRecorder } from './ChatBits.jsx';
+import { ChatMenu } from './ChatBits.jsx';
+import { MicButton, VoiceBar, VoicePlayer } from './Voice.jsx';
+import { useVoiceRecorder } from '../lib/voiceRecorder.js';
+import { isVoice, voiceAfter } from '../lib/voiceWave.js';
+import { isNewVoice, keepVoice, renameVoice, setNextVoice, stopVoice } from '../lib/voicePlayback.js';
 import { isMuted, uploadVoice } from '../lib/chatActions.js';
 import { reactionEmoji, reactionLabel } from '../lib/posts.js';
 import { useReactionSet, toKind } from '../lib/reactions.js';
@@ -827,13 +831,22 @@ function OneChat({ chatId }) {
   const sentKeys = useRef(new Map());
   const sentAs = (m) => (m.client_id ? sentKeys.current.get(m.client_id) : undefined);
 
+  // Voice messages play on while you scroll, one after the other, and stop when you leave the chat.
+  const voiceList = useRef(messages);
+  useEffect(() => { voiceList.current = messages; }, [messages]);
+  useEffect(() => {
+    setNextVoice((ref) => voiceAfter(voiceList.current || [], ref, me.id, isNewVoice));
+    return () => { setNextVoice(null); stopVoice(); };
+  }, [chatId, me.id]);
+
   async function deliver(o) {
     setOutbox((list) => list.map((x) => (x.id === o.id ? { ...x, failed: false } : x)));
     try {
       let row;
       if (o.voice) {
         const audio_url = await uploadVoice(me.id, o.voice.blob, chatId);
-        row = { chat_id: chatId, sender_id: me.id, body: '', audio_url, audio_ms: Math.round(o.voice.ms), reply_to: o.reply_to };
+        keepVoice(audio_url, o.voice.blob); // your own is never downloaded again
+        row = { chat_id: chatId, sender_id: me.id, body: '', audio_url, audio_ms: Math.round(o.voice.ms), audio_wave: o.voice.wave, reply_to: o.reply_to };
       } else {
         const image_url = o.sticker ? await stickerUrl(me.id, o.sticker)
           : o.file ? await uploadPhoto(me.id, o.file, undefined, { chatId }) : null;
@@ -854,6 +867,7 @@ function OneChat({ chatId }) {
         if (!existing.data) throw error;
         data = existing.data;
       }
+      if (o.voice) renameVoice(o.voiceUrl, data.audio_url);
       setOutbox((list) => list.filter((x) => x.id !== o.id));
       setMessages((list) => (list.some((m) => m.id === data.id) ? list : [...list, data].sort((a, b) => a.id - b.id)));
     } catch (err) {
@@ -879,7 +893,7 @@ function OneChat({ chatId }) {
     }
     const o = {
       clientId: crypto.randomUUID(),
-      id: `tmp${Date.now()}${Math.random().toString(36).slice(2, 6)}`, body: body || '', file, voice, sticker,
+      id: `tmp${Date.now()}${Math.random().toString(36).slice(2, 6)}`, body: body || '', file, voice, sticker, voiceUrl: voice ? URL.createObjectURL(voice.blob) : null,
       preview: file ? URL.createObjectURL(file) : sticker ? stickerSrc(sticker) : null, reply_to: replyTo?.id || null, created_at: new Date().toISOString(),
     };
     if (sticker) rememberSticker(me.id, sticker);
@@ -1007,7 +1021,8 @@ function OneChat({ chatId }) {
     }),
     // (the live connection can bring a message back before its "sent" answer: then it's there already)
     ...outbox.filter((o) => !messages.some((m) => m.client_id === o.clientId)).map((o) => ({
-      id: o.id, sender_id: me.id, body: o.voice ? `🎤 ${t('voiceMessage')}` : o.body, image_url: o.preview,
+      id: o.id, sender_id: me.id, body: o.body, image_url: o.preview,
+      ...(o.voice ? { audio_url: o.voiceUrl, audio_ms: Math.round(o.voice.ms), audio_wave: o.voice.wave } : {}),
       reply_to: o.reply_to, created_at: o.created_at, sending: !o.failed, failed: o.failed,
     })),
   ];
@@ -1250,8 +1265,7 @@ function Message({ m: msg, onJump = null, flash = false, canPin, pinned, fromMe,
   useEffect(() => () => clearTimeout(gesture.current?.timer), []);
   // A reply to a note: the note shows as a small quote above, the reply as the message.
   const note = !msg.deleted_at && !msg.image_url && !msg.audio_url ? parseNoteReply(msg.body) : null;
-  const m = { ...msg, body: note ? note.reply : msg.body,
-    audio_url: useAttachment(msg.audio_url) };
+  const m = { ...msg, body: note ? note.reply : msg.body };
   const deleted = Boolean(m.deleted_at);
   const usable = !deleted && !m.sending && !m.failed;
   const myReact = reacts?.find((r) => r.profile_id === meId)?.emoji;
@@ -1389,7 +1403,7 @@ function Message({ m: msg, onJump = null, flash = false, canPin, pinned, fromMe,
                     <ChatAttachmentPhoto key={ref} photoRef={ref} onOpen={openPhoto} />)}
                 </div>
               ) : <ChatAttachmentPhoto photoRef={m.image_url} onOpen={openPhoto} />)}
-              {m.audio_url && <VoicePlayer src={m.audio_url} ms={m.audio_ms} />}
+              {m.audio_url && <VoicePlayer at={m.audio_url} ms={m.audio_ms} wave={m.audio_wave} id={m.id} unheard={!fromMe && isNewVoice(m)} />}
               {m.body && (sharedPostId(m.body)
                 ? <SharedPostCard id={sharedPostId(m.body)} />
                 : <>
@@ -1522,10 +1536,10 @@ function ChatSearch({ chatId, clearedId, members, onPick, onClose }) {
   );
 }
 
-// Text messages and shared posts can be forwarded. Photos and voice messages
-// are stored for their own chat, and disappearing messages must not travel on.
+// Text messages, shared posts and voice messages can be forwarded (a voice is copied into the
+// other chat). Photos are stored for their own chat, and disappearing messages must not travel on.
 function canForward(m) {
-  return Boolean(m.body && !m.poll && !m.coins && !m.deleted_at && m.kind !== 'system' && !m.image_url && !m.audio_url && !m.expires_at
+  return Boolean((isVoice(m) || (m.body && !m.audio_url)) && !m.poll && !m.coins && !m.deleted_at && m.kind !== 'system' && !m.image_url && !m.expires_at
     && !(m.additional_image_urls || []).length);
 }
 
@@ -1634,18 +1648,22 @@ function Composer({ members, replyTo, replySender, editing, onCancel, onTyping, 
   const [busy, setBusy] = useState(false);
   const inputRef = useRef(null);
   const voice = useVoiceRecorder();
+  const [held, setHeld] = useState(null); // a finger is on the microphone, and how close it is to throwing it away
 
   async function startVoice() {
     try {
-      await voice.start();
+      setStickers(false);
+      return await voice.start();
     } catch {
       showError(new Error(t('micBlocked')), t('micBlocked'));
+      return false;
     }
   }
 
   async function finishVoice(keep) {
     const clip = await voice.stop(keep);
-    if (!clip || clip.ms < 600) return;
+    setHeld(null);
+    if (!clip) { if (keep) toast(t('voiceTooShort')); return; }
     onSend({ voice: clip });
   }
 
@@ -1658,13 +1676,27 @@ function Composer({ members, replyTo, replySender, editing, onCancel, onTyping, 
     typeAgain.current = false;
   }, [editing, typeAgain]);
 
+  // An emoji from the panel goes where the cursor is; the panel stays open for more.
+  function writeEmoji(e) {
+    const box = inputRef.current;
+    const from = box?.selectionStart ?? text.length;
+    const to = box?.selectionEnd ?? from;
+    if (text.length - (to - from) + e.length > 4000) return;
+    setText(text.slice(0, from) + e + text.slice(to));
+    onTyping();
+    requestAnimationFrame(() => {
+      if (window.matchMedia('(pointer: fine)').matches) box?.focus();
+      box?.setSelectionRange(from + e.length, from + e.length);
+    });
+  }
+
   // The box grows with what you write, up to about five lines.
   useLayoutEffect(() => {
     const box = inputRef.current;
     if (!box) return;
     box.style.height = 'auto';
     box.style.height = `${box.scrollHeight + box.offsetHeight - box.clientHeight}px`;
-  }, [text, voice.recording]);
+  }, [text]);
 
   // A tap on a button leaves the keyboard up (the button would take the cursor and close it).
   const keepKeyboard = (e) => { if (document.activeElement === inputRef.current) e.preventDefault(); };
@@ -1703,7 +1735,7 @@ function Composer({ members, replyTo, replySender, editing, onCancel, onTyping, 
           <span className="ellipsis">
             {editing
               ? t('editingMessage')
-              : `${t('replyingTo', { name: replySender?.display_name || '' })}: ${replyTo.body || t(isSticker(replyTo.image_url) ? 'sticker' : 'photo')}`}
+              : `${t('replyingTo', { name: replySender?.display_name || '' })}: ${replyTo.body || t(replyTo.audio_url ? 'voiceMessage' : isSticker(replyTo.image_url) ? 'sticker' : 'photo')}`}
           </span>
           <button type="button" className="icon-btn small" onClick={onCancel} aria-label={t('cancel')}><Icon name="close" size={18} /></button>
         </div>
@@ -1717,20 +1749,9 @@ function Composer({ members, replyTo, replySender, editing, onCancel, onTyping, 
       {suggestions.length > 0 && (
         <MentionList people={suggestions} query={mentionQuery} onPick={pickMention} />
       )}
-      {voice.recording ? (
-        <div className="row composer-row recording-row">
-          <button type="button" className="icon-btn" onClick={() => finishVoice(false)} aria-label={t('cancel')}>
-            <Icon name="trash" size={20} />
-          </button>
-          <span className="rec-dot" />
-          <div className="grow recording-panel"><span>{t('recordVoice')}</span><strong>{voice.elapsed}</strong></div>
-          <button type="button" className="send-btn" onClick={() => finishVoice(true)} aria-label={t('sendVoice')}>
-            <Icon name="send" size={20} />
-          </button>
-        </div>
-      ) : (
-        <>
-        {stickers && <StickerPanel onPick={(ref) => { setStickers(false); onSend({ sticker: ref }); }} />}
+      {/* While recording, the message box stays underneath, out of sight, so the finger on the microphone keeps its place. */}
+      <div className={`composer-under ${voice.on ? 'recording' : ''}`}>
+        {stickers && !voice.on && <EmojiAndStickers stickers={!editing && !textOnly && !file} onSticker={(ref) => { setStickers(false); onSend({ sticker: ref }); }} onEmoji={writeEmoji} />}
         <div className={`row composer-row ${text ? 'writing' : ''}`}>
           {!editing && !textOnly && (
             <>
@@ -1742,12 +1763,12 @@ function Composer({ members, replyTo, replySender, editing, onCancel, onTyping, 
                 <Icon name="gif" size={22} />
                 <input type="file" accept="image/gif" hidden onChange={(e) => setFile(e.target.files?.[0] || null)} />
               </label>
-              <button type="button" className={`icon-btn accent ${stickers ? 'on' : ''}`} title={t('stickers')} aria-label={t('stickers')} data-sticker
-                aria-expanded={stickers} onClick={() => setStickers((v) => !v)}>
-                <Icon name="sticker" size={22} />
-              </button>
             </>
           )}
+            <button type="button" className={`icon-btn accent ${stickers ? 'on' : ''}`} title={t('emojiAndStickers')} aria-label={t('emojiAndStickers')} data-sticker
+              aria-expanded={stickers} onClick={() => setStickers((v) => !v)}>
+              <Icon name="smile" size={22} />
+            </button>
           {onPoll && !editing && !text && (
             <button type="button" className="icon-btn accent poll-btn" title={t('pollAdd')} aria-label={t('pollAdd')} onClick={onPoll}><Icon name="poll" size={22} /></button>
           )}
@@ -1773,9 +1794,8 @@ function Composer({ members, replyTo, replySender, editing, onCancel, onTyping, 
           {!editing && !text.trim() && !file ? (
             <>
               {window.MediaRecorder && !textOnly && (
-                <button type="button" className="icon-btn accent" onClick={startVoice} aria-label={t('recordVoice')} title={t('recordVoice')}>
-                  <Icon name="mic" size={22} />
-                </button>
+                <MicButton onStart={startVoice} onHeld={setHeld}
+                  onRelease={(how) => { if (how === 'cancel') finishVoice(false); else if (how === 'send' && !voice.paused) finishVoice(true); }} />
               )}
               <button type="button" className="quick-btn" onMouseDown={keepKeyboard} onClick={() => onSend({ body: quick || QUICK_DEFAULT })}
                 aria-label={t('sendQuick', { emoji: quick || QUICK_DEFAULT })} title={t('sendQuick', { emoji: quick || QUICK_DEFAULT })}>
@@ -1788,8 +1808,8 @@ function Composer({ members, replyTo, replySender, editing, onCancel, onTyping, 
             </button>
           )}
         </div>
-        </>
-      )}
+        {voice.on && <VoiceBar voice={voice} held={held} onDiscard={() => finishVoice(false)} onSend={() => finishVoice(true)} />}
+      </div>
     </form>
   );
 }

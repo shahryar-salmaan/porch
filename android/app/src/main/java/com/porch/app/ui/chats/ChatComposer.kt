@@ -26,6 +26,22 @@ import com.porch.app.ui.components.Text
 import androidx.compose.runtime.*
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
+import kotlinx.coroutines.flow.collectLatest
+import kotlinx.coroutines.launch
+import kotlinx.coroutines.coroutineScope
+import androidx.compose.ui.text.TextRange
+import androidx.compose.ui.focus.onFocusChanged
+import androidx.compose.ui.focus.focusRequester
+import androidx.compose.ui.semantics.semantics
+import androidx.compose.ui.semantics.selected
+import androidx.compose.ui.semantics.role
+import androidx.compose.ui.semantics.onClick
+import androidx.compose.ui.semantics.contentDescription
+import androidx.compose.ui.input.pointer.pointerInput
+import androidx.compose.foundation.gestures.detectTapGestures
+import androidx.compose.foundation.layout.fillMaxSize
+import androidx.compose.runtime.rememberUpdatedState
+import androidx.compose.runtime.snapshotFlow
 import androidx.compose.ui.draw.clip
 import androidx.compose.ui.draw.clipToBounds
 import androidx.compose.ui.draw.rotate
@@ -116,6 +132,8 @@ internal class ComposerActions(
     val onCamera: () -> Unit, val onPhotos: () -> Unit, val onPaste: () -> Unit,
     val onMic: () -> Unit, val onStickers: () -> Unit, val onImage: (Uri) -> Unit,
     val onPlus: () -> Unit = {},
+    /** Holding the microphone. Null: a tap is all there is. */
+    val hold: HoldToTalk? = null,
 )
 
 /**
@@ -146,12 +164,11 @@ internal fun ChatMessageBar(
             AnimatedVisibility(extras && !typing, enter = expandHorizontally() + fadeIn(), exit = shrinkHorizontally() + fadeOut()) {
                 Row {
                     BarIcon(PorchIcons.Photo, "Add photos or GIFs", actions.onPhotos)
-                    if (canRecord) BarIcon(PorchIcons.Mic, "Record a voice message", actions.onMic)
+                    if (canRecord) MicButton(actions.onMic, actions.hold)
                 }
             }
-            if (extras && canSticker) BarIcon(if (stickersOpen) PorchIcons.Keyboard else PorchIcons.Smile,
-                if (stickersOpen) "Show the keyboard" else "Stickers and emoji", actions.onStickers)
-            else Spacer(Modifier.width(12.dp))
+            BarIcon(if (stickersOpen) PorchIcons.Keyboard else PorchIcons.Smile,
+                if (stickersOpen) "Show the keyboard" else if (extras && canSticker) "Stickers and emoji" else "Emoji", actions.onStickers)
         },
     )
 }
@@ -177,22 +194,25 @@ internal class PlusChoice(val icon: ImageVector, val label: String, val onClick:
 internal fun PlusPanel(open: Boolean, tile: Color, choices: List<PlusChoice>, onClose: () -> Unit, onPaste: () -> Unit) {
     val density = LocalDensity.current
     val context = LocalContext.current
-    val ime = WindowInsets.ime.exclude(WindowInsets.navigationBars).getBottom(density)
+    val ime = WindowInsets.ime.exclude(WindowInsets.navigationBars)
     val canPaste = remember(open) { open && ClipPhotos.available(context) }
     val part = remember { Animatable(0f) }
     LaunchedEffect(open) { part.animateTo(if (open) 1f else 0f, tween(PANEL_MS)) }
     // Tapping the message box brings the keyboard back, and the panel gives it the place.
-    var settled by remember(open) { mutableStateOf(false) }
-    LaunchedEffect(open, ime) {
-        if (!open) return@LaunchedEffect
-        if (ime == 0) settled = true
-        else if (settled) { kotlinx.coroutines.delay(250); onClose() }
+    val settled = remember(open) { booleanArrayOf(false) }
+    val close by rememberUpdatedState(onClose)
+    LaunchedEffect(open, ime, density) {
+        if (open) snapshotFlow { ime.getBottom(density) }.collectLatest {
+            if (it == 0) settled[0] = true
+            else if (settled[0]) { kotlinx.coroutines.delay(250); close() }
+        }
     }
     BackHandler(open, onClose)
-    if (!open && part.value == 0f) return
+    val shown by remember(open) { androidx.compose.runtime.derivedStateOf { open || part.value > 0f } }
+    if (!shown) return
     Box(Modifier.fillMaxWidth().clipToBounds().layout { measurable, limits ->
         val placed = measurable.measure(limits.copy(minHeight = 0, maxHeight = androidx.compose.ui.unit.Constraints.Infinity))
-        layout(placed.width, ((placed.height * part.value).toInt() - ime).coerceAtLeast(0)) { placed.place(0, 0) }
+        layout(placed.width, ((placed.height * part.value).toInt() - ime.getBottom(this)).coerceAtLeast(0)) { placed.place(0, 0) }
     }) { PlusBody(tile, choices, canPaste, onPaste) }
 }
 
@@ -224,41 +244,124 @@ internal fun PlusBody(tile: Color, choices: List<PlusChoice>, canPaste: Boolean,
 }
 
 /** How tall this phone's keyboard was last time, so the sticker panel can take exactly its place. */
-private var keyboardPx = 0
+private var keyboardPx by androidx.compose.runtime.mutableIntStateOf(0)
+
+/** Emoji or stickers: what was open last time (until Porch closes). */
+private var stickersFirst by mutableStateOf(false)
 
 /**
- * Stickers under the message box, in the keyboard's place. As the keyboard slides away the panel
- * fills the room it leaves, so the chat above doesn't move. Typing a message closes it.
+ * Emoji and stickers under the message box, in the keyboard's place. As the keyboard slides away the panel
+ * fills the room it leaves, so the chat above doesn't move. Tapping the message box closes it.
+ * The keyboard's height is read while measuring, never while composing: that is one frame late, and the message box jumped.
  */
 @Composable
-internal fun StickerPanel(profileId: String, open: Boolean, onClose: () -> Unit, onSend: (String) -> Unit, onEmoji: (String) -> Unit) {
+internal fun StickerPanel(
+    profileId: String, open: Boolean, onClose: () -> Unit, onSend: (String) -> Unit,
+    /** Writes this emoji where the cursor is. */
+    onEmoji: (String) -> Unit, onDelete: () -> Unit,
+    /** False when only words can be sent now: just the emoji. */
+    stickers: Boolean = true,
+) {
     val density = LocalDensity.current
     // the part of the keyboard above the phone's navigation strip (the page already leaves room for that)
-    val ime = WindowInsets.ime.exclude(WindowInsets.navigationBars).getBottom(density)
-    LaunchedEffect(ime) { if (ime > 0) { kotlinx.coroutines.delay(200); keyboardPx = ime } }
+    val ime = WindowInsets.ime.exclude(WindowInsets.navigationBars)
+    LaunchedEffect(ime, density) { snapshotFlow { ime.getBottom(density) }.collectLatest { if (it > 0) { kotlinx.coroutines.delay(200); keyboardPx = it } } }
     val screen = LocalWindowInfo.current.containerSize.height
     val full = with(density) { maxOf(keyboardPx, 300.dp.roundToPx()) }.let { if (screen > 0) it.coerceAtMost(screen / 2) else it }
     var searching by remember { mutableStateOf(false) }
     val part = remember { Animatable(0f) }
     LaunchedEffect(open) {
         if (!open) searching = false
-        if (ime > 0) part.snapTo(if (open) 1f else 0f) else part.animateTo(if (open) 1f else 0f, tween(PANEL_MS))
+        if (ime.getBottom(density) > 0) part.snapTo(if (open) 1f else 0f) else part.animateTo(if (open) 1f else 0f, tween(PANEL_MS))
     }
-    // The keyboard came back for the message box: the stickers give it its place.
-    var settled by remember(open) { mutableStateOf(false) }
-    LaunchedEffect(open, ime, searching) {
-        if (!open) return@LaunchedEffect
-        if (ime == 0 || searching) settled = true
-        else if (settled) { kotlinx.coroutines.delay(250); onClose() }
+    // The keyboard came back for the message box: once it stands still, the panel (behind it by then) goes.
+    val settled = remember(open) { booleanArrayOf(false) }
+    val close by rememberUpdatedState(onClose)
+    LaunchedEffect(open, searching, ime, density) {
+        if (open) snapshotFlow { ime.getBottom(density) }.collectLatest {
+            if (it == 0 || searching) settled[0] = true
+            else if (settled[0]) { kotlinx.coroutines.delay(250); close() }
+        }
     }
     val focus = LocalFocusManager.current
     BackHandler(open) { if (searching) focus.clearFocus(); onClose() }
-    val least = if (open && searching) with(density) { 230.dp.roundToPx() } else 0
-    val height = maxOf(least, (full * part.value).toInt() - ime)
-    if (!open && height <= 0) return
-    Box(Modifier.fillMaxWidth().height(with(density) { height.coerceAtLeast(0).toDp() }).clipToBounds()) {
-        val inner = if (searching) height.coerceAtLeast(least) else full
-        StickerPicker(profileId, Modifier.wrapContentHeight(Alignment.Top, unbounded = true).height(with(density) { inner.toDp() }),
-            onSearching = { searching = it }, onSend = onSend, onEmoji = onEmoji)
+    val shown by remember(open) { androidx.compose.runtime.derivedStateOf { open || part.value > 0f } }
+    if (!shown) return
+    Box(Modifier.fillMaxWidth().clipToBounds().layout { measurable, limits ->
+        val least = if (open && searching) 230.dp.roundToPx() else 0
+        val height = maxOf(least, (full * part.value).toInt() - ime.getBottom(this))
+        val inner = if (searching) height else full
+        val placed = measurable.measure(limits.copy(minHeight = inner, maxHeight = inner))
+        layout(placed.width, height) { placed.place(0, 0) }
+    }) {
+        EmojiAndStickers(!stickers || !stickersFirst, stickers, { stickersFirst = !it }, { searching = it }, onEmoji, onDelete) {
+            StickerPicker(profileId, Modifier.fillMaxSize(), onSearching = { searching = it }, onSend = onSend, onEmoji = null)
+        }
     }
+}
+
+/** The two halves of the panel. [board]: the stickers. */
+@Composable
+internal fun EmojiAndStickers(
+    emoji: Boolean, stickers: Boolean, onEmojiTab: (Boolean) -> Unit, onSearching: (Boolean) -> Unit,
+    onEmoji: (String) -> Unit, onDelete: () -> Unit, board: @Composable () -> Unit,
+) {
+    var finding by remember { mutableStateOf(false) }
+    var query by remember { mutableStateOf("") }
+    Column(Modifier.fillMaxSize()) {
+        Row(Modifier.fillMaxWidth().padding(horizontal = Space.md).padding(top = Space.xs).height(48.dp), verticalAlignment = Alignment.CenterVertically) {
+            if (emoji && finding) {
+                val focus = remember { androidx.compose.ui.focus.FocusRequester() }
+                LaunchedEffect(Unit) { runCatching { focus.requestFocus() } }
+                com.porch.app.ui.components.SearchField(query, { query = it.take(40) }, "Search emoji",
+                    Modifier.weight(1f).focusRequester(focus).onFocusChanged { onSearching(it.isFocused) })
+                BarIcon(PorchIcons.Close, "Stop searching", { finding = false; query = ""; onSearching(false) })
+            } else {
+                @Composable fun tab(label: String, on: Boolean, click: () -> Unit) = Text(label, style = MaterialTheme.typography.labelLarge,
+                    color = if (on) MaterialTheme.colorScheme.onSurface else MaterialTheme.colorScheme.onSurfaceVariant,
+                    modifier = Modifier.clip(CircleShape).background(if (on) MaterialTheme.colorScheme.surfaceContainerHighest else Color.Transparent)
+                        .clickable(role = Role.Tab, onClick = click).semantics { selected = on }.padding(horizontal = 16.dp, vertical = 9.dp))
+                tab("Emoji", emoji) { onEmojiTab(true) }
+                if (stickers) tab("Stickers", !emoji) { onEmojiTab(false) }
+                Spacer(Modifier.weight(1f))
+                if (emoji) {
+                    BarIcon(PorchIcons.Search, "Search emoji", { finding = true })
+                    DeleteKey(onDelete)
+                }
+            }
+        }
+        Box(Modifier.weight(1f)) { if (emoji) com.porch.app.ui.components.EmojiBoard(if (finding) query else "", onEmoji) else board() }
+    }
+}
+
+/** Takes off the last letter or emoji, and goes on while held, like the one on a keyboard. */
+@Composable
+private fun DeleteKey(onDelete: () -> Unit) {
+    val delete by rememberUpdatedState(onDelete)
+    Box(Modifier.size(width = 42.dp, height = 48.dp).clip(CircleShape)
+        .semantics { role = Role.Button; contentDescription = "Delete"; onClick { delete(); true } }
+        .pointerInput(Unit) {
+            coroutineScope {
+                val scope = this
+                detectTapGestures(onPress = {
+                    val going = scope.launch { delete(); kotlinx.coroutines.delay(400); while (true) { delete(); kotlinx.coroutines.delay(70) } }
+                    tryAwaitRelease(); going.cancel()
+                })
+            }
+        }, contentAlignment = Alignment.Center) { Icon(PorchIcons.Backspace, null, Modifier.size(24.dp)) }
+}
+
+/** [emoji] written where the cursor is, or over what is selected. */
+internal fun TextFieldValue.insert(emoji: String, most: Int): TextFieldValue {
+    if (text.length - selection.length + emoji.length > most) return this
+    return TextFieldValue(text.replaceRange(selection.min, selection.max, emoji), TextRange(selection.min + emoji.length))
+}
+
+/** Without what is selected, or the one letter or whole emoji before the cursor. */
+internal fun TextFieldValue.deleteOne(): TextFieldValue {
+    if (!selection.collapsed) return TextFieldValue(text.removeRange(selection.min, selection.max), TextRange(selection.min))
+    if (selection.start == 0) return this
+    val before = text.substring(0, selection.start)
+    val from = java.text.BreakIterator.getCharacterInstance().run { setText(before); last(); previous() }.coerceAtLeast(0)
+    return TextFieldValue(text.removeRange(from, selection.start), TextRange(from))
 }

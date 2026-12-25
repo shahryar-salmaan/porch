@@ -3,6 +3,7 @@ package com.porch.app.ui.components
 import android.content.Context
 import android.content.Intent
 import androidx.compose.foundation.BorderStroke
+import androidx.compose.foundation.background
 import androidx.compose.foundation.clickable
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
@@ -76,8 +77,8 @@ private data class SendTarget(val key: String, val chatId: String?, val profileI
 
 @OptIn(ExperimentalMaterial3Api::class)
 @Composable
-/** Sends a post, or forwards a text message (post = null, forwardBody = its text). */
-fun SendPostSheet(post: FeedPost?, onDismiss: () -> Unit, forwardBody: String? = null) {
+/** Sends a post, or forwards a message (post = null): its words, or a voice message, which is copied into the other chat. */
+fun SendPostSheet(post: FeedPost?, onDismiss: () -> Unit, forward: com.porch.app.data.Message? = null) {
     val me = AppState.me ?: return
     val context = LocalContext.current
     val scope = rememberCoroutineScope()
@@ -111,7 +112,9 @@ fun SendPostSheet(post: FeedPost?, onDismiss: () -> Unit, forwardBody: String? =
         scope.launch {
             attempt {
                 val chatId = t.chatId ?: Repo.startDirectChat(t.profileId!!)
-                Repo.sendMessage(chatId, me.id, post?.let { postLink(it.id) } ?: forwardBody.orEmpty().take(4000))
+                val voice = forward?.audioUrl?.takeIf { forward.isVoice }
+                if (voice != null) Repo.sendVoice(chatId, me.id, com.porch.app.ui.chats.VoiceFiles.bytes(voice), (forward.audioMs ?: 0).toLong(), wave = forward.audioWave, ext = voice.substringAfterLast('.', "m4a"))
+                else Repo.sendMessage(chatId, me.id, post?.let { postLink(it.id) } ?: forward?.body.orEmpty().take(4000))
                 if (note.isNotBlank()) Repo.sendMessage(chatId, me.id, note.trim().take(4000))
             }.onSuccess { sent[t.key] = true }
                 .onFailure { sent.remove(t.key); AppState.toast(Errors.message(it)) }
@@ -121,6 +124,9 @@ fun SendPostSheet(post: FeedPost?, onDismiss: () -> Unit, forwardBody: String? =
     ModalBottomSheet(onDismissRequest = onDismiss, sheetState = state, containerColor = MaterialTheme.colorScheme.surfaceContainerLow) {
         Column(Modifier.padding(horizontal = Space.lg).navigationBarsPadding()) {
             Text(if (post != null) "Send to" else "Forward to", style = MaterialTheme.typography.titleLarge.copy(fontWeight = FontWeight.Bold))
+            if (forward?.isVoice == true) Box(Modifier.padding(top = Space.sm).clip(RoundedCornerShape(18.dp)).background(MaterialTheme.colorScheme.surfaceContainerHighest).padding(horizontal = 8.dp, vertical = 4.dp)) {
+                com.porch.app.ui.chats.VoicePlayer(forward.audioUrl.orEmpty(), (forward.audioMs ?: 0).toLong(), MaterialTheme.colorScheme.onSurface, forward.audioWave)
+            }
             Spacer(Modifier.size(Space.sm))
             OutlinedTextField(query, { query = it }, Modifier.fillMaxWidth(), placeholder = { Text("Search") },
                 leadingIcon = { Icon(PorchIcons.Search, null) }, singleLine = true, shape = RoundedCornerShape(14.dp))

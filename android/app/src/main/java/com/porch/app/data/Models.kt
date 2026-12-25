@@ -315,6 +315,8 @@ data class Message(
     val kind: String = "text",   // "system" = a grey event line like "Ann added Bob"
     @SerialName("audio_url") val audioUrl: String? = null,
     @SerialName("audio_ms") val audioMs: Int? = null,
+    /** The shape of the voice, 0 to f (update 130); older ones have none. */
+    @SerialName("audio_wave") val audioWave: String? = null,
     /** A reply or reaction to a story: a small copy of it, made by the database (update 025). */
     @SerialName("story_ref") val storyRef: StoryRef? = null,
     /** A poll in a group (update 107): the message's words are the question. */
@@ -334,10 +336,13 @@ data class Message(
 
     val photoUrls: List<String> get() = listOfNotNull(imageUrl) + additionalImageUrls
 
-    /** Text messages and shared posts can be forwarded. Photos and voice messages are stored for their
-     *  own chat, and disappearing messages must not travel on (the website has the same rule). */
-    fun canBeForwarded(): Boolean = body.isNotBlank() && deletedAt == null && poll == null && coins == null && kind != "system" && imageUrl == null &&
-        audioUrl == null && expiresAt == null && additionalImageUrls.isEmpty()
+    /** A voice message kept in this chat's private place (not the oldest ones, and not one still on its way). */
+    val isVoice: Boolean get() = body.isBlank() && audioUrl?.startsWith("chat-media/") == true
+
+    /** Text messages, shared posts and voice messages can be forwarded (a voice is copied into the other chat).
+     *  Photos are stored for their own chat, and disappearing messages must not travel on (the website has the same rule). */
+    fun canBeForwarded(): Boolean = (isVoice || body.isNotBlank() && audioUrl == null) && deletedAt == null && poll == null && coins == null &&
+        kind != "system" && imageUrl == null && expiresAt == null && additionalImageUrls.isEmpty()
 }
 
 /** A message request you declined (update 128). */

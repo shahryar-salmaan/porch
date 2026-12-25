@@ -378,7 +378,7 @@ internal fun MessagesFound(
                     coil3.compose.AsyncImage(url, "Photo", contentScale = ContentScale.Crop, modifier = Modifier.padding(top = 6.dp).size(160.dp).clip(RoundedCornerShape(12.dp))
                         .background(MaterialTheme.colorScheme.surfaceContainerHighest).clickable(enabled = url != null) { url?.let(onPhoto) })
                 }
-                if (m.audioUrl != null) com.porch.app.ui.chats.VoicePlayer(com.porch.app.ui.chats.attachmentUrl(m.audioUrl), 0, MaterialTheme.colorScheme.onSurface)
+                if (m.audioUrl != null) com.porch.app.ui.chats.VoicePlayer(m.audioUrl, 0, MaterialTheme.colorScheme.onSurface, keep = false)
                 byMessage[m.id]?.let { list ->
                     FlowRow(Modifier.padding(top = 6.dp), horizontalArrangement = Arrangement.spacedBy(6.dp), verticalArrangement = Arrangement.spacedBy(6.dp)) {
                         list.forEach { x ->
@@ -417,7 +417,7 @@ private fun MediaFound(media: List<InvestigatedMedia>?, done: Boolean, onPhoto: 
         items(media.filter { it.audioUrl != null }, key = { it.id }) { m ->
             Column(Modifier.padding(top = Space.sm).fillMaxWidth().clip(RoundedCornerShape(14.dp)).background(MaterialTheme.colorScheme.surfaceContainer).padding(12.dp)) {
                 Text("${m.senderName ?: "Deleted account"} · ${timeAgo(m.createdAt)}", style = MaterialTheme.typography.labelMedium, color = MaterialTheme.colorScheme.onSurfaceVariant)
-                com.porch.app.ui.chats.VoicePlayer(com.porch.app.ui.chats.attachmentUrl(m.audioUrl), m.audioMs ?: 0, MaterialTheme.colorScheme.onSurface)
+                com.porch.app.ui.chats.VoicePlayer(m.audioUrl.orEmpty(), m.audioMs ?: 0, MaterialTheme.colorScheme.onSurface, keep = false)
             }
         }
         if (!done) item { TextButton(onClick = onMore, modifier = Modifier.fillMaxWidth()) { Text("Show older") } }

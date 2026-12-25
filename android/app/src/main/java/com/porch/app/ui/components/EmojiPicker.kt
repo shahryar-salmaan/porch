@@ -166,6 +166,44 @@ fun EmojiPickerSheet(
     }
 }
 
+/** Every emoji, to write with: the ones you used lately, then all of them by group. [query]: only the ones with these words. */
+@Composable
+internal fun EmojiBoard(query: String, onPick: (String) -> Unit, modifier: Modifier = Modifier) {
+    val scope = rememberCoroutineScope()
+    val grid = rememberLazyGridState()
+    // As it was when it opened, so nothing moves under your finger while you pick.
+    val recent = remember { (MyReactions.recent + MyReactions.emojis).distinct().take(24) }
+    val results = remember(query) { EmojiData.search(query) }
+    val headerAt = remember(recent) { var i = 1 + recent.size; EmojiData.groups.map { g -> i.also { i += 1 + g.emojis.size } } }
+    val current by remember(headerAt) { derivedStateOf { headerAt.indexOfLast { it <= grid.firstVisibleItemIndex } } }
+    fun pick(e: String) { MyReactions.used(e); onPick(e) }
+    Column(modifier) {
+        if (query.isBlank()) Row(Modifier.fillMaxWidth().padding(horizontal = Space.sm)) {
+            @Composable fun tab(on: Boolean, label: String, to: Int, content: @Composable () -> Unit) = Box(
+                Modifier.weight(1f).height(40.dp).clip(CircleShape).background(if (on) MaterialTheme.colorScheme.surfaceContainerHighest else Color.Transparent)
+                    .clickable { scope.launch { grid.scrollToItem(to) } }.semantics { contentDescription = label }, contentAlignment = Alignment.Center) { content() }
+            tab(current < 0, "Recently used", 0) { Icon(PorchIcons.Clock, null, Modifier.size(21.dp), tint = MaterialTheme.colorScheme.onSurfaceVariant) }
+            EmojiData.groups.forEachIndexed { i, g -> tab(i == current, g.label, headerAt[i]) { Emoji(g.emojis.first().first, 22.dp) } }
+        }
+        LazyVerticalGrid(GridCells.Adaptive(44.dp), state = grid, modifier = Modifier.weight(1f).fillMaxWidth(),
+            contentPadding = androidx.compose.foundation.layout.PaddingValues(start = Space.md, end = Space.md, bottom = Space.md)) {
+            if (query.isNotBlank()) {
+                if (results.isEmpty()) item(span = { GridItemSpan(maxLineSpan) }) {
+                    Text("No emoji found", color = MaterialTheme.colorScheme.onSurfaceVariant, modifier = Modifier.padding(Space.lg), style = MaterialTheme.typography.bodyMedium)
+                }
+                emojis(results, null, ::pick)
+            } else {
+                item(span = { GridItemSpan(maxLineSpan) }) { Heading("Recently used") }
+                emojis(recent, null, ::pick)
+                EmojiData.groups.forEach { g ->
+                    item(span = { GridItemSpan(maxLineSpan) }, key = "h-${g.key}") { Heading(g.label) }
+                    emojis(g.emojis.map { it.first }, null, ::pick)
+                }
+            }
+        }
+    }
+}
+
 /** Same-window overlay: a dialog window would take focus from the active input method. */
 @Composable
 internal fun KeyboardSafeChatPanel(onDismiss: () -> Unit, content: @Composable () -> Unit) {

@@ -1515,18 +1515,21 @@ object Repo {
     suspend fun chatLink(ref: String): String =
         sb.storage.from("chat-media").createSignedUrl(ref.removePrefix("chat-media/"), 10.minutes)
 
+    suspend fun chatFile(ref: String): ByteArray = sb.storage.from("chat-media").downloadAuthenticated(ref.removePrefix("chat-media/"))
+
     suspend fun sentMessage(chatId: String, sender: String, clientId: String): Message? =
         db.from("messages").select {
             filter { eq("chat_id", chatId); eq("sender_id", sender); eq("client_id", clientId) }
         }.decodeList<Message>().firstOrNull()
 
-    suspend fun sendVoice(chatId: String, me: String, bytes: ByteArray, ms: Long, replyTo: Long? = null, clientId: String? = null): Message {
-        val name = "$me/$chatId/${System.currentTimeMillis()}-${(100000..999999).random()}.m4a"
-        sb.storage.from("chat-media").upload(name, bytes) { upsert = false; contentType = ContentType.parse("audio/mp4") }
+    suspend fun sendVoice(chatId: String, me: String, bytes: ByteArray, ms: Long, replyTo: Long? = null, clientId: String? = null, wave: String? = null, ext: String = "m4a"): Message {
+        val name = "$me/$chatId/${System.currentTimeMillis()}-${(100000..999999).random()}.$ext"
+        sb.storage.from("chat-media").upload(name, bytes) { upsert = false; contentType = ContentType.parse(if (ext == "m4a") "audio/mp4" else "audio/$ext") }
         val url = "chat-media/$name"
+        com.porch.app.ui.chats.VoiceFiles.keep(url, bytes)   // your own is never downloaded again
         return db.from("messages").insert(buildJsonObject {
             put("chat_id", chatId); put("sender_id", me); put("body", ""); if (clientId != null) put("client_id", clientId)
-            put("audio_url", url); put("audio_ms", ms.coerceAtMost(600000))
+            put("audio_url", url); put("audio_ms", ms.coerceAtMost(600000)); if (wave != null) put("audio_wave", wave)
             if (replyTo != null) put("reply_to", replyTo)
         }) { select() }.decodeSingle()
     }

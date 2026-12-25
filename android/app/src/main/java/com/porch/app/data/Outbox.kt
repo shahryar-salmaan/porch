@@ -42,6 +42,7 @@ data class Pending(
     val photoPath: String? = null, // a shrunk copy, made when you pressed send
     val voicePath: String? = null,
     val voiceMs: Long = 0,
+    val voiceWave: String? = null,
     val replyTo: Long? = null,
     val createdAt: String,
     val failed: Boolean = false,
@@ -193,6 +194,7 @@ object Outbox {
                     if (items.none { it.clientId == p.clientId }) return@withContext false
                     // Swap in the accepted message, unless its timer already ran out.
                     if (msg != null && !msg.isExpired()) {
+                        if (p.voicePath != null && msg.audioUrl != null) com.porch.app.ui.chats.VoicePlayback.renamed(p.voicePath, msg.audioUrl)
                         keys[msg.id] = p.id
                         justSent.add(msg)
                         if (justSent.size > 60) justSent.removeAt(0)
@@ -218,7 +220,7 @@ object Outbox {
     }
 
     private suspend fun send(p: Pending): Message = when {
-        p.voicePath != null -> Repo.sendVoice(p.chatId, p.profileId, File(p.voicePath).readBytes(), p.voiceMs, p.replyTo, p.clientId)
+        p.voicePath != null -> Repo.sendVoice(p.chatId, p.profileId, File(p.voicePath).readBytes(), p.voiceMs, p.replyTo, p.clientId, p.voiceWave)
         p.sticker != null -> Repo.sendMessage(p.chatId, p.profileId, "", p.replyTo,
             listOf(com.porch.app.ui.chats.Stickers.sendUrl(ctx, p.profileId, p.sticker)), p.clientId)
         else -> {

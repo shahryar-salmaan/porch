@@ -120,6 +120,9 @@ import androidx.compose.runtime.saveable.rememberSaveable
 import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
+import androidx.compose.foundation.gestures.detectTapGestures
+import androidx.compose.ui.input.pointer.pointerInput
+import androidx.compose.ui.semantics.clearAndSetSemantics
 import androidx.compose.ui.draw.clip
 import androidx.compose.ui.layout.ContentScale
 import androidx.compose.ui.platform.LocalClipboardManager
@@ -790,6 +793,8 @@ private fun OneChat(
     var info by remember(chatId) { mutableStateOf(cached?.info) }
     var members by remember(chatId) { mutableStateOf(cached?.members ?: emptyList()) }
     var stickersOpen by remember { mutableStateOf(false) }
+    var backToKeyboard by remember { mutableStateOf(false) }   // the keyboard is on its way up over the panel
+    LaunchedEffect(stickersOpen) { if (!stickersOpen) backToKeyboard = false }
     var gamesOpen by remember { mutableStateOf(false) }
     var plusOpen by remember { mutableStateOf(false) }
     var coinsOpen by remember { mutableStateOf(false) }
@@ -928,8 +933,8 @@ private fun OneChat(
         com.porch.app.ui.components.PhotoCropDialog(u, onDone = { croppingGroup = null; setGroupPhoto(it) }, onCancel = { croppingGroup = null })
     }
     val recorder = remember { VoiceRecorder(context) }
-    var recording by remember { mutableStateOf(false) }
-    var recordMs by remember { mutableStateOf(0L) }
+    val recording = recorder.active
+    var held by remember { mutableStateOf<Float?>(null) }   // a finger is on the microphone, and how close it is to throwing it away
     var nicknames by remember { mutableStateOf(false) }
     var customize by remember { mutableStateOf(false) }
     var pickQuick by remember { mutableStateOf(false) }
@@ -939,10 +944,16 @@ private fun OneChat(
     }
     var muteDialog by remember { mutableStateOf(false) }
     var deleteChat by remember { mutableStateOf(false) }
-    LaunchedEffect(recording) { while (recording) { recordMs = System.currentTimeMillis() - recorder.startedAt; delay(250) } }
-    DisposableEffect(Unit) { onDispose { recorder.stop(false) } }
+    DisposableEffect(Unit) { onDispose { recorder.discard() } }
+    // Voice messages play on while you scroll, one after the other, and stop when you leave the chat.
+    val voiceList by androidx.compose.runtime.rememberUpdatedState(messages)
+    DisposableEffect(chatId, onScreen) {
+        val after: (String) -> Message? = { ref -> voiceAfter(voiceList, ref, me.id, VoiceFiles::isNew) }
+        if (onScreen) VoicePlayback.next = after
+        onDispose { if (onScreen) { if (VoicePlayback.next === after) VoicePlayback.next = null; VoicePlayback.stop() } }
+    }
     fun startRecording() {
-        runCatching { recorder.start() }.onSuccess { recording = true }.onFailure { AppState.toast("Couldn't start recording.") }
+        runCatching { recorder.start() }.onFailure { AppState.toast("Couldn't start recording.") }
     }
     val micPermission = rememberLauncherForActivityResult(ActivityResultContracts.RequestPermission()) { ok ->
         if (ok) startRecording() else AppState.toast("Allow the microphone to send voice messages.")
@@ -1336,7 +1347,7 @@ private fun OneChat(
                         Pending(
                             id = o.id, chatId = chatId, profileId = me.id, body = o.body,
                             photoPath = paths.firstOrNull(), additionalPhotoPaths = paths.drop(1),
-                            voicePath = o.voice?.let { Outbox.keepFile(it.first, "voice") }, voiceMs = o.voice?.second ?: 0,
+                            voicePath = o.voice?.let { Outbox.keepFile(it.bytes, "m4a") }, voiceMs = o.voice?.ms ?: 0, voiceWave = o.voice?.wave,
                             replyTo = o.replyTo, createdAt = o.createdAt, sticker = o.sticker,
                         )
                     }
@@ -1363,15 +1374,18 @@ private fun OneChat(
 
     fun sendVoice() {
         if (timerSeconds > 0) {
-            recorder.stop(false)
-            recording = false
+            recorder.discard()
             AppState.toast("Only text can be sent while disappearing messages are on.")
             return
         }
-        val clip = recorder.stop(true)
-        recording = false
-        if (clip == null) { AppState.toast("Hold on a little longer to record a voice message."); return }
-        queue(Outgoing(-System.nanoTime(), "", emptyList(), clip, replyTo?.id, java.time.Instant.now().toString()))
+        val answers = replyTo?.id
+        scope.launch {
+            runCatching { recorder.finish() }
+                .onSuccess { clip ->
+                    if (clip == null) AppState.toast("Too short. Hold the microphone while you talk, or tap it once.")
+                    else queue(Outgoing(-System.nanoTime(), "", emptyList(), clip, answers, java.time.Instant.now().toString()))
+                }.onFailure { if (it is kotlinx.coroutines.CancellationException) throw it; AppState.toast("Couldn't save the recording. Please try again.") }
+        }
     }
 
     fun send() {
@@ -1472,7 +1486,7 @@ private fun OneChat(
     // Put aside (another chat head, or the window was closed) but kept ready: tidy up as if it were left.
     LaunchedEffect(onScreen) {
         if (onScreen) return@LaunchedEffect
-        if (recording) { recorder.stop(false); recording = false }
+        if (recorder.active) recorder.discard()
         if (editing == null) Drafts.set(context, me.id, chatId, text.text)
         ChatCache.loaded[chatId]?.let { ChatCache.keep(context, me.id, chatId, it) }
         delay(200)   // once it's out of sight, so nothing jumps while it goes
@@ -1756,36 +1770,44 @@ private fun OneChat(
                         )
                     }
                     PastePhotoChip(editing == null && timerSeconds == 0 && !recording) { pastePhotos() }
+                    fun micAllowed() = androidx.core.content.ContextCompat.checkSelfPermission(context, android.Manifest.permission.RECORD_AUDIO) == android.content.pm.PackageManager.PERMISSION_GRANTED
                     val startVoice = {
                         stickersOpen = false; plusOpen = false
-                        if (androidx.core.content.ContextCompat.checkSelfPermission(context, android.Manifest.permission.RECORD_AUDIO) ==
-                            android.content.pm.PackageManager.PERMISSION_GRANTED) startRecording()
+                        if (micAllowed()) startRecording()
                         else micPermission.launch(android.Manifest.permission.RECORD_AUDIO)
                     }
-                    if (recording) Row(Modifier.fillMaxWidth().padding(horizontal = Space.xs, vertical = Space.xs), verticalAlignment = Alignment.CenterVertically) {
-                        ChatChromeIcon(PorchIcons.Trash, "Cancel recording") { recorder.stop(false); recording = false }
-                        Box(Modifier.size(10.dp).clip(CircleShape).background(com.porch.app.ui.theme.LikeRed))
-                        Spacer(Modifier.width(Space.sm))
-                        Column(Modifier.weight(1f).clip(RoundedCornerShape(20.dp)).background(controlColor).padding(horizontal = 14.dp, vertical = 6.dp)) {
-                            Text("Recording voice message", style = MaterialTheme.typography.labelMedium, color = MaterialTheme.colorScheme.onSurfaceVariant)
-                            Text(voiceTime(recordMs), style = MaterialTheme.typography.titleMedium, fontWeight = FontWeight.SemiBold)
-                        }
-                        Spacer(Modifier.width(Space.xs))
-                        FilledIconButton(onClick = { sendVoice() }, modifier = Modifier.size(48.dp), colors = sendColors) {
-                            Icon(PorchIcons.Send, "Send voice message", Modifier.size(20.dp))
-                        }
-                    } else Row(Modifier.fillMaxWidth().padding(horizontal = Space.xs, vertical = Space.sm), verticalAlignment = Alignment.Bottom) {
-                        ChatMessageBar(text, { text = it }, controlColor,
+                    Box {
+                    // While recording, the message box stays underneath, out of sight: the finger holding the microphone and the keyboard stay where they are.
+                    Row(Modifier.fillMaxWidth().then(if (recording) Modifier.graphicsLayer { alpha = 0f }.clearAndSetSemantics {} else Modifier)
+                        .padding(horizontal = Space.xs, vertical = Space.sm), verticalAlignment = Alignment.Bottom) {
+                        ChatMessageBar(text, { if (!recorder.active) text = it }, controlColor,
                             ComposerActions(
                                 onCamera = { takePhoto() },
                                 onPhotos = { pick.launch(PickVisualMediaRequest(ActivityResultContracts.PickVisualMedia.ImageOnly)) },
                                 onPaste = { pastePhotos() },
                                 onMic = startVoice,
+                                hold = HoldToTalk(
+                                    start = {
+                                        if (!micAllowed()) { micPermission.launch(android.Manifest.permission.RECORD_AUDIO); false }
+                                        else { stickersOpen = false; plusOpen = false; startRecording(); if (recorder.active) held = 0f; recorder.active }
+                                    },
+                                    move = { held = it },
+                                    end = { how ->
+                                        held = null
+                                        when (how) {
+                                            Released.Send -> if (!recorder.paused) sendVoice()   // paused: it reached the longest time, so you decide
+                                            Released.Cancel -> recorder.discard()
+                                            Released.KeepRecording -> {}
+                                        }
+                                    },
+                                ),
                                 onStickers = {
-                                    if (stickersOpen) {
+                                    if (stickersOpen && !backToKeyboard) {
+                                        backToKeyboard = true
                                         composerFocus.requestFocus(); keyboard?.show()
-                                        scope.launch { kotlinx.coroutines.delay(600); stickersOpen = false }
-                                    } else { plusOpen = false; stickersOpen = true; keyboard?.hide() }
+                                        // the panel closes itself once the keyboard is up; this is for phones where none comes
+                                        scope.launch { kotlinx.coroutines.delay(1500); if (backToKeyboard) stickersOpen = false }
+                                    } else { backToKeyboard = false; plusOpen = false; stickersOpen = true; keyboard?.hide() }
                                 },
                                 // A GIF or sticker from the keyboard, or a pasted photo: copied at once, then waits above the box like a picked one.
                                 onImage = { keepPhotos(listOf(it)) },
@@ -1794,7 +1816,7 @@ private fun OneChat(
                             modifier = Modifier.weight(1f).padding(start = Space.xs), fieldModifier = Modifier.focusRequester(composerFocus),
                             chatId = chatId, people = mentionPeople, allowEveryone = kind == "group",
                             extras = editing == null && timerSeconds == 0, canRecord = text.text.isBlank() && photos.isEmpty(),
-                            canSticker = photos.isEmpty(), stickersOpen = stickersOpen, plusOpen = plusOpen)
+                            canSticker = photos.isEmpty(), stickersOpen = stickersOpen && !backToKeyboard, plusOpen = plusOpen)
                         if (text.text.length > 1800) Text("${2000 - text.text.length}", style = MaterialTheme.typography.labelSmall,
                             color = if (text.text.length >= 2000) MaterialTheme.colorScheme.error else MaterialTheme.colorScheme.onSurfaceVariant,
                             modifier = Modifier.padding(start = 4.dp))
@@ -1822,6 +1844,9 @@ private fun OneChat(
                             }
                         }
                     }
+                    if (recording) RecordingBar(recorder, held, controlColor, sendColors, onSend = { sendVoice() },
+                        modifier = Modifier.matchParentSize().pointerInput(Unit) { detectTapGestures {} })
+                    }
                     val pickPhotos = { pick.launch(PickVisualMediaRequest(ActivityResultContracts.PickVisualMedia.ImageOnly)) }
                     PlusPanel(plusOpen && !recording && editing == null && timerSeconds == 0, controlColor, listOfNotNull(
                         PlusChoice(PorchIcons.Camera, "Camera") { plusOpen = false; takePhoto() },
@@ -1832,7 +1857,8 @@ private fun OneChat(
                         if (isBot || members.size < 2) null else PlusChoice(PorchIcons.Coins, "Coins") { plusOpen = false; coinsOpen = true },
                     ), onClose = { plusOpen = false }, onPaste = { plusOpen = false; pastePhotos() })
                     StickerPanel(me.id, stickersOpen && !recording, onClose = { stickersOpen = false }, onSend = { sendSticker(it) },
-                        onEmoji = { e -> queue(Outgoing(-System.nanoTime(), e, emptyList(), null, replyTo?.id, java.time.Instant.now().toString())) })
+                        onEmoji = { e -> text = text.insert(e, 2000) }, onDelete = { text = text.deleteOne() },
+                        stickers = editing == null && timerSeconds == 0 && photos.isEmpty())
                     }
                     }
                 }
@@ -1892,7 +1918,7 @@ private fun OneChat(
             )
         }
         forwarding?.let { m ->
-            com.porch.app.ui.components.SendPostSheet(post = null, forwardBody = m.body, onDismiss = { forwarding = null })
+            com.porch.app.ui.components.SendPostSheet(post = null, forward = m, onDismiss = { forwarding = null })
         }
         allEmojisFor?.let { m ->
             val had = reacts[m.id]?.firstOrNull { it.profileId == me.id }?.emoji
@@ -2322,7 +2348,7 @@ internal fun Pending.asMessage(): Message {
     val urls = if (sticker != null) listOf(Stickers.picture(sticker)) else photoPaths.map { Uri.fromFile(java.io.File(it)).toString() }
     return Message(
         id = id, chatId = chatId, senderId = profileId,
-        body = if (voicePath != null) "🎤 Voice message · ${voiceTime(voiceMs)}" else body,
+        body = body, audioUrl = voicePath, audioMs = voiceMs.toInt().takeIf { voicePath != null }, audioWave = voiceWave,
         imageUrl = urls.firstOrNull(), additionalImageUrls = urls.drop(1), replyTo = replyTo, createdAt = createdAt,
         sending = !failed && !waiting, failed = failed, waiting = waiting && !failed,
     )
@@ -2332,7 +2358,7 @@ private data class Outgoing(
     val id: Long,
     val body: String,
     val photos: List<Uri>,
-    val voice: Pair<ByteArray, Long>?,
+    val voice: VoiceClip?,
     val replyTo: Long?,
     val createdAt: String,
     val sticker: String? = null,
