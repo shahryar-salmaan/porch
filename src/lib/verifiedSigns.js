@@ -1,0 +1,9 @@
+// The verified badges with a sign of their own (update 129): the usual seal with the sign cut out of it.
+// The app has the same drawings (VerifiedIcons.kt). Colours are in styles.css (.tick.<kind>).
+export const SEAL = 'M23 12l-2.44-2.79 .34-3.69-3.61-.82L15.4 1.5 12 2.96 8.6 1.5 6.71 4.69 3.1 5.5l.34 3.7L1 12l2.44 2.79-.34 3.7 3.61.82L8.6 22.5l3.4-1.47 3.4 1.46 1.89-3.19 3.61-.82-.34-3.69z';
+export const SIGNS = {
+  figure: 'M12.00 6.80L13.47 10.38L17.33 10.67L14.38 13.17L15.29 16.93L12.00 14.90L8.71 16.93L9.62 13.17L6.67 10.67L10.53 10.38z',
+  media: 'M6.8 7.8h10.4v8.4H6.8z M8.1 9.1h3.4v2.8H8.1z M12.6 9.1h3.3v1.1h-3.3z M12.6 10.8h3.3v1.1h-3.3z M8.1 13.2h7.8v1.1H8.1z',
+  organization: 'M12 17.2l-.8-.72C8.3 13.86 6.5 12.22 6.5 10.2 6.5 8.56 7.8 7.3 9.4 7.3c1 0 1.95.46 2.6 1.18.65-.72 1.6-1.18 2.6-1.18 1.6 0 2.9 1.26 2.9 2.9 0 2.02-1.8 3.66-4.7 6.28z',
+  government: 'M12 6L17.4 8.9v1.3H6.6V8.9z M7.8 11h1.7v3.5H7.8z M11.15 11h1.7v3.5h-1.7z M14.5 11h1.7v3.5h-1.7z M6.6 15.3h10.8v1.6H6.6z',
+};

@@ -7,7 +7,7 @@ import { ask, askText, showError, toast } from '../lib/feedback.jsx';
 import { Avatar, NameBadges, BadgeList } from './Bits.jsx';
 import { Icon } from './Icons.jsx';
 import { openView } from '../lib/viewAs.js';
-import { deleteIds, deleteLeftoverIds, openIds } from '../lib/verification.js';
+import { LINK_KINDS, deleteIds, deleteLeftoverIds, openIds } from '../lib/verification.js';
 import { AuditFilter, Investigate, OwnerCheck, OwnerEditGroup, RankList, TopChatters, auditFold, auditGroup } from './OwnerTools.jsx';
 import { BadgeManager, BadgeTools, NoticeTool, ReachTool, RestrictTools } from './StaffTools.jsx';
 
@@ -554,8 +554,8 @@ function PersonPanel({ id, onClose }) {
             <div className="staff-block">
               <h4><Icon name="verified" size={16} /> {t('adm_verification')}</h4>
               <div className="segmented wrap">
-                {['', 'creator', 'business', 'official', ...(['person', 'identity'].includes(d.verified) ? [d.verified] : [])].map((k) => (
-                  <button key={k || 'none'} className={(d.verified || '') === k ? 'on' : ''} onClick={() => verify(k)}>
+                {['', ...LINK_KINDS.filter((k) => k !== 'government' || staff.role === 'owner' || d.verified === k), 'official', ...(d.verified === 'person' ? ['person'] : []), 'identity'].map((k) => (
+                  <button key={k || 'none'} disabled={k === 'identity' && d.verified !== k} title={k === 'identity' && d.verified !== k ? t('adm_idAskThem') : undefined} className={(d.verified || '') === k ? 'on' : ''} onClick={() => verify(k)}>
                     {k ? t(`verified_${k}`) : t('adm_notVerified')}
                   </button>
                 ))}
@@ -1083,6 +1083,13 @@ function Requests() {
     if ((await rpc('review_verification', { p_request: r.id, p_approve: approve, p_reason: reason })).ok) { toast(t('adm_done')); load(); }
   }
 
+  // Talk to them before deciding: opens a chat, like Message on their profile.
+  async function message(r) {
+    const { data, error } = await supabase.rpc('start_direct_chat', { p_other: r.profile_id });
+    if (error) return showError(error, /not_allowed/.test(error.message) ? t('cantMessage') : null);
+    window.location.hash = `#/c/${data}`;
+  }
+
   return (
     <>
       {rows === null && <p className="muted small">{t('loading')}</p>}
@@ -1106,9 +1113,12 @@ function Requests() {
             <p className="muted small">{t('adm_ownRequest')}</p>
           ) : r.kind === 'identity' ? (
             owner ? <IdCheck request={r} onDone={load} /> : <p className="muted small">{t('adm_idOwnerOnly')}</p>
+          ) : r.kind === 'government' && !owner ? (
+            <p className="muted small">{t('adm_govOwnerOnly')}</p>
           ) : (
-            <div className="row">
-              <button className="btn small primary" onClick={() => review(r, true)}><Icon name="check" size={15} /> {t('adm_giveBlue')}</button>
+            <div className="row wrap">
+              <button className="btn small primary" onClick={() => review(r, true)}><Icon name="check" size={15} /> {t('adm_approve')}</button>
+              {!r.is_mine && !r.is_page && <button className="btn small" onClick={() => message(r)}><Icon name="chat" size={15} /> {t('message')}</button>}
               <button className="btn small" onClick={() => review(r, false)}>{t('declineRequest')}</button>
             </div>
           )}

@@ -1,3 +1,4 @@
+import { SEAL, SIGNS } from '../lib/verifiedSigns.js';
 import { fastPhoto } from '../lib/photoHost.js';
 import { createContext, useContext, useEffect, useLayoutEffect, useRef, useState } from 'react';
 import { initialsOf } from '../lib/initials.js';
@@ -180,7 +181,8 @@ export function ProfileLink({ profile, children }) {
   return <a href={`#/u/${encodeURIComponent(profile.username)}`}>{children}</a>;
 }
 
-// Blue tick (creators, businesses), gold tick (official), green shield (proved who they are with an ID),
+// Blue (creators, public figures, businesses); news, organizations and government have their own; gold tick (official);
+// green shield (proved who they are with an ID),
 // and a BOT label for bots.
 export function NameBadges({ profile }) {
   const t = useT();
@@ -188,8 +190,10 @@ export function NameBadges({ profile }) {
   return (
     <>
       {profile.verified && (
-        <span className={['official', 'identity'].includes(profile.verified) ? `tick ${profile.verified}` : 'tick'} title={t(`verified_${profile.verified}`)}>
-          <Icon name={profile.verified === 'identity' ? 'idCheck' : 'verified'} size={16} strokeWidth={2.2} label={t(`verified_${profile.verified}`)} />
+        <span className={`tick ${profile.verified}`} title={t(`verified_${profile.verified}`)}>
+          {SIGNS[profile.verified]
+            ? <svg className="sign" width={16} height={16} viewBox="0 0 24 24" role="img" aria-label={t(`verified_${profile.verified}`)}><path fillRule="evenodd" d={`${SEAL} ${SIGNS[profile.verified]}`} /></svg>
+            : <Icon name={profile.verified === 'identity' ? 'idCheck' : 'verified'} size={16} strokeWidth={2.2} label={t(`verified_${profile.verified}`)} />}
         </span>
       )}
       {profile.is_bot && <span className="bot-tag">BOT</span>}

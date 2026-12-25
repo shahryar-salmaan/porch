@@ -657,7 +657,6 @@ select.audience { appearance: none; -webkit-appearance: none; font: inherit; fon
 .chat-row .menu-wrap { margin-left: 0; }
 .chat-row .menu-wrap > .icon-btn { opacity: .55; }
 .chat-row:hover .menu-wrap > .icon-btn, .chat-row .menu-wrap:focus-within > .icon-btn { opacity: 1; }
-.chat-row-end { gap: 6px; flex-shrink: 0; }
 .chat-row.muted .count { background: var(--muted); }
 .chat-event { text-align: center; font-size: 12.5px; color: var(--muted); margin: 10px 24px; line-height: 1.4; }
 .composer-row { align-items: flex-end; gap: 4px; }
@@ -913,7 +912,6 @@ select.audience { appearance: none; -webkit-appearance: none; font: inherit; fon
 .chat-row.unread .chat-title { font-weight: 750; }
 .chat-preview { display: flex; min-width: 0; font-size: 14px; color: var(--muted); margin-top: 1px; }
 .chat-preview .ellipsis { flex: 0 1 auto; }
-.chat-time { flex: none; white-space: pre; }
 .chat-row.unread .chat-preview { color: var(--ink); font-weight: 600; }
 .chat-row.unread.muted .chat-preview { color: var(--muted); font-weight: 400; }
 .unread-dot { width: 12px; height: 12px; border-radius: 50%; background: #0a84ff; flex: none; }
@@ -2382,3 +2380,15 @@ button.note-pic { padding: 0; border: 0; background: none; cursor: pointer; }
 .place-field .place-picker, .ab-chips .place-picker { margin: 6px 0 0; }
 .place-field-row { display: flex; align-items: center; gap: 4px; }
 .place-field-main { flex: 1; min-width: 0; display: flex; align-items: center; gap: 10px; min-height: 46px; padding: 10px 12px; border: 1px solid var(--line); border-radius: 12px; background: none; color: inherit; font: inherit; text-align: left; cursor: pointer; }
+.tick svg.sign, .tick svg.sign path:first-child { stroke: none; }
+.tick.media svg { fill: #E5484D; }
+.tick.organization svg { fill: #8B5CF6; }
+.tick.government svg { fill: #5F7396; }
+.verify-group { margin: 6px 0 0; font-weight: 700; }
+.verify-preview { display: flex; align-items: center; gap: 14px; border: 1.5px dashed var(--line); border-radius: 16px; padding: 14px; }
+.verify-preview strong { font-size: 20px; font-weight: 800; }
+.chat-top { display: flex; align-items: center; gap: 6px; }
+.chat-top .chat-title { min-width: 0; }
+.chat-when { margin-left: auto; padding-left: 8px; flex: none; font-size: 12.5px; color: var(--muted); }
+.chat-end { margin-left: auto; padding-left: 8px; flex: none; display: inline-flex; align-items: center; gap: 6px; }
+.chat-seen { display: inline-flex; }

@@ -78,6 +78,24 @@ select public.set_verified(:'p_bob', 'creator');
 select test.ok((select checked_at is not null from public.verified_list() where id = :'p_bob'), 'just given is just checked');
 reset role;
 delete from public.verification_checks where profile_id = :'p_bob';
+-- more badges (129): asked for with a link; the government one is only the owner's to give
+set role authenticated;
+select set_config('request.jwt.claim.sub', :'alice', false);
+select test.expect_error($$select public.request_verification('government', 'The tax office in Dhaka')$$, 'link_required');
+select test.expect_error($$select public.request_verification('official', 'I am the boss here', 'https://example.com')$$, 'bad');
+select public.request_verification('government', 'The tax office in Dhaka', 'https://example.gov.bd') as gov \gset
+select set_config('request.jwt.claim.sub', :'adam', false);
+select test.expect_error(format($$select public.review_verification(%s, true)$$, :gov), 'owner_only');
+select test.expect_error(format($$select public.set_verified(%L, 'government')$$, :'p_bob'), 'owner_only');
+select public.set_verified(:'p_bob', k) from unnest(array['figure','media','organization','creator']) k;
+select set_config('request.jwt.claim.sub', :'owner', false);
+select public.review_verification(:gov, true);
+reset role;
+select test.ok((select verified from public.profiles where id = :'p_alice') = 'government', 'the owner approves it');
+select test.ok((select count(*) from public.notifications where user_id = :'p_alice' and kind = 'verified') >= 1, 'and they are told');
+update public.profiles set verified = 'identity' where id = :'p_alice';
+delete from public.verification_checks where profile_id = :'p_bob';
+select set_config('request.jwt.claim.sub', :'adam', false);
 update public.profiles set display_name = 'Someone Famous' where id = :'p_alice';
 set role authenticated;
 select test.ok((select checked_at is null and old_name is not null from public.verified_list() where id = :'p_alice'), 'a new name must be checked again');

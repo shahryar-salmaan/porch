@@ -59,3 +59,6 @@ export async function deleteLeftoverIds() {
   const { data } = await supabase.rpc('verification_id_leftovers');
   await deleteIds(data);
 }
+
+/** The badges you ask for with a link. The app has the same list (`LINK_BADGES` in Verification.kt). */
+export const LINK_KINDS = ['creator', 'figure', 'business', 'media', 'organization', 'government'];

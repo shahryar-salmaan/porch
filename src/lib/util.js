@@ -141,6 +141,7 @@ const errorRules = [
   [/use_id_badge/i, 'err_use_id_badge'],
   [/link_required/i, 'err_link_required'],
   [/id_needed/i, 'err_id_needed'],
+  [/owner_only/i, 'err_owner_only'],
   [/id_not_opened|id_not_deleted/i, 'err_id_open_first'],
   [/already_verified/i, 'err_already_verified'],
   [/verification.*pending|\bpending\b/i, 'err_verify_pending'],

@@ -150,7 +150,7 @@ private fun notificationText(n: NotificationRow): String = when (n.kind) {
     "friend_request" -> "sent you a friend request"
     "friend_accept" -> "accepted your friend request"
     "mention" -> if (n.chatId != null) "mentioned you in a chat" else "mentioned you"
-    "verified" -> "Your profile is now verified"
+    "verified" -> "Your verification was approved. " + (com.porch.app.data.AppState.me?.active?.verified?.let { "Your profile now shows: ${com.porch.app.ui.components.verifiedWords(it)}." } ?: "Your badge now shows on your profile.")
     "verify_declined" -> "Your verification request was declined. Open Settings to see why."
     "follow" -> "started following you"
     "follow_request" -> "asked to follow you"

@@ -698,41 +698,59 @@ fun ChatRow(
             }
             Spacer(Modifier.width(Space.md))
             Column(Modifier.weight(1f)) {
-                NameLine(c.title, if (c.kind == "direct") c.otherVerified else null, c.otherIsBot == true,
-                    style = MaterialTheme.typography.titleSmall.copy(fontSize = 16.sp, fontWeight = if (unread) FontWeight.Bold else FontWeight.Medium))
-                Spacer(Modifier.height(2.dp))
+                val soft = MaterialTheme.colorScheme.onSurfaceVariant
                 Row(verticalAlignment = Alignment.CenterVertically) {
-                    val color = if (unread) MaterialTheme.colorScheme.onSurface else MaterialTheme.colorScheme.onSurfaceVariant
+                    Row(Modifier.weight(1f), verticalAlignment = Alignment.CenterVertically) {
+                        Box(Modifier.weight(1f, fill = false)) {
+                            NameLine(c.title, if (c.kind == "direct") c.otherVerified else null, c.otherIsBot == true,
+                                style = MaterialTheme.typography.titleSmall.copy(fontSize = 16.sp, fontWeight = if (unread) FontWeight.Bold else FontWeight.Medium))
+                        }
+                        val pinsNow by AppState.pinnedChats.collectAsState()
+                        if (c.id in pinsNow) Icon(PorchIcons.Pin, "Pinned", Modifier.padding(start = 6.dp).size(14.dp), tint = soft)
+                        if (muted) Icon(PorchIcons.BellOff, "Muted", Modifier.padding(start = 6.dp).size(14.dp), tint = soft)
+                    }
+                    if (c.lastMessageAt != null) Text(listTime(c.lastMessageAt), Modifier.padding(start = Space.sm), color = soft, maxLines = 1, style = MaterialTheme.typography.bodySmall)
+                }
+                Spacer(Modifier.height(2.dp))
+                Row(Modifier.heightIn(min = 20.dp), verticalAlignment = Alignment.CenterVertically) {
                     val ctx = LocalContext.current
                     val draft = remember(c.id, c.lastMessageAt) { Drafts.peek(ctx, meId, c.id).lines().first().trim() }
                     if (draft.isNotEmpty()) Text("Draft: ", color = MaterialTheme.colorScheme.error, fontWeight = FontWeight.SemiBold,
                         style = MaterialTheme.typography.bodyMedium)
-                    Text(if (draft.isNotEmpty()) draft else (if (c.lastSeen) "Seen · " else "") + chatPreview(c, meId), color = color, maxLines = 1, overflow = TextOverflow.Ellipsis,
+                    // One line, whatever the message has in it: a new line in it would leave an empty space here.
+                    Text(draft.ifEmpty { oneLine(chatPreview(c, meId)) }, color = if (unread) MaterialTheme.colorScheme.onSurface else soft, maxLines = 1, overflow = TextOverflow.Ellipsis,
                         fontWeight = if (unread) FontWeight.SemiBold else FontWeight.Normal,
-                        style = MaterialTheme.typography.bodyMedium, modifier = Modifier.weight(1f, fill = false))
-                    if (c.lastMessageAt != null) Text(" · ${timeAgo(c.lastMessageAt)}", color = color, maxLines = 1,
-                        style = MaterialTheme.typography.bodyMedium)
+                        style = MaterialTheme.typography.bodyMedium, modifier = Modifier.weight(1f))
                     val streaks by AppState.streaks.collectAsState()
                     streaks[c.id]?.let { st ->
                         // ⌛ instead of the flame after 8 pm when you haven't both written today
                         val ending = !st.todayDone && java.time.LocalTime.now(java.time.ZoneId.of("Asia/Dhaka")).hour >= 20
-                        Text("  " + (if (ending) "⌛" else "🔥") + st.days, maxLines = 1, style = MaterialTheme.typography.bodyMedium,
-                            modifier = Modifier.semantics { contentDescription = "${st.days} day streak" + if (ending) ", write today to keep it" else "" })
+                        Text((if (ending) "⌛" else "🔥") + st.days, maxLines = 1, style = MaterialTheme.typography.bodyMedium,
+                            modifier = Modifier.padding(start = Space.sm).semantics { contentDescription = "${st.days} day streak" + if (ending) ", write today to keep it" else "" })
+                    }
+                    if (unread) Box(
+                        Modifier.padding(start = Space.sm).size(10.dp)
+                            .background(if (muted) MaterialTheme.colorScheme.outline else com.porch.app.ui.theme.UnreadBlue, CircleShape)
+                            .semantics { contentDescription = "${c.unread} unread" },
+                    ) else if (c.lastSeen) androidx.compose.runtime.CompositionLocalProvider(com.porch.app.ui.components.LocalStillPictures provides true) {
+                        // their small picture: they have read your last message
+                        Avatar(c.picture, c.title, 16.dp, Modifier.padding(start = Space.sm).semantics { contentDescription = "Seen" })
                     }
                 }
             }
-            val pinsNow by AppState.pinnedChats.collectAsState()
-            if (c.id in pinsNow) Icon(PorchIcons.Pin, "Pinned", Modifier.padding(start = Space.sm).size(16.dp),
-                tint = MaterialTheme.colorScheme.onSurfaceVariant)
-            if (muted) Icon(PorchIcons.BellOff, "Muted", Modifier.padding(start = Space.sm).size(16.dp),
-                tint = MaterialTheme.colorScheme.onSurfaceVariant)
-            if (unread) Box(
-                Modifier.padding(start = Space.sm).size(10.dp)
-                    .background(if (muted) MaterialTheme.colorScheme.outline else com.porch.app.ui.theme.UnreadBlue, CircleShape)
-                    .semantics { contentDescription = "${c.unread} unread" },
-            )
         }
     }
+}
+
+/** Every run of new lines and spaces becomes one space. */
+internal fun oneLine(text: String) = text.trim().replace(Regex("\\s+"), " ")
+
+/** When, on the right of the chats list: "12:36 PM" today, "Thu" this week, "3 Dec" before that. */
+internal fun listTime(iso: String?, now: java.time.ZonedDateTime = java.time.ZonedDateTime.now()): String {
+    val then = com.porch.app.data.parseInstant(iso ?: return "")?.atZone(now.zone) ?: return ""
+    val days = java.time.temporal.ChronoUnit.DAYS.between(then.toLocalDate(), now.toLocalDate())
+    val pattern = when { days <= 0 -> "h:mm a"; days < 7 -> "EEE"; then.year == now.year -> "d MMM"; else -> "d MMM yyyy" }
+    return then.format(java.time.format.DateTimeFormatter.ofPattern(pattern, java.util.Locale.ENGLISH))
 }
 
 /**

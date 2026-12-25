@@ -30,8 +30,10 @@ class VerificationShots {
     }
 
     @Test fun asking() {
-        shot("verify-id", true) { Column { VerificationBody("Nadia Rahman", null, false, null, {}, { _, _, _ -> }, {}, startWith = "identity") } }
-        shot("verify-blue") { Column { VerificationBody("Nadia Rahman", null, false, VerificationRequest(1, "creator", "declined", t, declineReason = "The link didn't open"), {}, { _, _, _ -> }, {}, startWith = "creator") } }
+        shot("verify-id", true) { Column { VerificationBody("Nadia Rahman", null, false, null, {}, { _, _, _ -> }, {}, startWith = "identity", username = "nadia") } }
+        shot("verify-blue") { Column { VerificationBody("Nadia Rahman", null, false, VerificationRequest(1, "creator", "declined", t, declineReason = "The link didn't open"), {}, { _, _, _ -> }, {}, startWith = "creator", username = "nadia") } }
+        shot("verify-kinds", true) { Column { listOf("creator", "figure", "business", "media", "organization", "government", "official", "identity").forEach { com.porch.app.ui.settings.ProfilePreview("Nadia Rahman", "nadia", null, it) } } }
+        shot("verify-pick", true) { Column { VerificationBody("Nadia Rahman", null, false, null, {}, { _, _, _ -> }, {}, username = "nadia") } }
         shot("verify-has", true) { Column { VerificationBody("Nadia Rahman", "identity", false, null, {}, { _, _, _ -> }, {}) } }
         shot("verify-wait", true) { Column { VerificationBody("Nadia Rahman", null, false, VerificationRequest(1, "identity", "pending", t), {}, { _, _, _ -> }, {}) } }
     }
@@ -42,6 +44,7 @@ class VerificationShots {
             RequestCard(r, true, false, {}, {}, {}, {})
             RequestCard(r.copy(id = 2, kind = "creator", username = "mim", displayName = "Mim Akter", note = "I draw comics about Dhaka traffic", link = "https://example.com/mim"), true, false, {}, {}, {}, {})
             RequestCard(r.copy(id = 3, kind = "person", username = "tania", displayName = "Tania", note = "please verify"), false, false, {}, {}, {}, {})
+            RequestCard(r.copy(id = 4, kind = "government", username = "office", displayName = "City Office", note = "We run the city office"), false, false, {}, {}, {}, {})
         } }
         shot("verify-recheck", true) { Column { RecheckBody(listOf(
             VerifiedProfile("1", "nadia", "Nadia Rahman", null, "person", 9, 3, "It's me"),

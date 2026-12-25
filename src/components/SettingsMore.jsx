@@ -1,7 +1,7 @@
 import { buildExport } from '../lib/dataExport.js';
 import { viewAs } from '../lib/viewAs.js';
 import { useCallback, useEffect, useRef, useState } from 'react';
-import { cancelRequest, requestIdBadge } from '../lib/verification.js';
+import { LINK_KINDS, cancelRequest, requestIdBadge } from '../lib/verification.js';
 import { Icon } from './Icons.jsx';
 import { friendlyError, shrinkImage } from '../lib/util.js';
 import { PhotoCrop } from './PhotoCrop.jsx';
@@ -58,12 +58,13 @@ export function VerificationSection() {
         </div>
       )}
       {me.verified === 'identity' && !pending && !asking && (
-        <button className="btn small" onClick={() => { setAsking(true); setKind('creator'); }}>{t('verifyAskBlue')}</button>
+        <button className="btn small" onClick={() => { setAsking(true); setKind(null); }}>{t('verifyAskBlue')}</button>
       )}
       {pending && (
         <>
           <p><strong>{t('verificationPending')}</strong></p>
           <p className="small muted">{t(request.kind === 'identity' ? 'verifyPendingId' : 'verifyPendingBlue')}</p>
+          {request.kind !== 'identity' && <p className="small muted">{t('verifyTeamNote')}</p>}
           <button className="btn small" onClick={cancel}>{t('verifyCancel')}</button>
         </>
       )}
@@ -77,13 +78,23 @@ export function VerificationSection() {
             </p>
           )}
           <div className="verify-kinds" role="radiogroup" aria-label={t('verifyAs')}>
-            {['creator', 'business', ...(canId ? ['identity'] : [])].map((k) => (
+            {(chosen ? [chosen] : canId ? ['everyone', 'identity', 'known', ...LINK_KINDS] : LINK_KINDS).map((k) => (k === 'everyone' || k === 'known' ? <p key={k} className="verify-group">{t(`verifyFor_${k}`)}</p> : (
               <button key={k} type="button" role="radio" aria-checked={chosen === k} className={`verify-kind${chosen === k ? ' on' : ''}`} onClick={() => setKind(k)}>
                 <NameBadges profile={{ verified: k }} />
                 <span><strong>{t(`verifyKind_${k}`)}</strong><span className="small muted">{t(`verifyKind_${k}_what`)}</span></span>
               </button>
-            ))}
+            )))}
           </div>
+          {chosen && (
+            <>
+              <button type="button" className="link small" onClick={() => setKind(null)}>{t('verifyOther')}</button>
+              <p className="verify-group">{t('verifyPreview')}</p>
+              <div className="verify-preview">
+                <Avatar profile={me} size={64} />
+                <div className="grow"><strong>{me.display_name}</strong><NameBadges profile={{ verified: chosen }} /><div className="small muted">@{me.username} · {t(`verified_${chosen}`)}</div></div>
+              </div>
+            </>
+          )}
           {chosen === 'identity' ? <IdForm key="id" profileId={me.id} onSent={load} /> : chosen && <BlueForm key={chosen} kind={chosen} onSent={load} />}
         </>
       )}
@@ -111,14 +122,15 @@ function BlueForm({ kind, onSent }) {
   return (
     <form onSubmit={submit}>
       <label>
-        {t(kind === 'business' ? 'verifyNoteBusiness' : 'verifyNote')}
+        {t(`verifyAskAbout_${kind}`)}
         <textarea rows={3} maxLength={500} value={note} onChange={(e) => setNote(e.target.value)} required />
       </label>
       <label>
         {t('verifyLink')}
         <input type="url" placeholder="https://" maxLength={300} value={link} onChange={(e) => setLink(e.target.value)} required />
       </label>
-      <p className="small muted">{t('verifyLinkHint')}</p>
+      <p className="small muted">{t(kind === 'government' ? 'verifyLinkHintGov' : 'verifyLinkHint')}</p>
+      <p className="small muted">{t('verifyTeamNote')}</p>
       <button className="btn primary" disabled={busy}>{t('requestVerification')}</button>
     </form>
   );

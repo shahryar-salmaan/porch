@@ -179,12 +179,15 @@ fun StaffProfileSheet(p: Profile, onBadges: () -> Unit, onDone: () -> Unit) {
 
 private val TICKS = listOf(
     Pick("", "None", "No tick"), Pick("creator", "Creator", "Blue. Known for what they make"),
-    Pick("business", "Business", "Blue. A shop, company or group"), Pick("official", "Official", "A gold tick"),
+    Pick("figure", "Public figure", "Blue star. Artist, athlete, writer, leader"), Pick("business", "Business", "Blue. A shop or company"),
+    Pick("media", "News or media", "Red. A newspaper, channel or news site"), Pick("organization", "Organization", "Purple. A charity, school or club"),
 )
-/** The old blue badge and the ID badge can be kept or taken away here, not given. */
-private fun ticks(now: String?) = TICKS + listOfNotNull(
+/** The old blue badge and the ID badge can be kept or taken away here, not given. Government is only for the owner to give. */
+private fun ticks(now: String?, owner: Boolean) = TICKS + listOfNotNull(
+    if (owner || now == "government") Pick("government", "Government", "Grey. An office or official. Only you can give it".takeIf { owner } ?: "Grey. An office or official") else null,
+    Pick("official", "Official", "Gold. Porch's own accounts"),
     if (now == "person") Pick("person", "Old blue badge", "Given before December 2026") else null,
-    if (now == "identity") Pick("identity", "ID verified", "Green. They sent an official ID") else null,
+    Pick("identity", "ID verified", if (now == "identity") "Green. They sent an official ID" else "Green. Can't be given here: they send an ID in Settings, under Verification"),
 )
 private fun reachWords(v: Float) = when (v) {
     0f -> "Not in For You at all"; 0.1f -> "Only after everything else"; 0.5f -> "Shown less than usual"; 1f -> "Like everyone else's"; 2f -> "Shown more than usual"; else -> "Shown the most"
@@ -227,7 +230,9 @@ internal fun StaffBody(
     }
     val ticks = can("verification.review"); val badges = can("badges.manage"); val boost = can("content.boost")
     if (ticks || badges || boost) SettingsCard("Profile") {
-        if (ticks) PickRow("Verified badge", PorchIcons.Verified, ticks(tick), tick.orEmpty()) { if (!busy) onTick(it.ifEmpty { null }) }
+        if (ticks) PickRow("Verified badge", PorchIcons.Verified, ticks(tick, owner), tick.orEmpty()) {
+            if (it == "identity") AppState.toast("They have to send an ID first: Settings, Verification, It's really me.") else if (!busy) onTick(it.ifEmpty { null })
+        }
         if (badges) ItemRow("Badges", icon = PorchIcons.Trophy, onClick = onBadges)
         if (boost) PickRow("Reach in For You", PorchIcons.Rocket, REACH_LEVELS.map { (v, label) -> Pick(v.toString(), label, reachWords(v)) }, reach.toString(),
             "How often their posts show up for other people.") { if (!busy) onReach(it.toFloat()) }

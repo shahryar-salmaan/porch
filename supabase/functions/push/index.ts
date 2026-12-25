@@ -215,7 +215,7 @@ async function onNotification(n: Row) {
     title = short(String(b.title), 80);
     text = short(String(b.body), 200);
     broadcastLink = "notifications";
-  } else if (kind === "verified") text = "Your profile is now verified.";
+  } else if (kind === "verified") text = "Your verification was approved. Your badge now shows on your profile.";
   else if (kind === "verify_declined") text = "Your verification request was declined. Open Settings to see why.";
   else { title = actor?.display_name ?? "Someone"; text = `${title} ${words[kind] ?? "sent you a notification"}`; }
   if (kind === "like" && n.post_id) {

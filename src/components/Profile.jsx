@@ -1,3 +1,4 @@
+import { LINK_KINDS } from '../lib/verification.js';
 import { useLook } from '../lib/looks.js';
 import ShopEffect from './ShopEffect.jsx';
 import { viewAs } from '../lib/viewAs.js';
@@ -600,9 +601,8 @@ function AdminTools({ profile, badges, onChanged }) {
         <select value={profile.verified || ''} onChange={(e) => call('set_verified', { p_profile: profile.id, p_kind: e.target.value || null })}>
           <option value="">{t('noTick')}</option>
           {profile.verified === 'person' && <option value="person">{t('verified_person')}</option>}
-          {profile.verified === 'identity' && <option value="identity">{t('verified_identity')}</option>}
-          <option value="creator">{t('verified_creator')}</option>
-          <option value="business">{t('verified_business')}</option>
+          <option value="identity" disabled={profile.verified !== 'identity'}>{t(profile.verified === 'identity' ? 'verified_identity' : 'adm_idAskThem')}</option>
+          {LINK_KINDS.map((k) => <option key={k} value={k}>{t(`verified_${k}`)}</option>)}
           <option value="official">{t('verified_official')}</option>
         </select>
         {banned === false && (

@@ -1,3 +1,4 @@
+import { listTime } from '../lib/listTime.js';
 import { viewAs } from '../lib/viewAs.js';
 import { isSticker, rememberSticker, stickerRef, stickerSrc, stickerUrl } from '../lib/stickers.js';
 import { StickerPanel, StickerPreview } from './StickerPanel.jsx';
@@ -231,19 +232,22 @@ export function ChatList({ section }) {
               <a key={c.id} className={`chat-row ${unread ? 'unread' : ''} ${muted ? 'muted' : ''}`} href={`#/c/${c.id}`}>
                 <Avatar profile={pic} size={56} />
                 <div className="grow">
+                  <div className="chat-top">
                   <strong className="ellipsis chat-title">
                     {title} {c.kind === 'direct' && <NameBadges profile={{ is_bot: c.other_is_bot, verified: c.other_verified }} />}
                   </strong>
+                  {muted && <Icon name="bellOff" size={14} className="muted" label={t('mutedChat')} />}
+                  {c.last_message_at && <span className="chat-when">{listTime(c.last_message_at)}</span>}
+                  </div>
                   <div className="chat-preview">
-                    <span className="ellipsis">{c.last_seen && t('seen') + ' · '}{preview || (c.kind === 'group' ? t('membersCount', { n: Number(c.member_count) }) : '')}</span>
-                    {c.last_message_at && <span className="chat-time"> · {t.ago(c.last_message_at)}</span>}
-                    <StreakDays streak={streaks[c.id]} />
+                    <span className="ellipsis">{preview || (c.kind === 'group' ? t('membersCount', { n: Number(c.member_count) }) : '')}</span>
+                    <span className="chat-end">
+                      <StreakDays streak={streaks[c.id]} />
+                      {unread ? <span className={`unread-dot ${muted ? 'quiet' : ''}`} aria-label={t('unreadCount', { n: Number(c.unread) })} />
+                        : c.last_seen && <span className="chat-seen" role="img" aria-label={t('seen')} title={t('seen')}><Avatar profile={{ ...pic, id: null }} size={16} /></span>}
+                    </span>
                   </div>
                 </div>
-                <span className="row chat-row-end">
-                  {muted && <Icon name="bellOff" size={16} className="muted" label={t('mutedChat')} />}
-                  {unread && <span className={`unread-dot ${muted ? 'quiet' : ''}`} aria-label={t('unreadCount', { n: Number(c.unread) })} />}
-                </span>
                 <ChatMenu
                   chatId={c.id}
                   meId={me.id}

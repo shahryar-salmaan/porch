@@ -492,6 +492,8 @@ data class VerifyQueueItem(
     val username: String = "",
     @SerialName("display_name") val displayName: String = "",
     @SerialName("avatar_url") val avatarUrl: String? = null,
+    @SerialName("profile_id") val profileId: String = "",
+    @SerialName("is_page") val isPage: Boolean = false,
     @SerialName("profile_created_at") val profileCreatedAt: String = "",
     val followers: Long = 0,
     val posts: Long = 0,
