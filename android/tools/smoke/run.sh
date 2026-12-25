@@ -63,6 +63,7 @@ words() { sh_ "uiautomator dump $TMP/ui.xml > /dev/null 2>&1 && cat $TMP/ui.xml"
 # presses the button with these words
 tap() {
   local at; at=$(sh_ "cat $TMP/ui.xml" | tr '>' '\n' | grep -E "(text|content-desc)=\"$1\"" | head -1 | grep -oE 'bounds="\[[0-9]+,[0-9]+\]\[[0-9]+,[0-9]+\]"' | grep -oE '[0-9]+' | tr '\n' ' ' || true)
+  echo "    (tap $1 at $at)"
   # shellcheck disable=SC2086
   set -- $at; [ $# -ge 4 ] && sh_ input tap $((($1 + $3) / 2)) $((($2 + $4) / 2)) || true
 }
@@ -104,6 +105,7 @@ go chat c/cccccccc-cccc-4ccc-8ccc-cccccccccccc "Bring the blue umbrella"
 # files go through the helper: a chat's photo and voice message get their link there, a sticker is saved there
 asked() { local end=$((SECONDS + 25 * SLOW)); until grep -qE -- "$1" "$W/requests.log"; do [ $SECONDS -lt $end ] || { tail -20 "$W/requests.log"; fail "The app never asked for this: $1"; }; sleep 1; done; echo "ok  $1"; }
 asked "200 POST porch-photos[^ ]*/sign"; asked "200 GET porch-photos[^ ]*/object/sign/chat-media"
+sleep 1; words > /dev/null   # the chat may still have been sliding in: where things are now
 tap "Stickers and emoji"; look stickers "mishti hi"
 tap "mishti hi"; asked "200 POST porch-photos[^ ]*/file/photos/[^ ]*/stickers/"
 go post p/1 "The light in this one"
