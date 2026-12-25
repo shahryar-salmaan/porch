@@ -2451,4 +2451,4 @@ button.note-pic { padding: 0; border: 0; background: none; cursor: pointer; }
 .bubble a.shared-profile { flex-direction: row; align-items: center; gap: 12px; }
 .shared-profile .grow { display: flex; flex-direction: column; min-width: 0; }
 .shared-profile-go { font-size: 13px; font-weight: 600; margin-top: 3px; }
-.shared-profile > img { width: 46px; height: 46px; max-height: none; object-fit: cover; border-radius: 50%; }
+.shared-profile .avatar img { width: 100%; height: 100%; max-height: none; object-fit: cover; border-radius: 50%; }
