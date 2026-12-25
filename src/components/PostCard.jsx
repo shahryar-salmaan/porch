@@ -7,7 +7,8 @@ import { useApp } from '../lib/live.js';
 import { viewAs } from '../lib/viewAs.js';
 import { ownerRemove } from '../lib/ownerRemove.js';
 import { useT } from '../lib/i18n.jsx';
-import { deletePhotos, fetchBadges, pastedImage, uploadPhoto } from '../lib/util.js';
+import { pastedPictures } from '../lib/pasted.js';
+import { deletePhotos, fetchBadges, uploadPhoto } from '../lib/util.js';
 import { PhotoViewer } from './PhotoViewer.jsx';
 import { Avatar, BadgeIcons, NameBadges, ProfileLink } from './Bits.jsx';
 import { ask, askText, showError, toast, toastAction } from '../lib/feedback.jsx';
@@ -903,7 +904,7 @@ function Comments({ postId, postAuthor, authorName, onChanged }) {
           value={text}
           maxLength={500}
           onChange={(e) => setText(e.target.value)}
-          onPaste={(e) => { const f = !editing && pastedImage(e); if (f) { e.preventDefault(); takePhoto(f); } }}
+          onPaste={(e) => { const got = editing ? null : pastedPictures(e); if (got) { e.preventDefault(); got.then(([f]) => takePhoto(f)); } }}
         />
         {!editing && (
           <label className="icon-btn" title={t('addPhoto')} aria-label={t('addPhoto')}>

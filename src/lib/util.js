@@ -169,17 +169,6 @@ export function friendlyError(err) {
   return translate('err_generic');
 }
 
-// A picture pasted into a text box (a copied image or screenshot), or null for plain text.
-export function pastedImage(e) {
-  const items = [...(e.clipboardData?.items || [])];
-  const item = items.find((i) => i.kind === 'file' && i.type.startsWith('image/'));
-  return item ? item.getAsFile() : null;
-}
-
-/** All of them: several pictures can be copied at once from a folder. */
-export const pastedImages = (e) => [...(e.clipboardData?.items || [])]
-  .filter((i) => i.kind === 'file' && i.type.startsWith('image/')).map((i) => i.getAsFile()).filter(Boolean);
-
 // The chat list and the unread number need the same answer after each change: ask once.
 let sharedChats = null;
 let hadChats = null; // { owner, chats, marks }: only what changed since is sent (database update 133)
