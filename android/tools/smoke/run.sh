@@ -16,8 +16,14 @@ fail() { echo "::error::$1"; adb exec-out screencap -p > "$OUT/failed.png" 2>/de
 SERVER=''
 trap '[ -z "$SERVER" ] || kill "$SERVER" 2>/dev/null || true; rm -rf "$W"' EXIT
 
+adb wait-for-device
 [ "$(adb shell getprop ro.kernel.qemu | tr -d '\r')" = 1 ] || { echo "This isn't an emulator."; exit 1; }
-adb root > /dev/null; sleep 2; adb wait-for-device
+# just switched on, it can refuse for a moment
+for n in 1 2 3 4 5 6 7 8; do
+  adb root > /dev/null 2>&1 || true; sleep 2; timeout 30 adb wait-for-device || true
+  [ "$(timeout 10 adb shell id -u 2> /dev/null | tr -d '\r')" = 0 ] && break
+  [ $n -lt 8 ] || fail "The test phone doesn't answer. Run the job again."; sleep 3
+done
 sh_ settings put global hide_error_dialogs 1
 
 echo "== Android reads all the code"
