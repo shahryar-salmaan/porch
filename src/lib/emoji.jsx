@@ -45,6 +45,7 @@ export function emojify(text) {
     if (buf) { out.push(buf); buf = ''; }
     out.push(<img key={`e${k++}`} className="emo" src={emojiUrl(code)} alt={segment} draggable={false} loading="lazy" decoding="async" />);
   }
+  if (!out.length) return text;   // an emoji with no picture: plain words, not a list (that crashed a whole chat)
   if (buf) out.push(buf);
   return out;
 }
