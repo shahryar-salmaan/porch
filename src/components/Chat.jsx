@@ -1049,6 +1049,9 @@ function OneChat({ chatId }) {
   if (!ready) return <ChatSkeleton label={t('loading')} />;
   if (chat === null) return <p className="muted center">{t('chatGone')}</p>;
 
+  // Every photo of the conversation on this page, oldest first: the full-screen photo slides through them.
+  const album = () => messages.filter((m) => m.image_url && !m.deleted_at && !messageExpired(m) && m.id > (mine?.cleared_id || 0) && !isSticker(m.image_url))
+    .flatMap((m) => [m.image_url, ...(m.additional_image_urls || [])].map((ref) => ({ ref, id: m.id, viewer: m.expires_at ? null : me.id })));
   const visibleMessages = messages.filter((m) => m.id > (mine?.cleared_id || 0) && !m.deleted_at && !messageExpired(m));
   const newestFirst = [...visibleMessages].reverse();
   // Seen markers attach to the newest visible message each other person has seen.
@@ -1165,6 +1168,7 @@ function OneChat({ chatId }) {
             <Fragment key={sentAs(m)?.key || m.id}>
               {timeLine}
               <Message
+                album={album}
                 removes={mayRemove(m)}
                 flash={flash === m.id}
                 canPin={canPin && m.id > 0 && !m.expires_at}
@@ -1207,7 +1211,6 @@ function OneChat({ chatId }) {
           <div className={`typing-row ${dotsJoin ? 'follows' : ''}`} role="status" aria-label={typingText} title={typingText}>
             <span className="typing-faces">{typers.slice(0, 3).map((p) => <Avatar key={p.id} profile={{ ...p, id: null }} size={28} />)}</span>
             <span className="typing-bubble"><i /><i /><i /></span>
-            {chat.kind === 'group' && <span className="typing-who ellipsis">{typingText}</span>}
           </div>
         )}
         </div>
@@ -1318,7 +1321,7 @@ function QuoteThumb({ ref_, viewer }) {
   return <span className="quote-thumb">{url && <img src={url} alt="" loading="lazy" />}</span>;
 }
 
-function Message({ m: msg, removes = false, onJump = null, flash = false, canPin, pinned, fromMe, sender, showSender, showAvatar, first, last, replied, repliedSender, members, onAction, reacts, meId, onReact: saveReact, onRetry, onDiscard }) {
+function Message({ m: msg, removes = false, onJump = null, flash = false, canPin, pinned, fromMe, sender, showSender, showAvatar, first, last, replied, repliedSender, members, onAction, reacts, meId, onReact: saveReact, onRetry, onDiscard, album }) {
   // the one you just picked pops up; the ones that load with the chat are simply there
   const [picked, setPicked] = useState(null);
   const onReact = (kind) => { setPicked(kind); saveReact(kind); };
@@ -1345,8 +1348,12 @@ function Message({ m: msg, removes = false, onJump = null, flash = false, canPin
   const groups = {};
   for (const r of reacts || []) (groups[r.emoji] ||= []).push(members[r.profile_id]?.profile?.display_name || '');
 
-  const openPhoto = (url) => {
-    if (Date.now() - lastGesture.current >= 400) setViewing(url);
+  const openPhoto = (url, ref) => {
+    if (Date.now() - lastGesture.current < 400) return;
+    // slide on to the other photos of the conversation
+    const list = isSticker(url) ? [] : album();
+    const start = list.findIndex((x) => x.ref === ref && x.id === m.id);
+    setViewing({ url, start, list: start < 0 ? null : list.map((x, i) => (i === start ? { ...x, src: url } : x)) });
   };
 
   const openActions = () => {
@@ -1392,13 +1399,14 @@ function Message({ m: msg, removes = false, onJump = null, flash = false, canPin
   };
   const lastGesture = useRef(0);
   const [viewing, setViewing] = useState(null);
+  const closePhoto = useCallback(() => setViewing(null), []);
 
   const time = new Date(m.created_at).toLocaleTimeString([], { hour: 'numeric', minute: '2-digit' });
   return (
     <div data-mid={m.id} className={`msg-row ${fromMe ? 'mine' : ''} ${first ? 'first' : ''} ${last ? 'last' : ''} ${m.sending ? 'is-sending' : ''} ${actions ? 'is-picked' : ''} ${flash ? 'flash' : ''}`}>
-      {viewing && (isSticker(viewing)
-        ? usable && <StickerPreview sticker={stickerRef(viewing)} onSend={() => onAction('sticker', m)} onClose={() => setViewing(null)} />
-        : <PhotoViewer src={viewing} onClose={() => setViewing(null)} />)}
+      {viewing && (isSticker(viewing.url)
+        ? usable && <StickerPreview sticker={stickerRef(viewing.url)} onSend={() => onAction('sticker', m)} onClose={() => setViewing(null)} />
+        : <PhotoViewer src={viewing.url} list={viewing.list} start={viewing.start} onClose={closePhoto} />)}
       {!fromMe && <span className="msg-avatar">{showAvatar && sender ? <a href={`#/u/${encodeURIComponent(sender.username)}`}><Avatar profile={sender} size={28} /></a> : null}</span>}
       {drag > 0 && (
         <span className="swipe-reply" style={{ opacity: Math.min(1, drag / 64), transform: `scale(${0.6 + Math.min(1, drag / 64) * 0.4})` }}>
@@ -1694,7 +1702,7 @@ function MessageActions({ removes, hasReacts, canPin, pinned, at, fromMe, m, rea
 // browser), with a soft placeholder while it loads, so the chat doesn't jump.
 function ChatAttachmentPhoto({ photoRef, viewer, onOpen }) {
   const src = useAttachment(photoRef, viewer);
-  return <ChatPhoto src={src} shapeKey={photoRef} onOpen={src ? () => onOpen(src) : undefined} />;
+  return <ChatPhoto src={src} shapeKey={photoRef} onOpen={src ? () => onOpen(src, photoRef) : undefined} />;
 }
 
 function ChatPhoto({ src, shapeKey = src, onLoad, onOpen }) {

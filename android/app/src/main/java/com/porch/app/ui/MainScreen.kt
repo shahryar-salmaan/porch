@@ -443,13 +443,15 @@ fun MainScreen() {
             page<MeRoute> { TabPage(tabPad) {
                 MeScreen(profile, post, onEditProfile = { nav.navigate(EditProfileRoute) }, onOpenShop = { nav.navigate(MiniAppRoute("shop")) { launchSingleTop = true } },
                     onOpenSettings = { s -> nav.navigate(if (s == null) SettingsRoute else SettingsSectionRoute(s)) },
-                    onOpenGroups = { nav.navigate(GroupsRoute) }, onOpenNotifications = { nav.navigate(NotificationsRoute) })
+                    onOpenGroups = { nav.navigate(GroupsRoute) }, onOpenNotifications = { nav.navigate(NotificationsRoute) },
+                    onPreview = { nav.navigate(ProfilePreviewRoute) { launchSingleTop = true } })
             } }
             page<ProfileRoute> {
                 val r = it.toRoute<ProfileRoute>()
                 ProfileScreen(r.username, back, profile, post, chat, onEditProfile = { nav.navigate(EditProfileRoute) }, onOpenShop = { nav.navigate(MiniAppRoute("shop")) { launchSingleTop = true } },
-                    onOpenSettings = { s -> nav.navigate(SettingsSectionRoute(s)) })
+                    onOpenSettings = { s -> nav.navigate(SettingsSectionRoute(s)) }, onPreview = { nav.navigate(ProfilePreviewRoute) { launchSingleTop = true } })
             }
+            page<ProfilePreviewRoute> { com.porch.app.ui.profile.ProfilePreviewScreen(back) }
             page<SavedPostsRoute> { SavedPostsScreen(back, profile, post) }
             page<TagRoute> { com.porch.app.ui.home.TagScreen(it.toRoute<TagRoute>().tag, back, profile, post) }
             page<PostRoute> { PostScreen(it.toRoute<PostRoute>().id, back, profile) }

@@ -215,7 +215,7 @@ class ReplyMotionTest {
         assertEquals(false, AboutForm("p8").loaded)
     }
 
-    /** The dots: joined to the last message when the same person goes on, else on their own; who it is in groups. */
+    /** The dots: joined to the last message when the same person goes on, else on their own. */
     @Test fun typingDots() {
         val m = Message(id = 1, chatId = "c", senderId = "x", body = "Hi", createdAt = "2026-12-23T04:00:00Z")
         val at = java.time.Instant.parse("2026-12-23T04:01:00Z").toEpochMilli()
@@ -230,7 +230,7 @@ class ReplyMotionTest {
                 MessageBubble(m.copy(body = "Are you coming to the lake?"), false, true, !follows, null, null, true,
                     null, null, emptyList(), onLongPress = {}, onReply = {}, onOpenReactions = {}, onOpenSender = {}, onOpenProfile = {})
                 androidx.compose.foundation.layout.Spacer(Modifier.height(2.dp))
-                com.porch.app.ui.chats.ChatFoot(null, listOf(nadia), com.porch.app.ui.chats.SeenPlaces(), false, { "Nadia" }) { TypingBubble(people.take(n), follows = follows, says = !follows, clear = 16.dp) }
+                com.porch.app.ui.chats.ChatFoot(null, listOf(nadia), com.porch.app.ui.chats.SeenPlaces(), false, { "Nadia" }) { TypingBubble(people.take(n), follows = follows) }
                 androidx.compose.foundation.layout.Spacer(Modifier.height(2.dp))
                 androidx.compose.material3.HorizontalDivider()
                 androidx.compose.foundation.layout.Spacer(Modifier.height(20.dp))

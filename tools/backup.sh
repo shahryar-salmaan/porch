@@ -37,6 +37,16 @@ files)
       || { echo "$bucket could not be saved."; exit 1; }
     echo "$bucket saved: $(rclone lsf -R --files-only "locked:now/$bucket" | wc -l) files."
   done
+  # files kept at Cloudflare (cloudflare/README.md); "secret" is the key for links, made again by itself
+  if [ -n "${KEPT:-}" ]; then
+    if rclone lsf "$KEPT" --max-depth 1 >/dev/null 2>&1; then
+      rclone sync "$KEPT" "locked:now/cloudflare" --exclude 'secret/**' --exclude 'sweep/**' --backup-dir "locked:removed/$today/cloudflare" --max-delete 500 --transfers 8 -q 2>/dev/null \
+        || { echo "The files at Cloudflare could not be saved."; exit 1; }
+      echo "cloudflare saved: $(rclone lsf -R --files-only "locked:now/cloudflare" | wc -l) files."
+    else
+      echo "The backup's Cloudflare keys can't open the bucket porch-photos: make a token for both buckets (BACKUP.md)."; exit 1
+    fi
+  fi
   for day in $(rclone lsf --dirs-only locked:removed 2>/dev/null | tr -d /); do
     [[ "$day" < "$(date -u -d '30 days ago' +%F)" ]] && rclone purge "locked:removed/$day" -q
   done

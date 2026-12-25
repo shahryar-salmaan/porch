@@ -1,0 +1,38 @@
+# Copies the files that are still only at Supabase to Cloudflare and compares them. By hand only; it deletes nothing.
+# Uses the same secrets as the nightly backup (BACKUP.md). Guide: cloudflare/README.md.
+name: Copy files to Cloudflare
+
+on:
+  workflow_dispatch:
+
+permissions:
+  contents: read
+
+concurrency:
+  group: copy-files
+
+jobs:
+  copy:
+    runs-on: ubuntu-latest
+    timeout-minutes: 45
+    env:
+      RCLONE_CONFIG_R2_TYPE: s3
+      RCLONE_CONFIG_R2_PROVIDER: Cloudflare
+      RCLONE_CONFIG_R2_ENDPOINT: https://${{ secrets.R2_ACCOUNT_ID }}.r2.cloudflarestorage.com
+      RCLONE_CONFIG_R2_ACCESS_KEY_ID: ${{ secrets.R2_ACCESS_KEY_ID }}
+      RCLONE_CONFIG_R2_SECRET_ACCESS_KEY: ${{ secrets.R2_SECRET_ACCESS_KEY }}
+      RCLONE_CONFIG_R2_NO_CHECK_BUCKET: 'true'
+    steps:
+      - uses: actions/checkout@v4
+      - run: sudo apt-get update -q >/dev/null && sudo apt-get install -y -q rclone >/dev/null
+      - env:
+          FROM: 'porch:'
+          TO: r2:porch-photos
+          RCLONE_CONFIG_PORCH_TYPE: s3
+          RCLONE_CONFIG_PORCH_PROVIDER: Other
+          RCLONE_CONFIG_PORCH_ENDPOINT: https://${{ secrets.SUPABASE_PROJECT_REF }}.storage.supabase.co/storage/v1/s3
+          RCLONE_CONFIG_PORCH_REGION: eu-north-1
+          RCLONE_CONFIG_PORCH_FORCE_PATH_STYLE: 'true'
+          RCLONE_CONFIG_PORCH_ACCESS_KEY_ID: ${{ secrets.STORAGE_ACCESS_KEY_ID }}
+          RCLONE_CONFIG_PORCH_SECRET_ACCESS_KEY: ${{ secrets.STORAGE_SECRET_ACCESS_KEY }}
+        run: tools/copy-files.sh
