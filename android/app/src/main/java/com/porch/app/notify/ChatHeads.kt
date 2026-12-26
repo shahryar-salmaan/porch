@@ -1205,12 +1205,14 @@ class ChatHeadService : Service() {
     override fun onDestroy() {
         if (current === this) { current = null; ChatHeads.up.value = false }
         com.porch.app.FloatingChatActivity.closeForGood()
-        dropDrag()
+        // Dropped in the bin: the real heads must stay unseen, or they flash at their old place for a moment before they go.
+        val dragged = drag; drag = null
+        heads.values.forEach { it.image.alpha = 0f; it.badge.alpha = 0f; runCatching { wm.removeViewImmediate(it.view) } }
+        dragged?.remove(soon = false)
         work.cancel()
         main.removeCallbacks(goHome)
         main.removeCallbacks(neverOpened)
         removePreview()
-        heads.values.forEach { runCatching { wm.removeView(it.view) } }
         heads.clear()
         order.clear()
         super.onDestroy()

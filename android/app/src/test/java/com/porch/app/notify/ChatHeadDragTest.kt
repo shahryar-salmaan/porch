@@ -142,5 +142,7 @@ class ChatHeadDragTest {
         assertEquals("nothing flashes back", 0f, (front as ViewGroup).getChildAt(0).alpha, 0f)
         service.destroy(); pass(100)
         assertTrue(windows().none { it === front } && layer() == null)
+        // (they were shown again just before they were taken away, and flashed at their old place: 26 Dec 2026)
+        assertEquals("nothing flashes back at the end", 0f, (front as ViewGroup).getChildAt(0).alpha, 0f)
     }
 }

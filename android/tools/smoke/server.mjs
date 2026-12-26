@@ -30,7 +30,7 @@ const people = (host) => [['salma', 'Salma Khatun'], ['nadia', 'Nadia Rahman', '
   .map(([username, display_name, verified = null], i) => ({ id: id(i + 1), username, display_name, verified, avatar_url: i < 3 ? photo(host, `p${i}`) : null, cover_url: null, bio: 'Tea first, talk later.',
     created_at: ago(300_000), is_bot: false, is_page: false, discoverable: true, status: 'auto', activity: '' }));
 
-function answer(name, { host, one, eq, signIn, account }) {
+function answer(name, { host, one, eq, signIn, account, body }) {
   const who = people(host);
   const [me, nadia, tanvir, arif] = who;
   const list = (rows) => (one ? rows[0] ?? null : rows);
@@ -60,7 +60,7 @@ function answer(name, { host, one, eq, signIn, account }) {
     case 'account_settings': return list([{ active_profile: (account === SECOND ? nadia : me).id }]);
     case 'is_banned': return false;
     case 'my_staff': case 'my_ban': case 'im_here': return null;
-    case 'feed_posts_with_photos': case 'feed_posts': case 'tag_posts': case 'saved_posts': return posts;
+    case 'feed_posts_with_photos': case 'feed_posts': case 'tag_posts': case 'saved_posts': return body.p_post ? posts.filter((p) => p.id === body.p_post) : posts;
     case 'posts': return list(eq('id') ? posts.filter((p) => String(p.id) === eq('id')) : posts);
     case 'comments': return [1, 2].map((n) => ({ id: n, post_id: 1, author_id: who[n].id, author: who[n], body: n === 1 ? 'The light in this one!' : 'Save me some cha 🙏', parent_id: n === 2 ? 1 : null, created_at: ago(20 - n), like_count: n }));
     case 'comment_reactions': return [nadia, tanvir, me].map((p, i) => ({ comment_id: 1, profile_id: p.id, emoji: ['love', 'haha', 'love'][i] }));
@@ -92,6 +92,7 @@ function answer(name, { host, one, eq, signIn, account }) {
 }
 
 const person = (account) => ({ id: account, aud: 'authenticated', role: 'authenticated', email: 'test@example.com', app_metadata: {}, user_metadata: {}, identities: [], created_at: ago(9000), updated_at: ago(9000) });
+const readBody = (text) => { try { return JSON.parse(text) || {}; } catch { return {}; } };
 const b64 = (o) => Buffer.from(JSON.stringify(o)).toString('base64url');
 const accountOf = (q) => { try { return JSON.parse(Buffer.from(q.headers.authorization.split('.')[1], 'base64url')).sub || ACCOUNT; } catch { return ACCOUNT; } };
 // Signing in as at the real server: each refresh key works once.
@@ -122,6 +123,6 @@ createServer({ key: readFileSync(`${dir}/srv.key`), cert: readFileSync(`${dir}/s
     const account = accountOf(q); const signIn = person(account);
     const eq = (k) => (url.searchParams.get(k) || '').replace(/^eq\./, '');
     const one = (q.headers.accept || '').includes('object');
-    return send(200, 'application/json', JSON.stringify(answer(url.pathname.split('/').pop(), { host: url.host, one, eq, signIn, account })));
+    return send(200, 'application/json', JSON.stringify(answer(url.pathname.split('/').pop(), { host: url.host, one, eq, signIn, account, body: readBody(sent) })));
   });
 }).on('upgrade', (q, socket) => socket.destroy()).listen(Number(port), '127.0.0.1', () => console.log('ready'));
