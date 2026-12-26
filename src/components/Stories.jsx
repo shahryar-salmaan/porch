@@ -490,6 +490,7 @@ function StoryFace({ group, si, progress, away, bare, film, onPhoto, stage, butt
         {moves && <video key={story.id} ref={film} className="story-photo" src={`${APP.photosUrl}/videos/${story.video.name}`} poster={story.image_url} playsInline onPlaying={onPhoto} onError={() => setNoFilm(story.id)} />}
         {story.text_body && <p className={story.image_url ? 'story-caption' : 'story-text'} onClick={(e) => { if (e.target.closest('a')) onProfile?.(); }}><MentionText text={story.text_body} /></p>}
         {taps}
+        {onPhoto && story.post_id && <a className="story-post" href={`#/p/${story.post_id}`} onClick={onProfile} onPointerDown={(e) => e.stopPropagation()}>{t('viewPost')} ›</a>}
       </div>
       <div className="story-over">
         <div className="story-bars">

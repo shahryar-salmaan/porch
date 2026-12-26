@@ -135,8 +135,7 @@ internal fun CoinMatchBody(info: CoinMatchInfo?, error: String?, kind: String, o
                 val no = coinsNo(info, error)
                 if (no != null || info == null) { Text(no.orEmpty(), Modifier.padding(vertical = Space.md)); return@Column }
                 Row(Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.spacedBy(8.dp)) {
-                    // not chess: there the app, not the database, says who won
-                    listOf("ludo", "tictactoe", "four").forEach { k ->
+                    listOf("ludo", "chess", "tictactoe", "four").forEach { k ->
                         val on = k == kind
                         Column(Modifier.weight(1f).clip(RoundedCornerShape(18.dp)).background(if (on) CoinGold.copy(alpha = 0.18f) else MaterialTheme.colorScheme.surfaceContainerLow)
                             .border(2.dp, if (on) CoinGold else Color.Transparent, RoundedCornerShape(18.dp)).selectable(on, role = Role.RadioButton) { onKind(k) }.padding(vertical = 12.dp, horizontal = 4.dp),

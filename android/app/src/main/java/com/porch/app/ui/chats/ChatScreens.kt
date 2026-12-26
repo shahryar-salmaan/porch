@@ -349,7 +349,7 @@ object ChatCache {
         val removed = before.firstOrNull { it.id == chatId }?.unread ?: 0
         if (removed > 0) {
             list = before.map { if (it.id == chatId) it.copy(unread = 0) else it }
-            AppState.unreadChats.value = (AppState.unreadChats.value - 1).coerceAtLeast(0)
+            AppState.countChats()
         }
     }
     /** "Mark as unread": forget that it was read here. */

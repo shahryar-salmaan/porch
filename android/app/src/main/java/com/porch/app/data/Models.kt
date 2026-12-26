@@ -720,6 +720,8 @@ data class Story(
     val author: MiniProfile? = null,
     /** A video story (database update 144); [imageUrl] is its first moment. */
     val video: VideoRef? = null,
+    /** The post it shows (database update 150). */
+    @SerialName("post_id") val postId: Long? = null,
 )
 
 @Serializable

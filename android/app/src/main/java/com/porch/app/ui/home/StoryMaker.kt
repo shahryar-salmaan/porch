@@ -211,7 +211,7 @@ internal class Making {
     /** Takes from the screen what is needed; the rest is done after it has closed. What was made or sent already isn't done again after "Try again". */
     suspend fun story(context: android.content.Context, d: StoryDraft, me: String, audience: String): BackSend {
         val caption = withMentions(d.caption, d.pieces); val color = d.paint.first().hex()
-        val uri = d.media; val v = d.film; val cut = d.cut; val app = context.applicationContext
+        val post = d.postId; val uri = d.media; val v = d.film; val cut = d.cut; val app = context.applicationContext
         if (d.isFilm && uri != null && v != null && cut != null) {
             val things = if (d.pieces.isEmpty() && d.inks.isEmpty()) null else picture(over)
             val zoom = d.zoom; val turn = d.turn; val at = d.at; val paint = d.paint
@@ -219,7 +219,7 @@ internal class Making {
             return back(me, { small?.forget() }) { progress ->
                 val ready = small ?: storyFilm(app, uri, v, cut, zoom, turn, at, paint, things) { progress(it * Sending.SMALL) }.also { small = it }
                 val (ref, cover) = sent ?: Videos.upload(me, null, ready, { progress(Sending.SMALL + it * (0.99f - Sending.SMALL)) }, story = true).also { sent = it }
-                Repo.postStory(me, cover, caption, color, audience, ref)
+                Repo.postStory(me, cover, caption, color, audience, ref, post)
             }
         }
         // a GIF goes up as it is, so it keeps moving; everything else is what you see
@@ -228,7 +228,7 @@ internal class Making {
         return back(me) { progress ->
             progress(0.2f)
             val a = address ?: Repo.uploadPhoto(me, bytes, gif).also { address = it }
-            progress(0.8f); Repo.postStory(me, a, caption, color, audience)
+            progress(0.8f); Repo.postStory(me, a, caption, color, audience, postId = post)
         }
     }
 }

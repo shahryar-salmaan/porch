@@ -143,13 +143,21 @@ export function ChatList({ section }) {
       setFailed(error || null);
       if (error) return; // keep the chats already on screen
       setChats(data || []);
-      updateChatUnread(data || []);
       listMemory = { owner: me.id, chats: data || [] };
     });
     // "Delivered": your messages reached this browser (quietly skipped before update 017)
     supabase.rpc('mark_delivered').then(() => {});
     return () => { active = false; };
-  }, [chatVersion, reload, me.id, updateChatUnread]);
+  }, [chatVersion, reload, me.id]);
+
+  // You're looking at the list: the red number goes, the chats stay unread. Not while the browser tab is hidden.
+  useEffect(() => {
+    if (!chats) return undefined;
+    const look = () => updateChatUnread(chats, !document.hidden);
+    look();
+    document.addEventListener('visibilitychange', look);
+    return () => document.removeEventListener('visibilitychange', look);
+  }, [chats, updateChatUnread]);
 
   useEffect(() => {
     if (!ignoredInbox) return;

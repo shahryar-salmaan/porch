@@ -184,6 +184,8 @@ object AppState {
     /** Someone tapped "Quote" on a post: MainScreen opens the composer with it. */
     val quoteRequests = MutableSharedFlow<Long>(extraBufferCapacity = 1)
     fun quote(postId: Long) { quoteRequests.tryEmit(postId) }
+    /** Someone tapped "Add to your story" on a post: MainScreen opens the story maker with it. */
+    val storyRequests = MutableSharedFlow<FeedPost>(extraBufferCapacity = 1)
     val composeRequests = MutableSharedFlow<Unit>(extraBufferCapacity = 1)
     fun compose() { composeRequests.tryEmit(Unit) }
 
@@ -220,9 +222,14 @@ object AppState {
     /** You read a chat here: count again from what's already on the phone, without asking the server. */
     fun readHere(chatId: String, upTo: Long) {
         receiptBook.markedHere(chatId, upTo)
+        countChats()
+    }
+
+    /** The red number on Chats again, from the list already on the phone. */
+    fun countChats() {
         val id = me?.id ?: return
         val known = sharedChats.latest(id) ?: return refreshChatUnread()
-        unreadChats.value = com.porch.app.ui.chats.ChatCache.withReadHere(known).count { it.unread > 0 }
+        unreadChats.value = com.porch.app.ui.chats.ChatBell.count(id, com.porch.app.ui.chats.ChatCache.withReadHere(known))
     }
 
     private val heardAt = java.util.concurrent.ConcurrentHashMap<String, Long>()
@@ -403,7 +410,7 @@ object AppState {
         val shared = Accounts.kept.value.filter { it.id != who.accountId }.flatMap { a -> a.me.profiles.map { it.id } } +
             (me?.takeIf { it.accountId != who.accountId }?.profiles?.map { it.id }.orEmpty())   // a page two accounts run
         val ids = who.profiles.map { it.id } - shared.toSet()
-        Outbox.clear(ids); BackSends.clear(ids)
+        Outbox.clear(ids); BackSends.clear(ids); com.porch.app.ui.chats.ChatBell.clear(ids)
         ids.forEach {
             OfflineStore.clear(app, it)
             com.porch.app.ui.chats.Drafts.clear(app, it)
@@ -475,7 +482,7 @@ object AppState {
                     }
                 }
                 if ((mask and CounterRefresh.CHATS) != 0 && stillViewing()) {
-                    runCatching { com.porch.app.ui.chats.ChatCache.withReadHere(chatList()).count { it.unread > 0 } }.onSuccess {
+                    runCatching { com.porch.app.ui.chats.ChatBell.count(viewer.id, com.porch.app.ui.chats.ChatCache.withReadHere(chatList())) }.onSuccess {
                         if (stillViewing()) unreadChats.value = it
                     }
                 }

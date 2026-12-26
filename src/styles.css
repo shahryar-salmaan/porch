@@ -2663,6 +2663,8 @@ button.note-pic { padding: 0; border: 0; background: none; cursor: pointer; }
 /* a name in a story can be pressed, above the places that turn the page */
 .story-stage .story-text, .story-stage .story-caption { pointer-events: none; z-index: 2; }
 .story-stage .mention { pointer-events: auto; }
+.story-post { position: absolute; bottom: 18px; left: 50%; transform: translateX(-50%); z-index: 3; padding: 9px 16px; border-radius: 99px; background: #fff; color: #111; font-weight: 600; font-size: 14px; white-space: nowrap; text-decoration: none; }
+.story-caption ~ .story-post { bottom: 84px; }
 
 /* the card of someone in a group (PersonCard) */
 .person-card { gap: 14px; outline: none; }

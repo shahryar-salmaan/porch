@@ -12,7 +12,7 @@ select set_config('request.jwt.claim.sub', :'bob', false);
 select public.game_start(:'p_alice', 'chess') as g \gset
 select test.ok((select board like 'rnbqkbnr/pppppppp/8/8/8/8/PPPPPPPP/RNBQKBNR w%' from public.game_matches where id = :'g'), 'starts from the usual position');
 select test.expect_error(format($$select public.game_move(%L, 4)$$, :'g'), 'bad_move');
-select test.expect_error(format($$select public.game_chess_move(%L, 'e2e4', 'rnbqkbnr/pppppppp/8/8/4P3/8/PPPP1PPP/RNBQKBNR w KQkq - 0 1')$$, :'g'), 'bad_move');   -- still white to move
+select test.expect_error(format($$select public.game_chess_move(%L, 'e2e5', 'rnbqkbnr/pppppppp/8/4P3/8/8/PPPP1PPP/RNBQKBNR b KQkq - 0 1')$$, :'g'), 'bad_move');   -- not how a pawn moves
 select public.game_chess_move(:'g', 'f2f3', 'rnbqkbnr/pppppppp/8/8/8/5P2/PPPPP1PP/RNBQKBNR b KQkq - 0 1');
 select test.expect_error(format($$select public.game_chess_move(%L, 'g2g4', 'x')$$, :'g'), 'not_your_turn');
 select set_config('request.jwt.claim.sub', :'alice', false);

@@ -46,7 +46,7 @@ import kotlinx.coroutines.launch
 /** What the coins line of a game shows (update 142). */
 internal enum class CoinStep { None, Offer, Waiting, Question, On, Won, Lost, Back }
 
-/** [can]: a game between two that hasn't started, and not chess (there the app, not the database, says who won). */
+/** [can]: a game between two that hasn't started. */
 internal fun coinStep(coins: Int, state: String?, by: String?, me: String, winner: String?, can: Boolean): CoinStep = when {
     coins > 0 && state == "on" -> CoinStep.On
     coins > 0 && state == "won" -> if (winner == me) CoinStep.Won else CoinStep.Lost

@@ -12,7 +12,6 @@ create function pg_temp.has(p uuid, n bigint) returns boolean language sql secur
 create function pg_temp.st(g uuid, s text) returns boolean language sql security definer as $$ select coins_state = s from public.game_matches where id = g $$;
 set role authenticated;
 select set_config('request.jwt.claim.sub', :'bob', false);
-select test.expect_error($$select public.coin_find('chess', 10, true)$$, 'coin_match_no');
 select test.expect_error($$select public.coin_find('four', 250001, true)$$, 'not_enough_coins');
 select test.expect_error($$select public.coin_find('four', 0, true)$$, 'bad_amount');
 select test.expect_error($$select public.coin_find('four', null, true)$$, 'bad_amount');

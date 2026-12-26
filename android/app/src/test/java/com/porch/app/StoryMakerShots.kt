@@ -42,6 +42,15 @@ class StoryMakerShots {
 
     @Test fun picture() = page(draft(), name = "story-maker")
     @Test fun writing() { val d = draft(); page(d, d.pieces[0], "story-writing") }
+    @Test fun `a post on a story`() {
+        val post = com.porch.app.data.FeedPost(1, "Evening tea at the lake. Dhaka finally feels cool, and nobody wants to go home yet.", createdAt = "2026-12-17T10:00:00Z", authorId = "a",
+            authorUsername = "nadia", authorName = "Nadia Rahman", imageUrl = photo().toString())
+        val d = draftWith(post)
+        org.junit.Assert.assertEquals(1L, d.postId)
+        page(d, name = "story-post")
+        // the card thrown away: the story has nothing to do with the post any more
+        d.pieces.clear(); org.junit.Assert.assertNull(d.postId)
+    }
     @Test fun tools() { fakeApp(); Fake.signIn(); shot("story-tools", true) {
         val d = draft()
         androidx.compose.foundation.layout.Column(androidx.compose.ui.Modifier) {

@@ -267,6 +267,7 @@ fun MainScreen() {
         checkForUpdate()       // each time the app opens, at most once an hour
     }
     LaunchedEffect(Unit) { AppState.quoteRequests.collect { write(ComposeRoute(quoteOf = it)) } }
+    com.porch.app.ui.home.PostToStory()
     LaunchedEffect(Unit) { AppState.composeRequests.collect { write(ComposeRoute()) } }
 
     // Push: save this phone's address, and ask for permission once, after sign-in (not at first launch).
@@ -409,7 +410,10 @@ fun MainScreen() {
                     })
                 }
                 FriendsRoute -> FriendsScreen(profile, onFindPeople = { nav.navigate(SearchRoute) })
-                ChatsRoute -> ChatsScreen(chat, onNewChat = { nav.navigate(NewChatRoute) }, onNotificationSettings = { nav.navigate(SettingsSectionRoute("notifications")) }, onOpenProfile = profile)
+                ChatsRoute -> {
+                    com.porch.app.ui.chats.ChatBell.Looked(here = pager.settledPage == n)
+                    ChatsScreen(chat, onNewChat = { nav.navigate(NewChatRoute) }, onNotificationSettings = { nav.navigate(SettingsSectionRoute("notifications")) }, onOpenProfile = profile)
+                }
                 AppsRoute -> {
                     com.porch.app.ui.apps.AppsScreen(onOpen = { app ->
                         if (app == com.porch.app.ui.apps.MiniApp.Notes) nav.navigate(MiniAppRoute("notes"))
@@ -461,7 +465,7 @@ fun MainScreen() {
             page<ProfilePreviewRoute> { com.porch.app.ui.profile.ProfilePreviewScreen(back) }
             page<SavedPostsRoute> { SavedPostsScreen(back, profile, post) }
             page<TagRoute> { com.porch.app.ui.home.TagScreen(it.toRoute<TagRoute>().tag, back, profile, post) }
-            page<PostRoute> { PostScreen(it.toRoute<PostRoute>().id, back, profile) }
+            page<PostRoute> { PostScreen(it.toRoute<PostRoute>().id, back, profile, post) }
             page<ChatRoute> { ChatScreen(it.toRoute<ChatRoute>().chatId, back, profile, onOpenPost = post, onOpenSettings = { s -> nav.navigate(SettingsSectionRoute(s)) }, onOpenChat = { id -> nav.navigate(ChatRoute(id)) }) }
             page<GroupRoute> { GroupScreen(it.toRoute<GroupRoute>().slug, back, profile, post, onCompose = { id -> write(ComposeRoute(id)) }) }
             page<ComposeRoute> { val r = it.toRoute<ComposeRoute>(); ComposeScreen(r.communityId, onDone = back, quoteOf = r.quoteOf) }

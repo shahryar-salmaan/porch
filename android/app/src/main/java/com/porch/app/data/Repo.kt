@@ -1860,13 +1860,17 @@ object Repo {
         else db.from("story_reactions").upsert(buildJsonObject { put("story_id", storyId); put("profile_id", me); put("emoji", emoji) }) { onConflict = "story_id,profile_id" }
     }
 
-    suspend fun postStory(me: String, imageUrl: String?, text: String, bg: String, audience: String, video: VideoRef? = null) {
+    suspend fun postStory(me: String, imageUrl: String?, text: String, bg: String, audience: String, video: VideoRef? = null, postId: Long? = null) {
         db.from("stories").insert(buildJsonObject {
             put("profile_id", me); put("image_url", imageUrl); put("text_body", text.trim().take(200))
             put("bg", bg); put("audience", audience)
             if (video != null) put("video", video.toJson())
+            if (postId != null) put("post_id", postId)
         })
     }
+
+    /** May this post go in a story? Only what everyone can see (database update 150). */
+    suspend fun canPutInStory(postId: Long): Boolean = db.rpc("can_put_in_story", buildJsonObject { put("p_post", postId) }).decodeAs()
 
     suspend fun deleteStory(id: Long) { db.from("stories").delete { filter { eq("id", id) } } }
 

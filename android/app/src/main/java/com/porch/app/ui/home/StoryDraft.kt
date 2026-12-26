@@ -30,7 +30,7 @@ internal enum class Pill { Mention, Place, Time }
 internal enum class Effect(val label: String) { Soft("Soft"), Plain("Plain"), Shadow("Shadow"), Outline("Outline"), Neon("Neon") }
 
 /** Something put on a story: words, a sticker or a sign. Where it sits is a share of the picture's size. */
-internal class StoryPiece(val id: Int, text: String = "", val sticker: String? = null, color: Color = Color.White, label: Boolean = false, val pill: Pill? = null) {
+internal class StoryPiece(val id: Int, text: String = "", val sticker: String? = null, color: Color = Color.White, label: Boolean = false, val pill: Pill? = null, val post: com.porch.app.data.FeedPost? = null) {
     var text by mutableStateOf(text)
     var color by mutableStateOf(color)
     /** What is behind the words: 0 nothing, 1 a solid label, 2 a see-through one. For a sign: which of its three looks. */
@@ -46,7 +46,7 @@ internal class StoryPiece(val id: Int, text: String = "", val sticker: String? =
     var turn by mutableFloatStateOf(0f)
     /** Its own size on the screen, before [scale]. */
     var box = IntSize.Zero
-    val isWords get() = sticker == null && pill == null
+    val isWords get() = sticker == null && pill == null && post == null
 }
 
 /** What fills the space around the photo. */
@@ -109,6 +109,8 @@ internal class StoryDraft(startPhoto: Uri? = null, startPieces: List<StoryPiece>
     var shape by mutableStateOf(IntSize.Zero)
     /** How much it must grow to fill the whole story. */
     val fill get() = film?.let { fillZoom(it.w, it.h) } ?: fillZoom(shape.width, shape.height)
+    /** The post on it, unless its card was thrown away: then the story has nothing to do with it any more. */
+    val postId: Long? get() = pieces.firstNotNullOfOrNull { it.post?.id }
     val started get() = media != null || pieces.isNotEmpty() || inks.isNotEmpty()
     fun clear() { media = null; moving = false; isFilm = false; film = null; cut = null; pieces.clear(); inks.clear(); caption = ""; place(); ground = Ground.FromPhoto }
     val paint: List<Color> get() = (ground as? Ground.Paint)?.colors ?: own
