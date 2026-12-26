@@ -1,3 +1,4 @@
+import { callFirst } from '../lib/callFirst.js';
 import { useState } from 'react';
 import { accounts, recoverWithCode, supabase, siteUrl } from '../supabase.js';
 import { MOST_ACCOUNTS, expectLink } from '../lib/accounts.js';
@@ -47,6 +48,7 @@ export default function Auth({ adding = null, accountId = null }) {
         setForm(old => ({ ...old, password: '' }));
         setNotice(t('recoveryDone'));
       } else if (mode === 'signin' && adding) {
+        if (!(await callFirst())) return undefined;
         await accounts.add(form.email.trim(), form.password, adding);
       } else if (mode === 'signin') {
         const { error: err } = await supabase.auth.signInWithPassword({
@@ -64,6 +66,7 @@ export default function Auth({ adding = null, accountId = null }) {
         if (!form.adult) throw new Error(t('mustBeAdult'));
         if (!form.terms) throw new Error(t('mustAcceptTerms'));
 
+        if (adding && !(await callFirst())) return undefined;
         const client = adding ? accounts.beside() : supabase; // never replaces the sign-in in use
         const { data, error: err } = await client.auth.signUp({
           email: form.email.trim(),

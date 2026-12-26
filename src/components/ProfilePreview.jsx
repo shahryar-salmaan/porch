@@ -9,6 +9,7 @@ import { Avatar, BadgeList, FeedPresenceContext, NameBadges, PersonName, StatusL
 import { About } from './ProfileAbout.jsx';
 import HighlightsRow from './Highlights.jsx';
 import PostCard from './PostCard.jsx';
+import { PostsOrReposts } from './Feed.jsx';
 import ShopEffect from './ShopEffect.jsx';
 import { Icon } from './Icons.jsx';
 
@@ -32,6 +33,7 @@ export default function ProfilePreview({ profile, counts, onClose }) {
   const [busy, setBusy] = useState(false);
   const [badges, setBadges] = useState({});
   const [retry, setRetry] = useState(0);
+  const [reposts, setReposts] = useState(false);
   const who = as === 'person' ? person?.id : null;
 
   useEffect(() => {
@@ -44,10 +46,9 @@ export default function ProfilePreview({ profile, counts, onClose }) {
         const failed = a.error || b.error;
         if (failed) return setError(friendlyError(failed));
         const { pinned, posts, reposts } = b.data;
-        const rest = [...posts.map((r) => toItem(r)), ...reposts.map((r) => toItem(r, { key: `r${r.id}`, at: r.reposted_at, repostedBy: r.reposter }))]
-          .sort((x, y) => y.at.localeCompare(x.at));
+        const rest = posts.map((r) => toItem(r));
         setBadges(badge);
-        setView({ info: a.data, items: pinned ? [toItem(pinned, { pinned: true }), ...rest] : rest, before: posts.at(-1)?.created_at, more: posts.length === PAGE });
+        setView({ info: a.data, items: pinned ? [toItem(pinned, { pinned: true }), ...rest] : rest, reposts: reposts.map((r) => toItem(r, { key: `r${r.id}`, at: r.reposted_at, repostedBy: r.reposter })), before: posts.at(-1)?.created_at, more: posts.length === PAGE });
       }, (e) => active && setError(friendlyError(e)));
     return () => { active = false; };
   }, [as, who, profile.id, retry]);
@@ -62,6 +63,7 @@ export default function ProfilePreview({ profile, counts, onClose }) {
 
   const { info } = view || {};
   const open = info?.can_see;
+  const shown = (reposts ? view?.reposts : view?.items) || [];
   const name = person?.display_name;
   const hidden = open && !profile.is_page ? [!info.friends_list && 'pv_friendsHidden', !info.follows_list && 'pv_followsHidden'].filter(Boolean) : [];
   return (
@@ -88,8 +90,9 @@ export default function ProfilePreview({ profile, counts, onClose }) {
         </section>
       ) : !view ? <p className="muted center" role="status">{t('loading')}</p> : (
         <>
-          <div inert className={look.profile ? 'themed-profile' : ''} style={look.profile && { '--pa': look.profile.colors[0], '--pb': look.profile.colors[1] }}>
+          <div className={look.profile ? 'themed-profile' : ''} style={look.profile && { '--pa': look.profile.colors[0], '--pb': look.profile.colors[1] }}>
             <FeedPresenceContext.Provider value={info.status ? false : 'none'}>
+              <div inert>
               <div className={`profile-cover ${profile.cover_url && open ? '' : 'empty'}`}
                 style={profile.cover_url && open ? undefined : { '--tint': look.profile?.colors[0] || avatarColor(profile.display_name) }}>
                 {profile.cover_url && open && <CoverPhoto url={profile.cover_url} />}
@@ -128,12 +131,15 @@ export default function ProfilePreview({ profile, counts, onClose }) {
                 </section>
               )}
               {open && <About profileId={profile.id} given={info.about} />}
-              {open && <h3 className="section-title">{t('posts')}</h3>}
-              {open && view.items.length === 0 && <p className="muted center empty">{t('pv_noPosts')}</p>}
-              {view.items.map((i) => <PostCard key={i.key} post={i.post} repostedBy={i.repostedBy} pinned={i.pinned} badges={i.post.author_id === profile.id ? badges[profile.id] : undefined} preview />)}
+              </div>
+              {open && <PostsOrReposts reposts={reposts} onPick={setReposts} />}
+              <div inert>
+              {open && shown.length === 0 && <p className="muted center empty">{t(reposts ? 'pv_noReposts' : 'pv_noPosts')}</p>}
+              {shown.map((i) => <PostCard key={i.key} post={i.post} repostedBy={i.repostedBy} pinned={i.pinned} badges={i.post.author_id === profile.id ? badges[profile.id] : undefined} preview />)}
+              </div>
             </FeedPresenceContext.Provider>
           </div>
-          {view.more && <button type="button" className="btn small ghost center-btn" disabled={busy} onClick={more}>{busy ? t('loading') : t('pv_more')}</button>}
+          {view.more && !reposts && <button type="button" className="btn small ghost center-btn" disabled={busy} onClick={more}>{busy ? t('loading') : t('pv_more')}</button>}
         </>
       )}
     </div>

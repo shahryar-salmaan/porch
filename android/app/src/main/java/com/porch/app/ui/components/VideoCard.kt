@@ -1,5 +1,6 @@
 package com.porch.app.ui.components
 
+import android.content.Context
 import android.view.TextureView
 import androidx.compose.animation.core.animateFloatAsState
 import androidx.compose.foundation.background
@@ -23,6 +24,15 @@ import androidx.compose.material3.IconButtonDefaults
 import androidx.compose.material3.Slider
 import androidx.compose.material3.SliderDefaults
 import androidx.compose.runtime.Composable
+import androidx.compose.ui.unit.Constraints
+import androidx.compose.ui.layout.layout
+import androidx.compose.ui.graphics.Shape
+import androidx.compose.ui.graphics.RectangleShape
+import androidx.compose.ui.draw.clipToBounds
+import androidx.compose.ui.draw.clip
+import androidx.compose.runtime.mutableIntStateOf
+import androidx.compose.runtime.Stable
+import androidx.compose.foundation.layout.height
 import androidx.compose.runtime.DisposableEffect
 import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.getValue
@@ -68,117 +78,187 @@ import kotlinx.coroutines.delay
 private val DAY = DateTimeFormatter.ofPattern("d MMM", Locale.ENGLISH)
 internal fun lastDay(until: String?): String? = until?.let(::parseInstant)?.atZone(ZoneId.systemDefault())?.format(DAY)
 
+/** The one video that plays among posts or messages: starting another stops it. */
+private var playingNow by mutableStateOf<VideoPlayer?>(null)
+
 /**
  * A video in a post or chat: its cover ([picture], which gets what a tap should do), a play sign and how long it is.
- * Nothing is downloaded before you press it. [until]: also say until when it stays.
+ * Nothing is downloaded before you press it. The first tap plays it right there, the next one opens it full screen,
+ * from the same moment. [until]: also say until when it stays.
  */
 @Composable
-fun VideoCard(video: VideoRef, cover: String?, until: Boolean = false, picture: @Composable (open: () -> Unit) -> Unit) {
-    var playing by remember(video.name) { mutableStateOf(false) }
+fun VideoCard(video: VideoRef, cover: String?, until: Boolean = false, shape: Shape = RectangleShape, picture: @Composable (open: () -> Unit) -> Unit) {
+    var player by remember(video.name) { mutableStateOf<VideoPlayer?>(null) }
+    var full by remember(video.name) { mutableStateOf(false) }
+    val context = LocalContext.current
     val ended = remember(video) { video.ended() }
+    fun stop() { player?.let { if (playingNow === it) playingNow = null; it.release() }; player = null; full = false }
+    DisposableEffect(video.name) { onDispose { stop() } }     // scrolled away
+    val one = player
+    if (one != null) {
+        LaunchedEffect(playingNow) { if (playingNow !== one) stop() }
+        LaunchedEffect(one, one.over, full) { if (one.over && !full) stop() }   // at the end the cover comes back
+        LifecycleEventEffect(androidx.lifecycle.Lifecycle.Event.ON_PAUSE) { one.exo.pause() }
+        LaunchedEffect(one, one.tries) { one.load() }
+        Ticks(one)
+    }
     Box(contentAlignment = Alignment.Center) {
-        picture { if (ended) AppState.toast("This video has ended. Porch keeps videos for a limited time.") else playing = true }
-        if (!ended) Box(Modifier.size(58.dp).background(Color.Black.copy(alpha = 0.5f), CircleShape), contentAlignment = Alignment.Center) {
-            Icon(PorchIcons.Play, "Play video", Modifier.padding(start = 3.dp).size(26.dp), tint = Color.White)
+        // the video lies under the picture, which turns (almost) clear, never quite: screen readers skip what is at 0: so holding, double-tapping and everything else goes on working
+        if (one != null) Box(Modifier.matchParentSize().clip(shape).background(Color.Black).clipToBounds(), contentAlignment = Alignment.Center) {
+            if (!full) AndroidView({ TextureView(it).also(one.exo::setVideoTextureView) }, Modifier.covering(one.ratio))
         }
-        val day = if (until && !ended) lastDay(video.until) else null
-        Row(Modifier.align(Alignment.BottomStart).padding(8.dp).background(Color.Black.copy(alpha = 0.6f), CircleShape).padding(horizontal = 9.dp, vertical = 4.dp)) {
-            Text(if (ended) "Video ended" else Videos.clock(video.seconds) + (day?.let { "  ·  until $it" } ?: ""), color = Color.White, fontSize = 12.sp, maxLines = 1)
+        Box(Modifier.alpha(if (one != null && one.started) 0.004f else 1f), contentAlignment = Alignment.Center) {
+            picture {
+                if (ended) AppState.toast("This video has ended. Porch keeps videos for a limited time.")
+                else if (player == null) VideoPlayer(context.applicationContext, video).let { player = it; playingNow = it }
+                else full = true
+            }
+        }
+        if (one == null) {
+            if (!ended) PlaySign("Play video")
+            val day = if (until && !ended) lastDay(video.until) else null
+            Label(Modifier.align(Alignment.BottomStart), if (ended) "Video ended" else Videos.clock(video.seconds) + (day?.let { "  ·  until $it" } ?: ""))
+        } else if (!full) {
+            if (one.problem != null) Label(Modifier.align(Alignment.Center).clickable { one.tries++ }, "Couldn't play · Try again")
+            else if (one.waiting) CircularProgressIndicator(Modifier.size(34.dp), color = Color.White, strokeWidth = 3.dp)
+            else if (!one.on) PlaySign(null)
+            Label(Modifier.align(Alignment.BottomStart), Videos.clock((video.seconds * (1 - one.at)).toInt().coerceAtLeast(0)))
+            Box(Modifier.align(Alignment.BottomEnd).clip(CircleShape).clickable(onClickLabel = if (one.quiet) "Sound on" else "Sound off") { one.hush(!one.quiet) }.padding(8.dp)
+                .size(30.dp).background(Color.Black.copy(alpha = 0.6f), CircleShape), contentAlignment = Alignment.Center) {
+                Icon(if (one.quiet) PorchIcons.Mute else PorchIcons.Sound, if (one.quiet) "Sound on" else "Sound off", Modifier.size(16.dp), tint = Color.White)
+            }
+            Box(Modifier.align(Alignment.BottomCenter).matchParentSize().clip(shape), contentAlignment = Alignment.BottomStart) {
+                Box(Modifier.fillMaxWidth(one.at.coerceIn(0f, 1f)).height(3.dp).background(Color.White))
+            }
         }
     }
-    if (playing) FullVideo(video, cover) { playing = false }
+    if (full && one != null) FullVideo(video, cover, one) { full = false }
 }
 
-/** A video on a black screen. It stops when you leave Porch or close it. */
 @Composable
-fun FullVideo(video: VideoRef, cover: String?, onDismiss: () -> Unit) {
+private fun PlaySign(words: String?) = Box(Modifier.size(54.dp).background(Color.Black.copy(alpha = 0.5f), CircleShape), contentAlignment = Alignment.Center) {
+    Icon(PorchIcons.Play, words, Modifier.padding(start = 3.dp).size(24.dp), tint = Color.White)
+}
+
+@Composable
+private fun Label(modifier: Modifier, words: String) = Row(modifier.padding(8.dp).background(Color.Black.copy(alpha = 0.6f), CircleShape).padding(horizontal = 9.dp, vertical = 4.dp)) {
+    Text(words, color = Color.White, fontSize = 12.sp, maxLines = 1)
+}
+
+/** As big as needed to leave no bars, the rest is cut off: the way covers are shown. */
+private fun Modifier.covering(ratio: Float) = layout { m, c ->
+    val w = c.maxWidth.toFloat(); val h = c.maxHeight.toFloat()
+    val (a, b) = if (w / h > ratio) w to w / ratio else h * ratio to h
+    val p = m.measure(Constraints.fixed(a.toInt().coerceAtLeast(1), b.toInt().coerceAtLeast(1)))
+    layout(c.maxWidth, c.maxHeight) { p.place((c.maxWidth - p.width) / 2, (c.maxHeight - p.height) / 2) }
+}
+
+/** A video that plays, in its card or full screen: both use the same one, so it goes on from the same moment and is downloaded once. */
+@Stable
+class VideoPlayer(context: Context, private val video: VideoRef) {
+    val exo = ExoPlayer.Builder(context)
+        .setAudioAttributes(AudioAttributes.Builder().setUsage(C.USAGE_MEDIA).setContentType(C.AUDIO_CONTENT_TYPE_MOVIE).build(), true)
+        .setHandleAudioBecomingNoisy(true).build()
+    var ratio by mutableFloatStateOf(if (video.w > 0 && video.h > 0) video.w.toFloat() / video.h else 1f)
+    var started by mutableStateOf(false)     // the first picture is there: the cover can go
+    var waiting by mutableStateOf(true)
+    var on by mutableStateOf(true)
+    var problem by mutableStateOf<String?>(null)
+    var at by mutableFloatStateOf(0f)
+    var over by mutableStateOf(false)
+    var quiet by mutableStateOf(false)
+    var tries by mutableIntStateOf(0)
+    private var released = false
+    init {
+        exo.addListener(object : Player.Listener {
+            override fun onPlaybackStateChanged(state: Int) {
+                waiting = state == Player.STATE_BUFFERING
+                if (state == Player.STATE_ENDED) { exo.pause(); exo.seekTo(0); over = true } else if (exo.playWhenReady) over = false
+            }
+            override fun onPlayWhenReadyChanged(ready: Boolean, reason: Int) { on = ready; if (ready) over = false }
+            override fun onRenderedFirstFrame() { started = true }
+            override fun onVideoSizeChanged(size: androidx.media3.common.VideoSize) { if (size.width > 0 && size.height > 0) ratio = size.width * size.pixelWidthHeightRatio / size.height }
+            override fun onPlayerError(error: PlaybackException) {
+                waiting = false
+                problem = if (error.errorCode == PlaybackException.ERROR_CODE_IO_BAD_HTTP_STATUS) "This video is not here any more." else "Couldn't play this video. Check your internet and try again."
+            }
+        })
+    }
+    suspend fun load() {
+        if (exo.mediaItemCount > 0 && problem == null) return
+        val from = exo.currentPosition
+        problem = null; waiting = true
+        attempt { Videos.address(video) }.onSuccess { if (!released) { exo.setMediaItem(MediaItem.fromUri(it), from); exo.prepare(); exo.play() } }
+            .onFailure { waiting = false; problem = com.porch.app.data.Errors.message(it) }
+    }
+    fun hush(yes: Boolean) { quiet = yes; exo.volume = if (yes) 0f else 1f }
+    fun release() { released = true; exo.release() }
+}
+
+/** Keeps the time and the screen awake while it plays. */
+@Composable
+private fun Ticks(one: VideoPlayer) {
+    val view = LocalView.current
+    DisposableEffect(one, one.on) { view.keepScreenOn = one.on; onDispose { view.keepScreenOn = false } }
+    LaunchedEffect(one, one.on) { while (true) { if (one.exo.duration > 0) one.at = one.exo.currentPosition.toFloat() / one.exo.duration; if (!one.on) break; delay(100) } }
+}
+
+/** A video on a black screen. It stops when you leave Porch; closing it goes back to the chat, where it goes on. */
+@Composable
+private fun FullVideo(video: VideoRef, cover: String?, one: VideoPlayer, onDismiss: () -> Unit) {
     DisposableEffect(Unit) {
         com.porch.app.notify.ChatHeadService.current?.setCovered(true)
         onDispose { com.porch.app.notify.ChatHeadService.current?.setCovered(false) }
     }
     Dialog(onDismissRequest = onDismiss, properties = DialogProperties(usePlatformDefaultWidth = false, decorFitsSystemWindows = false)) {
-        PlayerPage(video, cover, onDismiss)
+        PlayerPage(video, cover, one, onDismiss)
     }
 }
 
+@androidx.annotation.OptIn(androidx.media3.common.util.UnstableApi::class)
 @Composable
-private fun PlayerPage(video: VideoRef, cover: String?, onDismiss: () -> Unit) {
-    val context = LocalContext.current
-    val view = LocalView.current
+private fun PlayerPage(video: VideoRef, cover: String?, one: VideoPlayer, onDismiss: () -> Unit) {
     val scope = rememberCoroutineScope()
-    val player = remember {
-        ExoPlayer.Builder(context)
-            .setAudioAttributes(AudioAttributes.Builder().setUsage(C.USAGE_MEDIA).setContentType(C.AUDIO_CONTENT_TYPE_MOVIE).build(), true)
-            .setHandleAudioBecomingNoisy(true).build()
-    }
-    var ratio by remember { mutableFloatStateOf(if (video.w > 0 && video.h > 0) video.w.toFloat() / video.h else 1f) }
-    var started by remember { mutableStateOf(false) }     // the first picture is there: the cover can go
-    var waiting by remember { mutableStateOf(true) }
-    var on by remember { mutableStateOf(true) }
-    var problem by remember { mutableStateOf<String?>(null) }
-    var at by remember { mutableFloatStateOf(0f) }
+    val player = one.exo
+    var at by remember { mutableFloatStateOf(one.at) }
     var dragging by remember { mutableStateOf(false) }
+    var went by remember { mutableStateOf(false) }        // it played when the finger came down
     var controls by remember { mutableStateOf(true) }
-    var tries by remember { mutableStateOf(0) }
     val drop = remember { Pulled() }
-    DisposableEffect(player) {
-        val hear = object : Player.Listener {
-            override fun onPlaybackStateChanged(state: Int) {
-                waiting = state == Player.STATE_BUFFERING
-                if (state == Player.STATE_ENDED) { player.pause(); player.seekTo(0); controls = true }
-            }
-            override fun onIsPlayingChanged(isPlaying: Boolean) { view.keepScreenOn = isPlaying }
-            override fun onPlayWhenReadyChanged(ready: Boolean, reason: Int) { on = ready }
-            override fun onRenderedFirstFrame() { started = true }
-            override fun onVideoSizeChanged(size: androidx.media3.common.VideoSize) { if (size.width > 0 && size.height > 0) ratio = size.width * size.pixelWidthHeightRatio / size.height }
-            override fun onPlayerError(error: PlaybackException) {
-                waiting = false; controls = true
-                problem = if (error.errorCode == PlaybackException.ERROR_CODE_IO_BAD_HTTP_STATUS) "This video is not here any more." else "Couldn't play this video. Check your internet and try again."
-            }
-        }
-        player.addListener(hear)
-        onDispose { view.keepScreenOn = false; player.removeListener(hear); player.release() }
-    }
-    LaunchedEffect(tries) {
-        problem = null; waiting = true
-        attempt { Videos.address(video) }.onSuccess { player.setMediaItem(MediaItem.fromUri(it)); player.prepare(); player.play() }
-            .onFailure { waiting = false; problem = com.porch.app.data.Errors.message(it) }
-    }
-    LifecycleEventEffect(androidx.lifecycle.Lifecycle.Event.ON_PAUSE) { player.pause() }
-    LaunchedEffect(on, dragging) {
-        while (true) { if (!dragging && player.duration > 0) at = player.currentPosition.toFloat() / player.duration; delay(if (on) 100 else 400) }
-    }
-    LaunchedEffect(controls, on, dragging) { if (controls && on && !dragging) { delay(2600); controls = false } }
-    val shown by animateFloatAsState(if (controls || !on || problem != null) 1f else 0f, label = "controls")
+    LaunchedEffect(Unit) { if (one.quiet) one.hush(false) }      // opened big: you want to hear it
+    LaunchedEffect(one.over) { if (one.over) controls = true }
+    LaunchedEffect(one.at, dragging) { if (!dragging) at = one.at }
+    LaunchedEffect(controls, one.on, dragging) { if (controls && one.on && !dragging) { delay(2600); controls = false } }
+    val shown by animateFloatAsState(if (controls || !one.on || one.problem != null) 1f else 0f, label = "controls")
     Box(Modifier.fillMaxSize().background(Color.Black.copy(alpha = (1f - abs(drop.value) / 900f).coerceIn(0.3f, 1f)))
         .pointerInput(Unit) { detectTapGestures { controls = !controls } }
         .pointerInput(Unit) {
             detectVerticalDragGestures(onDragEnd = { if (abs(drop.value) > 220f) onDismiss() else drop.glide(scope, 0f) }, onDragCancel = { drop.glide(scope, 0f) }) { change, by -> change.consume(); drop.put(drop.value + by) }
         }, contentAlignment = Alignment.Center) {
-        Box(Modifier.graphicsLayer { translationY = drop.value }.aspectRatio(ratio.coerceIn(0.3f, 3.4f), matchHeightConstraintsFirst = false), contentAlignment = Alignment.Center) {
+        Box(Modifier.graphicsLayer { translationY = drop.value }.aspectRatio(one.ratio.coerceIn(0.3f, 3.4f), matchHeightConstraintsFirst = false), contentAlignment = Alignment.Center) {
             AndroidView({ TextureView(it).also(player::setVideoTextureView) }, Modifier.fillMaxSize())
-            if (!started && cover != null) AsyncImage(cover, null, contentScale = ContentScale.Fit, modifier = Modifier.fillMaxSize())
+            if (!one.started && cover != null) AsyncImage(cover, null, contentScale = ContentScale.Fit, modifier = Modifier.fillMaxSize())
         }
-        if (waiting && problem == null) CircularProgressIndicator(Modifier.size(40.dp), color = Color.White, strokeWidth = 3.dp)
-        else if (shown > 0f && problem == null) Box(
+        if (one.waiting && one.problem == null) CircularProgressIndicator(Modifier.size(40.dp), color = Color.White, strokeWidth = 3.dp)
+        else if (shown > 0f && one.problem == null) Box(
             Modifier.alpha(shown).size(68.dp).background(Color.Black.copy(alpha = 0.5f), CircleShape).clickable(enabled = shown > 0.5f) { if (player.playWhenReady) player.pause() else player.play() },
             contentAlignment = Alignment.Center,
-        ) { Icon(if (on) PorchIcons.Pause else PorchIcons.Play, if (on) "Pause" else "Play", Modifier.size(30.dp), tint = Color.White) }
-        problem?.let { why ->
+        ) { Icon(if (one.on) PorchIcons.Pause else PorchIcons.Play, if (one.on) "Pause" else "Play", Modifier.size(30.dp), tint = Color.White) }
+        one.problem?.let { why ->
             androidx.compose.foundation.layout.Column(horizontalAlignment = Alignment.CenterHorizontally, modifier = Modifier.padding(32.dp).background(Color.Black.copy(alpha = 0.7f), androidx.compose.foundation.shape.RoundedCornerShape(18.dp)).padding(20.dp)) {
                 Text(why, color = Color.White, textAlign = androidx.compose.ui.text.style.TextAlign.Center)
-                androidx.compose.material3.TextButton(onClick = { tries++ }) { Text("Try again", color = Color.White) }
+                androidx.compose.material3.TextButton(onClick = { one.tries++ }) { Text("Try again", color = Color.White) }
             }
         }
         IconButton(onClick = onDismiss, modifier = Modifier.align(Alignment.TopStart).safeDrawingPadding().padding(8.dp),
             colors = IconButtonDefaults.iconButtonColors(containerColor = Color.Black.copy(alpha = 0.45f), contentColor = Color.White)) { Icon(PorchIcons.Close, "Close", tint = Color.White) }
-        if (shown > 0f && problem == null) Row(
+        if (shown > 0f && one.problem == null) Row(
             Modifier.alpha(shown).align(Alignment.BottomCenter).fillMaxWidth().background(Brush.verticalGradient(listOf(Color.Transparent, Color.Black.copy(alpha = 0.6f))))
                 .navigationBarsPadding().padding(horizontal = 16.dp, vertical = 8.dp), verticalAlignment = Alignment.CenterVertically,
         ) {
             Text(Videos.clock((at * video.seconds).toInt()), color = Color.White, fontSize = 13.sp)
-            Slider(at.coerceIn(0f, 1f), { dragging = true; at = it }, Modifier.weight(1f).padding(horizontal = 10.dp),
-                onValueChangeFinished = { if (player.duration > 0) player.seekTo((at * player.duration).toLong()); dragging = false },
+            Slider(at.coerceIn(0f, 1f), { if (!dragging) { dragging = true; went = player.playWhenReady; player.pause(); player.setScrubbingModeEnabled(true) }; at = it; if (player.duration > 0) player.seekTo((it * player.duration).toLong()) }, Modifier.weight(1f).padding(horizontal = 10.dp),
+                onValueChangeFinished = { player.setScrubbingModeEnabled(false); if (went) player.play(); dragging = false },
                 colors = SliderDefaults.colors(thumbColor = Color.White, activeTrackColor = Color.White, inactiveTrackColor = Color.White.copy(alpha = 0.3f)))
             Text(Videos.clock(video.seconds), color = Color.White, fontSize = 13.sp)
         }

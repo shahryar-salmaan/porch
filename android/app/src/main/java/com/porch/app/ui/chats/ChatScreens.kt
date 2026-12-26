@@ -385,7 +385,7 @@ object Drafts {
 }
 
 private enum class ChatInbox(val title: String) {
-    Main("Chats"), Requests("Message requests"), Ignored("Ignored chats"),
+    Main("Chats"), Requests("Message requests"), Ignored("Ignored chats"), Calls("Calls"),
 }
 
 internal enum class ChatFilter(val label: String) {
@@ -519,6 +519,7 @@ fun ChatsScreen(
                 navigationIcon = { if (!mainInbox) BackButton { inbox = ChatInbox.Main } },
                 actions = {
                     if (mainInbox) {
+                        IconButton(onClick = { inbox = ChatInbox.Calls }) { Icon(PorchIcons.Call, "Recent calls") }
                         if (onOpenApp != null) IconButton(onClick = onOpenApp) {
                             androidx.compose.foundation.Image(androidx.compose.ui.res.painterResource(com.porch.app.R.drawable.ic_porch_logo), "Open Porch",
                                 Modifier.size(30.dp).clip(RoundedCornerShape(9.dp)))
@@ -566,7 +567,8 @@ fun ChatsScreen(
                 shape = RoundedCornerShape(20.dp))
         },
     ) { pad ->
-        PullToRefreshBox(refreshing, { refreshing = true; ChatCache.refreshAll(); AppState.bumpChats() }, Modifier.padding(pad).fillMaxSize()) {
+        if (inbox == ChatInbox.Calls) RecentCalls(version, onOpenChat, Modifier.padding(pad))
+        else PullToRefreshBox(refreshing, { refreshing = true; ChatCache.refreshAll(); AppState.bumpChats() }, Modifier.padding(pad).fillMaxSize()) {
             val visible = if (ignoredInbox) ignoredChats else chats
             val pins by AppState.pinnedChats.collectAsState()
             when {
@@ -597,11 +599,11 @@ fun ChatsScreen(
                             pinned.sortedByDescending { pins[it.id] } + rest
                         }
                         ChatInbox.Requests -> visible.filter { it.requestState == "pending" }
-                        ChatInbox.Ignored -> visible
+                        else -> visible
                     }
                     if (rows.isEmpty() && !searching && !(requestsOpen && declined.isNotEmpty())) item(key = "empty") {
                         val (title, description) = when (inbox) {
-                            ChatInbox.Ignored -> "No ignored chats" to "Chats you ignore are moved here."
+                            ChatInbox.Ignored, ChatInbox.Calls -> "No ignored chats" to "Chats you ignore are moved here."
                             ChatInbox.Requests -> "No message requests" to "When someone who isn't your friend writes to you, it shows here first."
                             ChatInbox.Main -> when (filter) {
                                 ChatFilter.All -> "No chats yet" to "Message a friend or start a group."
@@ -797,15 +799,16 @@ fun ChatScreen(
     onOpenApp: (() -> Unit)? = null,
     /** False while a chat heads window keeps this chat ready but shows another one (or is put away). */
     onScreen: Boolean = true,
+    onOpenChat: ((String) -> Unit)? = null,
 ) = androidx.compose.runtime.CompositionLocalProvider(com.porch.app.ui.components.LocalStillPictures provides true) {
-    OneChat(chatId, onBack, onOpenProfile, inBubble, onOpenPost, onOpenSettings, onOpenApp, onScreen)
+    OneChat(chatId, onBack, onOpenProfile, inBubble, onOpenPost, onOpenSettings, onOpenApp, onScreen, onOpenChat)
 }
 
 @OptIn(ExperimentalMaterial3Api::class, ExperimentalFoundationApi::class)
 @Composable
 private fun OneChat(
     chatId: String, onBack: () -> Unit, onOpenProfile: (String) -> Unit, inBubble: Boolean,
-    onOpenPost: (Long) -> Unit, onOpenSettings: ((String) -> Unit)?, onOpenApp: (() -> Unit)?, onScreen: Boolean,
+    onOpenPost: (Long) -> Unit, onOpenSettings: ((String) -> Unit)?, onOpenApp: (() -> Unit)?, onScreen: Boolean, onOpenChat: ((String) -> Unit)?,
 ) {
     val me = AppState.me
     if (me == null) { Loading(); return }
@@ -965,6 +968,7 @@ private fun OneChat(
     val recording = recorder.active
     var held by remember { mutableStateOf<Float?>(null) }   // a finger is on the microphone, and how close it is to throwing it away
     var nicknames by remember { mutableStateOf(false) }
+    var personOpen by remember { mutableStateOf<String?>(null) }     // someone's picture in a group was tapped
     var customize by remember { mutableStateOf(false) }
     var pickQuick by remember { mutableStateOf(false) }
     var chatIgnored by remember(chatId, me.id) { mutableStateOf<Boolean?>(null) }
@@ -1516,7 +1520,7 @@ private fun OneChat(
             val at = shown.indexOfFirst { it.id == id }
             if (at < 0) { AppState.toast("That message is no longer here."); return@launch }
             flashId = id
-            listState.animateScrollToItem(shown.lastIndex - at + 1)
+            listState.animateToMiddle(shown.lastIndex - at + 1)
             kotlinx.coroutines.delay(2000)
             if (flashId == id) flashId = null
         }
@@ -1731,7 +1735,7 @@ private fun OneChat(
                                         onOpenPost = onOpenPost,
                                         onReply = { quote(m, now = true) },
                                         onOpenReactions = { reactorsFor = m.id },
-                                        onOpenSender = { sender?.let { onOpenProfile(it.username) } },
+                                        onOpenSender = { if (info?.kind == "group" && byId[m.senderId] != null) personOpen = m.senderId else sender?.let { onOpenProfile(it.username) } },
                                         onOpenProfile = onOpenProfile,
                                         onSendSticker = { sendSticker(it) },
                                         coinsTo = if (info?.kind == "group") m.coins?.to?.let { if (it == me.id) "you" else nameOf(it) ?: "someone" } else null,
@@ -1834,7 +1838,7 @@ private fun OneChat(
                         ChatPhotoTray(
                             photos, onRemove = { photos = photos - it }, onClear = { photos = emptyList() },
                             onAddMore = openGallery,
-                            onCamera = { takePhoto() },
+                            onCamera = { takePhoto() }, modifier = Modifier.weight(1f, fill = false),   // a tall keyboard takes from this, never from the message box
                         )
                     }
                     PastePhotoChip(editing == null && timerSeconds == 0 && !recording) { pastePhotos() }
@@ -1877,8 +1881,10 @@ private fun OneChat(
                                         scope.launch { kotlinx.coroutines.delay(1500); if (backToKeyboard) stickersOpen = false }
                                     } else { backToKeyboard = false; plusOpen = false; galleryOpen = false; stickersOpen = true; keyboard?.hide() }
                                 },
-                                // A GIF or sticker from the keyboard, or a pasted photo: copied at once, then waits above the box like a picked one.
-                                onImage = { keepPhotos(listOf(it)) },
+                                // A GIF or sticker from the keyboard goes at once, like Porch's own stickers; a photo waits above the box.
+                                onImage = { uri -> sendOrKeep(context, scope, uri, timerSeconds == 0 && editing == null, { keepPhotos(listOf(it)) }) { u ->
+                                    queue(Outgoing(-System.nanoTime(), "", listOf(u), null, replyTo?.id, java.time.Instant.now().toString()))
+                                } },
                                 onPlus = {
                                     if (plusOpen && !plusTurn.leaving) {
                                         if (plusTurn.overKeyboard) {
@@ -2031,7 +2037,7 @@ private fun OneChat(
                 onMute = { muteDialog = true },
                 onUnmute = { scope.launch { attempt { Repo.unmuteChat(chatId, me.id) }.onSuccess { members = Repo.chatMembers(chatId) } } },
                 onMembers = if (kind == "group") ({ showMembers = true }) else null,
-                onOpenMember = { u -> infoOpen = false; onOpenProfile(u) },
+                onOpenMember = { personOpen = it },
                 onPinned = { pinsOpen = true },
                 onJump = { id -> infoOpen = false; jumpTo(id) },
                 onIgnore = if (members.isNotEmpty() && members.all { it.requestState == "open" }) ({
@@ -2061,6 +2067,10 @@ private fun OneChat(
         pictureOf = { id -> if (id == me.id) me.active.avatarUrl else byId[id]?.profile?.avatarUrl },
         onOpen = { m -> pinsOpen = false; infoOpen = false; showingPin = m.id; jumpTo(m.id) },
         onUnpin = if (canPin && !com.porch.app.data.ViewAs.on) ({ m -> togglePin(m) }) else null, busy = changingPin, onClose = { pinsOpen = false })
+    personOpen?.let { byId[it] }?.let { m -> PersonCard(m, me.id, amAdmin, scope, { personOpen = null }, { u -> infoOpen = false; onOpenProfile(u) }, onOpenChat,
+        onMention = if (editing == null && !infoOpen) ({ u -> text = text.insert((if (text.text.isEmpty() || text.text.last().isWhitespace()) "" else " ") + "@$u ", 2000); composerFocus.requestFocus(); keyboard?.show() }) else null,
+        onAdmin = { yes -> Repo.setGroupAdmin(chatId, m.profileId, yes); refreshNews(); members = Repo.chatMembers(chatId) },
+        onRemove = { withEvent("${me.active.displayName} removed ${m.profile?.displayName ?: "Someone"}") { Repo.removeGroupMember(chatId, m.profileId) }; members = members.filter { it.profileId != m.profileId } }) }
     if (showMembers) {
         var adding by remember { mutableStateOf(false) }
         var relations by com.porch.app.ui.components.rememberLast<Map<String, String>?>("friend-relations", null)
@@ -2229,7 +2239,7 @@ private fun OneChat(
 
 /** Grey outline of a chat row while the list loads. */
 @Composable
-private fun ChatRowSkeleton() {
+internal fun ChatRowSkeleton() {
     Row(Modifier.fillMaxWidth().padding(horizontal = Space.lg, vertical = 10.dp), verticalAlignment = Alignment.CenterVertically) {
         Box(Modifier.size(56.dp).clip(CircleShape).shimmer())
         Spacer(Modifier.width(Space.md))

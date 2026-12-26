@@ -129,7 +129,7 @@ sh_ input swipe 900 1000 150 1000 200; look next-photo "2 of 3"
 sh_ input keyevent 4
 # a video plays
 go post-video p/5 "The whole lane came out"
-tap "Play video"; look video "Close"; asked "200 GET porch-photos[^ ]*/videos/"
+tap "Play video"; look video-in-place "Sound off"; tap "Photo"; look video "Close"; asked "200 GET porch-photos[^ ]*/videos/"
 sleep 3; case $(words) in *"Couldn't play"*|*"not here any more"*) fail "The video doesn't play.";; esac
 sh_ input keyevent 4
 go profile u/nadia "@nadia"

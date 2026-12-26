@@ -78,7 +78,10 @@ internal class StoryDraft(startPhoto: Uri? = null, startPieces: List<StoryPiece>
     var moving by mutableStateOf(false)
     var film by mutableStateOf<PickedVideo?>(null)
     var isFilm by mutableStateOf(false)
-    var cut by mutableStateOf<Cut?>(null)
+    var cut by mutableStateOf<Cut?>(null)    
+    /** While cutting: the moment under the finger, and the moment that plays. */
+    var peek by androidx.compose.runtime.mutableStateOf<Long?>(null)
+    var playedAt by androidx.compose.runtime.mutableLongStateOf(0L)
     val pieces = mutableStateListOf<StoryPiece>().apply { addAll(startPieces) }
     val inks = mutableStateListOf<Ink>()
     var ground by mutableStateOf<Ground>(Ground.FromPhoto)

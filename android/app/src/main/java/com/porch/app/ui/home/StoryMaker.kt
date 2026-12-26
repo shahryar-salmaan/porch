@@ -272,7 +272,7 @@ private fun PicturePage(
             Box(Modifier.weight(1f).fillMaxWidth(), contentAlignment = Alignment.Center) {
                 Box(Modifier.aspectRatio(9f / 16f, matchHeightConstraintsFirst = true).clip(RoundedCornerShape(18.dp))) {
                     StoryCanvas(d, chosen, { chosen = it }, { chosen = null; onWrite(it) }, locked = d.moving || busy || under == Under.Draw || taking != null, making.whole!!, making.over!!, drag, hidden = writing,
-                        film = d.media?.takeIf { d.isFilm }?.let { uri -> { FilmPreview(uri, d.film, d.cut, playing = !busy) } })
+                        film = d.media?.takeIf { d.isFilm }?.let { uri -> { FilmPreview(uri, d.film, d.cut, playing = !busy, peek = d.peek) { d.playedAt = it } } })
                     if (under == Under.Draw) DrawPad(d, pen, penColor, penWidth)
                     taking?.let { p -> TakeColor(p) { c -> taking = null; if (c != null) d.ground = Ground.Paint(listOf(c, c)) } }
                 }
@@ -290,7 +290,7 @@ private fun PicturePage(
                 Under.Share -> Spacer(Modifier.height(BARS))
                 Under.Ground -> GroundPanel(d, if (d.isFilm) null else ({ scope.launch { taking = making.picture() } })) { under = Under.Share }
                 Under.Draw -> DrawPanel(pen, penColor, d.inks.isNotEmpty(), { pen = it }, { penColor = it; if (pen == Pen.Eraser) pen = Pen.Pen }, { d.inks.removeLastOrNull() }) { under = Under.Share }
-                Under.Trim -> d.cut?.let { c -> TrimPanel(c, d.film?.ms ?: 1L, { d.cut = it }) { under = Under.Share } }
+                Under.Trim -> d.cut?.let { c -> TrimPanel(c, d.film?.ms ?: 1L, { d.cut = it }, d.media, d.playedAt, { d.peek = it }) { under = Under.Share } }
             }
         }
         // over the picture and not under it, so the picture stays as big while the keyboard is open

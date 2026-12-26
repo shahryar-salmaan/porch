@@ -1,6 +1,7 @@
 // The accounts kept in this browser (lib/accounts.js): switching needs no password.
 import { useState } from 'react';
 import { accounts } from '../supabase.js';
+import { callFirst } from '../lib/callFirst.js';
 import { useApp } from '../lib/live.js';
 import { useT } from '../lib/i18n.jsx';
 import { ask, showError } from '../lib/feedback.jsx';
@@ -17,7 +18,7 @@ export function useSavedAccounts(accountId, me) {
   const [busy, setBusy] = useState(null); // which one is being opened
   const look = () => setList(accounts.others(accountId));
   async function open(a) {
-    if (busy) return;
+    if (busy || !(await callFirst())) return;
     setBusy(a.id);
     // when it works the whole page starts again as that account (App.jsx)
     try { await accounts.use(a.id, me); if (!accountId) window.location.hash = '#/'; } catch (e) { showError(e, friendlyError(e)); look(); setBusy(null); }

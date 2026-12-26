@@ -275,6 +275,7 @@ private fun TopPeople(onOpenProfile: (String) -> Unit) {
         com.porch.app.data.attempt {
             when (by) {
                 "messages" -> Repo.topChatters(days).map { Ranked(it.username, it.displayName, it.avatarUrl, it.verified, it.sent, "${it.sent}", if (it.chats == 1L) "1 chat" else "${it.chats} chats") }
+                "calls" -> Repo.topCallers(days).map { Ranked(it.username, it.displayName, it.avatarUrl, it.verified, it.seconds, spent(it.seconds.toInt()), "${it.calls} ${if (it.calls == 1L) "call" else "calls"}, ${it.started} started") }
                 "posts" -> Repo.topPosters(days).map { Ranked(it.username, it.displayName, it.avatarUrl, it.verified, it.posts + it.comments, "${it.posts + it.comments}", "${it.posts} ${if (it.posts == 1L) "post" else "posts"}") }
                 else -> Repo.mostActive(days).also { together = it.days }.people
                     .map { Ranked(it.username, it.displayName, it.avatarUrl, it.verified, it.seconds.toLong(), spent(it.seconds), if (it.days == 1) "1 day" else "${it.days} days") }
@@ -289,7 +290,7 @@ internal fun TopPeopleBody(by: String, onBy: (String) -> Unit, days: Int, onDays
     Heading("Top people")
     // side by side when there is room, otherwise one under the other; never a word broken in two
     androidx.compose.foundation.layout.FlowRow(Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.spacedBy(8.dp), verticalArrangement = Arrangement.spacedBy(8.dp)) {
-        Choices(listOf("time" to "Time", "messages" to "Messages", "posts" to "Posts"), by, onBy)
+        Choices(listOf("time" to "Time", "messages" to "Messages", "calls" to "Calls", "posts" to "Posts"), by, onBy)
         Choices(listOf(1 to "Day", 7 to "Week", 30 to "Month"), days, onDays)
     }
     when {
@@ -298,6 +299,7 @@ internal fun TopPeopleBody(by: String, onBy: (String) -> Unit, days: Int, onDays
         else -> RankList(rows, onOpenProfile)
     }
     if (by == "posts" && !rows.isNullOrEmpty()) Text("Posts and comments together.", style = MaterialTheme.typography.labelMedium, color = MaterialTheme.colorScheme.onSurfaceVariant)
+    if (by == "calls" && !rows.isNullOrEmpty()) Text("Talk time and answered calls; \"started\" also counts calls nobody answered. With whom is in an investigation.", style = MaterialTheme.typography.labelMedium, color = MaterialTheme.colorScheme.onSurfaceVariant)
     if (by == "time" && together.isNotEmpty()) Bars("Time in Porch, everyone together", together.map { it.minutes.toDouble() }, Modifier.fillMaxWidth()) { spent(it.toInt() * 60) }
 }
 

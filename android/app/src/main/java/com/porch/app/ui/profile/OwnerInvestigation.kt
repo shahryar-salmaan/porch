@@ -283,12 +283,18 @@ private fun ActivitySummary(a: JsonObject) {
         TopChat(t["display_name"]?.jsonPrimitive?.contentOrNull.orEmpty(), "@" + t["username"]?.jsonPrimitive?.contentOrNull.orEmpty(), t["avatar_url"]?.jsonPrimitive?.contentOrNull,
             t["sent"]?.jsonPrimitive?.longOrNull ?: 0, t["got"]?.jsonPrimitive?.longOrNull)   // (what came back: since update 131)
     })
+    val calls = (a["top_calls"] as? JsonArray).orEmpty().map { it.jsonObject }   // (since update 143)
+    if (calls.isNotEmpty()) TopChats("Who they call with most", calls.map { t ->
+        fun n(k: String) = t[k]?.jsonPrimitive?.longOrNull ?: 0
+        TopChat(t["display_name"]?.jsonPrimitive?.contentOrNull.orEmpty(), "@" + t["username"]?.jsonPrimitive?.contentOrNull.orEmpty(), t["avatar_url"]?.jsonPrimitive?.contentOrNull,
+            n("seconds"), null, com.porch.app.ui.settings.spent(n("seconds").toInt()), "${n("calls")} calls, ${n("missed")} missed")
+    })
     if (groups.isNotEmpty()) TopChats("Groups they write in most", groups.map { t ->
         TopChat(t["name"]?.jsonPrimitive?.contentOrNull.orEmpty(), "${t["members"]?.jsonPrimitive?.contentOrNull} members", null, t["sent"]?.jsonPrimitive?.longOrNull ?: 0, null)
     })
 }
 
-internal class TopChat(val name: String, val under: String, val avatar: String?, val sent: Long, val got: Long?)
+internal class TopChat(val name: String, val under: String, val avatar: String?, val sent: Long, val got: Long?, val shown: String? = null, val note: String? = null)
 
 /** The people or groups of the last 30 days, each with a bar against the first one. */
 @Composable
@@ -307,8 +313,8 @@ internal fun TopChats(title: String, rows: List<TopChat>) {
                     Box(Modifier.padding(top = 5.dp).fillMaxWidth((r.sent.toFloat() / most).coerceIn(0.03f, 1f)).height(4.dp).clip(RoundedCornerShape(50)).background(MaterialTheme.colorScheme.onSurface))
                 }
                 Column(horizontalAlignment = Alignment.End) {
-                    Text("${r.sent} sent", fontWeight = FontWeight.Bold)
-                    r.got?.let { Text("$it back", style = MaterialTheme.typography.labelMedium, color = soft) }
+                    Text(r.shown ?: "${r.sent} sent", fontWeight = FontWeight.Bold)
+                    (r.note ?: r.got?.let { "$it back" })?.let { Text(it, style = MaterialTheme.typography.labelMedium, color = soft) }
                 }
             }
         }

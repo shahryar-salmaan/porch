@@ -453,7 +453,7 @@ fun PostList(
     onFindPeople: () -> Unit = {},
 ) {
     val nearEnd by remember { derivedStateOf { state.layoutInfo.visibleItemsInfo.lastOrNull()?.index ?: 0 >= state.layoutInfo.totalItemsCount - 4 } }
-    LaunchedEffect(nearEnd, model.loadedOnce) { if (nearEnd) model.more() }
+    LaunchedEffect(nearEnd, model, model.loadedOnce) { if (nearEnd) model.more() }
     if (!savedOnly) TrackPostViews(state)
     PullToRefreshBox(isRefreshing = model.refreshing, onRefresh = { model.refresh(pull = true) }, modifier = Modifier.fillMaxSize()) {
         AppState.me?.id?.let { id -> LaunchedEffect(id) { com.porch.app.data.MutedWords.load(id) } }

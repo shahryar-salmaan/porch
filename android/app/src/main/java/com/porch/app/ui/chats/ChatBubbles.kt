@@ -349,7 +349,7 @@ fun MessageBubble(
                             }
                         }
                     } else if (hasPhoto && m.body.isBlank() && msg.audioUrl == null) {
-                        MessagePhotos(msg.photoUrls, 300.dp, Modifier.clip(shape), video = msg.video,
+                        MessagePhotos(msg.photoUrls, 300.dp, Modifier.clip(shape), video = msg.video, shape = shape,
                             onOpen = { viewing = it },
                             onTwice = twice, onOptions = { haptics.performHapticFeedback(HapticFeedbackType.LongPress); onLongPress() })
                     } else Column(horizontalAlignment = if (mine) Alignment.End else Alignment.Start) {
@@ -805,10 +805,11 @@ private fun MessagePhotos(
     onOptions: () -> Unit,
     fill: Boolean = false,
     video: com.porch.app.data.VideoRef? = null,
+    shape: androidx.compose.ui.graphics.Shape = RoundedCornerShape(18.dp),
 ) {
     if (video != null) {
         val url = attachmentUrl(photos.first())
-        com.porch.app.ui.components.VideoCard(video, cover = url) { open ->
+        com.porch.app.ui.components.VideoCard(video, cover = url, shape = shape) { open ->
             ChatPhoto(url, maxHeight, modifier.combinedClickable(onClick = open, onDoubleClick = onTwice, onLongClick = onOptions, onLongClickLabel = "More options"), shapeKey = photos.first())
         }
         return

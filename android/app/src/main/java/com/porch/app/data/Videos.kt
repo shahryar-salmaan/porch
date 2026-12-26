@@ -25,7 +25,7 @@ data class VideoRoom(
     @SerialName("chat_days") val chatDays: Int = 30,
     @SerialName("posts_left") val postsLeft: Int = 0,
     @SerialName("chats_left") val chatsLeft: Int = 0,
-    /** Null while the database doesn't know videos in stories yet (update 143). */
+    /** Null while the database doesn't know videos in stories yet (update 144). */
     @SerialName("stories_left") val storiesLeft: Int? = null,
 )
 
@@ -86,6 +86,16 @@ object Videos {
         val rate = (7.6 * 1024 * 1024 * 8 / maxOf(1, seconds) - 96_000).toInt().coerceIn(500_000, 1_900_000)
         return Triple(even(w), even(h), rate)
     }
+
+    /** One try at making a video small: the picture's size and speed against [shrunk], and how many pictures a second. */
+    class Step(val scale: Double, val rate: Double, val frames: Float) {
+        private fun even(x: Int) = maxOf(16, (x * scale / 2).toInt() * 2)
+        fun size(w: Int, h: Int): Pair<Int, Int> = even(w) to even(h)
+    }
+    val STEPS = listOf(Step(1.0, 1.0, 30f), Step(0.67, 0.65, 30f), Step(0.5, 0.45, 24f), Step(0.34, 0.3, 20f))
+
+    /** After a fifth of the work it is clear whether the file will fit. */
+    fun tooBigSoon(percent: Int, bytes: Long, most: Long): Boolean = percent in 20..90 && bytes * 100 / percent > most * 5 / 4
 
     /** "4.2 MB", "1.3 GB" */
     fun size(bytes: Long): String = when {

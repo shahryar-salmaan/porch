@@ -129,12 +129,15 @@ object Accounts {
     // (never call it "run": inside a coroutine Kotlin then takes its own run, and the list was not read again, Dec 2026)
     private suspend fun <T> oneAtATime(work: suspend () -> T): T = scope.async { one.withLock { try { work() } finally { load() } } }.await()
 
-    suspend fun add(email: String, password: String) = oneAtATime { steps.add(email, password, AppState.me ?: throw IllegalStateException("account_expired")); adding.value = false }
+    /** Stops here when they would rather stay in their call. */
+    private suspend fun afterCall() { if (!com.porch.app.calls.CallFirst.ready()) throw IllegalStateException("call_goes_on") }
+
+    suspend fun add(email: String, password: String) { afterCall(); oneAtATime { steps.add(email, password, AppState.me ?: throw IllegalStateException("account_expired")); adding.value = false } }
 
     fun open(id: String) {
         if (ViewAs.on || !_busy.compareAndSet(null, id)) return
         scope.async {
-            attempt { oneAtATime { steps.use(id, AppState.me) } }.onFailure { AppState.toast(Errors.message(it)) }
+            if (com.porch.app.calls.CallFirst.ready()) attempt { oneAtATime { steps.use(id, AppState.me) } }.onFailure { AppState.toast(Errors.message(it)) }
             _busy.value = null
         }
     }
@@ -149,13 +152,13 @@ object Accounts {
     internal fun drop(id: String) { runCatching { book.drop(id) }; load() }
 
     /** Makes a new account beside yours. True: its email must be confirmed first. */
-    suspend fun signUp(email: String, password: String, username: String, name: String): Boolean = oneAtATime {
+    suspend fun signUp(email: String, password: String, username: String, name: String): Boolean { afterCall(); return oneAtATime {
         val me = AppState.me ?: throw IllegalStateException("account_expired")
         if (others().size + 1 >= MOST) throw IllegalStateException("account_too_many")
         val session = Repo.signUpBeside(email, password, username, name)
         if (session == null) { prefs.edit().putString("accounts_link", me.accountId).commit(); true }
         else { steps.adopt(session, me); adding.value = false; false }
-    }
+    } }
 
     /** The link that confirms that new account was tapped: it replaces the sign-in, so yours is kept first. */
     internal fun keepBeforeLink(me: Me?, session: UserSession?) {

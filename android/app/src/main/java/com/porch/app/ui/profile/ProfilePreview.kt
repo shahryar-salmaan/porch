@@ -30,6 +30,7 @@ import androidx.compose.runtime.mutableIntStateOf
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
 import androidx.compose.runtime.rememberCoroutineScope
+import androidx.compose.runtime.saveable.rememberSaveable
 import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
@@ -71,7 +72,7 @@ internal enum class Looker(val key: String) { Anyone("public"), Friend("friend")
 
 /** What they see: the database's answer, the posts in order, and which one is pinned. */
 internal class PreviewPage(val view: ProfileView, val posts: List<FeedPost>, val pinned: Long?, val before: String?, val more: Boolean,
-    val partner: Profile? = null)
+    val partner: Profile? = null, val reposts: List<FeedPost> = emptyList())
 
 /**
  * "View as": your own profile the way other people see it (database update 135). The database picks what is shown;
@@ -100,8 +101,8 @@ fun ProfilePreviewScreen(onBack: () -> Unit) {
                 val posts = Repo.profilePreviewPosts(looker.key, who)
                 val v = view.await()
                 val partner = v.about?.partner?.let { attempt { Repo.profileById(it) }.getOrNull() }
-                PreviewPage(v, listOfNotNull(posts.pinned) + (posts.posts + posts.reposts).sortedByDescending { it.repostedAt ?: it.createdAt },
-                    posts.pinned?.id, posts.posts.lastOrNull()?.createdAt, posts.posts.size == Repo.PREVIEW_PAGE, partner)
+                PreviewPage(v, listOfNotNull(posts.pinned) + posts.posts,
+                    posts.pinned?.id, posts.posts.lastOrNull()?.createdAt, posts.posts.size == Repo.PREVIEW_PAGE, partner, posts.reposts)
             }
         }.onSuccess { page = it }.onFailure { error = Errors.message(it) }
     }
@@ -111,7 +112,7 @@ fun ProfilePreviewScreen(onBack: () -> Unit) {
         loadingMore = true
         scope.launch {
             attempt { Repo.profilePreviewPosts(looker.key, who, now.before).posts }
-                .onSuccess { if (page === now) page = PreviewPage(now.view, now.posts + it, now.pinned, it.lastOrNull()?.createdAt, it.size == Repo.PREVIEW_PAGE, now.partner) }
+                .onSuccess { if (page === now) page = PreviewPage(now.view, now.posts + it, now.pinned, it.lastOrNull()?.createdAt, it.size == Repo.PREVIEW_PAGE, now.partner, now.reposts) }
                 .onFailure { AppState.toast(Errors.message(it)) }
             loadingMore = false
         }
@@ -190,6 +191,8 @@ private fun Modifier.lookOnly() = pointerInput(Unit) {
 internal fun PreviewBody(p: Profile, counts: FollowCounts?, looker: Looker, page: PreviewPage, loadingMore: Boolean, onMore: () -> Unit) {
     val view = page.view
     val friend = looker != Looker.Anyone
+    var reposts by rememberSaveable { mutableStateOf(false) }
+    val shown = if (reposts) page.reposts else page.posts
     LazyColumn(contentPadding = PaddingValues(bottom = 48.dp), modifier = Modifier.fillMaxSize()) {
         item(contentType = "header") {
             Box(Modifier.lookOnly()) {
@@ -206,15 +209,16 @@ internal fun PreviewBody(p: Profile, counts: FollowCounts?, looker: Looker, page
                 })
             }
         }
-        if (page.posts.isEmpty()) item {
+        if (view.canSee) item { PostsOrReposts(reposts) { reposts = it } }
+        if (shown.isEmpty()) item {
             Column(Modifier.fillMaxWidth().padding(Space.xl), horizontalAlignment = Alignment.CenterHorizontally, verticalArrangement = Arrangement.spacedBy(6.dp)) {
                 Icon(if (view.canSee) PorchIcons.Article else PorchIcons.Lock, null, Modifier.size(28.dp), tint = MaterialTheme.colorScheme.onSurfaceVariant)
-                Text(if (view.canSee) "They see no posts here." else "This profile is private", style = MaterialTheme.typography.titleMedium)
+                Text(if (view.canSee) (if (reposts) "They see no reposts here." else "They see no posts here.") else "This profile is private", style = MaterialTheme.typography.titleMedium)
                 if (!view.canSee) Text("Follow ${p.displayName} to see their posts and stories.", textAlign = TextAlign.Center,
                     style = MaterialTheme.typography.bodyMedium, color = MaterialTheme.colorScheme.onSurfaceVariant)
             }
         }
-        items(page.posts, key = { if (it.repostedBy != null) "r${it.id}" else it.id }, contentType = { "post" }) { post ->
+        items(shown, key = { if (it.repostedBy != null) "r${it.id}" else it.id }, contentType = { "post" }) { post ->
             // a screen reader reads the post, without its buttons
             Box(Modifier.lookOnly().clearAndSetSemantics { contentDescription = "${post.authorName}: ${post.body.ifBlank { "Photo" }}" }) {
                 androidx.compose.runtime.CompositionLocalProvider(com.porch.app.ui.components.LocalAsOthersSee provides true) {
@@ -222,7 +226,7 @@ internal fun PreviewBody(p: Profile, counts: FollowCounts?, looker: Looker, page
                 }
             }
         }
-        if (page.more) item {
+        if (page.more && !reposts) item {
             Box(Modifier.fillMaxWidth(), contentAlignment = Alignment.Center) { TextButton(onClick = onMore, enabled = !loadingMore) { Text(if (loadingMore) "Loading…" else "Show more") } }
         }
     }

@@ -67,7 +67,7 @@ object Repo {
     }
 
     /** Same as the website's TERMS_VERSION (src/components/Legal.jsx). */
-    const val TERMS_VERSION = "2026-12-26"
+    const val TERMS_VERSION = "2026-12-27"
 
     /** A connection of its own, kept nowhere: what it signs in to never replaces the sign-in in use. */
     private suspend fun <T> beside(work: suspend (Auth) -> T): T {
@@ -408,20 +408,13 @@ object Repo {
             if (before != null) put("p_before", before)
         })
 
-    /** A profile's posts with its reposts mixed in, newest first (reposts: the first page only, like the website). */
-    suspend fun profilePostsWithReposts(authorId: String, before: String? = null): List<FeedPost> = coroutineScope {
-        val own = async { profilePosts(authorId, before) }
-        if (before != null) return@coroutineScope own.await()
-        // all of them in one request (database update 099)
-        val extra = runCatching {
-            db.rpc("profile_reposts", buildJsonObject { put("p_profile", authorId); put("p_limit", 20) }).decodeAs<List<JsonObject>>().map { r ->
-                Backend.json.decodeFromJsonElement(FeedPost.serializer(), r).copy(
-                    repostedBy = r["reposter"]?.let { Backend.json.decodeFromJsonElement(TagRef.serializer(), it) },
-                    repostedAt = r["reposted_at"]?.jsonPrimitive?.contentOrNull)
-            }
-        }.getOrDefault(emptyList())
-        (own.await() + extra).sortedByDescending { it.repostedAt ?: it.createdAt }
-    }
+    /** What a profile reposted, newest first, all in one request (database update 099). They have their own tab. */
+    suspend fun profileReposts(profileId: String): List<FeedPost> =
+        db.rpc("profile_reposts", buildJsonObject { put("p_profile", profileId); put("p_limit", 50) }).decodeAs<List<JsonObject>>().map { r ->
+            Backend.json.decodeFromJsonElement(FeedPost.serializer(), r).copy(
+                repostedBy = r["reposter"]?.let { Backend.json.decodeFromJsonElement(TagRef.serializer(), it) },
+                repostedAt = r["reposted_at"]?.jsonPrimitive?.contentOrNull)
+        }
 
     suspend fun groupPosts(communityId: String, before: String? = null): List<FeedPost> =
         feedRpc(buildJsonObject {
@@ -520,6 +513,9 @@ object Repo {
     /** The call that rings for you now, with who it is; null when there is none, or that chat is muted. */
     suspend fun ringingCall(): RingingCall? = db.rpc("my_ringing_call").data.takeIf { it != "null" && it.isNotBlank() }?.let { Backend.json.decodeFromString<RingingCall>(it) }
 
+    /** Your calls, newest first, 40 at a time; [before] is the last one you have. */
+    suspend fun recentCalls(before: Long? = null): List<RecentCall> = rpcList("recent_calls", buildJsonObject { if (before != null) put("p_before", before) })
+
     // Porch coins (097). [request] is made once per send, so trying again can't send twice.
     suspend fun myCoins(): Coins = db.rpc("my_coins").decodeAs<Coins>()
 
@@ -569,6 +565,8 @@ object Repo {
     suspend fun topPosters(days: Int): List<TopPoster> = rpcList("owner_top_posters", buildJsonObject { put("p_days", days) })
 
     suspend fun topChatters(days: Int): List<TopChatter> = rpcList("owner_top_chatters", buildJsonObject { put("p_days", days) })
+
+    suspend fun topCallers(days: Int): List<TopCaller> = rpcList("owner_top_callers", buildJsonObject { put("p_days", days) })
 
     /** Two-step check for the owner tools: the id of a verified authenticator, or null if none is set up. */
     suspend fun verifiedTotpFactor(): String? =
@@ -1766,7 +1764,7 @@ object Repo {
 
     /** Stories you may see (the database decides), grouped by person: yours first, then unseen ones. */
     suspend fun storyGroups(me: String): List<StoryGroup> {
-        // "*" also brings `video`, and nothing breaks while the database doesn't have it yet (update 143)
+        // "*" also brings `video`, and nothing breaks while the database doesn't have it yet (update 144)
         val cols = Columns.raw("*, author:profiles!stories_profile_id_fkey($MINI)")
         // the row shows you and people you follow (update 025); older databases: every story you may see
         val stories = runCatching { db.rpc("story_tray") { select(cols) }.decodeList<Story>() }.getOrElse {

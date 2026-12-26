@@ -8,7 +8,7 @@ do $$ declare n int; begin
   select count(*) into n from pg_index where not indisvalid;
   if n > 0 then raise exception '% indexes are broken', n; end if;
   select count(*) into n from cron.job where jobname like 'porch-%';
-  if n <> 4 then raise exception 'only % of 4 clock jobs', n; end if;
+  if n <> 7 then raise exception '% clock jobs instead of 7', n; end if;
   select count(*) into n from public.profile_owners o left join auth.users u on u.id = o.owner_id where u.id is null;
   if n > 0 then raise exception '% profiles lost their account', n; end if;
   if not exists (select from auth.users where encrypted_password <> '') then raise exception 'nobody could sign in: no passwords'; end if;

@@ -97,6 +97,7 @@ import io.github.jan.supabase.realtime.channel
 import io.github.jan.supabase.realtime.realtime
 import kotlinx.coroutines.delay
 import kotlinx.coroutines.launch
+import kotlinx.coroutines.sync.withLock
 import kotlinx.serialization.json.JsonObject
 
 // ---------------------------------------------------------------------------------------------
@@ -198,7 +199,8 @@ fun LudoBoard(seats: List<Int>, pieces: List<Int>, movable: Set<Int>, onPick: (p
             val n = spots.merge(key, 1, Int::plus)!! - 1
             val shift = if (pos in 0..55) n * 0.2f else 0f
             val idx = player * 4 + k
-            key(idx) {
+            // by colour, not by player: with 4 players changed to 2, the second one is Yellow, and Yellow stood in Green's yard
+            key(seat * 4 + k) {
                 LudoPiece(seat, k, pos, shift, cell, canMove = idx in movable, faded = choosing && movable.size > 1 && player == movable.first() / 4 && idx !in movable,
                     bounce = bounce, label = "${LudoColorNames[seat]} piece ${k + 1}") { onPick(player, k) }
             }
@@ -280,7 +282,7 @@ fun LudoDice(value: Int?, color: Color, enabled: Boolean, rolling: Boolean, size
     ) {
         Canvas(Modifier.fillMaxSize()) {
             val r = this.size.width * 0.1f
-            val dot = if (enabled || rolling) Color(0xFF1F1F1F) else Color(0xFF8A8A8A)
+            val dot = Color(0xFF1F1F1F)   // a player who waits has a dimmed card already
             fun d(fx: Float, fy: Float) = drawCircle(dot, r, Offset(this.size.width * fx, this.size.height * fy))
             val l = 0.2f; val m = 0.5f; val h = 0.8f
             when (shown) {
@@ -393,6 +395,24 @@ private fun captureLine(before: List<Int>?, after: List<Int>, seats: List<Int>, 
     return null
 }
 
+/** Who rolled between two looks at a game, or null when nobody did: then their dice tumbles here too, not only on their phone. */
+internal fun rolledSince(a: LudoGame, b: LudoGame): Int? {
+    val by = b.lastBy ?: return null
+    if (b.lastRoll == null) return null
+    val new = when {
+        a.turn != by -> a.lastBy != by || b.moves > a.moves
+        a.dice == null -> b.dice != null || b.turn != by || b.moves > a.moves
+        else -> b.moves >= a.moves + 2 || (b.moves == a.moves + 1 && (b.dice != null || (b.turn != by && b.lastRoll != a.lastRoll)))
+    }
+    return by.takeIf { new }
+}
+
+/** An answer that was on its way while something newer was already shown. */
+internal fun olderThan(b: LudoGame, a: LudoGame): Boolean {
+    val new = b.updatedAt?.let { com.porch.app.data.parseInstant(it) } ?: return false
+    return a.updatedAt?.let { com.porch.app.data.parseInstant(it) }?.isAfter(new) == true
+}
+
 /** Ludo with friends: the database rolls and checks; this screen shows it and updates live. */
 @OptIn(ExperimentalMaterial3Api::class)
 @Composable
@@ -407,10 +427,28 @@ fun LudoScreen(id: String, onBack: () -> Unit, onOpenProfile: (String) -> Unit, 
     var leaving by remember { mutableStateOf(false) }
     var event by remember { mutableStateOf<String?>(null) }
     val scope = rememberCoroutineScope()
+    var theirDice by remember { mutableStateOf(false) }
+    val oneAtATime = remember { kotlinx.coroutines.sync.Mutex() }
+    // Somebody else rolled: their dice tumbles and lands before their piece moves. What comes in meanwhile waits its turn.
+    suspend fun show(x: LudoGame) = oneAtATime.withLock {
+        val old = g
+        if (old != null && olderThan(x, old)) return@withLock
+        val by = old?.let { rolledSince(it, x) }?.takeIf { x.players.getOrNull(it) != me.id }
+        if (old != null && by != null) {
+            try {
+                theirDice = true
+                g = old.copy(turn = by, dice = null, lastRoll = null, lastBy = null)
+                delay(800)
+            } finally { theirDice = false }
+            g = old.copy(turn = by, dice = x.lastRoll, lastRoll = x.lastRoll, lastBy = by)
+            if (x.dice == null) delay(650)
+        }
+        g = x
+    }
     suspend fun load() {
         runCatching { Repo.ludo(id) }.onSuccess { x ->
             if (x != null) {
-                g = x; error = null
+                error = null; show(x)
                 if (people.keys.size < x.players.size) runCatching { Repo.profilesById(x.players) }.onSuccess { people = it }
             } else if (g == null) error = "This game isn't available."
         }.onFailure { if (g == null) error = Errors.message(it) }
@@ -503,7 +541,7 @@ fun LudoScreen(id: String, onBack: () -> Unit, onOpenProfile: (String) -> Unit, 
             LudoTable(
                 game.seats, game.pieces, infos, turn = game.turn.takeIf { game.status == "playing" }, headline = headline, subline = sub,
                 diceValue = game.dice ?: game.lastRoll.takeIf { game.lastBy == game.turn },
-                rolling = rolling, canRoll = myTurn && game.dice == null && !busy, movable = movable,
+                rolling = rolling || theirDice, canRoll = myTurn && game.dice == null && !busy, movable = movable,
                 onRoll = {
                     rolling = true
                     act { Repo.ludoRoll(id).also { delay(550); rolling = false } }

@@ -102,20 +102,26 @@ internal suspend fun storyFilm(context: Context, uri: Uri, v: PickedVideo, cut: 
 }
 
 /** The chosen part of the video, round and round, while you make the story. */
+@OptIn(UnstableApi::class)
 @Composable
-internal fun FilmPreview(uri: Uri, v: PickedVideo?, cut: Cut?, playing: Boolean) {
+internal fun FilmPreview(uri: Uri, v: PickedVideo?, cut: Cut?, playing: Boolean, peek: Long? = null, onAt: (Long) -> Unit = {}) {
     val context = LocalContext.current
     val part by rememberUpdatedState(cut)
     val player = remember(uri) { ExoPlayer.Builder(context).build().apply { setMediaItem(MediaItem.fromUri(uri)); prepare() } }
     DisposableEffect(player) { onDispose { player.release() } }
-    LaunchedEffect(player, playing) {
+    val shown by rememberUpdatedState(onAt)
+    LaunchedEffect(player, playing, peek) {
+        if (peek != null) { player.pause(); player.setScrubbingModeEnabled(true); player.seekTo(peek); shown(peek); return@LaunchedEffect }
+        player.setScrubbingModeEnabled(false)
         if (!playing) { player.pause(); return@LaunchedEffect }
+        // after moving the end you see how it ends
+        part?.let { c -> if (player.currentPosition >= c.to - 100) player.seekTo(maxOf(c.from, c.to - 1500)) }
         player.play()
-        while (true) { part?.let { c -> val p = player.currentPosition; if (p >= c.to || p < c.from - 300 || player.playbackState == Player.STATE_ENDED) player.seekTo(c.from) }; delay(60) }
+        while (true) { part?.let { c -> val p = player.currentPosition; if (p >= c.to || p < c.from - 300 || player.playbackState == Player.STATE_ENDED) player.seekTo(c.from); shown(player.currentPosition.coerceIn(c.from, c.to)) }; delay(33) }
     }
     LaunchedEffect(player, cut?.sound) { player.volume = if (cut?.sound == false) 0f else 1f }
     LifecycleEventEffect(Lifecycle.Event.ON_PAUSE) { player.pause() }
-    LifecycleEventEffect(Lifecycle.Event.ON_RESUME) { if (playing) player.play() }
+    LifecycleEventEffect(Lifecycle.Event.ON_RESUME) { if (playing && peek == null) player.play() }
     if (v != null) Box(Modifier.fillMaxSize(), contentAlignment = Alignment.Center) {
         Box(Modifier.aspectRatio(v.w.toFloat() / v.h, matchHeightConstraintsFirst = v.w.toFloat() / v.h < 9f / 16f)) { AndroidView({ TextureView(it).also(player::setVideoTextureView) }, Modifier.fillMaxSize()) }
     }

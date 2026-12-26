@@ -38,7 +38,7 @@ export function VideosAdmin() {
       <section className="card form">
         <h3>{t('vidUsed', { used: fileSize(used), all: fileSize(d.room) })}</h3>
         <progress className="vid-meter" max={d.room} value={used} aria-label={t('adm_tab_videos')} />
-        {['posts', 'chats'].map((key) => {
+        {['posts', 'chats', 'stories'].map((key) => {
           const p = d.places?.[key] || { count: 0, bytes: 0, ending: 0 };
           return <p key={key} className="small">{t('vidPlace', { place: t(`vid_${key}`), n: p.count, size: fileSize(p.bytes) })}{p.ending > 0 && `, ${t('vidEnding', { n: p.ending })}`}</p>;
         })}
@@ -48,7 +48,7 @@ export function VideosAdmin() {
       <section className="card form">
         <h3>{t('vidClean')}</h3>
         <div className="row gap">
-          {['all', 'posts', 'chats'].map((key) => <button key={key} type="button" className={`btn small ${place === key ? 'primary' : ''}`} onClick={() => setPlace(key)}>{t(`vid_${key}`)}</button>)}
+          {['all', 'posts', 'chats', 'stories'].map((key) => <button key={key} type="button" className={`btn small ${place === key ? 'primary' : ''}`} onClick={() => setPlace(key)}>{t(`vid_${key}`)}</button>)}
         </div>
         {AGES.map((days) => {
           const words = days ? t('vidOlder', { n: days }) : t('vidEvery');

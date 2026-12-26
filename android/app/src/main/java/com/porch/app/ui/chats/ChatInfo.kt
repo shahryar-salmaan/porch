@@ -132,7 +132,7 @@ fun ChatInfoScreen(
                     LazyRow(contentPadding = PaddingValues(horizontal = 16.dp), horizontalArrangement = Arrangement.spacedBy(14.dp)) {
                         items(members.sortedByDescending { it.role == "admin" }, key = { it.profileId }) { m ->
                             val p = m.profile
-                            Column(Modifier.width(68.dp).clip(RoundedCornerShape(12.dp)).clickable(enabled = p != null) { p?.let { actions.onOpenMember(it.username) } },
+                            Column(Modifier.width(68.dp).clip(RoundedCornerShape(12.dp)).clickable(enabled = p != null) { actions.onOpenMember(m.profileId) },
                                 horizontalAlignment = Alignment.CenterHorizontally) {
                                 Avatar(p?.avatarUrl, p?.displayName ?: "?", 56.dp)
                                 Spacer(Modifier.height(4.dp))

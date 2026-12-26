@@ -481,9 +481,12 @@ fun ProfileScreen(
                 else -> {
                     val model = profileModel(p.id)
                     val requested = counts?.requested == true
-                    PostList(model, onOpenProfile, onOpenPost,
-                        if (canSee) "No posts yet" else "This profile is private",
+                    var tab by rememberSaveable(p.id) { mutableStateOf(false) }
+                    val reposts = tab && canSee && !blocked
+                    PostList(if (reposts) repostsModel(p.id) else model, onOpenProfile, onOpenPost,
+                        if (reposts) "No reposts yet" else if (canSee) "No posts yet" else "This profile is private",
                         when {
+                            reposts -> "Posts ${if (isMe) "you repost" else "${p.displayName} reposts"} show here."
                             isMe -> "Share your first post from the Home tab."
                             !canSee && requested -> "Your request is waiting for ${p.displayName} to approve it."
                             !canSee -> "Follow ${p.displayName} to see their posts and stories."
@@ -541,6 +544,7 @@ fun ProfileScreen(
                                     isMe = p.id == me.id, onOpenProfile = onOpenProfile)
                                 if (p.id == me.id) ComposePrompt()
                             })
+                            if (canSee && !blocked) PostsOrReposts(reposts) { tab = it }
                         })
                 }
             }
@@ -565,7 +569,16 @@ private fun ProfilePlaceholder(modifier: Modifier) {
 
 @Composable
 private fun profileModel(id: String): PostListModel =
-    viewModel(key = "profile-$id") { PostListModel(profileId = id) { before -> Repo.profilePostsWithReposts(id, before) } }
+    viewModel(key = "profile-$id") { PostListModel(profileId = id) { before -> Repo.profilePosts(id, before) } }
+
+/** Reposts, in their own tab beside the posts: asked for only when somebody opens it. */
+@Composable
+private fun repostsModel(id: String): PostListModel =
+    viewModel(key = "reposts-$id") { PostListModel { before -> if (before == null) Repo.profileReposts(id) else emptyList() } }
+
+@Composable
+internal fun PostsOrReposts(reposts: Boolean, onPick: (Boolean) -> Unit) =
+    com.porch.app.ui.components.PillTabs(listOf("Posts", "Reposts"), if (reposts) 1 else 0, { onPick(it == 1) })
 
 /** Everything about a profile besides the profile itself; null = couldn't be read. */
 private class ProfileExtras(
@@ -718,12 +731,14 @@ fun MeScreen(
         })
     }) { pad ->
         Box(Modifier.padding(pad)) {
-            val model = viewModel(key = "me-${p.id}") { PostListModel(profileId = p.id) { before -> Repo.profilePostsWithReposts(p.id, before) } }
+            val model = viewModel(key = "me-${p.id}") { PostListModel(profileId = p.id) { before -> Repo.profilePosts(p.id, before) } }
+            var reposts by rememberSaveable(p.id) { mutableStateOf(false) }
             val list = androidx.compose.foundation.lazy.rememberLazyListState()
             LaunchedEffect(Unit) {
                 com.porch.app.ui.TabReselect.events.collect { if (it == com.porch.app.ui.MeRoute) list.animateScrollToItem(0) }
             }
-            PostList(model, onOpenProfile, onOpenPost, "No posts yet", "Share your first post from the Home tab.", state = list, header = {
+            PostList(if (reposts) repostsModel(p.id) else model, onOpenProfile, onOpenPost, if (reposts) "No reposts yet" else "No posts yet",
+                if (reposts) "Posts you repost show here." else "Share your first post from the Home tab.", state = list, header = {
                 ProfileHeader(p, counts, null, onOpenProfile = onOpenProfile, mine = true,
                     onCountsChanged = { scope.launch { refreshCounts() } },
                     corner = { val context = LocalContext.current; OwnProfileButtons(onEditProfile, rememberStyle(onOpenShop)) { shareProfile(context, p) } },
@@ -741,6 +756,7 @@ fun MeScreen(
                         isMe = true, onOpenProfile = onOpenProfile)
                     ComposePrompt()
                 })
+                PostsOrReposts(reposts) { reposts = it }
             })
         }
     }

@@ -27,6 +27,8 @@ const PICTURE = Buffer.concat([Buffer.from('89504e470d0a1a0a', 'hex'), part('IHD
 
 // two seconds of a test picture, made with ffmpeg
 const VIDEO = readFileSync(new URL('./tiny.mp4', import.meta.url));
+// a minute, for the post: a slow test phone must still find it playing when it presses again
+const MINUTE = readFileSync(new URL('./minute.mp4', import.meta.url));
 
 const photo = (host, n) => `https://${host}/storage/v1/object/public/photos/${n}.png`;
 const people = (host) => [['salma', 'Salma Khatun'], ['nadia', 'Nadia Rahman', 'person'], ['tanvir', 'Tanvir Ahmed', 'creator'], ['arif', 'আরিফ হোসেন']]
@@ -41,7 +43,7 @@ function answer(name, { host, one, eq, signIn, account, body }) {
     author_verified: a.verified, like_count: 0, comment_count: 0, repost_count: 0, ranked_at: ago(0), ...more });
   const posts = [
     post(1, nadia, 'Rain on the roof, cha on the stove. 😁 @tanvir #cha', { image_url: photo(host, 's1'), additional_image_urls: [photo(host, 's2'), photo(host, 's3')], like_count: 48, comment_count: 2, my_reaction: 'love', liked_by_me: true, top_reactions: ['love', '🩷'] }),
-    post(5, nadia, 'The whole lane came out', { image_url: photo(host, 's7'), video: { name: `${nadia.id}/1.mp4`, seconds: 2, w: 160, h: 120, until: ago(-100_000) } }),
+    post(5, nadia, 'The whole lane came out', { image_url: photo(host, 's7'), video: { name: `${nadia.id}/1.mp4`, seconds: 60, w: 160, h: 120, until: ago(-100_000) } }),
     post(2, tanvir, 'Which biscuit survives the longest in hot tea?', { poll: { options: ['Toast biscuit', 'Nankhatai'], counts: [4, 1], mine: 0, total: 5, multi: false, ends_at: ago(-900) }, ask: true }),
     post(3, arif, 'আজ বিকেলে ছাদে আড্ডা 🙂‍↕️', { image_url: photo(host, 's4'), feeling: 'happy', location: 'Dhaka', again: true, quote_of: 2 }),
     post(4, me, 'Old windows, again.', { again: true, gift_coins: 5 }),
@@ -182,7 +184,7 @@ createServer({ key: readFileSync(`${dir}/srv.key`), cert: readFileSync(`${dir}/s
     if (url.pathname === '/test/ring') return send(200, 'text/plain', String(ring()));
     // the file helper (cloudflare/photos.js)
     if (url.host.startsWith('porch-photos.')) {
-      if (url.pathname.endsWith('.mp4') && q.method === 'GET') return send(200, 'video/mp4', VIDEO);
+      if (url.pathname.endsWith('.mp4') && q.method === 'GET') return send(200, 'video/mp4', url.pathname.endsWith('/1.mp4') ? MINUTE : VIDEO);
       if (url.pathname.startsWith('/object/sign/')) return send(200, 'image/png', PICTURE);
       if (!q.headers.authorization) return send(401, 'application/json', '{"error":"sign_in"}');
       if (url.pathname === '/call') return send(200, 'application/json', JSON.stringify({ iceServers: [{ urls: ['turn:127.0.0.1:3478?transport=udp'], username: 'u', credential: 'p' }] }));

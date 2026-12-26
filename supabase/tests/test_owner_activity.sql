@@ -14,6 +14,7 @@ select test.expect_error(format($$select public.owner_account_activity(%L, 'chec
 select set_config('request.jwt.claims',jsonb_build_object('aal','aal2','amr',jsonb_build_array(jsonb_build_object('method','totp','timestamp',extract(epoch from now())::bigint)))::text,false);
 select test.ok((public.owner_account_activity(:'p_alice', 'checking a scam report')->>'messages_30d') is not null, 'the owner sees the summary');
 select test.ok(json_array_length(public.owner_account_activity(:'p_alice', 'checking a scam report')->'messages_by_day') = 14, 'fourteen days of messages');
+select test.ok(json_typeof(public.owner_account_activity(:'p_alice', 'checking a scam report')->'top_calls') = 'array', 'who they call with most, in an investigation only');
 select set_config('request.jwt.claims','{}',false);
 reset role;
 select test.ok(exists (select 1 from public.audit_log where action = 'account.investigate_activity' and target_profile = :'p_alice'

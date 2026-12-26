@@ -5,6 +5,8 @@
 //   - INSERT on public.messages       -> direct and group messages
 // and, since migration 140 (which makes this one itself), a third:
 //   - INSERT and UPDATE on public.calls -> the phone rings, and stops ringing
+// and since 144 a fourth, for housekeeping:
+//   - INSERT on public.files_to_delete -> pictures of ended stories are deleted from storage
 // It looks up the phones of the people concerned and sends a Firebase (FCM)
 // "data" message; the Android app decides how to show it (chat heads, reply, etc).
 //
@@ -282,6 +284,16 @@ async function onNotification(n: Row) {
 
 // ------------------------------------------------------------------ entry
 
+/** Pictures of stories that ended (migration 144): deleted from storage. When it fails the line stays, and the hourly job asks again. */
+async function onFiles(r: Row) {
+  const names = (Array.isArray(r.names) ? r.names : []).filter((n): n is string => typeof n === "string" && /^[0-9a-f-]{36}\/[\w./-]+$/.test(n));
+  if (names.length) {
+    const { error } = await db.storage.from("photos").remove(names);
+    if (error) throw new Error("couldn't delete a story's picture");
+  }
+  await db.from("files_to_delete").delete().eq("id", r.id);
+}
+
 Deno.serve(async (req) => {
   const secret = Deno.env.get("PUSH_WEBHOOK_SECRET");
   if (!secret || req.headers.get("x-webhook-secret") !== secret) return new Response("forbidden", { status: 403 });
@@ -292,6 +304,7 @@ Deno.serve(async (req) => {
     if (payload.type !== "INSERT" || !payload.record) return new Response("ignored");
     if (payload.table === "messages") await onMessage(payload.record);
     else if (payload.table === "notifications") await onNotification(payload.record);
+    else if (payload.table === "files_to_delete") await onFiles(payload.record);
     return new Response("ok");
   } catch (e) {
     console.error("push error", e instanceof Error ? e.message : e);

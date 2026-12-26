@@ -1,3 +1,4 @@
+import { callFirst } from '../lib/callFirst.js';
 import { AnnouncementBar } from './AnnouncementBar.jsx';
 import { useCallback, useEffect, useMemo, useRef, useState } from 'react';
 import { supabase } from '../supabase.js';
@@ -613,6 +614,7 @@ function ViewAsStart({ profile }) {
     });
     if (reason === null) return;
     if (reason.trim().length < 10) return toast(t('viewAsReasonShort'), 'error');
+    if (!(await callFirst())) return;
     const res = await rpc('owner_view_as_start', {
       p_profile: profile.id, p_reason: reason,
     }, t('viewAsNeedMigration'));

@@ -23,8 +23,10 @@ import ChatSkeleton from './components/ChatSkeleton.jsx';
 
 // Not needed for the first screen: downloaded when opened (chats a moment after start, so they open at once).
 const chat = () => import('./components/Chat.jsx');
+import { callFirst } from './lib/callFirst.js';
 const ChatList = lazyPage(chat, 'ChatList');
 const ChatView = lazyPage(chat, 'ChatView');
+const RecentCalls = lazyPage(() => import('./components/RecentCalls.jsx'), 'RecentCalls');
 const Profile = lazyPage(() => import('./components/Profile.jsx'));
 const Notifications = lazyPage(() => import('./components/Notifications.jsx'));
 const People = lazyPage(() => import('./components/People.jsx'));
@@ -211,6 +213,7 @@ function SignedIn({ accountId }) {
 
   // Switching profile: save it, then reload so every screen starts fresh.
   const switchProfile = useCallback(async (profileId) => {
+    if (!(await callFirst())) return undefined;
     const { error } = await supabase.rpc('set_active_profile', { p: profileId });
     if (error) return showError(error);
     window.location.hash = '#/';
@@ -322,6 +325,7 @@ function SignedIn({ accountId }) {
   if (route.page === 'u' && route.param) page = <Profile username={route.param} />;
   else if (route.page === 'p' && route.param) page = <SinglePost id={route.param} />;
   else if (route.page === 'alerts') page = <Notifications />;
+  else if (route.page === 'chats' && route.param === 'calls') page = <RecentCalls key={myId} />;
   else if (route.page === 'chats') page = <ChatList key={myId} section={route.param} />;
   else if (route.page === 'c' && route.param) page = <ChatView key={route.param} chatId={route.param} />;
   else if (route.page === 'people') page = <People />;

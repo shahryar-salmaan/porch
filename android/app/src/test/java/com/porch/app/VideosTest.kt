@@ -15,6 +15,20 @@ class VideosTest {
     private val video = VideoRef("a/b/c.mp4", 9, 720, 1280, "2026-12-03T00:00:00+00:00")
     private fun message(body: String, v: VideoRef? = video) = Message(id = 1, chatId = "b", senderId = "a", body = body, createdAt = "2026-12-01T00:00:00+00:00", imageUrl = "chat-media/a/b/1.jpg", video = v)
 
+    @Test fun whatTheFingerTakes() {
+        val at = { x: Float -> com.porch.app.ui.components.heldAt(x, 100f, 300f, 40f) }
+        assertEquals(listOf("Start", "Start", "Line", "End", "End", "Line"), listOf(60f, 130f, 200f, 270f, 340f, 700f).map { at(it).name })
+        // a very short part: its middle still moves the line, its outer sides the ends
+        assertEquals(listOf("Start", "Line", "End"), listOf(95f, 115f, 135f).map { com.porch.app.ui.components.heldAt(it, 100f, 130f, 40f).name })
+        assertEquals("1:07.4", com.porch.app.ui.components.fineClock(67_450))
+    }
+
+    @Test fun smallerEachTime() {
+        assertEquals(listOf(1280 to 720, 856 to 482, 640 to 360, 434 to 244), Videos.STEPS.map { it.size(1280, 720) })
+        assertEquals(false, Videos.tooBigSoon(10, 9_000_000, 10_000_000)); assertEquals(true, Videos.tooBigSoon(20, 3_000_000, 10_000_000))
+        assertEquals(false, Videos.tooBigSoon(50, 6_000_000, 10_000_000))   // a little over: it may still fit
+    }
+
     @Test fun ownWords() {
         assertEquals("", Videos.words(message(Videos.WORDS)))
         assertEquals("Look!", Videos.words(message("Look!")))
