@@ -44,7 +44,7 @@ files)
     [ -s "$work/new" ] || return 0
     rclone copy "$KEPT/$1" "locked:now/$1" --files-from-raw "$work/new" --size-only --transfers 8 -q 2>/dev/null || true
   }
-  for bucket in photos voice chat-media bot-avatars; do
+  for bucket in photos voice chat-media bot-avatars problem-photos; do
     if [ -n "${KEPT:-}" ]; then near "$bucket"; fi
     # deleted files wait in "removed" for a month, then go
     copy "$FROM$bucket" "locked:now/$bucket" --backup-dir "locked:removed/$today/$bucket" \
