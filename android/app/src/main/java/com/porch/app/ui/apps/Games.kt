@@ -123,7 +123,6 @@ fun GamesScreen(onBack: () -> Unit, onOpen: (String) -> Unit) {
         },
     ) { pad ->
         LazyColumn(Modifier.padding(pad).fillMaxSize(), contentPadding = PaddingValues(bottom = 48.dp)) {
-            if (!com.porch.app.data.ViewAs.on) item { PlayNow(onOpen) }
             item { Section("Play with a friend") }
             item {
                 Row(Modifier.padding(horizontal = Space.lg), horizontalArrangement = Arrangement.spacedBy(10.dp)) {
@@ -221,7 +220,7 @@ private fun GameCard(kind: String, modifier: Modifier, solo: Boolean = false, on
 
 /** A tiny picture of the game for its card. */
 @Composable
-internal fun MiniBoard(kind: String) {
+private fun MiniBoard(kind: String) {
     if (kind == "chess") { Box(Modifier.size(56.dp)) { ChessMini() }; return }
     if (kind == "ludo") {
         Box(Modifier.size(56.dp)) {
@@ -399,13 +398,9 @@ fun GameScreen(id: String, onBack: () -> Unit, onOpenProfile: (String) -> Unit, 
 
 @Composable
 private fun OneGame(id: String, onBack: () -> Unit, onOpenProfile: (String) -> Unit, onOpenGame: (String) -> Unit) {
-    if (id.startsWith("find:")) {
-        QuickMatch(id.removePrefix("find:"), onBack) { found, back -> OneGame(found, back, onOpenProfile, onOpenGame) }
-        return
-    }
     if (id == "solo:chess") { SoloChess(onBack); return }
     if (id == "solo:ludo") { SoloLudo(onBack); return }
-    if (id.startsWith("ludo:")) { LudoScreen(id.removePrefix("ludo:"), onBack, onOpenProfile, onOpenGame); return }
+    if (id.startsWith("ludo:")) { LudoScreen(id.removePrefix("ludo:"), onBack, onOpenProfile); return }
     if (id.startsWith("solo:")) { SoloGame(id.removePrefix("solo:"), onBack); return }
     val me = AppState.me ?: return
     var g by remember { mutableStateOf<GameMatch?>(null) }
@@ -413,7 +408,6 @@ private fun OneGame(id: String, onBack: () -> Unit, onOpenProfile: (String) -> U
     var sending by remember { mutableStateOf(false) }
     var resigning by remember { mutableStateOf(false) }
     val scope = rememberCoroutineScope()
-    var chatting by remember { mutableStateOf<String?>(null) }
     var isLudo by remember { mutableStateOf(false) }
     suspend fun load() {
         runCatching { Repo.game(id) }.onSuccess {
@@ -445,7 +439,7 @@ private fun OneGame(id: String, onBack: () -> Unit, onOpenProfile: (String) -> U
         while (true) { delay(if (g?.status == "playing" && g?.turnId() != me.id) 8_000 else 30_000); load() }
     }
 
-    if (isLudo) { LudoScreen(id, onBack, onOpenProfile, onOpenGame); return }
+    if (isLudo) { LudoScreen(id, onBack, onOpenProfile); return }
     val game = g
     val other = game?.other(me.id)
     if (game != null) {
@@ -459,7 +453,6 @@ private fun OneGame(id: String, onBack: () -> Unit, onOpenProfile: (String) -> U
                 navigationIcon = { IconButton(onClick = onBack) { Icon(PorchIcons.Back, "Back") } },
                 title = { Text(game?.let { gameName(it.kind) } ?: "Game", fontWeight = FontWeight.Bold) },
                 actions = {
-                    if (game != null && !game.quick && !com.porch.app.data.ViewAs.on) GameChatButton { chatting = other?.id }
                     GameSoundButton()
                     if (game?.status == "playing") TextButton(onClick = { resigning = true }) { Text(if (game.moves == 0) "Cancel game" else "Give up") }
                     else if (game != null) TextButton(onClick = {
@@ -529,16 +522,7 @@ private fun OneGame(id: String, onBack: () -> Unit, onOpenProfile: (String) -> U
                     sending = false
                 }
             })
-            CoinMatchLine(id, game.coins, game.coinsState, game.coinsBy, game.winner, me.id, them,
-                can = game.kind != "chess" && game.status == "playing" && game.moves == 0 && !com.porch.app.data.ViewAs.on, theirTurn = !myMove, updatedAt = game.updatedAt, quick = game.quick) {
-                    scope.launch { runCatching { channel?.broadcast("moved", JsonObject(emptyMap())) }; load() }
-                }
-            if (game.quick) {
-                QuickTalk(id, game.said, me.id, other, theirTurn = !myMove, playing = game.status == "playing" && game.coinsState != "on", updatedAt = game.updatedAt) {
-                    scope.launch { runCatching { channel?.broadcast("moved", JsonObject(emptyMap())) }; load() }
-                }
-                if (game.status != "playing") AfterQuickMatch(game.kind, other, onOpenProfile, onOpenGame)
-            } else if (game.status != "playing") {
+            if (game.status != "playing") {
                 Spacer(Modifier.height(Space.lg))
                 // if your friend already started the next game, "Play again" opens theirs (the database makes sure)
                 var rematch by remember(game.id) { mutableStateOf(false) }
@@ -559,11 +543,10 @@ private fun OneGame(id: String, onBack: () -> Unit, onOpenProfile: (String) -> U
             }
         }
     }
-    ChatOverGame(chatting, { chatting = null }, onOpenProfile)
     if (resigning) PorchDialog(
         onDismissRequest = { resigning = false },
         title = { Text(if (g?.moves == 0) "Cancel this game?" else "Give up?") },
-        text = { Text(if (g?.moves == 0) "Nobody has moved yet, so nobody wins or loses." else "${other?.displayName ?: "Your friend"} wins this game${if (g?.coinsState == "on") " and the coins" else ""}.") },
+        text = { Text(if (g?.moves == 0) "Nobody has moved yet, so nobody wins or loses." else "${other?.displayName ?: "Your friend"} wins this game.") },
         confirmButton = { DialogConfirm(onClick = {
             resigning = false
             scope.launch { runCatching { Repo.resignGame(id) }.onSuccess { runCatching { channel?.broadcast("moved", JsonObject(emptyMap())) }; load() }.onFailure { AppState.toast(Errors.message(it)) } }

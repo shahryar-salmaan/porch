@@ -2280,7 +2280,7 @@ input.ma-check { width: 20px; height: 20px; flex: none; margin: 0; }
 .shop-balance svg { color: #e0a100; }
 .shop-mark { background: #e0457b; }
 .shop-link { margin-bottom: 12px; }
-.shop-preview { flex: none; overflow: hidden; margin: 14px 0; border-radius: 22px; border: 1px solid var(--line); background: var(--card); }
+.shop-preview { overflow: hidden; margin: 14px 0; border-radius: 22px; border: 1px solid var(--line); background: var(--card); }
 .shop-preview .profile-cover { margin: 0; height: 110px; }
 .shop-preview.themed-profile::before { inset: 0; height: 100%; }
 .shop-preview.themed-profile { background: none; }

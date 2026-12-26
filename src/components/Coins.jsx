@@ -60,8 +60,7 @@ function CoinLine({ row }) {
   const t = useT();
   const porch = row.kind === 'given' || row.kind === 'taken' || (row.kind === 'spent' && !row.other_name);
   const name = row.other_name || t('deletedProfile');
-  const match = { match_in: 'coinsMatch', match_won: 'coinsMatchWon', match_back: 'coinsMatchBack' }[row.kind];
-  const title = match ? t(match, { name }) : row.kind === 'spent' ? t(row.other_name ? 'coinsGiftFor' : 'coinsShop', { name }) : row.kind === 'given' ? t('coinsFromPorch') : row.kind === 'taken' ? t('coinsTaken') : t(row.kind === 'sent' ? 'coinsTo' : 'coinsFrom', { name });
+  const title = row.kind === 'spent' ? t(row.other_name ? 'coinsGiftFor' : 'coinsShop', { name }) : row.kind === 'given' ? t('coinsFromPorch') : row.kind === 'taken' ? t('coinsTaken') : t(row.kind === 'sent' ? 'coinsTo' : 'coinsFrom', { name });
   const body = (
     <>
       {porch ? <span className="coin-mark"><Icon name="coins" size={22} /></span> : <Avatar profile={{ id: null, display_name: name, avatar_url: row.other_avatar }} size={42} />}

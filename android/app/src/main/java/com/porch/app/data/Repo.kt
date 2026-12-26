@@ -682,17 +682,6 @@ object Repo {
     suspend fun ludoSkip(id: String): LudoGame = db.rpc("ludo_skip", buildJsonObject { put("p_game", id) }).decodeAs<LudoGame>()
     suspend fun ludoHide(id: String, hide: Boolean = true) { db.rpc("ludo_hide", buildJsonObject { put("p_game", id); put("p_hide", hide) }) }
 
-    /** Coin match (update 142): ask (an amount), take it back (0), or answer (yes, with the amount you saw). */
-    suspend fun coinMatch(id: String, amount: Int?, yes: Boolean?) { db.rpc("coin_match", buildJsonObject { put("p_game", id); put("p_amount", amount); put("p_yes", yes) }) }
-    suspend fun coinMatchInfo(): CoinMatchInfo = db.rpc("coin_match_info").decodeAs()
-
-    /** Quick match (update 141): the game that was found, or null while nobody else is waiting. */
-    suspend fun findGame(kind: String, new: Boolean): String? =
-        db.rpc("game_find", buildJsonObject { put("p_kind", kind); put("p_new", new) }).data.trim().trim('"').takeIf { it.isNotBlank() && it != "null" }
-    suspend fun stopFinding(): String? = db.rpc("game_find_stop").data.trim().trim('"').takeIf { it.isNotBlank() && it != "null" }
-    suspend fun sayInGame(id: String, code: String) { db.rpc("game_say", buildJsonObject { put("p_game", id); put("p_say", code) }) }
-    suspend fun claimGame(id: String) { db.rpc("game_claim", buildJsonObject { put("p_game", id) }) }
-
     suspend fun resignGame(id: String) { db.rpc("game_resign", buildJsonObject { put("p_match", id) }) }
 
     /** Remove a finished game from your list, or put it back (update 072). */
