@@ -109,6 +109,9 @@ function live(q, socket) {
     if (head) socket.write(Buffer.concat([head, data]));
   } };
   lines.add(line); socket.on('close', () => lines.delete(line)).on('error', () => {});
+  const said = (s) => appendFileSync(`${dir}/requests.log`, `live ${s.t} ${String(s.sdp || '').includes('maxaveragebitrate=20000') ? 'thrifty' : ''}\n`);
+  // The app packs what it tells the other side: seven numbers (kind 3, five lengths, 1 = JSON), the names, and then the message.
+  const unpack = (d) => { if (d[0] === 3 && d[6] === 1) said(JSON.parse(d.subarray(7 + d[1] + d[2] + d[3] + d[4] + d[5]).toString())); };
   const hear = (text) => {
     let m = JSON.parse(text); line.lists = Array.isArray(m);
     if (line.lists) m = { join_ref: m[0], ref: m[1], topic: m[2], event: m[3], payload: m[4] };
@@ -118,15 +121,12 @@ function live(q, socket) {
       line.topics.set(m.topic, wants); response = { postgres_changes: wants };
       appendFileSync(`${dir}/requests.log`, `live joined ${m.topic}\n`);
     }
-    if (m.event === 'broadcast') {
-      const s = m.payload?.payload || {}; appendFileSync(`${dir}/requests.log`, `live ${s.t} ${String(s.sdp || '').includes('maxaveragebitrate=20000') ? 'thrifty' : ''}\n`);
-      return;
-    }
+    if (m.event === 'broadcast') { said(m.payload?.payload || {}); return; }
     line.say(m.topic, 'phx_reply', { status: 'ok', response }, m.ref, m.join_ref);
     // the other side picks up a moment after we call
     if (m.event === 'phx_join' && m.topic.includes('call:') && existsSync(`${dir}/they-answer`)) setTimeout(() => line.say(m.topic, 'broadcast', { type: 'broadcast', event: 'sig', payload: { from: 'callee', t: 'ready' } }), 2500);
   };
-  let got = Buffer.alloc(0); let whole = [];
+  let got = Buffer.alloc(0); let whole = []; let packed = false;
   socket.on('data', (d) => {
     got = Buffer.concat([got, d]);
     for (;;) {
@@ -139,7 +139,8 @@ function live(q, socket) {
       if (kind === 8) { socket.end(); return; }
       if (kind === 9) { socket.write(Buffer.concat([Buffer.from([0x8a, data.length]), data])); continue; }
       if (kind > 2) continue;
-      whole.push(data); if (last) { const text = Buffer.concat(whole).toString(); whole = []; try { hear(text); } catch (e) { console.log('live', e.message); } }
+      if (kind) packed = kind === 2;
+      whole.push(data); if (last) { const all = Buffer.concat(whole); whole = []; try { if (packed) unpack(all); else hear(all.toString()); } catch (e) { console.log('live', e.message); } }
     }
   });
 }

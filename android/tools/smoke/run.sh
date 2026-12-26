@@ -12,7 +12,7 @@ PKG=com.porch.app; DATA=/data/data/$PKG; TMP=/data/local/tmp; PORT=${PORT:-8443}
 SLOW=${SLOW:-1}   # an emulator without hardware help: SLOW=6
 mkdir -p "$OUT"; OUT=$(cd "$OUT" && pwd); W=$(mktemp -d)
 sh_() { timeout $((60 * SLOW)) adb shell "$@"; }
-fail() { echo "::error::$1"; timeout 20 adb logcat -d -s Porch 2>/dev/null | tail -40 || true; echo "Accounts kept: $(timeout 20 adb shell cat $DATA/shared_prefs/porch_session.xml 2>/dev/null | grep -oE 'username&quot;:&quot;[a-z]+' | cut -d';' -f3 | tr '\n' ' ' || true)"; adb exec-out screencap -p > "$OUT/failed.png" 2>/dev/null || true; timeout 20 adb shell cat $TMP/ui.xml > "$OUT/failed.xml" 2>/dev/null || true; exit 1; }
+fail() { echo "::error::$1"; tail -5 "$W/server.log" 2>/dev/null || true; timeout 20 adb logcat -d 2>/dev/null | grep -iE "webrtc|jingle|jni_zero" | tail -15 || true; timeout 20 adb logcat -d -s Porch 2>/dev/null | tail -40 || true; echo "Accounts kept: $(timeout 20 adb shell cat $DATA/shared_prefs/porch_session.xml 2>/dev/null | grep -oE 'username&quot;:&quot;[a-z]+' | cut -d';' -f3 | tr '\n' ' ' || true)"; adb exec-out screencap -p > "$OUT/failed.png" 2>/dev/null || true; timeout 20 adb shell cat $TMP/ui.xml > "$OUT/failed.xml" 2>/dev/null || true; exit 1; }
 SERVER=''
 trap '[ -z "$SERVER" ] || kill "$SERVER" 2>/dev/null || true; rm -rf "$W"' EXIT
 
