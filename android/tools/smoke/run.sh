@@ -167,7 +167,14 @@ sh_ content call --uri content://media --method scan_file --arg /sdcard/Movies/t
 sh_ content call --uri content://media --method scan_volume --arg external_primary || true
 sleep 3; sh_ content query --uri content://media/external/video/media --projection _display_name || true
 look home-again "What's new?"; tap "What.s new."; look new-post "Add a video"
-tap "Add a video"; sleep 4; words > "$OUT/picker.txt"; tap "tiny.mp4.*"; sleep 3
+tap "Add a video"; sleep 4; words > "$OUT/picker.txt"; # (the first press is sometimes lost: then on its picture, above its name)
+for up in 0 280 280 0; do
+  at=$(sh_ "cat $TMP/ui.xml" | tr '>' '\n' | grep 'text="tiny.mp4"' | grep -oE 'bounds="[^"]+"' | grep -oE '[0-9]+' | tr '\n' ' ' || true)
+  read -r x1 y1 x2 y2 <<< "$at" || true
+  [ -z "$at" ] || sh_ input tap $(((x1 + x2) / 2)) $(((y1 + y2) / 2 - up)) || true
+  sleep 4; case $(words) in *"tiny.mp4"*|"") ;; *) break;; esac
+done
+for up in 1 2 3 4 5 6 7 8; do case $(words) in *"Use video"*) break;; esac; sleep 2; done
 case $(words) in
   *"Use video"*) look editor "Trim"; tap "Use video"; look chosen "Remove video"; tap Post; asked "200 POST porch-photos[^ ]*/file/videos/"; echo "ok  video-sent";;
   *) echo "::warning::The phone's own gallery couldn't be used here, so sending a video was not tried."; adb exec-out screencap -p > "$OUT/picker.png"; sh_ input keyevent 4;;
