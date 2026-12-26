@@ -163,7 +163,7 @@ const accountOf = (q) => { try { return JSON.parse(Buffer.from(q.headers.authori
 let keys = 0; const good = new Map([['r', ACCOUNT]]);
 const signInAs = (account) => {
   const exp = Math.floor(Date.now() / 1000) + 86400; const key = `r${++keys}`; good.set(key, account);
-  return { access_token: `${b64({ alg: 'HS256', typ: 'JWT' })}.${b64({ sub: account, exp, role: 'authenticated', aal: 'aal1', session_id: account })}.x`, refresh_token: key, expires_in: 86400, expires_at: exp, token_type: 'bearer', user: person(account) };
+  return { access_token: `${b64({ alg: 'HS256', typ: 'JWT' })}.${b64({ sub: account, exp, role: 'authenticated', aal: 'aal1', session_id: account })}.${b64('signature')}`, refresh_token: key, expires_in: 86400, expires_at: exp, token_type: 'bearer', user: person(account) };
 };
 createServer({ key: readFileSync(`${dir}/srv.key`), cert: readFileSync(`${dir}/srv.pem`) }, (q, s) => {
   let sent = ''; let size = 0; q.on('data', (d) => { size += d.length; if (size < 1e6) sent += d; }).on('end', () => {

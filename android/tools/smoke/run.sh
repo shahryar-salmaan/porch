@@ -12,7 +12,7 @@ PKG=com.porch.app; DATA=/data/data/$PKG; TMP=/data/local/tmp; PORT=${PORT:-8443}
 SLOW=${SLOW:-1}   # an emulator without hardware help: SLOW=6
 mkdir -p "$OUT"; OUT=$(cd "$OUT" && pwd); W=$(mktemp -d)
 sh_() { timeout $((60 * SLOW)) adb shell "$@"; }
-fail() { echo "::error::$1"; tail -5 "$W/server.log" 2>/dev/null || true; timeout 20 adb logcat -d 2>/dev/null | grep -iE "webrtc|jingle|jni_zero" | tail -15 || true; timeout 20 adb logcat -d -s Porch 2>/dev/null | tail -40 || true; echo "Accounts kept: $(timeout 20 adb shell cat $DATA/shared_prefs/porch_session.xml 2>/dev/null | grep -oE 'username&quot;:&quot;[a-z]+' | cut -d';' -f3 | tr '\n' ' ' || true)"; adb exec-out screencap -p > "$OUT/failed.png" 2>/dev/null || true; timeout 20 adb shell cat $TMP/ui.xml > "$OUT/failed.xml" 2>/dev/null || true; exit 1; }
+fail() { echo "::error::$1"; tail -5 "$W/server.log" 2>/dev/null || true; timeout 20 adb logcat -d 2>/dev/null | grep -iE "webrtc|jingle|jni_zero" | tail -15 || true; timeout 20 adb logcat -d -s Porch Supabase-Realtime 2>/dev/null | cut -c1-300 | tail -50 || true; echo "Accounts kept: $(timeout 20 adb shell cat $DATA/shared_prefs/porch_session.xml 2>/dev/null | grep -oE 'username&quot;:&quot;[a-z]+' | cut -d';' -f3 | tr '\n' ' ' || true)"; adb exec-out screencap -p > "$OUT/failed.png" 2>/dev/null || true; timeout 20 adb shell cat $TMP/ui.xml > "$OUT/failed.xml" 2>/dev/null || true; exit 1; }
 SERVER=''
 trap '[ -z "$SERVER" ] || kill "$SERVER" 2>/dev/null || true; rm -rf "$W"' EXIT
 
@@ -99,7 +99,7 @@ echo "== signed in"
 sh_ am force-stop $PKG
 node -e '
 const b=(o)=>Buffer.from(JSON.stringify(o)).toString("base64url"),A="aaaaaaaa-aaaa-4aaa-8aaa-aaaaaaaaaaaa",exp=Math.floor(Date.now()/1000)+86400,t=(s)=>new Date(s*1000).toISOString();
-const s={access_token:b({alg:"HS256",typ:"JWT"})+"."+b({sub:A,exp,role:"authenticated",aal:"aal1",session_id:A})+".x",refresh_token:"r",expires_in:86400,token_type:"bearer",type:"",expires_at:t(exp),
+const s={access_token:b({alg:"HS256",typ:"JWT"})+"."+b({sub:A,exp,role:"authenticated",aal:"aal1",session_id:A})+"."+b("signature"),refresh_token:"r",expires_in:86400,token_type:"bearer",type:"",expires_at:t(exp),
 user:{id:A,aud:"authenticated",role:"authenticated",email:"test@example.com",created_at:t(exp-1e6),updated_at:t(exp-1e6),app_metadata:{},user_metadata:{},identities:[]}};
 console.log(`<?xml version="1.0" encoding="utf-8" standalone="yes" ?>\n<map><string name="session">${JSON.stringify(s).replaceAll("&","&amp;").replaceAll("\"","&quot;")}</string></map>`)' > session.xml
 adb push session.xml $TMP/session.xml > /dev/null
