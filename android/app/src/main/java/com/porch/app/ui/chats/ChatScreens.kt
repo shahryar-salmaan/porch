@@ -2183,7 +2183,7 @@ private fun OneChat(
     }
     deleting?.let { m ->
         ConfirmDialog("Unsend message?", "This will remove the message from the conversation for everyone.", "Unsend", danger = true,
-            onConfirm = { scope.launch { attempt { Repo.deleteMessage(m.id) }.onSuccess { merge(listOf(m.copy(deletedAt = java.time.Instant.now().toString()))) }.onFailure { AppState.toast(Errors.message(it)) } } },
+            onConfirm = { scope.launch { attempt { Repo.deleteMessage(m.id); m.video?.let { com.porch.app.data.FileHost.videosEnded(listOf(it.name)) } }.onSuccess { merge(listOf(m.copy(deletedAt = java.time.Instant.now().toString()))) }.onFailure { AppState.toast(Errors.message(it)) } } },
             onDismiss = { deleting = null })
     }
     reporting?.let { m ->

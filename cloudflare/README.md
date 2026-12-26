@@ -21,7 +21,14 @@ It is in two places: `photosUrl` in `src/config.js` and `PHOTOS_URL` in `android
 ## Update it
 
 Open the helper → **Edit code** → delete everything → paste everything from [`photos.js`](photos.js) → **Deploy**. Nothing else changes.
-Database update 134 must be there first.
+Database update 134 must be there first, and 139 for videos.
+
+## Videos (update 139)
+
+Videos are kept only here, never at Supabase and never in a backup, because each one is temporary.
+The hourly check also deletes the ones whose last day has passed. For that it needs one variable:
+**Settings** → **Variables** → **Add** → name `PUBLIC_KEY` → value: the public key of the website (`VITE_SUPABASE_ANON_KEY`, the one everybody's app already has; never the secret one).
+How many videos, how long they stay and how much room they get: Porch → Staff tools → **Rules**. Cleaning up: Staff tools → **Videos** (owner only).
 
 ## Leave Supabase's storage completely (later)
 

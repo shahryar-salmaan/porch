@@ -23,6 +23,7 @@ export function normalize(r) {
     image_url: r.image_url,
     additional_image_urls: r.additional_image_urls || [],
     poll: r.poll || null,
+    video: r.video || null,
     giftCoins: Number(r.gift_coins || 0),
     created_at: r.created_at,
     community_id: r.community_id,

@@ -30,6 +30,9 @@ import { ask, showError, toast, toastAction } from '../lib/feedback.jsx';
 import { Icon } from './Icons.jsx';
 import { MentionList } from './Mentions.jsx';
 import { PhotoViewer } from './PhotoViewer.jsx';
+import { ChatVideo } from './Video.jsx';
+import { videoBody } from '../lib/videos.js';
+import { files } from '../lib/files.js';
 import { useAttachment } from '../lib/attachment.js';
 import { reactionsAsked } from '../lib/reactionsAsked.js';
 import { ChatMenu } from './ChatBits.jsx';
@@ -1036,6 +1039,7 @@ function OneChat({ chatId }) {
       const deletedAt = new Date().toISOString();
       const { error } = await supabase.from('messages').update({ deleted_at: deletedAt }).eq('id', m.id);
       if (error) return showError(error);
+      if (m.video) files.videosEnded([m.video.name]);
       setMessages((list) => list.map((message) => message.id === m.id
         ? { ...message, deleted_at: deletedAt, body: '', image_url: null, additional_image_urls: [], audio_url: null }
         : message));
@@ -1053,7 +1057,7 @@ function OneChat({ chatId }) {
   if (chat === null) return <p className="muted center">{t('chatGone')}</p>;
 
   // Every photo of the conversation on this page, oldest first: the full-screen photo slides through them.
-  const album = () => messages.filter((m) => m.image_url && !m.deleted_at && !messageExpired(m) && m.id > (mine?.cleared_id || 0) && !isSticker(m.image_url))
+  const album = () => messages.filter((m) => m.image_url && !m.video && !m.deleted_at && !messageExpired(m) && m.id > (mine?.cleared_id || 0) && !isSticker(m.image_url))
     .flatMap((m) => [m.image_url, ...(m.additional_image_urls || [])].map((ref) => ({ ref, id: m.id, viewer: m.expires_at ? null : me.id })));
   const visibleMessages = messages.filter((m) => m.id > (mine?.cleared_id || 0) && !m.deleted_at && !messageExpired(m));
   const newestFirst = [...visibleMessages].reverse();
@@ -1343,7 +1347,7 @@ function Message({ m: msg, removes = false, onJump = null, flash = false, canPin
   useEffect(() => () => clearTimeout(gesture.current?.timer), []);
   // A reply to a note: the note shows as a small quote above, the reply as the message.
   const note = !msg.deleted_at && !msg.image_url && !msg.audio_url ? parseNoteReply(msg.body) : null;
-  const m = { ...msg, body: note ? note.reply : msg.body };
+  const m = { ...msg, body: note ? note.reply : videoBody(msg) };
   const deleted = Boolean(m.deleted_at);
   const usable = !deleted && !m.sending && !m.failed;
   const myReact = reacts?.find((r) => r.profile_id === meId)?.emoji;
@@ -1490,7 +1494,8 @@ function Message({ m: msg, removes = false, onJump = null, flash = false, canPin
             <CoinCard coins={m.coins} fromMe={fromMe} to={Object.keys(members).length > 2 ? (m.coins.to === meId ? t('coinsYou') : members[m.coins.to]?.profile?.display_name || t('deletedProfile')) : null} />
           ) : (
             <>
-              {m.image_url && (m.additional_image_urls?.length ? (
+              {m.video && <ChatVideo video={m.video} cover={m.image_url} viewer={m.expires_at ? null : meId} />}
+              {m.image_url && !m.video && (m.additional_image_urls?.length ? (
                 <div className="chat-photo-grid">
                   {[m.image_url, ...m.additional_image_urls].map((ref) =>
                     <ChatAttachmentPhoto key={ref} photoRef={ref} viewer={m.expires_at ? null : meId} onOpen={openPhoto} />)}
@@ -2033,7 +2038,7 @@ function ChatPhotos({ chatId, clearedId, onJump }) {
   const [all, setAll] = useState(false);
   useEffect(() => {
     supabase.from('messages').select('id, image_url, additional_image_urls').eq('chat_id', chatId).gt('id', clearedId)
-      .not('image_url', 'like', '%/stickers/%')   // stickers aren't photos (and no picture at all isn't either)
+      .is('video', null).not('image_url', 'like', '%/stickers/%')   // stickers aren't photos (and no picture at all isn't either)
       .is('deleted_at', null).order('id', { ascending: false }).limit(all ? 90 : 9)
       .then(({ data }) => setList(data || []));
   }, [chatId, clearedId, all]);

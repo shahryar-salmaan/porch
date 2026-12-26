@@ -189,11 +189,13 @@ internal fun VideoEditorPage(
             }
             Spacer(Modifier.height(Space.md))
             Row(Modifier.fillMaxWidth().padding(horizontal = 10.dp).height(48.dp).clip(RoundedCornerShape(10.dp)).background(Color.White.copy(alpha = 0.12f))) {
-                strip.forEachIndexed { n, b ->
-                    val here = v.ms * (n + 0.5f) / strip.size
-                    val inside = if (picking) true else here >= cut.from && here <= cut.to
+                val inside = strip.indices.map { n -> val here = v.ms * (n + 0.5f) / strip.size; here >= cut.from && here <= cut.to }
+                // for the cover only the part you keep is shown, over the whole width, as the slider below runs over that part
+                val some = strip.indices.filter { inside[it] || !picking }.ifEmpty { listOf((cut.cover * strip.size / v.ms).toInt().coerceIn(strip.indices)) }
+                some.forEach { n ->
+                    val b = strip[n]
                     Box(Modifier.weight(1f).fillMaxHeight()) {
-                        if (b != null) Image(b.asImageBitmap(), null, Modifier.fillMaxSize(), contentScale = ContentScale.Crop, alpha = if (inside) 1f else 0.3f)
+                        if (b != null) Image(b.asImageBitmap(), null, Modifier.fillMaxSize(), contentScale = ContentScale.Crop, alpha = if (picking || inside[n]) 1f else 0.3f)
                     }
                 }
             }

@@ -11,6 +11,8 @@ import { useT } from '../lib/i18n.jsx';
 import { pastedPictures } from '../lib/pasted.js';
 import { deletePhotos, fetchBadges, uploadPhoto } from '../lib/util.js';
 import { PhotoViewer } from './PhotoViewer.jsx';
+import { VideoCard } from './Video.jsx';
+import { files } from '../lib/files.js';
 import { Avatar, BadgeIcons, NameBadges, ProfileLink } from './Bits.jsx';
 import { ask, askText, showError, toast, toastAction } from '../lib/feedback.jsx';
 import { MentionInput, MentionText } from './Mentions.jsx';
@@ -182,6 +184,7 @@ export default function PostCard({ post, pinned, onPin, badges, onChanged, start
       ? await supabase.rpc('mod_remove_post', { p_post: post.id, p_reason: reason })
       : await supabase.from('posts').delete().eq('id', post.id);
     if (error) return showError(error);
+    if (post.video) files.videosEnded([post.video.name]);
     if (mine && post.image_url) await deletePhotos(me.id, [post.image_url, ...(post.additional_image_urls || [])]);
     onChanged({ removed: post.id });
   }
@@ -385,7 +388,8 @@ export default function PostCard({ post, pinned, onPin, badges, onChanged, start
               <span>{post.additional_image_urls?.length ? t('loadPhotos', { n: post.additional_image_urls.length + 1 }) : t('loadPhoto')}</span>
             </button>
           )}
-          {post.image_url && !held && (
+          {post.video && !held && <VideoCard video={post.video} cover={post.image_url} until />}
+          {post.image_url && !post.video && !held && (
             // double-tap (or double-click) a photo to love it, like the app
             <div className="post-img-wrap" onPointerUp={photoTap}>
               <div className={post.additional_image_urls?.length ? 'post-photo-gallery' : undefined}

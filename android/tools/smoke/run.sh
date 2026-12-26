@@ -119,6 +119,18 @@ sh_ input swipe 540 1300 540 900 400; look comments "3 reactions, see who"; tap 
 tap Photo; look photo "1 of 3"
 sh_ input swipe 900 1000 150 1000 200; look next-photo "2 of 3"
 sh_ input keyevent 4
+# a video: it plays, and one from the phone is cut, made small and sent
+go post-video p/5 "The whole lane came out"
+tap "Play video"; look video "Close"; asked "200 GET porch-photos[^ ]*/videos/"
+sleep 3; case $(words) in *"Couldn't play"*|*"not here any more"*) fail "The video doesn't play.";; esac
+sh_ input keyevent 4
+adb push "$HERE/tiny.mp4" /sdcard/Movies/tiny.mp4 > /dev/null; sh_ am broadcast -a android.intent.action.MEDIA_SCANNER_SCAN_FILE -d file:///sdcard/Movies/tiny.mp4 > /dev/null; sleep 2
+go before-post notifications "Porch has a new look"; tap Home; look home-again "What's new?"; tap "What's new?"; look new-post "Add a video"
+tap "Add a video"; sleep 4; words > "$OUT/picker.txt"; tap "tiny.mp4.*"; sleep 3
+case $(words) in
+  *"Use video"*) look editor "Trim"; tap "Use video"; look chosen "Remove video"; tap Post; asked "200 POST porch-photos[^ ]*/file/videos/"; echo "ok  video-sent";;
+  *) echo "::warning::The phone's own gallery couldn't be used here, so sending a video was not tried."; adb exec-out screencap -p > "$OUT/picker.png"; sh_ input keyevent 4;;
+esac
 go profile u/nadia "@nadia"
 go my-profile u/salma "@salma"
 tap "Edit your About"; look edit-about "Pronouns"; sh_ input keyevent 4; look my-profile-again "@salma"

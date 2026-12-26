@@ -11,6 +11,7 @@ import { spent } from '../lib/spent.js';
 import { PersonNumbers, usePersonStats } from './PersonNumbers.jsx';
 import { LINK_KINDS, deleteIds, deleteLeftoverIds, openIds } from '../lib/verification.js';
 import { AuditFilter, Investigate, OwnerCheck, OwnerEditGroup, TopPeople, auditFold, auditGroup } from './OwnerTools.jsx';
+import { VideosAdmin } from './VideosAdmin.jsx';
 import { BadgeManager, BadgeTools, NoticeTool, ReachTool, RestrictTools } from './StaffTools.jsx';
 
 // The staff dashboard. Every list and action here is a database function that
@@ -29,6 +30,7 @@ const TABS = [
   ['announce', 'announce', 'bell'],
   ['badges', 'badges.manage', 'award'],
   ['staff', 'roles.view', 'crown'],
+  ['videos', 'videos', 'play'],
   ['rules', 'stats.view', 'settings'],
   ['audit', 'audit.view', 'eye'],
 ];
@@ -59,7 +61,7 @@ export default function Admin({ tab: wanted }) {
   const t = useT();
   const { can, staff, version } = useApp();
   // Announcements: the banner is the owner's; messages to everyone are for admins too.
-  const allowed = (perm) => (perm === 'announce' ? can('platform.config') || staff.role === 'admin' : can(perm));
+  const allowed = (perm) => (perm === 'announce' ? can('platform.config') || staff.role === 'admin' : perm === 'videos' ? staff.role === 'owner' : can(perm));
   const tabs = TABS.filter(([, perm]) => allowed(perm));
   // The open tab lives in the address (#/admin/verification), so Back from a
   // profile opened here returns to the same tab, at the same place.
@@ -114,6 +116,7 @@ export default function Admin({ tab: wanted }) {
         {tab === 'announce' && <Announcement />}
         {tab === 'badges' && <BadgeManager />}
         {tab === 'staff' && <Staff openPerson={setPerson} />}
+        {tab === 'videos' && <><Head title={t('adm_tab_videos')} /><VideosAdmin /></>}
         {tab === 'rules' && <Rules />}
         {tab === 'audit' && <Audit />}
       </main>

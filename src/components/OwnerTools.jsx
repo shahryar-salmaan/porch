@@ -5,6 +5,7 @@ import { ask, showError, toast } from '../lib/feedback.jsx';
 import { REACTIONS } from '../lib/posts.js';
 import { useAttachment } from '../lib/attachment.js';
 import { PhotoViewer } from './PhotoViewer.jsx';
+import { ChatVideo } from './Video.jsx';
 import { Avatar } from './Bits.jsx';
 import { Icon } from './Icons.jsx';
 import { spent } from '../lib/spent.js';
@@ -200,7 +201,7 @@ function ChatReader({ chat, reason, onBack }) {
     if (rows) setDone(rows.length < MESSAGES);
   }, [chat.chat_id, reason]);
   const look = useCallback(async (before = null) => {
-    const rows = await call('owner_investigate_media', { p_chat: chat.chat_id, p_reason: reason, ...(before ? { p_before: before } : {}) });
+    const rows = await call('owner_investigate_files', { p_chat: chat.chat_id, p_reason: reason, ...(before ? { p_before: before } : {}) });
     setMedia((m) => (before ? [...(m || []), ...(rows || [])] : rows || []));
     if (rows) setMediaDone(rows.length < MEDIA);
   }, [chat.chat_id, reason]);
@@ -259,7 +260,7 @@ function ChatReader({ chat, reason, onBack }) {
         <>
           {media === null && <p className="muted small">{t('loading')}</p>}
           {media?.length === 0 && <p className="muted small">{t('invNoMedia')}</p>}
-          <div className="inv-photos">{media?.flatMap((m) => (m.photos || []).map((p) => <Photo key={p} at={p} name={m.sender_name} onOpen={setPhoto} />))}</div>
+          <div className="inv-photos">{media?.flatMap((m) => m.video ? [<ChatVideo key={m.id} video={m.video} cover={m.photos?.[0]} />] : (m.photos || []).map((p) => <Photo key={p} at={p} name={m.sender_name} onOpen={setPhoto} />))}</div>
           {media?.filter((m) => m.audio_url).map((m) => (
             <div key={m.id} className="inv-msg"><span className="muted small">{m.sender_name || t('deletedUser')} · {t.ago(m.created_at)}</span><Voice at={m.audio_url} /></div>
           ))}

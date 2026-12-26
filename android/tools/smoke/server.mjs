@@ -22,6 +22,9 @@ const head = Buffer.alloc(13); head.writeUInt32BE(300, 0); head.writeUInt32BE(20
 const PICTURE = Buffer.concat([Buffer.from('89504e470d0a1a0a', 'hex'), part('IHDR', head),
   part('IDAT', deflateSync(Buffer.concat(Array.from({ length: 200 }, (_, y) => Buffer.concat([Buffer.from([0]), Buffer.alloc(900, 60 + (y >> 1))]))))), part('IEND', Buffer.alloc(0))]);
 
+// two seconds of a test picture, made with ffmpeg
+const VIDEO = readFileSync(new URL('./tiny.mp4', import.meta.url));
+
 const photo = (host, n) => `https://${host}/storage/v1/object/public/photos/${n}.png`;
 const people = (host) => [['salma', 'Salma Khatun'], ['nadia', 'Nadia Rahman', 'person'], ['tanvir', 'Tanvir Ahmed', 'creator'], ['arif', 'আরিফ হোসেন']]
   .map(([username, display_name, verified = null], i) => ({ id: id(i + 1), username, display_name, verified, avatar_url: i < 3 ? photo(host, `p${i}`) : null, cover_url: null, bio: 'Tea first, talk later.',
@@ -35,6 +38,7 @@ function answer(name, { host, one, eq, signIn, account }) {
     author_verified: a.verified, like_count: 0, comment_count: 0, repost_count: 0, ranked_at: ago(0), ...more });
   const posts = [
     post(1, nadia, 'Rain on the roof, cha on the stove. 😁 @tanvir #cha', { image_url: photo(host, 's1'), additional_image_urls: [photo(host, 's2'), photo(host, 's3')], like_count: 48, comment_count: 2, my_reaction: 'love', liked_by_me: true, top_reactions: ['love', '🩷'] }),
+    post(5, nadia, 'The whole lane came out', { image_url: photo(host, 's7'), video: { name: `${nadia.id}/1.mp4`, seconds: 2, w: 160, h: 120, until: ago(-100_000) } }),
     post(2, tanvir, 'Which biscuit survives the longest in hot tea?', { poll: { options: ['Toast biscuit', 'Nankhatai'], counts: [4, 1], mine: 0, total: 5, multi: false, ends_at: ago(-900) }, ask: true }),
     post(3, arif, 'আজ বিকেলে ছাদে আড্ডা 🙂‍↕️', { image_url: photo(host, 's4'), feeling: 'happy', location: 'Dhaka', again: true, quote_of: 2 }),
     post(4, me, 'Old windows, again.', { again: true, gift_coins: 5 }),
@@ -80,6 +84,7 @@ function answer(name, { host, one, eq, signIn, account }) {
       .map(([i, kind, title, style, colors, art = null]) => ({ id: i, kind, name: title, price: 60, style, colors, art, art_key: art && i, pack: 'Porch', on_sale: true, owned: i === 'sunrise' })) };
     case 'profile_preview': return { can_see: true, about: { profile_id: me.id, current_city: 'Dhaka', hobbies: ['Tea'], links: [], languages: [], places: [] }, friends_list: false, follows_list: true, status: false, message: false, highlights: [] };
     case 'profile_preview_posts': return { pinned: null, posts: [post(4, me, 'Old windows, again.', { image_url: photo(host, 's6'), like_count: 3 })], reposts: [] };
+    case 'my_video_room': return { allowed: true, post_days: 90, chat_days: 30, posts_left: 3, chats_left: 10, seconds: 60 };
     case 'my_coins': return { balance: 120, history: [] };
     case 'my_streaks': return [{ chat_id: CHAT, days: 12, best: 14, today_done: true }];
     default: return one ? null : [];
@@ -96,12 +101,13 @@ const signInAs = (account) => {
   return { access_token: `${b64({ alg: 'HS256', typ: 'JWT' })}.${b64({ sub: account, exp, role: 'authenticated', aal: 'aal1', session_id: account })}.x`, refresh_token: key, expires_in: 86400, expires_at: exp, token_type: 'bearer', user: person(account) };
 };
 createServer({ key: readFileSync(`${dir}/srv.key`), cert: readFileSync(`${dir}/srv.pem`) }, (q, s) => {
-  let sent = ''; q.on('data', (d) => { sent += d; }).on('end', () => {
+  let sent = ''; let size = 0; q.on('data', (d) => { size += d.length; if (size < 1e6) sent += d; }).on('end', () => {
     const url = new URL(q.url, `https://${q.headers.host}`);
     const send = (status, type, body) => { appendFileSync(`${dir}/requests.log`, `${status} ${q.method} ${url.host}${url.pathname}\n`); s.writeHead(status, { 'content-type': type, 'content-range': '0-9/10' }); s.end(body); };
     if (url.pathname.endsWith('.png')) return send(200, 'image/png', PICTURE);
     // the file helper (cloudflare/photos.js)
     if (url.host.startsWith('porch-photos.')) {
+      if (url.pathname.endsWith('.mp4') && q.method === 'GET') return send(200, 'video/mp4', VIDEO);
       if (url.pathname.startsWith('/object/sign/')) return send(200, 'image/png', PICTURE);
       if (!q.headers.authorization) return send(401, 'application/json', '{"error":"sign_in"}');
       if (url.pathname === '/sign') return send(200, 'application/json', JSON.stringify({ url: `https://${url.host}/object/sign/chat-media/${JSON.parse(sent).name}?until=1&sig=1` }));

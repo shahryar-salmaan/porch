@@ -2577,3 +2577,11 @@ button.note-pic { padding: 0; border: 0; background: none; cursor: pointer; }
 .shop-pic-bubble { display: grid; place-items: center; }
 .shop-talk.bubbles > .worn-bubble { justify-self: end; max-width: 280px; }
 .my-bubble { display: flex; justify-content: flex-end; margin: 12px 0; }
+
+/* videos (139): the cover with a play sign, then the video in the same place */
+.video-box { font: inherit; position: relative; display: block; width: 100%; aspect-ratio: var(--shape, 1); max-height: 560px; margin-top: 10px; padding: 0; border: 1px solid var(--line); border-radius: 14px; overflow: hidden; background: #000; cursor: pointer; object-fit: contain; }
+.video-box > img { width: 100%; height: 100%; object-fit: cover; display: block; }
+.video-play { position: absolute; inset: 0; margin: auto; width: 58px; height: 58px; display: grid; place-items: center; border-radius: 50%; background: rgb(0 0 0 / 50%); color: #fff; }
+.video-time { position: absolute; left: 8px; bottom: 8px; padding: 3px 9px; border-radius: 99px; background: rgb(0 0 0 / 62%); color: #fff; font-size: 12px; white-space: pre; }
+.bubble .video-box { width: min(260px, 62vw); max-height: 360px; margin: 0; }
+.vid-meter { width: 100%; height: 12px; accent-color: var(--accent, currentColor); }

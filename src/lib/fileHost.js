@@ -1,7 +1,8 @@
 // Saving and opening files at Porch's helper at Cloudflare (cloudflare/photos.js), which asks the database what this
 // person may do. If the helper can't be reached, or isn't updated yet, Supabase does it as before.
 // The Android app does the same in FileHost.kt.
-const REFUSED = { no: 'file_not_allowed', type: 'file_bad_type', big: 'file_too_big', limit: 'file_day_limit', full: 'file_no_room', exists: 'file exists already', gone: 'file_gone' };
+const REFUSED = { no: 'file_not_allowed', type: 'file_bad_type', big: 'file_too_big', limit: 'file_day_limit', full: 'file_no_room', exists: 'file exists already', gone: 'file_gone',
+  video_limit: 'file_video_limit', video_room: 'file_video_room', video_off: 'file_video_off' };
 const isRefusal = (e) => Object.values(REFUSED).includes(e?.message);
 
 export function makeFileHost({ host, apikey, token, storage, looking = () => false, forget = () => {}, send = (...a) => fetch(...a), now = Date.now }) {
@@ -66,6 +67,11 @@ export function makeFileHost({ host, apikey, token, storage, looking = () => fal
     await upload('chat-media', to, file, file.type || 'image/jpeg');
   }
 
+  /** Tells the helper that these videos ended, so their files go at once and not only in the hourly round. */
+  async function videosEnded(names) {
+    for (let i = 0; i < names.length; i += 1000) await json('clean', { names: names.slice(i, i + 1000) }).catch(() => {});
+  }
+
   /** Deletes your public pictures, at both places. */
   async function remove(bucket, names) {
     if (!names.length) return;
@@ -78,5 +84,5 @@ export function makeFileHost({ host, apikey, token, storage, looking = () => fal
     }
   }
 
-  return { upload, link, download, copy, remove };
+  return { upload, link, download, copy, remove, videosEnded };
 }

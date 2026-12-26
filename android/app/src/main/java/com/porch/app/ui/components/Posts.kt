@@ -928,7 +928,7 @@ fun PostCard(
             danger = true,
             onConfirm = {
                 scope.launch {
-                    attempt { Repo.deletePost(post.id) }
+                    attempt { Repo.deletePost(post.id); post.video?.let { com.porch.app.data.FileHost.videosEnded(listOf(it.name)) } }
                         .onSuccess {
                             // its pictures go too, not only the words
                             if (post.authorId == me.id) AppState.finish { Repo.deleteMyPhotos(me.id, listOfNotNull(post.imageUrl) + post.additionalImageUrls) }

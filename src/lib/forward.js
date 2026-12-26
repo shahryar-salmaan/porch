@@ -8,7 +8,7 @@ export const photosOf = (m) => [m?.image_url, ...(m?.additional_image_urls || []
  * Words, shared posts, voice messages, photos and stickers can be forwarded (photos and voices are copied into the other
  * chat). Disappearing messages must not travel on. The app has the same rule: `Message.canBeForwarded`.
  */
-export const canForward = (m) => Boolean(m && !m.poll && !m.coins && !m.deleted_at && !m.expires_at && m.kind !== 'system' && !m.sending && !m.failed
+export const canForward = (m) => Boolean(m && !m.poll && !m.coins && !m.video && !m.deleted_at && !m.expires_at && m.kind !== 'system' && !m.sending && !m.failed
   && (isVoice(m) || (!m.audio_url && (m.body || m.image_url)))
   && photosOf(m).every((ref) => ref.startsWith('chat-media/') || isSticker(ref)));
 
