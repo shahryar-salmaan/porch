@@ -7,9 +7,10 @@ import { computerMove, empty, landing, other, play, result, winLine } from '../.
 import { AppHead, Sheet } from './Shared.jsx';
 import * as chess from '../../lib/apps/chess.js';
 import { Chess } from './Chess.jsx';
+import { Ludo, soloLudo } from './Ludo.jsx';
 import './games.css';
 
-const kinds = ['chess', 'tictactoe', 'four'];
+const kinds = ['ludo', 'chess', 'tictactoe', 'four'];
 const home = '#/apps/games';
 const fields = '*,x:profiles!game_matches_x_id_fkey(display_name),o:profiles!game_matches_o_id_fkey(display_name)';
 const matches = () => supabase.from('game_matches').select(fields);
@@ -19,14 +20,36 @@ async function read(query) {
   return data;
 }
 const rpc = (name, args) => read(supabase.rpc(name, args));
+const ludos = () => supabase.from('ludo_games').select('*');
+async function withNames(rows) {
+  if (!rows.length) return [];
+  const ids = [...new Set(rows.flatMap(g => g.players))];
+  const people = await read(supabase.from('profiles').select('id,display_name').in('id',ids));
+  const names = Object.fromEntries(people.map(p => [p.id,p.display_name]));
+  return rows.map(g => ({ ...g, kind:'ludo', names }));
+}
+async function openMatch(id) {
+  const match = await read(matches().eq('id', id).maybeSingle());
+  if (match) return match;
+  return (await withNames(await read(ludos().eq('id', id))))[0];
+}
+async function listGames(me) {
+  const latest = (query,n) => read(query.order('updated_at', { ascending:false }).limit(n));
+  const [games, ludo] = await Promise.all([latest(matches(),60), latest(ludos(),40)]);
+  return [...games, ...await withNames(ludo)].filter(g => !g.hidden_by.includes(me))
+    .sort((a,b) => rank(a,me) - rank(b,me) || b.updated_at.localeCompare(a.updated_at));
+}
 const playing = g => g.status === 'playing';
-const mine = (g, me) => g[g.turn + '_id'] === me;
+const mine = (g, me) => g.players ? g.players[g.turn] === me : g[g.turn + '_id'] === me;
 const side = (g, me) => g.x_id === me ? 'x' : 'o';
-const rank = (g, me) => !playing(g) ? 2 : mine(g, me) ? 0 : 1;
-const opponent = (g, me, t) => g[other(side(g, me))]?.display_name || t('gm_friend');
+const rank = (g, me) => !playing(g) || g.out_players?.includes(me) ? 2 : mine(g, me) ? 0 : 1;
+const opponent = (g, me, t) => g.players
+  ? g.players.filter(p => p !== me).map(p => g.names[p] || t('gm_friend')).join(', ')
+  : g[other(side(g, me))]?.display_name || t('gm_friend');
 
 function status(g, me, t) {
-  const name = opponent(g, me, t);
+  if (playing(g) && g.out_players?.includes(me)) return t('gm_left');
+  const name = g.players ? g.names[g.winner || g.players[g.turn]] || t('gm_friend') : opponent(g, me, t);
   if (playing(g)) return t(mine(g, me) ? 'gm_turn' : 'gm_wait', { name });
   if (g.winner) return t(g.winner === me ? 'gm_won' : 'gm_lost', { name });
   return t(g.status === 'draw' ? 'gm_draw' : 'gm_cancelled');
@@ -44,15 +67,16 @@ function Lobby({ me }) {
   const [reload, setReload] = useState(0);
   useEffect(() => {
     let active = true;
-    read(matches().order('updated_at', { ascending: false }).limit(60)).then(rows => {
-      if (active) setGames(rows.filter(g => !g.hidden_by.includes(me)).sort((a,b) => rank(a,me) - rank(b,me)));
-    }).catch(showError);
+    listGames(me).then(rows => {
+      if (active) setGames(rows);
+    }).catch(error => { if (active) { setGames(false); showError(error); } });
     return () => { active = false; };
   }, [me, reload]);
 
   async function hide(g) {
     try {
-      await rpc('game_hide', { p_match: g.id, p_hide: true });
+      if (g.players) await rpc('ludo_hide', { p_game:g.id, p_hide:true });
+      else await rpc('game_hide', { p_match: g.id, p_hide: true });
       setGames(rows => rows.filter(row => row.id !== g.id));
     } catch (error) { showError(error); }
   }
@@ -67,12 +91,12 @@ function Lobby({ me }) {
         </button>)}</div>
     </section>)}
     <h3>{t('gm_matches')}</h3>
-    {!games ? t('loading') : !games.length ? <p className="muted">{t('gm_none')}</p> : games.map(g =>
+    {games === false ? t('gm_missing') : !games ? t('loading') : !games.length ? <p className="muted">{t('gm_none')}</p> : games.map(g =>
       <div className="row card" key={g.id}>
         <a className="grow row" href={home + '/' + g.id}><Mini kind={g.kind} />
           <div><strong>{opponent(g, me, t)}</strong><div className="small">{t('gm_' + g.kind)} · {status(g, me, t)}</div></div>
         </a>
-        {!playing(g) && <button className="btn small" onClick={() => hide(g)}>{t('gm_hide')}</button>}
+        {rank(g,me) === 2 && <button className="btn small" onClick={() => hide(g)}>{t('gm_hide')}</button>}
       </div>)}
     {pick && <Invite kind={pick} close={() => setPick(null)} />}
   </>;
@@ -81,6 +105,8 @@ function Lobby({ me }) {
 function Invite({ kind, close }) {
   const t = useT();
   const { rel } = useApp();
+  const multi = kind === 'ludo';
+  const [chosen, setChosen] = useState([]);
   const [friends, setFriends] = useState(null);
   const [search, setSearch] = useState('');
   const [busy, setBusy] = useState(false);
@@ -93,15 +119,22 @@ function Invite({ kind, close }) {
   async function start(id) {
     setBusy(true);
     try {
-      const match = await rpc('game_start', { p_other: id, p_kind: kind });
+      const match = multi ? await rpc('ludo_start', { p_friends:chosen })
+        : await rpc('game_start', { p_other: id, p_kind: kind });
       location.hash = home + '/' + match;
     } catch (error) { setBusy(false); showError(error); }
   }
-  return <Sheet title={t('gm_' + kind)} onClose={close}>
+  function toggle(id) {
+    if (!multi) start(id);
+    else setChosen(chosen.includes(id) ? chosen.filter(p => p !== id) : [...chosen,id]);
+  }
+  return <Sheet title={t('gm_' + kind)} onClose={close} className="gm-picker">
+    {multi && <button className="btn primary" disabled={busy || !chosen.length} onClick={() => start()}>{t('gm_invite',{ n:chosen.length })}</button>}
     <input autoFocus placeholder={t('search')} value={search} onChange={e => setSearch(e.target.value)} />
     {!friends ? t('loading') : !friends.length ? t('gm_noFriends') : friends.filter(p =>
       (p.display_name + ' @' + p.username).toLowerCase().includes(search.toLowerCase())).map(p =>
-      <button className="btn" disabled={busy} key={p.id} onClick={() => start(p.id)}>{p.display_name} @{p.username}</button>)}
+      <button className="btn" aria-pressed={multi ? chosen.includes(p.id) : undefined}
+        disabled={busy || (chosen.length === 3 && !chosen.includes(p.id))} key={p.id} onClick={() => toggle(p.id)}>{p.display_name} @{p.username}</button>)}
   </Sheet>;
 }
 
@@ -118,7 +151,7 @@ function useOpponent(g, enabled, setGame) {
     async function check() {
       const request = controller = new AbortController();
       try {
-        const row = await read(supabase.from('game_matches').select('*').eq('id', g.id).abortSignal(request.signal).single());
+        const row = await read(supabase.from(g.players ? 'ludo_games' : 'game_matches').select('*').eq('id', g.id).abortSignal(request.signal).single());
         if (request.signal.aborted) return;
         if (row.updated_at !== g.updated_at) {
           setGame({ ...g, ...row });
@@ -142,6 +175,7 @@ function useOpponent(g, enabled, setGame) {
 }
 
 function practice(kind, me, t, first = true) {
+  if (kind === 'ludo') return soloLudo(me,t);
   return { kind, board: kind === 'chess' ? chess.START : empty(kind), turn: 'x', status: 'playing',
     x_id: first ? me : 'cpu', o_id: first ? 'cpu' : me,
     [first ? 'o' : 'x']: { display_name: t('gm_cpu') } };
@@ -176,16 +210,16 @@ function Match({ id, me }) {
   useEffect(() => {
     if (solo) return;
     let active = true;
-    read(matches().eq('id', id).maybeSingle()).then(row => {
+    openMatch(id).then(row => {
       if (active) row ? setGame(row) : setMissing(true);
     }).catch(error => { setMissing(true); showError(error); });
     return () => { active = false; };
   }, [id, solo]);
   const [level, setLevel] = useState(2);
-  const waiting = g && playing(g) && !mine(g, me);
+  const waiting = g && rank(g,me) === 1;
   useOpponent(g, !solo && waiting && !busy, setGame);
   useEffect(() => {
-    if (!solo || !waiting) return;
+    if (!solo || !waiting || g.players) return;
     const timer = setTimeout(() => {
       const choice = g.kind === 'chess' ? chess.uci(chess.bestMove(chess.parse(g.board), level))
         : computerMove(g.kind, g.board, g.turn);
@@ -206,11 +240,21 @@ function Match({ id, me }) {
     } catch (error) { showError(error); }
     finally { setBusy(false); }
   }
+  async function sendLudo(action,args) {
+    if (busy) return;
+    setBusy(true);
+    try {
+      const row = await rpc(action, { p_game:id, ...args });
+      setGame({ ...g, ...row });
+    } catch (error) { showError(error); }
+    finally { setBusy(false); }
+  }
   async function resign() {
     if (!await ask(t('gm_sure'), { confirm: t('gm_resign') })) return;
     setBusy(true);
     try {
-      await rpc('game_resign', { p_match: id });
+      if (g.players) await rpc('ludo_leave', { p_game:id });
+      else await rpc('game_resign', { p_match: id });
       location.hash = home;
     } catch (error) { setBusy(false); showError(error); }
   }
@@ -218,10 +262,11 @@ function Match({ id, me }) {
   return <>
     <AppHead title={t(g ? 'gm_' + g.kind : 'ma_games')} back={home} />
     {!g ? t(missing ? 'gm_missing' : 'loading') : <section className="card gm-match">
-      <div className="row"><strong className="grow">{opponent(g, me, t)}</strong>
-        {t('gm_you', { side: pieceName(g.kind, side(g, me), t) })}</div>
+      {!g.players && <div className="row"><strong className="grow">{opponent(g, me, t)}</strong>
+        {t('gm_you', { side: pieceName(g.kind, side(g, me), t) })}</div>}
       <h3 role="status">{status(g, me, t)}</h3>
-      <Board me={me} g={g} move={playing(g) && !waiting && !busy ? move : null} />
+      {g.players ? <Ludo g={g} me={me} solo={solo} busy={busy} send={sendLudo} setGame={setGame} /> :
+        <Board me={me} g={g} move={playing(g) && !waiting && !busy ? move : null} />}
       {solo && g.kind === 'chess' && <div className="row">
         <select aria-label={t('gm_difficulty')} value={level} onChange={e => setLevel(+e.target.value)}>
           {[1,2,3].map(n => <option key={n} value={n}>{t('gm_level' + n)}</option>)}
@@ -229,16 +274,17 @@ function Match({ id, me }) {
         <button className="btn" disabled={!(mine(g,me) ? g.previous?.previous : g.previous)}
           onClick={() => setGame(mine(g,me) ? g.previous.previous : g.previous)}>{t('gm_undo')}</button>
       </div>}
-      {solo ? <div className="row">
+      {solo && !g.players && <div className="row">
         <button className="btn primary" onClick={() => setGame(practice(g.kind, me, t, g.x_id === me))}>{t('gm_again')}</button>
         <button className="btn" onClick={() => setGame(practice(g.kind, me, t, g.x_id !== me))}>{t('gm_switch')}</button>
-      </div> : playing(g) && <button className="btn danger" disabled={busy} onClick={resign}>{t('gm_resign')}</button>}
+      </div>}
+      {!solo && rank(g,me) !== 2 && <button className="btn danger" disabled={busy} onClick={resign}>{t('gm_resign')}</button>}
     </section>}
   </>;
 }
 
 function Mini({ kind }) {
-  return <span aria-hidden="true" className={'gm-mini ' + kind}>{kind === 'chess' ? '♞' : kind === 'four' ? '●●●●' : '×○'}</span>;
+  return <span aria-hidden="true" className={'gm-mini ' + kind}>{kind === 'ludo' ? '⚄' : kind === 'chess' ? '♞' : kind === 'four' ? '●●●●' : '×○'}</span>;
 }
 
 function pieceName(kind, p, t) {

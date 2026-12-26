@@ -2002,6 +2002,12 @@ const en = {
   err_mini_full: 'This list is full. Delete some old ones first.',
 
   // Games
+  gm_ludo: 'Ludo', gm_blue: 'Blue', gm_green: 'Green', gm_self: 'You', gm_bot: 'Computer {n}',
+  gm_yard: 'Yard', gm_home: 'Home', gm_step: 'Step {n}', gm_move: 'Move {n} · {pos}',
+  gm_roll: 'Roll', gm_rolled: '{color} rolled {n}', gm_piece: '{color} piece {n} · {pos}',
+  gm_count: '{n} players', gm_players: 'Players', gm_left: 'You left', gm_out: ' (left)',
+  gm_skip: 'Skip after 12 hours', gm_invite: 'Invite {n} of up to 3 friends',
+  gm_rules: 'Roll a six to start. Stars are safe. Roll again after a six, a capture or reaching home. Three sixes in a row end your turn. Reach home by exact roll with all four pieces to win.',
   gm_chess: 'Chess', gm_level1: 'Easy', gm_level2: 'Normal', gm_level3: 'Hard', gm_difficulty: 'Difficulty',
   gm_white: 'White', gm_black: 'Black', gm_check: 'Check', gm_mate: 'Checkmate', gm_undo: 'Take back',
   gm_promote: 'Promote pawn', gm_p: 'Pawn', gm_n: 'Knight', gm_b: 'Bishop', gm_k: 'King', gm_q: 'Queen', gm_r: 'Rook',
