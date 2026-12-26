@@ -410,6 +410,7 @@ private fun IdCheck(r: VerifyQueueItem, onClose: () -> Unit, onDone: () -> Unit)
     }
     LaunchedEffect(Unit) { open() }
     Dialog(onDismissRequest = onClose, properties = DialogProperties(usePlatformDefaultWidth = false, securePolicy = SecureFlagPolicy.SecureOn)) {
+        com.porch.app.ui.components.MessagesHere()
         Scaffold(topBar = {
             TopAppBar(navigationIcon = { IconButton(onClick = onClose) { Icon(PorchIcons.Close, "Close") } }, title = { Text("Check ID", maxLines = 1) })
         }) { pad ->

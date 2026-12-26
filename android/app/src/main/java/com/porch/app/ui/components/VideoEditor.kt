@@ -112,6 +112,7 @@ fun VideoEditor(uri: Uri, room: VideoRoom, chat: Boolean, onDismiss: () -> Unit,
     }
     fun stop() { job?.cancel(); job = null; work = null }
     Dialog(onDismissRequest = { if (work != null) stop() else onDismiss() }, properties = DialogProperties(usePlatformDefaultWidth = false, decorFitsSystemWindows = false, dismissOnClickOutside = false)) {
+        com.porch.app.ui.components.MessagesHere()
         LaunchedEffect(uri) {
             attempt {
                 withContext(Dispatchers.IO) { VideoFrames(context, uri).use { frames ->

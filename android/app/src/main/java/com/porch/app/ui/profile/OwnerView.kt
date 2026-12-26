@@ -49,6 +49,7 @@ import kotlinx.coroutines.launch
 @Composable
 fun OwnerViewStart(p: Profile, onClose: () -> Unit) {
     Dialog(onDismissRequest = onClose, properties = DialogProperties(usePlatformDefaultWidth = false)) {
+        com.porch.app.ui.components.MessagesHere()
         val scope = rememberCoroutineScope()
         var verified by remember { mutableStateOf(false) }
         var starting by remember { mutableStateOf(false) }

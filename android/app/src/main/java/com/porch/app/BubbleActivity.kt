@@ -306,9 +306,12 @@ class FloatingChatActivity : BubbleActivity() {
         WhenClosed(shown, checks, ::putAway)
         // Leave room at the top for the row of chat heads.
         val gap = if (com.porch.app.notify.ChatHeadService.current != null) 76.dp else 8.dp
-        // The window grows out of the chat's head at the top and shrinks back into it, like Messenger.
-        val origin = com.porch.app.notify.ChatHeadService.current?.openHeadX()
-        FloatingChatFrame(shown, ::close, gap, origin, content)
+        // The window grows out of the stack of heads and shrinks back into it, like Messenger.
+        val heads = com.porch.app.notify.ChatHeadService.current
+        FloatingChatFrame(shown, ::close, gap, heads?.let { { it.stackMiddle() } }) {
+            content()
+            com.porch.app.ui.components.MessagesHere(windowOpen)
+        }
     }
 }
 
@@ -327,11 +330,11 @@ internal fun WhenClosed(shown: MutableTransitionState<Boolean>, checks: Int, the
 @Composable
 fun FloatingChatFrame(
     shown: MutableTransitionState<Boolean>, onClose: () -> Unit, topGap: androidx.compose.ui.unit.Dp = 8.dp,
-    /** Across the top (0..1) where the chat's head is: the window opens from there. Null: slide up from the bottom. */
-    headX: Float? = null,
+    /** Where the stack of heads is on the screen, in pixels: the window opens from there. Null: slide up from the bottom. */
+    headAt: (() -> androidx.compose.ui.geometry.Offset)? = null,
     content: @Composable () -> Unit,
 ) {
-    val scrim by animateFloatAsState(if (shown.targetState) 0.45f else 0f, tween(if (shown.targetState) 160 else 130), label = "scrim")
+    val scrim by animateFloatAsState(if (shown.targetState) 0.45f else 0f, tween(if (shown.targetState) 160 else com.porch.app.notify.HEADS_MS.toInt()), label = "scrim")
     // While the window closes the keyboard slides away too. The chat keeps the room the keyboard
     // had until the window is gone, so it doesn't re-arrange itself on every frame of the closing
     // animation (that made closing after typing slow and jumpy).
@@ -350,17 +353,20 @@ fun FloatingChatFrame(
     ) {
         // Only drawn smaller and lighter, never taken apart: the chat inside stays built while the window is away.
         val move = androidx.compose.animation.core.rememberTransition(shown, label = "window")
+        // Exactly the heads' own movement and time (Messenger's way): window and heads leave as one thing and arrive together.
+        // Fast at first, so it is out of the way at once.
         val size = move.animateFloat({
-            if (targetState) tween(if (headX != null) 190 else 240, easing = EaseOutCubic)
-            else tween(if (headX != null) 130 else 160, easing = EaseInCubic)
+            if (headAt != null) tween(com.porch.app.notify.HEADS_MS.toInt(), easing = { com.porch.app.notify.Spring.getInterpolation(it) })
+            else if (targetState) tween(240, easing = EaseOutCubic) else tween(160, easing = EaseInCubic)
         }, label = "size") { if (it) 1f else 0f }
-        val solid = move.animateFloat({ if (targetState) tween(80) else tween(110, delayMillis = 20) }, label = "solid") { if (it) 1f else 0f }
         Box(Modifier.fillMaxSize().align(Alignment.BottomCenter).graphicsLayer {
-            alpha = solid.value
-            if (headX != null) {
-                transformOrigin = androidx.compose.ui.graphics.TransformOrigin(headX, 0f)
-                scaleX = 0.5f + 0.5f * size.value; scaleY = scaleX
-            } else translationY = this.size.height * (1f - size.value)
+            val s = size.value
+            alpha = (s * 1.7f).coerceIn(0f, 1f)
+            if (headAt != null) {
+                val p = headAt()
+                transformOrigin = androidx.compose.ui.graphics.TransformOrigin(p.x / this.size.width, p.y / this.size.height)
+                scaleX = s.coerceIn(0.02f, 1f); scaleY = scaleX   // (no swinging past its place: that would show the edges)
+            } else translationY = this.size.height * (1f - s)
         }) {
             Box(
                 Modifier.fillMaxSize()

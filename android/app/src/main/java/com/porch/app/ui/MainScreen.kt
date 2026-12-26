@@ -250,7 +250,7 @@ fun MainScreen() {
     }
     var askNotifications by remember { mutableStateOf(false) }
 
-    LaunchedEffect(Unit) { AppState.messages.collect { snackbar.showSnackbar(it) } }
+    LaunchedEffect(Unit) { AppState.messages.collect { if (com.porch.app.ui.components.MessagePlaces.none) snackbar.showSnackbar(it) } }
     LaunchedEffect(Unit) {
         AppState.actions.collect { a ->
             launch {

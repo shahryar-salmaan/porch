@@ -79,6 +79,7 @@ private enum class Under { Share, Ground, Draw, Trim }
 internal fun StoryMaker(onClose: () -> Unit, onPosted: () -> Unit) {
     com.porch.app.ui.components.HideChatHeads()
     Dialog(onDismissRequest = onClose, properties = DialogProperties(usePlatformDefaultWidth = false, decorFitsSystemWindows = false)) {
+        com.porch.app.ui.components.MessagesHere()
         StoryMakerPage(onClose, onPosted)
     }
 }
@@ -97,6 +98,7 @@ internal fun StoryMakerPage(onClose: () -> Unit, onPosted: () -> Unit, startPhot
     var writing by remember { mutableStateOf(startWriting) }
     val making = remember { Making() }
     val sharing = remember { mutableStateOf<Job?>(null) }
+    androidx.compose.runtime.DisposableEffect(making) { onDispose { making.forget() } }
 
     fun use(uri: Uri?) {
         if (uri == null) return
@@ -138,7 +140,7 @@ internal fun StoryMakerPage(onClose: () -> Unit, onPosted: () -> Unit, startPhot
                 if (step == Step.Words) Repo.postStory(me.id, null, words, bg, audience)
                 else making.post(context, d, me.id, audience)
             }.onSuccess { AppState.toast("Added to your story"); onPosted(); onClose() }
-                .onFailure { AppState.toast(if (it is androidx.media3.transformer.ExportException) "Your phone couldn't make this video. Try a shorter part, or another video." else Errors.message(it)) }
+                .onFailure { AppState.toast(storyTrouble(it)) }
             making.work = null
         }
     }
@@ -197,12 +199,25 @@ private fun LookAtMedia(d: StoryDraft) {
     }
 }
 
+/** What to say when a story couldn't be shared. */
+internal fun storyTrouble(e: Throwable): String = when {
+    e is androidx.media3.transformer.ExportException -> "Your phone couldn't make this video. Try a shorter part, or another video."
+    "file_too_big" in e.message.orEmpty() -> "This video is still too big. Cut it a little shorter and share it again."
+    else -> Errors.message(e)
+}
+
 /** Turning what is on the screen into what is posted. */
 internal class Making {
     var whole: GraphicsLayer? = null
     var over: GraphicsLayer? = null
     /** What it is doing, and how far (null: no telling). Null while nothing is going on. */
     var work by mutableStateOf<Pair<String, Float?>?>(null)
+
+    /** The finished video, kept until it is shared: when only the sending failed, sharing again doesn't make it all over. */
+    private class Made(val same: List<Any>, val things: Bitmap?, val film: com.porch.app.data.ReadyVideo)
+    private var made: Made? = null
+    fun forget() { made?.film?.forget(); made = null }
+    private fun alike(a: Bitmap?, b: Bitmap?) = if (a == null || b == null) a === b else a.sameAs(b)
 
     suspend fun picture(layer: GraphicsLayer? = whole): Bitmap { withFrameNanos { }; withFrameNanos { }; return layer!!.toImageBitmap().asAndroidBitmap().copy(Bitmap.Config.ARGB_8888, false) }
 
@@ -211,13 +226,20 @@ internal class Making {
         val uri = d.media; val v = d.film; val cut = d.cut
         if (d.isFilm && uri != null && v != null && cut != null) {
             val things = if (d.pieces.isEmpty() && d.inks.isEmpty()) null else picture(over)
-            work = "Making it small…" to 0f
-            val ready = storyFilm(context, uri, v, cut, d.zoom, d.turn, d.at, d.paint, things) { work = "Making it small…" to it }
-            try {
-                work = "Sending…" to 0f
-                val (ref, cover) = Videos.upload(me, null, ready, { p -> if (work != null) work = "Sending…" to p }, story = true)
-                Repo.postStory(me, cover, caption, d.paint.first().hex(), audience, ref)
-            } finally { ready.forget() }
+            val same = listOf(uri, cut.from, cut.to, cut.sound, d.zoom, d.turn, d.at, d.paint)
+            val ready = made?.takeIf { it.same == same && alike(it.things, things) }?.film ?: run {
+                forget()
+                var far = 0f; var again = false
+                work = "Making it small…" to 0f
+                storyFilm(context, uri, v, cut, d.zoom, d.turn, d.at, d.paint, things) {
+                    if (it < far - 0.02f) again = true   // it came out too big and is made once more, smaller
+                    far = it; work = (if (again) "Making it even smaller…" else "Making it small…") to it
+                }.also { made = Made(same, things, it) }
+            }
+            work = "Sending…" to 0f
+            val (ref, cover) = Videos.upload(me, null, ready, { p -> if (work != null) work = "Sending…" to p }, story = true)
+            Repo.postStory(me, cover, caption, d.paint.first().hex(), audience, ref)
+            forget()
             return
         }
         // a GIF goes up as it is, so it keeps moving; everything else is what you see

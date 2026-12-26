@@ -68,7 +68,7 @@ class KeptScreensTest {
         val shown = androidx.compose.animation.core.MutableTransitionState(true)
         var built = 0
         rule.setContent {
-            FloatingChatFrame(shown, {}, headX = 0.9f) { DisposableEffect(Unit) { built++; onDispose { } }; Text("hello") }
+            FloatingChatFrame(shown, {}, headAt = { androidx.compose.ui.geometry.Offset(600f, 300f) }) { DisposableEffect(Unit) { built++; onDispose { } }; Text("hello") }
         }
         rule.onNodeWithText("hello").assertIsDisplayed()
         rule.runOnIdle { shown.targetState = false }; rule.waitForIdle()

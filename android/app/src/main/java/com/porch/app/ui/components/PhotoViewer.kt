@@ -68,6 +68,7 @@ fun PhotoViewer(
         onDispose { com.porch.app.notify.ChatHeadService.current?.setCovered(false) }
     }
     Dialog(onDismissRequest = onDismiss, properties = DialogProperties(usePlatformDefaultWidth = false, decorFitsSystemWindows = false)) {
+        com.porch.app.ui.components.MessagesHere()
         PhotoPages(photos, start, onDismiss, link, onPage, footer)
     }
 }
