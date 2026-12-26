@@ -71,7 +71,7 @@ fun LinkPreviewCard(text: String, modifier: Modifier = Modifier) {
  * chat doesn't jump when the title arrives, and pages that only show a sign-in screen keep the address.
  */
 @Composable
-fun ChatLinkCard(url: String, contentColor: Color, onLongPress: () -> Unit, modifier: Modifier = Modifier) {
+fun ChatLinkCard(url: String, contentColor: Color, onLongPress: () -> Unit, onTwice: () -> Unit, modifier: Modifier = Modifier) {
     var preview by remember(url) { mutableStateOf(LinkPreviews.cached(url)) }
     LaunchedEffect(url) { if (preview == null) preview = LinkPreviews.get(url) }
     val uri = LocalUriHandler.current
@@ -82,7 +82,7 @@ fun ChatLinkCard(url: String, contentColor: Color, onLongPress: () -> Unit, modi
     val quiet = contentColor.copy(alpha = 0.72f)
     Column(
         modifier.width(ChatLinkWidth).clip(RoundedCornerShape(14.dp)).background(contentColor.copy(alpha = 0.09f))
-            .combinedClickable(onClickLabel = "Open link", onLongClickLabel = "More options", onLongClick = onLongPress) {
+            .combinedClickable(onClickLabel = "Open link", onLongClickLabel = "More options", onLongClick = onLongPress, onDoubleClick = onTwice) {
                 runCatching { uri.openUri(url) }.onFailure { com.porch.app.data.AppState.toast("No app on this phone can open that link.") }
             },
     ) {

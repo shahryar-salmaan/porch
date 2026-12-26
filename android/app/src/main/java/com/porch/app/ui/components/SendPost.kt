@@ -224,7 +224,7 @@ private fun ForwardedPhotos(refs: List<String>) {
 
 /** A post inside a chat: author, photo and a few lines. Loads only if you may see it. */
 @Composable
-fun SharedPostCard(id: Long, onOpen: (Long) -> Unit, modifier: Modifier = Modifier) {
+fun SharedPostCard(id: Long, modifier: Modifier = Modifier) {
     var post by remember(id) { mutableStateOf<FeedPost?>(null) }
     var gone by remember(id) { mutableStateOf(false) }
     LaunchedEffect(id) {
@@ -244,7 +244,7 @@ fun SharedPostCard(id: Long, onOpen: (Long) -> Unit, modifier: Modifier = Modifi
                 Text("This post isn't available", style = MaterialTheme.typography.bodyMedium, color = MaterialTheme.colorScheme.onSurfaceVariant)
             }
             p == null -> Text("Loading…", Modifier.padding(12.dp), color = MaterialTheme.colorScheme.onSurfaceVariant)
-            else -> Column(Modifier.clickable { onOpen(p.id) }.padding(10.dp), verticalArrangement = Arrangement.spacedBy(6.dp)) {
+            else -> Column(Modifier.padding(10.dp), verticalArrangement = Arrangement.spacedBy(6.dp)) {
                 Row(verticalAlignment = Alignment.CenterVertically) {
                     Avatar(p.authorAvatar, p.authorName, 24.dp)
                     Spacer(Modifier.width(8.dp))

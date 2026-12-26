@@ -31,6 +31,7 @@ import { Icon } from './Icons.jsx';
 import { MentionList } from './Mentions.jsx';
 import { PhotoViewer } from './PhotoViewer.jsx';
 import { ChatVideo } from './Video.jsx';
+import { tapOrTwice } from '../lib/doubleTap.js';
 import { videoBody } from '../lib/videos.js';
 import { files } from '../lib/files.js';
 import { useAttachment } from '../lib/attachment.js';
@@ -1412,6 +1413,8 @@ function Message({ m: msg, removes = false, onJump = null, flash = false, canPin
     if (g.held || g.swiping) lastGesture.current = Date.now();
   };
   const lastGesture = useRef(0);
+  const taps = useRef({});
+  useEffect(() => () => clearTimeout(taps.current.timer), []);
   const [viewing, setViewing] = useState(null);
   const closePhoto = useCallback(() => setViewing(null), []);
 
@@ -1478,7 +1481,8 @@ function Message({ m: msg, removes = false, onJump = null, flash = false, canPin
             if (!actions) openActions();
           }}
           onClick={(e) => { if (Date.now() - lastGesture.current < 400 || e.detail > 1) return; if (!deleted) setShowTime((v) => !v); }}
-          onDoubleClick={(e) => { if (!usable) return; e.preventDefault(); setShowTime(false); onReact(reactSet[0].kind); }}
+          onClickCapture={(e) => { if (usable && Date.now() - lastGesture.current > 400) tapOrTwice(e, taps.current, () => { setShowTime(false); onReact(reactSet[0].kind); }); }}
+          onDoubleClick={(e) => { if (!usable || Date.now() - (taps.current.at || 0) < 600) return; e.preventDefault(); setShowTime(false); onReact(reactSet[0].kind); }}
         >
           {bubble && <WornBubble b={bubble} />}
           {replied && (

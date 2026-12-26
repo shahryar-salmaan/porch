@@ -282,12 +282,13 @@ fun MessageBubble(
                     if (m.storyRef != null && !deleted) StoryLine(m.storyRef, mine, onlyEmoji(m.body), onOpenProfile, m.body == com.porch.app.ui.home.SUPER_HEART)
                     val hasPhoto = !deleted && msg.imageUrl != null
                     val emojiOnly = !deleted && !hasPhoto && msg.audioUrl == null && onlyEmoji(m.body)
+                    // double tap: your quick reaction (again to take it back), like Instagram, on every kind of message
+                    val twice = { if (!deleted) { haptics.performHapticFeedback(HapticFeedbackType.LongPress); onDoubleTap() } }
                     val click = Modifier.combinedClickable(
                         // no grey flash over the bubble on every tap; the phone's little buzz says it was felt
                         interactionSource = null, indication = null,
                         onClick = { showTime = !showTime },
-                        // double tap: ❤️ (again to take it back), like Instagram
-                        onDoubleClick = { if (!deleted) { haptics.performHapticFeedback(HapticFeedbackType.LongPress); onDoubleTap() } },
+                        onDoubleClick = twice,
                         onLongClick = { if (!deleted) { haptics.performHapticFeedback(HapticFeedbackType.LongPress); onLongPress() } },
                         onLongClickLabel = "More options",
                     )
@@ -317,12 +318,12 @@ fun MessageBubble(
                     } else if (sharedPost != null) {
                         // a shared post: its preview card, no bubble around it
                         Box(Modifier.combinedClickable(
-                            onClick = { onOpenPost(sharedPost) },
+                            onClick = { onOpenPost(sharedPost) }, onDoubleClick = twice,
                             onLongClick = { haptics.performHapticFeedback(HapticFeedbackType.LongPress); onLongPress() },
-                        )) { com.porch.app.ui.components.SharedPostCard(sharedPost, onOpenPost) }
+                        )) { com.porch.app.ui.components.SharedPostCard(sharedPost) }
                     } else if (sharedProfile != null) {
                         Box(Modifier.clip(RoundedCornerShape(18.dp)).combinedClickable(
-                            onClickLabel = "Open profile", onClick = { onOpenProfile(sharedProfile) },
+                            onClickLabel = "Open profile", onClick = { onOpenProfile(sharedProfile) }, onDoubleClick = twice,
                             onLongClick = { haptics.performHapticFeedback(HapticFeedbackType.LongPress); onLongPress() },
                         )) { com.porch.app.ui.components.SharedProfileCard(sharedProfile, onOpenProfile) }
                     } else if (emojiOnly) {
@@ -339,7 +340,7 @@ fun MessageBubble(
                                 interactionSource = null, indication = null,
                                 // tap: see it bigger, send it too, or make it a favourite
                                 onClick = { if (msg.id > 0) sticker = Stickers.nameOf(msg.imageUrl!!) else showTime = !showTime },
-                                onDoubleClick = { haptics.performHapticFeedback(HapticFeedbackType.LongPress); onDoubleTap() },
+                                onDoubleClick = twice,
                                 onLongClick = { haptics.performHapticFeedback(HapticFeedbackType.LongPress); onLongPress() },
                                 onLongClickLabel = "More options"))
                         sticker?.let { s ->
@@ -350,7 +351,7 @@ fun MessageBubble(
                     } else if (hasPhoto && m.body.isBlank() && msg.audioUrl == null) {
                         MessagePhotos(msg.photoUrls, 300.dp, Modifier.clip(shape), video = msg.video,
                             onOpen = { viewing = it },
-                            onOptions = { haptics.performHapticFeedback(HapticFeedbackType.LongPress); onLongPress() })
+                            onTwice = twice, onOptions = { haptics.performHapticFeedback(HapticFeedbackType.LongPress); onLongPress() })
                     } else Column(horizontalAlignment = if (mine) Alignment.End else Alignment.Start) {
                         // Photo with a caption: the photo stands on its own (no coloured frame round it),
                         // and the words follow in their own bubble, like Messenger. A voice note keeps both inside.
@@ -358,7 +359,7 @@ fun MessageBubble(
                         if (hasPhoto && !photoInBubble) {
                             MessagePhotos(msg.photoUrls, 300.dp, Modifier.padding(bottom = 3.dp).clip(RoundedCornerShape(18.dp)), video = msg.video,
                                 onOpen = { viewing = it },
-                                onOptions = { haptics.performHapticFeedback(HapticFeedbackType.LongPress); onLongPress() })
+                                onTwice = twice, onOptions = { haptics.performHapticFeedback(HapticFeedbackType.LongPress); onLongPress() })
                         }
                         val link = remember(m.body, hasPhoto, deleted) { if (deleted || hasPhoto) null else com.porch.app.data.LinkPreviews.firstLink(m.body) }
                         val onlyLink = link != null && msg.audioUrl == null && com.porch.app.data.LinkPreviews.isOnlyLink(m.body)
@@ -396,11 +397,11 @@ fun MessageBubble(
                                         MessagePhotos(msg.photoUrls, 260.dp,
                                             Modifier.padding(bottom = 6.dp).clip(RoundedCornerShape(14.dp)),
                                             onOpen = { viewing = it },
-                                            onOptions = { haptics.performHapticFeedback(HapticFeedbackType.LongPress); onLongPress() }, fill = true)
+                                            onTwice = twice, onOptions = { haptics.performHapticFeedback(HapticFeedbackType.LongPress); onLongPress() }, fill = true)
                                     }
                                     if (msg.audioUrl != null) VoicePlayer(
                                         msg.audioUrl, (m.audioMs ?: 0).toLong(), LocalContentColor.current, m.audioWave, m.id, unheard = !mine && VoiceFiles.isNew(msg),
-                                        onLongPress = { haptics.performHapticFeedback(HapticFeedbackType.LongPress); onLongPress() },
+                                        onLongPress = { haptics.performHapticFeedback(HapticFeedbackType.LongPress); onLongPress() }, onTwice = twice,
                                     )
                                     // A message that is only a link is its card; otherwise the words, then the card.
                                     if (m.body.isNotBlank() && !onlyLink) com.porch.app.ui.components.HugLines { onLayout ->
@@ -408,7 +409,7 @@ fun MessageBubble(
                                             style = MaterialTheme.typography.bodyLarge.copy(fontSize = 16.sp, lineHeight = 21.sp), shortLinks = true)
                                     }
                                     if (link != null) com.porch.app.ui.components.ChatLinkCard(link, LocalContentColor.current,
-                                        onLongPress = { haptics.performHapticFeedback(HapticFeedbackType.LongPress); onLongPress() },
+                                        onLongPress = { haptics.performHapticFeedback(HapticFeedbackType.LongPress); onLongPress() }, onTwice = twice,
                                         modifier = Modifier.padding(top = if (onlyLink) 0.dp else 7.dp, bottom = if (onlyLink) 0.dp else 3.dp))
                                 }
                             }
@@ -808,6 +809,7 @@ private fun MessagePhotos(
     maxHeight: androidx.compose.ui.unit.Dp,
     modifier: Modifier,
     onOpen: (String) -> Unit,
+    onTwice: () -> Unit,
     onOptions: () -> Unit,
     fill: Boolean = false,
     video: com.porch.app.data.VideoRef? = null,
@@ -815,14 +817,14 @@ private fun MessagePhotos(
     if (video != null) {
         val url = attachmentUrl(photos.first())
         com.porch.app.ui.components.VideoCard(video, cover = url) { open ->
-            ChatPhoto(url, maxHeight, modifier.combinedClickable(onClick = open, onLongClick = onOptions, onLongClickLabel = "More options"), shapeKey = photos.first())
+            ChatPhoto(url, maxHeight, modifier.combinedClickable(onClick = open, onDoubleClick = onTwice, onLongClick = onOptions, onLongClickLabel = "More options"), shapeKey = photos.first())
         }
         return
     }
     if (photos.size == 1) {
         val url = attachmentUrl(photos.first())
         ChatPhoto(url, maxHeight, modifier.combinedClickable(
-            onClick = { if (url != null) onOpen(photos.first()) }, onLongClick = onOptions, onLongClickLabel = "More options",
+            onClick = { if (url != null) onOpen(photos.first()) }, onDoubleClick = onTwice, onLongClick = onOptions, onLongClickLabel = "More options",
         ), shapeKey = photos.first(), fill = fill)
         return
     }
@@ -837,7 +839,7 @@ private fun MessagePhotos(
                             modifier = Modifier.weight(1f).height(108.dp)
                                 .background(MaterialTheme.colorScheme.surfaceContainerHighest)
                                 .combinedClickable(
-                                    onClick = { if (url != null) onOpen(ref) }, onLongClick = onOptions,
+                                    onClick = { if (url != null) onOpen(ref) }, onDoubleClick = onTwice, onLongClick = onOptions,
                                     onClickLabel = "View photo", onLongClickLabel = "More options",
                                 ),
                         )
