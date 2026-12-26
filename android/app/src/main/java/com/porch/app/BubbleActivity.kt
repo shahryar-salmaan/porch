@@ -113,6 +113,7 @@ open class BubbleActivity : ComponentActivity() {
                     when (status) {
                         is AppStatus.SignedIn -> {
                             KeptScreens(kept, screen, windowOpen, windowSettled) { target, onScreen ->
+                                if (target == LIST) com.porch.app.ui.chats.ChatBell.Looked(here = onScreen)
                                 if (target == LIST) com.porch.app.ui.chats.ChatsScreen(
                                     onOpenChat = { openChat(it) },
                                     onNewChat = { openChat(NEW) },

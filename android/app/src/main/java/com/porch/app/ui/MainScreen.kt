@@ -409,7 +409,10 @@ fun MainScreen() {
                     })
                 }
                 FriendsRoute -> FriendsScreen(profile, onFindPeople = { nav.navigate(SearchRoute) })
-                ChatsRoute -> ChatsScreen(chat, onNewChat = { nav.navigate(NewChatRoute) }, onNotificationSettings = { nav.navigate(SettingsSectionRoute("notifications")) }, onOpenProfile = profile)
+                ChatsRoute -> {
+                    com.porch.app.ui.chats.ChatBell.Looked(here = pager.settledPage == n)
+                    ChatsScreen(chat, onNewChat = { nav.navigate(NewChatRoute) }, onNotificationSettings = { nav.navigate(SettingsSectionRoute("notifications")) }, onOpenProfile = profile)
+                }
                 AppsRoute -> {
                     com.porch.app.ui.apps.AppsScreen(onOpen = { app ->
                         if (app == com.porch.app.ui.apps.MiniApp.Notes) nav.navigate(MiniAppRoute("notes"))

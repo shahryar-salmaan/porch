@@ -109,6 +109,7 @@ in plain words and keep setup steps simple.
 - A GIF cover is never cut (it would stop moving): where it sits is written behind its address, `?at=50,20,1.5` (`CoverPlace.kt`, `src/lib/coverPlace.js`, same examples in both tests). Show covers with `CoverImage` / `CoverPhoto`, and take off `?…` before treating the address as a file.
 - Shop: a thing is shown as it will really look before it is bought (a theme or effect on a whole small profile, a chat theme in a chat).
 - Covers are cut to 2.7:1 when picked (`COVER_RATIO` in `PhotoCrop.kt` and `PhotoCrop.jsx`, the same in both).
+- The red number on Chats (`ChatBell.kt`, `src/lib/chatBell.js`, same examples in both tests; the owner's wish) counts chats with something new since you last looked at the list. Looking clears only the number: chats stay unread, and nothing is sent. Kept on the device, per profile.
 - The chats list looks like Messenger's: time top right (`listTime`, same in both apps), "Seen" is their small picture on the right, the last line is always one line (`oneLine`). The streak is small and grey beside the name.
 - The chats list's last lines come from `chat_inbox` / `my_chats` (118: `last_sticker`, `last_sender_name`).
 - An @username in a text is shown as the person's name (`MentionNames.kt`, `src/lib/mentionNames.js`), in chats, posts, comments, quotes and the chats list. The text itself always keeps the username: never save the name in it. Names are looked up together, once a visit.

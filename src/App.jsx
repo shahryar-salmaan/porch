@@ -18,6 +18,7 @@ import { FeedbackHost, showError } from './lib/feedback.jsx';
 import Download, { GetAppBar } from './components/Download.jsx';
 import { lazyPage } from './lib/lazyPage.js';
 import { closeView, viewAs } from './lib/viewAs.js';
+import { countChats, freshChats } from './lib/chatBell.js';
 import ViewBar from './components/ViewBar.jsx';
 import ChatSkeleton from './components/ChatSkeleton.jsx';
 
@@ -289,9 +290,9 @@ function SignedIn({ accountId }) {
     return () => clearTimeout(timer);
   }, []);
 
-  const updateChatUnread = useCallback((rows) => {
-    setChatUnread(rows.filter((chat) => Number(chat.unread) > 0).length);
-  }, []);
+  const updateChatUnread = useCallback((rows, looking = false) => {
+    setChatUnread(viewAs ? freshChats(rows, null) : countChats(myId, rows, looking)); // the owner's view remembers nothing
+  }, [myId]);
 
   useEffect(() => {
     if (!myId) return;
