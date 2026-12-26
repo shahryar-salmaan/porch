@@ -162,7 +162,7 @@ sh_ "input keyevent 4; sleep 0.4; input keyevent 4"; sleep 3; left || fail "Pres
 echo "ok  back-leaves"; sh_ am start -n $PKG/.MainActivity > /dev/null
 # a video from the phone is cut, made small and sent
 adb push "$HERE/tiny.mp4" /sdcard/Movies/tiny.mp4 > /dev/null; sh_ am broadcast -a android.intent.action.MEDIA_SCANNER_SCAN_FILE -d file:///sdcard/Movies/tiny.mp4 > /dev/null; sleep 2
-look home-again "What's new?"; tap "What's new?"; look new-post "Add a video"
+look home-again "What's new?"; tap "What.s new."; look new-post "Add a video"
 tap "Add a video"; sleep 4; words > "$OUT/picker.txt"; tap "tiny.mp4.*"; sleep 3
 case $(words) in
   *"Use video"*) look editor "Trim"; tap "Use video"; look chosen "Remove video"; tap Post; asked "200 POST porch-photos[^ ]*/file/videos/"; echo "ok  video-sent";;
