@@ -72,7 +72,7 @@ class OwnerShots {
             com.porch.app.ui.settings.WaitingCard(if (dark) listOf(com.porch.app.ui.settings.Waiting("Reports", 0, "", "", com.porch.app.ui.components.PorchIcons.Flag))
                 else listOf(com.porch.app.ui.settings.Waiting("Reports", 1, "report to check", "reports to check", com.porch.app.ui.components.PorchIcons.Flag), com.porch.app.ui.settings.Waiting("Verification", 22, "badge request", "badge requests", com.porch.app.ui.components.PorchIcons.Verified))) {}
             com.porch.app.ui.settings.TodayCard(com.porch.app.data.AdminDay("2026-12-25", signups = 4, posts = 31, comments = 120, messages = 2412), com.porch.app.data.AdminDay("2026-12-24", signups = 9, posts = 44, comments = 201, messages = 5100))
-            com.porch.app.ui.settings.TopPeopleBody(if (dark) "posts" else "time", {}, 7, {}, listOf(r("Nadia Rahman", 18720, "5h 12m", "6 days"), r("Rafi", 9000, "2h 30m", "5 days"), r("Mim", 900, "15m", "1 day")),
+            com.porch.app.ui.settings.TopPeopleBody(if (dark) "calls" else "time", {}, 7, {}, listOf(r("Nadia Rahman", 18720, "5h 12m", "6 days"), r("Rafi", 9000, "2h 30m", "5 days"), r("Mim", 900, "15m", "1 day")),
                 (1..14).map { com.porch.app.data.AppTimeDay("2026-12-$it", it * 17 % 90 + 20) }, null, {})
             com.porch.app.ui.settings.Totals(listOf("Accounts" to 195, "New this week" to 60, "Here this week" to 140, "Posts" to 1204, "Banned" to 1))
         }

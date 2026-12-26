@@ -172,7 +172,7 @@ internal fun AccountSection() {
                 scope.launch {
                     PushTokens.unregister(context)
                     attempt { Repo.deleteMyAccount(me.profiles.map { it.id }) }
-                        .onSuccess { AppState.signOut() }
+                        .onSuccess { AppState.signOut(gone = true) }
                         .onFailure { AppState.toast(Errors.message(it)) }
                 }
             }) { Text("Delete") }

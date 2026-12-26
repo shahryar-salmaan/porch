@@ -1,3 +1,4 @@
+import { callFirst } from '../lib/callFirst.js';
 import { LINK_KINDS } from '../lib/verification.js';
 import { useLook } from '../lib/looks.js';
 import ShopEffect from './ShopEffect.jsx';
@@ -295,6 +296,7 @@ export default function Profile({ username }) {
             {mineOther && (
               <button className="btn primary" onClick={async () => {
                 // stay on this page after switching, ready to edit it
+                if (!(await callFirst())) return;
                 const { error } = await supabase.rpc('set_active_profile', { p: profile.id });
                 if (error) return showError(error);
                 window.location.reload();
@@ -704,7 +706,7 @@ function ProfileMenu({ profile, isMe, onPreview, blocked, friends, onUnfriend, o
           {isMe && (
             <button onClick={async () => {
               setOpen(false);
-              if (await ask(t(signOutText(accountId)), { danger: false, confirm: t('signOut') })) supabase.auth.signOut({ scope: 'local' });
+              if (await ask(t(signOutText(accountId)), { danger: false, confirm: t('signOut') }) && await callFirst()) supabase.auth.signOut({ scope: 'local' });
             }}><Icon name="logout" size={18} /> {t('signOut')}</button>
           )}
         </div>

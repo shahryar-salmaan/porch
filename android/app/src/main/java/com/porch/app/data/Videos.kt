@@ -25,7 +25,7 @@ data class VideoRoom(
     @SerialName("chat_days") val chatDays: Int = 30,
     @SerialName("posts_left") val postsLeft: Int = 0,
     @SerialName("chats_left") val chatsLeft: Int = 0,
-    /** Null while the database doesn't know videos in stories yet (update 143). */
+    /** Null while the database doesn't know videos in stories yet (update 144). */
     @SerialName("stories_left") val storiesLeft: Int? = null,
 )
 

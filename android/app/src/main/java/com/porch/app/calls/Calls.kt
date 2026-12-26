@@ -293,6 +293,10 @@ object Calls {
     }
     fun route(r: CallRoute) { line?.audio?.choose(r) }
 
+    /** Ends it and waits (not for long) until the other side and the server know: for just before you become somebody else. */
+    suspend fun hangUp() { finish(); kotlinx.coroutines.withTimeoutOrNull(2_500) { saying?.join() } }
+    private var saying: Job? = null
+
     /** Ends it. [say] false: the other side or the database ended it. */
     fun finish(end: CallEnd? = null, say: Boolean = true) {
         val c = _now.value ?: return
@@ -302,7 +306,7 @@ object Calls {
         val id = c.id
         done = id
         val from = if (c.mine) "caller" else "callee"
-        scope.launch {
+        saying = scope.launch {
             if (id != null && say) {
                 launch { runCatching { Repo.endCall(id, if (c.phase == CallPhase.Ringing) "declined" else "cancelled") } }
                 runCatching { l?.channel?.broadcast("sig", buildJsonObject { put("from", from); put("t", "bye") }) }

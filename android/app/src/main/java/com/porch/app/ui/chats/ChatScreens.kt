@@ -385,7 +385,7 @@ object Drafts {
 }
 
 private enum class ChatInbox(val title: String) {
-    Main("Chats"), Requests("Message requests"), Ignored("Ignored chats"),
+    Main("Chats"), Requests("Message requests"), Ignored("Ignored chats"), Calls("Calls"),
 }
 
 internal enum class ChatFilter(val label: String) {
@@ -519,6 +519,7 @@ fun ChatsScreen(
                 navigationIcon = { if (!mainInbox) BackButton { inbox = ChatInbox.Main } },
                 actions = {
                     if (mainInbox) {
+                        IconButton(onClick = { inbox = ChatInbox.Calls }) { Icon(PorchIcons.Call, "Recent calls") }
                         if (onOpenApp != null) IconButton(onClick = onOpenApp) {
                             androidx.compose.foundation.Image(androidx.compose.ui.res.painterResource(com.porch.app.R.drawable.ic_porch_logo), "Open Porch",
                                 Modifier.size(30.dp).clip(RoundedCornerShape(9.dp)))
@@ -566,7 +567,8 @@ fun ChatsScreen(
                 shape = RoundedCornerShape(20.dp))
         },
     ) { pad ->
-        PullToRefreshBox(refreshing, { refreshing = true; ChatCache.refreshAll(); AppState.bumpChats() }, Modifier.padding(pad).fillMaxSize()) {
+        if (inbox == ChatInbox.Calls) RecentCalls(version, onOpenChat, Modifier.padding(pad))
+        else PullToRefreshBox(refreshing, { refreshing = true; ChatCache.refreshAll(); AppState.bumpChats() }, Modifier.padding(pad).fillMaxSize()) {
             val visible = if (ignoredInbox) ignoredChats else chats
             val pins by AppState.pinnedChats.collectAsState()
             when {
@@ -597,11 +599,11 @@ fun ChatsScreen(
                             pinned.sortedByDescending { pins[it.id] } + rest
                         }
                         ChatInbox.Requests -> visible.filter { it.requestState == "pending" }
-                        ChatInbox.Ignored -> visible
+                        else -> visible
                     }
                     if (rows.isEmpty() && !searching && !(requestsOpen && declined.isNotEmpty())) item(key = "empty") {
                         val (title, description) = when (inbox) {
-                            ChatInbox.Ignored -> "No ignored chats" to "Chats you ignore are moved here."
+                            ChatInbox.Ignored, ChatInbox.Calls -> "No ignored chats" to "Chats you ignore are moved here."
                             ChatInbox.Requests -> "No message requests" to "When someone who isn't your friend writes to you, it shows here first."
                             ChatInbox.Main -> when (filter) {
                                 ChatFilter.All -> "No chats yet" to "Message a friend or start a group."
@@ -2229,7 +2231,7 @@ private fun OneChat(
 
 /** Grey outline of a chat row while the list loads. */
 @Composable
-private fun ChatRowSkeleton() {
+internal fun ChatRowSkeleton() {
     Row(Modifier.fillMaxWidth().padding(horizontal = Space.lg, vertical = 10.dp), verticalAlignment = Alignment.CenterVertically) {
         Box(Modifier.size(56.dp).clip(CircleShape).shimmer())
         Spacer(Modifier.width(Space.md))

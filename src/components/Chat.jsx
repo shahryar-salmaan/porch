@@ -181,6 +181,7 @@ export function ChatList({ section }) {
           <h1 className="page-title">{t(titleKey)}</h1>
         </div>
         {mainInbox && <div className="row tight">
+          <a className="round-btn" href="#/chats/calls" aria-label={t('calls')} title={t('calls')}><Icon name="call" size={20} /></a>
           <button className={`round-btn ${mode === 'group' ? 'on' : ''}`} aria-label={t('newGroup')} title={t('newGroup')} onClick={() => setMode(mode === 'group' ? null : 'group')}>
             <Icon name="people" size={21} />
           </button>

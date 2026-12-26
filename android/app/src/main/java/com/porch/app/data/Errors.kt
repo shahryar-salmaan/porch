@@ -141,6 +141,7 @@ object Errors {
             raw.contains("not_enough_coins") -> "There aren't enough coins for that."
             raw.contains("account_same") -> "You are already using that account."
             raw.contains("account_expired") -> "That sign-in has ended. Add the account again with its password."
+            raw.contains("call_goes_on") -> "You're still in your call."
             raw.contains("account_too_many") -> "You can keep up to ${Accounts.MOST} accounts here. Remove one in Settings first."
             raw.contains("account_not_kept") -> "Couldn't save your sign-in on this phone. Free up some space and try again."
             raw.contains("poll_ended") -> "This poll has ended."

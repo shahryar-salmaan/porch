@@ -1,3 +1,4 @@
+import { callFirst } from '../lib/callFirst.js';
 import { useCallback, useState } from 'react';
 import { useDismiss } from '../lib/useDismiss.js';
 import { Icon } from './Icons.jsx';
@@ -137,7 +138,7 @@ export function ProfileMenu() {
           </a>
           <button className="menu-icon-row" onClick={async () => {
             setOpen(false);
-            if (await ask(t(signOutText(accountId)), { danger: false, confirm: t('signOut') })) supabase.auth.signOut({ scope: 'local' });
+            if (await ask(t(signOutText(accountId)), { danger: false, confirm: t('signOut') }) && await callFirst()) supabase.auth.signOut({ scope: 'local' });
           }}>
             <Icon name="logout" size={18} /> {t('signOut')}
           </button>

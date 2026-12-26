@@ -361,6 +361,14 @@ data class CallPerson(val id: String, @SerialName("display_name") val displayNam
 @Serializable
 data class RingingCall(val id: String, @SerialName("chat_id") val chatId: String, val ago: Int = 0, val person: CallPerson)
 
+/** One call in the list of recent calls (update 143); [id] is the call's line in the chat. */
+@Serializable
+data class RecentCall(
+    val id: Long, @SerialName("chat_id") val chatId: String, val at: String, val mine: Boolean, val answered: Boolean, val seconds: Int? = null,
+    @SerialName("person_id") val personId: String, val username: String = "", @SerialName("display_name") val displayName: String = "",
+    @SerialName("avatar_url") val avatarUrl: String? = null, val verified: String? = null,
+)
+
 /** A message request you declined (update 128). */
 @Serializable
 data class DeclinedRequest(
@@ -708,7 +716,7 @@ data class Story(
     val audience: String = "friends",
     @SerialName("created_at") val createdAt: String = "",
     val author: MiniProfile? = null,
-    /** A video story (database update 143); [imageUrl] is its first moment. */
+    /** A video story (database update 144); [imageUrl] is its first moment. */
     val video: VideoRef? = null,
 )
 
@@ -842,6 +850,19 @@ data class TopChatter(
     val verified: String? = null,
     val sent: Long = 0,
     val chats: Long = 0,
+)
+
+/** Who talks the most (143): only how much, never with whom. */
+@Serializable
+data class TopCaller(
+    val id: String,
+    val username: String = "",
+    @SerialName("display_name") val displayName: String = "",
+    @SerialName("avatar_url") val avatarUrl: String? = null,
+    val verified: String? = null,
+    val seconds: Long = 0,
+    val calls: Long = 0,
+    val started: Long = 0,
 )
 
 /** One person's numbers for the owner (131). Times are in seconds, by_day in minutes; the counts are of the last 30 days. */

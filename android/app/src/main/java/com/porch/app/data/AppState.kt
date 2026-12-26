@@ -434,6 +434,7 @@ object AppState {
 
     fun switchProfile(id: String) {
         scope.launch {
+            if (!com.porch.app.calls.CallFirst.ready()) return@launch
             attempt { Repo.setActiveProfile(id) }
                 .onSuccess { switching = true; com.porch.app.ui.chats.ChatCache.clear(); reload(); bump(); bumpChats() }
                 .onFailure { toast(Errors.message(it)) }
@@ -487,9 +488,11 @@ object AppState {
         if (kind == "verified" && me != null) reload()   // the new badge shows at once
     }
 
-    fun signOut(beforeSignOut: suspend () -> Unit = {}) {
+    /** [gone]: the account is deleted, so there is nothing to ask any more. */
+    fun signOut(gone: Boolean = false, beforeSignOut: suspend () -> Unit = {}) {
         if (ViewAs.on) return toast("This is a read-only view. Tap Exit at the top to go back to your own account.")
         scope.launch {
+            if (!gone && !com.porch.app.calls.CallFirst.ready()) return@launch
             notificationCache.clear()
             chatAttachmentLinks.clear()
             runCatching { beforeSignOut() }

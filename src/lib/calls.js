@@ -140,14 +140,16 @@ export async function answer() {
 }
 
 /** Ends it. [why]: for the words on screen; [say] false: the other side or the database ended it. */
+// Gives back a promise when the server still has to hear about it.
 export function finish(why = null, say = true) {
-  if (!now || now.phase === 'over') return;
+  if (!now || now.phase === 'over') return undefined;
+  let told = null;
   const { id, phase, mine } = now; const l = line; line = null;
   tone(phase === 'ringing' ? null : 'end'); clearTimeout(l?.ring); clearInterval(l?.says);
   if (id && say) {
     l?.channel?.send({ type: 'broadcast', event: 'sig', payload: { from: mine ? 'caller' : 'callee', t: 'bye' } });
-    supabase.rpc('end_call', { p_call: id, p_why: phase === 'ringing' ? 'declined' : why === 'failed' ? 'failed' : 'cancelled' }).then(() => {});
-  } else if (id && phase !== 'ringing' && why !== 'elsewhere') supabase.rpc('end_call', { p_call: id }).then(() => {});   // twice is fine: their phone may be gone
+    told = supabase.rpc('end_call', { p_call: id, p_why: phase === 'ringing' ? 'declined' : why === 'failed' ? 'failed' : 'cancelled' }).then(() => {});
+  } else if (id && phase !== 'ringing' && why !== 'elsewhere') told = supabase.rpc('end_call', { p_call: id }).then(() => {});   // twice is fine: their phone may be gone
   l?.talk?.stop();
   l?.stream?.getTracks().forEach((x) => x.stop());
   if (l?.audio) l.audio.srcObject = null;
@@ -155,6 +157,7 @@ export function finish(why = null, say = true) {
   change({ phase: 'over', why: why || (mine && phase === 'calling' && !say ? 'missed' : null), lasted: now.since ? (Date.now() - now.since) / 1000 : null });
   const ended = now;
   setTimeout(() => { if (now === ended) change(null); }, phase === 'ringing' ? 0 : 1800);
+  return told;
 }
 
 export function setMuted(muted) {

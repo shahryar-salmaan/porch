@@ -36,4 +36,4 @@ export const STATUS_COLOR = {
 export const POST_MAX = 5000;
 
 // The version of the Terms and Privacy Policy (src/components/Legal.jsx) that new accounts agree to.
-export const TERMS_VERSION = '2026-12-26';
+export const TERMS_VERSION = '2026-12-27';

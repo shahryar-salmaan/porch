@@ -1267,6 +1267,7 @@ const en = {
   coinsAdd: 'Add',
   coinsTake: 'Take away',
   coinsHas: 'Has {n} now',
+  callFirst: "You're in a call with {name}. It will end if you do this now.",
   calls: 'Calls', callsNone: 'No calls yet. Open a chat and tap the phone to call.', callOut: 'You called', callIn: 'Called you', callMissedShort: 'Missed',
   call: 'Voice call', callPerson: 'Call {name}', callCalling: 'Calling…', callRings: 'Ringing…', callIncoming: 'Voice call on Porch', callConnecting: 'Connecting…',
   callWeak: 'Reconnecting…', callEnded: 'Call ended', callNoAnswer: 'No answer', callMissed: 'Missed voice call', callAgain: 'Call again', callBack: 'Call back',
