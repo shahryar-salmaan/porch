@@ -50,8 +50,6 @@ select set_config('request.jwt.claim.sub', :'bob', false);
 select public.coin_match(:'f', 5, true);
 select public.game_resign(:'f');
 select test.ok(pg_temp.has(:'p_bob', 120) and pg_temp.has(:'p_alice', 10), 'a game cancelled before a move gives everyone their own back');
-select public.game_start(:'p_alice', 'chess') as c \gset
-select test.expect_error(format($$select public.coin_match(%L, 5)$$, :'c'), 'coin_match_no');
 
 -- Ludo, and someone who stops playing
 select public.ludo_start(array[:'p_alice'::uuid]) as l \gset
@@ -102,11 +100,8 @@ update public.game_matches set updated_at = now() - interval '6 minutes' where i
 set role authenticated;
 select public.game_claim(:'q');
 select test.ok(pg_temp.has(:'p_alice', 40) and pg_temp.has(:'p_bob', 90), 'whoever leaves loses after five minutes');
--- chess says who won by itself, so no coins there, and never with someone in a block
-select public.game_find('chess', true);
+-- never with someone in a block
 select set_config('request.jwt.claim.sub', :'bob', false);
-select public.game_find('chess', true) as qc \gset
-select test.expect_error(format($$select public.coin_match(%L, 5)$$, :'qc'), 'coin_match_no');
 select public.game_find('ludo', true);
 select set_config('request.jwt.claim.sub', :'alice', false);
 select public.game_find('ludo', true) as ql \gset

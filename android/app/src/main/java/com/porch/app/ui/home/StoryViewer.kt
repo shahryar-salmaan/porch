@@ -324,6 +324,7 @@ private fun StoryPage(
                 Box(Modifier.align(Alignment.TopCenter).fillMaxWidth().height(110.dp).graphicsLayer { alpha = over }
                     .background(Brush.verticalGradient(listOf(Color.Black.copy(alpha = 0.45f), Color.Transparent))))
                 StoryTop(v, group, story, si, mine, progress, Modifier.graphicsLayer { alpha = over }, onClose, onProfile)
+                story.postId?.let { id -> ViewPostButton(id, Modifier.align(Alignment.BottomCenter).padding(bottom = if (story.textBody.isBlank()) 18.dp else 84.dp).graphicsLayer { alpha = over }, onClose) }
             }
             // the bar below stands here
             Spacer(Modifier.height(68.dp))

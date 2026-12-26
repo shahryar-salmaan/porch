@@ -509,7 +509,7 @@ private fun OneGame(id: String, onBack: () -> Unit, onOpenProfile: (String) -> U
                 }
             })
             CoinMatchLine(id, game.coins, game.coinsState, game.coinsBy, game.winner, me.id, them,
-                can = game.kind != "chess" && game.status == "playing" && game.moves == 0 && !com.porch.app.data.ViewAs.on, theirTurn = !myMove, updatedAt = game.updatedAt, quick = game.quick) {
+                can = game.status == "playing" && game.moves == 0 && !com.porch.app.data.ViewAs.on, theirTurn = !myMove, updatedAt = game.updatedAt, quick = game.quick) {
                     scope.launch { runCatching { channel?.broadcast("moved", JsonObject(emptyMap())) }; load() }
                 }
             if (game.quick) {

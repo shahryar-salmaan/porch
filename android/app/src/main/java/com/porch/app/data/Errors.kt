@@ -134,6 +134,7 @@ object Errors {
             raw.contains("cannot ban this account") || raw.contains("cannot suspend this account") -> "You can't ban or suspend this account."
             raw.contains("already banned") -> "This person is already banned for good."
             raw.contains("cannot_review_own") -> "Someone else on the team has to review your own request."
+            raw.contains("post_not_for_story") -> "Only posts everyone can see can go in a story."
             raw.contains("coin_match_no") -> "This game can't be a Coin match."
             raw.contains("coin_match_late") -> "The game has already started."
             raw.contains("coin_match_changed") -> "The question changed. Please look again."

@@ -1141,6 +1141,7 @@ const en = {
   err_limit: 'You have the most alternative profiles allowed (3).',
   switchNow: 'Profile created. Switch to it now?',
   viewProfile: 'View profile',
+  viewPost: 'View post',
   switchTo: 'Switch to {name}',
   manageProfiles: 'Manage profiles',
   acc_add: 'Add another account',

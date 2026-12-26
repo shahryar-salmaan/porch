@@ -187,6 +187,7 @@ internal fun StoryCanvas(
                         ) {
                             if (p.sticker != null) AsyncImage(Stickers.picture(p.sticker), null, contentScale = ContentScale.Fit, modifier = Modifier.size(130.dp))
                             else if (p.pill != null) PillSign(p)
+                            else if (p.post != null) StoryPostCard(p.post)
                             else if (p.text.isNotBlank()) PieceWords(p)
                         }
                     }

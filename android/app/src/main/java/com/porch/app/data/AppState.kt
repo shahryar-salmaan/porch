@@ -184,6 +184,8 @@ object AppState {
     /** Someone tapped "Quote" on a post: MainScreen opens the composer with it. */
     val quoteRequests = MutableSharedFlow<Long>(extraBufferCapacity = 1)
     fun quote(postId: Long) { quoteRequests.tryEmit(postId) }
+    /** Someone tapped "Add to your story" on a post: MainScreen opens the story maker with it. */
+    val storyRequests = MutableSharedFlow<FeedPost>(extraBufferCapacity = 1)
     val composeRequests = MutableSharedFlow<Unit>(extraBufferCapacity = 1)
     fun compose() { composeRequests.tryEmit(Unit) }
 

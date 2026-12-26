@@ -825,6 +825,7 @@ fun PostCard(
                                 leadingIcon = { Icon(PorchIcons.NotePen, null) },
                                 onClick = { repostMenu = false; AppState.quote(post.id) },
                             )
+                            com.porch.app.ui.home.AddToStoryItem(post) { repostMenu = false }
                         }
                     }
                 }

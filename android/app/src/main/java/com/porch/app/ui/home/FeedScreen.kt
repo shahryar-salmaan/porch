@@ -1115,8 +1115,8 @@ fun FriendPickerDialog(title: String, chosen: List<FriendRow>, onDone: (List<Fri
 
 /** One post with all its comments. */
 @Composable
-fun PostScreen(postId: Long, onBack: () -> Unit, onOpenProfile: (String) -> Unit) =
-    PostDiscussion(postId, sheet = false, onBack = onBack, onOpenProfile = onOpenProfile)
+fun PostScreen(postId: Long, onBack: () -> Unit, onOpenProfile: (String) -> Unit, onOpenPost: (Long) -> Unit) =
+    PostDiscussion(postId, sheet = false, onBack = onBack, onOpenProfile = onOpenProfile, onOpenPost = onOpenPost)
 
 /**
  * A post's comments in a sheet that slides up over the feed (the Comments button): the whole height,
@@ -1180,7 +1180,7 @@ private fun DiscussionFrame(sheet: Boolean, count: Int?, onBack: () -> Unit, con
 }
 
 @Composable
-private fun PostDiscussion(postId: Long, sheet: Boolean, onBack: () -> Unit, onOpenProfile: (String) -> Unit, known: FeedPost? = null) {
+private fun PostDiscussion(postId: Long, sheet: Boolean, onBack: () -> Unit, onOpenProfile: (String) -> Unit, known: FeedPost? = null, onOpenPost: (Long) -> Unit = {}) {
     val me = AppState.me ?: return
     val focus = remember { androidx.compose.ui.focus.FocusRequester() }
     val list = rememberLazyListState()
@@ -1361,7 +1361,7 @@ private fun PostDiscussion(postId: Long, sheet: Boolean, onBack: () -> Unit, onO
                         modifier = Modifier.weight(1f),
                     ) {
                     LazyColumn(Modifier.fillMaxSize(), state = list) {
-                        if (!sheet) item { PostCard(post!!, onOpenProfile, onOpenPost = {}, onChanged = { if (it == null) onBack() else post = it }, expanded = true) }
+                        if (!sheet) item { PostCard(post!!, onOpenProfile, onOpenPost = { if (it != postId) onOpenPost(it) }, onChanged = { if (it == null) onBack() else post = it }, expanded = true) }
                         if (!sheet) item {
                             Text(
                                 if (comments.isNullOrEmpty()) "Comments" else "Comments · ${comments!!.size}",
