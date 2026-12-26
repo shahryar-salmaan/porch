@@ -1692,12 +1692,13 @@ object Repo {
             limit(max.toLong())
         }.decodeList<Message>()
 
+    /** What came in after [afterId], oldest first. When it is more than [NEWS_MOST], the newest of it: check with `leavesHole`. */
     suspend fun messagesAfter(chatId: String, afterId: Long): List<Message> =
         db.from("messages").select {
             filter { eq("chat_id", chatId); gt("id", afterId) }
-            order("id", Order.ASCENDING)
-            limit(100)
-        }.decodeList()
+            order("id", Order.DESCENDING)
+            limit(NEWS_MOST.toLong())
+        }.decodeList<Message>().reversed()
 
     suspend fun sendMessage(chatId: String, me: String, body: String, replyTo: Long? = null, photoUrls: List<String> = emptyList(), clientId: String? = null, forwarded: Boolean = false, video: VideoRef? = null): Message =
         db.from("messages").insert(buildJsonObject {

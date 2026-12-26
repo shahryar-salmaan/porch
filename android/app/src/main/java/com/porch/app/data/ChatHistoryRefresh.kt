@@ -53,3 +53,19 @@ internal fun shouldRefreshChatHistory(
     resumes: Int,
     checkedResume: Int,
 ): Boolean = loaded && (revision != checkedRevision || (resumes > 1 && resumes != checkedResume))
+
+/** The most messages asked for at once when catching up. */
+internal const val NEWS_MOST = 100
+
+/**
+ * [block]: a chat's newest messages in a row, at most [limit] asked for; [upTo]: the newest message we had before.
+ * True when so much was missed that some may be missing between the two. Then the old ones must go (they load again
+ * when you scroll up): the chat opens on what is new, and never hides a hole in the middle.
+ */
+internal fun leavesHole(block: List<Message>, limit: Int, upTo: Long): Boolean = block.size >= limit && block.first().id > upTo
+
+/** [have] and the [block] of newer ones together, without a hole. */
+internal fun joinNews(have: List<Message>, block: List<Message>, limit: Int, upTo: Long): List<Message> {
+    val kept = if (leavesHole(block, limit, upTo)) have.filter { it.id < 0 || it.id >= block.first().id } else have
+    return (kept + block).associateBy { it.id }.values.sortedBy { it.id }
+}

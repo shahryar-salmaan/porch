@@ -240,7 +240,8 @@ object ChatCache {
         if (newer.isEmpty()) return
         // the chat may have been opened meanwhile and saved something newer: merge with that
         val now = loaded[chatId] ?: have
-        val merged = (now.messages + newer).associateBy { it.id }.values.sortedBy { it.id }
+        if (com.porch.app.data.leavesHole(newer, com.porch.app.data.NEWS_MOST, last)) startOf.remove(chatId)
+        val merged = com.porch.app.data.joinNews(now.messages, newer, com.porch.app.data.NEWS_MOST, last)
         keep(context, profileId, chatId, now.copy(messages = merged))
     }
 
@@ -1111,6 +1112,21 @@ private fun OneChat(
         if (added && messages.zipWithNext().any { (a, b) -> a.id > b.id }) messages.sortBy { it.id }
     }
 
+    // Up to here we have everything. Your own sent message doesn't count: something may have come in just before it.
+    val upTo = remember(chatId) { longArrayOf(messages.lastOrNull { it.id > 0 }?.id ?: 0) }
+    /** Adds the newest messages, asked for with [limit] when we had everything up to [since]. After a long absence the old ones make room for them. */
+    fun mergeNews(block: List<Message>, since: Long, limit: Int = com.porch.app.data.NEWS_MOST) {
+        if (block.isEmpty()) return
+        if (com.porch.app.data.leavesHole(block, limit, since)) {
+            messages.removeAll { it.id > 0 && it.id < block.first().id }
+            olderDone = false; ChatCache.startOf.remove(chatId)
+        }
+        merge(block)
+        upTo[0] = maxOf(upTo[0], block.last().id)
+    }
+    /** What came in since we last had everything. */
+    suspend fun refreshNews() { val since = upTo[0]; attempt { Repo.messagesAfter(chatId, since) }.onSuccess { mergeNews(it, since) } }
+
     var markedRead by remember(chatId, me.id) { mutableStateOf(0L) }
     suspend fun markRead() {
         if (com.porch.app.data.ViewAs.on) return
@@ -1129,14 +1145,12 @@ private fun OneChat(
         eventsSoon.add(line)
         try {
             block()
-            attempt { Repo.messagesAfter(chatId, messages.lastOrNull { it.id > 0 }?.id ?: 0) }.onSuccess { new ->
-                androidx.compose.runtime.snapshots.Snapshot.withMutableSnapshot { eventsSoon.remove(line); merge(new) }
+            val since = upTo[0]
+            attempt { Repo.messagesAfter(chatId, since) }.onSuccess { new ->
+                androidx.compose.runtime.snapshots.Snapshot.withMutableSnapshot { eventsSoon.remove(line); mergeNews(new, since) }
             }
         } finally { eventsSoon.remove(line) }
     }
-
-    /** What was written since the last message here (the grey line about what you just changed). */
-    suspend fun refreshNews() { attempt { Repo.messagesAfter(chatId, messages.lastOrNull { it.id > 0 }?.id ?: 0) }.onSuccess { merge(it) } }
 
     suspend fun loadAll() {
         // Opened from a notification, Porch may still be reading your saved sign-in: wait for it,
@@ -1145,7 +1159,7 @@ private fun OneChat(
         // Back in a chat you had open a moment ago: everything is still here, so only ask for
         // what came in since (and who has read what), not the whole chat again.
         if (!loaded && messages.isNotEmpty() && info != null && ChatCache.isFresh(chatId)) {
-            val last = messages.lastOrNull { it.id > 0 }?.id ?: 0
+            val last = upTo[0]
             val ok = attempt {
                 kotlinx.coroutines.coroutineScope {
                     val newer = async { Repo.messagesAfter(chatId, last) }
@@ -1154,7 +1168,7 @@ private fun OneChat(
                     Triple(newer.await(), m.await(), i.await())
                 }
             }.onSuccess { (newer, m, i) ->
-                merge(newer)
+                mergeNews(newer, last)
                 members = m
                 info = i
                 error = if (i == null) "This chat isn't available. You may have left it." else null
@@ -1166,6 +1180,7 @@ private fun OneChat(
             }
         }
         // the three asks go together (not one after another): about a third of the wait
+        val had = upTo[0]
         attempt {
             kotlinx.coroutines.coroutineScope {
                 val i = async { Repo.chatInfo(chatId) }
@@ -1181,7 +1196,7 @@ private fun OneChat(
                 val fresh = msgs.map { it.id }.toSet()
                 val from = msgs.firstOrNull()?.id
                 if (from == null) messages.clear() else messages.removeAll { it.id >= from && it.id !in fresh }
-                merge(msgs); olderDone = msgs.size < 40; error = null
+                mergeNews(msgs, had, limit = 40); olderDone = msgs.size < 40; error = null
                 if (olderDone) ChatCache.startOf[chatId] = messages.firstOrNull()?.id ?: 0
                 ChatCache.keep(context, me.id, chatId, ChatCache.Loaded(i, m, msgs))
                 if (i == null) error = "This chat isn't available. You may have left it."
@@ -1234,7 +1249,7 @@ private fun OneChat(
             )) return@LaunchedEffect
         val full = historyMark.edits != checkedHistory.edits || (resumes > 1 && resumes != checkedHistoryResume)
         com.porch.app.data.Backend.ensureSession()
-        val last = messages.lastOrNull { it.id > 0 }?.id ?: 0
+        val last = upTo[0]
         val lastSystem = messages.lastOrNull { it.kind == "system" }?.id ?: 0
         val seen = historyMark
         attempt {
@@ -1248,8 +1263,8 @@ private fun OneChat(
                 attempt { Repo.chatInfo(chatId) }.onSuccess { i -> if (i != null) info = i }
                 attempt { Repo.chatMembers(chatId) }.onSuccess { members = it }   // the line may say someone joined or left
             }
+            mergeNews(newer, last)
             merge(recent)
-            merge(newer)
             checkedHistory = seen
             checkedHistoryResume = resumes.coerceAtLeast(1)
             markRead()
@@ -1373,7 +1388,7 @@ private fun OneChat(
             when (e) {
                 Lifecycle.Event.ON_RESUME -> {
                     // what came in by push while this chat was kept ready: there from the first frame
-                    if (resumes > 0) ChatCache.loaded[chatId]?.messages?.let { merge(it) }
+                    if (resumes > 0) ChatCache.loaded[chatId]?.messages?.let { mergeNews(it.filter { m -> m.id > 0 }, upTo[0], limit = 1) }
                     resumes++; Notifier.visibleChatId = chatId; if (!inBubble) Notifier.clearChat(context, chatId)
                     if (insidePorch) com.porch.app.notify.ChatHeads.setInAppChat(chatId)
                 }
@@ -1962,7 +1977,7 @@ private fun OneChat(
         if (coinsOpen) com.porch.app.ui.apps.ChatCoins(chatId, kind == "group", members.mapNotNull { it.profile }.filter { it.id != me.id && !it.isBot }
             .map { PickedPerson(it.id, it.displayName, it.avatarUrl, it.username, it.verified) },
             // the card is on its way by live update; ask too, in case that is slow
-            onSent = { stick = true; messages.maxOfOrNull { it.id }?.takeIf { it > 0 }?.let { last -> attempt { Repo.messagesAfter(chatId, last) }.onSuccess { merge(it) } } }, onDismiss = { coinsOpen = false })
+            onSent = { stick = true; refreshNews() }, onDismiss = { coinsOpen = false })
         if (searchOpen) ChatSearchSheet(
             chatId, clearedId, nameOf = { id -> nameOf(id) },
             onDismiss = { searchOpen = false },

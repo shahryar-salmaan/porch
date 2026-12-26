@@ -86,6 +86,7 @@ in plain words and keep setup steps simple.
   `has_perm('...')` in the database. Log staff actions with `audit(...)`. Guide in `STAFF.md`.
 - Resolved reports stay until the owner deletes them for good (147, `delete_report`, owner role only): it also deletes a removed post's picture when nothing else uses it, and the audit log keeps that it happened, never what it said.
 - In a friend's note, tapping their picture opens the chat (the owner's wish). Social links on a profile are small buttons with the site's sign and the name there (`SocialLinks.kt`, `src/lib/socialLinks.js`, same examples in both tests), never cut-off addresses.
+- Catching up in a chat asks for the NEWEST messages missed (`messagesAfter`), and when there may be some missing in between, the old copy goes (`leavesHole`, `joinNews`; `chatNews.js`): never oldest first, never a hidden hole. `upTo` moves only with what the server sent in a row, not with your own sent message.
 - Live updates (Supabase Realtime) must be filtered to the person's own rows (`user_id=eq.`, `chat_id=in.(...)`).
   Never listen to a whole table: every change is then checked once per open app (this took the server down in Dec 2026).
   Busy public tables (posts, likes, comments, profiles, presence...) are not in the `supabase_realtime` publication (migration 052).

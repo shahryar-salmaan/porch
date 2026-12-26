@@ -38,4 +38,20 @@ class ChatHistoryRefreshTest {
         assertTrue(shouldRefreshChatHistory(true, 4, 4, 2, 1))
         assertFalse(shouldRefreshChatHistory(false, 5, 4, 2, 1))
     }
+
+    private fun m(ids: Iterable<Int>) = ids.map { Message(id = it.toLong(), chatId = "c", createdAt = "2026-12-27T00:00:00Z") }
+
+    /** 27 Dec 2026: after hours away in another account, a busy chat opened on the evening's messages and moved on 100 at a time. */
+    @Test fun afterALongAbsenceTheNewestShowAndNothingIsMissingBetween() {
+        val evening = m(1..80)
+        val far = joinNews(evening, m(401..500), NEWS_MOST, 80)
+        assertTrue(far.map { it.id } == (401L..500L).toList())
+        val near = joinNews(evening, m(81..130), NEWS_MOST, 80)
+        assertTrue(near.map { it.id } == (1L..130L).toList())
+        // the newest 40 reach back into what we had: all stays
+        assertTrue(joinNews(evening, m(61..100), 40, 80).size == 100)
+        // yours, still being sent, stays
+        assertTrue(joinNews(m(listOf(-5)) + evening, m(401..500), NEWS_MOST, 80).first().id == -5L)
+        assertFalse(leavesHole(emptyList(), NEWS_MOST, 80))
+    }
 }

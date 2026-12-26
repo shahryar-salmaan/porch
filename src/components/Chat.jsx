@@ -1,3 +1,4 @@
+import { joinNews, leavesHole } from '../lib/chatNews.js';
 import { listTime } from '../lib/listTime.js';
 import { viewAs } from '../lib/viewAs.js';
 import { isSticker, rememberSticker, stickerRef, stickerShown, stickerSrc, stickerUrl } from '../lib/stickers.js';
@@ -748,6 +749,8 @@ function OneChat({ chatId }) {
   }, [heard, newestHere?.id]);
 
   // Live: new and edited messages.
+  const newestRef = useRef(0);
+  useEffect(() => { newestRef.current = messages.reduce((n, m) => Math.max(n, m.id), 0); }, [messages]);
   useEffect(() => {
     let closed = false;
     async function refreshChat() {
@@ -756,6 +759,18 @@ function OneChat({ chatId }) {
     }
     function refreshVisibleChat() {
       if (!document.hidden) refreshChat();
+    }
+    // The connection was away (a sleeping tab, no internet): ask for what came in meanwhile, the newest first.
+    let joinedBefore = false;
+    let awayFrom = null; // the newest message when it went away: your own, sent meanwhile, doesn't count
+    async function catchUp() {
+      const upTo = awayFrom ?? newestRef.current;
+      awayFrom = null;
+      const { data } = await supabase.from('messages').select('*').eq('chat_id', chatId).gt('id', upTo).order('id', { ascending: false }).limit(PAGE);
+      if (closed || !data?.length) return;
+      const block = data.reverse();
+      setMessages((list) => joinNews(list, block, PAGE, upTo));
+      if (leavesHole(block, PAGE, upTo)) setHasMore(true);
     }
     const channel = supabase
       .channel(`chat-${chatId}-${Math.random().toString(36).slice(2)}`)
@@ -773,7 +788,12 @@ function OneChat({ chatId }) {
           return c;
         });
       })
-      .subscribe((status) => { if (status === 'SUBSCRIBED') refreshChat(); });
+      .subscribe((status) => {
+        if (status !== 'SUBSCRIBED') { awayFrom ??= newestRef.current; return; }
+        refreshChat();
+        if (joinedBefore) catchUp();
+        joinedBefore = true;
+      });
     document.addEventListener('visibilitychange', refreshVisibleChat);
     return () => {
       closed = true;
