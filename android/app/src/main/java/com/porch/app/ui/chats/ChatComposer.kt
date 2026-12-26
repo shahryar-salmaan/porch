@@ -161,7 +161,7 @@ internal fun ChatMessageBar(
             if (extras) {
                 BarIcon(PorchIcons.Plus, if (plusOpen) "Close" else "Add to your message", actions.onPlus, Modifier.rotate(turn))
                 AnimatedVisibility(!typing, enter = expandHorizontally() + fadeIn(), exit = shrinkHorizontally() + fadeOut()) {
-                    BarIcon(PorchIcons.Photo, "Add photos or GIFs", actions.onPhotos)
+                    BarIcon(PorchIcons.Photo, "Add photos or a video", actions.onPhotos)
                 }
             } else Spacer(Modifier.width(12.dp))
         },
@@ -183,7 +183,7 @@ private fun BarIcon(icon: ImageVector, label: String, onClick: () -> Unit, iconM
 }
 
 /** How long a panel under the message box takes to open or close. */
-private const val PANEL_MS = 220
+internal const val PANEL_MS = 220
 
 /** Between the + panel and the keyboard. */
 internal class PlusTurn {
@@ -269,7 +269,7 @@ internal fun PlusBody(tile: Color, choices: List<PlusChoice>, canPaste: Boolean,
 }
 
 /** How tall this phone's keyboard was last time, so the sticker panel can take exactly its place. */
-private var keyboardPx by androidx.compose.runtime.mutableIntStateOf(0)
+internal var keyboardPx by androidx.compose.runtime.mutableIntStateOf(0)
 
 /** Emoji or stickers: what was open last time (until Porch closes). */
 private var stickersFirst by mutableStateOf(false)

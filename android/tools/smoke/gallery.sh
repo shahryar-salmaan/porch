@@ -10,8 +10,8 @@ cat > AndroidManifest.xml <<'X'
   <uses-sdk android:minSdkVersion="26" android:targetSdkVersion="30" />
   <application android:label="Test gallery">
     <activity android:name=".Pick" android:exported="true" android:theme="@android:style/Theme.NoDisplay">
-      <intent-filter><action android:name="android.intent.action.OPEN_DOCUMENT" /><category android:name="android.intent.category.DEFAULT" /><category android:name="android.intent.category.OPENABLE" /><data android:mimeType="video/*" /></intent-filter>
-      <intent-filter><action android:name="android.intent.action.OPEN_DOCUMENT" /><category android:name="android.intent.category.DEFAULT" /><data android:mimeType="video/*" /></intent-filter>
+      <intent-filter><action android:name="android.intent.action.OPEN_DOCUMENT" /><category android:name="android.intent.category.DEFAULT" /><category android:name="android.intent.category.OPENABLE" /><data android:mimeType="video/*" /><data android:mimeType="*/*" /></intent-filter>
+      <intent-filter><action android:name="android.intent.action.OPEN_DOCUMENT" /><category android:name="android.intent.category.DEFAULT" /><data android:mimeType="video/*" /><data android:mimeType="*/*" /></intent-filter>
     </activity>
     <provider android:name=".Files" android:authorities="porch.test.gallery" android:exported="true" android:grantUriPermissions="true" />
   </application>

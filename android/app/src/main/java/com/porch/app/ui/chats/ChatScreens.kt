@@ -819,6 +819,7 @@ private fun OneChat(
     var info by remember(chatId) { mutableStateOf(cached?.info) }
     var members by remember(chatId) { mutableStateOf(cached?.members ?: emptyList()) }
     var stickersOpen by remember { mutableStateOf(false) }
+    var galleryOpen by remember { mutableStateOf(false) }
     var backToKeyboard by remember { mutableStateOf(false) }   // the keyboard is on its way up over the panel
     LaunchedEffect(stickersOpen) { if (!stickersOpen) backToKeyboard = false }
     var gamesOpen by remember { mutableStateOf(false) }
@@ -908,7 +909,6 @@ private fun OneChat(
         if (combined.size > MAX_PHOTOS) AppState.toast("You can attach up to $MAX_PHOTOS photos.")
         photos = combined.take(MAX_PHOTOS)
     }
-    val pick = rememberLauncherForActivityResult(ActivityResultContracts.PickMultipleVisualMedia(MAX_PHOTOS), ::addPhotos)
     /** Photos from the keyboard or the clipboard: copied to our own files at once (the link to them stops working later). */
     fun keepPhotos(uris: List<Uri>) {
         if (editing != null) { AppState.toast("Finish editing first, then add the photo."); return }
@@ -1334,7 +1334,7 @@ private fun OneChat(
     // it moves up by one for each new message, even though you never scrolled.)
     var stick by remember(chatId) { mutableStateOf(true) }
     // A video goes alone, with what is written as its words. It is sent from its own page, which shows how far it is.
-    val pickVideo = com.porch.app.ui.components.rememberVideoPick(chat = true) { v, progress ->
+    val pickMedia = com.porch.app.ui.components.rememberMediaPick(MAX_PHOTOS, chat = true, havePhotos = photos.isNotEmpty(), onPhotos = ::addPhotos) { v, progress ->
         val (ref, cover) = com.porch.app.data.Videos.upload(me.id, chatId, v, progress)
         val saved = Repo.sendMessage(chatId, me.id, text.text.trim().ifBlank { com.porch.app.data.Videos.WORDS }, replyTo?.id, listOf(cover), clientId = java.util.UUID.randomUUID().toString(), video = ref)
         v.forget(); text = TextFieldValue(""); replyTo = null; stick = true; merge(listOf(saved))
@@ -1544,6 +1544,7 @@ private fun OneChat(
 
     // Back puts the keyboard away first, so it doesn't hang over the chat list.
     val keyboard = androidx.compose.ui.platform.LocalSoftwareKeyboardController.current
+    val openGallery = rememberGallery({ stickersOpen = false; plusOpen = false; galleryOpen = true; keyboard?.hide() }, pickMedia.phone)
 
     // Put aside (another chat head, or the window was closed) but kept ready: tidy up as if it were left.
     LaunchedEffect(onScreen) {
@@ -1552,7 +1553,7 @@ private fun OneChat(
         if (editing == null) Drafts.set(context, me.id, chatId, text.text)
         ChatCache.loaded[chatId]?.let { ChatCache.keep(context, me.id, chatId, it) }
         delay(200)   // once it's out of sight, so nothing jumps while it goes
-        stickersOpen = false; plusOpen = false; gamesOpen = false; coinsOpen = false; pollOpen = false; pollVotes = null; searchOpen = false; infoOpen = false
+        stickersOpen = false; galleryOpen = false; plusOpen = false; gamesOpen = false; coinsOpen = false; pollOpen = false; pollVotes = null; searchOpen = false; infoOpen = false
         holdFor = null; menuFor = null; allEmojisFor = null; flashId = null
         stick = true
         if (listState.firstVisibleItemIndex > 0 || listState.firstVisibleItemScrollOffset > 0) listState.requestScrollToItem(0)
@@ -1561,7 +1562,7 @@ private fun OneChat(
     // Quoting or editing a message: the keyboard comes up by itself, like Messenger.
     LaunchedEffect(writeTo) {
         if (writeTo == 0) return@LaunchedEffect
-        stickersOpen = false; plusOpen = false
+        stickersOpen = false; galleryOpen = false; plusOpen = false
         if (!writeNow) kotlinx.coroutines.delay(50)   // a sheet or menu that was open has to let go of the keyboard first
         if (runCatching { composerFocus.requestFocus() }.isSuccess) keyboard?.show()
     }
@@ -1656,7 +1657,6 @@ private fun OneChat(
                         Modifier.background(androidx.compose.ui.graphics.Brush.verticalGradient(
                             listOf(accent.copy(alpha = 0.13f), accent.copy(alpha = 0.025f), accent.copy(alpha = 0.1f))))
                     } ?: Modifier
-                    val album = remember(chatId, clearedId) { { chatAlbum(shown) } }
                     LazyColumn(state = listState, modifier = Modifier.fillMaxSize().onPlaced { screenAt[1] = it }.then(backdrop), reverseLayout = true,
                         contentPadding = PaddingValues(start = Space.md, end = Space.md, top = Space.sm, bottom = 2.dp),
                         verticalArrangement = Arrangement.spacedBy(2.dp, Alignment.Bottom)) {
@@ -1709,7 +1709,7 @@ private fun OneChat(
                                     val first = timeLine || !sameGroup(prev, m)
                                     val lastInGroup = (!sameGroup(m, next) && !(idx == 0 && dotsFollow)) || (next != null && needsTimeLine(m, next))
                                     val sender = byId[m.senderId]?.profile
-                                    CompositionLocalProvider(LocalChatTheme provides ChatStyle.of(info?.theme, shopThemes), LocalListGrowth provides growth, LocalChatAlbum provides album, com.porch.app.calls.LocalCaller provides caller) {
+                                    CompositionLocalProvider(LocalChatTheme provides ChatStyle.of(info?.theme, shopThemes), LocalListGrowth provides growth, com.porch.app.calls.LocalCaller provides caller) {
                                     MessageBubble(
                                         m, mine, first = first, last = lastInGroup,
                                         senderName = if (info?.kind == "group" && prev?.senderId != m.senderId) nameOf(m.senderId) ?: "Someone" else null,
@@ -1833,14 +1833,14 @@ private fun OneChat(
                     if (photos.isNotEmpty()) {
                         ChatPhotoTray(
                             photos, onRemove = { photos = photos - it }, onClear = { photos = emptyList() },
-                            onAddMore = { pick.launch(PickVisualMediaRequest(ActivityResultContracts.PickVisualMedia.ImageOnly)) },
+                            onAddMore = openGallery,
                             onCamera = { takePhoto() },
                         )
                     }
                     PastePhotoChip(editing == null && timerSeconds == 0 && !recording) { pastePhotos() }
                     fun micAllowed() = androidx.core.content.ContextCompat.checkSelfPermission(context, android.Manifest.permission.RECORD_AUDIO) == android.content.pm.PackageManager.PERMISSION_GRANTED
                     val startVoice = {
-                        stickersOpen = false; plusOpen = false
+                        stickersOpen = false; galleryOpen = false; plusOpen = false
                         if (micAllowed()) startRecording()
                         else micPermission.launch(android.Manifest.permission.RECORD_AUDIO)
                     }
@@ -1851,13 +1851,13 @@ private fun OneChat(
                         ChatMessageBar(text, { if (!recorder.active) text = it }, controlColor,
                             ComposerActions(
                                 onCamera = { takePhoto() },
-                                onPhotos = { pick.launch(PickVisualMediaRequest(ActivityResultContracts.PickVisualMedia.ImageOnly)) },
+                                onPhotos = { if (galleryOpen) { galleryOpen = false; composerFocus.requestFocus(); keyboard?.show() } else openGallery() },
                                 onPaste = { pastePhotos() },
                                 onMic = startVoice,
                                 hold = HoldToTalk(
                                     start = {
                                         if (!micAllowed()) { micPermission.launch(android.Manifest.permission.RECORD_AUDIO); false }
-                                        else { stickersOpen = false; plusOpen = false; startRecording(); if (recorder.active) held = 0f; recorder.active }
+                                        else { stickersOpen = false; galleryOpen = false; plusOpen = false; startRecording(); if (recorder.active) held = 0f; recorder.active }
                                     },
                                     move = { held = it },
                                     end = { how ->
@@ -1875,7 +1875,7 @@ private fun OneChat(
                                         composerFocus.requestFocus(); keyboard?.show()
                                         // the panel closes itself once the keyboard is up; this is for phones where none comes
                                         scope.launch { kotlinx.coroutines.delay(1500); if (backToKeyboard) stickersOpen = false }
-                                    } else { backToKeyboard = false; plusOpen = false; stickersOpen = true; keyboard?.hide() }
+                                    } else { backToKeyboard = false; plusOpen = false; galleryOpen = false; stickersOpen = true; keyboard?.hide() }
                                 },
                                 // A GIF or sticker from the keyboard, or a pasted photo: copied at once, then waits above the box like a picked one.
                                 onImage = { keepPhotos(listOf(it)) },
@@ -1886,7 +1886,7 @@ private fun OneChat(
                                             composerFocus.requestFocus(); keyboard?.show()
                                             scope.launch { kotlinx.coroutines.delay(1500); if (plusTurn.leaving) plusOpen = false }
                                         } else plusOpen = false
-                                    } else { stickersOpen = false; plusTurn.leaving = false; plusOpen = true; keyboard?.hide() }
+                                    } else { stickersOpen = false; galleryOpen = false; plusTurn.leaving = false; plusOpen = true; keyboard?.hide() }
                                 },
                             ),
                             modifier = Modifier.weight(1f).padding(start = Space.xs), fieldModifier = Modifier.focusRequester(composerFocus),
@@ -1923,16 +1923,15 @@ private fun OneChat(
                     if (recording) RecordingBar(recorder, held, controlColor, sendColors, onSend = { sendVoice() },
                         modifier = Modifier.matchParentSize().pointerInput(Unit) { detectTapGestures {} })
                     }
-                    val pickPhotos = { pick.launch(PickVisualMediaRequest(ActivityResultContracts.PickVisualMedia.ImageOnly)) }
                     PlusPanel(plusOpen && !recording && editing == null && timerSeconds == 0, controlColor, listOfNotNull(
                         PlusChoice(PorchIcons.Camera, "Camera") { plusOpen = false; takePhoto() },
-                        PlusChoice(PorchIcons.Photos, "Photos") { plusOpen = false; pickPhotos() },
-                        if (photos.isEmpty()) PlusChoice(PorchIcons.Video, "Video") { plusOpen = false; pickVideo() } else null,
+                        PlusChoice(PorchIcons.Photos, "Gallery") { plusOpen = false; openGallery() },
                         if (text.text.isBlank() && photos.isEmpty()) PlusChoice(PorchIcons.Mic, "Voice", startVoice) else null,
                         if (isBot || members.size < 2) null else PlusChoice(PorchIcons.Poll, "Poll") { plusOpen = false; pollOpen = true },
                         if (isBot || members.size < 2) null else PlusChoice(PorchIcons.Game, "Game") { plusOpen = false; gamesOpen = true },
                         if (isBot || members.size < 2) null else PlusChoice(PorchIcons.Coins, "Coins") { plusOpen = false; coinsOpen = true },
                     ), onClose = { plusOpen = false }, onPaste = { plusOpen = false; pastePhotos() }, turn = plusTurn)
+                    GalleryPanel(galleryOpen && !recording && editing == null && timerSeconds == 0, photos, { if (it in photos) photos = photos - it else addPhotos(listOf(it)) }, { pickMedia.take(listOf(it)) }, pickMedia.phone, { galleryOpen = false })
                     StickerPanel(me.id, stickersOpen && !recording, onClose = { stickersOpen = false }, onSend = { sendSticker(it) },
                         onEmoji = { e -> text = text.insert(e, 2000) }, onDelete = { text = text.deleteOne() },
                         stickers = editing == null && timerSeconds == 0 && photos.isEmpty())

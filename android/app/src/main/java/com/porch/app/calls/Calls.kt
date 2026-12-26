@@ -4,6 +4,7 @@ import android.content.Context
 import android.media.AudioManager
 import android.os.SystemClock
 import com.porch.app.PorchApp
+import com.porch.app.R
 import com.porch.app.data.AppState
 import com.porch.app.data.AppStatus
 import com.porch.app.data.Backend
@@ -47,6 +48,8 @@ data class Call(
     /** Phone's own clock (elapsedRealtime) when the voices met. */
     val since: Long? = null, val lasted: Long? = null, val end: CallEnd? = null,
     val muted: Boolean = false, val theyMuted: Boolean = false, val weak: Boolean = false,
+    /** Their phone said that it rings. */
+    val rings: Boolean = false,
     val route: CallRoute = CallRoute.Phone, val routes: List<CallRoute> = emptyList(),
 ) { val on get() = phase != CallPhase.Over }
 
@@ -88,6 +91,7 @@ object Calls {
         _now.value = call
         begin(l)
         soundOn(l)
+        l.audio?.play(R.raw.call_wait)
         scope.launch {
             try {
                 Backend.ensureSession()
@@ -95,12 +99,12 @@ object Calls {
                 if (line !== l) { runCatching { Repo.endCall(id) }; return@launch }
                 // they were calling us at the same moment: that is the call we take
                 if (runCatching { Repo.callerOf(id) }.getOrNull() == person.id) {
+                    l.audio?.play(null)
                     change { it.copy(id = id, mine = false, phase = CallPhase.Ringing) }
                     listen(l, id); answer(); return@launch
                 }
                 change { it.copy(id = id) }
                 listen(l, id)
-                if (_now.value?.phase == CallPhase.Calling) l.audio?.waiting(true)
                 l.ring = scope.launch { delay(RING_MS); if (isNow(id) && _now.value?.phase == CallPhase.Calling) finish(CallEnd.Missed) }
             } catch (e: CancellationException) { throw e } catch (e: Exception) { if (line === l) { AppState.toast(Errors.message(e)); finish() } }
         }
@@ -136,10 +140,17 @@ object Calls {
         val l = Line(); line = l
         _now.value = Call(id, chat, person, mine = false, phase = CallPhase.Ringing)
         begin(l)
-        if (quiet) runCatching { com.porch.app.CallActivity.show(app) }
+        // Somebody using Porch sees the call at once, also with "Do not disturb" on: the phone then hides the notification,
+        // and all they got was "Missed voice call" (Dec 2026).
+        if (quiet || com.porch.app.notify.ChatHeads.appVisible || com.porch.app.notify.ChatHeads.windowVisible) runCatching { com.porch.app.CallActivity.show(app) }
         if (app.getSystemService(AudioManager::class.java)?.mode != AudioManager.MODE_IN_CALL) l.ringer = CallRinger(app).also { it.start() }
         l.ring = scope.launch { delay(RING_MS); if (isNow(id) && _now.value?.phase == CallPhase.Ringing) finish(CallEnd.Missed, say = false) }
-        scope.launch { runCatching { Backend.ensureSession() }; if (isNow(id)) listen(l, id) }
+        scope.launch {
+            runCatching { Backend.ensureSession() }
+            if (isNow(id)) listen(l, id)
+            // so the caller hears that it rings here; again and again, they may join the channel later
+            while (isNow(id) && _now.value?.phase == CallPhase.Ringing) { tell(l, buildJsonObject { put("t", "ringing") }); delay(3_000) }
+        }
     }
 
     /** The notification, and an eye on who is signed in. */
@@ -201,6 +212,10 @@ object Calls {
             scope.launch { runCatching { Repo.endCall(id) } }   // twice is fine: their phone may be gone already
             return
         }
+        if (word("t") == "ringing") {
+            if (c.mine && c.phase == CallPhase.Calling && !c.rings) { change { it.copy(rings = true) }; l.audio?.play(R.raw.call_rings) }
+            return
+        }
         if (word("t") == "ready" && c.mine && c.phase == CallPhase.Calling) pickedUp(id)
         l.talk?.hear(m) ?: l.early?.add(m)
     }
@@ -217,7 +232,7 @@ object Calls {
     private fun pickedUp(id: String) {
         val l = line ?: return
         if (!isNow(id) || _now.value?.phase != CallPhase.Calling) return
-        l.audio?.waiting(false); l.ring?.cancel()
+        l.audio?.play(null); l.ring?.cancel()
         change { it.copy(phase = CallPhase.Connecting) }
         l.early = mutableListOf()
         scope.launch {
@@ -278,7 +293,7 @@ object Calls {
         val c = _now.value ?: return
         if (!c.on) return
         val l = line; line = null
-        l?.ringer?.stop(); l?.ring?.cancel(); l?.audio?.stop()
+        l?.ringer?.stop(); l?.ring?.cancel(); l?.audio?.end()
         val id = c.id
         done = id
         val from = if (c.mine) "caller" else "callee"

@@ -54,8 +54,8 @@ class CallShots {
     @Test @Config(qualifiers = "w320dp-h480dp-xhdpi", fontScale = 1.5f) fun smallPhone() = screen("call-small", ring.copy(phase = CallPhase.Over, end = CallEnd.Elsewhere, person = CallPerson("n", "Mehedi Hasan Chowdhury Bin Abdur Rahman")))
     @Test fun lines() = shot("call-lines") {
         CompositionLocalProvider(LocalCaller provides {}) { Column(Modifier.fillMaxWidth().padding(12.dp), verticalArrangement = Arrangement.spacedBy(10.dp)) {
-            CallLine(ChatCall("answered", 192), false, Modifier); CallLine(ChatCall("missed"), false, Modifier)
-            Column(Modifier.align(Alignment.End)) { CallLine(ChatCall("missed"), true, Modifier) }
+            CallLine(ChatCall("answered", 192), false, "8:12 PM", Modifier); CallLine(ChatCall("missed"), false, "8:41 PM", Modifier)
+            Column(Modifier.align(Alignment.End)) { CallLine(ChatCall("missed"), true, "8:43 PM", Modifier) }
         } }
     }
     @Test fun bar() { Calls.pretend(talk); shot("call-bar") { WithCallBar { Text("The rest of Porch", Modifier.padding(20.dp)) } } }

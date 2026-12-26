@@ -60,19 +60,20 @@ internal class VideoFrames(context: Context, uri: Uri) : AutoCloseable {
 }
 
 /** Cuts and shrinks a video on the phone, and takes its cover. [progress] runs from 0 to 1. Cancelling the coroutine stops it and leaves no file. */
-internal suspend fun shrinkVideo(context: Context, uri: Uri, v: PickedVideo, from: Long, to: Long, sound: Boolean, coverAt: Long, progress: (Float) -> Unit): ReadyVideo {
+internal suspend fun shrinkVideo(context: Context, uri: Uri, v: PickedVideo, from: Long, to: Long, sound: Boolean, coverAt: Long,
+    size: Pair<Int, Int>? = null, effects: List<androidx.media3.common.Effect>? = null, progress: (Float) -> Unit): ReadyVideo {
     val seconds = ((to - from + 999) / 1000).toInt().coerceIn(1, Videos.MOST_SECONDS)
-    val (w, h, rate) = Videos.shrunk(v.w, v.h, seconds)
+    val (w, h, rate) = Videos.shrunk(size?.first ?: v.w, size?.second ?: v.h, seconds)
     val dir = File(context.cacheDir, "videos").apply { mkdirs() }
     // what an earlier try left behind
     withContext(Dispatchers.IO) { dir.listFiles()?.filter { System.currentTimeMillis() - it.lastModified() > 3 * 3600_000L }?.forEach { it.delete() } }
     var file = File(dir, "v${System.nanoTime()}.mp4")
     try {
-        export(context, uri, from, to, w, h, rate, sound && v.hasSound, file, progress)
+        export(context, uri, from, to, w, h, rate, sound && v.hasSound, file, progress, effects)
         // some phones don't keep to the speed asked for: once more, slower
         if (file.length() > MOST_BYTES) {
             file.delete(); file = File(dir, "v${System.nanoTime()}.mp4")
-            export(context, uri, from, to, w, h, (rate * 0.55).toInt(), sound && v.hasSound, file, progress)
+            export(context, uri, from, to, w, h, (rate * 0.55).toInt(), sound && v.hasSound, file, progress, effects)
         }
         if (file.length() > MOST_BYTES) throw IllegalStateException("file_too_big")
         val cover = withContext(Dispatchers.IO) {
@@ -86,10 +87,11 @@ internal suspend fun shrinkVideo(context: Context, uri: Uri, v: PickedVideo, fro
 private const val MOST_BYTES = 10L * 1024 * 1024
 
 @androidx.annotation.OptIn(UnstableApi::class)
-private suspend fun export(context: Context, uri: Uri, from: Long, to: Long, w: Int, h: Int, rate: Int, sound: Boolean, out: File, progress: (Float) -> Unit) = withContext(Dispatchers.Main) {
+private suspend fun export(context: Context, uri: Uri, from: Long, to: Long, w: Int, h: Int, rate: Int, sound: Boolean, out: File, progress: (Float) -> Unit,
+    effects: List<androidx.media3.common.Effect>? = null) = withContext(Dispatchers.Main) {
     val part = MediaItem.Builder().setUri(uri).setClippingConfiguration(MediaItem.ClippingConfiguration.Builder().setStartPositionMs(from).setEndPositionMs(to).build()).build()
     val item = EditedMediaItem.Builder(part).setRemoveAudio(!sound)
-        .setEffects(Effects(emptyList(), listOf(FrameDropEffect.createDefaultFrameDropEffect(30f), Presentation.createForWidthAndHeight(w, h, Presentation.LAYOUT_SCALE_TO_FIT)))).build()
+        .setEffects(Effects(emptyList(), listOf(FrameDropEffect.createDefaultFrameDropEffect(30f)) + (effects ?: listOf(Presentation.createForWidthAndHeight(w, h, Presentation.LAYOUT_SCALE_TO_FIT))))).build()
     // the bright (HDR) videos of newer phones become normal ones, or they look grey on others
     val whole = Composition.Builder(EditedMediaItemSequence.Builder(item).build()).setHdrMode(Composition.HDR_MODE_TONE_MAP_HDR_TO_SDR_USING_OPEN_GL).build()
     val maker = Transformer.Builder(context).setVideoMimeType(MimeTypes.VIDEO_H264).setAudioMimeType(MimeTypes.AUDIO_AAC)

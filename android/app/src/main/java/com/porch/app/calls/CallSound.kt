@@ -9,7 +9,6 @@ import android.media.AudioFocusRequest
 import android.media.AudioManager
 import android.media.MediaPlayer
 import android.media.RingtoneManager
-import android.media.ToneGenerator
 import android.os.Build
 import android.os.Handler
 import android.os.Looper
@@ -50,7 +49,7 @@ class CallRinger(private val c: Context) {
 class CallAudio(private val c: Context, private val onRoutes: (CallRoute, List<CallRoute>) -> Unit, private val onHeld: (Boolean) -> Unit) {
     private val audio = c.getSystemService(AudioManager::class.java)!!
     private val hand = Handler(Looper.getMainLooper())
-    private var tone: ToneGenerator? = null
+    private var sound: MediaPlayer? = null
     private var on = false
     private var modeBefore = AudioManager.MODE_NORMAL
     private var chosen: CallRoute? = null
@@ -58,7 +57,7 @@ class CallAudio(private val c: Context, private val onRoutes: (CallRoute, List<C
     private val near = c.getSystemService(PowerManager::class.java)?.takeIf { it.isWakeLockLevelSupported(PowerManager.PROXIMITY_SCREEN_OFF_WAKE_LOCK) }
         ?.newWakeLock(PowerManager.PROXIMITY_SCREEN_OFF_WAKE_LOCK, "porch:call-near")?.apply { setReferenceCounted(false) }
     private val focus = AudioFocusRequest.Builder(AudioManager.AUDIOFOCUS_GAIN_TRANSIENT_EXCLUSIVE)
-        .setAudioAttributes(AudioAttributes.Builder().setUsage(AudioAttributes.USAGE_VOICE_COMMUNICATION).setContentType(AudioAttributes.CONTENT_TYPE_SPEECH).build())
+        .setAudioAttributes(VOICE)
         .setOnAudioFocusChangeListener({ change -> if (on) onHeld(change != AudioManager.AUDIOFOCUS_GAIN && change != AudioManager.AUDIOFOCUS_LOSS_TRANSIENT_CAN_DUCK) }, hand).build()
     private val devices = object : AudioDeviceCallback() {
         override fun onAudioDevicesAdded(added: Array<out AudioDeviceInfo>) { chosen = null; route() }   // headphones just put in: use them
@@ -67,6 +66,7 @@ class CallAudio(private val c: Context, private val onRoutes: (CallRoute, List<C
 
     fun start() {
         if (on) return
+        leaving?.stop()   // the call before this one is still saying goodbye
         on = true
         modeBefore = audio.mode
         audio.requestAudioFocus(focus)
@@ -75,10 +75,13 @@ class CallAudio(private val c: Context, private val onRoutes: (CallRoute, List<C
         route()
     }
 
-    /** The beeps you hear until they pick up. */
-    fun waiting(yes: Boolean) {
-        runCatching { tone?.stopTone(); tone?.release() }; tone = null
-        if (yes) runCatching { tone = ToneGenerator(AudioManager.STREAM_VOICE_CALL, 60).apply { startTone(ToneGenerator.TONE_SUP_RINGTONE) } }
+    /**
+     * What you hear until they pick up, round and round: call_wait while their phone is looked for, call_rings while it
+     * rings there. Porch's own files (tools/call_sounds.py): the phone's tone maker crackled (Dec 2026).
+     */
+    fun play(file: Int?, again: Boolean = true) {
+        runCatching { sound?.release() }; sound = null
+        if (file != null) runCatching { sound = MediaPlayer.create(c, file, VOICE, audio.generateAudioSessionId())?.apply { isLooping = again; start() } }
     }
 
     private fun kind(type: Int): CallRoute? = when (type) {
@@ -109,8 +112,18 @@ class CallAudio(private val c: Context, private val onRoutes: (CallRoute, List<C
         onRoutes(want, routesToOffer(there))
     }
 
+    /** A short sound that it is over, then everything is put back. */
+    fun end() {
+        if (!on) return
+        leaving?.stop(); leaving = this
+        play(com.porch.app.R.raw.call_end, again = false)
+        runCatching { if (near?.isHeld == true) near.release() }
+        hand.postDelayed({ stop() }, 650)
+    }
+
     fun stop() {
-        waiting(false)
+        if (leaving === this) leaving = null
+        play(null)
         if (!on) return
         on = false
         audio.unregisterAudioDeviceCallback(devices)
@@ -121,6 +134,11 @@ class CallAudio(private val c: Context, private val onRoutes: (CallRoute, List<C
         }
         audio.mode = modeBefore
         audio.abandonAudioFocusRequest(focus)
+    }
+
+    private companion object {
+        val VOICE: AudioAttributes = AudioAttributes.Builder().setUsage(AudioAttributes.USAGE_VOICE_COMMUNICATION).setContentType(AudioAttributes.CONTENT_TYPE_SPEECH).build()
+        var leaving: CallAudio? = null
     }
 }
 

@@ -809,12 +809,11 @@ fun ComposeScreen(communityId: String?, onDone: () -> Unit, quoteOf: Long? = nul
         if (combined.size > MAX_PHOTOS) AppState.toast("You can attach up to $MAX_PHOTOS photos.")
         photos = combined.take(MAX_PHOTOS)
     }
-    val pick = rememberLauncherForActivityResult(ActivityResultContracts.PickMultipleVisualMedia(MAX_PHOTOS), ::addPhotos)
     // one video instead of photos (update 139); it goes up only when you press Post
     var video by remember { mutableStateOf<com.porch.app.data.ReadyVideo?>(null) }
     var sending by remember { mutableStateOf<Float?>(null) }
     var posting by remember { mutableStateOf<kotlinx.coroutines.Job?>(null) }
-    val pickVideo = com.porch.app.ui.components.rememberVideoPick(chat = false) { v, _ -> video?.forget(); video = v }
+    val pickMedia = com.porch.app.ui.components.rememberMediaPick(MAX_PHOTOS, chat = false, havePhotos = photos.isNotEmpty(), haveVideo = video != null, onPhotos = ::addPhotos) { v, _ -> video?.forget(); video = v }
     val left = POST_MAX - text.text.length
     val pollChoices = pollOpts.map { it.trim() }.filter { it.isNotEmpty() }
     val canPost = !busy && left >= 0 && (text.text.isNotBlank() || photos.isNotEmpty() || video != null || quoteOf != null) &&
@@ -836,7 +835,7 @@ fun ComposeScreen(communityId: String?, onDone: () -> Unit, quoteOf: Long? = nul
         val film = video
         posting = scope.launch {
             attempt {
-                val sent = film?.let { v -> sending = 0f; com.porch.app.data.Videos.upload(me.id, null, v) { sending = it } }
+                val sent = film?.let { v -> sending = 0f; com.porch.app.data.Videos.upload(me.id, null, v, { sending = it }) }
                 val urls = if (sent != null) listOf(sent.second) else selected.map { uri ->
                     uploadedPhotos[uri] ?: run {
                         val (bytes, gif) = withContext(Dispatchers.IO) { readPhoto(context, uri) }
@@ -955,13 +954,7 @@ fun ComposeScreen(communityId: String?, onDone: () -> Unit, quoteOf: Long? = nul
         // Tools sit just above the keyboard: photo, tag friends, feeling, place, and how much room is left.
         HorizontalDivider(color = MaterialTheme.colorScheme.outlineVariant.copy(alpha = 0.5f))
         Row(Modifier.fillMaxWidth().navigationBarsPadding().padding(horizontal = Space.sm, vertical = 4.dp), verticalAlignment = Alignment.CenterVertically) {
-            ComposerTool(PorchIcons.AddPhoto, "Add photos", ToolGreen, photos.isNotEmpty()) {
-                if (video != null) AppState.toast("A post has photos or one video. Remove the video first.")
-                else pick.launch(PickVisualMediaRequest(ActivityResultContracts.PickVisualMedia.ImageOnly))
-            }
-            ComposerTool(PorchIcons.Video, "Add a video", ToolRed, video != null) {
-                if (photos.isNotEmpty()) AppState.toast("A post has photos or one video. Remove the photos first.") else if (!busy) pickVideo()
-            }
+            ComposerTool(PorchIcons.AddPhoto, "Add photos or a video", ToolGreen, photos.isNotEmpty() || video != null) { if (!busy) pickMedia.phone() }
             if (communityId == null && !me.active.isPage) ComposerTool(PorchIcons.AddPeople, "Tag friends", ToolBlue, tagged.isNotEmpty()) { picking = "tags" }
             ComposerTool(PorchIcons.Smile, "Feeling", ToolYellow, showFeeling) { if (showFeeling) feeling = ""; showFeeling = !showFeeling }
             ComposerTool(PorchIcons.Place, "Location", ToolRed, location.isNotBlank()) { picking = "place" }

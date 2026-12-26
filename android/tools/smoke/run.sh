@@ -117,6 +117,11 @@ asked "200 POST porch-photos[^ ]*/sign"; asked "200 GET porch-photos[^ ]*/object
 sleep 1; words > /dev/null   # the chat may still have been sliding in: where things are now
 tap "Stickers and emoji"; look emoji "Show the keyboard"; tap Stickers; look stickers "mishti hi"
 tap "mishti hi"; asked "200 POST porch-photos[^ ]*/file/photos/[^ ]*/stickers/"
+# the phone's own photos, in the keyboard's place (read only on the phone)
+sh_ pm grant $PKG android.permission.READ_EXTERNAL_STORAGE
+sh_ "mkdir -p /sdcard/Pictures; screencap -p /sdcard/Pictures/smoke.png; am broadcast -a android.intent.action.MEDIA_SCANNER_SCAN_FILE -d file:///sdcard/Pictures/smoke.png" > /dev/null
+go chat-again c/cccccccc-cccc-4ccc-8ccc-cccccccccccc "Bring the blue umbrella"; sleep 1; words > /dev/null
+tap "Add photos or a video"; look gallery "Other apps"; sh_ input keyevent 4
 go post p/1 "The light in this one"
 sh_ input swipe 540 1300 540 900 400; look comments "3 reactions, see who"; tap "3 reactions, see who"; look who-reacted "All 3"; sh_ input keyevent 4; look post-again "The light in this one"
 tap Photo; look photo "1 of 3"
@@ -169,8 +174,8 @@ echo "ok  back-leaves"; sh_ am start -n $PKG/.MainActivity > /dev/null
 # a video from the phone is cut, made small and sent
 bash "$HERE/gallery.sh" "$W/gallery.apk"; timeout $((120 * SLOW)) adb install "$W/gallery.apk" > /dev/null
 sh_ pm disable-user com.android.documentsui > /dev/null || true   # only the little gallery answers "choose a video"
-look home-again "What's new?"; tap "What.s new."; look new-post "Add a video"; sleep 3   # (the keyboard comes up)
-tap "Add a video"; look editor "Trim"; sleep 5; tap "Use video"; look chosen "Remove video"; tap Post
+look home-again "What's new?"; tap "What.s new."; look new-post "Add photos or a video"; sleep 3   # (the keyboard comes up)
+tap "Add photos or a video"; look editor "Trim"; sleep 5; tap "Use video"; look chosen "Remove video"; tap Post
 asked "200 POST porch-photos[^ ]*/file/videos/"; echo "ok  video-sent"
 sh_ pm enable com.android.documentsui > /dev/null || true
 sh_ am force-stop $PKG; sh_ am start -n $PKG/.MainActivity > /dev/null

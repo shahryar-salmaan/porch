@@ -1062,9 +1062,6 @@ function OneChat({ chatId }) {
   if (!ready) return <ChatSkeleton label={t('loading')} />;
   if (chat === null) return <p className="muted center">{t('chatGone')}</p>;
 
-  // Every photo of the conversation on this page, oldest first: the full-screen photo slides through them.
-  const album = () => messages.filter((m) => m.image_url && !m.video && !m.deleted_at && !messageExpired(m) && m.id > (mine?.cleared_id || 0) && !isSticker(m.image_url))
-    .flatMap((m) => [m.image_url, ...(m.additional_image_urls || [])].map((ref) => ({ ref, id: m.id, viewer: m.expires_at ? null : me.id })));
   const visibleMessages = messages.filter((m) => m.id > (mine?.cleared_id || 0) && !m.deleted_at && !messageExpired(m));
   const newestFirst = [...visibleMessages].reverse();
   // Seen markers attach to the newest visible message each other person has seen.
@@ -1182,7 +1179,6 @@ function OneChat({ chatId }) {
             <Fragment key={sentAs(m)?.key || m.id}>
               {timeLine}
               <Message
-                album={album}
                 removes={mayRemove(m)}
                 flash={flash === m.id}
                 canPin={canPin && m.id > 0 && !m.expires_at}
@@ -1336,7 +1332,7 @@ function QuoteThumb({ ref_, viewer }) {
   return <span className="quote-thumb">{url && <img src={url} alt="" loading="lazy" />}</span>;
 }
 
-function Message({ m: msg, removes = false, onJump = null, flash = false, canPin, pinned, fromMe, sender, showSender, showAvatar, first, last, replied, repliedSender, members, onAction, reacts, meId, onReact: saveReact, onRetry, onDiscard, album, canCall = false }) {
+function Message({ m: msg, removes = false, onJump = null, flash = false, canPin, pinned, fromMe, sender, showSender, showAvatar, first, last, replied, repliedSender, members, onAction, reacts, meId, onReact: saveReact, onRetry, onDiscard, canCall = false }) {
   // the one you just picked pops up; the ones that load with the chat are simply there
   const [picked, setPicked] = useState(null);
   const onReact = (kind) => { setPicked(kind); saveReact(kind); };
@@ -1365,9 +1361,9 @@ function Message({ m: msg, removes = false, onJump = null, flash = false, canPin
 
   const openPhoto = (url, ref) => {
     if (Date.now() - lastGesture.current < 400) return;
-    // slide on to the other photos of the conversation
-    const list = isSticker(url) ? [] : album();
-    const start = list.findIndex((x) => x.ref === ref && x.id === m.id);
+    // only what was sent together: "1 of 2" (every photo of the chat is on its info page)
+    const list = isSticker(url) ? [] : [m.image_url, ...(m.additional_image_urls || [])].map((x) => ({ ref: x, viewer: m.expires_at ? null : meId }));
+    const start = list.findIndex((x) => x.ref === ref);
     setViewing({ url, start, list: start < 0 ? null : list.map((x, i) => (i === start ? { ...x, src: url } : x)) });
   };
 
@@ -1502,7 +1498,7 @@ function Message({ m: msg, removes = false, onJump = null, flash = false, canPin
           ) : m.poll ? (
             <ChatPollCard m={m} meId={meId} members={members} onVote={(choice) => onAction('vote', { ...m, choice })} onVotes={() => onAction('votes', m)} />
           ) : m.call ? (
-            <CallLine call={m.call} fromMe={fromMe} onCall={canCall ? () => onAction('call', m) : null} />
+            <CallLine call={m.call} fromMe={fromMe} time={chatTimeLabel(m.created_at, t)} onCall={canCall ? () => onAction('call', m) : null} />
           ) : m.coins ? (
             <CoinCard coins={m.coins} fromMe={fromMe} to={Object.keys(members).length > 2 ? (m.coins.to === meId ? t('coinsYou') : members[m.coins.to]?.profile?.display_name || t('deletedProfile')) : null} />
           ) : (

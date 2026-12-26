@@ -322,7 +322,7 @@ code.key { display: block; word-break: break-all; padding: 8px; margin: 6px 0; }
 .msg-row.mine .bubble { background: var(--accent); border-color: var(--accent); color: #fff; }
 .bubble.deleted { background: transparent; color: var(--muted); cursor: default; }
 .msg-row.mine .bubble.deleted { background: transparent; border-color: var(--line); color: var(--muted); }
-.msg-img { display: block; border-radius: 12px; width: min(240px, var(--wide, 240px), 100%); height: auto; object-fit: cover; margin: 2px 0 4px; background: var(--line); }
+.msg-img { display: block; border-radius: 12px; width: min(240px, var(--wide, 240px)); max-width: 100%; height: auto; object-fit: cover; margin: 2px 0 4px; background: var(--line); }
 .msg-time { display: block; font-size: 10.5px; opacity: 0.7; text-align: right; margin-top: 2px; }
 .text-link { color: var(--accent); text-decoration: underline; overflow-wrap: anywhere; }
 .msg-link { color: inherit; text-decoration: underline; overflow-wrap: anywhere; }
@@ -2617,12 +2617,15 @@ button.note-pic { padding: 0; border: 0; background: none; cursor: pointer; }
 .call-btn.on { background: var(--ink); color: var(--card); }
 .call-btn.no { background: var(--danger); color: #fff; }
 .call-btn.yes { background: #23834a; color: #fff; }
-.bubble.has-call { padding: 8px 14px 8px 8px; }
-.call-line { display: flex; align-items: center; gap: 10px; border: 0; background: none; color: inherit; font: inherit; padding: 0; min-width: 150px; cursor: pointer; }
-.call-line:disabled { cursor: default; }
-.call-line .small { opacity: 0.85; }
-.call-sign { flex: none; width: 38px; height: 38px; display: grid; place-items: center; border-radius: 50%; background: color-mix(in srgb, currentColor 14%, transparent); }
+.bubble.has-call { padding: 10px 12px; }
+.call-line { display: flex; flex-wrap: wrap; align-items: center; gap: 11px; padding: 4px 2px; min-width: 210px; }
+.call-line .call-words { flex: 1; }
+.call-line .small { opacity: 0.75; }
+.call-sign { flex: none; width: 42px; height: 42px; display: grid; place-items: center; border-radius: 50%; background: color-mix(in srgb, currentColor 16%, transparent); }
 .call-sign.missed { color: var(--danger); }
+.call-sign.talked { color: var(--ok); }
+.call-again { flex: 1 0 100%; display: flex; align-items: center; justify-content: center; gap: 7px; min-height: 40px; border: 0; border-radius: 12px; background: color-mix(in srgb, currentColor 11%, transparent); color: inherit; font: inherit; font-weight: 600; cursor: pointer; }
+.call-again:hover { background: color-mix(in srgb, currentColor 18%, transparent); }
 @media (prefers-reduced-motion: reduce) { .call-card, .call-face::after { animation: none !important; } }
 
 /* the black tick on a dark page: a thin light edge, or it can't be seen */

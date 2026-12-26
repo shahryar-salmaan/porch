@@ -1,3 +1,4 @@
+import { useHoverOpen } from '../lib/hoverOpen.js';
 import { usePin } from '../lib/pins.js';
 import { LinkCard } from './LinkCard.jsx';
 import { Fragment, useCallback, useEffect, useRef, useState, Suspense } from 'react';
@@ -45,6 +46,7 @@ export default function PostCard({ post, pinned, onPin, badges, onChanged, start
   const [edited, setEdited] = useState(null); // the saved edit, until the feed reloads
   const [busy, setBusy] = useState(false);
   const [picker, setPicker] = useState(false);
+  const hoverPicker = useHoverOpen(setPicker);
   const [gifting, setGifting] = useState(false);
   const [gifts, setGifts] = useState(post.giftCoins || 0);
   useEffect(() => setGifts(post.giftCoins || 0), [post.giftCoins]);
@@ -407,7 +409,7 @@ export default function PostCard({ post, pinned, onPin, badges, onChanged, start
           {viewing !== null && post.image_url && <PhotoViewer list={[post.image_url, ...(post.additional_image_urls || [])]} start={viewing} onClose={() => setViewing(null)} />}
           {post.quoteOf && <QuotedPost id={post.quoteOf} />}
           <div className="post-actions">
-            <div className="react-wrap" ref={pickerRef} onMouseEnter={() => window.matchMedia('(hover: hover)').matches && setPicker(true)} onMouseLeave={() => setPicker(false)}>
+            <div className="react-wrap" ref={pickerRef} {...hoverPicker}>
               {picker && (
                 <div className="react-picker" role="menu">
                   {reactSet.map(({ kind: k, emoji: e }) => (
@@ -963,6 +965,7 @@ function CommentRow({ c, pinned, onPin, isReply, badges, reactions, canDelete, o
   const t = useT();
   const reactSet = useReactionSet(me.id);
   const [pick, setPick] = useState(false);
+  const hoverPick = useHoverOpen(setPick);
   const [allEmojis, setAllEmojis] = useState(false);
   const [who, setWho] = useState(false); // who reacted
   const closeAllEmojis = useCallback(() => setAllEmojis(false), []);
@@ -1008,7 +1011,7 @@ function CommentRow({ c, pinned, onPin, isReply, badges, reactions, canDelete, o
         )}
         {live && (
           <div className="comment-actions small" style={{ flexWrap: 'wrap', rowGap: 2 }}>
-            <span className="comment-react" ref={pickRef} onMouseEnter={() => window.matchMedia('(hover: hover)').matches && setPick(true)} onMouseLeave={() => setPick(false)}>
+            <span className="comment-react" ref={pickRef} {...hoverPick}>
               {pick && (
                 <span className="react-picker comment-picker" role="menu">
                   {reactSet.map(({ kind: k, emoji: e }) => (

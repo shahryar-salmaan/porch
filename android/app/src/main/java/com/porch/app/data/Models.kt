@@ -708,6 +708,8 @@ data class Story(
     val audience: String = "friends",
     @SerialName("created_at") val createdAt: String = "",
     val author: MiniProfile? = null,
+    /** A video story (database update 143); [imageUrl] is its first moment. */
+    val video: VideoRef? = null,
 )
 
 @Serializable
