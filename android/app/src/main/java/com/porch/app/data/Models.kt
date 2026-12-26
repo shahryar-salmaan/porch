@@ -971,22 +971,7 @@ data class GameMatch(
     @SerialName("hidden_by") val hiddenBy: List<String> = emptyList(),
     /** Chess moves so far, "e2e4 e7e5 ..." (update 074). */
     val history: String = "",
-    /** Found with Quick match (update 141): you may not know each other. */
-    val quick: Boolean = false,
-    val said: GameSaid? = null,
-    /** Coin match (update 142): what each player puts in, and "asked", "on", "won" or "back". */
-    val coins: Int = 0,
-    @SerialName("coins_state") val coinsState: String? = null,
-    @SerialName("coins_by") val coinsBy: String? = null,
 )
-
-/** What a Coin match may be right now (update 142): the most each puts in (0 = off), matches left today, your coins. */
-@Serializable
-data class CoinMatchInfo(val most: Int = 0, val left: Int = 0, val balance: Long = 0)
-
-/** The last ready-made line in a quick match: the apps have the words (update 141). */
-@Serializable
-data class GameSaid(val by: String = "", val say: String = "", val at: String? = null)
 
 /** A Ludo game with 2 to 4 friends (update 075). The database rolls and checks every move. */
 @Serializable
@@ -1006,12 +991,6 @@ data class LudoGame(
     @SerialName("last_move") val lastMove: String? = null,
     @SerialName("hidden_by") val hiddenBy: List<String> = emptyList(),
     @SerialName("updated_at") val updatedAt: String? = null,
-    val quick: Boolean = false,
-    val said: GameSaid? = null,
-    /** Coin match (update 142): what each player puts in, and "asked", "on", "won" or "back". */
-    val coins: Int = 0,
-    @SerialName("coins_state") val coinsState: String? = null,
-    @SerialName("coins_by") val coinsBy: String? = null,
 )
 
 /** A friendship streak in a one-to-one chat: days in a row you both wrote (update 064). */
