@@ -1241,6 +1241,7 @@ a.composer-name { display: inline-block; color: inherit; }
 
 /* staff */
 .role-cards { display: grid; grid-template-columns: repeat(auto-fit, minmax(190px, 1fr)); gap: 10px; }
+.role-help { margin: 0 0 12px; } .role-help summary { cursor: pointer; padding: 10px 2px; font-weight: 600; }
 .staff-powers { display: grid; gap: 10px; padding: 12px 14px 16px; }
 .staff-powers label { display: flex; align-items: center; gap: 10px; }
 .staff-powers-btn { margin: 0 0 8px 8px; }

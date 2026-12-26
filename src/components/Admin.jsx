@@ -1313,6 +1313,7 @@ function Staff({ openPerson }) {
   return (
     <>
       <Head title={t('adm_tab_staff')} sub={t('adm_rolesHelp')} />
+      <details className="role-help"><summary>{t('adm_whichRole')}</summary>
       <div className="role-cards">
         {ROLES.map((r) => (
           <div key={r} className="card role-card">
@@ -1321,6 +1322,7 @@ function Staff({ openPerson }) {
           </div>
         ))}
       </div>
+      </details>
       <section className="card admin-list">
         {rows === null && <p className="muted small">{t('loading')}</p>}
         {rows?.map((s) => (

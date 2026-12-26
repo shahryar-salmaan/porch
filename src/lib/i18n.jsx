@@ -1320,7 +1320,7 @@ const en = {
   role_verifier_help: 'check badge requests, give and take badges.',
   role_community_help: 'write to everyone, give badges, decide how much a post shows.',
   role_bots_help: 'decide which bots may post and read the feed.',
-  adm_powers: 'What they may do', adm_powersOwn: 'own powers', adm_powersUsual: 'The usual for this role',
+  adm_whichRole: 'What each role may do', adm_powers: 'What they may do', adm_powersOwn: 'own powers', adm_powersUsual: 'The usual for this role',
   adm_powersNote: 'Private chats, IDs, coins and safety reviews always stay with you, the owner.',
   adm_powersSaved: 'Saved. They see it the next time they open Porch.',
   'power_reports.view': 'See reports', 'power_reports.resolve': 'Close reports', 'power_content.remove': 'Remove posts, comments and reported messages',
