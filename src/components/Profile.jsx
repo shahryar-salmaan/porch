@@ -259,7 +259,7 @@ export default function Profile({ username }) {
           <p className="muted profile-handle">
             @{profile.username}
             {profile.is_page && profile.page_category && profile.page_category.toLowerCase() !== (profile.verified || '').toLowerCase() ? ` · ${profile.page_category}` : ''}
-            {profile.verified ? ` · ${t(`verified_${profile.verified}`)}` : ''}
+            {profile.verified && profile.verified !== 'staff' ? ` · ${t(`verified_${profile.verified}`)}` : ''}
           </p>
           {profile.bio && <p className="bio">{profile.bio}</p>}
           {!profile.is_page && <StatusLine id={profile.id} />}

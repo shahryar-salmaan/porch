@@ -102,7 +102,7 @@ export default function ProfilePreview({ profile, counts, onClose }) {
                     <PersonName profile={profile} big /> <NameBadges profile={profile} />
                     {profile.is_private && <span className="private-lock"><Icon name="lock" size={16} /></span>}
                   </h2>
-                  <p className="muted profile-handle">@{profile.username}{profile.verified ? ` · ${t(`verified_${profile.verified}`)}` : ''}</p>
+                  <p className="muted profile-handle">@{profile.username}{profile.verified && profile.verified !== 'staff' ? ` · ${t(`verified_${profile.verified}`)}` : ''}</p>
                   {profile.bio && <p className="bio">{profile.bio}</p>}
                   {info.status && <StatusLine id={profile.id} />}
                   <p className="follow-counts">

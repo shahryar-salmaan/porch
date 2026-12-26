@@ -387,7 +387,9 @@ fun MainScreen() {
         ) {
             page<HomeRoute> { MainTabsPager(mainTabs) { n -> TabPage(tabPad) { when (tabs[n].route) {
                 HomeRoute -> {
-                    FeedScreen(profile, post, onCompose = { write(ComposeRoute()) }, onFindPeople = { nav.navigate(SearchRoute) }, topBarActions = {
+                    val open by nav.currentBackStackEntryAsState()
+                    val here = pager.currentPage == 0 && open?.destination?.hasRoute(HomeRoute::class) == true
+                    FeedScreen(profile, post, onCompose = { write(ComposeRoute()) }, onFindPeople = { nav.navigate(SearchRoute) }, here = here, topBarActions = {
                         IconButton(onClick = { nav.navigate(SearchRoute) }) {
                             Icon(PorchIcons.Search, "Search", Modifier.size(26.dp))
                         }
