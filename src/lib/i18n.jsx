@@ -430,7 +430,7 @@ const en = {
   removeStoryStaff: 'Remove story (staff)',
   removeStoryAsk: 'Remove this story? Write a short reason. They get a "We removed your story" notice with it.',
   forward: 'Forward', forwardedLabel: 'Forwarded', photosMost: 'You can send up to {n} photos at once.', addMorePhotos: 'Add more photos',
-  ownRemoveAll: 'Remove for everyone', ownUnreact: 'Remove a reaction', ownUnreactHelp: 'They will be told that Porch removed it. This is logged.', ownRemoveNote: 'Remove note', ownRemoved: 'Removed',
+  ownRemoveAll: 'Remove for everyone', actReactions: 'Reactions', ownUnreact: 'Remove a reaction', ownUnreactHelp: 'They will be told that Porch removed it. This is logged.', ownRemoveNote: 'Remove note', ownRemoved: 'Removed',
   ownRemoveAsk: 'Remove this for everyone? {name} is told that Porch removed it. This is logged.',
   ownRemoveThing: 'Remove this for everyone? They are told that Porch removed it. This is logged.',
   lvl_very: 'Very active', lvl_active: 'Active', lvl_sometimes: 'Now and then', lvl_quiet: 'Quiet', lvl_new: 'New here', lvl_none: 'no time', lvl_week: '{time} this week',
