@@ -53,7 +53,7 @@ import { dotsFollow, typingWords } from '../lib/typing.js';
 import { porchPlace, sharedProfileName } from '../lib/porchLinks.js';
 import { SharedProfileCard } from './SharedProfile.jsx';
 import { SendPostSheet, SharedPostCard, sharedPostId } from './SendPost.jsx';
-import { StoryViewer, storyFromReply, SUPER_HEART } from './Stories.jsx';
+import { StoryPicture, StoryViewer, storyFromReply, SUPER_HEART } from './Stories.jsx';
 import { LinkCard } from './LinkCard.jsx';
 import { isOnlyLink, shortLink } from '../lib/linkPreview.js';
 import { CHAT_JUMP_MAX, CHAT_SEARCH_LIMIT, chatSearchPattern, searchSnippet } from '../lib/chatSearch.js';
@@ -247,7 +247,7 @@ export function ChatList({ section }) {
             const muted = isMuted(c.muted_until);
             return (
               <a key={c.id} className={`chat-row ${unread ? 'unread' : ''} ${muted ? 'muted' : ''}`} href={`#/c/${c.id}`}>
-                <Avatar profile={pic} size={56} />
+                <StoryPicture profile={pic} size={56} />
                 <div className="grow">
                   <div className="chat-top">
                   <strong className="ellipsis chat-title">
@@ -1102,7 +1102,7 @@ function OneChat({ chatId }) {
         <a className="icon-btn" href="#/chats" aria-label={t('back')}><Icon name="back" size={24} /></a>
         {chat.kind === 'direct' && other ? (
           <a className="row grow" href={`#/u/${encodeURIComponent(other.username)}`}>
-            <Avatar profile={other} size={36} />
+            <StoryPicture profile={other} size={36} />
             <span className="chat-who">
               <span className="ellipsis"><strong><PersonName profile={{ ...other, display_name: title }} /></strong> <NameBadges profile={other} /></span>
               <span className="chat-sub"><LastSeen profile={other} live={statusOf(other.id)} /><StreakDays streak={streaks[chatId]} /></span>

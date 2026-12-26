@@ -117,6 +117,7 @@ open class BubbleActivity : ComponentActivity() {
                                     onOpenChat = { openChat(it) },
                                     onNewChat = { openChat(NEW) },
                                     onOpenApp = { openApp("porch://chats") },
+                                    onOpenProfile = { u -> openApp("porch://u/$u") },
                                 ) else if (target == NEW) com.porch.app.ui.chats.NewChatScreen(onBack = { back() }, onOpened = { openChat(it) })
                                 else ChatScreen(
                                     chatId = target,

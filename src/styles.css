@@ -382,6 +382,13 @@ select.audience { padding: 4px 6px; font-size: 13px; border-radius: 999px; }
 .story-ring .avatar { border: 2px solid var(--bg); box-sizing: content-box; }
 .story-ring.unseen { background: conic-gradient(#f9ce34, #ee2a7b, #6228d7, #f9ce34); }
 .story-ring.none { background: transparent; }
+/* in the chats: drawn round the picture, which keeps its size, so nothing beside it moves */
+.story-around { position: relative; display: inline-grid; flex: none; border-radius: 50%; cursor: pointer; }
+.story-around::before { content: ''; position: absolute; inset: -4px; border-radius: 50%; padding: 2px; background: var(--line); -webkit-mask: linear-gradient(#000 0 0) content-box exclude, linear-gradient(#000 0 0); mask: linear-gradient(#000 0 0) content-box exclude, linear-gradient(#000 0 0); }
+.story-around.unseen::before { background: conic-gradient(#f9ce34, #ee2a7b, #6228d7, #f9ce34); }
+.story-around.close::before { background: #1fbf4f; }
+.story-around:focus-visible { outline: 2px solid var(--accent, #1d9bf0); outline-offset: 5px; }
+.chat-head .story-around { margin-left: 4px; }
 .story-add { position: absolute; right: 6px; top: 60px; width: 22px; height: 22px; border-radius: 50%; border: 2px solid var(--bg); background: #1d9bf0; color: #fff; font-weight: 800; line-height: 16px; padding: 0; cursor: pointer; }
 .story-viewer { position: fixed; inset: 0; z-index: 60; background: #000; color: #fff; max-width: 520px; margin: 0 auto; overflow: hidden; box-shadow: 0 0 0 100vmax rgba(0, 0, 0, .86); animation: story-in .26s cubic-bezier(.2, .9, .3, 1); }
 @keyframes story-in { from { transform: scale(.86); opacity: 0; } }

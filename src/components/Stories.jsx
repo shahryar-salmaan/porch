@@ -1,4 +1,5 @@
 import { useCallback, useEffect, useImperativeHandle, useRef, useState } from 'react';
+import { createPortal } from 'react-dom';
 import { Icon } from './Icons.jsx';
 import CloseFriendsEditor from './CloseFriends.jsx';
 import { supabase } from '../supabase.js';
@@ -12,6 +13,8 @@ import { ask, askText, showError, toast } from '../lib/feedback.jsx';
 import { Emoji } from '../lib/emoji.jsx';
 import { cubeTurn, firstUnseen, storyKeyAction, storyProgress } from '../lib/storyPlayback.js';
 import { StoryHearts } from '../lib/storyHearts.js';
+import { ringOf } from '../lib/storyGroups.js';
+import { loadStories, useStories, useStoryOf } from '../lib/storyTray.js';
 
 const STORY_MS = 5000;
 const COLORS = ['#d9692b', '#335577', '#2e9e5b', '#7b5cd6', '#c8412f', '#1f1d1a', '#0a7ea4', '#c2417c', '#b7791f', '#3f51b5'];
@@ -20,37 +23,15 @@ const COLORS = ['#d9692b', '#335577', '#2e9e5b', '#7b5cd6', '#c8412f', '#1f1d1a'
 export default function StoriesRow() {
   const { me, version, banned } = useApp();
   const t = useT();
-  const [groups, setGroups] = useState([]);
   const [viewing, setViewing] = useState(null); // index into groups
   const [making, setMaking] = useState(false);
 
-  const load = useCallback(async () => {
-    const cols = 'id, profile_id, image_url, text_body, bg, audience, created_at, author:profiles!stories_profile_id_fkey(id, username, display_name, avatar_url)';
-    // Only you and people you follow (update 025); older databases: every story you may see.
-    const tray = async () => {
-      const r = await supabase.rpc('story_tray').select(cols);
-      if (!r.error) return r;
-      return supabase.from('stories').select(cols).gt('expires_at', new Date().toISOString())
-        .order('created_at', { ascending: true }).limit(300);
-    };
-    const [{ data: stories }, { data: views }] = await Promise.all([
-      tray(),
-      supabase.from('story_views').select('story_id').eq('viewer', me.id),
-    ]);
-    const seen = new Set((views || []).map((v) => v.story_id));
-    const byProfile = new Map();
-    for (const s of stories || []) {
-      if (!s.author) continue;
-      if (!byProfile.has(s.profile_id)) byProfile.set(s.profile_id, { profile: s.author, stories: [] });
-      byProfile.get(s.profile_id).stories.push({ ...s, seen: seen.has(s.id) || s.profile_id === me.id });
-    }
-    const mine = byProfile.get(me.id);
-    const others = [...byProfile.values()]
-      .filter((g) => g.profile.id !== me.id)
-      .map((g) => ({ ...g, unseen: g.stories.some((s) => !s.seen), latest: g.stories[g.stories.length - 1].created_at }))
-      .sort((a, b) => Number(b.unseen) - Number(a.unseen) || b.latest.localeCompare(a.latest));
-    setGroups(mine ? [{ ...mine, unseen: false }, ...others] : others);
-  }, [me.id]);
+  const shared = useStories(me.id);
+  // while a story is open its row stays as it was
+  const held = useRef([]);
+  if (viewing === null) held.current = shared || [];
+  const groups = held.current;
+  const load = useCallback(() => loadStories(me.id, true), [me.id]);
 
   useEffect(() => {
     load();
@@ -71,7 +52,7 @@ export default function StoriesRow() {
         {groups.map((g, i) =>
           g.profile.id === me.id ? null : (
             <button key={g.profile.id} className="story-item" onClick={() => setViewing(i)}>
-              <span className={`story-ring ${g.unseen ? 'unseen' : 'seen'} ${g.unseen && g.stories.some((s) => !s.seen && s.audience === 'close_friends') ? 'close' : ''}`}>
+              <span className={`story-ring ${ringOf(g)}`}>
                 <Avatar profile={{ ...g.profile, id: null }} size={72} />
               </span>
               <span className="strip-name">{g.profile.display_name.split(' ')[0]}</span>
@@ -90,6 +71,31 @@ export default function StoriesRow() {
         />
       )}
       {making && <StoryMaker onClose={() => setMaking(false)} onPosted={load} />}
+    </>
+  );
+}
+
+/**
+ * Someone's picture in the chats, with a circle when they have a story up (the owner's wish). A tap on it opens the
+ * story; it stands inside the link to the chat or profile, which must not open then.
+ */
+export function StoryPicture({ profile, size }) {
+  const { me } = useApp();
+  const t = useT();
+  const g = useStoryOf(me.id, profile?.id);
+  const [open, setOpen] = useState(null);
+  const picture = <Avatar profile={profile} size={size} />;
+  if (!g && !open) return picture;
+  const show = (e) => { e.preventDefault(); e.stopPropagation(); if (g) setOpen(g); };
+  return (
+    <>
+      <span className={`story-around ${g ? ringOf(g) : 'seen'}`} role="button" tabIndex={0} aria-label={t('openStoryOf', { name: profile.display_name })} title={t('openStory')}
+        onClick={show} onKeyDown={(e) => { if (e.key === 'Enter' || e.key === ' ') show(e); }}>{picture}</span>
+      {open && createPortal(
+        // (clicks in the story would travel up to the link it stands in)
+        <div onClick={(e) => e.stopPropagation()}>
+          <StoryViewer groups={[open]} start={0} onClose={() => { setOpen(null); loadStories(me.id, true); }} />
+        </div>, document.body)}
     </>
   );
 }

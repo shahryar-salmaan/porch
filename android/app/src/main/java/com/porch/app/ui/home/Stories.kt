@@ -59,7 +59,7 @@ import kotlinx.coroutines.launch
 internal val STORY_COLORS = listOf("#d9692b", "#335577", "#2e9e5b", "#7b5cd6", "#c8412f", "#1f1d1a", "#0a7ea4", "#c2417c", "#b7791f", "#3f51b5")
 
 /** The orange-to-pink ring around someone with a story you haven't seen. */
-private val UnseenRing = Brush.linearGradient(listOf(Color(0xFFFFB347), Color(0xFFFF6B35), Color(0xFFE1306C), Color(0xFF9B4DFF)))
+internal val UnseenRing = Brush.linearGradient(listOf(Color(0xFFFFB347), Color(0xFFFF6B35), Color(0xFFE1306C), Color(0xFF9B4DFF)))
 
 internal fun hexColor(hex: String): Color =
     runCatching { Color(android.graphics.Color.parseColor(hex)) }.getOrDefault(Color(0xFFD9692B))
@@ -74,8 +74,11 @@ fun StoriesRow(onOpenProfile: (String) -> Unit) {
     var making by remember { mutableStateOf(false) }
     val places = remember { StoryPlaces() }
     val scope = rememberCoroutineScope()
-    suspend fun load() { attempt { Repo.storyGroups(me.id) }.onSuccess { groups = it }.onFailure { if (groups == null) groups = emptyList() } }
+    suspend fun load() { StoryTray.load(me.id, evenIfFresh = true); if (groups == null && StoryTray.all(me.id) == null) groups = emptyList() }
     LaunchedEffect(version, me.id) { load() }
+    // watched one from a chat: the circle here changes too
+    val shared = StoryTray.all(me.id)
+    LaunchedEffect(shared, viewing == null) { if (shared != null && viewing == null) groups = shared }
 
     val list = groups
     val mine = list?.firstOrNull { it.profile.id == me.id }

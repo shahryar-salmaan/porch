@@ -406,8 +406,10 @@ fun ChatsScreen(
     onNewChat: () -> Unit,
     onOpenApp: (() -> Unit)? = null,
     onNotificationSettings: (() -> Unit)? = null,
+    onOpenProfile: (String) -> Unit = {},
 ) {
     val me = AppState.me ?: return
+    val stories = rememberChatStories(onOpenProfile)
     var search by rememberSaveable(me.id) { mutableStateOf("") }
     var inbox by rememberSaveable(me.id) { mutableStateOf(ChatInbox.Main) }
     remember { if (com.porch.app.ui.TabReselect.takeChatsOpened()) inbox = ChatInbox.Main }
@@ -624,7 +626,7 @@ fun ChatsScreen(
                     } else items(rows, key = { it.id }) { c ->
                         ChatRow(c, me.id, onOpen = { onOpenChat(c.id) },
                             onChanged = { AppState.bumpChats(); AppState.refreshChatUnread() },
-                            Modifier.animateItem(), ignored = ignoredInbox)
+                            Modifier.animateItem(), ignored = ignoredInbox, stories = stories)
                     }
                     if (searching) {
                         peopleResults(people) { startChat(it) }
@@ -693,7 +695,7 @@ private fun lastWords(c: ChatSummary, meId: String): String = when {
 @Composable
 fun ChatRow(
     c: ChatSummary, meId: String, onOpen: () -> Unit, onChanged: () -> Unit, modifier: Modifier = Modifier,
-    ignored: Boolean = false,
+    ignored: Boolean = false, stories: ChatStories? = null,
 ) {
     val haptics = LocalHapticFeedback.current
     val unread = c.unread > 0
@@ -712,7 +714,8 @@ fun ChatRow(
             verticalAlignment = Alignment.CenterVertically,
         ) {
             val active by AppState.activeNow.collectAsState()
-            Box {
+            val story = stories?.of(c.otherId.takeIf { c.kind == "direct" })
+            Box(if (story == null) Modifier else stories.circle(story, 54.dp) { haptics.performHapticFeedback(HapticFeedbackType.LongPress); openMenu() }) {
                 Avatar(c.picture, c.title, 54.dp, id = c.otherId.takeIf { c.kind == "direct" })
                 com.porch.app.ui.components.ActiveDot(
                     if (c.kind == "direct") active[c.otherId] else null, 16.dp,
@@ -806,6 +809,7 @@ private fun OneChat(
 ) {
     val me = AppState.me
     if (me == null) { Loading(); return }
+    val stories = rememberChatStories(onOpenProfile)
     val context = LocalContext.current
     val clipboard = LocalClipboardManager.current
     val scope = rememberCoroutineScope()
@@ -1573,7 +1577,8 @@ private fun OneChat(
                         modifier = Modifier.clickable(enabled = info != null) { infoOpen = true }) {
                         val active by AppState.activeNow.collectAsState()
                         val otherState = if (kind != "group") active[other?.profileId] else null
-                        Box {
+                        val story = stories.of(other?.profileId.takeIf { kind != "group" })
+                        Box(if (story == null) Modifier else Modifier.padding(start = 2.dp).then(stories.circle(story, 34.dp))) {
                             Avatar(avatarUrl, title.ifEmpty { " " }, 34.dp)
                             com.porch.app.ui.components.ActiveDot(otherState, 10.dp, Modifier.align(Alignment.BottomEnd))
                         }
