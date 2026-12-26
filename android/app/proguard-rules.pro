@@ -20,4 +20,5 @@
 -keep class org.webrtc.** { *; }
 # WebRTC's C++ side looks these up by name; without them the finished app closed at the start of every call (seen on the test phone, 26 Dec 2026)
 -keep class org.jni_zero.** { *; }
+-dontwarn org.jni_zero.**
 -dontwarn org.webrtc.**
