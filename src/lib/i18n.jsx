@@ -1072,7 +1072,8 @@ const en = {
   bot_err_limit: 'You can have up to 3 bots.',
   bot_err_bad_username: 'Bot usernames are 3 to 20 lowercase letters, numbers, dots, dashes or underscores, ending in "bot".',
   bot_err_taken: 'That username is already taken.',
-  botGuide: 'How to program your bot: see BOTS.md in the Porch code.',
+  botGuide: 'Your bot can chat, answer @mentions, react and help run a group. Commands are small files you can write yourself.',
+  botGuideLink: 'Guide and bot kit',
 
   // admin
   adminTools: 'Admin tools',

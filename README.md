@@ -38,7 +38,7 @@ Anyone can sign up (18+). It runs as a website and as a native Android app
 - Badges: blue for creators and businesses (admins approve), green for people who proved who they are with an ID (the owner approves; the ID is deleted), gold for official accounts
 - Logged-in devices: see every device you're logged in on and log any of them out
 - Settings for theme (light, dark, automatic), changing email or password, and downloading your data
-- Bots: developers make chat bots in Settings → Developer (see BOTS.md). Posting and reading the feed need admin approval
+- Bots: developers make chat bots in Settings → Developer (see bot-kit/README.md). Posting and reading the feed need admin approval
 - Block people, report posts, delete your own posts and comments
 - Delete your account and everything in it
 - Staff roles (owner, admin, moderator, support) with an Admin dashboard: overview, users (search, suspend, ban, unban), reports, verification, staff, bots and an audit log. Nobody can read private chats, only messages that someone reports. See [STAFF.md](STAFF.md)
@@ -217,7 +217,7 @@ src/lib/live.js          live updates and status dots
 android/                 the native Android app (ANDROID.md)
 ANDROID.md               build, push, updates and installing the Android app
 STAFF.md                 staff roles and permissions
-BOTS.md                  guide for bot developers
+BOTS.md, bot-kit/        bots: notes, and the kit with its guide for people who make them
 public/                  website icon and home-screen install settings
 .github/workflows/       GitHub Actions: build the Android app, make the signing key
 ```

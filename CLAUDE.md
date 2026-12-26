@@ -14,7 +14,7 @@ in plain words and keep setup steps simple.
 - Android app: native Kotlin + Jetpack Compose in `android/`, app ID `com.porch.app` (never change it).
   Built and signed by GitHub Actions (`.github/workflows/android.yml`); guide in `ANDROID.md`.
 - Phone push: Edge Function `supabase/functions/push` (FCM), called by Database Webhooks.
-- Bots: `bot_*` SQL functions called with a secret key; guide in `BOTS.md`.
+- Bots: `bot_*` SQL functions called with a secret key; guide for users in `bot-kit/README.md`, notes in `BOTS.md`.
 
 ## Rules that matter
 - Security lives in the database (RLS policies and security-definer functions), not the app.
@@ -133,7 +133,7 @@ in plain words and keep setup steps simple.
 - Grouped notifications ("Sam, Dip and 5 others"): each name opens its own person, "5 others" and the two pictures open the list of everyone, in both apps.
 - Emoji look the same everywhere (Porch's 3D pictures). Android: files import `com.porch.app.ui.components.Text`, never Material's `Text`. Website: every JSX string passes through `src/lib/words` (set in `vite.config.js`), so nothing extra is needed. Text boxes and phone notifications can only show the device's own emoji.
 - Show errors with `showError`/`friendlyError` (`src/lib/feedback.jsx`, `src/lib/util.js`), never raw database text.
-- Bots chat freely; posting and reading the feed need admin approval. Bots never start chats.
+- Bots chat freely; posting and reading the feed need admin approval. Bots never start chats. Since migration 152 they also hear when someone calls them in a post or comment, answers them or reacts, and may comment only there (`porch_private.bot_called`) or under their own posts; group admins can make them admins, but they never remove admins, add people or make admins. Bots don't hear other bots, and nothing from before they were added (only the message someone quotes while speaking to them). A running bot is told by its live channel (`bot_channel`, no words in it) and then asks once: keep it so, asking every few seconds costs traffic. The kit (`bot-kit/`) and its guide are for people who only use Porch: never mention or link this repository there (the owner's wish).
 - All words shown in the app go in `src/lib/i18n.jsx` (`en`; Bangla `bn` is optional and falls back to English).
 - Name and branding: `src/config.js`, `index.html`, `public/manifest.webmanifest`, `android/app/src/main/res/values/strings.xml`.
 

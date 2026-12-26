@@ -534,7 +534,7 @@ export function DeveloperSection() {
               </div>
             </form>
           )}
-          <p className="small muted">{t('botGuide')}</p>
+          <p className="small muted">{t('botGuide')} <a href="/bots/index.html" target="_blank" rel="noopener">{t('botGuideLink')}</a></p>
         </>
       )}
     </section>

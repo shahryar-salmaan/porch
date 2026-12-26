@@ -616,7 +616,9 @@ internal fun DeveloperSection() {
         }
     }
     SettingsCard("Your bots") {
-        if (bots.isEmpty()) ItemRow("No bots yet", "BOTS.md in the Porch code shows how to make one", PorchIcons.Bot)
+        ItemRow("How to make a bot", "The guide and a ready kit; it runs on a phone too", PorchIcons.Bot) {
+            runCatching { context.startActivity(android.content.Intent(android.content.Intent.ACTION_VIEW, android.net.Uri.parse("${BuildConfig.SITE_URL}/bots/index.html"))) }
+        }
         bots.forEach { b ->
             ItemRow(b.profile?.displayName ?: "Bot", "Posting: ${b.canPost} · Reading the feed: ${b.canRead}",
                 leading = { Avatar(b.profile?.avatarUrl, b.profile?.displayName ?: "Bot", 40.dp) })
