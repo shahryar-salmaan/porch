@@ -423,9 +423,8 @@ fun MessageBubble(
             }
         }
         viewing?.let { ref ->
-            // slide on to the other photos of the conversation
-            val album = LocalChatAlbum.current
-            val list = remember(ref) { album().takeIf { ref in it } ?: msg.photoUrls }
+            // only what was sent together: "1 of 2" (every photo of the chat is on its info page)
+            val list = msg.photoUrls
             com.porch.app.ui.components.PhotoViewer(list, list.indexOf(ref), onDismiss = { viewing = null }, link = { attachmentUrl(it) })
         }
         // time on tap, and "Edited" ("Sent" and the seen pictures: see ChatFoot)
@@ -791,13 +790,6 @@ object PhotoShapes {
         prefs?.edit()?.putFloat(key(url), ratio)?.apply()
     }
 }
-
-/** Every photo in the messages on screen now, oldest first (stickers aren't photos). Read when one is opened. */
-internal val LocalChatAlbum = androidx.compose.runtime.staticCompositionLocalOf<() -> List<String>> { { emptyList() } }
-
-/** The photos of [messages] in order, for sliding through them. */
-internal fun chatAlbum(messages: List<Message>): List<String> =
-    messages.filter { it.deletedAt == null && it.video == null && !it.isExpired() && !Stickers.isSticker(it.imageUrl) }.flatMap { it.photoUrls }
 
 // Keep a captioned bubble's content width aligned with its photo.
 private val ChatPhotoWidth = 228.dp

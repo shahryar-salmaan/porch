@@ -8,11 +8,9 @@ import androidx.compose.ui.unit.dp
 import com.porch.app.data.Backend
 import com.porch.app.data.FollowCounts
 import com.porch.app.data.Highlight
-import com.porch.app.data.Message
 import com.porch.app.data.ProfileDetails
 import com.porch.app.data.ProfileView
 import com.porch.app.data.Repo
-import com.porch.app.ui.chats.chatAlbum
 import com.porch.app.ui.components.PhotoPages
 import com.porch.app.ui.profile.Looker
 import com.porch.app.ui.profile.LookerBar
@@ -44,13 +42,6 @@ class ProfilePreviewTest {
         assertEquals(3L, p.pinned?.id)
         assertEquals(listOf(-1L, 8L), p.posts.map { it.quoteOf })   // one is not for them
         assertEquals("rina", p.reposts.single().repostedBy?.username)
-    }
-
-    @Test fun album() {
-        fun m(id: Long, vararg photos: String, deleted: String? = null) = Message(id = id, chatId = "c", senderId = "a", createdAt = "2026-12-20T10:00:00+00:00",
-            imageUrl = photos.firstOrNull(), additionalImageUrls = photos.drop(1), deletedAt = deleted)
-        assertEquals(listOf("chat-media/1", "chat-media/2", "chat-media/3"), chatAlbum(listOf(m(1, "chat-media/1"), m(2), m(3, "chat-media/2", "chat-media/3"),
-            m(4, "chat-media/4", deleted = "x"), m(5, "https://x.supabase.co/storage/v1/object/public/photos/a/stickers/s.webp"))))
     }
 
     @Test fun shots() {
