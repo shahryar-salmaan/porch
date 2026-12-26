@@ -529,6 +529,10 @@ private fun OneGame(id: String, onBack: () -> Unit, onOpenProfile: (String) -> U
                     sending = false
                 }
             })
+            if (!game.quick) CoinMatchLine(id, game.coins, game.coinsState, game.coinsBy, game.winner, me.id, them,
+                can = game.kind != "chess" && game.status == "playing" && game.moves == 0 && !com.porch.app.data.ViewAs.on, theirTurn = !myMove, updatedAt = game.updatedAt) {
+                    scope.launch { runCatching { channel?.broadcast("moved", JsonObject(emptyMap())) }; load() }
+                }
             if (game.quick) {
                 QuickTalk(id, game.said, me.id, other, theirTurn = !myMove, playing = game.status == "playing", updatedAt = game.updatedAt) {
                     scope.launch { runCatching { channel?.broadcast("moved", JsonObject(emptyMap())) }; load() }
@@ -559,7 +563,7 @@ private fun OneGame(id: String, onBack: () -> Unit, onOpenProfile: (String) -> U
     if (resigning) PorchDialog(
         onDismissRequest = { resigning = false },
         title = { Text(if (g?.moves == 0) "Cancel this game?" else "Give up?") },
-        text = { Text(if (g?.moves == 0) "Nobody has moved yet, so nobody wins or loses." else "${other?.displayName ?: "Your friend"} wins this game.") },
+        text = { Text(if (g?.moves == 0) "Nobody has moved yet, so nobody wins or loses." else "${other?.displayName ?: "Your friend"} wins this game${if (g?.coinsState == "on") " and the coins" else ""}.") },
         confirmButton = { DialogConfirm(onClick = {
             resigning = false
             scope.launch { runCatching { Repo.resignGame(id) }.onSuccess { runCatching { channel?.broadcast("moved", JsonObject(emptyMap())) }; load() }.onFailure { AppState.toast(Errors.message(it)) } }

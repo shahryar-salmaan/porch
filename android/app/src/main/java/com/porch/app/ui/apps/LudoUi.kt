@@ -517,6 +517,10 @@ fun LudoScreen(id: String, onBack: () -> Unit, onOpenProfile: (String) -> Unit, 
                     ?.isBefore(java.time.Instant.now().minusSeconds(12 * 3600)) == true
                 if (stale) TextButton(onClick = { act { Repo.ludoSkip(id) } }) { Text("Skip ${name(game.players[game.turn])} (no move for 12 hours)") }
             }
+            if (!game.quick && game.players.size == 2) CoinMatchLine(id, game.coins, game.coinsState, game.coinsBy, game.winner, me.id, name(game.players.first { it != me.id }),
+                can = game.status == "playing" && game.moves == 0 && game.lastRoll == null && !com.porch.app.data.ViewAs.on, theirTurn = !myTurn, updatedAt = game.updatedAt) {
+                    scope.launch { runCatching { channel?.broadcast("moved", JsonObject(emptyMap())) }; load() }
+                }
             if (game.quick) {
                 val them = people[game.players.firstOrNull { it != me.id }]
                 QuickTalk(id, game.said, me.id, them, theirTurn = !myTurn, playing = game.status == "playing", updatedAt = game.updatedAt) {
@@ -531,7 +535,7 @@ fun LudoScreen(id: String, onBack: () -> Unit, onOpenProfile: (String) -> Unit, 
     if (leaving) PorchDialog(
         onDismissRequest = { leaving = false },
         title = { Text(if (g?.moves == 0) "Cancel this game?" else "Leave this game?") },
-        text = { Text(if (g?.moves == 0) "Nobody has moved yet." else if (g?.players?.size == 2) "The other player wins this game." else "The others play on without you.") },
+        text = { Text(if (g?.moves == 0) "Nobody has moved yet." else if (g?.players?.size == 2) "The other player wins this game${if (g?.coinsState == "on") " and the coins" else ""}." else "The others play on without you.") },
         confirmButton = { DialogConfirm(onClick = {
             leaving = false
             scope.launch { runCatching { Repo.ludoLeave(id) }.onSuccess { runCatching { channel?.broadcast("moved", JsonObject(emptyMap())) }; load() }.onFailure { AppState.toast(Errors.message(it)) } }

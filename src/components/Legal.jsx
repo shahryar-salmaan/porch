@@ -93,6 +93,12 @@ export function Terms({ signedIn }) {
         <strong>Porch coins.</strong> Coins are points for use inside {app}. They are not money: they can't be bought, sold, exchanged
         or cashed out, and have no value outside {app}. You can send them, give them to posts, or use them in the coin shop for
         looks such as picture frames; what you spend there can't be turned back into coins. We can correct mistakes, take back misused coins, or change or end coins.
+        Selling, buying or trading coins for money, gifts or favours, inside or outside {app}, is not allowed: we can remove the coins and suspend or ban the accounts.
+      </p>
+      <p>
+        <strong>Coin matches.</strong> In some games two friends can each choose to put in the same small number of coins, and the winner gets them. Both have to agree
+        before the first move, a draw or a cancelled game gives everyone their own coins back, and there are limits for each match and each day. {app} takes no part of them. Playing for
+        money or anything else of value is not allowed on {app}.
       </p>
 
       <h2>6. The app and updates</h2>
@@ -151,7 +157,7 @@ export function Privacy({ signedIn }) {
         <li><strong>Mini apps (Notes, Tasks, Calendar, Wallet, Streaks):</strong> what you write in them, kept in our database so it is there on the website and on a new phone, and also on your phone by the Android app so it works offline. The website keeps no copy in your browser. For Streaks, that is what you are quitting, when you started, relapses and check-ins with any notes, mood and urge levels you add. Other people can't see it, and moderators and admins cannot read it. Notes, Tasks, Calendar and Wallet can be part of a safety review (see below). Streaks is never shown to anyone but you, and its reminders never say what you are quitting. Prayer-time settings stay on your phone or in your browser.</li>
         <li><strong>Trip alarm (Android app):</strong> if you use it, your phone works out by itself how far your stop is, and only while an alarm is on or its screen is open. Your location, your stops and the places you search in the app's own list stay on your phone and are never sent to {app}. The map pictures come from OpenStreetMap, which can see your internet address and which part of the map you look at, and "Search online" uses the place search built into your phone (usually Google's).</li>
         <li><strong>Location on a post:</strong> only the place name you pick or write is added, never your real position. The search uses a list inside the app; "Search online" (Android) works as above.</li>
-        <li><strong>Games with friends:</strong> the board, moves and result of each game, seen only by the two players. Games against the phone stay on your phone.</li>
+        <li><strong>Games with friends:</strong> the board, moves and result of each game, seen only by the players. In a quick match you play with someone you may not know: they see your name and picture, and you can send each other only ready-made lines, of which the last one is kept with the game. Games against the phone stay on your phone.</li>
         <li><strong>Photos from your chats:</strong> kept for a while on the phone or in the browser you saw them with, so they don't have to be downloaded again. In a browser that is a week at most, and signing out removes them.</li>
         <li><strong>More than one account on a device:</strong> if you add another account, both sign-ins are kept on that phone or in that browser only, so you can switch without a password. {app} is not told which accounts are kept together. Removing an account there, or signing out of it, deletes its sign-in from the device.</li>
         <li><strong>Friendship streaks:</strong> for one-to-one chats, the days on which each of you sent a message (not what you wrote), to count days in a row. Only the two of you see it.</li>
@@ -161,7 +167,7 @@ export function Privacy({ signedIn }) {
         <li><strong>Muted words:</strong> words you choose to mute, so posts and comments with them are folded away for you. Only you can see the list.</li>
         <li><strong>Close friends list:</strong> the people you put on your Close friends list for stories. Only you can see the list; people on it can tell only because they see stories you share with Close friends.</li>
         <li><strong>Story views and reactions:</strong> who has seen your story and what they reacted with. The person whose story it is sees both; other viewers don't. You can take a reaction back.</li>
-        <li><strong>Porch coins:</strong> how many you have, who you sent them to or got them from, and the note. Only you and the other person see it. When you give coins to a post, its writer sees that it was you, and everyone who can see the post sees the total; what you wear from the coin shop (frames, name styles, profile themes and effects) shows to everyone who can see your profile, and a friend you give something to sees that it was from you; {app} can check it to fix mistakes or misuse.</li>
+        <li><strong>Porch coins:</strong> how many you have, who you sent them to, got them from or played a Coin match with, and the note. Only you and the other person see it. When you give coins to a post, its writer sees that it was you, and everyone who can see the post sees the total; what you wear from the coin shop (frames, name styles, profile themes and effects) shows to everyone who can see your profile, and a friend you give something to sees that it was from you; {app} can check it to fix mistakes or misuse.</li>
         <li><strong>Poll votes:</strong> which choice you picked in a poll. Other people, including the person who made the poll, see only the totals, never who voted for what. Polls in chats are different: everyone in the chat sees who picked what.</li>
         <li><strong>Sign-up network:</strong> when an account is created we keep the internet address it came from (for IPv6, only the first part that identifies the connection) for 24 hours, to limit how many accounts one network can create and stop spam sign-ups. It is then deleted.</li>
       </ul>
