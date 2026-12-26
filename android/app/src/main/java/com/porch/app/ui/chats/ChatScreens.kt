@@ -823,6 +823,7 @@ private fun OneChat(
     LaunchedEffect(stickersOpen) { if (!stickersOpen) backToKeyboard = false }
     var gamesOpen by remember { mutableStateOf(false) }
     var plusOpen by remember { mutableStateOf(false) }
+    val plusTurn = remember { PlusTurn() }
     var coinsOpen by remember { mutableStateOf(false) }
     var pollOpen by remember { mutableStateOf(false) }
     var pollVotes by remember(chatId) { mutableStateOf<Long?>(null) }   // whose "who voted" is open
@@ -1878,12 +1879,20 @@ private fun OneChat(
                                 },
                                 // A GIF or sticker from the keyboard, or a pasted photo: copied at once, then waits above the box like a picked one.
                                 onImage = { keepPhotos(listOf(it)) },
-                                onPlus = { if (plusOpen) plusOpen = false else { stickersOpen = false; plusOpen = true; keyboard?.hide() } },
+                                onPlus = {
+                                    if (plusOpen && !plusTurn.leaving) {
+                                        if (plusTurn.overKeyboard) {
+                                            plusTurn.leaving = true
+                                            composerFocus.requestFocus(); keyboard?.show()
+                                            scope.launch { kotlinx.coroutines.delay(1500); if (plusTurn.leaving) plusOpen = false }
+                                        } else plusOpen = false
+                                    } else { stickersOpen = false; plusTurn.leaving = false; plusOpen = true; keyboard?.hide() }
+                                },
                             ),
                             modifier = Modifier.weight(1f).padding(start = Space.xs), fieldModifier = Modifier.focusRequester(composerFocus),
                             chatId = chatId, people = mentionPeople, allowEveryone = kind == "group",
                             extras = editing == null && timerSeconds == 0, canRecord = text.text.isBlank() && photos.isEmpty(),
-                            canSticker = photos.isEmpty(), stickersOpen = stickersOpen && !backToKeyboard, plusOpen = plusOpen)
+                            canSticker = photos.isEmpty(), stickersOpen = stickersOpen && !backToKeyboard, plusOpen = plusOpen && !plusTurn.leaving)
                         if (text.text.length > 1800) Text("${2000 - text.text.length}", style = MaterialTheme.typography.labelSmall,
                             color = if (text.text.length >= 2000) MaterialTheme.colorScheme.error else MaterialTheme.colorScheme.onSurfaceVariant,
                             modifier = Modifier.padding(start = 4.dp))
@@ -1923,7 +1932,7 @@ private fun OneChat(
                         if (isBot || members.size < 2) null else PlusChoice(PorchIcons.Poll, "Poll") { plusOpen = false; pollOpen = true },
                         if (isBot || members.size < 2) null else PlusChoice(PorchIcons.Game, "Game") { plusOpen = false; gamesOpen = true },
                         if (isBot || members.size < 2) null else PlusChoice(PorchIcons.Coins, "Coins") { plusOpen = false; coinsOpen = true },
-                    ), onClose = { plusOpen = false }, onPaste = { plusOpen = false; pastePhotos() })
+                    ), onClose = { plusOpen = false }, onPaste = { plusOpen = false; pastePhotos() }, turn = plusTurn)
                     StickerPanel(me.id, stickersOpen && !recording, onClose = { stickersOpen = false }, onSend = { sendSticker(it) },
                         onEmoji = { e -> text = text.insert(e, 2000) }, onDelete = { text = text.deleteOne() },
                         stickers = editing == null && timerSeconds == 0 && photos.isEmpty())

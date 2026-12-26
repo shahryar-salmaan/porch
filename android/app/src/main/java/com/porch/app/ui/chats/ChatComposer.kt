@@ -185,42 +185,63 @@ private fun BarIcon(icon: ImageVector, label: String, onClick: () -> Unit, iconM
 /** How long a panel under the message box takes to open or close. */
 private const val PANEL_MS = 220
 
+/** Between the + panel and the keyboard. */
+internal class PlusTurn {
+    /** The keyboard is on its way back over the panel: the x is a + again at once, not when the panel is gone. */
+    var leaving by mutableStateOf(false)
+    /** The + was tapped while typing, so the x gives the keyboard back. */
+    var overKeyboard = false
+}
+
 /** One thing you can add to a chat, in the panel the + opens. */
 internal class PlusChoice(val icon: ImageVector, val label: String, val onClick: () -> Unit)
 
 /**
  * What the + opens, under the message box where the keyboard was, so no message is covered.
- * As tall as what's in it: while the keyboard slides away the message box follows it down and stops here.
+ * It is exactly as tall as the keyboard, so switching between the two moves nothing (never less than what's in it).
  */
 @Composable
-internal fun PlusPanel(open: Boolean, tile: Color, choices: List<PlusChoice>, onClose: () -> Unit, onPaste: () -> Unit) {
+internal fun PlusPanel(open: Boolean, tile: Color, choices: List<PlusChoice>, onClose: () -> Unit, onPaste: () -> Unit, turn: PlusTurn = remember { PlusTurn() }) {
     val density = LocalDensity.current
     val context = LocalContext.current
     val ime = WindowInsets.ime.exclude(WindowInsets.navigationBars)
     val canPaste = remember(open) { open && ClipPhotos.available(context) }
     val part = remember { Animatable(0f) }
-    LaunchedEffect(open) { part.animateTo(if (open) 1f else 0f, tween(PANEL_MS)) }
+    val screen = LocalWindowInfo.current.containerSize.height
+    val last = remember { intArrayOf(0) }
+    remember(open) {
+        if (open) androidx.compose.runtime.snapshots.Snapshot.withoutReadObservation {
+            val now = ime.getBottom(density)
+            turn.leaving = false
+            turn.overKeyboard = now > 0
+            last[0] = if (now > 0) now else if (screen > 0) keyboardPx.coerceAtMost(screen / 2) else keyboardPx
+        }
+        open
+    }
+    LaunchedEffect(open) {
+        if (ime.getBottom(density) > 0) part.snapTo(if (open) 1f else 0f) else part.animateTo(if (open) 1f else 0f, tween(PANEL_MS))
+    }
     // Tapping the message box brings the keyboard back, and the panel gives it the place.
     val settled = remember(open) { booleanArrayOf(false) }
     val close by rememberUpdatedState(onClose)
     LaunchedEffect(open, ime, density) {
         if (open) snapshotFlow { ime.getBottom(density) }.collectLatest {
             if (it == 0) settled[0] = true
-            else if (settled[0]) { kotlinx.coroutines.delay(250); close() }
+            else if (settled[0]) { turn.leaving = true; kotlinx.coroutines.delay(250); close() }
         }
     }
     BackHandler(open, onClose)
     val shown by remember(open) { androidx.compose.runtime.derivedStateOf { open || part.value > 0f } }
     if (!shown) return
-    Box(Modifier.fillMaxWidth().clipToBounds().layout { measurable, limits ->
-        val placed = measurable.measure(limits.copy(minHeight = 0, maxHeight = androidx.compose.ui.unit.Constraints.Infinity))
+    Box(propagateMinConstraints = true, modifier = Modifier.fillMaxWidth().clipToBounds().layout { measurable, limits ->
+        val placed = measurable.measure(limits.copy(minHeight = last[0], maxHeight = androidx.compose.ui.unit.Constraints.Infinity))
         layout(placed.width, ((placed.height * part.value).toInt() - ime.getBottom(this)).coerceAtLeast(0)) { placed.place(0, 0) }
     }) { PlusBody(tile, choices, canPaste, onPaste) }
 }
 
 @Composable
 internal fun PlusBody(tile: Color, choices: List<PlusChoice>, canPaste: Boolean, onPaste: () -> Unit) {
-    Column(Modifier.fillMaxWidth().padding(horizontal = Space.sm).padding(top = Space.sm, bottom = Space.md)) {
+    Column(Modifier.fillMaxWidth().padding(horizontal = Space.sm).padding(top = Space.sm, bottom = Space.md), verticalArrangement = Arrangement.SpaceEvenly) {
         if (canPaste) Row(
             Modifier.fillMaxWidth().padding(horizontal = Space.xs).padding(bottom = Space.md).clip(CircleShape).background(tile)
                 .clickable(onClick = onPaste).heightIn(min = 48.dp),
@@ -230,8 +251,9 @@ internal fun PlusBody(tile: Color, choices: List<PlusChoice>, canPaste: Boolean,
             Spacer(Modifier.width(Space.sm))
             Text("Paste copied photo", style = MaterialTheme.typography.labelLarge)
         }
-        // one row, or two of three when there's more to add (a group has polls too)
-        (if (choices.size > 5) choices.chunked(3) else listOf(choices)).forEach { line -> Row(Modifier.fillMaxWidth()) {
+        // one row, or two (three or four beside each other), never one choice alone
+        val beside = when { choices.size > 6 -> 4; choices.size > 5 -> 3; else -> choices.size.coerceAtLeast(1) }
+        choices.chunked(beside).forEach { line -> Row(Modifier.fillMaxWidth()) {
             line.forEach { c ->
                 Column(
                     Modifier.weight(1f).clip(RoundedCornerShape(18.dp)).clickable(role = Role.Button, onClick = c.onClick).padding(vertical = 6.dp),
@@ -241,6 +263,7 @@ internal fun PlusBody(tile: Color, choices: List<PlusChoice>, canPaste: Boolean,
                     Text(c.label, style = MaterialTheme.typography.labelMedium, maxLines = 1, color = MaterialTheme.colorScheme.onSurfaceVariant, modifier = Modifier.padding(top = 6.dp))
                 }
             }
+            repeat(beside - line.size) { Spacer(Modifier.weight(1f)) }
         } }
     }
 }

@@ -3,6 +3,7 @@ package com.porch.app
 import androidx.compose.foundation.background
 import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.fillMaxWidth
+import androidx.compose.foundation.layout.heightIn
 import androidx.compose.foundation.layout.padding
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.ui.Modifier
@@ -65,7 +66,13 @@ class PlusPanelShots {
     } }
     @Test fun groupPanel() = shot("plus-group", true) {
         Column(Modifier.fillMaxWidth().background(MaterialTheme.colorScheme.background)) {
-            PlusBody(MaterialTheme.colorScheme.surfaceContainerHighest, all.take(3) + PlusChoice(PorchIcons.Poll, "Poll") {} + all.drop(3), false) {}
+            val tile = MaterialTheme.colorScheme.surfaceContainerHighest
+            val group = all.take(2) + PlusChoice(PorchIcons.Video, "Video") {} + all[2] + PlusChoice(PorchIcons.Poll, "Poll") {} + all.drop(3)
+            // as tall as the keyboard: the choices spread over it
+            listOf(false, true).forEach { paste ->
+                androidx.compose.foundation.layout.Box(Modifier.fillMaxWidth().heightIn(min = 300.dp), propagateMinConstraints = true) { PlusBody(tile, group, paste) {} }
+                androidx.compose.material3.HorizontalDivider()
+            }
         }
     }
 

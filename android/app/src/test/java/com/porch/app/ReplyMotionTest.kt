@@ -306,6 +306,33 @@ class ReplyMotionTest {
         assertEquals(0f, tall(), 0.1f)
     }
 
+    /** From the keyboard to the + panel and back: the message box above stays where it is in every frame. */
+    @Test fun plusPanelTakesTheKeyboardsPlace() {
+        var open by mutableStateOf(false)
+        val board = 900
+        val turn = com.porch.app.ui.chats.PlusTurn()
+        lateinit var view: android.view.View
+        rule.setContent { view = androidx.compose.ui.platform.LocalView.current; Column(Modifier.width(360.dp).testTag("p")) {
+            com.porch.app.ui.chats.PlusPanel(open, androidx.compose.ui.graphics.Color.Gray,
+                listOf(com.porch.app.ui.chats.PlusChoice(com.porch.app.ui.components.PorchIcons.Game, "Game") {}), { open = false }, {}, turn)
+        } }
+        fun keyboard(px: Int) = rule.runOnUiThread {
+            androidx.core.view.ViewCompat.dispatchApplyWindowInsets(view.parent as android.view.View,
+                androidx.core.view.WindowInsetsCompat.Builder().setInsets(androidx.core.view.WindowInsetsCompat.Type.ime(), androidx.core.graphics.Insets.of(0, 0, 0, px)).build())
+        }
+        fun tall() = rule.onNodeWithTag("p").fetchSemanticsNode().size.height
+        keyboard(board); rule.waitForIdle()
+        rule.mainClock.autoAdvance = false
+        rule.runOnUiThread { open = true }; rule.mainClock.advanceTimeByFrame(); rule.mainClock.advanceTimeByFrame()
+        listOf(900, 640, 300, 40, 0).forEach { keyboard(it); rule.mainClock.advanceTimeByFrame(); rule.mainClock.advanceTimeByFrame(); assertEquals("down at $it", board, tall() + it) }
+        assertTrue(turn.overKeyboard && !turn.leaving)
+        listOf(60, 500, 900).forEach { keyboard(it); rule.mainClock.advanceTimeByFrame(); rule.mainClock.advanceTimeByFrame(); assertEquals("up at $it", board, tall() + it) }
+        rule.mainClock.advanceTimeBy(100)
+        assertTrue("the x is a + again at once", turn.leaving)
+        rule.mainClock.advanceTimeBy(600)
+        assertTrue(!open); assertEquals(0, tall())
+    }
+
     /** Double tap to react: frame by frame, the message above never overlaps or leaves the bubble, and nothing jumps. */
     @Test fun reactionGlidesWithEverythingAbove() {
         var on by mutableStateOf(false)

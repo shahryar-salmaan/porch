@@ -222,7 +222,7 @@ private fun CoinLine(r: CoinRow, onOpenPost: (Long) -> Unit) {
         if (porch) CoinMark(44.dp) else Avatar(r.otherAvatar, who, 44.dp)
         Spacer(Modifier.width(Space.md))
         Column(Modifier.weight(1f)) {
-            Text(when (r.kind) { "sent" -> "To $who"; "received" -> "From $who"; "taken" -> "Taken back by Porch"; "spent" -> if (r.otherName != null) "A gift for $who" else "Shop"; else -> "From Porch" },
+            Text(when (r.kind) { "sent" -> "To $who"; "received" -> "From $who"; "taken" -> "Taken back by Porch"; "spent" -> if (r.otherName != null) "A gift for $who" else "Shop"; "match_in" -> "Coin match with $who"; "match_won" -> "Won against $who"; "match_back" -> "Back from a match with $who"; else -> "From Porch" },
                 style = MaterialTheme.typography.bodyLarge, maxLines = 1, overflow = TextOverflow.Ellipsis)
             Text(listOf(timeAgo(r.createdAt), if (r.postId != null) "for a post" else "", r.note).filter { it.isNotBlank() }.joinToString(" · "), style = MaterialTheme.typography.bodySmall,
                 color = MaterialTheme.colorScheme.onSurfaceVariant, maxLines = 2, overflow = TextOverflow.Ellipsis)
