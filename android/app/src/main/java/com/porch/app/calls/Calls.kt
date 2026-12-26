@@ -155,7 +155,12 @@ object Calls {
 
     /** The notification, and an eye on who is signed in. */
     private fun begin(l: Line) {
-        com.porch.app.notify.CallService.start(app)
+        val c = _now.value
+        if (c == null || c.mine) com.porch.app.notify.CallService.start(app)
+        else l.jobs += scope.launch {   // it rings already; the notification comes with their picture
+            com.porch.app.notify.CallService.prepare(app, scope, c.person)
+            if (line === l && _now.value?.on == true) com.porch.app.notify.CallService.start(app)
+        }
         l.who = AppState.me?.id
         // another profile or account, or signed out: the call belongs to the one before
         l.jobs += AppState.status.onEach { s ->

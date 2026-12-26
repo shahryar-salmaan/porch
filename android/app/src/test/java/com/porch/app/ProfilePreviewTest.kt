@@ -59,6 +59,7 @@ class ProfilePreviewTest {
                 Box(Modifier.height(620.dp)) { PreviewBody(Fake.me.copy(isPrivate = true), FollowCounts(10, 11), Looker.Anyone, PreviewPage(v, emptyList(), null, null, false), false) {} }
             } }
         }
+        listOf(false, true).forEach { dark -> shot("profile-tabs", dark) { Column { com.porch.app.ui.profile.PostsOrReposts(false) {}; com.porch.app.ui.profile.PostsOrReposts(true) {} } } }
         shot("photos-slide", true) { Box(Modifier.height(700.dp)) { PhotoPages(listOf("a", "b", "c"), 1, {}) } }
     }
 }

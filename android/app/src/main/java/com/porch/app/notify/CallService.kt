@@ -39,7 +39,6 @@ class CallService : Service() {
     private val scope = CoroutineScope(SupervisorJob() + Dispatchers.Main.immediate)
     private var awake: PowerManager.WakeLock? = null
     private var following = false
-    private var face: Pair<String, Bitmap?>? = null
 
     override fun onBind(intent: Intent?) = null
 
@@ -62,8 +61,8 @@ class CallService : Service() {
                 }
             }.launchIn(scope)
             scope.launch {
-                val picture = withContext(Dispatchers.IO) { Notifier.loadBitmap(this@CallService, c.person.avatarUrl, 192)?.let(::round) }
-                face = c.person.id to picture
+                if (face?.first == c.person.id) return@launch   // it was there from the start
+                val picture = load(this@CallService, c.person)
                 Calls.now.value?.takeIf { it.on && picture != null }?.let { runCatching { NotificationManagerCompat.from(this@CallService).notify(NOTE, note(this@CallService, it, picture)) } }
             }
         }
@@ -96,11 +95,27 @@ class CallService : Service() {
         private const val RINGS = "calls"
         private const val GOING = "calls_going"
 
+        /** Their picture, by profile, while a call is on. */
+        @Volatile private var face: Pair<String, Bitmap>? = null
+        private suspend fun load(c: Context, who: com.porch.app.data.CallPerson): Bitmap? = withContext(Dispatchers.IO) {
+            runCatching { Notifier.loadBitmap(c, who.avatarUrl, 192)?.let(::round) }.getOrNull()?.also { face = who.id to it }
+        }
+
+        /**
+         * Gets their picture before the notification goes up, for a second at most: some phones keep showing the first version,
+         * and that one had only a letter (26 Dec 2026).
+         */
+        suspend fun prepare(c: Context, scope: CoroutineScope, who: com.porch.app.data.CallPerson) {
+            if (who.avatarUrl == null || face?.first == who.id) return
+            val job = scope.launch { load(c, who) }
+            kotlinx.coroutines.withTimeoutOrNull(1_000) { job.join() }
+        }
+
         fun start(c: Context) {
             channels(c)
             runCatching { c.startForegroundService(Intent(c, CallService::class.java)) }.onFailure {
                 // the phone didn't allow it from here: the notification alone can still ring
-                Calls.now.value?.let { call -> runCatching { NotificationManagerCompat.from(c).notify(NOTE, note(c, call, null)) } }
+                Calls.now.value?.let { call -> runCatching { NotificationManagerCompat.from(c).notify(NOTE, note(c, call, face?.takeIf { it.first == call.person.id }?.second)) } }
             }
         }
 

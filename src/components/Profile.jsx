@@ -18,7 +18,7 @@ import { fetchBadges, loadBadgeCatalog, uploadPhoto, friendlyError } from '../li
 import { noteFollow, relationTo, removeFriendship } from '../lib/friends.js';
 import { Avatar, BadgeList, NameBadges, PersonName, StatusLine, avatarColor, CoverPhoto } from './Bits.jsx';
 import { coverMoves, coverPlace, placeWords, plainCover } from '../lib/coverPlace.js';
-import { PostList } from './Feed.jsx';
+import { PostList, PostsOrReposts } from './Feed.jsx';
 import { About, AboutFields, profileCompletion, useAboutForm } from './ProfileAbout.jsx';
 import { UsernameHint, USERNAME_PATTERN, cleanUsername } from './UsernameHint.jsx';
 import { PeopleLists } from './PeopleLists.jsx';
@@ -129,6 +129,7 @@ export default function Profile({ username }) {
   const [badges, setBadges] = useState(seen?.badges || []);
   const [blocked, setBlocked] = useState(seen?.blocked || false);
   const [editing, setEditing] = useState(false);
+  const [repostsOf, setRepostsOf] = useState(null); // the profile whose Reposts tab is open
   const [styling, setStyling] = useState(false);
   const [previewing, setPreviewing] = useState(false); // "View as"
   const [counts, setCounts] = useState(seen?.counts || { followers: 0, following: 0 });
@@ -349,8 +350,8 @@ export default function Profile({ username }) {
       {staffTools && !isMe && <AdminTools profile={profile} badges={badges} onChanged={load} />}
 
       {isMe && !editing && <Composer />}
-      {canSee && <h3 className="section-title">{isMe ? t('yourPosts') : t('posts')}</h3>}
-      {blocked ? <p className="muted center">{t('youBlocked')}</p> : canSee && <PostList authorId={profile.id} />}
+      {canSee && !blocked && <PostsOrReposts reposts={repostsOf === profile.id} onPick={(yes) => setRepostsOf(yes ? profile.id : null)} />}
+      {blocked ? <p className="muted center">{t('youBlocked')}</p> : canSee && <PostList key={repostsOf === profile.id ? 'reposts' : 'posts'} authorId={profile.id} reposts={repostsOf === profile.id} />}
     </div>
   );
 }

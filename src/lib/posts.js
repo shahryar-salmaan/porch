@@ -70,11 +70,10 @@ export async function loadPosts({ tab = 'for_you', authorId = null, communityId 
   return (data || []).map(normalize);
 }
 
-// What a profile reposted, newest first, in one request (database update 099). A failure leaves
-// them out: the profile's own posts still show.
-export async function loadReposts(profileId, limit = 20) {
+// What a profile reposted, newest first, in one request (database update 099). They have their own tab.
+export async function loadReposts(profileId, limit = 50) {
   const { data, error } = await supabase.rpc('profile_reposts', { p_profile: profileId, p_limit: limit });
-  if (error) { console.error('[Porch] reposts', error); return []; }
+  if (error) throw error;
   return (data || []).map((r) => ({ post: normalize(r), at: r.reposted_at, repostedBy: r.reposter }));
 }
 

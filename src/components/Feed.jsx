@@ -384,7 +384,7 @@ function asksFor(me, posts) {
   return visit.asks.ids;
 }
 
-export function PostList({ authorId = null, friendsOnly = false, followingOnly = false, postId = null, communityId = null, canModerate = false, homeFeed = false, tag = null, saved = false, collection = null, onSavedChange = null }) {
+export function PostList({ authorId = null, friendsOnly = false, followingOnly = false, postId = null, communityId = null, canModerate = false, homeFeed = false, tag = null, saved = false, collection = null, onSavedChange = null, reposts = false }) {
   const { version, feedVersion, me } = useApp();
   const refreshVersion = homeFeed ? feedVersion : version;
   const t = useT();
@@ -404,7 +404,7 @@ export function PostList({ authorId = null, friendsOnly = false, followingOnly =
   const moreButton = useRef(null);
   const tab = friendsOnly ? 'friends' : followingOnly ? 'following' : 'for_you';
   const ranked = tab === 'for_you' && !authorId && !postId && !communityId && !tag && !saved;
-  const pin = usePin('post', authorId, me.id);
+  const pin = usePin('post', reposts ? null : authorId, me.id);
 
   // Hide post / Snooze (087): leave your feeds at once; Undo puts them back.
   async function hidePost(post) {
@@ -465,6 +465,7 @@ export function PostList({ authorId = null, friendsOnly = false, followingOnly =
   const PAGE = 20;
 
   const fetchPage = useCallback(async (offset, last = null) => {
+    if (reposts) return last ? [] : (await loadReposts(authorId)).map((r) => ({ key: `r${r.post.id}`, ...r }));
     const posts = saved ? await loadSavedPosts(collection, last?.bookmarkId || null, PAGE)
       : tag ? await loadTagPosts(tag, last?.id || null, PAGE)
       : await loadPosts({ tab, authorId, communityId, postId, offset: ranked ? offset : 0, before: ranked ? visitStart(me.id) : last?.created_at || null, limit: PAGE });
@@ -473,7 +474,7 @@ export function PostList({ authorId = null, friendsOnly = false, followingOnly =
       visit = { me: me.id, at: posts[0].rankedAt, used: Date.now(), asks: same ? visit.asks : null };
     }
     return posts.map((p) => ({ key: `p${p.id}`, post: p, at: p.created_at, repostedBy: null }));
-  }, [tab, authorId, communityId, postId, ranked, tag, saved, collection, me.id]);
+  }, [tab, authorId, communityId, postId, ranked, tag, saved, collection, reposts, me.id]);
 
   // Group names for posts made in groups (not needed inside a group), and
   // "Follow" offers on the For you feed. Failures just leave them out.
@@ -499,16 +500,11 @@ export function PostList({ authorId = null, friendsOnly = false, followingOnly =
     paging.current = false;
     setBusy(false);
     try {
-      let list = await fetchPage(0);
+      const list = await fetchPage(0);
       if (request !== generation.current) return;
       const count = list.length;
-      if (authorId) {
-        const extra = (await loadReposts(authorId)).map((r) => ({ key: `r${r.post.id}`, ...r }));
-        list = [...list, ...extra].sort((a, b) => b.at.localeCompare(a.at));
-      }
-      if (request !== generation.current) return;
       offsetRef.current = count;
-      setMore(count === PAGE);
+      setMore(count === PAGE && !reposts);
       setItems(list);
       setError('');
       loadExtras(list, false);
@@ -519,7 +515,7 @@ export function PostList({ authorId = null, friendsOnly = false, followingOnly =
     } finally {
       if (request === generation.current) refreshing.current = false;
     }
-  }, [fetchPage, authorId, loadExtras]);
+  }, [fetchPage, reposts, loadExtras]);
 
   useEffect(() => {
     setItems(null);
@@ -545,7 +541,7 @@ export function PostList({ authorId = null, friendsOnly = false, followingOnly =
     const request = generation.current;
     const shown = itemsRef.current;
     if (!shown) return;
-    if (shown.length <= PAGE && window.scrollY < 150) { load(); return; }
+    if (reposts || (shown.length <= PAGE && window.scrollY < 150)) { load(); return; }
     try {
       const own = shown.filter((i) => !i.repostedBy).length;
       const fresh = saved || tag ? (await fetchPage(0)).map((i) => i.post) : await loadPosts({ tab, authorId, communityId, postId, offset: 0, before: ranked ? visitStart(me.id) : null, limit: Math.min(50, Math.max(PAGE, own)) });
@@ -555,7 +551,7 @@ export function PostList({ authorId = null, friendsOnly = false, followingOnly =
       const additions = saved ? [] : newOnFirstPage(shown, fresh, PAGE);
       setNewPosts(additions.length ? additions : false);
     } catch { /* keep what's shown */ }
-  }, [load, fetchPage, saved, tag, tab, authorId, communityId, postId, ranked, me.id]);
+  }, [load, fetchPage, saved, reposts, tag, tab, authorId, communityId, postId, ranked, me.id]);
 
   const firstVersion = useRef(refreshVersion);
   useEffect(() => {
@@ -662,7 +658,7 @@ export function PostList({ authorId = null, friendsOnly = false, followingOnly =
   if (displayed.length === 0) {
     return (
       <p className="muted center empty">
-        {saved ? t(collection ? 'nothingInCollection' : 'noSavedPosts') : postId ? t('postGone') : friendsOnly ? t('noFriendPosts') : followingOnly ? t('noFollowingPosts') : t('noPosts')}
+        {saved ? t(collection ? 'nothingInCollection' : 'noSavedPosts') : postId ? t('postGone') : friendsOnly ? t('noFriendPosts') : followingOnly ? t('noFollowingPosts') : t(reposts ? 'noReposts' : 'noPosts')}
       </p>
     );
   }
@@ -706,6 +702,18 @@ export function PostList({ authorId = null, friendsOnly = false, followingOnly =
       {error && <p className="error" role="alert">{error}</p>}
       {more && !postId && <button ref={moreButton} className="btn wide" disabled={busy} onClick={loadMore}>{busy ? t('loading') : error ? t('tryAgain') : t('loadMore')}</button>}
     </>
+  );
+}
+
+// Posts or reposts on a profile: two tabs, so what they shared doesn't push their own posts away.
+export function PostsOrReposts({ reposts, onPick }) {
+  const t = useT();
+  return (
+    <div className="pill-tabs profile-tabs" role="group" aria-label={t('posts')}>
+      {[false, true].map((k) => (
+        <button key={String(k)} type="button" aria-pressed={reposts === k} className={reposts === k ? 'on' : ''} onClick={() => onPick(k)}>{t(k ? 'repostsWord' : 'posts')}</button>
+      ))}
+    </div>
   );
 }
 

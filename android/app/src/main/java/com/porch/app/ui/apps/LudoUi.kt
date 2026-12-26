@@ -199,7 +199,8 @@ fun LudoBoard(seats: List<Int>, pieces: List<Int>, movable: Set<Int>, onPick: (p
             val n = spots.merge(key, 1, Int::plus)!! - 1
             val shift = if (pos in 0..55) n * 0.2f else 0f
             val idx = player * 4 + k
-            key(idx) {
+            // by colour, not by player: with 4 players changed to 2, the second one is Yellow, and Yellow stood in Green's yard
+            key(seat * 4 + k) {
                 LudoPiece(seat, k, pos, shift, cell, canMove = idx in movable, faded = choosing && movable.size > 1 && player == movable.first() / 4 && idx !in movable,
                     bounce = bounce, label = "${LudoColorNames[seat]} piece ${k + 1}") { onPick(player, k) }
             }

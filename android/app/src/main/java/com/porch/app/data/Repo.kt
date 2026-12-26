@@ -408,20 +408,13 @@ object Repo {
             if (before != null) put("p_before", before)
         })
 
-    /** A profile's posts with its reposts mixed in, newest first (reposts: the first page only, like the website). */
-    suspend fun profilePostsWithReposts(authorId: String, before: String? = null): List<FeedPost> = coroutineScope {
-        val own = async { profilePosts(authorId, before) }
-        if (before != null) return@coroutineScope own.await()
-        // all of them in one request (database update 099)
-        val extra = runCatching {
-            db.rpc("profile_reposts", buildJsonObject { put("p_profile", authorId); put("p_limit", 20) }).decodeAs<List<JsonObject>>().map { r ->
-                Backend.json.decodeFromJsonElement(FeedPost.serializer(), r).copy(
-                    repostedBy = r["reposter"]?.let { Backend.json.decodeFromJsonElement(TagRef.serializer(), it) },
-                    repostedAt = r["reposted_at"]?.jsonPrimitive?.contentOrNull)
-            }
-        }.getOrDefault(emptyList())
-        (own.await() + extra).sortedByDescending { it.repostedAt ?: it.createdAt }
-    }
+    /** What a profile reposted, newest first, all in one request (database update 099). They have their own tab. */
+    suspend fun profileReposts(profileId: String): List<FeedPost> =
+        db.rpc("profile_reposts", buildJsonObject { put("p_profile", profileId); put("p_limit", 50) }).decodeAs<List<JsonObject>>().map { r ->
+            Backend.json.decodeFromJsonElement(FeedPost.serializer(), r).copy(
+                repostedBy = r["reposter"]?.let { Backend.json.decodeFromJsonElement(TagRef.serializer(), it) },
+                repostedAt = r["reposted_at"]?.jsonPrimitive?.contentOrNull)
+        }
 
     suspend fun groupPosts(communityId: String, before: String? = null): List<FeedPost> =
         feedRpc(buildJsonObject {
