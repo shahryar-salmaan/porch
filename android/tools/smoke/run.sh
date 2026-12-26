@@ -161,7 +161,11 @@ look back-asks "What's new?"
 sh_ "input keyevent 4; sleep 0.4; input keyevent 4"; sleep 3; left || fail "Pressing back twice didn't leave the app."
 echo "ok  back-leaves"; sh_ am start -n $PKG/.MainActivity > /dev/null
 # a video from the phone is cut, made small and sent
-adb push "$HERE/tiny.mp4" /sdcard/Movies/tiny.mp4 > /dev/null; sh_ am broadcast -a android.intent.action.MEDIA_SCANNER_SCAN_FILE -d file:///sdcard/Movies/tiny.mp4 > /dev/null; sleep 2
+adb push "$HERE/tiny.mp4" /sdcard/Movies/tiny.mp4 > /dev/null; sh_ touch /sdcard/Movies/tiny.mp4
+# the gallery is told about it (newer phones no longer listen to the old way)
+sh_ content call --uri content://media --method scan_file --arg /sdcard/Movies/tiny.mp4 || true
+sh_ content call --uri content://media --method scan_volume --arg external_primary || true
+sleep 3; sh_ content query --uri content://media/external/video/media --projection _display_name || true
 look home-again "What's new?"; tap "What.s new."; look new-post "Add a video"
 tap "Add a video"; sleep 4; words > "$OUT/picker.txt"; tap "tiny.mp4.*"; sleep 3
 case $(words) in
