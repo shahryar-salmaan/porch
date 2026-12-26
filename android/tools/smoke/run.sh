@@ -144,9 +144,11 @@ go calendar apps/calendar "Calendar"
 go wallet apps/wallet "Wallet"
 go games apps/games "Coin match"; tap Ludo; look how-to-play "Find a player"
 go chess game/solo:chess "Your move"; tap "e2, white pawn"; tap e4; look chess-move "e4, white pawn"; tap "Turn sounds off"; look chess-quiet "Turn sounds on"
+# typed <box> <text> <button>: the button moves up with the keyboard, so look again where it is before pressing it
+typed() { tap "$1"; sleep 2; sh_ input text "$2"; sleep 2; words > /dev/null; tap "$3"; }
 # playing with someone new, a Coin match with them, and the chat over a game with a friend
-go quick-match game/find:tictactoe "Make it a Coin match"; tap "Make it a Coin match"; look coin-match "You have 120 coins"; tap 20; tap "Ask for 20 coins each"; asked "200 POST .*/rpc/coin_match$"; look coin-asked "You asked for a Coin match"
-go coin-page game/coins "Find a player"; tap 20; tap "Find a player"; asked "200 POST .*/rpc/coin_find$"
+go quick-match game/find:tictactoe "Make it a Coin match"; tap "Make it a Coin match"; look coin-match "You have 120 coins"; typed "Coins each" 20 "Ask Nadia[^\"]*"; asked "200 POST .*/rpc/coin_match$"; look coin-asked "You asked for a Coin match"
+go coin-page game/coins "Find a player"; tap "Find a player"; look coin-most "At most"; typed "At most" 20 "Find a player"; asked "200 POST .*/rpc/coin_find$"
 go friend-game game/77777777-7777-4777-8777-777777777777 "Coin match"; tap Chat; look game-chat "Bring the blue umbrella"; tap Message; sleep 3; look game-chat-typing "Bring the blue umbrella"; sh_ input keyevent 4; sleep 1; sh_ input keyevent 4
 go shop apps/shop "Paper hat"
 go tasks apps/tasks "Tasks"
