@@ -1,3 +1,4 @@
+import { notificationRefresh, receiptOnly } from './liveRefresh.js';
 import { createContext, useContext, useEffect, useMemo, useRef, useState } from 'react';
 import { supabase } from '../supabase.js';
 import { changesFeed, hasNewerPost, inFilter, LIVE_CHAT_LIMIT, NEW_POST_CHECK_MS } from './feedRefresh.js';
@@ -16,6 +17,28 @@ export const useApp = () => useContext(AppContext);
 // everyone's screens: with many people online that took the server down.)
 // New posts are found with one small request a minute instead.
 const messageListeners = new Set();
+const notificationListeners = new Set();
+export function onLiveNotification(listener) {
+  notificationListeners.add(listener);
+  return () => notificationListeners.delete(listener);
+}
+
+// Keep a post and its comments live without reloading unrelated screens.
+export function usePostApp(postId) {
+  const app = useApp();
+  const [revision, setRevision] = useState(0);
+  useEffect(() => {
+    if (!postId) return;
+    let timer;
+    const stop = onLiveNotification((row) => {
+      if (row.user_id !== app.me.id || String(row.post_id) !== String(postId)) return;
+      if (notificationRefresh('INSERT', row).screens || timer) return;
+      timer = setTimeout(() => { timer = null; setRevision((v) => v + 1); }, 400);
+    });
+    return () => { stop(); clearTimeout(timer); };
+  }, [postId, app.me.id]);
+  return { ...app, version: app.version + revision };
+}
 
 // Called with each new or edited message in your chats (used for browser notifications).
 export function onLiveMessage(listener) {
@@ -38,12 +61,27 @@ export function onLiveCall(listener) {
 }
 
 export function useLiveVersion(profileId) {
+  const [notificationVersion, setNotificationVersion] = useState(0);
+  const [unreadVersion, setUnreadVersion] = useState(0);
+  const [deliveryVersion, setDeliveryVersion] = useState(0);
   const [version, setVersion] = useState(0);
   const [chatVersion, setChatVersion] = useState(0);
   const [feedVersion, setFeedVersion] = useState(0);
   useEffect(() => {
     if (!profileId) return undefined;
     let alive = true;
+    let alertTimer;
+    let listPending = false;
+    const alerts = (list) => {
+      listPending ||= list;
+      if (alertTimer) return;
+      alertTimer = setTimeout(() => {
+        alertTimer = null;
+        setUnreadVersion((v) => v + 1);
+        if (listPending) setNotificationVersion((v) => v + 1);
+        listPending = false;
+      }, 400);
+    };
     let timer;
     let chatTimer;
     let seenTimer = null;
@@ -61,9 +99,16 @@ export function useLiveVersion(profileId) {
       clearTimeout(feedTimer);
       feedTimer = setTimeout(() => setFeedVersion((v) => v + 1), 400);
     };
-    const bumpChat = () => {
-      clearTimeout(chatTimer);
-      chatTimer = setTimeout(() => setChatVersion((v) => v + 1), 250);
+    let deliveryPending = false;
+    const bumpChat = (delivery = false) => {
+      deliveryPending ||= delivery;
+      if (chatTimer) return;
+      chatTimer = setTimeout(() => {
+        chatTimer = null;
+        setChatVersion((v) => v + 1);
+        if (deliveryPending) setDeliveryVersion((v) => v + 1);
+        deliveryPending = false;
+      }, 250);
     };
 
     // (Re)connect, following the chats this profile is in right now.
@@ -90,21 +135,39 @@ export function useLiveVersion(profileId) {
       const next = supabase.channel(`porch-live-${Math.random().toString(36).slice(2)}`);
       const on = (table, filter, handler) =>
         next.on('postgres_changes', { event: '*', schema: 'public', table, filter }, handler);
-      on('notifications', `user_id=eq.${profileId}`, bump);
+      on('notifications', `user_id=eq.${profileId}`, ({ eventType, new: row }) => {
+        if (!alive || channel !== next) return;
+        const refresh = notificationRefresh(eventType, row);
+        if (refresh.screens) bump();
+        if (refresh.unread) alerts(refresh.list);
+        if (eventType === 'INSERT' && row?.user_id === profileId) {
+          for (const listener of notificationListeners) listener(row);
+        }
+      });
       for (const column of ['requester', 'addressee']) {
         on('friendships', `${column}=eq.${profileId}`, () => { bump(); if (changesFeed('friendships')) bumpFeed(); });
       }
       if (!viewAs) on('calls', `callee=eq.${profileId}`, (payload) => callListeners.forEach((l) => l(payload)));
+      const previous = new Map();
+      function deliveryOnly(payload) {
+        if (payload.eventType !== 'UPDATE') { previous.clear(); return false; }
+        const row = payload.new;
+        if (!row?.chat_id || !row.profile_id) return false;
+        const key = row.chat_id + ':' + row.profile_id;
+        const before = previous.get(key);
+        previous.set(key, row);
+        return receiptOnly(before, row);
+      }
       // Joining or leaving a chat changes which chats to follow.
       on('chat_members', `profile_id=eq.${profileId}`, (payload) => {
-        bumpChat();
+        if (!deliveryOnly(payload)) bumpChat(payload.eventType !== 'UPDATE');
         if (payload.eventType === 'UPDATE') return; // only read markers and settings
         clearTimeout(rebuildTimer);
         rebuildTimer = setTimeout(connect, 1000);
       });
       if (chats) {
         on('messages', chats, (payload) => {
-          bumpChat();
+          bumpChat(payload.eventType === 'INSERT');
           for (const listener of messageListeners) {
             try { listener(payload); } catch { /* one listener's problem stays its own */ }
           }
@@ -113,7 +176,7 @@ export function useLiveVersion(profileId) {
           // Others reading your messages: the open chat takes it from here. The list only shows a small
           // "seen" mark, so it may come a moment later, together with what else happens.
           if (payload.eventType !== 'UPDATE') bumpChat();
-          else if (payload.new?.profile_id !== profileId && !seenTimer) {
+          else if (payload.new?.profile_id !== profileId && !deliveryOnly(payload) && !seenTimer) {
             seenTimer = setTimeout(() => { seenTimer = null; bumpChat(); }, 3000);
           }
           for (const listener of memberListeners) {
@@ -121,10 +184,15 @@ export function useLiveVersion(profileId) {
           }
         });
         // (reactions: the open chat listens for its own, and the list doesn't show them)
-        on('chats', inFilter('id', (data || []).map((r) => r.chat_id)), bumpChat);
+        on('chats', inFilter('id', (data || []).map((r) => r.chat_id)), () => bumpChat());
       }
       channel = next;
-      next.subscribe();
+      let joined = false;
+      next.subscribe((status) => {
+        if (!alive || channel !== next || status !== 'SUBSCRIBED') return;
+        if (joined) { bumpChat(true); alerts(true); bump(); }
+        joined = true;
+      });
     };
 
     // New posts: one small request a minute while Porch is on screen.
@@ -150,11 +218,12 @@ export function useLiveVersion(profileId) {
     checkPosts();
     const postTimer = setInterval(checkPosts, NEW_POST_CHECK_MS);
     // Live updates follow your own sign-in, so the owner's read-only view asks again now and then instead.
-    const viewTimer = viewAs && setInterval(() => { if (!document.hidden) { bump(); bumpChat(); } }, 20000);
+    const viewTimer = viewAs && setInterval(() => { if (!document.hidden) { bump(); bumpChat(); alerts(true); } }, 20000);
     document.addEventListener('visibilitychange', onVisible);
     return () => {
       alive = false;
       clearTimeout(timer);
+      clearTimeout(alertTimer);
       clearTimeout(chatTimer);
       clearTimeout(seenTimer);
       clearTimeout(feedTimer);
@@ -165,7 +234,7 @@ export function useLiveVersion(profileId) {
       if (channel) supabase.removeChannel(channel);
     };
   }, [profileId]);
-  return { version, chatVersion, feedVersion };
+  return { version, chatVersion, feedVersion, notificationVersion, unreadVersion, deliveryVersion };
 }
 
 // Live status dots use the database's normal presence and visibility rules.

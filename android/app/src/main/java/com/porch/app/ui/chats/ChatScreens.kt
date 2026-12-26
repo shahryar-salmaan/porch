@@ -39,6 +39,7 @@ import androidx.compose.ui.unit.sp
 import com.porch.app.ui.components.PorchIcons
 import com.porch.app.ui.components.PorchTopBar
 import com.porch.app.data.MessageReaction
+import com.porch.app.data.replaceReactions
 import com.porch.app.data.ReactionTap
 import com.porch.app.data.settle
 import com.porch.app.data.withMine
@@ -884,10 +885,8 @@ private fun OneChat(
     var pendingReacts by remember(chatId) { mutableStateOf<Map<Long, ReactionTap>>(emptyMap()) }   // tapped, not saved yet
     val reacts = remember(savedReacts, pendingReacts, me.id) { savedReacts.withPending(pendingReacts, me.id) }
     val reactSaving = remember(chatId) { kotlinx.coroutines.sync.Mutex() }
-    var reactSaves by remember(chatId) { mutableIntStateOf(0) }
     // (nothing yet is not the same as "no reactions")
     LaunchedEffect(chatId, reacts) { if (reacts.isNotEmpty() || ChatCache.reactions.containsKey(chatId)) ChatCache.reactions[chatId] = reacts }
-    var reactTick by remember { mutableStateOf(0) }
     // reactions that load with the chat are simply there; the ones after that pop up
     var reactsReady by remember(chatId) { mutableStateOf(false) }
     val growth = remember(chatId) { ListGrowth() }
@@ -901,10 +900,10 @@ private fun OneChat(
     var showMembers by remember { mutableStateOf(false) }
     var leaving by remember { mutableStateOf(false) }
     // Only while this chat is on screen. In the background it would also mark messages read that nobody has seen.
-    val peopleVersion by AppState.chatPeopleVersion.collectAsStateWithLifecycle()
+    val memberMarks by AppState.memberVersions.collectAsStateWithLifecycle()
+    val peopleVersion = (memberMarks[chatId] ?: 0) + (memberMarks["*"] ?: 0)
     val historyMarks by AppState.chatHistory.collectAsStateWithLifecycle()
-    val reactionMarks by AppState.reactionVersions.collectAsStateWithLifecycle()
-    val reactionMark = (reactionMarks[chatId] ?: 0) + (reactionMarks["*"] ?: 0)
+    val feed = rememberReactionFeed(chatId, me.id)
     val historyMark = historyMarks.markFor(chatId)
     var checkedHistory by remember(chatId, me.id) { mutableStateOf(AppState.chatHistory.value.markFor(chatId)) }
     var checkedHistoryResume by remember(chatId, me.id) { mutableIntStateOf(1) }
@@ -1253,18 +1252,13 @@ private fun OneChat(
         val lastSystem = messages.lastOrNull { it.kind == "system" }?.id ?: 0
         val seen = historyMark
         attempt {
-            kotlinx.coroutines.coroutineScope {
-                val newer = async { Repo.messagesAfter(chatId, last) }
-                val recent = if (full) async { Repo.messages(chatId) } else null
-                (recent?.await() ?: emptyList()) to newer.await()
-            }
-        }.onSuccess { (recent, newer) ->
-            if ((recent + newer).any { it.kind == "system" && it.id > lastSystem }) {
+            Repo.refreshHistory(chatId, last, if (full) messages else null)
+        }.onSuccess { block ->
+            if (block.any { it.kind == "system" && it.id > lastSystem }) {
                 attempt { Repo.chatInfo(chatId) }.onSuccess { i -> if (i != null) info = i }
                 attempt { Repo.chatMembers(chatId) }.onSuccess { members = it }   // the line may say someone joined or left
             }
-            mergeNews(newer, last)
-            merge(recent)
+            mergeNews(block, last)
             checkedHistory = seen
             checkedHistoryResume = resumes.coerceAtLeast(1)
             markRead()
@@ -1272,20 +1266,18 @@ private fun OneChat(
     }
     // Reactions: reload when messages or this chat's reactions change, you react, or you come back to the app.
     // A message that only just arrived has none yet (and says so itself when it gets one), so it asks nothing.
-    val reactsAsked = remember(chatId) { com.porch.app.data.ReactionsAsked() }
-    LaunchedEffect(messages.size, messages.lastOrNull()?.id, reactionMark, resumes.coerceAtLeast(1), reactTick) {
-        val ids = messages.takeLast(200).map { it.id }.filter { it > 0 }
+    LaunchedEffect(feed, messages.size, messages.lastOrNull()?.id, feed.revision, resumes.coerceAtLeast(1)) {
+        val recent = messages.takeLast(200)
+        val why = resumes.coerceAtLeast(1)
+        val revision = feed.revision
+        val ids = feed.asked.needed(why, recent)
         if (ids.isEmpty()) return@LaunchedEffect
-        val why = listOf(reactionMark, resumes.coerceAtLeast(1), reactTick)
-        if (reactsAsked.covers(why, messages.takeLast(200))) return@LaunchedEffect
-        val saves = reactSaves
         attempt { Repo.messageReactions(ids) }.onSuccess {
-            // asked before your last reaction was saved: out of date, and a newer answer is coming
-            if (saves == reactSaves) {
-                reactsAsked.done(why, ids)
-                savedReacts = it.groupBy { r -> r.messageId }
-                ChatCache.reactions.putIfAbsent(chatId, savedReacts)
-            }
+            if (revision != feed.revision) return@onSuccess
+            val visible = recent.map { m -> m.id }.toSet()
+            feed.asked.done(why, ids, visible)
+            savedReacts = savedReacts.replaceReactions(visible, ids, it)
+            ChatCache.reactions[chatId] = savedReacts
             if (!reactsReady) { repeat(2) { androidx.compose.runtime.withFrameNanos { } }; reactsReady = true }
         }
     }
@@ -1299,7 +1291,7 @@ private fun OneChat(
         scope.launch {
             // one at a time, so quick taps are saved in the order you made them
             reactSaving.withLock { attempt { Repo.setMessageReaction(m.id, me.id, next) } }
-                .onSuccess { reactSaves++; savedReacts = savedReacts.withMine(m.id, me.id, next); reactTick++ }
+                .onSuccess { savedReacts = savedReacts.withMine(m.id, me.id, next); feed.changed(m.id) }
                 .onFailure { AppState.toast(Errors.message(it)) }
             pendingReacts = pendingReacts.settle(m.id, tap)
         }

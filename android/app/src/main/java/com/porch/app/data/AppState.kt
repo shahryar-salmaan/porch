@@ -208,10 +208,13 @@ object AppState {
     /** Someone read or received messages, or changed their settings in a chat: the open chat shows it at once. */
     val memberRows = MutableSharedFlow<MemberRow>(extraBufferCapacity = 64, onBufferOverflow = kotlinx.coroutines.channels.BufferOverflow.DROP_OLDEST)
     /** Goes up when someone joins or leaves one of your chats. */
-    val chatPeopleVersion = MutableStateFlow(0)
-    private val _reactionVersions = MutableStateFlow<Map<String, Int>>(emptyMap())
-    /** For each chat, how often its reactions changed. */
-    val reactionVersions: StateFlow<Map<String, Int>> = _reactionVersions.asStateFlow()
+    private val memberChanges = MutableStateFlow<Map<String, Int>>(emptyMap())
+    val memberVersions = memberChanges.asStateFlow()
+
+    private fun membershipChanged(chat: String? = null) {
+        val key = chat ?: ANY_CHAT
+        memberChanges.update { it + (key to (it[key] ?: 0) + 1) }
+    }
 
     /** Your chats: everyone asking after the same change gets the same answer, fetched once. */
     suspend fun chatList(): List<ChatSummary> =
@@ -313,6 +316,7 @@ object AppState {
                 saveMe(me)
                 val before = this@AppState.me
                 val changedProfile = before?.id != me.id
+                if (changedProfile) Repo.invalidateFriends()
                 if (changedProfile && before != null && !switching) {
                     com.porch.app.ui.chats.ChatCache.clear(); bump(); bumpChats()
                     toast("Now using ${me.active.displayName}, as on your other device")
@@ -357,6 +361,8 @@ object AppState {
         com.porch.app.ui.profile.ProfileMemory.clear()
         KnownPeople.clear()
         sharedChats.clear()
+        Repo.invalidateFriends()
+        memberChanges.value = emptyMap()
         receiptBook.clear()
         PostViews.forget()
         streaks.value = emptyMap(); pinnedChats.value = emptyMap()
@@ -372,7 +378,7 @@ object AppState {
         Repo.forgetChats()
         com.porch.app.ui.chats.Stickers.forget()
         com.porch.app.ui.chats.VoicePlayback.stop()
-        _chatHistory.value = emptyMap(); _reactionVersions.value = emptyMap()
+        _chatHistory.value = emptyMap()
         checkedOnce = false; lastCheck = 0L; switching = false
         val app = runCatching { com.porch.app.PorchApp.instance }.getOrNull() ?: return
         com.porch.app.notify.Notifier.clearSocial(app)
@@ -498,6 +504,7 @@ object AppState {
     internal fun refreshChatUnread() = enqueueCounters(CounterRefresh.CHATS)
     /** A push says something happened: only the numbers it is about. */
     internal fun notificationPushed(kind: String) {
+        if (kind.startsWith("friend")) Repo.invalidateFriends()
         enqueueCounters(CounterRefresh.forPush(kind))
         if (kind == "verified" && me != null) reload()   // the new badge shows at once
     }
@@ -518,7 +525,7 @@ object AppState {
             com.porch.app.ui.chats.VoicePlayback.stop(); com.porch.app.ui.chats.VoiceFiles.clear()
             com.porch.app.notify.Reminders.clear(com.porch.app.PorchApp.instance)
             com.porch.app.notify.TripAlarm.clear(com.porch.app.PorchApp.instance)
-            com.porch.app.ui.chats.ChatCache.clear(); Repo.forgetChats()
+            com.porch.app.ui.chats.ChatCache.clear(); Repo.forgetChats(); Repo.invalidateFriends()
             com.porch.app.ui.profile.ProfileMemory.clear()
             KnownPeople.clear()
             // nothing saved for offline, or waiting to be sent, stays for the next person
@@ -536,7 +543,7 @@ object AppState {
     }
 
     /**
-     * One live connection for the whole app, following only this profile's own
+     * The shared live connection, following only this profile's own
      * notifications, friendships and chats. (It used to hear about every post,
      * like and comment on Porch: the database then checked each change once per
      * open app and every app reloaded, which took the server down when many
@@ -583,10 +590,10 @@ object AppState {
                             },
                             channel.postgresChangeFlow<PostgresAction>(schema = "public") {
                                 table = "friendships"; filter = "requester=eq.$profileId"
-                            }.onEach { pendingScreens.set(true); generalCounters.add(CounterRefresh.FRIENDS); pendingHomeFeedRefresh.set(true) },
+                            }.onEach { Repo.invalidateFriends(); pendingScreens.set(true); generalCounters.add(CounterRefresh.FRIENDS); pendingHomeFeedRefresh.set(true) },
                             channel.postgresChangeFlow<PostgresAction>(schema = "public") {
                                 table = "friendships"; filter = "addressee=eq.$profileId"
-                            }.onEach { pendingScreens.set(true); generalCounters.add(CounterRefresh.FRIENDS); pendingHomeFeedRefresh.set(true) },
+                            }.onEach { Repo.invalidateFriends(); pendingScreens.set(true); generalCounters.add(CounterRefresh.FRIENDS); pendingHomeFeedRefresh.set(true) },
                         )
                         // Somebody calls (140): also when the notification is late, or this phone gets none.
                         val calling = channel.postgresChangeFlow<PostgresAction>(schema = "public") { table = "calls"; filter = "callee=eq.$profileId" }
@@ -614,23 +621,19 @@ object AppState {
                                     historyChanges.record(chat, edit = action !is PostgresAction.Insert)
                                     listChanged.trySend(Unit)
                                 },
-                            // Others reading your messages, and reactions, in your chats only.
+                            // Others reading your messages in your chats only.
                             channel.postgresChangeFlow<PostgresAction>(schema = "public") { table = "chat_members"; filter = chats }
                                 .onEach {
                                     if (it is PostgresAction.Update) memberChanged(it.record, profileId, listChanged)
-                                    else { chatPeopleVersion.value++; listChanged.trySend(Unit) }
-                                },
-                            channel.postgresChangeFlow<PostgresAction>(schema = "public") { table = "message_reactions"; filter = chats }
-                                .onEach { action ->
-                                    val row = when (action) {
-                                        is PostgresAction.Insert -> action.record
-                                        is PostgresAction.Update -> action.record
-                                        is PostgresAction.Delete -> action.oldRecord
-                                        else -> null
+                                    else {
+                                        val row = when (it) {
+                                            is PostgresAction.Insert -> it.record
+                                            is PostgresAction.Delete -> it.oldRecord
+                                            else -> null
+                                        }
+                                        membershipChanged((row?.get("chat_id") as? kotlinx.serialization.json.JsonPrimitive)?.content)
+                                        listChanged.trySend(Unit)
                                     }
-                                    // a removal doesn't say which chat it was in
-                                    val chat = (row?.get("chat_id") as? kotlinx.serialization.json.JsonPrimitive)?.takeIf { it.isString }?.content ?: ANY_CHAT
-                                    _reactionVersions.update { it + (chat to (it[chat] ?: 0) + 1) }
                                 },
                             channel.postgresChangeFlow<PostgresAction>(schema = "public") {
                                 table = "chats"; filter = LiveFilters.inList("id", chatIds.orEmpty())
@@ -665,8 +668,9 @@ object AppState {
                         }
                         if (wasAway) connection?.let { c -> launch(c) {
                             channel.status.first { it == RealtimeChannel.Status.SUBSCRIBED }
+                            Repo.invalidateFriends()
                             bumpChats(); enqueueCounters(CounterRefresh.CHATS or CounterRefresh.NOTIFICATIONS); _notificationVersion.value++
-                            chatPeopleVersion.value++
+                            membershipChanged()
                             com.porch.app.notify.ChatHeads.inAppChat?.let { open ->
                                 _chatHistory.update { applyHistoryChanges(it, ChatHistoryChanges(setOf(open), emptySet(), false)) }
                             }
@@ -723,7 +727,7 @@ object AppState {
     /** A change in who has read what: shown in the open chat, and the list reloads only if it would look different. */
     private fun memberChanged(record: kotlinx.serialization.json.JsonObject, profileId: String, listChanged: Channel<Unit>) {
         val row = runCatching { saveJson.decodeFromJsonElement(MemberRow.serializer(), record) }.getOrNull()
-        if (row == null) { chatPeopleVersion.value++; listChanged.trySend(Unit); return }
+        if (row == null) { membershipChanged(); listChanged.trySend(Unit); return }
         memberRows.tryEmit(row)
         val changes = receiptBook.changesList(row, profileId) { chatId ->
             val chat = sharedChats.latest(profileId)?.firstOrNull { it.id == chatId }

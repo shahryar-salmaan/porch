@@ -5,7 +5,7 @@ import { Fragment, useCallback, useEffect, useRef, useState, Suspense } from 're
 import { useDismiss } from '../lib/useDismiss.js';
 import { noteFollow } from '../lib/friends.js';
 import { supabase } from '../supabase.js';
-import { useApp } from '../lib/live.js';
+import { useApp, usePostApp } from '../lib/live.js';
 import { viewAs } from '../lib/viewAs.js';
 import { ownerRemove } from '../lib/ownerRemove.js';
 import { useT } from '../lib/i18n.jsx';
@@ -656,11 +656,11 @@ const COMMENT_COLS = 'id, body, image_url, created_at, author_id, author:profile
 const SHOWN_REPLIES = 2;
 const REACT_NAMES = new Set(['love', 'haha', 'wow', 'sad', 'angry']);
 
-// The comment order you last chose (until the page is reloaded).
+// Last comment order this visit.
 let commentOrderChoice = 'top';
 
 function Comments({ postId, postAuthor, authorName, onChanged }) {
-  const { me, version, can } = useApp();
+  const { me, version, can } = usePostApp(postId);
   const t = useT();
   const [items, setItems] = useState(null);
   const [badges, setBadges] = useState({});

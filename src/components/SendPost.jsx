@@ -9,7 +9,7 @@ import { VoicePlayer } from './Voice.jsx';
 import { isVoice } from '../lib/voiceWave.js';
 import { photosOf } from '../lib/forward.js';
 import { useAttachment } from '../lib/attachment.js';
-import { loadMyChats } from '../lib/util.js';
+import { loadMyChats, friendProfiles } from '../lib/util.js';
 import { copyChatPhoto, uploadVoice } from '../lib/chatActions.js';
 import { voiceBlob } from '../lib/voicePlayback.js';
 
@@ -30,20 +30,22 @@ export function sharedPostId(body) {
 // Also forwards a message (message instead of post): its words, photos or a voice message, copied into the other chat.
 export function SendPostSheet({ post, message, onClose }) {
   const t = useT();
-  const { me, rel } = useApp();
+  const { me, rel, chatVersion } = useApp();
   const [chats, setChats] = useState(null);
   const [friends, setFriends] = useState([]);
   const [query, setQuery] = useState('');
   const [note, setNote] = useState('');
   const [sent, setSent] = useState({}); // key -> 'sending' | 'sent'
 
+  const [openedAt] = useState(chatVersion);
   useEffect(() => {
-    loadMyChats(`${me.id}:send`).then(({ data }) => setChats(data || []));
-    const ids = [...rel.friends];
-    if (ids.length) {
-      supabase.from('profiles').select('id, username, display_name, avatar_url, verified, is_bot').in('id', ids.slice(0, 500))
-        .then(({ data }) => setFriends(data || []));
-    }
+    loadMyChats(`${me.id}:${openedAt}`).then(({ data }) => setChats(data || []));
+  }, [me.id, openedAt]);
+
+  useEffect(() => {
+    let active = true;
+    friendProfiles(rel.friends, 500).then(({ data }) => { if (active) setFriends(data || []); });
+    return () => { active = false; };
   }, [rel.friends]);
 
   // Recent chats first, then friends you have no chat with yet.

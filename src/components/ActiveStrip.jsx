@@ -1,3 +1,4 @@
+import { friendProfiles } from '../lib/util.js';
 import { writeNoteReply } from '../lib/notes.js';
 import { useCallback, useEffect, useState } from 'react';
 import { supabase } from '../supabase.js';
@@ -27,9 +28,7 @@ export default function ActiveStrip() {
   const load = useCallback(async () => {
     const ids = friendKey ? friendKey.split(',') : [];
     const [{ data: people, error }, { data: noteRows }] = await Promise.all([
-      ids.length
-        ? supabase.from('profiles').select('id, username, display_name, avatar_url, verified').in('id', ids)
-        : Promise.resolve({ data: [] }),
+      friendProfiles(rel.friends),
       supabase.from('notes').select('profile_id, body, audience, created_at, expires_at').in('profile_id', [me.id, ...ids]),
     ]);
     if (error) return; // no internet: keep the row as it is

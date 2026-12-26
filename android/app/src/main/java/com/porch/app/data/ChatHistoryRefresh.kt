@@ -69,3 +69,12 @@ internal fun joinNews(have: List<Message>, block: List<Message>, limit: Int, upT
     val kept = if (leavesHole(block, limit, upTo)) have.filter { it.id < 0 || it.id >= block.first().id } else have
     return (kept + block).associateBy { it.id }.values.sortedBy { it.id }
 }
+
+/**
+ * On resume or edits, include the last page in the same newest-first read as
+ * catch-up. Never start after the continuous watermark, even after an own send.
+ */
+internal fun historyAfter(upTo: Long, recent: List<Message>): Long {
+    val first = recent.asReversed().asSequence().filter { it.id > 0 }.take(40).lastOrNull()
+    return minOf(upTo, (first?.id ?: 1L) - 1)
+}

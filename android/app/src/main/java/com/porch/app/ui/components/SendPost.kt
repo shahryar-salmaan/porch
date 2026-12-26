@@ -128,7 +128,7 @@ fun SendPostSheet(post: FeedPost?, onDismiss: () -> Unit, forward: com.porch.app
 
     LaunchedEffect(me.id) {
         val (gotChats, gotFriends) = kotlinx.coroutines.coroutineScope {
-            val c = async { attempt { Repo.myChats() } }
+            val c = async { attempt { AppState.chatList() } }
             val f = async { attempt { Repo.friendLists() } }
             c.await() to f.await()
         }

@@ -101,7 +101,7 @@ fun FriendsScreen(onOpenProfile: (String) -> Unit, onFindPeople: () -> Unit) {
                 listOf(if (friends.isEmpty()) "Friends" else "Friends · ${friends.size}", "Suggested"), tab, { tab = it },
                 badges = listOf(0, 0),
             )
-            PullToRefreshBox(isRefreshing = refreshing, onRefresh = { refreshing = true; scope.launch { load() } }, modifier = Modifier.fillMaxSize()) {
+            PullToRefreshBox(isRefreshing = refreshing, onRefresh = { Repo.invalidateFriends(); refreshing = true; scope.launch { load() } }, modifier = Modifier.fillMaxSize()) {
                 when {
                     tab == 1 -> SuggestionList(
                         suggestions, sent, busy,

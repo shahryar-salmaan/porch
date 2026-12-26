@@ -1,3 +1,5 @@
+import { viewAs } from './viewAs.js';
+import { shareFriendProfiles } from './friendProfiles.js';
 import { withChanges } from './changedChats.js';
 import { files, publicUrl } from './files.js';
 import { supabase } from '../supabase.js';
@@ -192,10 +194,18 @@ async function askChats(owner) {
   hadChats = { owner, ...withChanges(had, data || {}) };
   return { data: hadChats.chats, error: null };
 }
-export function loadMyChats(key) {
-  if (sharedChats?.key === key && Date.now() - sharedChats.at < 3000) return sharedChats.answer;
+export function loadMyChats(key, force = false) {
+  if (!force && sharedChats?.key === key && Date.now() - sharedChats.at < 3000) return sharedChats.answer;
   const answer = askChats(key.split(':')[0]);
   sharedChats = { key, at: Date.now(), answer };
   answer.then(({ error }) => { if (error && sharedChats?.answer === answer) sharedChats = null; });
   return answer;
+}
+
+const profilesFor = (ids) => supabase.from('profiles')
+  .select('id, username, display_name, avatar_url, verified, is_bot').in('id', ids);
+const sharedProfiles = shareFriendProfiles(profilesFor);
+export function friendProfiles(friends, limit = friends.size) {
+  if (viewAs && friends.size) return profilesFor([...friends].slice(0, limit));
+  return sharedProfiles(friends, limit);
 }

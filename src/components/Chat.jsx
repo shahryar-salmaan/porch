@@ -1,3 +1,4 @@
+import { compactRows } from '../lib/compactRows.js';
 import { joinNews, leavesHole } from '../lib/chatNews.js';
 import { listTime } from '../lib/listTime.js';
 import { viewAs } from '../lib/viewAs.js';
@@ -36,7 +37,7 @@ import { tapOrTwice } from '../lib/doubleTap.js';
 import { videoBody } from '../lib/videos.js';
 import { files } from '../lib/files.js';
 import { useAttachment } from '../lib/attachment.js';
-import { reactionsAsked } from '../lib/reactionsAsked.js';
+import { useChatReactions } from '../lib/useChatReactions.js';
 import { ChatMenu } from './ChatBits.jsx';
 import { MicButton, VoiceBar, VoicePlayer } from './Voice.jsx';
 import { useVoiceRecorder } from '../lib/voiceRecorder.js';
@@ -87,7 +88,7 @@ const PAGE = 60;
 
 // "Typing…" signals. Everyone in a chat must join the SAME channel name to
 // hear each other, so there is one shared channel per chat, kept open for
-// the visit (closing and reopening the same name quickly can fail).
+// a short grace period (closing and reopening the same name quickly can fail).
 const typingChannels = new Map();
 function typingChannel(chatId) {
   if (!typingChannels.has(chatId)) {
@@ -121,7 +122,7 @@ const INBOX_FILTERS = [['all', 'allWord'], ['unread', 'unreadChatsFilter'], ['gr
 
 export function ChatList({ section }) {
   useMentionNames();
-  const { chatVersion, me, updateChatUnread } = useApp();
+  const { chatVersion, deliveryVersion, me, updateChatUnread } = useApp();
   const t = useT();
   const inbox = section === 'requests' || section === 'ignored' ? section : 'main';
   const mainInbox = inbox === 'main';
@@ -135,10 +136,13 @@ export function ChatList({ section }) {
   const [mode, setMode] = useState(null); // null | 'direct' | 'group'
 
   const [reload, setReload] = useState(0);
+  const lastReload = useRef(0);
   const [failed, setFailed] = useState(null);
   useEffect(() => {
     let active = true;
-    loadMyChats(reload ? `${me.id}:${chatVersion}:${reload}` : `${me.id}:${chatVersion}`).then(({ data, error }) => {
+    const force = reload !== lastReload.current;
+    lastReload.current = reload;
+    loadMyChats(`${me.id}:${chatVersion}`, force).then(({ data, error }) => {
       if (!active) return;
       setFailed(error || null);
       if (error) return; // keep the chats already on screen
@@ -146,10 +150,14 @@ export function ChatList({ section }) {
       updateChatUnread(data || []);
       listMemory = { owner: me.id, chats: data || [] };
     });
-    // "Delivered": your messages reached this browser (quietly skipped before update 017)
-    supabase.rpc('mark_delivered').then(() => {});
+
     return () => { active = false; };
   }, [chatVersion, reload, me.id, updateChatUnread]);
+
+  // A receipt or settings change alone cannot deliver another message.
+  useEffect(() => {
+    supabase.rpc('mark_delivered').then(() => {});
+  }, [deliveryVersion, reload, me.id]);
 
   useEffect(() => {
     if (!ignoredInbox) return;
@@ -441,7 +449,7 @@ function OneChat({ chatId }) {
   useEffect(() => {
     const missing = [...new Set(messages.map((m) => m.reply_to).filter((id) => id > 0 && !byId[id] && !extraQuotes[id]))].slice(0, 50);
     if (!missing.length) return;
-    supabase.from('messages').select('*').eq('chat_id', chatId).in('id', missing)
+    compactRows(() => supabase.from('messages').select('*').eq('chat_id', chatId).in('id', missing))
       .then(({ data }) => { if (data?.length) setExtraQuotes((x) => ({ ...x, ...Object.fromEntries(data.map((m) => [m.id, m])) })); });
   }, [messages, byId, chatId]); // eslint-disable-line react-hooks/exhaustive-deps
   const mine = memberById[me.id];
@@ -477,8 +485,9 @@ function OneChat({ chatId }) {
     const base = `role, last_read_id, profile:profiles(${PROFILE_FIELDS})`;
     let { data, error } = await supabase.from('chat_members').select(`${base}, nickname, muted_until, cleared_id, last_delivered_id, request_state`).eq('chat_id', chatId);
     // before update 017 (no "last_delivered_id"), then before 005
-    if (error) ({ data, error } = await supabase.from('chat_members').select(`${base}, nickname, muted_until, cleared_id`).eq('chat_id', chatId));
-    if (error) ({ data } = await supabase.from('chat_members').select(base).eq('chat_id', chatId));
+    if (error?.code === '42703') ({ data, error } = await supabase.from('chat_members').select(`${base}, nickname, muted_until, cleared_id`).eq('chat_id', chatId));
+    if (error?.code === '42703') ({ data, error } = await supabase.from('chat_members').select(base).eq('chat_id', chatId));
+    if (error) return error;
     // A nickname replaces the shown name everywhere in this chat.
     setMembers(
       (data || [])
@@ -555,20 +564,19 @@ function OneChat({ chatId }) {
     }
   });
 
-  // First load: chat, members and the newest messages. Back in a chat you saw in the last
-  // few minutes: only what came in since, and who has read what.
+  // Show the cached conversation while checking membership and the newest page.
   useEffect(() => {
     let active = true;
     (async () => {
       // Paint from memory, then reconcile edits, removals and membership as well as inserts.
       // The three asks go together, and the chat shows once all are here: no nameless, empty chat first.
-      const [row, , got] = await Promise.all([
+      const [row, memberError, got] = await Promise.all([
         loadChatRow(chatId),
         loadMembers(),
-        supabase.from('messages').select('*').eq('chat_id', chatId).order('id', { ascending: false }).limit(PAGE),
+        compactRows(() => supabase.from('messages').select('*').eq('chat_id', chatId).order('id', { ascending: false }).limit(PAGE)),
       ]);
       if (!active) return;
-      const error = row.error || got.error;
+      const error = row.error || memberError || got.error;
       setFailed(error || null);
       if (error) return; // no internet: keep what is on screen
       const newestFirst = got.data || [];
@@ -608,50 +616,14 @@ function OneChat({ chatId }) {
   const [savedReactions, setSavedReactions] = useState(mem?.reactions || {});
   const [pendingReactions, setPendingReactions] = useState({}); // tapped, not saved yet
   const reactions = useMemo(() => withPending(savedReactions, pendingReactions, me.id), [savedReactions, pendingReactions, me.id]);
-  const reactSaves = useRef({ count: 0, last: Promise.resolve() });
+  const reactSaves = useRef({ last: Promise.resolve() });
   // Remember this chat as it is now (live updates included) for coming back to it.
   useEffect(() => {
     if (!chat || !ready) return;
     remember(memKey, { chat, members, messages: messages.filter((m) => m.id > 0 && !m.sending && !m.failed && !m.expires_at), hasMore, reactions, at: Date.now() });
   }, [memKey, chat, ready, members, messages, hasMore, reactions]);
   useEffect(() => () => { const e = chatMemory.get(memKey); if (e) e.at = Date.now(); }, [memKey]);
-  const [reactTick, setReactTick] = useState(0);
-  const msgIdsKey = messages.map((m) => m.id).join(',');
-  const [reactsAsked] = useState(reactionsAsked);
-  const latest = useRef(messages);
-  latest.current = messages;
-  useEffect(() => {
-    const recent = latest.current.filter((m) => m.id > 0).slice(-200);
-    const ids = recent.map((m) => m.id);
-    if (ids.length === 0 || reactsAsked.covers(reactTick, recent)) return;
-    let alive = true;
-    const saves = reactSaves.current.count;
-    supabase.from('message_reactions').select('message_id, profile_id, emoji').in('message_id', ids)
-      .then(({ data, error }) => {
-        // (before database update 006: no reactions yet)
-        // Asked before your last reaction was saved: out of date, and a newer answer is coming.
-        if (!alive || error || saves !== reactSaves.current.count) return;
-        const map = {};
-        for (const r of data || []) (map[r.message_id] ||= []).push(r);
-        setSavedReactions(map);
-        reactsAsked.done(reactTick, ids);
-      });
-    return () => { alive = false; };
-  }, [msgIdsKey, reactTick, reactsAsked]);
-  // Back in this tab: ask once, in case a reaction was missed while away.
-  useEffect(() => {
-    const back = () => { if (!document.hidden) setReactTick((n) => n + 1); };
-    document.addEventListener('visibilitychange', back);
-    return () => document.removeEventListener('visibilitychange', back);
-  }, []);
-  useEffect(() => {
-    const channel = supabase
-      .channel(`reacts-${chatId}-${Math.random().toString(36).slice(2)}`)
-      // Only this chat's reactions (migration 051 gives each reaction its chat).
-      .on('postgres_changes', { event: '*', schema: 'public', table: 'message_reactions', filter: `chat_id=eq.${chatId}` }, () => setReactTick((n) => n + 1))
-      .subscribe();
-    return () => { supabase.removeChannel(channel); };
-  }, [chatId]);
+  const reactionSaved = useChatReactions(chatId, messages, setSavedReactions);
 
   async function react(m, emoji) {
     if (!(m.id > 0)) return; // still sending
@@ -665,9 +637,8 @@ function OneChat({ chatId }) {
     reactSaves.current.last = save;
     const error = await save;
     if (!error) {
-      reactSaves.current.count += 1;
+      reactionSaved(m.id);
       setSavedReactions((map) => withMine(map, m.id, me.id, next));
-      setReactTick((n) => n + 1);
     }
     setPendingReactions((p) => settle(p, m.id, tap));
     if (error) showError(error);
@@ -722,12 +693,18 @@ function OneChat({ chatId }) {
       if (what === 'stopped') return setTyping((tp) => Object.fromEntries(Object.entries(tp).filter(([id]) => id !== payload.id)));
       setTyping((tp) => ({ ...tp, [payload.id]: Date.now() }));
     };
+    clearTimeout(tc.close);
     tc.listeners.add(onTyping);
     const sweep = setInterval(() => {
       setTyping((tp) => Object.fromEntries(Object.entries(tp).filter(([, at]) => Date.now() - at < 4000)));
     }, 1500);
     return () => {
       tc.listeners.delete(onTyping);
+      if (!tc.listeners.size) tc.close = setTimeout(() => {
+        if (tc.listeners.size || typingChannels.get(chatId) !== tc) return;
+        typingChannels.delete(chatId);
+        supabase.removeChannel(tc.channel);
+      }, 1500);
       clearInterval(sweep);
     };
   }, [chatId, me.id]);
@@ -769,7 +746,8 @@ function OneChat({ chatId }) {
     async function catchUp() {
       const upTo = awayFrom ?? newestRef.current;
       awayFrom = null;
-      const { data } = await supabase.from('messages').select('*').eq('chat_id', chatId).gt('id', upTo).order('id', { ascending: false }).limit(PAGE);
+      const { data } = await compactRows(() => supabase.from('messages').select('*')
+        .eq('chat_id', chatId).gt('id', upTo).order('id', { ascending: false }).limit(PAGE));
       if (closed || !data?.length) return;
       const block = data.reverse();
       setMessages((list) => joinNews(list, block, PAGE, upTo));
@@ -805,17 +783,19 @@ function OneChat({ chatId }) {
     };
   }, [chatId]);
 
-  // Mark everything on screen as seen, and keep the view at the bottom.
+  // Like Android, only advance the saved mark. An old tab or a late answer
+  // cannot roll it back or generate another receipt when nothing changed.
   const newest = messages.length ? messages[messages.length - 1].id : 0;
   useEffect(() => {
-    if (!newest || !mine || document.hidden) return;
-    if (newest > (mine.last_read_id || 0)) {
-      supabase
-        .from('chat_members')
-        .update({ last_read_id: newest })
-        .match({ chat_id: chatId, profile_id: me.id })
-        .then(() => {});
-    }
+    if (!mine || newest <= (mine.last_read_id || 0)) return;
+    const mark = () => {
+      if (document.hidden) return;
+      supabase.from('chat_members').update({ last_read_id: newest })
+        .match({ chat_id: chatId, profile_id: me.id }).lt('last_read_id', newest).then(() => {});
+    };
+    mark();
+    document.addEventListener('visibilitychange', mark);
+    return () => document.removeEventListener('visibilitychange', mark);
   }, [newest, mine, chatId, me.id]);
 
   // The chats list you go back to already knows this message, and that you've read it.
@@ -823,16 +803,6 @@ function OneChat({ chatId }) {
     const last = messages[messages.length - 1];
     if (ready && last && listMemory?.owner === me.id && !viewAs) listMemory = { ...listMemory, chats: withLast(listMemory.chats, last, me.id) };
   }, [ready, messages, me.id]);
-
-  // Coming back to the app marks what's on screen as seen.
-  useEffect(() => {
-    const onVisible = () => {
-      if (document.hidden || !newest) return;
-      supabase.from('chat_members').update({ last_read_id: newest }).match({ chat_id: chatId, profile_id: me.id }).then(() => {});
-    };
-    document.addEventListener('visibilitychange', onVisible);
-    return () => document.removeEventListener('visibilitychange', onVisible);
-  }, [newest, chatId, me.id]);
 
   // A change in the group that the server writes a grey line for: the line shows at once, and the real one is
   // asked for instead of waited for. Returns what to call when the change is done (or failed).
@@ -851,13 +821,8 @@ function OneChat({ chatId }) {
 
   async function loadEarlier() {
     const oldest = messages[0]?.id;
-    const { data } = await supabase
-      .from('messages')
-      .select('*')
-      .eq('chat_id', chatId)
-      .lt('id', oldest)
-      .order('id', { ascending: false })
-      .limit(PAGE);
+    const { data } = await compactRows(() => supabase.from('messages').select('*')
+      .eq('chat_id', chatId).lt('id', oldest).order('id', { ascending: false }).limit(PAGE));
     const b = boxRef.current;
     if (b) keepFromBottom.current = b.scrollHeight - b.scrollTop;
     setMessages((list) => [...(data || []).reverse(), ...list]);
@@ -869,9 +834,9 @@ function OneChat({ chatId }) {
   async function jumpTo(id) {
     const oldest = messages.find((m) => m.id > 0)?.id;
     if (oldest && id < oldest) {
-      const { data, error } = await supabase.from('messages').select('*')
+      const { data, error } = await compactRows(() => supabase.from('messages').select('*')
         .eq('chat_id', chatId).gte('id', id).lt('id', oldest)
-        .order('id', { ascending: true }).limit(CHAT_JUMP_MAX);
+        .order('id', { ascending: true }).limit(CHAT_JUMP_MAX));
       if (error) return showError(error);
       if ((data || []).length >= CHAT_JUMP_MAX) return toast(t('searchTooFar'));
       setMessages((list) => [...(data || []), ...list.filter((m) => !(data || []).some((d) => d.id === m.id))]);
