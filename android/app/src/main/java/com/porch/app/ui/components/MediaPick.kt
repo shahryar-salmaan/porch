@@ -50,20 +50,23 @@ internal fun noVideo(r: VideoRoom, left: Int?): String? = when {
     else -> null
 }
 
+/** [phone] opens the phone's own gallery; [take] is for what was picked some other way (the gallery in a chat). */
+class MediaPick(val phone: () -> Unit, val take: (List<Uri>) -> Unit)
+
 /**
  * One button for photos and videos (chat, posts): the phone's gallery shows both. Photos go to [onPhotos]; a video
- * opens the editor first, after asking what may still be shared today. Returns what the button does.
+ * opens the editor first, after asking what may still be shared today.
  */
 @Composable
 fun rememberMediaPick(
     most: Int, chat: Boolean, havePhotos: Boolean, haveVideo: Boolean = false,
     onPhotos: (List<Uri>) -> Unit, onVideo: suspend (ReadyVideo, (Float) -> Unit) -> Unit,
-): () -> Unit {
+): MediaPick {
     val context = LocalContext.current
     val scope = rememberCoroutineScope()
     var film by rememberSaveable { mutableStateOf<String?>(null) }
     var room by remember { mutableStateOf<VideoRoom?>(null) }
-    val pick = rememberLauncherForActivityResult(ActivityResultContracts.PickMultipleVisualMedia(most)) { all ->
+    fun take(all: List<Uri>) {
         val p = sortPicked(all, { typeOf(context, it).startsWith("video") }, havePhotos, haveVideo)
         p.say?.let(AppState::toast)
         if (p.photos.isNotEmpty()) onPhotos(p.photos)
@@ -76,6 +79,7 @@ fun rememberMediaPick(
             }
         }
     }
+    val pick = rememberLauncherForActivityResult(ActivityResultContracts.PickMultipleVisualMedia(most)) { take(it) }
     film?.let { VideoEditor(Uri.parse(it), room ?: VideoRoom(postsLeft = 1, chatsLeft = 1), chat, onDismiss = { film = null }, onReady = onVideo) }
-    return { pick.launch(PickVisualMediaRequest(ActivityResultContracts.PickVisualMedia.ImageAndVideo)) }
+    return MediaPick({ pick.launch(PickVisualMediaRequest(ActivityResultContracts.PickVisualMedia.ImageAndVideo)) }, ::take)
 }

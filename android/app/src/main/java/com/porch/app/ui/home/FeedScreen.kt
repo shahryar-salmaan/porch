@@ -954,7 +954,7 @@ fun ComposeScreen(communityId: String?, onDone: () -> Unit, quoteOf: Long? = nul
         // Tools sit just above the keyboard: photo, tag friends, feeling, place, and how much room is left.
         HorizontalDivider(color = MaterialTheme.colorScheme.outlineVariant.copy(alpha = 0.5f))
         Row(Modifier.fillMaxWidth().navigationBarsPadding().padding(horizontal = Space.sm, vertical = 4.dp), verticalAlignment = Alignment.CenterVertically) {
-            ComposerTool(PorchIcons.AddPhoto, "Add photos or a video", ToolGreen, photos.isNotEmpty() || video != null) { if (!busy) pickMedia() }
+            ComposerTool(PorchIcons.AddPhoto, "Add photos or a video", ToolGreen, photos.isNotEmpty() || video != null) { if (!busy) pickMedia.phone() }
             if (communityId == null && !me.active.isPage) ComposerTool(PorchIcons.AddPeople, "Tag friends", ToolBlue, tagged.isNotEmpty()) { picking = "tags" }
             ComposerTool(PorchIcons.Smile, "Feeling", ToolYellow, showFeeling) { if (showFeeling) feeling = ""; showFeeling = !showFeeling }
             ComposerTool(PorchIcons.Place, "Location", ToolRed, location.isNotBlank()) { picking = "place" }

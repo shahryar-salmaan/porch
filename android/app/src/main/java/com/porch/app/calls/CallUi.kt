@@ -27,6 +27,7 @@ import androidx.compose.foundation.layout.safeDrawingPadding
 import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.layout.statusBars
 import androidx.compose.foundation.layout.statusBarsPadding
+import androidx.compose.foundation.layout.width
 import androidx.compose.foundation.layout.widthIn
 import androidx.compose.foundation.rememberScrollState
 import androidx.compose.foundation.shape.CircleShape
@@ -38,7 +39,6 @@ import androidx.compose.material3.Icon
 import androidx.compose.material3.IconButton
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.Surface
-import androidx.compose.material3.TextButton
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.collectAsState
@@ -76,7 +76,7 @@ private val Red = Color(0xFFC8412F)
 
 /** "Calling…", "2:07", "No answer": the same words as on the website. */
 fun callWords(c: Call, seconds: Long): String = when (c.phase) {
-    CallPhase.Calling -> "Calling…"
+    CallPhase.Calling -> if (c.rings) "Ringing…" else "Calling…"
     CallPhase.Ringing -> "Voice call on Porch"
     CallPhase.Connecting -> "Connecting…"
     CallPhase.Talking -> if (c.weak) "Reconnecting…" else callTime(seconds)
@@ -202,24 +202,32 @@ fun CallButton(call: (() -> Unit)?) {
     if (call != null) IconButton(call, Modifier.size(48.dp)) { Icon(PorchIcons.Call, "Voice call", tint = MaterialTheme.colorScheme.onSurfaceVariant) }
 }
 
-/** The line a call leaves in the chat. */
+/** The line a call leaves in the chat: what happened and when, and one press to call again. */
 @Composable
-fun CallLine(call: ChatCall, mine: Boolean, click: Modifier) {
+fun CallLine(call: ChatCall, mine: Boolean, time: String, click: Modifier) {
     val missed = call.result != "answered"
-    val again = LocalCaller.current
-    val red = missed && !mine
+    val again = LocalCaller.current.takeIf { missed }
+    val tint = if (!missed) Green else if (mine) MaterialTheme.colorScheme.onSurfaceVariant else MaterialTheme.colorScheme.error
     val words = if (!missed) "Voice call" else if (mine) "No answer" else "Missed voice call"
-    Surface(color = MaterialTheme.colorScheme.surfaceContainerHigh, contentColor = MaterialTheme.colorScheme.onSurface, shape = RoundedCornerShape(20.dp), modifier = Modifier.widthIn(max = 280.dp).then(click)) {
-        Row(Modifier.padding(start = 10.dp, end = if (missed && again != null) 4.dp else 16.dp, top = 8.dp, bottom = 8.dp), verticalAlignment = Alignment.CenterVertically) {
-            val tint = if (red) MaterialTheme.colorScheme.error else MaterialTheme.colorScheme.onSurface
-            Box(Modifier.size(40.dp).background(tint.copy(alpha = 0.12f), CircleShape), contentAlignment = Alignment.Center) {
-                Icon(PorchIcons.Call, null, Modifier.size(20.dp).graphicsLayer { rotationZ = if (missed) 135f else 0f }, tint = tint)
+    val under = listOfNotNull(if (missed) null else callTime(call.seconds ?: 0), time).joinToString(" · ")
+    Surface(color = MaterialTheme.colorScheme.surfaceContainerHigh, contentColor = MaterialTheme.colorScheme.onSurface, shape = RoundedCornerShape(20.dp), modifier = Modifier.then(if (again != null) Modifier.width(232.dp) else Modifier.widthIn(max = 260.dp)).then(click)) {
+        Column(Modifier.padding(12.dp)) {
+            Row(verticalAlignment = Alignment.CenterVertically) {
+                Box(Modifier.size(42.dp).background(tint.copy(alpha = 0.16f), CircleShape), contentAlignment = Alignment.Center) {
+                    Icon(PorchIcons.Call, null, Modifier.size(21.dp).graphicsLayer { rotationZ = if (missed) 135f else 0f }, tint = tint)
+                }
+                Column(Modifier.padding(start = 12.dp, end = 4.dp)) {
+                    Text(words, style = MaterialTheme.typography.bodyLarge, fontWeight = FontWeight.SemiBold, maxLines = 1)
+                    Text(under, style = MaterialTheme.typography.bodySmall, color = MaterialTheme.colorScheme.onSurfaceVariant, maxLines = 1)
+                }
             }
-            Column(Modifier.padding(start = 12.dp)) {
-                Text(words, style = MaterialTheme.typography.bodyLarge, fontWeight = FontWeight.SemiBold)
-                if (!missed) Text(callTime(call.seconds ?: 0), style = MaterialTheme.typography.bodySmall, color = MaterialTheme.colorScheme.onSurfaceVariant)
+            if (again != null) Row(
+                Modifier.padding(top = 11.dp).fillMaxWidth().height(40.dp).clip(RoundedCornerShape(12.dp)).background(MaterialTheme.colorScheme.onSurface.copy(alpha = 0.1f)).clickable(role = Role.Button, onClick = again),
+                horizontalArrangement = Arrangement.Center, verticalAlignment = Alignment.CenterVertically,
+            ) {
+                Icon(PorchIcons.Call, null, Modifier.size(16.dp))
+                Text(if (mine) "Call again" else "Call back", style = MaterialTheme.typography.labelLarge, fontWeight = FontWeight.SemiBold, modifier = Modifier.padding(start = 7.dp))
             }
-            if (missed && again != null) TextButton(again, Modifier.padding(start = 4.dp)) { Text(if (mine) "Call again" else "Call back", fontWeight = FontWeight.SemiBold) }
         }
     }
 }

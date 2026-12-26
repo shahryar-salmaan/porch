@@ -298,7 +298,7 @@ fun MessageBubble(
                     if (msg.poll != null && !deleted && pollCard != null) {
                         pollCard(click) { haptics.performHapticFeedback(HapticFeedbackType.LongPress); onLongPress() }
                     } else if (msg.call != null && !deleted) {
-                        com.porch.app.calls.CallLine(msg.call, mine, click)
+                        com.porch.app.calls.CallLine(msg.call, mine, chatTimeLabel(m.createdAt), click)
                     } else if (msg.coins != null && !deleted) {
                         CoinCard(msg.coins, mine, coinsTo, click)
                     } else if (invite != null) {

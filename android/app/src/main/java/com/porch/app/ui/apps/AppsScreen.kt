@@ -173,7 +173,7 @@ fun AppsScreen(onOpen: (MiniApp) -> Unit) {
     }
 
     fun line(app: MiniApp): String = when (app) {
-        MiniApp.Notes -> notes.count { !it.archived }.let { if (it == 0) "Ideas, lists, anything" else if (it == 1) "1 note" else "$it notes" }
+        MiniApp.Notes -> notes.count(::inNotes).let { if (it == 0) "Ideas, lists, anything" else if (it == 1) "1 note" else "$it notes" }
         MiniApp.Tasks -> tasks.count { !it.done }.let { if (it == 0) "Plan your day" else "$it to do" }
         MiniApp.Calendar -> (1L..7L).firstNotNullOfOrNull { n -> date.plusDays(n).let { d -> events.firstOrNull { it.on(d) }?.let { "${dayLabel(d)}: ${it.title}" } } } ?: "Your month and events"
         MiniApp.Wallet -> if (entries.isEmpty()) "Track your money" else "৳${money(spent)} this month"

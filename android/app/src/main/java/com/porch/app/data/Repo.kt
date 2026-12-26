@@ -1766,7 +1766,8 @@ object Repo {
 
     /** Stories you may see (the database decides), grouped by person: yours first, then unseen ones. */
     suspend fun storyGroups(me: String): List<StoryGroup> {
-        val cols = Columns.raw("id, profile_id, image_url, text_body, bg, audience, created_at, video, author:profiles!stories_profile_id_fkey($MINI)")
+        // "*" also brings `video`, and nothing breaks while the database doesn't have it yet (update 143)
+        val cols = Columns.raw("*, author:profiles!stories_profile_id_fkey($MINI)")
         // the row shows you and people you follow (update 025); older databases: every story you may see
         val stories = runCatching { db.rpc("story_tray") { select(cols) }.decodeList<Story>() }.getOrElse {
             db.from("stories").select(cols) {
@@ -1788,7 +1789,7 @@ object Repo {
     /** One person's live stories (empty when none, or when you aren't allowed to see them). */
     suspend fun storyGroupFor(me: String, profileId: String): StoryGroup? {
         val stories = db.from("stories").select(
-            Columns.raw("id, profile_id, image_url, text_body, bg, audience, created_at, video, author:profiles!stories_profile_id_fkey($MINI)"),
+            Columns.raw("*, author:profiles!stories_profile_id_fkey($MINI)"),
         ) {
             filter { eq("profile_id", profileId); gt("expires_at", java.time.Instant.now().toString()) }
             order("created_at", Order.ASCENDING)
@@ -1808,7 +1809,7 @@ object Repo {
      */
     suspend fun storyFromReply(me: String, storyId: Long): Pair<StoryGroup, Long>? {
         val story = db.from("stories").select(
-            Columns.raw("id, profile_id, image_url, text_body, bg, audience, created_at, video, author:profiles!stories_profile_id_fkey($MINI)"),
+            Columns.raw("*, author:profiles!stories_profile_id_fkey($MINI)"),
         ) { filter { eq("id", storyId) } }.decodeList<Story>().firstOrNull()?.takeIf { it.author != null } ?: return null
         val live = storyGroupFor(me, story.profileId)
         if (live != null && live.stories.any { it.id == storyId }) return live to storyId

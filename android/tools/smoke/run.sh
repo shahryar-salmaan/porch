@@ -117,6 +117,11 @@ asked "200 POST porch-photos[^ ]*/sign"; asked "200 GET porch-photos[^ ]*/object
 sleep 1; words > /dev/null   # the chat may still have been sliding in: where things are now
 tap "Stickers and emoji"; look emoji "Show the keyboard"; tap Stickers; look stickers "mishti hi"
 tap "mishti hi"; asked "200 POST porch-photos[^ ]*/file/photos/[^ ]*/stickers/"
+# the phone's own photos, in the keyboard's place (read only on the phone)
+sh_ pm grant $PKG android.permission.READ_EXTERNAL_STORAGE
+sh_ "mkdir -p /sdcard/Pictures; screencap -p /sdcard/Pictures/smoke.png; am broadcast -a android.intent.action.MEDIA_SCANNER_SCAN_FILE -d file:///sdcard/Pictures/smoke.png" > /dev/null
+go chat-again c/cccccccc-cccc-4ccc-8ccc-cccccccccccc "Bring the blue umbrella"; sleep 1; words > /dev/null
+tap "Add photos or a video"; look gallery "Other apps"; sh_ input keyevent 4
 go post p/1 "The light in this one"
 sh_ input swipe 540 1300 540 900 400; look comments "3 reactions, see who"; tap "3 reactions, see who"; look who-reacted "All 3"; sh_ input keyevent 4; look post-again "The light in this one"
 tap Photo; look photo "1 of 3"
