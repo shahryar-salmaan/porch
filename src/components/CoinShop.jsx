@@ -7,11 +7,12 @@ import { setLook } from '../lib/looks.js';
 import { loadShop } from '../lib/shop.js';
 import { Avatar, LoadFailed, PersonName, avatarColor, CoverPhoto } from './Bits.jsx';
 import ShopEffect from './ShopEffect.jsx';
+import { BubbleWords } from './WornBubble.jsx';
 import { Icon } from './Icons.jsx';
 
 // The coin shop (#/shop, update 109): picture frames, name fonts and colours, profile themes and cover effects, and
 // chat themes. The database decides everything; how a thing looks comes with it, so new things need no new website.
-const KINDS = { frame: 'frame', font: 'font', name: 'palette', profile: 'person', effect: 'sparkles', theme: 'chat', mine: 'bag' };
+const KINDS = { frame: 'frame', font: 'font', name: 'palette', profile: 'person', effect: 'sparkles', bubble: 'comment', theme: 'chat', mine: 'bag' };
 
 export default function CoinShop() {
   const t = useT();
@@ -117,6 +118,7 @@ export function ItemPicture({ item, me, size }) {
   if (item.kind === 'frame') return <Avatar profile={{ ...me, id: null }} size={size} frame={item} />;
   if (item.kind === 'name' || item.kind === 'font') return <span className="shop-pic-name" style={{ height: size, fontSize: size * 0.27 }}><span><PersonName profile={me} look={{ [item.kind]: item }} big /></span></span>;
   if (item.kind === 'profile') return <span className="shop-pic-tile shop-pic-profile" style={{ height: size, '--pa': item.colors[0], '--pb': item.colors[1] }}><i /><b /><u /><u /></span>;
+  if (item.kind === 'bubble') return <span className="shop-pic-bubble" style={{ height: size }} aria-hidden="true"><BubbleWords item={item} words={t('shopHi')} small={size < 60 ? 0.6 : 0.72} /></span>;
   if (item.kind === 'effect') return <span className="shop-pic-tile dark" style={{ height: size }}><ShopEffect item={item} /></span>;
   return (
     <span className="shop-pic-theme" style={{ height: size, fontSize: size * 0.18 }} aria-hidden="true">
@@ -131,6 +133,16 @@ function ThemeTalk({ item }) {
   return (
     <div className="shop-talk" aria-hidden="true" style={{ '--pa': item.colors[0], '--pb': item.colors[1] }}>
       <i>{t('shopTalk1')}</i><b>{t('shopTalk2')}</b><b>{t('shopTalk3')}</b><i>{t('shopTalk4')}</i><b>{t('shopTalk5')}</b>
+    </div>
+  );
+}
+
+/** A chat in which you write in this bubble. */
+function BubbleTalk({ item }) {
+  const t = useT();
+  return (
+    <div className="shop-talk bubbles" aria-hidden="true">
+      <i>{t('shopTalk1')}</i><BubbleWords item={item} words={t('shopTalkYes')} /><BubbleWords item={item} words={t('shopTalkLong')} /><i>{t('shopTalk4')}</i>
     </div>
   );
 }
@@ -202,6 +214,7 @@ export function ShopItemSheet({ item, shop, onClose, onShop }) {
         ) : (
           <>
             {item.kind === 'theme' ? <ThemeTalk item={item} />
+              : item.kind === 'bubble' ? <BubbleTalk item={item} />
               : <Preview me={to || me} look={{ ...(to ? {} : wornItems(shop)), [item.kind]: item }} whole={item.kind === 'profile' || item.kind === 'effect'} />}
             <p className="muted small shop-about">{item.kind === 'theme' ? t('shop_theme_about') : t(to ? 'shopGiftAbout' : item.price ? 'shopKeep' : 'shopFreeAbout')}</p>
             {to ? (

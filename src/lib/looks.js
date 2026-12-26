@@ -66,6 +66,12 @@ export function useLook(id) {
   return Object.fromEntries(Object.entries(wears).map(([kind, key]) => [kind, items[key]]).filter(([, i]) => i));
 }
 
+/** One thing this profile wears (or null); looks again only when that one changes, so every message can ask. */
+export function useWorn(id, kind) {
+  useEffect(() => { if (id) want(id); }, [id]);
+  return useSyncExternalStore(subscribe, () => (id && items[looks.get(id)?.wears?.[kind]]) || null);
+}
+
 /** A chat theme from the shop as { a, b }, or null. [on]: whether to ask for it at all. */
 export function useShopTheme(key, on = true) {
   useSyncExternalStore(subscribe, () => version);

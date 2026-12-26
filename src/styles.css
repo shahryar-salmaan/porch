@@ -2564,3 +2564,16 @@ button.note-pic { padding: 0; border: 0; background: none; cursor: pointer; }
 [data-slide='back'] { --slide: -100%; }
 @keyframes slide-out { to { transform: translateX(calc(var(--slide) * -1)); } }
 @keyframes slide-in { from { transform: translateX(var(--slide)); } }
+
+/* Chat bubbles from the shop (WornBubble.jsx): the box grows with the words, the drawings stay at its corners. */
+.worn-bubble { position: relative; isolation: isolate; border-radius: 18px !important; background: none !important; border: 0 !important; color: var(--wb-ink) !important;
+  min-width: var(--wb-min); margin: var(--wb-t) max(0px, var(--wb-or) - 2px) var(--wb-b) max(0px, var(--wb-ol) - 6px); padding: 8px calc(13px + var(--wb-r)) 8px calc(13px + var(--wb-l)) !important; }
+.wb-fill { position: absolute; inset: 0; z-index: -1; border-radius: 18px; background: linear-gradient(180deg, var(--wb-a), var(--wb-z)); box-shadow: 0 0 0 1px var(--wb-edge), inset 0 0 0 1px var(--wb-edge); }
+.wb-art { position: absolute; z-index: 1; pointer-events: none; line-height: 0; }
+.wb-art.behind { z-index: -2; }
+.wb-art svg { width: 100%; height: 100%; overflow: visible; display: block; }
+.worn-bubble .quote { background: color-mix(in srgb, currentColor 12%, transparent) !important; color: inherit !important; }
+.worn-bubble.in-shop { display: inline-block; font-size: 15px; font-weight: 400; line-height: 1.35; text-align: start; margin: var(--wb-t) var(--wb-or) var(--wb-b) var(--wb-ol); }
+.shop-pic-bubble { display: grid; place-items: center; }
+.shop-talk.bubbles > .worn-bubble { justify-self: end; max-width: 280px; }
+.my-bubble { display: flex; justify-content: flex-end; margin: 12px 0; }

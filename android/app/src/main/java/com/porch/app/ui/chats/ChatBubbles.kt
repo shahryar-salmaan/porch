@@ -49,6 +49,7 @@ import androidx.compose.ui.draw.alpha
 import androidx.compose.ui.draw.clip
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.graphics.graphicsLayer
+import com.porch.app.ui.components.wornBubble
 import androidx.compose.ui.hapticfeedback.HapticFeedbackType
 import androidx.compose.ui.input.pointer.pointerInput
 import androidx.compose.ui.layout.ContentScale
@@ -360,27 +361,30 @@ fun MessageBubble(
                         val link = remember(m.body, hasPhoto, deleted) { if (deleted || hasPhoto) null else com.porch.app.data.LinkPreviews.firstLink(m.body) }
                         val onlyLink = link != null && msg.audioUrl == null && com.porch.app.data.LinkPreviews.isOnlyLink(m.body)
                         val chatTheme = LocalChatTheme.current
-                        val themed = mine && !deleted && chatTheme != null
+                        // their bubble from the shop, or yours; a link is a card with colours of its own
+                        val worn = if (deleted || onlyLink) null else com.porch.app.ui.components.bubbleOf(m.senderId)
+                        val themed = mine && !deleted && chatTheme != null && worn == null
                         Surface(
                             color = when {
-                                deleted || themed -> Color.Transparent
+                                deleted || themed || worn != null -> Color.Transparent
                                 mine -> MaterialTheme.colorScheme.primary
                                 else -> MaterialTheme.colorScheme.surfaceContainerHigh
                             },
                             contentColor = when {
                                 deleted -> MaterialTheme.colorScheme.onSurfaceVariant
+                                worn != null -> worn.words
                                 themed -> Color.White
                                 mine -> MaterialTheme.colorScheme.onPrimary
                                 else -> MaterialTheme.colorScheme.onSurface
                             },
                             border = if (deleted) androidx.compose.foundation.BorderStroke(1.dp, MaterialTheme.colorScheme.outlineVariant) else null,
-                            shape = shape,
-                            modifier = Modifier.clip(shape)
+                            shape = if (worn != null) com.porch.app.ui.components.WornBubbleShape else shape,
+                            modifier = (if (worn != null) Modifier.wornBubble(worn).clip(com.porch.app.ui.components.WornBubbleShape) else Modifier.clip(shape))
                                 .then(if (themed) Modifier.background(chatTheme!!.brush) else Modifier)
                                 .then(click),
                         ) {
                             Column(
-                                (if (onlyLink) Modifier.padding(4.dp) else Modifier.padding(horizontal = 13.dp, vertical = 8.dp))
+                                (if (onlyLink) Modifier.padding(4.dp) else Modifier.padding(start = 13.dp + (worn?.left ?: 0.dp), end = 13.dp + (worn?.right ?: 0.dp), top = 8.dp, bottom = 8.dp))
                                     .then(if (photoInBubble) Modifier.width(ChatPhotoWidth) else Modifier),
                             ) {
                                 if (deleted) {
