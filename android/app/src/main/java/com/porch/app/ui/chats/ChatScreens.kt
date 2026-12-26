@@ -908,7 +908,6 @@ private fun OneChat(
         if (combined.size > MAX_PHOTOS) AppState.toast("You can attach up to $MAX_PHOTOS photos.")
         photos = combined.take(MAX_PHOTOS)
     }
-    val pick = rememberLauncherForActivityResult(ActivityResultContracts.PickMultipleVisualMedia(MAX_PHOTOS), ::addPhotos)
     /** Photos from the keyboard or the clipboard: copied to our own files at once (the link to them stops working later). */
     fun keepPhotos(uris: List<Uri>) {
         if (editing != null) { AppState.toast("Finish editing first, then add the photo."); return }
@@ -1334,7 +1333,7 @@ private fun OneChat(
     // it moves up by one for each new message, even though you never scrolled.)
     var stick by remember(chatId) { mutableStateOf(true) }
     // A video goes alone, with what is written as its words. It is sent from its own page, which shows how far it is.
-    val pickVideo = com.porch.app.ui.components.rememberVideoPick(chat = true) { v, progress ->
+    val pickMedia = com.porch.app.ui.components.rememberMediaPick(MAX_PHOTOS, chat = true, havePhotos = photos.isNotEmpty(), onPhotos = ::addPhotos) { v, progress ->
         val (ref, cover) = com.porch.app.data.Videos.upload(me.id, chatId, v, progress)
         val saved = Repo.sendMessage(chatId, me.id, text.text.trim().ifBlank { com.porch.app.data.Videos.WORDS }, replyTo?.id, listOf(cover), clientId = java.util.UUID.randomUUID().toString(), video = ref)
         v.forget(); text = TextFieldValue(""); replyTo = null; stick = true; merge(listOf(saved))
@@ -1833,7 +1832,7 @@ private fun OneChat(
                     if (photos.isNotEmpty()) {
                         ChatPhotoTray(
                             photos, onRemove = { photos = photos - it }, onClear = { photos = emptyList() },
-                            onAddMore = { pick.launch(PickVisualMediaRequest(ActivityResultContracts.PickVisualMedia.ImageOnly)) },
+                            onAddMore = pickMedia,
                             onCamera = { takePhoto() },
                         )
                     }
@@ -1851,7 +1850,7 @@ private fun OneChat(
                         ChatMessageBar(text, { if (!recorder.active) text = it }, controlColor,
                             ComposerActions(
                                 onCamera = { takePhoto() },
-                                onPhotos = { pick.launch(PickVisualMediaRequest(ActivityResultContracts.PickVisualMedia.ImageOnly)) },
+                                onPhotos = pickMedia,
                                 onPaste = { pastePhotos() },
                                 onMic = startVoice,
                                 hold = HoldToTalk(
@@ -1923,11 +1922,9 @@ private fun OneChat(
                     if (recording) RecordingBar(recorder, held, controlColor, sendColors, onSend = { sendVoice() },
                         modifier = Modifier.matchParentSize().pointerInput(Unit) { detectTapGestures {} })
                     }
-                    val pickPhotos = { pick.launch(PickVisualMediaRequest(ActivityResultContracts.PickVisualMedia.ImageOnly)) }
                     PlusPanel(plusOpen && !recording && editing == null && timerSeconds == 0, controlColor, listOfNotNull(
                         PlusChoice(PorchIcons.Camera, "Camera") { plusOpen = false; takePhoto() },
-                        PlusChoice(PorchIcons.Photos, "Photos") { plusOpen = false; pickPhotos() },
-                        if (photos.isEmpty()) PlusChoice(PorchIcons.Video, "Video") { plusOpen = false; pickVideo() } else null,
+                        PlusChoice(PorchIcons.Photos, "Gallery") { plusOpen = false; pickMedia() },
                         if (text.text.isBlank() && photos.isEmpty()) PlusChoice(PorchIcons.Mic, "Voice", startVoice) else null,
                         if (isBot || members.size < 2) null else PlusChoice(PorchIcons.Poll, "Poll") { plusOpen = false; pollOpen = true },
                         if (isBot || members.size < 2) null else PlusChoice(PorchIcons.Game, "Game") { plusOpen = false; gamesOpen = true },

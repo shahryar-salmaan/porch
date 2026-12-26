@@ -222,36 +222,6 @@ private fun Choice(label: String, on: Boolean, icon: androidx.compose.ui.graphic
     }
 }
 
-/**
- * The way to a video, for the post page and the chat: first asks what is left today, then opens the phone's gallery,
- * then the editor. Returns what the button does.
- */
-@Composable
-fun rememberVideoPick(chat: Boolean, onReady: suspend (ReadyVideo, (Float) -> Unit) -> Unit): () -> Unit {
-    val scope = rememberCoroutineScope()
-    var room by remember { mutableStateOf<VideoRoom?>(null) }
-    var picked by androidx.compose.runtime.saveable.rememberSaveable { mutableStateOf<String?>(null) }
-    var asking by remember { mutableStateOf(false) }
-    val pick = androidx.activity.compose.rememberLauncherForActivityResult(androidx.activity.result.contract.ActivityResultContracts.PickVisualMedia()) { it?.let { u -> picked = u.toString() } }
-    picked?.let { VideoEditor(Uri.parse(it), room ?: VideoRoom(postsLeft = 1, chatsLeft = 1), chat, onDismiss = { picked = null }, onReady = onReady) }
-    return {
-        if (!asking) {
-            asking = true
-            scope.launch {
-                attempt { com.porch.app.data.Repo.videoRoom() }.onSuccess { r ->
-                    room = r
-                    when {
-                        !r.allowed -> com.porch.app.data.AppState.toast("Porch has no room for new videos right now. Please try again later.")
-                        (if (chat) r.chatsLeft else r.postsLeft) <= 0 -> com.porch.app.data.AppState.toast("You have shared all your videos for today. You can share more tomorrow.")
-                        else -> pick.launch(androidx.activity.result.PickVisualMediaRequest(androidx.activity.result.contract.ActivityResultContracts.PickVisualMedia.VideoOnly))
-                    }
-                }.onFailure { com.porch.app.data.AppState.toast(Errors.message(it)) }
-                asking = false
-            }
-        }
-    }
-}
-
 /** The chosen video in the post you are writing. */
 @Composable
 fun ChosenVideo(v: ReadyVideo, onRemove: () -> Unit) {

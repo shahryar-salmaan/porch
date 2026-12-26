@@ -140,6 +140,8 @@ private val fonts = mapOf(
     "pixelify" to R.font.name_pixelify, "cherrybomb" to R.font.name_cherrybomb, "chicle" to R.font.name_chicle, "museo" to R.font.name_museo, "grenze" to R.font.name_grenze, "newrocker" to R.font.name_newrocker,
     "bangers" to R.font.name_bangers, "rubikglitch" to R.font.name_rubikglitch, "monoton" to R.font.name_monoton, "pressstart" to R.font.name_pressstart, "galada" to R.font.name_galada, "atma" to R.font.name_atma,
 ).mapValues { NameFont(FontFamily(Font(it.value)), 1f) }
+/** One of the fonts by its name, for words on a story. */
+internal fun fontNamed(id: String): NameFont? = fonts[id]
 
 /**
  * [style] in the font and colour from [look]. The line stays as tall as before. [moving]: let a shimmering colour

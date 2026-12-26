@@ -161,7 +161,7 @@ internal fun ChatMessageBar(
             if (extras) {
                 BarIcon(PorchIcons.Plus, if (plusOpen) "Close" else "Add to your message", actions.onPlus, Modifier.rotate(turn))
                 AnimatedVisibility(!typing, enter = expandHorizontally() + fadeIn(), exit = shrinkHorizontally() + fadeOut()) {
-                    BarIcon(PorchIcons.Photo, "Add photos or GIFs", actions.onPhotos)
+                    BarIcon(PorchIcons.Photo, "Add photos or a video", actions.onPhotos)
                 }
             } else Spacer(Modifier.width(12.dp))
         },

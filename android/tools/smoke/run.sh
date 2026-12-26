@@ -169,8 +169,8 @@ echo "ok  back-leaves"; sh_ am start -n $PKG/.MainActivity > /dev/null
 # a video from the phone is cut, made small and sent
 bash "$HERE/gallery.sh" "$W/gallery.apk"; timeout $((120 * SLOW)) adb install "$W/gallery.apk" > /dev/null
 sh_ pm disable-user com.android.documentsui > /dev/null || true   # only the little gallery answers "choose a video"
-look home-again "What's new?"; tap "What.s new."; look new-post "Add a video"; sleep 3   # (the keyboard comes up)
-tap "Add a video"; look editor "Trim"; sleep 5; tap "Use video"; look chosen "Remove video"; tap Post
+look home-again "What's new?"; tap "What.s new."; look new-post "Add photos or a video"; sleep 3   # (the keyboard comes up)
+tap "Add photos or a video"; look editor "Trim"; sleep 5; tap "Use video"; look chosen "Remove video"; tap Post
 asked "200 POST porch-photos[^ ]*/file/videos/"; echo "ok  video-sent"
 sh_ pm enable com.android.documentsui > /dev/null || true
 sh_ am force-stop $PKG; sh_ am start -n $PKG/.MainActivity > /dev/null

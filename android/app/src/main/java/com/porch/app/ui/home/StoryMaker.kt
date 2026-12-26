@@ -1,6 +1,7 @@
 package com.porch.app.ui.home
 
 import android.graphics.Bitmap
+import android.graphics.BitmapFactory
 import android.net.Uri
 import android.os.Build
 import androidx.activity.compose.BackHandler
@@ -10,8 +11,6 @@ import androidx.activity.result.contract.ActivityResultContracts
 import androidx.compose.foundation.background
 import androidx.compose.foundation.border
 import androidx.compose.foundation.clickable
-import androidx.compose.foundation.gestures.detectTapGestures
-import androidx.compose.foundation.gestures.detectTransformGestures
 import androidx.compose.foundation.horizontalScroll
 import androidx.compose.foundation.layout.*
 import androidx.compose.foundation.rememberScrollState
@@ -31,30 +30,22 @@ import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.alpha
 import androidx.compose.ui.draw.blur
 import androidx.compose.ui.draw.clip
-import androidx.compose.ui.draw.drawWithContent
 import androidx.compose.ui.focus.FocusRequester
 import androidx.compose.ui.focus.focusRequester
-import androidx.compose.ui.geometry.Offset
 import androidx.compose.ui.graphics.Brush
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.graphics.SolidColor
 import androidx.compose.ui.graphics.asAndroidBitmap
-import androidx.compose.ui.graphics.graphicsLayer
-import androidx.compose.ui.graphics.layer.drawLayer
-import androidx.compose.ui.graphics.luminance
+import androidx.compose.ui.graphics.layer.GraphicsLayer
 import androidx.compose.ui.graphics.rememberGraphicsLayer
 import androidx.compose.ui.graphics.vector.ImageVector
-import androidx.compose.ui.input.pointer.pointerInput
 import androidx.compose.ui.layout.ContentScale
-import androidx.compose.ui.layout.onSizeChanged
 import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.semantics.Role
 import androidx.compose.ui.text.TextStyle
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.text.style.TextAlign
 import androidx.compose.ui.text.style.TextOverflow
-import androidx.compose.ui.unit.IntOffset
-import androidx.compose.ui.unit.IntSize
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
 import androidx.compose.ui.window.Dialog
@@ -63,82 +54,64 @@ import coil3.compose.AsyncImage
 import com.porch.app.data.AppState
 import com.porch.app.data.Errors
 import com.porch.app.data.Repo
+import com.porch.app.data.Videos
 import com.porch.app.data.attempt
 import com.porch.app.ui.chats.ClipPhotos
 import com.porch.app.ui.chats.StickerPicker
-import com.porch.app.ui.chats.Stickers
+import com.porch.app.ui.components.Cut
 import com.porch.app.ui.components.PorchIcons
+import com.porch.app.ui.components.VideoFrames
+import com.porch.app.ui.components.noVideo
 import com.porch.app.ui.components.readPhoto
 import com.porch.app.ui.components.typeOf
 import com.porch.app.ui.theme.Space
 import kotlinx.coroutines.Dispatchers
+import kotlinx.coroutines.Job
 import kotlinx.coroutines.launch
 import kotlinx.coroutines.withContext
-import kotlin.math.cos
 import kotlin.math.roundToInt
-import kotlin.math.sin
 
-/** Something put on top of a story photo: words, or a sticker. Where it sits is a share of the picture's size. */
-internal class StoryPiece(val id: Int, text: String = "", val sticker: String? = null, color: Color = Color.White, label: Boolean = false) {
-    var text by mutableStateOf(text)
-    var color by mutableStateOf(color)
-    /** Words on a solid label instead of straight on the photo. */
-    var label by mutableStateOf(label)
-    var x by mutableFloatStateOf(0.5f)
-    var y by mutableFloatStateOf(0.4f)
-    var scale by mutableFloatStateOf(1f)
-    var turn by mutableFloatStateOf(0f)
-}
+private enum class Step { Start, Picture, Words }
+private enum class Under { Share, Ground, Draw, Trim }
 
-/** How far a finger moved, seen from the picture instead of from the turned and resized piece under it. */
-internal fun pieceMove(pan: Offset, scale: Float, turn: Float): Offset {
-    val a = Math.toRadians(turn.toDouble())
-    return Offset((pan.x * cos(a) - pan.y * sin(a)).toFloat() * scale, (pan.x * sin(a) + pan.y * cos(a)).toFloat() * scale)
-}
-
-private val PIECE_COLORS = listOf(Color.White, Color.Black, Color(0xFFFF3B30), Color(0xFFFF9500), Color(0xFFFFD60A), Color(0xFF34C759), Color(0xFF0A84FF), Color(0xFFBF5AF2), Color(0xFFFF6FAE))
-
-private enum class Step { Start, Photo, Words }
-
-/** Make a story: pick or take a photo and put words and stickers on it, or write on a colour. */
+/** Make a story: a photo or a video with words, stickers and drawings on it, or words on a colour. */
 @Composable
 internal fun StoryMaker(onClose: () -> Unit, onPosted: () -> Unit) {
+    com.porch.app.ui.components.HideChatHeads()
     Dialog(onDismissRequest = onClose, properties = DialogProperties(usePlatformDefaultWidth = false, decorFitsSystemWindows = false)) {
         StoryMakerPage(onClose, onPosted)
     }
 }
 
 @Composable
-internal fun StoryMakerPage(onClose: () -> Unit, onPosted: () -> Unit, startPhoto: Uri? = null, startText: Boolean = false, startPieces: List<StoryPiece> = emptyList()) {
+internal fun StoryMakerPage(onClose: () -> Unit, onPosted: () -> Unit, startPhoto: Uri? = null, startText: Boolean = false, startPieces: List<StoryPiece> = emptyList(), start: StoryDraft? = null, startWriting: StoryPiece? = null) {
     val me = AppState.me ?: return
     val context = LocalContext.current
     val scope = rememberCoroutineScope()
-    var step by remember { mutableStateOf(if (startPhoto != null) Step.Photo else if (startText) Step.Words else Step.Start) }
-    var photo by remember { mutableStateOf(startPhoto) }
-    var caption by remember { mutableStateOf("") }
+    val d = remember { start ?: StoryDraft(startPhoto, startPieces) }
+    var step by remember { mutableStateOf(if (startText) Step.Words else if (d.started) Step.Picture else Step.Start) }
     var words by remember { mutableStateOf("") }
     var bg by remember { mutableStateOf(STORY_COLORS[0]) }
     var audience by remember { mutableStateOf(if (me.active.isPage) "everyone" else "friends") }
-    var busy by remember { mutableStateOf(false) }
     var leaving by remember { mutableStateOf(false) }
-
-    // what is on the photo, and how the photo itself is moved
-    val pieces = remember { mutableStateListOf<StoryPiece>().apply { addAll(startPieces) } }
-    var chosen by remember { mutableStateOf<StoryPiece?>(null) }
-    var writing by remember { mutableStateOf<StoryPiece?>(null) }
-    var stickers by remember { mutableStateOf(false) }
-    var photoScale by remember { mutableFloatStateOf(1f) }
-    var photoAt by remember { mutableStateOf(Offset.Zero) }
-    val picture = rememberGraphicsLayer()
-    val moving = remember(photo) { photo?.let { typeOf(context, it) == "image/gif" } == true }
+    var writing by remember { mutableStateOf(startWriting) }
+    val making = remember { Making() }
+    val sharing = remember { mutableStateOf<Job?>(null) }
 
     fun use(uri: Uri?) {
         if (uri == null) return
-        photo = uri; photoScale = 1f; photoAt = Offset.Zero; step = Step.Photo
-        if (typeOf(context, uri) == "image/gif") pieces.clear()
+        scope.launch {
+            val type = withContext(Dispatchers.IO) { typeOf(context, uri) }
+            if (type.startsWith("video")) {
+                attempt { Repo.videoRoom() }.onSuccess { r ->
+                    val no = noVideo(r, r.storiesLeft)
+                    if (no != null) AppState.toast(no) else { d.open(uri, gif = false, video = true); step = Step.Picture }
+                }.onFailure { AppState.toast(Errors.message(it)) }
+            } else { d.open(uri, gif = type == "image/gif", video = false); step = Step.Picture }
+        }
     }
     val pick = rememberLauncherForActivityResult(ActivityResultContracts.PickVisualMedia()) { use(it) }
-    fun gallery() = pick.launch(PickVisualMediaRequest(ActivityResultContracts.PickVisualMedia.ImageOnly))
+    fun gallery() = pick.launch(PickVisualMediaRequest(ActivityResultContracts.PickVisualMedia.ImageAndVideo))
     var shot by rememberSaveable { mutableStateOf<String?>(null) }
     val camera = rememberLauncherForActivityResult(ActivityResultContracts.TakePicture()) { ok -> if (ok) use(shot?.let(Uri::parse)); shot = null }
     fun takePhoto() {
@@ -149,107 +122,236 @@ internal fun StoryMakerPage(onClose: () -> Unit, onPosted: () -> Unit, startPhot
             camera.launch(uri)
         }.onFailure { AppState.toast("Couldn't open the camera.") }
     }
-    val started = photo != null && step == Step.Photo || words.isNotBlank()
-    fun leave() { if (busy) return; if (started) leaving = true else if (step != Step.Start) step = Step.Start else onClose() }
-    BackHandler { if (writing != null) writing = null else leave() }
+    LookAtMedia(d)
+    val busy = making.work != null
+    fun leave() {
+        if (busy) { sharing.value?.cancel(); sharing.value = null; making.work = null; return }
+        if (step == Step.Picture && d.started || step == Step.Words && words.isNotBlank()) leaving = true else if (step != Step.Start) step = Step.Start else onClose()
+    }
+    fun wroteAll() { writing?.let { p -> p.text = p.text.trim(); if (p.text.isEmpty()) d.pieces.remove(p) }; writing = null }
+    BackHandler { if (writing != null) wroteAll() else leave() }
 
     fun share() {
-        busy = true; chosen = null
-        scope.launch {
+        making.work = "" to null
+        sharing.value = scope.launch {
             attempt {
-                val url = if (step == Step.Photo) photo?.let { u ->
-                    val changed = pieces.isNotEmpty() || photoScale != 1f || photoAt != Offset.Zero
-                    val (bytes, gif) = if (changed) {
-                        withFrameNanos { }; withFrameNanos { }   // the outline around the chosen piece is gone
-                        val shown = picture.toImageBitmap().asAndroidBitmap()
-                        withContext(Dispatchers.Default) { storyJpeg(shown) } to false
-                    } else withContext(Dispatchers.IO) { readPhoto(context, u, 1600) }
-                    Repo.uploadPhoto(me.id, bytes, gif)
-                } else null
-                Repo.postStory(me.id, url, if (step == Step.Photo) caption else words, bg, audience)
+                if (step == Step.Words) Repo.postStory(me.id, null, words, bg, audience)
+                else making.post(context, d, me.id, audience)
             }.onSuccess { AppState.toast("Added to your story"); onPosted(); onClose() }
-                .onFailure { AppState.toast(Errors.message(it)) }
-            busy = false
+                .onFailure { AppState.toast(if (it is androidx.media3.transformer.ExportException) "Your phone couldn't make this video. Try a shorter part, or another video." else Errors.message(it)) }
+            making.work = null
         }
     }
 
-    Box(Modifier.fillMaxSize().background(Color.Black).statusBarsPadding().navigationBarsPadding().imePadding()) {
-        when (step) {
-            Step.Start -> StoryStart(onClose, ::gallery, ::takePhoto, onWords = { step = Step.Words },
-                onPaste = if (remember { ClipPhotos.available(context) }) ({ ClipPhotos.take(context).firstOrNull()?.let(::use) ?: AppState.toast("There's no photo to paste.") }) else null)
-
-            Step.Photo -> Column(Modifier.fillMaxSize()) {
-                Box(Modifier.weight(1f).fillMaxWidth().padding(horizontal = Space.sm).padding(top = Space.sm), contentAlignment = Alignment.Center) {
-                    Box(Modifier.aspectRatio(9f / 16f, matchHeightConstraintsFirst = true).clip(RoundedCornerShape(18.dp))) {
-                        PhotoCanvas(photo, pieces, chosen, { chosen = it }, { writing = it }, photoScale, photoAt,
-                            onPhotoMove = { pan, zoom -> photoScale = (photoScale * zoom).coerceIn(1f, 5f); photoAt = if (photoScale == 1f) Offset.Zero else photoAt + pan },
-                            modifier = Modifier.drawWithContent { picture.record { this@drawWithContent.drawContent() }; drawLayer(picture) }, locked = moving || busy)
-                    }
-                    Tool(PorchIcons.Close, "Close", Modifier.align(Alignment.TopStart).padding(Space.md)) { leave() }
-                    // the tools, in one column on the right
-                    Column(Modifier.align(Alignment.TopEnd).padding(Space.md), verticalArrangement = Arrangement.spacedBy(10.dp)) {
-                        if (!moving) {
-                            Tool(PorchIcons.Text, "Add words") { StoryPiece(pieces.size + 1).let { pieces += it; writing = it } }
-                            Tool(PorchIcons.Smile, "Add a sticker") { chosen = null; stickers = true }
-                        }
-                        Tool(PorchIcons.Photo, "Choose another photo") { gallery() }
-                    }
-                    chosen?.let { c ->
-                        Row(Modifier.align(Alignment.BottomCenter).padding(Space.md), horizontalArrangement = Arrangement.spacedBy(Space.sm)) {
-                            if (c.sticker == null) DarkPill(PorchIcons.Edit, "Edit") { writing = c }
-                            DarkPill(PorchIcons.Trash, "Delete") { pieces.remove(c); chosen = null }
-                        }
-                    }
-                }
-                CaptionBox(caption) { caption = it }
-                ShareBar(me.active.isPage, audience, { audience = it }, ready = photo != null, busy, ::share)
-            }
-
-            Step.Words -> Column(Modifier.fillMaxSize()) {
-                Box(Modifier.weight(1f).fillMaxWidth().padding(horizontal = Space.sm).padding(top = Space.sm).clip(RoundedCornerShape(18.dp)).background(hexColor(bg)), contentAlignment = Alignment.Center) {
-                    val focus = remember { FocusRequester() }
-                    LaunchedEffect(Unit) { runCatching { focus.requestFocus() } }
-                    val short = words.length < 60
-                    val style = TextStyle(color = Color.White, fontWeight = FontWeight.Bold, textAlign = TextAlign.Center,
-                        fontSize = if (short) 30.sp else 22.sp, lineHeight = if (short) 38.sp else 30.sp, fontFamily = MaterialTheme.typography.bodyLarge.fontFamily)
-                    BasicTextField(words, { words = it.take(200) }, textStyle = style, cursorBrush = SolidColor(Color.White),
-                        modifier = Modifier.fillMaxWidth().padding(horizontal = Space.xl, vertical = 64.dp).focusRequester(focus),
-                        decorationBox = { inner ->
-                            Box(contentAlignment = Alignment.Center) {
-                                if (words.isEmpty()) Text("Type something…", style = style.copy(color = Color.White.copy(alpha = 0.6f)), modifier = Modifier.fillMaxWidth())
-                                inner()
-                            }
-                        })
-                    Tool(PorchIcons.Close, "Close", Modifier.align(Alignment.TopStart).padding(Space.md)) { leave() }
-                    if (words.length > 150) Text("${200 - words.length}", color = Color.White.copy(alpha = 0.8f), style = MaterialTheme.typography.labelLarge,
-                        modifier = Modifier.align(Alignment.TopEnd).padding(Space.lg))
-                    Row(Modifier.align(Alignment.BottomCenter).horizontalScroll(rememberScrollState()).padding(Space.md), horizontalArrangement = Arrangement.spacedBy(10.dp), verticalAlignment = Alignment.CenterVertically) {
-                        STORY_COLORS.forEach { c -> ColorDot(hexColor(c), c == bg) { bg = c } }
-                    }
-                }
-                ShareBar(me.active.isPage, audience, { audience = it }, ready = words.isNotBlank(), busy, ::share)
+    Box(Modifier.fillMaxSize().background(Color.Black)) {
+        Box(Modifier.fillMaxSize().statusBarsPadding().navigationBarsPadding()) {
+            when (step) {
+                Step.Start -> StoryStart(onClose, ::gallery, ::takePhoto, onWords = { step = Step.Words },
+                    onPaste = if (remember { ClipPhotos.available(context) }) ({ ClipPhotos.take(context).firstOrNull()?.let(::use) ?: AppState.toast("There's no photo to paste.") }) else null)
+                Step.Picture -> PicturePage(d, me.id, me.active.isPage, making, writing, { writing = it }, audience, { audience = it }, ::gallery, ::leave, ::share)
+                Step.Words -> WordsPage(words, { words = it }, bg, { bg = it }, ::leave, onDecorate = {
+                    // the same words, now on a picture of their own: any font, stickers, drawing
+                    d.clear(); d.ground = Ground.Paint(listOf(hexColor(bg), hexColor(bg)))
+                    if (words.isNotBlank()) d.add { StoryPiece(it, words.trim()) }.y = 0.45f
+                    words = ""; step = Step.Picture
+                    if (d.pieces.isEmpty()) writing = d.add { StoryPiece(it) }
+                }) { ShareBar(me.active.isPage, audience, { audience = it }, ready = words.isNotBlank(), busy, ::share) }
             }
         }
         writing?.let { p ->
-            WordsEditor(p) {
-                p.text = p.text.trim()
-                if (p.text.isEmpty()) { pieces.remove(p); if (chosen == p) chosen = null } else chosen = p
-                writing = null
-            }
+            var asking by remember(p) { mutableStateOf<Pill?>(null) }
+            WordsEditor(p, onMention = { asking = Pill.Mention }, onPlace = { asking = Pill.Place }, onDone = ::wroteAll)
+            asking?.let { kind -> AskSign(kind, me.id, { asking = null }) { text -> asking = null; wroteAll(); d.add { StoryPiece(it, text, pill = kind) } } }
         }
     }
-    if (stickers) StoryStickers(me.id, onDismiss = { stickers = false }) { s ->
-        stickers = false
-        StoryPiece(pieces.size + 1, sticker = s).let { pieces += it; chosen = it }
-    }
     if (leaving) com.porch.app.ui.components.ConfirmDialog("Leave this story?", "What you made here isn't kept.", "Leave", danger = true,
-        onConfirm = { leaving = false; photo = null; words = ""; caption = ""; pieces.clear(); chosen = null; step = Step.Start }, onDismiss = { leaving = false })
+        onConfirm = { leaving = false; d.clear(); words = ""; step = Step.Start }, onDismiss = { leaving = false })
+}
+
+/** Asks who, or where, for a sign on the picture. */
+@Composable
+private fun AskSign(kind: Pill, meId: String, onDismiss: () -> Unit, onPick: (String) -> Unit) {
+    if (kind == Pill.Mention) com.porch.app.ui.chats.PeoplePicker("Mention someone", multi = false, noBots = true, onDismiss = onDismiss) { list -> list.firstOrNull()?.let { onPick("@${it.username}") } }
+    else PlacePickerSheet(meId, onPick = onPick, onDismiss = onDismiss)
+}
+
+/** Learns the photo's colours, and how long and big a video is. */
+@Composable
+private fun LookAtMedia(d: StoryDraft) {
+    val context = LocalContext.current
+    LaunchedEffect(d.media) {
+        val uri = d.media ?: return@LaunchedEffect
+        attempt {
+            val (v, small) = withContext(Dispatchers.IO) {
+                if (d.isFilm) VideoFrames(context, uri).use { f -> val v = f.about(); v to f.at(0, v.w, v.h, 40, exact = false) }
+                else {
+                    val o = BitmapFactory.Options().apply { inJustDecodeBounds = true }
+                    context.contentResolver.openInputStream(uri)?.use { BitmapFactory.decodeStream(it, null, o) }
+                    o.inJustDecodeBounds = false; o.inSampleSize = (maxOf(o.outWidth, o.outHeight) / 60).coerceAtLeast(1)
+                    null to context.contentResolver.openInputStream(uri)?.use { BitmapFactory.decodeStream(it, null, o) }
+                }
+            }
+            if (v != null) { d.film = v; d.cut = Cut.first(v.ms) }
+            if (small != null) d.own = withContext(Dispatchers.Default) { photoColors(small.copy(Bitmap.Config.ARGB_8888, false)) }
+        }.onFailure { if (d.isFilm) { AppState.toast("This video can't be opened. Try another one."); d.clear() } }
+    }
+}
+
+/** Turning what is on the screen into what is posted. */
+internal class Making {
+    var whole: GraphicsLayer? = null
+    var over: GraphicsLayer? = null
+    /** What it is doing, and how far (null: no telling). Null while nothing is going on. */
+    var work by mutableStateOf<Pair<String, Float?>?>(null)
+
+    suspend fun picture(layer: GraphicsLayer? = whole): Bitmap { withFrameNanos { }; withFrameNanos { }; return layer!!.toImageBitmap().asAndroidBitmap().copy(Bitmap.Config.ARGB_8888, false) }
+
+    suspend fun post(context: android.content.Context, d: StoryDraft, me: String, audience: String) {
+        val caption = withMentions(d.caption, d.pieces)
+        val uri = d.media; val v = d.film; val cut = d.cut
+        if (d.isFilm && uri != null && v != null && cut != null) {
+            val things = if (d.pieces.isEmpty() && d.inks.isEmpty()) null else picture(over)
+            work = "Making it small…" to 0f
+            val ready = storyFilm(context, uri, v, cut, d.zoom, d.turn, d.at, d.paint, things) { work = "Making it small…" to it }
+            try {
+                work = "Sending…" to 0f
+                val (ref, cover) = Videos.upload(me, null, ready, { p -> if (work != null) work = "Sending…" to p }, story = true)
+                Repo.postStory(me, cover, caption, d.paint.first().hex(), audience, ref)
+            } finally { ready.forget() }
+            return
+        }
+        // a GIF goes up as it is, so it keeps moving; everything else is what you see
+        val (bytes, gif) = if (d.moving && uri != null) withContext(Dispatchers.IO) { readPhoto(context, uri, 1600) } else { val shown = picture(); withContext(Dispatchers.Default) { storyJpeg(shown) } to false }
+        Repo.postStory(me, Repo.uploadPhoto(me, bytes, gif), caption, d.paint.first().hex(), audience)
+    }
+}
+
+/** The picture with its tools. What is under it changes with the tool: sharing, backgrounds, pens or trimming. */
+@Composable
+private fun PicturePage(
+    d: StoryDraft, meId: String, page: Boolean, making: Making, writing: StoryPiece?, onWrite: (StoryPiece) -> Unit, audience: String, onAudience: (String) -> Unit,
+    onGallery: () -> Unit, onLeave: () -> Unit, onShare: () -> Unit,
+) {
+    val scope = rememberCoroutineScope()
+    val context = LocalContext.current
+    var chosen by remember { mutableStateOf<StoryPiece?>(null) }
+    var under by remember { mutableStateOf(Under.Share) }
+    var stickers by remember { mutableStateOf(false) }
+    var asking by remember { mutableStateOf<Pill?>(null) }
+    var taking by remember { mutableStateOf<Bitmap?>(null) }
+    var pen by remember { mutableStateOf(Pen.Pen) }
+    var penColor by remember { mutableStateOf(Color(0xFFFF3B30)) }
+    var penWidth by remember { mutableFloatStateOf(1f) }
+    val drag = remember { Dragging() }
+    val busy = making.work != null
+    making.whole = rememberGraphicsLayer(); making.over = rememberGraphicsLayer()
+    fun new(p: StoryPiece) { chosen = p }
+    val save = rememberKeep { scope.launch {
+        chosen = null
+        val shown = making.picture()
+        val ok = withContext(Dispatchers.IO) { runCatching { com.porch.app.ui.components.keepInGallery(context, storyJpeg(shown)) } }
+        AppState.toast(if (ok.isSuccess) "Saved to your photos" else "Couldn't save it. Please try again.")
+    } }
+    BackHandler(under != Under.Share || taking != null) { if (taking != null) taking = null else under = Under.Share }
+    LaunchedEffect(d.media) { chosen = null; under = Under.Share }
+    val tools = if (d.moving) listOf(StoryTool(PorchIcons.Photo, "Another photo") { onGallery() }) else listOfNotNull(
+        StoryTool(PorchIcons.Text, "Text") { chosen = null; onWrite(d.add { StoryPiece(it) }) },
+        StoryTool(PorchIcons.Smile, "Stickers") { chosen = null; stickers = true },
+        StoryTool(PorchIcons.Palette, "Background") { chosen = null; under = Under.Ground },
+        StoryTool(PorchIcons.Draw, "Draw") { chosen = null; under = Under.Draw },
+        if (d.isFilm && d.film != null) StoryTool(PorchIcons.Cut, "Trim") { chosen = null; under = Under.Trim } else null,
+        if (d.film?.hasSound == true) StoryTool(if (d.cut?.sound != false) PorchIcons.Sound else PorchIcons.Mute, if (d.cut?.sound != false) "Sound on" else "Sound off") { d.cut = d.cut?.let { it.copy(sound = !it.sound) } } else null,
+        StoryTool(PorchIcons.At, "Mention", more = true) { asking = Pill.Mention },
+        StoryTool(PorchIcons.Place, "Location", more = true) { asking = Pill.Place },
+        StoryTool(PorchIcons.Clock, "Time", more = true) { new(d.add { StoryPiece(it, android.text.format.DateFormat.getTimeFormat(context).format(java.util.Date()), pill = Pill.Time) }) },
+        if (!d.isFilm) StoryTool(PorchIcons.Download, "Save", more = true) { save() } else null,
+        StoryTool(PorchIcons.Photo, if (d.media == null) "Add a photo" else "Another photo", more = true) { onGallery() },
+    )
+    Box(Modifier.fillMaxSize()) {
+        Column(Modifier.fillMaxSize()) {
+            Box(Modifier.weight(1f).fillMaxWidth(), contentAlignment = Alignment.Center) {
+                Box(Modifier.aspectRatio(9f / 16f, matchHeightConstraintsFirst = true).clip(RoundedCornerShape(18.dp))) {
+                    StoryCanvas(d, chosen, { chosen = it }, { chosen = null; onWrite(it) }, locked = d.moving || busy || under == Under.Draw || taking != null, making.whole!!, making.over!!, drag, hidden = writing,
+                        film = d.media?.takeIf { d.isFilm }?.let { uri -> { FilmPreview(uri, d.film, d.cut, playing = !busy) } })
+                    if (under == Under.Draw) DrawPad(d, pen, penColor, penWidth)
+                    taking?.let { p -> TakeColor(p) { c -> taking = null; if (c != null) d.ground = Ground.Paint(listOf(c, c)) } }
+                }
+                if (!drag.on && taking == null && writing == null) {
+                    if (under == Under.Share) {
+                        RoundTool(PorchIcons.Back, "Back", Modifier.align(Alignment.TopStart).padding(Space.md), onClick = onLeave)
+                        if (!busy) ToolColumn(tools, Modifier.align(Alignment.TopEnd).padding(Space.md))
+                        chosen?.let { c -> Box(Modifier.align(Alignment.BottomCenter).padding(bottom = Space.lg)) { DarkPill(PorchIcons.Trash, "Delete") { d.pieces.remove(c); chosen = null } } }
+                    }
+                    if (under == Under.Draw) SizeSlider(penWidth, { penWidth = it }, Modifier.align(Alignment.CenterStart).padding(start = 4.dp), from = 0.4f, to = 4f)
+                }
+                making.work?.let { (what, far) -> if (what.isNotEmpty()) Working(what, far) }
+            }
+            when (under) {
+                Under.Share -> Spacer(Modifier.height(BARS))
+                Under.Ground -> GroundPanel(d, if (d.isFilm) null else ({ scope.launch { taking = making.picture() } })) { under = Under.Share }
+                Under.Draw -> DrawPanel(pen, penColor, d.inks.isNotEmpty(), { pen = it }, { penColor = it; if (pen == Pen.Eraser) pen = Pen.Pen }, { d.inks.removeLastOrNull() }) { under = Under.Share }
+                Under.Trim -> d.cut?.let { c -> TrimPanel(c, d.film?.ms ?: 1L, { d.cut = it }) { under = Under.Share } }
+            }
+        }
+        // over the picture and not under it, so the picture stays as big while the keyboard is open
+        if (under == Under.Share && writing == null) Column(Modifier.align(Alignment.BottomCenter).fillMaxWidth().imePadding()) {
+            CaptionBox(d.caption) { d.caption = it }
+            ShareBar(page, audience, onAudience, ready = d.started && (!d.isFilm || d.cut != null), busy, onShare)
+        }
+    }
+    asking?.let { kind -> AskSign(kind, meId, { asking = null }) { text -> asking = null; new(d.add { StoryPiece(it, text, pill = kind) }) } }
+    if (stickers) StoryStickers(meId, onDismiss = { stickers = false }) { s -> stickers = false; new(d.add { StoryPiece(it, sticker = s) }) }
+}
+
+/** The room the caption and the share bar take under the picture. */
+private val BARS = 126.dp
+
+@Composable
+private fun Working(what: String, far: Float?) = Column(Modifier.background(Color.Black.copy(alpha = 0.75f), RoundedCornerShape(18.dp)).padding(horizontal = 28.dp, vertical = 20.dp), horizontalAlignment = Alignment.CenterHorizontally) {
+    Text(what + (far?.let { " ${(it * 100).toInt()}%" } ?: ""), color = Color.White, style = MaterialTheme.typography.titleMedium)
+    if (far != null) { Spacer(Modifier.height(12.dp)); androidx.compose.material3.LinearProgressIndicator(progress = { far }, modifier = Modifier.width(180.dp), color = Color.White, trackColor = Color.White.copy(alpha = 0.25f)) }
+}
+
+/** Saving into the phone's gallery: older phones ask for permission first. */
+@Composable
+private fun rememberKeep(onKeep: () -> Unit): () -> Unit {
+    val context = LocalContext.current
+    val ask = rememberLauncherForActivityResult(ActivityResultContracts.RequestPermission()) { ok -> if (ok) onKeep() else AppState.toast("Allow storage to save photos.") }
+    return {
+        val free = Build.VERSION.SDK_INT >= 29 || androidx.core.content.ContextCompat.checkSelfPermission(context, android.Manifest.permission.WRITE_EXTERNAL_STORAGE) == android.content.pm.PackageManager.PERMISSION_GRANTED
+        if (free) onKeep() else ask.launch(android.Manifest.permission.WRITE_EXTERNAL_STORAGE)
+    }
+}
+
+/** Just words on a colour. They stay words (a small, quick story); [onDecorate] turns them into a picture. */
+@Composable
+private fun WordsPage(words: String, onWords: (String) -> Unit, bg: String, onBg: (String) -> Unit, onLeave: () -> Unit, onDecorate: () -> Unit, bar: @Composable () -> Unit) = Column(Modifier.fillMaxSize().imePadding()) {
+    Box(Modifier.weight(1f).fillMaxWidth().padding(horizontal = Space.sm).padding(top = Space.sm).clip(RoundedCornerShape(18.dp)).background(hexColor(bg)), contentAlignment = Alignment.Center) {
+        val focus = remember { FocusRequester() }
+        LaunchedEffect(Unit) { runCatching { focus.requestFocus() } }
+        val short = words.length < 60
+        val style = TextStyle(color = Color.White, fontWeight = FontWeight.Bold, textAlign = TextAlign.Center,
+            fontSize = if (short) 30.sp else 22.sp, lineHeight = if (short) 38.sp else 30.sp, fontFamily = MaterialTheme.typography.bodyLarge.fontFamily)
+        BasicTextField(words, { onWords(it.take(200)) }, textStyle = style, cursorBrush = SolidColor(Color.White),
+            modifier = Modifier.fillMaxWidth().padding(horizontal = Space.xl, vertical = 64.dp).focusRequester(focus),
+            decorationBox = { inner ->
+                Box(contentAlignment = Alignment.Center) {
+                    if (words.isEmpty()) Text("Type something…", style = style.copy(color = Color.White.copy(alpha = 0.6f)), modifier = Modifier.fillMaxWidth())
+                    inner()
+                }
+            })
+        RoundTool(PorchIcons.Back, "Back", Modifier.align(Alignment.TopStart).padding(Space.md), onClick = onLeave)
+        Box(Modifier.align(Alignment.TopEnd).padding(Space.md)) { DarkPill(PorchIcons.Sparkles, "Fonts & stickers", onDecorate) }
+        if (words.length > 150) Text("${200 - words.length}", color = Color.White.copy(alpha = 0.8f), style = MaterialTheme.typography.labelLarge, modifier = Modifier.align(Alignment.TopEnd).padding(top = 72.dp, end = Space.lg))
+        Row(Modifier.align(Alignment.BottomCenter).horizontalScroll(rememberScrollState()).padding(Space.md), horizontalArrangement = Arrangement.spacedBy(10.dp), verticalAlignment = Alignment.CenterVertically) {
+            STORY_COLORS.forEach { c -> ColorDot(hexColor(c), c == bg) { onBg(c) } }
+        }
+    }
+    bar()
 }
 
 /** The finished picture, at most 1080 wide, as a JPEG. */
-private fun storyJpeg(shown: Bitmap): ByteArray {
-    // pictures that live in graphics memory can't be written straight to a file
-    val soft = shown.copy(Bitmap.Config.ARGB_8888, false)
+internal fun storyJpeg(soft: Bitmap): ByteArray {
     val fit = if (soft.width > 1080) Bitmap.createScaledBitmap(soft, 1080, (soft.height * 1080f / soft.width).roundToInt(), true) else soft
     return java.io.ByteArrayOutputStream().also { fit.compress(Bitmap.CompressFormat.JPEG, 90, it) }.toByteArray()
 }
@@ -263,7 +365,7 @@ internal fun StoryStart(onClose: () -> Unit, onGallery: () -> Unit, onCamera: ()
             IconButton(onClick = onClose, modifier = Modifier.offset(x = 12.dp)) { Icon(PorchIcons.Close, "Close", tint = Color.White) }
         }
         Spacer(Modifier.height(Space.sm))
-        StartCard(PorchIcons.Photos, "Photo", "Choose one from your phone, then add words and stickers", listOf(Color(0xFFFF9A44), Color(0xFFE1306C)), Modifier.weight(1.25f), onGallery)
+        StartCard(PorchIcons.Photos, "Photo or video", "Choose one from your phone, then add words, stickers and more", listOf(Color(0xFFFF9A44), Color(0xFFE1306C)), Modifier.weight(1.25f), onGallery)
         Spacer(Modifier.height(Space.md))
         Row(Modifier.weight(1f), horizontalArrangement = Arrangement.spacedBy(Space.md)) {
             StartCard(PorchIcons.Camera, "Camera", "Take one now", listOf(Color(0xFF2F80ED), Color(0xFF56CCF2)), Modifier.weight(1f).fillMaxHeight(), onCamera)
@@ -289,87 +391,6 @@ private fun StartCard(icon: ImageVector, title: String, text: String, colors: Li
         Spacer(Modifier.weight(1f))
         Text(title, color = Color.White, style = MaterialTheme.typography.titleLarge.copy(fontWeight = FontWeight.Bold))
         Text(text, color = Color.White.copy(alpha = 0.9f), style = MaterialTheme.typography.bodyMedium)
-    }
-}
-
-/** The photo with everything on top of it. This exact picture is what gets posted. */
-@Composable
-private fun PhotoCanvas(
-    photo: Uri?, pieces: List<StoryPiece>, chosen: StoryPiece?, onChoose: (StoryPiece?) -> Unit, onWrite: (StoryPiece) -> Unit,
-    scale: Float, at: Offset, onPhotoMove: (Offset, Float) -> Unit, modifier: Modifier, locked: Boolean,
-) {
-    var size by remember { mutableStateOf(IntSize.Zero) }
-    Box(modifier.fillMaxSize().background(Color(0xFF111111)).onSizeChanged { size = it }
-        .pointerInput(locked) { if (!locked) detectTransformGestures { _, pan, zoom, _ -> onPhotoMove(pan, zoom) } }
-        .pointerInput(Unit) { detectTapGestures { onChoose(null) } }) {
-        StoryBackdrop(photo)
-        AsyncImage(photo, "Your photo", contentScale = ContentScale.Fit, modifier = Modifier.fillMaxSize()
-            .graphicsLayer { scaleX = scale; scaleY = scale; translationX = at.x; translationY = at.y })
-        pieces.forEach { p ->
-            key(p) {
-                var own by remember { mutableStateOf(IntSize.Zero) }
-                Box(
-                    Modifier.offset { IntOffset((p.x * size.width - own.width / 2f).roundToInt(), (p.y * size.height - own.height / 2f).roundToInt()) }
-                        .onSizeChanged { own = it }
-                        .graphicsLayer { scaleX = p.scale; scaleY = p.scale; rotationZ = p.turn }
-                        .pointerInput(locked) {
-                            if (!locked) detectTransformGestures { _, pan, zoom, turn ->
-                                val move = pieceMove(pan, p.scale, p.turn)
-                                if (size.width > 0) {
-                                    p.x = (p.x + move.x / size.width).coerceIn(0f, 1f)
-                                    p.y = (p.y + move.y / size.height).coerceIn(0f, 1f)
-                                }
-                                p.scale = (p.scale * zoom).coerceIn(0.4f, 6f)
-                                p.turn += turn
-                                onChoose(p)
-                            }
-                        }
-                        .pointerInput(locked) { if (!locked) detectTapGestures { if (chosen == p && p.sticker == null) onWrite(p) else onChoose(p) } }
-                        .then(if (chosen == p) Modifier.border(1.5.dp, Color.White.copy(alpha = 0.9f), RoundedCornerShape(10.dp)) else Modifier)
-                        .padding(10.dp),
-                ) {
-                    if (p.sticker != null) AsyncImage(Stickers.picture(p.sticker), "Sticker", contentScale = ContentScale.Fit, modifier = Modifier.size(130.dp))
-                    else if (p.text.isNotBlank()) PieceWords(p)
-                }
-            }
-        }
-    }
-}
-
-@Composable
-private fun PieceWords(p: StoryPiece) {
-    Text(p.text, style = pieceStyle(p), textAlign = TextAlign.Center, modifier = pieceLabel(p))
-}
-
-private fun pieceLabel(p: StoryPiece) = Modifier.widthIn(max = 300.dp)
-    .then(if (p.label) Modifier.background(p.color, RoundedCornerShape(10.dp)).padding(horizontal = 12.dp, vertical = 6.dp) else Modifier)
-
-@Composable
-private fun pieceStyle(p: StoryPiece): TextStyle {
-    val ink = if (!p.label) p.color else if (p.color.luminance() > 0.45f) Color.Black else Color.White
-    return MaterialTheme.typography.headlineSmall.copy(color = ink, fontWeight = FontWeight.Bold, fontSize = 28.sp, lineHeight = 35.sp, textAlign = TextAlign.Center,
-        // straight on a photo, a soft shadow keeps the words readable
-        shadow = if (p.label) null else androidx.compose.ui.graphics.Shadow(Color.Black.copy(alpha = 0.45f), Offset(0f, 2f), 8f))
-}
-
-/** Writing on the photo: type in the middle, pick a colour, and with or without a label behind the words. */
-@Composable
-private fun WordsEditor(p: StoryPiece, onDone: () -> Unit) {
-    val focus = remember { FocusRequester() }
-    LaunchedEffect(p) { runCatching { focus.requestFocus() } }
-    Column(Modifier.fillMaxSize().background(Color.Black.copy(alpha = 0.72f)).clickable(interactionSource = null, indication = null, onClick = onDone)) {
-        Row(Modifier.fillMaxWidth().padding(Space.sm), verticalAlignment = Alignment.CenterVertically) {
-            DarkPill(PorchIcons.Text, if (p.label) "Label on" else "Label off") { p.label = !p.label }
-            Spacer(Modifier.weight(1f))
-            TextButton(onClick = onDone) { Text("Done", color = Color.White, style = MaterialTheme.typography.titleMedium) }
-        }
-        Box(Modifier.weight(1f).fillMaxWidth().padding(Space.lg), contentAlignment = Alignment.Center) {
-            BasicTextField(p.text, { p.text = it.take(200) }, textStyle = pieceStyle(p), cursorBrush = SolidColor(if (p.label) pieceStyle(p).color else Color.White),
-                modifier = pieceLabel(p).widthIn(min = 40.dp).width(IntrinsicSize.Min).focusRequester(focus))
-        }
-        Row(Modifier.fillMaxWidth().horizontalScroll(rememberScrollState()).padding(Space.md), horizontalArrangement = Arrangement.spacedBy(12.dp, Alignment.CenterHorizontally), verticalAlignment = Alignment.CenterVertically) {
-            PIECE_COLORS.forEach { c -> ColorDot(c, c == p.color) { p.color = c } }
-        }
     }
 }
 
@@ -460,28 +481,5 @@ private fun AudienceSheet(audience: String, onDismiss: () -> Unit, onPick: (Stri
             }
         }
         Spacer(Modifier.height(Space.xl))
-    }
-}
-
-@Composable
-private fun Tool(icon: ImageVector, label: String, modifier: Modifier = Modifier, onClick: () -> Unit) {
-    Box(modifier.size(44.dp).clip(CircleShape).background(Color.Black.copy(alpha = 0.45f)).clickable(role = Role.Button, onClick = onClick), contentAlignment = Alignment.Center) {
-        Icon(icon, label, Modifier.size(23.dp), tint = Color.White)
-    }
-}
-
-@Composable
-private fun DarkPill(icon: ImageVector, label: String, onClick: () -> Unit) {
-    Row(Modifier.clip(CircleShape).background(Color.Black.copy(alpha = 0.6f)).clickable(role = Role.Button, onClick = onClick).padding(horizontal = 16.dp, vertical = 11.dp), verticalAlignment = Alignment.CenterVertically) {
-        Icon(icon, null, Modifier.size(18.dp), tint = Color.White)
-        Spacer(Modifier.width(6.dp))
-        Text(label, color = Color.White, style = MaterialTheme.typography.labelLarge)
-    }
-}
-
-@Composable
-private fun ColorDot(color: Color, on: Boolean, onClick: () -> Unit) {
-    Box(Modifier.size(38.dp).clip(CircleShape).clickable(onClickLabel = "Colour", onClick = onClick), contentAlignment = Alignment.Center) {
-        Box(Modifier.size(if (on) 34.dp else 28.dp).clip(CircleShape).background(color).border(if (on) 3.dp else 1.5.dp, Color.White, CircleShape))
     }
 }

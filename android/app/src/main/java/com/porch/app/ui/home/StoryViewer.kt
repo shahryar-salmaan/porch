@@ -116,6 +116,9 @@ import kotlin.math.roundToInt
 
 private const val STORY_MS = 5000
 
+/** How long a story stays: a video as long as it is, everything else five seconds. */
+internal fun storyTime(s: Story): Int = s.video?.takeIf { !it.ended() && it.seconds > 0 }?.let { it.seconds * 1000 } ?: STORY_MS
+
 /** What holding the heart gives: the one whose story it is sees that it was more than a like. */
 internal const val SUPER_HEART = "💖"
 
@@ -176,6 +179,7 @@ private class Viewing(val groups: List<StoryGroup>, start: Int, startStory: Long
 @Composable
 internal fun StoryViewer(groups: List<StoryGroup>, start: Int, onOpenProfile: (String) -> Unit, onClose: () -> Unit, startStory: Long? = null, places: StoryPlaces? = null) {
     val me = AppState.me ?: return
+    com.porch.app.ui.components.HideChatHeads()
     val v = remember { Viewing(groups, start, startStory) }
     LaunchedEffect(Unit) {
         val ids = groups.filter { it.profile.id != me.id }.flatMap { g -> g.stories.map { it.id } }
@@ -212,7 +216,7 @@ internal fun StoryViewer(groups: List<StoryGroup>, start: Int, onOpenProfile: (S
     val paused = v.paused || closing || pager.isScrollInProgress || (story.imageUrl != null && v.ready[story.id] != true)
     LaunchedEffect(gi, si, paused) {
         if (paused) return@LaunchedEffect
-        progress.animateTo(1f, tween(((1f - progress.value) * STORY_MS).roundToInt(), easing = LinearEasing))
+        progress.animateTo(1f, tween(((1f - progress.value) * storyTime(story)).roundToInt(), easing = LinearEasing))
         next(gi)
     }
 
@@ -314,7 +318,7 @@ private fun StoryPage(
                         )
                     },
             ) {
-                StoryPicture(story, v.ready[story.id]) { v.ready[story.id] = true }
+                StoryPicture(story, v.ready[story.id], playing = pager.settledPage == page && !v.paused && !pager.isScrollInProgress, near = pager.settledPage == page, onProfile = onProfile) { v.ready[story.id] = it }
                 // a soft shade at the top so the bars and name stay readable on bright photos
                 Box(Modifier.align(Alignment.TopCenter).fillMaxWidth().height(110.dp).graphicsLayer { alpha = over }
                     .background(Brush.verticalGradient(listOf(Color.Black.copy(alpha = 0.45f), Color.Transparent))))
@@ -364,19 +368,22 @@ private suspend fun react(v: Viewing, group: StoryGroup, story: Story, meId: Str
 }
 
 @Composable
-private fun StoryPicture(story: Story, ready: Boolean?, onReady: () -> Unit) {
+private fun StoryPicture(story: Story, ready: Boolean?, playing: Boolean, near: Boolean, onProfile: (String) -> Unit, onReady: (Boolean) -> Unit) {
     Box(Modifier.fillMaxSize().background(if (story.imageUrl != null) Color(0xFF111111) else hexColor(story.bg)), contentAlignment = Alignment.Center) {
         if (story.imageUrl != null) {
             var broken by remember(story.id) { mutableStateOf(false) }
+            val film = story.video?.takeIf { !it.ended() }
             StoryBackdrop(story.imageUrl)
             AsyncImage(story.imageUrl, "Story photo", contentScale = ContentScale.Fit, modifier = Modifier.fillMaxSize(),
-                onSuccess = { onReady() }, onError = { broken = true; onReady() })
+                onSuccess = { if (film == null) onReady(true) }, onError = { broken = film == null; if (film == null) onReady(true) })
+            // only the story in front of you plays, and only that one is downloaded
+            if (film != null && near) androidx.compose.runtime.key(story.id) { StoryFilm(story, playing, onReady) }
             var slow by remember(story.id) { mutableStateOf(false) }
             LaunchedEffect(story.id) { delay(600); slow = true }
             if (broken) Text("This photo didn't load", color = Color.White.copy(alpha = 0.7f))
             else if (slow && ready != true) CircularProgressIndicator(Modifier.size(34.dp), color = Color.White, strokeWidth = 3.dp)
-            if (story.textBody.isNotBlank()) Text(
-                story.textBody, color = Color.White, textAlign = TextAlign.Center, style = MaterialTheme.typography.bodyLarge,
+            if (story.textBody.isNotBlank()) com.porch.app.ui.components.RichText(
+                story.textBody, onProfile, linkColor = Color.White, mentionColor = Color.White, style = MaterialTheme.typography.bodyLarge.copy(color = Color.White, textAlign = TextAlign.Center),
                 modifier = Modifier.align(Alignment.BottomCenter).padding(Space.lg)
                     .background(Color.Black.copy(alpha = 0.5f), RoundedCornerShape(12.dp)).padding(horizontal = 14.dp, vertical = 8.dp),
             )
@@ -538,7 +545,7 @@ private fun StoryQuestions(v: Viewing, story: Story, onGone: () -> Unit, onProfi
         "Delete this story?", "It will be gone for everyone.", "Delete", danger = true,
         onConfirm = {
             v.confirmDelete = false
-            scope.launch { attempt { Repo.deleteStory(story.id) }.onSuccess { AppState.toast("Story deleted"); onGone() }.onFailure { AppState.toast(Errors.message(it)) } }
+            scope.launch { attempt { Repo.deleteStory(story.id); story.video?.let { com.porch.app.data.FileHost.videosEnded(listOf(it.name)) } }.onSuccess { AppState.toast("Story deleted"); onGone() }.onFailure { AppState.toast(Errors.message(it)) } }
         },
         onDismiss = { v.confirmDelete = false },
     )

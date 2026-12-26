@@ -244,6 +244,11 @@ fun savePhoto(context: android.content.Context, url: String) {
     val bytes = if (near == null) load(url) else runCatching { load(near) }.getOrElse { load(url) }
     val ext = url.substringAfterLast('.').substringBefore('?').lowercase().takeIf { it in setOf("jpg", "jpeg", "png", "gif", "webp") } ?: "jpg"
     val mime = when (ext) { "png" -> "image/png"; "gif" -> "image/gif"; "webp" -> "image/webp"; else -> "image/jpeg" }
+    keepInGallery(context, bytes, ext, mime)
+}
+
+/** Puts a picture into the phone's gallery, in an album called Porch. */
+fun keepInGallery(context: android.content.Context, bytes: ByteArray, ext: String = "jpg", mime: String = "image/jpeg") {
     val name = "Porch_${System.currentTimeMillis()}.$ext"
     val resolver = context.contentResolver
     if (android.os.Build.VERSION.SDK_INT >= 29) {

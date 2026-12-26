@@ -25,6 +25,8 @@ data class VideoRoom(
     @SerialName("chat_days") val chatDays: Int = 30,
     @SerialName("posts_left") val postsLeft: Int = 0,
     @SerialName("chats_left") val chatsLeft: Int = 0,
+    /** Null while the database doesn't know videos in stories yet (update 143). */
+    @SerialName("stories_left") val storiesLeft: Int? = null,
 )
 
 /** The owner's Videos page. From chats only totals. */
@@ -60,11 +62,11 @@ object Videos {
 
     suspend fun room(): VideoRoom = Repo.videoRoom()
 
-    private fun newName(folder: String) = "$folder/${System.currentTimeMillis()}-${(100000..999999).random()}.mp4"
+    private fun newName(folder: String, kind: String = "") = "$folder/$kind${System.currentTimeMillis()}-${(100000..999999).random()}.mp4"
 
     /** Uploads the video, then its cover. Returns what goes with the post or message, and the cover's address. [chatId] null: for a post. */
-    suspend fun upload(me: String, chatId: String?, v: ReadyVideo, progress: (Float) -> Unit): Pair<VideoRef, String> {
-        val name = newName(if (chatId == null) me else "$me/$chatId")
+    suspend fun upload(me: String, chatId: String?, v: ReadyVideo, progress: (Float) -> Unit, story: Boolean = false): Pair<VideoRef, String> {
+        val name = newName(if (chatId == null) me else "$me/$chatId", if (story) "story-" else "")   // the database knows a story's video by its name
         FileHost.uploadVideo(if (chatId == null) "videos" else "chat-media", name, v.file) { progress(it * 0.97f) }
         val cover = Repo.uploadPhoto(me, v.cover, chatId = chatId)
         progress(1f)

@@ -26,7 +26,7 @@ import org.robolectric.annotation.GraphicsMode
 @GraphicsMode(GraphicsMode.Mode.NATIVE)
 @Config(sdk = [35], qualifiers = "w360dp-h700dp-xxhdpi")
 class PlusPanelShots {
-    private val all = listOf(PlusChoice(PorchIcons.Camera, "Camera") {}, PlusChoice(PorchIcons.Photos, "Photos") {}, PlusChoice(PorchIcons.Mic, "Voice") {},
+    private val all = listOf(PlusChoice(PorchIcons.Camera, "Camera") {}, PlusChoice(PorchIcons.Photos, "Gallery") {}, PlusChoice(PorchIcons.Mic, "Voice") {},
         PlusChoice(PorchIcons.Game, "Game") {}, PlusChoice(PorchIcons.Coins, "Coins") {})
 
     @Test fun plusPanel() = listOf(false, true).forEach { dark -> shot("plus-panel", dark) {
@@ -45,7 +45,7 @@ class PlusPanelShots {
     @Test fun nothingToPressAboveTheHomeButton() {
         rule.setContent { com.porch.app.ui.theme.PorchTheme { ChatMessageBar(TextFieldValue(""), {}, androidx.compose.ui.graphics.Color.Gray, ComposerActions({}, {}, {}, {}, {}, {}), Modifier.fillMaxWidth()) } }
         val wide = rule.onRoot().fetchSemanticsNode().boundsInRoot.width
-        listOf("Add to your message", "Add photos or GIFs").forEach { org.junit.Assert.assertTrue(it, rule.onNodeWithContentDescription(it).fetchSemanticsNode().boundsInRoot.right < wide * 0.35f) }
+        listOf("Add to your message", "Add photos or a video").forEach { org.junit.Assert.assertTrue(it, rule.onNodeWithContentDescription(it).fetchSemanticsNode().boundsInRoot.right < wide * 0.35f) }
         listOf("Stickers and emoji").forEach { org.junit.Assert.assertTrue(it, rule.onNodeWithContentDescription(it).fetchSemanticsNode().boundsInRoot.left > wide * 0.65f) }
     }
 
@@ -67,7 +67,7 @@ class PlusPanelShots {
     @Test fun groupPanel() = shot("plus-group", true) {
         Column(Modifier.fillMaxWidth().background(MaterialTheme.colorScheme.background)) {
             val tile = MaterialTheme.colorScheme.surfaceContainerHighest
-            val group = all.take(2) + PlusChoice(PorchIcons.Video, "Video") {} + all[2] + PlusChoice(PorchIcons.Poll, "Poll") {} + all.drop(3)
+            val group = all.take(2) + all[2] + PlusChoice(PorchIcons.Poll, "Poll") {} + all.drop(3)
             // as tall as the keyboard: the choices spread over it
             listOf(false, true).forEach { paste ->
                 androidx.compose.foundation.layout.Box(Modifier.fillMaxWidth().heightIn(min = 300.dp), propagateMinConstraints = true) { PlusBody(tile, group, paste) {} }
