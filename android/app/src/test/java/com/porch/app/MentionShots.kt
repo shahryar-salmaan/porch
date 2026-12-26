@@ -37,6 +37,7 @@ import org.robolectric.annotation.GraphicsMode
 @Config(sdk = [35], qualifiers = "w411dp-h891dp-xxhdpi")
 class MentionShots {
     @get:Rule val rule = createComposeRule()
+    @org.junit.Before fun settings() { PorchApp.settings = com.porch.app.data.LocalSettings(org.robolectric.RuntimeEnvironment.getApplication()) }
     private val people = listOf(
         MentionSuggestion("chat-everyone", "everyone", "Everyone in this chat"),
         MentionSuggestion("b", "rafi.ahmed", "Rafi Ahmed", isFriend = true),
