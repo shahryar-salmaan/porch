@@ -2015,6 +2015,25 @@ const en = {
   ma_try6: '⏳ Wait 10 minutes before deciding anything',
   ma_talk: 'Talk to someone you trust',
   err_mini_full: 'This list is full. Delete some old ones first.',
+
+  // Story maker
+  sm_create: 'Create a story', sm_gallery: 'Gallery', sm_camera: 'Camera', sm_words: 'Words on colour',
+  sm_paste: 'Paste', sm_pasteHint: 'You can also paste a copied picture here.',
+  sm_pasteHelp: 'Copy a picture first, then paste it here with your keyboard or clipboard.',
+  sm_assetError: 'Couldn’t load this picture or font. Try another one.', sm_saveError: 'Couldn’t save the story.',
+  sm_photo: 'Photo', sm_text: 'Text', sm_stickers: 'Stickers', sm_background: 'Background',
+  sm_mention: 'Mention', sm_location: 'Location', sm_draw: 'Draw', sm_save: 'Save',
+  sm_auto: 'Photo colour', sm_whole: 'Whole photo', sm_fill: 'Fill the screen', sm_swatch: 'Colour {n}',
+  sm_size: 'Text size', sm_left: 'Left', sm_center: 'Middle', sm_right: 'Right',
+  sm_none: 'No label', sm_solid: 'Solid', sm_glass: 'See-through', sm_plain: 'No effect',
+  sm_shadow: 'Shadow', sm_outline: 'Outline', sm_neon: 'Neon',
+  sm_font0: 'Classic', sm_font1: 'Script', sm_font2: 'Serif', sm_font3: 'Handwriting', sm_font4: 'Digital', sm_font5: 'Round',
+  sm_noFriends: 'No friends found.', sm_thickness: 'Thickness', sm_pen: 'Pen', sm_marker: 'Marker', sm_eraser: 'Eraser',
+  sm_keys: 'Story canvas. Space selects the next layer. Arrows move, plus and minus resize, brackets rotate. Enter edits text or changes the photo fit. Delete removes the layer.',
+  sm_drawKeys: 'Draw with the arrows. Hold Shift to move without drawing.',
+  sm_audience: 'Who can see your story?', sm_preview: 'Preview', sm_layer: 'Selected layer',
+  sm_smaller: 'Make smaller', sm_larger: 'Make larger', sm_turn: 'Rotate',
+  sm_question: 'Discard this story?', sm_keep: 'Keep editing', sm_discard: 'Discard',
 };
 
 const bn = {

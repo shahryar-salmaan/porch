@@ -1,13 +1,12 @@
-import { useCallback, useEffect, useImperativeHandle, useRef, useState } from 'react';
+import { Suspense, useCallback, useEffect, useImperativeHandle, useRef, useState } from 'react';
 import { createPortal } from 'react-dom';
 import { Icon } from './Icons.jsx';
-import CloseFriendsEditor from './CloseFriends.jsx';
+import { lazyPage } from '../lib/lazyPage.js';
 import { supabase } from '../supabase.js';
 import { useApp } from '../lib/live.js';
 import { viewAs } from '../lib/viewAs.js';
 import { ownerRemove } from '../lib/ownerRemove.js';
 import { useT } from '../lib/i18n.jsx';
-import { uploadPhoto } from '../lib/util.js';
 import { Avatar } from './Bits.jsx';
 import { ask, askText, showError, toast } from '../lib/feedback.jsx';
 import { Emoji } from '../lib/emoji.jsx';
@@ -17,7 +16,7 @@ import { ringOf } from '../lib/storyGroups.js';
 import { loadStories, useStories, useStoryOf } from '../lib/storyTray.js';
 
 const STORY_MS = 5000;
-const COLORS = ['#d9692b', '#335577', '#2e9e5b', '#7b5cd6', '#c8412f', '#1f1d1a', '#0a7ea4', '#c2417c', '#b7791f', '#3f51b5'];
+const StoryMaker = lazyPage(() => import('./StoryMaker.jsx'));
 
 // The row of story rings at the top of the Feed.
 export default function StoriesRow() {
@@ -70,7 +69,7 @@ export default function StoriesRow() {
           }}
         />
       )}
-      {making && <StoryMaker onClose={() => setMaking(false)} onPosted={load} />}
+      {making && <Suspense fallback={null}><StoryMaker onClose={() => setMaking(false)} onPosted={load} /></Suspense>}
     </>
   );
 }
@@ -567,107 +566,6 @@ function HeartsLayer({ ref }) {
     <div className="story-hearts" ref={box} aria-hidden="true">
       <canvas ref={canvas} />
       {rain.map((x) => x.each.map((style, i) => <span key={`${x.id}-${i}`} className="story-rain" style={style}><Emoji e={x.e} /></span>))}
-    </div>
-  );
-}
-
-function StoryMaker({ onClose, onPosted }) {
-  const { me } = useApp();
-  const t = useT();
-  const [mode, setMode] = useState('photo');
-  const [file, setFile] = useState(null);
-  const [preview, setPreview] = useState(null);
-  const [text, setText] = useState('');
-  const [bg, setBg] = useState(COLORS[0]);
-  const [audience, setAudience] = useState(me.is_page ? 'everyone' : 'friends');
-  const [editingList, setEditingList] = useState(false);
-  const [busy, setBusy] = useState(false);
-
-  useEffect(() => {
-    if (!file) return setPreview(null);
-    const url = URL.createObjectURL(file);
-    setPreview(url);
-    return () => URL.revokeObjectURL(url);
-  }, [file]);
-
-  const ready = mode === 'photo' ? Boolean(file) : text.trim().length > 0;
-
-  async function share() {
-    setBusy(true);
-    try {
-      const image_url = mode === 'photo' ? await uploadPhoto(me.id, file, 1280) : null;
-      const { error } = await supabase.from('stories').insert({
-        profile_id: me.id,
-        image_url,
-        text_body: text.trim().slice(0, 200),
-        bg,
-        audience,
-      });
-      if (error) throw error.code === '23514' && audience === 'close_friends' ? new Error(t('needUpdate059')) : error;
-      onPosted();
-      onClose();
-    } catch (err) {
-      showError(err, err?.message === t('needUpdate059') ? err.message : null);
-    } finally {
-      setBusy(false);
-    }
-  }
-
-  return (
-    <div className="sheet-backdrop" onClick={onClose}>
-      <div className="sheet card" onClick={(e) => e.stopPropagation()}>
-        <h3>{t('newStory')}</h3>
-        <div className="segmented">
-          <button type="button" className={mode === 'photo' ? 'on' : ''} onClick={() => setMode('photo')}><Icon name="camera" size={16} /> {t('photoStory')}</button>
-          <button type="button" className={mode === 'text' ? 'on' : ''} onClick={() => setMode('text')}>Aa {t('textStory')}</button>
-        </div>
-        {mode === 'photo' ? (
-          <>
-            <input type="file" accept="image/*" onChange={(e) => setFile(e.target.files?.[0] || null)} />
-            {preview && <img className="story-preview" src={preview} alt="" />}
-            <input placeholder={t('addCaption')} value={text} maxLength={200} onChange={(e) => setText(e.target.value)} />
-          </>
-        ) : (
-          <>
-            <textarea
-              className="story-text-input"
-              style={{ background: bg }}
-              rows={4}
-              maxLength={200}
-              placeholder={t('storyTextPlaceholder')}
-              value={text}
-              onChange={(e) => setText(e.target.value)}
-            />
-            <div className="row">
-              {COLORS.map((c) => (
-                <button
-                  key={c}
-                  type="button"
-                  aria-label={c}
-                  className={`swatch ${bg === c ? 'on' : ''}`}
-                  style={{ background: c }}
-                  onClick={() => setBg(c)}
-                />
-              ))}
-            </div>
-          </>
-        )}
-        {!me.is_page && <div className="segmented">
-          <button type="button" className={audience === 'friends' ? 'on' : ''} onClick={() => setAudience('friends')}><Icon name="friends" size={16} /> {t('vis_friends')}</button>
-          <button type="button" className={audience === 'close_friends' ? 'on' : ''} onClick={() => setAudience('close_friends')}><Icon name="star" size={16} /> {t('closeFriends')}</button>
-          <button type="button" className={audience === 'everyone' ? 'on' : ''} onClick={() => setAudience('everyone')}><Icon name="globe" size={16} /> {t('vis_everyone')}</button>
-        </div>}
-        {audience === 'close_friends' && (
-          <button type="button" className="link-btn" onClick={() => setEditingList(true)}>{t('editCloseFriends')}</button>
-        )}
-        {editingList && <CloseFriendsEditor onClose={() => setEditingList(false)} />}
-        <div className="row between">
-          <button type="button" className="btn" onClick={onClose}>{t('cancel')}</button>
-          <button type="button" className="btn primary" disabled={!ready || busy} onClick={share}>
-            {busy ? t('posting') : t('shareStory')}
-          </button>
-        </div>
-      </div>
     </div>
   );
 }

@@ -36,11 +36,12 @@ export async function shrinkImage(file, maxSize = 1280, quality = 0.82, square =
 // Uploads a photo into the person's own folder and returns its public address.
 // Photos go in a folder named after the profile (never the account), so a
 // photo's address can't link an alternative profile to the main one.
-export async function uploadPhoto(profileId, file, maxSize, { square = false, chatId } = {}) {
+export async function uploadPhoto(profileId, file, maxSize, { square = false, chatId, preparedJpeg = false } = {}) {
   // Animated GIFs are uploaded as they are so they keep moving (up to 5 MB).
   const animated = file.type === 'image/gif';
   if (animated && file.size > 5 * 1024 * 1024) throw new Error(translate('gifTooBig'));
-  const blob = animated ? file : await shrinkImage(file, maxSize, 0.82, square);
+  // StoryMaker has already sized and encoded its canvas. Avoid a second lossy pass.
+  const blob = animated || (preparedJpeg && file.type === 'image/jpeg') ? file : await shrinkImage(file, maxSize, 0.82, square);
   const ext = animated ? 'gif' : 'jpg';
   const bucket = chatId ? "chat-media" : "photos";
   const path = `${profileId}/${chatId ? chatId + "/" : ""}${Date.now()}-${Math.random().toString(36).slice(2, 8)}.${ext}`;
