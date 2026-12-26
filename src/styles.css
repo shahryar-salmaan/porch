@@ -420,7 +420,7 @@ select.audience { padding: 4px 6px; font-size: 13px; border-radius: 999px; }
 .story-time { color: rgba(255, 255, 255, 0.75); font-size: 13px; flex: 1 0 auto; display: inline-flex; align-items: center; gap: 4px; white-space: nowrap; }
 .story-close { background: none; border: 0; color: #fff; font-size: 22px; cursor: pointer; }
 .story-stage { position: relative; flex: 1; min-height: 0; display: grid; place-items: center; overflow: hidden; border-radius: 14px; background: #111; touch-action: none; user-select: none; -webkit-user-select: none; -webkit-touch-callout: none; cursor: pointer; }
-.story-stage img { position: absolute; inset: 0; width: 100%; height: 100%; object-fit: contain; }
+.story-stage img, .story-stage video { position: absolute; inset: 0; width: 100%; height: 100%; object-fit: contain; }
 .story-stage .story-behind { object-fit: cover; filter: blur(36px); opacity: .5; transform: scale(1.15); }
 .story-text { font-size: 28px; font-weight: 700; text-align: center; padding: 24px; white-space: pre-wrap; overflow-wrap: anywhere; }
 .story-caption { position: absolute; bottom: 16px; left: 12px; right: 12px; text-align: center; background: rgba(0, 0, 0, 0.45); border-radius: 10px; padding: 6px 10px; }
