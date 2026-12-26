@@ -67,7 +67,7 @@ tap() {
   for n in 1 2 3 4 5; do
     at=$(sh_ "cat $TMP/ui.xml" | tr '>' '\n' | grep -A1 -E "(text|content-desc)=\"$1\"" | grep -oE 'bounds="\[[0-9]+,[0-9]+\]\[[0-9]+,[0-9]+\]"' | grep -v '"\[0,0\]\[0,0\]"' | head -1 | grep -oE '[0-9]+' | tr '\n' ' ' || true)
     [ -z "$at" ] || break
-    sleep 1; words > /dev/null
+    sleep 1; case $(words) in *"Not now"*) sh_ input keyevent 4; sleep 1; words > /dev/null;; esac   # the welcome sheet can open at any moment
   done
   [ -n "$at" ] || { echo "    (no place for $1)"; return 0; }
   # shellcheck disable=SC2086
