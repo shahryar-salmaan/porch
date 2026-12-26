@@ -668,7 +668,7 @@ do $$
 declare f text; d text; n text;
 begin
   foreach f in array array['bot_get_updates(text,bigint,int)', 'bot_get_feed(text,int)', 'bot_list_chats(text)', 'bot_get_me(text)'] loop
-    d := pg_get_functiondef(('public.' || f)::regprocedure);
+    d := replace(pg_get_functiondef(('public.' || f)::regprocedure), chr(13), '');   -- the live ones were saved with Windows line ends
     if d like '%bot_slow%' then continue; end if;
     n := regexp_replace(replace(d, ' STABLE SECURITY DEFINER', ' SECURITY DEFINER'), E'\nbegin\n', E'\nbegin\n  perform porch_private.bot_slow(v_bot, '
       || case when f like 'bot_get_updates%' then $x$'updates', public.rule('bots.asks_per_minute')$x$ else $x$'questions', 60$x$ end || E');\n');
