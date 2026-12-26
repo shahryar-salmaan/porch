@@ -638,7 +638,7 @@ function ViewAsStart({ profile }) {
 
 function Reports({ openPerson }) {
   const t = useT();
-  const { version, can } = useApp();
+  const { version, can, staff } = useApp();
   const [open, setOpen] = useKept('reports-open', true);
   const [rows, setRows] = useState(null);
   const load = useCallback(async () => {
@@ -653,6 +653,12 @@ function Reports({ openPerson }) {
     });
     if (note === null) return;
     if ((await rpc('resolve_report', { p_report: r.id, p_action: action, p_note: note })).ok) { toast(t('adm_done')); load(); }
+  }
+
+  // the owner only: what the report kept goes for good, and the picture of what was removed
+  async function forget(r) {
+    if (!(await ask(t('adm_reportDeleteAsk'), { confirm: t('delete') }))) return;
+    if ((await rpc('delete_report', { p_report: r.id })).ok) { toast(t('adm_reportDeleted')); setRows((list) => list.filter((x) => x.id !== r.id)); }
   }
 
   return (
@@ -692,6 +698,9 @@ function Reports({ openPerson }) {
             </div>
           )}
           {!open && r.resolution && <p className="muted small">{t('adm_resolution', { what: r.resolution, when: t.ago(r.resolved_at) })}</p>}
+          {!open && staff.role === 'owner' && (
+            <div className="row"><button className="btn small danger" onClick={() => forget(r)}><Icon name="trash" size={15} /> {t('adm_reportDelete')}</button></div>
+          )}
         </section>
       ))}
     </>

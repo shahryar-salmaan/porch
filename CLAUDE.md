@@ -84,6 +84,7 @@ in plain words and keep setup steps simple.
 - A single photo in a chat has its own shape (`chatPhotoSize`, `.msg-img`): a tall one is narrower, never with bars beside it.
 - Staff roles (owner, admin, safety, moderator, verifier, community, bots, support; migration 146) live in `staff_roles`, with single powers given (`extra`) or taken (`without`) by the owner through `set_staff_powers`. What only the owner may do checks the owner role itself, never a power. A new power goes in `role_permissions`, `powers_to_give`, `STAFF_POWERS` (`StaffRoles.kt`) and `POWERS` (`Admin.jsx`). Check powers with
   `has_perm('...')` in the database. Log staff actions with `audit(...)`. Guide in `STAFF.md`.
+- Resolved reports stay until the owner deletes them for good (147, `delete_report`, owner role only): it also deletes a removed post's picture when nothing else uses it, and the audit log keeps that it happened, never what it said.
 - Live updates (Supabase Realtime) must be filtered to the person's own rows (`user_id=eq.`, `chat_id=in.(...)`).
   Never listen to a whole table: every change is then checked once per open app (this took the server down in Dec 2026).
   Busy public tables (posts, likes, comments, profiles, presence...) are not in the `supabase_realtime` publication (migration 052).

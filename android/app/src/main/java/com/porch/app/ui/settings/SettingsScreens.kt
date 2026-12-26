@@ -398,6 +398,7 @@ private fun ReportsSection(onOpenProfile: (String) -> Unit) {
                     if (!open) Text("Resolved ${timeAgo(r.resolvedAt)}" + (r.resolution?.let { ": $it" } ?: ""),
                         style = MaterialTheme.typography.labelMedium, color = MaterialTheme.colorScheme.onSurfaceVariant,
                         modifier = Modifier.padding(top = Space.sm))
+                    if (!open && me.staffRole == "owner") DeleteReport(r.id) { rows = rows?.filter { it.id != r.id }?.also { StaffCache.reports[false] = it } }
                     if (open && me.can("reports.resolve")) {
                         Row(Modifier.padding(top = Space.sm), horizontalArrangement = Arrangement.spacedBy(Space.sm)) {
                             if (r.stillExists && me.can("content.remove")) {
@@ -438,6 +439,31 @@ private fun ReportsSection(onOpenProfile: (String) -> Unit) {
             dismissButton = { DialogCancel(enabled = !busy, onClick = { acting = null }) { Text("Cancel") } },
         )
     }
+}
+
+/** The owner deletes a resolved report for good: what the report kept goes, and the picture of what was removed. */
+@Composable
+internal fun DeleteReport(id: Long, onGone: () -> Unit) {
+    var asking by remember(id) { mutableStateOf(false) }
+    var busy by remember(id) { mutableStateOf(false) }
+    OutlinedButton(onClick = { asking = true }, modifier = Modifier.padding(top = Space.sm),
+        colors = androidx.compose.material3.ButtonDefaults.outlinedButtonColors(contentColor = MaterialTheme.colorScheme.error)) { Text("Delete for good") }
+    if (asking) PorchDialog(
+        onDismissRequest = { if (!busy) asking = false },
+        title = { Text("Delete this report for good?") },
+        text = { Text("Its copy of the words is deleted, and the picture if the post or comment was removed. Something that wasn't removed stays on Porch. This can't be undone.") },
+        confirmButton = {
+            DialogConfirm(enabled = !busy, onClick = {
+                busy = true
+                AppState.finish {
+                    attempt { Repo.deleteReport(id) }
+                        .onSuccess { AppState.toast("Deleted for good"); asking = false; onGone() }
+                        .onFailure { AppState.toast(Errors.message(it)); busy = false }
+                }
+            }) { Text("Delete", color = MaterialTheme.colorScheme.error) }
+        },
+        dismissButton = { DialogCancel(enabled = !busy, onClick = { asking = false }) { Text("Cancel") } },
+    )
 }
 
 /** The last staff lists shown, so returning from a profile shows them at once, at the same place. */

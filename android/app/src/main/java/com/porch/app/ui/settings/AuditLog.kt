@@ -89,6 +89,7 @@ internal val AUDIT_KINDS: Map<String, AuditKind> = mapOf(
     "post.boost" to AuditKind("content", PorchIcons.Rocket, "Changed the reach of a post by {who}"),
     "report.remove" to AuditKind("content", PorchIcons.Flag, "Handled a report: removed what {who} shared"),
     "report.dismiss" to AuditKind("content", PorchIcons.Flag, "Dismissed a report about {who}"),
+    "report.deleted" to AuditKind("content", PorchIcons.Trash, "Deleted a resolved report about {who} for good"),
     "user.banned" to AuditKind("people", PorchIcons.Block, "Banned {who}"),
     "user.suspended" to AuditKind("people", PorchIcons.Block, "Suspended {who}"),
     "user.unbanned" to AuditKind("people", PorchIcons.Check, "Lifted the ban on {who}"),

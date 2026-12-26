@@ -1990,6 +1990,9 @@ object Repo {
         rpcList("mod_reports", buildJsonObject { put("p_open", open); put("p_limit", 100) })
 
     /** action: "dismiss" or "remove". The database checks the staff permission and logs it. */
+    /** The owner only: a resolved report, for good. */
+    suspend fun deleteReport(id: Long) { db.rpc("delete_report", buildJsonObject { put("p_report", id) }) }
+
     suspend fun resolveReport(id: Long, action: String, note: String) {
         db.rpc("resolve_report", buildJsonObject { put("p_report", id); put("p_action", action); put("p_note", note.take(200)) })
     }

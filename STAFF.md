@@ -75,6 +75,7 @@ Open someone's profile on the website. Staff see a **staff tools** box under it:
   the Following and Friends feeds, which stay in time order.
 - **Message from Porch** (update 022, staff who can restrict people): a private message to one person, in their
   notifications and as a phone push. They see "From Porch", not your name; it is saved in the audit log.
+- **Resolved reports** stay as a record; only the owner can delete one for good (update 147).
 - **Removal notices** (update 022): removing someone's post, comment or reported message sends them
   "We removed your post" with the reason you write, so write it for them to read.
 - **Badges**: tap a badge to give it, tap again to take it away. Create badges in **Admin → Badges**.
