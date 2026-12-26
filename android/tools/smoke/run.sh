@@ -161,34 +161,12 @@ look back-asks "What's new?"
 sh_ "input keyevent 4; sleep 0.4; input keyevent 4"; sleep 3; left || fail "Pressing back twice didn't leave the app."
 echo "ok  back-leaves"; sh_ am start -n $PKG/.MainActivity > /dev/null
 # a video from the phone is cut, made small and sent
-adb push "$HERE/tiny.mp4" /sdcard/Movies/tiny.mp4 > /dev/null; sh_ touch /sdcard/Movies/tiny.mp4
-# the gallery is told about it (newer phones no longer listen to the old way), until it has it
-for n in 1 2 3 4 5 6 7 8; do
-  sh_ content call --uri content://media --method scan_file --arg /sdcard/Movies/tiny.mp4 > /dev/null || true
-  sleep 3; sh_ content query --uri content://media/external/video/media --projection _display_name | grep tiny.mp4 > /dev/null && { echo "    (the gallery has it, try $n)"; break; }
-  [ "$n" != 4 ] || sh_ content call --uri content://media --method scan_volume --arg external_primary > /dev/null || true
-done
-look home-again "What's new?"; tap "What.s new."; look new-post "Add a video"
-# Looks where it is each time: a press can be lost (the keyboard is still coming up), and the list can be empty at first.
-sleep 3; up=0
-for n in 1 2 3 4 5 6 7 8 9 10 11 12; do
-  seen=$(words); echo "    (choosing a video: ${seen:0:90})"
-  case $seen in
-    *"Use video"*) break;;
-    *"Add a video"*) tap "Add a video";;
-    *"tiny.mp4"*)
-      at=$(sh_ "cat $TMP/ui.xml" | tr '>' '\n' | grep 'text="tiny.mp4"' | grep -oE 'bounds="[^"]+"' | grep -oE '[0-9]+' | tr '\n' ' ' || true)
-      read -r x1 y1 x2 y2 <<< "$at" || true   # its name, or the picture above it
-      [ -z "$at" ] || sh_ input tap $(((x1 + x2) / 2)) $(((y1 + y2) / 2 - up)) || true; up=$((280 - up));;
-    *"No items"*) sh_ input keyevent 4;;
-    *"Search for people"*|*"Your story"*) tap "What.s new.";;
-  esac
-  sleep 5
-done
-case $(words) in
-  *"Use video"*) look editor "Trim"; tap "Use video"; look chosen "Remove video"; tap Post; asked "200 POST porch-photos[^ ]*/file/videos/"; echo "ok  video-sent";;
-  *) echo "::warning::The phone's own gallery couldn't be used here, so sending a video was not tried."; adb exec-out screencap -p > "$OUT/picker.png"; sh_ input keyevent 4;;
-esac
+bash "$HERE/gallery.sh" "$W/gallery.apk"; timeout $((120 * SLOW)) adb install "$W/gallery.apk" > /dev/null
+sh_ pm disable-user com.android.documentsui > /dev/null || true   # only the little gallery answers "choose a video"
+look home-again "What's new?"; tap "What.s new."; look new-post "Add a video"; sleep 3   # (the keyboard comes up)
+tap "Add a video"; look editor "Trim"; sleep 5; tap "Use video"; look chosen "Remove video"; tap Post
+asked "200 POST porch-photos[^ ]*/file/videos/"; echo "ok  video-sent"
+sh_ pm enable com.android.documentsui > /dev/null || true
 sh_ am force-stop $PKG; sh_ am start -n $PKG/.MainActivity > /dev/null
 me() { look "$1-home" "For You"; tap Profile; look "$1" "$2"; }   # after switching, Porch starts at Home again
 me account-one "@salma"
