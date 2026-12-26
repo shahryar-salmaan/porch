@@ -524,7 +524,7 @@ private val tabs = listOf("for_you" to "For You", "following" to "Following", "f
 
 @OptIn(androidx.compose.foundation.ExperimentalFoundationApi::class)
 @Composable
-fun FeedScreen(onOpenProfile: (String) -> Unit, onOpenPost: (Long) -> Unit, onCompose: () -> Unit, onFindPeople: () -> Unit = {}, topBarActions: @Composable () -> Unit) {
+fun FeedScreen(onOpenProfile: (String) -> Unit, onOpenPost: (Long) -> Unit, onCompose: () -> Unit, onFindPeople: () -> Unit = {}, here: Boolean = false, topBarActions: @Composable () -> Unit) {
     var tab by rememberSaveable { mutableStateOf(0) }
     val key = tabs[tab].first
     val model = viewModel(key = "feed-$key") {
@@ -578,16 +578,20 @@ fun FeedScreen(onOpenProfile: (String) -> Unit, onOpenPost: (Long) -> Unit, onCo
     val scope = rememberCoroutineScope()
     // The top bar hides while you scroll down and comes back as soon as you scroll up.
     val bar = TopAppBarDefaults.enterAlwaysScrollBehavior()
+    suspend fun toTop() {
+        if (listState.firstVisibleItemIndex > 12) listState.scrollToItem(8)
+        listState.animateScrollToItem(0)
+        bar.state.heightOffset = 0f
+    }
+    val veryTop by remember(listState) { derivedStateOf { listState.firstVisibleItemIndex == 0 && listState.firstVisibleItemScrollOffset == 0 } }
+    var goingUp by remember { mutableStateOf<kotlinx.coroutines.Job?>(null) }
+    HomeBack(here, veryTop) { if (goingUp?.isActive != true) goingUp = scope.launch { toTop(); model.refresh(pull = true) } }
     // Tapping Home again: back to the top; if already there, look for new posts.
     LaunchedEffect(model, listState) {
         com.porch.app.ui.TabReselect.events.collect { key ->
             if (key != com.porch.app.ui.HomeRoute) return@collect
             if (listState.firstVisibleItemIndex == 0 && listState.firstVisibleItemScrollOffset == 0) model.refresh(pull = true)
-            else {
-                if (listState.firstVisibleItemIndex > 12) listState.scrollToItem(8)
-                listState.animateScrollToItem(0)
-                bar.state.heightOffset = 0f
-            }
+            else toTop()
         }
     }
     Scaffold(

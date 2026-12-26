@@ -146,6 +146,15 @@ slide() { sh_ input swipe "$1" 170 "$2" 170 250; sleep 3; }
 look before-slide "Rain on the roof"
 slide 950 130; look slide-friends "Suggested"; slide 950 130; look slide-chats "New chat"; slide 950 130; look slide-apps "Wallet"
 slide 130 950; slide 130 950; slide 130 950; look slide-home "Rain on the roof"
+# the back button on Home: further down it goes to the top; at the top it asks first, and only a second press leaves
+left() { ! sh_ "dumpsys activity activities | grep ResumedActivity" | grep -F "$PKG" > /dev/null; }
+sh_ input swipe 540 1500 540 500 300; sleep 1; sh_ input swipe 540 1500 540 500 300; sleep 2
+case $(words) in *"What's new?"*) fail "The feed didn't scroll (back).";; esac
+sh_ input keyevent 4; look back-top "What's new?"
+sh_ input keyevent 4; sleep 4; left && fail "One press of back at the top left the app."
+look back-asks "What's new?"
+sh_ "input keyevent 4; sleep 0.4; input keyevent 4"; sleep 3; left || fail "Pressing back twice didn't leave the app."
+echo "ok  back-leaves"; sh_ am start -n $PKG/.MainActivity > /dev/null
 me() { look "$1-home" "For You"; tap Profile; look "$1" "$2"; }   # after switching, Porch starts at Home again
 me account-one "@salma"
 tap "Switch profile or sign out"; look switch "Add another account"; tap "Add another account"; look add-account "Cancel"

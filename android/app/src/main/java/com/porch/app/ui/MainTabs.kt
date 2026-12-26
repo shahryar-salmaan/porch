@@ -59,7 +59,7 @@ internal class RowsFirst : NestedScrollConnection {
 internal fun MainTabsPager(tabs: MainTabs, page: @Composable (Int) -> Unit) {
     val pager = tabs.pager
     val away by remember(pager) { derivedStateOf { pager.currentPage != 0 } }
-    BackHandler(enabled = away) { tabs.go(0) }   // back goes Home first, then out of the app
+    BackHandler(enabled = away) { tabs.go(0) }   // back goes Home first; there HomeBack takes over
     val focus = LocalFocusManager.current
     LaunchedEffect(pager) { snapshotFlow { pager.currentPage }.collect { focus.clearFocus() } }
     // never left standing between two tabs
