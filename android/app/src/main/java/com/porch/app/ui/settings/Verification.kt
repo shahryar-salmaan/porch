@@ -319,6 +319,8 @@ private fun VerificationQueue(onOpenProfile: (String) -> Unit) {
     var reload by remember { mutableStateOf(0) }
     var declining by remember { mutableStateOf<VerifyQueueItem?>(null) }
     var opening by remember { mutableStateOf<VerifyQueueItem?>(null) }
+    var writing by remember { mutableStateOf<VerifyQueueItem?>(null) }
+    val asPorch = AppState.me?.can("notice.send") == true
     var busy by remember { mutableStateOf(false) }
     LaunchedEffect(reload) {
         attempt { Repo.verificationQueue() }
@@ -351,14 +353,15 @@ private fun VerificationQueue(onOpenProfile: (String) -> Unit) {
     when {
         list == null -> Loading(Modifier.fillMaxWidth().height(160.dp))
         list.isEmpty() -> Note("No verification requests right now.")
-        else -> list.forEach { r -> RequestCard(r, owner, busy, { onOpenProfile(r.username) }, { review(r, true) }, { declining = r }, { opening = r }, { message(r) }) }
+        else -> list.forEach { r -> RequestCard(r, owner, busy, { onOpenProfile(r.username) }, { review(r, true) }, { declining = r }, { opening = r }, { message(r) }, onAsPorch = if (asPorch) ({ writing = r }) else null) }
     }
     declining?.let { r -> ReasonDialog("Decline ${r.displayName}?", "They'll be told it was declined. A short reason helps them try again.", "Decline", busy, { declining = null }) { review(r, false, it) } }
+    writing?.let { r -> MessageAsPorch(r.profileId, r.displayName, r.username, badge = true) { writing = null } }
     opening?.let { r -> IdCheck(r, onClose = { opening = null }, onDone = { opening = null; reload++ }) }
 }
 
 @Composable
-internal fun RequestCard(r: VerifyQueueItem, owner: Boolean, busy: Boolean, onProfile: () -> Unit, onApprove: () -> Unit, onDecline: () -> Unit, onOpenId: () -> Unit, onMessage: () -> Unit = {}) {
+internal fun RequestCard(r: VerifyQueueItem, owner: Boolean, busy: Boolean, onProfile: () -> Unit, onApprove: () -> Unit, onDecline: () -> Unit, onOpenId: () -> Unit, onMessage: () -> Unit = {}, onAsPorch: (() -> Unit)? = null) {
     StaffCard {
         PersonLine(r.avatarUrl, r.displayName, null, "@${r.username} · ${wants(r.kind)} · ${timeAgo(r.createdAt)}", onProfile)
         Soft("${r.followers} followers · ${r.posts} posts · joined ${dateText(r.profileCreatedAt)}" + (if (r.previousDeclines > 0) " · declined ${r.previousDeclines}× before" else ""))
@@ -373,6 +376,7 @@ internal fun RequestCard(r: VerifyQueueItem, owner: Boolean, busy: Boolean, onPr
                 Button(enabled = !busy, onClick = onApprove, contentPadding = Slim) { Text("Approve") }
                 if (!r.isMine && !r.isPage) OutlinedButton(enabled = !busy, onClick = onMessage, contentPadding = Slim) { Text("Message") }
                 OutlinedButton(enabled = !busy, onClick = onDecline, contentPadding = Slim) { Text("Decline") }
+                if (!r.isMine && onAsPorch != null) OutlinedButton(enabled = !busy, onClick = onAsPorch, contentPadding = Slim) { Text("Message as Porch") }
             }
             owner -> { Soft("Opening it needs a code from your authenticator app and is recorded."); Buttons { Button(onClick = onOpenId) { Text("Open the ID") } } }
             else -> Soft("They sent an official ID. Only the owner can open it and decide.")

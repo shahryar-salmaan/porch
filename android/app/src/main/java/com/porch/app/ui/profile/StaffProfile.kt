@@ -108,40 +108,7 @@ fun StaffProfileSheet(p: Profile, onBadges: () -> Unit, onDone: () -> Unit) {
         )
     }
 
-    if (noticing) {
-        var title by remember { mutableStateOf("") }
-        var body by remember { mutableStateOf("") }
-        PorchDialog(
-            onDismissRequest = { if (!busy) noticing = false },
-            title = { Text("Message from Porch") },
-            text = {
-                Column {
-                    Text("A private message from the Porch team. They see \"From Porch\", not your name. It is saved in the audit log.",
-                        style = MaterialTheme.typography.bodyMedium)
-                    Spacer(Modifier.height(Space.sm))
-                    OutlinedTextField(title, { title = it.take(120) }, label = { Text("Title") }, singleLine = true, modifier = Modifier.fillMaxWidth())
-                    Spacer(Modifier.height(Space.xs))
-                    OutlinedTextField(body, { body = it.take(2000) }, label = { Text("Message") }, minLines = 3, modifier = Modifier.fillMaxWidth())
-                }
-            },
-            confirmButton = {
-                DialogConfirm(enabled = title.isNotBlank() && body.isNotBlank() && !busy, onClick = {
-                    busy = true
-                    scope.launch {
-                        try {
-                            Repo.sendNotice(p.id, title, body)
-                            noticing = false
-                            AppState.toast("Message sent")
-                        } catch (e: Exception) {
-                            if (e is kotlinx.coroutines.CancellationException) throw e
-                            AppState.toast(Errors.message(e))
-                        } finally { busy = false }
-                    }
-                }) { Text("Send") }
-            },
-            dismissButton = { DialogCancel(enabled = !busy, onClick = { noticing = false }) { Text("Cancel") } },
-        )
-    }
+    if (noticing) com.porch.app.ui.settings.MessageAsPorch(p.id, p.displayName, p.username) { noticing = false }
 
     if (banning) {
         var reason by remember { mutableStateOf("") }
@@ -250,8 +217,8 @@ internal fun StaffBody(
     val roles = if (role == null) emptyList() else com.porch.app.ui.settings.rolesToGive(role, can)
     if (roles.isNotEmpty()) SettingsCard("Staff") { PickRow("Staff role", PorchIcons.Shield, roles, role.orEmpty(), "What they can do in Porch. It covers all their profiles.", onRole) }
     val ban = can("users.ban") || can("users.suspend")
-    if (can("users.restrict") || ban) SettingsCard("Account", footer = if (ban && banned == true) "This covers all their profiles and bots." else null) {
-        if (can("users.restrict")) ItemRow("Message from Porch", "They see Porch, not your name", PorchIcons.Mail, onClick = onMessage)
+    if (can("notice.send") || ban) SettingsCard("Account", footer = if (ban && banned == true) "This covers all their profiles and bots." else null) {
+        if (can("notice.send")) ItemRow("Message as Porch", "They see Porch, not your name", PorchIcons.Mail, onClick = onMessage)
         if (ban && banned == true) ItemRow("Lift the ban or suspension", "They can post and chat again", PorchIcons.Undo, enabled = !busy, onClick = onUnban)
         else if (ban) ItemRow("Ban or suspend", "All their profiles, pages and bots", PorchIcons.Block, danger = true, enabled = !busy && banned != null, onClick = onBan)
     }

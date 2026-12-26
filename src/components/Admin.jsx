@@ -13,7 +13,8 @@ import { PersonNumbers, usePersonStats } from './PersonNumbers.jsx';
 import { LINK_KINDS, deleteIds, deleteLeftoverIds, openIds } from '../lib/verification.js';
 import { AuditFilter, Investigate, OwnerCheck, OwnerEditGroup, TopPeople, auditFold, auditGroup } from './OwnerTools.jsx';
 import { VideosAdmin } from './VideosAdmin.jsx';
-import { BadgeManager, BadgeTools, NoticeTool, ReachTool, RestrictTools } from './StaffTools.jsx';
+import { BadgeManager, BadgeTools, ReachTool, RestrictTools } from './StaffTools.jsx';
+import { FromPorchPreview, NoticeTool } from './FromPorch.jsx';
 
 // The staff dashboard. Every list and action here is a database function that
 // checks the person's staff role itself, so hiding a tab is only for tidiness:
@@ -540,7 +541,7 @@ function PersonPanel({ id, onClose }) {
             </div>
           )}
           {!isSelf && can('users.restrict') && <RestrictTools profile={d} />}
-          {!isSelf && can('users.restrict') && <NoticeTool profile={d} />}
+          {!isSelf && can('notice.send') && <NoticeTool profile={d} />}
           {can('content.boost') && (
             <div className="staff-block">
               <h4><Icon name="zap" size={16} /> {t('adm_reach')}</h4>
@@ -968,15 +969,7 @@ function Broadcast() {
       <label>{t('adm_announceLink')}
         <input value={form.link} onChange={(e) => setForm({ ...form, link: e.target.value })} placeholder="https://" />
       </label>
-      {form.title.trim() && form.body.trim() && (
-        <>
-          <span className="muted small">{t('adm_preview')}</span>
-          <div className="bc-preview">
-            <img src="/icon.svg" alt="" />
-            <div><strong>{form.title}</strong><span className="block small">{form.body}</span></div>
-          </div>
-        </>
-      )}
+      <FromPorchPreview title={form.title} body={form.body} link={form.link} />
       <div className="row">
         <button className="btn primary" disabled={busy || !form.title.trim() || !form.body.trim()} onClick={send}>
           <Icon name="send" size={15} /> {t('adm_bcSend')}
@@ -1071,7 +1064,7 @@ function Verification() {
 
 function Requests() {
   const t = useT();
-  const { version, staff } = useApp();
+  const { version, staff, can } = useApp();
   const [rows, setRows] = useState(null);
   const owner = staff.role === 'owner';
   const load = useCallback(async () => {
@@ -1127,6 +1120,7 @@ function Requests() {
               <button className="btn small primary" onClick={() => review(r, true)}><Icon name="check" size={15} /> {t('adm_approve')}</button>
               {!r.is_mine && !r.is_page && <button className="btn small" onClick={() => message(r)}><Icon name="chat" size={15} /> {t('message')}</button>}
               <button className="btn small" onClick={() => review(r, false)}>{t('declineRequest')}</button>
+              {!r.is_mine && can('notice.send') && <NoticeTool badge profile={{ id: r.profile_id, username: r.username }} />}
             </div>
           )}
         </section>
@@ -1266,7 +1260,7 @@ function Recheck() {
 
 const ROLES = ['owner', 'admin', 'safety', 'moderator', 'verifier', 'community', 'bots', 'support'];
 // What the owner can give one person or take away (the same list is in the database, migration 146).
-const POWERS = ['reports.view', 'reports.resolve', 'content.remove', 'users.restrict', 'users.suspend', 'users.ban', 'verification.review', 'badges.manage', 'content.boost', 'bots.review', 'announce.send'];
+const POWERS = ['reports.view', 'reports.resolve', 'content.remove', 'users.restrict', 'notice.send', 'users.suspend', 'users.ban', 'verification.review', 'badges.manage', 'content.boost', 'bots.review', 'announce.send'];
 // Only with the admin role.
 const ADMIN_POWERS = ['users.email', 'audit.view', 'roles.manage'];
 

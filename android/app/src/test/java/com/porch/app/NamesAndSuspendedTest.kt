@@ -51,4 +51,13 @@ class NamesAndSuspendedTest {
             }
         } }
     }
+
+    @Test fun messageAsPorch() {
+        fakeApp(); Fake.signIn()
+        val words = com.porch.app.ui.settings.proofWords("cha.ghor")
+        for (dark in listOf(false, true)) shot("message-as-porch", dark) { Column {
+            com.porch.app.ui.settings.RequestCard(com.porch.app.data.VerifyQueueItem(1, "creator", "We share old photos of Dhaka.", "https://example.com/page", "2026-12-26T10:00:00Z", "cha.ghor", "Cha Ghor", isPage = true), false, false, {}, {}, {}, {}, onAsPorch = {})
+            com.porch.app.ui.settings.MessageAsPorchForm("cha.ghor", true, false, words) { _, _ -> }
+        } }
+    }
 }

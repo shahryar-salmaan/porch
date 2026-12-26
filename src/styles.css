@@ -1331,6 +1331,9 @@ a.composer-name { display: inline-block; color: inherit; }
 @media (max-width: 640px) { .ep-photo-text { margin-top: 0; } }
 
 /* messages to everyone */
+.from-porch-preview { margin: 6px 0 12px; }
+.from-porch-preview .notification { margin-top: 4px; padding-right: 14px; border: 0; border-radius: 16px; background: var(--soft); }
+.notice-tool { flex-basis: 100%; }
 .bc-preview { display: flex; gap: 10px; align-items: flex-start; background: var(--soft); border-radius: 14px; padding: 12px; }
 .bc-preview img, .broadcast-pic img { width: 40px; height: 40px; border-radius: 10px; flex: none; }
 .broadcast-pic { width: 52px; display: grid; place-items: center; }
