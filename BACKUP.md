@@ -39,6 +39,8 @@ In the repository: **Settings → Secrets and variables → Actions → New repo
 **Actions → Nightly backup → Run workflow**. Both parts should turn green. After that it runs by itself. GitHub emails you if a night fails.
 GitHub turns off nightly jobs in a public repository after 60 days without any change to the code. It emails you first; press **Enable** if that happens.
 
+Videos are not in the backup: each one is deleted by itself after some weeks anyway. Their cover pictures are.
+
 ## Is the backup any good?
 
 Every night, right after saving, GitHub also practises the worst day (`tools/restore-check.sh`): it takes the newest backup from

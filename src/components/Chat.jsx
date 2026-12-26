@@ -1,6 +1,6 @@
 import { listTime } from '../lib/listTime.js';
 import { viewAs } from '../lib/viewAs.js';
-import { isSticker, rememberSticker, stickerRef, stickerSrc, stickerUrl } from '../lib/stickers.js';
+import { isSticker, rememberSticker, stickerRef, stickerShown, stickerSrc, stickerUrl } from '../lib/stickers.js';
 import { EmojiAndStickers, StickerPreview } from './StickerPanel.jsx';
 import { addPhotos, canForward } from '../lib/forward.js';
 import { ownerRemove } from '../lib/ownerRemove.js';
@@ -30,6 +30,9 @@ import { ask, showError, toast, toastAction } from '../lib/feedback.jsx';
 import { Icon } from './Icons.jsx';
 import { MentionList } from './Mentions.jsx';
 import { PhotoViewer } from './PhotoViewer.jsx';
+import { ChatVideo } from './Video.jsx';
+import { videoBody } from '../lib/videos.js';
+import { files } from '../lib/files.js';
 import { useAttachment } from '../lib/attachment.js';
 import { reactionsAsked } from '../lib/reactionsAsked.js';
 import { ChatMenu } from './ChatBits.jsx';
@@ -50,12 +53,14 @@ import { dotsFollow, typingWords } from '../lib/typing.js';
 import { porchPlace, sharedProfileName } from '../lib/porchLinks.js';
 import { SharedProfileCard } from './SharedProfile.jsx';
 import { SendPostSheet, SharedPostCard, sharedPostId } from './SendPost.jsx';
-import { StoryViewer, storyFromReply } from './Stories.jsx';
+import { StoryPicture, StoryViewer, storyFromReply, SUPER_HEART } from './Stories.jsx';
 import { LinkCard } from './LinkCard.jsx';
 import { isOnlyLink, shortLink } from '../lib/linkPreview.js';
 import { CHAT_JUMP_MAX, CHAT_SEARCH_LIMIT, chatSearchPattern, searchSnippet } from '../lib/chatSearch.js';
 import { QUICK_DEFAULT, THEMES, bigEmoji, messageActionTop, themeVars } from '../lib/chatStyle.js';
-import { useShopTheme } from '../lib/looks.js';
+import { useShopTheme, useWorn } from '../lib/looks.js';
+import { bubbleOf } from '../lib/bubbles.js';
+import WornBubble from './WornBubble.jsx';
 import { ShopItemSheet } from './CoinShop.jsx';
 import { loadShop as fetchShop } from '../lib/shop.js';
 import { sameSiteHash, tokenize } from '../lib/richText.js';
@@ -242,7 +247,7 @@ export function ChatList({ section }) {
             const muted = isMuted(c.muted_until);
             return (
               <a key={c.id} className={`chat-row ${unread ? 'unread' : ''} ${muted ? 'muted' : ''}`} href={`#/c/${c.id}`}>
-                <Avatar profile={pic} size={56} />
+                <StoryPicture profile={pic} size={56} />
                 <div className="grow">
                   <div className="chat-top">
                   <strong className="ellipsis chat-title">
@@ -1034,6 +1039,7 @@ function OneChat({ chatId }) {
       const deletedAt = new Date().toISOString();
       const { error } = await supabase.from('messages').update({ deleted_at: deletedAt }).eq('id', m.id);
       if (error) return showError(error);
+      if (m.video) files.videosEnded([m.video.name]);
       setMessages((list) => list.map((message) => message.id === m.id
         ? { ...message, deleted_at: deletedAt, body: '', image_url: null, additional_image_urls: [], audio_url: null }
         : message));
@@ -1051,7 +1057,7 @@ function OneChat({ chatId }) {
   if (chat === null) return <p className="muted center">{t('chatGone')}</p>;
 
   // Every photo of the conversation on this page, oldest first: the full-screen photo slides through them.
-  const album = () => messages.filter((m) => m.image_url && !m.deleted_at && !messageExpired(m) && m.id > (mine?.cleared_id || 0) && !isSticker(m.image_url))
+  const album = () => messages.filter((m) => m.image_url && !m.video && !m.deleted_at && !messageExpired(m) && m.id > (mine?.cleared_id || 0) && !isSticker(m.image_url))
     .flatMap((m) => [m.image_url, ...(m.additional_image_urls || [])].map((ref) => ({ ref, id: m.id, viewer: m.expires_at ? null : me.id })));
   const visibleMessages = messages.filter((m) => m.id > (mine?.cleared_id || 0) && !m.deleted_at && !messageExpired(m));
   const newestFirst = [...visibleMessages].reverse();
@@ -1096,7 +1102,7 @@ function OneChat({ chatId }) {
         <a className="icon-btn" href="#/chats" aria-label={t('back')}><Icon name="back" size={24} /></a>
         {chat.kind === 'direct' && other ? (
           <a className="row grow" href={`#/u/${encodeURIComponent(other.username)}`}>
-            <Avatar profile={other} size={36} />
+            <StoryPicture profile={other} size={36} />
             <span className="chat-who">
               <span className="ellipsis"><strong><PersonName profile={{ ...other, display_name: title }} /></strong> <NameBadges profile={other} /></span>
               <span className="chat-sub"><LastSeen profile={other} live={statusOf(other.id)} /><StreakDays streak={streaks[chatId]} /></span>
@@ -1341,7 +1347,7 @@ function Message({ m: msg, removes = false, onJump = null, flash = false, canPin
   useEffect(() => () => clearTimeout(gesture.current?.timer), []);
   // A reply to a note: the note shows as a small quote above, the reply as the message.
   const note = !msg.deleted_at && !msg.image_url && !msg.audio_url ? parseNoteReply(msg.body) : null;
-  const m = { ...msg, body: note ? note.reply : msg.body };
+  const m = { ...msg, body: note ? note.reply : videoBody(msg) };
   const deleted = Boolean(m.deleted_at);
   const usable = !deleted && !m.sending && !m.failed;
   const myReact = reacts?.find((r) => r.profile_id === meId)?.emoji;
@@ -1402,6 +1408,11 @@ function Message({ m: msg, removes = false, onJump = null, flash = false, canPin
   const [viewing, setViewing] = useState(null);
   const closePhoto = useCallback(() => setViewing(null), []);
 
+  // their bubble from the shop, or yours; pictures, cards and big emoji have a look of their own
+  const worn = bubbleOf(useWorn(m.sender_id, 'bubble'));
+  const plain = deleted || m.poll || m.coins || m.image_url || sharedPostId(m.body) || sharedProfileName(m.body) || (!replied && (bigEmoji(m.body) || (!m.audio_url && isOnlyLink(m.body))));
+  const bubble = plain ? null : worn;
+
   const time = new Date(m.created_at).toLocaleTimeString([], { hour: 'numeric', minute: '2-digit' });
   return (
     <div data-mid={m.id} className={`msg-row ${fromMe ? 'mine' : ''} ${first ? 'first' : ''} ${last ? 'last' : ''} ${m.sending ? 'is-sending' : ''} ${actions ? 'is-picked' : ''} ${flash ? 'flash' : ''}`}>
@@ -1430,7 +1441,7 @@ function Message({ m: msg, removes = false, onJump = null, flash = false, canPin
           // a reply or reaction to a story: a small picture of it, like Instagram
           <div className="story-quote">
             <span className="small muted">
-              {bigEmoji(m.body)
+              {m.body === SUPER_HEART ? t(fromMe ? 'storySuperThem' : 'storySuperYou') : bigEmoji(m.body)
                 ? t(fromMe ? 'storyReactedThem' : 'storyReactedYou')
                 : t(fromMe ? 'storyRepliedThem' : 'storyRepliedYou')}
             </span>
@@ -1441,7 +1452,8 @@ function Message({ m: msg, removes = false, onJump = null, flash = false, canPin
         <div className="msg-bubble-anchor">
         <div
           ref={bubbleRef}
-          className={`bubble ${deleted ? 'deleted' : m.poll ? 'has-poll' : m.coins ? 'has-coins' : ''} ${!deleted && !replied && !m.image_url && bigEmoji(m.body) ? `emoji-only e${bigEmoji(m.body)}` : ''} ${!m.body && m.image_url && !replied ? 'photo-only' : ''} ${!deleted && m.body && m.image_url && !replied && !m.audio_url && !sharedPostId(m.body) ? 'photo-caption' : ''} ${!m.body && isSticker(m.image_url) && !m.additional_image_urls?.length ? 'sticker-only' : ''} ${!deleted && !replied && !m.image_url && (sharedPostId(m.body) || sharedProfileName(m.body)) ? 'post-only' : ''} ${!deleted && !replied && !m.image_url && !m.audio_url && isOnlyLink(m.body) ? 'link-only' : ''}`}
+          className={`bubble ${deleted ? 'deleted' : m.poll ? 'has-poll' : m.coins ? 'has-coins' : ''} ${!deleted && !replied && !m.image_url && bigEmoji(m.body) ? `emoji-only e${bigEmoji(m.body)}` : ''} ${!m.body && m.image_url && !replied ? 'photo-only' : ''} ${!deleted && m.body && m.image_url && !replied && !m.audio_url && !sharedPostId(m.body) ? 'photo-caption' : ''} ${!m.body && isSticker(m.image_url) && !m.additional_image_urls?.length ? 'sticker-only' : ''} ${!deleted && !replied && !m.image_url && (sharedPostId(m.body) || sharedProfileName(m.body)) ? 'post-only' : ''} ${!deleted && !replied && !m.image_url && !m.audio_url && isOnlyLink(m.body) ? 'link-only' : ''} ${bubble ? 'worn-bubble' : ''}`}
+          style={bubble?.css}
           title={new Date(m.created_at).toLocaleString([], { weekday: 'short', hour: 'numeric', minute: '2-digit' })}
           onPointerDown={onPointerDown}
           onPointerMove={onPointerMove}
@@ -1461,6 +1473,7 @@ function Message({ m: msg, removes = false, onJump = null, flash = false, canPin
           onClick={(e) => { if (Date.now() - lastGesture.current < 400 || e.detail > 1) return; if (!deleted) setShowTime((v) => !v); }}
           onDoubleClick={(e) => { if (!usable) return; e.preventDefault(); setShowTime(false); onReact(reactSet[0].kind); }}
         >
+          {bubble && <WornBubble b={bubble} />}
           {replied && (
             // tap to go to the message it answers, like WhatsApp
             <button type="button" className="quote quote-btn" disabled={!onJump || Boolean(replied.deleted_at)} aria-label={t('goToOriginal')}
@@ -1481,12 +1494,13 @@ function Message({ m: msg, removes = false, onJump = null, flash = false, canPin
             <CoinCard coins={m.coins} fromMe={fromMe} to={Object.keys(members).length > 2 ? (m.coins.to === meId ? t('coinsYou') : members[m.coins.to]?.profile?.display_name || t('deletedProfile')) : null} />
           ) : (
             <>
-              {m.image_url && (m.additional_image_urls?.length ? (
+              {m.video && <ChatVideo video={m.video} cover={m.image_url} viewer={m.expires_at ? null : meId} />}
+              {m.image_url && !m.video && (m.additional_image_urls?.length ? (
                 <div className="chat-photo-grid">
                   {[m.image_url, ...m.additional_image_urls].map((ref) =>
                     <ChatAttachmentPhoto key={ref} photoRef={ref} viewer={m.expires_at ? null : meId} onOpen={openPhoto} />)}
                 </div>
-              ) : <ChatAttachmentPhoto photoRef={m.image_url} viewer={m.expires_at ? null : meId} onOpen={openPhoto} />)}
+              ) : <ChatAttachmentPhoto photoRef={stickerShown(m.image_url)} viewer={m.expires_at ? null : meId} onOpen={openPhoto} />)}
               {m.audio_url && <VoicePlayer at={m.audio_url} ms={m.audio_ms} wave={m.audio_wave} id={m.id} unheard={!fromMe && isNewVoice(m)} />}
               {m.body && (sharedPostId(m.body)
                 ? <SharedPostCard id={sharedPostId(m.body)} />
@@ -1533,7 +1547,7 @@ function Message({ m: msg, removes = false, onJump = null, flash = false, canPin
           <Suspense fallback={null}><EmojiPicker meId={meId} selected={myReact ? reactionEmoji(myReact) : null} onClose={closeAll}
             onPick={(e) => onReact(toKind(e))} /></Suspense>
         )}
-        {m.sending && <span className="msg-status">{t('sending')}</span>}
+        {m.sending && <span className="msg-status sending">{t('sending')}</span>}
         {m.failed && (
           <span className="msg-status failed">
             <Icon name="info" size={13} /> {t('notSent')}
@@ -2024,7 +2038,7 @@ function ChatPhotos({ chatId, clearedId, onJump }) {
   const [all, setAll] = useState(false);
   useEffect(() => {
     supabase.from('messages').select('id, image_url, additional_image_urls').eq('chat_id', chatId).gt('id', clearedId)
-      .not('image_url', 'like', '%/stickers/%')   // stickers aren't photos (and no picture at all isn't either)
+      .is('video', null).not('image_url', 'like', '%/stickers/%')   // stickers aren't photos (and no picture at all isn't either)
       .is('deleted_at', null).order('id', { ascending: false }).limit(all ? 90 : 9)
       .then(({ data }) => setList(data || []));
   }, [chatId, clearedId, all]);

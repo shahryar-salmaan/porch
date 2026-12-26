@@ -119,6 +119,11 @@ sh_ input swipe 540 1300 540 900 400; look comments "3 reactions, see who"; tap 
 tap Photo; look photo "1 of 3"
 sh_ input swipe 900 1000 150 1000 200; look next-photo "2 of 3"
 sh_ input keyevent 4
+# a video plays
+go post-video p/5 "The whole lane came out"
+tap "Play video"; look video "Close"; asked "200 GET porch-photos[^ ]*/videos/"
+sleep 3; case $(words) in *"Couldn't play"*|*"not here any more"*) fail "The video doesn't play.";; esac
+sh_ input keyevent 4
 go profile u/nadia "@nadia"
 go my-profile u/salma "@salma"
 tap "Edit your About"; look edit-about "Pronouns"; sh_ input keyevent 4; look my-profile-again "@salma"
@@ -155,6 +160,14 @@ sh_ input keyevent 4; sleep 4; left && fail "One press of back at the top left t
 look back-asks "What's new?"
 sh_ "input keyevent 4; sleep 0.4; input keyevent 4"; sleep 3; left || fail "Pressing back twice didn't leave the app."
 echo "ok  back-leaves"; sh_ am start -n $PKG/.MainActivity > /dev/null
+# a video from the phone is cut, made small and sent
+bash "$HERE/gallery.sh" "$W/gallery.apk"; timeout $((120 * SLOW)) adb install "$W/gallery.apk" > /dev/null
+sh_ pm disable-user com.android.documentsui > /dev/null || true   # only the little gallery answers "choose a video"
+look home-again "What's new?"; tap "What.s new."; look new-post "Add a video"; sleep 3   # (the keyboard comes up)
+tap "Add a video"; look editor "Trim"; sleep 5; tap "Use video"; look chosen "Remove video"; tap Post
+asked "200 POST porch-photos[^ ]*/file/videos/"; echo "ok  video-sent"
+sh_ pm enable com.android.documentsui > /dev/null || true
+sh_ am force-stop $PKG; sh_ am start -n $PKG/.MainActivity > /dev/null
 me() { look "$1-home" "For You"; tap Profile; look "$1" "$2"; }   # after switching, Porch starts at Home again
 me account-one "@salma"
 tap "Switch profile or sign out"; look switch "Add another account"; tap "Add another account"; look add-account "Cancel"

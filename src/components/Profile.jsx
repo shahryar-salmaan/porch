@@ -15,7 +15,7 @@ import { SwitchTo, signOutText } from './SavedAccounts.jsx';
 import { useApp } from '../lib/live.js';
 import { useT } from '../lib/i18n.jsx';
 import { fetchBadges, loadBadgeCatalog, uploadPhoto, friendlyError } from '../lib/util.js';
-import { relationTo, removeFriendship } from '../lib/friends.js';
+import { noteFollow, relationTo, removeFriendship } from '../lib/friends.js';
 import { Avatar, BadgeList, NameBadges, PersonName, StatusLine, avatarColor, CoverPhoto } from './Bits.jsx';
 import { coverMoves, coverPlace, placeWords, plainCover } from '../lib/coverPlace.js';
 import { PostList } from './Feed.jsx';
@@ -212,6 +212,7 @@ export default function Profile({ username }) {
       : await supabase.from('follows').insert({ follower: me.id, followee: profile.id });
     if (error) showError(error, /row-level security/.test(error.message) ? t('cantFollow') : null);
     else if (!following && !counts.requested && profile.is_private && relation !== 'friends') toast(t('followRequested'));
+    if (!error) noteFollow(profile.id, following || counts.requested ? null : profile.is_private && relation !== 'friends' ? 'requested' : 'following');
     refreshRel();
     load();
   }

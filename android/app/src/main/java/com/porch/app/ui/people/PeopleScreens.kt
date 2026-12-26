@@ -186,7 +186,8 @@ private fun SuggestionList(
                     Text(suggestionReason(s) ?: "@${s.username}", style = MaterialTheme.typography.bodySmall,
                         color = MaterialTheme.colorScheme.onSurfaceVariant, maxLines = 2, overflow = TextOverflow.Ellipsis)
                     Spacer(Modifier.height(Space.sm))
-                    if (sent[s.id] != null) com.porch.app.ui.components.ProfileButton(if (sent[s.id] == "requested") "Requested" else "Following", {}, Modifier.fillMaxWidth(), enabled = false)
+                    val now = com.porch.app.data.Followed.of(s.id) ?: sent[s.id]
+                    if (now != null) com.porch.app.ui.components.ProfileButton(if (now == "requested") "Requested" else "Following", {}, Modifier.fillMaxWidth(), enabled = false)
                     else com.porch.app.ui.components.ProfileButton(if (s.reason == "follows_you") "Follow back" else "Follow", { onAdd(s) }, Modifier.fillMaxWidth(), primary = true, enabled = busy[s.id] != true)
                 }
                 IconButton(onClick = { onHide(s) }) {

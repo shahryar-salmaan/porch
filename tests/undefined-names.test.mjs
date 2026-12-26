@@ -12,7 +12,7 @@ const traverse = traverseModule.default || traverseModule;
 const BROWSER = new Set(`window document navigator location localStorage sessionStorage history screen console fetch
   setTimeout clearTimeout setInterval clearInterval requestAnimationFrame cancelAnimationFrame requestIdleCallback queueMicrotask
   URL URLSearchParams Blob File FileReader FormData Image Audio AudioContext MediaRecorder MediaStream Notification Event CustomEvent
-  KeyboardEvent PointerEvent IntersectionObserver ResizeObserver MutationObserver AbortController Response Request Headers
+  KeyboardEvent PointerEvent Path2D IntersectionObserver ResizeObserver MutationObserver AbortController Response Request Headers
   crypto performance matchMedia getComputedStyle createImageBitmap OffscreenCanvas TextEncoder TextDecoder atob btoa caches
   Intl Element HTMLElement Node DOMParser CSS alert confirm prompt structuredClone WebSocket Worker self undefined arguments`.split(/\s+/));
 

@@ -117,6 +117,7 @@ const errorRules = [
   [/Email not confirmed/i, 'err_email_unconfirmed'],
   [/User already registered|already been registered/i, 'err_already_registered'],
   [/Password should be|weak.?password/i, 'err_weak_password'],
+  [/file_video_(limit|room|off)|video_bad/, 'err_video'],
   [/file_too_big/, 'err_file_big'],
   [/file_day_limit/, 'err_file_limit'],
   [/file_no_room/, 'err_file_room'],

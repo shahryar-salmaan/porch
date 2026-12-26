@@ -2,6 +2,7 @@ import { usePin } from '../lib/pins.js';
 import { LinkCard } from './LinkCard.jsx';
 import { Fragment, useCallback, useEffect, useRef, useState, Suspense } from 'react';
 import { useDismiss } from '../lib/useDismiss.js';
+import { noteFollow } from '../lib/friends.js';
 import { supabase } from '../supabase.js';
 import { useApp } from '../lib/live.js';
 import { viewAs } from '../lib/viewAs.js';
@@ -10,6 +11,8 @@ import { useT } from '../lib/i18n.jsx';
 import { pastedPictures } from '../lib/pasted.js';
 import { deletePhotos, fetchBadges, uploadPhoto } from '../lib/util.js';
 import { PhotoViewer } from './PhotoViewer.jsx';
+import { VideoCard } from './Video.jsx';
+import { files } from '../lib/files.js';
 import { Avatar, BadgeIcons, NameBadges, ProfileLink } from './Bits.jsx';
 import { ask, askText, showError, toast, toastAction } from '../lib/feedback.jsx';
 import { MentionInput, MentionText } from './Mentions.jsx';
@@ -181,6 +184,7 @@ export default function PostCard({ post, pinned, onPin, badges, onChanged, start
       ? await supabase.rpc('mod_remove_post', { p_post: post.id, p_reason: reason })
       : await supabase.from('posts').delete().eq('id', post.id);
     if (error) return showError(error);
+    if (post.video) files.videosEnded([post.video.name]);
     if (mine && post.image_url) await deletePhotos(me.id, [post.image_url, ...(post.additional_image_urls || [])]);
     onChanged({ removed: post.id });
   }
@@ -262,6 +266,7 @@ export default function PostCard({ post, pinned, onPin, badges, onChanged, start
     const { error } = await supabase.from('follows').insert({ follower: me.id, followee: post.author_id });
     setFollowing(false);
     if (error) { showError(error.code === '42501' ? t('cantFollow') : error); return; }
+    noteFollow(post.author_id, 'following');
     toast(t('nowFollowing', { name: post.author.display_name }));
     onFollowed?.();
   }
@@ -383,7 +388,8 @@ export default function PostCard({ post, pinned, onPin, badges, onChanged, start
               <span>{post.additional_image_urls?.length ? t('loadPhotos', { n: post.additional_image_urls.length + 1 }) : t('loadPhoto')}</span>
             </button>
           )}
-          {post.image_url && !held && (
+          {post.video && !held && <VideoCard video={post.video} cover={post.image_url} until />}
+          {post.image_url && !post.video && !held && (
             // double-tap (or double-click) a photo to love it, like the app
             <div className="post-img-wrap" onPointerUp={photoTap}>
               <div className={post.additional_image_urls?.length ? 'post-photo-gallery' : undefined}

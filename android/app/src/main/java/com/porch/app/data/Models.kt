@@ -98,6 +98,8 @@ data class FeedPost(
     @SerialName("edited_at") val editedAt: String? = null,
     /** Database update 056: the post's poll, if it has one. */
     val poll: PollView? = null,
+    /** Database update 139: a video; [imageUrl] is its cover. */
+    val video: VideoRef? = null,
     /** Database update 098: coins people gave this post. */
     @SerialName("gift_coins") val giftCoins: Long = 0,
     /** For You (110): seen on an earlier visit; seen, with new comments since; when this visit began. */
@@ -323,6 +325,8 @@ data class Message(
     val poll: ChatPoll? = null,
     /** Porch coins sent with this message (update 120): only the server can write it. */
     val coins: ChatCoins? = null,
+    /** A video (update 139): [imageUrl] is its cover. */
+    val video: VideoRef? = null,
     /** Sent on from another chat (update 132). It never says which. */
     val forwarded: Boolean = false,
     // only on this phone: a message you sent that is still on its way, or didn't go
@@ -343,7 +347,7 @@ data class Message(
 
     /** Words, shared posts, voice messages, photos and stickers can be forwarded (photos and voices are copied into the other chat).
      *  Disappearing messages must not travel on (the website has the same rule: `src/lib/forward.js`). */
-    fun canBeForwarded(): Boolean = deletedAt == null && expiresAt == null && poll == null && coins == null && kind != "system" && !sending && !failed &&
+    fun canBeForwarded(): Boolean = deletedAt == null && expiresAt == null && poll == null && coins == null && video == null && kind != "system" && !sending && !failed &&
         (isVoice || audioUrl == null && (body.isNotBlank() || imageUrl != null)) && photoUrls.all { it.startsWith("chat-media/") || com.porch.app.ui.chats.Stickers.isSticker(it) }
 }
 
@@ -743,6 +747,7 @@ data class InvestigatedMedia(
     @SerialName("audio_url") val audioUrl: String? = null,
     @SerialName("audio_ms") val audioMs: Long? = null,
     @SerialName("created_at") val createdAt: String,
+    val video: VideoRef? = null,
 )
 
 @Serializable

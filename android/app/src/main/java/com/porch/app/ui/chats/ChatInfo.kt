@@ -193,7 +193,7 @@ fun ChatInfoScreen(
     }
 
     viewing?.let { m ->
-        val all = remember(m) { photos.orEmpty().flatMap { x -> x.photoUrls.map { it to x.id } } }
+        val all = remember(m) { photos.orEmpty().filter { it.video == null }.flatMap { x -> x.photoUrls.map { it to x.id } } }
         val start = all.indexOfFirst { it.second == m.id }
         if (start >= 0) com.porch.app.ui.components.PhotoViewer(all.map { it.first }, start, onDismiss = { viewing = null }, link = { attachmentUrl(it) }) { at ->
             TextButton(onClick = { viewing = null; actions.onJump(all[at].second) }) { Text("Go to message") }

@@ -1,3 +1,5 @@
+/* TikTok Sans: free for everyone (Open Font License, public/fonts/TikTokSans-OFL.txt). Bangla and emoji come from the device. */
+@font-face { font-family: 'TikTok Sans'; src: url('./fonts/tiktok-sans.woff2') format('woff2'); font-weight: 300 900; font-display: swap; }
 :root {
   --accent: #d9692b;
   --accent-soft: #fbe9dd;
@@ -9,8 +11,8 @@
   --danger: #c8412f;
   --ok: #2e9e5b;
   --radius: 14px;
-  /* iPhone, iPad and Mac: Apple's San Francisco. Everywhere else: Inter, the closest open font. */
-  font-family: -apple-system, BlinkMacSystemFont, 'Inter Variable', 'Noto Sans Bengali', 'Segoe UI', Roboto, sans-serif;
+  /* The same font everywhere; Bangla and emoji from the device. */
+  font-family: 'TikTok Sans', -apple-system, BlinkMacSystemFont, 'Noto Sans Bengali', 'Segoe UI', Roboto, sans-serif;
   font-optical-sizing: auto;
   color: var(--ink);
   background: var(--bg);
@@ -375,38 +377,67 @@ select.audience { padding: 4px 6px; font-size: 13px; border-radius: 999px; }
 /* Stories */
 .stories-row { display: flex; gap: 8px; overflow-x: auto; padding: 4px 2px 10px; margin: 0 -4px 4px; scrollbar-width: none; }
 .stories-row::-webkit-scrollbar { display: none; }
-.story-item { position: relative; display: flex; flex-direction: column; align-items: center; gap: 4px; flex: none; width: 74px; background: none; border: 0; padding: 0; font: inherit; color: var(--ink); cursor: pointer; }
+.story-item { position: relative; display: flex; flex-direction: column; align-items: center; gap: 4px; flex: none; width: 84px; background: none; border: 0; padding: 0; font: inherit; color: var(--ink); cursor: pointer; }
 .story-ring { border-radius: 50%; padding: 3px; display: inline-grid; background: var(--line); border: 0; cursor: pointer; }
 .story-ring .avatar { border: 2px solid var(--bg); box-sizing: content-box; }
 .story-ring.unseen { background: conic-gradient(#f9ce34, #ee2a7b, #6228d7, #f9ce34); }
 .story-ring.none { background: transparent; }
-.story-add { position: absolute; right: 6px; top: 46px; width: 22px; height: 22px; border-radius: 50%; border: 2px solid var(--bg); background: #1d9bf0; color: #fff; font-weight: 800; line-height: 16px; padding: 0; cursor: pointer; }
-.story-viewer { position: fixed; inset: 0; z-index: 60; background: #000; color: #fff; display: flex; flex-direction: column; max-width: 520px; margin: 0 auto; }
+/* in the chats: drawn round the picture, which keeps its size, so nothing beside it moves */
+.story-around { position: relative; display: inline-grid; flex: none; border-radius: 50%; cursor: pointer; }
+.story-around::before { content: ''; position: absolute; inset: -4px; border-radius: 50%; padding: 2px; background: var(--line); -webkit-mask: linear-gradient(#000 0 0) content-box exclude, linear-gradient(#000 0 0); mask: linear-gradient(#000 0 0) content-box exclude, linear-gradient(#000 0 0); }
+.story-around.unseen::before { background: conic-gradient(#f9ce34, #ee2a7b, #6228d7, #f9ce34); }
+.story-around.close::before { background: #1fbf4f; }
+.story-around:focus-visible { outline: 2px solid var(--accent, #1d9bf0); outline-offset: 5px; }
+.chat-head .story-around { margin-left: 4px; }
+.story-add { position: absolute; right: 6px; top: 60px; width: 22px; height: 22px; border-radius: 50%; border: 2px solid var(--bg); background: #1d9bf0; color: #fff; font-weight: 800; line-height: 16px; padding: 0; cursor: pointer; }
+.story-viewer { position: fixed; inset: 0; z-index: 60; background: #000; color: #fff; max-width: 520px; margin: 0 auto; overflow: hidden; box-shadow: 0 0 0 100vmax rgba(0, 0, 0, .86); animation: story-in .26s cubic-bezier(.2, .9, .3, 1); }
+@keyframes story-in { from { transform: scale(.86); opacity: 0; } }
+.story-cube { position: absolute; inset: 0; overflow: hidden; }
+.story-face { position: absolute; inset: 0; display: flex; flex-direction: column; background: #000; padding-top: 4px; backface-visibility: hidden; }
+.story-shade { position: absolute; inset: 0; background: #000; pointer-events: none; }
+.story-over { position: absolute; top: 4px; left: 0; right: 0; z-index: 2; padding-bottom: 34px; background: linear-gradient(rgba(0, 0, 0, .45), transparent); border-radius: 14px 14px 0 0; pointer-events: none; transition: opacity .16s; }
+.story-over a, .story-over button { pointer-events: auto; }
+.story-face .story-bottom { transition: opacity .16s; }
+.story-face.bare .story-over, .story-face.bare .story-bottom { opacity: 0; }
 .story-bars { display: flex; gap: 4px; padding: 10px 10px 6px; }
 .story-bar { flex: 1; height: 3px; background: rgba(255, 255, 255, 0.35); border-radius: 2px; overflow: hidden; }
 .story-bar span { display: block; height: 100%; background: #fff; }
 .story-top { display: flex; align-items: center; gap: 8px; padding: 4px 10px 8px; }
-.story-name { color: #fff; font-weight: 700; }
-.story-time { color: rgba(255, 255, 255, 0.75); font-size: 13px; flex: 1; }
+.story-name { color: #fff; font-weight: 700; min-width: 0; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+.story-time { color: rgba(255, 255, 255, 0.75); font-size: 13px; flex: 1 0 auto; display: inline-flex; align-items: center; gap: 4px; white-space: nowrap; }
 .story-close { background: none; border: 0; color: #fff; font-size: 22px; cursor: pointer; }
-.story-stage { position: relative; flex: 1; display: grid; place-items: center; overflow: hidden; border-radius: 12px; margin: 0 6px; }
-.story-stage img { max-width: 100%; max-height: 100%; object-fit: contain; }
+.story-stage { position: relative; flex: 1; min-height: 0; display: grid; place-items: center; overflow: hidden; border-radius: 14px; background: #111; touch-action: none; user-select: none; -webkit-user-select: none; -webkit-touch-callout: none; cursor: pointer; }
+.story-stage img { position: absolute; inset: 0; width: 100%; height: 100%; object-fit: contain; }
+.story-stage .story-behind { object-fit: cover; filter: blur(36px); opacity: .5; transform: scale(1.15); }
 .story-text { font-size: 28px; font-weight: 700; text-align: center; padding: 24px; white-space: pre-wrap; overflow-wrap: anywhere; }
 .story-caption { position: absolute; bottom: 16px; left: 12px; right: 12px; text-align: center; background: rgba(0, 0, 0, 0.45); border-radius: 10px; padding: 6px 10px; }
-.story-tap { position: absolute; top: 0; bottom: 0; width: 35%; background: transparent; border: 0; cursor: pointer; }
+.story-tap { position: absolute; top: 0; bottom: 0; width: 30%; background: transparent; border: 0; pointer-events: none; }
 .story-tap.left { left: 0; }
-.story-tap.right { right: 0; width: 65%; }
-.story-bottom { padding: 10px 10px calc(12px + env(safe-area-inset-bottom)); }
+.story-tap.right { right: 0; width: 70%; }
+.story-bottom { position: relative; padding: 10px 10px calc(10px + env(safe-area-inset-bottom)); }
 /* story replies: a row of quick reactions, then a dark pill with a round send button */
-.story-reacts { display: flex; justify-content: space-between; gap: 4px; margin-bottom: 10px; }
-.story-reacts button { border: 0; background: none; font-size: 30px; line-height: 1; padding: 4px; cursor: pointer; transition: transform .12s; }
+.story-reacts { position: absolute; left: 0; right: 0; bottom: 100%; display: grid; grid-template-columns: repeat(4, 62px); justify-content: center; gap: 10px 14px; padding: 60px 0 26px; background: linear-gradient(transparent, rgba(0, 0, 0, .78) 30%); animation: story-up .2s ease-out; }
+@keyframes story-up { from { transform: translateY(18px); opacity: 0; } }
+.story-reacts button { width: 62px; height: 62px; border: 0; background: none; font-size: 42px; line-height: 1; padding: 0; display: grid; place-items: center; cursor: pointer; transition: transform .12s; }
 .story-reacts button.on { background: rgba(255, 255, 255, .26); border-radius: 50%; }
 .story-reacts button:hover, .story-reacts button:active { transform: scale(1.25); }
-.story-reply { display: flex; align-items: center; gap: 8px; background: rgba(20, 20, 20, .72); border: 1px solid rgba(255, 255, 255, .28); border-radius: 999px; padding: 4px 4px 4px 16px; backdrop-filter: blur(8px); }
+.story-row { display: flex; align-items: center; gap: 4px; }
+.story-reply { flex: 1; min-width: 0; height: 48px; display: flex; align-items: center; gap: 8px; border: 1px solid rgba(255, 255, 255, .35); border-radius: 999px; padding: 0 4px 0 18px; }
+.story-hint { color: rgba(255, 255, 255, .7); font-size: 15px; }
+.story-heart { flex: none; width: 48px; height: 48px; display: grid; place-items: center; border: 0; background: none; color: #fff; font-size: 28px; padding: 0; cursor: pointer; touch-action: none; user-select: none; -webkit-user-select: none; -webkit-touch-callout: none; }
+.story-heart > span { display: grid; animation: story-pop .32s cubic-bezier(.3, 1.8, .5, 1); }
+@keyframes story-pop { from { transform: scale(.6); } }
+.story-heart.on { color: #ff3040; }
+.story-heart .super { color: #ff3d7f; filter: drop-shadow(0 0 7px rgba(176, 44, 224, .9)); }
+.story-hearts { position: absolute; inset: 0; pointer-events: none; z-index: 4; overflow: hidden; }
+.story-hearts canvas { width: 100%; height: 100%; }
+.story-rain { position: absolute; bottom: 0; font-size: 44px; line-height: 1; opacity: 0; animation: story-rain 1.3s ease-out both; }
+@keyframes story-rain { 0% { transform: translateY(0) rotate(var(--turn)) scale(0); opacity: 1; } 15% { transform: translateY(-120px) rotate(var(--turn)) scale(var(--big)); } 70% { opacity: 1; } 100% { transform: translateY(-560px) rotate(var(--turn)) scale(var(--big)); opacity: 0; } }
 .story-reply input { flex: 1; min-width: 0; background: none; border: 0; color: #fff; font-size: 15px; padding: 10px 0; outline: none; }
 .story-reply input::placeholder { color: rgba(255, 255, 255, .7); }
 .story-send { width: 40px; height: 40px; border-radius: 50%; border: 0; background: #fff; color: #000; display: grid; place-items: center; cursor: pointer; }
-.story-staff { display: block; margin: 8px auto 0; color: #ff8a80; font-size: 13px; }
+.story-more { position: relative; display: inline-flex; }
+.story-menu { position: absolute; top: 100%; right: 0; display: flex; align-items: center; gap: 8px; white-space: nowrap; background: var(--card, #fff); color: #e0362c; border: 1px solid var(--line); border-radius: 14px; padding: 12px 16px; font: inherit; font-weight: 600; cursor: pointer; box-shadow: 0 10px 30px rgba(0, 0, 0, .35); }
 .story-viewer .sheet { color: var(--ink); }
 .story-preview { max-height: 260px; border-radius: 12px; object-fit: contain; }
 .story-text-input { color: #fff; font-size: 20px; font-weight: 700; text-align: center; border-radius: 14px; }
@@ -511,8 +542,8 @@ a.mention:hover { background: color-mix(in srgb, currentColor 24%, transparent);
   --like: #ff3040;
   --radius: 18px;
   --shadow: 0 8px 30px rgba(0, 0, 0, 0.08);
-  /* iPhone, iPad and Mac: Apple's San Francisco. Everywhere else: Inter, the closest open font. */
-  font-family: -apple-system, BlinkMacSystemFont, 'Inter Variable', 'Noto Sans Bengali', 'Segoe UI', Roboto, sans-serif;
+  /* The same font everywhere; Bangla and emoji from the device. */
+  font-family: 'TikTok Sans', -apple-system, BlinkMacSystemFont, 'Noto Sans Bengali', 'Segoe UI', Roboto, sans-serif;
   font-optical-sizing: auto;
   -webkit-font-smoothing: antialiased;
 }
@@ -529,8 +560,8 @@ a.mention:hover { background: color-mix(in srgb, currentColor 24%, transparent);
   --shadow: 0 8px 30px rgba(0, 0, 0, 0.5);
 }
 
-body { font-size: 15px; letter-spacing: -0.01em; background: var(--bg); }
-h1, h2, h3 { letter-spacing: -0.02em; font-weight: 700; }
+body { font-size: 15px; letter-spacing: 0; background: var(--bg); }
+h1, h2, h3 { letter-spacing: -0.01em; font-weight: 700; }
 h1 { font-size: 28px; }
 .icon { display: block; flex: none; }
 
@@ -1059,7 +1090,14 @@ select.audience { appearance: none; -webkit-appearance: none; font: inherit; fon
 .comment-editing { display: flex; align-items: center; gap: 6px; margin: 4px 0; }
 
 /* Chat: a message on its way is faded; one that didn't go says so, with Retry */
-.msg-row.is-sending .bubble { opacity: .55; transition: opacity .2s; }
+/* Looks sent at once; only a message that takes long fades and says "Sending…" (nothing moves for the quick ones). */
+.msg-row.is-sending .bubble { animation: still-sending .25s 2.5s forwards; }
+@keyframes still-sending { to { opacity: .55; } }
+.msg-status.sending { max-height: 0; margin: 0; overflow: hidden; opacity: 0; animation: say-sending .25s 2.5s forwards; }
+@keyframes say-sending { to { max-height: 20px; margin-top: 2px; opacity: 1; } }
+.msg-row.is-sending .bubble.sticker-only img { animation: sticker-in .32s cubic-bezier(.3, 1.6, .5, 1); transform-origin: 100% 100%; }
+@keyframes sticker-in { from { transform: scale(.4); } }
+@media (prefers-reduced-motion: reduce) { .msg-row.is-sending .bubble.sticker-only img { animation: none; } }
 .msg-status { display: flex; align-items: center; gap: 6px; font-size: 12px; color: var(--muted); margin-top: 2px; }
 .msg-row.mine .msg-status { justify-content: flex-end; }
 .msg-status.failed { color: var(--danger); }
@@ -1587,9 +1625,10 @@ button.story-thumb { cursor: pointer; font: inherit; font-weight: 700; font-size
 
 .messages { scrollbar-width: thin; scrollbar-color: var(--line) transparent; }
 .quoted img { object-fit: contain; max-height: min(52vh, 440px); background: var(--soft); }
-.story-stage { min-height: 0; }
+.story-pause { display: none; }
+@media (hover: hover) and (pointer: fine) { .story-pause { display: inline-block; } }
 .story-caption { margin: 0; max-height: 38%; overflow-y: auto; overflow-wrap: anywhere; }
-.story-reacts, .react-picker { max-width: calc(100vw - 24px); overflow-x: auto; }
+.react-picker { max-width: calc(100vw - 24px); overflow-x: auto; }
 .react-picker button { flex: 0 0 44px; min-height: 44px; }
 .msg-sheet-reacts button { flex: 0 0 48px; height: 48px; }
 .msg-sheet-reacts .rx-more { height: 48px; }
@@ -2142,12 +2181,12 @@ input.ma-check { width: 20px; height: 20px; flex: none; margin: 0; }
 @font-face { font-family: 'NF fredoka'; src: url('/fonts/names/fredoka.woff2') format('woff2'); font-display: swap; size-adjust: 106%; }
 @font-face { font-family: 'NF pirata'; src: url('/fonts/names/pirata.woff2') format('woff2'); font-display: swap; size-adjust: 115%; ascent-override: 88%; descent-override: 24%; }
 .name-font { font-weight: 400; letter-spacing: 0; }
-.nf-pacifico { font-family: 'NF pacifico', -apple-system, BlinkMacSystemFont, 'Inter', 'Segoe UI', sans-serif; }
-.nf-caveat { font-family: 'NF caveat', -apple-system, BlinkMacSystemFont, 'Inter', 'Segoe UI', sans-serif; }
-.nf-playfair { font-family: 'NF playfair', -apple-system, BlinkMacSystemFont, 'Inter', 'Segoe UI', sans-serif; }
-.nf-orbitron { font-family: 'NF orbitron', -apple-system, BlinkMacSystemFont, 'Inter', 'Segoe UI', sans-serif; }
-.nf-fredoka { font-family: 'NF fredoka', -apple-system, BlinkMacSystemFont, 'Inter', 'Segoe UI', sans-serif; }
-.nf-pirata { font-family: 'NF pirata', -apple-system, BlinkMacSystemFont, 'Inter', 'Segoe UI', sans-serif; }
+.nf-pacifico { font-family: 'NF pacifico', -apple-system, BlinkMacSystemFont, 'Segoe UI', sans-serif; }
+.nf-caveat { font-family: 'NF caveat', -apple-system, BlinkMacSystemFont, 'Segoe UI', sans-serif; }
+.nf-playfair { font-family: 'NF playfair', -apple-system, BlinkMacSystemFont, 'Segoe UI', sans-serif; }
+.nf-orbitron { font-family: 'NF orbitron', -apple-system, BlinkMacSystemFont, 'Segoe UI', sans-serif; }
+.nf-fredoka { font-family: 'NF fredoka', -apple-system, BlinkMacSystemFont, 'Segoe UI', sans-serif; }
+.nf-pirata { font-family: 'NF pirata', -apple-system, BlinkMacSystemFont, 'Segoe UI', sans-serif; }
 @font-face { font-family: 'NF pixelify'; src: url('/fonts/names/pixelify.woff2') format('woff2'); font-display: swap; }
 @font-face { font-family: 'NF cherrybomb'; src: url('/fonts/names/cherrybomb.woff2') format('woff2'); font-display: swap; }
 @font-face { font-family: 'NF chicle'; src: url('/fonts/names/chicle.woff2') format('woff2'); font-display: swap; }
@@ -2160,18 +2199,18 @@ input.ma-check { width: 20px; height: 20px; flex: none; margin: 0; }
 @font-face { font-family: 'NF pressstart'; src: url('/fonts/names/pressstart.woff2') format('woff2'); font-display: swap; }
 @font-face { font-family: 'NF galada'; src: url('/fonts/names/galada.woff2') format('woff2'); font-display: swap; }
 @font-face { font-family: 'NF atma'; src: url('/fonts/names/atma.woff2') format('woff2'); font-display: swap; }
-.nf-pixelify { font-family: 'NF pixelify', -apple-system, BlinkMacSystemFont, 'Inter', 'Segoe UI', sans-serif; }
-.nf-cherrybomb { font-family: 'NF cherrybomb', -apple-system, BlinkMacSystemFont, 'Inter', 'Segoe UI', sans-serif; }
-.nf-chicle { font-family: 'NF chicle', -apple-system, BlinkMacSystemFont, 'Inter', 'Segoe UI', sans-serif; }
-.nf-museo { font-family: 'NF museo', -apple-system, BlinkMacSystemFont, 'Inter', 'Segoe UI', sans-serif; }
-.nf-grenze { font-family: 'NF grenze', -apple-system, BlinkMacSystemFont, 'Inter', 'Segoe UI', sans-serif; }
-.nf-newrocker { font-family: 'NF newrocker', -apple-system, BlinkMacSystemFont, 'Inter', 'Segoe UI', sans-serif; }
-.nf-bangers { font-family: 'NF bangers', -apple-system, BlinkMacSystemFont, 'Inter', 'Segoe UI', sans-serif; }
-.nf-rubikglitch { font-family: 'NF rubikglitch', -apple-system, BlinkMacSystemFont, 'Inter', 'Segoe UI', sans-serif; }
-.nf-monoton { font-family: 'NF monoton', -apple-system, BlinkMacSystemFont, 'Inter', 'Segoe UI', sans-serif; }
-.nf-pressstart { font-family: 'NF pressstart', -apple-system, BlinkMacSystemFont, 'Inter', 'Segoe UI', sans-serif; }
-.nf-galada { font-family: 'NF galada', -apple-system, BlinkMacSystemFont, 'Inter', 'Segoe UI', sans-serif; }
-.nf-atma { font-family: 'NF atma', -apple-system, BlinkMacSystemFont, 'Inter', 'Segoe UI', sans-serif; }
+.nf-pixelify { font-family: 'NF pixelify', -apple-system, BlinkMacSystemFont, 'Segoe UI', sans-serif; }
+.nf-cherrybomb { font-family: 'NF cherrybomb', -apple-system, BlinkMacSystemFont, 'Segoe UI', sans-serif; }
+.nf-chicle { font-family: 'NF chicle', -apple-system, BlinkMacSystemFont, 'Segoe UI', sans-serif; }
+.nf-museo { font-family: 'NF museo', -apple-system, BlinkMacSystemFont, 'Segoe UI', sans-serif; }
+.nf-grenze { font-family: 'NF grenze', -apple-system, BlinkMacSystemFont, 'Segoe UI', sans-serif; }
+.nf-newrocker { font-family: 'NF newrocker', -apple-system, BlinkMacSystemFont, 'Segoe UI', sans-serif; }
+.nf-bangers { font-family: 'NF bangers', -apple-system, BlinkMacSystemFont, 'Segoe UI', sans-serif; }
+.nf-rubikglitch { font-family: 'NF rubikglitch', -apple-system, BlinkMacSystemFont, 'Segoe UI', sans-serif; }
+.nf-monoton { font-family: 'NF monoton', -apple-system, BlinkMacSystemFont, 'Segoe UI', sans-serif; }
+.nf-pressstart { font-family: 'NF pressstart', -apple-system, BlinkMacSystemFont, 'Segoe UI', sans-serif; }
+.nf-galada { font-family: 'NF galada', -apple-system, BlinkMacSystemFont, 'Segoe UI', sans-serif; }
+.nf-atma { font-family: 'NF atma', -apple-system, BlinkMacSystemFont, 'Segoe UI', sans-serif; }
 .nf-bangers { padding-right: 0.08em; }
 /* moving frames */
 .frame-art .m-spin { animation: shop-spin 14s linear infinite; transform-origin: 50px 50px; }
@@ -2532,3 +2571,24 @@ button.note-pic { padding: 0; border: 0; background: none; cursor: pointer; }
 [data-slide='back'] { --slide: -100%; }
 @keyframes slide-out { to { transform: translateX(calc(var(--slide) * -1)); } }
 @keyframes slide-in { from { transform: translateX(var(--slide)); } }
+
+/* Chat bubbles from the shop (WornBubble.jsx): the box grows with the words, the drawings stay at its corners. */
+.worn-bubble { position: relative; isolation: isolate; border-radius: 18px !important; background: none !important; border: 0 !important; color: var(--wb-ink) !important;
+  min-width: var(--wb-min); margin: var(--wb-t) max(0px, var(--wb-or) - 2px) var(--wb-b) max(0px, var(--wb-ol) - 6px); padding: 8px calc(13px + var(--wb-r)) 8px calc(13px + var(--wb-l)) !important; }
+.wb-fill { position: absolute; inset: 0; z-index: -1; border-radius: 18px; background: linear-gradient(180deg, var(--wb-a), var(--wb-z)); box-shadow: 0 0 0 1px var(--wb-edge), inset 0 0 0 1px var(--wb-edge); }
+.wb-art { position: absolute; z-index: 1; pointer-events: none; line-height: 0; }
+.wb-art.behind { z-index: -2; }
+.wb-art svg { width: 100%; height: 100%; overflow: visible; display: block; }
+.worn-bubble .quote { background: color-mix(in srgb, currentColor 12%, transparent) !important; color: inherit !important; }
+.worn-bubble.in-shop { display: inline-block; font-size: 15px; font-weight: 400; line-height: 1.35; text-align: start; margin: var(--wb-t) var(--wb-or) var(--wb-b) var(--wb-ol); }
+.shop-pic-bubble { display: grid; place-items: center; }
+.shop-talk.bubbles > .worn-bubble { justify-self: end; max-width: 280px; }
+.my-bubble { display: flex; justify-content: flex-end; margin: 12px 0; }
+
+/* videos (139): the cover with a play sign, then the video in the same place */
+.video-box { font: inherit; position: relative; display: block; width: 100%; aspect-ratio: var(--shape, 1); max-height: 560px; margin-top: 10px; padding: 0; border: 1px solid var(--line); border-radius: 14px; overflow: hidden; background: #000; cursor: pointer; object-fit: contain; }
+.video-box > img { width: 100%; height: 100%; object-fit: cover; display: block; }
+.video-play { position: absolute; inset: 0; margin: auto; width: 58px; height: 58px; display: grid; place-items: center; border-radius: 50%; background: rgb(0 0 0 / 50%); color: #fff; }
+.video-time { position: absolute; left: 8px; bottom: 8px; padding: 3px 9px; border-radius: 99px; background: rgb(0 0 0 / 62%); color: #fff; font-size: 12px; white-space: pre; }
+.bubble .video-box { width: min(260px, 62vw); max-height: 360px; margin: 0; }
+.vid-meter { width: 100%; height: 12px; accent-color: var(--accent, currentColor); }

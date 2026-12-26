@@ -8,9 +8,10 @@ import { setLook } from '../lib/looks.js';
 import { loadShop } from '../lib/shop.js';
 import { LoadFailed } from './Bits.jsx';
 import { ItemPicture, Preview, wornItems } from './CoinShop.jsx';
+import { BubbleWords } from './WornBubble.jsx';
 import { Icon } from './Icons.jsx';
 
-const KINDS = ['frame', 'font', 'name', 'profile', 'effect']; // a chat theme belongs to a chat
+const KINDS = ['frame', 'font', 'name', 'profile', 'effect', 'bubble']; // a chat theme belongs to a chat
 
 /** Your style: put on and take off what you have from the shop, from your own profile. [shopLink]: show the way to the shop. */
 export default function MyStyle({ onClose, shopLink = true }) {
@@ -59,6 +60,7 @@ export default function MyStyle({ onClose, shopLink = true }) {
         </div>
         {!shop && (error ? <LoadFailed error={error} onRetry={load} /> : <p className="muted">{t('loading')}</p>)}
         {shop && <Preview me={me} look={wornItems(shop)} />}
+        {shop && wornItems(shop).bubble && <div className="my-bubble"><BubbleWords item={wornItems(shop).bubble} words={t('myStyleWrites')} /></div>}
         {shop && !mine.length && <p className="muted shop-about">{t('myStyleNone')}</p>}
         {KINDS.filter((k) => mine.some((i) => i.kind === k)).map((k) => (
           <section key={k}>

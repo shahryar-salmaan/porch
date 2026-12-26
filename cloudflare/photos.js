@@ -11,7 +11,12 @@
 //   POST /remove  {"bucket","names"}       delete your files
 //   POST /forget  ["photos/..."]           "these were deleted at Supabase, look again". Anyone may ask, and nothing
 //                                          is taken on trust: a copy goes only when the original really is gone.
-//   every hour                             40 copies are compared with their originals, in turn
+//   GET  /videos/<profile>/<file>.mp4      a post's video
+//   POST /clean   {"names"}                "these videos ended". The database is asked which really did.
+//   every hour                             40 copies are compared with their originals, in turn; ended videos go
+//
+// Videos (update 139) are kept only here, never at Supabase: a post's under videos/, a chat's under chat-videos/.
+// The hourly round for them needs the variable PUBLIC_KEY, the same public key that is in the website.
 //
 // ID pictures never come here.
 const SUPABASE = 'https://lxwgiakafnutzsfbuyay.supabase.co';
@@ -21,6 +26,7 @@ const ALSO_AT_SUPABASE = true;
 
 const ORIGIN = `${SUPABASE}/storage/v1/object/public/`;
 const PATH = /^(photos|bot-avatars)\/[\w-]{1,64}(\/[\w.-]{1,120}){1,3}$/;
+const VIDEO = /^[\da-f-]{36}\/[\w-]{1,120}\.mp4$/;
 const CHAT = /^[\da-f-]{36}\/[\da-f-]{36}\/[\w.-]{1,120}$/;
 const TYPES = new Set(['image/jpeg', 'image/png', 'image/gif', 'image/webp']);
 const BIGGEST = 10 * 1024 * 1024;
@@ -35,6 +41,9 @@ const CORS = {
 const clean = (path) => typeof path === 'string' && !path.includes('..');
 const good = (path) => clean(path) && PATH.test(path);
 const chatFile = (name) => clean(name) && CHAT.test(name);
+const isVideo = (bucket, name) => bucket === 'videos' || (bucket === 'chat-media' && name.endsWith('.mp4'));
+// where a file is kept: chats' videos apart from their photos, so they can be looked through and left out of the backup
+const placeOf = (bucket, name) => `${bucket === 'chat-media' && isVideo(bucket, name) ? 'chat-videos' : bucket}/${name}`;
 // the number at the end skips Supabase's own saved copies, which can outlive a deleted photo
 const original = (path, method) => fetch(`${ORIGIN}${path}?check=${Date.now()}`, { method });
 const no = (status, extra) => new Response(null, { status, headers: { ...CORS, 'cache-control': 'no-store', ...extra } });
@@ -65,12 +74,12 @@ const keep = (env, key, bytes, type, here) => env.PHOTOS.put(key, bytes, { httpM
 
 /** Saves a new file. Returns the answer. */
 async function save(request, env, bucket, name, bytes, type) {
-  const key = `${bucket}/${name}`;
+  const key = placeOf(bucket, name); const video = isVideo(bucket, name);
   const may = await ask(request, 'file_add', { p_bucket: bucket, p_name: name, p_bytes: bytes.byteLength, p_type: type });
-  if (may !== 'ok') return say({ big: 413, type: 415, limit: 429, full: 507 }[may] || 403, { error: may });
+  if (may !== 'ok') return say({ big: 413, type: 415, limit: 429, full: 507, video_limit: 429, video_room: 507 }[may] || 403, { error: may });
   if (await env.PHOTOS.head(key)) return say(409, { error: 'exists' });
   let here = true;
-  if (ALSO_AT_SUPABASE) {
+  if (ALSO_AT_SUPABASE && !video) {
     const there = await asThem(request, `/storage/v1/object/${key}`, { method: 'POST', body: bytes, headers: { 'content-type': type, 'cache-control': 'max-age=3600', 'x-upsert': 'false' } }).catch(() => null);
     if (there?.ok) here = false;
     else if (there && there.status < 500 && /exist|duplicate/i.test(await there.text().catch(() => ''))) return say(409, { error: 'exists' });
@@ -82,8 +91,9 @@ async function save(request, env, bucket, name, bytes, type) {
 
 /** Makes sure a chat's file is here (files from before come over the first time somebody opens them). */
 async function bring(request, env, name) {
-  const key = `chat-media/${name}`;
+  const key = placeOf('chat-media', name);
   if (await env.PHOTOS.head(key)) return true;
+  if (isVideo('chat-media', name)) return false;
   const r = await asThem(request, `/storage/v1/object/authenticated/${key}`).catch(() => null);
   if (!r?.ok) { if (!r || r.status >= 500 || r.status === 429 || r.status === 402) throw new Refused(502, 'busy'); return false; }
   const bytes = await r.arrayBuffer();
@@ -114,10 +124,14 @@ async function byLink(request, env, url, name) {
   if (!chatFile(name) || !/^\d{13}$/.test(until) || !/^[\da-f]{64}$/.test(sig) || Number(until) < Date.now()) return no(403);
   const bytes = new Uint8Array(sig.match(/../g).map((x) => parseInt(x, 16)));
   if (!await crypto.subtle.verify('HMAC', await signer(env), bytes, words(name, until))) return no(403);
-  const key = `chat-media/${name}`;
+  return playable(request, env, placeOf('chat-media', name), 'private, no-store');
+}
+
+/** A file that is played while it loads: the player asks for parts. */
+async function playable(request, env, key, cache) {
   const about = await env.PHOTOS.head(key);
   if (!about) return no(404);
-  const headers = { ...CORS, 'content-type': about.httpMetadata?.contentType || 'application/octet-stream', 'cache-control': 'private, no-store', 'accept-ranges': 'bytes' };
+  const headers = { ...CORS, 'content-type': about.httpMetadata?.contentType || 'application/octet-stream', 'cache-control': cache, 'accept-ranges': 'bytes', 'content-length': String(about.size) };
   if (request.method === 'HEAD') return new Response(null, { headers });
   const part = /^bytes=(\d*)-(\d*)$/.exec(request.headers.get('range') || '');
   if (part && (part[1] || part[2])) {
@@ -126,10 +140,34 @@ async function byLink(request, env, url, name) {
     const to = part[1] && part[2] ? Math.min(Number(part[2]), last) : last;
     if (from > to) return no(416, { 'content-range': `bytes */${about.size}` });
     const file = await env.PHOTOS.get(key, { range: { offset: from, length: to - from + 1 } });
-    return file ? new Response(file.body, { status: 206, headers: { ...headers, 'content-range': `bytes ${from}-${to}/${about.size}` } }) : no(404);
+    return file ? new Response(file.body, { status: 206, headers: { ...headers, 'content-length': String(to - from + 1), 'content-range': `bytes ${from}-${to}/${about.size}` } }) : no(404);
   }
   const file = await env.PHOTOS.get(key);
   return file ? new Response(file.body, { headers }) : no(404);
+}
+
+/** Deletes those of these videos that the database says ended. [headers]: who is asking. */
+async function dropEnded(env, keys, headers) {
+  if (!keys.length) return 0;
+  const r = await fetch(`${SUPABASE}/rest/v1/rpc/videos_gone`, { method: 'POST', headers: { 'content-type': 'application/json', ...headers }, body: JSON.stringify({ p_names: keys.map((k) => k.slice(k.indexOf('/') + 1)) }) });
+  if (!r.ok) return 0;
+  const ended = new Set(await r.json());
+  const files = keys.filter((k) => ended.has(k.slice(k.indexOf('/') + 1)));
+  if (files.length) await env.PHOTOS.delete(files);
+  return files.length;
+}
+
+/** The hourly round: up to 1000 of each kind, going on where the last one stopped. */
+async function sweepVideos(env) {
+  if (!env.PUBLIC_KEY) return;
+  for (const place of ['videos', 'chat-videos']) {
+    const mark = await env.PHOTOS.get(`sweep/${place}`);
+    const cursor = mark ? await mark.text() : '';
+    const page = await env.PHOTOS.list({ prefix: `${place}/`, limit: 1000, ...(cursor && { cursor }) });
+    await dropEnded(env, page.objects.map((o) => o.key), { apikey: env.PUBLIC_KEY }).catch(() => 0);
+    const next = page.truncated ? page.cursor : '';
+    if (next !== cursor) await env.PHOTOS.put(`sweep/${place}`, next);
+  }
 }
 
 // Deletes the copies whose original is gone. When Supabase is slow or down, nothing is deleted.
@@ -153,9 +191,9 @@ async function post(request, env, url, path) {
   }
   if (!/^bearer .{20,}/i.test(request.headers.get('authorization') || '')) return say(401, { error: 'sign_in' });
 
-  const [, bucket, name] = /^file\/(photos|bot-avatars|chat-media)\/(.+)$/.exec(path) || [];
+  const [, bucket, name] = /^file\/(photos|bot-avatars|chat-media|videos)\/(.+)$/.exec(path) || [];
   if (bucket) {
-    if (bucket === 'chat-media' ? !chatFile(name) : !good(`${bucket}/${name}`)) return say(403, { error: 'no' });
+    if (bucket === 'chat-media' ? !chatFile(name) : bucket === 'videos' ? !VIDEO.test(name) : !good(`${bucket}/${name}`)) return say(403, { error: 'no' });
     if (Number(request.headers.get('content-length')) > BIGGEST) return say(413, { error: 'big' });
     const bytes = await request.arrayBuffer();
     if (bytes.byteLength > BIGGEST) return say(413, { error: 'big' });
@@ -172,8 +210,14 @@ async function post(request, env, url, path) {
     const { from, to } = await read(request);
     if (!chatFile(from) || !chatFile(to)) return say(403, { error: 'no' });
     if (!(await ask(request, 'file_open', { p_names: [from] })).includes(from) || !await bring(request, env, from)) return say(404, { error: 'gone' });
-    const file = await env.PHOTOS.get(`chat-media/${from}`);
+    const file = await env.PHOTOS.get(placeOf('chat-media', from));
     return save(request, env, 'chat-media', to, await file.arrayBuffer(), file.httpMetadata?.contentType || '');
+  }
+  if (path === 'clean') {
+    const { names } = await read(request);
+    if (!Array.isArray(names)) return say(400, { error: 'no' });
+    const keys = names.slice(0, 1000).flatMap((n) => (typeof n !== 'string' ? [] : VIDEO.test(n) ? [`videos/${n}`] : chatFile(n) && n.endsWith('.mp4') ? [`chat-videos/${n}`] : []));
+    return say(200, { gone: await dropEnded(env, keys, { authorization: request.headers.get('authorization'), apikey: request.headers.get('apikey') || '' }) });
   }
   if (path === 'remove') {
     const { bucket: from, names } = await read(request);
@@ -202,6 +246,7 @@ export default {
     }
     if (method !== 'GET' && method !== 'HEAD') return no(404);
     if (path.startsWith('object/sign/chat-media/')) return byLink(request, env, url, path.slice(23));
+    if (path.startsWith('videos/')) return VIDEO.test(path.slice(7)) ? playable(request, env, path, 'public, max-age=86400') : no(404);
     if (!good(path)) return no(404);
 
     const kept = await env.PHOTOS.get(path);
@@ -221,6 +266,7 @@ export default {
   },
 
   async scheduled(event, env) {
+    await sweepVideos(env).catch(() => {});   // never in the way of the photos' round
     if (!ALSO_AT_SUPABASE) return;
     const place = await env.PHOTOS.get('sweep/next');
     const cursor = place ? await place.text() : '';

@@ -57,6 +57,7 @@ internal val shopKinds = listOf(
     ShopKind("name", "Colours", PorchIcons.Palette, "Colours for your name, on your profile and in chats. Some of them shimmer on your profile."),
     ShopKind("profile", "Themes", PorchIcons.Person, "Two colours for the top of your profile. Everyone who visits sees them."),
     ShopKind("effect", "Effects", PorchIcons.Sparkles, "Something moving over the top of your profile: across the cover and down behind your picture and name."),
+    ShopKind("bubble", "Bubbles", PorchIcons.MessageFull, "Your messages in a bubble of your own, in all your chats. Everyone you write to sees it."),
     ShopKind("theme", "Chats", PorchIcons.Message, "Themes for your chats. Everyone in the chat sees the theme you pick."),
     ShopKind("mine", "Yours", PorchIcons.Bag, "Everything you have. You can also change what you wear from your profile."),
 )
@@ -259,6 +260,7 @@ internal fun ShopPicture(item: ShopItem, me: Wearer, size: Dp) {
                 maxLines = 2, overflow = TextOverflow.Ellipsis)
         }
         "profile" -> ThemeTile(item, size)
+        "bubble" -> Box(Modifier.height(size), contentAlignment = Alignment.Center) { com.porch.app.ui.components.BubbleWords(item, "Hi!", small = if (size < 60.dp) 0.56f else 0.7f) }
         "effect" -> Box(Modifier.fillMaxWidth().height(size).clip(RoundedCornerShape(14.dp)).background(Brush.verticalGradient(listOf(Color(0xFF3B4A6B), Color(0xFF20263A))))) { CoverEffect(item, Modifier.fillMaxSize()) }
         else -> Column(Modifier.size(size * 1.3f, size), verticalArrangement = Arrangement.spacedBy(size * 0.06f, Alignment.CenterVertically)) {
             val text = (size.value * 0.18f).sp
@@ -312,6 +314,7 @@ internal fun ShopSheetBody(
     val grey = MaterialTheme.colorScheme.onSurfaceVariant
     Column(Modifier.fillMaxWidth().padding(horizontal = Space.xl), horizontalAlignment = Alignment.CenterHorizontally, verticalArrangement = Arrangement.spacedBy(Space.sm)) {
         if (item.kind == "theme") Box(Modifier.padding(vertical = Space.md)) { ThemeTalk(item, who) }
+        else if (item.kind == "bubble") com.porch.app.ui.components.BubbleTalk(item, Modifier.padding(vertical = Space.md))
         // a theme colours the whole top of a profile and an effect falls over it: a small piece looked nothing like it
         else ShopPreview(who, (if (giftTo == null) shop.look() else emptyMap()) + (item.kind to item), whole = item.kind == "profile" || item.kind == "effect")
         Text(when { giftTo != null -> "$giftTo gets it at once and chooses if they use it."; item.kind == "theme" -> "Yours to keep, for any of your chats: open the chat, then Customize."; else -> (if (item.price == 0L) "Free for everyone, and yours to keep." else "Pay once and keep it.") },

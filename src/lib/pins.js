@@ -8,6 +8,10 @@ const types = {
   comment: ['comment_pins', 'post_id', 'comment_id'],
 };
 
+// Each chat's pins as last seen (memory only): opening it again shows the bar at once, not half a second later.
+const lastPins = new Map();
+supabase.auth?.onAuthStateChange?.((event) => { if (event === 'SIGNED_OUT') lastPins.clear(); });
+
 /** The pinned messages of a chat, newest first (several since update 128). `set(id, on)` tells whether it worked. */
 export function usePinnedMessages(chatId, viewer) {
   const [row, setRow] = useState(null);
@@ -20,7 +24,10 @@ export function usePinnedMessages(chatId, viewer) {
       if (document.hidden) return;
       const ticket = ++request;
       const { data, error } = await supabase.from('message_pins').select('message_id, message:messages(*)').eq('chat_id', chatId);
-      if (current && ticket === request && !error) setRow({ chatId, viewer, list: (data || []).map((r) => r.message).filter(Boolean).sort((a, b) => b.id - a.id) });
+      if (!current || ticket !== request || error) return;
+      const next = { chatId, viewer, list: (data || []).map((r) => r.message).filter(Boolean).sort((a, b) => b.id - a.id) };
+      lastPins.set(`${viewer}/${chatId}`, next);
+      setRow(next);
     }
     refresh();
     document.addEventListener('visibilitychange', refresh);
@@ -32,7 +39,8 @@ export function usePinnedMessages(chatId, viewer) {
     setRevision((n) => n + 1);
     return true;
   }
-  return { list: row && row.chatId === chatId && row.viewer === viewer ? row.list : NONE, set };
+  const now = row && row.chatId === chatId && row.viewer === viewer ? row : lastPins.get(`${viewer}/${chatId}`);
+  return { list: now?.list || NONE, set };
 }
 const NONE = [];
 

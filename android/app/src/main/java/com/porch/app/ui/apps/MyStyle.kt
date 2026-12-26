@@ -36,7 +36,7 @@ import kotlinx.coroutines.sync.Mutex
 import kotlinx.coroutines.sync.withLock
 
 /** What a profile wears; a chat theme belongs to a chat. */
-private val styleKinds = listOf("frame", "font", "name", "profile", "effect")
+private val styleKinds = listOf("frame", "font", "name", "profile", "effect", "bubble")
 
 /** Your style: put on and take off what you have from the shop, from your own profile. [onShop] null: no way to the shop from here. */
 @Composable
@@ -71,6 +71,7 @@ internal fun MyStyleBody(shop: Shop?, error: String?, who: Wearer, onWear: (Stri
     Column(Modifier.fillMaxWidth().padding(horizontal = Space.lg).padding(bottom = Space.sm), verticalArrangement = Arrangement.spacedBy(Space.sm)) {
         if (shop == null) { Text(error ?: "Loading…", Modifier.padding(vertical = Space.xl), color = grey); return@Column }
         ShopPreview(who, shop.look())
+        shop.look()["bubble"]?.let { com.porch.app.ui.components.BubbleWords(it, "This is how I write", Modifier.align(Alignment.End)) }
         val mine = shop.items.filter { it.owned && it.kind in styleKinds }
         if (mine.isEmpty()) Text("Nothing here yet. Get hats, fonts and colours in the shop, then change them here any time.",
             Modifier.fillMaxWidth().padding(Space.md), color = grey, textAlign = TextAlign.Center)

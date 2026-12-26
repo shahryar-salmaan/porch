@@ -87,9 +87,9 @@ class ChatHeadDragTest {
         assertTrue(windows().none { it in heads } && layer() == null)
     }
 
-    /** Dropped on the X: it takes hold, lets go again further off, and what was dropped is gone afterwards. */
-    @Test fun `the X takes hold of the heads and closes them`() {
-        assertTrue(onTheX(80f, false)); assertTrue(!onTheX(100f, false)); assertTrue(onTheX(100f, true)); assertTrue(!onTheX(130f, true))
+    /** Dropped in the bin: it takes hold, lets go again further off, and what was dropped is gone afterwards. */
+    @Test fun `the bin takes hold of the heads and closes them`() {
+        assertTrue(overTheBin(80f, false)); assertTrue(!overTheBin(100f, false)); assertTrue(overTheBin(100f, true)); assertTrue(!overTheBin(130f, true))
         org.robolectric.shadows.ShadowChoreographer.setPaused(true)
         org.robolectric.shadows.ShadowChoreographer.setFrameDelay(Duration.ofMillis(16))
         Fake.signIn()
@@ -107,33 +107,42 @@ class ChatHeadDragTest {
         touch(MotionEvent.ACTION_DOWN, 1000f, 600f); touch(MotionEvent.ACTION_MOVE, 900f, 900f)
         pass(500)
         val l = layer()!!
-        val cross = l.getChildAt(1); val head = l.getChildAt(l.childCount - 1)
-        assertEquals("the X is up", 1f, cross.alpha, 0.05f)
-        assertEquals(1f, cross.scaleX, 0.01f)
-        // a little beside the X: the head is drawn onto it
-        val wantX = cross.left + cross.width / 2f - 102 + 120; val wantY = cross.top + cross.height / 2f - 102 - 90
+        val bin = l.getChildAt(1) as BinCircle; val head = l.getChildAt(l.childCount - 1)
+        assertEquals("the bin is up", 1f, bin.alpha, 0.05f)
+        assertEquals(1f, bin.scaleX, 0.01f)
+        // a little beside it: the head is held just above it, and the lid is open
+        val wantX = bin.left + bin.width / 2f - 102 + 120; val wantY = bin.top + bin.height / 2f - 102 - 190
         touch(MotionEvent.ACTION_MOVE, 1000f + wantX - fromX, 600f + wantY - fromY)
         pass(400)
-        assertEquals(cross.left + cross.width / 2f + cross.translationX, head.translationX + 102, 2f)
-        assertEquals(cross.top + cross.height / 2f + cross.translationY, head.translationY + 102, 2f)
-        assertTrue(cross.scaleX > 1.25f)
-        android.graphics.Bitmap.createBitmap(l.width, l.height, android.graphics.Bitmap.Config.ARGB_8888).let { b ->
-            android.graphics.Canvas(b).apply { drawColor(android.graphics.Color.rgb(60, 90, 140)); l.draw(this) }
-            java.io.File("build/shots").mkdirs(); java.io.File("build/shots/head-on-x.png").outputStream().use { b.compress(android.graphics.Bitmap.CompressFormat.PNG, 90, it) }
-        }
+        assertEquals(bin.left + bin.width / 2f + bin.translationX, head.translationX + 102, 2f)
+        assertEquals(bin.top + bin.height / 2f + bin.translationY - 54 * 3, head.translationY + 102, 2f)
+        assertEquals(1f, bin.open, 0.02f)
+        assertTrue(bin.scaleX > 1.25f)
+        val frames = ArrayList<android.graphics.Bitmap>()
+        fun picture() { frames += android.graphics.Bitmap.createBitmap(l.width, 900, android.graphics.Bitmap.Config.ARGB_8888).also { b ->
+            android.graphics.Canvas(b).apply { drawColor(android.graphics.Color.rgb(60, 90, 140)); translate(0f, 900f - l.height); l.draw(this) } } }
+        picture()
         // pulled away: back at the finger
         touch(MotionEvent.ACTION_MOVE, 700f, 900f); pass(500)
         assertEquals(fromX - 300f, head.translationX, 2f)
-        assertEquals(1f, cross.scaleX, 0.01f)
+        assertEquals(1f, bin.scaleX, 0.01f)
         // and dropped on it
         touch(MotionEvent.ACTION_MOVE, 1000f + wantX - fromX, 600f + wantY - fromY); pass(300)
         touch(MotionEvent.ACTION_UP, 1000f + wantX - fromX, 600f + wantY - fromY)
-        assertTrue("it shrinks away first", !shadowOf(service.get()).isStoppedBySelf)
+        assertTrue("it drops in first", !shadowOf(service.get()).isStoppedBySelf)
+        repeat(9) { pass(50); picture() }
+        assertEquals("the lid is shut", 0f, bin.open, 0.01f)
+        android.graphics.Bitmap.createBitmap(500 * frames.size, 900, android.graphics.Bitmap.Config.ARGB_8888).let { b ->
+            android.graphics.Canvas(b).apply { frames.forEachIndexed { i, f -> drawBitmap(f, android.graphics.Rect(367, 0, 867, 900), android.graphics.Rect(i * 500, 0, i * 500 + 495, 900), null) } }
+            java.io.File("build/shots").mkdirs(); java.io.File("build/shots/head-in-bin.png").outputStream().use { b.compress(android.graphics.Bitmap.CompressFormat.PNG, 90, it) }
+        }
         pass(400)
         assertTrue(shadowOf(service.get()).isStoppedBySelf)
         assertEquals(0f, head.alpha, 0.01f)
         assertEquals("nothing flashes back", 0f, (front as ViewGroup).getChildAt(0).alpha, 0f)
         service.destroy(); pass(100)
         assertTrue(windows().none { it === front } && layer() == null)
+        // (they were shown again just before they were taken away, and flashed at their old place: 26 Dec 2026)
+        assertEquals("nothing flashes back at the end", 0f, (front as ViewGroup).getChildAt(0).alpha, 0f)
     }
 }

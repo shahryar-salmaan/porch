@@ -1,27 +1,10 @@
 package com.porch.app.ui.home
 
-import com.porch.app.ui.components.PorchDialog
-import com.porch.app.ui.components.DialogConfirm
-import com.porch.app.ui.components.DialogCancel
 import com.porch.app.ui.components.PorchIcons
-import androidx.compose.foundation.rememberScrollState
-import androidx.compose.foundation.horizontalScroll
-import androidx.compose.animation.AnimatedContent
-import androidx.compose.animation.core.Animatable
-import androidx.compose.animation.core.LinearEasing
-import androidx.compose.animation.core.spring
-import androidx.compose.animation.core.tween
-import androidx.compose.animation.fadeIn
-import androidx.compose.animation.fadeOut
-import androidx.compose.animation.slideInHorizontally
-import androidx.compose.animation.slideOutHorizontally
-import androidx.compose.animation.togetherWith
 import androidx.compose.foundation.BorderStroke
 import androidx.compose.foundation.background
 import androidx.compose.foundation.border
 import androidx.compose.foundation.clickable
-import androidx.compose.foundation.gestures.detectTapGestures
-import androidx.compose.foundation.gestures.detectVerticalDragGestures
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.heightIn
 import androidx.compose.material.icons.filled.CheckCircle
@@ -30,35 +13,25 @@ import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.PaddingValues
 import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.Spacer
-import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.height
-import androidx.compose.foundation.layout.imePadding
-import androidx.compose.foundation.layout.navigationBarsPadding
-import androidx.compose.foundation.layout.offset
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.size
-import androidx.compose.foundation.layout.statusBarsPadding
 import androidx.compose.foundation.layout.width
 import androidx.compose.foundation.lazy.LazyRow
 import androidx.compose.foundation.lazy.items
 import androidx.compose.foundation.shape.CircleShape
 import androidx.compose.foundation.shape.RoundedCornerShape
-import androidx.compose.foundation.text.BasicTextField
 import androidx.compose.material.icons.Icons
-import androidx.compose.material3.CircularProgressIndicator
 import androidx.compose.material3.ExperimentalMaterial3Api
 import androidx.compose.material3.Icon
-import androidx.compose.material3.IconButton
 import androidx.compose.material3.MaterialTheme
 import com.porch.app.ui.components.ModalBottomSheet
 import com.porch.app.ui.components.Text
-import androidx.compose.material3.TextButton
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.collectAsState
 import androidx.compose.runtime.getValue
-import androidx.compose.runtime.mutableIntStateOf
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
 import androidx.compose.runtime.rememberCoroutineScope
@@ -66,46 +39,27 @@ import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
-import androidx.compose.ui.focus.onFocusChanged
 import androidx.compose.ui.graphics.Brush
 import androidx.compose.ui.graphics.Color
-import androidx.compose.ui.graphics.SolidColor
 import androidx.compose.ui.graphics.graphicsLayer
-import androidx.compose.ui.hapticfeedback.HapticFeedbackType
-import androidx.compose.ui.input.pointer.pointerInput
-import androidx.compose.ui.layout.ContentScale
-import androidx.compose.ui.platform.LocalDensity
-import androidx.compose.ui.platform.LocalFocusManager
-import androidx.compose.ui.platform.LocalHapticFeedback
 import androidx.compose.ui.text.font.FontWeight
-import androidx.compose.ui.text.style.TextAlign
 import androidx.compose.ui.text.style.TextOverflow
-import androidx.compose.ui.unit.IntOffset
 import androidx.compose.ui.unit.dp
-import androidx.compose.ui.unit.sp
-import androidx.compose.ui.window.Dialog
-import androidx.compose.ui.window.DialogProperties
-import coil3.compose.AsyncImage
 import com.porch.app.data.AppState
 import com.porch.app.data.Errors
 import com.porch.app.data.Repo
-import com.porch.app.data.Story
 import com.porch.app.data.StoryGroup
-import com.porch.app.data.StoryView
 import com.porch.app.data.attempt
 import com.porch.app.ui.components.Avatar
 import com.porch.app.ui.components.pictureTap
 import com.porch.app.ui.components.shimmer
-import com.porch.app.ui.components.timeAgo
 import com.porch.app.ui.theme.Space
 import kotlinx.coroutines.launch
-import kotlin.math.roundToInt
 
-private const val STORY_MS = 5000
 internal val STORY_COLORS = listOf("#d9692b", "#335577", "#2e9e5b", "#7b5cd6", "#c8412f", "#1f1d1a", "#0a7ea4", "#c2417c", "#b7791f", "#3f51b5")
 
 /** The orange-to-pink ring around someone with a story you haven't seen. */
-private val UnseenRing = Brush.linearGradient(listOf(Color(0xFFFFB347), Color(0xFFFF6B35), Color(0xFFE1306C)))
+internal val UnseenRing = Brush.linearGradient(listOf(Color(0xFFFFB347), Color(0xFFFF6B35), Color(0xFFE1306C), Color(0xFF9B4DFF)))
 
 internal fun hexColor(hex: String): Color =
     runCatching { Color(android.graphics.Color.parseColor(hex)) }.getOrDefault(Color(0xFFD9692B))
@@ -118,9 +72,13 @@ fun StoriesRow(onOpenProfile: (String) -> Unit) {
     var groups by com.porch.app.ui.components.rememberLast<List<StoryGroup>?>("stories", null)
     var viewing by remember { mutableStateOf<Int?>(null) }
     var making by remember { mutableStateOf(false) }
+    val places = remember { StoryPlaces() }
     val scope = rememberCoroutineScope()
-    suspend fun load() { attempt { Repo.storyGroups(me.id) }.onSuccess { groups = it }.onFailure { if (groups == null) groups = emptyList() } }
+    suspend fun load() { StoryTray.load(me.id, evenIfFresh = true); if (groups == null && StoryTray.all(me.id) == null) groups = emptyList() }
     LaunchedEffect(version, me.id) { load() }
+    // watched one from a chat: the circle here changes too
+    val shared = StoryTray.all(me.id)
+    LaunchedEffect(shared, viewing == null) { if (shared != null && viewing == null) groups = shared }
 
     val list = groups
     val mine = list?.firstOrNull { it.profile.id == me.id }
@@ -138,6 +96,7 @@ fun StoriesRow(onOpenProfile: (String) -> Unit) {
                 showAdd = canPost,
                 onClick = { if (mine != null) viewing = list!!.indexOf(mine) else if (canPost) making = true },
                 onAdd = { making = true },
+                place = places.of(me.id),
             )
         }
         if (list == null) items(4) { StoryCircleSkeleton() }
@@ -147,12 +106,13 @@ fun StoriesRow(onOpenProfile: (String) -> Unit) {
                 ring = if (g.unseenClose) RingKind.Close else if (g.unseen) RingKind.Unseen else RingKind.Seen,
                 onClick = { viewing = list!!.indexOf(g) },
                 modifier = Modifier.animateItem(),
+                place = places.of(g.profile.id),
             )
         }
     }
 
     viewing?.let { start ->
-        StoryViewer(list!!, start, onOpenProfile, onClose = { viewing = null; scope.launch { load() } })
+        StoryViewer(list!!, start, onOpenProfile, onClose = { viewing = null; scope.launch { load() } }, places = places)
     }
     if (making) StoryMaker(onClose = { making = false }, onPosted = { scope.launch { load() } })
 }
@@ -167,6 +127,7 @@ fun StoryAvatar(profileId: String, url: String?, name: String, size: androidx.co
     val version by AppState.version.collectAsState()
     var group by com.porch.app.ui.components.rememberLast<StoryGroup?>("story/$profileId", null)
     var open by remember { mutableStateOf(false) }
+    val places = remember { StoryPlaces() }
     val scope = rememberCoroutineScope()
     LaunchedEffect(profileId, version) {
         if (me != null) attempt { Repo.storyGroupFor(me.id, profileId) }.onSuccess { group = it }
@@ -188,7 +149,7 @@ fun StoryAvatar(profileId: String, url: String?, name: String, size: androidx.co
     val framed = com.porch.app.ui.components.wornBy(profileId)["frame"] != null
     val tap = if (g != null) Modifier.pictureTap(size + 6.dp, "Open story") { open = true } else Modifier
     // The ring is behind the picture and nothing is cut round, so a hat or ears from the shop can stick out over it.
-    Box(modifier.then(tap), contentAlignment = Alignment.Center) {
+    Box(modifier.then(places.of(profileId)).then(tap), contentAlignment = Alignment.Center) {
         if (!framed) Box(Modifier.matchParentSize().background(MaterialTheme.colorScheme.background, CircleShape).then(ring))
         else if (g != null) Box(Modifier.matchParentSize().then(when {
             g.unseenClose -> Modifier.border(3.dp, CloseRing, CircleShape)
@@ -202,7 +163,7 @@ fun StoryAvatar(profileId: String, url: String?, name: String, size: androidx.co
     if (open && g != null) StoryViewer(listOf(g), 0, onOpenProfile, onClose = {
         open = false
         scope.launch { me?.let { m -> attempt { Repo.storyGroupFor(m.id, profileId) }.onSuccess { group = it } } }
-    })
+    }, places = places)
 }
 
 private enum class RingKind { None, Seen, Unseen, Close }
@@ -213,22 +174,22 @@ internal val CloseRing = Color(0xFF1FBF4F)
 @Composable
 private fun StoryCircle(
     name: String, avatarUrl: String?, avatarName: String, ring: RingKind, onClick: () -> Unit,
-    modifier: Modifier = Modifier, showAdd: Boolean = false, onAdd: () -> Unit = {},
+    modifier: Modifier = Modifier, showAdd: Boolean = false, onAdd: () -> Unit = {}, place: Modifier = Modifier,
 ) {
     val src = remember { androidx.compose.foundation.interaction.MutableInteractionSource() }
     val press = com.porch.app.ui.components.pressedScale(src, 0.92f)
-    Column(modifier.width(72.dp), horizontalAlignment = Alignment.CenterHorizontally) {
+    Column(modifier.width(84.dp), horizontalAlignment = Alignment.CenterHorizontally) {
         Box(Modifier.graphicsLayer { scaleX = press; scaleY = press }) {
             val ringMod = when (ring) {
-                RingKind.Unseen -> Modifier.border(BorderStroke(2.5.dp, UnseenRing), CircleShape)
-                RingKind.Close -> Modifier.border(2.5.dp, CloseRing, CircleShape)
+                RingKind.Unseen -> Modifier.border(BorderStroke(3.dp, UnseenRing), CircleShape)
+                RingKind.Close -> Modifier.border(3.dp, CloseRing, CircleShape)
                 RingKind.Seen -> Modifier.border(1.5.dp, MaterialTheme.colorScheme.outlineVariant, CircleShape)
                 RingKind.None -> Modifier
             }
             Box(
-                Modifier.size(68.dp).then(ringMod).padding(4.dp).clip(CircleShape)
+                place.size(80.dp).then(ringMod).padding(5.dp).clip(CircleShape)
                     .clickable(interactionSource = src, indication = null, onClickLabel = "Open story", onClick = onClick),
-            ) { Avatar(avatarUrl, avatarName, 60.dp) }
+            ) { Avatar(avatarUrl, avatarName, 70.dp) }
             if (showAdd) Box(
                 Modifier.align(Alignment.BottomEnd).size(24.dp).clip(CircleShape)
                     .background(MaterialTheme.colorScheme.background).padding(2.dp).clip(CircleShape)
@@ -246,390 +207,12 @@ private fun StoryCircle(
 
 @Composable
 private fun StoryCircleSkeleton() {
-    Column(Modifier.width(72.dp), horizontalAlignment = Alignment.CenterHorizontally) {
-        Box(Modifier.padding(4.dp).size(60.dp).clip(CircleShape).shimmer())
+    Column(Modifier.width(84.dp), horizontalAlignment = Alignment.CenterHorizontally) {
+        Box(Modifier.padding(5.dp).size(70.dp).clip(CircleShape).shimmer())
         Spacer(Modifier.height(6.dp))
         Box(Modifier.size(44.dp, 10.dp).clip(RoundedCornerShape(5.dp)).shimmer())
     }
 }
-
-/** Full-screen stories: tap right for next, left for back, hold to pause, swipe down to close. */
-@OptIn(ExperimentalMaterial3Api::class)
-@Composable
-internal fun StoryViewer(groups: List<StoryGroup>, start: Int, onOpenProfile: (String) -> Unit, onClose: () -> Unit, startStory: Long? = null) {
-    val me = AppState.me ?: return
-    var gi by remember { mutableIntStateOf(start) }
-    // a given story (opened from a chat reply), else the first one not seen yet
-    var si by remember { mutableIntStateOf(
-        (startStory?.let { id -> groups[start].stories.indexOfFirst { it.id == id } }?.takeIf { it >= 0 }
-            ?: groups[start].stories.indexOfFirst { it.id !in groups[start].seen }).coerceAtLeast(0)) }
-    var forward by remember { mutableStateOf(true) }
-    var holding by remember { mutableStateOf(false) }
-    var typing by remember { mutableStateOf(false) }
-    var dragging by remember { mutableStateOf(false) }
-    var viewers by remember { mutableStateOf<List<StoryView>?>(null) }
-    // what you already reacted with, for every story in this row
-    val reacted = remember { androidx.compose.runtime.mutableStateMapOf<Long, String>() }
-    LaunchedEffect(Unit) {
-        val ids = groups.filter { it.profile.id != me.id }.flatMap { g -> g.stories.map { it.id } }
-        attempt { Repo.myStoryReactions(me.id, ids) }.onSuccess { found -> found.forEach { (k, v) -> reacted.putIfAbsent(k, v) } }
-    }
-    var confirmDelete by remember { mutableStateOf(false) }
-    var staffRemoving by remember { mutableStateOf(false) }
-    val seenNow = remember { mutableSetOf<Long>() }
-    val scope = rememberCoroutineScope()
-    val haptic = LocalHapticFeedback.current
-    val dragY = remember { com.porch.app.ui.components.Pulled() }
-    val density = LocalDensity.current
-
-    val group = groups.getOrNull(gi)
-    val story = group?.stories?.getOrNull(si)
-    val mine = group?.profile?.id == me.id
-
-    fun next() {
-        val g = groups.getOrNull(gi) ?: return onClose()
-        if (si + 1 < g.stories.size) si++
-        else if (gi + 1 < groups.size) { forward = true; gi++; si = 0 }
-        else onClose()
-    }
-    fun prev() {
-        if (si > 0) si--
-        else if (gi > 0) { forward = false; gi--; si = 0 }
-    }
-
-    // Each story gets its own timer; holding, typing or looking at viewers pauses it.
-    val progress = remember(gi, si) { Animatable(0f) }
-    LaunchedEffect(gi, si) {
-        val s = story ?: return@LaunchedEffect
-        if (!mine && s.id !in group!!.seen && seenNow.add(s.id)) Repo.markStorySeen(s.id, me.id)
-    }
-    val paused = holding || dragging || typing || viewers != null || confirmDelete || staffRemoving
-    LaunchedEffect(gi, si, paused) {
-        if (paused || story == null) return@LaunchedEffect
-        val left = ((1f - progress.value) * STORY_MS).roundToInt()
-        progress.animateTo(1f, tween(left, easing = LinearEasing))
-        next()
-    }
-
-    Dialog(onDismissRequest = onClose, properties = DialogProperties(usePlatformDefaultWidth = false, decorFitsSystemWindows = false)) {
-        val fade = 1f - (dragY.value / with(density) { 600.dp.toPx() }).coerceIn(0f, 0.6f)
-        Column(Modifier.fillMaxSize().background(Color.Black.copy(alpha = fade)).navigationBarsPadding().imePadding()) {
-            AnimatedContent(
-                targetState = gi,
-                transitionSpec = {
-                    val dir = if (forward) 1 else -1
-                    (slideInHorizontally(tween(320)) { it * dir } + fadeIn(tween(200))) togetherWith
-                        (slideOutHorizontally(tween(320)) { -it * dir / 3 } + fadeOut(tween(200)))
-                },
-                label = "storyGroup",
-                // Measure the dynamic controls first; the story gets only the space left above them.
-                modifier = Modifier.weight(1f).fillMaxWidth()
-                    .offset { IntOffset(0, dragY.value.roundToInt()) }
-                    .graphicsLayer { val k = 1f - (dragY.value / 4000f).coerceIn(0f, 0.12f); scaleX = k; scaleY = k }
-                    .pointerInput(Unit) {
-                        detectVerticalDragGestures(
-                            onDragStart = { dragging = true },
-                            onDragEnd = {
-                                dragging = false
-                                if (dragY.value > 140.dp.toPx()) onClose()
-                                else dragY.glide(scope, 0f, spring(dampingRatio = 0.8f))
-                            },
-                            onDragCancel = { dragging = false; dragY.glide(scope, 0f) },
-                        ) { _, dy -> dragY.put((dragY.value + dy).coerceAtLeast(0f)) }
-                    },
-            ) { g ->
-                val grp = groups.getOrNull(g) ?: return@AnimatedContent
-                val st = grp.stories.getOrNull(if (g == gi) si else 0) ?: return@AnimatedContent
-                Box(Modifier.fillMaxSize()) {
-                    // the picture or coloured text
-                    Box(
-                        Modifier.fillMaxSize().statusBarsPadding().padding(top = 8.dp)
-                            .clip(RoundedCornerShape(14.dp))
-                            .background(if (st.imageUrl != null) Color(0xFF111111) else hexColor(st.bg))
-                            .pointerInput(gi, si) {
-                                detectTapGestures(
-                                    onPress = { holding = true; tryAwaitRelease(); holding = false },
-                                    onLongPress = { haptic.performHapticFeedback(HapticFeedbackType.LongPress) },
-                                    onTap = { o -> if (o.x < size.width * 0.3f) prev() else next() },
-                                )
-                            },
-                        contentAlignment = Alignment.Center,
-                    ) {
-                        if (st.imageUrl != null) {
-                            StoryBackdrop(st.imageUrl)
-                            AsyncImage(st.imageUrl, "Story photo", contentScale = ContentScale.Fit, modifier = Modifier.fillMaxSize())
-                            if (st.textBody.isNotBlank()) Text(
-                                st.textBody, color = Color.White, textAlign = TextAlign.Center,
-                                style = MaterialTheme.typography.bodyLarge,
-                                modifier = Modifier.align(Alignment.BottomCenter).padding(Space.lg)
-                                    .background(Color.Black.copy(alpha = 0.5f), RoundedCornerShape(12.dp)).padding(horizontal = 14.dp, vertical = 8.dp),
-                            )
-                        } else Text(
-                            st.textBody, color = Color.White, textAlign = TextAlign.Center, fontWeight = FontWeight.Bold,
-                            fontSize = if (st.textBody.length < 60) 30.sp else 22.sp, lineHeight = if (st.textBody.length < 60) 38.sp else 30.sp,
-                            modifier = Modifier.padding(Space.xl),
-                        )
-                        // a soft shade at the top so the bars and name stay readable on bright photos
-                        Box(Modifier.align(Alignment.TopCenter).fillMaxWidth().height(110.dp)
-                            .background(Brush.verticalGradient(listOf(Color.Black.copy(alpha = 0.45f), Color.Transparent))))
-                    }
-                    // progress bars, name and time
-                    Column(Modifier.statusBarsPadding().padding(top = 16.dp, start = 10.dp, end = 10.dp)) {
-                        Row(horizontalArrangement = Arrangement.spacedBy(3.dp)) {
-                            grp.stories.forEachIndexed { i, _ ->
-                                val fill = when {
-                                    g != gi -> 0f
-                                    i < si -> 1f
-                                    i == si -> progress.value
-                                    else -> 0f
-                                }
-                                Box(Modifier.weight(1f).height(2.5.dp).clip(CircleShape).background(Color.White.copy(alpha = 0.35f))) {
-                                    Box(Modifier.fillMaxWidth(fill).height(2.5.dp).background(Color.White))
-                                }
-                            }
-                        }
-                        Row(Modifier.padding(top = 10.dp), verticalAlignment = Alignment.CenterVertically) {
-                            Row(
-                                Modifier.weight(1f).clip(RoundedCornerShape(20.dp)).clickable { onClose(); onOpenProfile(grp.profile.username) },
-                                verticalAlignment = Alignment.CenterVertically,
-                            ) {
-                                Avatar(grp.profile.avatarUrl, grp.profile.displayName, 32.dp, id = grp.profile.id)
-                                Spacer(Modifier.width(8.dp))
-                                Text(if (grp.profile.id == me.id) "Your story" else grp.profile.displayName,
-                                    color = Color.White, fontWeight = FontWeight.SemiBold, maxLines = 1, overflow = TextOverflow.Ellipsis,
-                                    modifier = Modifier.weight(1f, fill = false))
-                                Spacer(Modifier.width(8.dp))
-                                Text(timeAgo(st.createdAt), color = Color.White.copy(alpha = 0.75f), style = MaterialTheme.typography.bodySmall)
-                                Spacer(Modifier.width(4.dp))
-                                Icon(audienceIcon(st.audience), if (st.audience == "close_friends") "Close friends" else null,
-                                    Modifier.size(13.dp), tint = if (st.audience == "close_friends") CloseRing else Color.White.copy(alpha = 0.75f))
-                            }
-                            IconButton(onClick = onClose) { Icon(PorchIcons.Close, "Close", tint = Color.White) }
-                        }
-                    }
-                }
-            }
-
-            // bottom: your own story shows who saw it; someone else's lets you reply in a chat
-            Box(Modifier.fillMaxWidth().padding(horizontal = Space.md, vertical = 12.dp)) {
-                if (story != null && mine) {
-                    var seen by com.porch.app.ui.components.rememberLast<List<StoryView>?>("story-views/${story.id}", null)
-                    LaunchedEffect(story.id) { attempt { Repo.storyViewers(story.id) }.onSuccess { seen = it } }
-                    StorySeenBar(seen, onOpen = {
-                        seen?.let { viewers = it }
-                        scope.launch { attempt { Repo.storyViewers(story.id) }.onSuccess { seen = it; viewers = it }.onFailure { if (seen == null) AppState.toast(Errors.message(it)) } }
-                    }, onDelete = { if (com.porch.app.data.ViewAs.on) staffRemoving = true else confirmDelete = true })
-                } else if (story != null && group != null) Column {
-                    StoryReply(group.profile.displayName.substringBefore(' '), reacted[story.id],
-                        onReact = { emoji ->
-                            val before = reacted[story.id]
-                            val next = emoji.takeIf { it != before }
-                            if (next == null) reacted.remove(story.id) else reacted[story.id] = next
-                            // kept on the story, so "Seen by" shows it
-                            val saved = attempt { Repo.setStoryReaction(story.id, me.id, next) }
-                            // the first one also goes to their messages, so they hear about it
-                            val told = if (before == null && next != null) attempt {
-                                val quote = story.textBody.ifBlank { "Photo" }.take(60)
-                                val chat = Repo.startDirectChat(group.profile.id)
-                                Repo.sendStoryReply(chat, me.id, next, story.id, "Re your story \"$quote\": $next")
-                            }.onSuccess { AppState.bumpChats() } else null
-                            if (saved.isSuccess || told?.isSuccess == true) null else {
-                                if (before == null) reacted.remove(story.id) else reacted[story.id] = before
-                                Errors.message(saved.exceptionOrNull()!!)
-                            }
-                        },
-                        onFocus = { typing = it },
-                        onSend = { text ->
-                            val quote = story.textBody.ifBlank { "Photo" }.take(60)
-                            attempt {
-                                val chat = Repo.startDirectChat(group.profile.id)
-                                Repo.sendStoryReply(chat, me.id, text, story.id, "Re your story \"$quote\": $text")
-                            }.onSuccess { AppState.bumpChats() }.map { null }.getOrElse { Errors.message(it) }
-                        })
-                    if (me.can("content.remove") || com.porch.app.data.ViewAs.on) TextButton(onClick = { staffRemoving = true }, modifier = Modifier.align(Alignment.CenterHorizontally)) {
-                        Text("Remove story (staff)", color = Color(0xFFFF8A80))
-                    }
-                }
-            }
-        }
-
-        viewers?.let { list ->
-            ModalBottomSheet(onDismissRequest = { viewers = null }) { StoryViewers(list) { p -> viewers = null; onClose(); onOpenProfile(p) } }
-        }
-        if (staffRemoving && story != null) {
-            var reason by remember { mutableStateOf("") }
-            PorchDialog(
-                onDismissRequest = { staffRemoving = false },
-                title = { Text("Remove this story?") },
-                text = {
-                    Column {
-                        val viewing = com.porch.app.data.ViewAs.on
-                        Text("They get a \"We removed your story\" notice" + (if (viewing) "" else " with your reason") + ". This is logged.")
-                        if (viewing) return@Column
-                        Spacer(Modifier.height(Space.sm))
-                        androidx.compose.material3.OutlinedTextField(reason, { reason = it.take(300) },
-                            label = { Text("Reason (they see it)") }, modifier = Modifier.fillMaxWidth())
-                    }
-                },
-                confirmButton = {
-                    DialogConfirm(danger = true, onClick = {
-                        staffRemoving = false
-                        scope.launch {
-                            attempt { Repo.modRemoveStory(story.id, reason.trim()) }
-                                .onSuccess { AppState.toast("Story removed"); onClose() }
-                                .onFailure { AppState.toast(Errors.message(it)) }
-                        }
-                    }) { Text("Remove") }
-                },
-                dismissButton = { DialogCancel(onClick = { staffRemoving = false }) { Text("Cancel") } },
-            )
-        }
-        if (confirmDelete && story != null) com.porch.app.ui.components.ConfirmDialog(
-            "Delete this story?", "It will be gone for everyone.", "Delete", danger = true,
-            onConfirm = {
-                confirmDelete = false
-                scope.launch {
-                    attempt { Repo.deleteStory(story.id) }.onSuccess { AppState.toast("Story deleted"); onClose() }
-                        .onFailure { AppState.toast(Errors.message(it)) }
-                }
-            },
-            onDismiss = { confirmDelete = false },
-        )
-    }
-}
-
-@Composable
-internal fun StoryReply(name: String, reaction: String?, onReact: suspend (String) -> String?, onFocus: (Boolean) -> Unit, onSend: suspend (String) -> String?) {
-    var text by remember { mutableStateOf("") }
-    var focused by remember { mutableStateOf(false) }
-    // shown in place of the hint for a moment (the app's usual messages sit behind this full-screen view)
-    var note by remember { mutableStateOf<String?>(null) }
-    LaunchedEffect(note) { if (note != null) { kotlinx.coroutines.delay(2500); note = null } }
-    var sending by remember { mutableStateOf(false) }
-    val scope = rememberCoroutineScope()
-    val focus = LocalFocusManager.current
-    fun send(body: String, done: String) {
-        if (sending) return
-        sending = true
-        scope.launch {
-            val err = onSend(body)
-            if (err == null) { if (body == text.trim()) { text = ""; focus.clearFocus() }; note = done } else note = err
-            sending = false
-        }
-    }
-    fun react(e: String) {
-        if (sending) return
-        sending = true
-        scope.launch {
-            val err = onReact(e)
-            note = err ?: if (e == reaction) "Reaction removed" else "You reacted $e"
-            sending = false
-        }
-    }
-    Column {
-        androidx.compose.animation.AnimatedVisibility(note != null, Modifier.align(Alignment.CenterHorizontally)) {
-            Text(note.orEmpty(), color = Color.Black, style = MaterialTheme.typography.labelLarge,
-                modifier = Modifier.padding(bottom = 8.dp).background(Color.White, RoundedCornerShape(50)).padding(horizontal = 14.dp, vertical = 6.dp))
-        }
-        // Tap to react, tap the same one again to take it back.
-        com.porch.app.ui.components.GrowIn(text.isBlank() && !focused) {
-            Row(Modifier.fillMaxWidth().horizontalScroll(rememberScrollState()).padding(bottom = 10.dp), horizontalArrangement = Arrangement.SpaceBetween) {
-                STORY_REACTIONS.forEach { e ->
-                    val pop = remember { androidx.compose.animation.core.Animatable(1f) }
-                    val on = e == reaction
-                    Box(Modifier.size(46.dp).clip(CircleShape).background(if (on) Color.White.copy(alpha = 0.28f) else Color.Transparent)
-                        .clickable(enabled = !sending, onClickLabel = if (on) "Take back $e" else "React with $e") {
-                        scope.launch { pop.snapTo(1.5f); pop.animateTo(1f, androidx.compose.animation.core.spring(dampingRatio = 0.4f)) }
-                        react(e)
-                    }, contentAlignment = Alignment.Center) {
-                        com.porch.app.ui.components.Emoji(e, 30.dp, Modifier.graphicsLayer { scaleX = pop.value; scaleY = pop.value })
-                    }
-                }
-            }
-        }
-        // A dark see-through pill, so the words stay readable on bright photos.
-        Row(
-            Modifier.fillMaxWidth().clip(RoundedCornerShape(50)).background(Color.Black.copy(alpha = 0.55f))
-                .border(1.dp, Color.White.copy(alpha = 0.35f), RoundedCornerShape(50)).padding(start = 18.dp, end = 4.dp),
-            verticalAlignment = Alignment.CenterVertically,
-        ) {
-            BasicTextField(
-                text, { text = it.take(500) }, singleLine = true,
-                textStyle = MaterialTheme.typography.bodyLarge.copy(color = Color.White),
-                cursorBrush = SolidColor(Color.White),
-                modifier = Modifier.weight(1f).padding(vertical = 14.dp).onFocusChanged { focused = it.isFocused; onFocus(it.isFocused) },
-                decorationBox = { inner ->
-                    if (text.isEmpty()) Text("Reply to $name…", color = Color.White.copy(alpha = 0.75f),
-                        style = MaterialTheme.typography.bodyLarge, maxLines = 1, overflow = TextOverflow.Ellipsis)
-                    inner()
-                },
-            )
-            androidx.compose.animation.AnimatedVisibility(text.isNotBlank()) {
-                Box(Modifier.padding(4.dp).size(40.dp).clip(CircleShape).background(Color.White)
-                    .clickable(enabled = !sending) { send(text.trim(), "Reply sent ✓") }, contentAlignment = Alignment.Center) {
-                    if (sending) CircularProgressIndicator(Modifier.size(18.dp), color = Color.Black, strokeWidth = 2.dp)
-                    else Icon(PorchIcons.Send, "Send", tint = Color.Black, modifier = Modifier.size(20.dp))
-                }
-            }
-        }
-    }
-}
-
-/** Under your own story: the last few people who saw it, how many, and what they reacted with. */
-@Composable
-internal fun StorySeenBar(seen: List<StoryView>?, onOpen: () -> Unit, onDelete: () -> Unit) {
-    val hearts = seen.orEmpty().mapNotNull { it.reaction }
-    Row(verticalAlignment = Alignment.CenterVertically) {
-        Row(Modifier.clip(CircleShape).clickable(onClick = onOpen).background(Color.White.copy(alpha = 0.12f)).padding(start = 8.dp, end = 16.dp).height(48.dp), verticalAlignment = Alignment.CenterVertically) {
-            val faces = seen.orEmpty().mapNotNull { it.viewer }.take(3)
-            if (faces.isEmpty()) Icon(PorchIcons.Eye, null, Modifier.padding(start = 6.dp), tint = Color.White)
-            else Row(horizontalArrangement = Arrangement.spacedBy((-10).dp)) {
-                faces.forEach { p -> Box(Modifier.border(2.dp, Color(0xFF1F1F1F), CircleShape).padding(2.dp)) { Avatar(p.avatarUrl, p.displayName, 30.dp, id = p.id) } }
-            }
-            Spacer(Modifier.width(8.dp))
-            Text(when { seen == null -> "Seen by"; seen.isEmpty() -> "No views yet"; seen.size == 1 -> "1 view"; else -> "${seen.size} views" },
-                color = Color.White, style = MaterialTheme.typography.labelLarge)
-            if (hearts.isNotEmpty()) {
-                Spacer(Modifier.width(12.dp))
-                hearts.groupingBy { it }.eachCount().entries.sortedByDescending { it.value }.take(3).forEach { com.porch.app.ui.components.Emoji(it.key, 20.dp, Modifier.padding(end = 2.dp)) }
-                Text(" ${hearts.size}", color = Color.White, style = MaterialTheme.typography.labelLarge)
-            }
-        }
-        Spacer(Modifier.weight(1f))
-        IconButton(onClick = onDelete) { Icon(PorchIcons.Trash, "Delete story", tint = Color.White) }
-    }
-}
-
-/** Everyone who saw your story: people who reacted first, then the newest. */
-@Composable
-internal fun StoryViewers(list: List<StoryView>, onOpen: (String) -> Unit) {
-    val reacted = list.count { it.reaction != null }
-    Row(Modifier.padding(horizontal = Space.lg).padding(bottom = Space.sm), verticalAlignment = Alignment.Bottom) {
-        Text(if (list.size == 1) "1 view" else "${list.size} views", style = MaterialTheme.typography.titleLarge.copy(fontWeight = FontWeight.Bold))
-        if (reacted > 0) Text("  ·  " + if (reacted == 1) "1 reaction" else "$reacted reactions", style = MaterialTheme.typography.titleMedium, color = MaterialTheme.colorScheme.onSurfaceVariant)
-    }
-    if (list.isEmpty()) Text("No one has seen it yet.", color = MaterialTheme.colorScheme.onSurfaceVariant, modifier = Modifier.padding(horizontal = Space.lg, vertical = Space.md))
-    val sorted = remember(list) { list.filter { it.viewer != null }.sortedBy { it.reaction == null } }
-    androidx.compose.foundation.lazy.LazyColumn(contentPadding = PaddingValues(bottom = Space.xxl)) {
-        items(sorted, key = { it.viewer!!.id }) { v ->
-            val p = v.viewer!!
-            Row(Modifier.fillMaxWidth().clickable { onOpen(p.username) }.padding(horizontal = Space.lg, vertical = 10.dp), verticalAlignment = Alignment.CenterVertically) {
-                Avatar(p.avatarUrl, p.displayName, 48.dp, id = p.id)
-                Spacer(Modifier.width(Space.md))
-                Column(Modifier.weight(1f)) {
-                    Text(p.displayName, style = MaterialTheme.typography.bodyLarge.copy(fontWeight = FontWeight.SemiBold), maxLines = 1, overflow = TextOverflow.Ellipsis)
-                    Text("@${p.username} · ${timeAgo(v.viewedAt)}", color = MaterialTheme.colorScheme.onSurfaceVariant, style = MaterialTheme.typography.bodySmall, maxLines = 1, overflow = TextOverflow.Ellipsis)
-                }
-                v.reaction?.let { com.porch.app.ui.components.Emoji(it, 28.dp) }
-            }
-        }
-    }
-}
-
-/** Quick reactions under someone's story. */
-private val STORY_REACTIONS = listOf("❤️", "😂", "😮", "😢", "😡", "🔥", "👏", "😍")
-
-
 
 internal fun audienceIcon(a: String) = when (a) {
     "everyone" -> PorchIcons.Globe

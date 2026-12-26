@@ -319,7 +319,19 @@ object ChatCache {
     }
     /** You pulled to refresh: load everything again, not only what changed. */
     fun refreshAll() { extrasAt = 0; forgetStrip() }
-    fun clear() { com.porch.app.ui.components.LastSeen.clear(); forgetStrip(); extrasAt = 0; previews.clear(); loaded.clear(); reactions.clear(); startOf.clear(); freshAt.clear(); readHere.clear(); list = null; listOf = null }
+    /** The pinned messages as last seen, also kept on the phone: the bar is there from the first moment, not half a second later. */
+    private val pinsOf = java.util.concurrent.ConcurrentHashMap<String, List<Message>>()
+    private val pinList = kotlinx.serialization.builtins.ListSerializer(Message.serializer())
+    fun pins(context: android.content.Context, profileId: String, chatId: String): List<Message> = pinsOf.getOrPut("$profileId/$chatId") {
+        com.porch.app.data.OfflineStore.load(context, profileId, "pins-$chatId", pinList).orEmpty()
+    }
+    fun keepPins(context: android.content.Context, profileId: String, chatId: String, list: List<Message>) {
+        if (pinsOf.put("$profileId/$chatId", list) == list) return
+        kotlinx.coroutines.CoroutineScope(kotlinx.coroutines.Dispatchers.IO).launch {
+            com.porch.app.data.OfflineStore.save(context, profileId, "pins-$chatId", pinList, list)
+        }
+    }
+    fun clear() { com.porch.app.ui.components.LastSeen.clear(); pinsOf.clear(); forgetStrip(); extrasAt = 0; previews.clear(); loaded.clear(); reactions.clear(); startOf.clear(); freshAt.clear(); readHere.clear(); list = null; listOf = null }
 
     /**
      * Chats you've read on this phone, and up to when. Opening a chat clears its unread mark at
@@ -394,8 +406,10 @@ fun ChatsScreen(
     onNewChat: () -> Unit,
     onOpenApp: (() -> Unit)? = null,
     onNotificationSettings: (() -> Unit)? = null,
+    onOpenProfile: (String) -> Unit = {},
 ) {
     val me = AppState.me ?: return
+    val stories = rememberChatStories(onOpenProfile)
     var search by rememberSaveable(me.id) { mutableStateOf("") }
     var inbox by rememberSaveable(me.id) { mutableStateOf(ChatInbox.Main) }
     remember { if (com.porch.app.ui.TabReselect.takeChatsOpened()) inbox = ChatInbox.Main }
@@ -612,7 +626,7 @@ fun ChatsScreen(
                     } else items(rows, key = { it.id }) { c ->
                         ChatRow(c, me.id, onOpen = { onOpenChat(c.id) },
                             onChanged = { AppState.bumpChats(); AppState.refreshChatUnread() },
-                            Modifier.animateItem(), ignored = ignoredInbox)
+                            Modifier.animateItem(), ignored = ignoredInbox, stories = stories)
                     }
                     if (searching) {
                         peopleResults(people) { startChat(it) }
@@ -681,7 +695,7 @@ private fun lastWords(c: ChatSummary, meId: String): String = when {
 @Composable
 fun ChatRow(
     c: ChatSummary, meId: String, onOpen: () -> Unit, onChanged: () -> Unit, modifier: Modifier = Modifier,
-    ignored: Boolean = false,
+    ignored: Boolean = false, stories: ChatStories? = null,
 ) {
     val haptics = LocalHapticFeedback.current
     val unread = c.unread > 0
@@ -700,7 +714,8 @@ fun ChatRow(
             verticalAlignment = Alignment.CenterVertically,
         ) {
             val active by AppState.activeNow.collectAsState()
-            Box {
+            val story = stories?.of(c.otherId.takeIf { c.kind == "direct" })
+            Box(if (story == null) Modifier else stories.circle(story, 54.dp) { haptics.performHapticFeedback(HapticFeedbackType.LongPress); openMenu() }) {
                 Avatar(c.picture, c.title, 54.dp, id = c.otherId.takeIf { c.kind == "direct" })
                 com.porch.app.ui.components.ActiveDot(
                     if (c.kind == "direct") active[c.otherId] else null, 16.dp,
@@ -794,6 +809,7 @@ private fun OneChat(
 ) {
     val me = AppState.me
     if (me == null) { Loading(); return }
+    val stories = rememberChatStories(onOpenProfile)
     val context = LocalContext.current
     val clipboard = LocalClipboardManager.current
     val scope = rememberCoroutineScope()
@@ -1031,7 +1047,8 @@ private fun OneChat(
     val isBot = other?.profile?.isBot ?: preview?.isBot ?: false
     val amAdmin = byId[me.id]?.role == "admin"
     val canPin = mine != null && members.all { it.requestState == "open" } && (kind == "direct" || amAdmin)
-    var pins by remember(chatId, me.id) { mutableStateOf<List<Message>>(emptyList()) }
+    var pins by remember(chatId, me.id) { mutableStateOf(ChatCache.pins(context, me.id, chatId)) }
+    LaunchedEffect(pins) { ChatCache.keepPins(context, me.id, chatId, pins) }
     var showingPin by remember(chatId, me.id) { mutableStateOf<Long?>(null) }   // the one in the bar
     var pinsOpen by remember(chatId, me.id) { mutableStateOf(false) }
     var changingPin by remember(chatId, me.id) { mutableStateOf(false) }
@@ -1039,7 +1056,7 @@ private fun OneChat(
         if (resumes > 0 && !changingPin) attempt { Repo.pinnedMessages(chatId) }.onSuccess { pins = it }
     }
     // as they are now (edited or deleted meanwhile), newest message first
-    val pinned = if (!loaded || info == null || mine == null) emptyList()
+    val pinned = if (info == null || mine == null) emptyList()
         else pins.map { messageById[it.id] ?: it }.filter { it.chatId == chatId && it.id > clearedId && it.canBePinned() }
     fun togglePin(message: Message) {
         if (changingPin || !canPin || !message.canBePinned()) return
@@ -1314,6 +1331,12 @@ private fun OneChat(
     // can't tell: when new messages arrive the list keeps the message you saw in place, so
     // it moves up by one for each new message, even though you never scrolled.)
     var stick by remember(chatId) { mutableStateOf(true) }
+    // A video goes alone, with what is written as its words. It is sent from its own page, which shows how far it is.
+    val pickVideo = com.porch.app.ui.components.rememberVideoPick(chat = true) { v, progress ->
+        val (ref, cover) = com.porch.app.data.Videos.upload(me.id, chatId, v, progress)
+        val saved = Repo.sendMessage(chatId, me.id, text.text.trim().ifBlank { com.porch.app.data.Videos.WORDS }, replyTo?.id, listOf(cover), clientId = java.util.UUID.randomUUID().toString(), video = ref)
+        v.forget(); text = TextFieldValue(""); replyTo = null; stick = true; merge(listOf(saved))
+    }
     LaunchedEffect(listState) {
         snapshotFlow { listState.isScrollInProgress to (listState.firstVisibleItemIndex == 0 && listState.firstVisibleItemScrollOffset < 48) }
             .collect { (scrolling, bottom) -> if (scrolling) stick = bottom }
@@ -1554,7 +1577,8 @@ private fun OneChat(
                         modifier = Modifier.clickable(enabled = info != null) { infoOpen = true }) {
                         val active by AppState.activeNow.collectAsState()
                         val otherState = if (kind != "group") active[other?.profileId] else null
-                        Box {
+                        val story = stories.of(other?.profileId.takeIf { kind != "group" })
+                        Box(if (story == null) Modifier else Modifier.padding(start = 2.dp).then(stories.circle(story, 34.dp))) {
                             Avatar(avatarUrl, title.ifEmpty { " " }, 34.dp)
                             com.porch.app.ui.components.ActiveDot(otherState, 10.dp, Modifier.align(Alignment.BottomEnd))
                         }
@@ -1892,6 +1916,7 @@ private fun OneChat(
                     PlusPanel(plusOpen && !recording && editing == null && timerSeconds == 0, controlColor, listOfNotNull(
                         PlusChoice(PorchIcons.Camera, "Camera") { plusOpen = false; takePhoto() },
                         PlusChoice(PorchIcons.Photos, "Photos") { plusOpen = false; pickPhotos() },
+                        if (photos.isEmpty()) PlusChoice(PorchIcons.Video, "Video") { plusOpen = false; pickVideo() } else null,
                         if (text.text.isBlank() && photos.isEmpty()) PlusChoice(PorchIcons.Mic, "Voice", startVoice) else null,
                         if (isBot || members.size < 2) null else PlusChoice(PorchIcons.Poll, "Poll") { plusOpen = false; pollOpen = true },
                         if (isBot || members.size < 2) null else PlusChoice(PorchIcons.Game, "Game") { plusOpen = false; gamesOpen = true },
@@ -2163,7 +2188,7 @@ private fun OneChat(
     }
     deleting?.let { m ->
         ConfirmDialog("Unsend message?", "This will remove the message from the conversation for everyone.", "Unsend", danger = true,
-            onConfirm = { scope.launch { attempt { Repo.deleteMessage(m.id) }.onSuccess { merge(listOf(m.copy(deletedAt = java.time.Instant.now().toString()))) }.onFailure { AppState.toast(Errors.message(it)) } } },
+            onConfirm = { scope.launch { attempt { Repo.deleteMessage(m.id); m.video?.let { com.porch.app.data.FileHost.videosEnded(listOf(it.name)) } }.onSuccess { merge(listOf(m.copy(deletedAt = java.time.Instant.now().toString()))) }.onFailure { AppState.toast(Errors.message(it)) } } },
             onDismiss = { deleting = null })
     }
     reporting?.let { m ->

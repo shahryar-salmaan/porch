@@ -4,8 +4,16 @@ import { supabase } from '../supabase.js';
 // call twice (a double tap, or both people asking at the same time) and never
 // show a "duplicate" error. Each returns { data, error } like supabase calls.
 
+// Whom you followed since the page was opened: suggestions loaded before that look here, or they
+// go on offering "Follow back" to someone you just followed on their profile.
+const followed = new Map();
+export function noteFollow(otherId, now) { if (now) followed.set(otherId, now); else followed.delete(otherId); }
+export const followedNow = (otherId) => followed.get(otherId);
+
 export async function sendRequest(_myId, otherId) {
-  return supabase.rpc('send_friend_request', { p_other: otherId });
+  const answer = await supabase.rpc('send_friend_request', { p_other: otherId });
+  if (!answer.error) noteFollow(otherId, answer.data === 'requested' ? 'requested' : 'following');
+  return answer;
 }
 
 export async function acceptRequest(_myId, otherId) {
@@ -18,7 +26,9 @@ export async function declineRequest(_myId, otherId) {
 
 // Cancels a request you sent, or removes a friend.
 export async function removeFriendship(_myId, otherId) {
-  return supabase.rpc('remove_friend', { p_other: otherId });
+  const answer = await supabase.rpc('remove_friend', { p_other: otherId });
+  if (!answer.error) noteFollow(otherId, null);
+  return answer;
 }
 
 export function relationTo(rel, otherId) {

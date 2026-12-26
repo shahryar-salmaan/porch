@@ -177,6 +177,11 @@ dependencies {
     implementation(libs.supabase.storage)
     implementation(libs.ktor.okhttp)
 
+    // videos: playing them, and shrinking and cutting them on the phone
+    implementation(libs.media3.player)
+    implementation(libs.media3.transformer)
+    implementation(libs.media3.effect)
+
     implementation(libs.coil.compose)
     implementation(libs.coil.network)
     implementation(libs.coil.gif)

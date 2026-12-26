@@ -136,22 +136,22 @@ class OwnerShots {
 
     /** The things in the shop, straight from the database update, so a style the app can't draw is noticed here. */
     private fun updates(vararg names: String) = names.joinToString("\n") { java.io.File("../../supabase/migrations/$it.sql").readText() }
-    private val art by lazy { Regex("set art = '(.*)' where id = '(\\w+)'").findAll(updates("111_shop_frame_art", "114_hats_and_animals", "115_shop_collections", "121_more_effects", "122_palestine_frame"))
+    private val art by lazy { Regex("set art = '(.*)' where id = '(\\w+)'").findAll(updates("111_shop_frame_art", "114_hats_and_animals", "115_shop_collections", "121_more_effects", "122_palestine_frame", "138_chat_bubbles"))
         .associate { it.groupValues[2] to kotlinx.serialization.json.Json.decodeFromString<List<com.porch.app.data.ArtLayer>>(it.groupValues[1]) } }
     private val packs by lazy { Regex("set pack = '(\\w+)' where id in \\((.*)\\)").findAll(updates("115_shop_collections")).groupBy({ it.groupValues[1] }, { it.groupValues[2] })
         .mapValues { (_, v) -> v.flatMap { l -> l.split(", ").map { it.trim('\'') } }.toSet() } }
-    private fun shopItems(vararg owned: String) = Regex("""\('(\w+)', '(\w+)', '([^']+)', (\d+), '([\w-]*)', '\{([^}]*)\}', -?\d+(?:, '(\w+)')?\)""")
-        .findAll(updates("122_palestine_frame", "121_more_effects", "115_shop_collections", "114_hats_and_animals", "109_coin_shop"))
+    private fun shopItems(vararg owned: String) = Regex("""\('(\w+)', '(\w+)', '([^']+)', (\d+), '([^']*)', '\{([^}]*)\}', -?\d+(?:, '(\w+)')?\)""")
+        .findAll(updates("138_chat_bubbles", "122_palestine_frame", "121_more_effects", "115_shop_collections", "114_hats_and_animals", "109_coin_shop"))
         .map { it.groupValues }.map { g -> val (_, id, kind, name, price, style, c) = g; com.porch.app.data.ShopItem(id, kind, name, price.toLong(), style, c.split(',').filter { it.isNotBlank() }, true, id in owned, art = art[id], pack = g[7].ifEmpty { null } ?: packs.entries.firstOrNull { id in it.value }?.key ?: "Classics") }.toList()
     private operator fun List<String>.component6() = get(5)
     private operator fun List<String>.component7() = get(6)
 
     @Test fun shop() {
         val items = shopItems("aurora", "nebula", "script", "dusk", "fireflies")
-        assertEquals(142, items.size)
+        assertEquals(159, items.size)
         val shop = com.porch.app.data.Shop(140, true, mapOf("frame" to "aurora", "name" to "nebula", "font" to "script", "profile" to "dusk", "effect" to "fireflies"), items)
         val me = com.porch.app.ui.apps.Wearer("Nadia Rahman", "nadia", null)
-        listOf("frame", "font", "name", "profile", "effect", "theme").forEach { k ->
+        listOf("frame", "font", "name", "profile", "effect", "theme", "bubble").forEach { k ->
             shot("shop-$k", k != "name") { com.porch.app.ui.apps.ShopBody(shop, null, me, k, {}, false, {}, {}) }
         }
         shot("shop-item", true) { com.porch.app.ui.apps.ShopSheetBody(items.first { it.id == "starlight" }, shop, me, null, false, true, {}, {}, {}, { _, _ -> }) }
@@ -161,7 +161,18 @@ class OwnerShots {
         shot("shop-free", true) { com.porch.app.ui.apps.ShopSheetBody(items.first { it.id == "palestine" }, shop, me, null, false, false, {}, {}, {}, { _, _ -> }) }
         assertEquals(true, shop.wears(items.first { it.id == "aurora" })); assertEquals(false, shop.wears(items.first { it.id == "river" }))
         // every layer of every drawing can be read, and has a colour the app knows
-        assertEquals(70, art.size)
+        assertEquals(87, art.size)
+        items.filter { it.kind == "bubble" }.forEach { i -> val b = com.porch.app.ui.components.BubbleArt.of(i)!!; assertEquals(i.id, 0, b.places.count { it.art.isEmpty() }) }
+        shot("shop-bubble-sheet", true) { com.porch.app.ui.apps.ShopSheetBody(items.first { it.id == "bengaltiger" }, shop, me, null, false, false, {}, {}, {}, { _, _ -> }) }
+        com.porch.app.ui.components.Looks.learn(items)
+        com.porch.app.ui.components.Looks.set("bub", com.porch.app.data.ProfileLook("bub", mapOf("bubble" to "panda"))); com.porch.app.ui.components.Looks.set("bub2", com.porch.app.data.ProfileLook("bub2", mapOf("bubble" to "bengaltiger")))
+        shot("bubble-chat", true) { Column(androidx.compose.ui.Modifier.padding(horizontal = 12.dp)) {
+            val words = listOf("bub" to "The bus leaves at 7", "bub2" to "Ok", "bub2" to "Should I bring anything? I can stop at the shop on my way home from work", "bub" to "Just yourself")
+            words.forEachIndexed { i, (who, w) -> com.porch.app.ui.chats.MessageBubble(com.porch.app.data.Message(i + 1L, "c", who, w, createdAt = "2026-12-26T10:00:00Z"), who == "bub2", first = i != 2, last = i != 1,
+                senderName = null, senderAvatar = null, showAvatar = who == "bub", quoted = null, quotedName = "", reactions = if (i == 2) listOf(com.porch.app.data.MessageReaction(3, "a", "love")) else emptyList(),
+                onLongPress = {}, onReply = {}, onOpenReactions = {}, onOpenSender = {}, onOpenProfile = {}) }
+        } }
+        listOf(true, false).forEach { dark -> shot("bubbles-all", dark) { Column { items.filter { it.kind == "bubble" }.chunked(3).take(6).forEach { r -> androidx.compose.foundation.layout.Row { r.forEach { com.porch.app.ui.components.BubbleWords(it, "Cha at 5?", small = 0.8f) } } } } } }
         items.filter { it.art != null }.forEach { i ->
             val layers = com.porch.app.ui.components.frameArt(i)
             assertEquals(i.id, i.art!!.size, layers.count { it.fill != null || it.line != null })

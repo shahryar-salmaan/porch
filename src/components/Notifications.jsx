@@ -2,7 +2,7 @@ import { Fragment, useCallback, useEffect, useState } from 'react';
 import { supabase } from '../supabase.js';
 import { useApp } from '../lib/live.js';
 import { useT } from '../lib/i18n.jsx';
-import { acceptRequest, declineRequest, removeFriendship } from '../lib/friends.js';
+import { acceptRequest, declineRequest, noteFollow, removeFriendship } from '../lib/friends.js';
 import { Avatar, LoadFailed } from './Bits.jsx';
 import { Icon } from './Icons.jsx';
 import { followSuggestions, followersAmong } from '../lib/feedExtras.js';
@@ -98,6 +98,7 @@ export default function Notifications() {
     setBack(without);
     const { error } = await supabase.from('follows').insert({ follower: me.id, followee: who.id });
     if (error) { setBack((old) => new Set([...old, who.id])); return showError(error); }
+    noteFollow(who.id, 'following');
     toast(t('followedBack', { name: who.display_name }));
     refreshRel();
   }
