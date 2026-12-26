@@ -11,6 +11,7 @@ select cron.schedule('porch-feed-popular', '*/5 * * * *', 'select public.refresh
 select cron.schedule('porch-popular-people', '17 * * * *', 'select public.refresh_popular_people()');
 select cron.schedule('porch-old-videos', '27 * * * *', 'select public.expire_videos()');
 select cron.schedule('porch-old-calls', '41 * * * *', 'select public.tidy_calls()');
+select cron.schedule('porch-old-stories', '13 * * * *', 'select public.expire_stories()');
 
 -- live updates: only these tables (migrations 052, 140)
 do $$ declare t text; begin

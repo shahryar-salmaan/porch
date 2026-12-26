@@ -127,6 +127,7 @@ open class BubbleActivity : ComponentActivity() {
                                     onOpenPost = { id -> openApp("porch://p/$id") },
                                     onOpenApp = { openApp("porch://c/$target") },
                                     onScreen = onScreen,
+                                    onOpenChat = { openChat(it) },
                                 )
                             }
                         }

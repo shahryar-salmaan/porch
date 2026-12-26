@@ -64,6 +64,7 @@ import { bubbleOf } from '../lib/bubbles.js';
 import WornBubble from './WornBubble.jsx';
 import { CallButton, CallLine } from './Call.jsx';
 import { callsWork, startCall } from '../lib/calls.js';
+import { PersonCard } from './PersonCard.jsx';
 import { ShopItemSheet } from './CoinShop.jsx';
 import { loadShop as fetchShop } from '../lib/shop.js';
 import { sameSiteHash, tokenize } from '../lib/richText.js';
@@ -1030,7 +1031,10 @@ function OneChat({ chatId }) {
     toast(t('ownRemoved'));
   }
 
+  const [personId, setPersonId] = useState(null); // someone's picture in a group was clicked
+  const closePerson = useCallback(() => setPersonId(null), []);
   async function act(action, m) {
+    if (action === 'person') return setPersonId(m.sender_id);
     if (action === 'vote') return vote(m, m.choice);
     if (action === 'votes') return setVotesFor(m.id);
     if (action === 'call') return startCall(chatId, other);
@@ -1140,6 +1144,8 @@ function OneChat({ chatId }) {
       {showInfo && <ChatInfo chat={chat} members={members} clearedId={mine?.cleared_id || 0} onJump={jumpTo} onChanged={loadMembers} onEvent={showSoon} onStyle={(c) => setChat((old) => ({ ...old, ...c }))} onClose={() => setShowInfo(false)}
         pinnedCount={pinned.length} onPinned={() => { setShowInfo(false); setPinsOpen(true); }} />}
 
+      {personId && memberById[personId] && <PersonCard chat={chat} member={memberById[personId]} amAdmin={mine?.role === 'admin'} onChanged={loadMembers} onEvent={showSoon} onClose={closePerson} />}
+
       {pinned.length > 0 && !searching && (
         <PinnedBar pins={pinned} showing={showingPin} onAll={() => setPinsOpen(true)}
           onOpen={(m) => { jumpTo(m.id); setShowingPin(nextPin(pinned, m.id)); }} />
@@ -1189,6 +1195,7 @@ function OneChat({ chatId }) {
                 m={m}
                 fromMe={fromMe}
                 sender={sender}
+                inGroup={chat.kind === 'group' && Boolean(memberById[m.sender_id]) && memberById[m.sender_id].role !== 'former'}
                 showSender={chat.kind === 'group' && !fromMe && prev?.sender_id !== m.sender_id}
                 showAvatar={!fromMe && lastOfRun}
                 replied={(() => {
@@ -1333,7 +1340,7 @@ function QuoteThumb({ ref_, viewer }) {
   return <span className="quote-thumb">{url && <img src={url} alt="" loading="lazy" />}</span>;
 }
 
-function Message({ m: msg, removes = false, onJump = null, flash = false, canPin, pinned, fromMe, sender, showSender, showAvatar, first, last, replied, repliedSender, members, onAction, reacts, meId, onReact: saveReact, onRetry, onDiscard, canCall = false }) {
+function Message({ m: msg, removes = false, onJump = null, flash = false, canPin, pinned, fromMe, sender, inGroup = false, showSender, showAvatar, first, last, replied, repliedSender, members, onAction, reacts, meId, onReact: saveReact, onRetry, onDiscard, canCall = false }) {
   // the one you just picked pops up; the ones that load with the chat are simply there
   const [picked, setPicked] = useState(null);
   const onReact = (kind) => { setPicked(kind); saveReact(kind); };
@@ -1415,6 +1422,9 @@ function Message({ m: msg, removes = false, onJump = null, flash = false, canPin
   const [viewing, setViewing] = useState(null);
   const closePhoto = useCallback(() => setViewing(null), []);
 
+  // in a group a click opens the person's card; a new tab still opens the profile
+  const onPerson = inGroup ? (e) => { if (e.ctrlKey || e.metaKey || e.shiftKey) return; e.preventDefault(); onAction('person', m); } : undefined;
+
   // their bubble from the shop, or yours; pictures, cards and big emoji have a look of their own
   const worn = bubbleOf(useWorn(m.sender_id, 'bubble'));
   const plain = deleted || m.poll || m.coins || m.call || m.image_url || sharedPostId(m.body) || sharedProfileName(m.body) || (!replied && (bigEmoji(m.body) || (!m.audio_url && isOnlyLink(m.body))));
@@ -1426,7 +1436,7 @@ function Message({ m: msg, removes = false, onJump = null, flash = false, canPin
       {viewing && (isSticker(viewing.url)
         ? usable && <StickerPreview sticker={stickerRef(viewing.url)} onSend={() => onAction('sticker', m)} onClose={() => setViewing(null)} />
         : <PhotoViewer src={viewing.url} list={viewing.list} start={viewing.start} onClose={closePhoto} />)}
-      {!fromMe && <span className="msg-avatar">{showAvatar && sender ? <a href={`#/u/${encodeURIComponent(sender.username)}`}><Avatar profile={sender} size={28} /></a> : null}</span>}
+      {!fromMe && <span className="msg-avatar">{showAvatar && sender ? <a href={`#/u/${encodeURIComponent(sender.username)}`} onClick={onPerson}><Avatar profile={sender} size={28} /></a> : null}</span>}
       {drag > 0 && (
         <span className="swipe-reply" style={{ opacity: Math.min(1, drag / 64), transform: `scale(${0.6 + Math.min(1, drag / 64) * 0.4})` }}>
           <Icon name="reply" size={18} />
@@ -1435,7 +1445,7 @@ function Message({ m: msg, removes = false, onJump = null, flash = false, canPin
       <div className="msg-col" style={drag ? { transform: `translateX(${drag * way}px)`, transition: 'none' } : undefined}>
         {showSender && (
           <span className="msg-sender">
-            {sender ? <a href={`#/u/${encodeURIComponent(sender.username)}`}>{sender.display_name}</a> : t('deletedUser')} <NameBadges profile={sender} />
+            {sender ? <a href={`#/u/${encodeURIComponent(sender.username)}`} onClick={onPerson}>{sender.display_name}</a> : t('deletedUser')} <NameBadges profile={sender} />
           </span>
         )}
         {note && (

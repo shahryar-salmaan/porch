@@ -50,7 +50,7 @@ import kotlinx.coroutines.launch
 /** What is about to be deleted, counted first. */
 private class Clean(val words: String, val what: VideosCleaned, val place: String, val days: Int = 0, val name: String? = null, val person: String? = null)
 
-private val PLACES = listOf("all" to "All", "posts" to "Posts", "chats" to "Chats")
+private val PLACES = listOf("all" to "All", "posts" to "Posts", "chats" to "Chats", "stories" to "Stories")
 private val AGES = listOf(60 to "Older than 60 days", 30 to "Older than 30 days", 7 to "Older than 7 days", 0 to "All of them")
 
 /** Staff tools → Videos (owner only): how much room videos take, and cleaning up. From chats only totals are shown. */

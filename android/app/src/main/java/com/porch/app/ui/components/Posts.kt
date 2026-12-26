@@ -995,7 +995,7 @@ private fun PostPhotos(post: Long, photos: List<String>, video: com.porch.app.da
     var viewing by remember(post) { mutableStateOf<String?>(null) }
     if (video != null) {
         Box(contentAlignment = Alignment.Center) {
-            VideoCard(video, cover = photos.first(), until = true) { open -> PostPhoto(photos.first(), onOpen = open, onLove = { heart++; onLove() }) }
+            VideoCard(video, cover = photos.first(), until = true, shape = MaterialTheme.shapes.medium) { open -> PostPhoto(photos.first(), onOpen = open, onLove = { heart++; onLove() }) }
             BigHeart(heart)
         }
         return

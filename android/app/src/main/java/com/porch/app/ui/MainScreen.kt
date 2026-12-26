@@ -458,7 +458,7 @@ fun MainScreen() {
             page<SavedPostsRoute> { SavedPostsScreen(back, profile, post) }
             page<TagRoute> { com.porch.app.ui.home.TagScreen(it.toRoute<TagRoute>().tag, back, profile, post) }
             page<PostRoute> { PostScreen(it.toRoute<PostRoute>().id, back, profile) }
-            page<ChatRoute> { ChatScreen(it.toRoute<ChatRoute>().chatId, back, profile, onOpenPost = post, onOpenSettings = { s -> nav.navigate(SettingsSectionRoute(s)) }) }
+            page<ChatRoute> { ChatScreen(it.toRoute<ChatRoute>().chatId, back, profile, onOpenPost = post, onOpenSettings = { s -> nav.navigate(SettingsSectionRoute(s)) }, onOpenChat = { id -> nav.navigate(ChatRoute(id)) }) }
             page<GroupRoute> { GroupScreen(it.toRoute<GroupRoute>().slug, back, profile, post, onCompose = { id -> write(ComposeRoute(id)) }) }
             page<ComposeRoute> { val r = it.toRoute<ComposeRoute>(); ComposeScreen(r.communityId, onDone = back, quoteOf = r.quoteOf) }
             page<NewChatRoute> {

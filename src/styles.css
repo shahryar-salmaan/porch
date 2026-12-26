@@ -2637,3 +2637,21 @@ button.note-pic { padding: 0; border: 0; background: none; cursor: pointer; }
 /* the black tick on a dark page: a thin light edge, or it can't be seen */
 @media (prefers-color-scheme: dark) { :root:not([data-theme="light"]) img.emo[alt^="✔"] { filter: drop-shadow(0 0 .6px #fff) drop-shadow(0 0 .6px #fff); } }
 :root[data-theme="dark"] img.emo[alt^="✔"] { filter: drop-shadow(0 0 .6px #fff) drop-shadow(0 0 .6px #fff); }
+
+/* a name in a story can be pressed, above the places that turn the page */
+.story-stage .story-text, .story-stage .story-caption { pointer-events: none; z-index: 2; }
+.story-stage .mention { pointer-events: auto; }
+
+/* the card of someone in a group (PersonCard) */
+.person-card { gap: 14px; outline: none; }
+.person-card-top { display: flex; align-items: center; gap: 14px; }
+.person-card-top strong { display: block; font-size: 20px; overflow-wrap: anywhere; }
+.person-card-quick { display: grid; grid-auto-flow: column; grid-auto-columns: 1fr; gap: 8px; }
+.person-card button { background: var(--bg); border: 0; color: var(--ink); font: inherit; cursor: pointer; }
+.person-card-quick button { border-radius: 18px; padding: 14px 6px; display: grid; justify-items: center; gap: 6px; font-size: 13px; font-weight: 600; }
+.person-card-more { border-radius: 18px; overflow: hidden; }
+.person-card-more button { display: flex; align-items: center; gap: 16px; width: 100%; padding: 14px 16px; text-align: start; }
+.person-card-more button + button { border-top: 1px solid var(--line); }
+.person-card button.danger { color: var(--danger); }
+@media (hover: hover) { .person-card button:hover { filter: brightness(.96); } }
+@media (min-width: 720px) { .person-card-back { align-items: center; } .person-card { max-width: 400px; border-radius: 22px; } }

@@ -12,7 +12,7 @@ const listen = (l) => { listeners.add(l); return () => listeners.delete(l); };
 export function loadStories(meId, evenIfFresh = false) {
   const go = async () => {
     if (!evenIfFresh && !isStale(kept, meId, Date.now())) return;
-    const cols = 'id, profile_id, image_url, text_body, bg, audience, created_at, author:profiles!stories_profile_id_fkey(id, username, display_name, avatar_url)';
+    const cols = '*, author:profiles!stories_profile_id_fkey(id, username, display_name, avatar_url)';
     // Only you and people you follow (update 025); older databases: every story you may see.
     const tray = async () => {
       const r = await supabase.rpc('story_tray').select(cols);

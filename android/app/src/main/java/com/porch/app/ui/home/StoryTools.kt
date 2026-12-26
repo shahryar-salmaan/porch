@@ -14,7 +14,6 @@ import androidx.compose.foundation.shape.CircleShape
 import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.material3.Icon
 import androidx.compose.material3.MaterialTheme
-import androidx.compose.material3.RangeSlider
 import androidx.compose.material3.SliderDefaults
 import androidx.compose.material3.TextButton
 import androidx.compose.runtime.*
@@ -141,8 +140,15 @@ internal fun DrawPad(d: StoryDraft, pen: Pen, color: Color, width: Float) {
 
 /** Which part of the video goes in the story, a minute at most. */
 @Composable
-internal fun TrimPanel(cut: Cut, whole: Long, onCut: (Cut) -> Unit, onDone: () -> Unit) = Panel("Trim", onDone) {
-    val colors = SliderDefaults.colors(thumbColor = Color.White, activeTrackColor = Color.White, inactiveTrackColor = Color.White.copy(alpha = 0.25f), activeTickColor = Color.Transparent, inactiveTickColor = Color.Transparent)
-    RangeSlider(cut.from.toFloat()..cut.to.toFloat(), { r -> onCut(cut.moved(r.start.toLong(), r.endInclusive.toLong(), whole)) }, valueRange = 0f..whole.toFloat(), colors = colors, modifier = Modifier.padding(horizontal = Space.lg))
-    Text("${Videos.clock(((cut.ms + 999) / 1000).toInt())} chosen" + (if (whole > Cut.MOST) " · one minute at most" else ""), color = Color.White, style = MaterialTheme.typography.bodyMedium, modifier = Modifier.align(Alignment.CenterHorizontally))
+internal fun TrimPanel(cut: Cut, whole: Long, onCut: (Cut) -> Unit, uri: android.net.Uri? = null, at: Long = cut.from, onPeek: (Long?) -> Unit = {}, onDone: () -> Unit) = Panel("Trim", onDone) {
+    val context = androidx.compose.ui.platform.LocalContext.current
+    val strip = remember(uri) { androidx.compose.runtime.mutableStateListOf<android.graphics.Bitmap?>().apply { repeat(10) { add(null) } } }
+    androidx.compose.runtime.LaunchedEffect(uri) {
+        if (uri != null) com.porch.app.data.attempt { kotlinx.coroutines.withContext(kotlinx.coroutines.Dispatchers.IO) { com.porch.app.ui.components.VideoFrames(context, uri).use { f ->
+            val v = f.about()
+            for (n in strip.indices) { val b = f.at(v.ms * n / strip.size, v.w, v.h, 180, exact = false); kotlinx.coroutines.withContext(kotlinx.coroutines.Dispatchers.Main) { strip[n] = b } }
+        } } }
+    }
+    com.porch.app.ui.components.TrimBar(whole, cut, strip, at, cover = false, onCut, onPeek, Modifier.padding(horizontal = Space.lg))
+    Text("${Videos.clock(((cut.ms + 999) / 1000).toInt())} chosen" + (if (whole > Cut.MOST) " · one minute at most" else ""), color = Color.White, style = MaterialTheme.typography.bodyMedium, modifier = Modifier.align(Alignment.CenterHorizontally).padding(top = Space.md))
 }

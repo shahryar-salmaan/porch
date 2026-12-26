@@ -9,6 +9,9 @@ import { ownerRemove } from '../lib/ownerRemove.js';
 import { useT } from '../lib/i18n.jsx';
 import { uploadPhoto } from '../lib/util.js';
 import { Avatar } from './Bits.jsx';
+import { MentionText } from './Mentions.jsx';
+import { APP } from '../config.js';
+import { videoEnded } from '../lib/videos.js';
 import { ask, askText, showError, toast } from '../lib/feedback.jsx';
 import { Emoji } from '../lib/emoji.jsx';
 import { cubeTurn, firstUnseen, storyKeyAction, storyProgress } from '../lib/storyPlayback.js';
@@ -134,6 +137,7 @@ export function StoryViewer({ groups, start, onClose, startStory = null }) {
   const inputRef = useRef(null);
   const hearts = useRef(null);
   const clock = useRef({ storyId: null, elapsed: 0 });
+  const film = useRef(null); // the story's video, when it has one
   const dialogRef = useRef(null);
   const closeRef = useRef(null);
 
@@ -190,6 +194,7 @@ export function StoryViewer({ groups, start, onClose, startStory = null }) {
   // down to close, up to write.
   const touch = useRef(null);
   function stageDown(e) {
+    if (e.target.closest?.('a')) return; // an @name in the words: the press is the link's
     if (e.button || turnRef.current) return;
     e.currentTarget.setPointerCapture?.(e.pointerId);
     touch.current = { x: e.clientX, y: e.clientY, at: performance.now(), way: null, w: e.currentTarget.clientWidth, left: e.currentTarget.getBoundingClientRect().left, bare: setTimeout(() => setBare(true), 220) };
@@ -241,7 +246,9 @@ export function StoryViewer({ groups, start, onClose, startStory = null }) {
     const playback = clock.current;
     const started = performance.now() - playback.elapsed;
     const timer = setInterval(() => {
-      const p = storyProgress(performance.now() - started, STORY_MS);
+      // a video tells its own time (it may wait for the internet)
+      const v = film.current;
+      const p = v?.duration ? (v.ended ? 1 : Math.min(0.999, v.currentTime / v.duration)) : storyProgress(performance.now() - started, STORY_MS);
       setProgress(p);
       if (p === 1) {
         clearInterval(timer);
@@ -253,6 +260,15 @@ export function StoryViewer({ groups, start, onClose, startStory = null }) {
       playback.elapsed = Math.min(STORY_MS, performance.now() - started);
     };
   }, [storyId, paused, next]);
+
+  useEffect(() => {
+    const v = film.current;
+    if (!v) return;
+    const waiting = !ready[storyId];
+    if (paused && !waiting) v.pause();
+    // a browser that wants no sound by itself plays it silently
+    else v.play().catch((e) => { if (e.name === 'NotAllowedError') { v.muted = true; v.play().catch(() => {}); } });
+  }, [storyId, paused, ready]);
 
   useEffect(() => {
     const opener = document.activeElement;
@@ -367,7 +383,7 @@ export function StoryViewer({ groups, start, onClose, startStory = null }) {
       }}
     >
       <div className="story-cube" style={{ transform: pull ? `translateY(${pull}px) scale(${1 - Math.min(0.2, pull / 2400)})` : undefined, borderRadius: pull ? 24 : undefined }}>
-        <StoryFace group={group} si={si} progress={progress} away={-turn} bare={bare} onPhoto={() => setReady((r) => (r[storyId] ? r : { ...r, [storyId]: true }))}
+        <StoryFace group={group} si={si} progress={progress} away={-turn} bare={bare} film={film} onPhoto={() => setReady((r) => (r[storyId] ? r : { ...r, [storyId]: true }))}
           stage={{ onPointerDown: stageDown, onPointerMove: stageMove, onPointerUp: stageUp, onPointerCancel: stageUp }}
           buttons={<>
             {!mine && (can('content.remove') || viewAs) && (
@@ -456,9 +472,11 @@ export function StoryViewer({ groups, start, onClose, startStory = null }) {
 }
 
 // One side of the cube: the bars, who and when, the photo or words, and what is under it.
-function StoryFace({ group, si, progress, away, bare, onPhoto, stage, buttons, taps, onProfile, children }) {
+function StoryFace({ group, si, progress, away, bare, film, onPhoto, stage, buttons, taps, onProfile, children }) {
   const t = useT();
   const story = group.stories[si];
+  const [noFilm, setNoFilm] = useState(null); // couldn't be played: its cover stays
+  const moves = film && story.video && !videoEnded(story.video) && noFilm !== story.id;
   const link = `#/u/${encodeURIComponent(group.profile.username)}`;
   const style = away ? {
     transformOrigin: away < 0 ? '100% 50%' : '0 50%',
@@ -468,8 +486,9 @@ function StoryFace({ group, si, progress, away, bare, onPhoto, stage, buttons, t
     <div className={`story-face ${bare ? 'bare' : ''}`} style={style} aria-hidden={onPhoto ? undefined : true}>
       <div className="story-stage" style={story.image_url ? undefined : { background: story.bg }} {...stage}>
         {story.image_url && <img key={`${story.id}b`} className="story-behind" src={story.image_url} alt="" draggable={false} />}
-        {story.image_url && <img key={story.id} className="story-photo" src={story.image_url} alt="" draggable={false} onLoad={onPhoto} onError={onPhoto} />}
-        {story.text_body && <p className={story.image_url ? 'story-caption' : 'story-text'}>{story.text_body}</p>}
+        {story.image_url && !moves && <img key={story.id} className="story-photo" src={story.image_url} alt="" draggable={false} onLoad={onPhoto} onError={onPhoto} />}
+        {moves && <video key={story.id} ref={film} className="story-photo" src={`${APP.photosUrl}/videos/${story.video.name}`} poster={story.image_url} playsInline onPlaying={onPhoto} onError={() => setNoFilm(story.id)} />}
+        {story.text_body && <p className={story.image_url ? 'story-caption' : 'story-text'} onClick={(e) => { if (e.target.closest('a')) onProfile?.(); }}><MentionText text={story.text_body} /></p>}
         {taps}
       </div>
       <div className="story-over">
@@ -678,7 +697,7 @@ function StoryMaker({ onClose, onPosted }) {
  * longer see it: the database decides.
  */
 export async function storyFromReply(meId, storyId) {
-  const cols = 'id, profile_id, image_url, text_body, bg, audience, created_at, expires_at, author:profiles!stories_profile_id_fkey(id, username, display_name, avatar_url)';
+  const cols = '*, author:profiles!stories_profile_id_fkey(id, username, display_name, avatar_url)';
   const { data: story, error } = await supabase.from('stories').select(cols).eq('id', storyId).maybeSingle();
   if (error) throw error;
   if (!story?.author) return null;
