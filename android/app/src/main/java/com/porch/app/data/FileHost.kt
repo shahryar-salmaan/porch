@@ -9,6 +9,8 @@ import kotlin.time.Duration.Companion.minutes
 import io.github.jan.supabase.storage.storage
 import io.ktor.http.ContentType
 import kotlinx.coroutines.Dispatchers
+import kotlinx.coroutines.ensureActive
+import kotlinx.coroutines.launch
 import kotlinx.coroutines.withContext
 import kotlinx.serialization.json.JsonObject
 import kotlinx.serialization.json.buildJsonObject
@@ -30,7 +32,8 @@ internal sealed interface HelperSaid {
 }
 
 private val REFUSED = mapOf("no" to "file_not_allowed", "type" to "file_bad_type", "big" to "file_too_big", "limit" to "file_day_limit",
-    "full" to "file_no_room", "exists" to "file_exists", "gone" to "file_gone")
+    "full" to "file_no_room", "exists" to "file_exists", "gone" to "file_gone",
+    "video_limit" to "file_video_limit", "video_room" to "file_video_room", "video_off" to "file_video_off")
 
 internal fun helperSaid(status: Int, text: String): HelperSaid {
     val body = runCatching { Backend.json.parseToJsonElement(text).jsonObject }.getOrDefault(JsonObject(emptyMap()))
@@ -96,6 +99,53 @@ object FileHost {
             if ("exists" !in raw && "duplicate" !in raw && "409" !in raw) throw e
         }
     }
+
+    /** Saves a video, only at the helper: Supabase has no room for them. [progress] runs from 0 to 1. Stops when the coroutine is cancelled. */
+    suspend fun uploadVideo(bucket: String, name: String, file: java.io.File, progress: (Float) -> Unit) {
+        if (ViewAs.on) throw IllegalStateException("read_only_view")
+        Backend.ensureSession()
+        val token = Backend.client.auth.currentSessionOrNull()?.accessToken
+        if (host.isBlank() || token == null) throw IOException("file_helper_away")
+        val said = kotlinx.coroutines.coroutineScope {
+            val conn = URL("$host/file/$bucket/$name").openConnection() as HttpURLConnection
+            // a stopped upload doesn't wait for a slow connection
+            val stop = launch(Dispatchers.Default) { try { kotlinx.coroutines.awaitCancellation() } finally { runCatching { conn.disconnect() } } }
+            try {
+                withContext(Dispatchers.IO) {
+                    conn.connectTimeout = 15_000; conn.readTimeout = 60_000
+                    conn.requestMethod = "POST"; conn.doOutput = true
+                    conn.setRequestProperty("Authorization", "Bearer $token")
+                    conn.setRequestProperty("apikey", BuildConfig.SUPABASE_ANON_KEY)
+                    conn.setRequestProperty("Content-Type", "video/mp4")
+                    val size = file.length()
+                    conn.setFixedLengthStreamingMode(size)
+                    conn.outputStream.use { out -> file.inputStream().use { from ->
+                        val some = ByteArray(32 * 1024); var sent = 0L
+                        while (true) {
+                            ensureActive()
+                            val n = from.read(some); if (n < 0) break
+                            out.write(some, 0, n); sent += n; progress(sent.toFloat() / size)
+                        }
+                    } }
+                    val status = conn.responseCode
+                    helperSaid(status, (if (status < 400) conn.inputStream else conn.errorStream)?.use { it.readBytes().decodeToString() }.orEmpty())
+                }
+            } catch (e: IOException) { ensureActive(); throw e }
+            finally { stop.cancel() }
+        }
+        when (said) {
+            is HelperSaid.Yes -> {}
+            is HelperSaid.No -> throw FileRefused(said.why)
+            is HelperSaid.Nothing -> throw IOException("file_helper_away")
+        }
+    }
+
+    /** Tells the helper that these videos ended, so their files go at once and not only in the hourly round. */
+    suspend fun videosEnded(names: List<String>) {
+        for (some in names.chunked(1000)) attempt { ask("clean", buildJsonObject { putJsonArray("names") { some.forEach { add(kotlinx.serialization.json.JsonPrimitive(it)) } } }) }
+    }
+
+    fun publicVideo(name: String) = "$host/videos/$name"
 
     /** A link to a chat's file that works for ten minutes. */
     suspend fun link(name: String): String =

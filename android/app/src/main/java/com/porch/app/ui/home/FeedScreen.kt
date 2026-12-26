@@ -810,9 +810,14 @@ fun ComposeScreen(communityId: String?, onDone: () -> Unit, quoteOf: Long? = nul
         photos = combined.take(MAX_PHOTOS)
     }
     val pick = rememberLauncherForActivityResult(ActivityResultContracts.PickMultipleVisualMedia(MAX_PHOTOS), ::addPhotos)
+    // one video instead of photos (update 139); it goes up only when you press Post
+    var video by remember { mutableStateOf<com.porch.app.data.ReadyVideo?>(null) }
+    var sending by remember { mutableStateOf<Float?>(null) }
+    var posting by remember { mutableStateOf<kotlinx.coroutines.Job?>(null) }
+    val pickVideo = com.porch.app.ui.components.rememberVideoPick(chat = false) { v, _ -> video?.forget(); video = v }
     val left = POST_MAX - text.text.length
     val pollChoices = pollOpts.map { it.trim() }.filter { it.isNotEmpty() }
-    val canPost = !busy && left >= 0 && (text.text.isNotBlank() || photos.isNotEmpty() || quoteOf != null) &&
+    val canPost = !busy && left >= 0 && (text.text.isNotBlank() || photos.isNotEmpty() || video != null || quoteOf != null) &&
         (audience != "custom" || people.isNotEmpty()) &&
         (!pollOn || pollNeeds(text.text, pollOpts) == null)
     val fixedPublic = communityId != null || me.active.isPage || (quoteOf != null && !me.active.isPrivate)
@@ -828,9 +833,11 @@ fun ComposeScreen(communityId: String?, onDone: () -> Unit, quoteOf: Long? = nul
         val tagIds = tagged.map { it.id }
         val poll = if (pollOn) pollChoices to pollDays else null
         val multi = pollMulti
-        scope.launch {
+        val film = video
+        posting = scope.launch {
             attempt {
-                val urls = selected.map { uri ->
+                val sent = film?.let { v -> sending = 0f; com.porch.app.data.Videos.upload(me.id, null, v) { sending = it } }
+                val urls = if (sent != null) listOf(sent.second) else selected.map { uri ->
                     uploadedPhotos[uri] ?: run {
                         val (bytes, gif) = withContext(Dispatchers.IO) { readPhoto(context, uri) }
                         Repo.uploadPhoto(me.id, bytes, gif).also { uploadedPhotos[uri] = it }
@@ -839,7 +846,7 @@ fun ComposeScreen(communityId: String?, onDone: () -> Unit, quoteOf: Long? = nul
                 val id = Repo.createPost(
                     me.id, body, visibility, urls, communityId,
                     feeling = postFeeling, location = postLocation, quoteOf = quoteOf,
-                    people = audienceIds, tags = tagIds,
+                    people = audienceIds, tags = tagIds, video = sent?.first,
                 )
                 if (poll != null) {
                     // a question without its choices makes no sense: take the post back if the poll fails
@@ -848,11 +855,11 @@ fun ComposeScreen(communityId: String?, onDone: () -> Unit, quoteOf: Long? = nul
                 }
             }.onSuccess {
                 draftKey?.let { drafts.edit().remove(it).apply() }
-                text = TextFieldValue("")
+                text = TextFieldValue(""); film?.forget()
                 AppState.toast("Posted"); AppState.bump(); onDone()
             }
                 .onFailure { error = Errors.message(it) }
-            busy = false
+            busy = false; sending = null
         }
     }
 
@@ -932,6 +939,11 @@ fun ComposeScreen(communityId: String?, onDone: () -> Unit, quoteOf: Long? = nul
                 Spacer(Modifier.height(Space.sm))
                 SelectedPhotos(photos, { photos = photos - it })
             }
+            video?.let { v ->
+                Spacer(Modifier.height(Space.sm))
+                com.porch.app.ui.components.ChosenVideo(v) { if (!busy) { v.forget(); video = null } }
+            }
+            sending?.let { p -> VideoSending(p) { posting?.cancel(); busy = false; sending = null } }
             if (quoteOf != null) {
                 Spacer(Modifier.height(Space.sm))
                 QuotedPost(quoteOf) {}
@@ -944,7 +956,11 @@ fun ComposeScreen(communityId: String?, onDone: () -> Unit, quoteOf: Long? = nul
         HorizontalDivider(color = MaterialTheme.colorScheme.outlineVariant.copy(alpha = 0.5f))
         Row(Modifier.fillMaxWidth().navigationBarsPadding().padding(horizontal = Space.sm, vertical = 4.dp), verticalAlignment = Alignment.CenterVertically) {
             ComposerTool(PorchIcons.AddPhoto, "Add photos", ToolGreen, photos.isNotEmpty()) {
-                pick.launch(PickVisualMediaRequest(ActivityResultContracts.PickVisualMedia.ImageOnly))
+                if (video != null) AppState.toast("A post has photos or one video. Remove the video first.")
+                else pick.launch(PickVisualMediaRequest(ActivityResultContracts.PickVisualMedia.ImageOnly))
+            }
+            ComposerTool(PorchIcons.Video, "Add a video", ToolRed, video != null) {
+                if (photos.isNotEmpty()) AppState.toast("A post has photos or one video. Remove the photos first.") else if (!busy) pickVideo()
             }
             if (communityId == null && !me.active.isPage) ComposerTool(PorchIcons.AddPeople, "Tag friends", ToolBlue, tagged.isNotEmpty()) { picking = "tags" }
             ComposerTool(PorchIcons.Smile, "Feeling", ToolYellow, showFeeling) { if (showFeeling) feeling = ""; showFeeling = !showFeeling }
@@ -976,6 +992,18 @@ fun ComposeScreen(communityId: String?, onDone: () -> Unit, quoteOf: Long? = nul
                 picking = null
             },
         )
+    }
+}
+
+/** How far the video is on its way, with a way to stop it. */
+@Composable
+private fun VideoSending(p: Float, onCancel: () -> Unit) {
+    Row(Modifier.fillMaxWidth().padding(top = Space.sm), verticalAlignment = Alignment.CenterVertically) {
+        Column(Modifier.weight(1f)) {
+            Text("Sending your video… ${(p * 100).toInt()}%", style = MaterialTheme.typography.bodyMedium)
+            androidx.compose.material3.LinearProgressIndicator(progress = { p }, modifier = Modifier.fillMaxWidth().padding(top = 6.dp))
+        }
+        androidx.compose.material3.TextButton(onClick = onCancel) { Text("Cancel") }
     }
 }
 

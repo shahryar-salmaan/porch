@@ -715,7 +715,7 @@ fun PostCard(
             PostExtras(post, onOpenProfile)
             if (post.imageUrl != null) {
                 Spacer(Modifier.height(Space.sm))
-                PostPhotos(post.id, post.photoUrls, post.authorName, reaction, likes, onLove = {
+                PostPhotos(post.id, post.photoUrls, post.video, post.authorName, reaction, likes, onLove = {
                     haptics.performHapticFeedback(HapticFeedbackType.LongPress)
                     if (reaction == null) { pop++; react("love") }
                 }, onReact = {
@@ -998,9 +998,16 @@ fun SaverImage(
 
 /** The photos of a post, and the same ones full screen. Kept out of [PostCard]: that one is big enough (see the note there). */
 @Composable
-private fun PostPhotos(post: Long, photos: List<String>, author: String, reaction: String?, likes: Long, onLove: () -> Unit, onReact: () -> Unit) {
+private fun PostPhotos(post: Long, photos: List<String>, video: com.porch.app.data.VideoRef?, author: String, reaction: String?, likes: Long, onLove: () -> Unit, onReact: () -> Unit) {
     var heart by remember(post) { mutableStateOf(0) }
     var viewing by remember(post) { mutableStateOf<String?>(null) }
+    if (video != null) {
+        Box(contentAlignment = Alignment.Center) {
+            VideoCard(video, cover = photos.first(), until = true) { open -> PostPhoto(photos.first(), onOpen = open, onLove = { heart++; onLove() }) }
+            BigHeart(heart)
+        }
+        return
+    }
     if (photos.size == 1) {
         Box(contentAlignment = Alignment.Center) {
             PostPhoto(photos.first(), onOpen = { viewing = photos.first() }, onLove = { heart++; onLove() })

@@ -481,7 +481,7 @@ object Repo {
 
     // Update 096: the same rules (owner, reason, code, logged) for media, reactions and removing.
     suspend fun investigateMedia(chat: String, reason: String, before: Long? = null): List<InvestigatedMedia> =
-        rpcList("owner_investigate_media", buildJsonObject {
+        rpcList("owner_investigate_files", buildJsonObject {
             put("p_chat", chat); put("p_reason", reason)
             if (before != null) put("p_before", before)
         })
@@ -798,7 +798,7 @@ object Repo {
     suspend fun createPost(
         authorId: String, body: String, audience: String, photoUrls: List<String>, communityId: String?,
         feeling: String? = null, location: String? = null, quoteOf: Long? = null,
-        people: List<String> = emptyList(), tags: List<String> = emptyList(),
+        people: List<String> = emptyList(), tags: List<String> = emptyList(), video: VideoRef? = null,
     ): Long {
         val id = db.from("posts").insert(buildJsonObject {
             put("author_id", authorId)
@@ -810,11 +810,22 @@ object Repo {
             feeling?.trim()?.takeIf { it.isNotEmpty() }?.let { put("feeling", it.take(60)) }
             location?.trim()?.takeIf { it.isNotEmpty() }?.let { put("location", it.take(80)) }
             quoteOf?.let { put("quote_of", it) }
+            video?.let { put("video", it.toJson()) }
         }) { select(Columns.raw("id")) }.decodeSingle<IdOnly>().id
         if (audience == "custom") setPostOptions(id, people = people)
         if (tags.isNotEmpty()) tagPeople(id, tags)
         return id
     }
+
+    /** Videos (update 139): what I may still share today. */
+    suspend fun videoRoom(): VideoRoom = db.rpc("my_video_room").decodeAs()
+
+    /** The owner's Videos page. */
+    suspend fun ownerVideos(): OwnerVideos = db.rpc("owner_videos").decodeAs()
+    /** Deletes videos, or with [really] false only counts what would go. */
+    suspend fun ownerCleanVideos(place: String, days: Int = 0, name: String? = null, person: String? = null, really: Boolean): VideosCleaned =
+        db.rpc("owner_videos_clean", buildJsonObject { put("p_place", place); put("p_days", days); name?.let { put("p_name", it) }; person?.let { put("p_person", it) }; put("p_do", really) })
+            .decodeAs<VideosCleaned>().also { if (really) FileHost.videosEnded(it.names) }
 
     suspend fun setPostOptions(postId: Long, audience: String? = null, hidden: Boolean? = null, people: List<String>? = null) {
         db.rpc("set_post_options", buildJsonObject {
@@ -1666,7 +1677,7 @@ object Repo {
             limit(100)
         }.decodeList()
 
-    suspend fun sendMessage(chatId: String, me: String, body: String, replyTo: Long? = null, photoUrls: List<String> = emptyList(), clientId: String? = null, forwarded: Boolean = false): Message =
+    suspend fun sendMessage(chatId: String, me: String, body: String, replyTo: Long? = null, photoUrls: List<String> = emptyList(), clientId: String? = null, forwarded: Boolean = false, video: VideoRef? = null): Message =
         db.from("messages").insert(buildJsonObject {
             put("chat_id", chatId); put("sender_id", me); put("body", body.trim())
             if (replyTo != null) put("reply_to", replyTo)
@@ -1674,6 +1685,7 @@ object Repo {
             photoUrls.firstOrNull()?.let { put("image_url", it) }
             putAdditionalPhotos(photoUrls)
             if (forwarded) put("forwarded", true)
+            video?.let { put("video", it.toJson()) }
         }) { select() }.decodeSingle()
 
     /** A poll in a group (update 107). A retry with the same [clientId] can't make a second one. */

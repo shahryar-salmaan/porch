@@ -50,7 +50,7 @@ files)
   # files kept at Cloudflare (cloudflare/README.md); "secret" is the key for links, made again by itself
   if [ -n "${KEPT:-}" ]; then
     if rclone lsf "$KEPT" --max-depth 1 >/dev/null 2>&1; then
-      copy "$KEPT" "locked:now/cloudflare" --exclude 'secret/**' --exclude 'sweep/**' --backup-dir "locked:removed/$today/cloudflare" \
+      copy "$KEPT" "locked:now/cloudflare" --exclude 'secret/**' --exclude 'sweep/**' --exclude 'videos/**' --exclude 'chat-videos/**' --backup-dir "locked:removed/$today/cloudflare" \
         || { echo "The files at Cloudflare could not be saved."; exit 1; }
       echo "cloudflare saved: $(rclone lsf -R --files-only "locked:now/cloudflare" | wc -l) files."
     else

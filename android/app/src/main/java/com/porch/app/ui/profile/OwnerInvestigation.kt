@@ -342,7 +342,7 @@ private fun ChatReader(c: InvestigatedChat, reason: String, onBack: () -> Unit) 
             IconButton(onClick = onBack) { Icon(PorchIcons.Back, "Back to chats") }
             Text(if (c.kind == "group") c.name ?: "Group" else c.members.orEmpty(), fontWeight = FontWeight.SemiBold, maxLines = 1)
         }
-        com.porch.app.ui.components.PillTabs(listOf("Messages", "Photos and voice"), tab, { tab = it }, badges = listOf(0, 0))
+        com.porch.app.ui.components.PillTabs(listOf("Messages", "Photos, videos, voice"), tab, { tab = it }, badges = listOf(0, 0))
         if (tab == 1) MediaFound(media, mediaDone, onPhoto = { photo = it }, onMore = {
             scope.launch {
                 attempt { Repo.investigateMedia(c.chatId, reason, before = media?.lastOrNull()?.id) }
@@ -427,15 +427,18 @@ internal fun MessagesFound(
 @Composable
 private fun MediaFound(media: List<InvestigatedMedia>?, done: Boolean, onPhoto: (String) -> Unit, onMore: () -> Unit) {
     if (media == null) { Text("Loading…", Modifier.padding(Space.lg)); return }
-    if (media.isEmpty()) { Text("No photos or voice messages.", Modifier.padding(Space.lg), color = MaterialTheme.colorScheme.onSurfaceVariant); return }
+    if (media.isEmpty()) { Text("No photos, videos or voice messages.", Modifier.padding(Space.lg), color = MaterialTheme.colorScheme.onSurfaceVariant); return }
     val photos = media.flatMap { m -> m.photos.map { m to it } }
     LazyColumn(Modifier.fillMaxSize(), contentPadding = androidx.compose.foundation.layout.PaddingValues(Space.lg), verticalArrangement = Arrangement.spacedBy(4.dp)) {
         items(photos.chunked(3)) { row ->
             Row(horizontalArrangement = Arrangement.spacedBy(4.dp)) {
                 row.forEach { (m, ref) ->
                     val url = com.porch.app.ui.chats.attachmentUrl(ref)
-                    coil3.compose.AsyncImage(url, "Photo from ${m.senderName.orEmpty()}", contentScale = ContentScale.Crop, modifier = Modifier.weight(1f).aspectRatio(1f).clip(RoundedCornerShape(8.dp))
-                        .background(MaterialTheme.colorScheme.surfaceContainerHighest).clickable(enabled = url != null) { url?.let(onPhoto) })
+                    @Composable fun Shown(size: Modifier, onOpen: () -> Unit) = coil3.compose.AsyncImage(url, "Photo from ${m.senderName.orEmpty()}", contentScale = ContentScale.Crop, modifier = size.aspectRatio(1f).clip(RoundedCornerShape(8.dp))
+                        .background(MaterialTheme.colorScheme.surfaceContainerHighest).clickable(enabled = url != null, onClick = onOpen))
+                    val film = m.video
+                    if (film == null) Shown(Modifier.weight(1f)) { url?.let(onPhoto) }
+                    else Box(Modifier.weight(1f)) { com.porch.app.ui.components.VideoCard(film, url) { open -> Shown(Modifier.fillMaxWidth(), open) } }
                 }
                 repeat(3 - row.size) { Spacer(Modifier.weight(1f)) }
             }

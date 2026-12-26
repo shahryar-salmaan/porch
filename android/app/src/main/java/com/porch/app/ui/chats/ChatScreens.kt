@@ -1327,6 +1327,12 @@ private fun OneChat(
     // can't tell: when new messages arrive the list keeps the message you saw in place, so
     // it moves up by one for each new message, even though you never scrolled.)
     var stick by remember(chatId) { mutableStateOf(true) }
+    // A video goes alone, with what is written as its words. It is sent from its own page, which shows how far it is.
+    val pickVideo = com.porch.app.ui.components.rememberVideoPick(chat = true) { v, progress ->
+        val (ref, cover) = com.porch.app.data.Videos.upload(me.id, chatId, v, progress)
+        val saved = Repo.sendMessage(chatId, me.id, text.text.trim().ifBlank { com.porch.app.data.Videos.WORDS }, replyTo?.id, listOf(cover), clientId = java.util.UUID.randomUUID().toString(), video = ref)
+        v.forget(); text = TextFieldValue(""); replyTo = null; stick = true; merge(listOf(saved))
+    }
     LaunchedEffect(listState) {
         snapshotFlow { listState.isScrollInProgress to (listState.firstVisibleItemIndex == 0 && listState.firstVisibleItemScrollOffset < 48) }
             .collect { (scrolling, bottom) -> if (scrolling) stick = bottom }
@@ -1905,6 +1911,7 @@ private fun OneChat(
                     PlusPanel(plusOpen && !recording && editing == null && timerSeconds == 0, controlColor, listOfNotNull(
                         PlusChoice(PorchIcons.Camera, "Camera") { plusOpen = false; takePhoto() },
                         PlusChoice(PorchIcons.Photos, "Photos") { plusOpen = false; pickPhotos() },
+                        if (photos.isEmpty()) PlusChoice(PorchIcons.Video, "Video") { plusOpen = false; pickVideo() } else null,
                         if (text.text.isBlank() && photos.isEmpty()) PlusChoice(PorchIcons.Mic, "Voice", startVoice) else null,
                         if (isBot || members.size < 2) null else PlusChoice(PorchIcons.Poll, "Poll") { plusOpen = false; pollOpen = true },
                         if (isBot || members.size < 2) null else PlusChoice(PorchIcons.Game, "Game") { plusOpen = false; gamesOpen = true },

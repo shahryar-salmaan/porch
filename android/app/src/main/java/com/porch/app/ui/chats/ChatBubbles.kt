@@ -196,7 +196,7 @@ fun MessageBubble(
 ) {
     // A reply to someone's note: the note is shown as a small quote above, the reply as the message.
     val note = if (msg.deletedAt == null && msg.imageUrl == null && msg.audioUrl == null) NoteReply.parse(msg.body) else null
-    val m = msg.copy(body = note?.reply ?: msg.body)
+    val m = msg.copy(body = note?.reply ?: com.porch.app.data.Videos.words(msg))
     val haptics = LocalHapticFeedback.current
     val scope = rememberCoroutineScope()
     val density = LocalDensity.current
@@ -346,7 +346,7 @@ fun MessageBubble(
                             }
                         }
                     } else if (hasPhoto && m.body.isBlank() && msg.audioUrl == null) {
-                        MessagePhotos(msg.photoUrls, 300.dp, Modifier.clip(shape),
+                        MessagePhotos(msg.photoUrls, 300.dp, Modifier.clip(shape), video = msg.video,
                             onOpen = { viewing = it },
                             onOptions = { haptics.performHapticFeedback(HapticFeedbackType.LongPress); onLongPress() })
                     } else Column(horizontalAlignment = if (mine) Alignment.End else Alignment.Start) {
@@ -354,7 +354,7 @@ fun MessageBubble(
                         // and the words follow in their own bubble, like Messenger. A voice note keeps both inside.
                         val photoInBubble = hasPhoto && msg.audioUrl != null
                         if (hasPhoto && !photoInBubble) {
-                            MessagePhotos(msg.photoUrls, 300.dp, Modifier.padding(bottom = 3.dp).clip(RoundedCornerShape(18.dp)),
+                            MessagePhotos(msg.photoUrls, 300.dp, Modifier.padding(bottom = 3.dp).clip(RoundedCornerShape(18.dp)), video = msg.video,
                                 onOpen = { viewing = it },
                                 onOptions = { haptics.performHapticFeedback(HapticFeedbackType.LongPress); onLongPress() })
                         }
@@ -794,7 +794,7 @@ internal val LocalChatAlbum = androidx.compose.runtime.staticCompositionLocalOf<
 
 /** The photos of [messages] in order, for sliding through them. */
 internal fun chatAlbum(messages: List<Message>): List<String> =
-    messages.filter { it.deletedAt == null && !it.isExpired() && !Stickers.isSticker(it.imageUrl) }.flatMap { it.photoUrls }
+    messages.filter { it.deletedAt == null && it.video == null && !it.isExpired() && !Stickers.isSticker(it.imageUrl) }.flatMap { it.photoUrls }
 
 // Keep a captioned bubble's content width aligned with its photo.
 private val ChatPhotoWidth = 228.dp
@@ -808,7 +808,15 @@ private fun MessagePhotos(
     onOpen: (String) -> Unit,
     onOptions: () -> Unit,
     fill: Boolean = false,
+    video: com.porch.app.data.VideoRef? = null,
 ) {
+    if (video != null) {
+        val url = attachmentUrl(photos.first())
+        com.porch.app.ui.components.VideoCard(video, cover = url) { open ->
+            ChatPhoto(url, maxHeight, modifier.combinedClickable(onClick = open, onLongClick = onOptions, onLongClickLabel = "More options"), shapeKey = photos.first())
+        }
+        return
+    }
     if (photos.size == 1) {
         val url = attachmentUrl(photos.first())
         ChatPhoto(url, maxHeight, modifier.combinedClickable(

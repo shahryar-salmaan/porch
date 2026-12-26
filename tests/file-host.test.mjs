@@ -141,3 +141,24 @@ test('the read-only view only opens files', async () => {
   assert.equal(await c.files.link('b'), 'u');
   assert.deepEqual(c.did, ['upload a', 'helper /sign']);
 });
+
+test('videos are only here, play in parts, and go when the database says they ended', async () => {
+  const s = setup(); const vid = `${ME}/1-a.mp4`; const chatVid = `${ME}/${CHAT}/1-a.mp4`; s.opens = [chatVid];
+  const old = globalThis.fetch;
+  globalThis.fetch = async (url, init) => (String(url).endsWith('videos_gone') ? (s.asked.push('gone?'), Response.json(s.ended || [])) : old(url, init));
+  assert.equal((await s.call('POST', `file/videos/${vid}`, 'moving')).status, 200);
+  assert.equal((await s.call('POST', `file/chat-media/${chatVid}`, 'private')).status, 200);
+  assert.ok(!s.asked.some((a) => a.includes('/storage/')), 'nothing goes to Supabase');
+  assert.deepEqual([...s.kept.keys()], [`videos/${vid}`, `chat-videos/${chatVid}`]);
+  const part = await s.call('GET', `videos/${vid}`, undefined, { range: 'bytes=0-1' });
+  assert.equal(part.status, 206); assert.equal(await part.text(), 'mo');
+  assert.equal((await s.call('GET', `chat-videos/${chatVid}`)).status, 404, 'a chat video has no public address');
+  const { url } = (await s.json('sign', { name: chatVid }))[1];
+  assert.equal(await (await s.call('GET', url, undefined, {})).text(), 'private');
+  assert.deepEqual((await s.json('clean', { names: [vid, 'photos/x', '../secret/links'] }))[1], { gone: 0 });
+  s.ended = [vid, chatVid];
+  assert.deepEqual((await s.json('clean', { names: [vid] }))[1], { gone: 1 });
+  await worker.scheduled({}, s.env); assert.ok(s.kept.has(`chat-videos/${chatVid}`), 'no key, no round');
+  s.env.PUBLIC_KEY = 'k'; await worker.scheduled({}, s.env); assert.ok(!s.kept.has(`chat-videos/${chatVid}`));
+  for (const n of [`${ME}/x.html`, `${ME}/a/b.mp4`]) assert.equal((await s.call('POST', `file/videos/${n}`, 'x')).status, 403);
+});
