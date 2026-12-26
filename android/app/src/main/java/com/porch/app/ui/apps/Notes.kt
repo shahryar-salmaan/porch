@@ -8,7 +8,6 @@ import androidx.compose.foundation.BorderStroke
 import androidx.compose.foundation.combinedClickable
 import androidx.compose.foundation.gestures.detectDragGestures
 import androidx.compose.foundation.gestures.detectDragGesturesAfterLongPress
-import androidx.compose.foundation.layout.heightIn
 import androidx.compose.foundation.layout.widthIn
 import androidx.compose.runtime.withFrameNanos
 import androidx.compose.ui.draw.drawBehind
@@ -54,6 +53,7 @@ import androidx.compose.foundation.lazy.staggeredgrid.LazyVerticalStaggeredGrid
 import androidx.compose.foundation.lazy.staggeredgrid.StaggeredGridCells
 import androidx.compose.foundation.lazy.staggeredgrid.StaggeredGridItemSpan
 import androidx.compose.foundation.lazy.staggeredgrid.items
+import androidx.compose.foundation.gestures.detectTapGestures
 import androidx.compose.foundation.rememberScrollState
 import androidx.compose.foundation.shape.CircleShape
 import androidx.compose.foundation.shape.RoundedCornerShape
@@ -315,9 +315,9 @@ fun NotesScreen(onBack: () -> Unit) {
             floatingActionButton = {
                 if (section == "notes" && chosen.isEmpty() && !looking) Column(horizontalAlignment = Alignment.CenterHorizontally, verticalArrangement = Arrangement.spacedBy(12.dp)) {
                     val list = labels.firstOrNull { it == label }
-                    androidx.compose.material3.SmallFloatingActionButton(onClick = { stage.open(scope, MiniApps.newId(), null, "list", list) }, Modifier.spotOf(stage, "list"),
+                    androidx.compose.material3.SmallFloatingActionButton(onClick = { stage.open(scope, MiniApps.newId(), null, "list", list) },
                         containerColor = MaterialTheme.colorScheme.surfaceContainerHigh, contentColor = MaterialTheme.colorScheme.onSurface) { Icon(PorchIcons.Checklist, "New checklist", Modifier.size(20.dp)) }
-                    FloatingActionButton(onClick = { stage.open(scope, MiniApps.newId(), null, "new", list) }, Modifier.spotOf(stage, "new")) { Icon(PorchIcons.Plus, "New note") }
+                    FloatingActionButton(onClick = { stage.open(scope, MiniApps.newId(), null, "new", list) }) { Icon(PorchIcons.Plus, "New note") }
                 }
             },
         ) { pad ->
@@ -435,6 +435,8 @@ internal class NoteStage(id: String?) {
     var face by mutableStateOf<MiniNote?>(null)
     var kind = "note"; var label: String? = null
     private var closing = false
+    /** Opened with +: it is simply there, and simply gone again (the owner's wish). A card still grows into its note. */
+    private var plain = false
 
     private fun spot(key: String): androidx.compose.ui.geometry.Rect? {
         val base = root?.takeIf { it.isAttached } ?: return null
@@ -444,7 +446,14 @@ internal class NoteStage(id: String?) {
     fun open(scope: kotlinx.coroutines.CoroutineScope, note: String, card: MiniNote?, kind: String = "note", label: String? = null) {
         if (id != null) return
         this.kind = kind; this.label = label
-        from = spot(if (card != null) note else kind); face = card; id = note
+        plain = card == null
+        if (plain) {
+            from = null; face = null
+            scope.launch(start = kotlinx.coroutines.CoroutineStart.UNDISPATCHED) { part.snapTo(1f) }   // before it is drawn
+            id = note
+            return
+        }
+        from = spot(note); face = card; id = note
         scope.launch {
             withFrameNanos { }   // the page is built before it starts to move
             part.animateTo(1f, androidx.compose.animation.core.tween(340, easing = androidx.compose.animation.core.CubicBezierEasing(0.2f, 0f, 0f, 1f)))
@@ -454,6 +463,7 @@ internal class NoteStage(id: String?) {
         val note = id ?: return
         if (closing) return
         closing = true
+        if (plain) { scope.launch { id = null; part.snapTo(0f); closing = false }; return }
         scope.launch {
             withFrameNanos { }; withFrameNanos { }   // a new or changed card finds its place first
             face = MiniApps.notes.get(note); from = if (face == null) null else spot(note)
@@ -462,7 +472,7 @@ internal class NoteStage(id: String?) {
         }
     }
     /** Swiping back pulls the page a little towards its card. */
-    suspend fun pull(by: Float) { if (!closing && part.targetValue == 1f) part.snapTo(1f - 0.12f * by) }
+    suspend fun pull(by: Float) { if (!closing && !plain && part.targetValue == 1f) part.snapTo(1f - 0.12f * by) }
 }
 
 @Composable
@@ -705,6 +715,11 @@ fun NoteEditor(id: String?, kind: String = "note", label: String? = null, still:
     }
     // a new note is ready to type in as soon as it has opened
     val bodyFocus = remember { androidx.compose.ui.focus.FocusRequester() }
+    // The words with the place of the cursor. The field is only as tall as its words: when it filled the page, the
+    // keyboard pushed the title out of sight to make room for the empty part (26 Dec 2026).
+    var bodyField by remember { mutableStateOf(androidx.compose.ui.text.input.TextFieldValue(note.body, androidx.compose.ui.text.TextRange(note.body.length))) }
+    val bodyNow = if (bodyField.text == note.body) bodyField else androidx.compose.ui.text.input.TextFieldValue(note.body, androidx.compose.ui.text.TextRange(note.body.length))
+    val keyboard = androidx.compose.ui.platform.LocalSoftwareKeyboardController.current
     LaunchedEffect(still) {
         if (still && start.isEmpty() && saved == start && !com.porch.app.data.ViewAs.on) { if (start.checklist != null) focusKey = keys.firstOrNull() else runCatching { bodyFocus.requestFocus() } }
     }
@@ -776,7 +791,14 @@ fun NoteEditor(id: String?, kind: String = "note", label: String? = null, still:
             }
         },
     ) { pad ->
-        LazyColumn(Modifier.padding(pad).fillMaxSize().padding(horizontal = Space.lg)) {
+        // tapping the empty page writes too, at the end
+        val tapToWrite = if (note.checklist != null) Modifier else Modifier.pointerInput(Unit) {
+            detectTapGestures {
+                bodyField = androidx.compose.ui.text.input.TextFieldValue(saved.body, androidx.compose.ui.text.TextRange(saved.body.length))
+                if (runCatching { bodyFocus.requestFocus() }.isSuccess) keyboard?.show()
+            }
+        }
+        LazyColumn(Modifier.padding(pad).fillMaxSize().then(tapToWrite).padding(horizontal = Space.lg)) {
             item(key = "colors") { com.porch.app.ui.components.GrowIn(colors) { ColorRow(note.color) { edit(note.copy(color = it)) } } }
             item(key = "title") {
                 BasicTextField(note.title, { edit(note.copy(title = it.take(200))) },
@@ -805,11 +827,11 @@ fun NoteEditor(id: String?, kind: String = "note", label: String? = null, still:
             }
             val list = note.checklist
             if (list == null) item(key = "body") {
-                BasicTextField(note.body, { edit(note.copy(body = it.take(20000))) },
+                BasicTextField(bodyNow, { to -> bodyField = to.copy(text = to.text.take(20000)); if (bodyField.text != note.body) edit(note.copy(body = bodyField.text)) },
                     textStyle = MaterialTheme.typography.bodyLarge.copy(color = MaterialTheme.colorScheme.onSurface),
                     cursorBrush = SolidColor(MaterialTheme.colorScheme.primary),
                     keyboardOptions = KeyboardOptions(capitalization = KeyboardCapitalization.Sentences),
-                    modifier = Modifier.fillMaxWidth().padding(bottom = 24.dp).heightIn(min = 320.dp).focusRequester(bodyFocus),   // tapping the empty page writes too
+                    modifier = Modifier.fillMaxWidth().padding(bottom = 24.dp).focusRequester(bodyFocus),
                     decorationBox = { inner -> if (note.body.isEmpty()) Text("Note", style = MaterialTheme.typography.bodyLarge, color = MaterialTheme.colorScheme.onSurfaceVariant); inner() })
             } else {
                 fun set(to: List<CheckItem>, k: List<Int> = keys) = edit(note.copy(checklist = to), k)
