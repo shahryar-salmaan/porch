@@ -1,0 +1,239 @@
+import { useEffect, useState } from 'react';
+import { supabase } from '../../supabase.js';
+import { useApp } from '../../lib/live.js';
+import { useT } from '../../lib/i18n.jsx';
+import { ask, showError } from '../../lib/feedback.jsx';
+import { computerMove, empty, landing, other, play, result, winLine } from '../../lib/apps/games.js';
+import { AppHead, Sheet } from './Shared.jsx';
+import './games.css';
+
+const kinds = ['tictactoe', 'four'];
+const home = '#/apps/games';
+const fields = '*,x:profiles!game_matches_x_id_fkey(display_name),o:profiles!game_matches_o_id_fkey(display_name)';
+const matches = () => supabase.from('game_matches').select(fields);
+async function read(query) {
+  const { data, error } = await query;
+  if (error) throw error;
+  return data;
+}
+const rpc = (name, args) => read(supabase.rpc(name, args));
+const playing = g => g.status === 'playing';
+const mine = (g, me) => g[g.turn + '_id'] === me;
+const side = (g, me) => g.x_id === me ? 'x' : 'o';
+const rank = (g, me) => !playing(g) ? 2 : mine(g, me) ? 0 : 1;
+const opponent = (g, me, t) => g[other(side(g, me))]?.display_name || t('gm_friend');
+
+function status(g, me, t) {
+  const name = opponent(g, me, t);
+  if (playing(g)) return t(mine(g, me) ? 'gm_turn' : 'gm_wait', { name });
+  if (g.winner) return t(g.winner === me ? 'gm_won' : 'gm_lost', { name });
+  return t(g.status === 'draw' ? 'gm_draw' : 'gm_cancelled');
+}
+
+export default function Games({ sub }) {
+  const { me } = useApp();
+  return sub ? <Match key={sub} id={sub} me={me.id} /> : <Lobby me={me.id} />;
+}
+
+function Lobby({ me }) {
+  const t = useT();
+  const [games, setGames] = useState(null);
+  const [pick, setPick] = useState(null);
+  const [reload, setReload] = useState(0);
+  useEffect(() => {
+    let active = true;
+    read(matches().order('updated_at', { ascending: false }).limit(60)).then(rows => {
+      if (active) setGames(rows.filter(g => !g.hidden_by.includes(me)).sort((a,b) => rank(a,me) - rank(b,me)));
+    }).catch(showError);
+    return () => { active = false; };
+  }, [me, reload]);
+
+  async function hide(g) {
+    try {
+      await rpc('game_hide', { p_match: g.id, p_hide: true });
+      setGames(rows => rows.filter(row => row.id !== g.id));
+    } catch (error) { showError(error); }
+  }
+
+  return <>
+    <AppHead title={t('ma_games')}><button className="btn small" onClick={() => setReload(n => n + 1)}>{t('gm_refresh')}</button></AppHead>
+    {[false, true].map(solo => <section key={String(solo)}>
+      <h3>{t(solo ? 'gm_solo' : 'gm_friends')}</h3>
+      <div className="gm-cards">{kinds.map(kind =>
+        <button key={kind} className="card" onClick={() => solo ? location.hash = home + '/solo:' + kind : setPick(kind)}>
+          <Mini kind={kind} />{t('gm_' + kind)}
+        </button>)}</div>
+    </section>)}
+    <h3>{t('gm_matches')}</h3>
+    {!games ? t('loading') : !games.length ? <p className="muted">{t('gm_none')}</p> : games.map(g =>
+      <div className="row card" key={g.id}>
+        <a className="grow row" href={home + '/' + g.id}><Mini kind={g.kind} />
+          <div><strong>{opponent(g, me, t)}</strong><div className="small">{t('gm_' + g.kind)} · {status(g, me, t)}</div></div>
+        </a>
+        {!playing(g) && <button className="btn small" onClick={() => hide(g)}>{t('gm_hide')}</button>}
+      </div>)}
+    {pick && <Invite kind={pick} close={() => setPick(null)} />}
+  </>;
+}
+
+function Invite({ kind, close }) {
+  const t = useT();
+  const { rel } = useApp();
+  const [friends, setFriends] = useState(null);
+  const [search, setSearch] = useState('');
+  const [busy, setBusy] = useState(false);
+  useEffect(() => {
+    const ids = [...rel.friends];
+    if (!ids.length) { setFriends([]); return; }
+    read(supabase.from('profiles').select('id,display_name,username,is_bot').in('id', ids).order('display_name'))
+      .then(rows => setFriends(rows.filter(p => !p.is_bot))).catch(showError);
+  }, [rel.friends]);
+  async function start(id) {
+    setBusy(true);
+    try {
+      const match = await rpc('game_start', { p_other: id, p_kind: kind });
+      location.hash = home + '/' + match;
+    } catch (error) { setBusy(false); showError(error); }
+  }
+  return <Sheet title={t('gm_' + kind)} onClose={close}>
+    <input autoFocus placeholder={t('search')} value={search} onChange={e => setSearch(e.target.value)} />
+    {!friends ? t('loading') : !friends.length ? t('gm_noFriends') : friends.filter(p =>
+      (p.display_name + ' @' + p.username).toLowerCase().includes(search.toLowerCase())).map(p =>
+      <button className="btn" disabled={busy} key={p.id} onClick={() => start(p.id)}>{p.display_name} @{p.username}</button>)}
+  </Sheet>;
+}
+
+// Poll only the open row. A hidden tab cancels the timer and any pending read.
+function useOpponent(g, enabled, setGame) {
+  useEffect(() => {
+    if (!enabled) return;
+    let timer, controller, delay = 5000;
+    function schedule() {
+      clearTimeout(timer);
+      controller?.abort();
+      if (!document.hidden) timer = setTimeout(check, delay);
+    }
+    async function check() {
+      const request = controller = new AbortController();
+      try {
+        const row = await read(supabase.from('game_matches').select('*').eq('id', g.id).abortSignal(request.signal).single());
+        if (request.signal.aborted) return;
+        if (row.updated_at !== g.updated_at) {
+          setGame({ ...g, ...row });
+          return;
+        }
+      } catch (error) {
+        if (request.signal.aborted) return;
+        if (delay === 5000) showError(error);
+      }
+      delay = Math.min(30000, delay * 2);
+      schedule();
+    }
+    schedule();
+    document.addEventListener('visibilitychange', schedule);
+    return () => {
+      document.removeEventListener('visibilitychange', schedule);
+      clearTimeout(timer);
+      controller?.abort();
+    };
+  }, [g, enabled, setGame]);
+}
+
+function practice(kind, me, t, first = true) {
+  return { kind, board: empty(kind), turn: 'x', status: 'playing',
+    x_id: first ? me : 'cpu', o_id: first ? 'cpu' : me,
+    [first ? 'o' : 'x']: { display_name: t('gm_cpu') } };
+}
+
+function localMove(g, move) {
+  const board = play(g.kind, g.board, move, g.turn);
+  const end = result(g.kind, board);
+  return { ...g, board, turn: other(g.turn), last_cell: landing(g.kind, g.board, move),
+    status: !end ? 'playing' : end === 'draw' ? 'draw' : 'won', winner: end && g[end + '_id'] };
+}
+
+function Match({ id, me }) {
+  const t = useT();
+  const solo = id.startsWith('solo:') && kinds.includes(id.slice(5));
+  const [g, setGame] = useState(() => solo ? practice(id.slice(5), me, t) : null);
+  const [busy, setBusy] = useState(false);
+  const [missing, setMissing] = useState(false);
+  useEffect(() => {
+    if (solo) return;
+    let active = true;
+    read(matches().eq('id', id).maybeSingle()).then(row => {
+      if (active) row ? setGame(row) : setMissing(true);
+    }).catch(error => { setMissing(true); showError(error); });
+    return () => { active = false; };
+  }, [id, solo]);
+  const waiting = g && playing(g) && !mine(g, me);
+  useOpponent(g, !solo && waiting && !busy, setGame);
+  useEffect(() => {
+    if (!solo || !waiting) return;
+    const timer = setTimeout(() => setGame(localMove(g, computerMove(g.kind, g.board, g.turn))), 450);
+    return () => clearTimeout(timer);
+  }, [solo, waiting, g]);
+
+  async function move(cell) {
+    if (busy || waiting || !playing(g)) return;
+    if (solo) { setGame(localMove(g, cell)); return; }
+    setBusy(true);
+    try {
+      const row = await rpc('game_move', { p_match: id, p_cell: cell });
+      setGame({ ...g, ...row });
+    } catch (error) { showError(error); }
+    finally { setBusy(false); }
+  }
+  async function resign() {
+    if (!await ask(t('gm_sure'), { confirm: t('gm_resign') })) return;
+    setBusy(true);
+    try {
+      await rpc('game_resign', { p_match: id });
+      location.hash = home;
+    } catch (error) { setBusy(false); showError(error); }
+  }
+
+  return <>
+    <AppHead title={t(g ? 'gm_' + g.kind : 'ma_games')} back={home} />
+    {!g ? t(missing ? 'gm_missing' : 'loading') : <section className="card gm-match">
+      <div className="row"><strong className="grow">{opponent(g, me, t)}</strong>
+        {t('gm_you', { side: pieceName(g.kind, side(g, me), t) })}</div>
+      <h3 role="status">{status(g, me, t)}</h3>
+      <Board g={g} move={playing(g) && !waiting && !busy ? move : null} />
+      {solo ? <div className="row">
+        <button className="btn primary" onClick={() => setGame(practice(g.kind, me, t, g.x_id === me))}>{t('gm_again')}</button>
+        <button className="btn" onClick={() => setGame(practice(g.kind, me, t, g.x_id !== me))}>{t('gm_switch')}</button>
+      </div> : playing(g) && <button className="btn danger" disabled={busy} onClick={resign}>{t('gm_resign')}</button>}
+    </section>}
+  </>;
+}
+
+function Mini({ kind }) {
+  return <span aria-hidden="true" className={'gm-mini ' + kind}>{kind === 'four' ? '●●●●' : '×○'}</span>;
+}
+
+function pieceName(kind, p, t) {
+  if (p === '.') return t('gm_empty');
+  return kind === 'four' ? t(p === 'x' ? 'gm_yellow' : 'gm_red') : p.toUpperCase();
+}
+
+function Board({ g, move }) {
+  const t = useT();
+  const { kind, board } = g;
+  const line = g.status === 'won' && winLine(kind, board);
+  const mark = i => line && line.includes(i) ? 'win' : g.last_cell === i ? 'last' : '';
+  if (kind === 'four') return <div className="gm-board gm-four">
+    {Array.from({ length: 7 }, (_, c) => {
+      const cells = Array.from({ length: 6 }, (_, r) => r * 7 + c);
+      return <button key={c} disabled={!move || board[c] !== '.'} onClick={() => move(c)}
+        aria-label={t('gm_column', { col: c + 1, pieces: cells.map(i => pieceName(kind, board[i], t)).join(', ') })}>
+        {cells.map(i => <span key={i} className={mark(i)} data-piece={board[i]} />)}
+      </button>;
+    })}
+  </div>;
+  return <div className="gm-board gm-tic">{[...board].map((p,i) =>
+    <button key={i} className={mark(i)} data-piece={p} disabled={!move || p !== '.'} onClick={() => move(i)}
+      aria-label={t('gm_cell', { row: 1 + Math.floor(i/3), col: 1 + i%3, piece: pieceName(kind, p, t) })}>
+      {p === 'x' ? '×' : p === 'o' ? '○' : ''}
+    </button>)}</div>;
+}

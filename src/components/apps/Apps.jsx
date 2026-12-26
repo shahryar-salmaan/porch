@@ -12,6 +12,7 @@ import { startIn } from '../../lib/apps/start.js';
 import * as S from '../../lib/apps/streaks.js';
 import { cityNow, nextPrayer, readCity, readShafi, wallClock, waqts } from '../../lib/apps/prayer.js';
 import { Icon } from '../Icons.jsx';
+import Games from './Games.jsx';
 import Notes from './Notes.jsx';
 import { Calendar, Tasks, tick, useBirthdays } from './Planner.jsx';
 import { guessCity } from '../../lib/apps/cities.js';
@@ -20,14 +21,14 @@ import Streaks from './Streaks.jsx';
 import Wallet from './Wallet.jsx';
 
 const APPS = [['notes', 'note', '#f5b700'], ['tasks', 'circleCheck', '#2f80ed'], ['calendar', 'calendar', '#e5484d'], ['wallet', 'wallet', '#1fa35b'],
-  ['prayer', 'prayer', '#0e8c8c'], ['streaks', 'flame', '#f2711c'], ['coins', 'coins', '#d99a00'], ['shop', 'shop', '#e0457b']];
-const PAGES = { notes: Notes, tasks: Tasks, calendar: Calendar, wallet: Wallet, prayer: Prayer, streaks: Streaks };
+  ['prayer', 'prayer', '#0e8c8c'], ['streaks', 'flame', '#f2711c'], ['coins', 'coins', '#d99a00'], ['shop', 'shop', '#e0457b'], ['games', 'gamepad', '#7656cf']];
+const PAGES = { games: Games, notes: Notes, tasks: Tasks, calendar: Calendar, wallet: Wallet, prayer: Prayer, streaks: Streaks };
 const looks = Object.fromEntries(APPS.map(([k, icon, tint]) => [k, { icon, tint }]));
 
 /** The mini apps (#/apps and #/apps/notes...), sharing everything with the Android app. */
 export default function Apps({ app, sub }) {
   const Page = PAGES[app];
-  if (Page && !(viewAs && app === 'streaks')) return <Page sub={sub} />;
+  if (Page && !(viewAs && ['games', 'streaks'].includes(app))) return <Page sub={sub} />;
   return viewAs ? <TheirApps /> : <Home />;
 }
 
@@ -48,7 +49,7 @@ function Tiles({ line, look = {}, short }) {
         ))}
       </div>
       <div className="app-dock">
-        {APPS.filter(([k]) => !BIG.includes(k)).map(([k, icon, tint]) => (
+        {APPS.filter(([k]) => !BIG.includes(k) && !(viewAs && k === 'games')).map(([k, icon, tint]) => (
           <a key={k} className="app-tile" style={{ '--tint': tint }} href={hrefOf(k)} aria-label={`${t(`ma_${k}`)}, ${line(k)}`} onClick={(e) => { if (viewAs && k === 'streaks') { e.preventDefault(); toast(t('ma_viewStreaks')); } }}>
             <i><Icon name={icon} size={25} /></i><b>{t(`ma_${k}`)}</b>{short && <span className="small muted">{short[k]}</span>}
           </a>
@@ -92,6 +93,7 @@ function Home() {
     if (k === 'calendar') { for (let i = 1; i <= 7; i++) { const d = addDays(today, i), e = events.rows.find((x) => happensOn(x, d)); if (e) return `${dayLabel(d, t)}: ${e.title}`; } return t('ma_calendarLine'); }
     if (k === 'wallet') return entries.rows.length ? t('ma_walletMonth', { a: `৳${money(monthSums(entries.rows.filter((e) => bdt.has(e.account_id)), today.slice(0, 7)).spent)}` }) : t('ma_walletLine');
     if (k === 'prayer') return city.name;
+    if (k === 'games') return t('gm_play');
     if (k === 'shop') return t('shopLine');
     // no names: someone glancing at the screen shouldn't learn what you're quitting
     if (k === 'streaks') return live.length ? t('ma_bestNow', { n: S.short(Math.max(...live.map((s) => S.current(s, logs.rows, now))), t) }) : t('ma_streaksLine');
@@ -115,7 +117,7 @@ function Home() {
   };
   const short = {
     prayer: city.name, streaks: live.length ? S.short(Math.max(...live.map((s) => S.current(s, logs.rows, now))), t) : t('ma_startOne'),
-    coins: coins ? new Intl.NumberFormat('en', { notation: 'compact' }).format(coins).toLowerCase() : t('ma_send'), shop: t('ma_yourStyle'),
+    coins: coins ? new Intl.NumberFormat('en', { notation: 'compact' }).format(coins).toLowerCase() : t('ma_send'), shop: t('ma_yourStyle'), games: t('gm_play'),
   };
   const five = waqts(there.day, city, readShafi());
   return (
