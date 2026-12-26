@@ -18,8 +18,9 @@ import PasswordInput from './PasswordInput.jsx';
 // ---------------------------------------------------------------- verification
 
 export function VerificationSection() {
-  const { me, version } = useApp();
+  const { me, version, refreshMe } = useApp();
   const t = useT();
+  const [checked, setChecked] = useState(false);
   const [request, setRequest] = useState(undefined);
   const [kind, setKind] = useState(null);
   const [asking, setAsking] = useState(false);
@@ -31,8 +32,10 @@ export function VerificationSection() {
       .eq('profile_id', me.id)
       .order('created_at', { ascending: false })
       .limit(1);
+    // The profile kept in this tab can be older than the answer: ask again before saying a badge was removed.
+    if (data?.[0]?.status === 'approved' && !me.verified && !checked) { await refreshMe(); setChecked(true); }
     setRequest(data?.[0] || null);
-  }, [me.id]);
+  }, [me.id, me.verified, checked, refreshMe]);
 
   useEffect(() => {
     load();
@@ -71,7 +74,7 @@ export function VerificationSection() {
       )}
       {showForm && (
         <>
-          {request?.status === 'approved' && !me.verified && <p className="small muted">{t('badgeRemoved')}</p>}
+          {request?.status === 'approved' && !me.verified && checked && <p className="small muted">{t('badgeRemoved')}</p>}
           {request?.status === 'declined' && (
             <p className="small error">
               {t('verificationDeclined')}

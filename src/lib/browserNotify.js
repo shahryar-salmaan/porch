@@ -75,7 +75,7 @@ export function useBrowserNotifications(me) {
       .channel(`browser-notify-${Math.random().toString(36).slice(2)}`)
       .on('postgres_changes', { event: 'INSERT', schema: 'public', table: 'notifications', filter: `user_id=eq.${myId}` }, async ({ new: n }) => {
         if (!browserNotifyOn() || !n || !document.hidden) return;
-        const { data: actor } = n.actor_id
+        const { data: actor } = n.actor_id && n.kind !== 'verified' && n.kind !== 'verify_declined'   // those come from Porch
           ? await supabase.from('profiles').select('display_name, avatar_url').eq('id', n.actor_id).maybeSingle()
           : { data: null };
         const label = n.kind === 'mention' && !n.chat_id ? 'n_mention_post' : `n_${n.kind}`;

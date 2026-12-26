@@ -482,7 +482,10 @@ object AppState {
     fun refreshCounters() = enqueueCounters(CounterRefresh.ALL)
     internal fun refreshChatUnread() = enqueueCounters(CounterRefresh.CHATS)
     /** A push says something happened: only the numbers it is about. */
-    internal fun notificationPushed(kind: String) = enqueueCounters(CounterRefresh.forPush(kind))
+    internal fun notificationPushed(kind: String) {
+        enqueueCounters(CounterRefresh.forPush(kind))
+        if (kind == "verified" && me != null) reload()   // the new badge shows at once
+    }
 
     fun signOut(beforeSignOut: suspend () -> Unit = {}) {
         if (ViewAs.on) return toast("This is a read-only view. Tap Exit at the top to go back to your own account.")

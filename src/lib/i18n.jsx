@@ -798,7 +798,7 @@ const en = {
   leaveGroup: 'Leave group',
   hideChat: 'Remove from my chats',
   n_mention: 'mentioned you in a group chat',
-  n_verified: 'approved your verification. Your badge now shows on your profile.',
+  n_verified: 'Your verification was approved. Your badge now shows on your profile.',
   bannedUntil: 'Your account is suspended until {date}. You can look around but not post, comment or send messages.',
   bannedWhy: 'Reason: {reason}',
   bannedNotice: 'Your account is banned. You can look around but not post, comment or send messages.',
@@ -1610,7 +1610,7 @@ const en = {
   sr_post: 'Post', sr_person: 'Person', sr_page: 'Page', sr_group: 'Group',
   recentSearches: 'Recent searches', clear: 'Clear', loadMore: 'Show more', noResults: 'Nothing found. Try other words or another filter.',
   n_mention_post: 'mentioned you',
-  n_verify_declined: 'declined your verification request. Tap to see why.',
+  n_verify_declined: 'Your verification request was declined. Tap to see why.',
   // Mini apps (#/apps)
   ma_apps: 'Apps',
   ma_notes: 'Notes',

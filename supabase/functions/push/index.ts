@@ -245,7 +245,8 @@ async function onNotification(n: Row) {
     title,
     text,
     link,
-    actor_avatar: kind === "notice" ? "" : actor?.avatar_url ?? "",
+    // the answer to a verification request comes from Porch, not from a person
+    actor_avatar: kind === "notice" || kind === "verified" || kind === "verify_declined" ? "" : actor?.avatar_url ?? "",
     recipient_id: String(n.user_id),
   };
   await Promise.all(phones.map((t) => sendTo(t, data, kind === "like" ? `like-${n.post_id}` : undefined)));

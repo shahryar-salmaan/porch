@@ -205,6 +205,8 @@ export default function Notifications() {
           ? t(`${label}_detail`, { e: reactionEmoji(n.reaction) }) : t(label);
         const snippet = n.post ? n.post.body || (n.post.image_url ? t('photo') : '') : '';
         const pending = n.kind === 'friend_request' && rel.incoming.includes(n.actor.id);
+        // the answer to a verification request comes from Porch: never show who in the team decided
+        const system = n.kind === 'verified' || n.kind === 'verify_declined';
         const [signIcon, signColor] = SIGNS[n.kind] || ['bell', '#6b6b70'];
         const people = [n.actor, ...n.others.map((o) => o.actor)].filter((a, k, all) => a && all.findIndex((b) => b?.id === a.id) === k);
         const second = people[1];
@@ -230,6 +232,11 @@ export default function Notifications() {
                 <Avatar profile={{ ...n.actor, id: null }} size={36} />
                 <span className="note-sign" style={{ background: signColor }}><Icon name={signIcon} size={12} /></span>
               </button>
+            ) : system ? (
+              <a className="note-pic broadcast-pic" href={link}>
+                <img src="/icon.svg" alt="Porch" />
+                <span className="note-sign" style={{ background: signColor }}><Icon name={signIcon} size={12} /></span>
+              </a>
             ) : (
               <a className="note-pic" href={profileLink(n.actor)}>
                 <Avatar profile={{ ...n.actor, id: null }} size={52} />
@@ -237,7 +244,7 @@ export default function Notifications() {
               </a>
             )}
             <span className="grow note-text">
-              {names}{' '}
+              {!system && <>{names}{' '}</>}
               {(() => {
                 const words = <>{n.kind !== 'like' ? reactionLabel
                   : !n.reaction || mixed ? t('n_react_any')
