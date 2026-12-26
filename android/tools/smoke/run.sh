@@ -162,17 +162,21 @@ sh_ "input keyevent 4; sleep 0.4; input keyevent 4"; sleep 3; left || fail "Pres
 echo "ok  back-leaves"; sh_ am start -n $PKG/.MainActivity > /dev/null
 # a video from the phone is cut, made small and sent
 adb push "$HERE/tiny.mp4" /sdcard/Movies/tiny.mp4 > /dev/null; sh_ touch /sdcard/Movies/tiny.mp4
-# the gallery is told about it (newer phones no longer listen to the old way)
-sh_ content call --uri content://media --method scan_file --arg /sdcard/Movies/tiny.mp4 || true
-sh_ content call --uri content://media --method scan_volume --arg external_primary || true
-sleep 3; sh_ content query --uri content://media/external/video/media --projection _display_name || true
+# the gallery is told about it (newer phones no longer listen to the old way), until it has it
+for n in 1 2 3 4 5 6 7 8; do
+  sh_ content call --uri content://media --method scan_file --arg /sdcard/Movies/tiny.mp4 > /dev/null || true
+  sleep 3; sh_ content query --uri content://media/external/video/media --projection _display_name | grep -q tiny.mp4 && { echo "    (the gallery has it, try $n)"; break; }
+  [ "$n" != 4 ] || sh_ content call --uri content://media --method scan_volume --arg external_primary > /dev/null || true
+done
 look home-again "What's new?"; tap "What.s new."; look new-post "Add a video"
-tap "Add a video"; sleep 4; words > "$OUT/picker.txt"; # (the first press is sometimes lost: then on its picture, above its name)
-for up in 0 280 280 0; do
+# (sometimes the list is still empty, or the first press is lost: then on its picture, above its name)
+for up in 0 280 0 280 0 280; do
+  case $(words) in *"Add a video"*) tap "Add a video"; sleep 5; words > "$OUT/picker.txt";; esac
   at=$(sh_ "cat $TMP/ui.xml" | tr '>' '\n' | grep 'text="tiny.mp4"' | grep -oE 'bounds="[^"]+"' | grep -oE '[0-9]+' | tr '\n' ' ' || true)
   read -r x1 y1 x2 y2 <<< "$at" || true
-  [ -z "$at" ] || sh_ input tap $(((x1 + x2) / 2)) $(((y1 + y2) / 2 - up)) || true
-  sleep 4; case $(words) in *"tiny.mp4"*|"") ;; *) break;; esac
+  if [ -n "$at" ]; then sh_ input tap $(((x1 + x2) / 2)) $(((y1 + y2) / 2 - up)) || true; else sh_ input keyevent 4; fi
+  sleep 5; seen=$(words); echo "    (after pressing: ${seen:0:120})"
+  case $seen in *"Use video"*|*Trim*) break;; esac
 done
 for up in 1 2 3 4 5 6 7 8; do case $(words) in *"Use video"*) break;; esac; sleep 2; done
 case $(words) in
