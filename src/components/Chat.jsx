@@ -1687,8 +1687,8 @@ function MessageActions({ removes, hasReacts, canPin, pinned, at, fromMe, m, rea
     m.body && ['copy', t('copy'), 'copy'],
     canForward(m) && ['forward', t('forward'), 'send'],
     fromMe && !viewAs && canEdit(m, m.sender_id) && ['edit', t('edit'), 'edit'],
-    removes && hasReacts && ['unreact', t('ownUnreact'), 'smile'],
-    removes ? ['remove', t('ownRemoveAll'), 'trash'] : fromMe && ['delete', t('unsendMessage'), 'trash'],
+    removes && hasReacts && ['unreact', t('actReactions'), 'smile', t('ownUnreact')],
+    removes ? ['remove', t('remove'), 'trash', t('ownRemoveAll')] : fromMe && ['delete', t('unsendMessage'), 'trash'],
     !fromMe && ['report', t('report'), 'flag'],
   ].filter(Boolean);
   const vw = window.innerWidth;
@@ -1712,9 +1712,10 @@ function MessageActions({ removes, hasReacts, canPin, pinned, at, fromMe, m, rea
             <Icon name="plus" size={18} />
           </button>
         </div>
-        <div className="msg-sheet-actions">
-          {items.map(([key, label, icon]) => (
-            <button key={key} className={['delete', 'remove', 'report'].includes(key) ? 'danger' : ''} onClick={() => onAction(key)}>
+        {/* one row of short words; two rows when there are many */}
+        <div className={`msg-sheet-actions ${items.length > 6 ? 'many' : ''}`}>
+          {items.map(([key, label, icon, says]) => (
+            <button key={key} title={says} aria-label={says} className={['delete', 'remove', 'report'].includes(key) ? 'danger' : ''} onClick={() => onAction(key)}>
               <Icon name={icon} size={18} />
               <span>{label}</span>
             </button>

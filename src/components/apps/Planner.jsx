@@ -98,13 +98,14 @@ function QuickAdd({ list }) {
     setText(''); setPlain(false);
   }
   return (
-    <form className="ma-quick" onSubmit={add}>
+    <form className={`ma-quick ${text || due ? 'open' : ''}`} onSubmit={add}>
       <div className="row">
         <input className="input grow" maxLength={300} placeholder={t('ma_addTask')} aria-label={t('ma_addTask')} ref={field} value={text} onChange={(e) => setText(e.target.value)} />
         <button className="btn primary" disabled={!text.trim()}><Icon name="plus" size={18} /> {t('ma_add')}</button>
       </div>
       {bits.length > 0 && <div className="ma-read"><Icon name="sparkles" size={16} /> <strong>{bits.join(' · ')}</strong> <button type="button" className="link small" onClick={() => setPlain(true)}>{t('ma_keepWords')}</button></div>}
-      <div className="chip-row ma-chips">
+      <div className="chip-row ma-chips quick-when">
+        <span className="muted small">{t('ma_when')}</span>
         <button type="button" className={`chip ${due === today ? 'on' : ''}`} onClick={() => setDue(due === today ? '' : today)}>{t('ma_today')}</button>
         <button type="button" className={`chip ${due === tomorrow ? 'on' : ''}`} onClick={() => setDue(due === tomorrow ? '' : tomorrow)}>{t('ma_tomorrow')}</button>
         <input type="date" className="ma-date" aria-label={t('ma_date')} value={due} onChange={(e) => setDue(e.target.value)} />

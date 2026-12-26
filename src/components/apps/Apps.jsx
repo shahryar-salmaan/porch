@@ -41,10 +41,14 @@ function Tiles({ line, look = {}, short }) {
     <>
       <div className="app-tiles">
         {BIG.map((k) => (
-          <a key={k} className="app-tile" style={{ '--tint': looks[k].tint }} href={hrefOf(k)}>
-            <span className="row"><i><Icon name={looks[k].icon} size={19} /></i><strong>{t(`ma_${k}`)}</strong></span>
-            <span className="app-look">{look[k] || <span className="small muted">{line(k)}</span>}</span>
-          </a>
+          <div key={k} className="app-cell" style={{ '--tint': looks[k].tint }}>
+            <a className="app-tile" href={hrefOf(k)}>
+              <span className="row"><i><Icon name={looks[k].icon} size={19} /></i><strong>{t(`ma_${k}`)}</strong></span>
+              <span className="app-look">{look[k] || <span className="small muted">{line(k)}</span>}</span>
+              {!look[k] && <span className="app-ghost" aria-hidden="true"><Icon name={looks[k].icon} size={74} strokeWidth={1.2} /></span>}
+            </a>
+            {!viewAs && <a className="app-add" href={k === 'notes' ? '#/apps/notes/new' : hrefOf(k)} aria-label={t(`ma_add_${k}`)} title={t(`ma_add_${k}`)} onClick={() => { if (k !== 'notes') startIn(k); }}><Icon name="plus" size={19} /></a>}
+          </div>
         ))}
       </div>
       <div className="app-dock">
@@ -138,11 +142,6 @@ function Home() {
         {day.length > 6 ? <a className="muted small ma-quiet" href={`#/apps/${day[6].app}`}>{t('ma_moreToday', { n: day.length - 6 })}</a>
           : day.length === 0 && tasks.ready && events.ready && <p className="muted small">{t('ma_nothingPlanned')}</p>}
       </section>
-      <div className="app-new">
-        {[['notes', 'note', '#/apps/notes/new'], ['tasks', 'task'], ['calendar', 'event'], ['wallet', 'money']].map(([k, w, to]) => (
-          <a key={k} href={to || `#/apps/${k}`} style={{ '--tint': looks[k].tint }} onClick={() => { if (!to) startIn(k); }}><Icon name="plus" size={16} /> {t(`ma_new_${w}`)}</a>
-        ))}
-      </div>
       <Tiles line={line} look={look} short={short} />
       <p className="muted small">{t('ma_sameOnPhone')}</p>
     </>
