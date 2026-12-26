@@ -4,11 +4,18 @@ name: Nightly backup
 
 on:
   schedule:
+    # GitHub starts these late (25 Dec 2026: four hours) or not at all, so there are several tries a night:
+    # the first one makes the backup, the others see that and stop (tools/backup-needed.sh).
     - cron: '37 20 * * *'   # 2:37 at night in Bangladesh
+    - cron: '13 22 * * *'
+    - cron: '49 23 * * *'
+    - cron: '23 2 * * *'
+    - cron: '41 5 * * *'
   workflow_dispatch:
 
 permissions:
   contents: read
+  actions: read
 
 concurrency:
   group: backup
@@ -20,10 +27,16 @@ jobs:
     outputs:
       yes: ${{ steps.check.outputs.yes }}
     steps:
+      - uses: actions/checkout@v4
       - id: check
         env:
+          GH_TOKEN: ${{ github.token }}
           ALL: ${{ secrets.BACKUP_DATABASE_URL != '' && secrets.BACKUP_PASSWORD != '' && secrets.R2_ACCOUNT_ID != '' && secrets.R2_ACCESS_KEY_ID != '' && secrets.R2_SECRET_ACCESS_KEY != '' }}
         run: |
+          # started by hand: always
+          if [ "$ALL" = true ] && [ "$GITHUB_EVENT_NAME" = schedule ] && [ "$(bash tools/backup-needed.sh)" = false ]; then
+            echo "yes=false" >> "$GITHUB_OUTPUT"; echo "Tonight's backup is already made."; exit 0
+          fi
           echo "yes=$ALL" >> "$GITHUB_OUTPUT"
           [ "$ALL" = true ] || echo "::warning::The backup is not set up yet, so nothing was saved. See BACKUP.md."
 

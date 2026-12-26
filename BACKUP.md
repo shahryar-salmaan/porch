@@ -1,6 +1,6 @@
 # Porch's nightly backup
 
-Every night at 2:37 (Bangladesh time) GitHub makes a copy of Porch: the database, photos and voice messages.
+Every night, at about 2:37 (Bangladesh time) or some hours later, GitHub makes a copy of Porch: the database, photos and voice messages. GitHub is often late, so it gets five tries a night; once one has worked, the others stop by themselves.
 The copy is locked with a password before it leaves, and is kept at Cloudflare (a different company from Supabase) for 30 days.
 ID pictures sent for the green badge are never copied, because we promise to delete them.
 
