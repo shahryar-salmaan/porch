@@ -273,7 +273,7 @@ export default function PostCard({ post, pinned, onPin, badges, onChanged, start
 
   return (
     <article className="card post" ref={cardRef}>
-      {pinned && <div className="small muted pinned-line"><Icon name="pushpin" size={14} /> {t('pinnedPost')}</div>}
+      {pinned && <div className="repost-line"><Icon name="pushpin" size={14} /> {t('pinnedPost')}</div>}
       {repostedBy && (
         <div className="repost-line">
           <Icon name="repost" size={14} /> {repostedBy.id === me.id ? t('youReposted') : t('nameReposted', { name: repostedBy.display_name })}

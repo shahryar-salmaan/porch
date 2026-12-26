@@ -112,7 +112,7 @@ android {
     // Screenshot tests draw screens on the computer (no phone needed).
     testOptions {
         unitTests.isIncludeAndroidResources = true
-        unitTests.all { it.systemProperty("roborazzi.test.record", "true") }
+        unitTests.all { it.systemProperty("roborazzi.test.record", "true"); it.maxHeapSize = "2g" }   // half a GB, the usual, was too little (Dec 2026)
     }
     lint {
         // Only one question, and it must pass: does Porch use anything that older phones (Android 8 and up) don't have?

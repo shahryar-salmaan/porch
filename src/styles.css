@@ -637,7 +637,7 @@ article.card.post, .post.card { border: 0; border-bottom: 1px solid var(--line);
 .action.liked .icon { animation: pop 0.3s ease; }
 .action.reposted { color: #00ba7c; }
 @keyframes pop { 0% { transform: scale(1); } 40% { transform: scale(1.25); } 100% { transform: scale(1); } }
-.repost-line { display: flex; align-items: center; gap: 6px; margin: 0 0 8px 48px; }
+.repost-line { display: flex; align-items: center; gap: 8px; margin: 0 0 8px 26px; }
 .comments { border-top: 0; padding-top: 4px; }
 .menu { border-radius: 14px; box-shadow: var(--shadow); border: 1px solid var(--line); overflow: hidden; }
 
@@ -2554,7 +2554,7 @@ button.note-pic { padding: 0; border: 0; background: none; cursor: pointer; }
 /* "View as": your own profile as others see it */
 .preview-bar { position: sticky; top: 8px; z-index: 6; display: grid; gap: 8px; }
 .preview-bar p { margin: 0; }
-.preview-bar p:has(> svg), .pinned-line { display: flex; align-items: center; gap: 6px; }
+.preview-bar p:has(> svg) { display: flex; align-items: center; gap: 6px; }
 .preview-who { display: flex; gap: 6px; min-width: 0; }
 .preview-who button { display: inline-flex; align-items: center; justify-content: center; gap: 6px; min-width: 0; flex: 1 1 0; min-height: 40px; padding: 6px 10px; border: 1px solid var(--line); border-radius: 999px; background: transparent; color: var(--ink); font: inherit; font-size: 14px; font-weight: 600; cursor: pointer; }
 .preview-who button.on { background: var(--ink); color: var(--card); border-color: var(--ink); }

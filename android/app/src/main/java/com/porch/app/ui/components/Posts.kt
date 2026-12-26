@@ -555,16 +555,8 @@ fun PostCard(
 
     Column(modifier.fillMaxWidth().clickable { onOpenPost(post.id) }) {
         Column(Modifier.padding(start = Space.lg, end = Space.lg, top = Space.md, bottom = Space.xs)) {
-            if (pinned) Text("Pinned post", style = MaterialTheme.typography.labelMedium, color = MaterialTheme.colorScheme.primary)
-            post.repostedBy?.let { who ->
-                Row(verticalAlignment = Alignment.CenterVertically, modifier = Modifier.padding(start = 28.dp, bottom = Space.xs)) {
-                    Icon(PorchIcons.Repost, null, Modifier.size(14.dp), tint = MaterialTheme.colorScheme.onSurfaceVariant)
-                    Spacer(Modifier.width(6.dp))
-                    Text(if (who.id == me.id) "You reposted" else "${who.displayName} reposted",
-                        style = MaterialTheme.typography.labelMedium, color = MaterialTheme.colorScheme.onSurfaceVariant,
-                        maxLines = 1, overflow = TextOverflow.Ellipsis)
-                }
-            }
+            if (pinned) WhyHere(PorchIcons.Pin, "Pinned post")
+            post.repostedBy?.let { who -> WhyHere(PorchIcons.Repost, if (who.id == me.id) "You reposted" else "${who.displayName} reposted") }
             Row(verticalAlignment = Alignment.CenterVertically) {
                 Avatar(post.authorAvatar, post.authorName, 42.dp, Modifier.pictureTap(42.dp) { onOpenProfile(post.authorUsername) }, id = post.authorId)
                 Spacer(Modifier.width(Space.md))
@@ -1303,5 +1295,15 @@ fun CollectionDialog(current: String?, onDismiss: () -> Unit, onPick: (String?) 
             Spacer(Modifier.width(Space.sm))
             DialogConfirm({ close { onPick(newName.trim()) } }, enabled = newName.isNotBlank()) { Text("Create") }
         }
+    }
+}
+
+/** The small grey line above a post: pinned, or who reposted it. The sign ends where the picture ends and the words start under the name's edge. */
+@Composable
+internal fun WhyHere(sign: androidx.compose.ui.graphics.vector.ImageVector, words: String) {
+    Row(verticalAlignment = Alignment.CenterVertically, modifier = Modifier.padding(bottom = Space.sm)) {
+        Box(Modifier.width(42.dp), contentAlignment = Alignment.CenterEnd) { Icon(sign, null, Modifier.size(15.dp), tint = MaterialTheme.colorScheme.onSurfaceVariant) }
+        Spacer(Modifier.width(Space.md))
+        Text(words, style = MaterialTheme.typography.labelMedium, fontWeight = FontWeight.SemiBold, color = MaterialTheme.colorScheme.onSurfaceVariant, maxLines = 1, overflow = TextOverflow.Ellipsis)
     }
 }
