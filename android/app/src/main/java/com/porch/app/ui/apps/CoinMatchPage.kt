@@ -18,10 +18,8 @@ import androidx.compose.foundation.lazy.LazyColumn
 import androidx.compose.foundation.lazy.items
 import androidx.compose.foundation.selection.selectable
 import androidx.compose.foundation.shape.RoundedCornerShape
-import androidx.compose.material3.Button
 import androidx.compose.material3.Icon
 import androidx.compose.material3.MaterialTheme
-import androidx.compose.material3.OutlinedButton
 import androidx.compose.material3.Scaffold
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.LaunchedEffect
@@ -52,6 +50,7 @@ import com.porch.app.ui.components.BarTitle
 import com.porch.app.ui.components.PorchIcons
 import com.porch.app.ui.components.PorchTopBar
 import com.porch.app.ui.components.Text
+import com.porch.app.ui.settings.ItemRow
 import com.porch.app.ui.theme.Space
 
 /** The "game" that is the Coin match page. */
@@ -96,16 +95,19 @@ internal fun coinGames(me: String, games: List<GameMatch>, ludo: List<LudoGame>,
     return all.sortedByDescending { it.at }.sortedBy { if (it.mine) 0 else if (it.change == null) 1 else 2 }.take(30)
 }
 
-/** Coin match on a page of its own (the owner's wish): how many coins, which game, and somebody new or a friend. */
+/**
+ * Coin match on a page of its own (the owner's wish): first the game and who, then the coins. With a friend the amount is
+ * agreed on the board, because you don't know what they have; with somebody new each says their most and the smaller counts.
+ */
 @Composable
 internal fun CoinMatchScreen(first: String, onBack: () -> Unit, onOpen: (String) -> Unit) {
     val me = AppState.me ?: return
     var info by remember { mutableStateOf<CoinMatchInfo?>(null) }
     var error by remember { mutableStateOf<String?>(null) }
-    var text by rememberSaveable { mutableStateOf("") }
     var kind by rememberSaveable { mutableStateOf(first) }
     var list by remember { mutableStateOf<List<CoinGame>>(emptyList()) }
-    var friend by remember { mutableStateOf<Int?>(null) }
+    var friend by remember { mutableStateOf(false) }
+    var most by remember { mutableStateOf(false) }
     LaunchedEffect(me.id) {
         attempt { Repo.coinMatchInfo() }.onSuccess { info = it; error = null }.onFailure { error = Errors.message(it) }
         attempt {
@@ -115,15 +117,16 @@ internal fun CoinMatchScreen(first: String, onBack: () -> Unit, onOpen: (String)
     }
     Scaffold(topBar = { PorchTopBar(title = { BarTitle("Coin match") }, navigationIcon = { BackButton(onBack) }) }) { pad ->
         Column(Modifier.padding(pad).imePadding()) {
-            CoinMatchBody(info, error, text, { text = it }, kind, { kind = it }, list, onFind = { onOpen(findId(kind, it)) }, onFriend = { friend = it }, onOpen = onOpen)
+            CoinMatchBody(info, error, kind, { kind = it }, list, onFind = { most = true }, onFriend = { friend = true }, onOpen = onOpen)
         }
     }
-    friend?.let { n -> PickFriend(kind, coins = n, onDismiss = { friend = null }, onStarted = { friend = null; onOpen(it) }) }
+    if (friend) PickFriend(kind, coins = true, onDismiss = { friend = false }, onStarted = { friend = false; onOpen(it) })
+    if (most) AskMostCoins(onDismiss = { most = false }) { most = false; onOpen(findId(kind, it)) }
 }
 
 @Composable
-internal fun CoinMatchBody(info: CoinMatchInfo?, error: String?, text: String, onText: (String) -> Unit, kind: String, onKind: (String) -> Unit, list: List<CoinGame>,
-                           onFind: (Int) -> Unit, onFriend: (Int) -> Unit, onOpen: (String) -> Unit) {
+internal fun CoinMatchBody(info: CoinMatchInfo?, error: String?, kind: String, onKind: (String) -> Unit, list: List<CoinGame>,
+                           onFind: () -> Unit, onFriend: () -> Unit, onOpen: (String) -> Unit) {
     LazyColumn(Modifier.fillMaxSize(), contentPadding = PaddingValues(bottom = 48.dp)) {
         item {
             Column(Modifier.padding(horizontal = Space.lg)) {
@@ -131,8 +134,7 @@ internal fun CoinMatchBody(info: CoinMatchInfo?, error: String?, text: String, o
                     color = MaterialTheme.colorScheme.onSurfaceVariant, modifier = Modifier.padding(bottom = Space.md))
                 val no = coinsNo(info, error)
                 if (no != null || info == null) { Text(no.orEmpty(), Modifier.padding(vertical = Space.md)); return@Column }
-                MatchAmount(info, text, onText)
-                Row(Modifier.fillMaxWidth().padding(top = Space.lg), horizontalArrangement = Arrangement.spacedBy(8.dp)) {
+                Row(Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.spacedBy(8.dp)) {
                     // not chess: there the app, not the database, says who won
                     listOf("ludo", "tictactoe", "four").forEach { k ->
                         val on = k == kind
@@ -144,13 +146,13 @@ internal fun CoinMatchBody(info: CoinMatchInfo?, error: String?, text: String, o
                         }
                     }
                 }
-                val n = matchAmount(info, text)
-                Row(Modifier.fillMaxWidth().padding(top = Space.lg), horizontalArrangement = Arrangement.spacedBy(10.dp)) {
-                    OutlinedButton(onClick = { n?.let(onFriend) }, enabled = n != null, modifier = Modifier.weight(1f)) { Text("Play a friend") }
-                    Button(onClick = { n?.let(onFind) }, enabled = n != null, modifier = Modifier.weight(1f)) { Text("Find a player") }
-                }
-                Text(leftToday(info.left) + ". With somebody new, the smaller of your two amounts counts.",
-                    style = MaterialTheme.typography.bodySmall, color = MaterialTheme.colorScheme.onSurfaceVariant, modifier = Modifier.padding(top = Space.md))
+            }
+        }
+        if (coinsNo(info, error) == null && info != null) item {
+            Column(Modifier.padding(top = Space.md)) {
+                ItemRow("Play a friend", "Pick them, then agree on the coins together", PorchIcons.People, onClick = onFriend)
+                ItemRow("Find a player", "Somebody new; you say the most you'd put in", PorchIcons.Search, onClick = onFind)
+                Text(leftToday(info.left), style = MaterialTheme.typography.bodySmall, color = MaterialTheme.colorScheme.onSurfaceVariant, modifier = Modifier.padding(horizontal = Space.lg, vertical = Space.sm))
             }
         }
         if (list.isNotEmpty()) item { Section("Your Coin matches") }

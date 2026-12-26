@@ -56,11 +56,11 @@ internal fun coinStep(coins: Int, state: String?, by: String?, me: String, winne
     else -> CoinStep.Offer
 }
 
-/** Quick amounts beside the box to type in: the bigger ones that fit, never more than the rule or what you have. */
-internal fun coinChoices(most: Int, balance: Long): List<Int> {
-    val top = minOf(most.toLong(), balance).toInt()
-    return listOf(5, 10, 20, 50, 100, 500, 1_000, 5_000, 10_000, 50_000, 100_000, 500_000).filter { it <= top }.takeLast(4).ifEmpty { listOf(top).filter { it > 0 } }
-}
+/** A game that was just started as a Coin match: on its board you are asked at once how many coins. */
+internal object AskCoins { var game: String? = null }
+
+/** The first move waits while a question about coins is open, so nobody starts a game the other thinks is for coins. */
+internal fun coinsOpen(coins: Int, state: String?, started: Boolean) = coins > 0 && state == "asked" && !started
 
 /** Why a Coin match can't be made now, or null. */
 internal fun coinsNo(info: CoinMatchInfo?, error: String?): String? = when {
@@ -72,13 +72,13 @@ internal fun coinsNo(info: CoinMatchInfo?, error: String?): String? = when {
     else -> null
 }
 
-/** How many coins to put in: any number up to what you have. [text] is what stands in the box. */
+/** How many coins: any number up to what you have. No amounts are suggested (the owner's wish). [text] is what stands in the box. */
 @Composable
-internal fun MatchAmount(info: CoinMatchInfo, text: String, onText: (String) -> Unit) {
+internal fun MatchAmount(info: CoinMatchInfo, text: String, label: String = "Coins each", onText: (String) -> Unit) {
     val top = minOf(info.most.toLong(), info.balance)
     val n = text.toLongOrNull() ?: 0
     OutlinedTextField(text, { v -> onText(v.filter { it in '0'..'9' }.take(10).trimStart('0')) }, Modifier.fillMaxWidth(), singleLine = true, shape = RoundedCornerShape(16.dp),
-        leadingIcon = { CoinMark(24.dp) }, label = { Text("Coins each") }, isError = n > top, textStyle = MaterialTheme.typography.titleLarge,
+        leadingIcon = { CoinMark(24.dp) }, label = { Text(label) }, isError = n > top, textStyle = MaterialTheme.typography.titleLarge,
         keyboardOptions = KeyboardOptions(keyboardType = KeyboardType.NumberPassword),
         supportingText = { Text(when {
             n > info.balance -> "You have ${coins(info.balance)}"
@@ -86,12 +86,6 @@ internal fun MatchAmount(info: CoinMatchInfo, text: String, onText: (String) -> 
             n > info.balance / 2 && n > 0 -> "More than half of your ${coins(info.balance)} coins"
             else -> "You have ${coins(info.balance)} coins"
         }) })
-    Row(Modifier.padding(top = 6.dp), horizontalArrangement = Arrangement.spacedBy(8.dp)) {
-        coinChoices(info.most, info.balance).forEach { c ->
-            Box(Modifier.weight(1f).height(44.dp).clip(RoundedCornerShape(14.dp)).background(MaterialTheme.colorScheme.surfaceContainerHighest)
-                .clickable { onText("$c") }, contentAlignment = Alignment.Center) { Text(coins(c.toLong()), style = MaterialTheme.typography.labelLarge, maxLines = 1) }
-        }
-    }
 }
 /** What was typed, when it can be put in. */
 internal fun matchAmount(info: CoinMatchInfo, text: String): Int? = text.toLongOrNull()?.takeIf { it in 1..minOf(info.most.toLong(), info.balance) }?.toInt()
@@ -100,7 +94,11 @@ internal fun matchAmount(info: CoinMatchInfo, text: String): Int? = text.toLongO
 @Composable
 internal fun CoinMatchLine(id: String, coins: Int, state: String?, by: String?, winner: String?, me: String, them: String, can: Boolean, theirTurn: Boolean, updatedAt: String?, quick: Boolean, onChanged: () -> Unit) {
     val step = coinStep(coins, state, by, me, winner, can)
-    var asking by remember { mutableStateOf(false) }
+    var asking by remember(id) { mutableStateOf(AskCoins.game == id && step == CoinStep.Offer) }
+    LaunchedEffect(id) { if (AskCoins.game == id) AskCoins.game = null }
+    // what you have, to say so before you try to put in more
+    var have by remember(id) { mutableStateOf<Long?>(null) }
+    LaunchedEffect(id, step) { if (step == CoinStep.Question) runCatching { Repo.coinMatchInfo() }.onSuccess { have = it.balance } }
     var busy by remember { mutableStateOf(false) }
     val scope = rememberCoroutineScope()
     var now by remember { mutableStateOf(java.time.Instant.now()) }
@@ -110,16 +108,16 @@ internal fun CoinMatchLine(id: String, coins: Int, state: String?, by: String?, 
         busy = true
         scope.launch { runCatching { work() }.onFailure { AppState.toast(Errors.message(it)) }; onChanged(); busy = false }
     }
-    if (step != CoinStep.None) CoinMatchCard(step, coins, them, busy,
+    if (step != CoinStep.None) CoinMatchCard(step, coins, them, busy, have,
         onAsk = { asking = true }, onUndo = { act { Repo.coinMatch(id, 0, null) } },
         onYes = { act { Repo.coinMatch(id, coins, true) } }, onNo = { act { Repo.coinMatch(id, null, false) } },
         // nobody can keep the coins locked by not playing: after a while the other wins (the database decides when)
         onClaim = if (step == CoinStep.On && theirTurn && parseInstant(updatedAt)?.isBefore(now.minusSeconds(if (quick) 305 else 86_460)) == true) ({ act { Repo.claimGame(id) } }) else null)
-    if (asking) AskCoinMatch(them, onDismiss = { asking = false }) { n -> asking = false; act { Repo.coinMatch(id, n, null) } }
+    if (asking) AskCoinMatch(them, answer = step == CoinStep.Question, onDismiss = { asking = false }) { n -> asking = false; act { Repo.coinMatch(id, n, null) } }
 }
 
 @Composable
-internal fun CoinMatchCard(step: CoinStep, coins: Int, them: String, busy: Boolean, onAsk: () -> Unit, onUndo: () -> Unit, onYes: () -> Unit, onNo: () -> Unit, onClaim: (() -> Unit)?) {
+internal fun CoinMatchCard(step: CoinStep, coins: Int, them: String, busy: Boolean, have: Long?, onAsk: () -> Unit, onUndo: () -> Unit, onYes: () -> Unit, onNo: () -> Unit, onClaim: (() -> Unit)?) {
     Column(Modifier.padding(top = Space.md).fillMaxWidth().clip(RoundedCornerShape(20.dp)).background(MaterialTheme.colorScheme.surfaceContainerLow)
         .then(if (step == CoinStep.Offer) Modifier.clickable(enabled = !busy, onClick = onAsk) else Modifier).padding(horizontal = Space.md, vertical = 12.dp)) {
         Row(verticalAlignment = Alignment.CenterVertically) {
@@ -137,8 +135,8 @@ internal fun CoinMatchCard(step: CoinStep, coins: Int, them: String, busy: Boole
                 }, fontWeight = FontWeight.SemiBold)
                 Text(when (step) {
                     CoinStep.Offer -> "Both put in the same coins, the winner takes all."
-                    CoinStep.Waiting -> "${coins(coins.toLong())} coins each. It counts when $them says yes before the first move."
-                    CoinStep.Question -> "${coins(coins.toLong())} coins from each of you, the winner takes ${coins(2L * coins)}."
+                    CoinStep.Waiting -> "${coins(coins.toLong())} coins each. Waiting for $them to say yes or name another amount. Undo to just play."
+                    CoinStep.Question -> "${coins(coins.toLong())} coins from each of you, the winner takes ${coins(2L * coins)}." + if (have != null && have < coins) " You have ${coins(have)}, so name a smaller amount." else ""
                     CoinStep.On -> "The winner takes them all. In a draw you both get yours back."
                     CoinStep.Won, CoinStep.Lost -> "${coins(coins.toLong())} from each of you."
                     else -> "Nobody won, so you both got your ${coins(coins.toLong())} back."
@@ -146,9 +144,13 @@ internal fun CoinMatchCard(step: CoinStep, coins: Int, them: String, busy: Boole
             }
             if (step == CoinStep.Waiting) TextButton(onClick = onUndo, enabled = !busy) { Text("Undo") }
         }
-        if (step == CoinStep.Question) Row(Modifier.fillMaxWidth().padding(top = 10.dp), horizontalArrangement = Arrangement.spacedBy(10.dp)) {
-            OutlinedButton(onClick = onNo, enabled = !busy, modifier = Modifier.weight(1f)) { Text("No, just play") }
-            Button(onClick = onYes, enabled = !busy, modifier = Modifier.weight(1f)) { Text("Put in ${coins(coins.toLong())}") }
+        if (step == CoinStep.Question) {
+            val enough = have == null || have >= coins
+            Button(onClick = if (enough) onYes else onAsk, enabled = !busy, modifier = Modifier.fillMaxWidth().padding(top = 10.dp)) { Text(if (enough) "Put in ${coins(coins.toLong())}" else "Another amount") }
+            Row(Modifier.fillMaxWidth().padding(top = 4.dp), horizontalArrangement = Arrangement.spacedBy(10.dp)) {
+                if (enough) OutlinedButton(onClick = onAsk, enabled = !busy, modifier = Modifier.weight(1f)) { Text("Another amount", maxLines = 1) }
+                OutlinedButton(onClick = onNo, enabled = !busy, modifier = Modifier.weight(1f)) { Text("No, just play", maxLines = 1) }
+            }
         }
         if (onClaim != null) TextButton(onClick = onClaim, enabled = !busy) { Text("$them stopped playing · end the game and win") }
     }
@@ -156,25 +158,43 @@ internal fun CoinMatchCard(step: CoinStep, coins: Int, them: String, busy: Boole
 
 @OptIn(ExperimentalMaterial3Api::class)
 @Composable
-private fun AskCoinMatch(them: String, onDismiss: () -> Unit, onAsk: (Int) -> Unit) {
-    var info by remember { mutableStateOf<CoinMatchInfo?>(null) }
-    var error by remember { mutableStateOf<String?>(null) }
-    LaunchedEffect(Unit) { runCatching { Repo.coinMatchInfo() }.onSuccess { info = it }.onFailure { error = Errors.message(it) } }
-    ModalBottomSheet(onDismissRequest = onDismiss, sheetState = rememberModalBottomSheetState(skipPartiallyExpanded = true)) { CoinMatchChoices(info, error, them, onAsk) }
+private fun AskCoinMatch(them: String, answer: Boolean, onDismiss: () -> Unit, onAsk: (Int) -> Unit) {
+    val (info, error) = coinMatchInfo()
+    ModalBottomSheet(onDismissRequest = onDismiss, sheetState = rememberModalBottomSheetState(skipPartiallyExpanded = true)) {
+        CoinMatchChoices(info, error, if (answer) "Another amount" else "How many coins?",
+            if (answer) "$them sees your amount and can say yes." else "You and $them each put in the same coins. $them can say yes or name another amount.", "Ask $them", onAsk = onAsk)
+    }
+}
+
+/** Somebody new: there is no talking it over, so each says the most they would put in and the smaller one counts. */
+@OptIn(ExperimentalMaterial3Api::class)
+@Composable
+internal fun AskMostCoins(onDismiss: () -> Unit, onFind: (Int) -> Unit) {
+    val (info, error) = coinMatchInfo()
+    ModalBottomSheet(onDismissRequest = onDismiss, sheetState = rememberModalBottomSheetState(skipPartiallyExpanded = true)) {
+        CoinMatchChoices(info, error, "What is the most you'd put in?", "The other player says theirs too, and the smaller one counts for both. You never put in more than this.", "Find a player", "At most", onFind)
+    }
 }
 
 @Composable
-internal fun CoinMatchChoices(info: CoinMatchInfo?, error: String?, them: String, onAsk: (Int) -> Unit) {
+private fun coinMatchInfo(): Pair<CoinMatchInfo?, String?> {
+    var info by remember { mutableStateOf<CoinMatchInfo?>(null) }
+    var error by remember { mutableStateOf<String?>(null) }
+    LaunchedEffect(Unit) { runCatching { Repo.coinMatchInfo() }.onSuccess { info = it }.onFailure { error = Errors.message(it) } }
+    return info to error
+}
+
+@Composable
+internal fun CoinMatchChoices(info: CoinMatchInfo?, error: String?, title: String, words: String, button: String, label: String = "Coins each", onAsk: (Int) -> Unit) {
     Column(Modifier.fillMaxWidth().padding(horizontal = Space.lg).padding(bottom = Space.lg)) {
-        Text("Coin match", style = MaterialTheme.typography.titleLarge, fontWeight = FontWeight.Bold)
-        Text("You and $them each put in the same coins. The winner takes them all, and in a draw you both get yours back.",
-            color = MaterialTheme.colorScheme.onSurfaceVariant, modifier = Modifier.padding(top = 4.dp, bottom = Space.md))
+        Text(title, style = MaterialTheme.typography.titleLarge, fontWeight = FontWeight.Bold)
+        Text(words, color = MaterialTheme.colorScheme.onSurfaceVariant, modifier = Modifier.padding(top = 4.dp, bottom = Space.md))
         val no = coinsNo(info, error)
         if (no != null || info == null) { Text(no.orEmpty()); return@Column }
         var text by remember { mutableStateOf("") }
-        MatchAmount(info, text) { text = it }
+        MatchAmount(info, text, label) { text = it }
         val n = matchAmount(info, text)
-        Button(onClick = { n?.let(onAsk) }, enabled = n != null, modifier = Modifier.padding(top = Space.md).fillMaxWidth()) { Text(if (n == null) "Ask" else "Ask for ${coins(n.toLong())} coins each") }
+        Button(onClick = { n?.let(onAsk) }, enabled = n != null, modifier = Modifier.padding(top = Space.md).fillMaxWidth()) { Text(button) }
         Text(leftToday(info.left), style = MaterialTheme.typography.bodySmall, color = MaterialTheme.colorScheme.onSurfaceVariant, modifier = Modifier.padding(top = Space.sm))
     }
 }

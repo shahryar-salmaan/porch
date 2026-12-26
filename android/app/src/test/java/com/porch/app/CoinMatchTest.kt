@@ -9,7 +9,7 @@ import com.porch.app.ui.apps.CoinMatchCard
 import com.porch.app.ui.apps.CoinMatchChoices
 import com.porch.app.ui.apps.CoinStep
 import com.porch.app.ui.apps.CoinMatchBody
-import com.porch.app.ui.apps.coinChoices
+import com.porch.app.ui.apps.coinsOpen
 import com.porch.app.ui.apps.coinGames
 import com.porch.app.ui.apps.findId
 import com.porch.app.ui.apps.matchAmount
@@ -37,13 +37,12 @@ class CoinMatchTest {
         assertEquals(CoinStep.Won, s(10, "won", "me", "me", false)); assertEquals(CoinStep.Lost, s(10, "won", "me", "nadia", false))
         assertEquals(CoinStep.Back, s(10, "back", "me", null, false))
     }
-    @Test fun `never more than the rule or what you have`() {
-        assertEquals(listOf(5, 10, 20, 50), coinChoices(50, 1000)); assertEquals(listOf(5, 10), coinChoices(50, 12))
-        assertEquals(listOf(3), coinChoices(3, 1000)); assertEquals(listOf(2), coinChoices(50, 2)); assertEquals(emptyList<Int>(), coinChoices(0, 1000))
+    @Test fun `the first move waits for an answer`() {
+        assertEquals(true, coinsOpen(10, "asked", false)); assertEquals(false, coinsOpen(10, "asked", true))
+        assertEquals(false, coinsOpen(10, "on", false)); assertEquals(false, coinsOpen(0, null, false))
     }
     @Test fun `any amount you have`() {
         val info = CoinMatchInfo(1_000_000_000, 5, 250_000)
-        assertEquals(listOf(5_000, 10_000, 50_000, 100_000), coinChoices(info.most, info.balance))
         assertEquals(123_456, matchAmount(info, "123456")); assertEquals(250_000, matchAmount(info, "250000"))
         assertEquals(null, matchAmount(info, "250001")); assertEquals(null, matchAmount(info, "")); assertEquals(null, matchAmount(CoinMatchInfo(50, 5, 1000), "51"))
         assertEquals("find:ludo:500", findId("ludo", 500)); assertEquals("find:ludo", findId("ludo"))
@@ -52,14 +51,20 @@ class CoinMatchTest {
         val nadia = com.porch.app.data.Profile("n", "nadia", "Nadia Rahman"); val me = com.porch.app.data.Profile("me", "me", "Me")
         fun g(id: String, status: String, state: String, turn: String = "x", winner: String? = null) = com.porch.app.data.GameMatch(id, "four", "me", "n", "", turn, status, winner, coins = 10_000, coinsState = state, x = me, o = nadia)
         for (dark in listOf(false, true)) shot("coin-page", dark) {
-            CoinMatchBody(CoinMatchInfo(1_000_000_000, 4, 124_500), null, "10000", {}, "ludo", {},
+            CoinMatchBody(CoinMatchInfo(1_000_000_000, 4, 124_500), null, "ludo", {},
                 coinGames("me", listOf(g("1", "playing", "on"), g("2", "won", "won", winner = "me"), g("3", "won", "won", winner = "n"), g("4", "draw", "back")), emptyList(), emptyMap()), {}, {}, {})
+        }
+    }
+    @Test fun amounts() = shot("coin-amount", dark = true) {
+        Column {
+            CoinMatchChoices(CoinMatchInfo(1_000_000_000, 4, 124_500), null, "How many coins?", "You and Nadia each put in the same coins. Nadia can say yes or name another amount.", "Ask Nadia") {}
+            CoinMatchChoices(CoinMatchInfo(1_000_000_000, 4, 124_500), null, "What is the most you'd put in?", "The other player says theirs too, and the smaller one counts for both. You never put in more than this.", "Find a player", "At most") {}
         }
     }
     @Test fun cards() = shot("coin-match", dark = true) {
         Column(Modifier.padding(16.dp)) {
-            for (s in CoinStep.entries - CoinStep.None) CoinMatchCard(s, 10, "Nadia", false, {}, {}, {}, {}, null)
-            CoinMatchChoices(CoinMatchInfo(50, 4, 340), null, "Nadia") {}
+            for (s in CoinStep.entries - CoinStep.None) CoinMatchCard(s, 500, "Nadia", false, 340, {}, {}, {}, {}, null)
+            CoinMatchCard(CoinStep.Question, 200, "Nadia", false, 340, {}, {}, {}, {}, null)
         }
     }
 }

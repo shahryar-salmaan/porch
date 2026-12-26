@@ -325,7 +325,7 @@ class OwnerShots {
         org.junit.Assert.assertEquals("in 1 min", com.porch.app.ui.apps.untilText(at.withSecond(40), at.plusMinutes(1)))
         org.junit.Assert.assertEquals("now", com.porch.app.ui.apps.untilText(at, at))
         val m = com.porch.app.ui.apps.MiniApp.entries.associateBy { it.name }
-        val lines = mapOf("Notes" to "1 note", "Tasks" to "4 to do", "Calendar" to "Fri: Dinner at Nadia's place in Banani", "Wallet" to "৳12,450 this month", "Prayer" to "Dhaka", "Streaks" to "Best now: 15 hours", "Games" to "Your move in 2 games", "Coins" to "You have 482", "Shop" to "Frames, names and themes", "Trip" to "Wakes you near your stop")
+        val lines = mapOf("Notes" to "1 note", "Tasks" to "4 to do", "Calendar" to "Fri: Dinner at Nadia's place in Banani", "Wallet" to "৳12,450 this month", "Prayer" to "Dhaka", "Streaks" to "Only you see it", "Games" to "Your move in 2 games", "Coins" to "You have 482", "Shop" to "Frames, names and themes", "Trip" to "Wakes you near your stop")
         val prayer = com.porch.app.ui.apps.DayLine("p", m.getValue("Prayer"), "Dhuhr", "11:57 AM · in 2 h 36 min")
         val full = listOf(prayer, com.porch.app.ui.apps.DayLine("b", m.getValue("Calendar"), "Nadia Rahman's birthday", "Today"),
             com.porch.app.ui.apps.DayLine("1", m.getValue("Tasks"), "Pay the electricity bill before the office closes", "Due yesterday", false, true),

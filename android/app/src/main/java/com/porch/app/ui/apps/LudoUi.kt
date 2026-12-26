@@ -518,10 +518,12 @@ fun LudoScreen(id: String, onBack: () -> Unit, onOpenProfile: (String) -> Unit, 
             LaunchedEffect(movable, rollKey) {
                 if (movable.size == 1 && autoTried != rollKey) { delay(650); autoTried = rollKey; val only = movable.first(); act { Repo.ludoMove(id, only % 4) } }
             }
+            val asked = coinsOpen(game.coins, game.coinsState, game.moves > 0 || game.lastRoll != null)
             val headline = when (game.status) {
                 "cancelled" -> "Game cancelled"
                 "won" -> if (game.winner == me.id) "You won! 🎉" else "${name(game.winner ?: "")} won the game"
                 else -> when {
+                    asked -> "First agree on the coins"
                     myTurn && game.dice == null -> "Your turn · tap your dice"
                     myTurn && (movable.size > 1 || (movable.size == 1 && autoTried == rollKey)) -> "You rolled ${game.dice} · tap a glowing piece"
                     myTurn -> "You rolled ${game.dice}"
@@ -541,7 +543,7 @@ fun LudoScreen(id: String, onBack: () -> Unit, onOpenProfile: (String) -> Unit, 
             LudoTable(
                 game.seats, game.pieces, infos, turn = game.turn.takeIf { game.status == "playing" }, headline = headline, subline = sub,
                 diceValue = game.dice ?: game.lastRoll.takeIf { game.lastBy == game.turn },
-                rolling = rolling || theirDice, canRoll = myTurn && game.dice == null && !busy, movable = movable,
+                rolling = rolling || theirDice, canRoll = myTurn && game.dice == null && !busy && !asked, movable = movable,
                 onRoll = {
                     rolling = true
                     act { Repo.ludoRoll(id).also { delay(550); rolling = false } }
