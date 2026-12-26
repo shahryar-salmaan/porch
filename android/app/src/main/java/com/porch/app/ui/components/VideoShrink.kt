@@ -67,40 +67,64 @@ internal suspend fun shrinkVideo(context: Context, uri: Uri, v: PickedVideo, fro
     val dir = File(context.cacheDir, "videos").apply { mkdirs() }
     // what an earlier try left behind
     withContext(Dispatchers.IO) { dir.listFiles()?.filter { System.currentTimeMillis() - it.lastModified() > 3 * 3600_000L }?.forEach { it.delete() } }
+    // Some phones make a video much bigger than asked for, above all a dark, grainy one (26 Dec 2026: "too big" for one minute).
+    // A smaller picture always helps there, so it is tried again and again, smaller each time; the phone remembers what worked.
+    val memory = context.getSharedPreferences("videos", Context.MODE_PRIVATE)
     var file = File(dir, "v${System.nanoTime()}.mp4")
     try {
-        export(context, uri, from, to, w, h, rate, sound && v.hasSound, file, progress, effects)
-        // some phones don't keep to the speed asked for: once more, slower
-        if (file.length() > MOST_BYTES) {
-            file.delete(); file = File(dir, "v${System.nanoTime()}.mp4")
-            export(context, uri, from, to, w, h, (rate * 0.55).toInt(), sound && v.hasSound, file, progress, effects)
+        var step = if (seconds > 20) memory.getInt("step", 0).coerceIn(0, Videos.STEPS.lastIndex) else 0
+        while (true) {
+            val s = Videos.STEPS[step]
+            val (sw, sh) = s.size(w, h)
+            try {
+                export(context, uri, from, to, sw, sh, (rate * s.rate).toInt(), s, sound && v.hasSound, file, progress, effects)
+                if (file.length() <= MOST_BYTES) break
+            } catch (_: TooBig) { }
+            file.delete()
+            if (++step > Videos.STEPS.lastIndex) throw IllegalStateException("file_too_big")
+            file = File(dir, "v${System.nanoTime()}.mp4")
         }
-        if (file.length() > MOST_BYTES) throw IllegalStateException("file_too_big")
+        if (seconds > 20) memory.edit().putInt("step", step).apply()
+        val (fw, fh) = Videos.STEPS[step].size(w, h)
         val cover = withContext(Dispatchers.IO) {
             val picture = VideoFrames(context, uri).use { it.at(coverAt, v.w, v.h, 1280, exact = true) ?: it.at(from, v.w, v.h, 1280, exact = false) } ?: throw IllegalStateException("video_bad")
             ByteArrayOutputStream().also { picture.compress(Bitmap.CompressFormat.JPEG, 82, it) }.toByteArray()
         }
-        return ReadyVideo(file, cover, seconds, w, h)
+        return ReadyVideo(file, cover, seconds, fw, fh)
     } catch (e: Throwable) { file.delete(); throw e }
 }
 
 private const val MOST_BYTES = 10L * 1024 * 1024
+/** Clearly going to be too big: no need to finish it. */
+private class TooBig : Exception()
 
 @androidx.annotation.OptIn(UnstableApi::class)
-private suspend fun export(context: Context, uri: Uri, from: Long, to: Long, w: Int, h: Int, rate: Int, sound: Boolean, out: File, progress: (Float) -> Unit,
+private suspend fun export(context: Context, uri: Uri, from: Long, to: Long, w: Int, h: Int, rate: Int, step: Videos.Step, sound: Boolean, out: File, progress: (Float) -> Unit,
     effects: List<androidx.media3.common.Effect>? = null) = withContext(Dispatchers.Main) {
     val part = MediaItem.Builder().setUri(uri).setClippingConfiguration(MediaItem.ClippingConfiguration.Builder().setStartPositionMs(from).setEndPositionMs(to).build()).build()
     val item = EditedMediaItem.Builder(part).setRemoveAudio(!sound)
-        .setEffects(Effects(emptyList(), listOf(FrameDropEffect.createDefaultFrameDropEffect(30f)) + (effects ?: listOf(Presentation.createForWidthAndHeight(w, h, Presentation.LAYOUT_SCALE_TO_FIT))))).build()
+        .setEffects(Effects(emptyList(), listOf(FrameDropEffect.createDefaultFrameDropEffect(step.frames)) + effects.orEmpty() +
+            (if (effects != null && step.scale == 1.0) emptyList() else listOf(Presentation.createForWidthAndHeight(w, h, Presentation.LAYOUT_SCALE_TO_FIT))))).build()
     // the bright (HDR) videos of newer phones become normal ones, or they look grey on others
     val whole = Composition.Builder(EditedMediaItemSequence.Builder(item).build()).setHdrMode(Composition.HDR_MODE_TONE_MAP_HDR_TO_SDR_USING_OPEN_GL).build()
     val maker = Transformer.Builder(context).setVideoMimeType(MimeTypes.VIDEO_H264).setAudioMimeType(MimeTypes.AUDIO_AAC)
         .setEncoderFactory(DefaultEncoderFactory.Builder(context).setRequestedVideoEncoderSettings(VideoEncoderSettings.Builder().setBitrate(rate).build())
             .setRequestedAudioEncoderSettings(AudioEncoderSettings.Builder().setBitrate(96_000).build()).setEnableFallback(true).build()).build()
     coroutineScope {
-        val watch = launch { val p = ProgressHolder(); while (true) { if (maker.getProgress(p) == Transformer.PROGRESS_STATE_AVAILABLE) progress(p.progress / 100f); delay(150) } }
+        var giveUp: () -> Unit = {}
+        val watch = launch {
+            val p = ProgressHolder()
+            while (true) {
+                if (maker.getProgress(p) == Transformer.PROGRESS_STATE_AVAILABLE) {
+                    progress(p.progress / 100f)
+                    if (Videos.tooBigSoon(p.progress, out.length(), MOST_BYTES)) giveUp()
+                }
+                delay(150)
+            }
+        }
         try {
             suspendCancellableCoroutine { done ->
+                giveUp = { if (done.isActive) { maker.cancel(); done.resumeWithException(TooBig()) } }
                 maker.addListener(object : Transformer.Listener {
                     override fun onCompleted(composition: Composition, exportResult: ExportResult) { if (done.isActive) done.resume(Unit) }
                     override fun onError(composition: Composition, exportResult: ExportResult, exportException: ExportException) { if (done.isActive) done.resumeWithException(exportException) }

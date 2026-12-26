@@ -46,8 +46,9 @@ import androidx.compose.material3.TopAppBar
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.DisposableEffect
 import androidx.compose.runtime.LaunchedEffect
+import androidx.compose.runtime.collectAsState
 import androidx.compose.runtime.getValue
-import androidx.compose.runtime.mutableIntStateOf
+import androidx.compose.runtime.mutableLongStateOf
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
 import androidx.compose.runtime.rememberCoroutineScope
@@ -62,9 +63,6 @@ import androidx.compose.ui.platform.LocalDensity
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.text.style.TextAlign
 import androidx.compose.ui.unit.dp
-import androidx.lifecycle.Lifecycle
-import androidx.lifecycle.compose.LocalLifecycleOwner
-import androidx.lifecycle.repeatOnLifecycle
 import com.porch.app.data.AppState
 import com.porch.app.data.Errors
 import com.porch.app.data.GameSaid
@@ -117,44 +115,26 @@ internal fun PlayNow(onOpen: (String) -> Unit) {
 }
 
 /**
- * Waiting for someone who wants the same game. After a while you can play the phone; the search goes on.
- * [play] shows a game (a found one, or "solo:..."), so back from it leaves the search too.
+ * Waiting for someone who wants the same game. The search itself is [GameSearch], so it goes on when you leave this screen.
+ * [play] shows a game (a found one, or "solo:...").
  */
 @Composable
 internal fun QuickMatch(kind: String, onBack: () -> Unit, play: @Composable (id: String, onBack: () -> Unit) -> Unit) {
-    var found by rememberSaveable { mutableStateOf<String?>(null) }
-    var playing by rememberSaveable { mutableStateOf(false) }      // opened the game that was found
+    var playing by rememberSaveable { mutableStateOf<String?>(null) }      // the game that was found, opened
     var solo by rememberSaveable { mutableStateOf(false) }
-    var problem by remember { mutableStateOf<String?>(null) }
-    var seconds by rememberSaveable { mutableIntStateOf(0) }
-    var attempt by remember { mutableIntStateOf(0) }
-    val owner = LocalLifecycleOwner.current
-    fun gameId(id: String) = if (kind == "ludo") "ludo:$id" else id
-
-    // only while Porch is on the screen: someone who left isn't matched
-    LaunchedEffect(attempt) {
-        if (found != null) return@LaunchedEffect
-        owner.lifecycle.repeatOnLifecycle(Lifecycle.State.STARTED) {
-            var new = true; var missed = 0
-            while (found == null && problem == null) {
-                runCatching { Repo.findGame(kind, new) }
-                    .onSuccess { id -> new = false; missed = 0; if (id != null) { found = id; if (!solo) playing = true } }
-                    .onFailure { if (it is kotlinx.coroutines.CancellationException) throw it; if (++missed >= 3) problem = Errors.message(it) }
-                delay(3_000)
-            }
-        }
-    }
-    LaunchedEffect(attempt) { while (found == null) { delay(1_000); seconds++ } }
+    val search by GameSearch.now.collectAsState()
+    var time by remember { mutableLongStateOf(GameSearch.clock()) }
     DisposableEffect(Unit) {
-        onDispose {
-            // leaving: stop waiting; a game found in that very moment is cancelled, so nobody waits for you
-            if (!playing) AppState.finish {
-                runCatching { (Repo.stopFinding() ?: found)?.let { if (kind == "ludo") Repo.ludoLeave(it) else Repo.resignGame(it) } }
-            }
-        }
+        GameSearch.screens.value++
+        if (playing == null) GameSearch.look(kind)
+        onDispose { GameSearch.screens.value-- }
     }
-    val id = found
-    if (id != null && playing) { play(gameId(id), onBack); return }
+    LaunchedEffect(playing) { while (playing == null) { time = GameSearch.clock(); delay(1_000) } }
+    val mine = search?.takeIf { it.kind == kind }
+    val id = mine?.found
+    LaunchedEffect(id, solo) { if (id != null && !solo && playing == null) playing = GameSearch.take() }
+    playing?.let { play(if (kind == "ludo") "ludo:$it" else it, onBack); return }
+    val problem = if (mine == null) "Stopped looking" else mine.problem
     if (solo) {
         Box(Modifier.fillMaxSize()) {
             play("solo:$kind") { solo = false }
@@ -166,19 +146,19 @@ internal fun QuickMatch(kind: String, onBack: () -> Unit, play: @Composable (id:
                 Row(Modifier.padding(start = Space.lg, end = Space.sm).height(52.dp), verticalAlignment = Alignment.CenterVertically) {
                     Text(if (id != null) "Someone wants to play!" else if (problem != null) "Stopped looking" else "Still looking for someone…", fontWeight = FontWeight.SemiBold,
                         color = if (id != null) MaterialTheme.colorScheme.onPrimary else MaterialTheme.colorScheme.onSurface)
-                    if (id != null) TextButton(onClick = { playing = true }) { Text("Play", color = MaterialTheme.colorScheme.onPrimary, fontWeight = FontWeight.Bold) }
+                    if (id != null) TextButton(onClick = { playing = GameSearch.take() }) { Text("Play", color = MaterialTheme.colorScheme.onPrimary, fontWeight = FontWeight.Bold) }
                     else Spacer(Modifier.width(Space.sm))
                 }
             }
         }
         return
     }
-    Looking(kind, seconds, problem, onBack, onSolo = { solo = true }, onRetry = { problem = null; seconds = 0; attempt++ })
+    Looking(kind, ((time - (mine?.began ?: time)) / 1000).toInt(), problem, onBack, onSolo = { solo = true }, onRetry = { GameSearch.look(kind) }, onStop = { GameSearch.stop(); onBack() })
 }
 
 @OptIn(ExperimentalMaterial3Api::class)
 @Composable
-internal fun Looking(kind: String, seconds: Int, problem: String?, onBack: () -> Unit, onSolo: () -> Unit, onRetry: () -> Unit) {
+internal fun Looking(kind: String, seconds: Int, problem: String?, onBack: () -> Unit, onSolo: () -> Unit, onRetry: () -> Unit, onStop: () -> Unit = onBack) {
     Scaffold(topBar = {
         TopAppBar(navigationIcon = { IconButton(onClick = onBack) { Icon(PorchIcons.Back, "Back") } }, title = { Text(gameName(kind), fontWeight = FontWeight.Bold) })
     }) { pad ->
@@ -190,14 +170,16 @@ internal fun Looking(kind: String, seconds: Int, problem: String?, onBack: () ->
             Text(problem ?: if (seconds < 20) "Finding someone to play…" else "Nobody is waiting yet", style = MaterialTheme.typography.titleLarge, fontWeight = FontWeight.Bold,
                 textAlign = TextAlign.Center, modifier = Modifier.padding(top = Space.lg))
             Text(
-                if (problem != null) "Check your connection and try again."
-                else if (seconds < 20) "It starts by itself as soon as someone joins."
-                else "Play the phone while you wait. We keep looking and tell you when someone is here.",
+                if (problem != null) "You can look again any time."
+                else "Go back and chat, or do anything else in Porch. We keep looking and tell you when someone is here.",
                 color = MaterialTheme.colorScheme.onSurfaceVariant, textAlign = TextAlign.Center, modifier = Modifier.padding(top = 6.dp, bottom = Space.lg),
             )
             if (problem != null) Button(onClick = onRetry) { Text("Try again") }
-            else if (seconds >= 20) Button(onClick = onSolo) { Text("Play the phone meanwhile") }
-            TextButton(onClick = onBack, modifier = Modifier.padding(top = Space.sm)) { Text("Stop looking") }
+            else {
+                Button(onClick = onBack) { Text("Keep looking in the background") }
+                if (seconds >= 10) OutlinedButton(onClick = onSolo, modifier = Modifier.padding(top = Space.sm)) { Text("Play the phone meanwhile") }
+            }
+            TextButton(onClick = onStop, modifier = Modifier.padding(top = Space.sm)) { Text("Stop looking") }
         }
     }
 }

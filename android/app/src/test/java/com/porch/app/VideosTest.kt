@@ -15,6 +15,12 @@ class VideosTest {
     private val video = VideoRef("a/b/c.mp4", 9, 720, 1280, "2026-12-03T00:00:00+00:00")
     private fun message(body: String, v: VideoRef? = video) = Message(id = 1, chatId = "b", senderId = "a", body = body, createdAt = "2026-12-01T00:00:00+00:00", imageUrl = "chat-media/a/b/1.jpg", video = v)
 
+    @Test fun smallerEachTime() {
+        assertEquals(listOf(1280 to 720, 856 to 482, 640 to 360, 434 to 244), Videos.STEPS.map { it.size(1280, 720) })
+        assertEquals(false, Videos.tooBigSoon(10, 9_000_000, 10_000_000)); assertEquals(true, Videos.tooBigSoon(20, 3_000_000, 10_000_000))
+        assertEquals(false, Videos.tooBigSoon(50, 6_000_000, 10_000_000))   // a little over: it may still fit
+    }
+
     @Test fun ownWords() {
         assertEquals("", Videos.words(message(Videos.WORDS)))
         assertEquals("Look!", Videos.words(message("Look!")))

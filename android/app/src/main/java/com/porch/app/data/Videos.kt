@@ -87,6 +87,16 @@ object Videos {
         return Triple(even(w), even(h), rate)
     }
 
+    /** One try at making a video small: the picture's size and speed against [shrunk], and how many pictures a second. */
+    class Step(val scale: Double, val rate: Double, val frames: Float) {
+        private fun even(x: Int) = maxOf(16, (x * scale / 2).toInt() * 2)
+        fun size(w: Int, h: Int): Pair<Int, Int> = even(w) to even(h)
+    }
+    val STEPS = listOf(Step(1.0, 1.0, 30f), Step(0.67, 0.65, 30f), Step(0.5, 0.45, 24f), Step(0.34, 0.3, 20f))
+
+    /** After a fifth of the work it is clear whether the file will fit. */
+    fun tooBigSoon(percent: Int, bytes: Long, most: Long): Boolean = percent in 20..90 && bytes * 100 / percent > most * 5 / 4
+
     /** "4.2 MB", "1.3 GB" */
     fun size(bytes: Long): String = when {
         bytes >= 1024L * 1024 * 1024 -> String.format(java.util.Locale.US, "%.1f GB", bytes / 1073741824.0)

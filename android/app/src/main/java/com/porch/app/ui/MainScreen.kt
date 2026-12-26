@@ -481,6 +481,7 @@ fun MainScreen() {
         }
     }
 
+    com.porch.app.ui.apps.GameSearchBubble { nav.navigate(GameRoute(it)) }
     update?.let { u -> UpdateDialog(u, onDismiss = { skipped = u.versionCode; update = null }) }
     if (askNotifications) com.porch.app.ui.components.SetupSheet(onDismiss = {
         askNotifications = false
