@@ -49,7 +49,7 @@ import kotlinx.coroutines.launch
  * Floating chat heads, the way Messenger does them: round pictures in one stack
  * that floats over other apps, the newest chat in front. Drag the stack anywhere,
  * tap it to open the chats (the heads then line up along the top), or drag it
- * onto the X at the bottom to close them all.
+ * into the bin at the bottom to close them all.
  *
  * Off until the person turns it on in Settings, which also asks Android for
  * "Display over other apps". Nothing is shown while Porch itself is open.
@@ -188,6 +188,8 @@ internal fun WindowManager.LayoutParams.movesAtOnce() {
 
 /** How long the heads take between the stack and the row. Messenger's take about this long. */
 private const val HEADS_MS = 230L
+/** How long dropping the heads in the bin takes, until the bin is gone too. */
+private const val LEAVE_MS = 540L
 
 /**
  * A firm spring, like Messenger's heads: most of the way there at once, hardly any overshoot.
@@ -204,6 +206,9 @@ private object Spring : android.animation.TimeInterpolator {
     }
 }
 
+/** How far above the middle of the bin the heads are held, in dp: its open lid stays in sight. */
+private const val HOLD = 54
+
 /** How many chats can have a head at once, next to the Porch logo that opens the chat list. */
 internal const val MOST_HEADS = 4
 
@@ -211,27 +216,38 @@ internal const val MOST_HEADS = 4
 internal fun headToReplace(used: Map<String, Long>, open: String?, most: Int = MOST_HEADS): String? =
     if (used.size < most) null else used.filterKeys { it != open }.minByOrNull { it.value }?.key
 
-/** Does the X hold a head whose middle is [away] dp from its own? It takes hold close by, and lets go a little further off. */
-internal fun onTheX(away: Float, held: Boolean) = away < if (held) 118f else 88f
+/** Does the bin hold a head whose middle is [away] dp from it? It takes hold close by, and lets go a little further off. */
+internal fun overTheBin(away: Float, held: Boolean) = away < if (held) 118f else 88f
 
-/** The round X the heads are dropped on; [red] (0..1) while it holds them. */
+/** The bin the heads are dropped in; [red] (0..1) while it holds them, [open] (0..1) is how far its lid is up. */
 @SuppressLint("ViewConstructor")
-private class CloseCircle(context: Context) : View(context) {
+internal class BinCircle(context: Context) : View(context) {
     var red = 0f
         set(v) { if (field != v) { field = v; invalidate() } }
-    private val fill = Paint(Paint.ANTI_ALIAS_FLAG)
-    private val line = Paint(Paint.ANTI_ALIAS_FLAG).apply { color = Color.WHITE; style = Paint.Style.STROKE; strokeCap = Paint.Cap.ROUND }
+    var open = 0f
+        set(v) { if (field != v) { field = v; invalidate() } }
+    private val paint = Paint(Paint.ANTI_ALIAS_FLAG).apply { strokeCap = Paint.Cap.ROUND }
+    private val body = android.graphics.Path().apply {
+        moveTo(23f, 28.5f); lineTo(41f, 28.5f); lineTo(39.8f, 43.5f); quadTo(39.6f, 46f, 37f, 46f); lineTo(27f, 46f); quadTo(24.4f, 46f, 24.2f, 43.5f); close()
+    }
     override fun onDraw(canvas: Canvas) {
-        val c = width / 2f
-        val unit = width / 64f
+        canvas.scale(width / 64f, width / 64f)
         fun mix(a: Int, b: Int) = (a + (b - a) * red).toInt()
-        fill.color = Color.argb(mix(235, 255), mix(44, 255), mix(44, 48), mix(48, 64))
-        canvas.drawCircle(c, c, c, fill)
-        line.strokeWidth = 1.5f * unit; line.alpha = 70
-        canvas.drawCircle(c, c, c - unit, line)
-        line.strokeWidth = 3f * unit; line.alpha = 255
-        val r = 9.5f * unit
-        canvas.drawLine(c - r, c - r, c + r, c + r, line); canvas.drawLine(c + r, c - r, c - r, c + r, line)
+        val back = Color.argb(mix(235, 255), mix(44, 255), mix(44, 48), mix(48, 64))
+        paint.style = Paint.Style.FILL; paint.color = back
+        canvas.drawCircle(32f, 32f, 32f, paint)
+        paint.color = Color.WHITE
+        canvas.drawPath(body, paint)
+        paint.color = back; paint.strokeWidth = 1.8f
+        for (x in listOf(29f, 35f)) canvas.drawLine(x, 33f, x, 41f, paint)
+        // the lid, hinged at its left end
+        canvas.save()
+        canvas.translate(0f, -2f * open); canvas.rotate(-32f * open, 21f, 25f)
+        paint.color = Color.WHITE; paint.strokeWidth = 2.8f
+        canvas.drawLine(22f, 25f, 42f, 25f, paint)
+        paint.strokeWidth = 2.4f
+        canvas.drawLine(29.5f, 22f, 34.5f, 22f, paint)
+        canvas.restore()
     }
 }
 
@@ -316,7 +332,7 @@ class ChatHeadService : Service() {
         val n: Notification = NotificationCompat.Builder(this, ChatHeads.CHANNEL)
             .setSmallIcon(R.drawable.ic_stat_porch)
             .setContentTitle("Chat heads are on")
-            .setContentText("Drag the chat heads onto the X to close them.")
+            .setContentText("Drag the chat heads into the bin to close them.")
             .setPriority(NotificationCompat.PRIORITY_MIN)
             .setContentIntent(open)
             .setOngoing(true)
@@ -446,7 +462,7 @@ class ChatHeadService : Service() {
                         drag?.let { d ->
                             val was = d.held
                             d.to(startX + dx, startY + dy)
-                            // felt when the X takes them, and lighter when they are pulled off it again
+                            // felt when the bin takes them, and lighter when they are pulled off it again
                             if (d.held != was) buzz(frame, if (d.held) android.view.HapticFeedbackConstants.LONG_PRESS else android.view.HapticFeedbackConstants.CLOCK_TICK)
                         }
                     }
@@ -459,13 +475,10 @@ class ChatHeadService : Service() {
                     velocity?.recycle(); velocity = null
                     frame.animate().scaleX(1f).scaleY(1f).setDuration(80).start()
                     val close = moved && e.actionMasked == MotionEvent.ACTION_UP && drag?.held == true
-                    if (!close) drag?.hideX()
+                    if (!close) drag?.hideBin()
                     val stacked = openId == null
                     when {
-                        close -> {
-                            buzz(frame, if (Build.VERSION.SDK_INT >= 30) android.view.HapticFeedbackConstants.CONFIRM else android.view.HapticFeedbackConstants.VIRTUAL_KEY)
-                            close(chatId, all = stacked)
-                        }
+                        close -> close(chatId, all = stacked)
                         moved && !stacked -> settle { startX to startY }
                         moved -> snapStack(vx, vy)
                         e.actionMasked == MotionEvent.ACTION_UP -> when {
@@ -776,9 +789,9 @@ class ChatHeadService : Service() {
         private var frames = 0
         private var over = false
 
-        // The X, like Messenger's: it rises from the bottom over a dark shade, leans a little towards the heads, and
-        // takes them when they come close. (Before, a small grey X stood still and the heads just vanished on it.)
-        /** The X holds the heads: letting go now closes them. */
+        // The bin (the owner's wish, like deleting a screenshot): it rises from the bottom over a dark shade, leans a
+        // little towards the heads, and when they come close its lid opens, it turns red and holds them just above it.
+        /** The bin holds the heads: letting go now closes them. */
         var held = false
             private set
         var leaving = false
@@ -786,29 +799,44 @@ class ChatHeadService : Service() {
         private val shade = View(this@ChatHeadService).apply {
             background = GradientDrawable(GradientDrawable.Orientation.BOTTOM_TOP, intArrayOf(Color.argb(210, 0, 0, 0), Color.argb(90, 0, 0, 0), Color.TRANSPARENT)); alpha = 0f
         }
-        private val cross = CloseCircle(this@ChatHeadService).apply { alpha = 0f; contentDescription = "Drop here to close" }
-        private var wanted = true      // the X is up, or going away
+        private val bin = BinCircle(this@ChatHeadService).apply { alpha = 0f; contentDescription = "Drop here to close" }
+        private var wanted = true      // the bin is up, or going away
         private var risen = 0f
-        private var pull = 0f          // 0 at the finger, 1 on the X
+        private var pull = 0f          // 0 at the finger, 1 over the bin
         private val room = dp(68)      // a head with its room around it
-        private fun crossX() = cross.left + cross.width / 2f
-        private fun crossY() = cross.top + cross.height / 2f
+        private fun binX() = bin.left + bin.width / 2f
+        private fun binY() = bin.top + bin.height / 2f
 
-        fun hideX() { wanted = false; held = false }
+        fun hideBin() { wanted = false; held = false }
 
-        /** The heads and the X shrink away downwards, then [done]. */
-        fun leave(done: () -> Unit) {
+        /** The heads drop into the bin, its lid shuts ([landed]), the bin fades, then [done]. */
+        fun leave(landed: () -> Unit, done: () -> Unit) {
             leaving = true
-            shade.animate().alpha(0f).setDuration(200).start()
-            val anim = android.animation.ValueAnimator.ofFloat(1f, 0f).setDuration(200)
+            val sizes = pieces.map { it.view.scaleX }; val places = pieces.map { it.x to it.y }
+            val big = bin.scaleX
+            var shut = false
+            fun part(t: Float, from: Float, to: Float) = ((t - from) / (to - from)).coerceIn(0f, 1f)
+            val anim = android.animation.ValueAnimator.ofFloat(0f, LEAVE_MS.toFloat()).setDuration(LEAVE_MS)
             settling = anim
-            val from = cross.translationY; val big = cross.scaleX; val sizes = pieces.map { it.view.scaleX }; val places = pieces.map { it.y }
-            anim.interpolator = android.view.animation.AccelerateInterpolator(1.4f)
+            anim.interpolator = null   // each part has its own
             anim.addUpdateListener {
-                val f = it.animatedValue as Float
-                val down = (1 - f) * dp(36)
-                cross.scaleX = big * f; cross.scaleY = big * f; cross.translationY = from + down; cross.alpha = f
-                pieces.forEachIndexed { i, p -> p.put(p.x, places[i] + down); p.view.scaleX = sizes[i] * f; p.view.scaleY = sizes[i] * f; p.view.alpha = f }
+                val t = it.animatedValue as Float
+                pieces.forEachIndexed { i, p ->
+                    val f = part(t, i * 25f, 190f + i * 25f).let { f -> f * f }   // slowly at first, like something let go
+                    val (fromX, fromY) = places[i]
+                    p.put(fromX + (binX() + bin.translationX - room / 2f - fromX) * f, fromY + (binY() + bin.translationY - room / 2f - fromY) * f)
+                    val size = sizes[i] * (1 - 0.85f * f)
+                    p.view.scaleX = size; p.view.scaleY = size
+                    p.view.alpha = 1 - part(f, 0.7f, 1f)
+                }
+                if (!shut && t >= 215f) { shut = true; landed() }
+                val lid = part(t, 215f, 300f)
+                bin.open = (1 - lid * lid)
+                // a small gulp as the lid shuts
+                val gulp = kotlin.math.sin(part(t, 200f, 360f) * Math.PI).toFloat()
+                val away = part(t, 380f, LEAVE_MS.toFloat())
+                bin.scaleX = big * (1 + 0.07f * gulp) * (1 - 0.25f * away); bin.scaleY = big * (1 - 0.05f * gulp) * (1 - 0.25f * away)
+                bin.alpha = 1 - away; shade.alpha = 1 - away
             }
             anim.addListener(object : android.animation.AnimatorListenerAdapter() {
                 override fun onAnimationEnd(a: android.animation.Animator) { if (drag === this@Drag) done() }
@@ -816,28 +844,28 @@ class ChatHeadService : Service() {
             anim.start()
         }
 
-        private fun moveX() {
+        private fun moveBin() {
             risen += ((if (wanted) 1f else 0f) - risen) * 0.2f
             pull += ((if (held) 1f else 0f) - pull) * 0.35f
             if (held && pull > 0.995f) pull = 1f
             shade.alpha = risen
-            cross.alpha = risen
+            bin.alpha = risen
             val near = if (settling == null) 1 - pull else 0f
-            cross.translationX = (x + room / 2f - crossX()) * 0.05f * near * risen
-            cross.translationY = (1 - risen) * dp(110) + (y + room / 2f - crossY()).coerceAtMost(0f) * 0.03f * near * risen
-            cross.scaleX = 1 + 0.32f * pull; cross.scaleY = cross.scaleX
-            cross.red = pull
+            bin.translationX = (x + room / 2f - binX()) * 0.05f * near * risen
+            bin.translationY = (1 - risen) * dp(110) + (y + room / 2f - binY()).coerceAtMost(0f) * 0.03f * near * risen
+            bin.scaleX = 1 + 0.32f * pull; bin.scaleY = bin.scaleX
+            bin.red = pull; bin.open = pull
         }
 
-        /** Where the front head shows: at the finger, or drawn onto the X. */
+        /** Where the front head shows: at the finger, or held just above the bin. */
         private fun place() {
             val k = pull
-            pieces.firstOrNull()?.put(x + (crossX() + cross.translationX - room / 2f - x) * k, y + (crossY() + cross.translationY - room / 2f - y) * k)
+            pieces.firstOrNull()?.put(x + (binX() + bin.translationX - room / 2f - x) * k, y + (binY() + bin.translationY - dp(HOLD) - room / 2f - y) * k)
         }
 
         fun show(): Boolean {
             layer.addView(shade, FrameLayout.LayoutParams(FrameLayout.LayoutParams.MATCH_PARENT, dp(260), Gravity.BOTTOM))
-            layer.addView(cross, FrameLayout.LayoutParams(dp(64), dp(64), Gravity.BOTTOM or Gravity.CENTER_HORIZONTAL).apply { bottomMargin = dp(84) })
+            layer.addView(bin, FrameLayout.LayoutParams(dp(64), dp(64), Gravity.BOTTOM or Gravity.CENTER_HORIZONTAL).apply { bottomMargin = dp(84) })
             // the front head is drawn last, on top
             pieces.asReversed().forEach { layer.addView(it.view, FrameLayout.LayoutParams(dp(68), dp(68))) }
             val p = WindowManager.LayoutParams(
@@ -854,7 +882,7 @@ class ChatHeadService : Service() {
         fun to(toX: Float, toY: Float) {
             if (settling != null) return
             x = toX; y = toY
-            if (cross.width > 0) held = onTheX(hypot(x + room / 2f - crossX(), y + room / 2f - crossY()) / dp(1), held)
+            if (bin.width > 0) held = overTheBin(hypot(x + room / 2f - binX(), y + room / 2f - binY() + dp(HOLD / 2)) / dp(1), held)
             place()
         }
 
@@ -862,7 +890,7 @@ class ChatHeadService : Service() {
             if (over) return
             // the real heads go once the layer has surely been drawn
             if (++frames == 3) ids.forEach { id -> heads[id]?.let { it.image.alpha = 0f; it.badge.alpha = 0f } }
-            if (!leaving) moveX()
+            if (!leaving) moveBin()
             if (settling == null && (held || pull > 0f)) place()
             // the heads behind trail after the front one instead of moving as one block
             if (settling == null) pieces.forEachIndexed { depth, it ->
@@ -942,10 +970,11 @@ class ChatHeadService : Service() {
     /** A small buzz in the finger, when the phone has touch feedback on. */
     private fun buzz(view: View, kind: Int) { runCatching { view.performHapticFeedback(kind) } }
 
-    /** Let go on the X: the heads and the X shrink away together, then they are closed for real. */
+    /** Let go over the bin: the heads drop in and the lid shuts (felt as a buzz), then they are closed for real. */
     private fun close(chatId: String, all: Boolean) {
         val d = drag ?: return
-        d.leave {
+        val landed = { heads[chatId]?.let { buzz(it.view, if (Build.VERSION.SDK_INT >= 30) android.view.HapticFeedbackConstants.CONFIRM else android.view.HapticFeedbackConstants.VIRTUAL_KEY) }; Unit }
+        d.leave(landed) {
             if (all) stopSelf()   // the whole stack goes (they stay unseen until the service has ended)
             else {
                 drag = null; removeHead(chatId)
