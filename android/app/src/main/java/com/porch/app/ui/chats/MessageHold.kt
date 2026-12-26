@@ -111,7 +111,7 @@ internal fun MessageHold(
 @Composable
 private fun Reactions(id: Long, myEmoji: String?, mine: Boolean, still: Boolean, onReact: (String) -> Unit, onAll: () -> Unit) {
     // Your reactions, the one you used if it isn't among them, then + for every emoji.
-    val set = com.porch.app.data.MyReactions.set
+    val set = com.porch.app.data.MyReactions.messageSet
     val row = if (myEmoji == null || set.any { it.first == myEmoji }) set else set + (myEmoji to com.porch.app.data.reactionEmoji(myEmoji))
     val grow = remember(id) { Animatable(if (still) 1f else 0.7f) }
     LaunchedEffect(id) { grow.animateTo(1f, spring(dampingRatio = 0.75f, stiffness = Spring.StiffnessMedium)) }

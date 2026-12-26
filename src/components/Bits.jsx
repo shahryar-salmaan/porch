@@ -1,3 +1,4 @@
+import { coverPlace, placeStyle, plainCover } from '../lib/coverPlace.js';
 import { SEAL, SIGNS, STAFF } from '../lib/verifiedSigns.js';
 import { fastPhoto } from '../lib/photoHost.js';
 import { createContext, useContext, useEffect, useLayoutEffect, useRef, useState } from 'react';
@@ -214,4 +215,9 @@ export function LoadFailed({ error, onRetry }) {
       <button type="button" className="btn small" onClick={onRetry}>{t('tryAgain')}</button>
     </div>
   );
+}
+
+/** A cover, filling its box. A moving one shows the part its owner chose. */
+export function CoverPhoto({ url, place = coverPlace(url) }) {
+  return <img src={plainCover(url)} alt="" style={placeStyle(place)} />;
 }

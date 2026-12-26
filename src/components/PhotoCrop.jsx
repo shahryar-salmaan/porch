@@ -1,14 +1,16 @@
 import { useEffect, useRef, useState } from 'react';
 import { useT } from '../lib/i18n.jsx';
+import { placeFrom, placePan } from '../lib/coverPlace.js';
 
 // "Position your photo", like Facebook: drag the picture and zoom so the right part
 // sits in the circle. Gives back a square JPEG file (512×512), ready to upload.
-// Animated GIFs are not cropped (they would stop moving); callers skip this for them.
+// Animated GIFs are not cropped (they would stop moving). A GIF cover is only placed: with `onPlace` nothing is
+// cut, it gives back where the picture sits (coverPlace.js), starting from `place`.
 const OUT = 512;
 // A cover's width for a height of 1. The app uses the same (`COVER_RATIO` in PhotoCrop.kt).
 const COVER_RATIO = 2.7;
 
-export function PhotoCrop({ file, cover = false, onDone, onCancel }) {
+export function PhotoCrop({ file, cover = false, place, onPlace, onDone, onCancel }) {
   const t = useT();
   const [img, setImg] = useState(null);
   const [url, setUrl] = useState(null);
@@ -56,6 +58,13 @@ export function PhotoCrop({ file, cover = false, onDone, onCancel }) {
     return { x: Math.min(mx, Math.max(-mx, p.x)), y: Math.min(my, Math.max(-my, p.y)) };
   };
 
+  // the one you have starts where it was
+  useEffect(() => {
+    if (!img || !place) return;
+    setZoom(place.zoom);
+    setPos(placePan(place, w, h, size, tall));
+  }, [img]); // eslint-disable-line react-hooks/exhaustive-deps
+
   function setZoomKeep(z) {
     const next = Math.min(4, Math.max(1, z));
     const s = fill * next;
@@ -83,6 +92,7 @@ export function PhotoCrop({ file, cover = false, onDone, onCancel }) {
 
   async function use() {
     if (!img) return;
+    if (onPlace) return onPlace(placeFrom(w, h, zoom, pos, size, tall));
     setBusy(true);
     const left = size / 2 - (w * scale) / 2 + pos.x;
     const top = tall / 2 - (h * scale) / 2 + pos.y;

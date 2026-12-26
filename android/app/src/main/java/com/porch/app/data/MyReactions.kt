@@ -16,21 +16,19 @@ object MyReactions {
     val DEFAULT: List<String> = REACTIONS.map { it.second }
     const val MAX = 7
 
-    /** Emojis to choose from in Settings (any other emoji can be typed in too). */
-    val CHOICES = listOf(
-        "❤️", "🧡", "💛", "💚", "💙", "💜", "🖤", "🤍", "🩷", "💖", "💯", "🔥",
-        "👍", "👎", "👏", "🙌", "🙏", "💪", "🤝", "👌", "✌️", "🫶", "🤌", "👀",
-        "😆", "😂", "🤣", "😊", "😍", "🥰", "😘", "😎", "🤩", "🥳", "😇", "🤗",
-        "😮", "😱", "🤯", "😢", "😭", "🥺", "😡", "🤬", "😤", "🙄", "😴", "🤔",
-        "🌹", "🌸", "⭐", "✨", "🎉", "🎂", "☕", "🍵", "⚽", "🏏", "🇧🇩", "✅",
-    )
-
     var emojis by mutableStateOf(DEFAULT)
+        private set
+    /** True until you choose your own. A set you made can hold the same five. */
+    var usual by mutableStateOf(true)
         private set
     private var owner: String? = null
 
     /** Your set as (saved kind, emoji) pairs. */
     val set: List<Pair<String, String>> get() = emojis.map { reactionKind(it) to it }
+    /** The same for a message: the usual ones have a black tick after them (the owner's wish). Your own set stays as you made it. */
+    val messageSet: List<Pair<String, String>> get() = forMessages(emojis, usual).map { reactionKind(it) to it }
+    fun forMessages(list: List<String>, usual: Boolean) = if (usual) list + TICK else list
+    const val TICK = "✔️"
     val quickKind: String get() = reactionKind(emojis.first())
     val quickEmoji: String get() = emojis.first()
 
@@ -39,19 +37,21 @@ object MyReactions {
     suspend fun load(profileId: String) {
         if (owner != profileId) {
             owner = profileId
-            emojis = prefs.getString(profileId, null)?.split('\n')?.filter { it.isNotEmpty() }?.takeIf { it.isNotEmpty() } ?: DEFAULT
+            val kept = prefs.getString(profileId, null)?.split('\n')?.filter { it.isNotEmpty() }?.takeIf { it.isNotEmpty() }
+            usual = kept == null || kept == DEFAULT && !prefs.getBoolean("own:$profileId", false)   // older versions kept the usual ones too
+            emojis = kept ?: DEFAULT
         }
         val saved = runCatching { Repo.reactionSet(profileId) }.getOrElse { return } // before update 016: keep the phone's copy
         if (owner != profileId) return
-        remember(profileId, saved ?: DEFAULT)
+        remember(profileId, saved)
     }
 
-    /** Saves your set; throws if the database says no. */
-    suspend fun save(profileId: String, list: List<String>) {
-        val before = emojis
+    /** Saves your set (null: the usual ones again); throws if the database says no. */
+    suspend fun save(profileId: String, list: List<String>?) {
+        val before = emojis.takeUnless { usual }
         remember(profileId, list)
         try {
-            Repo.saveReactionSet(profileId, list.takeUnless { it == DEFAULT })
+            Repo.saveReactionSet(profileId, list)
         } catch (t: Throwable) {
             // before update 016 there is no table: keep it on this phone
             if (t.message.orEmpty().let { "schema cache" in it || "does not exist" in it }) return
@@ -73,9 +73,9 @@ object MyReactions {
         prefs.edit().putString("recent", recent.joinToString("\n")).apply()
     }
 
-    private fun remember(profileId: String, list: List<String>) {
-        emojis = list
-        prefs.edit().putString(profileId, list.joinToString("\n")).apply()
+    private fun remember(profileId: String, list: List<String>?) {
+        emojis = list ?: DEFAULT; usual = list == null
+        prefs.edit().putString(profileId, list?.joinToString("\n")).putBoolean("own:$profileId", list != null).apply()
     }
 
     private val EMOJI = Regex("^[\\u00A9\\u00AE\\u203C\\u2049\\u2122\\u2139\\u2194-\\u2BFF\\u3030\\u303D\\u3297\\u3299\\uFE0F\\u200D\\u20E3\\x{1F000}-\\x{1FAFF}\\x{E0020}-\\x{E007F}]{1,16}$")

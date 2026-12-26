@@ -624,7 +624,7 @@ fun MessageSheet(
             modifier = Modifier.fillMaxWidth().padding(horizontal = Space.xl, vertical = Space.sm),
         )
         // Your reactions, the one you used if it isn't among them, then + for every emoji.
-        val set = com.porch.app.data.MyReactions.set
+        val set = com.porch.app.data.MyReactions.messageSet
         val row = if (myEmoji == null || set.any { it.first == myEmoji }) set else set + (myEmoji to com.porch.app.data.reactionEmoji(myEmoji))
         if (!actionsOnly) androidx.compose.foundation.layout.BoxWithConstraints(Modifier.fillMaxWidth().padding(horizontal = Space.md, vertical = Space.sm)) {
             val cell = minOf(52.dp, maxWidth / (row.size + 1))

@@ -39,11 +39,11 @@ import { voiceAfter } from '../lib/voiceWave.js';
 import { isNewVoice, keepVoice, renameVoice, setNextVoice, stopVoice } from '../lib/voicePlayback.js';
 import { isMuted, uploadVoice } from '../lib/chatActions.js';
 import { reactionEmoji, reactionLabel } from '../lib/posts.js';
-import { useReactionSet, toKind } from '../lib/reactions.js';
+import { useReactionSet, useUsual, toKind } from '../lib/reactions.js';
 import { POLL_MARK, tapped, withVote } from '../lib/chatPolls.js';
 import { ChatCoins, CoinCard } from './Coins.jsx';
 import { ChatPollCard, PollMaker, PollVotes } from './ChatPoll.jsx';
-import { settle, withMine, withPending } from '../lib/chatReactions.js';
+import { forMessages, settle, withMine, withPending } from '../lib/chatReactions.js';
 import { lazyPage } from '../lib/lazyPage.js';
 import { rememberShape, shapeOf } from '../lib/photoShapes.js';
 import { dotsFollow, typingWords } from '../lib/typing.js';
@@ -1327,7 +1327,7 @@ function Message({ m: msg, removes = false, onJump = null, flash = false, canPin
   const [picked, setPicked] = useState(null);
   const onReact = (kind) => { setPicked(kind); saveReact(kind); };
   const t = useT();
-  const reactSet = useReactionSet(meId);
+  const reactSet = forMessages(useReactionSet(meId), useUsual());
   // Press and hold (or right-click, or the 😊 on a computer): reactions and actions float over
   // the chat. A tap only shows the time, under the message (the bubble keeps its size).
   const [actions, setActions] = useState(null); // where the message is on screen, while they show

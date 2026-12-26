@@ -168,14 +168,15 @@ fun SettingsScreen(onBack: () -> Unit, onOpen: (String) -> Unit) {
 fun SettingsSectionScreen(section: String, onBack: () -> Unit, onEditProfile: () -> Unit, onOpenProfile: (String) -> Unit) {
     val title = sections.firstOrNull { it.key == section }?.title ?: "Settings"
     Scaffold(topBar = { PorchTopBar(title = { com.porch.app.ui.components.BarTitle(title) }, navigationIcon = { BackButton(onBack) }) }) { pad ->
-        Column(Modifier.padding(pad).consumeWindowInsets(pad).fillMaxSize().imePadding().verticalScroll(rememberScrollState()).padding(bottom = Space.xl)) {
+        // its emojis scroll by themselves, under your set
+        if (section == "reactions") ReactionsEditor(Modifier.padding(pad).consumeWindowInsets(pad).fillMaxSize().imePadding())
+        else Column(Modifier.padding(pad).consumeWindowInsets(pad).fillMaxSize().imePadding().verticalScroll(rememberScrollState()).padding(bottom = Space.xl)) {
             when (section) {
                 "account" -> AccountSection()
                 "profile" -> ProfilesSection(onEditProfile, onOpenProfile)
                 "privacy" -> PrivacySection()
                 "notifications" -> NotificationsSection()
                 "appearance" -> AppearanceSection()
-                "reactions" -> ReactionsSection()
                 "security" -> SecuritySection()
                 "verification" -> VerificationSection()
                 "activity" -> if (BuildConfig.ACTIVITY_SHARING) ActivitySection()

@@ -176,7 +176,7 @@ internal fun ProfileHeader(
                 Modifier.fillMaxWidth().height(144.dp)
                     .background(androidx.compose.ui.graphics.Brush.verticalGradient(listOf(tint.copy(alpha = 0.45f), tint.copy(alpha = 0.12f)))),
             ) {
-                if (p.coverUrl != null) AsyncImage(p.coverUrl, "Cover photo", contentScale = ContentScale.Crop, modifier = Modifier.fillMaxSize())
+                if (p.coverUrl != null) com.porch.app.ui.components.CoverImage(p.coverUrl, "Cover photo")
                 look["effect"]?.let { com.porch.app.ui.components.CoverEffect(it, fall = 440.dp) }
             }
             val active by AppState.activeNow.collectAsState()
@@ -393,7 +393,7 @@ fun ProfileScreen(
                 val asked = rest ?: async { profileExtras(me.id, p.id, first) }
                 // the cover starts downloading now, so it is there with the page instead of popping in after it
                 if (first && !p.isPrivate && !p.coverUrl.isNullOrBlank()) coil3.SingletonImageLoader.get(context).enqueue(coil3.request.ImageRequest.Builder(context)
-                    .data(p.coverUrl).memoryCachePolicy(coil3.request.CachePolicy.DISABLED).size(64).build())
+                    .data(com.porch.app.data.CoverPlace.plain(p.coverUrl)).memoryCachePolicy(coil3.request.CachePolicy.DISABLED).size(64).build())
                 // Opening it for the first time: wait a moment so the page appears whole, instead of piece by piece.
                 if (first) kotlinx.coroutines.withTimeoutOrNull(2_000) { asked.join() }
                 if (profile?.id != p.id) {
@@ -806,23 +806,33 @@ fun EditProfileScreen(onBack: () -> Unit, onOpenShop: () -> Unit, atAbout: Boole
     // a new cover is positioned in its wide frame, and the one you have can be positioned again
     var croppingCover by remember { mutableStateOf<Uri?>(null) }
     var coverFrom by remember { mutableStateOf<Uri?>(null) }   // the whole photo behind a new cover
+    // a moving one isn't cut (it would stop), only placed: true for a new one, false for the one you have
+    var placing by remember { mutableStateOf<Pair<Uri, Boolean>?>(null) }
+    var coverPlace by remember { mutableStateOf(com.porch.app.data.CoverPlace.of(p.coverUrl)) }
+    placing?.let { (u, new) ->
+        com.porch.app.ui.components.PhotoCropDialog(u, cover = true, place = if (new) null else coverPlace,
+            onPlace = { coverPlace = it; if (new) { cover = u; coverFrom = null; removeCover = false }; placing = null }, onCancel = { placing = null })
+    }
     val pickCover = rememberLauncherForActivityResult(ActivityResultContracts.PickVisualMedia()) {
         if (it == null) return@rememberLauncherForActivityResult
-        if (com.porch.app.ui.components.typeOf(context, it) == "image/gif") { cover = it; coverFrom = null; removeCover = false } else croppingCover = it
+        if (com.porch.app.ui.components.typeOf(context, it) == "image/gif") placing = it to true else croppingCover = it
     }
     croppingCover?.let { u ->
         com.porch.app.ui.components.PhotoCropDialog(u, cover = true, onDone = { cover = it; coverFrom = u; removeCover = false; croppingCover = null }, onCancel = { croppingCover = null })
     }
+    // moving pictures stay whole: cutting one would stop it
+    val coverMoves = coverFrom == null && (cover != null || com.porch.app.data.CoverPlace.moves(p.coverUrl))
     fun adjustCover() {
         val from = coverFrom
+        val new = cover
         val now = p.coverUrl
         if (from != null) croppingCover = from
+        else if (new != null) placing = new to false
         else if (now != null) scope.launch {
-            attempt { com.porch.app.ui.components.photoAsFile(context, now) }.onSuccess { croppingCover = it }.onFailure { AppState.toast(Errors.message(it)) }
+            attempt { com.porch.app.ui.components.photoAsFile(context, com.porch.app.data.CoverPlace.plain(now)) }.onSuccess { if (coverMoves) placing = it to false else croppingCover = it }.onFailure { AppState.toast(Errors.message(it)) }
         }
     }
-    // moving pictures stay whole: cutting one would stop it
-    val coverMoves = coverFrom == null && (cover != null || p.coverUrl?.endsWith(".gif", ignoreCase = true) == true)
+    val coverMoved = cover == null && !removeCover && coverMoves && coverPlace != com.porch.app.data.CoverPlace.of(p.coverUrl)
     val image = PickVisualMediaRequest(ActivityResultContracts.PickVisualMedia.ImageOnly)
 
     LaunchedEffect(username) {
@@ -842,7 +852,7 @@ fun EditProfileScreen(onBack: () -> Unit, onOpenShop: () -> Unit, atAbout: Boole
     }
 
     val profileChanged = name != p.displayName || username != p.username || bio != p.bio ||
-        avatar != null || cover != null || removeAvatar || removeCover
+        avatar != null || cover != null || removeAvatar || removeCover || coverMoved
     val aboutChanged = !p.isPage && about.changed
 
     fun save() {
@@ -862,8 +872,9 @@ fun EditProfileScreen(onBack: () -> Unit, onOpenShop: () -> Unit, atAbout: Boole
                     } else if (removeAvatar) put("avatar_url", null as String?)
                     if (cover != null) {
                         val (b, gif) = withContext(Dispatchers.IO) { readPhoto(context, cover!!) }
-                        put("cover_url", Repo.uploadPhoto(p.id, b, gif))
+                        put("cover_url", Repo.uploadPhoto(p.id, b, gif) + if (gif) coverPlace.words else "")
                     } else if (removeCover) put("cover_url", null as String?)
+                    else if (coverMoved) put("cover_url", com.porch.app.data.CoverPlace.plain(p.coverUrl!!) + coverPlace.words)
                 }
                 Repo.updateProfile(p.id, fields)
             }.onSuccess { AppState.reload(); AppState.bump(); AppState.toast("Profile saved"); onBack() }
@@ -921,7 +932,7 @@ fun EditProfileScreen(onBack: () -> Unit, onOpenShop: () -> Unit, atAbout: Boole
                         .clickable(onClickLabel = "Change cover photo") { openPart("cover") },
                 ) {
                     val c: Any? = cover ?: if (removeCover) null else p.coverUrl
-                    if (c != null) AsyncImage(c, "Cover photo", contentScale = ContentScale.Crop, modifier = Modifier.fillMaxSize())
+                    if (c != null) com.porch.app.ui.components.CoverImage(c, "Cover photo", coverPlace)
                     Row(
                         Modifier.align(Alignment.BottomEnd).padding(Space.sm)
                             .background(androidx.compose.ui.graphics.Color.Black.copy(alpha = 0.55f), RoundedCornerShape(50))
@@ -967,7 +978,7 @@ fun EditProfileScreen(onBack: () -> Unit, onOpenShop: () -> Unit, atAbout: Boole
         "picture", "cover" -> PorchSheet(if (k == "picture") "Profile picture" else "Cover photo", onDismiss = { part = null }) { close ->
             Column(Modifier.padding(horizontal = Space.sm)) {
                 ItemRow("Choose a new photo", icon = PorchIcons.Photo, onClick = { close { if (k == "picture") pickAvatar.launch(image) else pickCover.launch(image) } })
-                if (k == "cover" && !coverMoves) ItemRow("Adjust position", icon = PorchIcons.Crop, onClick = { close { adjustCover() } })
+                if (k == "cover") ItemRow("Adjust position", icon = PorchIcons.Crop, onClick = { close { adjustCover() } })
                 ItemRow(if (k == "picture") "Remove picture" else "Remove cover", icon = PorchIcons.Trash, danger = true, onClick = {
                     close { if (k == "picture") { avatar = null; removeAvatar = true } else { cover = null; coverFrom = null; removeCover = true } }
                 })

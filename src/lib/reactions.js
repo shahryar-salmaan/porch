@@ -9,15 +9,6 @@ import { REACTIONS } from './posts.js';
 export const DEFAULT_SET = REACTIONS.map(([, e]) => e);
 export const MAX_SET = 7;
 
-// Emojis to choose from in Settings (any other emoji can be typed in too).
-export const EMOJI_CHOICES = [
-  '❤️', '🧡', '💛', '💚', '💙', '💜', '🖤', '🤍', '🩷', '💖', '💯', '🔥',
-  '👍', '👎', '👏', '🙌', '🙏', '💪', '🤝', '👌', '✌️', '🫶', '🤌', '👀',
-  '😆', '😂', '🤣', '😊', '😍', '🥰', '😘', '😎', '🤩', '🥳', '😇', '🤗',
-  '😮', '😱', '🤯', '😢', '😭', '🥺', '😡', '🤬', '😤', '🙄', '😴', '🤔',
-  '🌹', '🌸', '⭐', '✨', '🎉', '🎂', '☕', '🍵', '⚽', '🏏', '🇧🇩', '✅',
-];
-
 const KEYS = Object.fromEntries(REACTIONS.map(([k, e]) => [e, k]));
 // What gets saved: the old names for the five built-in ones (so older app versions
 // still understand them), the emoji itself for anything else.
@@ -35,13 +26,15 @@ export function firstEmoji(text) {
 }
 
 let current = DEFAULT_SET;
+let usual = true; // until you choose your own; a set you made can hold the same five
 let owner = null;
 const listeners = new Set();
 const emit = () => listeners.forEach((l) => l());
 const cacheKey = (id) => `porch.reactions.${id}`;
 
 function set(list) {
-  current = list;
+  current = list || DEFAULT_SET;
+  usual = !list;
   emit();
 }
 
@@ -50,23 +43,22 @@ export async function loadReactionSet(profileId) {
   owner = profileId;
   try {
     const cached = JSON.parse(localStorage.getItem(cacheKey(profileId)) || 'null');
-    set(Array.isArray(cached) && cached.length ? cached : DEFAULT_SET);
-  } catch { set(DEFAULT_SET); }
+    set(Array.isArray(cached) && cached.length ? cached : null);
+  } catch { set(null); }
   const { data, error } = await supabase.from('reaction_sets').select('emojis').eq('profile_id', profileId).maybeSingle();
   if (error || owner !== profileId) return; // before update 016: keep the browser's copy
-  const list = data?.emojis?.length ? data.emojis : DEFAULT_SET;
+  const list = data?.emojis?.length ? data.emojis : null;
   localStorage.setItem(cacheKey(profileId), JSON.stringify(list));
   set(list);
 }
 
-// Saves your set. Returns an error, or null when it worked.
+// Saves your set (null: the usual ones again). Returns an error, or null when it worked.
 export async function saveReactionSet(profileId, list) {
-  const before = current;
+  const before = usual ? null : current;
   set(list);
   localStorage.setItem(cacheKey(profileId), JSON.stringify(list));
-  const same = list.length === DEFAULT_SET.length && list.every((e, i) => e === DEFAULT_SET[i]);
   let error;
-  if (same) {
+  if (!list) {
     ({ error } = await supabase.from('reaction_sets').delete().eq('profile_id', profileId));
   } else {
     // change it if it is there, otherwise add it (not an upsert: only the emojis may change)
@@ -90,3 +82,6 @@ export function useReactionSet(profileId) {
   const list = useSyncExternalStore((l) => { listeners.add(l); return () => listeners.delete(l); }, () => current);
   return list.map((emoji) => ({ kind: toKind(emoji), emoji }));
 }
+
+/** True until you choose your own reactions. */
+export const useUsual = () => useSyncExternalStore((l) => { listeners.add(l); return () => listeners.delete(l); }, () => usual);

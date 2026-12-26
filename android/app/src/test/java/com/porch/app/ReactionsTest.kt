@@ -35,4 +35,11 @@ class ReactionsTest {
         assertEquals("Haha", reactionName("haha"))
         assertEquals("👍", reactionName("👍"))
     }
+
+    /** The usual reactions on a message end with a black tick; your own set stays yours. */
+    @Test fun theTickComesLastOnMessages() {
+        assertEquals(listOf("❤️", "😆", "😮", "😢", "😡", "✔️"), MyReactions.forMessages(MyReactions.DEFAULT, true))
+        assertEquals(MyReactions.DEFAULT, MyReactions.forMessages(MyReactions.DEFAULT, false))   // you took the tick out yourself
+        assertTrue(MyReactions.isEmoji(MyReactions.TICK))
+    }
 }

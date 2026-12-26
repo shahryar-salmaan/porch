@@ -5,7 +5,7 @@ import { useT } from '../lib/i18n.jsx';
 import { normalize } from '../lib/posts.js';
 import { fetchBadges, friendlyError } from '../lib/util.js';
 import { useLook } from '../lib/looks.js';
-import { Avatar, BadgeList, FeedPresenceContext, NameBadges, PersonName, StatusLine, avatarColor } from './Bits.jsx';
+import { Avatar, BadgeList, FeedPresenceContext, NameBadges, PersonName, StatusLine, avatarColor, CoverPhoto } from './Bits.jsx';
 import { About } from './ProfileAbout.jsx';
 import HighlightsRow from './Highlights.jsx';
 import PostCard from './PostCard.jsx';
@@ -92,7 +92,7 @@ export default function ProfilePreview({ profile, counts, onClose }) {
             <FeedPresenceContext.Provider value={info.status ? false : 'none'}>
               <div className={`profile-cover ${profile.cover_url && open ? '' : 'empty'}`}
                 style={profile.cover_url && open ? undefined : { '--tint': look.profile?.colors[0] || avatarColor(profile.display_name) }}>
-                {profile.cover_url && open && <img src={profile.cover_url} alt="" />}
+                {profile.cover_url && open && <CoverPhoto url={profile.cover_url} />}
               </div>
               {look.effect && <ShopEffect item={look.effect} tall />}
               <div className="card profile-head with-cover">
