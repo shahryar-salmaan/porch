@@ -396,7 +396,8 @@ private fun captureLine(before: List<Int>?, after: List<Int>, seats: List<Int>, 
 /** Ludo with friends: the database rolls and checks; this screen shows it and updates live. */
 @OptIn(ExperimentalMaterial3Api::class)
 @Composable
-fun LudoScreen(id: String, onBack: () -> Unit, onOpenProfile: (String) -> Unit) {
+fun LudoScreen(id: String, onBack: () -> Unit, onOpenProfile: (String) -> Unit, onOpenGame: (String) -> Unit = {}) {
+    var chatting by remember { mutableStateOf<String?>(null) }
     val me = AppState.me ?: return
     var g by remember { mutableStateOf<LudoGame?>(null) }
     var people by remember { mutableStateOf<Map<String, Profile>>(emptyMap()) }
@@ -456,6 +457,8 @@ fun LudoScreen(id: String, onBack: () -> Unit, onOpenProfile: (String) -> Unit) 
                 navigationIcon = { IconButton(onClick = onBack) { Icon(PorchIcons.Back, "Back") } },
                 title = { Text("Ludo", fontWeight = FontWeight.Bold) },
                 actions = {
+                    // with one friend; more players have no chat of their own together
+                    if (game != null && !game.quick && game.players.size == 2 && !com.porch.app.data.ViewAs.on) GameChatButton { chatting = game.players.firstOrNull { it != me.id } }
                     GameSoundButton()
                     if (game?.status == "playing" && me.id !in game.outPlayers) TextButton(onClick = { leaving = true }) { Text(if (game.moves == 0) "Cancel game" else "Leave") }
                     else if (game != null) TextButton(onClick = {
@@ -514,13 +517,21 @@ fun LudoScreen(id: String, onBack: () -> Unit, onOpenProfile: (String) -> Unit) 
                     ?.isBefore(java.time.Instant.now().minusSeconds(12 * 3600)) == true
                 if (stale) TextButton(onClick = { act { Repo.ludoSkip(id) } }) { Text("Skip ${name(game.players[game.turn])} (no move for 12 hours)") }
             }
+            if (game.quick) {
+                val them = people[game.players.firstOrNull { it != me.id }]
+                QuickTalk(id, game.said, me.id, them, theirTurn = !myTurn, playing = game.status == "playing", updatedAt = game.updatedAt) {
+                    scope.launch { runCatching { channel?.broadcast("moved", JsonObject(emptyMap())) }; load() }
+                }
+                if (game.status != "playing") AfterQuickMatch("ludo", them, onOpenProfile, onOpenGame)
+            }
             LudoRulesNote()
         }
     }
+    ChatOverGame(chatting, { chatting = null }, onOpenProfile)
     if (leaving) PorchDialog(
         onDismissRequest = { leaving = false },
         title = { Text(if (g?.moves == 0) "Cancel this game?" else "Leave this game?") },
-        text = { Text(if (g?.moves == 0) "Nobody has moved yet." else "The others play on without you.") },
+        text = { Text(if (g?.moves == 0) "Nobody has moved yet." else if (g?.players?.size == 2) "The other player wins this game." else "The others play on without you.") },
         confirmButton = { DialogConfirm(onClick = {
             leaving = false
             scope.launch { runCatching { Repo.ludoLeave(id) }.onSuccess { runCatching { channel?.broadcast("moved", JsonObject(emptyMap())) }; load() }.onFailure { AppState.toast(Errors.message(it)) } }

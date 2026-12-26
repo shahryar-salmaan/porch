@@ -971,7 +971,14 @@ data class GameMatch(
     @SerialName("hidden_by") val hiddenBy: List<String> = emptyList(),
     /** Chess moves so far, "e2e4 e7e5 ..." (update 074). */
     val history: String = "",
+    /** Found with Quick match (update 141): you may not know each other. */
+    val quick: Boolean = false,
+    val said: GameSaid? = null,
 )
+
+/** The last ready-made line in a quick match: the apps have the words (update 141). */
+@Serializable
+data class GameSaid(val by: String = "", val say: String = "", val at: String? = null)
 
 /** A Ludo game with 2 to 4 friends (update 075). The database rolls and checks every move. */
 @Serializable
@@ -991,6 +998,8 @@ data class LudoGame(
     @SerialName("last_move") val lastMove: String? = null,
     @SerialName("hidden_by") val hiddenBy: List<String> = emptyList(),
     @SerialName("updated_at") val updatedAt: String? = null,
+    val quick: Boolean = false,
+    val said: GameSaid? = null,
 )
 
 /** A friendship streak in a one-to-one chat: days in a row you both wrote (update 064). */
