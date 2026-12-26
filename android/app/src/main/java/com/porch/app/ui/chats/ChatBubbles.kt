@@ -218,9 +218,9 @@ fun MessageBubble(
 
     // Words usually arrive in a blink: look sent at once, like Messenger, and only say "Sending…" when it takes a while.
     val asSticker = Stickers.isSticker(m.imageUrl)
-    var slow by remember(m.sending) { mutableStateOf(m.sending && !asSticker && (m.imageUrl != null || m.audioUrl != null)) }
+    var slow by remember(m.sending) { mutableStateOf(m.sending && !asSticker && m.video == null && (m.imageUrl != null || m.audioUrl != null)) }
     androidx.compose.runtime.LaunchedEffect(m.sending) { if (m.sending && !slow) { kotlinx.coroutines.delay(if (asSticker) 4_000 else 1_200); slow = true } }
-    val fade by androidx.compose.animation.core.animateFloatAsState(if (m.sending && slow) 0.55f else 1f, label = "sending")
+    val fade by androidx.compose.animation.core.animateFloatAsState(if (m.sending && slow && m.video == null) 0.55f else 1f, label = "sending")
     Column(
         modifier.fillMaxWidth().padding(top = if (first) 6.dp else 1.dp)
             .graphicsLayer { alpha = fade }
@@ -349,7 +349,7 @@ fun MessageBubble(
                             }
                         }
                     } else if (hasPhoto && m.body.isBlank() && msg.audioUrl == null) {
-                        MessagePhotos(msg.photoUrls, 300.dp, Modifier.clip(shape), video = msg.video, shape = shape,
+                        MessagePhotos(msg.photoUrls, 300.dp, Modifier.clip(shape), video = msg.video, shape = shape, going = msg.takeIf { it.id < 0 }, onStop = onDiscard,
                             onOpen = { viewing = it },
                             onTwice = twice, onOptions = { haptics.performHapticFeedback(HapticFeedbackType.LongPress); onLongPress() })
                     } else Column(horizontalAlignment = if (mine) Alignment.End else Alignment.Start) {
@@ -357,7 +357,7 @@ fun MessageBubble(
                         // and the words follow in their own bubble, like Messenger. A voice note keeps both inside.
                         val photoInBubble = hasPhoto && msg.audioUrl != null
                         if (hasPhoto && !photoInBubble) {
-                            MessagePhotos(msg.photoUrls, 300.dp, Modifier.padding(bottom = 3.dp).clip(RoundedCornerShape(18.dp)), video = msg.video,
+                            MessagePhotos(msg.photoUrls, 300.dp, Modifier.padding(bottom = 3.dp).clip(RoundedCornerShape(18.dp)), video = msg.video, going = msg.takeIf { it.id < 0 }, onStop = onDiscard,
                                 onOpen = { viewing = it },
                                 onTwice = twice, onOptions = { haptics.performHapticFeedback(HapticFeedbackType.LongPress); onLongPress() })
                         }
@@ -444,7 +444,7 @@ fun MessageBubble(
             when {
                 m.failed -> null // The failure row already explains the status.
                 m.waiting -> "Waiting for internet · sends by itself"
-                m.sending && slow -> "Sending…"
+                m.sending && slow && m.video == null -> "Sending…"
                 else -> null
             },
             if (showTime) chatTimeLabel(m.createdAt) else null,
@@ -546,7 +546,7 @@ private fun QuotedLine(q: Message, name: String?, mine: Boolean, onOpen: (() -> 
         deleted -> "Message deleted"
         com.porch.app.ui.components.sharedPostId(q.body) != null -> "Shared a post"
         com.porch.app.ui.components.sharedProfileName(q.body) != null -> "@${com.porch.app.ui.components.sharedProfileName(q.body)}"
-        q.body.isNotBlank() -> q.body
+        q.body.isNotBlank() -> com.porch.app.data.MentionNames.plain(q.body)
         q.audioUrl != null -> "Voice message"
         q.photoUrls.size > 1 -> "${q.photoUrls.size} photos"
         Stickers.isSticker(q.imageUrl) -> "Sticker"
@@ -791,6 +791,16 @@ object PhotoShapes {
     }
 }
 
+/** A video you sent that is still being made small or sent: its cover with a circle that fills up. */
+@Composable
+internal fun SendingVideo(m: Message, video: com.porch.app.data.VideoRef, onStop: () -> Unit, picture: @Composable () -> Unit) = Box(contentAlignment = Alignment.Center) {
+    val far = com.porch.app.data.Outbox.far[m.id] ?: 0f
+    picture()
+    if (m.sending) com.porch.app.ui.components.SendingSign(far, onStop)
+    val words = com.porch.app.data.Videos.clock(video.seconds) + if (m.sending) "  ·  ${(far * 100).toInt()}%" else ""
+    Text(words, color = Color.White, fontSize = 12.sp, modifier = Modifier.align(Alignment.BottomStart).padding(8.dp).background(Color.Black.copy(alpha = 0.6f), CircleShape).padding(horizontal = 9.dp, vertical = 4.dp))
+}
+
 // Keep a captioned bubble's content width aligned with its photo.
 private val ChatPhotoWidth = 228.dp
 
@@ -806,7 +816,10 @@ private fun MessagePhotos(
     fill: Boolean = false,
     video: com.porch.app.data.VideoRef? = null,
     shape: androidx.compose.ui.graphics.Shape = RoundedCornerShape(18.dp),
+    going: Message? = null,   // a video still on its way
+    onStop: () -> Unit = {},
 ) {
+    if (video != null && going != null) return SendingVideo(going, video, onStop) { ChatPhoto(photos.first(), maxHeight, modifier, shapeKey = photos.first()) }
     if (video != null) {
         val url = attachmentUrl(photos.first())
         com.porch.app.ui.components.VideoCard(video, cover = url, shape = shape) { open ->

@@ -16,6 +16,7 @@ import androidx.compose.ui.graphics.Brush
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.unit.dp
 import com.porch.app.data.OwnerVideos
+import com.porch.app.ui.chats.asMessage
 import com.porch.app.data.VideoRef
 import com.porch.app.data.VideoRoom
 import com.porch.app.ui.components.Cut
@@ -40,14 +41,11 @@ class VideoShots {
 
     @Test fun editor() {
         for ((name, picking) in listOf("trim" to false, "cover" to true)) shot("video-$name") {
-            VideoEditorPage(PickedVideo(95_000, 1080, 1920, true), Cut(12_000, 57_000, 20_000), picking, strip, null, null, VideoRoom(postsLeft = 2, chatsLeft = 9), chat = picking,
+            VideoEditorPage(PickedVideo(95_000, 1080, 1920, true), Cut(12_000, 57_000, 20_000), picking, strip, null, VideoRoom(postsLeft = 2, chatsLeft = 9), chat = picking,
                 onCut = {}, onPicking = {}, onCancel = {}, onUse = {}) { Box(Modifier.fillMaxSize().background(sky)) }
         }
-        shot("video-working") {
-            VideoEditorPage(PickedVideo(20_000, 1920, 1080, false), Cut(0, 20_000, 0), false, strip, null, "Making it small…" to 0.62f, VideoRoom(postsLeft = 2), false, {}, {}, {}, {}) { Box(Modifier.fillMaxSize().background(sky)) }
-        }
         shot("video-problem") {
-            VideoEditorPage(PickedVideo(20_000, 1920, 1080, false), Cut(0, 20_000, 0), false, strip, "Your phone couldn't make this video small. Try a shorter part, or another video.", null, VideoRoom(postsLeft = 2), false, {}, {}, {}, {}) { Box(Modifier.fillMaxSize().background(sky)) }
+            VideoEditorPage(PickedVideo(20_000, 1920, 1080, false), Cut(0, 20_000, 0), false, strip, "Your phone couldn't make this video small. Try a shorter part, or another video.", VideoRoom(postsLeft = 2), false, {}, {}, {}, {}) { Box(Modifier.fillMaxSize().background(sky)) }
         }
     }
 
@@ -56,6 +54,20 @@ class VideoShots {
             VideoCard(VideoRef("a/b.mp4", 42, 1280, 720, "2030-03-26T00:00:00Z"), null, until = true) { Box(Modifier.fillMaxWidth().aspectRatio(1.6f).background(sky)) }
             Row(Modifier.padding(top = 12.dp)) { VideoCard(VideoRef("a/b/c.mp4", 9, 720, 1280, "2020-03-26T00:00:00Z"), null) { Box(Modifier.width(200.dp).aspectRatio(0.7f).background(sky)) } }
         }
+    }
+
+    @Test fun onItsWay() {
+        val cover = java.io.File.createTempFile("cover", ".jpg").apply { outputStream().use { Bitmap.createBitmap(720, 1280, Bitmap.Config.ARGB_8888).apply { eraseColor(android.graphics.Color.rgb(60, 80, 110)) }.compress(Bitmap.CompressFormat.JPEG, 80, it) } }
+        val p = com.porch.app.data.Pending(-5, "c", "me", photoPath = cover.path, createdAt = "2026-12-26T10:00:00Z", video = com.porch.app.data.PendingVideo("content://x", 40_000, 720, 1280, true, 0, 24_000, 0, true, seconds = 24))
+        val m = with(p) { asMessage() }
+        org.junit.Assert.assertEquals("🎥 Video", m.body); org.junit.Assert.assertEquals("", com.porch.app.data.Videos.words(m)); org.junit.Assert.assertTrue(m.sending)
+        com.porch.app.data.Outbox.far[-5] = 0.42f
+        for (dark in listOf(false, true)) shot("video-on-its-way", dark) { Column(Modifier.padding(20.dp)) {
+            com.porch.app.ui.chats.SendingVideo(m, m.video!!, {}) { Box(Modifier.width(200.dp).aspectRatio(0.6f).background(sky)) }
+            com.porch.app.ui.components.PostOnItsWayRow(0.63f, null, {}, {})
+            com.porch.app.ui.components.PostOnItsWayRow(0f, "You're offline. Check your internet and try again.", {}, {})
+            com.porch.app.ui.components.ChosenVideo(strip[4], 0.6f, 24, 0.3f) {}
+        } }
     }
 
     @Test fun ownerPage() {

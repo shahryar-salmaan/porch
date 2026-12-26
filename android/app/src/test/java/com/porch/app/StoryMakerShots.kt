@@ -38,7 +38,7 @@ class StoryMakerShots {
         inks += Ink(Pen.Neon, Color(0xFF00C7BE), 0.022f).apply { for (n in 0..40) points += Offset(0.15f + n * 0.017f, 0.5f + 0.03f * kotlin.math.sin(n / 3f)) }
         place(0.9f)
     }
-    private fun page(d: StoryDraft?, writing: StoryPiece? = null, name: String) { fakeApp(); Fake.signIn(); shot(name, true) { StoryMakerPage({}, {}, start = d, startWriting = writing) } }
+    private fun page(d: StoryDraft?, writing: StoryPiece? = null, name: String) { fakeApp(); Fake.signIn(); shot(name, true) { StoryMakerPage({}, start = d, startWriting = writing) } }
 
     @Test fun picture() = page(draft(), name = "story-maker")
     @Test fun writing() { val d = draft(); page(d, d.pieces[0], "story-writing") }

@@ -1,6 +1,7 @@
 package com.porch.app.ui.home
 
 import com.porch.app.ui.components.PorchIcons
+import com.porch.app.ui.components.sendRing
 import androidx.compose.foundation.BorderStroke
 import androidx.compose.foundation.background
 import androidx.compose.foundation.border
@@ -72,6 +73,8 @@ fun StoriesRow(onOpenProfile: (String) -> Unit) {
     var groups by com.porch.app.ui.components.rememberLast<List<StoryGroup>?>("stories", null)
     var viewing by remember { mutableStateOf<Int?>(null) }
     var making by remember { mutableStateOf(false) }
+    val going = com.porch.app.data.BackSends.of(com.porch.app.data.BackSend.STORY, me.id)
+    var asking by remember { mutableStateOf(false) }   // one didn't go: again, or not
     val places = remember { StoryPlaces() }
     val scope = rememberCoroutineScope()
     suspend fun load() { StoryTray.load(me.id, evenIfFresh = true); if (groups == null && StoryTray.all(me.id) == null) groups = emptyList() }
@@ -91,10 +94,11 @@ fun StoriesRow(onOpenProfile: (String) -> Unit) {
     ) {
         item(key = "me") {
             StoryCircle(
-                name = "Your story", avatarUrl = me.active.avatarUrl, avatarName = me.active.displayName,
+                name = if (going == null) "Your story" else if (going.problem != null) "Not shared" else "Sharing…", avatarUrl = me.active.avatarUrl, avatarName = me.active.displayName,
                 ring = if (mine != null) RingKind.Seen else RingKind.None,
                 showAdd = canPost,
-                onClick = { if (mine != null) viewing = list!!.indexOf(mine) else if (canPost) making = true },
+                going = going?.far, wrong = going?.problem != null,
+                onClick = { if (going?.problem != null) asking = true else if (mine != null) viewing = list!!.indexOf(mine) else if (going != null) AppState.toast("Your story is on its way.") else if (canPost) making = true },
                 onAdd = { making = true },
                 place = places.of(me.id),
             )
@@ -114,7 +118,13 @@ fun StoriesRow(onOpenProfile: (String) -> Unit) {
     viewing?.let { start ->
         StoryViewer(list!!, start, onOpenProfile, onClose = { viewing = null; scope.launch { load() } }, places = places)
     }
-    if (making) StoryMaker(onClose = { making = false }, onPosted = { scope.launch { load() } })
+    if (making) StoryMaker(onClose = { making = false })
+    val wrong = going?.problem
+    if (asking && wrong != null) com.porch.app.ui.components.PorchDialog(
+        onDismissRequest = { asking = false }, title = { Text("Your story wasn't shared") }, text = { Text(wrong) },
+        confirmButton = { com.porch.app.ui.components.DialogConfirm({ asking = false; going.again() }) { Text("Try again") } },
+        dismissButton = { com.porch.app.ui.components.DialogCancel({ asking = false; going.drop() }) { Text("Delete it") } },
+    )
 }
 
 /**
@@ -166,21 +176,24 @@ fun StoryAvatar(profileId: String, url: String?, name: String, size: androidx.co
     }, places = places)
 }
 
-private enum class RingKind { None, Seen, Unseen, Close }
+internal enum class RingKind { None, Seen, Unseen, Close }
 
 /** Green, for a Close friends story you haven't seen. */
 internal val CloseRing = Color(0xFF1FBF4F)
 
 @Composable
-private fun StoryCircle(
+internal fun StoryCircle(
     name: String, avatarUrl: String?, avatarName: String, ring: RingKind, onClick: () -> Unit,
     modifier: Modifier = Modifier, showAdd: Boolean = false, onAdd: () -> Unit = {}, place: Modifier = Modifier,
+    going: Float? = null, wrong: Boolean = false,
 ) {
     val src = remember { androidx.compose.foundation.interaction.MutableInteractionSource() }
     val press = com.porch.app.ui.components.pressedScale(src, 0.92f)
     Column(modifier.width(84.dp), horizontalAlignment = Alignment.CenterHorizontally) {
         Box(Modifier.graphicsLayer { scaleX = press; scaleY = press }) {
-            val ringMod = when (ring) {
+            val ringMod = if (wrong) Modifier.border(3.dp, MaterialTheme.colorScheme.error, CircleShape)
+            else if (going != null) Modifier.sendRing(going, Color(0xFFFF6B35), MaterialTheme.colorScheme.outlineVariant)
+            else when (ring) {
                 RingKind.Unseen -> Modifier.border(BorderStroke(3.dp, UnseenRing), CircleShape)
                 RingKind.Close -> Modifier.border(3.dp, CloseRing, CircleShape)
                 RingKind.Seen -> Modifier.border(1.5.dp, MaterialTheme.colorScheme.outlineVariant, CircleShape)

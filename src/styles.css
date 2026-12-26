@@ -277,7 +277,15 @@ input[type='checkbox'] { width: 18px; height: 18px; flex: none; }
 .tick { display: inline-grid; place-items: center; width: 15px; height: 15px; border-radius: 50%; background: #1d9bf0; color: #fff; font-size: 9px; font-weight: 900; margin: 0 2px; vertical-align: 1px; }
 .bot-tag { font-size: 10px; font-weight: 800; letter-spacing: 0.5px; background: #5865f2; color: #fff; border-radius: 4px; padding: 1px 4px; margin: 0 2px; vertical-align: 1px; }
 .small-pill { font-size: 11px; padding: 1px 8px; margin-left: 6px; }
-.banned-bar { background: var(--danger); color: #fff; text-align: center; padding: 8px; font-weight: 600; font-size: 14px; }
+.suspended-line { display: flex; align-items: center; gap: 12px; width: 100%; margin: 0 0 12px; padding: 10px 14px; border: 0; border-radius: 16px; background: var(--card); color: var(--ink); font: inherit; text-align: left; cursor: pointer; }
+.suspended-line > svg:first-child { color: var(--danger); flex: none; }
+.suspended-line > svg:last-child { color: var(--muted); flex: none; }
+.suspended-line strong, .suspended-line .grow > span { display: block; font-size: 14px; }
+.suspended-line .grow > span { color: var(--muted); font-size: 13px; }
+.suspended-card { max-width: 420px; }
+.suspended-card dl { margin: 12px 0 18px; }
+.suspended-card dt { color: var(--muted); font-size: 13px; margin-top: 12px; }
+.suspended-card dd { margin: 2px 0 0; overflow-wrap: anywhere; }
 .ellipsis { overflow: hidden; text-overflow: ellipsis; white-space: nowrap; min-width: 0; }
 button.plain { background: none; border: 0; font: inherit; color: inherit; text-align: left; cursor: pointer; padding: 0; }
 select { font: inherit; color: var(--ink); background: var(--bg); border: 1px solid var(--line); border-radius: 10px; padding: 7px 10px; }

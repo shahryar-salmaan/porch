@@ -5,17 +5,19 @@ import { Icon } from './Icons.jsx';
 import { useT } from '../lib/i18n.jsx';
 import { emojify } from '../lib/emoji.jsx';
 import { sameSiteHash, tokenize } from '../lib/richText.js';
+import { knowNames, mentionName, useMentionNames } from '../lib/mentionNames.js';
 
 // Shows text with @mentions, #hashtags and web addresses as links.
 // The database decides who is really mentioned (and notified) and which tags a
 // post has; this only makes them clickable.
 export function MentionText({ text }) {
+  useMentionNames();
   if (!text) return null;
   return tokenize(text).map((part, i) => {
     if (part.type === 'mention') {
       // "@everyone" is nobody's profile
       if (part.username === 'everyone') return <Fragment key={i}>{part.value}</Fragment>;
-      return <a key={i} className="mention" href={`#/u/${encodeURIComponent(part.username)}`}>{part.value}</a>;
+      return <a key={i} className="mention" href={`#/u/${encodeURIComponent(part.username)}`}>{emojify(mentionName(part.username) || part.value)}</a>;
     }
     if (part.type === 'tag') {
       return <a key={i} className="tag-link" href={`#/tag/${encodeURIComponent(part.tag)}`}>{part.value}</a>;
@@ -82,6 +84,7 @@ export const MentionInput = forwardRef(function MentionInput({ value, onChange, 
     const next = `${value.slice(0, start)}@${p.username} ${value.slice(cursor).replace(/^ /, '')}`;
     onChange({ target: { value: next } });
     setList([]);
+    knowNames([p]);
     const pos = start + p.username.length + 2;
     requestAnimationFrame(() => { ref.current?.focus(); ref.current?.setSelectionRange(pos, pos); setCursor(pos); });
   }

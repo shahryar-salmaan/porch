@@ -147,7 +147,10 @@ fun RichText(
     val uri = LocalUriHandler.current
     val openProfile by androidx.compose.runtime.rememberUpdatedState(onMention)
     val openPost by androidx.compose.runtime.rememberUpdatedState(onPostLink)
-    val annotated: AnnotatedString = remember(text, linkColor, mentionColor, shortLinks, style.fontWeight) {
+    // an @username shows the person's name; the username stays in the text itself
+    val who = remember(text) { tokenRegex.findAll(text).mapNotNull { it.groups[1]?.value }.distinct().toList() }
+    val called = if (who.isEmpty()) emptyMap() else who.associateWith { com.porch.app.data.MentionNames.of(it) }
+    val annotated: AnnotatedString = remember(text, linkColor, mentionColor, shortLinks, style.fontWeight, called) {
         // a little heavier than the words around it, never lighter (short posts are already bold)
         val weight = FontWeight(maxOf(FontWeight.SemiBold.weight, style.fontWeight?.weight ?: 0))
         val accent = SpanStyle(color = mentionColor, fontWeight = weight)
@@ -158,11 +161,12 @@ fun RichText(
                 append(text.substring(last, m.range.first))
                 val mention = m.groups[1]?.value
                 if (mention != null) {
+                    val shown = called[mention] ?: m.value
                     if (text.getOrNull(m.range.first - 1) == ' ') spaces += length - 1
-                    if (text.getOrNull(m.range.last + 1) == ' ') spaces += length + m.value.length
+                    if (text.getOrNull(m.range.last + 1) == ' ') spaces += length + shown.length
                     if (mention.equals(EVERYONE, ignoreCase = true)) {   // nobody's profile
                         pushStringAnnotation(EVERYONE, ""); pushStyle(accent); append(m.value); pop(); pop()
-                    } else withLink(LinkAnnotation.Clickable("m:$mention", TextLinkStyles(accent)) { openProfile(mention.lowercase()) }) { append(m.value) }
+                    } else withLink(LinkAnnotation.Clickable("m:$mention", TextLinkStyles(accent)) { openProfile(mention.lowercase()) }) { append(shown) }
                 } else if (m.groups[3] != null) {
                     // #hashtag: every post with it (a number alone, like #1, is not a tag)
                     val tag = m.groups[3]!!.value

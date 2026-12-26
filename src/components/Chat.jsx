@@ -69,6 +69,7 @@ import { PersonCard } from './PersonCard.jsx';
 import { ShopItemSheet } from './CoinShop.jsx';
 import { loadShop as fetchShop } from '../lib/shop.js';
 import { sameSiteHash, tokenize } from '../lib/richText.js';
+import { plainNames, useMentionNames } from '../lib/mentionNames.js';
 import { Emoji, emojify } from '../lib/emoji.jsx';
 
 const EmojiPicker = lazyPage(() => import('./EmojiPicker.jsx'), 'EmojiPicker'); // all the emoji: only when opened
@@ -119,6 +120,7 @@ function remember(key, value) {
 const INBOX_FILTERS = [['all', 'allWord'], ['unread', 'unreadChatsFilter'], ['groups', 'groupsTab']];
 
 export function ChatList({ section }) {
+  useMentionNames();
   const { chatVersion, me, updateChatUnread } = useApp();
   const t = useT();
   const inbox = section === 'requests' || section === 'ignored' ? section : 'main';
@@ -246,7 +248,7 @@ export function ChatList({ section }) {
             const pic = c.kind === 'group'
               ? { id: null, display_name: c.name, avatar_url: c.avatar_url }
               : { id: c.other_id, display_name: c.other_name, avatar_url: c.other_avatar };
-            const said = rowWords(c, t);
+            const said = plainNames(rowWords(c, t));
             const preview = said && c.last_sender === me.id && c.last_kind !== 'system' ? `${t('youPrefix')}${said}`
               : said && c.last_sender_name ? `${c.last_sender_name.split(' ')[0]}: ${said}` : said;
             const unread = Number(c.unread) > 0;
@@ -395,7 +397,8 @@ export function ChatView(props) {
 }
 
 function OneChat({ chatId }) {
-  const { me, staff, chatVersion, banned, statusOf } = useApp();
+  const { me, staff, chatVersion, banned, ban, statusOf } = useApp();
+  useMentionNames();
   const t = useT();
   const memKey = `${me.id}:${chatId}`;
   const [mem] = useState(() => chatMemory.get(memKey)); // this chat as you left it, if lately
@@ -1271,7 +1274,7 @@ function OneChat({ chatId }) {
       ) : viewAs ? (
         <p className="muted center">{t('viewAsChatNote')}</p>
       ) : banned ? (
-        <p className="muted center">{t('bannedNotice')}</p>
+        <p className="muted center">{t(ban?.until ? 'suspendedChat' : 'bannedNotice')}</p>
       ) : (
         <Composer
           key={editing?.id || 'new'}
@@ -1317,9 +1320,9 @@ function OneChat({ chatId }) {
 
 // Shows @mentions (of people in this chat), #hashtags and web addresses as links.
 function Body({ text, members, shortLinks = false }) {
-  const names = new Set(Object.values(members).map((m) => m.profile.username));
+  const byName = new Map(Object.values(members).map((m) => [m.profile.username, m.profile.display_name]));
   return tokenize(text).map((part, i) => {
-    if (part.type === 'mention' && names.has(part.username)) return <a key={i} className="mention" href={`#/u/${encodeURIComponent(part.username)}`}>{part.value}</a>;
+    if (part.type === 'mention' && byName.has(part.username)) return <a key={i} className="mention" href={`#/u/${encodeURIComponent(part.username)}`}>{emojify(byName.get(part.username) || part.value)}</a>;
     if (part.type === 'mention' && part.username === 'everyone') return <span key={i} className="mention">{part.value}</span>;
     if (part.type === 'tag') return <a key={i} className="msg-link" href={`#/tag/${encodeURIComponent(part.tag)}`}>{part.value}</a>;
     if (part.type === 'url') {
@@ -1519,7 +1522,7 @@ function Message({ m: msg, removes = false, onJump = null, flash = false, canPin
               {replied.image_url && !replied.deleted_at && <QuoteThumb ref_={replied.image_url} viewer={replied.expires_at ? null : meId} />}
               <span className="quote-text">
                 <strong>{repliedSender?.display_name || ''}</strong>
-                <span>{replied.deleted_at ? t('messageDeleted') : sharedPostId(replied.body) ? t('sharedAPost') : sharedProfileName(replied.body) ? `@${sharedProfileName(replied.body)}` : replied.body || (replied.audio_url ? t('voiceMessage') : (replied.additional_image_urls?.length ? t('nPhotos', { n: replied.additional_image_urls.length + 1 }) : isSticker(replied.image_url) ? t('sticker') : t('photo')))}</span>
+                <span>{replied.deleted_at ? t('messageDeleted') : sharedPostId(replied.body) ? t('sharedAPost') : sharedProfileName(replied.body) ? `@${sharedProfileName(replied.body)}` : plainNames(replied.body) || (replied.audio_url ? t('voiceMessage') : (replied.additional_image_urls?.length ? t('nPhotos', { n: replied.additional_image_urls.length + 1 }) : isSticker(replied.image_url) ? t('sticker') : t('photo')))}</span>
               </span>
             </button>
           )}

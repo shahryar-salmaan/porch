@@ -262,7 +262,7 @@ fun MainScreen() {
     // Came back from "Display over other apps" after allowing it: chat heads go on.
     androidx.lifecycle.compose.LifecycleEventEffect(androidx.lifecycle.Lifecycle.Event.ON_RESUME) {
         if (com.porch.app.ui.components.Setup.finishPending(context)) AppState.toast("Chat heads are on")
-        AppState.recheck()
+        AppState.recheck(); AppState.recheckBan(soon = true)
         AppState.bumpChats()   // catch up on messages that came while away
         checkForUpdate()       // each time the app opens, at most once an hour
     }

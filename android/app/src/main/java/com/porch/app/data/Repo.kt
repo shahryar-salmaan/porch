@@ -169,6 +169,10 @@ object Repo {
 
     suspend fun myStaff(): StaffInfo = db.rpc("my_staff").decodeAs<StaffInfo>()
 
+    /** Names for usernames (lower case) found in texts. */
+    suspend fun namesOf(usernames: List<String>): Map<String, String> =
+        db.from("profiles").select(Columns.raw("id, username, display_name")) { filter { isIn("username", usernames) } }.decodeList<MiniProfile>().associate { it.username.lowercase() to it.displayName }
+
     suspend fun myBan(): BanInfo? = rpcList<BanInfo>("my_ban").firstOrNull()
 
     suspend fun updateProfile(id: String, fields: JsonObject) {

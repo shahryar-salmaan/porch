@@ -112,7 +112,7 @@ look home "Rain on the roof"
 go() { sh_ am start -n $PKG/.MainActivity -a android.intent.action.VIEW -d "porch://$2" > /dev/null 2>&1; look "$1" "$3"; }
 go chat c/cccccccc-cccc-4ccc-8ccc-cccccccccccc "Bring the blue umbrella"
 # files go through the helper: a chat's photo and voice message get their link there, a sticker is saved there
-asked() { local end=$((SECONDS + 25 * SLOW)); until grep -qE -- "$1" "$W/requests.log"; do [ $SECONDS -lt $end ] || { tail -20 "$W/requests.log"; if crashed; then grep -v '^-----' crash.txt | cut -c1-400 | head -40; fi; fail "The app never asked for this: $1"; }; sleep 1; done; echo "ok  $1"; }
+asked() { local end=$((SECONDS + ${PATIENCE:-25} * SLOW)); until grep -qE -- "$1" "$W/requests.log"; do [ $SECONDS -lt $end ] || { tail -20 "$W/requests.log"; if crashed; then grep -v '^-----' crash.txt | cut -c1-400 | head -40; fi; fail "The app never asked for this: $1"; }; sleep 1; done; echo "ok  $1"; }
 asked "200 POST porch-photos[^ ]*/sign"; asked "200 GET porch-photos[^ ]*/object/sign/chat-media"
 sleep 1; words > /dev/null   # the chat may still have been sliding in: where things are now
 tap "Stickers and emoji"; look emoji "Show the keyboard"; tap Stickers; look stickers "mishti hi"
@@ -179,7 +179,7 @@ bash "$HERE/gallery.sh" "$W/gallery.apk"; timeout $((120 * SLOW)) adb install "$
 sh_ pm disable-user com.android.documentsui > /dev/null || true   # only the little gallery answers "choose a video"
 look home-again "What's new?"; tap "What.s new."; look new-post "Add photos or a video"; sleep 3   # (the keyboard comes up)
 tap "Add photos or a video"; look editor "Trim"; sleep 5; tap "Use video"; look chosen "Remove video"; tap Post
-asked "200 POST porch-photos[^ ]*/file/videos/"; echo "ok  video-sent"
+PATIENCE=90 asked "200 POST porch-photos[^ ]*/file/videos/"; echo "ok  video-sent"   # made small and sent while you do other things
 sh_ pm enable com.android.documentsui > /dev/null || true
 sh_ am force-stop $PKG; sh_ am start -n $PKG/.MainActivity > /dev/null
 me() { look "$1-home" "For You"; tap Profile; look "$1" "$2"; }   # after switching, Porch starts at Home again
