@@ -2033,7 +2033,6 @@ button.ma-open { cursor: pointer; }
 .app-tile i { flex: none; display: grid; place-items: center; width: 38px; height: 38px; border-radius: 12px; background: var(--tint); color: #fff; }
 .app-tile strong { font-size: 16px; }
 .app-tile > .small { overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
-@media (min-width: 900px) { .app-tiles { grid-template-columns: repeat(3, 1fr); } }
 
 .note-red { --nc: #f28b82; } .note-orange { --nc: #fbbc04; } .note-yellow { --nc: #fff475; } .note-green { --nc: #ccff90; } .note-teal { --nc: #a7ffeb; }
 .note-blue { --nc: #aecbfa; } .note-purple { --nc: #d7aefb; } .note-pink { --nc: #fdcfe8; } .note-brown { --nc: #e6c9a8; } .note-gray { --nc: #e8eaed; }
@@ -2061,9 +2060,9 @@ button.ma-open { cursor: pointer; }
 @media (max-width: 640px) { .note-tools { bottom: calc(56px + env(safe-area-inset-bottom)); } }
 .note-text { white-space: pre-line; overflow-wrap: anywhere; }
 
-.cal { display: grid; grid-template-columns: repeat(7, 1fr); gap: 2px; max-width: 520px; margin: 0 auto; }
+.cal { display: grid; grid-template-columns: repeat(7, 1fr); gap: 2px; justify-items: center; }
 .cal-w { text-align: center; font-size: 12px; color: var(--muted); padding: 4px 0; }
-.cal-d { position: relative; aspect-ratio: 1; display: grid; place-items: center; border: 2px solid transparent; border-radius: 50%; padding: 0; background: none; color: inherit; font: inherit; }
+.cal-d { position: relative; width: min(100%, 50px); aspect-ratio: 1; display: grid; place-items: center; border: 2px solid transparent; border-radius: 50%; padding: 0; background: none; color: inherit; font: inherit; }
 button.cal-d { cursor: pointer; } button.cal-d:hover { background: var(--soft); }
 .cal-d.out { color: var(--muted); opacity: .55; }
 .cal-d.today { border-color: var(--ink); font-weight: 700; }
@@ -2076,6 +2075,7 @@ button.cal-d { cursor: pointer; } button.cal-d:hover { background: var(--soft); 
 
 .ma-today { display: flex; align-items: center; gap: 12px; margin: 10px 0; padding: 14px; border-radius: 18px; background: rgba(47, 128, 237, .12); } .ma-today > span:last-child { display: grid; }
 .ma-ring { flex: none; width: 38px; height: 38px; border-radius: 50%; background: conic-gradient(#2f80ed var(--part), rgba(47, 128, 237, .2) 0); -webkit-mask: radial-gradient(circle, transparent 13px, #000 14px); mask: radial-gradient(circle, transparent 13px, #000 14px); }
+.quick-when { align-items: center; } .ma-quick:not(.open):not(:focus-within) .quick-when { display: none; }
 .ma-read { display: flex; align-items: center; gap: 6px; margin-top: 8px; font-size: 14px; } .ma-read .icon { color: #2f80ed; }
 .ma-step.done .t { text-decoration: line-through; color: var(--muted); } .ma-label .link { margin-left: 10px; text-transform: none; }
 .ma-sort { width: auto; } .icon-btn.flip .icon { transform: scaleX(-1); } .note-tools .icon-btn:disabled { opacity: .35; } .note-info { margin: 10px 0 0; }
@@ -2106,8 +2106,11 @@ input.ma-check { width: 20px; height: 20px; flex: none; margin: 0; }
 .wallet-card .ma-two { margin-top: 10px; } .wallet-card .ma-two > span { display: flex; flex-direction: column; }
 .wallet-accounts { display: flex; gap: 10px; overflow-x: auto; padding: 14px 0 4px; }
 .wallet-account { flex: none; width: 150px; padding: 12px; border-radius: 18px; background: var(--soft); border: 0; color: inherit; font: inherit; }
+.wallet-account { position: relative; } .wallet-account:not(.add) .row { padding-right: 26px; }
+.wallet-edit { position: absolute; top: 4px; right: 4px; width: 36px; height: 36px; display: grid; place-items: center; border: 0; border-radius: 50%; background: none; color: var(--muted); cursor: pointer; } .wallet-edit:hover { background: color-mix(in srgb, var(--ink) 8%, transparent); color: var(--ink); }
 .wallet-account.on { background: rgba(31, 163, 91, .22); }
 .wallet-account > button:first-child { display: grid; gap: 4px; width: 100%; border: 0; padding: 0; background: none; color: inherit; font: inherit; text-align: left; cursor: pointer; }
+.wallet-accounts + .input { margin-top: 12px; }
 .wallet-account .name { overflow: hidden; text-overflow: ellipsis; white-space: nowrap; } .wallet-account .row .icon { color: #1fa35b; }
 .wallet-account.add { width: 110px; display: grid; place-items: center; cursor: pointer; font-weight: 600; }
 .wallet-cat { display: block; width: 100%; margin: 4px 0; padding: 7px 8px; border: 0; border-radius: 12px; background: none; color: inherit; font: inherit; text-align: left; cursor: pointer; } .wallet-cat.on { background: var(--soft); } .wallet-bar i { transition: width .4s; } .wallet-bar { height: 6px; border-radius: 3px; margin-top: 5px; overflow: hidden; background: rgba(229, 72, 77, .14); } .wallet-bar i { display: block; height: 100%; border-radius: 3px; background: #e5484d; }
@@ -2352,7 +2355,15 @@ input.ma-check { width: 20px; height: 20px; flex: none; margin: 0; }
 .back-again { display: flex; align-items: center; gap: 6px; margin: 0; padding: 10px 0 0 4px; }
 
 /* Apps page: a look inside, and the rest as icons */
-.app-look { display: flex; flex-direction: column; gap: 4px; min-width: 0; min-height: 56px; }
+.app-look { display: flex; flex-direction: column; gap: 4px; min-width: 0; min-height: 54px; }
+.app-cell { position: relative; min-width: 0; }
+.app-tiles .app-tile { position: relative; overflow: hidden; height: 100%; box-sizing: border-box; background: linear-gradient(150deg, color-mix(in srgb, var(--tint) 15%, var(--soft)), var(--soft) 72%); }
+.app-tiles .app-tile:hover { background: linear-gradient(150deg, color-mix(in srgb, var(--tint) 24%, var(--soft)), var(--soft) 82%); }
+.app-tiles .app-tile > .row { gap: 8px; padding-right: 24px; }
+.app-tiles .app-tile strong { min-width: 0; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+.app-ghost { position: absolute; right: -8px; bottom: -14px; color: var(--tint); opacity: .13; pointer-events: none; }
+.app-add { position: absolute; top: 10px; right: 4px; display: grid; place-items: center; width: 40px; height: 40px; border-radius: 50%; color: var(--tint); }
+.app-add:hover { background: color-mix(in srgb, var(--tint) 20%, transparent); }
 .look-line { overflow: hidden; text-overflow: ellipsis; white-space: nowrap; font-weight: 500; }
 .look-line.two { white-space: normal; display: -webkit-box; -webkit-line-clamp: 2; -webkit-box-orient: vertical; }
 .look-big { font-size: 20px; line-height: 1.25; }
@@ -2367,15 +2378,12 @@ input.ma-check { width: 20px; height: 20px; flex: none; margin: 0; }
 .app-dock .app-tile:hover { background: color-mix(in srgb, var(--ink) 6%, transparent); }
 .app-dock .app-tile i { width: 46px; height: 46px; border-radius: 15px; margin-bottom: 5px; }
 .app-dock .app-tile .small { max-width: 100%; font-size: 12px; }
-.app-new { display: grid; grid-template-columns: repeat(4, 1fr); gap: 8px; margin: 10px 0; }
-.app-new a { display: flex; align-items: center; justify-content: center; gap: 4px; min-height: 44px; border-radius: 99px; background: var(--soft); font-weight: 600; font-size: 14px; }
-.app-new .icon { color: var(--tint); }
 .prayer-strip { display: block; margin: 8px 0 6px; }
 .prayer-strip > .row { gap: 8px; color: var(--tint); } .prayer-strip > .row span { color: var(--ink); }
 .prayer-strip .five { display: grid; grid-template-columns: repeat(5, 1fr); gap: 4px; margin: 8px -4px 0; text-align: center; }
 .prayer-strip .five > span { display: flex; flex-direction: column; padding: 7px 0; border-radius: 14px; }
 .prayer-strip small { font-size: 12px; } .prayer-strip b { font-weight: 600; font-size: 14px; }
-.prayer-strip .past { color: var(--muted); } .prayer-strip .on { background: var(--tint); color: #fff; }
+.prayer-strip .past { color: color-mix(in srgb, var(--ink) 58%, transparent); } .prayer-strip .on { background: var(--tint); color: #fff; }
 
 /* Notes: one round search bar, places, and a card that grows into its note */
 .note-search { display: flex; align-items: center; gap: 4px; height: 48px; padding: 0 6px 0 16px; border-radius: 99px; background: var(--soft); color: var(--muted); }
@@ -2385,7 +2393,7 @@ input.ma-check { width: 20px; height: 20px; flex: none; margin: 0; }
 .note-search select { position: absolute; inset: 0; width: 100%; height: 100%; opacity: 0; cursor: pointer; }
 .note-search label:focus-within { outline: 2px solid var(--ink); border-radius: 50%; }
 .note-places { margin: 0 0 12px; }
-.note-places + .row { margin-bottom: 12px; }
+.note-places + .row { margin: 12px 0; }
 @media (max-width: 480px) { .note-places { display: grid; grid-template-columns: 2fr 3fr 2.5fr 2fr; gap: 6px; } .note-places .chip { justify-content: center; padding-inline: 4px; } .note-places .icon { display: none; } }
 .note-search + .note-wall, .note-search + .ma-label { margin-top: 14px; }
 .note-wall.wide { columns: 1; }
@@ -2406,7 +2414,7 @@ input.ma-check { width: 20px; height: 20px; flex: none; margin: 0; }
 .chat-intro h2 { margin: 12px 0 0; font-size: 1.3rem; }
 .chat-intro p { margin: 0; }
 .chat-intro .btn { margin: 14px 0 10px; }
-.note-places { margin-bottom: 10px; }
+.chip-row.note-places { margin-bottom: 12px; }
 
 /* Notifications: each name opens its own person, the rest of the row opens the thing itself */
 .notification { position: relative; }

@@ -83,7 +83,7 @@ export default function Wallet() {
                   <span className="row"><Icon name={KIND_ICON[a.kind]} size={17} /> <span className="name">{a.name}</span></span>
                   <strong>{symbol(a.currency)}{money(balance(a, ent.rows))}</strong>
                 </button>
-                {!viewAs && <button type="button" className="link small" onClick={() => setAccount(a)}>{t('edit')}</button>}
+                {!viewAs && <button type="button" className="wallet-edit" aria-label={t('ma_editAccount', { name: a.name })} title={t('edit')} onClick={() => setAccount(a)}><Icon name="edit" size={16} /></button>}
               </div>
             ))}
             {!viewAs && <button type="button" className="wallet-account add" onClick={() => setAccount(newAccount())}><Icon name="plus" size={20} /> {t('ma_account')}</button>}
