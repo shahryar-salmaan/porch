@@ -457,7 +457,7 @@ private fun StaffSection(onOpenProfile: (String) -> Unit) {
         if (me.can("reports.view")) "Reports" else null,
         if (me.can("verification.review")) "Verification" else null,
         if (me.can("content.remove")) "Posts" else null,
-        if (me.staffRole == "owner" || me.staffRole == "admin" || me.can("platform.config")) "Announce" else null,
+        if (me.can("announce.send") || me.can("platform.config")) "Announce" else null,
         if (me.can("roles.view")) "Staff" else null,
         if (me.staffRole == "owner") "Videos" else null,
         if (me.can("stats.view")) "Rules" else null,

@@ -96,8 +96,8 @@ export function Terms({ signedIn }) {
         Selling, buying or trading coins for money, gifts or favours, inside or outside {app}, is not allowed: we can remove the coins and suspend or ban the accounts.
       </p>
       <p>
-        <strong>Coin matches.</strong> In some games two players, friends or people matched by {app}, can each choose to put in the same small number of coins, and the winner gets them. Both have to agree
-        before the first move. A draw or a cancelled game gives everyone their own coins back; whoever stops playing can lose them. There are limits for each match and each day. {app} takes no part of them. Playing for
+        <strong>Coin matches.</strong> In some games two players, friends or people matched by {app}, can each choose to put in the same number of coins, and the winner gets them. Both have to agree
+        before the first move, or say beforehand how many coins they want to play with. A draw or a cancelled game gives everyone their own coins back; whoever stops playing can lose them. There can be limits for each match and each day. {app} takes no part of them. Playing for
         money or anything else of value is not allowed on {app}.
       </p>
 

@@ -687,6 +687,9 @@ object Repo {
     /** Quick match (update 141): the game that was found, or null while nobody else is waiting. */
     suspend fun findGame(kind: String, new: Boolean): String? =
         db.rpc("game_find", buildJsonObject { put("p_kind", kind); put("p_new", new) }).data.trim().trim('"').takeIf { it.isNotBlank() && it != "null" }
+    /** The same for a Coin match (update 145): only with others who want one; [most] is what you put in at most. */
+    suspend fun findCoinMatch(kind: String, most: Int, new: Boolean): String? =
+        db.rpc("coin_find", buildJsonObject { put("p_kind", kind); put("p_most", most); put("p_new", new) }).data.trim().trim('"').takeIf { it.isNotBlank() && it != "null" }
     suspend fun stopFinding(): String? = db.rpc("game_find_stop").data.trim().trim('"').takeIf { it.isNotBlank() && it != "null" }
     suspend fun sayInGame(id: String, code: String) { db.rpc("game_say", buildJsonObject { put("p_game", id); put("p_say", code) }) }
     suspend fun claimGame(id: String) { db.rpc("game_claim", buildJsonObject { put("p_game", id) }) }
@@ -1995,9 +1998,14 @@ object Repo {
 
     suspend fun linkedProfiles(id: String): List<LinkedProfile> = rpcList("linked_profiles", buildJsonObject { put("p", id) })
 
-    suspend fun staffList(): List<StaffMember> = rpcList("staff_list", buildJsonObject { })
+    suspend fun staffList(): List<StaffMember> = rpcList("staff_team", buildJsonObject { })
     /** Gives, changes or (null) takes away a staff role. The database checks that you may, and logs it. */
     suspend fun setStaffRole(id: String, role: String?) { db.rpc("set_staff_role", buildJsonObject { put("p_profile", id); put("p_role", role) }) }
+
+    /** The owner chooses what one person on the team may do; null: the usual things of their role. */
+    suspend fun setStaffPowers(id: String, powers: List<String>?) {
+        db.rpc("set_staff_powers", buildJsonObject { put("p_profile", id); put("p_powers", powers?.let { l -> kotlinx.serialization.json.JsonArray(l.map { kotlinx.serialization.json.JsonPrimitive(it) }) } ?: kotlinx.serialization.json.JsonNull) })
+    }
 
     suspend fun setVerified(id: String, kind: String?) {
         db.rpc("set_verified", buildJsonObject { put("p_profile", id); put("p_kind", kind) })

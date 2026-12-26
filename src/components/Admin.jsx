@@ -62,7 +62,7 @@ export default function Admin({ tab: wanted }) {
   const t = useT();
   const { can, staff, version } = useApp();
   // Announcements: the banner is the owner's; messages to everyone are for admins too.
-  const allowed = (perm) => (perm === 'announce' ? can('platform.config') || staff.role === 'admin' : perm === 'videos' ? staff.role === 'owner' : can(perm));
+  const allowed = (perm) => (perm === 'announce' ? can('platform.config') || can('announce.send') : perm === 'videos' ? staff.role === 'owner' : can(perm));
   const tabs = TABS.filter(([, perm]) => allowed(perm));
   // The open tab lives in the address (#/admin/verification), so Back from a
   // profile opened here returns to the same tab, at the same place.
@@ -82,9 +82,9 @@ export default function Admin({ tab: wanted }) {
     if (!can('stats.view')) return;
     (async () => {
       const r = await supabase.rpc('admin_overview');
-      const { count } = await supabase.from('bots').select('profile_id', { count: 'exact', head: true })
-        .or('can_post.eq.requested,can_read.eq.requested');
-      if (!r.error) setCounts({ reports: r.data.open_reports, verification: r.data.pending_verification, bots: count || 0 });
+      const waiting = can('bots.review') ? await supabase.rpc('bot_requests') : { data: null };
+      const count = waiting.data?.length || 0;
+      if (!r.error) setCounts({ reports: r.data.open_reports, verification: r.data.pending_verification, bots: count });
     })();
   }, [version, can]);
 
@@ -480,7 +480,7 @@ function PersonPanel({ id, onClose }) {
     const r = await rpc('linked_profiles', { p: d.id });
     if (r.ok) setLinked(r.data);
   }
-  const assignable = ['admin', 'moderator', 'support'].filter((r) => r !== 'admin' || can('roles.manage_admins'));
+  const assignable = ROLES.filter((r) => r !== 'owner').filter((r) => r !== 'admin' || can('roles.manage_admins'));
 
   return (
     <div className="admin-panel-backdrop" onClick={onClose}>
@@ -1255,7 +1255,37 @@ function Recheck() {
 
 // ------------------------------------------------------------------ staff
 
-const ROLES = ['owner', 'admin', 'moderator', 'support'];
+const ROLES = ['owner', 'admin', 'safety', 'moderator', 'verifier', 'community', 'bots', 'support'];
+// What the owner can give one person or take away (the same list is in the database, migration 146).
+const POWERS = ['reports.view', 'reports.resolve', 'content.remove', 'users.restrict', 'users.suspend', 'users.ban', 'verification.review', 'badges.manage', 'content.boost', 'bots.review', 'announce.send'];
+// Only with the admin role.
+const ADMIN_POWERS = ['users.email', 'audit.view', 'roles.manage'];
+
+function Powers({ person, onSaved }) {
+  const t = useT();
+  const [on, setOn] = useState(() => new Set(person.permissions));
+  const [busy, setBusy] = useState(false);
+  const same = (list) => on.size === list.length && list.every((x) => on.has(x));
+  const flip = (key) => setOn((old) => { const next = new Set(old); if (!next.delete(key)) next.add(key); return next; });
+  async function save() {
+    setBusy(true);
+    const r = await rpc('set_staff_powers', { p_profile: person.profile_id, p_powers: same(person.usual) ? null : [...on] });
+    setBusy(false);
+    if (r.ok) { toast(t('adm_powersSaved')); onSaved(); }
+  }
+  return (
+    <div className="staff-powers">
+      <p className="muted small">{t('adm_powersNote')}</p>
+      {[...POWERS, ...(person.role === 'admin' ? ADMIN_POWERS : [])].map((key) => (
+        <label key={key}><input type="checkbox" checked={on.has(key)} disabled={busy} onChange={() => flip(key)} /> {t(`power_${key}`)}</label>
+      ))}
+      <div className="row wrap">
+        <button type="button" className="btn small" disabled={busy || same(person.usual)} onClick={() => setOn(new Set(person.usual))}>{t('adm_powersUsual')}</button>
+        <button type="button" className="btn small primary" disabled={busy || same(person.permissions)} onClick={save}>{t('save')}</button>
+      </div>
+    </div>
+  );
+}
 
 function Staff({ openPerson }) {
   const t = useT();
@@ -1263,8 +1293,9 @@ function Staff({ openPerson }) {
   const [rows, setRows] = useState(null);
   const [username, setUsername] = useState('');
   const [role, setRole] = useState('moderator');
+  const [open, setOpen] = useState(null); // whose powers the owner is choosing
   const load = useCallback(async () => {
-    const r = await rpc('staff_list');
+    const r = await rpc('staff_team');
     setRows(r.ok ? r.data : []);
   }, []);
   useEffect(() => { load(); }, [load]);
@@ -1293,11 +1324,17 @@ function Staff({ openPerson }) {
       <section className="card admin-list">
         {rows === null && <p className="muted small">{t('loading')}</p>}
         {rows?.map((s) => (
-          <PersonLine key={s.profile_id} p={{ ...s, id: s.profile_id }} onOpen={openPerson}>
+          <div key={s.profile_id}>
+          <PersonLine p={{ ...s, id: s.profile_id }} onOpen={openPerson}>
             <span className="muted small block">
-              {t(`role_${s.role}`)} · {t.ago(s.granted_at)}{s.granted_by_username ? ` · ${t('adm_grantedBy', { user: s.granted_by_username })}` : ''}
+              {t(`role_${s.role}`)}{s.custom ? ` (${t('adm_powersOwn')})` : ''} · {t.ago(s.granted_at)}{s.granted_by_username ? ` · ${t('adm_grantedBy', { user: s.granted_by_username })}` : ''}
             </span>
           </PersonLine>
+          {staff.role === 'owner' && s.role !== 'owner' && (
+            <button type="button" className="btn small staff-powers-btn" aria-expanded={open === s.profile_id} onClick={() => setOpen(open === s.profile_id ? null : s.profile_id)}>{t('adm_powers')}</button>
+          )}
+          {open === s.profile_id && <Powers person={s} onSaved={() => { setOpen(null); load(); }} />}
+          </div>
         ))}
       </section>
       {can('roles.manage') && (
@@ -1325,10 +1362,7 @@ function Bots() {
   const { version } = useApp();
   const [rows, setRows] = useState(null);
   const load = useCallback(async () => {
-    const { data, error } = await supabase
-      .from('bots')
-      .select('profile_id, can_post, can_read, request_note, created_at, profile:profiles!bots_profile_id_fkey(id, username, display_name, avatar_url)')
-      .or('can_post.eq.requested,can_read.eq.requested');
+    const { data, error } = await supabase.rpc('bot_requests');
     if (error) showError(error);
     setRows(data || []);
   }, []);

@@ -3,17 +3,21 @@ package com.porch.app.ui.apps
 import androidx.compose.foundation.background
 import androidx.compose.foundation.clickable
 import androidx.compose.foundation.layout.Arrangement
+import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.Spacer
 import androidx.compose.foundation.layout.fillMaxWidth
+import androidx.compose.foundation.layout.height
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.width
 import androidx.compose.foundation.shape.RoundedCornerShape
+import androidx.compose.foundation.text.KeyboardOptions
 import androidx.compose.material3.Button
 import androidx.compose.material3.ExperimentalMaterial3Api
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.OutlinedButton
+import androidx.compose.material3.OutlinedTextField
 import androidx.compose.material3.TextButton
 import androidx.compose.material3.rememberModalBottomSheetState
 import androidx.compose.runtime.Composable
@@ -27,6 +31,7 @@ import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
 import androidx.compose.ui.text.font.FontWeight
+import androidx.compose.ui.text.input.KeyboardType
 import androidx.compose.ui.unit.dp
 import com.porch.app.data.AppState
 import com.porch.app.data.CoinMatchInfo
@@ -51,9 +56,45 @@ internal fun coinStep(coins: Int, state: String?, by: String?, me: String, winne
     else -> CoinStep.Offer
 }
 
-/** The amounts to pick from: never more than the rule or what you have. */
-internal fun coinChoices(most: Int, balance: Long): List<Int> =
-    (listOf(5, 10, 20, 50, 100, 200, 500) + most).filter { it in 1..most && it <= balance }.distinct().sorted().takeLast(4)
+/** Quick amounts beside the box to type in: the bigger ones that fit, never more than the rule or what you have. */
+internal fun coinChoices(most: Int, balance: Long): List<Int> {
+    val top = minOf(most.toLong(), balance).toInt()
+    return listOf(5, 10, 20, 50, 100, 500, 1_000, 5_000, 10_000, 50_000, 100_000, 500_000).filter { it <= top }.takeLast(4).ifEmpty { listOf(top).filter { it > 0 } }
+}
+
+/** Why a Coin match can't be made now, or null. */
+internal fun coinsNo(info: CoinMatchInfo?, error: String?): String? = when {
+    error != null && info == null -> error
+    info == null -> "Loading…"
+    info.most <= 0 -> "Coin matches are turned off right now."
+    info.left <= 0 -> "That was enough Coin matches for today. Play a normal game!"
+    info.balance <= 0 -> "You need a few coins first. A friend can send you some."
+    else -> null
+}
+
+/** How many coins to put in: any number up to what you have. [text] is what stands in the box. */
+@Composable
+internal fun MatchAmount(info: CoinMatchInfo, text: String, onText: (String) -> Unit) {
+    val top = minOf(info.most.toLong(), info.balance)
+    val n = text.toLongOrNull() ?: 0
+    OutlinedTextField(text, { v -> onText(v.filter { it in '0'..'9' }.take(10).trimStart('0')) }, Modifier.fillMaxWidth(), singleLine = true, shape = RoundedCornerShape(16.dp),
+        leadingIcon = { CoinMark(24.dp) }, label = { Text("Coins each") }, isError = n > top, textStyle = MaterialTheme.typography.titleLarge,
+        keyboardOptions = KeyboardOptions(keyboardType = KeyboardType.NumberPassword),
+        supportingText = { Text(when {
+            n > info.balance -> "You have ${coins(info.balance)}"
+            n > info.most -> "At most ${coins(info.most.toLong())}"
+            n > info.balance / 2 && n > 0 -> "More than half of your ${coins(info.balance)} coins"
+            else -> "You have ${coins(info.balance)} coins"
+        }) })
+    Row(Modifier.padding(top = 6.dp), horizontalArrangement = Arrangement.spacedBy(8.dp)) {
+        coinChoices(info.most, info.balance).forEach { c ->
+            Box(Modifier.weight(1f).height(44.dp).clip(RoundedCornerShape(14.dp)).background(MaterialTheme.colorScheme.surfaceContainerHighest)
+                .clickable { onText("$c") }, contentAlignment = Alignment.Center) { Text(coins(c.toLong()), style = MaterialTheme.typography.labelLarge, maxLines = 1) }
+        }
+    }
+}
+/** What was typed, when it can be put in. */
+internal fun matchAmount(info: CoinMatchInfo, text: String): Int? = text.toLongOrNull()?.takeIf { it in 1..minOf(info.most.toLong(), info.balance) }?.toInt()
 
 /** Coin match: each puts in the same coins, the winner takes both parts. */
 @Composable
@@ -89,25 +130,25 @@ internal fun CoinMatchCard(step: CoinStep, coins: Int, them: String, busy: Boole
                     CoinStep.Offer -> "Make it a Coin match"
                     CoinStep.Waiting -> "You asked for a Coin match"
                     CoinStep.Question -> "$them wants a Coin match"
-                    CoinStep.On -> "Coin match · ${2 * coins} coins"
-                    CoinStep.Won -> "You won ${2 * coins} coins"
-                    CoinStep.Lost -> "$them won ${2 * coins} coins"
+                    CoinStep.On -> "Coin match · ${coins(2L * coins)} coins"
+                    CoinStep.Won -> "You won ${coins(2L * coins)} coins"
+                    CoinStep.Lost -> "$them won ${coins(2L * coins)} coins"
                     else -> "Coins given back"
                 }, fontWeight = FontWeight.SemiBold)
                 Text(when (step) {
                     CoinStep.Offer -> "Both put in the same coins, the winner takes all."
-                    CoinStep.Waiting -> "$coins coins each. It counts when $them says yes before the first move."
-                    CoinStep.Question -> "$coins coins from each of you, the winner takes ${2 * coins}."
+                    CoinStep.Waiting -> "${coins(coins.toLong())} coins each. It counts when $them says yes before the first move."
+                    CoinStep.Question -> "${coins(coins.toLong())} coins from each of you, the winner takes ${coins(2L * coins)}."
                     CoinStep.On -> "The winner takes them all. In a draw you both get yours back."
-                    CoinStep.Won, CoinStep.Lost -> "$coins from each of you."
-                    else -> "Nobody won, so you both got your $coins back."
+                    CoinStep.Won, CoinStep.Lost -> "${coins(coins.toLong())} from each of you."
+                    else -> "Nobody won, so you both got your ${coins(coins.toLong())} back."
                 }, style = MaterialTheme.typography.bodySmall, color = MaterialTheme.colorScheme.onSurfaceVariant)
             }
             if (step == CoinStep.Waiting) TextButton(onClick = onUndo, enabled = !busy) { Text("Undo") }
         }
         if (step == CoinStep.Question) Row(Modifier.fillMaxWidth().padding(top = 10.dp), horizontalArrangement = Arrangement.spacedBy(10.dp)) {
             OutlinedButton(onClick = onNo, enabled = !busy, modifier = Modifier.weight(1f)) { Text("No, just play") }
-            Button(onClick = onYes, enabled = !busy, modifier = Modifier.weight(1f)) { Text("Put in $coins") }
+            Button(onClick = onYes, enabled = !busy, modifier = Modifier.weight(1f)) { Text("Put in ${coins(coins.toLong())}") }
         }
         if (onClaim != null) TextButton(onClick = onClaim, enabled = !busy) { Text("$them stopped playing · end the game and win") }
     }
@@ -128,26 +169,14 @@ internal fun CoinMatchChoices(info: CoinMatchInfo?, error: String?, them: String
         Text("Coin match", style = MaterialTheme.typography.titleLarge, fontWeight = FontWeight.Bold)
         Text("You and $them each put in the same coins. The winner takes them all, and in a draw you both get yours back.",
             color = MaterialTheme.colorScheme.onSurfaceVariant, modifier = Modifier.padding(top = 4.dp, bottom = Space.md))
-        val choices = info?.let { coinChoices(it.most, it.balance) }.orEmpty()
-        val no = when {
-            error != null -> error
-            info == null -> "Loading…"
-            info.most <= 0 -> "Coin matches are turned off right now."
-            info.left <= 0 -> "That was enough Coin matches for today. Play a normal game!"
-            choices.isEmpty() -> "You need a few more coins first. You have ${info.balance}."
-            else -> null
-        }
-        if (no != null) { Text(no); return@Column }
-        Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
-            choices.forEach { n ->
-                Column(Modifier.weight(1f).clip(RoundedCornerShape(16.dp)).background(MaterialTheme.colorScheme.surfaceContainerHighest)
-                    .clickable(onClickLabel = "Ask for $n coins each") { onAsk(n) }.padding(vertical = 14.dp), horizontalAlignment = Alignment.CenterHorizontally) {
-                    CoinMark(28.dp)
-                    Text("$n", style = MaterialTheme.typography.titleMedium, fontWeight = FontWeight.Bold, modifier = Modifier.padding(top = 6.dp))
-                }
-            }
-        }
-        Text("You have ${info!!.balance} coins · ${info.left} Coin ${if (info.left == 1) "match" else "matches"} left today", style = MaterialTheme.typography.bodySmall,
-            color = MaterialTheme.colorScheme.onSurfaceVariant, modifier = Modifier.padding(top = Space.md))
+        val no = coinsNo(info, error)
+        if (no != null || info == null) { Text(no.orEmpty()); return@Column }
+        var text by remember { mutableStateOf("") }
+        MatchAmount(info, text) { text = it }
+        val n = matchAmount(info, text)
+        Button(onClick = { n?.let(onAsk) }, enabled = n != null, modifier = Modifier.padding(top = Space.md).fillMaxWidth()) { Text(if (n == null) "Ask" else "Ask for ${coins(n.toLong())} coins each") }
+        Text(leftToday(info.left), style = MaterialTheme.typography.bodySmall, color = MaterialTheme.colorScheme.onSurfaceVariant, modifier = Modifier.padding(top = Space.sm))
     }
 }
+
+internal fun leftToday(left: Int) = "${coins(left.toLong())} Coin ${if (left == 1) "match" else "matches"} left today"

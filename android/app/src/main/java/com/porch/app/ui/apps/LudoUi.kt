@@ -564,7 +564,7 @@ fun LudoScreen(id: String, onBack: () -> Unit, onOpenProfile: (String) -> Unit, 
                 QuickTalk(id, game.said, me.id, them, theirTurn = !myTurn, playing = game.status == "playing" && game.coinsState != "on", updatedAt = game.updatedAt) {
                     scope.launch { runCatching { channel?.broadcast("moved", JsonObject(emptyMap())) }; load() }
                 }
-                if (game.status != "playing") AfterQuickMatch("ludo", them, onOpenProfile, onOpenGame)
+                if (game.status != "playing") AfterQuickMatch("ludo", them, onOpenProfile, onOpenGame, coins = game.coins > 0)
             }
             LudoRulesNote()
         }

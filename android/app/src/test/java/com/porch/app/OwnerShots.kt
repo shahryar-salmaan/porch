@@ -80,14 +80,19 @@ class OwnerShots {
 
     @Test fun staffTeam() = listOf(false, true).forEach { dark ->
         fun s(n: String, role: String) = com.porch.app.data.StaffMember(n, n.lowercase(), n, role = role, grantedBy = if (role == "owner") null else "samir")
-        shot("staff-team", dark) { com.porch.app.ui.settings.StaffTeamBody(listOf(s("Samir", "owner"), s("Nadia Rahman", "admin"), s("Rafi", "moderator"), s("Tisha", "support")), null, "Samir", { true }, {}, {}, {}, {}) }
+        shot("staff-team", dark) { com.porch.app.ui.settings.StaffTeamBody(listOf(s("Samir", "owner"), s("Nadia Rahman", "admin"), s("Rafi", "safety"), s("Mim", "community").copy(custom = true), s("Tisha", "support")), null, "Samir", { true }, {}, {}, {}, {}) }
+    }
+
+    @Test fun staffPowers() = shot("staff-powers", true) {
+        val usual = listOf("stats.view", "users.view", "roles.view", "verification.review", "badges.manage")
+        com.porch.app.ui.settings.PowersBody(com.porch.app.data.StaffMember("m", "mim", "Mim", role = "verifier", permissions = usual, usual = usual), usual.toSet() + "bots.review", false, {}, {})
     }
 
     @Test fun whoMayGiveWhichRole() {
         val owner = { _: String -> true }; val admin = { p: String -> p == "roles.manage" }; val mod = { _: String -> false }
         fun keys(now: String?, can: (String) -> Boolean) = com.porch.app.ui.settings.rolesToGive(now, can).map { it.key }
-        org.junit.Assert.assertEquals(listOf("", "support", "moderator", "admin"), keys(null, owner))
-        org.junit.Assert.assertEquals(listOf("", "support", "moderator"), keys("support", admin))
+        org.junit.Assert.assertEquals(listOf("", "support", "moderator", "safety", "verifier", "community", "bots", "admin"), keys(null, owner))
+        org.junit.Assert.assertEquals(listOf("", "support", "moderator", "safety", "verifier", "community", "bots"), keys("support", admin))
         org.junit.Assert.assertEquals("an admin can't change an admin", emptyList<String>(), keys("admin", admin))
         org.junit.Assert.assertEquals("nobody can change the owner", emptyList<String>(), keys("owner", owner))
         org.junit.Assert.assertEquals(emptyList<String>(), keys(null, mod))
