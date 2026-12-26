@@ -165,20 +165,26 @@ adb push "$HERE/tiny.mp4" /sdcard/Movies/tiny.mp4 > /dev/null; sh_ touch /sdcard
 # the gallery is told about it (newer phones no longer listen to the old way), until it has it
 for n in 1 2 3 4 5 6 7 8; do
   sh_ content call --uri content://media --method scan_file --arg /sdcard/Movies/tiny.mp4 > /dev/null || true
-  sleep 3; sh_ content query --uri content://media/external/video/media --projection _display_name | grep -q tiny.mp4 && { echo "    (the gallery has it, try $n)"; break; }
+  sleep 3; sh_ content query --uri content://media/external/video/media --projection _display_name | grep tiny.mp4 > /dev/null && { echo "    (the gallery has it, try $n)"; break; }
   [ "$n" != 4 ] || sh_ content call --uri content://media --method scan_volume --arg external_primary > /dev/null || true
 done
 look home-again "What's new?"; tap "What.s new."; look new-post "Add a video"
-# (sometimes the list is still empty, or the first press is lost: then on its picture, above its name)
-for up in 0 280 0 280 0 280; do
-  case $(words) in *"Add a video"*) tap "Add a video"; sleep 5; words > "$OUT/picker.txt";; esac
-  at=$(sh_ "cat $TMP/ui.xml" | tr '>' '\n' | grep 'text="tiny.mp4"' | grep -oE 'bounds="[^"]+"' | grep -oE '[0-9]+' | tr '\n' ' ' || true)
-  read -r x1 y1 x2 y2 <<< "$at" || true
-  if [ -n "$at" ]; then sh_ input tap $(((x1 + x2) / 2)) $(((y1 + y2) / 2 - up)) || true; else sh_ input keyevent 4; fi
-  sleep 5; seen=$(words); echo "    (after pressing: ${seen:0:120})"
-  case $seen in *"Use video"*|*Trim*) break;; esac
+# Looks where it is each time: a press can be lost (the keyboard is still coming up), and the list can be empty at first.
+sleep 3; up=0
+for n in 1 2 3 4 5 6 7 8 9 10 11 12; do
+  seen=$(words); echo "    (choosing a video: ${seen:0:90})"
+  case $seen in
+    *"Use video"*) break;;
+    *"Add a video"*) tap "Add a video";;
+    *"tiny.mp4"*)
+      at=$(sh_ "cat $TMP/ui.xml" | tr '>' '\n' | grep 'text="tiny.mp4"' | grep -oE 'bounds="[^"]+"' | grep -oE '[0-9]+' | tr '\n' ' ' || true)
+      read -r x1 y1 x2 y2 <<< "$at" || true   # its name, or the picture above it
+      [ -z "$at" ] || sh_ input tap $(((x1 + x2) / 2)) $(((y1 + y2) / 2 - up)) || true; up=$((280 - up));;
+    *"No items"*) sh_ input keyevent 4;;
+    *"Search for people"*|*"Your story"*) tap "What.s new.";;
+  esac
+  sleep 5
 done
-for up in 1 2 3 4 5 6 7 8; do case $(words) in *"Use video"*) break;; esac; sleep 2; done
 case $(words) in
   *"Use video"*) look editor "Trim"; tap "Use video"; look chosen "Remove video"; tap Post; asked "200 POST porch-photos[^ ]*/file/videos/"; echo "ok  video-sent";;
   *) echo "::warning::The phone's own gallery couldn't be used here, so sending a video was not tried."; adb exec-out screencap -p > "$OUT/picker.png"; sh_ input keyevent 4;;
