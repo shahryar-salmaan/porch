@@ -53,6 +53,6 @@ class PorchApp : Application(), SingletonImageLoader.Factory {
         lateinit var instance: PorchApp
             private set
         lateinit var settings: LocalSettings
-            private set
+            internal set   // tests give their own: they don't start the whole app
     }
 }

@@ -29,6 +29,7 @@ import org.robolectric.annotation.GraphicsMode
 @Config(sdk = [35], qualifiers = "w411dp-h891dp-xxhdpi")
 class CommentShots {
     @get:Rule val rule = createComposeRule()
+    @org.junit.Before fun settings() { PorchApp.settings = com.porch.app.data.LocalSettings(org.robolectric.RuntimeEnvironment.getApplication()) }
     private fun c(id: Long, who: String, name: String, body: String, to: Long? = null) = Comment(id = id, postId = 1, authorId = who, body = body, replyTo = to,
         createdAt = java.time.Instant.now().minusSeconds(86_400 * 4).toString(), author = MiniProfile(who, name.lowercase().replace(' ', '_'), name, verified = if (who == "b") "creator" else null))
     private fun r(id: Long, vararg e: String) = e.mapIndexed { i, k -> CommentReaction(id, if (i == 0) "me" else "p$i", k) }

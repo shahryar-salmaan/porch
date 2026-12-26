@@ -69,7 +69,11 @@ jobs:
           distribution: temurin
           java-version: 21
       - uses: gradle/actions/setup-gradle@v4
-      - run: |
+      # with a (pretend) server address, like the publishing build: without one the app never tries to connect
+      - env:
+          SUPABASE_URL: https://porch-test.supabase.co
+          SUPABASE_ANON_KEY: test
+        run: |
           "$ANDROID_HOME/cmdline-tools/latest/bin/sdkmanager" "platforms;android-37.2" "build-tools;37.0.0"
           cd android
           chmod +x gradlew
