@@ -63,10 +63,16 @@ import { Emoji, emojify } from '../lib/emoji.jsx';
 
 const EmojiPicker = lazyPage(() => import('./EmojiPicker.jsx'), 'EmojiPicker'); // all the emoji: only when opened
 
-// Game invitations from the Android app end with [game:<id>] (update 072): games are in the app only.
-const withoutGameCode = (body, t) => typeof body === 'string' && /\[game:[0-9a-f-]{36}\]\s*$/.test(body)
-  ? body.replace(/\s*\[game:[0-9a-f-]{36}\]\s*$/, ' ' + t('playInApp'))
-  : body;
+const gameCode = /\s*\[game:([0-9a-f]{8}(?:-[0-9a-f]{4}){3}-[0-9a-f]{12})\]\s*$/i;
+const withoutGameCode = (body, t) => typeof body === 'string' && gameCode.test(body)
+  ? body.replace(gameCode, '') || t('ma_games') : body;
+
+function GameInvite({ body, t }) {
+  return <span className="game-invite"><Icon name="gamepad" size={24} />
+    <strong>{withoutGameCode(body, t)}</strong>
+    <a className="btn" href={`#/apps/games/${body.match(gameCode)[1]}`}>{t('gm_play')}</a>
+  </span>;
+}
 
 // The newest message of a chat, in the list.
 const rowWords = (c, t) => c.last_kind === 'temporary' ? t('disappearingMessage') : c.last_gif && !c.last_body ? t('gifSent') : c.last_has_audio ? t('voiceMessage') : c.last_sticker && !c.last_body ? t('sticker') : c.last_has_image && !c.last_body ? t('photo') : (sharedPostId(c.last_body) ? t('sharedAPost') : sharedProfileName(c.last_body) ? t('sharedAProfile') : parseNoteReply(c.last_body)?.reply || withoutGameCode(c.last_body, t) || '');
@@ -1492,7 +1498,7 @@ function Message({ m: msg, removes = false, onJump = null, flash = false, canPin
                 ? <SharedPostCard id={sharedPostId(m.body)} />
                 : sharedProfileName(m.body) ? <SharedProfileCard name={sharedProfileName(m.body)} />
                 : <>
-                  {(m.image_url || !isOnlyLink(m.body)) && <span className="msg-text"><Body text={withoutGameCode(m.body, t)} members={members} shortLinks /></span>}
+                  {gameCode.test(m.body) ? <GameInvite body={m.body} t={t} /> : (m.image_url || !isOnlyLink(m.body)) && <span className="msg-text"><Body text={m.body} members={members} shortLinks /></span>}
                   {!m.image_url && <LinkCard text={m.body} chat />}
                 </>)}
             </>

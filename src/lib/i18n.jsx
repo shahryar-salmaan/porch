@@ -2000,6 +2000,29 @@ const en = {
   ma_try6: '⏳ Wait 10 minutes before deciding anything',
   ma_talk: 'Talk to someone you trust',
   err_mini_full: 'This list is full. Delete some old ones first.',
+
+  // Games
+  gm_unavailable: 'Couldn’t load friends. Close and try again.', gm_leave: 'Leave',
+  gm_limit: 'Finish an active game before starting another.', gm_onlyFriends: 'Choose a friend to play with.',
+  gm_changed: 'This match has changed. Open it again to see the latest move.',
+  gm_ludo: 'Ludo', gm_blue: 'Blue', gm_green: 'Green', gm_self: 'You', gm_bot: 'Computer {n}',
+  gm_yard: 'Yard', gm_home: 'Home', gm_step: 'Step {n}', gm_move: 'Move {n} · {pos}',
+  gm_roll: 'Roll', gm_rolled: '{color} rolled {n}', gm_piece: '{color} piece {n} · {pos}',
+  gm_count: '{n} players', gm_players: 'Players', gm_left: 'You left', gm_out: ' (left)',
+  gm_skip: 'Skip after 12 hours', gm_invite: 'Invite {n} of up to 3 friends',
+  gm_rules: 'Roll a six to start. Stars are safe. Roll again after a six, a capture or reaching home. Three sixes in a row end your turn. Reach home by exact roll with all four pieces to win.',
+  gm_chess: 'Chess', gm_level1: 'Easy', gm_level2: 'Normal', gm_level3: 'Hard', gm_difficulty: 'Difficulty',
+  gm_white: 'White', gm_black: 'Black', gm_check: 'Check', gm_mate: 'Checkmate', gm_undo: 'Take back',
+  gm_promote: 'Promote pawn', gm_p: 'Pawn', gm_n: 'Knight', gm_b: 'Bishop', gm_k: 'King', gm_q: 'Queen', gm_r: 'Rook',
+  ma_games: 'Games', gm_play: 'Play', gm_tictactoe: 'Tic-tac-toe', gm_four: 'Four in a row',
+  gm_friends: 'Play with a friend', gm_solo: 'Play against the computer', gm_matches: 'Your matches',
+  gm_none: 'No matches yet. Pick a game above to invite a friend.', gm_noFriends: 'Add a friend to play together.',
+  gm_refresh: 'Refresh', gm_wait: 'Waiting for {name}', gm_turn: 'Your turn', gm_cpu: 'Computer',
+  gm_won: 'You won!', gm_lost: '{name} won', gm_draw: 'Draw', gm_cancelled: 'Cancelled',
+  gm_hide: 'Hide', gm_resign: 'Resign', gm_sure: 'Leave this match?', gm_again: 'Play again',
+  gm_switch: 'Switch sides', gm_missing: 'This game isn’t available.', gm_you: 'You · {side}',
+  gm_cell: 'Row {row}, column {col}, {piece}', gm_column: 'Column {col}, top to bottom · {pieces}',
+  gm_empty: 'Empty', gm_red: 'Red', gm_yellow: 'Yellow', gm_friend: 'Friend',
 };
 
 const bn = {

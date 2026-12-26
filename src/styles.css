@@ -2532,3 +2532,9 @@ button.note-pic { padding: 0; border: 0; background: none; cursor: pointer; }
 [data-slide='back'] { --slide: -100%; }
 @keyframes slide-out { to { transform: translateX(calc(var(--slide) * -1)); } }
 @keyframes slide-in { from { transform: translateX(var(--slide)); } }
+
+.game-invite { display: grid; justify-items: start; gap: 8px; padding: 6px; }
+.game-invite .btn { width: 100%; color: var(--ink); background: var(--card); text-decoration: none; }
+@media (max-width: 380px) {
+  .app-dock:has([href="#/apps/games"]) { grid-auto-flow: row; grid-template-columns: repeat(3, 1fr); }
+}
