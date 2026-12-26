@@ -101,14 +101,27 @@ internal fun VerificationSection() {
     var latest by remember { mutableStateOf<VerificationRequest?>(null) }
     var loaded by remember { mutableStateOf(false) }
     var cancelling by remember { mutableStateOf(false) }
-    suspend fun load() { latest = runCatching { Repo.latestVerification(me.id) }.getOrNull(); loaded = true }
+    // Your profile as the server has it now. The copy on the phone can be older than the answer, and then it said
+    // "Your badge was removed" to someone who had just been approved (26 Dec 2026).
+    var verified by remember(me.id, me.active.verified) { mutableStateOf(me.active.verified) }
+    var checked by remember(me.id) { mutableStateOf(false) }
+    suspend fun load() {
+        val request = runCatching { Repo.latestVerification(me.id) }.getOrNull()
+        if (request?.status == "approved" && verified == null && !com.porch.app.data.ViewAs.on) {
+            runCatching { Repo.myProfiles(me.accountId).first.first { it.id == me.id } }.onSuccess { now ->
+                checked = true
+                if (now.verified != null) { verified = now.verified; AppState.reload() }
+            }
+        }
+        latest = request; loaded = true
+    }
     LaunchedEffect(me.id) { load() }
     if (!loaded) { Loading(Modifier.fillMaxWidth().height(120.dp)); return }
     VerificationBody(
-        me.active.displayName, me.active.verified, me.active.isPage, latest, onCancel = { cancelling = true },
+        me.active.displayName, verified, me.active.isPage, latest, onCancel = { cancelling = true },
         onBlue = { kind, note, link -> Repo.requestVerification(kind, note, link); AppState.toast("Request sent"); load() },
         onId = { pictures -> Repo.requestIdBadge(me.id, pictures); AppState.toast("Request sent"); load() },
-        username = me.active.username, avatar = me.active.avatarUrl,
+        username = me.active.username, avatar = me.active.avatarUrl, removedForSure = checked,
     )
     if (cancelling) ConfirmDialog("Take back your request?", if (latest?.kind == "identity") "The ID you sent is deleted now." else "You can apply again any time.", "Take back", onConfirm = {
         cancelling = false
@@ -123,7 +136,7 @@ internal fun VerificationSection() {
 internal fun VerificationBody(
     name: String, verified: String?, isPage: Boolean, latest: VerificationRequest?, onCancel: () -> Unit,
     onBlue: suspend (kind: String, note: String, link: String) -> Unit, onId: suspend (List<ByteArray>) -> Unit, startWith: String? = null,
-    username: String = "", avatar: String? = null,
+    username: String = "", avatar: String? = null, removedForSure: Boolean = false,
 ) {
     val pending = latest?.status == "pending"
     var asking by remember { mutableStateOf(false) }
@@ -146,7 +159,7 @@ internal fun VerificationBody(
             ItemRow("Your last request was declined", listOfNotNull("${badgeName(latest.kind)} · sent ${dateText(latest.createdAt)}",
                 latest.declineReason.takeIf { it.isNotBlank() }?.let { "Reason: $it" }).joinToString("\n"), PorchIcons.Info)
         }
-        "approved" -> SettingsCard { ItemRow("Your badge was removed", "You can apply again below.", PorchIcons.Info) }
+        "approved" -> if (removedForSure) SettingsCard { ItemRow("Your badge was removed", "You can apply again below.", PorchIcons.Info) }
     }
     val canId = !isPage && verified != "identity"
     val link = LINK_BADGES.firstOrNull { it.key == kind }
@@ -357,9 +370,9 @@ internal fun RequestCard(r: VerifyQueueItem, owner: Boolean, busy: Boolean, onPr
             r.isMine && !owner -> Unit
             r.kind == "government" && !owner -> Soft("Only the owner can decide about a government badge.")
             r.kind != "identity" -> Buttons {
-                Button(enabled = !busy, onClick = onApprove) { Text("Approve") }
-                if (!r.isMine && !r.isPage) OutlinedButton(enabled = !busy, onClick = onMessage) { Text("Message") }
-                OutlinedButton(enabled = !busy, onClick = onDecline) { Text("Decline") }
+                Button(enabled = !busy, onClick = onApprove, contentPadding = Slim) { Text("Approve") }
+                if (!r.isMine && !r.isPage) OutlinedButton(enabled = !busy, onClick = onMessage, contentPadding = Slim) { Text("Message") }
+                OutlinedButton(enabled = !busy, onClick = onDecline, contentPadding = Slim) { Text("Decline") }
             }
             owner -> { Soft("Opening it needs a code from your authenticator app and is recorded."); Buttons { Button(onClick = onOpenId) { Text("Open the ID") } } }
             else -> Soft("They sent an official ID. Only the owner can open it and decide.")
@@ -519,8 +532,12 @@ private fun openLink(context: Context, link: String) {
 }
 
 @Composable
-private fun Buttons(content: @Composable androidx.compose.foundation.layout.RowScope.() -> Unit) =
-    Row(Modifier.padding(top = Space.sm), horizontalArrangement = Arrangement.spacedBy(Space.sm), content = content)
+private fun Buttons(content: @Composable androidx.compose.foundation.layout.FlowRowScope.() -> Unit) =
+    // a button that has no room goes under the others; its word is never broken in two
+    androidx.compose.foundation.layout.FlowRow(Modifier.padding(top = Space.sm), horizontalArrangement = Arrangement.spacedBy(Space.sm), content = content)
+
+/** Three buttons in one row need less room beside their words. */
+private val Slim = androidx.compose.foundation.layout.PaddingValues(horizontal = 16.dp, vertical = 8.dp)
 
 @Composable
 private fun ReasonDialog(title: String, text: String, action: String, busy: Boolean, onClose: () -> Unit, onSend: (String) -> Unit) {

@@ -93,6 +93,8 @@ select public.review_verification(:gov, true);
 reset role;
 select test.ok((select verified from public.profiles where id = :'p_alice') = 'government', 'the owner approves it');
 select test.ok((select count(*) from public.notifications where user_id = :'p_alice' and kind = 'verified') >= 1, 'and they are told');
+select test.ok((select bool_and(actor_id = user_id) from public.notifications where kind in ('verified', 'verify_declined')), 'without learning who in the team decided');
+select test.ok(not has_function_privilege('authenticated', 'public.notify_from_porch(uuid, text)', 'execute'), 'nobody can send such a notification');
 update public.profiles set verified = 'identity' where id = :'p_alice';
 delete from public.verification_checks where profile_id = :'p_bob';
 select set_config('request.jwt.claim.sub', :'adam', false);

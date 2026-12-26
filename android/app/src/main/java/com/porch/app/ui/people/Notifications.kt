@@ -393,7 +393,7 @@ private fun NotificationMenu(n: NotificationRow, many: Boolean, onDismiss: () ->
             Modifier.fillMaxWidth().clickable(onClick = onClick).padding(horizontal = Space.xl, vertical = 16.dp), verticalAlignment = Alignment.CenterVertically) {
             Icon(icon, null, Modifier.size(24.dp)); Spacer(Modifier.width(Space.lg)); Text(text, style = MaterialTheme.typography.bodyLarge)
         }
-        if (onProfile != null) line(if (many) PorchIcons.People else PorchIcons.Person, if (many) "See everyone" else "Open ${n.actor?.displayName ?: "profile"}", onProfile)
+        if (onProfile != null && n.kind != "verified" && n.kind != "verify_declined") line(if (many) PorchIcons.People else PorchIcons.Person, if (many) "See everyone" else "Open ${n.actor?.displayName ?: "profile"}", onProfile)
         line(PorchIcons.Trash, "Remove this notification", onRemove)
         Spacer(Modifier.height(Space.xl))
     }
@@ -472,6 +472,9 @@ fun NotificationItem(n: NotificationRow, modifier: Modifier, onClick: () -> Unit
                         Avatar(n.actor?.avatarUrl, n.actor?.displayName ?: "?", 34.dp)
                     }
                 }
+            } else if (system) {
+                // the answer comes from Porch: never show who in the team decided
+                androidx.compose.foundation.Image(androidx.compose.ui.res.painterResource(com.porch.app.R.drawable.ic_porch_logo), "Porch", Modifier.size(48.dp))
             } else
             Box(Modifier.clip(CircleShape).then(if (n.actor != null) Modifier.clickable(onClickLabel = "Open profile of $actorName", onClick = onOpenActor) else Modifier)) { Avatar(n.actor?.avatarUrl, actorName, 48.dp) }
             Box(
