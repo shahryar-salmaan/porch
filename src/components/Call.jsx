@@ -73,13 +73,13 @@ export function CallButton({ chatId, person, disabled }) {
   return <button className="icon-btn" aria-label={t('callPerson', { name: person.display_name })} title={t('call')} disabled={disabled || Boolean(call && call.phase !== 'over')} onClick={() => startCall(chatId, person)}><Icon name="call" size={21} /></button>;
 }
 
-/** The line a call leaves in the chat. Pressing it calls again. */
+/** The line a call leaves in the chat. Pressing a missed one calls back. */
 export function CallLine({ call, fromMe, onCall: again }) {
   const t = useT();
   const missed = call.result !== 'answered';
   const words = missed ? (fromMe ? t('callNoAnswer') : t('callMissed')) : t('call');
   return (
-    <button className="call-line" onClick={again} disabled={!again} title={again ? t('callAgain') : undefined}>
+    <button className="call-line" onClick={again} disabled={!again || !missed}>
       <span className={`call-sign ${missed && !fromMe ? 'missed' : ''}`}><Icon name={missed ? 'callEnd' : 'call'} size={19} /></span>
       <span className="call-words"><strong>{words}</strong><span className="small">{missed ? (again ? t('callAgain') : '') : callTime(call.seconds || 0)}</span></span>
     </button>

@@ -67,7 +67,7 @@ object Repo {
     }
 
     /** Same as the website's TERMS_VERSION (src/components/Legal.jsx). */
-    const val TERMS_VERSION = "2026-12-25"
+    const val TERMS_VERSION = "2026-12-26"
 
     /** A connection of its own, kept nowhere: what it signs in to never replaces the sign-in in use. */
     private suspend fun <T> beside(work: suspend (Auth) -> T): T {
@@ -509,6 +509,16 @@ object Repo {
         if (ViewAs.on) return ViewAs.remove("note", null, profile)
         db.rpc("owner_remove_note", buildJsonObject { put("p_profile", profile) })
     }
+
+    // Voice calls (140)
+    suspend fun startCall(chat: String): String = db.rpc("start_call", buildJsonObject { put("p_chat", chat) }).decodeAs<String>()
+    /** Who started this call; null when it can't be read. */
+    suspend fun callerOf(call: String): String? = db.from("calls").select(Columns.raw("caller")) { filter { eq("id", call) } }.decodeList<JsonObject>().firstOrNull()?.get("caller")?.jsonPrimitive?.contentOrNull
+    /** False when another of your devices was first, or it is over. */
+    suspend fun answerCall(call: String, device: String): Boolean = db.rpc("answer_call", buildJsonObject { put("p_call", call); put("p_device", device) }).decodeAs<Boolean>()
+    suspend fun endCall(call: String, why: String = "cancelled") { db.rpc("end_call", buildJsonObject { put("p_call", call); put("p_why", why) }) }
+    /** The call that rings for you now, with who it is; null when there is none, or that chat is muted. */
+    suspend fun ringingCall(): RingingCall? = db.rpc("my_ringing_call").data.takeIf { it != "null" && it.isNotBlank() }?.let { Backend.json.decodeFromString<RingingCall>(it) }
 
     // Porch coins (097). [request] is made once per send, so trying again can't send twice.
     suspend fun myCoins(): Coins = db.rpc("my_coins").decodeAs<Coins>()

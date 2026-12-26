@@ -6,7 +6,7 @@ function RecoveryText({ name }) { const t = useT(); return <li>{t(name)}</li>; }
 // Terms of Service and Privacy Policy. Plain words on purpose.
 // When you change either one in a way that matters, bump TERMS_VERSION (src/config.js) and
 // the date: new accounts record which version they agreed to.
-const UPDATED = '25 December 2026';
+const UPDATED = '26 December 2026';
 
 function Page({ title, signedIn, children }) {
   const t = useT();
@@ -138,6 +138,7 @@ export function Privacy({ signedIn }) {
         <li><strong>Profile:</strong> name, @username, photo, cover, bio, and any About details you add (school, work, city, birthday, pronouns, languages, social links…). You choose who sees each About item; your birth year stays hidden unless you choose to show it. Earlier versions of an edited post are kept with the post, and anyone who can see the post can see them.</li>
         <li>When two people follow each other, they become friends. Unfollowing ends that friendship. We remember unfollows to keep those people out of your For You feed until you follow again.</li>
         <li><strong>What you share:</strong> posts, comments, reactions, stories, chats, photos, videos and voice messages.</li>
+        <li><strong>Voice calls:</strong> calls are encrypted between the two devices and never recorded. The sound travels through Cloudflare, so neither person sees where the other is connected. A line in the chat keeps when you called and how long; other details of the call are deleted after a day or so.</li>
         <li><strong>Videos are temporary:</strong> each video is deleted by itself on its last day, and earlier if you delete the post or message, or if {app} needs the room. A video on a post shows that day; unless {app} says otherwise when you share it, videos stay 90 days on posts and 30 days in chats. The cover picture and your words stay. Videos are not in backups.</li>
         <li><strong>Activity you turn on:</strong> online status and "what you're doing" only if you switch them on in Settings.</li>
         <li><strong>Disappearing messages:</strong> a chat can set a timer for new text, starting when it is sent. Expired messages are hidden and their text is cleared from the conversation. Messages reported before expiry may be retained as safety evidence. Recipients can still copy or screenshot text, and backups can retain copies under their normal retention schedule.</li>
@@ -182,7 +183,7 @@ export function Privacy({ signedIn }) {
 
       <h2>Where it is kept</h2>
       <p>
-        {app} uses Supabase (database, sign-in and some files), Cloudflare (photos, videos and voice messages) and Google Firebase (phone notifications). Your data may be stored on
+        {app} uses Supabase (database, sign-in and some files), Cloudflare (photos, videos, voice messages and the way of voice calls) and Google Firebase (phone notifications). Your data may be stored on
         their servers outside Bangladesh. A locked (encrypted) backup may be kept with Cloudflare for up to 30 days, without ID photos. Photos, videos and voice messages from chats are kept in a private place there and open only for people in the chat, or in a safety review. ID photos are never kept with Cloudflare. We keep it while your account exists; deleting your account removes it, except
         what we must keep for safety reports or the law.
       </p>

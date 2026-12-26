@@ -115,6 +115,7 @@ Without this, the app works but only shows news while it's open.
 6. In Supabase open **Database → Webhooks → Create a new hook**, twice:
    - Name `push-notifications`, table `notifications`, event **Insert**, type **Supabase Edge Functions**, function `push`,
      and add an HTTP header `x-webhook-secret` with the same text you used for `PUSH_WEBHOOK_SECRET`.
+     (Calls need no webhook by hand: database update 140 copies the one for messages. On a new server, run 140 again after making it.)
    - Name `push-messages`, the same, but table `messages`.
 7. Build a new version (step 3). People get asked for notification permission after they sign in.
 

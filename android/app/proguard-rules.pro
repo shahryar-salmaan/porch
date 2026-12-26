@@ -16,3 +16,6 @@
 -dontwarn org.bouncycastle.**
 -dontwarn org.openjsse.**
 -dontwarn io.ktor.**
+# WebRTC (voice calls): its native part looks these up by name.
+-keep class org.webrtc.** { *; }
+-dontwarn org.webrtc.**

@@ -103,7 +103,10 @@ const s={access_token:b({alg:"HS256",typ:"JWT"})+"."+b({sub:A,exp,role:"authenti
 user:{id:A,aud:"authenticated",role:"authenticated",email:"test@example.com",created_at:t(exp-1e6),updated_at:t(exp-1e6),app_metadata:{},user_metadata:{},identities:[]}};
 console.log(`<?xml version="1.0" encoding="utf-8" standalone="yes" ?>\n<map><string name="session">${JSON.stringify(s).replaceAll("&","&amp;").replaceAll("\"","&quot;")}</string></map>`)' > session.xml
 adb push session.xml $TMP/session.xml > /dev/null
-sh_ "U=\$(stat -c %u $DATA); mkdir -p $DATA/shared_prefs; cp $TMP/session.xml $DATA/shared_prefs/porch_session.xml; chown -R \$U:\$U $DATA/shared_prefs; chmod 771 $DATA/shared_prefs; chmod 660 $DATA/shared_prefs/porch_session.xml; restorecon -R $DATA/shared_prefs" 2>&1 | grep -v SELinux || true
+keep_session() {
+  sh_ "U=\$(stat -c %u $DATA); mkdir -p $DATA/shared_prefs; cp $TMP/session.xml $DATA/shared_prefs/porch_session.xml; chown -R \$U:\$U $DATA/shared_prefs; chmod 771 $DATA/shared_prefs; chmod 660 $DATA/shared_prefs/porch_session.xml; restorecon -R $DATA/shared_prefs" 2>&1 | grep -v SELinux || true
+}
+keep_session
 sh_ am start -n $PKG/.MainActivity > /dev/null
 look home "Rain on the roof"
 go() { sh_ am start -n $PKG/.MainActivity -a android.intent.action.VIEW -d "porch://$2" > /dev/null 2>&1; look "$1" "$3"; }
@@ -180,4 +183,25 @@ for n in 1 2 3; do
   tap "Switch profile or sign out"; look "both-kept-$n" "Nadia Rahman"; tap "Nadia Rahman"
   me "account-two-again-$n" "@nadia"
 done
+echo "== voice calls"
+# (a copy of this app that has the test phone's part of WebRTC: calls.sh)
+bash "$HERE/calls.sh" "$APK" "$W/calls.apk"
+adb uninstall $PKG > /dev/null; timeout $((120 * SLOW)) adb install "$W/calls.apk" > /dev/null || fail "The copy for calls can't be installed."
+touch "$W/live.on" "$W/they-answer"
+keep_session
+sh_ pm grant $PKG android.permission.RECORD_AUDIO
+sh_ am start -n $PKG/.MainActivity > /dev/null
+go chat-before-call c/cccccccc-cccc-4ccc-8ccc-cccccccccccc "Voice call"
+tap "Voice call"; look calling "Mute"
+asked "200 POST porch-photos[^ ]*/call"; asked "live offer thrifty"   # WebRTC works after R8: it described its voice, with little data
+tap Mute; look muted "Unmute"; tap End; asked "200 POST .*/rpc/end_call"; asked "live bye"
+look chat-after-call "Bring the blue umbrella"
+rm "$W/they-answer"
+asked "live joined realtime:porch-app"
+[ "$(curl -sk "https://127.0.0.1:$PORT/test/ring")" != 0 ] || fail "The app doesn't listen for calls."
+end=$((SECONDS + 25 * SLOW)); until sh_ "dumpsys notification --noredact" | grep -q "Voice call on Porch"; do [ $SECONDS -lt $end ] || fail "An incoming call doesn't show."; sleep 1; done; echo "ok  rings"
+sh_ am start -n $PKG/.CallActivity > /dev/null 2>&1; look ringing "Decline"
+tap Answer; look answered "Connecting"; asked "200 POST .*/rpc/answer_call"; asked "live ready"
+tap End; look chat-after-answer "Bring the blue umbrella"
+sleep 2; if crashed; then grep -v '^-----' crash.txt | head -40; fail "The finished app closes by itself (after a call)."; fi
 echo "The finished app works."

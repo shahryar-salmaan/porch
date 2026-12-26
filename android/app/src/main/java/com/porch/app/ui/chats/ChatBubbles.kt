@@ -296,6 +296,8 @@ fun MessageBubble(
                     val invite = if (!deleted && !hasPhoto && msg.audioUrl == null) GameInvite.parse(m.body) else null
                     if (msg.poll != null && !deleted && pollCard != null) {
                         pollCard(click) { haptics.performHapticFeedback(HapticFeedbackType.LongPress); onLongPress() }
+                    } else if (msg.call != null && !deleted) {
+                        com.porch.app.calls.CallLine(msg.call, mine, click)
                     } else if (msg.coins != null && !deleted) {
                         CoinCard(msg.coins, mine, coinsTo, click)
                     } else if (invite != null) {
@@ -726,7 +728,7 @@ fun MessageSheet(
                         }
                     }
                 }
-                if (mine && onRemove == null && !m.forwarded && m.body.isNotBlank() && m.poll == null && m.coins == null) SheetAction(PorchIcons.Edit, "Edit") { close(onEdit) }
+                if (mine && onRemove == null && !m.forwarded && m.body.isNotBlank() && m.poll == null && m.coins == null && m.call == null) SheetAction(PorchIcons.Edit, "Edit") { close(onEdit) }
                 if (onRemove != null) SheetAction(PorchIcons.Trash, "Remove for everyone", danger = true) { close(onRemove) }
                 else if (mine) SheetAction(PorchIcons.Trash, "Unsend", danger = true) { close(onDelete) }
                 if (!mine) SheetAction(PorchIcons.Flag, "Report", danger = true) { close(onReport) }

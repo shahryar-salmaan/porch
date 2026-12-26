@@ -51,6 +51,7 @@ import com.porch.app.ui.components.Text
 /** A pinned message in a few words: what was written, or what it is when there are no words. */
 internal fun pinWords(m: Message): String = when {
     m.poll != null -> "Poll: ${m.body}"
+    m.call != null -> if (m.call.result == "answered") "Voice call" else "Missed voice call"
     m.coins != null -> "${m.coins.amount} Porch coins" + if (m.coins.note.isNotBlank()) ": ${m.coins.note}" else ""
     m.body.isNotBlank() && com.porch.app.ui.components.sharedPostId(m.body) != null -> "Shared post"
     com.porch.app.ui.components.sharedProfileName(m.body) != null -> "@${com.porch.app.ui.components.sharedProfileName(m.body)}"

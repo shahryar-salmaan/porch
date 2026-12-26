@@ -570,6 +570,9 @@ object AppState {
                                 table = "friendships"; filter = "addressee=eq.$profileId"
                             }.onEach { pendingScreens.set(true); generalCounters.add(CounterRefresh.FRIENDS); pendingHomeFeedRefresh.set(true) },
                         )
+                        // Somebody calls (140): also when the notification is late, or this phone gets none.
+                        val calling = channel.postgresChangeFlow<PostgresAction>(schema = "public") { table = "calls"; filter = "callee=eq.$profileId" }
+                            .onEach { if (it is PostgresAction.Insert) com.porch.app.calls.Calls.heard() }
                         val mine = channel.postgresChangeFlow<PostgresAction>(schema = "public") {
                             table = "chat_members"; filter = "profile_id=eq.$profileId"
                         }.onEach {
@@ -618,6 +621,7 @@ object AppState {
                         // Act on the first change straight away, then at most twice a second. (Waiting for a
                         // quiet moment instead could hold a new message back while a chat stays busy.)
                         connection = launch {
+                            calling.launchIn(this)
                             general.conflate().onEach {
                                 // A notification alone must not reload Home or swallow a coalesced feed change.
                                 // Nor does somebody liking a post load the profile you are looking at again.
