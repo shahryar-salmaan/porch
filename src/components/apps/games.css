@@ -58,3 +58,5 @@
 .gm-picker { display:grid; gap:8px }
 .gm-picker button { white-space:normal; overflow-wrap:anywhere }
 .gm-picker button[aria-pressed=true] { outline:2px solid var(--accent) }
+.gm-summary { overflow-wrap:anywhere }
+.gm-match > .row:first-child { margin-bottom:10px }

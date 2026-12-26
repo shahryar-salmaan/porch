@@ -12,15 +12,15 @@ import './games.css';
 
 const kinds = ['ludo', 'chess', 'tictactoe', 'four'];
 const home = '#/apps/games';
-const fields = '*,x:profiles!game_matches_x_id_fkey(display_name),o:profiles!game_matches_o_id_fkey(display_name)';
-const matches = () => supabase.from('game_matches').select(fields);
+const fields = 'x:profiles!game_matches_x_id_fkey(display_name),o:profiles!game_matches_o_id_fkey(display_name)';
+const matches = (columns = '*') => supabase.from('game_matches').select(columns + ',' + fields);
 async function read(query) {
   const { data, error } = await query;
   if (error) throw error;
   return data;
 }
 const rpc = (name, args) => read(supabase.rpc(name, args));
-const ludos = () => supabase.from('ludo_games').select('*');
+const ludos = (columns = '*') => supabase.from('ludo_games').select(columns);
 async function withNames(rows) {
   if (!rows.length) return [];
   const ids = [...new Set(rows.flatMap(g => g.players))];
@@ -35,7 +35,12 @@ async function openMatch(id) {
 }
 async function listGames(me) {
   const latest = (query,n) => read(query.order('updated_at', { ascending:false }).limit(n));
-  const [games, ludo] = await Promise.all([latest(matches(),60), latest(ludos(),40)]);
+  // Leave boards, pieces and the full chess history out of the lobby.
+  const common = 'id,turn,status,winner,hidden_by,updated_at';
+  const [games, ludo] = await Promise.all([
+    latest(matches(common + ',kind,x_id,o_id'),60),
+    latest(ludos(common + ',players,out_players'),40),
+  ]);
   return [...games, ...await withNames(ludo)].filter(g => !g.hidden_by.includes(me))
     .sort((a,b) => rank(a,me) - rank(b,me) || b.updated_at.localeCompare(a.updated_at));
 }
@@ -93,7 +98,7 @@ function Lobby({ me }) {
     <h3>{t('gm_matches')}</h3>
     {games === false ? t('gm_missing') : !games ? t('loading') : !games.length ? <p className="muted">{t('gm_none')}</p> : games.map(g =>
       <div className="row card" key={g.id}>
-        <a className="grow row" href={home + '/' + g.id}><Mini kind={g.kind} />
+        <a className="grow row gm-summary" href={home + '/' + g.id}><Mini kind={g.kind} />
           <div><strong>{opponent(g, me, t)}</strong><div className="small">{t('gm_' + g.kind)} · {status(g, me, t)}</div></div>
         </a>
         {rank(g,me) === 2 && <button className="btn small" onClick={() => hide(g)}>{t('gm_hide')}</button>}
@@ -114,7 +119,8 @@ function Invite({ kind, close }) {
     const ids = [...rel.friends];
     if (!ids.length) { setFriends([]); return; }
     read(supabase.from('profiles').select('id,display_name,username,is_bot').in('id', ids).order('display_name'))
-      .then(rows => setFriends(rows.filter(p => !p.is_bot))).catch(showError);
+      .then(rows => setFriends(rows.filter(p => !p.is_bot)))
+      .catch(error => { setFriends(false); showError(error); });
   }, [rel.friends]);
   async function start(id) {
     setBusy(true);
@@ -131,7 +137,7 @@ function Invite({ kind, close }) {
   return <Sheet title={t('gm_' + kind)} onClose={close} className="gm-picker">
     {multi && <button className="btn primary" disabled={busy || !chosen.length} onClick={() => start()}>{t('gm_invite',{ n:chosen.length })}</button>}
     <input autoFocus placeholder={t('search')} value={search} onChange={e => setSearch(e.target.value)} />
-    {!friends ? t('loading') : !friends.length ? t('gm_noFriends') : friends.filter(p =>
+    {friends === false ? t('gm_unavailable') : !friends ? t('loading') : !friends.length ? t('gm_noFriends') : friends.filter(p =>
       (p.display_name + ' @' + p.username).toLowerCase().includes(search.toLowerCase())).map(p =>
       <button className="btn" aria-pressed={multi ? chosen.includes(p.id) : undefined}
         disabled={busy || (chosen.length === 3 && !chosen.includes(p.id))} key={p.id} onClick={() => toggle(p.id)}>{p.display_name} @{p.username}</button>)}
@@ -249,8 +255,9 @@ function Match({ id, me }) {
     } catch (error) { showError(error); }
     finally { setBusy(false); }
   }
+  const leave = t(g?.players ? 'gm_leave' : 'gm_resign');
   async function resign() {
-    if (!await ask(t('gm_sure'), { confirm: t('gm_resign') })) return;
+    if (!await ask(t('gm_sure'), { confirm: leave })) return;
     setBusy(true);
     try {
       if (g.players) await rpc('ludo_leave', { p_game:id });
@@ -278,13 +285,14 @@ function Match({ id, me }) {
         <button className="btn primary" onClick={() => setGame(practice(g.kind, me, t, g.x_id === me))}>{t('gm_again')}</button>
         <button className="btn" onClick={() => setGame(practice(g.kind, me, t, g.x_id !== me))}>{t('gm_switch')}</button>
       </div>}
-      {!solo && rank(g,me) !== 2 && <button className="btn danger" disabled={busy} onClick={resign}>{t('gm_resign')}</button>}
+      {!solo && rank(g,me) !== 2 && <button className="btn danger" disabled={busy} onClick={resign}>{leave}</button>}
     </section>}
   </>;
 }
 
 function Mini({ kind }) {
-  return <span aria-hidden="true" className={'gm-mini ' + kind}>{kind === 'ludo' ? '⚄' : kind === 'chess' ? '♞' : kind === 'four' ? '●●●●' : '×○'}</span>;
+  const art = { ludo:'⚄', chess:'♞', four:'●●●●', tictactoe:'×○' };
+  return <span aria-hidden="true" className={'gm-mini ' + kind}>{art[kind]}</span>;
 }
 
 function pieceName(kind, p, t) {

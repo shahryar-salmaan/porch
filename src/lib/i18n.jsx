@@ -2002,6 +2002,9 @@ const en = {
   err_mini_full: 'This list is full. Delete some old ones first.',
 
   // Games
+  gm_unavailable: 'Couldn’t load friends. Close and try again.', gm_leave: 'Leave',
+  gm_limit: 'Finish an active game before starting another.', gm_onlyFriends: 'Choose a friend to play with.',
+  gm_changed: 'This match has changed. Open it again to see the latest move.',
   gm_ludo: 'Ludo', gm_blue: 'Blue', gm_green: 'Green', gm_self: 'You', gm_bot: 'Computer {n}',
   gm_yard: 'Yard', gm_home: 'Home', gm_step: 'Step {n}', gm_move: 'Move {n} · {pos}',
   gm_roll: 'Roll', gm_rolled: '{color} rolled {n}', gm_piece: '{color} piece {n} · {pos}',
