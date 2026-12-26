@@ -676,7 +676,7 @@ class ChatHeadService : Service() {
             maxLines = 3
             ellipsize = android.text.TextUtils.TruncateAt.END
             setLineSpacing(0f, 1.1f)
-            runCatching { androidx.core.content.res.ResourcesCompat.getFont(this@ChatHeadService, R.font.inter_regular) }.getOrNull()?.let { typeface = it }
+            runCatching { androidx.core.content.res.ResourcesCompat.getFont(this@ChatHeadService, R.font.tiktok_regular) }.getOrNull()?.let { typeface = it }
             // the text wraps inside the bubble instead of stretching it across the screen
             this.maxWidth = this@PreviewBubble.maxWidth - dp(28) - tail
         }

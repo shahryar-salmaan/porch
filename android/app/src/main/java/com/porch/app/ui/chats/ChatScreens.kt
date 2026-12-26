@@ -319,7 +319,19 @@ object ChatCache {
     }
     /** You pulled to refresh: load everything again, not only what changed. */
     fun refreshAll() { extrasAt = 0; forgetStrip() }
-    fun clear() { com.porch.app.ui.components.LastSeen.clear(); forgetStrip(); extrasAt = 0; previews.clear(); loaded.clear(); reactions.clear(); startOf.clear(); freshAt.clear(); readHere.clear(); list = null; listOf = null }
+    /** The pinned messages as last seen, also kept on the phone: the bar is there from the first moment, not half a second later. */
+    private val pinsOf = java.util.concurrent.ConcurrentHashMap<String, List<Message>>()
+    private val pinList = kotlinx.serialization.builtins.ListSerializer(Message.serializer())
+    fun pins(context: android.content.Context, profileId: String, chatId: String): List<Message> = pinsOf.getOrPut("$profileId/$chatId") {
+        com.porch.app.data.OfflineStore.load(context, profileId, "pins-$chatId", pinList).orEmpty()
+    }
+    fun keepPins(context: android.content.Context, profileId: String, chatId: String, list: List<Message>) {
+        if (pinsOf.put("$profileId/$chatId", list) == list) return
+        kotlinx.coroutines.CoroutineScope(kotlinx.coroutines.Dispatchers.IO).launch {
+            com.porch.app.data.OfflineStore.save(context, profileId, "pins-$chatId", pinList, list)
+        }
+    }
+    fun clear() { com.porch.app.ui.components.LastSeen.clear(); pinsOf.clear(); forgetStrip(); extrasAt = 0; previews.clear(); loaded.clear(); reactions.clear(); startOf.clear(); freshAt.clear(); readHere.clear(); list = null; listOf = null }
 
     /**
      * Chats you've read on this phone, and up to when. Opening a chat clears its unread mark at
@@ -1031,7 +1043,8 @@ private fun OneChat(
     val isBot = other?.profile?.isBot ?: preview?.isBot ?: false
     val amAdmin = byId[me.id]?.role == "admin"
     val canPin = mine != null && members.all { it.requestState == "open" } && (kind == "direct" || amAdmin)
-    var pins by remember(chatId, me.id) { mutableStateOf<List<Message>>(emptyList()) }
+    var pins by remember(chatId, me.id) { mutableStateOf(ChatCache.pins(context, me.id, chatId)) }
+    LaunchedEffect(pins) { ChatCache.keepPins(context, me.id, chatId, pins) }
     var showingPin by remember(chatId, me.id) { mutableStateOf<Long?>(null) }   // the one in the bar
     var pinsOpen by remember(chatId, me.id) { mutableStateOf(false) }
     var changingPin by remember(chatId, me.id) { mutableStateOf(false) }
@@ -1039,7 +1052,7 @@ private fun OneChat(
         if (resumes > 0 && !changingPin) attempt { Repo.pinnedMessages(chatId) }.onSuccess { pins = it }
     }
     // as they are now (edited or deleted meanwhile), newest message first
-    val pinned = if (!loaded || info == null || mine == null) emptyList()
+    val pinned = if (info == null || mine == null) emptyList()
         else pins.map { messageById[it.id] ?: it }.filter { it.chatId == chatId && it.id > clearedId && it.canBePinned() }
     fun togglePin(message: Message) {
         if (changingPin || !canPin || !message.canBePinned()) return

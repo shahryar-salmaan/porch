@@ -217,8 +217,9 @@ object Repo {
     suspend fun uploadPorchSticker(profileId: String, name: String, webp: ByteArray): String {
         val path = "$profileId/stickers/porch2-$name.webp" // "2": redrawn in Dec 2026; ones sent before keep the old drawing
         FileHost.upload("photos", path, webp, "image/webp", mayExist = true)   // already there from an earlier send: use it
-        return sb.storage.from("photos").publicUrl(path)
+        return porchStickerUrl(profileId, name)
     }
+    fun porchStickerUrl(profileId: String, name: String): String = sb.storage.from("photos").publicUrl("$profileId/stickers/porch2-$name.webp")
 
     suspend fun myStickers(profileId: String): List<Sticker> =
         db.from("my_stickers").select(Columns.raw("id, url")) {
@@ -1302,6 +1303,7 @@ object Repo {
         } else {
             db.from("follows").delete { filter { eq("follower", me); eq("followee", other) } }
         }
+        Followed.note(me, other, if (follow) "following" else null)
     }
 
     suspend fun isBlocked(me: String, other: String): Boolean =
@@ -1328,10 +1330,12 @@ object Repo {
     // Friends: every change goes through one database function, so tapping
     // twice or two people asking at once never shows an error.
     suspend fun friendState(other: String): String = rpcText("friend_state", buildJsonObject { put("p_other", other) })
-    suspend fun sendFriendRequest(other: String): String = rpcText("send_friend_request", buildJsonObject { put("p_other", other) })
+    suspend fun sendFriendRequest(other: String): String =
+        rpcText("send_friend_request", buildJsonObject { put("p_other", other) }).also { Followed.asked(AppState.me?.id, other, it) }
     suspend fun respondFriendRequest(other: String, accept: Boolean): String =
         rpcText("respond_friend_request", buildJsonObject { put("p_other", other); put("p_accept", accept) })
-    suspend fun removeFriend(other: String): String = rpcText("remove_friend", buildJsonObject { put("p_other", other) })
+    suspend fun removeFriend(other: String): String =
+        rpcText("remove_friend", buildJsonObject { put("p_other", other) }).also { Followed.note(AppState.me?.id, other, null) }
     /** How many friend requests wait for you (without the whole friends list). */
     suspend fun incomingRequests(): Int = db.rpc("incoming_requests").data.trim().toInt()
 

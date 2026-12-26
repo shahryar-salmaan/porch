@@ -3,7 +3,7 @@ import { supabase } from '../supabase.js';
 import { useApp } from '../lib/live.js';
 import { useT } from '../lib/i18n.jsx';
 import { showError } from '../lib/feedback.jsx';
-import { sendRequest } from '../lib/friends.js';
+import { followedNow, sendRequest } from '../lib/friends.js';
 import { suggestionReason } from '../lib/feedExtras.js';
 import { viewAs } from '../lib/viewAs.js';
 import { Icon } from './Icons.jsx';
@@ -53,13 +53,14 @@ let picked = { me: null, list: null }; // the same three while the page is open
 function SomePeople() {
   const { me, refreshRel } = useApp();
   const t = useT();
-  const [people, setPeople] = useState(picked.me === me.id ? picked.list : null);
+  // coming back: who you followed meanwhile (here or on their profile) makes room for someone new
+  const [people, setPeople] = useState(() => (picked.me === me.id ? picked.list.filter((p) => !followedNow(p.id)) : null));
   const [sent, setSent] = useState({});
   useEffect(() => {
     if (picked.me === me.id) return undefined;
     let active = true;
     supabase.rpc('people_suggestions', { p_limit: 12 }).then(({ data }) => {
-      const list = (data || []).map((p) => [Math.random(), p]).sort((a, b) => a[0] - b[0]).map(([, p]) => p);
+      const list = (data || []).filter((p) => !followedNow(p.id)).map((p) => [Math.random(), p]).sort((a, b) => a[0] - b[0]).map(([, p]) => p);
       picked = { me: me.id, list };
       if (active) setPeople(list);
     });

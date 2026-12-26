@@ -33,6 +33,7 @@ import androidx.compose.ui.unit.dp
 import com.porch.app.data.AppState
 import com.porch.app.data.Errors
 import com.porch.app.data.FeedPost
+import com.porch.app.data.Followed
 import com.porch.app.data.Repo
 import com.porch.app.data.Suggestion
 import com.porch.app.data.ViewAs
@@ -98,8 +99,11 @@ internal fun SomePeople(onOpenProfile: (String) -> Unit, onFindPeople: () -> Uni
     var people by com.porch.app.ui.components.rememberLast<List<Suggestion>?>("feed-people", null)
     val sent = remember(me) { mutableStateMapOf<String, String>() }
     val scope = rememberCoroutineScope()
-    LaunchedEffect(me) { if (people == null) attempt { Repo.peopleSuggestions() }.onSuccess { people = it.take(12).shuffled() } }
-    SomePeopleCard(people.orEmpty().take(3), sent, onOpenProfile, onFindPeople,
+    // Coming back to the card: who you followed meanwhile (here or on their profile) makes room for someone new.
+    remember(me) { people = people?.let { Followed.open(it) { s -> s.id } }?.ifEmpty { null } }
+    LaunchedEffect(me) { if (people == null) attempt { Repo.peopleSuggestions() }.onSuccess { people = Followed.open(it) { s -> s.id }.take(12).shuffled() } }
+    val three = people.orEmpty().take(3)
+    SomePeopleCard(three, sent + three.mapNotNull { s -> Followed.of(s.id)?.let { s.id to it } }, onOpenProfile, onFindPeople,
         onFollow = { s ->
             if (sent[s.id] == null) {
                 sent[s.id] = "busy"

@@ -2,6 +2,7 @@ import { usePin } from '../lib/pins.js';
 import { LinkCard } from './LinkCard.jsx';
 import { Fragment, useCallback, useEffect, useRef, useState, Suspense } from 'react';
 import { useDismiss } from '../lib/useDismiss.js';
+import { noteFollow } from '../lib/friends.js';
 import { supabase } from '../supabase.js';
 import { useApp } from '../lib/live.js';
 import { viewAs } from '../lib/viewAs.js';
@@ -262,6 +263,7 @@ export default function PostCard({ post, pinned, onPin, badges, onChanged, start
     const { error } = await supabase.from('follows').insert({ follower: me.id, followee: post.author_id });
     setFollowing(false);
     if (error) { showError(error.code === '42501' ? t('cantFollow') : error); return; }
+    noteFollow(post.author_id, 'following');
     toast(t('nowFollowing', { name: post.author.display_name }));
     onFollowed?.();
   }

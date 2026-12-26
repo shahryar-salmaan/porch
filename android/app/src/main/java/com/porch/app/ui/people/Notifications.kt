@@ -219,6 +219,7 @@ fun NotificationsScreen(
     var back by remember(profileId) { mutableStateOf<Set<String>>(emptySet()) }
     val newFollowers = rows.orEmpty().filter { it.kind == "follow" }.mapNotNull { it.actor?.id }.toSet()
     LaunchedEffect(profileId, newFollowers) { runCatching { Repo.followersAmong(profileId, Repo.followSuggestions(profileId, newFollowers)) }.onSuccess { back = it } }
+    val canFollowBack = back.filterTo(HashSet()) { com.porch.app.data.Followed.of(it) == null }   // (you may have done it on their profile)
     fun followBack(who: com.porch.app.data.MiniProfile) {
         back = back - who.id
         scope.launch {
@@ -255,7 +256,7 @@ fun NotificationsScreen(
     }
 
     everyone?.let { group ->
-        PeopleSheet(group, back, onDismiss = { everyone = null }, onOpen = { everyone = null; onOpenProfile(it) }, onFollowBack = ::followBack,
+        PeopleSheet(group, canFollowBack, onDismiss = { everyone = null }, onOpen = { everyone = null; onOpenProfile(it) }, onFollowBack = ::followBack,
             onOpenPost = group.first().postId?.let { id -> { everyone = null; onOpenPost(id) } })
     }
 
@@ -332,7 +333,7 @@ fun NotificationsScreen(
                                         }
                                     },
                                     onLongClick = { picked = group },
-                                    onFollowBack = n.actor?.takeIf { n.kind == "follow" && it.id in back && group.all { g -> g.actor?.id == it.id } }?.let { who -> { followBack(who) } },
+                                    onFollowBack = n.actor?.takeIf { n.kind == "follow" && it.id in canFollowBack && group.all { g -> g.actor?.id == it.id } }?.let { who -> { followBack(who) } },
                                     onOpenActor = { n.actor?.let { onOpenProfile(it.username) } },
                                     onOpenPerson = { onOpenProfile(it.username) }, onPeople = { everyone = group },
                                     onTag = { keep ->

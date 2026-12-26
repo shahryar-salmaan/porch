@@ -1,6 +1,6 @@
 import { listTime } from '../lib/listTime.js';
 import { viewAs } from '../lib/viewAs.js';
-import { isSticker, rememberSticker, stickerRef, stickerSrc, stickerUrl } from '../lib/stickers.js';
+import { isSticker, rememberSticker, stickerRef, stickerShown, stickerSrc, stickerUrl } from '../lib/stickers.js';
 import { EmojiAndStickers, StickerPreview } from './StickerPanel.jsx';
 import { addPhotos, canForward } from '../lib/forward.js';
 import { ownerRemove } from '../lib/ownerRemove.js';
@@ -50,7 +50,7 @@ import { dotsFollow, typingWords } from '../lib/typing.js';
 import { porchPlace, sharedProfileName } from '../lib/porchLinks.js';
 import { SharedProfileCard } from './SharedProfile.jsx';
 import { SendPostSheet, SharedPostCard, sharedPostId } from './SendPost.jsx';
-import { StoryViewer, storyFromReply } from './Stories.jsx';
+import { StoryViewer, storyFromReply, SUPER_HEART } from './Stories.jsx';
 import { LinkCard } from './LinkCard.jsx';
 import { isOnlyLink, shortLink } from '../lib/linkPreview.js';
 import { CHAT_JUMP_MAX, CHAT_SEARCH_LIMIT, chatSearchPattern, searchSnippet } from '../lib/chatSearch.js';
@@ -1430,7 +1430,7 @@ function Message({ m: msg, removes = false, onJump = null, flash = false, canPin
           // a reply or reaction to a story: a small picture of it, like Instagram
           <div className="story-quote">
             <span className="small muted">
-              {bigEmoji(m.body)
+              {m.body === SUPER_HEART ? t(fromMe ? 'storySuperThem' : 'storySuperYou') : bigEmoji(m.body)
                 ? t(fromMe ? 'storyReactedThem' : 'storyReactedYou')
                 : t(fromMe ? 'storyRepliedThem' : 'storyRepliedYou')}
             </span>
@@ -1486,7 +1486,7 @@ function Message({ m: msg, removes = false, onJump = null, flash = false, canPin
                   {[m.image_url, ...m.additional_image_urls].map((ref) =>
                     <ChatAttachmentPhoto key={ref} photoRef={ref} viewer={m.expires_at ? null : meId} onOpen={openPhoto} />)}
                 </div>
-              ) : <ChatAttachmentPhoto photoRef={m.image_url} viewer={m.expires_at ? null : meId} onOpen={openPhoto} />)}
+              ) : <ChatAttachmentPhoto photoRef={stickerShown(m.image_url)} viewer={m.expires_at ? null : meId} onOpen={openPhoto} />)}
               {m.audio_url && <VoicePlayer at={m.audio_url} ms={m.audio_ms} wave={m.audio_wave} id={m.id} unheard={!fromMe && isNewVoice(m)} />}
               {m.body && (sharedPostId(m.body)
                 ? <SharedPostCard id={sharedPostId(m.body)} />
@@ -1533,7 +1533,7 @@ function Message({ m: msg, removes = false, onJump = null, flash = false, canPin
           <Suspense fallback={null}><EmojiPicker meId={meId} selected={myReact ? reactionEmoji(myReact) : null} onClose={closeAll}
             onPick={(e) => onReact(toKind(e))} /></Suspense>
         )}
-        {m.sending && <span className="msg-status">{t('sending')}</span>}
+        {m.sending && <span className="msg-status sending">{t('sending')}</span>}
         {m.failed && (
           <span className="msg-status failed">
             <Icon name="info" size={13} /> {t('notSent')}

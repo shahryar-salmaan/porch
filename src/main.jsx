@@ -2,7 +2,6 @@ import { createRoot } from 'react-dom/client';
 import App from './App.jsx';
 import { applyTheme } from './lib/theme.js';
 import { watchPhotos } from './lib/photoHost.js';
-import '@fontsource-variable/inter/opsz.css';
 import './styles.css';
 
 // StrictMode is left off on purpose: in development it starts every effect

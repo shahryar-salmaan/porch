@@ -26,7 +26,11 @@ fun fakeApp() {
 /** Fake data for screenshots. */
 object Fake {
     val me = Profile(id = "me", username = "shahryar", displayName = "Shahryar Salmaan", bio = "Building Porch 🇧🇩", verified = "creator")
-    fun signIn() = AppState.showForTests(AppStatus.SignedIn(Me("acc", listOf(me), me, null, null)))
+    fun signIn() {
+        // Just checked: a screen with the tabs would otherwise ask the server in the background, and that error was blamed on the next test.
+        AppState::class.java.getDeclaredField("lastCheck").apply { isAccessible = true }.setLong(AppState, System.currentTimeMillis())
+        AppState.showForTests(AppStatus.SignedIn(Me("acc", listOf(me), me, null, null)))
+    }
     val posts = listOf(
         FeedPost(1, "Evening tea at the lake. Dhaka finally feels cool 🍵", createdAt = "2026-12-17T10:00:00Z", authorId = "a",
             authorUsername = "nadia", authorName = "Nadia Rahman", authorVerified = "creator", likeCount = 24, commentCount = 5, repostCount = 2,

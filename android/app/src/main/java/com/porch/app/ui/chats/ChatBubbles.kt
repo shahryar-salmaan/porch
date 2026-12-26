@@ -216,8 +216,9 @@ fun MessageBubble(
     else RoundedCornerShape(if (first) big else small, big, big, if (last) big else small)
 
     // Words usually arrive in a blink: look sent at once, like Messenger, and only say "Sending…" when it takes a while.
-    var slow by remember(m.sending) { mutableStateOf(m.sending && (m.imageUrl != null || m.audioUrl != null)) }
-    androidx.compose.runtime.LaunchedEffect(m.sending) { if (m.sending && !slow) { kotlinx.coroutines.delay(1_200); slow = true } }
+    val asSticker = Stickers.isSticker(m.imageUrl)
+    var slow by remember(m.sending) { mutableStateOf(m.sending && !asSticker && (m.imageUrl != null || m.audioUrl != null)) }
+    androidx.compose.runtime.LaunchedEffect(m.sending) { if (m.sending && !slow) { kotlinx.coroutines.delay(if (asSticker) 4_000 else 1_200); slow = true } }
     val fade by androidx.compose.animation.core.animateFloatAsState(if (m.sending && slow) 0.55f else 1f, label = "sending")
     Column(
         modifier.fillMaxWidth().padding(top = if (first) 6.dp else 1.dp)
@@ -277,7 +278,7 @@ fun MessageBubble(
                     }
                     if (quoted != null) QuotedLine(quoted, quotedName, mine, onOpenQuote)
                     if (note != null) NoteLine(note.note, mine)
-                    if (m.storyRef != null && !deleted) StoryLine(m.storyRef, mine, onlyEmoji(m.body), onOpenProfile)
+                    if (m.storyRef != null && !deleted) StoryLine(m.storyRef, mine, onlyEmoji(m.body), onOpenProfile, m.body == com.porch.app.ui.home.SUPER_HEART)
                     val hasPhoto = !deleted && msg.imageUrl != null
                     val emojiOnly = !deleted && !hasPhoto && msg.audioUrl == null && onlyEmoji(m.body)
                     val click = Modifier.combinedClickable(
@@ -330,8 +331,8 @@ fun MessageBubble(
                         } else Text(m.body.trim(), fontSize = 40.sp, lineHeight = 48.sp, modifier = Modifier.clip(RoundedCornerShape(12.dp)).then(click).padding(2.dp))
                     } else if (hasPhoto && m.body.isBlank() && msg.audioUrl == null && msg.additionalImageUrls.isEmpty() && Stickers.isSticker(msg.imageUrl)) {
                         // a sticker: no bubble, a fixed size
-                        coil3.compose.AsyncImage(msg.imageUrl, "Sticker", contentScale = androidx.compose.ui.layout.ContentScale.Fit,
-                            modifier = Modifier.size(150.dp).clip(RoundedCornerShape(12.dp)).combinedClickable(
+                        coil3.compose.AsyncImage(Stickers.shown(msg.imageUrl!!), "Sticker", contentScale = androidx.compose.ui.layout.ContentScale.Fit,
+                            modifier = Modifier.popSent(msg.sending).size(150.dp).clip(RoundedCornerShape(12.dp)).combinedClickable(
                                 interactionSource = null, indication = null,
                                 // tap: see it bigger, send it too, or make it a favourite
                                 onClick = { if (msg.id > 0) sticker = Stickers.nameOf(msg.imageUrl!!) else showTime = !showTime },
@@ -463,7 +464,7 @@ private fun StatusText(words: String, mine: Boolean) = Text(
 
 /** "Replied to your story" with a small portrait picture of the story, above the reply (like Instagram). */
 @Composable
-private fun StoryLine(ref: com.porch.app.data.StoryRef, mine: Boolean, reaction: Boolean, onOpenProfile: (String) -> Unit) {
+private fun StoryLine(ref: com.porch.app.data.StoryRef, mine: Boolean, reaction: Boolean, onOpenProfile: (String) -> Unit, big: Boolean = false) {
     // Tapping the picture opens the story itself, while it is still up (or always, for your own).
     var open by remember { mutableStateOf<Pair<com.porch.app.data.StoryGroup, Long>?>(null) }
     var loading by remember { mutableStateOf(false) }
@@ -486,6 +487,7 @@ private fun StoryLine(ref: com.porch.app.data.StoryRef, mine: Boolean, reaction:
     Column(Modifier.padding(bottom = 4.dp), horizontalAlignment = if (mine) Alignment.End else Alignment.Start) {
         Text(
             when {
+                big -> if (mine) "You gave their story a super heart" else "Gave your story a super heart"
                 reaction && mine -> "You reacted to their story"
                 reaction -> "Reacted to your story"
                 mine -> "You replied to their story"

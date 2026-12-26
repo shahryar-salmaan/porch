@@ -296,7 +296,8 @@ class ScreenshotTest {
             listOf("friends", "close_friends", "everyone").forEach { com.porch.app.ui.home.ShareBar(false, it, {}, true, false, {}) }
             val seen = people.mapIndexed { i, p -> com.porch.app.data.StoryView(ago(40L * i), p, listOf("❤️", null, "🔥", null, "❤️")[i]) }
             com.porch.app.ui.home.StorySeenBar(seen, {}, {})
-            com.porch.app.ui.home.StoryReply("Nadia", "🔥", { null }, {}, { null })
+            listOf(null, "❤️", "💖").forEach { r -> com.porch.app.ui.home.StoryReply(r, com.porch.app.ui.home.StoryHearts(), com.porch.app.ui.home.EmojiBurst(), androidx.compose.ui.focus.FocusRequester(), { null }, {}, {}, { null }) }
+            com.porch.app.ui.home.StoryReply(null, com.porch.app.ui.home.StoryHearts(), com.porch.app.ui.home.EmojiBurst(), androidx.compose.ui.focus.FocusRequester(), { null }, {}, {}, { null }, startFocused = true)
         }
     }
     @Test fun storyViewers() = shot("story-viewers", dark = true) {

@@ -480,7 +480,7 @@ fun PostList(
                     p, onOpenProfile, onOpenPost,
                     onChanged = { updated -> model.replace(p.id, updated?.takeIf { !savedOnly || (it.bookmarkId != null && (collection == null || it.collection == collection)) }) },
                     group = p.communityId?.let { model.groups[it] },
-                    canFollow = model.canFollow[p.authorId] == true,
+                    canFollow = model.canFollow[p.authorId] == true && com.porch.app.data.Followed.of(p.authorId) == null,
                     followsMe = model.followsMe[p.authorId] == true,
                     canModerate = canModerate,
                     pinned = p.id == pin?.id && p.repostedBy == null,

@@ -1,4 +1,5 @@
 import { useEffect, useState } from 'react';
+import { noteFollow } from '../lib/friends.js';
 import { supabase } from '../supabase.js';
 import { useT } from '../lib/i18n.jsx';
 import { ask, showError, toast } from '../lib/feedback.jsx';
@@ -32,6 +33,7 @@ export function PeopleLists({ profile, start, mine, owned, canSee, isFriend, meI
     const { error } = await supabase.from('follows').insert({ follower: meId, followee: person.id });
     setBusy(null);
     if (error) return showError(error, /row-level security/.test(error.message) ? t('cantFollow') : null);
+    noteFollow(person.id, person.is_private ? 'requested' : 'following');
     setFollowed((old) => new Set([...old, person.id]));
     setLists((l) => ({ ...l, following: undefined }));
     if (person.is_private) toast(t('followRequested'));
@@ -79,6 +81,7 @@ export function PeopleLists({ profile, start, mine, owned, canSee, isFriend, meI
       : await supabase.from('follows').delete().match({ follower: meId, followee: person.id });
     if (error) return showError(error);
     setLists((l) => ({ ...l, [tab]: (l[tab] || []).filter((x) => x.id !== person.id) }));
+    if (!removing) noteFollow(person.id, null);
     if (!removing) setFollowed((old) => old && new Set([...old].filter((id) => id !== person.id)));
     onChanged?.();
   };
