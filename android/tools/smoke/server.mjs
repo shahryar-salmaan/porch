@@ -12,6 +12,8 @@ const ACCOUNT = id('a');
 const SECOND = id('b');   // another account, for "Add another account"
 const CHAT = id('c');
 const GROUP = id('d');
+// a game found by Quick match, and one with a friend; the Coin match asked for in the first
+const FOUND = id('f'); const WITH_FRIEND = id('7'); let coins = {};
 
 // a plain picture, so nothing has to be kept as a file
 const part = (type, data) => {
@@ -86,6 +88,12 @@ function answer(name, { host, one, eq, signIn, account, body }) {
     case 'profile_preview': return { can_see: true, about: { profile_id: me.id, current_city: 'Dhaka', hobbies: ['Tea'], links: [], languages: [], places: [] }, friends_list: false, follows_list: true, status: false, message: false, highlights: [] };
     case 'profile_preview_posts': return { pinned: null, posts: [post(4, me, 'Old windows, again.', { image_url: photo(host, 's6'), like_count: 3 })], reposts: [] };
     case 'my_video_room': return { allowed: true, post_days: 90, chat_days: 30, posts_left: 3, chats_left: 10, seconds: 60 };
+    case 'game_find': return FOUND;
+    case 'coin_match_info': return { most: 50, left: 5, balance: 120 };
+    case 'coin_match': coins = { coins: body.p_amount || 0, coins_state: body.p_amount ? 'asked' : null, coins_by: me.id }; return null;
+    case 'game_matches': return list([FOUND, WITH_FRIEND].filter((g) => !eq('id') || eq('id') === g).map((g) => ({ id: g, kind: g === FOUND ? 'tictactoe' : 'four', x_id: me.id, o_id: nadia.id, x: me, o: nadia,
+      board: '.'.repeat(g === FOUND ? 9 : 42), turn: 'x', status: 'playing', moves: 0, updated_at: ago(0), hidden_by: [], history: '', quick: g === FOUND, ...(g === FOUND ? { said: { by: nadia.id, say: 'good_luck', at: ago(0) }, ...coins } : {}) })));
+    case 'start_direct_chat': case 'direct_chat': return CHAT;
     case 'start_call': return CALL;
     case 'answer_call': return true;
     case 'my_ringing_call': return { id: RINGING, chat_id: CHAT, ago: 1, person: { id: nadia.id, display_name: nadia.display_name, avatar_url: nadia.avatar_url } };

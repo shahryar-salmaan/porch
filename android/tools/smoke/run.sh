@@ -139,6 +139,9 @@ go calendar apps/calendar "Calendar"
 go wallet apps/wallet "Wallet"
 go games apps/games "Games"
 go chess game/solo:chess "Your move"; tap "e2, white pawn"; tap e4; look chess-move "e4, white pawn"; tap "Turn sounds off"; look chess-quiet "Turn sounds on"
+# playing with someone new, a Coin match with them, and the chat over a game with a friend
+go quick-match game/find:tictactoe "Make it a Coin match"; tap "Make it a Coin match"; look coin-match "You have 120 coins"; tap 20; asked "200 POST .*/rpc/coin_match$"; look coin-asked "You asked for a Coin match"
+go friend-game game/77777777-7777-4777-8777-777777777777 "Coin match"; tap Chat; look game-chat "Bring the blue umbrella"; tap Message; sleep 3; look game-chat-typing "Bring the blue umbrella"; sh_ input keyevent 4; sleep 1; sh_ input keyevent 4
 go shop apps/shop "Paper hat"
 go tasks apps/tasks "Tasks"
 go prayer apps/prayer "Next: "
