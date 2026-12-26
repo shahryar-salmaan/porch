@@ -287,7 +287,8 @@ private fun TopPeople(onOpenProfile: (String) -> Unit) {
 @Composable
 internal fun TopPeopleBody(by: String, onBy: (String) -> Unit, days: Int, onDays: (Int) -> Unit, rows: List<Ranked>?, together: List<com.porch.app.data.AppTimeDay>, error: String?, onOpenProfile: (String) -> Unit) {
     Heading("Top people")
-    Row(Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.SpaceBetween) {
+    // side by side when there is room, otherwise one under the other; never a word broken in two
+    androidx.compose.foundation.layout.FlowRow(Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.spacedBy(8.dp), verticalArrangement = Arrangement.spacedBy(8.dp)) {
         Choices(listOf("time" to "Time", "messages" to "Messages", "posts" to "Posts"), by, onBy)
         Choices(listOf(1 to "Day", 7 to "Week", 30 to "Month"), days, onDays)
     }
@@ -305,9 +306,9 @@ private fun <T> Choices(options: List<Pair<T, String>>, value: T, onPick: (T) ->
     Row(Modifier.clip(RoundedCornerShape(50)).background(MaterialTheme.colorScheme.surfaceContainerHigh).padding(3.dp)) {
         options.forEach { (k, name) ->
             val on = k == value
-            Text(name, style = MaterialTheme.typography.labelMedium, color = if (on) MaterialTheme.colorScheme.surface else MaterialTheme.colorScheme.onSurfaceVariant,
+            Text(name, style = MaterialTheme.typography.labelMedium, color = if (on) MaterialTheme.colorScheme.surface else MaterialTheme.colorScheme.onSurfaceVariant, maxLines = 1, softWrap = false,
                 modifier = Modifier.clip(RoundedCornerShape(50)).background(if (on) MaterialTheme.colorScheme.onSurface else androidx.compose.ui.graphics.Color.Transparent)
-                    .clickable { onPick(k) }.padding(horizontal = 10.dp, vertical = 7.dp))
+                    .clickable { onPick(k) }.padding(horizontal = 9.dp, vertical = 7.dp))
         }
     }
 }

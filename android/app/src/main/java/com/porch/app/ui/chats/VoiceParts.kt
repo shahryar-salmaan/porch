@@ -109,7 +109,8 @@ fun VoicePlayer(
     var drag by remember(ref) { mutableStateOf<Float?>(null) }
     LaunchedEffect(playing) { while (playing) { VoicePlayback.tick(); delay(if (SlowPhone.yes) 120 else 33) } }
     if (!keep) DisposableEffect(ref) { onDispose { if (VoicePlayback.ref == ref) VoicePlayback.stop() } }
-    fun part() = drag ?: if (on && VoicePlayback.duration > 0) (VoicePlayback.position / VoicePlayback.duration.toFloat()).coerceIn(0f, 1f) else 0f
+    // asks the player each time, not "on": the time below keeps the first answer it got, and stood at 0:00 (26 Dec 2026)
+    fun part() = drag ?: if (VoicePlayback.ref == ref && VoicePlayback.duration > 0) (VoicePlayback.position / VoicePlayback.duration.toFloat()).coerceIn(0f, 1f) else 0f
     val hold by rememberUpdatedState(onLongPress)
     val time by remember(ref, ms) { derivedStateOf {
         val total = if (VoicePlayback.ref == ref && VoicePlayback.duration > 0) VoicePlayback.duration else ms
@@ -154,13 +155,14 @@ fun VoicePlayer(
             }
             if (on && !VoicePlayback.loading) drawCircle(color, 5.dp.toPx(), Offset(end.coerceIn(5.dp.toPx(), size.width - 5.dp.toPx()), center.y))
         }
-        Column(Modifier.padding(start = Space.sm).width(38.dp), horizontalAlignment = Alignment.CenterHorizontally, verticalArrangement = Arrangement.spacedBy(2.dp)) {
+        // as wide as the longest speed, "1.5×", also with bigger letters
+        Column(Modifier.padding(start = Space.xs).width(44.dp * androidx.compose.ui.platform.LocalDensity.current.fontScale.coerceIn(1f, 1.5f)), horizontalAlignment = Alignment.CenterHorizontally, verticalArrangement = Arrangement.spacedBy(2.dp)) {
             Text(time, style = MaterialTheme.typography.labelMedium, color = color, maxLines = 1)
             if (on) {
                 val s = VoicePlayback.speed
-                Text(VoicePlayback.label(s), style = MaterialTheme.typography.labelSmall, color = color, fontWeight = FontWeight.Bold,
+                Text(VoicePlayback.label(s), style = MaterialTheme.typography.labelSmall, color = color, fontWeight = FontWeight.Bold, maxLines = 1, softWrap = false,
                     modifier = Modifier.clip(CircleShape).background(color.copy(alpha = 0.16f)).clickable(onClickLabel = "Change speed") { VoicePlayback.nextSpeed() }
-                        .padding(horizontal = 8.dp, vertical = 1.dp).semantics { contentDescription = "Playback speed ${VoicePlayback.label(s)}" })
+                        .padding(horizontal = 7.dp, vertical = 1.dp).semantics { contentDescription = "Playback speed ${VoicePlayback.label(s)}" })
             } else if (unheard) Box(Modifier.size(7.dp).background(UnreadBlue, CircleShape).semantics { contentDescription = "Not listened to yet" })
         }
     }
