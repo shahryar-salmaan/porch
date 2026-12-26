@@ -1520,7 +1520,7 @@ private fun OneChat(
             val at = shown.indexOfFirst { it.id == id }
             if (at < 0) { AppState.toast("That message is no longer here."); return@launch }
             flashId = id
-            listState.animateScrollToItem(shown.lastIndex - at + 1)
+            listState.animateToMiddle(shown.lastIndex - at + 1)
             kotlinx.coroutines.delay(2000)
             if (flashId == id) flashId = null
         }
