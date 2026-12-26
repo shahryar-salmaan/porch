@@ -73,9 +73,14 @@ fun isGif(context: Context, uri: Uri) = context.contentResolver.getType(uri) == 
  *
  * With [cover] the same for a cover photo: a wide frame in its shape on a profile, with the rest of the
  * photo dimmed above and below it, and a ring where the profile picture will sit.
+ *
+ * With [onPlace] nothing is cut (a GIF would stop moving): it gives back where the picture sits, starting from [place].
  */
 @Composable
-fun PhotoCropDialog(uri: Uri, cover: Boolean = false, onDone: (Uri) -> Unit, onCancel: () -> Unit) {
+fun PhotoCropDialog(
+    uri: Uri, cover: Boolean = false, place: com.porch.app.data.CoverPlace? = null, onPlace: ((com.porch.app.data.CoverPlace) -> Unit)? = null,
+    onDone: (Uri) -> Unit = {}, onCancel: () -> Unit,
+) {
     val context = LocalContext.current
     val scope = rememberCoroutineScope()
     var bitmap by remember { mutableStateOf<Bitmap?>(null) }
@@ -97,6 +102,10 @@ fun PhotoCropDialog(uri: Uri, cover: Boolean = false, onDone: (Uri) -> Unit, onC
         val mx = max(0f, (b.width * s - side) / 2)
         val my = max(0f, (b.height * s - side * tall) / 2)
         return Offset(p.x.coerceIn(-mx, mx), p.y.coerceIn(-my, my))
+    }
+    LaunchedEffect(bitmap, side > 0f) {
+        val b = bitmap
+        if (place != null && b != null && side > 0f) { zoom = place.zoom; pan = place.pan(b.width, b.height, side, side * tall).let { (x, y) -> clamp(Offset(x, y), place.zoom) } }
     }
     fun zoomTo(z: Float) {
         val next = z.coerceIn(1f, 4f)
@@ -182,6 +191,7 @@ fun PhotoCropDialog(uri: Uri, cover: Boolean = false, onDone: (Uri) -> Unit, onC
                 Spacer(Modifier.size(Space.sm))
                 Button(enabled = bitmap != null && !busy, colors = androidx.compose.material3.ButtonDefaults.buttonColors(containerColor = Color.White, contentColor = Color.Black, disabledContainerColor = Color.White.copy(alpha = 0.3f), disabledContentColor = Color.Black), onClick = {
                     val b = bitmap?.takeIf { side > 0f } ?: return@Button
+                    if (onPlace != null) { onPlace(com.porch.app.data.CoverPlace.from(b.width, b.height, zoom, pan.x, pan.y, side, side * tall)); return@Button }
                     busy = true
                     val z = zoom; val p = pan; val v = side
                     scope.launch {

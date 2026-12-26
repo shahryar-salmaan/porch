@@ -16,7 +16,8 @@ import { useApp } from '../lib/live.js';
 import { useT } from '../lib/i18n.jsx';
 import { fetchBadges, loadBadgeCatalog, uploadPhoto, friendlyError } from '../lib/util.js';
 import { relationTo, removeFriendship } from '../lib/friends.js';
-import { Avatar, BadgeList, NameBadges, PersonName, StatusLine, avatarColor } from './Bits.jsx';
+import { Avatar, BadgeList, NameBadges, PersonName, StatusLine, avatarColor, CoverPhoto } from './Bits.jsx';
+import { coverMoves, coverPlace, placeWords, plainCover } from '../lib/coverPlace.js';
 import { PostList } from './Feed.jsx';
 import { About, AboutFields, profileCompletion, useAboutForm } from './ProfileAbout.jsx';
 import { UsernameHint, USERNAME_PATTERN, cleanUsername } from './UsernameHint.jsx';
@@ -246,7 +247,7 @@ export default function Profile({ username }) {
         className={`profile-cover ${profile.cover_url && canSee ? '' : 'empty'}`}
         style={profile.cover_url && canSee ? undefined : { '--tint': look.profile?.colors[0] || avatarColor(profile.display_name) }}
       >
-        {profile.cover_url && canSee && <img src={profile.cover_url} alt="" />}
+        {profile.cover_url && canSee && <CoverPhoto url={profile.cover_url} />}
       </div>
       {look.effect && <ShopEffect item={look.effect} tall />}
       <div className="card profile-head with-cover">
@@ -398,6 +399,8 @@ function EditProfile({ onSaved, isPage }) {
   // the same for a cover, in its wide frame; `coverFrom` is the whole photo behind it, to position it again
   const [croppingCover, setCroppingCover] = useState(null);
   const [coverFrom, setCoverFrom] = useState(null);
+  const [placing, setPlacing] = useState(null); // a moving cover: { file, fresh }
+  const [place, setPlace] = useState(() => coverPlace(me.cover_url));
   const [styling, setStyling] = useState(false);
   const look = useLook(me.id);
   const [busy, setBusy] = useState(false);
@@ -405,7 +408,9 @@ function EditProfile({ onSaved, isPage }) {
   const set = (k) => (e) => setForm({ ...form, [k]: e.target.value });
   const photoUrl = useObjectUrl(photo, me.avatar_url);
   const coverUrl = useObjectUrl(cover, me.cover_url);
-  const profileChanged = photo !== undefined || cover !== undefined || form.display_name !== me.display_name
+  const moving = !coverFrom && (cover ? true : cover === undefined && coverMoves(me.cover_url));
+  const moved = cover === undefined && moving && placeWords(place) !== placeWords(coverPlace(me.cover_url));
+  const profileChanged = moved || photo !== undefined || cover !== undefined || form.display_name !== me.display_name
     || form.username !== me.username || form.bio !== (me.bio || '');
   const aboutChanged = !isPage && about.changed;
   const changed = profileChanged || aboutChanged;
@@ -428,15 +433,17 @@ function EditProfile({ onSaved, isPage }) {
 
   // GIFs stay as they are so they keep moving; other photos are positioned first
   const cropThen = (f) => (f.type === 'image/gif' ? setPhoto(f) : setCropping(f));
-  const coverThen = (f) => { if (f.type === 'image/gif') { setCover(f); setCoverFrom(null); } else setCroppingCover(f); };
-  const canAdjust = coverFrom || (cover === undefined && me.cover_url && !/\.gif$/i.test(me.cover_url));
+  const coverThen = (f) => { if (f.type === 'image/gif') setPlacing({ file: f, fresh: true }); else setCroppingCover(f); };
   async function adjustCover() {
     if (coverFrom) return setCroppingCover(coverFrom);
+    if (cover) return setPlacing({ file: cover });
+    const address = plainCover(me.cover_url);
     try {
-      const got = await fetch(fastPhoto(me.cover_url)).catch(() => null);
-      const res = got?.ok ? got : await fetch(me.cover_url);
+      const got = await fetch(fastPhoto(address)).catch(() => null);
+      const res = got?.ok ? got : await fetch(address);
       if (!res.ok) throw new Error('network');
-      setCroppingCover(new File([await res.blob()], 'cover.jpg'));
+      const file = new File([await res.blob()], 'cover.jpg');
+      if (moving) setPlacing({ file }); else setCroppingCover(file);
     } catch (err) { setError(friendlyError(err)); }
   }
 
@@ -455,7 +462,8 @@ function EditProfile({ onSaved, isPage }) {
         bio: form.bio.trim(),
       };
       if (photo !== undefined) changes.avatar_url = photo ? await uploadPhoto(me.id, photo, 512, { square: true }) : null;
-      if (cover !== undefined) changes.cover_url = cover ? await uploadPhoto(me.id, cover, 1600) : null;
+      if (cover !== undefined) changes.cover_url = cover ? await uploadPhoto(me.id, cover, 1600) + (moving ? placeWords(place) : '') : null;
+      else if (moved) changes.cover_url = plainCover(me.cover_url) + placeWords(place);
       const { error: err } = await supabase.from('profiles').update(changes).eq('id', me.id);
       if (err) throw new Error(err.code === '23505' ? t('err_taken') : friendlyError(err));
       await refreshMe();
@@ -474,18 +482,21 @@ function EditProfile({ onSaved, isPage }) {
     <form className="card edit-profile" onSubmit={save}>
       {cropping && <PhotoCrop file={cropping} onCancel={() => setCropping(null)} onDone={(f) => { setCropping(null); setPhoto(f); }} />}
       {croppingCover && <PhotoCrop cover file={croppingCover} onCancel={() => setCroppingCover(null)} onDone={(f) => { setCoverFrom(croppingCover); setCroppingCover(null); setCover(f); }} />}
+      {placing && <PhotoCrop cover file={placing.file} place={placing.fresh ? undefined : place} onCancel={() => setPlacing(null)}
+        onPlace={(p) => { setPlace(p); if (placing.fresh) { setCover(placing.file); setCoverFrom(null); } setPlacing(null); }} />}
       <div className="ep-head">
         <h3>{t('editProfile')}</h3>
         <button type="button" className="icon-btn" onClick={onSaved} aria-label={t('cancel')}><Icon name="close" size={20} /></button>
       </div>
 
-      <div className="ep-cover" style={coverUrl ? { backgroundImage: `url(${coverUrl})` } : undefined}>
+      <div className="ep-cover">
+        {coverUrl && <CoverPhoto url={coverUrl} place={place} />}
         <div className="ep-cover-actions">
           <label className="ep-chip">
             <Icon name="camera" size={16} /> {coverUrl ? t('changeCover') : t('addCover')}
             <input type="file" accept="image/*" hidden onChange={pick(coverThen)} />
           </label>
-          {coverUrl && canAdjust && <button type="button" className="ep-chip" onClick={adjustCover}><Icon name="crop" size={16} /> {t('adjustCover')}</button>}
+          {coverUrl && <button type="button" className="ep-chip" onClick={adjustCover}><Icon name="crop" size={16} /> {t('adjustCover')}</button>}
           {coverUrl && <button type="button" className="ep-chip" onClick={() => { setCover(null); setCoverFrom(null); }} aria-label={t('removeCover')}><Icon name="trash" size={16} /></button>}
         </div>
       </div>

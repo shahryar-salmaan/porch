@@ -211,6 +211,30 @@ internal const val MOST_HEADS = 4
 internal fun headToReplace(used: Map<String, Long>, open: String?, most: Int = MOST_HEADS): String? =
     if (used.size < most) null else used.filterKeys { it != open }.minByOrNull { it.value }?.key
 
+/** Does the X hold a head whose middle is [away] dp from its own? It takes hold close by, and lets go a little further off. */
+internal fun onTheX(away: Float, held: Boolean) = away < if (held) 118f else 88f
+
+/** The round X the heads are dropped on; [red] (0..1) while it holds them. */
+@SuppressLint("ViewConstructor")
+private class CloseCircle(context: Context) : View(context) {
+    var red = 0f
+        set(v) { if (field != v) { field = v; invalidate() } }
+    private val fill = Paint(Paint.ANTI_ALIAS_FLAG)
+    private val line = Paint(Paint.ANTI_ALIAS_FLAG).apply { color = Color.WHITE; style = Paint.Style.STROKE; strokeCap = Paint.Cap.ROUND }
+    override fun onDraw(canvas: Canvas) {
+        val c = width / 2f
+        val unit = width / 64f
+        fun mix(a: Int, b: Int) = (a + (b - a) * red).toInt()
+        fill.color = Color.argb(mix(235, 255), mix(44, 255), mix(44, 48), mix(48, 64))
+        canvas.drawCircle(c, c, c, fill)
+        line.strokeWidth = 1.5f * unit; line.alpha = 70
+        canvas.drawCircle(c, c, c - unit, line)
+        line.strokeWidth = 3f * unit; line.alpha = 255
+        val r = 9.5f * unit
+        canvas.drawLine(c - r, c - r, c + r, c + r, line); canvas.drawLine(c + r, c - r, c - r, c + r, line)
+    }
+}
+
 class ChatHeadService : Service() {
     private val LIST = com.porch.app.BubbleActivity.LIST
     companion object {
@@ -239,7 +263,6 @@ class ChatHeadService : Service() {
     private var touching = false
     private val main = Handler(Looper.getMainLooper())
     private val heads = LinkedHashMap<String, Head>()
-    private var closeTarget: View? = null
 
     private inner class Head(val chatId: String, val view: FrameLayout, val image: ImageView, val badge: TextView,
                              val params: WindowManager.LayoutParams) {
@@ -396,6 +419,7 @@ class ChatHeadService : Service() {
         var downX = 0f; var downY = 0f; var startX = 0; var startY = 0; var moved = false
         var velocity: android.view.VelocityTracker? = null
         frame.setOnTouchListener { _, e ->
+            if (drag?.leaving == true) return@setOnTouchListener true   // on their way out
             velocity?.addMovement(e)
             when (e.actionMasked) {
                 MotionEvent.ACTION_DOWN -> {
@@ -411,15 +435,20 @@ class ChatHeadService : Service() {
                 MotionEvent.ACTION_MOVE -> {
                     val dx = e.rawX - downX; val dy = e.rawY - downY
                     if (!moved && hypot(dx, dy) > slop) {
-                        moved = true; removePreview(); showClose()
+                        moved = true; removePreview()
                         startDrag(if (openId == null) order.asReversed().take(3) else listOf(chatId))
+                        buzz(frame, android.view.HapticFeedbackConstants.VIRTUAL_KEY)
                     }
                     if (moved) {
                         if (openId == null) {
                             stackX = startX + dx.toInt(); stackY = startY + dy.toInt()
                         }
-                        drag?.to(startX + dx, startY + dy)
-                        closeTarget?.let { it.scaleX = if (nearClose(e.rawX, e.rawY)) 1.25f else 1f; it.scaleY = it.scaleX }
+                        drag?.let { d ->
+                            val was = d.held
+                            d.to(startX + dx, startY + dy)
+                            // felt when the X takes them, and lighter when they are pulled off it again
+                            if (d.held != was) buzz(frame, if (d.held) android.view.HapticFeedbackConstants.LONG_PRESS else android.view.HapticFeedbackConstants.CLOCK_TICK)
+                        }
                     }
                 }
                 MotionEvent.ACTION_UP, MotionEvent.ACTION_CANCEL -> {
@@ -429,12 +458,14 @@ class ChatHeadService : Service() {
                     val vx = velocity?.xVelocity ?: 0f; val vy = velocity?.yVelocity ?: 0f
                     velocity?.recycle(); velocity = null
                     frame.animate().scaleX(1f).scaleY(1f).setDuration(80).start()
-                    val close = moved && nearClose(e.rawX, e.rawY)
-                    hideClose()
+                    val close = moved && e.actionMasked == MotionEvent.ACTION_UP && drag?.held == true
+                    if (!close) drag?.hideX()
                     val stacked = openId == null
                     when {
-                        close && stacked -> stopSelf()          // the whole stack goes
-                        close -> { dropDrag(); removeHead(chatId) }
+                        close -> {
+                            buzz(frame, if (Build.VERSION.SDK_INT >= 30) android.view.HapticFeedbackConstants.CONFIRM else android.view.HapticFeedbackConstants.VIRTUAL_KEY)
+                            close(chatId, all = stacked)
+                        }
                         moved && !stacked -> settle { startX to startY }
                         moved -> snapStack(vx, vy)
                         e.actionMasked == MotionEvent.ACTION_UP -> when {
@@ -726,7 +757,7 @@ class ChatHeadService : Service() {
      * falls behind with that, and the heads floated along half a second late.) The real windows stay where they are,
      * unseen, and take the heads' place again once they have settled.
      */
-    private inner class Drag(ids: List<String>) : android.view.Choreographer.FrameCallback {
+    private inner class Drag(private val ids: List<String>) : android.view.Choreographer.FrameCallback {
         inner class Piece(val view: FrameLayout, val badge: TextView, var x: Float, var y: Float) {
             fun put(toX: Float, toY: Float) { x = toX; y = toY; view.translationX = toX; view.translationY = toY }
         }
@@ -745,7 +776,68 @@ class ChatHeadService : Service() {
         private var frames = 0
         private var over = false
 
+        // The X, like Messenger's: it rises from the bottom over a dark shade, leans a little towards the heads, and
+        // takes them when they come close. (Before, a small grey X stood still and the heads just vanished on it.)
+        /** The X holds the heads: letting go now closes them. */
+        var held = false
+            private set
+        var leaving = false
+            private set
+        private val shade = View(this@ChatHeadService).apply {
+            background = GradientDrawable(GradientDrawable.Orientation.BOTTOM_TOP, intArrayOf(Color.argb(210, 0, 0, 0), Color.argb(90, 0, 0, 0), Color.TRANSPARENT)); alpha = 0f
+        }
+        private val cross = CloseCircle(this@ChatHeadService).apply { alpha = 0f; contentDescription = "Drop here to close" }
+        private var wanted = true      // the X is up, or going away
+        private var risen = 0f
+        private var pull = 0f          // 0 at the finger, 1 on the X
+        private val room = dp(68)      // a head with its room around it
+        private fun crossX() = cross.left + cross.width / 2f
+        private fun crossY() = cross.top + cross.height / 2f
+
+        fun hideX() { wanted = false; held = false }
+
+        /** The heads and the X shrink away downwards, then [done]. */
+        fun leave(done: () -> Unit) {
+            leaving = true
+            shade.animate().alpha(0f).setDuration(200).start()
+            val anim = android.animation.ValueAnimator.ofFloat(1f, 0f).setDuration(200)
+            settling = anim
+            val from = cross.translationY; val big = cross.scaleX; val sizes = pieces.map { it.view.scaleX }; val places = pieces.map { it.y }
+            anim.interpolator = android.view.animation.AccelerateInterpolator(1.4f)
+            anim.addUpdateListener {
+                val f = it.animatedValue as Float
+                val down = (1 - f) * dp(36)
+                cross.scaleX = big * f; cross.scaleY = big * f; cross.translationY = from + down; cross.alpha = f
+                pieces.forEachIndexed { i, p -> p.put(p.x, places[i] + down); p.view.scaleX = sizes[i] * f; p.view.scaleY = sizes[i] * f; p.view.alpha = f }
+            }
+            anim.addListener(object : android.animation.AnimatorListenerAdapter() {
+                override fun onAnimationEnd(a: android.animation.Animator) { if (drag === this@Drag) done() }
+            })
+            anim.start()
+        }
+
+        private fun moveX() {
+            risen += ((if (wanted) 1f else 0f) - risen) * 0.2f
+            pull += ((if (held) 1f else 0f) - pull) * 0.35f
+            if (held && pull > 0.995f) pull = 1f
+            shade.alpha = risen
+            cross.alpha = risen
+            val near = if (settling == null) 1 - pull else 0f
+            cross.translationX = (x + room / 2f - crossX()) * 0.05f * near * risen
+            cross.translationY = (1 - risen) * dp(110) + (y + room / 2f - crossY()).coerceAtMost(0f) * 0.03f * near * risen
+            cross.scaleX = 1 + 0.32f * pull; cross.scaleY = cross.scaleX
+            cross.red = pull
+        }
+
+        /** Where the front head shows: at the finger, or drawn onto the X. */
+        private fun place() {
+            val k = pull
+            pieces.firstOrNull()?.put(x + (crossX() + cross.translationX - room / 2f - x) * k, y + (crossY() + cross.translationY - room / 2f - y) * k)
+        }
+
         fun show(): Boolean {
+            layer.addView(shade, FrameLayout.LayoutParams(FrameLayout.LayoutParams.MATCH_PARENT, dp(260), Gravity.BOTTOM))
+            layer.addView(cross, FrameLayout.LayoutParams(dp(64), dp(64), Gravity.BOTTOM or Gravity.CENTER_HORIZONTAL).apply { bottomMargin = dp(84) })
             // the front head is drawn last, on top
             pieces.asReversed().forEach { layer.addView(it.view, FrameLayout.LayoutParams(dp(68), dp(68))) }
             val p = WindowManager.LayoutParams(
@@ -759,15 +851,22 @@ class ChatHeadService : Service() {
         }
 
         /** Where the finger wants the front head. */
-        fun to(toX: Float, toY: Float) { if (settling == null) { x = toX; y = toY; pieces.firstOrNull()?.put(x, y) } }
+        fun to(toX: Float, toY: Float) {
+            if (settling != null) return
+            x = toX; y = toY
+            if (cross.width > 0) held = onTheX(hypot(x + room / 2f - crossX(), y + room / 2f - crossY()) / dp(1), held)
+            place()
+        }
 
         override fun doFrame(t: Long) {
             if (over) return
             // the real heads go once the layer has surely been drawn
-            if (++frames == 3) heads.values.forEach { it.image.alpha = 0f; it.badge.alpha = 0f }
+            if (++frames == 3) ids.forEach { id -> heads[id]?.let { it.image.alpha = 0f; it.badge.alpha = 0f } }
+            if (!leaving) moveX()
+            if (settling == null && (held || pull > 0f)) place()
             // the heads behind trail after the front one instead of moving as one block
             if (settling == null) pieces.forEachIndexed { depth, it ->
-                if (depth > 0) { val k = 0.42f / depth; it.put(it.x + (x - it.x) * k, it.y + (y + minOf(depth, 2) * dp(7) - it.y) * k) }
+                if (depth > 0) { val k = 0.42f / depth; val front = pieces[0]; it.put(it.x + (front.x - it.x) * k, it.y + (front.y + minOf(depth, 2) * dp(7) * (1 - pull) - it.y) * k) }
             }
             android.view.Choreographer.getInstance().postFrameCallback(this)
         }
@@ -840,33 +939,20 @@ class ChatHeadService : Service() {
     }
     private fun showReal() = heads.values.forEach { it.image.alpha = 1f; it.badge.alpha = 1f }
 
-    private fun nearClose(x: Float, y: Float): Boolean {
-        val m = resources.displayMetrics
-        return abs(x - m.widthPixels / 2f) < dp(70) && y > m.heightPixels - dp(170)
-    }
+    /** A small buzz in the finger, when the phone has touch feedback on. */
+    private fun buzz(view: View, kind: Int) { runCatching { view.performHapticFeedback(kind) } }
 
-    private fun showClose() {
-        if (closeTarget != null) return
-        val v = TextView(this).apply {
-            text = "✕"
-            textSize = 22f
-            setTextColor(Color.WHITE)
-            gravity = Gravity.CENTER
-            contentDescription = "Drop here to close"
-            background = GradientDrawable().apply { shape = GradientDrawable.OVAL; setColor(Color.argb(200, 20, 20, 20)) }
-            layoutParams = FrameLayout.LayoutParams(dp(56), dp(56))
+    /** Let go on the X: the heads and the X shrink away together, then they are closed for real. */
+    private fun close(chatId: String, all: Boolean) {
+        val d = drag ?: return
+        d.leave {
+            if (all) stopSelf()   // the whole stack goes (they stay unseen until the service has ended)
+            else {
+                drag = null; removeHead(chatId)
+                if (chatId in heads) drag = d   // it was the last one: all of them are going
+                else { showReal(); d.remove(soon = false) }
+            }
         }
-        val p = WindowManager.LayoutParams(dp(56), dp(56), overlayType,
-            WindowManager.LayoutParams.FLAG_NOT_FOCUSABLE or WindowManager.LayoutParams.FLAG_NOT_TOUCHABLE, PixelFormat.TRANSLUCENT).apply {
-            gravity = Gravity.BOTTOM or Gravity.CENTER_HORIZONTAL
-            y = dp(64)
-        }
-        runCatching { wm.addView(v, p); closeTarget = v }
-    }
-
-    private fun hideClose() {
-        closeTarget?.let { runCatching { wm.removeView(it) } }
-        closeTarget = null
     }
 
     /** Opens the chat (or the chat list) in the floating window; the heads line up in a row above it, like Messenger. */
@@ -1095,7 +1181,6 @@ class ChatHeadService : Service() {
         main.removeCallbacks(goHome)
         main.removeCallbacks(neverOpened)
         removePreview()
-        hideClose()
         heads.values.forEach { runCatching { wm.removeView(it.view) } }
         heads.clear()
         order.clear()

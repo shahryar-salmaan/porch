@@ -18,3 +18,6 @@ export function settle(pending, messageId, tap) {
   const { [messageId]: _, ...rest } = pending;
   return rest;
 }
+
+/** What you can pick on a message: the usual five have a black tick after them. Your own set stays as you made it. */
+export const forMessages = (set, usual) => (usual ? [...set, { kind: '✔️', emoji: '✔️' }] : set);

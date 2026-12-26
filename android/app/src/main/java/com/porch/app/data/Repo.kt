@@ -1155,7 +1155,7 @@ object Repo {
 
     /** Takes away the picture files of something of yours that is gone (a post, a comment), here and at the photo helper. */
     suspend fun deleteMyPhotos(profileId: String, urls: List<String>) {
-        val paths = urls.mapNotNull { it.substringAfter("/object/public/photos/", "").takeIf { p -> p.startsWith("$profileId/") && "/stickers/" !in p } }
+        val paths = urls.mapNotNull { it.substringBefore('?').substringAfter("/object/public/photos/", "").takeIf { p -> p.startsWith("$profileId/") && "/stickers/" !in p } }
         if (paths.isEmpty()) return
         runCatching { FileHost.remove(paths) }
     }

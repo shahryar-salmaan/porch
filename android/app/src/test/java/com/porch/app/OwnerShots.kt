@@ -155,6 +155,9 @@ class OwnerShots {
             shot("shop-$k", k != "name") { com.porch.app.ui.apps.ShopBody(shop, null, me, k, {}, false, {}, {}) }
         }
         shot("shop-item", true) { com.porch.app.ui.apps.ShopSheetBody(items.first { it.id == "starlight" }, shop, me, null, false, true, {}, {}, {}, { _, _ -> }) }
+        shot("shop-theme") { com.porch.app.ui.apps.ShopSheetBody(items.first { it.id == "dusk" }, shop.copy(wears = emptyMap()), me, null, false, false, {}, {}, {}, { _, _ -> }) }
+        shot("shop-chat-theme", true) { com.porch.app.ui.apps.ShopSheetBody(items.first { it.kind == "theme" }, shop, me, null, false, false, {}, {}, {}, { _, _ -> }) }
+        shot("shop-tiles", true) { com.porch.app.ui.apps.ShopBody(shop.copy(items = items.filter { it.kind == "profile" }), null, me, "profile", {}, false, {}, {}) }
         shot("shop-free", true) { com.porch.app.ui.apps.ShopSheetBody(items.first { it.id == "palestine" }, shop, me, null, false, false, {}, {}, {}, { _, _ -> }) }
         assertEquals(true, shop.wears(items.first { it.id == "aurora" })); assertEquals(false, shop.wears(items.first { it.id == "river" }))
         // every layer of every drawing can be read, and has a colour the app knows

@@ -345,10 +345,13 @@ fun MainScreen() {
             // Slides away (instead of fading) when a screen opens on top, so nothing jumps.
             // Starts visible, so it doesn't slide in when the app opens.
             val barState = remember { MutableTransitionState(true) }
+            // out of a chat everything is there at once, the bar too
+            val fromChat = remember { booleanArrayOf(false) }
+            if (!onTab) fromChat[0] = dest?.hasRoute(ChatRoute::class) == true
             barState.targetState = onTab
             AnimatedVisibility(
                 barState,
-                enter = slideInVertically(tween(260, easing = FastOutSlowInEasing)) { it },
+                enter = if (fromChat[0]) androidx.compose.animation.EnterTransition.None else slideInVertically(tween(260, easing = FastOutSlowInEasing)) { it },
                 exit = slideOutVertically(tween(200, easing = FastOutLinearInEasing)) { it },
             ) {
                 val current = tabs[pager.currentPage].route
@@ -378,12 +381,13 @@ fun MainScreen() {
             // Push and pop use the same easing and reverse each other's direction, with opaque page surfaces.
             enterTransition = { slideInHorizontally(tween(240, easing = FastOutSlowInEasing)) { it } },
             exitTransition = { slideOutHorizontally(tween(240, easing = FastOutSlowInEasing)) { -(it * 0.15f).toInt() } },
-            popEnterTransition = { slideInHorizontally(tween(240, easing = FastOutSlowInEasing)) { -(it * 0.15f).toInt() } },
-            popExitTransition = { slideOutHorizontally(tween(240, easing = FastOutSlowInEasing)) { it } },
+            // Leaving a chat has no movement at all, like Messenger (the owner's wish).
+            popEnterTransition = { if (leavesChat()) androidx.compose.animation.EnterTransition.None else slideInHorizontally(tween(240, easing = FastOutSlowInEasing)) { -(it * 0.15f).toInt() } },
+            popExitTransition = { if (leavesChat()) androidx.compose.animation.ExitTransition.None else slideOutHorizontally(tween(240, easing = FastOutSlowInEasing)) { it } },
             // Swiping back: the page follows your finger off to the side, the same way as the back arrow.
             // (Without these the library shrinks the page into a small floating box.)
-            predictivePopEnterTransition = { _ -> slideInHorizontally(tween(240, easing = LinearEasing)) { -(it * 0.15f).toInt() } },
-            predictivePopExitTransition = { _ -> slideOutHorizontally(tween(240, easing = LinearEasing)) { it } },
+            predictivePopEnterTransition = { _ -> if (leavesChat()) androidx.compose.animation.EnterTransition.None else slideInHorizontally(tween(240, easing = LinearEasing)) { -(it * 0.15f).toInt() } },
+            predictivePopExitTransition = { _ -> if (leavesChat()) androidx.compose.animation.ExitTransition.None else slideOutHorizontally(tween(240, easing = LinearEasing)) { it } },
         ) {
             page<HomeRoute> { MainTabsPager(mainTabs) { n -> TabPage(tabPad) { when (tabs[n].route) {
                 HomeRoute -> {
@@ -499,3 +503,7 @@ private inline fun <reified T : Any> NavGraphBuilder.page(
         Box(Modifier.fillMaxSize().background(MaterialTheme.colorScheme.background)) { anim.content(entry) }
     }
 }
+
+/** Going back out of a conversation: the page underneath shows at once. */
+internal fun androidx.compose.animation.AnimatedContentTransitionScope<androidx.navigation.NavBackStackEntry>.leavesChat() =
+    initialState.destination.hasRoute(ChatRoute::class)

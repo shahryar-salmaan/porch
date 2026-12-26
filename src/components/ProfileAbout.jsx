@@ -80,7 +80,9 @@ export function About({ profileId, given }) {
     // the year only when they chose to show it (their own view gets their settings back: visibility is set)
     const withYear = d.birth_year_hidden === false && (d.visibility == null || d.show_birth_year);
     const opts = withYear ? { day: 'numeric', month: 'long', year: 'numeric' } : { day: 'numeric', month: 'long' };
-    rows.push(['cake', t('ab_birthday', { date: new Date(`${d.birthday}T00:00:00`).toLocaleDateString(t.lang === 'bn' ? 'bn-BD' : 'en-GB', opts) })]);
+    const date = new Date(`${d.birthday}T00:00:00`).toLocaleDateString(t.lang === 'bn' ? 'bn-BD' : 'en-GB', opts);
+    // the cake says what it is; the word is only for screen readers
+    rows.push(['cake', <span role="img" aria-label={t('ab_birthday', { date })}>{date}</span>]);
   }
   if (d.languages?.length) rows.push(['globe', t('ab_speaks', { list: joinAnd(t, d.languages) })]);
   if (d.website) rows.push(['link', <a className="link" href={d.website} target="_blank" rel="noreferrer noopener nofollow">{shortLink(d.website)}</a>]);

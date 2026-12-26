@@ -126,7 +126,7 @@ tap More; look menu "View as"; tap "View as"; look view-as "connected to you see
 sh_ input keyevent 4
 go notifications notifications "Porch has a new look"
 go friends friends "Friends"
-go notes apps/notes "Notes"
+go notes apps/notes "Notes"; tap "New note"; look new-note "Title"; sh_ input keyevent 4; sh_ input keyevent 4
 go calendar apps/calendar "Calendar"
 go wallet apps/wallet "Wallet"
 go games apps/games "Games"

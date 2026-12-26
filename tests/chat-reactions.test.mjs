@@ -1,6 +1,6 @@
 import test from 'node:test';
 import assert from 'node:assert/strict';
-import { settle, withMine, withPending } from '../src/lib/chatReactions.js';
+import { forMessages, settle, withMine, withPending } from '../src/lib/chatReactions.js';
 
 const row = (m, p, emoji) => ({ message_id: m, profile_id: p, emoji });
 test('a reload without your new reaction does not hide it', () => {
@@ -19,4 +19,9 @@ test('an older tap finishing keeps the newer one', () => {
   const first = { emoji: '👍' }, second = { emoji: '❤️' };
   assert.deepEqual(settle({ 7: second }, 7, first), { 7: second });
   assert.deepEqual(settle({ 7: second }, 7, second), {});
+});
+test('the usual reactions on a message end with a black tick, your own set stays yours', () => {
+  const set = (list) => list.map((emoji) => ({ kind: emoji, emoji }));
+  assert.deepEqual(forMessages(set(['❤️', '😆', '😮', '😢', '😡']), true).map((r) => r.emoji), ['❤️', '😆', '😮', '😢', '😡', '✔️']);
+  assert.deepEqual(forMessages(set(['🔥', '❤️']), false).map((r) => r.emoji), ['🔥', '❤️']);
 });

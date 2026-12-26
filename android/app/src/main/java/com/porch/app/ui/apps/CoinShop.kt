@@ -181,14 +181,14 @@ internal fun Shop.look(): Map<String, ShopItem> = wears.mapNotNull { (k, id) -> 
 
 /** The top of a profile as others see it, with everything in [look]. */
 @Composable
-internal fun ShopPreview(who: Wearer, look: Map<String, ShopItem>, modifier: Modifier = Modifier) {
+internal fun ShopPreview(who: Wearer, look: Map<String, ShopItem>, modifier: Modifier = Modifier, whole: Boolean = false) {
     val base = MaterialTheme.colorScheme.surfaceContainer
     com.porch.app.ui.components.OnWash(look["profile"]) { Column(modifier.fillMaxWidth().clip(RoundedCornerShape(22.dp)).background(base).then(profileWash(look["profile"]))) {
         val tint = look["profile"]?.shades?.firstOrNull() ?: com.porch.app.ui.components.avatarColor(who.name)
         Box(Modifier.fillMaxWidth().height(144.dp)) {
             Box(Modifier.fillMaxWidth().height(110.dp).background(Brush.verticalGradient(listOf(tint.copy(alpha = 0.45f), tint.copy(alpha = 0.12f))))) {
-                if (who.cover != null) coil3.compose.AsyncImage(who.cover, null, contentScale = androidx.compose.ui.layout.ContentScale.Crop, modifier = Modifier.fillMaxSize())
-                look["effect"]?.let { CoverEffect(it, fall = 220.dp) }
+                if (who.cover != null) com.porch.app.ui.components.CoverImage(who.cover, null)
+                look["effect"]?.let { CoverEffect(it, fall = if (whole) 400.dp else 220.dp) }
             }
             Box(Modifier.align(Alignment.BottomStart).padding(start = Space.lg).then(if (look["frame"] == null) Modifier.background(base, androidx.compose.foundation.shape.CircleShape) else Modifier).padding(4.dp)) { Avatar(who.avatar, who.name, 76.dp, frame = look["frame"]) }
         }
@@ -196,7 +196,57 @@ internal fun ShopPreview(who: Wearer, look: Map<String, ShopItem>, modifier: Mod
             BigName(who.name, MaterialTheme.typography.headlineSmall.copy(fontWeight = FontWeight.ExtraBold), look)
             Text("@${who.username}", style = MaterialTheme.typography.bodyMedium, color = MaterialTheme.colorScheme.onSurfaceVariant)
         }
+        if (whole) RestOfProfile()
     } }
+}
+
+/** What comes under the name on a profile, only drawn, so the colours show as they will. */
+@Composable
+private fun RestOfProfile() = Column(Modifier.padding(horizontal = Space.lg).padding(bottom = Space.lg), verticalArrangement = Arrangement.spacedBy(Space.md)) {
+    val ink = MaterialTheme.colorScheme.onSurface
+    val box = MaterialTheme.colorScheme.surfaceContainerHigh
+    @Composable fun line(part: Float) = Box(Modifier.fillMaxWidth(part).height(9.dp).background(ink.copy(alpha = 0.28f), androidx.compose.foundation.shape.CircleShape))
+    line(0.75f)
+    line(0.5f)
+    Row(horizontalArrangement = Arrangement.spacedBy(Space.sm)) {
+        listOf("Follow", "Message").forEach { t ->
+            Box(Modifier.weight(1f).height(36.dp).background(box, RoundedCornerShape(10.dp)), contentAlignment = Alignment.Center) { Text(t, style = MaterialTheme.typography.labelLarge, fontWeight = FontWeight.SemiBold) }
+        }
+    }
+    Column(Modifier.fillMaxWidth().background(MaterialTheme.colorScheme.surfaceContainer, RoundedCornerShape(18.dp)).padding(Space.lg), verticalArrangement = Arrangement.spacedBy(Space.md)) {
+        Text("About", style = MaterialTheme.typography.titleSmall, fontWeight = FontWeight.Bold)
+        listOf(PorchIcons.Home to 0.5f, PorchIcons.Cake to 0.35f).forEach { (icon, part) ->
+            Row(verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(Space.md)) { Icon(icon, null, Modifier.size(18.dp)); line(part) }
+        }
+    }
+}
+
+/** A chat theme in a chat: yours are the coloured ones. */
+@Composable
+internal fun ThemeTalk(item: ShopItem, who: Wearer) = Column(
+    Modifier.fillMaxWidth().clip(RoundedCornerShape(22.dp)).background(MaterialTheme.colorScheme.background).padding(Space.md), verticalArrangement = Arrangement.spacedBy(4.dp),
+) {
+    val brush = Brush.verticalGradient(item.shades.ifEmpty { listOf(Color.Gray) }.let { it + it.last() })
+    listOf(false to "Cha at 5?", true to "Yes! Same place as last time?", true to "I'll bring the samosas", false to "Best news today", true to "See you there").forEachIndexed { i, (mine, words) ->
+        if (i == 1 || i == 3) Spacer(Modifier.height(4.dp))
+        Row(Modifier.fillMaxWidth(), horizontalArrangement = if (mine) Arrangement.End else Arrangement.Start) {
+            Text(words, Modifier.clip(RoundedCornerShape(18.dp)).then(if (mine) Modifier.background(brush) else Modifier.background(MaterialTheme.colorScheme.surfaceContainerHigh)).padding(horizontal = 14.dp, vertical = 9.dp),
+                color = if (mine) Color.White else MaterialTheme.colorScheme.onSurface, style = MaterialTheme.typography.bodyLarge)
+        }
+    }
+}
+
+/** A profile theme, small: a tiny profile in its real colours (the plain colours are much stronger than what you get). */
+@Composable
+private fun ThemeTile(item: ShopItem, size: Dp) = Box(Modifier.fillMaxWidth().height(size).clip(RoundedCornerShape(14.dp)).then(profileWash(item))) {
+    val ink = MaterialTheme.colorScheme.onSurface
+    val a = item.shades.firstOrNull() ?: Color.Gray
+    Box(Modifier.fillMaxWidth().height(size * 0.3f).background(Brush.verticalGradient(listOf(a.copy(alpha = 0.95f), a.copy(alpha = 0.6f)))))
+    Box(Modifier.padding(start = 8.dp, top = size * 0.14f).size(size * 0.34f).background(MaterialTheme.colorScheme.background, androidx.compose.foundation.shape.CircleShape).padding(2.dp)
+        .background(ink.copy(alpha = 0.35f), androidx.compose.foundation.shape.CircleShape))
+    Column(Modifier.padding(start = 8.dp, top = size * 0.58f), verticalArrangement = Arrangement.spacedBy(size * 0.08f)) {
+        listOf(0.5f, 0.75f).forEach { Box(Modifier.fillMaxWidth(it).height(size * 0.08f).background(ink.copy(alpha = 0.45f), androidx.compose.foundation.shape.CircleShape)) }
+    }
 }
 
 /** What one thing looks like, on you. */
@@ -208,7 +258,7 @@ internal fun ShopPicture(item: ShopItem, me: Wearer, size: Dp) {
             Text(me.name, style = nameStyle(MaterialTheme.typography.titleMedium.copy(fontWeight = FontWeight.ExtraBold, lineHeight = 22.sp, textAlign = TextAlign.Center), mapOf(item.kind to item), moving = true),
                 maxLines = 2, overflow = TextOverflow.Ellipsis)
         }
-        "profile" -> Box(Modifier.fillMaxWidth().height(size).clip(RoundedCornerShape(14.dp)).background(Brush.linearGradient(item.shades.ifEmpty { listOf(Color.Gray) }.let { it + it.last() })))
+        "profile" -> ThemeTile(item, size)
         "effect" -> Box(Modifier.fillMaxWidth().height(size).clip(RoundedCornerShape(14.dp)).background(Brush.verticalGradient(listOf(Color(0xFF3B4A6B), Color(0xFF20263A))))) { CoverEffect(item, Modifier.fillMaxSize()) }
         else -> Column(Modifier.size(size * 1.3f, size), verticalArrangement = Arrangement.spacedBy(size * 0.06f, Alignment.CenterVertically)) {
             val text = (size.value * 0.18f).sp
@@ -261,8 +311,9 @@ internal fun ShopSheetBody(
     val enough = shop.balance >= item.price
     val grey = MaterialTheme.colorScheme.onSurfaceVariant
     Column(Modifier.fillMaxWidth().padding(horizontal = Space.xl), horizontalAlignment = Alignment.CenterHorizontally, verticalArrangement = Arrangement.spacedBy(Space.sm)) {
-        if (item.kind == "theme") Box(Modifier.padding(vertical = Space.md)) { ShopPicture(item, who, 112.dp) }
-        else ShopPreview(who, (if (giftTo == null) shop.look() else emptyMap()) + (item.kind to item))
+        if (item.kind == "theme") Box(Modifier.padding(vertical = Space.md)) { ThemeTalk(item, who) }
+        // a theme colours the whole top of a profile and an effect falls over it: a small piece looked nothing like it
+        else ShopPreview(who, (if (giftTo == null) shop.look() else emptyMap()) + (item.kind to item), whole = item.kind == "profile" || item.kind == "effect")
         Text(when { giftTo != null -> "$giftTo gets it at once and chooses if they use it."; item.kind == "theme" -> "Yours to keep, for any of your chats: open the chat, then Customize."; else -> (if (item.price == 0L) "Free for everyone, and yours to keep." else "Pay once and keep it.") },
             style = MaterialTheme.typography.bodyMedium, color = grey, textAlign = TextAlign.Center, modifier = Modifier.padding(bottom = Space.sm))
         if (giftTo != null) {

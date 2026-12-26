@@ -5,7 +5,7 @@ import { useT } from '../lib/i18n.jsx';
 import { showError, toast } from '../lib/feedback.jsx';
 import { setLook } from '../lib/looks.js';
 import { loadShop } from '../lib/shop.js';
-import { Avatar, LoadFailed, PersonName, avatarColor } from './Bits.jsx';
+import { Avatar, LoadFailed, PersonName, avatarColor, CoverPhoto } from './Bits.jsx';
 import ShopEffect from './ShopEffect.jsx';
 import { Icon } from './Icons.jsx';
 
@@ -81,17 +81,25 @@ const worn = (item, shop) => shop.wears[item.kind] === item.id;
 export const wornItems = (shop) => Object.fromEntries(Object.entries(shop.wears).map(([k, id]) => [k, shop.items.find((i) => i.id === id)]).filter(([, i]) => i));
 
 /** Your profile's top as others see it, with everything you wear (and what you are trying on). */
-export function Preview({ me, look }) {
+export function Preview({ me, look, whole = false }) {
+  const t = useT();
   return (
     <div className={`shop-preview ${look.profile ? 'themed-profile' : ''}`} style={look.profile && { '--pa': look.profile.colors[0], '--pb': look.profile.colors[1] }}>
       <div className={`profile-cover ${me.cover_url ? '' : 'empty'}`} style={me.cover_url ? undefined : { '--tint': look.profile?.colors[0] || avatarColor(me.display_name) }}>
-        {me.cover_url && <img src={me.cover_url} alt="" />}
+        {me.cover_url && <CoverPhoto url={me.cover_url} />}
       </div>
       {look.effect && <ShopEffect item={look.effect} tall />}
       <div className="shop-preview-me">
         <Avatar profile={{ ...me, id: null }} size={76} frame={look.frame} />
         <div><strong className="shop-preview-name"><PersonName profile={me} look={look} big /></strong><span className="muted small block">@{me.username}</span></div>
       </div>
+      {whole && (
+        <div className="shop-rest" aria-hidden="true">
+          <i style={{ width: '75%' }} /><i style={{ width: '50%' }} />
+          <div className="shop-rest-btns"><span>{t('follow')}</span><span>{t('message')}</span></div>
+          <div className="shop-rest-about"><strong>{t('about')}</strong><span><Icon name="home" size={18} /><i style={{ width: '50%' }} /></span><span><Icon name="cake" size={18} /><i style={{ width: '35%' }} /></span></div>
+        </div>
+      )}
     </div>
   );
 }
@@ -108,12 +116,22 @@ export function ItemPicture({ item, me, size }) {
   const t = useT();
   if (item.kind === 'frame') return <Avatar profile={{ ...me, id: null }} size={size} frame={item} />;
   if (item.kind === 'name' || item.kind === 'font') return <span className="shop-pic-name" style={{ height: size, fontSize: size * 0.27 }}><span><PersonName profile={me} look={{ [item.kind]: item }} big /></span></span>;
-  if (item.kind === 'profile') return <span className="shop-pic-tile" style={{ height: size, background: `linear-gradient(160deg, ${item.colors[0]}, ${item.colors[1]})` }} />;
+  if (item.kind === 'profile') return <span className="shop-pic-tile shop-pic-profile" style={{ height: size, '--pa': item.colors[0], '--pb': item.colors[1] }}><i /><b /><u /><u /></span>;
   if (item.kind === 'effect') return <span className="shop-pic-tile dark" style={{ height: size }}><ShopEffect item={item} /></span>;
   return (
     <span className="shop-pic-theme" style={{ height: size, fontSize: size * 0.18 }} aria-hidden="true">
       <i>{t('shopHi')}</i><b style={{ background: `linear-gradient(135deg, ${item.colors[0]}, ${item.colors[1]})` }}>{t('shopHello')}</b>
     </span>
+  );
+}
+
+/** A chat theme in a chat: yours are the coloured ones. */
+function ThemeTalk({ item }) {
+  const t = useT();
+  return (
+    <div className="shop-talk" aria-hidden="true" style={{ '--pa': item.colors[0], '--pb': item.colors[1] }}>
+      <i>{t('shopTalk1')}</i><b>{t('shopTalk2')}</b><b>{t('shopTalk3')}</b><i>{t('shopTalk4')}</i><b>{t('shopTalk5')}</b>
+    </div>
   );
 }
 
@@ -183,8 +201,8 @@ export function ShopItemSheet({ item, shop, onClose, onShop }) {
           </>
         ) : (
           <>
-            {item.kind === 'theme' ? <div className="shop-big"><ItemPicture item={item} me={me} size={112} /></div>
-              : <Preview me={to || me} look={{ ...(to ? {} : wornItems(shop)), [item.kind]: item }} />}
+            {item.kind === 'theme' ? <ThemeTalk item={item} />
+              : <Preview me={to || me} look={{ ...(to ? {} : wornItems(shop)), [item.kind]: item }} whole={item.kind === 'profile' || item.kind === 'effect'} />}
             <p className="muted small shop-about">{item.kind === 'theme' ? t('shop_theme_about') : t(to ? 'shopGiftAbout' : item.price ? 'shopKeep' : 'shopFreeAbout')}</p>
             {to ? (
               <>
