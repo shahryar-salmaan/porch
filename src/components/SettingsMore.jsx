@@ -13,6 +13,7 @@ import { getTheme, setTheme } from '../lib/theme.js';
 import { dataSaverOn, setDataSaver } from '../lib/dataSaver.js';
 import { Avatar, NameBadges } from './Bits.jsx';
 import { ask, showError, toast } from '../lib/feedback.jsx';
+import { isPaused } from '../lib/botNumbers.js';
 import PasswordInput from './PasswordInput.jsx';
 
 // ---------------------------------------------------------------- verification
@@ -374,7 +375,7 @@ export function DeveloperSection() {
   const load = useCallback(async () => {
     const { data } = await supabase
       .from('bots')
-      .select('profile_id, can_post, can_read, created_at, profile:profiles(id, username, display_name, avatar_url, bio, is_bot)')
+      .select('profile_id, can_post, can_read, created_at, paused_at, paused_until, pause_reason, profile:profiles(id, username, display_name, avatar_url, bio, is_bot)')
       .eq('owner_id', accountId)
       .order('created_at');
     setBots((data || []).filter((b) => b.profile));
@@ -475,6 +476,7 @@ export function DeveloperSection() {
                   <strong>{b.profile.display_name}</strong> <NameBadges profile={b.profile} />
                 </a>
                 <div className="small muted">@{b.profile.username}</div>
+                {isPaused(b) && <div className="small error">{t('bots_byPorch')} {b.pause_reason}</div>}
                 <div className="small">
                   {t('chatAccess')} · {t('postAccess')}: {t(ACCESS_LABEL[b.can_post])} · {t('readAccess')}: {t(ACCESS_LABEL[b.can_read])}
                 </div>

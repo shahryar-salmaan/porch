@@ -60,6 +60,7 @@ import com.porch.app.data.AppRule
 import com.porch.app.data.AppState
 import com.porch.app.data.Errors
 import com.porch.app.data.Repo
+import com.porch.app.data.StaffBots
 import com.porch.app.ui.theme.Space
 import androidx.lifecycle.repeatOnLifecycle
 import kotlinx.coroutines.launch
@@ -75,6 +76,7 @@ fun AdminDashboard(onOpenTab: (String) -> Unit, onOpenProfile: (String) -> Unit 
     var error by remember { mutableStateOf<String?>(null) }
     var days by remember { mutableStateOf(DashboardCache.days) }
     var usage by remember { mutableStateOf(DashboardCache.usage) }
+    var bots by remember { mutableStateOf(0) }
     var newest by remember { mutableStateOf(DashboardCache.newest) }
     val me = AppState.me
     // counted again every 30 seconds, only while this page is on screen
@@ -94,6 +96,7 @@ fun AdminDashboard(onOpenTab: (String) -> Unit, onOpenProfile: (String) -> Unit 
         // all four at once, not one after another
         kotlinx.coroutines.coroutineScope {
             launch { runCatching { Repo.adminOverview() }.onSuccess { data = it; DashboardCache.data = it }.onFailure { if (data == null) error = Errors.message(it) } }
+            if (me?.can("bots.review") == true) launch { runCatching { StaffBots.waiting() }.onSuccess { bots = it } }
             launch { runCatching { Repo.adminActivity() }.onSuccess { days = it; DashboardCache.days = it } }
             launch { runCatching { Repo.adminUsage() }.onSuccess { usage = it; DashboardCache.usage = it } }
             if (me?.can("users.view") == true) launch { runCatching { Repo.adminUsers("", "people", limit = 6) }.onSuccess { newest = it; DashboardCache.newest = it } }
@@ -107,6 +110,7 @@ fun AdminDashboard(onOpenTab: (String) -> Unit, onOpenProfile: (String) -> Unit 
         val waiting = listOfNotNull(
             "Reports".takeIf { me?.can("reports.view") == true }?.let { Waiting(it, n("open_reports"), "report to check", "reports to check", PorchIcons.Flag) },
             "Verification".takeIf { me?.can("verification.review") == true }?.let { Waiting(it, n("pending_verification"), "badge request", "badge requests", PorchIcons.Verified) },
+            "Bots".takeIf { me?.can("bots.review") == true }?.let { Waiting(it, bots, "bot to look at", "bots to look at", PorchIcons.Bot) },
         )
         WaitingCard(waiting, onOpenTab)
         active?.let { ActiveNow(it, people, onOpenProfile) }

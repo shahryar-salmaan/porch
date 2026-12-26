@@ -1,5 +1,7 @@
 package com.porch.app
 
+import com.porch.app.data.BotsNow
+import com.porch.app.data.StaffBot
 import com.porch.app.data.ActiveCounts
 import com.porch.app.data.AuditRow
 import com.porch.app.data.Counted
@@ -68,6 +70,19 @@ class InsightsTest {
         com.porch.app.ui.settings.AuditDetails(listOf(line("content.post_removed", null, "reason" to "spam", "post_id" to 41)), mapOf("a" to "nadia", "b" to "rafi"), {}) {}
         com.porch.app.ui.settings.AuditDetails(listOf(line("user.suspended", at, "days" to 7)), mapOf("a" to "nadia", "b" to "rafi"), {}) {}
     } } }
+
+    @Test fun bots() = listOf(false, true).forEach { dark -> shot("bots", dark) { androidx.compose.foundation.layout.Column {
+        val b = StaffBot("x", "helperbot", "Helper", maker = "rafi", canPost = "requested", note = "A quote every morning", running = true, chats = 4, today = mapOf("messages" to 120, "reactions" to 1), week = mapOf("messages" to 1840, "group changes" to 2))
+        com.porch.app.ui.settings.BotsNumbers(BotsNow(true, 30, 1, 1, 420, listOf(b, b)), {})
+        com.porch.app.ui.settings.BotCard(b, false, {}, {}, {}, { _, _ -> })
+        com.porch.app.ui.settings.BotCard(b.copy(name = "Loud", username = "loudbot", canPost = "yes", running = false, paused = true, pausedByItself = true, pausedUntil = at, pauseReason = "it kept going as fast as it may", reports = 1, blocks = 3), false, {}, {}, {}, { _, _ -> })
+    } } }
+
+    @Test fun whatABotDid() {
+        org.junit.Assert.assertEquals("1,200 messages, 1 comment, 2 changes in groups", com.porch.app.ui.settings.botDid(mapOf("messages" to 1200, "comments" to 1, "updates" to 50, "group changes" to 2)))
+        org.junit.Assert.assertEquals("1 change in a group", com.porch.app.ui.settings.botDid(mapOf("group changes" to 1)))
+        org.junit.Assert.assertEquals("", com.porch.app.ui.settings.botDid(mapOf("updates" to 9)))
+    }
 
     @Test fun problems() = listOf(false, true).forEach { dark -> shot("problems", dark) { androidx.compose.foundation.layout.Column {
         val p = Problem(1, "problem", "The app closes when I open Notes and press the pin.", "Porch 1.0.228, Android 14, Samsung A15", listOf("a", "b"), "new", "", at, "x", "rafi", "Rafi Ahmed")

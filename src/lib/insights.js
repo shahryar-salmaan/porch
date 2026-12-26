@@ -15,7 +15,7 @@ export function percent(n, of) {
   const p = (n * 100) / of;
   return p > 0 && p < 1 ? '<1%' : `${Math.round(p)}%`;
 }
-const CAN_UNDO = new Set(['user.suspended', 'user.banned', 'user.unbanned', 'user.restrict', 'verification.set', 'staff.role_changed', 'staff.powers_changed', 'coins.given', 'coins.taken',
+const CAN_UNDO = new Set(['user.suspended', 'user.banned', 'user.unbanned', 'user.restrict', 'verification.set', 'staff.role_changed', 'staff.powers_changed', 'coins.given', 'coins.taken', 'bot.paused', 'bot.resumed',
   'badge.give', 'badge.take', 'rule.set', 'post.boost', 'profile.reach', 'content.post_removed', 'content.comment_removed']);
 /** Lines the owner can turn back; the database decides (`owner_undo`). The same list is in AuditLog.kt. */
 export function canUndo(r) {

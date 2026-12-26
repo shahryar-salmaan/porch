@@ -11,7 +11,7 @@ Everything is checked by the database, not by the app, so hiding a button never 
 | **Moderator** | Keeps things friendly | Reports; removing posts, comments and reported messages; limits; suspending up to 30 days |
 | **Badge reviewer** | Checks who is who | Badge requests, the recheck list, giving and taking badges, messages as Porch. Never sees ID pictures |
 | **Community manager** | News and events | Messages to everyone, badges, how much a post or person shows in For You, reading reports |
-| **Bot reviewer** | Bots | Decides which bots may post and read the feed (website), reading reports |
+| **Bot reviewer** | Bots | Watches over bots: what each one does, pausing it, what it may do; reading reports |
 | **Support** | Helps people | Looks people up and reads reports; can't change anything |
 
 Everyone on the team sees the overview numbers, can look people up and sees who is on the team.
@@ -90,6 +90,7 @@ them; only the owner can change them, and each change is written in the audit lo
   already have an account can still sign in.
 - **New accounts per network** (per hour, per day): many phones in Bangladesh share one network
   address, so keep the hourly number above 1.
+- **Bots**: how much each bot, and all of them together, may do; when one is paused by itself; and a switch that stops all bots at once.
 - **New accounts**: for the first 24 hours (you can change this) an account gets lower limits
   for posts, comments, friend requests and messages, because spam accounts do their damage right
   after they are made. Set the hours to 0 to turn this off.
@@ -120,3 +121,14 @@ Only the owner has these. Each removal is written in the audit log, and the pers
   guess from the internet connection.
 - **Problems** (owner, admins and support, or anyone you give "Answer problem reports"): what people send in Settings → Report a problem. An
   answer reaches them as a message from Porch.
+
+## Bots
+
+**Staff tools → Bots** (app and website) lists every bot, the ones that need a look first: asked for something,
+reported, or paused by itself. You see how much each one did today and in the last 7 days, how many chats it is in and
+how many people blocked it, never what it reads or writes in chats. Only the owner and admins see who made it.
+
+- **Pause** stops a bot at once, for an hour, a day, a week or until you resume it. Its maker sees your reason.
+- A bot that goes as fast as it may in 30 minutes of one day is paused by itself for 24 hours.
+- **Take back** ends its permission to post or to read the feed.
+- Every pause is in the audit log and the owner can undo it.

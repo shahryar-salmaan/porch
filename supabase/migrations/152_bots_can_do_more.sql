@@ -8,6 +8,10 @@
 --
 -- Cheap on purpose: a bot is told "there is something new" over a live channel only it knows (no words in it) and
 -- then asks once, instead of asking every few seconds. Bots that aren't running cost nothing.
+--
+-- Kept in bounds: every call goes through bot_from_key (paused bots, or all of them, stop there) and is counted by
+-- bot_slow. The limits are rules (`bots.*`, staff tools). A bot that is at its limit again and again pauses itself.
+-- Staff see numbers only, never what a bot reads or writes in chats.
 begin;
 
 -- ------------------------------------------------------------------ what happened (everything but messages)
@@ -44,10 +48,96 @@ create table if not exists porch_private.bot_counts (
 alter table porch_private.bot_counts enable row level security;
 revoke all on porch_private.bot_counts from public, anon, authenticated;
 
-/** Counts one more; an error when there were too many in this minute. */
+-- the same for each day: what staff see (only numbers, never words or with whom)
+create table if not exists porch_private.bot_days (
+  bot uuid not null references public.bots(profile_id) on delete cascade,
+  day date not null default (now() at time zone 'Asia/Dhaka')::date,
+  what text not null,
+  n int not null default 1,
+  full_minutes int not null default 0,   -- minutes in which it went as fast as it may
+  primary key (bot, day, what)
+);
+alter table porch_private.bot_days enable row level security;
+revoke all on porch_private.bot_days from public, anon, authenticated;
+
+-- a bot can be paused: by staff, or by itself when it keeps going too fast
+alter table public.bots add column if not exists paused_at timestamptz;
+alter table public.bots add column if not exists paused_until timestamptz;   -- empty: until staff let it go on
+alter table public.bots add column if not exists pause_reason text not null default '';
+alter table public.bots add column if not exists paused_by_itself boolean not null default false;
+grant select (paused_at, paused_until, pause_reason) on public.bots to authenticated;   -- its maker reads it (the rows are guarded by the policy)
+
+CREATE OR REPLACE FUNCTION porch_private.rule_catalog()
+ RETURNS TABLE(key text, grp text, label text, help text, def integer, min_value integer, max_value integer)
+ LANGUAGE sql
+ IMMUTABLE
+ SET search_path TO ''
+AS $function$
+  values
+    ('signup.open',                 'Sign-up',      'New sign-ups open',                 '1 = open, 0 = paused (for example during a spam attack). People who already have an account can still sign in.', 1, 0, 1),
+    ('signup.per_hour',             'Sign-up',      'New accounts per network, per hour', 'Many phones in Bangladesh share one network address, so keep this above 1.', 3, 1, 100),
+    ('signup.per_day',              'Sign-up',      'New accounts per network, per day',  '', 10, 1, 500),
+    ('new.age_hours',               'New accounts', 'An account counts as new for (hours)', 'New accounts get the limits below. 0 turns this off.', 24, 0, 720),
+    ('new.posts_per_hour',          'New accounts', 'Posts per hour (new accounts)',      '0 = no limit.', 20, 0, 1000),
+    ('new.comments_per_hour',       'New accounts', 'Comments per hour (new accounts)',   '0 = no limit.', 200, 0, 5000),
+    ('new.friend_requests_per_hour','New accounts', 'Friend requests per hour (new accounts)', 'Spam accounts often send many friend requests first. 0 = no limit.', 40, 0, 1000),
+    ('new.messages_per_minute',     'New accounts', 'Messages per minute (new accounts)', '0 = no limit.', 60, 0, 1000),
+    ('posts.per_hour',              'Everyone',     'Posts per hour',                    'Only stops scripts; 0 = no limit.', 100, 0, 1000),
+    ('comments.per_hour',           'Everyone',     'Comments per hour',                 'Only stops scripts; 0 = no limit.', 1000, 0, 5000),
+    ('messages.per_minute',         'Everyone',     'Messages per minute',               'Two a second: only stops scripts; 0 = no limit.', 120, 0, 1000),
+    ('friend_requests.per_hour',    'Everyone',     'Friend requests per hour',          'Only stops scripts; 0 = no limit.', 200, 0, 1000),
+    ('follows.per_hour',            'Everyone',     'Follows per hour',                  'Only stops scripts; 0 = no limit.', 500, 0, 5000),
+    ('reports.per_hour',            'Everyone',     'Reports per hour',                  'Only stops scripts; 0 = no limit.', 100, 0, 1000),
+    -- 139: videos live only at Cloudflare, and each one is deleted by itself on its last day
+    ('videos.on',                   'Videos',       'Sharing videos',                    'Turn off to stop new videos. Those already shared stay until their last day.', 1, 0, 1),
+    ('videos.posts_per_day',        'Videos',       'Videos on posts, a day each',       '', 3, 1, 50),
+    ('videos.chats_per_day',        'Videos',       'Videos in chats, a day each',       '', 10, 1, 100),
+    ('videos.stories_per_day',      'Videos',       'Videos in stories, a day each',     'They are deleted with the story, after 24 hours.', 5, 0, 50),
+    ('videos.post_days',            'Videos',       'A post''s video stays (days)',      'Counts for videos shared from now on.', 90, 1, 365),
+    ('videos.chat_days',            'Videos',       'A chat''s video stays (days)',      'Counts for videos shared from now on.', 30, 1, 365),
+    ('videos.room_gb',              'Videos',       'Room for all videos (GB)',          'New ones wait when it is full, so photos always have room. All files together have 9 GB.', 6, 1, 8),
+    ('games.coin_max',              'Games',        'Coins in a Coin match, each player', 'The most each player can put in. 1000000000 is as good as no limit; nobody can put in more than they have. 0 turns Coin matches off.', 1000000000, 0, 1000000000),
+    ('games.coin_per_day',          'Games',        'Coin matches a day, each person', 'Matches where everyone got their coins back don''t count.', 5, 1, 1000),
+    -- 152: bots; the limits count for each bot
+    ('bots.on',                     'Bots',         'Bots',                              'Turn off to stop every bot at once. Nothing is deleted; they go on when you turn it on again.', 1, 0, 1),
+    ('bots.per_person',             'Bots',         'Bots for each person',              'Those people already have stay.', 3, 0, 20),
+    ('bots.messages_per_minute',    'Bots',         'Messages a minute, each bot',       '', 30, 1, 120),
+    ('bots.messages_per_day',       'Bots',         'Messages a day, each bot',          '', 3000, 1, 100000),
+    ('bots.all_per_minute',         'Bots',         'Messages and comments a minute, all bots together', 'Keeps the server free for people.', 200, 10, 5000),
+    ('bots.comments_per_hour',      'Bots',         'Comments an hour, each bot',        '', 100, 0, 1000),
+    ('bots.posts_per_hour',         'Bots',         'Posts an hour, each bot',           'Only bots that may post.', 10, 0, 100),
+    ('bots.photos_mb_per_day',      'Bots',         'Photos a day, each bot (MB)',       '0 = no photos from bots.', 50, 0, 500),
+    ('bots.asks_per_minute',        'Bots',         'Times a bot may ask for news, a minute', '', 60, 5, 600),
+    ('bots.strikes',                'Bots',         'Pause a bot by itself after', 'So many minutes in one day in which it went as fast as it may. It is paused for 24 hours, or until staff let it go on. 0 = never.', 30, 0, 1000)
+$function$;
+revoke all on function porch_private.rule_catalog() from public, anon, authenticated;
+
+create or replace function porch_private.bot_paused(b public.bots)
+returns boolean language sql stable set search_path = '' as $$
+  select b.paused_at is not null and (b.paused_until is null or b.paused_until > now())
+$$;
+
+-- Every bot function starts here, the older ones too: one place where a bot, or all of them, can be stopped.
+create or replace function public.bot_from_key(p_key text)
+returns uuid language plpgsql stable security definer set search_path to 'public' as $$
+declare b public.bots;
+begin
+  select * into b from public.bots where key_hash = public.hash_key(coalesce(p_key, ''));
+  if b.profile_id is null then raise exception 'invalid bot key'; end if;
+  if exists (select 1 from public.banned_accounts where owner_id = b.owner_id and (until is null or until > now())) then
+    raise exception 'banned';
+  end if;
+  if public.rule('bots.on') = 0 then raise exception 'paused: bots are switched off for now'; end if;
+  if porch_private.bot_paused(b) then
+    raise exception 'paused: %', coalesce(nullif(b.pause_reason, ''), 'Porch paused this bot');
+  end if;
+  return b.profile_id;
+end $$;
+
+/** Counts one more; an error when there were too many in this minute. A bot that is at its limit again and again is paused. */
 create or replace function porch_private.bot_slow(p_bot uuid, p_what text, p_most int)
 returns void language plpgsql security definer set search_path = '' as $$
-declare v_n int;
+declare v_n int; v_day int; v_full int; v_strikes int := public.rule('bots.strikes');
 begin
   insert into porch_private.bot_counts as c (bot, what) values (p_bot, p_what)
   on conflict (bot, what) do update
@@ -55,6 +145,23 @@ begin
         since = case when c.since < now() - interval '1 minute' then now() else c.since end
   returning n into v_n;
   if v_n > p_most then raise exception 'slow down: at most % % a minute', p_most, p_what; end if;
+  if p_what in ('messages', 'comments') and (select sum(n) from porch_private.bot_counts where what in ('messages', 'comments')
+       and since > now() - interval '1 minute') > public.rule('bots.all_per_minute') then
+    raise exception 'slow down: all bots together are too busy';
+  end if;
+  insert into porch_private.bot_days as d (bot, what, full_minutes) values (p_bot, p_what, (v_n = p_most)::int)
+  on conflict (bot, day, what) do update set n = d.n + 1, full_minutes = d.full_minutes + excluded.full_minutes
+  returning n into v_day;
+  if p_what = 'messages' and v_day > public.rule('bots.messages_per_day') then
+    raise exception 'enough for today: at most % messages a day', public.rule('bots.messages_per_day');
+  end if;
+  if v_n = p_most and v_strikes > 0 then
+    select sum(full_minutes) into v_full from porch_private.bot_days where bot = p_bot and day = (now() at time zone 'Asia/Dhaka')::date;
+    if v_full >= v_strikes then
+      update public.bots set paused_at = now(), paused_until = now() + interval '24 hours', paused_by_itself = true,
+        pause_reason = 'it kept going as fast as it may; it can go on in 24 hours' where profile_id = p_bot;
+    end if;
+  end if;
 end $$;
 
 /** The live channel of one bot: made from its key, so only its own program can work it out. */
@@ -189,6 +296,7 @@ returns void language sql security definer set search_path = '' as $$
   delete from public.app_time where day < current_date - 90;
   delete from porch_private.removed_content where removed_at < now() - interval '30 days';
   delete from porch_private.bot_events where created_at < now() - interval '3 days';
+  delete from porch_private.bot_days where day < current_date - 35;
 $$;
 
 -- ------------------------------------------------------------------ how things look to a bot
@@ -233,7 +341,7 @@ declare
   v_name text; v_m bigint; v_e bigint; v_max int := least(greatest(coalesce(p_limit, 50), 1), 100);
   v_out jsonb; v_m2 bigint; v_e2 bigint; v_nm int; v_ne int; v_held boolean;
 begin
-  perform porch_private.bot_slow(v_bot, 'updates', 120);
+  perform porch_private.bot_slow(v_bot, 'updates', public.rule('bots.asks_per_minute'));
   if p_after is null then
     return jsonb_build_object('next', (select coalesce(max(id), 0) from public.messages) || '.' || (select coalesce(max(id), 0) from porch_private.bot_events),
       'more', false, 'live', porch_private.bot_channel(v_bot), 'updates', '[]'::jsonb);
@@ -305,9 +413,7 @@ begin
     select id into v_id from public.messages where sender_id = v_bot and chat_id = p_chat and client_id = p_once;
     if found then return v_id; end if;
   end if;
-  if (select count(*) from public.messages where sender_id = v_bot and created_at > now() - interval '1 minute') >= 30 then
-    raise exception 'slow down: at most 30 messages a minute';
-  end if;
+  perform porch_private.bot_slow(v_bot, 'messages', public.rule('bots.messages_per_minute'));
   if p_photo is not null and not (split_part(p_photo, '/', 2) = v_bot::text and split_part(p_photo, '/', 3) = p_chat::text
        and exists (select 1 from public.stored_files where bucket = 'chat-media' and 'chat-media/' || name = p_photo)) then
     raise exception 'photo not found: upload it for this chat first';
@@ -465,8 +571,8 @@ begin
     raise exception 'post not found, or nobody called the bot there';
   end if;
   if public.comment_allowed(p_post, v_bot) is not true then raise exception 'comments are limited on this post'; end if;
-  if (select count(*) from public.comments where author_id = v_bot and created_at > now() - interval '1 hour') >= 100 then
-    raise exception 'slow down: at most 100 comments an hour';
+  if (select count(*) from public.comments where author_id = v_bot and created_at > now() - interval '1 hour') >= public.rule('bots.comments_per_hour') then
+    raise exception 'enough for now: at most % comments an hour', public.rule('bots.comments_per_hour');
   end if;
   if trim(coalesce(p_text, '')) = '' then raise exception 'write something'; end if;
   insert into public.comments (post_id, author_id, body, reply_to) values (p_post, v_bot, left(trim(p_text), 500), p_reply_to) returning id into v_id;
@@ -494,8 +600,9 @@ returns bigint language plpgsql security definer set search_path = '' as $$
 declare v_bot uuid := public.bot_from_key(p_key); v_id bigint;
 begin
   if (select can_post from public.bots where profile_id = v_bot) <> 'yes' then raise exception 'posting needs approval: ask in Settings > Developer'; end if;
-  if (select count(*) from public.posts where author_id = v_bot and created_at > now() - interval '1 hour') >= 10 then
-    raise exception 'slow down: at most 10 posts an hour';
+  perform porch_private.bot_slow(v_bot, 'posts', 10);
+  if (select count(*) from public.posts where author_id = v_bot and created_at > now() - interval '1 hour') >= public.rule('bots.posts_per_hour') then
+    raise exception 'enough for now: at most % posts an hour', public.rule('bots.posts_per_hour');
   end if;
   if p_photo is not null and not exists (select 1 from public.stored_files where bucket = 'photos' and profile_id = v_bot
        and name = split_part(p_photo, '/object/public/photos/', 2)) then
@@ -528,9 +635,10 @@ begin
   if p_bytes is null or p_bytes < 1 or p_bytes > 2 * 1048576 then return 'no: a photo can be 2 MB at most'; end if;
   if p_chat is not null and not public.can_send(p_chat, v_bot) then return 'no: bot is not in this chat'; end if;
   if p_chat is null and (select can_post from public.bots where profile_id = v_bot) <> 'yes' then return 'no: posting needs approval'; end if;
+  perform porch_private.bot_slow(v_bot, 'photos', 20);
   perform pg_advisory_xact_lock(hashtextextended('file_add:' || v_bot, 0));
-  if (select coalesce(sum(bytes), 0) + p_bytes from public.stored_files where profile_id = v_bot and created_at > now() - interval '1 day') > 50 * 1048576 then
-    return 'no: 50 MB of photos a day at most';
+  if (select coalesce(sum(bytes), 0) + p_bytes from public.stored_files where profile_id = v_bot and created_at > now() - interval '1 day') > public.rule('bots.photos_mb_per_day') * 1048576::bigint then
+    return 'no: ' || public.rule('bots.photos_mb_per_day') || ' MB of photos a day at most';
   end if;
   if (select coalesce(sum(bytes), 0) + p_bytes from public.stored_files) > 9 * 1073741824::bigint then return 'no: there is no room left'; end if;
   v_name := v_bot || '/' || case when p_chat is null then '' else p_chat || '/' end || gen_random_uuid() || '.' || v_end;
@@ -551,6 +659,129 @@ begin
       and (m.image_url = 'chat-media/' || p_name or m.additional_image_urls @> array['chat-media/' || p_name]));
 end $$;
 
+-- ------------------------------------------------------------------ the older functions count too
+create or replace function public.bot_send_message(p_key text, p_chat uuid, p_body text, p_reply_to bigint default null)
+returns bigint language sql security definer set search_path = '' as $$ select public.bot_send(p_key, p_chat, p_body, p_reply_to) $$;
+create or replace function public.bot_create_post(p_key text, p_body text)
+returns bigint language sql security definer set search_path = '' as $$ select public.bot_post(p_key, p_body) $$;
+do $$
+declare f text; d text; n text;
+begin
+  foreach f in array array['bot_get_updates(text,bigint,int)', 'bot_get_feed(text,int)', 'bot_list_chats(text)', 'bot_get_me(text)'] loop
+    d := pg_get_functiondef(('public.' || f)::regprocedure);
+    if d like '%bot_slow%' then continue; end if;
+    n := regexp_replace(replace(d, ' STABLE SECURITY DEFINER', ' SECURITY DEFINER'), E'\nbegin\n', E'\nbegin\n  perform porch_private.bot_slow(v_bot, '
+      || case when f like 'bot_get_updates%' then $x$'updates', public.rule('bots.asks_per_minute')$x$ else $x$'questions', 60$x$ end || E');\n');
+    if n not like '%bot_slow%' or n like '% STABLE %' then raise exception 'migration 152: % looks different', f; end if;
+    execute n;
+  end loop;
+end $$;
+
+create or replace function public.create_bot(p_username text, p_display_name text)
+returns json language plpgsql security definer set search_path to 'public' as $$
+declare
+  v_username text := lower(trim(p_username));
+  v_id uuid;
+  v_key text := public.new_bot_key();
+begin
+  if auth.uid() is null or public.is_banned() then raise exception 'not_allowed'; end if;
+  if (select count(*) from public.bots where owner_id = auth.uid()) >= public.rule('bots.per_person') then raise exception 'limit'; end if;
+  if not public.valid_username(v_username) or v_username !~ 'bot$' then raise exception 'bad_username'; end if;
+  if exists (select 1 from public.profiles where username = v_username) then raise exception 'taken'; end if;
+  insert into public.profiles (username, display_name, is_bot, status_visibility)
+  values (v_username, coalesce(nullif(left(trim(p_display_name), 40), ''), v_username), true, 'everyone')
+  returning id into v_id;
+  insert into public.bots (profile_id, owner_id, key_hash) values (v_id, auth.uid(), public.hash_key(v_key));
+  return json_build_object('profile_id', v_id, 'key', v_key);
+end $$;
+
+-- ------------------------------------------------------------------ watching over bots (staff with the power bots.review)
+/** Every bot with its numbers: how much, never what or with whom. Who made it: only for the owner and admins. */
+create or replace function public.staff_bots()
+returns jsonb language plpgsql stable security definer set search_path = '' as $$
+declare v_today date := (now() at time zone 'Asia/Dhaka')::date;
+begin
+  if not public.has_perm('bots.review') then raise exception 'not_allowed'; end if;
+  return (with b as (
+    select b.*, porch_private.bot_paused(b) as paused,
+      exists (select 1 from porch_private.bot_counts c where c.bot = b.profile_id and c.since > now() - interval '5 minutes') as running,
+      (select count(*) from public.reports r where not r.resolved and (r.reported_author = b.profile_id or r.profile_id = b.profile_id)) as reports,
+      (select count(*) from public.blocks k where k.blocked = b.profile_id) as blocks,
+      (select coalesce(sum(d.full_minutes), 0) from porch_private.bot_days d where d.bot = b.profile_id and d.day = v_today) as full_minutes,
+      coalesce((select jsonb_object_agg(d.what, d.n) from porch_private.bot_days d where d.bot = b.profile_id and d.day = v_today), '{}') as today,
+      coalesce((select jsonb_object_agg(w.what, w.n) from (select d.what, sum(d.n) as n from porch_private.bot_days d
+                 where d.bot = b.profile_id and d.day > v_today - 7 group by d.what) w), '{}') as week
+    from public.bots b)
+  select jsonb_build_object(
+    'on', public.rule('bots.on') = 1, 'strikes', public.rule('bots.strikes'),
+    'running', (select count(*) from b where running and not paused), 'paused', (select count(*) from b where paused),
+    'messages_today', (select coalesce(sum((today->>'messages')::int), 0) from b),
+    'bots', coalesce((select jsonb_agg(jsonb_build_object('id', x.profile_id, 'username', p.username, 'name', p.display_name, 'avatar', p.avatar_url, 'created_at', x.created_at,
+        'maker', case when public.is_admin() then (select m.username from public.profile_owners o join public.profiles m on m.id = o.profile_id
+                                                     where o.owner_id = x.owner_id order by o.is_main desc limit 1) end,
+        'can_post', x.can_post, 'can_read', x.can_read, 'note', x.request_note,
+        'running', x.running, 'paused', x.paused, 'paused_by_itself', x.paused and x.paused_by_itself, 'paused_until', x.paused_until, 'pause_reason', x.pause_reason,
+        'chats', (select count(*) from public.chat_members cm where cm.chat_id is not null and cm.profile_id = x.profile_id),
+        'reports', x.reports, 'blocks', x.blocks, 'full_minutes', x.full_minutes, 'today', x.today, 'week', x.week,
+        'look', (x.paused and x.paused_by_itself) or x.reports > 0 or x.can_post = 'requested' or x.can_read = 'requested' or x.full_minutes >= 5)
+      order by (x.paused and x.paused_by_itself) or x.reports > 0 or x.can_post = 'requested' or x.can_read = 'requested' or x.full_minutes >= 5 desc,
+               coalesce((x.week->>'messages')::int, 0) desc, x.created_at desc)
+      from b x join public.profiles p on p.id = x.profile_id), '[]')));
+end $$;
+
+/** How many bots need a look: they ask for something, were reported, or were paused by themselves. */
+create or replace function public.bots_waiting()
+returns int language sql stable security definer set search_path = '' as $$
+  select case when public.has_perm('bots.review') then (select count(*)::int from public.bots b
+    where b.can_post = 'requested' or b.can_read = 'requested' or porch_private.bot_paused(b) and b.paused_by_itself
+       or exists (select 1 from public.reports r where not r.resolved and (r.reported_author = b.profile_id or r.profile_id = b.profile_id))) else 0 end
+$$;
+
+/** Stops a bot at once, for some hours or (empty) until staff let it go on. Its maker sees the reason. */
+create or replace function public.staff_pause_bot(p_bot uuid, p_hours int, p_reason text)
+returns void language plpgsql security definer set search_path = '' as $$
+declare b public.bots; v_reason text := left(trim(coalesce(p_reason, '')), 200);
+begin
+  if not public.has_perm('bots.review') then raise exception 'not_allowed'; end if;
+  if v_reason = '' then raise exception 'reason_required'; end if;
+  if p_hours is not null and p_hours not between 1 and 8760 then raise exception 'bad_choice'; end if;
+  select * into b from public.bots where profile_id = p_bot for update;
+  if not found then raise exception 'not_found'; end if;
+  update public.bots set paused_at = now(), paused_until = now() + make_interval(hours => p_hours), pause_reason = v_reason, paused_by_itself = false where profile_id = p_bot;
+  perform public.audit('bot.paused', p_bot, jsonb_build_object('reason', v_reason, 'hours', p_hours));
+end $$;
+
+create or replace function public.staff_resume_bot(p_bot uuid)
+returns void language plpgsql security definer set search_path = '' as $$
+declare b public.bots;
+begin
+  if not public.has_perm('bots.review') then raise exception 'not_allowed'; end if;
+  select * into b from public.bots where profile_id = p_bot for update;
+  if not found or not porch_private.bot_paused(b) then raise exception 'not_found'; end if;
+  update public.bots set paused_at = null, paused_until = null, pause_reason = '', paused_by_itself = false where profile_id = p_bot;
+  -- a new start, or the next full minute would pause it again
+  update porch_private.bot_days set full_minutes = 0 where bot = p_bot and day = (now() at time zone 'Asia/Dhaka')::date;
+  perform public.audit('bot.resumed', p_bot, jsonb_build_object('reason', b.pause_reason, 'until', b.paused_until));
+end $$;
+
+-- The owner can turn both back from the audit log.
+do $$
+declare d text := pg_get_functiondef('public.owner_undo(bigint)'::regprocedure); n text;
+begin
+  if d like '%bot.paused%' then return; end if;
+  n := replace(d, $x$  when 'content.post_removed' then$x$, $x$  when 'bot.paused' then
+    if not exists (select 1 from public.bots bo where bo.profile_id = a.target_profile and porch_private.bot_paused(bo) and bo.pause_reason = d ->> 'reason') then raise exception 'undo_changed'; end if;
+    perform public.staff_resume_bot(a.target_profile);
+  when 'bot.resumed' then
+    if not exists (select 1 from public.bots bo where bo.profile_id = a.target_profile and not porch_private.bot_paused(bo)) then raise exception 'undo_changed'; end if;
+    if (d ->> 'until')::timestamptz < now() then raise exception 'undo_over'; end if;
+    perform public.staff_pause_bot(a.target_profile, case when d ->> 'until' is null then null else greatest(1, ceil(extract(epoch from (d ->> 'until')::timestamptz - now()) / 3600)::int) end,
+      coalesce(nullif(d ->> 'reason', ''), 'Paused'));
+  when 'content.post_removed' then$x$);
+  if n = d then raise exception 'migration 152: owner_undo looks different'; end if;
+  execute n;
+end $$;
+
 -- ------------------------------------------------------------------ who may call what
 do $$
 declare f text;
@@ -567,6 +798,9 @@ begin
     execute format('revoke all on function %s from public, anon, authenticated', f);
   end loop;
 end $$;
+revoke all on function public.staff_bots(), public.bots_waiting(), public.staff_pause_bot(uuid, int, text), public.staff_resume_bot(uuid) from public, anon;
+grant execute on function public.staff_bots(), public.bots_waiting(), public.staff_pause_bot(uuid, int, text), public.staff_resume_bot(uuid) to authenticated;
+revoke all on function public.bot_from_key(text) from public, anon, authenticated;
 revoke all on function public.chat_keep_admin() from public, anon, authenticated;
 
 notify pgrst, 'reload schema';

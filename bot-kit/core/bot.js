@@ -65,7 +65,7 @@ export class Bot {
       } catch (e) {
         console.error(`⚠️  ${e.message}`);
         if (/invalid bot key|banned/.test(e.message)) process.exit(1);
-        await sleep(10000);
+        await sleep(/^(paused|enough)/.test(e.message) ? 600000 : 10000);   // paused by Porch: look again every ten minutes
       }
       if (news) { await sleep(200); continue; }
       // with the live connection once a minute is only to be safe; without it: often while people talk, then slower

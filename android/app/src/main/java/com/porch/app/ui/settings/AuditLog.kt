@@ -100,6 +100,8 @@ internal val AUDIT_KINDS: Map<String, AuditKind> = mapOf(
     "staff.powers_changed" to AuditKind("people", PorchIcons.Shield, "Changed what {who} may do as staff"),
     "account.recovery_requested" to AuditKind("people", PorchIcons.Key, "Started account recovery for {who}"),
     "notice.sent" to AuditKind("people", PorchIcons.Mail, "Sent a notice to {who}"),
+    "bot.paused" to AuditKind("people", PorchIcons.Bot, "Paused the bot {who}"),
+    "bot.resumed" to AuditKind("people", PorchIcons.Bot, "Let the bot {who} go on"),
     "bot.access_reviewed" to AuditKind("people", PorchIcons.Bot, "Reviewed what the bot {who} can do"),
     "verification.approved" to AuditKind("badges", PorchIcons.Verified, "Verified {who}"),
     "verification.declined" to AuditKind("badges", PorchIcons.Verified, "Declined {who}'s verification request"),
@@ -157,6 +159,7 @@ internal fun auditDetail(r: AuditRow): String {
         "coins.given", "coins.taken" -> "${s("amount")} coins"
         "broadcast.sent" -> listOf(s("title"), s("recipients").let { if (it.isBlank()) "" else "to $it people" }).filter { it.isNotBlank() }.joinToString(" · ")
         "profile.edited" -> s("changed")
+        "bot.paused" -> s("reason") + if (s("hours").isBlank()) " · until resumed" else " · ${s("hours")} h"
         "bot.access_reviewed" -> s("what") + if (s("approved") == "yes") " · approved" else " · declined"
         else -> listOf("kind", "name", "group", "title", "body", "key", "boost", "reach").firstNotNullOfOrNull { k -> s(k).ifBlank { null } }.orEmpty()
     }.replaceFirstChar { it.uppercase() }
@@ -312,7 +315,7 @@ internal fun AuditDetails(fold: List<AuditRow>, names: Map<String, String>, onUn
 
 /** Lines the owner can turn back; the database decides (`owner_undo`), and says why when it can't. */
 private val CAN_UNDO = setOf("user.suspended", "user.banned", "user.unbanned", "user.restrict", "verification.set", "staff.role_changed", "staff.powers_changed", "coins.given", "coins.taken",
-    "badge.give", "badge.take", "rule.set", "post.boost", "profile.reach", "content.post_removed", "content.comment_removed")
+    "badge.give", "badge.take", "rule.set", "post.boost", "profile.reach", "content.post_removed", "content.comment_removed", "bot.paused", "bot.resumed")
 internal fun canUndo(r: AuditRow): Boolean = r.result == "ok" && r.undoneAt == null &&
     (r.action in CAN_UNDO || r.action == "report.remove" && (plain(r.details?.get("post_id")).isNotBlank() || plain(r.details?.get("comment_id")).isNotBlank()))
 

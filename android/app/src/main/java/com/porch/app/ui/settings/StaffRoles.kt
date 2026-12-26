@@ -61,7 +61,7 @@ internal val STAFF_POWERS = listOf(
     Pick("verification.review", "Check badge requests", "Never the ID pictures: only you open those"),
     Pick("badges.manage", "Give and take badges"),
     Pick("content.boost", "Reach in For You", "Show a post or person more or less"),
-    Pick("bots.review", "Approve bots"),
+    Pick("bots.review", "Look after bots"),
     Pick("announce.send", "Message everyone", "It goes to every phone"),
 )
 /** Only with the admin role; the owner can take them away from one admin. */

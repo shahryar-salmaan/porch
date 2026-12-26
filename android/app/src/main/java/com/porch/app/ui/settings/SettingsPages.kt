@@ -620,7 +620,7 @@ internal fun DeveloperSection() {
             runCatching { context.startActivity(android.content.Intent(android.content.Intent.ACTION_VIEW, android.net.Uri.parse("${BuildConfig.SITE_URL}/bots/index.html"))) }
         }
         bots.forEach { b ->
-            ItemRow(b.profile?.displayName ?: "Bot", "Posting: ${b.canPost} · Reading the feed: ${b.canRead}",
+            ItemRow(b.profile?.displayName ?: "Bot", if (b.pausedAt != null && (b.pausedUntil == null || (com.porch.app.data.parseInstant(b.pausedUntil)?.isAfter(java.time.Instant.now()) == true))) "Paused by Porch: ${b.pauseReason}" else "Posting: ${b.canPost} · Reading the feed: ${b.canRead}",
                 leading = { Avatar(b.profile?.avatarUrl, b.profile?.displayName ?: "Bot", 40.dp) })
         }
     }

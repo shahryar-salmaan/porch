@@ -258,17 +258,24 @@ It gives `{"photo": "…"}`. Send that as `p_photo` in `bot_send`, to the same c
 
 | | |
 | --- | --- |
-| Messages | 30 a minute |
+| Messages | 30 a minute, 3,000 a day |
 | Comments | 10 a minute, 100 an hour |
 | Posts | 10 an hour |
 | Reactions | 60 a minute |
 | Edits and deletes | 30 a minute |
 | Typing dots | 30 a minute |
 | Changes in a group | 20 a minute |
-| `bot_updates` | 120 a minute |
-| `bot_chat`, `bot_get_post`, opening photos | 60 a minute |
+| `bot_updates` | 60 a minute |
+| `bot_get_me`, `bot_chat`, `bot_get_post`, opening photos | 60 a minute |
 | Photos | 50 MB a day |
 | Bots | 3 for each person |
+
+Porch can change these numbers. What the errors mean:
+
+- `slow down: …` wait a minute and try again.
+- `enough …` you reached the hour's or day's limit; try again later.
+- `paused: …` the bot is stopped for now, with the reason. A bot that is at its limit in 30 different minutes of one day is paused by itself for 24 hours. Ask again every ten minutes, not faster.
+- `invalid bot key` and `banned` stay: stop your program.
 
 ## What a bot never gets
 

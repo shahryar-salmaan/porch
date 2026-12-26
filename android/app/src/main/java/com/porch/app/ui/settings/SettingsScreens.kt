@@ -488,6 +488,7 @@ private fun StaffSection(onOpenProfile: (String) -> Unit) {
         if (me.can("announce.send") || me.can("platform.config")) "Announce" else null,
         if (me.can("roles.view")) "Staff" else null,
         if (me.staffRole == "owner") "Videos" else null,
+        if (me.can("bots.review")) "Bots" else null,
         if (me.can("problems.handle")) "Problems" else null,
         if (me.can("stats.view")) "Rules" else null,
         if (me.can("audit.view")) "Audit log" else null,
@@ -499,6 +500,7 @@ private fun StaffSection(onOpenProfile: (String) -> Unit) {
     when (tabs.getOrNull(tab)) {
         "Verification" -> VerificationTab(onOpenProfile)
         "Problems" -> ProblemsTab(onOpenProfile)
+        "Bots" -> BotsTab(onOpenProfile, onRules = tabs.indexOf("Rules").takeIf { it >= 0 && me.can("platform.config") }?.let { at -> { tab = at } })
         "Overview" -> OwnerParts("Now", "Who uses Porch", { InsightsTab() }) { AdminDashboard(onOpenTab = { name -> tabs.indexOf(name).takeIf { it >= 0 }?.let { tab = it } }, onOpenProfile = onOpenProfile) }
         "People" -> AdminPeople(onOpenProfile)
         "Posts" -> AdminContent(onOpenProfile)

@@ -15,6 +15,7 @@ import { AuditFilter, Investigate, OwnerCheck, OwnerEditGroup, TopPeople, auditF
 import { InsightsPanel, ProblemsAdmin, StaffWork } from './Insights.jsx';
 import { canUndo } from '../lib/insights.js';
 import { VideosAdmin } from './VideosAdmin.jsx';
+import { BotsAdmin } from './BotsAdmin.jsx';
 import { BadgeManager, BadgeTools, ReachTool, RestrictTools } from './StaffTools.jsx';
 import { FromPorchPreview, NoticeTool } from './FromPorch.jsx';
 
@@ -86,8 +87,8 @@ export default function Admin({ tab: wanted }) {
     if (!can('stats.view')) return;
     (async () => {
       const r = await supabase.rpc('admin_overview');
-      const waiting = can('bots.review') ? await supabase.rpc('bot_requests') : { data: null };
-      const count = waiting.data?.length || 0;
+      const waiting = can('bots.review') ? await supabase.rpc('bots_waiting') : { data: 0 };
+      const count = waiting.data || 0;
       if (!r.error) setCounts({ reports: r.data.open_reports, verification: r.data.pending_verification, bots: count });
     })();
   }, [version, can]);
@@ -117,7 +118,7 @@ export default function Admin({ tab: wanted }) {
         {tab === 'content' && <Content openPerson={setPerson} />}
         {tab === 'groups' && <Groups />}
         {tab === 'verification' && <Verification />}
-        {tab === 'bots' && <Bots />}
+        {tab === 'bots' && <><Head title={t('adm_tab_bots')} /><BotsAdmin onRules={can('platform.config') ? () => setTab('rules') : null} /></>}
         {tab === 'announce' && <Announcement />}
         {tab === 'badges' && <BadgeManager />}
         {tab === 'staff' && <OwnerParts key="staff" words={['work_team', 'work_did']} second={<StaffWork Log={Audit} />}><Staff openPerson={setPerson} /></OwnerParts>}
@@ -1374,46 +1375,6 @@ function Staff({ openPerson }) {
 }
 
 // ------------------------------------------------------------------ bots
-
-function Bots() {
-  const t = useT();
-  const { version } = useApp();
-  const [rows, setRows] = useState(null);
-  const load = useCallback(async () => {
-    const { data, error } = await supabase.rpc('bot_requests');
-    if (error) showError(error);
-    setRows(data || []);
-  }, []);
-  useEffect(() => { load(); }, [load, version]);
-  async function review(b, what, approve) {
-    if ((await rpc('review_bot_access', { p_bot: b.profile_id, p_what: what, p_approve: approve })).ok) load();
-  }
-  return (
-    <>
-      <Head title={t('botRequests')} />
-      {rows === null && <p className="muted small">{t('loading')}</p>}
-      {rows?.length === 0 && <div className="card admin-empty"><Icon name="checkCircle" size={28} /><p>{t('nothingToReview')}</p></div>}
-      {rows?.map((b) => (
-        <section key={b.profile_id} className="card report">
-          <div className="row">
-            <Avatar profile={b.profile} size={40} />
-            <div className="grow">
-              <a href={`#/u/${b.profile?.username}`}><strong>{b.profile?.display_name}</strong></a> <span className="muted small">@{b.profile?.username}</span>
-            </div>
-          </div>
-          {b.request_note && <blockquote>{b.request_note}</blockquote>}
-          {['post', 'read'].map((what) => (b[`can_${what}`] === 'requested') && (
-            <div key={what} className="row wrap">
-              <span className="small grow">{t(`adm_botWants_${what}`)}</span>
-              <button className="btn small primary" onClick={() => review(b, what, true)}>{t('approve')}</button>
-              <button className="btn small" onClick={() => review(b, what, false)}>{t('declineRequest')}</button>
-            </div>
-          ))}
-        </section>
-      ))}
-    </>
-  );
-}
 
 // ------------------------------------------------------------------ audit log
 

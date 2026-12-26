@@ -701,6 +701,9 @@ data class BotRow(
     @SerialName("profile_id") val profileId: String,
     @SerialName("can_post") val canPost: String = "no",
     @SerialName("can_read") val canRead: String = "no",
+    @SerialName("paused_at") val pausedAt: String? = null,
+    @SerialName("paused_until") val pausedUntil: String? = null,
+    @SerialName("pause_reason") val pauseReason: String = "",
     val profile: MiniProfile? = null,
 )
 

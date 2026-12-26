@@ -164,6 +164,48 @@ select test.ok(jsonb_array_length((public.bot_updates(:'key', :'u5'::jsonb->>'ne
 select test.expect_error(format($$select public.bot_comment(%L, %s, 'x')$$, :'key', :post0), 'nobody called');
 select test.expect_error(format($$select count(public.bot_typing(%L, %L)) from generate_series(1, 40)$$, :'key', :'grp'), 'slow down');
 reset role;
+\echo 'staff watch over bots'
+insert into public.staff_roles (owner_id, role) values (:'alice', 'owner'), ((select id from auth.users where email = 'carol@test'), 'bots');
+create function pg_temp.set_rule(k text, v int) returns void language sql security definer as $$ insert into porch_private.rules (key, value) values (k, v) on conflict (key) do update set value = excluded.value $$;
+set role authenticated;
+select set_config('request.jwt.claim.sub', :'bob', false);
+select test.expect_error('select public.staff_bots()', 'not_allowed');
+select test.expect_error(format('select public.staff_pause_bot(%L, 1, %L)', :'bot', 'x'), 'not_allowed');
+select test.ok(public.bots_waiting() = 0, 'others see nothing');
+reset role; select id as carol from auth.users where email = 'carol@test' \gset
+set role authenticated; select set_config('request.jwt.claim.sub', :'carol', false);
+select test.ok((select x->>'maker' is null and (x#>>'{today,messages}')::int > 0 and (x->>'running')::boolean from jsonb_array_elements(public.staff_bots()->'bots') x where x->>'username' = 'helperbot'), 'numbers, not who made it');
+select test.expect_error(format('select public.staff_pause_bot(%L, 1, %L)', :'bot', ' '), 'reason_required');
+select public.staff_pause_bot(:'bot', 2, 'too many messages');
+select test.expect_error(format('select public.bot_get_me(%L)', :'key'), 'paused: too many messages');
+select test.expect_error(format('select public.bot_get_updates(%L)', :'key'), 'paused');
+select set_config('request.jwt.claim.sub', :'bob', false);
+select test.ok((select pause_reason = 'too many messages' from public.bots where profile_id = :'bot'), 'its maker sees why');
+select set_config('request.jwt.claim.sub', :'alice', false);
+select test.ok((select x->>'maker' = 'bob' and (x->>'paused')::boolean from jsonb_array_elements(public.staff_bots()->'bots') x where x->>'username' = 'helperbot'), 'the owner sees who made it');
+select public.owner_undo((select max(id) from public.audit_log where action = 'bot.paused'));
+select test.ok(public.bot_get_me(:'key')->>'username' = 'helperbot', 'undone: it goes on');
+select public.owner_undo((select max(id) from public.audit_log where action = 'bot.resumed'));
+select test.expect_error(format('select public.bot_get_me(%L)', :'key'), 'paused');
+select public.staff_resume_bot(:'bot');
+\echo 'too fast again and again: it is paused by itself'
+select pg_temp.room(); select pg_temp.set_rule('bots.messages_per_minute', 2); select pg_temp.set_rule('bots.strikes', 1);
+select public.bot_send_message(:'key', :'grp', 'one');
+select public.bot_send_message(:'key', :'grp', 'two');
+select test.expect_error(format('select public.bot_send_message(%L, %L, %L)', :'key', :'grp', 'three'), 'paused: it kept going');
+select test.ok(public.bots_waiting() >= 1 and (select (x->>'paused_by_itself')::boolean and (x->>'look')::boolean from jsonb_array_elements(public.staff_bots()->'bots') x where x->>'username' = 'helperbot'), 'staff are told');
+select public.staff_resume_bot(:'bot'); select pg_temp.set_rule('bots.strikes', 0); select pg_temp.room();
+select pg_temp.set_rule('bots.messages_per_day', 1);
+select test.expect_error(format('select public.bot_send(%L, %L, %L)', :'key', :'grp', 'x'), 'enough for today');
+select pg_temp.set_rule('bots.messages_per_day', 1000); select pg_temp.set_rule('bots.all_per_minute', 0);
+select test.expect_error(format('select public.bot_send(%L, %L, %L)', :'key', :'grp', 'x'), 'all bots together');
+select pg_temp.set_rule('bots.on', 0);
+select test.expect_error(format('select public.bot_updates(%L)', :'key'), 'switched off');
+select pg_temp.set_rule('bots.on', 1); select pg_temp.set_rule('bots.per_person', 2);
+select set_config('request.jwt.claim.sub', :'bob', false);
+select test.expect_error($$select public.create_bot('thirdbot', 'x')$$, 'limit');
+select pg_temp.set_rule('bots.per_person', 3);
+reset role;
 \echo 'gone with its owner'
 select set_config('request.jwt.claim.sub', :'bob', false);
 set role authenticated;

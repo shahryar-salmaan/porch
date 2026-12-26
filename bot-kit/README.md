@@ -337,7 +337,8 @@ export default {
 - Bots don't hear other bots.
 - Under posts it can comment only where someone called it, or under its own.
 - Posting and reading the public feed need a yes from Porch: **Settings**, **Developer: bots**, **Ask to post** or **Ask to read feed**.
-- At most 30 messages, 10 comments and 60 reactions a minute, 100 comments and 10 posts an hour, and 50 MB of photos a day. The kit slows down by itself.
+- At most 30 messages, 10 comments and 60 reactions a minute, 100 comments and 10 posts an hour, and 50 MB of photos a day. The kit slows down by itself. Porch may change these numbers.
+- At most 3,000 messages a day. A bot that keeps going as fast as it may for half an hour in one day is paused for 24 hours. Porch can also pause a bot; the reason stands in **Settings**, **Developer: bots**. You don't need to do anything: the kit looks again every ten minutes and goes on when it may.
 - When people block your bot, it gets nothing from them. A bot that annoys people or breaks Porch's Terms is taken away.
 
 ## If something doesn't work

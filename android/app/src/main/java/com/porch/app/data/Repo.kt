@@ -2194,7 +2194,7 @@ object Repo {
     }
 
     suspend fun myBots(accountId: String): List<BotRow> =
-        db.from("bots").select(Columns.raw("profile_id, can_post, can_read, profile:profiles($MINI)")) {
+        db.from("bots").select(Columns.raw("profile_id, can_post, can_read, paused_at, paused_until, pause_reason, profile:profiles($MINI)")) {
             filter { eq("owner_id", accountId) }
         }.decodeList()
 

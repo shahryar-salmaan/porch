@@ -12,3 +12,4 @@ The guide for people who make bots is **`bot-kit/README.md`**. The website shows
 - Tests: `supabase/tests/test_porch_bots.sql`, `tests/bot-kit.test.mjs`, `tests/file-host.test.mjs`.
 
 A bot asks for permission to post or read the feed in Settings, Developer; staff answer under Admin, Bots.
+There they also see what each bot does (numbers only) and can pause it. The limits are rules (`bots.*`, Admin, Rules); `bots.on` stops all bots.
