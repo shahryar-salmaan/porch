@@ -26,7 +26,6 @@ import androidx.compose.material3.Button
 import androidx.compose.material3.ButtonDefaults
 import androidx.compose.material3.CircularProgressIndicator
 import androidx.compose.material3.Icon
-import androidx.compose.material3.LinearProgressIndicator
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.TextButton
 import androidx.compose.runtime.Composable
@@ -36,7 +35,6 @@ import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableStateListOf
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
-import androidx.compose.runtime.rememberCoroutineScope
 import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
@@ -54,17 +52,12 @@ import androidx.compose.ui.window.DialogProperties
 import androidx.media3.common.MediaItem
 import androidx.media3.common.Player
 import androidx.media3.exoplayer.ExoPlayer
-import com.porch.app.data.Errors
-import com.porch.app.data.ReadyVideo
 import com.porch.app.data.VideoRoom
 import com.porch.app.data.Videos
 import com.porch.app.data.attempt
 import com.porch.app.ui.theme.Space
 import kotlinx.coroutines.Dispatchers
-import kotlinx.coroutines.Job
-import kotlinx.coroutines.delay
 import kotlinx.coroutines.flow.collectLatest
-import kotlinx.coroutines.launch
 import kotlinx.coroutines.withContext
 
 /** What the editor shows and what you chose. Kept apart from the player, so it can be tried without one. */
@@ -87,14 +80,12 @@ internal data class Cut(val from: Long, val to: Long, val cover: Long, val sound
 
 /**
  * Cutting a video before it is shared: the part you want (up to a minute), with or without sound, and its cover.
- * [onReady] gets the small video; when it returns, the editor closes. It may take its time and tell its [progress]
- * (sending), and what it throws is shown here, so you can try again.
+ * [onUse] gets what you chose and the editor closes at once: making it small and sending go on in the background.
  */
 @androidx.annotation.OptIn(androidx.media3.common.util.UnstableApi::class)
 @Composable
-fun VideoEditor(uri: Uri, room: VideoRoom, chat: Boolean, onDismiss: () -> Unit, onReady: suspend (ReadyVideo, progress: (Float) -> Unit) -> Unit) {
+fun VideoEditor(uri: Uri, room: VideoRoom, chat: Boolean, onDismiss: () -> Unit, onUse: (FilmCut) -> Unit) {
     val context = LocalContext.current
-    val scope = rememberCoroutineScope()
     var about by remember { mutableStateOf<PickedVideo?>(null) }
     var cut by remember { mutableStateOf<Cut?>(null) }
     var picking by remember { mutableStateOf(false) }        // choosing the cover
@@ -103,15 +94,12 @@ fun VideoEditor(uri: Uri, room: VideoRoom, chat: Boolean, onDismiss: () -> Unit,
     var at by remember { androidx.compose.runtime.mutableLongStateOf(0L) }
     var still by remember { mutableStateOf(false) }          // paused by a tap on the picture
     var problem by remember { mutableStateOf<String?>(null) }
-    var work by remember { mutableStateOf<Pair<String, Float>?>(null) }
-    var job by remember { mutableStateOf<Job?>(null) }
     val player = remember { ExoPlayer.Builder(context).build() }
     DisposableEffect(Unit) {
         com.porch.app.notify.ChatHeadService.current?.setCovered(true)
         onDispose { player.release(); com.porch.app.notify.ChatHeadService.current?.setCovered(false) }
     }
-    fun stop() { job?.cancel(); job = null; work = null }
-    Dialog(onDismissRequest = { if (work != null) stop() else onDismiss() }, properties = DialogProperties(usePlatformDefaultWidth = false, decorFitsSystemWindows = false, dismissOnClickOutside = false)) {
+    Dialog(onDismissRequest = onDismiss, properties = DialogProperties(usePlatformDefaultWidth = false, decorFitsSystemWindows = false, dismissOnClickOutside = false)) {
         com.porch.app.ui.components.MessagesHere()
         LaunchedEffect(uri) {
             attempt {
@@ -133,11 +121,11 @@ fun VideoEditor(uri: Uri, room: VideoRoom, chat: Boolean, onDismiss: () -> Unit,
             }
         }
         // otherwise the part you chose plays round and round
-        LaunchedEffect(picking, work != null, peek != null, still) {
+        LaunchedEffect(picking, peek != null, still) {
             if (peek != null) return@LaunchedEffect
             player.setScrubbingModeEnabled(false)
             if (picking) cut?.let { player.seekTo(it.cover); at = it.cover }
-            if (picking || work != null || still) { player.pause(); return@LaunchedEffect }
+            if (picking || still) { player.pause(); return@LaunchedEffect }
             // after moving the end you hear how it ends, not the whole part again
             cut?.let { c -> if (at >= c.to - 100) player.seekTo(maxOf(c.from, c.to - 1500)) }
             player.play()
@@ -152,25 +140,10 @@ fun VideoEditor(uri: Uri, room: VideoRoom, chat: Boolean, onDismiss: () -> Unit,
         }
         LaunchedEffect(cut?.sound) { player.volume = if (cut?.sound == false) 0f else 1f }
         androidx.lifecycle.compose.LifecycleEventEffect(androidx.lifecycle.Lifecycle.Event.ON_PAUSE) { player.pause() }
-        androidx.lifecycle.compose.LifecycleEventEffect(androidx.lifecycle.Lifecycle.Event.ON_RESUME) { if (!picking && work == null && !still && peek == null) player.play() }
-        VideoEditorPage(about, cut, picking, strip, problem, work, room, chat, at = at, still = still && peek == null,
-            onCut = { cut = it }, onPicking = { picking = it; still = false }, onPeek = { peek = it }, onStill = { still = !still }, onCancel = { if (work != null) stop() else onDismiss() },
-            onUse = {
-                val v = about; val c = cut
-                if (v != null && c != null && work == null) {
-                    problem = null; work = "Making it small…" to 0f
-                    job = scope.launch {
-                        attempt {
-                            val ready = shrinkVideo(context, uri, v, c.from, c.to, c.sound, c.cover) { work = "Making it small…" to it }
-                            work = "Sending…" to 0f
-                            onReady(ready) { p -> scope.launch { if (work != null) work = "Sending…" to p } }
-                        }.onSuccess { onDismiss() }.onFailure {
-                            work = null
-                            problem = if (it is androidx.media3.transformer.ExportException) "Your phone couldn't make this video small. Try a shorter part, or another video." else Errors.message(it)
-                        }
-                    }
-                }
-            }) { AndroidView({ TextureView(it).also(player::setVideoTextureView) }, Modifier.fillMaxSize()) }
+        androidx.lifecycle.compose.LifecycleEventEffect(androidx.lifecycle.Lifecycle.Event.ON_RESUME) { if (!picking && !still && peek == null) player.play() }
+        VideoEditorPage(about, cut, picking, strip, problem, room, chat, at = at, still = still && peek == null,
+            onCut = { cut = it }, onPicking = { picking = it; still = false }, onPeek = { peek = it }, onStill = { still = !still }, onCancel = onDismiss,
+            onUse = { val v = about; val c = cut; if (v != null && c != null) { onDismiss(); onUse(FilmCut(uri, v, c)) } }) { AndroidView({ TextureView(it).also(player::setVideoTextureView) }, Modifier.fillMaxSize()) }
     }
 }
 
@@ -178,7 +151,7 @@ private const val STRIP = 10
 
 @Composable
 internal fun VideoEditorPage(
-    v: PickedVideo?, cut: Cut?, picking: Boolean, strip: List<Bitmap?>, problem: String?, work: Pair<String, Float>?, room: VideoRoom, chat: Boolean,
+    v: PickedVideo?, cut: Cut?, picking: Boolean, strip: List<Bitmap?>, problem: String?, room: VideoRoom, chat: Boolean,
     onCut: (Cut) -> Unit, onPicking: (Boolean) -> Unit, onCancel: () -> Unit, onUse: () -> Unit, at: Long = cut?.from ?: 0L, still: Boolean = false,
     onPeek: (Long?) -> Unit = {}, onStill: () -> Unit = {}, picture: @Composable () -> Unit,
 ) {
@@ -187,26 +160,21 @@ internal fun VideoEditorPage(
         Row(Modifier.fillMaxWidth(), verticalAlignment = Alignment.CenterVertically) {
             TextButton(onClick = onCancel) { Text("Cancel", color = Color.White) }
             Spacer(Modifier.weight(1f))
-            Button(onClick = onUse, enabled = cut != null && work == null,
+            Button(onClick = onUse, enabled = cut != null,
                 colors = ButtonDefaults.buttonColors(containerColor = Color.White, contentColor = Color.Black, disabledContainerColor = Color.White.copy(alpha = 0.3f), disabledContentColor = Color.Black)) { Text(if (chat) "Send video" else "Use video") }
         }
         Box(Modifier.weight(1f).fillMaxWidth().padding(vertical = Space.md), contentAlignment = Alignment.Center) {
             if (v == null) { if (problem == null) CircularProgressIndicator(color = Color.White) }
             else Box(Modifier.aspectRatio((v.w.toFloat() / v.h).coerceIn(0.3f, 3.4f), matchHeightConstraintsFirst = v.h > v.w).clip(RoundedCornerShape(14.dp))
-                .clickable(enabled = !picking && work == null, onClickLabel = if (still) "Play" else "Pause", onClick = onStill), contentAlignment = Alignment.Center) {
+                .clickable(enabled = !picking, onClickLabel = if (still) "Play" else "Pause", onClick = onStill), contentAlignment = Alignment.Center) {
                 picture()
-                if (still && !picking && work == null) Box(Modifier.size(64.dp).background(Color.Black.copy(alpha = 0.5f), CircleShape), contentAlignment = Alignment.Center) {
+                if (still && !picking) Box(Modifier.size(64.dp).background(Color.Black.copy(alpha = 0.5f), CircleShape), contentAlignment = Alignment.Center) {
                     Icon(PorchIcons.Play, null, Modifier.padding(start = 3.dp).size(28.dp), tint = Color.White)
                 }
             }
-            if (work != null) Column(Modifier.background(Color.Black.copy(alpha = 0.75f), RoundedCornerShape(18.dp)).padding(horizontal = 28.dp, vertical = 20.dp), horizontalAlignment = Alignment.CenterHorizontally) {
-                Text("${work.first} ${(work.second * 100).toInt()}%", color = Color.White, style = MaterialTheme.typography.titleMedium)
-                Spacer(Modifier.height(12.dp))
-                LinearProgressIndicator(progress = { work.second }, modifier = Modifier.fillMaxWidth(0.7f), color = Color.White, trackColor = Color.White.copy(alpha = 0.25f))
-            }
         }
         if (problem != null) Text(problem, color = Color(0xFFFFB4AB), textAlign = TextAlign.Center, modifier = Modifier.padding(bottom = Space.md))
-        if (v != null && cut != null && work == null) {
+        if (v != null && cut != null) {
             Row(Modifier.fillMaxWidth(), verticalAlignment = Alignment.CenterVertically) {
                 Text(if (picking) "Cover" else cutWords(cut), color = soft, style = MaterialTheme.typography.bodyMedium, modifier = Modifier.weight(1f))
                 Text("${Videos.clock(((cut.ms + 999) / 1000).toInt())} chosen", color = Color.White, style = MaterialTheme.typography.bodyMedium.copy(fontWeight = FontWeight.SemiBold))
@@ -237,16 +205,19 @@ private fun Choice(label: String, on: Boolean, icon: androidx.compose.ui.graphic
     }
 }
 
-/** The chosen video in the post you are writing. */
+/** The chosen video in the post you are writing. It is made small meanwhile; you needn't wait for it. */
 @Composable
-fun ChosenVideo(v: ReadyVideo, onRemove: () -> Unit) {
-    val cover = remember(v) { android.graphics.BitmapFactory.decodeByteArray(v.cover, 0, v.cover.size)?.asImageBitmap() }
+fun ChosenVideo(v: com.porch.app.data.FilmMaking, onRemove: () -> Unit) = ChosenVideo(v.cover, v.film.about.w.toFloat() / v.film.about.h, v.film.seconds, v.far.takeIf { v.problem == null && it < 1f }, onRemove)
+
+@Composable
+internal fun ChosenVideo(picture: Bitmap?, ratio: Float, seconds: Int, far: Float?, onRemove: () -> Unit) {
+    val cover = remember(picture) { picture?.asImageBitmap() }
+    val shape = Modifier.height(180.dp).aspectRatio(ratio.coerceIn(0.5f, 1.8f)).clip(MaterialTheme.shapes.medium).border(0.5.dp, MaterialTheme.colorScheme.outlineVariant, MaterialTheme.shapes.medium)
     Box {
-        if (cover != null) Image(cover, "Selected video", Modifier.height(180.dp).aspectRatio((v.w.toFloat() / v.h).coerceIn(0.5f, 1.8f)).clip(MaterialTheme.shapes.medium)
-            .border(0.5.dp, MaterialTheme.colorScheme.outlineVariant, MaterialTheme.shapes.medium), contentScale = ContentScale.Crop)
+        if (cover != null) Image(cover, "Selected video", shape, contentScale = ContentScale.Crop) else Box(shape.background(MaterialTheme.colorScheme.surfaceContainerHigh))
         Row(Modifier.align(Alignment.BottomStart).padding(8.dp).background(Color.Black.copy(alpha = 0.6f), CircleShape).padding(horizontal = 9.dp, vertical = 4.dp), verticalAlignment = Alignment.CenterVertically) {
-            Icon(PorchIcons.Play, null, Modifier.size(11.dp), tint = Color.White)
-            Text("  ${Videos.clock(v.seconds)}", color = Color.White, style = MaterialTheme.typography.labelMedium)
+            if (far != null) Box(Modifier.size(13.dp).sendRing(far, Color.White, Color.White.copy(alpha = 0.3f), 2.dp)) else Icon(PorchIcons.Play, null, Modifier.size(11.dp), tint = Color.White)
+            Text("  ${Videos.clock(seconds)}", color = Color.White, style = MaterialTheme.typography.labelMedium)
         }
         androidx.compose.material3.IconButton(onClick = onRemove, modifier = Modifier.align(Alignment.TopEnd)) {
             Box(Modifier.size(28.dp).background(Color.Black.copy(alpha = 0.65f), CircleShape), contentAlignment = Alignment.Center) { Icon(PorchIcons.Close, "Remove video", Modifier.size(18.dp), tint = Color.White) }

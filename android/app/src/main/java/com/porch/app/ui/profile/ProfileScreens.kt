@@ -456,7 +456,7 @@ fun ProfileScreen(
                             onClick = { menu = false; shareProfile(context, p) })
                         if (p.id == me.id && !com.porch.app.data.ViewAs.on) DropdownMenuItem(text = { Text("View as") }, leadingIcon = { Icon(PorchIcons.Eye, null) },
                             onClick = { menu = false; onPreview() })
-                        if (listOf("verification.review", "badges.manage", "users.ban", "users.suspend").any { me.can(it) }) DropdownMenuItem(
+                        if (listOf("verification.review", "badges.manage", "users.ban", "users.suspend", "notice.send").any { me.can(it) }) DropdownMenuItem(
                             text = { Text("Staff tools") }, leadingIcon = { Icon(PorchIcons.Verified, null) },
                             onClick = { menu = false; staffTools = true })
                         if (!isMe) DropdownMenuItem(text = { Text("Report profile") }, leadingIcon = { Icon(PorchIcons.Flag, null) },

@@ -601,7 +601,7 @@ private fun CoinItem(n: NotificationRow, c: com.porch.app.data.CoinNews, modifie
 
 /** A message from the Porch team to everyone: the Porch logo, a title and the whole message. */
 @Composable
-private fun BroadcastItem(n: NotificationRow, b: com.porch.app.data.BroadcastSnippet, modifier: Modifier) {
+internal fun BroadcastItem(n: NotificationRow, b: com.porch.app.data.BroadcastSnippet, modifier: Modifier) {
     val uri = androidx.compose.ui.platform.LocalUriHandler.current
     val link = b.link?.takeIf { it.startsWith("https://") }
     Row(

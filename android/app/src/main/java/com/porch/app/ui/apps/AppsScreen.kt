@@ -143,8 +143,6 @@ fun AppsScreen(onOpen: (MiniApp) -> Unit) {
     val events by MiniApps.events.rows.collectAsState()
     val entries by MiniApps.entries.rows.collectAsState()
     val accounts by MiniApps.accounts.rows.collectAsState()
-    val streaks by MiniApps.streaks.rows.collectAsState()
-    val streakLogs by MiniApps.streakLogs.rows.collectAsState()
     val birthdays by Birthdays.list.collectAsState()
     // tasks ticked here stay in view, crossed out, so a wrong tap can be undone
     var ticked by remember(me.id) { mutableStateOf(emptySet<String>()) }
@@ -178,11 +176,8 @@ fun AppsScreen(onOpen: (MiniApp) -> Unit) {
         MiniApp.Calendar -> (1L..7L).firstNotNullOfOrNull { n -> date.plusDays(n).let { d -> events.firstOrNull { it.on(d) }?.let { "${dayLabel(d)}: ${it.title}" } } } ?: "Your month and events"
         MiniApp.Wallet -> if (entries.isEmpty()) "Track your money" else "৳${money(spent)} this month"
         MiniApp.Prayer -> PrayerTimes.city(com.porch.app.PorchApp.instance).name
-        // no names here: someone glancing at the screen shouldn't learn what you're quitting
-        MiniApp.Streaks -> streaks.filter { !it.archived }.let { live ->
-            if (live.isEmpty()) "Count your clean days"
-            else "Best now: " + StreakMath.short(live.maxOf { StreakMath.current(it, streakLogs) })
-        }
+        // no days and no names here: someone glancing at the screen (or a screenshot) shouldn't learn you count anything
+        MiniApp.Streaks -> "Only you see it"
         MiniApp.Games -> if (moves == 0) "Alone or with friends" else if (moves == 1) "Your move in 1 game" else "Your move in $moves games"
         MiniApp.Coins -> coinsNow?.takeIf { it > 0 }?.let { if (it == 1L) "You have 1" else "You have ${coins(it)}" } ?: "Send some to a friend"
         MiniApp.Shop -> "Frames, names and themes"
@@ -204,7 +199,7 @@ fun AppsScreen(onOpen: (MiniApp) -> Unit) {
         spent = spent.takeIf { entries.isNotEmpty() }, week = remember(taka, today) { (6L downTo 0L).map { n -> date.minusDays(n).toString().let { d -> taka.filter { it.happenedOn == d }.sumOf { it.amount } } } },
         short = mapOf(
             MiniApp.Prayer to PrayerTimes.city(com.porch.app.PorchApp.instance).name,
-            MiniApp.Streaks to (streaks.filter { !it.archived }.maxOfOrNull { StreakMath.current(it, streakLogs) }?.let { StreakMath.short(it) } ?: "Start one"),
+            MiniApp.Streaks to "Private",
             MiniApp.Games to if (moves > 0) "Your move" else "Play", MiniApp.Coins to (coinsNow?.takeIf { it > 0 }?.let { shortMoney(it.toDouble()) } ?: "Send"), MiniApp.Shop to "Your style", MiniApp.Trip to if (trip?.test == false) "On" else "Wake up there"),
     )
 

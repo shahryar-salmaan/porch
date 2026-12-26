@@ -15,7 +15,6 @@ import androidx.compose.runtime.setValue
 import androidx.compose.ui.platform.LocalContext
 import com.porch.app.data.AppState
 import com.porch.app.data.Errors
-import com.porch.app.data.ReadyVideo
 import com.porch.app.data.Repo
 import com.porch.app.data.VideoRoom
 import com.porch.app.data.attempt
@@ -60,7 +59,7 @@ class MediaPick(val phone: () -> Unit, val take: (List<Uri>) -> Unit)
 @Composable
 fun rememberMediaPick(
     most: Int, chat: Boolean, havePhotos: Boolean, haveVideo: Boolean = false,
-    onPhotos: (List<Uri>) -> Unit, onVideo: suspend (ReadyVideo, (Float) -> Unit) -> Unit,
+    onPhotos: (List<Uri>) -> Unit, onVideo: (FilmCut) -> Unit,
 ): MediaPick {
     val context = LocalContext.current
     val scope = rememberCoroutineScope()
@@ -80,6 +79,6 @@ fun rememberMediaPick(
         }
     }
     val pick = rememberLauncherForActivityResult(ActivityResultContracts.PickMultipleVisualMedia(most)) { take(it) }
-    film?.let { VideoEditor(Uri.parse(it), room ?: VideoRoom(postsLeft = 1, chatsLeft = 1), chat, onDismiss = { film = null }, onReady = onVideo) }
+    film?.let { VideoEditor(Uri.parse(it), room ?: VideoRoom(postsLeft = 1, chatsLeft = 1), chat, onDismiss = { film = null }, onUse = onVideo) }
     return MediaPick({ pick.launch(PickVisualMediaRequest(ActivityResultContracts.PickVisualMedia.ImageAndVideo)) }, ::take)
 }

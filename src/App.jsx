@@ -1,4 +1,4 @@
-import { Component, Suspense, useCallback, useEffect, useMemo, useState } from 'react';
+import { Component, Suspense, useCallback, useEffect, useMemo, useRef, useState } from 'react';
 import { accounts, supabase, isConfigured } from './supabase.js';
 import { APP } from './config.js';
 import { AppContext, useLiveVersion, usePresence } from './lib/live.js';
@@ -24,6 +24,10 @@ import ChatSkeleton from './components/ChatSkeleton.jsx';
 // Not needed for the first screen: downloaded when opened (chats a moment after start, so they open at once).
 const chat = () => import('./components/Chat.jsx');
 import { callFirst } from './lib/callFirst.js';
+import { namesFrom } from './lib/mentionNames.js';
+import { SuspendedLine } from './components/Suspended.jsx';
+
+namesFrom(async (list) => (await supabase.from('profiles').select('username, display_name').in('username', list).throwOnError()).data);
 const ChatList = lazyPage(chat, 'ChatList');
 const ChatView = lazyPage(chat, 'ChatView');
 const RecentCalls = lazyPage(() => import('./components/RecentCalls.jsx'), 'RecentCalls');
@@ -179,6 +183,19 @@ function SignedIn({ accountId }) {
   }, [unread, chatUnread]);
   const myId = me?.id;
 
+  // Suspended, or not any more, or for another reason: asked again when you come back or open another page.
+  const banAsked = useRef(0);
+  const refreshBan = useCallback(async () => {
+    banAsked.current = Date.now();
+    const { data, error } = await supabase.rpc('is_banned');
+    if (error) return;
+    if (data && !viewAs) {
+      const { data: rows } = await supabase.rpc('my_ban');
+      if (rows) setBan(rows[0] || null);
+    }
+    setBanned(Boolean(data));
+  }, []);
+
   const refreshMe = useCallback(async () => {
     const [{ data: owned, error }, { data: settings }, { data: admin }, { data: pages }] = await Promise.all([
       supabase.from('profile_owners').select('is_main, profile:profiles(*)').eq('owner_id', accountId),
@@ -193,10 +210,7 @@ function SignedIn({ accountId }) {
       return;
     }
     setLoadError(null);
-    supabase.rpc('is_banned').then(({ data }) => {
-      setBanned(Boolean(data));
-      if (data && !viewAs) supabase.rpc('my_ban').then(({ data: rows }) => setBan(rows?.[0] || null));
-    });
+    refreshBan();
     let list = (owned || [])
       .filter((o) => o.profile)
       .map((o) => ({ ...o.profile, is_main: o.is_main }))
@@ -209,7 +223,7 @@ function SignedIn({ accountId }) {
     const active = list.find((p) => p.id === settings?.active_profile) || list.find((p) => p.is_main) || list[0];
     setActiveId(active.id);
     setStaff(viewAs ? { role: null, permissions: [] } : { role: admin?.role || null, permissions: admin?.permissions || [] });
-  }, [accountId]);
+  }, [accountId, refreshBan]);
 
   // Switching profile: save it, then reload so every screen starts fresh.
   const switchProfile = useCallback(async (profileId) => {
@@ -240,6 +254,14 @@ function SignedIn({ accountId }) {
   useEffect(() => {
     refreshMe();
   }, [refreshMe, version]);
+
+  useEffect(() => {
+    if (!accountId || viewAs) return undefined;
+    const again = () => { if (document.visibilityState === 'visible' && Date.now() - banAsked.current > (banned ? 5000 : 60000)) refreshBan(); };
+    document.addEventListener('visibilitychange', again);
+    window.addEventListener('hashchange', again);
+    return () => { document.removeEventListener('visibilitychange', again); window.removeEventListener('hashchange', again); };
+  }, [accountId, banned, refreshBan]);
 
   // The profile in use is shared by all your devices. Coming back to this tab after
   // switching on the phone: start fresh as that profile, so the site and the database agree.
@@ -287,10 +309,10 @@ function SignedIn({ accountId }) {
 
   const ctx = useMemo(
     () => ({
-      me, profiles, accountId, isAdmin, staff, can, switchProfile, banned,
+      me, profiles, accountId, isAdmin, staff, can, switchProfile, banned, ban,
       refreshMe, rel, refreshRel, version, feedVersion, chatVersion, chatUnread, updateChatUnread, statusOf, unread, refreshUnread,
     }),
-    [me, profiles, accountId, isAdmin, staff, can, switchProfile, banned, refreshMe, rel, refreshRel, version, feedVersion, chatVersion, chatUnread, updateChatUnread,
+    [me, profiles, accountId, isAdmin, staff, can, switchProfile, banned, ban, refreshMe, rel, refreshRel, version, feedVersion, chatVersion, chatUnread, updateChatUnread,
      statusOf, unread, refreshUnread],
   );
 
@@ -349,9 +371,8 @@ function SignedIn({ accountId }) {
     <AppContext.Provider value={ctx}>
       {!viewAs && <CallCorner me={me} />}
       <Header page={route.page} />
-      {banned && <div className="banned-bar">{ban?.until ? t('bannedUntil', { date: new Date(ban.until).toLocaleDateString(t.lang, { day: 'numeric', month: 'long', year: 'numeric' }) }) : t('bannedNotice')}
-        {ban?.reason && <><br />{t('bannedWhy', { reason: ban.reason })}</>}</div>}
       <main className={`container ${route.page === 'c' ? 'chat-page' : ''} ${route.page === 'admin' ? 'admin-page' : ''}`}>
+        {banned && (route.page === 'feed' || route.page === 'settings') && <SuspendedLine ban={ban} />}
         {route.page !== 'c' && route.page !== 'admin' && <SiteAnnouncement />}
         {route.page === 'feed' && <GetAppBar />}
         <Suspense fallback={route.page === 'c' ? <ChatSkeleton label={t('loading')} /> : <p className="muted center">{t('loading')}</p>}>{page}</Suspense>

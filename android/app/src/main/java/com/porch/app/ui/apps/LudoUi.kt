@@ -118,19 +118,20 @@ data class LudoSeatInfo(val name: String, val avatarUrl: String? = null, val out
                         /** The name behind the picture, when the card says "You". */ val fullName: String = name)
 
 /** The squares a piece passes through going from [from] to [to], for the hop animation. */
-private fun ludoPath(seat: Int, k: Int, from: Int, to: Int): List<Pair<Float, Float>> = when {
-    to == -1 || from == to -> listOf(Ludo.spot(seat, k, to))                 // sent home, or no move: straight there
-    from == -1 -> listOf(Ludo.spot(seat, k, 0))                              // out of the yard onto its start square
-    to > from -> ((from + 1)..to).map { Ludo.spot(seat, k, it) }
-    else -> listOf(Ludo.spot(seat, k, to))
+private fun ludoPath(place: Int, k: Int, from: Int, to: Int): List<Pair<Float, Float>> = when {
+    to == -1 || from == to -> listOf(Ludo.spot(place, k, to))                 // sent home, or no move: straight there
+    from == -1 -> listOf(Ludo.spot(place, k, 0))                              // out of the yard onto its start square
+    to > from -> ((from + 1)..to).map { Ludo.spot(place, k, it) }
+    else -> listOf(Ludo.spot(place, k, to))
 }
 
 /**
  * The board. [movable] are the pieces (player * 4 + k) you may move now: they bounce and glow,
  * and the rest of your pieces fade back. Tapping a movable piece calls [onPick].
+ * [mine]: your colour, which sits at the bottom left, nearest to you; the others keep their order around the table.
  */
 @Composable
-fun LudoBoard(seats: List<Int>, pieces: List<Int>, movable: Set<Int>, onPick: (player: Int, piece: Int) -> Unit) {
+fun LudoBoard(seats: List<Int>, pieces: List<Int>, movable: Set<Int>, mine: Int? = null, onPick: (player: Int, piece: Int) -> Unit) {
     val bounce by rememberInfiniteTransition(label = "bounce").animateFloat(0f, 1f,
         infiniteRepeatable(tween(460, easing = FastOutSlowInEasing), RepeatMode.Reverse), label = "bounce")
     val choosing = movable.isNotEmpty()
@@ -144,8 +145,9 @@ fun LudoBoard(seats: List<Int>, pieces: List<Int>, movable: Set<Int>, onPick: (p
             val gap = c * 0.06f
             fun tile(col: Int, row: Int, color: Color) = drawRoundRect(color, Offset(col * c + gap, row * c + gap), Size(c - 2 * gap, c - 2 * gap), CornerRadius(c * 0.18f))
             // the yards: a coloured corner, a soft inner court, four round nests
-            for (seat in 0..3) {
-                val (x, y) = Ludo.yard(seat)
+            for (place in 0..3) {
+                val seat = Ludo.seatAt(place, mine)
+                val (x, y) = Ludo.yard(place)
                 drawRoundRect(Brush.linearGradient(listOf(LudoColors[seat], LudoDark[seat]), Offset(x * c, y * c), Offset((x + 6) * c, (y + 6) * c)),
                     Offset(x * c + gap * 2, y * c + gap * 2), Size(6 * c - gap * 4, 6 * c - gap * 4), CornerRadius(c * 0.9f))
                 drawRoundRect(Color.White.copy(alpha = 0.92f), Offset((x + 1) * c, (y + 1) * c), Size(4 * c, 4 * c), CornerRadius(c * 0.8f))
@@ -158,7 +160,7 @@ fun LudoBoard(seats: List<Int>, pieces: List<Int>, movable: Set<Int>, onPick: (p
             // the track: soft tiles; each start square in its colour with an arrow; stars are safe
             Ludo.track.forEachIndexed { i, (col, row) ->
                 val start = i % 13 == 0
-                tile(col, row, if (start) LudoColors[i / 13] else Color.White)
+                tile(col, row, if (start) LudoColors[Ludo.seatAt(i / 13, mine)] else Color.White)
                 if (!start) drawRoundRect(Grid, Offset(col * c + gap, row * c + gap), Size(c - 2 * gap, c - 2 * gap), CornerRadius(c * 0.18f), style = Stroke(1.2f))
                 val cx = (col + 0.5f) * c; val cy = (row + 0.5f) * c
                 if (Ludo.safe(i)) {
@@ -175,15 +177,15 @@ fun LudoBoard(seats: List<Int>, pieces: List<Int>, movable: Set<Int>, onPick: (p
                 }
             }
             // home columns: the colour gets stronger towards the centre
-            for (seat in 0..3) Ludo.homeColumn(seat).forEachIndexed { n, (col, row) ->
-                tile(col, row, LudoColors[seat].copy(alpha = 0.45f + n * 0.11f))
+            for (place in 0..3) Ludo.homeColumn(place).forEachIndexed { n, (col, row) ->
+                tile(col, row, LudoColors[Ludo.seatAt(place, mine)].copy(alpha = 0.45f + n * 0.11f))
             }
             // the centre: four triangles pointing home, with a little gold heart of the board
             val mid = Offset(7.5f * c, 7.5f * c)
             val corners = listOf(Offset(6 * c, 6 * c), Offset(9 * c, 6 * c), Offset(9 * c, 9 * c), Offset(6 * c, 9 * c))
             val sides = listOf(3 to 0, 0 to 1, 1 to 2, 2 to 3)
-            sides.forEachIndexed { seat, (a, b) ->
-                drawPath(Path().apply { moveTo(corners[a].x, corners[a].y); lineTo(corners[b].x, corners[b].y); lineTo(mid.x, mid.y); close() }, LudoColors[seat])
+            sides.forEachIndexed { place, (a, b) ->
+                drawPath(Path().apply { moveTo(corners[a].x, corners[a].y); lineTo(corners[b].x, corners[b].y); lineTo(mid.x, mid.y); close() }, LudoColors[Ludo.seatAt(place, mine)])
             }
             drawCircle(Color.White, c * 0.42f, mid)
             drawCircle(Color(0xFFF5B800), c * 0.28f, mid)
@@ -193,15 +195,16 @@ fun LudoBoard(seats: List<Int>, pieces: List<Int>, movable: Set<Int>, onPick: (p
         val order = seats.indices.flatMap { p -> (0..3).map { p to it } }.sortedBy { (p, k) -> (p * 4 + k) in movable }
         order.forEach { (player, k) ->
             val seat = seats[player]
+            val place = Ludo.placeOf(seat, mine)
             val pos = pieces[player * 4 + k]
-            val (x, y) = Ludo.spot(seat, k, pos)
+            val (x, y) = Ludo.spot(place, k, pos)
             val key = (x * 10).toInt() to (y * 10).toInt()
             val n = spots.merge(key, 1, Int::plus)!! - 1
             val shift = if (pos in 0..55) n * 0.2f else 0f
             val idx = player * 4 + k
             // by colour, not by player: with 4 players changed to 2, the second one is Yellow, and Yellow stood in Green's yard
-            key(seat * 4 + k) {
-                LudoPiece(seat, k, pos, shift, cell, canMove = idx in movable, faded = choosing && movable.size > 1 && player == movable.first() / 4 && idx !in movable,
+            key(seat * 4 + k, place) {
+                LudoPiece(seat, place, k, pos, shift, cell, canMove = idx in movable, faded = choosing && movable.size > 1 && player == movable.first() / 4 && idx !in movable,
                     bounce = bounce, label = "${LudoColorNames[seat]} piece ${k + 1}") { onPick(player, k) }
             }
         }
@@ -209,15 +212,15 @@ fun LudoBoard(seats: List<Int>, pieces: List<Int>, movable: Set<Int>, onPick: (p
 }
 
 @Composable
-private fun LudoPiece(seat: Int, k: Int, pos: Int, shift: Float, cell: Dp, canMove: Boolean, faded: Boolean, bounce: Float, label: String, onTap: () -> Unit) {
-    val start = Ludo.spot(seat, k, pos)
+private fun LudoPiece(seat: Int, place: Int, k: Int, pos: Int, shift: Float, cell: Dp, canMove: Boolean, faded: Boolean, bounce: Float, label: String, onTap: () -> Unit) {
+    val start = Ludo.spot(place, k, pos)
     val at = remember { Animatable(Offset(start.first + shift, start.second - shift), Offset.VectorConverter) }
     val lift = remember { Animatable(0f) }
     var last by remember { mutableStateOf(pos) }
     val haptics = LocalHapticFeedback.current
     LaunchedEffect(pos, shift) {
         val from = last; last = pos
-        val steps = ludoPath(seat, k, from, pos)
+        val steps = ludoPath(place, k, from, pos)
         if (pos == -1 && from != -1) { haptics.performHapticFeedback(HapticFeedbackType.LongPress); GameSounds.play(GameSound.Back) }   // sent home
         if (from == -1 && pos != -1) GameSounds.play(GameSound.Mark)                               // out of the yard
         steps.forEachIndexed { i, (sx, sy) ->
@@ -339,13 +342,13 @@ private fun PlayerCard(
 }
 
 /**
- * The whole table: the line saying what's happening, a card for each player in their corner (red
- * top left, green top right, blue bottom left, yellow bottom right, like their yards), and the board.
+ * The whole table: the line saying what's happening, a card for each player at their own yard, and the board.
+ * [mine]: your colour, always at the bottom left (the owner's wish: like sitting at a real board).
  */
 @Composable
 private fun LudoTable(
     seats: List<Int>, pieces: List<Int>, players: List<LudoSeatInfo>, turn: Int?, headline: String, subline: String?,
-    diceValue: Int?, rolling: Boolean, canRoll: Boolean, movable: Set<Int>, onRoll: () -> Unit, onPick: (Int, Int) -> Unit,
+    diceValue: Int?, rolling: Boolean, canRoll: Boolean, movable: Set<Int>, mine: Int?, onRoll: () -> Unit, onPick: (Int, Int) -> Unit,
 ) {
     val bySeat = seats.indices.associateBy { seats[it] }
     val activeColor = turn?.let { LudoColors[seats[it]] } ?: MaterialTheme.colorScheme.primary
@@ -366,7 +369,8 @@ private fun LudoTable(
                     maxLines = 1, overflow = TextOverflow.Ellipsis)
             }
         }
-        @Composable fun Seat(seat: Int, end: Boolean, m: Modifier) {
+        @Composable fun Seat(place: Int, end: Boolean, m: Modifier) {
+            val seat = Ludo.seatAt(place, mine)
             val p = bySeat[seat]
             PlayerCard(seat, p?.let { players.getOrNull(it) }, active = p != null && p == turn,
                 home = p?.let { i -> (0..3).count { pieces.getOrNull(i * 4 + it) == Ludo.HOME } } ?: 0,
@@ -376,7 +380,7 @@ private fun LudoTable(
             Seat(0, false, Modifier.weight(1f)); Seat(1, true, Modifier.weight(1f))
         }
         Spacer(Modifier.height(Space.sm))
-        LudoBoard(seats, pieces, movable, onPick)
+        LudoBoard(seats, pieces, movable, mine, onPick)
         Spacer(Modifier.height(Space.sm))
         Row(Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.spacedBy(Space.sm)) {
             Seat(3, false, Modifier.weight(1f)); Seat(2, true, Modifier.weight(1f))
@@ -518,10 +522,12 @@ fun LudoScreen(id: String, onBack: () -> Unit, onOpenProfile: (String) -> Unit, 
             LaunchedEffect(movable, rollKey) {
                 if (movable.size == 1 && autoTried != rollKey) { delay(650); autoTried = rollKey; val only = movable.first(); act { Repo.ludoMove(id, only % 4) } }
             }
+            val asked = coinsOpen(game.coins, game.coinsState, game.moves > 0 || game.lastRoll != null)
             val headline = when (game.status) {
                 "cancelled" -> "Game cancelled"
                 "won" -> if (game.winner == me.id) "You won! 🎉" else "${name(game.winner ?: "")} won the game"
                 else -> when {
+                    asked -> "First agree on the coins"
                     myTurn && game.dice == null -> "Your turn · tap your dice"
                     myTurn && (movable.size > 1 || (movable.size == 1 && autoTried == rollKey)) -> "You rolled ${game.dice} · tap a glowing piece"
                     myTurn -> "You rolled ${game.dice}"
@@ -541,7 +547,7 @@ fun LudoScreen(id: String, onBack: () -> Unit, onOpenProfile: (String) -> Unit, 
             LudoTable(
                 game.seats, game.pieces, infos, turn = game.turn.takeIf { game.status == "playing" }, headline = headline, subline = sub,
                 diceValue = game.dice ?: game.lastRoll.takeIf { game.lastBy == game.turn },
-                rolling = rolling || theirDice, canRoll = myTurn && game.dice == null && !busy, movable = movable,
+                rolling = rolling || theirDice, canRoll = myTurn && game.dice == null && !busy && !asked, movable = movable, mine = game.seats.getOrNull(myIndex),
                 onRoll = {
                     rolling = true
                     act { Repo.ludoRoll(id).also { delay(550); rolling = false } }
@@ -698,7 +704,7 @@ fun SoloLudo(onBack: () -> Unit) {
             LudoTable(
                 seats, pieces, infos, turn = turn.takeIf { winner == null }, headline = headline, subline = sub,
                 diceValue = if (turn == 0) dice ?: lastRoll.takeIf { lastBy == 0 } else lastRoll.takeIf { lastBy == turn },
-                rolling = rolling, canRoll = turn == 0 && dice == null && !settling && winner == null, movable = movable,
+                rolling = rolling, canRoll = turn == 0 && dice == null && !settling && winner == null, movable = movable, mine = seats[0],
                 onRoll = { if (!settling) { settling = true; myRoll = scope.launch { roll(); settling = false } } },
                 onPick = { player, k -> if (player == 0) applyMove(k) },
             )

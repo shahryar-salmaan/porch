@@ -95,7 +95,7 @@ object Reminders {
             val began = StreakMath.currentStart(st, streakLogs)
             for (m in StreakMath.milestones + listOf(730, 1095)) {
                 val at = began.plusSeconds(m * 86400L)
-                out += Item(at.toEpochMilli(), "Streaks", "A new milestone: ${if (m >= 365) StreakMath.plural(m / 365L, "year") else StreakMath.plural(m.toLong(), "day")} 🎉",
+                out += Item(at.toEpochMilli(), "Streaks", "You reached a new milestone 🎉",
                     "streaks", "m:${st.id}:$m:${began.toEpochMilli()}")
             }
         }

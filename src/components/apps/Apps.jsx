@@ -9,7 +9,6 @@ import { birthdaysOn, happensOn, noteEmpty, placeOf, taskOrder } from '../../lib
 import { addDays, clock, dayLabel, isoDay, showDay } from '../../lib/apps/dates.js';
 import { money, monthSums } from '../../lib/apps/wallet.js';
 import { startIn } from '../../lib/apps/start.js';
-import * as S from '../../lib/apps/streaks.js';
 import { cityNow, nextPrayer, readCity, readShafi, wallClock, waqts } from '../../lib/apps/prayer.js';
 import { Icon } from '../Icons.jsx';
 import Notes from './Notes.jsx';
@@ -72,7 +71,7 @@ function Home() {
   const t = useT();
   const { me } = useApp();
   const notes = useRows('mini_notes', me.id), tasks = useRows('mini_tasks', me.id), events = useRows('mini_events', me.id), entries = useRows('wallet_entries', me.id);
-  const streaks = useRows('mini_streaks', me.id), logs = useRows('mini_streak_logs', me.id), accounts = useRows('wallet_accounts', me.id);
+  const accounts = useRows('wallet_accounts', me.id);
   const birthdays = useBirthdays();
   const [coins, setCoins] = useState(null);
   const [ticked, setTicked] = useState([]); // ticked here: stays, crossed out, so a wrong click can be undone
@@ -88,7 +87,6 @@ function Home() {
     ...events.rows.filter((e) => happensOn(e, today)).sort((a, b) => ((a.start_time || '') < (b.start_time || '') ? -1 : 1)).map((e) => ({ id: e.id, app: 'calendar', title: e.title, detail: clock(e.start_time) || t('ma_allDay') })),
     ...tasks.rows.filter((x) => x.due_on && x.due_on <= today && (!x.done || ticked.includes(x.id))).sort(taskOrder).map((x) => ({ id: x.id, app: 'tasks', title: x.title, task: x, late: !x.done && x.due_on < today, detail: x.due_on < today && !x.done ? t('ma_due', { day: dayLabel(x.due_on, t) }) : clock(x.due_time) || t('ma_today') })),
   ];
-  const live = streaks.rows.filter((s) => !s.archived);
   const bdt = new Set(accounts.rows.filter((a) => a.currency === 'BDT').map((a) => a.id));
   function line(k) {
     if (k === 'notes') { const n = notes.rows.filter((x) => !x.archived && !noteEmpty(x)).length; return n ? t(n === 1 ? 'ma_oneNote' : 'ma_nNotes', { n }) : t('ma_notesLine'); }
@@ -97,8 +95,8 @@ function Home() {
     if (k === 'wallet') return entries.rows.length ? t('ma_walletMonth', { a: `৳${money(monthSums(entries.rows.filter((e) => bdt.has(e.account_id)), today.slice(0, 7)).spent)}` }) : t('ma_walletLine');
     if (k === 'prayer') return city.name;
     if (k === 'shop') return t('shopLine');
-    // no names: someone glancing at the screen shouldn't learn what you're quitting
-    if (k === 'streaks') return live.length ? t('ma_bestNow', { n: S.short(Math.max(...live.map((s) => S.current(s, logs.rows, now))), t) }) : t('ma_streaksLine');
+    // no days and no names: someone glancing at the screen (or a screenshot) shouldn't learn you count anything
+    if (k === 'streaks') return t('ma_streaksLine');
     return coins ? t('ma_haveCoins', { n: coins }) : t('ma_coinsLine');
   }
   const written = notes.rows.filter((n) => !n.archived && !noteEmpty(n));
@@ -118,7 +116,7 @@ function Home() {
     wallet: entries.rows.length > 0 && <><b className="look-big">৳{money(monthSums(taka, today.slice(0, 7)).spent)}</b><span className="row between"><span className="small muted">{t('ma_thisMonth')}</span>{top > 0 && <span className="look-week" role="img" aria-label={t('ma_last7')}>{week.map((v, i) => <i key={i} style={{ height: 3 + (19 * v) / top }} />)}</span>}</span></>,
   };
   const short = {
-    prayer: city.name, streaks: live.length ? S.short(Math.max(...live.map((s) => S.current(s, logs.rows, now))), t) : t('ma_startOne'),
+    prayer: city.name, streaks: t('ma_private'),
     coins: coins ? new Intl.NumberFormat('en', { notation: 'compact' }).format(coins).toLowerCase() : t('ma_send'), shop: t('ma_yourStyle'),
   };
   const five = waqts(there.day, city, readShafi());

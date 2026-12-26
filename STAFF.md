@@ -9,7 +9,7 @@ Everything is checked by the database, not by the app, so hiding a button never 
 | **Admin** | Your right hand | Almost everything: bans, badges, bots, staff (not admins), email addresses, the audit log, messages to everyone |
 | **Safety lead** | Someone you trust with hard cases | All a moderator does, and banning for good |
 | **Moderator** | Keeps things friendly | Reports; removing posts, comments and reported messages; limits; suspending up to 30 days |
-| **Badge reviewer** | Checks who is who | Badge requests, the recheck list, giving and taking badges. Never sees ID pictures |
+| **Badge reviewer** | Checks who is who | Badge requests, the recheck list, giving and taking badges, messages as Porch. Never sees ID pictures |
 | **Community manager** | News and events | Messages to everyone, badges, how much a post or person shows in For You, reading reports |
 | **Bot reviewer** | Bots | Decides which bots may post and read the feed (website), reading reports |
 | **Support** | Helps people | Looks people up and reads reports; can't change anything |
@@ -73,7 +73,7 @@ Open someone's profile on the website. Staff see a **staff tools** box under it:
   A single post can be set the same way from its ⋯ menu. "Show last" (update 022) puts the post, or all of
   the person's posts, under every normal post in For You. Hidden takes it out of For You. Neither changes
   the Following and Friends feeds, which stay in time order.
-- **Message from Porch** (update 022, staff who can restrict people): a private message to one person, in their
+- **Message as Porch** (a power of its own since update 148; badge reviewers have it, also on a badge request): a private message to one person or page, in their
   notifications and as a phone push. They see "From Porch", not your name; it is saved in the audit log.
 - **Resolved reports** stay as a record; only the owner can delete one for good (update 147).
 - **Removal notices** (update 022): removing someone's post, comment or reported message sends them

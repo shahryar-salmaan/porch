@@ -588,6 +588,7 @@ fun AdminAnnounce() {
             OutlinedTextField(title, { title = it.take(80) }, Modifier.fillMaxWidth(), label = { Text("Heading") }, singleLine = true)
             OutlinedTextField(body, { body = it.take(500) }, Modifier.fillMaxWidth(), label = { Text("Message") }, minLines = 3)
             OutlinedTextField(link, { link = it.trim() }, Modifier.fillMaxWidth(), label = { Text("Link (optional)") }, placeholder = { Text("https://") }, singleLine = true)
+            FromPorchPreview(title, body, link.takeIf { it.startsWith("https://") }.orEmpty())
             Button(onClick = { confirm = true }, enabled = !busy && title.isNotBlank() && body.isNotBlank()) { Text("Send to everyone") }
             if (confirm) PorchDialog(
                 onDismissRequest = { confirm = false },

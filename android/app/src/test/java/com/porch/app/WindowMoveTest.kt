@@ -22,7 +22,7 @@ import com.github.takahirom.roborazzi.captureRoboImage
 import com.porch.app.data.AppState
 import com.porch.app.ui.components.MessagePlaces
 import com.porch.app.ui.components.MessagesHere
-import com.porch.app.ui.home.storyTrouble
+import com.porch.app.data.Sending
 import kotlinx.coroutines.flow.first
 import kotlinx.coroutines.launch
 import org.junit.Assert.assertEquals
@@ -78,5 +78,5 @@ class WindowMoveTest {
     }
 
     @Test fun aStorySaysWhyItWasntShared() =
-        assertTrue(storyTrouble(IllegalStateException("file_too_big")).startsWith("This video is still too big"))
+        assertTrue(Sending.trouble(IllegalStateException("file_too_big")).startsWith("This video is still too big"))
 }

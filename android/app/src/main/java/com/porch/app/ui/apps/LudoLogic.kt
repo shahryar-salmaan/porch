@@ -95,6 +95,11 @@ object Ludo {
         else -> (13 downTo 9).map { 7 to it }
     }
 
+    /** Where colour [seat] sits when [mine] is yours: 0 top left, 1 top right, 2 bottom right, 3 bottom left (yours). Everything drawn uses the place, the rules use the seat. */
+    fun placeOf(seat: Int, mine: Int?): Int = if (mine == null) seat else (seat - mine + 7) % 4
+    /** The colour sitting at [place]. */
+    fun seatAt(place: Int, mine: Int?): Int = if (mine == null) place else (place + mine + 1) % 4
+
     /** Top-left corner of a seat's yard (6 x 6 squares). */
     fun yard(seat: Int): Pair<Int, Int> = when (seat) { 0 -> 0 to 0; 1 -> 9 to 0; 2 -> 9 to 9; else -> 0 to 9 }
 

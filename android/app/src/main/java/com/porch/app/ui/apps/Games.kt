@@ -250,18 +250,18 @@ private fun LudoRow(l: LudoGame, me: String, people: Map<String, com.porch.app.d
 }
 
 @Composable
-internal fun PickFriend(kind: String, only: Set<String>? = null, coins: Int = 0, onDismiss: () -> Unit, onStarted: (String) -> Unit) {
+internal fun PickFriend(kind: String, only: Set<String>? = null, coins: Boolean = false, onDismiss: () -> Unit, onStarted: (String) -> Unit) {
     val rows by com.porch.app.ui.components.rememberFriendRows()
     val friends = remember(rows, only) { rows?.filter { it.relation == "friends" && !it.isBot && (only == null || it.id in only) } }
     var busy by remember { mutableStateOf(false) }
     val scope = rememberCoroutineScope()
     var query by remember { mutableStateOf("") }
-    val multi = kind == "ludo" && coins == 0   // a Coin match is between two
+    val multi = kind == "ludo" && !coins   // a Coin match is between two
     var chosen by remember { mutableStateOf(listOf<String>()) }
     ModalBottomSheet(onDismissRequest = onDismiss, sheetState = rememberModalBottomSheetState(skipPartiallyExpanded = true)) {
         Text("${gameName(kind)}: who do you want to play?", style = MaterialTheme.typography.titleMedium, fontWeight = FontWeight.Bold,
             modifier = Modifier.padding(horizontal = Space.lg))
-        Text(if (multi) "Pick 1 to 3 friends. They each get a message. You go first." else if (coins > 0) "They get a message in your chat. It counts when they say yes to ${coins(coins.toLong())} coins each, before the first move."
+        Text(if (multi) "Pick 1 to 3 friends. They each get a message. You go first." else if (coins) "They get a message in your chat. Next you two agree on the coins."
             else "They get a message in your chat. You go first.", style = MaterialTheme.typography.bodySmall,
             color = MaterialTheme.colorScheme.onSurfaceVariant, modifier = Modifier.padding(horizontal = Space.lg, vertical = 4.dp))
         OutlinedTextField(query, { query = it.take(40) }, Modifier.fillMaxWidth().padding(horizontal = Space.lg, vertical = Space.xs),
@@ -288,8 +288,7 @@ internal fun PickFriend(kind: String, only: Set<String>? = null, coins: Int = 0,
                     scope.launch {
                         runCatching {
                             val id = if (kind == "ludo") Repo.ludoStart(listOf(f.id)) else Repo.startGame(f.id, kind)
-                            // the game is there either way; without the coins it is a normal one
-                            if (coins > 0) runCatching { Repo.coinMatch(id, coins, null) }.onFailure { AppState.toast(Errors.message(it)) }
+                            if (coins) AskCoins.game = id
                             if (kind == "ludo") "ludo:$id" else id
                         }.onSuccess(onStarted).onFailure { AppState.toast(Errors.message(it)) }
                         busy = false
@@ -455,14 +454,15 @@ private fun OneGame(id: String, onBack: () -> Unit, onOpenProfile: (String) -> U
             val them = other?.displayName ?: "Your friend"
             val myMove = game.status == "playing" && game.turnId() == me.id
             val headline = when (game.status) {
-                "playing" -> if (myMove) "Your move" else "$them's move"
+                "playing" -> if (coinsOpen(game.coins, game.coinsState, game.moves > 0)) "First agree on the coins" else if (myMove) "Your move" else "$them's move"
                 "draw" -> "It's a draw"
                 "cancelled" -> "Game cancelled"
                 "resigned" -> if (game.winner == me.id) "You won, $them gave up 🎉" else "You gave up"
                 else -> if (game.winner == me.id) "You won! 🎉" else "$them won"
             }
             val chessPos = if (game.kind == "chess") remember(game.board) { runCatching { Chess.parse(game.board) }.getOrNull() } else null
-            val canMove = myMove && !sending
+            val asked = coinsOpen(game.coins, game.coinsState, game.moves > 0)
+            val canMove = myMove && !sending && !asked
             if (chessPos != null) {
                 val status = if (game.status == "resigned" || game.status == "cancelled") null else chessStatus(chessPos, them, mine == 'x')
                 ChessTable(

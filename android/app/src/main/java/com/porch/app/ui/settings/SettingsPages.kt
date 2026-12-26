@@ -1,5 +1,7 @@
 package com.porch.app.ui.settings
 
+import com.porch.app.ui.components.title
+import com.porch.app.ui.components.whenOver
 import com.porch.app.ui.components.PorchDialog
 import com.porch.app.ui.components.DialogConfirm
 import com.porch.app.ui.components.DialogCancel
@@ -144,7 +146,7 @@ internal fun AccountSection() {
     }
     me.ban?.let {
         SettingsCard("Account status") {
-            ItemRow("Your account is restricted" + (it.until?.let { u -> " until ${dateText(u)}" } ?: ""), it.reason.ifBlank { null }, PorchIcons.Alert)
+            ItemRow(it.title(), listOfNotNull(it.whenOver(), it.reason.trim().ifBlank { null }).joinToString("\n").ifBlank { null }, PorchIcons.Alert)
         }
     }
     SettingsCard("Your data", footer = "One file with everything your profiles posted, sent, saved and reacted to, and your follows, stories and settings.") {

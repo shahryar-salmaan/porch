@@ -32,10 +32,23 @@ import kotlinx.coroutines.coroutineScope
 import kotlinx.coroutines.delay
 import kotlinx.coroutines.launch
 import kotlinx.coroutines.suspendCancellableCoroutine
+import kotlinx.coroutines.sync.Mutex
+import kotlinx.coroutines.sync.withLock
 import kotlinx.coroutines.withContext
 
 /** What a picked video is: its size as you see it (turned upright), and how long. */
 class PickedVideo(val ms: Long, val w: Int, val h: Int, val hasSound: Boolean)
+
+/** A video and the part of it you chose. */
+class FilmCut internal constructor(val uri: Uri, val about: PickedVideo, internal val cut: Cut) {
+    val seconds: Int get() = secondsOf(cut.from, cut.to)
+    /** Its cover, or null when the video can't be opened. */
+    suspend fun picture(context: Context): Bitmap? = withContext(Dispatchers.IO) {
+        runCatching { VideoFrames(context, uri).use { it.at(cut.cover, about.w, about.h, 1280, exact = true) ?: it.at(cut.from, about.w, about.h, 1280, exact = false) } }.getOrNull()
+    }
+}
+private fun secondsOf(from: Long, to: Long) = ((to - from + 999) / 1000).toInt().coerceIn(1, Videos.MOST_SECONDS)
+internal suspend fun shrinkVideo(context: Context, f: FilmCut, progress: (Float) -> Unit) = shrinkVideo(context, f.uri, f.about, f.cut.from, f.cut.to, f.cut.sound, f.cut.cover, progress = progress)
 
 /** Reads a picked video. Everything here can fail on a broken file: then the editor says so. */
 internal class VideoFrames(context: Context, uri: Uri) : AutoCloseable {
@@ -59,10 +72,17 @@ internal class VideoFrames(context: Context, uri: Uri) : AutoCloseable {
     override fun close() { runCatching { reader.release() } }
 }
 
+/** One at a time: they go on in the background, and a phone's video part doesn't do two well. */
+private val turn = Mutex()
+
 /** Cuts and shrinks a video on the phone, and takes its cover. [progress] runs from 0 to 1. Cancelling the coroutine stops it and leaves no file. */
 internal suspend fun shrinkVideo(context: Context, uri: Uri, v: PickedVideo, from: Long, to: Long, sound: Boolean, coverAt: Long,
-    size: Pair<Int, Int>? = null, effects: List<androidx.media3.common.Effect>? = null, progress: (Float) -> Unit): ReadyVideo {
-    val seconds = ((to - from + 999) / 1000).toInt().coerceIn(1, Videos.MOST_SECONDS)
+    size: Pair<Int, Int>? = null, effects: List<androidx.media3.common.Effect>? = null, progress: (Float) -> Unit): ReadyVideo =
+    turn.withLock { shrinkNow(context, uri, v, from, to, sound, coverAt, size, effects, progress) }
+
+private suspend fun shrinkNow(context: Context, uri: Uri, v: PickedVideo, from: Long, to: Long, sound: Boolean, coverAt: Long,
+    size: Pair<Int, Int>?, effects: List<androidx.media3.common.Effect>?, progress: (Float) -> Unit): ReadyVideo {
+    val seconds = secondsOf(from, to)
     val (w, h, rate) = Videos.shrunk(size?.first ?: v.w, size?.second ?: v.h, seconds)
     val dir = File(context.cacheDir, "videos").apply { mkdirs() }
     // what an earlier try left behind

@@ -288,9 +288,9 @@ class ScreenshotTest {
     @Test fun storyPhoto() = shot("story-photo") {
         val a = com.porch.app.ui.home.StoryPiece(1, "Friday at the lake").apply { y = 0.25f; turn = -8f }
         val b = com.porch.app.ui.home.StoryPiece(2, "best day", color = androidx.compose.ui.graphics.Color(0xFFFFD60A), label = true).apply { y = 0.6f; scale = 1.3f }
-        com.porch.app.ui.home.StoryMakerPage({}, {}, startPhoto = android.net.Uri.parse("file:///none.jpg"), startPieces = listOf(a, b))
+        com.porch.app.ui.home.StoryMakerPage({}, startPhoto = android.net.Uri.parse("file:///none.jpg"), startPieces = listOf(a, b))
     }
-    @Test fun storyWords() = shot("story-words") { com.porch.app.ui.home.StoryMakerPage({}, {}, startText = true) }
+    @Test fun storyWords() = shot("story-words") { com.porch.app.ui.home.StoryMakerPage({}, startText = true) }
     @Test fun storyBars() = shot("story-bars") {
         Column(Modifier.background(androidx.compose.ui.graphics.Color.Black), verticalArrangement = androidx.compose.foundation.layout.Arrangement.spacedBy(20.dp)) {
             listOf("friends", "close_friends", "everyone").forEach { com.porch.app.ui.home.ShareBar(false, it, {}, true, false, {}) }

@@ -269,6 +269,20 @@ object AppState {
 
     private fun forgetMe() { runCatching { mePrefs.edit().clear().apply() } }
 
+    @Volatile private var banCheck = 0L
+    /** Suspended, or not any more, or for another reason: what is shown follows at once. [soon]: asked for by a screen, so not every time. */
+    fun recheckBan(soon: Boolean = false) {
+        val now = System.currentTimeMillis()
+        if (ViewAs.on || me == null || soon && now - banCheck < 15_000) return
+        banCheck = now
+        scope.launch {
+            attempt { Repo.myBan() }.onSuccess { ban ->
+                val at = me ?: return@onSuccess
+                if (!ViewAs.on && at.ban != ban) { val n = at.copy(ban = ban); saveMe(n); publishStatus(AppStatus.SignedIn(n)) }
+            }
+        }
+    }
+
     /** Loads (or reloads) the signed-in person's profiles. */
     fun reload() {
         if (ViewAs.on) return reloadView()
@@ -389,7 +403,7 @@ object AppState {
         val shared = Accounts.kept.value.filter { it.id != who.accountId }.flatMap { a -> a.me.profiles.map { it.id } } +
             (me?.takeIf { it.accountId != who.accountId }?.profiles?.map { it.id }.orEmpty())   // a page two accounts run
         val ids = who.profiles.map { it.id } - shared.toSet()
-        Outbox.clear(ids)
+        Outbox.clear(ids); BackSends.clear(ids)
         ids.forEach {
             OfflineStore.clear(app, it)
             com.porch.app.ui.chats.Drafts.clear(app, it)
@@ -510,7 +524,7 @@ object AppState {
             // nothing saved for offline, or waiting to be sent, stays for the next person
             if (stay && leaving != null) wipe(leaving)   // (other accounts stay on this phone, with their own things)
             else {
-                Outbox.clear()
+                Outbox.clear(); BackSends.clear()
                 OfflineStore.clearAll(com.porch.app.PorchApp.instance)
                 com.porch.app.ui.chats.Drafts.clearAll(com.porch.app.PorchApp.instance)
                 com.porch.app.ui.chats.Stickers.clear()
@@ -563,6 +577,7 @@ object AppState {
                                 generalCounters.add(CounterRefresh.NOTIFICATIONS)
                                 // Metadata-only updates (including our own mark-read) need no full list reload.
                                 if (it is PostgresAction.Insert || it is PostgresAction.Delete) _notificationVersion.value++
+                                if (it is PostgresAction.Insert && (it.record["kind"] as? kotlinx.serialization.json.JsonPrimitive)?.content == "notice") recheckBan()
                                 if (it is PostgresAction.Insert && changesScreens((it.record["kind"] as? kotlinx.serialization.json.JsonPrimitive)?.content)) pendingScreens.set(true)
                                 if (it is PostgresAction.Insert) (it.record["post_id"] as? kotlinx.serialization.json.JsonPrimitive)?.content?.toLongOrNull()?.let(postNews::tryEmit)
                             },

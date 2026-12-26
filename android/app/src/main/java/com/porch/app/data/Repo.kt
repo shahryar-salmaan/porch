@@ -169,6 +169,10 @@ object Repo {
 
     suspend fun myStaff(): StaffInfo = db.rpc("my_staff").decodeAs<StaffInfo>()
 
+    /** Names for usernames (lower case) found in texts. */
+    suspend fun namesOf(usernames: List<String>): Map<String, String> =
+        db.from("profiles").select(Columns.raw("id, username, display_name")) { filter { isIn("username", usernames) } }.decodeList<MiniProfile>().associate { it.username.lowercase() to it.displayName }
+
     suspend fun myBan(): BanInfo? = rpcList<BanInfo>("my_ban").firstOrNull()
 
     suspend fun updateProfile(id: String, fields: JsonObject) {
@@ -1692,12 +1696,13 @@ object Repo {
             limit(max.toLong())
         }.decodeList<Message>()
 
+    /** What came in after [afterId], oldest first. When it is more than [NEWS_MOST], the newest of it: check with `leavesHole`. */
     suspend fun messagesAfter(chatId: String, afterId: Long): List<Message> =
         db.from("messages").select {
             filter { eq("chat_id", chatId); gt("id", afterId) }
-            order("id", Order.ASCENDING)
-            limit(100)
-        }.decodeList()
+            order("id", Order.DESCENDING)
+            limit(NEWS_MOST.toLong())
+        }.decodeList<Message>().reversed()
 
     suspend fun sendMessage(chatId: String, me: String, body: String, replyTo: Long? = null, photoUrls: List<String> = emptyList(), clientId: String? = null, forwarded: Boolean = false, video: VideoRef? = null): Message =
         db.from("messages").insert(buildJsonObject {

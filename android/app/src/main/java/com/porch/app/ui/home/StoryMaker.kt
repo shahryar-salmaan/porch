@@ -52,8 +52,11 @@ import androidx.compose.ui.window.Dialog
 import androidx.compose.ui.window.DialogProperties
 import coil3.compose.AsyncImage
 import com.porch.app.data.AppState
+import com.porch.app.data.BackSend
+import com.porch.app.data.BackSends
 import com.porch.app.data.Errors
 import com.porch.app.data.Repo
+import com.porch.app.data.Sending
 import com.porch.app.data.Videos
 import com.porch.app.data.attempt
 import com.porch.app.ui.chats.ClipPhotos
@@ -66,7 +69,6 @@ import com.porch.app.ui.components.readPhoto
 import com.porch.app.ui.components.typeOf
 import com.porch.app.ui.theme.Space
 import kotlinx.coroutines.Dispatchers
-import kotlinx.coroutines.Job
 import kotlinx.coroutines.launch
 import kotlinx.coroutines.withContext
 import kotlin.math.roundToInt
@@ -76,16 +78,16 @@ private enum class Under { Share, Ground, Draw, Trim }
 
 /** Make a story: a photo or a video with words, stickers and drawings on it, or words on a colour. */
 @Composable
-internal fun StoryMaker(onClose: () -> Unit, onPosted: () -> Unit) {
+internal fun StoryMaker(onClose: () -> Unit) {
     com.porch.app.ui.components.HideChatHeads()
     Dialog(onDismissRequest = onClose, properties = DialogProperties(usePlatformDefaultWidth = false, decorFitsSystemWindows = false)) {
         com.porch.app.ui.components.MessagesHere()
-        StoryMakerPage(onClose, onPosted)
+        StoryMakerPage(onClose)
     }
 }
 
 @Composable
-internal fun StoryMakerPage(onClose: () -> Unit, onPosted: () -> Unit, startPhoto: Uri? = null, startText: Boolean = false, startPieces: List<StoryPiece> = emptyList(), start: StoryDraft? = null, startWriting: StoryPiece? = null) {
+internal fun StoryMakerPage(onClose: () -> Unit, startPhoto: Uri? = null, startText: Boolean = false, startPieces: List<StoryPiece> = emptyList(), start: StoryDraft? = null, startWriting: StoryPiece? = null) {
     val me = AppState.me ?: return
     val context = LocalContext.current
     val scope = rememberCoroutineScope()
@@ -97,8 +99,6 @@ internal fun StoryMakerPage(onClose: () -> Unit, onPosted: () -> Unit, startPhot
     var leaving by remember { mutableStateOf(false) }
     var writing by remember { mutableStateOf(startWriting) }
     val making = remember { Making() }
-    val sharing = remember { mutableStateOf<Job?>(null) }
-    androidx.compose.runtime.DisposableEffect(making) { onDispose { making.forget() } }
 
     fun use(uri: Uri?) {
         if (uri == null) return
@@ -125,23 +125,21 @@ internal fun StoryMakerPage(onClose: () -> Unit, onPosted: () -> Unit, startPhot
         }.onFailure { AppState.toast("Couldn't open the camera.") }
     }
     LookAtMedia(d)
-    val busy = making.work != null
+    val busy = making.busy
     fun leave() {
-        if (busy) { sharing.value?.cancel(); sharing.value = null; making.work = null; return }
+        if (busy) return
         if (step == Step.Picture && d.started || step == Step.Words && words.isNotBlank()) leaving = true else if (step != Step.Start) step = Step.Start else onClose()
     }
     fun wroteAll() { writing?.let { p -> p.text = p.text.trim(); if (p.text.isEmpty()) d.pieces.remove(p) }; writing = null }
     BackHandler { if (writing != null) wroteAll() else leave() }
 
+    // The page closes at once; making a video small and sending go on, and your circle on Home shows how far it is.
     fun share() {
-        making.work = "" to null
-        sharing.value = scope.launch {
-            attempt {
-                if (step == Step.Words) Repo.postStory(me.id, null, words, bg, audience)
-                else making.post(context, d, me.id, audience)
-            }.onSuccess { AppState.toast("Added to your story"); onPosted(); onClose() }
-                .onFailure { AppState.toast(storyTrouble(it)) }
-            making.work = null
+        making.busy = true
+        scope.launch {
+            attempt { if (step == Step.Words) words.let { w -> making.back(me.id) { Repo.postStory(me.id, null, w, bg, audience) } } else making.story(context, d, me.id, audience) }
+                .onSuccess { BackSends.start(it); onClose() }.onFailure { AppState.toast(Errors.message(it)) }
+            making.busy = false
         }
     }
 
@@ -199,52 +197,39 @@ private fun LookAtMedia(d: StoryDraft) {
     }
 }
 
-/** What to say when a story couldn't be shared. */
-internal fun storyTrouble(e: Throwable): String = when {
-    e is androidx.media3.transformer.ExportException -> "Your phone couldn't make this video. Try a shorter part, or another video."
-    "file_too_big" in e.message.orEmpty() -> "This video is still too big. Cut it a little shorter and share it again."
-    else -> Errors.message(e)
-}
-
 /** Turning what is on the screen into what is posted. */
 internal class Making {
     var whole: GraphicsLayer? = null
     var over: GraphicsLayer? = null
-    /** What it is doing, and how far (null: no telling). Null while nothing is going on. */
-    var work by mutableStateOf<Pair<String, Float?>?>(null)
-
-    /** The finished video, kept until it is shared: when only the sending failed, sharing again doesn't make it all over. */
-    private class Made(val same: List<Any>, val things: Bitmap?, val film: com.porch.app.data.ReadyVideo)
-    private var made: Made? = null
-    fun forget() { made?.film?.forget(); made = null }
-    private fun alike(a: Bitmap?, b: Bitmap?) = if (a == null || b == null) a === b else a.sameAs(b)
+    var busy by mutableStateOf(false)
 
     suspend fun picture(layer: GraphicsLayer? = whole): Bitmap { withFrameNanos { }; withFrameNanos { }; return layer!!.toImageBitmap().asAndroidBitmap().copy(Bitmap.Config.ARGB_8888, false) }
 
-    suspend fun post(context: android.content.Context, d: StoryDraft, me: String, audience: String) {
-        val caption = withMentions(d.caption, d.pieces)
-        val uri = d.media; val v = d.film; val cut = d.cut
+    fun back(me: String, forget: () -> Unit = {}, work: suspend ((Float) -> Unit) -> Unit) =
+        BackSend(BackSend.STORY, me, done = { StoryTray.load(me, evenIfFresh = true) }, forget = forget, work = work)
+
+    /** Takes from the screen what is needed; the rest is done after it has closed. What was made or sent already isn't done again after "Try again". */
+    suspend fun story(context: android.content.Context, d: StoryDraft, me: String, audience: String): BackSend {
+        val caption = withMentions(d.caption, d.pieces); val color = d.paint.first().hex()
+        val uri = d.media; val v = d.film; val cut = d.cut; val app = context.applicationContext
         if (d.isFilm && uri != null && v != null && cut != null) {
             val things = if (d.pieces.isEmpty() && d.inks.isEmpty()) null else picture(over)
-            val same = listOf(uri, cut.from, cut.to, cut.sound, d.zoom, d.turn, d.at, d.paint)
-            val ready = made?.takeIf { it.same == same && alike(it.things, things) }?.film ?: run {
-                forget()
-                var far = 0f; var again = false
-                work = "Making it small…" to 0f
-                storyFilm(context, uri, v, cut, d.zoom, d.turn, d.at, d.paint, things) {
-                    if (it < far - 0.02f) again = true   // it came out too big and is made once more, smaller
-                    far = it; work = (if (again) "Making it even smaller…" else "Making it small…") to it
-                }.also { made = Made(same, things, it) }
+            val zoom = d.zoom; val turn = d.turn; val at = d.at; val paint = d.paint
+            var small: com.porch.app.data.ReadyVideo? = null; var sent: Pair<com.porch.app.data.VideoRef, String>? = null
+            return back(me, { small?.forget() }) { progress ->
+                val ready = small ?: storyFilm(app, uri, v, cut, zoom, turn, at, paint, things) { progress(it * Sending.SMALL) }.also { small = it }
+                val (ref, cover) = sent ?: Videos.upload(me, null, ready, { progress(Sending.SMALL + it * (0.99f - Sending.SMALL)) }, story = true).also { sent = it }
+                Repo.postStory(me, cover, caption, color, audience, ref)
             }
-            work = "Sending…" to 0f
-            val (ref, cover) = Videos.upload(me, null, ready, { p -> if (work != null) work = "Sending…" to p }, story = true)
-            Repo.postStory(me, cover, caption, d.paint.first().hex(), audience, ref)
-            forget()
-            return
         }
         // a GIF goes up as it is, so it keeps moving; everything else is what you see
         val (bytes, gif) = if (d.moving && uri != null) withContext(Dispatchers.IO) { readPhoto(context, uri, 1600) } else { val shown = picture(); withContext(Dispatchers.Default) { storyJpeg(shown) } to false }
-        Repo.postStory(me, Repo.uploadPhoto(me, bytes, gif), caption, d.paint.first().hex(), audience)
+        var address: String? = null
+        return back(me) { progress ->
+            progress(0.2f)
+            val a = address ?: Repo.uploadPhoto(me, bytes, gif).also { address = it }
+            progress(0.8f); Repo.postStory(me, a, caption, color, audience)
+        }
     }
 }
 
@@ -265,7 +250,7 @@ private fun PicturePage(
     var penColor by remember { mutableStateOf(Color(0xFFFF3B30)) }
     var penWidth by remember { mutableFloatStateOf(1f) }
     val drag = remember { Dragging() }
-    val busy = making.work != null
+    val busy = making.busy
     making.whole = rememberGraphicsLayer(); making.over = rememberGraphicsLayer()
     fun new(p: StoryPiece) { chosen = p }
     val save = rememberKeep { scope.launch {
@@ -306,7 +291,6 @@ private fun PicturePage(
                     }
                     if (under == Under.Draw) SizeSlider(penWidth, { penWidth = it }, Modifier.align(Alignment.CenterStart).padding(start = 4.dp), from = 0.4f, to = 4f)
                 }
-                making.work?.let { (what, far) -> if (what.isNotEmpty()) Working(what, far) }
             }
             when (under) {
                 Under.Share -> Spacer(Modifier.height(BARS))
@@ -327,12 +311,6 @@ private fun PicturePage(
 
 /** The room the caption and the share bar take under the picture. */
 private val BARS = 126.dp
-
-@Composable
-private fun Working(what: String, far: Float?) = Column(Modifier.background(Color.Black.copy(alpha = 0.75f), RoundedCornerShape(18.dp)).padding(horizontal = 28.dp, vertical = 20.dp), horizontalAlignment = Alignment.CenterHorizontally) {
-    Text(what + (far?.let { " ${(it * 100).toInt()}%" } ?: ""), color = Color.White, style = MaterialTheme.typography.titleMedium)
-    if (far != null) { Spacer(Modifier.height(12.dp)); androidx.compose.material3.LinearProgressIndicator(progress = { far }, modifier = Modifier.width(180.dp), color = Color.White, trackColor = Color.White.copy(alpha = 0.25f)) }
-}
 
 /** Saving into the phone's gallery: older phones ask for permission first. */
 @Composable

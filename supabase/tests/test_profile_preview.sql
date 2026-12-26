@@ -61,7 +61,8 @@ select test.ok(pg_temp.words(public.profile_preview_posts('person', :'ben')->'po
 select test.ok((select posts from got where who = 'friend') = 'p ben,p friends,p public,p quote', 'as Ben really sees it');
 select test.ok(pg_temp.words(public.profile_preview_posts('friend')->'posts') = 'p public,p quote', 'a plain friend: not the ones for picked people');
 select test.ok(public.profile_preview_posts('public')->'pinned' = 'null', 'a pinned post they may not see is not there');
-select test.ok(pg_temp.words(public.profile_preview_posts('friend')->'reposts') = 'c public', 'reposts: only what anyone may see');
+select test.ok(pg_temp.words(public.profile_preview_posts('friend')->'reposts') = 'c public,p quote', 'reposts and quotes (149): only what anyone may see');
+select test.ok((select bool_and((x->>'quote_hidden')::boolean = (x->>'body' = 'p quote')) from jsonb_array_elements(public.profile_preview_posts('friend')->'reposts') x), 'there too, a quoted post that is not public is hidden');
 select test.ok((select bool_and((x->>'quote_hidden')::boolean = (x->>'body' = 'p quote')) from jsonb_array_elements(public.profile_preview_posts('public')->'posts') x), 'a quoted post that is not public is hidden');
 select test.ok(pg_temp.words(public.profile_preview_posts('public', null, now() - interval '5 min')->'posts') = 'p public', 'the next page');
 select test.ok((public.profile_preview('public')->>'message')::boolean = false and (public.profile_preview('friend')->>'message')::boolean

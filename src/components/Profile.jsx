@@ -33,7 +33,7 @@ const ProfilePreview = lazyPage(() => import('./ProfilePreview.jsx'));
 const PageAdmins = lazyPage(() => import('./Pages.jsx'), 'PageAdmins');
 const staffTools = () => import('./StaffTools.jsx');
 const BadgeTools = lazyPage(staffTools, 'BadgeTools');
-const NoticeTool = lazyPage(staffTools, 'NoticeTool');
+const NoticeTool = lazyPage(() => import('./FromPorch.jsx'), 'NoticeTool');
 const OwnerEditTool = lazyPage(staffTools, 'OwnerEditTool');
 const ReachTool = lazyPage(staffTools, 'ReachTool');
 const RestrictTools = lazyPage(staffTools, 'RestrictTools');
@@ -122,7 +122,7 @@ function ProfileSkeleton() {
 export default function Profile({ username }) {
   const [friendBusy, setFriendBusy] = useState(false);
   const { me, rel, refreshRel, version, isAdmin, can, staff, profiles } = useApp();
-  const staffTools = isAdmin || can('users.restrict') || can('content.boost') || can('badges.manage');
+  const staffTools = isAdmin || can('users.restrict') || can('notice.send') || can('content.boost') || can('badges.manage');
   const t = useT();
   // the last view of this profile (this tab), shown at once while it is checked again
   const seen = profileMemory.get(`${me.id}/${username.toLowerCase()}`);
@@ -655,7 +655,7 @@ function AdminTools({ profile, badges, onChanged }) {
         {staff.role === 'owner' && <OwnerEditTool profile={profile} onChanged={onChanged} />}
         {can('content.boost') && <ReachTool profile={profile} onChanged={onChanged} />}
         {can('users.restrict') && <RestrictTools profile={profile} />}
-        {can('users.restrict') && <NoticeTool profile={profile} />}
+        {can('notice.send') && <NoticeTool profile={profile} />}
         {can('badges.manage') && <BadgeTools profile={profile} badges={badges} onChanged={onChanged} />}
       </Suspense>
     </section>

@@ -626,10 +626,11 @@ fun FeedScreen(onOpenProfile: (String) -> Unit, onOpenPost: (Long) -> Unit, onCo
                     state = listState,
                     header = {
                         if (me != null) {
-                            BannedNotice()
+                            com.porch.app.ui.components.SuspendedNotice()
                             AnnouncementBanner()
                             AddPhotoCard()
                             StoriesRow(onOpenProfile)
+                            com.porch.app.ui.components.PostOnItsWay()
                             BirthdaysCard(onOpenProfile)
                             HorizontalDivider(thickness = 0.5.dp, color = MaterialTheme.colorScheme.outlineVariant)
                             // Threads-style: your picture and a quiet prompt, no grey box.
@@ -809,11 +810,10 @@ fun ComposeScreen(communityId: String?, onDone: () -> Unit, quoteOf: Long? = nul
         if (combined.size > MAX_PHOTOS) AppState.toast("You can attach up to $MAX_PHOTOS photos.")
         photos = combined.take(MAX_PHOTOS)
     }
-    // one video instead of photos (update 139); it goes up only when you press Post
-    var video by remember { mutableStateOf<com.porch.app.data.ReadyVideo?>(null) }
-    var sending by remember { mutableStateOf<Float?>(null) }
-    var posting by remember { mutableStateOf<kotlinx.coroutines.Job?>(null) }
-    val pickMedia = com.porch.app.ui.components.rememberMediaPick(MAX_PHOTOS, chat = false, havePhotos = photos.isNotEmpty(), haveVideo = video != null, onPhotos = ::addPhotos) { v, _ -> video?.forget(); video = v }
+    // one video instead of photos (update 139): made small while you write, sent after Post, when this page has closed
+    var video by remember { mutableStateOf<com.porch.app.data.FilmMaking?>(null) }
+    androidx.compose.runtime.DisposableEffect(Unit) { onDispose { video?.forget() } }   // left without posting (a posted one is no longer here)
+    val pickMedia = com.porch.app.ui.components.rememberMediaPick(MAX_PHOTOS, chat = false, havePhotos = photos.isNotEmpty(), haveVideo = video != null, onPhotos = ::addPhotos) { film -> video?.forget(); video = com.porch.app.data.FilmMaking(pasteContext, film) }
     val left = POST_MAX - text.text.length
     val pollChoices = pollOpts.map { it.trim() }.filter { it.isNotEmpty() }
     val canPost = !busy && left >= 0 && (text.text.isNotBlank() || photos.isNotEmpty() || video != null || quoteOf != null) &&
@@ -833,32 +833,49 @@ fun ComposeScreen(communityId: String?, onDone: () -> Unit, quoteOf: Long? = nul
         val poll = if (pollOn) pollChoices to pollDays else null
         val multi = pollMulti
         val film = video
-        posting = scope.launch {
+        suspend fun publish(urls: List<String>, clip: com.porch.app.data.VideoRef? = null) {
+            val id = Repo.createPost(
+                me.id, body, visibility, urls, communityId,
+                feeling = postFeeling, location = postLocation, quoteOf = quoteOf,
+                people = audienceIds, tags = tagIds, video = clip,
+            )
+            if (poll != null) {
+                // a question without its choices makes no sense: take the post back if the poll fails
+                try { Repo.addPoll(id, poll.first, poll.second, multi) }
+                catch (e: Exception) { runCatching { Repo.deletePost(id) }; throw e }
+            }
+        }
+        if (film != null) {
+            // Home shows how far it is; what was sent already isn't sent again after "Try again"
+            var sent: Pair<com.porch.app.data.VideoRef, String>? = null
+            com.porch.app.data.BackSends.start(com.porch.app.data.BackSend(com.porch.app.data.BackSend.POST, me.id, done = { AppState.bump() }, forget = film::forget) { progress ->
+                val half = com.porch.app.data.Sending.SMALL
+                val (ref, cover) = sent ?: kotlinx.coroutines.coroutineScope {
+                    val watch = launch { androidx.compose.runtime.snapshotFlow { film.far }.collect { progress(it * half) } }
+                    val ready = try { film.ready() } finally { watch.cancel() }
+                    com.porch.app.data.Videos.upload(me.id, null, ready, { progress(half + it * (0.99f - half)) })
+                }.also { sent = it }
+                publish(listOf(cover), ref)
+            })
+            draftKey?.let { drafts.edit().remove(it).apply() }
+            text = TextFieldValue(""); video = null; onDone()
+            return
+        }
+        scope.launch {
             attempt {
-                val sent = film?.let { v -> sending = 0f; com.porch.app.data.Videos.upload(me.id, null, v, { sending = it }) }
-                val urls = if (sent != null) listOf(sent.second) else selected.map { uri ->
+                publish(selected.map { uri ->
                     uploadedPhotos[uri] ?: run {
                         val (bytes, gif) = withContext(Dispatchers.IO) { readPhoto(context, uri) }
                         Repo.uploadPhoto(me.id, bytes, gif).also { uploadedPhotos[uri] = it }
                     }
-                }
-                val id = Repo.createPost(
-                    me.id, body, visibility, urls, communityId,
-                    feeling = postFeeling, location = postLocation, quoteOf = quoteOf,
-                    people = audienceIds, tags = tagIds, video = sent?.first,
-                )
-                if (poll != null) {
-                    // a question without its choices makes no sense: take the post back if the poll fails
-                    try { Repo.addPoll(id, poll.first, poll.second, multi) }
-                    catch (e: Exception) { runCatching { Repo.deletePost(id) }; throw e }
-                }
+                })
             }.onSuccess {
                 draftKey?.let { drafts.edit().remove(it).apply() }
-                text = TextFieldValue(""); film?.forget()
+                text = TextFieldValue("")
                 AppState.toast("Posted"); AppState.bump(); onDone()
             }
                 .onFailure { error = Errors.message(it) }
-            busy = false; sending = null
+            busy = false
         }
     }
 
@@ -940,9 +957,9 @@ fun ComposeScreen(communityId: String?, onDone: () -> Unit, quoteOf: Long? = nul
             }
             video?.let { v ->
                 Spacer(Modifier.height(Space.sm))
-                com.porch.app.ui.components.ChosenVideo(v) { if (!busy) { v.forget(); video = null } }
+                com.porch.app.ui.components.ChosenVideo(v) { v.forget(); video = null }
+                v.problem?.let { Text(it, color = MaterialTheme.colorScheme.error, modifier = Modifier.padding(top = Space.sm)) }
             }
-            sending?.let { p -> VideoSending(p) { posting?.cancel(); busy = false; sending = null } }
             if (quoteOf != null) {
                 Spacer(Modifier.height(Space.sm))
                 QuotedPost(quoteOf) {}
@@ -985,18 +1002,6 @@ fun ComposeScreen(communityId: String?, onDone: () -> Unit, quoteOf: Long? = nul
                 picking = null
             },
         )
-    }
-}
-
-/** How far the video is on its way, with a way to stop it. */
-@Composable
-private fun VideoSending(p: Float, onCancel: () -> Unit) {
-    Row(Modifier.fillMaxWidth().padding(top = Space.sm), verticalAlignment = Alignment.CenterVertically) {
-        Column(Modifier.weight(1f)) {
-            Text("Sending your video… ${(p * 100).toInt()}%", style = MaterialTheme.typography.bodyMedium)
-            androidx.compose.material3.LinearProgressIndicator(progress = { p }, modifier = Modifier.fillMaxWidth().padding(top = 6.dp))
-        }
-        androidx.compose.material3.TextButton(onClick = onCancel) { Text("Cancel") }
     }
 }
 
@@ -1771,26 +1776,6 @@ internal fun CommentChoices(
     if (onEdit != null) row("Edit", PorchIcons.Edit, act = onEdit)
     if (onReport != null) row("Report", PorchIcons.Flag, act = onReport)
     if (onDelete != null) row("Delete", PorchIcons.Trash, danger = true, act = onDelete)
-}
-
-/** Your account is banned: say so plainly at the top, like the website. */
-@Composable
-private fun BannedNotice() {
-    val ban = AppState.me?.ban ?: return
-    androidx.compose.material3.Surface(
-        color = MaterialTheme.colorScheme.errorContainer,
-        shape = androidx.compose.foundation.shape.RoundedCornerShape(16.dp),
-        modifier = Modifier.fillMaxWidth().padding(horizontal = Space.lg, vertical = Space.sm),
-    ) {
-        Text(
-            "Your account is banned" + (ban.until?.let { " until ${com.porch.app.ui.components.dateText(it)}" } ?: "") +
-                ". You can look around but not post, comment or send messages." +
-                (if (ban.reason.isNotBlank()) "\nReason: ${ban.reason}" else ""),
-            style = MaterialTheme.typography.bodyMedium,
-            color = MaterialTheme.colorScheme.onErrorContainer,
-            modifier = Modifier.padding(Space.md),
-        )
-    }
 }
 
 /** The owner's message to everyone. Closing it hides this version on this phone; a new message shows again. */
