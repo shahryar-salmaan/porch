@@ -13,6 +13,8 @@
 //                                          is taken on trust: a copy goes only when the original really is gone.
 //   GET  /videos/<profile>/<file>.mp4      a post's video
 //   POST /clean   {"names"}                "these videos ended". The database is asked which really did.
+//   POST /call    {"call"}                 a voice call's way through Cloudflare (update 140), for the two people in it.
+//                                          Needs the variable TURN_ID and the secret TURN_TOKEN (README.md).
 //   every hour                             40 copies are compared with their originals, in turn; ended videos go
 //
 // Videos (update 139) are kept only here, never at Supabase: a post's under videos/, a chat's under chat-videos/.
@@ -32,6 +34,7 @@ const TYPES = new Set(['image/jpeg', 'image/png', 'image/gif', 'image/webp']);
 const BIGGEST = 10 * 1024 * 1024;
 const AT_ONCE = 40;   // the free plan lets one run ask other servers 50 things
 const LINK_MS = 600000;
+const CALL_SECONDS = 6 * 3600;   // the longest call
 const CORS = {
   'access-control-allow-origin': '*', 'access-control-allow-headers': 'authorization, apikey, content-type, range',
   'access-control-allow-methods': 'GET, HEAD, POST, OPTIONS', 'access-control-expose-headers': 'content-range, accept-ranges',
@@ -212,6 +215,16 @@ async function post(request, env, url, path) {
     if (!(await ask(request, 'file_open', { p_names: [from] })).includes(from) || !await bring(request, env, from)) return say(404, { error: 'gone' });
     const file = await env.PHOTOS.get(placeOf('chat-media', from));
     return save(request, env, 'chat-media', to, await file.arrayBuffer(), file.httpMetadata?.contentType || '');
+  }
+  if (path === 'call') {
+    const { call } = await read(request);
+    if (!env.TURN_ID || !env.TURN_TOKEN) return say(503, { error: 'off' });
+    if (!/^[\da-f-]{36}$/.test(call) || await ask(request, 'call_open', { p_call: call }) !== true) return say(403, { error: 'no' });
+    const r = await fetch(`https://rtc.live.cloudflare.com/v1/turn/keys/${env.TURN_ID}/credentials/generate-ice-servers`, {
+      method: 'POST', headers: { authorization: `Bearer ${env.TURN_TOKEN}`, 'content-type': 'application/json' }, body: JSON.stringify({ ttl: CALL_SECONDS }),
+    }).catch(() => null);
+    const way = r?.ok ? await r.json().catch(() => null) : null;
+    return way?.iceServers ? say(200, { iceServers: way.iceServers }) : say(502, { error: 'busy' });
   }
   if (path === 'clean') {
     const { names } = await read(request);

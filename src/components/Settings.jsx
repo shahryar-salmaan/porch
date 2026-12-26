@@ -219,7 +219,7 @@ function LanguageSection() {
 }
 
 const PREFS = [
-  ['messages', 'np_messages'], ['group_messages', 'np_group_messages'], ['friend_requests', 'np_friend_requests'],
+  ['messages', 'np_messages'], ['group_messages', 'np_group_messages'], ['calls', 'np_calls'], ['friend_requests', 'np_friend_requests'],
   ['mentions', 'np_mentions'], ['comments', 'np_comments'], ['reactions', 'np_reactions'], ['follows', 'np_follows'],
   ['account', 'np_account'],
 ];
@@ -294,7 +294,7 @@ function NotificationPrefsSection() {
       </label>
       {PREFS.map(([key, label]) => (
         <label key={key} className="toggle">
-          <input type="checkbox" checked={prefs[key]} onChange={(e) => change(key, e.target.checked)} />
+          <input type="checkbox" checked={prefs[key] !== false} onChange={(e) => change(key, e.target.checked)} />
           <span>{t(label)}</span>
         </label>
       ))}

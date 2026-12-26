@@ -3,6 +3,8 @@
 // Supabase calls this through two Database Webhooks (see ANDROID.md):
 //   - INSERT on public.notifications  -> friend requests, comments, reactions, mentions, account news
 //   - INSERT on public.messages       -> direct and group messages
+// and, since migration 140 (which makes this one itself), a third:
+//   - INSERT and UPDATE on public.calls -> the phone rings, and stops ringing
 // It looks up the phones of the people concerned and sends a Firebase (FCM)
 // "data" message; the Android app decides how to show it (chat heads, reply, etc).
 //
@@ -129,6 +131,8 @@ function noteReply(body: string): string | null {
 
 async function onMessage(m: Row) {
   if (m.deleted_at || !m.sender_id) return;
+  // the line a call leaves: only a missed one is news
+  if (m.call && (m.call as Row).result !== "missed") return;
   const expiry = typeof m.expires_at === "string" ? Date.parse(m.expires_at) : null;
   if (expiry !== null && (!Number.isFinite(expiry) || expiry <= Date.now())) return;
   // Who it should reach is decided by the database: not the writer, muted or ignored chats, blocked people,
@@ -166,6 +170,30 @@ async function onMessage(m: Row) {
     const ttl = expiry === null ? 86400 : Math.min(86400, Math.floor((expiry - Date.now()) / 1000));
     if (ttl > 0) await Promise.all(phones.map((t) => sendTo(t, data, undefined, ttl)));
   }
+}
+
+/** Rings the phones of the person who is called, and tells them when to stop. Short-lived: a late ring is worse than none. */
+async function onCall(c: Row, before: Row | null) {
+  if (before && before.state === c.state) return;
+  const ringing = c.state === "ringing";
+  const left = ringing ? 40 - Math.floor((Date.now() - Date.parse(String(c.created_at))) / 1000) : 60;
+  if (left <= 0) return;
+  const found = await facts<{ prefs: Prefs; phones: string[] | null; caller: Actor }>("push_call_facts", { p_call: c.id });
+  if (!found?.phones?.length || !found.caller) return;
+  if (found.prefs?.push_enabled === false || found.prefs?.calls === false) return;
+  const data = {
+    type: "call",
+    call_id: String(c.id),
+    chat_id: String(c.chat_id),
+    state: String(c.state),
+    device: String(c.device ?? ""),
+    started: String(Date.parse(String(c.created_at))),
+    sender_id: found.caller.id,
+    sender_name: found.caller.display_name,
+    sender_avatar: found.caller.avatar_url ?? "",
+    recipient_id: String(c.callee),
+  };
+  await Promise.all(found.phones.map((t) => sendTo(t, data, undefined, left)));
 }
 
 const words: Record<string, string> = {
@@ -260,6 +288,7 @@ Deno.serve(async (req) => {
   if (req.method !== "POST") return new Response("use POST", { status: 405 });
   try {
     const payload = await req.json();
+    if (payload.table === "calls" && payload.record) { await onCall(payload.record, payload.old_record ?? null); return new Response("ok"); }
     if (payload.type !== "INSERT" || !payload.record) return new Response("ignored");
     if (payload.table === "messages") await onMessage(payload.record);
     else if (payload.table === "notifications") await onNotification(payload.record);
