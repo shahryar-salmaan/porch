@@ -41,7 +41,7 @@ import kotlinx.coroutines.launch
 /** What the coins line of a game shows (update 142). */
 internal enum class CoinStep { None, Offer, Waiting, Question, On, Won, Lost, Back }
 
-/** [can]: a game with one friend that hasn't started, and not chess (there the app, not the database, says who won). */
+/** [can]: a game between two that hasn't started, and not chess (there the app, not the database, says who won). */
 internal fun coinStep(coins: Int, state: String?, by: String?, me: String, winner: String?, can: Boolean): CoinStep = when {
     coins > 0 && state == "on" -> CoinStep.On
     coins > 0 && state == "won" -> if (winner == me) CoinStep.Won else CoinStep.Lost
@@ -57,11 +57,13 @@ internal fun coinChoices(most: Int, balance: Long): List<Int> =
 
 /** Coin match: each puts in the same coins, the winner takes both parts. */
 @Composable
-internal fun CoinMatchLine(id: String, coins: Int, state: String?, by: String?, winner: String?, me: String, them: String, can: Boolean, theirTurn: Boolean, updatedAt: String?, onChanged: () -> Unit) {
+internal fun CoinMatchLine(id: String, coins: Int, state: String?, by: String?, winner: String?, me: String, them: String, can: Boolean, theirTurn: Boolean, updatedAt: String?, quick: Boolean, onChanged: () -> Unit) {
     val step = coinStep(coins, state, by, me, winner, can)
     var asking by remember { mutableStateOf(false) }
     var busy by remember { mutableStateOf(false) }
     val scope = rememberCoroutineScope()
+    var now by remember { mutableStateOf(java.time.Instant.now()) }
+    LaunchedEffect(updatedAt, step) { while (step == CoinStep.On) { now = java.time.Instant.now(); kotlinx.coroutines.delay(15_000) } }
     fun act(work: suspend () -> Unit) {
         if (busy) return
         busy = true
@@ -70,8 +72,8 @@ internal fun CoinMatchLine(id: String, coins: Int, state: String?, by: String?, 
     if (step != CoinStep.None) CoinMatchCard(step, coins, them, busy,
         onAsk = { asking = true }, onUndo = { act { Repo.coinMatch(id, 0, null) } },
         onYes = { act { Repo.coinMatch(id, coins, true) } }, onNo = { act { Repo.coinMatch(id, null, false) } },
-        // nobody can keep the coins locked by not playing: after a day the other wins
-        onClaim = if (step == CoinStep.On && theirTurn && parseInstant(updatedAt)?.isBefore(java.time.Instant.now().minusSeconds(86_460)) == true) ({ act { Repo.claimGame(id) } }) else null)
+        // nobody can keep the coins locked by not playing: after a while the other wins (the database decides when)
+        onClaim = if (step == CoinStep.On && theirTurn && parseInstant(updatedAt)?.isBefore(now.minusSeconds(if (quick) 305 else 86_460)) == true) ({ act { Repo.claimGame(id) } }) else null)
     if (asking) AskCoinMatch(them, onDismiss = { asking = false }) { n -> asking = false; act { Repo.coinMatch(id, n, null) } }
 }
 
@@ -107,7 +109,7 @@ internal fun CoinMatchCard(step: CoinStep, coins: Int, them: String, busy: Boole
             OutlinedButton(onClick = onNo, enabled = !busy, modifier = Modifier.weight(1f)) { Text("No, just play") }
             Button(onClick = onYes, enabled = !busy, modifier = Modifier.weight(1f)) { Text("Put in $coins") }
         }
-        if (onClaim != null) TextButton(onClick = onClaim, enabled = !busy) { Text("$them hasn't played for a day · end the game") }
+        if (onClaim != null) TextButton(onClick = onClaim, enabled = !busy) { Text("$them stopped playing · end the game and win") }
     }
 }
 

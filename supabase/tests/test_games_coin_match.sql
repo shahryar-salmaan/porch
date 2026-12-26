@@ -80,9 +80,49 @@ delete from public.game_matches where id = :'d';
 select test.ok(pg_temp.has(:'p_alice', 20) and pg_temp.has(:'p_bob', 110), 'coins come back when a game disappears');
 select test.ok(pg_temp.total() = :before, 'no coins made or lost');
 
+-- someone found by Quick match, not a friend
+delete from public.friendships where :'p_bob' in (requester, addressee) and :'p_alice' in (requester, addressee);
+set role authenticated;
+select set_config('request.jwt.claim.sub', :'bob', false);
+select test.expect_error(format($$select public.coin_match(%L, 5)$$, :'l'), 'coin_match_late');
+select public.game_find('four', true);
+select set_config('request.jwt.claim.sub', :'alice', false);
+select public.game_find('four', true) as q \gset
+select public.coin_match(:'q', 20);
+select set_config('request.jwt.claim.sub', :'bob', false);
+select public.coin_match(:'q', 20, true);
+select test.ok(pg_temp.has(:'p_alice', 0) and pg_temp.has(:'p_bob', 90), 'a Quick match can be a Coin match');
+reset role;
+update public.game_matches set moves = 4, turn = case when x_id = :'p_bob' then 'x' else 'o' end, updated_at = now() - interval '3 minutes' where id = :'q';
+set role authenticated;
+select set_config('request.jwt.claim.sub', :'alice', false);
+select test.expect_error(format($$select public.game_claim(%L)$$, :'q'), 'too_early');
+reset role;
+update public.game_matches set updated_at = now() - interval '6 minutes' where id = :'q';
+set role authenticated;
+select public.game_claim(:'q');
+select test.ok(pg_temp.has(:'p_alice', 40) and pg_temp.has(:'p_bob', 90), 'whoever leaves loses after five minutes');
+-- chess says who won by itself, so no coins there, and never with someone in a block
+select public.game_find('chess', true);
+select set_config('request.jwt.claim.sub', :'bob', false);
+select public.game_find('chess', true) as qc \gset
+select test.expect_error(format($$select public.coin_match(%L, 5)$$, :'qc'), 'coin_match_no');
+select public.game_find('ludo', true);
+select set_config('request.jwt.claim.sub', :'alice', false);
+select public.game_find('ludo', true) as ql \gset
+reset role;
+insert into public.blocks (blocker, blocked) values (:'p_bob', :'p_alice');
+set role authenticated;
+select test.expect_error(format($$select public.coin_match(%L, 5)$$, :'ql'), 'coin_match_no');
+reset role;
+delete from public.blocks where blocker = :'p_bob' and blocked = :'p_alice';
+insert into public.friendships (requester, addressee, status) values (:'p_bob', :'p_alice', 'accepted');
+select test.ok(pg_temp.total() = :before, 'still no coins made or lost');
+
 -- the owner's limits
 insert into public.coin_ledger (profile_id, amount, kind) select :'p_bob', -1, 'match_in' from generate_series(1, 5);
 set role authenticated;
+select set_config('request.jwt.claim.sub', :'bob', false);
 select public.game_start(:'p_alice', 'tictactoe') as e \gset
 select test.expect_error(format($$select public.coin_match(%L, 5)$$, :'e'), 'coin_match_enough');
 select test.ok((public.coin_match_info() ->> 'left')::int = 0 and (public.coin_match_info() ->> 'most')::int = 50, 'the app knows the limits');

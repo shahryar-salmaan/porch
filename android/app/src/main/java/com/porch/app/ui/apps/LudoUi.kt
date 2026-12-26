@@ -517,13 +517,13 @@ fun LudoScreen(id: String, onBack: () -> Unit, onOpenProfile: (String) -> Unit, 
                     ?.isBefore(java.time.Instant.now().minusSeconds(12 * 3600)) == true
                 if (stale) TextButton(onClick = { act { Repo.ludoSkip(id) } }) { Text("Skip ${name(game.players[game.turn])} (no move for 12 hours)") }
             }
-            if (!game.quick && game.players.size == 2) CoinMatchLine(id, game.coins, game.coinsState, game.coinsBy, game.winner, me.id, name(game.players.first { it != me.id }),
-                can = game.status == "playing" && game.moves == 0 && game.lastRoll == null && !com.porch.app.data.ViewAs.on, theirTurn = !myTurn, updatedAt = game.updatedAt) {
+            if (game.players.size == 2) CoinMatchLine(id, game.coins, game.coinsState, game.coinsBy, game.winner, me.id, name(game.players.first { it != me.id }),
+                can = game.status == "playing" && game.moves == 0 && game.lastRoll == null && !com.porch.app.data.ViewAs.on, theirTurn = !myTurn, updatedAt = game.updatedAt, quick = game.quick) {
                     scope.launch { runCatching { channel?.broadcast("moved", JsonObject(emptyMap())) }; load() }
                 }
             if (game.quick) {
                 val them = people[game.players.firstOrNull { it != me.id }]
-                QuickTalk(id, game.said, me.id, them, theirTurn = !myTurn, playing = game.status == "playing", updatedAt = game.updatedAt) {
+                QuickTalk(id, game.said, me.id, them, theirTurn = !myTurn, playing = game.status == "playing" && game.coinsState != "on", updatedAt = game.updatedAt) {
                     scope.launch { runCatching { channel?.broadcast("moved", JsonObject(emptyMap())) }; load() }
                 }
                 if (game.status != "playing") AfterQuickMatch("ludo", them, onOpenProfile, onOpenGame)

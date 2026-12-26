@@ -1,10 +1,10 @@
--- 142: Coin match. Two friends each put the same Porch coins into a game; the winner takes both parts.
+-- 142: Coin match. Two players each put the same Porch coins into a game; the winner takes both parts.
 -- Coins are points, not money (097), and stay that way: nothing is bought or cashed out.
--- - Only in a game with one friend, only before the first move, and only when the other says yes.
+-- - With one friend, or with the person a Quick match found; only before the first move, and only when the other says yes.
 -- - Only in games where the database itself is the referee (tic-tac-toe, four in a row, Ludo for two).
 --   Not chess: there the app says who won, and that could be faked.
 -- - A draw or a cancelled game gives everyone their own coins back.
--- - Someone who stops playing for a day can't keep the coins locked (game_claim).
+-- - Someone who stops playing (a day with a friend, five minutes in a Quick match) can't keep the coins locked (game_claim).
 -- - The owner sets the most per match and per day, and can turn it off (staff tools, Rules).
 -- Safe to run more than once.
 
@@ -69,17 +69,17 @@ returns void language plpgsql security definer set search_path = public as $$
 declare v_me uuid := public.me(); v_other uuid; g record; v_ludo boolean := false; p uuid;
 begin
   if v_me is null or public.is_banned() then raise exception 'not_allowed'; end if;
-  select id, kind, x_id as a, o_id as b, moves, status, quick, coins, coins_state, coins_by into g
+  select id, kind, x_id as a, o_id as b, moves, status, quick, 2 as many, coins, coins_state, coins_by into g
     from public.game_matches where id = p_game for update;
   if not found then
     v_ludo := true;
     select id, 'ludo'::text as kind, players[1] as a, players[2] as b, moves + (last_roll is not null)::int as moves, status,
-           quick or cardinality(players) <> 2 as quick, coins, coins_state, coins_by into g
+           quick, cardinality(players) as many, coins, coins_state, coins_by into g
       from public.ludo_games where id = p_game for update;
   end if;
   if g.id is null or v_me not in (g.a, g.b) then raise exception 'not_allowed'; end if;
   v_other := case when g.a = v_me then g.b else g.a end;
-  if g.kind = 'chess' or g.quick then raise exception 'coin_match_no' using hint = 'Coin matches are for games with one friend.'; end if;
+  if g.kind = 'chess' or g.many <> 2 then raise exception 'coin_match_no' using hint = 'A Coin match is not possible in this game.'; end if;
   if g.status <> 'playing' or g.moves > 0 or g.coins_state = 'on' then raise exception 'coin_match_late' using hint = 'The game has already started.'; end if;
 
   if p_yes is null then
@@ -103,9 +103,9 @@ begin
     if g.coins > public.rule('games.coin_max') then raise exception 'bad_amount'; end if;
   end if;
 
-  if not public.are_friends(v_me, v_other) or public.blocked_either(v_me, v_other)
+  if not (g.quick or public.are_friends(v_me, v_other)) or public.blocked_either(v_me, v_other)
      or exists (select 1 from public.profile_owners x where x.profile_id = v_other and x.owner_id = auth.uid()) then
-    raise exception 'coin_match_no' using hint = 'Coin matches are for games with one friend.';
+    raise exception 'coin_match_no' using hint = 'A Coin match is not possible in this game.';
   end if;
   if porch_private.coin_matches_left(v_me) = 0 then raise exception 'coin_match_enough' using hint = 'That was enough Coin matches for today.'; end if;
 
@@ -176,7 +176,7 @@ create trigger coin_match_over before update of status or delete on public.game_
 drop trigger if exists coin_match_over on public.ludo_games;
 create trigger coin_match_over before update of status or delete on public.ludo_games for each row execute function porch_private.coin_match_over();
 
--- As in 141, and for Coin matches too: no move for a whole day.
+-- As in 141, and for Coin matches too: no move for five minutes in a Quick match, a whole day with a friend.
 create or replace function public.game_claim(p_game uuid)
 returns void language plpgsql security definer set search_path = public as $$
 declare g public.game_matches; l public.ludo_games; v_me uuid;
@@ -186,7 +186,7 @@ begin
     v_me := case when public.owns(g.x_id) then g.x_id when public.owns(g.o_id) then g.o_id end;
     if v_me is null then raise exception 'not_allowed'; end if;
     if g.status <> 'playing' then return; end if;
-    if (case g.turn when 'x' then g.x_id else g.o_id end) = v_me or g.updated_at > now() - (case when g.quick then interval '2 minutes' else interval '1 day' end) then
+    if (case g.turn when 'x' then g.x_id else g.o_id end) = v_me or g.updated_at > now() - (case when g.quick and g.coins_state = 'on' then interval '5 minutes' when g.quick then interval '2 minutes' else interval '1 day' end) then
       raise exception 'too_early' using hint = 'They still have time to move.';
     end if;
     update public.game_matches set status = case when g.moves < 2 then 'cancelled' else 'resigned' end,
@@ -197,7 +197,7 @@ begin
   select p into v_me from unnest(l.players) p where public.owns(p) limit 1;
   if l.id is null or v_me is null then raise exception 'not_allowed'; end if;
   if l.status <> 'playing' then return; end if;
-  if l.players[l.turn + 1] = v_me or l.updated_at > now() - (case when l.quick then interval '2 minutes' else interval '1 day' end) then
+  if l.players[l.turn + 1] = v_me or l.updated_at > now() - (case when l.quick and l.coins_state = 'on' then interval '5 minutes' when l.quick then interval '2 minutes' else interval '1 day' end) then
     raise exception 'too_early' using hint = 'They still have time to move.';
   end if;
   update public.ludo_games set status = case when l.moves < 2 then 'cancelled' else 'won' end,

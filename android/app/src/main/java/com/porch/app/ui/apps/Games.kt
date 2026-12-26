@@ -529,12 +529,12 @@ private fun OneGame(id: String, onBack: () -> Unit, onOpenProfile: (String) -> U
                     sending = false
                 }
             })
-            if (!game.quick) CoinMatchLine(id, game.coins, game.coinsState, game.coinsBy, game.winner, me.id, them,
-                can = game.kind != "chess" && game.status == "playing" && game.moves == 0 && !com.porch.app.data.ViewAs.on, theirTurn = !myMove, updatedAt = game.updatedAt) {
+            CoinMatchLine(id, game.coins, game.coinsState, game.coinsBy, game.winner, me.id, them,
+                can = game.kind != "chess" && game.status == "playing" && game.moves == 0 && !com.porch.app.data.ViewAs.on, theirTurn = !myMove, updatedAt = game.updatedAt, quick = game.quick) {
                     scope.launch { runCatching { channel?.broadcast("moved", JsonObject(emptyMap())) }; load() }
                 }
             if (game.quick) {
-                QuickTalk(id, game.said, me.id, other, theirTurn = !myMove, playing = game.status == "playing", updatedAt = game.updatedAt) {
+                QuickTalk(id, game.said, me.id, other, theirTurn = !myMove, playing = game.status == "playing" && game.coinsState != "on", updatedAt = game.updatedAt) {
                     scope.launch { runCatching { channel?.broadcast("moved", JsonObject(emptyMap())) }; load() }
                 }
                 if (game.status != "playing") AfterQuickMatch(game.kind, other, onOpenProfile, onOpenGame)
