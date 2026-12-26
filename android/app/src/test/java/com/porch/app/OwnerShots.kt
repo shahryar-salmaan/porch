@@ -45,7 +45,7 @@ class OwnerShots {
     }
 
     @Test fun notes() = listOf(false, true).forEach { dark ->
-        shot("note-friend", dark) { FriendNoteBody(nadia, Note("9", "exam finally over, who's up for tea? ☕", createdAt = "2026-12-20T10:00:00Z"), "", {}, false, {}, {}, {}) }
+        shot("note-friend", dark) { FriendNoteBody(nadia, Note("9", "exam finally over, who's up for tea? ☕", createdAt = "2026-12-20T10:00:00Z"), "", {}, false, {}, {}, {}, {}, {}) }
         shot("note-mine", dark) { MyNoteBody(Fake.me, null, "", {}, "friends", {}, false, {}, {}) }
     }
 

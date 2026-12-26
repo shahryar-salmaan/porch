@@ -51,7 +51,7 @@ class ProfileShots {
                     ProfileButton("Get verified", {}, Modifier.weight(1f), icon = PorchIcons.Verified)
                 }
                 AboutBox(ProfileDetails("me", relationshipStatus = "single", currentCity = "Dhaka", hometown = "Feni", work = "Designer", education = "Dhaka University",
-                    birthday = "2003-12-18", languages = listOf("Bangla", "English"), hobbies = listOf("Anime", "Coding", "Excel")), null, {}, {})
+                    birthday = "2003-12-18", languages = listOf("Bangla", "English"), links = listOf("https://www.instagram.com/porch.friend/?igsh=1", "https://instagram.com/porch_friend_art", "https://facebook.com/share/1Aa/", "https://facebook.com/share/1Bb/"), hobbies = listOf("Anime", "Coding", "Excel")), null, {}, {})
             })
     } } }
 
