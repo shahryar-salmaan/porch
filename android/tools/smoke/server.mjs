@@ -88,7 +88,7 @@ function answer(name, { host, one, eq, signIn, account, body }) {
     case 'my_video_room': return { allowed: true, post_days: 90, chat_days: 30, posts_left: 3, chats_left: 10, seconds: 60 };
     case 'start_call': return CALL;
     case 'answer_call': return true;
-    case 'my_ringing_call': return { id: CALL, chat_id: CHAT, ago: 1, person: { id: nadia.id, display_name: nadia.display_name, avatar_url: nadia.avatar_url } };
+    case 'my_ringing_call': return { id: RINGING, chat_id: CHAT, ago: 1, person: { id: nadia.id, display_name: nadia.display_name, avatar_url: nadia.avatar_url } };
     case 'my_coins': return { balance: 120, history: [] };
     case 'my_streaks': return [{ chat_id: CHAT, days: 12, best: 14, today_done: true }];
     default: return one ? null : [];
@@ -99,6 +99,7 @@ function answer(name, { host, one, eq, signIn, account, body }) {
 // What the app says there is written to requests.log as "live <signal>".
 const lines = new Set();
 const CALL = id('e');
+const RINGING = id('9');   // a call of its own: Porch never rings again for one that is over
 function live(q, socket) {
   if (!existsSync(`${dir}/live.on`)) { socket.destroy(); return; }   // only while calls are tried
   const key = createHash('sha1').update(q.headers['sec-websocket-key'] + '258EAFA5-E914-47DA-95CA-C5AB0DC85B11').digest('base64');
@@ -150,7 +151,7 @@ function ring() {
   for (const line of lines) for (const [topic, wants] of line.topics) for (const w of wants) if (w.table === 'calls' && w.event !== 'UPDATE') {
     told++;
     line.say(topic, 'postgres_changes', { ids: [w.id], data: { schema: 'public', table: 'calls', type: 'INSERT', commit_timestamp: ago(0), errors: null,
-      columns: ['id', 'chat_id', 'caller', 'callee', 'state'].map((name) => ({ name, type: 'text' })), record: { id: CALL, chat_id: CHAT, caller: id(2), callee: id(1), state: 'ringing' } } });
+      columns: ['id', 'chat_id', 'caller', 'callee', 'state'].map((name) => ({ name, type: 'text' })), record: { id: RINGING, chat_id: CHAT, caller: id(2), callee: id(1), state: 'ringing' } } });
   }
   return told;
 }

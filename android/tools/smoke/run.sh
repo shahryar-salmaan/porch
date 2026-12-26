@@ -198,10 +198,12 @@ tap Mute; look muted "Unmute"; tap End; asked "200 POST .*/rpc/end_call"; asked 
 look chat-after-call "Bring the blue umbrella"
 rm "$W/they-answer"
 asked "live joined realtime:porch-app"
+# with the screen off: the phone wakes up and shows the call by itself
+sh_ input keyevent 223; sleep 2
 [ "$(curl -sk "https://127.0.0.1:$PORT/test/ring")" != 0 ] || fail "The app doesn't listen for calls."
-end=$((SECONDS + 25 * SLOW)); until sh_ "dumpsys notification --noredact" | grep -q "Voice call on Porch"; do [ $SECONDS -lt $end ] || fail "An incoming call doesn't show."; sleep 1; done; echo "ok  rings"
-sh_ am start -n $PKG/.CallActivity > /dev/null 2>&1; look ringing "Decline"
+end=$((SECONDS + 25 * SLOW)); until sh_ "dumpsys notification --noredact" | grep -qE "Voice call on Porch|Incoming call"; do [ $SECONDS -lt $end ] || { sh_ dumpsys notification --noredact | grep -A12 "pkg=$PKG" | head -40; tail -15 "$W/requests.log"; fail "An incoming call doesn't show."; }; sleep 1; done; echo "ok  rings"
+look ringing "Decline"
 tap Answer; look answered "Connecting"; asked "200 POST .*/rpc/answer_call"; asked "live ready"
-tap End; look chat-after-answer "Bring the blue umbrella"
+tap End; sleep 2; sh_ input keyevent 224; sh_ wm dismiss-keyguard; look chat-after-answer "Bring the blue umbrella"
 sleep 2; if crashed; then grep -v '^-----' crash.txt | head -40; fail "The finished app closes by itself (after a call)."; fi
 echo "The finished app works."
