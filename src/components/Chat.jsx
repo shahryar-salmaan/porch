@@ -31,6 +31,7 @@ import { Icon } from './Icons.jsx';
 import { MentionList } from './Mentions.jsx';
 import { PhotoViewer } from './PhotoViewer.jsx';
 import { ChatVideo } from './Video.jsx';
+import { tapOrTwice } from '../lib/doubleTap.js';
 import { videoBody } from '../lib/videos.js';
 import { files } from '../lib/files.js';
 import { useAttachment } from '../lib/attachment.js';
@@ -61,6 +62,8 @@ import { QUICK_DEFAULT, THEMES, bigEmoji, messageActionTop, themeVars } from '..
 import { useShopTheme, useWorn } from '../lib/looks.js';
 import { bubbleOf } from '../lib/bubbles.js';
 import WornBubble from './WornBubble.jsx';
+import { CallButton, CallLine } from './Call.jsx';
+import { callsWork, startCall } from '../lib/calls.js';
 import { ShopItemSheet } from './CoinShop.jsx';
 import { loadShop as fetchShop } from '../lib/shop.js';
 import { sameSiteHash, tokenize } from '../lib/richText.js';
@@ -956,6 +959,8 @@ function OneChat({ chatId }) {
   // Polls in groups: a vote shows at once. Quick taps go one after another, and only the last answer counts.
   const [pollMaker, setPollMaker] = useState(false);
   const [coins, setCoins] = useState(false); // sending coins to someone here
+  // between two people who both accepted this chat
+  const canCall = callsWork() && !banned && chat?.kind === 'direct' && members.length === 2 && members.every((x) => x.request_state === 'open' && x.profile && !x.profile.is_bot);
   const coinPeople = useMemo(() => members.map((x) => x.profile).filter((p) => p && p.id !== me.id && !p.is_bot), [members, me.id]);
   const [votesFor, setVotesFor] = useState(null);
   const votesOf = votesFor && messages.find((m) => m.id === votesFor);
@@ -1027,6 +1032,7 @@ function OneChat({ chatId }) {
   async function act(action, m) {
     if (action === 'vote') return vote(m, m.choice);
     if (action === 'votes') return setVotesFor(m.id);
+    if (action === 'call') return startCall(chatId, other);
     if (action === 'pin') return togglePin(m);
     if (action === 'sticker') return send({ sticker: stickerRef(m.image_url) });
     if (action === 'reply') setReplyTo(m);
@@ -1118,6 +1124,7 @@ function OneChat({ chatId }) {
           </button>
         )}
         {isMuted(mine?.muted_until) && <Icon name="bellOff" size={18} className="muted" label={t('mutedChat')} />}
+        {canCall && <CallButton chatId={chatId} person={other} />}
         <button className={`icon-btn ${searching ? 'on' : ''}`} aria-label={t('searchChat')} title={t('searchChat')} onClick={() => setSearching(!searching)}><Icon name="search" size={22} /></button>
         <button className="icon-btn" aria-label={t('chatInfo')} onClick={() => setShowInfo(!showInfo)}><Icon name="info" size={22} /></button>
         <ChatMenu
@@ -1195,6 +1202,7 @@ function OneChat({ chatId }) {
                 onJump={m.reply_to && m.reply_to > (mine?.cleared_id || 0) ? () => jumpTo(m.reply_to) : null}
                 members={memberById}
                 onAction={act}
+                canCall={canCall}
                 reacts={reactions[m.id]}
                 meId={me.id}
                 onReact={(emoji) => react(m, emoji)}
@@ -1328,7 +1336,7 @@ function QuoteThumb({ ref_, viewer }) {
   return <span className="quote-thumb">{url && <img src={url} alt="" loading="lazy" />}</span>;
 }
 
-function Message({ m: msg, removes = false, onJump = null, flash = false, canPin, pinned, fromMe, sender, showSender, showAvatar, first, last, replied, repliedSender, members, onAction, reacts, meId, onReact: saveReact, onRetry, onDiscard, album }) {
+function Message({ m: msg, removes = false, onJump = null, flash = false, canPin, pinned, fromMe, sender, showSender, showAvatar, first, last, replied, repliedSender, members, onAction, reacts, meId, onReact: saveReact, onRetry, onDiscard, album, canCall = false }) {
   // the one you just picked pops up; the ones that load with the chat are simply there
   const [picked, setPicked] = useState(null);
   const onReact = (kind) => { setPicked(kind); saveReact(kind); };
@@ -1405,12 +1413,14 @@ function Message({ m: msg, removes = false, onJump = null, flash = false, canPin
     if (g.held || g.swiping) lastGesture.current = Date.now();
   };
   const lastGesture = useRef(0);
+  const taps = useRef({});
+  useEffect(() => () => clearTimeout(taps.current.timer), []);
   const [viewing, setViewing] = useState(null);
   const closePhoto = useCallback(() => setViewing(null), []);
 
   // their bubble from the shop, or yours; pictures, cards and big emoji have a look of their own
   const worn = bubbleOf(useWorn(m.sender_id, 'bubble'));
-  const plain = deleted || m.poll || m.coins || m.image_url || sharedPostId(m.body) || sharedProfileName(m.body) || (!replied && (bigEmoji(m.body) || (!m.audio_url && isOnlyLink(m.body))));
+  const plain = deleted || m.poll || m.coins || m.call || m.image_url || sharedPostId(m.body) || sharedProfileName(m.body) || (!replied && (bigEmoji(m.body) || (!m.audio_url && isOnlyLink(m.body))));
   const bubble = plain ? null : worn;
 
   const time = new Date(m.created_at).toLocaleTimeString([], { hour: 'numeric', minute: '2-digit' });
@@ -1452,7 +1462,7 @@ function Message({ m: msg, removes = false, onJump = null, flash = false, canPin
         <div className="msg-bubble-anchor">
         <div
           ref={bubbleRef}
-          className={`bubble ${deleted ? 'deleted' : m.poll ? 'has-poll' : m.coins ? 'has-coins' : ''} ${!deleted && !replied && !m.image_url && bigEmoji(m.body) ? `emoji-only e${bigEmoji(m.body)}` : ''} ${!m.body && m.image_url && !replied ? 'photo-only' : ''} ${!deleted && m.body && m.image_url && !replied && !m.audio_url && !sharedPostId(m.body) ? 'photo-caption' : ''} ${!m.body && isSticker(m.image_url) && !m.additional_image_urls?.length ? 'sticker-only' : ''} ${!deleted && !replied && !m.image_url && (sharedPostId(m.body) || sharedProfileName(m.body)) ? 'post-only' : ''} ${!deleted && !replied && !m.image_url && !m.audio_url && isOnlyLink(m.body) ? 'link-only' : ''} ${bubble ? 'worn-bubble' : ''}`}
+          className={`bubble ${deleted ? 'deleted' : m.poll ? 'has-poll' : m.coins ? 'has-coins' : m.call ? 'has-call' : ''} ${!deleted && !replied && !m.image_url && bigEmoji(m.body) ? `emoji-only e${bigEmoji(m.body)}` : ''} ${!m.body && m.image_url && !replied ? 'photo-only' : ''} ${!deleted && m.body && m.image_url && !replied && !m.audio_url && !sharedPostId(m.body) ? 'photo-caption' : ''} ${!m.body && isSticker(m.image_url) && !m.additional_image_urls?.length ? 'sticker-only' : ''} ${!deleted && !replied && !m.image_url && (sharedPostId(m.body) || sharedProfileName(m.body)) ? 'post-only' : ''} ${!deleted && !replied && !m.image_url && !m.audio_url && isOnlyLink(m.body) ? 'link-only' : ''} ${bubble ? 'worn-bubble' : ''}`}
           style={bubble?.css}
           title={new Date(m.created_at).toLocaleString([], { weekday: 'short', hour: 'numeric', minute: '2-digit' })}
           onPointerDown={onPointerDown}
@@ -1471,7 +1481,8 @@ function Message({ m: msg, removes = false, onJump = null, flash = false, canPin
             if (!actions) openActions();
           }}
           onClick={(e) => { if (Date.now() - lastGesture.current < 400 || e.detail > 1) return; if (!deleted) setShowTime((v) => !v); }}
-          onDoubleClick={(e) => { if (!usable) return; e.preventDefault(); setShowTime(false); onReact(reactSet[0].kind); }}
+          onClickCapture={(e) => { if (usable && Date.now() - lastGesture.current > 400) tapOrTwice(e, taps.current, () => { setShowTime(false); onReact(reactSet[0].kind); }); }}
+          onDoubleClick={(e) => { if (!usable || Date.now() - (taps.current.at || 0) < 600) return; e.preventDefault(); setShowTime(false); onReact(reactSet[0].kind); }}
         >
           {bubble && <WornBubble b={bubble} />}
           {replied && (
@@ -1490,6 +1501,8 @@ function Message({ m: msg, removes = false, onJump = null, flash = false, canPin
             <em>{t('messageDeleted')}</em>
           ) : m.poll ? (
             <ChatPollCard m={m} meId={meId} members={members} onVote={(choice) => onAction('vote', { ...m, choice })} onVotes={() => onAction('votes', m)} />
+          ) : m.call ? (
+            <CallLine call={m.call} fromMe={fromMe} onCall={canCall ? () => onAction('call', m) : null} />
           ) : m.coins ? (
             <CoinCard coins={m.coins} fromMe={fromMe} to={Object.keys(members).length > 2 ? (m.coins.to === meId ? t('coinsYou') : members[m.coins.to]?.profile?.display_name || t('deletedProfile')) : null} />
           ) : (

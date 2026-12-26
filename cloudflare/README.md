@@ -21,7 +21,7 @@ It is in two places: `photosUrl` in `src/config.js` and `PHOTOS_URL` in `android
 ## Update it
 
 Open the helper → **Edit code** → delete everything → paste everything from [`photos.js`](photos.js) → **Deploy**. Nothing else changes.
-Database update 134 must be there first, and 139 for videos.
+Database update 134 must be there first, 139 for videos and 140 for calls.
 
 ## Videos (update 139)
 
@@ -29,6 +29,16 @@ Videos are kept only here, never at Supabase and never in a backup, because each
 The hourly check also deletes the ones whose last day has passed. For that it needs one variable:
 **Settings** → **Variables** → **Add** → name `PUBLIC_KEY` → value: the public key of the website (`VITE_SUPABASE_ANON_KEY`, the one everybody's app already has; never the secret one).
 How many videos, how long they stay and how much room they get: Porch → Staff tools → **Rules**. Cleaning up: Staff tools → **Videos** (owner only).
+
+## Voice calls (update 140)
+
+A call's sound goes through Cloudflare's relay (Realtime → TURN), so calls also work on mobile data and nobody sees where the other one is connected.
+Free: 1,000 GB a month, about two million minutes; after that $0.05 for each GB. The helper gives each call its own password, only to the two people in it.
+
+1. Cloudflare → **Realtime** → **TURN Server** → **Create** → name `porch-calls`. It shows an ID and, once, a token.
+2. The helper → **Settings** → **Variables and Secrets** → **Add**: text `TURN_ID` = the ID, and **secret** `TURN_TOKEN` = the token. Never put the token anywhere else.
+
+Without these two, calls ring but can't connect.
 
 ## Leave Supabase's storage completely (later)
 

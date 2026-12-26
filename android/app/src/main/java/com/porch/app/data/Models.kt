@@ -325,6 +325,8 @@ data class Message(
     val poll: ChatPoll? = null,
     /** Porch coins sent with this message (update 120): only the server can write it. */
     val coins: ChatCoins? = null,
+    /** The line a voice call leaves (update 140). */
+    val call: ChatCall? = null,
     /** A video (update 139): [imageUrl] is its cover. */
     val video: VideoRef? = null,
     /** Sent on from another chat (update 132). It never says which. */
@@ -347,9 +349,17 @@ data class Message(
 
     /** Words, shared posts, voice messages, photos and stickers can be forwarded (photos and voices are copied into the other chat).
      *  Disappearing messages must not travel on (the website has the same rule: `src/lib/forward.js`). */
-    fun canBeForwarded(): Boolean = deletedAt == null && expiresAt == null && poll == null && coins == null && video == null && kind != "system" && !sending && !failed &&
+    fun canBeForwarded(): Boolean = deletedAt == null && expiresAt == null && poll == null && coins == null && call == null && video == null && kind != "system" && !sending && !failed &&
         (isVoice || audioUrl == null && (body.isNotBlank() || imageUrl != null)) && photoUrls.all { it.startsWith("chat-media/") || com.porch.app.ui.chats.Stickers.isSticker(it) }
 }
+
+@Serializable
+data class ChatCall(val result: String = "missed", val seconds: Long? = null)
+
+@Serializable
+data class CallPerson(val id: String, @SerialName("display_name") val displayName: String = "", @SerialName("avatar_url") val avatarUrl: String? = null)
+@Serializable
+data class RingingCall(val id: String, @SerialName("chat_id") val chatId: String, val ago: Int = 0, val person: CallPerson)
 
 /** A message request you declined (update 128). */
 @Serializable
@@ -627,6 +637,8 @@ data class NotificationPrefs(
     @SerialName("push_enabled") val pushEnabled: Boolean = true,
     @SerialName("friend_requests") val friendRequests: Boolean = true,
     val messages: Boolean = true,
+    /** May friends ring this phone (update 140). */
+    val calls: Boolean = true,
     @SerialName("group_messages") val groupMessages: Boolean = true,
     val mentions: Boolean = true,
     val comments: Boolean = true,

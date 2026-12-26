@@ -30,6 +30,13 @@ export function onLiveMember(listener) {
   return () => memberListeners.delete(listener);
 }
 
+// Called when somebody calls you, or that call is answered or ends (update 140).
+const callListeners = new Set();
+export function onLiveCall(listener) {
+  callListeners.add(listener);
+  return () => callListeners.delete(listener);
+}
+
 export function useLiveVersion(profileId) {
   const [version, setVersion] = useState(0);
   const [chatVersion, setChatVersion] = useState(0);
@@ -87,6 +94,7 @@ export function useLiveVersion(profileId) {
       for (const column of ['requester', 'addressee']) {
         on('friendships', `${column}=eq.${profileId}`, () => { bump(); if (changesFeed('friendships')) bumpFeed(); });
       }
+      if (!viewAs) on('calls', `callee=eq.${profileId}`, (payload) => callListeners.forEach((l) => l(payload)));
       // Joining or leaving a chat changes which chats to follow.
       on('chat_members', `profile_id=eq.${profileId}`, (payload) => {
         bumpChat();

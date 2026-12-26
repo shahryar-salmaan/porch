@@ -23,6 +23,17 @@ import kotlinx.serialization.json.putJsonArray
 /** The helper said no; its message is one that [Errors] knows. Trying again wouldn't change it. */
 class FileRefused(why: String) : Exception(why)
 
+/** The helper's answer about a call. `urls` is one address or a list, as in browsers. */
+internal fun iceHosts(said: JsonObject): List<com.porch.app.calls.IceHost> {
+    val all = when (val s = said["iceServers"]) { is kotlinx.serialization.json.JsonArray -> s; is JsonObject -> listOf(s); else -> emptyList() }
+    return all.mapNotNull { one ->
+        val o = one as? JsonObject ?: return@mapNotNull null
+        fun word(e: kotlinx.serialization.json.JsonElement?) = (e as? kotlinx.serialization.json.JsonPrimitive)?.contentOrNull
+        val urls = when (val u = o["urls"]) { is kotlinx.serialization.json.JsonArray -> u.mapNotNull(::word); else -> listOfNotNull(word(u)) }
+        if (urls.isEmpty()) null else com.porch.app.calls.IceHost(urls, word(o["username"]), word(o["credential"]))
+    }
+}
+
 /** What the helper's answer means. */
 internal sealed interface HelperSaid {
     data class Yes(val body: JsonObject) : HelperSaid
@@ -143,6 +154,13 @@ object FileHost {
     /** Tells the helper that these videos ended, so their files go at once and not only in the hourly round. */
     suspend fun videosEnded(names: List<String>) {
         for (some in names.chunked(1000)) attempt { ask("clean", buildJsonObject { putJsonArray("names") { some.forEach { add(kotlinx.serialization.json.JsonPrimitive(it)) } } }) }
+    }
+
+    /** A call's way through Cloudflare (update 140): where to connect, with a password for this call only. */
+    suspend fun callWay(call: String): List<com.porch.app.calls.IceHost> {
+        restUntil = 0   // someone is waiting: try, even if it was slow a moment ago
+        val said = ask("call", buildJsonObject { put("call", call) }) ?: throw IOException("call_way")
+        return iceHosts(said).ifEmpty { throw IOException("call_way") }
     }
 
     fun publicVideo(name: String) = "$host/videos/$name"

@@ -472,6 +472,7 @@ internal fun NotificationsSection() {
         ToggleRow("Push notifications", on, "Turn off to stop them all for this profile", PorchIcons.BellRing) { update(p.copy(pushEnabled = it)) }
         ToggleRow("Messages", p.messages, null, PorchIcons.Message, on) { update(p.copy(messages = it)) }
         ToggleRow("Group messages", p.groupMessages, null, PorchIcons.People, on) { update(p.copy(groupMessages = it)) }
+        ToggleRow("Voice calls", p.calls, if (p.calls) null else "Nobody can call you", PorchIcons.Call) { update(p.copy(calls = it)) }
         ToggleRow("Friend requests", p.friendRequests, null, PorchIcons.AddPeople, on) { update(p.copy(friendRequests = it)) }
         ToggleRow("New followers", p.follows, null, PorchIcons.PersonCheck, on) { update(p.copy(follows = it)) }
         ToggleRow("Mentions", p.mentions, null, PorchIcons.At, on) { update(p.copy(mentions = it)) }

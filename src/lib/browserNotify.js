@@ -34,7 +34,7 @@ export async function setBrowserNotify(on) {
   return result === 'granted';
 }
 
-async function show(title, body, link, icon, tag) {
+export async function show(title, body, link, icon, tag) {
   const options = { body, icon: icon || '/icon-192.png', badge: '/badge-96.png', tag, data: { link } };
   const r = await registration();
   if (r?.showNotification) return r.showNotification(title, options);

@@ -12,7 +12,7 @@ PKG=com.porch.app; DATA=/data/data/$PKG; TMP=/data/local/tmp; PORT=${PORT:-8443}
 SLOW=${SLOW:-1}   # an emulator without hardware help: SLOW=6
 mkdir -p "$OUT"; OUT=$(cd "$OUT" && pwd); W=$(mktemp -d)
 sh_() { timeout $((60 * SLOW)) adb shell "$@"; }
-fail() { echo "::error::$1"; timeout 20 adb logcat -d -s Porch 2>/dev/null | tail -40 || true; echo "Accounts kept: $(timeout 20 adb shell cat $DATA/shared_prefs/porch_session.xml 2>/dev/null | grep -oE 'username&quot;:&quot;[a-z]+' | cut -d';' -f3 | tr '\n' ' ' || true)"; adb exec-out screencap -p > "$OUT/failed.png" 2>/dev/null || true; timeout 20 adb shell cat $TMP/ui.xml > "$OUT/failed.xml" 2>/dev/null || true; exit 1; }
+fail() { echo "::error::$1"; tail -5 "$W/server.log" 2>/dev/null || true; timeout 20 adb logcat -d 2>/dev/null | grep -iE "webrtc|jingle|jni_zero" | tail -15 || true; timeout 20 adb logcat -d -s Porch Supabase-Realtime 2>/dev/null | cut -c1-300 | tail -50 || true; echo "Accounts kept: $(timeout 20 adb shell cat $DATA/shared_prefs/porch_session.xml 2>/dev/null | grep -oE 'username&quot;:&quot;[a-z]+' | cut -d';' -f3 | tr '\n' ' ' || true)"; adb exec-out screencap -p > "$OUT/failed.png" 2>/dev/null || true; timeout 20 adb shell cat $TMP/ui.xml > "$OUT/failed.xml" 2>/dev/null || true; exit 1; }
 SERVER=''
 trap '[ -z "$SERVER" ] || kill "$SERVER" 2>/dev/null || true; rm -rf "$W"' EXIT
 
@@ -67,7 +67,7 @@ tap() {
   for n in 1 2 3 4 5; do
     at=$(sh_ "cat $TMP/ui.xml" | tr '>' '\n' | grep -A1 -E "(text|content-desc)=\"$1\"" | grep -oE 'bounds="\[[0-9]+,[0-9]+\]\[[0-9]+,[0-9]+\]"' | grep -v '"\[0,0\]\[0,0\]"' | head -1 | grep -oE '[0-9]+' | tr '\n' ' ' || true)
     [ -z "$at" ] || break
-    sleep 1; words > /dev/null
+    sleep 1; case $(words) in *"Not now"*) sh_ input keyevent 4; sleep 1; words > /dev/null;; esac   # the welcome sheet can open at any moment
   done
   [ -n "$at" ] || { echo "    (no place for $1)"; return 0; }
   # shellcheck disable=SC2086
@@ -99,17 +99,20 @@ echo "== signed in"
 sh_ am force-stop $PKG
 node -e '
 const b=(o)=>Buffer.from(JSON.stringify(o)).toString("base64url"),A="aaaaaaaa-aaaa-4aaa-8aaa-aaaaaaaaaaaa",exp=Math.floor(Date.now()/1000)+86400,t=(s)=>new Date(s*1000).toISOString();
-const s={access_token:b({alg:"HS256",typ:"JWT"})+"."+b({sub:A,exp,role:"authenticated",aal:"aal1",session_id:A})+".x",refresh_token:"r",expires_in:86400,token_type:"bearer",type:"",expires_at:t(exp),
+const s={access_token:b({alg:"HS256",typ:"JWT"})+"."+b({sub:A,exp,role:"authenticated",aal:"aal1",session_id:A})+"."+b("signature"),refresh_token:"r",expires_in:86400,token_type:"bearer",type:"",expires_at:t(exp),
 user:{id:A,aud:"authenticated",role:"authenticated",email:"test@example.com",created_at:t(exp-1e6),updated_at:t(exp-1e6),app_metadata:{},user_metadata:{},identities:[]}};
 console.log(`<?xml version="1.0" encoding="utf-8" standalone="yes" ?>\n<map><string name="session">${JSON.stringify(s).replaceAll("&","&amp;").replaceAll("\"","&quot;")}</string></map>`)' > session.xml
 adb push session.xml $TMP/session.xml > /dev/null
-sh_ "U=\$(stat -c %u $DATA); mkdir -p $DATA/shared_prefs; cp $TMP/session.xml $DATA/shared_prefs/porch_session.xml; chown -R \$U:\$U $DATA/shared_prefs; chmod 771 $DATA/shared_prefs; chmod 660 $DATA/shared_prefs/porch_session.xml; restorecon -R $DATA/shared_prefs" 2>&1 | grep -v SELinux || true
+keep_session() {
+  sh_ "U=\$(stat -c %u $DATA); mkdir -p $DATA/shared_prefs; cp $TMP/session.xml $DATA/shared_prefs/porch_session.xml; chown -R \$U:\$U $DATA/shared_prefs; chmod 771 $DATA/shared_prefs; chmod 660 $DATA/shared_prefs/porch_session.xml; restorecon -R $DATA/shared_prefs" 2>&1 | grep -v SELinux || true
+}
+keep_session
 sh_ am start -n $PKG/.MainActivity > /dev/null
 look home "Rain on the roof"
 go() { sh_ am start -n $PKG/.MainActivity -a android.intent.action.VIEW -d "porch://$2" > /dev/null 2>&1; look "$1" "$3"; }
 go chat c/cccccccc-cccc-4ccc-8ccc-cccccccccccc "Bring the blue umbrella"
 # files go through the helper: a chat's photo and voice message get their link there, a sticker is saved there
-asked() { local end=$((SECONDS + 25 * SLOW)); until grep -qE -- "$1" "$W/requests.log"; do [ $SECONDS -lt $end ] || { tail -20 "$W/requests.log"; fail "The app never asked for this: $1"; }; sleep 1; done; echo "ok  $1"; }
+asked() { local end=$((SECONDS + 25 * SLOW)); until grep -qE -- "$1" "$W/requests.log"; do [ $SECONDS -lt $end ] || { tail -20 "$W/requests.log"; if crashed; then grep -v '^-----' crash.txt | cut -c1-400 | head -40; fi; fail "The app never asked for this: $1"; }; sleep 1; done; echo "ok  $1"; }
 asked "200 POST porch-photos[^ ]*/sign"; asked "200 GET porch-photos[^ ]*/object/sign/chat-media"
 sleep 1; words > /dev/null   # the chat may still have been sliding in: where things are now
 tap "Stickers and emoji"; look emoji "Show the keyboard"; tap Stickers; look stickers "mishti hi"
@@ -180,4 +183,27 @@ for n in 1 2 3; do
   tap "Switch profile or sign out"; look "both-kept-$n" "Nadia Rahman"; tap "Nadia Rahman"
   me "account-two-again-$n" "@nadia"
 done
+echo "== voice calls"
+# (a copy of this app that has the test phone's part of WebRTC: calls.sh)
+bash "$HERE/calls.sh" "$APK" "$W/calls.apk"
+adb uninstall $PKG > /dev/null; timeout $((120 * SLOW)) adb install "$W/calls.apk" > /dev/null || fail "The copy for calls can't be installed."
+touch "$W/live.on" "$W/they-answer"
+keep_session
+sh_ pm grant $PKG android.permission.RECORD_AUDIO
+sh_ am start -n $PKG/.MainActivity > /dev/null
+go chat-before-call c/cccccccc-cccc-4ccc-8ccc-cccccccccccc "Voice call"
+tap "Voice call"; look calling "Mute"
+asked "200 POST porch-photos[^ ]*/call"; asked "live offer thrifty"   # WebRTC works after R8: it described its voice, with little data
+tap Mute; look muted "Unmute"; tap End; asked "200 POST .*/rpc/end_call"; asked "live bye"
+look chat-after-call "Bring the blue umbrella"
+rm "$W/they-answer"
+asked "live joined realtime:porch-app"
+# with the screen off: the phone wakes up and shows the call by itself
+sh_ input keyevent 223; sleep 2
+[ "$(curl -sk "https://127.0.0.1:$PORT/test/ring")" != 0 ] || fail "The app doesn't listen for calls."
+end=$((SECONDS + 25 * SLOW)); until sh_ "dumpsys notification --noredact" | grep -qE "Voice call on Porch|Incoming call"; do [ $SECONDS -lt $end ] || { sh_ dumpsys notification --noredact | grep -A12 "pkg=$PKG" | head -40; tail -15 "$W/requests.log"; fail "An incoming call doesn't show."; }; sleep 1; done; echo "ok  rings"
+look ringing "Decline"
+tap Answer; look answered "Connecting"; asked "200 POST .*/rpc/answer_call"; asked "live ready"
+tap End; sleep 2; sh_ input keyevent 224; sh_ wm dismiss-keyguard; look chat-after-answer "Bring the blue umbrella"
+sleep 2; if crashed; then grep -v '^-----' crash.txt | head -40; fail "The finished app closes by itself (after a call)."; fi
 echo "The finished app works."

@@ -67,6 +67,12 @@ export function makeFileHost({ host, apikey, token, storage, looking = () => fal
     await upload('chat-media', to, file, file.type || 'image/jpeg');
   }
 
+  /** A call's way through Cloudflare (update 140). Only the helper can give it. */
+  async function callWay(call) {
+    restUntil = 0;   // someone is waiting: try, even if it was slow a moment ago
+    return json('call', { call }, 12000);
+  }
+
   /** Tells the helper that these videos ended, so their files go at once and not only in the hourly round. */
   async function videosEnded(names) {
     for (let i = 0; i < names.length; i += 1000) await json('clean', { names: names.slice(i, i + 1000) }).catch(() => {});
@@ -84,5 +90,5 @@ export function makeFileHost({ host, apikey, token, storage, looking = () => fal
     }
   }
 
-  return { upload, link, download, copy, remove, videosEnded };
+  return { upload, link, download, copy, remove, videosEnded, callWay };
 }

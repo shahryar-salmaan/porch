@@ -105,11 +105,14 @@ android {
     }
     packaging {
         resources.excludes += setOf("/META-INF/{AL2.0,LGPL2.1}", "/META-INF/versions/9/previous-compilation-data.bin")
+        // Calls need WebRTC, which is big: only for real phones (arm), and packed tight so the download stays small.
+        jniLibs.useLegacyPackaging = true
+        jniLibs.excludes += setOf("lib/x86/libjingle_peerconnection_so.so", "lib/x86_64/libjingle_peerconnection_so.so")
     }
     // Screenshot tests draw screens on the computer (no phone needed).
     testOptions {
         unitTests.isIncludeAndroidResources = true
-        unitTests.all { it.systemProperty("roborazzi.test.record", "true") }
+        unitTests.all { it.systemProperty("roborazzi.test.record", "true"); it.maxHeapSize = "2g" }   // half a GB, the usual, was too little (Dec 2026)
     }
     lint {
         // Only one question, and it must pass: does Porch use anything that older phones (Android 8 and up) don't have?
@@ -176,6 +179,9 @@ dependencies {
     implementation(libs.supabase.realtime)
     implementation(libs.supabase.storage)
     implementation(libs.ktor.okhttp)
+
+    // voice calls: Google's WebRTC
+    implementation(libs.webrtc)
 
     // videos: playing them, and shrinking and cutting them on the phone
     implementation(libs.media3.player)

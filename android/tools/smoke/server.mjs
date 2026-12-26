@@ -1,6 +1,7 @@
 // A pretend Porch server with made-up people, for trying the finished app (run.sh). Nothing real is ever asked or changed.
 // node server.mjs <port> <folder with srv.key and srv.pem> : everything the app asks is written to <folder>/requests.log
-import { appendFileSync, readFileSync } from 'node:fs';
+import { createHash } from 'node:crypto';
+import { appendFileSync, existsSync, readFileSync } from 'node:fs';
 import { createServer } from 'node:https';
 import { crc32, deflateSync } from 'node:zlib';
 
@@ -85,10 +86,74 @@ function answer(name, { host, one, eq, signIn, account, body }) {
     case 'profile_preview': return { can_see: true, about: { profile_id: me.id, current_city: 'Dhaka', hobbies: ['Tea'], links: [], languages: [], places: [] }, friends_list: false, follows_list: true, status: false, message: false, highlights: [] };
     case 'profile_preview_posts': return { pinned: null, posts: [post(4, me, 'Old windows, again.', { image_url: photo(host, 's6'), like_count: 3 })], reposts: [] };
     case 'my_video_room': return { allowed: true, post_days: 90, chat_days: 30, posts_left: 3, chats_left: 10, seconds: 60 };
+    case 'start_call': return CALL;
+    case 'answer_call': return true;
+    case 'my_ringing_call': return { id: RINGING, chat_id: CHAT, ago: 1, person: { id: nadia.id, display_name: nadia.display_name, avatar_url: nadia.avatar_url } };
     case 'my_coins': return { balance: 120, history: [] };
     case 'my_streaks': return [{ chat_id: CHAT, days: 12, best: 14, today_done: true }];
     default: return one ? null : [];
   }
+}
+
+// The live connection, as far as a voice call needs it: joining a channel, a call that comes in, and the other side's signals.
+// What the app says there is written to requests.log as "live <signal>".
+const lines = new Set();
+const CALL = id('e');
+const RINGING = id('9');   // a call of its own: Porch never rings again for one that is over
+function live(q, socket) {
+  if (!existsSync(`${dir}/live.on`)) { socket.destroy(); return; }   // only while calls are tried
+  const key = createHash('sha1').update(q.headers['sec-websocket-key'] + '258EAFA5-E914-47DA-95CA-C5AB0DC85B11').digest('base64');
+  socket.write(`HTTP/1.1 101 Switching Protocols\r\nUpgrade: websocket\r\nConnection: Upgrade\r\nSec-WebSocket-Accept: ${key}\r\n\r\n`);
+  const line = { topics: new Map(), say(topic, event, payload, ref = null, join = null) {
+    const lists = line.lists; const data = Buffer.from(JSON.stringify(lists ? [join, ref, topic, event, payload] : { topic, event, payload, ref, join_ref: join }));
+    const head = data.length < 126 ? Buffer.from([0x81, data.length]) : data.length < 65536 ? Buffer.from([0x81, 126, data.length >> 8, data.length & 255]) : null;
+    if (head) socket.write(Buffer.concat([head, data]));
+  } };
+  lines.add(line); socket.on('close', () => lines.delete(line)).on('error', () => {});
+  const said = (s) => appendFileSync(`${dir}/requests.log`, `live ${s.t} ${String(s.sdp || '').includes('maxaveragebitrate=20000') ? 'thrifty' : ''}\n`);
+  // The app packs what it tells the other side: seven numbers (kind 3, five lengths, 1 = JSON), the names, and then the message.
+  const unpack = (d) => { if (d[0] === 3 && d[6] === 1) said(JSON.parse(d.subarray(7 + d[1] + d[2] + d[3] + d[4] + d[5]).toString())); };
+  const hear = (text) => {
+    let m = JSON.parse(text); line.lists = Array.isArray(m);
+    if (line.lists) m = { join_ref: m[0], ref: m[1], topic: m[2], event: m[3], payload: m[4] };
+    let response = {};
+    if (m.event === 'phx_join') {
+      const wants = (m.payload?.config?.postgres_changes || []).map((c, i) => ({ id: 1000 + i, ...c }));
+      line.topics.set(m.topic, wants); response = { postgres_changes: wants };
+      appendFileSync(`${dir}/requests.log`, `live joined ${m.topic}\n`);
+    }
+    if (m.event === 'broadcast') { said(m.payload?.payload || {}); return; }
+    line.say(m.topic, 'phx_reply', { status: 'ok', response }, m.ref, m.join_ref);
+    // the other side picks up a moment after we call
+    if (m.event === 'phx_join' && m.topic.includes('call:') && existsSync(`${dir}/they-answer`)) setTimeout(() => line.say(m.topic, 'broadcast', { type: 'broadcast', event: 'sig', payload: { from: 'callee', t: 'ready' } }), 2500);
+  };
+  let got = Buffer.alloc(0); let whole = []; let packed = false;
+  socket.on('data', (d) => {
+    got = Buffer.concat([got, d]);
+    for (;;) {
+      if (got.length < 2) return;
+      let n = got[1] & 127; let at = 2;
+      if (n === 126) { if (got.length < 4) return; n = got.readUInt16BE(2); at = 4; } else if (n === 127) { if (got.length < 10) return; n = Number(got.readBigUInt64BE(2)); at = 10; }
+      if (got.length < at + 4 + n) return;
+      const mask = got.subarray(at, at + 4); const data = Buffer.from(got.subarray(at + 4, at + 4 + n)).map((b, i) => b ^ mask[i & 3]);
+      const kind = got[0] & 15; const last = got[0] & 128; got = got.subarray(at + 4 + n);
+      if (kind === 8) { socket.end(); return; }
+      if (kind === 9) { socket.write(Buffer.concat([Buffer.from([0x8a, data.length]), data])); continue; }
+      if (kind > 2) continue;
+      if (kind) packed = kind === 2;
+      whole.push(data); if (last) { const all = Buffer.concat(whole); whole = []; try { if (packed) unpack(all); else hear(all.toString()); } catch (e) { console.log('live', e.message); } }
+    }
+  });
+}
+/** Somebody calls: said to whoever follows their own calls. */
+function ring() {
+  let told = 0;
+  for (const line of lines) for (const [topic, wants] of line.topics) for (const w of wants) if (w.table === 'calls' && w.event !== 'UPDATE') {
+    told++;
+    line.say(topic, 'postgres_changes', { ids: [w.id], data: { schema: 'public', table: 'calls', type: 'INSERT', commit_timestamp: ago(0), errors: null,
+      columns: ['id', 'chat_id', 'caller', 'callee', 'state'].map((name) => ({ name, type: 'text' })), record: { id: RINGING, chat_id: CHAT, caller: id(2), callee: id(1), state: 'ringing' } } });
+  }
+  return told;
 }
 
 const person = (account) => ({ id: account, aud: 'authenticated', role: 'authenticated', email: 'test@example.com', app_metadata: {}, user_metadata: {}, identities: [], created_at: ago(9000), updated_at: ago(9000) });
@@ -99,18 +164,20 @@ const accountOf = (q) => { try { return JSON.parse(Buffer.from(q.headers.authori
 let keys = 0; const good = new Map([['r', ACCOUNT]]);
 const signInAs = (account) => {
   const exp = Math.floor(Date.now() / 1000) + 86400; const key = `r${++keys}`; good.set(key, account);
-  return { access_token: `${b64({ alg: 'HS256', typ: 'JWT' })}.${b64({ sub: account, exp, role: 'authenticated', aal: 'aal1', session_id: account })}.x`, refresh_token: key, expires_in: 86400, expires_at: exp, token_type: 'bearer', user: person(account) };
+  return { access_token: `${b64({ alg: 'HS256', typ: 'JWT' })}.${b64({ sub: account, exp, role: 'authenticated', aal: 'aal1', session_id: account })}.${b64('signature')}`, refresh_token: key, expires_in: 86400, expires_at: exp, token_type: 'bearer', user: person(account) };
 };
 createServer({ key: readFileSync(`${dir}/srv.key`), cert: readFileSync(`${dir}/srv.pem`) }, (q, s) => {
   let sent = ''; let size = 0; q.on('data', (d) => { size += d.length; if (size < 1e6) sent += d; }).on('end', () => {
     const url = new URL(q.url, `https://${q.headers.host}`);
     const send = (status, type, body) => { appendFileSync(`${dir}/requests.log`, `${status} ${q.method} ${url.host}${url.pathname}\n`); s.writeHead(status, { 'content-type': type, 'content-range': '0-9/10' }); s.end(body); };
     if (url.pathname.endsWith('.png')) return send(200, 'image/png', PICTURE);
+    if (url.pathname === '/test/ring') return send(200, 'text/plain', String(ring()));
     // the file helper (cloudflare/photos.js)
     if (url.host.startsWith('porch-photos.')) {
       if (url.pathname.endsWith('.mp4') && q.method === 'GET') return send(200, 'video/mp4', VIDEO);
       if (url.pathname.startsWith('/object/sign/')) return send(200, 'image/png', PICTURE);
       if (!q.headers.authorization) return send(401, 'application/json', '{"error":"sign_in"}');
+      if (url.pathname === '/call') return send(200, 'application/json', JSON.stringify({ iceServers: [{ urls: ['turn:127.0.0.1:3478?transport=udp'], username: 'u', credential: 'p' }] }));
       if (url.pathname === '/sign') return send(200, 'application/json', JSON.stringify({ url: `https://${url.host}/object/sign/chat-media/${JSON.parse(sent).name}?until=1&sig=1` }));
       if (url.pathname.startsWith('/file/')) return send(200, 'application/json', JSON.stringify({ name: url.pathname.split('/').slice(3).join('/') }));
     }
@@ -125,4 +192,4 @@ createServer({ key: readFileSync(`${dir}/srv.key`), cert: readFileSync(`${dir}/s
     const one = (q.headers.accept || '').includes('object');
     return send(200, 'application/json', JSON.stringify(answer(url.pathname.split('/').pop(), { host: url.host, one, eq, signIn, account, body: readBody(sent) })));
   });
-}).on('upgrade', (q, socket) => socket.destroy()).listen(Number(port), '127.0.0.1', () => console.log('ready'));
+}).on('upgrade', live).listen(Number(port), '127.0.0.1', () => console.log('ready'));

@@ -1045,6 +1045,7 @@ private fun OneChat(
     val username = other?.profile?.username ?: preview?.username
     val verified = if (kind == "group") null else other?.profile?.verified ?: preview?.verified
     val isBot = other?.profile?.isBot ?: preview?.isBot ?: false
+    val caller = com.porch.app.calls.rememberCaller(chatId, kind, members, me.id)
     val amAdmin = byId[me.id]?.role == "admin"
     val canPin = mine != null && members.all { it.requestState == "open" } && (kind == "direct" || amAdmin)
     var pins by remember(chatId, me.id) { mutableStateOf(ChatCache.pins(context, me.id, chatId)) }
@@ -1608,6 +1609,7 @@ private fun OneChat(
                 },
                 actions = {
                     // always there, so they don't pop in once the chat has loaded
+                    com.porch.app.calls.CallButton(caller)
                     IconButton(onClick = { searchOpen = true }, enabled = info != null, modifier = Modifier.size(48.dp)) {
                         Icon(PorchIcons.Search, "Search in this chat", tint = MaterialTheme.colorScheme.onSurfaceVariant)
                     }
@@ -1706,7 +1708,7 @@ private fun OneChat(
                                     val first = timeLine || !sameGroup(prev, m)
                                     val lastInGroup = (!sameGroup(m, next) && !(idx == 0 && dotsFollow)) || (next != null && needsTimeLine(m, next))
                                     val sender = byId[m.senderId]?.profile
-                                    CompositionLocalProvider(LocalChatTheme provides ChatStyle.of(info?.theme, shopThemes), LocalListGrowth provides growth, LocalChatAlbum provides album) {
+                                    CompositionLocalProvider(LocalChatTheme provides ChatStyle.of(info?.theme, shopThemes), LocalListGrowth provides growth, LocalChatAlbum provides album, com.porch.app.calls.LocalCaller provides caller) {
                                     MessageBubble(
                                         m, mine, first = first, last = lastInGroup,
                                         senderName = if (info?.kind == "group" && prev?.senderId != m.senderId) nameOf(m.senderId) ?: "Someone" else null,

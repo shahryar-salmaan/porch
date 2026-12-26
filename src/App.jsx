@@ -4,6 +4,7 @@ import { APP } from './config.js';
 import { AppContext, useLiveVersion, usePresence } from './lib/live.js';
 import { startScrollMemory } from './lib/scrollMemory.js';
 import { startTabSwipe } from './lib/tabSwipe.js';
+import { CallCorner } from './components/Call.jsx';
 import { useBrowserNotifications } from './lib/browserNotify.js';
 import { forgetChatFiles } from './lib/attachment.js';
 import { fetchFriendships, forgetChats, friendlyError, loadMyChats } from './lib/util.js';
@@ -342,6 +343,7 @@ function SignedIn({ accountId }) {
 
   return (
     <AppContext.Provider value={ctx}>
+      {!viewAs && <CallCorner me={me} />}
       <Header page={route.page} />
       {banned && <div className="banned-bar">{ban?.until ? t('bannedUntil', { date: new Date(ban.until).toLocaleDateString(t.lang, { day: 'numeric', month: 'long', year: 'numeric' }) }) : t('bannedNotice')}
         {ban?.reason && <><br />{t('bannedWhy', { reason: ban.reason })}</>}</div>}

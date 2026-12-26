@@ -34,6 +34,7 @@ class PushService : FirebaseMessagingService() {
             com.porch.app.data.AppState.recheck()   // perhaps you switched profiles on another device
             return
         }
+        if (d["type"] == "call") { if (view == null) com.porch.app.calls.Calls.pushed(applicationContext, d); return }
         // A new message: any open chat (in the app or a chat head) fetches it now,
         // even if the live connection is a moment behind.
         if (d["type"] == "message" && view == null) {

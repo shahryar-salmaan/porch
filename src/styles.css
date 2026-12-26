@@ -637,7 +637,7 @@ article.card.post, .post.card { border: 0; border-bottom: 1px solid var(--line);
 .action.liked .icon { animation: pop 0.3s ease; }
 .action.reposted { color: #00ba7c; }
 @keyframes pop { 0% { transform: scale(1); } 40% { transform: scale(1.25); } 100% { transform: scale(1); } }
-.repost-line { display: flex; align-items: center; gap: 6px; margin: 0 0 8px 48px; }
+.repost-line { display: flex; align-items: center; gap: 8px; margin: 0 0 8px 26px; }
 .comments { border-top: 0; padding-top: 4px; }
 .menu { border-radius: 14px; box-shadow: var(--shadow); border: 1px solid var(--line); overflow: hidden; }
 
@@ -2554,7 +2554,7 @@ button.note-pic { padding: 0; border: 0; background: none; cursor: pointer; }
 /* "View as": your own profile as others see it */
 .preview-bar { position: sticky; top: 8px; z-index: 6; display: grid; gap: 8px; }
 .preview-bar p { margin: 0; }
-.preview-bar p:has(> svg), .pinned-line { display: flex; align-items: center; gap: 6px; }
+.preview-bar p:has(> svg) { display: flex; align-items: center; gap: 6px; }
 .preview-who { display: flex; gap: 6px; min-width: 0; }
 .preview-who button { display: inline-flex; align-items: center; justify-content: center; gap: 6px; min-width: 0; flex: 1 1 0; min-height: 40px; padding: 6px 10px; border: 1px solid var(--line); border-radius: 999px; background: transparent; color: var(--ink); font: inherit; font-size: 14px; font-weight: 600; cursor: pointer; }
 .preview-who button.on { background: var(--ink); color: var(--card); border-color: var(--ink); }
@@ -2592,3 +2592,24 @@ button.note-pic { padding: 0; border: 0; background: none; cursor: pointer; }
 .video-time { position: absolute; left: 8px; bottom: 8px; padding: 3px 9px; border-radius: 99px; background: rgb(0 0 0 / 62%); color: #fff; font-size: 12px; white-space: pre; }
 .bubble .video-box { width: min(260px, 62vw); max-height: 360px; margin: 0; }
 .vid-meter { width: 100%; height: 12px; accent-color: var(--accent, currentColor); }
+
+/* Voice calls: a card that stays wherever you are in Porch */
+.call-card { position: fixed; z-index: 90; top: calc(10px + env(safe-area-inset-top)); left: 50%; transform: translateX(-50%); width: min(420px, calc(100vw - 20px)); display: flex; align-items: center; gap: 12px; padding: 12px 14px; border-radius: 20px; background: var(--card); color: var(--ink); border: 1px solid var(--line); box-shadow: 0 10px 34px rgb(0 0 0 / 0.24); animation: call-in 0.22s ease-out; }
+@media (min-width: 900px) { .call-card { left: auto; right: 20px; transform: none; animation-name: call-in-side; } }
+@keyframes call-in { from { opacity: 0; transform: translate(-50%, -16px); } }
+@keyframes call-in-side { from { opacity: 0; transform: translateY(-16px); } }
+.call-face { position: relative; display: grid; border-radius: 50%; }
+.call-card.ringing .call-face::after, .call-card.calling .call-face::after { content: ''; position: absolute; inset: 0; border-radius: 50%; border: 2px solid var(--ok); animation: call-ring 1.6s ease-out infinite; pointer-events: none; }
+@keyframes call-ring { to { inset: -12px; opacity: 0; } }
+.call-words { display: grid; line-height: 1.3; min-width: 0; text-align: start; }
+.call-btn { flex: none; width: 46px; height: 46px; display: grid; place-items: center; border: 0; border-radius: 50%; background: color-mix(in srgb, var(--ink) 9%, transparent); color: var(--ink); cursor: pointer; }
+.call-btn.on { background: var(--ink); color: var(--card); }
+.call-btn.no { background: var(--danger); color: #fff; }
+.call-btn.yes { background: #23834a; color: #fff; }
+.bubble.has-call { padding: 8px 14px 8px 8px; }
+.call-line { display: flex; align-items: center; gap: 10px; border: 0; background: none; color: inherit; font: inherit; padding: 0; min-width: 150px; cursor: pointer; }
+.call-line:disabled { cursor: default; }
+.call-line .small { opacity: 0.85; }
+.call-sign { flex: none; width: 38px; height: 38px; display: grid; place-items: center; border-radius: 50%; background: color-mix(in srgb, currentColor 14%, transparent); }
+.call-sign.missed { color: var(--danger); }
+@media (prefers-reduced-motion: reduce) { .call-card, .call-face::after { animation: none !important; } }
