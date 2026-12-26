@@ -12,6 +12,8 @@ import { spent } from '../lib/spent.js';
 import { PersonNumbers, usePersonStats } from './PersonNumbers.jsx';
 import { LINK_KINDS, deleteIds, deleteLeftoverIds, openIds } from '../lib/verification.js';
 import { AuditFilter, Investigate, OwnerCheck, OwnerEditGroup, TopPeople, auditFold, auditGroup } from './OwnerTools.jsx';
+import { InsightsPanel, ProblemsAdmin, StaffWork } from './Insights.jsx';
+import { canUndo } from '../lib/insights.js';
 import { VideosAdmin } from './VideosAdmin.jsx';
 import { BadgeManager, BadgeTools, ReachTool, RestrictTools } from './StaffTools.jsx';
 import { FromPorchPreview, NoticeTool } from './FromPorch.jsx';
@@ -32,6 +34,7 @@ const TABS = [
   ['announce', 'announce', 'bell'],
   ['badges', 'badges.manage', 'award'],
   ['staff', 'roles.view', 'crown'],
+  ['problems', 'problems.handle', 'markUnread'],
   ['videos', 'videos', 'play'],
   ['rules', 'stats.view', 'settings'],
   ['audit', 'audit.view', 'eye'],
@@ -108,7 +111,7 @@ export default function Admin({ tab: wanted }) {
         <p className="muted small admin-privacy"><Icon name="lock" size={13} /> {t('adm_privacyShort')}</p>
       </aside>
       <main className="admin-main">
-        {tab === 'overview' && <Overview go={setTab} counts={counts} openPerson={setPerson} />}
+        {tab === 'overview' && <OwnerParts key="overview" words={['ins_now', 'ins_who']} second={<InsightsPanel />}><Overview go={setTab} counts={counts} openPerson={setPerson} /></OwnerParts>}
         {tab === 'users' && <Users openPerson={setPerson} />}
         {tab === 'reports' && <Reports openPerson={setPerson} />}
         {tab === 'content' && <Content openPerson={setPerson} />}
@@ -117,7 +120,8 @@ export default function Admin({ tab: wanted }) {
         {tab === 'bots' && <Bots />}
         {tab === 'announce' && <Announcement />}
         {tab === 'badges' && <BadgeManager />}
-        {tab === 'staff' && <Staff openPerson={setPerson} />}
+        {tab === 'staff' && <OwnerParts key="staff" words={['work_team', 'work_did']} second={<StaffWork Log={Audit} />}><Staff openPerson={setPerson} /></OwnerParts>}
+        {tab === 'problems' && <><Head title={t('adm_tab_problems')} /><ProblemsAdmin /></>}
         {tab === 'videos' && <><Head title={t('adm_tab_videos')} /><VideosAdmin /></>}
         {tab === 'rules' && <Rules />}
         {tab === 'audit' && <Audit />}
@@ -137,6 +141,15 @@ function Head({ title, sub, children }) {
       {children && <div className="row wrap">{children}</div>}
     </div>
   );
+}
+
+// A tab with a second part only the owner sees.
+function OwnerParts({ words, second, children }) {
+  const t = useT();
+  const { staff } = useApp();
+  const [part, setPart] = useKept(`part-${words[0]}`, 0);
+  if (staff.role !== 'owner') return children;
+  return <><Seg value={part} options={words.map((w, i) => [i, t(w)])} onChange={setPart} />{part ? second : children}</>;
 }
 
 function Seg({ value, options, onChange }) {
@@ -1260,7 +1273,7 @@ function Recheck() {
 
 const ROLES = ['owner', 'admin', 'safety', 'moderator', 'verifier', 'community', 'bots', 'support'];
 // What the owner can give one person or take away (the same list is in the database, migration 146).
-const POWERS = ['reports.view', 'reports.resolve', 'content.remove', 'users.restrict', 'notice.send', 'users.suspend', 'users.ban', 'verification.review', 'badges.manage', 'content.boost', 'bots.review', 'announce.send'];
+const POWERS = ['reports.view', 'reports.resolve', 'content.remove', 'users.restrict', 'notice.send', 'problems.handle', 'users.suspend', 'users.ban', 'verification.review', 'badges.manage', 'content.boost', 'bots.review', 'announce.send'];
 // Only with the admin role.
 const ADMIN_POWERS = ['users.email', 'audit.view', 'roles.manage'];
 
@@ -1413,17 +1426,44 @@ function auditWords(t, r, who) {
   return <span>{before}{after !== undefined && <strong>{who(r.target_profile) || t('adm_someone')}</strong>}{after}</span>;
 }
 
-function Audit() {
+// For the owner: turn a line back, and read a message that was sent as Porch.
+function OwnerOnLine({ r, done }) {
   const t = useT();
+  const [busy, setBusy] = useState(false);
+  const [words, setWords] = useState(null);
+  const notice = r.action === 'notice.sent' ? r.details?.notice_id : null;
+  async function undo() {
+    const what = /^content\.|^report\./.test(r.action) ? 'undo_back' : 'undo_before';
+    if (!(await ask(t(what), { confirm: t('undo_do') }))) return;
+    setBusy(true);
+    const ok = await rpc('owner_undo', { p_id: r.id });
+    setBusy(false);
+    if (ok.ok) { toast(t('undo_done')); done(); }
+  }
+  return (
+    <>
+      {notice && words === null && <button className="btn small" onClick={async () => { const x = await rpc('owner_notice_text', { p_notice: notice }); if (x.ok) setWords(x.data || t('undo_noticeGone')); }}>{t('undo_read')}</button>}
+      {words !== null && <span className="block prob-words">{words}</span>}
+      {canUndo(r) && <button className="btn small" disabled={busy} onClick={undo}>{t('undo_do')}</button>}
+    </>
+  );
+}
+
+function Audit({ actor }) {
+  const t = useT();
+  const owner = useApp().staff.role === 'owner';
+  const [round, setRound] = useState(0);
   const [rows, setRows] = useState(null);
   const [names, setNames] = useState({});
   const [q, setQ] = useKept('audit-q', '');
   const [group, setGroup] = useKept('audit-group', 'all');
   useEffect(() => {
     (async () => {
-      const { data, error } = await supabase
+      let ask = supabase
         .from('audit_log')
-        .select('id, created_at, actor_profile, actor_role, action, target_profile, details, result')
+        .select('id, created_at, actor_profile, actor_role, action, target_profile, details, result, undone_at');
+      if (actor) ask = ask.eq('actor_id', actor);
+      const { data, error } = await ask
         .order('created_at', { ascending: false })
         .limit(300);
       if (error) showError(error);
@@ -1435,7 +1475,7 @@ function Audit() {
       }
       setRows(list);
     })();
-  }, []);
+  }, [actor, round]);
   const who = (id) => (id ? (names[id] ? `@${names[id]}` : t('adm_deletedProfile')) : '');
   const shown = useMemo(() => {
     const s = q.trim().toLowerCase();
@@ -1446,7 +1486,7 @@ function Audit() {
   }, [rows, q, group, names]);
   return (
     <>
-      <Head title={t('adm_tab_audit')} sub={t('adm_auditHelp')} />
+      {!actor && <Head title={t('adm_tab_audit')} sub={t('adm_auditHelp')} />}
       <div className="admin-search">
         <Icon name="search" size={18} />
         <input value={q} onChange={(e) => setQ(e.target.value)} placeholder={t('adm_searchAudit')} />
@@ -1465,6 +1505,8 @@ function Audit() {
               {Object.keys(r.details || {}).length > 0 && (
                 <span className="muted block">{Object.entries(r.details).filter(([k, v]) => k !== 'reason' && v !== null && v !== '' && v !== false).map(([k, v]) => `${k}: ${typeof v === 'object' ? JSON.stringify(v) : v}`).join(' · ')}</span>
               )}
+              {r.undone_at && <strong className="block">{t('undo_was', { when: t.ago(r.undone_at) })}</strong>}
+              {owner && <OwnerOnLine r={r} done={() => setRound((n) => n + 1)} />}
             </div>
             <span className="muted small nowrap">{t.ago(r.created_at)}</span>
           </div>

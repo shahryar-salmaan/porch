@@ -385,7 +385,7 @@ const AUDIT_GROUPS = ['all', 'look', 'people', 'content', 'badges', 'app'];
 export function auditGroup(action) {
   if (/^(chat\.investigate|account\.(investigate|view_as))/.test(action)) return 'look';
   if (/^(content|group|post|report)\.|^chat\.|^user\.content_removed/.test(action)) return 'content';
-  if (/^(user|profile|staff|account|notice|bot)\./.test(action)) return 'people';
+  if (/^(user|profile|staff|account|notice|bot|problem)\./.test(action)) return 'people';
   if (/^(verification|badge)\./.test(action)) return 'badges';
   return 'app';
 }

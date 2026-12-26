@@ -260,6 +260,8 @@ export default {
     if (method !== 'GET' && method !== 'HEAD') return no(404);
     if (path.startsWith('object/sign/chat-media/')) return byLink(request, env, url, path.slice(23));
     if (path.startsWith('videos/')) return VIDEO.test(path.slice(7)) ? playable(request, env, path, 'public, max-age=86400') : no(404);
+    // roughly where this connection is, for the app that asks; nothing is kept here
+    if (path === 'where') return say(200, { country: request.cf?.country || null, region: request.cf?.region || null, city: request.cf?.city || null });
     if (!good(path)) return no(404);
 
     const kept = await env.PHOTOS.get(path);

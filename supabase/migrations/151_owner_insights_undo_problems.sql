@@ -342,7 +342,11 @@ create index if not exists problem_reports_profile_idx on public.problem_reports
 create index if not exists problem_reports_status_idx on public.problem_reports (status, id desc);
 create index if not exists problem_reports_handled_idx on public.problem_reports (handled_by);
 alter table public.problem_reports enable row level security;
-revoke all on public.problem_reports from anon, authenticated;   -- only through the functions below
+revoke all on public.problem_reports from anon, authenticated;   -- written only through the functions below
+-- your own, for "Download my data"; not who on the team answered
+drop policy if exists "people read their own problem reports" on public.problem_reports;
+create policy "people read their own problem reports" on public.problem_reports for select to authenticated using (profile_id in (select public.my_profile_ids()));
+grant select (id, profile_id, kind, body, device, status, answer, created_at) on public.problem_reports to authenticated;
 
 -- A power of its own: the owner, admins and support have it, the owner can give it to others.
 do $do$

@@ -6,7 +6,7 @@ function RecoveryText({ name }) { const t = useT(); return <li>{t(name)}</li>; }
 // Terms of Service and Privacy Policy. Plain words on purpose.
 // When you change either one in a way that matters, bump TERMS_VERSION (src/config.js) and
 // the date: new accounts record which version they agreed to.
-const UPDATED = '27 December 2026';
+const UPDATED = '28 December 2026';
 
 function Page({ title, signedIn, children }) {
   const t = useT();
@@ -51,7 +51,8 @@ export function Terms({ signedIn }) {
       <p>
         What you post stays yours. You give {app} permission to store it, show it to the people you chose, and make the copies
         needed to run the service (for example, smaller versions of photos). When you delete something, we remove it from {app},
-        though copies may stay in backups for a short time and in reports that were made about it.
+        though copies may stay in backups for a short time and in reports that were made about it. If our team removes a post or comment, a copy is kept for
+        30 days so a mistake can be put right.
       </p>
 
       <h2>4. Keeping {app} safe</h2>
@@ -99,6 +100,11 @@ export function Terms({ signedIn }) {
         <strong>Coin matches.</strong> In some games two players, friends or people matched by {app}, can each choose to put in the same number of coins, and the winner gets them. Both have to agree
         before the first move, or say beforehand how many coins they want to play with. A draw or a cancelled game gives everyone their own coins back; whoever stops playing can lose them. There can be limits for each match and each day. {app} takes no part of them. Playing for
         money or anything else of value is not allowed on {app}.
+      </p>
+
+      <p>
+        <strong>Ads.</strong> {app} shows no ads today. To pay for running {app}, we may show ads or sponsored posts later. They will always be marked as ads. We may
+        choose them by general things, as the <a href="#/privacy">Privacy Policy</a> explains, and we will tell you in the app before they start. Ads must follow these terms and the law.
       </p>
 
       <h2>6. The app and updates</h2>
@@ -153,7 +159,12 @@ export function Privacy({ signedIn }) {
         <li><strong>Verification:</strong> if you apply for a badge, what you write, your link and our decision. For the ID badge, also one or two photos of an official ID, and only if you choose to apply. They are kept apart from other photos, where only you and the owner of {app} can open them, never moderators, admins or other people. The owner needs a fresh security code, and each opening is recorded. We use them only to check that it's you, and delete them before we answer your request, or when you take it back or delete your account. Afterwards we keep only that you were checked, not the ID or its number. You can cover the ID number.</li>
         <li><strong>When and how long you use {app}:</strong> when your app was last open, and how many minutes a day it is open (kept for 90 days). Other people see when you were active only if your settings let them, and never how long. Staff see totals. The owner of {app} can also see who is active and how much each account uses {app} (time, how many posts, comments and messages, and how many calls and how long), to run it, spot misuse, and decide on things like staff roles and thank-you coins. Choosing Invisible, or letting no one see your status, hides it from other people, not from the owner.</li>
         <li><strong>Feed use:</strong> which posts appeared on your screen and for how long, and how many minutes a day you spend in the feed. We use this only to choose what "For you" shows (for example, to move posts you've already seen down or leave them out) and as totals for running {app}. If you say Interested or Not interested about a post, we keep that answer for the same reason; it counts for 90 days. No one else can see your list or your answers.</li>
-        <li><strong>Technical:</strong> a notification token for your phone, the app version, and basic logs needed to keep the service secure.</li>
+        <li><strong>Roughly where you are:</strong> the country, region and city that your internet connection seems to come from, checked about once a week. It is a guess and can be wrong. It never comes from your phone's position (GPS), and we don't keep the internet address for this. Only the latest one is kept.</li>
+        <li><strong>Gender:</strong> only if you tell us, and you can choose "Prefer not to say", change it or take it away in Settings → Account. It isn't shown on your profile.</li>
+        <li><strong>Totals:</strong> we count things like country, city, age group, gender, language, app and what people use, to understand who {app} is for and make it better. The owner of {app} sees these as numbers, not as a list of people.</li>
+        <li><strong>Problem reports:</strong> what you write in "Report a problem", the screenshots you add, and your app version and device. Only you, the owner and the staff who answer reports can see them. They are kept until we delete the report or you delete your account.</li>
+        <li><strong>Removed posts and comments:</strong> when our team removes one, a copy is kept for 30 days, only so the owner of {app} can put it back if it was a mistake.</li>
+        <li><strong>Technical:</strong> a notification token for your phone, the app version, the kind of phone or browser and its language, and basic logs needed to keep the service secure.</li>
         <li><strong>Mini apps (Notes, Tasks, Calendar, Wallet, Streaks):</strong> what you write in them, kept in our database so it is there on the website and on a new phone, and also on your phone by the Android app so it works offline. The website keeps no copy in your browser. For Streaks, that is what you are quitting, when you started, relapses and check-ins with any notes, mood and urge levels you add. Other people can't see it, and moderators and admins cannot read it. Notes, Tasks, Calendar and Wallet can be part of a safety review (see below). Streaks is never shown to anyone but you, and its reminders never say what you are quitting. Prayer-time settings stay on your phone or in your browser.</li>
         <li><strong>Trip alarm (Android app):</strong> if you use it, your phone works out by itself how far your stop is, and only while an alarm is on or its screen is open. Your location, your stops and the places you search in the app's own list stay on your phone and are never sent to {app}. The map pictures come from OpenStreetMap, which can see your internet address and which part of the map you look at, and "Search online" uses the place search built into your phone (usually Google's).</li>
         <li><strong>Location on a post:</strong> only the place name you pick or write is added, never your real position. The search uses a list inside the app; "Search online" (Android) works as above.</li>
@@ -173,7 +184,17 @@ export function Privacy({ signedIn }) {
         <li><strong>Poll votes:</strong> which choice you picked in a poll. Other people, including the person who made the poll, see only the totals, never who voted for what. Polls in chats are different: everyone in the chat sees who picked what.</li>
         <li><strong>Sign-up network:</strong> when an account is created we keep the internet address it came from (for IPv6, only the first part that identifies the connection) for 24 hours, to limit how many accounts one network can create and stop spam sign-ups. It is then deleted.</li>
       </ul>
-      <p>We do not collect your contacts, your location, screen contents or microphone in the background, and we don't sell your data or use it for advertising.</p>
+      <p>We do not collect your contacts, your exact location, screen contents or microphone in the background, and we don't sell your data.</p>
+
+      <h2>Ads</h2>
+      <p>
+        {app} shows no ads today and gives nothing to advertisers. We may show ads later, to pay for running {app}. If we do, we may choose which ads you see by general things: your country and
+        city, age group, gender if you told us, language, and which public posts, topics and features you use in {app}. We will tell you in the app before this starts and give you a way to turn personalised ads off.
+      </p>
+      <p>
+        We will never use your private chats, calls, Notes, Tasks, Calendar, Wallet, Streaks, ID photos or problem reports for ads, and never sell your data or tell an advertiser who you are.
+        Advertisers would see only totals, such as how many people saw an ad.
+      </p>
 
       <h2>Who can see what</h2>
       <ul>

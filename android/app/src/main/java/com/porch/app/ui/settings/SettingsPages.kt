@@ -144,6 +144,7 @@ internal fun AccountSection() {
             note?.let { Text(it, style = MaterialTheme.typography.bodyMedium) }
         }
     }
+    GenderCard()
     me.ban?.let {
         SettingsCard("Account status") {
             ItemRow(it.title(), listOfNotNull(it.whenOver(), it.reason.trim().ifBlank { null }).joinToString("\n").ifBlank { null }, PorchIcons.Alert)

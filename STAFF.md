@@ -109,3 +109,14 @@ Only the owner has these. Each removal is written in the audit log, and the pers
   more: time each day, messages, posts, comments, likes and reports.
 - **Who they chat with most** is inside the investigation tool (reason and code), as the privacy page promises.
 - **Dashboard**: what is waiting comes first, then today, then the top people by time, messages or posts.
+
+## Undo, staff work, and who uses Porch (database update 151)
+
+- **Undo** (only the owner): Admin → Audit log, tap a line, **Undo this**. It works for suspensions, bans, limits, roles and powers, badges,
+  coins, rules, reach, and removed posts and comments (for 30 days; their reactions and comments don't come back). It can't undo looking at
+  something, messages already sent, or things deleted for good. If something changed again since, Porch says so and does nothing.
+- **What they did** (only the owner): Admin → Staff → What they did. How much each staff member did, what, and each single action.
+- **Who uses Porch** (only the owner): Admin → Overview → Who uses Porch. Totals of countries, cities, gender, age, apps and more. The city is a
+  guess from the internet connection.
+- **Problems** (owner, admins and support, or anyone you give "Answer problem reports"): what people send in Settings → Report a problem. An
+  answer reaches them as a message from Porch.

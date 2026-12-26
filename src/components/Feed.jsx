@@ -1,3 +1,4 @@
+import { GenderQuestion } from './ReportProblem.jsx';
 import { newOnFirstPage } from '../lib/newPosts.js';
 import { usePin } from '../lib/pins.js';
 import { PhotoCrop } from './PhotoCrop.jsx';
@@ -49,6 +50,7 @@ export default function Feed() {
         ))}
       </div>
       <AddPhotoCard />
+      <GenderQuestion />
       <StoriesRow />
       <Birthdays />
       <Composer />

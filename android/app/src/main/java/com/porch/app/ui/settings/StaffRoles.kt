@@ -55,6 +55,7 @@ internal val STAFF_POWERS = listOf(
     Pick("content.remove", "Remove posts and comments", "Also stories and reported messages"),
     Pick("users.restrict", "Limit people", "No posts, comments or messages for a while"),
     Pick("notice.send", "Message as Porch", "Write to one person or page; they see Porch, not the name"),
+    Pick("problems.handle", "Answer problem reports", "What people send in Settings → Report a problem"),
     Pick("users.suspend", "Suspend people", "For up to 30 days"),
     Pick("users.ban", "Ban for good"),
     Pick("verification.review", "Check badge requests", "Never the ID pictures: only you open those"),

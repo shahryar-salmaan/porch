@@ -67,7 +67,7 @@ object Repo {
     }
 
     /** Same as the website's TERMS_VERSION (src/components/Legal.jsx). */
-    const val TERMS_VERSION = "2026-12-27"
+    const val TERMS_VERSION = "2026-12-28"
 
     /** A connection of its own, kept nowhere: what it signs in to never replaces the sign-in in use. */
     private suspend fun <T> beside(work: suspend (Auth) -> T): T {
@@ -193,6 +193,7 @@ object Repo {
                 FileHost.remove(names)
             }
             runCatching { deleteMyIds(p) }
+            runCatching { Problems.deleteMine(p) }
         }
         db.rpc("delete_my_account")
         runCatching { sb.auth.signOut() }
@@ -631,9 +632,9 @@ object Repo {
     const val AUDIT_PAGE = 200
 
     /** The audit log (owner and admins), newest first, with usernames. [before]: the page older than that line. */
-    suspend fun auditLog(before: Long? = null): Pair<List<AuditRow>, Map<String, String>> {
-        val rows = db.from("audit_log").select(Columns.raw("id, created_at, actor_profile, actor_role, action, target_profile, details, result")) {
-            if (before != null) filter { lt("id", before) }
+    suspend fun auditLog(before: Long? = null, actor: String? = null): Pair<List<AuditRow>, Map<String, String>> {
+        val rows = db.from("audit_log").select(Columns.raw("id, created_at, actor_profile, actor_role, action, target_profile, details, result, undone_at")) {
+            if (before != null || actor != null) filter { if (before != null) lt("id", before); if (actor != null) eq("actor_id", actor) }
             order("id", Order.DESCENDING); limit(AUDIT_PAGE.toLong())
         }.decodeList<AuditRow>()
         val ids = rows.flatMap { listOfNotNull(it.actorProfile, it.targetProfile) }.distinct()
@@ -1141,6 +1142,7 @@ object Repo {
         listOf("muted_words", "muted_words", "owner_id", "word", "*"),
         listOf("my_stickers", "my_stickers", "profile_id", "id", "*"),
         listOf("favourite_stickers", "favourite_stickers", "profile_id", "sticker", "*"),
+        listOf("problem_reports", "problem_reports", "profile_id", "id", "id, profile_id, kind, body, device, status, answer, created_at"),
         listOf("reactions_on_stories", "story_reactions", "profile_id", "story_id", "*"),
         listOf("coins", "coin_ledger", "profile_id", "id", "*"),
         listOf("from_the_coin_shop", "shop_owned", "profile_id", "item_id", "*"),
@@ -1182,6 +1184,7 @@ object Repo {
                     if ("42P01" in m || "PGRST205" in m || "does not exist" in m || "schema cache" in m) put(name, "not available yet") else throw e
                 }
             }
+            attempt { allRows("person_facts", "*", "owner_id", null, profileIds) }.onSuccess { put("about_your_account", JsonArray(it)) }
             put("friendships", JsonArray(allRows("friendships", "*", "id", null, profileIds)))
         }
         return kotlinx.serialization.json.Json { prettyPrint = true }.encodeToString(JsonObject.serializer(), data)

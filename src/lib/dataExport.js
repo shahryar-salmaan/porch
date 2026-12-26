@@ -39,6 +39,7 @@ export const EXPORT_LISTS = [
   ['favourite_stickers', 'favourite_stickers', 'profile_id', 'sticker', '*'],
   ['coins', 'coin_ledger', 'profile_id', 'id', '*'],
   ['from_the_coin_shop', 'shop_owned', 'profile_id', 'item_id', '*'],
+  ['problem_reports', 'problem_reports', 'profile_id', 'id', 'id, profile_id, kind, body, device, status, answer, created_at'],
   ['reactions_on_stories', 'story_reactions', 'profile_id', 'story_id', '*'],
 ];
 
@@ -56,6 +57,7 @@ export async function buildExport(supabase, ids) {
       out[name] = 'not available yet';
     }
   }
+  try { out.about_your_account = await fetchAllRows(() => supabase.from('person_facts').select('*').order('owner_id', { ascending: true })); } catch (e) { if (!MISSING.has(e?.code)) throw e; }
   out.friendships = await fetchAllRows(() => supabase.from('friendships').select('*').order('id', { ascending: true }));
   return out;
 }

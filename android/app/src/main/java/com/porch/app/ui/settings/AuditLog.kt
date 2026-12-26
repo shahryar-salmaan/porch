@@ -118,6 +118,10 @@ internal val AUDIT_KINDS: Map<String, AuditKind> = mapOf(
     "announcement.set" to AuditKind("app", PorchIcons.Bell, "Put up the banner"),
     "announcement.cleared" to AuditKind("app", PorchIcons.Bell, "Took the banner down"),
     "broadcast.sent" to AuditKind("app", PorchIcons.Bell, "Sent a message to everyone"),
+    "problem.new" to AuditKind("people", PorchIcons.Mail, "Opened {who}'s problem report again"),
+    "problem.doing" to AuditKind("people", PorchIcons.Mail, "Is looking into {who}'s problem report"),
+    "problem.done" to AuditKind("people", PorchIcons.Mail, "Finished {who}'s problem report"),
+    "problem.deleted" to AuditKind("people", PorchIcons.Trash, "Deleted {who}'s problem report"),
     "rule.set" to AuditKind("app", PorchIcons.Settings, "Changed a rule"),
 )
 private val GROUPS = listOf("all" to "All", "look" to "Investigations", "people" to "People", "content" to "Posts and chats", "badges" to "Verification and badges", "app" to "App")
@@ -133,7 +137,7 @@ private fun plain(v: JsonElement?): String = when (v) {
     null, JsonNull -> ""
     is JsonPrimitive -> when (v.content) { "true" -> "yes"; "false" -> "no"; else -> v.content.replace("\\n", "\n") }
     is JsonObject -> v.entries.filter { plain(it.value).isNotBlank() }.joinToString("\n") { (k, x) -> "${label(k)}: ${plain(x)}" }
-    else -> v.toString()
+    is kotlinx.serialization.json.JsonArray -> v.joinToString(", ") { plain(it).replace('.', ' ') }
 }
 private fun label(key: String) = when (key) {
     "post_id", "post" -> "Post number"; "comment_id" -> "Comment number"; "message_id" -> "Message number"; "request_id" -> "Request number"
@@ -164,7 +168,7 @@ internal fun auditFold(rows: List<AuditRow>): List<List<AuditRow>> {
     val out = mutableListOf<MutableList<AuditRow>>()
     rows.forEach { r ->
         val last = out.lastOrNull()?.first()
-        if (last != null && last.action == r.action && last.actorProfile == r.actorProfile && last.targetProfile == r.targetProfile && last.result == r.result &&
+        if (last != null && last.action == r.action && last.actorProfile == r.actorProfile && last.targetProfile == r.targetProfile && last.result == r.result && (last.undoneAt == null) == (r.undoneAt == null) &&
             auditReason(last) == auditReason(r) && auditDetail(last) == auditDetail(r) && localTime(last.createdAt)?.toLocalDate() == localTime(r.createdAt)?.toLocalDate()) out.last() += r
         else out += mutableListOf(r)
     }
@@ -180,9 +184,9 @@ private fun dayName(d: LocalDate?): String = when (d) {
 
 /** Admin → Audit log: who did what, newest first. */
 @Composable
-fun AdminAudit(onOpenProfile: (String) -> Unit) {
+fun AdminAudit(onOpenProfile: (String) -> Unit, actor: String? = null) {
     val scope = rememberCoroutineScope()
-    var rows by rememberLast<List<AuditRow>?>("audit-rows", null)
+    var rows by rememberLast<List<AuditRow>?>("audit-rows${actor.orEmpty()}", null)
     var names by rememberLast<Map<String, String>>("audit-names", emptyMap())
     var error by remember { mutableStateOf<String?>(null) }
     var end by remember { mutableStateOf(false) }
@@ -191,8 +195,9 @@ fun AdminAudit(onOpenProfile: (String) -> Unit) {
     var q by rememberSaveable { mutableStateOf("") }
     var group by rememberSaveable { mutableStateOf("all") }
     var open by remember { mutableStateOf<List<AuditRow>?>(null) }
-    LaunchedEffect(Unit) {
-        attempt { Repo.auditLog() }.onSuccess { (r, n) -> rows = r; names = names + n; end = r.size < Repo.AUDIT_PAGE; error = null }.onFailure { error = Errors.message(it) }
+    var reload by remember { mutableStateOf(0) }
+    LaunchedEffect(reload) {
+        attempt { Repo.auditLog(actor = actor) }.onSuccess { (r, n) -> rows = r; names = names + n; end = r.size < Repo.AUDIT_PAGE; error = null }.onFailure { error = Errors.message(it) }
     }
     fun more(lines: Int) {
         if (lines > show) { show += PAGE; return }
@@ -200,7 +205,7 @@ fun AdminAudit(onOpenProfile: (String) -> Unit) {
         if (loading) return
         loading = true
         scope.launch {
-            attempt { Repo.auditLog(before = last) }
+            attempt { Repo.auditLog(before = last, actor = actor) }
                 .onSuccess { (r, n) -> rows = rows.orEmpty() + r; names = names + n; end = r.size < Repo.AUDIT_PAGE; show += PAGE }.onFailure { AppState.toast(Errors.message(it)) }
             loading = false
         }
@@ -208,7 +213,7 @@ fun AdminAudit(onOpenProfile: (String) -> Unit) {
     AuditBody(rows, names, error, end, loading, show, q, { q = it; show = PAGE }, group, { group = it; show = PAGE }, onOpen = { open = it }, onMore = ::more)
     open?.let { fold ->
         PorchSheet("Log details", onDismiss = { open = null }) { close ->
-            AuditDetails(fold, names) { user -> close { onOpenProfile(user) } }
+            AuditDetails(fold, names, if (AppState.me?.staffRole == "owner") { { close { reload++ } } } else null) { user -> close { onOpenProfile(user) } }
         }
     }
 }
@@ -272,7 +277,7 @@ private fun AuditLine(fold: List<AuditRow>, names: Map<String, String>, onClick:
             if (detail.isNotBlank()) Text(detail, style = MaterialTheme.typography.bodyMedium, color = quiet, maxLines = 2, overflow = TextOverflow.Ellipsis)
             val reason = auditReason(r)
             if (reason.isNotBlank()) Text("“$reason”", style = MaterialTheme.typography.bodyMedium, color = quiet, maxLines = 2, overflow = TextOverflow.Ellipsis)
-            Text(listOfNotNull(if (r.actorProfile == null) "System" else who(r.actorProfile, names), if (fold.size > 1) "${fold.size} times" else null, if (bad) "Didn't go through" else null)
+            Text(listOfNotNull(if (r.actorProfile == null) "System" else who(r.actorProfile, names), if (fold.size > 1) "${fold.size} times" else null, if (bad) "Didn't go through" else null, if (r.undoneAt != null) "Undone" else null)
                 .joinToString(" · "), style = MaterialTheme.typography.bodySmall, color = if (bad) MaterialTheme.colorScheme.error else quiet)
         }
         Spacer(Modifier.width(Space.sm))
@@ -282,7 +287,7 @@ private fun AuditLine(fold: List<AuditRow>, names: Map<String, String>, onClick:
 
 /** Everything the log holds about a line, with each exact time. */
 @Composable
-internal fun AuditDetails(fold: List<AuditRow>, names: Map<String, String>, onOpenProfile: (String) -> Unit) {
+internal fun AuditDetails(fold: List<AuditRow>, names: Map<String, String>, onUndone: (() -> Unit)? = null, onOpenProfile: (String) -> Unit) {
     val r = fold.first()
     val quiet = MaterialTheme.colorScheme.onSurfaceVariant
     @Composable fun field(name: String, value: String) = Column {
@@ -298,8 +303,51 @@ internal fun AuditDetails(fold: List<AuditRow>, names: Map<String, String>, onOp
             Column(Modifier.fillMaxWidth().clip(RoundedCornerShape(16.dp)).background(MaterialTheme.colorScheme.surfaceContainerHigh).padding(Space.lg), verticalArrangement = Arrangement.spacedBy(Space.sm)) {
                 Text(localTime(x.createdAt)?.let { "${dayName(it.toLocalDate())}, ${it.format(CLOCK)}" }.orEmpty(), style = MaterialTheme.typography.titleSmall)
                 shown.forEach { (k, v) -> field(k, v) }
+                if (onUndone != null) OwnerOnLine(x, onUndone) else if (x.undoneAt != null) UndoneNote(x)
             }
         }
         r.targetProfile?.let { names[it] }?.let { user -> DialogConfirm({ onOpenProfile(user) }, Modifier.fillMaxWidth()) { Text("Open @$user") } }
     }
+}
+
+/** Lines the owner can turn back; the database decides (`owner_undo`), and says why when it can't. */
+private val CAN_UNDO = setOf("user.suspended", "user.banned", "user.unbanned", "user.restrict", "verification.set", "staff.role_changed", "staff.powers_changed", "coins.given", "coins.taken",
+    "badge.give", "badge.take", "rule.set", "post.boost", "profile.reach", "content.post_removed", "content.comment_removed")
+internal fun canUndo(r: AuditRow): Boolean = r.result == "ok" && r.undoneAt == null &&
+    (r.action in CAN_UNDO || r.action == "report.remove" && (plain(r.details?.get("post_id")).isNotBlank() || plain(r.details?.get("comment_id")).isNotBlank()))
+
+@Composable
+private fun UndoneNote(r: AuditRow) = Text("Undone ${r.undoneAt?.let(::localTime)?.let { "${dayName(it.toLocalDate()).lowercase()}, ${it.format(CLOCK)}" }.orEmpty()}",
+    style = MaterialTheme.typography.bodyMedium, fontWeight = FontWeight.SemiBold)
+
+/** For the owner: undo, and the words of a message sent as Porch. */
+@Composable
+private fun OwnerOnLine(r: AuditRow, onUndone: () -> Unit) {
+    val scope = rememberCoroutineScope()
+    var asking by remember { mutableStateOf(false) }
+    var busy by remember { mutableStateOf(false) }
+    val notice = remember(r) { plain(r.details?.get("notice_id")).toLongOrNull() }
+    if (notice != null) {
+        var words by remember { mutableStateOf<String?>(null) }
+        if (words == null) TextButton(onClick = { scope.launch { attempt { com.porch.app.data.OwnerTools.noticeText(notice) }.onSuccess { words = it.ifBlank { "It was deleted." } }.onFailure { AppState.toast(Errors.message(it)) } } }) { Text("Read the message") }
+        else Text(words.orEmpty(), style = MaterialTheme.typography.bodyLarge)
+    }
+    if (r.undoneAt != null) UndoneNote(r)
+    if (canUndo(r)) TextButton(enabled = !busy, onClick = { asking = true }) { Text(if (busy) "Undoing…" else "Undo this") }
+    if (asking) com.porch.app.ui.components.ConfirmDialog("Undo this?", undoWords(r), "Undo", danger = false, onConfirm = {
+        asking = false; busy = true
+        scope.launch {
+            attempt { com.porch.app.data.OwnerTools.undo(r.id) }.onSuccess { AppState.toast("Undone."); onUndone() }.onFailure { AppState.toast(Errors.message(it)) }
+            busy = false
+        }
+    }, onDismiss = { asking = false })
+}
+
+internal fun undoWords(r: AuditRow): String = when (r.action) {
+    "content.post_removed", "content.comment_removed", "report.remove" -> "It comes back where it was, and the person is told. Its reactions and comments don't come back."
+    "user.suspended", "user.banned" -> "They can use Porch again at once."
+    "user.unbanned" -> "They are locked out again, the way they were."
+    "coins.given" -> "The coins are taken back, if they still have them."
+    "coins.taken" -> "They get the coins back."
+    else -> "It goes back to how it was before."
 }

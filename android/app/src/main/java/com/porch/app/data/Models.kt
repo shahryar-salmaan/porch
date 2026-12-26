@@ -962,6 +962,7 @@ data class AuditRow(
     @SerialName("target_profile") val targetProfile: String? = null,
     val details: kotlinx.serialization.json.JsonObject? = null,
     val result: String = "ok",
+    @SerialName("undone_at") val undoneAt: String? = null,
 )
 
 /** One of the app's rules, as staff see it in the Admin panel (database update 066). */

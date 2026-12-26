@@ -2679,3 +2679,31 @@ button.note-pic { padding: 0; border: 0; background: none; cursor: pointer; }
 .person-card button.danger { color: var(--danger); }
 @media (hover: hover) { .person-card button:hover { filter: brightness(.96); } }
 @media (min-width: 720px) { .person-card-back { align-items: center; } .person-card { max-width: 400px; border-radius: 22px; } }
+
+/* The owner's numbers, staff work and problem reports (database update 151) */
+.ins-grid { display: grid; gap: 12px; grid-template-columns: repeat(auto-fit, minmax(min(100%, 300px), 1fr)); align-items: start; }
+.ins-grid .card { margin: 0; }
+.admin-main .ins-grid .card > h3 { margin: 0; padding: 0; }
+.ins-totals { grid-column: 1 / -1; display: grid; grid-template-columns: repeat(auto-fit, minmax(90px, 1fr)); gap: 12px; }
+.ins-totals strong { display: block; font-size: 1.4rem; }
+.ins-row { display: flex; flex-wrap: wrap; align-items: baseline; gap: 4px 10px; padding: 6px 0; }
+.ins-row .grow { min-width: 0; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; flex: 1; }
+.ins-row > .small { width: 40px; text-align: right; }
+.ins-bar { flex-basis: 100%; height: 6px; border-radius: 6px; background: var(--line); overflow: hidden; }
+.ins-bar span { display: block; height: 100%; border-radius: 6px; background: var(--accent); }
+.ins-columns { display: flex; align-items: stretch; gap: 2px; height: 84px; border-bottom: 1px solid var(--line); margin-top: 10px; }
+.ins-columns span { flex: 1; display: flex; align-items: flex-end; }
+.ins-columns i { display: block; width: 100%; background: var(--accent); border-radius: 4px 4px 0 0; }
+.ins-columns span:hover i { opacity: .7; }
+.ins-ends { display: flex; justify-content: space-between; padding-top: 4px; }
+.ins-staff { display: flex; align-items: center; gap: 12px; width: 100%; padding: 10px 0; border: 0; background: none; color: inherit; font: inherit; text-align: left; cursor: pointer; }
+.ins-total { text-align: right; display: grid; }
+.ins-open { padding: 0 0 12px 56px; }
+@media (max-width: 600px) { .ins-open { padding-left: 0; } }
+.prob-words { white-space: pre-wrap; overflow-wrap: anywhere; }
+.prob-shots { display: flex; flex-wrap: wrap; gap: 8px; }
+.prob-shots > * { position: relative; width: 72px; height: 108px; }
+.prob-shots img { width: 100%; height: 100%; object-fit: cover; border-radius: 12px; }
+.prob-shots span button { position: absolute; top: 4px; right: 4px; width: 26px; height: 26px; border: 0; border-radius: 50%; display: grid; place-items: center; background: rgb(0 0 0 / .6); color: #fff; cursor: pointer; }
+.prob-add { border: 1px dashed var(--line); border-radius: 12px; background: none; color: var(--muted); display: grid; place-items: center; cursor: pointer; }
+.prob-mine + .prob-mine { border-top: 1px solid var(--line); padding-top: 10px; }
