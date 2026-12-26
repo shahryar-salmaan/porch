@@ -1498,7 +1498,7 @@ function Message({ m: msg, removes = false, onJump = null, flash = false, canPin
           ) : m.poll ? (
             <ChatPollCard m={m} meId={meId} members={members} onVote={(choice) => onAction('vote', { ...m, choice })} onVotes={() => onAction('votes', m)} />
           ) : m.call ? (
-            <CallLine call={m.call} fromMe={fromMe} onCall={canCall ? () => onAction('call', m) : null} />
+            <CallLine call={m.call} fromMe={fromMe} time={chatTimeLabel(m.created_at, t)} onCall={canCall ? () => onAction('call', m) : null} />
           ) : m.coins ? (
             <CoinCard coins={m.coins} fromMe={fromMe} to={Object.keys(members).length > 2 ? (m.coins.to === meId ? t('coinsYou') : members[m.coins.to]?.profile?.display_name || t('deletedProfile')) : null} />
           ) : (

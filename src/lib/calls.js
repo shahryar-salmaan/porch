@@ -12,7 +12,7 @@ const RING_MS = 45000;
 const device = Math.random().toString(36).slice(2) + Date.now().toString(36);
 export const callsWork = () => typeof RTCPeerConnection !== 'undefined' && Boolean(navigator.mediaDevices?.getUserMedia) && !viewAs;
 
-// {id, chat, person, mine, phase: 'calling'|'ringing'|'connecting'|'talking'|'over', since, muted, theyMuted, weak, why}
+// {id, chat, person, mine, rings (their phone says it rings), phase: 'calling'|'ringing'|'connecting'|'talking'|'over', since, muted, theyMuted, weak, why}
 let now = null;
 let line = null;        // {channel, stream, talk, audio, ring}
 const listeners = new Set();
@@ -34,6 +34,7 @@ function listen(id) {
   channel.on('broadcast', { event: 'sig' }, ({ payload: m }) => {
     if (!is(id) || !m || m.from === (now.mine ? 'caller' : 'callee')) return;
     if (m.t === 'bye') { const rang = now.phase === 'ringing'; finish(null, false); if (rang) supabase.rpc('end_call', { p_call: id }).then(() => {}); return; }
+    if (m.t === 'ringing') { if (now.mine && now.phase === 'calling' && !now.rings) { change({ rings: true }); tone('rings'); } return; }
     if (m.t === 'ready' && now.mine && now.phase === 'calling') pickedUp(id);
     line.talk?.hear(m) ?? line.early?.push(m);
   });
@@ -93,15 +94,15 @@ export async function startCall(chat, person) {
     const stream = await microphone();
     if (!now || now.phase === 'over' || now.chat !== chat) { stream.getTracks().forEach((x) => x.stop()); return undefined; }
     line.stream = stream;
+    tone('wait');
     const { data: id, error } = await supabase.rpc('start_call', { p_chat: chat });
     if (error) throw error;
     if (!now || now.phase === 'over') { supabase.rpc('end_call', { p_call: id }).then(() => {}); return undefined; }
     // they were calling us at the same moment: that is the call we take
     const { data: c } = await supabase.from('calls').select('caller').eq('id', id).maybeSingle();
-    if (c?.caller === person.id) { change({ id, mine: false, phase: 'ringing' }); line.channel = listen(id); await answer(); return undefined; }
+    if (c?.caller === person.id) { tone(null); change({ id, mine: false, phase: 'ringing' }); line.channel = listen(id); await answer(); return undefined; }
     change({ id });
     line.channel = listen(id);
-    tone('wait');
     line.ring = setTimeout(() => is(id) && now.phase === 'calling' && finish('missed'), RING_MS);
   } catch (e) { showError(e); finish('failed'); }
   return undefined;
@@ -115,13 +116,16 @@ export function ringing({ id, chat, person }) {
   change({ id, chat, person, mine: false, phase: 'ringing' });
   line = { channel: listen(id), ring: setTimeout(() => is(id) && now.phase === 'ringing' && finish('missed', false), RING_MS) };
   tone('ring');
+  // so the caller hears that it rings here; again and again, they may join the channel later
+  const say = () => tell({ t: 'ringing' });
+  line.says = setInterval(say, 3000); setTimeout(() => is(id) && now.phase === 'ringing' && say(), 600);
 }
 
 export async function answer() {
   const id = now?.id;
   if (!is(id) || now.phase !== 'ringing') return;
   if (!callsWork()) { toast(translate('callCant'), 'error'); return; }
-  tone(null); clearTimeout(line.ring);
+  tone(null); clearTimeout(line.ring); clearInterval(line.says);
   change({ phase: 'connecting' });
   stopVoice();
   try {
@@ -139,7 +143,7 @@ export async function answer() {
 export function finish(why = null, say = true) {
   if (!now || now.phase === 'over') return;
   const { id, phase, mine } = now; const l = line; line = null;
-  tone(null); clearTimeout(l?.ring);
+  tone(phase === 'ringing' ? null : 'end'); clearTimeout(l?.ring); clearInterval(l?.says);
   if (id && say) {
     l?.channel?.send({ type: 'broadcast', event: 'sig', payload: { from: mine ? 'caller' : 'callee', t: 'bye' } });
     supabase.rpc('end_call', { p_call: id, p_why: phase === 'ringing' ? 'declined' : why === 'failed' ? 'failed' : 'cancelled' }).then(() => {});

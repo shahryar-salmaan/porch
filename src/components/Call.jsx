@@ -38,7 +38,7 @@ function CallCard({ call }) {
     return () => clearInterval(timer);
   }, [talking]);
   const line = {
-    calling: t('callCalling'), ringing: t('callIncoming'), connecting: t('callConnecting'),
+    calling: call.rings ? t('callRings') : t('callCalling'), ringing: t('callIncoming'), connecting: t('callConnecting'),
     talking: call.weak ? t('callWeak') : callTime((Date.now() - call.since) / 1000),
     over: call.why === 'missed' ? t('callNoAnswer') : call.why === 'elsewhere' ? t('callElsewhere') : call.why === 'lost' ? t('callLost')
       : call.lasted ? `${t('callEnded')} · ${callTime(call.lasted)}` : t('callEnded'),
@@ -73,15 +73,16 @@ export function CallButton({ chatId, person, disabled }) {
   return <button className="icon-btn" aria-label={t('callPerson', { name: person.display_name })} title={t('call')} disabled={disabled || Boolean(call && call.phase !== 'over')} onClick={() => startCall(chatId, person)}><Icon name="call" size={21} /></button>;
 }
 
-/** The line a call leaves in the chat. Pressing a missed one calls back. */
-export function CallLine({ call, fromMe, onCall: again }) {
+/** The line a call leaves in the chat: what happened and when, and one press to call again. */
+export function CallLine({ call, fromMe, time, onCall: again }) {
   const t = useT();
   const missed = call.result !== 'answered';
   const words = missed ? (fromMe ? t('callNoAnswer') : t('callMissed')) : t('call');
   return (
-    <button className="call-line" onClick={again} disabled={!again || !missed}>
-      <span className={`call-sign ${missed && !fromMe ? 'missed' : ''}`}><Icon name={missed ? 'callEnd' : 'call'} size={19} /></span>
-      <span className="call-words"><strong>{words}</strong><span className="small">{missed ? (again ? t('callAgain') : '') : callTime(call.seconds || 0)}</span></span>
-    </button>
+    <div className="call-line">
+      <span className={`call-sign ${!missed ? 'talked' : fromMe ? '' : 'missed'}`}><Icon name={missed ? 'callEnd' : 'call'} size={20} /></span>
+      <span className="call-words"><strong>{words}</strong><span className="small">{[!missed && callTime(call.seconds || 0), time].filter(Boolean).join(' · ')}</span></span>
+      {missed && again && <button className="call-again" onClick={again}><Icon name="call" size={16} /> {t(fromMe ? 'callAgain' : 'callBack')}</button>}
+    </div>
   );
 }
