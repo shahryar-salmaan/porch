@@ -2002,6 +2002,9 @@ const en = {
   err_mini_full: 'This list is full. Delete some old ones first.',
 
   // Games
+  gm_chess: 'Chess', gm_level1: 'Easy', gm_level2: 'Normal', gm_level3: 'Hard', gm_difficulty: 'Difficulty',
+  gm_white: 'White', gm_black: 'Black', gm_check: 'Check', gm_mate: 'Checkmate', gm_undo: 'Take back',
+  gm_promote: 'Promote pawn', gm_p: 'Pawn', gm_n: 'Knight', gm_b: 'Bishop', gm_k: 'King', gm_q: 'Queen', gm_r: 'Rook',
   ma_games: 'Games', gm_play: 'Play', gm_tictactoe: 'Tic-tac-toe', gm_four: 'Four in a row',
   gm_friends: 'Play with a friend', gm_solo: 'Play against the computer', gm_matches: 'Your matches',
   gm_none: 'No matches yet. Pick a game above to invite a friend.', gm_noFriends: 'Add a friend to play together.',

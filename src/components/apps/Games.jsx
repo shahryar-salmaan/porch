@@ -5,9 +5,11 @@ import { useT } from '../../lib/i18n.jsx';
 import { ask, showError } from '../../lib/feedback.jsx';
 import { computerMove, empty, landing, other, play, result, winLine } from '../../lib/apps/games.js';
 import { AppHead, Sheet } from './Shared.jsx';
+import * as chess from '../../lib/apps/chess.js';
+import { Chess } from './Chess.jsx';
 import './games.css';
 
-const kinds = ['tictactoe', 'four'];
+const kinds = ['chess', 'tictactoe', 'four'];
 const home = '#/apps/games';
 const fields = '*,x:profiles!game_matches_x_id_fkey(display_name),o:profiles!game_matches_o_id_fkey(display_name)';
 const matches = () => supabase.from('game_matches').select(fields);
@@ -140,12 +142,25 @@ function useOpponent(g, enabled, setGame) {
 }
 
 function practice(kind, me, t, first = true) {
-  return { kind, board: empty(kind), turn: 'x', status: 'playing',
+  return { kind, board: kind === 'chess' ? chess.START : empty(kind), turn: 'x', status: 'playing',
     x_id: first ? me : 'cpu', o_id: first ? 'cpu' : me,
     [first ? 'o' : 'x']: { display_name: t('gm_cpu') } };
 }
 
+// Migration 074 needs the new position and end condition from both clients.
+function chessMove(g, text) {
+  const after = chess.playUci(chess.parse(g.board), text);
+  return { p_uci: text, p_fen: chess.fen(after), p_result: chess.result(after) };
+}
+
 function localMove(g, move) {
+  if (g.kind === 'chess') {
+    const { p_fen, p_result } = chessMove(g, move);
+    const mate = p_result === 'checkmate';
+    return { ...g, board: p_fen, history: [g.history, move].filter(Boolean).join(' '), previous: g,
+      turn: other(g.turn), winner: mate ? g[g.turn + '_id'] : null,
+      status: mate ? 'won' : p_result ? 'draw' : 'playing' };
+  }
   const board = play(g.kind, g.board, move, g.turn);
   const end = result(g.kind, board);
   return { ...g, board, turn: other(g.turn), last_cell: landing(g.kind, g.board, move),
@@ -166,20 +181,27 @@ function Match({ id, me }) {
     }).catch(error => { setMissing(true); showError(error); });
     return () => { active = false; };
   }, [id, solo]);
+  const [level, setLevel] = useState(2);
   const waiting = g && playing(g) && !mine(g, me);
   useOpponent(g, !solo && waiting && !busy, setGame);
   useEffect(() => {
     if (!solo || !waiting) return;
-    const timer = setTimeout(() => setGame(localMove(g, computerMove(g.kind, g.board, g.turn))), 450);
+    const timer = setTimeout(() => {
+      const choice = g.kind === 'chess' ? chess.uci(chess.bestMove(chess.parse(g.board), level))
+        : computerMove(g.kind, g.board, g.turn);
+      setGame(localMove(g, choice));
+    }, 450);
     return () => clearTimeout(timer);
-  }, [solo, waiting, g]);
+  }, [solo, waiting, g, level]);
 
   async function move(cell) {
     if (busy || waiting || !playing(g)) return;
     if (solo) { setGame(localMove(g, cell)); return; }
     setBusy(true);
     try {
-      const row = await rpc('game_move', { p_match: id, p_cell: cell });
+      const row = g.kind === 'chess'
+        ? await rpc('game_chess_move', { p_match: id, ...chessMove(g, cell) })
+        : await rpc('game_move', { p_match: id, p_cell: cell });
       setGame({ ...g, ...row });
     } catch (error) { showError(error); }
     finally { setBusy(false); }
@@ -199,7 +221,14 @@ function Match({ id, me }) {
       <div className="row"><strong className="grow">{opponent(g, me, t)}</strong>
         {t('gm_you', { side: pieceName(g.kind, side(g, me), t) })}</div>
       <h3 role="status">{status(g, me, t)}</h3>
-      <Board g={g} move={playing(g) && !waiting && !busy ? move : null} />
+      <Board me={me} g={g} move={playing(g) && !waiting && !busy ? move : null} />
+      {solo && g.kind === 'chess' && <div className="row">
+        <select aria-label={t('gm_difficulty')} value={level} onChange={e => setLevel(+e.target.value)}>
+          {[1,2,3].map(n => <option key={n} value={n}>{t('gm_level' + n)}</option>)}
+        </select>
+        <button className="btn" disabled={!(mine(g,me) ? g.previous?.previous : g.previous)}
+          onClick={() => setGame(mine(g,me) ? g.previous.previous : g.previous)}>{t('gm_undo')}</button>
+      </div>}
       {solo ? <div className="row">
         <button className="btn primary" onClick={() => setGame(practice(g.kind, me, t, g.x_id === me))}>{t('gm_again')}</button>
         <button className="btn" onClick={() => setGame(practice(g.kind, me, t, g.x_id !== me))}>{t('gm_switch')}</button>
@@ -209,17 +238,19 @@ function Match({ id, me }) {
 }
 
 function Mini({ kind }) {
-  return <span aria-hidden="true" className={'gm-mini ' + kind}>{kind === 'four' ? '●●●●' : '×○'}</span>;
+  return <span aria-hidden="true" className={'gm-mini ' + kind}>{kind === 'chess' ? '♞' : kind === 'four' ? '●●●●' : '×○'}</span>;
 }
 
 function pieceName(kind, p, t) {
+  if (kind === 'chess') return t(p === 'x' ? 'gm_white' : 'gm_black');
   if (p === '.') return t('gm_empty');
   return kind === 'four' ? t(p === 'x' ? 'gm_yellow' : 'gm_red') : p.toUpperCase();
 }
 
-function Board({ g, move }) {
+function Board({ g, move, me }) {
   const t = useT();
   const { kind, board } = g;
+  if (kind === 'chess') return <Chess g={g} move={move} flip={g.o_id === me} />;
   const line = g.status === 'won' && winLine(kind, board);
   const mark = i => line && line.includes(i) ? 'win' : g.last_cell === i ? 'last' : '';
   if (kind === 'four') return <div className="gm-board gm-four">
