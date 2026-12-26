@@ -104,6 +104,14 @@ export async function fetchFriendships(myId) {
 // details are never shown; they are logged to the developer console instead.
 const errorRules = [
   [/mini_app_full/, 'err_mini_full'],
+  [/undo_done/, 'err_undo_done'],
+  [/undo_changed/, 'err_undo_changed'],
+  [/undo_old/, 'err_undo_old'],
+  [/undo_over/, 'err_undo_over'],
+  [/undo_gone/, 'err_undo_gone'],
+  [/undo_no/, 'err_undo_no'],
+  [/problem_enough/, 'err_problem_enough'],
+  [/bad_problem/, 'err_bad_problem'],
   [/call_cant/, 'err_call_cant'],
   [/call_off/, 'err_call_off'],
   [/^call_way$/, 'err_call_way'],

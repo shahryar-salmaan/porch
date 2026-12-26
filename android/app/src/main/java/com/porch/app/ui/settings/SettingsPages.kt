@@ -144,6 +144,7 @@ internal fun AccountSection() {
             note?.let { Text(it, style = MaterialTheme.typography.bodyMedium) }
         }
     }
+    GenderCard()
     me.ban?.let {
         SettingsCard("Account status") {
             ItemRow(it.title(), listOfNotNull(it.whenOver(), it.reason.trim().ifBlank { null }).joinToString("\n").ifBlank { null }, PorchIcons.Alert)
@@ -615,9 +616,11 @@ internal fun DeveloperSection() {
         }
     }
     SettingsCard("Your bots") {
-        if (bots.isEmpty()) ItemRow("No bots yet", "BOTS.md in the Porch code shows how to make one", PorchIcons.Bot)
+        ItemRow("How to make a bot", "The guide and a ready kit; it runs on a phone too", PorchIcons.Bot) {
+            runCatching { context.startActivity(android.content.Intent(android.content.Intent.ACTION_VIEW, android.net.Uri.parse("${BuildConfig.SITE_URL}/bots/index.html"))) }
+        }
         bots.forEach { b ->
-            ItemRow(b.profile?.displayName ?: "Bot", "Posting: ${b.canPost} · Reading the feed: ${b.canRead}",
+            ItemRow(b.profile?.displayName ?: "Bot", if (b.pausedAt != null && (b.pausedUntil == null || (com.porch.app.data.parseInstant(b.pausedUntil)?.isAfter(java.time.Instant.now()) == true))) "Paused by Porch: ${b.pauseReason}" else "Posting: ${b.canPost} · Reading the feed: ${b.canRead}",
                 leading = { Avatar(b.profile?.avatarUrl, b.profile?.displayName ?: "Bot", 40.dp) })
         }
     }

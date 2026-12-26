@@ -701,6 +701,9 @@ data class BotRow(
     @SerialName("profile_id") val profileId: String,
     @SerialName("can_post") val canPost: String = "no",
     @SerialName("can_read") val canRead: String = "no",
+    @SerialName("paused_at") val pausedAt: String? = null,
+    @SerialName("paused_until") val pausedUntil: String? = null,
+    @SerialName("pause_reason") val pauseReason: String = "",
     val profile: MiniProfile? = null,
 )
 
@@ -962,6 +965,7 @@ data class AuditRow(
     @SerialName("target_profile") val targetProfile: String? = null,
     val details: kotlinx.serialization.json.JsonObject? = null,
     val result: String = "ok",
+    @SerialName("undone_at") val undoneAt: String? = null,
 )
 
 /** One of the app's rules, as staff see it in the Admin panel (database update 066). */

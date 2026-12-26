@@ -32,6 +32,7 @@ const VIDEO = /^[\da-f-]{36}\/[\w-]{1,120}\.mp4$/;
 const CHAT = /^[\da-f-]{36}\/[\da-f-]{36}\/[\w.-]{1,120}$/;
 const TYPES = new Set(['image/jpeg', 'image/png', 'image/gif', 'image/webp']);
 const BIGGEST = 10 * 1024 * 1024;
+const BOT_PHOTO = 2 * 1024 * 1024;
 const AT_ONCE = 40;   // the free plan lets one run ask other servers 50 things
 const LINK_MS = 600000;
 const CALL_SECONDS = 6 * 3600;   // the longest call
@@ -121,6 +122,39 @@ async function signer(env) {
 const words = (name, until) => new TextEncoder().encode(`${until}\n${name}`);
 const hex = (b) => [...new Uint8Array(b)].map((x) => x.toString(16).padStart(2, '0')).join('');
 
+async function linkTo(env, url, file) {
+  const until = Date.now() + LINK_MS;
+  return `${url.origin}/object/sign/chat-media/${file}?until=${until}&sig=${hex(await crypto.subtle.sign('HMAC', await signer(env), words(file, until)))}`;
+}
+
+/** What a bot asks for: it has a secret key of its own instead of a sign-in, and the database knows it (migration 152). */
+async function forBot(request, env, url, what) {
+  const key = request.headers.get('x-porch-bot') || '';
+  if (!/^porchbot_\w{10,100}$/.test(key)) return say(401, { error: 'invalid bot key' });
+  if (what === 'photo') {   // the photo itself is what is sent; ?chat=… for a chat, without it for a post
+    if (Number(request.headers.get('content-length')) > BOT_PHOTO) return say(413, { error: 'a photo can be 2 MB at most' });
+    const bytes = await request.arrayBuffer(); const type = typeOf(request.headers); const chat = url.searchParams.get('chat');
+    const name = await askBot(request, 'bot_file_add', { p_key: key, p_chat: chat || null, p_bytes: bytes.byteLength, p_type: type });
+    if (typeof name !== 'string' || name.startsWith('no: ')) return say(403, { error: String(name).slice(4) });
+    const place = `${chat ? 'chat-media' : 'photos'}/${name}`;
+    await keep(env, place, bytes, type, true);
+    return say(200, { photo: chat ? place : `${SUPABASE}/storage/v1/object/public/${place}` });
+  }
+  if (what === 'open') {
+    const file = String((await read(request)).photo || '').replace(/^chat-media\//, '');
+    if (!chatFile(file) || await askBot(request, 'bot_file_open', { p_key: key, p_name: file }) !== true || !await env.PHOTOS.head(placeOf('chat-media', file))) return say(404, { error: 'photo not found' });
+    return say(200, { url: await linkTo(env, url, file) });
+  }
+  return no(404);
+}
+async function askBot(request, name, args) {
+  const r = await asThem(request, `/rest/v1/rpc/${name}`, { method: 'POST', headers: { 'content-type': 'application/json' }, body: JSON.stringify(args) }).catch(() => null);
+  const answer = await r?.json().catch(() => null);
+  if (r?.ok) return answer;
+  // what the database says is written for the person who makes the bot
+  throw r?.status === 400 ? new Refused(400, String(answer?.message || 'no').slice(0, 200)) : new Refused(502, 'busy');
+}
+
 /** A chat's file by its link. Voice messages are played while they load, so parts can be asked for. */
 async function byLink(request, env, url, name) {
   const until = url.searchParams.get('until') || ''; const sig = url.searchParams.get('sig') || '';
@@ -192,6 +226,7 @@ async function post(request, env, url, path) {
     await dropGone(env, [...new Set(asked)].filter(good).slice(0, AT_ONCE));
     return no(204);
   }
+  if (path.startsWith('bot/')) return forBot(request, env, url, path.slice(4));
   if (!/^bearer .{20,}/i.test(request.headers.get('authorization') || '')) return say(401, { error: 'sign_in' });
 
   const [, bucket, name] = /^file\/(photos|bot-avatars|chat-media|videos)\/(.+)$/.exec(path) || [];
@@ -205,9 +240,7 @@ async function post(request, env, url, path) {
   if (path === 'sign') {
     const { name: file } = await read(request);
     if (!chatFile(file) || !(await ask(request, 'file_open', { p_names: [file] })).includes(file) || !await bring(request, env, file)) return say(404, { error: 'gone' });
-    const until = Date.now() + LINK_MS;
-    const sig = hex(await crypto.subtle.sign('HMAC', await signer(env), words(file, until)));
-    return say(200, { url: `${url.origin}/object/sign/chat-media/${file}?until=${until}&sig=${sig}` });
+    return say(200, { url: await linkTo(env, url, file) });
   }
   if (path === 'copy') {
     const { from, to } = await read(request);
@@ -260,6 +293,8 @@ export default {
     if (method !== 'GET' && method !== 'HEAD') return no(404);
     if (path.startsWith('object/sign/chat-media/')) return byLink(request, env, url, path.slice(23));
     if (path.startsWith('videos/')) return VIDEO.test(path.slice(7)) ? playable(request, env, path, 'public, max-age=86400') : no(404);
+    // roughly where this connection is, for the app that asks; nothing is kept here
+    if (path === 'where') return say(200, { country: request.cf?.country || null, region: request.cf?.region || null, city: request.cf?.city || null });
     if (!good(path)) return no(404);
 
     const kept = await env.PHOTOS.get(path);

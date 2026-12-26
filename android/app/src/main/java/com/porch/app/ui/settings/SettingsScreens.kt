@@ -108,6 +108,7 @@ private val sections = listOfNotNull(
     if (BuildConfig.ACTIVITY_SHARING) Section("activity", "Activity sharing (experimental)", "Show what you're listening to or playing", PorchIcons.Science, androidx.compose.ui.graphics.Color(0xFFFF9500), 2) else null,
     Section("staff", "Admin", "Dashboard, people, reports, posts, rules and more", PorchIcons.Flag, androidx.compose.ui.graphics.Color(0xFFFF3B30), 3),
     Section("developer", "Developer", "App details and bots", PorchIcons.Code, androidx.compose.ui.graphics.Color(0xFF636366), 3),
+    Section("problem", "Report a problem", "Tell us what's broken, or an idea", PorchIcons.Alert, androidx.compose.ui.graphics.Color(0xFF30B0C7), 3),
     Section("about", "About & updates", "Version and app updates", PorchIcons.Info, androidx.compose.ui.graphics.Color(0xFFE2683A), 3),
 )
 
@@ -181,6 +182,7 @@ fun SettingsSectionScreen(section: String, onBack: () -> Unit, onEditProfile: ()
                 "verification" -> VerificationSection()
                 "activity" -> if (BuildConfig.ACTIVITY_SHARING) ActivitySection()
                 "developer" -> DeveloperSection()
+                "problem" -> ReportProblemSection()
                 "staff" -> StaffSection(onOpenProfile)
                 else -> AboutSection()
             }
@@ -486,6 +488,8 @@ private fun StaffSection(onOpenProfile: (String) -> Unit) {
         if (me.can("announce.send") || me.can("platform.config")) "Announce" else null,
         if (me.can("roles.view")) "Staff" else null,
         if (me.staffRole == "owner") "Videos" else null,
+        if (me.can("bots.review")) "Bots" else null,
+        if (me.can("problems.handle")) "Problems" else null,
         if (me.can("stats.view")) "Rules" else null,
         if (me.can("audit.view")) "Audit log" else null,
     )
@@ -495,16 +499,27 @@ private fun StaffSection(onOpenProfile: (String) -> Unit) {
     if (tabs.size > 1) com.porch.app.ui.components.PillTabs(tabs, tab, { tab = it })
     when (tabs.getOrNull(tab)) {
         "Verification" -> VerificationTab(onOpenProfile)
-        "Overview" -> AdminDashboard(onOpenTab = { name -> tabs.indexOf(name).takeIf { it >= 0 }?.let { tab = it } }, onOpenProfile = onOpenProfile)
+        "Problems" -> ProblemsTab(onOpenProfile)
+        "Bots" -> BotsTab(onOpenProfile, onRules = tabs.indexOf("Rules").takeIf { it >= 0 && me.can("platform.config") }?.let { at -> { tab = at } })
+        "Overview" -> OwnerParts("Now", "Who uses Porch", { InsightsTab() }) { AdminDashboard(onOpenTab = { name -> tabs.indexOf(name).takeIf { it >= 0 }?.let { tab = it } }, onOpenProfile = onOpenProfile) }
         "People" -> AdminPeople(onOpenProfile)
         "Posts" -> AdminContent(onOpenProfile)
-        "Staff" -> StaffTeam(onOpenProfile)
+        "Staff" -> OwnerParts("Team", "What they did", { StaffWorkTab(onOpenProfile) }) { StaffTeam(onOpenProfile) }
         "Announce" -> AdminAnnounce()
         "Audit log" -> AdminAudit(onOpenProfile)
         "Videos" -> VideosTab(onRules = { tab = tabs.indexOf("Rules") })
         "Rules" -> RulesPanel(canChange = me.can("platform.config"))
         else -> ReportsSection(onOpenProfile)
     }
+}
+
+/** A tab with a second part only the owner sees. */
+@Composable
+private fun OwnerParts(one: String, two: String, second: @Composable () -> Unit, first: @Composable () -> Unit) {
+    if (AppState.me?.staffRole != "owner") { first(); return }
+    var part by rememberSaveable(one) { mutableStateOf(0) }
+    com.porch.app.ui.components.PillTabs(listOf(one, two), part, { part = it })
+    if (part == 0) first() else second()
 }
 
 // ------------------------------------------------------------------ about & updates

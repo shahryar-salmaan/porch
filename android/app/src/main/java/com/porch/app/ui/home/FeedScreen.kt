@@ -629,6 +629,7 @@ fun FeedScreen(onOpenProfile: (String) -> Unit, onOpenPost: (Long) -> Unit, onCo
                             com.porch.app.ui.components.SuspendedNotice()
                             AnnouncementBanner()
                             AddPhotoCard()
+                            com.porch.app.ui.settings.GenderQuestion()
                             StoriesRow(onOpenProfile)
                             com.porch.app.ui.components.PostOnItsWay()
                             BirthdaysCard(onOpenProfile)

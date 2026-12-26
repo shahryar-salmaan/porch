@@ -1,7 +1,9 @@
 import fs from 'node:fs';
 import path from 'node:path';
-import { defineConfig } from 'vite';
+import { defineConfig, loadEnv } from 'vite';
 import react from '@vitejs/plugin-react';
+import { APP } from './src/config.js';
+import { botPages } from './tools/bot-pages.mjs';
 
 // The smooth 3D emoji pictures (src/lib/emoji.jsx) come from an npm package: served from
 // there while developing, and copied into the built site as /emoji/ (not kept in git).
@@ -37,9 +39,22 @@ function placeList() {
   };
 }
 
+// The guide and the kit for people who make bots (bot-kit/), and where the server is.
+function botKit() {
+  let config;
+  return {
+    name: 'porch-bots',
+    configResolved(c) { config = c; },
+    closeBundle() {
+      const env = loadEnv(config.mode, process.cwd(), 'VITE_');
+      botPages(path.resolve(config.build.outDir), { api: env.VITE_SUPABASE_URL, publicKey: env.VITE_SUPABASE_ANON_KEY, files: APP.photosUrl });
+    },
+  };
+}
+
 export default defineConfig({
   // JSX goes through src/lib/words, which turns emoji in any text into the same pictures everywhere.
-  plugins: [react({ jsxImportSource: 'porch-words' }), emojiAssets(), placeList()],
+  plugins: [react({ jsxImportSource: 'porch-words' }), emojiAssets(), placeList(), botKit()],
   resolve: { alias: { 'porch-words': path.resolve('src/lib/words') } },
   build: {
     rollupOptions: {

@@ -14,10 +14,12 @@ import { ProfilesSection } from './Profiles.jsx';
 import { AccountDetailsSection, AppearanceSection, DeveloperSection, DevicesSection, VerificationSection } from './SettingsMore.jsx';
 import { ask, askText, showError, toast } from '../lib/feedback.jsx';
 import { APP } from '../config.js';
+import { GenderSetting, ReportProblem } from './ReportProblem.jsx';
+import { deleteMyProblemPictures } from '../lib/problems.js';
 import { ReactionsEditor } from './ReactionsEditor.jsx';
 
 
-const SECTIONS = ['account', 'profile', 'privacy', 'notifications', 'appearance', 'security', 'verification', 'activity', 'developer'];
+const SECTIONS = ['account', 'profile', 'privacy', 'notifications', 'appearance', 'security', 'verification', 'activity', 'problem', 'developer'];
 
 // Settings, split into categories: #/settings/<category>
 export default function Settings({ section }) {
@@ -41,6 +43,7 @@ export default function Settings({ section }) {
       {current === 'security' && <DevicesSection />}
       {current === 'verification' && <VerificationSection />}
       {current === 'activity' && <ActivitySection />}
+      {current === 'problem' && <ReportProblem />}
       {current === 'developer' && <><DeveloperSection /><AndroidAppSection /></>}
     </>
   );
@@ -56,6 +59,7 @@ function AccountCategory() {
     for (const p of profiles) {
       await files.remove('photos', await myPhotoNames(p.id)).catch(() => {});
       await deleteMyIds(p.id);
+      await deleteMyProblemPictures(p.id).catch(() => {});
     }
     const { error } = await supabase.rpc('delete_my_account');
     if (error) return showError(error);
@@ -64,6 +68,7 @@ function AccountCategory() {
   return (
     <>
       <AccountDetailsSection />
+      <GenderSetting />
       <section className="card">
         <h3>{t('account')}</h3>
         <div className="row wrap">
