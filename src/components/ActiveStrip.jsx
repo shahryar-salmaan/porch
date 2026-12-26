@@ -190,7 +190,7 @@ function FriendSheet({ profile, note, onClose, onRemoved }) {
   return (
     <Sheet onClose={onClose}>
       <div className="row">
-        <a href={`#/u/${encodeURIComponent(profile.username)}`} onClick={onClose}><Avatar profile={profile} size={52} /></a>
+        <button type="button" className="avatar-btn" disabled={busy} aria-label={t('message')} title={t('message')} onClick={() => openChat(null)}><Avatar profile={profile} size={52} /></button>
         <div className="grow">
           <a href={`#/u/${encodeURIComponent(profile.username)}`} onClick={onClose}><strong>{profile.display_name}</strong></a>
           <div className="small muted">

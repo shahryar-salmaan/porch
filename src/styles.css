@@ -1241,6 +1241,10 @@ a.composer-name { display: inline-block; color: inherit; }
 
 /* staff */
 .role-cards { display: grid; grid-template-columns: repeat(auto-fit, minmax(190px, 1fr)); gap: 10px; }
+.role-help { margin: 0 0 12px; } .role-help summary { cursor: pointer; padding: 10px 2px; font-weight: 600; }
+.staff-powers { display: grid; gap: 10px; padding: 12px 14px 16px; }
+.staff-powers label { display: flex; align-items: center; gap: 10px; }
+.staff-powers-btn { margin: 0 0 8px 8px; }
 .role-card { margin: 0; display: flex; flex-direction: column; gap: 4px; padding: 14px; }
 .audit-item { display: flex; align-items: flex-start; gap: 10px; padding: 10px 8px; overflow-wrap: anywhere; }
 .audit-dot { width: 8px; height: 8px; border-radius: 50%; background: var(--accent); margin-top: 6px; flex: none; }
@@ -1979,6 +1983,11 @@ body:has(.view-bar) .chat { height: calc(var(--chat-h, 100dvh) - 108px); }
 .reaction-room .reaction-others { flex: none; height: 30px; margin: 0; }
 @media (max-width: 420px) { .post-actions { gap: 12px; } }
 .badge-list .badge-manage { margin: 0; }
+.site-links { display: flex; flex-wrap: wrap; gap: 8px; margin: 14px 0 12px; }
+.site-links a { display: inline-flex; align-items: center; gap: 8px; max-width: 100%; height: 40px; padding: 0 14px 0 11px; border-radius: 12px; background: color-mix(in srgb, var(--ink) 9%, transparent); color: var(--ink); font-size: 14px; font-weight: 500; text-decoration: none; }
+.site-links a:hover { background: color-mix(in srgb, var(--ink) 15%, transparent); }
+.site-links svg { flex: none; fill: none; stroke: currentColor; stroke-width: 1.8; stroke-linecap: round; stroke-linejoin: round; }
+.site-links span { overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
 @media (max-width: 380px) { .post-actions { gap: 5px; } }
 
 

@@ -580,7 +580,7 @@ fun ChatsScreen(
                             Modifier.fillMaxWidth().padding(horizontal = Space.lg, vertical = Space.xs))
                     }
                     if (mainInbox && !searching) {
-                        item(key = "strip") { NotesStrip(me.active, visible, active, loads, onOpenChat) }
+                        item(key = "strip") { NotesStrip(me.active, visible, active, loads, onOpenChat, onOpenProfile) }
                         stickyHeader(key = "filters") {
                             Surface(color = MaterialTheme.colorScheme.background) {
                                 PillTabs(ChatFilter.entries.map { it.label }, filter.ordinal, onSelect = { index ->

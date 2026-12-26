@@ -90,8 +90,8 @@ function answer(name, { host, one, eq, signIn, account, body }) {
     case 'profile_preview': return { can_see: true, about: { profile_id: me.id, current_city: 'Dhaka', hobbies: ['Tea'], links: [], languages: [], places: [] }, friends_list: false, follows_list: true, status: false, message: false, highlights: [] };
     case 'profile_preview_posts': return { pinned: null, posts: [post(4, me, 'Old windows, again.', { image_url: photo(host, 's6'), like_count: 3 })], reposts: [] };
     case 'my_video_room': return { allowed: true, post_days: 90, chat_days: 30, posts_left: 3, chats_left: 10, seconds: 60 };
-    case 'game_find': return FOUND;
-    case 'coin_match_info': return { most: 50, left: 5, balance: 120 };
+    case 'game_find': case 'coin_find': return FOUND;
+    case 'coin_match_info': return { most: 1000000000, left: 5, balance: 120 };
     case 'coin_match': coins = { coins: body.p_amount || 0, coins_state: body.p_amount ? 'asked' : null, coins_by: me.id }; return null;
     case 'game_matches': return list([FOUND, WITH_FRIEND].filter((g) => !eq('id') || eq('id') === g).map((g) => ({ id: g, kind: g === FOUND ? 'tictactoe' : 'four', x_id: me.id, o_id: nadia.id, x: me, o: nadia,
       board: '.'.repeat(g === FOUND ? 9 : 42), turn: 'x', status: 'playing', moves: 0, updated_at: ago(0), hidden_by: [], history: '', quick: g === FOUND, ...(g === FOUND ? { said: { by: nadia.id, say: 'good_luck', at: ago(0) }, ...coins } : {}) })));

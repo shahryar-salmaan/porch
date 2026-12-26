@@ -8,7 +8,11 @@ import com.porch.app.data.CoinMatchInfo
 import com.porch.app.ui.apps.CoinMatchCard
 import com.porch.app.ui.apps.CoinMatchChoices
 import com.porch.app.ui.apps.CoinStep
+import com.porch.app.ui.apps.CoinMatchBody
 import com.porch.app.ui.apps.coinChoices
+import com.porch.app.ui.apps.coinGames
+import com.porch.app.ui.apps.findId
+import com.porch.app.ui.apps.matchAmount
 import com.porch.app.ui.apps.coinStep
 import org.junit.Assert.assertEquals
 import org.junit.Before
@@ -35,7 +39,22 @@ class CoinMatchTest {
     }
     @Test fun `never more than the rule or what you have`() {
         assertEquals(listOf(5, 10, 20, 50), coinChoices(50, 1000)); assertEquals(listOf(5, 10), coinChoices(50, 12))
-        assertEquals(listOf(3), coinChoices(3, 1000)); assertEquals(emptyList<Int>(), coinChoices(50, 2)); assertEquals(emptyList<Int>(), coinChoices(0, 1000))
+        assertEquals(listOf(3), coinChoices(3, 1000)); assertEquals(listOf(2), coinChoices(50, 2)); assertEquals(emptyList<Int>(), coinChoices(0, 1000))
+    }
+    @Test fun `any amount you have`() {
+        val info = CoinMatchInfo(1_000_000_000, 5, 250_000)
+        assertEquals(listOf(5_000, 10_000, 50_000, 100_000), coinChoices(info.most, info.balance))
+        assertEquals(123_456, matchAmount(info, "123456")); assertEquals(250_000, matchAmount(info, "250000"))
+        assertEquals(null, matchAmount(info, "250001")); assertEquals(null, matchAmount(info, "")); assertEquals(null, matchAmount(CoinMatchInfo(50, 5, 1000), "51"))
+        assertEquals("find:ludo:500", findId("ludo", 500)); assertEquals("find:ludo", findId("ludo"))
+    }
+    @Test fun page() {
+        val nadia = com.porch.app.data.Profile("n", "nadia", "Nadia Rahman"); val me = com.porch.app.data.Profile("me", "me", "Me")
+        fun g(id: String, status: String, state: String, turn: String = "x", winner: String? = null) = com.porch.app.data.GameMatch(id, "four", "me", "n", "", turn, status, winner, coins = 10_000, coinsState = state, x = me, o = nadia)
+        for (dark in listOf(false, true)) shot("coin-page", dark) {
+            CoinMatchBody(CoinMatchInfo(1_000_000_000, 4, 124_500), null, "10000", {}, "ludo", {},
+                coinGames("me", listOf(g("1", "playing", "on"), g("2", "won", "won", winner = "me"), g("3", "won", "won", winner = "n"), g("4", "draw", "back")), emptyList(), emptyMap()), {}, {}, {})
+        }
     }
     @Test fun cards() = shot("coin-match", dark = true) {
         Column(Modifier.padding(16.dp)) {

@@ -187,7 +187,7 @@ internal fun WindowManager.LayoutParams.movesAtOnce() {
 }
 
 /** How long the heads take between the stack and the row. Messenger's take about this long. */
-private const val HEADS_MS = 230L
+internal const val HEADS_MS = 230L
 /** How long dropping the heads in the bin takes, until the bin is gone too. */
 private const val LEAVE_MS = 540L
 
@@ -195,7 +195,7 @@ private const val LEAVE_MS = 540L
  * A firm spring, like Messenger's heads: most of the way there at once, hardly any overshoot.
  * (A damped spring worked out over the animation's time, 0..1.)
  */
-private object Spring : android.animation.TimeInterpolator {
+internal object Spring : android.animation.TimeInterpolator {
     private const val Z = 0.85f          // damping: lower bounces more
     private const val W = 8f             // how fast it swings
     private val wd = W * kotlin.math.sqrt(1 - Z * Z)
@@ -1169,14 +1169,8 @@ class ChatHeadService : Service() {
         anim.start()
     }
 
-    /** Where the open chat's head sits across the screen (0 = left, 1 = right): the chat window grows from there. */
-    fun openHeadX(): Float {
-        val h = heads[openId ?: return 0.9f] ?: return 0.9f
-        val w = resources.displayMetrics.widthPixels.toFloat()
-        // where the head will be once lined up
-        val i = order.reversed().indexOf(h.chatId).coerceAtLeast(0)
-        return ((w - dp(72) - i * dp(64) + dp(34)) / w).coerceIn(0f, 1f)
-    }
+    /** The middle of the stack on the screen, in pixels: the chat window grows out of there and shrinks back into it. */
+    fun stackMiddle() = androidx.compose.ui.geometry.Offset(stackX + dp(34).toFloat(), stackY + dp(34).toFloat())
 
     @SuppressLint("InternalInsetResource", "DiscouragedApi")
     private fun statusBarHeight(): Int {

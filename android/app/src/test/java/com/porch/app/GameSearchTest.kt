@@ -34,7 +34,7 @@ class GameSearchTest {
     @Before fun before() {
         fakeApp(); Fake.signIn()
         GameSearch.clock = { ms }
-        GameSearch.find = { _, new -> asked += new; answer }
+        GameSearch.find = { _, new, _ -> asked += new; answer }
         GameSearch.stopFinding = { stopped++; null }
         GameSearch.leave = { _, id -> left += id }
         ChatHeads.inUse.value = true; GameSearch.screens.value = 0
@@ -77,6 +77,6 @@ class GameSearchTest {
     }
 
     @Test fun pictures() = listOf(false, true).forEach { dark -> shot("game-bubble", dark) {
-        Column(Modifier.padding(16.dp), verticalArrangement = Arrangement.spacedBy(16.dp)) { LookingPill("ludo", 84, {}, {}); LookingPill("tictactoe", 5, {}, {}); FoundCard("chess", 32, {}, {}) }
+        Column(Modifier.padding(16.dp), verticalArrangement = Arrangement.spacedBy(16.dp)) { LookingPill("ludo", 84, 0, {}, {}); LookingPill("tictactoe", 5, 500, {}, {}); FoundCard("chess", 32, 0, {}, {}); FoundCard("ludo", 32, 500, {}, {}) }
     } }
 }

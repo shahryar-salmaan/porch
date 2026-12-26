@@ -1,6 +1,6 @@
 import { test } from 'node:test';
 import assert from 'node:assert/strict';
-import { cubeTurn, firstUnseen, heartGrown, storyKeyAction, storyProgress } from '../src/lib/storyPlayback.js';
+import { cubeTurn, firstUnseen, heartBuzz, heartGrown, storyKeyAction, storyProgress } from '../src/lib/storyPlayback.js';
 import { StoryHearts } from '../src/lib/storyHearts.js';
 
 test('arrow keys navigate the viewer and Escape closes it', () => {
@@ -24,6 +24,8 @@ test('progress reflects saved elapsed time and caps at completion', () => {
 
 test('the cube, the growing heart and where a person starts: the same as in the Android app', () => {
   assert.equal(cubeTurn(1), 90); assert.equal(cubeTurn(-0.5), -45); assert.equal(cubeTurn(0), 0);
+  const buzz = heartBuzz(); const pauses = buzz.filter((_, i) => i % 2);
+  assert.deepEqual(pauses, [...pauses].sort((a, b) => b - a)); assert.ok(pauses[0] > 5 * pauses.at(-1));
   assert.equal(heartGrown(0), 0); assert.equal(heartGrown(5000), 1); assert.ok(heartGrown(300) < heartGrown(700));
   assert.equal(firstUnseen([{ seen: true }, {}, {}]), 1); assert.equal(firstUnseen([{ seen: true }, { seen: true }]), 0);
 });

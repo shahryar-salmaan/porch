@@ -250,7 +250,7 @@ fun MainScreen() {
     }
     var askNotifications by remember { mutableStateOf(false) }
 
-    LaunchedEffect(Unit) { AppState.messages.collect { snackbar.showSnackbar(it) } }
+    LaunchedEffect(Unit) { AppState.messages.collect { if (com.porch.app.ui.components.MessagePlaces.none) snackbar.showSnackbar(it) } }
     LaunchedEffect(Unit) {
         AppState.actions.collect { a ->
             launch {
@@ -446,7 +446,11 @@ fun MainScreen() {
             }
             page<GameRoute> { entry ->
                 com.porch.app.ui.apps.GameScreen(entry.toRoute<GameRoute>().id, back, onOpenProfile = profile,
-                    onOpenGame = { id -> nav.navigate(GameRoute(id)) { popUpTo<GameRoute> { inclusive = true } } })
+                    onOpenGame = { id -> nav.navigate(GameRoute(id)) {
+                        // a game opened from the Coin match page goes back there; any other takes the place of the one before
+                        if (!com.porch.app.ui.apps.isCoinsPage(entry.toRoute<GameRoute>().id)) popUpTo<GameRoute> { inclusive = true }
+                        launchSingleTop = id == com.porch.app.ui.apps.COINS_PAGE
+                    } })
             }
             page<NoteRoute> { com.porch.app.ui.apps.NoteEditor(it.toRoute<NoteRoute>().id, onBack = back) }
             page<ProfileRoute> {

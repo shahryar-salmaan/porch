@@ -92,45 +92,23 @@ internal fun freshLine(said: GameSaid?, me: String, now: java.time.Instant = jav
 internal fun walkedAway(updatedAt: String?, now: java.time.Instant = java.time.Instant.now()): Boolean =
     parseInstant(updatedAt)?.isBefore(now.minusSeconds(124)) == true
 
-/** "Play now" on top of the Games screen: a game with whoever is waiting, nobody to invite. */
-@Composable
-internal fun PlayNow(onOpen: (String) -> Unit) {
-    Column(Modifier.padding(start = Space.lg, end = Space.lg, top = Space.sm).fillMaxWidth().clip(RoundedCornerShape(24.dp))
-        .background(MaterialTheme.colorScheme.primaryContainer).padding(Space.md)) {
-        Text("Play now", style = MaterialTheme.typography.titleMedium, fontWeight = FontWeight.Bold, color = MaterialTheme.colorScheme.onPrimaryContainer)
-        Text("Pick a game and we find someone to play with. No invitation needed.", style = MaterialTheme.typography.bodySmall,
-            color = MaterialTheme.colorScheme.onPrimaryContainer.copy(alpha = 0.8f), modifier = Modifier.padding(top = 2.dp, bottom = Space.md))
-        Row(Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.spacedBy(8.dp)) {
-            listOf("ludo", "chess", "tictactoe", "four").forEach { kind ->
-                Column(Modifier.weight(1f).clip(RoundedCornerShape(16.dp)).background(MaterialTheme.colorScheme.surface)
-                    .clickable(onClickLabel = "Find someone to play") { onOpen("find:$kind") }.padding(vertical = 10.dp, horizontal = 4.dp),
-                    horizontalAlignment = Alignment.CenterHorizontally) {
-                    MiniBoard(kind)
-                    Text(if (kind == "four") "Four" else gameName(kind), style = MaterialTheme.typography.labelMedium, fontWeight = FontWeight.SemiBold,
-                        maxLines = 1, modifier = Modifier.padding(top = 6.dp))
-                }
-            }
-        }
-    }
-}
-
 /**
  * Waiting for someone who wants the same game. The search itself is [GameSearch], so it goes on when you leave this screen.
  * [play] shows a game (a found one, or "solo:...").
  */
 @Composable
-internal fun QuickMatch(kind: String, onBack: () -> Unit, play: @Composable (id: String, onBack: () -> Unit) -> Unit) {
+internal fun QuickMatch(kind: String, coins: Int = 0, onBack: () -> Unit, play: @Composable (id: String, onBack: () -> Unit) -> Unit) {
     var playing by rememberSaveable { mutableStateOf<String?>(null) }      // the game that was found, opened
     var solo by rememberSaveable { mutableStateOf(false) }
     val search by GameSearch.now.collectAsState()
     var time by remember { mutableLongStateOf(GameSearch.clock()) }
     DisposableEffect(Unit) {
         GameSearch.screens.value++
-        if (playing == null) GameSearch.look(kind)
+        if (playing == null) GameSearch.look(kind, coins)
         onDispose { GameSearch.screens.value-- }
     }
     LaunchedEffect(playing) { while (playing == null) { time = GameSearch.clock(); delay(1_000) } }
-    val mine = search?.takeIf { it.kind == kind }
+    val mine = search?.takeIf { it.kind == kind && it.coins == coins }
     val id = mine?.found
     LaunchedEffect(id, solo) { if (id != null && !solo && playing == null) playing = GameSearch.take() }
     playing?.let { play(if (kind == "ludo") "ludo:$it" else it, onBack); return }
@@ -153,12 +131,12 @@ internal fun QuickMatch(kind: String, onBack: () -> Unit, play: @Composable (id:
         }
         return
     }
-    Looking(kind, ((time - (mine?.began ?: time)) / 1000).toInt(), problem, onBack, onSolo = { solo = true }, onRetry = { GameSearch.look(kind) }, onStop = { GameSearch.stop(); onBack() })
+    Looking(kind, ((time - (mine?.began ?: time)) / 1000).toInt(), problem, onBack, coins = coins, onSolo = { solo = true }, onRetry = { GameSearch.look(kind, coins) }, onStop = { GameSearch.stop(); onBack() })
 }
 
 @OptIn(ExperimentalMaterial3Api::class)
 @Composable
-internal fun Looking(kind: String, seconds: Int, problem: String?, onBack: () -> Unit, onSolo: () -> Unit, onRetry: () -> Unit, onStop: () -> Unit = onBack) {
+internal fun Looking(kind: String, seconds: Int, problem: String?, onBack: () -> Unit, onSolo: () -> Unit, onRetry: () -> Unit, onStop: () -> Unit = onBack, coins: Int = 0) {
     Scaffold(topBar = {
         TopAppBar(navigationIcon = { IconButton(onClick = onBack) { Icon(PorchIcons.Back, "Back") } }, title = { Text(gameName(kind), fontWeight = FontWeight.Bold) })
     }) { pad ->
@@ -167,11 +145,11 @@ internal fun Looking(kind: String, seconds: Int, problem: String?, onBack: () ->
                 if (problem == null) Ripples()
                 Box(Modifier.size(96.dp).clip(RoundedCornerShape(24.dp)).background(MaterialTheme.colorScheme.surfaceContainerHigh), contentAlignment = Alignment.Center) { MiniBoard(kind) }
             }
-            Text(problem ?: if (seconds < 20) "Finding someone to play…" else "Nobody is waiting yet", style = MaterialTheme.typography.titleLarge, fontWeight = FontWeight.Bold,
+            Text(problem ?: if (seconds < 20) (if (coins > 0) "Finding a Coin match…" else "Finding someone to play…") else "Nobody is waiting yet", style = MaterialTheme.typography.titleLarge, fontWeight = FontWeight.Bold,
                 textAlign = TextAlign.Center, modifier = Modifier.padding(top = Space.lg))
             Text(
                 if (problem != null) "You can look again any time."
-                else "Go back and chat, or do anything else in Porch. We keep looking and tell you when someone is here.",
+                else (if (coins > 0) "You put in at most ${coins(coins.toLong())} coins; the smaller of your two amounts counts. " else "") + "Go back and chat, or do anything else in Porch. We keep looking and tell you when someone is here.",
                 color = MaterialTheme.colorScheme.onSurfaceVariant, textAlign = TextAlign.Center, modifier = Modifier.padding(top = 6.dp, bottom = Space.lg),
             )
             if (problem != null) Button(onClick = onRetry) { Text("Try again") }
@@ -238,9 +216,9 @@ private fun Said(words: String, back: Color, ink: Color) =
 
 /** After a quick match: someone new, or get to know this one (their profile has Add friend, Report and Block). */
 @Composable
-internal fun AfterQuickMatch(kind: String, other: Profile?, onOpenProfile: (String) -> Unit, onOpenGame: (String) -> Unit) {
+internal fun AfterQuickMatch(kind: String, other: Profile?, onOpenProfile: (String) -> Unit, onOpenGame: (String) -> Unit, coins: Boolean = false) {
     Row(Modifier.padding(top = Space.lg), horizontalArrangement = Arrangement.spacedBy(10.dp)) {
-        Button(onClick = { onOpenGame("find:$kind") }) { Text("Play someone new") }
+        Button(onClick = { onOpenGame(if (coins) COINS_PAGE else findId(kind)) }) { Text(if (coins) "New Coin match" else "Play someone new") }
         if (other != null) OutlinedButton(onClick = { onOpenProfile(other.id) }) { Text("See profile") }
     }
 }

@@ -29,14 +29,13 @@ import androidx.compose.ui.graphics.BlendMode
 import androidx.compose.ui.graphics.Brush
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.graphics.drawscope.DrawScope
+import androidx.compose.ui.graphics.drawscope.clipPath
 import androidx.compose.ui.graphics.drawscope.withTransform
 import androidx.compose.ui.graphics.graphicsLayer
 import androidx.compose.ui.graphics.vector.PathParser
-import androidx.compose.ui.hapticfeedback.HapticFeedbackType
 import androidx.compose.ui.input.pointer.pointerInput
 import androidx.compose.ui.layout.boundsInWindow
 import androidx.compose.ui.layout.onGloballyPositioned
-import androidx.compose.ui.platform.LocalHapticFeedback
 import androidx.compose.ui.semantics.Role
 import androidx.compose.ui.semantics.contentDescription
 import androidx.compose.ui.semantics.onClick
@@ -59,8 +58,57 @@ private val Fills = listOf(
     Color(0xFFFF4D8D) to Color(0xFFB02CE0), Color(0xFFB45CFF) to Color(0xFF6A3DFF), Color(0xFFFF5252) to Color(0xFFFF1744),
 )
 
+/** The colours that flow through the big heart and the glow, round and round. */
+private val Ring = listOf(Color(0xFFFFD21F), Color(0xFFFF8A00), Color(0xFFFF3B4E), Color(0xFFF0147F), Color(0xFFC400D6), Color(0xFF7B35FF), Color(0xFFC400D6), Color(0xFFF0147F), Color(0xFFFF3B4E), Color(0xFFFF8A00))
+internal fun ring(p: Float): Color {
+    val at = (p - kotlin.math.floor(p)) * Ring.size
+    val i = at.toInt().coerceAtMost(Ring.size - 1)
+    return androidx.compose.ui.graphics.lerp(Ring[i], Ring[(i + 1) % Ring.size], at - i)
+}
+/** Where in the colours the heart is at [ms]. */
+private fun flow(ms: Long) = (ms % FLOW_MS) / FLOW_MS.toFloat()
+private const val FLOW_MS = 4200L
+private const val FLIGHT_MS = 1900L
+/** How long the glow takes to open up again after letting go. */
+private const val OPEN_MS = 420L
+
 /** How big the heart under the finger is after [ms] of holding: 0 at first, 1 when it is full. */
-internal fun heartGrown(ms: Long): Float = (ms / 1400f).coerceIn(0f, 1f).let { 1 - (1 - it) * (1 - it) }
+internal fun heartGrown(ms: Long): Float = (ms / 2600f).coerceIn(0f, 1f).let { 1 - (1 - it) * (1 - it) }
+/** How far the glow has climbed from the finger to the top of the screen. */
+internal fun glowGrown(ms: Long): Float = (ms / 2300f).coerceIn(0f, 1f).let { it * (1.35f - 0.35f * it) }
+
+/**
+ * What the phone does under the finger while the heart grows: soft ticks far apart, then faster and stronger,
+ * and a steady quick one when it is full. Times are pause, tick, pause, tick…; the last two are repeated.
+ */
+internal fun heartBuzz(): Pair<LongArray, IntArray> {
+    val times = ArrayList<Long>(); val strong = ArrayList<Int>()
+    var at = 0L
+    while (at < 2600) {
+        val t = at / 2600f
+        val pause = (190 - 158 * (1 - (1 - t) * (1 - t))).toLong(); val tick = (12 + 8 * t).toLong()
+        times += pause; strong += 0; times += tick; strong += (45 + 190 * t).toInt()
+        at += pause + tick
+    }
+    times += 30L; strong += 0; times += 20L; strong += 235
+    return times.toLongArray() to strong.toIntArray()
+}
+
+/** The phone's own motor, for this one thing: the usual touch ticks can't change their strength. Off when the person turned touch vibration off. */
+internal class HeartMotor(private val c: android.content.Context) {
+    @Suppress("DEPRECATION") private val motor = c.getSystemService(android.content.Context.VIBRATOR_SERVICE) as? android.os.Vibrator
+    private fun play(e: android.os.VibrationEffect) {
+        @Suppress("DEPRECATION")
+        if (android.provider.Settings.System.getInt(c.contentResolver, android.provider.Settings.System.HAPTIC_FEEDBACK_ENABLED, 1) == 0) return
+        runCatching {
+            if (android.os.Build.VERSION.SDK_INT >= 33) motor?.vibrate(e, android.os.VibrationAttributes.createForUsage(android.os.VibrationAttributes.USAGE_TOUCH)) else motor?.vibrate(e)
+        }
+    }
+    fun grow() { val (times, strong) = heartBuzz(); play(android.os.VibrationEffect.createWaveform(times, strong, times.size - 2)) }
+    fun stop() { runCatching { motor?.cancel() } }
+    /** Letting go: one firm knock. */
+    fun fly() = play(android.os.VibrationEffect.createWaveform(longArrayOf(0, 45, 60, 25), intArrayOf(0, 255, 0, 110), -1))
+}
 
 /**
  * The hearts over a story. A tap on the heart sends a handful up; holding it makes one big heart grow under the finger
@@ -68,7 +116,7 @@ internal fun heartGrown(ms: Long): Float = (ms / 1400f).coerceIn(0f, 1f).let { 1
  * Nothing is drawn, and no frame is asked for, while there are none.
  */
 internal class StoryHearts {
-    private class One(val born: Long, val life: Long, val x: Float, val y: Float, val side: Float, val rise: Float, val size: Float, val fill: Int, val turn: Float, val big: Boolean = false)
+    private class One(val born: Long, val life: Long, val x: Float, val y: Float, val side: Float, val rise: Float, val size: Float, val fill: Int, val turn: Float, val big: Boolean = false, val crowd: Boolean = false)
 
     private val all = ArrayList<One>()
     var now by mutableLongStateOf(0L); private set
@@ -76,6 +124,9 @@ internal class StoryHearts {
     /** When holding began, in frame time; 0 when nobody holds. */
     private var heldAt = 0L
     private var lastDrop = 0L
+    /** The glow after letting go: when, and how far it had climbed. */
+    private var openedAt = 0L
+    private var openedFrom = 0f
     private var wantHold by mutableStateOf(false)
     private var tap = false
     private var letGo = false
@@ -95,57 +146,88 @@ internal class StoryHearts {
         val few = SlowPhone.yes
         if (tap) { tap = false; repeat(if (few) 5 else 12) { all += little(ms + it * 45L, dp) } }
         if (wantHold && heldAt == 0L) { heldAt = ms; lastDrop = ms }
-        if (wantHold && ms - lastDrop > (if (few) 260 else 110)) { lastDrop = ms; all += little(ms, dp) }
+        if (wantHold && ms - lastDrop > (if (few) 260 else 150 - (80 * heartGrown(ms - heldAt)).toInt())) { lastDrop = ms; all += little(ms, dp) }
         if (!wantHold && heldAt != 0L) {
-            if (letGo) all += One(ms, 950, 0f, 0f, 0f, 0f, bigSize(heartGrown(ms - heldAt)) * dp, fillNow(ms), 0f, big = true)
+            if (letGo) {
+                // a crowd goes up around the big one
+                repeat(if (few) 6 else 16) {
+                    all += One(ms + 120 + it * 25L, Random.nextLong(1300, 2000), Random.nextInt(-80, 81) * dp, Random.nextInt(-20, 90) * dp, Random.nextInt(-160, 161) * dp,
+                        Random.nextInt(300, 700) * dp, Random.nextInt(24, 58) * dp, Random.nextInt(Fills.size), Random.nextInt(-28, 29).toFloat(), crowd = true)
+                }
+                all += One(ms, FLIGHT_MS, 0f, 0f, 0f, 0f, heartGrown(ms - heldAt), 0, 0f, big = true)
+            }
+            openedAt = ms; openedFrom = glowGrown(ms - heldAt)
             heldAt = 0L; letGo = false
         }
         all.removeAll { ms > it.born + it.life }
         now = ms
-        moving = all.isNotEmpty() || wantHold
+        moving = all.isNotEmpty() || wantHold || ms - openedAt < OPEN_MS
         return moving
     }
 
-    private fun little(born: Long, dp: Float) = One(born, Random.nextLong(1300, 2100), Random.nextInt(-14, 15) * dp, 0f, Random.nextInt(-170, 40) * dp,
-        Random.nextInt(420, 860) * dp, Random.nextInt(18, 44) * dp, Random.nextInt(Fills.size), Random.nextInt(-28, 29).toFloat())
+    private fun little(born: Long, dp: Float) = One(born, Random.nextLong(1300, 2100), Random.nextInt(-14, 15) * dp, 0f, Random.nextInt(-300, 50) * dp,
+        Random.nextInt(420, 860) * dp, Random.nextInt(20, 46) * dp, Random.nextInt(Fills.size), Random.nextInt(-28, 29).toFloat())
 
-    private fun bigSize(g: Float) = 34f + 150f * g
-    private fun fillNow(ms: Long) = ((ms / 420) % Fills.size).toInt()
+    /** From the size of the button to half the screen. */
+    private fun DrawScope.bigSize(g: Float) = 30 * density + (minOf(size.width, size.height * 0.6f) * 0.54f - 30 * density) * g
 
     fun draw(s: DrawScope) = with(s) {
+        // read first, always: this is what makes the next frame be drawn (without it nothing showed until the finger was lifted)
+        val now = now
         val at = button - origin
         val dp = density
-        val held = if (wantHold && heldAt != 0L) grown else 0f
-        if (held > 0f) drawRect(Brush.radialGradient(listOf(Color(0xFFFF3D7F).copy(alpha = 0.75f * held), Color(0xFFB02CE0).copy(alpha = 0.6f * held), Color.Transparent), at, (0.25f + 1.15f * held) * size.height))
+        val holds = wantHold && heldAt != 0L
+        val held = if (holds) grown else 0f
+        if (holds) glow(at, glowGrown(now - heldAt), 0f)
+        else if (openedAt != 0L && now - openedAt < OPEN_MS) glow(at, openedFrom, ((now - openedAt) / OPEN_MS.toFloat()).let { it * (0.6f + 0.4f * it) })
+        val middle = Offset(size.width / 2, size.height * 0.58f)
         all.forEach { h ->
             val t = (now - h.born) / h.life.toFloat()
             if (t < 0f) return@forEach
             if (h.big) {
-                val a = (t / 0.5f).coerceAtMost(1f).let { 1 - (1 - it) * (1 - it) * (1 - it) }
-                val b = ((t - 0.5f) / 0.5f).coerceAtLeast(0f).let { it * it }
-                val x = at.x + (size.width / 2 - at.x) * a
-                val y = at.y + (size.height * 0.42f - at.y) * a - (size.height * 0.42f + h.size) * b
-                heart(x, y, h.size * (1f + 0.12f * sin(a * Math.PI).toFloat()), h.fill, 10f * sin(t * 9f), 1f)
+                val w = bigSize(h.size)
+                val a = (t / 0.17f).coerceAtMost(1f).let { 1 - (1 - it) * (1 - it) }
+                val b = ((t - 0.1f) / 0.9f).coerceAtLeast(0f).let { it * (0.45f + 0.55f * it) }
+                bigHeart(at.x + (middle.x - at.x) * a, at.y + (middle.y - at.y) * a - (middle.y + w * 0.6f) * b, w * (1f + 0.1f * sin(a * Math.PI).toFloat()), 9f * sin(t * 10f))
             } else {
+                val from = if (h.crowd) middle else at
                 val up = 1 - (1 - t) * (1 - t) * (1 - t * 0.4f)
                 val pop = (t / 0.12f).coerceAtMost(1f)
-                heart(at.x + h.x + h.side * up + sin(t * 7f + h.turn) * 10 * dp, at.y - h.rise * up, h.size * pop, h.fill, h.turn, ((1 - t) / 0.3f).coerceAtMost(1f))
+                heart(from.x + h.x + h.side * up + sin(t * 7f + h.turn) * 10 * dp, from.y + h.y - h.rise * up, h.size * pop, h.fill, h.turn, ((1 - t) / 0.25f).coerceAtMost(1f))
             }
         }
-        if (held > 0f) {
-            val beat = 1f + 0.05f * sin(now / 60f)
-            // it grows upwards, so the finger doesn't hide it and it stays on the screen
-            val w = bigSize(held) * dp * beat
-            heart((at.x).coerceAtMost(size.width - w * 0.42f), at.y - w * 0.25f, w, fillNow(now), 4f * sin(now / 45f), 1f)
+        if (holds) {
+            // it trembles more the bigger it gets, and stays on the screen
+            val w = bigSize(held) * (1f + 0.035f * held * sin(now / 40f))
+            bigHeart(at.x.coerceAtMost(size.width - w * 0.4f), at.y - w * 0.12f, w, (2f + 5f * held) * sin(now / 38f))
         }
     }
 
-    private fun DrawScope.heart(x: Float, y: Float, size: Float, fill: Int, turn: Float, alpha: Float) {
-        val (top, end) = Fills[fill]
+    /** The heart's colours climbing from the finger to the top; [open] 0..1: it opens up again from below. */
+    private fun DrawScope.glow(at: Offset, far: Float, open: Float) {
+        val all = kotlin.math.hypot(maxOf(at.x, size.width - at.x), at.y) * 1.3f
+        val r = all * far
+        if (r < 1f) return
+        // an evening sky from orange up to violet, that slides a little up and down the same colours as the heart's flow
+        val slide = 0.9f * sin(flow(now) * 2 * Math.PI.toFloat())
+        fun sky(i: Int, a: Float) = ring((i + slide) / Ring.size).copy(alpha = a)
+        val brush = Brush.radialGradient(0f to sky(1, 0.72f), 0.22f to sky(2, 0.72f), 0.48f to sky(3, 0.7f), 0.7f to sky(4, 0.68f), 0.86f to sky(5, 0.55f), 1f to Color(0x007B35FF), center = at, radius = r)
+        if (open <= 0f) { drawRect(brush); return }
+        val hole = androidx.compose.ui.graphics.Path().apply { addOval(androidx.compose.ui.geometry.Rect(at, all * open)) }
+        clipPath(hole, androidx.compose.ui.graphics.ClipOp.Difference) { drawRect(brush) }
+    }
+
+    private fun DrawScope.bigHeart(x: Float, y: Float, size: Float, turn: Float) {
+        val c = flow(now)
+        shape(x, y, size, turn, Brush.verticalGradient(listOf(ring(c + 0.3f), ring(c + 0.2f), ring(c + 0.1f), ring(c)), 2f, 22f), 1f)
+    }
+
+    private fun DrawScope.heart(x: Float, y: Float, size: Float, fill: Int, turn: Float, alpha: Float) =
+        shape(x, y, size, turn, Fills[fill].let { (top, end) -> Brush.verticalGradient(listOf(top, end), 3f, 21f) }, alpha)
+
+    private fun DrawScope.shape(x: Float, y: Float, size: Float, turn: Float, brush: Brush, alpha: Float) {
         val k = size / 24f
-        withTransform({ translate(x - size / 2, y - size / 2); rotate(turn, Offset(size / 2, size / 2)); scale(k, k, Offset.Zero) }) {
-            drawPath(HeartPath, Brush.verticalGradient(listOf(top, end), 3f, 21f), alpha = alpha)
-        }
+        withTransform({ translate(x - size / 2, y - size / 2); rotate(turn, Offset(size / 2, size / 2)); scale(k, k, Offset.Zero) }) { drawPath(HeartPath, brush, alpha = alpha) }
     }
 }
 
@@ -163,7 +245,8 @@ internal fun HeartsLayer(hearts: StoryHearts, modifier: Modifier = Modifier) {
 internal fun StoryHeart(reaction: String?, hearts: StoryHearts, onTap: () -> Unit, onBig: () -> Unit, onHolding: (Boolean) -> Unit) {
     val pop = remember { Animatable(1f) }
     val scope = rememberCoroutineScope()
-    val haptic = LocalHapticFeedback.current
+    val context = androidx.compose.ui.platform.LocalContext.current
+    val motor = remember { HeartMotor(context.applicationContext) }
     val tap by rememberUpdatedState(onTap); val big by rememberUpdatedState(onBig); val holding by rememberUpdatedState(onHolding)
     fun press() { scope.launch { pop.snapTo(0.7f); pop.animateTo(1f, spring(dampingRatio = 0.35f)) }; tap() }
     Box(
@@ -181,23 +264,18 @@ internal fun StoryHeart(reaction: String?, hearts: StoryHearts, onTap: () -> Uni
                     val up = withTimeoutOrNull(280) { waitForUpOrCancellation().also { held = false } }
                     if (!held) { if (up != null) { up.consume(); press() }; return@awaitEachGesture }
                     hearts.hold(); holding(true)
-                    haptic.performHapticFeedback(HapticFeedbackType.LongPress)
+                    motor.grow()
                     var sent = false
-                    val start = System.currentTimeMillis(); var ticks = 0
                     try {
                         while (true) {
-                            val e = withTimeoutOrNull(60) { awaitPointerEvent() }
-                            // little ticks that come faster while it grows
-                            val g = heartGrown(System.currentTimeMillis() - start)
-                            if (g < 1f && (g * 14).toInt() > ticks) { ticks = (g * 14).toInt(); haptic.performHapticFeedback(HapticFeedbackType.SegmentFrequentTick) }
-                            if (e == null) continue
+                            val e = awaitPointerEvent()
                             e.changes.forEach { it.consume() }
                             if (e.changes.none { it.pressed }) { sent = true; break }
                         }
                     } finally {
-                        hearts.release(sent); holding(false)
+                        motor.stop(); hearts.release(sent); holding(false)
                     }
-                    haptic.performHapticFeedback(HapticFeedbackType.Confirm)
+                    motor.fly()
                     big()
                 }
             },

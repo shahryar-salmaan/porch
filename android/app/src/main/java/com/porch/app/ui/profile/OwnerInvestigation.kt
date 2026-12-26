@@ -94,6 +94,7 @@ import kotlinx.serialization.json.longOrNull
 @Composable
 fun OwnerInvestigation(p: Profile, onClose: () -> Unit) {
     Dialog(onDismissRequest = onClose, properties = DialogProperties(usePlatformDefaultWidth = false)) {
+        com.porch.app.ui.components.MessagesHere()
         var verified by remember { mutableStateOf(false) }
         var reason by remember { mutableStateOf<String?>(null) }
         LaunchedEffect(verified) {

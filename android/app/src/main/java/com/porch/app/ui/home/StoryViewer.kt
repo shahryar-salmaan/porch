@@ -221,6 +221,7 @@ internal fun StoryViewer(groups: List<StoryGroup>, start: Int, onOpenProfile: (S
     }
 
     Dialog(onDismissRequest = { close() }, properties = DialogProperties(usePlatformDefaultWidth = false, decorFitsSystemWindows = false)) {
+        com.porch.app.ui.components.MessagesHere()
         // the shade is ours, so it goes away together with the story
         val window = (LocalView.current.parent as? androidx.compose.ui.window.DialogWindowProvider)?.window
         LaunchedEffect(window) { window?.setDimAmount(0f) }

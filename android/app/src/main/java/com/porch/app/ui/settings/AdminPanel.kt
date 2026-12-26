@@ -577,7 +577,7 @@ fun AdminAnnounce() {
     val me = AppState.me ?: return
     val scope = rememberCoroutineScope()
     Column(Modifier.padding(horizontal = Space.lg, vertical = Space.sm), verticalArrangement = Arrangement.spacedBy(Space.sm)) {
-        if (me.staffRole == "owner" || me.staffRole == "admin") {
+        if (me.can("announce.send")) {
             var title by remember { mutableStateOf("") }
             var body by remember { mutableStateOf("") }
             var link by remember { mutableStateOf("") }

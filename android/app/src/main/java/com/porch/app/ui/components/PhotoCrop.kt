@@ -114,6 +114,7 @@ fun PhotoCropDialog(
     }
 
     Dialog(onDismissRequest = onCancel, properties = DialogProperties(usePlatformDefaultWidth = false)) {
+        com.porch.app.ui.components.MessagesHere()
         // (in here, so the photo can't be ready before the screen that waits for it)
         LaunchedEffect(uri) {
             val b = withContext(Dispatchers.IO) { runCatching { decodeForCrop(context, uri, if (cover) 2000 else 1600) }.getOrNull() }

@@ -620,7 +620,7 @@ internal fun DeveloperSection() {
         }
     }
     me.staffRole?.let { role ->
-        SettingsCard("Staff", footer = "Your tools are in Settings, under Admin.") { ItemRow("Your role", icon = PorchIcons.Admin, value = role.replaceFirstChar { it.uppercase() }) }
+        SettingsCard("Staff", footer = "Your tools are in Settings, under Admin.") { ItemRow("Your role", icon = PorchIcons.Admin, value = roleLabel(role)) }
     }
 }
 

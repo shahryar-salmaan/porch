@@ -1,31 +1,34 @@
 # Staff roles
 
-Porch has four staff roles. Roles belong to an **account** (so they cover all of that person's profiles).
+Porch has eight staff roles, one for each kind of job. Roles belong to an **account** (so they cover all of that person's profiles).
 Everything is checked by the database, not by the app, so hiding a button never gives or takes away power.
 
-| What they can do | Owner | Admin | Moderator | Support |
-| --- | :-: | :-: | :-: | :-: |
-| See the overview numbers | ✓ | ✓ | ✓ | ✓ |
-| Look people up | ✓ | ✓ | ✓ | ✓ |
-| Read reports | ✓ | ✓ | ✓ | ✓ |
-| Resolve reports, remove posts / comments / reported messages | ✓ | ✓ | ✓ | |
-| Suspend someone for a while | ✓ | ✓ | ✓ | |
-| Ban and unban | ✓ | ✓ | | |
-| Approve or decline the blue badge, recheck everyone with a badge | ✓ | ✓ | | |
-| Open an ID someone sent and give the ID badge | ✓ | | | |
-| Approve bots | ✓ | ✓ | | |
-| Make moderators and support staff | ✓ | ✓ | | |
-| Make or remove admins | ✓ | | | |
-| Read the audit log | ✓ | ✓ | | |
-| Restrict someone from messages, comments or posts | ✓ | ✓ | ✓ | |
-| Change how much a post or profile shows in For You | ✓ | ✓ | | |
-| Create badges and give or take them | ✓ | ✓ | | |
-| Correct anyone's post, comment, profile, page or group (update 095) | ✓ | | | |
+| Role | For whom | What they can do |
+| --- | --- | --- |
+| **Owner** | You, only one | Everything, also what is listed under "Only the owner" |
+| **Admin** | Your right hand | Almost everything: bans, badges, bots, staff (not admins), email addresses, the audit log, messages to everyone |
+| **Safety lead** | Someone you trust with hard cases | All a moderator does, and banning for good |
+| **Moderator** | Keeps things friendly | Reports; removing posts, comments and reported messages; limits; suspending up to 30 days |
+| **Badge reviewer** | Checks who is who | Badge requests, the recheck list, giving and taking badges. Never sees ID pictures |
+| **Community manager** | News and events | Messages to everyone, badges, how much a post or person shows in For You, reading reports |
+| **Bot reviewer** | Bots | Decides which bots may post and read the feed (website), reading reports |
+| **Support** | Helps people | Looks people up and reads reports; can't change anything |
+
+Everyone on the team sees the overview numbers, can look people up and sees who is on the team.
+
+**Single powers (database update 146).** The owner can give one person a power beside their role, or take one away:
+Staff → tap the person → *Choose what they may do* (on the website: *What they may do*). For example a Badge reviewer who also
+approves bots, or an Admin who can't ban. Changing someone's role starts again with the usual powers of the new one.
+Email addresses, the audit log and choosing staff come only with the Admin role.
+
+**Only the owner**, never to be given to anyone: safety reviews of chats and "See as them", ID pictures, the government and
+Porch Staff badges, giving coins, making admins, Porch's rules, correcting other people's posts, and the names of who is active or calls the most.
 
 Rules the database enforces:
 
 - There is only **one owner**. Nobody can change their own role, and nobody can give a role higher than their own.
-- **Admins, moderators and support cannot read private chats.** Staff only see a message when someone reports it.
+- Nobody can give a power they don't have themselves.
+- **Only the owner's safety reviews reach private chats; no other role can read them.** Staff only see a message when someone reports it.
 - **The owner can investigate** (Admin → People → a person → "Investigate chats"). Each time asks for a written
   reason and saves it in the audit log (`chat.investigate_list`, `chat.investigate_read`). Use it only for real
   cases (scams, threats, abuse, legal requests): the Terms of Service tell users it exists and that misuse is a breach.
@@ -72,6 +75,7 @@ Open someone's profile on the website. Staff see a **staff tools** box under it:
   the Following and Friends feeds, which stay in time order.
 - **Message from Porch** (update 022, staff who can restrict people): a private message to one person, in their
   notifications and as a phone push. They see "From Porch", not your name; it is saved in the audit log.
+- **Resolved reports** stay as a record; only the owner can delete one for good (update 147).
 - **Removal notices** (update 022): removing someone's post, comment or reported message sends them
   "We removed your post" with the reason you write, so write it for them to read.
 - **Badges**: tap a badge to give it, tap again to take it away. Create badges in **Admin → Badges**.

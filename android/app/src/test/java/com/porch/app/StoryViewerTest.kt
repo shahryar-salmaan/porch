@@ -43,9 +43,9 @@ class StoryViewerTest {
 
     @Before fun setUp() { fakeApp(); Fake.signIn(); rule.mainClock.autoAdvance = false }
 
-    private fun open() {
+    private fun open(bg: String = "#c2417c") {
         rule.setContent { com.porch.app.ui.theme.PorchTheme { Box(Modifier.fillMaxSize().background(Color.White)) {
-            StoryViewer(listOf(person(1, "Nadia Rahman", "#c2417c", "First words", "Second words"), person(2, "Tanvir Alam", "#335577", "Exam done")), 0, {}, { closed++ })
+            StoryViewer(listOf(person(1, "Nadia Rahman", bg, "First words", "Second words"), person(2, "Tanvir Alam", "#335577", "Exam done")), 0, {}, { closed++ })
         } } }
         pass(900)
     }
@@ -94,6 +94,24 @@ class StoryViewerTest {
         rule.onNodeWithText("First words").assertExists()   // it waits while you write
     }
 
+    /** In 1.0.224 nothing showed until the finger was lifted. */
+    @Test fun theHeartGrowsUnderTheFinger() {
+        open("#123a4a")
+        val b = rule.onAllNodes(androidx.compose.ui.test.hasContentDescription("Like"))[0]
+        fun red(): Int { val f = java.io.File("build/shots/story-heart-now.png"); captureScreenRoboImage(f.path)
+            val i = javax.imageio.ImageIO.read(f); var n = 0
+            for (x in 0 until i.width step 9) for (y in 0 until i.height step 9) { val c = i.getRGB(x, y); if ((c shr 16 and 255) > (c shr 8 and 255) + 70) n++ }; return n }
+        val before = red()
+        b.performTouchInput { down(center) }; pass(900)
+        val some = red(); captureScreenRoboImage("build/shots/story-heart-1.png")
+        pass(2200)
+        val full = red(); captureScreenRoboImage("build/shots/story-heart-2.png")
+        assertTrue("it shows while holding: $before, $some, $full", some > before + 100 && full > some)
+        b.performTouchInput { up() }; pass(180); captureScreenRoboImage("build/shots/story-heart-3.png")
+        pass(500); captureScreenRoboImage("build/shots/story-heart-4.png"); pass(600); captureScreenRoboImage("build/shots/story-heart-5.png")
+        pass(4000); assertTrue("and goes away: ${red()}", red() < before + 60)
+    }
+
     @Test fun pulledDownItCloses() {
         open()
         val words = rule.onNodeWithText("First words")
@@ -112,10 +130,15 @@ class StoryNumbersTest {
         assertEquals(0f, heartGrown(0)); assertEquals(1f, heartGrown(5000)); assertTrue(heartGrown(300) < heartGrown(700))
         val g = person(1, "N", "#000000", "a", "b", "c")
         assertEquals(1, firstUnseen(g.copy(seen = setOf(10L)))); assertEquals(0, firstUnseen(g.copy(seen = setOf(10L, 11L, 12L))))
+        // the phone ticks slowly and softly first, then faster and stronger
+        val (times, strong) = com.porch.app.ui.home.heartBuzz()
+        val pauses = times.filterIndexed { i, _ -> i % 2 == 0 }; val ticks = strong.filterIndexed { i, _ -> i % 2 == 1 }
+        assertEquals(pauses.sortedDescending(), pauses); assertEquals(ticks.sorted(), ticks); assertTrue(pauses.first() > 5 * pauses.last()); assertTrue(ticks.first() < 60 && ticks.last() in 200..255)
+        assertEquals(1f, com.porch.app.ui.home.glowGrown(2300), 0.001f); assertEquals(com.porch.app.ui.home.ring(0.25f), com.porch.app.ui.home.ring(3.25f))
         // hearts end: no frame is asked for once they are gone
         val h = StoryHearts(); h.burst(); assertTrue(h.frame(1000, 2f)); assertTrue(h.count > 0)
         assertTrue(!h.frame(9000, 2f)); assertTrue(!h.moving)
-        h.hold(); h.frame(10_000, 2f); assertTrue(h.frame(12_000, 2f)); assertEquals(1f, h.grown); h.release(true); assertTrue(h.frame(12_016, 2f)); assertTrue(!h.frame(20_000, 2f))
+        h.hold(); h.frame(10_000, 2f); assertTrue(h.frame(13_000, 2f)); assertEquals(1f, h.grown); h.release(true); assertTrue(h.frame(13_016, 2f)); assertTrue(!h.frame(20_000, 2f))
     }
 }
 

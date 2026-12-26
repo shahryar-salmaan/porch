@@ -16,7 +16,7 @@ select pg_temp.total() as before \gset
 set role authenticated;
 select set_config('request.jwt.claim.sub', :'bob', false);
 select public.game_start(:'p_alice', 'tictactoe') as g \gset
-select test.expect_error(format($$select public.coin_match(%L, 51)$$, :'g'), 'bad_amount');
+select test.expect_error(format($$select public.coin_match(%L, 101)$$, :'g'), 'not_enough_coins');
 select test.expect_error(format($$select public.coin_match(%L, -5)$$, :'g'), 'bad_amount');
 select public.coin_match(:'g', 20);
 select test.expect_error(format($$select public.coin_match(%L, 20, true)$$, :'g'), 'coin_match_changed');
@@ -125,7 +125,7 @@ set role authenticated;
 select set_config('request.jwt.claim.sub', :'bob', false);
 select public.game_start(:'p_alice', 'tictactoe') as e \gset
 select test.expect_error(format($$select public.coin_match(%L, 5)$$, :'e'), 'coin_match_enough');
-select test.ok((public.coin_match_info() ->> 'left')::int = 0 and (public.coin_match_info() ->> 'most')::int = 50, 'the app knows the limits');
+select test.ok((public.coin_match_info() ->> 'left')::int = 0 and (public.coin_match_info() ->> 'most')::int = 1000000000, 'the app knows the limits');
 select test.expect_error(format($$update public.game_matches set coins_state = 'on' where id = %L$$, :'e'), 'permission denied');
 reset role; set role anon;
 select test.expect_error($$select public.coin_match_info()$$, 'permission denied');

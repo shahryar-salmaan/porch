@@ -211,6 +211,7 @@ private fun FullVideo(video: VideoRef, cover: String?, one: VideoPlayer, onDismi
         onDispose { com.porch.app.notify.ChatHeadService.current?.setCovered(false) }
     }
     Dialog(onDismissRequest = onDismiss, properties = DialogProperties(usePlatformDefaultWidth = false, decorFitsSystemWindows = false)) {
+        com.porch.app.ui.components.MessagesHere()
         PlayerPage(video, cover, one, onDismiss)
     }
 }

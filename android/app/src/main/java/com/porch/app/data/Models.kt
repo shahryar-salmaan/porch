@@ -523,6 +523,8 @@ data class StaffMember(
     @SerialName("avatar_url") val avatarUrl: String? = null,
     val role: String? = null,
     @SerialName("granted_by_username") val grantedBy: String? = null,
+    /** 146: everything they may do, what their role usually may, and whether the owner changed it. */
+    val permissions: List<String> = emptyList(), val usual: List<String> = emptyList(), val custom: Boolean = false,
 )
 
 /** A pending verification request, for staff who review them. */

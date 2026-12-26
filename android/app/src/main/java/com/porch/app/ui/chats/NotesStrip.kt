@@ -59,6 +59,7 @@ import com.porch.app.data.Profile
 import com.porch.app.data.Repo
 import com.porch.app.ui.components.ActiveDot
 import com.porch.app.ui.components.Avatar
+import com.porch.app.ui.components.pictureTap
 import com.porch.app.ui.theme.Space
 import kotlinx.coroutines.launch
 
@@ -73,7 +74,7 @@ private var recentStrip: StripSnapshot? = null
 internal fun forgetStrip() { recentStrip = null }
 
 @Composable
-fun NotesStrip(me: Profile, chats: List<ChatSummary>, active: Map<String, String>, reload: Int, onOpenChat: (String) -> Unit) {
+fun NotesStrip(me: Profile, chats: List<ChatSummary>, active: Map<String, String>, reload: Int, onOpenChat: (String) -> Unit, onOpenProfile: (String) -> Unit = {}) {
     // Shown at once, however old; asked again below when it is more than a minute old.
     val cached = remember(me.id) { recentStrip?.takeIf { it.id == me.id } }
     var notes by remember(me.id) { mutableStateOf(cached?.notes.orEmpty()) }
@@ -117,7 +118,7 @@ fun NotesStrip(me: Profile, chats: List<ChatSummary>, active: Map<String, String
     }
 
     if (editing) MyNoteDialog(me, mine, onDone = { editing = false; tick++ })
-    viewing?.let { n -> FriendNoteDialog(me, n, onOpenChat, onDismiss = { viewing = null }) }
+    viewing?.let { n -> FriendNoteDialog(me, n, onOpenChat, onOpenProfile, onDismiss = { viewing = null }) }
 }
 
 @Composable
@@ -237,7 +238,7 @@ internal fun MyNoteBody(me: Profile, note: Note?, body: String, onBody: (String)
 }
 
 @Composable
-private fun FriendNoteDialog(me: Profile, note: Note, onOpenChat: (String) -> Unit, onDismiss: () -> Unit) {
+private fun FriendNoteDialog(me: Profile, note: Note, onOpenChat: (String) -> Unit, onOpenProfile: (String) -> Unit, onDismiss: () -> Unit) {
     val scope = rememberCoroutineScope()
     val p = note.profile ?: return
     var reply by remember { mutableStateOf("") }
@@ -265,16 +266,22 @@ private fun FriendNoteDialog(me: Profile, note: Note, onOpenChat: (String) -> Un
             }.onFailure { busy = false; AppState.toast(Errors.message(it)) }
         }
     }
-    NoteSheet(busy, onDismiss) { FriendNoteBody(p, note, reply, { reply = it.take(500) }, busy, onReact = { go(it) }, onSend = { go(reply) }, onMessage = { go(null) }, onRemove = if (mayRemove) ({ removing = true }) else null) }
+    NoteSheet(busy, onDismiss) { FriendNoteBody(p, note, reply, { reply = it.take(500) }, busy, onReact = { go(it) }, onSend = { go(reply) }, onMessage = { go(null) }, onProfile = { onDismiss(); onOpenProfile(p.username) }, onRemove = if (mayRemove) ({ removing = true }) else null) }
 }
 
 @Composable
-internal fun FriendNoteBody(p: Profile, note: Note, reply: String, onReply: (String) -> Unit, busy: Boolean, onReact: (String) -> Unit, onSend: () -> Unit, onMessage: () -> Unit, onRemove: (() -> Unit)? = null) {
+internal fun FriendNoteBody(p: Profile, note: Note, reply: String, onReply: (String) -> Unit, busy: Boolean, onReact: (String) -> Unit, onSend: () -> Unit, onMessage: () -> Unit, onProfile: () -> Unit = {}, onRemove: (() -> Unit)? = null) {
     val first = p.displayName.substringBefore(' ')
     Column(Modifier.fillMaxWidth().padding(horizontal = Space.lg).padding(bottom = Space.lg), horizontalAlignment = Alignment.CenterHorizontally) {
         Spacer(Modifier.height(Space.sm))
         NoteBubble { Text(note.body, style = MaterialTheme.typography.titleLarge.copy(fontSize = 20.sp, lineHeight = 27.sp), fontWeight = FontWeight.SemiBold, textAlign = TextAlign.Center) }
-        Avatar(p.avatarUrl, p.displayName, 104.dp, id = p.id)
+        // the picture opens the chat (the owner's wish); the small sign on it says so
+        Box(Modifier.pictureTap(104.dp, "Open chat with $first") { if (!busy) onMessage() }) {
+            Avatar(p.avatarUrl, p.displayName, 104.dp, id = p.id)
+            Box(Modifier.align(Alignment.BottomEnd).size(34.dp).clip(CircleShape).background(MaterialTheme.colorScheme.surfaceContainerLow).padding(3.dp).clip(CircleShape).background(MaterialTheme.colorScheme.onSurface), contentAlignment = Alignment.Center) {
+                Icon(PorchIcons.Message, null, Modifier.size(16.dp), tint = MaterialTheme.colorScheme.surface)
+            }
+        }
         Spacer(Modifier.height(Space.md))
         com.porch.app.ui.components.NameLine(p.displayName, p.verified, style = MaterialTheme.typography.titleMedium.copy(fontWeight = FontWeight.Bold))
         val ago = com.porch.app.ui.components.timeAgo(note.createdAt)
@@ -298,7 +305,10 @@ internal fun FriendNoteBody(p: Profile, note: Note, reply: String, onReply: (Str
                 Icon(PorchIcons.Send, "Send reply", Modifier.size(20.dp), tint = if (on) MaterialTheme.colorScheme.surface else MaterialTheme.colorScheme.onSurfaceVariant)
             }
         }
-        TextButton(enabled = !busy, onClick = onMessage, modifier = Modifier.padding(top = 4.dp)) { Text("Open chat with $first") }
+        Row(Modifier.fillMaxWidth().padding(top = Space.md), horizontalArrangement = Arrangement.spacedBy(Space.sm)) {
+            com.porch.app.ui.components.ProfileButton("Open chat", onMessage, Modifier.weight(1f), enabled = !busy, icon = PorchIcons.Message)
+            com.porch.app.ui.components.ProfileButton("View profile", onProfile, Modifier.weight(1f), enabled = !busy, icon = PorchIcons.Person)
+        }
         if (onRemove != null) TextButton(enabled = !busy, onClick = onRemove) { Text("Remove note", color = MaterialTheme.colorScheme.error) }
     }
 }

@@ -101,7 +101,12 @@ fun GamesScreen(onBack: () -> Unit, onOpen: (String) -> Unit) {
             runCatching { list.forEach { Repo.hideGame(it.id) } }.onFailure { games = before; AppState.toast(Errors.message(it)) }
         }
     }
+    var choosing by remember { mutableStateOf<String?>(null) }    // the game that was tapped: how to play it?
     var ludo by remember { mutableStateOf<List<LudoGame>>(emptyList()) }
+    fun hideLudo(list: List<LudoGame>) {
+        ludo = ludo.map { l -> if (list.any { it.id == l.id }) l.copy(hiddenBy = l.hiddenBy + me.id) else l }
+        scope.launch { runCatching { list.forEach { Repo.ludoHide(it.id) } }.onFailure { AppState.toast(Errors.message(it)); reload++ } }
+    }
     var ludoPeople by remember { mutableStateOf<Map<String, com.porch.app.data.Profile>>(emptyMap()) }
     LaunchedEffect(reload) {
         launch {
@@ -123,50 +128,14 @@ fun GamesScreen(onBack: () -> Unit, onOpen: (String) -> Unit) {
         },
     ) { pad ->
         LazyColumn(Modifier.padding(pad).fillMaxSize(), contentPadding = PaddingValues(bottom = 48.dp)) {
-            if (!com.porch.app.data.ViewAs.on) item { PlayNow(onOpen) }
-            item { Section("Play with a friend") }
-            item {
-                Row(Modifier.padding(horizontal = Space.lg), horizontalArrangement = Arrangement.spacedBy(10.dp)) {
-                    GameCard("ludo", Modifier.weight(1f)) { picking = "ludo" }
-                    GameCard("chess", Modifier.weight(1f)) { picking = "chess" }
-                }
-            }
-            item {
-                Row(Modifier.padding(start = Space.lg, end = Space.lg, top = 10.dp), horizontalArrangement = Arrangement.spacedBy(10.dp)) {
-                    GameCard("tictactoe", Modifier.weight(1f)) { picking = "tictactoe" }
-                    GameCard("four", Modifier.weight(1f)) { picking = "four" }
-                }
-            }
-            item { Section("Play against the phone") }
-            item {
-                Row(Modifier.padding(horizontal = Space.lg), horizontalArrangement = Arrangement.spacedBy(10.dp)) {
-                    GameCard("ludo", Modifier.weight(1f), solo = true) { onOpen("solo:ludo") }
-                    GameCard("chess", Modifier.weight(1f), solo = true) { onOpen("solo:chess") }
-                }
-            }
-            item {
-                Row(Modifier.padding(start = Space.lg, end = Space.lg, top = 10.dp), horizontalArrangement = Arrangement.spacedBy(10.dp)) {
-                    GameCard("tictactoe", Modifier.weight(1f), solo = true) { onOpen("solo:tictactoe") }
-                    GameCard("four", Modifier.weight(1f), solo = true) { onOpen("solo:four") }
-                }
-            }
-            val list = games.orEmpty().filter { me.id !in it.hiddenBy }
-            val yourTurn = list.filter { it.status == "playing" && it.turnId() == me.id }
-            val theirTurn = list.filter { it.status == "playing" && it.turnId() != me.id }
-            val done = list.filter { it.status != "playing" }.take(15)
+            if (!com.porch.app.data.ViewAs.on) item { CoinMatchDoor { onOpen(COINS_PAGE) } }
+            item { GameTiles { choosing = it } }
             if (error != null) item { Text(error!!, color = MaterialTheme.colorScheme.error, modifier = Modifier.padding(Space.lg)) }
-            val myLudo = ludo.filter { me.id !in it.hiddenBy }
-            if (myLudo.isNotEmpty()) {
-                item { Section("Ludo") }
-                items(myLudo.take(15), key = { "ludo-" + it.id }) { l ->
-                    LudoRow(l, me.id, ludoPeople, onRemove = if (l.status != "playing" || me.id in l.outPlayers) ({
-                        ludo = ludo.map { if (it.id == l.id) it.copy(hiddenBy = it.hiddenBy + me.id) else it }
-                        scope.launch { runCatching { Repo.ludoHide(l.id) }.onFailure { AppState.toast(Errors.message(it)); reload++ } }
-                    }) else null) { onOpen("ludo:" + l.id) }
-                }
+            val (going, done) = running(me.id, games.orEmpty(), ludo)
+            for ((title, list) in going) if (list.isNotEmpty()) {
+                item { Section(title) }
+                items(list, key = { it.id }) { r -> r.game?.let { GameRow(it, me.id) { onOpen(r.id) } } ?: r.ludo?.let { LudoRow(it, me.id, ludoPeople, null) { onOpen(r.id) } } }
             }
-            if (yourTurn.isNotEmpty()) { item { Section("Your turn") }; items(yourTurn, key = { it.id }) { GameRow(it, me.id) { onOpen(it.id) } } }
-            if (theirTurn.isNotEmpty()) { item { Section("Their turn") }; items(theirTurn, key = { it.id }) { GameRow(it, me.id) { onOpen(it.id) } } }
             if (done.isNotEmpty()) {
                 item {
                     Row(Modifier.fillMaxWidth().padding(end = Space.sm), verticalAlignment = Alignment.CenterVertically) {
@@ -174,12 +143,14 @@ fun GamesScreen(onBack: () -> Unit, onOpen: (String) -> Unit) {
                         TextButton(onClick = { clearing = true }) { Text("Clear all") }
                     }
                 }
-                items(done, key = { it.id }) { g ->
-                    GameRow(g, me.id, onRemove = { hide(listOf(g)) }) { onOpen(g.id) }
+                items(done.take(15), key = { it.id }) { r ->
+                    r.game?.let { GameRow(it, me.id, onRemove = { hide(listOf(it)) }) { onOpen(r.id) } }
+                        ?: r.ludo?.let { LudoRow(it, me.id, ludoPeople, onRemove = { hideLudo(listOf(it)) }) { onOpen(r.id) } }
                 }
             }
         }
     }
+    choosing?.let { kind -> HowToPlay(kind, onDismiss = { choosing = null }, onFriend = { picking = kind }, onOpen = onOpen) }
     picking?.let { kind ->
         PickFriend(kind, onDismiss = { picking = null }, onStarted = { id -> picking = null; onOpen(id) })
     }
@@ -189,48 +160,48 @@ fun GamesScreen(onBack: () -> Unit, onOpen: (String) -> Unit) {
         text = { Text("They're removed from your list. Your friends keep theirs.") },
         confirmButton = { DialogConfirm(onClick = {
             clearing = false
-            hide(games.orEmpty().filter { it.status != "playing" && me.id !in it.hiddenBy })
+            val over = running(me.id, games.orEmpty(), ludo).second
+            over.mapNotNull { it.game }.let { if (it.isNotEmpty()) hide(it) }
+            over.mapNotNull { it.ludo }.let { if (it.isNotEmpty()) hideLudo(it) }
         }) { Text("Clear") } },
         dismissButton = { DialogCancel(onClick = { clearing = false }) { Text("Cancel") } },
     )
 }
 
+/** One game in the list, Ludo or another. */
+internal class Running(val id: String, val at: String?, val game: GameMatch? = null, val ludo: LudoGame? = null)
+/** Your games: those going on (your turn, their turn), and the finished ones, the newest first. */
+internal fun running(me: String, games: List<GameMatch>, ludo: List<LudoGame>): Pair<List<Pair<String, List<Running>>>, List<Running>> {
+    val g = games.filter { me !in it.hiddenBy }; val l = ludo.filter { me !in it.hiddenBy }
+    fun LudoGame.on() = status == "playing" && me !in outPlayers
+    fun all(a: List<GameMatch>, b: List<LudoGame>) = (a.map { Running(it.id, it.updatedAt, game = it) } + b.map { Running("ludo:" + it.id, it.updatedAt, ludo = it) }).sortedByDescending { it.at }
+    return listOf(
+        "Your turn" to all(g.filter { it.status == "playing" && it.turnId() == me }, l.filter { it.on() && it.players.getOrNull(it.turn) == me }),
+        "Their turn" to all(g.filter { it.status == "playing" && it.turnId() != me }, l.filter { it.on() && it.players.getOrNull(it.turn) != me }),
+    ) to all(g.filter { it.status != "playing" }, l.filter { !it.on() })
+}
+
 internal fun GameMatch.turnId() = if (turn == "x") xId else oId
-private fun GameMatch.other(me: String) = if (xId == me) o else x
+internal fun GameMatch.other(me: String) = if (xId == me) o else x
 
 @Composable
-private fun Section(text: String) {
+internal fun Section(text: String) {
     Text(text, style = MaterialTheme.typography.titleSmall, fontWeight = FontWeight.Bold,
         modifier = Modifier.padding(start = Space.lg, end = Space.lg, top = Space.lg, bottom = Space.sm))
 }
 
-@Composable
-private fun GameCard(kind: String, modifier: Modifier, solo: Boolean = false, onClick: () -> Unit) {
-    Column(
-        modifier.clip(RoundedCornerShape(20.dp)).background(MaterialTheme.colorScheme.surfaceContainerLow).clickable(onClick = onClick).padding(14.dp),
-    ) {
-        MiniBoard(kind)
-        Spacer(Modifier.height(10.dp))
-        Text(gameName(kind), fontWeight = FontWeight.Bold, maxLines = 1, style = MaterialTheme.typography.bodyMedium)
-        Row(verticalAlignment = Alignment.CenterVertically) {
-            if (solo) Icon(PorchIcons.Bot, null, Modifier.size(14.dp), tint = MaterialTheme.colorScheme.onSurfaceVariant)
-            Text(if (solo) " vs phone" else if (kind == "ludo") "2–4 friends" else "Challenge a friend", style = MaterialTheme.typography.bodySmall, color = MaterialTheme.colorScheme.onSurfaceVariant)
-        }
-    }
-}
-
 /** A tiny picture of the game for its card. */
 @Composable
-internal fun MiniBoard(kind: String) {
-    if (kind == "chess") { Box(Modifier.size(56.dp)) { ChessMini() }; return }
+internal fun MiniBoard(kind: String, size: androidx.compose.ui.unit.Dp = 56.dp) {
+    if (kind == "chess") { Box(Modifier.size(size)) { ChessMini() }; return }
     if (kind == "ludo") {
-        Box(Modifier.size(56.dp)) {
+        Box(Modifier.size(size)) {
             LudoBoard(listOf(0, 1, 2, 3), listOf(-1, -1, 0, 3) + listOf(-1, -1, -1, 9) + listOf(5, -1, -1, -1) + listOf(-1, 20, -1, -1), emptySet()) { _, _ -> }
         }
         return
     }
     val sample = if (kind == "tictactoe") "x.o.x..ox" else ".".repeat(21) + "...x..." + "..ox..." + ".oxxo.."
-    Box(Modifier.size(56.dp)) { Board(kind, sample, onMove = null, small = true) }
+    Box(Modifier.size(size)) { Board(kind, sample, onMove = null, small = true) }
 }
 
 @Composable
@@ -279,18 +250,19 @@ private fun LudoRow(l: LudoGame, me: String, people: Map<String, com.porch.app.d
 }
 
 @Composable
-private fun PickFriend(kind: String, only: Set<String>? = null, onDismiss: () -> Unit, onStarted: (String) -> Unit) {
+internal fun PickFriend(kind: String, only: Set<String>? = null, coins: Int = 0, onDismiss: () -> Unit, onStarted: (String) -> Unit) {
     val rows by com.porch.app.ui.components.rememberFriendRows()
     val friends = remember(rows, only) { rows?.filter { it.relation == "friends" && !it.isBot && (only == null || it.id in only) } }
     var busy by remember { mutableStateOf(false) }
     val scope = rememberCoroutineScope()
     var query by remember { mutableStateOf("") }
-    val multi = kind == "ludo"
+    val multi = kind == "ludo" && coins == 0   // a Coin match is between two
     var chosen by remember { mutableStateOf(listOf<String>()) }
     ModalBottomSheet(onDismissRequest = onDismiss, sheetState = rememberModalBottomSheetState(skipPartiallyExpanded = true)) {
         Text("${gameName(kind)}: who do you want to play?", style = MaterialTheme.typography.titleMedium, fontWeight = FontWeight.Bold,
             modifier = Modifier.padding(horizontal = Space.lg))
-        Text(if (multi) "Pick 1 to 3 friends. They each get a message. You go first." else "They get a message in your chat. You go first.", style = MaterialTheme.typography.bodySmall,
+        Text(if (multi) "Pick 1 to 3 friends. They each get a message. You go first." else if (coins > 0) "They get a message in your chat. It counts when they say yes to ${coins(coins.toLong())} coins each, before the first move."
+            else "They get a message in your chat. You go first.", style = MaterialTheme.typography.bodySmall,
             color = MaterialTheme.colorScheme.onSurfaceVariant, modifier = Modifier.padding(horizontal = Space.lg, vertical = 4.dp))
         OutlinedTextField(query, { query = it.take(40) }, Modifier.fillMaxWidth().padding(horizontal = Space.lg, vertical = Space.xs),
             singleLine = true, placeholder = { Text("Search your friends") }, leadingIcon = { Icon(PorchIcons.Search, null) },
@@ -314,7 +286,12 @@ private fun PickFriend(kind: String, only: Set<String>? = null, onDismiss: () ->
                     }
                     busy = true
                     scope.launch {
-                        runCatching { Repo.startGame(f.id, kind) }.onSuccess(onStarted).onFailure { AppState.toast(Errors.message(it)) }
+                        runCatching {
+                            val id = if (kind == "ludo") Repo.ludoStart(listOf(f.id)) else Repo.startGame(f.id, kind)
+                            // the game is there either way; without the coins it is a normal one
+                            if (coins > 0) runCatching { Repo.coinMatch(id, coins, null) }.onFailure { AppState.toast(Errors.message(it)) }
+                            if (kind == "ludo") "ludo:$id" else id
+                        }.onSuccess(onStarted).onFailure { AppState.toast(Errors.message(it)) }
                         busy = false
                     }
                 }.padding(horizontal = Space.lg, vertical = 10.dp), verticalAlignment = Alignment.CenterVertically) {
@@ -400,9 +377,11 @@ fun GameScreen(id: String, onBack: () -> Unit, onOpenProfile: (String) -> Unit, 
 @Composable
 private fun OneGame(id: String, onBack: () -> Unit, onOpenProfile: (String) -> Unit, onOpenGame: (String) -> Unit) {
     if (id.startsWith("find:")) {
-        QuickMatch(id.removePrefix("find:"), onBack) { found, back -> OneGame(found, back, onOpenProfile, onOpenGame) }
+        val (kind, most) = id.removePrefix("find:").split(':').let { it[0] to (it.getOrNull(1)?.toIntOrNull() ?: 0) }
+        QuickMatch(kind, most, onBack) { found, back -> OneGame(found, back, onOpenProfile, onOpenGame) }
         return
     }
+    if (isCoinsPage(id)) { CoinMatchScreen(id.substringAfter(':', "ludo"), onBack, onOpenGame); return }
     if (id == "solo:chess") { SoloChess(onBack); return }
     if (id == "solo:ludo") { SoloLudo(onBack); return }
     if (id.startsWith("ludo:")) { LudoScreen(id.removePrefix("ludo:"), onBack, onOpenProfile, onOpenGame); return }
@@ -537,7 +516,7 @@ private fun OneGame(id: String, onBack: () -> Unit, onOpenProfile: (String) -> U
                 QuickTalk(id, game.said, me.id, other, theirTurn = !myMove, playing = game.status == "playing" && game.coinsState != "on", updatedAt = game.updatedAt) {
                     scope.launch { runCatching { channel?.broadcast("moved", JsonObject(emptyMap())) }; load() }
                 }
-                if (game.status != "playing") AfterQuickMatch(game.kind, other, onOpenProfile, onOpenGame)
+                if (game.status != "playing") AfterQuickMatch(game.kind, other, onOpenProfile, onOpenGame, coins = game.coins > 0)
             } else if (game.status != "playing") {
                 Spacer(Modifier.height(Space.lg))
                 // if your friend already started the next game, "Play again" opens theirs (the database makes sure)

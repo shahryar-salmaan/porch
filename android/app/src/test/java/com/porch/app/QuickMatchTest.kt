@@ -11,7 +11,10 @@ import com.porch.app.data.Profile
 import com.porch.app.ui.apps.AfterQuickMatch
 import com.porch.app.ui.apps.ChatOverGame
 import com.porch.app.ui.apps.Looking
-import com.porch.app.ui.apps.PlayNow
+import com.porch.app.ui.apps.CoinMatchDoor
+import com.porch.app.ui.apps.GameTiles
+import com.porch.app.ui.apps.WaysToPlay
+import com.porch.app.ui.apps.running
 import com.porch.app.ui.apps.QUICK_LINES
 import com.porch.app.ui.apps.QuickTalk
 import com.porch.app.ui.apps.freshLine
@@ -51,7 +54,18 @@ class QuickMatchTest {
     @Test fun `two minutes to move`() {
         assertFalse(walkedAway("2026-12-26T11:58:30+00:00", now)); assertTrue(walkedAway("2026-12-26T11:57:00+00:00", now)); assertFalse(walkedAway(null, now))
     }
-    @Test fun playNow() = shot("quick-play-now", dark = true) { PlayNow {} }
+    @Test fun gamesHome() {
+        shot("games-home", dark = true) { androidx.compose.foundation.layout.Column { CoinMatchDoor {}; GameTiles {} } }
+        shot("games-how", dark = true) { androidx.compose.foundation.layout.Column { WaysToPlay("ludo", {}) {} } }
+    }
+    @Test fun `my games in one list`() {
+        val a = com.porch.app.data.GameMatch("a", "four", "me", "n", "", "x", "playing"); val b = a.copy(id = "b", turn = "o"); val c = a.copy(id = "c", status = "draw")
+        val l = com.porch.app.data.LudoGame(id = "l", players = listOf("me", "n"), seats = listOf(0, 2), pieces = List(8) { -1 }, turn = 0, status = "playing")
+        val (going, done) = running("me", listOf(a, b, c, a.copy(id = "h", hiddenBy = listOf("me"))), listOf(l, l.copy(id = "m", turn = 1), l.copy(id = "o", status = "won")))
+        org.junit.Assert.assertEquals(setOf("a", "ludo:l"), going[0].second.map { it.id }.toSet())
+        org.junit.Assert.assertEquals(setOf("b", "ludo:m"), going[1].second.map { it.id }.toSet())
+        org.junit.Assert.assertEquals(setOf("c", "ludo:o"), done.map { it.id }.toSet())
+    }
     @Test fun looking() = shot("quick-looking", dark = true) { Looking("chess", 5, null, {}, {}, {}) }
     @Test fun lookingLong() = shot("quick-looking-long", dark = false) { Looking("ludo", 25, null, {}, {}, {}) }
     @Test fun talk() = shot("quick-talk", dark = true) {

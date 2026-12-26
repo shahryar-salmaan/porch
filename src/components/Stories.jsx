@@ -14,7 +14,7 @@ import { APP } from '../config.js';
 import { videoEnded } from '../lib/videos.js';
 import { ask, askText, showError, toast } from '../lib/feedback.jsx';
 import { Emoji } from '../lib/emoji.jsx';
-import { cubeTurn, firstUnseen, storyKeyAction, storyProgress } from '../lib/storyPlayback.js';
+import { cubeTurn, firstUnseen, storyKeyAction, storyProgress, heartBuzz } from '../lib/storyPlayback.js';
 import { StoryHearts } from '../lib/storyHearts.js';
 import { ringOf } from '../lib/storyGroups.js';
 import { loadStories, useStories, useStoryOf } from '../lib/storyTray.js';
@@ -522,15 +522,15 @@ function HeartButton({ reaction, hearts, onTap, onBig, onHolding }) {
     e.currentTarget.setPointerCapture?.(e.pointerId);
     const h = hold.current;
     h.done = false;
-    h.timer = setTimeout(() => { h.on = true; hearts.current?.hold(); onHolding(true); navigator.vibrate?.(18); }, 280);
+    h.timer = setTimeout(() => { h.on = true; hearts.current?.hold(); onHolding(true); navigator.vibrate?.(heartBuzz()); }, 280);
   }
   function up(send) {
     const h = hold.current;
     clearTimeout(h.timer);
     if (!h.on) return;
     h.on = false; h.done = true;
-    hearts.current?.release(send); onHolding(false);
-    if (send) { navigator.vibrate?.(30); onBig(); }
+    hearts.current?.release(send); onHolding(false); navigator.vibrate?.(0);
+    if (send) { navigator.vibrate?.([45, 60, 25]); onBig(); }
   }
   return (
     <button type="button" className={`story-heart ${reaction ? 'on' : ''}`} aria-pressed={Boolean(reaction)} aria-label={reaction ? t('storyTakeBack', { e: reaction }) : t('storyLike')} data-story-heart

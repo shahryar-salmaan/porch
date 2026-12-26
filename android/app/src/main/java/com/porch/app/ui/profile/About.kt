@@ -186,25 +186,16 @@ internal fun AboutBox(x: ProfileDetails, partner: com.porch.app.data.Profile?, o
         }
         if (x.work.isNotBlank()) add(PorchIcons.Work to { Text(x.work) })
         if (x.education.isNotBlank()) add(PorchIcons.School to { Text("Studied at ${x.education}") })
-        if (x.currentCity.isNotBlank()) add(PorchIcons.Home to { Text("Lives in ${x.currentCity}") })
-        if (x.hometown.isNotBlank()) add(PorchIcons.Place to { Text("From ${x.hometown}") })
+        if (x.currentCity.isNotBlank()) add(PorchIcons.Home to { Text("Lives in ${x.currentCity.replaceFirstChar { it.uppercase() }}") })
+        if (x.hometown.isNotBlank()) add(PorchIcons.Place to { Text("From ${x.hometown.replaceFirstChar { it.uppercase() }}") })
         x.birthday?.let { b -> birthdayText(b, !x.birthYearHidden && (x.visibility == null || x.showBirthYear)).takeIf { it.isNotBlank() }?.let { t -> add(PorchIcons.Cake to { Text(t, Modifier.semantics { contentDescription = "Birthday: $t" }) }) } }
         if (x.languages.isNotEmpty()) add(PorchIcons.Language to { Text("Speaks ${joinAnd(x.languages)}") })
         if (x.website.isNotBlank()) add(PorchIcons.Language to {
             Text(shortLink(x.website), color = MaterialTheme.colorScheme.primary, modifier = Modifier.clickable { open(x.website) })
         })
-        x.links.forEach { url ->
-            add(PorchIcons.Link to {
-                Row {
-                    Text("${linkName(url)} · ", color = MaterialTheme.colorScheme.onSurfaceVariant)
-                    Text(shortLink(url), color = MaterialTheme.colorScheme.primary, maxLines = 1,
-                        overflow = androidx.compose.ui.text.style.TextOverflow.Ellipsis, modifier = Modifier.clickable { open(url) })
-                }
-            })
-        }
         if (x.places.isNotEmpty()) add(PorchIcons.Map to { Text("Lived in ${joinAnd(x.places)}") })
     }
-    if (rows.isEmpty() && x.hobbies.isEmpty()) return
+    if (rows.isEmpty() && x.links.isEmpty() && x.hobbies.isEmpty()) return
     // Sits inside the profile header, which already has the side padding.
     Surface(color = MaterialTheme.colorScheme.surfaceContainer, shape = RoundedCornerShape(18.dp), modifier = Modifier.fillMaxWidth().padding(bottom = Space.md)) {
         Column(Modifier.padding(start = Space.lg, end = Space.lg, top = Space.md, bottom = Space.md)) {
@@ -234,6 +225,7 @@ internal fun AboutBox(x: ProfileDetails, partner: com.porch.app.data.Profile?, o
             }
             if (shown.size < rows.size) Text("See all ${rows.size}", style = MaterialTheme.typography.labelLarge, fontWeight = FontWeight.SemiBold,
                 modifier = Modifier.clip(RoundedCornerShape(8.dp)).clickable { all = true }.padding(vertical = 8.dp))
+            if (x.links.isNotEmpty()) SocialLinks(x.links)
             if (x.hobbies.isNotEmpty()) FlowRow(Modifier.padding(top = Space.sm), horizontalArrangement = Arrangement.spacedBy(6.dp), verticalArrangement = Arrangement.spacedBy(6.dp)) {
                 x.hobbies.forEach { h ->
                     Text(h, style = MaterialTheme.typography.labelMedium,
