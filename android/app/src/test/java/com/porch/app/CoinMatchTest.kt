@@ -44,7 +44,6 @@ class CoinMatchTest {
     @Test fun `any amount you have`() {
         val info = CoinMatchInfo(1_000_000_000, 5, 250_000)
         assertEquals(123_456, matchAmount(info, "123456")); assertEquals(250_000, matchAmount(info, "250000"))
-        assertEquals("", com.porch.app.ui.apps.leftToday(1_000_000)); assertEquals("1 Coin match left today", com.porch.app.ui.apps.leftToday(1))
         assertEquals(null, matchAmount(info, "250001")); assertEquals(null, matchAmount(info, "")); assertEquals(null, matchAmount(CoinMatchInfo(50, 5, 1000), "51"))
         assertEquals("find:ludo:500", findId("ludo", 500)); assertEquals("find:ludo", findId("ludo"))
     }

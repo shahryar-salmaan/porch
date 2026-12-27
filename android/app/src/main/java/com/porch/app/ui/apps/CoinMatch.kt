@@ -195,9 +195,8 @@ internal fun CoinMatchChoices(info: CoinMatchInfo?, error: String?, title: Strin
         MatchAmount(info, text, label) { text = it }
         val n = matchAmount(info, text)
         Button(onClick = { n?.let(onAsk) }, enabled = n != null, modifier = Modifier.padding(top = Space.md).fillMaxWidth()) { Text(button) }
-        if (leftToday(info.left).isNotEmpty()) Text(leftToday(info.left), style = MaterialTheme.typography.bodySmall, color = MaterialTheme.colorScheme.onSurfaceVariant, modifier = Modifier.padding(top = Space.sm))
+        Text(leftToday(info.left), style = MaterialTheme.typography.bodySmall, color = MaterialTheme.colorScheme.onSurfaceVariant, modifier = Modifier.padding(top = Space.sm))
     }
 }
 
-/** Empty when there is no limit (the server says 1000000 then). */
-internal fun leftToday(left: Int) = if (left > 1000) "" else "${coins(left.toLong())} Coin ${if (left == 1) "match" else "matches"} left today"
+internal fun leftToday(left: Int) = "${coins(left.toLong())} Coin ${if (left == 1) "match" else "matches"} left today"
