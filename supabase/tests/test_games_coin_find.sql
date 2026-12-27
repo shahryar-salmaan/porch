@@ -28,7 +28,7 @@ select test.ok(public.coin_find('four', 250000) = :'g', 'the one who waited gets
 -- nobody made a move: everything back, and it doesn't count for the day
 select public.game_resign(:'g');
 select test.ok(pg_temp.has(:'p_bob', 250000) and pg_temp.has(:'p_alice', 90000), 'cancelled before a move: all back');
-select test.ok((public.coin_match_info() ->> 'left')::int = 5, 'and it does not count for today');
+select test.ok((public.coin_match_info() ->> 'left')::int = 1000000, 'no limit a day unless the owner sets one');
 -- Ludo, and somebody who spent the coins while waiting isn't matched
 select public.coin_find('ludo', 1000, true);
 reset role; update public.coin_balances set balance = 5 where profile_id = :'p_bob'; set role authenticated;

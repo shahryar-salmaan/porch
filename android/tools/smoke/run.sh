@@ -83,7 +83,7 @@ look() {
     case $seen in *"Not now"*) sh_ input keyevent 4;; esac   # it offers notifications once
     case $seen in *"isn't responding"*) echo "    (a slow moment: ${seen%%|*})"; tap Wait;; esac   # the test phone itself can be slow
     grep -qF -- "$2" <<< "$seen" && break
-    [ $SECONDS -lt $end ] || { echo "On the screen: $seen"; tail -20 "$W/requests.log" 2>/dev/null; fail "'$2' never showed ($1)."; }
+    [ $SECONDS -lt $end ] || { echo "On the screen: $seen"; tail -20 "$W/requests.log" 2>/dev/null || echo "(Porch asked the server for nothing)"; fail "'$2' never showed ($1)."; }
     sleep 1
   done
   adb exec-out screencap -p > "$OUT/$1.png"
