@@ -13,10 +13,8 @@ import androidx.compose.foundation.layout.height
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.layout.width
-import androidx.compose.foundation.rememberScrollState
 import androidx.compose.foundation.selection.toggleable
 import androidx.compose.foundation.shape.RoundedCornerShape
-import androidx.compose.foundation.verticalScroll
 import androidx.compose.material3.Icon
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.Switch
@@ -99,9 +97,9 @@ internal fun BadgeStrip(badges: List<BadgeInfo>, onOpen: () -> Unit) = Row(
     if (badges.size > IN_ROW) Text("+${badges.size - IN_ROW}", style = MaterialTheme.typography.labelLarge)
 }
 
-/** Every badge on a tile of its own; the picked one says what it stands for. */
+/** Every badge on a tile of its own; the picked one says what it stands for. Never scrolls by itself: the sheet does, and two inside each other close the app. */
 @Composable
-internal fun BadgeCollection(badges: List<BadgeInfo>, onChoose: (() -> Unit)?) = Column(Modifier.padding(horizontal = Space.lg).verticalScroll(rememberScrollState()), verticalArrangement = Arrangement.spacedBy(10.dp)) {
+internal fun BadgeCollection(badges: List<BadgeInfo>, onChoose: (() -> Unit)?) = Column(Modifier.padding(horizontal = Space.lg), verticalArrangement = Arrangement.spacedBy(10.dp)) {
     var picked by remember(badges) { mutableStateOf(badges.firstOrNull()?.key) }
     badges.chunked(3).forEach { row ->
         Row(Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.spacedBy(10.dp)) {
@@ -150,7 +148,7 @@ private fun BadgeVisibility(id: String, visible: List<BadgeInfo>, close: () -> U
     PorchSheet("Your badges", "Choose which ones show on your profile. Hidden badges stay yours.", onDismiss = close) {
         val list = earned
         if (list == null) Loading(Modifier.fillMaxWidth().height(120.dp))
-        else Column(Modifier.verticalScroll(rememberScrollState())) {
+        else Column {
             if (list.isEmpty()) SheetNote("You don't have any badges.")
             list.forEach { b -> BadgeRow(b, b.key in shown, b.key !in busy) { set(b, it) } }
         }

@@ -100,7 +100,7 @@ class InsightsTest {
         val all = listOf(b("Founder", "crown"), b("Bot developer", "bot"), b("Porch Staff", "shield"), b("Bug hunter", "bug"), b("Creator", "sparkles"), b("Porch Legend", "trophy"), b("Early supporter", "sprout"), b("Star", "no such picture"))
         listOf(true, false).forEach { dark -> shot("badges", dark) { androidx.compose.foundation.layout.Column {
             com.porch.app.ui.profile.BadgeStrip(all) {}
-            com.porch.app.ui.profile.BadgeCollection(all, {})
+            com.porch.app.ui.components.SheetBody("Your badges", null) { com.porch.app.ui.profile.BadgeCollection(all, {}) }
             com.porch.app.ui.profile.BadgeRow(all[3], true, true) {}
         } } }
     }
