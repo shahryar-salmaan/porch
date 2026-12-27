@@ -110,7 +110,7 @@ internal class Wearer(val name: String, val username: String, val avatar: String
 
 @Composable
 internal fun ShopBody(shop: Shop?, error: String?, me: Wearer, kind: String, onKind: (String) -> Unit, busy: Boolean, onWelcome: () -> Unit, onOpen: (ShopItem) -> Unit) {
-    if (shop == null) { Text(error ?: "Loading…", Modifier.padding(Space.lg), color = MaterialTheme.colorScheme.onSurfaceVariant); return }
+    if (shop == null) { if (error == null) com.porch.app.ui.settings.ListLoading() else Text(error, Modifier.padding(Space.lg), color = MaterialTheme.colorScheme.onSurfaceVariant); return }
     val list = shop.items.filter { if (kind == "mine") it.owned else it.kind == kind }
     val grey = MaterialTheme.colorScheme.onSurfaceVariant
     androidx.compose.foundation.lazy.LazyColumn(Modifier.fillMaxSize(), contentPadding = PaddingValues(bottom = 96.dp)) {

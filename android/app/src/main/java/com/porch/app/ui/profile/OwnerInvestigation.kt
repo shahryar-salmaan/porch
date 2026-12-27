@@ -212,7 +212,7 @@ private fun Findings(p: Profile, reason: String) {
         Text("Chats", style = MaterialTheme.typography.titleMedium, fontWeight = FontWeight.Bold, modifier = Modifier.padding(top = Space.md))
         val list = chats
         when {
-            list == null -> Text("Loading…", color = MaterialTheme.colorScheme.onSurfaceVariant)
+            list == null -> com.porch.app.ui.settings.ListLoading(4)
             list.isEmpty() -> Text("No chats.", color = MaterialTheme.colorScheme.onSurfaceVariant)
             else -> list.forEach { c ->
                 Column(Modifier.fillMaxWidth().clip(RoundedCornerShape(14.dp)).background(MaterialTheme.colorScheme.surfaceContainer)
@@ -392,7 +392,7 @@ internal fun MessagesFound(
     messages: List<InvestigatedMessage>?, done: Boolean, reactions: List<InvestigatedReaction>,
     onPhoto: (String) -> Unit, onRemove: (InvestigatedMessage) -> Unit, onReaction: (InvestigatedReaction) -> Unit, onMore: () -> Unit,
 ) {
-    if (messages == null) { Text("Loading…", Modifier.padding(Space.lg)); return }
+    if (messages == null) { com.porch.app.ui.settings.ListLoading(); return }
     if (messages.isEmpty()) { Text("No messages.", Modifier.padding(Space.lg), color = MaterialTheme.colorScheme.onSurfaceVariant); return }
     val byMessage = remember(reactions) { reactions.groupBy { it.messageId } }
     LazyColumn(Modifier.fillMaxSize(), reverseLayout = true, contentPadding = androidx.compose.foundation.layout.PaddingValues(Space.lg), verticalArrangement = Arrangement.spacedBy(8.dp)) {
@@ -433,7 +433,7 @@ internal fun MessagesFound(
 /** Photos in a grid, then voice messages, newest first. */
 @Composable
 private fun MediaFound(media: List<InvestigatedMedia>?, done: Boolean, onPhoto: (String) -> Unit, onMore: () -> Unit) {
-    if (media == null) { Text("Loading…", Modifier.padding(Space.lg)); return }
+    if (media == null) { com.porch.app.ui.settings.ListLoading(); return }
     if (media.isEmpty()) { Text("No photos, videos or voice messages.", Modifier.padding(Space.lg), color = MaterialTheme.colorScheme.onSurfaceVariant); return }
     val photos = media.flatMap { m -> m.photos.map { m to it } }
     LazyColumn(Modifier.fillMaxSize(), contentPadding = androidx.compose.foundation.layout.PaddingValues(Space.lg), verticalArrangement = Arrangement.spacedBy(4.dp)) {

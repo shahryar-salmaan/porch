@@ -207,7 +207,7 @@ internal fun CoinsBody(data: Coins?, error: String?, totals: Pair<Long, Long>?, 
         }
         val rows = data?.history
         when {
-            rows == null -> item { Text(error ?: "Loading…", Modifier.padding(horizontal = Space.lg), color = MaterialTheme.colorScheme.onSurfaceVariant) }
+            rows == null -> item { if (error == null) com.porch.app.ui.settings.ListLoading(4) else Text(error, Modifier.padding(horizontal = Space.lg), color = MaterialTheme.colorScheme.onSurfaceVariant) }
             rows.isEmpty() -> item { Text("Nothing yet. Coins you get or send show up here.", Modifier.padding(horizontal = Space.lg), color = MaterialTheme.colorScheme.onSurfaceVariant) }
             else -> items(rows, key = { it.id }) { CoinLine(it, onOpenPost) }
         }

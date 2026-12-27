@@ -1,4 +1,5 @@
 import { Fragment, useCallback, useEffect, useState } from 'react';
+import ListLoading from './ListLoading.jsx';
 import { createPortal } from 'react-dom';
 import { supabase } from '../supabase.js';
 import { useApp } from '../lib/live.js';
@@ -139,7 +140,7 @@ export default function Notifications() {
       <LoadFailed error={failed} onRetry={load} />
     </section>
   );
-  if (items === null) return <p className="muted center">{t('loading')}</p>;
+  if (items === null) return <ListLoading />;
 
   const isNew = (n) => fresh.has(n.id) || Date.now() - new Date(n.created_at) < 86400000;
   // Likes, comments and shares on one post, and new followers, become one row

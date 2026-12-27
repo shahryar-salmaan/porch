@@ -1,4 +1,5 @@
 import { useCallback, useEffect, useState } from 'react';
+import ListLoading from './ListLoading.jsx';
 import { supabase } from '../supabase.js';
 import { useApp } from '../lib/live.js';
 import { useT } from '../lib/i18n.jsx';
@@ -124,7 +125,7 @@ function HighlightEditor({ highlight, onClose }) {
         </div>
         <input className="input" value={title} maxLength={30} placeholder={t('highlightName')} onChange={(e) => setTitle(e.target.value)} />
         <p className="muted small">{t('highlightPick')}</p>
-        {stories === null && <p className="muted small">{t('loading')}</p>}
+        {stories === null && <ListLoading />}
         {stories?.length === 0 && <p className="muted small">{t('noOldStories')}</p>}
         <div className="highlight-grid">
           {stories?.map((s) => (

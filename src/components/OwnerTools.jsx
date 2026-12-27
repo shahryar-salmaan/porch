@@ -1,4 +1,5 @@
 import { useCallback, useEffect, useMemo, useState } from 'react';
+import ListLoading from './ListLoading.jsx';
 import { supabase } from '../supabase.js';
 import { useT } from '../lib/i18n.jsx';
 import { ask, showError, toast } from '../lib/feedback.jsx';
@@ -118,7 +119,7 @@ function Findings({ profile, reason }) {
     <>
       {activity && <Activity a={activity} />}
       <h5>{t('invChats')}</h5>
-      {chats === null && <p className="muted small">{t('loading')}</p>}
+      {chats === null && <ListLoading />}
       {chats?.length === 0 && <p className="muted small">{t('adm_invNone')}</p>}
       {chats?.map((c) => (
         <button key={c.chat_id} className="admin-post inv-chat" onClick={() => setOpen(c)}>
@@ -236,7 +237,7 @@ function ChatReader({ chat, reason, onBack }) {
       {tab === 'messages' ? (
         <>
           <div className="inv-messages">
-            {messages === null && <p className="muted small">{t('loading')}</p>}
+            {messages === null && <ListLoading />}
             {messages && [...messages].reverse().map((m) => (
               <div key={m.id} className="inv-msg">
                 <span className="small inv-top">
@@ -259,7 +260,7 @@ function ChatReader({ chat, reason, onBack }) {
         </>
       ) : (
         <>
-          {media === null && <p className="muted small">{t('loading')}</p>}
+          {media === null && <ListLoading />}
           {media?.length === 0 && <p className="muted small">{t('invNoMedia')}</p>}
           <div className="inv-photos">{media?.flatMap((m) => m.video ? [<ChatVideo key={m.id} video={m.video} cover={m.photos?.[0]} />] : (m.photos || []).map((p) => <Photo key={p} at={p} name={m.sender_name} onOpen={setPhoto} />))}</div>
           {media?.filter((m) => m.audio_url).map((m) => (
@@ -322,7 +323,7 @@ export function TopPeople({ onOpen, chart }) {
           {choices([['time', 'adm_byTime'], ['messages', 'invMessages'], ['calls', 'calls'], ['posts', 'adm_stat_posts']], by, setBy)}
           {choices([[1, 'adm_spanDay'], [7, 'adm_spanWeek'], [30, 'adm_spanMonth'], [36500, 'adm_spanAll']], span, setSpan)}
         </div>
-        {!rows && <p className="muted small">{t('loading')}</p>}
+        {!rows && <ListLoading />}
         {rows?.length === 0 && <p className="muted small">{t('adm_nothingYet')}</p>}
         {rows?.slice(0, 10).map((p, i) => (
           <button key={p.id} className="rank-row" onClick={() => onOpen(p.id)}>
@@ -351,7 +352,7 @@ export function OwnerEditGroup({ group, onDone }) {
       .then(({ data, error }) => { if (error) { showError(error); onDone(false); } else setF({ was: data, name: data.name, description: data.description || '', rules: data.rules || '', cover: false, reason: '' }); });
     // eslint-disable-next-line react-hooks/exhaustive-deps
   }, [group.id]);
-  if (!f) return <p className="muted small">{t('loading')}</p>;
+  if (!f) return <ListLoading />;
   const changed = (k) => (f[k].trim() === (f.was[k] || '').trim() ? null : f[k].trim());
   const args = { p_name: changed('name'), p_description: changed('description'), p_rules: changed('rules'), p_remove_cover: f.cover };
   const any = f.name.trim() && (args.p_name !== null || args.p_description !== null || args.p_rules !== null || f.cover);

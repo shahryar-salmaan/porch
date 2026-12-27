@@ -1,4 +1,5 @@
 import { buildExport } from '../lib/dataExport.js';
+import ListLoading from './ListLoading.jsx';
 import { viewAs } from '../lib/viewAs.js';
 import { useCallback, useEffect, useRef, useState } from 'react';
 import { LINK_KINDS, cancelRequest, requestIdBadge } from '../lib/verification.js';
@@ -232,7 +233,7 @@ export function DevicesSection() {
     <section className="card">
       <h3>{t('devices')}</h3>
       <p className="small muted">{t('devicesHint')}</p>
-      {sessions === null && !error && <p className="muted small">{t('loading')}</p>}
+      {sessions === null && !error && <ListLoading />}
       {error && <p className="error small">{error}</p>}
       {error && !sessions && <button className="btn small" onClick={load}>{t('tryAgain')}</button>}
       {sessions?.map((s) => (

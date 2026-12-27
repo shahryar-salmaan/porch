@@ -1,4 +1,5 @@
 import { useEffect, useRef, useState } from 'react';
+import ListLoading from './ListLoading.jsx';
 import { createPortal } from 'react-dom';
 import { supabase } from '../supabase.js';
 import { useApp } from '../lib/live.js';
@@ -58,7 +59,7 @@ export default function MyStyle({ onClose, shopLink = true }) {
           <h3 className="grow">{t('myStyle')}</h3>
           <button type="button" className="btn icon-only" onClick={onClose} aria-label={t('close')}><Icon name="close" size={20} /></button>
         </div>
-        {!shop && (error ? <LoadFailed error={error} onRetry={load} /> : <p className="muted">{t('loading')}</p>)}
+        {!shop && (error ? <LoadFailed error={error} onRetry={load} /> : <ListLoading />)}
         {shop && <Preview me={me} look={wornItems(shop)} />}
         {shop && wornItems(shop).bubble && <div className="my-bubble"><BubbleWords item={wornItems(shop).bubble} words={t('myStyleWrites')} /></div>}
         {shop && !mine.length && <p className="muted shop-about">{t('myStyleNone')}</p>}

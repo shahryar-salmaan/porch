@@ -104,7 +104,7 @@ fun AdminDashboard(tools: List<String>, onOpenTab: (String) -> Unit, onOpenProfi
         }
     }
     val d = data
-    if (d == null) { Text(error ?: "Loading…", Modifier.padding(Space.lg), color = MaterialTheme.colorScheme.onSurfaceVariant); return }
+    if (d == null) { if (error == null) ListLoading() else Note(error!!); return }
     fun n(k: String) = d[k]?.jsonPrimitive?.intOrNull ?: 0
     Column(Modifier.padding(horizontal = Space.lg, vertical = Space.sm), verticalArrangement = Arrangement.spacedBy(10.dp)) {
         if (me?.can("users.view") == true) FindPerson { onOpenTab("People") }
@@ -309,7 +309,7 @@ internal fun TopPeopleBody(by: String, onBy: (String) -> Unit, days: Int, onDays
         Choices(listOf(1 to "Day", 7 to "Week", 30 to "Month", 36500 to "All"), days, onDays)
     }
     when {
-        rows == null -> Text(error ?: "Loading…", color = MaterialTheme.colorScheme.onSurfaceVariant)
+        rows == null -> if (error == null) ListLoading(3) else Text(error, color = MaterialTheme.colorScheme.onSurfaceVariant)
         rows.isEmpty() -> Text("Nothing in this time.", color = MaterialTheme.colorScheme.onSurfaceVariant)
         else -> RankList(rows, onOpenProfile)
     }

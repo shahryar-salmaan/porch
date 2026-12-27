@@ -1,4 +1,5 @@
 import { useCallback, useEffect, useState } from 'react';
+import ListLoading from './ListLoading.jsx';
 import { supabase } from '../supabase.js';
 import { useT } from '../lib/i18n.jsx';
 import { ask, showError, toast } from '../lib/feedback.jsx';
@@ -32,7 +33,7 @@ export function BotsAdmin({ onRules }) {
     act('review_bot_access', { p_bot: b.id, p_what: what, p_approve: yes }, yes ? 'bots_allowed' : 'bots_done');
   }
 
-  if (!now) return <p className="muted small">{t('loading')}</p>;
+  if (!now) return <ListLoading />;
   return (
     <>
       <section className="card">

@@ -1,4 +1,5 @@
 import { useCallback, useEffect, useState } from 'react';
+import ListLoading from './ListLoading.jsx';
 import { supabase } from '../supabase.js';
 import { useApp } from '../lib/live.js';
 import { useT } from '../lib/i18n.jsx';
@@ -69,7 +70,7 @@ export function MyBots() {
       </div>
 
       <h3 className="set-label">{t('bg_yours')}</h3>
-      {bots === null && <p className="muted small">{t('loading')}</p>}
+      {bots === null && <ListLoading />}
       {bots?.map((b) => {
         const access = (what, asked, label, askLabel) => ['no', 'declined'].includes(asked)
           ? <button type="button" className="bot-can ask" onClick={() => askAccess(b, what)}><Icon name="plus" size={14} /> {t(askLabel)}</button>

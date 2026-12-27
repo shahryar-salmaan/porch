@@ -1,4 +1,5 @@
 import { useCallback, useEffect, useRef, useState } from 'react';
+import ListLoading from './ListLoading.jsx';
 import { supabase } from '../supabase.js';
 import { useApp } from '../lib/live.js';
 import { useT } from '../lib/i18n.jsx';
@@ -46,7 +47,7 @@ export default function CoinsPage() {
       <section className="card">
         <h3>{t('coinsHistory')}</h3>
         {error && !data && <LoadFailed error={error} onRetry={load} />}
-        {!error && !data && <p className="muted">{t('loading')}</p>}
+        {!error && !data && <ListLoading />}
         {data?.history.length === 0 && <p className="muted">{t('coinsNothing')}</p>}
         {data?.history.map((r) => <CoinLine key={r.id} row={r} />)}
       </section>
@@ -238,7 +239,7 @@ function OwnerCoins({ onClose, onDone }) {
             <input className="input" placeholder={t('searchPeople')} aria-label={t('searchPeople')} value={query} onChange={(e) => setQuery(e.target.value)} />
             <div className="send-list">
               {failed && <LoadFailed error={failed} onRetry={() => setQuery((q) => `${q} `)} />}
-              {!failed && !found && <p className="muted small">{t('loading')}</p>}
+              {!failed && !found && <ListLoading />}
               {!failed && found?.length === 0 && <p className="muted small">{t('noMatch')}</p>}
               {!failed && found?.map((p) => (
                 <button type="button" key={p.id} className="send-row coin-pick" onClick={() => setTo(p)}>

@@ -1,4 +1,5 @@
 import { useCallback, useEffect, useState } from 'react';
+import ListLoading from './ListLoading.jsx';
 import { supabase } from '../supabase.js';
 import { useT } from '../lib/i18n.jsx';
 import { ask, showError, toast } from '../lib/feedback.jsx';
@@ -14,7 +15,7 @@ export function InsightsPanel() {
   const t = useT();
   const [d, setD] = useState(null);
   useEffect(() => { supabase.rpc('owner_insights').then(({ data, error }) => (error ? showError(error) : setD(data))); }, []);
-  if (!d) return <p className="muted center">{t('loading')}</p>;
+  if (!d) return <ListLoading />;
   const busiest = d.hours.indexOf(Math.max(...d.hours));
   const unknown = (name) => (name === 'unknown' ? t('ins_unknown') : name);
   return (
@@ -90,7 +91,7 @@ export function StaffWork({ Log }) {
     <>
       <div className="chip-row">{[7, 30, 90, 365].map((n) => <button key={n} className={`btn small ${n === days ? 'primary' : ''}`} aria-pressed={n === days} onClick={() => setDays(n)}>{t('ins_days', { n })}</button>)}</div>
       <section className="card admin-list">
-        {!rows && <p className="muted small">{t('loading')}</p>}
+        {!rows && <ListLoading />}
         {rows?.length === 0 && <p className="muted small">{t('adm_auditEmpty')}</p>}
         {rows?.map((w) => (
           <div key={w.actor_id}>
@@ -128,7 +129,7 @@ export function ProblemsAdmin() {
   return (
     <>
       <div className="chip-row">{[false, true].map((v) => <button key={String(v)} className={`btn small ${v === done ? 'primary' : ''}`} aria-pressed={v === done} onClick={() => setDone(v)}>{t(v ? 'prob_done' : 'prob_open')}</button>)}</div>
-      {!rows && <p className="muted small">{t('loading')}</p>}
+      {!rows && <ListLoading />}
       {rows?.length === 0 && <p className="muted small">{t(done ? 'adm_auditEmpty' : 'prob_none')}</p>}
       {rows?.map((p) => <ProblemRow key={p.id} p={p} reload={load} />)}
       {!end && rows?.length > 0 && <button className="btn" onClick={() => load(rows[rows.length - 1].id)}>{t('prob_older')}</button>}

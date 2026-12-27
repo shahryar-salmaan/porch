@@ -1,4 +1,5 @@
 import { callFirst } from '../lib/callFirst.js';
+import ListLoading from './ListLoading.jsx';
 import { AnnouncementBar } from './AnnouncementBar.jsx';
 import { useCallback, useEffect, useMemo, useRef, useState } from 'react';
 import { supabase } from '../supabase.js';
@@ -205,7 +206,7 @@ function Overview({ go, counts, openPerson }) {
     supabase.rpc('admin_usage', { p_days: 14 }).then(({ data, error }) => setUsage(error ? [] : data || []));
     if (can('users.view')) supabase.rpc('admin_users', { p_query: '', p_filter: 'people', p_limit: 6, p_offset: 0 }).then(({ data }) => setRecent(data || []));
   }, [version, can]);
-  if (!s) return <p className="muted center">{t('loading')}</p>;
+  if (!s) return <ListLoading />;
 
   const waiting = [
     ['reports', counts.reports, 'adm_wait_reports', 'shield'],
@@ -397,7 +398,7 @@ function Users({ openPerson }) {
         ))}
       </div>
       <section className="card admin-list">
-        {rows === null && <p className="muted small">{t('loading')}</p>}
+        {rows === null && <ListLoading />}
         {rows?.length === 0 && <p className="muted small">{t('adm_noUsers')}</p>}
         {rows?.map((u) => (
           <PersonLine key={u.id} p={u} onOpen={openPerson}>
@@ -448,7 +449,7 @@ function PersonPanel({ id, onClose }) {
     return () => window.removeEventListener('keydown', esc);
   }, [onClose]);
 
-  if (!d) return <div className="admin-panel-backdrop" onClick={onClose}><aside className="admin-panel"><p className="muted center">{t('loading')}</p></aside></div>;
+  if (!d) return <div className="admin-panel-backdrop" onClick={onClose}><aside className="admin-panel"><ListLoading /></aside></div>;
   const isSelf = d.id === me.id;
 
   async function suspend() {
@@ -681,7 +682,7 @@ function Reports({ openPerson }) {
       <Head title={t('adm_tab_reports')} sub={t('adm_privacyNote')}>
         <Seg value={open} onChange={setOpen} options={[[true, t('adm_open')], [false, t('adm_resolved')]]} />
       </Head>
-      {rows === null && <p className="muted small">{t('loading')}</p>}
+      {rows === null && <ListLoading />}
       {rows?.length === 0 && <div className="card admin-empty"><Icon name="checkCircle" size={28} /><p>{t('nothingToReview')}</p></div>}
       {rows?.map((r) => (
         <section key={r.id} className="card report">
@@ -771,7 +772,7 @@ function Content({ openPerson }) {
         <input value={q} onChange={(e) => setQ(e.target.value)} placeholder={t('adm_searchContent')} />
       </div>
       <section className="card admin-list">
-        {rows === null && <p className="muted small">{t('loading')}</p>}
+        {rows === null && <ListLoading />}
         {rows?.length === 0 && <p className="muted small">{t('adm_nothingFound')}</p>}
         {rows?.map((p) => (
           <div key={p.id} className="admin-item">
@@ -842,7 +843,7 @@ function Groups() {
         <input value={q} onChange={(e) => setQ(e.target.value)} placeholder={t('adm_searchGroups')} />
       </div>
       <section className="card admin-list">
-        {rows === null && <p className="muted small">{t('loading')}</p>}
+        {rows === null && <ListLoading />}
         {rows?.length === 0 && <p className="muted small">{t('adm_nothingFound')}</p>}
         {rows?.map((g) => (editing === g.id ? <OwnerEditGroup key={g.id} group={g} onDone={(saved) => { setEditing(null); if (saved) load(); }} /> :
           <div key={g.id} className="admin-item">
@@ -896,7 +897,7 @@ function Rules() {
   return (
     <>
       <Head title={t('adm_tab_rules')} sub={owner ? t('adm_rulesSub') : t('adm_rulesOwnerOnly')} />
-      {rules === null && <p className="muted">{t('loading')}</p>}
+      {rules === null && <ListLoading />}
       {groups.map(([grp, list]) => (
         <section key={grp} className="card form">
           <h3>{grp}</h3>
@@ -1141,7 +1142,7 @@ function Requests() {
 
   return (
     <>
-      {rows === null && <p className="muted small">{t('loading')}</p>}
+      {rows === null && <ListLoading />}
       {rows?.length === 0 && <div className="card admin-empty"><Icon name="checkCircle" size={28} /><p>{t('nothingToReview')}</p></div>}
       {rows?.map((r) => (
         <section key={r.id} className="card report">
@@ -1269,7 +1270,7 @@ function Recheck() {
     setBusy(null);
   }
 
-  if (rows === null) return <p className="muted small">{t('loading')}</p>;
+  if (rows === null) return <ListLoading />;
   const todo = rows.filter((p) => !p.checked_at);
   const list = show === 'all' ? rows : todo;
   return (
@@ -1376,7 +1377,7 @@ function Staff({ openPerson }) {
       </div>
       </details>
       <section className="card admin-list">
-        {rows === null && <p className="muted small">{t('loading')}</p>}
+        {rows === null && <ListLoading />}
         {rows?.map((s) => (
           <div key={s.profile_id}>
           <PersonLine p={{ ...s, id: s.profile_id }} onOpen={openPerson}>
@@ -1489,7 +1490,7 @@ function Audit({ actor }) {
       </div>
       <AuditFilter value={group} onChange={setGroup} rows={rows} />
       <section className="card admin-list">
-        {shown === null && <p className="muted small">{t('loading')}</p>}
+        {shown === null && <ListLoading />}
         {shown?.length === 0 && <p className="muted small">{t('adm_auditEmpty')}</p>}
         {shown?.map((r) => (
           <div key={r.id} className="audit-item">

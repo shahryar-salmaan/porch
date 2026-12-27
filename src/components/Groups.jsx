@@ -1,4 +1,5 @@
 import { useCallback, useEffect, useState } from 'react';
+import ListLoading from './ListLoading.jsx';
 import { initialsOf } from '../lib/initials.js';
 import { Icon } from './Icons.jsx';
 import { supabase } from '../supabase.js';
@@ -146,7 +147,7 @@ export function GroupView({ slug }) {
     load();
   }, [load, version]);
 
-  if (group === undefined) return <p className="muted center">{t('loading')}</p>;
+  if (group === undefined) return <ListLoading />;
   if (group === null) return <p className="muted center">{t('groupGone')}</p>;
 
   const member = membership?.status === 'member';
@@ -255,7 +256,7 @@ function Members({ group, myRole, onChanged }) {
 
   return (
     <section className="card">
-      {members === null && <p className="muted small">{t('loading')}</p>}
+      {members === null && <ListLoading />}
       {members?.map((m) => (
         <div key={m.profile.id} className="person">
           <a href={`#/u/${encodeURIComponent(m.profile.username)}`}><Avatar profile={m.profile} size={36} /></a>

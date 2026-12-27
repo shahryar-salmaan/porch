@@ -1,4 +1,5 @@
 import { useHoverOpen } from '../lib/hoverOpen.js';
+import ListLoading from './ListLoading.jsx';
 import { usePin } from '../lib/pins.js';
 import { LinkCard } from './LinkCard.jsx';
 import { Fragment, useCallback, useEffect, useRef, useState, Suspense } from 'react';
@@ -601,7 +602,7 @@ function ReactionsList({ postId, given, onClose }) {
             <button key={k} className={tab === k ? 'on' : ''} onClick={() => setTab(k)}><Emoji e={reactionEmoji(k)} /> {rows.filter((r) => r.kind === k).length}</button>
           ))}
         </div>
-        {!rows && <p className="muted center">{t('loading')}</p>}
+        {!rows && <ListLoading />}
         {shown.map((r) => (
           <a key={r.profile_id} className="person" href={`#/u/${encodeURIComponent(r.username)}`} onClick={onClose}>
             <span className="avatar-react">
@@ -635,7 +636,7 @@ function EditHistory({ postId, current, onClose }) {
           <h3>{t('editHistory')}</h3>
           <button className="icon-btn" onClick={onClose} aria-label={t('cancel')}><Icon name="close" size={20} /></button>
         </div>
-        {!rows && <p className="muted center">{t('loading')}</p>}
+        {!rows && <ListLoading />}
         {rows && (
           <div className="edit-history">
             <div className="edit-version now"><span className="muted small">{t('editNow')}</span><p>{current || t('editNoText')}</p></div>
@@ -860,7 +861,7 @@ function Comments({ postId, postAuthor, authorName, onChanged }) {
 
   return (
     <div className="comments">
-      {items === null && <p className="muted small">{t('loading')}</p>}
+      {items === null && <ListLoading />}
       {(items?.length || 0) > 2 && (
         <div className="comment-order" role="group" aria-label={t('commentOrder')}>
           {['top', 'newest', 'oldest'].map((k) => (
