@@ -1248,7 +1248,7 @@ function Recheck() {
   const t = useT();
   const { staff } = useApp();
   const [rows, setRows] = useState(null);
-  const [show, setShow] = useKept('verify-show', 'todo');
+  const [show, setShow] = useKept('verify-who', 'all');
   const [busy, setBusy] = useState(null);
   const load = useCallback(async () => {
     const r = await rpc('verified_list');
@@ -1276,10 +1276,10 @@ function Recheck() {
   return (
     <>
       <div className="row recheck-top">
-        <p className="small muted grow">{t('adm_recheckCount', { n: todo.length, all: rows.length })}</p>
-        <button className="link small" onClick={() => setShow(show === 'all' ? 'todo' : 'all')}>{t(show === 'all' ? 'adm_recheckTodo' : 'adm_recheckAll')}</button>
+        <p className="small muted grow">{t(todo.length ? 'adm_recheckCount' : 'adm_recheckCountAll', { n: todo.length, all: rows.length })}</p>
+        {(todo.length > 0 || show !== 'all') && <button className="link small" onClick={() => setShow(show === 'all' ? 'todo' : 'all')}>{t(show === 'all' ? 'adm_recheckTodo' : 'adm_recheckAll')}</button>}
       </div>
-      {list.length === 0 && <div className="card admin-empty"><Icon name="checkCircle" size={28} /><p>{t('adm_recheckDone')}</p></div>}
+      {list.length === 0 && <div className="card admin-empty"><Icon name="checkCircle" size={28} /><p>{t(show === 'all' ? 'adm_recheckNone' : 'adm_recheckDone')}</p></div>}
       {list.map((p) => (
         <section key={p.id} className="card report">
           <div className="row">

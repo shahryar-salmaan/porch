@@ -64,6 +64,7 @@ import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.height
 import androidx.compose.foundation.layout.heightIn
 import androidx.compose.foundation.layout.imePadding
+import androidx.compose.foundation.layout.navigationBars
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.width
 import androidx.compose.foundation.lazy.LazyColumn
@@ -1128,7 +1129,8 @@ fun CommentsSheet(post: FeedPost, onDismiss: () -> Unit, onOpenProfile: (String)
     com.porch.app.ui.components.ModalBottomSheet(
         onDismissRequest = onDismiss,
         sheetState = androidx.compose.material3.rememberModalBottomSheetState(skipPartiallyExpanded = true),
-        contentWindowInsets = { androidx.compose.foundation.layout.WindowInsets(0, 0, 0, 0) },
+        // the room for the phone's buttons belongs to the sheet: kept inside it, the keyboard took it away and covered the box
+        contentWindowInsets = { androidx.compose.foundation.layout.WindowInsets.navigationBars },
         dragHandle = null,
     ) {
         PostDiscussion(post.id, sheet = true, known = post, onBack = onDismiss, onOpenProfile = { onDismiss(); onOpenProfile(it) })

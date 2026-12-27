@@ -307,7 +307,7 @@ private fun IdPicture(bytes: ByteArray, title: String, modifier: Modifier, own: 
 @Composable
 internal fun VerificationTab(onOpenProfile: (String) -> Unit) {
     var part by rememberSaveable { mutableStateOf(0) }
-    PillTabs(listOf("Requests", "Everyone with a badge"), part, { part = it })
+    PillTabs(listOf("Requests", "Everyone verified"), part, { part = it })
     if (part == 0) VerificationQueue(onOpenProfile) else Recheck(onOpenProfile)
 }
 
@@ -449,7 +449,7 @@ internal fun IdLook(r: VerifyQueueItem, pictures: List<ByteArray>, busy: Boolean
 private fun Recheck(onOpenProfile: (String) -> Unit) {
     val scope = rememberCoroutineScope()
     var rows by remember { mutableStateOf(StaffCache.badges) }
-    var all by rememberSaveable { mutableStateOf(false) }
+    var all by rememberSaveable { mutableStateOf(true) }   // everyone who has one (the owner's wish)
     var removing by remember { mutableStateOf<VerifiedProfile?>(null) }
     var busy by remember { mutableStateOf<String?>(null) }
     fun put(list: List<VerifiedProfile>) { rows = list; StaffCache.badges = list }
@@ -473,11 +473,11 @@ private fun Recheck(onOpenProfile: (String) -> Unit) {
 internal fun RecheckBody(rows: List<VerifiedProfile>, all: Boolean, busy: String?, owner: Boolean, onAll: () -> Unit, onOpenProfile: (String) -> Unit, onKeep: (VerifiedProfile) -> Unit, onRemove: (VerifiedProfile) -> Unit) {
     val left = rows.filter { it.checkedAt == null }
     Row(Modifier.fillMaxWidth().padding(start = Space.lg, end = Space.sm), verticalAlignment = Alignment.CenterVertically) {
-        Text("${left.size} left to check of ${rows.size}", Modifier.weight(1f), style = MaterialTheme.typography.bodyMedium, color = MaterialTheme.colorScheme.onSurfaceVariant)
-        TextButton(onClick = onAll) { Text(if (all) "Only the ones left" else "Show all") }
+        Text("${rows.size} verified" + if (left.isEmpty()) "" else " · ${left.size} to check", Modifier.weight(1f), style = MaterialTheme.typography.bodyMedium, color = MaterialTheme.colorScheme.onSurfaceVariant)
+        if (left.isNotEmpty() || !all) TextButton(onClick = onAll) { Text(if (all) "Only to check" else "Show all") }
     }
     val list = if (all) rows else left
-    if (list.isEmpty()) Note("Everyone has been checked.")
+    if (list.isEmpty()) Note(if (all) "Nobody is verified yet." else "Everyone has been checked.")
     list.forEach { p ->
         StaffCard {
             PersonLine(p.avatarUrl, p.displayName, p.verified, "@${p.username} · ${if (p.verified == "person") "Old blue badge" else verifiedWords(p.verified)}") { onOpenProfile(p.username) }
