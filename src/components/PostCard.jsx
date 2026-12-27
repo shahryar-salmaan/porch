@@ -436,7 +436,7 @@ export default function PostCard({ post, pinned, onPin, onChanged, startOpen = f
                 aria-pressed={Boolean(reaction)}
               >
                 {reaction && reaction !== 'love' ? <span className="r-emoji"><Emoji e={reactionEmoji(reaction)} /></span>
-                  : <Icon name={reaction ? 'heartFilled' : 'heart'} size={20} /> /* always the heart: your quick reaction is for chats */}
+                  : <Icon name={reaction ? 'heartFilled' : 'heart'} size={22} /> /* always the heart: your quick reaction is for chats */}
               </button>
               {/* the count sits right next to the heart, as in the app */}
               {likeCount > 0 && (
@@ -446,7 +446,7 @@ export default function PostCard({ post, pinned, onPin, onChanged, startOpen = f
               )}
             </div>
             <button className="action" onClick={() => setOpen(!open)} aria-expanded={open} aria-label={t('comments')}>
-              <Icon name="comment" size={20} /> {post.commentCount > 0 && t.short(post.commentCount)}
+              <Icon name="comment" size={22} /> {post.commentCount > 0 && t.short(post.commentCount)}
             </button>
             <div className="menu-wrap action-menu" ref={repostRef}>
               <button
@@ -457,7 +457,7 @@ export default function PostCard({ post, pinned, onPin, onChanged, startOpen = f
                 disabled={!canRepost}
                 title={canRepost ? t('repost') : t('cantRepostFriends')}
               >
-                <Icon name="repost" size={20} /> {post.repostCount > 0 && t.short(post.repostCount)}
+                <Icon name="repost" size={22} /> {post.repostCount > 0 && t.short(post.repostCount)}
               </button>
               {repostMenu && (
                 <div className="menu menu-left">
@@ -469,11 +469,11 @@ export default function PostCard({ post, pinned, onPin, onChanged, startOpen = f
               )}
             </div>
             <button className="action" onClick={() => setSending(true)} aria-label={t('sendPost')} title={t('sendPost')}>
-              <Icon name="send" size={20} />
+              <Icon name="send" size={22} />
             </button>
             {sending && <SendPostSheet post={post} onClose={() => setSending(false)} />}
             <button className="action" onClick={toggleSave} aria-pressed={Boolean(mark.id)} aria-label={t(mark.id ? 'unsavePost' : 'savePost')} title={t(mark.id ? 'unsavePost' : 'savePost')}>
-              <Icon name={mark.id ? 'bookmarkFilled' : 'bookmark'} size={20} />
+              <Icon name={mark.id ? 'bookmarkFilled' : 'bookmark'} size={22} />
             </button>
             {gifting && <GiftSheet post={post} mine={mine} onTotal={setGifts} onClose={() => setGifting(false)} />}
             {/* other reactions (haha, wow…) as small emojis at the far right */}

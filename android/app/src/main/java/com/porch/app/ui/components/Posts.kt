@@ -791,7 +791,7 @@ fun PostCard(
                     onDismiss = { allEmojis = false },
                 )
                 ActionPill(onClick = { if (expanded) { com.porch.app.ui.home.CommentFocus.postId = post.id; onOpenPost(post.id) } else commentsOpen = true }, label = "Comments", count = post.commentCount) {
-                    Icon(PorchIcons.Message, null, Modifier.size(21.dp))
+                    Icon(PorchIcons.Comment, null, Modifier.size(22.dp))
                 }
                 if (canRepost) {
                     Box {
@@ -832,7 +832,7 @@ fun PostCard(
                 }
                 var sending by remember { mutableStateOf(false) }
                 ActionPill(onClick = { sending = true }, label = "Send to a friend", count = 0) {
-                    Icon(PorchIcons.Send, null, Modifier.size(20.dp))
+                    Icon(PorchIcons.Send, null, Modifier.size(22.dp))
                 }
                 if (sending) SendPostSheet(post, onDismiss = { sending = false })
                 SavePill(bookmarkId != null, toggleSave)

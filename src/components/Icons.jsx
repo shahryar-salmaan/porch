@@ -2,9 +2,9 @@
 // They are from Lucide (lucide.dev), a free open-source icon set used by many
 // modern apps. Use: <Icon name="heart" size={20} />. Add a new one to the list below.
 import {
-  ArrowDown, ArrowLeft, ArrowUp, ArrowUpDown, Rows2, Undo2, Award, Gift, ThumbsUp, ThumbsDown, Store, ShoppingBag, CircleUserRound, Type, Bookmark, BadgeCheck, Ban, Bot, Code, EyeOff, Flame, Gamepad2, Moon, Music, Rocket, Smile, Sparkles, Trophy, Zap, Bell, BellOff, Briefcase, Cake, Camera, Check, ChevronLeft, ChevronRight, CircleCheck, Clock, Copy,
-  Crop, Crown, Ellipsis, Eye, FileText, Flag, Globe, GraduationCap, Heart, House, Image, ImagePlay, Info, Laptop, Link,
-  Lock, LogOut, MicOff, Phone, PhoneOff, Mail, MailOpen, Map, MapPin, Pin, MessageCircle, Mic, PenLine, Pause, Pencil, Play, Plus, Repeat2,
+  ArrowDown, ArrowLeft, ArrowUp, ArrowUpDown, Rows2, Undo2, Award, Gift, ThumbsUp, ThumbsDown, Store, ShoppingBag, CircleUserRound, Type, BadgeCheck, Ban, Bot, Code, EyeOff, Flame, Gamepad2, Moon, Music, Rocket, Smile, Sparkles, Trophy, Zap, Bell, BellOff, Briefcase, Cake, Camera, Check, ChevronLeft, ChevronRight, CircleCheck, Clock, Copy,
+  Crop, Crown, Ellipsis, Eye, FileText, Flag, Globe, GraduationCap, House, Image, ImagePlay, Info, Laptop, Link,
+  Lock, LogOut, MicOff, Phone, PhoneOff, Mail, MailOpen, Map, MapPin, Pin, MessageCircle, Mic, PenLine, Pause, Pencil, Play, Plus, 
   Reply, Search, Settings, Shield, ShieldCheck, Smartphone, Sprout, Square, Star, Sticker, Tag, Trash2, UserPlus, UserRound,
   Users, VolumeX, X, Archive, ArchiveRestore, ArrowLeftRight, Banknote, CalendarDays, Circle, CreditCard, Landmark, LayoutGrid, ListChecks, MoonStar, Palette, PiggyBank, Shapes, SquareCheck, StickyNote, Wallet, Download as DownloadIcon, ChartBarBig,
 } from 'lucide-react';
@@ -16,7 +16,12 @@ const own = (...paths) => ({ size, strokeWidth, className, style, fill = 'none',
   </svg>
 );
 const PorchCoin = own('M2 12a10 10 0 1 0 20 0a10 10 0 1 0 -20 0Z', 'M8 11.6v3.5a1 1 0 0 0 1 1h6a1 1 0 0 0 1-1v-3.5a1 1 0 0 0-.35-.76l-3-2.55a1 1 0 0 0-1.3 0l-3 2.55a1 1 0 0 0-.35.76z');
-const PaperPlane = own('M5.6 4.2 20.2 11.1a1 1 0 0 1 0 1.8L5.6 19.8a1 1 0 0 1-1.4-1.2L6.5 12 4.2 5.4a1 1 0 0 1 1.4-1.2z', 'M6.5 12h6.5');
+// the row under every post: one set, all as tall as each other
+const PaperPlane = own('M19.2 3.55a1 1 0 0 1 1.25 1.25l-4.8 15.1a1 1 0 0 1-1.86.1l-2.95-6.84-6.84-2.95a1 1 0 0 1 .1-1.86z', 'M20.1 3.9l-9.26 9.26');
+const PostHeart = own('M12 20.2c-.5 0-.9-.2-1.3-.55C6.2 15.6 3.1 12.7 3.1 9.1a4.9 4.9 0 0 1 8.9-2.85A4.9 4.9 0 0 1 20.9 9.1c0 3.6-3.1 6.5-7.6 10.55-.4.35-.8.55-1.3.55z');
+const PostComment = own('M7.6 19.3 3.6 20.4l1.1-4A8.6 8.6 0 1 1 7.6 19.3z');
+const PostRepost = own('m16.8 3.2 3.4 3.4-3.4 3.4', 'M3.8 11.4v-.8a4 4 0 0 1 4-4h12.4', 'm7.2 20.8-3.4-3.4 3.4-3.4', 'M20.2 12.6v.8a4 4 0 0 1-4 4H3.8');
+const PostSave = own('M6 5.6A2.1 2.1 0 0 1 8.1 3.5h7.8A2.1 2.1 0 0 1 18 5.6v14a.9.9 0 0 1-1.4.73L12 17.1l-4.6 3.23A.9.9 0 0 1 6 19.6z');
 
 const icons = {
   home: House,
@@ -29,10 +34,10 @@ const icons = {
   settings: Settings,
   shield: Shield,
   idCheck: ShieldCheck,
-  heart: Heart,
-  heartFilled: [Heart, true],
-  comment: MessageCircle,
-  repost: Repeat2,
+  heart: PostHeart,
+  heartFilled: [PostHeart, true],
+  comment: PostComment,
+  repost: PostRepost,
   globe: Globe,
   friends: Users,
   person: UserRound,
@@ -131,8 +136,8 @@ const icons = {
   star: Star,
   starFilled: [Star, true],
   sticker: Sticker,
-  bookmark: Bookmark,
-  bookmarkFilled: [Bookmark, true],
+  bookmark: PostSave,
+  bookmarkFilled: [PostSave, true],
   edit: Pencil,
   reply: Reply,
   copy: Copy,

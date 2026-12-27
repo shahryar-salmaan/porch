@@ -50,7 +50,7 @@ import kotlinx.coroutines.launch
 /** Under a post: save it. Giving coins is in the ⋯ menu (the owner's wish: a calm row). */
 @Composable
 internal fun SavePill(saved: Boolean, onSave: () -> Unit) = ActionPill(onClick = onSave, label = if (saved) "Remove from saved" else "Save post", count = 0) {
-    Icon(if (saved) PorchIcons.BookmarkFull else PorchIcons.Bookmark, null, Modifier.size(20.dp))
+    Icon(if (saved) PorchIcons.BookmarkFull else PorchIcons.Bookmark, null, Modifier.size(22.dp))
 }
 
 /** The coins a post got, above its buttons: only when somebody gave some. Not in the row, where big numbers have no room. */
