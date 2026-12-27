@@ -57,6 +57,22 @@ reset role; update public.ludo_games set turn = array_position(players, :'p_bob'
 select 1 from public.ludo_roll(:'d');
 select public.ludo_leave(:'d');
 select test.ok((select status = 'cancelled' from public.ludo_games where id = :'d'), 'without coins: cancelled');
+-- 164: giving up right after the first roll: the game ends at once, the other player gets the coins
+reset role; update public.coin_balances set balance = 100 where profile_id in (:'p_bob', :'p_alice'); set role authenticated;
+select pg_temp.start(:'p_bob', :'p_alice', :'bob', :'alice') as e \gset
+reset role; update public.ludo_games set turn = array_position(players, :'p_alice'::uuid) - 1 where id = :'e'; set role authenticated;
+select 1 from public.ludo_roll(:'e');
+select set_config('request.jwt.claim.sub', :'bob', false);
+select public.ludo_give_up(:'e'); select public.ludo_give_up(:'e');
+select test.ok(pg_temp.has(:'p_bob', 90) and pg_temp.has(:'p_alice', 110), 'giving up: the other gets the coins, once');
+select test.ok((select status = 'won' and winner = :'p_alice' and coins_state = 'won' from public.ludo_games where id = :'e'), 'and the game is over');
+select pg_temp.start(:'p_bob', :'p_alice', :'bob', :'alice') as h \gset
+select public.ludo_give_up(:'h');
+select test.ok(pg_temp.has(:'p_bob', 90) and pg_temp.has(:'p_alice', 110), 'before the dice it only cancels');
+reset role; set role anon;
+select test.expect_error(format($$select public.ludo_give_up(%L)$$, :'h'), 'permission denied');
+reset role; set role authenticated;
+
 -- the other games: from the first move on, giving up means the other wins the coins (chess decides its moves itself, 150)
 reset role; update public.coin_balances set balance = 100 where profile_id in (:'p_bob', :'p_alice'); set role authenticated;
 create function pg_temp.gives_up(k text, b uuid, ub uuid, ua uuid) returns boolean language plpgsql as $$

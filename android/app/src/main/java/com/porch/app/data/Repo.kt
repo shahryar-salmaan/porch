@@ -686,6 +686,8 @@ object Repo {
         rpcText("ludo_start", buildJsonObject { putJsonArray("p_friends") { friends.forEach { add(it) } } })
     suspend fun ludoRoll(id: String): LudoGame = db.rpc("ludo_roll", buildJsonObject { put("p_game", id) }).decodeAs<LudoGame>()
     suspend fun ludoMove(id: String, piece: Int): LudoGame = db.rpc("ludo_move", buildJsonObject { put("p_game", id); put("p_piece", piece) }).decodeAs<LudoGame>()
+    /** Gives up a Coin match, also right after the first roll: the other player gets the coins (update 164). */
+    suspend fun ludoGiveUp(id: String) { db.rpc("ludo_give_up", buildJsonObject { put("p_game", id) }) }
     suspend fun ludoLeave(id: String) { db.rpc("ludo_leave", buildJsonObject { put("p_game", id) }) }
     suspend fun ludoSkip(id: String): LudoGame = db.rpc("ludo_skip", buildJsonObject { put("p_game", id) }).decodeAs<LudoGame>()
     suspend fun ludoHide(id: String, hide: Boolean = true) { db.rpc("ludo_hide", buildJsonObject { put("p_game", id); put("p_hide", hide) }) }

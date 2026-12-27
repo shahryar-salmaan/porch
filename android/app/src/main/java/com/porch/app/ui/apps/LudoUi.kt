@@ -502,7 +502,7 @@ fun LudoScreen(id: String, onBack: () -> Unit, onOpenProfile: (String) -> Unit, 
                     // with one friend; more players have no chat of their own together
                     if (game != null && !game.quick && game.players.size == 2 && !com.porch.app.data.ViewAs.on) GameChatButton { chatting = game.players.firstOrNull { it != me.id } }
                     GameSoundButton()
-                    if (game?.status == "playing" && me.id !in game.outPlayers) TextButton(onClick = { leaving = true }) { Text(if (game.moves == 0) "Cancel game" else "Leave") }
+                    if (game?.status == "playing" && me.id !in game.outPlayers) TextButton(onClick = { leaving = true }) { Text(if (ludoOut(game) == LudoOut.Cancel) "Cancel" else ludoOut(game).button, maxLines = 1, softWrap = false) }
                     else if (game != null) TextButton(onClick = {
                         scope.launch { runCatching { Repo.ludoHide(id) }.onSuccess { AppState.toast("Removed from your games"); onBack() }.onFailure { AppState.toast(Errors.message(it)) } }
                     }) { Text("Remove") }
@@ -576,16 +576,32 @@ fun LudoScreen(id: String, onBack: () -> Unit, onOpenProfile: (String) -> Unit, 
         }
     }
     ChatOverGame(chatting, { chatting = null }, onOpenProfile)
+    val out = ludoOut(g)
     if (leaving) PorchDialog(
         onDismissRequest = { leaving = false },
-        title = { Text(if (g?.moves == 0) "Cancel this game?" else "Leave this game?") },
-        text = { Text(if (g?.moves == 0) "Nobody has moved yet." else if (g?.players?.size == 2) "The other player wins this game${if (g?.coinsState == "on") " and the coins" else ""}." else "The others play on without you.") },
+        title = { Text(out.title) },
+        text = { Text(out.text) },
         confirmButton = { DialogConfirm(onClick = {
             leaving = false
-            scope.launch { runCatching { Repo.ludoLeave(id) }.onSuccess { runCatching { channel?.broadcast("moved", JsonObject(emptyMap())) }; load() }.onFailure { AppState.toast(Errors.message(it)) } }
-        }) { Text(if (g?.moves == 0) "Cancel game" else "Leave") } },
+            scope.launch { runCatching { if (out == LudoOut.GiveUp) Repo.ludoGiveUp(id) else Repo.ludoLeave(id) }.onSuccess { runCatching { channel?.broadcast("moved", JsonObject(emptyMap())) }; load() }.onFailure { AppState.toast(Errors.message(it)) } }
+        }) { Text(out.button) } },
         dismissButton = { DialogCancel(onClick = { leaving = false }) { Text("Keep playing") } },
     )
+}
+
+/** What going away from a game means. With coins the first roll starts it (update 163): from then on it is giving up. */
+internal enum class LudoOut(val button: String, val title: String, val text: String) {
+    Cancel("Cancel game", "Cancel this game?", "It hasn't started yet, so nobody wins or loses."),
+    GiveUp("Give up", "Give up?", "The game ends now. The other player wins and gets all the coins, yours too."),
+    Lose("Leave", "Leave this game?", "The other player wins this game."),
+    Leave("Leave", "Leave this game?", "The others play on without you."),
+}
+
+internal fun ludoOut(g: com.porch.app.data.LudoGame?): LudoOut = when {
+    g == null -> LudoOut.Leave
+    g.coinsState == "on" -> if (g.moves > 0 || g.lastRoll != null) LudoOut.GiveUp else LudoOut.Cancel
+    g.moves == 0 -> LudoOut.Cancel
+    else -> if (g.players.size == 2) LudoOut.Lose else LudoOut.Leave
 }
 
 /** The rules in a few lines, folded away. */
