@@ -1,13 +1,13 @@
 # Porch Bot API
 
-With the Porch Bot API you can make a bot in any language: Python, JavaScript, PHP, Go or anything that can call a web address. If you only want to add commands, [the kit](https://porch-alpha.vercel.app/bots/index.html) is easier. That page also shows how to make the bot's account and get its secret key.
+With the Porch Bot API you can make a bot in any language: Python, JavaScript, PHP, Go or anything that can call a web address. If you only want to add commands, [the kit](https://porch.bd/bots/index.html) is easier. That page also shows how to make the bot's account and get its secret key.
 
 ## Where the server is
 
 Ask this each time your bot starts. The addresses can change, this one stays:
 
 ```
-GET https://porch-alpha.vercel.app/bot.json
+GET https://porch.bd/bot.json
 ```
 
 ```json
@@ -40,7 +40,7 @@ It needs nothing but Python 3. Save it as `bot.py` and start it with `PORCH_BOT_
 ```python
 import json, os, time, urllib.error, urllib.request, uuid
 
-SITE = os.environ.get("PORCH_SITE", "https://porch-alpha.vercel.app")
+SITE = os.environ.get("PORCH_SITE", "https://porch.bd")
 KEY = os.environ["PORCH_BOT_KEY"]
 HEADERS = {"Content-Type": "application/json", "User-Agent": "my-porch-bot"}
 

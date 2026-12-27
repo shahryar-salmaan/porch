@@ -12,7 +12,7 @@ A bot can:
 There are two ways to make one:
 
 - The **Porch Bot Kit** is a ready bot. You add your own commands to it. Start here.
-- The **Porch Bot API** is what the kit talks to. With it you can make a bot in any language, in your own way. It has [its own page](https://porch-alpha.vercel.app/bots/api.html).
+- The **Porch Bot API** is what the kit talks to. With it you can make a bot in any language, in your own way. It has [its own page](https://porch.bd/bots/api.html).
 
 The kit does the hard part for you. Each command is one small file. You can run it on a phone (Termux), a computer or a server. It needs nothing else to install, only Node.js.
 
@@ -42,7 +42,7 @@ pkg update -y && pkg install -y libc++ nodejs curl unzip
 **Step 2.** Get the kit.
 
 ```
-curl -O https://porch-alpha.vercel.app/bots/porch-bot.zip && unzip porch-bot.zip
+curl -O https://porch.bd/bots/porch-bot.zip && unzip porch-bot.zip
 ```
 
 **Step 3.** Start your bot.
@@ -66,7 +66,7 @@ It asks for your secret key once. Paste it (press and hold, then Paste) and pres
 **Step 2.** Press the Windows key, write `cmd` and open **Command Prompt**. Get the kit: copy this, paste it with a right click and press Enter.
 
 ```
-curl -O https://porch-alpha.vercel.app/bots/porch-bot.zip && tar -xf porch-bot.zip
+curl -O https://porch.bd/bots/porch-bot.zip && tar -xf porch-bot.zip
 ```
 
 **Step 3.** Start your bot.
@@ -90,7 +90,7 @@ It asks for your secret key once. Paste it with a right click and press Enter. W
 **Step 2.** Open **Terminal** and get the kit.
 
 ```
-cd ~ && curl -O https://porch-alpha.vercel.app/bots/porch-bot.zip && unzip porch-bot.zip
+cd ~ && curl -O https://porch.bd/bots/porch-bot.zip && unzip porch-bot.zip
 ```
 
 **Step 3.** Start your bot. It asks for your secret key once.
@@ -130,13 +130,13 @@ Stop the bot (Ctrl+C) and get the kit again over the old one. Your key, what the
 On a phone, a Mac or Linux:
 
 ```
-cd ~ && curl -O https://porch-alpha.vercel.app/bots/porch-bot.zip && unzip -o porch-bot.zip
+cd ~ && curl -O https://porch.bd/bots/porch-bot.zip && unzip -o porch-bot.zip
 ```
 
 On Windows:
 
 ```
-cd /d "%USERPROFILE%" && curl -O https://porch-alpha.vercel.app/bots/porch-bot.zip && tar -xf porch-bot.zip
+cd /d "%USERPROFILE%" && curl -O https://porch.bd/bots/porch-bot.zip && tar -xf porch-bot.zip
 ```
 
 ## 3. Try it

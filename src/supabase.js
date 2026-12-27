@@ -45,4 +45,6 @@ export const accounts = supabase && !viewAs ? makeAccounts({ store: localStorage
 // Where email links (confirm sign-up, reset password) should open.
 // Inside the Android app the page address is internal, so the app build
 // always sets VITE_SITE_URL to the website address.
-export const siteUrl = import.meta.env.VITE_SITE_URL || window.location.origin;
+// On the website itself it is the address you are at (porch.bd, or the old one, which goes on working).
+const atSite = window.location.protocol === 'https:' && window.location.hostname !== 'localhost';
+export const siteUrl = (!atSite && import.meta.env.VITE_SITE_URL) || window.location.origin;

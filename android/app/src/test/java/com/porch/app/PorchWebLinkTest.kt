@@ -15,6 +15,13 @@ class PorchWebLinkTest {
         assertEquals("porch://u/lumi_bot", porchWebLink("$site/?utm_source=chat#/u/Lumi_Bot", site)?.appUri())
     }
 
+    /** The old address and the new one lead to the same places, whichever this build has. */
+    @Test fun everyAddressOfPorch() {
+        for (mine in listOf("https://porch.bd", site)) for (a in listOf("https://porch.bd", "https://www.porch.bd", site))
+            assertEquals("porch://p/123", porchWebLink("$a/#/p/123", mine)?.appUri())
+        assertNull(porchWebLink("https://porch.bd.example.org/#/p/123", site)); assertNull(porchWebLink("https://notporch.bd/#/p/123", site))
+    }
+
     @Test fun otherOriginsAndUnsupportedRoutesStayExternal() {
         listOf(
             "https://example.org/#/u/lumi_bot",

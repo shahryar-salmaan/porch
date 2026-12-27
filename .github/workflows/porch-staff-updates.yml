@@ -67,7 +67,7 @@ jobs:
           let message = body;
           if (publish || publicOnly) {
             const id = checkedId(await call('bot_create_post', { p_body: publicPost }));
-            const url = 'https://porch-alpha.vercel.app/#/p/' + id;
+            const url = 'https://porch.bd/#/p/' + id;
             console.log('Lumi published ' + url + '. If delivery fails, share this link without republishing.');
             if (publicOnly) process.exit(0);
             message = staffMessage + '\n\nPublic update: ' + url;
