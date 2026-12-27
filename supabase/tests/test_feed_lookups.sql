@@ -9,13 +9,15 @@ select id as uid from auth.users where email='feed1671@test' \gset
 select id as viewer from public.profiles where username='feed1671' \gset
 select id as author from public.profiles where username='feed1672' \gset
 delete from public.posts;
+delete from public.follows where follower=:'viewer';
+insert into public.follows(follower,followee,status)
+select :'viewer',id,'accepted' from public.profiles where username in ('feed1672','feed1673','feed1675');
+-- One-way follows clear friendship rows. Seed the legacy cases afterwards.
 insert into public.friendships(requester,addressee,status)
 select case when username='feed1672' then :'viewer'::uuid else id end,
        case when username='feed1672' then id else :'viewer'::uuid end,'accepted'
 from public.profiles where username in ('feed1672','feed1673','feed1674');
-delete from public.follows where follower=:'viewer';
-insert into public.follows(follower,followee,status)
-select :'viewer',id,'accepted' from public.profiles where username in ('feed1672','feed1673','feed1675');
+select test.ok((select count(*)=3 from public.friendships where :'viewer' in (requester,addressee) and status='accepted'), 'fixture has three accepted friendships');
 insert into public.posts(author_id,body,created_at)
 select id,username,now()-interval '1 hour' from public.profiles
 where username in ('feed1672','feed1673','feed1674','feed1675');
