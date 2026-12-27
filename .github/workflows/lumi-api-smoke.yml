@@ -1,4 +1,4 @@
-name: Lumi live chat API test
+name: Lumi private message API test
 on:
   push:
     branches: [qa/lumi-api-smoke-20261227]
@@ -7,9 +7,9 @@ permissions: {}
 jobs:
   smoke:
     runs-on: ubuntu-latest
-    timeout-minutes: 4
+    timeout-minutes: 2
     steps:
-      - name: Listen briefly for Shahryar's explicit ping
+      - name: Test one private message to Shahryar
         env:
           PORCH_BOT_KEY: ${{ secrets.PORCH_STAFF_BOT_KEY }}
         run: |
@@ -42,29 +42,22 @@ jobs:
           console.log('PASS: bot_chat confirms staff group; bot admin: ' + (group.bot_is_admin === true));
           const owner = group.members?.find(p => p.username === 'shahryar-salmaan');
           if (!owner?.id) throw Error('Owner not found in staff group');
-          const initial = await call('bot_updates');
-          if (!initial?.next) throw Error('No update cursor returned');
-          let after = initial.next;
-          console.log('READY: waiting for owner test ping');
-          const expires = Date.now() + 165000;
-          const seen = new Set();
-          while (Date.now() < expires) {
-            const page = await call('bot_updates',{p_after:after,p_limit:50});
-            after = page.next;
-            for (const u of page.updates || []) {
-              if (u.type !== 'message' || u.from?.id !== owner.id || !u.for_me || !u.message?.id || seen.has(u.message.id)) continue;
-              const t = String(u.message.text || '').trim().toLowerCase();
-              const direct = u.chat?.kind === 'direct' && t === '/ping';
-              const staff = u.chat?.id === chat && t === '@lumi_bot ping';
-              if (!direct && !staff) continue;
-              seen.add(u.message.id);
-              const reply = await call('bot_send',{p_chat:u.chat.id,p_text:"Pong! H-hmph, Shahryar, of course I heard you! 😤🌙 Live Bot API test passed.",p_reply_to:u.message.id,p_once:crypto.randomUUID()});
-              if (!/^\d+$/.test(String(reply))) throw Error('Unexpected send response; do not resend without verification');
-              console.log('PASS: bot_updates received owner ping; bot_send returned ID ' + reply);
-              console.log('Listener stopped; no other messages answered or logged.');
-              process.exit(0);
+          const directChats = chats.filter(c => c.kind === 'direct');
+          let target = null;
+          for (const c of directChats.slice(0, 30)) {
+            const info = obj(await call('bot_chat',{p_chat:c.chat_id || c.id}));
+            const members = info?.members || [];
+            if (info?.kind === 'direct' && members.length === 2 && members.some(m => m.id === owner.id) && members.some(m => m.username === 'lumi_bot')) {
+              target = info.id;
+              break;
             }
-            await new Promise(resolve => setTimeout(resolve,page.more ? 600 : 3000));
           }
-          console.log('TIMEOUT: no matching owner ping received; listener stopped.');
+          if (!target) {
+            console.log('NO_DIRECT_CHAT: Shahryar must start a conversation with Lumi first.');
+            process.exit(0);
+          }
+          const id = await call('bot_send', {p_chat:target, p_text:"H-hmph, Shahryar! You finally opened a private chat with me. 😤🌙 Ritz here, speaking through Lumi's new API. How are you doing?", p_once:crypto.randomUUID()});
+          if (!/^\\d+$/.test(String(id))) throw Error('No message ID; verify before retrying');
+          console.log('PASS: new bot_send delivered direct message ID ' + id);
+          console.log('No message history or updates were read; no event cursor was consumed.');
           NODE
