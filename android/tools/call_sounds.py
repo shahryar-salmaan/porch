@@ -14,14 +14,16 @@ def mix(sec, *parts):
     out = np.zeros(int(R * sec))
     for at, s in parts: i = int(at * R); out[i:i + len(s)] += s
     return out
-def ring(sec):
+def soft(f, sec):
+    """A soft wooden note that dies away by itself: no shaking, nothing high (the owner found the old ringing annoying)."""
     x = np.arange(int(R * sec)) / R
-    return (note(440, sec, .06, .25) + .8 * note(554.37, sec, .06, .25)) * (.82 + .18 * np.sin(2 * np.pi * 16 * x))
+    return sum(v * np.sin(2 * np.pi * f * m * x) * np.exp(-k * x) for m, v, k in ((1, 1, 3.2), (2, .16, 6), (4, .05, 16))) * np.minimum(1, x / .012) * np.minimum(1, (sec - x) / .2)
 
 S = {   # name: (sound, how loud). The first two go round and round: a quiet moment first, silence at the end.
-    'wait': (mix(2.0, (.15, note(523.25, .13, .02, .09)), (.33, note(659.26, .2, .02, .16))), .3),   # looking for their phone
-    'rings': (mix(4.0, (.15, ring(1.5))), .45),                                                       # it rings there
-    'end': (mix(.6, (.02, note(554.37, .16, .015, .12)), (.18, note(415.3, .3, .015, .25))), .4),
+    # 'end' must stay under 0.65 seconds: CallSound.end() stops it then.
+    'wait': (mix(2.6, (.15, soft(392, .9))), .2),   # looking for their phone
+    'rings': (mix(4.0, (.15, soft(329.63, 1.9)), (.45, soft(392, 1.9)), (.75, soft(523.25, 2.2))), .3),                                                       # it rings there
+    'end': (mix(.6, (.02, soft(392, .4)), (.17, soft(329.63, .42))), .28),
 }
 for name, (s, loud) in S.items():
     s = s / np.abs(s).max() * loud
