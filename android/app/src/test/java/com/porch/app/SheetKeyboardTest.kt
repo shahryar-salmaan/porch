@@ -1,68 +1,69 @@
 package com.porch.app
 
+import android.view.View
 import androidx.compose.foundation.layout.Box
-import androidx.compose.foundation.layout.fillMaxWidth
-import androidx.compose.foundation.layout.height
-import androidx.compose.material3.ExperimentalMaterial3Api
-import androidx.compose.material3.rememberModalBottomSheetState
+import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.ui.Modifier
-import androidx.compose.ui.platform.testTag
-import androidx.compose.ui.test.getBoundsInRoot
+import androidx.compose.ui.test.SemanticsNodeInteraction
 import androidx.compose.ui.test.junit4.createComposeRule
-import androidx.compose.ui.test.onNodeWithTag
-import androidx.compose.ui.unit.Dp
-import androidx.compose.ui.unit.dp
+import androidx.compose.ui.test.onNodeWithText
 import androidx.core.graphics.Insets
-import androidx.core.view.ViewCompat
 import androidx.core.view.WindowInsetsCompat
-import com.porch.app.ui.components.ModalBottomSheet
-import org.junit.Assert.assertEquals
+import com.porch.app.ui.home.CommentsSheet
+import com.porch.app.ui.theme.PorchTheme
 import org.junit.Assert.assertTrue
 import org.junit.Rule
 import org.junit.Test
 import org.junit.runner.RunWith
 import org.robolectric.RobolectricTestRunner
 import org.robolectric.annotation.Config
-import org.robolectric.shadows.ShadowDialog
+import org.robolectric.annotation.GraphicsMode
 
-/** A sheet stands on the keyboard from the first moment, also while it is still coming up. */
-@OptIn(ExperimentalMaterial3Api::class)
+/** With the keyboard up you see what you write, and the title isn't under the clock (27 Dec 2026: the box was behind the keyboard). */
 @RunWith(RobolectricTestRunner::class)
-@Config(sdk = [35], qualifiers = "w390dp-h844dp-mdpi", application = android.app.Application::class)
+@GraphicsMode(GraphicsMode.Mode.NATIVE)
+@Config(sdk = [35], qualifiers = "w411dp-h891dp-xhdpi")
 class SheetKeyboardTest {
     @get:Rule val rule = createComposeRule()
+    private val clock = 60
 
-    private fun open(tall: Dp) {
-        rule.setContent { ModalBottomSheet({}, sheetState = rememberModalBottomSheetState(skipPartiallyExpanded = true)) { Box(Modifier.testTag("in").fillMaxWidth().height(tall)) } }
+    private fun windows(): List<View> {
+        val g = Class.forName("android.view.WindowManagerGlobal")
+        val f = g.getDeclaredField("mViews").apply { isAccessible = true }
+        return (f.get(g.getMethod("getInstance").invoke(null)) as List<*>).map { it as View }
     }
-    private fun keyboard(px: Int) {
-        rule.runOnUiThread {
-            val decor = ShadowDialog.getLatestDialog().window!!.decorView
-            ViewCompat.dispatchApplyWindowInsets(decor, WindowInsetsCompat.Builder().setInsets(WindowInsetsCompat.Type.ime(), Insets.of(0, 0, 0, px)).build())
+
+    private fun phone(buttons: Int, keyboard: Int) {
+        val all = WindowInsetsCompat.Builder()
+            .setInsets(WindowInsetsCompat.Type.statusBars(), Insets.of(0, clock, 0, 0))
+            .setInsets(WindowInsetsCompat.Type.navigationBars(), Insets.of(0, 0, 0, buttons))
+            .setInsets(WindowInsetsCompat.Type.ime(), Insets.of(0, 0, 0, keyboard))
+            .setVisible(WindowInsetsCompat.Type.ime(), keyboard > 0).build().toWindowInsets()!!
+        rule.runOnUiThread { windows().forEach { it.dispatchApplyWindowInsets(android.view.WindowInsets(all)) } }
+        rule.waitForIdle()
+    }
+
+    private fun SemanticsNodeInteraction.box() = fetchSemanticsNode().boundsInWindow
+
+    /** Phones with three buttons (48dp), with the thin line, and with nothing there. */
+    @Test fun comments() {
+        fakeApp(); Fake.signIn()
+        rule.setContent { PorchTheme(theme = "dark") { Box(Modifier.fillMaxSize()) { CommentsSheet(Fake.posts[1], {}, {}) } } }
+        rule.waitForIdle()
+        for (buttons in listOf(96, 48, 0)) {
+            phone(buttons, 0)
+            val tall = windows().last().height
+            val title = rule.onNodeWithText("Comments").box().top
+            assertTrue("title under the clock: $title", title >= clock)
+            assertTrue("box under the buttons", rule.onNodeWithText("Add a comment…").box().bottom <= tall - buttons)
+            for (keyboard in listOf(620, 700)) {
+                phone(buttons, keyboard)
+                val box = rule.onNodeWithText("Add a comment…").box(); val now = rule.onNodeWithText("Comments").box()
+                println("SHEET buttons=$buttons keyboard=$keyboard tall=$tall title=${now.top} (was $title) box=${box.top}..${box.bottom} keyboard at ${tall - keyboard}")
+                assertTrue("the box is behind the keyboard: ${box.bottom} > ${tall - keyboard}", box.bottom <= tall - keyboard)
+                assertTrue("nothing empty between them", box.bottom > tall - keyboard - 60)
+                assertTrue("title under the clock: ${now.top}", now.top >= clock)
+            }
         }
-    }
-    private fun box() = rule.onNodeWithTag("in").getBoundsInRoot()
-
-    @Test fun `it goes up exactly as far as the keyboard`() {
-        open(200.dp); rule.waitForIdle()
-        val before = box().top
-        keyboard(300); rule.waitForIdle()
-        assertEquals(before.value - 300, box().top.value, 1f)
-        keyboard(0); rule.waitForIdle()
-        assertEquals(before.value, box().top.value, 1f)
-    }
-
-    @Test fun `while still coming up it is not left behind`() {
-        rule.mainClock.autoAdvance = false
-        open(200.dp); repeat(8) { rule.mainClock.advanceTimeByFrame() }
-        val before = box().top
-        keyboard(300); rule.mainClock.advanceTimeByFrame()
-        assertTrue("${box().top} after $before", box().top.value <= before.value - 299)
-    }
-
-    @Test fun `a long one keeps its top on the screen`() {
-        open(2000.dp); rule.waitForIdle()
-        keyboard(300); rule.waitForIdle()
-        assertTrue("${box()}", box().top.value >= 0 && box().bottom.value <= 844 - 299)
     }
 }

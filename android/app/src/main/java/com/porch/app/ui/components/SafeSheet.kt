@@ -66,8 +66,8 @@ fun ModalBottomSheet(
         scrimColor = scrimColor, dragHandle = dragHandle, contentWindowInsets = contentWindowInsets, properties = properties,
     ) {
         // asked here, inside the sheet: its window has a keyboard of its own
-        val ime = WindowInsets.ime; val bars = WindowInsets.navigationBars
-        SideEffect { keys.ime = ime; keys.bars = bars }
+        val ime = WindowInsets.ime; val bars = WindowInsets.navigationBars; val top = WindowInsets.systemBars.union(WindowInsets.displayCutout)
+        SideEffect { keys.ime = ime; keys.bars = bars; keys.top = top }
         val keyboard = LocalSoftwareKeyboardController.current
         // going away: the keyboard goes down with the sheet, not after it
         LaunchedEffect(sheetState) {
@@ -81,6 +81,9 @@ fun ModalBottomSheet(
 internal class KeyboardLift {
     var ime by mutableStateOf<WindowInsets?>(null)
     var bars by mutableStateOf<WindowInsets?>(null)
+    var top by mutableStateOf<WindowInsets?>(null)
+    /** The room for the clock. Material takes it out of a sheet that is lower down, and doesn't know this one is lifted up to there. */
+    fun clock(density: Density): Int = minOf(px(density), top?.getTop(density) ?: 0)
     fun px(density: Density): Int = maxOf(0, (ime?.getBottom(density) ?: 0) - (bars?.getBottom(density) ?: 0))
 }
 
@@ -101,7 +104,7 @@ private fun Modifier.onKeyboard(keys: KeyboardLift, color: Color, offset: () -> 
 
 /** A long sheet is shorter while the keyboard is there, so its top stays on the screen. */
 private fun Modifier.roomAbove(keys: KeyboardLift) = layout { measurable, constraints ->
-    val most = if (constraints.hasBoundedHeight) maxOf(0, constraints.maxHeight - keys.px(this)) else constraints.maxHeight
+    val most = if (constraints.hasBoundedHeight) maxOf(0, constraints.maxHeight - keys.px(this) - keys.clock(this)) else constraints.maxHeight
     val inside = measurable.measure(constraints.copy(minHeight = minOf(constraints.minHeight, most), maxHeight = most))
     layout(inside.width, inside.height) { inside.place(0, 0) }
 }
