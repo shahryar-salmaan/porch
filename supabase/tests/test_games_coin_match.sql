@@ -114,11 +114,13 @@ delete from public.blocks where blocker = :'p_bob' and blocked = :'p_alice';
 insert into public.friendships (requester, addressee, status) values (:'p_bob', :'p_alice', 'accepted');
 select test.ok(pg_temp.total() = :before, 'still no coins made or lost');
 
--- the owner's limits
+-- no limit a day, unless the owner sets one
 insert into public.coin_ledger (profile_id, amount, kind) select :'p_bob', -1, 'match_in' from generate_series(1, 5);
 set role authenticated;
 select set_config('request.jwt.claim.sub', :'bob', false);
 select public.game_start(:'p_alice', 'tictactoe') as e \gset
+select test.ok((public.coin_match_info() ->> 'left')::int = 1000000, 'after five matches there are still more');
+reset role; insert into porch_private.rules (key, value) values ('games.coin_per_day', 5); set role authenticated;
 select test.expect_error(format($$select public.coin_match(%L, 5)$$, :'e'), 'coin_match_enough');
 select test.ok((public.coin_match_info() ->> 'left')::int = 0 and (public.coin_match_info() ->> 'most')::int = 1000000000, 'the app knows the limits');
 select test.expect_error(format($$update public.game_matches set coins_state = 'on' where id = %L$$, :'e'), 'permission denied');

@@ -151,7 +151,7 @@ internal fun CoinMatchBody(info: CoinMatchInfo?, error: String?, kind: String, o
             Column(Modifier.padding(top = Space.md)) {
                 ItemRow("Play a friend", "Pick them, then agree on the coins together", PorchIcons.People, onClick = onFriend)
                 ItemRow("Find a player", "Somebody new; you say the most you'd put in", PorchIcons.Search, onClick = onFind)
-                Text(leftToday(info.left), style = MaterialTheme.typography.bodySmall, color = MaterialTheme.colorScheme.onSurfaceVariant, modifier = Modifier.padding(horizontal = Space.lg, vertical = Space.sm))
+                if (leftToday(info.left).isNotEmpty()) Text(leftToday(info.left), style = MaterialTheme.typography.bodySmall, color = MaterialTheme.colorScheme.onSurfaceVariant, modifier = Modifier.padding(horizontal = Space.lg, vertical = Space.sm))
             }
         }
         if (list.isNotEmpty()) item { Section("Your Coin matches") }
