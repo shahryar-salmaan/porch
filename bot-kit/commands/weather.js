@@ -1,6 +1,12 @@
 // Weather from open-meteo.com: free, no account needed.
 const SKY = [[0, '☀️ Clear'], [2, '🌤️ Mostly clear'], [3, '☁️ Cloudy'], [48, '🌫️ Fog'], [57, '🌦️ Drizzle'], [67, '🌧️ Rain'], [77, '❄️ Snow'], [82, '🌧️ Showers'], [99, '⛈️ Thunderstorm']];
-const get = async (url) => (await fetch(url, { signal: AbortSignal.timeout(15000) })).json();
+async function get(url) {
+  const response = await fetch(url, { signal: AbortSignal.timeout(15000) });
+  if (!response.ok) throw new Error('Weather service unavailable');
+  const data = await response.json();
+  if (!data || data.error) throw new Error('Invalid weather response');
+  return data;
+}
 
 export default {
   name: 'weather',

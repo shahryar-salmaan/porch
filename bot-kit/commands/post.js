@@ -8,6 +8,6 @@ export default {
   async run(ctx) {
     if (!ctx.text) return ctx.reply(`Like this: ${ctx.config.prefix}${this.usage}`);
     await ctx.api.call('post', { text: ctx.text });
-    return ctx.reply('Posted.');
+    await ctx.reply('Posted.').catch(() => console.error('Posted, but confirmation failed.'));
   },
 };
