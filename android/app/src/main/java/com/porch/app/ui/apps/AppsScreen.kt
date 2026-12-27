@@ -94,13 +94,12 @@ object MiniStart {
 /** One prayer in the strip on the day card. */
 internal data class PrayerSpot(val name: String, val time: String, val next: Boolean, val passed: Boolean)
 
-/** What the big tiles show before an app is opened. */
+/** What the big tiles show before an app is opened: how many and when, never a title or an amount (the owner's wish). */
 internal class AppsLook(
     val prayers: List<PrayerSpot> = emptyList(), val nextPrayer: String = "",
-    val notes: List<String> = emptyList(), val noteCount: Int = 0,
+    val noteCount: Int = 0,
     val open: Int = 0, val dueToday: Int = 0, val doneToday: Int = 0,
     val event: Pair<LocalDate, MiniEvent>? = null,
-    val spent: Double? = null, val week: List<Double> = emptyList(),
     val short: Map<MiniApp, String> = emptyMap(),
 )
 
@@ -142,15 +141,11 @@ fun AppsScreen(onOpen: (MiniApp) -> Unit) {
     val tasks by MiniApps.tasks.rows.collectAsState()
     val events by MiniApps.events.rows.collectAsState()
     val entries by MiniApps.entries.rows.collectAsState()
-    val accounts by MiniApps.accounts.rows.collectAsState()
     val birthdays by Birthdays.list.collectAsState()
     // tasks ticked here stay in view, crossed out, so a wrong tap can be undone
     var ticked by remember(me.id) { mutableStateOf(emptySet<String>()) }
     val date = now.toLocalDate()
     val today = date.toString()
-    // taka only: money of different currencies is never added together
-    val taka = remember(entries, accounts) { val other = accounts.filter { it.currency != "BDT" }.map { it.id }.toSet(); entries.filter { it.kind == "expense" && it.accountId !in other } }
-    val spent = remember(taka, today) { cents(taka.filter { it.happenedOn.startsWith(today.take(7)) }.sumOf { it.amount }) }
     val (prayer, prayerAt) = PrayerTimes.next(com.porch.app.PorchApp.instance)
     // the chosen city can be in another time zone than the phone
     val cityNow = now.atZone(ZoneId.systemDefault()).withZoneSameInstant(PrayerTimes.zoneOf(PrayerTimes.city(com.porch.app.PorchApp.instance))).toLocalDateTime()
@@ -173,8 +168,8 @@ fun AppsScreen(onOpen: (MiniApp) -> Unit) {
     fun line(app: MiniApp): String = when (app) {
         MiniApp.Notes -> notes.count(::inNotes).let { if (it == 0) "Ideas, lists, anything" else if (it == 1) "1 note" else "$it notes" }
         MiniApp.Tasks -> tasks.count { !it.done }.let { if (it == 0) "Plan your day" else "$it to do" }
-        MiniApp.Calendar -> (1L..7L).firstNotNullOfOrNull { n -> date.plusDays(n).let { d -> events.firstOrNull { it.on(d) }?.let { "${dayLabel(d)}: ${it.title}" } } } ?: "Your month and events"
-        MiniApp.Wallet -> if (entries.isEmpty()) "Track your money" else "৳${money(spent)} this month"
+        MiniApp.Calendar -> (1L..7L).firstNotNullOfOrNull { n -> date.plusDays(n).let { d -> events.firstOrNull { it.on(d) }?.let { "Next: ${dayLabel(d)}" } } } ?: "Your month and events"
+        MiniApp.Wallet -> if (entries.isEmpty()) "Track your money" else "See this month"
         MiniApp.Prayer -> PrayerTimes.city(com.porch.app.PorchApp.instance).name
         // no days and no names here: someone glancing at the screen (or a screenshot) shouldn't learn you count anything
         MiniApp.Streaks -> "Only you see it"
@@ -188,15 +183,12 @@ fun AppsScreen(onOpen: (MiniApp) -> Unit) {
         PrayerTimes.today(com.porch.app.PorchApp.instance).let { t -> listOf("Fajr" to t[0], "Dhuhr" to t[2], "Asr" to t[3], "Maghrib" to t[4], "Isha" to t[5]) }
             .map { (n, at) -> PrayerSpot(n, PrayerTimes.clock(if (n == prayer) prayerAt.toLocalTime() else at).substringBefore(' '), n == prayer, n != prayer && cityNow.toLocalDate().atTime(at).isBefore(cityNow)) }
     }
-    val written = remember(notes) { notes.filter { !it.archived && !it.isEmpty() } }
     val look = AppsLook(
         prayers, "$prayer ${untilText(cityNow, prayerAt)}",
-        // names only, never what's written: someone may be looking over your shoulder
-        notes = remember(written) { written.sortedWith(compareByDescending<com.porch.app.data.MiniNote> { it.pinned }.thenByDescending { placeOf(it) }).map { it.title.trim() }.filter { it.isNotEmpty() }.take(2) }, noteCount = written.size,
+        noteCount = remember(notes) { notes.count { !it.archived && !it.isEmpty() } },
         open = tasks.count { !it.done }, dueToday = tasks.count { !it.done && it.dueOn != null && it.dueOn <= today },
         doneToday = tasks.count { t -> t.done && com.porch.app.data.parseInstant(t.doneAt)?.atZone(ZoneId.systemDefault())?.toLocalDate() == date },
         event = remember(events, date) { (0L..45L).firstNotNullOfOrNull { n -> date.plusDays(n).let { d -> events.filter { it.on(d) }.minByOrNull { it.startTime ?: "" }?.let { d to it } } } },
-        spent = spent.takeIf { entries.isNotEmpty() }, week = remember(taka, today) { (6L downTo 0L).map { n -> date.minusDays(n).toString().let { d -> taka.filter { it.happenedOn == d }.sumOf { it.amount } } } },
         short = mapOf(
             MiniApp.Prayer to PrayerTimes.city(com.porch.app.PorchApp.instance).name,
             MiniApp.Streaks to "Private",
@@ -317,7 +309,7 @@ private fun AppIcon(app: MiniApp, size: Int) =
 
 /** There is something of your own to show on the tile, so the row needs its full height. */
 private fun AppsLook?.has(app: MiniApp) = this != null && when (app) {
-    MiniApp.Notes -> notes.isNotEmpty(); MiniApp.Tasks -> open > 0; MiniApp.Calendar -> event != null; MiniApp.Wallet -> spent != null; else -> false
+    MiniApp.Notes -> noteCount > 0; MiniApp.Tasks -> open > 0; MiniApp.Calendar -> event != null; else -> false
 }
 
 /** Notes, Tasks, Calendar and Wallet: a look at what's inside. */
@@ -334,10 +326,7 @@ private fun BigTile(app: MiniApp, line: String, look: AppsLook?, date: LocalDate
         Spacer(Modifier.height(10.dp))
         Column(Modifier.heightIn(min = if (tall) 52.dp else 0.dp), verticalArrangement = Arrangement.spacedBy(3.dp)) {
             when {
-                app == MiniApp.Notes && look != null && look.notes.isNotEmpty() -> {
-                    look.notes.forEach { Text(it, style = MaterialTheme.typography.bodyMedium, fontWeight = FontWeight.Medium, maxLines = 1, overflow = TextOverflow.Ellipsis) }
-                    (look.noteCount - look.notes.size).let { if (it > 0) Small("and $it more") }
-                }
+                app == MiniApp.Notes && look != null && look.noteCount > 0 -> Big(if (look.noteCount == 1) "1 note" else "${look.noteCount} notes")
                 app == MiniApp.Tasks && look != null && look.open > 0 -> {
                     Big("${look.open} to do")
                     if (look.dueToday > 0) {
@@ -348,18 +337,8 @@ private fun BigTile(app: MiniApp, line: String, look: AppsLook?, date: LocalDate
                     } else Small("Nothing due today")
                 }
                 app == MiniApp.Calendar && look?.event != null -> look.event.let { (d, e) ->
-                    Text(e.title, style = MaterialTheme.typography.bodyMedium, fontWeight = FontWeight.Medium, maxLines = 2, overflow = TextOverflow.Ellipsis)
-                    Small((if (d == date) "Today" else dayLabel(d)) + (parseTime(e.startTime)?.let { ", " + PrayerTimes.clock(it) } ?: ""))
-                }
-                app == MiniApp.Wallet && look?.spent != null -> {
-                    Big("৳${money(look.spent)}")
-                    Row(verticalAlignment = Alignment.Bottom) {
-                        Box(Modifier.weight(1f)) { Small("this month") }
-                        val top = look.week.maxOrNull() ?: 0.0
-                        if (top > 0) Row(Modifier.height(22.dp).clearAndSetSemantics { contentDescription = "The last 7 days" }, horizontalArrangement = Arrangement.spacedBy(3.dp), verticalAlignment = Alignment.Bottom) {
-                            look.week.forEachIndexed { i, v -> Box(Modifier.size(5.dp, (3 + 19 * (v / top)).dp).clip(CircleShape).background(app.tint.copy(alpha = if (i == look.week.lastIndex) 1f else 0.5f))) }
-                        }
-                    }
+                    Big(if (d == date) "Today" else dayLabel(d))
+                    Small("Next event" + (parseTime(e.startTime)?.let { ", " + PrayerTimes.clock(it) } ?: ""))
                 }
                 else -> Small(line, 2)
             }

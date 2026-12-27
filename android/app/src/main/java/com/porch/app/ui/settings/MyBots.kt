@@ -50,9 +50,9 @@ internal fun MyBots() {
     LaunchedEffect(tick) { attempt { OwnBots.mine(me.accountId) }.onSuccess { bots = it; problem = null }.onFailure { problem = Errors.message(it) } }
 
     SettingsCard("Your bots") {
-        ItemRow("How to make a bot", "The guide and a ready kit; it runs on a phone too", PorchIcons.Bot) {
-            runCatching { context.startActivity(android.content.Intent(android.content.Intent.ACTION_VIEW, Uri.parse("${BuildConfig.SITE_URL}/bots/index.html"))) }
-        }
+        fun page(name: String) { runCatching { context.startActivity(android.content.Intent(android.content.Intent.ACTION_VIEW, Uri.parse("${BuildConfig.SITE_URL}/bots/$name"))) } }
+        ItemRow("Guide and bot kit", "Step by step, on a phone or a computer", PorchIcons.Bot) { page("index.html") }
+        ItemRow("Porch Bot API", "Everything a bot can ask Porch to do", PorchIcons.Code) { page("api.html") }
         bots?.forEach { b -> BotLine(b) { open = b } }
         if ((bots?.size ?: 3) < 3) ItemRow("Make a new bot", icon = PorchIcons.Plus, onClick = { creating = true })
     }

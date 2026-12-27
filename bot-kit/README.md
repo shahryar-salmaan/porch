@@ -59,11 +59,85 @@ It asks for your secret key once. Paste it (press and hold, then Paste) and pres
 
 **Very slow download?** Write `termux-change-repo`, choose **Mirrors in Asia**, and do step 1 again.
 
-### On a computer or a server
+### On a Windows PC
 
-Install Node.js 22 or newer from nodejs.org, download and unzip <https://porch-alpha.vercel.app/bots/porch-bot.zip>, open a terminal in that folder and write `npm start`.
+**Step 1.** Open [nodejs.org](https://nodejs.org), download Node.js (the button that says **LTS**), open the file and press **Next** until it is done.
 
-On a server without a screen, give the key as `PORCH_BOT_KEY` and let something like `systemd` or `pm2` start it again when it stops.
+**Step 2.** Press the Windows key, write `cmd` and open **Command Prompt**. Get the kit: copy this, paste it with a right click and press Enter.
+
+```
+curl -O https://porch-alpha.vercel.app/bots/porch-bot.zip && tar -xf porch-bot.zip
+```
+
+**Step 3.** Start your bot.
+
+```
+cd /d "%USERPROFILE%\porch-bot" && npm start
+```
+
+It asks for your secret key once. Paste it with a right click and press Enter. When you see `@weather_bot is running`, write to your bot in Porch.
+
+**Your commands** are in the folder `porch-bot`, inside your user folder (`C:\Users\your name\porch-bot`). Open the files with Notepad or, much nicer, the free Visual Studio Code.
+
+**Keep it running:** leave the window open and the PC awake (Settings, System, Power, **Sleep: Never**). When the window closes, the bot sleeps.
+
+**Start it again later:** open Command Prompt and do step 3 again.
+
+### On a Mac or Linux
+
+**Step 1.** Install Node.js 22 or newer: on a Mac from [nodejs.org](https://nodejs.org), on Ubuntu with `sudo snap install node --classic`. The one from `apt` is often too old, and then your bot answers slowly.
+
+**Step 2.** Open **Terminal** and get the kit.
+
+```
+cd ~ && curl -O https://porch-alpha.vercel.app/bots/porch-bot.zip && unzip porch-bot.zip
+```
+
+**Step 3.** Start your bot. It asks for your secret key once.
+
+```
+cd ~/porch-bot && npm start
+```
+
+### On a server, day and night
+
+Do the steps for Linux, start the bot once and give it the key. Stop it with Ctrl+C. Then `pm2` keeps it running, also after a mistake:
+
+```
+sudo npm install -g pm2 && cd ~/porch-bot && pm2 start index.js --name porch-bot && pm2 save
+```
+
+Write `pm2 startup` and do what it says, so that the bot also starts after the server restarts. `pm2 logs porch-bot` shows what the bot does. You can also give the key as `PORCH_BOT_KEY`, without `config.json`.
+
+### From your phone to a PC
+
+Copy `config.json`, `data.json` and your own files in `commands` and `events` to the same places on the PC. Or press **New key** in Porch and give the PC the new one. Run the bot in **one place only**: two at once answer everything twice.
+
+### What you see while it runs
+
+```
+19:04:11  Connected: messages come at once.
+19:04:32  @sam in Tea group: /weather (done in 0.8 s)
+19:05:10  @dip: spoke to the bot
+```
+
+It shows who used the bot and how long the answer took, never what people wrote. For no such lines, put `"logs": false` in `config.json`. To write a line of your own in a command, use `console.log('hello')`.
+
+### Get the newest kit
+
+Stop the bot (Ctrl+C) and get the kit again over the old one. Your key, what the bot remembers and your own files stay; only the files that came with the kit are replaced, so give your own commands their own names.
+
+On a phone, a Mac or Linux:
+
+```
+cd ~ && curl -O https://porch-alpha.vercel.app/bots/porch-bot.zip && unzip -o porch-bot.zip
+```
+
+On Windows:
+
+```
+cd /d "%USERPROFILE%" && curl -O https://porch-alpha.vercel.app/bots/porch-bot.zip && tar -xf porch-bot.zip
+```
 
 ## 3. Try it
 
@@ -112,7 +186,7 @@ What it can use:
 | `ctx.text`, `ctx.args` | the words after the command, together or one by one |
 | `ctx.from` | who wrote it: `id`, `username`, `name`, `avatar` |
 | `ctx.chat`, `ctx.isGroup` | where; there is no `ctx.chat` in posts and comments |
-| `ctx.quoted` | the message or comment they answered to |
+| `ctx.quoted` | the message or comment they answered to: `ctx.quoted.text`, `ctx.quoted.from.name`, `ctx.quoted.id` (empty when they answered to nothing) |
 | `ctx.post`, `ctx.comment` | when it was called under a post |
 | `ctx.reply('Hi')` | answers them, in a chat or in the comments |
 | `ctx.send('Hi')` | writes without quoting |
@@ -265,6 +339,25 @@ export default {
 };
 ```
 
+### Use the message somebody answered to: `commands/save.js`
+
+Answer to any message with `/save`, and `/save list` shows them again:
+
+```js
+export default {
+  name: 'save',
+  about: 'Keeps the message you answer to',
+  usage: 'save (as an answer to a message), or: save list',
+  async run(ctx) {
+    const kept = ctx.store.get('kept:' + ctx.from.id, []);
+    if (ctx.args[0] === 'list') return ctx.reply(kept.length ? kept.join('\n') : 'Nothing saved yet.');
+    if (!ctx.quoted?.text) return ctx.reply('Answer to a message with /save.');
+    ctx.store.set('kept:' + ctx.from.id, [...kept, `${ctx.quoted.from.name}: ${ctx.quoted.text}`].slice(-20));
+    return ctx.react('👍');
+  },
+};
+```
+
 ### A message every morning: `commands/morning.js` and `events/morning.js`
 
 The command turns it on in a chat:
@@ -349,4 +442,7 @@ export default {
 | It doesn't answer in a group | is it still running? Was it added to the group? Try `@yourbot help` |
 | `the bot is not an admin of this group` | an admin of the group has to make it one |
 | `posting needs approval` | ask for it in Settings, Developer |
+| It answers slowly | get the newest kit (see above). On a phone, write `termux-wake-lock` first and give Termux "Unrestricted" battery use. `node -v` should say 22 or more |
+| Windows: `running scripts is disabled` | that is PowerShell; use **Command Prompt** (`cmd`), or write `node index.js` instead of `npm start` |
+| Windows: `'node' is not recognized` | close Command Prompt and open it again after installing Node.js |
 | `⏳` on your message | you used that command a moment ago; wait a little |

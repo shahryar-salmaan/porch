@@ -108,7 +108,7 @@ fun AuthScreen(adding: String? = null, onCancel: () -> Unit = {}) {
             Mode.SignUp -> {
                 if (name.isBlank()) { error = "Enter your name."; return }
                 if (!validUsername(username)) { error = Errors.USERNAME_RULE; return }
-                if (usernameState == "taken") { error = "That username is taken. Try another."; return }
+                if (usernameState == "taken") { error = "That username isn't available. Try another."; return }
                 pwProblem?.let { error = it; return }
                 if (!agreed) { error = "Please confirm you are 18 or older and agree to the Terms of Service."; return }
             }
@@ -214,7 +214,7 @@ fun AuthScreen(adding: String? = null, onCancel: () -> Unit = {}) {
                                     when (usernameState) {
                                         "checking" -> "Checking…"
                                         "ok" -> "✓ @$username is available"
-                                        "taken" -> "That username is taken"
+                                        "taken" -> "That username isn't available"
                                         "bad_username" -> if (username.endsWith("bot")) "Only bots can have usernames ending in \"bot\"" else Errors.USERNAME_RULE
                                         else -> "This is how friends find you. You can change it later."
                                     },

@@ -48,7 +48,7 @@ export function PersonCard({ chat, member, amAdmin, onChanged, onEvent, onClose 
     ['person', t('viewProfile'), () => go(`#/u/${encodeURIComponent(p.username)}`)],
   ].filter(Boolean);
   const more = [
-    other && amAdmin && !p.is_bot && (member.role === 'admin'
+    other && amAdmin && (member.role === 'admin'
       ? ['shield', t('removeAdmin'), async () => (await ask(t('removeAdminAsk', { name }), { danger: false, confirm: t('removeAdmin') })) && change('set_group_admin', { p_admin: false })]
       : ['shield', t('makeAdmin'), async () => (await change('set_group_admin', { p_admin: true })) && toast(t('adminNow', { name }))]),
     other && amAdmin && ['leave', t('removeFromGroup'), async () => (await ask(t('confirmRemoveMember'), { danger: true, confirm: t('remove') }))

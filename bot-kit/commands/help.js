@@ -10,7 +10,14 @@ export default {
       return ctx.reply([`${p}${one.usage || one.name}`, one.about, one.aliases?.length && `Also: ${one.aliases.map((a) => p + a).join(', ')}`,
         one.who && one.who !== 'everyone' && `For: ${one.who}`].filter(Boolean).join('\n'));
     }
-    const list = ctx.bot.all.filter((c) => !c.hidden).map((c) => `${p}${c.name}: ${c.about || ''}`);
-    return ctx.reply(`Here is what I can do:\n${list.join('\n')}`);
+    // everyone sees only what they can use here
+    const [admin, owner] = [ctx.isGroup && await ctx.isAdmin(), ctx.isOwner()];
+    const here = ctx.bot.all.filter((c) => !c.hidden && (!c.where || c.where === 'any' || (c.where === 'group' ? ctx.isGroup : ctx.chat)));
+    const part = (title, who) => {
+      const list = here.filter((c) => (c.who || 'everyone') === who).map((c) => `${p}${c.name}: ${c.about || ''}`);
+      return list.length ? `${title}\n${list.join('\n')}` : '';
+    };
+    return ctx.reply([part('Here is what I can do:', 'everyone'), admin && part('For admins of this group:', 'group admin'),
+      owner && part('Only for you, my owner:', 'bot owner')].filter(Boolean).join('\n\n'));
   },
 };

@@ -513,7 +513,6 @@ label.check input { width: auto; margin-top: 3px; }
 .pill.danger { background: var(--danger); color: #fff; }
 .audit-row { display: grid; grid-template-columns: 90px 1.2fr 1.2fr 1fr 2fr; gap: 8px; padding: 6px 0; border-top: 1px solid var(--line); overflow-wrap: anywhere; }
 @media (max-width: 640px) { .audit-row { grid-template-columns: 1fr 1fr; } }
-.settings-nav { display: flex; flex-wrap: wrap; gap: 6px; }
 .search-row { display: flex; gap: 10px; padding: 10px 0; border-top: 1px solid var(--line); color: inherit; text-decoration: none; }
 .search-row:first-child { border-top: 0; }
 .search-row .grow { flex: 1; min-width: 0; }
@@ -701,8 +700,6 @@ select.audience { appearance: none; -webkit-appearance: none; font: inherit; fon
 .topbar-inner > .menu-wrap { margin-left: 4px; }
 @media (min-width: 641px) { .topbar-inner > .menu-wrap { margin-left: 8px; } }
 /* Settings sections: one scrolling row of pills, like app filters */
-.card.settings-nav { flex-wrap: wrap; border: 0; padding: 4px 16px 10px; margin: 0 -16px 8px; background: transparent; border-radius: 0; border-bottom: 1px solid var(--line); }
-.settings-nav .btn { max-width: 100%; white-space: normal; overflow-wrap: anywhere; flex: none; }
 
 /* ---------- chat extras: menus, voice, event lines ---------- */
 .menu button { display: flex; align-items: center; gap: 10px; }
@@ -2396,14 +2393,9 @@ input.ma-check { width: 20px; height: 20px; flex: none; margin: 0; }
 .app-ghost { position: absolute; right: -8px; bottom: -14px; color: var(--tint); opacity: .13; pointer-events: none; }
 .app-add { position: absolute; top: 10px; right: 4px; display: grid; place-items: center; width: 40px; height: 40px; border-radius: 50%; color: var(--tint); }
 .app-add:hover { background: color-mix(in srgb, var(--tint) 20%, transparent); }
-.look-line { overflow: hidden; text-overflow: ellipsis; white-space: nowrap; font-weight: 500; }
-.look-line.two { white-space: normal; display: -webkit-box; -webkit-line-clamp: 2; -webkit-box-orient: vertical; }
 .look-big { font-size: 20px; line-height: 1.25; }
 .look-bar { height: 5px; margin: 2px 0; border-radius: 9px; overflow: hidden; background: color-mix(in srgb, var(--tint) 25%, transparent); }
 .look-bar i { display: block; height: 100%; border-radius: 9px; background: var(--tint); }
-.look-week { display: flex; align-items: flex-end; gap: 3px; height: 22px; }
-.look-week i { width: 5px; border-radius: 5px; background: var(--tint); opacity: .5; }
-.look-week i:last-child { opacity: 1; }
 .app-tiles .app-tile i:has(> svg) { width: 32px; height: 32px; border-radius: 10px; }
 .app-dock { display: grid; grid-auto-flow: column; grid-auto-columns: minmax(0, 1fr); margin-top: 10px; padding: 6px; border-radius: 22px; background: var(--soft); }
 .app-dock .app-tile { align-items: center; gap: 2px; padding: 10px 2px; border-radius: 16px; background: none; text-align: center; font-size: 13px; }
@@ -2712,3 +2704,32 @@ button.note-pic { padding: 0; border: 0; background: none; cursor: pointer; }
 .prob-shots span button { position: absolute; top: 4px; right: 4px; width: 26px; height: 26px; border: 0; border-radius: 50%; display: grid; place-items: center; background: rgb(0 0 0 / .6); color: #fff; cursor: pointer; }
 .prob-add { border: 1px dashed var(--line); border-radius: 12px; background: none; color: var(--muted); display: grid; place-items: center; cursor: pointer; }
 .prob-mine + .prob-mine { border-top: 1px solid var(--line); padding-top: 10px; }
+
+/* Settings: a list, like in the Android app */
+.set-head { display: flex; align-items: center; gap: 6px; padding: 8px 0 12px; }
+.set-head h2 { margin: 0; font-size: 22px; }
+.set-head .icon-btn { margin-left: -8px; }
+.set-label { margin: 18px 4px 8px; font-size: 14px; color: var(--muted); font-weight: 600; }
+.set-list { background: var(--card); border: 1px solid var(--line); border-radius: 18px; overflow: hidden; margin-bottom: 14px; }
+.set-row { display: flex; align-items: center; gap: 14px; padding: 12px 14px; color: var(--ink); text-decoration: none; position: relative; }
+.set-row + .set-row::before { content: ''; position: absolute; left: 60px; right: 0; top: 0; border-top: 1px solid var(--line); }
+.set-row:hover, .set-row:active, .bot-acts button:hover { background: color-mix(in srgb, var(--ink) 5%, transparent); }
+.set-row .grow, .bot-head .grow { flex: 1; min-width: 0; }
+.set-row strong { display: block; font-weight: 600; }
+.set-row small, .bot-head small { display: block; color: var(--muted); font-size: 13.5px; line-height: 1.35; }
+.set-row > .icon, .bot-head > .icon { color: var(--muted); flex: none; }
+.set-icon { width: 32px; height: 32px; border-radius: 9px; display: grid; place-items: center; color: #fff; flex: none; }
+.set-icon.plain { background: color-mix(in srgb, var(--ink) 9%, transparent); color: var(--ink); }
+.bot-card { background: var(--card); border: 1px solid var(--line); border-radius: 18px; overflow: hidden; margin-bottom: 14px; }
+.bot-card > .error { margin: 0 14px 12px; }
+.bot-head { display: flex; align-items: center; gap: 14px; padding: 14px; color: var(--ink); text-decoration: none; }
+.bot-head strong { font-size: 17px; }
+.bot-cans { display: flex; flex-wrap: wrap; gap: 6px; padding: 0 14px 14px; }
+.bot-can { display: inline-flex; align-items: center; gap: 5px; border: 0; border-radius: 999px; padding: 5px 11px; font: inherit; font-size: 13px; font-weight: 600; color: var(--muted); background: color-mix(in srgb, var(--ink) 7%, transparent); }
+.bot-can.yes { color: #1f9d55; background: color-mix(in srgb, #1f9d55 14%, transparent); }
+.bot-can.ask { color: var(--ink); cursor: pointer; }
+.bot-acts { display: grid; grid-template-columns: repeat(3, 1fr); border-top: 1px solid var(--line); }
+.bot-acts button { display: flex; align-items: center; justify-content: center; gap: 7px; min-height: 48px; border: 0; background: none; color: var(--ink); font: inherit; font-size: 14.5px; font-weight: 600; cursor: pointer; }
+.bot-acts button + button { border-left: 1px solid var(--line); }
+.bot-acts .danger { color: var(--danger, #e5484d); }
+.bot-new { display: flex; align-items: center; justify-content: center; gap: 8px; min-height: 48px; }

@@ -105,6 +105,7 @@ object Errors {
                     "Choose a stronger password: at least 8 characters, mixing letters and numbers."
                 raw.contains("rate limit") || raw.contains("too many") || raw.contains("over_email_send_rate_limit") ->
                     "Too many tries. Please wait a few minutes and try again."
+                raw.contains("username_reserved") -> "That username isn't available. Please pick another."
                 raw.contains("username_taken") || raw.contains("database error saving new user") ->
                     "That username was just taken. Please pick another."
                 raw.contains("bad_username") -> USERNAME_RULE
@@ -173,6 +174,10 @@ object Errors {
             raw.contains("banned") -> "Your account is restricted, so you can't do this right now."
             raw.contains("not_allowed") || raw.contains("row-level security") || code == "42501" ->
                 "You can't do that here."
+            raw.contains("username_reserved") -> "That username isn't available. Please pick another."
+            raw.contains("username_too_soon") -> "You changed your username a short while ago. Please wait before you change it again."
+            raw.contains("name_too_soon") -> "You changed your name a few times already. Please wait before you change it again."
+            raw.contains("bad_word") -> "Use 2 to 20 letters or numbers, and at least 4 to find it inside longer usernames."
             raw.contains("username_taken") || raw.contains("'taken'") || raw == "taken" -> "That username is taken."
             raw.contains("bad_username") || raw.contains("profiles_username_check") -> USERNAME_RULE
             raw.contains("reason_needed") -> "Write why you are changing this."

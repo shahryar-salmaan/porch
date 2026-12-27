@@ -2,12 +2,12 @@
 export default {
   name: 'kick',
   about: 'Remove someone from the group',
-  usage: 'kick @username (or answer to their message)',
+  usage: 'kick name (or answer to their message)',
   who: 'group admin',
   where: 'group',
   async run(ctx) {
     const person = await ctx.person(ctx.args[0]);
-    if (!person) return ctx.reply('Who? Write their @username, or answer to their message.');
+    if (!person) return ctx.reply(`Who? Write ${ctx.config.prefix}kick and their username, or answer to their message with ${ctx.config.prefix}kick.`);
     await ctx.group('remove', { person: person.id });
     return ctx.react('👍');
   },

@@ -3,8 +3,10 @@ import fs from 'node:fs/promises';
 import { PorchError, sleep } from './api.js';
 import { Context } from './context.js';
 import { Live } from './live.js';
+import { line, log } from './log.js';
 import { Store } from './store.js';
 
+const SAID = { reaction: 'reacted', join: 'came in', leave: 'left', added: 'added the bot' };
 const WHO = ['everyone', 'group admin', 'bot owner'];
 
 export class Bot {
@@ -49,14 +51,19 @@ export class Bot {
   async run() {
     this.me = await this.api.call('get_me').catch((e) => { console.error(`Porch says: ${e.message}. Is the key right? (npm run setup)`); process.exit(1); });
     let { next, live: channel } = await this.api.call('updates');
-    let wake = () => {}; let news = false;
+    let wake = () => {}; let news = false; const asked = [];
     const live = new Live(this.api, () => { news = true; wake(); });
     live.open(channel);
     await this.emit('ready', { bot: this, api: this.api, store: this.store, config: this.config, type: 'ready' });
     console.log(`@${this.me.username} is running. Write to it in Porch! (Ctrl+C stops it)`);
+    if (typeof WebSocket === 'undefined') console.log(`⚠️  Your Node.js is old (${process.version}), so answers can take up to 15 seconds. Get version 22 or newer.`);
     for (let quiet = 0; ;) {
       try {
         news = false;
+        // Porch lets a bot ask 60 times a minute: at once when it is calm, a little slower when much is going on
+        while (asked.length && Date.now() - asked[0] > 60000) asked.shift();
+        if (asked.length > 35) await sleep(1500);
+        asked.push(Date.now());
         const got = await this.api.call('updates', { after: next });
         next = got.next; live.open(got.live);
         for (const u of got.updates) this.handle(u).catch((e) => console.error('⚠️ ', e.message));
@@ -70,7 +77,7 @@ export class Bot {
       if (news) { await sleep(200); continue; }
       // with the live connection once a minute is only to be safe; without it: often while people talk, then slower
       const wait = live.on ? 60000 : Math.min(3000 + quiet * 500, 15000);
-      await new Promise((r) => { const t = setTimeout(r, wait); wake = () => { clearTimeout(t); setTimeout(r, 150); }; });
+      await new Promise((r) => { const t = setTimeout(r, wait); wake = () => { clearTimeout(t); setTimeout(r, 20); }; });
       wake = () => {};
     }
   }
@@ -78,7 +85,7 @@ export class Bot {
   // ---------------------------------------------------------------- one thing that happened
   async handle(u) {
     const words = (u.message?.text ?? u.comment?.text ?? u.post?.text ?? '').trim();
-    if (!['message', 'mention', 'reply', 'comment'].includes(u.type)) return this.emit(u.type, new Context(this, u));
+    if (!['message', 'mention', 'reply', 'comment'].includes(u.type)) { log(line(u, SAID[u.type] || u.type)); return this.emit(u.type, new Context(this, u)); }
 
     const mine = new RegExp(`(^|\\s)@${this.me.username.replace(/[.\-]/g, '\\$&')}(?![\\w.-]*\\w)[,:]?`, 'gi');
     const text = words.replace(mine, '$1').replace(/\s+/g, (s) => (s.includes('\n') ? s : ' ')).trim();
@@ -96,6 +103,7 @@ export class Bot {
     const command = (starts || spoken) && this.commands.get(first.toLowerCase());
     if (command) return this.use(command, new Context(this, u, { text: args.length ? text.slice(text.indexOf(first) + first.length).trim() : '', args, command: first.toLowerCase() }));
     const ctx = new Context(this, u, { text });
+    if (spoken) log(line(u, 'spoke to the bot'));
     if (starts && spoken) return this.reply(ctx, `I don't know "${first}". ${prefix}help shows what I can do.`);
     if (await this.emit(u.type, ctx)) return;
     if (spoken) await this.emit('talk', ctx);
@@ -118,8 +126,13 @@ export class Bot {
     if (left > 0) { if (ctx.chat) await ctx.react('⏳').catch(() => {}); return; }
     if (this.cooling.size > 5000) this.cooling.clear();
     this.cooling.set(cool, Date.now() + (c.cooldown ?? 3) * 1000);
-    try { await c.run(ctx); } catch (e) {
+    const began = Date.now(); const did = `${this.config.prefix}${c.name}`;
+    try {
+      await c.run(ctx);
+      log(line(ctx.update, `${did} (done in ${((Date.now() - began) / 1000).toFixed(1)} s)`));
+    } catch (e) {
       this.cooling.delete(cool);
+      log(line(ctx.update, `${did} went wrong`));
       console.error(`⚠️  ${c.name}: ${e instanceof PorchError ? e.message : e.stack}`);
       // what Porch itself says is safe to pass on; anything else stays on your screen
       await this.reply(ctx, e instanceof PorchError ? `I couldn't: ${e.message}.` : 'Something went wrong with that.');
