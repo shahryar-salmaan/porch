@@ -390,7 +390,7 @@ export default function PostCard({ post, pinned, onPin, badges, onChanged, start
               <span>{post.additional_image_urls?.length ? t('loadPhotos', { n: post.additional_image_urls.length + 1 }) : t('loadPhoto')}</span>
             </button>
           )}
-          {post.video && !held && <VideoCard video={post.video} cover={post.image_url} until />}
+          {post.video && !held && <VideoCard video={post.video} cover={post.image_url} until auto />}
           {post.image_url && !post.video && !held && (
             // double-tap (or double-click) a photo to love it, like the app
             <div className="post-img-wrap" onPointerUp={photoTap}>

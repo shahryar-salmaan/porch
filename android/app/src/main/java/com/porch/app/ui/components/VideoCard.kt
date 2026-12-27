@@ -62,6 +62,7 @@ import androidx.media3.common.C
 import androidx.media3.common.MediaItem
 import androidx.media3.common.PlaybackException
 import androidx.media3.common.Player
+import androidx.media3.exoplayer.DefaultLoadControl
 import androidx.media3.exoplayer.ExoPlayer
 import coil3.compose.AsyncImage
 import com.porch.app.data.AppState
@@ -79,30 +80,39 @@ private val DAY = DateTimeFormatter.ofPattern("d MMM", Locale.ENGLISH)
 internal fun lastDay(until: String?): String? = until?.let(::parseInstant)?.atZone(ZoneId.systemDefault())?.format(DAY)
 
 /** The one video that plays among posts or messages: starting another stops it. */
-private var playingNow by mutableStateOf<VideoPlayer?>(null)
+internal var playingNow by mutableStateOf<VideoPlayer?>(null)
 
 /**
  * A video in a post or chat: its cover ([picture], which gets what a tap should do), a play sign and how long it is.
- * Nothing is downloaded before you press it. The first tap plays it right there, the next one opens it full screen,
- * from the same moment. [until]: also say until when it stays.
+ * The first tap plays it right there, the next one opens it full screen, from the same moment.
+ * [until]: also say until when it stays. [auto]: when its [autoPlayTurn] comes it plays by itself, without sound and once;
+ * everywhere else nothing is downloaded before you press it.
  */
 @Composable
-fun VideoCard(video: VideoRef, cover: String?, until: Boolean = false, shape: Shape = RectangleShape, picture: @Composable (open: () -> Unit) -> Unit) {
+fun VideoCard(video: VideoRef, cover: String?, until: Boolean = false, shape: Shape = RectangleShape, auto: Boolean = false, picture: @Composable (open: () -> Unit) -> Unit) {
     var player by remember(video.name) { mutableStateOf<VideoPlayer?>(null) }
     var full by remember(video.name) { mutableStateOf(false) }
     val context = LocalContext.current
     val ended = remember(video) { video.ended() }
     fun stop() { player?.let { if (playingNow === it) playingNow = null; it.release() }; player = null; full = false }
     DisposableEffect(video.name) { onDispose { stop() } }     // scrolled away
+    val turn = if (auto && !ended) autoPlayTurn() else null
+    var played by remember(video.name) { mutableStateOf(false) }     // by itself, to the end: not again and again
     val one = player
+    if (turn != null) LaunchedEffect(turn.now, playingNow?.on, one) {
+        val other = playingNow
+        if (turn.now && one == null && !played && (other == null || other.auto || !other.on)) VideoPlayer(context.applicationContext, video, auto = true).let { player = it; playingNow = it }
+        else if (!turn.now && one?.auto == true) stop()
+    }
     if (one != null) {
+        if (one.auto) LaunchedEffect(one, one.over, one.problem) { if (one.over || one.problem != null) { played = true; stop() } }
         LaunchedEffect(playingNow) { if (playingNow !== one) stop() }
         LaunchedEffect(one, one.over, full) { if (one.over && !full) stop() }   // at the end the cover comes back
-        LifecycleEventEffect(androidx.lifecycle.Lifecycle.Event.ON_PAUSE) { one.exo.pause() }
+        LifecycleEventEffect(androidx.lifecycle.Lifecycle.Event.ON_PAUSE) { if (one.auto) stop() else one.exo.pause() }
         LaunchedEffect(one, one.tries) { one.load() }
         Ticks(one)
     }
-    Box(contentAlignment = Alignment.Center) {
+    Box(turn?.spot ?: Modifier, contentAlignment = Alignment.Center) {
         // the video lies under the picture, which turns (almost) clear, never quite: screen readers skip what is at 0: so holding, double-tapping and everything else goes on working
         if (one != null) Box(Modifier.matchParentSize().clip(shape).background(Color.Black).clipToBounds(), contentAlignment = Alignment.Center) {
             if (!full) AndroidView({ TextureView(it).also(one.exo::setVideoTextureView) }, Modifier.covering(one.ratio))
@@ -111,7 +121,7 @@ fun VideoCard(video: VideoRef, cover: String?, until: Boolean = false, shape: Sh
             picture {
                 if (ended) AppState.toast("This video has ended. Porch keeps videos for a limited time.")
                 else if (player == null) VideoPlayer(context.applicationContext, video).let { player = it; playingNow = it }
-                else full = true
+                else { player?.mine(); full = true }
             }
         }
         if (one == null) {
@@ -119,11 +129,12 @@ fun VideoCard(video: VideoRef, cover: String?, until: Boolean = false, shape: Sh
             val day = if (until && !ended) lastDay(video.until) else null
             Label(Modifier.align(Alignment.BottomStart), if (ended) "Video ended" else Videos.clock(video.seconds) + (day?.let { "  ·  until $it" } ?: ""))
         } else if (!full) {
-            if (one.problem != null) Label(Modifier.align(Alignment.Center).clickable { one.tries++ }, "Couldn't play · Try again")
+            if (one.auto && (one.waiting || !one.started)) Unit     // it comes by itself: the cover is enough
+            else if (one.problem != null) Label(Modifier.align(Alignment.Center).clickable { one.tries++ }, "Couldn't play · Try again")
             else if (one.waiting) CircularProgressIndicator(Modifier.size(34.dp), color = Color.White, strokeWidth = 3.dp)
             else if (!one.on) PlaySign(null)
             Label(Modifier.align(Alignment.BottomStart), Videos.clock((video.seconds * (1 - one.at)).toInt().coerceAtLeast(0)))
-            Box(Modifier.align(Alignment.BottomEnd).clip(CircleShape).clickable(onClickLabel = if (one.quiet) "Sound on" else "Sound off") { one.hush(!one.quiet) }.padding(8.dp)
+            Box(Modifier.align(Alignment.BottomEnd).clip(CircleShape).clickable(onClickLabel = if (one.quiet) "Sound on" else "Sound off") { one.mine(); one.hush(!one.quiet) }.padding(8.dp)
                 .size(30.dp).background(Color.Black.copy(alpha = 0.6f), CircleShape), contentAlignment = Alignment.Center) {
                 Icon(if (one.quiet) PorchIcons.Mute else PorchIcons.Sound, if (one.quiet) "Sound on" else "Sound off", Modifier.size(16.dp), tint = Color.White)
             }
@@ -155,10 +166,14 @@ private fun Modifier.covering(ratio: Float) = layout { m, c ->
 
 /** A video that plays, in its card or full screen: both use the same one, so it goes on from the same moment and is downloaded once. */
 @Stable
-class VideoPlayer(context: Context, private val video: VideoRef) {
-    val exo = ExoPlayer.Builder(context)
-        .setAudioAttributes(AudioAttributes.Builder().setUsage(C.USAGE_MEDIA).setContentType(C.AUDIO_CONTENT_TYPE_MOVIE).build(), true)
-        .setHandleAudioBecomingNoisy(true).build()
+class VideoPlayer(context: Context, internal val video: VideoRef, auto: Boolean = false) {
+    private val sound = AudioAttributes.Builder().setUsage(C.USAGE_MEDIA).setContentType(C.AUDIO_CONTENT_TYPE_MOVIE).build()
+    /** Started by itself, and nobody touched it yet. */
+    var auto by mutableStateOf(auto)
+        private set
+    // By itself: it must not stop the music somebody is listening to, and it fetches only a little ahead (their data).
+    val exo = ExoPlayer.Builder(context).setAudioAttributes(sound, !auto).setHandleAudioBecomingNoisy(true)
+        .apply { if (auto) setLoadControl(DefaultLoadControl.Builder().setBufferDurationsMs(8_000, 12_000, 1_000, 2_000).build()) }.build()
     var ratio by mutableFloatStateOf(if (video.w > 0 && video.h > 0) video.w.toFloat() / video.h else 1f)
     var started by mutableStateOf(false)     // the first picture is there: the cover can go
     var waiting by mutableStateOf(true)
@@ -166,10 +181,11 @@ class VideoPlayer(context: Context, private val video: VideoRef) {
     var problem by mutableStateOf<String?>(null)
     var at by mutableFloatStateOf(0f)
     var over by mutableStateOf(false)
-    var quiet by mutableStateOf(false)
+    var quiet by mutableStateOf(auto)
     var tries by mutableIntStateOf(0)
     private var released = false
     init {
+        if (auto) exo.volume = 0f
         exo.addListener(object : Player.Listener {
             override fun onPlaybackStateChanged(state: Int) {
                 waiting = state == Player.STATE_BUFFERING
@@ -191,6 +207,8 @@ class VideoPlayer(context: Context, private val video: VideoRef) {
         attempt { Videos.address(video) }.onSuccess { if (!released) { exo.setMediaItem(MediaItem.fromUri(it), from); exo.prepare(); exo.play() } }
             .onFailure { waiting = false; problem = com.porch.app.data.Errors.message(it) }
     }
+    /** Somebody pressed it: from now on it is like one they started. */
+    fun mine() { if (auto) { auto = false; exo.setAudioAttributes(sound, true) } }
     fun hush(yes: Boolean) { quiet = yes; exo.volume = if (yes) 0f else 1f }
     fun release() { released = true; exo.release() }
 }
@@ -199,7 +217,7 @@ class VideoPlayer(context: Context, private val video: VideoRef) {
 @Composable
 private fun Ticks(one: VideoPlayer) {
     val view = LocalView.current
-    DisposableEffect(one, one.on) { view.keepScreenOn = one.on; onDispose { view.keepScreenOn = false } }
+    DisposableEffect(one, one.on, one.auto) { view.keepScreenOn = one.on && !one.auto; onDispose { view.keepScreenOn = false } }
     LaunchedEffect(one, one.on) { while (true) { if (one.exo.duration > 0) one.at = one.exo.currentPosition.toFloat() / one.exo.duration; if (!one.on) break; delay(100) } }
 }
 
