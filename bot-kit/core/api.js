@@ -1,6 +1,6 @@
 // Talks to Porch. You rarely need this file: commands use the simple things in context.js.
 import { randomUUID } from 'node:crypto';
-import { readFile } from 'node:fs/promises';
+import { createReadStream } from 'node:fs';
 import http from 'node:http';
 import https from 'node:https';
 
@@ -21,7 +21,31 @@ export async function connect(config) {
   return new Api({ ...at, key: config.key });
 }
 
+const MAX_PHOTO = 2 * 1024 * 1024;
+async function photoBytes(stream) {
+  const chunks = [];
+  let size = 0;
+  for await (const chunk of stream) {
+    size += chunk.length;
+    if (size > MAX_PHOTO) throw new PorchError('a photo can be 2 MB at most');
+    chunks.push(chunk);
+  }
+  return Buffer.concat(chunks, size);
+}
+
 export class Api {
+  #asked = [];
+
+  // Count actual requests, including retries and the first cursor.
+  async #budget() {
+    for (;;) {
+      const now = Date.now();
+      while (this.#asked.length && now - this.#asked[0] >= 60000) this.#asked.shift();
+      if (this.#asked.length < 40) { this.#asked.push(now); return; }
+      await sleep(this.#asked[0] + 60000 - now);
+    }
+  }
+
   constructor({ api, publicKey, files, key }) { Object.assign(this, { api, publicKey, files, key, line: null }); }
 
   /**
@@ -40,7 +64,7 @@ export class Api {
         const got = []; r.on('data', (d) => got.push(d)); r.on('error', fail);
         r.on('end', () => { clearTimeout(late); ok({ status: r.statusCode, words: Buffer.concat(got).toString() }); });
       });
-      const fail = (e) => { clearTimeout(late); if (this.line === line) { this.line = null; line.destroy(); } no(e); };
+      const fail = (e) => { clearTimeout(late); no(e); };
       let late = setTimeout(() => q.destroy(new Error('no answer')), 20000);
       q.on('socket', () => { if (q.reusedSocket) { clearTimeout(late); late = setTimeout(() => q.destroy(new Error('no answer')), 7000); } });
       q.on('error', fail);
@@ -53,11 +77,22 @@ export class Api {
     const body = { p_key: this.key };
     for (const [k, v] of Object.entries(args)) if (v !== undefined) body[`p_${k}`] = v;
     for (let turn = 0; ; turn += 1) {
+      if (name === 'updates') await this.#budget();
       let r = null; let answer;
       try {
         r = await this.#ask(`/rest/v1/rpc/bot_${name}`, JSON.stringify(body));
-        answer = r.words ? JSON.parse(r.words) : null;
-      } catch (e) { answer = { message: e.message }; }
+        try { answer = r.words ? JSON.parse(r.words) : null; }
+        catch {
+          if (r.status < 300) throw new PorchError('invalid response from Porch');
+          answer = null;
+        }
+        if (r.status < 300 && ['send', 'comment', 'post'].includes(name) && !Number.isSafeInteger(answer)) {
+          throw new PorchError('missing confirmation from Porch');
+        }
+      } catch (e) {
+        if (e instanceof PorchError) throw e;
+        answer = { message: 'connection failed' };
+      }
       if (r && r.status < 300) return answer;
       const why = answer?.message || `answer ${r?.status}`;
       const tooFast = why.startsWith('slow down') && !/hour/.test(why);
@@ -69,8 +104,8 @@ export class Api {
   }
 
   /** Sends a message and gives back its number. */
-  send(chat, text, { replyTo, photo, poll } = {}) {
-    return this.call('send', { chat, text: text ?? '', reply_to: replyTo, photo, poll, once: randomUUID() });
+  send(chat, text, { replyTo, photo, poll, once = randomUUID() } = {}) {
+    return this.call('send', { chat, text: text ?? '', reply_to: replyTo, photo, poll, once });
   }
 
   /** Uploads a photo: a file's path, a web address or bytes (Buffer). For a chat, or for a post when chat is null. */
@@ -79,8 +114,13 @@ export class Api {
     if (typeof photo === 'string' && /^https?:/.test(photo)) {
       const r = await fetch(photo, { signal: AbortSignal.timeout(30000) });
       if (!r.ok) throw new PorchError(`the photo's address answered ${r.status}`);
-      bytes = Buffer.from(await r.arrayBuffer());
-    } else if (typeof photo === 'string') bytes = await readFile(photo);
+      if (Number(r.headers.get('content-length')) > MAX_PHOTO) {
+        await r.body?.cancel();
+        throw new PorchError('a photo can be 2 MB at most');
+      }
+      bytes = await photoBytes(r.body);
+    } else if (typeof photo === 'string') bytes = await photoBytes(createReadStream(photo));
+    if (bytes.length > MAX_PHOTO) throw new PorchError('a photo can be 2 MB at most');
     type = kindOf(bytes) || (typeof photo === 'string' && TYPES[photo.split('.').pop().toLowerCase()]);
     if (!type) throw new PorchError('only jpg, png, webp and gif photos');
     return (await this.file(`photo${chat ? `?chat=${chat}` : ''}`, bytes, type)).photo;
@@ -88,14 +128,23 @@ export class Api {
 
   /** A link to a photo from a chat; it works for ten minutes. */
   async photoLink(photo) {
-    if (/^https:/.test(photo)) return photo;
+    if (/^https:/.test(photo)) {
+      const base = this.api?.replace(/\/+$/, '') + '/storage/v1/object/public/';
+      const path = photo.slice(base.length);
+      if (this.files && photo.startsWith(base) && /^(photos|bot-avatars)\//.test(path)) {
+        return this.files.replace(/\/+$/, '') + '/' + path.split('?')[0];
+      }
+      return photo;
+    }
     return (await this.file('open', JSON.stringify({ photo }), 'application/json')).url;
   }
 
   async file(path, body, type) {
     const r = await fetch(`${this.files}/bot/${path}`, { method: 'POST', body, signal: AbortSignal.timeout(60000), headers: { apikey: this.publicKey, 'x-porch-bot': this.key, 'content-type': type } });
     const answer = await r.json().catch(() => ({}));
-    if (!r.ok) throw new PorchError(answer.error || `answer ${r.status}`);
+    if (!r.ok) throw new PorchError(answer?.error || `answer ${r.status}`);
+    const value = path === 'open' ? answer?.url : answer?.photo;
+    if (typeof value !== 'string' || !value.trim()) throw new PorchError('missing photo response');
     return answer;
   }
 }

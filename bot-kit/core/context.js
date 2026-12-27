@@ -3,15 +3,33 @@ import { PorchError } from './api.js';
 
 const ANSWER_MS = 2 * 60000;
 
+const segments = new Intl.Segmenter(undefined, { granularity: 'grapheme' });
+function boundary(text, limit) {
+  const part = segments.segment(text).containing(limit);
+  if (part?.index) return part.index;
+  // An unusually long single cluster still has to fit.
+  return /[\uD800-\uDBFF]/.test(text[limit - 1]) ? limit - 1 : limit;
+}
+
+export function pollText(question, choices) {
+  const title = question.replace(/^📊 /, '').trim();
+  const names = choices.map(s => s.trim().toLowerCase());
+  if (!title || [...title].length > 300 || names.length < 2 || names.length > 10 ||
+      names.some(s => !s || [...s].length > 80) || new Set(names).size !== names.length) {
+    throw new PorchError('Use a question up to 300 characters and 2 to 10 different choices up to 80 characters each.');
+  }
+  return '📊 ' + title;
+}
+
 /** Long words in pieces that fit, cut at a line or a space. */
 export function pieces(text, most) {
   const out = []; let rest = String(text ?? '');
   while (rest.length > most) {
     let at = Math.max(rest.lastIndexOf('\n', most), rest.lastIndexOf(' ', most));
-    if (at < most / 2) at = most;
+    if (at < most / 2) at = boundary(rest, most);
     out.push(rest.slice(0, at).trimEnd()); rest = rest.slice(at).trimStart();
   }
-  return [...out, rest];
+  return out.length && !rest.trim() ? out : [...out, rest];
 }
 
 export class Context {
@@ -31,7 +49,7 @@ export class Context {
     if (this.chat) return this.#toChat(text, { ...extra, replyTo: this.message?.id });
     if (!this.post) throw new PorchError('there is nothing to answer here');
     const words = String(text ?? '');
-    const id = await this.api.call('comment', { post: this.post.id, text: words.length > 500 ? `${words.slice(0, 497)}…` : words, reply_to: this.comment?.id });
+    const id = await this.api.call('comment', { post: this.post.id, text: words.length > 500 ? `${words.slice(0, boundary(words, 497))}…` : words, reply_to: this.comment?.id });
     return id;
   }
 
@@ -39,9 +57,10 @@ export class Context {
   send(text, extra = {}) { return this.chat ? this.#toChat(text, extra) : this.reply(text); }
 
   async #toChat(text, { photo, poll, multi = false, replyTo } = {}) {
+    const all = poll ? [pollText(text, poll)] : pieces(text, 4000);
     const upload = photo ? await this.api.upload(photo, this.chat.id) : undefined;
     const options = poll ? { options: poll, multi } : undefined;
-    let last; const all = pieces(text, poll ? 300 : 4000);
+    let last;
     for (const [i, piece] of all.entries()) {
       const first = i === 0;
       last = await this.api.send(this.chat.id, piece, { replyTo: first ? replyTo : undefined, photo: first ? upload : undefined, poll: first ? options : undefined });
@@ -60,8 +79,10 @@ export class Context {
   /** Asks something and waits for this person's answer (null after two minutes). In a chat only. */
   async ask(question) {
     if (!this.chat) throw new PorchError('a question can only be asked in a chat');
-    await this.reply(question);
-    return this.bot.waitFor(this.chat.id, this.from.id, ANSWER_MS);
+    const pending = this.bot.waitFor(this.chat.id, this.from.id, ANSWER_MS);
+    try { await this.reply(question); }
+    catch (e) { pending.cancel(); throw e; }
+    return pending;
   }
 
   edit(id, text) { return this.api.call('edit_message', { message: id, text }); }
@@ -78,7 +99,10 @@ export class Context {
   }
 
   /** Changes in a group: 'rename', 'nickname', 'remove', 'pin', 'unpin', 'leave'. Most need the bot to be an admin. */
-  group(what, { person, text, message } = {}) { this.bot.chats.delete(this.chat.id); return this.api.call('group', { chat: this.chat.id, do: what, person, text, message }); }
+  async group(what, { person, text, message } = {}) {
+    try { return await this.api.call('group', { chat: this.chat.id, do: what, person, text, message }); }
+    finally { if (!['pin', 'unpin'].includes(what)) this.bot.chats.delete(this.chat.id); }
+  }
 
   /** Follows somebody: them by default, or ctx.follow('sam'). It may follow you, its followers, people it shares a chat with, bots and pages. */
   follow(who) { return this.#follow(who, true); }
@@ -93,6 +117,10 @@ export class Context {
   /** Links to the photos in their message, or in the one they answered to; they work for ten minutes. */
   photos() {
     const all = [...(this.message?.photos || []), ...(this.quoted?.photos || []), ...(this.message ? [] : this.post?.photos || [])];
-    return Promise.all(all.map((p) => this.api.photoLink(p)));
+    const links = new Map();
+    return Promise.all(all.map(p => {
+      if (!links.has(p)) links.set(p, this.api.photoLink(p));
+      return links.get(p);
+    }));
   }
 }
