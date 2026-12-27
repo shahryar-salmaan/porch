@@ -14,7 +14,7 @@ class DisappearingTest {
         assertEquals(TimerNews("Nadia R", "1 hour"), TimerNews.of("Nadia R set new text messages to disappear after 1 hour"))
         assertEquals(TimerNews("Nadia R", null), TimerNews.of("Nadia R turned off disappearing messages"))
         assertNull(TimerNews.of("Nadia added Sam"))
-        listOf(0L to "1 sec", 45_900L to "45 sec", 60_000L to "1 min", 3_590_000L to "60 min", 3_600_000L to "1 h", 86_400_000L to "24 h", 172_800_000L to "2 days", 600_000_000L to "7 days")
+        listOf(0L to "1 sec", 45_900L to "45 sec", 60_000L to "1 min", 3_590_000L to "60 min", 3_600_000L to "1 h", 3_604_000L to "1 h", 303_000L to "5 min", 7_900_000L to "3 h", 86_430_000L to "24 h", 604_830_000L to "7 days", 86_400_000L to "24 h", 172_800_000L to "2 days", 600_000_000L to "7 days")
             .forEach { (ms, words) -> assertEquals(words, timeLeft(ms)) }
     }
 

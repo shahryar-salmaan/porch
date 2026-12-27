@@ -44,11 +44,12 @@ internal data class TimerNews(val who: String, val after: String?) {
 }
 
 /** How long a message still has, short: "45 sec", "12 min", "5 h", "6 days". */
+// (a little over a whole number still is that number: the phone's clock is often some seconds behind the server's, and an hour was "2 h")
 internal fun timeLeft(ms: Long): String = when {
     ms < 60_000 -> "${(ms / 1000).coerceAtLeast(1)} sec"
-    ms < 3_600_000 -> "${(ms + 59_999) / 60_000} min"
-    ms < 48 * 3_600_000L -> "${(ms + 3_599_999) / 3_600_000} h"
-    else -> "${(ms + 86_399_999) / 86_400_000} days"
+    ms < 3_600_000 -> "${(ms - 20_000 + 59_999) / 60_000} min"
+    ms < 48 * 3_600_000L -> "${(ms - 300_000 + 3_599_999) / 3_600_000} h"
+    else -> "${(ms - 3_600_000 + 86_399_999) / 86_400_000} days"
 }
 
 @Composable
