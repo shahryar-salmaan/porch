@@ -91,7 +91,7 @@ export class Api {
         }
       } catch (e) {
         if (e instanceof PorchError) throw e;
-        answer = { message: 'connection failed' };
+        answer = { message: `no connection to Porch (${e.message})` };
       }
       if (r && r.status < 300) return answer;
       const why = answer?.message || `answer ${r?.status}`;

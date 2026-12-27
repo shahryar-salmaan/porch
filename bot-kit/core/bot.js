@@ -51,11 +51,11 @@ export class Bot {
   // ---------------------------------------------------------------- listening
   async #recover(e) {
     if (/invalid bot key|banned/.test(e.message)) {
-      console.error('Bot unavailable. Check its status and key.');
+      console.error(`⚠️  Porch says: ${e.message}. Is the key right? (npm run setup)`);
       process.exit(1);
     }
     const paused = /^(paused|enough)/.test(e.message);
-    console.error(paused ? 'Paused. Checking again in ten minutes.' : 'Connection failed. Trying again.');
+    console.error(`⚠️  ${e.message}. ${paused ? 'Looking again in ten minutes.' : 'Trying again.'}`);
     await sleep(paused ? 600000 : 10000);
   }
 
@@ -110,10 +110,10 @@ export class Bot {
         const i = this.#queue.findIndex(u => u.type === 'message' && this.waiting.has(`${u.chat.id}:${u.from.id}`)
           && !this.#text(u).startsWith(this.config.prefix));
         if (i < 0) return;
-        this.handle(this.#queue.splice(i, 1)[0]).catch(() => console.error('Reply failed.'));
+        this.handle(this.#queue.splice(i, 1)[0]).catch((e) => console.error(`⚠️  ${e.message}`));
       } else {
         this.#active++;
-        this.handle(this.#queue.shift()).catch(() => console.error('Update failed.')).finally(() => {
+        this.handle(this.#queue.shift()).catch((e) => console.error(`⚠️  ${e.message}`)).finally(() => {
           this.#active--;
           this.#drain();
         });

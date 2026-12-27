@@ -57,6 +57,7 @@ export function startClock(bot) {
         store.set('reminders', store.get('reminders', []).filter(item => item.once !== r.once));
         store.saveNow?.();
       }
-    } finally { running = false; }
+    } catch (e) { console.error(`⚠️  reminders: ${e.message}`); }
+    finally { running = false; }
   }, 5000);
 }

@@ -46,4 +46,13 @@ select test.ok((select count(*)=4 and count(distinct event)=4
   from jsonb_array_elements((:'first_page'::jsonb->'updates') || (:'last_page'::jsonb->'updates')) event),
   'legacy cursor drains both streams across cutover');
 select test.ok(jsonb_array_length(public.bot_updates(:'k',:'last_page'::jsonb->>'next')->'updates')=0,'legacy backlog complete');
+
+-- A bot that is switched off: what waits longer than three days goes by itself, newer things stay.
+reset role;
+insert into public.messages(chat_id,sender_id,body) values (:'room',:'person','waits') returning id as waits \gset
+insert into public.messages(chat_id,sender_id,body) values (:'room',:'person','too old') returning id as too_old \gset
+update porch_private.bot_mail set added_at = now() - interval '4 days' where message_id=:too_old;
+select porch_private.tidy_daily();
+select test.ok((select array_agg(message_id) = array[:waits::bigint] from porch_private.bot_mail where bot=:'bot' and message_id in (:waits,:too_old)),
+  'the daily tidy clears old waiting messages only');
 rollback;

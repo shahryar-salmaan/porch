@@ -7,6 +7,7 @@ create table if not exists porch_private.bot_mail (
   bot uuid not null references public.bots(profile_id) on delete cascade,
   message_id bigint not null references public.messages(id) on delete cascade,
   receipt bigint,
+  added_at timestamptz not null default now(),
   primary key (bot, message_id)
 );
 alter table porch_private.bot_mail enable row level security;
@@ -24,6 +25,18 @@ begin
   end if;
 end $$;
 create index if not exists bot_events_page on porch_private.bot_events(bot,receipt,id);
+
+-- A bot that is switched off never says "heard": what waits longer than three days goes, like its other events.
+do $$
+declare d text := replace(pg_get_functiondef('porch_private.tidy_daily()'::regprocedure), chr(13), '');
+begin
+  if d not like '%bot_mail%' then
+    if position('  delete from porch_private.bot_events' in d) = 0 then raise exception 'migration 165: tidy_daily looks different'; end if;
+    execute replace(d, '  delete from porch_private.bot_events', '  delete from porch_private.bot_mail where added_at < now() - interval ''3 days'';
+  delete from porch_private.bot_events');
+  end if;
+end $$;
+revoke all on function porch_private.tidy_daily() from public, anon, authenticated;
 
 -- Keep inserts and the switch to the new trigger on the same side of the cutover.
 lock table public.messages in share row exclusive mode;
