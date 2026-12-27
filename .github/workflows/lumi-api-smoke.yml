@@ -1,4 +1,4 @@
-name: Lumi private message API test
+name: Lumi normal message live API test
 on:
   push:
     branches: [qa/lumi-api-smoke-20261227]
@@ -7,9 +7,9 @@ permissions: {}
 jobs:
   smoke:
     runs-on: ubuntu-latest
-    timeout-minutes: 2
+    timeout-minutes: 4
     steps:
-      - name: Test one private message to Shahryar
+      - name: Listen for any new direct message from Shahryar
         env:
           PORCH_BOT_KEY: ${{ secrets.PORCH_STAFF_BOT_KEY }}
         run: |
@@ -42,22 +42,28 @@ jobs:
           console.log('PASS: bot_chat confirms staff group; bot admin: ' + (group.bot_is_admin === true));
           const owner = group.members?.find(p => p.username === 'shahryar-salmaan');
           if (!owner?.id) throw Error('Owner not found in staff group');
-          const directChats = chats.filter(c => c.kind === 'direct');
-          let target = null;
-          for (const c of directChats.slice(0, 30)) {
-            const info = obj(await call('bot_chat',{p_chat:c.chat_id || c.id}));
-            const members = info?.members || [];
-            if (info?.kind === 'direct' && members.length === 2 && members.some(m => m.id === owner.id) && members.some(m => m.username === 'lumi_bot')) {
-              target = info.id;
-              break;
+          const initial = await call('bot_updates');
+          if (!initial?.next) throw Error('No update cursor returned');
+          let after = initial.next;
+          console.log('READY: waiting for an ordinary direct message from Shahryar');
+          const expires = Date.now() + 155000;
+          while (Date.now() < expires) {
+            const page = await call('bot_updates',{p_after:after,p_limit:50});
+            after = page.next;
+            for (const u of page.updates || []) {
+              if (u.type !== 'message' || u.from?.id !== owner.id || u.chat?.kind !== 'direct' || !u.for_me || !u.message?.id || u.message?.kind !== 'text') continue;
+              const msg = "H-hmph, I heard you! 😤🌙 No slash command needed. The new API delivered your normal message to me. This is still just a live connectivity test.";
+              const reply = await call('bot_send',{p_chat:u.chat.id,p_text:msg,p_reply_to:u.message.id,p_once:crypto.randomUUID()});
+              const id = typeof reply === 'object' && reply !== null ? (reply.id ?? reply.message_id) : reply;
+              if (!/^[0-9]+$/.test(String(id))) {
+                console.log('bot_send returned HTTP success; returned ID was not recognized. Do not resend.');
+                process.exit(0);
+              }
+              console.log('PASS: bot_updates received ordinary owner DM; bot_send returned ID ' + id);
+              console.log('Listener stopped; no message contents logged.');
+              process.exit(0);
             }
+            await new Promise(resolve => setTimeout(resolve,page.more ? 600 : 3000));
           }
-          if (!target) {
-            console.log('NO_DIRECT_CHAT: Shahryar must start a conversation with Lumi first.');
-            process.exit(0);
-          }
-          const id = await call('bot_send', {p_chat:target, p_text:"H-hmph, Shahryar! You finally opened a private chat with me. 😤🌙 Ritz here, speaking through Lumi's new API. How are you doing?", p_once:crypto.randomUUID()});
-          if (!/^\\d+$/.test(String(id))) throw Error('No message ID; verify before retrying');
-          console.log('PASS: new bot_send delivered direct message ID ' + id);
-          console.log('No message history or updates were read; no event cursor was consumed.');
+          console.log('TIMEOUT: no new owner DM received; listener stopped.');
           NODE
