@@ -41,8 +41,13 @@ function serviceAccount() {
   return JSON.parse(raw) as { client_email: string; private_key: string; project_id: string };
 }
 
+let refreshing: Promise<string> | null = null;
 async function accessToken(): Promise<string> {
   if (cachedToken && cachedToken.expires > Date.now() + 60_000) return cachedToken.token;
+  return refreshing ??= refreshToken().finally(() => { refreshing = null; });
+}
+
+async function refreshToken(): Promise<string> {
   const sa = serviceAccount();
   const now = Math.floor(Date.now() / 1000);
   const header = b64url(JSON.stringify({ alg: "RS256", typ: "JWT" }));
@@ -58,6 +63,7 @@ async function accessToken(): Promise<string> {
   const key = await crypto.subtle.importKey("pkcs8", der, { name: "RSASSA-PKCS1-v1_5", hash: "SHA-256" }, false, ["sign"]);
   const sig = await crypto.subtle.sign("RSASSA-PKCS1-v1_5", key, new TextEncoder().encode(`${header}.${claims}`));
   const res = await fetch("https://oauth2.googleapis.com/token", {
+    signal: AbortSignal.timeout(10000),
     method: "POST",
     headers: { "content-type": "application/x-www-form-urlencoded" },
     body: new URLSearchParams({
@@ -72,11 +78,18 @@ async function accessToken(): Promise<string> {
 }
 
 /** Sends one data message. Removes the phone's address if Firebase says it's no longer valid. */
-async function sendTo(token: string, data: Record<string, string>, collapseKey?: string, ttlSeconds = 86400) {
+async function sendTo(token: string, data: Record<string, string>, collapseKey?: string, ttlSeconds = 86400, expiry: number | null = null) {
+  if (expiry !== null && expiry <= Date.now()) return;
+  const bearer = await accessToken();
+  if (expiry !== null) {
+    ttlSeconds = Math.min(ttlSeconds, Math.floor((expiry - Date.now()) / 1000));
+    if (ttlSeconds <= 0) return;
+  }
   const sa = serviceAccount();
   const res = await fetch(`https://fcm.googleapis.com/v1/projects/${sa.project_id}/messages:send`, {
     method: "POST",
-    headers: { authorization: `Bearer ${await accessToken()}`, "content-type": "application/json" },
+    signal: AbortSignal.timeout(10000),
+    headers: { authorization: `Bearer ${bearer}`, "content-type": "application/json" },
     body: JSON.stringify({
       message: {
         token,
@@ -91,7 +104,7 @@ async function sendTo(token: string, data: Record<string, string>, collapseKey?:
     await db.from("push_devices").delete().eq("token", token);
     console.log("removed an invalid push address");
   } else {
-    console.error(`push failed ${res.status}: ${text.slice(0, 300)}`);
+    console.error(`push failed ${res.status}`);
   }
 }
 
@@ -121,7 +134,16 @@ async function facts<T>(name: string, args: Row): Promise<T | null> {
   return data as T | null;
 }
 
-const short = (s: string, n = 140) => (s.length > n ? s.slice(0, n - 1) + "…" : s);
+const segments = new Intl.Segmenter(undefined, { granularity: "grapheme" });
+function short(s: string, n = 140) {
+  if (s.length <= n) return s;
+  let end = 0;
+  for (const { index, segment } of segments.segment(s)) {
+    if (index + segment.length >= n) break;
+    end = index + segment.length;
+  }
+  return s.slice(0, end) + "…";
+}
 
 // A reply to a note: "Replied to your note: 🤩" (the note itself is left out).
 function noteReply(body: string): string | null {
@@ -147,6 +169,7 @@ async function onMessage(m: Row) {
   if (!found?.sender) { console.log("skipped message: chat or sender not found"); return; }
   const { chat, sender } = found;
   const kind = chat.kind === "group" ? "group_message" : "message";
+  const jobs: Array<() => Promise<void>> = [];
   for (const person of found.people) {
     if (!allowed(person.prefs, person.mentioned ? "mention" : kind)) continue;
     const to = person.id;
@@ -169,9 +192,16 @@ async function onMessage(m: Row) {
         ?? (short(String(m.body ?? "").replace(/\s*\[game:[0-9a-f-]{36}\]/g, "")) || (m.audio_url ? "Sent a voice message" : m.image_url ? (/\.gif$/i.test(m.image_url.split(/[?#]/, 1)[0]) ? "Sent a GIF" : "Sent a photo") : "")),
       event: m.kind === "system" ? "1" : "",
     };
-    const ttl = expiry === null ? 86400 : Math.min(86400, Math.floor((expiry - Date.now()) / 1000));
-    if (ttl > 0) await Promise.all(phones.map((t) => sendTo(t, data, undefined, ttl)));
+    for (const phone of phones) jobs.push(() => sendTo(phone, data, undefined, 86400, expiry));
   }
+  let next = 0;
+  async function deliver() {
+    while (next < jobs.length) {
+      try { await jobs[next++](); }
+      catch { console.error("phone delivery failed"); }
+    }
+  }
+  await Promise.all(Array.from({ length: Math.min(4, jobs.length) }, deliver));
 }
 
 /** Rings the phones of the person who is called, and tells them when to stop. Short-lived: a late ring is worse than none. */
@@ -311,8 +341,8 @@ Deno.serve(async (req) => {
     else if (payload.table === "notifications") await onNotification(payload.record);
     else if (payload.table === "files_to_delete") await onFiles(payload.record);
     return new Response("ok");
-  } catch (e) {
-    console.error("push error", e instanceof Error ? e.message : e);
+  } catch {
+    console.error("push error");
     return new Response("error", { status: 500 });
   }
 });
