@@ -1,4 +1,4 @@
-name: Lumi normal message live API test
+name: Lumi ordinary group message API test
 on:
   push:
     branches: [qa/lumi-api-smoke-20261227]
@@ -9,7 +9,7 @@ jobs:
     runs-on: ubuntu-latest
     timeout-minutes: 4
     steps:
-      - name: Listen for any new direct message from Shahryar
+      - name: Listen for one new staff group message from Shahryar
         env:
           PORCH_BOT_KEY: ${{ secrets.PORCH_STAFF_BOT_KEY }}
         run: |
@@ -45,25 +45,25 @@ jobs:
           const initial = await call('bot_updates');
           if (!initial?.next) throw Error('No update cursor returned');
           let after = initial.next;
-          console.log('READY: waiting for an ordinary direct message from Shahryar');
+          console.log('READY: waiting for an ordinary staff group message from Shahryar');
           const expires = Date.now() + 155000;
           while (Date.now() < expires) {
             const page = await call('bot_updates',{p_after:after,p_limit:50});
             after = page.next;
             for (const u of page.updates || []) {
-              if (u.type !== 'message' || u.from?.id !== owner.id || u.chat?.kind !== 'direct' || !u.for_me || !u.message?.id || u.message?.kind !== 'text') continue;
-              const msg = "H-hmph, I heard you! 😤🌙 No slash command needed. The new API delivered your normal message to me. This is still just a live connectivity test.";
+              if (u.type !== 'message' || u.from?.id !== owner.id || u.chat?.id !== chat || !u.message?.id || u.message?.kind !== 'text') continue;
+              const msg = "H-hmph, Shahryar! I heard you even here in the staff group. 😤🌙 No command needed. Lumi live API test successful!";
               const reply = await call('bot_send',{p_chat:u.chat.id,p_text:msg,p_reply_to:u.message.id,p_once:crypto.randomUUID()});
               const id = typeof reply === 'object' && reply !== null ? (reply.id ?? reply.message_id) : reply;
               if (!/^[0-9]+$/.test(String(id))) {
                 console.log('bot_send returned HTTP success; returned ID was not recognized. Do not resend.');
                 process.exit(0);
               }
-              console.log('PASS: bot_updates received ordinary owner DM; bot_send returned ID ' + id);
+              console.log('PASS: bot_updates received ordinary staff group message from owner (for_me=' + Boolean(u.for_me) + '); bot_send returned ID ' + id);
               console.log('Listener stopped; no message contents logged.');
               process.exit(0);
             }
             await new Promise(resolve => setTimeout(resolve,page.more ? 600 : 3000));
           }
-          console.log('TIMEOUT: no new owner DM received; listener stopped.');
+          console.log('TIMEOUT: no new owner staff group message received; listener stopped.');
           NODE
