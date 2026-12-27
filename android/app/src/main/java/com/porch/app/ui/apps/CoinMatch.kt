@@ -112,12 +112,12 @@ internal fun CoinMatchLine(id: String, coins: Int, state: String?, by: String?, 
         onAsk = { asking = true }, onUndo = { act { Repo.coinMatch(id, 0, null) } },
         onYes = { act { Repo.coinMatch(id, coins, true) } }, onNo = { act { Repo.coinMatch(id, null, false) } },
         // nobody can keep the coins locked by not playing: after a while the other wins (the database decides when)
-        onClaim = if (step == CoinStep.On && theirTurn && parseInstant(updatedAt)?.isBefore(now.minusSeconds(if (quick) 305 else 86_460)) == true) ({ act { Repo.claimGame(id) } }) else null)
+        onClaim = if (step == CoinStep.On && theirTurn && parseInstant(updatedAt)?.isBefore(now.minusSeconds(if (quick) 305 else 86_460)) == true) ({ act { Repo.claimGame(id) } }) else null, quick = quick)
     if (asking) AskCoinMatch(them, answer = step == CoinStep.Question, onDismiss = { asking = false }) { n -> asking = false; act { Repo.coinMatch(id, n, null) } }
 }
 
 @Composable
-internal fun CoinMatchCard(step: CoinStep, coins: Int, them: String, busy: Boolean, have: Long?, onAsk: () -> Unit, onUndo: () -> Unit, onYes: () -> Unit, onNo: () -> Unit, onClaim: (() -> Unit)?) {
+internal fun CoinMatchCard(step: CoinStep, coins: Int, them: String, busy: Boolean, have: Long?, onAsk: () -> Unit, onUndo: () -> Unit, onYes: () -> Unit, onNo: () -> Unit, onClaim: (() -> Unit)?, quick: Boolean = false) {
     Column(Modifier.padding(top = Space.md).fillMaxWidth().clip(RoundedCornerShape(20.dp)).background(MaterialTheme.colorScheme.surfaceContainerLow)
         .then(if (step == CoinStep.Offer) Modifier.clickable(enabled = !busy, onClick = onAsk) else Modifier).padding(horizontal = Space.md, vertical = 12.dp)) {
         Row(verticalAlignment = Alignment.CenterVertically) {
@@ -137,7 +137,7 @@ internal fun CoinMatchCard(step: CoinStep, coins: Int, them: String, busy: Boole
                     CoinStep.Offer -> "Both put in the same coins, the winner takes all."
                     CoinStep.Waiting -> "${coins(coins.toLong())} coins each. Waiting for $them to say yes or name another amount. Undo to just play."
                     CoinStep.Question -> "${coins(coins.toLong())} coins from each of you, the winner takes ${coins(2L * coins)}." + if (have != null && have < coins) " You have ${coins(have)}, so name a smaller amount." else ""
-                    CoinStep.On -> "The winner takes them all. In a draw you both get yours back."
+                    CoinStep.On -> "The winner takes them all, in a draw you both get yours back. Who gives up or doesn't play for ${if (quick) "5 minutes" else "a day"} loses them."
                     CoinStep.Won, CoinStep.Lost -> "${coins(coins.toLong())} from each of you."
                     else -> "Nobody won, so you both got your ${coins(coins.toLong())} back."
                 }, style = MaterialTheme.typography.bodySmall, color = MaterialTheme.colorScheme.onSurfaceVariant)

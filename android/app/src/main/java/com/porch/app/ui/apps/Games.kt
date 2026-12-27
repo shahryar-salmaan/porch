@@ -383,11 +383,11 @@ private fun OneGame(id: String, onBack: () -> Unit, onOpenProfile: (String) -> U
         topBar = {
             TopAppBar(
                 navigationIcon = { IconButton(onClick = onBack) { Icon(PorchIcons.Back, "Back") } },
-                title = { Text(game?.let { gameName(it.kind) } ?: "Game", fontWeight = FontWeight.Bold) },
+                title = { GameTitle(game?.let { gameName(it.kind) } ?: "Game") },
                 actions = {
                     if (game != null && !game.quick && !com.porch.app.data.ViewAs.on) GameChatButton { chatting = other?.id }
                     GameSoundButton()
-                    if (game?.status == "playing") TextButton(onClick = { resigning = true }) { Text(if (game.moves == 0) "Cancel game" else "Give up") }
+                    if (game?.status == "playing") TextButton(onClick = { resigning = true }) { Text(if (game.moves == 0) "Cancel" else "Give up", maxLines = 1, softWrap = false) }
                     else if (game != null) TextButton(onClick = {
                         scope.launch { runCatching { Repo.hideGame(id) }.onSuccess { AppState.toast("Removed from your games"); onBack() }.onFailure { AppState.toast(Errors.message(it)) } }
                     }) { Text("Remove") }
@@ -536,7 +536,7 @@ private fun SoloGame(kind: String, onBack: () -> Unit) {
         topBar = {
             TopAppBar(
                 navigationIcon = { IconButton(onClick = onBack) { Icon(PorchIcons.Back, "Back") } },
-                title = { Text(gameName(kind), fontWeight = FontWeight.Bold) },
+                title = { GameTitle(gameName(kind)) },
                 actions = { GameSoundButton() },
             )
         },
@@ -619,3 +619,8 @@ private fun Board(kind: String, board: String, onMove: ((Int) -> Unit)?, last: I
         }
     }
 }
+
+/** A game's name at the top, always on one line: a little smaller when the buttons beside it leave less room. */
+@Composable
+internal fun GameTitle(name: String) = Text(name, fontWeight = FontWeight.Bold, maxLines = 1, softWrap = false,
+    autoSize = androidx.compose.foundation.text.TextAutoSize.StepBased(minFontSize = 13.sp, maxFontSize = MaterialTheme.typography.titleLarge.fontSize, stepSize = 0.5.sp))

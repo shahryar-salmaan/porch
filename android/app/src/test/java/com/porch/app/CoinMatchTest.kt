@@ -1,5 +1,6 @@
 package com.porch.app
 
+import androidx.compose.foundation.layout.width
 import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.padding
 import androidx.compose.ui.Modifier
@@ -27,6 +28,34 @@ import org.robolectric.annotation.GraphicsMode
 @Config(sdk = [35], qualifiers = "w390dp-h844dp-xhdpi", application = android.app.Application::class)
 class CoinMatchTest {
     @Before fun ready() { fakeApp(); Fake.signIn() }
+
+    @OptIn(androidx.compose.material3.ExperimentalMaterial3Api::class)
+    @Test fun titles() = shot("game-titles", dark = true) {
+        Column {
+            for ((w, s) in listOf(360 to 1f, 320 to 1f, 360 to 1.3f)) for (n in listOf("Tic-tac-toe", "Four in a row")) {
+                val d = androidx.compose.ui.platform.LocalDensity.current
+                androidx.compose.runtime.CompositionLocalProvider(androidx.compose.ui.platform.LocalDensity provides androidx.compose.ui.unit.Density(d.density, s)) {
+                    androidx.compose.material3.TopAppBar(modifier = Modifier.width(w.dp), title = { com.porch.app.ui.apps.GameTitle(n) },
+                        navigationIcon = { androidx.compose.material3.IconButton({}) { androidx.compose.material3.Icon(com.porch.app.ui.components.PorchIcons.Back, null) } },
+                        actions = {
+                            repeat(2) { androidx.compose.material3.IconButton({}) { androidx.compose.material3.Icon(com.porch.app.ui.components.PorchIcons.Bell, null) } }
+                            androidx.compose.material3.TextButton({}) { com.porch.app.ui.components.Text("Give up", maxLines = 1, softWrap = false) }
+                        })
+                }
+            }
+        }
+    }
+
+    @Test fun leavingLudo() {
+        fun g(moves: Int, roll: Int?, coins: String?, n: Int = 2) = com.porch.app.data.LudoGame("g", List(n) { "p$it" }, List(n) { it }, emptyList(), moves = moves, lastRoll = roll, coinsState = coins)
+        fun is_(want: com.porch.app.ui.apps.LudoOut, g: com.porch.app.data.LudoGame) = org.junit.Assert.assertEquals(want, com.porch.app.ui.apps.ludoOut(g))
+        is_(com.porch.app.ui.apps.LudoOut.Cancel, g(0, null, "on"))
+        is_(com.porch.app.ui.apps.LudoOut.GiveUp, g(0, 6, "on"))
+        is_(com.porch.app.ui.apps.LudoOut.GiveUp, g(5, 2, "on"))
+        is_(com.porch.app.ui.apps.LudoOut.Cancel, g(0, 6, "asked"))
+        is_(com.porch.app.ui.apps.LudoOut.Lose, g(3, 6, null))
+        is_(com.porch.app.ui.apps.LudoOut.Leave, g(3, 6, null, 4))
+    }
 
     @Test fun `each step of a match`() {
         fun s(coins: Int, state: String?, by: String?, winner: String? = null, can: Boolean = true) = coinStep(coins, state, by, "me", winner, can)
