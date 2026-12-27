@@ -6,7 +6,7 @@ import { Live } from './live.js';
 import { line, log } from './log.js';
 import { Store } from './store.js';
 
-const SAID = { reaction: 'reacted', join: 'came in', leave: 'left', added: 'added the bot' };
+const SAID = { reaction: 'reacted', join: 'came in', leave: 'left', added: 'added the bot', follow: 'follows the bot now' };
 const WHO = ['everyone', 'group admin', 'bot owner'];
 
 export class Bot {

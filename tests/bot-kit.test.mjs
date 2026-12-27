@@ -31,7 +31,7 @@ function kit(config = {}) {
 test('every command and event that comes with the kit loads', async () => {
   const { bot } = kit(); const wrong = []; const { log, error } = console; console.log = () => {}; console.error = (m) => wrong.push(m);
   await bot.load(new URL('../bot-kit/', import.meta.url)); console.log = log; console.error = error;
-  assert.deepEqual(wrong, []); assert.equal(bot.all.length, 14); assert.ok(bot.events.has('talk') && bot.events.has('join'));
+  assert.deepEqual(wrong, []); assert.equal(bot.all.length, 16); assert.ok(bot.events.has('talk') && bot.events.has('join'));
 });
 
 test('a command by its sign, or by name when the bot is spoken to', async () => {

@@ -193,6 +193,7 @@ What it can use:
 | `ctx.reply('Look', { photo: 'cat.jpg' })` | with a photo: a file or a web address, 2 MB at most |
 | `ctx.send('Tea?', { poll: ['Yes', 'No'] })` | a poll |
 | `ctx.react('🔥')` | reacts to their message or post |
+| `ctx.follow()`, `ctx.unfollow('sam')` | follows them, or somebody by username. It may follow you, its followers, people it shares a chat with, bots and pages |
 | `ctx.typing()` | shows the three dots |
 | `await ctx.ask('Which city?')` | asks and waits for their answer; use `answer?.text` |
 | `ctx.edit(id, 'New')`, `ctx.unsend(id)` | changes or takes back its own message; `reply` and `send` give you the `id` |
@@ -242,6 +243,7 @@ export default {
 | `reply` | an answer to the bot's comment |
 | `comment` | a comment under the bot's own post |
 | `reaction` | a reaction to the bot's message |
+| `follow` | someone started following the bot; there is no chat, so answer with `ctx.follow()` to follow back |
 | `join`, `leave` | someone comes into a group or goes |
 | `added` | the bot was added to a group |
 | `ready` | the bot has just started |

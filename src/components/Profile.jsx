@@ -275,7 +275,7 @@ export default function Profile({ username }) {
             <button className="link-btn" onClick={() => setPeople('following')}>
               <strong>{t.num(counts.following)}</strong> {t('followingWord')}
             </button>
-            {!profile.is_page && (<>
+            {!profile.is_page && !profile.is_bot && (<>
               <span className="sep">·</span>
               <button className="link-btn" onClick={() => setPeople('friends')}><strong>{t('list_friends')}</strong></button>
             </>)}
@@ -352,7 +352,7 @@ export default function Profile({ username }) {
       {staffTools && !isMe && <AdminTools profile={profile} badges={badges} onChanged={load} />}
 
       {isMe && !editing && <Composer />}
-      {canSee && !blocked && <PostsOrReposts reposts={repostsOf === profile.id} onPick={(yes) => setRepostsOf(yes ? profile.id : null)} />}
+      {canSee && !blocked && !profile.is_bot && <PostsOrReposts reposts={repostsOf === profile.id} onPick={(yes) => setRepostsOf(yes ? profile.id : null)} />}
       {blocked ? <p className="muted center">{t('youBlocked')}</p> : canSee && <PostList key={repostsOf === profile.id ? 'reposts' : 'posts'} authorId={profile.id} reposts={repostsOf === profile.id} />}
     </div>
   );

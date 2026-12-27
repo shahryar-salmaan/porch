@@ -80,6 +80,11 @@ export class Context {
   /** Changes in a group: 'rename', 'nickname', 'remove', 'pin', 'unpin', 'leave'. Most need the bot to be an admin. */
   group(what, { person, text, message } = {}) { this.bot.chats.delete(this.chat.id); return this.api.call('group', { chat: this.chat.id, do: what, person, text, message }); }
 
+  /** Follows somebody: them by default, or ctx.follow('sam'). It may follow you, its followers, people it shares a chat with, bots and pages. */
+  follow(who) { return this.#follow(who, true); }
+  unfollow(who) { return this.#follow(who, false); }
+  #follow(who, on) { return this.api.call('follow', who ? { username: String(who), on } : { person: this.from.id, on }); }
+
   isOwner() { return this.config.owners.includes(this.from?.username); }
   async isAdmin() { return this.isOwner() || Boolean(this.isGroup && (await this.members()).find((m) => m.id === this.from.id)?.admin); }
 

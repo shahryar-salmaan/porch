@@ -73,7 +73,7 @@ fun FollowListSheet(
     onDismiss: () -> Unit,
 ) {
     val sheet = rememberModalBottomSheetState(skipPartiallyExpanded = true)
-    val tabs = if (profile.isPage) listOf(PeopleTab.Followers, PeopleTab.Following) else PeopleTab.entries
+    val tabs = if (profile.isPage || profile.isBot) listOf(PeopleTab.Followers, PeopleTab.Following) else PeopleTab.entries
     var tab by remember { mutableStateOf(if (start in tabs) start else PeopleTab.Followers) }
     // Each list is loaded once when its tab is first shown; missing means still loading.
     val lists = remember { mutableStateMapOf<PeopleTab, List<Profile>>() }

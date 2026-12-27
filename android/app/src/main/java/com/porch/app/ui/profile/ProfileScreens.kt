@@ -230,7 +230,7 @@ internal fun ProfileHeader(
                 Stat(counts?.followers, if (counts?.followers == 1L) "follower" else "followers") { lists = PeopleTab.Followers }
                 Text("  ·  ", color = MaterialTheme.colorScheme.onSurfaceVariant)
                 Stat(counts?.following, "following") { lists = PeopleTab.Following }
-                if (!p.isPage) {
+                if (!p.isPage && !p.isBot) {   // bots have no friends, only followers
                     Text("  ·  ", color = MaterialTheme.colorScheme.onSurfaceVariant)
                     Text("Friends", style = MaterialTheme.typography.bodyMedium, fontWeight = FontWeight.Bold,
                         modifier = Modifier.clip(RoundedCornerShape(6.dp)).clickable { lists = PeopleTab.Friends }.padding(vertical = 4.dp, horizontal = 2.dp))
@@ -544,7 +544,7 @@ fun ProfileScreen(
                                     isMe = p.id == me.id, onOpenProfile = onOpenProfile)
                                 if (p.id == me.id) ComposePrompt()
                             })
-                            if (canSee && !blocked) PostsOrReposts(reposts) { tab = it }
+                            if (canSee && !blocked && !p.isBot) PostsOrReposts(reposts) { tab = it }   // a bot can't repost
                         })
                 }
             }
