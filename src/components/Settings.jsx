@@ -14,7 +14,7 @@ import { ProfilesSection } from './Profiles.jsx';
 import { AccountDetailsSection, AppearanceSection, DeveloperSection, DevicesSection, VerificationSection } from './SettingsMore.jsx';
 import { ask, askText, showError, toast } from '../lib/feedback.jsx';
 import { APP } from '../config.js';
-import { GenderSetting, ReportProblem } from './ReportProblem.jsx';
+import { ReportProblem } from './ReportProblem.jsx';
 import { deleteMyProblemPictures } from '../lib/problems.js';
 import { ReactionsEditor } from './ReactionsEditor.jsx';
 
@@ -68,7 +68,6 @@ function AccountCategory() {
   return (
     <>
       <AccountDetailsSection />
-      <GenderSetting />
       <section className="card">
         <h3>{t('account')}</h3>
         <div className="row wrap">

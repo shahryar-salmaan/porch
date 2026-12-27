@@ -4,7 +4,7 @@ import { useApp } from '../lib/live.js';
 import { useT } from '../lib/i18n.jsx';
 import { showError, toast } from '../lib/feedback.jsx';
 import { MOST_SHOTS, sendProblem } from '../lib/problems.js';
-import { dontAskGender, myGender, saveGender, shouldAskGender, systemOf, tellFacts } from '../lib/personFacts.js';
+import { dontAskGender, saveGender, shouldAskGender, systemOf, tellFacts } from '../lib/personFacts.js';
 import { Icon } from './Icons.jsx';
 
 function browserOf(a) {
@@ -75,8 +75,8 @@ export function GenderQuestion() {
   const page = me?.is_page || me?.is_bot;
   useEffect(() => {
     tellFacts().catch(() => {});
-    if (!page) shouldAskGender().then(setShow, () => {});
-  }, [page]);
+    if (!page && me?.id) shouldAskGender(me.id).then(setShow, () => {});
+  }, [page, me?.id]);
   if (!show || page) return null;
   const close = () => { setShow(false); dontAskGender(); };
   return (
@@ -88,21 +88,12 @@ export function GenderQuestion() {
   );
 }
 
-/** Settings → Account. */
-export function GenderSetting() {
+/** The choices, for sign-up and Edit profile. */
+export function GenderSelect({ value, onChange, label, className }) {
   const t = useT();
-  const [value, setValue] = useState(null);
-  useEffect(() => { myGender().then(setValue, () => {}); }, []);
-  if (value === null) return null;
   return (
-    <section className="card form">
-      <h3>{t('gender_about')}</h3>
-      <label>{t('gender')}
-        <select value={value} onChange={(e) => { const before = value; const g = e.target.value; setValue(g); saveGender(g).then(() => toast(t('saved')), (err) => { setValue(before); showError(err); }); }}>
-          {['', 'female', 'male', 'private'].map((g) => <option key={g} value={g}>{t(g ? `gender_${g}` : 'gender_none')}</option>)}
-        </select>
-      </label>
-      <p className="muted small">{t('gender_why')}</p>
-    </section>
+    <select className={className} value={value} aria-label={label} onChange={(e) => onChange(e.target.value)}>
+      {['', 'female', 'male', 'private'].map((g) => <option key={g} value={g}>{t(g ? `gender_${g}` : 'gender_none')}</option>)}
+    </select>
   );
 }

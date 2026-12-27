@@ -4,6 +4,7 @@ import { accounts, recoverWithCode, supabase, siteUrl } from '../supabase.js';
 import { MOST_ACCOUNTS, expectLink } from '../lib/accounts.js';
 import { SavedAccounts } from './SavedAccounts.jsx';
 import { APP } from '../config.js';
+import { GenderSelect } from './ReportProblem.jsx';
 import { friendlyError } from '../lib/util.js';
 import { useT } from '../lib/i18n.jsx';
 import { UsernameHint, USERNAME_PATTERN, cleanUsername } from './UsernameHint.jsx';
@@ -22,7 +23,7 @@ export default function Auth({ adding = null, accountId = null }) {
   const [confirmation, setConfirmation] = useState('');
   const clearRecovery = () => { setCode(''); setNewPassword(''); setConfirmation(''); };
   const [mode, setMode] = useState('signin'); // signin | signup | reset
-  const [form, setForm] = useState({ email: '', password: '', username: '', name: '', terms: true }); // Terms box starts ticked (owner's choice); unticking blocks sign-up
+  const [form, setForm] = useState({ email: '', password: '', username: '', name: '', gender: '', terms: true }); // Terms box starts ticked (owner's choice); unticking blocks sign-up
   const [busy, setBusy] = useState(false);
   const [error, setError] = useState('');
   const [notice, setNotice] = useState('');
@@ -72,7 +73,7 @@ export default function Auth({ adding = null, accountId = null }) {
           email: form.email.trim(),
           password: form.password,
           options: {
-            data: { username, display_name: form.name.trim() || username, terms_accepted_at: new Date().toISOString(), terms_version: TERMS_VERSION },
+            data: { username, display_name: form.name.trim() || username, ...(form.gender && { gender: form.gender }), terms_accepted_at: new Date().toISOString(), terms_version: TERMS_VERSION },
             emailRedirectTo: siteUrl,
           },
         });
@@ -181,6 +182,13 @@ export default function Auth({ adding = null, accountId = null }) {
           </label>
         )}
 
+        {mode === 'signup' && (
+          <label>
+            {t('gender_optional')}
+            <GenderSelect className="whole" value={form.gender} onChange={(gender) => setForm({ ...form, gender })} />
+            <span className="small muted">{t('gender_signUp')}</span>
+          </label>
+        )}
         {mode === 'signup' && (
           <label className="check">
             <input type="checkbox" checked={!!form.adult} onChange={(e) => setForm({ ...form, adult: e.target.checked })} />

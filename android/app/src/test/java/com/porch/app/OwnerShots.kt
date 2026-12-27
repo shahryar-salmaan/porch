@@ -68,9 +68,9 @@ class OwnerShots {
     @Test fun dashboard() = listOf(false, true).forEach { dark -> shot("dashboard", dark) {
         fun r(n: String, a: Long, s: String, u: String) = com.porch.app.ui.settings.Ranked(n.lowercase(), n, null, null, a, s, u)
         Column(Modifier.padding(16.dp), verticalArrangement = Arrangement.spacedBy(10.dp)) {
+            com.porch.app.ui.settings.PartsBar(listOf("Now", "Who uses Porch"), 0) {}
             com.porch.app.ui.settings.FindPerson {}
-            com.porch.app.ui.settings.WaitingCard(if (dark) listOf(com.porch.app.ui.settings.Waiting("Reports", 0, "", "", com.porch.app.ui.components.PorchIcons.Flag))
-                else listOf(com.porch.app.ui.settings.Waiting("Reports", 1, "report to check", "reports to check", com.porch.app.ui.components.PorchIcons.Flag), com.porch.app.ui.settings.Waiting("Verification", 22, "badge request", "badge requests", com.porch.app.ui.components.PorchIcons.Verified))) {}
+            com.porch.app.ui.settings.ToolGrid(listOf("People", "Reports", "Verification", "Posts", "Announce", "Staff", "Videos", "Bots", "Problems", "Rules", "Audit log"), if (dark) emptyMap() else mapOf("Reports" to 1, "Verification" to 22)) {}
             com.porch.app.ui.settings.TodayCard(com.porch.app.data.AdminDay("2026-12-25", signups = 4, posts = 31, comments = 120, messages = 2412), com.porch.app.data.AdminDay("2026-12-24", signups = 9, posts = 44, comments = 201, messages = 5100))
             com.porch.app.ui.settings.TopPeopleBody(if (dark) "calls" else "time", {}, 7, {}, listOf(r("Nadia Rahman", 18720, "5h 12m", "6 days"), r("Rafi", 9000, "2h 30m", "5 days"), r("Mim", 900, "15m", "1 day")),
                 (1..14).map { com.porch.app.data.AppTimeDay("2026-12-$it", it * 17 % 90 + 20) }, null, {})
@@ -294,13 +294,14 @@ class OwnerShots {
         val rows = listOf(audit(9, "chat.investigate_read", null, """{"chat":"ca7b","before":null,"reason":"Reports of a scam or fraud"}"""),
             audit(8, "chat.investigate_read", null, """{"chat":"aaa0","before":null,"reason":"Reports of a scam or fraud"}"""),
             audit(7, "account.investigate_activity", "2", """{"reason":"Reports of a scam or fraud"}"""), audit(6, "verification.approved", "3", """{"kind":"creator","self":false,"reason":"","request_id":33}"""),
-            audit(5, "staff.role_changed", "3", """{"from":null,"to":"moderator"}""", old), audit(4, "user.suspended", "2", """{"days":7,"reason":"Spam"}""", old), audit(3, "coins.given", "3", """{"amount":50,"note":""}""", old))
+            audit(5, "staff.role_changed", "3", """{"from":null,"to":"moderator"}""", old), audit(4, "user.suspended", "2", """{"days":7,"reason":"Spam"}""", old), audit(3, "coins.given", "3", """{"amount":50,"note":""}""", old),
+            audit(2, "verification.removed", "2", """{"kind":"creator","reason":"please check ur dm"}""", old), audit(1, "user.unbanned", "3", "{}", old).copy(undoneAt = old))
         val names = mapOf("1" to "shahryar", "2" to "rafi", "3" to "nadia")
-        org.junit.Assert.assertEquals("the same look twice is one line", 6, com.porch.app.ui.settings.auditFold(rows).size)
+        org.junit.Assert.assertEquals("the same look twice is one line", 8, com.porch.app.ui.settings.auditFold(rows).size)
         org.junit.Assert.assertEquals("None → moderator", com.porch.app.ui.settings.auditDetail(rows[4]).replaceFirstChar { it.uppercase() })
         org.junit.Assert.assertEquals("7 days", com.porch.app.ui.settings.auditDetail(rows[5]))
         org.junit.Assert.assertEquals("Something new", com.porch.app.ui.settings.auditKind("something.new").words)
-        shot("audit", true) { com.porch.app.ui.settings.AuditBody(rows, names, null, true, false, 40, "", {}, "all", {}, {}, {}) }
+        shot("audit", true) { com.porch.app.ui.settings.AuditBody(rows, names, null, true, false, 40, "", {}, "all", {}, {}, {}, onUndone = {}) }
         shot("audit-details", true) { com.porch.app.ui.settings.AuditDetails(rows.take(2), names) {} }
     }
 

@@ -19,9 +19,13 @@ if (process.env.PORCH_SITE) config.site = process.env.PORCH_SITE;
 export async function setup() {
   if (!process.stdin.isTTY) { console.error('No secret key yet. Run "npm run setup", or set PORCH_BOT_KEY.'); process.exit(1); }
   const ask = createInterface({ input: process.stdin, output: process.stdout });
-  console.log('\nMake a bot in Porch first: Settings, Developer: bots (on the website).\n');
+  console.log('\nFirst make a bot in Porch: Settings, then Developer. It shows a secret key; copy it.\nLost the key? Open your bot there and press "New key".\n');
   let key = '';
-  while (!/^porchbot_\w{10,}$/.test(key)) key = (await ask.question('Paste its secret key (porchbot_…): ')).trim() || config.key;
+  for (;;) {
+    key = (await ask.question('Paste its secret key (press and hold, then Paste): ')).trim() || config.key;
+    if (/^porchbot_\w{10,}$/.test(key)) break;
+    console.log('That is not a whole key. It starts with porchbot_ and has no spaces. Copy it again.\n');
+  }
   const owner = (await ask.question('Your own Porch username (for owner commands): ')).trim().replace(/^@/, '').toLowerCase();
   const prefix = (await ask.question('What should commands start with? [/] ')).trim() || '/';
   ask.close();

@@ -67,7 +67,7 @@ object Repo {
     }
 
     /** Same as the website's TERMS_VERSION (src/components/Legal.jsx). */
-    const val TERMS_VERSION = "2026-12-28"
+    const val TERMS_VERSION = "2026-12-29"
 
     /** A connection of its own, kept nowhere: what it signs in to never replaces the sign-in in use. */
     private suspend fun <T> beside(work: suspend (Auth) -> T): T {
@@ -89,24 +89,25 @@ object Repo {
     }
 
     /** Null: the new account's email must be confirmed first. */
-    suspend fun signUpBeside(email: String, password: String, username: String, displayName: String) = beside { auth ->
-        signUpAt(auth, email, password, username, displayName)
+    suspend fun signUpBeside(email: String, password: String, username: String, displayName: String, gender: String) = beside { auth ->
+        signUpAt(auth, email, password, username, displayName, gender)
         auth.currentSessionOrNull()
     }
 
     /** Returns true when the account still needs its email confirmed. */
-    suspend fun signUp(email: String, password: String, username: String, displayName: String): Boolean {
-        signUpAt(sb.auth, email, password, username, displayName)
+    suspend fun signUp(email: String, password: String, username: String, displayName: String, gender: String): Boolean {
+        signUpAt(sb.auth, email, password, username, displayName, gender)
         return sb.auth.currentSessionOrNull() == null
     }
 
-    private suspend fun signUpAt(auth: Auth, email: String, password: String, username: String, displayName: String) {
+    private suspend fun signUpAt(auth: Auth, email: String, password: String, username: String, displayName: String, gender: String) {
         auth.signUpWith(Email, redirectUrl = Backend.AUTH_REDIRECT) {
             this.email = email.trim()
             this.password = password
             data = buildJsonObject {
                 put("username", username.trim().lowercase())
                 put("display_name", displayName.trim().ifBlank { username.trim().lowercase() })
+                if (gender.isNotEmpty()) put("gender", gender)
                 put("terms_accepted_at", java.time.Instant.now().toString())
                 put("terms_version", TERMS_VERSION)
             }
@@ -2082,7 +2083,7 @@ object Repo {
             put("website", d.website)
             put("birthday", d.birthday?.let { JsonPrimitive(it) } ?: JsonNull)
             put("relationship_status", d.relationshipStatus?.let { JsonPrimitive(it) } ?: JsonNull)
-            put("pronouns", d.pronouns)
+            put("pronouns", d.pronouns); put("gender", d.gender)
             putJsonArray("languages") { d.languages.forEach { add(it) } }
             putJsonArray("links") { d.links.forEach { add(it) } }
             put("show_birth_year", d.showBirthYear)
@@ -2192,11 +2193,6 @@ object Repo {
     suspend fun recheckVerified(id: String, keep: Boolean, reason: String = "") {
         db.rpc("recheck_verified", buildJsonObject { put("p_profile", id); put("p_keep", keep); put("p_reason", reason) })
     }
-
-    suspend fun myBots(accountId: String): List<BotRow> =
-        db.from("bots").select(Columns.raw("profile_id, can_post, can_read, paused_at, paused_until, pause_reason, profile:profiles($MINI)")) {
-            filter { eq("owner_id", accountId) }
-        }.decodeList()
 
     suspend fun setSharedActivity(profileId: String, kind: String, app: String, title: String, artist: String) {
         db.from("shared_activity").upsert(buildJsonObject {

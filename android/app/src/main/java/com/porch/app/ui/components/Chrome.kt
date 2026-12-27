@@ -206,6 +206,7 @@ fun Dot(modifier: Modifier = Modifier) =
 fun PillTabs(labels: List<String>, selected: Int, onSelect: (Int) -> Unit, modifier: Modifier = Modifier, badges: List<Int> = emptyList()) {
     androidx.compose.foundation.lazy.LazyRow(
         modifier.fillMaxWidth(),
+        state = androidx.compose.foundation.lazy.rememberLazyListState((selected - 1).coerceAtLeast(0)),   // the chosen one is in view
         contentPadding = androidx.compose.foundation.layout.PaddingValues(horizontal = 16.dp, vertical = 8.dp),
         horizontalArrangement = androidx.compose.foundation.layout.Arrangement.spacedBy(8.dp),
     ) {

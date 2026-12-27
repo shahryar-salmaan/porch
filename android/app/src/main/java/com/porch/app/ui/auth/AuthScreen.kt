@@ -73,6 +73,7 @@ fun AuthScreen(adding: String? = null, onCancel: () -> Unit = {}) {
     var password by remember { mutableStateOf("") }
     var name by rememberSaveable { mutableStateOf("") }
     var agreed by rememberSaveable { mutableStateOf(true) }   // starts ticked (owner's choice); unticking blocks sign-up
+    var gender by rememberSaveable { mutableStateOf("") }
     var username by rememberSaveable { mutableStateOf("") }
     var usernameState by rememberSaveable { mutableStateOf("") }   // '', checking, ok, taken, bad_username
     var busy by remember { mutableStateOf(false) }
@@ -137,7 +138,7 @@ fun AuthScreen(adding: String? = null, onCancel: () -> Unit = {}) {
             val r = attempt {
                 when (mode) {
                     Mode.SignIn -> { if (adding != null) com.porch.app.data.Accounts.add(email, password) else Repo.signIn(email, password); null }
-                    Mode.SignUp -> if (if (adding != null) com.porch.app.data.Accounts.signUp(email, password, username, name) else Repo.signUp(email, password, username, name)) "check" else null
+                    Mode.SignUp -> if (if (adding != null) com.porch.app.data.Accounts.signUp(email, password, username, name, gender) else Repo.signUp(email, password, username, name, gender)) "check" else null
                     Mode.Reset -> { Repo.sendPasswordReset(email); "reset" }
                 }
             }
@@ -256,6 +257,7 @@ fun AuthScreen(adding: String? = null, onCancel: () -> Unit = {}) {
                             onDone = { submit() },
                         )
                     }
+                    if (m == Mode.SignUp) com.porch.app.ui.settings.GenderAtSignUp(gender) { gender = it }
                     if (m == Mode.SignUp) TermsCheck(agreed) { agreed = it }
                     if (error != null) Text(error!!, color = MaterialTheme.colorScheme.error, style = MaterialTheme.typography.bodyMedium)
                     if (notice != null) Text(notice!!, color = MaterialTheme.colorScheme.primary, style = MaterialTheme.typography.bodyMedium)

@@ -171,7 +171,8 @@ internal fun AboutBox(x: ProfileDetails, partner: com.porch.app.data.Profile?, o
     var all by androidx.compose.runtime.saveable.rememberSaveable(x.profileId) { mutableStateOf(false) }
     fun open(url: String) { runCatching { context.startActivity(Intent(Intent.ACTION_VIEW, Uri.parse(url))) } }
     val rows = buildList<Pair<ImageVector, @Composable () -> Unit>> {
-        if (x.pronouns.isNotBlank()) add(PorchIcons.Person to { Text(x.pronouns) })
+        listOfNotNull(com.porch.app.ui.settings.genderShown(x.gender), x.pronouns.takeIf { it.isNotBlank() }).joinToString(" · ")
+            .takeIf { it.isNotEmpty() }?.let { t -> add(PorchIcons.Person to { Text(t) }) }
         statusName(x.relationshipStatus)?.let { s ->
             add(PorchIcons.Heart to {
                 Row {
@@ -256,6 +257,7 @@ class AboutForm(val profileId: String) {
     val hobbies = mutableStateListOf<String>()
     val languages = mutableStateListOf<String>()
     var pronouns by mutableStateOf("")
+    var gender by mutableStateOf("")
     var website by mutableStateOf("")
     val links = mutableStateListOf<String>()
     var birthday by mutableStateOf<LocalDate?>(null)
@@ -311,7 +313,7 @@ class AboutForm(val profileId: String) {
         work = d?.work.orEmpty(); education = d?.education.orEmpty()
         hobbies.clear(); hobbies.addAll(d?.hobbies.orEmpty())
         languages.clear(); languages.addAll(d?.languages.orEmpty())
-        pronouns = d?.pronouns.orEmpty()
+        pronouns = d?.pronouns.orEmpty(); gender = d?.gender.orEmpty()
         website = d?.website.orEmpty()
         links.clear(); links.addAll(d?.links.orEmpty())
         birthday = d?.birthday?.let { runCatching { LocalDate.parse(it.take(10)) }.getOrNull() }
@@ -325,7 +327,7 @@ class AboutForm(val profileId: String) {
         currentCity = city.trim(), hometown = hometown.trim(), places = places.toList(),
         work = work.trim(), education = education.trim(), hobbies = hobbies.toList(),
         website = cleanLink(website), birthday = birthday?.toString(), relationshipStatus = status,
-        pronouns = pronouns.trim(), languages = languages.toList(), links = links.map(::cleanLink).filter { it.isNotEmpty() },
+        pronouns = pronouns.trim(), gender = gender, languages = languages.toList(), links = links.map(::cleanLink).filter { it.isNotEmpty() },
         showBirthYear = showBirthYear, fieldVisibility = fieldVisibility.toMap(),
     )
 
@@ -363,6 +365,7 @@ fun rememberAboutForm(profileId: String): AboutForm {
 
 /** The parts of About, as rows in Edit profile. [item] is the name its audience is saved under. */
 enum class AboutPart(val title: String, val hint: String, val icon: ImageVector, val item: String, val extraItem: String? = null) {
+    Gender("Gender", "Add it if you like", PorchIcons.Person, "gender"),
     Pronouns("Pronouns", "Like he/him or she/her", PorchIcons.Person, "pronouns"),
     Relationship("Relationship", "Add your status", PorchIcons.Heart, "relationship"),
     Work("Work and education", "Add your work or school", PorchIcons.Work, "work", "education"),
@@ -375,6 +378,7 @@ enum class AboutPart(val title: String, val hint: String, val icon: ImageVector,
 
 /** What a part says now, in one line; empty when nothing is filled in. */
 internal fun AboutForm.summary(part: AboutPart): String = when (part) {
+    AboutPart.Gender -> com.porch.app.ui.settings.GENDER_PICKS.firstOrNull { it.key == gender }?.label.orEmpty()
     AboutPart.Pronouns -> pronouns.trim()
     AboutPart.Relationship -> statusName(status)?.let { s -> s + (partnerName ?: pick?.displayName)?.takeIf { status !in SOLO }?.let { " with $it" }.orEmpty() }.orEmpty()
     AboutPart.Work -> listOf(work, education).map { it.trim() }.filter { it.isNotEmpty() }.joinToString(" · ")
@@ -510,6 +514,8 @@ internal fun AboutFields(part: AboutPart, form: AboutForm) {
     val shape = RoundedCornerShape(14.dp)
     val wordCase = KeyboardOptions(capitalization = KeyboardCapitalization.Words)
     when (part) {
+        AboutPart.Gender -> com.porch.app.ui.settings.GenderChoice(form.gender) { form.gender = it }
+
         AboutPart.Pronouns -> SuggestField(form.pronouns, { form.pronouns = it.take(24) }, "Pronouns", PRONOUN_SUGGESTIONS, shape, always = true)
 
         AboutPart.Relationship -> {

@@ -21,19 +21,22 @@ export function systemOf(agent) {
   return /Linux/.test(a) ? 'Linux' : 'Other';
 }
 
-export async function myGender() {
+/** What they said: in the About of the profile in use (154), or before that for the totals only. */
+export async function myGender(profileId) {
+  const about = await supabase.from('profile_details').select('gender').eq('profile_id', profileId).maybeSingle();
+  if (about.data?.gender) return about.data.gender;
   const { data, error } = await supabase.from('person_facts').select('gender').maybeSingle();
   if (error) throw error;
   return data?.gender || '';
 }
 export async function saveGender(value) {
-  const { error } = await supabase.rpc('set_my_gender', { p_gender: value || null });
+  const { error } = await supabase.rpc('tell_gender', { p_gender: value });
   if (error) throw error;
 }
-export async function shouldAskGender() {
+export async function shouldAskGender(profileId) {
   const id = await account();
   if (viewAs || !id || kept(`asked.${id}`)) return false;
-  return (await myGender()) === '';
+  return (await myGender(profileId)) === '';
 }
 export async function dontAskGender() { keep(`asked.${await account()}`, '1'); }
 

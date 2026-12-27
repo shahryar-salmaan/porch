@@ -1,4 +1,4 @@
-// "Active 5 min ago", "Last seen today at 9:40 pm", "Last seen 3 Dec": the same words as the Android app.
+// "Active 5 min ago", "Last seen 9:40 pm", "Last seen 3 Dec": the same words as the Android app.
 export function lastSeenText(iso, t, now = new Date()) {
   const at = new Date(iso);
   if (Number.isNaN(at.getTime())) return '';
@@ -10,6 +10,6 @@ export function lastSeenText(iso, t, now = new Date()) {
   yesterday.setDate(now.getDate() - 1);
   if (at.toDateString() === now.toDateString()) return t('seenToday', { time });
   if (at.toDateString() === yesterday.toDateString()) return t('seenYesterday', { time });
-  if (mins < 7 * 24 * 60) return t('seenDay', { day: at.toLocaleDateString('en-GB', { weekday: 'long' }), time });
+  if (mins < 6 * 24 * 60) return t('seenDay', { day: at.toLocaleDateString('en-GB', { weekday: 'short' }), time });
   return t('seenDate', { date: at.toLocaleDateString('en-GB', { day: 'numeric', month: 'short', year: at.getFullYear() === now.getFullYear() ? undefined : 'numeric' }) });
 }

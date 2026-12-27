@@ -289,6 +289,7 @@ input[type='checkbox'] { width: 18px; height: 18px; flex: none; }
 .ellipsis { overflow: hidden; text-overflow: ellipsis; white-space: nowrap; min-width: 0; }
 button.plain { background: none; border: 0; font: inherit; color: inherit; text-align: left; cursor: pointer; padding: 0; }
 select { font: inherit; color: var(--ink); background: var(--bg); border: 1px solid var(--line); border-radius: 10px; padding: 7px 10px; }
+select.whole { display: block; width: 100%; min-height: 44px; margin: 6px 0; padding: 10px 12px; }
 .admin-tools { border-color: var(--danger); }
 .device-icon { font-size: 22px; width: 32px; text-align: center; }
 .key-box { background: var(--bg); border: 1px dashed var(--accent); border-radius: 10px; padding: 10px; margin: 8px 0; }

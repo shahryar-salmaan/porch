@@ -11,8 +11,8 @@ class LastSeenTest {
 
     @Test fun labels() {
         assertEquals("Active 5 min ago", lastSeenLabel("2026-12-22T14:55:00Z", now))
-        assertEquals("Last seen today at 9:40 am", lastSeenLabel("2026-12-22T03:40:00Z", now))
-        assertEquals("Last seen yesterday at 11:15 pm", lastSeenLabel("2026-12-21T17:15:00Z", now))
+        assertEquals("Last seen 9:40 am", lastSeenLabel("2026-12-22T03:40:00Z", now))
+        assertEquals("Seen yesterday 11:15 pm", lastSeenLabel("2026-12-21T17:15:00Z", now))
         assertEquals("Last seen 3 Dec", lastSeenLabel("2026-12-03T10:00:00+00:00", now))
     }
 }

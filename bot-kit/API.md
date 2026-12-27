@@ -238,7 +238,7 @@ The newest public posts; `p_limit` up to 50. Needs permission.
 
 ### Permission
 
-In Porch, Settings, Developer: bots, press **Ask to post** or **Ask to read feed**, and write what your bot will do. Someone from Porch looks at it. `bot_get_me` says `yes` in `can_post` and `can_read` when it is allowed.
+In Porch, open Settings, then Developer, ask to post or to read the feed, and write what your bot will do. Someone from Porch looks at it. `bot_get_me` says `yes` in `can_post` and `can_read` when it is allowed.
 
 ## Photos
 
