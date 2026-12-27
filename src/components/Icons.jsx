@@ -6,7 +6,7 @@ import {
   Crop, Crown, Ellipsis, Eye, FileText, Flag, Globe, GraduationCap, Heart, House, Image, ImagePlay, Info, Laptop, Link,
   Lock, LogOut, MicOff, Phone, PhoneOff, Mail, MailOpen, Map, MapPin, Pin, MessageCircle, Mic, PenLine, Pause, Pencil, Play, Plus, Repeat2,
   Reply, Search, Send, Settings, Shield, ShieldCheck, Smartphone, Sprout, Square, Star, Sticker, Tag, Trash2, UserPlus, UserRound,
-  Users, X, Archive, ArchiveRestore, ArrowLeftRight, Banknote, CalendarDays, Circle, CreditCard, Landmark, LayoutGrid, ListChecks, MoonStar, Palette, PiggyBank, Shapes, SquareCheck, StickyNote, Wallet, Coins, Download as DownloadIcon, ChartBarBig,
+  Users, VolumeX, X, Archive, ArchiveRestore, ArrowLeftRight, Banknote, CalendarDays, Circle, CreditCard, Landmark, LayoutGrid, ListChecks, MoonStar, Palette, PiggyBank, Shapes, SquareCheck, StickyNote, Wallet, Coins, Download as DownloadIcon, ChartBarBig,
 } from 'lucide-react';
 
 const icons = {
@@ -51,6 +51,7 @@ const icons = {
   send: Send,
   download: DownloadIcon,
   play: Play,
+  soundOff: VolumeX,
   pause: Pause,
   trash: Trash2,
   markRead: MailOpen,

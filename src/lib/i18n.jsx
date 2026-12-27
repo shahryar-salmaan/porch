@@ -1034,6 +1034,8 @@ const en = {
   ab_step_hobbies: 'Add a few hobbies',
   ab_step_languages: 'Add the languages you speak',
   dataSaver: 'Data saver',
+  autoPlay: 'Auto-play videos', autoPlay_always: 'Always', autoPlay_wifi: 'Wi-Fi only', autoPlay_never: 'Never', videoSound: 'Sound on',
+  autoPlayHint: 'Videos on posts play by themselves, without sound. Tap one to hear it. On some phones the browser can\'t tell Wi-Fi from mobile data; there, "Wi-Fi only" waits for your tap.',
   dataSaverHint: 'On mobile data, photos in the feed load only when you tap them. Some browsers can only tell when your phone\'s own data saver is on.',
   loadPhoto: 'Tap to load photo',
   loadPhotos: 'Tap to load {n} photos',

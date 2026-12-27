@@ -72,4 +72,22 @@ class VideosTest {
         assertEquals("0:09", Videos.clock(9)); assertEquals("1:00", Videos.clock(60))
         assertEquals(2, Json { ignoreUnknownKeys = true }.decodeFromString<VideosCleaned>("""{"count":2,"bytes":10,"names":["a"]}""").count)
     }
+
+    // The same examples are in tests/videos.test.mjs.
+    @Test fun byThemselvesWhen() {
+        val may = com.porch.app.ui.components.AutoPlay::may
+        assertEquals(listOf(true, false, true, false, true, false),
+            listOf(may("wifi", false, false), may("wifi", true, false), may("always", true, false), may("always", true, true), may("always", false, true), may("never", false, false)))
+    }
+
+    @Test fun byThemselvesWhich() {
+        fun pick(vararg p: Pair<String, List<Int>>) = com.porch.app.ui.components.AutoPlay.pick(
+            p.associate { (k, v) -> k to com.porch.app.ui.components.AutoPlay.Place(v[0].toFloat(), v[1].toFloat(), v[2].toFloat()) }, 1000f)
+        assertEquals("a", pick("a" to listOf(100, 500, 400), "b" to listOf(600, 1000, 600)))
+        assertEquals("b", pick("a" to listOf(0, 100, 400), "b" to listOf(700, 1000, 400)))
+        assertEquals(null, pick("a" to listOf(0, 200, 400)))
+        assertEquals("a", pick("a" to listOf(0, 700, 2000)))
+        assertEquals(null, pick("a" to listOf(0, 0, 400)))
+        assertEquals(null, pick())
+    }
 }

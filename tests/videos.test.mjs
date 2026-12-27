@@ -21,3 +21,23 @@ test('a video is not sent on into another chat', () => {
   const photo = { id: 1, body: '', image_url: 'chat-media/a/b/1.jpg' };
   assert.equal(canForward(photo), true); assert.equal(canForward({ ...photo, video: { name: 'a/b/c.mp4' } }), false);
 });
+
+// The same examples are in VideosTest.kt (AutoPlay).
+test('videos that play by themselves: when', async () => {
+  const { mayAutoPlay, onMobileData } = await import('../src/lib/autoPlay.js');
+  assert.equal(mayAutoPlay('wifi', false, false), true); assert.equal(mayAutoPlay('wifi', true, false), false);
+  assert.equal(mayAutoPlay('always', true, false), true); assert.equal(mayAutoPlay('always', true, true), false);
+  assert.equal(mayAutoPlay('always', false, true), true); assert.equal(mayAutoPlay('never', false, false), false);
+  assert.equal(onMobileData({ type: 'cellular' }, true), true); assert.equal(onMobileData({ type: 'wifi' }, true), false);
+  assert.equal(onMobileData({ type: 'wifi', saveData: true }, true), true);
+  assert.equal(onMobileData(undefined, true), true); assert.equal(onMobileData({}, false), false);
+});
+test('videos that play by themselves: which', async () => {
+  const { pickVideo } = await import('../src/lib/autoPlay.js');
+  const pick = (o) => pickVideo(Object.entries(o).map(([k, [top, bottom, tall]]) => [k, { top, bottom, tall }]), 1000);
+  assert.equal(pick({ a: [100, 500, 400], b: [600, 1000, 600] }), 'a');   // nearer the middle
+  assert.equal(pick({ a: [0, 100, 400], b: [700, 1000, 400] }), 'b');     // only a bit of the first is left
+  assert.equal(pick({ a: [0, 200, 400] }), null);
+  assert.equal(pick({ a: [0, 700, 2000] }), 'a');                         // very tall: it fills most of the screen
+  assert.equal(pick({ a: [0, 0, 400] }), null); assert.equal(pick({}), null);
+});

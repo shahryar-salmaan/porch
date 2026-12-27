@@ -11,6 +11,7 @@ import { useApp } from '../lib/live.js';
 import { useT } from '../lib/i18n.jsx';
 import { getTheme, setTheme } from '../lib/theme.js';
 import { dataSaverOn, setDataSaver } from '../lib/dataSaver.js';
+import { autoPlayChoice, setAutoPlay } from '../lib/autoPlay.js';
 import { Avatar, NameBadges } from './Bits.jsx';
 import { ask, showError, toast } from '../lib/feedback.jsx';
 import { isPaused } from '../lib/botNumbers.js';
@@ -264,6 +265,7 @@ export function AppearanceSection() {
   const t = useT();
   const [theme, setLocal] = useState(getTheme());
   const [saver, setSaver] = useState(dataSaverOn);
+  const [auto, setAuto] = useState(autoPlayChoice);
   const choose = (v) => {
     setTheme(v);
     setLocal(v);
@@ -282,6 +284,13 @@ export function AppearanceSection() {
         <input type="checkbox" checked={saver} onChange={(e) => { setDataSaver(e.target.checked); setSaver(e.target.checked); }} />
         <span><strong>{t('dataSaver')}</strong><span className="muted small" style={{ display: 'block', marginTop: 4, lineHeight: 1.4 }}>{t('dataSaverHint')}</span></span>
       </label>
+      <h3 style={{ marginTop: 16 }}>{t('autoPlay')}</h3>
+      <div className="segmented">
+        {['always', 'wifi', 'never'].map((v) => (
+          <button key={v} type="button" className={auto === v ? 'on' : ''} aria-pressed={auto === v} onClick={() => { setAutoPlay(v); setAuto(v); }}>{t(`autoPlay_${v}`)}</button>
+        ))}
+      </div>
+      <p className="muted small">{t('autoPlayHint')}</p>
     </section>
   );
 }

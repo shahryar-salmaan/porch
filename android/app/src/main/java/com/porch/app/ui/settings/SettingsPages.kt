@@ -499,10 +499,12 @@ internal fun AppearanceSection() {
             scope.launch { PorchApp.settings.setDynamicColor(it) }
         }
     }
-    SettingsCard("Mobile data") {
+    SettingsCard("Videos and mobile data") {
         ToggleRow("Data saver", settings.dataSaver, "On mobile data, feed photos load only when you tap them", PorchIcons.Wifi) {
             scope.launch { PorchApp.settings.setDataSaver(it) }
         }
+        PickRow("Auto-play videos", PorchIcons.Play, listOf(Pick("always", "Always"), Pick("wifi", "On Wi-Fi only"), Pick("never", "Never")), settings.autoPlay,
+            "Videos on posts play by themselves, without sound. Tap one to hear it.") { scope.launch { PorchApp.settings.setAutoPlay(it) } }
     }
 }
 
