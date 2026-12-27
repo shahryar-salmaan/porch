@@ -2,7 +2,7 @@ export default {
   name: 'nickname',
   aliases: ['nick'],
   about: 'Give someone a nickname here',
-  usage: 'nickname @username New name',
+  usage: 'nickname username New name',
   who: 'group admin',
   where: 'group',
   async run(ctx) {

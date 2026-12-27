@@ -410,6 +410,11 @@ function EditProfile({ onSaved, isPage }) {
   const [busy, setBusy] = useState(false);
   const [error, setError] = useState('');
   const set = (k) => (e) => setForm({ ...form, [k]: e.target.value });
+  const [rules, setRules] = useState({}); // how often names can change (155); the database decides
+  useEffect(() => { supabase.rpc('my_name_rules').then(({ data }) => setRules(data || {})); }, [me.id]);
+  const day = (at) => new Date(at).toLocaleDateString('en-GB', { day: 'numeric', month: 'long' });
+  const nameWait = rules.name_from && t('nr_nameWait', { date: day(rules.name_from) });
+  const usernameWait = rules.username_from && t('nr_usernameWait', { date: day(rules.username_from) });
   const photoUrl = useObjectUrl(photo, me.avatar_url);
   const coverUrl = useObjectUrl(cover, me.cover_url);
   const moving = !coverFrom && (cover ? true : cover === undefined && coverMoves(me.cover_url));
@@ -523,7 +528,9 @@ function EditProfile({ onSaved, isPage }) {
       <div className="ep-fields">
         <label className="ep-field">
           <span className="ep-label">{t('name')} <span className="muted">{form.display_name.length}/40</span></span>
-          <input value={form.display_name} onChange={set('display_name')} required maxLength={40} />
+          <input value={form.display_name} onChange={set('display_name')} required maxLength={40} disabled={Boolean(nameWait)} />
+          {nameWait ? <span className="muted small">{nameWait}</span>
+            : form.display_name !== me.display_name && rules.name_times > 0 && <span className="muted small">{t('nr_nameNote', { times: rules.name_times, n: rules.name_days })}</span>}
         </label>
         <label className="ep-field">
           <span className="ep-label">{t('username')}</span>
@@ -537,9 +544,12 @@ function EditProfile({ onSaved, isPage }) {
               pattern={USERNAME_PATTERN}
               title={t('usernameRule')}
               autoCapitalize="none"
+              disabled={Boolean(usernameWait)}
             />
           </span>
           <UsernameHint value={form.username} current={me.username} />
+          {usernameWait ? <span className="muted small">{usernameWait}</span>
+            : form.username !== me.username && rules.username_days > 0 && <span className="muted small">{t('nr_usernameNote', { n: rules.username_days })}</span>}
         </label>
         <label className="ep-field">
           <span className="ep-label">{t('bio')} <span className={`muted ${form.bio.length > 150 ? 'error' : ''}`}>{form.bio.length}/160</span></span>

@@ -3,7 +3,13 @@ import assert from 'node:assert/strict';
 import fs from 'node:fs';
 import { inflateRawSync } from 'node:zlib';
 import { Bot } from '../bot-kit/core/bot.js';
-import { kindOf } from '../bot-kit/core/api.js';
+import http from 'node:http';
+import os from 'node:os';
+import path from 'node:path';
+import { pathToFileURL } from 'node:url';
+import { Api, kindOf } from '../bot-kit/core/api.js';
+import { Store } from '../bot-kit/core/store.js';
+import { line } from '../bot-kit/core/log.js';
 import { pieces } from '../bot-kit/core/context.js';
 import { crc, page, zip } from '../tools/bot-pages.mjs';
 
@@ -84,4 +90,26 @@ test('the guide and the kit for the website', () => {
   for (const f of fs.readdirSync(new URL('../bot-kit/', import.meta.url), { recursive: true }).filter((x) => /\.(js|md|json)$/.test(x))) {
     assert.ok(!/github|porchbot_[0-9a-f]{20}/i.test(fs.readFileSync(new URL(`../bot-kit/${f}`, import.meta.url), 'utf8')), f);
   }
+});
+
+test('the connection stays open between answers, and a dead one is replaced', async () => {
+  let lines = 0; let cut = false; const socks = new Set();
+  const s = http.createServer((q, r) => {
+    q.resume(); if (cut) { cut = false; q.socket.destroy(); return; }
+    q.on('end', () => { r.statusCode = q.url.endsWith('bot_bad') ? 400 : 200; r.end(q.url.endsWith('bot_bad') ? '{"message":"not_allowed"}' : '{"ok":true}'); });
+  });
+  s.keepAliveTimeout = 60000; s.on('connection', (k) => { lines += 1; socks.add(k); });
+  await new Promise((r) => { s.listen(0, r); });
+  const api = new Api({ api: `http://127.0.0.1:${s.address().port}`, publicKey: 'p', key: 'k' });
+  await api.call('get_me'); await new Promise((r) => { setTimeout(r, 5000); }); assert.deepEqual(await api.call('updates'), { ok: true });
+  assert.equal(lines, 1, 'the same one after five quiet seconds');
+  await assert.rejects(api.call('bad'), /not_allowed/);
+  cut = true; assert.deepEqual(await api.call('updates'), { ok: true }); assert.equal(lines, 2);
+  for (const k of socks) k.destroy(); s.close();
+});
+
+test('it remembers in a folder with a space in its name, and logs no words', () => {
+  const dir = fs.mkdtempSync(path.join(os.tmpdir(), 'my bot ')); const file = pathToFileURL(path.join(dir, 'data.json'));
+  const a = new Store(file); a.set('x', 5); a.saveNow(); assert.equal(new Store(file).get('x'), 5); fs.rmSync(dir, { recursive: true });
+  assert.equal(line({ from: SAM, chat: { kind: 'group', name: 'Tea' }, message: { text: 'secret' } }, '/ping'), '@sam in Tea: /ping');
 });

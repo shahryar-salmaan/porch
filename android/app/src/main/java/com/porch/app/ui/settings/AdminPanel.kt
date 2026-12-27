@@ -393,6 +393,7 @@ fun RulesPanel(canChange: Boolean) {
                 }
             }
         }
+        if (canChange) ReservedWordsCard()
     }
     editing?.let { r ->
         var text by remember(r.key) { mutableStateOf(r.value.toString()) }

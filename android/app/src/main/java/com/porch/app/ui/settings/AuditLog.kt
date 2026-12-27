@@ -125,6 +125,8 @@ internal val AUDIT_KINDS: Map<String, AuditKind> = mapOf(
     "problem.done" to AuditKind("people", PorchIcons.Mail, "Finished {who}'s problem report"),
     "problem.deleted" to AuditKind("people", PorchIcons.Trash, "Deleted {who}'s problem report"),
     "rule.set" to AuditKind("app", PorchIcons.Settings, "Changed a rule"),
+    "username.reserved" to AuditKind("app", PorchIcons.At, "Added a username nobody can take"),
+    "username.released" to AuditKind("app", PorchIcons.At, "Took a word off the usernames nobody can take"),
 )
 private val GROUPS = listOf("all" to "All", "look" to "Investigations", "people" to "People", "content" to "Posts and chats", "badges" to "Verification and badges", "app" to "App")
 
@@ -159,6 +161,7 @@ internal fun auditDetail(r: AuditRow): String {
         "coins.given", "coins.taken" -> "${s("amount")} coins"
         "broadcast.sent" -> listOf(s("title"), s("recipients").let { if (it.isBlank()) "" else "to $it people" }).filter { it.isNotBlank() }.joinToString(" · ")
         "profile.edited" -> s("changed")
+        "username.reserved", "username.released" -> return s("word")   // as it is, no capital
         "bot.paused" -> s("reason") + if (s("hours").isBlank()) " · until resumed" else " · ${s("hours")} h"
         "bot.access_reviewed" -> s("what") + if (s("approved") == "yes") " · approved" else " · declined"
         "verification.approved", "verification.declined", "verification.kept", "verification.removed" -> s("kind").let { if (it.isBlank()) "" else if (it == "identity") "ID badge" else "$it badge" }

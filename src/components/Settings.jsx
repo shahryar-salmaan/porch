@@ -9,9 +9,10 @@ import { browserNotifyOn, browserNotifySupported, setBrowserNotify } from '../li
 import { supabase } from '../supabase.js';
 import { useApp } from '../lib/live.js';
 import { LangSwitch, useT } from '../lib/i18n.jsx';
-import { LoadFailed, ProfileLink } from './Bits.jsx';
+import { Avatar, LoadFailed, ProfileLink } from './Bits.jsx';
+import { MyBots } from './MyBots.jsx';
 import { ProfilesSection } from './Profiles.jsx';
-import { AccountDetailsSection, AppearanceSection, DeveloperSection, DevicesSection, VerificationSection } from './SettingsMore.jsx';
+import { AccountDetailsSection, AppearanceSection, DevicesSection, VerificationSection } from './SettingsMore.jsx';
 import { ask, askText, showError, toast } from '../lib/feedback.jsx';
 import { APP } from '../config.js';
 import { ReportProblem } from './ReportProblem.jsx';
@@ -19,22 +20,24 @@ import { deleteMyProblemPictures } from '../lib/problems.js';
 import { ReactionsEditor } from './ReactionsEditor.jsx';
 
 
-const SECTIONS = ['account', 'profile', 'privacy', 'notifications', 'appearance', 'security', 'verification', 'activity', 'problem', 'developer'];
+// As in the Android app: the same order, icons and colours (`sections` in SettingsScreens.kt)
+const GROUPS = [
+  [['account', 'person', '#8e8e93'], ['profile', 'idCheck', '#0a84ff']],
+  [['privacy', 'lock', '#34c759'], ['notifications', 'bell', '#ff3b30'], ['appearance', 'palette', '#af52de'], ['security', 'shield', '#5856d6']],
+  [['verification', 'verified', '#1d9bf0'], ['activity', 'music', '#ff9500']],
+  [['developer', 'code', '#636366'], ['problem', 'flag', '#30b0c7']],
+];
+const SECTIONS = GROUPS.flat().map(([key]) => key);
 
-// Settings, split into categories: #/settings/<category>
+// #/settings is the list; #/settings/<section> opens one
 export default function Settings({ section }) {
   const t = useT();
-  const current = SECTIONS.includes(section) ? section : 'account';
+  const current = SECTIONS.includes(section) ? section : null;
+  useEffect(() => { window.scrollTo(0, 0); }, [current]);
+  if (!current) return <SettingsList />;
   return (
     <>
-      <nav className="card settings-nav" aria-label={t('settings')}>
-        {SECTIONS.map((key) => (
-          <a key={key} href={`#/settings/${key}`} className={`btn small ${current === key ? 'primary' : ''}`}
-             aria-current={current === key ? 'page' : undefined}>
-            {t(`set_${key}`)}
-          </a>
-        ))}
-      </nav>
+      <div className="set-head"><a className="icon-btn" href="#/settings" aria-label={t('settings')}><Icon name="arrowBack" size={22} /></a><h2>{t(`set_${current}`)}</h2></div>
       {current === 'account' && <AccountCategory />}
       {current === 'profile' && <ProfileCategory />}
       {current === 'privacy' && <><Privacy /><MutedWordsSection /><BlockedSection /></>}
@@ -44,7 +47,36 @@ export default function Settings({ section }) {
       {current === 'verification' && <VerificationSection />}
       {current === 'activity' && <ActivitySection />}
       {current === 'problem' && <ReportProblem />}
-      {current === 'developer' && <><DeveloperSection /><AndroidAppSection /></>}
+      {current === 'developer' && <MyBots />}
+    </>
+  );
+}
+
+function SettingsList() {
+  const t = useT();
+  const { me } = useApp();
+  const row = ([key, icon, colour]) => (
+    <a key={key} className="set-row" href={`#/settings/${key}`}>
+      <span className="set-icon" style={{ background: colour }}><Icon name={icon} size={19} /></span>
+      <span className="grow"><strong>{t(`set_${key}`)}</strong><small>{t(`set_${key}_hint`)}</small></span>
+      <Icon name="chevron" size={18} />
+    </a>
+  );
+  return (
+    <>
+      <div className="set-head"><h2>{t('settings')}</h2></div>
+      <div className="set-list">
+        <a className="set-row me" href={`#/u/${me.username}`}>
+          <Avatar profile={me} size={52} />
+          <span className="grow"><strong>{me.display_name}</strong><small>@{me.username}</small></span>
+          <Icon name="chevron" size={18} />
+        </a>
+      </div>
+      {GROUPS.map((g) => <div key={g[0][0]} className="set-list">{g.map(row)}</div>)}
+      <div className="set-list"><a className="set-row" href="#/download">
+        <span className="set-icon" style={{ background: '#e2683a' }}><Icon name="phone" size={19} /></span>
+        <span className="grow"><strong>{t('androidApp')}</strong><small>{t('androidDownload')}</small></span><Icon name="chevron" size={18} />
+      </a></div>
     </>
   );
 }
@@ -338,17 +370,6 @@ function ActivitySection() {
       <div className="row">
         <button type="button" className="btn small" onClick={clear}>{t('act_clear')}</button>
       </div>
-    </section>
-  );
-}
-
-function AndroidAppSection() {
-  const t = useT();
-  return (
-    <section className="card">
-      <h3>{t('androidApp')}</h3>
-      <p className="small muted">{t('androidAppHelp')}</p>
-      <a className="btn primary" href="#/download">{t('androidDownload')}</a>
     </section>
   );
 }

@@ -2,11 +2,13 @@
 import fs from 'node:fs';
 import { createInterface } from 'node:readline/promises';
 
+const QUESTION = 'Paste its secret key (press and hold, then Paste): ';
 const FILE = new URL('../config.json', import.meta.url);
 const USUAL = {
   key: '',                                   // porchbot_… from Porch, Settings, Developer
   prefix: '/',                               // what commands start with
   owners: [],                                // your own username(s): may use "bot owner" commands
+  logs: true,                                // shows in the terminal what your bot does
   site: 'https://porch-alpha.vercel.app',    // where Porch is
   ai: { url: '', key: '', model: '', about: 'You are a friendly helper in a chat app. Answer in a few short sentences.' },
 };
@@ -16,14 +18,20 @@ export const config = { ...USUAL, ...saved, ai: { ...USUAL.ai, ...saved.ai } };
 if (process.env.PORCH_BOT_KEY) config.key = process.env.PORCH_BOT_KEY;
 if (process.env.PORCH_SITE) config.site = process.env.PORCH_SITE;
 
+/** Takes the key off the screen again: a screenshot or somebody beside you must not give it away. */
+function hide(key) {
+  const rows = Math.ceil((QUESTION.length + key.length) / (process.stdout.columns || 80));
+  process.stdout.write(`\x1b[${rows}A\x1b[J`); console.log('Secret key: ✓ (hidden, so a screenshot is safe)');
+}
+
 export async function setup() {
   if (!process.stdin.isTTY) { console.error('No secret key yet. Run "npm run setup", or set PORCH_BOT_KEY.'); process.exit(1); }
   const ask = createInterface({ input: process.stdin, output: process.stdout });
   console.log('\nFirst make a bot in Porch: Settings, then Developer. It shows a secret key; copy it.\nLost the key? Open your bot there and press "New key".\n');
   let key = '';
   for (;;) {
-    key = (await ask.question('Paste its secret key (press and hold, then Paste): ')).trim() || config.key;
-    if (/^porchbot_\w{10,}$/.test(key)) break;
+    key = (await ask.question(QUESTION)).trim() || config.key;
+    if (/^porchbot_\w{10,}$/.test(key)) { hide(key); break; }
     console.log('That is not a whole key. It starts with porchbot_ and has no spaces. Copy it again.\n');
   }
   const owner = (await ask.question('Your own Porch username (for owner commands): ')).trim().replace(/^@/, '').toLowerCase();

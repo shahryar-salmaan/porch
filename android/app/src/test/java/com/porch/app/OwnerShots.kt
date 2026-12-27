@@ -326,7 +326,7 @@ class OwnerShots {
         org.junit.Assert.assertEquals("in 1 min", com.porch.app.ui.apps.untilText(at.withSecond(40), at.plusMinutes(1)))
         org.junit.Assert.assertEquals("now", com.porch.app.ui.apps.untilText(at, at))
         val m = com.porch.app.ui.apps.MiniApp.entries.associateBy { it.name }
-        val lines = mapOf("Notes" to "1 note", "Tasks" to "4 to do", "Calendar" to "Fri: Dinner at Nadia's place in Banani", "Wallet" to "৳12,450 this month", "Prayer" to "Dhaka", "Streaks" to "Only you see it", "Games" to "Your move in 2 games", "Coins" to "You have 482", "Shop" to "Frames, names and themes", "Trip" to "Wakes you near your stop")
+        val lines = mapOf("Notes" to "1 note", "Tasks" to "4 to do", "Calendar" to "Next: Fri", "Wallet" to "See this month", "Prayer" to "Dhaka", "Streaks" to "Only you see it", "Games" to "Your move in 2 games", "Coins" to "You have 482", "Shop" to "Frames, names and themes", "Trip" to "Wakes you near your stop")
         val prayer = com.porch.app.ui.apps.DayLine("p", m.getValue("Prayer"), "Dhuhr", "11:57 AM · in 2 h 36 min")
         val full = listOf(prayer, com.porch.app.ui.apps.DayLine("b", m.getValue("Calendar"), "Nadia Rahman's birthday", "Today"),
             com.porch.app.ui.apps.DayLine("1", m.getValue("Tasks"), "Pay the electricity bill before the office closes", "Due yesterday", false, true),
@@ -336,6 +336,6 @@ class OwnerShots {
             com.porch.app.ui.apps.AppsBody(at.toLocalDate(), full, { lines.getValue(it.name) }, setOf(m.getValue("Games")), {}, {}) } }
         shot("apps-empty", true) { com.porch.app.ui.apps.AppsBody(at.toLocalDate(), listOf(prayer), { lines.getValue(it.name) }, emptySet(), {}, {}) }
         shot("apps-new", true) { com.porch.app.ui.apps.AppsBody(at.toLocalDate(), full.take(1), { lines.getValue(it.name) }, emptySet(), {}, {}, look = com.porch.app.ui.apps.AppsLook(
-            listOf("Fajr", "Dhuhr", "Asr", "Maghrib", "Isha").mapIndexed { i, n -> com.porch.app.ui.apps.PrayerSpot(n, "5:1$i", i == 1, i == 0) }, "Dhuhr in 1 h 49 min", noteCount = 1), onNew = {}) }
+            listOf("Fajr", "Dhuhr", "Asr", "Maghrib", "Isha").mapIndexed { i, n -> com.porch.app.ui.apps.PrayerSpot(n, "5:1$i", i == 1, i == 0) }, "Dhuhr in 1 h 49 min", noteCount = 2, open = 3, dueToday = 1, doneToday = 1, event = at.toLocalDate().plusDays(1) to com.porch.app.data.MiniEvent(id = "e", profileId = "1", title = "Never shown here", startsOn = "2026-12-28", startTime = "17:00")), onNew = {}) }
     }
 }

@@ -927,7 +927,42 @@ function Rules() {
           })}
         </section>
       ))}
+      {owner && rules !== null && <ReservedWords />}
     </>
+  );
+}
+
+// Usernames nobody can take (155): the owner's list; the database checks every new username against it.
+function ReservedWords() {
+  const t = useT();
+  const [words, setWords] = useState([]);
+  const [typed, setTyped] = useState('');
+  const [anywhere, setAnywhere] = useState(false);
+  const load = useCallback(() => supabase.rpc('reserved_words').then(({ data, error }) => (error ? showError(error) : setWords(data))), []);
+  useEffect(() => { load(); }, [load]);
+  async function change(word, on, any = false) {
+    if (!on && !(await ask(t('rw_offAsk', { word }), { danger: false, confirm: t('rw_off') }))) return;
+    const { error } = await supabase.rpc('set_reserved_word', { p_word: word, p_on: on, p_anywhere: any });
+    if (error) return showError(error);
+    if (on) { setTyped(''); setAnywhere(false); }
+    load();
+  }
+  const used = [...new Set(words.flatMap((w) => w.used_by))];
+  const fresh = typed.length >= 2 && !words.some((w) => w.word === typed);
+  return (
+    <section className="card form">
+      <h3>{t('rw_title')}</h3>
+      <p className="muted small">{t('rw_sub')}</p>
+      {used.length > 0 && <p><strong>{t('rw_used')}:</strong> {used.map((u, n) => <span key={u}>{n > 0 && ', '}<a href={`#/u/${u}`}>@{u}</a></span>)}<span className="muted small block">{t('rw_usedSub')}</span></p>}
+      <form className="row" onSubmit={(e) => { e.preventDefault(); if (fresh) change(typed, true, anywhere && typed.length >= 4); }}>
+        <input className="grow" value={typed} placeholder={t('rw_find')} aria-label={t('rw_find')} maxLength={20} onChange={(e) => setTyped(e.target.value.toLowerCase().replace(/[^a-z0-9]/g, ''))} />
+        {fresh && <button className="btn primary">{t('rw_add')}</button>}
+      </form>
+      {fresh && typed.length >= 4 && <label className="row"><input type="checkbox" checked={anywhere} onChange={(e) => setAnywhere(e.target.checked)} /> {t('rw_anywhere', { word: typed })}</label>}
+      <div className="row wrap">
+        {words.filter((w) => w.word.includes(typed)).map((w) => <button key={w.word} type="button" className="chip" onClick={() => change(w.word, false)}>{w.anywhere ? `…${w.word}…` : w.word}</button>)}
+      </div>
+    </section>
   );
 }
 

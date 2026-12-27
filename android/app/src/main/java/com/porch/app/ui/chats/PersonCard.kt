@@ -77,7 +77,7 @@ internal fun PersonCard(
             if (other && onMention != null) PersonAction(PorchIcons.At, "Mention") { onDismiss(); onMention(p.username) } else null,
             PersonAction(PorchIcons.Person, "Profile") { onDismiss(); onOpenProfile(p.username) },
         ), listOfNotNull(
-            if (other && amAdmin && !p.isBot) (if (m.role == "admin") PersonAction(PorchIcons.RemovePerson, "Remove as admin") { sure = "admin" }
+            if (other && amAdmin) (if (m.role == "admin") PersonAction(PorchIcons.RemovePerson, "Remove as admin") { sure = "admin" }
                 else PersonAction(PorchIcons.ShieldCheck, "Make admin") { go { onAdmin(true); AppState.toast("$name is an admin now") } }) else null,
             if (other && amAdmin) PersonAction(PorchIcons.Leave, "Remove from group", danger = true) { sure = "remove" } else null,
             if (other) PersonAction(PorchIcons.Block, "Block", danger = true) { sure = "block" } else null,

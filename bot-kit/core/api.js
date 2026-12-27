@@ -1,6 +1,8 @@
 // Talks to Porch. You rarely need this file: commands use the simple things in context.js.
 import { randomUUID } from 'node:crypto';
 import { readFile } from 'node:fs/promises';
+import http from 'node:http';
+import https from 'node:https';
 
 export const sleep = (ms) => new Promise((r) => { setTimeout(r, ms); });
 export class PorchError extends Error {}
@@ -20,22 +22,43 @@ export async function connect(config) {
 }
 
 export class Api {
-  constructor({ api, publicKey, files, key }) { Object.assign(this, { api, publicKey, files, key }); }
+  constructor({ api, publicKey, files, key }) { Object.assign(this, { api, publicKey, files, key, line: null }); }
+
+  /**
+   * One question over a connection that stays open. Making a new one takes several trips to the server and back,
+   * which made every answer slow. A phone that slept or changed its internet can leave a dead one: then it hears
+   * nothing for 7 seconds, and the next try starts with a new one.
+   */
+  #ask(path, body) {
+    const by = this.api.startsWith('https') ? https : http;
+    this.line ||= new by.Agent({ keepAlive: true });
+    const line = this.line;
+    return new Promise((ok, no) => {
+      const q = by.request(`${this.api}${path}`, {
+        method: 'POST', agent: line, headers: { apikey: this.publicKey, 'content-type': 'application/json', 'content-length': Buffer.byteLength(body) },
+      }, (r) => {
+        const got = []; r.on('data', (d) => got.push(d)); r.on('error', fail);
+        r.on('end', () => { clearTimeout(late); ok({ status: r.statusCode, words: Buffer.concat(got).toString() }); });
+      });
+      const fail = (e) => { clearTimeout(late); if (this.line === line) { this.line = null; line.destroy(); } no(e); };
+      let late = setTimeout(() => q.destroy(new Error('no answer')), 20000);
+      q.on('socket', () => { if (q.reusedSocket) { clearTimeout(late); late = setTimeout(() => q.destroy(new Error('no answer')), 7000); } });
+      q.on('error', fail);
+      q.end(body);
+    });
+  }
 
   /** Calls one function, e.g. call('send', { chat, text }). Tries again when the internet or the server hiccups. */
   async call(name, args = {}) {
     const body = { p_key: this.key };
     for (const [k, v] of Object.entries(args)) if (v !== undefined) body[`p_${k}`] = v;
     for (let turn = 0; ; turn += 1) {
-      let r; let answer;
+      let r = null; let answer;
       try {
-        r = await fetch(`${this.api}/rest/v1/rpc/bot_${name}`, {
-          method: 'POST', body: JSON.stringify(body), signal: AbortSignal.timeout(20000),
-          headers: { apikey: this.publicKey, 'content-type': 'application/json' },
-        });
-        const words = await r.text(); answer = words ? JSON.parse(words) : null;
-      } catch (e) { r = null; answer = { message: e.message }; }
-      if (r?.ok) return answer;
+        r = await this.#ask(`/rest/v1/rpc/bot_${name}`, JSON.stringify(body));
+        answer = r.words ? JSON.parse(r.words) : null;
+      } catch (e) { answer = { message: e.message }; }
+      if (r && r.status < 300) return answer;
       const why = answer?.message || `answer ${r?.status}`;
       const tooFast = why.startsWith('slow down') && !/hour/.test(why);
       if (turn >= 3 || (r && r.status < 500 && r.status !== 429 && !tooFast)) throw new PorchError(why);

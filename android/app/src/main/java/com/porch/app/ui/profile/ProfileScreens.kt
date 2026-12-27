@@ -851,14 +851,18 @@ fun EditProfileScreen(onBack: () -> Unit, onOpenShop: () -> Unit, atAbout: Boole
     val coverMoved = cover == null && !removeCover && coverMoves && coverPlace != com.porch.app.data.CoverPlace.of(p.coverUrl)
     val image = PickVisualMediaRequest(ActivityResultContracts.PickVisualMedia.ImageOnly)
 
-    LaunchedEffect(username) {
+    var rules by remember(p.id) { mutableStateOf(com.porch.app.data.NameRules()) }
+    LaunchedEffect(p.id) { attempt { com.porch.app.data.NameRules.mine() }.onSuccess { rules = it } }
+    val nameWait = rules.nameWait().takeIf { name.trim() != p.displayName }
+    LaunchedEffect(username, rules) {
         usernameNote = when {
             username == p.username -> null
+            rules.usernameFrom != null -> rules.usernameWait()
             !validUsername(username) -> "3–20 letters, numbers, dots, dashes or underscores. Can't end in \"bot\"."
             else -> {
                 kotlinx.coroutines.delay(400)
                 when (runCatching { Repo.usernameStatus(username) }.getOrNull()) {
-                    "taken" -> "That username is taken."
+                    "taken" -> "That username isn't available."
                     "ok", "available" -> null
                     null -> null
                     else -> "That username can't be used."
@@ -903,7 +907,7 @@ fun EditProfileScreen(onBack: () -> Unit, onOpenShop: () -> Unit, atAbout: Boole
     var askDiscard by remember { mutableStateOf(false) }
     val leave = { if (changed && !busy) askDiscard = true else onBack() }
     androidx.activity.compose.BackHandler(enabled = changed && !busy) { askDiscard = true }
-    val canSave = !busy && changed && name.isNotBlank() && usernameNote == null
+    val canSave = !busy && changed && name.isNotBlank() && usernameNote == null && nameWait == null
     // "name", "username", "bio", "picture" or "cover": its sheet is open
     var part by remember { mutableStateOf<String?>(null) }
     var styling by remember { mutableStateOf(false) }
@@ -978,7 +982,7 @@ fun EditProfileScreen(onBack: () -> Unit, onOpenShop: () -> Unit, atAbout: Boole
             // still loading (only the very first time): its room is kept, so nothing below is pushed down when it comes
             else if (!p.isPage && !about.failed) Box(Modifier.alpha(0f).clearAndSetSemantics {}) { CompletionCard(profileSteps(false, false, "", about)) {} }
             com.porch.app.ui.settings.SettingsCard("Profile") {
-                ItemRow("Name", name.ifBlank { "Add your name" }, PorchIcons.IdCard, danger = name.isBlank(), onClick = { part = "name" })
+                ItemRow("Name", nameWait ?: name.ifBlank { "Add your name" }, PorchIcons.IdCard, danger = name.isBlank() || nameWait != null, onClick = { part = "name" })
                 ItemRow("Username", usernameNote ?: "@$username", PorchIcons.At, danger = usernameNote != null, onClick = { part = "username" })
                 ItemRow("Bio", bio.trim().ifEmpty { "A few words about you" }, PorchIcons.NotePen, onClick = { part = "bio" })
                 if (viewing == null) ItemRow("Your style", com.porch.app.ui.components.wornBy(p.id).values.joinToString { it.name }.ifEmpty { "Frame, font, colours and effects" }, PorchIcons.Palette, onClick = { styling = true })
@@ -1000,9 +1004,9 @@ fun EditProfileScreen(onBack: () -> Unit, onOpenShop: () -> Unit, atAbout: Boole
                 })
             }
         }
-        "name" -> FieldSheet("Name", name, { name = it.take(40) }, onDismiss = { part = null }, note = "${name.length}/40", capitals = true)
+        "name" -> FieldSheet("Name", name, { name = it.take(40) }, onDismiss = { part = null }, note = "${name.length}/40. ${rules.nameWait() ?: rules.nameNote}".trimEnd(' ', '.'), error = nameWait, capitals = true)
         "username" -> FieldSheet("Username", username, { username = cleanUsername(it) }, onDismiss = { part = null }, prefix = "@", error = usernameNote,
-            note = BuildConfig.SITE_URL.trimEnd('/').takeIf { it.startsWith("http") && username.isNotBlank() }?.let { "${it.substringAfter("://")}/#/u/$username" }.orEmpty())
+            note = BuildConfig.SITE_URL.trimEnd('/').takeIf { it.startsWith("http") && username.isNotBlank() }?.let { "${it.substringAfter("://")}/#/u/$username" }.orEmpty() + (rules.usernameWait() ?: rules.usernameNote).let { if (it.isEmpty()) "" else "\n$it" })
         "bio" -> FieldSheet("Bio", bio, { bio = it.take(160) }, onDismiss = { part = null }, note = "${bio.length}/160", hint = "A few words about you", lines = 4)
     }
     if (askDiscard) PorchDialog(

@@ -45,6 +45,7 @@ export function Terms({ signedIn }) {
         <li>Scam people, spam, sell fake goods, or spread false information meant to harm or mislead.</li>
         <li>Upload things you don't have the right to share (other people's photos, music, or work).</li>
         <li>Try to break into accounts, get around blocks or bans, collect other people's data, or disrupt {app} with bots or attacks.</li>
+        <li>Take a username meant to look like {app}, its team or somebody else. Some usernames can't be taken, there are limits on how often names can change, and we can change a username that breaks these terms.</li>
       </ul>
 
       <h2>3. Your content</h2>
@@ -147,7 +148,7 @@ export function Privacy({ signedIn }) {
       <ul>
         <RecoveryText name="resetPrivacy" />
         <li><strong>Account:</strong> your email address, password (stored scrambled, we can't read it), and your date of agreeing to the terms.</li>
-        <li><strong>Profile:</strong> name, @username, photo, cover, bio, and any About details you add (school, work, city, birthday, gender, pronouns, languages, social links…). You choose who sees each About item; your birth year stays hidden unless you choose to show it. Earlier versions of an edited post are kept with the post, and anyone who can see the post can see them.</li>
+        <li><strong>Profile:</strong> name, @username, photo, cover, bio, and any About details you add (school, work, city, birthday, gender, pronouns, languages, social links…). You choose who sees each About item; your birth year stays hidden unless you choose to show it. After you change your username, we keep the old one for a while so nobody else can take it and pretend to be you. Earlier versions of an edited post are kept with the post, and anyone who can see the post can see them.</li>
         <li>When two people follow each other, they become friends. Unfollowing ends that friendship. We remember unfollows to keep those people out of your For You feed until you follow again.</li>
         <li><strong>What you share:</strong> posts, comments, reactions, stories, chats, photos, videos and voice messages.</li>
         <li><strong>Voice calls:</strong> calls are encrypted between the two devices and never recorded. The sound travels through Cloudflare, so neither person sees where the other is connected. A line in the chat keeps when you called and how long; other details of the call are deleted after a day or so.</li>
