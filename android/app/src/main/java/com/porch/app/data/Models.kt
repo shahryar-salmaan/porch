@@ -247,6 +247,8 @@ data class NotificationRow(
     /** A private message from the Porch team to this person (database update 022). */
     val notice: BroadcastSnippet? = null,
     val reaction: String? = null,
+    /** The story a reaction is on (161). It may have ended since. */
+    @SerialName("story_id") val storyId: Long? = null,
 )
 
 /** A message from the Porch team: to everyone (broadcast) or to one person (notice). */

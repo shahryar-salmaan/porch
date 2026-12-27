@@ -1,4 +1,5 @@
 import { Fragment, useCallback, useEffect, useState } from 'react';
+import { createPortal } from 'react-dom';
 import { supabase } from '../supabase.js';
 import { useApp } from '../lib/live.js';
 import { useT } from '../lib/i18n.jsx';
@@ -11,12 +12,14 @@ import { reactionEmoji } from '../lib/posts.js';
 
 // The small coloured sign on each picture, the same as the app.
 const SIGNS = {
-  like: ['heartFilled', '#ff3040'], comment: ['comment', '#0a84ff'], comment_reply: ['comment', '#0a84ff'], message_reaction: ['heartFilled', '#ff3040'], comment_reaction: ['heartFilled', '#ff3040'], repost: ['repost', '#00ba7c'],
+  like: ['heartFilled', '#ff3040'], comment: ['comment', '#0a84ff'], comment_reply: ['comment', '#0a84ff'], message_reaction: ['heartFilled', '#ff3040'], comment_reaction: ['heartFilled', '#ff3040'], repost: ['repost', '#00ba7c'], story_reaction: ['heartFilled', '#ff3040'],
   friend_request: ['addPerson', '#7c4dff'], friend_accept: ['addPerson', '#7c4dff'], follow: ['addPerson', '#7c4dff'], follow_request: ['lock', '#7c4dff'], follow_accept: ['addPerson', '#7c4dff'],
   mention: ['chat', '#0a84ff'], verified: ['verified', '#1d9bf0'], verify_declined: ['verified', '#1d9bf0'],
   group_approved: ['people', '#e2683a'], page_admin: ['people', '#0a84ff'], relationship: ['heartFilled', '#ff3040'], tag: ['tag', '#e2683a'], tag_request: ['tag', '#e2683a'],
 };
 import { RelationshipRequest } from './ProfileAbout.jsx';
+import { SuperHeart } from './SuperHeart.jsx';
+import { StoryViewer, storyFromReply, SUPER_HEART } from './Stories.jsx';
 import { ask, showError, toast } from '../lib/feedback.jsx';
 
 
@@ -29,6 +32,7 @@ export default function Notifications() {
   // What was unread when you opened the page (it is marked read straight away).
   const [fresh, setFresh] = useState(() => new Set());
   const [everyone, setEveryone] = useState(null); // the people of a grouped row
+  const [story, setStory] = useState(null); // your story somebody reacted to, open
   const [back, setBack] = useState(() => new Set()); // new followers you can follow back
 
   const load = useCallback(async () => {
@@ -40,7 +44,8 @@ export default function Notifications() {
     // Messages to everyone need database update 011; without it, load the rest as before.
     // Notices to one person (update 022) come back like broadcasts.
     const full = `${base}, broadcast:broadcasts(title, body, link), notice:notices(kind, title, body, link)`;
-    let { data, error } = await query(`${full}, reaction`);
+    let { data, error } = await query(`${full}, reaction, story_id`);
+    if (error?.code === '42703') ({ data, error } = await query(`${full}, reaction`));
     if (error?.code === '42703' || error?.code === 'PGRST200') ({ data, error } = await query(full));
     if (error?.code) ({ data, error } = await query(`${base}, broadcast:broadcasts(title, body, link)`));
     if (error?.code) ({ data, error } = await query(base));
@@ -71,6 +76,16 @@ export default function Notifications() {
   useEffect(() => {
     load();
   }, [load, version]);
+
+  /** Your story, while it is still there; afterwards the people. */
+  async function openStory(n) {
+    try {
+      const group = n.story_id && await storyFromReply(me.id, n.story_id);
+      if (group) setStory({ group, id: n.story_id });
+      else if (n.others.length) setEveryone([n, ...n.others]);
+      else window.location.hash = `#/u/${encodeURIComponent(n.actor.username)}`;
+    } catch (e) { showError(e); }
+  }
 
   async function clearAll() {
     if (!(await ask(t('confirmClear')))) return;
@@ -132,7 +147,8 @@ export default function Notifications() {
   const groups = [];
   const byKey = new Map();
   for (const n of items) {
-    const base = ['like', 'comment', 'repost'].includes(n.kind) && n.post_id ? `${n.kind}:${n.post_id}` : n.kind === 'follow' ? 'follow' : null;
+    const base = ['like', 'comment', 'repost'].includes(n.kind) && n.post_id ? `${n.kind}:${n.post_id}` : n.kind === 'follow' ? 'follow'
+      : n.kind === 'story_reaction' && n.story_id && n.reaction !== SUPER_HEART ? `story:${n.story_id}` : null;
     const key = base && `${isNew(n) ? 'new' : 'old'}:${base}`;
     if (key && byKey.has(key)) { byKey.get(key).others.push(n); continue; }
     const g = { ...n, others: [] };
@@ -222,7 +238,8 @@ export default function Notifications() {
         ));
         const showAll = () => setEveryone([n, ...n.others]);
         if (people.length > named) names.push(<Fragment key="others"><strong> {t('and')} </strong><button type="button" className="note-name" onClick={showAll}>{t('nOthers', { n: people.length - named })}</button></Fragment>);
-        const mixed = n.kind === 'like' && new Set([n, ...n.others].map((o) => o.reaction)).size > 1;
+        const superHeart = n.kind === 'story_reaction' && n.reaction === SUPER_HEART; // it has a sign and a row of its own
+        const mixed = ['like', 'story_reaction'].includes(n.kind) && new Set([n, ...n.others].map((o) => o.reaction)).size > 1;
         return (
           <Fragment key={n.id}>
           {i === firstOld && <h4 className="list-section">{t('earlierSection')}</h4>}
@@ -241,19 +258,21 @@ export default function Notifications() {
             ) : (
               <a className="note-pic" href={profileLink(n.actor)}>
                 <Avatar profile={{ ...n.actor, id: null }} size={52} />
-                <span className="note-sign" style={{ background: signColor }}><Icon name={signIcon} size={12} /></span>
+                {superHeart ? <SuperHeart /> : <span className="note-sign" style={{ background: signColor }}><Icon name={signIcon} size={12} /></span>}
               </a>
             )}
             <span className="grow note-text">
               {!system && <>{names}{' '}</>}
               {(() => {
-                const words = <>{n.kind !== 'like' ? reactionLabel
+                const words = <>{n.kind === 'story_reaction' ? t(superHeart ? 'n_story_super' : mixed || !n.reaction ? 'n_story_reaction' : n.reaction === '❤️' ? 'n_story_like' : 'n_story_react', { e: n.reaction })
+                  : n.kind !== 'like' ? reactionLabel
                   : !n.reaction || mixed ? t('n_react_any')
                   : n.reaction === 'like' || n.reaction === 'love' ? t('n_like')
                   : t('n_react', { e: reactionEmoji(n.reaction) })}
                 {snippet && <span className="muted"> "{snippet.length > 60 ? `${snippet.slice(0, 60)}…` : snippet}"</span>}
                 <span className="muted"> · {t.ago(n.created_at)}</span></>;
                 // the whole row opens it, except the names
+                if (n.kind === 'story_reaction') return <button type="button" className="note-open" onClick={() => openStory(n)}>{words}</button>;
                 return second && n.kind === 'follow' ? <button type="button" className="note-open" onClick={showAll}>{words}</button> : <a className="note-open" href={link}>{words}</a>;
               })()}
             </span>
@@ -286,6 +305,7 @@ export default function Notifications() {
           </Fragment>
         );
       })}
+      {story && createPortal(<StoryViewer groups={[story.group]} start={0} startStory={story.id} onClose={() => setStory(null)} />, document.body)}
       {everyone && <PeopleSheet rows={everyone} back={back} onFollowBack={followBack} onClose={() => setEveryone(null)} />}
     </section>
   );
@@ -301,7 +321,7 @@ function PeopleSheet({ rows, back, onFollowBack, onClose }) {
     window.addEventListener('keydown', key);
     return () => window.removeEventListener('keydown', key);
   }, [onClose]);
-  const title = t({ follow: 'whoFollowed', like: 'whoReacted', comment: 'whoCommented', repost: 'whoShared' }[first.kind] || 'people');
+  const title = t({ follow: 'whoFollowed', like: 'whoReacted', story_reaction: 'whoReacted', comment: 'whoCommented', repost: 'whoShared' }[first.kind] || 'people');
   return (
     <div className="sheet-backdrop" onClick={onClose}>
       <div className="sheet card" onClick={(e) => e.stopPropagation()} role="dialog" aria-label={title}>
@@ -316,7 +336,7 @@ function PeopleSheet({ rows, back, onFollowBack, onClose }) {
                 <Avatar profile={{ ...r.actor, id: null }} size={44} />
                 <span className="grow"><strong className="block">{r.actor.display_name}</strong><span className="muted small">@{r.actor.username} · {t.ago(r.created_at)}</span></span>
               </a>
-              {r.kind === 'like' && r.reaction && <span className="note-emoji">{reactionEmoji(r.reaction)}</span>}
+              {['like', 'story_reaction'].includes(r.kind) && r.reaction && <span className="note-emoji">{reactionEmoji(r.reaction)}</span>}
               {r.kind === 'follow' && back.has(r.actor.id) && <button className="btn small primary" onClick={() => onFollowBack(r.actor)}>{t('followBack')}</button>}
             </div>
           ))}

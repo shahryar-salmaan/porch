@@ -19,7 +19,7 @@ internal object CounterRefresh {
 
 /** News that can change a screen you are looking at. Likes, comments and mentions only change the bell. */
 internal fun changesScreens(kind: String?) =
-    kind !in setOf("like", "repost", "comment", "comment_reply", "comment_reaction", "message_reaction", "mention")
+    kind !in setOf("like", "repost", "comment", "comment_reply", "comment_reaction", "message_reaction", "story_reaction", "mention")
 
 /** Runs [work] while Porch is in use; away for [grace], it stops, and starts again when you're back. */
 internal suspend fun whileInUse(

@@ -163,7 +163,22 @@ class ScreenshotTest {
                 com.porch.app.data.NotificationRow(2, "comment", false, at(50), postId = 1, actor = rafi, post = com.porch.app.data.PostSnippet("Shipping a new version of Porch today")),
                 com.porch.app.data.NotificationRow(3, "friend_request", true, at(600), actor = rafi),
                 com.porch.app.data.NotificationRow(4, "tag_request", true, at(3000), postId = 2, actor = nadia),
+                com.porch.app.data.NotificationRow(5, "story_reaction", false, at(4), actor = nadia, reaction = "💖", storyId = 1),
+                com.porch.app.data.NotificationRow(6, "story_reaction", true, at(9), actor = rafi, reaction = "❤️", storyId = 1),
             ).forEach { com.porch.app.ui.people.NotificationItem(it, Modifier, {}, {}, {}) }
+        }
+    }
+
+    @Test fun disappearing() = shot("disappearing", true) {
+        Column(Modifier.fillMaxWidth().padding(horizontal = 12.dp)) {
+            com.porch.app.ui.chats.ChatEventLine("Nadia Rahman set new text messages to disappear after 1 hour", mine = true)
+            val now = java.time.Instant.now()
+            listOf("b" to "Did you get home?", "a" to "Yes, just now", "a" to "Good night").forEachIndexed { i, (who, w) ->
+                com.porch.app.ui.chats.MessageBubble(com.porch.app.data.Message(i + 1L, "c", who, w, createdAt = now.toString(), expiresAt = now.plusSeconds(3000L + i * 300).toString()), who == "a", first = i != 2, last = i != 1,
+                    senderName = null, senderAvatar = null, showAvatar = who == "b", quoted = null, quotedName = "", reactions = emptyList(), onLongPress = {}, onReply = {}, onOpenReactions = {}, onOpenSender = {}, onOpenProfile = {})
+            }
+            com.porch.app.ui.chats.ChatEventLine("Rafi Ahmed turned off disappearing messages")
+            com.porch.app.ui.chats.TimerPill("1 hour", {})
         }
     }
 

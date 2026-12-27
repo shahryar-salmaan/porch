@@ -325,10 +325,9 @@ export function StoryViewer({ groups, start, onClose, startStory = null }) {
     onClose();
   }
 
-  // A reply or a reaction goes to your chat with them, with a little card of the story.
-  async function send(text, quiet = false) {
+  // A reply goes to your chat with them, with a little card of the story.
+  async function send(text) {
     const { data: chatId, error } = await supabase.rpc('start_direct_chat', { p_other: group.profile.id });
-    if (error && quiet) return false;
     if (error) { showError(error, /not_allowed/.test(error.message) ? t('cantMessage') : null); return false; }
     let { error: err } = await supabase.from('messages').insert({ chat_id: chatId, sender_id: me.id, body: text, story_id: story.id });
     if (err && /story_id/.test(err.message)) {
@@ -336,7 +335,7 @@ export function StoryViewer({ groups, start, onClose, startStory = null }) {
       const quote = story.text_body || t('photo');
       ({ error: err } = await supabase.from('messages').insert({ chat_id: chatId, sender_id: me.id, body: t('storyReplyText', { story: quote.slice(0, 60), reply: text }) }));
     }
-    if (err) { if (!quiet) showError(err); return false; }
+    if (err) { showError(err); return false; }
     return true;
   }
 
@@ -350,6 +349,7 @@ export function StoryViewer({ groups, start, onClose, startStory = null }) {
   }
 
   // One reaction per story: tap again to take it back, tap another to change it.
+  // They get a notification from the database (161), never a message in the chat.
   async function react(emoji) {
     if (reacting) return;
     setReacting(true);
@@ -361,9 +361,7 @@ export function StoryViewer({ groups, start, onClose, startStory = null }) {
     const { error } = next
       ? await supabase.from('story_reactions').upsert({ ...row, emoji: next }, { onConflict: 'story_id,profile_id' })
       : await supabase.from('story_reactions').delete().match(row);
-    // the first one also goes to their messages, so they hear about it
-    const told = !before && next ? await send(next, !error) : false;
-    if (error && !told) { keep(before); if (before) showError(error); } else if (!next) toast(t('storyUnreacted'));
+    if (error) { keep(before); showError(error); } else if (!next) toast(t('storyUnreacted'));
     setReacting(false);
   }
 
@@ -523,7 +521,7 @@ function HeartButton({ reaction, hearts, onTap, onBig, onHolding }) {
     e.currentTarget.setPointerCapture?.(e.pointerId);
     const h = hold.current;
     h.done = false;
-    h.timer = setTimeout(() => { h.on = true; hearts.current?.hold(); onHolding(true); navigator.vibrate?.(heartBuzz()); }, 280);
+    h.timer = setTimeout(() => { h.on = true; hearts.current?.hold(); onHolding(true); navigator.vibrate?.(heartBuzz()); }, 180);
   }
   function up(send) {
     const h = hold.current;

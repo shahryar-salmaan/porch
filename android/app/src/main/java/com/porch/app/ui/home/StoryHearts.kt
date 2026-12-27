@@ -69,6 +69,8 @@ internal fun ring(p: Float): Color {
 private fun flow(ms: Long) = (ms % FLOW_MS) / FLOW_MS.toFloat()
 private const val FLOW_MS = 4200L
 private const val FLIGHT_MS = 1900L
+/** From here on a press is a hold. Short, so the phone answers almost at once. */
+private const val HOLD_MS = 180L
 /** How long the glow takes to open up again after letting go. */
 private const val OPEN_MS = 420L
 
@@ -78,19 +80,20 @@ internal fun heartGrown(ms: Long): Float = (ms / 2600f).coerceIn(0f, 1f).let { 1
 internal fun glowGrown(ms: Long): Float = (ms / 2300f).coerceIn(0f, 1f).let { it * (1.35f - 0.35f * it) }
 
 /**
- * What the phone does under the finger while the heart grows: soft ticks far apart, then faster and stronger,
- * and a steady quick one when it is full. Times are pause, tick, pause, tick…; the last two are repeated.
+ * What the phone does under the finger while the heart grows: a tick at once, then one after another in a slow rhythm that
+ * gets faster and stronger with the heart, and a steady quick one when it is full (the owner's wish, like Instagram's).
+ * Never softer than 95 of 255: many phones don't move at all below that, and it seemed to start seconds late. Times are pause, tick, pause, tick…; the last two are repeated.
  */
 internal fun heartBuzz(): Pair<LongArray, IntArray> {
     val times = ArrayList<Long>(); val strong = ArrayList<Int>()
     var at = 0L
     while (at < 2600) {
         val t = at / 2600f
-        val pause = (190 - 158 * (1 - (1 - t) * (1 - t))).toLong(); val tick = (12 + 8 * t).toLong()
-        times += pause; strong += 0; times += tick; strong += (45 + 190 * t).toInt()
+        val pause = if (at == 0L) 0L else (210 - 176 * (1 - (1 - t) * (1 - t))).toLong(); val tick = (24 - 4 * t).toLong()
+        times += pause; strong += 0; times += tick; strong += (95 + 150 * t).toInt()
         at += pause + tick
     }
-    times += 30L; strong += 0; times += 20L; strong += 235
+    times += 30L; strong += 0; times += 20L; strong += 250
     return times.toLongArray() to strong.toIntArray()
 }
 
@@ -261,7 +264,7 @@ internal fun StoryHeart(reaction: String?, hearts: StoryHearts, onTap: () -> Uni
                 awaitEachGesture {
                     awaitFirstDown()
                     var held = true
-                    val up = withTimeoutOrNull(280) { waitForUpOrCancellation().also { held = false } }
+                    val up = withTimeoutOrNull(HOLD_MS) { waitForUpOrCancellation().also { held = false } }
                     if (!held) { if (up != null) { up.consume(); press() }; return@awaitEachGesture }
                     hearts.hold(); holding(true)
                     motor.grow()
@@ -284,11 +287,32 @@ internal fun StoryHeart(reaction: String?, hearts: StoryHearts, onTap: () -> Uni
         val m = Modifier.graphicsLayer { scaleX = pop.value; scaleY = pop.value }
         when (reaction) {
             null -> Icon(PorchIcons.Heart, null, m.size(28.dp), tint = Color.White)
-            SUPER_HEART -> Icon(PorchIcons.HeartFull, null, m.size(31.dp).graphicsLayer { compositingStrategy = androidx.compose.ui.graphics.CompositingStrategy.Offscreen }
-                .drawWithContent { drawContent(); drawRect(Brush.linearGradient(listOf(Color(0xFFFFA63D), Color(0xFFFF3D7F), Color(0xFF9B4DFF))), blendMode = BlendMode.SrcIn) }, tint = Color.White)
+            SUPER_HEART -> FlowHeart(m.size(31.dp))
             "❤️" -> Icon(PorchIcons.HeartFull, null, m.size(28.dp), tint = Color(0xFFFF3040))
             else -> Emoji(reaction, 30.dp, m)
         }
+    }
+}
+
+/** The heart in the super heart's colours. */
+@Composable
+private fun FlowHeart(modifier: Modifier) = Icon(PorchIcons.HeartFull, null, modifier.graphicsLayer { compositingStrategy = androidx.compose.ui.graphics.CompositingStrategy.Offscreen }
+    .drawWithContent { drawContent(); drawRect(Brush.linearGradient(listOf(Color(0xFFFFA63D), Color(0xFFFF3D7F), Color(0xFF9B4DFF))), blendMode = BlendMode.SrcIn) }, tint = Color.White)
+
+/** The super heart's own sign, for the notifications: the flowing heart with two sparkles, on an edge of the page's colour. */
+@Composable
+internal fun SuperHeart(modifier: Modifier) {
+    val page = androidx.compose.material3.MaterialTheme.colorScheme.background
+    Canvas(modifier) {
+        val k = size.width / 30f
+        fun heart(w: Float, brush: Brush) = withTransform({ translate(13.5f * k - w / 2, 16f * k - w / 2); scale(w / 24f, w / 24f, Offset.Zero) }) { drawPath(HeartPath, brush) }
+        heart(28 * k, androidx.compose.ui.graphics.SolidColor(page))
+        heart(22 * k, Brush.linearGradient(listOf(Color(0xFFFFA63D), Color(0xFFFF3D7F), Color(0xFF9B4DFF)), Offset(3f, 3f), Offset(21f, 21f)))
+        fun sparkle(x: Float, y: Float, r: Float, c: Color) = drawPath(androidx.compose.ui.graphics.Path().apply {
+            moveTo(x * k, (y - r) * k); quadraticTo(x * k, y * k, (x + r) * k, y * k); quadraticTo(x * k, y * k, x * k, (y + r) * k)
+            quadraticTo(x * k, y * k, (x - r) * k, y * k); quadraticTo(x * k, y * k, x * k, (y - r) * k); close() }, c)
+        sparkle(24.5f, 6.5f, 6.5f, page); sparkle(24.5f, 6.5f, 5f, Color(0xFFFFD21F))
+        sparkle(4.5f, 24.5f, 4.6f, page); sparkle(4.5f, 24.5f, 3.4f, Color(0xFFFFD21F))
     }
 }
 

@@ -660,7 +660,7 @@ fun chatPreview(c: ChatSummary, meId: String): String {
 
 private fun lastWords(c: ChatSummary, meId: String): String = when {
     c.lastGif && c.lastBody.isNullOrBlank() -> if (c.lastSender == meId) "You sent a GIF" else "Sent a GIF"
-    c.lastKind == "system" -> c.lastBody.orEmpty()
+    c.lastKind == "system" -> TimerNews.of(c.lastBody.orEmpty())?.title(c.lastSender == meId) ?: c.lastBody.orEmpty()
     c.lastKind == "temporary" -> "Disappearing message"
     c.lastBody.isNullOrBlank() && c.lastHasAudio == true -> if (c.lastSender == meId) "You sent a voice message" else "Sent a voice message"
     c.lastBody.isNullOrBlank() && c.lastSticker -> if (c.lastSender == meId) "You sent a sticker" else "Sent a sticker"
@@ -739,6 +739,7 @@ fun ChatRow(
                     val draft = remember(c.id, c.lastMessageAt) { Drafts.peek(ctx, meId, c.id).lines().first().trim() }
                     if (draft.isNotEmpty()) Text("Draft: ", color = MaterialTheme.colorScheme.error, fontWeight = FontWeight.SemiBold,
                         style = MaterialTheme.typography.bodyMedium)
+                    if (draft.isEmpty() && c.lastKind == "temporary") Icon(PorchIcons.Timer, null, Modifier.padding(end = 4.dp).size(14.dp), tint = if (unread) MaterialTheme.colorScheme.onSurface else soft)
                     // One line, whatever the message has in it: a new line in it would leave an empty space here.
                     Text(draft.ifEmpty { com.porch.app.data.MentionNames.plain(oneLine(chatPreview(c, meId))) }, color = if (unread) MaterialTheme.colorScheme.onSurface else soft, maxLines = 1, overflow = TextOverflow.Ellipsis,
                         fontWeight = if (unread) FontWeight.SemiBold else FontWeight.Normal,
@@ -1707,7 +1708,7 @@ private fun OneChat(
                                 val timeLine = needsTimeLine(prev, m)
                                 if (timeLine) ChatTimeLine(m.createdAt)
                                 val mine = m.senderId == me.id
-                                if (m.kind == "system") ChatEventLine(m.body) else {
+                                if (m.kind == "system") ChatEventLine(m.body, m.senderId == me.id) else {
                                     val first = timeLine || !sameGroup(prev, m)
                                     val lastInGroup = (!sameGroup(m, next) && !(idx == 0 && dotsFollow)) || (next != null && needsTimeLine(m, next))
                                     val sender = byId[m.senderId]?.profile
@@ -1809,10 +1810,7 @@ private fun OneChat(
                     // Keep the composer inside the existing keyboard-aware layout.
                     Column(Modifier.fillMaxWidth().background(chromeColor)) {
                     HorizontalDivider(thickness = 0.5.dp, color = chromeLine)
-                    if (timerSeconds > 0) {
-                        Text("New text disappears after ${chatTimerLabels[timerSeconds]}.", color = MaterialTheme.colorScheme.onSurfaceVariant,
-                            style = MaterialTheme.typography.labelMedium, modifier = Modifier.padding(horizontal = Space.md, vertical = Space.xs))
-                    }
+                    if (timerSeconds > 0) TimerPill(chatTimerLabels[timerSeconds].orEmpty(), if (members.all { it.requestState == "open" } && (kind != "group" || amAdmin)) ({ showTimer = true }) else null)
                     com.porch.app.ui.components.GrowIn(editing?.let { it to true } ?: replyTo?.let { it to false }) { (r, edit) ->
                         Row(
                             Modifier.fillMaxWidth().padding(horizontal = Space.sm, vertical = Space.xs)
@@ -2110,7 +2108,7 @@ private fun OneChat(
 
     val scopeInfo = info
     if (showTimer) PorchSheet("Disappearing messages",
-        "Only new text is timed, starting when it is sent. Photos and voice messages are available when the timer is off.",
+        "New messages go away by themselves for everyone in this chat. While it is on, only words can be sent, no photos or voice messages.",
         onDismiss = { if (!settingTimer) showTimer = false }) { close ->
         PickList(chatTimerLabels.map { (seconds, label) -> Pick("$seconds", label) }, timerSeconds.toString()) { picked ->
             val seconds = picked.toInt()

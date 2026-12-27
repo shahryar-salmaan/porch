@@ -102,7 +102,7 @@ type Actor = { id: string; username: string; display_name: string; avatar_url: s
 
 const prefColumn: Record<string, string> = {
   friend_request: "friend_requests", friend_accept: "friend_requests", mention: "mentions",
-  comment: "comments", comment_reply: "comments", comment_reaction: "reactions", message_reaction: "reactions", like: "reactions", repost: "reactions", follow: "follows", follow_request: "follows", follow_accept: "follows",
+  comment: "comments", comment_reply: "comments", comment_reaction: "reactions", message_reaction: "reactions", story_reaction: "reactions", like: "reactions", repost: "reactions", follow: "follows", follow_request: "follows", follow_accept: "follows",
   message: "messages", group_message: "group_messages",
 };
 
@@ -204,6 +204,7 @@ const words: Record<string, string> = {
   comment_reply: "replied to your comment",
   message_reaction: "reacted to your message",
   comment_reaction: "reacted to your comment",
+  story_reaction: "reacted to your story",
   repost: "shared your post",
   friend_request: "sent you a friend request",
   friend_accept: "accepted your friend request",
@@ -258,6 +259,10 @@ async function onNotification(n: Row) {
   if (typeof n.reaction === "string" && n.reaction && (kind === "comment_reaction" || kind === "message_reaction")) {
     const target = kind === "comment_reaction" ? "comment" : "message";
     text = `${title} reacted ${reactionGlyphs[n.reaction] ?? n.reaction} to your ${target}`;
+  }
+  if (kind === "story_reaction" && typeof n.reaction === "string") {
+    text = n.reaction === "💖" ? `💖 ${title} super hearted your story`
+      : n.reaction === "❤️" ? `${title} liked your story` : `${title} reacted ${n.reaction} to your story`;
   }
   if (n.post_id && (kind === "comment" || kind === "mention")) {
     const { data: post } = await db.from("posts").select("body").eq("id", n.post_id).maybeSingle();

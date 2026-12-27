@@ -32,9 +32,10 @@ import com.porch.app.ui.components.Avatar
 import com.porch.app.ui.theme.Space
 import kotlinx.coroutines.launch
 
-/** Grey centred line such as "Ann added Bob". */
+/** Grey centred line such as "Ann added Bob". [mine]: you did it yourself. */
 @Composable
-fun ChatEventLine(text: String) {
+fun ChatEventLine(text: String, mine: Boolean = false) {
+    TimerNews.of(text)?.let { return TimerEvent(it, mine) }
     Text(text, style = MaterialTheme.typography.labelMedium, color = MaterialTheme.colorScheme.onSurfaceVariant,
         textAlign = TextAlign.Center, modifier = Modifier.fillMaxWidth().padding(horizontal = Space.xl, vertical = Space.sm))
 }

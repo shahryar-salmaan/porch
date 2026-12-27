@@ -45,6 +45,7 @@ import { isNewVoice, keepVoice, renameVoice, setNextVoice, stopVoice } from '../
 import { isMuted, uploadVoice } from '../lib/chatActions.js';
 import { reactionEmoji, reactionLabel } from '../lib/posts.js';
 import { useReactionSet, useUsual, toKind } from '../lib/reactions.js';
+import { timeLeft, timerNews } from '../lib/disappearing.js';
 import { POLL_MARK, tapped, withVote } from '../lib/chatPolls.js';
 import { ChatCoins, CoinCard } from './Coins.jsx';
 import { ChatPollCard, PollMaker, PollVotes } from './ChatPoll.jsx';
@@ -78,6 +79,33 @@ const EmojiPicker = lazyPage(() => import('./EmojiPicker.jsx'), 'EmojiPicker'); 
 const withoutGameCode = (body, t) => typeof body === 'string' && /\[game:[0-9a-f-]{36}\]\s*$/.test(body)
   ? body.replace(/\s*\[game:[0-9a-f-]{36}\]\s*$/, ' ' + t('playInApp'))
   : body;
+
+const timerWords = (news, mine, t) => t(news.after ? 'disappearingOn' : 'disappearingOffBy', { name: mine ? t('youWord') : news.who });
+
+/** The line when somebody turns the timer on or off. */
+function TimerEvent({ news, mine }) {
+  const t = useT();
+  return (
+    <div className="timer-event">
+      <Icon name="timer" size={20} />
+      <strong>{timerWords(news, mine, t)}</strong>
+      <span>{news.after ? t('disappearingHow', { time: news.after }) : t('disappearingStay')}</span>
+    </div>
+  );
+}
+
+/** Under the last of someone's messages: how long it still has. */
+function TimeLeft({ until }) {
+  const t = useT();
+  const [now, setNow] = useState(() => Date.now());
+  const left = until - now;
+  useEffect(() => {
+    if (left <= 0) return undefined;
+    const timer = setTimeout(() => setNow(Date.now()), left < 60_000 ? 1000 : 20_000);
+    return () => clearTimeout(timer);
+  }, [left]);
+  return left > 0 ? <span className="msg-left" title={t('disappearingMessage')}><Icon name="timer" size={11} /> {timeLeft(left)}</span> : null;
+}
 
 // The newest message of a chat, in the list.
 const rowWords = (c, t) => c.last_kind === 'temporary' ? t('disappearingMessage') : c.last_gif && !c.last_body ? t('gifSent') : c.last_has_audio ? t('voiceMessage') : c.last_sticker && !c.last_body ? t('sticker') : c.last_has_image && !c.last_body ? t('photo') : (sharedPostId(c.last_body) ? t('sharedAPost') : sharedProfileName(c.last_body) ? t('sharedAProfile') : parseNoteReply(c.last_body)?.reply || withoutGameCode(c.last_body, t) || '');
@@ -256,7 +284,8 @@ export function ChatList({ section }) {
             const pic = c.kind === 'group'
               ? { id: null, display_name: c.name, avatar_url: c.avatar_url }
               : { id: c.other_id, display_name: c.other_name, avatar_url: c.other_avatar };
-            const said = plainNames(rowWords(c, t));
+            const news = c.last_kind === 'system' && timerNews(c.last_body);
+            const said = news ? timerWords(news, c.last_sender === me.id, t) : plainNames(rowWords(c, t));
             const preview = said && c.last_sender === me.id && c.last_kind !== 'system' ? `${t('youPrefix')}${said}`
               : said && c.last_sender_name ? `${c.last_sender_name.split(' ')[0]}: ${said}` : said;
             const unread = Number(c.unread) > 0;
@@ -274,7 +303,7 @@ export function ChatList({ section }) {
                   {c.last_message_at && <span className="chat-when">{listTime(c.last_message_at)}</span>}
                   </div>
                   <div className="chat-preview">
-                    <span className="ellipsis">{preview || (c.kind === 'group' ? t('membersCount', { n: Number(c.member_count) }) : '')}</span>
+                    <span className="ellipsis">{c.last_kind === 'temporary' && <Icon name="timer" size={14} className="timer-sign" />}{preview || (c.kind === 'group' ? t('membersCount', { n: Number(c.member_count) }) : '')}</span>
                     <span className="chat-end">
                       {unread ? <span className={`unread-dot ${muted ? 'quiet' : ''}`} aria-label={t('unreadCount', { n: Number(c.unread) })} />
                         : c.last_seen && <span className="chat-seen" role="img" aria-label={t('seen')} title={t('seen')}><Avatar profile={{ ...pic, id: null }} size={16} /></span>}
@@ -1205,7 +1234,7 @@ function OneChat({ chatId }) {
           const next = shown[i + 1];
           const timeLine = needsTimeLine(prev, m) ? <p className="chat-time-line">{chatTimeLabel(m.created_at, t)}</p> : null;
           if (m.kind === 'system') {
-            return <Fragment key={m.id}>{timeLine}<p className="chat-event">{emojify(m.body)}</p></Fragment>;
+            return <Fragment key={m.id}>{timeLine}{timerNews(m.body) ? <TimerEvent news={timerNews(m.body)} mine={m.sender_id === me.id} /> : <p className="chat-event">{emojify(m.body)}</p>}</Fragment>;
           }
           const fromMe = m.sender_id === me.id;
           const sender = memberById[m.sender_id]?.profile;
@@ -1300,6 +1329,8 @@ function OneChat({ chatId }) {
           onTyping={sendTyping}
           quick={chat.quick_emoji}
           textOnly={Boolean(chat.disappearing_seconds)}
+          timer={chatTimerLabels.find(([s]) => s === chat.disappearing_seconds)?.[1]}
+          onTimer={() => setShowInfo(true)}
           allowEveryone={chat.kind === 'group'}
           onSend={send}
           onPoll={chat.kind === 'group' || (other && !other.is_bot) ? () => setPollMaker(true) : null}
@@ -1584,6 +1615,7 @@ function Message({ m: msg, removes = false, onJump = null, flash = false, canPin
             ))}
           </div>
         )}
+        {m.expires_at && last && !deleted && !m.failed && <TimeLeft until={Date.parse(m.expires_at)} />}
         {showTime && !deleted && <span className="msg-time-out">{time}</span>}
         {actions && (
           <MessageActions removes={removes} hasReacts={reacts?.some((r) => viewAs || r.profile_id !== meId)} canPin={canPin} pinned={pinned}
@@ -1823,7 +1855,7 @@ function TrayPhoto({ file, onRemove }) {
   );
 }
 
-function Composer({ members, replyTo, replySender, editing, onCancel, onTyping, onSend, quick, textOnly, allowEveryone, onPoll, onEditLast, typeAgain }) {
+function Composer({ members, replyTo, replySender, editing, onCancel, onTyping, onSend, quick, textOnly, timer, onTimer, allowEveryone, onPoll, onEditLast, typeAgain }) {
   const t = useT();
   const [text, setText] = useState(editing?.body || '');
   const [files, setFiles] = useState([]); // photos waiting to be sent, up to ten in one message
@@ -1917,7 +1949,7 @@ function Composer({ members, replyTo, replySender, editing, onCancel, onTyping, 
 
   return (
     <form className="composer-bar" onSubmit={submit}>
-      {textOnly && <p className="muted small">{t('disappearingActive')}</p>}
+      {textOnly && <button type="button" className="timer-pill" onClick={onTimer}><Icon name="timer" size={14} /> {t('disappearingAfter', { time: t(timer) })}</button>}
       {(replyTo || editing) && (
         <div className="replying">
           <span className="ellipsis">

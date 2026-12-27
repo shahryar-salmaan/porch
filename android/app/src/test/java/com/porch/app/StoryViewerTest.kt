@@ -133,7 +133,7 @@ class StoryNumbersTest {
         // the phone ticks slowly and softly first, then faster and stronger
         val (times, strong) = com.porch.app.ui.home.heartBuzz()
         val pauses = times.filterIndexed { i, _ -> i % 2 == 0 }; val ticks = strong.filterIndexed { i, _ -> i % 2 == 1 }
-        assertEquals(pauses.sortedDescending(), pauses); assertEquals(ticks.sorted(), ticks); assertTrue(pauses.first() > 5 * pauses.last()); assertTrue(ticks.first() < 60 && ticks.last() in 200..255)
+        assertEquals(0L, pauses.first()); assertEquals(pauses.drop(1).sortedDescending(), pauses.drop(1)); assertEquals(ticks.sorted(), ticks); assertTrue(pauses[1] > 5 * pauses.last()); assertTrue(ticks.first() in 90..110 && ticks.last() in 200..255)
         assertEquals(1f, com.porch.app.ui.home.glowGrown(2300), 0.001f); assertEquals(com.porch.app.ui.home.ring(0.25f), com.porch.app.ui.home.ring(3.25f))
         // hearts end: no frame is asked for once they are gone
         val h = StoryHearts(); h.burst(); assertTrue(h.frame(1000, 2f)); assertTrue(h.count > 0)

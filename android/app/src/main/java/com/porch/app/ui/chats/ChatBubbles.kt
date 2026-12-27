@@ -450,6 +450,7 @@ fun MessageBubble(
             if (showTime) chatTimeLabel(m.createdAt) else null,
             if (m.editedAt != null && !deleted) "Edited" else null,
         )
+        if (last && !deleted && !m.failed) m.expiresAtMillis?.let { LeftLine(it, mine) }
         val growth = LocalListGrowth.current
         val opened = remember { booleanArrayOf(false) }
         androidx.compose.runtime.LaunchedEffect(extra.isNotEmpty()) {

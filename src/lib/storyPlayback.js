@@ -23,12 +23,12 @@ export function heartGrown(ms) {
 /** Where a person's stories start: the first one you haven't seen, or the first of all. */
 export const firstUnseen = (stories) => Math.max(0, stories.findIndex((s) => !s.seen));
 
-/** What the phone does under the finger while the heart grows: ticks far apart, then faster and longer. Tick, pause, tick, pause… */
+/** What the phone does under the finger while the heart grows: a tick at once, then a slow rhythm that gets faster and longer. Tick, pause, tick, pause… */
 export function heartBuzz() {
   const out = [];
   for (let at = 0; at < 6000;) {
     const t = Math.min(1, at / 2600);
-    const tick = Math.round(10 + 14 * t); const pause = Math.round(190 - 158 * (1 - (1 - t) ** 2));
+    const tick = Math.round(18 + 6 * t); const pause = Math.round(210 - 176 * (1 - (1 - t) ** 2));
     out.push(tick, pause); at += tick + pause;
   }
   return out;
