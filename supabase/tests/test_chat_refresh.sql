@@ -31,7 +31,7 @@ language sql stable security definer set search_path to 'public' as $$
          null::boolean,
          null::text;
 $$;
-do $
+do $$
 declare
   initial jsonb := public.my_chats_since();
   expected jsonb := (select to_jsonb(c) from public.my_chats() c);
@@ -44,5 +44,5 @@ begin
      or public.my_chats_since(marks || '{"removed":"old"}'::jsonb) is distinct from '{"rows":[],"marks":{},"gone":["removed"]}'::jsonb then
     raise exception 'Chat sync response changed';
   end if;
-end $;
+end $$;
 rollback;
