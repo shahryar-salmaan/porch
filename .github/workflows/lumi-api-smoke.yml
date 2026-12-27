@@ -1,0 +1,44 @@
+name: Lumi Bot API smoke check
+on:
+  push:
+    branches: [qa/lumi-api-smoke-20261227]
+    paths: [.github/workflows/lumi-api-smoke.yml]
+permissions: {}
+jobs:
+  smoke:
+    runs-on: ubuntu-latest
+    timeout-minutes: 2
+    steps:
+      - name: Read-only test of bot identity and staff chat access
+        env:
+          PORCH_BOT_KEY: ${{ secrets.PORCH_STAFF_BOT_KEY }}
+        run: |
+          node --input-type=module <<'NODE'
+          const knownApi = 'https://lxwgiakafnutzsfbuyay.supabase.co';
+          const chat = '527699e0-12fa-48f3-a16d-e7af852dd876';
+          const discovery = await fetch('https://porch-alpha.vercel.app/bot.json', {redirect:'error', signal:AbortSignal.timeout(10000)});
+          if (!discovery.ok) throw Error('Discovery HTTP ' + discovery.status);
+          const config = await discovery.json();
+          if (config.api?.replace(/\/$/, '') !== knownApi || !config.publicKey) throw Error('Unexpected API address or missing public key');
+          if (!process.env.PORCH_BOT_KEY) throw Error('Missing configured bot credential');
+          console.log('PASS: API discovery');
+          async function call(fn, fields={}) {
+            const res = await fetch(knownApi + '/rest/v1/rpc/' + fn, { method:'POST', redirect:'error', signal:AbortSignal.timeout(10000), headers:{apikey:config.publicKey,'Content-Type':'application/json'},body:JSON.stringify({p_key:process.env.PORCH_BOT_KEY,...fields})});
+            if (!res.ok) throw Error(fn + ': HTTP ' + res.status);
+            return res.json();
+          }
+          const obj = v => Array.isArray(v) && v.length === 1 ? v[0] : v;
+          const me = obj(await call('bot_get_me'));
+          if (me?.username !== 'lumi_bot') throw Error('Unexpected bot account');
+          console.log('PASS: bot_get_me authenticated as Lumi');
+          const yes = v => v === true || v === 'yes';
+          console.log('Post permission: ' + yes(me.can_post) + '; public feed permission: ' + yes(me.can_read));
+          const list = await call('bot_list_chats');
+          const chats = Array.isArray(list) ? list : list?.chats;
+          if (!Array.isArray(chats) || !chats.some(c => c.chat_id === chat || c.id === chat)) throw Error('Staff chat not listed');
+          console.log('PASS: bot_list_chats includes Porch Staffs');
+          const group = obj(await call('bot_chat',{p_chat:chat}));
+          if (group?.id !== chat || group?.kind !== 'group') throw Error('Unexpected chat');
+          console.log('PASS: bot_chat confirms staff group; bot admin: ' + (group.bot_is_admin === true));
+          console.log('No content was read or sent; no event cursor was consumed.');
+          NODE
