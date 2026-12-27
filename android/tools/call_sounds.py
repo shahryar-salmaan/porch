@@ -20,9 +20,10 @@ def soft(f, sec):
     return sum(v * np.sin(2 * np.pi * f * m * x) * np.exp(-k * x) for m, v, k in ((1, 1, 3.2), (2, .16, 6), (4, .05, 16))) * np.minimum(1, x / .012) * np.minimum(1, (sec - x) / .2)
 
 S = {   # name: (sound, how loud). The first two go round and round: a quiet moment first, silence at the end.
+    # 'end' must stay under 0.65 seconds: CallSound.end() stops it then.
     'wait': (mix(2.6, (.15, soft(392, .9))), .2),   # looking for their phone
     'rings': (mix(4.0, (.15, soft(329.63, 1.9)), (.45, soft(392, 1.9)), (.75, soft(523.25, 2.2))), .3),                                                       # it rings there
-    'end': (mix(.9, (.02, soft(392, .6)), (.2, soft(329.63, .7))), .28),
+    'end': (mix(.6, (.02, soft(392, .4)), (.17, soft(329.63, .42))), .28),
 }
 for name, (s, loud) in S.items():
     s = s / np.abs(s).max() * loud
