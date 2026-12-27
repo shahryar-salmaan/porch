@@ -174,7 +174,7 @@ What a command can say about itself:
 | `name` | what people write (needed) |
 | `aliases` | other names for it |
 | `about`, `usage` | shown in `/help` |
-| `who` | `'everyone'`, `'group admin'` or `'bot owner'` |
+| `who` | `'everyone'`, `'group admin'`, `'bot owner'`, or a role of your own (part 7) |
 | `where` | `'any'`, `'chat'` (not in posts) or `'group'` |
 | `cooldown` | seconds one person has to wait (usually 3) |
 | `hidden` | `true`: not in `/help` |
@@ -201,7 +201,7 @@ What it can use:
 | `ctx.group('remove', { person: id })` | also `'rename'` and `'nickname'` with `text`, `'pin'` and `'unpin'` with `message`, and `'leave'` |
 | `await ctx.photos()` | links to the photos in their message (they work for ten minutes) |
 | `ctx.store.get('x', 0)`, `ctx.store.set('x', 1)` | remembers things, also after a restart |
-| `await ctx.isAdmin()`, `ctx.isOwner()` | may this person do that? |
+| `await ctx.isAdmin()`, `ctx.isOwner()`, `ctx.hasRole('helper')` | may this person do that? |
 | `ctx.config` | what is in `config.json` |
 | `ctx.api.call('comment', { … })` | anything else from the Bot API, by its name without `bot_` |
 
@@ -270,6 +270,15 @@ Start the bot again. Now `@yourbot is this true?` under a post gets an answer ab
 **Its name and picture:** in Porch, open Settings, then Developer, and press **Edit profile** at your bot. Say in its bio what it does and who made it.
 
 **The settings:** `config.json` holds the key, the sign commands start with (`prefix`; it can be `!` or `.` or a word), and `owners`. You can write settings of your own there too and read them in a command as `ctx.config.yourSetting`.
+
+**More owners, and roles of your own:** write usernames in `config.json`, then start the bot again:
+
+```json
+"owners": ["sam", "nadia"],
+"roles": { "helper": ["rafi", "mim"], "vip": ["tanvir"] }
+```
+
+A command with `who: 'helper'` is then for helpers and owners only. If somebody changes their username, change it here too. The secret key is still only yours: people with a role need no key.
 
 **Take away what you don't want:** delete a file from `commands` or `events` and that part is gone. You can keep only your own.
 

@@ -95,10 +95,30 @@ class InsightsTest {
         com.porch.app.ui.settings.BotCard(b.copy(name = "Loud", username = "loudbot", canPost = "yes", running = false, paused = true, pausedByItself = true, pausedUntil = at, pauseReason = "it kept going as fast as it may", reports = 1, blocks = 3), false, {}, {}, {}, { _, _ -> })
     } } }
 
+    @Test fun badges() {
+        fun b(name: String, icon: String) = com.porch.app.data.BadgeInfo(icon, name, "Found and reported a real problem in Porch", icon)
+        val all = listOf(b("Founder", "crown"), b("Bot developer", "bot"), b("Porch Staff", "shield"), b("Bug hunter", "bug"), b("Creator", "sparkles"), b("Porch Legend", "trophy"), b("Early supporter", "sprout"), b("Star", "no such picture"))
+        listOf(true, false).forEach { dark -> shot("badges", dark) { androidx.compose.foundation.layout.Column {
+            com.porch.app.ui.profile.BadgeStrip(all) {}
+            com.porch.app.ui.profile.BadgeCollection(all, {})
+            com.porch.app.ui.profile.BadgeRow(all[3], true, true) {}
+        } } }
+    }
+
     @Test fun whatABotDid() {
-        org.junit.Assert.assertEquals("1,200 messages, 1 comment, 2 changes in groups", com.porch.app.ui.settings.botDid(mapOf("messages" to 1200, "comments" to 1, "updates" to 50, "group changes" to 2)))
-        org.junit.Assert.assertEquals("1 change in a group", com.porch.app.ui.settings.botDid(mapOf("group changes" to 1)))
-        org.junit.Assert.assertEquals("", com.porch.app.ui.settings.botDid(mapOf("updates" to 9)))
+        val b = StaffBot("x", "b_bot", "B", today = mapOf("messages" to 1200, "updates" to 50), week = mapOf("messages" to 1300, "group changes" to 2))
+        org.junit.Assert.assertEquals(listOf(Triple("Messages", 1200, 1300), Triple("Changes in groups", 0, 2)), com.porch.app.ui.settings.botDid(b))
+    }
+
+    @Test fun rules() {
+        fun r(label: String, help: String, value: Int, def: Int, grp: String = "New accounts", max: Int = 1000) = com.porch.app.data.AppRule(label + grp, grp, label, help, value, def, 0, max)
+        val w = com.porch.app.ui.settings.RuleWords
+        val hours = r("An account counts as new for (hours)", "New accounts get the limits below. 0 turns this off.", 24, 24)
+        val posts = r("Posts per hour (new accounts)", "Spam accounts post first. 0 = no limit.", 0, 20)
+        org.junit.Assert.assertEquals(listOf("An account counts as new for", "24 hours", "New accounts get the limits below."), listOf(w.label(hours), w.value(hours), w.help(hours)))
+        org.junit.Assert.assertEquals(listOf("Off", "1 hour", "Posts per hour", "No limit", "Spam accounts post first."), listOf(w.value(hours.copy(value = 0)), w.value(hours.copy(value = 1)), w.label(posts), w.value(posts), w.help(posts)))
+        org.junit.Assert.assertEquals("2 rules · 1 changed", w.about(listOf(hours, posts)))
+        shot("rules", true) { com.porch.app.ui.settings.RulesBody(listOf(r("New sign-ups open", "Turn off to pause them.", 1, 1, "Sign-up", 1), hours, posts, r("Friend requests per hour (new accounts)", "", 40, 40), r("Sharing videos", "", 1, 1, "Videos", 1), r("Bots", "", 1, 1, "Bots", 1)), true, "New accounts", { _, _ -> }, {}) }
     }
 
     @Test fun problems() = listOf(false, true).forEach { dark -> shot("problems", dark) { androidx.compose.foundation.layout.Column {

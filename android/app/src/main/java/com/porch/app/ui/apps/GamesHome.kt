@@ -3,9 +3,11 @@ package com.porch.app.ui.apps
 import androidx.compose.foundation.background
 import androidx.compose.foundation.clickable
 import androidx.compose.foundation.layout.Arrangement
+import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.fillMaxWidth
+import androidx.compose.foundation.layout.height
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.material3.MaterialTheme
@@ -13,6 +15,7 @@ import androidx.compose.runtime.Composable
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
+import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.unit.dp
 import com.porch.app.data.ViewAs
@@ -24,17 +27,22 @@ import com.porch.app.ui.theme.Space
 
 /** The four games, each shown once (the owner's wish). How to play is asked after tapping one: [HowToPlay]. */
 @Composable
-internal fun GameTiles(onPick: (String) -> Unit) = Column(Modifier.padding(horizontal = Space.lg).padding(top = Space.md), verticalArrangement = Arrangement.spacedBy(10.dp)) {
+internal fun GameTiles(onPick: (String) -> Unit) = Column(Modifier.padding(horizontal = Space.lg).padding(top = Space.md), verticalArrangement = Arrangement.spacedBy(Space.md)) {
     listOf("ludo" to "chess", "tictactoe" to "four").forEach { (a, b) ->
-        Row(horizontalArrangement = Arrangement.spacedBy(10.dp)) {
-            for (kind in listOf(a, b)) Column(Modifier.weight(1f).clip(RoundedCornerShape(24.dp)).background(MaterialTheme.colorScheme.surfaceContainerLow)
-                .clickable { onPick(kind) }.padding(vertical = 18.dp), horizontalAlignment = Alignment.CenterHorizontally) {
-                MiniBoard(kind, 72.dp)
-                Text(gameName(kind), Modifier.padding(top = 10.dp), fontWeight = FontWeight.Bold, maxLines = 1, style = MaterialTheme.typography.bodyLarge)
+        Row(horizontalArrangement = Arrangement.spacedBy(Space.md)) {
+            for (kind in listOf(a, b)) Column(Modifier.weight(1f).clip(RoundedCornerShape(24.dp)).background(MaterialTheme.colorScheme.surfaceContainer).clickable { onPick(kind) }) {
+                // the board stands on its own colour, the same height for every game
+                Box(Modifier.fillMaxWidth().height(132.dp).background(tint(kind)), contentAlignment = Alignment.Center) { MiniBoard(kind, 96.dp) }
+                Column(Modifier.padding(horizontal = 14.dp, vertical = Space.md)) {
+                    Text(gameName(kind), fontWeight = FontWeight.Bold, maxLines = 1, style = MaterialTheme.typography.bodyLarge)
+                    Text(if (kind == "ludo") "2 to 4 players" else "2 players", style = MaterialTheme.typography.bodySmall, color = MaterialTheme.colorScheme.onSurfaceVariant)
+                }
             }
         }
     }
 }
+
+private fun tint(kind: String) = when (kind) { "ludo" -> Color(0xFF2EA25F); "chess" -> Color(0xFFB58863); "tictactoe" -> Color(0xFFE5484D); else -> Color(0xFF2F4FB5) }.copy(alpha = 0.16f)
 
 /** After tapping a game: with somebody new, a friend, for coins or against the phone. */
 @Composable

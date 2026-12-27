@@ -62,6 +62,7 @@ object OwnBots {
         when {
             "limit" in m && "bad_username" !in m -> "You already have as many bots as you can have."
             "bad_username" in m -> "The username must end in \"bot\", like weather_bot."
+            Errors.usernameLength(m) != null -> Errors.usernameLength(m).orEmpty()
             "username_reserved" in m -> "That username isn't available. Please pick another."
             "taken" in m -> "That username is taken."
             else -> Errors.message(e)

@@ -28,7 +28,7 @@ import { callFirst } from './lib/callFirst.js';
 import { namesFrom } from './lib/mentionNames.js';
 import { SuspendedLine } from './components/Suspended.jsx';
 
-namesFrom(async (list) => (await supabase.from('profiles').select('username, display_name').in('username', list).throwOnError()).data);
+namesFrom(async (list) => (await supabase.rpc('people_by_username', { p_names: list }).throwOnError()).data);
 const ChatList = lazyPage(chat, 'ChatList');
 const ChatView = lazyPage(chat, 'ChatView');
 const RecentCalls = lazyPage(() => import('./components/RecentCalls.jsx'), 'RecentCalls');

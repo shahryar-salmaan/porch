@@ -58,5 +58,16 @@ set local request.jwt.claim.sub = :'ub';
 update public.profiles set username = 'nrb' where id = :'pb'; update public.profiles set username = 'nrb5' where id = :'pb';
 select test.ok((select username = 'nrb5' from public.profiles where id = :'pb'), 'a limit of 0 is no limit');
 reset role;
+-- 157: how short and how long
+insert into porch_private.rules (key, value) values ('names.username_min', 5), ('names.username_max', 8) on conflict (key) do update set value = excluded.value;
+select test.ok(test.status('abcd') = 'username_length 5 8' and test.status('abcdefghi') = 'username_length 5 8' and test.status('abcde') = 'ok', 'too short, too long, right');
+set local role authenticated;
+select test.expect_error($$update public.profiles set username = 'nrb6' where id = public.me()$$, 'username_length 5 8');
+update public.profiles set display_name = 'Bob' where id = :'pb';
+select test.ok(true, 'a short one from before is no trouble when other things are saved');
+set local request.jwt.claim.sub = :'uo';
+select public.owner_edit_profile(:'pb', 'They asked for a short one', null, 'nrb');
+select test.ok((select username = 'nrb' from public.profiles where id = :'pb'), 'the owner may give a short one');
+reset role;
 select porch_private.tidy_daily();
 rollback;

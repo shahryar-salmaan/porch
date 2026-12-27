@@ -174,7 +174,6 @@ label.radio { display: flex; gap: 10px; align-items: center; font-weight: 400; }
 .status-line { display: inline-flex; align-items: center; font-size: 13px; color: var(--muted); }
 
 /* Badges */
-.badge-icons { margin: 0 4px; font-size: 13px; letter-spacing: 1px; }
 .badge-list { display: flex; flex-wrap: wrap; gap: 6px; margin: 10px 0; }
 .badge-chip { background: var(--accent-soft); border-radius: 999px; padding: 3px 10px; font-size: 13px; font-weight: 600; }
 
@@ -744,7 +743,6 @@ select.audience { appearance: none; -webkit-appearance: none; font: inherit; fon
 .tick.official svg { fill: #D4AF37; }
 .tick svg path:first-child { stroke: #1d9bf0; }   /* no white outline in dark mode */
 .tick.official svg path:first-child { stroke: #D4AF37; }
-.badge-icons { display: inline-flex; gap: 3px; vertical-align: -2px; color: var(--muted); }
 .badge-chip .icon { vertical-align: -3px; }
 .about-row { align-items: center; gap: 12px; margin: 10px 0 0; }
 .about-row .icon { flex: none; box-sizing: content-box; padding: 8px; border-radius: 11px; background: color-mix(in srgb, var(--ink) 9%, transparent); color: var(--ink); width: 18px; height: 18px; }
@@ -1936,8 +1934,6 @@ button.story-thumb { cursor: pointer; font: inherit; font-weight: 700; font-size
 .badge-sheet { max-width: 460px; max-height: 85vh; overflow-y: auto; }
 .badge-sheet h4 { margin: 14px 0 6px; }
 .badge-card { display: flex; align-items: center; gap: 12px; padding: 10px 12px; margin: 6px 0; border-radius: 16px; background: var(--soft); font-size: 16px; font-weight: 400; cursor: pointer; }
-.badge-orb { width: 44px; height: 44px; border-radius: 50%; display: grid; place-items: center; flex: none; background: var(--line); color: var(--muted); }
-.badge-orb.on { color: var(--ink); }
 .badge-manage { cursor: pointer; border: 1px solid var(--line); background: none; color: var(--ink); font-family: inherit; }
 
 /* Saved posts: collections */
@@ -2733,3 +2729,18 @@ button.note-pic { padding: 0; border: 0; background: none; cursor: pointer; }
 .bot-acts button + button { border-left: 1px solid var(--line); }
 .bot-acts .danger { color: var(--danger, #e5484d); }
 .bot-new { display: flex; align-items: center; justify-content: center; gap: 8px; min-height: 48px; }
+
+/* badges: a small collection on the profile */
+.badge-list { align-items: center; }
+.badge-strip { display: inline-flex; align-items: center; gap: 9px; padding: 7px 11px; border: 0; border-radius: 12px; background: var(--soft); color: var(--ink); font: inherit; font-size: 14px; font-weight: 600; cursor: pointer; }
+.badge-strip svg, .badge-chip svg, .badge-card svg { flex: none; display: block; }
+.badge-grid { display: grid; grid-template-columns: repeat(auto-fill, minmax(120px, 1fr)); gap: 10px; margin: 14px 0; }
+.badge-grid > div { display: flex; flex-direction: column; align-items: center; gap: 6px; padding: 16px 8px 12px; border-radius: 18px; background: var(--soft); text-align: center; }
+
+/* coins on a post: any amount */
+.gift-any { display: flex; align-items: center; gap: 10px; padding: 4px 14px; margin-top: 12px; border-radius: 16px; background: var(--bg); }
+.gift-any svg { color: #e0a100; flex: none; }
+.gift-any input { flex: 1; min-width: 0; border: 0; background: none; color: var(--ink); font: inherit; font-size: 20px; font-weight: 700; padding: 12px 0; outline: none; box-shadow: none; }
+.gift-amounts.quick button { padding: 11px 0; border-radius: 14px; font-size: 14px; }
+.post-coins { display: inline-flex; align-items: center; gap: 6px; margin-top: 10px; padding: 5px 11px 5px 7px; border: 0; border-radius: 99px; background: rgba(224, 161, 0, 0.14); color: var(--ink); font: inherit; font-size: 13px; font-weight: 600; cursor: pointer; }
+.post-coins svg { color: #e0a100; }

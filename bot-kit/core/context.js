@@ -86,6 +86,8 @@ export class Context {
   #follow(who, on) { return this.api.call('follow', who ? { username: String(who), on } : { person: this.from.id, on }); }
 
   isOwner() { return this.config.owners.includes(this.from?.username); }
+  /** A role from "roles" in config.json. Owners have every role. */
+  hasRole(role) { return this.isOwner() || Boolean(this.config.roles?.[role]?.includes(this.from?.username)); }
   async isAdmin() { return this.isOwner() || Boolean(this.isGroup && (await this.members()).find((m) => m.id === this.from.id)?.admin); }
 
   /** Links to the photos in their message, or in the one they answered to; they work for ten minutes. */

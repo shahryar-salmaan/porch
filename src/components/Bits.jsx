@@ -4,6 +4,7 @@ import { fastPhoto } from '../lib/photoHost.js';
 import { createContext, useContext, useEffect, useLayoutEffect, useRef, useState } from 'react';
 import { initialsOf } from '../lib/initials.js';
 import { BADGES, STATUS_COLOR } from '../config.js';
+import { BADGE_ART } from '../lib/badgeArt.js';
 import { Icon } from './Icons.jsx';
 import { useApp } from '../lib/live.js';
 import { useT } from '../lib/i18n.jsx';
@@ -95,59 +96,48 @@ export function Avatar({ profile, size = 40, frame: tryOn }) {
   );
 }
 
-export function BadgeIcons({ badges }) {
-  const t = useT();
-  // staff-made badges (Porch Staff, Bug hunter…) come from the badges table
-  const [catalog, setCatalog] = useState({});
-  const needCatalog = Boolean(badges?.some((b) => !BADGES[b]));
-  useEffect(() => {
-    if (!needCatalog) return undefined;
-    let alive = true;
-    loadBadgeCatalog().then((c) => alive && setCatalog(c));
-    return () => { alive = false; };
-  }, [needCatalog]);
-  if (!badges?.length) return null;
+/** A badge's colourful picture. They are collected on the profile, never beside a name (the owner's wish). */
+export function BadgeArt({ name, size = 24, title }) {
   return (
-    <span className="badge-icons">
-      {badges.map((b) => {
-        const c = catalog[b];
-        const icon = c?.icon || BADGES[b];
-        if (!icon) return null;
-        return (
-          <span key={b} title={BADGES[b] ? t(`b_${b}`) : c.name}>
-            <Icon name={icon} size={15} />
-          </span>
-        );
-      })}
-    </span>
+    <svg width={size} height={size} viewBox="0 0 64 64" strokeLinecap="round" strokeLinejoin="round" role={title ? 'img' : undefined} aria-label={title} aria-hidden={title ? undefined : true}>
+      {(BADGE_ART[name] || BADGE_ART.star).map(([d, fill, stroke, w], i) => <path key={i} d={d} fill={fill || 'none'} stroke={stroke || undefined} strokeWidth={w || undefined} />)}
+    </svg>
   );
 }
 
-// children: something to stand in the same row, after the badges
-export function BadgeList({ badges, children = null }) {
+/** The badges on a profile in one small pill; a click shows them all with what they mean. children: a button for the owner of the profile. */
+export function BadgeList({ badges, name, children = null }) {
   const t = useT();
   const [catalog, setCatalog] = useState({});
+  const [open, setOpen] = useState(false);
   useEffect(() => {
     let alive = true;
     loadBadgeCatalog().then((c) => alive && setCatalog(c));
     return () => { alive = false; };
   }, []);
   if (!badges?.length) return children;
+  // built-in badges have their names in i18n; staff-made ones use their own
+  const list = badges.map((b) => {
+    const known = BADGES[b]; const c = catalog[b];
+    return known || c ? { key: b, icon: c?.icon || known, name: known ? t(`b_${b}`) : c.name, about: known ? t(`b_${b}_hint`) : c.description } : null;
+  }).filter(Boolean);
   return (
     <div className="badge-list">
-      {badges.map((b) => {
-        // built-in badges have translated names; staff-made ones use their own
-        const known = BADGES[b];
-        const c = catalog[b];
-        if (!known && !c) return null;
-        const name = known ? t(`b_${b}`) : c.name;
-        const hint = known ? t(`b_${b}_hint`) : c.description;
-        return (
-          <span key={b} className="badge-chip" title={hint}>
-            <Icon name={c?.icon || known} size={15} /> {name}
-          </span>
-        );
-      })}
+      <button type="button" className="badge-strip" aria-label={t('badges_see')} onClick={() => setOpen(true)}>
+        {list.slice(0, 6).map((b) => <BadgeArt key={b.key} name={b.icon} title={b.name} />)}
+        {list.length > 6 && <span>+{list.length - 6}</span>}
+      </button>
+      {open && (
+        <div className="modal-backdrop" onClick={() => setOpen(false)}>
+          <div className="modal card badge-sheet" role="dialog" aria-modal="true" aria-label={t('badgesLabel')} onClick={(e) => e.stopPropagation()}>
+            <h2>{name ? t('badges_of', { name }) : t('badgesLabel')}</h2>
+            <div className="badge-grid">
+              {list.map((b) => <div key={b.key}><BadgeArt name={b.icon} size={52} /><strong>{b.name}</strong><span className="small muted">{b.about}</span></div>)}
+            </div>
+            <div className="row end"><button type="button" className="btn primary" onClick={() => setOpen(false)}>{t('done')}</button></div>
+          </div>
+        </div>
+      )}
       {children}
     </div>
   );

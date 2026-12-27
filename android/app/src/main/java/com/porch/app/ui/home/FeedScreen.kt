@@ -1617,7 +1617,6 @@ internal fun CommentRow(
                             c.author?.displayName ?: "Someone", c.author?.verified, c.author?.isBot == true,
                             style = MaterialTheme.typography.bodyMedium.copy(fontWeight = FontWeight.Bold),   // plain, like in the feed (no id)
                         )
-                        com.porch.app.ui.components.BadgeIcons(c.authorId, 13)
                     }
                 }
                 val time = when {

@@ -13,6 +13,7 @@ import com.porch.app.ui.apps.ChatOverGame
 import com.porch.app.ui.apps.Looking
 import com.porch.app.ui.apps.CoinMatchDoor
 import com.porch.app.ui.apps.GameTiles
+import com.porch.app.ui.apps.asLine
 import com.porch.app.ui.apps.WaysToPlay
 import com.porch.app.ui.apps.running
 import com.porch.app.ui.apps.QUICK_LINES
@@ -55,11 +56,17 @@ class QuickMatchTest {
         assertFalse(walkedAway("2026-12-26T11:58:30+00:00", now)); assertTrue(walkedAway("2026-12-26T11:57:00+00:00", now)); assertFalse(walkedAway(null, now))
     }
     @Test fun gamesHome() {
-        shot("games-home", dark = true) { androidx.compose.foundation.layout.Column { CoinMatchDoor {}; GameTiles {} } }
+        fun l(n: String, line: String, mine: Boolean = false, seat: Int? = null) = n to com.porch.app.ui.apps.GameLine(n, null, line, mine, seat)
+        listOf(true, false).forEach { d -> shot(if (d) "games-home" else "games-home-light", dark = d) { androidx.compose.foundation.layout.Column {
+            com.porch.app.ui.apps.GameList("Your turn", listOf("Nadia Rahman", "Rafi", "Sam", "Mim", "Tanvir").map { l(it, "Chess · Your move", true) }) {}
+            GameTiles {}; CoinMatchDoor {}
+            com.porch.app.ui.apps.GameList("Finished", listOf(l("Rafi", "Tic-tac-toe · You won 🎉"), l("Nadia, Sam", "Ludo · Sam won", seat = 1)), {}, {}) {}
+        } } }
         shot("games-how", dark = true) { androidx.compose.foundation.layout.Column { WaysToPlay("ludo", {}) {} } }
     }
     @Test fun `my games in one list`() {
         val a = com.porch.app.data.GameMatch("a", "four", "me", "n", "", "x", "playing"); val b = a.copy(id = "b", turn = "o"); val c = a.copy(id = "c", status = "draw")
+        assertEquals(com.porch.app.ui.apps.GameLine("A friend", null, "Four in a row · Your move", true), a.asLine("me"))
         val l = com.porch.app.data.LudoGame(id = "l", players = listOf("me", "n"), seats = listOf(0, 2), pieces = List(8) { -1 }, turn = 0, status = "playing")
         val (going, done) = running("me", listOf(a, b, c, a.copy(id = "h", hiddenBy = listOf("me"))), listOf(l, l.copy(id = "m", turn = 1), l.copy(id = "o", status = "won")))
         org.junit.Assert.assertEquals(setOf("a", "ludo:l"), going[0].second.map { it.id }.toSet())

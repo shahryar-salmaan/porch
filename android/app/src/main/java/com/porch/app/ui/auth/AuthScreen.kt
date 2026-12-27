@@ -108,6 +108,7 @@ fun AuthScreen(adding: String? = null, onCancel: () -> Unit = {}) {
             Mode.SignUp -> {
                 if (name.isBlank()) { error = "Enter your name."; return }
                 if (!validUsername(username)) { error = Errors.USERNAME_RULE; return }
+                Errors.usernameLength(usernameState)?.let { error = it; return }
                 if (usernameState == "taken") { error = "That username isn't available. Try another."; return }
                 pwProblem?.let { error = it; return }
                 if (!agreed) { error = "Please confirm you are 18 or older and agree to the Terms of Service."; return }
@@ -208,15 +209,16 @@ fun AuthScreen(adding: String? = null, onCancel: () -> Unit = {}) {
                             value = username, onValueChange = { username = cleanUsername(it) }, label = { Text("Username") },
                             prefix = { Text("@") }, singleLine = true,
                             keyboardOptions = KeyboardOptions(autoCorrectEnabled = false, keyboardType = KeyboardType.Ascii, imeAction = ImeAction.Next),
-                            isError = usernameState == "taken" || usernameState == "bad_username",
+                            isError = usernameState == "taken" || usernameState == "bad_username" || Errors.usernameLength(usernameState) != null,
                             supportingText = {
                                 Text(
                                     when (usernameState) {
                                         "checking" -> "Checking…"
                                         "ok" -> "✓ @$username is available"
                                         "taken" -> "That username isn't available"
+                                        "" -> "This is how friends find you. You can change it later."
                                         "bad_username" -> if (username.endsWith("bot")) "Only bots can have usernames ending in \"bot\"" else Errors.USERNAME_RULE
-                                        else -> "This is how friends find you. You can change it later."
+                                        else -> Errors.usernameLength(usernameState) ?: "This is how friends find you. You can change it later."
                                     },
                                 )
                             },

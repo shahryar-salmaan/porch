@@ -36,7 +36,7 @@ import com.porch.app.ui.theme.Space
 
 /** What the post menu can do. A null action isn't offered. */
 internal class PostMenuActions(
-    val onSave: () -> Unit,
+    val onCoins: (() -> Unit)? = null,
     val onCollection: (() -> Unit)? = null,
     val onReactions: (() -> Unit)? = null,
     val onPin: (() -> Unit)? = null,
@@ -62,15 +62,15 @@ internal class PostMenuActions(
  */
 @OptIn(ExperimentalMaterial3Api::class)
 @Composable
-internal fun PostMenuSheet(post: FeedPost, saved: Boolean, pinned: Boolean, actions: PostMenuActions, onDismiss: () -> Unit) {
+internal fun PostMenuSheet(post: FeedPost, pinned: Boolean, actions: PostMenuActions, onDismiss: () -> Unit) {
     ModalBottomSheet(onDismissRequest = onDismiss, containerColor = MaterialTheme.colorScheme.surfaceContainerLow,
         sheetState = rememberModalBottomSheetState(skipPartiallyExpanded = true)) {
-        PostMenu(post, saved, pinned, actions, onDismiss)
+        PostMenu(post, pinned, actions, onDismiss)
     }
 }
 
 @Composable
-internal fun PostMenu(post: FeedPost, saved: Boolean, pinned: Boolean, a: PostMenuActions, close: () -> Unit) {
+internal fun PostMenu(post: FeedPost, pinned: Boolean, a: PostMenuActions, close: () -> Unit) {
     var page by remember { mutableStateOf("") }
     fun go(what: () -> Unit) { close(); what() }
     Column(Modifier.fillMaxWidth().verticalScroll(rememberScrollState()).navigationBarsPadding().padding(bottom = Space.lg)) {
@@ -87,8 +87,8 @@ internal fun PostMenu(post: FeedPost, saved: Boolean, pinned: Boolean, a: PostMe
                 }
             }
             else -> {
-                SettingsCard {
-                    ItemRow(if (saved) "Remove from saved" else "Save post", icon = if (saved) PorchIcons.BookmarkFull else PorchIcons.Bookmark, arrow = false) { go(a.onSave) }
+                if (a.onCoins != null || a.onCollection != null || a.onReactions != null) SettingsCard {
+                    a.onCoins?.let { ItemRow(if (post.authorId == com.porch.app.data.AppState.me?.id) "Coins on your post" else "Give coins", icon = PorchIcons.Coins, arrow = false) { go(it) } }
                     a.onCollection?.let { ItemRow(if (post.collection == null) "Add to a collection" else "Move to another collection", icon = PorchIcons.Plus, arrow = false) { go(it) } }
                     a.onReactions?.let { ItemRow("See reactions", icon = PorchIcons.Heart, arrow = false) { go(it) } }
                 }

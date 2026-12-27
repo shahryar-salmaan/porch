@@ -1069,6 +1069,9 @@ data class PresenceRow(
 
 /** A badge as the badges table describes it. */
 @Serializable
+data class NamedPerson(val asked: String, val username: String, @SerialName("display_name") val displayName: String = "")
+
+@Serializable
 data class BadgeInfo(val key: String, val name: String, val description: String = "", val icon: String = "star", val automatic: Boolean = false)
 
 @Serializable

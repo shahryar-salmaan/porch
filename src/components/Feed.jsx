@@ -11,7 +11,7 @@ import { useApp } from '../lib/live.js';
 import { useT } from '../lib/i18n.jsx';
 import { showError, toast, toastAction } from '../lib/feedback.jsx';
 import { pastedPictures } from '../lib/pasted.js';
-import { fetchBadges, friendlyError, uploadPhoto } from '../lib/util.js';
+import { friendlyError, uploadPhoto } from '../lib/util.js';
 import { Avatar, FeedPresenceContext } from './Bits.jsx';
 import PostCard, { QuotedPost } from './PostCard.jsx';
 import { AUDIENCES, loadPost, loadPosts, loadReposts, loadSavedPosts, loadTagPosts } from '../lib/posts.js';
@@ -391,7 +391,6 @@ export function PostList({ authorId = null, friendsOnly = false, followingOnly =
   const refreshVersion = homeFeed ? feedVersion : version;
   const t = useT();
   const [items, setItems] = useState(null);
-  const [badges, setBadges] = useState({});
   const [groups, setGroups] = useState({});
   const [canFollow, setCanFollow] = useState(() => new Set());
   const [followers, setFollowers] = useState(() => new Set()); // offered as "Follow back"
@@ -510,8 +509,6 @@ export function PostList({ authorId = null, friendsOnly = false, followingOnly =
       setItems(list);
       setError('');
       loadExtras(list, false);
-      const nextBadges = await fetchBadges(list.map((i) => i.post.author_id));
-      if (request === generation.current) setBadges(nextBadges);
     } catch (err) {
       if (request === generation.current) { console.error(err); setError(friendlyError(err)); }
     } finally {
@@ -591,7 +588,6 @@ export function PostList({ authorId = null, friendsOnly = false, followingOnly =
     }));
     setItems(old => old && [...add, ...old.filter(i => !add.some(n => n.key === i.key))]);
     loadExtras(add, true);
-    fetchBadges(add.map(i => i.post.author_id)).then(bs => setBadges(old => ({ ...old, ...bs })));
   }
 
   async function loadMore() {
@@ -610,8 +606,6 @@ export function PostList({ authorId = null, friendsOnly = false, followingOnly =
       setItems(old => old ? [...old, ...add.filter(i => !old.some(p => p.key === i.key))] : old);
       setMore(next.length === PAGE && add.length > 0);
       loadExtras(add, true);
-      const b = await fetchBadges(add.map((i) => i.post.author_id));
-      if (request === generation.current) setBadges((old) => ({ ...old, ...b }));
     } catch (err) {
       if (request === generation.current) setError(friendlyError(err));
     } finally {
@@ -683,7 +677,6 @@ export function PostList({ authorId = null, friendsOnly = false, followingOnly =
           key={i.key}
           post={i.post}
           repostedBy={i.repostedBy}
-          badges={badges[i.post.author_id]}
           onChanged={changed}
           startOpen={Boolean(postId)}
           canModerate={canModerate}

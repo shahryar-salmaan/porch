@@ -244,7 +244,8 @@ internal fun AuditBody(
         SearchBox(q, onQ, "Search the log")
         PillTabs(GROUPS.map { it.second }, GROUPS.indexOfFirst { it.first == group }.coerceAtLeast(0), { onGroup(GROUPS[it].first) })
         when {
-            rows == null -> Text(error ?: "Loading…", Modifier.padding(Space.lg), color = quiet)
+            rows == null && error == null -> ListLoading()
+            rows == null -> Text(error.orEmpty(), Modifier.padding(Space.lg), color = quiet)
             lines.isEmpty() -> Text(if (q.isBlank()) "Nothing here yet." else "Nothing found.", Modifier.padding(Space.lg), color = quiet)
         }
         lines.take(show).groupBy { localTime(it.first().createdAt)?.toLocalDate() }.forEach { (day, list) ->
@@ -379,7 +380,7 @@ private fun OwnerOnLine(r: AuditRow, onUndone: () -> Unit) {
         else Text(words.orEmpty(), style = MaterialTheme.typography.bodyLarge)
     }
     if (r.undoneAt != null) UndoneNote(r)
-    if (canUndo(r)) UndoButton(r, onUndone) { busy, ask -> TextButton(enabled = !busy, onClick = ask) { Text(if (busy) "Undoing…" else "Undo this") } }
+    if (canUndo(r)) UndoButton(r, onUndone) { busy, ask -> CardButton(if (busy) "Undoing…" else "Undo this", Modifier.padding(top = Space.sm).fillMaxWidth(), enabled = !busy, onClick = ask) }
 }
 
 internal fun undoWords(r: AuditRow): String = when (r.action) {

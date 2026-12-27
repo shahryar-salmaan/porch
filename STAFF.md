@@ -6,11 +6,11 @@ Everything is checked by the database, not by the app, so hiding a button never 
 | Role | For whom | What they can do |
 | --- | --- | --- |
 | **Owner** | You, only one | Everything, also what is listed under "Only the owner" |
-| **Admin** | Your right hand | Almost everything: bans, badges, bots, staff (not admins), email addresses, the audit log, messages to everyone |
+| **Admin** | Your right hand | Almost everything: bans, verified badges, bots, staff (not admins), email addresses, the audit log, messages to everyone |
 | **Safety lead** | Someone you trust with hard cases | All a moderator does, and banning for good |
 | **Moderator** | Keeps things friendly | Reports; removing posts, comments and reported messages; limits; suspending up to 30 days |
-| **Badge reviewer** | Checks who is who | Badge requests, the recheck list, giving and taking badges, messages as Porch. Never sees ID pictures |
-| **Community manager** | News and events | Messages to everyone, badges, how much a post or person shows in For You, reading reports |
+| **Badge reviewer** | Checks who is who | Badge requests, the recheck list, messages as Porch. Never sees ID pictures |
+| **Community manager** | News and events | Messages to everyone, how much a post or person shows in For You, reading reports |
 | **Bot reviewer** | Bots | Watches over bots: what each one does, pausing it, what it may do; reading reports |
 | **Support** | Helps people | Looks people up and reads reports; can't change anything |
 

@@ -9,6 +9,7 @@ import { showError, toast, ask } from '../lib/feedback.jsx';
 import { loadBadgeCatalog } from '../lib/util.js';
 import { BADGE_ICONS } from '../config.js';
 import { Icon } from './Icons.jsx';
+import { BadgeArt } from './Bits.jsx';
 
 // Stop someone sending messages, comments or posts (for a few days or until lifted).
 export function RestrictTools({ profile }) {
@@ -137,7 +138,7 @@ export function BadgeTools({ profile, badges, onChanged }) {
           const has = (earned || badges).includes(b.key);
           return (
             <button key={b.key} className={`btn small ${has ? 'primary' : ''}`} onClick={() => toggle(b.key, !has)} title={b.description}>
-              <Icon name={b.icon} size={15} /> {b.name}{has ? ' ✓' : ''}
+              <BadgeArt name={b.icon} size={18} /> {b.name}{has ? ' ✓' : ''}
             </button>
           );
         })}
@@ -182,7 +183,7 @@ export function BadgeManager() {
       <p className="small muted">{t('badgeManagerHint')}</p>
       {Object.values(catalog).map((b) => (
         <div key={b.key} className="row between badge-row">
-          <span className="badge-chip"><Icon name={b.icon} size={15} /> {b.name}</span>
+          <span className="badge-chip"><BadgeArt name={b.icon} size={18} /> {b.name}</span>
           <span className="small muted grow">{b.description}</span>
           {!b.automatic && (
             <>
@@ -203,7 +204,7 @@ export function BadgeManager() {
           <div className="row wrap icon-pick">
             {BADGE_ICONS.map((i) => (
               <button type="button" key={i} className={`btn icon-only ${form.icon === i ? 'primary' : ''}`} onClick={() => setForm({ ...form, icon: i })} aria-label={i}>
-                <Icon name={i} size={18} />
+                <BadgeArt name={i} size={26} />
               </button>
             ))}
           </div>

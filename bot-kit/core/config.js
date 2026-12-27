@@ -8,6 +8,7 @@ const USUAL = {
   key: '',                                   // porchbot_… from Porch, Settings, Developer
   prefix: '/',                               // what commands start with
   owners: [],                                // your own username(s): may use "bot owner" commands
+  roles: {},                                 // roles of your own: { "helper": ["sam", "nadia"] }, then a command can say who: 'helper'
   logs: true,                                // shows in the terminal what your bot does
   site: 'https://porch-alpha.vercel.app',    // where Porch is
   ai: { url: '', key: '', model: '', about: 'You are a friendly helper in a chat app. Answer in a few short sentences.' },

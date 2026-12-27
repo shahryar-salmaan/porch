@@ -20,7 +20,8 @@ export class Bot {
     for (const file of await this.#files(new URL('commands/', root))) {
       const c = await this.#read(file); if (!c) continue;
       if (!c.name || typeof c.run !== 'function') { console.error(`⚠️  ${file.pathname}: a command needs a name and run()`); continue; }
-      if (c.who && !WHO.includes(c.who)) { console.error(`⚠️  ${c.name}: "who" is one of: ${WHO.join(', ')}`); continue; }
+      const known = [...WHO, ...Object.keys(this.config.roles || {})];
+      if (c.who && !known.includes(c.who)) { console.error(`⚠️  ${c.name}: "who" is one of: ${known.join(', ')}. Roles of your own go in config.json`); continue; }
       this.all.push(c);
       for (const n of [c.name, ...(c.aliases || [])]) {
         if (this.commands.has(n.toLowerCase())) console.error(`⚠️  two commands are called "${n}"`);
@@ -122,6 +123,7 @@ export class Bot {
     if (c.where && c.where !== 'any' && !ctx.chat) return this.reply(ctx, 'This one works in chats only.');
     if (c.who === 'bot owner' && !ctx.isOwner()) return this.reply(ctx, 'Only my owner can use this one.');
     if (c.who === 'group admin' && !(await ctx.isAdmin())) return this.reply(ctx, 'Only an admin of the group can use this one.');
+    if (c.who && !WHO.includes(c.who) && !ctx.hasRole(c.who)) return this.reply(ctx, `Only a ${c.who} can use this one.`);
     const cool = `${c.name}:${ctx.from.id}`; const left = Math.ceil(((this.cooling.get(cool) || 0) - Date.now()) / 1000);
     if (left > 0) { if (ctx.chat) await ctx.react('⏳').catch(() => {}); return; }
     if (this.cooling.size > 5000) this.cooling.clear();

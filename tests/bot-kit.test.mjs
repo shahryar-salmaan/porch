@@ -49,6 +49,14 @@ test('who may use it, and how often', async () => {
   await hear('/kick', { from: BOB }); assert.equal(ran, 2); assert.equal(said.at(-1)[1].emoji, '⏳');
 });
 
+test('several owners, and roles of your own', async () => {
+  const { bot, add, hear } = kit(); let ran = 0;
+  bot.config.roles = { helper: ['sam'] };
+  add({ name: 'tidy', who: 'helper', cooldown: 0, run: () => { ran += 1; } }); add({ name: 'vip', who: 'vip', cooldown: 0, run: () => { ran += 10; } });
+  await hear('/tidy'); assert.equal(ran, 1); await hear('/tidy', { from: BOB }); assert.equal(ran, 2);
+  await hear('/vip'); assert.equal(ran, 2);
+});
+
 test('a question waits for that person, and a mistake stays on the screen', async () => {
   const { said, add, hear } = kit(); const { error } = console; console.error = () => {};
   add({ name: 'city', cooldown: 0, run: async (c) => { const a = await c.ask('Which?'); await c.send(`So ${a.text}`); } });

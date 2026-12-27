@@ -118,7 +118,7 @@ function NewBot({ onCancel, onMade }) {
     const { data, error } = await supabase.rpc('create_bot', { p_username: u, p_display_name: name });
     setBusy(false);
     if (!error) return onMade({ username: u, key: data.key });
-    const code = ['bad_username', 'reserved', 'taken', 'limit'].find((c) => error.message.includes(c));
+    const code = ['bad_username', 'length', 'reserved', 'taken', 'limit'].find((c) => error.message.includes(c));
     showError(error, code ? t(`bot_err_${code}`) : null);
   }
   return (
