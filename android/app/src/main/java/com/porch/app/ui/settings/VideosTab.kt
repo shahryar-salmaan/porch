@@ -69,7 +69,7 @@ internal fun VideosTab(onRules: () -> Unit) {
         }
     }
     val now = d
-    if (now == null) { Text(error ?: "Loading…", Modifier.padding(Space.lg), color = MaterialTheme.colorScheme.onSurfaceVariant); return }
+    if (now == null) { if (error == null) ListLoading() else RetryNote(error!!) { error = null; reload++ }; return }
     VideosBody(now, onRules, onClean = { place, days, label -> count(label, place, days) },
         onPerson = { p -> count("All videos of @${p.username}", "all", person = p.id) }, onOne = { v -> count("The video of @${v.username}", "posts", name = v.name) })
     ask?.let { c ->

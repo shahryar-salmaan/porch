@@ -1,4 +1,5 @@
 import { followersAmong, suggestionReason } from '../lib/feedExtras.js';
+import ListLoading from './ListLoading.jsx';
 import { useEffect, useState } from 'react';
 import { supabase } from '../supabase.js';
 import { useApp } from '../lib/live.js';
@@ -110,7 +111,7 @@ export default function People() {
       <LoadFailed error={rel.error || failed} onRetry={() => { refreshRel(); setAttempt((n) => n + 1); }} />
     </>
   );
-  if (!known) return <p className="muted center">{t('loading')}</p>;
+  if (!known) return <ListLoading />;
 
   const friends = known.filter((p) => rel.friends.has(p.id)).sort((a, b) => a.display_name.localeCompare(b.display_name));
 

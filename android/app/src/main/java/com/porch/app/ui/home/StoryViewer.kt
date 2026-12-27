@@ -338,7 +338,7 @@ private fun StoryPage(
             .padding(horizontal = 10.dp, vertical = 10.dp)) {
             if (mine) StorySeenBar(seen, onOpen = { openViewers() }, onDelete = { if (ViewAs.on) v.staffRemoving = true else v.confirmDelete = true })
             else StoryReply(v.reacted[story.id], v.hearts, v.burst, write,
-                onReact = { react(v, group, story, meId, it) },
+                onReact = { react(v, story, meId, it) },
                 onFocus = { v.typing = it },
                 onHeld = { heartHeld = it; v.holding = it },
                 onSend = { text ->
@@ -352,19 +352,14 @@ private fun StoryPage(
     }
 }
 
-/** Keeps [emoji] as your reaction (null takes it back); the first one also goes to their messages. Gives back what went wrong. */
-private suspend fun react(v: Viewing, group: StoryGroup, story: Story, meId: String, emoji: String?): String? {
+/** Keeps [emoji] as your reaction (null takes it back). They get a notification from the database (161), never a message in the chat. Gives back what went wrong. */
+private suspend fun react(v: Viewing, story: Story, meId: String, emoji: String?): String? {
     val before = v.reacted[story.id]
     if (emoji == before) return null
     if (emoji == null) v.reacted.remove(story.id) else v.reacted[story.id] = emoji
     // kept on the story, so "Seen by" shows it
     val saved = attempt { Repo.setStoryReaction(story.id, meId, emoji) }
-    val told = if (before == null && emoji != null) attempt {
-        val quote = story.textBody.ifBlank { "Photo" }.take(60)
-        val chat = Repo.startDirectChat(group.profile.id)
-        Repo.sendStoryReply(chat, meId, emoji, story.id, "Re your story \"$quote\": $emoji")
-    }.onSuccess { AppState.bumpChats() } else null
-    if (saved.isSuccess || told?.isSuccess == true) return null
+    if (saved.isSuccess) return null
     if (before == null) v.reacted.remove(story.id) else v.reacted[story.id] = before
     return Errors.message(saved.exceptionOrNull()!!)
 }

@@ -223,7 +223,7 @@ internal fun PickFriend(kind: String, only: Set<String>? = null, coins: Boolean 
                 else all.filter { it.displayName.lowercase().split(' ').any { w -> w.startsWith(q) } || it.username.lowercase().startsWith(q) } +
                     all.filter { f -> (q in f.displayName.lowercase() || q in f.username.lowercase()) && !(f.displayName.lowercase().split(' ').any { w -> w.startsWith(q) } || f.username.lowercase().startsWith(q)) }
             }
-            if (list == null) item { Text("Loading…", Modifier.padding(Space.lg)) }
+            if (list == null) item { com.porch.app.ui.settings.ListLoading(5) }
             else if (friends.isNullOrEmpty()) item { Text(if (only != null) "None of your friends are in this group yet." else "Add some friends first, then challenge them here.", Modifier.padding(Space.lg)) }
             else if (list.isEmpty()) item { Text("No friend matches \"$query\".", Modifier.padding(Space.lg), color = MaterialTheme.colorScheme.onSurfaceVariant) }
             else items(list, key = { it.id }) { f ->

@@ -1453,7 +1453,7 @@ private fun BadgeEditor(p: Profile, onDone: () -> Unit) {
     PorchSheet("Badges for ${p.displayName}", onDismiss = onDone) {
         val list = all
         if (list == null) Loading(Modifier.fillMaxWidth().height(120.dp))
-        else Column(Modifier.verticalScroll(rememberScrollState())) {
+        else Column {
             val manual = list.filter { !it.automatic }
             if (manual.isEmpty()) com.porch.app.ui.components.SheetNote("No badges yet. Create them on the website: Admin → Badges.")
             manual.forEach { b ->

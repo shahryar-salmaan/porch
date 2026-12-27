@@ -146,9 +146,9 @@ private fun Shot(bytes: ByteArray, modifier: Modifier, onRemove: (() -> Unit)?) 
 internal fun ProblemsTab(onOpenProfile: (String) -> Unit) {
     val scope = rememberCoroutineScope()
     var part by rememberSaveable { mutableStateOf(0) }
-    var rows by remember { mutableStateOf<List<Problem>?>(null) }
-    var error by remember { mutableStateOf<String?>(null) }
-    var end by remember { mutableStateOf(false) }
+    var rows by com.porch.app.ui.components.rememberLast<List<Problem>?>("staff-problems/$part", null)   // each tab keeps its list: no jump when you go back to it
+    var error by remember(part) { mutableStateOf<String?>(null) }
+    var end by remember(part) { mutableStateOf(true) }
     var reload by remember { mutableStateOf(0) }
     var deleting by remember { mutableStateOf<Problem?>(null) }
     var busy by remember { mutableStateOf<Long?>(null) }
@@ -160,9 +160,9 @@ internal fun ProblemsTab(onOpenProfile: (String) -> Unit) {
         busy = p.id
         scope.launch { attempt { what() }.onSuccess { reload++; after?.let { AppState.toast(it) } }.onFailure { AppState.toast(Errors.message(it)) }; busy = null }
     }
-    PillTabs(listOf("Open", "Done"), part, { part = it; rows = null })
+    PillTabs(listOf("Open", "Done"), part, { part = it })
     val list = rows
-    if (list == null) Note(error ?: "Loading…")
+    if (list == null) { if (error == null) ListLoading() else RetryNote(error!!) { error = null; reload++ } }
     else if (list.isEmpty()) Note(if (part == 0) "Nothing is waiting." else "Nothing here yet.")
     else list.forEach { p ->
         ProblemCard(p, busy == p.id, onOpenProfile, onStatus = { s, answer -> act(p, if (answer.isBlank()) null else "Sent") { Problems.handle(p.id, s, answer) } }, onDelete = { deleting = p })

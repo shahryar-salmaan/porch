@@ -1,4 +1,5 @@
 import { useCallback, useEffect, useState } from 'react';
+import ListLoading from './ListLoading.jsx';
 import { supabase } from '../supabase.js';
 import { files } from '../lib/files.js';
 import { useT } from '../lib/i18n.jsx';
@@ -31,7 +32,7 @@ export function VideosAdmin() {
     toast(t('vidFreed', { size: fileSize(data.bytes) }));
     load();
   }
-  if (!d) return <p className="muted">{t('loading')}</p>;
+  if (!d) return <ListLoading />;
   const used = Object.values(d.places || {}).reduce((sum, p) => sum + Number(p.bytes), 0);
   return (
     <>

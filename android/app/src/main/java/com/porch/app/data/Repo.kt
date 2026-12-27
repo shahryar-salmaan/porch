@@ -1439,7 +1439,7 @@ object Repo {
         // notices to one person need update 022, broadcasts update 011; older databases load the rest
         val full = "$base, broadcast:broadcasts(title, body, link), notice:notices(kind, title, body, link)"
         val rows = try {
-            load("$full, reaction")
+            attempt { load("$full, reaction, story_id") }.getOrElse { if ((it as? PostgrestRestException)?.code == "42703") load("$full, reaction") else throw it }
         } catch (e: PostgrestRestException) {
             if (e.code != "42703" && e.code != "PGRST200") throw e
             attempt { load(full) }

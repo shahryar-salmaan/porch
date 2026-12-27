@@ -69,7 +69,7 @@ fun MyStyleSheet(onShop: (() -> Unit)?, onDismiss: () -> Unit) {
 internal fun MyStyleBody(shop: Shop?, error: String?, who: Wearer, onWear: (String, ShopItem?) -> Unit, onShop: (() -> Unit)?) {
     val grey = MaterialTheme.colorScheme.onSurfaceVariant
     Column(Modifier.fillMaxWidth().padding(horizontal = Space.lg).padding(bottom = Space.sm), verticalArrangement = Arrangement.spacedBy(Space.sm)) {
-        if (shop == null) { Text(error ?: "Loading…", Modifier.padding(vertical = Space.xl), color = grey); return@Column }
+        if (shop == null) { if (error == null) com.porch.app.ui.settings.ListLoading(4) else Text(error, Modifier.padding(vertical = Space.xl), color = grey); return@Column }
         ShopPreview(who, shop.look())
         shop.look()["bubble"]?.let { com.porch.app.ui.components.BubbleWords(it, "This is how I write", Modifier.align(Alignment.End)) }
         val mine = shop.items.filter { it.owned && it.kind in styleKinds }

@@ -1,4 +1,5 @@
 import { useCallback, useEffect, useRef, useState } from 'react';
+import ListLoading from './ListLoading.jsx';
 import { supabase } from '../supabase.js';
 import { useApp } from '../lib/live.js';
 import { useT } from '../lib/i18n.jsx';
@@ -38,7 +39,7 @@ export default function CoinShop() {
   }
 
   if (error && !shop) return <section className="card"><LoadFailed error={error} onRetry={load} /></section>;
-  if (!shop) return <section className="card"><p className="muted">{t('loading')}</p></section>;
+  if (!shop) return <section className="card"><ListLoading /></section>;
   const list = shop.items.filter((i) => (show === 'mine' ? i.owned : i.kind === show));
   return (
     <>
@@ -201,7 +202,7 @@ export function ShopItemSheet({ item, shop, onClose, onShop }) {
           <>
             <input className="input" autoFocus placeholder={t('search')} aria-label={t('search')} value={query} onChange={(e) => setQuery(e.target.value)} />
             <div className="send-list">
-              {!friends && <p className="muted small">{t('loading')}</p>}
+              {!friends && <ListLoading />}
               {friends?.length === 0 && <p className="muted small">{t('coinsNoFriends')}</p>}
               {friends?.filter((p) => !q || p.display_name.toLowerCase().includes(q) || p.username.includes(q)).slice(0, 100).map((p) => (
                 <button type="button" key={p.id} className="send-row coin-pick" onClick={() => setTo(p)}>

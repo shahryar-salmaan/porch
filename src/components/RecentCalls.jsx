@@ -1,4 +1,5 @@
 import React, { useCallback, useEffect, useMemo, useState } from 'react';
+import ListLoading from './ListLoading.jsx';
 import { useApp } from '../lib/live.js';
 import { useT } from '../lib/i18n.jsx';
 import { supabase } from '../supabase.js';
@@ -44,7 +45,7 @@ export function RecentCalls() {
           <h1 className="page-title">{t('calls')}</h1>
         </div>
       </div>
-      {!rows && (failed ? <LoadFailed error={failed} onRetry={load} /> : <p className="muted center">{t('loading')}</p>)}
+      {!rows && (failed ? <LoadFailed error={failed} onRetry={load} /> : <ListLoading />)}
       {rows?.length === 0 && <p className="muted center empty">{t('callsNone')}</p>}
       {rows?.length > 0 && (
         <div className="card chat-list call-list">

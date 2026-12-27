@@ -71,7 +71,7 @@ internal fun InsightsTab() {
     var error by remember { mutableStateOf<String?>(null) }
     LaunchedEffect(Unit) { attempt { OwnerTools.insights() }.onSuccess { data = it; error = null }.onFailure { error = Errors.message(it) } }
     val d = data
-    if (d == null) Note(error ?: "Loading…") else InsightsBody(d)
+    if (d != null) InsightsBody(d) else if (error == null) ListLoading() else Note(error!!)
 }
 
 @Composable
@@ -163,8 +163,8 @@ private val SPANS = listOf(7 to "7 days", 30 to "30 days", 90 to "90 days", 365 
 @Composable
 internal fun StaffWorkTab(onOpenProfile: (String) -> Unit) {
     var span by rememberSaveable { mutableStateOf(1) }
-    var rows by remember { mutableStateOf<List<StaffWork>?>(null) }
-    var error by remember { mutableStateOf<String?>(null) }
+    var rows by rememberLast<List<StaffWork>?>("staff-work/$span", null)
+    var error by remember(span) { mutableStateOf<String?>(null) }
     var open by remember { mutableStateOf<StaffWork?>(null) }
     LaunchedEffect(span) { attempt { OwnerTools.staffWork(SPANS[span].first) }.onSuccess { rows = it; error = null }.onFailure { error = Errors.message(it) } }
     PillTabs(SPANS.map { it.second }, span, { span = it })
@@ -175,7 +175,7 @@ internal fun StaffWorkTab(onOpenProfile: (String) -> Unit) {
 @Composable
 internal fun StaffWorkBody(rows: List<StaffWork>?, error: String?, onOpen: (StaffWork) -> Unit) {
     val quiet = MaterialTheme.colorScheme.onSurfaceVariant
-    if (rows == null) { Note(error ?: "Loading…"); return }
+    if (rows == null) { if (error == null) ListLoading() else Note(error); return }
     if (rows.isEmpty()) { Note("Nothing here yet."); return }
     rows.forEach { w ->
         Row(Modifier.fillMaxWidth().clickable(onClickLabel = "See what they did") { onOpen(w) }.padding(horizontal = Space.lg, vertical = 10.dp), verticalAlignment = Alignment.CenterVertically) {
