@@ -36,7 +36,6 @@ import androidx.compose.ui.text.style.TextDecoration
 import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.TextUnit
 import coil3.compose.AsyncImage
-import com.porch.app.BuildConfig
 
 /**
  * Emoji drawn as smooth 3D pictures (Microsoft Fluent Emoji, free to use), the same as on
@@ -75,7 +74,8 @@ object EmojiImages {
         return withVs.takeIf { it in set }
     }
 
-    fun url(code: String) = "${BuildConfig.SITE_URL.trimEnd('/')}/emoji/$code.webp"
+    // the first address on purpose: phones keep these pictures by address, and a new one would mean downloading them all again
+    fun url(code: String) = "https://porch-alpha.vercel.app/emoji/$code.webp"
 
     /** Splits text into characters as people see them (an emoji with skin tone counts as one). */
     fun graphemes(text: String): List<String> {
