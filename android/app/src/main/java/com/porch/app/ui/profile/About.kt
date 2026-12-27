@@ -191,7 +191,7 @@ internal fun AboutBox(x: ProfileDetails, partner: com.porch.app.data.Profile?, o
         if (x.hometown.isNotBlank()) add(PorchIcons.Place to { Text("From ${x.hometown.replaceFirstChar { it.uppercase() }}") })
         x.birthday?.let { b -> birthdayText(b, !x.birthYearHidden && (x.visibility == null || x.showBirthYear)).takeIf { it.isNotBlank() }?.let { t -> add(PorchIcons.Cake to { Text(t, Modifier.semantics { contentDescription = "Birthday: $t" }) }) } }
         if (x.languages.isNotEmpty()) add(PorchIcons.Language to { Text("Speaks ${joinAnd(x.languages)}") })
-        if (x.website.isNotBlank()) add(PorchIcons.Language to {
+        if (x.website.isNotBlank()) add(PorchIcons.Link to {
             Text(shortLink(x.website), color = MaterialTheme.colorScheme.primary, modifier = Modifier.clickable { open(x.website) })
         })
         if (x.places.isNotEmpty()) add(PorchIcons.Map to { Text("Lived in ${joinAnd(x.places)}") })

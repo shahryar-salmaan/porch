@@ -255,7 +255,8 @@ internal fun AppsBody(date: LocalDate, day: List<DayLine>, line: (MiniApp) -> St
                 Row(Modifier.weight(1f).clip(CircleShape).background(MaterialTheme.colorScheme.surfaceContainerHigh).clickable(onClickLabel = "Add") { onNew(app) }.heightIn(min = 44.dp).semantics(mergeDescendants = true) { },
                     horizontalArrangement = Arrangement.Center, verticalAlignment = Alignment.CenterVertically) {
                     Icon(PorchIcons.Plus, null, Modifier.size(17.dp), tint = app.tint)
-                    Text(name, Modifier.padding(start = 4.dp), style = MaterialTheme.typography.labelLarge, maxLines = 1)
+                    // (the plus has 3.5dp of empty space around it in its own drawing: as much goes after the word, or everything leans to the right)
+                    Text(name, Modifier.padding(start = 2.dp, end = 3.5.dp), style = MaterialTheme.typography.labelLarge, maxLines = 1, softWrap = false)
                 }
             }
         }
