@@ -1,4 +1,4 @@
-name: Lumi Bot API smoke check
+name: Lumi private message API test
 on:
   push:
     branches: [qa/lumi-api-smoke-20261227]
@@ -9,7 +9,7 @@ jobs:
     runs-on: ubuntu-latest
     timeout-minutes: 2
     steps:
-      - name: Read-only test of bot identity and staff chat access
+      - name: Test one private message to Shahryar
         env:
           PORCH_BOT_KEY: ${{ secrets.PORCH_STAFF_BOT_KEY }}
         run: |
@@ -40,5 +40,24 @@ jobs:
           const group = obj(await call('bot_chat',{p_chat:chat}));
           if (group?.id !== chat || group?.kind !== 'group') throw Error('Unexpected chat');
           console.log('PASS: bot_chat confirms staff group; bot admin: ' + (group.bot_is_admin === true));
-          console.log('No content was read or sent; no event cursor was consumed.');
+          const owner = group.members?.find(p => p.username === 'shahryar-salmaan');
+          if (!owner?.id) throw Error('Owner not found in staff group');
+          const directChats = chats.filter(c => c.kind === 'direct');
+          let target = null;
+          for (const c of directChats.slice(0, 30)) {
+            const info = obj(await call('bot_chat',{p_chat:c.chat_id || c.id}));
+            const members = info?.members || [];
+            if (info?.kind === 'direct' && members.length === 2 && members.some(m => m.id === owner.id) && members.some(m => m.username === 'lumi_bot')) {
+              target = info.id;
+              break;
+            }
+          }
+          if (!target) {
+            console.log('NO_DIRECT_CHAT: Shahryar must start a conversation with Lumi first.');
+            process.exit(0);
+          }
+          const id = await call('bot_send', {p_chat:target, p_text:"H-hmph, Shahryar! The new API got me here! 🌙 This is a private test from Ritz. Continuous live replies are not enabled yet.", p_once:crypto.randomUUID()});
+          if (!/^\\d+$/.test(String(id))) throw Error('No message ID; verify before retrying');
+          console.log('PASS: new bot_send delivered direct message ID ' + id);
+          console.log('No message history or updates were read; no event cursor was consumed.');
           NODE
