@@ -5,6 +5,7 @@ import { useApp } from '../lib/live.js';
 import { useT } from '../lib/i18n.jsx';
 import { LivedPlaces, PlaceField } from './PlacePicker.jsx';
 import { ask, showError } from '../lib/feedback.jsx';
+import { GenderSelect } from './ReportProblem.jsx';
 import { cleanLink, linkLabels, linkName, SITE_SIGNS } from '../lib/socialLinks.js';
 
 export { cleanLink, linkName };
@@ -51,7 +52,8 @@ export function About({ profileId, given }) {
 
   if (!d) return null;
   const rows = [];
-  if (d.pronouns) rows.push(['person', d.pronouns]);
+  const who = [['female', 'male'].includes(d.gender) && t(`gender_${d.gender}`), d.pronouns].filter(Boolean).join(' · ');
+  if (who) rows.push(['person', who]);
   if (d.relationship_status) {
     rows.push(['heart', (
       <>
@@ -138,6 +140,7 @@ export function useAboutForm(profileId, enabled = true) {
       hobbies: d?.hobbies || [],
       languages: d?.languages || [],
       pronouns: d?.pronouns || '',
+      gender: d?.gender || '',
       website: d?.website || '',
       links: d?.links || [],
       birthday: d?.birthday || '',
@@ -181,6 +184,7 @@ export function useAboutForm(profileId, enabled = true) {
       hobbies: form.hobbies,
       languages: form.languages,
       pronouns: form.pronouns.trim(),
+      gender: form.gender,
       website: cleanLink(form.website),
       links: form.links.map(cleanLink).filter(Boolean),
       birthday: form.birthday || null,
@@ -312,6 +316,10 @@ export function AboutFields({ about }) {
           {AUDIENCES.map((a) => <option key={a} value={a}>{audLabel(t, a)}</option>)}
         </select>
       </label>
+
+      <Section about={about} title={t('gender')} items={['gender']}>
+        <div className="ep-field"><GenderSelect value={form.gender} onChange={(gender) => setForm({ ...form, gender })} label={t('gender')} /></div>
+      </Section>
 
       <Section about={about} title={t('ab_basics')} items={['pronouns']}>
         <label className="ep-field">

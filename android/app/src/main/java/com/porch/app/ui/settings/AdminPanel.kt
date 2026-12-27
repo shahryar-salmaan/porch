@@ -26,6 +26,7 @@ import com.porch.app.data.AdminUser
 import com.porch.app.ui.components.Avatar
 import com.porch.app.ui.components.timeAgo
 import kotlinx.coroutines.delay
+import androidx.compose.foundation.selection.selectable
 import androidx.compose.foundation.clickable
 import androidx.compose.foundation.horizontalScroll
 import androidx.compose.foundation.layout.Arrangement
@@ -70,7 +71,7 @@ import kotlinx.serialization.json.jsonPrimitive
 
 /** The Admin dashboard: the main numbers at a glance; tap one that needs attention to open it. */
 @Composable
-fun AdminDashboard(onOpenTab: (String) -> Unit, onOpenProfile: (String) -> Unit = {}) {
+fun AdminDashboard(tools: List<String>, onOpenTab: (String) -> Unit, onOpenProfile: (String) -> Unit = {}) {
     // The last numbers show at once when you come back; fresh ones replace them as each arrives.
     var data by remember { mutableStateOf(DashboardCache.data) }
     var error by remember { mutableStateOf<String?>(null) }
@@ -107,12 +108,7 @@ fun AdminDashboard(onOpenTab: (String) -> Unit, onOpenProfile: (String) -> Unit 
     fun n(k: String) = d[k]?.jsonPrimitive?.intOrNull ?: 0
     Column(Modifier.padding(horizontal = Space.lg, vertical = Space.sm), verticalArrangement = Arrangement.spacedBy(10.dp)) {
         if (me?.can("users.view") == true) FindPerson { onOpenTab("People") }
-        val waiting = listOfNotNull(
-            "Reports".takeIf { me?.can("reports.view") == true }?.let { Waiting(it, n("open_reports"), "report to check", "reports to check", PorchIcons.Flag) },
-            "Verification".takeIf { me?.can("verification.review") == true }?.let { Waiting(it, n("pending_verification"), "badge request", "badge requests", PorchIcons.Verified) },
-            "Bots".takeIf { me?.can("bots.review") == true }?.let { Waiting(it, bots, "bot to look at", "bots to look at", PorchIcons.Bot) },
-        )
-        WaitingCard(waiting, onOpenTab)
+        ToolGrid(tools, mapOf("Reports" to n("open_reports"), "Verification" to n("pending_verification"), "Bots" to bots), onOpenTab)
         active?.let { ActiveNow(it, people, onOpenProfile) }
         if (days.size >= 2) TodayCard(days.last(), days[days.size - 2])
         if (me?.staffRole == "owner") TopPeople(onOpenProfile)
@@ -155,26 +151,41 @@ internal fun FindPerson(onClick: () -> Unit) {
     }
 }
 
-internal class Waiting(val tab: String, val n: Int, val one: String, val many: String, val icon: androidx.compose.ui.graphics.vector.ImageVector)
+private val TOOL_ICONS = mapOf("People" to PorchIcons.People, "Reports" to PorchIcons.Flag, "Verification" to PorchIcons.Verified, "Posts" to PorchIcons.Edit, "Announce" to PorchIcons.Bell,
+    "Staff" to PorchIcons.Shield, "Videos" to PorchIcons.Video, "Bots" to PorchIcons.Bot, "Problems" to PorchIcons.Alert, "Rules" to PorchIcons.Settings, "Audit log" to PorchIcons.History)
 
-/** What needs someone, first. When nothing does, it says so in one calm line. */
+/** Every staff tool in view at once, four in a row; a red number says how many things wait there. */
 @Composable
-internal fun WaitingCard(rows: List<Waiting>, onOpenTab: (String) -> Unit) {
-    if (rows.isEmpty()) return
-    val open = rows.filter { it.n > 0 }
-    Column(Modifier.fillMaxWidth().clip(RoundedCornerShape(16.dp)).background(MaterialTheme.colorScheme.surfaceContainerLow)) {
-        if (open.isEmpty()) Row(Modifier.padding(14.dp), verticalAlignment = Alignment.CenterVertically) {
-            Icon(PorchIcons.Check, null, Modifier.size(20.dp), tint = androidx.compose.ui.graphics.Color(0xFF31A24C))
-            Text("Nothing is waiting for you", Modifier.padding(start = 12.dp), style = MaterialTheme.typography.bodyLarge)
-        }
-        open.forEach { w ->
-            Row(Modifier.fillMaxWidth().clickable { onOpenTab(w.tab) }.padding(horizontal = 14.dp, vertical = 12.dp), verticalAlignment = Alignment.CenterVertically) {
-                Box(Modifier.size(38.dp).background(MaterialTheme.colorScheme.errorContainer, RoundedCornerShape(12.dp)), contentAlignment = Alignment.Center) {
-                    Icon(w.icon, null, Modifier.size(20.dp), tint = MaterialTheme.colorScheme.onErrorContainer)
+internal fun ToolGrid(tools: List<String>, waiting: Map<String, Int>, onOpen: (String) -> Unit) {
+    Column(verticalArrangement = Arrangement.spacedBy(8.dp)) {
+        tools.chunked(4).forEach { line ->
+            Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
+                line.forEach { name ->
+                    val n = waiting[name] ?: 0
+                    Box(Modifier.weight(1f).clip(RoundedCornerShape(16.dp)).background(MaterialTheme.colorScheme.surfaceContainerLow).clickable { onOpen(name) }) {
+                        Column(Modifier.fillMaxWidth().padding(top = 14.dp, bottom = 11.dp), horizontalAlignment = Alignment.CenterHorizontally) {
+                            Icon(TOOL_ICONS[name] ?: PorchIcons.Settings, null, Modifier.size(24.dp))
+                            Text(name, Modifier.padding(top = 7.dp), style = MaterialTheme.typography.labelMedium, maxLines = 1, softWrap = false)
+                        }
+                        if (n > 0) Text(if (n > 99) "99+" else "$n", Modifier.align(Alignment.TopEnd).padding(6.dp).background(com.porch.app.ui.theme.LikeRed, RoundedCornerShape(50)).padding(horizontal = 7.dp, vertical = 1.dp),
+                            style = MaterialTheme.typography.labelSmall, fontWeight = FontWeight.Bold, color = androidx.compose.ui.graphics.Color.White)
+                    }
                 }
-                Text("${w.n} ${if (w.n == 1) w.one else w.many}", Modifier.weight(1f).padding(horizontal = 12.dp), style = MaterialTheme.typography.bodyLarge, fontWeight = FontWeight.SemiBold)
-                Icon(PorchIcons.Right, null, Modifier.size(18.dp), tint = MaterialTheme.colorScheme.onSurfaceVariant)
+                repeat(4 - line.size) { Spacer(Modifier.weight(1f)) }
             }
+        }
+    }
+}
+
+/** Two or three parts of one page, side by side in one bar; not another row of buttons under the tabs. */
+@Composable
+internal fun PartsBar(labels: List<String>, selected: Int, onPick: (Int) -> Unit) {
+    Row(Modifier.fillMaxWidth().padding(horizontal = Space.lg, vertical = Space.sm).clip(RoundedCornerShape(14.dp)).background(MaterialTheme.colorScheme.surfaceContainerLow).padding(4.dp)) {
+        labels.forEachIndexed { i, name ->
+            val on = i == selected
+            Text(name, Modifier.weight(1f).clip(RoundedCornerShape(11.dp)).background(if (on) MaterialTheme.colorScheme.surfaceContainerHighest else androidx.compose.ui.graphics.Color.Transparent)
+                .selectable(on, role = androidx.compose.ui.semantics.Role.Tab) { onPick(i) }.padding(vertical = 10.dp), style = MaterialTheme.typography.labelLarge, fontWeight = FontWeight.SemiBold,
+                color = if (on) MaterialTheme.colorScheme.onSurface else MaterialTheme.colorScheme.onSurfaceVariant, textAlign = androidx.compose.ui.text.style.TextAlign.Center, maxLines = 1)
         }
     }
 }
@@ -295,7 +306,7 @@ internal fun TopPeopleBody(by: String, onBy: (String) -> Unit, days: Int, onDays
     // side by side when there is room, otherwise one under the other; never a word broken in two
     androidx.compose.foundation.layout.FlowRow(Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.spacedBy(8.dp), verticalArrangement = Arrangement.spacedBy(8.dp)) {
         Choices(listOf("time" to "Time", "messages" to "Messages", "calls" to "Calls", "posts" to "Posts"), by, onBy)
-        Choices(listOf(1 to "Day", 7 to "Week", 30 to "Month"), days, onDays)
+        Choices(listOf(1 to "Day", 7 to "Week", 30 to "Month", 36500 to "All"), days, onDays)
     }
     when {
         rows == null -> Text(error ?: "Loading…", color = MaterialTheme.colorScheme.onSurfaceVariant)
@@ -465,8 +476,10 @@ private fun PersonRow(u: AdminUser, onOpen: (String) -> Unit) {
 
 @Composable
 internal fun SearchBox(value: String, onChange: (String) -> Unit, hint: String) {
+    val back = MaterialTheme.colorScheme.surfaceContainerHigh
     OutlinedTextField(value, onChange, Modifier.fillMaxWidth().padding(horizontal = Space.lg), singleLine = true,
-        leadingIcon = { Icon(PorchIcons.Search, null) }, placeholder = { Text(hint) }, shape = RoundedCornerShape(50))
+        leadingIcon = { Icon(PorchIcons.Search, null, Modifier.size(20.dp), tint = MaterialTheme.colorScheme.onSurfaceVariant) }, placeholder = { Text(hint) }, shape = RoundedCornerShape(50),
+        colors = androidx.compose.material3.OutlinedTextFieldDefaults.colors(focusedContainerColor = back, unfocusedContainerColor = back, unfocusedBorderColor = back, focusedBorderColor = MaterialTheme.colorScheme.outlineVariant))
 }
 
 /** Admin → People: find anyone; tap to open their profile, where the staff actions are (suspend, ban, restrict, badges...). */

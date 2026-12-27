@@ -62,7 +62,6 @@ import com.porch.app.BuildConfig
 import com.porch.app.PorchApp
 import com.porch.app.data.AppState
 import com.porch.app.data.BlockedRow
-import com.porch.app.data.BotRow
 import com.porch.app.data.DeviceSession
 import com.porch.app.data.DeviceSettings
 import com.porch.app.data.Errors
@@ -144,7 +143,6 @@ internal fun AccountSection() {
             note?.let { Text(it, style = MaterialTheme.typography.bodyMedium) }
         }
     }
-    GenderCard()
     me.ban?.let {
         SettingsCard("Account status") {
             ItemRow(it.title(), listOfNotNull(it.whenOver(), it.reason.trim().ifBlank { null }).joinToString("\n").ifBlank { null }, PorchIcons.Alert)
@@ -602,8 +600,6 @@ internal fun DeveloperSection() {
     val me = AppState.me ?: return
     val context = LocalContext.current
     val clipboard = LocalClipboardManager.current
-    var bots by remember { mutableStateOf<List<BotRow>>(emptyList()) }
-    LaunchedEffect(Unit) { bots = runCatching { Repo.myBots(me.accountId) }.getOrDefault(emptyList()) }
     SettingsCard("This app", footer = "Tap a line to copy it.") {
         listOf(
         "Version" to "${BuildConfig.VERSION_NAME} (${BuildConfig.VERSION_CODE})",
@@ -617,15 +613,7 @@ internal fun DeveloperSection() {
                 onClick = { clipboard.setText(AnnotatedString(v)); AppState.toast("Copied") })
         }
     }
-    SettingsCard("Your bots") {
-        ItemRow("How to make a bot", "The guide and a ready kit; it runs on a phone too", PorchIcons.Bot) {
-            runCatching { context.startActivity(android.content.Intent(android.content.Intent.ACTION_VIEW, android.net.Uri.parse("${BuildConfig.SITE_URL}/bots/index.html"))) }
-        }
-        bots.forEach { b ->
-            ItemRow(b.profile?.displayName ?: "Bot", if (b.pausedAt != null && (b.pausedUntil == null || (com.porch.app.data.parseInstant(b.pausedUntil)?.isAfter(java.time.Instant.now()) == true))) "Paused by Porch: ${b.pauseReason}" else "Posting: ${b.canPost} · Reading the feed: ${b.canRead}",
-                leading = { Avatar(b.profile?.avatarUrl, b.profile?.displayName ?: "Bot", 40.dp) })
-        }
-    }
+    MyBots()
     me.staffRole?.let { role ->
         SettingsCard("Staff", footer = "Your tools are in Settings, under Admin.") { ItemRow("Your role", icon = PorchIcons.Admin, value = roleLabel(role)) }
     }

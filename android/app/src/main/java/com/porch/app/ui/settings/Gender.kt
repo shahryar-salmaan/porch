@@ -8,6 +8,7 @@ import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.shape.RoundedCornerShape
+import androidx.compose.material3.FilterChip
 import androidx.compose.material3.Icon
 import androidx.compose.material3.IconButton
 import androidx.compose.material3.MaterialTheme
@@ -35,8 +36,8 @@ import com.porch.app.ui.components.Text
 import com.porch.app.ui.theme.Space
 import kotlinx.coroutines.launch
 
-private val CHOICES = listOf(Pick("female", "Female"), Pick("male", "Male"), Pick("private", "Prefer not to say"))
-private const val WHY = "Nobody sees it on your profile. It only counts in our totals."
+internal val GENDER_PICKS = listOf(Pick("female", "Female"), Pick("male", "Male"), Pick("private", "Prefer not to say"))
+private const val WHY = "It goes in your About. You choose who sees it in Edit profile."
 
 /** Home asks once, in a small card; "x" and it never asks again. This is also where the app tells its facts, once a week. */
 @Composable
@@ -69,22 +70,24 @@ internal fun GenderCardBody(onClose: () -> Unit, onPick: (String) -> Unit) {
                 IconButton(onClick = onClose) { Icon(PorchIcons.Close, "Don't ask") }
             }
             Text(WHY, Modifier.padding(end = Space.md, bottom = Space.xs), style = MaterialTheme.typography.bodySmall, color = MaterialTheme.colorScheme.onSurfaceVariant)
-            FlowRow(horizontalArrangement = Arrangement.spacedBy(Space.sm)) { CHOICES.forEach { c -> OutlinedButton(onClick = { onPick(c.key) }) { Text(c.label) } } }
+            FlowRow(horizontalArrangement = Arrangement.spacedBy(Space.sm)) { GENDER_PICKS.forEach { c -> OutlinedButton(onClick = { onPick(c.key) }) { Text(c.label) } } }
         }
     }
 }
 
-/** Settings → Account. */
+/** What a profile says; "Prefer not to say" says nothing. */
+internal fun genderShown(gender: String): String? = GENDER_PICKS.firstOrNull { it.key == gender && it.key != "private" }?.label
+
+/** Three choices side by side, or none: tapping the chosen one again takes it away. */
+@OptIn(ExperimentalLayoutApi::class)
 @Composable
-internal fun GenderCard() {
-    var value by remember { mutableStateOf<String?>(null) }
-    val scope = rememberCoroutineScope()
-    LaunchedEffect(Unit) { attempt { PersonFacts.gender() }.onSuccess { value = it } }
-    val now = value ?: return
-    SettingsCard("About you", footer = WHY) {
-        PickRow("Gender", PorchIcons.Person, CHOICES + Pick("", "Not set"), now) { g ->
-            value = g
-            scope.launch { attempt { PersonFacts.setGender(g) }.onFailure { value = now; AppState.toast(Errors.message(it)) } }
-        }
-    }
+internal fun GenderChoice(value: String, onPick: (String) -> Unit) = FlowRow(horizontalArrangement = Arrangement.spacedBy(Space.sm)) {
+    GENDER_PICKS.forEach { c -> FilterChip(value == c.key, { onPick(if (value == c.key) "" else c.key) }, label = { Text(c.label) }) }
+}
+
+@Composable
+internal fun GenderAtSignUp(value: String, onPick: (String) -> Unit) = Column(Modifier.fillMaxWidth()) {
+    Text("Gender (optional)", style = MaterialTheme.typography.labelLarge, color = MaterialTheme.colorScheme.onSurfaceVariant)
+    GenderChoice(value, onPick)
+    Text("Friends see it in your About. You can change who sees it in Edit profile.", style = MaterialTheme.typography.bodySmall, color = MaterialTheme.colorScheme.onSurfaceVariant)
 }

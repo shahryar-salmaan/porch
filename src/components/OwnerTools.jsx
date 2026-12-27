@@ -320,7 +320,7 @@ export function TopPeople({ onOpen, chart }) {
         <div className="top-people-head">
           <h3>{t('adm_topPeople')}</h3>
           {choices([['time', 'adm_byTime'], ['messages', 'invMessages'], ['calls', 'calls'], ['posts', 'adm_stat_posts']], by, setBy)}
-          {choices([[1, 'adm_spanDay'], [7, 'adm_spanWeek'], [30, 'adm_spanMonth']], span, setSpan)}
+          {choices([[1, 'adm_spanDay'], [7, 'adm_spanWeek'], [30, 'adm_spanMonth'], [36500, 'adm_spanAll']], span, setSpan)}
         </div>
         {!rows && <p className="muted small">{t('loading')}</p>}
         {rows?.length === 0 && <p className="muted small">{t('adm_nothingYet')}</p>}

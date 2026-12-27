@@ -43,6 +43,6 @@ class OneLineButtonsTest {
     @Test fun month() {
         show { TopPeopleBody("time", {}, 30, {}, emptyList(), emptyList(), null, {}) }
         sizes.indices.forEach { assertEquals("letters ${sizes[it]}", box("Day", it).height, box("Month", it).height, 1f) }
-        assertEquals("side by side", box("Time", 0).top, box("Month", 0).top, 1f)
+        listOf("Day" to "All", "Time" to "Posts").forEach { (a, b) -> assertEquals("side by side", box(a, 0).top, box(b, 0).top, 1f) }   // two rows: what, and how long
     }
 }

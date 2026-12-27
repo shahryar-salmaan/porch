@@ -79,7 +79,7 @@ test('the guide and the kit for the website', () => {
   assert.equal(crc(Buffer.from('123456789')), 0xcbf43926);
   assert.equal(inflateRawSync(z.subarray(30 + 5, 30 + 5 + z.readUInt32LE(18))).toString(), 'hello hello hello');
   const guide = fs.readFileSync(new URL('../bot-kit/README.md', import.meta.url), 'utf8'); const html = page(guide);
-  assert.ok(page(fs.readFileSync(new URL('../bot-kit/API.md', import.meta.url), 'utf8')).includes('<h1>Porch Bot API</h1>') && html.includes('<h1>Make a bot for Porch</h1>') && html.includes('<pre><code>npm start</code></pre>') && !html.includes('**'));
+  assert.ok(page(fs.readFileSync(new URL('../bot-kit/API.md', import.meta.url), 'utf8')).includes('>Porch Bot API</h1>') && html.includes('>Make a bot for Porch</h1>') && html.includes('class="copy">Copy</button><pre><code>cd ~/porch-bot &amp;&amp; npm start</code></pre>') && !html.includes('**'));
   // people who make bots only use Porch: nothing here points to where its code is
   for (const f of fs.readdirSync(new URL('../bot-kit/', import.meta.url), { recursive: true }).filter((x) => /\.(js|md|json)$/.test(x))) {
     assert.ok(!/github|porchbot_[0-9a-f]{20}/i.test(fs.readFileSync(new URL(`../bot-kit/${f}`, import.meta.url), 'utf8')), f);

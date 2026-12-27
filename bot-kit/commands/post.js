@@ -1,4 +1,4 @@
-// Posts on the bot's own profile. Porch has to allow it first: Settings, Developer: bots, "Ask to post".
+// Posts on the bot's own profile. Porch has to allow it first: Settings, then Developer, then your bot.
 export default {
   name: 'post',
   about: 'Write a post on my profile',

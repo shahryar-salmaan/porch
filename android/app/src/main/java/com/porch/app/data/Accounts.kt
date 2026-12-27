@@ -152,10 +152,10 @@ object Accounts {
     internal fun drop(id: String) { runCatching { book.drop(id) }; load() }
 
     /** Makes a new account beside yours. True: its email must be confirmed first. */
-    suspend fun signUp(email: String, password: String, username: String, name: String): Boolean { afterCall(); return oneAtATime {
+    suspend fun signUp(email: String, password: String, username: String, name: String, gender: String): Boolean { afterCall(); return oneAtATime {
         val me = AppState.me ?: throw IllegalStateException("account_expired")
         if (others().size + 1 >= MOST) throw IllegalStateException("account_too_many")
-        val session = Repo.signUpBeside(email, password, username, name)
+        val session = Repo.signUpBeside(email, password, username, name, gender)
         if (session == null) { prefs.edit().putString("accounts_link", me.accountId).commit(); true }
         else { steps.adopt(session, me); adding.value = false; false }
     } }

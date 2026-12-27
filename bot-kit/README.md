@@ -1,6 +1,8 @@
 # Make a bot for Porch
 
-A Porch bot is an account that your own program runs. It can:
+A Porch bot is an account that your own program runs.
+
+A bot can:
 
 - read messages in its chats and answer them, with words, photos, polls and reactions
 - answer when someone writes `@yourbot` in a group, in a post or in a comment
@@ -16,8 +18,8 @@ The kit does the hard part for you. Each command is one small file. You can run 
 
 ## 1. Make the bot's account
 
-1. Open Porch **in your browser** and sign in.
-2. Go to **Settings**, then **Developer: bots**, then **Show**.
+1. Open Porch, in the app or in your browser.
+2. Go to **Settings**, then **Developer**, and choose to make a new bot.
 3. Write a name and a username that ends in `bot`, like `weather_bot`. Press **Create**.
 4. Copy the **secret key** (`porchbot_…`). It is shown only once.
 
@@ -29,37 +31,33 @@ You can have three bots.
 
 ### On an Android phone (Termux)
 
-Install **Termux** from F-Droid (the one on Google Play is different). Open it and write these, one at a time:
+Install **Termux** from F-Droid (the one on Google Play is different) and open it. Then copy each step, paste it in Termux (press and hold, then **Paste**) and press Enter. Wait until it is done before the next one.
+
+**Step 1.** Get what the bot needs. This takes a few minutes. If it asks something, just press Enter.
 
 ```
-pkg update -y
+pkg update -y && pkg install -y libc++ nodejs curl unzip
 ```
 
-```
-pkg install -y nodejs curl unzip
-```
+**Step 2.** Get the kit.
 
 ```
-curl -O https://porch-alpha.vercel.app/bots/porch-bot.zip
+curl -O https://porch-alpha.vercel.app/bots/porch-bot.zip && unzip porch-bot.zip
 ```
 
-```
-unzip porch-bot.zip
-```
+**Step 3.** Start your bot.
 
 ```
-cd porch-bot
-```
-
-```
-npm start
+cd ~/porch-bot && npm start
 ```
 
 It asks for your secret key once. Paste it (press and hold, then Paste) and press Enter. When you see `@weather_bot is running`, write to your bot in Porch.
 
 **Keep it running with the screen off:** write `termux-wake-lock` before `npm start`, and in Android's settings give Termux "Unrestricted" battery use. When Termux is closed, the bot sleeps.
 
-**Start it again later:** open Termux, then `cd porch-bot`, then `npm start`.
+**Start it again later:** open Termux and do step 3 again.
+
+**Very slow download?** Write `termux-change-repo`, choose **Mirrors in Asia**, and do step 1 again.
 
 ### On a computer or a server
 
@@ -193,7 +191,7 @@ Start the bot again. Now `@yourbot is this true?` under a post gets an answer ab
 
 ## 7. Make it your own
 
-**Its name and picture:** in Porch, Settings, Developer: bots, press **Edit profile** beside your bot. Say in its bio what it does and who made it.
+**Its name and picture:** in Porch, open Settings, then Developer, and press **Edit profile** at your bot. Say in its bio what it does and who made it.
 
 **The settings:** `config.json` holds the key, the sign commands start with (`prefix`; it can be `!` or `.` or a word), and `owners`. You can write settings of your own there too and read them in a command as `ctx.config.yourSetting`.
 
@@ -336,18 +334,19 @@ export default {
 - In a group it gets every message sent after it was added, nothing from before. Keep only what your bot needs, never pass people's messages on, and say in its bio what it does.
 - Bots don't hear other bots.
 - Under posts it can comment only where someone called it, or under its own.
-- Posting and reading the public feed need a yes from Porch: **Settings**, **Developer: bots**, **Ask to post** or **Ask to read feed**.
+- Posting and reading the public feed need a yes from Porch: **Settings**, **Developer**, then your bot.
 - At most 30 messages, 10 comments and 60 reactions a minute, 100 comments and 10 posts an hour, and 50 MB of photos a day. The kit slows down by itself. Porch may change these numbers.
-- At most 3,000 messages a day. A bot that keeps going as fast as it may for half an hour in one day is paused for 24 hours. Porch can also pause a bot; the reason stands in **Settings**, **Developer: bots**. You don't need to do anything: the kit looks again every ten minutes and goes on when it may.
+- At most 3,000 messages a day. A bot that keeps going as fast as it may for half an hour in one day is paused for 24 hours. Porch can also pause a bot; the reason stands in **Settings**, **Developer**. You don't need to do anything: the kit looks again every ten minutes and goes on when it may.
 - When people block your bot, it gets nothing from them. A bot that annoys people or breaks Porch's Terms is taken away.
 
 ## If something doesn't work
 
 | | |
 | --- | --- |
+| `CANNOT LINK EXECUTABLE "node"` | Termux has an old part: write `pkg install -y libc++`, then start the bot again. If it still says so, write `pkg upgrade -y` |
 | `invalid bot key` | copy the key again, or make a new one, then `npm run setup` |
 | `Can't reach Porch yet` | no internet; it tries again by itself |
 | It doesn't answer in a group | is it still running? Was it added to the group? Try `@yourbot help` |
 | `the bot is not an admin of this group` | an admin of the group has to make it one |
-| `posting needs approval` | press **Ask to post** in Settings, Developer: bots |
+| `posting needs approval` | ask for it in Settings, Developer |
 | `⏳` on your message | you used that command a moment ago; wait a little |

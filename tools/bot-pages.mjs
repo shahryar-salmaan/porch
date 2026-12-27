@@ -37,14 +37,17 @@ const safe = (s) => s.replace(/&/g, '&amp;').replace(/</g, '&lt;').replace(/>/g,
 const inline = (s) => s.split(/(`[^`]+`)/).map((p) => (p.startsWith('`') && p.length > 1 ? `<code>${safe(p.slice(1, -1))}</code>`
   : safe(p).replace(/\*\*([^*]+)\*\*/g, '<strong>$1</strong>').replace(/\[([^\]]+)\]\((https:[^)\s]+)\)/g, '<a href="$2">$1</a>').replace(/&lt;(https:[^&\s]+)&gt;/g, '<a href="$1">$1</a>'))).join('');
 
+/** "4. Make your own command" → "make-your-own-command", for the list of contents. */
+const idOf = (s) => s.toLowerCase().replace(/^\d+\. /, '').replace(/[^a-z0-9]+/g, '-').replace(/^-|-$/g, '');
+
 /** The few things our guide uses: headings, words, lists, tables, a note and code. */
 export function page(md) {
   const out = []; const lines = md.split('\n');
   for (let i = 0; i < lines.length;) {
     const take = (test) => { const got = []; while (i < lines.length && test(lines[i])) got.push(lines[i++]); return got; };
     const l = lines[i]; let m;
-    if (l.startsWith('```')) { i += 1; const code = take((x) => !x.startsWith('```')); i += 1; out.push(`<pre><code>${safe(code.join('\n'))}</code></pre>`); }
-    else if ((m = /^(#{1,3}) (.*)/.exec(l))) { i += 1; out.push(`<h${m[1].length}>${inline(m[2])}</h${m[1].length}>`); }
+    if (l.startsWith('```')) { i += 1; const code = take((x) => !x.startsWith('```')); i += 1; out.push(`<div class="code"><button type="button" class="copy">Copy</button><pre><code>${safe(code.join('\n'))}</code></pre></div>`); }
+    else if ((m = /^(#{1,3}) (.*)/.exec(l))) { i += 1; out.push(`<h${m[1].length} id="${idOf(m[2])}">${inline(m[2])}</h${m[1].length}>`); }
     else if (l.startsWith('|')) {
       const rows = take((x) => x.startsWith('|')).filter((x) => !/^\|[\s|-]+$/.test(x) || !x.includes('-')).map((x) => x.slice(1, -1).split(/(?<!\\)\|/).map((c) => c.trim()));
       const head = rows.shift(); const row = (r, tag) => `<tr>${r.map((c) => `<${tag}>${inline(c)}</${tag}>`).join('')}</tr>`;
@@ -58,31 +61,64 @@ export function page(md) {
   return out.join('\n');
 }
 
-const whole = (title, body) => `<!doctype html>
+// Copying: each box of code has its own button. Without the clipboard (an old browser), the words are selected instead.
+const COPY = `document.addEventListener('click',function(e){var b=e.target.closest('.copy');if(!b)return;var c=b.parentNode.querySelector('code');
+function say(w){b.textContent=w;b.classList.add('done');clearTimeout(b.t);b.t=setTimeout(function(){b.textContent='Copy';b.classList.remove('done')},1800)}
+function pick(){var r=document.createRange();r.selectNodeContents(c);var s=getSelection();s.removeAllRanges();s.addRange(r);var ok=false;try{ok=document.execCommand('copy')}catch(x){}say(ok?'Copied':'Selected')}
+if(navigator.clipboard&&navigator.clipboard.writeText)navigator.clipboard.writeText(c.textContent).then(function(){say('Copied')},pick);else pick()})`;
+
+/** The whole page: what it is, the main button, what is on it, and the words. */
+const whole = (title, name, body) => {
+  const [, about] = /<\/h1>\s*<p>([\s\S]*?)<\/p>/.exec(body);
+  const words = body.replace(/<h1[\s\S]*?<\/h1>\s*<p>[\s\S]*?<\/p>/, '');
+  const parts = [...words.matchAll(/<h2 id="([^"]+)">([\s\S]*?)<\/h2>/g)].map(([, id, h]) => `<li><a href="#${id}">${h.replace(/^\d+\. /, '')}</a></li>`).join('');
+  const tab = (href, label) => `<a href="${href}"${label === name ? ' aria-current="page"' : ''}>${label}</a>`;
+  return `<!doctype html>
 <html lang="en"><head><meta charset="utf-8"><meta name="viewport" content="width=device-width, initial-scale=1"><title>${title}</title><link rel="icon" href="/icon.svg">
 <style>
-:root{color-scheme:light dark;--bg:#fff;--ink:#1c1e21;--soft:#f2f3f5;--line:#dfe1e5;--link:#0a66c2}
-@media (prefers-color-scheme:dark){:root{--bg:#18191a;--ink:#e6e7e9;--soft:#26282b;--line:#3a3c40;--link:#6cb2ff}}
+:root{color-scheme:light dark;--bg:#fff;--ink:#1c1e21;--grey:#606770;--soft:#f2f3f5;--line:#e1e3e7;--link:#0a66c2;--main:#0a66c2;--on:#fff;--card:#fff;--yes:#1a7f37}
+@media (prefers-color-scheme:dark){:root{--bg:#18191a;--ink:#e6e7e9;--grey:#a5a9b0;--soft:#242628;--line:#36383c;--link:#6cb2ff;--main:#6cb2ff;--on:#0c1a2b;--card:#1f2022;--yes:#5fd080}}
+*{box-sizing:border-box}html{scroll-behavior:smooth;scroll-padding-top:68px;-webkit-text-size-adjust:100%}
+@media (prefers-reduced-motion:reduce){html{scroll-behavior:auto}}
 body{margin:0;background:var(--bg);color:var(--ink);font:16px/1.6 system-ui,sans-serif}
-main{max-width:760px;margin:0 auto;padding:24px 16px 64px}
-h1{font-size:28px;line-height:1.25}h2{margin-top:40px;font-size:21px}h3{margin-top:28px;font-size:17px}
-a{color:var(--link)}code{background:var(--soft);border-radius:5px;padding:1px 5px;font-size:.9em;overflow-wrap:anywhere}
-pre{background:var(--soft);border-radius:10px;padding:12px 14px;overflow-x:auto}pre code{padding:0;overflow-wrap:normal}
-.table{overflow-x:auto}table{border-collapse:collapse;width:100%}td,th{border-bottom:1px solid var(--line);padding:8px 10px 8px 0;text-align:left;vertical-align:top}
-blockquote{margin:16px 0;padding:10px 14px;background:var(--soft);border-radius:10px}
-.get{display:inline-block;margin:4px 8px 4px 0;padding:10px 16px;border-radius:10px;background:var(--soft);text-decoration:none;font-weight:600}
-</style></head><body><main>
-${body.replace('</h1>', '</h1>\n<p><a class="get" href="/bots/porch-bot.zip" download>Download the kit</a><a class="get" href="/bots/index.html">Guide</a><a class="get" href="/bots/api.html">Bot API</a></p>')}
-</main></body></html>
+.top{position:sticky;top:0;z-index:2;background:var(--bg);border-bottom:1px solid var(--line)}
+.top div{max-width:760px;margin:0 auto;padding:0 16px;display:flex;align-items:center;gap:6px;height:56px}
+.top img{width:28px;height:28px;margin-right:auto}
+.top a{color:var(--grey);text-decoration:none;font-weight:600;padding:6px 12px;border-radius:99px}.top a[aria-current]{background:var(--soft);color:var(--ink)}
+main{max-width:760px;margin:0 auto;padding:28px 16px 72px}
+h1{font-size:30px;line-height:1.2;margin:0 0 8px}.about{margin:0 0 20px;color:var(--grey);font-size:17px}
+h2{margin:48px 0 12px;font-size:22px;line-height:1.3}h3{margin:28px 0 8px;font-size:17px}p{margin:12px 0}
+a{color:var(--link)}ul,ol{padding-left:22px}li{margin:6px 0}li::marker{color:var(--grey)}
+code{background:var(--soft);border-radius:5px;padding:1px 5px;font-size:.9em;overflow-wrap:anywhere}
+.get{display:flex;align-items:center;justify-content:center;min-height:50px;padding:0 22px;border-radius:14px;background:var(--main);color:var(--on);text-decoration:none;font-weight:700}
+@media (min-width:560px){.get{display:inline-flex}}
+.on{margin:24px 0 0;padding:14px 18px;border:1px solid var(--line);border-radius:16px;background:var(--card)}.on b{font-size:14px;color:var(--grey)}
+.on ol{margin:6px 0 0;padding:0;list-style:none}.on li{margin:0}.on a{display:block;padding:7px 0;text-decoration:none}
+@media (min-width:560px){.on ol{columns:2;column-gap:28px}}
+.code{margin:12px 0 18px;border:1px solid var(--line);border-radius:14px;background:var(--soft);overflow:hidden}
+.copy{float:right;margin:8px 8px 4px 12px;min-width:76px;height:36px;border:0;border-radius:10px;background:var(--main);color:var(--on);font:600 14px system-ui,sans-serif;cursor:pointer}
+.copy.done{background:var(--yes);color:var(--bg)}a:focus-visible,.copy:focus-visible{outline:3px solid var(--link);outline-offset:2px}
+pre{margin:0;padding:14px;font-size:14px;line-height:1.55;white-space:pre-wrap;overflow-wrap:anywhere}pre code{padding:0;background:none;font-size:inherit}
+.table{overflow-x:auto}table{border-collapse:collapse;width:100%}td,th{border-bottom:1px solid var(--line);padding:10px 12px 10px 0;text-align:left;vertical-align:top}td:first-child{min-width:120px}
+blockquote{margin:16px 0;padding:12px 16px;background:var(--soft);border-radius:14px}
+</style></head><body>
+<nav class="top"><div><img src="/icon.svg" alt="Porch">${tab('/bots/index.html', 'Guide')}${tab('/bots/api.html', 'Bot API')}</div></nav>
+<main><h1>${title}</h1>
+<p class="about">${about}</p>
+<a class="get" href="/bots/porch-bot.zip" download>Download the kit</a>
+<nav class="on" aria-label="On this page"><b>On this page</b><ol>${parts}</ol></nav>
+${words}
+</main><script>${COPY}</script></body></html>
 `;
+};
 
 export function botPages(out, { api, publicKey, files }) {
   const kit = path.resolve('bot-kit'); const put = (name, what) => fs.writeFileSync(path.join(out, name), what);
   fs.mkdirSync(path.join(out, 'bots'), { recursive: true });
   if (api && publicKey) put('bot.json', JSON.stringify({ api, publicKey, files }));
-  for (const [from, name, md, title] of [['README.md', 'index.html', 'guide.md', 'Make a bot for Porch'], ['API.md', 'api.html', 'api.md', 'Porch Bot API']]) {
+  for (const [from, name, md, title, tab] of [['README.md', 'index.html', 'guide.md', 'Make a bot for Porch', 'Guide'], ['API.md', 'api.html', 'api.md', 'Porch Bot API', 'Bot API']]) {
     const words = fs.readFileSync(path.join(kit, from), 'utf8');
-    put(`bots/${name}`, whole(title, page(words))); put(`bots/${md}`, words);
+    put(`bots/${name}`, whole(title, tab, page(words))); put(`bots/${md}`, words);
   }
   put('bots/porch-bot.zip', zip(filesIn(kit).map((f) => ({ name: `porch-bot/${f}`, bytes: fs.readFileSync(path.join(kit, f)) }))));
 }

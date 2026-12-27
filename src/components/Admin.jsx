@@ -1394,7 +1394,7 @@ function OwnerOnLine({ r, done }) {
   const [words, setWords] = useState(null);
   const notice = r.action === 'notice.sent' ? r.details?.notice_id : null;
   async function undo() {
-    const what = /^content\.|^report\./.test(r.action) ? 'undo_back' : 'undo_before';
+    const what = /^content\.|^report\./.test(r.action) ? 'undo_back' : r.action === 'verification.removed' ? 'undo_badge' : 'undo_before';
     if (!(await ask(t(what), { confirm: t('undo_do') }))) return;
     setBusy(true);
     const ok = await rpc('owner_undo', { p_id: r.id });

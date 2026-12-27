@@ -496,12 +496,15 @@ private fun StaffSection(onOpenProfile: (String) -> Unit) {
     if (tabs.isEmpty()) { Note("Staff tools aren't available for your role."); return }
     // Saveable, so Back from a profile opened here returns to the same tab.
     var tab by rememberSaveable { mutableStateOf(0) }
-    if (tabs.size > 1) com.porch.app.ui.components.PillTabs(tabs, tab, { tab = it })
+    val home = tabs.first() == "Overview"
+    androidx.activity.compose.BackHandler(home && tab != 0) { tab = 0 }
+    // the Overview shows every tool itself
+    if (tabs.size > 1 && !(home && tab == 0)) com.porch.app.ui.components.PillTabs(tabs, tab, { tab = it })
     when (tabs.getOrNull(tab)) {
         "Verification" -> VerificationTab(onOpenProfile)
         "Problems" -> ProblemsTab(onOpenProfile)
         "Bots" -> BotsTab(onOpenProfile, onRules = tabs.indexOf("Rules").takeIf { it >= 0 && me.can("platform.config") }?.let { at -> { tab = at } })
-        "Overview" -> OwnerParts("Now", "Who uses Porch", { InsightsTab() }) { AdminDashboard(onOpenTab = { name -> tabs.indexOf(name).takeIf { it >= 0 }?.let { tab = it } }, onOpenProfile = onOpenProfile) }
+        "Overview" -> OwnerParts("Now", "Who uses Porch", { InsightsTab() }) { AdminDashboard(tools = tabs - "Overview", onOpenTab = { name -> tabs.indexOf(name).takeIf { it >= 0 }?.let { tab = it } }, onOpenProfile = onOpenProfile) }
         "People" -> AdminPeople(onOpenProfile)
         "Posts" -> AdminContent(onOpenProfile)
         "Staff" -> OwnerParts("Team", "What they did", { StaffWorkTab(onOpenProfile) }) { StaffTeam(onOpenProfile) }
@@ -518,7 +521,7 @@ private fun StaffSection(onOpenProfile: (String) -> Unit) {
 private fun OwnerParts(one: String, two: String, second: @Composable () -> Unit, first: @Composable () -> Unit) {
     if (AppState.me?.staffRole != "owner") { first(); return }
     var part by rememberSaveable(one) { mutableStateOf(0) }
-    com.porch.app.ui.components.PillTabs(listOf(one, two), part, { part = it })
+    PartsBar(listOf(one, two), part) { part = it }
     if (part == 0) first() else second()
 }
 

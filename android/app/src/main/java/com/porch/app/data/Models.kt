@@ -453,6 +453,8 @@ data class ProfileDetails(
     @SerialName("relationship_status") val relationshipStatus: String? = null,
     val partner: String? = null,
     val pronouns: String = "",
+    /** "female", "male", "private" (only its owner gets that back) or empty (154). */
+    val gender: String = "",
     val languages: List<String> = emptyList(),
     val links: List<String> = emptyList(),
     @SerialName("show_birth_year") val showBirthYear: Boolean = false,
@@ -694,17 +696,6 @@ data class SharedActivity(
     val title: String = "",
     val artist: String = "",
     @SerialName("expires_at") val expiresAt: String? = null,
-)
-
-@Serializable
-data class BotRow(
-    @SerialName("profile_id") val profileId: String,
-    @SerialName("can_post") val canPost: String = "no",
-    @SerialName("can_read") val canRead: String = "no",
-    @SerialName("paused_at") val pausedAt: String? = null,
-    @SerialName("paused_until") val pausedUntil: String? = null,
-    @SerialName("pause_reason") val pauseReason: String = "",
-    val profile: MiniProfile? = null,
 )
 
 @Serializable

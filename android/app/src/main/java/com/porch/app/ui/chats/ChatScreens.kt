@@ -650,22 +650,6 @@ private fun declinedToast(chat: String) = AppState.toast("Request declined", "Un
 
 private val chatTimerLabels = linkedMapOf(0 to "Off", 3600 to "1 hour", 86400 to "24 hours", 604800 to "7 days", 7776000 to "90 days")
 
-/** "Active 5 min ago", "Last seen today at 9:40 pm", "Last seen yesterday at…", "Last seen 3 Dec". */
-fun lastSeenLabel(iso: String, now: java.time.ZonedDateTime = java.time.ZonedDateTime.now()): String {
-    val t = runCatching { java.time.OffsetDateTime.parse(iso).atZoneSameInstant(now.zone) }.getOrNull() ?: return ""
-    val mins = java.time.Duration.between(t, now).toMinutes()
-    val time = t.format(java.time.format.DateTimeFormatter.ofPattern("h:mm a")).lowercase()
-    return when {
-        mins < 1 -> "Active just now"
-        mins < 60 -> "Active $mins min ago"
-        t.toLocalDate() == now.toLocalDate() -> "Last seen today at $time"
-        t.toLocalDate() == now.toLocalDate().minusDays(1) -> "Last seen yesterday at $time"
-        mins < 7 * 24 * 60 -> "Last seen " + t.format(java.time.format.DateTimeFormatter.ofPattern("EEEE")) + " at $time"
-        t.year == now.year -> "Last seen " + t.format(java.time.format.DateTimeFormatter.ofPattern("d MMM"))
-        else -> "Last seen " + t.format(java.time.format.DateTimeFormatter.ofPattern("d MMM yyyy"))
-    }
-}
-
 /** What a chat's last message says, in a few words; in groups, who wrote it too. */
 fun chatPreview(c: ChatSummary, meId: String): String {
     val said = lastWords(c, meId)
@@ -1619,11 +1603,11 @@ private fun OneChat(
                                     "${members.size} members" + if (online > 0) " · $online online" else ""
                                 }
                                 otherState == "online" || otherState == "playing" -> "Active now"
-                                kind != "group" && seenAt != null -> lastSeenLabel(seenAt!!)
+                                kind != "group" && seenAt != null -> lastSeenLabel(seenAt!!, minuteNow())
                                 kind != "group" && username != null -> "@$username"
                                 else -> null
                             }
-                            if (sub != null) Text(sub, style = MaterialTheme.typography.labelSmall, color = MaterialTheme.colorScheme.onSurfaceVariant, maxLines = 1, overflow = TextOverflow.Ellipsis)
+                            if (sub != null) HeaderLine(sub)
                         }
                     }
                 },

@@ -50,6 +50,7 @@ class InsightsTest {
     @Test fun whatCanBeUndone() {
         assertTrue(canUndo(line("user.suspended")))
         assertFalse(canUndo(line("user.suspended", at)))
+        assertTrue(canUndo(line("verification.removed")))
         assertFalse(canUndo(line("notice.sent")))
         assertTrue(canUndo(line("report.remove", null, "post_id" to 4)))
         assertFalse(canUndo(line("report.remove", null, "message_id" to 4)))
@@ -70,6 +71,22 @@ class InsightsTest {
         com.porch.app.ui.settings.AuditDetails(listOf(line("content.post_removed", null, "reason" to "spam", "post_id" to 41)), mapOf("a" to "nadia", "b" to "rafi"), {}) {}
         com.porch.app.ui.settings.AuditDetails(listOf(line("user.suspended", at, "days" to 7)), mapOf("a" to "nadia", "b" to "rafi"), {}) {}
     } } }
+
+    /** Your own bots: the list, what you can do with one, and its new key. */
+    @Test fun ownBots() {
+        val b = com.porch.app.data.OwnBot("1", canPost = "requested", profile = com.porch.app.data.BotFace("1", "weather_bot", "Weather Bot"))
+        val later = java.time.Instant.now().plusSeconds(600).toString()
+        assertEquals(listOf(false, true, true, false), listOf(b, b.copy(pausedAt = later), b.copy(pausedAt = later, pausedUntil = later), b.copy(pausedAt = later, pausedUntil = "2026-01-01T00:00:00+00:00")).map { it.paused() })
+        assertEquals(listOf(true, true, false, false, false), listOf("weather_bot", "bot", "weather", "a__bot", "_bot").map(com.porch.app.data.OwnBots::goodName))
+        listOf(false, true).forEach { dark -> shot("own-bots", dark) { androidx.compose.foundation.layout.Column {
+            com.porch.app.ui.settings.SettingsCard("Your bots") {
+                com.porch.app.ui.settings.BotLine(b) {}
+                com.porch.app.ui.settings.BotLine(b.copy(id = "2", pausedAt = later, pauseReason = "Too many messages", profile = b.profile?.copy(username = "quiz_bot", name = "Quiz Bot"))) {}
+            }
+            com.porch.app.ui.components.SheetBody("Weather Bot", "@weather_bot") { com.porch.app.ui.settings.BotChoices(b, false, {}, {}, {}, {}) }
+        } } }
+        shot("own-bot-key", true) { com.porch.app.ui.settings.KeyDialog(com.porch.app.data.BotKey("weather_bot", "porchbot_example")) {} }
+    }
 
     @Test fun bots() = listOf(false, true).forEach { dark -> shot("bots", dark) { androidx.compose.foundation.layout.Column {
         val b = StaffBot("x", "helperbot", "Helper", maker = "rafi", canPost = "requested", note = "A quote every morning", running = true, chats = 4, today = mapOf("messages" to 120, "reactions" to 1), week = mapOf("messages" to 1840, "group changes" to 2))

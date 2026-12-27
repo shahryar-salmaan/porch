@@ -34,17 +34,20 @@ object PersonFacts {
     private val db get() = Backend.client.postgrest
     private fun kept() = PorchApp.instance.getSharedPreferences("person_facts", Context.MODE_PRIVATE)
 
-    /** "female", "male", "private", "" = not said, null = not known yet. */
+    /** What they said, here or in the About of the profile in use: "female", "male", "private", "" = not said, null = not known yet. */
     suspend fun gender(): String? {
         val id = Repo.accountId() ?: return null
         kept().getString("gender/$id", null)?.let { return it }
+        val about = AppState.me?.id?.let { me -> db.from("profile_details").select(Columns.raw("gender")) { filter { eq("profile_id", me) } }.decodeList<JsonObject>().firstOrNull() }
+        about?.get("gender")?.jsonPrimitive?.contentOrNull?.takeIf { it.isNotEmpty() }?.let { return it }
         val row = db.from("person_facts").select(Columns.raw("gender")).decodeList<JsonObject>().firstOrNull()
         return (row?.get("gender")?.jsonPrimitive?.contentOrNull ?: "").also { kept().edit().putString("gender/$id", it).apply() }
     }
 
+    /** Home's question: into the About of the profile in use (154). */
     suspend fun setGender(value: String) {
         val id = Repo.accountId() ?: return
-        db.rpc("set_my_gender", buildJsonObject { put("p_gender", value.ifEmpty { null }) })
+        db.rpc("tell_gender", buildJsonObject { put("p_gender", value) })
         kept().edit().putString("gender/$id", value).apply()
     }
 

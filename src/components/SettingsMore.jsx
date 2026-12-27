@@ -413,7 +413,7 @@ export function DeveloperSection() {
     setNewKey({ username: b.profile.username, key: data });
   }
 
-  async function ask(b, what) {
+  async function askAccess(b, what) {
     const note = window.prompt(t('accessWhy'));
     if (note === null) return;
     const { error } = await supabase.rpc('request_bot_access', { p_bot: b.profile_id, p_what: what, p_note: note });
@@ -490,8 +490,8 @@ export function DeveloperSection() {
                   {t('chatAccess')} · {t('postAccess')}: {t(ACCESS_LABEL[b.can_post])} · {t('readAccess')}: {t(ACCESS_LABEL[b.can_read])}
                 </div>
                 <div className="row wrap">
-                  {['no', 'declined'].includes(b.can_post) && <button type="button" className="btn small" onClick={() => ask(b, 'post')}>{t('askPost')}</button>}
-                  {['no', 'declined'].includes(b.can_read) && <button type="button" className="btn small" onClick={() => ask(b, 'read')}>{t('askRead')}</button>}
+                  {['no', 'declined'].includes(b.can_post) && <button type="button" className="btn small" onClick={() => askAccess(b, 'post')}>{t('askPost')}</button>}
+                  {['no', 'declined'].includes(b.can_read) && <button type="button" className="btn small" onClick={() => askAccess(b, 'read')}>{t('askRead')}</button>}
                   <button type="button" className="btn small" disabled={savingBot}
                     onClick={() => setEditing({ id: b.profile_id, name: b.profile.display_name, bio: b.profile.bio || '' })}>{t('editProfile')}</button>
                   <button type="button" className="btn small" onClick={() => rotate(b)}>{t('newKey')}</button>
