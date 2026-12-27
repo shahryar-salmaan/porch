@@ -13,12 +13,15 @@ insert into public.chats(kind) values ('direct') returning id as declined \gset
 insert into public.chats(kind) values ('direct') returning id as empty_chat \gset
 insert into public.chat_members(chat_id,profile_id,request_state) values
  (:'opened',:'viewer','open'),(:'opened',:'sender','open'),
- (:'pending',:'viewer','pending'),(:'pending',:'sender','open'),
- (:'declined',:'viewer','declined'),(:'declined',:'sender','open'),
+ (:'pending', :'viewer','open'),(:'pending',:'sender','open'),
+ (:'declined',:'viewer','open'),(:'declined',:'sender','open'),
  (:'empty_chat',:'viewer','open');
 insert into public.messages(chat_id,sender_id,body) values
  (:'opened',:'sender','first'),(:'pending',:'sender','request'),(:'declined',:'sender','declined');
 insert into public.messages(chat_id,sender_id,body) values (:'opened',:'sender','second') returning id as latest \gset
+-- Messages arrive before a request is declined.
+update public.chat_members set request_state='pending' where chat_id=:'pending' and profile_id=:'viewer';
+update public.chat_members set request_state='declined' where chat_id=:'declined' and profile_id=:'viewer';
 -- Isolate delivery from side effects of creating a chat or inserting a message.
 update public.chat_members set last_delivered_id=0 where profile_id in (:'viewer',:'sender');
 set local role authenticated;
