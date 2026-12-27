@@ -135,6 +135,17 @@ export function Composer({ communityId = null }) {
   const [focused, setFocused] = useState(false);
   const open = Boolean(focused || text || file || extra || quote || feeling || location || tagged.length || pollOn);
 
+  // It closes when you press or move somewhere else, not because the cursor left the words: pressing the photo button,
+  // an empty spot in the box or opening the file window takes the cursor away too.
+  const box = useRef(null);
+  useEffect(() => {
+    if (!focused) return undefined;
+    const outside = (e) => { if (!box.current?.contains(e.target)) setFocused(false); };
+    document.addEventListener('pointerdown', outside);
+    document.addEventListener('focusin', outside);
+    return () => { document.removeEventListener('pointerdown', outside); document.removeEventListener('focusin', outside); };
+  }, [focused]);
+
   useEffect(() => {
     const onQuote = () => setQuote(Number(sessionStorage.getItem('porch-quote')) || null);
     window.addEventListener('porch-quote', onQuote);
@@ -208,8 +219,8 @@ export function Composer({ communityId = null }) {
   return (
     <div
       className={`card composer ${open ? 'open' : 'closed'}`}
+      ref={box}
       onFocus={() => setFocused(true)}
-      onBlur={(e) => { if (!e.currentTarget.contains(e.relatedTarget)) setFocused(false); }}
     >
       <div className="row top">
         <a href={`#/u/${encodeURIComponent(me.username)}`} aria-label={me.display_name}><Avatar profile={me} /></a>
