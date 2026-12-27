@@ -57,7 +57,7 @@ internal fun TimerEvent(news: TimerNews, mine: Boolean) = Column(Modifier.fillMa
         horizontalAlignment = Alignment.CenterHorizontally, verticalArrangement = Arrangement.spacedBy(3.dp)) {
         Icon(PorchIcons.Timer, null, Modifier.padding(bottom = 3.dp).size(20.dp), tint = MaterialTheme.colorScheme.onSurface)
         Text(news.title(mine), style = MaterialTheme.typography.labelLarge, fontWeight = FontWeight.SemiBold, textAlign = TextAlign.Center)
-        Text(if (news.after == null) "New messages stay in the chat." else "New messages disappear ${news.after} after they are sent.",
+        Text(if (news.after == null) "New messages stay in the chat." else "New messages disappear after ${news.after}.",
             style = MaterialTheme.typography.labelMedium, color = MaterialTheme.colorScheme.onSurfaceVariant, textAlign = TextAlign.Center)
     }
 }
@@ -79,7 +79,7 @@ internal fun LeftLine(until: Long, mine: Boolean) {
         while (true) { value = System.currentTimeMillis(); val left = until - value; if (left <= 0) break; kotlinx.coroutines.delay(if (left < 60_000) 1_000 else 20_000) }
     }
     if (until <= now) return
-    Row(Modifier.fillMaxWidth().padding(horizontal = 6.dp, vertical = 3.dp), horizontalArrangement = Arrangement.spacedBy(3.dp, if (mine) Alignment.End else Alignment.Start), verticalAlignment = Alignment.CenterVertically) {
+    Row(Modifier.fillMaxWidth().padding(start = if (mine) 6.dp else 42.dp, end = 6.dp, top = 3.dp, bottom = 3.dp), horizontalArrangement = Arrangement.spacedBy(3.dp, if (mine) Alignment.End else Alignment.Start), verticalAlignment = Alignment.CenterVertically) {
         Icon(PorchIcons.Timer, "Disappears in", Modifier.size(11.dp), tint = MaterialTheme.colorScheme.onSurfaceVariant)
         Text(timeLeft(until - now), style = MaterialTheme.typography.labelSmall, color = MaterialTheme.colorScheme.onSurfaceVariant)
     }
