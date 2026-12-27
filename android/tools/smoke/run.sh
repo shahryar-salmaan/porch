@@ -38,7 +38,7 @@ fi
 echo "== a pretend server"
 cd "$W"
 openssl req -x509 -newkey rsa:2048 -nodes -keyout ca.key -out ca.pem -days 2 -subj "/CN=Porch test" -addext "basicConstraints=critical,CA:TRUE" 2>/dev/null
-NAMES="$HOST porch-photos.porch-bd.workers.dev porch-alpha.vercel.app github.com"
+NAMES="$HOST porch-photos.porch-bd.workers.dev porch.bd porch-alpha.vercel.app github.com"
 openssl req -newkey rsa:2048 -nodes -keyout srv.key -out srv.csr -subj "/CN=porch-test" 2>/dev/null
 { printf 'subjectAltName='; for n in $NAMES; do printf 'DNS:%s,' "$n"; done | sed 's/,$//'; printf '\nextendedKeyUsage=serverAuth\n'; } > ext
 openssl x509 -req -in srv.csr -CA ca.pem -CAkey ca.key -CAcreateserial -out srv.pem -days 2 -extfile ext 2>/dev/null

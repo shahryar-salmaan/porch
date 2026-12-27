@@ -39,7 +39,7 @@ jobs:
     env:
       SUPABASE_URL: ${{ secrets.VITE_SUPABASE_URL }}
       SUPABASE_ANON_KEY: ${{ secrets.VITE_SUPABASE_ANON_KEY }}
-      SITE_URL: ${{ secrets.VITE_SITE_URL }}
+      SITE_URL: https://porch.bd
       RELEASES_REPO: ${{ secrets.RELEASES_REPO }}
     steps:
       - uses: actions/checkout@v4

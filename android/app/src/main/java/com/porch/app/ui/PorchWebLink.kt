@@ -7,8 +7,14 @@ internal data class PorchWebLink(val type: String, val id: String) {
     fun appUri() = "porch://$type/$id"
 }
 
-/** Only match public share routes on this build's exact website origin. */
-internal fun porchWebLink(url: String, siteUrl: String): PorchWebLink? {
+/** Porch's own addresses. The first one from before 27 Dec 2026 goes on working, and old messages are full of it: never take it out. */
+private val ADDRESSES = listOf("https://porch.bd", "https://www.porch.bd", "https://porch-alpha.vercel.app")
+
+/** Only match public share routes on this build's exact website origin, or another of Porch's own. */
+internal fun porchWebLink(url: String, siteUrl: String): PorchWebLink? =
+    (listOf(siteUrl) + ADDRESSES).firstNotNullOfOrNull { linkAt(url, it) }
+
+private fun linkAt(url: String, siteUrl: String): PorchWebLink? {
     val target = runCatching { URI(url) }.getOrNull() ?: return null
     val site = runCatching { URI(siteUrl) }.getOrNull() ?: return null
     if (site.host == null || !site.scheme.equals("https", ignoreCase = true) ||

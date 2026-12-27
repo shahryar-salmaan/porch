@@ -68,7 +68,7 @@ function pick(){var r=document.createRange();r.selectNodeContents(c);var s=getSe
 if(navigator.clipboard&&navigator.clipboard.writeText)navigator.clipboard.writeText(c.textContent).then(function(){say('Copied')},pick);else pick()})`;
 
 /** The whole page: what it is, the main button, what is on it, and the words. */
-const SITE = 'https://porch-alpha.vercel.app';
+const SITE = 'https://porch.bd';
 const whole = (title, name, body, file) => {
   const [, about] = /<\/h1>\s*<p>([\s\S]*?)<\/p>/.exec(body);
   const words = body.replace(/<h1[\s\S]*?<\/h1>\s*<p>[\s\S]*?<\/p>/, '');
