@@ -220,7 +220,8 @@ export function Composer({ communityId = null }) {
     <div
       className={`card composer ${open ? 'open' : 'closed'}`}
       ref={box}
-      onFocus={() => setFocused(true)}
+      // (not for the photo button of the closed box: it would be gone before the click is finished)
+      onFocus={(e) => { if (!e.target.closest?.('.quick-photo')) setFocused(true); }}
     >
       <div className="row top">
         <a href={`#/u/${encodeURIComponent(me.username)}`} aria-label={me.display_name}><Avatar profile={me} /></a>
