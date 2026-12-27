@@ -68,13 +68,20 @@ function pick(){var r=document.createRange();r.selectNodeContents(c);var s=getSe
 if(navigator.clipboard&&navigator.clipboard.writeText)navigator.clipboard.writeText(c.textContent).then(function(){say('Copied')},pick);else pick()})`;
 
 /** The whole page: what it is, the main button, what is on it, and the words. */
-const whole = (title, name, body) => {
+const SITE = 'https://porch-alpha.vercel.app';
+const whole = (title, name, body, file) => {
   const [, about] = /<\/h1>\s*<p>([\s\S]*?)<\/p>/.exec(body);
   const words = body.replace(/<h1[\s\S]*?<\/h1>\s*<p>[\s\S]*?<\/p>/, '');
   const parts = [...words.matchAll(/<h2 id="([^"]+)">([\s\S]*?)<\/h2>/g)].map(([, id, h]) => `<li><a href="#${id}">${h.replace(/^\d+\. /, '')}</a></li>`).join('');
   const tab = (href, label) => `<a href="${href}"${label === name ? ' aria-current="page"' : ''}>${label}</a>`;
+  // what a chat shows when somebody sends the link: a cover (tools/bot-covers), the name and one line
+  const line = about.replace(/<[^>]+>/g, '').replace(/"/g, '&quot;').split(/\. (?=[A-Z])/)[0].replace(/\.?$/, '.');
+  const card = [['og:type', 'website'], ['og:site_name', 'Porch'], ['og:title', title], ['og:description', line], ['og:url', `${SITE}/bots/${file}.html`],
+    ['og:image', `${SITE}/bots/${file}-cover.png`], ['og:image:width', 1200], ['og:image:height', 630]]
+    .map(([k, v]) => `<meta property="${k}" content="${v}">`).join('');
   return `<!doctype html>
 <html lang="en"><head><meta charset="utf-8"><meta name="viewport" content="width=device-width, initial-scale=1"><title>${title}</title><link rel="icon" href="/icon.svg">
+<meta name="description" content="${line}">${card}<meta name="twitter:card" content="summary_large_image">
 <style>
 :root{color-scheme:light dark;--bg:#fff;--ink:#1c1e21;--grey:#606770;--soft:#f2f3f5;--line:#e1e3e7;--link:#0a66c2;--main:#0a66c2;--on:#fff;--card:#fff;--yes:#1a7f37}
 @media (prefers-color-scheme:dark){:root{--bg:#18191a;--ink:#e6e7e9;--grey:#a5a9b0;--soft:#242628;--line:#36383c;--link:#6cb2ff;--main:#6cb2ff;--on:#0c1a2b;--card:#1f2022;--yes:#5fd080}}
@@ -118,7 +125,8 @@ export function botPages(out, { api, publicKey, files }) {
   if (api && publicKey) put('bot.json', JSON.stringify({ api, publicKey, files }));
   for (const [from, name, md, title, tab] of [['README.md', 'index.html', 'guide.md', 'Make a bot for Porch', 'Guide'], ['API.md', 'api.html', 'api.md', 'Porch Bot API', 'Bot API']]) {
     const words = fs.readFileSync(path.join(kit, from), 'utf8');
-    put(`bots/${name}`, whole(title, tab, page(words))); put(`bots/${md}`, words);
+    put(`bots/${name}`, whole(title, tab, page(words), name.replace('.html', ''))); put(`bots/${md}`, words);
   }
+  for (const [from, to] of [['guide', 'index'], ['api', 'api']]) put(`bots/${to}-cover.png`, fs.readFileSync(path.resolve('tools/bot-covers', `${from}.png`)));
   put('bots/porch-bot.zip', zip(filesIn(kit).map((f) => ({ name: `porch-bot/${f}`, bytes: fs.readFileSync(path.join(kit, f)) }))));
 }

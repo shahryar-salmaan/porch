@@ -11,7 +11,7 @@ import { useApp } from '../lib/live.js';
 import { useT } from '../lib/i18n.jsx';
 import { showError, toast, toastAction } from '../lib/feedback.jsx';
 import { pastedPictures } from '../lib/pasted.js';
-import { fetchBadges, friendlyError, uploadPhoto } from '../lib/util.js';
+import { friendlyError, uploadPhoto } from '../lib/util.js';
 import { Avatar, FeedPresenceContext } from './Bits.jsx';
 import PostCard, { QuotedPost } from './PostCard.jsx';
 import { AUDIENCES, loadPost, loadPosts, loadReposts, loadSavedPosts, loadTagPosts } from '../lib/posts.js';
@@ -135,6 +135,17 @@ export function Composer({ communityId = null }) {
   const [focused, setFocused] = useState(false);
   const open = Boolean(focused || text || file || extra || quote || feeling || location || tagged.length || pollOn);
 
+  // It closes when you press or move somewhere else, not because the cursor left the words: pressing the photo button,
+  // an empty spot in the box or opening the file window takes the cursor away too.
+  const box = useRef(null);
+  useEffect(() => {
+    if (!focused) return undefined;
+    const outside = (e) => { if (!box.current?.contains(e.target)) setFocused(false); };
+    document.addEventListener('pointerdown', outside);
+    document.addEventListener('focusin', outside);
+    return () => { document.removeEventListener('pointerdown', outside); document.removeEventListener('focusin', outside); };
+  }, [focused]);
+
   useEffect(() => {
     const onQuote = () => setQuote(Number(sessionStorage.getItem('porch-quote')) || null);
     window.addEventListener('porch-quote', onQuote);
@@ -208,8 +219,8 @@ export function Composer({ communityId = null }) {
   return (
     <div
       className={`card composer ${open ? 'open' : 'closed'}`}
+      ref={box}
       onFocus={() => setFocused(true)}
-      onBlur={(e) => { if (!e.currentTarget.contains(e.relatedTarget)) setFocused(false); }}
     >
       <div className="row top">
         <a href={`#/u/${encodeURIComponent(me.username)}`} aria-label={me.display_name}><Avatar profile={me} /></a>
@@ -391,7 +402,6 @@ export function PostList({ authorId = null, friendsOnly = false, followingOnly =
   const refreshVersion = homeFeed ? feedVersion : version;
   const t = useT();
   const [items, setItems] = useState(null);
-  const [badges, setBadges] = useState({});
   const [groups, setGroups] = useState({});
   const [canFollow, setCanFollow] = useState(() => new Set());
   const [followers, setFollowers] = useState(() => new Set()); // offered as "Follow back"
@@ -510,8 +520,6 @@ export function PostList({ authorId = null, friendsOnly = false, followingOnly =
       setItems(list);
       setError('');
       loadExtras(list, false);
-      const nextBadges = await fetchBadges(list.map((i) => i.post.author_id));
-      if (request === generation.current) setBadges(nextBadges);
     } catch (err) {
       if (request === generation.current) { console.error(err); setError(friendlyError(err)); }
     } finally {
@@ -591,7 +599,6 @@ export function PostList({ authorId = null, friendsOnly = false, followingOnly =
     }));
     setItems(old => old && [...add, ...old.filter(i => !add.some(n => n.key === i.key))]);
     loadExtras(add, true);
-    fetchBadges(add.map(i => i.post.author_id)).then(bs => setBadges(old => ({ ...old, ...bs })));
   }
 
   async function loadMore() {
@@ -610,8 +617,6 @@ export function PostList({ authorId = null, friendsOnly = false, followingOnly =
       setItems(old => old ? [...old, ...add.filter(i => !old.some(p => p.key === i.key))] : old);
       setMore(next.length === PAGE && add.length > 0);
       loadExtras(add, true);
-      const b = await fetchBadges(add.map((i) => i.post.author_id));
-      if (request === generation.current) setBadges((old) => ({ ...old, ...b }));
     } catch (err) {
       if (request === generation.current) setError(friendlyError(err));
     } finally {
@@ -683,7 +688,6 @@ export function PostList({ authorId = null, friendsOnly = false, followingOnly =
           key={i.key}
           post={i.post}
           repostedBy={i.repostedBy}
-          badges={badges[i.post.author_id]}
           onChanged={changed}
           startOpen={Boolean(postId)}
           canModerate={canModerate}

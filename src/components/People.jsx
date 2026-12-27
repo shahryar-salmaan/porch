@@ -3,9 +3,8 @@ import { useEffect, useState } from 'react';
 import { supabase } from '../supabase.js';
 import { useApp } from '../lib/live.js';
 import { useT } from '../lib/i18n.jsx';
-import { fetchBadges } from '../lib/util.js';
 import { sendRequest } from '../lib/friends.js';
-import { Avatar, BadgeIcons, NameBadges, ProfileLink, StatusLine, LoadFailed } from './Bits.jsx';
+import { Avatar, NameBadges, ProfileLink, StatusLine, LoadFailed } from './Bits.jsx';
 import { showError } from '../lib/feedback.jsx';
 import { Icon } from './Icons.jsx';
 
@@ -32,7 +31,6 @@ export default function People() {
   const [known, setKnown] = useState(null); // your friends and people asking to be friends
   const [suggested, setSuggested] = useState(null);
   const [found, setFound] = useState(null); // search results
-  const [badges, setBadges] = useState({});
   const [query, setQuery] = useState('');
   const [failed, setFailed] = useState(null);
   const [attempt, setAttempt] = useState(0);
@@ -56,7 +54,6 @@ export default function People() {
       if (error) return;
       const rows = data || [];
       setKnown(rows);
-      fetchBadges(rows.map((p) => p.id)).then((b) => setBadges((old) => ({ ...old, ...b }))).catch(() => {});
     })();
   }, [friendIds, version, attempt, rel.loaded]);
 
@@ -71,7 +68,6 @@ export default function People() {
       if (error) return;
       const rows = data || [];
       setSuggested(rows);
-      fetchBadges(rows.map((p) => p.id)).then((b) => setBadges((old) => ({ ...old, ...b }))).catch(() => {});
     })();
   }, [me.id, version, attempt]);
 
@@ -85,7 +81,6 @@ export default function People() {
       if (error) return showError(error);
       const rows = data || [];
       setFound(rows);
-      fetchBadges(rows.map((p) => p.id)).then((b) => setBadges((old) => ({ ...old, ...b }))).catch(() => {});
     }, 250);
     return () => clearTimeout(timer);
   }, [query, me.id]);
@@ -141,7 +136,6 @@ export default function People() {
           <strong>{p.display_name}</strong>
         </ProfileLink>{' '}
         <NameBadges profile={p} />
-        <BadgeIcons badges={badges[p.id]} />
         <div className="muted small">@{p.username}</div>
         {p.reason ? (why(p) && <div className="muted small">{why(p)}</div>) : <StatusLine id={p.id} />}
       </div>

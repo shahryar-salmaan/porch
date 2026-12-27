@@ -500,6 +500,23 @@ fun PostCard(
     var bookmarking by remember(post.id) { mutableStateOf(false) }
     var bookmarkId by remember(post.id, post.bookmarkId) { mutableStateOf(post.bookmarkId) }
     var collectionOpen by remember(post.id) { mutableStateOf(false) }
+    val toggleSave: () -> Unit = {
+        if (!bookmarking) {
+            bookmarking = true
+            scope.launch {
+                attempt { Repo.setPostSaved(post.id, me.id, bookmarkId == null) }
+                    .onSuccess {
+                        bookmarkId = it
+                        com.porch.app.data.PostMemory.saved(me.id, post.id, it)
+                        onChanged(post.copy(bookmarkId = it))
+                        if (it == null) AppState.toast("Removed from saved posts")
+                        else AppState.toast("Post saved", "Add to collection") { collectionOpen = true }
+                    }
+                    .onFailure { AppState.toast(Errors.message(it)) }
+                bookmarking = false
+            }
+        }
+    }
     if (collectionOpen) CollectionDialog(post.collection, onDismiss = { collectionOpen = false }) { name ->
         collectionOpen = false
         scope.launch {
@@ -570,7 +587,6 @@ fun PostCard(
                         Box(Modifier.weight(1f, fill = false).clickable { onOpenProfile(post.authorUsername) }) {
                             Row(verticalAlignment = Alignment.CenterVertically) {
                                 NameLine(post.authorName, post.authorVerified, post.authorIsBot)
-                                BadgeIcons(post.authorId)
                             }
                         }
                         if (group != null) {
@@ -645,24 +661,8 @@ fun PostCard(
                     IconButton(onClick = { menu = true }) {
                         Icon(PorchIcons.MoreRow, contentDescription = "More options", tint = MaterialTheme.colorScheme.onSurfaceVariant)
                     }
-                    if (menu) PostMenuSheet(post, saved = bookmarkId != null, pinned = pinned, onDismiss = { menu = false }, actions = PostMenuActions(
-                        onSave = {
-                            if (!bookmarking) {
-                                bookmarking = true
-                                scope.launch {
-                                    attempt { Repo.setPostSaved(post.id, me.id, bookmarkId == null) }
-                                        .onSuccess {
-                                            bookmarkId = it
-                                            com.porch.app.data.PostMemory.saved(me.id, post.id, it)
-                                            onChanged(post.copy(bookmarkId = it))
-                                            if (it == null) AppState.toast("Removed from saved posts")
-                                            else AppState.toast("Post saved", "Add to collection") { collectionOpen = true }
-                                        }
-                                        .onFailure { AppState.toast(Errors.message(it)) }
-                                    bookmarking = false
-                                }
-                            }
-                        },
+                    if (menu) PostMenuSheet(post, pinned = pinned, onDismiss = { menu = false }, actions = PostMenuActions(
+                        onCoins = { gifting = true }.takeIf { if (mine) gifts > 0 else !post.authorIsBot },
                         onCollection = { collectionOpen = true }.takeIf { bookmarkId != null },
                         onReactions = { showReactions = true }.takeIf { likes > 0 },
                         onPin = onPin.takeIf { mine && post.communityId == null && !post.hiddenFromProfile },
@@ -725,6 +725,7 @@ fun PostCard(
                 QuotedPost(q, onOpenPost)
             }
             Spacer(Modifier.height(Space.xs))
+            if (gifts > 0) PostCoins(gifts) { gifting = true }
             // Threads-style row: each action is one round touch area with its count beside it.
             Row(Modifier.offset(x = (-10).dp), verticalAlignment = Alignment.CenterVertically) {
                 // Tap: love (or take your reaction away). Hold: choose another reaction.
@@ -790,7 +791,7 @@ fun PostCard(
                     onDismiss = { allEmojis = false },
                 )
                 ActionPill(onClick = { if (expanded) { com.porch.app.ui.home.CommentFocus.postId = post.id; onOpenPost(post.id) } else commentsOpen = true }, label = "Comments", count = post.commentCount) {
-                    Icon(PorchIcons.Message, null, Modifier.size(21.dp))
+                    Icon(PorchIcons.Comment, null, Modifier.size(22.dp))
                 }
                 if (canRepost) {
                     Box {
@@ -831,13 +832,10 @@ fun PostCard(
                 }
                 var sending by remember { mutableStateOf(false) }
                 ActionPill(onClick = { sending = true }, label = "Send to a friend", count = 0) {
-                    Icon(PorchIcons.Send, null, Modifier.size(20.dp))
+                    Icon(PorchIcons.Send, null, Modifier.size(22.dp))
                 }
                 if (sending) SendPostSheet(post, onDismiss = { sending = false })
-                // Coins: give some to the author; on your own post it shows once someone gave.
-                if (if (mine) gifts > 0 else !post.authorIsBot) ActionPill(onClick = { gifting = true }, label = if (mine) "See who gave coins" else "Give coins", count = gifts) {
-                    Icon(PorchIcons.Coins, null, Modifier.size(21.dp), tint = if (gifts > 0) com.porch.app.ui.apps.CoinGold else MaterialTheme.colorScheme.onSurface)
-                }
+                SavePill(bookmarkId != null, toggleSave)
                 if (gifting) GiftSheet(post, onTotal = { gifts = it; com.porch.app.data.PostMemory.gifted(me.id, post.id, it) }, onOpenProfile = onOpenProfile, onDismiss = { gifting = false })
                 // Other reactions than hearts: tap the little faces to see who reacted.
                 val tops = post.topReactions.map { if (it == "like") "love" else it }.distinct().filter { it != "love" }

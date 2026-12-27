@@ -31,7 +31,7 @@ function kit(config = {}) {
 test('every command and event that comes with the kit loads', async () => {
   const { bot } = kit(); const wrong = []; const { log, error } = console; console.log = () => {}; console.error = (m) => wrong.push(m);
   await bot.load(new URL('../bot-kit/', import.meta.url)); console.log = log; console.error = error;
-  assert.deepEqual(wrong, []); assert.equal(bot.all.length, 14); assert.ok(bot.events.has('talk') && bot.events.has('join'));
+  assert.deepEqual(wrong, []); assert.equal(bot.all.length, 16); assert.ok(bot.events.has('talk') && bot.events.has('join'));
 });
 
 test('a command by its sign, or by name when the bot is spoken to', async () => {
@@ -47,6 +47,14 @@ test('who may use it, and how often', async () => {
   await hear('/kick'); await hear('/off'); assert.equal(ran, 0);
   await hear('/kick', { from: BOB }); await hear('/off', { from: BOB }); assert.equal(ran, 2);
   await hear('/kick', { from: BOB }); assert.equal(ran, 2); assert.equal(said.at(-1)[1].emoji, '⏳');
+});
+
+test('several owners, and roles of your own', async () => {
+  const { bot, add, hear } = kit(); let ran = 0;
+  bot.config.roles = { helper: ['sam'] };
+  add({ name: 'tidy', who: 'helper', cooldown: 0, run: () => { ran += 1; } }); add({ name: 'vip', who: 'vip', cooldown: 0, run: () => { ran += 10; } });
+  await hear('/tidy'); assert.equal(ran, 1); await hear('/tidy', { from: BOB }); assert.equal(ran, 2);
+  await hear('/vip'); assert.equal(ran, 2);
 });
 
 test('a question waits for that person, and a mistake stays on the screen', async () => {

@@ -153,6 +153,7 @@ const errorRules = [
   [/coins_friends_only/i, 'err_coins_friends_only'],
   [/bad_amount/i, 'err_bad_amount'],
   [/rate limit|too many requests|over_email_send_rate_limit|rate_limited/i, 'err_rate_limited'],
+  [/username_length/i, 'err_username_length'],
   [/username_reserved/i, 'err_name_reserved'],
   [/username_too_soon/i, 'err_username_soon'],
   [/name_too_soon/i, 'err_name_soon'],
@@ -180,6 +181,12 @@ const errorRules = [
   [/not_allowed|row-level security|permission denied|42501/i, 'err_not_allowed'],
   [/JWT expired|invalid JWT|refresh_token/i, 'err_session'],
 ];
+
+/** The name in use of whoever has, or had, this username (159), or null. */
+export async function nameNow(username) {
+  const { data } = await supabase.rpc('people_by_username', { p_names: [username] });
+  return data?.[0]?.username || null;
+}
 
 export function friendlyError(err) {
   if (!err) return '';

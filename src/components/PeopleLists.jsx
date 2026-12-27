@@ -14,7 +14,7 @@ import { Icon } from './Icons.jsx';
  */
 export function PeopleLists({ profile, start, mine, owned, canSee, isFriend, meId, onChanged, onClose }) {
   const t = useT();
-  const tabs = profile.is_page ? ['followers', 'following'] : ['friends', 'followers', 'following'];
+  const tabs = profile.is_page || profile.is_bot ? ['followers', 'following'] : ['friends', 'followers', 'following'];
   const [tab, setTab] = useState(tabs.includes(start) ? start : 'followers');
   const [lists, setLists] = useState({});
   const [failed, setFailed] = useState({});

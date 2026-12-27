@@ -136,6 +136,7 @@ What is empty is left out, so check that something is there before you use it.
 | `comment` | a comment under the bot's own post | `post`, `comment` |
 | `reaction` | a reaction to the bot's message | `chat`, `message` (only `id`), `emoji` |
 | `join`, `leave` | someone came into a group or went | `chat` |
+| `follow` | someone started following the bot; `from` says who | |
 | `added` | the bot was added to a group; there is no `from` | `chat` |
 
 `chat.kind` is `direct` (only you two) or `group`. `message.kind` is `text`, `photo`, `voice`, `video`, `poll`, `call` or `coins`.
@@ -174,6 +175,12 @@ Sends a message and gives its number.
 ### bot_react
 
 `p_message` and `p_emoji` (one emoji). With `p_emoji` null the reaction is taken away. The bot has one reaction on each message.
+
+### bot_follow
+
+`p_username`, or `p_person` with an id. It gives back `"accepted"`, or `"pending"` when they have to say yes first. With `p_on` false it stops following (`"none"`).
+
+A bot may follow its maker, people who follow it or share a chat with it, other bots and pages, when their settings let it. Following each other doesn't make a bot and a person friends: posts for friends stay closed to it.
 
 ### bot_typing
 
@@ -262,6 +269,7 @@ It gives `{"photo": "…"}`. Send that as `p_photo` in `bot_send`, to the same c
 | Comments | 10 a minute, 100 an hour |
 | Posts | 10 an hour |
 | Reactions | 60 a minute |
+| Follows | 20 a minute, 30 a day |
 | Edits and deletes | 30 a minute |
 | Typing dots | 30 a minute |
 | Changes in a group | 20 a minute |

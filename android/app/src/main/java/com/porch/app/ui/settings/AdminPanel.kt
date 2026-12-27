@@ -319,7 +319,7 @@ internal fun TopPeopleBody(by: String, onBy: (String) -> Unit, days: Int, onDays
 }
 
 @Composable
-private fun <T> Choices(options: List<Pair<T, String>>, value: T, onPick: (T) -> Unit) {
+internal fun <T> Choices(options: List<Pair<T, String>>, value: T, onPick: (T) -> Unit) {
     Row(Modifier.clip(RoundedCornerShape(50)).background(MaterialTheme.colorScheme.surfaceContainerHigh).padding(3.dp)) {
         options.forEach { (k, name) ->
             val on = k == value
@@ -355,73 +355,6 @@ private fun RankList(rows: List<Ranked>, onOpenProfile: (String) -> Unit) {
         }
     }
 }
-
-/** The app's rules (limits against spam, sign-ups). Staff can look; only the owner changes them. */
-@Composable
-fun RulesPanel(canChange: Boolean) {
-    var rules by remember { mutableStateOf<List<AppRule>?>(null) }
-    var error by remember { mutableStateOf<String?>(null) }
-    var editing by remember { mutableStateOf<AppRule?>(null) }
-    var reload by remember { mutableStateOf(0) }
-    val scope = rememberCoroutineScope()
-    LaunchedEffect(reload) { runCatching { Repo.adminRules() }.onSuccess { rules = it; error = null }.onFailure { error = Errors.message(it) } }
-    val list = rules
-    if (list == null) { Text(error ?: "Loading…", Modifier.padding(Space.lg), color = MaterialTheme.colorScheme.onSurfaceVariant); return }
-    Column(Modifier.padding(vertical = Space.sm)) {
-        Text(if (canChange) "Tap a rule to change it. Every change is written in the audit log."
-             else "Only the owner can change these.", style = MaterialTheme.typography.bodySmall,
-            color = MaterialTheme.colorScheme.onSurfaceVariant, modifier = Modifier.padding(horizontal = Space.lg))
-        list.groupBy { it.grp }.forEach { (group, items) ->
-            Text(group, style = MaterialTheme.typography.titleSmall, fontWeight = FontWeight.Bold,
-                modifier = Modifier.padding(start = Space.lg, end = Space.lg, top = Space.lg, bottom = 4.dp))
-            items.forEach { r ->
-                val onOff = r.min == 0 && r.max == 1
-                Row(
-                    Modifier.fillMaxWidth().clickable(enabled = canChange && !onOff) { editing = r }.padding(horizontal = Space.lg, vertical = 10.dp),
-                    verticalAlignment = Alignment.CenterVertically,
-                ) {
-                    Column(Modifier.weight(1f)) {
-                        Text(r.label, style = MaterialTheme.typography.bodyLarge)
-                        if (r.help.isNotBlank()) Text(r.help, style = MaterialTheme.typography.bodySmall, color = MaterialTheme.colorScheme.onSurfaceVariant)
-                        if (r.value != r.def) Text("Default: ${r.def}", style = MaterialTheme.typography.labelSmall, color = MaterialTheme.colorScheme.primary)
-                    }
-                    Spacer(Modifier.width(Space.md))
-                    if (onOff) Switch(r.value == 1, enabled = canChange, onCheckedChange = { on ->
-                        scope.launch { runCatching { Repo.setRule(r.key, if (on) 1 else 0) }.onSuccess { reload++ }.onFailure { AppState.toast(Errors.message(it)) } }
-                    })
-                    else Text(if (r.value == 0 && r.min == 0 && !r.key.endsWith(".age_hours")) "No limit" else r.value.toString(), style = MaterialTheme.typography.titleMedium, fontWeight = FontWeight.Bold)
-                }
-            }
-        }
-        if (canChange) ReservedWordsCard()
-    }
-    editing?.let { r ->
-        var text by remember(r.key) { mutableStateOf(r.value.toString()) }
-        val v = text.toIntOrNull()
-        val ok = v != null && v in r.min..r.max
-        PorchDialog(
-            onDismissRequest = { editing = null },
-            title = { Text(r.label) },
-            text = {
-                Column {
-                    OutlinedTextField(text, { text = it.filter(Char::isDigit).take(5) }, singleLine = true, modifier = Modifier.fillMaxWidth(),
-                        keyboardOptions = KeyboardOptions(keyboardType = KeyboardType.Number),
-                        supportingText = { Text("Between ${r.min} and ${r.max}. Default ${r.def}.") }, isError = !ok)
-                    Spacer(Modifier.height(4.dp))
-                    TextButton(onClick = { text = r.def.toString() }) { Text("Use the default") }
-                }
-            },
-            confirmButton = {
-                DialogConfirm(enabled = ok, onClick = {
-                    editing = null
-                    scope.launch { runCatching { Repo.setRule(r.key, v!!) }.onSuccess { reload++; AppState.toast("Saved") }.onFailure { AppState.toast(Errors.message(it)) } }
-                }) { Text("Save") }
-            },
-            dismissButton = { DialogCancel(onClick = { editing = null }) { Text("Cancel") } },
-        )
-    }
-}
-
 
 /** A small bar chart: one bar a day, today on the right. Shows the total, or today's number. */
 @Composable
@@ -504,10 +437,10 @@ fun AdminPeople(onOpenProfile: (String) -> Unit) {
                 FilterChip(filter == k, { filter = k }, { Text(l) })
             }
         }
-        Column(Modifier.padding(horizontal = Space.lg)) {
+        Column(Modifier.padding(horizontal = if (rows == null) 0.dp else Space.lg)) {
             val list = rows
             when {
-                list == null -> Text("Loading…", color = MaterialTheme.colorScheme.onSurfaceVariant)
+                list == null -> ListLoading()
                 list.isEmpty() -> Text("Nobody found.", color = MaterialTheme.colorScheme.onSurfaceVariant)
                 else -> list.forEach { PersonRow(it, onOpenProfile) }
             }
@@ -548,15 +481,12 @@ fun AdminContent(onOpenProfile: (String) -> Unit) {
         runCatching { Repo.adminContent(comments, q.trim()) }.onSuccess { rows = it }.onFailure { rows = emptyList(); AppState.toast(Errors.message(it)) }
     }
     Column(Modifier.padding(vertical = Space.sm)) {
-        SingleChoiceSegmentedButtonRow(Modifier.fillMaxWidth().padding(horizontal = Space.lg, vertical = 4.dp)) {
-            SegmentedButton(!comments, { rows = null; comments = false }, SegmentedButtonDefaults.itemShape(0, 2)) { Text("Posts") }
-            SegmentedButton(comments, { rows = null; comments = true }, SegmentedButtonDefaults.itemShape(1, 2)) { Text("Comments") }
-        }
+        Box(Modifier.padding(horizontal = Space.lg, vertical = 4.dp)) { Choices(listOf(false to "Posts", true to "Comments"), comments) { if (it != comments) { rows = null; comments = it } } }
         SearchBox(q, { q = it }, "Search the text")
-        Column(Modifier.padding(horizontal = Space.lg, vertical = Space.sm)) {
+        Column(Modifier.padding(horizontal = if (rows == null) 0.dp else Space.lg, vertical = Space.sm)) {
             val list = rows
             when {
-                list == null -> Text("Loading…", color = MaterialTheme.colorScheme.onSurfaceVariant)
+                list == null -> ListLoading()
                 list.isEmpty() -> Text("Nothing found.", color = MaterialTheme.colorScheme.onSurfaceVariant)
                 else -> list.forEach { item ->
                     Row(Modifier.fillMaxWidth().padding(vertical = 8.dp), verticalAlignment = Alignment.Top) {

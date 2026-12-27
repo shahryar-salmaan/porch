@@ -43,6 +43,9 @@ import androidx.compose.ui.semantics.heading
 import androidx.compose.ui.semantics.semantics
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.text.style.TextOverflow
+import androidx.compose.foundation.background
+import androidx.compose.ui.draw.clip
+import androidx.compose.ui.semantics.contentDescription
 import androidx.compose.ui.unit.dp
 import com.porch.app.ui.components.PorchIcons
 import com.porch.app.ui.theme.Space
@@ -52,14 +55,14 @@ import com.porch.app.ui.theme.Space
  * between them appear by themselves), and a short explanation under the card.
  */
 @Composable
-internal fun SettingsCard(title: String? = null, footer: String? = null, content: @Composable () -> Unit) {
+internal fun SettingsCard(title: String? = null, footer: String? = null, lineStart: androidx.compose.ui.unit.Dp = ROW_TEXT_START, content: @Composable () -> Unit) {
     Column(Modifier.fillMaxWidth().padding(horizontal = Space.lg).padding(top = if (title == null) Space.md else Space.lg)) {
         if (title != null) Text(
             title, style = MaterialTheme.typography.labelLarge.copy(fontWeight = FontWeight.SemiBold), color = MaterialTheme.colorScheme.onSurfaceVariant,
             modifier = Modifier.padding(start = Space.md, bottom = Space.sm).semantics { heading() },
         )
         Surface(color = MaterialTheme.colorScheme.surfaceContainer, shape = RoundedCornerShape(18.dp), modifier = Modifier.fillMaxWidth()) {
-            LinedColumn(content)
+            LinedColumn(lineStart, content)
         }
         if (footer != null) Text(
             footer, style = MaterialTheme.typography.bodySmall, color = MaterialTheme.colorScheme.onSurfaceVariant,
@@ -70,12 +73,12 @@ internal fun SettingsCard(title: String? = null, footer: String? = null, content
 
 /** Rows under each other with a hairline between them. Rows that show nothing get no line. */
 @Composable
-private fun LinedColumn(content: @Composable () -> Unit) {
+private fun LinedColumn(lineStart: androidx.compose.ui.unit.Dp, content: @Composable () -> Unit) {
     var lines by remember { mutableStateOf(emptyList<Int>()) }
     val color = MaterialTheme.colorScheme.outlineVariant
     Layout(content, Modifier.fillMaxWidth().drawBehind {
         val w = 0.5.dp.toPx().coerceAtLeast(1f)
-        lines.forEach { y -> drawLine(color, Offset(ROW_TEXT_START.toPx(), y.toFloat()), Offset(size.width, y.toFloat()), w) }
+        lines.forEach { y -> drawLine(color, Offset(lineStart.toPx(), y.toFloat()), Offset(size.width, y.toFloat()), w) }
     }) { items, limits ->
         val placed = items.map { it.measure(limits.copy(minHeight = 0)) }
         var y = 0
@@ -177,3 +180,15 @@ internal fun SettingsSheet(title: String, note: String? = null, onDismiss: () ->
 internal fun CardForm(content: @Composable () -> Unit) {
     Column(Modifier.fillMaxWidth().padding(Space.lg), verticalArrangement = Arrangement.spacedBy(Space.md)) { content() }
 }
+
+/** A list that is on its way: grey lines the size of its rows, instead of the word "Loading". */
+@Composable
+internal fun ListLoading(rows: Int = 6) = Column(Modifier.padding(top = Space.sm).semantics { contentDescription = "Loading" }) { repeat(rows) { com.porch.app.ui.components.PersonSkeleton() } }
+
+/** A calm, filled button on a card. */
+@Composable
+internal fun CardButton(text: String, modifier: Modifier = Modifier, enabled: Boolean = true, danger: Boolean = false, onClick: () -> Unit) = Text(
+    text, modifier.clip(RoundedCornerShape(50)).background(MaterialTheme.colorScheme.surfaceContainerHighest).clickable(enabled = enabled, role = Role.Button, onClick = onClick)
+        .alpha(if (enabled) 1f else 0.45f).padding(horizontal = Space.lg, vertical = 12.dp),
+    style = MaterialTheme.typography.labelLarge, fontWeight = FontWeight.SemiBold, textAlign = androidx.compose.ui.text.style.TextAlign.Center,
+    color = if (danger) MaterialTheme.colorScheme.error else MaterialTheme.colorScheme.onSurface)

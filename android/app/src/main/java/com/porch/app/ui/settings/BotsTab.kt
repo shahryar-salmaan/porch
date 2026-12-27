@@ -1,14 +1,17 @@
 package com.porch.app.ui.settings
 
-import androidx.compose.foundation.clickable
+import androidx.compose.foundation.background
+import androidx.compose.foundation.layout.Arrangement
+import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.Row
-import androidx.compose.foundation.layout.Spacer
 import androidx.compose.foundation.layout.fillMaxWidth
+import androidx.compose.foundation.layout.padding
+import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.layout.width
+import androidx.compose.foundation.shape.CircleShape
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.OutlinedTextField
-import androidx.compose.material3.TextButton
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.getValue
@@ -18,7 +21,8 @@ import androidx.compose.runtime.rememberCoroutineScope
 import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
-import androidx.compose.ui.text.font.FontWeight
+import androidx.compose.ui.draw.clip
+import androidx.compose.ui.text.style.TextAlign
 import androidx.compose.ui.unit.dp
 import com.porch.app.data.AppState
 import com.porch.app.data.BotsNow
@@ -56,7 +60,7 @@ internal fun BotsTab(onOpenProfile: (String) -> Unit, onRules: (() -> Unit)?) {
         scope.launch { attempt { what() }.onSuccess { reload++; AppState.toast(after) }.onFailure { AppState.toast(Errors.message(it)) }; busy = null }
     }
     val n = now
-    if (n == null) { if (error == null) Note("Loading…") else RetryNote(error!!) { error = null; reload++ }; return }
+    if (n == null) { if (error == null) ListLoading() else RetryNote(error!!) { error = null; reload++ }; return }
     BotsNumbers(n, onRules)
     if (n.bots.isEmpty()) Note("Nobody has made a bot yet.")
     n.bots.forEach { b ->
@@ -73,7 +77,7 @@ internal fun BotsTab(onOpenProfile: (String) -> Unit, onRules: (() -> Unit)?) {
 private fun StaffBot.asks(what: String) = (if (what == "post") canPost else canRead) == "requested"
 
 @Composable
-internal fun BotsNumbers(n: BotsNow, onRules: (() -> Unit)?) = SettingsCard(footer = "You see how much a bot does, never what it reads or writes in chats.") {
+internal fun BotsNumbers(n: BotsNow, onRules: (() -> Unit)?) = SettingsCard(lineStart = Space.lg, footer = "You see how much a bot does, never what it reads or writes in chats.") {
     if (!n.on) ItemRow("Bots are switched off", "No bot can do anything until you turn them on in Rules")
     ItemRow("Running now", value = "${n.running} of ${n.bots.size}", arrow = false)
     ItemRow("Messages today", value = "%,d".format(n.messagesToday), arrow = false)
@@ -81,49 +85,71 @@ internal fun BotsNumbers(n: BotsNow, onRules: (() -> Unit)?) = SettingsCard(foot
     if (onRules != null) ItemRow("Limits for bots", "How much they may do, and a switch for all of them", onClick = onRules)
 }
 
-private val WHAT = listOf("messages" to "messages", "comments" to "comments", "posts" to "posts", "reactions" to "reactions", "photos" to "photos", "group changes" to "changes in groups")
+private val WHAT = listOf("messages" to "Messages", "comments" to "Comments", "posts" to "Posts", "reactions" to "Reactions", "photos" to "Photos", "group changes" to "Changes in groups")
 
-/** "120 messages, 4 comments"; empty when it did nothing. */
-internal fun botDid(m: Map<String, Int>): String = WHAT.mapNotNull { (k, words) -> m[k]?.takeIf { it > 0 }?.let { "%,d ".format(it) + if (it == 1) words.replace("changes", "change").removeSuffix("s").replace("change in group", "change in a group") else words } }.joinToString(", ")
+/** What it did, one line for each kind: the words, today, the last 7 days. Things it didn't do are left out. */
+internal fun botDid(b: StaffBot): List<Triple<String, Int, Int>> =
+    WHAT.map { (k, words) -> Triple(words, b.today[k] ?: 0, b.week[k] ?: 0) }.filter { it.second > 0 || it.third > 0 }
 
 @Composable
 internal fun BotCard(b: StaffBot, busy: Boolean, onOpenProfile: (String) -> Unit, onPause: () -> Unit, onResume: () -> Unit, onAllow: (String, Boolean) -> Unit) {
     val quiet = MaterialTheme.colorScheme.onSurfaceVariant
     val small = MaterialTheme.typography.bodySmall
-    SettingsCard { CardForm {
-        Row(Modifier.clickable { onOpenProfile(b.username) }, verticalAlignment = Alignment.CenterVertically) {
-            Avatar(b.avatar, b.name, 40.dp, id = b.id)
-            Spacer(Modifier.width(Space.md))
-            Column(Modifier.weight(1f)) {
-                Text(b.name, style = MaterialTheme.typography.bodyLarge, fontWeight = FontWeight.SemiBold)
-                Text("@${b.username}" + (b.maker?.let { " · made by @$it" } ?: ""), style = small, color = quiet)
-            }
-            Text(if (b.paused) "Paused" else if (b.running) "Running" else "Asleep", style = small, fontWeight = FontWeight.SemiBold,
-                color = if (b.paused) MaterialTheme.colorScheme.error else if (b.running) MaterialTheme.colorScheme.primary else quiet)
+    val red = MaterialTheme.colorScheme.error
+    val asks = listOf(Triple("post", b.canPost, "Post on its profile"), Triple("read", b.canRead, "Read the public feed"))
+    SettingsCard(lineStart = Space.lg) {
+        ItemRow(b.name, listOfNotNull("@${b.username}", b.maker?.let { "By @$it" }).joinToString("\n"), leading = { Avatar(b.avatar, b.name, 44.dp, id = b.id) }, arrow = false,
+            trailing = { BotState(b) }, onClick = { onOpenProfile(b.username) })
+        if (b.paused || b.reports > 0 || b.fullMinutes >= 5) Column(Modifier.fillMaxWidth().padding(horizontal = Space.lg, vertical = Space.md)) {
+            if (b.paused) Text((if (b.pausedByItself) "Paused by itself: " else "Paused: ") + b.pauseReason + (b.pausedUntil?.let { " · until ${dateText(it)}" } ?: ""), style = small, color = red)
+            if (b.reports > 0) Text("${b.reports} open ${if (b.reports == 1) "report" else "reports"}, see Reports", style = small, color = red)
+            if (!b.paused && b.fullMinutes >= 5) Text("At its limit in ${b.fullMinutes} minutes today", style = small, color = red)
         }
-        Column {
-            Text("Today: ${botDid(b.today).ifEmpty { "nothing" }}", style = MaterialTheme.typography.bodyMedium)
-            Text("Last 7 days: ${botDid(b.week).ifEmpty { "nothing" }}", style = MaterialTheme.typography.bodyMedium)
-            Text("In ${b.chats} ${if (b.chats == 1) "chat" else "chats"}" + (if (b.blocks > 0) " · blocked by ${b.blocks}" else ""), style = small, color = quiet)
-        }
-        if (b.paused) Text((if (b.pausedByItself) "Paused by itself: " else "Paused: ") + b.pauseReason + (b.pausedUntil?.let { " · until ${dateText(it)}" } ?: ""), style = small, color = MaterialTheme.colorScheme.error)
-        if (b.reports > 0) Text("${b.reports} open ${if (b.reports == 1) "report" else "reports"}, see Reports", style = small, color = MaterialTheme.colorScheme.error)
-        if (!b.paused && b.fullMinutes >= 5) Text("At its limit in ${b.fullMinutes} minutes today", style = small, color = MaterialTheme.colorScheme.error)
-        for ((what, state, words) in listOf(Triple("post", b.canPost, "post on its profile"), Triple("read", b.canRead, "read the public feed"))) {
-            if (state == "requested") {
-                Text("Wants to $words" + if (b.note.isNotBlank()) ": “${b.note}”" else "", style = MaterialTheme.typography.bodyMedium, fontWeight = FontWeight.Medium)
-                Row { TextButton(enabled = !busy, onClick = { onAllow(what, true) }) { Text("Allow") }; TextButton(enabled = !busy, onClick = { onAllow(what, false) }) { Text("Decline") } }
-            } else if (state == "yes") Row(verticalAlignment = Alignment.CenterVertically) {
-                Text("May $words", Modifier.weight(1f), style = small, color = quiet)
-                TextButton(enabled = !busy, onClick = { onAllow(what, false) }) { Text("Take back") }
+        BotNumbers(b)
+        asks.filter { it.second == "requested" }.forEach { (what, _, words) ->
+            Column(Modifier.fillMaxWidth().padding(Space.lg), verticalArrangement = Arrangement.spacedBy(Space.sm)) {
+                Text("Asks to ${words.replaceFirstChar { it.lowercase() }}", style = MaterialTheme.typography.bodyLarge)
+                if (b.note.isNotBlank()) Text("“${b.note}”", style = small, color = quiet)
+                Row(horizontalArrangement = Arrangement.spacedBy(Space.sm)) {
+                    CardButton("Decline", Modifier.weight(1f), !busy) { onAllow(what, false) }
+                    CardButton("Allow", Modifier.weight(1f), !busy) { onAllow(what, true) }
+                }
             }
         }
-        Row(Modifier.fillMaxWidth()) {
-            Spacer(Modifier.weight(1f))
-            if (b.paused) TextButton(enabled = !busy, onClick = onResume) { Text("Resume") }
-            else TextButton(enabled = !busy, onClick = onPause) { Text("Pause", color = MaterialTheme.colorScheme.error) }
+        asks.filter { it.second == "yes" }.forEach { (what, _, words) -> ToggleRow(words, true, enabled = !busy) { onAllow(what, false) } }
+        Box(Modifier.padding(Space.md)) {
+            if (b.paused) CardButton("Resume", Modifier.fillMaxWidth(), !busy, onClick = onResume) else CardButton("Pause this bot", Modifier.fillMaxWidth(), !busy, danger = true, onClick = onPause)
         }
-    } }
+    }
+}
+
+@Composable
+private fun BotState(b: StaffBot) {
+    val color = if (b.paused) MaterialTheme.colorScheme.error else if (b.running) com.porch.app.ui.theme.RepostGreen else MaterialTheme.colorScheme.onSurfaceVariant
+    Row(Modifier.clip(CircleShape).background(MaterialTheme.colorScheme.surfaceContainerHighest).padding(horizontal = 10.dp, vertical = 5.dp), verticalAlignment = Alignment.CenterVertically) {
+        Box(Modifier.size(7.dp).clip(CircleShape).background(color))
+        Text(if (b.paused) "Paused" else if (b.running) "Running" else "Asleep", Modifier.padding(start = 6.dp), style = MaterialTheme.typography.labelMedium)
+    }
+}
+
+@Composable
+private fun BotNumbers(b: StaffBot) {
+    val quiet = MaterialTheme.colorScheme.onSurfaceVariant
+    val small = MaterialTheme.typography.bodySmall
+    val did = botDid(b)
+    @Composable fun line(words: String, today: String, week: String, head: Boolean = false) = Row(Modifier.fillMaxWidth(), verticalAlignment = Alignment.CenterVertically) {
+        val style = if (head) small else MaterialTheme.typography.bodyMedium
+        Text(words, Modifier.weight(1f), style = style, color = quiet)
+        listOf(today, week).forEach { Text(it, Modifier.width(72.dp), style = style, textAlign = TextAlign.End, color = if (head) quiet else MaterialTheme.colorScheme.onSurface) }
+    }
+    Column(Modifier.fillMaxWidth().padding(horizontal = Space.lg, vertical = Space.md), verticalArrangement = Arrangement.spacedBy(6.dp)) {
+        val where = "In ${b.chats} ${if (b.chats == 1) "chat" else "chats"}" + if (b.blocks > 0) " · blocked by ${b.blocks}" else ""
+        if (did.isEmpty()) Text("$where · did nothing in the last 7 days", style = small, color = quiet)
+        else {
+            line(where, "Today", "7 days", head = true)
+            did.forEach { (words, today, week) -> line(words, "%,d".format(today), "%,d".format(week)) }
+        }
+    }
 }
 
 @Composable

@@ -128,25 +128,18 @@ fun GamesScreen(onBack: () -> Unit, onOpen: (String) -> Unit) {
         },
     ) { pad ->
         LazyColumn(Modifier.padding(pad).fillMaxSize(), contentPadding = PaddingValues(bottom = 48.dp)) {
-            if (!com.porch.app.data.ViewAs.on) item { CoinMatchDoor { onOpen(COINS_PAGE) } }
-            item { GameTiles { choosing = it } }
-            if (error != null) item { Text(error!!, color = MaterialTheme.colorScheme.error, modifier = Modifier.padding(Space.lg)) }
             val (going, done) = running(me.id, games.orEmpty(), ludo)
-            for ((title, list) in going) if (list.isNotEmpty()) {
-                item { Section(title) }
-                items(list, key = { it.id }) { r -> r.game?.let { GameRow(it, me.id) { onOpen(r.id) } } ?: r.ludo?.let { LudoRow(it, me.id, ludoPeople, null) { onOpen(r.id) } } }
-            }
-            if (done.isNotEmpty()) {
-                item {
-                    Row(Modifier.fillMaxWidth().padding(end = Space.sm), verticalAlignment = Alignment.CenterVertically) {
-                        Box(Modifier.weight(1f)) { Section("Finished") }
-                        TextButton(onClick = { clearing = true }) { Text("Clear all") }
-                    }
-                }
-                items(done.take(15), key = { it.id }) { r ->
-                    r.game?.let { GameRow(it, me.id, onRemove = { hide(listOf(it)) }) { onOpen(r.id) } }
-                        ?: r.ludo?.let { LudoRow(it, me.id, ludoPeople, onRemove = { hideLudo(listOf(it)) }) { onOpen(r.id) } }
-                }
+            fun lines(l: List<Running>) = l.map { r -> r.id to (r.game?.asLine(me.id) ?: r.ludo!!.asLine(me.id, ludoPeople)) }
+            // what waits for you comes first
+            going[0].second.let { if (it.isNotEmpty()) item { GameList(going[0].first, lines(it), onOpen = onOpen) } }
+            item { GameTiles { choosing = it } }
+            if (!com.porch.app.data.ViewAs.on) item { CoinMatchDoor { onOpen(COINS_PAGE) } }
+            if (error != null) item { Text(error!!, color = MaterialTheme.colorScheme.error, modifier = Modifier.padding(Space.lg)) }
+            going[1].second.let { if (it.isNotEmpty()) item { GameList(going[1].first, lines(it), onOpen = onOpen) } }
+            if (done.isNotEmpty()) item {
+                GameList("Finished", lines(done.take(30)), onClear = { clearing = true }, onOpen = onOpen, onRemove = { id ->
+                    done.firstOrNull { it.id == id }?.let { r -> r.game?.let { hide(listOf(it)) } ?: r.ludo?.let { hideLudo(listOf(it)) } }
+                })
             }
         }
     }
@@ -202,51 +195,6 @@ internal fun MiniBoard(kind: String, size: androidx.compose.ui.unit.Dp = 56.dp) 
     }
     val sample = if (kind == "tictactoe") "x.o.x..ox" else ".".repeat(21) + "...x..." + "..ox..." + ".oxxo.."
     Box(Modifier.size(size)) { Board(kind, sample, onMove = null, small = true) }
-}
-
-@Composable
-private fun GameRow(g: GameMatch, me: String, onRemove: (() -> Unit)? = null, onClick: () -> Unit) {
-    val other = g.other(me)
-    val status = when (g.status) {
-        "playing" -> if (g.turnId() == me) "Your move" else "Waiting for ${other?.displayName ?: "them"}"
-        "draw" -> "Draw"
-        "cancelled" -> "Cancelled"
-        else -> if (g.winner == me) (if (g.status == "resigned") "You won (they gave up)" else "You won 🎉") else
-            if (g.status == "resigned") "You gave up" else "${other?.displayName ?: "They"} won"
-    }
-    Row(Modifier.fillMaxWidth().clickable(onClick = onClick).padding(horizontal = Space.lg, vertical = 10.dp), verticalAlignment = Alignment.CenterVertically) {
-        Avatar(other?.avatarUrl, other?.displayName ?: "", 44.dp)
-        Spacer(Modifier.width(Space.md))
-        Column(Modifier.weight(1f)) {
-            Text("${gameName(g.kind)} with ${other?.displayName ?: "a friend"}", fontWeight = FontWeight.SemiBold, maxLines = 1)
-            Text(status, style = MaterialTheme.typography.bodySmall,
-                color = if (g.status == "playing" && g.turnId() == me) MaterialTheme.colorScheme.primary else MaterialTheme.colorScheme.onSurfaceVariant)
-        }
-        if (onRemove != null) IconButton(onClick = onRemove) { Icon(PorchIcons.Close, "Remove from list", tint = MaterialTheme.colorScheme.onSurfaceVariant) }
-    }
-}
-
-@Composable
-private fun LudoRow(l: LudoGame, me: String, people: Map<String, com.porch.app.data.Profile>, onRemove: (() -> Unit)?, onClick: () -> Unit) {
-    val others = l.players.filter { it != me }.map { people[it]?.displayName ?: "a friend" }
-    val turnName = l.players.getOrNull(l.turn)?.let { if (it == me) null else people[it]?.displayName ?: "them" }
-    val status = when (l.status) {
-        "cancelled" -> "Cancelled"
-        "won" -> if (l.winner == me) "You won 🎉" else "${people[l.winner]?.displayName ?: "They"} won"
-        else -> if (me in l.outPlayers) "You left" else if (turnName == null) "Your turn" else "Waiting for $turnName"
-    }
-    Row(Modifier.fillMaxWidth().clickable(onClick = onClick).padding(horizontal = Space.lg, vertical = 10.dp), verticalAlignment = Alignment.CenterVertically) {
-        Box(Modifier.size(44.dp).clip(CircleShape).background(LudoColors[l.seats[l.players.indexOf(me).coerceAtLeast(0)]]), contentAlignment = Alignment.Center) {
-            Text("🎲", fontSize = 20.sp)
-        }
-        Spacer(Modifier.width(Space.md))
-        Column(Modifier.weight(1f)) {
-            Text("Ludo with ${others.joinToString(", ")}", fontWeight = FontWeight.SemiBold, maxLines = 1)
-            Text(status, style = MaterialTheme.typography.bodySmall,
-                color = if (l.status == "playing" && turnName == null && me !in l.outPlayers) MaterialTheme.colorScheme.primary else MaterialTheme.colorScheme.onSurfaceVariant)
-        }
-        if (onRemove != null) IconButton(onClick = onRemove) { Icon(PorchIcons.Close, "Remove from list", tint = MaterialTheme.colorScheme.onSurfaceVariant) }
-    }
 }
 
 @Composable

@@ -4,7 +4,7 @@
 -- a new schema "public" lacks this, and a backup doesn't say so
 grant usage on schema public to public;
 
--- the clock jobs (migrations 046, 105, 124, 139, 140, 144); how many there are is also in check.sql
+-- the clock jobs (migrations 046, 105, 124, 139, 140, 144, 158); how many there are is also in check.sql
 select cron.schedule('porch-expire-chat-messages', '* * * * *', 'select public.expire_chat_messages()');
 select cron.schedule('porch-old-app-time', '20 21 * * *', 'select porch_private.tidy_daily()');
 select cron.schedule('porch-feed-popular', '*/5 * * * *', 'select public.refresh_feed_popular()');
@@ -12,6 +12,7 @@ select cron.schedule('porch-popular-people', '17 * * * *', 'select public.refres
 select cron.schedule('porch-old-videos', '27 * * * *', 'select public.expire_videos()');
 select cron.schedule('porch-old-calls', '41 * * * *', 'select public.tidy_calls()');
 select cron.schedule('porch-old-stories', '13 * * * *', 'select public.expire_stories()');
+select cron.schedule('porch-badges', '10 13 * * *', 'select porch_private.give_automatic_badges()');
 
 -- live updates: only these tables (migrations 052, 140)
 do $$ declare t text; begin

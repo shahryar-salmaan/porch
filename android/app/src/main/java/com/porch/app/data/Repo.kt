@@ -172,7 +172,11 @@ object Repo {
 
     /** Names for usernames (lower case) found in texts. */
     suspend fun namesOf(usernames: List<String>): Map<String, String> =
-        db.from("profiles").select(Columns.raw("id, username, display_name")) { filter { isIn("username", usernames) } }.decodeList<MiniProfile>().associate { it.username.lowercase() to it.displayName }
+        peopleByUsername(usernames).associate { it.asked to it.displayName }
+
+    /** Old usernames lead to the person too, until somebody else takes them (159). */
+    private suspend fun peopleByUsername(usernames: List<String>): List<NamedPerson> =
+        db.rpc("people_by_username", buildJsonObject { put("p_names", kotlinx.serialization.json.JsonArray(usernames.map { kotlinx.serialization.json.JsonPrimitive(it) })) }).decodeList()
 
     suspend fun myBan(): BanInfo? = rpcList<BanInfo>("my_ban").firstOrNull()
 
@@ -1249,7 +1253,10 @@ object Repo {
         badgeCatalog = null
     }
 
-    suspend fun profileByUsername(username: String): Profile? =
+    suspend fun profileByUsername(username: String): Profile? = profileNamed(username)
+        ?: runCatching { peopleByUsername(listOf(username)).firstOrNull() }.getOrNull()?.let { profileNamed(it.username) }
+
+    private suspend fun profileNamed(username: String): Profile? =
         db.from("profiles").select { filter { eq("username", username.lowercase()) } }.decodeList<Profile>().firstOrNull()
 
     suspend fun profileById(id: String): Profile? =

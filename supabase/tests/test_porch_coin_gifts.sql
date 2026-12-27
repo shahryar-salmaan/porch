@@ -22,7 +22,7 @@ select test.expect_error(format('select public.gift_post(%s, 1, gen_random_uuid(
 select test.expect_error(format('select public.post_gift_info(%s)', :secret), 'not_allowed');
 select test.expect_error(format('select public.gift_post(%s, 0, gen_random_uuid())', :post), 'bad_amount');
 select test.expect_error(format('select public.gift_post(%s, -5, gen_random_uuid())', :post), 'bad_amount');
-select test.expect_error(format('select public.gift_post(%s, 86, gen_random_uuid())', :post), 'not_enough_coins');
+select test.expect_error(format('select public.gift_post(%s, 5000, gen_random_uuid())', :post), 'not_enough_coins');
 select test.expect_error('select * from public.post_gifts', 'permission denied');
 select test.expect_error(format('insert into public.post_gift_totals values (%s, 999)', :secret), 'permission denied');
 select set_config('request.jwt.claim.sub', :'bob', false);

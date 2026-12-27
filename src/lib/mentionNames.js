@@ -35,7 +35,7 @@ async function look() {
   const found = await ask(now).catch(() => null);
   if (!found) { now.forEach((u) => names.delete(u)); return; } // another try when it is shown again
   for (const u of now) if (!names.get(u)) names.set(u, '');
-  for (const p of found) names.set(p.username.toLowerCase(), p.display_name || '');
+  for (const p of found) names.set((p.asked || p.username).toLowerCase(), p.display_name || ''); // asked: an old username leads to them too
   changed();
 }
 

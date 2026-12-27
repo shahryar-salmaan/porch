@@ -18,6 +18,7 @@ export default {
       return list.length ? `${title}\n${list.join('\n')}` : '';
     };
     return ctx.reply([part('Here is what I can do:', 'everyone'), admin && part('For admins of this group:', 'group admin'),
+      ...Object.keys(ctx.config.roles || {}).map((r) => ctx.hasRole(r) && part(`For a ${r}:`, r)),
       owner && part('Only for you, my owner:', 'bot owner')].filter(Boolean).join('\n\n'));
   },
 };

@@ -105,6 +105,7 @@ object Errors {
                     "Choose a stronger password: at least 8 characters, mixing letters and numbers."
                 raw.contains("rate limit") || raw.contains("too many") || raw.contains("over_email_send_rate_limit") ->
                     "Too many tries. Please wait a few minutes and try again."
+                usernameLength(raw) != null -> usernameLength(raw).orEmpty()
                 raw.contains("username_reserved") -> "That username isn't available. Please pick another."
                 raw.contains("username_taken") || raw.contains("database error saving new user") ->
                     "That username was just taken. Please pick another."
@@ -175,6 +176,7 @@ object Errors {
             raw.contains("not_allowed") || raw.contains("row-level security") || code == "42501" ->
                 "You can't do that here."
             raw.contains("username_reserved") -> "That username isn't available. Please pick another."
+            usernameLength(raw) != null -> usernameLength(raw).orEmpty()
             raw.contains("username_too_soon") -> "You changed your username a short while ago. Please wait before you change it again."
             raw.contains("name_too_soon") -> "You changed your name a few times already. Please wait before you change it again."
             raw.contains("bad_word") -> "Use 2 to 20 letters or numbers, and at least 4 to find it inside longer usernames."
@@ -215,6 +217,10 @@ object Errors {
     }
 
     private const val BUSY = "Porch is very busy right now. Please try again in a minute."
+
+    /** "username_length 4 20" from the server (update 157; the owner can change the numbers) in plain words, or null. */
+    fun usernameLength(raw: String?): String? = Regex("username_length (\\d+) (\\d+)").find(raw.orEmpty())?.destructured
+        ?.let { (from, to) -> if (from == to) "Usernames have $from characters." else "Usernames have $from to $to characters." }
 
     const val USERNAME_RULE =
         "Usernames are 3 to 20 lowercase letters, numbers, dots, dashes or underscores, " +

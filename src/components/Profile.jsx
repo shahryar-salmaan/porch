@@ -15,9 +15,9 @@ import { supabase } from '../supabase.js';
 import { SwitchTo, signOutText } from './SavedAccounts.jsx';
 import { useApp } from '../lib/live.js';
 import { useT } from '../lib/i18n.jsx';
-import { fetchBadges, loadBadgeCatalog, uploadPhoto, friendlyError } from '../lib/util.js';
+import { fetchBadges, loadBadgeCatalog, nameNow, uploadPhoto, friendlyError } from '../lib/util.js';
 import { noteFollow, relationTo, removeFriendship } from '../lib/friends.js';
-import { Avatar, BadgeList, NameBadges, PersonName, StatusLine, avatarColor, CoverPhoto } from './Bits.jsx';
+import { Avatar, BadgeArt, BadgeList, NameBadges, PersonName, StatusLine, avatarColor, CoverPhoto } from './Bits.jsx';
 import { coverMoves, coverPlace, placeWords, plainCover } from '../lib/coverPlace.js';
 import { PostList, PostsOrReposts } from './Feed.jsx';
 import { About, AboutFields, profileCompletion, useAboutForm } from './ProfileAbout.jsx';
@@ -74,7 +74,7 @@ function BadgeDisplay({ id, visible, reload }) {
   return (
     <>
       <button type="button" className="badge-chip badge-manage" onClick={() => { setOpen(true); load(); }}>
-        <Icon name="award" size={15} /> {t('yourBadges')}
+        {t(visible.length ? 'badges_choose' : 'yourBadges')}
       </button>
       {open && (
         <div className="modal-backdrop" onClick={() => setOpen(false)}>
@@ -90,7 +90,7 @@ function BadgeDisplay({ id, visible, reload }) {
             )}
             {earned?.map(b => (
               <label key={b.key} className="badge-card">
-                <span className="badge-orb on"><Icon name={b.icon} size={22} /></span>
+                <BadgeArt name={b.icon} size={40} />
                 <span className="grow">
                   <strong>{b.name}</strong>
                   {b.description && <span className="small muted block">{b.description}</span>}
@@ -145,7 +145,9 @@ export default function Profile({ username }) {
   const load = useCallback(async () => {
     const key = `${me.id}/${username.toLowerCase()}`;
     setMessageAccess(null);
-    const { data } = await supabase.from('profiles').select('*').eq('username', username).maybeSingle();
+    const get = (name) => supabase.from('profiles').select('*').eq('username', name).maybeSingle();
+    let { data, error } = await get(username);
+    if (!data && !error) { const now = await nameNow(username); if (now && now !== username) ({ data } = await get(now)); } // an old username
     setProfile(data || null);
     if (!data) { profileMemory.delete(key); return; }
     // everything else about them at the same time (not one question after another)
@@ -275,7 +277,7 @@ export default function Profile({ username }) {
             <button className="link-btn" onClick={() => setPeople('following')}>
               <strong>{t.num(counts.following)}</strong> {t('followingWord')}
             </button>
-            {!profile.is_page && (<>
+            {!profile.is_page && !profile.is_bot && (<>
               <span className="sep">·</span>
               <button className="link-btn" onClick={() => setPeople('friends')}><strong>{t('list_friends')}</strong></button>
             </>)}
@@ -287,7 +289,7 @@ export default function Profile({ username }) {
           )}
           {staff?.role === 'owner' && !isMe && !profile.is_bot && !profile.is_page && <Suspense fallback={null}><OwnerGlance id={profile.id} /></Suspense>}
           {!isMe && <MutualLine profileId={profile.id} />}
-          <BadgeList badges={badges}>
+          <BadgeList badges={badges} name={profile.display_name}>
             {isMe && <BadgeDisplay key={me.id} id={me.id} visible={badges} reload={load} />}
           </BadgeList>
           <p className="small muted joined-line"><Icon name="clock" size={15} /> {t('joined', { date: t.date(profile.created_at) })}</p>
@@ -352,7 +354,7 @@ export default function Profile({ username }) {
       {staffTools && !isMe && <AdminTools profile={profile} badges={badges} onChanged={load} />}
 
       {isMe && !editing && <Composer />}
-      {canSee && !blocked && <PostsOrReposts reposts={repostsOf === profile.id} onPick={(yes) => setRepostsOf(yes ? profile.id : null)} />}
+      {canSee && !blocked && !profile.is_bot && <PostsOrReposts reposts={repostsOf === profile.id} onPick={(yes) => setRepostsOf(yes ? profile.id : null)} />}
       {blocked ? <p className="muted center">{t('youBlocked')}</p> : canSee && <PostList key={repostsOf === profile.id ? 'reposts' : 'posts'} authorId={profile.id} reposts={repostsOf === profile.id} />}
     </div>
   );

@@ -41,6 +41,8 @@ export function UsernameHint({ value, current }) {
   if (!state) return null;
   if (state === 'checking') return <p className="small muted username-hint">{t('un_checking')}</p>;
   if (state === 'ok') return <p className="small username-hint ok"><Icon name="check" size={14} /> {t('un_ok', { name: u })}</p>;
+  const long = /^username_length (\d+) (\d+)$/.exec(state); // the owner's rule (157)
+  if (long) return <p className="small username-hint bad"><Icon name="close" size={14} /> {t('un_length', { from: long[1], to: long[2] })}</p>;
   if (state === 'taken') return <p className="small username-hint bad"><Icon name="close" size={14} /> {t('err_taken')}</p>;
   return <p className="small username-hint bad"><Icon name="close" size={14} /> {u.endsWith('bot') && validUsername(u) ? t('un_bot') : t('usernameRule')}</p>;
 }
