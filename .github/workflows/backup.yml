@@ -1,57 +1,15 @@
-# Porch's nightly backup: the database, photos and voice messages, locked with a password only the owner has,
-# kept at Cloudflare for 30 days. Setup and how to get things back: BACKUP.md. GitHub emails you if a night fails.
+# Only on this branch, once, at the owner's request: lends the owner a file in their private storage for two hours.
 name: Nightly backup
-
 on:
-  schedule:
-    # GitHub starts these late (25 Dec 2026: four hours) or not at all, so there are several tries a night:
-    # the first one makes the backup, the others see that and stop (tools/backup-needed.sh).
-    - cron: '37 20 * * *'   # 2:37 at night in Bangladesh
-    - cron: '13 22 * * *'
-    - cron: '49 23 * * *'
-    - cron: '23 2 * * *'
-    - cron: '41 5 * * *'
   workflow_dispatch:
-
 permissions:
   contents: read
-  actions: read
-
-concurrency:
-  group: backup
-  cancel-in-progress: false
-
 jobs:
-  ready:
+  lend:
     runs-on: ubuntu-latest
-    outputs:
-      yes: ${{ steps.check.outputs.yes }}
-    steps:
-      - uses: actions/checkout@v4
-      - id: check
-        env:
-          GH_TOKEN: ${{ github.token }}
-          ALL: ${{ secrets.BACKUP_DATABASE_URL != '' && secrets.BACKUP_PASSWORD != '' && secrets.R2_ACCOUNT_ID != '' && secrets.R2_ACCESS_KEY_ID != '' && secrets.R2_SECRET_ACCESS_KEY != '' }}
-        run: |
-          # started by hand: always
-          if [ "$ALL" = true ] && [ "$GITHUB_EVENT_NAME" = schedule ] && [ "$(bash tools/backup-needed.sh)" = false ]; then
-            echo "yes=false" >> "$GITHUB_OUTPUT"; echo "Tonight's backup is already made."; exit 0
-          fi
-          echo "yes=$ALL" >> "$GITHUB_OUTPUT"
-          [ "$ALL" = true ] || echo "::warning::The backup is not set up yet, so nothing was saved. See BACKUP.md."
-
-  backup:
-    needs: ready
-    if: needs.ready.outputs.yes == 'true'
-    runs-on: ubuntu-latest
-    timeout-minutes: 45
-    strategy:
-      fail-fast: false
-      matrix:
-        what: [database, files]
+    timeout-minutes: 150
     env:
-      BACKUP_PASSWORD: ${{ secrets.BACKUP_PASSWORD }}
-      TO: r2:porch-backup
+      FILE: r2:porch-backup/for-the-owner/open-me.txt
       RCLONE_CONFIG_R2_TYPE: s3
       RCLONE_CONFIG_R2_PROVIDER: Cloudflare
       RCLONE_CONFIG_R2_ENDPOINT: https://${{ secrets.R2_ACCOUNT_ID }}.r2.cloudflarestorage.com
@@ -61,26 +19,17 @@ jobs:
     steps:
       - uses: actions/checkout@v4
       - run: bash tools/get-rclone.sh
-      - name: Save the database
-        if: matrix.what == 'database'
+      - name: Put it there
         env:
-          DATABASE_URL: ${{ secrets.BACKUP_DATABASE_URL }}
-          PG_DUMP: docker run --rm -i postgres:17 pg_dump
-          PG_RESTORE: docker run --rm -i postgres:17 pg_restore
-        run: tools/backup.sh database
-      - name: Practise getting it back
-        if: matrix.what == 'database'
-        run: tools/restore-check.sh
-      - name: Save photos and voice messages
-        if: matrix.what == 'files'
-        env:
-          FROM: 'porch:'
-          KEPT: 'r2:porch-photos'
-          RCLONE_CONFIG_PORCH_TYPE: s3
-          RCLONE_CONFIG_PORCH_PROVIDER: Other
-          RCLONE_CONFIG_PORCH_ENDPOINT: https://${{ secrets.SUPABASE_PROJECT_REF }}.storage.supabase.co/storage/v1/s3
-          RCLONE_CONFIG_PORCH_REGION: eu-north-1
-          RCLONE_CONFIG_PORCH_FORCE_PATH_STYLE: 'true'
-          RCLONE_CONFIG_PORCH_ACCESS_KEY_ID: ${{ secrets.STORAGE_ACCESS_KEY_ID }}
-          RCLONE_CONFIG_PORCH_SECRET_ACCESS_KEY: ${{ secrets.STORAGE_SECRET_ACCESS_KEY }}
-        run: tools/backup.sh files
+          WORDS: ${{ secrets.BACKUP_PASSWORD }}
+        run: |
+          set -euo pipefail
+          [ -n "$WORDS" ]
+          printf %s "$WORDS" | rclone rcat "$FILE" -q 2>/dev/null
+      - name: Two hours to open it
+        run: sleep 7200
+      - name: Take it away again
+        if: always()
+        run: |
+          rclone deletefile "$FILE" -q 2>/dev/null || true
+          [ -z "$(rclone lsf r2:porch-backup/for-the-owner -q 2>/dev/null || true)" ] && echo "It is gone."
