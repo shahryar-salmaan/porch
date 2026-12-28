@@ -1,15 +1,57 @@
-# Only on this branch, once, at the owner's request: lends the owner a locked file in their private storage for two hours.
+# Porch's nightly backup: the database, photos and voice messages, locked with a password only the owner has,
+# kept at Cloudflare for 30 days. Setup and how to get things back: BACKUP.md. GitHub emails you if a night fails.
 name: Nightly backup
+
 on:
+  schedule:
+    # GitHub starts these late (25 Dec 2026: four hours) or not at all, so there are several tries a night:
+    # the first one makes the backup, the others see that and stop (tools/backup-needed.sh).
+    - cron: '37 20 * * *'   # 2:37 at night in Bangladesh
+    - cron: '13 22 * * *'
+    - cron: '49 23 * * *'
+    - cron: '23 2 * * *'
+    - cron: '41 5 * * *'
   workflow_dispatch:
+
 permissions:
   contents: read
+  actions: read
+
+concurrency:
+  group: backup
+  cancel-in-progress: false
+
 jobs:
-  lend:
+  ready:
     runs-on: ubuntu-latest
-    timeout-minutes: 150
+    outputs:
+      yes: ${{ steps.check.outputs.yes }}
+    steps:
+      - uses: actions/checkout@v4
+      - id: check
+        env:
+          GH_TOKEN: ${{ github.token }}
+          ALL: ${{ secrets.BACKUP_DATABASE_URL != '' && secrets.BACKUP_PASSWORD != '' && secrets.R2_ACCOUNT_ID != '' && secrets.R2_ACCESS_KEY_ID != '' && secrets.R2_SECRET_ACCESS_KEY != '' }}
+        run: |
+          # started by hand: always
+          if [ "$ALL" = true ] && [ "$GITHUB_EVENT_NAME" = schedule ] && [ "$(bash tools/backup-needed.sh)" = false ]; then
+            echo "yes=false" >> "$GITHUB_OUTPUT"; echo "Tonight's backup is already made."; exit 0
+          fi
+          echo "yes=$ALL" >> "$GITHUB_OUTPUT"
+          [ "$ALL" = true ] || echo "::warning::The backup is not set up yet, so nothing was saved. See BACKUP.md."
+
+  backup:
+    needs: ready
+    if: needs.ready.outputs.yes == 'true'
+    runs-on: ubuntu-latest
+    timeout-minutes: 45
+    strategy:
+      fail-fast: false
+      matrix:
+        what: [database, files]
     env:
-      FILE: r2:porch-backup/for-the-owner/porch-keys.zip
+      BACKUP_PASSWORD: ${{ secrets.BACKUP_PASSWORD }}
+      TO: r2:porch-backup
       RCLONE_CONFIG_R2_TYPE: s3
       RCLONE_CONFIG_R2_PROVIDER: Cloudflare
       RCLONE_CONFIG_R2_ENDPOINT: https://${{ secrets.R2_ACCOUNT_ID }}.r2.cloudflarestorage.com
@@ -19,31 +61,26 @@ jobs:
     steps:
       - uses: actions/checkout@v4
       - run: bash tools/get-rclone.sh
-      - name: Put it there, locked
+      - name: Save the database
+        if: matrix.what == 'database'
         env:
-          ALL: ${{ toJSON(secrets) }}
-          LOCK: ${{ secrets.BACKUP_PASSWORD }}
-          WANTED: ANDROID_KEYSTORE_BASE64 ANDROID_KEYSTORE_PASSWORD BACKUP_DATABASE_URL BACKUP_PASSWORD GOOGLE_SERVICES_JSON PORCH_STAFF_BOT_KEY R2_ACCESS_KEY_ID R2_ACCOUNT_ID R2_SECRET_ACCESS_KEY RELEASES_REPO RELEASES_TOKEN STORAGE_ACCESS_KEY_ID STORAGE_SECRET_ACCESS_KEY SUPABASE_ACCESS_TOKEN SUPABASE_PROJECT_REF VITE_SUPABASE_ANON_KEY VITE_SUPABASE_URL 
-        run: |
-          set -euo pipefail
-          [ -n "$LOCK" ]
-          work=$(mktemp -d); trap 'rm -rf "$work"' EXIT; mkdir "$work/porch-keys"
-          python3 - "$work/porch-keys" <<'P'
-          import base64, json, os, pathlib, sys
-          to = pathlib.Path(sys.argv[1])
-          them = {k: v for k, v in sorted(json.loads(os.environ['ALL']).items()) if k.lower() != 'github_token'}
-          line = '-' * 40
-          (to / 'all-secrets.txt').write_text('Porch: the secrets kept at GitHub. Never share this.\n\n' + '\n\n'.join(f'{line}\n{k}\n{line}\n{v}' for k, v in them.items()) + '\n')
-          key = them.get('ANDROID_KEYSTORE_BASE64')
-          if key: (to / 'porch-android-signing-key.keystore').write_bytes(base64.b64decode(''.join(key.split())))
-          print(len(them), 'saved; not set up at GitHub:', ', '.join(n for n in os.environ['WANTED'].split() if not them.get(n) and n != 'GITHUB_TOKEN') or 'none')
-          P
-          (cd "$work" && 7z a -tzip -mem=AES256 -p"$LOCK" porch-keys.zip porch-keys > /dev/null && 7z t -p"$LOCK" porch-keys.zip > /dev/null)
-          if 7z t -pwrong "$work/porch-keys.zip" > /dev/null 2>&1; then echo "It isn't locked."; exit 1; fi
-          rclone copyto "$work/porch-keys.zip" "$FILE" -q 2>/dev/null
-          echo "Locked, opened once to check, and put there."
-      - name: Two hours to fetch it
-        run: sleep 7200
-      - name: Take it away again
-        if: always()
-        run: rclone deletefile "$FILE" -q 2>/dev/null || true
+          DATABASE_URL: ${{ secrets.BACKUP_DATABASE_URL }}
+          PG_DUMP: docker run --rm -i postgres:17 pg_dump
+          PG_RESTORE: docker run --rm -i postgres:17 pg_restore
+        run: tools/backup.sh database
+      - name: Practise getting it back
+        if: matrix.what == 'database'
+        run: tools/restore-check.sh
+      - name: Save photos and voice messages
+        if: matrix.what == 'files'
+        env:
+          FROM: 'porch:'
+          KEPT: 'r2:porch-photos'
+          RCLONE_CONFIG_PORCH_TYPE: s3
+          RCLONE_CONFIG_PORCH_PROVIDER: Other
+          RCLONE_CONFIG_PORCH_ENDPOINT: https://${{ secrets.SUPABASE_PROJECT_REF }}.storage.supabase.co/storage/v1/s3
+          RCLONE_CONFIG_PORCH_REGION: eu-north-1
+          RCLONE_CONFIG_PORCH_FORCE_PATH_STYLE: 'true'
+          RCLONE_CONFIG_PORCH_ACCESS_KEY_ID: ${{ secrets.STORAGE_ACCESS_KEY_ID }}
+          RCLONE_CONFIG_PORCH_SECRET_ACCESS_KEY: ${{ secrets.STORAGE_SECRET_ACCESS_KEY }}
+        run: tools/backup.sh files
