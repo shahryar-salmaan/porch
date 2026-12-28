@@ -71,10 +71,9 @@ export function Terms({ signedIn }) {
         see a message when someone in the chat reports it.
       </p>
       <p>
-        <strong>Safety reviews.</strong> In rare and serious cases, such as fraud, threats, a child at risk, a hacked account or a legal request, the
-        owner of {app} may review an account, including its chats, to keep people safe. Each review requires a written reason and a security check, and is
-        recorded. Only the owner can carry one out. We don't send a notice about a review, but we tell you if something of yours is removed. The{' '}
-        <a href="#/privacy">Privacy Policy</a> explains what a review may include.
+        <strong>Safety reviews.</strong> In rare and serious cases, such as fraud, threats or a legal request, the owner of {app} may look into an account,
+        including its chats, to keep people safe. Our promise: only the owner can do this, only for a serious reason, and it is recorded every time.
+        We don't send a notice about it. The <a href="#/privacy">Privacy Policy</a> says a little more.
       </p>
       <p>The owner may also correct or remove content for support, safety and maintenance. This is recorded. {app} never signs in as you or writes in your name.</p>
       <p>We may share information with the police or courts when Bangladeshi law requires it, or to protect someone from serious harm.</p>
@@ -207,9 +206,13 @@ export function Privacy({ signedIn }) {
 
       <h2>Safety reviews</h2>
       <p>
-        In rare and serious cases, described in the Terms, the owner of {app} may review an account. A review may include its account details and activity, who it chats and calls with most, posts, chats and the
-        photos, videos and voice messages in them, notifications, settings, and entries added to Notes, Tasks, Calendar and Wallet since we announced this in December 2026.
-        The owner may see these in a read-only view of the account. The view can't write or change anything; the owner can only remove something that breaks the rules, and the person is told when that happens. Each review is recorded with its reason. Passwords and Streaks are never included.
+        Your chats and notes are private. Only in rare and serious cases, described in the Terms, may the owner of {app} look into an account to keep people safe.
+        That can include its details and activity, who it chats and calls with most, posts, chats with their photos, videos and voice messages, notifications,
+        settings, Notes, Tasks, Calendar and Wallet. Never passwords or Streaks.
+      </p>
+      <p>
+        Our promise: only the owner can do this, with a written reason that is recorded every time. The owner can't write as you, and we tell you if something of yours is removed.
+        To make {app} better we look at numbers, never at private chats.
       </p>
 
       <h2>Where it is kept</h2>
