@@ -1,3 +1,4 @@
+import SignupPolicy from './SignupPolicy.jsx';
 import { callFirst } from '../lib/callFirst.js';
 import { files, myPhotoNames } from '../lib/files.js';
 import { deleteMyIds } from '../lib/verification.js';
@@ -32,6 +33,7 @@ const SECTIONS = GROUPS.flat().map(([key]) => key);
 // #/settings is the list; #/settings/<section> opens one
 export default function Settings({ section }) {
   const t = useT();
+  const { staff } = useApp();
   const current = SECTIONS.includes(section) ? section : null;
   useEffect(() => { window.scrollTo(0, 0); }, [current]);
   if (!current) return <SettingsList />;
@@ -43,7 +45,7 @@ export default function Settings({ section }) {
       {current === 'privacy' && <><Privacy /><MutedWordsSection /><BlockedSection /></>}
       {current === 'notifications' && <NotificationPrefsSection />}
       {current === 'appearance' && <><AppearanceSection /><ReactionsEditor /><LanguageSection /></>}
-      {current === 'security' && <DevicesSection />}
+      {current === 'security' && <>{staff?.role === 'owner' && <SignupPolicy />}<DevicesSection /></>}
       {current === 'verification' && <VerificationSection />}
       {current === 'activity' && <ActivitySection />}
       {current === 'problem' && <ReportProblem />}

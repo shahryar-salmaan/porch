@@ -160,6 +160,18 @@ object Accounts {
         else { steps.adopt(session, me); adding.value = false; false }
     } }
 
+    suspend fun confirmSignup(email: String, code: String) {
+        afterCall()
+        oneAtATime {
+            val me = AppState.me ?: error("account_expired")
+            if (others().size + 1 >= MOST) error("account_too_many")
+            val session = Repo.verifySignupBeside(email, code)
+            steps.adopt(session, me)
+            prefs.edit().remove("accounts_link").commit()
+            adding.value = false
+        }
+    }
+
     /** The link that confirms that new account was tapped: it replaces the sign-in, so yours is kept first. */
     internal fun keepBeforeLink(me: Me?, session: UserSession?) {
         val waiting = prefs.getString("accounts_link", null) ?: return

@@ -178,7 +178,10 @@ fun SettingsSectionScreen(section: String, onBack: () -> Unit, onEditProfile: ()
                 "privacy" -> PrivacySection()
                 "notifications" -> NotificationsSection()
                 "appearance" -> AppearanceSection()
-                "security" -> SecuritySection()
+                "security" -> {
+                    if (AppState.me?.staffRole == "owner" && !com.porch.app.data.ViewAs.on) SignupPolicyCard()
+                    SecuritySection()
+                }
                 "verification" -> VerificationSection()
                 "activity" -> if (BuildConfig.ACTIVITY_SHARING) ActivitySection()
                 "developer" -> DeveloperSection()
@@ -714,4 +717,3 @@ internal fun TypeToConfirm(title: String, text: String, word: String, onConfirm:
         dismissButton = { DialogCancel(onClick = onDismiss) { Text("Cancel") } },
     )
 }
-

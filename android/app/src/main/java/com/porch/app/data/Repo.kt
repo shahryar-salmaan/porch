@@ -5,6 +5,8 @@ import io.github.jan.supabase.auth.Auth
 import io.github.jan.supabase.auth.OtpType
 import io.github.jan.supabase.auth.minimalConfig
 import io.github.jan.supabase.createSupabaseClient
+import io.github.jan.supabase.auth.providers.Google
+import io.github.jan.supabase.auth.providers.builtin.IDToken
 import io.github.jan.supabase.auth.auth
 import io.github.jan.supabase.auth.providers.builtin.Email
 import io.github.jan.supabase.postgrest.exception.PostgrestRestException
@@ -61,6 +63,40 @@ object Repo {
         db.rpc(name, params).data.trim().trim('"')
 
     // ------------------------------------------------------------ auth
+
+    suspend fun signInWithGoogle(token: String, rawNonce: String) {
+        sb.auth.signInWith(IDToken) {
+            idToken = token
+            provider = Google
+            nonce = rawNonce
+        }
+    }
+
+    fun isGoogleAccount(): Boolean =
+        sb.auth.currentUserOrNull()?.appMetadata?.get("provider")?.jsonPrimitive?.contentOrNull == "google"
+
+    suspend fun finishGoogleSignup(username: String, name: String, agreed: Boolean) {
+        db.rpc("finish_google_signup", buildJsonObject {
+            put("p_username", username)
+            put("p_display_name", name)
+            put("p_agreed", agreed)
+            put("p_terms_version", TERMS_VERSION)
+        })
+    }
+
+
+    suspend fun resendSignup(email: String) = beside { auth ->
+        auth.resendEmail(OtpType.Email.SIGNUP, email.trim(), redirectUrl = Backend.AUTH_REDIRECT)
+    }
+
+    suspend fun verifySignup(email: String, code: String) {
+        sb.auth.verifyEmailOtp(type = OtpType.Email.SIGNUP, email = email.trim(), token = code)
+    }
+
+    suspend fun verifySignupBeside(email: String, code: String) = beside { auth ->
+        auth.verifyEmailOtp(type = OtpType.Email.SIGNUP, email = email.trim(), token = code)
+        auth.currentSessionOrNull() ?: error("account_expired")
+    }
 
     suspend fun signIn(email: String, password: String) {
         sb.auth.signInWith(Email) { this.email = email.trim(); this.password = password }
