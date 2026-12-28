@@ -64,10 +64,3 @@ jobs:
           PROJECT_REF: ${{ secrets.SUPABASE_PROJECT_REF }}
         # keeps the login check on: only signed-in people can ask for a preview (60 new pages an hour each)
         run: supabase functions deploy link-preview --project-ref "$PROJECT_REF" --yes
-
-      # The function checks the caller's JWT through PostgREST before any management request.
-      - name: Deploy signup policy
-        env:
-          SUPABASE_ACCESS_TOKEN: ${{ secrets.SUPABASE_ACCESS_TOKEN }}
-          PROJECT_REF: ${{ secrets.SUPABASE_PROJECT_REF }}
-        run: supabase functions deploy signup-policy --project-ref "$PROJECT_REF" --no-verify-jwt --yes

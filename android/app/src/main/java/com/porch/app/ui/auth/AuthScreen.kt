@@ -1,15 +1,5 @@
 package com.porch.app.ui.auth
 
-import androidx.compose.ui.platform.LocalContext
-import androidx.credentials.CredentialManager
-import androidx.credentials.CustomCredential
-import androidx.credentials.GetCredentialRequest
-import androidx.credentials.exceptions.GetCredentialCancellationException
-import com.google.android.libraries.identity.googleid.GetSignInWithGoogleOption
-import com.google.android.libraries.identity.googleid.GoogleIdTokenCredential
-import com.porch.app.BuildConfig
-import java.security.MessageDigest
-import java.util.UUID
 import androidx.compose.ui.text.withStyle
 import androidx.compose.ui.unit.sp
 import androidx.compose.animation.AnimatedContent
@@ -67,7 +57,7 @@ import com.porch.app.ui.theme.Space
 import kotlinx.coroutines.delay
 import kotlinx.coroutines.launch
 
-private enum class Mode { SignIn, SignUp, Verify, Reset }
+private enum class Mode { SignIn, SignUp, Reset }
 
 /** Sign in, create an account (open to everyone), or get a password-reset email. */
 /** [adding]: the name of who is signed in, when another account is added beside theirs. */
@@ -104,49 +94,7 @@ fun AuthScreen(adding: String? = null, onCancel: () -> Unit = {}) {
         usernameState = runCatching { Repo.usernameStatus(username) }.getOrDefault("")
     }
 
-    var cooldown by rememberSaveable { mutableStateOf(0) }
-    LaunchedEffect(cooldown) { if (cooldown > 0) { delay(1000); cooldown-- } }
-    val context = LocalContext.current
-    var googleReady by remember { mutableStateOf(false) }
-    LaunchedEffect(adding) {
-        if (adding == null && BuildConfig.GOOGLE_WEB_CLIENT_ID.isNotBlank())
-            googleReady = com.porch.app.data.SignupPolicy.googleAvailable()
-    }
-    fun continueWithGoogle() {
-        if (busy) return
-        val clientId = BuildConfig.GOOGLE_WEB_CLIENT_ID
-        if (clientId.isBlank()) {
-            error = "Google sign-in is unavailable in this build."
-            return
-        }
-        busy = true
-        error = null
-        scope.launch {
-            try {
-                val rawNonce = UUID.randomUUID().toString()
-                val nonce = MessageDigest.getInstance("SHA-256")
-                    .digest(rawNonce.toByteArray()).joinToString("") { "%02x".format(it) }
-                val option = GetSignInWithGoogleOption.Builder(clientId).setNonce(nonce).build()
-                val request = GetCredentialRequest.Builder().addCredentialOption(option).build()
-                val credential = CredentialManager.create(context).getCredential(context, request).credential
-                check(credential is CustomCredential &&
-                    credential.type == GoogleIdTokenCredential.TYPE_GOOGLE_ID_TOKEN_CREDENTIAL)
-                val token = GoogleIdTokenCredential.createFrom(credential.data).idToken
-                Repo.signInWithGoogle(token, rawNonce)
-            } catch (_: GetCredentialCancellationException) {
-                // The user dismissed the account picker.
-            } catch (e: kotlinx.coroutines.CancellationException) {
-                throw e
-            } catch (_: Exception) {
-                error = "Could not continue with Google. Please try again."
-            } finally {
-                busy = false
-            }
-        }
-    }
-
-
-    fun switchTo(m: Mode) { if (busy) return; clearCode(); mode = m; error = null; notice = null; triedSubmit = false }
+    fun switchTo(m: Mode) { clearCode(); mode = m; error = null; notice = null; triedSubmit = false }
 
     val emailOk = Regex("^[^@\\s]+@[^@\\s]+\\.[^@\\s]+$").matches(email.trim())
     val pwProblem = if (mode == Mode.SignUp) passwordProblem(password) else if (password.isEmpty()) "Enter your password." else null
@@ -156,7 +104,6 @@ fun AuthScreen(adding: String? = null, onCancel: () -> Unit = {}) {
         error = null; notice = null
         if (!emailOk) { error = "Enter a valid email address."; return }
         when (mode) {
-            Mode.Verify -> if (code.length !in 6..10) { error = "Enter the code from your signup email."; return }
             Mode.SignIn -> if (password.isEmpty()) { error = "Enter your password."; return }
             Mode.SignUp -> {
                 if (name.isBlank()) { error = "Enter your name."; return }
@@ -179,7 +126,6 @@ fun AuthScreen(adding: String? = null, onCancel: () -> Unit = {}) {
                 try {
                     Repo.recoverWithCode(email, code, replacement)
                     password = ""
-                    busy = false
                     switchTo(Mode.SignIn)
                     notice = "Password changed. Sign in with your new password."
                 } catch (e: Exception) {
@@ -194,23 +140,16 @@ fun AuthScreen(adding: String? = null, onCancel: () -> Unit = {}) {
                 when (mode) {
                     Mode.SignIn -> { if (adding != null) com.porch.app.data.Accounts.add(email, password) else Repo.signIn(email, password); null }
                     Mode.SignUp -> if (if (adding != null) com.porch.app.data.Accounts.signUp(email, password, username, name, gender) else Repo.signUp(email, password, username, name, gender)) "check" else null
-                    Mode.Verify -> {
-                        if (adding != null) com.porch.app.data.Accounts.confirmSignup(email, code)
-                        else Repo.verifySignup(email, code)
-                        null
-                    }
                     Mode.Reset -> { Repo.sendPasswordReset(email); "reset" }
                 }
             }
             busy = false
             r.onSuccess {
                 when (it) {
-                    "check" -> { password = ""; cooldown = 60; switchTo(Mode.Verify) }
+                    "check" -> { notice = "Almost done! We sent a link to $email. Open it to confirm your account, then sign in." + if (adding != null) " $adding stays saved on this phone." else ""; mode = Mode.SignIn }
                     "reset" -> notice = "If an account uses $email, we sent it a link to choose a new password."
                 }
-            }.onFailure {
-                error = Errors.message(it) + if (mode == Mode.Verify) " Check your latest email or request another code." else ""
-            }
+            }.onFailure { error = Errors.message(it) }
         }
     }
 
@@ -254,15 +193,10 @@ fun AuthScreen(adding: String? = null, onCancel: () -> Unit = {}) {
             AnimatedContent(targetState = mode, label = "auth mode") { m ->
                 Column(Modifier.padding(vertical = Space.md), verticalArrangement = Arrangement.spacedBy(Space.md)) {
                     Text(
-                        when (m) { Mode.SignIn -> if (others) "Or sign in" else "Sign in"; Mode.SignUp -> "Create your account"; Mode.Verify -> "Confirm email"; Mode.Reset -> "Reset your password" },
+                        when (m) { Mode.SignIn -> if (others) "Or sign in" else "Sign in"; Mode.SignUp -> "Create your account"; Mode.Reset -> "Reset your password" },
                         style = MaterialTheme.typography.headlineSmall.copy(fontWeight = androidx.compose.ui.text.font.FontWeight.Bold),
                         color = MaterialTheme.colorScheme.onBackground,
                     )
-                    if (googleReady && adding == null && (m == Mode.SignIn || m == Mode.SignUp)) {
-                        androidx.compose.material3.OutlinedButton(
-                            onClick = { continueWithGoogle() }, enabled = !busy, modifier = Modifier.fillMaxWidth(),
-                        ) { Text("Continue with Google") }
-                    }
                     if (m == Mode.SignUp) {
                         OutlinedTextField(
                             value = name, onValueChange = { name = it.take(40) }, label = { Text("Your name") }, singleLine = true,
@@ -293,7 +227,7 @@ fun AuthScreen(adding: String? = null, onCancel: () -> Unit = {}) {
                         )
                     }
                     OutlinedTextField(
-                        value = email, enabled = !busy, onValueChange = { email = it.trim() }, label = { Text("Email") }, singleLine = true,
+                        value = email, onValueChange = { email = it.trim() }, label = { Text("Email") }, singleLine = true,
                         keyboardOptions = KeyboardOptions(keyboardType = KeyboardType.Email, autoCorrectEnabled = false,
                             imeAction = if (m == Mode.Reset) ImeAction.Done else ImeAction.Next),
                         isError = triedSubmit && !emailOk,
@@ -316,27 +250,7 @@ fun AuthScreen(adding: String? = null, onCancel: () -> Unit = {}) {
                             PasswordField(confirmation, { confirmation = it }, "Type it again", isNew = true, onDone = { submit() })
                         }
                     }
-                    if (m == Mode.Verify) {
-                        Text("Enter the code from your signup email or use the link in that email. Never share the code.",
-                            style = MaterialTheme.typography.bodyMedium)
-                        OutlinedTextField(value = code, onValueChange = { code = it.filter { c -> c in '0'..'9' }.take(10) },
-                            label = { Text("Email confirmation code") }, enabled = !busy, singleLine = true,
-                            keyboardOptions = KeyboardOptions(keyboardType = KeyboardType.Number),
-                            modifier = Modifier.fillMaxWidth())
-                        TextButton(enabled = !busy && cooldown == 0 && emailOk, onClick = {
-                            busy = true; cooldown = 60; error = null; notice = null
-                            scope.launch {
-                                try {
-                                    Repo.resendSignup(email)
-                                    code = ""; notice = "Check your inbox and spam folder for the latest code."
-                                } catch (e: Exception) {
-                                    if (e is kotlinx.coroutines.CancellationException) throw e
-                                    error = Errors.message(e)
-                                } finally { busy = false }
-                            }
-                        }) { Text(if (cooldown > 0) "Resend in ${cooldown}s" else "Send another code") }
-                    }
-                    if (m != Mode.Reset && m != Mode.Verify) {
+                    if (m != Mode.Reset) {
                         PasswordField(
                             value = password, onValueChange = { password = it },
                             label = "Password", isNew = m == Mode.SignUp,
@@ -350,15 +264,21 @@ fun AuthScreen(adding: String? = null, onCancel: () -> Unit = {}) {
                     if (error != null) Text(error!!, color = MaterialTheme.colorScheme.error, style = MaterialTheme.typography.bodyMedium)
                     if (notice != null) Text(notice!!, color = MaterialTheme.colorScheme.primary, style = MaterialTheme.typography.bodyMedium)
                     BusyButton(
-                        text = when (m) { Mode.SignIn -> "Sign in"; Mode.SignUp -> "Create account"; Mode.Verify -> "Confirm email"; Mode.Reset -> if (byCode) "Save password" else "Send reset link" },
+                        text = when (m) { Mode.SignIn -> "Sign in"; Mode.SignUp -> "Create account"; Mode.Reset -> if (byCode) "Save password" else "Send reset link" },
                         busy = busy,
                         onClick = { submit() },
                     )
+                    if (m == Mode.SignUp) {
+                        Text(
+                            "Please confirm your email to finish.",
+                            style = MaterialTheme.typography.bodySmall,
+                            color = MaterialTheme.colorScheme.onSurfaceVariant,
+                        )
+                    }
                 }
             }
         }
         if (mode == Mode.SignIn) {
-            TextButton(onClick = { password = ""; switchTo(Mode.Verify) }, enabled = !busy) { Text("I have a signup code") }
             TextButton(onClick = { switchTo(Mode.Reset) }) {
                 Text("Forgot your password?", color = MaterialTheme.colorScheme.onSurfaceVariant, style = MaterialTheme.typography.bodyMedium)
             }
@@ -368,8 +288,8 @@ fun AuthScreen(adding: String? = null, onCancel: () -> Unit = {}) {
             Modifier.widthIn(max = 480.dp).fillMaxWidth(), color = MaterialTheme.colorScheme.outlineVariant.copy(alpha = 0.5f),
         )
         Spacer(Modifier.height(Space.sm))
-        val (question, action) = if (mode == Mode.SignUp || mode == Mode.Verify) "Already on Porch?" to "Sign in" else "New to Porch?" to "Create an account"
-        TextButton(onClick = { switchTo(if (mode == Mode.SignUp || mode == Mode.Verify) Mode.SignIn else Mode.SignUp) }) {
+        val (question, action) = if (mode == Mode.SignUp) "Already on Porch?" to "Sign in" else "New to Porch?" to "Create an account"
+        TextButton(onClick = { switchTo(if (mode == Mode.SignUp) Mode.SignIn else Mode.SignUp) }) {
             Text(
                 androidx.compose.ui.text.buildAnnotatedString {
                     withStyle(androidx.compose.ui.text.SpanStyle(color = MaterialTheme.colorScheme.onSurfaceVariant)) { append("$question ") }
@@ -420,7 +340,7 @@ fun NewPasswordScreen() {
 
 /** "I'm 18 or older and agree to the Terms of Service and Privacy Policy", with links to the website. */
 @Composable
-internal fun TermsCheck(checked: Boolean, onChange: (Boolean) -> Unit) {
+private fun TermsCheck(checked: Boolean, onChange: (Boolean) -> Unit) {
     val site = com.porch.app.BuildConfig.SITE_URL.trimEnd('/')
     val link = androidx.compose.ui.text.TextLinkStyles(androidx.compose.ui.text.SpanStyle(
         color = MaterialTheme.colorScheme.primary, textDecoration = androidx.compose.ui.text.style.TextDecoration.Underline))
