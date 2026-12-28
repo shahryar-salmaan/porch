@@ -71,8 +71,8 @@ export function Terms({ signedIn }) {
         see a message when someone in the chat reports it.
       </p>
       <p>
-        <strong>Safety reviews.</strong> Only in serious cases, such as fraud, threats or a legal request, the owner of {app} may look into an account,
-        including its chats. It is always recorded, and no notice is sent. See the <a href="#/privacy">Privacy Policy</a>.
+        <strong>Safety reviews.</strong> To protect our community and meet legal obligations, the owner of {app} may, in exceptional cases, review an account,
+        including its chats. Every review is documented and carried out without separate notice. Details are in the <a href="#/privacy">Privacy Policy</a>.
       </p>
       <p>The owner may also correct or remove content for support, safety and maintenance. This is recorded. {app} never signs in as you or writes in your name.</p>
       <p>We may share information with the police or courts when Bangladeshi law requires it, or to protect someone from serious harm.</p>
@@ -205,9 +205,9 @@ export function Privacy({ signedIn }) {
 
       <h2>Safety reviews</h2>
       <p>
-        Your chats are private. Only in serious cases may the owner of {app} look into an account: its details, activity and contacts, posts, chats and calls,
-        notifications, settings, Notes, Tasks, Calendar and Wallet. Never passwords or Streaks. Each time needs a written reason and is recorded.
-        That is our promise.
+        We respect your privacy, and your chats are private. In exceptional cases concerning safety or legal obligations, the owner of {app} may review an account.
+        A review may cover account information, activity, contacts, posts, chats, calls, notifications, settings, Notes, Tasks, Calendar and Wallet. Passwords and Streaks
+        are always excluded. Every review requires a documented reason.
       </p>
 
       <h2>Where it is kept</h2>
