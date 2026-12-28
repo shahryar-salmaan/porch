@@ -22,7 +22,3 @@
 -keep class org.jni_zero.** { *; }
 -dontwarn org.jni_zero.**
 -dontwarn org.webrtc.**
-
-# Android Credential Manager's Play services provider is discovered at runtime.
--if class androidx.credentials.CredentialManager
--keep class androidx.credentials.playservices.** { *; }

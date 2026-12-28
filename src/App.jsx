@@ -9,7 +9,7 @@ import { useBrowserNotifications } from './lib/browserNotify.js';
 import { forgetChatFiles } from './lib/attachment.js';
 import { fetchFriendships, forgetChats, friendlyError, loadMyChats } from './lib/util.js';
 import { translate, useT } from './lib/i18n.jsx';
-import Auth, { FinishGoogleSignup, NewPassword } from './components/Auth.jsx';
+import Auth, { NewPassword } from './components/Auth.jsx';
 import Header from './components/Header.jsx';
 import Feed from './components/Feed.jsx';
 import { AnnouncementBar } from './components/AnnouncementBar.jsx';
@@ -133,7 +133,7 @@ function Root() {
   if (!session) return <Auth />;
   // The owner's read-only view: the same site, loaded as the viewed person (the sign-in stays the owner's).
   if (viewAs) return <><ViewBar /><SignedIn accountId={viewAs.account} /></>;
-  return <SignedIn key={session.user.id} accountId={session.user.id} googleAccount={session.user.app_metadata?.provider === 'google'} />;
+  return <SignedIn accountId={session.user.id} />;
 }
 
 let routeScroll = null;
@@ -154,7 +154,7 @@ function useHashRoute() {
   return { page: parts[0] || 'feed', param: parts[1] ? decodeURIComponent(parts[1]) : null, sub: parts[2] ? decodeURIComponent(parts[2]) : null };
 }
 
-function SignedIn({ accountId, googleAccount }) {
+function SignedIn({ accountId }) {
   const [profiles, setProfiles] = useState(null); // all of this account's profiles
   const [activeId, setActiveId] = useState(null);
   // Staff role and permissions. Only used to show or hide buttons: the
@@ -219,8 +219,7 @@ function SignedIn({ accountId, googleAccount }) {
     // Pages you run come after your profiles, so you can switch into them too.
     for (const pa of pages || []) if (pa.page) list.push({ ...pa.page, is_main: false, page_role: pa.role });
     if (viewAs) list = list.filter((p) => p.id === viewAs.profile); // only the profile the view was opened for
-    setMissing(list.length === 0);
-    if (!list.length) return;
+    if (list.length === 0) return setMissing(true);
     setProfiles(list);
     const active = list.find((p) => p.id === settings?.active_profile) || list.find((p) => p.is_main) || list[0];
     setActiveId(active.id);
@@ -319,8 +318,6 @@ function SignedIn({ accountId, googleAccount }) {
   );
 
   if (missing) {
-    if (route.page === 'terms' || route.page === 'privacy') return <main className="container"><Suspense fallback={null}>{route.page === 'terms' ? <Terms /> : <Privacy />}</Suspense></main>;
-    if (googleAccount) return <FinishGoogleSignup onDone={refreshMe} />;
     return (
       <div className="center-page">
         <div className="card narrow">
