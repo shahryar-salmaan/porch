@@ -71,9 +71,8 @@ export function Terms({ signedIn }) {
         see a message when someone in the chat reports it.
       </p>
       <p>
-        <strong>Safety reviews.</strong> In rare and serious cases, such as fraud, threats or a legal request, the owner of {app} may look into an account,
-        including its chats, to keep people safe. Our promise: only the owner can do this, only for a serious reason, and it is recorded every time.
-        We don't send a notice about it. The <a href="#/privacy">Privacy Policy</a> says a little more.
+        <strong>Safety reviews.</strong> Only in serious cases, such as fraud, threats or a legal request, the owner of {app} may look into an account,
+        including its chats. It is always recorded, and no notice is sent. See the <a href="#/privacy">Privacy Policy</a>.
       </p>
       <p>The owner may also correct or remove content for support, safety and maintenance. This is recorded. {app} never signs in as you or writes in your name.</p>
       <p>We may share information with the police or courts when Bangladeshi law requires it, or to protect someone from serious harm.</p>
@@ -206,13 +205,9 @@ export function Privacy({ signedIn }) {
 
       <h2>Safety reviews</h2>
       <p>
-        Your chats and notes are private. Only in rare and serious cases, described in the Terms, may the owner of {app} look into an account to keep people safe.
-        That can include its details and activity, who it chats and calls with most, posts, chats with their photos, videos and voice messages, notifications,
-        settings, Notes, Tasks, Calendar and Wallet. Never passwords or Streaks.
-      </p>
-      <p>
-        Our promise: only the owner can do this, with a written reason that is recorded every time. The owner can't write as you, and we tell you if something of yours is removed.
-        To make {app} better we look at numbers, never at private chats.
+        Your chats are private. Only in serious cases may the owner of {app} look into an account: its details, activity and contacts, posts, chats and calls,
+        notifications, settings, Notes, Tasks, Calendar and Wallet. Never passwords or Streaks. Each time needs a written reason and is recorded.
+        That is our promise.
       </p>
 
       <h2>Where it is kept</h2>
