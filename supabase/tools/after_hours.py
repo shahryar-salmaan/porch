@@ -110,6 +110,91 @@ def collection(pack, index, frame, effect, name, profile, bubble):
             add('bubble', bubble[0], 220, '5 5 17 17 76|tl 24 -5 -6|br 20 4 5', bubble[1], bubble[2])]
 
 
+JADE = ['#126859', '#BAFFDF', '#29C6AF', '#E5FFD4', '#168988']
+IRIS = ['#FECAFF', '#896EFF', '#F09CFF', '#6C42CD']
+LIME = ['#CAFF51', '#43FFC6', '#D5FF84']
+
+
+def koi():
+    # Two fish move as a pair. All markings rotate around the avatar with the bodies.
+    return rim(JADE, '#0B3034') + [
+        line(arc(40, 80, 47)+arc(220, 80, 47), '#9CE9CE', .8, m='back'),
+        fill('M24 14Q15 16 9 24Q9 17 16 14Q14 10 16 8Q21 9 24 14Z'
+             'M76 86Q85 84 91 76Q91 83 84 86Q86 90 84 92Q79 91 76 86Z', GOLD, m='spin'),
+        fill('M22 15C35 3 55 -3 63 7C67 17 43 5 22 15Z'
+             'M78 85C65 97 45 103 37 93C33 83 57 95 78 85Z', WHITE, m='spin'),
+        fill('M36 7Q32 4 28 5L38 10Q38 17 44 16L43 10Z'
+             'M64 93Q68 96 72 95L62 90Q62 83 56 84L57 90Z', '#FFAB62', m='spin'),
+        fill('M46 4Q50 0 56 4L52 10L46 9Z M64 93Q57 98 51 96L54 91Z', '#F65E37', m='spin'),
+        fill(circle(60,7,1)+circle(40,93,1), '#281A21', m='spin'),
+        fill(circle(9,71,2)+circle(13,77,1)+circle(88,26,2)+circle(85,21,1), '#ABFFE7', m='bob')]
+
+
+def luna():
+    # Pin the wings to a body placed diagonally across the rim.
+    wing = dict(m='flap', q=[82, 17, 36])
+    return rim(IRIS, '#291542') + [
+        line(arc(70, 91, 47)+arc(250, 91, 47), '#F5B8FF', .9, m='back'),
+        fill('M82 17C69 19 57 14 64 9Q75 5 82 17C84 2 98 -5 99 0Q99 18 82 17Z'
+             'M82 17Q66 15 69 23Q74 30 82 17Q94 37 98 25Q102 14 82 17Z',
+             IRIS, s='#FFD7F9', w=.8, **wing),
+        fill('M82 17Q92 6 96 3Q94 13 82 17Q68 12 67 10Q75 9 82 17Z'
+             'M82 17L94 20L95 25Z', '#512386', **wing),
+        fill(circle(92,9,1.7)+circle(73,12,1.2)+circle(92,22,1), WHITE, **wing),
+        line('M79 23L84 13M84 14Q82 8 79 8M84 14Q86 9 90 9', '#FFE3BF', 1.2),
+        line('M9 69Q6 92 34 95M13 75Q14 90 27 97', GOLD, .8),
+        fill('M12 78L18 87L12 96L6 87Z M30 90L34 95L30 101L26 95Z', IRIS, m='bob'),
+        fill(star(12,87,7), WHITE, m='twinkle'), fill(star(38,5,6), WHITE, m='twinkle', p=.6)]
+
+
+def relay():
+    panels = ''.join(arc(a, 29, 43) for a in range(0,360,45))
+    slots = ''.join(f'M{point(a,46)}L{point(a,49)}' for a in range(0,360,6) if a%90 < 32)
+    return [line(circle(50,50,42), '#121B27', 6), line(circle(50,50,39.5), '#82FFE0', .7),
+            line(panels, LIME, 2.7, c=0, m='spin'), line(slots, '#A0F84E', 1.2, c=0, m='back'),
+            line('M3 32V16L17 2H31M69 98H83L97 84V68', '#0E262A', 4),
+            line('M3 32V16L17 2H31M69 98H83L97 84V68', LIME, 1.3),
+            fill('M6 26V17L18 5H27Z M94 74V83L82 95H73Z', '#BDFB59', m='glow'),
+            fill('M72 3H78L94 19V25Z M28 97H22L6 81V75Z', '#59FFDC', m='glow', p=.5),
+            fill(circle(50,7,2)+circle(50,93,2), WHITE, m='spin')]
+
+
+def second_wave():
+    yield from collection('Jade Pond', 3, ('Twin Koi', koi()),
+        ('Still Current', 'glide', [
+            fill('M35 49Q13 53 5 26L6 50L2 73Q16 55 35 49Z', GOLD),
+            fill('M27 50C64 13 99 43 97 50C93 60 66 83 27 50Z', WHITE),
+            fill('M42 41Q41 28 32 24L61 35L76 34Q67 53 79 65L55 66Z', '#F87642'),
+            fill(circle(86,45,3),'#241E28'), fill(circle(15,28,6)+circle(44,60,10),'#A6FFE6',o=.7,g=1)]),
+        ('Sea Jade', ['#005847','#136249','#114F61','#70E7CA','#FFFFC7','#6DDAC7']),
+        ('Lotus Pool', ['#0A786F','#84C99C']),
+        ('Water Lily', ['#103D39','#0C222D','#E4FFED','#67BCAA'], [
+            fill('M50 90Q1 86 0 35L30 45Q28 21 50 4Q74 23 70 45L100 35Q99 88 50 90Z', JADE),
+            fill('M50 88Q25 51 50 10Q75 51 50 88Z', WHITE),
+            line(circle(45,45,28)+circle(85,11,9), JADE, 7, g=1)]))
+    yield from collection('Velvet Dusk', 4, ('Luna Moth', luna()),
+        ('Night Flight', 'fly', [
+            fill('M53 50C23 -12 -25 7 35 50C-25 93 23 112 53 50Z', IRIS, s='#FFDBFF', w=3),
+            fill('M53 50Q74 11 83 27Q85 39 53 50Q85 61 83 73Q74 89 53 50Z', '#B2A1FF'),
+            line('M32 50H70M67 50L92 40M67 50L92 60', WHITE, 3),
+            fill(circle(23,23,5)+circle(23,77,5), WHITE)]),
+        ('Wisteria Ink', ['#502491','#8E3181','#433887','#D2A5FF','#FFE1F4','#A7A6FF']),
+        ('Orchid Mist', ['#6B36AE','#C56BC3']),
+        ('Amethyst', ['#392253','#231837','#FFEDFF','#B88CE5'], [
+            fill('M50 53Q-14 -29 8 44L29 57Q9 103 50 66Q91 103 71 57L92 44Q114 -29 50 53Z', IRIS),
+            line('M50 30V80', WHITE, 5), fill(star(50,50,45), IRIS, g=1)]))
+    yield from collection('Signal Lab', 5, ('Pulse Relay', relay()),
+        ('Data Stream', 'drop', [
+            line('M50 6V59', '#8CFFCE', 5, o=.6), fill('M40 58H60V91H40Z', LIME),
+            line('M60 11V27L38 49V71', '#B9FA48', 5, g=1), fill(circle(38,75,9), WHITE, g=1),
+            fill('M47 36H57V46H47Z M47 56H57V66H47Z', '#B3F660', g=2)]),
+        ('Laser Lime', ['#285613','#006152','#435400','#CAFF55','#82FFCD','#E9FFAB']),
+        ('Phosphor', ['#13645C','#9CCA20']),
+        ('Switchboard', ['#1F302D','#10191E','#EBFFCB','#9FD756'], [
+            fill('M4 65L52 17H73L25 65Z M36 65L84 17H100L52 65Z', LIME),
+            line('M5 78H61L88 51V18', '#B8FF60', 9, g=1), fill(circle(88,18,10), WHITE, g=1)]))
+
+
 def rows():
     yield from collection('After Hours', 0, ('Meridian', meridian()),
         ('Meteor Veil', 'dash', [
@@ -142,6 +227,8 @@ def rows():
         ('Mulberry', ['#AA2153','#E37D69']),
         ('Camellia', ['#521C37','#2A1229','#FFEADC','#C96976'], [
             *lily(50,50,48), fill('M92 10Q85 86 8 90Q31 24 92 10Z', ROSE, g=1)]))
+
+    yield from second_wave()
 
 
 if __name__ == '__main__':

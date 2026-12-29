@@ -3,7 +3,7 @@ begin;
 select po.owner_id as alice, p.id as p_alice from public.profiles p join public.profile_owners po on po.profile_id = p.id where p.username = 'alice' \gset
 select po.owner_id as bob from public.profiles p join public.profile_owners po on po.profile_id = p.id where p.username = 'bob' \gset
 insert into public.coin_balances (profile_id, balance) values (:'p_alice', 1000) on conflict (profile_id) do update set balance = 1000;
-select test.ok((select count(*) from public.shop_items where kind = 'bubble') = 20, '20 bubbles');
+select test.ok((select count(*) from public.shop_items where kind = 'bubble') = 23, '23 bubbles');
 select test.ok(not exists (select from public.shop_items where kind = 'bubble' and (cardinality(colors) <> 4
   or style !~ '^\d+ \d+ \d+ \d+ \d+(\|<?[tb][lr] \d+ -?\d+ -?\d+)+$'
   or (select max(coalesce((l->>'g')::int, 0)) + 1 from jsonb_array_elements(art) l) <> regexp_count(style, '\|'))), 'room, places and drawings fit together');

@@ -1,8 +1,8 @@
--- All three sets should be complete and compatible with the existing renderers.
+-- All six sets should be complete and compatible with the existing renderers.
 begin;
 create temp table collection as
-  select * from public.shop_items where pack in ('After Hours','Polar Glass','Red Silk');
-select test.ok((select count(*) from collection) = 15 and not exists (
+  select * from public.shop_items where pack in ('After Hours','Polar Glass','Red Silk','Jade Pond','Velvet Dusk','Signal Lab');
+select test.ok((select count(*) from collection) = 30 and not exists (
   select pack from collection group by pack having
     array_agg(kind order by kind) <> array['bubble','effect','frame','name','profile']
 ), 'one of each item in each set');
