@@ -86,7 +86,7 @@ export const wornItems = (shop) => Object.fromEntries(Object.entries(shop.wears)
 export function Preview({ me, look, whole = false }) {
   const t = useT();
   return (
-    <div className={`shop-preview ${look.profile ? 'themed-profile' : ''}`} style={look.profile && { '--pa': look.profile.colors[0], '--pb': look.profile.colors[1] }}>
+    <div className={`shop-preview ${look.profile ? 'themed-profile' : ''}`} data-wash={look.profile?.style} style={look.profile && { '--pa': look.profile.colors[0], '--pb': look.profile.colors[1] }}>
       <div className={`profile-cover ${me.cover_url ? '' : 'empty'}`} style={me.cover_url ? undefined : { '--tint': look.profile?.colors[0] || avatarColor(me.display_name) }}>
         {me.cover_url && <CoverPhoto url={me.cover_url} />}
       </div>
@@ -118,7 +118,7 @@ export function ItemPicture({ item, me, size }) {
   const t = useT();
   if (item.kind === 'frame') return <Avatar profile={{ ...me, id: null }} size={size} frame={item} />;
   if (item.kind === 'name' || item.kind === 'font') return <span className="shop-pic-name" style={{ height: size, fontSize: size * 0.27 }}><span><PersonName profile={me} look={{ [item.kind]: item }} big /></span></span>;
-  if (item.kind === 'profile') return <span className="shop-pic-tile shop-pic-profile" style={{ height: size, '--pa': item.colors[0], '--pb': item.colors[1] }}><i /><b /><u /><u /></span>;
+  if (item.kind === 'profile') return <span className="shop-pic-tile shop-pic-profile" data-wash={item.style} style={{ height: size, '--pa': item.colors[0], '--pb': item.colors[1] }}><i /><b /><u /><u /></span>;
   if (item.kind === 'bubble') return <span className="shop-pic-bubble" style={{ height: size }} aria-hidden="true"><BubbleWords item={item} words={t('shopHi')} small={size < 60 ? 0.6 : 0.72} /></span>;
   if (item.kind === 'effect') return <span className="shop-pic-tile dark" style={{ height: size }}><ShopEffect item={item} /></span>;
   return (
