@@ -74,7 +74,7 @@ if (viewAs) {
   const store = window.Storage.prototype;
   const { getItem: get, setItem: set, removeItem: remove } = store;
   const mine = (where, key) => where === window.localStorage && !String(key).startsWith('sb-');
-  store.getItem = function (key) { return mine(this, key) && key === 'porch.searchHistory' ? null : get.call(this, key); };
+  store.getItem = function (key) { return mine(this, key) && (key === 'porch.searchHistory' || String(key).startsWith('porch.searchHistory.')) ? null : get.call(this, key); };
   store.setItem = function (key, value) { if (!mine(this, key)) set.call(this, key, value); };
   store.removeItem = function (key) { if (!mine(this, key)) remove.call(this, key); };
 }
