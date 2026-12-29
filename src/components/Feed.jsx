@@ -2,7 +2,7 @@ import { GenderQuestion } from './ReportProblem.jsx';
 import { newOnFirstPage } from '../lib/newPosts.js';
 import { usePin } from '../lib/pins.js';
 import { PhotoCrop } from './PhotoCrop.jsx';
-import { Fragment, useCallback, useEffect, useId, useRef, useState } from 'react';
+import { Fragment, useCallback, useEffect, useId, useLayoutEffect, useRef, useState } from 'react';
 import { supabase } from '../supabase.js';
 import { MentionInput } from './Mentions.jsx';
 import { Icon } from './Icons.jsx';
@@ -34,6 +34,22 @@ export default function Feed() {
     setRound((n) => n + 1);
   }
   const tabsId = useId();
+  const strip = useRef(null);
+  useLayoutEffect(() => {
+    const el = strip.current;
+    if (!el) return;
+    const measure = () => {
+      const active = el.querySelector('[aria-selected=true]');
+      if (!active) return;
+      el.classList.add('gliding');
+      el.style.setProperty('--pill-x', active.offsetLeft + 'px');
+      el.style.setProperty('--pill-w', active.offsetWidth + 'px');
+    };
+    measure();
+    const observer = new ResizeObserver(measure);
+    for (const tab of el.children) observer.observe(tab);
+    return () => observer.disconnect();
+  }, [filter]);
   const tabs = [['everyone', t('everyone')], ['following', t('followingTab')], ['friends', t('friends')]];
   function navigateTabs(event, index) {
     const next = event.key === 'ArrowRight' ? (index + 1) % tabs.length : event.key === 'ArrowLeft' ? (index + tabs.length - 1) % tabs.length : event.key === 'Home' ? 0 : event.key === 'End' ? tabs.length - 1 : null;
@@ -44,7 +60,7 @@ export default function Feed() {
   }
   return (
     <FeedPresenceContext.Provider value={true}>
-      <div className="pill-tabs" role="tablist">
+      <div ref={strip} className="pill-tabs" role="tablist">
         {tabs.map(([key, label], index) => (
           <button key={key} id={`${tabsId}-${key}`} role="tab" type="button" tabIndex={filter === key ? 0 : -1} aria-controls={`${tabsId}-panel`} aria-selected={filter === key} className={filter === key ? 'on' : ''} onKeyDown={event => navigateTabs(event, index)} onClick={() => (filter === key ? again(key) : setFilter(key))}>{label}</button>
         ))}

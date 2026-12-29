@@ -72,7 +72,7 @@ export default function Search({ initial = '' }) {
   return (
     <>
       <section className="card">
-        <form onSubmit={(e) => { e.preventDefault(); opened(); }}>
+        <form className="search-arrive" onSubmit={(e) => { e.preventDefault(); opened(); }}>
           <input type="search" autoFocus value={q} onChange={(e) => setQ(e.target.value)} placeholder={t('searchPlaceholder')} aria-label={t('search')} maxLength={80} />
         </form>
         <div className="row chip-row">

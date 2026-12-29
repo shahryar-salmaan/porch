@@ -1,4 +1,5 @@
 import { useCallback, useEffect, useRef, useState } from 'react';
+import { ShopBuy, useShopTilt } from './ShopMotion.jsx';
 import ListLoading from './ListLoading.jsx';
 import { supabase } from '../supabase.js';
 import { useApp } from '../lib/live.js';
@@ -19,6 +20,7 @@ export default function CoinShop() {
   const t = useT();
   const { me } = useApp();
   const [shop, setShop] = useState(null);
+  const grid = useShopTilt(Boolean(shop));
   const [error, setError] = useState(null);
   const [open, setOpen] = useState(null);
   const [busy, setBusy] = useState(false);
@@ -43,37 +45,39 @@ export default function CoinShop() {
   const list = shop.items.filter((i) => (show === 'mine' ? i.owned : i.kind === show));
   return (
     <>
-      <div className="row shop-head">
-        <h2 className="grow">{t('shop')}</h2>
-        <a className="shop-balance" href="#/coins" aria-label={`${t('coinsYours')}: ${t.num(shop.balance)}`}><Icon name="coins" size={18} /> {t.num(shop.balance)}</a>
-      </div>
-      <Preview me={me} look={wornItems(shop)} />
-      {shop.welcome && (
-        <section className="card row shop-welcome">
-          <span className="coin-mark"><Icon name="gift" size={22} /></span>
-          <div className="grow"><strong>{t('shopWelcome')}</strong><div className="muted small">{t('shopWelcomeText')}</div></div>
-          <button type="button" className="btn primary" disabled={busy} onClick={claim}>{t('shopWelcomeGet')}</button>
+      <div className="motion-grid shop-arrive" ref={grid}>
+        <div className="row shop-head">
+          <h2 className="grow">{t('shop')}</h2>
+          <a className="shop-balance" href="#/coins" aria-label={`${t('coinsYours')}: ${t.num(shop.balance)}`}><Icon name="coins" size={18} /> {t.num(shop.balance)}</a>
+        </div>
+        <Preview me={me} look={wornItems(shop)} />
+        {shop.welcome && (
+          <section className="card row shop-welcome">
+            <span className="coin-mark"><Icon name="gift" size={22} /></span>
+            <div className="grow"><strong>{t('shopWelcome')}</strong><div className="muted small">{t('shopWelcomeText')}</div></div>
+            <button type="button" className="btn primary" disabled={busy} onClick={claim}>{t('shopWelcomeGet')}</button>
+          </section>
+        )}
+        <div className="shop-kinds" role="tablist" aria-label={t('shop')}>
+          {Object.entries(KINDS).map(([k, icon]) => <button key={k} type="button" role="tab" aria-selected={show === k} className={show === k ? 'on' : ''} onClick={() => setShow(k)}><Icon name={icon} size={20} />{t(`shop_${k}`)}</button>)}
+        </div>
+        <p className="muted small shop-kind-text">{t(`shop_${show}_text`)}</p>
+        {list.length === 0 && <p className="muted">{t('shopNothing')}</p>}
+        {[...new Set(list.map((i) => i.pack || ''))].map((pack) => (
+        <section key={pack}>
+        {pack && <h3 className="shop-pack">{pack}</h3>}
+        <div className="shop-grid">
+          {list.filter((i) => (i.pack || '') === pack).map((i) => (
+            <button key={i.id} type="button" className={`shop-item ${i.on_sale || i.owned ? '' : 'hidden-item'}`} onClick={() => setOpen(i)}>
+              <ItemPicture item={i} me={me} size={64} />
+              <span className="shop-item-name">{i.name}</span>
+              <ItemState item={i} shop={shop} />
+            </button>
+          ))}
+        </div>
         </section>
-      )}
-      <div className="shop-kinds" role="tablist" aria-label={t('shop')}>
-        {Object.entries(KINDS).map(([k, icon]) => <button key={k} type="button" role="tab" aria-selected={show === k} className={show === k ? 'on' : ''} onClick={() => setShow(k)}><Icon name={icon} size={20} />{t(`shop_${k}`)}</button>)}
-      </div>
-      <p className="muted small shop-kind-text">{t(`shop_${show}_text`)}</p>
-      {list.length === 0 && <p className="muted">{t('shopNothing')}</p>}
-      {[...new Set(list.map((i) => i.pack || ''))].map((pack) => (
-      <section key={pack}>
-      {pack && <h3 className="shop-pack">{pack}</h3>}
-      <div className="shop-grid">
-        {list.filter((i) => (i.pack || '') === pack).map((i) => (
-          <button key={i.id} type="button" className={`shop-item ${i.on_sale || i.owned ? '' : 'hidden-item'}`} onClick={() => setOpen(i)}>
-            <ItemPicture item={i} me={me} size={64} />
-            <span className="shop-item-name">{i.name}</span>
-            <ItemState item={i} shop={shop} />
-          </button>
         ))}
       </div>
-      </section>
-      ))}
       {open && <ShopItemSheet item={shop.items.find((i) => i.id === open.id) || open} shop={shop} onClose={() => setOpen(null)} onShop={(d) => { if (d) take(d); else load(); }} />}
     </>
   );
@@ -225,7 +229,7 @@ export function ShopItemSheet({ item, shop, onClose, onShop }) {
               </>
             ) : (
               <>
-                {!item.owned && item.on_sale && <button type="button" className="btn primary" disabled={busy || !enough} onClick={() => buy(null)}>{item.price ? t('shopBuy', { n: t.num(item.price) }) : t('shopGetFree')}</button>}
+                {!item.owned && item.on_sale && <ShopBuy key={item.id + '/' + item.price} price={item.price} busy={busy} enough={enough} onBuy={() => buy(null)} />}
                 {item.owned && item.kind !== 'theme' && <button type="button" className="btn primary" disabled={busy} onClick={() => wear(!worn(item, shop))}>{t(worn(item, shop) ? 'shopTakeOff' : 'shopUse')}</button>}
                 {item.on_sale && <button type="button" className="btn" disabled={busy || !enough} onClick={() => setGiving(true)}><Icon name="gift" size={18} /> {t('shopGive')}</button>}
               </>
