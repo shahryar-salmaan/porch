@@ -1370,6 +1370,7 @@ object Repo {
         } else {
             db.from("blocks").delete { filter { eq("blocker", me); eq("blocked", other) } }
         }
+        invalidateFriends()
     }
 
     suspend fun blockedList(me: String): List<BlockedRow> =
@@ -1381,15 +1382,28 @@ object Repo {
     // twice or two people asking at once never shows an error.
     suspend fun friendState(other: String): String = rpcText("friend_state", buildJsonObject { put("p_other", other) })
     suspend fun sendFriendRequest(other: String): String =
-        rpcText("send_friend_request", buildJsonObject { put("p_other", other) }).also { Followed.asked(AppState.me?.id, other, it) }
+        rpcText("send_friend_request", buildJsonObject { put("p_other", other) }).also { invalidateFriends(); Followed.asked(AppState.me?.id, other, it) }
     suspend fun respondFriendRequest(other: String, accept: Boolean): String =
-        rpcText("respond_friend_request", buildJsonObject { put("p_other", other); put("p_accept", accept) })
+        rpcText("respond_friend_request", buildJsonObject { put("p_other", other); put("p_accept", accept) }).also { invalidateFriends() }
     suspend fun removeFriend(other: String): String =
-        rpcText("remove_friend", buildJsonObject { put("p_other", other) }).also { Followed.note(AppState.me?.id, other, null) }
+        rpcText("remove_friend", buildJsonObject { put("p_other", other) }).also { invalidateFriends(); Followed.note(AppState.me?.id, other, null) }
     /** How many friend requests wait for you (without the whole friends list). */
     suspend fun incomingRequests(): Int = db.rpc("incoming_requests").data.trim().toInt()
 
-    suspend fun friendLists(): List<FriendRow> = rpcList<FriendRow>("friend_lists").also { rows ->
+    private val friends = SharedLoad<List<FriendRow>>(keepMillis = 15_000)
+    private val friendRevision = java.util.concurrent.atomic.AtomicInteger()
+    fun invalidateFriends() {
+        friendRevision.incrementAndGet()
+        friends.clear()
+    }
+
+    suspend fun friendLists(): List<FriendRow> {
+        val owner = AppState.me?.id
+        if (owner == null || ViewAs.on) return fetchFriends()
+        return friends.get(owner, friendRevision::get) { fetchFriends() }
+    }
+
+    private suspend fun fetchFriends(): List<FriendRow> = rpcList<FriendRow>("friend_lists").also { rows ->
         know(rows.map { MiniProfile(it.id, it.username, it.displayName, it.avatarUrl, it.verified, it.isBot) })
     }
 
@@ -1432,8 +1446,8 @@ object Repo {
     // ------------------------------------------------------------ notifications
 
     suspend fun notifications(me: String): List<NotificationRow> {
-        val base = "id, kind, read, created_at, post_id, chat_id, actor:profiles!notifications_actor_id_fkey($MINI), post:posts!notifications_post_id_fkey(body, image_url)"
-        suspend fun load(cols: String) = db.from("notifications").select(Columns.raw(cols)) {
+        val base = "id, kind, read, created_at, post_id, actor:profiles!notifications_actor_id_fkey($MINI), post:posts!notifications_post_id_fkey(body, image_url)"
+        suspend fun load(cols: String) = db.from("notifications").compactRows(Columns.raw(cols)) {
             filter { eq("user_id", me); exact("chat_id", null) }
             order("created_at", Order.DESCENDING)
             limit(100)
@@ -1582,13 +1596,13 @@ object Repo {
             filter { eq("chat_id", chatId) }
         }.decodeList<ChatMember>()
     }.recoverCatching {
-        if (Errors.isOffline(it)) throw it
+        if (it !is PostgrestRestException || it.code != "42703") throw it
         // before database update 017 there is no "last_delivered_id"
         db.from("chat_members").select(Columns.raw("profile_id, role, last_read_id, nickname, muted_until, cleared_id, profile:profiles!chat_members_profile_id_fkey($MINI)")) {
             filter { eq("chat_id", chatId) }
         }.decodeList<ChatMember>()
     }.getOrElse {
-        if (Errors.isOffline(it)) throw it
+        if (it !is PostgrestRestException || it.code != "42703") throw it
         db.from("chat_members").select(Columns.raw("profile_id, role, last_read_id, profile:profiles!chat_members_profile_id_fkey($MINI)")) {
             filter { eq("chat_id", chatId) }
         }.decodeList()
@@ -1657,7 +1671,7 @@ object Repo {
 
     suspend fun messages(chatId: String, beforeId: Long? = null, limit: Int = 40): List<Message> {
         ViewAs.openChat(chatId)
-        return db.from("messages").select {
+        return db.from("messages").compactRows {
             filter {
                 eq("chat_id", chatId)
                 if (beforeId != null) lt("id", beforeId)
@@ -1673,7 +1687,7 @@ object Repo {
         if (q.length < 2) return emptyList()
         val pattern = "%" + q.replace(Regex("[%_*\\\\]"), "_") + "%"   // %, _, * and \ match only one character
         val now = java.time.Instant.now().toString()
-        return db.from("messages").select {
+        return db.from("messages").select(Columns.raw("id,chat_id,sender_id,body,created_at")) {
             filter {
                 eq("chat_id", chatId)
                 gt("id", clearedId)
@@ -1690,7 +1704,7 @@ object Repo {
     /** Every message from fromId up to (not including) beforeId, oldest first: to open a search result in place. */
     /** Photos sent in a chat, newest first (for the chat's info screen). Stickers aren't photos; messages without a picture don't match either. */
     suspend fun chatPhotos(chatId: String, afterCleared: Long, max: Int): List<Message> =
-        db.from("messages").select {
+        db.from("messages").select(Columns.raw("id,chat_id,created_at,image_url,additional_image_urls,video")) {
             filter { eq("chat_id", chatId); gt("id", afterCleared); filterNot("image_url", io.github.jan.supabase.postgrest.query.filter.FilterOperator.LIKE, "%/stickers/%"); exact("deleted_at", null) }
             order("id", Order.DESCENDING)
             limit(max.toLong())
@@ -1698,20 +1712,26 @@ object Repo {
 
     /** A few messages by id (the ones older replies quote), only from this chat. */
     suspend fun messagesByIds(chatId: String, ids: List<Long>): List<Message> =
-        if (ids.isEmpty()) emptyList() else db.from("messages").select {
+        if (ids.isEmpty()) emptyList() else db.from("messages").compactRows {
             filter { eq("chat_id", chatId); isIn("id", ids) }
         }.decodeList<Message>()
 
     suspend fun messagesBetween(chatId: String, fromId: Long, beforeId: Long, max: Int): List<Message> =
-        db.from("messages").select {
+        db.from("messages").compactRows {
             filter { eq("chat_id", chatId); gte("id", fromId); lt("id", beforeId) }
             order("id", Order.ASCENDING)
             limit(max.toLong())
         }.decodeList<Message>()
 
+    suspend fun refreshHistory(chatId: String, upTo: Long, recent: List<Message>?): List<Message> {
+        if (recent == null) return messagesAfter(chatId, upTo)
+        ViewAs.openChat(chatId)
+        return messagesAfter(chatId, historyAfter(upTo, recent))
+    }
+
     /** What came in after [afterId], oldest first. When it is more than [NEWS_MOST], the newest of it: check with `leavesHole`. */
     suspend fun messagesAfter(chatId: String, afterId: Long): List<Message> =
-        db.from("messages").select {
+        db.from("messages").compactRows {
             filter { eq("chat_id", chatId); gt("id", afterId) }
             order("id", Order.DESCENDING)
             limit(NEWS_MOST.toLong())

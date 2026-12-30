@@ -1,3 +1,4 @@
+import { compactRows } from '../lib/compactRows.js';
 import { Fragment, useCallback, useEffect, useState } from 'react';
 import ListLoading from './ListLoading.jsx';
 import { createPortal } from 'react-dom';
@@ -26,7 +27,7 @@ import { ask, showError, toast } from '../lib/feedback.jsx';
 
 export default function Notifications() {
   const [friendBusy, setFriendBusy] = useState(false);
-  const { me, rel, refreshRel, refreshUnread, version } = useApp();
+  const { me, rel, refreshRel, refreshUnread, notificationVersion } = useApp();
   const t = useT();
   const [items, setItems] = useState(null);
   const [failed, setFailed] = useState(null);
@@ -37,19 +38,19 @@ export default function Notifications() {
   const [back, setBack] = useState(() => new Set()); // new followers you can follow back
 
   const load = useCallback(async () => {
-    const base = 'id, kind, read, created_at, post_id, chat_id, actor:profiles!notifications_actor_id_fkey(id, username, display_name, avatar_url), post:posts!notifications_post_id_fkey(body, image_url)';
-    const query = (cols) => supabase.from('notifications').select(cols)
+    const base = 'id, kind, read, created_at, post_id, actor:profiles!notifications_actor_id_fkey(id, username, display_name, avatar_url), post:posts!notifications_post_id_fkey(body, image_url)';
+    const query = (cols) => compactRows(() => supabase.from('notifications').select(cols)
       .eq('user_id', me.id).is('chat_id', null)
       .order('created_at', { ascending: false })
-      .limit(100);
+      .limit(100));
     // Messages to everyone need database update 011; without it, load the rest as before.
     // Notices to one person (update 022) come back like broadcasts.
     const full = `${base}, broadcast:broadcasts(title, body, link), notice:notices(kind, title, body, link)`;
     let { data, error } = await query(`${full}, reaction, story_id`);
     if (error?.code === '42703') ({ data, error } = await query(`${full}, reaction`));
     if (error?.code === '42703' || error?.code === 'PGRST200') ({ data, error } = await query(full));
-    if (error?.code) ({ data, error } = await query(`${base}, broadcast:broadcasts(title, body, link)`));
-    if (error?.code) ({ data, error } = await query(base));
+    if (error?.code === 'PGRST200' || error?.code === '42703') ({ data, error } = await query(`${base}, broadcast:broadcasts(title, body, link)`));
+    if (error?.code === 'PGRST200' || error?.code === '42703') ({ data, error } = await query(base));
     setFailed(error || null);
     if (error) return; // keep what is already on screen
     const rows = (data || []).filter((n) => n.actor);
@@ -76,7 +77,7 @@ export default function Notifications() {
 
   useEffect(() => {
     load();
-  }, [load, version]);
+  }, [load, notificationVersion]);
 
   /** Your story, while it is still there; afterwards the people. */
   async function openStory(n) {

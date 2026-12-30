@@ -107,10 +107,29 @@ internal class ReactionsAsked(private val now: () -> java.time.Instant = { java.
     private var why: Any? = null
     private val have = HashSet<Long>()
 
-    fun done(why: Any, ids: Collection<Long>) { this.why = why; have += ids }
+    private val dirty = HashSet<Long>()
 
-    /** Nothing changed but messages from this very minute coming in: no need to ask. */
-    fun covers(why: Any, messages: List<Message>): Boolean = this.why == why && messages.all { m ->
-        m.id <= 0 || m.id in have || (parseInstant(m.createdAt)?.let { java.time.Duration.between(it, now()).abs().seconds < 60 } == true)
+    fun changed(id: Long?) {
+        if (id == null || id <= 0) why = null else dirty += id
     }
+
+    fun done(why: Any, ids: Collection<Long>, visible: Set<Long> = ids.toSet()) {
+        if (this.why != why) have.clear()
+        this.why = why
+        have += ids
+        dirty.removeAll(ids.toSet())
+        have.retainAll(visible)
+    }
+
+    fun needed(why: Any, messages: List<Message>): List<Long> = messages.filter { m ->
+        m.id > 0 && (this.why != why || m.id in dirty || (m.id !in have &&
+            parseInstant(m.createdAt)?.let { java.time.Duration.between(it, now()).abs().seconds < 60 } != true))
+    }.map { it.id }
+
+    fun covers(why: Any, messages: List<Message>) = needed(why, messages).isEmpty()
 }
+
+/** An empty answer removes the last reaction only from the messages just checked. */
+internal fun Map<Long, List<MessageReaction>>.replaceReactions(
+    visible: Set<Long>, ids: List<Long>, rows: List<MessageReaction>,
+) = filterKeys { it in visible && it !in ids } + rows.groupBy { it.messageId }

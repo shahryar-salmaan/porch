@@ -7,7 +7,7 @@ import { supabase } from '../supabase.js';
 import { MentionInput } from './Mentions.jsx';
 import { Icon } from './Icons.jsx';
 import { POST_MAX } from '../config.js';
-import { useApp } from '../lib/live.js';
+import { useApp, usePostApp } from '../lib/live.js';
 import { useT } from '../lib/i18n.jsx';
 import { showError, toast, toastAction } from '../lib/feedback.jsx';
 import { pastedPictures } from '../lib/pasted.js';
@@ -399,7 +399,7 @@ function asksFor(me, posts) {
 }
 
 export function PostList({ authorId = null, friendsOnly = false, followingOnly = false, postId = null, communityId = null, canModerate = false, homeFeed = false, tag = null, saved = false, collection = null, onSavedChange = null, reposts = false }) {
-  const { version, feedVersion, me } = useApp();
+  const { version, feedVersion, me } = usePostApp(postId);
   const refreshVersion = homeFeed ? feedVersion : version;
   const t = useT();
   const [items, setItems] = useState(null);

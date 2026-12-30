@@ -135,7 +135,7 @@ fun rememberTyping(chatId: String, meId: String): TypingState {
             job?.cancel()
             state.who.clear(); state.seen.clear(); state.joined = false
             state.channel = null
-            ch?.let { c -> scope.launch { runCatching { Backend.client.realtime.removeChannel(c) } } }
+            ch?.let { c -> com.porch.app.data.AppState.finish { runCatching { Backend.client.realtime.removeChannel(c) } } }
         }
     }
     // forget people who stopped typing a few seconds ago

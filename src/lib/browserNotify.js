@@ -4,7 +4,7 @@
 import { useEffect } from 'react';
 import { supabase } from '../supabase.js';
 import { translate } from './i18n.jsx';
-import { onLiveMessage } from './live.js';
+import { onLiveMessage, onLiveNotification } from './live.js';
 
 const KEY = 'porch-browser-notify';
 export const browserNotifySupported = () => typeof window !== 'undefined' && 'Notification' in window;
@@ -58,7 +58,7 @@ export function useBrowserNotifications(me) {
       const link = `#/c/${m.chat_id}`;
       if (!document.hidden && window.location.hash === link) return; // you're looking at it
       const [{ data: mine }, { data: sender }, { data: chat }] = await Promise.all([
-        supabase.from('chat_members').select('*').match({ chat_id: m.chat_id, profile_id: myId }).maybeSingle(),
+        supabase.from('chat_members').select('muted_until').match({ chat_id: m.chat_id, profile_id: myId }).maybeSingle(),
         supabase.from('profiles').select('display_name, avatar_url').eq('id', m.sender_id).maybeSingle(),
         supabase.from('chats').select('kind, name').eq('id', m.chat_id).maybeSingle(),
       ]);
@@ -71,22 +71,19 @@ export function useBrowserNotifications(me) {
       show(title, chat?.kind === 'group' && m.kind !== 'system' ? `${who}: ${text}` : text, link, sender?.avatar_url, `chat-${m.chat_id}`);
     });
 
-    const channel = supabase
-      .channel(`browser-notify-${Math.random().toString(36).slice(2)}`)
-      .on('postgres_changes', { event: 'INSERT', schema: 'public', table: 'notifications', filter: `user_id=eq.${myId}` }, async ({ new: n }) => {
-        if (!browserNotifyOn() || !n || !document.hidden) return;
-        const { data: actor } = n.actor_id && n.kind !== 'verified' && n.kind !== 'verify_declined'   // those come from Porch
-          ? await supabase.from('profiles').select('display_name, avatar_url').eq('id', n.actor_id).maybeSingle()
-          : { data: null };
-        const label = n.kind === 'mention' && !n.chat_id ? 'n_mention_post' : `n_${n.kind}`;
-        const link = n.chat_id ? `#/c/${n.chat_id}` : n.post_id ? `#/p/${n.post_id}` : '#/alerts';
-        show('Porch', `${actor?.display_name || ''} ${translate(label)}`.trim(), link, actor?.avatar_url, `n-${n.id}`);
-      })
-      .subscribe();
+    const stopNotifications = onLiveNotification(async (n) => {
+      if (!browserNotifyOn() || n.user_id !== myId || !document.hidden) return;
+      const { data: actor } = n.actor_id && n.kind !== 'verified' && n.kind !== 'verify_declined'   // those come from Porch
+        ? await supabase.from('profiles').select('display_name, avatar_url').eq('id', n.actor_id).maybeSingle()
+        : { data: null };
+      const label = n.kind === 'mention' && !n.chat_id ? 'n_mention_post' : `n_${n.kind}`;
+      const link = n.chat_id ? `#/c/${n.chat_id}` : n.post_id ? `#/p/${n.post_id}` : '#/alerts';
+      show('Porch', `${actor?.display_name || ''} ${translate(label)}`.trim(), link, actor?.avatar_url, `n-${n.id}`);
+    });
     return () => {
       navigator.serviceWorker?.removeEventListener('message', onMessage);
       stopMessages();
-      supabase.removeChannel(channel);
+      stopNotifications();
     };
   }, [myId]);
 }
