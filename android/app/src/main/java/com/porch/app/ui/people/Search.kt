@@ -28,6 +28,7 @@ import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.Scaffold
 import com.porch.app.ui.components.Text
 import androidx.compose.material3.TextButton
+import androidx.compose.ui.graphics.graphicsLayer
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.collectAsState
@@ -138,9 +139,15 @@ fun SearchScreen(onOpenProfile: (String) -> Unit, onOpenPost: (Long) -> Unit, on
         }
     }
 
+    val reveal = remember { androidx.compose.animation.core.Animatable(0f) }
+    LaunchedEffect(Unit) { reveal.animateTo(1f, androidx.compose.animation.core.tween(240)) }
     Scaffold(topBar = {
         PorchTopBar(big = onBack == null, navigationIcon = { if (onBack != null) com.porch.app.ui.components.BackButton(onBack) }, title = {
-            com.porch.app.ui.components.SearchField(query, { query = it.take(80) }, "Search Porch", Modifier.fillMaxWidth().padding(end = Space.lg),
+            com.porch.app.ui.components.SearchField(query, { query = it.take(80) }, "Search Porch", Modifier.fillMaxWidth().padding(end = Space.lg).graphicsLayer {
+                transformOrigin = androidx.compose.ui.graphics.TransformOrigin(0f, .5f)
+                scaleX = .82f + .18f * reveal.value
+                alpha = reveal.value
+            },
                 onSearch = { remember(query); keyboard?.hide() }, focusRequester = focus)
         })
     }) { pad ->
