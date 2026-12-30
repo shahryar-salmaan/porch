@@ -150,7 +150,25 @@ object Repo {
 
     // ------------------------------------------------------------ me
 
+    @kotlinx.serialization.Serializable
+    private data class ProfileBundle(
+        val owned: List<OwnedProfileRow>,
+        val pages: List<PageAdminRow>,
+        val active: String? = null,
+    )
+
     suspend fun myProfiles(accountId: String): Pair<List<Profile>, String?> {
+        if (!ViewAs.on) {
+            try {
+                val bundle = db.rpc("my_profile_bundle", buildJsonObject {
+                    put("p_account", accountId)
+                }).decodeAs<ProfileBundle>()
+                return profileList(bundle.owned, bundle.pages, bundle.active)
+            } catch (e: PostgrestRestException) {
+                // Only servers missing migration 170 need the three older requests.
+                if (e.code != "PGRST202") throw e
+            }
+        }
         val owned = db.from("profile_owners")
             .select(Columns.raw("is_main, profile:profiles(*)")) { filter { eq("owner_id", accountId) } }
             .decodeList<OwnedProfileRow>()
@@ -160,6 +178,10 @@ object Repo {
         val active = db.from("account_settings")
             .select(Columns.raw("active_profile")) { filter { eq("owner_id", accountId) } }
             .decodeList<JsonObject>().firstOrNull()?.get("active_profile")?.let { (it as? JsonPrimitive)?.contentOrNullSafe() }
+        return profileList(owned, pages, active)
+    }
+
+    private fun profileList(owned: List<OwnedProfileRow>, pages: List<PageAdminRow>, active: String?): Pair<List<Profile>, String?> {
         val mains = owned.filter { it.profile != null }.sortedByDescending { it.isMain }.map { it.profile!! }
         return (mains + pages.mapNotNull { it.page }) to active
     }
