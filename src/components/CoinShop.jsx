@@ -4,6 +4,8 @@ import { supabase } from '../supabase.js';
 import { useApp } from '../lib/live.js';
 import { useT } from '../lib/i18n.jsx';
 import { showError, toast } from '../lib/feedback.jsx';
+import { useGiftFriends } from '../lib/useGiftFriends.js';
+import { matchFriends, resultOf } from '../lib/giftRequests.js';
 import { setLook } from '../lib/looks.js';
 import { loadShop } from '../lib/shop.js';
 import { Avatar, LoadFailed, PersonName, avatarColor, CoverPhoto } from './Bits.jsx';
@@ -25,14 +27,14 @@ export default function CoinShop() {
   const [show, setShow] = useState('frame'); // a kind, or 'mine'
   const take = useCallback((d) => { setShop(d); setLook(me.id, d.wears, d.items); }, [me.id]);
   const load = useCallback(async () => {
-    const { data, error: e } = await loadShop();
+    const { data, error: e } = await resultOf(loadShop);
     if (e) setError(e); else { take(data); setError(null); }
   }, [take]);
   useEffect(() => { load(); }, [load]);
 
   async function claim() {
     setBusy(true);
-    const { error: e } = await supabase.rpc('claim_welcome_coins');
+    const { error: e } = await resultOf(() => supabase.rpc('claim_welcome_coins'));
     setBusy(false);
     if (e) showError(e); else toast(t('shopWelcomeDone'));
     load();
@@ -151,10 +153,10 @@ function BubbleTalk({ item }) {
 /** Buy it, use it, or give it to a friend. onShop(newShop or undefined). Also opened from a chat's themes. */
 export function ShopItemSheet({ item, shop, onClose, onShop }) {
   const t = useT();
-  const { me, rel, staff } = useApp();
+  const { me, staff } = useApp();
   const [busy, setBusy] = useState(false);
   const [giving, setGiving] = useState(false);
-  const [friends, setFriends] = useState(null);
+  const friends = useGiftFriends(giving, 'id, username, display_name, avatar_url, cover_url, is_bot');
   const [query, setQuery] = useState('');
   const [to, setTo] = useState(null);
   const [price, setPrice] = useState(String(item.price));
@@ -162,18 +164,10 @@ export function ShopItemSheet({ item, shop, onClose, onShop }) {
   const enough = shop.balance >= item.price;
   const left = shop.balance - item.price;
 
-  useEffect(() => {
-    if (!giving || friends) return;
-    const ids = [...rel.friends].slice(0, 1000);
-    if (!ids.length) { setFriends([]); return; }
-    supabase.from('profiles').select('id, username, display_name, avatar_url, cover_url, is_bot').in('id', ids).order('display_name')
-      .then(({ data, error }) => { if (error) showError(error); else setFriends(data.filter((p) => !p.is_bot)); });
-  }, [giving, friends, rel.friends]);
-
   async function run(work, done, close = true) {
     if (busy) return;
     setBusy(true);
-    const { data, error } = await work();
+    const { data, error } = await resultOf(work);
     setBusy(false);
     if (error) { showError(error); if (/shop_(price|gone|has)/.test(error.message)) onShop(); return; }
     if (done) toast(done);
@@ -190,6 +184,7 @@ export function ShopItemSheet({ item, shop, onClose, onShop }) {
   const ownerSave = (onSale) => run(() => supabase.rpc('owner_shop_item', { p_item: item.id, p_price: Number(price) || 0, p_on_sale: onSale }), t('saved'));
 
   const q = query.trim().toLowerCase().replace(/^@/, '');
+  const matches = matchFriends(friends.rows || [], q);
   const title = giving ? t('shopGiveTo') : item.name;
   return (
     <div className="sheet-backdrop" onClick={onClose}>
@@ -202,9 +197,10 @@ export function ShopItemSheet({ item, shop, onClose, onShop }) {
           <>
             <input className="input" autoFocus placeholder={t('search')} aria-label={t('search')} value={query} onChange={(e) => setQuery(e.target.value)} />
             <div className="send-list">
-              {!friends && <ListLoading />}
-              {friends?.length === 0 && <p className="muted small">{t('coinsNoFriends')}</p>}
-              {friends?.filter((p) => !q || p.display_name.toLowerCase().includes(q) || p.username.includes(q)).slice(0, 100).map((p) => (
+              {friends.error ? <LoadFailed error={friends.error} onRetry={friends.retry} />
+                : !friends.rows ? <ListLoading />
+                : !matches.length && <p className="muted small">{t(q ? 'noMatch' : 'coinsNoFriends')}</p>}
+              {matches.map((p) => (
                 <button type="button" key={p.id} className="send-row coin-pick" onClick={() => setTo(p)}>
                   <Avatar profile={p} size={42} />
                   <span className="grow send-who"><strong>{p.display_name}</strong><span className="muted small">@{p.username}</span></span>
