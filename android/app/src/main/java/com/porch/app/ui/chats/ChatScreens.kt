@@ -2503,13 +2503,25 @@ internal fun Message.canBePinned() = id > 0 && kind != "system" && deletedAt == 
 @Composable
 private fun ChatSearchSheet(chatId: String, clearedId: Long, nameOf: (String) -> String?, onDismiss: () -> Unit, onPick: (Long) -> Unit) {
     var q by remember { mutableStateOf("") }
-    var results by remember { mutableStateOf<List<Message>?>(null) }
-    LaunchedEffect(q) {
-        if (q.trim().length < 2) { results = null; return@LaunchedEffect }
-        kotlinx.coroutines.delay(300)
-        attempt { Repo.searchChat(chatId, q, clearedId) }
-            .onSuccess { list -> results = list.filter { com.porch.app.ui.components.sharedPostId(it.body) == null } }
-            .onFailure { AppState.toast(Errors.message(it)) }
+    val term = q.trim()
+    var retry by remember { mutableStateOf(0) }
+    var results by remember(chatId, clearedId, term) { mutableStateOf<List<Message>?>(null) }
+    var failure by remember(chatId, clearedId, term) { mutableStateOf<String?>(null) }
+    LaunchedEffect(chatId, clearedId, term, retry) {
+        if (term.length < 2) return@LaunchedEffect
+        delay(300)
+        attempt { Repo.searchChat(chatId, term, clearedId) }
+            .onSuccess { list -> results = list.filter {
+                !it.isExpired() && com.porch.app.ui.components.sharedPostId(it.body) == null
+            } }
+            .onFailure { failure = Errors.message(it) }
+    }
+    // Search owns a separate list from the conversation. Remove timed messages here too.
+    LaunchedEffect(results) {
+        val rows = results ?: return@LaunchedEffect
+        val deadline = rows.mapNotNull { it.expiresAtMillis }.minOrNull() ?: return@LaunchedEffect
+        delay((deadline - System.currentTimeMillis()).coerceAtLeast(0L))
+        results = rows.filterNot { it.isExpired() }
     }
     com.porch.app.ui.components.ModalBottomSheet(onDismissRequest = onDismiss,
         sheetState = androidx.compose.material3.rememberModalBottomSheetState(skipPartiallyExpanded = true)) {
@@ -2522,12 +2534,13 @@ private fun ChatSearchSheet(chatId: String, clearedId: Long, nameOf: (String) ->
             Box(Modifier.fillMaxWidth().heightIn(min = 80.dp, max = 420.dp)) {
                 val list = results
                 when {
-                    list == null -> {}
+                    failure != null -> ErrorState(failure!!) { failure = null; retry++ }
+                    list == null -> if (term.length >= 2) SmallLoading()
                     list.isEmpty() -> Text("No messages with these words.", color = MaterialTheme.colorScheme.onSurfaceVariant,
                         modifier = Modifier.padding(vertical = Space.lg))
                     else -> LazyColumn {
                         items(list, key = { it.id }) { m ->
-                            Column(Modifier.fillMaxWidth().clip(RoundedCornerShape(10.dp)).clickable { onPick(m.id) }.padding(vertical = 10.dp, horizontal = 4.dp)) {
+                            Column(Modifier.fillMaxWidth().clip(RoundedCornerShape(10.dp)).clickable { if (!m.isExpired()) onPick(m.id) }.padding(vertical = 10.dp, horizontal = 4.dp)) {
                                 Text((m.senderId?.let(nameOf) ?: "Someone") + " · " + com.porch.app.ui.components.timeAgo(m.createdAt),
                                     style = MaterialTheme.typography.labelMedium, color = MaterialTheme.colorScheme.onSurfaceVariant)
                                 Text(m.body, maxLines = 2, overflow = TextOverflow.Ellipsis, style = MaterialTheme.typography.bodyMedium)

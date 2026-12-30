@@ -1,7 +1,9 @@
 import { useEffect, useState } from 'react';
 import { supabase } from '../supabase.js';
 import { useT } from '../lib/i18n.jsx';
-import { showError } from '../lib/feedback.jsx';
+import { useApp } from '../lib/live.js';
+import { viewAs } from '../lib/viewAs.js';
+import { historyKey, readHistory, saveHistory, searchPager } from '../lib/searchState.js';
 import { Avatar, NameBadges, LoadFailed } from './Bits.jsx';
 import { TrendingTags } from './TagPage.jsx';
 import { Icon } from './Icons.jsx';
@@ -9,65 +11,22 @@ import { Icon } from './Icons.jsx';
 // One search for everything. The database does the searching and only returns
 // what you're allowed to see (friends-only posts, private groups, blocks).
 const KINDS = ['all', 'posts', 'people', 'pages', 'groups'];
-const PAGE = 20;
-const HISTORY_KEY = 'porch.searchHistory';
-
-function loadHistory() {
-  try { return JSON.parse(localStorage.getItem(HISTORY_KEY) || '[]').slice(0, 10); } catch { return []; }
-}
-function remember(q) {
-  const list = [q, ...loadHistory().filter((x) => x !== q)].slice(0, 10);
-  localStorage.setItem(HISTORY_KEY, JSON.stringify(list));
-}
 
 export default function Search({ initial = '' }) {
+  const { me } = useApp();
+  const storage = historyKey(me.id, viewAs);
+  return <ProfileSearch key={JSON.stringify([storage, initial])} initial={initial} storage={storage} />;
+}
+
+function ProfileSearch({ initial, storage }) {
   const t = useT();
   const [q, setQ] = useState(initial);
   const [kind, setKind] = useState('all');
-  const [rows, setRows] = useState(null);
-  const [more, setMore] = useState(false);
-  const [busy, setBusy] = useState(false);
-  const [failed, setFailed] = useState(null);
-  const [attempt, setAttempt] = useState(0);
-  const [history, setHistory] = useState(loadHistory);
-
-  useEffect(() => {
-    const query = q.trim();
-    setFailed(null);
-    if (!query) { setRows(null); return; }
-    let stale = false;
-    const id = setTimeout(async () => {
-      setBusy(true);
-      const { data, error } = await supabase.rpc('search_all', { p_query: query, p_kind: kind, p_limit: PAGE, p_offset: 0 });
-      if (stale) return;
-      setBusy(false);
-      if (error) { setRows(null); setFailed(error); return; }
-      setRows(data || []);
-      setMore((data || []).length === PAGE);
-    }, 300);
-    return () => { stale = true; clearTimeout(id); };
-  }, [q, kind, attempt]);
-
-  async function loadMore() {
-    setBusy(true);
-    const { data, error } = await supabase.rpc('search_all', { p_query: q.trim(), p_kind: kind, p_limit: PAGE, p_offset: rows.length });
-    setBusy(false);
-    if (error) return showError(error);
-    const seen = new Set(rows.map((r) => r.kind + r.id));
-    setRows([...rows, ...(data || []).filter((r) => !seen.has(r.kind + r.id))]);
-    setMore((data || []).length === PAGE);
-  }
-
+  const [history, setHistory] = useState(() => readHistory(storage));
+  const query = q.trim();
   function opened() {
-    if (q.trim()) { remember(q.trim()); setHistory(loadHistory()); }
+    if (query) setHistory(saveHistory(storage, [query, ...history]));
   }
-
-  const link = (r) => {
-    const x = r.extra || {};
-    if (r.kind === 'person' || r.kind === 'page') return `#/u/${x.username}`;
-    if (r.kind === 'group') return `#/g/${x.slug}`;
-    return `#/p/${r.id}`;
-  };
 
   return (
     <>
@@ -96,7 +55,7 @@ export default function Search({ initial = '' }) {
             <>
               <div className="row between">
                 <h3>{t('recentSearches')}</h3>
-                <button className="btn small ghost" onClick={() => { localStorage.removeItem(HISTORY_KEY); setHistory([]); }}>{t('clear')}</button>
+                <button className="btn small ghost" onClick={() => { setHistory(saveHistory(storage, [])); }}>{t('clear')}</button>
               </div>
               <div className="row wrap">
                 {history.map((h) => (
@@ -104,7 +63,7 @@ export default function Search({ initial = '' }) {
                     <button className="btn small" onClick={() => setQ(h)}>{h}</button>
                     <button className="icon-btn small" aria-label={t('removeSearch', { q: h })} onClick={() => {
                       const next = history.filter((x) => x !== h);
-                      localStorage.setItem(HISTORY_KEY, JSON.stringify(next)); setHistory(next);
+                      setHistory(saveHistory(storage, next));
                     }}><Icon name="close" size={14} /></button>
                   </span>
                 ))}
@@ -114,8 +73,32 @@ export default function Search({ initial = '' }) {
         </section>
       )}
 
-      {q.trim() && failed && <LoadFailed error={failed} onRetry={() => setAttempt((n) => n + 1)} />}
-      {q.trim() && !failed && rows === null && <p className="muted center">{t('loading')}</p>}
+      {query && <Results key={JSON.stringify([query, kind])} query={query} kind={kind} opened={opened} />}
+    </>
+  );
+}
+
+function Results({ query, kind, opened }) {
+  const t = useT();
+  const [{ rows, more, busy, error }, setPage] = useState({ rows: null });
+  const [pager] = useState(() => searchPager((offset, limit, signal) =>
+    supabase.rpc('search_all', { p_query: query, p_kind: kind, p_limit: limit, p_offset: offset }).abortSignal(signal),
+  setPage));
+  useEffect(() => {
+    const id = setTimeout(pager.load, 300);
+    return () => { clearTimeout(id); pager.cancel(); };
+  }, [pager]);
+
+  const link = (r) => {
+    const x = r.extra || {};
+    if (r.kind === 'person' || r.kind === 'page') return `#/u/${x.username}`;
+    if (r.kind === 'group') return `#/g/${x.slug}`;
+    return `#/p/${r.id}`;
+  };
+
+  if (!rows) return error ? <LoadFailed error={error} onRetry={pager.load} /> : <p className="muted center">{t('loading')}</p>;
+  return (
+    <>
       {rows?.length === 0 && !busy && <p className="muted center">{t('noResults')}</p>}
       {rows?.length > 0 && (
         <section className="card search-results">
@@ -136,7 +119,7 @@ export default function Search({ initial = '' }) {
               <span className="kind-tag">{t(`sr_${r.kind}`)}</span>
             </a>
           ))}
-          {more && <button className="btn wide" disabled={busy} onClick={loadMore}>{busy ? t('loading') : t('loadMore')}</button>}
+          {error ? <LoadFailed error={error} onRetry={pager.load} /> : more && <button className="btn wide" disabled={busy} onClick={pager.load}>{busy ? t('loading') : t('loadMore')}</button>}
         </section>
       )}
     </>

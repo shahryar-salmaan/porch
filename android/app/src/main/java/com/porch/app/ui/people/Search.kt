@@ -98,15 +98,29 @@ private val kindOf = mapOf("people" to "person", "posts" to "post", "groups" to 
 /** One search box for posts, people, pages and groups. The database decides what you may see. */
 @Composable
 fun SearchScreen(onOpenProfile: (String) -> Unit, onOpenPost: (Long) -> Unit, onOpenGroup: (String) -> Unit, onBack: (() -> Unit)? = null) {
+    val profile = com.porch.app.data.AppState.me?.id ?: return
+    androidx.compose.runtime.key(profile, com.porch.app.data.ViewAs.on) {
+        ProfileSearch(profile, onOpenProfile, onOpenPost, onOpenGroup, onBack)
+    }
+}
+
+@Composable
+private fun ProfileSearch(profile: String, onOpenProfile: (String) -> Unit, onOpenPost: (Long) -> Unit,
+                          onOpenGroup: (String) -> Unit, onBack: (() -> Unit)?) {
     val settings = PorchApp.settings
-    val history by settings.flow.collectAsState(initial = null)
+    val recent = remember(profile) { settings.searches(profile) }
+    val history by recent.collectAsState(initial = emptyList())
     var query by rememberSaveable { mutableStateOf("") }
     var kind by rememberSaveable { mutableStateOf("all") }
-    var results by remember { mutableStateOf<List<SearchResult>?>(null) }
-    var loading by remember { mutableStateOf(false) }
-    var error by remember { mutableStateOf<String?>(null) }
-    var end by remember { mutableStateOf(false) }
     var tries by remember { mutableStateOf(0) }
+    val term = query.trim()
+    // Changing the query detaches the old rows and footer before the debounce starts.
+    var results by remember(term, kind, tries) { mutableStateOf<List<SearchResult>?>(null) }
+    var loading by remember(term, kind, tries) { mutableStateOf(false) }
+    var error by remember(term, kind, tries) { mutableStateOf<String?>(null) }
+    var end by remember(term, kind, tries) { mutableStateOf(false) }
+    var offset by remember(term, kind, tries) { mutableStateOf(0) }
+    var moreError by remember(term, kind, tries) { mutableStateOf<String?>(null) }
     val scope = rememberCoroutineScope()
     val keyboard = androidx.compose.ui.platform.LocalSoftwareKeyboardController.current
     val focus = remember { androidx.compose.ui.focus.FocusRequester() }
@@ -114,8 +128,8 @@ fun SearchScreen(onOpenProfile: (String) -> Unit, onOpenPost: (Long) -> Unit, on
     LaunchedEffect(Unit) { if (onBack != null && query.isEmpty()) runCatching { focus.requestFocus() } }
 
     // Search as the person types, after a short pause.
-    LaunchedEffect(query, kind, tries) {
-        val q = query.trim()
+    LaunchedEffect(term, kind, tries) {
+        val q = term
         if (q.isEmpty()) { results = null; error = null; loading = false; return@LaunchedEffect }
         delay(300)
         loading = true
@@ -124,12 +138,16 @@ fun SearchScreen(onOpenProfile: (String) -> Unit, onOpenPost: (Long) -> Unit, on
             // many people with this name can push every post off the first page
             if (kind == "all" && found.size >= 20 && found.none { it.kind == "post" }) found + Repo.search(q, "posts").take(5) else found
         }
-            .onSuccess { results = it; end = kind == "all" || it.size < 20; error = null }
+            .onSuccess {
+                results = it.distinctBy { row -> row.kind to row.id }
+                offset = it.size
+                end = kind == "all" || it.size < 20
+            }
             .onFailure { error = Errors.message(it) }
         loading = false
     }
 
-    fun remember(q: String) { scope.launch { if (q.isNotBlank()) settings.addSearch(q) } }
+    fun remember(q: String) { scope.launch { if (q.isNotBlank()) settings.addSearch(profile, q) } }
     fun open(r: SearchResult) {
         remember(query)
         when (r.kind) {
@@ -163,20 +181,29 @@ fun SearchScreen(onOpenProfile: (String) -> Unit, onOpenPost: (Long) -> Unit, on
             }
             val found = results
             when {
-                query.isBlank() -> SearchStart(history?.searchHistory.orEmpty().takeUnless { com.porch.app.data.ViewAs.on }.orEmpty(), onPick = { query = it }, onRemove = { q -> scope.launch { settings.removeSearch(q) } },
-                    onClear = { scope.launch { settings.clearSearchHistory() } }, onOpenProfile)
+                query.isBlank() -> SearchStart(history.takeUnless { com.porch.app.data.ViewAs.on }.orEmpty(), onPick = { query = it }, onRemove = { q -> scope.launch { settings.removeSearch(profile, q) } },
+                    onClear = { scope.launch { settings.clearSearchHistory(profile) } }, onOpenProfile)
                 error != null && found == null -> ErrorState(error!!) { error = null; tries++ }
                 found == null -> Column { repeat(6) { NotificationSkeleton() } }
                 found.isEmpty() -> EmptyState(PorchIcons.Search, "Nothing for \"${query.trim()}\"",
                     if (kind == "all") "Check the spelling, or try fewer words." else "Try the All filter, or other words.")
                 else -> SearchResults(query, kind, found, ::open, onSeeAll = { kind = it; results = null }, onTag = { tag -> remember(query); openTag(tag) }) {
                     if (!end) item {
-                        LaunchedEffect(found.size) {
-                            attempt { Repo.search(query.trim(), kind, found.size) }
-                                .onSuccess { more -> results = found + more.filter { m -> found.none { it.kind == m.kind && it.id == m.id } }; end = more.size < 20 }
-                                .onFailure { end = true }
+                        if (moreError != null) {
+                            ErrorState(moreError!!) { moreError = null }
+                        } else {
+                            val start = offset
+                            LaunchedEffect(term, kind, start) {
+                                attempt { Repo.search(term, kind, start) }
+                                    .onSuccess { more ->
+                                        results = (found + more).distinctBy { it.kind to it.id }
+                                        offset = start + more.size
+                                        end = more.size < 20
+                                    }
+                                    .onFailure { moreError = Errors.message(it) }
+                            }
+                            SmallLoading()
                         }
-                        SmallLoading()
                     }
                 }
             }

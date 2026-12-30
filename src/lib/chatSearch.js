@@ -21,3 +21,16 @@ export function searchSnippet(body, q, room = 40) {
 export const CHAT_SEARCH_LIMIT = 30;
 // How many messages back a result can be and still be opened in place.
 export const CHAT_JUMP_MAX = 2000;
+
+// A search can stay open longer than a disappearing message. Use one timer for the next expiry.
+export function liveMatches(rows, now) {
+  let next = Infinity;
+  const visible = rows.filter(row => {
+    if (!row.expires_at) return true;
+    const deadline = Date.parse(row.expires_at);
+    if (!(deadline > now)) return false;
+    next = Math.min(next, deadline);
+    return true;
+  });
+  return { visible, next };
+}

@@ -59,7 +59,7 @@ import { SendPostSheet, SharedPostCard, sharedPostId } from './SendPost.jsx';
 import { StoryPicture, StoryViewer, storyFromReply, SUPER_HEART } from './Stories.jsx';
 import { LinkCard } from './LinkCard.jsx';
 import { isOnlyLink, shortLink } from '../lib/linkPreview.js';
-import { CHAT_JUMP_MAX, CHAT_SEARCH_LIMIT, chatSearchPattern, searchSnippet } from '../lib/chatSearch.js';
+import { CHAT_JUMP_MAX, CHAT_SEARCH_LIMIT, chatSearchPattern, liveMatches, searchSnippet } from '../lib/chatSearch.js';
 import { QUICK_DEFAULT, THEMES, bigEmoji, messageActionTop, themeVars } from '../lib/chatStyle.js';
 import { useShopTheme, useWorn } from '../lib/looks.js';
 import { bubbleOf } from '../lib/bubbles.js';
@@ -1677,24 +1677,7 @@ function StoryThumb({ storyRef, meId }) {
 function ChatSearch({ chatId, clearedId, members, onPick, onClose }) {
   const t = useT();
   const [q, setQ] = useState('');
-  const [results, setResults] = useState(null);
-  useEffect(() => {
-    const pattern = chatSearchPattern(q);
-    if (!pattern) { setResults(null); return; }
-    let stale = false;
-    const id = setTimeout(async () => {
-      const { data, error } = await supabase.from('messages')
-        .select('id, body, sender_id, created_at')
-        .eq('chat_id', chatId).is('deleted_at', null).neq('kind', 'system').gt('id', clearedId)
-        .or(`expires_at.is.null,expires_at.gt.${new Date().toISOString()}`)
-        .ilike('body', pattern)
-        .order('id', { ascending: false }).limit(CHAT_SEARCH_LIMIT);
-      if (stale) return;
-      if (error) { showError(error); return; }
-      setResults((data || []).filter((m) => !sharedPostId(m.body)));
-    }, 300);
-    return () => { stale = true; clearTimeout(id); };
-  }, [q, chatId, clearedId]);
+  const pattern = chatSearchPattern(q);
   return (
     <div className="chat-search">
       <div className="row tight">
@@ -1702,18 +1685,65 @@ function ChatSearch({ chatId, clearedId, members, onPick, onClose }) {
           onChange={(e) => setQ(e.target.value)} onKeyDown={(e) => { if (e.key === 'Escape') onClose(); }} />
         <button className="icon-btn" aria-label={t('close')} onClick={onClose}><Icon name="close" size={20} /></button>
       </div>
-      {results && (
-        <div className="chat-search-results">
-          {results.length === 0 && <p className="muted small">{t('searchChatNone')}</p>}
-          {results.map((m) => (
-            <button key={m.id} type="button" className="chat-search-row" onClick={() => onPick(m.id)}>
-              <strong className="small">{members[m.sender_id]?.profile?.display_name || t('deletedUser')}</strong>
-              <span className="muted small"> · {t.ago(m.created_at)}</span>
-              <span className="ellipsis">{searchSnippet(m.body, q)}</span>
-            </button>
-          ))}
-        </div>
-      )}
+      {pattern && <ChatMatches key={JSON.stringify([chatId, clearedId, pattern])}
+        {...{ chatId, clearedId, pattern, members, onPick, q }} />}
+    </div>
+  );
+}
+
+function ChatMatches({ chatId, clearedId, pattern, members, onPick, q }) {
+  const t = useT();
+  const [results, setResults] = useState(null);
+  const [failure, setFailure] = useState(null);
+  const [retry, setRetry] = useState(0);
+  useEffect(() => {
+    const controller = new AbortController();
+    const { signal } = controller;
+    const id = setTimeout(async () => {
+      try {
+        const { data, error } = await supabase.from('messages')
+          .select('id, body, sender_id, created_at, expires_at')
+          .eq('chat_id', chatId).is('deleted_at', null).neq('kind', 'system').gt('id', clearedId)
+          .or(`expires_at.is.null,expires_at.gt.${new Date().toISOString()}`)
+          .ilike('body', pattern)
+          .order('id', { ascending: false }).limit(CHAT_SEARCH_LIMIT).abortSignal(signal);
+        if (signal.aborted) return;
+        if (error) throw error;
+        setResults(liveMatches((data || []).filter(m => !sharedPostId(m.body)), Date.now()).visible);
+      } catch (error) {
+        if (!signal.aborted) setFailure(error);
+      }
+    }, 300);
+    return () => { controller.abort(); clearTimeout(id); };
+  }, [pattern, chatId, clearedId, retry]);
+
+  useEffect(() => {
+    if (!results?.some(m => m.expires_at)) return;
+    let timer;
+    function check() {
+      clearTimeout(timer);
+      const now = Date.now();
+      const { visible, next } = liveMatches(results, now);
+      if (visible.length !== results.length) setResults(visible);
+      else if (Number.isFinite(next)) timer = setTimeout(check, Math.min(next - now, 2147483647));
+    }
+    check();
+    document.addEventListener('visibilitychange', check);
+    return () => { clearTimeout(timer); document.removeEventListener('visibilitychange', check); };
+  }, [results]);
+
+  if (failure) return <LoadFailed error={failure} onRetry={() => { setFailure(null); setRetry(n => n + 1); }} />;
+  if (!results) return <p className="muted small" role="status">{t('loading')}</p>;
+  return (
+    <div className="chat-search-results">
+      {results.length === 0 && <p className="muted small">{t('searchChatNone')}</p>}
+      {results.map((m) => (
+        <button key={m.id} type="button" className="chat-search-row" onClick={() => { if (!messageExpired(m)) onPick(m.id); }}>
+          <strong className="small">{members[m.sender_id]?.profile?.display_name || t('deletedUser')}</strong>
+          <span className="muted small"> · {t.ago(m.created_at)}</span>
+          <span className="ellipsis">{searchSnippet(m.body, q)}</span>
+        </button>
+      ))}
     </div>
   );
 }
